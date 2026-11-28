@@ -1,4 +1,4 @@
-name: GitOps live acceptance (Argo CD in kind)
+name: GitOps live acceptance (Argo CD and Flux in kind)
 
 # Free, throwaway: a kind cluster on a GitHub-hosted runner, a pinned Argo CD release, and the public
 # argocd-example-apps guestbook. Exercises V19's unmodified read-only Argo CD client end to end.
@@ -7,6 +7,7 @@ on:
   pull_request:
     paths:
       - 'lib/integrations/argocd/**'
+      - 'lib/integrations/flux/**'
       - 'lib/releaseops/gitopsObservation.ts'
       - 'lib/integrations/argocd/__tests__/argoCdLive.test.ts'
       - '.github/workflows/gitops-live-acceptance.yml'
@@ -84,4 +85,64 @@ jobs:
         with:
           name: gitops-argocd-receipt
           path: argocd-receipt.json
+          if-no-files-found: warn
+
+  flux:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      FLUX_VERSION: v2.10.0
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '24'
+          cache: npm
+      - name: Install dependencies
+        run: npm ci --ignore-scripts
+      - name: Create kind cluster
+        run: kind create cluster --name v19-flux --wait 120s
+      - name: Install Flux and reconcile podinfo at a pinned commit
+        run: |
+          set -euo pipefail
+          kubectl apply -f "https://github.com/fluxcd/flux2/releases/download/${FLUX_VERSION}/install.yaml"
+          kubectl -n flux-system rollout status deploy/source-controller --timeout=300s
+          kubectl -n flux-system rollout status deploy/kustomize-controller --timeout=300s
+          COMMIT=$(git ls-remote https://github.com/stefanprodan/podinfo.git refs/heads/master | cut -f1)
+          echo "FLUX_EXPECTED_COMMIT=$COMMIT" >> "$GITHUB_ENV"
+          kubectl apply -f - <<YAML
+          apiVersion: source.toolkit.fluxcd.io/v1
+          kind: GitRepository
+          metadata: { name: podinfo, namespace: flux-system }
+          spec: { interval: 10m, url: https://github.com/stefanprodan/podinfo, ref: { commit: "$COMMIT" } }
+          ---
+          apiVersion: kustomize.toolkit.fluxcd.io/v1
+          kind: Kustomization
+          metadata: { name: podinfo, namespace: flux-system }
+          spec: { interval: 10m, path: ./kustomize, prune: true, targetNamespace: default, sourceRef: { kind: GitRepository, name: podinfo } }
+          YAML
+          kubectl -n flux-system wait kustomization/podinfo --for=condition=Ready --timeout=300s
+      - name: Read-only ServiceAccount for V19
+        run: |
+          set -euo pipefail
+          kubectl -n flux-system create serviceaccount v19-reader
+          kubectl -n flux-system create role v19-kustomization-reader --verb=get,list --resource=kustomizations.kustomize.toolkit.fluxcd.io
+          kubectl -n flux-system create rolebinding v19-reader --role=v19-kustomization-reader --serviceaccount=flux-system:v19-reader
+          TOKEN=$(kubectl -n flux-system create token v19-reader --duration=30m)
+          echo "::add-mask::$TOKEN"
+          echo "FLUX_READER_TOKEN=$TOKEN" >> "$GITHUB_ENV"
+          echo "FLUX_API_URL=$(kubectl config view --minify -o jsonpath='{.clusters[0].cluster.server}')" >> "$GITHUB_ENV"
+      - name: Run V19's read-only Flux client against it
+        env:
+          NODE_TLS_REJECT_UNAUTHORIZED: '0'
+          FLUX_RECEIPT: flux-receipt.json
+        run: npx vitest run lib/integrations/flux/__tests__/fluxLive.test.ts
+      - name: Keep the receipt
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: gitops-flux-receipt
+          path: flux-receipt.json
           if-no-files-found: warn
