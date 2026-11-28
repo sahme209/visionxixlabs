@@ -39,6 +39,12 @@ export default function AuditLogsPage() {
    <p><Link href="/account/help">Account help (sign-in required)</Link> and the <Link href="/docs/security-model">security model and limitations</Link> explain adjacent boundaries; neither grants an exception to a consumed attempt.</p>
   <p>Owners and admins can download the audit log from <strong>Export audit log</strong> on the Audit &amp; Security page. Choose the last 24 hours, 7, 30 or 90 days and CSV (for spreadsheets) or NDJSON (for log and security tools). The file lists time, action, outcome, actor, subject, correlation ID and source, newest first, up to 10,000 records; it does not include record details. Spreadsheet formulas in a cell are neutralised with a leading apostrophe. Each export is itself recorded in the audit log.</p>
   </DocSection>
+  <DocSection id="siem" kicker="05" title="Send the audit log to your SIEM">
+   <p>Splunk, Microsoft Sentinel, Datadog, Elastic and other SIEM tools can read the audit log continuously. Create an API key with the read-only <code>audit:read</code> scope under API keys, then point your tool&apos;s HTTP polling input at <code>GET https://visionxixlabs.com/api/v1/audit/events</code> with the key as a bearer token.</p>
+   <p>Events come back oldest first, up to 1,000 per call (<code>limit</code>). Each response includes <code>nextCursor</code>: store it and send it back as <code>cursor</code> on the next poll, and you will get every event exactly once, even when many share a timestamp. For a first backfill, pass <code>since</code> with an ISO time. Send <code>Accept: application/x-ndjson</code> for one JSON event per line, which Splunk and Datadog ingest directly; the cursor is then in the <code>X-Next-Cursor</code> header and <code>X-Has-More</code> says whether to poll again straight away. The fields match the export on the Audit &amp; Security page, and detail payloads are never included. The key reads only its own workspace and cannot change anything.</p>
+   <pre className="rounded-lg bg-black/40 border border-white/6 p-3 text-[12px] font-mono text-zinc-300 whitespace-pre-wrap wrap-anywhere">{`curl -H "Authorization: Bearer $V19_AUDIT_KEY" -H "Accept: application/x-ndjson" \\
+  "https://visionxixlabs.com/api/v1/audit/events?since=2026-11-01T00:00:00Z&limit=1000"`}</pre>
+  </DocSection>
   <DocFooterNav prev={{href:"/docs/approval-workflow",label:"Approval workflow"}} next={{href:"/docs/troubleshooting",label:"Troubleshooting"}} />
  </>;
 }
