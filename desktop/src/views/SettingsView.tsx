@@ -1502,7 +1502,7 @@ export function FanOutPreview({ environments }: { environments: EnvironmentListI
             : plan.plan.matched === 0 ? <p className="text-zinc-400">No environments match.</p>
             : <ol className="space-y-1.5">{plan.plan.rings.map((r) => <li key={String(r.ring)}><span className="text-zinc-400">{r.ring === null ? "No ring (last)" : `Ring ${r.ring}`}:</span> <span className="text-zinc-200">{r.environments.map((e) => e.name).join(", ")}</span></li>)}</ol>}
         </div>
-        <p className="mt-3 text-[11px] text-zinc-500">A plan only. Each environment still deploys on its own, with its own policy, checks and approvals. A ring above 0 cannot deploy a commit until the previous ring has deployed it successfully.</p>
+        <p className="mt-3 text-[11px] text-zinc-500">A plan only. Each environment still deploys on its own, with its own policy, checks and approvals. A ring above 0 waits for the previous ring (add rollout:all to wait for all of it), the rollout halts if the previous ring failed the commit, and batch:K limits how many environments in a ring deploy at once.</p>
       </div>
     </Group>);
 }
