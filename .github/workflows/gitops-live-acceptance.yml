@@ -1,0 +1,87 @@
+name: GitOps live acceptance (Argo CD in kind)
+
+# Free, throwaway: a kind cluster on a GitHub-hosted runner, a pinned Argo CD release, and the public
+# argocd-example-apps guestbook. Exercises V19's unmodified read-only Argo CD client end to end.
+# No secrets, cloud accounts or V19 production access are used.
+on:
+  pull_request:
+    paths:
+      - 'lib/integrations/argocd/**'
+      - 'lib/releaseops/gitopsObservation.ts'
+      - 'lib/integrations/argocd/__tests__/argoCdLive.test.ts'
+      - '.github/workflows/gitops-live-acceptance.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  argocd:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      ARGOCD_VERSION: v3.6.1
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '24'
+          cache: npm
+      - name: Install dependencies
+        run: npm ci --ignore-scripts
+      - name: Create kind cluster
+        run: kind create cluster --name v19-gitops --wait 120s
+      - name: Install Argo CD
+        run: |
+          set -euo pipefail
+          kubectl create namespace argocd
+          kubectl apply -n argocd --server-side -f "https://raw.githubusercontent.com/argoproj/argo-cd/${ARGOCD_VERSION}/manifests/install.yaml"
+          # A local read-only account for V19, limited to the default project.
+          kubectl -n argocd patch configmap argocd-cm --type merge -p '{"data":{"accounts.v19reader":"apiKey"}}'
+          kubectl -n argocd patch configmap argocd-rbac-cm --type merge -p '{"data":{"policy.csv":"p, role:v19-readonly, applications, get, default/*, allow\ng, v19reader, role:v19-readonly\n","policy.default":""}}'
+          kubectl -n argocd rollout status deploy/argocd-server --timeout=300s
+          kubectl -n argocd rollout status statefulset/argocd-application-controller --timeout=300s
+          kubectl -n argocd rollout status deploy/argocd-repo-server --timeout=300s
+      - name: Deploy the guestbook example at a pinned commit
+        run: |
+          set -euo pipefail
+          COMMIT=$(git ls-remote https://github.com/argoproj/argocd-example-apps.git HEAD | cut -f1)
+          echo "EXPECTED_COMMIT=$COMMIT" >> "$GITHUB_ENV"
+          kubectl apply -f - <<YAML
+          apiVersion: argoproj.io/v1alpha1
+          kind: Application
+          metadata: { name: guestbook, namespace: argocd }
+          spec:
+            project: default
+            source: { repoURL: https://github.com/argoproj/argocd-example-apps.git, targetRevision: "$COMMIT", path: guestbook }
+            destination: { server: https://kubernetes.default.svc, namespace: guestbook }
+            syncPolicy: { automated: {}, syncOptions: [CreateNamespace=true] }
+          YAML
+          for i in $(seq 1 60); do
+            s=$(kubectl -n argocd get application guestbook -o jsonpath='{.status.sync.status}/{.status.health.status}' || true)
+            echo "guestbook: $s"; [[ "$s" == Synced/Healthy || "$s" == Synced/Progressing ]] && break; sleep 5
+          done
+      - name: Port-forward the Argo CD API and mint a read-only token
+        run: |
+          set -euo pipefail
+          kubectl -n argocd port-forward svc/argocd-server 8443:443 >/tmp/pf.log 2>&1 &
+          for i in $(seq 1 30); do curl -sk https://localhost:8443/healthz >/dev/null && break; sleep 2; done
+          PASS=$(kubectl -n argocd get secret argocd-initial-admin-secret -o jsonpath='{.data.password}' | base64 -d)
+          ADMIN=$(curl -sk https://localhost:8443/api/v1/session -H 'content-type: application/json' -d "{\"username\":\"admin\",\"password\":\"$PASS\"}" | jq -r .token)
+          READER=$(curl -sk -X POST https://localhost:8443/api/v1/account/v19reader/token -H "authorization: Bearer $ADMIN" -H 'content-type: application/json' -d '{"name":"v19"}' | jq -r .token)
+          echo "::add-mask::$ADMIN"; echo "::add-mask::$READER"
+          test -n "$READER" && test "$READER" != null
+          echo "ARGOCD_READER_TOKEN=$READER" >> "$GITHUB_ENV"
+      - name: Run V19's read-only client against it
+        env:
+          ARGOCD_URL: https://localhost:8443
+          NODE_TLS_REJECT_UNAUTHORIZED: '0'
+          RECEIPT: argocd-receipt.json
+        run: npx vitest run lib/integrations/argocd/__tests__/argoCdLive.test.ts
+      - name: Keep the receipt
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: gitops-argocd-receipt
+          path: argocd-receipt.json
+          if-no-files-found: warn
