@@ -37,6 +37,24 @@ const CONTRACTS: ReadonlyArray<{ title: string; body: string; symbol: string }> 
   },
 ];
 
+const ENTERPRISE: ReadonlyArray<{ title: string; body: string; href: string }> = [
+  { title: "Company single sign-on", body: "OIDC and SAML per workspace. Each email domain must be proven with a DNS record, a test sign-in must pass before activation, and a company IdP can never take over an account outside its workspace.", href: "/docs/members#sso" },
+  { title: "SCIM provisioning", body: "Entra ID, Okta and other SCIM 2.0 directories. Deprovisioning signs the person out of every desktop session and suspends access at once; provisioning never grants a role by itself.", href: "/docs/members#scim" },
+  { title: "Audit log for your SIEM", body: "A read-only API for Splunk, Microsoft Sentinel, Datadog and others, with exactly-once paging and NDJSON. Detail payloads are never exported.", href: "/docs/audit-logs#siem" },
+  { title: "Managed and air-gapped desktop", body: "Silent MSI, MSIX and signed macOS installs for Intune, SCCM and Jamf. An IT policy file can lock the app to your workspaces or to your own self-hosted V19 server.", href: "/docs/desktop-install#enterprise" },
+  { title: "Scoped, expiring API keys", body: "Each key carries only the scopes it needs, expires within 90 days, and is recorded with every action it takes.", href: "/docs/api-keys" },
+  { title: "Two-person policy changes", body: "Policy-as-code changes proposed from Terraform or CI apply only after a different admin approves them; the proposer cannot approve their own change.", href: "/docs/governance-approvals" },
+];
+
+const SUBPROCESSORS: ReadonlyArray<{ name: string; purpose: string; data: string }> = [
+  { name: "Vercel", purpose: "Hosting of the website and service API", data: "Request data in transit, application logs" },
+  { name: "Neon", purpose: "Managed PostgreSQL database", data: "Workspace records, audit log, encrypted connector credentials" },
+  { name: "Stripe", purpose: "Billing and payments", data: "Billing contact and payment details (held by Stripe)" },
+  { name: "Resend", purpose: "Transactional email", data: "Recipient email address and message content" },
+  { name: "AI model providers (directly or through Vercel AI Gateway)", purpose: "Agent and analysis features you choose to use", data: "The prompt and context you send; workspaces can select or restrict the provider" },
+  { name: "GitHub", purpose: "Hosting of desktop release files", data: "Download requests" },
+];
+
 const COMPLIANCE: ReadonlyArray<{ tag: string; status: "implemented" | "unverified" | "not_certified"; detail: string }> = [
   { tag: "Approval traceability", status: "implemented", detail: "Actor, decision, and outcome models exist in supported workflows; end-to-end export coverage varies." },
   { tag: "Secret redaction", status: "implemented", detail: "Application utilities redact supported secret patterns before selected storage and notification paths." },
@@ -71,6 +89,35 @@ export function TrustClient() {
             </motion.div>
           ))}
         </div>
+      </section>
+
+      <section className="relative z-10 mx-auto max-w-6xl px-6 md:px-10 py-12" aria-labelledby="enterprise-controls">
+        <h2 id="enterprise-controls" className="text-2xl md:text-3xl font-bold tracking-[-0.02em]">Enterprise controls</h2>
+        <p className="mt-2 text-zinc-400 text-[14px]">What your security review will ask for, and where each one is documented.</p>
+        <div className="mt-6 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+          {ENTERPRISE.map((c) => (
+            <Link key={c.title} href={c.href} className="surface-glass rounded-2xl p-5 hover:border-white/20 transition-all">
+              <p className="text-[14px] font-semibold text-white">{c.title}</p>
+              <p className="mt-2 text-[12.5px] text-zinc-400 leading-relaxed">{c.body}</p>
+            </Link>
+          ))}
+        </div>
+      </section>
+
+      <section className="relative z-10 mx-auto max-w-6xl px-6 md:px-10 py-12" aria-labelledby="subprocessors">
+        <h2 id="subprocessors" className="text-2xl md:text-3xl font-bold tracking-[-0.02em]">Subprocessors</h2>
+        <p className="mt-2 text-zinc-400 text-[14px]">Services that process customer data for the hosted V19 service. A self-hosted V19 server uses only the services you connect.</p>
+        <div className="mt-6 overflow-x-auto rounded-2xl border border-white/8">
+          <table className="w-full text-left text-[13px]">
+            <thead className="text-zinc-400"><tr><th scope="col" className="px-4 py-3 font-medium">Service</th><th scope="col" className="px-4 py-3 font-medium">Purpose</th><th scope="col" className="px-4 py-3 font-medium">Data</th></tr></thead>
+            <tbody>{SUBPROCESSORS.map((p) => <tr key={p.name} className="border-t border-white/6"><td className="px-4 py-3 text-zinc-100">{p.name}</td><td className="px-4 py-3 text-zinc-300">{p.purpose}</td><td className="px-4 py-3 text-zinc-400">{p.data}</td></tr>)}</tbody>
+          </table>
+        </div>
+      </section>
+
+      <section className="relative z-10 mx-auto max-w-6xl px-6 md:px-10 py-12" aria-labelledby="report-vulnerability">
+        <h2 id="report-vulnerability" className="text-2xl md:text-3xl font-bold tracking-[-0.02em]">Report a vulnerability</h2>
+        <p className="mt-2 max-w-3xl text-zinc-400 text-[14px]">Tell us through the <Link href="/contact?intent=security" className="underline underline-offset-2">contact page</Link> (the Security topic). Please include steps to reproduce and do not access other customers&apos; data. Our <a href="/.well-known/security.txt" className="underline underline-offset-2">security.txt</a> has the same details for automated tools.</p>
       </section>
 
       <section className="relative z-10 mx-auto max-w-6xl px-6 md:px-10 py-16">
