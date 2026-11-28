@@ -92,6 +92,8 @@ function job(c: GeneratableCheck): string[] | { skip: string } {
       return { skip: `run with ${String(s.tool)} (${String(s.experiment)}) under your own safeguards; report the outcome with POST /api/v1/checks/results` };
     case "supply_chain":
       return { skip: `verified by ${String(s.verifier)} in your build pipeline (${String(s.evidence).replaceAll("_", " ")}); report pass or fail with POST /api/v1/checks/results` };
+    case "artifact_digest":
+      return { skip: `reported by each environment's deploy job with the digest of ${String(s.image)} it deployed: POST /api/v1/checks/results with artifactDigest and environmentSlug` };
     case "security_scan":
       return { skip: `reported by ${String(s.tool)} in your pipeline: pass when critical findings are at most ${String(s.maxCritical)} and high at most ${String(s.maxHigh)}, then report with POST /api/v1/checks/results` };
   }

@@ -3072,11 +3072,14 @@ model DeploymentCheckResult {
   reportedAt      DateTime @default(now())
   /// Cost estimate checks: estimated monthly cost in US cents, as reported by CI.
   monthlyCostCents Int?
-  /// Why V19 recorded a status different from the one CI reported (over_cost_limit | cost_missing).
+  /// Why V19 recorded a status different from the one CI reported (over_cost_limit | cost_missing | digest_changed | digest_missing).
   statusReason    String?
+  /// Build-once artifact checks: the image digest (sha256:…) this environment deployed for releaseRef.
+  artifactDigest  String?
 
   @@unique([organizationId, idempotencyKey])
   @@index([organizationId, checkKey, reportedAt])
+  @@index([organizationId, checkKey, releaseRef])
 }
 
 /// Plain configuration variable, either a workspace default (scopeKey
