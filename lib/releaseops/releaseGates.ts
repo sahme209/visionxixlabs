@@ -14,7 +14,7 @@ export type ReleaseGateBlock =
   | ({ ok: false; error: "outside_change_window" | "deployment_freeze_active" } & Omit<Extract<WindowDecision, { open: false }>, "open">)
   | { ok: false; error: "deployment_checks_unavailable" | "ring_gate_unavailable" }
   | { ok: false; error: "deployment_checks_blocking"; blocked: unknown }
-  | { ok: false; error: "previous_ring_not_deployed"; ring: number; previousRing: number; reason: string };
+  | { ok: false; error: "previous_ring_not_deployed"; ring: number; previousRing: number; reason: string; detail?: string };
 export type ReleaseGateOutcome = { ok: true } | ReleaseGateBlock;
 
 /** Change window only (cheap, no provider work): run it before any GitHub call. */
@@ -34,6 +34,6 @@ export async function commitGates(repo: DeploymentCheckGateRepo & RingGateRepo, 
   if (!gate.ok) return { ok: false, error: "deployment_checks_blocking", blocked: gate.blocked };
   const ring = await readRingGate(repo, input);
   if (ring === "unavailable") return { ok: false, error: "ring_gate_unavailable" };
-  if (!ring.ok) return { ok: false, error: "previous_ring_not_deployed", ring: ring.ring, previousRing: ring.previousRing, reason: ring.reason };
+  if (!ring.ok) return { ok: false, error: "previous_ring_not_deployed", ring: ring.ring, previousRing: ring.previousRing, reason: ring.reason, ...(ring.detail ? { detail: ring.detail } : {}) };
   return { ok: true };
 }

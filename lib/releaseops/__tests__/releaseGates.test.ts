@@ -7,7 +7,7 @@ const repo = (over: { checks?: unknown[]; results?: unknown[]; tags?: string[]; 
   deploymentCheck: { findMany: vi.fn(async () => { if (over.fail) throw new Error("db"); return over.checks ?? []; }) },
   deploymentCheckResult: { findMany: vi.fn(async () => over.results ?? []) },
   environment: { findFirst: vi.fn(async () => ({ tags: over.tags ?? [] })), findMany: vi.fn(async () => over.prevEnvs ?? []) },
-  deploymentExecution: { count: vi.fn(async () => over.done ?? 0) },
+  deploymentExecution: { findMany: vi.fn(async () => (over.done ? [{ environmentId: "e0", status: "completed", conclusion: "success", createdAt: new Date() }] : [])) },
 }) as unknown as DeploymentCheckGateRepo & RingGateRepo;
 const input = { organizationId: "o", environmentId: "e", repositoryFullName: "a/b", commitSha: "c".repeat(40), now: new Date("2026-11-26T12:00:00Z") };
 
