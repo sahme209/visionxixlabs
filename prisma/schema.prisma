@@ -3072,10 +3072,12 @@ model DeploymentCheckResult {
   reportedAt      DateTime @default(now())
   /// Cost estimate checks: estimated monthly cost in US cents, as reported by CI.
   monthlyCostCents Int?
-  /// Why V19 recorded a status different from the one CI reported (over_cost_limit | cost_missing | digest_changed | digest_missing).
+  /// Why V19 recorded a status different from the one CI reported (over_cost_limit | cost_missing | digest_changed | digest_missing | destructive_migration | locking_migration | migrations_missing).
   statusReason    String?
   /// Build-once artifact checks: the image digest (sha256:…) this environment deployed for releaseRef.
   artifactDigest  String?
+  /// Migration safety checks: V19's findings for the migrations this release adds (rule, file, line; no SQL beyond 200 characters each).
+  detail          Json?
 
   @@unique([organizationId, idempotencyKey])
   @@index([organizationId, checkKey, reportedAt])

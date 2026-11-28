@@ -60,5 +60,17 @@ describe("generateCheckWorkflow", () => {
     expect(report).toContain("monthlyCostUsd");
     expect(js.jobs.check_health_probe.steps.find((st) => st.run?.includes("/api/v1/checks/results"))!.run).not.toContain("monthlyCostUsd");
   });
+  it("migration safety: collects only the added SQL files and sends them with the result", () => {
+    const check = { key: "migrations", name: "Migration safety", kind: "migration_safety", stage: "validate", mode: "blocking", enabled: true, version: 1, spec: { path: "prisma/migrations", dialect: "postgresql", blockLocking: false } } as unknown as GeneratableCheck;
+    const out = generateCheckWorkflow([check]);
+    expect(out.included).toEqual(["migrations"]);
+    const doc = parseDocument(out.yaml);
+    expect(doc.errors).toEqual([]);
+    const steps = (doc.toJS() as { jobs: Record<string, { steps: Array<{ name?: string; run?: string }> }> }).jobs;
+    const run = Object.values(steps)[0].steps.map((x) => x.run ?? "").join("\n");
+    expect(run).toContain('git diff --name-only --diff-filter=A "$base"...HEAD -- "$MIGRATIONS_PATH"');
+    expect(run).toContain("--slurpfile migrations");
+    expect(run).toContain("migrationFiles:$migrations[0]");
+    expect(run).toContain('test -f "$RUNNER_TEMP/migrations.json" || echo null');
+  });
 });
-

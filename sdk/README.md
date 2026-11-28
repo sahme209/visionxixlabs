@@ -141,6 +141,15 @@ is recorded as `failed` with `statusReason: "digest_changed"`, whatever status C
 sent, so production always gets the exact image that staging tested. A `passed`
 report without a digest is recorded as `error` (`digest_missing`).
 
+For a **migration safety** check, add `migrationFiles`: the SQL files the change
+adds, as `[{ "path": "...", "sql": "..." }]` (up to 50 files), or `null` when CI
+could not collect them. V19 reads them and records `failed` with
+`statusReason: "destructive_migration"` for data-losing statements without a
+`-- v19:allow-destructive <reason>` marker on the line before, and
+`"locking_migration"` for table-locking statements when the check blocks them.
+The response includes `migrations` (counts) and `findings` (file, line, rule,
+advice). The SQL itself is not stored.
+
 ## Webhook signature verification
 
 When you register a webhook endpoint, the platform returns a `secret`

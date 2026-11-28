@@ -68,4 +68,23 @@ describe("POST /api/v1/checks/results", () => {
     m.findFirst.mockResolvedValue({ version: 3, stage: "verify", kind: "smoke_test", spec: {} });
     expect((await call({ ...body, artifactDigest: `sha256:${"a".repeat(64)}` })).status).toBe(422);
   });
+  it("migration safety: V19 reads the SQL and fails unmarked destructive statements whatever CI reported", async () => {
+    m.findFirst.mockResolvedValue({ version: 1, stage: "validate", kind: "migration_safety", spec: { path: "prisma/migrations", dialect: "postgresql", blockLocking: false } });
+    const report = { ...body, checkKey: "migrations", checkVersion: 1, stage: "validate", releaseRef: "abc", migrationFiles: [{ path: "prisma/migrations/2/migration.sql", sql: 'CREATE INDEX i ON "Old"(x);\nALTER TABLE "User" DROP COLUMN "email";' }] };
+    const r = await (await call(report)).json();
+    expect(r).toMatchObject({ recordedStatus: "failed", statusReason: "destructive_migration", migrations: { destructive: 1, locking: 1, allowed: 0 } });
+    expect(r.findings.map((f: { rule: string; line: number }) => `${f.rule}@${f.line}`)).toEqual(["index_without_concurrently@1", "drop_column@2"]);
+    const data = m.create.mock.calls[0][0].data;
+    expect(data).toMatchObject({ status: "failed", statusReason: "destructive_migration", detail: { files: 1, destructive: 1 } });
+    expect(JSON.stringify(data)).not.toContain('"sql"');
+  });
+  it("migration safety: no migrations passes, a missing collection is an error, SQL on other kinds is refused", async () => {
+    m.findFirst.mockResolvedValue({ version: 1, stage: "validate", kind: "migration_safety", spec: { path: "db", dialect: "postgresql", blockLocking: true } });
+    const report = { ...body, checkKey: "migrations", checkVersion: 1, stage: "validate", releaseRef: "abc" };
+    expect(await (await call({ ...report, migrationFiles: [] })).json()).toMatchObject({ recordedStatus: "passed", statusReason: null });
+    expect(await (await call({ ...report, migrationFiles: null })).json()).toMatchObject({ recordedStatus: "error", statusReason: "migrations_missing" });
+    m.findFirst.mockResolvedValue({ version: 3, stage: "verify", kind: "smoke_test", spec: {} });
+    expect((await call({ ...body, migrationFiles: [] })).status).toBe(422);
+    expect((await call({ ...body, runUrl: `https://x.example/${"a".repeat(9000)}` })).status).toBe(422);
+  });
 });

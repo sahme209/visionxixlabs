@@ -92,6 +92,25 @@ function job(c: GeneratableCheck): string[] | { skip: string } {
       return { skip: `run with ${String(s.tool)} (${String(s.experiment)}) under your own safeguards; report the outcome with POST /api/v1/checks/results` };
     case "supply_chain":
       return { skip: `verified by ${String(s.verifier)} in your build pipeline (${String(s.evidence).replaceAll("_", " ")}); report pass or fail with POST /api/v1/checks/results` };
+    case "migration_safety":
+      return [...head, `      MIGRATIONS_PATH: ${q(s.path)}`,
+        `    steps:`,
+        `      - uses: actions/checkout@v4`,
+        `        with:`,
+        `          persist-credentials: false`,
+        `          fetch-depth: 0`,
+        `      - name: Collect the migrations this change adds`,
+        `        run: |`,
+        `          set -euo pipefail`,
+        "          base=${GITHUB_BASE_REF:+origin/$GITHUB_BASE_REF}",
+        "          base=${base:-HEAD~1}",
+        `          git diff --name-only --diff-filter=A "$base"...HEAD -- "$MIGRATIONS_PATH" | grep -E '\\.sql$' > "$RUNNER_TEMP/migrations.txt" || true`,
+        `          python3 - <<'PY' > "$RUNNER_TEMP/migrations.json"`,
+        `          import json, os`,
+        `          paths = [p for p in open(os.environ["RUNNER_TEMP"] + "/migrations.txt").read().split("\\n") if p]`,
+        `          print(json.dumps([{"path": p, "sql": open(p, encoding="utf-8").read()} for p in paths[:50]]))`,
+        `          PY`,
+        `          echo "Migrations added: $(wc -l < "$RUNNER_TEMP/migrations.txt")"`];
     case "artifact_digest":
       return { skip: `reported by each environment's deploy job with the digest of ${String(s.image)} it deployed: POST /api/v1/checks/results with artifactDigest and environmentSlug` };
     case "security_scan":
@@ -122,9 +141,13 @@ function reportStep(c: GeneratableCheck): string[] {
     "        run: |",
     "          case \"$JOB_STATUS\" in success) status=passed ;; failure) status=failed ;; *) status=error ;; esac",
     "          duration=$(( $(date +%s%3N) - ${V19_STARTED_MS:-$(date +%s%3N)} ))",
+    ...(c.kind === "migration_safety" ? ["          test -f \"$RUNNER_TEMP/migrations.json\" || echo null > \"$RUNNER_TEMP/migrations.json\""] : []),
     "          jq -n --arg key \"$V19_CHECK_KEY\" --argjson version \"$V19_CHECK_VERSION\" --arg stage \"$CHECK_STAGE\" --arg status \"$status\" \\",
     "            --argjson duration \"$duration\" --arg run \"$RUN_URL\" --arg idem \"$RUN_KEY-$V19_CHECK_KEY\" --arg ref \"$GITHUB_SHA\" \\",
-    ...(c.kind === "cost_estimate"
+    ...(c.kind === "migration_safety"
+      ? ["            --slurpfile migrations \"$RUNNER_TEMP/migrations.json\" \\",
+        "            '{checkKey:$key, checkVersion:$version, stage:$stage, status:$status, durationMs:$duration, runUrl:$run, idempotencyKey:$idem, releaseRef:$ref, migrationFiles:$migrations[0]}' \\"]
+      : c.kind === "cost_estimate"
       ? ["            --arg cost \"${V19_MONTHLY_COST_USD:-}\" \\",
         "            '{checkKey:$key, checkVersion:$version, stage:$stage, status:$status, durationMs:$duration, runUrl:$run, idempotencyKey:$idem, releaseRef:$ref} + (if $cost == \"\" then {} else {monthlyCostUsd: ($cost | tonumber)} end)' \\"]
       : ["            '{checkKey:$key, checkVersion:$version, stage:$stage, status:$status, durationMs:$duration, runUrl:$run, idempotencyKey:$idem, releaseRef:$ref}' \\"]),
