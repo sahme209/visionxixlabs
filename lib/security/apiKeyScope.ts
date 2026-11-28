@@ -57,6 +57,9 @@ export type ApiKeyScope =
   // SCIM user provisioning from the company identity provider (Entra ID, Okta). Never grants a role by itself.
   | "scim:provision"
   | "scim:*"
+  // Audit log read for SIEM tools (Splunk, Microsoft Sentinel, Datadog): read-only, no detail payloads.
+  | "audit:read"
+  | "audit:*"
   // Catch-all (Enterprise only — admin route must verify before granting)
   | "*";
 
@@ -73,6 +76,7 @@ const VALID_SCOPES: ReadonlySet<string> = new Set<ApiKeyScope>([
   "freeze:start", "freeze:*",
   "policy:propose", "policy:*",
   "scim:provision", "scim:*",
+  "audit:read", "audit:*",
   "*",
 ]);
 

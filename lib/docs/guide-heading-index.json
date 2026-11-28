@@ -542,7 +542,7 @@
     {
       "href": "/docs/audit-logs",
       "source": "app/docs/audit-logs/page.tsx",
-      "sourceSha256": "3717b27acd302265ddc9e0cd0de3c103d19a89033055c592303fb25c263d9570",
+      "sourceSha256": "a8da8618499bcf6726d9898794e60da6d5c48854ae56f241e4a5231348c76910",
       "fields": [
         "Read the evidence, not just the status.",
         "A saved decision, an attempted action and an observed external result answer different questions.",
@@ -552,7 +552,8 @@
         "Separate decisions from effects",
         "Handle an uncertain result",
         "Preserve the original attempt",
-        "Share evidence safely"
+        "Share evidence safely",
+        "Send the audit log to your SIEM"
       ]
     },
     {
