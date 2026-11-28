@@ -215,7 +215,7 @@ jobs:
             label: linux-x64
 
     runs-on: ${{ matrix.platform }}
-    timeout-minutes: ${{ matrix.label == 'windows-x64' && 65 || startsWith(matrix.platform, 'macos-') && 10 || 20 }}
+    timeout-minutes: ${{ matrix.label == 'windows-x64' && 65 || startsWith(matrix.platform, 'macos-') && 35 || 20 }}
 
     steps:
       - uses: actions/checkout@v7
