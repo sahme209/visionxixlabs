@@ -133,6 +133,14 @@ when the increase is above the check's limit, whatever status CI sent. The
 response includes `recordedStatus`, `statusReason` and `monthlyCostDeltaCents`.
 `monthlyCostUsd` is refused for other check kinds.
 
+For a **build-once artifact** check, each environment's deploy job reports the
+image digest it actually deployed: add `artifactDigest` (`sha256:` and 64 hex
+characters), `releaseRef` (the commit) and `environmentSlug`. The first digest
+reported for a release is the reference; a later report with a different digest
+is recorded as `failed` with `statusReason: "digest_changed"`, whatever status CI
+sent, so production always gets the exact image that staging tested. A `passed`
+report without a digest is recorded as `error` (`digest_missing`).
+
 ## Webhook signature verification
 
 When you register a webhook endpoint, the platform returns a `secret`

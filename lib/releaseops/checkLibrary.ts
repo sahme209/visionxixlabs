@@ -45,6 +45,11 @@ export const CHECK_LIBRARY: readonly LibraryEntry[] = [
     source: { release: "v5.0.1", url: "https://github.com/infracost/actions/releases/tag/v5.0.1", verifiedOn: "2026-11-28" }, edit: ["path", "maxMonthlyIncreaseUsd"],
   },
   {
+    id: "build-once-artifact", category: "Containers", summary: "Makes sure every environment deploys the exact same container image for a release (build once, deploy many). Each deploy job reports the image digest it deployed; V19 fails the release if production gets a different image than staging.",
+    check: { key: "web-image", name: "Same image in every environment", kind: "artifact_digest", stage: "deploy", mode: "blocking", spec: { image: "ghcr.io/acme/web" } },
+    source: { release: "V19", url: "https://visionxixlabs.com/docs/releaseops", verifiedOn: "2026-11-28" }, edit: ["image"],
+  },
+  {
     id: "hadolint-dockerfile", category: "Containers", summary: "Lints the Dockerfile with Hadolint and fails on errors.",
     check: { key: "hadolint", name: "Dockerfile lint", kind: "marketplace_action", stage: "validate", mode: "advisory", spec: { action: "hadolint/hadolint-action", commit: "06be81baf89a55ffd0e24b8f04a4185738dd3387", inputs: ["dockerfile=Dockerfile", "failure-threshold=error"] } },
     source: gh("hadolint/hadolint-action", "v3.5.0"), edit: ["inputs"],

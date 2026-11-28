@@ -15,6 +15,7 @@ import { prisma } from "@/lib/db";
 import { Prisma } from "@/lib/prismaClient";
 import { CHECK_STAGES } from "@/lib/releaseops/deploymentChecks";
 import { evaluateCostResult, toCents } from "@/lib/releaseops/costEstimate";
+import { DIGEST_PATTERN, evaluateDigestResult } from "@/lib/releaseops/artifactDigest";
 
 export const dynamic = "force-dynamic";
 const noStore = { "Cache-Control": "private, no-store" };
@@ -31,6 +32,8 @@ const resultSchema = z.object({
   idempotencyKey: z.string().regex(/^[A-Za-z0-9._:-]{8,200}$/),
   /** Cost estimate checks only: estimated monthly cost in US dollars. */
   monthlyCostUsd: z.number().finite().min(0).max(100_000_000).optional(),
+  /** Build-once artifact checks only: the image digest this environment deployed (sha256:…). */
+  artifactDigest: z.string().regex(DIGEST_PATTERN).optional(),
 }).strict();
 
 export async function POST(req: NextRequest): Promise<NextResponse> {
@@ -55,8 +58,8 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
   try {
     const check = await prisma.deploymentCheck.findFirst({ where: { organizationId: auth.organizationId, key: r.checkKey }, select: { version: true, stage: true, kind: true, spec: true } });
     if (!check) return NextResponse.json({ ok: false, error: "check_not_found" }, { status: 404, headers: noStore });
-    const { monthlyCostUsd, ...reported } = r;
-    let recorded: { status: "passed" | "failed" | "error"; monthlyCostCents: number | null; statusReason: string | null } = { status: r.status, monthlyCostCents: null, statusReason: null };
+    const { monthlyCostUsd, artifactDigest, ...reported } = r;
+    let recorded: { status: "passed" | "failed" | "error"; monthlyCostCents: number | null; statusReason: string | null; artifactDigest?: string | null } = { status: r.status, monthlyCostCents: null, statusReason: null };
     let deltaCents: number | null = null;
     if (check.kind === "cost_estimate") {
       // V19 compares with the latest estimate for a different commit; CI's own verdict cannot pass a change over the limit.
@@ -69,13 +72,22 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
     } else if (monthlyCostUsd !== undefined) {
       return NextResponse.json({ ok: false, error: "invalid_payload", issues: ["monthlyCostUsd: only for cost estimate checks"] }, { status: 422, headers: noStore });
     }
+    if (check.kind === "artifact_digest") {
+      // The first digest reported for this release (any environment) is the reference; V19 decides, not CI.
+      if (!r.releaseRef) return NextResponse.json({ ok: false, error: "invalid_payload", issues: ["releaseRef: required for build-once artifact checks"] }, { status: 422, headers: noStore });
+      const reference = await prisma.deploymentCheckResult.findFirst({ where: { organizationId: auth.organizationId, checkKey: r.checkKey, releaseRef: r.releaseRef, artifactDigest: { not: null } }, orderBy: { reportedAt: "asc" }, select: { artifactDigest: true } });
+      const decision = evaluateDigestResult({ reportedStatus: r.status, digest: artifactDigest ?? null, referenceDigest: reference?.artifactDigest ?? null });
+      recorded = { status: decision.status, monthlyCostCents: null, statusReason: decision.reason, artifactDigest: artifactDigest ?? null };
+    } else if (artifactDigest !== undefined) {
+      return NextResponse.json({ ok: false, error: "invalid_payload", issues: ["artifactDigest: only for build-once artifact checks"] }, { status: 422, headers: noStore });
+    }
     try {
-      await prisma.deploymentCheckResult.create({ data: { organizationId: auth.organizationId, apiKeyId: auth.apiKeyId, ...reported, ...(check.kind === "cost_estimate" ? recorded : {}) } });
+      await prisma.deploymentCheckResult.create({ data: { organizationId: auth.organizationId, apiKeyId: auth.apiKeyId, ...reported, ...(check.kind === "cost_estimate" || check.kind === "artifact_digest" ? recorded : {}) } });
     } catch (err) {
       if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === "P2002") return NextResponse.json({ ok: true, recorded: false, duplicate: true }, { headers: noStore });
       throw err;
     }
-    return NextResponse.json({ ok: true, recorded: true, currentVersion: check.version, stale: r.checkVersion !== check.version, ...(check.kind === "cost_estimate" ? { recordedStatus: recorded.status, statusReason: recorded.statusReason, monthlyCostDeltaCents: deltaCents } : {}) }, { status: 201, headers: noStore });
+    return NextResponse.json({ ok: true, recorded: true, currentVersion: check.version, stale: r.checkVersion !== check.version, ...(check.kind === "cost_estimate" ? { recordedStatus: recorded.status, statusReason: recorded.statusReason, monthlyCostDeltaCents: deltaCents } : {}), ...(check.kind === "artifact_digest" ? { recordedStatus: recorded.status, statusReason: recorded.statusReason } : {}) }, { status: 201, headers: noStore });
   } catch {
     return NextResponse.json({ ok: false, error: "results_unavailable" }, { status: 503, headers: noStore });
   }
