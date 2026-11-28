@@ -8,11 +8,11 @@ import { LIBRARY_CATEGORIES, libraryFor, type LibraryEntry } from "@/lib/release
 import { CHECK_KINDS, CHECK_STAGES, KIND_LABEL, STAGE_LABEL, type CheckKind, type CheckStage } from "@/lib/releaseops/deploymentChecks";
 
 interface Check { key: string; name: string; kind: CheckKind; stage: CheckStage; mode: "blocking" | "advisory"; spec: Record<string, unknown>; enabled: boolean; version: number }
-interface LatestResult { status: string; checkVersion: number; runUrl: string | null; reportedAt: string; monthlyCostCents?: number; previousMonthlyCostCents?: number; statusReason?: string; artifactDigest?: string; environmentSlug?: string }
+interface LatestResult { status: string; checkVersion: number; runUrl: string | null; reportedAt: string; monthlyCostCents?: number; previousMonthlyCostCents?: number; statusReason?: string; artifactDigest?: string; environmentSlug?: string; migrations?: { files: number; destructive: number; locking: number; allowed: number; findings: Array<{ file: string; line: number; rule: string; severity: string; advice: string; allowed: boolean }> } }
 interface Board { canEdit: boolean; latestResults?: Record<string, LatestResult> | null; checks: Check[]; coverage: { stages: Array<{ stage: CheckStage; blocking: number; advisory: number }>; uncovered: CheckStage[] } }
 interface Draft { key: string; name: string; kind: CheckKind; stage: CheckStage; mode: "blocking" | "advisory"; fields: Record<string, string>; enabled: boolean; expectedVersion?: number }
 
-const FIELDS: Record<CheckKind, Array<{ name: string; label: string; placeholder: string; numeric?: boolean; multiline?: boolean; options?: string[] }>> = {
+const FIELDS: Record<CheckKind, Array<{ name: string; label: string; placeholder: string; numeric?: boolean; multiline?: boolean; options?: string[]; boolean?: boolean }>> = {
   smoke_test: [{ name: "url", label: "URL", placeholder: "https://app.example.com/health" }, { name: "expectStatus", label: "Expected status", placeholder: "200", numeric: true }, { name: "maxLatencyMs", label: "Max latency (ms)", placeholder: "500", numeric: true }],
   health_check: [{ name: "metric", label: "Metric", placeholder: "http.5xx_rate" }, { name: "comparison", label: "Passes when value is", placeholder: "below", options: ["below", "above"] }, { name: "threshold", label: "Threshold", placeholder: "0.01", numeric: true }, { name: "windowMinutes", label: "Window (minutes)", placeholder: "10", numeric: true }],
   migration_dry_run: [{ name: "workflowPath", label: "Workflow file", placeholder: ".github/workflows/migrate.yml" }, { name: "job", label: "Job", placeholder: "dry-run" }],
@@ -24,6 +24,7 @@ const FIELDS: Record<CheckKind, Array<{ name: string; label: string; placeholder
   security_scan: [{ name: "tool", label: "Scanner", placeholder: "Snyk, Trivy, CodeQL…" }, { name: "maxCritical", label: "Max critical findings", placeholder: "0", numeric: true }, { name: "maxHigh", label: "Max high findings", placeholder: "0", numeric: true }],
   cost_estimate: [{ name: "tool", label: "Estimated with", placeholder: "infracost", options: ["infracost"] }, { name: "path", label: "Infrastructure code path", placeholder: "infra" }, { name: "maxMonthlyIncreaseUsd", label: "Max monthly increase (USD)", placeholder: "500", numeric: true }],
   artifact_digest: [{ name: "image", label: "Image (registry/repository, no tag)", placeholder: "ghcr.io/acme/web" }],
+  migration_safety: [{ name: "path", label: "Migrations folder", placeholder: "prisma/migrations" }, { name: "dialect", label: "Database", placeholder: "postgresql", options: ["postgresql", "mysql"] }, { name: "blockLocking", label: "Also fail on statements that lock busy tables", placeholder: "no", options: ["no", "yes"], boolean: true }],
 };
 const EMPTY: Draft = { key: "", name: "", kind: "smoke_test", stage: "verify", mode: "blocking", fields: {}, enabled: true };
 const ERRORS: Record<string, string> = {
@@ -38,13 +39,13 @@ const formatUsd = (n: number) => n.toLocaleString("en-US", { style: "currency", 
 function specFrom(d: Draft): Record<string, unknown> {
   const out: Record<string, unknown> = {};
   for (const f of FIELDS[d.kind]) {
-    const raw = d.fields[f.name] ?? "";
-    out[f.name] = f.multiline ? raw.split("\n").map((s) => s.trim()).filter(Boolean) : f.numeric ? Number(raw) : raw.trim();
+    const raw = d.fields[f.name] ?? f.options?.[0] ?? "";
+    out[f.name] = f.boolean ? raw === "yes" : f.multiline ? raw.split("\n").map((s) => s.trim()).filter(Boolean) : f.numeric ? Number(raw) : raw.trim();
   }
   return out;
 }
 function fieldsFrom(c: Check): Record<string, string> {
-  return Object.fromEntries(FIELDS[c.kind].map((f) => [f.name, Array.isArray(c.spec[f.name]) ? (c.spec[f.name] as string[]).join("\n") : String(c.spec[f.name] ?? "")]));
+  return Object.fromEntries(FIELDS[c.kind].map((f) => [f.name, f.boolean ? (c.spec[f.name] === true ? "yes" : "no") : Array.isArray(c.spec[f.name]) ? (c.spec[f.name] as string[]).join("\n") : String(c.spec[f.name] ?? "")]));
 }
 function summary(c: Check): string {
   const s = c.spec;
@@ -59,6 +60,7 @@ function summary(c: Check): string {
     case "supply_chain": return `${String(s.evidence).replaceAll("_", " ")} verified by ${s.verifier}`;
     case "security_scan": return `${s.tool} · at most ${s.maxCritical} critical, ${s.maxHigh} high`;
     case "artifact_digest": return `Every environment must deploy the same ${s.image} digest for a release`;
+    case "migration_safety": return `New ${String(s.dialect)} migrations in ${String(s.path)} · fails on unmarked destructive SQL${s.blockLocking ? " and on table-locking statements" : ""}`;
     case "cost_estimate": return `Infracost on ${s.path} · fails above +${formatUsd(Number(s.maxMonthlyIncreaseUsd))}/month`;
   }
 }
@@ -185,7 +187,7 @@ function LatestResultLine({ check, latest }: { check: Check; latest: LatestResul
   if (latest === "unavailable") return <p className="mt-1 text-xs text-zinc-400">Results could not be read.</p>;
   if (!latest) return <p className="mt-1 text-xs text-zinc-400">No result recorded yet.</p>;
   const when = new Date(latest.reportedAt).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
-  return <p className="mt-1 text-xs text-zinc-400">Last result: <StatusDot tone={toneFor(latest.status)} label={latest.status} className="text-xs" /> · {when}{latest.checkVersion !== check.version && <> · <span className="text-amber-300">ran version {latest.checkVersion}, current is {check.version}</span></>}{latest.runUrl && <> · <a href={latest.runUrl} className="underline underline-offset-2" target="_blank" rel="noreferrer">CI run</a></>}{latest.monthlyCostCents !== undefined && <><br /><span className="text-zinc-300">Estimated {formatCents(latest.monthlyCostCents)}/month</span>{latest.previousMonthlyCostCents !== undefined && <> · {formatDelta(latest.monthlyCostCents - latest.previousMonthlyCostCents)} from the previous commit</>}</>}{latest.statusReason === "over_cost_limit" && <> · <span className="text-rose-300">over the increase limit, so V19 recorded it as failed</span></>}{latest.statusReason === "cost_missing" && <> · <span className="text-amber-300">no cost was reported, so V19 recorded an error</span></>}{latest.artifactDigest && <><br /><span className="text-zinc-300">Deployed <code>{shortDigest(latest.artifactDigest)}</code>{latest.environmentSlug ? ` to ${latest.environmentSlug}` : ""}</span></>}{latest.statusReason === "digest_changed" && <> · <span className="text-rose-300">a different image than this release used before, so V19 recorded it as failed</span></>}{latest.statusReason === "digest_missing" && <> · <span className="text-amber-300">no image digest was reported, so V19 recorded an error</span></>}</p>;
+  return <p className="mt-1 text-xs text-zinc-400">Last result: <StatusDot tone={toneFor(latest.status)} label={latest.status} className="text-xs" /> · {when}{latest.checkVersion !== check.version && <> · <span className="text-amber-300">ran version {latest.checkVersion}, current is {check.version}</span></>}{latest.runUrl && <> · <a href={latest.runUrl} className="underline underline-offset-2" target="_blank" rel="noreferrer">CI run</a></>}{latest.monthlyCostCents !== undefined && <><br /><span className="text-zinc-300">Estimated {formatCents(latest.monthlyCostCents)}/month</span>{latest.previousMonthlyCostCents !== undefined && <> · {formatDelta(latest.monthlyCostCents - latest.previousMonthlyCostCents)} from the previous commit</>}</>}{latest.statusReason === "over_cost_limit" && <> · <span className="text-rose-300">over the increase limit, so V19 recorded it as failed</span></>}{latest.statusReason === "cost_missing" && <> · <span className="text-amber-300">no cost was reported, so V19 recorded an error</span></>}{latest.artifactDigest && <><br /><span className="text-zinc-300">Deployed <code>{shortDigest(latest.artifactDigest)}</code>{latest.environmentSlug ? ` to ${latest.environmentSlug}` : ""}</span></>}{latest.statusReason === "digest_changed" && <> · <span className="text-rose-300">a different image than this release used before, so V19 recorded it as failed</span></>}{latest.statusReason === "digest_missing" && <> · <span className="text-amber-300">no image digest was reported, so V19 recorded an error</span></>}{latest.migrations && <><br /><span className="text-zinc-300">{latest.migrations.files} new migration{latest.migrations.files === 1 ? "" : "s"}: {latest.migrations.destructive} destructive, {latest.migrations.locking} locking{latest.migrations.allowed ? `, ${latest.migrations.allowed} allowed by marker` : ""}</span>{latest.migrations.findings.filter((f) => !f.allowed).slice(0, 5).map((f) => <span key={`${f.file}:${f.line}:${f.rule}`} className="block text-zinc-400">{f.file}:{f.line} · {f.rule.replaceAll("_", " ")} · {f.advice}</span>)}</>}{latest.statusReason === "destructive_migration" && <> · <span className="text-rose-300">destructive SQL without an allow marker, so V19 recorded it as failed</span></>}{latest.statusReason === "locking_migration" && <> · <span className="text-rose-300">table-locking SQL, which this check blocks</span></>}{latest.statusReason === "migrations_missing" && <> · <span className="text-amber-300">CI did not send the migrations, so V19 recorded an error</span></>}</p>;
 }
 
 function ConfirmChecklist({ check, onRecorded }: { check: Check; onRecorded: () => void }) {

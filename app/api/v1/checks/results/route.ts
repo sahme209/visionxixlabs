@@ -16,6 +16,7 @@ import { Prisma } from "@/lib/prismaClient";
 import { CHECK_STAGES } from "@/lib/releaseops/deploymentChecks";
 import { evaluateCostResult, toCents } from "@/lib/releaseops/costEstimate";
 import { DIGEST_PATTERN, evaluateDigestResult } from "@/lib/releaseops/artifactDigest";
+import { evaluateMigrationResult } from "@/lib/releaseops/migrationRisk";
 
 export const dynamic = "force-dynamic";
 const noStore = { "Cache-Control": "private, no-store" };
@@ -34,6 +35,8 @@ const resultSchema = z.object({
   monthlyCostUsd: z.number().finite().min(0).max(100_000_000).optional(),
   /** Build-once artifact checks only: the image digest this environment deployed (sha256:…). */
   artifactDigest: z.string().regex(DIGEST_PATTERN).optional(),
+  /** Migration safety checks only: the SQL files this release adds (null when CI could not collect them). V19 reads them; it does not store the SQL. */
+  migrationFiles: z.array(z.object({ path: z.string().min(1).max(300), sql: z.string().max(200_000) }).strict()).max(50).nullable().optional(),
 }).strict();
 
 export async function POST(req: NextRequest): Promise<NextResponse> {
@@ -50,7 +53,7 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
     return NextResponse.json({ ok: false, error: auth.reason, ...(auth.requiredScope ? { requiredScope: auth.requiredScope } : {}) }, { status: auth.httpStatus, headers });
   }
   const text = await req.text();
-  if (text.length > 8 * 1024) return NextResponse.json({ ok: false, error: "payload_too_large" }, { status: 413, headers: noStore });
+  if (text.length > 512 * 1024) return NextResponse.json({ ok: false, error: "payload_too_large" }, { status: 413, headers: noStore });
   let raw: unknown; try { raw = JSON.parse(text); } catch { return NextResponse.json({ ok: false, error: "invalid_json" }, { status: 400, headers: noStore }); }
   const parsed = resultSchema.safeParse(raw);
   if (!parsed.success) return NextResponse.json({ ok: false, error: "invalid_payload", issues: parsed.error.issues.map((i) => `${i.path.join(".")}: ${i.message}`) }, { status: 422, headers: noStore });
@@ -58,8 +61,17 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
   try {
     const check = await prisma.deploymentCheck.findFirst({ where: { organizationId: auth.organizationId, key: r.checkKey }, select: { version: true, stage: true, kind: true, spec: true } });
     if (!check) return NextResponse.json({ ok: false, error: "check_not_found" }, { status: 404, headers: noStore });
-    const { monthlyCostUsd, artifactDigest, ...reported } = r;
-    let recorded: { status: "passed" | "failed" | "error"; monthlyCostCents: number | null; statusReason: string | null; artifactDigest?: string | null } = { status: r.status, monthlyCostCents: null, statusReason: null };
+    const { monthlyCostUsd, artifactDigest, migrationFiles, ...reported } = r;
+    if (migrationFiles !== undefined && check.kind !== "migration_safety") return NextResponse.json({ ok: false, error: "invalid_payload", issues: ["migrationFiles: only for migration safety checks"] }, { status: 422, headers: noStore });
+    if (check.kind !== "migration_safety" && text.length > 8 * 1024) return NextResponse.json({ ok: false, error: "payload_too_large" }, { status: 413, headers: noStore });
+    let recorded: { status: "passed" | "failed" | "error"; monthlyCostCents: number | null; statusReason: string | null; artifactDigest?: string | null; detail?: Prisma.InputJsonValue } = { status: r.status, monthlyCostCents: null, statusReason: null };
+    let migrationSummary: { destructive: number; locking: number; allowed: number } | null = null;
+    if (check.kind === "migration_safety") {
+      const spec = check.spec as { dialect?: unknown; blockLocking?: unknown } | null;
+      const decision = evaluateMigrationResult({ reportedStatus: r.status, files: migrationFiles ?? null, dialect: spec?.dialect === "mysql" ? "mysql" : "postgresql", blockLocking: spec?.blockLocking === true });
+      migrationSummary = { destructive: decision.findings.filter((f) => f.severity === "destructive" && !f.allowed).length, locking: decision.findings.filter((f) => f.severity === "locking").length, allowed: decision.findings.filter((f) => f.allowed).length };
+      recorded = { status: decision.status, monthlyCostCents: null, statusReason: decision.reason, detail: { files: (migrationFiles ?? []).length, ...migrationSummary, findings: decision.findings.slice(0, 50) } as unknown as Prisma.InputJsonValue };
+    }
     let deltaCents: number | null = null;
     if (check.kind === "cost_estimate") {
       // V19 compares with the latest estimate for a different commit; CI's own verdict cannot pass a change over the limit.
@@ -82,12 +94,12 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
       return NextResponse.json({ ok: false, error: "invalid_payload", issues: ["artifactDigest: only for build-once artifact checks"] }, { status: 422, headers: noStore });
     }
     try {
-      await prisma.deploymentCheckResult.create({ data: { organizationId: auth.organizationId, apiKeyId: auth.apiKeyId, ...reported, ...(check.kind === "cost_estimate" || check.kind === "artifact_digest" ? recorded : {}) } });
+      await prisma.deploymentCheckResult.create({ data: { organizationId: auth.organizationId, apiKeyId: auth.apiKeyId, ...reported, ...(check.kind === "cost_estimate" || check.kind === "artifact_digest" || check.kind === "migration_safety" ? recorded : {}) } });
     } catch (err) {
       if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === "P2002") return NextResponse.json({ ok: true, recorded: false, duplicate: true }, { headers: noStore });
       throw err;
     }
-    return NextResponse.json({ ok: true, recorded: true, currentVersion: check.version, stale: r.checkVersion !== check.version, ...(check.kind === "cost_estimate" ? { recordedStatus: recorded.status, statusReason: recorded.statusReason, monthlyCostDeltaCents: deltaCents } : {}), ...(check.kind === "artifact_digest" ? { recordedStatus: recorded.status, statusReason: recorded.statusReason } : {}) }, { status: 201, headers: noStore });
+    return NextResponse.json({ ok: true, recorded: true, currentVersion: check.version, stale: r.checkVersion !== check.version, ...(check.kind === "cost_estimate" ? { recordedStatus: recorded.status, statusReason: recorded.statusReason, monthlyCostDeltaCents: deltaCents } : {}), ...(check.kind === "artifact_digest" ? { recordedStatus: recorded.status, statusReason: recorded.statusReason } : {}), ...(check.kind === "migration_safety" ? { recordedStatus: recorded.status, statusReason: recorded.statusReason, migrations: migrationSummary, findings: (recorded.detail as { findings: unknown[] }).findings } : {}) }, { status: 201, headers: noStore });
   } catch {
     return NextResponse.json({ ok: false, error: "results_unavailable" }, { status: 503, headers: noStore });
   }

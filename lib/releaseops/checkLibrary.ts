@@ -45,6 +45,11 @@ export const CHECK_LIBRARY: readonly LibraryEntry[] = [
     source: { release: "v5.0.1", url: "https://github.com/infracost/actions/releases/tag/v5.0.1", verifiedOn: "2026-11-28" }, edit: ["path", "maxMonthlyIncreaseUsd"],
   },
   {
+    id: "migration-safety", category: "Release gates", summary: "Reads the SQL of every new database migration and blocks the release on statements that lose data (DROP, TRUNCATE, type changes, renames, unbounded DELETE/UPDATE) unless the file marks them with a reason. Can also block statements that lock busy tables.",
+    check: { key: "migrations", name: "Migration safety", kind: "migration_safety", stage: "validate", mode: "blocking", spec: { path: "prisma/migrations", dialect: "postgresql", blockLocking: false } },
+    source: { release: "V19", url: "https://visionxixlabs.com/docs/releaseops", verifiedOn: "2026-11-28" }, edit: ["path", "dialect", "blockLocking"],
+  },
+  {
     id: "build-once-artifact", category: "Containers", summary: "Makes sure every environment deploys the exact same container image for a release (build once, deploy many). Each deploy job reports the image digest it deployed; V19 fails the release if production gets a different image than staging.",
     check: { key: "web-image", name: "Same image in every environment", kind: "artifact_digest", stage: "deploy", mode: "blocking", spec: { image: "ghcr.io/acme/web" } },
     source: { release: "V19", url: "https://visionxixlabs.com/docs/releaseops", verifiedOn: "2026-11-28" }, edit: ["image"],
