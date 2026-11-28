@@ -1,0 +1,5 @@
+Contact: https://visionxixlabs.com/contact?intent=security
+Expires: 2027-11-28T00:00:00.000Z
+Preferred-Languages: en
+Canonical: https://visionxixlabs.com/.well-known/security.txt
+Policy: https://visionxixlabs.com/trust#report-vulnerability
