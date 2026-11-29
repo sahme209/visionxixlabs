@@ -502,12 +502,12 @@
     {
       "href": "/docs/usage-billing",
       "source": "app/docs/usage-billing/page.tsx",
-      "sourceSha256": "04ba1b8c26e54ce685e322e1e4fa3777f8bd3b005eee9b8d71814982eb3523f9",
+      "sourceSha256": "2227b8fdfa1abb946c24ec17619b932d405065fc21e58792f12e7e3673fcab5b",
       "fields": [
         "See what you used and what it cost.",
         "Control → Usage & billing has three tabs: Overview, Usage and Invoices. Missing records are shown as unavailable, never estimated.",
         "Overview",
-        "Top-ups are paused",
+        "When purchases are not open",
         "Usage records",
         "Invoices and payment details"
       ]

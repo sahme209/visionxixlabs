@@ -1264,23 +1264,23 @@
   {
    "href": "/docs/usage-billing#overview",
    "title": "Overview",
-   "text": "Shows your plan, the AI allowance remaining, seats, counted deployments and gateway calls, plus AI usage for the current UTC month. AI cost is settled from the gateway's generation cost; calls still awaiting settlement are counted as pending, never as free. Credits increase only from payment records verified by Stripe. Buying AI credit top-ups is currently unavailable while one-time payment fulfillment, refunds and replay handling are verified. The page states this; no charge can start while it is off.",
+   "text": "Shows your plan, the AI allowance remaining, seats, counted deployments and gateway calls, plus AI usage for the current UTC month. AI cost is settled from the gateway's generation cost; calls still awaiting settlement are counted as pending, never as free. Credits increase only from payment records verified by Stripe. AI credits are prepaid, like API credits from model providers. Workspace owners and admins buy a pack under Buy AI credits ($10, $40 or $150); each pack shows about how many input or output tokens it covers on the default model. Payment runs once through Stripe Checkout, no subscription is created, and the credit is added only after Stripe confirms the payment. Credits never expire. Each month your plan allowance is used first; purchased credits cover usage beyond it and are not refilled. When the balance cannot cover an AI action, the action is refused instead of billed later. If the page says credit purchases are not open yet, no charge can start. Live card payments open only when the workspace operator turns them on.",
    "source": "app/docs/usage-billing/page.tsx",
-   "sourceSha256": "04ba1b8c26e54ce685e322e1e4fa3777f8bd3b005eee9b8d71814982eb3523f9"
+   "sourceSha256": "2227b8fdfa1abb946c24ec17619b932d405065fc21e58792f12e7e3673fcab5b"
   },
   {
    "href": "/docs/usage-billing#usage",
    "title": "Usage records",
    "text": "Every member can browse AI usage records for the last 12 months, 50 per page, filter by settled or pending, and export the current page. Times are in UTC.",
    "source": "app/docs/usage-billing/page.tsx",
-   "sourceSha256": "04ba1b8c26e54ce685e322e1e4fa3777f8bd3b005eee9b8d71814982eb3523f9"
+   "sourceSha256": "2227b8fdfa1abb946c24ec17619b932d405065fc21e58792f12e7e3673fcab5b"
   },
   {
    "href": "/docs/usage-billing#invoices",
    "title": "Invoices and payment details",
    "text": "Owners and admins see invoices and can open the secure Stripe billing portal with Manage billing when billing is enabled for the workspace. Other members see who manages billing instead.",
    "source": "app/docs/usage-billing/page.tsx",
-   "sourceSha256": "04ba1b8c26e54ce685e322e1e4fa3777f8bd3b005eee9b8d71814982eb3523f9"
+   "sourceSha256": "2227b8fdfa1abb946c24ec17619b932d405065fc21e58792f12e7e3673fcab5b"
   },
   {
    "href": "/docs/workspaces#choose",

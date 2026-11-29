@@ -1,4 +1,5 @@
 import { smallSonnet55Reservation, type SmallSonnet55Request } from "./smallSonnet55Request";
+import { readSpentPermanentCredits } from "./prepaidConsumption";
 import { publicBillingPolicyEnabled, configuredPublicBillingIdentity } from "./publicBillingConfig";
 import { publicBillingWindow, reservePublicCredits, claimPublicCreditDispatch, publicDatabaseNow } from "./publicCreditAuthority";
 import { readPublicEnrollment } from "./publicBillingStore";
@@ -145,7 +146,8 @@ export async function reserveAICreditsInTransaction(
         }),
       ]);
       const plan = isolatedPlan ?? planForStripeTier(billing?.tier);
-      const pool = applyAddOnsToEntitlements(plan, purchases).includedAICreditsCents;
+      const spentPrepaid = await readSpentPermanentCredits(tx as never, input.organizationId, decisionNow, plan.entitlements.includedAICreditsCents, purchases);
+      const pool = Math.max(0, applyAddOnsToEntitlements(plan, purchases).includedAICreditsCents - spentPrepaid);
       const used = usage._sum.billedCents ?? 0;
       const held = active._sum.reservedCents ?? 0;
       // Never beyond prepaid (2026-11-08): every tier hard-stops. Legacy

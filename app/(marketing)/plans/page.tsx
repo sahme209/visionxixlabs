@@ -1,4 +1,5 @@
 import { PipeFlow } from "@/components/marketing/pipeKit/PipeFlow";
+import { creditCheckoutMode } from "@/lib/billing/stripeHelper";
 import { PREPAID_FLOW_STAGES } from "@/lib/marketing/prepaidFlowModel";
 import { ownedPlansBinding, ownedPlansIntentState } from "@/lib/billing/ownedCheckoutBridge/http";
 import { isolatedRuntimeRequested } from "@/lib/billing/isolatedApplication/runtime";
@@ -41,7 +42,7 @@ export default async function PlansPage({ searchParams }: { searchParams?: Promi
   // Prepaid AI credits are bought with the existing one-time Stripe Checkout
   // from workspace billing, behind the existing self-service gate.
   const isolated = isolatedRuntimeRequested();
-  const creditPurchasesOpen = !isolated && isSelfServiceBillingEnabled();
+  const creditPurchasesOpen = !isolated && isSelfServiceBillingEnabled() && creditCheckoutMode() !== null;
 
   // Owned TEST checkout rehearsal: only inside the isolated synthetic test
   // runtime (never in production). Seat plans are not offered publicly.

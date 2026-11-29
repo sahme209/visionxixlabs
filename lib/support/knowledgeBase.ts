@@ -43,7 +43,7 @@ const FACTS: readonly KnowledgeEntry[] = [
     body: "Yes. Policy replay on Trust tools runs a draft rule over the last 30 days of real actions with the same rule engine production uses, and shows what would have been blocked or auto-approved. Nothing is enabled by a replay.",
     keywords: ["policy", "rule", "replay", "simulate", "what if", "dry run"] },
   { id: "fact-prepaid-ai", kind: "fact", topic: "Pricing", href: "/plans", title: "How does AI pricing work?",
-    body: "V19 is free to explore. AI usage is the only paid part and is prepaid: you see the estimated cost before each action, a hold is placed, and you pay only the final price, never more than you prepaid. Credit purchases are not open yet.",
+    body: "V19 is free to explore. AI usage is the only paid part and is prepaid: you see the estimated cost before each action, a hold is placed, and you pay only the final price, never more than you prepaid. Workspace owners and admins buy credit packs ($10, $40 or $150, with token estimates) under Control → Usage & billing; credits never expire.",
     keywords: ["price", "pricing", "cost", "credits", "billing", "pay", "money", "plan", "plans", "free"] },
   { id: "fact-support-contact", kind: "fact", topic: "Support", href: "/contact", title: "How do I reach a person?",
     body: "Use the contact page for questions about downloads, accounts, integrations or security. Signed-in customers can open account help from their workspace. Never paste passwords, API keys or tokens into chat or email.",

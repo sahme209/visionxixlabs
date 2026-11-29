@@ -195,10 +195,9 @@ export default async function AddOnsPage() {
       <section className="rounded-2xl border border-white/15 bg-white/4 p-5">
         <p className="text-[10px] font-semibold text-zinc-300 uppercase tracking-widest mb-2">{"// how add-ons work"}</p>
         <ul className="text-[12px] text-zinc-300 leading-relaxed list-disc list-inside marker:text-white/70 space-y-1">
-          <li>AI credit packs apply to the current month — they roll off at the next billing cycle.</li>
-          <li>Seat + connector add-ons are recurring monthly until cancelled.</li>
-          <li><CheckCircleIcon className="h-3 w-3 inline mr-1 -mt-0.5 text-emerald-300" />Operator pays at a discount vs the underlying retail rate; we still preserve margin.</li>
-          <li><ExclamationTriangleIcon className="h-3 w-3 inline mr-1 -mt-0.5 text-zinc-300" />Stripe Checkout for add-ons is wired in stub mode today; rows land as <span className="font-mono text-zinc-200">pending</span> until the operator completes payment.</li>
+          <li>AI credit packs are prepaid and never expire. Seat and connector add-ons are no longer sold.</li>
+          <li><CheckCircleIcon className="h-3 w-3 inline mr-1 -mt-0.5 text-emerald-300" />Credits are added only after Stripe confirms the payment; a purchase shows as <span className="font-mono text-zinc-200">pending</span> until then.</li>
+          <li><ExclamationTriangleIcon className="h-3 w-3 inline mr-1 -mt-0.5 text-zinc-300" />Usage &amp; billing in the cockpit shows the same packs with token estimates and your remaining balance.</li>
         </ul>
       </section>
     </div>

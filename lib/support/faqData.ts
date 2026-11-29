@@ -118,7 +118,7 @@ export const FAQ_GROUPS: ReadonlyArray<{ title: string; items: ReadonlyArray<{ q
     items: [
       {
         q: "How is V19 priced?",
-        a: "V19 is free to explore. Optional prepaid AI credits are the only paid part: exact per-model rates, the cost shown before each action, and never a charge beyond what you prepaid. Credit purchases are not open yet. See /plans for the rate card.",
+        a: "V19 is free to explore. Optional prepaid AI credits are the only paid part: exact per-model rates, the cost shown before each action, and never a charge beyond what you prepaid. Owners and admins buy packs under Control → Usage & billing; credits never expire. See /plans for the rate card.",
       },
       {
         q: "Can I review the product before paying?",

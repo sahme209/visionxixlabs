@@ -22,7 +22,7 @@ vi.mock("@/lib/connectors/github/githubConfig",()=>({getGithubConfig:async()=>({
 vi.mock("@/lib/billing/tenantBillingStore",()=>({readBillingPlanWithAvailability:async()=>({available:true,plan:{tier:"free",status:"active",publicPlanId:"free",pricingPlanAvailable:true,seatQuantity:2}})}));
 vi.mock("@/lib/billing/deploymentQuota",()=>({checkDeploymentQuota:async()=>({allowed:true,used:2,limit:10})}));
 vi.mock("@/lib/billing/currentAIAllowance",()=>({readCurrentAIAllowance:async()=>({available:true,includedRemainingCents:200,poolCents:200,heldCents:0,overagePolicy:"hard_stop",addOnCents:0})}));
-vi.mock("@/lib/billing/stripeHelper",()=>({describeStripeStatus:()=>({mode:"test"})}));
+vi.mock("@/lib/billing/stripeHelper",()=>({describeStripeStatus:()=>({mode:"test"}),creditCheckoutMode:()=>null}));
 vi.mock("@/lib/billing/isolatedApplication/scope",()=>({withIsolatedWorkspaceScope:(_context:unknown,_kind:unknown,operation:()=>unknown)=>operation()}));
 import { CockpitShell } from "@/components/cockpit/CockpitShell";
 import Overview from "@/app/control/page";

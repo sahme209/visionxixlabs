@@ -154,3 +154,14 @@ export function effortLevelCostRangeCents(label: (typeof EFFORT_LEVEL_ESTIMATE.l
     maxSteps: level.maxSteps,
   };
 }
+
+/**
+ * About how many tokens a prepaid pack buys on the default model, at the customer price
+ * (1.5 x provider cost). Credits are a dollar balance; actual usage depends on the model and on
+ * the mix of input and output, so this is shown as an estimate only.
+ */
+export function packTokenEstimate(deliveredCreditCents: number, rate: AIModelRate = AI_RATE_CARD.perModelRates[0]): { model: string; inputTokens: number; outputTokens: number } {
+  const usd = Math.max(0, deliveredCreditCents) / 100;
+  const per = (kind: "input" | "output") => Math.floor((usd / customerUsdPerMTok(rate, kind)) * 1_000_000);
+  return { model: rate.displayName, inputTokens: per("input"), outputTokens: per("output") };
+}
