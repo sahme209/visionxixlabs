@@ -4,7 +4,7 @@ import { openIncidentsByRepository, rankScorecards, scoreService } from "../serv
 
 const now = new Date("2026-11-28T00:00:00Z");
 const row = (over: Partial<CatalogRow> = {}): CatalogRow => ({
-  repository: "acme/web", components: ["web"], owners: ["Platform"], guardrails: { codeowners: true, defaultBranchProtected: true },
+  repository: "acme/web", components: ["web"], owners: ["Platform"], system: null, lifecycle: null, guardrails: { codeowners: true, defaultBranchProtected: true },
   environments: [], lastDeployedAt: "2026-11-25T00:00:00Z", recentFailureRate: 10, ...over,
 });
 
