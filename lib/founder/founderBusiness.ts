@@ -5,6 +5,7 @@
  */
 import "server-only";
 import { prisma } from "@/lib/db";
+import { dailyBars, uptimeSummary, type Verdict } from "@/lib/status/statusHistory";
 import { PUBLIC_PLAN_CATALOG } from "@/lib/billing/publicPlanCatalog";
 import { changePct, cohortRetention, dailySeries, funnel, marginPct, rankTopics, weeklyCounts, workspaceLabel, type CohortRow, type Funnel } from "./business";
 
@@ -34,6 +35,12 @@ export interface BusinessOverview {
     feedback30: number; negativeByPage: Array<{ page: string; count: number }>; bySentiment: Array<{ sentiment: string; count: number }>; topPages: Array<{ page: string; count: number }>;
     latest: Array<{ at: string; sentiment: string; page: string | null; excerpt: string }>;
   };
+  /** Enterprise readiness across workspaces and the service's own reliability. */
+  enterprise: null | {
+    uptime30Percent: number | null; uncheckedHours30: number; openStatusIncidents: number;
+    ssoWorkspaces: number; scimWorkspaces: number; enterpriseAccounts: number; enterpriseWorkspaces: number;
+    chatApprovers: number; chatChannels: number;
+  };
   support: null | {
     unanswered30: number; unansweredDaily: Array<{ day: string; value: number }>; topUnanswered: Array<{ topic: string; example: string; count: number }>;
     leads30: number; leadsBySource: Array<{ source: string; count: number }>;
@@ -48,7 +55,7 @@ export async function readBusinessOverview(now = new Date()): Promise<BusinessOv
   const d30 = new Date(now.getTime() - 30 * DAY), d60 = new Date(now.getTime() - 60 * DAY), d7 = new Date(now.getTime() - 7 * DAY), d14 = new Date(now.getTime() - 14 * DAY), d84 = new Date(now.getTime() - 84 * DAY);
   const monthStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
 
-  const [revenue, customers, ai, product, support] = await Promise.all([
+  const [revenue, customers, ai, product, support, enterprise] = await Promise.all([
     safe(async () => {
       const [addOns, settlements, supporters, plans] = await Promise.all([
         prisma.addOnPurchase.findMany({ where: { status: { in: ["paid", "partially_refunded"] }, createdAt: { gte: d60 } }, select: { organizationId: true, pricePaidCents: true, refundedAmountCents: true, createdAt: true }, take: 10_000 }),
@@ -150,6 +157,24 @@ export async function readBusinessOverview(now = new Date()): Promise<BusinessOv
         leadsBySource: leads.map((l) => ({ source: l.source, count: l._count._all })).sort((a, b) => b.count - a.count),
       };
     }),
+    safe(async () => {
+      const [samples, incidents, sso, scim, accounts, linked, links, channels] = await Promise.all([
+        prisma.statusSample.findMany({ where: { takenAt: { gte: d30 } }, select: { takenAt: true, overall: true }, take: 2_000 }),
+        prisma.statusIncident.count({ where: { status: { not: "resolved" } } }),
+        prisma.tenantIdentityProvider.groupBy({ by: ["organizationId"], where: { status: "active", revokedAt: null } }),
+        prisma.scimProvisionedIdentity.groupBy({ by: ["organizationId"], where: { scimActive: true } }),
+        prisma.enterpriseAccount.count(),
+        prisma.enterpriseWorkspace.count(),
+        prisma.chatIdentityLink.count({ where: { revokedAt: null } }),
+        prisma.chatApprovalChannel.count(),
+      ]);
+      const uptime = uptimeSummary(dailyBars(samples.map((x) => ({ takenAt: x.takenAt, overall: x.overall as Verdict })), [], now, 30), now);
+      return {
+        uptime30Percent: uptime.operationalPercent, uncheckedHours30: uptime.uncheckedHours, openStatusIncidents: incidents,
+        ssoWorkspaces: sso.length, scimWorkspaces: scim.length, enterpriseAccounts: accounts, enterpriseWorkspaces: linked,
+        chatApprovers: links, chatChannels: channels,
+      };
+    }),
   ]);
-  return { generatedAt: now.toISOString(), revenue, customers, ai, product, support };
+  return { generatedAt: now.toISOString(), revenue, customers, ai, product, support, enterprise };
 }

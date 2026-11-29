@@ -14,6 +14,7 @@ const data: Data = {
   ai: { calls30: 40, costCents: 140, billedCents: 260, marginPct: 46, byModel: [{ model: "anthropic/claude-sonnet-5.5", calls: 20, costCents: 60, billedCents: 122, marginPct: 51 }], byKind: [{ kind: "ai_invocation", calls: 26 }], topWorkspaces: [], pendingAgentRequests: 2 },
   product: null,
   support: { unanswered30: 4, unansweredDaily: [{ day: "2026-11-27", value: 1 }], topUnanswered: [{ topic: "connect gitlab", example: "How do I connect GitLab?", count: 3 }], leads30: 0, leadsBySource: [] },
+  enterprise: { uptime30Percent: 99.86, uncheckedHours30: 1, openStatusIncidents: 0, ssoWorkspaces: 2, scimWorkspaces: 1, enterpriseAccounts: 1, enterpriseWorkspaces: 3, chatApprovers: 4, chatChannels: 1 },
 };
 
 describe("BusinessOverview", () => {
@@ -44,5 +45,15 @@ describe("BusinessOverview", () => {
   it("says when the autopilot is paused", () => {
     render(createElement(BusinessOverview, { data, autopilot: { paused: true, runs: [] } }));
     expect(screen.getByText(/The autopilot is paused/)).toBeTruthy();
+  });
+  it("shows enterprise readiness and uptime, and says so when they cannot be read", () => {
+    render(createElement(BusinessOverview, { data, autopilot: null }));
+    const e = screen.getByRole("region", { name: "Enterprise and reliability" });
+    expect(e.textContent).toContain("99.86%");
+    expect(e.textContent).toContain("1 hours not checked");
+    expect(e.textContent).toContain("4 linked approvers · 1 channels");
+    cleanup();
+    render(createElement(BusinessOverview, { data: { ...data, enterprise: null }, autopilot: null }));
+    expect(screen.getByRole("region", { name: "Enterprise and reliability" }).textContent).toMatch(/could not be read/);
   });
 });
