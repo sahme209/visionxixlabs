@@ -115,3 +115,36 @@ export const TRUST_TILES: readonly ScreenTile[] = [
 export function TrustScreens() {
   return <ScreenGallery id="trust-screens-title" eyebrow="In the product" title="Where these controls live" lead="The pages a security reviewer will want to see. Synthetic workspace data." tiles={TRUST_TILES} />;
 }
+
+export const PLAN_TILES: readonly ScreenTile[] = [
+  { src: "/docs/cockpit/usage-billing.webp", title: "Usage and billing", body: "Prepaid AI credits with the exact rate per model and the cost shown before each action.", href: "/docs/usage-billing", wide: true, focus: "center 20%" },
+  { src: "/docs/cockpit/workspaces.webp", title: "Workspaces", body: "Free to start; invite your team when you are ready.", href: "/docs/workspaces", wide: false, focus: "center 20%" },
+  { src: "/docs/cockpit/overview.webp", title: "Cockpit overview", body: "Releases, approvals and spend at a glance.", href: "/docs/getting-started", wide: false, focus: "center 20%" },
+  { src: "/docs/cockpit/ai-agents.webp", title: "AI agents", body: "Choose which models your workspace may use.", href: "/docs/agent-gateway", wide: false, focus: "center 20%" },
+  { src: "/docs/cockpit/settings.webp", title: "Workspace settings", body: "Budgets, providers and limits under your control.", href: "/docs/settings", wide: false, focus: "center 20%" },
+];
+export function PlanScreens() {
+  return <ScreenGallery id="plan-screens-title" eyebrow="What you get" title="Every plan, on screen" lead="The same product on every plan; only AI credits are prepaid. Synthetic workspace data." tiles={PLAN_TILES} />;
+}
+
+export const FLOW_TILES: readonly ScreenTile[] = [
+  { src: "/docs/desktop/agent.webp", title: "Ask the Agent", body: "Describe the change; the Agent plans it and explains why.", href: "/docs/agent-gateway", wide: true, focus: "center 15%" },
+  { src: "/docs/desktop/saved-tasks.webp", title: "Review the plan", body: "Saved tasks keep the exact proposal for review.", href: "/docs/approval-workflow", wide: false, focus: "center 15%" },
+  { src: "/docs/desktop/deployments.webp", title: "Approve and deploy", body: "A person approves; every gate is checked before it ships.", href: "/docs/releaseops", wide: false, focus: "center 15%" },
+  { src: "/docs/desktop/batches.webp", title: "Run many at once", body: "Batches apply the same reviewed change across repositories.", href: "/docs/releaseops", wide: false, focus: "center 15%" },
+  { src: "/docs/desktop/apps-and-skills.webp", title: "Extend with skills", body: "Reviewed skills and apps the Agent can use.", href: "/docs/plugins", wide: false, focus: "center 15%" },
+];
+export function FlowScreens() {
+  return <ScreenGallery id="flow-screens-title" eyebrow="In the desktop app" title="The council's work, on screen" lead="Where each step of the flow shows up in the V19 desktop app. Synthetic workspace data." tiles={FLOW_TILES} />;
+}
+
+export const COMPARE_TILES: readonly ScreenTile[] = [
+  { src: "/docs/cockpit/checks.webp", title: "Checks on every stage", body: "Evidence your CI reports, decided by V19 rather than the pipeline.", href: "/docs/releaseops", wide: true, focus: "center 20%" },
+  { src: "/docs/cockpit/policy-requests.webp", title: "Two-person policy", body: "A different admin approves every policy change.", href: "/docs/governance-approvals", wide: false, focus: "center 20%" },
+  { src: "/docs/cockpit/agent-gateway.webp", title: "Agent gateway", body: "Any agent's actions pass the same policy and approvals.", href: "/docs/agent-gateway", wide: false, focus: "center 20%" },
+  { src: "/docs/cockpit/deployment-freeze.webp", title: "Windows and freezes", body: "Deploys outside a window are refused, not just warned.", href: "/docs/releaseops", wide: false, focus: "center 20%" },
+  { src: "/docs/cockpit/audit-security.webp", title: "Audit you can export", body: "Every decision and outcome, readable by your SIEM.", href: "/docs/audit-logs", wide: false, focus: "center 20%" },
+];
+export function CompareScreens() {
+  return <ScreenGallery id="compare-screens-title" eyebrow="Evidence to inspect" title="What to look for, on screen" lead="The screens behind the questions above. Synthetic workspace data." tiles={COMPARE_TILES} />;
+}

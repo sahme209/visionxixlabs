@@ -11,6 +11,7 @@ import { currentContext } from "@/lib/auth/currentContext";
 import { parsePublicPlanSelection } from "@/lib/billing/planSelection";
 import type { PublicCheckoutWorkspace, OwnedCheckoutIntentState } from "@/components/billing/PublicPlansCatalog";
 import { PublicPlansCatalog } from "@/components/billing/PublicPlansCatalog";
+import { PlanScreens } from "@/components/marketing/ProductBento";
 
 export const metadata: Metadata = {
   title: "Get started with V19",
@@ -231,6 +232,7 @@ export default async function PlansPage({ searchParams }: { searchParams?: Promi
           Explore the interactive demo
         </Link>
       </section>
+      <div className="mx-auto max-w-[1280px] px-5 sm:px-8 lg:px-10"><PlanScreens /></div>
     </main>
   );
 }
