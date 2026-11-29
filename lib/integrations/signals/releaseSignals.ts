@@ -8,6 +8,7 @@ import { LaunchDarklyReadClient, staleTemporaryFlags } from "@/lib/integrations/
 import { UnleashReadClient } from "@/lib/integrations/unleash/unleashReadClient";
 import { IncidentIoReadClient } from "@/lib/integrations/incidentio/incidentIoReadClient";
 import { RootlyReadClient } from "@/lib/integrations/rootly/rootlyReadClient";
+import { DynatraceReadClient, summarizeProblems } from "@/lib/integrations/dynatrace/dynatraceReadClient";
 import { PrometheusReadClient, parseLabelMatcher, summarizeAlerts } from "@/lib/integrations/prometheus/prometheusReadClient";
 import { verifyRelease, type Verification } from "@/lib/releaseops/releaseVerification";
 import type { SignalProvider } from "./signalProviders";
@@ -32,7 +33,7 @@ export async function readReleaseSignals(load: Loader, input: { release: string;
   const attempt = async <T>(provider: SignalProvider, read: (c: { settings: Record<string, string>; secret: Record<string, string> }) => Promise<T>): Promise<T | null> => {
     try { return await read(await load(provider)); } catch { unavailable.push(provider); return null; }
   };
-  const [pd, og, issues, ddMonitors, flags, unleashStale, promAlerts, iio, rootly] = await Promise.all([
+  const [pd, og, issues, ddMonitors, flags, unleashStale, promAlerts, iio, rootly, dtProblems] = await Promise.all([
     attempt("pagerduty", async (c) => (await new PagerDutyReadClient({ token: c.secret.token, region: c.settings.region as "us" | "eu" }).listOpenIncidents()).length),
     attempt("opsgenie", async (c) => (await new OpsgenieReadClient({ apiKey: c.secret.apiKey, region: c.settings.region as "us" | "eu" }).listOpenAlerts()).length),
     attempt("sentry", async (c) => (await new SentryReadClient(c.settings.org, c.settings.project, c.secret.token, c.settings.region as "us" | "de").newIssuesInRelease(input.release)).map((i) => ({ title: i.title, level: i.level, count: i.count, url: i.url }))),
@@ -42,12 +43,11 @@ export async function readReleaseSignals(load: Loader, input: { release: string;
     attempt("prometheus", async (c) => summarizeAlerts(await new PrometheusReadClient(c.settings.baseUrl, { token: c.secret.token, user: c.settings.user }, parseLabelMatcher(c.settings.label)).listAlerts())),
     attempt("incidentio", async (c) => (await new IncidentIoReadClient(c.secret.apiKey).listLiveIncidents()).length),
     attempt("rootly", async (c) => (await new RootlyReadClient(c.secret.token).listOpenIncidents()).length),
+    attempt("dynatrace", async (c) => summarizeProblems(await new DynatraceReadClient(c.settings.baseUrl, c.secret.token).listOpenProblems())),
   ]);
-  // Datadog monitors and Prometheus/Grafana alerts both feed the monitor verdict; either alone is enough.
-  const monitors = ddMonitors === null && promAlerts === null ? null : {
-    alerting: (ddMonitors?.alerting ?? 0) + (promAlerts?.alerting ?? 0), warning: (ddMonitors?.warning ?? 0) + (promAlerts?.warning ?? 0),
-    ok: (ddMonitors?.ok ?? 0) + (promAlerts?.ok ?? 0), noData: (ddMonitors?.noData ?? 0) + (promAlerts?.noData ?? 0),
-  };
+  // Datadog monitors, Prometheus/Grafana alerts and Dynatrace problems all feed the monitor verdict; any one is enough.
+  const parts = [ddMonitors, promAlerts, dtProblems].filter((m): m is NonNullable<typeof m> => m !== null);
+  const monitors = parts.length === 0 ? null : parts.reduce((a, m) => ({ alerting: a.alerting + m.alerting, warning: a.warning + m.warning, ok: a.ok + m.ok, noData: a.noData + m.noData }), { alerting: 0, warning: 0, ok: 0, noData: 0 });
   return {
     release: input.release,
     incidents: { pagerduty: pd, opsgenie: og, incidentio: iio, rootly },

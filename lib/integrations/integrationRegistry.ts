@@ -144,12 +144,12 @@ export const INTEGRATIONS: ReadonlyArray<Integration> = [
   {
     id: "dynatrace",
     name: "Dynatrace",
-    blurb: "Inbound alerts via HMAC-signed webhooks.",
+    blurb: "Read-only open problems, counted in release verification. Inbound alert webhooks are also supported.",
     category: "monitoring",
     activation: "webhook_inbound",
     status: "beta",
     cta: "Generate webhook URL + secret",
-    permissionsSummary: "Inbound only.",
+    permissionsSummary: "Access token with problems.read for release health · inbound webhooks · no closing, commenting or settings changes",
     writeAccess: "none",
   },
   // ─── Communications ─────────────────────────────────────────────────
