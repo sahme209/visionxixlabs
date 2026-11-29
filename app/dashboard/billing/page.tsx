@@ -9,6 +9,7 @@
  * still missing — operators see why instead of getting a vague 500.
  */
 
+import { RenewalDisclosure } from "@/components/billing/RenewalDisclosure";
 import { useEffect, useState } from "react";
 import {
   CreditCardIcon,
@@ -221,6 +222,7 @@ export default function BillingPage() {
                   </>
                 )}
               </button>
+              {!isCurrent && stripeReady && <RenewalDisclosure interval="monthly" className="mt-2 text-[10.5px] leading-4 text-zinc-400" />}
             </div>
           );
         })}

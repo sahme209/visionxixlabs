@@ -384,7 +384,7 @@ export default function PrivacyPolicyPage() {
               Children&apos;s Privacy
             </h2>
             <p className="text-zinc-300 leading-relaxed">
-              Our consumer Apps are not intended for children under the age of 13 (or 16 in the EU). We do not knowingly collect personal information from children under these ages. If you are a parent or guardian and believe your child has provided us with personal information, please contact us immediately. If we become aware that we have collected information from a child under the applicable age, we will delete it promptly.
+              V19 is a business product for people 18 and older and is not directed to children. Our consumer Apps are not intended for children under the age of 13 (or 16 in the EU). We do not knowingly collect personal information from children under these ages. If you are a parent or guardian and believe your child has provided us with personal information, please contact us immediately. If we become aware that we have collected information from a child under the applicable age, we will delete it promptly.
             </p>
           </section>
 

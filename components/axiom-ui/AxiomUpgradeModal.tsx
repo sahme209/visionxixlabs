@@ -1,5 +1,6 @@
 "use client";
 
+import { RenewalDisclosure } from "@/components/billing/RenewalDisclosure";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   XMarkIcon,
@@ -214,6 +215,7 @@ export function AxiomUpgradeModal({
           <AxiomButton onClick={handleUpgrade} disabled={loading}>
             {loading ? "Redirecting..." : content.cta}
           </AxiomButton>
+          <RenewalDisclosure interval="monthly" planName="Pro" className="text-[11px] leading-4 text-slate-400" />
           <button
             onClick={onClose}
             className="text-xs text-slate-500 hover:text-white transition-colors py-1"
