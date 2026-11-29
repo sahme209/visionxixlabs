@@ -5983,3 +5983,47 @@ model ChatTenantBinding {
 
   @@unique([organizationId, provider])
 }
+
+/// One hourly check of the public status components, kept to show uptime history on /status.
+/// Hours with no sample are shown as "not checked", never counted as operational.
+model StatusSample {
+  id             String   @id @default(cuid())
+  takenAt        DateTime @default(now())
+  overall        String
+  /// [{ id, verdict }] only; no detail text or tenant data.
+  componentsJson Json
+
+  @@index([takenAt])
+}
+
+/// A published incident on the public status page.
+model StatusIncident {
+  id              String                 @id @default(cuid())
+  title           String
+  /// "minor" | "major" | "critical".
+  impact          String
+  /// "investigating" | "identified" | "monitoring" | "resolved".
+  status          String
+  /// Public component ids affected.
+  components      Json
+  startedAt       DateTime               @default(now())
+  resolvedAt      DateTime?
+  createdByUserId String
+  createdAt       DateTime               @default(now())
+  updatedAt       DateTime               @updatedAt
+  updates         StatusIncidentUpdate[]
+
+  @@index([startedAt])
+}
+
+model StatusIncidentUpdate {
+  id              String         @id @default(cuid())
+  incidentId      String
+  incident        StatusIncident @relation(fields: [incidentId], references: [id], onDelete: Cascade)
+  status          String
+  body            String         @db.Text
+  createdByUserId String
+  createdAt       DateTime       @default(now())
+
+  @@index([incidentId, createdAt])
+}

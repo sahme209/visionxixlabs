@@ -124,6 +124,10 @@
     {
       "path": "/api/cron/founder-autopilot",
       "schedule": "15 * * * *"
+    },
+    {
+      "path": "/api/cron/status-sample",
+      "schedule": "5 * * * *"
     }
   ]
 }
