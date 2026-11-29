@@ -23,7 +23,7 @@ REPOSITORY = 'sahme209/visionxixlabs'
 BRANCH = 'claude/governance-al2023-native'
 # Exact source-bound approval. None keeps the controller closed.
 APPROVED_PR = 447
-APPROVED_BEFORE = '025abcf863b81ab8967f442c92e54a08c0db56e8'
+APPROVED_BEFORE = '67d8703f7bfc920c1c8fde0b3d9017d52697c53b'
 OWNER_DECISION = 'cmsg_01AEPcPS9zLShcLbEomVANbi3y97bcnj9DUf4vNSuhJ7cM'
 TARGET = 'x86_64-unknown-linux-gnu'
 IMAGE = 'amazonlinux:2023.12.20261117.0@sha256:9cf762f5099b606bcd851391317af7cd75b11363c4816ebcb5e91292dd5736a7'
@@ -175,6 +175,30 @@ def elf_linkage(objdump_text, program_text):
             refs[family] = version
     need(len(interp) <= 1, 'ambiguous_interpreter')
     return {'interpreter': interp[0] if interp else None, 'needed': needed, 'maximumVersionReferences': refs, 'loaderOverrides': overrides}
+
+
+PIDFD_DEFINE = '-DP_PIDFD=3'
+
+
+def glibc_lacks_p_pidfd(version_text):
+    """glibc < 2.36 <sys/wait.h> has no P_PIDFD (AL2023 ships 2.34; Ubuntu 24.04 ships 2.39)."""
+    m = re.fullmatch(r'glibc (\d+)\.(\d+)', version_text or '')
+    need(m is not None, 'glibc_version_unknown')
+    return (int(m[1]), int(m[2])) < (2, 36)
+
+
+def al2023_adjust_plan(plan, version_text):
+    """The ONLY AL2023 recipe deviation: the frozen time_operational_owner.c uses P_PIDFD without
+    the #ifndef fallback that the reviewed time_parent_binding.c carries. On glibc < 2.36 define it
+    to the Linux uapi value 3 (identical to that fallback) for the owner compile only. Every other
+    phase stays byte-identical to the passing Ubuntu plan."""
+    adjusted = [dict(p, argv=list(p['argv'])) for p in plan]
+    if not glibc_lacks_p_pidfd(version_text):
+        return adjusted, []
+    owner = [p for p in adjusted if p['name'] == 'operational-owner']
+    need(len(owner) == 1 and owner[0]['argv'][4:6] == ['-I', owner[0]['argv'][5]] and PIDFD_DEFINE not in owner[0]['argv'], 'owner_phase_shape_changed')
+    owner[0]['argv'].insert(6, PIDFD_DEFINE)
+    return adjusted, [{'phase': 'operational-owner', 'added': PIDFD_DEFINE, 'reason': 'glibc %s <sys/wait.h> lacks P_PIDFD' % version_text}]
 
 
 def package_plan(cc, cargo, source, native, out, sdk):
@@ -575,7 +599,16 @@ def _compile_inner(host, tools, node_root, head, result):
             seal_tree(crate); assert_no_cargo_config(crate, root / 'cargo-home')
             tiny_env = dict(env); tiny_env['CARGO_TARGET_DIR'] = str(root / 'tiny-target')
             context.run('tiny-offline-cargo', [str(tools['cargo']), 'rustc', '--offline', '--locked', '--target', TARGET, '--lib', '--no-default-features'], 30, cwd=crate, env=tiny_env, launcher=launcher)
-            joined.update(op.compile_joined(context, repo, assembly, tools, sdk, env, launcher, freeze, seal_tree))
+            original_plan = op.compile_plan
+            deviations = []
+
+            def adjusted_plan(*args):
+                plan, rows = al2023_adjust_plan(original_plan(*args), os.confstr('CS_GNU_LIBC_VERSION')); deviations.extend(rows); return plan
+            op.compile_plan = adjusted_plan
+            try:
+                joined.update(op.compile_joined(context, repo, assembly, tools, sdk, env, launcher, freeze, seal_tree))
+            finally:
+                op.compile_plan = original_plan; joined['recipeDeviations'] = deviations
             verify(); joined['accepted'] = True
     except BaseException as error:
         joined['accepted'] = False; joined['error'] = _reason(error)

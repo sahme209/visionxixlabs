@@ -152,6 +152,34 @@ class PackagePlan(unittest.TestCase):
             m.package_plan(Path('gcc'), Path('/c'), Path('/s'), Path('/n'), Path('/o'), Path('/k'))
 
 
+class OwnerPidfdDeviation(unittest.TestCase):
+    def plan(self):
+        import governance_operational_compile as op
+        return op.compile_plan(Path('/usr/bin/gcc'), Path('/tools/cargo'), Path('/owned/source'), Path('/owned/native'), Path('/owned/outputs'), Path('/sdk/include/node'))
+
+    def test_only_owner_gets_uapi_define_on_old_glibc(self):
+        original = self.plan(); adjusted, rows = m.al2023_adjust_plan(original, 'glibc 2.34')
+        self.assertEqual(rows[0]['phase'], 'operational-owner'); self.assertEqual(len(rows), 1)
+        for before, after in zip(original, adjusted):
+            if before['name'] == 'operational-owner':
+                self.assertEqual(after['argv'], before['argv'][:6] + ['-DP_PIDFD=3'] + before['argv'][6:])
+            else:
+                self.assertEqual(after, before)
+        self.assertEqual(self.plan(), original)  # input plan not mutated
+
+    def test_no_deviation_on_glibc_with_p_pidfd(self):
+        original = self.plan()
+        for version in ('glibc 2.36', 'glibc 2.39'):
+            adjusted, rows = m.al2023_adjust_plan(original, version)
+            self.assertEqual(adjusted, original); self.assertEqual(rows, [])
+        with self.assertRaises(ValueError):
+            m.al2023_adjust_plan(original, None)
+
+    def test_define_value_matches_reviewed_fallback(self):
+        text = (ROOT / 'packages/verified-issuer-runtime/linux/time_parent_binding.c').read_text()
+        self.assertIn('#ifndef P_PIDFD\n#define P_PIDFD 3\n#endif', text); self.assertEqual(m.PIDFD_DEFINE, '-DP_PIDFD=3')
+
+
 class Layout(unittest.TestCase):
     def test_fixed_layout_packet_and_honest_compatibility(self):
         files = fake_files(); self.assertEqual(set(files), boot.FIXED_FILES)

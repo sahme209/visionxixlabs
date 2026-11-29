@@ -23,7 +23,7 @@ jobs:
       github.event.pull_request.base.repo.full_name == github.repository &&
       github.event.pull_request.head.repo.full_name == github.repository &&
       github.event.pull_request.head.ref == 'claude/governance-al2023-native' &&
-      github.event.before == '025abcf863b81ab8967f442c92e54a08c0db56e8' &&
+      github.event.before == '67d8703f7bfc920c1c8fde0b3d9017d52697c53b' &&
       github.event.after == github.event.pull_request.head.sha &&
       github.run_attempt == 1
     runs-on: ubuntu-24.04
