@@ -16,6 +16,7 @@
 import { redirect } from "next/navigation";
 import { currentContext } from "@/lib/auth/currentContext";
 import { prisma } from "@/lib/db";
+import { secondAdminPrompt } from "@/lib/members/secondAdmin";
 import { ROLE_LABEL, ASSIGNABLE_ROLES, type InviteRole } from "@/lib/workforce/domains/inviteLinks";
 import { BROWSER_NAVIGATION_FIELDS, matchesBrowserNavigationMembership, parseBrowserNavigationArrival, parseBrowserNavigationIntent } from "@/lib/desktop/browserNavigationIntent";
 import { TeamInviteButton } from "@/components/workforce/TeamInviteButton";
@@ -178,6 +179,18 @@ export default async function TeamPage({
         </section>
       )}
 
+      {canManage && (() => {
+        const prompt = secondAdminPrompt(members);
+        return prompt.show ? (
+          <section aria-labelledby="second-admin-heading" className="mb-6 rounded-xl border border-white/10 bg-white/2 p-4">
+            <h2 id="second-admin-heading" className="text-sm font-medium text-zinc-100">Add a second admin</h2>
+            <p className="mt-1 text-xs leading-5 text-zinc-400">Only one person can manage this workspace right now. Invite a second owner or admin so someone else can change roles, approve policy changes that need two people, rotate keys and keep billing paid if you are away. Users are free.</p>
+            {prompt.pendingAdminInvites > 0 && <p className="mt-2 text-xs text-zinc-300">{prompt.pendingAdminInvites} admin {prompt.pendingAdminInvites === 1 ? "invitation is" : "invitations are"} waiting to be accepted.</p>}
+            <a href="#invite-heading" className="mt-2 inline-flex text-xs text-zinc-200 underline underline-offset-4">Invite an admin below</a>
+          </section>
+        ) : null;
+      })()}
+
       {/* Member list */}
       <section className="mb-6" aria-label="Workspace members">
         <div className="mb-3 flex items-center justify-between gap-3">
@@ -271,7 +284,7 @@ export default async function TeamPage({
       {/* Invite */}
       {canManage && !navigation && (
         <section className="mb-6 rounded-xl border border-white/8 bg-white/1.5 p-5">
-          <h2 className="text-sm font-medium text-zinc-100">Invite a teammate</h2>
+          <h2 id="invite-heading" className="text-sm font-medium text-zinc-100">Invite a teammate</h2>
           <p className="mb-4 mt-1 text-xs leading-5 text-zinc-500">Create an invitation link with the appropriate workspace role.</p>
           <form action="/api/team/invite" method="POST" className="space-y-3">
             <div className="grid sm:grid-cols-2 gap-3">
