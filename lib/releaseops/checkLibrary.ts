@@ -7,7 +7,7 @@
  */
 import { validateCheck, type CheckKind, type CheckStage } from "./deploymentChecks";
 
-export type LibraryCategory = "Security" | "Infrastructure" | "Containers" | "Web quality" | "Release gates";
+export type LibraryCategory = "Security" | "Infrastructure" | "Containers" | "Code quality" | "Web quality" | "Release gates";
 
 export interface LibraryEntry {
   id: string;
@@ -60,6 +60,21 @@ export const CHECK_LIBRARY: readonly LibraryEntry[] = [
     source: { release: "v0.71.1", url: "https://github.com/open-policy-agent/conftest/releases/tag/v0.71.1", verifiedOn: "2026-11-29" }, edit: ["policyPath", "targets"],
   },
   {
+    id: "kics-iac", category: "Infrastructure", summary: "Scans Terraform, Kubernetes, Docker, CloudFormation, Ansible and other infrastructure files for misconfigurations with KICS and fails on high-severity findings.",
+    check: { key: "kics-iac", name: "KICS infrastructure scan", kind: "marketplace_action", stage: "validate", mode: "advisory", spec: { action: "Checkmarx/kics-github-action", commit: "4a16c2130b02104dc2624c133d5224080e7cc49b", inputs: ["path=.", "fail_on=high"] } },
+    source: gh("Checkmarx/kics-github-action", "v2.2.1"), edit: ["inputs"],
+  },
+  {
+    id: "kube-linter", category: "Infrastructure", summary: "Lints Kubernetes manifests and Helm charts with KubeLinter (missing resource limits, privileged containers, latest tags and more).",
+    check: { key: "kube-linter", name: "KubeLinter", kind: "marketplace_action", stage: "validate", mode: "advisory", spec: { action: "stackrox/kube-linter-action", commit: "87802a2f4e01abebb3ee3c67a3002fea71f6eae5", inputs: ["directory=k8s"] } },
+    source: gh("stackrox/kube-linter-action", "v1.0.7"), edit: ["inputs"],
+  },
+  {
+    id: "shellcheck", category: "Code quality", summary: "Checks the repository's shell scripts with ShellCheck and fails on errors.",
+    check: { key: "shellcheck", name: "ShellCheck", kind: "marketplace_action", stage: "validate", mode: "advisory", spec: { action: "ludeeus/action-shellcheck", commit: "00cae500b08a931fb5698e11e79bfbd38e612a38", inputs: ["scandir=.", "severity=error"] } },
+    source: gh("ludeeus/action-shellcheck", "2.0.0"),
+  },
+  {
     id: "hadolint-dockerfile", category: "Containers", summary: "Lints the Dockerfile with Hadolint and fails on errors.",
     check: { key: "hadolint", name: "Dockerfile lint", kind: "marketplace_action", stage: "validate", mode: "advisory", spec: { action: "hadolint/hadolint-action", commit: "06be81baf89a55ffd0e24b8f04a4185738dd3387", inputs: ["dockerfile=Dockerfile", "failure-threshold=error"] } },
     source: gh("hadolint/hadolint-action", "v3.5.0"), edit: ["inputs"],
@@ -89,7 +104,7 @@ export const CHECK_LIBRARY: readonly LibraryEntry[] = [
   },
 ];
 
-export const LIBRARY_CATEGORIES: readonly LibraryCategory[] = ["Security", "Infrastructure", "Containers", "Web quality", "Release gates"];
+export const LIBRARY_CATEGORIES: readonly LibraryCategory[] = ["Security", "Infrastructure", "Containers", "Code quality", "Web quality", "Release gates"];
 
 /** Entries whose check fails validation; empty when the library is sound (checked in tests). */
 export function invalidLibraryEntries(entries: readonly LibraryEntry[] = CHECK_LIBRARY): string[] {
