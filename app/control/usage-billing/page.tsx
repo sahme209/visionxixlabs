@@ -1,6 +1,7 @@
 import { isolatedRuntimeRequested } from "@/lib/billing/isolatedApplication/runtime";
 import { readProductionServiceUsage } from "@/lib/billing/productionServiceUsage";
-import { CreditPacks } from "@/components/billing/CreditPacks";
+import { CommitmentOffers, CreditPacks } from "@/components/billing/CreditPacks";
+import { readCommitmentActiveUntil } from "@/lib/billing/companyCommitment";
 import { withIsolatedWorkspaceScope } from "@/lib/billing/isolatedApplication/scope";
 import Link from "next/link";
 import { redirect } from "next/navigation";
@@ -90,6 +91,7 @@ export default async function ControlUsageBillingPage({ searchParams }: { search
   let transactions: CreditTransaction[] = [];
   const isolated = isolatedRuntimeRequested();
   const showWorkspaceBudget = !isolated && workspaceAIUsageBudgetsEnabled() && isTenantAdmin(context.roles);
+  const commitmentUntil = isolated ? null : await readCommitmentActiveUntil(organizationId).catch(() => null);
   const services = isolated ? null : await readProductionServiceUsage(organizationId, period.key).catch(() => null);
   const deployment = isolated ? { allowed: false, reason: "deployment_quota_unavailable", planId: null, used: null, limit: null, remaining: 0 } as const : await checkDeploymentQuota(prisma, organizationId);
   const allowance = await withIsolatedWorkspaceScope(context, "read", () => readCurrentAIAllowance(prisma, organizationId, now));
@@ -168,6 +170,7 @@ export default async function ControlUsageBillingPage({ searchParams }: { search
 {showWorkspaceBudget && <WorkspaceAIUsageBudgetPanel key={organizationId} organizationId={organizationId} />}
 {!isolated && automaticTopUpSetupPublishableKey() && isTenantAdmin(context.roles) && <div className="mt-5"><a className="text-sm text-zinc-200 underline underline-offset-4" href={automaticTopUpSetupPath}>Automatic top-up test setup</a></div>}
 <CreditPacks organizationId={organizationId} canManage={canManage} open={creditSalesOpen} />
+<CommitmentOffers organizationId={organizationId} canManage={canManage} open={creditSalesOpen} activeUntil={commitmentUntil?.toISOString() ?? null} />
 {usageSection}{transactionSection}</> },
         { id:"usage", label:"Usage", content:<>{usageSection}<UsageRecords/>{transactionSection}</> },
         { id:"invoices", label:"Invoices", content:<section className="rounded-xl border border-white/8 bg-[#171717] p-6"><h2 className="text-base font-medium">Invoices & payment details</h2><p className="mb-5 mt-3 max-w-2xl text-sm leading-6 text-zinc-400">Review verified provider invoices. Manage payment methods and subscription details in the secure billing portal.</p><InvoicePanel canRead={context.roles.some(role=>role==="owner"||role==="admin")}/><div className="mt-7 border-t border-white/10 pt-5"><h3 className="mb-3 text-sm font-medium">Secure billing portal</h3></div>{planAvailable ? <AccountBillingPanel planLabel={publicPlan.name} status={billing.status} billingEnabled={isSelfServiceBillingEnabled() || Boolean(billing.publicPlanId)} canManage={canManage} hasStripeCustomer={Boolean(billing.stripeCustomerId)}/> : <p role="status" className="text-sm text-zinc-400">Billing records are unavailable. Refresh to verify your workspace before opening invoices.</p>}{planAvailable && !billing.stripeCustomerId && <p className="mt-4 text-xs text-zinc-400">No billing customer is linked to this workspace. A workspace owner can review plans; no payment method or invoice is inferred.</p>}</section> },

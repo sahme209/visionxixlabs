@@ -113,15 +113,15 @@ export default async function PlansPage({ searchParams }: { searchParams?: Promi
         </article>
 
         <article className="flex flex-col rounded-xl border border-white/9 bg-[#181818] p-6">
-          <p className="text-[11px] uppercase tracking-[0.16em] text-zinc-400">Enterprise</p>
-          <h2 className="mt-2 text-xl font-medium tracking-[-0.03em] text-zinc-100">Scoped evaluation</h2>
+          <p className="text-[11px] uppercase tracking-[0.16em] text-zinc-400">Companies</p>
+          <h2 className="mt-2 text-xl font-medium tracking-[-0.03em] text-zinc-100">Annual commitment, self-serve</h2>
           <ul className="mt-5 space-y-3 text-sm leading-6 text-zinc-300">
-            <li>Free, time-boxed evaluation of {AI_RATE_CARD.enterpriseEvaluation.minDays}–{AI_RATE_CARD.enterpriseEvaluation.maxDays} days</li>
-            <li>Capped AI credit grant agreed for the evaluation</li>
-            <li>Bring your own key (BYOK) {AI_RATE_CARD.byok}</li>
+            <li>$5,000, $25,000 (+10% bonus) or $100,000 (+20% bonus) a year, bought with a click</li>
+            <li>Every dollar is credit for AI and production services, never a fee</li>
+            <li>Standard click-through terms; no sales call or contract negotiation</li>
           </ul>
           <div className="mt-auto pt-8">
-            <Link href="/contact" className="flex min-h-11 items-center justify-center rounded-lg border border-white/15 px-5 text-sm font-medium text-zinc-200 transition hover:bg-white/4">Talk to us</Link>
+            <Link href="/auth/signin?callbackUrl=%2Fcontrol%2Fusage-billing" className="flex min-h-11 items-center justify-center rounded-lg border border-white/15 px-5 text-sm font-medium text-zinc-200 transition hover:bg-white/4">See commitments</Link>
           </div>
         </article>
       </section>

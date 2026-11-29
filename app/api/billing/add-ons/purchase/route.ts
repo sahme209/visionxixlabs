@@ -4,7 +4,10 @@ import { currentContext } from "@/lib/auth/currentContext";
 import { isAdminOrOwner } from "@/lib/auth/platformAdmin";
 import { isSameOriginRequest } from "@/lib/auth/requestOrigin";
 import { prisma } from "@/lib/db";
-import { findAddOn, isOfferedAddOn } from "@/lib/billing/addOnCatalog";
+import { findAddOn, isCommitmentSku, isOfferedAddOn } from "@/lib/billing/addOnCatalog";
+import { TERMS_VERSION } from "@/lib/legal/termsVersion";
+import { record as recordAudit } from "@/lib/audit/secureAudit";
+import { id as idFactory } from "@/lib/domain/ids";
 import { isAllowedTopUpCents } from "@/lib/billing/aiRateCard";
 import { createAddOnCheckoutSession, creditCheckoutMode, recoverAddOnCheckoutSession } from "@/lib/billing/stripeHelper";
 import { isSelfServiceBillingEnabled } from "@/lib/billing/publicPlanCatalog";
@@ -40,7 +43,7 @@ export async function POST(request: NextRequest) {
   if (!/^[A-Za-z0-9_-]{16,100}$/.test(idempotencyKey)) {
     return NextResponse.json({ ok: false, error: "idempotency_key_required" }, { status: 400 });
   }
-  const body = await request.json().catch(() => null) as { sku?: unknown; organizationId?: unknown } | null;
+  const body = await request.json().catch(() => null) as { sku?: unknown; organizationId?: unknown; acceptedTermsVersion?: unknown } | null;
   if (body?.organizationId !== undefined && body.organizationId !== context.organizationId) {
     return NextResponse.json({ ok: false, error: "workspace_changed" }, { status: 409 });
   }
@@ -50,6 +53,11 @@ export async function POST(request: NextRequest) {
   }
   if (!addOn || addOn.category !== "ai_credits" || !isAllowedTopUpCents(addOn.priceCents)) {
     return NextResponse.json({ ok: false, error: "ai_credit_sku_invalid" }, { status: 400 });
+  }
+  // A company commitment is a click-through agreement: the buyer accepts the current Terms.
+  const commitment = isCommitmentSku(addOn.sku);
+  if (commitment && body?.acceptedTermsVersion !== TERMS_VERSION) {
+    return NextResponse.json({ ok: false, error: "terms_acceptance_required", termsVersion: TERMS_VERSION }, { status: 400 });
   }
 
   const periodMonth = new Date().toISOString().slice(0, 7);
@@ -73,6 +81,16 @@ export async function POST(request: NextRequest) {
       },
     });
     newlyCreated = true;
+    if (commitment) {
+      try {
+        await recordAudit({
+          organizationId: idFactory.organization(context.organizationId), actorUserId: idFactory.user(String(context.userId)),
+          action: "billing.addon_purchase_initiated", outcome: "success", entityRef: `addon_purchase:${purchase.id}`,
+          correlationId: idFactory.correlation(correlationId), source: "live",
+          detail: { sku: addOn.sku, priceCents: addOn.priceCents, acceptedTermsVersion: TERMS_VERSION, acceptedBy: context.email },
+        });
+      } catch { /* best-effort */ }
+    }
   } catch (error) {
     if (!error || typeof error !== "object" || !("code" in error) || error.code !== "P2002") {
       return NextResponse.json({ ok: false, error: "billing_storage_unavailable" }, { status: 503 });

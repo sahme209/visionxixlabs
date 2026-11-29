@@ -18,12 +18,12 @@ async function renderPage() {
 describe("Get started page (/plans)", () => {
   it("presents the three parts with honest calls to action", async () => {
     await renderPage();
-    for (const heading of ["Free to explore", "Prepaid credits, no seats", "Scoped evaluation", "Priced per production service, not per person"]) {
+    for (const heading of ["Free to explore", "Prepaid credits, no seats", "Annual commitment, self-serve", "Priced per production service, not per person"]) {
       expect(screen.getByRole("heading", { name: heading })).toBeTruthy();
     }
     expect(screen.getByRole("link", { name: "Create workspace" })).toBeTruthy();
     expect(screen.getByRole("link", { name: "See AI rates" }).getAttribute("href")).toBe("#ai-rates");
-    expect(screen.getByRole("link", { name: "Talk to us" }).getAttribute("href")).toBe("/contact");
+    expect(screen.getByRole("link", { name: "See commitments" }).getAttribute("href")).toBe("/auth/signin?callbackUrl=%2Fcontrol%2Fusage-billing");
     expect(screen.getByText("Cost shown before each action")).toBeTruthy();
     expect(screen.getByText("Never charged more than you prepaid")).toBeTruthy();
     expect(metadata.title).toBe("Get started with V19");
@@ -51,8 +51,7 @@ describe("Get started page (/plans)", () => {
     expect(text).toContain("A failed action is released automatically; you are not charged for it.");
     for (const line of AI_RATE_CARD.disclosures) expect(text).toContain(line);
     expect(text).toContain("$10.00 prepaid: $10.00 of AI usage ($6.66 of provider cost)");
-    expect(text).toContain("Bring your own key (BYOK) available in enterprise evaluations");
-    expect(text).toMatch(/30–60 days/);
+    expect(text).toContain("Bring your own key (BYOK) is available in enterprise evaluations");
   });
 
   it("shows no seat prices, seat plans or upgrade pressure", async () => {

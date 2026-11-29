@@ -16,6 +16,8 @@ interface Props {
   sku: string;
   organizationId: string;
   label?: string;
+  /** Click-through: the buyer must accept this Terms version before checkout (company commitments). */
+  termsVersion?: string;
 }
 
 type State =
@@ -27,7 +29,8 @@ export function PurchaseAddOnButton(props: Props) {
   return <ScopedPurchaseButton key={JSON.stringify([props.organizationId, props.sku])} {...props} />;
 }
 
-function ScopedPurchaseButton({ sku, organizationId, label = "Buy" }: Props) {
+function ScopedPurchaseButton({ sku, organizationId, label = "Buy", termsVersion }: Props) {
+  const [accepted, setAccepted] = useState(false);
   const router = useRouter();
   const active = useRef(false);
   const [state, setState] = useState<State>({ kind: "idle" });
@@ -52,7 +55,7 @@ function ScopedPurchaseButton({ sku, organizationId, label = "Buy" }: Props) {
         method: "POST",
         headers: { "Content-Type": "application/json", "Idempotency-Key": intentKey },
         credentials: "include",
-        body: JSON.stringify({ sku, organizationId }),
+        body: JSON.stringify({ sku, organizationId, ...(termsVersion ? { acceptedTermsVersion: accepted ? termsVersion : null } : {}) }),
       });
       const json = await res.json() as { ok?: boolean; url?: string; error?: string; message?: string; purchaseStatus?: string; purchaseId?: string };
       if (!active.current) return;
@@ -62,6 +65,8 @@ function ScopedPurchaseButton({ sku, organizationId, label = "Buy" }: Props) {
           ? "This purchase is already finalized. You can explicitly start a separate purchase."
           : json.error === "workspace_owner_required"
             ? "Only workspace owners and admins can buy credits."
+          : json.error === "terms_acceptance_required"
+            ? "Accept the V19 Terms for your company to continue."
           : json.error === "billing_disabled" || json.error === "credit_sales_closed"
             ? "Credit purchases are not open yet."
           : json.error === "checkout_reconciliation_required"
@@ -78,9 +83,15 @@ function ScopedPurchaseButton({ sku, organizationId, label = "Buy" }: Props) {
 
   return (
     <div className="flex items-center gap-2 flex-wrap">
+      {termsVersion && (
+        <label className="flex items-start gap-2 text-[11px] text-zinc-300">
+          <input type="checkbox" checked={accepted} onChange={(e) => setAccepted(e.target.checked)} className="mt-0.5" />
+          <span>I accept the <a href="/terms" target="_blank" rel="noreferrer" className="underline underline-offset-2">V19 Terms</a> for my company</span>
+        </label>
+      )}
       <button
         onClick={buy}
-        disabled={state.kind === "initiating"}
+        disabled={state.kind === "initiating" || (!!termsVersion && !accepted)}
         className="inline-flex items-center gap-1.5 text-[12px] font-medium px-3 py-1.5 rounded-lg bg-orange-500/20 text-orange-100 border border-orange-500/40 hover:bg-orange-500/30 transition disabled:opacity-50"
       >
         {state.kind === "initiating" ? (

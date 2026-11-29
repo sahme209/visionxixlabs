@@ -79,6 +79,15 @@ const AI_CREDITS_500 = creditPack("ai_credits_500", "$500", 50_000, 2_500);
 const AI_CREDITS_2000 = creditPack("ai_credits_2000", "$2,000", 200_000, 20_000);
 const AI_CREDITS_10000 = creditPack("ai_credits_10000", "$10,000", 1_000_000, 150_000);
 
+// Annual commitments (owner-approved 2026-11-29): bought by click like any pack; the full amount is
+// prepaid credit for services and AI (never expires while the account is active), plus a bonus on
+// the larger tiers. A commitment marks the workspace as a company customer for 12 months.
+const COMMITMENT_5000 = { ...creditPack("commitment_5000", "annual commitment $5,000", 500_000), displayName: "Annual commitment · $5,000" };
+const COMMITMENT_25000 = { ...creditPack("commitment_25000", "annual commitment $25,000", 2_500_000, 250_000), displayName: "Annual commitment · $25,000" };
+const COMMITMENT_100000 = { ...creditPack("commitment_100000", "annual commitment $100,000", 10_000_000, 2_000_000), displayName: "Annual commitment · $100,000" };
+export const COMMITMENT_SKUS = ["commitment_5000", "commitment_25000", "commitment_100000"] as const;
+export const isCommitmentSku = (sku: string) => (COMMITMENT_SKUS as readonly string[]).includes(sku);
+
 /** Historical/ledger-only: bonus rows reference this so findAddOn reads them. Not offered. */
 const AI_CREDITS_BONUS: AddOnPackageDef = {
   sku: BONUS_CREDIT_SKU, displayName: "AI credits · bonus", category: "ai_credits",
@@ -119,6 +128,9 @@ export const ADD_ON_CATALOG: ReadonlyArray<AddOnPackageDef> = [
   AI_CREDITS_500,
   AI_CREDITS_2000,
   AI_CREDITS_10000,
+  COMMITMENT_5000,
+  COMMITMENT_25000,
+  COMMITMENT_100000,
   AI_CREDITS_BONUS,
   SEAT_ADDON,
   CONNECTOR_ADDON,

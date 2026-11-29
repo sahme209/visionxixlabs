@@ -80,6 +80,18 @@ describe("AI credit checkout", () => {
     expect(mocks.updateMany).toHaveBeenCalledWith({ where: { id: "purchase-1", organizationId: "org-1", status: "pending", stripePaymentIntentId: null, OR: [{stripeCheckoutSessionId:null},{stripeCheckoutSessionId:"cs_test_1"}] }, data: { stripeCheckoutSessionId: "cs_test_1" } });
   });
 
+  it("requires click-through acceptance of the current Terms for a company commitment", async () => {
+    const refused = await POST(request({ sku: "commitment_5000" }) as never);
+    expect(refused.status).toBe(400);
+    await expect(refused.json()).resolves.toMatchObject({ error: "terms_acceptance_required", termsVersion: "2026-11-29" });
+    expect(mocks.create).not.toHaveBeenCalled();
+    expect((await POST(request({ sku: "commitment_5000", acceptedTermsVersion: "2020-01-01" }) as never)).status).toBe(400);
+    mocks.create.mockResolvedValue({ id: "purchase-1", organizationId: "org-1", sku: "commitment_5000", status: "pending", pricePaidCents: 500_000, deliveredAICreditsCents: 500_000, validFor: "permanent", createdAt: new Date() });
+    const ok = await POST(request({ sku: "commitment_5000", acceptedTermsVersion: "2026-11-29" }) as never);
+    expect(ok.status).toBe(200);
+    expect(mocks.create).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ sku: "commitment_5000", pricePaidCents: 500_000, deliveredAICreditsCents: 500_000 }) }));
+  });
+
   it("preserves pending intent when provider outcome is unknown", async () => {
     mocks.createCheckout.mockResolvedValue({ ok: false, outcome: "unknown", reason: "Stripe secret key sk_test_should_not_reach_the_browser" });
     const response = await POST(request() as never);
