@@ -3,6 +3,7 @@
 import { motion } from "framer-motion";
 import Link from "next/link";
 import { PageHero } from "@/components/marketing/PageHero";
+import { TrustScreens } from "@/components/marketing/ProductBento";
 
 const CONTRACTS: ReadonlyArray<{ title: string; body: string; symbol: string }> = [
   {
@@ -103,6 +104,8 @@ export function TrustClient() {
           ))}
         </div>
       </section>
+
+      <div className="relative z-10 mx-auto max-w-6xl px-6 md:px-10"><TrustScreens /></div>
 
       <section className="relative z-10 mx-auto max-w-6xl px-6 md:px-10 py-12" aria-labelledby="subprocessors">
         <h2 id="subprocessors" className="text-2xl md:text-3xl font-bold tracking-[-0.02em]">Subprocessors</h2>
