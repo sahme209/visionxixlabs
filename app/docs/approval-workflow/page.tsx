@@ -51,6 +51,12 @@ export default function ApprovalWorkflowPage() {
         <p>If <strong>View release review</strong> is unavailable while the release is refreshing or its version cannot be verified, wait for the refresh or use <strong>Refresh</strong> before opening review. A draft, closed release or release with no pull request required does not offer this merge review shortcut. A recorded readiness decision of <strong>Ready for human review</strong> means a reviewer can inspect the request. It does not establish approval, execution or application health.</p>
       </DocSection>
 
+      <DocSection id="slack" title="Approve from Slack">
+        <p>Approvers can vote on approval requests from Slack. A workspace owner or admin connects Slack under <strong>Integrations</strong> and chooses a channel in <strong>Settings</strong>, under <strong>Approve from chat</strong>. New approval requests are then posted there with <strong>Approve</strong>, <strong>Reject</strong> and <strong>Open in V19</strong> buttons.</p>
+        <p>Each person links their own Slack account once: in <strong>Settings</strong>, under <strong>Approve from chat</strong>, select <strong>Create link code</strong>, then type the command it shows, such as <code>/v19 link ABCDE-FGH23</code>, in Slack. The code works once and expires after ten minutes. <code>/v19 unlink</code> removes the link.</p>
+        <p>Every press is checked again: the request must come from the Slack workspace connected to your V19 workspace, and your V19 account must still be an accepted member with an approver role (owner, admin, operator or security reviewer). The vote is recorded as your V19 account, so it counts once whether you vote in Slack or in V19, and it appears in the audit log. Coding changes are not approved from Slack; they must be reviewed in V19.</p>
+      </DocSection>
+
       <DocSection id="execution" title="Execution and recovery" kicker="03">
         <p>In the separate-execution preview, approval records review only. The original requester must use a separate execution step for a supported action; current authorization, exact proposal and target checks still apply. An AWS ECS request depends on a separately configured tenant-owned workflow. Approval or dispatch acceptance does not verify ECS execution, service health or rollback; each requires independent outcome evidence. The website preview grants no execution authority.</p>
       </DocSection>

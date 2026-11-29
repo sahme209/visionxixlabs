@@ -73,6 +73,10 @@ export type AuditAction =
   | "engineer.action_blocked"
   | "engineer.approval_created"
   | "engineer.approval_voted"
+  // Approve from chat (Slack / Microsoft Teams).
+  | "chat.identity_linked"
+  | "chat.identity_unlinked"
+  | "chat.approval_channel_set"
   | "engineer.approval_expired"
   | "engineer.action_executed"
   | "engineer.action_execution_failed"

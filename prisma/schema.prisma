@@ -5920,3 +5920,50 @@ model EnterpriseLinkCode {
 
   @@index([enterpriseId])
 }
+
+/// A V19 user's account in a chat workspace (Slack or Microsoft Teams), linked
+/// by a one-time code the user typed in that chat. Used only to attribute a
+/// chat approval to the V19 user; it grants no role by itself.
+model ChatIdentityLink {
+  id               String    @id @default(cuid())
+  organizationId   String
+  userId           String
+  /// "slack" | "teams".
+  provider         String
+  /// Slack team id or Microsoft tenant id the request was signed for.
+  externalTenantId String
+  /// Slack user id or Microsoft AAD object id.
+  externalUserId   String
+  createdAt        DateTime  @default(now())
+  revokedAt        DateTime?
+
+  @@unique([provider, externalTenantId, externalUserId])
+  @@index([organizationId, userId])
+}
+
+/// A short-lived, single-use code a signed-in user types in chat to link
+/// their chat account. Only the SHA-256 hash is stored.
+model ChatLinkCode {
+  id             String    @id @default(cuid())
+  codeHash       String    @unique
+  organizationId String
+  userId         String
+  provider       String
+  expiresAt      DateTime
+  consumedAt     DateTime?
+  createdAt      DateTime  @default(now())
+
+  @@index([organizationId, userId])
+}
+
+/// Where a workspace's approval requests are posted in chat. Set by an owner or admin.
+model ChatApprovalChannel {
+  id              String   @id @default(cuid())
+  organizationId  String
+  provider        String
+  channelId       String
+  updatedByUserId String
+  updatedAt       DateTime @updatedAt
+
+  @@unique([organizationId, provider])
+}

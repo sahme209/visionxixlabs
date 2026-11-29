@@ -18,6 +18,7 @@
  */
 
 import "server-only";
+import { announceApprovalInChat } from "@/lib/chat/announceApproval";
 
 import { prisma } from "@/lib/db";
 import { record as recordAudit } from "@/lib/audit/secureAudit";
@@ -147,6 +148,7 @@ export async function recordEngineerActionAttempt(input: RecorderInput): Promise
           requestedBy: input.requestedBy,
         },
       });
+      await announceApprovalInChat({ organizationId: input.workspaceId, approvalRequestId, title: input.action });
     } catch {
       // Snapshot persist failure must not break enforcement.
     }

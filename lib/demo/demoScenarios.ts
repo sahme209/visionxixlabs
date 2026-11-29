@@ -137,13 +137,14 @@ export const DEMO_SCENARIOS: Readonly<Record<DemoScenarioId, DemoScenario>> = {
     description: "DevOps Engineer reads-only at first. Modifying the pipeline requires approval.",
     estimatedMinutes: 6,
     audience: "public",
-    lastReviewed: REVIEWED,
+    lastReviewed: "2026-11-29",
     steps: [
       { id: "1", title: "Connect GitHub",             description: "OAuth or PAT.", route: "/dashboard/integrations/github", approval: "none", relatedConnector: "GitHub", expectedResult: "Repos visible in DevOps overview." },
       { id: "2", title: "Read pipeline status",       description: "Last 20 workflow runs surfaced.", route: "/dashboard/cicd", approval: "none", relatedAgent: "DevOps Engineer", expectedResult: "Per-repo green/red badges." },
       { id: "3", title: "Detect failed build",        description: "DevOps Engineer parses the failure log.", approval: "none", relatedAgent: "DevOps Engineer", expectedResult: "Root cause hypothesis with line refs." },
       { id: "4", title: "Suggest fix",                description: "Specific diff + rationale generated.", approval: "none", relatedAgent: "DevOps Engineer", expectedResult: "Proposed PR diff ready for review." },
       { id: "5", title: "Approval required to apply", description: "Modifying CI requires explicit human approval.", route: "/dashboard/approvals", approval: "two_person", expectedResult: "PR opens only after approval." },
+      { id: "6", title: "Or vote from Slack", description: "With Slack connected and a channel chosen in Settings → Approve from chat, the gate is posted with Approve and Reject. Approvers who linked their Slack account with /v19 link vote there as their own V19 account; their role is rechecked on every press and the vote counts once across Slack and V19.", approval: "two_person", relatedConnector: "Slack", expectedResult: "The Slack message shows each vote and the final decision; the audit log records via slack." },
     ],
   },
   agent_governance_gateway: {

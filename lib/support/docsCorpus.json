@@ -90,35 +90,42 @@
    "title": "Risk classification",
    "text": "Low risk: read-only checks can execute inline and are still recorded. Medium risk: reversible configuration or repository changes require approval. High risk: deployments and sensitive configuration require approval. Production context: risk can only escalate; it is never reduced for convenience.",
    "source": "app/docs/approval-workflow/page.tsx",
-   "sourceSha256": "fe8a150be015940b471ed1071b7d75406d449668f90c44f4d81641e17f4ee650"
+   "sourceSha256": "65ecdd5513ca8d51b7b9bedf2d2bca6bc0bd28d0aa2c0241917cc21ff8820296"
   },
   {
    "href": "/docs/approval-workflow#decision",
    "title": "Approve or reject",
    "text": "The proposal shows the requested tool, arguments, risk, workspace, and status. Approval and rejection use separate authenticated endpoints. The Agent cannot approve its own request.",
    "source": "app/docs/approval-workflow/page.tsx",
-   "sourceSha256": "fe8a150be015940b471ed1071b7d75406d449668f90c44f4d81641e17f4ee650"
+   "sourceSha256": "65ecdd5513ca8d51b7b9bedf2d2bca6bc0bd28d0aa2c0241917cc21ff8820296"
   },
   {
    "href": "/docs/approval-workflow#desktop-release-review",
    "title": "Execution requirements and View release review in desktop Deployments",
    "text": "In desktop versions with this Overview, open Deployments and select the exact submitted release version. Below Readiness , the Execution requirements panel explains that exact approvals and verified evidence are required before execution. When View release review is available, it opens the merge review for that same release version. Find the button below the scrolling evidence in the wide inspector, or in the toolbar beneath the section tabs in a compact window. Use Tab to reach the button after the section tabs. Opening review records no approval and runs no operation. If View release review is unavailable while the release is refreshing or its version cannot be verified, wait for the refresh or use Refresh before opening review. A draft, closed release or release with no pull request required does not offer this merge review shortcut. A recorded readiness decision of Ready for human review means a reviewer can inspect the request. It does not establish approval, execution or application health.",
    "source": "app/docs/approval-workflow/page.tsx",
-   "sourceSha256": "fe8a150be015940b471ed1071b7d75406d449668f90c44f4d81641e17f4ee650"
+   "sourceSha256": "65ecdd5513ca8d51b7b9bedf2d2bca6bc0bd28d0aa2c0241917cc21ff8820296"
+  },
+  {
+   "href": "/docs/approval-workflow#slack",
+   "title": "Approve from Slack",
+   "text": "Approvers can vote on approval requests from Slack. A workspace owner or admin connects Slack under Integrations and chooses a channel in Settings , under Approve from chat . New approval requests are then posted there with Approve , Reject and Open in V19 buttons. Each person links their own Slack account once: in Settings , under Approve from chat , select Create link code , then type the command it shows, such as /v19 link ABCDE-FGH23 , in Slack. The code works once and expires after ten minutes. /v19 unlink removes the link. Every press is checked again: the request must come from the Slack workspace connected to your V19 workspace, and your V19 account must still be an accepted member with an approver role (owner, admin, operator or security reviewer). The vote is recorded as your V19 account, so it counts once whether you vote in Slack or in V19, and it appears in the audit log. Coding changes are not approved from Slack; they must be reviewed in V19.",
+   "source": "app/docs/approval-workflow/page.tsx",
+   "sourceSha256": "65ecdd5513ca8d51b7b9bedf2d2bca6bc0bd28d0aa2c0241917cc21ff8820296"
   },
   {
    "href": "/docs/approval-workflow#execution",
    "title": "Execution and recovery",
    "text": "In the separate-execution preview, approval records review only. The original requester must use a separate execution step for a supported action; current authorization, exact proposal and target checks still apply. An AWS ECS request depends on a separately configured tenant-owned workflow. Approval or dispatch acceptance does not verify ECS execution, service health or rollback; each requires independent outcome evidence. The website preview grants no execution authority.",
    "source": "app/docs/approval-workflow/page.tsx",
-   "sourceSha256": "fe8a150be015940b471ed1071b7d75406d449668f90c44f4d81641e17f4ee650"
+   "sourceSha256": "65ecdd5513ca8d51b7b9bedf2d2bca6bc0bd28d0aa2c0241917cc21ff8820296"
   },
   {
    "href": "/docs/approval-workflow#audit",
    "title": "Audit evidence",
    "text": "Every tool call receives an action record, including low-risk reads. The record distinguishes proposed, approved, rejected, executed, and failed states so observation is as reviewable as mutation.",
    "source": "app/docs/approval-workflow/page.tsx",
-   "sourceSha256": "fe8a150be015940b471ed1071b7d75406d449668f90c44f4d81641e17f4ee650"
+   "sourceSha256": "65ecdd5513ca8d51b7b9bedf2d2bca6bc0bd28d0aa2c0241917cc21ff8820296"
   },
   {
    "href": "/docs/ask-axiom#answers",
