@@ -64,7 +64,7 @@ class Approval(unittest.TestCase):
         self.assertIn('--approved-ci-once', text)
         self.assertNotIn('secrets.', text); self.assertNotIn('workflow_dispatch', text); self.assertNotIn('aws-actions', text)
         self.assertIn("- 'scripts/governance_al2023_native.py'", text)
-        self.assertIn('--releasever=' + m.RELEASEVER, text)
+        self.assertIn('@sha256:', m.IMAGE); self.assertIn('--allowerasing install coreutils', text)
         for name in m.PACKAGES:
             self.assertIn(' ' + name, text)
         if m.APPROVED_PR is None:
@@ -93,10 +93,11 @@ class PureParsers(unittest.TestCase):
         with self.assertRaises(ValueError):
             m.parse_cargo_version('cargo 1.99.1 (0000000 2026-08-27)\n')
 
-    def test_rpm_rows_complete_and_unique(self):
-        text = ''.join('%s 1.0-1.amzn2023.x86_64\n' % n for n in m.PACKAGES)
-        self.assertEqual(len(m.parse_rpm_versions(text)), len(m.PACKAGES))
-        for bad in [text + 'gcc 2-1\n', text.replace('gcc 1.0', 'gcc'), 'package git is not installed\n' + text]:
+    def test_rpm_rows_complete_one_provider_per_name(self):
+        text = ''.join('%s 1.0-1.amzn2023.x86_64\n' % n for n in m.PACKAGES).replace('kernel-headers 1.0', 'kernel6.1-headers 6.1')
+        rows = m.parse_rpm_versions(text); self.assertEqual(len(rows), len(m.PACKAGES))
+        self.assertEqual(rows['kernel-headers'], {'package': 'kernel6.1-headers', 'version': '6.1-1.amzn2023.x86_64'})
+        for bad in [text + 'gcc 2-1\n', text.replace('gcc 1.0', 'gcc'), 'package is not installed\n' + text]:
             with self.assertRaises(ValueError):
                 m.parse_rpm_versions(bad)
 

@@ -22,14 +22,15 @@ if str(SCRIPTS) not in sys.path:
 REPOSITORY = 'sahme209/visionxixlabs'
 BRANCH = 'claude/governance-al2023-native'
 # Exact source-bound approval. None keeps the controller closed.
-APPROVED_PR = None
-APPROVED_BEFORE = None
+APPROVED_PR = 447
+APPROVED_BEFORE = 'cc24496ec6ac0c261105347f29d2ad14ad7d0cb9'
 OWNER_DECISION = 'cmsg_01AEPcPS9zLShcLbEomVANbi3y97bcnj9DUf4vNSuhJ7cM'
 TARGET = 'x86_64-unknown-linux-gnu'
 IMAGE = 'amazonlinux:2023.12.20261117.0@sha256:9cf762f5099b606bcd851391317af7cd75b11363c4816ebcb5e91292dd5736a7'
+# The pinned image locks its dnf release version; observed and recorded, not overridden.
 RELEASEVER = '2023.12.20261117'
-# Installed by the workflow from the locked AL2023 repository; exact versions are recorded.
-PACKAGES = ('git', 'tar', 'xz', 'gcc', 'binutils', 'glibc-devel', 'kernel-headers', 'acl',
+# Installed by the workflow from that locked AL2023 repository; exact versions are recorded.
+PACKAGES = ('coreutils', 'git', 'tar', 'xz', 'gcc', 'binutils', 'glibc-devel', 'kernel-headers', 'acl',
             'util-linux', 'findutils', 'python3.11', 'libstdc++')
 NODE = {'version': '24.22.2', 'url': 'https://nodejs.org/dist/v24.22.2/node-v24.22.2-linux-x64.tar.xz',
         'sha256': '48cc0e21e048790e54c0cf5749c2725005313d652651c40b7a21feb9697aaf75', 'directory': 'node-v24.22.2-linux-x64'}
@@ -111,14 +112,15 @@ def parse_cargo_version(text):
 
 
 def parse_rpm_versions(text, names=PACKAGES):
-    """`rpm -q --qf '%{NAME} %{VERSION}-%{RELEASE}.%{ARCH}\\n' ...` output, one row per name."""
-    rows = {}
+    """`rpm -q --whatprovides --qf '%{NAME} %{VERSION}-%{RELEASE}.%{ARCH}\\n' NAME...` output:
+    one providing package row per requested name (a provider's NAME may differ)."""
+    rows = []
     for line in text.splitlines():
         m = re.fullmatch(r'([A-Za-z0-9_.+-]+) (\S+)', line)
-        need(m is not None and m[1] not in rows, 'rpm_row_unknown')
-        rows[m[1]] = m[2]
-    need(set(rows) == set(names), 'rpm_packages_incomplete')
-    return rows
+        need(m is not None, 'rpm_row_unknown')
+        rows.append((m[1], m[2]))
+    need(len(rows) == len(names), 'rpm_packages_incomplete')
+    return {name: {'package': row[0], 'version': row[1]} for name, row in zip(names, rows)}
 
 
 def validate_eval_features(text):
@@ -414,7 +416,7 @@ class Host:
     # -- toolchain
     def toolchain(self):
         tools_root = self.root / 'tools'; os.mkdir(tools_root, 0o700)
-        rpm = self.run(['/usr/bin/rpm', '-q', '--qf', '%{NAME} %{VERSION}-%{RELEASE}.%{ARCH}\\n', *PACKAGES], 30)
+        rpm = self.run(['/usr/bin/rpm', '-q', '--whatprovides', '--qf', '%{NAME} %{VERSION}-%{RELEASE}.%{ARCH}\\n', *PACKAGES], 30)
         need(rpm.returncode == 0, 'rpm_query_failed')
         packages = parse_rpm_versions(rpm.stdout.decode())
         node_archive = tools_root / 'node.tar.xz'
@@ -457,9 +459,10 @@ class Host:
             paths = list((sysroot / 'lib/rustlib' / TARGET / 'lib').glob(pattern)); need(len(paths) == 1, 'stdlib_missing')
             digest = sha256(paths[0].read_bytes())
             stdlib[name] = {'sha256': digest, 'matchesUbuntuPassingBatchBytes': digest == proof['standardLibrarySha256'][name]}
-        glibc = self.run(['/usr/bin/ldd', '--version'], 30).stdout.decode().splitlines()[0]
+        glibc = os.confstr('CS_GNU_LIBC_VERSION')
         osr = os_release(Path('/etc/os-release').read_text())
-        facts = {'image': IMAGE, 'releasever': RELEASEVER, 'osRelease': osr, 'kernel': os.uname().release, 'glibc': glibc, 'python': sys.version.split()[0],
+        observed = Path('/etc/dnf/vars/releasever').read_text().strip() if Path('/etc/dnf/vars/releasever').is_file() else None
+        facts = {'image': IMAGE, 'releasever': {'expected': RELEASEVER, 'observed': observed, 'matches': observed == RELEASEVER}, 'osRelease': osr, 'kernel': os.uname().release, 'glibc': glibc, 'python': sys.version.split()[0],
                  'rpmPackages': packages, 'node': {**node_download, 'version': node_version}, 'rustupInit': {**rustup_download, 'version': RUSTUP['version']},
                  'rust': rust, 'toolVersions': versions, 'toolIdentities': identities, 'standardLibrary': stdlib}
         self.record('toolchain', 'passed', **facts)
