@@ -128,7 +128,7 @@
     {
       "href": "/docs/approval-workflow",
       "source": "app/docs/approval-workflow/page.tsx",
-      "sourceSha256": "fe8a150be015940b471ed1071b7d75406d449668f90c44f4d81641e17f4ee650",
+      "sourceSha256": "65ecdd5513ca8d51b7b9bedf2d2bca6bc0bd28d0aa2c0241917cc21ff8820296",
       "fields": [
         "A write starts as a proposal.",
         "For registered Agent tools, low-risk context can be inspected inline; medium- and high-risk changes become proposals that require explicit human approval.",
@@ -137,6 +137,7 @@
         "Risk classification",
         "Approve or reject",
         "Execution requirements and View release review in desktop Deployments",
+        "Approve from Slack",
         "Execution and recovery",
         "Audit evidence",
         "Trust questions"

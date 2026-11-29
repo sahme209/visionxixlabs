@@ -290,7 +290,7 @@ export function SettingsView({ identity, initialSection, onClose, onOpenReposito
           {active === "permissions" && <PermissionsSection identity={identity} />}
             {active === "git" && <GitSection />}
           {active === "environments" && <EnvironmentsSection identity={identity} />}
-          {active === "identity" && <><IdentitySection /><EnterpriseSection /></>}
+          {active === "identity" && <><IdentitySection /><ChatApprovalsSection /><EnterpriseSection /></>}
           {active === "worktrees" && <WorktreesSection onOpenRepository={onOpenRepository} />}
           {active === "integrations" && <IntegrationsSection identity={identity} />}
           </fieldset>
@@ -2019,6 +2019,48 @@ const ENTERPRISE_ERRORS: Record<string, string> = {
 };
 
 /** One admin view across several workspaces. Linking needs both sides; the enterprise sees summaries only. */
+const CHAT_ERRORS: Record<string, string> = {
+  workspace_admin_required: "Only a workspace owner or admin can choose the channel.",
+  invalid_channel_id: "Use the channel ID from Slack (it starts with C), not the channel name.",
+};
+
+function ChatApprovalsSection() {
+  const [state, setState] = useState<Awaited<ReturnType<typeof desktopClient.chatApprovals>> | null>(null);
+  const [issued, setIssued] = useState<{ command: string; expiresAt: string } | null>(null);
+  const [channel, setChannel] = useState("");
+  const [message, setMessage] = useState<string | null>(null);
+  const load = useCallback(() => { void desktopClient.chatApprovals().then((r) => { setState(r); if (r.ok) setChannel(r.data.slack.channelId ?? ""); }); }, []);
+  useEffect(() => { load(); }, [load]);
+  const say = (r: { ok: boolean; error?: string }, done: string) => { setMessage(r.ok ? done : CHAT_ERRORS[r.error ?? ""] ?? "That did not complete."); if (r.ok) load(); };
+  const input = "w-full rounded-md border border-white/10 bg-black/30 px-2.5 py-1.5 text-[12px] text-zinc-100 placeholder:text-zinc-600";
+  const button = "rounded-md border border-white/10 bg-white/5 px-2.5 py-1 text-[11px] text-zinc-200 hover:bg-white/10 disabled:opacity-50";
+  const d = state?.ok ? state.data : null;
+  const linked = d?.slack.linked ?? [];
+  return (
+    <div className="mt-8">
+      <SectionHeading title="Approve from chat" detail="Vote on approval requests from Slack. Your vote is recorded as your V19 account and counts once, in Slack or here. Your current role is checked on every vote, and coding changes are still reviewed in V19." />
+      <Group label="Slack">
+        <div className="space-y-3 px-4 py-3.5 text-xs text-zinc-400">
+          {!d ? <p>Checking Slack…</p> : !d.slack.configured ? <p>Slack approvals are not switched on for this V19 service yet.</p> : !d.slack.connected ? <p>Connect Slack under Integrations first.</p> : <>
+            {linked.length ? <p>Linked to Slack user <span className="text-zinc-200">{linked.map((l) => l.externalUserId).join(", ")}</span>.</p> : <p>Not linked. Create a code, then type the command in any Slack channel or direct message.</p>}
+            <div className="flex flex-wrap items-center gap-2">
+              <button type="button" className={button} onClick={() => void desktopClient.createChatLinkCode().then((r) => { if (r.ok) setIssued(r.data); say(r, "Code created. It works once, for ten minutes."); })}>{linked.length ? "Link another Slack account" : "Create link code"}</button>
+              {issued && <code className="select-all text-zinc-200">{issued.command}</code>}
+              {linked.length > 0 && <button type="button" className={button} onClick={() => void desktopClient.unlinkChat().then((r) => say(r, "Slack unlinked."))}>Unlink</button>}
+            </div>
+            {d.canManageChannel && <div className="flex gap-2">
+              <input aria-label="Slack channel ID for approval requests" className={input} placeholder="Channel ID, such as C0123456789" value={channel} onChange={(e) => setChannel(e.target.value.trim())} />
+              <button type="button" className={button} onClick={() => void desktopClient.setChatApprovalChannel(channel || null).then((r) => say(r, channel ? "Approval requests will be posted to that channel." : "Approval requests will no longer be posted to Slack."))}>Save channel</button>
+            </div>}
+            {!d.canManageChannel && <p>{d.slack.channelId ? "Approval requests are posted to your team's chosen channel." : "A workspace owner or admin chooses the channel where approval requests are posted."}</p>}
+          </>}
+        </div>
+      </Group>
+      {message && <p role="status" className="text-xs text-zinc-300">{message}</p>}
+    </div>
+  );
+}
+
 function EnterpriseSection() {
   const [list, setList] = useState<Array<{ id: string; name: string; role: string | null; currentWorkspaceLinked: boolean }> | null>(null);
   const [overview, setOverview] = useState<Awaited<ReturnType<typeof desktopClient.enterpriseOverview>> | null>(null);

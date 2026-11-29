@@ -1577,6 +1577,22 @@ export class DesktopClient {
     return this.delete(`/api/desktop/enterprise/${encodeURIComponent(id)}/workspaces/${encodeURIComponent(organizationId)}`);
   }
 
+  chatApprovals(): Promise<ApiResult<{ slack: { configured: boolean; connected: boolean; channelId: string | null; linked: Array<{ externalUserId: string; linkedAt: string }> }; canManageChannel: boolean }>> {
+    return this.get("/api/desktop/chat/link");
+  }
+
+  createChatLinkCode(): Promise<ApiResult<{ code: string; expiresAt: string; command: string }>> {
+    return this.post("/api/desktop/chat/link", {});
+  }
+
+  unlinkChat(): Promise<ApiResult<{ removed: number }>> {
+    return this.delete("/api/desktop/chat/link");
+  }
+
+  setChatApprovalChannel(channelId: string | null): Promise<ApiResult<{ channelId: string | null }>> {
+    return this.put("/api/desktop/chat/channel", { channelId });
+  }
+
   setIdentityProviderOidcClient(id: string, input: { clientId: string; clientSecret: string }): Promise<ApiResult<{ id: string; clientSecretSet: boolean; testRequired: boolean }>> {
     return this.put(`/api/desktop/identity-providers/${encodeURIComponent(id)}/oidc-client`, input);
   }

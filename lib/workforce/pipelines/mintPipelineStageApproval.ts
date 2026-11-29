@@ -22,6 +22,7 @@ import { mintCodingArtifactApproval } from "./mintCodingArtifactApproval";
 import { prisma } from "@/lib/db";
 import { record as recordAudit } from "@/lib/audit/secureAudit";
 import { id as idFactory } from "@/lib/domain/ids";
+import { announceApprovalInChat } from "@/lib/chat/announceApproval";
 
 export interface MintPipelineStageApprovalInput {
   organizationId: string;
@@ -93,6 +94,8 @@ export async function mintPipelineStageApproval(
       },
     });
   } catch { /* best-effort */ }
+
+  await announceApprovalInChat({ organizationId: input.organizationId, approvalRequestId, title: `${input.stageName} (${input.pipelineId.replace(/_/g, " ")})` });
 
   return { approvalRequestId, snapshotId: snapshot.id };
 }
