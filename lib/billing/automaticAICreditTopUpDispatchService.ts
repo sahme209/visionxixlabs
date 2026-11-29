@@ -9,6 +9,7 @@ import { claimAutomaticTopUpDispatch, readAutomaticTopUpDispatchBinding, readAut
 import { makeAutomaticTopUpSetupProvider } from "./automaticAICreditTopUpSetupProvider";
 import { PUBLIC_STRIPE_API_VERSION } from "./publicBillingConfig";
 import { lockPublicOrganization, readPublicEnrollment, type PublicSqlRepository } from "./publicBillingStore";
+import { automaticTopUpModeAllowed } from "./automaticTopUpMode";
 
 type TestClient = Pick<Stripe, "accounts" | "setupIntents" | "paymentIntents">;
 type ScopedIntent = Omit<DispatchScope, "identity">;
@@ -27,6 +28,7 @@ function samePayment(
   request: Stripe.PaymentIntentCreateParams,
   accountId: string,
   boundForRecovery = false,
+  livemode = false,
 ) {
   const method = reference(payment.payment_method);
   const attemptedMethod = payment.status === "requires_payment_method"
@@ -35,7 +37,7 @@ function samePayment(
     || (!method && attemptedMethod === request.payment_method && typeof attemptedMethod === "string")
     || (boundForRecovery && !method && payment.status === "canceled");
   return verifiedResponse(payment.lastResponse, accountId)
-    && payment.object === "payment_intent" && paymentIntentIdPattern.test(payment.id) && payment.livemode === false
+    && payment.object === "payment_intent" && paymentIntentIdPattern.test(payment.id) && payment.livemode === livemode
     && payment.amount === request.amount && payment.currency === request.currency
     && reference(payment.customer) === request.customer && methodMatches
     && payment.metadata.purpose === request.metadata?.purpose && payment.metadata.intentId === request.metadata?.intentId
@@ -79,7 +81,7 @@ export function makeAutomaticTopUpTestDispatcher(
         const payment = await client.paymentIntents.create(request, {
           idempotencyKey: claimed.providerKey, maxNetworkRetries: 0,
         });
-        if (!samePayment(payment, request, identity.accountId)) return { kind: "dispatch_unknown" } as const;
+        if (!samePayment(payment, request, identity.accountId, false, identity.livemode)) return { kind: "dispatch_unknown" } as const;
         if (payment.status !== "succeeded") return reconcile(input, payment.id);
         const written = await repo.$transaction(async tx => {
           await lockPublicOrganization(tx, scope.organizationId);
@@ -138,7 +140,7 @@ export function makeAutomaticTopUpTestReconciler(
   identity: DispatchScope["identity"],
 ) {
   return async function reconcile(input: ScopedIntent, candidateId?: string) {
-    if (identity.livemode !== false) return { kind: "unavailable" } as const;
+    if (!automaticTopUpModeAllowed(identity.livemode)) return { kind: "unavailable" } as const;
     try {
       const [claim] = await repo.$transaction(tx => tx.$queryRawUnsafe<PaymentObservation[]>(`
         SELECT c."requestJson",c."requestDigest",c."paymentIntentId",c."providerStatus",c."observedAt"::text AS "observedAt"
@@ -161,7 +163,7 @@ export function makeAutomaticTopUpTestReconciler(
       const request = JSON.parse(claim.requestJson) as Stripe.PaymentIntentCreateParams;
       const payment = await client.paymentIntents.retrieve(paymentId, {}, { maxNetworkRetries: 0 });
       const terminal = claim.providerStatus === "succeeded" || claim.providerStatus === "canceled";
-      if (payment.id !== paymentId || !samePayment(payment, request, identity.accountId, claim.paymentIntentId === paymentId) || !observableStatuses.has(payment.status)
+      if (payment.id !== paymentId || !samePayment(payment, request, identity.accountId, claim.paymentIntentId === paymentId, identity.livemode) || !observableStatuses.has(payment.status)
           || (terminal && payment.status !== claim.providerStatus)
           || (payment.status === "canceled" && (payment.amount_received !== 0 || payment.amount_capturable !== 0))
           || (payment.status === "succeeded" && payment.amount_received !== request.amount)) {
@@ -208,7 +210,7 @@ export function makeAutomaticTopUpTestSettlement(
   identity: DispatchScope["identity"],
 ) {
   return async function settle({ organizationId, intentId }: ScopedIntent) {
-    if (identity.livemode !== false) return { kind: "unavailable" } as const;
+    if (!automaticTopUpModeAllowed(identity.livemode)) return { kind: "unavailable" } as const;
     try {
       const [binding] = await repo.$transaction(tx => tx.$queryRawUnsafe<SettlementBinding[]>(`
         SELECT i.state,c."paymentIntentId",c."requestJson",c."requestDigest"
@@ -238,14 +240,14 @@ export function makeAutomaticTopUpTestSettlement(
       }
       const payment = await client.paymentIntents.retrieve(binding.paymentIntentId, {}, { maxNetworkRetries: 0 });
       const chargeId = reference(payment.latest_charge);
-      if (payment.id !== binding.paymentIntentId || !samePayment(payment, request, identity.accountId)
+      if (payment.id !== binding.paymentIntentId || !samePayment(payment, request, identity.accountId, false, identity.livemode)
           || payment.status !== "succeeded" || payment.amount_received !== request.amount
           || !chargeId || !/^ch_[A-Za-z0-9]+$/.test(chargeId)) {
         return { kind: "payment_unverified" } as const;
       }
       const charge = await client.charges.retrieve(chargeId, {}, { maxNetworkRetries: 0 });
       if (!verifiedResponse(charge.lastResponse, identity.accountId)
-          || charge.object !== "charge" || charge.id !== chargeId || charge.livemode !== false
+          || charge.object !== "charge" || charge.id !== chargeId || charge.livemode !== identity.livemode
           || charge.status !== "succeeded" || charge.paid !== true || charge.captured !== true
           || typeof charge.disputed !== "boolean" || !Number.isSafeInteger(charge.amount_refunded)
           || charge.amount_refunded < 0 || charge.amount_refunded > pack.priceCents
@@ -280,7 +282,7 @@ export function makeAutomaticTopUpTestSettlement(
         const dispute = await automaticTopUpDisputeAdjustment(tx, intentId, charge.id, pack.priceCents);
         if (charge.disputed && !dispute.bound) return { kind: "payment_unverified" } as const;
         const enrollment = await readPublicEnrollment(tx, organizationId);
-        if (!enrollment || enrollment.livemode !== false || enrollment.accountId !== identity.accountId) {
+        if (!enrollment || enrollment.livemode !== identity.livemode || enrollment.accountId !== identity.accountId) {
           return { kind: "unavailable" } as const;
         }
         const adjustment = aiCreditRefundAmount(
@@ -365,7 +367,7 @@ export function makeAutomaticTopUpTestRecovery(
       }
       let payment = await client.paymentIntents.retrieve(claim.paymentIntentId, {}, { maxNetworkRetries: 0 });
       const request = JSON.parse(claim.requestJson) as Stripe.PaymentIntentCreateParams;
-      if (payment.id !== claim.paymentIntentId || !samePayment(payment, request, identity.accountId)
+      if (payment.id !== claim.paymentIntentId || !samePayment(payment, request, identity.accountId, false, identity.livemode)
           || payment.confirmation_method !== "automatic") return { kind: "unavailable" } as const;
       if (payment.status === "requires_payment_method") {
         if (paymentRecoveryState(payment) !== "authentication_required" || payment.amount_received !== 0
@@ -388,7 +390,7 @@ export function makeAutomaticTopUpTestRecovery(
         if (observed.kind !== "provider_observed" || observed.status !== "requires_action") return verify(input);
         payment = await client.paymentIntents.retrieve(claim.paymentIntentId, {}, { maxNetworkRetries: 0 });
       }
-      if (payment.id !== claim.paymentIntentId || !samePayment(payment, request, identity.accountId)
+      if (payment.id !== claim.paymentIntentId || !samePayment(payment, request, identity.accountId, false, identity.livemode)
           || payment.status !== "requires_action" || payment.confirmation_method !== "automatic"
           || payment.next_action?.type !== "use_stripe_sdk" || !payment.client_secret
           || !payment.client_secret.startsWith(`${payment.id}_secret_`)
@@ -413,7 +415,7 @@ export function makeAutomaticTopUpTestRecovery(
       }
       const payment = await client.paymentIntents.retrieve(claim.paymentIntentId, {}, { maxNetworkRetries: 0 });
       const request = JSON.parse(claim.requestJson) as Stripe.PaymentIntentCreateParams;
-      if (payment.id !== claim.paymentIntentId || !samePayment(payment, request, identity.accountId, true)) {
+      if (payment.id !== claim.paymentIntentId || !samePayment(payment, request, identity.accountId, true, identity.livemode)) {
         return { kind: "unavailable" } as const;
       }
       if (payment.amount_received !== 0 || payment.amount_capturable !== 0

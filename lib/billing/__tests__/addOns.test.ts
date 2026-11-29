@@ -23,7 +23,7 @@ describe("ADD_ON_CATALOG — invariants", () => {
   it("every ai_credits row credits its full price; the 1.5x margin applies once, at debit", () => {
     expect(AI_RATE_CARD.marginMultiplier).toBe(1.5);
     for (const a of ADD_ON_CATALOG) {
-      if (a.category === "ai_credits" && a.sku !== "ai_credits_bonus") {
+      if (a.category === "ai_credits" && a.priceCents > 0) {
         expect(a.deliveredAICreditsCents).toBe(a.priceCents);
         expect(a.priceCents).toBeGreaterThanOrEqual(AI_RATE_CARD.minimumTopUpCents);
       }

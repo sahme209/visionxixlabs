@@ -9,6 +9,7 @@ import { lockPublicOrganization, readPublicEnrollment } from "./publicBillingSto
 import { automaticTopUpConsentDigest, matchesAutomaticTopUpProviderSetup, verifyAutomaticTopUpSetup, type AutomaticTopUpSetupBinding, type AutomaticTopUpSetupTerms } from "./automaticAICreditTopUpConsent";
 import { findAddOn } from "./addOnCatalog";
 import type { PublicBillingIdentity } from "./publicCheckoutService";
+import { automaticTopUpModeAllowed } from "./automaticTopUpMode";
 
 type Transaction = Pick<Prisma.TransactionClient, "$queryRawUnsafe" | "$executeRawUnsafe" | "secureAuditRecord">;
 
@@ -46,7 +47,7 @@ export async function readAutomaticTopUpSetupStatus(tx: Transaction, actor: Setu
     SELECT id,"actorUserId","setupIntentId" IS NOT NULL AS bound,"createClaimed"
     FROM "AutomaticAICreditSetupAttempt" WHERE "organizationId"=$1 AND state='pending'
   `, organizationId);
-  const [payment] = identity.livemode === false ? await tx.$queryRawUnsafe<Array<{
+  const [payment] = automaticTopUpModeAllowed(identity.livemode) ? await tx.$queryRawUnsafe<Array<{
     state: "dispatch_unknown" | "authentication_required" | "payment_failed"; amountCents: number;
     intentId: string | null; authenticationAvailable: boolean; cancellationAvailable: boolean;
   }>>(`
@@ -94,7 +95,7 @@ async function pendingSetup(tx: Transaction, actor: SetupActor, attemptId: strin
 
 async function ownsCustomer(tx: Transaction, organizationId: string, customerId: string, identity: PublicBillingIdentity) {
   const enrollment = await readPublicEnrollment(tx, organizationId);
-  if (!enrollment || enrollment.livemode !== false || enrollment.accountId !== identity.accountId) return false;
+  if (!enrollment || enrollment.livemode !== identity.livemode || !automaticTopUpModeAllowed(identity.livemode) || enrollment.accountId !== identity.accountId) return false;
   const owners = await tx.$queryRawUnsafe<Array<{ organizationId: string }>>(
     'SELECT "organizationId" FROM "TenantBillingPlan" WHERE "stripeCustomerId"=$1 FOR SHARE', customerId,
   );
@@ -109,7 +110,7 @@ export async function registerAutomaticTopUpSetup(
   input: { accepted: boolean; expectedRevision: number | null; thresholdCents: number; sku: string; monthlyCeilingCents: number },
 ) {
   const pack = findAddOn(input.sku);
-  if (input.accepted !== true || identity.livemode !== false || !/^acct_[A-Za-z0-9]+$/.test(identity.accountId)
+  if (input.accepted !== true || !automaticTopUpModeAllowed(identity.livemode) || !/^acct_[A-Za-z0-9]+$/.test(identity.accountId)
       || pack?.category !== "ai_credits" || !Number.isInteger(input.thresholdCents) || input.thresholdCents < 0
       || input.thresholdCents > 2_147_483_647 || !Number.isInteger(input.monthlyCeilingCents)
       || input.monthlyCeilingCents < pack.priceCents || input.monthlyCeilingCents > 2_147_483_647) {
@@ -208,14 +209,14 @@ export async function saveVerifiedAutomaticTopUpConsent(
   await tx.$executeRawUnsafe(`
     INSERT INTO "AutomaticAICreditTopUpConsent"
       ("organizationId",revision,enabled,"consentedByUserId","providerConsentRef","accountId",livemode,"thresholdCents",sku,"amountCents","monthlyCeilingCents")
-    VALUES ($1,$2,true,$3,$4,$5,false,$6,$7,$8,$9)
+    VALUES ($1,$2,true,$3,$4,$5,$10,$6,$7,$8,$9)
     ON CONFLICT ("organizationId") DO UPDATE SET
       revision=EXCLUDED.revision, enabled=true, "consentedByUserId"=EXCLUDED."consentedByUserId",
-      "providerConsentRef"=EXCLUDED."providerConsentRef", "accountId"=EXCLUDED."accountId", livemode=false,
+      "providerConsentRef"=EXCLUDED."providerConsentRef", "accountId"=EXCLUDED."accountId", livemode=EXCLUDED.livemode,
       "thresholdCents"=EXCLUDED."thresholdCents", sku=EXCLUDED.sku,
       "amountCents"=EXCLUDED."amountCents", "monthlyCeilingCents"=EXCLUDED."monthlyCeilingCents"
   `, organizationId, revision, actorUserId, receipt.setupIntentId, identity.accountId,
-  binding.thresholdCents, binding.sku, binding.amountCents, binding.monthlyCeilingCents);
+  binding.thresholdCents, binding.sku, binding.amountCents, binding.monthlyCeilingCents, identity.livemode);
   await recordRequiredAudit({
     organizationId: id.organization(organizationId), actorUserId: id.user(actorUserId),
     correlationId, action: "billing.workspace_ai_auto_top_up_consent_changed",

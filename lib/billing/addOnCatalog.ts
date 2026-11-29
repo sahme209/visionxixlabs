@@ -132,6 +132,7 @@ export const ADD_ON_CATALOG: ReadonlyArray<AddOnPackageDef> = [
   COMMITMENT_25000,
   COMMITMENT_100000,
   AI_CREDITS_BONUS,
+  { ...AI_CREDITS_BONUS, sku: "switch_credit", displayName: "AI credits · switch credit", tagline: "Granted automatically for running 5 or more production services in a month. Expires after 12 months." },
   SEAT_ADDON,
   CONNECTOR_ADDON,
 ];
@@ -147,7 +148,7 @@ export function findAddOn(sku: string): AddOnPackageDef | null {
  * sold again.
  */
 export function isOfferedAddOn(addOn: AddOnPackageDef): boolean {
-  return addOn.category === "ai_credits" && addOn.sku !== BONUS_CREDIT_SKU;
+  return addOn.category === "ai_credits" && addOn.sku !== BONUS_CREDIT_SKU && addOn.sku !== "switch_credit";
 }
 
 /** Add-ons the given plan can purchase today: AI credit packs only. */

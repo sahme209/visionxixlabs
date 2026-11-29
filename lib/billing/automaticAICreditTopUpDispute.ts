@@ -4,6 +4,7 @@ import { aiCreditRefundAmount } from "./aiCreditRefundAmount";
 import { automaticTopUpDisputeAdjustment, lockAutomaticTopUpCharge, verifiedAutomaticTopUpCharge, type AutomaticTopUpRefundCharge } from "./automaticAICreditTopUpRefund";
 import type { PublicBillingIdentity } from "./publicCheckoutService";
 import type { PublicSqlRepository } from "./publicBillingStore";
+import { automaticTopUpModeAllowed } from "./automaticTopUpMode";
 
 type Dispute = {
   id?: string;
@@ -34,7 +35,7 @@ export async function recordAutomaticTopUpTestDispute(
     : dispute.status === "lost" ? "lost"
     : dispute.status === "warning_needs_response" || dispute.status === "warning_under_review" ? "inquiry"
     : ["needs_response", "under_review", "prevented"].includes(dispute.status ?? "") ? "held" : null;
-  if (!bound || identity.livemode !== false || dispute.livemode !== false
+  if (!bound || !automaticTopUpModeAllowed(identity.livemode) || dispute.livemode !== identity.livemode
       || dispute.object !== "dispute" || !dispute.id || !/^du_[A-Za-z0-9]+$/.test(dispute.id)
       || !/^evt_[A-Za-z0-9_]{1,180}$/.test(event.id) || !state || dispute.currency !== "usd"
       || reference(dispute.charge) !== bound.id || reference(dispute.payment_intent) !== bound.paymentId

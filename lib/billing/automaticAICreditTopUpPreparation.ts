@@ -5,6 +5,7 @@ import { findAddOn } from "./addOnCatalog";
 import { lockPublicOrganization, type PublicSqlRepository } from "./publicBillingStore";
 import { publicDatabaseNow, readPublicCreditAllowance } from "./publicCreditAuthority";
 import type { PublicBillingIdentity } from "./publicCheckoutService";
+import { automaticTopUpModeAllowed } from "./automaticTopUpMode";
 
 type Consent = {
   revision: number;
@@ -26,7 +27,7 @@ type Preparation =
   | { kind: "off" | "unavailable" | "consent_invalid" | "balance_sufficient" | "payment_pending" | "monthly_ceiling" };
 
 /**
- * Local, test-mode-only intent preparation. A prepared row grants no authority
+ * Intent preparation (test mode, or live with the owner's switch). A prepared row grants no authority
  * to call a payment provider or modify credits. Future dispatch must recheck
  * external consent, the current revision and the committed month before any IO.
  */
@@ -35,7 +36,7 @@ export async function prepareAutomaticAICreditTopUp(
   organizationId: string,
   identity: PublicBillingIdentity,
 ): Promise<Preparation> {
-  if (identity.livemode !== false) return { kind: "unavailable" };
+  if (!automaticTopUpModeAllowed(identity.livemode)) return { kind: "unavailable" };
   try {
     return await repo.$transaction(async (tx): Promise<Preparation> => {
       await lockPublicOrganization(tx, organizationId);
@@ -49,7 +50,7 @@ export async function prepareAutomaticAICreditTopUp(
       `, organizationId);
       if (!consent?.enabled) return { kind: "off" };
       const pack = findAddOn(consent.sku);
-      if (consent.accountId !== identity.accountId || consent.livemode !== false || consent.setupReceipt !== consent.providerConsentRef || !consent.setupCustomerId
+      if (consent.accountId !== identity.accountId || consent.livemode !== identity.livemode || consent.setupReceipt !== consent.providerConsentRef || !consent.setupCustomerId
           || pack?.category !== "ai_credits" || pack.priceCents !== consent.amountCents) {
         return { kind: "consent_invalid" };
       }
