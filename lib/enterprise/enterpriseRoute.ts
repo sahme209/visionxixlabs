@@ -48,3 +48,29 @@ export const overviewReaders: OverviewReaders = {
     return { total, failed, last: last?.createdAt ?? null };
   },
 };
+
+/** AI usage and budgets for an enterprise's linked workspaces in one month (read-only). */
+export async function readEnterpriseAiUsage(enterpriseId: string, month: string) {
+  const { monthRange, summarizeEnterpriseAiUsage } = await import("./enterpriseAiUsage");
+  const { start, end } = monthRange(month);
+  const links = await prisma.enterpriseWorkspace.findMany({ where: { enterpriseId }, orderBy: { linkedAt: "asc" }, take: 500, select: { organizationId: true } });
+  const organizationIds = links.map((l) => l.organizationId);
+  if (organizationIds.length === 0) return summarizeEnterpriseAiUsage({ month, organizationIds, usage: [], budgets: [], personLabel: () => undefined });
+  const [grouped, budgets] = await Promise.all([
+    prisma.usageEvent.groupBy({
+      by: ["organizationId", "triggeredBy"],
+      where: { organizationId: { in: organizationIds }, eventKind: "ai_invocation", createdAt: { gte: start, lt: end } },
+      _sum: { billedCents: true, inputTokens: true, outputTokens: true },
+      _count: { _all: true },
+    }),
+    prisma.workspaceAIUsageBudget.findMany({ where: { organizationId: { in: organizationIds } }, select: { organizationId: true, monthlyLimitCents: true, warningThresholdCents: true } }),
+  ]);
+  const userIds = [...new Set(grouped.map((g) => g.triggeredBy).filter((t): t is string => !!t && !t.startsWith("system:")))];
+  const users = userIds.length ? await prisma.user.findMany({ where: { id: { in: userIds } }, select: { id: true, email: true } }) : [];
+  const email = new Map(users.map((u) => [u.id, u.email]));
+  return summarizeEnterpriseAiUsage({
+    month, organizationIds, budgets,
+    usage: grouped.map((g) => ({ organizationId: g.organizationId, triggeredBy: g.triggeredBy, billedCents: g._sum.billedCents ?? 0, inputTokens: g._sum.inputTokens ?? 0, outputTokens: g._sum.outputTokens ?? 0, calls: g._count._all })),
+    personLabel: (id) => email.get(id),
+  });
+}

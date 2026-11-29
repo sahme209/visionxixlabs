@@ -45,7 +45,7 @@ import {
 import { normalizeTags, planFanOut } from "../../../lib/releaseops/environmentTags";
 import { evaluateChangeWindow, formToRule, parseChangeWindowRule, ruleToForm, WEEKDAYS, type Weekday } from "../../../lib/releaseops/environmentChangeWindow";
 import { findRollbackTarget, rollbackCommitMatches, type RollbackTarget } from "../../../lib/releaseops/rollbackTarget";
-import { desktopClient, type DatabaseChangeEvidence, type DeploymentExecution, type VerifiedDesktopIdentity, type WorkspaceMember } from "../lib/desktopClient";
+import { desktopClient, type DatabaseChangeEvidence, type DeploymentExecution, type EnterpriseAiUsageView, type VerifiedDesktopIdentity, type WorkspaceMember } from "../lib/desktopClient";
 import { StatusIconChip } from "../components/StatusBadge";
 import { desktopUpdateState } from "../../../lib/desktop/desktopVersionCompare";
 import { DESKTOP_DISTRIBUTION } from "../lib/distribution";
@@ -2081,12 +2081,14 @@ function EnterpriseSection() {
   const [name, setName] = useState(""), [code, setCode] = useState(""), [adminEmail, setAdminEmail] = useState("");
   const [issued, setIssued] = useState<{ code: string; expiresAt: string } | null>(null);
   const [message, setMessage] = useState<string | null>(null);
+  const [ai, setAi] = useState<EnterpriseAiUsageView | null>(null);
+  const [budgetDraft, setBudgetDraft] = useState<Record<string, string>>({});
   const load = useCallback(() => {
     void desktopClient.listEnterprises().then((r) => {
       if (!r.ok) return;
       setList(r.data.enterprises);
       const admin = r.data.enterprises.find((e) => e.role);
-      if (admin) void desktopClient.enterpriseOverview(admin.id).then(setOverview); else setOverview(null);
+      if (admin) { void desktopClient.enterpriseOverview(admin.id).then(setOverview); void desktopClient.enterpriseAiUsage(admin.id).then((u) => setAi(u.ok ? u.data : null)); } else { setOverview(null); setAi(null); }
     });
   }, []);
   useEffect(() => { load(); }, [load]);
@@ -2128,12 +2130,55 @@ function EnterpriseSection() {
               {issued && <code className="select-all break-all text-zinc-200">{issued.code}</code>}
               {issued && <span className="text-zinc-500">valid until {new Date(issued.expiresAt).toLocaleDateString()}</span>}
             </div>
+            {ai && <EnterpriseAiSpend ai={ai} ownerOf={(org) => ov.workspaces.find((w) => w.organizationId === org)?.ownerEmail ?? org} draft={budgetDraft} setDraft={setBudgetDraft} input={input} button={button}
+              onSave={(org, dollars) => {
+                const cents = dollars.trim() === "" ? null : Math.round(Number(dollars) * 100);
+                if (cents !== null && (!Number.isFinite(cents) || cents < 0)) { setMessage("Enter a budget in dollars, or leave it empty to remove the budget."); return; }
+                void desktopClient.setEnterpriseWorkspaceAiBudget(ov.id, org, { expectedRevision: null, budget: cents === null ? null : { monthlyLimitCents: cents, warningThresholdCents: Math.floor(cents * 0.8) || null } })
+                  .then((r) => say(r, cents === null ? "Budget removed." : "Budget saved. AI work in that workspace stops at the budget; a warning shows at 80%."));
+              }} />}
             {ov.role === "owner" && <div className="mt-3 flex gap-2"><input aria-label="New enterprise admin email" className={input} placeholder="admin@example.com" value={adminEmail} onChange={(e) => setAdminEmail(e.target.value)} /><button type="button" className={button} disabled={!adminEmail.includes("@")} onClick={() => void desktopClient.addEnterpriseAdmin(ov.id, adminEmail.trim()).then((r) => say(r, "Admin added."))}>Add admin</button></div>}
           </div>
         </Group>
       )}
       {message && <p role="status" className="text-xs text-zinc-300">{message}</p>}
     </div>
+  );
+}
+
+const usd = (cents: number) => `$${(cents / 100).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+
+/** AI spend per workspace against its budget, central budgets and a chargeback CSV, for enterprise admins. */
+export function EnterpriseAiSpend({ ai, ownerOf, draft, setDraft, onSave, input, button }: {
+  ai: EnterpriseAiUsageView; ownerOf: (org: string) => string; draft: Record<string, string>; setDraft: (d: Record<string, string>) => void;
+  onSave: (org: string, dollars: string) => void; input: string; button: string;
+}) {
+  const [copied, setCopied] = useState(false);
+  const csv = () => {
+    const cell = (v: unknown) => { let s = String(v ?? ""); if (/^[=+\-@\t\r]/.test(s)) s = `'${s}`; return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
+    return ["month,workspace,person,billed_usd,calls,input_tokens,output_tokens", ...ai.lines.map((l) => [ai.month, ownerOf(l.organizationId), l.person, (l.billedCents / 100).toFixed(2), l.calls, l.inputTokens, l.outputTokens].map(cell).join(","))].join("\n") + "\n";
+  };
+  const statusText = { no_budget: "No budget", ok: "Within budget", warning: "Over 80%", at_limit: "At budget: AI paused" } as const;
+  return (
+    <section aria-label="AI spend" className="mt-5 border-t border-white/5 pt-4">
+      <p className="text-[12px] text-zinc-200">AI spend in {ai.month}: <span className="tabular-nums">{usd(ai.totalBilledCents)}</span></p>
+      <p className="mt-1 text-[11px] text-zinc-500">Prepaid credits never expire. Set a monthly budget per workspace: AI work there stops at the budget and a warning shows at 80%. Leave it empty for no budget.</p>
+      <table className="mt-2 w-full text-left text-[11px] text-zinc-300">
+        <thead className="text-zinc-500"><tr><th className="py-1 pr-3 font-normal">Workspace owner</th><th className="pr-3 font-normal">Spent</th><th className="pr-3 font-normal">Budget</th><th className="pr-3 font-normal">Status</th><th className="font-normal">Monthly budget (USD)</th></tr></thead>
+        <tbody>{ai.workspaces.map((w) => (
+          <tr key={w.organizationId} className="border-t border-white/5">
+            <td className="py-1.5 pr-3">{ownerOf(w.organizationId)}</td>
+            <td className="pr-3 tabular-nums">{usd(w.billedCents)}</td>
+            <td className="pr-3 tabular-nums">{w.budgetCents === null ? "None" : `${usd(w.budgetCents)} (${w.percentOfBudget}%)`}</td>
+            <td className={`pr-3 ${w.status === "at_limit" ? "text-amber-300" : w.status === "warning" ? "text-amber-200" : ""}`}>{statusText[w.status]}</td>
+            <td><div className="flex gap-1.5"><input aria-label={`Monthly AI budget for ${ownerOf(w.organizationId)}`} inputMode="decimal" className={`${input} w-24`} placeholder={w.budgetCents === null ? "none" : (w.budgetCents / 100).toFixed(2)} value={draft[w.organizationId] ?? ""} onChange={(e) => setDraft({ ...draft, [w.organizationId]: e.target.value })} /><button type="button" className={button} onClick={() => onSave(w.organizationId, draft[w.organizationId] ?? "")}>Save</button></div></td>
+          </tr>))}</tbody>
+      </table>
+      <div className="mt-3 flex flex-wrap items-center gap-2">
+        <button type="button" className={button} disabled={ai.lines.length === 0} onClick={() => void navigator.clipboard.writeText(csv()).then(() => setCopied(true), () => setCopied(false))}>Copy chargeback CSV</button>
+        <span className="text-[11px] text-zinc-500">{copied ? "Copied. Paste it into a spreadsheet." : "Spend by workspace and by person, for finance to bill each team. Scheduled and automated runs show as Automated."}</span>
+      </div>
+    </section>
   );
 }
 

@@ -446,6 +446,14 @@ export interface SecurityScanLite {
 // Client
 // ---------------------------------------------------------------------------
 
+/** AI spend across an enterprise's workspaces for one month (enterprise admins). */
+export interface EnterpriseAiUsageView {
+  month: string;
+  totalBilledCents: number;
+  workspaces: Array<{ organizationId: string; billedCents: number; budgetCents: number | null; percentOfBudget: number | null; status: "no_budget" | "ok" | "warning" | "at_limit" }>;
+  lines: Array<{ organizationId: string; person: string; billedCents: number; inputTokens: number; outputTokens: number; calls: number }>;
+}
+
 export class DesktopClient {
   config: DesktopClientConfig;
   private contextRevision = 0;
@@ -1571,6 +1579,14 @@ export class DesktopClient {
 
   addEnterpriseAdmin(id: string, email: string): Promise<ApiResult<{ userId: string }>> {
     return this.post(`/api/desktop/enterprise/${encodeURIComponent(id)}/admins`, { email });
+  }
+
+  enterpriseAiUsage(id: string, month?: string): Promise<ApiResult<EnterpriseAiUsageView>> {
+    return this.get(`/api/desktop/enterprise/${encodeURIComponent(id)}/ai-usage${month ? `?month=${encodeURIComponent(month)}` : ""}`);
+  }
+
+  setEnterpriseWorkspaceAiBudget(id: string, organizationId: string, input: { expectedRevision: string | null; budget: { monthlyLimitCents: number; warningThresholdCents: number | null } | null }): Promise<ApiResult<{ organizationId: string; revision: string | null }>> {
+    return this.put(`/api/desktop/enterprise/${encodeURIComponent(id)}/workspaces/${encodeURIComponent(organizationId)}/ai-budget`, input);
   }
 
   unlinkEnterpriseWorkspace(id: string, organizationId: string): Promise<ApiResult<{ unlinked: true }>> {
