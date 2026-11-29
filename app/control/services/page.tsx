@@ -27,7 +27,9 @@ const HEALTH: Record<DeliveryHealth, { label: string; tone: "success" | "attenti
   healthy: { label: "Healthy", tone: "success" }, degraded: { label: "Degraded", tone: "attention" }, failing: { label: "Failing", tone: "failed" }, idle: { label: "No recent runs", tone: "idle" },
 };
 
-export default async function ServicesPage() {
+export default async function ServicesPage({ searchParams }: { searchParams?: Promise<{ ownership?: string | string[] }> }) {
+  const ownershipParam = (await searchParams)?.ownership;
+  const synced = typeof ownershipParam === "string" && /^\d+-\d+-\d+-\d+$/.test(ownershipParam) ? ownershipParam.split("-").map(Number) : null;
   const context = await currentContext();
   if (context.isAuthenticated && !context.organizationId) redirect("/control/workspaces");
   if (!context.isAuthenticated || !context.organizationId) redirect("/auth/signin?callbackUrl=/control/services");
@@ -35,12 +37,12 @@ export default async function ServicesPage() {
   const since = new Date(Date.now() - 90 * 86_400_000);
   const data = await (async () => {
     const [repos, components, executions, environments] = await Promise.all([
-      prisma.repository.findMany({ where: { organizationId }, take: 200, select: { id: true, remoteOwner: true, remoteName: true, defaultBranch: true, codeownersPresent: true, protectedBranches: true } }),
+      prisma.repository.findMany({ where: { organizationId }, take: 200, select: { id: true, remoteOwner: true, remoteName: true, defaultBranch: true, codeownersPresent: true, protectedBranches: true, catalogOwner: true, catalogSystem: true, catalogLifecycle: true, ownershipSyncedAt: true } }),
       prisma.component.findMany({ where: { organizationId }, take: 1000, select: { repositoryId: true, name: true, ownerTeamLabel: true } }),
       prisma.deploymentExecution.findMany({ where: { organizationId, createdAt: { gte: since } }, orderBy: { createdAt: "desc" }, take: 2000, select: { repositoryFullName: true, environmentId: true, sourceCommitSha: true, status: true, conclusion: true, createdAt: true } }),
       prisma.environment.findMany({ where: { organizationId }, select: { id: true, name: true, displayOrder: true } }),
     ]);
-    const catalog = buildServiceCatalog(repos.map((r) => ({ id: r.id, fullName: `${r.remoteOwner}/${r.remoteName}`, defaultBranch: r.defaultBranch, codeownersPresent: r.codeownersPresent, protectedBranches: r.protectedBranches })), components, executions, environments);
+    const catalog = buildServiceCatalog(repos.map((r) => ({ id: r.id, fullName: `${r.remoteOwner}/${r.remoteName}`, defaultBranch: r.defaultBranch, codeownersPresent: r.codeownersPresent, protectedBranches: r.protectedBranches, catalogOwner: r.catalogOwner, catalogSystem: r.catalogSystem, catalogLifecycle: r.catalogLifecycle })), components, executions, environments);
     const incidentsByRepo = await (async () => {
       const incidents = await prisma.deploymentIncident.findMany({ where: { organizationId, status: { in: ["open", "mitigated"] } }, take: 1000, select: { releaseId: true, status: true } });
       const releases = incidents.length ? await prisma.release.findMany({ where: { organizationId, id: { in: [...new Set(incidents.map((i) => i.releaseId))] } }, select: { id: true, evidenceRepositoryId: true } }) : [];
@@ -49,7 +51,8 @@ export default async function ServicesPage() {
     const idByName = new Map(repos.map((r) => [`${r.remoteOwner}/${r.remoteName}`, r.id]));
     const now = new Date();
     const scorecards = rankScorecards(catalog.rows.map((row) => scoreService(row, incidentsByRepo === null ? null : incidentsByRepo.get(idByName.get(row.repository) ?? "") ?? 0, now)));
-    return { ...catalog, scorecards };
+    const lastSync = repos.reduce<Date | null>((m, r) => (r.ownershipSyncedAt && (!m || r.ownershipSyncedAt > m) ? r.ownershipSyncedAt : m), null);
+    return { ...catalog, scorecards, lastSync };
   })().catch(() => null);
   const health = await (async () => {
     const [runs, environments] = await Promise.all([
@@ -97,6 +100,12 @@ export default async function ServicesPage() {
             </li>))}
           </ul>
         </section>)}
+      <section aria-labelledby="ownership-sync-heading" className="mt-8 rounded-xl border border-white/8 p-4">
+        <h2 id="ownership-sync-heading" className="text-base font-medium">Ownership from GitHub</h2>
+        <p className="mt-1 max-w-2xl text-sm text-zinc-400">Read each repository&apos;s Backstage <code>catalog-info.yaml</code> (owner, system, lifecycle) and whether it has a CODEOWNERS file, from the default branch. Read-only on GitHub; owners, admins and operators can run it.{data?.lastSync ? ` Last read ${data.lastSync.toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })}.` : ""}</p>
+        <form method="post" action="/api/control/services/ownership-sync" className="mt-3"><button type="submit" className="inline-flex min-h-9 items-center rounded-full bg-[#f3f3f3] px-4 text-sm text-black hover:bg-white">Read ownership files</button></form>
+        {synced && <p role="status" className="mt-2 text-sm text-zinc-300">Read {synced[0]} repositories: {synced[1]} with a catalog file, {synced[2]} with CODEOWNERS{synced[3] ? `, ${synced[3]} could not be read and kept their previous values` : ""}.</p>}
+      </section>
       {data === null ? <p role="status" className="mt-8 text-sm text-zinc-400">The service catalog could not be read. Nothing is shown rather than an estimate.</p>
         : data.rows.length === 0 ? <p className="mt-8 text-sm text-zinc-400">No repositories are connected yet. Connect a repository in the desktop app to see it here.</p>
         : (
@@ -113,7 +122,7 @@ export default async function ServicesPage() {
               <tbody className="divide-y divide-white/[0.07]">{data.rows.map((r) => (
                 <tr key={r.repository} className="align-top">
                   <th scope="row" className="px-4 py-3 font-normal"><span className="font-mono text-xs text-zinc-100">{r.repository}</span>{r.components.length > 0 && <span className="mt-1 block text-xs text-zinc-400">{r.components.join(", ")}</span>}</th>
-                  <td className="px-4 py-3 text-xs text-zinc-300">{r.owners.length ? r.owners.join(", ") : <span className="text-zinc-400">Not recorded</span>}</td>
+                  <td className="px-4 py-3 text-xs text-zinc-300">{r.owners.length ? r.owners.join(", ") : <span className="text-zinc-400">Not recorded</span>}{(r.system || r.lifecycle) && <span className="mt-1 block text-zinc-400">{[r.system && `System ${r.system}`, r.lifecycle].filter(Boolean).join(" · ")}</span>}</td>
                   <td className="px-4 py-3 text-xs"><span className={r.guardrails.codeowners ? "text-zinc-200" : "text-amber-300"}>{r.guardrails.codeowners ? "CODEOWNERS" : "No CODEOWNERS"}</span><br /><span className={r.guardrails.defaultBranchProtected ? "text-zinc-200" : "text-amber-300"}>{r.guardrails.defaultBranchProtected ? "Default branch protected" : "Default branch not protected"}</span></td>
                   {r.environments.map((cell, i) => <td key={data.environments[i].id} className="px-4 py-3 text-xs">{cell ? <><span className="font-mono text-zinc-200">{cell.commit ?? "no commit"}</span><br /><StatusDot tone={toneFor(cell.outcome)} label={OUTCOME[cell.outcome].label} /> <span className="text-zinc-400">· {new Date(cell.at).toLocaleDateString(undefined, { month: "short", day: "numeric" })}</span>{cell.recent.length > 1 && <span role="img" aria-label={`Last ${cell.recent.length} runs, oldest first: ${cell.recent.map((o) => OUTCOME[o].label).join(", ")}`} className="mt-1.5 flex gap-[3px]">{cell.recent.map((o, i) => <span key={i} aria-hidden className={`h-2 w-2 rounded-[2px] ${TONE_DOT[toneFor(o)]}`} />)}</span>}</> : <span className="text-zinc-400">No recorded run</span>}</td>)}
                   <td className="px-4 py-3 text-xs text-zinc-300">{r.recentFailureRate === null ? <span className="text-zinc-400">—</span> : `${r.recentFailureRate}% of recent finished runs`}</td>

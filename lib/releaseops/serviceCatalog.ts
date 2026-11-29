@@ -2,7 +2,7 @@
  * Service catalog (pure): one row per repository with its components and owners, guardrails, and the
  * latest recorded run in each environment. Built from recorded data only; nothing is inferred live.
  */
-export interface CatalogRepository { id: string; fullName: string; defaultBranch: string; codeownersPresent: boolean; protectedBranches: string[] }
+export interface CatalogRepository { id: string; fullName: string; defaultBranch: string; codeownersPresent: boolean; protectedBranches: string[]; catalogOwner?: string | null; catalogSystem?: string | null; catalogLifecycle?: string | null }
 export interface CatalogComponent { repositoryId: string | null; name: string; ownerTeamLabel: string | null }
 export interface CatalogExecution { repositoryFullName: string; environmentId: string; sourceCommitSha: string | null; status: string; conclusion: string | null; createdAt: Date }
 export interface CatalogEnvironment { id: string; name: string; displayOrder: number }
@@ -11,6 +11,9 @@ export interface CatalogRow {
   repository: string;
   components: string[];
   owners: string[];
+  /** Backstage system and lifecycle from catalog-info.yaml, when read. */
+  system: string | null;
+  lifecycle: string | null;
   guardrails: { codeowners: boolean; defaultBranchProtected: boolean };
   environments: Array<{ environmentId: string; commit: string | null; outcome: "succeeded" | "failed" | "in_progress" | "other"; at: string; /** Up to the last 10 outcomes here, oldest first. */ recent: Array<"succeeded" | "failed" | "in_progress" | "other"> } | null>;
   lastDeployedAt: string | null;
@@ -29,7 +32,9 @@ export function buildServiceCatalog(repos: readonly CatalogRepository[], compone
     return {
       repository: r.fullName,
       components: comps.map((c) => c.name).sort(),
-      owners: [...new Set(comps.map((c) => c.ownerTeamLabel).filter((o): o is string => Boolean(o)))].sort(),
+      owners: [...new Set([...comps.map((c) => c.ownerTeamLabel), r.catalogOwner ?? null].filter((o): o is string => Boolean(o)))].sort(),
+      system: r.catalogSystem ?? null,
+      lifecycle: r.catalogLifecycle ?? null,
       guardrails: { codeowners: r.codeownersPresent, defaultBranchProtected: r.protectedBranches.includes(r.defaultBranch) },
       environments: envs.map((env) => {
         const here = runs.filter((e) => e.environmentId === env.id);

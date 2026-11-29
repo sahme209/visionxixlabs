@@ -19,7 +19,7 @@ beforeEach(() => {
 afterEach(cleanup);
 
 it("lists services with owners, guardrails and the latest run per environment, scoped to the workspace", async () => {
-  render(await Page());
+  render(await Page({}));
   const table = within(screen.getByRole("table"));
   expect(table.getByText("acme/api")).toBeTruthy();
   expect(table.getByText("payments")).toBeTruthy();
@@ -29,13 +29,13 @@ it("lists services with owners, guardrails and the latest run per environment, s
 });
 it("shows nothing rather than an estimate when records cannot be read", async () => {
   io.runs.mockRejectedValue(new Error("db"));
-  render(await Page());
+  render(await Page({}));
   const statuses = screen.getAllByRole("status").map((n) => n.textContent);
   expect(statuses).toEqual(["Delivery health could not be read.", expect.stringContaining("The service catalog could not be read")]);
 });
 it("shows delivery health per environment from the workspace's own runs", async () => {
   io.runs.mockResolvedValue([{ repositoryFullName: "acme/api", environmentId: "stg", sourceCommitSha: "abcdef1234", status: "completed", conclusion: "failure", createdAt: new Date(Date.now() - 3_600_000), completedAt: new Date(Date.now() - 3_000_000), lastObservedAt: null }]);
-  render(await Page());
+  render(await Page({}));
   const section = screen.getByRole("region", { name: "Delivery health" });
   expect(section.textContent).toContain("Staging");
   expect(section.textContent).toContain("Degraded");
@@ -45,7 +45,7 @@ it("shows delivery health per environment from the workspace's own runs", async 
 it("scores each service and names the next step, counting incidents through the release's repository", async () => {
   io.incidents.mockResolvedValue([{ releaseId: "rel1", status: "open" }]);
   io.releases.mockResolvedValue([{ id: "rel1", evidenceRepositoryId: "r1" }]);
-  render(await Page());
+  render(await Page({}));
   const section = screen.getByRole("region", { name: "Scorecards" });
   expect(section.textContent).toContain("acme/api");
   expect(section.textContent).toContain("4/6");
@@ -57,7 +57,7 @@ it("scores each service and names the next step, counting incidents through the 
 });
 it("leaves incidents unknown rather than passing when they cannot be read", async () => {
   io.incidents.mockRejectedValue(new Error("db"));
-  render(await Page());
+  render(await Page({}));
   const section = screen.getByRole("region", { name: "Scorecards" });
   expect(section.textContent).toContain("Unknown: No open incidents");
   expect(section.textContent).toContain("4/5");
