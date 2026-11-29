@@ -23,8 +23,8 @@ REPOSITORY = 'sahme209/visionxixlabs'
 BRANCH = 'claude/governance-al2023-native'
 # Exact source-bound approval. None keeps the controller closed.
 APPROVED_PR = 447
-APPROVED_BEFORE = '67d8703f7bfc920c1c8fde0b3d9017d52697c53b'
-OWNER_DECISION = 'cmsg_01AEPcPS9zLShcLbEomVANbi3y97bcnj9DUf4vNSuhJ7cM'
+APPROVED_BEFORE = '321559e22d8c8b949be09feac1cc577486abfba3'
+OWNER_DECISION = 'cmsg_01AEPcPS9zLShcLbEomVANbi1TWwzTtq4rXh4hHuoViEsW'
 TARGET = 'x86_64-unknown-linux-gnu'
 IMAGE = 'amazonlinux:2023.12.20261117.0@sha256:9cf762f5099b606bcd851391317af7cd75b11363c4816ebcb5e91292dd5736a7'
 # The pinned image locks its dnf release version; observed and recorded, not overridden.
@@ -178,6 +178,10 @@ def elf_linkage(objdump_text, program_text):
 
 
 PIDFD_DEFINE = '-DP_PIDFD=3'
+# The package metadata step runs in its own CompileContext. Reusing the exact name the
+# unchanged CompileContext.run already grants its 16 MiB stream limit to (attempt 3 used
+# 'eval-locked-metadata', which fell back to 256 KiB). No limit is widened or added.
+PACKAGE_METADATA_PHASE = 'locked-metadata'
 
 
 def glibc_lacks_p_pidfd(version_text):
@@ -661,7 +665,7 @@ def _package(host, result, tools, sdk, repo, root, native, env, launcher, tool_p
     try:
         with pcontext:
             penv = dict(env); penv['CARGO_TARGET_DIR'] = str(out / 'rust')
-            raw_meta = pcontext.run('eval-locked-metadata', [str(tools['cargo']), 'metadata', '--locked', '--offline', '--format-version', '1', '--filter-platform', TARGET,
+            raw_meta = pcontext.run(PACKAGE_METADATA_PHASE, [str(tools['cargo']), 'metadata', '--locked', '--offline', '--format-version', '1', '--filter-platform', TARGET,
                                                              '--no-default-features', '--features', 'clock-bound/axiom-host-evaluation'], 60, cwd=esource, env=penv, launcher=launcher)
             lock = op._read_regular(esource / 'Cargo.lock', 1024 * 1024)
             crates = op.freeze_registry_sources(json.loads(raw_meta), lock, Path(env['CARGO_HOME']), freeze, esource, seal_tree)

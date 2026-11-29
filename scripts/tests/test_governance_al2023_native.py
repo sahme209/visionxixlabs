@@ -180,6 +180,35 @@ class OwnerPidfdDeviation(unittest.TestCase):
         self.assertIn('#ifndef P_PIDFD\n#define P_PIDFD 3\n#endif', text); self.assertEqual(m.PIDFD_DEFINE, '-DP_PIDFD=3')
 
 
+class PackageMetadataLimit(unittest.TestCase):
+    """Uses the unchanged operational CompileContext with a fake supervisor: no process runs."""
+    def limits(self, names):
+        import time
+        import governance_operational_compile as op
+        seen = {}
+        root = Path(tempfile.mkdtemp()); self.addCleanup(lambda: __import__('shutil').rmtree(root, ignore_errors=True))
+
+        def supervisor(command, *, cwd, env, stdout_path, stderr_path, timeout_seconds, max_output_bytes, cleanup_seconds):
+            seen[stdout_path.name[:-len('.stdout')]] = max_output_bytes
+            stdout_path.write_bytes(b'{}\n'); stderr_path.write_bytes(b'')
+            return {'status': 'success', 'returncode': 0, 'cleanup_confirmed': True}
+        context = op.CompileContext(root, {'/tools/cargo'}, lambda: None, supervisor, time.monotonic)
+        for name in names:
+            context.run(name, ['/tools/cargo', 'metadata'], 60)
+        return seen
+
+    def test_package_metadata_gets_existing_16mib_allowance_and_nothing_else_widens(self):
+        seen = self.limits([m.PACKAGE_METADATA_PHASE, 'eval-features', 'host-evaluation', 'host-reader-imports', 'eval-locked-metadata'])
+        self.assertEqual(seen[m.PACKAGE_METADATA_PHASE], 16 * 1024 * 1024)
+        for name in ('eval-features', 'host-evaluation', 'host-reader-imports', 'eval-locked-metadata'):
+            self.assertEqual(seen[name], 256 * 1024, name)
+
+    def test_controller_uses_the_constant_for_package_metadata(self):
+        text = (ROOT / 'scripts/governance_al2023_native.py').read_text()
+        self.assertIn('pcontext.run(PACKAGE_METADATA_PHASE,', text); self.assertNotIn("pcontext.run('eval-locked-metadata'", text)
+        self.assertEqual(m.PACKAGE_METADATA_PHASE, 'locked-metadata')
+
+
 class Layout(unittest.TestCase):
     def test_fixed_layout_packet_and_honest_compatibility(self):
         files = fake_files(); self.assertEqual(set(files), boot.FIXED_FILES)
