@@ -11,6 +11,7 @@ import { Navigation } from "@/components/Navigation";
 import { Footer } from "@/components/Footer";
 import { SectionRail } from "@/components/motion/SectionRail";
 import { PageHero } from "@/components/marketing/PageHero";
+import { BeliefScreens } from "@/components/marketing/ProductBento";
 
 export const metadata: Metadata = {
   title: "Manifesto — VisionXIXLabs",
@@ -130,6 +131,7 @@ export default function ManifestoPage() {
             <Link href="/security" className="hover:text-white transition-colors">Security</Link>
           </div>
         </div>
+        <div className="mx-auto max-w-6xl px-6 md:px-10"><BeliefScreens /></div>
       </main>
 
       <Footer />
