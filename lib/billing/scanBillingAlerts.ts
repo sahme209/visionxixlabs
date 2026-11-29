@@ -10,8 +10,9 @@
  * periodMonth) index swallows re-insert attempts. The cron can run
  * as often as desired; rows only land when something has changed.
  *
- * Two dimensions are tracked today:
+ * Dimensions tracked today:
  *   - ai_credits  (vs plan.entitlements.includedAICreditsCents)
+ *   - workspace_ai_budget (vs the workspace's own monthly AI budget, when one is set)
  *   - agent_runs_per_month
  * Future: extend the loop with more entitlement dimensions.
  */
@@ -51,6 +52,24 @@ const DIMENSIONS: ReadonlyArray<DimensionProbe> = [
         };
       } catch {
         return { current: 0, limit: plan.entitlements.includedAICreditsCents };
+      }
+    },
+  },
+  {
+    // The monthly AI budget a workspace owner or enterprise admin set (enforced as a hard stop
+    // at admission). Alerts at 70/90/100% so admins hear before AI work pauses.
+    dimension: "workspace_ai_budget",
+    async read(orgId, _plan, start) {
+      try {
+        const budget = await prisma.workspaceAIUsageBudget.findUnique({ where: { organizationId: orgId }, select: { monthlyLimitCents: true } });
+        if (!budget) return { current: 0, limit: null };
+        const agg = await prisma.usageEvent.aggregate({
+          where: { organizationId: orgId, eventKind: "ai_invocation", createdAt: { gte: start } },
+          _sum: { billedCents: true },
+        });
+        return { current: agg._sum.billedCents ?? 0, limit: budget.monthlyLimitCents };
+      } catch {
+        return { current: 0, limit: null };
       }
     },
   },
