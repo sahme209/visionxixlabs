@@ -2931,6 +2931,12 @@ model Repository {
   protectedBranches   String[]    @default([])
   codeownersPresent   Boolean     @default(false)
   prTemplatePresent   Boolean     @default(false)
+  /// Owner, system and lifecycle read from the repository's Backstage catalog-info.yaml, when present.
+  catalogOwner        String?
+  catalogSystem       String?
+  catalogLifecycle    String?
+  /// When ownership files (catalog-info.yaml, CODEOWNERS) were last read from the provider.
+  ownershipSyncedAt   DateTime?
   /// Free-form tag — "monorepo" | "service" | "infra" | "data-pipeline" etc.
   /// Used by the dashboard to filter inventories.
   repoFlavor          String?
