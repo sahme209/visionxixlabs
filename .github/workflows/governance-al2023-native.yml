@@ -1,0 +1,43 @@
+name: Governance gate 1 — AL2023 native build and protected install (closed)
+
+# Preparation only. No event or manual trigger can authorize this job until the exact PR
+# number and before SHA are bound here and in scripts/governance_al2023_native.py.
+# Free GitHub-hosted runner + amazonlinux:2023 container. No cloud account, credentials,
+# secrets, deployment or Governance enablement. Never touches the host clock.
+on:
+  pull_request:
+    types: [synchronize]
+    paths:
+      - 'scripts/governance_al2023_native.py'
+      - '.github/workflows/governance-al2023-native.yml'
+permissions:
+  contents: read
+jobs:
+  al2023-native:
+    if: ${{ false }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    container:
+      image: amazonlinux:2023.12.20261117.0@sha256:9cf762f5099b606bcd851391317af7cd75b11363c4816ebcb5e91292dd5736a7
+      # Privileged only inside this disposable runner: the root journal case mounts a tmpfs.
+      options: --privileged
+    steps:
+      - name: Install pinned AL2023 packages (locked release repository)
+        run: dnf -y --releasever=2023.12.20261117 --setopt=install_weak_deps=False install git tar xz gcc binutils glibc-devel kernel-headers acl util-linux findutils python3.11 libstdc++
+      - name: Check out exact reviewed head without credentials
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - name: One fixed owner-approved AL2023 batch
+        env:
+          AXIOM_PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          PYTHONDONTWRITEBYTECODE: '1'
+        run: python3.11 scripts/governance_al2023_native.py --approved-ci-once
+      - name: Keep the receipts
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: governance-al2023-receipts
+          path: al2023-receipts/
+          if-no-files-found: warn
