@@ -28,7 +28,7 @@ export interface BusinessOverview {
   ai: null | {
     calls30: number; costCents: number; billedCents: number; marginPct: number | null;
     byModel: Array<{ model: string; calls: number; costCents: number; billedCents: number; marginPct: number | null }>;
-    byKind: Array<{ kind: string; calls: number }>; topWorkspaces: Array<{ label: string; calls: number; billedCents: number }>;
+    byKind: Array<{ kind: string; calls: number }>; topWorkspaces: Array<{ label: string; calls: number; billedCents: number; costCents: number; marginPct: number | null }>;
     pendingAgentRequests: number;
   };
   product: null | {
@@ -121,7 +121,7 @@ export async function readBusinessOverview(now = new Date()): Promise<BusinessOv
       const [byModel, byKind, byOrg, pending] = await Promise.all([
         prisma.usageEvent.groupBy({ by: ["model"], where: { createdAt: { gte: d30 } }, _count: { _all: true }, _sum: { costCents: true, billedCents: true } }),
         prisma.usageEvent.groupBy({ by: ["eventKind"], where: { createdAt: { gte: d30 } }, _count: { _all: true } }),
-        prisma.usageEvent.groupBy({ by: ["organizationId"], where: { createdAt: { gte: d30 } }, _count: { _all: true }, _sum: { billedCents: true } }),
+        prisma.usageEvent.groupBy({ by: ["organizationId"], where: { createdAt: { gte: d30 } }, _count: { _all: true }, _sum: { billedCents: true, costCents: true } }),
         prisma.agentGatewayRequest.count({ where: { status: "pending" } }),
       ]);
       const models = byModel.map((m) => ({ model: m.model ?? "unrecorded", calls: m._count._all, costCents: m._sum.costCents ?? 0, billedCents: m._sum.billedCents ?? 0 })).map((m) => ({ ...m, marginPct: marginPct(m.billedCents, m.costCents) })).sort((a, b) => b.calls - a.calls).slice(0, 10);
@@ -129,7 +129,7 @@ export async function readBusinessOverview(now = new Date()): Promise<BusinessOv
       return {
         calls30: byModel.reduce((t, m) => t + m._count._all, 0), costCents: cost, billedCents: billed, marginPct: marginPct(billed, cost), byModel: models,
         byKind: byKind.map((k) => ({ kind: k.eventKind, calls: k._count._all })).sort((a, b) => b.calls - a.calls).slice(0, 8),
-        topWorkspaces: byOrg.map((o) => ({ label: workspaceLabel(o.organizationId), calls: o._count._all, billedCents: o._sum.billedCents ?? 0 })).sort((a, b) => b.calls - a.calls).slice(0, 5),
+        topWorkspaces: byOrg.map((o) => ({ label: workspaceLabel(o.organizationId), calls: o._count._all, billedCents: o._sum.billedCents ?? 0, costCents: o._sum.costCents ?? 0, marginPct: marginPct(o._sum.billedCents ?? 0, o._sum.costCents ?? 0) })).sort((a, b) => b.calls - a.calls).slice(0, 5),
         pendingAgentRequests: pending,
       };
     }),

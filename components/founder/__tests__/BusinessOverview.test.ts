@@ -11,7 +11,7 @@ const data: Data = {
   generatedAt: new Date().toISOString(),
   revenue: { last30Cents: 6000, previous30Cents: 0, changePct: null, monthToDateCents: 6000, mrrListCents: 8700, paidWorkspaces: 1, bySource: [{ source: "AI credits and add-ons", cents: 6000 }], daily: [{ day: "2026-11-26", value: 1000 }, { day: "2026-11-27", value: 5000 }], topWorkspaces: [{ label: "Workspace …11b630", cents: 6000 }] },
   customers: { workspaces: 2, new30: 2, signupsWeekly: [{ week: "2026-11-20", count: 2 }], funnel: { steps: [{ label: "Workspaces", count: 2, pct: 100 }, { label: "Connected a repository", count: 1, pct: 50 }, { label: "Ran a deployment", count: 1, pct: 50 }, { label: "Active in the last 7 days", count: 1, pct: 50 }] }, atRisk: [{ label: "Workspace …abc123", reason: "Payment past due" }], retention: [{ cohortWeek: "2026-11-20", size: 2, retained: [100, 50, null] }] },
-  ai: { calls30: 40, costCents: 140, billedCents: 260, marginPct: 46, byModel: [{ model: "anthropic/claude-sonnet-5.5", calls: 20, costCents: 60, billedCents: 122, marginPct: 51 }], byKind: [{ kind: "ai_invocation", calls: 26 }], topWorkspaces: [], pendingAgentRequests: 2 },
+  ai: { calls30: 40, costCents: 140, billedCents: 260, marginPct: 46, byModel: [{ model: "anthropic/claude-sonnet-5.5", calls: 20, costCents: 60, billedCents: 122, marginPct: 51 }], byKind: [{ kind: "ai_invocation", calls: 26 }], topWorkspaces: [{ label: "Workspace …a1", calls: 12, billedCents: 150, costCents: 100, marginPct: 33 }], pendingAgentRequests: 2 },
   product: null,
   support: { unanswered30: 4, unansweredDaily: [{ day: "2026-11-27", value: 1 }], topUnanswered: [{ topic: "connect gitlab", example: "How do I connect GitLab?", count: 3 }], leads30: 0, leadsBySource: [] },
   enterprise: { uptime30Percent: 99.86, uncheckedHours30: 1, openStatusIncidents: 0, ssoWorkspaces: 2, scimWorkspaces: 1, enterpriseAccounts: 1, enterpriseWorkspaces: 3, chatApprovers: 4, chatChannels: 1 },
@@ -55,5 +55,11 @@ describe("BusinessOverview", () => {
     cleanup();
     render(createElement(BusinessOverview, { data: { ...data, enterprise: null }, autopilot: null }));
     expect(screen.getByRole("region", { name: "Enterprise and reliability" }).textContent).toMatch(/could not be read/);
+  });
+  it("shows AI provider cost and margin per workspace", () => {
+    render(createElement(BusinessOverview, { data, autopilot: null }));
+    const table = screen.getByRole("table", { name: "Most active workspaces by AI calls" });
+    expect(table.textContent).toContain("Provider cost");
+    expect(table.textContent).toContain("33%");
   });
 });
