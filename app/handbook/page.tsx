@@ -14,6 +14,7 @@ import { Navigation } from "@/components/Navigation";
 import { Footer } from "@/components/Footer";
 import { SectionRail } from "@/components/motion/SectionRail";
 import { PageHero } from "@/components/marketing/PageHero";
+import { BuildScreens } from "@/components/marketing/ProductBento";
 
 export const metadata: Metadata = {
   title: "Engineering Handbook — VisionXIXLabs",
@@ -163,6 +164,7 @@ export default function HandbookPage() {
             </Link>
           </div>
         </div>
+        <div className="mt-24"><BuildScreens /></div>
       </main>
 
       <Footer />

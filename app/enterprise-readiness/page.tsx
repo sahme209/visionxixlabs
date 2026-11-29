@@ -4,6 +4,7 @@ import { CheckIcon, ClockIcon, ShieldCheckIcon } from "@heroicons/react/24/outli
 import { Footer } from "@/components/Footer";
 import { Navigation } from "@/components/Navigation";
 import { PageHero } from "@/components/marketing/PageHero";
+import { EnterpriseScreens } from "@/components/marketing/ProductBento";
 
 export const metadata: Metadata = {
   title: "Enterprise readiness — V19",
@@ -108,6 +109,7 @@ export default function EnterpriseReadinessPage() {
             </div>
           </div>
         </section>
+        <div className="mx-auto max-w-[1240px] px-5 sm:px-10"><EnterpriseScreens /></div>
       </main>
       <Footer />
     </div>

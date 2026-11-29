@@ -16,6 +16,7 @@ import { Navigation } from "@/components/Navigation";
 import { Footer } from "@/components/Footer";
 import { SectionRail } from "@/components/motion/SectionRail";
 import { PageHero } from "@/components/marketing/PageHero";
+import { DesignScreens } from "@/components/marketing/ProductBento";
 
 export const metadata: Metadata = {
   title: "Design Principles — VisionXIXLabs",
@@ -137,6 +138,7 @@ export default function PrinciplesPage() {
             <ArrowRightIcon className="h-3.5 w-3.5" />
           </Link>
         </div>
+        <div className="mt-24"><DesignScreens /></div>
       </main>
 
       <Footer />

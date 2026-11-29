@@ -115,3 +115,91 @@ export const TRUST_TILES: readonly ScreenTile[] = [
 export function TrustScreens() {
   return <ScreenGallery id="trust-screens-title" eyebrow="In the product" title="Where these controls live" lead="The pages a security reviewer will want to see. Synthetic workspace data." tiles={TRUST_TILES} />;
 }
+
+export const PLAN_TILES: readonly ScreenTile[] = [
+  { src: "/docs/cockpit/usage-billing.webp", title: "Usage and billing", body: "Prepaid AI credits with the exact rate per model and the cost shown before each action.", href: "/docs/usage-billing", wide: true, focus: "center 20%" },
+  { src: "/docs/cockpit/workspaces.webp", title: "Workspaces", body: "Free to start; invite your team when you are ready.", href: "/docs/workspaces", wide: false, focus: "center 20%" },
+  { src: "/docs/cockpit/overview.webp", title: "Cockpit overview", body: "Releases, approvals and spend at a glance.", href: "/docs/getting-started", wide: false, focus: "center 20%" },
+  { src: "/docs/cockpit/ai-agents.webp", title: "AI agents", body: "Choose which models your workspace may use.", href: "/docs/agent-gateway", wide: false, focus: "center 20%" },
+  { src: "/docs/cockpit/settings.webp", title: "Workspace settings", body: "Budgets, providers and limits under your control.", href: "/docs/settings", wide: false, focus: "center 20%" },
+];
+export function PlanScreens() {
+  return <ScreenGallery id="plan-screens-title" eyebrow="What you get" title="Every plan, on screen" lead="The same product on every plan; only AI credits are prepaid. Synthetic workspace data." tiles={PLAN_TILES} />;
+}
+
+export const FLOW_TILES: readonly ScreenTile[] = [
+  { src: "/docs/desktop/agent.webp", title: "Ask the Agent", body: "Describe the change; the Agent plans it and explains why.", href: "/docs/agent-gateway", wide: true, focus: "center 15%" },
+  { src: "/docs/desktop/saved-tasks.webp", title: "Review the plan", body: "Saved tasks keep the exact proposal for review.", href: "/docs/approval-workflow", wide: false, focus: "center 15%" },
+  { src: "/docs/desktop/deployments.webp", title: "Approve and deploy", body: "A person approves; every gate is checked before it ships.", href: "/docs/releaseops", wide: false, focus: "center 15%" },
+  { src: "/docs/desktop/batches.webp", title: "Run many at once", body: "Batches apply the same reviewed change across repositories.", href: "/docs/releaseops", wide: false, focus: "center 15%" },
+  { src: "/docs/desktop/apps-and-skills.webp", title: "Extend with skills", body: "Reviewed skills and apps the Agent can use.", href: "/docs/plugins", wide: false, focus: "center 15%" },
+];
+export function FlowScreens() {
+  return <ScreenGallery id="flow-screens-title" eyebrow="In the desktop app" title="The council's work, on screen" lead="Where each step of the flow shows up in the V19 desktop app. Synthetic workspace data." tiles={FLOW_TILES} />;
+}
+
+export const COMPARE_TILES: readonly ScreenTile[] = [
+  { src: "/docs/cockpit/checks.webp", title: "Checks on every stage", body: "Evidence your CI reports, decided by V19 rather than the pipeline.", href: "/docs/releaseops", wide: true, focus: "center 20%" },
+  { src: "/docs/cockpit/policy-requests.webp", title: "Two-person policy", body: "A different admin approves every policy change.", href: "/docs/governance-approvals", wide: false, focus: "center 20%" },
+  { src: "/docs/cockpit/agent-gateway.webp", title: "Agent gateway", body: "Any agent's actions pass the same policy and approvals.", href: "/docs/agent-gateway", wide: false, focus: "center 20%" },
+  { src: "/docs/cockpit/deployment-freeze.webp", title: "Windows and freezes", body: "Deploys outside a window are refused, not just warned.", href: "/docs/releaseops", wide: false, focus: "center 20%" },
+  { src: "/docs/cockpit/audit-security.webp", title: "Audit you can export", body: "Every decision and outcome, readable by your SIEM.", href: "/docs/audit-logs", wide: false, focus: "center 20%" },
+];
+export function CompareScreens() {
+  return <ScreenGallery id="compare-screens-title" eyebrow="Evidence to inspect" title="What to look for, on screen" lead="The screens behind the questions above. Synthetic workspace data." tiles={COMPARE_TILES} />;
+}
+
+export const ENTERPRISE_TILES: readonly ScreenTile[] = [
+  { src: "/docs/cockpit/members.webp", title: "Members, SSO and SCIM", body: "Company sign-in per workspace and directory provisioning; access ends when the directory says so.", href: "/docs/members", wide: true, focus: "center 20%" },
+  { src: "/docs/cockpit/governance.webp", title: "Policy as code", body: "Limits and approvers, visible before anything runs.", href: "/docs/governance-approvals", wide: false, focus: "center 20%" },
+  { src: "/docs/cockpit/audit-security.webp", title: "Audit for your SIEM", body: "A read-only API with every decision and outcome.", href: "/docs/audit-logs", wide: false, focus: "center 20%" },
+  { src: "/docs/cockpit/api-keys.webp", title: "Scoped, expiring keys", body: "Only the scopes a key needs, never longer than 90 days.", href: "/docs/api-keys", wide: false, focus: "center 20%" },
+  { src: "/docs/cockpit/trust-tools.webp", title: "Trust tools", body: "Verify the audit log and preview a rule before it applies.", href: "/docs/trust-tools", wide: false, focus: "center 20%" },
+];
+export function EnterpriseScreens() {
+  return <ScreenGallery id="enterprise-screens-title" eyebrow="For your security review" title="The evidence, on screen" lead="Where each control lives in the cockpit, so you can inspect it yourself. Synthetic workspace data." tiles={ENTERPRISE_TILES} />;
+}
+
+export const GUIDE_TILES: readonly ScreenTile[] = [
+  { src: "/docs/desktop/home.webp", title: "Your first release", body: "Install, sign in and send a complete deployment request for review.", href: "/docs/getting-started", wide: true, focus: "center 15%" },
+  { src: "/docs/cockpit/lifecycles.webp", title: "Release operations", body: "Readiness, approval, validation and recovery in one model.", href: "/docs/releaseops", wide: false, focus: "center 20%" },
+  { src: "/docs/cockpit/integrations.webp", title: "Connect your tools", body: "Source control, clouds, CI and tickets, each with its own scopes.", href: "/docs/integration-setup", wide: false, focus: "center 20%" },
+  { src: "/docs/desktop/documentation.webp", title: "Docs in the app", body: "Every guide is also available inside the desktop app.", href: "/docs/desktop-install", wide: false, focus: "center 15%" },
+  { src: "/docs/cockpit/variables.webp", title: "Roll back with confidence", body: "Configuration travels with the release, so recovery restores it too.", href: "/docs/rollback", wide: false, focus: "center 20%" },
+];
+export function GuideScreens() {
+  return <ScreenGallery id="guide-screens-title" eyebrow="See it first" title="The guides, on screen" lead="What each guide walks you through, in the desktop app and the cockpit. Synthetic workspace data." tiles={GUIDE_TILES} />;
+}
+
+export const BELIEF_TILES: readonly ScreenTile[] = [
+  { src: "/docs/desktop/agent.webp", title: "Human authority stays explicit", body: "The Agent proposes; a person decides before anything changes.", href: "/docs/approval-workflow", wide: true, focus: "center 15%" },
+  { src: "/docs/cockpit/policy-requests.webp", title: "No one approves their own change", body: "A different admin approves every policy change.", href: "/docs/governance-approvals", wide: false, focus: "center 20%" },
+  { src: "/docs/cockpit/checks.webp", title: "Evidence over claims", body: "Checks report against the exact commit that ships.", href: "/docs/releaseops", wide: false, focus: "center 20%" },
+  { src: "/docs/cockpit/usage-billing.webp", title: "Costs you see first", body: "The price of each AI action, shown before it runs.", href: "/docs/usage-billing", wide: false, focus: "center 20%" },
+  { src: "/docs/cockpit/audit-security.webp", title: "A record you can read", body: "Who acted, what was decided and what happened.", href: "/docs/audit-logs", wide: false, focus: "center 20%" },
+];
+export function BeliefScreens() {
+  return <ScreenGallery id="belief-screens-title" eyebrow="In the product" title="What these beliefs look like" lead="Each belief above, as it shows up in V19. Synthetic workspace data." tiles={BELIEF_TILES} />;
+}
+
+export const DESIGN_TILES: readonly ScreenTile[] = [
+  { src: "/docs/desktop/home.webp", title: "Hierarchy", body: "What needs you today comes first; everything else waits.", href: "/docs/surfaces", wide: true, focus: "center 15%" },
+  { src: "/docs/desktop/deployments.webp", title: "Density", body: "Every gate visible without a second screen.", href: "/docs/surfaces", wide: false, focus: "center 15%" },
+  { src: "/docs/desktop/repositories.webp", title: "Repetition", body: "The same lists, panels and actions in every view.", href: "/docs/surfaces", wide: false, focus: "center 15%" },
+  { src: "/docs/desktop/settings.webp", title: "Restraint", body: "Settings that say what they do and nothing more.", href: "/docs/settings", wide: false, focus: "center 15%" },
+  { src: "/docs/cockpit/overview.webp", title: "Honesty", body: "Unknown states are shown as unknown, never as healthy.", href: "/docs/surfaces", wide: false, focus: "center 20%" },
+];
+export function DesignScreens() {
+  return <ScreenGallery id="design-screens-title" eyebrow="Applied" title="The principles, on screen" lead="How these rules shape the desktop app and the cockpit. Synthetic workspace data." tiles={DESIGN_TILES} />;
+}
+
+export const BUILD_TILES: readonly ScreenTile[] = [
+  { src: "/docs/cockpit/lifecycles.webp", title: "State machines you can see", body: "Every release moves through named stages with checks on each.", href: "/docs/architecture", wide: true, focus: "center 20%" },
+  { src: "/docs/cockpit/checks.webp", title: "Approval-gated deploys", body: "Nothing ships until the checks and a person say so.", href: "/docs/approval-workflow", wide: false, focus: "center 20%" },
+  { src: "/docs/cockpit/audit-security.webp", title: "Audit as a feature", body: "The record is part of the product, not a log file.", href: "/docs/audit-logs", wide: false, focus: "center 20%" },
+  { src: "/docs/desktop/batches.webp", title: "Bounded batches", body: "Large changes are split and capped before they run.", href: "/docs/execution-plans", wide: false, focus: "center 15%" },
+  { src: "/docs/cockpit/webhooks.webp", title: "Signed events", body: "Every outbound event is signed and retried.", href: "/docs/integration-setup", wide: false, focus: "center 20%" },
+];
+export function BuildScreens() {
+  return <ScreenGallery id="build-screens-title" eyebrow="Practice, shipped" title="The handbook, on screen" lead="Where these engineering practices show up in the product. Synthetic workspace data." tiles={BUILD_TILES} />;
+}
