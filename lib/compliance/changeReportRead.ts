@@ -1,0 +1,33 @@
+import "server-only";
+import { prisma } from "@/lib/db";
+import { buildChangeReport, type ChangeReport } from "./changeReport";
+
+export const CHANGE_REPORT_ROW_LIMIT = 20_000;
+
+/** Loads one workspace's deployments, bypass records and check results for the period and builds the report. */
+export async function readChangeReport(organizationId: string, from: Date, to: Date): Promise<ChangeReport> {
+  const rows = await prisma.deploymentExecution.findMany({
+    where: { organizationId, createdAt: { gte: from, lte: to } }, orderBy: { createdAt: "asc" }, take: CHANGE_REPORT_ROW_LIMIT + 1,
+    select: { id: true, repositoryFullName: true, environmentId: true, sourceRef: true, sourceCommitSha: true, triggeredByUserId: true, source: true, status: true, conclusion: true, rollbackStatus: true, branchPolicyId: true, pullRequestUrl: true, createdAt: true, completedAt: true },
+  });
+  const executions = rows.slice(0, CHANGE_REPORT_ROW_LIMIT);
+  const envIds = [...new Set(executions.map((e) => e.environmentId))];
+  const commits = [...new Set(executions.map((e) => e.sourceCommitSha).filter((c): c is string => Boolean(c)))];
+  const [environments, bypasses, blocking, results] = await Promise.all([
+    envIds.length ? prisma.environment.findMany({ where: { organizationId, id: { in: envIds } }, select: { id: true, name: true, tier: true } }) : Promise.resolve([]),
+    prisma.auditEvent.findMany({ where: { organizationId, kind: "release.production_bypass_authorized", createdAt: { gte: new Date(from.getTime() - 3_600_000), lte: to } }, take: 5000, select: { subjectId: true, summary: true, actorUserId: true, createdAt: true } }),
+    prisma.deploymentCheck.findMany({ where: { organizationId, enabled: true, mode: "blocking" }, take: 200, select: { key: true } }),
+    commits.length ? prisma.deploymentCheckResult.findMany({ where: { organizationId, releaseRef: { in: commits.slice(0, 5000) } }, take: 50_000, select: { releaseRef: true, checkKey: true, status: true, reportedAt: true } }) : Promise.resolve([]),
+  ]);
+  const userIds = [...new Set([...executions.map((e) => e.triggeredByUserId), ...bypasses.map((b) => b.actorUserId).filter((x): x is string => Boolean(x))])];
+  const users = userIds.length ? await prisma.user.findMany({ where: { id: { in: userIds } }, select: { id: true, email: true } }) : [];
+  const who = new Map(users.map((u) => [u.id, u.email ?? u.id]));
+  const env = new Map(environments.map((e) => [e.id, e]));
+  return buildChangeReport({
+    organizationId, from, to, generatedAt: new Date(), truncated: rows.length > CHANGE_REPORT_ROW_LIMIT,
+    executions: executions.map((e) => ({ id: e.id, repository: e.repositoryFullName, environment: env.get(e.environmentId)?.name ?? e.environmentId, environmentId: e.environmentId, tier: env.get(e.environmentId)?.tier ?? null, sourceRef: e.sourceRef, commit: e.sourceCommitSha, triggeredBy: who.get(e.triggeredByUserId) ?? e.triggeredByUserId, source: e.source, status: e.status, conclusion: e.conclusion, rollbackStatus: e.rollbackStatus, branchPolicyId: e.branchPolicyId, pullRequestUrl: e.pullRequestUrl, createdAt: e.createdAt, completedAt: e.completedAt })),
+    bypasses: bypasses.map((b) => ({ environmentId: b.subjectId ?? "", createdAt: b.createdAt, summary: b.summary ?? "", actor: b.actorUserId ? who.get(b.actorUserId) ?? b.actorUserId : "" })),
+    checkResults: results.filter((r) => r.releaseRef).map((r) => ({ commit: r.releaseRef as string, checkKey: r.checkKey, status: r.status, reportedAt: r.reportedAt })),
+    blockingChecks: blocking.map((b) => b.key),
+  });
+}

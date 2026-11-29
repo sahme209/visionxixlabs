@@ -45,6 +45,13 @@ export default function AuditLogsPage() {
    <pre className="rounded-lg bg-black/40 border border-white/6 p-3 text-[12px] font-mono text-zinc-300 whitespace-pre-wrap wrap-anywhere">{`curl -H "Authorization: Bearer $V19_AUDIT_KEY" -H "Accept: application/x-ndjson" \\
   "https://visionxixlabs.com/api/v1/audit/events?since=2026-11-01T00:00:00Z&limit=1000"`}</pre>
   </DocSection>
+  <DocSection id="change-report" kicker="06" title="Give auditors a change-management report">
+   <p>Auditors testing change controls (for example SOC 2 CC8.1) first ask for the full list of production changes in the period. In the web cockpit, open <strong>Insights</strong> and use <strong>Change-management report</strong> with a start and end date (up to 366 days). The CSV or JSON lists every recorded deployment with who triggered it, whether a branch policy was enforced, the pull request used as review evidence, the result of each blocking check, any emergency bypass and who authorized it, and the outcome.</p>
+   <p>Missing evidence is listed as an exception rather than hidden: <code>no_review_evidence</code>, <code>no_branch_policy</code>, <code>blocking_check_failed</code>, <code>blocking_check_missing</code>, <code>emergency_bypass</code> and <code>deployment_failed</code>. Blocking checks are those configured when you download the report. The file carries a SHA-256 digest of its rows so the auditor can confirm it was not edited. GRC tools can pull the same report with an <code>audit:read</code> key:</p>
+   <pre className="rounded-lg bg-black/40 border border-white/6 p-3 text-[12px] font-mono text-zinc-300 whitespace-pre-wrap wrap-anywhere">{`curl -H "Authorization: Bearer $V19_AUDIT_KEY" \
+  "https://visionxixlabs.com/api/v1/compliance/change-report?from=2026-10-01&to=2026-12-31&format=csv"`}</pre>
+   <p>The report shows what V19 recorded. It does not certify that a control operated effectively; that is the auditor&apos;s judgement.</p>
+  </DocSection>
   <DocFooterNav prev={{href:"/docs/approval-workflow",label:"Approval workflow"}} next={{href:"/docs/troubleshooting",label:"Troubleshooting"}} />
  </>;
 }
