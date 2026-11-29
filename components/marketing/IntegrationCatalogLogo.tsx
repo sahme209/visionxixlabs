@@ -7,7 +7,7 @@ export function IntegrationCatalogLogo({id}:{id:string}){
  const existing=INTEGRATION_LOGOS.find(item=>item.id===id)?.logo;
  const src=id==='azure'?'/brands/azure.svg':id==='dagster'?'/logos/integrations/dagster.svg':existing;
  if(!src&&id==='flux')return <span className="integration-catalog-logo" data-logo-kind="generic-gitops" title="Generic GitOps symbol, not a vendor logo"><ArrowPathRoundedSquareIcon className="h-8 w-8" aria-hidden="true" /></span>;
- if(!src&&(id==='sentry'||id==='datadog'||id==='prometheus'))return <span className="integration-catalog-logo" data-logo-kind="generic-monitoring" title="Generic monitoring symbol, not a vendor logo"><ChartBarIcon className="h-8 w-8" aria-hidden="true" /></span>;
+ if(!src&&(id==='sentry'||id==='datadog'||id==='prometheus'||id==='newrelic'||id==='honeycomb'))return <span className="integration-catalog-logo" data-logo-kind="generic-monitoring" title="Generic monitoring symbol, not a vendor logo"><ChartBarIcon className="h-8 w-8" aria-hidden="true" /></span>;
  if(!src&&(id==='opsgenie'||id==='incidentio'||id==='rootly'))return <span className="integration-catalog-logo" data-logo-kind="generic-alerts" title="Generic alerts symbol, not a vendor logo"><BellAlertIcon className="h-8 w-8" aria-hidden="true" /></span>;
  if(!src&&(id==='launchdarkly'||id==='unleash'))return <span className="integration-catalog-logo" data-logo-kind="generic-flags" title="Generic feature-flag symbol, not a vendor logo"><FlagIcon className="h-8 w-8" aria-hidden="true" /></span>;
  if(!src&&id==='jenkins')return <span className="integration-catalog-logo" data-logo-kind="generic-ci" title="Generic CI symbol, not a vendor logo"><CogIcon className="h-8 w-8" aria-hidden="true" /></span>;
