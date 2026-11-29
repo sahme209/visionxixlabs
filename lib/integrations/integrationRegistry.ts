@@ -286,6 +286,17 @@ export const INTEGRATIONS: ReadonlyArray<Integration> = [
     writeAccess: "none",
   },
   {
+    id: "prometheus",
+    name: "Prometheus / Grafana alerts",
+    blurb: "Read-only firing and pending alerts from Prometheus, Grafana Cloud, Mimir, Thanos or VictoriaMetrics, counted in release verification.",
+    category: "monitoring",
+    activation: "manual_paste",
+    status: "beta",
+    cta: "Connect read-only",
+    permissionsSummary: "Read token for /api/v1/alerts · no silences, acknowledgements or rule changes",
+    writeAccess: "none",
+  },
+  {
     id: "unleash",
     name: "Unleash",
     blurb: "Read-only flag state for one environment through the client API.",

@@ -9,13 +9,14 @@ import { DatadogReadClient, DATADOG_SITES, type DatadogSite } from "@/lib/integr
 import { LaunchDarklyReadClient } from "@/lib/integrations/launchdarkly/launchDarklyReadClient";
 import { UnleashReadClient, validateUnleashBaseUrl } from "@/lib/integrations/unleash/unleashReadClient";
 import { JenkinsReadClient, validateJenkinsBaseUrl } from "@/lib/integrations/jenkins/jenkinsReadClient";
+import { PrometheusReadClient, parseLabelMatcher, validatePrometheusBaseUrl } from "@/lib/integrations/prometheus/prometheusReadClient";
 
 /**
  * Read-only signal providers: GitOps controllers, incident tools, error tracking, monitoring and feature
  * flags. One closed union and one descriptor each, like the Batches providers. Connecting validates the
  * credential with one bounded read and stores it encrypted; every client is observation only.
  */
-export const SIGNAL_PROVIDERS = ["argo_cd", "flux", "pagerduty", "opsgenie", "sentry", "datadog", "launchdarkly", "unleash", "jenkins"] as const;
+export const SIGNAL_PROVIDERS = ["argo_cd", "flux", "pagerduty", "opsgenie", "sentry", "datadog", "launchdarkly", "unleash", "jenkins", "prometheus"] as const;
 export type SignalProvider = (typeof SIGNAL_PROVIDERS)[number];
 export const isSignalProvider = (v: unknown): v is SignalProvider => typeof v === "string" && (SIGNAL_PROVIDERS as readonly string[]).includes(v);
 
@@ -83,9 +84,19 @@ export const SIGNAL_DESCRIPTORS: Readonly<Record<SignalProvider, SignalDescripto
     async parse(i) { return { settings: { baseUrl: await validateJenkinsBaseUrl(String(i.baseUrl ?? "").trim()), user: need(str(i.user, 100), "jenkins_credentials_invalid") }, secret: { token: need(str(i.token, 200), "credentials_required") } }; },
     async probe(s, k) { return (await new JenkinsReadClient(s.baseUrl, s.user, k.token).listJobs()).length; },
   },
+  prometheus: {
+    label: "Prometheus or Grafana",
+    async parse(i) {
+      const user = i.user === undefined || i.user === "" ? null : need(str(i.user, 100), "prometheus_user_invalid");
+      const label = i.label === undefined || i.label === "" ? null : need(str(i.label, 200), "prometheus_label_invalid");
+      if (label) parseLabelMatcher(label);
+      return { settings: { baseUrl: await validatePrometheusBaseUrl(String(i.baseUrl ?? "").trim()), ...(user ? { user } : {}), ...(label ? { label } : {}) }, secret: { token: need(str(i.token, 2048), "credentials_required") } };
+    },
+    async probe(s, k) { return (await new PrometheusReadClient(s.baseUrl, { token: k.token, user: s.user }, parseLabelMatcher(s.label)).listAlerts()).length; },
+  },
 });
 
-const PREFIX: Record<SignalProvider, string> = { argo_cd: "argocd_", flux: "flux_", pagerduty: "pagerduty_", opsgenie: "opsgenie_", sentry: "sentry_", datadog: "datadog_", launchdarkly: "launchdarkly_", unleash: "unleash_", jenkins: "jenkins_" };
+const PREFIX: Record<SignalProvider, string> = { argo_cd: "argocd_", flux: "flux_", pagerduty: "pagerduty_", opsgenie: "opsgenie_", sentry: "sentry_", datadog: "datadog_", launchdarkly: "launchdarkly_", unleash: "unleash_", jenkins: "jenkins_", prometheus: "prometheus_" };
 /** Error codes safe to return; anything else collapses to a generic code so no provider text leaks. */
 export function publicSignalError(provider: SignalProvider, error: unknown): string {
   const code = error instanceof Error ? error.message.split(":")[0] : "";

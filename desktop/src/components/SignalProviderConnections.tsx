@@ -8,7 +8,7 @@ import { desktopClient, type SignalConnectionState, type SignalProviderId } from
  * nothing here can sync, page, resolve, mute or toggle. Secret fields are never pre-filled and are cleared
  * after every attempt.
  */
-type Field = { name: string; label: string; secret?: boolean; placeholder?: string; options?: ReadonlyArray<{ value: string; label: string }> };
+type Field = { name: string; label: string; secret?: boolean; optional?: boolean; placeholder?: string; options?: ReadonlyArray<{ value: string; label: string }> };
 const REGION = [{ value: "us", label: "US" }, { value: "eu", label: "EU" }] as const;
 export const SIGNAL_PROVIDER_FORMS: ReadonlyArray<{ id: SignalProviderId; label: string; purpose: string; fields: readonly Field[] }> = [
   { id: "argo_cd", label: "Argo CD", purpose: "Which commit each application applied", fields: [{ name: "baseUrl", label: "Server URL", placeholder: "https://argocd.example.com" }, { name: "project", label: "Project", placeholder: "default" }, { name: "token", label: "Read-only token", secret: true }] },
@@ -19,6 +19,7 @@ export const SIGNAL_PROVIDER_FORMS: ReadonlyArray<{ id: SignalProviderId; label:
   { id: "datadog", label: "Datadog", purpose: "Monitor states for a service", fields: [{ name: "site", label: "Site", options: ["datadoghq.com", "us3.datadoghq.com", "us5.datadoghq.com", "datadoghq.eu", "ap1.datadoghq.com", "ddog-gov.com"].map((v) => ({ value: v, label: v })) }, { name: "tag", label: "Monitor tag", placeholder: "service:checkout" }, { name: "apiKey", label: "API key", secret: true }, { name: "appKey", label: "Application key (monitors_read)", secret: true }] },
   { id: "launchdarkly", label: "LaunchDarkly", purpose: "Flag state beside each release", fields: [{ name: "project", label: "Project key", placeholder: "default" }, { name: "environment", label: "Environment key", placeholder: "production" }, { name: "token", label: "Reader access token", secret: true }] },
   { id: "unleash", label: "Unleash", purpose: "Flag state for one environment", fields: [{ name: "baseUrl", label: "Unleash API URL", placeholder: "https://flags.example.com/api" }, { name: "token", label: "Client token", secret: true }] },
+  { id: "prometheus", label: "Prometheus or Grafana", purpose: "Firing and pending alerts", fields: [{ name: "baseUrl", label: "Prometheus API URL", placeholder: "https://prometheus-prod-01.grafana.net/api/prom" }, { name: "user", label: "User (Grafana Cloud instance ID; leave empty for a bearer token)", placeholder: "123456", optional: true }, { name: "label", label: "Only alerts with label (optional)", placeholder: "service=checkout", optional: true }, { name: "token", label: "Read token", secret: true }] },
   { id: "jenkins", label: "Jenkins", purpose: "Jobs and their last build", fields: [{ name: "baseUrl", label: "Jenkins URL", placeholder: "https://ci.example.com" }, { name: "user", label: "User", placeholder: "v19-reader" }, { name: "token", label: "API token (Overall/Read, Job/Read)", secret: true }] },
 ];
 
@@ -52,7 +53,7 @@ function SignalCard({ provider }: { provider: (typeof SIGNAL_PROVIDER_FORMS)[num
     }).catch(() => { /* shown as not connected */ });
     return () => { cancelled = true; };
   }, [provider]);
-  const complete = provider.fields.every((f) => (values[f.name] ?? "").trim().length > 0);
+  const complete = provider.fields.every((f) => f.optional || (values[f.name] ?? "").trim().length > 0);
   const clearSecrets = () => setValues((v) => Object.fromEntries(Object.entries(v).filter(([k]) => !provider.fields.some((f) => f.name === k && f.secret))));
   async function connect() {
     acted.current = true; setBusy(true); setNotice(null);

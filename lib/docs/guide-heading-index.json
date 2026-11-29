@@ -176,7 +176,7 @@
     {
       "href": "/docs/releaseops",
       "source": "app/docs/releaseops/page.tsx",
-      "sourceSha256": "3096f5bc8c608adee566a1a5141a322b91806086ece0f25439272c0bf7376401",
+      "sourceSha256": "b96c20935d2b50beec7d48ee03d22f654bed7223b033ffdc81fc8957390c499f",
       "fields": [
         "ReleaseOps overview.",
         "ReleaseOps is the deployment-governance workflow inside V19 Agent. It records and coordinates work around existing source-control, CI/CD, infrastructure, change-management, and communication systems.",
