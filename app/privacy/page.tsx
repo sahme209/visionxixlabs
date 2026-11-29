@@ -18,7 +18,7 @@ export default function PrivacyPolicyPage() {
               Privacy Policy
             </h1>
             <p className="text-lg text-zinc-400 mb-2">
-              Last Updated: November 9, 2026
+              Last Updated: November 29, 2026
             </p>
             <p className="text-sm text-zinc-400">
               For enterprise clients, a Data Processing Agreement (DPA) may be executed separately.
@@ -293,12 +293,14 @@ export default function PrivacyPolicyPage() {
               <li>
                 <strong>Service Providers (Subprocessors):</strong> We may engage third-party service providers who perform services on our behalf, such as:
                 <ul className="list-disc list-inside ml-6 mt-2 space-y-1">
-                  <li>Cloud hosting providers (AWS, Azure, GCP) for our own infrastructure</li>
-                  <li>Email and communication services (Resend, email providers)</li>
-                  <li>Analytics and monitoring tools (for our website and services)</li>
-                  <li>Payment processors (for consulting services)</li>
-                  <li>AI service providers (e.g., OpenAI, Azure OpenAI) only when explicitly used in consulting engagements and with appropriate data processing agreements</li>
+                  <li>Vercel, for hosting the website and the V19 service API</li>
+                  <li>Neon, for the managed PostgreSQL database that holds workspace records, the audit log and encrypted connector credentials</li>
+                  <li>Stripe, for billing and payments</li>
+                  <li>Resend, for transactional email</li>
+                  <li>AI model providers, directly or through Vercel AI Gateway, for the agent and analysis features you choose to use; workspaces can select or restrict the provider</li>
+                  <li>GitHub, for hosting desktop release files</li>
                 </ul>
+                The current list for the hosted V19 service, with the data each one handles, is on our <a href="/trust#subprocessors" className="underline underline-offset-2">Trust page</a>. A self-hosted V19 server uses only the services you connect.
                 All subprocessors are contractually bound to protect your information and use it only for the purposes we specify.
               </li>
               <li>
