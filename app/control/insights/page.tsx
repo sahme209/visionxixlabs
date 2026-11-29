@@ -247,7 +247,21 @@ export default async function InsightsPage() {
         </form>
       </section>
 
-      <p className="mt-10 max-w-2xl text-xs leading-5 text-zinc-400">These are workflow and incident records, not DORA certification: a workflow failure is not always a failed change, and lead time from commit is not measured. See <Link className="underline underline-offset-4" href="/docs/releaseops">Release operations</Link>.</p>
+      <section aria-labelledby="insights-access-review" className="mt-10">
+        <h2 id="insights-access-review" className="text-base font-medium">User access review</h2>
+        <p className="mt-2 max-w-2xl text-sm text-zinc-400">Every member of this workspace with their role, when access was granted and their latest recorded activity, with a keep, revoke or investigate suggestion for the periodic access review auditors ask for. Activity means an action recorded in the audit log or a desktop app check-in; browsing in the web app is not recorded. Suggestions are for a person to decide; nothing is changed. Owners and admins only.</p>
+        <form method="get" action="/api/control/access-review" className="mt-4 flex max-w-2xl flex-wrap items-end gap-3">
+          <label className="text-xs text-zinc-400">Suggest revoking after
+            <select name="days" defaultValue="90" className="mt-1 block rounded-lg border border-white/10 bg-black/30 px-3 py-2 text-sm text-zinc-200"><option value="30">30 days</option><option value="60">60 days</option><option value="90">90 days</option><option value="180">180 days</option><option value="365">365 days</option></select>
+          </label>
+          <label className="text-xs text-zinc-400">Format
+            <select name="format" className="mt-1 block rounded-lg border border-white/10 bg-black/30 px-3 py-2 text-sm text-zinc-200"><option value="csv">CSV</option><option value="json">JSON</option></select>
+          </label>
+          <button type="submit" className="inline-flex min-h-9 items-center rounded-full bg-[#f3f3f3] px-4 text-sm text-black hover:bg-white">Download review</button>
+        </form>
+      </section>
+
+      <p className="mt-10 max-w-2xl text-xs leading-5 text-zinc-400">These are workflow and incident records, not DORA certification: a workflow failure is not always a failed change, and lead time covers only runs with a recorded commit time. See <Link className="underline underline-offset-4" href="/docs/releaseops">Release operations</Link>.</p>
     </div>
   );
 }
