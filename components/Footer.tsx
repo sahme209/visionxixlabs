@@ -9,6 +9,7 @@ const columns = [
       ["Integrations", "/integrations"],
       ["Apps & Skills guide", "/docs/plugins"],
       ["Access and pricing", "/plans"],
+      ["Moving from Harness or Octopus", "/switch"],
       ["Download", "/download"],
     ],
   },

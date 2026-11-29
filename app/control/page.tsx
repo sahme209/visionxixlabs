@@ -1,6 +1,8 @@
 import {CustomerJourneyEntry} from '@/components/shared/CustomerJourneyEntry';
 import Link from "next/link";
 import { DeploymentFreezePanel } from "@/components/cockpit/DeploymentFreezePanel";
+import { FirstDeployChecklist } from "@/components/cockpit/FirstDeployChecklist";
+import { firstDeploySteps, showFirstDeploySteps } from "@/lib/onboarding/firstDeploySteps";
 import { StateGrid } from "@/components/cockpit/StateGrid";
 import { redirect } from "next/navigation";
 
@@ -97,6 +99,8 @@ export default async function ControlOverviewPage() {
   const planName = plan ? (PUBLIC_PLAN_CATALOG.find(entry => entry.id === (plan.publicPlanId ?? publicPlanIdFor(plan.tier, plan.status)))?.name ?? "Unavailable") : "Unavailable";
   const desktopAccess = plan ? decideDesktopCommercialAccess(plan) : null;
   const money = (cents: number) => new Intl.NumberFormat("en-US", {style:"currency",currency:"USD"}).format(cents / 100);
+  // Shown only when every input was read; a failed read never shows steps as undone.
+  const onboarding = overview && deployments ? firstDeploySteps({ activeIntegrations: overview.activeIntegrations, environments: overview.environments, deployments: deployments.length, members: overview.members }) : null;
 
   return (
     <div className="w-full min-w-0">
@@ -104,6 +108,7 @@ export default async function ControlOverviewPage() {
       <h1 className="text-2xl font-medium tracking-tight">Overview</h1>
       <p className="mt-1 max-w-2xl text-[13px] leading-5 text-zinc-400">Your account, connected services, and governed workspace.</p>
 
+      {onboarding && showFirstDeploySteps(onboarding) && <FirstDeployChecklist steps={onboarding} />}
       <CustomerJourneyEntry/>
       <div className="mt-6 grid gap-4 md:grid-cols-2">
         <section aria-labelledby="current-plan-heading" className="flex min-h-48 flex-col rounded-2xl bg-[#111111] p-4">

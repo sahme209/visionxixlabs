@@ -81,7 +81,12 @@ export default function GettingStartedPage() {
                         Begin with the GitHub App and select only the repositories required for your workflow. AWS ECS delivery additionally requires a configured environment target and OIDC role. Other integrations remain unavailable until their server registration and live validation succeed.
                     </p>
                 </Step>
-                <Step number={3} title="Test each connector">
+                <Step number={3} title="Moving from Harness or Octopus? Import instead">
+                    <p>
+                        Under <strong>Import</strong> in the web console, paste a Harness pipeline YAML or an Octopus deployment process JSON. V19 previews the environments, approvals and steps it found and creates the environments for you. Your first import that deploys somewhere makes production services free for 6 months. See <a href="/switch">Moving from Harness or Octopus</a>.
+                    </p>
+                </Step>
+                <Step number={4} title="Test each connector">
                     <p>
                         First check whether desktop enrollment is enabled for that provider and workspace. If the app labels setup blocked, it will not request provider secrets; an administrator must complete the scoped connector-management setup. A successful status must come from a real configured integration response—sample connectors and the website sandbox are never presented as live.
                     </p>
