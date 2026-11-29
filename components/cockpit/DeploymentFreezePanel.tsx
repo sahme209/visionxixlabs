@@ -9,6 +9,36 @@ const ERRORS: Record<string, string> = {
   environments_changed: "An environment changed while saving. Nothing was changed; try again.",
   governance_configuration_mutation_unavailable: "Governance enrollment is active, so environment changes are paused.",
 };
+/** Opt-in: freeze production while a P1 incident is open (at most 12 hours). */
+function IncidentAutoFreezeToggle() {
+  const [state, setState] = useState<{ enabled: boolean; canEdit: boolean } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [note, setNote] = useState("");
+  useEffect(() => { void (async () => {
+    try { const res = await fetch("/api/control/environments/freeze/auto", { cache: "no-store" }); const body = await res.json(); if (res.ok && body.ok) setState(body.data); } catch { /* hidden when unavailable */ }
+  })(); }, []);
+  if (!state) return null;
+  async function toggle(enabled: boolean) {
+    setBusy(true); setNote("");
+    try {
+      const res = await fetch("/api/control/environments/freeze/auto", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ enabled }) });
+      const body = await res.json().catch(() => null);
+      if (res.ok && body?.ok) { setState((s) => s && { ...s, enabled: body.data.enabled }); setNote(body.data.enabled ? "On. A P1 incident from your connected PagerDuty or Opsgenie freezes production until it resolves." : "Off. Incidents no longer freeze deployments."); }
+      else setNote("The setting could not be saved. Try again.");
+    } catch { setNote("The setting could not be saved. Try again."); }
+    finally { setBusy(false); }
+  }
+  return (
+    <div className="mt-4 border-t border-white/5 pt-3">
+      <label className="flex items-start gap-2 text-sm text-zinc-200">
+        <input type="checkbox" checked={state.enabled} disabled={!state.canEdit || busy} onChange={(e) => void toggle(e.target.checked)} className="mt-1 accent-zinc-200" />
+        <span>Freeze production while a critical incident is open<span className="mt-0.5 block text-xs text-zinc-500">A P1 incident from a connected PagerDuty or Opsgenie webhook freezes production until it resolves, for at most 12 hours. You can end it early here.</span></span>
+      </label>
+      {note && <p aria-live="polite" className="mt-1 text-xs text-zinc-300">{note}</p>}
+    </div>
+  );
+}
+
 const when = (iso: string) => new Date(iso).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
 
 /**
@@ -65,6 +95,7 @@ export function DeploymentFreezePanel() {
           <button type="submit" disabled={busy || reason.trim().length < 3} className="inline-flex min-h-9 items-center rounded-lg bg-zinc-100 px-3 text-sm font-medium text-zinc-950 disabled:opacity-50">Freeze deployments</button>
         </form>)}
       <p aria-live="polite" className="mt-2 text-sm text-zinc-300">{message}</p>
+      <IncidentAutoFreezeToggle />
       <p className="mt-2 text-xs text-zinc-500">A freeze refuses every deployment to those environments, including ones an AI agent requests. Ending it early returns them to their change windows.</p>
     </section>);
 }

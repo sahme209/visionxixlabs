@@ -7,13 +7,16 @@ import { DeploymentFreezePanel } from "../DeploymentFreezePanel";
 const json = (b: unknown, status = 200) => new Response(JSON.stringify(b), { status });
 const envs = [{ id: "p1", name: "Prod", tier: "prod" }, { id: "d1", name: "Dev", tier: "dev" }];
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
+/** The auto-freeze toggle has its own endpoint; route it apart so the freeze mocks keep their order. */
+const route = (f: ReturnType<typeof vi.fn>, auto = vi.fn(async () => json({ ok: true, data: { enabled: false, canEdit: true, severities: ["p1"], maxHours: 12, scope: "production" } }))) =>
+  vi.fn((url: string, init?: RequestInit) => (String(url).endsWith("/freeze/auto") ? auto(url, init) : f(url, init)));
 describe("DeploymentFreezePanel", () => {
   it("freezes production with a reason and shows the active freeze", async () => {
     const until = "2026-11-27T16:00:00Z";
     const f = vi.fn().mockResolvedValueOnce(json({ ok: true, data: { canEdit: true, environments: envs, freezes: [], unreadable: [] } }))
       .mockResolvedValueOnce(json({ ok: true, data: { environments: ["Prod"], skipped: [] } }))
       .mockResolvedValueOnce(json({ ok: true, data: { canEdit: true, environments: envs, freezes: [{ reason: "Incident 42", until, environments: ["Prod"] }], unreadable: [] } }));
-    vi.stubGlobal("fetch", f);
+    vi.stubGlobal("fetch", route(f));
     render(createElement(DeploymentFreezePanel));
     expect(await screen.findByText("No environment is frozen right now.")).toBeTruthy();
     fireEvent.change(screen.getByLabelText("Reason"), { target: { value: "Incident 42" } });
@@ -26,7 +29,7 @@ describe("DeploymentFreezePanel", () => {
     const f = vi.fn().mockResolvedValueOnce(json({ ok: true, data: { canEdit: true, environments: envs, freezes: [{ reason: "Incident 42", until: "2026-11-27T16:00:00Z", environments: ["Prod"] }], unreadable: [] } }))
       .mockResolvedValueOnce(json({ ok: true, data: { environments: ["Prod"], skipped: [] } }))
       .mockResolvedValueOnce(json({ ok: true, data: { canEdit: true, environments: envs, freezes: [], unreadable: [] } }));
-    vi.stubGlobal("fetch", f);
+    vi.stubGlobal("fetch", route(f));
     render(createElement(DeploymentFreezePanel));
     fireEvent.click(await screen.findByRole("button", { name: "End freeze now" }));
     expect(await screen.findByText(/Freeze ended for Prod/)).toBeTruthy();
@@ -41,5 +44,16 @@ describe("DeploymentFreezePanel", () => {
     vi.stubGlobal("fetch", vi.fn().mockRejectedValueOnce(new Error("down")));
     render(createElement(DeploymentFreezePanel));
     expect(await screen.findByRole("alert")).toBeTruthy();
+  });
+  it("turns incident auto-freeze on from the panel", async () => {
+    const f = vi.fn().mockResolvedValue(json({ ok: true, data: { canEdit: true, environments: envs, freezes: [], unreadable: [] } }));
+    const auto = vi.fn().mockResolvedValueOnce(json({ ok: true, data: { enabled: false, canEdit: true, severities: ["p1"], maxHours: 12, scope: "production" } }))
+      .mockResolvedValueOnce(json({ ok: true, data: { enabled: true } }));
+    vi.stubGlobal("fetch", route(f, auto));
+    render(createElement(DeploymentFreezePanel));
+    const box = await screen.findByRole("checkbox", { name: /Freeze production while a critical incident is open/ });
+    fireEvent.click(box);
+    expect(await screen.findByText(/A P1 incident from your connected PagerDuty or Opsgenie freezes production/)).toBeTruthy();
+    expect(JSON.parse(auto.mock.calls[1][1].body)).toEqual({ enabled: true });
   });
 });
