@@ -435,13 +435,14 @@ export const DEMO_SCENARIOS: Readonly<Record<DemoScenarioId, DemoScenario>> = {
   pricing_and_usage: {
     id: "pricing_and_usage",
     title: "Pricing & Usage Demo",
-    pitch: "Free to explore · prepaid AI credits (rate card ai_rate_card_v1, 1.5x) · cost shown first · never charged beyond prepaid.",
-    description: "How V19 is free to explore, how optional prepaid AI credits work (the only paid part), and where every limit, rate, refund rule and disclosure is shown before any charge.",
+    pitch: "Free to explore, unlimited users · prepaid AI credits (rate card ai_rate_card_v1, 1.5x) · production services priced from 1 July 2027 · never charged beyond prepaid.",
+    description: "How V19 is free to explore, how prepaid AI credits work, how production services are counted and priced (published now, charged from 1 July 2027), and where every limit, rate, refund rule and disclosure is shown before any charge.",
     estimatedMinutes: 4,
     audience: "client",
-    lastReviewed: "2026-11-15",
+    lastReviewed: "2026-11-29",
     steps: [
       { id: "1", title: "Plan tier",                  description: "Current tier + entitlements.", route: "/dashboard/billing", approval: "none", expectedResult: "Tier card + month-to-date usage. Credit-purchase refunds are cumulative: delayed smaller refunds cannot restore revoked credits. Composed ledger tests do not prove Stripe collection or invoice refunds. A lost credit-Checkout response retains its pending intent for late signed fulfillment; existing uncertain intents require reconciliation rather than provider recreation because the original request is not fully recorded. Subscription events use a durable event ledger and plan write in one transaction; replayed consumed events cannot overwrite later state. Distinct delayed subscription events retrieve current provider state and compare the established binding and opaque event token inside the final transaction. Ambiguous seat items, wrong configured price or stale retrieval cannot change the plan or consume the event. Unexpected replacement requires reconciliation; actual provider acceptance and historical pre-rollout replay remain separate gaps." },
+      { id: "1b", title: "Production services", description: "Control → Usage & billing → Production services this month.", route: "/control/usage-billing", approval: "none", expectedResult: "Count of repositories deployed to production this month, the free allowance (10, or 25 for early sign-ups) and the list price, with nothing charged before 1 July 2027." },
       { id: "2", title: "AI credit usage",            description: "Cents spent month-to-date vs included pool.", route: "/dashboard/ai-usage", approval: "none", expectedResult: "Spend chart + projection." },
       { id: "3", title: "v1 API quota",               description: "Monthly v1 API call count vs the plan cap.", approval: "none", expectedResult: "Quota gauge + nearLimit warning at 90%." },
       { id: "automatic-top-up-test-setup", title: "Review automatic top-up test setup", description: "Under a separately enabled test workspace, a billing manager sets a balance trigger, fixed top-up and monthly purchase ceiling, accepts the terms, then confirms a test card.", route: "/control/usage-billing/automatic-top-up", approval: "none", expectedResult: "The test setup saves only after Stripe confirmation is verified. Cancel or turn it off from the same page. This rehearsal charges no payment and grants no credits." },

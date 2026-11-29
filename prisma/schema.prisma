@@ -1329,6 +1329,10 @@ model AddOnPurchase {
   correlationId             String
   appliedAt                 DateTime?
   refundedAt                DateTime?
+  /// Bonus credit rows only: unusable after this time (12 months after the paid pack was applied).
+  expiresAt                 DateTime?
+  /// Bonus credit rows only: the paid pack that granted this bonus (one bonus row per pack).
+  parentPurchaseId          String?  @unique
   createdAt                 DateTime @default(now())
   updatedAt                 DateTime @updatedAt
 

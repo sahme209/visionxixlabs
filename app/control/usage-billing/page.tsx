@@ -1,5 +1,7 @@
 import { isolatedRuntimeRequested } from "@/lib/billing/isolatedApplication/runtime";
-import { CreditPacks } from "@/components/billing/CreditPacks";
+import { readProductionServiceUsage } from "@/lib/billing/productionServiceUsage";
+import { CommitmentOffers, CreditPacks } from "@/components/billing/CreditPacks";
+import { readCommitmentActiveUntil } from "@/lib/billing/companyCommitment";
 import { withIsolatedWorkspaceScope } from "@/lib/billing/isolatedApplication/scope";
 import Link from "next/link";
 import { redirect } from "next/navigation";
@@ -89,6 +91,8 @@ export default async function ControlUsageBillingPage({ searchParams }: { search
   let transactions: CreditTransaction[] = [];
   const isolated = isolatedRuntimeRequested();
   const showWorkspaceBudget = !isolated && workspaceAIUsageBudgetsEnabled() && isTenantAdmin(context.roles);
+  const commitmentUntil = isolated ? null : await readCommitmentActiveUntil(organizationId).catch(() => null);
+  const services = isolated ? null : await readProductionServiceUsage(organizationId, period.key).catch(() => null);
   const deployment = isolated ? { allowed: false, reason: "deployment_quota_unavailable", planId: null, used: null, limit: null, remaining: 0 } as const : await checkDeploymentQuota(prisma, organizationId);
   const allowance = await withIsolatedWorkspaceScope(context, "read", () => readCurrentAIAllowance(prisma, organizationId, now));
   try {
@@ -129,7 +133,7 @@ export default async function ControlUsageBillingPage({ searchParams }: { search
     <div className="w-full min-w-0">
 
       <h1 className="text-2xl font-medium">Usage & billing</h1>
-      <p className="mt-3 max-w-2xl text-sm leading-6 text-zinc-400">V19 is free to explore; AI usage is the only paid part and is prepaid. Review usage, credits and billing records here.</p>
+      <p className="mt-3 max-w-2xl text-sm leading-6 text-zinc-400">V19 is free to explore, with no charge per user. AI usage, and from 1 July 2027 production services above your free ones, are paid from a prepaid balance. Review usage, credits and billing records here.</p>
 
       {returnedFromCheckout && <p role="status" className="mt-6 rounded-xl border border-white/8 p-4 text-sm leading-6 text-zinc-400">Returned from checkout. The URL does not confirm payment or grant access. Review the authoritative subscription and usage records below; verified billing events may still be processing.</p>}
 
@@ -159,9 +163,14 @@ export default async function ControlUsageBillingPage({ searchParams }: { search
 <dl className="mt-5 grid gap-3 rounded-xl border border-white/8 bg-[#171717] p-5 sm:grid-cols-3">            <div><dt className="text-xs text-zinc-500">Members</dt><dd className="mt-2 text-2xl tabular-nums">{unavailable ? "Unavailable" : members}</dd><dd className="mt-1 text-[11px] text-zinc-600">No per-member charge</dd></div>
             <div><dt className="text-xs text-zinc-500">Deployment records this month</dt><dd className="mt-2 text-2xl tabular-nums">{deploymentUnavailable ? "Unavailable" : deployment.used}</dd>{isolated && <p className="mt-1 text-[11px] text-zinc-600">Deployment activity is unavailable in this isolated test environment.</p>}</div>
             <div><dt className="text-xs text-zinc-500">Gateway calls</dt><dd className="mt-2 text-2xl tabular-nums">{unavailable ? "Unavailable" : usage.calls}</dd>{!unavailable && <dd className="mt-1 text-[11px] text-zinc-600">{usage.pendingCalls} awaiting cost settlement</dd>}</div></dl>
+<section aria-labelledby="services-heading" className="mt-5 rounded-xl border border-white/8 bg-[#171717] p-5">
+  <div className="flex flex-col justify-between gap-2 sm:flex-row sm:items-end"><div><h2 id="services-heading" className="text-base font-medium">Production services this month</h2><p className="mt-1 text-xs text-zinc-500">Repositories V19 deployed to a production environment in {period.key}. You are never charged per user.</p></div><span className="text-2xl tabular-nums">{services ? services.services : "Unavailable"}</span></div>
+  {services && <p className="mt-3 text-xs leading-5 text-zinc-400">{services.freeServices} free{services.freeServices > 10 ? " for life (early sign-up)" : ""}. {services.reason === "within_free" ? "Nothing to pay." : services.reason === "before_charging_starts" ? `At list price this month would be ${money(services.listCents)}; charging starts 1 July 2027, so nothing is charged now.` : services.reason === "import_grace" ? `List price ${money(services.listCents)}, waived during your import period.` : `${money(services.chargedCents)} from your prepaid balance.`} <a href="/plans#services" className="underline underline-offset-4">Service prices</a></p>}
+</section>
 {showWorkspaceBudget && <WorkspaceAIUsageBudgetPanel key={organizationId} organizationId={organizationId} />}
 {!isolated && automaticTopUpSetupPublishableKey() && isTenantAdmin(context.roles) && <div className="mt-5"><a className="text-sm text-zinc-200 underline underline-offset-4" href={automaticTopUpSetupPath}>Automatic top-up test setup</a></div>}
 <CreditPacks organizationId={organizationId} canManage={canManage} open={creditSalesOpen} />
+<CommitmentOffers organizationId={organizationId} canManage={canManage} open={creditSalesOpen} activeUntil={commitmentUntil?.toISOString() ?? null} />
 {usageSection}{transactionSection}</> },
         { id:"usage", label:"Usage", content:<>{usageSection}<UsageRecords/>{transactionSection}</> },
         { id:"invoices", label:"Invoices", content:<section className="rounded-xl border border-white/8 bg-[#171717] p-6"><h2 className="text-base font-medium">Invoices & payment details</h2><p className="mb-5 mt-3 max-w-2xl text-sm leading-6 text-zinc-400">Review verified provider invoices. Manage payment methods and subscription details in the secure billing portal.</p><InvoicePanel canRead={context.roles.some(role=>role==="owner"||role==="admin")}/><div className="mt-7 border-t border-white/10 pt-5"><h3 className="mb-3 text-sm font-medium">Secure billing portal</h3></div>{planAvailable ? <AccountBillingPanel planLabel={publicPlan.name} status={billing.status} billingEnabled={isSelfServiceBillingEnabled() || Boolean(billing.publicPlanId)} canManage={canManage} hasStripeCustomer={Boolean(billing.stripeCustomerId)}/> : <p role="status" className="text-sm text-zinc-400">Billing records are unavailable. Refresh to verify your workspace before opening invoices.</p>}{planAvailable && !billing.stripeCustomerId && <p className="mt-4 text-xs text-zinc-400">No billing customer is linked to this workspace. A workspace owner can review plans; no payment method or invoice is inferred.</p>}</section> },

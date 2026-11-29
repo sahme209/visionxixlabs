@@ -23,7 +23,7 @@ describe("ADD_ON_CATALOG — invariants", () => {
   it("every ai_credits row credits its full price; the 1.5x margin applies once, at debit", () => {
     expect(AI_RATE_CARD.marginMultiplier).toBe(1.5);
     for (const a of ADD_ON_CATALOG) {
-      if (a.category === "ai_credits") {
+      if (a.category === "ai_credits" && a.sku !== "ai_credits_bonus") {
         expect(a.deliveredAICreditsCents).toBe(a.priceCents);
         expect(a.priceCents).toBeGreaterThanOrEqual(AI_RATE_CARD.minimumTopUpCents);
       }
@@ -48,7 +48,7 @@ describe("ADD_ON_CATALOG — invariants", () => {
 });
 
 describe("findAddOnsForPlan — AI credits are the only paid part", () => {
-  const credits = ["ai_credits_large", "ai_credits_medium", "ai_credits_small"];
+  const credits = ["ai_credits_10000", "ai_credits_2000", "ai_credits_500", "ai_credits_large", "ai_credits_medium", "ai_credits_small", "commitment_100000", "commitment_25000", "commitment_5000"];
   it.each([["starter", STARTER], ["growth", GROWTH], ["business", BUSINESS], ["enterprise", ENTERPRISE]] as const)("%s is offered every AI credit pack and nothing else", (_tier, plan) => {
     expect(findAddOnsForPlan(plan).map((a) => a.sku).sort()).toEqual(credits);
   });

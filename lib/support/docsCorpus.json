@@ -1264,23 +1264,23 @@
   {
    "href": "/docs/usage-billing#overview",
    "title": "Overview",
-   "text": "Shows your plan, the AI allowance remaining, seats, counted deployments and gateway calls, plus AI usage for the current UTC month. AI cost is settled from the gateway's generation cost; calls still awaiting settlement are counted as pending, never as free. Credits increase only from payment records verified by Stripe. AI credits are prepaid, like API credits from model providers. Workspace owners and admins buy a pack under Buy AI credits ($10, $40 or $150); each pack shows about how many input or output tokens it covers on the default model. Payment runs once through Stripe Checkout, no subscription is created, and the credit is added only after Stripe confirms the payment. Credits never expire. Each month your plan allowance is used first; purchased credits cover usage beyond it and are not refilled. When the balance cannot cover an AI action, the action is refused instead of billed later. Owners and admins can also set a monthly AI budget for the workspace (enterprise admins can set it for every linked workspace). AI work stops when the month's spend reaches the budget. V19 records an alert at 70%, 90% and 100% of the budget in the audit log and sends the billing.threshold_crossed webhook event with dimension workspace_ai_budget , so your chat or paging tool can tell the team before AI work pauses. If the page says credit purchases are not open yet, no charge can start. Live card payments open only when the workspace operator turns them on.",
+   "text": "Shows your plan, the AI allowance remaining, seats, counted deployments and gateway calls, plus AI usage for the current UTC month. AI cost is settled from the gateway's generation cost; calls still awaiting settlement are counted as pending, never as free. Credits increase only from payment records verified by Stripe. Annual commitment. Companies can prepay for the year under Annual commitment : $5,000, $25,000 (plus $2,500 bonus credit) or $100,000 (plus $20,000 bonus credit). The full amount is credit for AI and production services and never expires while the account is active; bonus credit expires after 12 months. Buying a commitment means accepting the standard Terms for your company with a checkbox; there is no separate contract to negotiate. The page then shows the commitment as active for 12 months. Production services. Users, projects and deployments are never charged. A production service is a repository V19 deployed to a production environment in a month; the page shows this month's count, your free allowance and the list price. The first 10 are free forever, then $15 per service per month up to 100 and $10 above 100, from your prepaid balance. Charging starts on 1 July 2027, and workspaces created before then keep 25 services free for life. AI credits are prepaid, like API credits from model providers. Workspace owners and admins buy a pack under Buy AI credits ($10, $40, $150, $500, $2,000 or $10,000); each pack shows about how many input or output tokens it cove",
    "source": "app/docs/usage-billing/page.tsx",
-   "sourceSha256": "d1970a53cb2495baa03df63cc4fe44d6e3d9b53c997d682bc785f43db61528b6"
+   "sourceSha256": "e49eb6b13f79007202ae75dfc0a349486b5c7c5abdabf8fa88197aa9e82ac3c3"
   },
   {
    "href": "/docs/usage-billing#usage",
    "title": "Usage records",
    "text": "Every member can browse AI usage records for the last 12 months, 50 per page, filter by settled or pending, and export the current page. Times are in UTC.",
    "source": "app/docs/usage-billing/page.tsx",
-   "sourceSha256": "d1970a53cb2495baa03df63cc4fe44d6e3d9b53c997d682bc785f43db61528b6"
+   "sourceSha256": "e49eb6b13f79007202ae75dfc0a349486b5c7c5abdabf8fa88197aa9e82ac3c3"
   },
   {
    "href": "/docs/usage-billing#invoices",
    "title": "Invoices and payment details",
    "text": "Owners and admins see invoices and can open the secure Stripe billing portal with Manage billing when billing is enabled for the workspace. Other members see who manages billing instead.",
    "source": "app/docs/usage-billing/page.tsx",
-   "sourceSha256": "d1970a53cb2495baa03df63cc4fe44d6e3d9b53c997d682bc785f43db61528b6"
+   "sourceSha256": "e49eb6b13f79007202ae75dfc0a349486b5c7c5abdabf8fa88197aa9e82ac3c3"
   },
   {
    "href": "/docs/workspaces#choose",

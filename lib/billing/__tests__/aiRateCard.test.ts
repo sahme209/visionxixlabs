@@ -31,7 +31,7 @@ describe("AI rate card (ai_rate_card_v1)", () => {
   });
 
   it("is the single source for every credit pack's delivered budget", () => {
-    const packs = ADD_ON_CATALOG.filter((a) => a.category === "ai_credits");
+    const packs = ADD_ON_CATALOG.filter((a) => a.category === "ai_credits" && a.sku !== "ai_credits_bonus");
     expect(packs.length).toBeGreaterThan(0);
     for (const pack of packs) {
       // Balance is credited in customer-price cents and debited at 1.5x
@@ -64,7 +64,7 @@ describe("AI rate card (ai_rate_card_v1)", () => {
     expect(() => providerCostBudgetCentsForPrice(999)).toThrow("top_up_below_minimum");
     expect(deliveredCreditCentsForPrice(1_000)).toBe(1_000);
     expect(providerCostBudgetCentsForPrice(1_000)).toBe(666);
-    const smallest = Math.min(...ADD_ON_CATALOG.filter((a) => a.category === "ai_credits").map((a) => a.priceCents));
+    const smallest = Math.min(...ADD_ON_CATALOG.filter((a) => a.category === "ai_credits" && a.sku !== "ai_credits_bonus").map((a) => a.priceCents));
     expect(smallest).toBe(AI_RATE_CARD.minimumTopUpCents);
   });
 

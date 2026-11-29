@@ -71,10 +71,10 @@ export const AI_RATE_CARD = {
     "The unused part of every pre-action hold is released when the action finishes.",
   ],
   disclosures: [
-    "Axiom is free to explore. Prepaid AI usage is the only paid part.",
+    "V19 is free to explore with unlimited users. You pay from a prepaid balance for AI and, from 1 July 2027, for production services above your free ones.",
     "The cost of an AI action is shown before it runs.",
-    "You are never charged more than you prepaid. There is no automatic top-up and no post-use billing.",
-    "Prepaid credits never expire.",
+    "You are never charged more than you prepaid. There is no automatic top-up unless you switch it on, and no post-use billing.",
+    "Paid credits never expire. Bonus credit from larger packs expires 12 months after payment.",
     "The minimum top-up is $10, paid once through Stripe Checkout. No subscription is created.",
     "Customer price is 1.5× the provider's published token cost.",
     "Bring your own key (BYOK) is available in enterprise evaluations.",

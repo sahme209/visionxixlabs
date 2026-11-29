@@ -38,7 +38,7 @@ export async function publicBillingWindow(tx: PublicSql, organizationId: string,
 async function facts(tx:PublicSql,org:string,lock=false){
   const holds=await tx.$queryRawUnsafe<PublicCreditHold[]>(`SELECT EXISTS(SELECT 1 FROM "PipelineAICallReservation" c WHERE c."workspaceReservationId"=h.id AND c."organizationId"=h."organizationId") AS "codingHold",h.id,h."organizationId",h."reservedCents",h."settledCents",h.status,h."createdAt",h."expiresAt",h."usageEventId",a.body AS attribution,u.id AS "linkedUsageId",u."organizationId" AS "usageOrg",u."billedCents" AS "usageBilledCents",u."billingStatus" AS "usageBillingStatus"
     FROM "AIUsageReservation" h LEFT JOIN "PublicCreditAttribution" a ON a."reservationId"=h.id LEFT JOIN "UsageEvent" u ON u.id=h."usageEventId" WHERE h."organizationId"=$1 ORDER BY h."createdAt" DESC LIMIT 4097`,org);
-  const purchases=await tx.$queryRawUnsafe<PublicCreditPurchase[]>(`SELECT id,"organizationId",status,"deliveredAICreditsCents","reversedAICreditsCents","validFor","periodMonth","refundedAt","appliedAt","createdAt" FROM "AddOnPurchase" WHERE "organizationId"=$1 ORDER BY "createdAt",id LIMIT 101${lock?' FOR SHARE':''}`,org);
+  const purchases=await tx.$queryRawUnsafe<PublicCreditPurchase[]>(`SELECT id,"organizationId",status,"deliveredAICreditsCents","reversedAICreditsCents","validFor","periodMonth","refundedAt","appliedAt","createdAt","expiresAt" FROM "AddOnPurchase" WHERE "organizationId"=$1 ORDER BY "createdAt",id LIMIT 101${lock?' FOR SHARE':''}`,org);
   return {holds,purchases};
 }
 export async function readPublicCreditAllowance(tx:PublicSql,org:string,identity:PublicBillingIdentity,now:Date):Promise<CurrentAIAllowance|undefined>{

@@ -5,7 +5,7 @@ import type { PublicEnrollment } from "./publicBillingStore";
 export type PublicCreditPart = { source: "included"; bucketId: string; maxCents: number } | { source: "purchase"; purchaseId: string; maxCents: number };
 export type PublicCreditAttribution = { policy: "axiom_public_anniversary_v1"; reservationId: string; organizationId: string; enrollmentId: string; bucketId: string; windowStart: string; windowEnd: string; admittedAt: string; parts: PublicCreditPart[]; digest: string };
 export type PublicCreditHold = { codingHold?: boolean; id: string; organizationId: string; reservedCents: number; settledCents: number | null; status: string; createdAt: Date; expiresAt: Date; usageEventId: string | null; attribution: PublicCreditAttribution | null; linkedUsageId: string | null; usageOrg: string | null; usageBilledCents: number | null; usageBillingStatus: string | null };
-export type PublicCreditPurchase = { id: string; organizationId: string; status: string; deliveredAICreditsCents: number; reversedAICreditsCents: number; validFor: string; periodMonth: string; refundedAt: Date | null; appliedAt: Date | null; createdAt: Date };
+export type PublicCreditPurchase = { id: string; organizationId: string; status: string; deliveredAICreditsCents: number; reversedAICreditsCents: number; validFor: string; periodMonth: string; refundedAt: Date | null; appliedAt: Date | null; createdAt: Date; expiresAt?: Date | null };
 export function canonicalPublicJson(value: unknown): string {
   const normalize = (v: unknown): unknown => Array.isArray(v) ? v.map(normalize) : v && typeof v === "object" ? Object.fromEntries(Object.entries(v).sort(([a],[b]) => a.localeCompare(b)).map(([k,x])=>[k,normalize(x)])) : v;
   return JSON.stringify(normalize(value));
@@ -64,7 +64,7 @@ export function allocatePublicCredits(enrollment: PublicEnrollment, w: PublicAll
   const eligible: Array<{purchase:PublicCreditPurchase;remaining:number}>=[];
   for(const p of purchases){
     if(p.organizationId!==enrollment.organizationId||!cents(p.deliveredAICreditsCents)||!cents(p.reversedAICreditsCents)||p.reversedAICreditsCents>p.deliveredAICreditsCents||!validDate(p.createdAt)||!['pending','paid','partially_refunded','refunded','expired','failed'].includes(p.status)||!['current_month','permanent'].includes(p.validFor))deny();
-    const applicable=hasAppliedCreditPayment(p)&&['paid','partially_refunded'].includes(p.status)&&(p.validFor==='current_month'?p.periodMonth===now.toISOString().slice(0,7):p.refundedAt===null);
+    const applicable=hasAppliedCreditPayment(p)&&['paid','partially_refunded'].includes(p.status)&&(p.validFor==='current_month'?p.periodMonth===now.toISOString().slice(0,7):p.refundedAt===null)&&!(p.expiresAt&&p.expiresAt<=now);
     if(!applicable)continue;
     const net=p.deliveredAICreditsCents-p.reversedAICreditsCents,spent=used.get(`p:${p.id}`)??0,reserved=held.get(`p:${p.id}`)??0,remaining=Math.max(0,net-spent-reserved);
     addOnCents+=net;addOnRemaining+=remaining;usedCents+=spent;heldCents+=reserved;eligible.push({purchase:p,remaining});
@@ -74,7 +74,8 @@ export function allocatePublicCredits(enrollment: PublicEnrollment, w: PublicAll
   if(reserveCents>remainingCents)deny('ai_credit_pool_exhausted');
   const parts:PublicCreditPart[]=[];let needed=reserveCents;
   const included=Math.min(needed,includedRemaining);if(included){parts.push({source:'included',bucketId:w.bucketId,maxCents:included});needed-=included;}
-  eligible.sort((a,b)=>(a.purchase.validFor==='current_month'?0:1)-(b.purchase.validFor==='current_month'?0:1)||a.purchase.createdAt.getTime()-b.purchase.createdAt.getTime()||a.purchase.id.localeCompare(b.purchase.id));
+  // Month-only credit first, then bonus credit by soonest expiry, then paid credit by age.
+  eligible.sort((a,b)=>(a.purchase.validFor==='current_month'?0:1)-(b.purchase.validFor==='current_month'?0:1)||(a.purchase.expiresAt?0:1)-(b.purchase.expiresAt?0:1)||(a.purchase.expiresAt?.getTime()??0)-(b.purchase.expiresAt?.getTime()??0)||a.purchase.createdAt.getTime()-b.purchase.createdAt.getTime()||a.purchase.id.localeCompare(b.purchase.id));
   for(const {purchase:p,remaining} of eligible){const amount=Math.min(needed,remaining);if(amount){parts.push({source:'purchase',purchaseId:p.id,maxCents:amount});needed-=amount;}}
   const capacity:Record<string,number>={[`i:${w.bucketId}`]:includedRemaining};
   for(const {purchase:p,remaining} of eligible)capacity[`p:${p.id}`]=remaining;
