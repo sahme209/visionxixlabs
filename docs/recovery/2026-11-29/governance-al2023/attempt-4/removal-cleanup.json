@@ -1,0 +1,16 @@
+{
+  "afterFailedPhase": null,
+  "differences": {},
+  "fixedPathsAbsent": {
+    "/etc/axiom-host-evaluation": true,
+    "/etc/axiom-host-evaluation/packet.json": true,
+    "/opt/axiom-host-evaluation": true,
+    "/run/axiom-host-evaluation": true
+  },
+  "governanceEnabled": false,
+  "hostSnapshotUnchanged": true,
+  "phase": "removal-cleanup",
+  "processesStarted": 0,
+  "status": "passed",
+  "usersOrGroupsCreated": false
+}

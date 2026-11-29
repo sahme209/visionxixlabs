@@ -1,0 +1,33 @@
+{
+  "atomicExchange": "renameat2(RENAME_EXCHANGE)",
+  "changedMembers": [
+    "COMPATIBILITY.json"
+  ],
+  "checks": {
+    "bootstrapHostOpsValidate": "packet_refused",
+    "bootstrapPacketFileChecks": "passed",
+    "bootstrapValidatePacket": "passed",
+    "compatibilityBindingHolds": false,
+    "exactTreeVerified": true,
+    "fixedFileModes": {
+      "COMPATIBILITY.json": "0o444",
+      "LICENSES.txt": "0o444",
+      "bin/axiom-host-evaluation": "0o555",
+      "bin/host_reader_launcher": "0o555",
+      "bin/node": "0o555",
+      "bin/time_worker": "0o555",
+      "reader/host_reader.mjs": "0o444",
+      "reader/host_reader.node": "0o555"
+    },
+    "interpretation": "All fixed files passed the bootstrap root-owner/mode/ACL/identity/hash checks; HostOps.validate then refused at the COMPATIBILITY.json target binding because this container is not the target AMI and no reviewed linkage evidence exists."
+  },
+  "fromPacket": "fa889e7c5bca1cff37cc6d64b25101788da8dcab230b6725fa5fd6aae8cdb009",
+  "governanceEnabled": false,
+  "interruptedUpgradeLeftInstalledIntact": true,
+  "leftovers": [],
+  "oldPacketAgainstNewPackageDuringSwitch": "resource_refused",
+  "phase": "upgrade",
+  "stalePacketAfterUpgrade": "resource_refused",
+  "status": "passed",
+  "toPacket": "943640988e81d0739800e15555f59dad3523b4d3b231e0b8caaa195936cd9886"
+}

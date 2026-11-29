@@ -112,3 +112,26 @@ receipt exactly as uploaded by that run.
 - Target AMI compatibility, a production host, time/key custody, fleet/people/provider acceptance and
   Governance activation.
 - The `P_PIDFD` portability gap in `time_operational_owner.c` needs a reviewed source fix.
+
+## Attempt 4 (29 Nov 2026, run 46263912297, head 579edf4dc): accepted for CI-container scope
+
+Owner approval: Samir typed "approve one more Governance AL2023 run on PR 447" in the project thread
+(message cmsg_01AEPcPS9zLShcLbEomVANbi1TWwzTtq4rXh4hHuoViEsW, bound as OWNER_DECISION). The only
+change from attempt 3: the package metadata step reuses the existing `locked-metadata` phase name, so the
+unchanged CompileContext gives it its existing 16 MiB stream allowance. No limit was added or widened.
+
+Result (`attempt-4/SUMMARY.json`, 205 s, `accepted: true`, Governance stays disabled):
+
+- toolchain, joined compile, symbol checks, journal (user and root): passed again.
+- **Package compile: passed** (host-evaluation binary, reader addon and launcher built on AL2023).
+- **Protected install: passed.** Exact tree, fixed file modes and packet file checks verified.
+  `bootstrapHostOpsValidate` returned `packet_refused` because the compatibility binding does not hold
+  in a CI container (`compatibilityBindingHolds: false`): the packet is bound to the target AMI, not to
+  this runner. That refusal is the expected safe outcome here, not a pass of host validation.
+- **Atomic upgrade: passed** (`renameat2(RENAME_EXCHANGE)`, only COMPATIBILITY.json changed).
+- **Removal and cleanup: passed.** All fixed paths absent, host snapshot unchanged.
+- Runtime evaluation: not run (no systemd in the container; touching the clock is out of scope).
+
+Still not established: target AMI ami-001cbfee94278a792 compatibility, production host installation,
+runtime time-source behaviour, time/key custody, fleet/people/provider acceptance, Governance activation.
+The `P_PIDFD` define remains a CI workaround pending a reviewed source fix.

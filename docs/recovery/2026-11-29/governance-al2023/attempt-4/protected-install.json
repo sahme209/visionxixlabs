@@ -1,0 +1,71 @@
+{
+  "checks": {
+    "bootstrapHostOpsValidate": "packet_refused",
+    "bootstrapPacketFileChecks": "passed",
+    "bootstrapValidatePacket": "passed",
+    "compatibilityBindingHolds": false,
+    "exactTreeVerified": true,
+    "fixedFileModes": {
+      "COMPATIBILITY.json": "0o444",
+      "LICENSES.txt": "0o444",
+      "bin/axiom-host-evaluation": "0o555",
+      "bin/host_reader_launcher": "0o555",
+      "bin/node": "0o555",
+      "bin/time_worker": "0o555",
+      "reader/host_reader.mjs": "0o444",
+      "reader/host_reader.node": "0o555"
+    },
+    "interpretation": "All fixed files passed the bootstrap root-owner/mode/ACL/identity/hash checks; HostOps.validate then refused at the COMPATIBILITY.json target binding because this container is not the target AMI and no reviewed linkage evidence exists."
+  },
+  "governanceEnabled": false,
+  "immutability": "root:root, files 0555/0444, dirs 0755, no ACL/capability xattrs, exact fixed set; chattr +i not used (overlayfs)",
+  "negativeChecks": {
+    "fileAcl": "permission_refused",
+    "groupWritableFile": "permission_refused",
+    "packetHashMismatch": "resource_refused",
+    "restored": "packet_refused"
+  },
+  "package": "/opt/axiom-host-evaluation",
+  "packet": "/etc/axiom-host-evaluation/packet.json",
+  "packetFiles": {
+    "COMPATIBILITY.json": {
+      "bytes": 2329,
+      "sha256": "2c90cfc4903e47ddb21890624e162cd5b54d6996f79db490330125d6c7faa84a"
+    },
+    "LICENSES.txt": {
+      "bytes": 224952,
+      "sha256": "ca3577d1f134d764f8c8a78d6a9c8b02c0bdc07bdd9e2fd05c7feeccb3ecdf61"
+    },
+    "bin/axiom-host-evaluation": {
+      "bytes": 930112,
+      "sha256": "46e14e105a5e3aa4e3806fc2550f68943727609293e2b5f33ef52022eeddbc98"
+    },
+    "bin/host_reader_launcher": {
+      "bytes": 21648,
+      "sha256": "6acafe60eeb2bb6ed296e7e1ba5d6cd34a4c3426eb34f9e40b267bbfa3af135a"
+    },
+    "bin/node": {
+      "bytes": 126881248,
+      "sha256": "904a6d3484241d466989f9df9ba3aab822b1496191bdb28230eb491a55c32a52"
+    },
+    "bin/time_worker": {
+      "bytes": 27080,
+      "sha256": "05082bc24ccfd36e1c7a37ae7e4d65e103bfa6d3f3963dd46f32ef62295a40a7"
+    },
+    "reader/host_reader.mjs": {
+      "bytes": 2124,
+      "sha256": "0de4778ed72f219f6120b02be705a5eccc52de2356c11c196ba08f263a1ab42b"
+    },
+    "reader/host_reader.node": {
+      "bytes": 50656,
+      "sha256": "78a72b3d90decc1612b28576421f6df64e3d60f6fc58a1a82c9fd497fa898b50"
+    }
+  },
+  "packetSha256": "fa889e7c5bca1cff37cc6d64b25101788da8dcab230b6725fa5fd6aae8cdb009",
+  "phase": "protected-install",
+  "readerGid": 64010,
+  "readerIdentityAllocated": false,
+  "readerUid": 64010,
+  "runDirectoryCreated": false,
+  "status": "passed"
+}

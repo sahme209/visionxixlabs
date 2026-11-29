@@ -1,0 +1,100 @@
+{
+  "checks": "validate_operational_elf, verify_operational_symbols, validate_addon_imports (31 Node-API), validate_dynamic_libraries",
+  "governanceEnabled": false,
+  "outputs": {
+    "operational-addon": {
+      "bytes": 82568,
+      "elf": "ELF Header:\n  Magic:   7f 45 4c 46 02 01 01 00 00 00 00 00 00 00 00 00 \n  Class:                             ELF64\n  Data:                              2's complement, little endian\n  Version:                           1 (current)\n  OS/ABI:                            UNIX - System V\n  ABI Version:                       0\n  Type:                              DYN (Shared object file)\n  Machine:                           Advanced Micro Devices X86-64\n  Version:                           0x1\n  Entry point address:               0x0\n  Start of program headers:          64 (bytes into file)\n  Start of section headers:          80712 (bytes into file)\n  Flags:                             0x0\n  Size of this header:               64 (bytes)\n  Size of program headers:           56 (bytes)\n  Number of program headers:         11\n  Size of section headers:           64 (bytes)\n  Number of section headers:         29\n  Section header string table index: 28\n",
+      "neededLibraries": [
+        "libc.so.6"
+      ],
+      "nodeApiImports": [
+        "napi_add_finalizer",
+        "napi_call_function",
+        "napi_check_object_type_tag",
+        "napi_create_arraybuffer",
+        "napi_create_async_work",
+        "napi_create_bigint_uint64",
+        "napi_create_double",
+        "napi_create_error",
+        "napi_create_object",
+        "napi_create_promise",
+        "napi_create_reference",
+        "napi_create_string_utf8",
+        "napi_create_typedarray",
+        "napi_define_properties",
+        "napi_delete_async_work",
+        "napi_delete_reference",
+        "napi_get_cb_info",
+        "napi_get_named_property",
+        "napi_get_reference_value",
+        "napi_get_undefined",
+        "napi_object_freeze",
+        "napi_queue_async_work",
+        "napi_reject_deferred",
+        "napi_remove_wrap",
+        "napi_resolve_deferred",
+        "napi_set_named_property",
+        "napi_throw",
+        "napi_throw_error",
+        "napi_type_tag_object",
+        "napi_unwrap",
+        "napi_wrap"
+      ],
+      "requiredSymbols": [
+        "000000000000616b T napi_register_module_v1",
+        "00000000000051dd T axiom_time_operational_create_private",
+        "0000000000009771 T axiom_time_parent_create_private"
+      ],
+      "runtimeExecuted": false,
+      "sha256": "34438d1d2b61522063def760ac80f36af8ae8427eeb817c880c3b0fa6f75918e"
+    },
+    "operational-daemon": {
+      "bytes": 3130392,
+      "elf": "ELF Header:\n  Magic:   7f 45 4c 46 02 01 01 00 00 00 00 00 00 00 00 00 \n  Class:                             ELF64\n  Data:                              2's complement, little endian\n  Version:                           1 (current)\n  OS/ABI:                            UNIX - System V\n  ABI Version:                       0\n  Type:                              DYN (Position-Independent Executable file)\n  Machine:                           Advanced Micro Devices X86-64\n  Version:                           0x1\n  Entry point address:               0x2ed20\n  Start of program headers:          64 (bytes into file)\n  Start of section headers:          3127704 (bytes into file)\n  Flags:                             0x0\n  Size of this header:               64 (bytes)\n  Size of program headers:           56 (bytes)\n  Number of program headers:         12\n  Size of section headers:           64 (bytes)\n  Number of section headers:         42\n  Section header string table index: 40\n",
+      "neededLibraries": [
+        "libgcc_s.so.1",
+        "libm.so.6",
+        "libc.so.6"
+      ],
+      "requiredSymbols": [
+        "000000000004b900 T main",
+        "00000000000dd093 T axiom_operational_daemon_initialize",
+        "00000000000dd319 T axiom_operational_daemon_publish"
+      ],
+      "runtimeExecuted": false,
+      "sha256": "a7fc7aa750cb3eb63bab12c5e7e323782431b8a80eb961a0112d7403c86c7fb4"
+    },
+    "operational-owner": {
+      "bytes": 51472,
+      "elf": "ELF Header:\n  Magic:   7f 45 4c 46 02 01 01 00 00 00 00 00 00 00 00 00 \n  Class:                             ELF64\n  Data:                              2's complement, little endian\n  Version:                           1 (current)\n  OS/ABI:                            UNIX - System V\n  ABI Version:                       0\n  Type:                              DYN (Position-Independent Executable file)\n  Machine:                           Advanced Micro Devices X86-64\n  Version:                           0x1\n  Entry point address:               0x2380\n  Start of program headers:          64 (bytes into file)\n  Start of section headers:          49360 (bytes into file)\n  Flags:                             0x0\n  Size of this header:               64 (bytes)\n  Size of program headers:           56 (bytes)\n  Number of program headers:         13\n  Size of section headers:           64 (bytes)\n  Number of section headers:         33\n  Section header string table index: 32\n",
+      "neededLibraries": [
+        "libc.so.6"
+      ],
+      "requiredSymbols": [
+        "0000000000003bf9 T main",
+        "0000000000005a44 T axiom_operational_policy_decode",
+        "0000000000005bd8 T axiom_operational_accept_derive"
+      ],
+      "runtimeExecuted": false,
+      "sha256": "2d46ea5961fd2e80eed75a1b2bc1689b392f0d57e86881cde270b85cca666a1a"
+    },
+    "worker": {
+      "bytes": 27080,
+      "elf": "ELF Header:\n  Magic:   7f 45 4c 46 02 01 01 00 00 00 00 00 00 00 00 00 \n  Class:                             ELF64\n  Data:                              2's complement, little endian\n  Version:                           1 (current)\n  OS/ABI:                            UNIX - System V\n  ABI Version:                       0\n  Type:                              DYN (Position-Independent Executable file)\n  Machine:                           Advanced Micro Devices X86-64\n  Version:                           0x1\n  Entry point address:               0x1370\n  Start of program headers:          64 (bytes into file)\n  Start of section headers:          24968 (bytes into file)\n  Flags:                             0x0\n  Size of this header:               64 (bytes)\n  Size of program headers:           56 (bytes)\n  Number of program headers:         13\n  Size of section headers:           64 (bytes)\n  Number of section headers:         33\n  Section header string table index: 32\n",
+      "neededLibraries": [
+        "libc.so.6"
+      ],
+      "requiredSymbols": [
+        "00000000000011b0 T main",
+        "0000000000002fb0 T axiom_time_capture_v2",
+        "0000000000001ec0 T axiom_worker_capture_encode"
+      ],
+      "runtimeExecuted": false,
+      "sha256": "05082bc24ccfd36e1c7a37ae7e4d65e103bfa6d3f3963dd46f32ef62295a40a7"
+    }
+  },
+  "phase": "symbol-checks",
+  "registryPackages": 232,
+  "status": "passed"
+}

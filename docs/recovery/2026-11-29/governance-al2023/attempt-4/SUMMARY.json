@@ -1,0 +1,26 @@
+{
+  "accepted": true,
+  "elapsedSeconds": 205.2,
+  "governanceEnabled": false,
+  "notEstablished": [
+    "target AMI ami-001cbfee94278a792 compatibility",
+    "production host installation",
+    "runtime time-source behaviour (bootstrap evaluate)",
+    "time/key custody",
+    "fleet/people/provider acceptance",
+    "Governance activation"
+  ],
+  "phases": {
+    "joined-compile": "passed",
+    "journal-root": "passed",
+    "journal-user": "passed",
+    "package-compile": "passed",
+    "protected-install": "passed",
+    "removal-cleanup": "passed",
+    "runtime-evaluation": "not_run",
+    "symbol-checks": "passed",
+    "toolchain": "passed",
+    "upgrade": "passed"
+  },
+  "scope": "CI-container evidence on amazonlinux:2023 (free disposable GitHub-hosted runner). Not the target AMI, not a production host, not time/key custody, not activation. Governance stays disabled."
+}

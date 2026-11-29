@@ -1,0 +1,1402 @@
+{
+  "accepted": true,
+  "artifacts": {
+    "host-evaluation": {
+      "bytes": 930112,
+      "elf": "ELF Header:\n  Magic:   7f 45 4c 46 02 01 01 00 00 00 00 00 00 00 00 00 \n  Class:                             ELF64\n  Data:                              2's complement, little endian\n  Version:                           1 (current)\n  OS/ABI:                            UNIX - System V\n  ABI Version:                       0\n  Type:                              DYN (Position-Independent Executable file)\n  Machine:                           Advanced Micro Devices X86-64\n  Version:                           0x1\n  Entry point address:               0x2e710\n  Start of program headers:          64 (bytes into file)\n  Start of section headers:          927936 (bytes into file)\n  Flags:                             0x0\n  Size of this header:               64 (bytes)\n  Size of program headers:           56 (bytes)\n  Number of program headers:         12\n  Size of section headers:           64 (bytes)\n  Number of section headers:         34\n  Section header string table index: 33\n",
+      "governanceOutputExecuted": false,
+      "linkage": {
+        "interpreter": "/lib64/ld-linux-x86-64.so.2",
+        "loaderOverrides": [],
+        "maximumVersionReferences": {
+          "GCC": "4.2.0",
+          "GLIBC": "2.34"
+        },
+        "needed": [
+          "libgcc_s.so.1",
+          "libm.so.6",
+          "libc.so.6"
+        ]
+      },
+      "neededLibraries": [
+        "libgcc_s.so.1",
+        "libm.so.6",
+        "libc.so.6"
+      ],
+      "requiredSymbols": "not_checked: release profile strip=true removes the static symbol table (recipe unchanged)",
+      "sha256": "46e14e105a5e3aa4e3806fc2550f68943727609293e2b5f33ef52022eeddbc98"
+    },
+    "host-reader-addon": {
+      "bytes": 50656,
+      "elf": "ELF Header:\n  Magic:   7f 45 4c 46 02 01 01 00 00 00 00 00 00 00 00 00 \n  Class:                             ELF64\n  Data:                              2's complement, little endian\n  Version:                           1 (current)\n  OS/ABI:                            UNIX - System V\n  ABI Version:                       0\n  Type:                              DYN (Shared object file)\n  Machine:                           Advanced Micro Devices X86-64\n  Version:                           0x1\n  Entry point address:               0x0\n  Start of program headers:          64 (bytes into file)\n  Start of section headers:          48800 (bytes into file)\n  Flags:                             0x0\n  Size of this header:               64 (bytes)\n  Size of program headers:           56 (bytes)\n  Number of program headers:         11\n  Size of section headers:           64 (bytes)\n  Number of section headers:         29\n  Section header string table index: 28\n",
+      "governanceOutputExecuted": false,
+      "linkage": {
+        "interpreter": null,
+        "loaderOverrides": [],
+        "maximumVersionReferences": {
+          "GLIBC": "2.33"
+        },
+        "needed": [
+          "libc.so.6"
+        ]
+      },
+      "neededLibraries": [
+        "libc.so.6"
+      ],
+      "nodeApiImports": [
+        "napi_add_finalizer",
+        "napi_check_object_type_tag",
+        "napi_create_arraybuffer",
+        "napi_create_async_work",
+        "napi_create_bigint_uint64",
+        "napi_create_error",
+        "napi_create_object",
+        "napi_create_promise",
+        "napi_create_reference",
+        "napi_create_string_utf8",
+        "napi_create_typedarray",
+        "napi_define_properties",
+        "napi_delete_async_work",
+        "napi_delete_reference",
+        "napi_get_cb_info",
+        "napi_get_named_property",
+        "napi_get_reference_value",
+        "napi_get_undefined",
+        "napi_queue_async_work",
+        "napi_reject_deferred",
+        "napi_remove_wrap",
+        "napi_resolve_deferred",
+        "napi_set_named_property",
+        "napi_throw",
+        "napi_throw_error",
+        "napi_type_tag_object",
+        "napi_unwrap",
+        "napi_wrap"
+      ],
+      "requiredSymbols": [
+        "0000000000002800 T napi_register_module_v1",
+        "0000000000005520 T axiom_time_parent_create_private"
+      ],
+      "sha256": "78a72b3d90decc1612b28576421f6df64e3d60f6fc58a1a82c9fd497fa898b50"
+    },
+    "host-reader-launcher": {
+      "bytes": 21648,
+      "elf": "ELF Header:\n  Magic:   7f 45 4c 46 02 01 01 00 00 00 00 00 00 00 00 00 \n  Class:                             ELF64\n  Data:                              2's complement, little endian\n  Version:                           1 (current)\n  OS/ABI:                            UNIX - System V\n  ABI Version:                       0\n  Type:                              DYN (Position-Independent Executable file)\n  Machine:                           Advanced Micro Devices X86-64\n  Version:                           0x1\n  Entry point address:               0x1ca0\n  Start of program headers:          64 (bytes into file)\n  Start of section headers:          19536 (bytes into file)\n  Flags:                             0x0\n  Size of this header:               64 (bytes)\n  Size of program headers:           56 (bytes)\n  Number of program headers:         13\n  Size of section headers:           64 (bytes)\n  Number of section headers:         33\n  Section header string table index: 32\n",
+      "governanceOutputExecuted": false,
+      "linkage": {
+        "interpreter": "/lib64/ld-linux-x86-64.so.2",
+        "loaderOverrides": [],
+        "maximumVersionReferences": {
+          "GLIBC": "2.34"
+        },
+        "needed": [
+          "libc.so.6"
+        ]
+      },
+      "neededLibraries": [
+        "libc.so.6"
+      ],
+      "requiredSymbols": [
+        "0000000000001120 T main"
+      ],
+      "sha256": "6acafe60eeb2bb6ed296e7e1ba5d6cd34a4c3426eb34f9e40b267bbfa3af135a"
+    },
+    "node": {
+      "bytes": 126881248,
+      "governanceOutputExecuted": false,
+      "linkage": {
+        "interpreter": "/lib64/ld-linux-x86-64.so.2",
+        "loaderOverrides": [],
+        "maximumVersionReferences": {
+          "CXXABI": "1.3.11",
+          "GCC": "3.4",
+          "GLIBC": "2.28",
+          "GLIBCXX": "3.4.21"
+        },
+        "needed": [
+          "libdl.so.2",
+          "libstdc++.so.6",
+          "libm.so.6",
+          "libgcc_s.so.1",
+          "libpthread.so.0",
+          "libc.so.6",
+          "ld-linux-x86-64.so.2"
+        ]
+      },
+      "note": "upstream Node.js toolchain binary; executed only as `node --version` during toolchain setup",
+      "sha256": "904a6d3484241d466989f9df9ba3aab822b1496191bdb28230eb491a55c32a52"
+    },
+    "worker": {
+      "bytes": 27080,
+      "elf": "ELF Header:\n  Magic:   7f 45 4c 46 02 01 01 00 00 00 00 00 00 00 00 00 \n  Class:                             ELF64\n  Data:                              2's complement, little endian\n  Version:                           1 (current)\n  OS/ABI:                            UNIX - System V\n  ABI Version:                       0\n  Type:                              DYN (Position-Independent Executable file)\n  Machine:                           Advanced Micro Devices X86-64\n  Version:                           0x1\n  Entry point address:               0x1370\n  Start of program headers:          64 (bytes into file)\n  Start of section headers:          24968 (bytes into file)\n  Flags:                             0x0\n  Size of this header:               64 (bytes)\n  Size of program headers:           56 (bytes)\n  Number of program headers:         13\n  Size of section headers:           64 (bytes)\n  Number of section headers:         33\n  Section header string table index: 32\n",
+      "governanceOutputExecuted": false,
+      "linkage": {
+        "interpreter": "/lib64/ld-linux-x86-64.so.2",
+        "loaderOverrides": [],
+        "maximumVersionReferences": {
+          "GLIBC": "2.34"
+        },
+        "needed": [
+          "libc.so.6"
+        ]
+      },
+      "neededLibraries": [
+        "libc.so.6"
+      ],
+      "requiredSymbols": [
+        "00000000000011b0 T main",
+        "0000000000002fb0 T axiom_time_capture_v2",
+        "0000000000001ec0 T axiom_worker_capture_encode"
+      ],
+      "sha256": "05082bc24ccfd36e1c7a37ae7e4d65e103bfa6d3f3963dd46f32ef62295a40a7"
+    }
+  },
+  "crateCount": 232,
+  "governanceEnabled": false,
+  "phase": "package-compile",
+  "records": [
+    {
+      "argv": [
+        "/__w/_temp/axiom-al2023-native-once/build/joined/network_launcher",
+        "--",
+        "/__w/_temp/axiom-al2023-native-once/tools/rustup/toolchains/1.99.1-x86_64-unknown-linux-gnu/bin/cargo",
+        "metadata",
+        "--locked",
+        "--offline",
+        "--format-version",
+        "1",
+        "--filter-platform",
+        "x86_64-unknown-linux-gnu",
+        "--no-default-features",
+        "--features",
+        "clock-bound/axiom-host-evaluation"
+      ],
+      "diagnostics": {
+        "stderr": {
+          "bytes": 270,
+          "sha256": "ecb2ce3b01c1473d2a925eb33f09399cf6bb0215cb76ee7cd493a5148302cc43",
+          "text": "warning: profiles for the non root package will be ignored, specify profiles at the workspace root:\npackage:   /__w/_temp/axiom-al2023-native-once/build/package/source/clock-bound/Cargo.toml\nworkspace: /__w/_temp/axiom-al2023-native-once/build/package/source/Cargo.toml\n",
+          "truncated": false
+        },
+        "stdout": {
+          "bytes": 1241640,
+          "sha256": "c56b72a5b967af4310804b98cb919bed9a5e350087b8e4a075b8d4c1cbaf3b20",
+          "text": "{\"packages\":[{\"name\":\"adler2\",\"version\":\"2.0.1\",\"id\":\"registry+https://github.com/rust-lang/crates.io-index#adler2@2.0.1\",\"license\":\"0BSD OR MIT OR Apache-2.0\",\"license_file\":null,\"description\":\"A simple clean-room implementation of the Adler-32 checksum\",\"source\":\"registry+https://github.com/rust-lang/crates.io-index\",\"dependencies\":[{\"name\":\"rustc-std-workspace-core\",\"source\":\"registry+https://github.com/rust-lang/crates.io-index\",\"req\":\"^1.0.0\",\"kind\":null,\"rename\":\"core\",\"optional\":true,\"uses_default_features\":true,\"features\":[],\"target\":null,\"registry\":null}],\"targets\":[{\"kind\":[\"lib\"],\"crate_types\":[\"lib\"],\"name\":\"adler2\",\"src_path\":\"/__w/_temp/axiom-al2023-native-once/build/joined/cargo-home/registry/src/index.crates.io-1949cf8c6b5b557f/adler2-2.0.1/src/lib.rs\",\"edition\":\"2021\",\"doc\":true,\"doctest\":true,\"test\":true},{\"kind\":[\"bench\"],\"crate_types\":[\"bin\"],\"name\":\"bench\",\"src_path\":\"/__w/_temp/axiom-al2023-native-once/build/joined/cargo-home/registry/src/index.crates.io-1949cf8c6b5b557f/adler2-2.0.1/ben",
+          "truncated": true
+        }
+      },
+      "phase": "locked-metadata",
+      "result": {
+        "cleanup_confirmed": true,
+        "elapsed_seconds": 0.16605798599999844,
+        "returncode": 0,
+        "status": "success",
+        "stderr_bytes": 270,
+        "stdout_bytes": 1241640
+      }
+    },
+    {
+      "argv": [
+        "/__w/_temp/axiom-al2023-native-once/build/joined/network_launcher",
+        "--",
+        "/__w/_temp/axiom-al2023-native-once/tools/rustup/toolchains/1.99.1-x86_64-unknown-linux-gnu/bin/cargo",
+        "tree",
+        "--locked",
+        "--offline",
+        "--target",
+        "x86_64-unknown-linux-gnu",
+        "--package",
+        "clock-bound",
+        "--no-default-features",
+        "--features",
+        "axiom-host-evaluation",
+        "--edges",
+        "normal,build",
+        "--prefix",
+        "none",
+        "--format",
+        "{p} {f}"
+      ],
+      "diagnostics": {
+        "stderr": {
+          "bytes": 270,
+          "sha256": "ecb2ce3b01c1473d2a925eb33f09399cf6bb0215cb76ee7cd493a5148302cc43",
+          "text": "warning: profiles for the non root package will be ignored, specify profiles at the workspace root:\npackage:   /__w/_temp/axiom-al2023-native-once/build/package/source/clock-bound/Cargo.toml\nworkspace: /__w/_temp/axiom-al2023-native-once/build/package/source/Cargo.toml\n",
+          "truncated": false
+        },
+        "stdout": {
+          "bytes": 7741,
+          "sha256": "c649244d0d2c401fd06ad87e6d9bb77ea08fe5ff6ee94306777dd6c8f0479cdd",
+          "text": "clock-bound v3.0.0-rc.0 (/__w/_temp/axiom-al2023-native-once/build/package/source/clock-bound) axiom-host-evaluation,daemon,tracing-subscriber\nbon v3.9.3 alloc,default,std\nbon-macros v3.9.3 (proc-macro) alloc,default,std\ndarling v0.23.0 default,suggestions\ndarling_core v0.23.0 strsim,suggestions\nident_case v1.0.1 \nproc-macro2 v1.0.106 default,proc-macro\nunicode-ident v1.0.24 \nquote v1.0.46 default,proc-macro\nproc-macro2 v1.0.106 default,proc-macro (*)\nstrsim v0.11.1 \nsyn v2.0.118 clone-impls,default,derive,extra-traits,full,parsing,printing,proc-macro,visit,visit-mut\nproc-macro2 v1.0.106 default,proc-macro (*)\nquote v1.0.46 default,proc-macro (*)\nunicode-ident v1.0.24 \ndarling_macro v0.23.0 (proc-macro) \ndarling_core v0.23.0 strsim,suggestions (*)\nquote v1.0.46 default,proc-macro (*)\nsyn v2.0.118 clone-impls,default,derive,extra-traits,full,parsing,printing,proc-macro,visit,visit-mut (*)\nident_case v1.0.1 \nprettyplease v0.2.37 \nproc-macro2 v1.0.106 default,proc-macro (*)\nsyn v2.0.118 clone-impls,default,deriv",
+          "truncated": true
+        }
+      },
+      "phase": "eval-features",
+      "result": {
+        "cleanup_confirmed": true,
+        "elapsed_seconds": 0.11893185199997447,
+        "returncode": 0,
+        "status": "success",
+        "stderr_bytes": 270,
+        "stdout_bytes": 7741
+      }
+    },
+    {
+      "argv": [
+        "/__w/_temp/axiom-al2023-native-once/build/joined/network_launcher",
+        "--",
+        "/usr/bin/gcc",
+        "-std=c11",
+        "-Wall",
+        "-Wextra",
+        "-I",
+        "/__w/_temp/axiom-al2023-native-once/build/package/native",
+        "-O2",
+        "-fPIC",
+        "-M",
+        "/__w/_temp/axiom-al2023-native-once/build/package/native/time_publication.c"
+      ],
+      "diagnostics": {
+        "stderr": {
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "text": "",
+          "truncated": false
+        },
+        "stdout": {
+          "bytes": 4177,
+          "sha256": "8bfd20a5f23523424d2fa28a2590fcc11a9ec7776e0bb76bb33beb7beb736f04",
+          "text": "time_publication.o: \\\n /__w/_temp/axiom-al2023-native-once/build/package/native/time_publication.c \\\n /usr/include/stdc-predef.h \\\n /__w/_temp/axiom-al2023-native-once/build/package/native/time_publication.h \\\n /usr/lib/gcc/x86_64-amazon-linux/11/include/stdint.h \\\n /usr/include/stdint.h /usr/include/bits/libc-header-start.h \\\n /usr/include/features.h /usr/include/features-time64.h \\\n /usr/include/bits/wordsize.h /usr/include/bits/timesize.h \\\n /usr/include/sys/cdefs.h /usr/include/bits/long-double.h \\\n /usr/include/gnu/stubs.h /usr/include/gnu/stubs-64.h \\\n /usr/include/bits/types.h /usr/include/bits/typesizes.h \\\n /usr/include/bits/time64.h /usr/include/bits/wchar.h \\\n /usr/include/bits/stdint-intn.h /usr/include/bits/stdint-uintn.h \\\n /usr/lib/gcc/x86_64-amazon-linux/11/include/stddef.h \\\n /usr/include/sys/stat.h /usr/include/bits/types/struct_timespec.h \\\n /usr/include/bits/endian.h /usr/include/bits/endianness.h \\\n /usr/include/bits/types/time_t.h /usr/include/bits/stat.h \\\n /usr/include/bits/struct_stat",
+          "truncated": true
+        }
+      },
+      "phase": "eval-publisher-object-headers-0",
+      "result": {
+        "cleanup_confirmed": true,
+        "elapsed_seconds": 0.015507465000013099,
+        "returncode": 0,
+        "status": "success",
+        "stderr_bytes": 0,
+        "stdout_bytes": 4177
+      }
+    },
+    {
+      "argv": [
+        "/__w/_temp/axiom-al2023-native-once/build/joined/network_launcher",
+        "--",
+        "/usr/bin/gcc",
+        "-std=c11",
+        "-Wall",
+        "-Wextra",
+        "-I",
+        "/__w/_temp/axiom-al2023-native-once/build/package/native",
+        "-O2",
+        "-fPIC",
+        "-c",
+        "/__w/_temp/axiom-al2023-native-once/build/package/native/time_publication.c",
+        "-o",
+        "/__w/_temp/axiom-al2023-native-once/build/package/outputs/time_publication.o"
+      ],
+      "diagnostics": {
+        "stderr": {
+          "bytes": 2535,
+          "sha256": "ac0b20599852dd7886ff6cb874978efd90dd1ef762c54f0cad9785453fcbf7d0",
+          "text": "/__w/_temp/axiom-al2023-native-once/build/package/native/time_publication.c: In function \u2018generation_ok\u2019:\n/__w/_temp/axiom-al2023-native-once/build/package/native/time_publication.c:28:2: warning: this \u2018if\u2019 clause does not guard... [-Wmisleading-indentation]\n   28 |  if(!g)return 0; size_t n=strnlen(g,129); if(n<1||n>128)return 0;\n      |  ^~\n/__w/_temp/axiom-al2023-native-once/build/package/native/time_publication.c:28:18: note: ...this statement, but the latter is misleadingly indented as if it were guarded by the \u2018if\u2019\n   28 |  if(!g)return 0; size_t n=strnlen(g,129); if(n<1||n>128)return 0;\n      |                  ^~~~~~\n/__w/_temp/axiom-al2023-native-once/build/package/native/time_publication.c: In function \u2018uint_line\u2019:\n/__w/_temp/axiom-al2023-native-once/build/package/native/time_publication.c:43:2: warning: this \u2018if\u2019 clause does not guard... [-Wmisleading-indentation]\n   43 |  if(!s||!*s||(s[0]=='0'&&s[1]))return 0; uint64_t n=0;\n      |  ^~\n/__w/_temp/axiom-al2023-native-once/build/package/native/time_publication.c:43:42: note: ...this statement, but the latter is misleadingly indented as if it were guarded by the \u2018if\u2019\n   43 |  if(!s||!*s||(s[0]=='0'&&s[1]))return 0; uint64_t n=0;\n      |                                          ^~~~~~~~\n/__w/_temp/axiom-al2023-native-once/build/package/native/time_publication.c: In function \u2018axiom_time_capture_v2\u2019:\n/__w/_temp/axiom-al2023-native-once/build/package/native/time_publication.c:112:2: warning: this \u2018if\u2019 clause does not guard... [-Wmisleading-indentation]\n  112 |  if(!out)return -1;memset(out,0,sizeof(*out));out->held_fd=-1;out->time_authority=0;\n      |  ^~\n/__w/_temp/axiom-al2023-native-once/build/package/native/time_publication.c:112:20: note: ...this statement, but the latter is misleadingly indented as if it were guarded by the \u2018if\u2019\n  112 |  if(!out)return -1;memset(out,0,sizeof(*out));out->held_fd=-1;out->time_authority=0;\n      |                    ^~~~~~\n/__w/_temp/axiom-al2023-native-once/build/package/native/time_publication.c:114:2: warning: this \u2018if\u2019 clause does not guard... [-Wmisleading-indentation]\n  114 |  if(c->source_fd<0)return -1;int flags=fcntl(c->source_fd,F_GETFL);\n      |  ^~\n/__w/_temp/axiom-al2023-native-once/build/package/native/time_publication.c:114:30: note: ...this statement, but the latter is misleadingly indented as if it were guarded by the \u2018if\u2019\n  114 |  if(c->source_fd<0)return -1;int flags=fcntl(c->source_fd,F_GETFL);\n      |                              ^~~\n",
+          "truncated": false
+        },
+        "stdout": {
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "text": "",
+          "truncated": false
+        }
+      },
+      "phase": "eval-publisher-object",
+      "result": {
+        "cleanup_confirmed": true,
+        "elapsed_seconds": 0.09059751399999527,
+        "returncode": 0,
+        "status": "success",
+        "stderr_bytes": 2535,
+        "stdout_bytes": 0
+      }
+    },
+    {
+      "argv": [
+        "/__w/_temp/axiom-al2023-native-once/build/joined/network_launcher",
+        "--",
+        "/__w/_temp/axiom-al2023-native-once/tools/rustup/toolchains/1.99.1-x86_64-unknown-linux-gnu/bin/cargo",
+        "rustc",
+        "--locked",
+        "--offline",
+        "--target",
+        "x86_64-unknown-linux-gnu",
+        "--no-default-features",
+        "--features",
+        "axiom-host-evaluation",
+        "--package",
+        "clock-bound",
+        "--bin",
+        "axiom-host-evaluation",
+        "--release",
+        "--",
+        "-C",
+        "link-arg=/__w/_temp/axiom-al2023-native-once/build/package/outputs/time_publication.o",
+        "-C",
+        "link-arg=-Wl,--no-undefined",
+        "-C",
+        "link-arg=-lrt",
+        "-C",
+        "link-arg=-lc"
+      ],
+      "diagnostics": {
+        "stderr": {
+          "bytes": 4251,
+          "sha256": "d0704f2bc802a2ea0a8cc5136efefad39cddc842c0903e89dcfe233fd10461fc",
+          "text": "warning: profiles for the non root package will be ignored, specify profiles at the workspace root:\npackage:   /__w/_temp/axiom-al2023-native-once/build/package/source/clock-bound/Cargo.toml\nworkspace: /__w/_temp/axiom-al2023-native-once/build/package/source/Cargo.toml\n   Compiling proc-macro2 v1.0.106\n   Compiling quote v1.0.46\n   Compiling unicode-ident v1.0.24\n   Compiling libc v0.2.186\n   Compiling serde_core v1.0.228\n   Compiling autocfg v1.5.1\n   Compiling syn v2.0.118\n   Compiling memchr v2.8.3\n   Compiling cfg-if v1.0.4\n   Compiling pin-project-lite v0.2.17\n   Compiling strsim v0.11.1\n   Compiling futures-sink v0.3.32\n   Compiling zerocopy v0.8.54\n   Compiling futures-core v0.3.32\n   Compiling once_cell v1.21.4\n   Compiling ident_case v1.0.1\n   Compiling getrandom v0.3.4\n   Compiling darling_core v0.23.0\n   Compiling tracing-core v0.1.36\n   Compiling futures-channel v0.3.32\n   Compiling futures-macro v0.3.32\n   Compiling futures-task v0.3.32\n   Compiling futures-io v0.3.32\n   Compiling slab v0.4.12\n   Compiling rustversion v1.0.23\n   Compiling utf8parse v0.2.2\n   Compiling zmij v1.0.23\n   Compiling prettyplease v0.2.37\n   Compiling serde v1.0.228\n   Compiling anstyle-parse v1.0.0\n   Compiling darling_macro v0.23.0\n   Compiling futures-util v0.3.32\n   Compiling serde_derive v1.0.228\n   Compiling memoffset v0.7.1\n   Compiling num-traits v0.2.19\n   Compiling errno v0.3.14\n   Compiling anstyle v1.0.14\n   Compiling is_terminal_polyfill v1.70.2\n   Compiling anstyle-query v1.1.5\n   Compiling serde_json v1.0.150\n   Compiling hashbrown v0.17.1\n   Compiling equivalent v1.0.2\n   Compiling colorchoice v1.0.5\n   Compiling indexmap v2.14.0\n   Compiling anstream v1.0.0\n   Compiling signal-hook-registry v1.4.8\n   Compiling ppv-lite86 v0.2.21\n   Compiling darling v0.23.0\n   Compiling rand_core v0.9.5\n   Compiling tokio-macros v2.7.0\n   Compiling syn v3.0.6\n   Compiling socket2 v0.6.5\n   Compiling mio v1.2.2\n   Compiling heck v0.5.0\n   Compiling thiserror v2.0.21\n   Compiling clap_lex v1.1.0\n   Compiling bytes v1.12.1\n   Compiling lazy_static v1.5.0\n   Compiling itoa v1.0.18\n   Compiling winnow v1.0.4\n   Compiling log v0.4.33\n   Compiling tracing-log v0.2.0\n   Compiling toml_parser v1.1.3+spec-1.1.0\n   Compiling sharded-slab v0.1.7\n   Compiling tokio v1.52.3\n   Compiling thiserror-impl v2.0.21\n   Compiling clap_builder v4.6.0\n   Compiling clap_derive v4.6.1\n   Compiling bon-macros v3.9.3\n   Compiling rand_chacha v0.9.0\n   Compiling tracing-serde v0.2.0\n   Compiling futures-executor v0.3.32\n   Compiling tracing-attributes v0.1.31\n   Compiling serde_spanned v1.1.1\n   Compiling toml_datetime v1.1.1+spec-1.1.0\n   Compiling thread_local v1.1.10\n   Compiling bitflags v1.3.2\n   Compiling smallvec v1.15.2\n   Compiling pin-utils v0.1.0\n   Compiling nu-ansi-term v0.50.3\n   Compiling iana-time-zone v0.1.65\n   Compiling chrono v0.4.45\n   Compiling tracing-subscriber v0.3.23\n   Compiling nix v0.26.4\n   Compiling tracing v0.1.44\n   Compiling toml v1.1.4+spec-1.1.0\n   Compiling futures v0.3.32\n   Compiling bon v3.9.3\n   Compiling rand v0.9.5\n   Compiling clap v4.6.1\n   Compiling tokio-util v0.7.18\n   Compiling nom v8.0.0\n   Compiling md5 v0.8.1\n   Compiling byteorder v1.5.0\n   Compiling clock-bound v3.0.0-rc.0 (/__w/_temp/axiom-al2023-native-once/build/package/source/clock-bound)\nwarning: unused imports: `Duration`, `Instant`, `Period`, and `TscCount`\n  --> clock-bound/src/daemon/clock_state/shm_writer/shm0.rs:10:23\n   |\n10 |             ClockExt, Duration, Instant, TscCount, clocks,\n   |                       ^^^^^^^^  ^^^^^^^  ^^^^^^^^\n11 |             tsc::{Period, Skew},\n   |                   ^^^^^^\n   |\n   = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default\n\nwarning: method `handle_disruption` is never used\n   --> clock-bound/src/daemon/clock_state/shm_writer/shm0.rs:121:12\n    |\n 46 | impl Shm0 {\n    | --------- method in this implementation\n...\n121 |     pub fn handle_disruption(\n    |            ^^^^^^^^^^^^^^^^^\n    |\n    = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default\n\nwarning: `clock-bound` (lib) generated 2 warnings (run `cargo fix --lib -p clock-bound` to apply 1 suggestion)\n    Finished `release` profile [optimized] target(s) in 53.81s\n",
+          "truncated": false
+        },
+        "stdout": {
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "text": "",
+          "truncated": false
+        }
+      },
+      "phase": "host-evaluation",
+      "result": {
+        "cleanup_confirmed": true,
+        "elapsed_seconds": 53.83563951900001,
+        "returncode": 0,
+        "status": "success",
+        "stderr_bytes": 4251,
+        "stdout_bytes": 0
+      }
+    },
+    {
+      "argv": [
+        "/__w/_temp/axiom-al2023-native-once/build/joined/network_launcher",
+        "--",
+        "/usr/bin/gcc",
+        "-std=c11",
+        "-Wall",
+        "-Wextra",
+        "-I",
+        "/__w/_temp/axiom-al2023-native-once/build/package/native",
+        "-O2",
+        "-DNAPI_VERSION=8",
+        "-DNODE_GYP_MODULE_NAME=axiom_host_reader",
+        "-I",
+        "/__w/_temp/axiom-al2023-native-once/tools/node-v24.22.2-linux-x64/include/node",
+        "-fPIC",
+        "-pthread",
+        "-M",
+        "/__w/_temp/axiom-al2023-native-once/build/package/native/time_host_evaluation_binding.c"
+      ],
+      "diagnostics": {
+        "stderr": {
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "text": "",
+          "truncated": false
+        },
+        "stdout": {
+          "bytes": 2671,
+          "sha256": "ff3ca9796ff3581b6adf60db28a9781dcae018db799ce4582475b4552fe9b6c6",
+          "text": "time_host_evaluation_binding.o: \\\n /__w/_temp/axiom-al2023-native-once/build/package/native/time_host_evaluation_binding.c \\\n /usr/include/stdc-predef.h \\\n /__w/_temp/axiom-al2023-native-once/build/package/native/time_parent_binding.h \\\n /__w/_temp/axiom-al2023-native-once/tools/node-v24.22.2-linux-x64/include/node/node_api.h \\\n /__w/_temp/axiom-al2023-native-once/tools/node-v24.22.2-linux-x64/include/node/js_native_api.h \\\n /usr/lib/gcc/x86_64-amazon-linux/11/include/stdbool.h \\\n /usr/lib/gcc/x86_64-amazon-linux/11/include/stddef.h \\\n /__w/_temp/axiom-al2023-native-once/tools/node-v24.22.2-linux-x64/include/node/js_native_api_types.h \\\n /usr/lib/gcc/x86_64-amazon-linux/11/include/stdint.h \\\n /usr/include/stdint.h /usr/include/bits/libc-header-start.h \\\n /usr/include/features.h /usr/include/features-time64.h \\\n /usr/include/bits/wordsize.h /usr/include/bits/timesize.h \\\n /usr/include/sys/cdefs.h /usr/include/bits/long-double.h \\\n /usr/include/gnu/stubs.h /usr/include/gnu/stubs-64.h \\\n /usr/include/bits/types.",
+          "truncated": true
+        }
+      },
+      "phase": "host-reader-addon-headers-0",
+      "result": {
+        "cleanup_confirmed": true,
+        "elapsed_seconds": 0.01134197799999015,
+        "returncode": 0,
+        "status": "success",
+        "stderr_bytes": 0,
+        "stdout_bytes": 2671
+      }
+    },
+    {
+      "argv": [
+        "/__w/_temp/axiom-al2023-native-once/build/joined/network_launcher",
+        "--",
+        "/usr/bin/gcc",
+        "-std=c11",
+        "-Wall",
+        "-Wextra",
+        "-I",
+        "/__w/_temp/axiom-al2023-native-once/build/package/native",
+        "-O2",
+        "-DNAPI_VERSION=8",
+        "-DNODE_GYP_MODULE_NAME=axiom_host_reader",
+        "-I",
+        "/__w/_temp/axiom-al2023-native-once/tools/node-v24.22.2-linux-x64/include/node",
+        "-fPIC",
+        "-pthread",
+        "-M",
+        "/__w/_temp/axiom-al2023-native-once/build/package/native/time_parent_binding.c"
+      ],
+      "diagnostics": {
+        "stderr": {
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "text": "",
+          "truncated": false
+        },
+        "stdout": {
+          "bytes": 5719,
+          "sha256": "28494042fe236b83186d90a97e22740b5280dc125cdec14ba593969f21b34eef",
+          "text": "time_parent_binding.o: \\\n /__w/_temp/axiom-al2023-native-once/build/package/native/time_parent_binding.c \\\n /usr/include/stdc-predef.h \\\n /__w/_temp/axiom-al2023-native-once/build/package/native/time_parent_binding.h \\\n /__w/_temp/axiom-al2023-native-once/tools/node-v24.22.2-linux-x64/include/node/node_api.h \\\n /__w/_temp/axiom-al2023-native-once/tools/node-v24.22.2-linux-x64/include/node/js_native_api.h \\\n /usr/lib/gcc/x86_64-amazon-linux/11/include/stdbool.h \\\n /usr/lib/gcc/x86_64-amazon-linux/11/include/stddef.h \\\n /__w/_temp/axiom-al2023-native-once/tools/node-v24.22.2-linux-x64/include/node/js_native_api_types.h \\\n /usr/lib/gcc/x86_64-amazon-linux/11/include/stdint.h \\\n /usr/include/stdint.h /usr/include/bits/libc-header-start.h \\\n /usr/include/features.h /usr/include/features-time64.h \\\n /usr/include/bits/wordsize.h /usr/include/bits/timesize.h \\\n /usr/include/sys/cdefs.h /usr/include/bits/long-double.h \\\n /usr/include/gnu/stubs.h /usr/include/gnu/stubs-64.h \\\n /usr/include/bits/types.h /usr/include/bit",
+          "truncated": true
+        }
+      },
+      "phase": "host-reader-addon-headers-1",
+      "result": {
+        "cleanup_confirmed": true,
+        "elapsed_seconds": 0.01999527000000967,
+        "returncode": 0,
+        "status": "success",
+        "stderr_bytes": 0,
+        "stdout_bytes": 5719
+      }
+    },
+    {
+      "argv": [
+        "/__w/_temp/axiom-al2023-native-once/build/joined/network_launcher",
+        "--",
+        "/usr/bin/gcc",
+        "-std=c11",
+        "-Wall",
+        "-Wextra",
+        "-I",
+        "/__w/_temp/axiom-al2023-native-once/build/package/native",
+        "-O2",
+        "-DNAPI_VERSION=8",
+        "-DNODE_GYP_MODULE_NAME=axiom_host_reader",
+        "-I",
+        "/__w/_temp/axiom-al2023-native-once/tools/node-v24.22.2-linux-x64/include/node",
+        "-fPIC",
+        "-pthread",
+        "-M",
+        "/__w/_temp/axiom-al2023-native-once/build/package/native/time_worker_protocol.c"
+      ],
+      "diagnostics": {
+        "stderr": {
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "text": "",
+          "truncated": false
+        },
+        "stdout": {
+          "bytes": 1365,
+          "sha256": "73acc60bb60efe4dc12a9ecf4fc9cf95325e872ca81015687d65713b0101404e",
+          "text": "time_worker_protocol.o: \\\n /__w/_temp/axiom-al2023-native-once/build/package/native/time_worker_protocol.c \\\n /usr/include/stdc-predef.h \\\n /__w/_temp/axiom-al2023-native-once/build/package/native/time_worker_protocol.h \\\n /__w/_temp/axiom-al2023-native-once/build/package/native/time_publication.h \\\n /usr/lib/gcc/x86_64-amazon-linux/11/include/stdint.h \\\n /usr/include/stdint.h /usr/include/bits/libc-header-start.h \\\n /usr/include/features.h /usr/include/features-time64.h \\\n /usr/include/bits/wordsize.h /usr/include/bits/timesize.h \\\n /usr/include/sys/cdefs.h /usr/include/bits/long-double.h \\\n /usr/include/gnu/stubs.h /usr/include/gnu/stubs-64.h \\\n /usr/include/bits/types.h /usr/include/bits/typesizes.h \\\n /usr/include/bits/time64.h /usr/include/bits/wchar.h \\\n /usr/include/bits/stdint-intn.h /usr/include/bits/stdint-uintn.h \\\n /usr/lib/gcc/x86_64-amazon-linux/11/include/stddef.h \\\n /usr/include/inttypes.h /usr/include/stdio.h \\\n /usr/lib/gcc/x86_64-amazon-linux/11/include/stdarg.h \\\n /usr/include/bits/types/_",
+          "truncated": true
+        }
+      },
+      "phase": "host-reader-addon-headers-2",
+      "result": {
+        "cleanup_confirmed": true,
+        "elapsed_seconds": 0.009918830000003709,
+        "returncode": 0,
+        "status": "success",
+        "stderr_bytes": 0,
+        "stdout_bytes": 1365
+      }
+    },
+    {
+      "argv": [
+        "/__w/_temp/axiom-al2023-native-once/build/joined/network_launcher",
+        "--",
+        "/usr/bin/gcc",
+        "-std=c11",
+        "-Wall",
+        "-Wextra",
+        "-I",
+        "/__w/_temp/axiom-al2023-native-once/build/package/native",
+        "-O2",
+        "-DNAPI_VERSION=8",
+        "-DNODE_GYP_MODULE_NAME=axiom_host_reader",
+        "-I",
+        "/__w/_temp/axiom-al2023-native-once/tools/node-v24.22.2-linux-x64/include/node",
+        "-fPIC",
+        "-pthread",
+        "-M",
+        "/__w/_temp/axiom-al2023-native-once/build/package/native/time_publication.c"
+      ],
+      "diagnostics": {
+        "stderr": {
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "text": "",
+          "truncated": false
+        },
+        "stdout": {
+          "bytes": 4177,
+          "sha256": "8bfd20a5f23523424d2fa28a2590fcc11a9ec7776e0bb76bb33beb7beb736f04",
+          "text": "time_publication.o: \\\n /__w/_temp/axiom-al2023-native-once/build/package/native/time_publication.c \\\n /usr/include/stdc-predef.h \\\n /__w/_temp/axiom-al2023-native-once/build/package/native/time_publication.h \\\n /usr/lib/gcc/x86_64-amazon-linux/11/include/stdint.h \\\n /usr/include/stdint.h /usr/include/bits/libc-header-start.h \\\n /usr/include/features.h /usr/include/features-time64.h \\\n /usr/include/bits/wordsize.h /usr/include/bits/timesize.h \\\n /usr/include/sys/cdefs.h /usr/include/bits/long-double.h \\\n /usr/include/gnu/stubs.h /usr/include/gnu/stubs-64.h \\\n /usr/include/bits/types.h /usr/include/bits/typesizes.h \\\n /usr/include/bits/time64.h /usr/include/bits/wchar.h \\\n /usr/include/bits/stdint-intn.h /usr/include/bits/stdint-uintn.h \\\n /usr/lib/gcc/x86_64-amazon-linux/11/include/stddef.h \\\n /usr/include/sys/stat.h /usr/include/bits/types/struct_timespec.h \\\n /usr/include/bits/endian.h /usr/include/bits/endianness.h \\\n /usr/include/bits/types/time_t.h /usr/include/bits/stat.h \\\n /usr/include/bits/struct_stat",
+          "truncated": true
+        }
+      },
+      "phase": "host-reader-addon-headers-3",
+      "result": {
+        "cleanup_confirmed": true,
+        "elapsed_seconds": 0.014948546999988821,
+        "returncode": 0,
+        "status": "success",
+        "stderr_bytes": 0,
+        "stdout_bytes": 4177
+      }
+    },
+    {
+      "argv": [
+        "/__w/_temp/axiom-al2023-native-once/build/joined/network_launcher",
+        "--",
+        "/usr/bin/gcc",
+        "-std=c11",
+        "-Wall",
+        "-Wextra",
+        "-I",
+        "/__w/_temp/axiom-al2023-native-once/build/package/native",
+        "-O2",
+        "-DNAPI_VERSION=8",
+        "-DNODE_GYP_MODULE_NAME=axiom_host_reader",
+        "-I",
+        "/__w/_temp/axiom-al2023-native-once/tools/node-v24.22.2-linux-x64/include/node",
+        "-fPIC",
+        "-shared",
+        "-pthread",
+        "/__w/_temp/axiom-al2023-native-once/build/package/native/time_host_evaluation_binding.c",
+        "/__w/_temp/axiom-al2023-native-once/build/package/native/time_parent_binding.c",
+        "/__w/_temp/axiom-al2023-native-once/build/package/native/time_worker_protocol.c",
+        "/__w/_temp/axiom-al2023-native-once/build/package/native/time_publication.c",
+        "-lrt",
+        "-o",
+        "/__w/_temp/axiom-al2023-native-once/build/package/outputs/host_reader.node"
+      ],
+      "diagnostics": {
+        "stderr": {
+          "bytes": 7142,
+          "sha256": "46884fb97912123d15054b05d0e39bd1719c415b4ab366ae07edcd2b96284270",
+          "text": "/__w/_temp/axiom-al2023-native-once/build/package/native/time_parent_binding.c: In function \u2018execute_job\u2019:\n/__w/_temp/axiom-al2023-native-once/build/package/native/time_parent_binding.c:137:4: warning: this \u2018if\u2019 clause does not guard... [-Wmisleading-indentation]\n  137 |    if(j->success||unknown)return;struct timespec nap={0,1000000};nanosleep(&nap,NULL);\n      |    ^~\n/__w/_temp/axiom-al2023-native-once/build/package/native/time_parent_binding.c:137:34: note: ...this statement, but the latter is misleadingly indented as if it were guarded by the \u2018if\u2019\n  137 |    if(j->success||unknown)return;struct timespec nap={0,1000000};nanosleep(&nap,NULL);\n      |                                  ^~~~~~\n/__w/_temp/axiom-al2023-native-once/build/package/native/time_parent_binding.c: In function \u2018complete_job\u2019:\n/__w/_temp/axiom-al2023-native-once/build/package/native/time_parent_binding.c:151:2: warning: this \u2018if\u2019 clause does not guard... [-Wmisleading-indentation]\n  151 |  if(j->argument)napi_delete_reference(e,j->argument);if(j->capture_argument)napi_delete_reference(e,j->capture_argument);\n      |  ^~\n/__w/_temp/axiom-al2023-native-once/build/package/native/time_parent_binding.c:151:54: note: ...this statement, but the latter is misleadingly indented as if it were guarded by the \u2018if\u2019\n  151 |  if(j->argument)napi_delete_reference(e,j->argument);if(j->capture_argument)napi_delete_reference(e,j->capture_argument);\n      |                                                      ^~\n/__w/_temp/axiom-al2023-native-once/build/package/native/time_parent_binding.c: In function \u2018bootstrap_write\u2019:\n/__w/_temp/axiom-al2023-native-once/build/package/native/time_parent_binding.c:210:2: warning: this \u2018if\u2019 clause does not guard... [-Wmisleading-indentation]\n  210 |  if(pthread_sigmask(SIG_SETMASK,&old,NULL))return -1;errno=saved;return n;\n      |  ^~\nIn file included from /__w/_temp/axiom-al2023-native-once/build/package/native/time_parent_binding.c:17:\n/__w/_temp/axiom-al2023-native-once/build/package/native/time_parent_binding.c:210:54: note: ...this statement, but the latter is misleadingly indented as if it were guarded by the \u2018if\u2019\n  210 |  if(pthread_sigmask(SIG_SETMASK,&old,NULL))return -1;errno=saved;return n;\n      |                                                      ^~~~~\n/__w/_temp/axiom-al2023-native-once/build/package/native/time_parent_binding.c: In function \u2018start_cb\u2019:\n/__w/_temp/axiom-al2023-native-once/build/package/native/time_parent_binding.c:324:2: warning: this \u2018if\u2019 clause does not guard... [-Wmisleading-indentation]\n  324 |  if(c->cancel_fd>=0)close(c->cancel_fd);if(c->held_ref)napi_delete_reference(e,c->held_ref);if(c->termination_ref)napi_delete_reference(e,c->termination_ref);if(c->work)napi_delete_async_work(e,c->work);\n      |  ^~\n/__w/_temp/axiom-al2023-native-once/build/package/native/time_parent_binding.c:324:41: note: ...this statement, but the latter is misleadingly indented as if it were guarded by the \u2018if\u2019\n  324 |  if(c->cancel_fd>=0)close(c->cancel_fd);if(c->held_ref)napi_delete_reference(e,c->held_ref);if(c->termination_ref)napi_delete_reference(e,c->termination_ref);if(c->work)napi_delete_async_work(e,c->work);\n      |                                         ^~\n/__w/_temp/axiom-al2023-native-once/build/package/native/time_parent_binding.c: In function \u2018axiom_time_parent_original_current\u2019:\n/__w/_temp/axiom-al2023-native-once/build/package/native/time_parent_binding.c:379:2: warning: this \u2018if\u2019 clause does not guard... [-Wmisleading-indentation]\n  379 |  if(!v)return -1;struct parent *p=v->hold->parent;\n      |  ^~\n/__w/_temp/axiom-al2023-native-once/build/package/native/time_parent_binding.c:379:18: note: ...this statement, but the latter is misleadingly indented as if it were guarded by the \u2018if\u2019\n  379 |  if(!v)return -1;struct parent *p=v->hold->parent;\n      |                  ^~~~~~\n/__w/_temp/axiom-al2023-native-once/build/package/native/time_parent_binding.c: In function \u2018axiom_time_parent_unpin_original\u2019:\n/__w/_temp/axiom-al2023-native-once/build/package/native/time_parent_binding.c:385:2: warning: this \u2018if\u2019 clause does not guard... [-Wmisleading-indentation]\n  385 |  if(!v)return;child_unref(v->capture);end_operation(v->hold);free(v);\n      |  ^~\n/__w/_temp/axiom-al2023-native-once/build/package/native/time_parent_binding.c:385:15: note: ...this statement, but the latter is misleadingly indented as if it were guarded by the \u2018if\u2019\n  385 |  if(!v)return;child_unref(v->capture);end_operation(v->hold);free(v);\n      |               ^~~~~~~~~~~\n/__w/_temp/axiom-al2023-native-once/build/package/native/time_publication.c: In function \u2018generation_ok\u2019:\n/__w/_temp/axiom-al2023-native-once/build/package/native/time_publication.c:28:2: warning: this \u2018if\u2019 clause does not guard... [-Wmisleading-indentation]\n   28 |  if(!g)return 0; size_t n=strnlen(g,129); if(n<1||n>128)return 0;\n      |  ^~\n/__w/_temp/axiom-al2023-native-once/build/package/native/time_publication.c:28:18: note: ...this statement, but the latter is misleadingly indented as if it were guarded by the \u2018if\u2019\n   28 |  if(!g)return 0; size_t n=strnlen(g,129); if(n<1||n>128)return 0;\n      |                  ^~~~~~\n/__w/_temp/axiom-al2023-native-once/build/package/native/time_publication.c: In function \u2018uint_line\u2019:\n/__w/_temp/axiom-al2023-native-once/build/package/native/time_publication.c:43:2: warning: this \u2018if\u2019 clause does not guard... [-Wmisleading-indentation]\n   43 |  if(!s||!*s||(s[0]=='0'&&s[1]))return 0; uint64_t n=0;\n      |  ^~\n/__w/_temp/axiom-al2023-native-once/build/package/native/time_publication.c:43:42: note: ...this statement, but the latter is misleadingly indented as if it were guarded by the \u2018if\u2019\n   43 |  if(!s||!*s||(s[0]=='0'&&s[1]))return 0; uint64_t n=0;\n      |                                          ^~~~~~~~\n/__w/_temp/axiom-al2023-native-once/build/package/native/time_publication.c: In function \u2018axiom_time_capture_v2\u2019:\n/__w/_temp/axiom-al2023-native-once/build/package/native/time_publication.c:112:2: warning: this \u2018if\u2019 clause does not guard... [-Wmisleading-indentation]\n  112 |  if(!out)return -1;memset(out,0,sizeof(*out));out->held_fd=-1;out->time_authority=0;\n      |  ^~\n/__w/_temp/axiom-al2023-native-once/build/package/native/time_publication.c:112:20: note: ...this statement, but the latter is misleadingly indented as if it were guarded by the \u2018if\u2019\n  112 |  if(!out)return -1;memset(out,0,sizeof(*out));out->held_fd=-1;out->time_authority=0;\n      |                    ^~~~~~\n/__w/_temp/axiom-al2023-native-once/build/package/native/time_publication.c:114:2: warning: this \u2018if\u2019 clause does not guard... [-Wmisleading-indentation]\n  114 |  if(c->source_fd<0)return -1;int flags=fcntl(c->source_fd,F_GETFL);\n      |  ^~\n/__w/_temp/axiom-al2023-native-once/build/package/native/time_publication.c:114:30: note: ...this statement, but the latter is misleadingly indented as if it were guarded by the \u2018if\u2019\n  114 |  if(c->source_fd<0)return -1;int flags=fcntl(c->source_fd,F_GETFL);\n      |                              ^~~\n",
+          "truncated": false
+        },
+        "stdout": {
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "text": "",
+          "truncated": false
+        }
+      },
+      "phase": "host-reader-addon",
+      "result": {
+        "cleanup_confirmed": true,
+        "elapsed_seconds": 0.39836847500001227,
+        "returncode": 0,
+        "status": "success",
+        "stderr_bytes": 7142,
+        "stdout_bytes": 0
+      }
+    },
+    {
+      "argv": [
+        "/__w/_temp/axiom-al2023-native-once/build/joined/network_launcher",
+        "--",
+        "/usr/bin/gcc",
+        "-std=c11",
+        "-Wall",
+        "-Wextra",
+        "-I",
+        "/__w/_temp/axiom-al2023-native-once/build/package/native",
+        "-O2",
+        "-fPIE",
+        "-M",
+        "/__w/_temp/axiom-al2023-native-once/build/package/native/host_reader_launcher.c"
+      ],
+      "diagnostics": {
+        "stderr": {
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "text": "",
+          "truncated": false
+        },
+        "stdout": {
+          "bytes": 5388,
+          "sha256": "ec37cdf1ad87be7b80cba469f6209676649263d6e9509ab5ddb9a9457f3e3262",
+          "text": "host_reader_launcher.o: \\\n /__w/_temp/axiom-al2023-native-once/build/package/native/host_reader_launcher.c \\\n /usr/include/stdc-predef.h \\\n /__w/_temp/axiom-al2023-native-once/build/package/native/runtime_profile.h \\\n /usr/include/linux/audit.h /usr/include/linux/types.h \\\n /usr/include/asm/types.h /usr/include/asm-generic/types.h \\\n /usr/include/asm-generic/int-ll64.h /usr/include/asm/bitsperlong.h \\\n /usr/include/asm-generic/bitsperlong.h /usr/include/linux/posix_types.h \\\n /usr/include/linux/stddef.h /usr/include/asm/posix_types.h \\\n /usr/include/asm/posix_types_64.h /usr/include/asm-generic/posix_types.h \\\n /usr/include/linux/elf-em.h /usr/include/linux/filter.h \\\n /usr/include/linux/bpf_common.h /usr/include/linux/seccomp.h \\\n /usr/include/linux/sched.h /usr/include/asm/unistd.h \\\n /usr/include/asm/unistd_64.h /usr/include/sys/syscall.h \\\n /usr/include/bits/syscall.h /usr/include/sys/prctl.h \\\n /usr/include/features.h /usr/include/features-time64.h \\\n /usr/include/bits/wordsize.h /usr/include/bits/timesi",
+          "truncated": true
+        }
+      },
+      "phase": "host-reader-launcher-headers-0",
+      "result": {
+        "cleanup_confirmed": true,
+        "elapsed_seconds": 0.018667066000006116,
+        "returncode": 0,
+        "status": "success",
+        "stderr_bytes": 0,
+        "stdout_bytes": 5388
+      }
+    },
+    {
+      "argv": [
+        "/__w/_temp/axiom-al2023-native-once/build/joined/network_launcher",
+        "--",
+        "/usr/bin/gcc",
+        "-std=c11",
+        "-Wall",
+        "-Wextra",
+        "-I",
+        "/__w/_temp/axiom-al2023-native-once/build/package/native",
+        "-O2",
+        "-fPIE",
+        "-pie",
+        "/__w/_temp/axiom-al2023-native-once/build/package/native/host_reader_launcher.c",
+        "-o",
+        "/__w/_temp/axiom-al2023-native-once/build/package/outputs/host_reader_launcher"
+      ],
+      "diagnostics": {
+        "stderr": {
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "text": "",
+          "truncated": false
+        },
+        "stdout": {
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "text": "",
+          "truncated": false
+        }
+      },
+      "phase": "host-reader-launcher",
+      "result": {
+        "cleanup_confirmed": true,
+        "elapsed_seconds": 0.4710892969999918,
+        "returncode": 0,
+        "status": "success",
+        "stderr_bytes": 0,
+        "stdout_bytes": 0
+      }
+    },
+    {
+      "argv": [
+        "/__w/_temp/axiom-al2023-native-once/build/joined/network_launcher",
+        "--",
+        "/usr/bin/readelf",
+        "-h",
+        "/__w/_temp/axiom-al2023-native-once/build/package/outputs/rust/x86_64-unknown-linux-gnu/release/axiom-host-evaluation"
+      ],
+      "diagnostics": {
+        "stderr": {
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "text": "",
+          "truncated": false
+        },
+        "stdout": {
+          "bytes": 981,
+          "sha256": "9d37b69d00b0580489aee549347cb52ca4711879a0c1943fbc4a606658178991",
+          "text": "ELF Header:\n  Magic:   7f 45 4c 46 02 01 01 00 00 00 00 00 00 00 00 00 \n  Class:                             ELF64\n  Data:                              2's complement, little endian\n  Version:                           1 (current)\n  OS/ABI:                            UNIX - System V\n  ABI Version:                       0\n  Type:                              DYN (Position-Independent Executable file)\n  Machine:                           Advanced Micro Devices X86-64\n  Version:                           0x1\n  Entry point address:               0x2e710\n  Start of program headers:          64 (bytes into file)\n  Start of section headers:          927936 (bytes into file)\n  Flags:                             0x0\n  Size of this header:               64 (bytes)\n  Size of program headers:           56 (bytes)\n  Number of program headers:         12\n  Size of section headers:           64 (bytes)\n  Number of section headers:         34\n  Section header string table index: 33\n",
+          "truncated": false
+        }
+      },
+      "phase": "host-evaluation-pkg-elf",
+      "result": {
+        "cleanup_confirmed": true,
+        "elapsed_seconds": 0.1044104179999863,
+        "returncode": 0,
+        "status": "success",
+        "stderr_bytes": 0,
+        "stdout_bytes": 981
+      }
+    },
+    {
+      "argv": [
+        "/__w/_temp/axiom-al2023-native-once/build/joined/network_launcher",
+        "--",
+        "/usr/bin/readelf",
+        "-d",
+        "--wide",
+        "/__w/_temp/axiom-al2023-native-once/build/package/outputs/rust/x86_64-unknown-linux-gnu/release/axiom-host-evaluation"
+      ],
+      "diagnostics": {
+        "stderr": {
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "text": "",
+          "truncated": false
+        },
+        "stdout": {
+          "bytes": 1598,
+          "sha256": "8406d61b2e9de8818f8fda777e69fedea2677f09f1a8d8b9540ec741c8da53a2",
+          "text": "\nDynamic section at offset 0xe14d0 contains 29 entries:\n  Tag        Type                         Name/Value\n 0x0000000000000001 (NEEDED)             Shared library: [libgcc_s.so.1]\n 0x0000000000000001 (NEEDED)             Shared library: [libm.so.6]\n 0x0000000000000001 (NEEDED)             Shared library: [libc.so.6]\n 0x000000000000001e (FLAGS)              BIND_NOW\n 0x000000006ffffffb (FLAGS_1)            Flags: NOW PIE\n 0x0000000000000015 (DEBUG)              0x0\n 0x0000000000000007 (RELA)               0x16f0\n 0x0000000000000008 (RELASZ)             33024 (bytes)\n 0x0000000000000009 (RELAENT)            24 (bytes)\n 0x000000006ffffff9 (RELACOUNT)          1273\n 0x0000000000000017 (JMPREL)             0x97f0\n 0x0000000000000002 (PLTRELSZ)           528 (bytes)\n 0x0000000000000003 (PLTGOT)             0xe3a08\n 0x0000000000000014 (PLTREL)             RELA\n 0x0000000000000006 (SYMTAB)             0x340\n 0x000000000000000b (SYMENT)             24 (bytes)\n 0x0000000000000005 (STRTAB)             0x10c4\n 0x000000",
+          "truncated": true
+        }
+      },
+      "phase": "host-evaluation-pkg-dynamic",
+      "result": {
+        "cleanup_confirmed": true,
+        "elapsed_seconds": 0.004569990000021562,
+        "returncode": 0,
+        "status": "success",
+        "stderr_bytes": 0,
+        "stdout_bytes": 1598
+      }
+    },
+    {
+      "argv": [
+        "/__w/_temp/axiom-al2023-native-once/build/joined/network_launcher",
+        "--",
+        "/usr/bin/objdump",
+        "-p",
+        "/__w/_temp/axiom-al2023-native-once/build/package/outputs/rust/x86_64-unknown-linux-gnu/release/axiom-host-evaluation"
+      ],
+      "diagnostics": {
+        "stderr": {
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "text": "",
+          "truncated": false
+        },
+        "stdout": {
+          "bytes": 4146,
+          "sha256": "07e38d17f9f1eead1264300a9c9b1f5648946344802a9fcec6341ea5ff0da42c",
+          "text": "\n/__w/_temp/axiom-al2023-native-once/build/package/outputs/rust/x86_64-unknown-linux-gnu/release/axiom-host-evaluation:     file format elf64-x86-64\n\nProgram Header:\n    PHDR off    0x0000000000000040 vaddr 0x0000000000000040 paddr 0x0000000000000040 align 2**3\n         filesz 0x00000000000002a0 memsz 0x00000000000002a0 flags r--\n  INTERP off    0x00000000000002e0 vaddr 0x00000000000002e0 paddr 0x00000000000002e0 align 2**0\n         filesz 0x000000000000001c memsz 0x000000000000001c flags r--\n    LOAD off    0x0000000000000000 vaddr 0x0000000000000000 paddr 0x0000000000000000 align 2**12\n         filesz 0x000000000002d704 memsz 0x000000000002d704 flags r--\n    LOAD off    0x000000000002d710 vaddr 0x000000000002e710 paddr 0x000000000002e710 align 2**12\n         filesz 0x00000000000ad7e0 memsz 0x00000000000ad7e0 flags r-x\n    LOAD off    0x00000000000daef0 vaddr 0x00000000000dcef0 paddr 0x00000000000dcef0 align 2**12\n         filesz 0x0000000000006be0 memsz 0x0000000000007110 flags rw-\n    LOAD off    0x0000000",
+          "truncated": true
+        }
+      },
+      "phase": "host-evaluation-pkg-linkage",
+      "result": {
+        "cleanup_confirmed": true,
+        "elapsed_seconds": 0.10527193300001159,
+        "returncode": 0,
+        "status": "success",
+        "stderr_bytes": 0,
+        "stdout_bytes": 4146
+      }
+    },
+    {
+      "argv": [
+        "/__w/_temp/axiom-al2023-native-once/build/joined/network_launcher",
+        "--",
+        "/usr/bin/readelf",
+        "-l",
+        "--wide",
+        "/__w/_temp/axiom-al2023-native-once/build/package/outputs/rust/x86_64-unknown-linux-gnu/release/axiom-host-evaluation"
+      ],
+      "diagnostics": {
+        "stderr": {
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "text": "",
+          "truncated": false
+        },
+        "stdout": {
+          "bytes": 2041,
+          "sha256": "6af149058f7bf270c56e9ec6568e67613cf22c312e7df4e77934c9351019530f",
+          "text": "\nElf file type is DYN (Position-Independent Executable file)\nEntry point 0x2e710\nThere are 12 program headers, starting at offset 64\n\nProgram Headers:\n  Type           Offset   VirtAddr           PhysAddr           FileSiz  MemSiz   Flg Align\n  PHDR           0x000040 0x0000000000000040 0x0000000000000040 0x0002a0 0x0002a0 R   0x8\n  INTERP         0x0002e0 0x00000000000002e0 0x00000000000002e0 0x00001c 0x00001c R   0x1\n      [Requesting program interpreter: /lib64/ld-linux-x86-64.so.2]\n  LOAD           0x000000 0x0000000000000000 0x0000000000000000 0x02d704 0x02d704 R   0x1000\n  LOAD           0x02d710 0x000000000002e710 0x000000000002e710 0x0ad7e0 0x0ad7e0 R E 0x1000\n  LOAD           0x0daef0 0x00000000000dcef0 0x00000000000dcef0 0x006be0 0x007110 RW  0x1000\n  LOAD           0x0e1ad0 0x00000000000e4ad0 0x00000000000e4ad0 0x000a90 0x000b80 RW  0x1000\n  TLS            0x0daef0 0x00000000000dcef0 0x00000000000dcef0 0x000080 0x0000d8 R   0x8\n  DYNAMIC        0x0e14d0 0x00000000000e34d0 0x00000000000e34d0 0x0001d",
+          "truncated": true
+        }
+      },
+      "phase": "host-evaluation-pkg-program",
+      "result": {
+        "cleanup_confirmed": true,
+        "elapsed_seconds": 0.10440514000001144,
+        "returncode": 0,
+        "status": "success",
+        "stderr_bytes": 0,
+        "stdout_bytes": 2041
+      }
+    },
+    {
+      "argv": [
+        "/__w/_temp/axiom-al2023-native-once/build/joined/network_launcher",
+        "--",
+        "/usr/bin/readelf",
+        "-h",
+        "/__w/_temp/axiom-al2023-native-once/build/package/outputs/host_reader.node"
+      ],
+      "diagnostics": {
+        "stderr": {
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "text": "",
+          "truncated": false
+        },
+        "stdout": {
+          "bytes": 958,
+          "sha256": "831c01b571fc5eb6753151d39b2c191378ce99799cebcb25d333cc4bf65a102d",
+          "text": "ELF Header:\n  Magic:   7f 45 4c 46 02 01 01 00 00 00 00 00 00 00 00 00 \n  Class:                             ELF64\n  Data:                              2's complement, little endian\n  Version:                           1 (current)\n  OS/ABI:                            UNIX - System V\n  ABI Version:                       0\n  Type:                              DYN (Shared object file)\n  Machine:                           Advanced Micro Devices X86-64\n  Version:                           0x1\n  Entry point address:               0x0\n  Start of program headers:          64 (bytes into file)\n  Start of section headers:          48800 (bytes into file)\n  Flags:                             0x0\n  Size of this header:               64 (bytes)\n  Size of program headers:           56 (bytes)\n  Number of program headers:         11\n  Size of section headers:           64 (bytes)\n  Number of section headers:         29\n  Section header string table index: 28\n",
+          "truncated": false
+        }
+      },
+      "phase": "host-reader-addon-pkg-elf",
+      "result": {
+        "cleanup_confirmed": true,
+        "elapsed_seconds": 0.004790664000012157,
+        "returncode": 0,
+        "status": "success",
+        "stderr_bytes": 0,
+        "stdout_bytes": 958
+      }
+    },
+    {
+      "argv": [
+        "/__w/_temp/axiom-al2023-native-once/build/joined/network_launcher",
+        "--",
+        "/usr/bin/readelf",
+        "-d",
+        "--wide",
+        "/__w/_temp/axiom-al2023-native-once/build/package/outputs/host_reader.node"
+      ],
+      "diagnostics": {
+        "stderr": {
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "text": "",
+          "truncated": false
+        },
+        "stdout": {
+          "bytes": 1294,
+          "sha256": "caa8cd7b837b7f8cf04ed52241b0039790b43582a9f7529289b9ad8632788f63",
+          "text": "\nDynamic section at offset 0x9e08 contains 24 entries:\n  Tag        Type                         Name/Value\n 0x0000000000000001 (NEEDED)             Shared library: [libc.so.6]\n 0x000000000000000c (INIT)               0x2000\n 0x000000000000000d (FINI)               0x7d30\n 0x0000000000000019 (INIT_ARRAY)         0xadf0\n 0x000000000000001b (INIT_ARRAYSZ)       8 (bytes)\n 0x000000000000001a (FINI_ARRAY)         0xadf8\n 0x000000000000001c (FINI_ARRAYSZ)       8 (bytes)\n 0x000000006ffffef5 (GNU_HASH)           0x300\n 0x0000000000000005 (STRTAB)             0xc08\n 0x0000000000000006 (SYMTAB)             0x368\n 0x000000000000000a (STRSZ)              1603 (bytes)\n 0x000000000000000b (SYMENT)             24 (bytes)\n 0x0000000000000003 (PLTGOT)             0xafe8\n 0x0000000000000002 (PLTRELSZ)           1872 (bytes)\n 0x0000000000000014 (PLTREL)             RELA\n 0x0000000000000017 (JMPREL)             0x1450\n 0x0000000000000007 (RELA)               0x13a8\n 0x0000000000000008 (RELASZ)             168 (bytes)\n 0x000000",
+          "truncated": true
+        }
+      },
+      "phase": "host-reader-addon-pkg-dynamic",
+      "result": {
+        "cleanup_confirmed": true,
+        "elapsed_seconds": 0.004223604999992858,
+        "returncode": 0,
+        "status": "success",
+        "stderr_bytes": 0,
+        "stdout_bytes": 1294
+      }
+    },
+    {
+      "argv": [
+        "/__w/_temp/axiom-al2023-native-once/build/joined/network_launcher",
+        "--",
+        "/usr/bin/nm",
+        "--extern-only",
+        "--defined-only",
+        "/__w/_temp/axiom-al2023-native-once/build/package/outputs/host_reader.node"
+      ],
+      "diagnostics": {
+        "stderr": {
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "text": "",
+          "truncated": false
+        },
+        "stdout": {
+          "bytes": 719,
+          "sha256": "b2db2e5ac15023c90d1f7d4682b15592d6abd70914cc7ce911e1d36dc126bb6f",
+          "text": "0000000000007c60 T axiom_time_capture_current\n0000000000007d00 T axiom_time_capture_release\n0000000000007970 T axiom_time_capture_v2\n0000000000005520 T axiom_time_parent_create_private\n0000000000005d90 T axiom_time_parent_original_current\n0000000000005ad0 T axiom_time_parent_pin_original\n0000000000005e60 T axiom_time_parent_unpin_original\n00000000000074e0 T axiom_time_publish_or_die\n0000000000006a70 T axiom_worker_capture_decode\n0000000000006880 T axiom_worker_capture_encode\n0000000000006580 T axiom_worker_context_decode\n0000000000006440 T axiom_worker_context_encode\n0000000000006340 T axiom_worker_record_identity\n0000000000002800 T napi_register_module_v1\n00000000000027f0 T node_api_module_get_api_version_v1\n",
+          "truncated": false
+        }
+      },
+      "phase": "host-reader-addon-pkg-symbols",
+      "result": {
+        "cleanup_confirmed": true,
+        "elapsed_seconds": 0.10282313000001864,
+        "returncode": 0,
+        "status": "success",
+        "stderr_bytes": 0,
+        "stdout_bytes": 719
+      }
+    },
+    {
+      "argv": [
+        "/__w/_temp/axiom-al2023-native-once/build/joined/network_launcher",
+        "--",
+        "/usr/bin/nm",
+        "--dynamic",
+        "--undefined-only",
+        "/__w/_temp/axiom-al2023-native-once/build/package/outputs/host_reader.node"
+      ],
+      "diagnostics": {
+        "stderr": {
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "text": "",
+          "truncated": false
+        },
+        "stdout": {
+          "bytes": 3036,
+          "sha256": "a86fa7830f5fbc794ccb8b9ba5196870bb2b365d014e2461c3ca558820d2f058",
+          "text": "                 w _ITM_deregisterTMCloneTable\n                 w _ITM_registerTMCloneTable\n                 w __cxa_finalize@GLIBC_2.2.5\n                 U __errno_location@GLIBC_2.2.5\n                 w __gmon_start__\n                 U _exit@GLIBC_2.2.5\n                 U calloc@GLIBC_2.2.5\n                 U clock_gettime@GLIBC_2.17\n                 U close@GLIBC_2.2.5\n                 U eventfd@GLIBC_2.7\n                 U fchmod@GLIBC_2.2.5\n                 U fchown@GLIBC_2.2.5\n                 U fcntl@GLIBC_2.2.5\n                 U fgetxattr@GLIBC_2.3\n                 U free@GLIBC_2.2.5\n                 U fstat@GLIBC_2.33\n                 U fstatat@GLIBC_2.33\n                 U fsync@GLIBC_2.2.5\n                 U getgid@GLIBC_2.2.5\n                 U getuid@GLIBC_2.2.5\n                 U memchr@GLIBC_2.2.5\n                 U memcmp@GLIBC_2.2.5\n                 U memcpy@GLIBC_2.14\n                 U nanosleep@GLIBC_2.2.5\n                 U napi_add_finalizer\n                 U napi_check_object_type_ta",
+          "truncated": true
+        }
+      },
+      "phase": "host-reader-imports",
+      "result": {
+        "cleanup_confirmed": true,
+        "elapsed_seconds": 0.002849539999999706,
+        "returncode": 0,
+        "status": "success",
+        "stderr_bytes": 0,
+        "stdout_bytes": 3036
+      }
+    },
+    {
+      "argv": [
+        "/__w/_temp/axiom-al2023-native-once/build/joined/network_launcher",
+        "--",
+        "/usr/bin/objdump",
+        "-p",
+        "/__w/_temp/axiom-al2023-native-once/build/package/outputs/host_reader.node"
+      ],
+      "diagnostics": {
+        "stderr": {
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "text": "",
+          "truncated": false
+        },
+        "stdout": {
+          "bytes": 3282,
+          "sha256": "0a4576900fe4100dfa75645e5c76850512b7fb976ab1d428016bdf88b5ccdd79",
+          "text": "\n/__w/_temp/axiom-al2023-native-once/build/package/outputs/host_reader.node:     file format elf64-x86-64\n\nProgram Header:\n    LOAD off    0x0000000000000000 vaddr 0x0000000000000000 paddr 0x0000000000000000 align 2**12\n         filesz 0x0000000000001ba0 memsz 0x0000000000001ba0 flags r--\n    LOAD off    0x0000000000002000 vaddr 0x0000000000002000 paddr 0x0000000000002000 align 2**12\n         filesz 0x0000000000005d3d memsz 0x0000000000005d3d flags r-x\n    LOAD off    0x0000000000008000 vaddr 0x0000000000008000 paddr 0x0000000000008000 align 2**12\n         filesz 0x00000000000010b4 memsz 0x00000000000010b4 flags r--\n    LOAD off    0x0000000000009df0 vaddr 0x000000000000adf0 paddr 0x000000000000adf0 align 2**12\n         filesz 0x0000000000000480 memsz 0x0000000000000488 flags rw-\n DYNAMIC off    0x0000000000009e08 vaddr 0x000000000000ae08 paddr 0x000000000000ae08 align 2**3\n         filesz 0x00000000000001c0 memsz 0x00000000000001c0 flags rw-\n    NOTE off    0x00000000000002a8 vaddr 0x00000000000002a8 paddr 0",
+          "truncated": true
+        }
+      },
+      "phase": "host-reader-addon-pkg-linkage",
+      "result": {
+        "cleanup_confirmed": true,
+        "elapsed_seconds": 0.0056863030000045,
+        "returncode": 0,
+        "status": "success",
+        "stderr_bytes": 0,
+        "stdout_bytes": 3282
+      }
+    },
+    {
+      "argv": [
+        "/__w/_temp/axiom-al2023-native-once/build/joined/network_launcher",
+        "--",
+        "/usr/bin/readelf",
+        "-l",
+        "--wide",
+        "/__w/_temp/axiom-al2023-native-once/build/package/outputs/host_reader.node"
+      ],
+      "diagnostics": {
+        "stderr": {
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "text": "",
+          "truncated": false
+        },
+        "stdout": {
+          "bytes": 1760,
+          "sha256": "4a64c1a6ebcda477c888a95e8fe4e0c0b526a492303226e056a536e5bee0e013",
+          "text": "\nElf file type is DYN (Shared object file)\nEntry point 0x0\nThere are 11 program headers, starting at offset 64\n\nProgram Headers:\n  Type           Offset   VirtAddr           PhysAddr           FileSiz  MemSiz   Flg Align\n  LOAD           0x000000 0x0000000000000000 0x0000000000000000 0x001ba0 0x001ba0 R   0x1000\n  LOAD           0x002000 0x0000000000002000 0x0000000000002000 0x005d3d 0x005d3d R E 0x1000\n  LOAD           0x008000 0x0000000000008000 0x0000000000008000 0x0010b4 0x0010b4 R   0x1000\n  LOAD           0x009df0 0x000000000000adf0 0x000000000000adf0 0x000480 0x000488 RW  0x1000\n  DYNAMIC        0x009e08 0x000000000000ae08 0x000000000000ae08 0x0001c0 0x0001c0 RW  0x8\n  NOTE           0x0002a8 0x00000000000002a8 0x00000000000002a8 0x000030 0x000030 R   0x8\n  NOTE           0x0002d8 0x00000000000002d8 0x00000000000002d8 0x000024 0x000024 R   0x4\n  GNU_PROPERTY   0x0002a8 0x00000000000002a8 0x00000000000002a8 0x000030 0x000030 R   0x8\n  GNU_EH_FRAME   0x008330 0x0000000000008330 0x0000000000008330 0x0001b",
+          "truncated": true
+        }
+      },
+      "phase": "host-reader-addon-pkg-program",
+      "result": {
+        "cleanup_confirmed": true,
+        "elapsed_seconds": 0.0058255329999781225,
+        "returncode": 0,
+        "status": "success",
+        "stderr_bytes": 0,
+        "stdout_bytes": 1760
+      }
+    },
+    {
+      "argv": [
+        "/__w/_temp/axiom-al2023-native-once/build/joined/network_launcher",
+        "--",
+        "/usr/bin/readelf",
+        "-h",
+        "/__w/_temp/axiom-al2023-native-once/build/package/outputs/host_reader_launcher"
+      ],
+      "diagnostics": {
+        "stderr": {
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "text": "",
+          "truncated": false
+        },
+        "stdout": {
+          "bytes": 979,
+          "sha256": "08fa8db7b6949081933e830c574e1c888429083436930869cfb5dc0190aa7f49",
+          "text": "ELF Header:\n  Magic:   7f 45 4c 46 02 01 01 00 00 00 00 00 00 00 00 00 \n  Class:                             ELF64\n  Data:                              2's complement, little endian\n  Version:                           1 (current)\n  OS/ABI:                            UNIX - System V\n  ABI Version:                       0\n  Type:                              DYN (Position-Independent Executable file)\n  Machine:                           Advanced Micro Devices X86-64\n  Version:                           0x1\n  Entry point address:               0x1ca0\n  Start of program headers:          64 (bytes into file)\n  Start of section headers:          19536 (bytes into file)\n  Flags:                             0x0\n  Size of this header:               64 (bytes)\n  Size of program headers:           56 (bytes)\n  Number of program headers:         13\n  Size of section headers:           64 (bytes)\n  Number of section headers:         33\n  Section header string table index: 32\n",
+          "truncated": false
+        }
+      },
+      "phase": "host-reader-launcher-pkg-elf",
+      "result": {
+        "cleanup_confirmed": true,
+        "elapsed_seconds": 0.10449775899999736,
+        "returncode": 0,
+        "status": "success",
+        "stderr_bytes": 0,
+        "stdout_bytes": 979
+      }
+    },
+    {
+      "argv": [
+        "/__w/_temp/axiom-al2023-native-once/build/joined/network_launcher",
+        "--",
+        "/usr/bin/readelf",
+        "-d",
+        "--wide",
+        "/__w/_temp/axiom-al2023-native-once/build/package/outputs/host_reader_launcher"
+      ],
+      "diagnostics": {
+        "stderr": {
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "text": "",
+          "truncated": false
+        },
+        "stdout": {
+          "bytes": 1385,
+          "sha256": "5b932e5207a1171393075067d28facbc2ff4f213b49649788013d1e8e10c64c2",
+          "text": "\nDynamic section at offset 0x3de0 contains 26 entries:\n  Tag        Type                         Name/Value\n 0x0000000000000001 (NEEDED)             Shared library: [libc.so.6]\n 0x000000000000000c (INIT)               0x1000\n 0x000000000000000d (FINI)               0x1da0\n 0x0000000000000019 (INIT_ARRAY)         0x3dc8\n 0x000000000000001b (INIT_ARRAYSZ)       8 (bytes)\n 0x000000000000001a (FINI_ARRAY)         0x3dd0\n 0x000000000000001c (FINI_ARRAYSZ)       8 (bytes)\n 0x000000006ffffef5 (GNU_HASH)           0x3c0\n 0x0000000000000005 (STRTAB)             0x5e0\n 0x0000000000000006 (SYMTAB)             0x3e8\n 0x000000000000000a (STRSZ)              246 (bytes)\n 0x000000000000000b (SYMENT)             24 (bytes)\n 0x0000000000000015 (DEBUG)              0x0\n 0x0000000000000003 (PLTGOT)             0x3fe8\n 0x0000000000000002 (PLTRELSZ)           360 (bytes)\n 0x0000000000000014 (PLTREL)             RELA\n 0x0000000000000017 (JMPREL)             0x818\n 0x0000000000000007 (RELA)               0x740\n 0x0000000000000008 (",
+          "truncated": true
+        }
+      },
+      "phase": "host-reader-launcher-pkg-dynamic",
+      "result": {
+        "cleanup_confirmed": true,
+        "elapsed_seconds": 0.10447952199999122,
+        "returncode": 0,
+        "status": "success",
+        "stderr_bytes": 0,
+        "stdout_bytes": 1385
+      }
+    },
+    {
+      "argv": [
+        "/__w/_temp/axiom-al2023-native-once/build/joined/network_launcher",
+        "--",
+        "/usr/bin/nm",
+        "--extern-only",
+        "--defined-only",
+        "/__w/_temp/axiom-al2023-native-once/build/package/outputs/host_reader_launcher"
+      ],
+      "diagnostics": {
+        "stderr": {
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "text": "",
+          "truncated": false
+        },
+        "stdout": {
+          "bytes": 378,
+          "sha256": "0c245c17dbfeee1d5c674cf5aec5c73471b98125df84dcb347dcce9dbd9f3d25",
+          "text": "0000000000002000 R _IO_stdin_used\n0000000000004080 D __TMC_END__\n000000000000407c B __bss_start\n0000000000004078 D __data_start\n0000000000003dd8 D __dso_handle\n000000000000407c D _edata\n0000000000004090 B _end\n0000000000001da0 T _fini\n0000000000001000 T _init\n0000000000001ca0 T _start\n0000000000004078 W data_start\n0000000000001120 T main\n0000000000004080 B stdout@GLIBC_2.2.5\n",
+          "truncated": false
+        }
+      },
+      "phase": "host-reader-launcher-pkg-symbols",
+      "result": {
+        "cleanup_confirmed": true,
+        "elapsed_seconds": 0.10331395000000043,
+        "returncode": 0,
+        "status": "success",
+        "stderr_bytes": 0,
+        "stdout_bytes": 378
+      }
+    },
+    {
+      "argv": [
+        "/__w/_temp/axiom-al2023-native-once/build/joined/network_launcher",
+        "--",
+        "/usr/bin/objdump",
+        "-p",
+        "/__w/_temp/axiom-al2023-native-once/build/package/outputs/host_reader_launcher"
+      ],
+      "diagnostics": {
+        "stderr": {
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "text": "",
+          "truncated": false
+        },
+        "stdout": {
+          "bytes": 3502,
+          "sha256": "6788c50c05e7337898e777d5172e043743f4fafc29c3a77b6bb7235a18141f12",
+          "text": "\n/__w/_temp/axiom-al2023-native-once/build/package/outputs/host_reader_launcher:     file format elf64-x86-64\n\nProgram Header:\n    PHDR off    0x0000000000000040 vaddr 0x0000000000000040 paddr 0x0000000000000040 align 2**3\n         filesz 0x00000000000002d8 memsz 0x00000000000002d8 flags r--\n  INTERP off    0x0000000000000318 vaddr 0x0000000000000318 paddr 0x0000000000000318 align 2**0\n         filesz 0x000000000000001c memsz 0x000000000000001c flags r--\n    LOAD off    0x0000000000000000 vaddr 0x0000000000000000 paddr 0x0000000000000000 align 2**12\n         filesz 0x0000000000000980 memsz 0x0000000000000980 flags r--\n    LOAD off    0x0000000000001000 vaddr 0x0000000000001000 paddr 0x0000000000001000 align 2**12\n         filesz 0x0000000000000dad memsz 0x0000000000000dad flags r-x\n    LOAD off    0x0000000000002000 vaddr 0x0000000000002000 paddr 0x0000000000002000 align 2**12\n         filesz 0x0000000000000e94 memsz 0x0000000000000e94 flags r--\n    LOAD off    0x0000000000003dc8 vaddr 0x0000000000003dc8 padd",
+          "truncated": true
+        }
+      },
+      "phase": "host-reader-launcher-pkg-linkage",
+      "result": {
+        "cleanup_confirmed": true,
+        "elapsed_seconds": 0.006995005999982595,
+        "returncode": 0,
+        "status": "success",
+        "stderr_bytes": 0,
+        "stdout_bytes": 3502
+      }
+    },
+    {
+      "argv": [
+        "/__w/_temp/axiom-al2023-native-once/build/joined/network_launcher",
+        "--",
+        "/usr/bin/readelf",
+        "-l",
+        "--wide",
+        "/__w/_temp/axiom-al2023-native-once/build/package/outputs/host_reader_launcher"
+      ],
+      "diagnostics": {
+        "stderr": {
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "text": "",
+          "truncated": false
+        },
+        "stdout": {
+          "bytes": 2101,
+          "sha256": "d73ab239cd093a76eb88ad4571c9c905697bec0f71cbf32278b8459178e5dc58",
+          "text": "\nElf file type is DYN (Position-Independent Executable file)\nEntry point 0x1ca0\nThere are 13 program headers, starting at offset 64\n\nProgram Headers:\n  Type           Offset   VirtAddr           PhysAddr           FileSiz  MemSiz   Flg Align\n  PHDR           0x000040 0x0000000000000040 0x0000000000000040 0x0002d8 0x0002d8 R   0x8\n  INTERP         0x000318 0x0000000000000318 0x0000000000000318 0x00001c 0x00001c R   0x1\n      [Requesting program interpreter: /lib64/ld-linux-x86-64.so.2]\n  LOAD           0x000000 0x0000000000000000 0x0000000000000000 0x000980 0x000980 R   0x1000\n  LOAD           0x001000 0x0000000000001000 0x0000000000001000 0x000dad 0x000dad R E 0x1000\n  LOAD           0x002000 0x0000000000002000 0x0000000000002000 0x000e94 0x000e94 R   0x1000\n  LOAD           0x003dc8 0x0000000000003dc8 0x0000000000003dc8 0x0002b4 0x0002c8 RW  0x1000\n  DYNAMIC        0x003de0 0x0000000000003de0 0x0000000000003de0 0x0001e0 0x0001e0 RW  0x8\n  NOTE           0x000338 0x0000000000000338 0x0000000000000338 0x000040",
+          "truncated": true
+        }
+      },
+      "phase": "host-reader-launcher-pkg-program",
+      "result": {
+        "cleanup_confirmed": true,
+        "elapsed_seconds": 0.10452934299999583,
+        "returncode": 0,
+        "status": "success",
+        "stderr_bytes": 0,
+        "stdout_bytes": 2101
+      }
+    },
+    {
+      "argv": [
+        "/__w/_temp/axiom-al2023-native-once/build/joined/network_launcher",
+        "--",
+        "/usr/bin/readelf",
+        "-h",
+        "/__w/_temp/axiom-al2023-native-once/build/joined/outputs/time_worker"
+      ],
+      "diagnostics": {
+        "stderr": {
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "text": "",
+          "truncated": false
+        },
+        "stdout": {
+          "bytes": 979,
+          "sha256": "26ab8a7f31bf7cfd032be1c4ef51e376922dd5e2758484c9b13c7230902ed866",
+          "text": "ELF Header:\n  Magic:   7f 45 4c 46 02 01 01 00 00 00 00 00 00 00 00 00 \n  Class:                             ELF64\n  Data:                              2's complement, little endian\n  Version:                           1 (current)\n  OS/ABI:                            UNIX - System V\n  ABI Version:                       0\n  Type:                              DYN (Position-Independent Executable file)\n  Machine:                           Advanced Micro Devices X86-64\n  Version:                           0x1\n  Entry point address:               0x1370\n  Start of program headers:          64 (bytes into file)\n  Start of section headers:          24968 (bytes into file)\n  Flags:                             0x0\n  Size of this header:               64 (bytes)\n  Size of program headers:           56 (bytes)\n  Number of program headers:         13\n  Size of section headers:           64 (bytes)\n  Number of section headers:         33\n  Section header string table index: 32\n",
+          "truncated": false
+        }
+      },
+      "phase": "worker-pkg-elf",
+      "result": {
+        "cleanup_confirmed": true,
+        "elapsed_seconds": 0.10458844300001147,
+        "returncode": 0,
+        "status": "success",
+        "stderr_bytes": 0,
+        "stdout_bytes": 979
+      }
+    },
+    {
+      "argv": [
+        "/__w/_temp/axiom-al2023-native-once/build/joined/network_launcher",
+        "--",
+        "/usr/bin/readelf",
+        "-d",
+        "--wide",
+        "/__w/_temp/axiom-al2023-native-once/build/joined/outputs/time_worker"
+      ],
+      "diagnostics": {
+        "stderr": {
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "text": "",
+          "truncated": false
+        },
+        "stdout": {
+          "bytes": 1385,
+          "sha256": "57dfd04c3831ad5c1a3f05ae26da2174306fe76c5ece2652a6894bdc65f7dcf3",
+          "text": "\nDynamic section at offset 0x4de0 contains 26 entries:\n  Tag        Type                         Name/Value\n 0x0000000000000001 (NEEDED)             Shared library: [libc.so.6]\n 0x000000000000000c (INIT)               0x1000\n 0x000000000000000d (FINI)               0x3370\n 0x0000000000000019 (INIT_ARRAY)         0x5dc8\n 0x000000000000001b (INIT_ARRAYSZ)       8 (bytes)\n 0x000000000000001a (FINI_ARRAY)         0x5dd0\n 0x000000000000001c (FINI_ARRAYSZ)       8 (bytes)\n 0x000000006ffffef5 (GNU_HASH)           0x3c0\n 0x0000000000000005 (STRTAB)             0x698\n 0x0000000000000006 (SYMTAB)             0x3e0\n 0x000000000000000a (STRSZ)              362 (bytes)\n 0x000000000000000b (SYMENT)             24 (bytes)\n 0x0000000000000015 (DEBUG)              0x0\n 0x0000000000000003 (PLTGOT)             0x5fe8\n 0x0000000000000002 (PLTRELSZ)           576 (bytes)\n 0x0000000000000014 (PLTREL)             RELA\n 0x0000000000000017 (JMPREL)             0x980\n 0x0000000000000007 (RELA)               0x8c0\n 0x0000000000000008 (",
+          "truncated": true
+        }
+      },
+      "phase": "worker-pkg-dynamic",
+      "result": {
+        "cleanup_confirmed": true,
+        "elapsed_seconds": 0.10444885999999087,
+        "returncode": 0,
+        "status": "success",
+        "stderr_bytes": 0,
+        "stdout_bytes": 1385
+      }
+    },
+    {
+      "argv": [
+        "/__w/_temp/axiom-al2023-native-once/build/joined/network_launcher",
+        "--",
+        "/usr/bin/nm",
+        "--extern-only",
+        "--defined-only",
+        "/__w/_temp/axiom-al2023-native-once/build/joined/outputs/time_worker"
+      ],
+      "diagnostics": {
+        "stderr": {
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "text": "",
+          "truncated": false
+        },
+        "stdout": {
+          "bytes": 754,
+          "sha256": "e21db3e6ccdab2c7a9f89e3ac123d318e11ec62996f0dba46ba39d3b1b148240",
+          "text": "0000000000004000 R _IO_stdin_used\n00000000000060c8 D __TMC_END__\n00000000000060c4 B __bss_start\n00000000000060c0 D __data_start\n0000000000005dd8 D __dso_handle\n00000000000060c4 D _edata\n00000000000060c8 B _end\n0000000000003370 T _fini\n0000000000001000 T _init\n0000000000001370 T _start\n00000000000032a0 T axiom_time_capture_current\n0000000000003340 T axiom_time_capture_release\n0000000000002fb0 T axiom_time_capture_v2\n0000000000002b20 T axiom_time_publish_or_die\n00000000000020b0 T axiom_worker_capture_decode\n0000000000001ec0 T axiom_worker_capture_encode\n0000000000001bc0 T axiom_worker_context_decode\n0000000000001a80 T axiom_worker_context_encode\n0000000000001980 T axiom_worker_record_identity\n00000000000060c0 W data_start\n00000000000011b0 T main\n",
+          "truncated": false
+        }
+      },
+      "phase": "worker-pkg-symbols",
+      "result": {
+        "cleanup_confirmed": true,
+        "elapsed_seconds": 0.002604848999993692,
+        "returncode": 0,
+        "status": "success",
+        "stderr_bytes": 0,
+        "stdout_bytes": 754
+      }
+    },
+    {
+      "argv": [
+        "/__w/_temp/axiom-al2023-native-once/build/joined/network_launcher",
+        "--",
+        "/usr/bin/objdump",
+        "-p",
+        "/__w/_temp/axiom-al2023-native-once/build/joined/outputs/time_worker"
+      ],
+      "diagnostics": {
+        "stderr": {
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "text": "",
+          "truncated": false
+        },
+        "stdout": {
+          "bytes": 3626,
+          "sha256": "51d06a5afe6a055b5ae28017e57a1246b84188e9315e09a837595747e7753ec7",
+          "text": "\n/__w/_temp/axiom-al2023-native-once/build/joined/outputs/time_worker:     file format elf64-x86-64\n\nProgram Header:\n    PHDR off    0x0000000000000040 vaddr 0x0000000000000040 paddr 0x0000000000000040 align 2**3\n         filesz 0x00000000000002d8 memsz 0x00000000000002d8 flags r--\n  INTERP off    0x0000000000000318 vaddr 0x0000000000000318 paddr 0x0000000000000318 align 2**0\n         filesz 0x000000000000001c memsz 0x000000000000001c flags r--\n    LOAD off    0x0000000000000000 vaddr 0x0000000000000000 paddr 0x0000000000000000 align 2**12\n         filesz 0x0000000000000bc0 memsz 0x0000000000000bc0 flags r--\n    LOAD off    0x0000000000001000 vaddr 0x0000000000001000 paddr 0x0000000000001000 align 2**12\n         filesz 0x000000000000237d memsz 0x000000000000237d flags r-x\n    LOAD off    0x0000000000004000 vaddr 0x0000000000004000 paddr 0x0000000000004000 align 2**12\n         filesz 0x000000000000077c memsz 0x000000000000077c flags r--\n    LOAD off    0x0000000000004dc8 vaddr 0x0000000000005dc8 paddr 0x000000",
+          "truncated": true
+        }
+      },
+      "phase": "worker-pkg-linkage",
+      "result": {
+        "cleanup_confirmed": true,
+        "elapsed_seconds": 0.10511771499997735,
+        "returncode": 0,
+        "status": "success",
+        "stderr_bytes": 0,
+        "stdout_bytes": 3626
+      }
+    },
+    {
+      "argv": [
+        "/__w/_temp/axiom-al2023-native-once/build/joined/network_launcher",
+        "--",
+        "/usr/bin/readelf",
+        "-l",
+        "--wide",
+        "/__w/_temp/axiom-al2023-native-once/build/joined/outputs/time_worker"
+      ],
+      "diagnostics": {
+        "stderr": {
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "text": "",
+          "truncated": false
+        },
+        "stdout": {
+          "bytes": 2101,
+          "sha256": "4539f149cbf6b9ee7686d0482d5f98bffe3dacca975cd139519502ae688e89ff",
+          "text": "\nElf file type is DYN (Position-Independent Executable file)\nEntry point 0x1370\nThere are 13 program headers, starting at offset 64\n\nProgram Headers:\n  Type           Offset   VirtAddr           PhysAddr           FileSiz  MemSiz   Flg Align\n  PHDR           0x000040 0x0000000000000040 0x0000000000000040 0x0002d8 0x0002d8 R   0x8\n  INTERP         0x000318 0x0000000000000318 0x0000000000000318 0x00001c 0x00001c R   0x1\n      [Requesting program interpreter: /lib64/ld-linux-x86-64.so.2]\n  LOAD           0x000000 0x0000000000000000 0x0000000000000000 0x000bc0 0x000bc0 R   0x1000\n  LOAD           0x001000 0x0000000000001000 0x0000000000001000 0x00237d 0x00237d R E 0x1000\n  LOAD           0x004000 0x0000000000004000 0x0000000000004000 0x00077c 0x00077c R   0x1000\n  LOAD           0x004dc8 0x0000000000005dc8 0x0000000000005dc8 0x0002fc 0x000300 RW  0x1000\n  DYNAMIC        0x004de0 0x0000000000005de0 0x0000000000005de0 0x0001e0 0x0001e0 RW  0x8\n  NOTE           0x000338 0x0000000000000338 0x0000000000000338 0x000040",
+          "truncated": true
+        }
+      },
+      "phase": "worker-pkg-program",
+      "result": {
+        "cleanup_confirmed": true,
+        "elapsed_seconds": 0.10494549000000575,
+        "returncode": 0,
+        "status": "success",
+        "stderr_bytes": 0,
+        "stdout_bytes": 2101
+      }
+    },
+    {
+      "argv": [
+        "/__w/_temp/axiom-al2023-native-once/build/joined/network_launcher",
+        "--",
+        "/usr/bin/objdump",
+        "-p",
+        "/__w/_temp/axiom-al2023-native-once/tools/node-v24.22.2-linux-x64/bin/node"
+      ],
+      "diagnostics": {
+        "stderr": {
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "text": "",
+          "truncated": false
+        },
+        "stdout": {
+          "bytes": 5350,
+          "sha256": "f3abc775bc28b0b93295315d7ea12f3703b99f31d189fbe230af50d2e4ef4a2f",
+          "text": "\n/__w/_temp/axiom-al2023-native-once/tools/node-v24.22.2-linux-x64/bin/node:     file format elf64-x86-64\n\nProgram Header:\n    PHDR off    0x0000000000000040 vaddr 0x0000000000400040 paddr 0x0000000000400040 align 2**3\n         filesz 0x00000000000002d8 memsz 0x00000000000002d8 flags r--\n  INTERP off    0x0000000000000318 vaddr 0x0000000000400318 paddr 0x0000000000400318 align 2**0\n         filesz 0x000000000000001c memsz 0x000000000000001c flags r--\n    LOAD off    0x0000000000000000 vaddr 0x0000000000400000 paddr 0x0000000000400000 align 2**12\n         filesz 0x000000000034c210 memsz 0x000000000034c210 flags r--\n    LOAD off    0x000000000034d000 vaddr 0x000000000074d000 paddr 0x000000000074d000 align 2**13\n         filesz 0x000000000292a404 memsz 0x000000000292a404 flags r-x\n    LOAD off    0x0000000002e00000 vaddr 0x0000000003200000 paddr 0x0000000003200000 align 2**21\n         filesz 0x00000000000006a1 memsz 0x00000000000006a1 flags r-x\n    LOAD off    0x0000000002e01000 vaddr 0x0000000003201000 paddr 0x",
+          "truncated": true
+        }
+      },
+      "phase": "node-pkg-linkage",
+      "result": {
+        "cleanup_confirmed": true,
+        "elapsed_seconds": 0.006682954000012842,
+        "returncode": 0,
+        "status": "success",
+        "stderr_bytes": 0,
+        "stdout_bytes": 5350
+      }
+    },
+    {
+      "argv": [
+        "/__w/_temp/axiom-al2023-native-once/build/joined/network_launcher",
+        "--",
+        "/usr/bin/readelf",
+        "-l",
+        "--wide",
+        "/__w/_temp/axiom-al2023-native-once/tools/node-v24.22.2-linux-x64/bin/node"
+      ],
+      "diagnostics": {
+        "stderr": {
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "text": "",
+          "truncated": false
+        },
+        "stdout": {
+          "bytes": 2097,
+          "sha256": "a74133bdce089183d3fbe1619b67f8335dc863300e58a3b9c6faeac7e3a9e3b9",
+          "text": "\nElf file type is EXEC (Executable file)\nEntry point 0x7f6690\nThere are 13 program headers, starting at offset 64\n\nProgram Headers:\n  Type           Offset   VirtAddr           PhysAddr           FileSiz  MemSiz   Flg Align\n  PHDR           0x000040 0x0000000000400040 0x0000000000400040 0x0002d8 0x0002d8 R   0x8\n  INTERP         0x000318 0x0000000000400318 0x0000000000400318 0x00001c 0x00001c R   0x1\n      [Requesting program interpreter: /lib64/ld-linux-x86-64.so.2]\n  LOAD           0x000000 0x0000000000400000 0x0000000000400000 0x34c210 0x34c210 R   0x1000\n  LOAD           0x34d000 0x000000000074d000 0x000000000074d000 0x292a404 0x292a404 R E 0x2000\n  LOAD           0x2e00000 0x0000000003200000 0x0000000003200000 0x0006a1 0x0006a1 R E 0x200000\n  LOAD           0x2e01000 0x0000000003201000 0x0000000003201000 0x397e97a 0x397e97a R   0x1000\n  LOAD           0x67805b0 0x0000000006b815b0 0x0000000006b815b0 0x029f30 0x0635d8 RW  0x1000\n  DYNAMIC        0x6782b90 0x0000000006b83b90 0x0000000006b83b90 0x000250 0x00",
+          "truncated": true
+        }
+      },
+      "phase": "node-pkg-program",
+      "result": {
+        "cleanup_confirmed": true,
+        "elapsed_seconds": 0.0076903210000125455,
+        "returncode": 0,
+        "status": "success",
+        "stderr_bytes": 0,
+        "stdout_bytes": 2097
+      }
+    }
+  ],
+  "retired": false,
+  "status": "passed"
+}

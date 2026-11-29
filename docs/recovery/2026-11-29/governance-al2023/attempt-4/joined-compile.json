@@ -1,0 +1,3009 @@
+{
+  "accepted": true,
+  "builder": {
+    "childExit": 0,
+    "gid": 64002,
+    "uid": 64002
+  },
+  "finalFrozenInputsMatched": true,
+  "frozenInputCount": 10875,
+  "frozenInputManifestSha256": "f5e6faf08d5161dec16b55bc55b6c83ed1d007122011430003870f79e1d5b0d4",
+  "governanceEnabled": false,
+  "nativeRuntimeExecuted": false,
+  "packages": [
+    {
+      "archiveSha256": "320119579fcad9c21884f5c4861d16174d0e06250625266f50fe6898340abefa",
+      "license": "0BSD OR MIT OR Apache-2.0",
+      "name": "adler2",
+      "version": "2.0.1"
+    },
+    {
+      "archiveSha256": "ddd31a130427c27518df266943a5308ed92d4b226cc639f5a8f1002816174301",
+      "license": "Unlicense OR MIT",
+      "name": "aho-corasick",
+      "version": "1.1.4"
+    },
+    {
+      "archiveSha256": "824a212faf96e9acacdbd09febd34438f8f711fb84e09a8916013cd7815ca28d",
+      "license": "MIT OR Apache-2.0",
+      "name": "anstream",
+      "version": "1.0.0"
+    },
+    {
+      "archiveSha256": "940b3a0ca603d1eade50a4846a2afffd5ef57a9feac2c0e2ec2e14f9ead76000",
+      "license": "MIT OR Apache-2.0",
+      "name": "anstyle",
+      "version": "1.0.14"
+    },
+    {
+      "archiveSha256": "52ce7f38b242319f7cabaa6813055467063ecdc9d355bbb4ce0c68908cd8130e",
+      "license": "MIT OR Apache-2.0",
+      "name": "anstyle-parse",
+      "version": "1.0.0"
+    },
+    {
+      "archiveSha256": "40c48f72fd53cd289104fc64099abca73db4166ad86ea0b4341abe65af83dadc",
+      "license": "MIT OR Apache-2.0",
+      "name": "anstyle-query",
+      "version": "1.1.5"
+    },
+    {
+      "archiveSha256": "2a4385e2e34eb35d6b3efe798b9eb88096925d87726c0798709bf56d9ed84af3",
+      "license": "MIT OR Apache-2.0",
+      "name": "anyhow",
+      "version": "1.0.103"
+    },
+    {
+      "archiveSha256": "cab112f0a86d568ea0e627cc1d6be74a1e9cd55214684db5561995f6dad897c6",
+      "license": "Apache-2.0",
+      "name": "approx",
+      "version": "0.5.1"
+    },
+    {
+      "archiveSha256": "47e4f2b81832e72834d7518d8487a0396a28cc408186a2e8854c0f98011faf12",
+      "license": "MIT",
+      "name": "assert-json-diff",
+      "version": "2.0.2"
+    },
+    {
+      "archiveSha256": "1505bd5d3d116872e7271a6d4e16d81d0c8570876c8de68093a09ac269d8aac0",
+      "license": "Apache-2.0 OR MIT",
+      "name": "atomic-waker",
+      "version": "1.1.2"
+    },
+    {
+      "archiveSha256": "f2032f911046de80f0a198e0901378627c33f59ea0ac00e363d481118bd70a53",
+      "license": "Apache-2.0 OR MIT",
+      "name": "autocfg",
+      "version": "1.5.1"
+    },
+    {
+      "archiveSha256": "72b3254f16251a8381aa12e40e3c4d2f0199f8c6508fbecb9d91f575e0fbb8c6",
+      "license": "MIT OR Apache-2.0",
+      "name": "base64",
+      "version": "0.22.1"
+    },
+    {
+      "archiveSha256": "bef38d45163c2f1dde094a7dfd33ccf595c92905c8f8f4fdc18d06fb1037718a",
+      "license": "MIT/Apache-2.0",
+      "name": "bitflags",
+      "version": "1.3.2"
+    },
+    {
+      "archiveSha256": "b4388bee8683e3d04af747c73422af53102d2bd24d9eadb6cbc100baef4b43f8",
+      "license": "MIT OR Apache-2.0",
+      "name": "bitflags",
+      "version": "2.13.0"
+    },
+    {
+      "archiveSha256": "3078c7629b62d3f0439517fa394996acacc5cbc91c5a20d8c658e77abd503a71",
+      "license": "MIT OR Apache-2.0",
+      "name": "block-buffer",
+      "version": "0.10.4"
+    },
+    {
+      "archiveSha256": "a602c73c7b0148ec6d12af6fd5cc7a46e2eacc8878271a999abac56eed12f561",
+      "license": "MIT OR Apache-2.0",
+      "name": "bon",
+      "version": "3.9.3"
+    },
+    {
+      "archiveSha256": "6dee98b0db6a962de883bf5d20362dee4d7ca0d12fe39a7c6c73c844e1cd7c1f",
+      "license": "MIT OR Apache-2.0",
+      "name": "bon-macros",
+      "version": "3.9.3"
+    },
+    {
+      "archiveSha256": "d6aedf8ae72766347502cf3cb4f41cf5e9cc37d28bee90f1fdaaae15f9cf9424",
+      "license": "Zlib OR Apache-2.0 OR MIT",
+      "name": "bytemuck",
+      "version": "1.25.1"
+    },
+    {
+      "archiveSha256": "1fd0f2584146f6f2ef48085050886acf353beff7305ebd1ae69500e27c67f64b",
+      "license": "Unlicense OR MIT",
+      "name": "byteorder",
+      "version": "1.5.0"
+    },
+    {
+      "archiveSha256": "fc652a48c352aef3ea3aed32080501cf3ef6ed5da78602a020c991775b0aff04",
+      "license": "MIT",
+      "name": "bytes",
+      "version": "1.12.1"
+    },
+    {
+      "archiveSha256": "9330f8b2ff13f34540b44e946ef35111825727b38d33286ef986142615121801",
+      "license": "MIT OR Apache-2.0",
+      "name": "cfg-if",
+      "version": "1.0.4"
+    },
+    {
+      "archiveSha256": "1aa79e62e7697b8e29b513a68abacf485adcd1fe8284a4316c5ae868e6633327",
+      "license": "MIT OR Apache-2.0",
+      "name": "chrono",
+      "version": "0.4.45"
+    },
+    {
+      "archiveSha256": "1ddb117e43bbf7dacf0a4190fef4d345b9bad68dfc649cb349e7d17d28428e51",
+      "license": "MIT OR Apache-2.0",
+      "name": "clap",
+      "version": "4.6.1"
+    },
+    {
+      "archiveSha256": "714a53001bf66416adb0e2ef5ac857140e7dc3a0c48fb28b2f10762fc4b5069f",
+      "license": "MIT OR Apache-2.0",
+      "name": "clap_builder",
+      "version": "4.6.0"
+    },
+    {
+      "archiveSha256": "f2ce8604710f6733aa641a2b3731eaa1e8b3d9973d5e3565da11800813f997a9",
+      "license": "MIT OR Apache-2.0",
+      "name": "clap_derive",
+      "version": "4.6.1"
+    },
+    {
+      "archiveSha256": "c8d4a3bb8b1e0c1050499d1815f5ab16d04f0959b233085fb31653fbfc9d98f9",
+      "license": "MIT OR Apache-2.0",
+      "name": "clap_lex",
+      "version": "1.1.0"
+    },
+    {
+      "archiveSha256": "fb3c3c254b59d38185b423b73aaca289e0e5a39a6c4441d64d7ff404c71519b4",
+      "license": "Apache-2.0",
+      "name": "clock-bound-client",
+      "version": "2.0.3"
+    },
+    {
+      "archiveSha256": "9929c408b1b2d4d12670c2df2cfc6ed1880edfad0f77319cea3dc86c82de094b",
+      "license": "Apache-2.0",
+      "name": "clock-bound-shm",
+      "version": "2.0.3"
+    },
+    {
+      "archiveSha256": "4b6c6a3b05d0e05a61e3dedd1b30b5be49995f75b5bef1b014ddeaaca464e419",
+      "license": "Apache-2.0",
+      "name": "clock-bound-vmclock",
+      "version": "2.0.3"
+    },
+    {
+      "archiveSha256": "1d07550c9036bf2ae0c684c4297d503f838287c83c53686d05370d0e139ae570",
+      "license": "MIT OR Apache-2.0",
+      "name": "colorchoice",
+      "version": "1.0.5"
+    },
+    {
+      "archiveSha256": "59ed5838eebb26a2bb2e58f6d5b5316989ae9d08bab10e0e6d103e656d1b0280",
+      "license": "MIT OR Apache-2.0",
+      "name": "cpufeatures",
+      "version": "0.2.17"
+    },
+    {
+      "archiveSha256": "9481c1c90cbf2ac953f07c8d4a58aa3945c425b7185c9154d67a65e4230da511",
+      "license": "MIT OR Apache-2.0",
+      "name": "crc32fast",
+      "version": "1.5.0"
+    },
+    {
+      "archiveSha256": "d85363c37faeca707aef026efa9f3b34d077bce547e48f770770625c6013679e",
+      "license": "MIT OR Apache-2.0",
+      "name": "crossbeam-channel",
+      "version": "0.5.16"
+    },
+    {
+      "archiveSha256": "61803da095bee82a81bb1a452ecc25d3b2f1416d1897eb86430c6159ef717c17",
+      "license": "MIT OR Apache-2.0",
+      "name": "crossbeam-utils",
+      "version": "0.8.22"
+    },
+    {
+      "archiveSha256": "78c8292055d1c1df0cce5d180393dc8cce0abec0a7102adb6c7b1eef6016d60a",
+      "license": "MIT OR Apache-2.0",
+      "name": "crypto-common",
+      "version": "0.1.7"
+    },
+    {
+      "archiveSha256": "25ae13da2f202d56bd7f91c25fba009e7717a1e4a1cc98a76d844b65ae912e9d",
+      "license": "MIT",
+      "name": "darling",
+      "version": "0.23.0"
+    },
+    {
+      "archiveSha256": "9865a50f7c335f53564bb694ef660825eb8610e0a53d3e11bf1b0d3df31e03b0",
+      "license": "MIT",
+      "name": "darling_core",
+      "version": "0.23.0"
+    },
+    {
+      "archiveSha256": "ac3984ec7bd6cfa798e62b4a642426a5be0e68f9401cfc2a01e3fa9ea2fcdb8d",
+      "license": "MIT",
+      "name": "darling_macro",
+      "version": "0.23.0"
+    },
+    {
+      "archiveSha256": "0be2b1d1d6ec8d846f05e137292d0b89133caf95ef33695424c09568bdd39b1b",
+      "license": "MIT OR Apache-2.0",
+      "name": "deadpool",
+      "version": "0.12.3"
+    },
+    {
+      "archiveSha256": "092966b41edc516079bdf31ec78a2e0588d1d0c08f78b91d8307215928642b2b",
+      "license": "MIT OR Apache-2.0",
+      "name": "deadpool-runtime",
+      "version": "0.1.4"
+    },
+    {
+      "archiveSha256": "7cd812cc2bc1d69d4764bd80df88b4317eaef9e773c75226407d9bc0876b211c",
+      "license": "MIT OR Apache-2.0",
+      "name": "deranged",
+      "version": "0.5.8"
+    },
+    {
+      "archiveSha256": "9ed9a281f7bc9b7576e61468ba615a66a5c8cfdff42420a70aa82701a3b1e292",
+      "license": "MIT OR Apache-2.0",
+      "name": "digest",
+      "version": "0.10.7"
+    },
+    {
+      "archiveSha256": "c6232dd377dcc64799954cbd3a9bb882e9cdc1308ccd87b1c098f1fb2eaf82a8",
+      "license": "MIT OR Apache-2.0",
+      "name": "displaydoc",
+      "version": "0.2.7"
+    },
+    {
+      "archiveSha256": "2906d3628a885aa49a23b88e71f63e51ae8df41cd76652287f0a6179a11833a9",
+      "license": "Unlicense OR MIT",
+      "name": "distrs",
+      "version": "0.2.3"
+    },
+    {
+      "archiveSha256": "1435fa1053d8b2fbbe9be7e97eca7f33d37b28409959813daefc1446a14247f1",
+      "license": "MIT",
+      "name": "downcast",
+      "version": "0.11.0"
+    },
+    {
+      "archiveSha256": "877a4ace8713b0bcf2a4e7eec82529c029f1d0619886d18145fea96c3ffe5c0f",
+      "license": "Apache-2.0 OR MIT",
+      "name": "equivalent",
+      "version": "1.0.2"
+    },
+    {
+      "archiveSha256": "39cab71617ae0d63f51a36d69f866391735b51691dbda63cf6f96d042b63efeb",
+      "license": "MIT OR Apache-2.0",
+      "name": "errno",
+      "version": "0.3.14"
+    },
+    {
+      "archiveSha256": "9f1f227452a390804cdb637b74a86990f2a7d7ba4b7d5693aac9b4dd6defd8d6",
+      "license": "Apache-2.0 OR MIT",
+      "name": "fastrand",
+      "version": "2.4.1"
+    },
+    {
+      "archiveSha256": "843fba2746e448b37e26a819579957415c8cef339bf08564fe8b7ddbd959573c",
+      "license": "MIT OR Apache-2.0",
+      "name": "flate2",
+      "version": "1.1.9"
+    },
+    {
+      "archiveSha256": "3f9eec918d3f24069decb9af1554cad7c880e2da24a9afd88aca000531ab82c1",
+      "license": "Apache-2.0 / MIT",
+      "name": "fnv",
+      "version": "1.0.7"
+    },
+    {
+      "archiveSha256": "cb4cb245038516f5f85277875cdaa4f7d2c9a0fa0468de06ed190163b1581fcf",
+      "license": "MIT OR Apache-2.0",
+      "name": "form_urlencoded",
+      "version": "1.2.2"
+    },
+    {
+      "archiveSha256": "8878864ba14bb86e818a412bfd6f18f9eabd4ec0f008a28e8f7eb61db532fcf9",
+      "license": "Apache-2.0",
+      "name": "fragile",
+      "version": "2.1.0"
+    },
+    {
+      "archiveSha256": "8b147ee9d1f6d097cef9ce628cd2ee62288d963e16fb287bd9286455b241382d",
+      "license": "MIT OR Apache-2.0",
+      "name": "futures",
+      "version": "0.3.32"
+    },
+    {
+      "archiveSha256": "07bbe89c50d7a535e539b8c17bc0b49bdb77747034daa8087407d655f3f7cc1d",
+      "license": "MIT OR Apache-2.0",
+      "name": "futures-channel",
+      "version": "0.3.32"
+    },
+    {
+      "archiveSha256": "7e3450815272ef58cec6d564423f6e755e25379b217b0bc688e295ba24df6b1d",
+      "license": "MIT OR Apache-2.0",
+      "name": "futures-core",
+      "version": "0.3.32"
+    },
+    {
+      "archiveSha256": "baf29c38818342a3b26b5b923639e7b1f4a61fc5e76102d4b1981c6dc7a7579d",
+      "license": "MIT OR Apache-2.0",
+      "name": "futures-executor",
+      "version": "0.3.32"
+    },
+    {
+      "archiveSha256": "cecba35d7ad927e23624b22ad55235f2239cfa44fd10428eecbeba6d6a717718",
+      "license": "MIT OR Apache-2.0",
+      "name": "futures-io",
+      "version": "0.3.32"
+    },
+    {
+      "archiveSha256": "e835b70203e41293343137df5c0664546da5745f82ec9b84d40be8336958447b",
+      "license": "MIT OR Apache-2.0",
+      "name": "futures-macro",
+      "version": "0.3.32"
+    },
+    {
+      "archiveSha256": "c39754e157331b013978ec91992bde1ac089843443c49cbc7f46150b0fad0893",
+      "license": "MIT OR Apache-2.0",
+      "name": "futures-sink",
+      "version": "0.3.32"
+    },
+    {
+      "archiveSha256": "037711b3d59c33004d3856fbdc83b99d4ff37a24768fa1be9ce3538a1cde4393",
+      "license": "MIT OR Apache-2.0",
+      "name": "futures-task",
+      "version": "0.3.32"
+    },
+    {
+      "archiveSha256": "af43fadb8a98512d547e37b4e92e0ced13e205c061b87b4623eff01d918d6968",
+      "license": "MIT/Apache-2.0",
+      "name": "futures-timer",
+      "version": "3.0.4"
+    },
+    {
+      "archiveSha256": "389ca41296e6190b48053de0321d02a77f32f8a5d2461dd38762c0593805c6d6",
+      "license": "MIT OR Apache-2.0",
+      "name": "futures-util",
+      "version": "0.3.32"
+    },
+    {
+      "archiveSha256": "85649ca51fd72272d7821adaf274ad91c288277713d9c18820d8499a7ff69e9a",
+      "license": "MIT",
+      "name": "generic-array",
+      "version": "0.14.7"
+    },
+    {
+      "archiveSha256": "ff2abc00be7fca6ebc474524697ae276ad847ad0a6b3faa4bcb027e9a4614ad0",
+      "license": "MIT OR Apache-2.0",
+      "name": "getrandom",
+      "version": "0.2.17"
+    },
+    {
+      "archiveSha256": "899def5c37c4fd7b2664648c28120ecec138e4d395b459e5ca34f9cce2dd77fd",
+      "license": "MIT OR Apache-2.0",
+      "name": "getrandom",
+      "version": "0.3.4"
+    },
+    {
+      "archiveSha256": "300e883d756b2e4ec94e02791f39b04b522276138852cfc41d9fb7e904106099",
+      "license": "MIT OR Apache-2.0",
+      "name": "getrandom",
+      "version": "0.4.3"
+    },
+    {
+      "archiveSha256": "e4eba85ea1d0a966a983acd07deee566e67395d2d96b6fb39e62b5a833f1eb0b",
+      "license": "MIT OR Apache-2.0",
+      "name": "glob",
+      "version": "0.3.4"
+    },
+    {
+      "archiveSha256": "7d29020232d6aa3fb1daca64c1127cf662cf97f254ae16c18c05b8ab635fc118",
+      "license": "MIT",
+      "name": "h2",
+      "version": "0.4.20"
+    },
+    {
+      "archiveSha256": "ed5909b6e89a2db4456e54cd5f673791d7eca6732202bbf2a9cc504fe2f9b84a",
+      "license": "MIT OR Apache-2.0",
+      "name": "hashbrown",
+      "version": "0.17.1"
+    },
+    {
+      "archiveSha256": "2304e00983f87ffb38b55b444b5e3b60a884b5d30c0fca7d82fe33449bbe55ea",
+      "license": "MIT OR Apache-2.0",
+      "name": "heck",
+      "version": "0.5.0"
+    },
+    {
+      "archiveSha256": "6fe2267d4ed49bc07b63801559be28c718ea06c4738b7a03c94df7386d2cde46",
+      "license": "MIT OR Apache-2.0",
+      "name": "hex-literal",
+      "version": "0.4.1"
+    },
+    {
+      "archiveSha256": "918d3568bebf352712bc2ef3d46a8bcf1a75b373be6539de198e9105cbbf9ce0",
+      "license": "MIT OR Apache-2.0",
+      "name": "http",
+      "version": "1.5.0"
+    },
+    {
+      "archiveSha256": "ca2a8f2913ee65f60facd6a5905613afaa448497a0230cc41ce022d93290bc2c",
+      "license": "MIT",
+      "name": "http-body",
+      "version": "1.1.0"
+    },
+    {
+      "archiveSha256": "23169fe34a5fbcdd3f3862e78fb9b6fccd5f02a6dc6f732547005d45631ce71c",
+      "license": "MIT",
+      "name": "http-body-util",
+      "version": "0.1.5"
+    },
+    {
+      "archiveSha256": "6dbf3de79e51f3d586ab4cb9d5c3e2c14aa28ed23d180cf89b4df0454a69cc87",
+      "license": "MIT OR Apache-2.0",
+      "name": "httparse",
+      "version": "1.10.1"
+    },
+    {
+      "archiveSha256": "df3b46402a9d5adb4c86a0cf463f42e19994e3ee891101b1841f30a545cb49a9",
+      "license": "MIT OR Apache-2.0",
+      "name": "httpdate",
+      "version": "1.0.3"
+    },
+    {
+      "archiveSha256": "2c3e324da4c95177d6291d4c8730197c0d1822f8a9766814a4a44fa5ab797c9c",
+      "license": "MIT",
+      "name": "hyper",
+      "version": "1.12.0"
+    },
+    {
+      "archiveSha256": "ddc03d96684f9226b8a787cdb71488417b53ab5ea8fdb1dac946cb9431cc8bff",
+      "license": "MIT",
+      "name": "hyper-util",
+      "version": "0.1.21"
+    },
+    {
+      "archiveSha256": "e31bc9ad994ba00e440a8aa5c9ef0ec67d5cb5e5cb0cc7f8b744a35b389cc470",
+      "license": "MIT OR Apache-2.0",
+      "name": "iana-time-zone",
+      "version": "0.1.65"
+    },
+    {
+      "archiveSha256": "fe090a42a0d3140fed8c63263ed1fecc02422cb2f4bfe55cd8de2de1b8e105dd",
+      "license": "Unicode-3.0",
+      "name": "icu_collections",
+      "version": "2.4.0"
+    },
+    {
+      "archiveSha256": "25d29b57c17c6528d0dc4c2141cfa2d08200465acb537a3909c8b9b8a4a984c0",
+      "license": "Unicode-3.0",
+      "name": "icu_locale_core",
+      "version": "2.4.0"
+    },
+    {
+      "archiveSha256": "404a3b8c486f205c87fe7f23ab6894d84a4ad76d6e4671ae1981ba7def87c599",
+      "license": "Unicode-3.0",
+      "name": "icu_normalizer",
+      "version": "2.4.0"
+    },
+    {
+      "archiveSha256": "20f0088bfb7441f7a37fa0c9e20cb1e9cba1cac6b9ce8cd2a6dc44294f8e8cbc",
+      "license": "Unicode-3.0",
+      "name": "icu_normalizer_data",
+      "version": "2.4.0"
+    },
+    {
+      "archiveSha256": "2ea83d991c56158f7cf898bf86436c1dfe7c07ee82fe88951f2695c9f37a379f",
+      "license": "Unicode-3.0",
+      "name": "icu_properties",
+      "version": "2.4.0"
+    },
+    {
+      "archiveSha256": "b98f29af82d02b163fe50161388350e743bb3107cc8e8c2f7314cb505faddfcf",
+      "license": "Unicode-3.0",
+      "name": "icu_properties_data",
+      "version": "2.4.0"
+    },
+    {
+      "archiveSha256": "413099315636c588ee8f011190b329b971a09a8fae9d157e01dcae8379468514",
+      "license": "Unicode-3.0",
+      "name": "icu_provider",
+      "version": "2.4.0"
+    },
+    {
+      "archiveSha256": "b9e0384b61958566e926dc50660321d12159025e767c18e043daf26b70104c39",
+      "license": "MIT/Apache-2.0",
+      "name": "ident_case",
+      "version": "1.0.1"
+    },
+    {
+      "archiveSha256": "3b0875f23caa03898994f6ddc501886a45c7d3d62d04d2d90788d47be1b1e4de",
+      "license": "MIT OR Apache-2.0",
+      "name": "idna",
+      "version": "1.1.0"
+    },
+    {
+      "archiveSha256": "cb68373c0d6620ef8105e855e7745e18b0d00d3bdb07fb532e434244cdb9a714",
+      "license": "Apache-2.0 OR MIT",
+      "name": "idna_adapter",
+      "version": "1.2.2"
+    },
+    {
+      "archiveSha256": "d466e9454f08e4a911e14806c24e16fba1b4c121d1ea474396f396069cf949d9",
+      "license": "Apache-2.0 OR MIT",
+      "name": "indexmap",
+      "version": "2.14.0"
+    },
+    {
+      "archiveSha256": "79cf5c93f93228cf8efb3ba362535fb11199ac548a09ce117c9b1adc3030d706",
+      "license": "MIT OR Apache-2.0",
+      "name": "indoc",
+      "version": "2.0.7"
+    },
+    {
+      "archiveSha256": "a6cb138bb79a146c1bd460005623e142ef0181e3d0219cb493e02f7d08a35695",
+      "license": "MIT OR Apache-2.0",
+      "name": "is_terminal_polyfill",
+      "version": "1.70.2"
+    },
+    {
+      "archiveSha256": "8f42a60cbdf9a97f5d2305f08a87dc4e09308d1276d28c869c684d7777685682",
+      "license": "MIT OR Apache-2.0",
+      "name": "itoa",
+      "version": "1.0.18"
+    },
+    {
+      "archiveSha256": "bbd2bcb4c963f2ddae06a2efc7e9f3591312473c50c6685e1f298068316e66fe",
+      "license": "MIT OR Apache-2.0",
+      "name": "lazy_static",
+      "version": "1.5.0"
+    },
+    {
+      "archiveSha256": "384ced02a6ac2eb8879d8bd86b46b88e133fa09ffe60d8307263b013ee3ceff2",
+      "license": "MIT",
+      "name": "levenberg-marquardt",
+      "version": "0.14.0"
+    },
+    {
+      "archiveSha256": "68ab91017fe16c622486840e4c83c9a37afeff978bd239b5293d61ece587de66",
+      "license": "MIT OR Apache-2.0",
+      "name": "libc",
+      "version": "0.2.186"
+    },
+    {
+      "archiveSha256": "b6d2cec3eae94f9f509c767b45932f1ada8350c4bdb85af2fcab4a3c14807981",
+      "license": "MIT",
+      "name": "libm",
+      "version": "0.2.16"
+    },
+    {
+      "archiveSha256": "32a66949e030da00e8c7d4434b251670a91556f4144941d37452769c25d58a53",
+      "license": "Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT",
+      "name": "linux-raw-sys",
+      "version": "0.12.1"
+    },
+    {
+      "archiveSha256": "47d9d19d1d6efa0109d2f65ff4c85cddd50bd572e5a00127ab10987290bcefae",
+      "license": "Unicode-3.0",
+      "name": "litemap",
+      "version": "0.8.3"
+    },
+    {
+      "archiveSha256": "0ceec5bc11778974d1bcb055b18002eba7f4b3518b6a0081b3af5f21666da9ad",
+      "license": "MIT OR Apache-2.0",
+      "name": "log",
+      "version": "0.4.33"
+    },
+    {
+      "archiveSha256": "d1525a2a28c7f4fa0fc98bb91ae755d1e2d1505079e05539e35bc876b5d65ae9",
+      "license": "MIT",
+      "name": "matchers",
+      "version": "0.2.0"
+    },
+    {
+      "archiveSha256": "a06de3016e9fae57a36fd14dba131fccf49f74b40b7fbdb472f96e361ec71a08",
+      "license": "MIT/Apache-2.0",
+      "name": "matrixmultiply",
+      "version": "0.3.10"
+    },
+    {
+      "archiveSha256": "7ebb8d8732c6a6df3d8f032a82911cfc747e00efb95cc46e8d0acd5b5b88570c",
+      "license": "Apache-2.0 OR MIT",
+      "name": "md5",
+      "version": "0.8.1"
+    },
+    {
+      "archiveSha256": "cf8baf1c55e62ffcace7a9f06f4bd9cd3f0c4beb022d3b367256b91b87513d98",
+      "license": "Unlicense OR MIT",
+      "name": "memchr",
+      "version": "2.8.3"
+    },
+    {
+      "archiveSha256": "5de893c32cde5f383baa4c04c5d6dbdd735cfd4a794b0debdb2bb1b421da5ff4",
+      "license": "MIT",
+      "name": "memoffset",
+      "version": "0.7.1"
+    },
+    {
+      "archiveSha256": "1fa76a2c86f704bdb222d66965fb3d63269ce38518b83cb0575fca855ebb6316",
+      "license": "MIT OR Zlib OR Apache-2.0",
+      "name": "miniz_oxide",
+      "version": "0.8.9"
+    },
+    {
+      "archiveSha256": "30d65c71f1ce40ab09135ce117d742b9f8a19ff91a41a8b57ed50bc2de59c427",
+      "license": "MIT",
+      "name": "mio",
+      "version": "1.2.2"
+    },
+    {
+      "archiveSha256": "39a6bfcc6c8c7eed5ee98b9c3e33adc726054389233e201c95dab2d41a3839d2",
+      "license": "MIT OR Apache-2.0",
+      "name": "mockall",
+      "version": "0.13.1"
+    },
+    {
+      "archiveSha256": "25ca3004c2efe9011bd4e461bd8256445052b9615405b4f7ea43fc8ca5c20898",
+      "license": "MIT OR Apache-2.0",
+      "name": "mockall_derive",
+      "version": "0.13.1"
+    },
+    {
+      "archiveSha256": "f1ca96e5ac35256ae3e13536edd39b172b88f41615e1d7b653c8ad24524113e8",
+      "license": "MIT/Apache-2.0",
+      "name": "mockall_double",
+      "version": "0.3.1"
+    },
+    {
+      "archiveSha256": "9d43ddcacf343185dfd6de2ee786d9e8b1c2301622afab66b6c73baf9882abfd",
+      "license": "Apache-2.0",
+      "name": "nalgebra",
+      "version": "0.33.3"
+    },
+    {
+      "archiveSha256": "254a5372af8fc138e36684761d3c0cdb758a4410e938babcff1c860ce14ddbfc",
+      "license": "Apache-2.0",
+      "name": "nalgebra-macros",
+      "version": "0.2.2"
+    },
+    {
+      "archiveSha256": "598beaf3cc6fdd9a5dfb1630c2800c7acd31df7aaf0f565796fba2b53ca1af1b",
+      "license": "MIT",
+      "name": "nix",
+      "version": "0.26.4"
+    },
+    {
+      "archiveSha256": "df9761775871bdef83bee530e60050f7e54b1105350d6884eb0fb4f46c2f9405",
+      "license": "MIT",
+      "name": "nom",
+      "version": "8.0.0"
+    },
+    {
+      "archiveSha256": "7957b9740744892f114936ab4a57b3f487491bbeafaf8083688b16841a4240e5",
+      "license": "MIT",
+      "name": "nu-ansi-term",
+      "version": "0.50.3"
+    },
+    {
+      "archiveSha256": "c89e69e7e0f03bea5ef08013795c25018e101932225a656383bd384495ecc367",
+      "license": "MIT OR Apache-2.0",
+      "name": "num-bigint",
+      "version": "0.4.8"
+    },
+    {
+      "archiveSha256": "73f88a1307638156682bada9d7604135552957b7818057dcef22705b4d509495",
+      "license": "MIT OR Apache-2.0",
+      "name": "num-complex",
+      "version": "0.4.6"
+    },
+    {
+      "archiveSha256": "521739c6d2bac4aa25192232afe6841231376b2b26d4d9fae5ecf8ca5772e441",
+      "license": "MIT OR Apache-2.0",
+      "name": "num-conv",
+      "version": "0.2.2"
+    },
+    {
+      "archiveSha256": "7969661fd2958a5cb096e56c8e1ad0444ac2bbcd0061bd28660485a44879858f",
+      "license": "MIT OR Apache-2.0",
+      "name": "num-integer",
+      "version": "0.1.46"
+    },
+    {
+      "archiveSha256": "f83d14da390562dca69fc84082e73e548e1ad308d24accdedd2720017cb37824",
+      "license": "MIT OR Apache-2.0",
+      "name": "num-rational",
+      "version": "0.4.2"
+    },
+    {
+      "archiveSha256": "071dfc062690e90b734c0b2273ce72ad0ffa95f0c74596bc250dcfd960262841",
+      "license": "MIT OR Apache-2.0",
+      "name": "num-traits",
+      "version": "0.2.19"
+    },
+    {
+      "archiveSha256": "91df4bbde75afed763b708b7eee1e8e7651e02d97f6d5dd763e89367e957b23b",
+      "license": "MIT OR Apache-2.0",
+      "name": "num_cpus",
+      "version": "1.17.0"
+    },
+    {
+      "archiveSha256": "9f7c3e4beb33f85d45ae3e3a1792185706c8e16d043238c593331cc7cd313b50",
+      "license": "MIT OR Apache-2.0",
+      "name": "once_cell",
+      "version": "1.21.4"
+    },
+    {
+      "archiveSha256": "57c0d7b74b563b49d38dae00a0c37d4d6de9b432382b2892f0574ddcae73fd0a",
+      "license": "MIT OR Apache-2.0",
+      "name": "paste",
+      "version": "1.0.15"
+    },
+    {
+      "archiveSha256": "9b4f627cb1b25917193a259e49bdad08f671f8d9708acfd5fe0a8c1455d87220",
+      "license": "MIT OR Apache-2.0",
+      "name": "percent-encoding",
+      "version": "2.3.2"
+    },
+    {
+      "archiveSha256": "a89322df9ebe1c1578d689c92318e070967d1042b512afbe49518723f4e6d5cd",
+      "license": "Apache-2.0 OR MIT",
+      "name": "pin-project-lite",
+      "version": "0.2.17"
+    },
+    {
+      "archiveSha256": "8b870d8c151b6f2fb93e84a13146138f05d02ed11c7e7c54f8826aaaf7c9f184",
+      "license": "MIT OR Apache-2.0",
+      "name": "pin-utils",
+      "version": "0.1.0"
+    },
+    {
+      "archiveSha256": "d83eb9bc6d8e5cf568e7a1101d60ee05e81ed50ea106026f3d18deeb046d7661",
+      "license": "Unicode-3.0",
+      "name": "potential_utf",
+      "version": "0.1.6"
+    },
+    {
+      "archiveSha256": "439ee305def115ba05938db6eb1644ff94165c5ab5e9420d1c1bcedbba909391",
+      "license": "MIT OR Apache-2.0",
+      "name": "powerfmt",
+      "version": "0.2.0"
+    },
+    {
+      "archiveSha256": "85eae3c4ed2f50dcfe72643da4befc30deadb458a9b590d720cde2f2b1e97da9",
+      "license": "MIT OR Apache-2.0",
+      "name": "ppv-lite86",
+      "version": "0.2.21"
+    },
+    {
+      "archiveSha256": "ada8f2932f28a27ee7b70dd6c1c39ea0675c55a36879ab92f3a715eaa1e63cfe",
+      "license": "MIT OR Apache-2.0",
+      "name": "predicates",
+      "version": "3.1.4"
+    },
+    {
+      "archiveSha256": "cad38746f3166b4031b1a0d39ad9f954dd291e7854fcc0eed52ee41a0b50d144",
+      "license": "MIT OR Apache-2.0",
+      "name": "predicates-core",
+      "version": "1.0.10"
+    },
+    {
+      "archiveSha256": "d0de1b847b39c8131db0467e9df1ff60e6d0562ab8e9a16e568ad0fdb372e2f2",
+      "license": "MIT OR Apache-2.0",
+      "name": "predicates-tree",
+      "version": "1.0.13"
+    },
+    {
+      "archiveSha256": "479ca8adacdd7ce8f1fb39ce9ecccbfe93a3f1344b3d0d97f20bc0196208f62b",
+      "license": "MIT OR Apache-2.0",
+      "name": "prettyplease",
+      "version": "0.2.37"
+    },
+    {
+      "archiveSha256": "e67ba7e9b2b56446f1d419b1d807906278ffa1a658a8a5d8a39dcb1f5a78614f",
+      "license": "MIT OR Apache-2.0",
+      "name": "proc-macro-crate",
+      "version": "3.5.0"
+    },
+    {
+      "archiveSha256": "8fd00f0bb2e90d81d1044c2b32617f68fcb9fa3bb7640c23e9c748e53fb30934",
+      "license": "MIT OR Apache-2.0",
+      "name": "proc-macro2",
+      "version": "1.0.106"
+    },
+    {
+      "archiveSha256": "dfbc457d0c7a0759a614551b11a6409e5951f6c7537be1f1b7682b9ae9230368",
+      "license": "MIT OR Apache-2.0",
+      "name": "quote",
+      "version": "1.0.46"
+    },
+    {
+      "archiveSha256": "22f6172bdec972074665ed81ed53b71da00bfc44b65a753cfde883ec4c702a1a",
+      "license": "MIT OR Apache-2.0",
+      "name": "rand",
+      "version": "0.8.7"
+    },
+    {
+      "archiveSha256": "b9ef1d0d795eb7d84685bca4f72f3649f064e6641543d3a8c415898726a57b41",
+      "license": "MIT OR Apache-2.0",
+      "name": "rand",
+      "version": "0.9.5"
+    },
+    {
+      "archiveSha256": "e6c10a63a0fa32252be49d21e7709d4d4baf8d231c2dbce1eaa8141b9b127d88",
+      "license": "MIT OR Apache-2.0",
+      "name": "rand_chacha",
+      "version": "0.3.1"
+    },
+    {
+      "archiveSha256": "d3022b5f1df60f26e1ffddd6c66e8aa15de382ae63b3a0c1bfc0e4d3e3f325cb",
+      "license": "MIT OR Apache-2.0",
+      "name": "rand_chacha",
+      "version": "0.9.0"
+    },
+    {
+      "archiveSha256": "ec0be4795e2f6a28069bec0b5ff3e2ac9bafc99e6a9a7dc3547996c5c816922c",
+      "license": "MIT OR Apache-2.0",
+      "name": "rand_core",
+      "version": "0.6.4"
+    },
+    {
+      "archiveSha256": "76afc826de14238e6e8c374ddcc1fa19e374fd8dd986b0d2af0d02377261d83c",
+      "license": "MIT OR Apache-2.0",
+      "name": "rand_core",
+      "version": "0.9.5"
+    },
+    {
+      "archiveSha256": "32cb0b9bc82b0a0876c2dd994a7e7a2683d3e7390ca40e6886785ef0c7e3ee31",
+      "license": "MIT OR Apache-2.0",
+      "name": "rand_distr",
+      "version": "0.4.3"
+    },
+    {
+      "archiveSha256": "60a357793950651c4ed0f3f52338f53b2f809f32d83a07f72909fa13e4c6c1e3",
+      "license": "MIT/Apache-2.0",
+      "name": "rawpointer",
+      "version": "0.2.1"
+    },
+    {
+      "archiveSha256": "f020237b6c8eed93db2e2cb53c00c60a8e1bc73da7d073199a1180401450218d",
+      "license": "MIT OR Apache-2.0",
+      "name": "regex",
+      "version": "1.13.1"
+    },
+    {
+      "archiveSha256": "ad8553b9b26413251cbf30e620595c7a41b3887f03da04579c0e6b0d6a06b4b2",
+      "license": "MIT OR Apache-2.0",
+      "name": "regex-automata",
+      "version": "0.4.18"
+    },
+    {
+      "archiveSha256": "d6f6ff9a378485b298a5286656da665ba74413d36db0979633275d2e708145d4",
+      "license": "MIT OR Apache-2.0",
+      "name": "regex-syntax",
+      "version": "0.8.11"
+    },
+    {
+      "archiveSha256": "ba39f3699c378cd8970968dcbff9c43159ea4cfbd88d43c00b22f2ef10a435d2",
+      "license": "MIT OR Apache-2.0",
+      "name": "relative-path",
+      "version": "1.9.3"
+    },
+    {
+      "archiveSha256": "6fc39292f8613e913f7df8fa892b8944ceb47c247b78e1b1ae2f09e019be789d",
+      "license": "MIT OR Apache-2.0",
+      "name": "rstest",
+      "version": "0.25.0"
+    },
+    {
+      "archiveSha256": "f5a3193c063baaa2a95a33f03035c8a72b83d97a54916055ba22d35ed3839d49",
+      "license": "MIT OR Apache-2.0",
+      "name": "rstest",
+      "version": "0.26.1"
+    },
+    {
+      "archiveSha256": "1f168d99749d307be9de54d23fd226628d99768225ef08f6ffb52e0182a27746",
+      "license": "MIT OR Apache-2.0",
+      "name": "rstest_macros",
+      "version": "0.25.0"
+    },
+    {
+      "archiveSha256": "9c845311f0ff7951c5506121a9ad75aec44d083c31583b2ea5a30bcb0b0abba0",
+      "license": "MIT OR Apache-2.0",
+      "name": "rstest_macros",
+      "version": "0.26.1"
+    },
+    {
+      "archiveSha256": "cfcb3a22ef46e85b45de6ee7e79d063319ebb6594faafcf1c225ea92ab6e9b92",
+      "license": "MIT OR Apache-2.0",
+      "name": "rustc_version",
+      "version": "0.4.1"
+    },
+    {
+      "archiveSha256": "b6fe4565b9518b83ef4f91bb47ce29620ca828bd32cb7e408f0062e9930ba190",
+      "license": "Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT",
+      "name": "rustix",
+      "version": "1.1.4"
+    },
+    {
+      "archiveSha256": "cf54715a573b99ac80df0bc206da022bcd442c974952c7b9720069370852e21f",
+      "license": "MIT OR Apache-2.0",
+      "name": "rustversion",
+      "version": "1.0.23"
+    },
+    {
+      "archiveSha256": "96b02de82ddbe1b636e6170c21be622223aea188ef2e139be0a5b219ec215323",
+      "license": "Zlib OR Apache-2.0 OR MIT",
+      "name": "safe_arch",
+      "version": "0.7.4"
+    },
+    {
+      "archiveSha256": "8a7852d02fc848982e0c167ef163aaff9cd91dc640ba85e263cb1ce46fae51cd",
+      "license": "MIT OR Apache-2.0",
+      "name": "semver",
+      "version": "1.0.28"
+    },
+    {
+      "archiveSha256": "9a8e94ea7f378bd32cbbd37198a4a91436180c5bb472411e48b5ec2e2124ae9e",
+      "license": "MIT OR Apache-2.0",
+      "name": "serde",
+      "version": "1.0.228"
+    },
+    {
+      "archiveSha256": "41d385c7d4ca58e59fc732af25c3983b67ac852c1a25000afe1175de458b67ad",
+      "license": "MIT OR Apache-2.0",
+      "name": "serde_core",
+      "version": "1.0.228"
+    },
+    {
+      "archiveSha256": "d540f220d3187173da220f885ab66608367b6574e925011a9353e4badda91d79",
+      "license": "MIT OR Apache-2.0",
+      "name": "serde_derive",
+      "version": "1.0.228"
+    },
+    {
+      "archiveSha256": "e8014e44b4736ed0538adeecded0fce2a272f22dc9578a7eb6b2d9993c74cfb9",
+      "license": "MIT OR Apache-2.0",
+      "name": "serde_json",
+      "version": "1.0.150"
+    },
+    {
+      "archiveSha256": "6662b5879511e06e8999a8a235d848113e942c9124f211511b16466ee2995f26",
+      "license": "MIT OR Apache-2.0",
+      "name": "serde_spanned",
+      "version": "1.1.1"
+    },
+    {
+      "archiveSha256": "a7507d819769d01a365ab707794a4084392c824f54a7a6a7862f8c3d0892b283",
+      "license": "MIT OR Apache-2.0",
+      "name": "sha2",
+      "version": "0.10.9"
+    },
+    {
+      "archiveSha256": "f40ca3c46823713e0d4209592e8d6e826aa57e928f09752619fc696c499637f6",
+      "license": "MIT",
+      "name": "sharded-slab",
+      "version": "0.1.7"
+    },
+    {
+      "archiveSha256": "c4db69cba1110affc0e9f7bcd48bbf87b3f4fc7c61fc9155afd4c469eb3d6c1b",
+      "license": "MIT OR Apache-2.0",
+      "name": "signal-hook-registry",
+      "version": "1.4.8"
+    },
+    {
+      "archiveSha256": "c99284beb21666094ba2b75bbceda012e610f5479dfcc2d6e2426f53197ffd95",
+      "license": "Apache-2.0",
+      "name": "simba",
+      "version": "0.9.1"
+    },
+    {
+      "archiveSha256": "703d5c7ef118737c72f1af64ad2f6f8c5e1921f818cdcb97b8fe6fc69bf66214",
+      "license": "MIT",
+      "name": "simd-adler32",
+      "version": "0.3.9"
+    },
+    {
+      "archiveSha256": "0c790de23124f9ab44544d7ac05d60440adc586479ce501c1d6d7da3cd8c9cf5",
+      "license": "MIT",
+      "name": "slab",
+      "version": "0.4.12"
+    },
+    {
+      "archiveSha256": "8ed6a63f02c8539c91a8685a86f4099661ba3da017932f6ebbea6de3f0fa7c90",
+      "license": "MIT OR Apache-2.0",
+      "name": "smallvec",
+      "version": "1.15.2"
+    },
+    {
+      "archiveSha256": "c3d1e2c7f27f8d4cb10542a02c49005dbd6e93095799d6f3be745fae9f8fedd4",
+      "license": "MIT OR Apache-2.0",
+      "name": "socket2",
+      "version": "0.6.5"
+    },
+    {
+      "archiveSha256": "6ce2be8dc25455e1f91df71bfa12ad37d7af1092ae736f3a6cd0e37bc7810596",
+      "license": "MIT OR Apache-2.0",
+      "name": "stable_deref_trait",
+      "version": "1.2.1"
+    },
+    {
+      "archiveSha256": "2a3fe7c28c6512e766b0874335db33c94ad7b8f9054228ae1c2abd47ce7d335e",
+      "license": "MIT",
+      "name": "statrs",
+      "version": "0.18.0"
+    },
+    {
+      "archiveSha256": "7da8b5736845d9f2fcb837ea5d9e2628564b3b043a70948a3f0b778838c5fb4f",
+      "license": "MIT",
+      "name": "strsim",
+      "version": "0.11.1"
+    },
+    {
+      "archiveSha256": "a7973cce6668464ea31f176d85b13c7ab3bba2cb3b77a2ed26abd7801688010a",
+      "license": "MIT/Apache-2.0",
+      "name": "symlink",
+      "version": "0.1.0"
+    },
+    {
+      "archiveSha256": "1b9ae57f904213ebb649ce6895b8a66c66f0203b9319718f69a5612a065b1422",
+      "license": "MIT OR Apache-2.0",
+      "name": "syn",
+      "version": "2.0.118"
+    },
+    {
+      "archiveSha256": "8593e8e72159ed2257d083c7a454a85cbf854f37a0966d8d483aff8c8a3ebcee",
+      "license": "MIT OR Apache-2.0",
+      "name": "syn",
+      "version": "3.0.6"
+    },
+    {
+      "archiveSha256": "901704edd0dfe137f1987838ee4f259e4e063c31371bdb423f7ae38ec6f77f02",
+      "license": "MIT",
+      "name": "synstructure",
+      "version": "0.14.0"
+    },
+    {
+      "archiveSha256": "32497e9a4c7b38532efcdebeef879707aa9f794296a4f0244f6f69e9bc8574bd",
+      "license": "MIT OR Apache-2.0",
+      "name": "tempfile",
+      "version": "3.27.0"
+    },
+    {
+      "archiveSha256": "8f50febec83f5ee1df3015341d8bd429f2d1cc62bcba7ea2076759d315084683",
+      "license": "MIT",
+      "name": "termtree",
+      "version": "0.5.1"
+    },
+    {
+      "archiveSha256": "9b9c218384242b5c89b68303ab6f6fc53a312d923f0c14dc6bb860c6aeee40f1",
+      "license": "Apache-2.0 OR MIT",
+      "name": "test-log",
+      "version": "0.2.21"
+    },
+    {
+      "archiveSha256": "c26ef8b00e4d382e59f6a8ddb3cd790b3a5bb29f21a358a9a69ea2f29f13f27b",
+      "license": "Apache-2.0 OR MIT",
+      "name": "test-log-core",
+      "version": "0.2.21"
+    },
+    {
+      "archiveSha256": "944ad38adcbb71eaa682c56bceeb079e4ca82b4b3edc2a0fde5cb297b77dac8d",
+      "license": "Apache-2.0 OR MIT",
+      "name": "test-log-macros",
+      "version": "0.2.21"
+    },
+    {
+      "archiveSha256": "b6aaf5339b578ea85b50e080feb250a3e8ae8cfcdff9a461c9ec2904bc923f52",
+      "license": "MIT OR Apache-2.0",
+      "name": "thiserror",
+      "version": "1.0.69"
+    },
+    {
+      "archiveSha256": "09e52cb86a36cede5cb101bf8908837b3e4c6e5e59fe7fd85c23fb56200d189e",
+      "license": "MIT OR Apache-2.0",
+      "name": "thiserror",
+      "version": "2.0.21"
+    },
+    {
+      "archiveSha256": "4fee6c4efc90059e10f81e6d42c60a18f76588c3d74cb83a0b242a2b6c7504c1",
+      "license": "MIT OR Apache-2.0",
+      "name": "thiserror-impl",
+      "version": "1.0.69"
+    },
+    {
+      "archiveSha256": "fe5197923287db20a58125f0bc85c062f7f2c892de97b18c356f9efb14b28524",
+      "license": "MIT OR Apache-2.0",
+      "name": "thiserror-impl",
+      "version": "2.0.21"
+    },
+    {
+      "archiveSha256": "1ad99c4c6d32803332c548b1af0540b357b3f5fc0be8f6c6bfe8b2e6ae784070",
+      "license": "MIT OR Apache-2.0",
+      "name": "thread_local",
+      "version": "1.1.10"
+    },
+    {
+      "archiveSha256": "18dfaaeddcb932337b5e7866ee7d0ce9b76d2fd092997146f187ec09b4558a50",
+      "license": "MIT OR Apache-2.0",
+      "name": "time",
+      "version": "0.3.53"
+    },
+    {
+      "archiveSha256": "9e1c906769ad99c88eaa54e728060edef082f8e358ff32030cb7c7d315e81109",
+      "license": "MIT OR Apache-2.0",
+      "name": "time-core",
+      "version": "0.1.9"
+    },
+    {
+      "archiveSha256": "c431b87111666e491a90baa837f914fb45cd5dc3c268591b0220ff5057f2085f",
+      "license": "MIT OR Apache-2.0",
+      "name": "time-macros",
+      "version": "0.2.31"
+    },
+    {
+      "archiveSha256": "abc840c238154d58f9e86b2792261edfde565a17696e1cda1a449de27979801a",
+      "license": "Unicode-3.0",
+      "name": "tinystr",
+      "version": "0.8.5"
+    },
+    {
+      "archiveSha256": "8fc7f01b389ac15039e4dc9531aa973a135d7a4135281b12d7c1bc79fd57fffe",
+      "license": "MIT",
+      "name": "tokio",
+      "version": "1.52.3"
+    },
+    {
+      "archiveSha256": "385a6cb71ab9ab790c5fe8d67f1645e6c450a7ce006a33de03daa956cf70a496",
+      "license": "MIT",
+      "name": "tokio-macros",
+      "version": "2.7.0"
+    },
+    {
+      "archiveSha256": "9ae9cec805b01e8fc3fd2fe289f89149a9b66dd16786abd8b19cfa7b48cb0098",
+      "license": "MIT",
+      "name": "tokio-util",
+      "version": "0.7.18"
+    },
+    {
+      "archiveSha256": "3aace63f4bbcdfc2c965b059de67119c89c4017a70d633be6c104910f67056f5",
+      "license": "MIT OR Apache-2.0",
+      "name": "toml",
+      "version": "1.1.4+spec-1.1.0"
+    },
+    {
+      "archiveSha256": "3165f65f62e28e0115a00b2ebdd37eb6f3b641855f9d636d3cd4103767159ad7",
+      "license": "MIT OR Apache-2.0",
+      "name": "toml_datetime",
+      "version": "1.1.1+spec-1.1.0"
+    },
+    {
+      "archiveSha256": "1340ea94a5856333492c9064b02c778b191dd2c853778d9609debdcdfea3a614",
+      "license": "MIT OR Apache-2.0",
+      "name": "toml_edit",
+      "version": "0.25.15+spec-1.1.0"
+    },
+    {
+      "archiveSha256": "1d38ac1cf9b95face32296c0a3ede1fdc270627c9d9c02a7274dd6d960dc4d56",
+      "license": "MIT OR Apache-2.0",
+      "name": "toml_parser",
+      "version": "1.1.3+spec-1.1.0"
+    },
+    {
+      "archiveSha256": "7d56353a2a665ad0f41a421187180aab746c8c325620617ad883a99a1cbe66d2",
+      "license": "MIT OR Apache-2.0",
+      "name": "toml_writer",
+      "version": "1.1.2+spec-1.1.0"
+    },
+    {
+      "archiveSha256": "63e71662fa4b2a2c3a26f570f037eb95bb1f85397f3cd8076caed2f026a6d100",
+      "license": "MIT",
+      "name": "tracing",
+      "version": "0.1.44"
+    },
+    {
+      "archiveSha256": "050686193eb999b4bb3bc2acfa891a13da00f79734704c4b8b4ef1a10b368a3c",
+      "license": "MIT",
+      "name": "tracing-appender",
+      "version": "0.2.5"
+    },
+    {
+      "archiveSha256": "7490cfa5ec963746568740651ac6781f701c9c5ea257c58e057f3ba8cf69e8da",
+      "license": "MIT",
+      "name": "tracing-attributes",
+      "version": "0.1.31"
+    },
+    {
+      "archiveSha256": "db97caf9d906fbde555dd62fa95ddba9eecfd14cb388e4f491a66d74cd5fb79a",
+      "license": "MIT",
+      "name": "tracing-core",
+      "version": "0.1.36"
+    },
+    {
+      "archiveSha256": "ee855f1f400bd0e5c02d150ae5de3840039a3f54b025156404e34c23c03f47c3",
+      "license": "MIT",
+      "name": "tracing-log",
+      "version": "0.2.0"
+    },
+    {
+      "archiveSha256": "704b1aeb7be0d0a84fc9828cae51dab5970fee5088f83d1dd7ee6f6246fc6ff1",
+      "license": "MIT",
+      "name": "tracing-serde",
+      "version": "0.2.0"
+    },
+    {
+      "archiveSha256": "cb7f578e5945fb242538965c2d0b04418d38ec25c79d160cd279bf0731c8d319",
+      "license": "MIT",
+      "name": "tracing-subscriber",
+      "version": "0.3.23"
+    },
+    {
+      "archiveSha256": "19a4c448db514d4f24c5ddb9f73f2ee71bfb24c526cf0c570ba142d1119e0051",
+      "license": "MIT",
+      "name": "tracing-test",
+      "version": "0.2.6"
+    },
+    {
+      "archiveSha256": "ad06847b7afb65c7866a36664b75c40b895e318cea4f71299f013fb22965329d",
+      "license": "MIT",
+      "name": "tracing-test-macro",
+      "version": "0.2.6"
+    },
+    {
+      "archiveSha256": "e421abadd41a4225275504ea4d6566923418b7f05506fbc9c0fe86ba7396114b",
+      "license": "MIT",
+      "name": "try-lock",
+      "version": "0.2.5"
+    },
+    {
+      "archiveSha256": "b6f5e870be6c3b371b77fe0ee0bafb859fa4964b4404c27de1d380043c4dda20",
+      "license": "MIT OR Apache-2.0",
+      "name": "typenum",
+      "version": "1.20.1"
+    },
+    {
+      "archiveSha256": "e6e4313cd5fcd3dad5cafa179702e2b244f760991f45397d14d4ebf38247da75",
+      "license": "(MIT OR Apache-2.0) AND Unicode-3.0",
+      "name": "unicode-ident",
+      "version": "1.0.24"
+    },
+    {
+      "archiveSha256": "ff67a8a4397373c3ef660812acab3268222035010ab8680ec4215f38ba3d0eed",
+      "license": "MIT OR Apache-2.0",
+      "name": "url",
+      "version": "2.5.8"
+    },
+    {
+      "archiveSha256": "af3bd9d3e571c26fcce9d033b87ea5ab061b8d2ffe9b7a5675d810d68f03edf0",
+      "license": "Apache-2.0 OR MIT",
+      "name": "utf8_iter",
+      "version": "1.1.0"
+    },
+    {
+      "archiveSha256": "06abde3611657adf66d383f00b093d7faecc7fa57071cce2578660c9f1010821",
+      "license": "Apache-2.0 OR MIT",
+      "name": "utf8parse",
+      "version": "0.2.2"
+    },
+    {
+      "archiveSha256": "3a3b425286980a367278453f3b6d28cdcb134b574e5a35824a6ff5eebad50bb6",
+      "license": "Apache-2.0 OR MIT",
+      "name": "utf_types",
+      "version": "1.0.0"
+    },
+    {
+      "archiveSha256": "c6c9b6e39df7efd76d02809389db80f63f1e81b6326759db04a9620c6264f24a",
+      "license": "MIT",
+      "name": "varpro",
+      "version": "0.11.0"
+    },
+    {
+      "archiveSha256": "0b928f33d975fc6ad9f86c8f283853ad26bdd5b10b7f1542aa2fa15e2289105a",
+      "license": "MIT/Apache-2.0",
+      "name": "version_check",
+      "version": "0.9.5"
+    },
+    {
+      "archiveSha256": "ec4cdd0dd910afe868b7ef477227d8d538b46b3075031afee8a9f2acb0a2ed0b",
+      "license": "MIT",
+      "name": "want",
+      "version": "0.3.2"
+    },
+    {
+      "archiveSha256": "0ce5da8ecb62bcd8ec8b7ea19f69a51275e91299be594ea5cc6ef7819e16cd03",
+      "license": "Zlib OR Apache-2.0 OR MIT",
+      "name": "wide",
+      "version": "0.7.33"
+    },
+    {
+      "archiveSha256": "23b97319f7b8343df12cc98938e5c3eb436064524c8d2b4e30a1d3a36eecdf81",
+      "license": "MIT",
+      "name": "winnow",
+      "version": "1.0.4"
+    },
+    {
+      "archiveSha256": "08db1edfb05d9b3c1542e521aea074442088292f00b5f28e435c714a98f85031",
+      "license": "MIT/Apache-2.0",
+      "name": "wiremock",
+      "version": "0.6.5"
+    },
+    {
+      "archiveSha256": "3ad82d2a33cdc9674dc7465672f271e096168fcdbe0f799d9e6db8c5892679dc",
+      "license": "Unicode-3.0",
+      "name": "writeable",
+      "version": "0.6.4"
+    },
+    {
+      "archiveSha256": "417ef3fcf6c300b7dbd25c85531a746931c02ad536f3cf4786ed1e88223340b3",
+      "license": "Unicode-3.0",
+      "name": "yoke",
+      "version": "0.8.4"
+    },
+    {
+      "archiveSha256": "ec8ebde2db3681e8c9980cc27822030e68752690ddfa9473e739aeb4dbde6d71",
+      "license": "Unicode-3.0",
+      "name": "yoke-derive",
+      "version": "0.8.4"
+    },
+    {
+      "archiveSha256": "b7cbbc0a705a0fd05cc3676525980d2bf5a9bc4adac6d6475209a7887cf59d19",
+      "license": "BSD-2-Clause OR Apache-2.0 OR MIT",
+      "name": "zerocopy",
+      "version": "0.8.54"
+    },
+    {
+      "archiveSha256": "0ec05a11813ea801ff6d75110ad09cd0824ddba17dfe17128ea0d5f68e6c5272",
+      "license": "Unicode-3.0",
+      "name": "zerofrom",
+      "version": "0.1.8"
+    },
+    {
+      "archiveSha256": "f75b4683f6c7f45248d4d64056a24298c6281e0993356d7d1b4a1a962ef10d4a",
+      "license": "Unicode-3.0",
+      "name": "zerofrom-derive",
+      "version": "0.1.8"
+    },
+    {
+      "archiveSha256": "4ea269c3bd32f0a32c321907a2ae912ba6f4649bb0fc764a15627e99a7095a3f",
+      "license": "Unicode-3.0",
+      "name": "zerotrie",
+      "version": "0.2.5"
+    },
+    {
+      "archiveSha256": "f58a2799cfe9a1670c7ea8edbd52ef8edb93cb37a7f83bf31ba9e35d9dae6a40",
+      "license": "Unicode-3.0",
+      "name": "zerovec",
+      "version": "0.11.9"
+    },
+    {
+      "archiveSha256": "c3743ddbf47738d929cd1ae2e199d40d0162979dfe31aef8ae646d2bf00bf97a",
+      "license": "Unicode-3.0",
+      "name": "zerovec-derive",
+      "version": "0.11.7"
+    },
+    {
+      "archiveSha256": "29666d0abbfad1e3dc4dcf6144730dd3a3ab225bbbdac83319345b1b44ccfc1b",
+      "license": "MIT",
+      "name": "zmij",
+      "version": "1.0.23"
+    }
+  ],
+  "phase": "joined-compile",
+  "recipeDeviations": [
+    {
+      "added": "-DP_PIDFD=3",
+      "phase": "operational-owner",
+      "reason": "glibc glibc 2.34 <sys/wait.h> lacks P_PIDFD"
+    }
+  ],
+  "records": [
+    {
+      "argv": [
+        "/usr/bin/git",
+        "-c",
+        "safe.directory=/__w/visionxixlabs/visionxixlabs",
+        "rev-parse",
+        "HEAD"
+      ],
+      "diagnostics": {
+        "stderr": {
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "text": "",
+          "truncated": false
+        },
+        "stdout": {
+          "bytes": 41,
+          "sha256": "7b239b3bc851112e29fda9bc56adfac3357e711ad67fac490d88347747e96468",
+          "text": "579edf4dc9703088a49a9d25629287beac4455e9\n",
+          "truncated": false
+        }
+      },
+      "phase": "source-head",
+      "result": {
+        "cleanup_confirmed": true,
+        "elapsed_seconds": 0.0019881149999960712,
+        "returncode": 0,
+        "status": "success",
+        "stderr_bytes": 0,
+        "stdout_bytes": 41
+      }
+    },
+    {
+      "argv": [
+        "/usr/bin/gcc",
+        "-std=c11",
+        "-I",
+        "/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native",
+        "-M",
+        "/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/network_launcher.c"
+      ],
+      "diagnostics": {
+        "stderr": {
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "text": "",
+          "truncated": false
+        },
+        "stdout": {
+          "bytes": 5623,
+          "sha256": "79ea692925ea7131d04752200667bb6af10cdaa2e5cfa91b6134ac4a2cf04849",
+          "text": "network_launcher.o: \\\n /__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/network_launcher.c \\\n /usr/include/stdc-predef.h \\\n /__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/compiler_profile.h \\\n /usr/include/linux/audit.h /usr/include/linux/types.h \\\n /usr/include/asm/types.h /usr/include/asm-generic/types.h \\\n /usr/include/asm-generic/int-ll64.h /usr/include/asm/bitsperlong.h \\\n /usr/include/asm-generic/bitsperlong.h /usr/include/linux/posix_types.h \\\n /usr/include/linux/stddef.h /usr/include/asm/posix_types.h \\\n /usr/include/asm/posix_types_64.h /usr/include/asm-generic/posix_types.h \\\n /usr/include/linux/elf-em.h /usr/include/linux/filter.h \\\n /usr/include/linux/bpf_common.h /usr/include/linux/seccomp.h \\\n /usr/include/linux/sched.h /usr/include/asm/unistd.h \\\n /usr/include/asm/unistd_64.h /usr/include/sys/syscall.h \\\n /usr/include/bits/syscall.h /usr/include/sys/prctl.h \\\n /usr/include/features.h /usr/include/features-time64.h \\\n /usr/include/bits/wordsize.h /usr/include/bits/t",
+          "truncated": true
+        }
+      },
+      "phase": "network-launcher-headers",
+      "result": {
+        "cleanup_confirmed": true,
+        "elapsed_seconds": 0.02042708700000162,
+        "returncode": 0,
+        "status": "success",
+        "stderr_bytes": 0,
+        "stdout_bytes": 5623
+      }
+    },
+    {
+      "argv": [
+        "/usr/bin/gcc",
+        "-std=c11",
+        "-Wall",
+        "-Wextra",
+        "-Werror",
+        "-I",
+        "/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native",
+        "/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/network_launcher.c",
+        "-o",
+        "/__w/_temp/axiom-al2023-native-once/build/joined/network_launcher"
+      ],
+      "diagnostics": {
+        "stderr": {
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "text": "",
+          "truncated": false
+        },
+        "stdout": {
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "text": "",
+          "truncated": false
+        }
+      },
+      "phase": "network-launcher-compile",
+      "result": {
+        "cleanup_confirmed": true,
+        "elapsed_seconds": 0.1464571420000027,
+        "returncode": 0,
+        "status": "success",
+        "stderr_bytes": 0,
+        "stdout_bytes": 0
+      }
+    },
+    {
+      "argv": [
+        "/usr/bin/gcc",
+        "-std=c11",
+        "-I",
+        "/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native",
+        "-M",
+        "/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/benign_fixture.c"
+      ],
+      "diagnostics": {
+        "stderr": {
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "text": "",
+          "truncated": false
+        },
+        "stdout": {
+          "bytes": 4951,
+          "sha256": "ad2b6fa2aa6c043d5611a03e182b8f87f948b5a38ec37d25fb8d76ea11e5dc15",
+          "text": "benign_fixture.o: \\\n /__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/benign_fixture.c \\\n /usr/include/stdc-predef.h /usr/include/errno.h /usr/include/features.h \\\n /usr/include/features-time64.h /usr/include/bits/wordsize.h \\\n /usr/include/bits/timesize.h /usr/include/sys/cdefs.h \\\n /usr/include/bits/long-double.h /usr/include/gnu/stubs.h \\\n /usr/include/gnu/stubs-64.h /usr/include/bits/errno.h \\\n /usr/include/linux/errno.h /usr/include/asm/errno.h \\\n /usr/include/asm-generic/errno.h /usr/include/asm-generic/errno-base.h \\\n /usr/include/bits/types/error_t.h /usr/include/fcntl.h \\\n /usr/include/bits/types.h /usr/include/bits/typesizes.h \\\n /usr/include/bits/time64.h /usr/include/bits/fcntl.h \\\n /usr/include/bits/fcntl-linux.h /usr/include/bits/types/struct_iovec.h \\\n /usr/lib/gcc/x86_64-amazon-linux/11/include/stddef.h \\\n /usr/include/linux/falloc.h /usr/include/bits/types/struct_timespec.h \\\n /usr/include/bits/endian.h /usr/include/bits/endianness.h \\\n /usr/include/bits/types/time_t.h /usr/incl",
+          "truncated": true
+        }
+      },
+      "phase": "benign-fixture-headers",
+      "result": {
+        "cleanup_confirmed": true,
+        "elapsed_seconds": 0.016227634000003377,
+        "returncode": 0,
+        "status": "success",
+        "stderr_bytes": 0,
+        "stdout_bytes": 4951
+      }
+    },
+    {
+      "argv": [
+        "/usr/bin/gcc",
+        "-std=c11",
+        "-Wall",
+        "-Wextra",
+        "-Werror",
+        "-I",
+        "/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native",
+        "/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/benign_fixture.c",
+        "-o",
+        "/__w/_temp/axiom-al2023-native-once/build/joined/benign_fixture"
+      ],
+      "diagnostics": {
+        "stderr": {
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "text": "",
+          "truncated": false
+        },
+        "stdout": {
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "text": "",
+          "truncated": false
+        }
+      },
+      "phase": "benign-fixture-compile",
+      "result": {
+        "cleanup_confirmed": true,
+        "elapsed_seconds": 0.04707813900000701,
+        "returncode": 0,
+        "status": "success",
+        "stderr_bytes": 0,
+        "stdout_bytes": 0
+      }
+    },
+    {
+      "argv": [
+        "/__w/_temp/axiom-al2023-native-once/build/joined/network_launcher",
+        "--describe"
+      ],
+      "diagnostics": {
+        "stderr": {
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "text": "",
+          "truncated": false
+        },
+        "stdout": {
+          "bytes": 11959,
+          "sha256": "f81b535a97da78bd5e6586b7282e0b0688478de9fca5f91059b8f1499e36ae41",
+          "text": "{\"format\":1,\"target\":\"linux-x86_64\",\"arch\":3221225534,\"defaultErrno\":1,\"clone3Errno\":38,\"allowlist\":[\"read\",\"write\",\"readv\",\"writev\",\"pread64\",\"pwrite64\",\"close\",\"close_range\",\"openat\",\"fstat\",\"newfstatat\",\"statx\",\"lseek\",\"getdents64\",\"readlink\",\"readlinkat\",\"access\",\"faccessat\",\"faccessat2\",\"fcntl\",\"dup\",\"dup2\",\"dup3\",\"pipe\",\"pipe2\",\"poll\",\"ppoll\",\"select\",\"pselect6\",\"epoll_create1\",\"epoll_ctl\",\"epoll_wait\",\"epoll_pwait\",\"mmap\",\"mprotect\",\"munmap\",\"mremap\",\"madvise\",\"brk\",\"arch_prctl\",\"set_tid_address\",\"set_robust_list\",\"rseq\",\"futex\",\"futex_waitv\",\"rt_sigaction\",\"rt_sigprocmask\",\"rt_sigreturn\",\"sigaltstack\",\"rt_sigsuspend\",\"fork\",\"vfork\",\"execve\",\"execveat\",\"wait4\",\"waitid\",\"exit\",\"exit_group\",\"getpid\",\"getppid\",\"gettid\",\"getuid\",\"geteuid\",\"getgid\",\"getegid\",\"getgroups\",\"uname\",\"sysinfo\",\"getrlimit\",\"prlimit64\",\"getrusage\",\"sched_getaffinity\",\"sched_yield\",\"clock_gettime\",\"clock_getres\",\"nanosleep\",\"clock_nanosleep\",\"getrandom\",\"getcwd\",\"chdir\",\"fchdir\",\"mkdir\",\"mkdirat\",\"unlink\",\"unlinkat\",\"rename\",\"rename",
+          "truncated": true
+        }
+      },
+      "phase": "filter-description",
+      "result": {
+        "cleanup_confirmed": true,
+        "elapsed_seconds": 0.0012504059999969286,
+        "returncode": 0,
+        "status": "success",
+        "stderr_bytes": 0,
+        "stdout_bytes": 11959
+      }
+    },
+    {
+      "argv": [
+        "/__w/_temp/axiom-al2023-native-once/build/joined/network_launcher",
+        "--",
+        "/__w/_temp/axiom-al2023-native-once/build/joined/benign_fixture",
+        "/__w/_temp/axiom-al2023-native-once/build/joined/fixture-owned-file",
+        "/usr/bin/true"
+      ],
+      "diagnostics": {
+        "stderr": {
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "text": "",
+          "truncated": false
+        },
+        "stdout": {
+          "bytes": 67,
+          "sha256": "58d0df067db44325c34476b36c91dc638effb03ec92ac90bc0116699f34e31b7",
+          "text": "local-file:ok\nchild-exec:ok\nnetwork-denials:ok\nselector-denials:ok\n",
+          "truncated": false
+        }
+      },
+      "phase": "restriction-preflight",
+      "result": {
+        "cleanup_confirmed": true,
+        "elapsed_seconds": 0.009450378000011028,
+        "returncode": 0,
+        "status": "success",
+        "stderr_bytes": 0,
+        "stdout_bytes": 67
+      }
+    },
+    {
+      "argv": [
+        "/__w/_temp/axiom-al2023-native-once/build/joined/network_launcher",
+        "--",
+        "/__w/_temp/axiom-al2023-native-once/tools/rustup/toolchains/1.99.1-x86_64-unknown-linux-gnu/bin/cargo",
+        "rustc",
+        "--offline",
+        "--locked",
+        "--target",
+        "x86_64-unknown-linux-gnu",
+        "--lib",
+        "--no-default-features"
+      ],
+      "diagnostics": {
+        "stderr": {
+          "bytes": 172,
+          "sha256": "cba7f0ab5127b9c1373d33bce2a889be83a531a43f27e5d68b235ebe8228c776",
+          "text": "   Compiling axiom-spawn-probe v0.0.0 (/__w/_temp/axiom-al2023-native-once/build/joined/tiny-crate)\n    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.06s\n",
+          "truncated": false
+        },
+        "stdout": {
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "text": "",
+          "truncated": false
+        }
+      },
+      "phase": "tiny-offline-cargo",
+      "result": {
+        "cleanup_confirmed": true,
+        "elapsed_seconds": 0.06760566300000903,
+        "returncode": 0,
+        "status": "success",
+        "stderr_bytes": 172,
+        "stdout_bytes": 0
+      }
+    },
+    {
+      "argv": [
+        "/__w/_temp/axiom-al2023-native-once/tools/rustup/toolchains/1.99.1-x86_64-unknown-linux-gnu/bin/cargo",
+        "fetch",
+        "--locked",
+        "--target",
+        "x86_64-unknown-linux-gnu"
+      ],
+      "diagnostics": {
+        "stderr": {
+          "bytes": 7642,
+          "sha256": "208329f297846b3ce6d796a3aee08e6dbc068f610a5224cf39034eac086fea9e",
+          "text": "warning: profiles for the non root package will be ignored, specify profiles at the workspace root:\npackage:   /__w/_temp/axiom-al2023-native-once/build/joined/inputs/source/clock-bound/Cargo.toml\nworkspace: /__w/_temp/axiom-al2023-native-once/build/joined/inputs/source/Cargo.toml\n    Updating crates.io index\n Downloading crates ...\n  Downloaded memoffset v0.7.1\n  Downloaded pin-utils v0.1.0\n  Downloaded percent-encoding v2.3.2\n  Downloaded autocfg v1.5.1\n  Downloaded zerofrom v0.1.8\n  Downloaded itoa v1.0.18\n  Downloaded nalgebra-macros v0.2.2\n  Downloaded test-log-macros v0.2.21\n  Downloaded rand_chacha v0.3.1\n  Downloaded predicates-core v1.0.10\n  Downloaded block-buffer v0.10.4\n  Downloaded rand_core v0.6.4\n  Downloaded digest v0.10.7\n  Downloaded md5 v0.8.1\n  Downloaded utf8parse v0.2.2\n  Downloaded getrandom v0.2.17\n  Downloaded toml v1.1.4+spec-1.1.0\n  Downloaded mockall_derive v0.13.1\n  Downloaded num-rational v0.4.2\n  Downloaded quote v1.0.46\n  Downloaded tracing-subscriber v0.3.23\n  Downloaded tinystr v0.8.5\n  Downloaded darling_macro v0.23.0\n  Downloaded form_urlencoded v1.2.2\n  Downloaded want v0.3.2\n  Downloaded serde_spanned v1.1.1\n  Downloaded varpro v0.11.0\n  Downloaded crypto-common v0.1.7\n  Downloaded stable_deref_trait v1.2.1\n  Downloaded adler2 v2.0.1\n  Downloaded cpufeatures v0.2.17\n  Downloaded tracing-test-macro v0.2.6\n  Downloaded simd-adler32 v0.3.9\n  Downloaded utf8_iter v1.1.0\n  Downloaded equivalent v1.0.2\n  Downloaded futures-macro v0.3.32\n  Downloaded matchers v0.2.0\n  Downloaded semver v1.0.28\n  Downloaded fnv v1.0.7\n  Downloaded thread_local v1.1.10\n  Downloaded thiserror-impl v2.0.21\n  Downloaded bitflags v2.13.0\n  Downloaded toml_edit v0.25.15+spec-1.1.0\n  Downloaded version_check v0.9.5\n  Downloaded futures-timer v3.0.4\n  Downloaded flate2 v1.1.9\n  Downloaded errno v0.3.14\n  Downloaded http-body v1.1.0\n  Downloaded tracing-serde v0.2.0\n  Downloaded predicates-tree v1.0.13\n  Downloaded winnow v1.0.4\n  Downloaded rand_core v0.9.5\n  Downloaded fastrand v2.4.1\n  Downloaded iana-time-zone v0.1.65\n  Downloaded generic-array v0.14.7\n  Downloaded rstest v0.25.0\n  Downloaded crc32fast v1.5.0\n  Downloaded idna_adapter v1.2.2\n  Downloaded yoke-derive v0.8.4\n  Downloaded toml_parser v1.1.3+spec-1.1.0\n  Downloaded rustix v1.1.4\n  Downloaded rstest_macros v0.26.1\n  Downloaded rustc_version v0.4.1\n  Downloaded rand v0.9.5\n  Downloaded zerocopy v0.8.54\n  Downloaded rawpointer v0.2.1\n  Downloaded unicode-ident v1.0.24\n  Downloaded rand_chacha v0.9.0\n  Downloaded mockall_double v0.3.1\n  Downloaded rustversion v1.0.23\n  Downloaded heck v0.5.0\n  Downloaded distrs v0.2.3\n  Downloaded indoc v2.0.7\n  Downloaded anstream v1.0.0\n  Downloaded num-traits v0.2.19\n  Downloaded proc-macro2 v1.0.106\n  Downloaded lazy_static v1.5.0\n  Downloaded assert-json-diff v2.0.2\n  Downloaded zerofrom-derive v0.1.8\n  Downloaded is_terminal_polyfill v1.70.2\n  Downloaded anstyle-query v1.1.5\n  Downloaded futures-io v0.3.32\n  Downloaded try-lock v0.2.5\n  Downloaded deadpool-runtime v0.1.4\n  Downloaded cfg-if v1.0.4\n  Downloaded tokio-macros v2.7.0\n  Downloaded futures-task v0.3.32\n  Downloaded num_cpus v1.17.0\n  Downloaded tracing-test v0.2.6\n  Downloaded ident_case v1.0.1\n  Downloaded time-core v0.1.9\n  Downloaded approx v0.5.1\n  Downloaded mockall v0.13.1\n  Downloaded strsim v0.11.1\n  Downloaded clap_lex v1.1.0\n  Downloaded potential_utf v0.1.6\n  Downloaded futures-core v0.3.32\n  Downloaded writeable v0.6.4\n  Downloaded signal-hook-registry v1.4.8\n  Downloaded futures-sink v0.3.32\n  Downloaded zerovec-derive v0.11.7\n  Downloaded proc-macro-crate v3.5.0\n  Downloaded termtree v0.5.1\n  Downloaded bitflags v1.3.2\n  Downloaded synstructure v0.14.0\n  Downloaded displaydoc v0.2.7\n  Downloaded pin-project-lite v0.2.17\n  Downloaded slab v0.4.12\n  Downloaded httpdate v1.0.3\n  Downloaded hex-literal v0.4.1\n  Downloaded utf_types v1.0.0\n  Downloaded zmij v1.0.23\n  Downloaded thiserror-impl v1.0.69\n  Downloaded colorchoice v1.0.5\n  Downloaded test-log-core v0.2.21\n  Downloaded wiremock v0.6.5\n  Downloaded serde_derive v1.0.228\n  Downloaded serde_core v1.0.228\n  Downloaded tracing-log v0.2.0\n  Downloaded predicates v3.1.4\n  Downloaded fragile v2.1.0\n  Downloaded symlink v0.1.0\n  Downloaded relative-path v1.9.3\n  Downloaded downcast v0.11.0\n  Downloaded byteorder v1.5.0\n  Downloaded num-conv v0.2.2\n  Downloaded powerfmt v0.2.0\n  Downloaded clock-bound-client v2.0.3\n  Downloaded test-log v0.2.21\n  Downloaded sha2 v0.10.9\n  Downloaded atomic-waker v1.1.2\n  Downloaded http-body-util v0.1.5\n  Downloaded nu-ansi-term v0.50.3\n  Downloaded toml_writer v1.1.2+spec-1.1.0\n  Downloaded toml_datetime v1.1.1+spec-1.1.0\n  Downloaded thiserror v2.0.21\n  Downloaded getrandom v0.4.3\n  Downloaded glob v0.3.4\n  Downloaded ppv-lite86 v0.2.21\n  Downloaded anstyle v1.0.14\n  Downloaded clap_derive v4.6.1\n  Downloaded anstyle-parse v1.0.0\n  Downloaded darling v0.23.0\n  Downloaded tracing-appender v0.2.5\n  Downloaded deranged v0.5.8\n  Downloaded clock-bound-vmclock v2.0.3\n  Downloaded anyhow v1.0.103\n  Downloaded thiserror v1.0.69\n  Downloaded paste v1.0.15\n  Downloaded num-complex v0.4.6\n  Downloaded num-integer v0.1.46\n  Downloaded matrixmultiply v0.3.10\n  Downloaded levenberg-marquardt v0.14.0\n  Downloaded rstest_macros v0.25.0\n  Downloaded yoke v0.8.4\n  Downloaded icu_provider v2.4.0\n  Downloaded litemap v0.8.3\n  Downloaded clap v4.6.1\n  Downloaded simba v0.9.1\n  Downloaded miniz_oxide v0.8.9\n  Downloaded tempfile v3.27.0\n  Downloaded rstest v0.26.1\n  Downloaded getrandom v0.3.4\n  Downloaded bon v3.9.3\n  Downloaded bytemuck v1.25.1\n  Downloaded bon-macros v3.9.3\n  Downloaded prettyplease v0.2.37\n  Downloaded darling_core v0.23.0\n  Downloaded rand v0.8.7\n  Downloaded sharded-slab v0.1.7\n  Downloaded crossbeam-channel v0.5.16\n  Downloaded wide v0.7.33\n  Downloaded num-bigint v0.4.8\n  Downloaded smallvec v1.15.2\n  Downloaded once_cell v1.21.4\n  Downloaded httparse v1.10.1\n  Downloaded nom v8.0.0\n  Downloaded libm v0.2.16\n  Downloaded statrs v0.18.0\n  Downloaded tracing-attributes v0.1.31\n  Downloaded futures-executor v0.3.32\n  Downloaded clap_builder v4.6.0\n  Downloaded chrono v0.4.45\n  Downloaded time v0.3.53\n  Downloaded time-macros v0.2.31\n  Downloaded clock-bound-shm v2.0.3\n  Downloaded nalgebra v0.33.3\n  Downloaded futures v0.3.32\n  Downloaded bytes v1.12.1\n  Downloaded crossbeam-utils v0.8.22\n  Downloaded serde v1.0.228\n  Downloaded socket2 v0.6.5\n  Downloaded futures-channel v0.3.32\n  Downloaded deadpool v0.12.3\n  Downloaded tracing-core v0.1.36\n  Downloaded rand_distr v0.4.3\n  Downloaded icu_normalizer_data v2.4.0\n  Downloaded log v0.4.33\n  Downloaded base64 v0.22.1\n  Downloaded safe_arch v0.7.4\n  Downloaded url v2.5.8\n  Downloaded icu_locale_core v2.4.0\n  Downloaded memchr v2.8.3\n  Downloaded http v1.5.0\n  Downloaded icu_collections v2.4.0\n  Downloaded zerotrie v0.2.5\n  Downloaded mio v1.2.2\n  Downloaded indexmap v2.14.0\n  Downloaded linux-raw-sys v0.12.1\n  Downloaded idna v1.1.0\n  Downloaded typenum v1.20.1\n  Downloaded hyper-util v0.1.21\n  Downloaded zerovec v0.11.9\n  Downloaded serde_json v1.0.150\n  Downloaded tokio-util v0.7.18\n  Downloaded icu_properties v2.4.0\n  Downloaded aho-corasick v1.1.4\n  Downloaded regex v1.13.1\n  Downloaded hashbrown v0.17.1\n  Downloaded hyper v1.12.0\n  Downloaded h2 v0.4.20\n  Downloaded futures-util v0.3.32\n  Downloaded icu_properties_data v2.4.0\n  Downloaded nix v0.26.4\n  Downloaded syn v2.0.118\n  Downloaded syn v3.0.6\n  Downloaded regex-syntax v0.8.11\n  Downloaded tracing v0.1.44\n  Downloaded regex-automata v0.4.18\n  Downloaded icu_normalizer v2.4.0\n  Downloaded libc v0.2.186\n  Downloaded tokio v1.52.3\n",
+          "truncated": false
+        },
+        "stdout": {
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "text": "",
+          "truncated": false
+        }
+      },
+      "phase": "locked-fetch",
+      "result": {
+        "cleanup_confirmed": true,
+        "elapsed_seconds": 1.352784437000011,
+        "returncode": 0,
+        "status": "success",
+        "stderr_bytes": 7642,
+        "stdout_bytes": 0
+      }
+    },
+    {
+      "argv": [
+        "/__w/_temp/axiom-al2023-native-once/build/joined/network_launcher",
+        "--",
+        "/__w/_temp/axiom-al2023-native-once/tools/rustup/toolchains/1.99.1-x86_64-unknown-linux-gnu/bin/cargo",
+        "metadata",
+        "--locked",
+        "--offline",
+        "--format-version",
+        "1",
+        "--filter-platform",
+        "x86_64-unknown-linux-gnu",
+        "--no-default-features",
+        "--features",
+        "clock-bound/axiom-operational-time"
+      ],
+      "diagnostics": {
+        "stderr": {
+          "bytes": 282,
+          "sha256": "906e3ad7e1edceabbc17c5254ec1f18f43815b0b63506460247e545afc882e79",
+          "text": "warning: profiles for the non root package will be ignored, specify profiles at the workspace root:\npackage:   /__w/_temp/axiom-al2023-native-once/build/joined/inputs/source/clock-bound/Cargo.toml\nworkspace: /__w/_temp/axiom-al2023-native-once/build/joined/inputs/source/Cargo.toml\n",
+          "truncated": false
+        },
+        "stdout": {
+          "bytes": 1243007,
+          "sha256": "597fbee01b5adacf2549c73a9192527449419da726f011b1166a6ad08d27b62a",
+          "text": "{\"packages\":[{\"name\":\"adler2\",\"version\":\"2.0.1\",\"id\":\"registry+https://github.com/rust-lang/crates.io-index#adler2@2.0.1\",\"license\":\"0BSD OR MIT OR Apache-2.0\",\"license_file\":null,\"description\":\"A simple clean-room implementation of the Adler-32 checksum\",\"source\":\"registry+https://github.com/rust-lang/crates.io-index\",\"dependencies\":[{\"name\":\"rustc-std-workspace-core\",\"source\":\"registry+https://github.com/rust-lang/crates.io-index\",\"req\":\"^1.0.0\",\"kind\":null,\"rename\":\"core\",\"optional\":true,\"uses_default_features\":true,\"features\":[],\"target\":null,\"registry\":null}],\"targets\":[{\"kind\":[\"lib\"],\"crate_types\":[\"lib\"],\"name\":\"adler2\",\"src_path\":\"/__w/_temp/axiom-al2023-native-once/build/joined/cargo-home/registry/src/index.crates.io-1949cf8c6b5b557f/adler2-2.0.1/src/lib.rs\",\"edition\":\"2021\",\"doc\":true,\"doctest\":true,\"test\":true},{\"kind\":[\"bench\"],\"crate_types\":[\"bin\"],\"name\":\"bench\",\"src_path\":\"/__w/_temp/axiom-al2023-native-once/build/joined/cargo-home/registry/src/index.crates.io-1949cf8c6b5b557f/adler2-2.0.1/ben",
+          "truncated": true
+        }
+      },
+      "phase": "locked-metadata",
+      "result": {
+        "cleanup_confirmed": true,
+        "elapsed_seconds": 0.14225749899999585,
+        "returncode": 0,
+        "status": "success",
+        "stderr_bytes": 282,
+        "stdout_bytes": 1243007
+      }
+    },
+    {
+      "argv": [
+        "/__w/_temp/axiom-al2023-native-once/build/joined/network_launcher",
+        "--",
+        "/__w/_temp/axiom-al2023-native-once/tools/rustup/toolchains/1.99.1-x86_64-unknown-linux-gnu/bin/cargo",
+        "tree",
+        "--locked",
+        "--offline",
+        "--target",
+        "x86_64-unknown-linux-gnu",
+        "--package",
+        "clock-bound",
+        "--no-default-features",
+        "--features",
+        "axiom-operational-time",
+        "--edges",
+        "normal,build",
+        "--prefix",
+        "none",
+        "--format",
+        "{p} {f}"
+      ],
+      "diagnostics": {
+        "stderr": {
+          "bytes": 282,
+          "sha256": "906e3ad7e1edceabbc17c5254ec1f18f43815b0b63506460247e545afc882e79",
+          "text": "warning: profiles for the non root package will be ignored, specify profiles at the workspace root:\npackage:   /__w/_temp/axiom-al2023-native-once/build/joined/inputs/source/clock-bound/Cargo.toml\nworkspace: /__w/_temp/axiom-al2023-native-once/build/joined/inputs/source/Cargo.toml\n",
+          "truncated": false
+        },
+        "stdout": {
+          "bytes": 7748,
+          "sha256": "f62ce61a8562f2d7cda5388327da314fa2ffdd364d4e1696131b828f8a8159ed",
+          "text": "clock-bound v3.0.0-rc.0 (/__w/_temp/axiom-al2023-native-once/build/joined/inputs/source/clock-bound) axiom-operational-time,daemon,tracing-subscriber\nbon v3.9.3 alloc,default,std\nbon-macros v3.9.3 (proc-macro) alloc,default,std\ndarling v0.23.0 default,suggestions\ndarling_core v0.23.0 strsim,suggestions\nident_case v1.0.1 \nproc-macro2 v1.0.106 default,proc-macro\nunicode-ident v1.0.24 \nquote v1.0.46 default,proc-macro\nproc-macro2 v1.0.106 default,proc-macro (*)\nstrsim v0.11.1 \nsyn v2.0.118 clone-impls,default,derive,extra-traits,full,parsing,printing,proc-macro,visit,visit-mut\nproc-macro2 v1.0.106 default,proc-macro (*)\nquote v1.0.46 default,proc-macro (*)\nunicode-ident v1.0.24 \ndarling_macro v0.23.0 (proc-macro) \ndarling_core v0.23.0 strsim,suggestions (*)\nquote v1.0.46 default,proc-macro (*)\nsyn v2.0.118 clone-impls,default,derive,extra-traits,full,parsing,printing,proc-macro,visit,visit-mut (*)\nident_case v1.0.1 \nprettyplease v0.2.37 \nproc-macro2 v1.0.106 default,proc-macro (*)\nsyn v2.0.118 clone-impls,defaul",
+          "truncated": true
+        }
+      },
+      "phase": "operational-features",
+      "result": {
+        "cleanup_confirmed": true,
+        "elapsed_seconds": 0.12012724600000979,
+        "returncode": 0,
+        "status": "success",
+        "stderr_bytes": 282,
+        "stdout_bytes": 7748
+      }
+    },
+    {
+      "argv": [
+        "/__w/_temp/axiom-al2023-native-once/build/joined/network_launcher",
+        "--",
+        "/usr/bin/gcc",
+        "-std=c11",
+        "-Wall",
+        "-Wextra",
+        "-I",
+        "/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native",
+        "-O0",
+        "-fPIC",
+        "-pthread",
+        "-M",
+        "/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_operational_status.c"
+      ],
+      "diagnostics": {
+        "stderr": {
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "text": "",
+          "truncated": false
+        },
+        "stdout": {
+          "bytes": 5105,
+          "sha256": "552226fa8d8427f9cc50c1c99bfaff7c3d3cfd30d5b7814a491a6f79be02f677",
+          "text": "time_operational_status.o: \\\n /__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_operational_status.c \\\n /usr/include/stdc-predef.h \\\n /__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_operational_status.h \\\n /usr/lib/gcc/x86_64-amazon-linux/11/include/stdint.h \\\n /usr/include/stdint.h /usr/include/bits/libc-header-start.h \\\n /usr/include/features.h /usr/include/features-time64.h \\\n /usr/include/bits/wordsize.h /usr/include/bits/timesize.h \\\n /usr/include/sys/cdefs.h /usr/include/bits/long-double.h \\\n /usr/include/gnu/stubs.h /usr/include/gnu/stubs-64.h \\\n /usr/include/bits/types.h /usr/include/bits/typesizes.h \\\n /usr/include/bits/time64.h /usr/include/bits/wchar.h \\\n /usr/include/bits/stdint-intn.h /usr/include/bits/stdint-uintn.h \\\n /usr/lib/gcc/x86_64-amazon-linux/11/include/stddef.h \\\n /usr/include/string.h /usr/include/bits/types/locale_t.h \\\n /usr/include/bits/types/__locale_t.h /usr/include/strings.h \\\n /usr/include/stdio.h \\\n /usr/lib/gcc/x86_64-amazon-linux/11/incl",
+          "truncated": true
+        }
+      },
+      "phase": "status-object-headers-0",
+      "result": {
+        "cleanup_confirmed": true,
+        "elapsed_seconds": 0.017017831999993405,
+        "returncode": 0,
+        "status": "success",
+        "stderr_bytes": 0,
+        "stdout_bytes": 5105
+      }
+    },
+    {
+      "argv": [
+        "/__w/_temp/axiom-al2023-native-once/build/joined/network_launcher",
+        "--",
+        "/usr/bin/gcc",
+        "-std=c11",
+        "-Wall",
+        "-Wextra",
+        "-I",
+        "/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native",
+        "-O0",
+        "-fPIC",
+        "-pthread",
+        "-c",
+        "/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_operational_status.c",
+        "-o",
+        "/__w/_temp/axiom-al2023-native-once/build/joined/outputs/time_operational_status.o"
+      ],
+      "diagnostics": {
+        "stderr": {
+          "bytes": 8344,
+          "sha256": "882b4457c842e140090cc9ab73cf52b70e85e167986381743420f695e22482ef",
+          "text": "/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_operational_status.c: In function \u2018line\u2019:\n/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_operational_status.c:15:2: warning: this \u2018if\u2019 clause does not guard... [-Wmisleading-indentation]\n   15 |  if(n==c->n)return -1;memcpy(out,c->p,n);out[n]=0;c->p+=n+1;c->n-=n+1;return 0;\n      |  ^~\n/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_operational_status.c:15:23: note: ...this statement, but the latter is misleadingly indented as if it were guarded by the \u2018if\u2019\n   15 |  if(n==c->n)return -1;memcpy(out,c->p,n);out[n]=0;c->p+=n+1;c->n-=n+1;return 0;\n      |                       ^~~~~~\n/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_operational_status.c: In function \u2018axiom_operational_policy_decode\u2019:\n/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_operational_status.c:28:2: warning: this \u2018if\u2019 clause does not guard... [-Wmisleading-indentation]\n   28 |  if(!b||!p||!n||n>AXIOM_OPERATIONAL_WIRE_MAX)return -1;struct cursor c={b,n};memset(p,0,sizeof *p);\n      |  ^~\n/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_operational_status.c:28:56: note: ...this statement, but the latter is misleadingly indented as if it were guarded by the \u2018if\u2019\n   28 |  if(!b||!p||!n||n>AXIOM_OPERATIONAL_WIRE_MAX)return -1;struct cursor c={b,n};memset(p,0,sizeof *p);\n      |                                                        ^~~~~~\n/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_operational_status.c: In function \u2018axiom_operational_accept_decode\u2019:\n/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_operational_status.c:41:2: warning: this \u2018if\u2019 clause does not guard... [-Wmisleading-indentation]\n   41 |  if(!b||!a||!n||n>AXIOM_OPERATIONAL_WIRE_MAX)return -1;struct cursor c={b,n};memset(a,0,sizeof *a);\n      |  ^~\n/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_operational_status.c:41:56: note: ...this statement, but the latter is misleadingly indented as if it were guarded by the \u2018if\u2019\n   41 |  if(!b||!a||!n||n>AXIOM_OPERATIONAL_WIRE_MAX)return -1;struct cursor c={b,n};memset(a,0,sizeof *a);\n      |                                                        ^~~~~~\n/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_operational_status.c: In function \u2018decode\u2019:\n/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_operational_status.c:49:2: warning: this \u2018if\u2019 clause does not guard... [-Wmisleading-indentation]\n   49 |  if(!b||!s||!n||n>AXIOM_OPERATIONAL_WIRE_MAX)return -1;struct cursor c={b,n};uint64_t state=0;memset(s,0,sizeof *s);\n      |  ^~\n/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_operational_status.c:49:56: note: ...this statement, but the latter is misleadingly indented as if it were guarded by the \u2018if\u2019\n   49 |  if(!b||!s||!n||n>AXIOM_OPERATIONAL_WIRE_MAX)return -1;struct cursor c={b,n};uint64_t state=0;memset(s,0,sizeof *s);\n      |                                                        ^~~~~~\n/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_operational_status.c:50:2: warning: this \u2018if\u2019 clause does not guard... [-Wmisleading-indentation]\n   50 |  if(literal(&c,check?\"AXIOM_CHECK_V1\":\"AXIOM_STATUS_V1\")||number(&c,&s->sequence)||name(&c,s->profile,sizeof s->profile,1)||number(&c,&s->revision)||!s->revision||name(&c,s->host,sizeof s->host,0)||name(&c,s->source_generation,sizeof s->source_generation,0)||number(&c,&s->publication)||number(&c,&s->marker)||number(&c,&s->transition)||number(&c,&state)||state>3||end(&c))return -1;s->state=(enum axiom_operational_state)state;return 0;\n      |  ^~\n/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_operational_status.c:50:384: note: ...this statement, but the latter is misleadingly indented as if it were guarded by the \u2018if\u2019\n   50 |  if(literal(&c,check?\"AXIOM_CHECK_V1\":\"AXIOM_STATUS_V1\")||number(&c,&s->sequence)||name(&c,s->profile,sizeof s->profile,1)||number(&c,&s->revision)||!s->revision||name(&c,s->host,sizeof s->host,0)||name(&c,s->source_generation,sizeof s->source_generation,0)||number(&c,&s->publication)||number(&c,&s->marker)||number(&c,&s->transition)||number(&c,&state)||state>3||end(&c))return -1;s->state=(enum axiom_operational_state)state;return 0;\n      |                                                                                                                                                                                                                                                                                                                                                                                                ^\n/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_operational_status.c: In function \u2018encode\u2019:\n/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_operational_status.c:55:2: warning: this \u2018if\u2019 clause does not guard... [-Wmisleading-indentation]\n   55 |  if(!s||!b||!n)return -1;int v=snprintf((char*)b,AXIOM_OPERATIONAL_WIRE_MAX,\"%s\\n%llu\\n%s\\n%llu\\n%s\\n%s\\n%llu\\n%llu\\n%llu\\n%u\\nEND\\n\",check?\"AXIOM_CHECK_V1\":\"AXIOM_STATUS_V1\",(unsigned long long)s->sequence,s->profile,(unsigned long long)s->revision,s->host,s->source_generation,(unsigned long long)s->publication,(unsigned long long)s->marker,(unsigned long long)s->transition,(unsigned)s->state);\n      |  ^~\n/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_operational_status.c:55:26: note: ...this statement, but the latter is misleadingly indented as if it were guarded by the \u2018if\u2019\n   55 |  if(!s||!b||!n)return -1;int v=snprintf((char*)b,AXIOM_OPERATIONAL_WIRE_MAX,\"%s\\n%llu\\n%s\\n%llu\\n%s\\n%s\\n%llu\\n%llu\\n%llu\\n%u\\nEND\\n\",check?\"AXIOM_CHECK_V1\":\"AXIOM_STATUS_V1\",(unsigned long long)s->sequence,s->profile,(unsigned long long)s->revision,s->host,s->source_generation,(unsigned long long)s->publication,(unsigned long long)s->marker,(unsigned long long)s->transition,(unsigned)s->state);\n      |                          ^~~\n/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_operational_status.c:56:2: warning: this \u2018if\u2019 clause does not guard... [-Wmisleading-indentation]\n   56 |  if(v<1||(unsigned)v>=AXIOM_OPERATIONAL_WIRE_MAX)return -1;*n=(size_t)v;struct axiom_operational_status copy;return decode(b,*n,&copy,check);\n      |  ^~\n/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_operational_status.c:56:60: note: ...this statement, but the latter is misleadingly indented as if it were guarded by the \u2018if\u2019\n   56 |  if(v<1||(unsigned)v>=AXIOM_OPERATIONAL_WIRE_MAX)return -1;*n=(size_t)v;struct axiom_operational_status copy;return decode(b,*n,&copy,check);\n      |                                                            ^\n/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_operational_status.c: In function \u2018axiom_operational_daemon_initialize\u2019:\n/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_operational_status.c:76:2: warning: this \u2018if\u2019 clause does not guard... [-Wmisleading-indentation]\n   76 |  if(daemon_initialized||getuid()!=0)return -1;struct stat a,w,r;\n      |  ^~\n/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_operational_status.c:76:47: note: ...this statement, but the latter is misleadingly indented as if it were guarded by the \u2018if\u2019\n   76 |  if(daemon_initialized||getuid()!=0)return -1;struct stat a,w,r;\n      |                                               ^~~~~~\n/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_operational_status.c:81:2: warning: this \u2018if\u2019 clause does not guard... [-Wmisleading-indentation]\n   81 |  if(fcntl(11,F_SETFL,O_NONBLOCK)||fcntl(12,F_SETFL,O_NONBLOCK))return -1;daemon_initialized=1;return 0;\n      |  ^~\n/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_operational_status.c:81:74: note: ...this statement, but the latter is misleadingly indented as if it were guarded by the \u2018if\u2019\n   81 |  if(fcntl(11,F_SETFL,O_NONBLOCK)||fcntl(12,F_SETFL,O_NONBLOCK))return -1;daemon_initialized=1;return 0;\n      |                                                                          ^~~~~~~~~~~~~~~~~~\n",
+          "truncated": false
+        },
+        "stdout": {
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "text": "",
+          "truncated": false
+        }
+      },
+      "phase": "status-object",
+      "result": {
+        "cleanup_confirmed": true,
+        "elapsed_seconds": 0.05061730600000658,
+        "returncode": 0,
+        "status": "success",
+        "stderr_bytes": 8344,
+        "stdout_bytes": 0
+      }
+    },
+    {
+      "argv": [
+        "/__w/_temp/axiom-al2023-native-once/build/joined/network_launcher",
+        "--",
+        "/usr/bin/gcc",
+        "-std=c11",
+        "-Wall",
+        "-Wextra",
+        "-I",
+        "/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native",
+        "-O0",
+        "-fPIC",
+        "-M",
+        "/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_publication.c"
+      ],
+      "diagnostics": {
+        "stderr": {
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "text": "",
+          "truncated": false
+        },
+        "stdout": {
+          "bytes": 4125,
+          "sha256": "fb9cffb1ad5bab6a8f53b186a959bcdeca7ce31ae25c3b7071ad8fcf3553768b",
+          "text": "time_publication.o: \\\n /__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_publication.c \\\n /usr/include/stdc-predef.h \\\n /__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_publication.h \\\n /usr/lib/gcc/x86_64-amazon-linux/11/include/stdint.h \\\n /usr/include/stdint.h /usr/include/bits/libc-header-start.h \\\n /usr/include/features.h /usr/include/features-time64.h \\\n /usr/include/bits/wordsize.h /usr/include/bits/timesize.h \\\n /usr/include/sys/cdefs.h /usr/include/bits/long-double.h \\\n /usr/include/gnu/stubs.h /usr/include/gnu/stubs-64.h \\\n /usr/include/bits/types.h /usr/include/bits/typesizes.h \\\n /usr/include/bits/time64.h /usr/include/bits/wchar.h \\\n /usr/include/bits/stdint-intn.h /usr/include/bits/stdint-uintn.h \\\n /usr/lib/gcc/x86_64-amazon-linux/11/include/stddef.h \\\n /usr/include/sys/stat.h /usr/include/bits/types/struct_timespec.h \\\n /usr/include/bits/endian.h /usr/include/bits/endianness.h \\\n /usr/include/bits/types/time_t.h /usr/include/bits/stat.h \\\n /usr/include/bits",
+          "truncated": true
+        }
+      },
+      "phase": "publisher-object-headers-0",
+      "result": {
+        "cleanup_confirmed": true,
+        "elapsed_seconds": 0.11455970600000853,
+        "returncode": 0,
+        "status": "success",
+        "stderr_bytes": 0,
+        "stdout_bytes": 4125
+      }
+    },
+    {
+      "argv": [
+        "/__w/_temp/axiom-al2023-native-once/build/joined/network_launcher",
+        "--",
+        "/usr/bin/gcc",
+        "-std=c11",
+        "-Wall",
+        "-Wextra",
+        "-I",
+        "/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native",
+        "-O0",
+        "-fPIC",
+        "-c",
+        "/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_publication.c",
+        "-o",
+        "/__w/_temp/axiom-al2023-native-once/build/joined/outputs/time_publication.o"
+      ],
+      "diagnostics": {
+        "stderr": {
+          "bytes": 2601,
+          "sha256": "9710ddeb7dc2dc5b0b9c29277c2c9b5fad3e1ebd95a3422470da6cbbc0fb4f8a",
+          "text": "/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_publication.c: In function \u2018generation_ok\u2019:\n/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_publication.c:28:2: warning: this \u2018if\u2019 clause does not guard... [-Wmisleading-indentation]\n   28 |  if(!g)return 0; size_t n=strnlen(g,129); if(n<1||n>128)return 0;\n      |  ^~\n/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_publication.c:28:18: note: ...this statement, but the latter is misleadingly indented as if it were guarded by the \u2018if\u2019\n   28 |  if(!g)return 0; size_t n=strnlen(g,129); if(n<1||n>128)return 0;\n      |                  ^~~~~~\n/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_publication.c: In function \u2018uint_line\u2019:\n/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_publication.c:43:2: warning: this \u2018if\u2019 clause does not guard... [-Wmisleading-indentation]\n   43 |  if(!s||!*s||(s[0]=='0'&&s[1]))return 0; uint64_t n=0;\n      |  ^~\n/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_publication.c:43:42: note: ...this statement, but the latter is misleadingly indented as if it were guarded by the \u2018if\u2019\n   43 |  if(!s||!*s||(s[0]=='0'&&s[1]))return 0; uint64_t n=0;\n      |                                          ^~~~~~~~\n/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_publication.c: In function \u2018axiom_time_capture_v2\u2019:\n/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_publication.c:112:2: warning: this \u2018if\u2019 clause does not guard... [-Wmisleading-indentation]\n  112 |  if(!out)return -1;memset(out,0,sizeof(*out));out->held_fd=-1;out->time_authority=0;\n      |  ^~\n/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_publication.c:112:20: note: ...this statement, but the latter is misleadingly indented as if it were guarded by the \u2018if\u2019\n  112 |  if(!out)return -1;memset(out,0,sizeof(*out));out->held_fd=-1;out->time_authority=0;\n      |                    ^~~~~~\n/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_publication.c:114:2: warning: this \u2018if\u2019 clause does not guard... [-Wmisleading-indentation]\n  114 |  if(c->source_fd<0)return -1;int flags=fcntl(c->source_fd,F_GETFL);\n      |  ^~\n/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_publication.c:114:30: note: ...this statement, but the latter is misleadingly indented as if it were guarded by the \u2018if\u2019\n  114 |  if(c->source_fd<0)return -1;int flags=fcntl(c->source_fd,F_GETFL);\n      |                              ^~~\n",
+          "truncated": false
+        },
+        "stdout": {
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "text": "",
+          "truncated": false
+        }
+      },
+      "phase": "publisher-object",
+      "result": {
+        "cleanup_confirmed": true,
+        "elapsed_seconds": 0.052631438000005915,
+        "returncode": 0,
+        "status": "success",
+        "stderr_bytes": 2601,
+        "stdout_bytes": 0
+      }
+    },
+    {
+      "argv": [
+        "/__w/_temp/axiom-al2023-native-once/build/joined/network_launcher",
+        "--",
+        "/__w/_temp/axiom-al2023-native-once/tools/rustup/toolchains/1.99.1-x86_64-unknown-linux-gnu/bin/cargo",
+        "--config",
+        "profile.release.strip=false",
+        "rustc",
+        "--locked",
+        "--offline",
+        "--target",
+        "x86_64-unknown-linux-gnu",
+        "--package",
+        "clock-bound",
+        "--bin",
+        "axiom-operational-daemon",
+        "--no-default-features",
+        "--features",
+        "axiom-operational-time",
+        "--release",
+        "--",
+        "-C",
+        "link-arg=/__w/_temp/axiom-al2023-native-once/build/joined/outputs/time_operational_status.o",
+        "-C",
+        "link-arg=/__w/_temp/axiom-al2023-native-once/build/joined/outputs/time_publication.o",
+        "-C",
+        "link-arg=-Wl,--no-undefined",
+        "-C",
+        "link-arg=-lpthread",
+        "-C",
+        "link-arg=-lrt"
+      ],
+      "diagnostics": {
+        "stderr": {
+          "bytes": 4971,
+          "sha256": "af3339b0f4b1c19585c31d0aca15365466d5fb8ed11993f11ef823e185c7b6b2",
+          "text": "warning: profiles for the non root package will be ignored, specify profiles at the workspace root:\npackage:   /__w/_temp/axiom-al2023-native-once/build/joined/inputs/source/clock-bound/Cargo.toml\nworkspace: /__w/_temp/axiom-al2023-native-once/build/joined/inputs/source/Cargo.toml\n   Compiling proc-macro2 v1.0.106\n   Compiling unicode-ident v1.0.24\n   Compiling quote v1.0.46\n   Compiling libc v0.2.186\n   Compiling serde_core v1.0.228\n   Compiling autocfg v1.5.1\n   Compiling syn v2.0.118\n   Compiling cfg-if v1.0.4\n   Compiling memchr v2.8.3\n   Compiling pin-project-lite v0.2.17\n   Compiling once_cell v1.21.4\n   Compiling futures-sink v0.3.32\n   Compiling zerocopy v0.8.54\n   Compiling futures-core v0.3.32\n   Compiling ident_case v1.0.1\n   Compiling strsim v0.11.1\n   Compiling getrandom v0.3.4\n   Compiling darling_core v0.23.0\n   Compiling futures-channel v0.3.32\n   Compiling futures-macro v0.3.32\n   Compiling tracing-core v0.1.36\n   Compiling utf8parse v0.2.2\n   Compiling prettyplease v0.2.37\n   Compiling futures-task v0.3.32\n   Compiling futures-io v0.3.32\n   Compiling slab v0.4.12\n   Compiling zmij v1.0.23\n   Compiling rustversion v1.0.23\n   Compiling serde v1.0.228\n   Compiling futures-util v0.3.32\n   Compiling darling_macro v0.23.0\n   Compiling anstyle-parse v1.0.0\n   Compiling serde_derive v1.0.228\n   Compiling memoffset v0.7.1\n   Compiling num-traits v0.2.19\n   Compiling errno v0.3.14\n   Compiling is_terminal_polyfill v1.70.2\n   Compiling anstyle-query v1.1.5\n   Compiling anstyle v1.0.14\n   Compiling serde_json v1.0.150\n   Compiling hashbrown v0.17.1\n   Compiling colorchoice v1.0.5\n   Compiling equivalent v1.0.2\n   Compiling anstream v1.0.0\n   Compiling indexmap v2.14.0\n   Compiling signal-hook-registry v1.4.8\n   Compiling ppv-lite86 v0.2.21\n   Compiling darling v0.23.0\n   Compiling rand_core v0.9.5\n   Compiling tokio-macros v2.7.0\n   Compiling syn v3.0.6\n   Compiling socket2 v0.6.5\n   Compiling mio v1.2.2\n   Compiling lazy_static v1.5.0\n   Compiling log v0.4.33\n   Compiling itoa v1.0.18\n   Compiling thiserror v2.0.21\n   Compiling heck v0.5.0\n   Compiling clap_lex v1.1.0\n   Compiling bytes v1.12.1\n   Compiling winnow v1.0.4\n   Compiling tokio v1.52.3\n   Compiling toml_parser v1.1.3+spec-1.1.0\n   Compiling clap_derive v4.6.1\n   Compiling clap_builder v4.6.0\n   Compiling thiserror-impl v2.0.21\n   Compiling tracing-log v0.2.0\n   Compiling sharded-slab v0.1.7\n   Compiling bon-macros v3.9.3\n   Compiling rand_chacha v0.9.0\n   Compiling tracing-serde v0.2.0\n   Compiling futures-executor v0.3.32\n   Compiling tracing-attributes v0.1.31\n   Compiling toml_datetime v1.1.1+spec-1.1.0\n   Compiling serde_spanned v1.1.1\n   Compiling thread_local v1.1.10\n   Compiling nu-ansi-term v0.50.3\n   Compiling iana-time-zone v0.1.65\n   Compiling bitflags v1.3.2\n   Compiling smallvec v1.15.2\n   Compiling pin-utils v0.1.0\n   Compiling nix v0.26.4\n   Compiling tracing-subscriber v0.3.23\n   Compiling chrono v0.4.45\n   Compiling tracing v0.1.44\n   Compiling toml v1.1.4+spec-1.1.0\n   Compiling bon v3.9.3\n   Compiling futures v0.3.32\n   Compiling rand v0.9.5\n   Compiling tokio-util v0.7.18\n   Compiling clap v4.6.1\n   Compiling nom v8.0.0\n   Compiling byteorder v1.5.0\n   Compiling md5 v0.8.1\n   Compiling clock-bound v3.0.0-rc.0 (/__w/_temp/axiom-al2023-native-once/build/joined/inputs/source/clock-bound)\nwarning: unused imports: `Duration`, `Instant`, `Period`, and `TscCount`\n  --> clock-bound/src/daemon/clock_state/shm_writer/shm0.rs:10:23\n   |\n10 |             ClockExt, Duration, Instant, TscCount, clocks,\n   |                       ^^^^^^^^  ^^^^^^^  ^^^^^^^^\n11 |             tsc::{Period, Skew},\n   |                   ^^^^^^\n   |\n   = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default\n\nwarning: variant `Withdrawn` is never constructed\n  --> clock-bound/src/daemon/operational_publication.rs:11:53\n   |\n11 | enum State { Unknown = 0, Ready = 1, Disrupted = 2, Withdrawn = 3 }\n   |      ----- variant in this enum                     ^^^^^^^^^\n   |\n   = note: `State` has a derived impl for the trait `Clone`, but this is intentionally ignored during dead code analysis\n   = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default\n\nwarning: method `withdraw` is never used\n  --> clock-bound/src/daemon/operational_publication.rs:47:19\n   |\n13 | impl OperationalPublisherState {\n   | ------------------------------ method in this implementation\n...\n47 |     pub(crate) fn withdraw(&mut self, publication: u64, marker: u64) {\n   |                   ^^^^^^^^\n\nwarning: method `handle_disruption` is never used\n   --> clock-bound/src/daemon/clock_state/shm_writer/shm0.rs:121:12\n    |\n 46 | impl Shm0 {\n    | --------- method in this implementation\n...\n121 |     pub fn handle_disruption(\n    |            ^^^^^^^^^^^^^^^^^\n\nwarning: `clock-bound` (lib) generated 4 warnings (run `cargo fix --lib -p clock-bound` to apply 1 suggestion)\n    Finished `release` profile [optimized] target(s) in 51.84s\n",
+          "truncated": false
+        },
+        "stdout": {
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "text": "",
+          "truncated": false
+        }
+      },
+      "phase": "operational-daemon",
+      "result": {
+        "cleanup_confirmed": true,
+        "elapsed_seconds": 51.860215065000006,
+        "returncode": 0,
+        "status": "success",
+        "stderr_bytes": 4971,
+        "stdout_bytes": 0
+      }
+    },
+    {
+      "argv": [
+        "/__w/_temp/axiom-al2023-native-once/build/joined/network_launcher",
+        "--",
+        "/usr/bin/readelf",
+        "-h",
+        "/__w/_temp/axiom-al2023-native-once/build/joined/outputs/rust/x86_64-unknown-linux-gnu/release/axiom-operational-daemon"
+      ],
+      "diagnostics": {
+        "stderr": {
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "text": "",
+          "truncated": false
+        },
+        "stdout": {
+          "bytes": 982,
+          "sha256": "06d7d14f62221ae56cdd24c49073e5304e922eebe4aded512967dddb2fc1d436",
+          "text": "ELF Header:\n  Magic:   7f 45 4c 46 02 01 01 00 00 00 00 00 00 00 00 00 \n  Class:                             ELF64\n  Data:                              2's complement, little endian\n  Version:                           1 (current)\n  OS/ABI:                            UNIX - System V\n  ABI Version:                       0\n  Type:                              DYN (Position-Independent Executable file)\n  Machine:                           Advanced Micro Devices X86-64\n  Version:                           0x1\n  Entry point address:               0x2ed20\n  Start of program headers:          64 (bytes into file)\n  Start of section headers:          3127704 (bytes into file)\n  Flags:                             0x0\n  Size of this header:               64 (bytes)\n  Size of program headers:           56 (bytes)\n  Number of program headers:         12\n  Size of section headers:           64 (bytes)\n  Number of section headers:         42\n  Section header string table index: 40\n",
+          "truncated": false
+        }
+      },
+      "phase": "daemon-elf",
+      "result": {
+        "cleanup_confirmed": true,
+        "elapsed_seconds": 0.10462408300000448,
+        "returncode": 0,
+        "status": "success",
+        "stderr_bytes": 0,
+        "stdout_bytes": 982
+      }
+    },
+    {
+      "argv": [
+        "/__w/_temp/axiom-al2023-native-once/build/joined/network_launcher",
+        "--",
+        "/usr/bin/nm",
+        "--extern-only",
+        "--defined-only",
+        "/__w/_temp/axiom-al2023-native-once/build/joined/outputs/rust/x86_64-unknown-linux-gnu/release/axiom-operational-daemon"
+      ],
+      "diagnostics": {
+        "stderr": {
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "text": "",
+          "truncated": false
+        },
+        "stdout": {
+          "bytes": 1097,
+          "sha256": "4d0257d4ecc6811df95ff064aa2bd0af9e6cef723559996489f9c3baf67cbbe7",
+          "text": "00000000000e6368 D _RNvNtNtNtNtCs8ZKwes1zzDd_3std3sys4args4unix3imp15ARGV_INIT_ARRAY\n000000000002ed20 T _start\n00000000000dc16f T axiom_operational_accept_decode\n00000000000dbd45 T axiom_operational_accept_derive\n00000000000dc466 T axiom_operational_accept_encode\n00000000000dc71e T axiom_operational_check_decode\n00000000000dc8e3 T axiom_operational_check_encode\n00000000000dd093 T axiom_operational_daemon_initialize\n00000000000dd319 T axiom_operational_daemon_publish\n00000000000dceb5 T axiom_operational_exchange\n00000000000dca24 T axiom_operational_monotonic\n00000000000dbbb1 T axiom_operational_policy_decode\n00000000000dcd85 T axiom_operational_read_frame\n00000000000dc912 T axiom_operational_same\n00000000000dc6ef T axiom_operational_status_decode\n00000000000dc8b4 T axiom_operational_status_encode\n00000000000dcb90 T axiom_operational_write_frame\n00000000000dea5a T axiom_time_capture_current\n00000000000deb41 T axiom_time_capture_release\n00000000000de6f0 T axiom_time_capture_v2\n00000000000de236 T axiom_time_publi",
+          "truncated": true
+        }
+      },
+      "phase": "daemon-symbols",
+      "result": {
+        "cleanup_confirmed": true,
+        "elapsed_seconds": 0.0032495270000083565,
+        "returncode": 0,
+        "status": "success",
+        "stderr_bytes": 0,
+        "stdout_bytes": 1097
+      }
+    },
+    {
+      "argv": [
+        "/__w/_temp/axiom-al2023-native-once/build/joined/network_launcher",
+        "--",
+        "/usr/bin/readelf",
+        "-d",
+        "--wide",
+        "/__w/_temp/axiom-al2023-native-once/build/joined/outputs/rust/x86_64-unknown-linux-gnu/release/axiom-operational-daemon"
+      ],
+      "diagnostics": {
+        "stderr": {
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "text": "",
+          "truncated": false
+        },
+        "stdout": {
+          "bytes": 1598,
+          "sha256": "a641ab1953243c17e28f3138f0c8942de9a5c4faf8daa3b6647d67d17022bf24",
+          "text": "\nDynamic section at offset 0xe4378 contains 29 entries:\n  Tag        Type                         Name/Value\n 0x0000000000000001 (NEEDED)             Shared library: [libgcc_s.so.1]\n 0x0000000000000001 (NEEDED)             Shared library: [libm.so.6]\n 0x0000000000000001 (NEEDED)             Shared library: [libc.so.6]\n 0x000000000000001e (FLAGS)              BIND_NOW\n 0x000000006ffffffb (FLAGS_1)            Flags: NOW PIE\n 0x0000000000000015 (DEBUG)              0x0\n 0x0000000000000007 (RELA)               0x17f8\n 0x0000000000000008 (RELASZ)             32952 (bytes)\n 0x0000000000000009 (RELAENT)            24 (bytes)\n 0x000000006ffffff9 (RELACOUNT)          1270\n 0x0000000000000017 (JMPREL)             0x98b0\n 0x0000000000000002 (PLTRELSZ)           792 (bytes)\n 0x0000000000000003 (PLTGOT)             0xe68c0\n 0x0000000000000014 (PLTREL)             RELA\n 0x0000000000000006 (SYMTAB)             0x340\n 0x000000000000000b (SYMENT)             24 (bytes)\n 0x0000000000000005 (STRTAB)             0x1174\n 0x000000",
+          "truncated": true
+        }
+      },
+      "phase": "daemon-dynamic",
+      "result": {
+        "cleanup_confirmed": true,
+        "elapsed_seconds": 0.1053144039999836,
+        "returncode": 0,
+        "status": "success",
+        "stderr_bytes": 0,
+        "stdout_bytes": 1598
+      }
+    },
+    {
+      "argv": [
+        "/__w/_temp/axiom-al2023-native-once/build/joined/network_launcher",
+        "--",
+        "/usr/bin/gcc",
+        "-std=c11",
+        "-Wall",
+        "-Wextra",
+        "-I",
+        "/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native",
+        "-O2",
+        "-fPIE",
+        "-M",
+        "/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_worker.c"
+      ],
+      "diagnostics": {
+        "stderr": {
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "text": "",
+          "truncated": false
+        },
+        "stdout": {
+          "bytes": 2298,
+          "sha256": "c728b4c8b0713a357430d7a22a951cc564f6caaeef432f302dd51eab3f22f700",
+          "text": "time_worker.o: \\\n /__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_worker.c \\\n /usr/include/stdc-predef.h \\\n /__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_worker_protocol.h \\\n /__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_publication.h \\\n /usr/lib/gcc/x86_64-amazon-linux/11/include/stdint.h \\\n /usr/include/stdint.h /usr/include/bits/libc-header-start.h \\\n /usr/include/features.h /usr/include/features-time64.h \\\n /usr/include/bits/wordsize.h /usr/include/bits/timesize.h \\\n /usr/include/sys/cdefs.h /usr/include/bits/long-double.h \\\n /usr/include/gnu/stubs.h /usr/include/gnu/stubs-64.h \\\n /usr/include/bits/types.h /usr/include/bits/typesizes.h \\\n /usr/include/bits/time64.h /usr/include/bits/wchar.h \\\n /usr/include/bits/stdint-intn.h /usr/include/bits/stdint-uintn.h \\\n /usr/lib/gcc/x86_64-amazon-linux/11/include/stddef.h \\\n /usr/include/unistd.h /usr/include/bits/posix_opt.h \\\n /usr/include/bits/environments.h /usr/include/bits/confname.h \\\n /usr/incl",
+          "truncated": true
+        }
+      },
+      "phase": "worker-headers-0",
+      "result": {
+        "cleanup_confirmed": true,
+        "elapsed_seconds": 0.11242804700000875,
+        "returncode": 0,
+        "status": "success",
+        "stderr_bytes": 0,
+        "stdout_bytes": 2298
+      }
+    },
+    {
+      "argv": [
+        "/__w/_temp/axiom-al2023-native-once/build/joined/network_launcher",
+        "--",
+        "/usr/bin/gcc",
+        "-std=c11",
+        "-Wall",
+        "-Wextra",
+        "-I",
+        "/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native",
+        "-O2",
+        "-fPIE",
+        "-M",
+        "/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_worker_protocol.c"
+      ],
+      "diagnostics": {
+        "stderr": {
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "text": "",
+          "truncated": false
+        },
+        "stdout": {
+          "bytes": 1383,
+          "sha256": "f3210b111742dadb0c2851938008577d175a0d03d1933a49f4680d8f3e0d8880",
+          "text": "time_worker_protocol.o: \\\n /__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_worker_protocol.c \\\n /usr/include/stdc-predef.h \\\n /__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_worker_protocol.h \\\n /__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_publication.h \\\n /usr/lib/gcc/x86_64-amazon-linux/11/include/stdint.h \\\n /usr/include/stdint.h /usr/include/bits/libc-header-start.h \\\n /usr/include/features.h /usr/include/features-time64.h \\\n /usr/include/bits/wordsize.h /usr/include/bits/timesize.h \\\n /usr/include/sys/cdefs.h /usr/include/bits/long-double.h \\\n /usr/include/gnu/stubs.h /usr/include/gnu/stubs-64.h \\\n /usr/include/bits/types.h /usr/include/bits/typesizes.h \\\n /usr/include/bits/time64.h /usr/include/bits/wchar.h \\\n /usr/include/bits/stdint-intn.h /usr/include/bits/stdint-uintn.h \\\n /usr/lib/gcc/x86_64-amazon-linux/11/include/stddef.h \\\n /usr/include/inttypes.h /usr/include/stdio.h \\\n /usr/lib/gcc/x86_64-amazon-linux/11/include/stdarg.h \\\n /usr/in",
+          "truncated": true
+        }
+      },
+      "phase": "worker-headers-1",
+      "result": {
+        "cleanup_confirmed": true,
+        "elapsed_seconds": 0.011006395000009661,
+        "returncode": 0,
+        "status": "success",
+        "stderr_bytes": 0,
+        "stdout_bytes": 1383
+      }
+    },
+    {
+      "argv": [
+        "/__w/_temp/axiom-al2023-native-once/build/joined/network_launcher",
+        "--",
+        "/usr/bin/gcc",
+        "-std=c11",
+        "-Wall",
+        "-Wextra",
+        "-I",
+        "/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native",
+        "-O2",
+        "-fPIE",
+        "-M",
+        "/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_publication.c"
+      ],
+      "diagnostics": {
+        "stderr": {
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "text": "",
+          "truncated": false
+        },
+        "stdout": {
+          "bytes": 4189,
+          "sha256": "b51d5c39bd298351be5ac6112be8965be4857a46183850791b149fbd87364ca7",
+          "text": "time_publication.o: \\\n /__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_publication.c \\\n /usr/include/stdc-predef.h \\\n /__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_publication.h \\\n /usr/lib/gcc/x86_64-amazon-linux/11/include/stdint.h \\\n /usr/include/stdint.h /usr/include/bits/libc-header-start.h \\\n /usr/include/features.h /usr/include/features-time64.h \\\n /usr/include/bits/wordsize.h /usr/include/bits/timesize.h \\\n /usr/include/sys/cdefs.h /usr/include/bits/long-double.h \\\n /usr/include/gnu/stubs.h /usr/include/gnu/stubs-64.h \\\n /usr/include/bits/types.h /usr/include/bits/typesizes.h \\\n /usr/include/bits/time64.h /usr/include/bits/wchar.h \\\n /usr/include/bits/stdint-intn.h /usr/include/bits/stdint-uintn.h \\\n /usr/lib/gcc/x86_64-amazon-linux/11/include/stddef.h \\\n /usr/include/sys/stat.h /usr/include/bits/types/struct_timespec.h \\\n /usr/include/bits/endian.h /usr/include/bits/endianness.h \\\n /usr/include/bits/types/time_t.h /usr/include/bits/stat.h \\\n /usr/include/bits",
+          "truncated": true
+        }
+      },
+      "phase": "worker-headers-2",
+      "result": {
+        "cleanup_confirmed": true,
+        "elapsed_seconds": 0.015033420000008846,
+        "returncode": 0,
+        "status": "success",
+        "stderr_bytes": 0,
+        "stdout_bytes": 4189
+      }
+    },
+    {
+      "argv": [
+        "/__w/_temp/axiom-al2023-native-once/build/joined/network_launcher",
+        "--",
+        "/usr/bin/gcc",
+        "-std=c11",
+        "-Wall",
+        "-Wextra",
+        "-I",
+        "/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native",
+        "-O2",
+        "-fPIE",
+        "-pie",
+        "/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_worker.c",
+        "/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_worker_protocol.c",
+        "/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_publication.c",
+        "-o",
+        "/__w/_temp/axiom-al2023-native-once/build/joined/outputs/time_worker"
+      ],
+      "diagnostics": {
+        "stderr": {
+          "bytes": 2601,
+          "sha256": "9710ddeb7dc2dc5b0b9c29277c2c9b5fad3e1ebd95a3422470da6cbbc0fb4f8a",
+          "text": "/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_publication.c: In function \u2018generation_ok\u2019:\n/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_publication.c:28:2: warning: this \u2018if\u2019 clause does not guard... [-Wmisleading-indentation]\n   28 |  if(!g)return 0; size_t n=strnlen(g,129); if(n<1||n>128)return 0;\n      |  ^~\n/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_publication.c:28:18: note: ...this statement, but the latter is misleadingly indented as if it were guarded by the \u2018if\u2019\n   28 |  if(!g)return 0; size_t n=strnlen(g,129); if(n<1||n>128)return 0;\n      |                  ^~~~~~\n/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_publication.c: In function \u2018uint_line\u2019:\n/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_publication.c:43:2: warning: this \u2018if\u2019 clause does not guard... [-Wmisleading-indentation]\n   43 |  if(!s||!*s||(s[0]=='0'&&s[1]))return 0; uint64_t n=0;\n      |  ^~\n/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_publication.c:43:42: note: ...this statement, but the latter is misleadingly indented as if it were guarded by the \u2018if\u2019\n   43 |  if(!s||!*s||(s[0]=='0'&&s[1]))return 0; uint64_t n=0;\n      |                                          ^~~~~~~~\n/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_publication.c: In function \u2018axiom_time_capture_v2\u2019:\n/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_publication.c:112:2: warning: this \u2018if\u2019 clause does not guard... [-Wmisleading-indentation]\n  112 |  if(!out)return -1;memset(out,0,sizeof(*out));out->held_fd=-1;out->time_authority=0;\n      |  ^~\n/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_publication.c:112:20: note: ...this statement, but the latter is misleadingly indented as if it were guarded by the \u2018if\u2019\n  112 |  if(!out)return -1;memset(out,0,sizeof(*out));out->held_fd=-1;out->time_authority=0;\n      |                    ^~~~~~\n/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_publication.c:114:2: warning: this \u2018if\u2019 clause does not guard... [-Wmisleading-indentation]\n  114 |  if(c->source_fd<0)return -1;int flags=fcntl(c->source_fd,F_GETFL);\n      |  ^~\n/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_publication.c:114:30: note: ...this statement, but the latter is misleadingly indented as if it were guarded by the \u2018if\u2019\n  114 |  if(c->source_fd<0)return -1;int flags=fcntl(c->source_fd,F_GETFL);\n      |                              ^~~\n",
+          "truncated": false
+        },
+        "stdout": {
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "text": "",
+          "truncated": false
+        }
+      },
+      "phase": "worker",
+      "result": {
+        "cleanup_confirmed": true,
+        "elapsed_seconds": 0.21565891400001647,
+        "returncode": 0,
+        "status": "success",
+        "stderr_bytes": 2601,
+        "stdout_bytes": 0
+      }
+    },
+    {
+      "argv": [
+        "/__w/_temp/axiom-al2023-native-once/build/joined/network_launcher",
+        "--",
+        "/usr/bin/readelf",
+        "-h",
+        "/__w/_temp/axiom-al2023-native-once/build/joined/outputs/time_worker"
+      ],
+      "diagnostics": {
+        "stderr": {
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "text": "",
+          "truncated": false
+        },
+        "stdout": {
+          "bytes": 979,
+          "sha256": "26ab8a7f31bf7cfd032be1c4ef51e376922dd5e2758484c9b13c7230902ed866",
+          "text": "ELF Header:\n  Magic:   7f 45 4c 46 02 01 01 00 00 00 00 00 00 00 00 00 \n  Class:                             ELF64\n  Data:                              2's complement, little endian\n  Version:                           1 (current)\n  OS/ABI:                            UNIX - System V\n  ABI Version:                       0\n  Type:                              DYN (Position-Independent Executable file)\n  Machine:                           Advanced Micro Devices X86-64\n  Version:                           0x1\n  Entry point address:               0x1370\n  Start of program headers:          64 (bytes into file)\n  Start of section headers:          24968 (bytes into file)\n  Flags:                             0x0\n  Size of this header:               64 (bytes)\n  Size of program headers:           56 (bytes)\n  Number of program headers:         13\n  Size of section headers:           64 (bytes)\n  Number of section headers:         33\n  Section header string table index: 32\n",
+          "truncated": false
+        }
+      },
+      "phase": "worker-elf",
+      "result": {
+        "cleanup_confirmed": true,
+        "elapsed_seconds": 0.01049360800001864,
+        "returncode": 0,
+        "status": "success",
+        "stderr_bytes": 0,
+        "stdout_bytes": 979
+      }
+    },
+    {
+      "argv": [
+        "/__w/_temp/axiom-al2023-native-once/build/joined/network_launcher",
+        "--",
+        "/usr/bin/nm",
+        "--extern-only",
+        "--defined-only",
+        "/__w/_temp/axiom-al2023-native-once/build/joined/outputs/time_worker"
+      ],
+      "diagnostics": {
+        "stderr": {
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "text": "",
+          "truncated": false
+        },
+        "stdout": {
+          "bytes": 754,
+          "sha256": "e21db3e6ccdab2c7a9f89e3ac123d318e11ec62996f0dba46ba39d3b1b148240",
+          "text": "0000000000004000 R _IO_stdin_used\n00000000000060c8 D __TMC_END__\n00000000000060c4 B __bss_start\n00000000000060c0 D __data_start\n0000000000005dd8 D __dso_handle\n00000000000060c4 D _edata\n00000000000060c8 B _end\n0000000000003370 T _fini\n0000000000001000 T _init\n0000000000001370 T _start\n00000000000032a0 T axiom_time_capture_current\n0000000000003340 T axiom_time_capture_release\n0000000000002fb0 T axiom_time_capture_v2\n0000000000002b20 T axiom_time_publish_or_die\n00000000000020b0 T axiom_worker_capture_decode\n0000000000001ec0 T axiom_worker_capture_encode\n0000000000001bc0 T axiom_worker_context_decode\n0000000000001a80 T axiom_worker_context_encode\n0000000000001980 T axiom_worker_record_identity\n00000000000060c0 W data_start\n00000000000011b0 T main\n",
+          "truncated": false
+        }
+      },
+      "phase": "worker-symbols",
+      "result": {
+        "cleanup_confirmed": true,
+        "elapsed_seconds": 0.0026145140000153333,
+        "returncode": 0,
+        "status": "success",
+        "stderr_bytes": 0,
+        "stdout_bytes": 754
+      }
+    },
+    {
+      "argv": [
+        "/__w/_temp/axiom-al2023-native-once/build/joined/network_launcher",
+        "--",
+        "/usr/bin/readelf",
+        "-d",
+        "--wide",
+        "/__w/_temp/axiom-al2023-native-once/build/joined/outputs/time_worker"
+      ],
+      "diagnostics": {
+        "stderr": {
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "text": "",
+          "truncated": false
+        },
+        "stdout": {
+          "bytes": 1385,
+          "sha256": "57dfd04c3831ad5c1a3f05ae26da2174306fe76c5ece2652a6894bdc65f7dcf3",
+          "text": "\nDynamic section at offset 0x4de0 contains 26 entries:\n  Tag        Type                         Name/Value\n 0x0000000000000001 (NEEDED)             Shared library: [libc.so.6]\n 0x000000000000000c (INIT)               0x1000\n 0x000000000000000d (FINI)               0x3370\n 0x0000000000000019 (INIT_ARRAY)         0x5dc8\n 0x000000000000001b (INIT_ARRAYSZ)       8 (bytes)\n 0x000000000000001a (FINI_ARRAY)         0x5dd0\n 0x000000000000001c (FINI_ARRAYSZ)       8 (bytes)\n 0x000000006ffffef5 (GNU_HASH)           0x3c0\n 0x0000000000000005 (STRTAB)             0x698\n 0x0000000000000006 (SYMTAB)             0x3e0\n 0x000000000000000a (STRSZ)              362 (bytes)\n 0x000000000000000b (SYMENT)             24 (bytes)\n 0x0000000000000015 (DEBUG)              0x0\n 0x0000000000000003 (PLTGOT)             0x5fe8\n 0x0000000000000002 (PLTRELSZ)           576 (bytes)\n 0x0000000000000014 (PLTREL)             RELA\n 0x0000000000000017 (JMPREL)             0x980\n 0x0000000000000007 (RELA)               0x8c0\n 0x0000000000000008 (",
+          "truncated": true
+        }
+      },
+      "phase": "worker-dynamic",
+      "result": {
+        "cleanup_confirmed": true,
+        "elapsed_seconds": 0.004156391999998732,
+        "returncode": 0,
+        "status": "success",
+        "stderr_bytes": 0,
+        "stdout_bytes": 1385
+      }
+    },
+    {
+      "argv": [
+        "/__w/_temp/axiom-al2023-native-once/build/joined/network_launcher",
+        "--",
+        "/usr/bin/gcc",
+        "-std=c11",
+        "-Wall",
+        "-Wextra",
+        "-I",
+        "/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native",
+        "-O0",
+        "-DNAPI_VERSION=8",
+        "-DNODE_GYP_MODULE_NAME=axiom_operational",
+        "-I",
+        "/__w/_temp/axiom-al2023-native-once/tools/node-v24.22.2-linux-x64/include/node",
+        "-fPIC",
+        "-pthread",
+        "-M",
+        "/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_operational_binding.c"
+      ],
+      "diagnostics": {
+        "stderr": {
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "text": "",
+          "truncated": false
+        },
+        "stdout": {
+          "bytes": 4421,
+          "sha256": "07c88d28be6e8ee8960e08b9e16d5b8c089115d1a8de8b6271132d15969f287e",
+          "text": "time_operational_binding.o: \\\n /__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_operational_binding.c \\\n /usr/include/stdc-predef.h \\\n /__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_operational_binding.h \\\n /__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_parent_binding.h \\\n /__w/_temp/axiom-al2023-native-once/tools/node-v24.22.2-linux-x64/include/node/node_api.h \\\n /__w/_temp/axiom-al2023-native-once/tools/node-v24.22.2-linux-x64/include/node/js_native_api.h \\\n /usr/lib/gcc/x86_64-amazon-linux/11/include/stdbool.h \\\n /usr/lib/gcc/x86_64-amazon-linux/11/include/stddef.h \\\n /__w/_temp/axiom-al2023-native-once/tools/node-v24.22.2-linux-x64/include/node/js_native_api_types.h \\\n /usr/lib/gcc/x86_64-amazon-linux/11/include/stdint.h \\\n /usr/include/stdint.h /usr/include/bits/libc-header-start.h \\\n /usr/include/features.h /usr/include/features-time64.h \\\n /usr/include/bits/wordsize.h /usr/include/bits/timesize.h \\\n /usr/include/sys/cdefs.h /usr/include/bits/",
+          "truncated": true
+        }
+      },
+      "phase": "operational-addon-headers-0",
+      "result": {
+        "cleanup_confirmed": true,
+        "elapsed_seconds": 0.01624190699999417,
+        "returncode": 0,
+        "status": "success",
+        "stderr_bytes": 0,
+        "stdout_bytes": 4421
+      }
+    },
+    {
+      "argv": [
+        "/__w/_temp/axiom-al2023-native-once/build/joined/network_launcher",
+        "--",
+        "/usr/bin/gcc",
+        "-std=c11",
+        "-Wall",
+        "-Wextra",
+        "-I",
+        "/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native",
+        "-O0",
+        "-DNAPI_VERSION=8",
+        "-DNODE_GYP_MODULE_NAME=axiom_operational",
+        "-I",
+        "/__w/_temp/axiom-al2023-native-once/tools/node-v24.22.2-linux-x64/include/node",
+        "-fPIC",
+        "-pthread",
+        "-M",
+        "/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_parent_binding.c"
+      ],
+      "diagnostics": {
+        "stderr": {
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "text": "",
+          "truncated": false
+        },
+        "stdout": {
+          "bytes": 5705,
+          "sha256": "615de86b1f5d9870d88123259cc6e8fafc698f4b4ab17cbefd631cd93b9af8ec",
+          "text": "time_parent_binding.o: \\\n /__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_parent_binding.c \\\n /usr/include/stdc-predef.h \\\n /__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_parent_binding.h \\\n /__w/_temp/axiom-al2023-native-once/tools/node-v24.22.2-linux-x64/include/node/node_api.h \\\n /__w/_temp/axiom-al2023-native-once/tools/node-v24.22.2-linux-x64/include/node/js_native_api.h \\\n /usr/lib/gcc/x86_64-amazon-linux/11/include/stdbool.h \\\n /usr/lib/gcc/x86_64-amazon-linux/11/include/stddef.h \\\n /__w/_temp/axiom-al2023-native-once/tools/node-v24.22.2-linux-x64/include/node/js_native_api_types.h \\\n /usr/lib/gcc/x86_64-amazon-linux/11/include/stdint.h \\\n /usr/include/stdint.h /usr/include/bits/libc-header-start.h \\\n /usr/include/features.h /usr/include/features-time64.h \\\n /usr/include/bits/wordsize.h /usr/include/bits/timesize.h \\\n /usr/include/sys/cdefs.h /usr/include/bits/long-double.h \\\n /usr/include/gnu/stubs.h /usr/include/gnu/stubs-64.h \\\n /usr/include/bits/types.h /usr",
+          "truncated": true
+        }
+      },
+      "phase": "operational-addon-headers-1",
+      "result": {
+        "cleanup_confirmed": true,
+        "elapsed_seconds": 0.01932746800000018,
+        "returncode": 0,
+        "status": "success",
+        "stderr_bytes": 0,
+        "stdout_bytes": 5705
+      }
+    },
+    {
+      "argv": [
+        "/__w/_temp/axiom-al2023-native-once/build/joined/network_launcher",
+        "--",
+        "/usr/bin/gcc",
+        "-std=c11",
+        "-Wall",
+        "-Wextra",
+        "-I",
+        "/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native",
+        "-O0",
+        "-DNAPI_VERSION=8",
+        "-DNODE_GYP_MODULE_NAME=axiom_operational",
+        "-I",
+        "/__w/_temp/axiom-al2023-native-once/tools/node-v24.22.2-linux-x64/include/node",
+        "-fPIC",
+        "-pthread",
+        "-M",
+        "/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_worker_protocol.c"
+      ],
+      "diagnostics": {
+        "stderr": {
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "text": "",
+          "truncated": false
+        },
+        "stdout": {
+          "bytes": 1354,
+          "sha256": "6952e1fca57d206c0eaff2bfdd575c79eab7ffe2ba3e141ddc996a1a3849dcc2",
+          "text": "time_worker_protocol.o: \\\n /__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_worker_protocol.c \\\n /usr/include/stdc-predef.h \\\n /__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_worker_protocol.h \\\n /__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_publication.h \\\n /usr/lib/gcc/x86_64-amazon-linux/11/include/stdint.h \\\n /usr/include/stdint.h /usr/include/bits/libc-header-start.h \\\n /usr/include/features.h /usr/include/features-time64.h \\\n /usr/include/bits/wordsize.h /usr/include/bits/timesize.h \\\n /usr/include/sys/cdefs.h /usr/include/bits/long-double.h \\\n /usr/include/gnu/stubs.h /usr/include/gnu/stubs-64.h \\\n /usr/include/bits/types.h /usr/include/bits/typesizes.h \\\n /usr/include/bits/time64.h /usr/include/bits/wchar.h \\\n /usr/include/bits/stdint-intn.h /usr/include/bits/stdint-uintn.h \\\n /usr/lib/gcc/x86_64-amazon-linux/11/include/stddef.h \\\n /usr/include/inttypes.h /usr/include/stdio.h \\\n /usr/lib/gcc/x86_64-amazon-linux/11/include/stdarg.h \\\n /usr/in",
+          "truncated": true
+        }
+      },
+      "phase": "operational-addon-headers-2",
+      "result": {
+        "cleanup_confirmed": true,
+        "elapsed_seconds": 0.014954967999983637,
+        "returncode": 0,
+        "status": "success",
+        "stderr_bytes": 0,
+        "stdout_bytes": 1354
+      }
+    },
+    {
+      "argv": [
+        "/__w/_temp/axiom-al2023-native-once/build/joined/network_launcher",
+        "--",
+        "/usr/bin/gcc",
+        "-std=c11",
+        "-Wall",
+        "-Wextra",
+        "-I",
+        "/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native",
+        "-O0",
+        "-DNAPI_VERSION=8",
+        "-DNODE_GYP_MODULE_NAME=axiom_operational",
+        "-I",
+        "/__w/_temp/axiom-al2023-native-once/tools/node-v24.22.2-linux-x64/include/node",
+        "-fPIC",
+        "-pthread",
+        "-M",
+        "/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_publication.c"
+      ],
+      "diagnostics": {
+        "stderr": {
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "text": "",
+          "truncated": false
+        },
+        "stdout": {
+          "bytes": 4125,
+          "sha256": "fb9cffb1ad5bab6a8f53b186a959bcdeca7ce31ae25c3b7071ad8fcf3553768b",
+          "text": "time_publication.o: \\\n /__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_publication.c \\\n /usr/include/stdc-predef.h \\\n /__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_publication.h \\\n /usr/lib/gcc/x86_64-amazon-linux/11/include/stdint.h \\\n /usr/include/stdint.h /usr/include/bits/libc-header-start.h \\\n /usr/include/features.h /usr/include/features-time64.h \\\n /usr/include/bits/wordsize.h /usr/include/bits/timesize.h \\\n /usr/include/sys/cdefs.h /usr/include/bits/long-double.h \\\n /usr/include/gnu/stubs.h /usr/include/gnu/stubs-64.h \\\n /usr/include/bits/types.h /usr/include/bits/typesizes.h \\\n /usr/include/bits/time64.h /usr/include/bits/wchar.h \\\n /usr/include/bits/stdint-intn.h /usr/include/bits/stdint-uintn.h \\\n /usr/lib/gcc/x86_64-amazon-linux/11/include/stddef.h \\\n /usr/include/sys/stat.h /usr/include/bits/types/struct_timespec.h \\\n /usr/include/bits/endian.h /usr/include/bits/endianness.h \\\n /usr/include/bits/types/time_t.h /usr/include/bits/stat.h \\\n /usr/include/bits",
+          "truncated": true
+        }
+      },
+      "phase": "operational-addon-headers-3",
+      "result": {
+        "cleanup_confirmed": true,
+        "elapsed_seconds": 0.016672791999980063,
+        "returncode": 0,
+        "status": "success",
+        "stderr_bytes": 0,
+        "stdout_bytes": 4125
+      }
+    },
+    {
+      "argv": [
+        "/__w/_temp/axiom-al2023-native-once/build/joined/network_launcher",
+        "--",
+        "/usr/bin/gcc",
+        "-std=c11",
+        "-Wall",
+        "-Wextra",
+        "-I",
+        "/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native",
+        "-O0",
+        "-DNAPI_VERSION=8",
+        "-DNODE_GYP_MODULE_NAME=axiom_operational",
+        "-I",
+        "/__w/_temp/axiom-al2023-native-once/tools/node-v24.22.2-linux-x64/include/node",
+        "-fPIC",
+        "-pthread",
+        "-M",
+        "/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_operational_status.c"
+      ],
+      "diagnostics": {
+        "stderr": {
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "text": "",
+          "truncated": false
+        },
+        "stdout": {
+          "bytes": 5105,
+          "sha256": "552226fa8d8427f9cc50c1c99bfaff7c3d3cfd30d5b7814a491a6f79be02f677",
+          "text": "time_operational_status.o: \\\n /__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_operational_status.c \\\n /usr/include/stdc-predef.h \\\n /__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_operational_status.h \\\n /usr/lib/gcc/x86_64-amazon-linux/11/include/stdint.h \\\n /usr/include/stdint.h /usr/include/bits/libc-header-start.h \\\n /usr/include/features.h /usr/include/features-time64.h \\\n /usr/include/bits/wordsize.h /usr/include/bits/timesize.h \\\n /usr/include/sys/cdefs.h /usr/include/bits/long-double.h \\\n /usr/include/gnu/stubs.h /usr/include/gnu/stubs-64.h \\\n /usr/include/bits/types.h /usr/include/bits/typesizes.h \\\n /usr/include/bits/time64.h /usr/include/bits/wchar.h \\\n /usr/include/bits/stdint-intn.h /usr/include/bits/stdint-uintn.h \\\n /usr/lib/gcc/x86_64-amazon-linux/11/include/stddef.h \\\n /usr/include/string.h /usr/include/bits/types/locale_t.h \\\n /usr/include/bits/types/__locale_t.h /usr/include/strings.h \\\n /usr/include/stdio.h \\\n /usr/lib/gcc/x86_64-amazon-linux/11/incl",
+          "truncated": true
+        }
+      },
+      "phase": "operational-addon-headers-4",
+      "result": {
+        "cleanup_confirmed": true,
+        "elapsed_seconds": 0.01849811899998599,
+        "returncode": 0,
+        "status": "success",
+        "stderr_bytes": 0,
+        "stdout_bytes": 5105
+      }
+    },
+    {
+      "argv": [
+        "/__w/_temp/axiom-al2023-native-once/build/joined/network_launcher",
+        "--",
+        "/usr/bin/gcc",
+        "-std=c11",
+        "-Wall",
+        "-Wextra",
+        "-I",
+        "/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native",
+        "-O0",
+        "-DNAPI_VERSION=8",
+        "-DNODE_GYP_MODULE_NAME=axiom_operational",
+        "-I",
+        "/__w/_temp/axiom-al2023-native-once/tools/node-v24.22.2-linux-x64/include/node",
+        "-fPIC",
+        "-shared",
+        "-pthread",
+        "/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_operational_binding.c",
+        "/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_parent_binding.c",
+        "/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_worker_protocol.c",
+        "/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_publication.c",
+        "/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_operational_status.c",
+        "-lrt",
+        "-o",
+        "/__w/_temp/axiom-al2023-native-once/build/joined/outputs/operational.node"
+      ],
+      "diagnostics": {
+        "stderr": {
+          "bytes": 18872,
+          "sha256": "180bc68f94edba2b8345dae4397fc43931621e75f8f2276e4461b4826133a90b",
+          "text": "/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_operational_binding.c: In function \u2018check_owner\u2019:\n/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_operational_binding.c:49:2: warning: this \u2018if\u2019 clause does not guard... [-Wmisleading-indentation]\n   49 |  if(axiom_operational_exchange(o->request_fd,o->response_fd,&q,reply,deadline)||!live(o))return -1;return 0;\n      |  ^~\n/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_operational_binding.c:49:100: note: ...this statement, but the latter is misleadingly indented as if it were guarded by the \u2018if\u2019\n   49 |  if(axiom_operational_exchange(o->request_fd,o->response_fd,&q,reply,deadline)||!live(o))return -1;return 0;\n      |                                                                                                    ^~~~~~\n/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_operational_binding.c: In function \u2018complete\u2019:\n/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_operational_binding.c:85:2: warning: this \u2018if\u2019 clause does not guard... [-Wmisleading-indentation]\n   85 |  if(t->argument)napi_delete_reference(e,t->argument);napi_delete_async_work(e,t->work);unref(o);free(t);\n      |  ^~\n/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_operational_binding.c:85:54: note: ...this statement, but the latter is misleadingly indented as if it were guarded by the \u2018if\u2019\n   85 |  if(t->argument)napi_delete_reference(e,t->argument);napi_delete_async_work(e,t->work);unref(o);free(t);\n      |                                                      ^~~~~~~~~~~~~~~~~~~~~~\n/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_operational_binding.c: In function \u2018queue\u2019:\n/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_operational_binding.c:103:2: warning: this \u2018if\u2019 clause does not guard... [-Wmisleading-indentation]\n  103 |  if(napi_get_cb_info(e,info,&argc,args,&self,&data)!=napi_ok||!data)return refuse(e);struct operational*o=data;\n      |  ^~\n/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_operational_binding.c:103:86: note: ...this statement, but the latter is misleadingly indented as if it were guarded by the \u2018if\u2019\n  103 |  if(napi_get_cb_info(e,info,&argc,args,&self,&data)!=napi_ok||!data)return refuse(e);struct operational*o=data;\n      |                                                                                      ^~~~~~\n/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_operational_binding.c: In function \u2018initialize_operational\u2019:\n/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_operational_binding.c:154:2: warning: this \u2018if\u2019 clause does not guard... [-Wmisleading-indentation]\n  154 |  if(close(3)||close(4))return refuse(e);return bridge;\n      |  ^~\n/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_operational_binding.c:154:41: note: ...this statement, but the latter is misleadingly indented as if it were guarded by the \u2018if\u2019\n  154 |  if(close(3)||close(4))return refuse(e);return bridge;\n      |                                         ^~~~~~\n/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_parent_binding.c: In function \u2018execute_job\u2019:\n/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_parent_binding.c:137:4: warning: this \u2018if\u2019 clause does not guard... [-Wmisleading-indentation]\n  137 |    if(j->success||unknown)return;struct timespec nap={0,1000000};nanosleep(&nap,NULL);\n      |    ^~\n/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_parent_binding.c:137:34: note: ...this statement, but the latter is misleadingly indented as if it were guarded by the \u2018if\u2019\n  137 |    if(j->success||unknown)return;struct timespec nap={0,1000000};nanosleep(&nap,NULL);\n      |                                  ^~~~~~\n/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_parent_binding.c: In function \u2018complete_job\u2019:\n/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_parent_binding.c:151:2: warning: this \u2018if\u2019 clause does not guard... [-Wmisleading-indentation]\n  151 |  if(j->argument)napi_delete_reference(e,j->argument);if(j->capture_argument)napi_delete_reference(e,j->capture_argument);\n      |  ^~\n/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_parent_binding.c:151:54: note: ...this statement, but the latter is misleadingly indented as if it were guarded by the \u2018if\u2019\n  151 |  if(j->argument)napi_delete_reference(e,j->argument);if(j->capture_argument)napi_delete_reference(e,j->capture_argument);\n      |                                                      ^~\n/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_parent_binding.c: In function \u2018bootstrap_write\u2019:\n/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_parent_binding.c:210:2: warning: this \u2018if\u2019 clause does not guard... [-Wmisleading-indentation]\n  210 |  if(pthread_sigmask(SIG_SETMASK,&old,NULL))return -1;errno=saved;return n;\n      |  ^~\nIn file included from /__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_parent_binding.c:17:\n/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_parent_binding.c:210:54: note: ...this statement, but the latter is misleadingly indented as if it were guarded by the \u2018if\u2019\n  210 |  if(pthread_sigmask(SIG_SETMASK,&old,NULL))return -1;errno=saved;return n;\n      |                                                      ^~~~~\n/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_parent_binding.c: In function \u2018start_cb\u2019:\n/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_parent_binding.c:324:2: warning: this \u2018if\u2019 clause does not guard... [-Wmisleading-indentation]\n  324 |  if(c->cancel_fd>=0)close(c->cancel_fd);if(c->held_ref)napi_delete_reference(e,c->held_ref);if(c->termination_ref)napi_delete_reference(e,c->termination_ref);if(c->work)napi_delete_async_work(e,c->work);\n      |  ^~\n/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_parent_binding.c:324:41: note: ...this statement, but the latter is misleadingly indented as if it were guarded by the \u2018if\u2019\n  324 |  if(c->cancel_fd>=0)close(c->cancel_fd);if(c->held_ref)napi_delete_reference(e,c->held_ref);if(c->termination_ref)napi_delete_reference(e,c->termination_ref);if(c->work)napi_delete_async_work(e,c->work);\n      |                                         ^~\n/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_parent_binding.c: In function \u2018axiom_time_parent_original_current\u2019:\n/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_parent_binding.c:379:2: warning: this \u2018if\u2019 clause does not guard... [-Wmisleading-indentation]\n  379 |  if(!v)return -1;struct parent *p=v->hold->parent;\n      |  ^~\n/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_parent_binding.c:379:18: note: ...this statement, but the latter is misleadingly indented as if it were guarded by the \u2018if\u2019\n  379 |  if(!v)return -1;struct parent *p=v->hold->parent;\n      |                  ^~~~~~\n/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_parent_binding.c: In function \u2018axiom_time_parent_unpin_original\u2019:\n/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_parent_binding.c:385:2: warning: this \u2018if\u2019 clause does not guard... [-Wmisleading-indentation]\n  385 |  if(!v)return;child_unref(v->capture);end_operation(v->hold);free(v);\n      |  ^~\n/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_parent_binding.c:385:15: note: ...this statement, but the latter is misleadingly indented as if it were guarded by the \u2018if\u2019\n  385 |  if(!v)return;child_unref(v->capture);end_operation(v->hold);free(v);\n      |               ^~~~~~~~~~~\n/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_publication.c: In function \u2018generation_ok\u2019:\n/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_publication.c:28:2: warning: this \u2018if\u2019 clause does not guard... [-Wmisleading-indentation]\n   28 |  if(!g)return 0; size_t n=strnlen(g,129); if(n<1||n>128)return 0;\n      |  ^~\n/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_publication.c:28:18: note: ...this statement, but the latter is misleadingly indented as if it were guarded by the \u2018if\u2019\n   28 |  if(!g)return 0; size_t n=strnlen(g,129); if(n<1||n>128)return 0;\n      |                  ^~~~~~\n/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_publication.c: In function \u2018uint_line\u2019:\n/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_publication.c:43:2: warning: this \u2018if\u2019 clause does not guard... [-Wmisleading-indentation]\n   43 |  if(!s||!*s||(s[0]=='0'&&s[1]))return 0; uint64_t n=0;\n      |  ^~\n/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_publication.c:43:42: note: ...this statement, but the latter is misleadingly indented as if it were guarded by the \u2018if\u2019\n   43 |  if(!s||!*s||(s[0]=='0'&&s[1]))return 0; uint64_t n=0;\n      |                                          ^~~~~~~~\n/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_publication.c: In function \u2018axiom_time_capture_v2\u2019:\n/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_publication.c:112:2: warning: this \u2018if\u2019 clause does not guard... [-Wmisleading-indentation]\n  112 |  if(!out)return -1;memset(out,0,sizeof(*out));out->held_fd=-1;out->time_authority=0;\n      |  ^~\n/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_publication.c:112:20: note: ...this statement, but the latter is misleadingly indented as if it were guarded by the \u2018if\u2019\n  112 |  if(!out)return -1;memset(out,0,sizeof(*out));out->held_fd=-1;out->time_authority=0;\n      |                    ^~~~~~\n/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_publication.c:114:2: warning: this \u2018if\u2019 clause does not guard... [-Wmisleading-indentation]\n  114 |  if(c->source_fd<0)return -1;int flags=fcntl(c->source_fd,F_GETFL);\n      |  ^~\n/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_publication.c:114:30: note: ...this statement, but the latter is misleadingly indented as if it were guarded by the \u2018if\u2019\n  114 |  if(c->source_fd<0)return -1;int flags=fcntl(c->source_fd,F_GETFL);\n      |                              ^~~\n/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_operational_status.c: In function \u2018line\u2019:\n/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_operational_status.c:15:2: warning: this \u2018if\u2019 clause does not guard... [-Wmisleading-indentation]\n   15 |  if(n==c->n)return -1;memcpy(out,c->p,n);out[n]=0;c->p+=n+1;c->n-=n+1;return 0;\n      |  ^~\n/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_operational_status.c:15:23: note: ...this statement, but the latter is misleadingly indented as if it were guarded by the \u2018if\u2019\n   15 |  if(n==c->n)return -1;memcpy(out,c->p,n);out[n]=0;c->p+=n+1;c->n-=n+1;return 0;\n      |                       ^~~~~~\n/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_operational_status.c: In function \u2018axiom_operational_policy_decode\u2019:\n/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_operational_status.c:28:2: warning: this \u2018if\u2019 clause does not guard... [-Wmisleading-indentation]\n   28 |  if(!b||!p||!n||n>AXIOM_OPERATIONAL_WIRE_MAX)return -1;struct cursor c={b,n};memset(p,0,sizeof *p);\n      |  ^~\n/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_operational_status.c:28:56: note: ...this statement, but the latter is misleadingly indented as if it were guarded by the \u2018if\u2019\n   28 |  if(!b||!p||!n||n>AXIOM_OPERATIONAL_WIRE_MAX)return -1;struct cursor c={b,n};memset(p,0,sizeof *p);\n      |                                                        ^~~~~~\n/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_operational_status.c: In function \u2018axiom_operational_accept_decode\u2019:\n/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_operational_status.c:41:2: warning: this \u2018if\u2019 clause does not guard... [-Wmisleading-indentation]\n   41 |  if(!b||!a||!n||n>AXIOM_OPERATIONAL_WIRE_MAX)return -1;struct cursor c={b,n};memset(a,0,sizeof *a);\n      |  ^~\n/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_operational_status.c:41:56: note: ...this statement, but the latter is misleadingly indented as if it were guarded by the \u2018if\u2019\n   41 |  if(!b||!a||!n||n>AXIOM_OPERATIONAL_WIRE_MAX)return -1;struct cursor c={b,n};memset(a,0,sizeof *a);\n      |                                                        ^~~~~~\n/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_operational_status.c: In function \u2018decode\u2019:\n/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_operational_status.c:49:2: warning: this \u2018if\u2019 clause does not guard... [-Wmisleading-indentation]\n   49 |  if(!b||!s||!n||n>AXIOM_OPERATIONAL_WIRE_MAX)return -1;struct cursor c={b,n};uint64_t state=0;memset(s,0,sizeof *s);\n      |  ^~\n/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_operational_status.c:49:56: note: ...this statement, but the latter is misleadingly indented as if it were guarded by the \u2018if\u2019\n   49 |  if(!b||!s||!n||n>AXIOM_OPERATIONAL_WIRE_MAX)return -1;struct cursor c={b,n};uint64_t state=0;memset(s,0,sizeof *s);\n      |                                                        ^~~~~~\n/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_operational_status.c:50:2: warning: this \u2018if\u2019 clause does not guard... [-Wmisleading-indentation]\n   50 |  if(literal(&c,check?\"AXIOM_CHECK_V1\":\"AXIOM_STATUS_V1\")||number(&c,&s->sequence)||name(&c,s->profile,sizeof s->profile,1)||number(&c,&s->revision)||!s->revision||name(&c,s->host,sizeof s->host,0)||name(&c,s->source_generation,sizeof s->source_generation,0)||number(&c,&s->publication)||number(&c,&s->marker)||number(&c,&s->transition)||number(&c,&state)||state>3||end(&c))return -1;s->state=(enum axiom_operational_state)state;return 0;\n      |  ^~\n/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_operational_status.c:50:384: note: ...this statement, but the latter is misleadingly indented as if it were guarded by the \u2018if\u2019\n   50 |  if(literal(&c,check?\"AXIOM_CHECK_V1\":\"AXIOM_STATUS_V1\")||number(&c,&s->sequence)||name(&c,s->profile,sizeof s->profile,1)||number(&c,&s->revision)||!s->revision||name(&c,s->host,sizeof s->host,0)||name(&c,s->source_generation,sizeof s->source_generation,0)||number(&c,&s->publication)||number(&c,&s->marker)||number(&c,&s->transition)||number(&c,&state)||state>3||end(&c))return -1;s->state=(enum axiom_operational_state)state;return 0;\n      |                                                                                                                                                                                                                                                                                                                                                                                                ^\n/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_operational_status.c: In function \u2018encode\u2019:\n/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_operational_status.c:55:2: warning: this \u2018if\u2019 clause does not guard... [-Wmisleading-indentation]\n   55 |  if(!s||!b||!n)return -1;int v=snprintf((char*)b,AXIOM_OPERATIONAL_WIRE_MAX,\"%s\\n%llu\\n%s\\n%llu\\n%s\\n%s\\n%llu\\n%llu\\n%llu\\n%u\\nEND\\n\",check?\"AXIOM_CHECK_V1\":\"AXIOM_STATUS_V1\",(unsigned long long)s->sequence,s->profile,(unsigned long long)s->revision,s->host,s->source_generation,(unsigned long long)s->publication,(unsigned long long)s->marker,(unsigned long long)s->transition,(unsigned)s->state);\n      |  ^~\n/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_operational_status.c:55:26: note: ...this statement, but the latter is misleadingly indented as if it were guarded by the \u2018if\u2019\n   55 |  if(!s||!b||!n)return -1;int v=snprintf((char*)b,AXIOM_OPERATIONAL_WIRE_MAX,\"%s\\n%llu\\n%s\\n%llu\\n%s\\n%s\\n%llu\\n%llu\\n%llu\\n%u\\nEND\\n\",ch",
+          "truncated": true
+        },
+        "stdout": {
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "text": "",
+          "truncated": false
+        }
+      },
+      "phase": "operational-addon",
+      "result": {
+        "cleanup_confirmed": true,
+        "elapsed_seconds": 0.2622255750000022,
+        "returncode": 0,
+        "status": "success",
+        "stderr_bytes": 18872,
+        "stdout_bytes": 0
+      }
+    },
+    {
+      "argv": [
+        "/__w/_temp/axiom-al2023-native-once/build/joined/network_launcher",
+        "--",
+        "/usr/bin/readelf",
+        "-h",
+        "/__w/_temp/axiom-al2023-native-once/build/joined/outputs/operational.node"
+      ],
+      "diagnostics": {
+        "stderr": {
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "text": "",
+          "truncated": false
+        },
+        "stdout": {
+          "bytes": 958,
+          "sha256": "c03274f2102cb4073dc87d7ab74e569ae804d0eeb88e0c5b974926f7c7a0fa39",
+          "text": "ELF Header:\n  Magic:   7f 45 4c 46 02 01 01 00 00 00 00 00 00 00 00 00 \n  Class:                             ELF64\n  Data:                              2's complement, little endian\n  Version:                           1 (current)\n  OS/ABI:                            UNIX - System V\n  ABI Version:                       0\n  Type:                              DYN (Shared object file)\n  Machine:                           Advanced Micro Devices X86-64\n  Version:                           0x1\n  Entry point address:               0x0\n  Start of program headers:          64 (bytes into file)\n  Start of section headers:          80712 (bytes into file)\n  Flags:                             0x0\n  Size of this header:               64 (bytes)\n  Size of program headers:           56 (bytes)\n  Number of program headers:         11\n  Size of section headers:           64 (bytes)\n  Number of section headers:         29\n  Section header string table index: 28\n",
+          "truncated": false
+        }
+      },
+      "phase": "addon-elf",
+      "result": {
+        "cleanup_confirmed": true,
+        "elapsed_seconds": 0.00567729700000541,
+        "returncode": 0,
+        "status": "success",
+        "stderr_bytes": 0,
+        "stdout_bytes": 958
+      }
+    },
+    {
+      "argv": [
+        "/__w/_temp/axiom-al2023-native-once/build/joined/network_launcher",
+        "--",
+        "/usr/bin/nm",
+        "--extern-only",
+        "--defined-only",
+        "/__w/_temp/axiom-al2023-native-once/build/joined/outputs/operational.node"
+      ],
+      "diagnostics": {
+        "stderr": {
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "text": "",
+          "truncated": false
+        },
+        "stdout": {
+          "bytes": 1521,
+          "sha256": "ee1f449e77e167986ea396105c13bd115fbfdbd774ed1596f636545120198565",
+          "text": "000000000000d5ce T axiom_operational_accept_decode\n000000000000d1a4 T axiom_operational_accept_derive\n000000000000d8c5 T axiom_operational_accept_encode\n000000000000db7d T axiom_operational_check_decode\n000000000000dd42 T axiom_operational_check_encode\n000000000000e4f2 T axiom_operational_daemon_initialize\n000000000000e778 T axiom_operational_daemon_publish\n000000000000e314 T axiom_operational_exchange\n000000000000de83 T axiom_operational_monotonic\n000000000000d010 T axiom_operational_policy_decode\n000000000000e1e4 T axiom_operational_read_frame\n000000000000dd71 T axiom_operational_same\n000000000000db4e T axiom_operational_status_decode\n000000000000dd13 T axiom_operational_status_encode\n000000000000dfef T axiom_operational_write_frame\n000000000000cb08 T axiom_time_capture_current\n000000000000cbef T axiom_time_capture_release\n000000000000c79e T axiom_time_capture_v2\n00000000000051dd T axiom_time_operational_create_private\n0000000000009771 T axiom_time_parent_create_private\n000000000000a1cb T axiom_time_parent_",
+          "truncated": true
+        }
+      },
+      "phase": "addon-symbols",
+      "result": {
+        "cleanup_confirmed": true,
+        "elapsed_seconds": 0.00280205800001454,
+        "returncode": 0,
+        "status": "success",
+        "stderr_bytes": 0,
+        "stdout_bytes": 1521
+      }
+    },
+    {
+      "argv": [
+        "/__w/_temp/axiom-al2023-native-once/build/joined/network_launcher",
+        "--",
+        "/usr/bin/nm",
+        "--dynamic",
+        "--undefined-only",
+        "/__w/_temp/axiom-al2023-native-once/build/joined/outputs/operational.node"
+      ],
+      "diagnostics": {
+        "stderr": {
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "text": "",
+          "truncated": false
+        },
+        "stdout": {
+          "bytes": 3224,
+          "sha256": "c3a050db7fa3a4b66ea072c1dd5ba5c0298b8b8db617ab62360ba5e17fc2abbb",
+          "text": "                 w _ITM_deregisterTMCloneTable\n                 w _ITM_registerTMCloneTable\n                 w __cxa_finalize@GLIBC_2.2.5\n                 U __errno_location@GLIBC_2.2.5\n                 w __gmon_start__\n                 U _exit@GLIBC_2.2.5\n                 U calloc@GLIBC_2.2.5\n                 U clock_gettime@GLIBC_2.17\n                 U close@GLIBC_2.2.5\n                 U eventfd@GLIBC_2.7\n                 U fchmod@GLIBC_2.2.5\n                 U fchown@GLIBC_2.2.5\n                 U fcntl@GLIBC_2.2.5\n                 U fgetxattr@GLIBC_2.3\n                 U free@GLIBC_2.2.5\n                 U fstat@GLIBC_2.33\n                 U fstatat@GLIBC_2.33\n                 U fsync@GLIBC_2.2.5\n                 U getgid@GLIBC_2.2.5\n                 U getuid@GLIBC_2.2.5\n                 U lstat@GLIBC_2.33\n                 U memchr@GLIBC_2.2.5\n                 U memcmp@GLIBC_2.2.5\n                 U memcpy@GLIBC_2.14\n                 U memset@GLIBC_2.2.5\n                 U nanosleep@GLIBC_2.2.5\n        ",
+          "truncated": true
+        }
+      },
+      "phase": "addon-imports",
+      "result": {
+        "cleanup_confirmed": true,
+        "elapsed_seconds": 0.0028926850000061677,
+        "returncode": 0,
+        "status": "success",
+        "stderr_bytes": 0,
+        "stdout_bytes": 3224
+      }
+    },
+    {
+      "argv": [
+        "/__w/_temp/axiom-al2023-native-once/build/joined/network_launcher",
+        "--",
+        "/usr/bin/readelf",
+        "-d",
+        "--wide",
+        "/__w/_temp/axiom-al2023-native-once/build/joined/outputs/operational.node"
+      ],
+      "diagnostics": {
+        "stderr": {
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "text": "",
+          "truncated": false
+        },
+        "stdout": {
+          "bytes": 1298,
+          "sha256": "20e272020c474d8606131675862b66b13eedcadb8544c4d69a6a77723d93a4dc",
+          "text": "\nDynamic section at offset 0x10e08 contains 24 entries:\n  Tag        Type                         Name/Value\n 0x0000000000000001 (NEEDED)             Shared library: [libc.so.6]\n 0x000000000000000c (INIT)               0x3000\n 0x000000000000000d (FINI)               0xeb9c\n 0x0000000000000019 (INIT_ARRAY)         0x11df0\n 0x000000000000001b (INIT_ARRAYSZ)       8 (bytes)\n 0x000000000000001a (FINI_ARRAY)         0x11df8\n 0x000000000000001c (FINI_ARRAYSZ)       8 (bytes)\n 0x000000006ffffef5 (GNU_HASH)           0x300\n 0x0000000000000005 (STRTAB)             0xe88\n 0x0000000000000006 (SYMTAB)             0x3f0\n 0x000000000000000a (STRSZ)              2171 (bytes)\n 0x000000000000000b (SYMENT)             24 (bytes)\n 0x0000000000000003 (PLTGOT)             0x11fe8\n 0x0000000000000002 (PLTRELSZ)           2328 (bytes)\n 0x0000000000000014 (PLTREL)             RELA\n 0x0000000000000017 (JMPREL)             0x1930\n 0x0000000000000007 (RELA)               0x1888\n 0x0000000000000008 (RELASZ)             168 (bytes)\n 0x00",
+          "truncated": true
+        }
+      },
+      "phase": "addon-dynamic",
+      "result": {
+        "cleanup_confirmed": true,
+        "elapsed_seconds": 0.10452831099999571,
+        "returncode": 0,
+        "status": "success",
+        "stderr_bytes": 0,
+        "stdout_bytes": 1298
+      }
+    },
+    {
+      "argv": [
+        "/__w/_temp/axiom-al2023-native-once/build/joined/network_launcher",
+        "--",
+        "/usr/bin/gcc",
+        "-std=c11",
+        "-Wall",
+        "-Wextra",
+        "-I",
+        "/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native",
+        "-DP_PIDFD=3",
+        "-O0",
+        "-fPIE",
+        "-pthread",
+        "-M",
+        "/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_operational_owner.c"
+      ],
+      "diagnostics": {
+        "stderr": {
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "text": "",
+          "truncated": false
+        },
+        "stdout": {
+          "bytes": 5844,
+          "sha256": "130dfdbbe879bf0d51a7576b761aa48615caa3455f86daaf162cd5aa3bf881c7",
+          "text": "time_operational_owner.o: \\\n /__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_operational_owner.c \\\n /usr/include/stdc-predef.h \\\n /__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_operational_status.h \\\n /usr/lib/gcc/x86_64-amazon-linux/11/include/stdint.h \\\n /usr/include/stdint.h /usr/include/bits/libc-header-start.h \\\n /usr/include/features.h /usr/include/features-time64.h \\\n /usr/include/bits/wordsize.h /usr/include/bits/timesize.h \\\n /usr/include/sys/cdefs.h /usr/include/bits/long-double.h \\\n /usr/include/gnu/stubs.h /usr/include/gnu/stubs-64.h \\\n /usr/include/bits/types.h /usr/include/bits/typesizes.h \\\n /usr/include/bits/time64.h /usr/include/bits/wchar.h \\\n /usr/include/bits/stdint-intn.h /usr/include/bits/stdint-uintn.h \\\n /usr/lib/gcc/x86_64-amazon-linux/11/include/stddef.h \\\n /__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/runtime_profile.h \\\n /usr/include/linux/audit.h /usr/include/linux/types.h \\\n /usr/include/asm/types.h /usr/include/asm-generi",
+          "truncated": true
+        }
+      },
+      "phase": "operational-owner-headers-0",
+      "result": {
+        "cleanup_confirmed": true,
+        "elapsed_seconds": 0.018969442000013714,
+        "returncode": 0,
+        "status": "success",
+        "stderr_bytes": 0,
+        "stdout_bytes": 5844
+      }
+    },
+    {
+      "argv": [
+        "/__w/_temp/axiom-al2023-native-once/build/joined/network_launcher",
+        "--",
+        "/usr/bin/gcc",
+        "-std=c11",
+        "-Wall",
+        "-Wextra",
+        "-I",
+        "/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native",
+        "-DP_PIDFD=3",
+        "-O0",
+        "-fPIE",
+        "-pthread",
+        "-M",
+        "/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_operational_status.c"
+      ],
+      "diagnostics": {
+        "stderr": {
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "text": "",
+          "truncated": false
+        },
+        "stdout": {
+          "bytes": 5105,
+          "sha256": "552226fa8d8427f9cc50c1c99bfaff7c3d3cfd30d5b7814a491a6f79be02f677",
+          "text": "time_operational_status.o: \\\n /__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_operational_status.c \\\n /usr/include/stdc-predef.h \\\n /__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_operational_status.h \\\n /usr/lib/gcc/x86_64-amazon-linux/11/include/stdint.h \\\n /usr/include/stdint.h /usr/include/bits/libc-header-start.h \\\n /usr/include/features.h /usr/include/features-time64.h \\\n /usr/include/bits/wordsize.h /usr/include/bits/timesize.h \\\n /usr/include/sys/cdefs.h /usr/include/bits/long-double.h \\\n /usr/include/gnu/stubs.h /usr/include/gnu/stubs-64.h \\\n /usr/include/bits/types.h /usr/include/bits/typesizes.h \\\n /usr/include/bits/time64.h /usr/include/bits/wchar.h \\\n /usr/include/bits/stdint-intn.h /usr/include/bits/stdint-uintn.h \\\n /usr/lib/gcc/x86_64-amazon-linux/11/include/stddef.h \\\n /usr/include/string.h /usr/include/bits/types/locale_t.h \\\n /usr/include/bits/types/__locale_t.h /usr/include/strings.h \\\n /usr/include/stdio.h \\\n /usr/lib/gcc/x86_64-amazon-linux/11/incl",
+          "truncated": true
+        }
+      },
+      "phase": "operational-owner-headers-1",
+      "result": {
+        "cleanup_confirmed": true,
+        "elapsed_seconds": 0.016400775999983352,
+        "returncode": 0,
+        "status": "success",
+        "stderr_bytes": 0,
+        "stdout_bytes": 5105
+      }
+    },
+    {
+      "argv": [
+        "/__w/_temp/axiom-al2023-native-once/build/joined/network_launcher",
+        "--",
+        "/usr/bin/gcc",
+        "-std=c11",
+        "-Wall",
+        "-Wextra",
+        "-I",
+        "/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native",
+        "-DP_PIDFD=3",
+        "-O0",
+        "-fPIE",
+        "-pie",
+        "-pthread",
+        "/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_operational_owner.c",
+        "/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_operational_status.c",
+        "-o",
+        "/__w/_temp/axiom-al2023-native-once/build/joined/outputs/operational-owner-compile-only"
+      ],
+      "diagnostics": {
+        "stderr": {
+          "bytes": 12586,
+          "sha256": "f1ac0ec35dab30eaf9f1f5a138d7b1248284d32143bef05425703875ee68c93c",
+          "text": "/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_operational_owner.c: In function \u2018hash_fd\u2019:\n/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_operational_owner.c:76:2: warning: this \u2018if\u2019 clause does not guard... [-Wmisleading-indentation]\n   76 |  if(strlen(expected)!=64)return -1;for(unsigned i=0;i<64;i++)if(!((expected[i]>='0'&&expected[i]<='9')||(expected[i]>='a'&&expected[i]<='f')))return -1;\n      |  ^~\n/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_operational_owner.c:76:36: note: ...this statement, but the latter is misleadingly indented as if it were guarded by the \u2018if\u2019\n   76 |  if(strlen(expected)!=64)return -1;for(unsigned i=0;i<64;i++)if(!((expected[i]>='0'&&expected[i]<='9')||(expected[i]>='a'&&expected[i]<='f')))return -1;\n      |                                    ^~~\n/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_operational_owner.c: In function \u2018protected_file\u2019:\n/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_operational_owner.c:99:2: warning: this \u2018if\u2019 clause does not guard... [-Wmisleading-indentation]\n   99 |  if(protected_ancestors(path))return -1;int fd=open(path,O_RDONLY|O_NOFOLLOW|O_CLOEXEC);struct stat s;\n      |  ^~\n/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_operational_owner.c:99:41: note: ...this statement, but the latter is misleadingly indented as if it were guarded by the \u2018if\u2019\n   99 |  if(protected_ancestors(path))return -1;int fd=open(path,O_RDONLY|O_NOFOLLOW|O_CLOEXEC);struct stat s;\n      |                                         ^~~\n/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_operational_owner.c:101:2: warning: this \u2018if\u2019 clause does not guard... [-Wmisleading-indentation]\n  101 |  if(identity)*identity=s;return fd;\n      |  ^~\n/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_operational_owner.c:101:26: note: ...this statement, but the latter is misleadingly indented as if it were guarded by the \u2018if\u2019\n  101 |  if(identity)*identity=s;return fd;\n      |                          ^~~~~~\n/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_operational_owner.c: In function \u2018services_stopped\u2019:\n/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_operational_owner.c:130:2: warning: this \u2018if\u2019 clause does not guard... [-Wmisleading-indentation]\n  130 |  if(closedir(d))result=-1;return result;\n      |  ^~\n/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_operational_owner.c:130:27: note: ...this statement, but the latter is misleadingly indented as if it were guarded by the \u2018if\u2019\n  130 |  if(closedir(d))result=-1;return result;\n      |                           ^~~~~~\n/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_operational_owner.c: In function \u2018main\u2019:\n/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_operational_owner.c:174:2: warning: this \u2018if\u2019 clause does not guard... [-Wmisleading-indentation]\n  174 |  if(write(accepted,bytes,accept_length)!=(ssize_t)accept_length||fsync(accepted)||fchmod(accepted,0440)||close(accepted))goto done;accepted=-1;\n      |  ^~\n/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_operational_owner.c:174:132: note: ...this statement, but the latter is misleadingly indented as if it were guarded by the \u2018if\u2019\n  174 |  if(write(accepted,bytes,accept_length)!=(ssize_t)accept_length||fsync(accepted)||fchmod(accepted,0440)||close(accepted))goto done;accepted=-1;\n      |                                                                                                                                    ^~~~~~~~\n/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_operational_owner.c:205:95: warning: initialization discards \u2018const\u2019 qualifier from pointer target type [-Wdiscarded-qualifiers]\n  205 |   struct sock_fprog program={(unsigned short)(sizeof runtime_filter/sizeof runtime_filter[0]),runtime_filter};if(prctl(PR_SET_SECCOMP,SECCOMP_MODE_FILTER,&program))_exit(70);\n      |                                                                                               ^~~~~~~~~~~~~~\n/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_operational_status.c: In function \u2018line\u2019:\n/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_operational_status.c:15:2: warning: this \u2018if\u2019 clause does not guard... [-Wmisleading-indentation]\n   15 |  if(n==c->n)return -1;memcpy(out,c->p,n);out[n]=0;c->p+=n+1;c->n-=n+1;return 0;\n      |  ^~\n/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_operational_status.c:15:23: note: ...this statement, but the latter is misleadingly indented as if it were guarded by the \u2018if\u2019\n   15 |  if(n==c->n)return -1;memcpy(out,c->p,n);out[n]=0;c->p+=n+1;c->n-=n+1;return 0;\n      |                       ^~~~~~\n/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_operational_status.c: In function \u2018axiom_operational_policy_decode\u2019:\n/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_operational_status.c:28:2: warning: this \u2018if\u2019 clause does not guard... [-Wmisleading-indentation]\n   28 |  if(!b||!p||!n||n>AXIOM_OPERATIONAL_WIRE_MAX)return -1;struct cursor c={b,n};memset(p,0,sizeof *p);\n      |  ^~\n/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_operational_status.c:28:56: note: ...this statement, but the latter is misleadingly indented as if it were guarded by the \u2018if\u2019\n   28 |  if(!b||!p||!n||n>AXIOM_OPERATIONAL_WIRE_MAX)return -1;struct cursor c={b,n};memset(p,0,sizeof *p);\n      |                                                        ^~~~~~\n/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_operational_status.c: In function \u2018axiom_operational_accept_decode\u2019:\n/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_operational_status.c:41:2: warning: this \u2018if\u2019 clause does not guard... [-Wmisleading-indentation]\n   41 |  if(!b||!a||!n||n>AXIOM_OPERATIONAL_WIRE_MAX)return -1;struct cursor c={b,n};memset(a,0,sizeof *a);\n      |  ^~\n/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_operational_status.c:41:56: note: ...this statement, but the latter is misleadingly indented as if it were guarded by the \u2018if\u2019\n   41 |  if(!b||!a||!n||n>AXIOM_OPERATIONAL_WIRE_MAX)return -1;struct cursor c={b,n};memset(a,0,sizeof *a);\n      |                                                        ^~~~~~\n/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_operational_status.c: In function \u2018decode\u2019:\n/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_operational_status.c:49:2: warning: this \u2018if\u2019 clause does not guard... [-Wmisleading-indentation]\n   49 |  if(!b||!s||!n||n>AXIOM_OPERATIONAL_WIRE_MAX)return -1;struct cursor c={b,n};uint64_t state=0;memset(s,0,sizeof *s);\n      |  ^~\n/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_operational_status.c:49:56: note: ...this statement, but the latter is misleadingly indented as if it were guarded by the \u2018if\u2019\n   49 |  if(!b||!s||!n||n>AXIOM_OPERATIONAL_WIRE_MAX)return -1;struct cursor c={b,n};uint64_t state=0;memset(s,0,sizeof *s);\n      |                                                        ^~~~~~\n/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_operational_status.c:50:2: warning: this \u2018if\u2019 clause does not guard... [-Wmisleading-indentation]\n   50 |  if(literal(&c,check?\"AXIOM_CHECK_V1\":\"AXIOM_STATUS_V1\")||number(&c,&s->sequence)||name(&c,s->profile,sizeof s->profile,1)||number(&c,&s->revision)||!s->revision||name(&c,s->host,sizeof s->host,0)||name(&c,s->source_generation,sizeof s->source_generation,0)||number(&c,&s->publication)||number(&c,&s->marker)||number(&c,&s->transition)||number(&c,&state)||state>3||end(&c))return -1;s->state=(enum axiom_operational_state)state;return 0;\n      |  ^~\n/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_operational_status.c:50:384: note: ...this statement, but the latter is misleadingly indented as if it were guarded by the \u2018if\u2019\n   50 |  if(literal(&c,check?\"AXIOM_CHECK_V1\":\"AXIOM_STATUS_V1\")||number(&c,&s->sequence)||name(&c,s->profile,sizeof s->profile,1)||number(&c,&s->revision)||!s->revision||name(&c,s->host,sizeof s->host,0)||name(&c,s->source_generation,sizeof s->source_generation,0)||number(&c,&s->publication)||number(&c,&s->marker)||number(&c,&s->transition)||number(&c,&state)||state>3||end(&c))return -1;s->state=(enum axiom_operational_state)state;return 0;\n      |                                                                                                                                                                                                                                                                                                                                                                                                ^\n/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_operational_status.c: In function \u2018encode\u2019:\n/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_operational_status.c:55:2: warning: this \u2018if\u2019 clause does not guard... [-Wmisleading-indentation]\n   55 |  if(!s||!b||!n)return -1;int v=snprintf((char*)b,AXIOM_OPERATIONAL_WIRE_MAX,\"%s\\n%llu\\n%s\\n%llu\\n%s\\n%s\\n%llu\\n%llu\\n%llu\\n%u\\nEND\\n\",check?\"AXIOM_CHECK_V1\":\"AXIOM_STATUS_V1\",(unsigned long long)s->sequence,s->profile,(unsigned long long)s->revision,s->host,s->source_generation,(unsigned long long)s->publication,(unsigned long long)s->marker,(unsigned long long)s->transition,(unsigned)s->state);\n      |  ^~\n/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_operational_status.c:55:26: note: ...this statement, but the latter is misleadingly indented as if it were guarded by the \u2018if\u2019\n   55 |  if(!s||!b||!n)return -1;int v=snprintf((char*)b,AXIOM_OPERATIONAL_WIRE_MAX,\"%s\\n%llu\\n%s\\n%llu\\n%s\\n%s\\n%llu\\n%llu\\n%llu\\n%u\\nEND\\n\",check?\"AXIOM_CHECK_V1\":\"AXIOM_STATUS_V1\",(unsigned long long)s->sequence,s->profile,(unsigned long long)s->revision,s->host,s->source_generation,(unsigned long long)s->publication,(unsigned long long)s->marker,(unsigned long long)s->transition,(unsigned)s->state);\n      |                          ^~~\n/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_operational_status.c:56:2: warning: this \u2018if\u2019 clause does not guard... [-Wmisleading-indentation]\n   56 |  if(v<1||(unsigned)v>=AXIOM_OPERATIONAL_WIRE_MAX)return -1;*n=(size_t)v;struct axiom_operational_status copy;return decode(b,*n,&copy,check);\n      |  ^~\n/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_operational_status.c:56:60: note: ...this statement, but the latter is misleadingly indented as if it were guarded by the \u2018if\u2019\n   56 |  if(v<1||(unsigned)v>=AXIOM_OPERATIONAL_WIRE_MAX)return -1;*n=(size_t)v;struct axiom_operational_status copy;return decode(b,*n,&copy,check);\n      |                                                            ^\n/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_operational_status.c: In function \u2018axiom_operational_daemon_initialize\u2019:\n/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_operational_status.c:76:2: warning: this \u2018if\u2019 clause does not guard... [-Wmisleading-indentation]\n   76 |  if(daemon_initialized||getuid()!=0)return -1;struct stat a,w,r;\n      |  ^~\n/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_operational_status.c:76:47: note: ...this statement, but the latter is misleadingly indented as if it were guarded by the \u2018if\u2019\n   76 |  if(daemon_initialized||getuid()!=0)return -1;struct stat a,w,r;\n      |                                               ^~~~~~\n/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_operational_status.c:81:2: warning: this \u2018if\u2019 clause does not guard... [-Wmisleading-indentation]\n   81 |  if(fcntl(11,F_SETFL,O_NONBLOCK)||fcntl(12,F_SETFL,O_NONBLOCK))return -1;daemon_initialized=1;return 0;\n      |  ^~\n/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_operational_status.c:81:74: note: ...this statement, but the latter is misleadingly indented as if it were guarded by the \u2018if\u2019\n   81 |  if(fcntl(11,F_SETFL,O_NONBLOCK)||fcntl(12,F_SETFL,O_NONBLOCK))return -1;daemon_initialized=1;return 0;\n      |                                                                          ^~~~~~~~~~~~~~~~~~\n",
+          "truncated": false
+        },
+        "stdout": {
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "text": "",
+          "truncated": false
+        }
+      },
+      "phase": "operational-owner",
+      "result": {
+        "cleanup_confirmed": true,
+        "elapsed_seconds": 0.12328992099998004,
+        "returncode": 0,
+        "status": "success",
+        "stderr_bytes": 12586,
+        "stdout_bytes": 0
+      }
+    },
+    {
+      "argv": [
+        "/__w/_temp/axiom-al2023-native-once/build/joined/network_launcher",
+        "--",
+        "/usr/bin/readelf",
+        "-h",
+        "/__w/_temp/axiom-al2023-native-once/build/joined/outputs/operational-owner-compile-only"
+      ],
+      "diagnostics": {
+        "stderr": {
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "text": "",
+          "truncated": false
+        },
+        "stdout": {
+          "bytes": 979,
+          "sha256": "d13c4bb13b41a2093a13e8a038d538d1c02d858b49f5e6427d50573bd2a68f29",
+          "text": "ELF Header:\n  Magic:   7f 45 4c 46 02 01 01 00 00 00 00 00 00 00 00 00 \n  Class:                             ELF64\n  Data:                              2's complement, little endian\n  Version:                           1 (current)\n  OS/ABI:                            UNIX - System V\n  ABI Version:                       0\n  Type:                              DYN (Position-Independent Executable file)\n  Machine:                           Advanced Micro Devices X86-64\n  Version:                           0x1\n  Entry point address:               0x2380\n  Start of program headers:          64 (bytes into file)\n  Start of section headers:          49360 (bytes into file)\n  Flags:                             0x0\n  Size of this header:               64 (bytes)\n  Size of program headers:           56 (bytes)\n  Number of program headers:         13\n  Size of section headers:           64 (bytes)\n  Number of section headers:         33\n  Section header string table index: 32\n",
+          "truncated": false
+        }
+      },
+      "phase": "owner-elf",
+      "result": {
+        "cleanup_confirmed": true,
+        "elapsed_seconds": 0.10749581100000682,
+        "returncode": 0,
+        "status": "success",
+        "stderr_bytes": 0,
+        "stdout_bytes": 979
+      }
+    },
+    {
+      "argv": [
+        "/__w/_temp/axiom-al2023-native-once/build/joined/network_launcher",
+        "--",
+        "/usr/bin/nm",
+        "--extern-only",
+        "--defined-only",
+        "/__w/_temp/axiom-al2023-native-once/build/joined/outputs/operational-owner-compile-only"
+      ],
+      "diagnostics": {
+        "stderr": {
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "text": "",
+          "truncated": false
+        },
+        "stdout": {
+          "bytes": 1085,
+          "sha256": "1d2dd3cbb47a7c9cd923bd069a49c0019b3618236fd4a4f39ea6243a08f63c3d",
+          "text": "0000000000008000 R _IO_stdin_used\n000000000000b5d0 D __TMC_END__\n000000000000b5d0 B __bss_start\n000000000000b1c0 D __data_start\n000000000000add8 D __dso_handle\n000000000000b5d0 D _edata\n000000000000b8e8 B _end\n00000000000075d0 T _fini\n0000000000002000 T _init\n0000000000002380 T _start\n0000000000006002 T axiom_operational_accept_decode\n0000000000005bd8 T axiom_operational_accept_derive\n00000000000062f9 T axiom_operational_accept_encode\n00000000000065b1 T axiom_operational_check_decode\n0000000000006776 T axiom_operational_check_encode\n0000000000006f26 T axiom_operational_daemon_initialize\n00000000000071ac T axiom_operational_daemon_publish\n0000000000006d48 T axiom_operational_exchange\n00000000000068b7 T axiom_operational_monotonic\n0000000000005a44 T axiom_operational_policy_decode\n0000000000006c18 T axiom_operational_read_frame\n00000000000067a5 T axiom_operational_same\n0000000000006582 T axiom_operational_status_decode\n0000000000006747 T axiom_operational_status_encode\n0000000000006a23 T axiom_operational_write",
+          "truncated": true
+        }
+      },
+      "phase": "owner-symbols",
+      "result": {
+        "cleanup_confirmed": true,
+        "elapsed_seconds": 0.002895481000024347,
+        "returncode": 0,
+        "status": "success",
+        "stderr_bytes": 0,
+        "stdout_bytes": 1085
+      }
+    },
+    {
+      "argv": [
+        "/__w/_temp/axiom-al2023-native-once/build/joined/network_launcher",
+        "--",
+        "/usr/bin/readelf",
+        "-d",
+        "--wide",
+        "/__w/_temp/axiom-al2023-native-once/build/joined/outputs/operational-owner-compile-only"
+      ],
+      "diagnostics": {
+        "stderr": {
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "text": "",
+          "truncated": false
+        },
+        "stdout": {
+          "bytes": 1387,
+          "sha256": "a9b5700abc3af8b6bdb4933326aac779a4c05b44a67047cca12d1625a776cd18",
+          "text": "\nDynamic section at offset 0x9de0 contains 26 entries:\n  Tag        Type                         Name/Value\n 0x0000000000000001 (NEEDED)             Shared library: [libc.so.6]\n 0x000000000000000c (INIT)               0x2000\n 0x000000000000000d (FINI)               0x75d0\n 0x0000000000000019 (INIT_ARRAY)         0xadc8\n 0x000000000000001b (INIT_ARRAYSZ)       8 (bytes)\n 0x000000000000001a (FINI_ARRAY)         0xadd0\n 0x000000000000001c (FINI_ARRAYSZ)       8 (bytes)\n 0x000000006ffffef5 (GNU_HASH)           0x3c0\n 0x0000000000000005 (STRTAB)             0x950\n 0x0000000000000006 (SYMTAB)             0x3e0\n 0x000000000000000a (STRSZ)              638 (bytes)\n 0x000000000000000b (SYMENT)             24 (bytes)\n 0x0000000000000015 (DEBUG)              0x0\n 0x0000000000000003 (PLTGOT)             0xafe8\n 0x0000000000000002 (PLTRELSZ)           1272 (bytes)\n 0x0000000000000014 (PLTREL)             RELA\n 0x0000000000000017 (JMPREL)             0xec8\n 0x0000000000000007 (RELA)               0xce8\n 0x0000000000000008 ",
+          "truncated": true
+        }
+      },
+      "phase": "owner-dynamic",
+      "result": {
+        "cleanup_confirmed": true,
+        "elapsed_seconds": 0.0043388400000026195,
+        "returncode": 0,
+        "status": "success",
+        "stderr_bytes": 0,
+        "stdout_bytes": 1387
+      }
+    }
+  ],
+  "retired": false,
+  "sdkMatchesUbuntuPassingBatchHeaders": true,
+  "status": "passed",
+  "targetCompatibilityQualified": false
+}
