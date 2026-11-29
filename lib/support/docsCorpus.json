@@ -419,49 +419,49 @@
    "title": "Prerequisites",
    "text": "A supported macOS, Windows, or Linux system listed on the download page Permission to install software on the workstation HTTPS access to the configured V19 API and any integrations you enable An organization identity and connector accounts supplied by your administrator",
    "source": "app/docs/getting-started/page.tsx",
-   "sourceSha256": "60223e1808dbd0583751bdab2a6b005f346be740417b58fb5a413b28ef5307c3"
+   "sourceSha256": "46e61b951d212b6ff836d0562bcf7cb5b0adc8541366398798595d1644f9c60e"
   },
   {
    "href": "/docs/getting-started#install",
    "title": "Step 1 — Download and install",
    "text": "Open Download V19 . Choose the architecture that matches your device. When a verified installer is available, its download link opens the matching file. A check availability link asks the service to look up the current release for that platform. Confirm the displayed version and read the platform-specific signing or notarization status. Detached GPG signatures verify release origin, but they do not replace operating-system code signing. Follow your organization's software-installation policy. Follow the desktop installation guide for macOS, Windows, or Linux. If the release is marked unsigned, expect the operating system to warn you; do not bypass that warning where policy forbids unsigned software.",
    "source": "app/docs/getting-started/page.tsx",
-   "sourceSha256": "60223e1808dbd0583751bdab2a6b005f346be740417b58fb5a413b28ef5307c3"
+   "sourceSha256": "46e61b951d212b6ff836d0562bcf7cb5b0adc8541366398798595d1644f9c60e"
   },
   {
    "href": "/docs/getting-started#authenticate",
    "title": "Step 2 — Authenticate the desktop",
    "text": "The app opens a short-lived pairing flow in your browser. Sign in with the organization identity your administrator configured, review the request, and approve it. V19 polls the pairing status and receives a scoped desktop session after approval. A failed, expired, or rejected request remains visible and must not be reported as connected.",
    "source": "app/docs/getting-started/page.tsx",
-   "sourceSha256": "60223e1808dbd0583751bdab2a6b005f346be740417b58fb5a413b28ef5307c3"
+   "sourceSha256": "46e61b951d212b6ff836d0562bcf7cb5b0adc8541366398798595d1644f9c60e"
   },
   {
    "href": "/docs/getting-started#configure",
    "title": "Step 3 — Configure integrations",
-   "text": "A fresh installation should show useful empty states. Add only the repositories, applications, environments, clients, and connectors required for the deployment workflow you intend to run. Begin with the GitHub App and select only the repositories required for your workflow. AWS ECS delivery additionally requires a configured environment target and OIDC role. Other integrations remain unavailable until their server registration and live validation succeed. First check whether desktop enrollment is enabled for that provider and workspace. If the app labels setup blocked, it will not request provider secrets; an administrator must complete the scoped connector-management setup. A successful status must come from a real configured integration response—sample connectors and the website sandbox are never presented as live.",
+   "text": "A fresh installation should show useful empty states. Add only the repositories, applications, environments, clients, and connectors required for the deployment workflow you intend to run. Begin with the GitHub App and select only the repositories required for your workflow. AWS ECS delivery additionally requires a configured environment target and OIDC role. Other integrations remain unavailable until their server registration and live validation succeed. Under Import in the web console, paste a Harness pipeline YAML or an Octopus deployment process JSON. V19 previews the environments, approvals and steps it found and creates the environments for you. Your first import that deploys somewhere makes production services free for 6 months. See Moving from Harness or Octopus . First check whether desktop enrollment is enabled for that provider and workspace. If the app labels setup blocked, it will not request provider secrets; an administrator must complete the scoped connector-management setup. A successful status must come from a real configured integration response—sample connectors and the website sandbox are never presented as live.",
    "source": "app/docs/getting-started/page.tsx",
-   "sourceSha256": "60223e1808dbd0583751bdab2a6b005f346be740417b58fb5a413b28ef5307c3"
+   "sourceSha256": "46e61b951d212b6ff836d0562bcf7cb5b0adc8541366398798595d1644f9c60e"
   },
   {
    "href": "/docs/getting-started#workflow",
    "title": "Step 4 — Complete a deployment workflow",
    "text": "{GOVERNED_JOURNEY.map((stage, index) => ( ))} In desktop builds containing this guide, Documentation provides buttons to open each of these screens. Missing credentials, policy approval or provider validation remain blockers. Capture deployment intake and required operational context. Resolve readiness checks, missing permissions, and dependencies. Generate or select the versioned playbook. Collect required approvals and separation-of-duties decisions. Follow guided execution; unavailable or failed adapters remain explicit. Run validation or schedule deferred validation with an owner. Collect evidence, review audit history, and close only when exit criteria pass. For the released AWS ECS path, approval dispatches the tenant-owned GitHub Actions workflow. Treat any unavailable adapter as a blocker rather than a synthetic success.",
    "source": "app/docs/getting-started/page.tsx",
-   "sourceSha256": "60223e1808dbd0583751bdab2a6b005f346be740417b58fb5a413b28ef5307c3"
+   "sourceSha256": "46e61b951d212b6ff836d0562bcf7cb5b0adc8541366398798595d1644f9c60e"
   },
   {
    "href": "/docs/getting-started#example-plan-metadata",
    "title": "Example plan metadata",
    "text": "This illustrative release intake excerpt records an application, environment, source branch, pending pull request approval, and rollback availability. A complete release request also needs its scoped inputs and evidence. Review all required approvals before execution.",
    "source": "app/docs/getting-started/page.tsx",
-   "sourceSha256": "60223e1808dbd0583751bdab2a6b005f346be740417b58fb5a413b28ef5307c3"
+   "sourceSha256": "46e61b951d212b6ff836d0562bcf7cb5b0adc8541366398798595d1644f9c60e"
   },
   {
    "href": "/docs/getting-started#next",
    "title": "Next steps",
    "text": "→ Desktop installation details → AWS setup and permissions → Explore the isolated product sandbox",
    "source": "app/docs/getting-started/page.tsx",
-   "sourceSha256": "60223e1808dbd0583751bdab2a6b005f346be740417b58fb5a413b28ef5307c3"
+   "sourceSha256": "46e61b951d212b6ff836d0562bcf7cb5b0adc8541366398798595d1644f9c60e"
   },
   {
    "href": "/docs/governance-approvals#who",
