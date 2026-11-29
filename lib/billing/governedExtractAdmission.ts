@@ -43,7 +43,7 @@ export async function admitGovernedExtract(input: Scope, request?: { model: stri
   abortSignal?.throwIfAborted();
   const result = await reserveAndClaim(input, governedExtractReservationKey(input), "extract_structured_data", small, abortSignal, small55);
   if (!result.ok) {
-    if (result.error === "ai_credit_pool_exhausted" || result.error === "ai_workspace_budget_exceeded") {
+    if (result.error === "ai_credit_pool_exhausted" || result.error === "ai_workspace_budget_exceeded" || result.error === "ai_credit_invoice_overdue") {
       throw new AICreditAdmissionRefusal(result.error);
     }
     deny();

@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { Prisma } from "@/lib/prismaClient";
 import { attachAICreditReservationUsage, claimLegacyAICreditDispatch, releaseAICreditReservation, reserveAICredits, settleAICreditReservation } from "../aiCreditReservation";
 
-function reservationRepo(overrides: { used?: number; held?: number; existing?: unknown; tier?: string } = {}) {
+function reservationRepo(overrides: { used?: number; held?: number; existing?: unknown; tier?: string; invoiceOverdue?: boolean } = {}) {
   const aIUsageReservation = {
     findUnique: vi.fn(async () => overrides.existing ?? null),
     updateMany: vi.fn(async (args: unknown) => { void args; return { count: 0 }; }),
@@ -14,6 +14,7 @@ function reservationRepo(overrides: { used?: number; held?: number; existing?: u
     tenantBillingPlan: { findUnique: vi.fn(async () => ({ tier: overrides.tier ?? "starter", status: "active" })) },
     addOnPurchase: { findMany: vi.fn(async () => []) },
     usageEvent: { aggregate: vi.fn(async () => ({ _sum: { billedCents: overrides.used ?? 0 } })) },
+    $queryRawUnsafe: vi.fn(async () => [{ overdue: overrides.invoiceOverdue ?? false }]),
   };
   return { aIUsageReservation, repo: { $transaction: vi.fn(async (fn: (transaction: typeof tx) => unknown) => fn(tx)) } as unknown as Parameters<typeof reserveAICredits>[0] };
 }
@@ -109,6 +110,12 @@ describe("AI credit reservations", () => {
     const pool = tier === "growth" ? 20_000 : tier === "business" ? 75_000 : 500_000;
     const { repo, aIUsageReservation } = reservationRepo({ tier, used: pool - input.reservedCents + 1 });
     await expect(reserveAICredits(repo, input)).resolves.toEqual({ ok: false, error: "ai_credit_pool_exhausted" });
+    expect(aIUsageReservation.create).not.toHaveBeenCalled();
+  });
+
+  it("pauses AI while a workspace invoice is past due, before any hold", async () => {
+    const { repo, aIUsageReservation } = reservationRepo({ tier: "growth", invoiceOverdue: true });
+    await expect(reserveAICredits(repo, input)).resolves.toEqual({ ok: false, error: "ai_credit_invoice_overdue" });
     expect(aIUsageReservation.create).not.toHaveBeenCalled();
   });
 

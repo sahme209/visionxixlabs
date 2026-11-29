@@ -1342,6 +1342,28 @@ model AddOnPurchase {
   @@index([correlationId])
 }
 
+/// Pay by invoice (owner-approved 2026-11-29): AI credit added now and billed on a
+/// net-30 Stripe invoice. The credit is the linked AddOnPurchase row (sku invoice_credit).
+/// An open invoice past dueAt pauses AI admission for the workspace, never deployments.
+model CreditInvoice {
+  id               String    @id @default(cuid())
+  organizationId   String
+  purchaseId       String    @unique
+  stripeInvoiceId  String    @unique
+  stripeCustomerId String
+  amountCents      Int
+  /// open | paid | void | uncollectible
+  status           String    @default("open")
+  livemode         Boolean
+  dueAt            DateTime
+  paidAt           DateTime?
+  createdBy        String
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+
+  @@index([organizationId, status, dueAt])
+}
+
 /// Signed Stripe events consumed by the workspace billing webhook. A primary
 /// key on the provider event id makes financial mutations replay-safe.
 model StripeBillingEvent {

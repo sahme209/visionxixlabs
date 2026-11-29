@@ -1,6 +1,7 @@
 import { isolatedRuntimeRequested } from "@/lib/billing/isolatedApplication/runtime";
 import { readProductionServiceUsage } from "@/lib/billing/productionServiceUsage";
 import { CommitmentOffers, CreditPacks } from "@/components/billing/CreditPacks";
+import { PayByInvoice } from "@/components/billing/PayByInvoice";
 import { readCommitmentActiveUntil } from "@/lib/billing/companyCommitment";
 import { withIsolatedWorkspaceScope } from "@/lib/billing/isolatedApplication/scope";
 import Link from "next/link";
@@ -171,6 +172,7 @@ export default async function ControlUsageBillingPage({ searchParams }: { search
 {!isolated && automaticTopUpSetupPublishableKey() && isTenantAdmin(context.roles) && <div className="mt-5"><a className="text-sm text-zinc-200 underline underline-offset-4" href={automaticTopUpSetupPath}>Set up automatic top-up</a></div>}
 <CreditPacks organizationId={organizationId} canManage={canManage} open={creditSalesOpen} />
 <CommitmentOffers organizationId={organizationId} canManage={canManage} open={creditSalesOpen} activeUntil={commitmentUntil?.toISOString() ?? null} />
+{!isolated && canManage && <PayByInvoice />}
 {usageSection}{transactionSection}</> },
         { id:"usage", label:"Usage", content:<>{usageSection}<UsageRecords/>{transactionSection}</> },
         { id:"invoices", label:"Invoices", content:<section className="rounded-xl border border-white/8 bg-[#171717] p-6"><h2 className="text-base font-medium">Invoices & payment details</h2><p className="mb-5 mt-3 max-w-2xl text-sm leading-6 text-zinc-400">Review verified provider invoices. Manage payment methods and subscription details in the secure billing portal.</p><InvoicePanel canRead={context.roles.some(role=>role==="owner"||role==="admin")}/><div className="mt-7 border-t border-white/10 pt-5"><h3 className="mb-3 text-sm font-medium">Secure billing portal</h3></div>{planAvailable ? <AccountBillingPanel planLabel={publicPlan.name} status={billing.status} billingEnabled={isSelfServiceBillingEnabled() || Boolean(billing.publicPlanId)} canManage={canManage} hasStripeCustomer={Boolean(billing.stripeCustomerId)}/> : <p role="status" className="text-sm text-zinc-400">Billing records are unavailable. Refresh to verify your workspace before opening invoices.</p>}{planAvailable && !billing.stripeCustomerId && <p className="mt-4 text-xs text-zinc-400">No billing customer is linked to this workspace. A workspace owner can review plans; no payment method or invoice is inferred.</p>}</section> },

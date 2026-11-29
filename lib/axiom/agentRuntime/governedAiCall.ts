@@ -35,7 +35,8 @@ export type GovernedAiCallError =
   | "workspace_ai_policy_unavailable"
   | "workspace_ai_credit_meter_unavailable"
   | "workspace_ai_credit_pool_exhausted"
-  | "workspace_ai_credit_budget_exceeded";
+  | "workspace_ai_credit_budget_exceeded"
+  | "workspace_ai_invoice_overdue";
 
 export type GovernedAiCallResult =
   | {
@@ -132,7 +133,7 @@ export async function resolveGovernedAiCall(organizationId: string, preferredPro
         : admitGovernedExtract(scope)).catch((error: unknown) => {
         if (error instanceof Error && error.name === "AbortError") throw error;
         if (error instanceof AICreditAdmissionRefusal) {
-          throw new GovernedAiCallRefusal(error.reason === "ai_workspace_budget_exceeded" ? "workspace_ai_credit_budget_exceeded" : "workspace_ai_credit_pool_exhausted");
+          throw new GovernedAiCallRefusal(error.reason === "ai_workspace_budget_exceeded" ? "workspace_ai_credit_budget_exceeded" : error.reason === "ai_credit_invoice_overdue" ? "workspace_ai_invoice_overdue" : "workspace_ai_credit_pool_exhausted");
         }
         throw new AgentStreamInterrupted();
       });

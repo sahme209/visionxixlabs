@@ -20,6 +20,8 @@ import { automaticTopUpModeAllowed } from "@/lib/billing/automaticTopUpMode";
  *   - Returns 503 honestly when STRIPE_WEBHOOK_SECRET is unset.
  */
 
+import { applyCreditInvoiceEvent } from "@/lib/billing/creditInvoice";
+import { CREDIT_INVOICE, invoiceEventStatus } from "@/lib/billing/creditInvoiceTerms";
 import { NextResponse, type NextRequest } from "next/server";
 import { verifyWebhookSignature, isStripeWebhookConfigured, creditCheckoutMode } from "@/lib/billing/stripeHelper";
 import { reconcileSubscriptionEvent } from "@/lib/billing/reconcileSubscriptionEvent";
@@ -129,6 +131,20 @@ export async function POST(req: NextRequest) {
       // No acknowledgement until the signed evidence has been committed.
     }
     return NextResponse.json({ok:false,error:{code:"billing.verification_unavailable"}},{status:503});
+  }
+
+  if (obj?.metadata?.purpose === CREDIT_INVOICE.purpose && invoiceEventStatus(event.type)) {
+    // Pay-by-invoice credit: signed invoice lifecycle from the mode credit sales are open in.
+    if (!event.id || event.livemode !== (creditCheckoutMode() === "live")) {
+      return NextResponse.json({ ok: false, error: { code: "stripe.credit_event_invalid" } }, { status: 400 });
+    }
+    try {
+      const outcome = await applyCreditInvoiceEvent(event, obj);
+      if (outcome === "invalid") return NextResponse.json({ ok: false, error: { code: "stripe.credit_event_invalid" } }, { status: 400 });
+      return NextResponse.json({ ok: true, outcome }, { status: 200 });
+    } catch {
+      return NextResponse.json({ ok: false, error: { code: "billing.write_failed" } }, { status: 500 });
+    }
   }
 
   if (taggedCreditEvent) {
