@@ -83,7 +83,9 @@ export interface AIRequestOptions {
   correlationId?: string;
   /** Server-resolved workspace provider keys (bring your own key). Only ever placed in
    * providerOptions.gateway.byok; never logged, returned or persisted from here. */
-  byok?: GatewayByokCredentials;
+  byok?: GatewayByokCredentials | Record<string, Array<{ apiKey: string }>>;
+  /** Server-set Gateway provider restriction (providerOptions.gateway.only). Starter lane only. */
+  gatewayOnly?: readonly string[];
 }
 
 export interface AITextResponse {

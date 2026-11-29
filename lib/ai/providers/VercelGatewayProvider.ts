@@ -131,6 +131,7 @@ export class VercelGatewayProvider implements AIProvider {
             tags: ["product:axiom-agent", correlationTag],
             ...(coding?.providerOptions.gateway ?? bounded?.gateway ?? {}),
             ...(options?.byok ? { byok: options.byok } : {}),
+            ...(options?.gatewayOnly ? { only: [...options.gatewayOnly] } : {}),
           },
         },
       });
@@ -237,6 +238,7 @@ export class VercelGatewayProvider implements AIProvider {
         providerOptions: { ...(bounded ? { anthropic: bounded.anthropic } : {}), gateway: {
           ...(bounded?.gateway ?? {}),
           ...(options?.byok ? { byok: options.byok } : {}),
+          ...(options?.gatewayOnly ? { only: [...options.gatewayOnly] } : {}),
           user: options?.organizationId,
           tags: ["product:axiom-agent", options?.correlationId ? `correlation:${options.correlationId}`.slice(0, 64) : "request:unattributed"],
         } },

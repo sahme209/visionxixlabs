@@ -2,6 +2,8 @@ import { isolatedRuntimeRequested } from "@/lib/billing/isolatedApplication/runt
 import { readProductionServiceUsage } from "@/lib/billing/productionServiceUsage";
 import { CommitmentOffers, CreditPacks } from "@/components/billing/CreditPacks";
 import { PayByInvoice } from "@/components/billing/PayByInvoice";
+import { STARTER, STARTER_LABEL, starterLaneConfigured } from "@/lib/billing/starterActions";
+import { readStarterBalance } from "@/lib/billing/starterActionStore";
 import { readCommitmentActiveUntil } from "@/lib/billing/companyCommitment";
 import { withIsolatedWorkspaceScope } from "@/lib/billing/isolatedApplication/scope";
 import Link from "next/link";
@@ -94,6 +96,7 @@ export default async function ControlUsageBillingPage({ searchParams }: { search
   const showWorkspaceBudget = !isolated && workspaceAIUsageBudgetsEnabled() && isTenantAdmin(context.roles);
   const commitmentUntil = isolated ? null : await readCommitmentActiveUntil(organizationId).catch(() => null);
   const services = isolated ? null : await readProductionServiceUsage(organizationId, period.key).catch(() => null);
+  const starter = isolated || !starterLaneConfigured() ? null : await readStarterBalance(organizationId).catch(() => null);
   const deployment = isolated ? { allowed: false, reason: "deployment_quota_unavailable", planId: null, used: null, limit: null, remaining: 0 } as const : await checkDeploymentQuota(prisma, organizationId);
   const allowance = await withIsolatedWorkspaceScope(context, "read", () => readCurrentAIAllowance(prisma, organizationId, now));
   try {
@@ -168,6 +171,10 @@ export default async function ControlUsageBillingPage({ searchParams }: { search
   <div className="flex flex-col justify-between gap-2 sm:flex-row sm:items-end"><div><h2 id="services-heading" className="text-base font-medium">Production services this month</h2><p className="mt-1 text-xs text-zinc-500">Repositories V19 deployed to a production environment in {period.key}. You are never charged per user.</p></div><span className="text-2xl tabular-nums">{services ? services.services : "Unavailable"}</span></div>
   {services && <p className="mt-3 text-xs leading-5 text-zinc-400">{services.freeServices} free{services.freeServices > 10 ? " for life (early sign-up)" : ""}. {services.reason === "within_free" ? "Nothing to pay." : services.reason === "before_charging_starts" ? `At list price this month would be ${money(services.listCents)}; charging starts 1 July 2027, so nothing is charged now.` : services.reason === "import_grace" ? `List price ${money(services.listCents)}, waived during your import period.` : `${money(services.chargedCents)} from your prepaid balance.`} <a href="/plans#services" className="underline underline-offset-4">Service prices</a></p>}
 </section>
+{starter && <section aria-labelledby="starter-heading" className="mt-5 rounded-xl border border-white/8 bg-[#171717] p-5">
+  <div className="flex flex-col justify-between gap-2 sm:flex-row sm:items-end"><div><h2 id="starter-heading" className="text-base font-medium">Free starter actions</h2><p className="mt-1 text-xs text-zinc-500">{STARTER.bankActions} once plus {STARTER.monthlyActions} every month, used only when you have no credit. They run on {STARTER_LABEL}, not on the model you chose.</p></div><span className="text-2xl tabular-nums">{starter.total}</span></div>
+  <p className="mt-3 text-xs text-zinc-400">{starter.monthlyRemaining} left this month · {starter.bankRemaining} left of the one-time {STARTER.bankActions}</p>
+</section>}
 {showWorkspaceBudget && <WorkspaceAIUsageBudgetPanel key={organizationId} organizationId={organizationId} />}
 {!isolated && automaticTopUpSetupPublishableKey() && isTenantAdmin(context.roles) && <div className="mt-5"><a className="text-sm text-zinc-200 underline underline-offset-4" href={automaticTopUpSetupPath}>Set up automatic top-up</a></div>}
 <CreditPacks organizationId={organizationId} canManage={canManage} open={creditSalesOpen} />

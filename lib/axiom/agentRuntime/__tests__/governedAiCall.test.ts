@@ -1,8 +1,9 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const m = vi.hoisted(() => ({ byok: vi.fn(async (_organizationId: string) => null as unknown), credit: vi.fn(), load: vi.fn(), policy: vi.fn(), admission: vi.fn(), extract: vi.fn(), stream: vi.fn(), catalog: vi.fn() }));
+const m = vi.hoisted(() => ({ starterBalance: vi.fn(), starterClaim: vi.fn(), starterExtract: vi.fn(), byok: vi.fn(async (_organizationId: string) => null as unknown), credit: vi.fn(), load: vi.fn(), policy: vi.fn(), admission: vi.fn(), extract: vi.fn(), stream: vi.fn(), catalog: vi.fn() }));
 vi.mock("@/lib/ai/workspaceByok", () => ({ readWorkspaceByokCredentials: (organizationId: string) => m.byok(organizationId) }));
-vi.mock("@/lib/ai/AIProviderManager", () => ({ getAIProviderManager: () => ({ status: () => [{ configured: true, provider: "vercel_gateway" }], isServiceProviderAvailable: (provider: string) => provider === "vercel_gateway", extractStructuredDataWithAdmission: m.extract, extractStructuredDataStreamingWithAdmission: m.stream }) }));
+vi.mock("@/lib/ai/AIProviderManager", () => ({ getAIProviderManager: () => ({ status: () => [{ configured: true, provider: "vercel_gateway" }], isServiceProviderAvailable: (provider: string) => provider === "vercel_gateway", extractStructuredDataWithAdmission: m.extract, extractStructuredDataStreamingWithAdmission: m.stream, extractStructuredDataStarter: m.starterExtract }) }));
+vi.mock("@/lib/billing/starterActionStore", () => ({ readStarterBalance: m.starterBalance, claimStarterAction: m.starterClaim }));
 vi.mock("@/lib/ai/workspaceProviderPolicy", () => ({ loadWorkspaceAIProviderPolicyWithState: m.load, resolveWorkspaceAIProviderPolicy: m.policy }));
 vi.mock("@/lib/billing/checkWorkspaceAICredits", () => ({ checkWorkspaceAICredits: m.credit }));
 vi.mock("@/lib/billing/governedExtractAdmission", () => ({ admitGovernedExtract: m.admission }));
@@ -19,6 +20,37 @@ describe("governed extraction per-call admission", () => {
     m.catalog.mockResolvedValue([{ id: "vendor/model" }]);
     m.extract.mockResolvedValue({ data: { action: "respond" }, usage: { promptTokens: 1, completionTokens: 1 } });
     m.byok.mockResolvedValue(null);
+  });
+  describe("starter lane when the workspace has no credit", () => {
+    beforeEach(() => { process.env.DEEPINFRA_API_KEY = "di_" + "x".repeat(30); m.credit.mockResolvedValue({ kind: "block" }); m.starterBalance.mockResolvedValue({ total: 10 }); m.starterClaim.mockResolvedValue(true); m.starterExtract.mockResolvedValue({ data: { action: "respond" }, usage: {} }); });
+    afterEach(() => { delete process.env.DEEPINFRA_API_KEY; });
+    it("claims one starter action per call and never creates a credit hold", async () => {
+      const governed = await resolveGovernedAiCall("org", undefined, "trusted-actor");
+      if (!governed.ok) throw new Error("starter lane unavailable");
+      await governed.extract("prompt", "schema", "request:s1");
+      expect(m.starterClaim).toHaveBeenCalledWith({ organizationId: "org", userId: "trusted-actor", correlationId: "request:s1" });
+      expect(m.starterExtract).toHaveBeenCalledWith("prompt", "schema", { organizationId: "org", correlationId: "request:s1" });
+      expect(m.admission).not.toHaveBeenCalled();
+      expect(m.extract).not.toHaveBeenCalled();
+    });
+    it("refuses when no starter actions are left", async () => {
+      m.starterBalance.mockResolvedValue({ total: 0 });
+      await expect(resolveGovernedAiCall("org", undefined, "trusted-actor")).resolves.toEqual({ ok: false, error: "workspace_ai_credit_pool_exhausted" });
+      m.starterBalance.mockResolvedValue({ total: 1 });
+      m.starterClaim.mockResolvedValue(false);
+      const governed = await resolveGovernedAiCall("org", undefined, "trusted-actor");
+      if (!governed.ok) throw new Error("starter lane unavailable");
+      await expect(governed.extract("prompt", "schema", "request:s2")).rejects.toMatchObject({ name: "GovernedAiCallRefusal" });
+      expect(m.starterExtract).not.toHaveBeenCalled();
+    });
+    it("stays off without the DeepInfra key, and respects the workspace AI switch", async () => {
+      delete process.env.DEEPINFRA_API_KEY;
+      await expect(resolveGovernedAiCall("org", undefined, "trusted-actor")).resolves.toEqual({ ok: false, error: "workspace_ai_credit_pool_exhausted" });
+      process.env.DEEPINFRA_API_KEY = "di_" + "x".repeat(30);
+      m.policy.mockReturnValue({ enabled: false, allowedProviders: [], modelSelections: {}, fallbackOrder: [] });
+      await expect(resolveGovernedAiCall("org", undefined, "trusted-actor")).resolves.toMatchObject({ ok: false });
+      expect(m.starterClaim).not.toHaveBeenCalled();
+    });
   });
   it("passes the workspace's own provider key to the manager only when one is stored", async () => {
     const byok = { anthropic: [{ apiKey: "sk-ant-synthetic" }] };

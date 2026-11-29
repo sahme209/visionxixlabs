@@ -1381,6 +1381,21 @@ model PlatformImport {
   @@index([organizationId, createdAt])
 }
 
+/// One free starter AI action (owner-approved 2026-11-29): 500 once plus 50 a month,
+/// run on the named open-weights starter model when a workspace has no credit.
+model StarterAction {
+  id             String   @id @default(cuid())
+  organizationId String
+  /// YYYY-MM (UTC)
+  month          String
+  correlationId  String
+  userId         String
+  createdAt      DateTime @default(now())
+
+  @@unique([organizationId, correlationId])
+  @@index([organizationId, month])
+}
+
 /// Signed Stripe events consumed by the workspace billing webhook. A primary
 /// key on the provider event id makes financial mutations replay-safe.
 model StripeBillingEvent {

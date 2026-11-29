@@ -26,6 +26,8 @@ import { SMALL_SONNET_MODEL } from "@/lib/billing/smallSonnetRequest";
 import { AICreditAdmissionRefusal } from "@/lib/billing/aiCreditAdmissionRefusal";
 import { AgentStreamInterrupted } from "@/lib/ai/streamedDecisionMessage";
 import { readWorkspaceByokCredentials } from "@/lib/ai/workspaceByok";
+import { starterLaneConfigured } from "@/lib/billing/starterActions";
+import { claimStarterAction, readStarterBalance } from "@/lib/billing/starterActionStore";
 
 export type GovernedAiCallError =
   | "workspace_ai_disabled"
@@ -102,7 +104,7 @@ export async function resolveGovernedAiCall(organizationId: string, preferredPro
   }
   const creditDecision = await checkWorkspaceAICredits(organizationId, 0, { failClosedOnUsageReadError: true }).catch(() => null);
   if (!creditDecision) return { ok: false, error: "workspace_ai_credit_meter_unavailable" };
-  if (creditDecision.kind === "block") return { ok: false, error: "workspace_ai_credit_pool_exhausted" };
+  if (creditDecision.kind === "block") return resolveStarterLane(organizationId, userId);
   const initial = await currentDispatch(organizationId, preferredProvider, preferredModel);
   if (!initial.ok) return initial;
   return {
@@ -157,6 +159,35 @@ export async function resolveGovernedAiCall(organizationId: string, preferredPro
       const result = streaming
         ? await current.manager.extractStructuredDataStreamingWithAdmission<T>(text, schemaHint, { ...options, abortSignal: streaming.abortSignal }, admission, streaming.onDraft)
         : await current.manager.extractStructuredDataWithAdmission<T>(text, schemaHint, options, admission);
+      return { data: result.data, usage: result.usage };
+    },
+  };
+}
+
+/**
+ * Starter lane: when a workspace has no credit, it may still use its free starter actions
+ * (500 once plus 50 a month) on the fixed open-weights starter model. The workspace's AI
+ * switch and provider policy still apply; each model call claims one action first.
+ */
+async function resolveStarterLane(organizationId: string, userId: string): Promise<GovernedAiCallResult> {
+  const exhausted = { ok: false as const, error: "workspace_ai_credit_pool_exhausted" as const };
+  if (!starterLaneConfigured()) return exhausted;
+  const balance = await readStarterBalance(organizationId).catch(() => null);
+  if (!balance || balance.total <= 0) return exhausted;
+  const initial = await currentDispatch(organizationId, undefined, undefined);
+  if (!initial.ok) return initial;
+  return {
+    ok: true,
+    extract: async <T>(rawText: string, schemaHint: string, correlationId: string) => {
+      const text = redactSecrets(rawText).text;
+      const current = await currentDispatch(organizationId, undefined, undefined);
+      if (!current.ok) throw new GovernedAiCallRefusal(current.error);
+      boundedStructuredAIInput(text, schemaHint);
+      const claimed = await claimStarterAction({ organizationId, userId, correlationId }).catch(() => {
+        throw new GovernedAiCallRefusal("workspace_ai_credit_meter_unavailable");
+      });
+      if (!claimed) throw new GovernedAiCallRefusal("workspace_ai_credit_pool_exhausted");
+      const result = await current.manager.extractStructuredDataStarter<T>(text, schemaHint, { organizationId, correlationId });
       return { data: result.data, usage: result.usage };
     },
   };
