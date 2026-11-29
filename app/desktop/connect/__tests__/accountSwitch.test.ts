@@ -72,7 +72,8 @@ it.each([
   render(createElement(PairDesktopClient, { challenge: "pair_123", deviceLabel: "My Mac", accountEmail: "fixture@example.test", children: null }));
   fireEvent.click(screen.getByRole("button", { name: "Continue" }));
   const guidance = await screen.findByText(/Return to V19 and choose Log in/);
-  expect(document.activeElement).toBe(guidance);
+  // Focus moves in an effect after the text renders; wait for it instead of racing it under CI load.
+  await waitFor(() => expect(document.activeElement).toBe(guidance));
   expect(screen.queryByRole("button", { name: "Continue" })).toBeNull();
   expect(screen.queryByRole("button", { name: "Use another account" })).toBeNull();
   expect(screen.queryByRole("link", { name: "Open V19" })).toBeNull();
