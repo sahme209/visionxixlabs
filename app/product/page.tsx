@@ -17,6 +17,7 @@ import { CheckGateDemo } from "@/components/marketing/CheckGateDemo";
 import { PolicyChangeDemo } from "@/components/marketing/PolicyChangeDemo";
 import { ReleaseFlowDiagram } from "@/components/marketing/ReleaseFlowDiagram";
 import { ProductDisclosure } from "@/components/marketing/ProductDisclosure";
+import { OperateScreens } from "@/components/marketing/ProductBento";
 
 export const metadata: Metadata = {
   title: "V19 product",
@@ -139,6 +140,7 @@ export default function ProductPage() {
 
 
         <section className="mx-auto max-w-[1280px] px-5 py-16 sm:px-8 lg:px-10"><div className="rounded-xl border border-white/10 bg-white/2.5 p-7 sm:p-10"><p className="text-[10px] uppercase tracking-[0.22em] text-zinc-400">Choose your next step</p><div className="mt-5 flex flex-col gap-6 lg:flex-row lg:items-end lg:justify-between"><div><h2 className="text-3xl font-medium tracking-[-0.045em] text-zinc-100 sm:text-4xl">Prove it before you depend on it.</h2><p className="mt-4 max-w-2xl text-sm leading-6 text-zinc-400">Local previews are not evidence of a shipped release. Check the downloads and release notes, then confirm support for your version.</p></div><Link href="/docs/getting-started" className="shrink-0 rounded-lg bg-zinc-100 px-5 py-3 text-center text-sm font-semibold text-zinc-950 transition hover:bg-white">Read the setup guide</Link></div><div className="mt-7 flex flex-wrap gap-x-6 gap-y-3 text-sm text-zinc-300"><Link href="/docs/approval-workflow" className="underline underline-offset-4">Read the approval guide</Link><Link href="/integrations" className="underline underline-offset-4">Explore integrations</Link><Link href="/demo" className="underline underline-offset-4">Explore the scripted demo</Link></div></div></section>
+        <OperateScreens />
       </main>
       <Footer showCta={false} />
     </div>

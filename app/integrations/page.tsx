@@ -6,6 +6,7 @@ import { publicCatalogEntries } from "@/lib/integrations/publicIntegrationCatalo
 import { PipeFlow } from "@/components/marketing/pipeKit/PipeFlow";
 import { INTEGRATION_FLOW_STAGES } from "@/lib/marketing/integrationFlowModel";
 import { IntegrationConnectionsScene } from "@/components/marketing/IntegrationConnectionsScene";
+import { ConnectScreens } from "@/components/marketing/ProductBento";
 
 export const dynamic = "force-dynamic";
 export default function IntegrationsCatalog(){
@@ -31,5 +32,6 @@ export default function IntegrationsCatalog(){
    ["Where do I check permissions?", "Start with the connection’s setup guide and the permission model. Confirm the exact provider, workspace and operation before granting access."]
   ].map(([question,answer])=><details key={question}><summary>{question}</summary><p>{answer}</p></details>)}</div></section>
   <aside className="max-w-3xl border-t border-white/10 pt-6"><h2 className="text-base font-medium text-zinc-100">Before you connect</h2><p className="mt-2 text-sm leading-6 text-zinc-400">Check the real setup and permission requirements. Readiness, review and execution are separate checks; browsing cannot approve or run a change.</p><div className="mt-4 flex flex-wrap gap-5 text-sm text-zinc-300"><Link href="/docs/integration-setup">Connection guide →</Link><Link href="/docs/permissions-model">Permission model →</Link><Link href="/download">Desktop downloads →</Link></div></aside>
+  <ConnectScreens/>
  </main><Footer/></div>;
 }

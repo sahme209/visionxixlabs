@@ -13,6 +13,7 @@ import {
 import { Navigation } from "@/components/Navigation";
 import { Footer } from "@/components/Footer";
 import { PipeFlow } from "@/components/marketing/pipeKit/PipeFlow";
+import { DesktopScreens } from "@/components/marketing/ProductBento";
 import { DESKTOP_SETUP_STAGES } from "@/lib/marketing/desktopSetupFlowModel";
 import {formatDesktopInstallerSize} from "@/lib/desktop/downloadSize";
 
@@ -275,6 +276,7 @@ export function DownloadContent({ cockpit = false }: { cockpit?: boolean }) {
             <div className="mt-8"><PipeFlow stages={DESKTOP_SETUP_STAGES} label="From download to your first governed action" /></div>
           </section>
         )}
+        {!cockpit && <div className="mx-auto max-w-[1280px] px-5 sm:px-8 lg:px-10"><DesktopScreens /></div>}
       </main>
 
       {!cockpit && <Footer />}

@@ -69,3 +69,49 @@ export const CAPABILITY_TILES: readonly ScreenTile[] = [
 export function CapabilityScreens() {
   return <ScreenGallery id="capability-screens-title" eyebrow="In the product" title="Each step, on screen" lead="The playbook above, as it appears in the desktop app and the cockpit. Synthetic workspace data." tiles={CAPABILITY_TILES} />;
 }
+
+export const OPERATE_TILES: readonly ScreenTile[] = [
+  { src: "/docs/cockpit/services.webp", title: "Service catalog and scorecards", body: "Every service with its owner, health and release readiness in one place.", href: "/docs/releaseops", wide: true, focus: "center 20%" },
+  { src: "/docs/cockpit/lifecycles.webp", title: "Release lifecycles", body: "Plan, validate, approve, deploy, verify and recover, with the checks on each stage.", href: "/docs/releaseops", wide: false, focus: "center 20%" },
+  { src: "/docs/cockpit/variables.webp", title: "Variables and sets", body: "Configuration per environment, promoted with the release.", href: "/docs/releaseops", wide: false, focus: "center 20%" },
+  { src: "/docs/cockpit/deployment-freeze.webp", title: "Change windows and freezes", body: "Deployments outside a window or during a freeze are refused.", href: "/docs/releaseops", wide: false, focus: "center 20%" },
+  { src: "/docs/cockpit/runbooks.webp", title: "Runbooks", body: "Reviewed, versioned operational procedures the Agent can follow.", href: "/docs/releaseops", wide: false, focus: "center 20%" },
+  { src: "/docs/cockpit/insights.webp", title: "Delivery insights", body: "Lead time, change failure rate and where releases get blocked.", href: "/docs/workspaces", wide: true, focus: "center 20%" },
+  { src: "/docs/cockpit/delivery-health.webp", title: "Delivery health", body: "Which services ship smoothly and which keep getting stuck.", href: "/docs/workspaces", wide: false, focus: "center 20%" },
+];
+export function OperateScreens() {
+  return <ScreenGallery id="operate-screens-title" eyebrow="Run releases at scale" title="The release desk, on screen" lead="Catalog, lifecycles, configuration, windows, runbooks and insights in the web cockpit. Synthetic workspace data." tiles={OPERATE_TILES} />;
+}
+
+export const DESKTOP_TILES: readonly ScreenTile[] = [
+  { src: "/docs/desktop/home.webp", title: "Home", body: "What needs you today: approvals, releases and anything blocked.", href: "/docs/desktop-install", wide: true, focus: "center 15%" },
+  { src: "/docs/desktop/agent.webp", title: "Agent", body: "Plans and explains before it acts; every write waits for a person.", href: "/docs/agent-gateway", wide: false, focus: "center 15%" },
+  { src: "/docs/desktop/deployments.webp", title: "Deployments", body: "Every gate in view before anything ships.", href: "/docs/releaseops", wide: false, focus: "center 15%" },
+  { src: "/docs/desktop/repositories.webp", title: "Repositories", body: "Your local and connected repositories, reviewed in place.", href: "/docs/source-modes", wide: false, focus: "center 15%" },
+  { src: "/docs/desktop/tickets.webp", title: "Tickets", body: "Jira, ServiceNow and Linear kept in step with what shipped.", href: "/docs/integration-setup", wide: false, focus: "center 15%" },
+];
+export function DesktopScreens() {
+  return <ScreenGallery id="desktop-screens-title" eyebrow="The desktop app" title="What you are installing" lead="The V19 desktop app on macOS, Windows and Linux, shown with a synthetic workspace." tiles={DESKTOP_TILES} />;
+}
+
+export const CONNECT_TILES: readonly ScreenTile[] = [
+  { src: "/docs/cockpit/integrations.webp", title: "Integrations", body: "Connect source control, clouds, CI, tickets and alerts, each with its own scopes.", href: "/docs/integration-setup", wide: true, focus: "center 20%" },
+  { src: "/docs/cockpit/webhooks.webp", title: "Signed webhooks", body: "Send release and gate events to your own systems, signed and retried.", href: "/docs/integration-setup", wide: false, focus: "center 20%" },
+  { src: "/docs/cockpit/mcp-servers.webp", title: "MCP servers", body: "Give the Agent reviewed tools from your own MCP servers.", href: "/docs/mcp-tools", wide: false, focus: "center 20%" },
+  { src: "/docs/cockpit/plugins.webp", title: "Plugins", body: "Extend V19 with reviewed plugins and a published manifest.", href: "/docs/plugins", wide: false, focus: "center 20%" },
+  { src: "/docs/cockpit/agent-gateway.webp", title: "Agent gateway", body: "Bring your own agents; every action they request goes through the same policy and approvals.", href: "/docs/agent-gateway", wide: false, focus: "center 20%" },
+];
+export function ConnectScreens() {
+  return <ScreenGallery id="connect-screens-title" eyebrow="In the product" title="Connections, on screen" lead="How integrations, webhooks, MCP servers and plugins look in the cockpit. Synthetic workspace data." tiles={CONNECT_TILES} />;
+}
+
+export const TRUST_TILES: readonly ScreenTile[] = [
+  { src: "/docs/cockpit/members.webp", title: "Members and roles", body: "Who belongs to the workspace and what each role can do.", href: "/docs/members", wide: true, focus: "center 20%" },
+  { src: "/docs/cockpit/governance.webp", title: "Governance policy", body: "Policy as code with two-person approval for changes.", href: "/docs/governance-approvals", wide: false, focus: "center 20%" },
+  { src: "/docs/cockpit/audit-security.webp", title: "Audit and security events", body: "The record your SIEM can read through the audit API.", href: "/docs/audit-logs", wide: false, focus: "center 20%" },
+  { src: "/docs/cockpit/api-keys.webp", title: "Scoped, expiring API keys", body: "Keys carry only the scopes you choose and always expire.", href: "/docs/api-keys", wide: false, focus: "center 20%" },
+  { src: "/docs/cockpit/custom-roles.webp", title: "Custom roles that only remove", body: "A custom role can never grant more than the built-in role it starts from.", href: "/docs/permissions-model", wide: false, focus: "center 20%" },
+];
+export function TrustScreens() {
+  return <ScreenGallery id="trust-screens-title" eyebrow="In the product" title="Where these controls live" lead="The pages a security reviewer will want to see. Synthetic workspace data." tiles={TRUST_TILES} />;
+}
