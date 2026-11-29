@@ -1364,6 +1364,23 @@ model CreditInvoice {
   @@index([organizationId, status, dueAt])
 }
 
+/// A pipeline imported from Harness or Octopus Deploy (owner-approved 2026-11-29).
+/// The workspace's first qualifying import starts 6 months without production
+/// service charges. plan holds the parsed ImportPlan; the source file is not stored.
+model PlatformImport {
+  id             String   @id @default(cuid())
+  organizationId String
+  /// "harness" | "octopus"
+  source         String
+  name           String
+  plan           Json
+  qualifiesForGrace Boolean @default(false)
+  createdBy      String
+  createdAt      DateTime @default(now())
+
+  @@index([organizationId, createdAt])
+}
+
 /// Signed Stripe events consumed by the workspace billing webhook. A primary
 /// key on the provider event id makes financial mutations replay-safe.
 model StripeBillingEvent {
