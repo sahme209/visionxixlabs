@@ -152,6 +152,28 @@ export const INTEGRATIONS: ReadonlyArray<Integration> = [
     permissionsSummary: "Access token with problems.read for release health · inbound webhooks · no closing, commenting or settings changes",
     writeAccess: "none",
   },
+  {
+    id: "newrelic",
+    name: "New Relic",
+    blurb: "Read-only open alert violations, counted in release verification.",
+    category: "monitoring",
+    activation: "manual_paste",
+    status: "beta",
+    cta: "Connect in Settings → Release signals",
+    permissionsSummary: "User API key, read only · no acknowledging, closing or settings changes",
+    writeAccess: "none",
+  },
+  {
+    id: "honeycomb",
+    name: "Honeycomb",
+    blurb: "Read-only trigger states for a dataset, counted in release verification.",
+    category: "monitoring",
+    activation: "manual_paste",
+    status: "beta",
+    cta: "Connect in Settings → Release signals",
+    permissionsSummary: "Configuration API key that can read triggers · no creating, editing or muting triggers",
+    writeAccess: "none",
+  },
   // ─── Communications ─────────────────────────────────────────────────
   {
     id: "slack",
