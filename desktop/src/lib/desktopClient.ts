@@ -1549,6 +1549,34 @@ export class DesktopClient {
     return this.post("/api/desktop/identity-providers", input);
   }
 
+  listEnterprises(): Promise<ApiResult<{ enterprises: Array<{ id: string; name: string; role: string | null; currentWorkspaceLinked: boolean }> }>> {
+    return this.get("/api/desktop/enterprise");
+  }
+
+  enterpriseOverview(id: string): Promise<ApiResult<{ id: string; name: string; role: "owner" | "admin"; workspaces: Array<{ organizationId: string; linkedAt: string; ownerEmail: string | null; members: number; sso: Array<{ protocol: string; status: string }>; scimActive: number; scimDeprovisioned: number; deployments30d: number; failedDeployments30d: number; lastDeploymentAt: string | null }> }>> {
+    return this.get(`/api/desktop/enterprise?id=${encodeURIComponent(id)}`);
+  }
+
+  createEnterprise(name: string): Promise<ApiResult<{ id: string; name: string }>> {
+    return this.post("/api/desktop/enterprise", { name });
+  }
+
+  issueEnterpriseLinkCode(id: string): Promise<ApiResult<{ code: string; expiresAt: string }>> {
+    return this.post(`/api/desktop/enterprise/${encodeURIComponent(id)}/link-codes`, {});
+  }
+
+  redeemEnterpriseLinkCode(code: string): Promise<ApiResult<{ enterpriseId: string; name: string }>> {
+    return this.post("/api/desktop/enterprise/redeem", { code });
+  }
+
+  addEnterpriseAdmin(id: string, email: string): Promise<ApiResult<{ userId: string }>> {
+    return this.post(`/api/desktop/enterprise/${encodeURIComponent(id)}/admins`, { email });
+  }
+
+  unlinkEnterpriseWorkspace(id: string, organizationId: string): Promise<ApiResult<{ unlinked: true }>> {
+    return this.delete(`/api/desktop/enterprise/${encodeURIComponent(id)}/workspaces/${encodeURIComponent(organizationId)}`);
+  }
+
   setIdentityProviderOidcClient(id: string, input: { clientId: string; clientSecret: string }): Promise<ApiResult<{ id: string; clientSecretSet: boolean; testRequired: boolean }>> {
     return this.put(`/api/desktop/identity-providers/${encodeURIComponent(id)}/oidc-client`, input);
   }
