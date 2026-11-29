@@ -17,7 +17,8 @@ export type FeatureFlagKey =
   | "notifications.weekly_digest"
   | "notifications.dispatch_critical_telemetry"
   | "audit.persist_rationale"
-  | "ui.contextual_help_bubble";
+  | "ui.contextual_help_bubble"
+  | "releaseops.incident_auto_freeze";
 
 export interface FeatureFlagSpec {
   key: FeatureFlagKey;
@@ -28,10 +29,17 @@ export interface FeatureFlagSpec {
   /** Default value when no per-tenant override exists. */
   default: boolean;
   /** Free-form category for grouping in the UI. */
-  group: "autonomy" | "notifications" | "audit" | "ui";
+  group: "autonomy" | "notifications" | "audit" | "ui" | "releaseops";
 }
 
 export const FEATURE_FLAG_CATALOG: FeatureFlagSpec[] = [
+  {
+    key: "releaseops.incident_auto_freeze",
+    label: "Freeze production during critical incidents",
+    description: "When enabled, a P1 incident from a connected PagerDuty or Opsgenie webhook freezes every production environment until the incident resolves, for at most 12 hours. It only ever adds a freeze; people can end it early from Overview.",
+    default: false,
+    group: "releaseops",
+  },
   {
     key: "autonomy.shadow_mode",
     label: "Autonomy shadow mode",

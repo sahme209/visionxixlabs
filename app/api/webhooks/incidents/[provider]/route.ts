@@ -11,6 +11,8 @@ import { NextResponse, type NextRequest } from "next/server";
 import { receiveIncidentWebhook, type IncidentReceiverProvider } from "@/lib/incidents/incidentWebhookReceiver";
 import { resolveCorrelationId, apiOk, apiErr } from "@/lib/api";
 import { AxiomErrors } from "@/lib/errors/axiomErrors";
+import { loadAppEnv } from "@/lib/config/env";
+import { applyIncidentAutoFreeze } from "@/lib/releaseops/incidentAutoFreezeStore";
 
 export const dynamic = "force-dynamic";
 
@@ -44,8 +46,13 @@ export async function POST(req: NextRequest, ctx: ProviderContext) {
         { status: result.status },
       );
     }
+    // Opt-in incident auto-freeze for the receiving workspace. Best-effort: never rejects the webhook.
+    const tenantId = loadAppEnv().incidentWebhookTenantId;
+    const autoFreeze = tenantId && result.records.length
+      ? await applyIncidentAutoFreeze(tenantId, result.records.map((r) => ({ provider: r.provider, externalId: r.externalId, title: r.title, severity: r.severity, status: r.status })))
+      : [];
     return apiOk(
-      { enqueued: result.enqueued, records: result.records },
+      { enqueued: result.enqueued, records: result.records, autoFreeze },
       { correlationId, safetyContract: "incident_response_read_only", status: result.status === 202 ? 202 : 200 },
     );
   } catch (err) {
