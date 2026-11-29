@@ -17,7 +17,7 @@ describe("delivery by repository", () => {
   });
   it("writes CSV that spreadsheets cannot run as a formula", () => {
     const csv = deliveryCsv(deliveryByRepository([row("=cmd|x", "success", 1), row('a,"b"', "success", 1)], 30), 30);
-    expect(csv.split("\n")[0]).toBe("repository,window_days,deployments,per_week,succeeded,failed,failure_rate_percent,median_run_seconds,rollbacks,last_deployment_at");
+    expect(csv.split("\n")[0]).toBe("repository,window_days,deployments,per_week,succeeded,failed,failure_rate_percent,median_run_seconds,rollbacks,last_deployment_at,median_lead_time_seconds,lead_time_samples");
     expect(csv).toContain("'=cmd|x,");
     expect(csv).toContain('"a,""b""",');
   });
@@ -26,5 +26,12 @@ describe("delivery by repository", () => {
     expect(parseWindowDays("7")).toBe(7);
     expect(parseWindowDays("91")).toBeNull();
     expect(parseWindowDays("3.5")).toBeNull();
+  });
+  it("measures lead time only from successful runs with a recorded commit time", () => {
+    const withCommit = (conclusion: string, commitMinutesBefore: number | null, minutes: number) => ({ ...row("acme/api", conclusion, minutes), sourceCommittedAt: commitMinutesBefore === null ? null : new Date(new Date("2026-11-20T10:00:00Z").getTime() - commitMinutesBefore * 60_000) });
+    const r = deliveryByRepository([withCommit("success", 60, 10), withCommit("success", 120, 10), withCommit("failure", 5, 10), withCommit("success", null, 10)], 30)[0];
+    expect(r.leadTimeSamples).toBe(2);
+    expect(r.medianLeadTimeSeconds).toBe(Math.round((70 * 60 + 130 * 60) / 2));
+    expect(deliveryByRepository([row("a/b", "success", 3)], 30)[0]).toMatchObject({ medianLeadTimeSeconds: null, leadTimeSamples: 0 });
   });
 });

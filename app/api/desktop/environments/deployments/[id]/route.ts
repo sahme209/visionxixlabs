@@ -5,6 +5,7 @@ import { parseRepositoryFullName, resolveTenantScopedToken } from "@/lib/connect
 import { getWorkflowRun } from "@/lib/connectors/github/githubWriteClient";
 import { serializeDeploymentExecution, type DeploymentExecutionRepo } from "@/lib/releaseops/deploymentExecutionResponder";
 import { appendAuditEvent, type AuditEventRepo } from "@/lib/releaseops/auditEventResponder";
+import { boundCommitTime } from "@/lib/releaseops/commitLeadTime";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -42,6 +43,7 @@ export async function GET(
   if (!observed.ok) return NextResponse.json({ ok: false, error: "deployment_observation_failed" }, { status: 502 });
 
   const completedAt = observed.data.status === "completed" ? new Date(observed.data.updatedAt) : null;
+  const committedAt = boundCommitTime({ sourceCommitSha: execution.sourceCommitSha, observedHeadSha: observed.data.headSha, observedHeadCommitAt: observed.data.headCommitAt, runCreatedAt: observed.data.createdAt });
   // An overlapping observation may have settled this row while provider reads
   // were in flight. Publish only against the exact snapshot that we read.
   const persisted = await repo.deploymentExecution.updateMany({
@@ -61,6 +63,7 @@ export async function GET(
       workflowUrl: observed.data.htmlUrl,
       lastObservedAt: new Date(),
       completedAt,
+      ...(committedAt ? { sourceCommittedAt: committedAt } : {}),
     },
   });
   if (persisted.count !== 1) {

@@ -117,7 +117,7 @@ export default async function InsightsPage() {
           </div>
           <div className="mt-3 overflow-x-auto rounded-xl border border-white/8">
             <table className="w-full text-left text-[13px]">
-              <thead className="text-zinc-400"><tr><th scope="col" className="px-3 py-2 font-medium">Repository</th><th scope="col" className="px-3 py-2 font-medium">Runs</th><th scope="col" className="px-3 py-2 font-medium">Per week</th><th scope="col" className="px-3 py-2 font-medium">Failed</th><th scope="col" className="px-3 py-2 font-medium">Median run</th><th scope="col" className="px-3 py-2 font-medium">Rollbacks</th></tr></thead>
+              <thead className="text-zinc-400"><tr><th scope="col" className="px-3 py-2 font-medium">Repository</th><th scope="col" className="px-3 py-2 font-medium">Runs</th><th scope="col" className="px-3 py-2 font-medium">Per week</th><th scope="col" className="px-3 py-2 font-medium">Failed</th><th scope="col" className="px-3 py-2 font-medium">Median run</th><th scope="col" className="px-3 py-2 font-medium">Lead time</th><th scope="col" className="px-3 py-2 font-medium">Rollbacks</th></tr></thead>
               <tbody>{byRepo.repositories.slice(0, 25).map((r) => (
                 <tr key={r.repository} className="border-t border-white/6">
                   <td className="px-3 py-2 text-zinc-100">{r.repository}</td>
@@ -125,11 +125,12 @@ export default async function InsightsPage() {
                   <td className="px-3 py-2 tabular-nums">{r.perWeek}</td>
                   <td className="px-3 py-2 tabular-nums">{r.failureRatePercent === null ? "—" : `${r.failureRatePercent}%`}</td>
                   <td className="px-3 py-2 tabular-nums">{r.medianSeconds === null ? "—" : r.medianSeconds >= 120 ? `${Math.round(r.medianSeconds / 60)} min` : `${r.medianSeconds} s`}</td>
+                  <td className="px-3 py-2 tabular-nums">{r.medianLeadTimeSeconds === null ? "—" : duration(r.medianLeadTimeSeconds)}</td>
                   <td className="px-3 py-2 tabular-nums">{r.rollbacks}</td>
                 </tr>))}</tbody>
             </table>
           </div>
-          <p className="mt-2 text-xs text-zinc-400">{byRepo.repositories.length > 25 ? `Top 25 of ${byRepo.repositories.length} repositories; the CSV has all of them. ` : ""}Failed is the share of finished runs that failed. Also available to BI tools at <code>/api/v1/insights/delivery</code> with a pipeline:read key.</p>
+          <p className="mt-2 text-xs text-zinc-400">{byRepo.repositories.length > 25 ? `Top 25 of ${byRepo.repositories.length} repositories; the CSV has all of them. ` : ""}Failed is the share of finished runs that failed. Lead time is the median from commit to a successful deployment, counted only when V19 recorded the commit time of the exact deployed commit. Also available to BI tools at <code>/api/v1/insights/delivery</code> with a pipeline:read key.</p>
         </section>
       )}
 

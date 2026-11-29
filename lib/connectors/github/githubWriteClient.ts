@@ -725,6 +725,9 @@ export interface WorkflowRunObservation {
   startedAt: string | null;
   updatedAt: string;
   rollback: "not_started" | "in_progress" | "succeeded" | "failed" | "unknown";
+  /** Commit the run built, and that commit's timestamp as GitHub reports it (null when absent). */
+  headSha?: string | null;
+  headCommitAt?: string | null;
 }
 
 /** Reads one exact run plus its step outcomes so rollback evidence is explicit. */
@@ -737,7 +740,7 @@ export async function getWorkflowRun(input: {
   if (!/^\d+$/.test(input.workflowRunId)) return { ok: false, error: "invalid_workflow_run_id" };
   const path = `/repos/${encodeURIComponent(input.owner)}/${encodeURIComponent(input.repo)}/actions/runs/${input.workflowRunId}`;
   const [run, jobs] = await Promise.all([
-    gh<{ id: number | string; status: string; conclusion: string | null; html_url: string; created_at: string; run_started_at?: string | null; updated_at: string }>(path, input.installationToken),
+    gh<{ id: number | string; status: string; conclusion: string | null; html_url: string; created_at: string; run_started_at?: string | null; updated_at: string; head_sha?: string | null; head_commit?: { timestamp?: string | null } | null }>(path, input.installationToken),
     gh<{ jobs?: Array<{ steps?: Array<{ name?: string; status?: string; conclusion?: string | null }> }> }>(`${path}/jobs?per_page=100`, input.installationToken),
   ]);
   if (!run.ok) return run;
@@ -762,6 +765,8 @@ export async function getWorkflowRun(input: {
       startedAt: run.data.run_started_at ?? null,
       updatedAt: run.data.updated_at,
       rollback,
+      headSha: typeof run.data.head_sha === "string" ? run.data.head_sha : null,
+      headCommitAt: typeof run.data.head_commit?.timestamp === "string" ? run.data.head_commit.timestamp : null,
     },
   };
 }
