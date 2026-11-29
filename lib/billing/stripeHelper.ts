@@ -259,6 +259,52 @@ function boundCreditCheckoutUrl(session: import("stripe").Stripe.Checkout.Sessio
   return hostedCreditCheckoutUrl(session.url);
 }
 
+/**
+ * Pay by invoice: one net-30 Stripe invoice for AI credit, sent to the customer by Stripe.
+ * Uses the same mode gate as credit checkout. Every step carries an idempotency key derived
+ * from the purchase id, so a retry for the same purchase never creates a second invoice.
+ */
+export type CreditInvoiceDispatch =
+  | { ok: true; invoiceId: string; customerId: string; hostedInvoiceUrl: string | null; livemode: boolean }
+  | { ok: false; outcome: "not_dispatched" | "unknown"; reason: string };
+
+export async function createStripeCreditInvoice(input: {
+  purchaseId: string; organizationId: string; email: string; companyName: string;
+  amountCents: number; existingCustomerId: string | null; daysUntilDue: number; purpose: string;
+}): Promise<CreditInvoiceDispatch> {
+  const mode = creditCheckoutMode();
+  if (!mode) return { ok: false, outcome: "not_dispatched", reason: "Invoicing is closed until AI credit sales are open." };
+  if (!Number.isSafeInteger(input.amountCents) || input.amountCents < 50) return { ok: false, outcome: "not_dispatched", reason: "The invoice amount is invalid." };
+  let stripe: Awaited<ReturnType<typeof creditStripe>>;
+  try { stripe = await creditStripe(); } catch { return { ok: false, outcome: "not_dispatched", reason: "Stripe SDK unavailable." }; }
+  const metadata = { purpose: input.purpose, addOnPurchaseId: input.purchaseId, organizationId: input.organizationId };
+  const key = (step: string) => `credit_invoice_${input.purchaseId}_${step}`;
+  try {
+    const customerId = input.existingCustomerId ?? (await stripe.customers.create(
+      { email: input.email, name: input.companyName.slice(0, 200), metadata: { purpose: input.purpose, organizationId: input.organizationId } },
+      { idempotencyKey: key("customer") },
+    )).id;
+    const invoice = await stripe.invoices.create({
+      customer: customerId, collection_method: "send_invoice", days_until_due: input.daysUntilDue, currency: "usd",
+      auto_advance: false, pending_invoice_items_behavior: "exclude", metadata,
+      description: "V19 prepaid AI credit, net 30",
+    }, { idempotencyKey: key("invoice") });
+    await stripe.invoiceItems.create({
+      customer: customerId, invoice: invoice.id, amount: input.amountCents, currency: "usd",
+      description: "V19 AI credit", metadata,
+    }, { idempotencyKey: key("item") });
+    await stripe.invoices.finalizeInvoice(invoice.id, {}, { idempotencyKey: key("finalize") });
+    const sent = await stripe.invoices.sendInvoice(invoice.id, {}, { idempotencyKey: key("send") });
+    if (typeof sent.id !== "string" || !/^in_[A-Za-z0-9]+$/.test(sent.id) || sent.livemode !== (mode === "live")
+      || sent.amount_due !== input.amountCents || sent.currency !== "usd" || sent.metadata?.addOnPurchaseId !== input.purchaseId) {
+      return { ok: false, outcome: "unknown", reason: "Stripe returned an invoice that does not match the request." };
+    }
+    return { ok: true, invoiceId: sent.id, customerId, hostedInvoiceUrl: sent.hosted_invoice_url ?? null, livemode: sent.livemode };
+  } catch (err) {
+    return { ok: false, outcome: "unknown", reason: `Stripe invoice failed: ${err instanceof Error ? err.message : String(err)}` };
+  }
+}
+
 /** Read only the original saved session. The signed webhook owns fulfillment. */
 export async function recoverAddOnCheckoutSession(input: AddOnCheckoutBinding & {sessionId: string}): Promise<string | null> {
   const mode = creditCheckoutMode();

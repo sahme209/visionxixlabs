@@ -1,0 +1,78 @@
+import { NextResponse, type NextRequest } from "next/server";
+import { currentContext } from "@/lib/auth/currentContext";
+import { isAdminOrOwner } from "@/lib/auth/platformAdmin";
+import { isSameOriginRequest } from "@/lib/auth/requestOrigin";
+import { record as recordAudit } from "@/lib/audit/secureAudit";
+import { id as idFactory } from "@/lib/domain/ids";
+import { deleteWorkspaceProviderKey, listWorkspaceProviderKeys, saveWorkspaceProviderKey } from "@/lib/ai/workspaceByok";
+import { BYOK, isByokProvider, validByokKey } from "@/lib/ai/workspaceByokPolicy";
+
+export const dynamic = "force-dynamic";
+
+/**
+ * Bring your own key. Owners and admins store an Anthropic or OpenAI key for the
+ * workspace. The key is encrypted, never returned (only its last four characters),
+ * never written to the audit log, and used only on that workspace's AI Gateway calls.
+ */
+async function ownerContext(): Promise<{ organizationId: string; userId: string } | null> {
+  const ctx = await currentContext();
+  if (!ctx.isAuthenticated || !ctx.organizationId || !ctx.userId || !isAdminOrOwner({ email: ctx.email, roles: ctx.roles })) return null;
+  return { organizationId: ctx.organizationId, userId: ctx.userId };
+}
+
+async function audit(ctx: { organizationId: string; userId: string }, action: "ai.provider_key_stored" | "ai.provider_key_removed", provider: string) {
+  await recordAudit({
+    organizationId: idFactory.organization(ctx.organizationId),
+    actorUserId: idFactory.user(ctx.userId),
+    actorKind: "user",
+    action,
+    outcome: "success",
+    entityRef: `workspace_provider_key:${provider}`,
+    correlationId: idFactory.correlation(`byok_${Date.now().toString(36)}`),
+    source: "live",
+    detail: { provider, feeRate: BYOK.feeRate },
+  });
+}
+
+export async function GET(): Promise<NextResponse> {
+  const ctx = await ownerContext();
+  if (!ctx) return NextResponse.json({ ok: false, error: "workspace_owner_required" }, { status: 403 });
+  try {
+    const keys = await listWorkspaceProviderKeys(ctx.organizationId);
+    return NextResponse.json({ ok: true, data: { keys, providers: BYOK.providers, feeRate: BYOK.feeRate } }, { headers: { "cache-control": "no-store" } });
+  } catch {
+    return NextResponse.json({ ok: false, error: "provider_keys_unavailable" }, { status: 503 });
+  }
+}
+
+export async function PUT(request: NextRequest): Promise<NextResponse> {
+  if (!isSameOriginRequest(request)) return NextResponse.json({ ok: false, error: "invalid_request_origin" }, { status: 403 });
+  const ctx = await ownerContext();
+  if (!ctx) return NextResponse.json({ ok: false, error: "workspace_owner_required" }, { status: 403 });
+  const body = await request.json().catch(() => null) as { provider?: unknown; key?: unknown } | null;
+  const provider = body?.provider;
+  if (!isByokProvider(provider)) return NextResponse.json({ ok: false, error: "provider_not_supported" }, { status: 422 });
+  if (!validByokKey(provider, body?.key)) return NextResponse.json({ ok: false, error: "key_format_invalid" }, { status: 422 });
+  try {
+    const saved = await saveWorkspaceProviderKey({ organizationId: ctx.organizationId, provider, key: body!.key as string, actorId: ctx.userId });
+    await audit(ctx, "ai.provider_key_stored", provider);
+    return NextResponse.json({ ok: true, data: saved });
+  } catch {
+    return NextResponse.json({ ok: false, error: "provider_keys_unavailable" }, { status: 503 });
+  }
+}
+
+export async function DELETE(request: NextRequest): Promise<NextResponse> {
+  if (!isSameOriginRequest(request)) return NextResponse.json({ ok: false, error: "invalid_request_origin" }, { status: 403 });
+  const ctx = await ownerContext();
+  if (!ctx) return NextResponse.json({ ok: false, error: "workspace_owner_required" }, { status: 403 });
+  const provider = request.nextUrl.searchParams.get("provider");
+  if (!isByokProvider(provider)) return NextResponse.json({ ok: false, error: "provider_not_supported" }, { status: 422 });
+  try {
+    const removed = await deleteWorkspaceProviderKey(ctx.organizationId, provider);
+    if (removed) await audit(ctx, "ai.provider_key_removed", provider);
+    return NextResponse.json({ ok: true, data: { removed } });
+  } catch {
+    return NextResponse.json({ ok: false, error: "provider_keys_unavailable" }, { status: 503 });
+  }
+}

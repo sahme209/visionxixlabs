@@ -1,4 +1,5 @@
 import { AIGovernancePanel } from "./AIGovernancePanel";
+import { ProviderKeysPanel } from "./ProviderKeysPanel";
 
 export default function AIAgentsPage() {
   return (
@@ -7,6 +8,7 @@ export default function AIAgentsPage() {
       <h1 className="text-3xl font-semibold tracking-[-0.045em]">AI &amp; Agents</h1>
       <p className="mt-3 max-w-2xl text-sm leading-6 text-zinc-400">Manage your workspace Agent, approved models, permissions, and spending.</p>
       <AIGovernancePanel />
+      <ProviderKeysPanel />
     </div>
   );
 }

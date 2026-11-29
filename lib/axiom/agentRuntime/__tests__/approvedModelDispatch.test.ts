@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 const m = vi.hoisted(() => ({ load: vi.fn(), catalog: vi.fn(), status: vi.fn(), available: vi.fn(), credit: vi.fn(), admission: vi.fn(), extract: vi.fn() }));
+vi.mock("@/lib/ai/workspaceByok", () => ({ readWorkspaceByokCredentials: async () => null }));
 vi.mock("@/lib/db", () => ({ prisma: new Proxy({}, { get() { throw new Error("inert_model_dispatch_no_database"); } }) }));
 vi.mock("@/lib/ai/AIProviderManager", () => ({ getAIProviderManager: () => ({ status: m.status, isServiceProviderAvailable: m.available, extractStructuredDataWithAdmission: m.extract }) }));
 vi.mock("@/lib/ai/workspaceProviderPolicy", async original => ({ ...await original<typeof import("@/lib/ai/workspaceProviderPolicy")>(), loadWorkspaceAIProviderPolicyWithState: m.load }));

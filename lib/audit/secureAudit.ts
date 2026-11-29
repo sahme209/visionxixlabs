@@ -86,6 +86,9 @@ export type AuditAction =
   | "engineer.notes_updated"
   // Billing — Phase 382.
   | "billing.usage_recorded"
+  | "billing.credit_invoice_issued"
+  // Harness / Octopus importer.
+  | "environment.imported"
   | "billing.credit_pool_exhausted"
   | "billing.summary_rebuilt"
   // Entitlements — Phase 384.
@@ -132,6 +135,9 @@ export type AuditAction =
   | "eval.release_gate_blocked"
   // Machine-to-machine API keys — Phase 394.
   | "workforce.api_key_created"
+  // Bring your own key (workspace provider keys). Detail never includes the key.
+  | "ai.provider_key_stored"
+  | "ai.provider_key_removed"
   | "workforce.api_key_revoked"
   | "workforce.api_key_authenticated"
   | "workforce.api_key_denied"

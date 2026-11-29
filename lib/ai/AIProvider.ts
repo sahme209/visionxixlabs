@@ -1,3 +1,4 @@
+import type { GatewayByokCredentials } from "./workspaceByokPolicy";
 import type { CodingProviderDispatch } from "@/lib/ai/codingRequestQuote";
 import type { SmallSonnet55Dispatch } from "@/lib/billing/smallSonnet55Request";
 import type { SmallSonnetDispatch } from "@/lib/billing/smallSonnetRequest";
@@ -80,6 +81,11 @@ export interface AIRequestOptions {
   system?: string;
   /** Optional correlation id, surfaced in logs. */
   correlationId?: string;
+  /** Server-resolved workspace provider keys (bring your own key). Only ever placed in
+   * providerOptions.gateway.byok; never logged, returned or persisted from here. */
+  byok?: GatewayByokCredentials | Record<string, Array<{ apiKey: string }>>;
+  /** Server-set Gateway provider restriction (providerOptions.gateway.only). Starter lane only. */
+  gatewayOnly?: readonly string[];
 }
 
 export interface AITextResponse {

@@ -95,6 +95,7 @@ export async function synthesizeInsights(seed: InsightsSeed, actor: {userId: str
       const status = {
         ai_workspace_budget_exceeded: "budget_exceeded",
         ai_credit_pool_exhausted: "credits_exhausted",
+        ai_credit_invoice_overdue: "credits_exhausted",
         request_already_reserved: "already_requested",
         idempotency_key_conflict: "already_requested",
         ai_credit_reservation_unavailable: "unavailable",

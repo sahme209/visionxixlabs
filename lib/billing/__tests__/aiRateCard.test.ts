@@ -78,7 +78,7 @@ describe("AI rate card (ai_rate_card_v1)", () => {
     expect(text).toMatch(/never expire/i);
     expect(text).toMatch(/minimum top-up is \$10/);
     expect(text).toMatch(/1\.5×/);
-    expect(text).toMatch(/available in enterprise evaluations/);
+    expect(text).toMatch(/V19 charges 10% of the provider's list price/);
   });
 
   it("does not change the conservative coding-quote hold math", () => {

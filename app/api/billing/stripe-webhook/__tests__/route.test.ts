@@ -10,7 +10,9 @@ const mocks = vi.hoisted(() => ({
   failCredit: vi.fn(),
   refundCredit: vi.fn(),
   refundAutomaticTopUp: vi.fn(),
+  applyInvoice: vi.fn(),
 }));
+vi.mock("@/lib/billing/creditInvoice", () => ({ applyCreditInvoiceEvent: mocks.applyInvoice }));
 
 vi.mock("@/lib/billing/stripeHelper", () => ({
   isStripeWebhookConfigured: mocks.isStripeWebhookConfigured,
@@ -231,5 +233,31 @@ describe("POST /api/billing/stripe-webhook", () => {
     mocks.reconcileSubscriptionEvent.mockResolvedValueOnce("replacement_required");
     const { POST } = await import("../route");
     expect((await POST(request(subscriptionEvent()))).status).toBe(409);
+  });
+
+  describe("pay-by-invoice events", () => {
+    const invoiceEvent = (overrides: Record<string, unknown> = {}) => ({
+      id: "evt_inv", livemode: false, type: "invoice.paid",
+      data: { object: { id: "in_1", metadata: { purpose: "axiom_credit_invoice", organizationId: "org-1", addOnPurchaseId: "p1" } } },
+      ...overrides,
+    });
+    it("applies a signed invoice event from the open credit mode", async () => {
+      mocks.applyInvoice.mockResolvedValue("applied");
+      const { POST } = await import("../route");
+      const res = await POST(request(invoiceEvent()));
+      expect(res.status).toBe(200);
+      expect(mocks.applyInvoice).toHaveBeenCalledWith(expect.objectContaining({ type: "invoice.paid", livemode: false }), expect.objectContaining({ id: "in_1" }));
+      expect(mocks.reconcileSubscriptionEvent).not.toHaveBeenCalled();
+    });
+    it("refuses an invoice event from the other Stripe mode", async () => {
+      const { POST } = await import("../route");
+      expect((await POST(request(invoiceEvent({ livemode: true })))).status).toBe(400);
+      expect(mocks.applyInvoice).not.toHaveBeenCalled();
+    });
+    it("rejects an event that does not match a stored invoice", async () => {
+      mocks.applyInvoice.mockResolvedValue("invalid");
+      const { POST } = await import("../route");
+      expect((await POST(request(invoiceEvent()))).status).toBe(400);
+    });
   });
 });

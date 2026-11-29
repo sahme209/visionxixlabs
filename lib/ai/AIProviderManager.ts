@@ -29,6 +29,7 @@ import { parseGatewayStructuredResponse, VercelGatewayProvider } from "./provide
 import { effectiveGatewayModel, gatewayModelOutputBoundVerified } from "./effectiveGatewayModel";
 import { AccountedDecisionMalformed } from "./accountedDecisionMalformed";
 import { AgentStreamInterrupted, streamedDecisionMessage } from "./streamedDecisionMessage";
+import { STARTER, starterLaneConfigured } from "@/lib/billing/starterActions";
 
 let SINGLETON: AIProviderManager | null = null;
 
@@ -294,6 +295,28 @@ export class AIProviderManager {
         yield { text: "", done: true, finishReason: chunk.response.finishReason };
       }
     }
+  }
+
+  /**
+   * Starter lane: one free action on the fixed open-weights starter model, run through the
+   * Gateway on V19's own DeepInfra key and restricted to DeepInfra. The caller must have
+   * claimed a starter action first. Model, provider and key are server-fixed, never taken
+   * from the caller, and nothing is billed to the workspace.
+   */
+  async extractStructuredDataStarter<T = unknown>(
+    text: string,
+    schemaHint: string,
+    options: { organizationId: string; correlationId: string },
+  ): Promise<AIStructuredResponse<T>> {
+    if (!starterLaneConfigured()) throw new AIProviderError({ provider: "vercel_gateway", kind: "not_configured", message: "starter lane is not configured", retryable: false });
+    const gateway = this.admittedGateway({ only: "vercel_gateway" });
+    const response = await gateway.generateStructuredTextOnce(redact(text), schemaHint, {
+      organizationId: options.organizationId, correlationId: options.correlationId,
+      model: STARTER.model, maxTokens: STARTER.maxOutputTokens, temperature: 0.1,
+      byok: { [STARTER.provider]: [{ apiKey: process.env.DEEPINFRA_API_KEY!.trim() }] },
+      gatewayOnly: [STARTER.provider],
+    });
+    return parseAccountedDecision<T>(response);
   }
 
   /** Server-internal governed path. The opaque, one-use authority is minted

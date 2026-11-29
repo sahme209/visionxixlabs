@@ -1,6 +1,7 @@
 import { smallSonnetPricingFixture } from "@/lib/billing/__tests__/fixtures/smallSonnetPricing";
 import {beforeEach,expect,it,vi} from 'vitest';
 const m=vi.hoisted(()=>({reserve:vi.fn(),claim:vi.fn(),write:vi.fn(),transaction:vi.fn(),extract:vi.fn(),policy:vi.fn(),catalog:vi.fn(),identity:vi.fn(),credit:vi.fn(),stream:vi.fn()}));
+vi.mock("@/lib/ai/workspaceByok", () => ({ readWorkspaceByokCredentials: async () => null }));
 vi.mock('@/lib/db',()=>({prisma:{$transaction:m.transaction}}));
 vi.mock('@/lib/billing/aiCreditReservation',()=>({reserveAICredits:m.reserve,claimLegacyAICreditDispatch:m.claim}));
 vi.mock('@/lib/billing/recordAIUsageEvent',()=>({recordAIUsageEvent:m.write,recordReservedAIUsageEventV2:vi.fn()}));
