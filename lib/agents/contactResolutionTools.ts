@@ -10,6 +10,12 @@ import { createStarterToken } from "@/lib/starterToken";
 import { logAudit } from "@/lib/security/auditLog";
 import { executiveSummaryEmail } from "@/lib/axiom/emailTemplates";
 
+/** Agent-written email text is untrusted (it can echo a lead's own words), so it is sent as text, never as markup. */
+export function plainTextEmailHtml(text: string): string {
+  const escaped = text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+  return `<p>${escaped.replace(/\n/g, "</p><p>")}</p>`;
+}
+
 const SYSTEM_USER_ID = process.env.CONTACT_AGENT_USER_ID || "system-contact-agent";
 
 export type ToolResult = { ok: boolean; message?: string; data?: Record<string, unknown> };
@@ -63,7 +69,7 @@ export async function askFollowupQuestions(
       to: lead.email,
       subject: "Vision XIX Labs — Quick follow-up",
       text: body,
-      html: `<p>${body.replace(/\n/g, "</p><p>")}</p>`,
+      html: plainTextEmailHtml(body),
     });
     const payload = (lead.fullPayload as Record<string, unknown>) || {};
     const followUps = (payload.agentFollowUps as Array<{ questions: string[]; sentAt: string }>) || [];
@@ -241,7 +247,7 @@ export async function sendResolutionEmail(
       to: lead.email,
       subject,
       text: fullBody,
-      html: `<p>${fullBody.replace(/\n/g, "</p><p>")}</p>`,
+      html: plainTextEmailHtml(fullBody),
     });
     const p = (lead.fullPayload as Record<string, unknown>) || {};
     const sent = (p.agentEmailsSent as Array<{ subject: string; sentAt: string }>) || [];
