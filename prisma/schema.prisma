@@ -5872,3 +5872,51 @@ model WorkspaceCustomRole {
   @@unique([organizationId, name])
   @@index([organizationId])
 }
+
+/// An enterprise account groups several workspaces under one set of enterprise admins, who get a
+/// read-only overview across them (members, SSO, SCIM, deployments, policy). Linking needs both sides:
+/// an enterprise admin issues a one-time link code, and the owner of the workspace redeems it.
+/// Unlinking can be done by either side. An enterprise never gains access to a workspace's data,
+/// credentials or actions; it sees only the summary fields of the overview.
+model EnterpriseAccount {
+  id              String   @id @default(cuid())
+  name            String
+  createdByUserId String
+  createdAt       DateTime @default(now())
+}
+
+model EnterpriseAdmin {
+  id           String   @id @default(cuid())
+  enterpriseId String
+  userId       String
+  /// owner | admin
+  role         String
+  createdAt    DateTime @default(now())
+
+  @@unique([enterpriseId, userId])
+  @@index([userId])
+}
+
+model EnterpriseWorkspace {
+  id             String   @id @default(cuid())
+  enterpriseId   String
+  /// A workspace belongs to at most one enterprise.
+  organizationId String   @unique
+  linkedByUserId String
+  linkedAt       DateTime @default(now())
+
+  @@index([enterpriseId])
+}
+
+/// One-time code an enterprise admin issues so a workspace owner can link their workspace. Stored hashed.
+model EnterpriseLinkCode {
+  id           String    @id @default(cuid())
+  enterpriseId String
+  codeHash     String    @unique
+  createdByUserId String
+  expiresAt    DateTime
+  usedAt       DateTime?
+  createdAt    DateTime  @default(now())
+
+  @@index([enterpriseId])
+}

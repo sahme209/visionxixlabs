@@ -464,7 +464,7 @@
     {
       "href": "/docs/members",
       "source": "app/docs/members/page.tsx",
-      "sourceSha256": "df9ee3c187ce551d3e29732b5adcb12a611061aa0240e398b79a874ee908e630",
+      "sourceSha256": "bb105827a7c443b9c1428b310a5a023c700c85004166dc89a70e26fbc7af6cb7",
       "fields": [
         "Invite people and manage roles.",
         "Owners and admins manage members on Control → Members. Every change is recorded in the audit log.",
@@ -474,7 +474,8 @@
         "Change a role or remove someone",
         "Access requests",
         "Provision people from your identity provider (SCIM)",
-        "Company sign-in (single sign-on with OIDC or SAML)"
+        "Company sign-in (single sign-on with OIDC or SAML)",
+        "Manage several workspaces as one enterprise"
       ]
     },
     {

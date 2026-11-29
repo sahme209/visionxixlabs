@@ -290,7 +290,7 @@ export function SettingsView({ identity, initialSection, onClose, onOpenReposito
           {active === "permissions" && <PermissionsSection identity={identity} />}
             {active === "git" && <GitSection />}
           {active === "environments" && <EnvironmentsSection identity={identity} />}
-          {active === "identity" && <IdentitySection />}
+          {active === "identity" && <><IdentitySection /><EnterpriseSection /></>}
           {active === "worktrees" && <WorktreesSection onOpenRepository={onOpenRepository} />}
           {active === "integrations" && <IntegrationsSection identity={identity} />}
           </fieldset>
@@ -2005,6 +2005,79 @@ function OidcSetupPanel({ provider, onChanged }: { provider: IdentityProviderLis
         {message && <p role="status" className="text-zinc-300">{message}</p>}
       </div>
     </Group>
+  );
+}
+
+const ENTERPRISE_ERRORS: Record<string, string> = {
+  workspace_owner_required: "Only this workspace's owner can do that.",
+  workspace_already_in_enterprise: "This workspace already belongs to an enterprise.",
+  code_expired_or_used: "That link code has expired or was already used. Ask for a new one.",
+  code_invalid: "That is not a link code.",
+  enterprise_admin_required: "Only enterprise admins can do that.",
+  enterprise_owner_required: "Only the enterprise owner can add admins.",
+  not_a_member_of_a_linked_workspace: "That person must be a member of a workspace in this enterprise.",
+};
+
+/** One admin view across several workspaces. Linking needs both sides; the enterprise sees summaries only. */
+function EnterpriseSection() {
+  const [list, setList] = useState<Array<{ id: string; name: string; role: string | null; currentWorkspaceLinked: boolean }> | null>(null);
+  const [overview, setOverview] = useState<Awaited<ReturnType<typeof desktopClient.enterpriseOverview>> | null>(null);
+  const [name, setName] = useState(""), [code, setCode] = useState(""), [adminEmail, setAdminEmail] = useState("");
+  const [issued, setIssued] = useState<{ code: string; expiresAt: string } | null>(null);
+  const [message, setMessage] = useState<string | null>(null);
+  const load = useCallback(() => {
+    void desktopClient.listEnterprises().then((r) => {
+      if (!r.ok) return;
+      setList(r.data.enterprises);
+      const admin = r.data.enterprises.find((e) => e.role);
+      if (admin) void desktopClient.enterpriseOverview(admin.id).then(setOverview); else setOverview(null);
+    });
+  }, []);
+  useEffect(() => { load(); }, [load]);
+  const say = (r: { ok: boolean; error?: string }, done: string) => { setMessage(r.ok ? done : ENTERPRISE_ERRORS[r.error ?? ""] ?? r.error ?? "That did not complete."); if (r.ok) load(); };
+  const input = "w-full rounded-md border border-white/10 bg-black/30 px-2.5 py-1.5 text-[12px] text-zinc-100 placeholder:text-zinc-600";
+  const button = "rounded-md border border-white/10 bg-white/5 px-2.5 py-1 text-[11px] text-zinc-200 hover:bg-white/10 disabled:opacity-50";
+  const current = list?.find((e) => e.currentWorkspaceLinked);
+  const ov = overview?.ok ? overview.data : null;
+  return (
+    <div className="mt-8">
+      <SectionHeading title="Enterprise" detail="Group several workspaces under one set of enterprise admins, who see a read-only summary of each. Linking needs both sides: an enterprise admin issues a one-time code and the workspace's owner redeems it. The enterprise never gets access to a workspace's records, credentials or actions." />
+      <Group label="This workspace">
+        <div className="space-y-3 px-4 py-3.5 text-xs text-zinc-400">
+          {current ? <p>Part of <span className="text-zinc-200">{current.name}</span>.</p> : <>
+            <p>Not part of an enterprise. As this workspace's owner you can start one, or join one with a link code.</p>
+            <div className="flex gap-2"><input aria-label="Enterprise name" className={input} placeholder="Example Health" value={name} onChange={(e) => setName(e.target.value)} /><button type="button" className={button} disabled={!name.trim()} onClick={() => void desktopClient.createEnterprise(name.trim()).then((r) => say(r, "Enterprise created."))}>Create</button></div>
+            <div className="flex gap-2"><input aria-label="Enterprise link code" className={input} placeholder="ent_…" value={code} onChange={(e) => setCode(e.target.value)} /><button type="button" className={button} disabled={!code.trim()} onClick={() => void desktopClient.redeemEnterpriseLinkCode(code.trim()).then((r) => say(r, "Workspace linked."))}>Join</button></div>
+          </>}
+          {current && <button type="button" className={button} onClick={() => void desktopClient.unlinkEnterpriseWorkspace(current.id, "current").then((r) => say(r, "This workspace left the enterprise."))}>Leave enterprise (owner)</button>}
+        </div>
+      </Group>
+      {ov && (
+        <Group label={`${ov.name} · ${ov.workspaces.length} workspace${ov.workspaces.length === 1 ? "" : "s"} · you are ${ov.role}`}>
+          <div className="overflow-x-auto px-4 py-3.5">
+            <table className="w-full text-left text-[11px] text-zinc-300">
+              <thead className="text-zinc-500"><tr><th className="py-1 pr-3 font-normal">Workspace owner</th><th className="pr-3 font-normal">Members</th><th className="pr-3 font-normal">Sign-in</th><th className="pr-3 font-normal">SCIM</th><th className="pr-3 font-normal">Deploys (30 days)</th><th className="font-normal"></th></tr></thead>
+              <tbody>{ov.workspaces.map((w) => (
+                <tr key={w.organizationId} className="border-t border-white/5">
+                  <td className="py-1.5 pr-3">{w.ownerEmail ?? w.organizationId}</td>
+                  <td className="pr-3">{w.members}</td>
+                  <td className="pr-3">{w.sso.length ? w.sso.map((p) => `${p.protocol.toUpperCase()} ${p.status}`).join(", ") : "Not set up"}</td>
+                  <td className="pr-3">{w.scimActive} active{w.scimDeprovisioned ? `, ${w.scimDeprovisioned} removed` : ""}</td>
+                  <td className="pr-3">{w.deployments30d}{w.failedDeployments30d ? ` (${w.failedDeployments30d} failed)` : ""}</td>
+                  <td><button type="button" className={button} onClick={() => void desktopClient.unlinkEnterpriseWorkspace(ov.id, w.organizationId).then((r) => say(r, "Workspace removed from the enterprise."))}>Remove</button></td>
+                </tr>))}</tbody>
+            </table>
+            <div className="mt-3 flex flex-wrap items-center gap-2">
+              <button type="button" className={button} onClick={() => void desktopClient.issueEnterpriseLinkCode(ov.id).then((r) => { if (r.ok) setIssued(r.data); say(r, "Link code created. It is shown only once."); })}>New link code</button>
+              {issued && <code className="select-all break-all text-zinc-200">{issued.code}</code>}
+              {issued && <span className="text-zinc-500">valid until {new Date(issued.expiresAt).toLocaleDateString()}</span>}
+            </div>
+            {ov.role === "owner" && <div className="mt-3 flex gap-2"><input aria-label="New enterprise admin email" className={input} placeholder="admin@example.com" value={adminEmail} onChange={(e) => setAdminEmail(e.target.value)} /><button type="button" className={button} disabled={!adminEmail.includes("@")} onClick={() => void desktopClient.addEnterpriseAdmin(ov.id, adminEmail.trim()).then((r) => say(r, "Admin added."))}>Add admin</button></div>}
+          </div>
+        </Group>
+      )}
+      {message && <p role="status" className="text-xs text-zinc-300">{message}</p>}
+    </div>
   );
 }
 
