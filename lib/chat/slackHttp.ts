@@ -33,6 +33,7 @@ export async function handleSlackCommand(body: string, deps: ChatApprovalDeps): 
         invalid_code: "That code is not valid. Create a new one in the V19 app under Settings, Approve from chat.",
         expired: "That code has expired. Create a new one in the V19 app.",
         wrong_workspace: "This Slack workspace is not the one connected to your V19 workspace.",
+        needs_admin_first: "A V19 workspace owner or admin must link first.",
         not_member: "Your V19 access to that workspace is not active.",
         owned_by_other: "This Slack account is already linked to a different V19 account. Run /v19 unlink first.",
       };

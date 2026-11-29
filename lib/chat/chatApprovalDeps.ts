@@ -21,8 +21,22 @@ export const chatApprovalDeps: ChatApprovalDeps = {
   now: () => new Date(),
 
   async connectedTenant(organizationId: string, provider: ChatProvider) {
+    if (provider === "teams") {
+      const b = await prisma.chatTenantBinding.findUnique({ where: { organizationId_provider: { organizationId, provider } }, select: { externalTenantId: true } });
+      return b?.externalTenantId ?? null;
+    }
     const c = await prisma.tenantIntegrationConnection.findUnique({ where: { organizationId_provider: { organizationId, provider } }, select: { status: true, revokedAt: true, externalAccountId: true } });
     return c && c.status === "active" && !c.revokedAt && c.externalAccountId ? c.externalAccountId : null;
+  },
+
+  async bindTenant(organizationId, provider, externalTenantId, userId) {
+    // Slack is bound by its connection, never by a link.
+    if (provider !== "teams") return "";
+    try {
+      await prisma.chatTenantBinding.create({ data: { organizationId, provider, externalTenantId, boundByUserId: userId } });
+    } catch { /* another request bound it first; read the winner below */ }
+    const b = await prisma.chatTenantBinding.findUnique({ where: { organizationId_provider: { organizationId, provider } }, select: { externalTenantId: true } });
+    return b?.externalTenantId ?? "";
   },
 
   async memberRole(organizationId, userId) {

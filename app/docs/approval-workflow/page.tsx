@@ -57,6 +57,11 @@ export default function ApprovalWorkflowPage() {
         <p>Every press is checked again: the request must come from the Slack workspace connected to your V19 workspace, and your V19 account must still be an accepted member with an approver role (owner, admin, operator or security reviewer). The vote is recorded as your V19 account, so it counts once whether you vote in Slack or in V19, and it appears in the audit log. Coding changes are not approved from Slack; they must be reviewed in V19.</p>
       </DocSection>
 
+      <DocSection id="teams" title="Approve from Microsoft Teams">
+        <p>Add the V19 bot to your team. In the desktop app, under <strong>Settings</strong>, <strong>Approve from chat</strong>, select <strong>Create Teams link code</strong> and send the command it shows, such as <code>link ABCDE-FGH23</code>, to the V19 bot. The first person to link must be a V19 workspace owner or admin; their link sets which Microsoft tenant the workspace accepts, and later links must come from that tenant.</p>
+        <p>To choose where approval requests appear, a linked owner or admin sends <code>post approvals here</code> to the V19 bot in that channel. Requests then arrive as cards with <strong>Approve</strong>, <strong>Reject</strong> and <strong>Open in V19</strong>. The same checks as Slack apply on every press, and the vote counts once across Teams, Slack and V19. Send <code>unlink</code> to the bot to remove your link.</p>
+      </DocSection>
+
       <DocSection id="execution" title="Execution and recovery" kicker="03">
         <p>In the separate-execution preview, approval records review only. The original requester must use a separate execution step for a supported action; current authorization, exact proposal and target checks still apply. An AWS ECS request depends on a separately configured tenant-owned workflow. Approval or dispatch acceptance does not verify ECS execution, service health or rollback; each requires independent outcome evidence. The website preview grants no execution authority.</p>
       </DocSection>
