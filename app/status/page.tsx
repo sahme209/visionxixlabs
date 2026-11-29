@@ -11,6 +11,8 @@ import Link from "next/link";
 import { Navigation } from "@/components/Navigation";
 import { Footer } from "@/components/Footer";
 import { buildPublicStatus, type StatusVerdict } from "@/lib/status/publicStatusBuilder";
+import { prisma } from "@/lib/db";
+import { dailyBars, uptimeSummary, type DayBar, type DayState, type Verdict } from "@/lib/status/statusHistory";
 import {
   CheckCircleIcon,
   ExclamationTriangleIcon,
@@ -46,8 +48,55 @@ const LABEL: Record<StatusVerdict, string> = {
   unknown:     "Status unknown",
 };
 
+const DAY_TONE: Record<DayState, string> = {
+  operational: "bg-emerald-400/70",
+  partial: "bg-emerald-400/35",
+  degraded: "bg-amber-300/70",
+  down: "bg-rose-400/80",
+  no_data: "bg-white/10",
+};
+const DAY_LABEL: Record<DayState, string> = { operational: "Operational", partial: "Partly checked", degraded: "Degraded", down: "Outage", no_data: "Not checked" };
+
+interface IncidentView { id: string; title: string; impact: string; status: string; startedAt: Date; resolvedAt: Date | null; updates: { id: string; status: string; body: string; createdAt: Date }[] }
+
+async function loadHistory(now: Date): Promise<{ bars: DayBar[]; incidents: IncidentView[] } | null> {
+  try {
+    const since = new Date(now.getTime() - 90 * 86_400_000);
+    const [samples, incidents] = await Promise.all([
+      prisma.statusSample.findMany({ where: { takenAt: { gte: since } }, select: { takenAt: true, overall: true }, orderBy: { takenAt: "asc" }, take: 2400 }),
+      prisma.statusIncident.findMany({ where: { OR: [{ startedAt: { gte: since } }, { resolvedAt: null }] }, orderBy: { startedAt: "desc" }, take: 50, select: { id: true, title: true, impact: true, status: true, startedAt: true, resolvedAt: true, updates: { orderBy: { createdAt: "desc" }, select: { id: true, status: true, body: true, createdAt: true } } } }),
+    ]);
+    return { bars: dailyBars(samples.map((s) => ({ takenAt: s.takenAt, overall: s.overall as Verdict })), incidents, now), incidents };
+  } catch {
+    return null;
+  }
+}
+
+const utc = (d: Date) => `${d.toISOString().slice(0, 16).replace("T", " ")} UTC`;
+
+function IncidentCard({ i }: { i: IncidentView }) {
+  return (
+    <article id={`incident-${i.id}`} className="rounded-2xl border border-white/8 bg-white/2 p-5">
+      <div className="flex flex-wrap items-center gap-2">
+        <h3 className="text-[15px] font-medium text-white">{i.title}</h3>
+        <span className="rounded-md border border-white/15 px-2 py-0.5 text-[11px] text-zinc-300">{i.impact} impact</span>
+        <span className="rounded-md border border-white/15 px-2 py-0.5 text-[11px] text-zinc-300">{i.status}</span>
+      </div>
+      <p className="mt-1 text-xs text-zinc-400">Started {utc(i.startedAt)}{i.resolvedAt ? ` · resolved ${utc(i.resolvedAt)}` : ""}</p>
+      <ol className="mt-3 space-y-2">
+        {i.updates.map((u) => <li key={u.id} className="text-sm leading-6 text-zinc-300"><span className="text-zinc-400">{utc(u.createdAt)} · {u.status}:</span> {u.body}</li>)}
+      </ol>
+    </article>
+  );
+}
+
 export default async function StatusPage() {
   const report = await buildPublicStatus();
+  const now = new Date();
+  const history = await loadHistory(now);
+  const summary = history ? uptimeSummary(history.bars, now) : null;
+  const open = history?.incidents.filter((i) => i.status !== "resolved") ?? [];
+  const past = history?.incidents.filter((i) => i.status === "resolved") ?? [];
   const OverallIcon = ICON[report.overall];
 
   return (
@@ -96,6 +145,35 @@ export default async function StatusPage() {
             );
           })}
         </div>
+        </section>
+
+        {open.length > 0 && (
+          <section aria-labelledby="status-open" className="mt-12">
+            <h2 id="status-open" className="text-xl font-medium mb-4">Open incidents</h2>
+            <div className="space-y-3">{open.map((i) => <IncidentCard key={i.id} i={i} />)}</div>
+          </section>
+        )}
+
+        <section aria-labelledby="status-history" className="mt-12">
+          <h2 id="status-history" className="text-xl font-medium mb-2">Last 90 days</h2>
+          {!history || !summary ? <p className="text-sm text-zinc-400">History is not available right now.</p> : <>
+            <p className="text-sm text-zinc-400">
+              {summary.operationalPercent === null ? "No hourly checks have been recorded yet." : <>Checked and operational for <span className="text-white tabular-nums">{summary.operationalPercent}%</span> of hours. {summary.uncheckedHours > 0 && <>{summary.uncheckedHours} hours were not checked and are not counted as up.</>}</>}
+            </p>
+            <div className="mt-4 flex h-9 items-stretch gap-[2px]" role="img" aria-label={`Daily status for the last ${history.bars.length} days`}>
+              {history.bars.map((b) => (
+                <span key={b.date} title={`${b.date}: ${DAY_LABEL[b.state]} · ${b.checkedHours}/24 hours checked${b.incidentCount ? ` · ${b.incidentCount} incident${b.incidentCount === 1 ? "" : "s"}` : ""}`} className={`flex-1 rounded-sm ${DAY_TONE[b.state]}`} />
+              ))}
+            </div>
+            <div className="mt-2 flex justify-between text-[11px] text-zinc-500"><span>90 days ago</span><span>Today</span></div>
+            <p className="mt-3 text-xs text-zinc-500">The status is checked every hour from inside the service. A grey day had no checks recorded.</p>
+          </>}
+        </section>
+
+        <section aria-labelledby="status-past" className="mt-12 mb-12">
+          <h2 id="status-past" className="text-xl font-medium mb-4">Past incidents</h2>
+          {past.length ? <div className="space-y-3">{past.map((i) => <IncidentCard key={i.id} i={i} />)}</div> : <p className="text-sm text-zinc-400">No incidents were published in the last 90 days.</p>}
+          <p className="mt-4 text-xs text-zinc-500">Subscribe to incident updates with the <a href="/status/feed.xml" className="underline underline-offset-4 hover:text-white">Atom feed</a>.</p>
         </section>
 
         <div className="public-status-links">

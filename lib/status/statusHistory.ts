@@ -1,0 +1,105 @@
+/**
+ * Status history (pure): daily uptime from hourly samples, incident input rules and the Atom feed.
+ *
+ * Honesty rule: an hour with no sample is "not checked". It is never counted as operational,
+ * so an outage that also stopped the sampler cannot make uptime look better.
+ */
+import { z } from "zod";
+
+export type Verdict = "operational" | "degraded" | "down" | "unknown";
+export type DayState = "operational" | "partial" | "degraded" | "down" | "no_data";
+export interface Sample { takenAt: Date; overall: Verdict }
+export interface DayBar { date: string; state: DayState; checkedHours: number; operationalHours: number; incidentCount: number }
+
+const HOUR = 3_600_000, DAY = 24 * HOUR;
+const dayKey = (d: Date) => d.toISOString().slice(0, 10);
+
+/** One bar per UTC day, oldest first, ending today. */
+export function dailyBars(samples: readonly Sample[], incidents: readonly { startedAt: Date }[], now: Date, days = 90): DayBar[] {
+  const byDay = new Map<string, Sample[]>();
+  // At most one sample per hour counts, so a retried or doubled cron cannot inflate checked hours.
+  const seen = new Set<string>();
+  for (const s of samples) {
+    const h = s.takenAt.toISOString().slice(0, 13);
+    if (seen.has(h)) continue;
+    seen.add(h);
+    const k = dayKey(s.takenAt);
+    (byDay.get(k) ?? byDay.set(k, []).get(k)!).push(s);
+  }
+  const incidentDays = new Map<string, number>();
+  for (const i of incidents) incidentDays.set(dayKey(i.startedAt), (incidentDays.get(dayKey(i.startedAt)) ?? 0) + 1);
+  const todayStart = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate());
+  const bars: DayBar[] = [];
+  for (let i = days - 1; i >= 0; i--) {
+    const date = dayKey(new Date(todayStart - i * DAY));
+    const list = byDay.get(date) ?? [];
+    const count = (v: Verdict) => list.filter((s) => s.overall === v).length;
+    const down = count("down"), degraded = count("degraded"), operational = count("operational");
+    const state: DayState = list.length === 0 ? "no_data" : down ? "down" : degraded ? "degraded" : operational === list.length ? "operational" : "partial";
+    bars.push({ date, state, checkedHours: list.length, operationalHours: operational, incidentCount: incidentDays.get(date) ?? 0 });
+  }
+  return bars;
+}
+
+/** Share of elapsed hours in the window that were checked and operational, plus how many were not checked. */
+export function uptimeSummary(bars: readonly DayBar[], now: Date): { operationalPercent: number | null; uncheckedHours: number; elapsedHours: number } {
+  if (!bars.length) return { operationalPercent: null, uncheckedHours: 0, elapsedHours: 0 };
+  const hoursToday = now.getUTCHours() + 1;
+  const elapsedHours = (bars.length - 1) * 24 + hoursToday;
+  const checked = bars.reduce((n, b) => n + b.checkedHours, 0);
+  const operational = bars.reduce((n, b) => n + b.operationalHours, 0);
+  if (checked === 0) return { operationalPercent: null, uncheckedHours: elapsedHours, elapsedHours };
+  return { operationalPercent: Math.floor((operational / elapsedHours) * 10000) / 100, uncheckedHours: Math.max(0, elapsedHours - checked), elapsedHours };
+}
+
+export const INCIDENT_STATUSES = ["investigating", "identified", "monitoring", "resolved"] as const;
+export const INCIDENT_IMPACTS = ["minor", "major", "critical"] as const;
+const componentIds = z.array(z.string().regex(/^[a-z0-9_]{1,40}$/)).max(12);
+
+export const newIncidentSchema = z.object({
+  title: z.string().trim().min(4).max(140),
+  impact: z.enum(INCIDENT_IMPACTS),
+  status: z.enum(INCIDENT_STATUSES).default("investigating"),
+  components: componentIds.default([]),
+  body: z.string().trim().min(4).max(4000),
+}).strict();
+
+export const incidentUpdateSchema = z.object({
+  status: z.enum(INCIDENT_STATUSES),
+  body: z.string().trim().min(4).max(4000),
+}).strict();
+
+/** A resolved incident stays resolved; reopening means publishing a new incident. */
+export function canUpdate(current: string): boolean {
+  return current !== "resolved";
+}
+
+const xml = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&apos;");
+
+export interface FeedIncident { id: string; title: string; impact: string; status: string; startedAt: Date; updatedAt: Date; updates: { status: string; body: string; createdAt: Date }[] }
+
+/** Atom feed of incidents, newest first, so customers can subscribe in any feed reader. */
+export function incidentFeed(siteUrl: string, incidents: readonly FeedIncident[], now: Date): string {
+  const updated = (incidents[0]?.updatedAt ?? now).toISOString();
+  const entries = incidents.map((i) => {
+    const content = i.updates.map((u) => `${u.createdAt.toISOString().slice(0, 16).replace("T", " ")} UTC · ${u.status}: ${u.body}`).join("\n\n");
+    return `  <entry>
+    <id>${xml(`${siteUrl}/status#incident-${i.id}`)}</id>
+    <title>${xml(`${i.title} (${i.impact}, ${i.status})`)}</title>
+    <link href="${xml(`${siteUrl}/status#incident-${i.id}`)}"/>
+    <published>${i.startedAt.toISOString()}</published>
+    <updated>${i.updatedAt.toISOString()}</updated>
+    <content type="text">${xml(content)}</content>
+  </entry>`;
+  }).join("\n");
+  return `<?xml version="1.0" encoding="utf-8"?>
+<feed xmlns="http://www.w3.org/2005/Atom">
+  <id>${xml(`${siteUrl}/status`)}</id>
+  <title>V19 status incidents</title>
+  <link rel="self" href="${xml(`${siteUrl}/status/feed.xml`)}"/>
+  <link href="${xml(`${siteUrl}/status`)}"/>
+  <updated>${updated}</updated>
+${entries}
+</feed>
+`;
+}
