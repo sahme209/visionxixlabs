@@ -1,0 +1,13 @@
+import { NextResponse, type NextRequest } from "next/server";
+import { runSwitchCreditGrants } from "@/lib/billing/switchCreditRun";
+
+export const dynamic = "force-dynamic";
+export const runtime = "nodejs";
+export const maxDuration = 300;
+
+/** Monthly (1st): grants last month's $500 switch credits. Refuses without CRON_SECRET. */
+export async function GET(req: NextRequest) {
+  const expected = process.env.CRON_SECRET;
+  if (!expected || req.headers.get("authorization") !== `Bearer ${expected}`) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
+  return NextResponse.json({ ok: true, ...(await runSwitchCreditGrants()) });
+}

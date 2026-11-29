@@ -130,6 +130,7 @@ export default async function PlansPage({ searchParams }: { searchParams?: Promi
         <p className="text-[11px] font-medium uppercase tracking-[0.16em] text-zinc-400">Production services</p>
         <h2 id="services-heading" className="mt-3 text-2xl font-medium tracking-[-0.035em] text-zinc-100 sm:text-3xl">Priced per production service, not per person</h2>
         <p className="mt-3 max-w-2xl text-sm leading-6 text-zinc-400">A production service is a repository V19 deploys to a production environment in a month. Charging starts 1 July 2027; until then every service is free. Companies that sign up before then keep {SERVICE_PRICING.earlySignupFreeServices} services free for life.</p>
+        <p className="mt-2 max-w-2xl text-sm leading-6 text-zinc-300">Switching from another tool? Each month your company runs 5 or more production services through V19, it gets $500 of AI credit automatically, for up to 5 months ($2,500). No form to fill in.</p>
         <div className="mt-6 overflow-x-auto rounded-xl border border-white/9">
           <table className="w-full text-left text-sm">
             <thead className="text-zinc-400"><tr><th scope="col" className="px-4 py-3 font-medium">What</th><th scope="col" className="px-4 py-3 font-medium">Price</th></tr></thead>
