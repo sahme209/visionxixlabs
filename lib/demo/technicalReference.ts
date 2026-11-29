@@ -479,6 +479,7 @@ export const CLOSED_UNIONS: ReadonlyArray<ClosedUnionSpec> = [
       { value: "unknown_token",    meaning: "No row match — collapses 'no row' + 'hash mismatch' to one outcome." },
       { value: "token_expired",    meaning: "expiresAt < now." },
       { value: "token_revoked",    meaning: "revokedAt set." },
+      { value: "ip_not_allowed",   meaning: "The key has an IP allowlist and the request came from outside it." },
       { value: "missing_scope",    meaning: "Granted scopes don't include the required scope." },
       { value: "rate_limited",     meaning: "Per-prefix rate-limit bucket exhausted." },
       { value: "quota_exhausted",  meaning: "Monthly plan quota hit." },

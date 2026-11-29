@@ -1,9 +1,10 @@
 /**
  * Delivery metrics per repository (pure), for the Insights table and the CSV / API export.
  * Counts only recorded workflow runs: a run is succeeded or failed only when its stored
- * conclusion says so. Lead time from commit is not recorded, so it is not reported.
+ * conclusion says so. Lead time for changes (commit to finished successful deployment) uses only
+ * runs whose commit time was recorded from the exact deployed commit; others are left out.
  */
-export interface DeliveryRow { repositoryFullName: string; status: string; conclusion: string | null; createdAt: Date; completedAt: Date | null; rollbackStatus: string }
+export interface DeliveryRow { repositoryFullName: string; status: string; conclusion: string | null; createdAt: Date; completedAt: Date | null; rollbackStatus: string; sourceCommittedAt?: Date | null }
 export interface RepositoryDelivery {
   repository: string;
   deployments: number;
@@ -16,6 +17,10 @@ export interface RepositoryDelivery {
   medianSeconds: number | null;
   rollbacks: number;
   lastDeploymentAt: string | null;
+  /** Median commit-to-successful-deployment time, seconds, or null when no run has a recorded commit time. */
+  medianLeadTimeSeconds: number | null;
+  /** Successful runs that had a recorded commit time (the lead-time sample size). */
+  leadTimeSamples: number;
 }
 
 const FAILED = new Set(["failure", "cancelled", "timed_out", "action_required", "startup_failure"]);
@@ -35,6 +40,9 @@ export function deliveryByRepository(rows: readonly DeliveryRow[], windowDays: n
     const succeeded = list.filter((r) => r.conclusion === "success" && r.completedAt).length;
     const failed = list.filter((r) => r.conclusion !== null && FAILED.has(r.conclusion) && r.completedAt).length;
     const durations = list.filter((r) => r.completedAt && r.completedAt >= r.createdAt).map((r) => Math.round((r.completedAt!.getTime() - r.createdAt.getTime()) / 1000));
+    const leadTimes = list
+      .filter((r) => r.conclusion === "success" && r.completedAt && r.sourceCommittedAt && r.completedAt >= r.sourceCommittedAt)
+      .map((r) => Math.round((r.completedAt!.getTime() - r.sourceCommittedAt!.getTime()) / 1000));
     const last = list.reduce<Date | null>((m, r) => (!m || r.createdAt > m ? r.createdAt : m), null);
     out.push({
       repository,
@@ -46,6 +54,8 @@ export function deliveryByRepository(rows: readonly DeliveryRow[], windowDays: n
       medianSeconds: median(durations),
       rollbacks: list.filter((r) => ROLLED_BACK.has(r.rollbackStatus)).length,
       lastDeploymentAt: last ? last.toISOString() : null,
+      medianLeadTimeSeconds: median(leadTimes),
+      leadTimeSamples: leadTimes.length,
     });
   }
   return out.sort((a, b) => b.deployments - a.deployments || a.repository.localeCompare(b.repository));
@@ -58,8 +68,8 @@ export function deliveryCsv(rows: readonly RepositoryDelivery[], windowDays: num
     if (/^[=+\-@\t\r]/.test(s)) s = `'${s}`;
     return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
   };
-  const head = ["repository", "window_days", "deployments", "per_week", "succeeded", "failed", "failure_rate_percent", "median_run_seconds", "rollbacks", "last_deployment_at"];
-  const body = rows.map((r) => [r.repository, windowDays, r.deployments, r.perWeek, r.succeeded, r.failed, r.failureRatePercent, r.medianSeconds, r.rollbacks, r.lastDeploymentAt].map(cell).join(","));
+  const head = ["repository", "window_days", "deployments", "per_week", "succeeded", "failed", "failure_rate_percent", "median_run_seconds", "rollbacks", "last_deployment_at", "median_lead_time_seconds", "lead_time_samples"];
+  const body = rows.map((r) => [r.repository, windowDays, r.deployments, r.perWeek, r.succeeded, r.failed, r.failureRatePercent, r.medianSeconds, r.rollbacks, r.lastDeploymentAt, r.medianLeadTimeSeconds, r.leadTimeSamples].map(cell).join(","));
   return [head.join(","), ...body].join("\n") + "\n";
 }
 

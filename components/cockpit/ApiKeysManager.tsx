@@ -14,12 +14,12 @@ const SCOPES = [
   { id: "scim:provision", label: "Provision users from your identity provider (SCIM: Entra ID, Okta)" },
   { id: "audit:read", label: "Read the audit log (Splunk, Microsoft Sentinel, Datadog and other SIEM tools)" },
 ] as const;
-type Key = { id: string; name: string; prefix: string; env: string; scopes: string[]; createdBy: string; lastUsedAt: string | null; expiresAt: string | null; revokedAt: string | null; createdAt: string };
+type Key = { id: string; name: string; prefix: string; env: string; scopes: string[]; createdBy: string; lastUsedAt: string | null; expiresAt: string | null; revokedAt: string | null; createdAt: string; allowedCidrs?: string[] };
 
 /** Create and revoke this workspace's API keys. The secret is shown exactly once. */
 export function ApiKeysManager() {
   const [keys, setKeys] = useState<Key[] | null>(null);
-  const [name, setName] = useState(""); const [scopes, setScopes] = useState<string[]>(["governance:read", "governance:request"]); const [days, setDays] = useState(30);
+  const [name, setName] = useState(""); const [scopes, setScopes] = useState<string[]>(["governance:read", "governance:request"]); const [days, setDays] = useState(30); const [allowedIps, setAllowedIps] = useState("");
   const [busy, setBusy] = useState(false); const [error, setError] = useState<string | null>(null); const [secret, setSecret] = useState<string | null>(null);
   const load = useCallback(async () => {
     const r = await fetch("/api/control/api-keys").then((x) => x.json()).catch(() => null);
@@ -29,8 +29,8 @@ export function ApiKeysManager() {
 
   async function create() {
     setBusy(true); setError(null); setSecret(null);
-    const r = await fetch("/api/control/api-keys", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ name, scopes, expiresInDays: days }) }).then((x) => x.json()).catch(() => null);
-    if (r?.ok) { setSecret(r.apiKey.plaintext); setName(""); await load(); } else setError(r?.error === "too_many_keys" ? "This workspace already has 20 active keys. Revoke one first." : r?.error === "governance_enrolled_credential_increase" ? "This workspace is enrolled in Governance, so new keys wait until key creation has reviewed Governance coverage. Revoking keys still works." : `Could not create the key (${r?.error ?? "error"}).`);
+    const r = await fetch("/api/control/api-keys", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ name, scopes, expiresInDays: days, allowedIps }) }).then((x) => x.json()).catch(() => null);
+    if (r?.ok) { setSecret(r.apiKey.plaintext); setName(""); setAllowedIps(""); await load(); } else setError(r?.error === "allowed_ips_invalid" ? `Allowed IP ranges must be addresses or CIDR ranges such as 203.0.113.0/24, at most 20${r?.entry ? ` (check ${r.entry})` : ""}.` : r?.error === "too_many_keys" ? "This workspace already has 20 active keys. Revoke one first." : r?.error === "governance_enrolled_credential_increase" ? "This workspace is enrolled in Governance, so new keys wait until key creation has reviewed Governance coverage. Revoking keys still works." : `Could not create the key (${r?.error ?? "error"}).`);
     setBusy(false);
   }
   async function revoke(id: string) {
@@ -50,6 +50,9 @@ export function ApiKeysManager() {
         </fieldset>
         <label htmlFor="key-days" className="mt-4 block text-xs text-zinc-400">Expires after</label>
         <select id="key-days" value={days} onChange={(e) => setDays(Number(e.target.value))} className="mt-1 w-full rounded-md border border-white/10 bg-black/30 px-3 py-2 text-sm">{[7, 30, 60, 90].map((d) => <option key={d} value={d}>{d} days</option>)}</select>
+        <label htmlFor="key-ips" className="mt-4 block text-xs text-zinc-400">Allowed IP ranges (optional)</label>
+        <input id="key-ips" value={allowedIps} onChange={(e) => setAllowedIps(e.target.value)} maxLength={1200} placeholder="203.0.113.0/24, 2001:db8::/48" aria-describedby="key-ips-help" spellCheck={false} className="mt-1 w-full rounded-md border border-white/10 bg-black/30 px-3 py-2 font-mono text-sm" />
+        <p id="key-ips-help" className="mt-1 text-xs text-zinc-500">Leave empty to allow any address. With ranges, requests from anywhere else are refused and logged.</p>
         <button type="button" disabled={busy || !name.trim() || scopes.length === 0} onClick={() => void create()} className="mt-4 rounded-md bg-zinc-100 px-4 py-2 text-sm font-medium text-zinc-950 disabled:opacity-50">Create key</button>
         {error && <p role="alert" className="mt-3 text-sm text-rose-300">{error}</p>}
         {secret && <div role="status" className="mt-4 rounded-md border border-amber-300/30 bg-amber-300/5 p-3"><p className="text-xs text-amber-200">Copy this key now. It will not be shown again.</p><code className="mt-2 block break-all font-mono text-xs text-zinc-100">{secret}</code></div>}
@@ -60,7 +63,7 @@ export function ApiKeysManager() {
           <ul className="mt-3 divide-y divide-white/6">{keys.map((k) => {
             const state = k.revokedAt ? "revoked" : k.expiresAt && new Date(k.expiresAt).getTime() <= now ? "expired" : "active";
             return <li key={k.id} className="flex flex-wrap items-center justify-between gap-2 py-3 text-sm">
-              <div><p className="text-zinc-100">{k.name} <span className="font-mono text-xs text-zinc-500">{k.prefix}…</span></p><p className="text-xs text-zinc-500">{k.scopes.join(", ")} · by {k.createdBy} · {state === "active" && k.expiresAt ? `expires ${k.expiresAt.slice(0, 10)}` : state}{k.lastUsedAt ? ` · last used ${k.lastUsedAt.slice(0, 10)}` : ""}</p></div>
+              <div><p className="text-zinc-100">{k.name} <span className="font-mono text-xs text-zinc-500">{k.prefix}…</span></p><p className="text-xs text-zinc-500">{k.scopes.join(", ")} · by {k.createdBy} · {state === "active" && k.expiresAt ? `expires ${k.expiresAt.slice(0, 10)}` : state}{k.lastUsedAt ? ` · last used ${k.lastUsedAt.slice(0, 10)}` : ""}{k.allowedCidrs?.length ? ` · only from ${k.allowedCidrs.join(", ")}` : ""}</p></div>
               {state === "active" && <button type="button" disabled={busy} onClick={() => void revoke(k.id)} className="rounded-md border border-white/15 px-3 py-1 text-xs text-zinc-200">Revoke</button>}
             </li>;
           })}</ul>}

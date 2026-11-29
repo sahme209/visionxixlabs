@@ -9,6 +9,7 @@ import { executeAirflowAutomation } from "./automationExecutor";
 import { dispatchWebhookEvent } from "@/lib/webhooks/dispatchWebhookEvent";
 import { parseRepositoryFullName, resolveTenantScopedToken } from "@/lib/connectors/github/resolveTenantScopedToken";
 import { getWorkflowRun } from "@/lib/connectors/github/githubWriteClient";
+import { boundCommitTime } from "@/lib/releaseops/commitLeadTime";
 import { appendAuditEvent, type AuditEventRepo } from "@/lib/releaseops/auditEventResponder";
 import { captureRestartTarget } from "@/lib/axiom/agentRuntime/restartTargetReview";
 import { buildRestartReview } from "./restartReview";
@@ -131,7 +132,8 @@ async function reconcileDeployments(organizationId: string): Promise<void> {
     if (!token.ok) continue;
     const observed = await getWorkflowRun({ owner: repository.owner, repo: repository.repo, workflowRunId: deployment.workflowRunId, installationToken: token.token });
     if (!observed.ok) continue;
-    await prisma.deploymentExecution.update({ where: { id: deployment.id }, data: { status: observed.data.status, conclusion: observed.data.conclusion, rollbackStatus: observed.data.rollback, workflowUrl: observed.data.htmlUrl, lastObservedAt: new Date(), completedAt: observed.data.status === "completed" ? new Date(observed.data.updatedAt) : null } });
+    const committedAt = boundCommitTime({ sourceCommitSha: deployment.sourceCommitSha, observedHeadSha: observed.data.headSha, observedHeadCommitAt: observed.data.headCommitAt, runCreatedAt: observed.data.createdAt });
+    await prisma.deploymentExecution.update({ where: { id: deployment.id }, data: { status: observed.data.status, conclusion: observed.data.conclusion, rollbackStatus: observed.data.rollback, workflowUrl: observed.data.htmlUrl, lastObservedAt: new Date(), completedAt: observed.data.status === "completed" ? new Date(observed.data.updatedAt) : null, ...(committedAt ? { sourceCommittedAt: committedAt } : {}) } });
     if (observed.data.status === "completed") await prisma.airflowAutomationExecution.update({ where: { id: item.id }, data: { rollbackStatus: observed.data.rollback, status: observed.data.rollback === "succeeded" ? "rolled_back" : observed.data.conclusion === "success" ? "succeeded" : "failed", completedAt: new Date(observed.data.updatedAt) } });
   }
 }

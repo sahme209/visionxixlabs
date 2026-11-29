@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { createAddOnCheckoutSession, recoverAddOnCheckoutSession } from "../stripeHelper";
+import { createAddOnCheckoutSession, creditCheckoutMode, recoverAddOnCheckoutSession } from "../stripeHelper";
 
 const { create, retrieve } = vi.hoisted(() => ({ create: vi.fn(), retrieve: vi.fn() }));
 vi.mock("stripe", () => ({
@@ -94,5 +94,32 @@ describe("prepaid checkout binding", () => {
     retrieve.mockResolvedValue({ ...openSession(), id: "cs_test_other" });
     await expect(recoverAddOnCheckoutSession({ ...purchase, sessionId })).resolves.toBeNull();
     expect(create).not.toHaveBeenCalled();
+  });
+
+  it("keeps live credit sales closed until both live approvals are set", async () => {
+    vi.stubEnv("AXIOM_STRIPE_MODE", "live");
+    vi.stubEnv("STRIPE_SECRET_KEY", "sk_live_fixture");
+    expect(creditCheckoutMode()).toBeNull();
+    await expect(createAddOnCheckoutSession(purchase)).resolves.toMatchObject({ ok: false, outcome: "not_dispatched" });
+    vi.stubEnv("AXIOM_LIVE_BILLING_APPROVED", "true");
+    expect(creditCheckoutMode()).toBeNull();
+    vi.stubEnv("AXIOM_LIVE_AI_CREDITS_APPROVED", "true");
+    expect(creditCheckoutMode()).toBe("live");
+    expect(create).not.toHaveBeenCalled();
+  });
+
+  it("binds a live session only when live credit sales are open, and never a test session", async () => {
+    vi.stubEnv("AXIOM_STRIPE_MODE", "live");
+    vi.stubEnv("STRIPE_SECRET_KEY", "sk_live_fixture");
+    vi.stubEnv("AXIOM_LIVE_BILLING_APPROVED", "true");
+    vi.stubEnv("AXIOM_LIVE_AI_CREDITS_APPROVED", "true");
+    const live = { ...openSession(), id: "cs_live_valid", url: "https://checkout.stripe.com/c/pay/cs_live_valid", livemode: true };
+    create.mockResolvedValue(live);
+    retrieve.mockResolvedValue(live);
+    await expect(createAddOnCheckoutSession(purchase)).resolves.toEqual({ ok: true, url: live.url, sessionId: "cs_live_valid" });
+    await expect(recoverAddOnCheckoutSession({ ...purchase, sessionId: "cs_live_valid" })).resolves.toBe(live.url);
+    create.mockResolvedValue(openSession());
+    await expect(createAddOnCheckoutSession(purchase)).resolves.toMatchObject({ ok: false, outcome: "unknown" });
+    await expect(recoverAddOnCheckoutSession({ ...purchase, sessionId })).resolves.toBeNull();
   });
 });

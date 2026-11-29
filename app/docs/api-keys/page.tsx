@@ -12,6 +12,7 @@ export default function ApiKeysDocsPage() {
   <DocFigure src="/docs/cockpit/api-keys.webp" alt="The API keys page in the V19 cockpit in a browser" caption="API keys in the cockpit (browser), shown for a new synthetic workspace. Your workspace shows its own records and the controls your role allows." width={1600} height={1000} />
   <DocSection id="create" kicker="01" title="Create a key">
    <p>Name the key, choose its permissions and choose when it expires (7 to 90 days). Available permissions: request approvals and report outcomes, check policy and read approval status, read pipeline runs, read the release gate, read webhook endpoints, report deployment check results, read configuration as code, start a deployment freeze (an incident tool can stop deployments; only owners and admins can end a freeze early). Wildcard, trigger and admin permissions are not available here.</p>
+   <p>Optionally limit where the key can be used: enter up to 20 IP addresses or CIDR ranges (for example <code>203.0.113.0/24</code> or <code>2001:db8::/48</code>) under <strong>Allowed IP ranges</strong>. A request from any other address is refused with <code>ip_not_allowed</code> and recorded in the audit log. Leave it empty to allow any address. Ranges broader than /8 (IPv4) or /16 (IPv6) are not accepted.</p>
    <Callout variant="warning" title="Copy it once">The full key is shown once. V19 stores only a hash and a short prefix, so it cannot show the key again.</Callout>
   </DocSection>
   <DocSection id="duties" kicker="02" title="Separation of duties">

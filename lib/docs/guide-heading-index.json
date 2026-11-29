@@ -364,7 +364,7 @@
     {
       "href": "/docs/api-keys",
       "source": "app/docs/api-keys/page.tsx",
-      "sourceSha256": "3c77c8484087d918e1015ad20ceca4651dba502aa3395a6821b43e28128d5b8f",
+      "sourceSha256": "3e11a18664dec2c26e528f16678491df6336c3c1faaf78223daf5c4be75f9232",
       "fields": [
         "Create a scoped, expiring key.",
         "Owners and admins manage keys on Control → API keys. Keys get only the scopes you tick: governance, read, check reporting and starting a freeze.",
@@ -448,7 +448,7 @@
     {
       "href": "/docs/workspaces",
       "source": "app/docs/workspaces/page.tsx",
-      "sourceSha256": "194bc5050902bf9c84447537d4fe648873dfc4ecb05a0d44816c51fd88fe04f8",
+      "sourceSha256": "f8a7fdec6c7ee54033386be4dce48b85c50e66a911df7662366c99620efde133",
       "fields": [
         "Choose the workspace before you act.",
         "The sidebar identifies the active workspace and your roles. Choosing a workspace selects existing access; it never creates membership or grants permissions.",
@@ -502,12 +502,12 @@
     {
       "href": "/docs/usage-billing",
       "source": "app/docs/usage-billing/page.tsx",
-      "sourceSha256": "04ba1b8c26e54ce685e322e1e4fa3777f8bd3b005eee9b8d71814982eb3523f9",
+      "sourceSha256": "2227b8fdfa1abb946c24ec17619b932d405065fc21e58792f12e7e3673fcab5b",
       "fields": [
         "See what you used and what it cost.",
         "Control → Usage & billing has three tabs: Overview, Usage and Invoices. Missing records are shown as unavailable, never estimated.",
         "Overview",
-        "Top-ups are paused",
+        "When purchases are not open",
         "Usage records",
         "Invoices and payment details"
       ]
@@ -545,7 +545,7 @@
     {
       "href": "/docs/audit-logs",
       "source": "app/docs/audit-logs/page.tsx",
-      "sourceSha256": "9eb2dfc37b5cc3898c15d23f869088a972d4d9f9c6617a039e322fd2f03c9b32",
+      "sourceSha256": "7dae3190aedc38ce8f57e46edf217728f05237f1dc2cd4e4b8b17934a30bd7e6",
       "fields": [
         "Read the evidence, not just the status.",
         "A saved decision, an attempted action and an observed external result answer different questions.",
@@ -557,7 +557,8 @@
         "Preserve the original attempt",
         "Share evidence safely",
         "Send the audit log to your SIEM",
-        "Give auditors a change-management report"
+        "Give auditors a change-management report",
+        "Run a user access review"
       ]
     },
     {

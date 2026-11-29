@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 
 const mocks = vi.hoisted(() => ({
+  creditCheckoutMode: vi.fn((): "test" | "live" | null => "test"),
   isStripeWebhookConfigured: vi.fn(),
   verifyWebhookSignature: vi.fn(),
   reconcileSubscriptionEvent: vi.fn(),
@@ -14,6 +15,7 @@ const mocks = vi.hoisted(() => ({
 vi.mock("@/lib/billing/stripeHelper", () => ({
   isStripeWebhookConfigured: mocks.isStripeWebhookConfigured,
   verifyWebhookSignature: mocks.verifyWebhookSignature,
+  creditCheckoutMode: mocks.creditCheckoutMode,
 }));
 vi.mock("@/lib/billing/reconcileSubscriptionEvent", () => ({
   reconcileSubscriptionEvent: mocks.reconcileSubscriptionEvent,
@@ -112,6 +114,24 @@ describe("POST /api/billing/stripe-webhook", () => {
     expect((await POST(request(event))).status).toBe(200);
     expect(mocks.fulfillCredit).toHaveBeenCalledWith({ id: "evt_credit_1", type: "checkout.session.completed" }, event.data.object);
     expect(mocks.reconcileSubscriptionEvent).not.toHaveBeenCalled();
+  });
+
+  it("accepts live credit events only after the owner opens live credit sales", async () => {
+    const live = {
+      id: "evt_credit_live",
+      livemode: true,
+      type: "checkout.session.completed",
+      data: { object: { id: "cs_live_1", payment_status: "paid", amount_total: 1000, currency: "usd", payment_intent: "pi_live_1", metadata: { purpose: "axiom_ai_credit_add_on", organizationId: "org-1", addOnPurchaseId: "purchase-1", sku: "ai_credits_small" } } },
+    };
+    const { POST } = await import("../route");
+    mocks.creditCheckoutMode.mockReturnValue("test");
+    expect((await POST(request(live))).status).toBe(400);
+    expect(mocks.fulfillCredit).not.toHaveBeenCalled();
+    mocks.creditCheckoutMode.mockReturnValue("live");
+    expect((await POST(request(live))).status).toBe(200);
+    expect(mocks.fulfillCredit).toHaveBeenCalledWith({ id: "evt_credit_live", type: "checkout.session.completed" }, live.data.object);
+    expect((await POST(request({ ...live, id: "evt_credit_test_in_live", livemode: false }))).status).toBe(400);
+    mocks.creditCheckoutMode.mockReturnValue("test");
   });
 
   it.each([["StripeBillingEvent", 200], ["AddOnPurchase", 500]] as const)(

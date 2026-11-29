@@ -71,6 +71,8 @@ export interface DeploymentExecutionRepo {
         workflowUrl: string;
         lastObservedAt: Date;
         completedAt: Date | null;
+        /** Set once, only from a run bound to sourceCommitSha (see boundCommitTime). */
+        sourceCommittedAt?: Date;
       };
     }): Promise<{ count: number }>;
   };

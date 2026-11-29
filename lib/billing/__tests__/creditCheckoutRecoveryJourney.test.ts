@@ -221,10 +221,12 @@ describe("uncertain credit Checkout → late signed fulfillment", () => {
     expect(io.update).not.toHaveBeenCalled();
   });
 
-  it("marks a known pre-dispatch mode rejection failed without contacting Stripe", async () => {
+  it("refuses a closed credit checkout before recording a purchase or contacting Stripe", async () => {
     vi.stubEnv("AXIOM_STRIPE_MODE", "live");
-    expect((await purchase(request())).status).toBe(503);
+    const res = await purchase(request());
+    expect(res.status).toBe(503);
+    expect(await res.json()).toMatchObject({ ok: false, error: "credit_sales_closed" });
     expect(io.stripeCreate).not.toHaveBeenCalled();
-    expect(row.status).toBe("failed");
+    expect(io.create).not.toHaveBeenCalled();
   });
 });

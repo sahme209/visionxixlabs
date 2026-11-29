@@ -56,4 +56,15 @@ describe("read-only current AI allowance authority", () => {
     tx.aIUsageReservation.aggregate.mockResolvedValue({ _sum: { reservedCents: null } } as never);
     expect(await readCurrentAIAllowance(repo as never, "tenant", now)).toMatchObject({ available: true, poolCents: 2500, includedRemainingCents: 2500, overagePolicy: "hard_stop" });
   });
+  it("does not refill prepaid credits spent in earlier months, for both the read and admission", async () => {
+    const bought = { status: "paid", validFor: "permanent", periodMonth: "2026-08", deliveredAICreditsCents: 4000, reversedAICreditsCents: 0, deliveredSeats: 0, deliveredConnectors: 0, appliedAt: new Date("2026-08-10T00:00:00Z"), createdAt: new Date("2026-08-10T00:00:00Z"), refundedAt: null };
+    const read = fixture(), reserve = fixture();
+    for (const f of [read, reserve]) {
+      f.tx.addOnPurchase.findMany.mockImplementation((async (args: { where: { validFor?: string } }) => (args.where.validFor === "current_month" ? [] : [bought])) as never);
+      Object.assign(f.tx, { $queryRaw: vi.fn(async () => [{ month: "2026-09", billed: BigInt(22500) }]) });
+    }
+    const allowance = await readCurrentAIAllowance(read.repo as never, "tenant", now);
+    expect(allowance).toMatchObject({ available: true, addOnCents: 1500, poolCents: 21500, includedRemainingCents: 21500 - 300 - 700 });
+    expect(await reserveAICredits(reserve.repo as never, { organizationId: "tenant", idempotencyKey: "fixture_request_99999", reservedCents: 21500 - 1000 + 1 }, now)).toEqual({ ok: false, error: "ai_credit_pool_exhausted" });
+  });
 });

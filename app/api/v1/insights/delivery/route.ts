@@ -18,5 +18,5 @@ export async function GET(req: NextRequest) {
   const data = await readDeliveryByRepository(auth.organizationId, windowDays);
   const csv = req.nextUrl.searchParams.get("format") === "csv" || (req.headers.get("accept") ?? "").includes("text/csv");
   if (csv) return new Response(deliveryCsv(data.repositories, windowDays), { headers: { "content-type": "text/csv; charset=utf-8", "cache-control": "private, no-store", "x-v19-truncated": String(data.truncated) } });
-  return NextResponse.json({ ok: true, data: { windowDays, ...data, leadTime: "not_recorded" } }, { headers: { "cache-control": "private, no-store" } });
+  return NextResponse.json({ ok: true, data: { windowDays, ...data, leadTime: "exact_commit_only" } }, { headers: { "cache-control": "private, no-store" } });
 }

@@ -16,7 +16,7 @@ vi.mock("@/lib/auth/currentContext", () => ({ currentContext: mocks.currentConte
 vi.mock("@/lib/auth/platformAdmin", () => ({ isAdminOrOwner: mocks.isAdminOrOwner }));
 vi.mock("@/lib/auth/requestOrigin", () => ({ isSameOriginRequest: mocks.isSameOriginRequest }));
 vi.mock("@/lib/db", () => ({ prisma: { addOnPurchase: { create: mocks.create, findUnique: mocks.findUnique, updateMany: mocks.updateMany } } }));
-vi.mock("@/lib/billing/stripeHelper", () => ({ createAddOnCheckoutSession: mocks.createCheckout, recoverAddOnCheckoutSession: mocks.recoverCheckout }));
+vi.mock("@/lib/billing/stripeHelper", () => ({ createAddOnCheckoutSession: mocks.createCheckout, recoverAddOnCheckoutSession: mocks.recoverCheckout, creditCheckoutMode: () => "test" }));
 
 import { POST } from "../route";
 

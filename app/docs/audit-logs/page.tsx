@@ -52,6 +52,10 @@ export default function AuditLogsPage() {
   "https://visionxixlabs.com/api/v1/compliance/change-report?from=2026-10-01&to=2026-12-31&format=csv"`}</pre>
    <p>The report shows what V19 recorded. It does not certify that a control operated effectively; that is the auditor&apos;s judgement.</p>
   </DocSection>
+  <DocSection id="access-review" kicker="07" title="Run a user access review">
+   <p>Periodic access reviews (for example SOC 2 CC6.2 and CC6.3) ask whether everyone still needs the access they hold. Workspace owners and admins open <strong>Insights</strong> and use <strong>User access review</strong>. The CSV or JSON lists every member with their role, any custom role, when access was granted, their latest recorded activity and a suggestion: <code>keep</code>, <code>revoke</code> (no activity for the chosen number of days, 30 to 365) or <code>investigate</code> (never active since access was granted that long ago).</p>
+   <p>Activity means an action recorded in the audit log or a desktop app check-in for this workspace. Browsing in the web app is not recorded, so someone who only reads in the browser shows no activity. The suggestions change nothing: a person decides, then removes access on the <strong>Members</strong> page. Each download is itself recorded in the audit log.</p>
+  </DocSection>
   <DocFooterNav prev={{href:"/docs/approval-workflow",label:"Approval workflow"}} next={{href:"/docs/troubleshooting",label:"Troubleshooting"}} />
  </>;
 }

@@ -1,4 +1,5 @@
 import { isolatedRuntimeRequested } from "@/lib/billing/isolatedApplication/runtime";
+import { CreditPacks } from "@/components/billing/CreditPacks";
 import { withIsolatedWorkspaceScope } from "@/lib/billing/isolatedApplication/scope";
 import Link from "next/link";
 import { redirect } from "next/navigation";
@@ -13,7 +14,7 @@ import { currentContext } from "@/lib/auth/currentContext";
 import { isAdminOrOwner, isTenantAdmin } from "@/lib/auth/platformAdmin";
 import { checkDeploymentQuota } from "@/lib/billing/deploymentQuota";
 import { PUBLIC_PLAN_CATALOG, isSelfServiceBillingEnabled, publicPlanIdFor } from "@/lib/billing/publicPlanCatalog";
-import { describeStripeStatus } from "@/lib/billing/stripeHelper";
+import { creditCheckoutMode, describeStripeStatus } from "@/lib/billing/stripeHelper";
 import { readBillingPlanWithAvailability } from "@/lib/billing/tenantBillingStore";
 import { prisma } from "@/lib/db";
 import { hasAppliedCreditPayment } from "@/lib/billing/creditPaymentEvidence";
@@ -62,12 +63,14 @@ function creditTransactionSummary(transaction: CreditTransaction) {
   return details.join(" · ");
 }
 
-export default async function ControlUsageBillingPage({ searchParams }: { searchParams?: Promise<{ billing?: string | string[] }> }) {
+export default async function ControlUsageBillingPage({ searchParams }: { searchParams?: Promise<{ billing?: string | string[]; credit_checkout?: string | string[] }> }) {
   const context = await currentContext();
   if (context.isAuthenticated && !context.organizationId) redirect("/control/workspaces");
   if (!context.isAuthenticated || !context.organizationId || !context.email) redirect("/auth/signin?callbackUrl=/control/usage-billing");
   if (!context.roles.length) return <p role="alert" className="text-sm text-zinc-300">A current workspace membership is required. Refresh to verify access.</p>;
-  const returnedFromCheckout = (await searchParams)?.billing === "success";
+  const params = await searchParams;
+  const returnedFromCheckout = params?.billing === "success" || params?.credit_checkout === "success";
+  const checkoutCancelled = params?.credit_checkout === "cancelled";
   const organizationId = String(context.organizationId);
   const canManage = isAdminOrOwner({ email: context.email, roles: context.roles });
   const now = new Date();
@@ -77,6 +80,8 @@ export default async function ControlUsageBillingPage({ searchParams }: { search
   const publicPlanId = billing.publicPlanId ?? publicPlanIdFor(billing.tier, billing.status);
   const publicPlan = PUBLIC_PLAN_CATALOG.find((plan) => plan.id === publicPlanId)!;
   const stripe = describeStripeStatus();
+  const creditMode = creditCheckoutMode();
+  const creditSalesOpen = isSelfServiceBillingEnabled() && creditMode !== null;
 
   let unavailable = false;
   let members = 0;
@@ -128,6 +133,8 @@ export default async function ControlUsageBillingPage({ searchParams }: { search
 
       {returnedFromCheckout && <p role="status" className="mt-6 rounded-xl border border-white/8 p-4 text-sm leading-6 text-zinc-400">Returned from checkout. The URL does not confirm payment or grant access. Review the authoritative subscription and usage records below; verified billing events may still be processing.</p>}
 
+      {checkoutCancelled && <p role="status" className="mt-6 rounded-xl border border-white/8 p-4 text-sm leading-6 text-zinc-400">Checkout was cancelled. No payment was taken and no credits were added.</p>}
+
       {anyUnavailable && <div role="alert" className="mt-8 border-y border-white/8 py-5 text-sm text-zinc-400">Some authoritative billing or usage records are unavailable. Missing values are not estimated.</div>}
 
       <SectionTabs label="Usage and billing" items={[
@@ -154,12 +161,13 @@ export default async function ControlUsageBillingPage({ searchParams }: { search
             <div><dt className="text-xs text-zinc-500">Gateway calls</dt><dd className="mt-2 text-2xl tabular-nums">{unavailable ? "Unavailable" : usage.calls}</dd>{!unavailable && <dd className="mt-1 text-[11px] text-zinc-600">{usage.pendingCalls} awaiting cost settlement</dd>}</div></dl>
 {showWorkspaceBudget && <WorkspaceAIUsageBudgetPanel key={organizationId} organizationId={organizationId} />}
 {!isolated && automaticTopUpSetupPublishableKey() && isTenantAdmin(context.roles) && <div className="mt-5"><a className="text-sm text-zinc-200 underline underline-offset-4" href={automaticTopUpSetupPath}>Automatic top-up test setup</a></div>}
+<CreditPacks organizationId={organizationId} canManage={canManage} open={creditSalesOpen} />
 {usageSection}{transactionSection}</> },
         { id:"usage", label:"Usage", content:<>{usageSection}<UsageRecords/>{transactionSection}</> },
         { id:"invoices", label:"Invoices", content:<section className="rounded-xl border border-white/8 bg-[#171717] p-6"><h2 className="text-base font-medium">Invoices & payment details</h2><p className="mb-5 mt-3 max-w-2xl text-sm leading-6 text-zinc-400">Review verified provider invoices. Manage payment methods and subscription details in the secure billing portal.</p><InvoicePanel canRead={context.roles.some(role=>role==="owner"||role==="admin")}/><div className="mt-7 border-t border-white/10 pt-5"><h3 className="mb-3 text-sm font-medium">Secure billing portal</h3></div>{planAvailable ? <AccountBillingPanel planLabel={publicPlan.name} status={billing.status} billingEnabled={isSelfServiceBillingEnabled() || Boolean(billing.publicPlanId)} canManage={canManage} hasStripeCustomer={Boolean(billing.stripeCustomerId)}/> : <p role="status" className="text-sm text-zinc-400">Billing records are unavailable. Refresh to verify your workspace before opening invoices.</p>}{planAvailable && !billing.stripeCustomerId && <p className="mt-4 text-xs text-zinc-400">No billing customer is linked to this workspace. A workspace owner can review plans; no payment method or invoice is inferred.</p>}</section> },
       ]}/>
 
-      <div className="mt-8 border-y border-white/8 py-5 text-xs leading-5 text-zinc-500">AI credit top-ups are currently unavailable. Subscription billing is managed separately.<details className="mt-2"><summary className="cursor-pointer text-zinc-300">Billing service details</summary><p className="mt-2">Stripe mode: {stripe.mode}. AI credit checkout remains locked until one-time payment fulfillment, refunds, and replay handling are verified.</p></details></div>
+      <div className="mt-8 border-y border-white/8 py-5 text-xs leading-5 text-zinc-500">{creditSalesOpen ? "AI credits are bought once through Stripe Checkout and added after Stripe confirms the payment." : "AI credit purchases are not open yet."} Subscription billing is managed separately.<details className="mt-2"><summary className="cursor-pointer text-zinc-300">Billing service details</summary><p className="mt-2">Stripe mode: {stripe.mode}. Credit checkout: {creditMode ?? "closed"}.</p></details></div>
     </div>
   );
 }

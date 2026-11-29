@@ -80,6 +80,20 @@ function resolveStripeMode(): StripeStatus["mode"] {
   return "invalid";
 }
 
+/**
+ * Which Stripe mode prepaid AI credit checkout may use, or null when it is closed.
+ * Test mode needs AXIOM_STRIPE_MODE=test with an sk_test_ key. Live card payments need
+ * AXIOM_STRIPE_MODE=live with an sk_live_ key, AXIOM_LIVE_BILLING_APPROVED=true and the
+ * separate AXIOM_LIVE_AI_CREDITS_APPROVED=true switch, so live credit sales start only when
+ * the owner turns them on.
+ */
+export function creditCheckoutMode(): "test" | "live" | null {
+  const mode = resolveStripeMode();
+  if (mode === "test") return "test";
+  if (mode === "live" && process.env.AXIOM_LIVE_BILLING_APPROVED === "true" && process.env.AXIOM_LIVE_AI_CREDITS_APPROVED === "true") return "live";
+  return null;
+}
+
 function checkoutModeFailure(): string | null {
   const mode = resolveStripeMode();
   if (mode === "invalid") return "Stripe mode and secret key do not match a declared test or live configuration.";
@@ -209,7 +223,7 @@ export type AddOnCheckoutResult =
   | { ok: true; url: string; sessionId: string }
   | { ok: false; outcome: "not_dispatched" | "unknown"; reason: string };
 
-async function testCreditStripe() {
+async function creditStripe() {
   const {default: Stripe} = await import("stripe");
   return new Stripe(process.env.STRIPE_SECRET_KEY!.trim(), {
     apiVersion: "2024-06-20" as import("stripe").Stripe.LatestApiVersion,
@@ -230,12 +244,12 @@ function hostedCreditCheckoutUrl(value: string | null): string | null {
 }
 
 type AddOnCheckoutBinding = Pick<CreateAddOnCheckoutInput, "purchaseId" | "organizationId" | "sku" | "priceCents">;
-const testCheckoutSessionId = /^cs_test_[A-Za-z0-9_]+$/;
+const creditSessionId = (mode: "test" | "live") => (mode === "live" ? /^cs_live_[A-Za-z0-9_]+$/ : /^cs_test_[A-Za-z0-9_]+$/);
 
-function boundCreditCheckoutUrl(session: import("stripe").Stripe.Checkout.Session, input: AddOnCheckoutBinding): string | null {
+function boundCreditCheckoutUrl(session: import("stripe").Stripe.Checkout.Session, input: AddOnCheckoutBinding, mode: "test" | "live"): string | null {
   const metadata = session.metadata;
-  if (typeof session.id !== "string" || !testCheckoutSessionId.test(session.id)
-    || session.livemode !== false || session.mode !== "payment"
+  if (typeof session.id !== "string" || !creditSessionId(mode).test(session.id)
+    || session.livemode !== (mode === "live") || session.mode !== "payment"
     || session.status !== "open" || session.payment_status !== "unpaid"
     || !Number.isSafeInteger(session.expires_at) || session.expires_at * 1000 <= Date.now()
     || session.currency !== "usd" || session.amount_total !== input.priceCents
@@ -247,27 +261,29 @@ function boundCreditCheckoutUrl(session: import("stripe").Stripe.Checkout.Sessio
 
 /** Read only the original saved session. The signed webhook owns fulfillment. */
 export async function recoverAddOnCheckoutSession(input: AddOnCheckoutBinding & {sessionId: string}): Promise<string | null> {
-  if (resolveStripeMode() !== "test" || !testCheckoutSessionId.test(input.sessionId)) return null;
+  const mode = creditCheckoutMode();
+  if (!mode || !creditSessionId(mode).test(input.sessionId)) return null;
   try {
-    const stripe = await testCreditStripe();
+    const stripe = await creditStripe();
     const session = await stripe.checkout.sessions.retrieve(input.sessionId);
-    return session.id === input.sessionId ? boundCreditCheckoutUrl(session, input) : null;
+    return session.id === input.sessionId ? boundCreditCheckoutUrl(session, input, mode) : null;
   } catch {
     return null;
   }
 }
 
 export async function createAddOnCheckoutSession(input: CreateAddOnCheckoutInput): Promise<AddOnCheckoutResult> {
-  if (resolveStripeMode() !== "test") {
-    return { ok: false, outcome: "not_dispatched", reason: "AI credit checkout requires AXIOM_STRIPE_MODE=test with an sk_test_ key." };
+  const mode = creditCheckoutMode();
+  if (!mode) {
+    return { ok: false, outcome: "not_dispatched", reason: "AI credit checkout is closed: it needs Stripe test mode, or live mode with AXIOM_LIVE_BILLING_APPROVED and AXIOM_LIVE_AI_CREDITS_APPROVED set to true." };
   }
   if (!Number.isSafeInteger(input.priceCents) || input.priceCents < 50) {
     return { ok: false, outcome: "not_dispatched", reason: "The add-on price is invalid." };
   }
 
-  let stripe: Awaited<ReturnType<typeof testCreditStripe>>;
+  let stripe: Awaited<ReturnType<typeof creditStripe>>;
   try {
-    stripe = await testCreditStripe();
+    stripe = await creditStripe();
   } catch {
     return { ok: false, outcome: "not_dispatched", reason: "Stripe SDK unavailable." };
   }
@@ -296,9 +312,9 @@ export async function createAddOnCheckoutSession(input: CreateAddOnCheckoutInput
       metadata,
       payment_intent_data: { metadata },
     }, { idempotencyKey: input.idempotencyKey });
-    const url = boundCreditCheckoutUrl(session, input);
+    const url = boundCreditCheckoutUrl(session, input, mode);
     if (!url) {
-      return { ok: false, outcome: "unknown", reason: "Stripe did not return a verified test checkout URL." };
+      return { ok: false, outcome: "unknown", reason: "Stripe did not return a verified checkout URL." };
     }
     return { ok: true, url, sessionId: session.id };
   } catch (err) {

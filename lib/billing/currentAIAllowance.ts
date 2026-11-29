@@ -8,6 +8,7 @@ import "server-only";
 import type { PrismaClient } from "@/lib/prismaClient";
 import { planForStripeTier } from "./planRegistry";
 import { applyAddOnsToEntitlements } from "./applyAddOnsToEntitlements";
+import { readSpentPermanentCredits } from "./prepaidConsumption";
 
 export type CurrentAIAllowance =
   | { available: false }
@@ -54,9 +55,12 @@ export async function readCurrentAIAllowance(repo: Pick<PrismaClient, "$transact
       const effective = applyAddOnsToEntitlements(plan, purchases);
       const usedCents = used ?? 0, heldCents = held ?? 0;
       if (!cents(effective.includedAICreditsCents) || !cents(effective.appliedAICreditsCents) || !cents(usedCents + heldCents)) return { available: false };
-      return { available: true, baseCents: plan.entitlements.includedAICreditsCents, addOnCents: effective.appliedAICreditsCents,
-        poolCents: effective.includedAICreditsCents, usedCents, heldCents,
-        includedRemainingCents: Math.max(0, effective.includedAICreditsCents - usedCents - heldCents), overagePolicy: "hard_stop" };
+      // Prepaid credits already spent in earlier months are no longer in the pool.
+      const spent = await readSpentPermanentCredits(tx as never, organizationId, decisionNow, plan.entitlements.includedAICreditsCents, purchases);
+      const addOnCents = Math.max(0, effective.appliedAICreditsCents - spent), poolCents = Math.max(0, effective.includedAICreditsCents - spent);
+      return { available: true, baseCents: plan.entitlements.includedAICreditsCents, addOnCents,
+        poolCents, usedCents, heldCents,
+        includedRemainingCents: Math.max(0, poolCents - usedCents - heldCents), overagePolicy: "hard_stop" };
     }, { isolationLevel: "RepeatableRead" });
   } catch { return { available: false }; }
 }

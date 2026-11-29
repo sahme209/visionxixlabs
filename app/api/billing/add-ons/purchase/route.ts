@@ -6,7 +6,7 @@ import { isSameOriginRequest } from "@/lib/auth/requestOrigin";
 import { prisma } from "@/lib/db";
 import { findAddOn, isOfferedAddOn } from "@/lib/billing/addOnCatalog";
 import { isAllowedTopUpCents } from "@/lib/billing/aiRateCard";
-import { createAddOnCheckoutSession, recoverAddOnCheckoutSession } from "@/lib/billing/stripeHelper";
+import { createAddOnCheckoutSession, creditCheckoutMode, recoverAddOnCheckoutSession } from "@/lib/billing/stripeHelper";
 import { isSelfServiceBillingEnabled } from "@/lib/billing/publicPlanCatalog";
 import { resolveCorrelationId } from "@/lib/api";
 
@@ -26,7 +26,11 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ ok: false, error: "workspace_owner_required" }, { status: 403 });
   }
   if (!isSelfServiceBillingEnabled()) {
-    return NextResponse.json({ ok: false, error: "billing_disabled" }, { status: 503 });
+    return NextResponse.json({ ok: false, error: "billing_disabled", message: "Credit purchases are not open yet." }, { status: 503 });
+  }
+  if (!creditCheckoutMode()) {
+    // Refuse before recording a purchase, so a closed checkout never leaves a failed row behind.
+    return NextResponse.json({ ok: false, error: "credit_sales_closed", message: "Credit purchases are not open yet." }, { status: 503 });
   }
   if (!context.email) {
     return NextResponse.json({ ok: false, error: "billing_email_required" }, { status: 400 });

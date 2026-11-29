@@ -120,6 +120,8 @@ it.each([undefined, "success", ["canceled"]])("ignores unrecognized checkout ret
 
 it.each([true, false])("keeps prepaid-credit purchase copy consistent with the existing checkout gate (%s)", async enabled => {
   vi.stubEnv("AXIOM_SELF_SERVICE_BILLING_ENABLED", String(enabled));
+  vi.stubEnv("AXIOM_STRIPE_MODE", "test");
+  vi.stubEnv("STRIPE_SECRET_KEY", "sk_test_fixture");
   render(await PlansPage({}));
   if (enabled) {
     expect(screen.getByRole("link", {name: "Buy prepaid credits"}).getAttribute("href")).toBe("/auth/signin?callbackUrl=%2Fcontrol%2Fusage-billing");
@@ -130,6 +132,16 @@ it.each([true, false])("keeps prepaid-credit purchase copy consistent with the e
   }
   expect(screen.queryByRole("button", {name: "Choose Pro"})).toBeNull();
   expect(io.fetch).not.toHaveBeenCalled();
+});
+
+it("keeps the buy link hidden while live credit sales are not switched on", async () => {
+  vi.stubEnv("AXIOM_SELF_SERVICE_BILLING_ENABLED", "true");
+  vi.stubEnv("AXIOM_STRIPE_MODE", "live");
+  vi.stubEnv("STRIPE_SECRET_KEY", "sk_live_fixture");
+  vi.stubEnv("AXIOM_LIVE_BILLING_APPROVED", "true");
+  render(await PlansPage({}));
+  expect(screen.queryByRole("link", {name: "Buy prepaid credits"})).toBeNull();
+  expect(screen.getByText(/Credit purchases are not open yet/)).toBeTruthy();
 });
 
 it("routes every signed-out preview plan to sign-in while checkout is disabled", () => {

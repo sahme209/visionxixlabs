@@ -20,7 +20,7 @@ import { automaticTopUpPurpose, recordAutomaticTopUpTestRefund, type AutomaticTo
  */
 
 import { NextResponse, type NextRequest } from "next/server";
-import { verifyWebhookSignature, isStripeWebhookConfigured } from "@/lib/billing/stripeHelper";
+import { verifyWebhookSignature, isStripeWebhookConfigured, creditCheckoutMode } from "@/lib/billing/stripeHelper";
 import { reconcileSubscriptionEvent } from "@/lib/billing/reconcileSubscriptionEvent";
 import {
   isPaidPublicPlanId,
@@ -131,13 +131,15 @@ export async function POST(req: NextRequest) {
   }
 
   if (taggedCreditEvent) {
-    if (event.livemode !== false || !event.id || !/^evt_[A-Za-z0-9_]{1,180}$/.test(event.id) || !obj?.id) {
+    // Credit events must come from the Stripe mode credit checkout is open in (live only after the owner's switch).
+    const expectLive = creditCheckoutMode() === "live";
+    if (event.livemode !== expectLive || !event.id || !/^evt_[A-Za-z0-9_]{1,180}$/.test(event.id) || !obj?.id) {
       return NextResponse.json({ok:false,error:{code:"stripe.credit_event_invalid"}},{status:400});
     }
     if (usesPublicPolicy) {
       try {
         const identity = configuredPublicBillingIdentity();
-        if (identity.livemode || event.account != null && event.account !== identity.accountId ||
+        if (identity.livemode !== expectLive || event.account != null && event.account !== identity.accountId ||
             event.api_version !== configuredPublicWebhookApiVersion()) {
           return NextResponse.json({ok:false,error:{code:"stripe.credit_event_invalid"}},{status:400});
         }

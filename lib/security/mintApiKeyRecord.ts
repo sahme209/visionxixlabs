@@ -31,6 +31,8 @@ export interface MintInput {
   createdBy: string;
   /** Optional expiry timestamp; null for no expiry. */
   expiresAt?: Date | null;
+  /** Normalized CIDR ranges the key may authenticate from; empty or omitted = any address. */
+  allowedCidrs?: readonly string[];
   /** Correlation id for the audit trail. */
   correlationId: string;
 }
@@ -60,6 +62,7 @@ export async function mintApiKeyRecord(input: MintInput): Promise<MintResult> {
       scopes: scopes as unknown as object,
       createdBy: input.createdBy,
       expiresAt: input.expiresAt ?? null,
+      allowedCidrs: [...(input.allowedCidrs ?? [])],
     },
     select: { id: true },
   });
@@ -80,6 +83,7 @@ export async function mintApiKeyRecord(input: MintInput): Promise<MintResult> {
         scopes,
         createdBy: input.createdBy,
         expiresAt: input.expiresAt ?? null,
+        allowedCidrs: [...(input.allowedCidrs ?? [])],
       },
     });
   } catch { /* best-effort */ }

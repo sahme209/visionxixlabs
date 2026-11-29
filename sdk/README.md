@@ -316,7 +316,7 @@ Every subcommand supports `--json` for piping into `jq`.
 | `POST /api/v1/checks/results`     | `checks:report`       | `reportCheckResult()` |
 | `POST /api/v1/environments/freeze` | `freeze:start`       | `freezeDeployments()` / `freeze_deployments()` / `FreezeDeployments(ctx)` |
 | `GET  /api/v1/audit/events`       | `audit:read`          | SIEM polling: oldest first, `cursor`/`nextCursor`, `since`, `limit` ≤ 1000; `Accept: application/x-ndjson` for NDJSON |
-| `GET  /api/v1/insights/delivery`  | `pipeline:read`       | Delivery metrics per repository for BI tools: `windowDays` 7–90 (default 30); `format=csv` or `Accept: text/csv` for CSV. Lead time from commit is not recorded and is reported as `not_recorded` |
+| `GET  /api/v1/insights/delivery`  | `pipeline:read`       | Delivery metrics per repository for BI tools: `windowDays` 7–90 (default 30); `format=csv` or `Accept: text/csv` for CSV. Each repository has `medianLeadTimeSeconds` (commit to successful deployment) and `leadTimeSamples`; lead time counts only runs where V19 recorded the timestamp of the exact deployed commit, so older runs and unbound runs are left out (`leadTime: "exact_commit_only"`) |
 | `GET  /api/v1/compliance/change-report` | `audit:read` | Change-management report for GRC tools: every recorded deployment in `from`–`to` (YYYY-MM-DD, ≤ 366 days) with branch policy, review evidence, blocking checks, emergency bypass, outcome and exceptions; SHA-256 `digest`. `format=csv` for CSV |
 | `GET  /api/v1/policy`             | `policy:propose`      | `getPolicy()` / `get_policy()` / `GetPolicy(ctx)` |
 | `POST /api/v1/policy/requests`    | `policy:propose`      | `proposePolicy()` / `propose_policy()` / `ProposePolicy(ctx)` / `proposePolicy(document:)`; a different admin approves before it applies |
@@ -388,7 +388,8 @@ Response:
 Every SDK raises a typed error on non-2xx responses with:
 - the HTTP status
 - the closed-union `error` code (e.g. `quota_exhausted`, `missing_scope`,
-  `unknown_token`, `parse_failed`)
+  `unknown_token`, `ip_not_allowed` (403: the key has an IP allowlist and the
+  request came from outside it), `parse_failed`)
 - the optional `retry_after_seconds` (from the `Retry-After` header on
   429s — back off until the next monthly reset)
 

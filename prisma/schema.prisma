@@ -2557,6 +2557,8 @@ model ApiKey {
   useCount         Int       @default(0)
   /// When set, key auto-expires at this timestamp.
   expiresAt        DateTime?
+  /// Source IP ranges (CIDR) the key may authenticate from. Empty = any address.
+  allowedCidrs     String[]  @default([])
   /// When set, key is revoked and won't authenticate.
   revokedAt        DateTime?
   /// Revocation reason for the audit trail.
@@ -3176,6 +3178,9 @@ model DeploymentExecution {
   sourceKind         String?
   /// Commit resolved from sourceRef immediately before dispatch.
   sourceCommitSha    String?
+  /// That commit's timestamp, recorded only when the observed run built exactly
+  /// sourceCommitSha (DORA lead time). Null when unrecorded.
+  sourceCommittedAt  DateTime?
   /// Soft reference to the enforced BranchEnvironmentPolicy, when present.
   branchPolicyId     String?
   /// Soft reference to the prior-environment DeploymentExecution this one

@@ -60,6 +60,10 @@ function ScopedPurchaseButton({ sku, organizationId, label = "Buy" }: Props) {
         const finalized = json.error === "purchase_already_finalized" && ["paid", "failed", "expired", "refunded", "partially_refunded"].includes(json.purchaseStatus ?? "");
         setState({ kind: "error", finalized, purchaseId: json.purchaseId, message: finalized
           ? "This purchase is already finalized. You can explicitly start a separate purchase."
+          : json.error === "workspace_owner_required"
+            ? "Only workspace owners and admins can buy credits."
+          : json.error === "billing_disabled" || json.error === "credit_sales_closed"
+            ? "Credit purchases are not open yet."
           : json.error === "checkout_reconciliation_required"
             ? "This purchase needs reconciliation. Contact support before starting another purchase."
             : json.message ?? "Checkout could not be confirmed. Keep this purchase reference and contact support before starting another purchase." });
