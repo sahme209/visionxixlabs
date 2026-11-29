@@ -12,6 +12,7 @@ import { summarizeFreezeHistory } from "@/lib/releaseops/freezeHistory";
 import { DailyOutcomeBars } from "@/components/cockpit/DailyOutcomeBars";
 import { summarizeAiCostByTask } from "@/lib/billing/aiCostByTask";
 import { summarizeAgentActivity } from "@/lib/agentGateway/agentActivitySummary";
+import { readDeliveryByRepository } from "@/lib/releaseops/deliveryByRepositoryRead";
 
 const usd = (cents: number) => `$${(cents / 100).toFixed(2)}`;
 export const dynamic = "force-dynamic";
@@ -84,6 +85,8 @@ export default async function InsightsPage() {
     const results = commits.length ? await prisma.deploymentCheckResult.findMany({ where: { organizationId, releaseRef: { in: commits.slice(0, 1000) } }, take: 5000, select: { checkKey: true, releaseRef: true, status: true } }) : [];
     return checkEvidenceCoverage(shas.map((r) => r.sourceCommitSha), blocking.map((b) => b.key), results);
   })().catch(() => null);
+  // Delivery per repository; optional, so a read failure hides only this section.
+  const byRepo = await readDeliveryByRepository(organizationId, OUTCOME_WINDOW_DAYS, now).catch(() => null);
   const perWeek = outcome ? (outcome.recorded / (OUTCOME_WINDOW_DAYS / 7)).toFixed(1) : null;
   const change = outcome && typeof outcome.previousRecorded === "number" && outcome.previousRecorded > 0 ? Math.round(((outcome.recorded - outcome.previousRecorded) / outcome.previousRecorded) * 100) : null;
   return (
@@ -105,6 +108,30 @@ export default async function InsightsPage() {
           {outcome.truncated && <p className="mt-2 text-xs text-zinc-400">Only the latest {OUTCOME_ROW_LIMIT.toLocaleString()} runs are counted.</p>}
         </>}
       </section>
+
+      {byRepo && byRepo.repositories.length > 0 && (
+        <section aria-labelledby="insights-by-repo" className="mt-10">
+          <div className="flex flex-wrap items-baseline justify-between gap-3">
+            <h2 id="insights-by-repo" className="text-base font-medium">By repository · last {OUTCOME_WINDOW_DAYS} days</h2>
+            <a href={`/api/control/insights/delivery.csv?windowDays=${OUTCOME_WINDOW_DAYS}`} className="text-xs text-zinc-300 underline underline-offset-4 hover:text-white">Download CSV</a>
+          </div>
+          <div className="mt-3 overflow-x-auto rounded-xl border border-white/8">
+            <table className="w-full text-left text-[13px]">
+              <thead className="text-zinc-400"><tr><th scope="col" className="px-3 py-2 font-medium">Repository</th><th scope="col" className="px-3 py-2 font-medium">Runs</th><th scope="col" className="px-3 py-2 font-medium">Per week</th><th scope="col" className="px-3 py-2 font-medium">Failed</th><th scope="col" className="px-3 py-2 font-medium">Median run</th><th scope="col" className="px-3 py-2 font-medium">Rollbacks</th></tr></thead>
+              <tbody>{byRepo.repositories.slice(0, 25).map((r) => (
+                <tr key={r.repository} className="border-t border-white/6">
+                  <td className="px-3 py-2 text-zinc-100">{r.repository}</td>
+                  <td className="px-3 py-2 tabular-nums">{r.deployments}</td>
+                  <td className="px-3 py-2 tabular-nums">{r.perWeek}</td>
+                  <td className="px-3 py-2 tabular-nums">{r.failureRatePercent === null ? "—" : `${r.failureRatePercent}%`}</td>
+                  <td className="px-3 py-2 tabular-nums">{r.medianSeconds === null ? "—" : r.medianSeconds >= 120 ? `${Math.round(r.medianSeconds / 60)} min` : `${r.medianSeconds} s`}</td>
+                  <td className="px-3 py-2 tabular-nums">{r.rollbacks}</td>
+                </tr>))}</tbody>
+            </table>
+          </div>
+          <p className="mt-2 text-xs text-zinc-400">{byRepo.repositories.length > 25 ? `Top 25 of ${byRepo.repositories.length} repositories; the CSV has all of them. ` : ""}Failed is the share of finished runs that failed. Also available to BI tools at <code>/api/v1/insights/delivery</code> with a pipeline:read key.</p>
+        </section>
+      )}
 
       <section aria-labelledby="insights-recovery" className="mt-10">
         <h2 id="insights-recovery" className="text-base font-medium">Recovery · incidents reported in the last {INCIDENT_WINDOW_DAYS} days</h2>

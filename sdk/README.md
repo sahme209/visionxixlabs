@@ -308,6 +308,7 @@ Every subcommand supports `--json` for piping into `jq`.
 | `POST /api/v1/checks/results`     | `checks:report`       | `reportCheckResult()` |
 | `POST /api/v1/environments/freeze` | `freeze:start`       | `freezeDeployments()` / `freeze_deployments()` / `FreezeDeployments(ctx)` |
 | `GET  /api/v1/audit/events`       | `audit:read`          | SIEM polling: oldest first, `cursor`/`nextCursor`, `since`, `limit` ≤ 1000; `Accept: application/x-ndjson` for NDJSON |
+| `GET  /api/v1/insights/delivery`  | `pipeline:read`       | Delivery metrics per repository for BI tools: `windowDays` 7–90 (default 30); `format=csv` or `Accept: text/csv` for CSV. Lead time from commit is not recorded and is reported as `not_recorded` |
 | `GET  /api/v1/policy`             | `policy:propose`      | `getPolicy()` / `get_policy()` / `GetPolicy(ctx)` |
 | `POST /api/v1/policy/requests`    | `policy:propose`      | `proposePolicy()` / `propose_policy()` / `ProposePolicy(ctx)` / `proposePolicy(document:)`; a different admin approves before it applies |
 | `GET  /api/v1/policy/requests/{id}` | `policy:propose`    | `getPolicyRequest()` / `get_policy_request()` / `GetPolicyRequest(ctx)` / `policyRequest(id:)` |
