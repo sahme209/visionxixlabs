@@ -1,4 +1,5 @@
 import { PipeFlow } from "@/components/marketing/pipeKit/PipeFlow";
+import { SERVICE_PRICE_LIST, SERVICE_PRICING } from "@/lib/billing/servicePricing";
 import { creditCheckoutMode } from "@/lib/billing/stripeHelper";
 import { PREPAID_FLOW_STAGES } from "@/lib/marketing/prepaidFlowModel";
 import { ownedPlansBinding, ownedPlansIntentState } from "@/lib/billing/ownedCheckoutBridge/http";
@@ -18,7 +19,7 @@ export const metadata: Metadata = {
   title: "Get started with V19",
   alternates: { canonical: "/plans" },
   description:
-    "V19 is free to explore. Optional prepaid AI credits are the only paid part: exact per-model rates, the cost shown before each action, and never a charge beyond what you prepaid.",
+    "V19 is free to explore with unlimited users. You pay from a prepaid balance: for AI as you use it, and from 1 July 2027 for production services above your free ones. Exact rates, the cost shown before each AI action, and never a charge beyond what you prepaid.",
 };
 
 const usd = (cents: number) => `$${(cents / 100).toFixed(2)}`;
@@ -70,7 +71,7 @@ export default async function PlansPage({ searchParams }: { searchParams?: Promi
             Free to explore.<br /><span className="text-zinc-400">Prepay only for the AI you use.</span>
           </h1>
           <p className="max-w-xl text-base leading-7 text-zinc-400">
-            Approvals, audit history and recovery are part of V19 for every workspace. AI usage is the only paid part. It is prepaid, its cost is shown before each action, and you are never charged more than you prepaid.
+            Approvals, audit history and recovery are part of V19 for every workspace, with unlimited users. You pay only from a prepaid balance: for AI as you use it, and from 1 July 2027 for production services above your free ones. No seats, no contract, and you are never charged more than you prepaid.
           </p>
         </div>
       </section>
@@ -91,7 +92,7 @@ export default async function PlansPage({ searchParams }: { searchParams?: Promi
 
         <article className="flex flex-col rounded-xl border border-white/15 bg-brand-ink-card p-6">
           <p className="text-[11px] uppercase tracking-[0.16em] text-zinc-400">AI usage</p>
-          <h2 className="mt-2 text-xl font-medium tracking-[-0.03em] text-zinc-100">Prepaid credits, the only paid part</h2>
+          <h2 className="mt-2 text-xl font-medium tracking-[-0.03em] text-zinc-100">Prepaid credits, no seats</h2>
           <figure className="mt-5 rounded-lg border border-white/8 bg-black/30 p-4" aria-label="Example credit meter">
             <figcaption className="text-[11px] uppercase tracking-[0.14em] text-zinc-400">Example credit meter</figcaption>
             <div className="mt-3 flex items-baseline justify-between text-sm text-zinc-300"><span>Prepaid balance</span><span className="tabular-nums text-zinc-100">{usd(AI_RATE_CARD.minimumTopUpCents)}</span></div>
@@ -123,6 +124,18 @@ export default async function PlansPage({ searchParams }: { searchParams?: Promi
             <Link href="/contact" className="flex min-h-11 items-center justify-center rounded-lg border border-white/15 px-5 text-sm font-medium text-zinc-200 transition hover:bg-white/4">Talk to us</Link>
           </div>
         </article>
+      </section>
+
+      <section id="services" aria-labelledby="services-heading" className="mx-auto max-w-[1280px] px-5 pb-12 sm:px-8 lg:px-10 lg:pb-16">
+        <p className="text-[11px] font-medium uppercase tracking-[0.16em] text-zinc-400">Production services</p>
+        <h2 id="services-heading" className="mt-3 text-2xl font-medium tracking-[-0.035em] text-zinc-100 sm:text-3xl">Priced per production service, not per person</h2>
+        <p className="mt-3 max-w-2xl text-sm leading-6 text-zinc-400">A production service is a repository V19 deploys to a production environment in a month. Charging starts 1 July 2027; until then every service is free. Companies that sign up before then keep {SERVICE_PRICING.earlySignupFreeServices} services free for life.</p>
+        <div className="mt-6 overflow-x-auto rounded-xl border border-white/9">
+          <table className="w-full text-left text-sm">
+            <thead className="text-zinc-400"><tr><th scope="col" className="px-4 py-3 font-medium">What</th><th scope="col" className="px-4 py-3 font-medium">Price</th></tr></thead>
+            <tbody>{SERVICE_PRICE_LIST.map((row) => <tr key={row.what} className="border-t border-white/7"><td className="px-4 py-3 text-zinc-200">{row.what}</td><td className="px-4 py-3 text-zinc-300">{row.price}</td></tr>)}</tbody>
+          </table>
+        </div>
       </section>
 
       <section id="ai-rates" aria-labelledby="ai-rates-heading" className="border-y border-white/[0.07] px-5 py-12 sm:px-8 lg:px-10 lg:py-16">

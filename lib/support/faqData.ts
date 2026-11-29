@@ -118,7 +118,7 @@ export const FAQ_GROUPS: ReadonlyArray<{ title: string; items: ReadonlyArray<{ q
     items: [
       {
         q: "How is V19 priced?",
-        a: "V19 is free to explore. Optional prepaid AI credits are the only paid part: exact per-model rates, the cost shown before each action, and never a charge beyond what you prepaid. Owners and admins buy packs under Control → Usage & billing; credits never expire. See /plans for the rate card.",
+        a: "V19 is free to explore with unlimited users and no seats. You pay from a prepaid balance for AI and, from 1 July 2027, for production services above your free ones ($15 a month each above 10, 25 free for early sign-ups). For AI: exact per-model rates, the cost shown before each action, and never a charge beyond what you prepaid. Owners and admins buy packs under Control → Usage & billing; credits never expire. See /plans for the rate card.",
       },
       {
         q: "Can I review the product before paying?",

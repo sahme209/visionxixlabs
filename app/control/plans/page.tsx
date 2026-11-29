@@ -30,7 +30,7 @@ export default async function CockpitPlansPage({searchParams}: {searchParams?: P
   return (
     <div>
       <h1 className="text-2xl font-medium tracking-tight">Plan and credits</h1>
-      <p className="mt-3 max-w-2xl text-sm leading-6 text-zinc-400">V19 is free to explore. Approvals, audit history and recovery are included for every workspace. AI usage is the only paid part: it is prepaid, its cost is shown before each action, and you are never charged more than you prepaid.</p>
+      <p className="mt-3 max-w-2xl text-sm leading-6 text-zinc-400">V19 is free to explore. Approvals, audit history and recovery are included for every workspace. AI usage is paid from a prepaid balance: its cost is shown before each action, and you are never charged more than you prepaid. From 1 July 2027, production services above your free ones are paid the same way; see the plans page for prices.</p>
       <section aria-label="How V19 is offered" className="mt-8 grid gap-4 lg:grid-cols-3">
         <article className="flex flex-col rounded-xl border border-white/15 bg-[#111111] p-5">
           <p className="text-[11px] uppercase tracking-[0.16em] text-zinc-400">Your workspace</p>

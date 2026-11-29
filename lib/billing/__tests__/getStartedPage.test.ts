@@ -18,7 +18,7 @@ async function renderPage() {
 describe("Get started page (/plans)", () => {
   it("presents the three parts with honest calls to action", async () => {
     await renderPage();
-    for (const heading of ["Free to explore", "Prepaid credits, the only paid part", "Scoped evaluation"]) {
+    for (const heading of ["Free to explore", "Prepaid credits, no seats", "Scoped evaluation", "Priced per production service, not per person"]) {
       expect(screen.getByRole("heading", { name: heading })).toBeTruthy();
     }
     expect(screen.getByRole("link", { name: "Create workspace" })).toBeTruthy();
