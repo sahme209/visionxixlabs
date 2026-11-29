@@ -1,0 +1,160 @@
+{
+  "glibc": "glibc 2.34",
+  "governanceEnabled": false,
+  "image": "amazonlinux:2023.12.20261117.0@sha256:9cf762f5099b606bcd851391317af7cd75b11363c4816ebcb5e91292dd5736a7",
+  "kernel": "7.0.0-1018-aws",
+  "node": {
+    "bytes": 32039312,
+    "sha256": "48cc0e21e048790e54c0cf5749c2725005313d652651c40b7a21feb9697aaf75",
+    "url": "https://nodejs.org/dist/v24.22.2/node-v24.22.2-linux-x64.tar.xz",
+    "version": "v24.22.2"
+  },
+  "osRelease": {
+    "id": "amzn",
+    "prettyName": "Amazon Linux 2023.12.20261117",
+    "versionId": "2023"
+  },
+  "phase": "toolchain",
+  "python": "3.11.18",
+  "releasever": {
+    "expected": "2023.12.20261117",
+    "matches": false,
+    "observed": null
+  },
+  "rpmPackages": {
+    "acl": {
+      "package": "acl",
+      "version": "2.4.0-1.amzn2023.0.1.x86_64"
+    },
+    "binutils": {
+      "package": "binutils",
+      "version": "2.41-50.amzn2023.0.5.x86_64"
+    },
+    "coreutils": {
+      "package": "coreutils",
+      "version": "8.32-30.amzn2023.0.5.x86_64"
+    },
+    "findutils": {
+      "package": "findutils",
+      "version": "4.8.0-2.amzn2023.0.2.x86_64"
+    },
+    "gcc": {
+      "package": "gcc",
+      "version": "11.5.0-5.amzn2023.0.5.x86_64"
+    },
+    "git": {
+      "package": "git",
+      "version": "2.50.1-1.amzn2023.0.2.x86_64"
+    },
+    "glibc-devel": {
+      "package": "glibc-devel",
+      "version": "2.34-231.amzn2023.0.6.x86_64"
+    },
+    "kernel-headers": {
+      "package": "kernel-headers",
+      "version": "6.1.190-237.442.amzn2023.x86_64"
+    },
+    "libstdc++": {
+      "package": "libstdc++",
+      "version": "14.2.1-7.amzn2023.0.2.x86_64"
+    },
+    "python3.11": {
+      "package": "python3.11",
+      "version": "3.11.18-1.amzn2023.0.1.x86_64"
+    },
+    "tar": {
+      "package": "tar",
+      "version": "1.34-1.amzn2023.0.4.x86_64"
+    },
+    "util-linux": {
+      "package": "util-linux",
+      "version": "2.37.4-1.amzn2023.0.7.x86_64"
+    },
+    "xz": {
+      "package": "xz",
+      "version": "5.2.5-9.amzn2023.0.2.x86_64"
+    }
+  },
+  "rust": {
+    "cargo": {
+      "commit": "5f94df478",
+      "date": "2026-08-27",
+      "release": "1.99.1"
+    },
+    "rustc": {
+      "commit": "58cf8f9c35b355199727627d07ae34a4e2846d67",
+      "host": "x86_64-unknown-linux-gnu",
+      "llvm": "23.1.1",
+      "release": "1.99.1"
+    }
+  },
+  "rustupInit": {
+    "bytes": 21347088,
+    "sha256": "b1c8cb14e30889e7e2999e6b69e62d9e9b9ffc0f4df8180564d306d9680e6c55",
+    "url": "https://static.rust-lang.org/rustup/archive/1.29.3/x86_64-unknown-linux-gnu/rustup-init",
+    "version": "1.29.3"
+  },
+  "standardLibrary": {
+    "core": {
+      "matchesUbuntuPassingBatchBytes": true,
+      "sha256": "b346ce2305e13b1a5ec9ab6e093028caee38227c540cdaf78d7b253f59ae5913"
+    },
+    "std": {
+      "matchesUbuntuPassingBatchBytes": true,
+      "sha256": "ea104615e69d068c8a12c749135c7138b3ec28c7275ae163f91169a03561f75b"
+    }
+  },
+  "status": "passed",
+  "toolIdentities": {
+    "cargo": {
+      "matchesUbuntuPassingBatchBytes": true,
+      "path": "/__w/_temp/axiom-al2023-native-once/tools/rustup/toolchains/1.99.1-x86_64-unknown-linux-gnu/bin/cargo",
+      "sha256": "a670e02cfa39ac2e53f77a2d911ca1fc9e2c479b0603ec956625be1daf24e3af"
+    },
+    "cc": {
+      "path": "/usr/bin/gcc",
+      "sha256": "8bffae62fd101725fa713a76b6a5d24efe1dea5d6ab24b902aa2e58e7976eaec"
+    },
+    "git": {
+      "path": "/usr/bin/git",
+      "sha256": "e754eacf3298c373f42fdaead57a8f47ae13b96acbe20e1d5a003991f9ce5315"
+    },
+    "nm": {
+      "path": "/usr/bin/nm",
+      "sha256": "f6e9b416c626785f6b73c90832629acb68080e7b37203c90b1c72b1470019b2f"
+    },
+    "node": {
+      "path": "/__w/_temp/axiom-al2023-native-once/tools/node-v24.22.2-linux-x64/bin/node",
+      "sha256": "904a6d3484241d466989f9df9ba3aab822b1496191bdb28230eb491a55c32a52"
+    },
+    "objdump": {
+      "path": "/usr/bin/objdump",
+      "sha256": "e1cf7c8dcab06f20699caa9b9653d3e88ef8085530719396fde303180fa52202"
+    },
+    "readelf": {
+      "path": "/usr/bin/readelf",
+      "sha256": "a15d88392ddd1cb3bf4ba99a933bf5e766caf2504d1c98616130deb594f43a8f"
+    },
+    "rustc": {
+      "matchesUbuntuPassingBatchBytes": true,
+      "path": "/__w/_temp/axiom-al2023-native-once/tools/rustup/toolchains/1.99.1-x86_64-unknown-linux-gnu/bin/rustc",
+      "sha256": "b53b780f77f952062f8ca8a3b70aef2390b1e45ad91939be94afdc9543026853"
+    },
+    "rustdoc": {
+      "matchesUbuntuPassingBatchBytes": true,
+      "path": "/__w/_temp/axiom-al2023-native-once/tools/rustup/toolchains/1.99.1-x86_64-unknown-linux-gnu/bin/rustdoc",
+      "sha256": "832e53ca262db3d3fcaca659dc6e71f0f5a924a48adc580ee4278acac75f3e80"
+    },
+    "true": {
+      "path": "/usr/bin/true",
+      "sha256": "95202858b65afc961d4c0507e7c5e935a69181309965d973fe9c36272757b54f"
+    }
+  },
+  "toolVersions": {
+    "cc": "gcc (GCC) 11.5.0 20240719 (Red Hat 11.5.0-5)",
+    "git": "git version 2.50.1",
+    "nm": "GNU nm version 2.41-50.amzn2023.0.5",
+    "objdump": "GNU objdump version 2.41-50.amzn2023.0.5",
+    "readelf": "GNU readelf version 2.41-50.amzn2023.0.5"
+  }
+}

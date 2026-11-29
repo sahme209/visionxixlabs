@@ -1,0 +1,247 @@
+{
+  "accepted": false,
+  "error": "compile_phase_failed",
+  "finalFrozenInputsMatched": true,
+  "frozenInputCount": 528,
+  "frozenInputManifestSha256": "f31197fa37541d6e0222cd3a7ba395729c8debabbdd933c6c4a0a34d8cab8b6f",
+  "governanceEnabled": false,
+  "phase": "joined-compile",
+  "records": [
+    {
+      "argv": [
+        "/usr/bin/git",
+        "-c",
+        "safe.directory=/__w/visionxixlabs/visionxixlabs",
+        "rev-parse",
+        "HEAD"
+      ],
+      "diagnostics": {
+        "stderr": {
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "text": "",
+          "truncated": false
+        },
+        "stdout": {
+          "bytes": 41,
+          "sha256": "cf479101251ba2081f09526b9e89f6bb185bb84fe6313725c6d1e474bb037420",
+          "text": "025abcf863b81ab8967f442c92e54a08c0db56e8\n",
+          "truncated": false
+        }
+      },
+      "phase": "source-head",
+      "result": {
+        "cleanup_confirmed": true,
+        "elapsed_seconds": 0.0019194950000098743,
+        "returncode": 0,
+        "status": "success",
+        "stderr_bytes": 0,
+        "stdout_bytes": 41
+      }
+    },
+    {
+      "argv": [
+        "/usr/bin/gcc",
+        "-std=c11",
+        "-I",
+        "/__w/_temp/axiom-al2023-native-once/joined/inputs/native",
+        "-M",
+        "/__w/_temp/axiom-al2023-native-once/joined/inputs/native/network_launcher.c"
+      ],
+      "diagnostics": {
+        "stderr": {
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "text": "",
+          "truncated": false
+        },
+        "stdout": {
+          "bytes": 5611,
+          "sha256": "c453492dd84cbb1e04631773d3889ef519a7006a4e60d220769c8089d08746e2",
+          "text": "network_launcher.o: \\\n /__w/_temp/axiom-al2023-native-once/joined/inputs/native/network_launcher.c \\\n /usr/include/stdc-predef.h \\\n /__w/_temp/axiom-al2023-native-once/joined/inputs/native/compiler_profile.h \\\n /usr/include/linux/audit.h /usr/include/linux/types.h \\\n /usr/include/asm/types.h /usr/include/asm-generic/types.h \\\n /usr/include/asm-generic/int-ll64.h /usr/include/asm/bitsperlong.h \\\n /usr/include/asm-generic/bitsperlong.h /usr/include/linux/posix_types.h \\\n /usr/include/linux/stddef.h /usr/include/asm/posix_types.h \\\n /usr/include/asm/posix_types_64.h /usr/include/asm-generic/posix_types.h \\\n /usr/include/linux/elf-em.h /usr/include/linux/filter.h \\\n /usr/include/linux/bpf_common.h /usr/include/linux/seccomp.h \\\n /usr/include/linux/sched.h /usr/include/asm/unistd.h \\\n /usr/include/asm/unistd_64.h /usr/include/sys/syscall.h \\\n /usr/include/bits/syscall.h /usr/include/sys/prctl.h \\\n /usr/include/features.h /usr/include/features-time64.h \\\n /usr/include/bits/wordsize.h /usr/include/bits/timesize.h \\\n",
+          "truncated": true
+        }
+      },
+      "phase": "network-launcher-headers",
+      "result": {
+        "cleanup_confirmed": true,
+        "elapsed_seconds": 0.02113688800000091,
+        "returncode": 0,
+        "status": "success",
+        "stderr_bytes": 0,
+        "stdout_bytes": 5611
+      }
+    },
+    {
+      "argv": [
+        "/usr/bin/gcc",
+        "-std=c11",
+        "-Wall",
+        "-Wextra",
+        "-Werror",
+        "-I",
+        "/__w/_temp/axiom-al2023-native-once/joined/inputs/native",
+        "/__w/_temp/axiom-al2023-native-once/joined/inputs/native/network_launcher.c",
+        "-o",
+        "/__w/_temp/axiom-al2023-native-once/joined/network_launcher"
+      ],
+      "diagnostics": {
+        "stderr": {
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "text": "",
+          "truncated": false
+        },
+        "stdout": {
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "text": "",
+          "truncated": false
+        }
+      },
+      "phase": "network-launcher-compile",
+      "result": {
+        "cleanup_confirmed": true,
+        "elapsed_seconds": 0.06735797300000002,
+        "returncode": 0,
+        "status": "success",
+        "stderr_bytes": 0,
+        "stdout_bytes": 0
+      }
+    },
+    {
+      "argv": [
+        "/usr/bin/gcc",
+        "-std=c11",
+        "-I",
+        "/__w/_temp/axiom-al2023-native-once/joined/inputs/native",
+        "-M",
+        "/__w/_temp/axiom-al2023-native-once/joined/inputs/native/benign_fixture.c"
+      ],
+      "diagnostics": {
+        "stderr": {
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "text": "",
+          "truncated": false
+        },
+        "stdout": {
+          "bytes": 4945,
+          "sha256": "2cc17976e6c10529623299ef36ed49eb57b16b18f6b7f10e82ddbd075e625d15",
+          "text": "benign_fixture.o: \\\n /__w/_temp/axiom-al2023-native-once/joined/inputs/native/benign_fixture.c \\\n /usr/include/stdc-predef.h /usr/include/errno.h /usr/include/features.h \\\n /usr/include/features-time64.h /usr/include/bits/wordsize.h \\\n /usr/include/bits/timesize.h /usr/include/sys/cdefs.h \\\n /usr/include/bits/long-double.h /usr/include/gnu/stubs.h \\\n /usr/include/gnu/stubs-64.h /usr/include/bits/errno.h \\\n /usr/include/linux/errno.h /usr/include/asm/errno.h \\\n /usr/include/asm-generic/errno.h /usr/include/asm-generic/errno-base.h \\\n /usr/include/bits/types/error_t.h /usr/include/fcntl.h \\\n /usr/include/bits/types.h /usr/include/bits/typesizes.h \\\n /usr/include/bits/time64.h /usr/include/bits/fcntl.h \\\n /usr/include/bits/fcntl-linux.h /usr/include/bits/types/struct_iovec.h \\\n /usr/lib/gcc/x86_64-amazon-linux/11/include/stddef.h \\\n /usr/include/linux/falloc.h /usr/include/bits/types/struct_timespec.h \\\n /usr/include/bits/endian.h /usr/include/bits/endianness.h \\\n /usr/include/bits/types/time_t.h /usr/include/bi",
+          "truncated": true
+        }
+      },
+      "phase": "benign-fixture-headers",
+      "result": {
+        "cleanup_confirmed": true,
+        "elapsed_seconds": 0.018744217999994817,
+        "returncode": 0,
+        "status": "success",
+        "stderr_bytes": 0,
+        "stdout_bytes": 4945
+      }
+    },
+    {
+      "argv": [
+        "/usr/bin/gcc",
+        "-std=c11",
+        "-Wall",
+        "-Wextra",
+        "-Werror",
+        "-I",
+        "/__w/_temp/axiom-al2023-native-once/joined/inputs/native",
+        "/__w/_temp/axiom-al2023-native-once/joined/inputs/native/benign_fixture.c",
+        "-o",
+        "/__w/_temp/axiom-al2023-native-once/joined/benign_fixture"
+      ],
+      "diagnostics": {
+        "stderr": {
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "text": "",
+          "truncated": false
+        },
+        "stdout": {
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "text": "",
+          "truncated": false
+        }
+      },
+      "phase": "benign-fixture-compile",
+      "result": {
+        "cleanup_confirmed": true,
+        "elapsed_seconds": 0.05279081400000507,
+        "returncode": 0,
+        "status": "success",
+        "stderr_bytes": 0,
+        "stdout_bytes": 0
+      }
+    },
+    {
+      "argv": [
+        "/__w/_temp/axiom-al2023-native-once/joined/network_launcher",
+        "--describe"
+      ],
+      "diagnostics": {
+        "stderr": {
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "text": "",
+          "truncated": false
+        },
+        "stdout": {
+          "bytes": 11959,
+          "sha256": "f81b535a97da78bd5e6586b7282e0b0688478de9fca5f91059b8f1499e36ae41",
+          "text": "{\"format\":1,\"target\":\"linux-x86_64\",\"arch\":3221225534,\"defaultErrno\":1,\"clone3Errno\":38,\"allowlist\":[\"read\",\"write\",\"readv\",\"writev\",\"pread64\",\"pwrite64\",\"close\",\"close_range\",\"openat\",\"fstat\",\"newfstatat\",\"statx\",\"lseek\",\"getdents64\",\"readlink\",\"readlinkat\",\"access\",\"faccessat\",\"faccessat2\",\"fcntl\",\"dup\",\"dup2\",\"dup3\",\"pipe\",\"pipe2\",\"poll\",\"ppoll\",\"select\",\"pselect6\",\"epoll_create1\",\"epoll_ctl\",\"epoll_wait\",\"epoll_pwait\",\"mmap\",\"mprotect\",\"munmap\",\"mremap\",\"madvise\",\"brk\",\"arch_prctl\",\"set_tid_address\",\"set_robust_list\",\"rseq\",\"futex\",\"futex_waitv\",\"rt_sigaction\",\"rt_sigprocmask\",\"rt_sigreturn\",\"sigaltstack\",\"rt_sigsuspend\",\"fork\",\"vfork\",\"execve\",\"execveat\",\"wait4\",\"waitid\",\"exit\",\"exit_group\",\"getpid\",\"getppid\",\"gettid\",\"getuid\",\"geteuid\",\"getgid\",\"getegid\",\"getgroups\",\"uname\",\"sysinfo\",\"getrlimit\",\"prlimit64\",\"getrusage\",\"sched_getaffinity\",\"sched_yield\",\"clock_gettime\",\"clock_getres\",\"nanosleep\",\"clock_nanosleep\",\"getrandom\",\"getcwd\",\"chdir\",\"fchdir\",\"mkdir\",\"mkdirat\",\"unlink\",\"unlinkat\",\"rename\",\"rename",
+          "truncated": true
+        }
+      },
+      "phase": "filter-description",
+      "result": {
+        "cleanup_confirmed": true,
+        "elapsed_seconds": 0.0012089230000071893,
+        "returncode": 0,
+        "status": "success",
+        "stderr_bytes": 0,
+        "stdout_bytes": 11959
+      }
+    },
+    {
+      "argv": [
+        "/__w/_temp/axiom-al2023-native-once/joined/network_launcher",
+        "--",
+        "/__w/_temp/axiom-al2023-native-once/joined/benign_fixture",
+        "/__w/_temp/axiom-al2023-native-once/joined/fixture-owned-file",
+        "/usr/bin/true"
+      ],
+      "diagnostics": {
+        "stderr": {
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "text": "",
+          "truncated": false
+        },
+        "stdout": {
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "text": "",
+          "truncated": false
+        }
+      },
+      "phase": "restriction-preflight",
+      "result": {
+        "cleanup_confirmed": true,
+        "elapsed_seconds": 0.0010894379999939474,
+        "returncode": 70,
+        "status": "exit_nonzero",
+        "stderr_bytes": 0,
+        "stdout_bytes": 0
+      }
+    }
+  ],
+  "retired": true,
+  "sdkMatchesUbuntuPassingBatchHeaders": true,
+  "status": "failed"
+}

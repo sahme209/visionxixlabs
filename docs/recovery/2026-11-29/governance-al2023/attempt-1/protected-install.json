@@ -1,0 +1,6 @@
+{
+  "governanceEnabled": false,
+  "phase": "protected-install",
+  "reason": "dependency_failed:package-compile",
+  "status": "not_run"
+}

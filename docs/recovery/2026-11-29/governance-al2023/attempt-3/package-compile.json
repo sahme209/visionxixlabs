@@ -1,0 +1,51 @@
+{
+  "accepted": false,
+  "crateCount": 0,
+  "error": "compile_phase_failed",
+  "governanceEnabled": false,
+  "phase": "package-compile",
+  "records": [
+    {
+      "argv": [
+        "/__w/_temp/axiom-al2023-native-once/build/joined/network_launcher",
+        "--",
+        "/__w/_temp/axiom-al2023-native-once/tools/rustup/toolchains/1.99.1-x86_64-unknown-linux-gnu/bin/cargo",
+        "metadata",
+        "--locked",
+        "--offline",
+        "--format-version",
+        "1",
+        "--filter-platform",
+        "x86_64-unknown-linux-gnu",
+        "--no-default-features",
+        "--features",
+        "clock-bound/axiom-host-evaluation"
+      ],
+      "diagnostics": {
+        "stderr": {
+          "bytes": 270,
+          "sha256": "ecb2ce3b01c1473d2a925eb33f09399cf6bb0215cb76ee7cd493a5148302cc43",
+          "text": "warning: profiles for the non root package will be ignored, specify profiles at the workspace root:\npackage:   /__w/_temp/axiom-al2023-native-once/build/package/source/clock-bound/Cargo.toml\nworkspace: /__w/_temp/axiom-al2023-native-once/build/package/source/Cargo.toml\n",
+          "truncated": false
+        },
+        "stdout": {
+          "bytes": 261874,
+          "sha256": "67012e306d43ee81e46484350680627c6e0097482c1a43370202aebc2ee8d754",
+          "text": "{\"packages\":[{\"name\":\"adler2\",\"version\":\"2.0.1\",\"id\":\"registry+https://github.com/rust-lang/crates.io-index#adler2@2.0.1\",\"license\":\"0BSD OR MIT OR Apache-2.0\",\"license_file\":null,\"description\":\"A simple clean-room implementation of the Adler-32 checksum\",\"source\":\"registry+https://github.com/rust-lang/crates.io-index\",\"dependencies\":[{\"name\":\"rustc-std-workspace-core\",\"source\":\"registry+https://github.com/rust-lang/crates.io-index\",\"req\":\"^1.0.0\",\"kind\":null,\"rename\":\"core\",\"optional\":true,\"uses_default_features\":true,\"features\":[],\"target\":null,\"registry\":null}],\"targets\":[{\"kind\":[\"lib\"],\"crate_types\":[\"lib\"],\"name\":\"adler2\",\"src_path\":\"/__w/_temp/axiom-al2023-native-once/build/joined/cargo-home/registry/src/index.crates.io-1949cf8c6b5b557f/adler2-2.0.1/src/lib.rs\",\"edition\":\"2021\",\"doc\":true,\"doctest\":true,\"test\":true},{\"kind\":[\"bench\"],\"crate_types\":[\"bin\"],\"name\":\"bench\",\"src_path\":\"/__w/_temp/axiom-al2023-native-once/build/joined/cargo-home/registry/src/index.crates.io-1949cf8c6b5b557f/adler2-2.0.1/ben",
+          "truncated": true
+        }
+      },
+      "phase": "eval-locked-metadata",
+      "result": {
+        "cleanup_confirmed": true,
+        "elapsed_seconds": 0.11833412100000373,
+        "returncode": -9,
+        "status": "output_limit",
+        "stderr_bytes": 270,
+        "stdout_bytes": 261874
+      }
+    }
+  ],
+  "retired": true,
+  "status": "failed"
+}

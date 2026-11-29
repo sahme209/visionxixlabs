@@ -1,0 +1,1506 @@
+{
+  "accepted": false,
+  "builder": {
+    "childExit": 0,
+    "gid": 64002,
+    "uid": 64002
+  },
+  "error": "compile_phase_failed",
+  "finalFrozenInputsMatched": true,
+  "frozenInputCount": 10874,
+  "frozenInputManifestSha256": "6b1bdc916f2b76c779bce3c8d881842e8335c8f251c7a92c9c590624248dc613",
+  "governanceEnabled": false,
+  "phase": "joined-compile",
+  "records": [
+    {
+      "argv": [
+        "/usr/bin/git",
+        "-c",
+        "safe.directory=/__w/visionxixlabs/visionxixlabs",
+        "rev-parse",
+        "HEAD"
+      ],
+      "diagnostics": {
+        "stderr": {
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "text": "",
+          "truncated": false
+        },
+        "stdout": {
+          "bytes": 41,
+          "sha256": "6aea6fcfc953dc3819f367427434ab89a1411f5f91a55ca81593c78af7f37b39",
+          "text": "67d8703f7bfc920c1c8fde0b3d9017d52697c53b\n",
+          "truncated": false
+        }
+      },
+      "phase": "source-head",
+      "result": {
+        "cleanup_confirmed": true,
+        "elapsed_seconds": 0.0018120219999957499,
+        "returncode": 0,
+        "status": "success",
+        "stderr_bytes": 0,
+        "stdout_bytes": 41
+      }
+    },
+    {
+      "argv": [
+        "/usr/bin/gcc",
+        "-std=c11",
+        "-I",
+        "/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native",
+        "-M",
+        "/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/network_launcher.c"
+      ],
+      "diagnostics": {
+        "stderr": {
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "text": "",
+          "truncated": false
+        },
+        "stdout": {
+          "bytes": 5623,
+          "sha256": "79ea692925ea7131d04752200667bb6af10cdaa2e5cfa91b6134ac4a2cf04849",
+          "text": "network_launcher.o: \\\n /__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/network_launcher.c \\\n /usr/include/stdc-predef.h \\\n /__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/compiler_profile.h \\\n /usr/include/linux/audit.h /usr/include/linux/types.h \\\n /usr/include/asm/types.h /usr/include/asm-generic/types.h \\\n /usr/include/asm-generic/int-ll64.h /usr/include/asm/bitsperlong.h \\\n /usr/include/asm-generic/bitsperlong.h /usr/include/linux/posix_types.h \\\n /usr/include/linux/stddef.h /usr/include/asm/posix_types.h \\\n /usr/include/asm/posix_types_64.h /usr/include/asm-generic/posix_types.h \\\n /usr/include/linux/elf-em.h /usr/include/linux/filter.h \\\n /usr/include/linux/bpf_common.h /usr/include/linux/seccomp.h \\\n /usr/include/linux/sched.h /usr/include/asm/unistd.h \\\n /usr/include/asm/unistd_64.h /usr/include/sys/syscall.h \\\n /usr/include/bits/syscall.h /usr/include/sys/prctl.h \\\n /usr/include/features.h /usr/include/features-time64.h \\\n /usr/include/bits/wordsize.h /usr/include/bits/t",
+          "truncated": true
+        }
+      },
+      "phase": "network-launcher-headers",
+      "result": {
+        "cleanup_confirmed": true,
+        "elapsed_seconds": 0.018410098000003927,
+        "returncode": 0,
+        "status": "success",
+        "stderr_bytes": 0,
+        "stdout_bytes": 5623
+      }
+    },
+    {
+      "argv": [
+        "/usr/bin/gcc",
+        "-std=c11",
+        "-Wall",
+        "-Wextra",
+        "-Werror",
+        "-I",
+        "/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native",
+        "/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/network_launcher.c",
+        "-o",
+        "/__w/_temp/axiom-al2023-native-once/build/joined/network_launcher"
+      ],
+      "diagnostics": {
+        "stderr": {
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "text": "",
+          "truncated": false
+        },
+        "stdout": {
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "text": "",
+          "truncated": false
+        }
+      },
+      "phase": "network-launcher-compile",
+      "result": {
+        "cleanup_confirmed": true,
+        "elapsed_seconds": 0.05653629600000443,
+        "returncode": 0,
+        "status": "success",
+        "stderr_bytes": 0,
+        "stdout_bytes": 0
+      }
+    },
+    {
+      "argv": [
+        "/usr/bin/gcc",
+        "-std=c11",
+        "-I",
+        "/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native",
+        "-M",
+        "/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/benign_fixture.c"
+      ],
+      "diagnostics": {
+        "stderr": {
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "text": "",
+          "truncated": false
+        },
+        "stdout": {
+          "bytes": 4951,
+          "sha256": "ad2b6fa2aa6c043d5611a03e182b8f87f948b5a38ec37d25fb8d76ea11e5dc15",
+          "text": "benign_fixture.o: \\\n /__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/benign_fixture.c \\\n /usr/include/stdc-predef.h /usr/include/errno.h /usr/include/features.h \\\n /usr/include/features-time64.h /usr/include/bits/wordsize.h \\\n /usr/include/bits/timesize.h /usr/include/sys/cdefs.h \\\n /usr/include/bits/long-double.h /usr/include/gnu/stubs.h \\\n /usr/include/gnu/stubs-64.h /usr/include/bits/errno.h \\\n /usr/include/linux/errno.h /usr/include/asm/errno.h \\\n /usr/include/asm-generic/errno.h /usr/include/asm-generic/errno-base.h \\\n /usr/include/bits/types/error_t.h /usr/include/fcntl.h \\\n /usr/include/bits/types.h /usr/include/bits/typesizes.h \\\n /usr/include/bits/time64.h /usr/include/bits/fcntl.h \\\n /usr/include/bits/fcntl-linux.h /usr/include/bits/types/struct_iovec.h \\\n /usr/lib/gcc/x86_64-amazon-linux/11/include/stddef.h \\\n /usr/include/linux/falloc.h /usr/include/bits/types/struct_timespec.h \\\n /usr/include/bits/endian.h /usr/include/bits/endianness.h \\\n /usr/include/bits/types/time_t.h /usr/incl",
+          "truncated": true
+        }
+      },
+      "phase": "benign-fixture-headers",
+      "result": {
+        "cleanup_confirmed": true,
+        "elapsed_seconds": 0.01653741100000161,
+        "returncode": 0,
+        "status": "success",
+        "stderr_bytes": 0,
+        "stdout_bytes": 4951
+      }
+    },
+    {
+      "argv": [
+        "/usr/bin/gcc",
+        "-std=c11",
+        "-Wall",
+        "-Wextra",
+        "-Werror",
+        "-I",
+        "/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native",
+        "/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/benign_fixture.c",
+        "-o",
+        "/__w/_temp/axiom-al2023-native-once/build/joined/benign_fixture"
+      ],
+      "diagnostics": {
+        "stderr": {
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "text": "",
+          "truncated": false
+        },
+        "stdout": {
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "text": "",
+          "truncated": false
+        }
+      },
+      "phase": "benign-fixture-compile",
+      "result": {
+        "cleanup_confirmed": true,
+        "elapsed_seconds": 0.044916392000004635,
+        "returncode": 0,
+        "status": "success",
+        "stderr_bytes": 0,
+        "stdout_bytes": 0
+      }
+    },
+    {
+      "argv": [
+        "/__w/_temp/axiom-al2023-native-once/build/joined/network_launcher",
+        "--describe"
+      ],
+      "diagnostics": {
+        "stderr": {
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "text": "",
+          "truncated": false
+        },
+        "stdout": {
+          "bytes": 11959,
+          "sha256": "f81b535a97da78bd5e6586b7282e0b0688478de9fca5f91059b8f1499e36ae41",
+          "text": "{\"format\":1,\"target\":\"linux-x86_64\",\"arch\":3221225534,\"defaultErrno\":1,\"clone3Errno\":38,\"allowlist\":[\"read\",\"write\",\"readv\",\"writev\",\"pread64\",\"pwrite64\",\"close\",\"close_range\",\"openat\",\"fstat\",\"newfstatat\",\"statx\",\"lseek\",\"getdents64\",\"readlink\",\"readlinkat\",\"access\",\"faccessat\",\"faccessat2\",\"fcntl\",\"dup\",\"dup2\",\"dup3\",\"pipe\",\"pipe2\",\"poll\",\"ppoll\",\"select\",\"pselect6\",\"epoll_create1\",\"epoll_ctl\",\"epoll_wait\",\"epoll_pwait\",\"mmap\",\"mprotect\",\"munmap\",\"mremap\",\"madvise\",\"brk\",\"arch_prctl\",\"set_tid_address\",\"set_robust_list\",\"rseq\",\"futex\",\"futex_waitv\",\"rt_sigaction\",\"rt_sigprocmask\",\"rt_sigreturn\",\"sigaltstack\",\"rt_sigsuspend\",\"fork\",\"vfork\",\"execve\",\"execveat\",\"wait4\",\"waitid\",\"exit\",\"exit_group\",\"getpid\",\"getppid\",\"gettid\",\"getuid\",\"geteuid\",\"getgid\",\"getegid\",\"getgroups\",\"uname\",\"sysinfo\",\"getrlimit\",\"prlimit64\",\"getrusage\",\"sched_getaffinity\",\"sched_yield\",\"clock_gettime\",\"clock_getres\",\"nanosleep\",\"clock_nanosleep\",\"getrandom\",\"getcwd\",\"chdir\",\"fchdir\",\"mkdir\",\"mkdirat\",\"unlink\",\"unlinkat\",\"rename\",\"rename",
+          "truncated": true
+        }
+      },
+      "phase": "filter-description",
+      "result": {
+        "cleanup_confirmed": true,
+        "elapsed_seconds": 0.0010107939999954851,
+        "returncode": 0,
+        "status": "success",
+        "stderr_bytes": 0,
+        "stdout_bytes": 11959
+      }
+    },
+    {
+      "argv": [
+        "/__w/_temp/axiom-al2023-native-once/build/joined/network_launcher",
+        "--",
+        "/__w/_temp/axiom-al2023-native-once/build/joined/benign_fixture",
+        "/__w/_temp/axiom-al2023-native-once/build/joined/fixture-owned-file",
+        "/usr/bin/true"
+      ],
+      "diagnostics": {
+        "stderr": {
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "text": "",
+          "truncated": false
+        },
+        "stdout": {
+          "bytes": 67,
+          "sha256": "58d0df067db44325c34476b36c91dc638effb03ec92ac90bc0116699f34e31b7",
+          "text": "local-file:ok\nchild-exec:ok\nnetwork-denials:ok\nselector-denials:ok\n",
+          "truncated": false
+        }
+      },
+      "phase": "restriction-preflight",
+      "result": {
+        "cleanup_confirmed": true,
+        "elapsed_seconds": 0.0044838509999891585,
+        "returncode": 0,
+        "status": "success",
+        "stderr_bytes": 0,
+        "stdout_bytes": 67
+      }
+    },
+    {
+      "argv": [
+        "/__w/_temp/axiom-al2023-native-once/build/joined/network_launcher",
+        "--",
+        "/__w/_temp/axiom-al2023-native-once/tools/rustup/toolchains/1.99.1-x86_64-unknown-linux-gnu/bin/cargo",
+        "rustc",
+        "--offline",
+        "--locked",
+        "--target",
+        "x86_64-unknown-linux-gnu",
+        "--lib",
+        "--no-default-features"
+      ],
+      "diagnostics": {
+        "stderr": {
+          "bytes": 172,
+          "sha256": "30504f8f9ac7ebabd87053954fc5e9501fe28d843f19366ca5aefe7dbd9a047a",
+          "text": "   Compiling axiom-spawn-probe v0.0.0 (/__w/_temp/axiom-al2023-native-once/build/joined/tiny-crate)\n    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.05s\n",
+          "truncated": false
+        },
+        "stdout": {
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "text": "",
+          "truncated": false
+        }
+      },
+      "phase": "tiny-offline-cargo",
+      "result": {
+        "cleanup_confirmed": true,
+        "elapsed_seconds": 0.06364608699999508,
+        "returncode": 0,
+        "status": "success",
+        "stderr_bytes": 172,
+        "stdout_bytes": 0
+      }
+    },
+    {
+      "argv": [
+        "/__w/_temp/axiom-al2023-native-once/tools/rustup/toolchains/1.99.1-x86_64-unknown-linux-gnu/bin/cargo",
+        "fetch",
+        "--locked",
+        "--target",
+        "x86_64-unknown-linux-gnu"
+      ],
+      "diagnostics": {
+        "stderr": {
+          "bytes": 7642,
+          "sha256": "bcd489711623e3025ebe01277405b15ae84d6ea8fbe146f7d205822d9c773f87",
+          "text": "warning: profiles for the non root package will be ignored, specify profiles at the workspace root:\npackage:   /__w/_temp/axiom-al2023-native-once/build/joined/inputs/source/clock-bound/Cargo.toml\nworkspace: /__w/_temp/axiom-al2023-native-once/build/joined/inputs/source/Cargo.toml\n    Updating crates.io index\n Downloading crates ...\n  Downloaded pin-utils v0.1.0\n  Downloaded memoffset v0.7.1\n  Downloaded autocfg v1.5.1\n  Downloaded idna_adapter v1.2.2\n  Downloaded cfg-if v1.0.4\n  Downloaded zerofrom-derive v0.1.8\n  Downloaded test-log-core v0.2.21\n  Downloaded zerofrom v0.1.8\n  Downloaded test-log-macros v0.2.21\n  Downloaded percent-encoding v2.3.2\n  Downloaded zerovec-derive v0.11.7\n  Downloaded want v0.3.2\n  Downloaded errno v0.3.14\n  Downloaded fnv v1.0.7\n  Downloaded sha2 v0.10.9\n  Downloaded futures-macro v0.3.32\n  Downloaded futures-io v0.3.32\n  Downloaded tracing-test-macro v0.2.6\n  Downloaded try-lock v0.2.5\n  Downloaded equivalent v1.0.2\n  Downloaded httpdate v1.0.3\n  Downloaded futures-core v0.3.32\n  Downloaded form_urlencoded v1.2.2\n  Downloaded futures-task v0.3.32\n  Downloaded atomic-waker v1.1.2\n  Downloaded assert-json-diff v2.0.2\n  Downloaded tracing-test v0.2.6\n  Downloaded stable_deref_trait v1.2.1\n  Downloaded futures-sink v0.3.32\n  Downloaded lazy_static v1.5.0\n  Downloaded yoke-derive v0.8.4\n  Downloaded potential_utf v0.1.6\n  Downloaded tokio-macros v2.7.0\n  Downloaded http-body v1.1.0\n  Downloaded deadpool-runtime v0.1.4\n  Downloaded rawpointer v0.2.1\n  Downloaded utf_types v1.0.0\n  Downloaded utf8_iter v1.1.0\n  Downloaded synstructure v0.14.0\n  Downloaded symlink v0.1.0\n  Downloaded rand_core v0.6.4\n  Downloaded bitflags v1.3.2\n  Downloaded writeable v0.6.4\n  Downloaded tinystr v0.8.5\n  Downloaded signal-hook-registry v1.4.8\n  Downloaded itoa v1.0.18\n  Downloaded slab v0.4.12\n  Downloaded http-body-util v0.1.5\n  Downloaded futures-executor v0.3.32\n  Downloaded num_cpus v1.17.0\n  Downloaded displaydoc v0.2.7\n  Downloaded pin-project-lite v0.2.17\n  Downloaded zmij v1.0.23\n  Downloaded smallvec v1.15.2\n  Downloaded yoke v0.8.4\n  Downloaded clock-bound-vmclock v2.0.3\n  Downloaded thiserror v1.0.69\n  Downloaded getrandom v0.2.17\n  Downloaded rand_chacha v0.3.1\n  Downloaded cpufeatures v0.2.17\n  Downloaded once_cell v1.21.4\n  Downloaded thread_local v1.1.10\n  Downloaded crypto-common v0.1.7\n  Downloaded tracing-attributes v0.1.31\n  Downloaded futures-channel v0.3.32\n  Downloaded deadpool v0.12.3\n  Downloaded block-buffer v0.10.4\n  Downloaded httparse v1.10.1\n  Downloaded test-log v0.2.21\n  Downloaded adler2 v2.0.1\n  Downloaded serde_derive v1.0.228\n  Downloaded quote v1.0.46\n  Downloaded serde_core v1.0.228\n  Downloaded matchers v0.2.0\n  Downloaded paste v1.0.15\n  Downloaded version_check v0.9.5\n  Downloaded unicode-ident v1.0.24\n  Downloaded icu_provider v2.4.0\n  Downloaded litemap v0.8.3\n  Downloaded socket2 v0.6.5\n  Downloaded log v0.4.33\n  Downloaded futures v0.3.32\n  Downloaded tracing-serde v0.2.0\n  Downloaded serde_spanned v1.1.1\n  Downloaded predicates-tree v1.0.13\n  Downloaded md5 v0.8.1\n  Downloaded clock-bound-shm v2.0.3\n  Downloaded distrs v0.2.3\n  Downloaded generic-array v0.14.7\n  Downloaded wiremock v0.6.5\n  Downloaded url v2.5.8\n  Downloaded serde v1.0.228\n  Downloaded proc-macro2 v1.0.106\n  Downloaded zerotrie v0.2.5\n  Downloaded icu_locale_core v2.4.0\n  Downloaded icu_collections v2.4.0\n  Downloaded icu_normalizer_data v2.4.0\n  Downloaded bytes v1.12.1\n  Downloaded tracing-core v0.1.36\n  Downloaded base64 v0.22.1\n  Downloaded tracing-log v0.2.0\n  Downloaded toml_writer v1.1.2+spec-1.1.0\n  Downloaded proc-macro-crate v3.5.0\n  Downloaded powerfmt v0.2.0\n  Downloaded clock-bound-client v2.0.3\n  Downloaded nalgebra-macros v0.2.2\n  Downloaded digest v0.10.7\n  Downloaded memchr v2.8.3\n  Downloaded indexmap v2.14.0\n  Downloaded downcast v0.11.0\n  Downloaded is_terminal_polyfill v1.70.2\n  Downloaded ident_case v1.0.1\n  Downloaded darling_macro v0.23.0\n  Downloaded num-conv v0.2.2\n  Downloaded crossbeam-utils v0.8.22\n  Downloaded anyhow v1.0.103\n  Downloaded thiserror-impl v1.0.69\n  Downloaded levenberg-marquardt v0.14.0\n  Downloaded nix v0.26.4\n  Downloaded zerovec v0.11.9\n  Downloaded mio v1.2.2\n  Downloaded hyper-util v0.1.21\n  Downloaded http v1.5.0\n  Downloaded heck v0.5.0\n  Downloaded typenum v1.20.1\n  Downloaded num-complex v0.4.6\n  Downloaded rand_distr v0.4.3\n  Downloaded idna v1.1.0\n  Downloaded icu_properties v2.4.0\n  Downloaded tokio-util v0.7.18\n  Downloaded crossbeam-channel v0.5.16\n  Downloaded safe_arch v0.7.4\n  Downloaded bytemuck v1.25.1\n  Downloaded matrixmultiply v0.3.10\n  Downloaded serde_json v1.0.150\n  Downloaded hashbrown v0.17.1\n  Downloaded aho-corasick v1.1.4\n  Downloaded hex-literal v0.4.1\n  Downloaded regex v1.13.1\n  Downloaded hyper v1.12.0\n  Downloaded futures-util v0.3.32\n  Downloaded wide v0.7.33\n  Downloaded rand v0.8.7\n  Downloaded icu_properties_data v2.4.0\n  Downloaded h2 v0.4.20\n  Downloaded strsim v0.11.1\n  Downloaded colorchoice v1.0.5\n  Downloaded num-bigint v0.4.8\n  Downloaded predicates-core v1.0.10\n  Downloaded clap_lex v1.1.0\n  Downloaded anstyle-query v1.1.5\n  Downloaded approx v0.5.1\n  Downloaded time-core v0.1.9\n  Downloaded varpro v0.11.0\n  Downloaded mockall_double v0.3.1\n  Downloaded termtree v0.5.1\n  Downloaded utf8parse v0.2.2\n  Downloaded syn v2.0.118\n  Downloaded syn v3.0.6\n  Downloaded simd-adler32 v0.3.9\n  Downloaded nu-ansi-term v0.50.3\n  Downloaded crc32fast v1.5.0\n  Downloaded regex-syntax v0.8.11\n  Downloaded toml_parser v1.1.3+spec-1.1.0\n  Downloaded toml_datetime v1.1.1+spec-1.1.0\n  Downloaded rand_core v0.9.5\n  Downloaded ppv-lite86 v0.2.21\n  Downloaded thiserror v2.0.21\n  Downloaded relative-path v1.9.3\n  Downloaded mockall v0.13.1\n  Downloaded fragile v2.1.0\n  Downloaded rustc_version v0.4.1\n  Downloaded anstyle v1.0.14\n  Downloaded anstream v1.0.0\n  Downloaded nalgebra v0.33.3\n  Downloaded anstyle-parse v1.0.0\n  Downloaded deranged v0.5.8\n  Downloaded tracing v0.1.44\n  Downloaded fastrand v2.4.1\n  Downloaded rand_chacha v0.9.0\n  Downloaded tracing-appender v0.2.5\n  Downloaded icu_normalizer v2.4.0\n  Downloaded regex-automata v0.4.18\n  Downloaded futures-timer v3.0.4\n  Downloaded num-rational v0.4.2\n  Downloaded num-integer v0.1.46\n  Downloaded libc v0.2.186\n  Downloaded tokio v1.52.3\n  Downloaded semver v1.0.28\n  Downloaded tempfile v3.27.0\n  Downloaded darling v0.23.0\n  Downloaded time-macros v0.2.31\n  Downloaded rustversion v1.0.23\n  Downloaded glob v0.3.4\n  Downloaded clap_derive v4.6.1\n  Downloaded iana-time-zone v0.1.65\n  Downloaded byteorder v1.5.0\n  Downloaded thiserror-impl v2.0.21\n  Downloaded mockall_derive v0.13.1\n  Downloaded sharded-slab v0.1.7\n  Downloaded toml v1.1.4+spec-1.1.0\n  Downloaded predicates v3.1.4\n  Downloaded rstest v0.25.0\n  Downloaded bitflags v2.13.0\n  Downloaded getrandom v0.4.3\n  Downloaded indoc v2.0.7\n  Downloaded clap v4.6.1\n  Downloaded bon v3.9.3\n  Downloaded miniz_oxide v0.8.9\n  Downloaded simba v0.9.1\n  Downloaded rstest v0.26.1\n  Downloaded num-traits v0.2.19\n  Downloaded getrandom v0.3.4\n  Downloaded rstest_macros v0.25.0\n  Downloaded rstest_macros v0.26.1\n  Downloaded toml_edit v0.25.15+spec-1.1.0\n  Downloaded flate2 v1.1.9\n  Downloaded tracing-subscriber v0.3.23\n  Downloaded prettyplease v0.2.37\n  Downloaded darling_core v0.23.0\n  Downloaded statrs v0.18.0\n  Downloaded bon-macros v3.9.3\n  Downloaded rand v0.9.5\n  Downloaded nom v8.0.0\n  Downloaded libm v0.2.16\n  Downloaded clap_builder v4.6.0\n  Downloaded winnow v1.0.4\n  Downloaded chrono v0.4.45\n  Downloaded time v0.3.53\n  Downloaded zerocopy v0.8.54\n  Downloaded rustix v1.1.4\n  Downloaded linux-raw-sys v0.12.1\n",
+          "truncated": false
+        },
+        "stdout": {
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "text": "",
+          "truncated": false
+        }
+      },
+      "phase": "locked-fetch",
+      "result": {
+        "cleanup_confirmed": true,
+        "elapsed_seconds": 1.630054948999998,
+        "returncode": 0,
+        "status": "success",
+        "stderr_bytes": 7642,
+        "stdout_bytes": 0
+      }
+    },
+    {
+      "argv": [
+        "/__w/_temp/axiom-al2023-native-once/build/joined/network_launcher",
+        "--",
+        "/__w/_temp/axiom-al2023-native-once/tools/rustup/toolchains/1.99.1-x86_64-unknown-linux-gnu/bin/cargo",
+        "metadata",
+        "--locked",
+        "--offline",
+        "--format-version",
+        "1",
+        "--filter-platform",
+        "x86_64-unknown-linux-gnu",
+        "--no-default-features",
+        "--features",
+        "clock-bound/axiom-operational-time"
+      ],
+      "diagnostics": {
+        "stderr": {
+          "bytes": 282,
+          "sha256": "906e3ad7e1edceabbc17c5254ec1f18f43815b0b63506460247e545afc882e79",
+          "text": "warning: profiles for the non root package will be ignored, specify profiles at the workspace root:\npackage:   /__w/_temp/axiom-al2023-native-once/build/joined/inputs/source/clock-bound/Cargo.toml\nworkspace: /__w/_temp/axiom-al2023-native-once/build/joined/inputs/source/Cargo.toml\n",
+          "truncated": false
+        },
+        "stdout": {
+          "bytes": 1243007,
+          "sha256": "597fbee01b5adacf2549c73a9192527449419da726f011b1166a6ad08d27b62a",
+          "text": "{\"packages\":[{\"name\":\"adler2\",\"version\":\"2.0.1\",\"id\":\"registry+https://github.com/rust-lang/crates.io-index#adler2@2.0.1\",\"license\":\"0BSD OR MIT OR Apache-2.0\",\"license_file\":null,\"description\":\"A simple clean-room implementation of the Adler-32 checksum\",\"source\":\"registry+https://github.com/rust-lang/crates.io-index\",\"dependencies\":[{\"name\":\"rustc-std-workspace-core\",\"source\":\"registry+https://github.com/rust-lang/crates.io-index\",\"req\":\"^1.0.0\",\"kind\":null,\"rename\":\"core\",\"optional\":true,\"uses_default_features\":true,\"features\":[],\"target\":null,\"registry\":null}],\"targets\":[{\"kind\":[\"lib\"],\"crate_types\":[\"lib\"],\"name\":\"adler2\",\"src_path\":\"/__w/_temp/axiom-al2023-native-once/build/joined/cargo-home/registry/src/index.crates.io-1949cf8c6b5b557f/adler2-2.0.1/src/lib.rs\",\"edition\":\"2021\",\"doc\":true,\"doctest\":true,\"test\":true},{\"kind\":[\"bench\"],\"crate_types\":[\"bin\"],\"name\":\"bench\",\"src_path\":\"/__w/_temp/axiom-al2023-native-once/build/joined/cargo-home/registry/src/index.crates.io-1949cf8c6b5b557f/adler2-2.0.1/ben",
+          "truncated": true
+        }
+      },
+      "phase": "locked-metadata",
+      "result": {
+        "cleanup_confirmed": true,
+        "elapsed_seconds": 0.1340947439999951,
+        "returncode": 0,
+        "status": "success",
+        "stderr_bytes": 282,
+        "stdout_bytes": 1243007
+      }
+    },
+    {
+      "argv": [
+        "/__w/_temp/axiom-al2023-native-once/build/joined/network_launcher",
+        "--",
+        "/__w/_temp/axiom-al2023-native-once/tools/rustup/toolchains/1.99.1-x86_64-unknown-linux-gnu/bin/cargo",
+        "tree",
+        "--locked",
+        "--offline",
+        "--target",
+        "x86_64-unknown-linux-gnu",
+        "--package",
+        "clock-bound",
+        "--no-default-features",
+        "--features",
+        "axiom-operational-time",
+        "--edges",
+        "normal,build",
+        "--prefix",
+        "none",
+        "--format",
+        "{p} {f}"
+      ],
+      "diagnostics": {
+        "stderr": {
+          "bytes": 282,
+          "sha256": "906e3ad7e1edceabbc17c5254ec1f18f43815b0b63506460247e545afc882e79",
+          "text": "warning: profiles for the non root package will be ignored, specify profiles at the workspace root:\npackage:   /__w/_temp/axiom-al2023-native-once/build/joined/inputs/source/clock-bound/Cargo.toml\nworkspace: /__w/_temp/axiom-al2023-native-once/build/joined/inputs/source/Cargo.toml\n",
+          "truncated": false
+        },
+        "stdout": {
+          "bytes": 7748,
+          "sha256": "f62ce61a8562f2d7cda5388327da314fa2ffdd364d4e1696131b828f8a8159ed",
+          "text": "clock-bound v3.0.0-rc.0 (/__w/_temp/axiom-al2023-native-once/build/joined/inputs/source/clock-bound) axiom-operational-time,daemon,tracing-subscriber\nbon v3.9.3 alloc,default,std\nbon-macros v3.9.3 (proc-macro) alloc,default,std\ndarling v0.23.0 default,suggestions\ndarling_core v0.23.0 strsim,suggestions\nident_case v1.0.1 \nproc-macro2 v1.0.106 default,proc-macro\nunicode-ident v1.0.24 \nquote v1.0.46 default,proc-macro\nproc-macro2 v1.0.106 default,proc-macro (*)\nstrsim v0.11.1 \nsyn v2.0.118 clone-impls,default,derive,extra-traits,full,parsing,printing,proc-macro,visit,visit-mut\nproc-macro2 v1.0.106 default,proc-macro (*)\nquote v1.0.46 default,proc-macro (*)\nunicode-ident v1.0.24 \ndarling_macro v0.23.0 (proc-macro) \ndarling_core v0.23.0 strsim,suggestions (*)\nquote v1.0.46 default,proc-macro (*)\nsyn v2.0.118 clone-impls,default,derive,extra-traits,full,parsing,printing,proc-macro,visit,visit-mut (*)\nident_case v1.0.1 \nprettyplease v0.2.37 \nproc-macro2 v1.0.106 default,proc-macro (*)\nsyn v2.0.118 clone-impls,defaul",
+          "truncated": true
+        }
+      },
+      "phase": "operational-features",
+      "result": {
+        "cleanup_confirmed": true,
+        "elapsed_seconds": 0.09932394300000169,
+        "returncode": 0,
+        "status": "success",
+        "stderr_bytes": 282,
+        "stdout_bytes": 7748
+      }
+    },
+    {
+      "argv": [
+        "/__w/_temp/axiom-al2023-native-once/build/joined/network_launcher",
+        "--",
+        "/usr/bin/gcc",
+        "-std=c11",
+        "-Wall",
+        "-Wextra",
+        "-I",
+        "/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native",
+        "-O0",
+        "-fPIC",
+        "-pthread",
+        "-M",
+        "/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_operational_status.c"
+      ],
+      "diagnostics": {
+        "stderr": {
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "text": "",
+          "truncated": false
+        },
+        "stdout": {
+          "bytes": 5105,
+          "sha256": "552226fa8d8427f9cc50c1c99bfaff7c3d3cfd30d5b7814a491a6f79be02f677",
+          "text": "time_operational_status.o: \\\n /__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_operational_status.c \\\n /usr/include/stdc-predef.h \\\n /__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_operational_status.h \\\n /usr/lib/gcc/x86_64-amazon-linux/11/include/stdint.h \\\n /usr/include/stdint.h /usr/include/bits/libc-header-start.h \\\n /usr/include/features.h /usr/include/features-time64.h \\\n /usr/include/bits/wordsize.h /usr/include/bits/timesize.h \\\n /usr/include/sys/cdefs.h /usr/include/bits/long-double.h \\\n /usr/include/gnu/stubs.h /usr/include/gnu/stubs-64.h \\\n /usr/include/bits/types.h /usr/include/bits/typesizes.h \\\n /usr/include/bits/time64.h /usr/include/bits/wchar.h \\\n /usr/include/bits/stdint-intn.h /usr/include/bits/stdint-uintn.h \\\n /usr/lib/gcc/x86_64-amazon-linux/11/include/stddef.h \\\n /usr/include/string.h /usr/include/bits/types/locale_t.h \\\n /usr/include/bits/types/__locale_t.h /usr/include/strings.h \\\n /usr/include/stdio.h \\\n /usr/lib/gcc/x86_64-amazon-linux/11/incl",
+          "truncated": true
+        }
+      },
+      "phase": "status-object-headers-0",
+      "result": {
+        "cleanup_confirmed": true,
+        "elapsed_seconds": 0.017053263999997625,
+        "returncode": 0,
+        "status": "success",
+        "stderr_bytes": 0,
+        "stdout_bytes": 5105
+      }
+    },
+    {
+      "argv": [
+        "/__w/_temp/axiom-al2023-native-once/build/joined/network_launcher",
+        "--",
+        "/usr/bin/gcc",
+        "-std=c11",
+        "-Wall",
+        "-Wextra",
+        "-I",
+        "/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native",
+        "-O0",
+        "-fPIC",
+        "-pthread",
+        "-c",
+        "/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_operational_status.c",
+        "-o",
+        "/__w/_temp/axiom-al2023-native-once/build/joined/outputs/time_operational_status.o"
+      ],
+      "diagnostics": {
+        "stderr": {
+          "bytes": 8344,
+          "sha256": "882b4457c842e140090cc9ab73cf52b70e85e167986381743420f695e22482ef",
+          "text": "/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_operational_status.c: In function \u2018line\u2019:\n/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_operational_status.c:15:2: warning: this \u2018if\u2019 clause does not guard... [-Wmisleading-indentation]\n   15 |  if(n==c->n)return -1;memcpy(out,c->p,n);out[n]=0;c->p+=n+1;c->n-=n+1;return 0;\n      |  ^~\n/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_operational_status.c:15:23: note: ...this statement, but the latter is misleadingly indented as if it were guarded by the \u2018if\u2019\n   15 |  if(n==c->n)return -1;memcpy(out,c->p,n);out[n]=0;c->p+=n+1;c->n-=n+1;return 0;\n      |                       ^~~~~~\n/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_operational_status.c: In function \u2018axiom_operational_policy_decode\u2019:\n/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_operational_status.c:28:2: warning: this \u2018if\u2019 clause does not guard... [-Wmisleading-indentation]\n   28 |  if(!b||!p||!n||n>AXIOM_OPERATIONAL_WIRE_MAX)return -1;struct cursor c={b,n};memset(p,0,sizeof *p);\n      |  ^~\n/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_operational_status.c:28:56: note: ...this statement, but the latter is misleadingly indented as if it were guarded by the \u2018if\u2019\n   28 |  if(!b||!p||!n||n>AXIOM_OPERATIONAL_WIRE_MAX)return -1;struct cursor c={b,n};memset(p,0,sizeof *p);\n      |                                                        ^~~~~~\n/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_operational_status.c: In function \u2018axiom_operational_accept_decode\u2019:\n/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_operational_status.c:41:2: warning: this \u2018if\u2019 clause does not guard... [-Wmisleading-indentation]\n   41 |  if(!b||!a||!n||n>AXIOM_OPERATIONAL_WIRE_MAX)return -1;struct cursor c={b,n};memset(a,0,sizeof *a);\n      |  ^~\n/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_operational_status.c:41:56: note: ...this statement, but the latter is misleadingly indented as if it were guarded by the \u2018if\u2019\n   41 |  if(!b||!a||!n||n>AXIOM_OPERATIONAL_WIRE_MAX)return -1;struct cursor c={b,n};memset(a,0,sizeof *a);\n      |                                                        ^~~~~~\n/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_operational_status.c: In function \u2018decode\u2019:\n/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_operational_status.c:49:2: warning: this \u2018if\u2019 clause does not guard... [-Wmisleading-indentation]\n   49 |  if(!b||!s||!n||n>AXIOM_OPERATIONAL_WIRE_MAX)return -1;struct cursor c={b,n};uint64_t state=0;memset(s,0,sizeof *s);\n      |  ^~\n/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_operational_status.c:49:56: note: ...this statement, but the latter is misleadingly indented as if it were guarded by the \u2018if\u2019\n   49 |  if(!b||!s||!n||n>AXIOM_OPERATIONAL_WIRE_MAX)return -1;struct cursor c={b,n};uint64_t state=0;memset(s,0,sizeof *s);\n      |                                                        ^~~~~~\n/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_operational_status.c:50:2: warning: this \u2018if\u2019 clause does not guard... [-Wmisleading-indentation]\n   50 |  if(literal(&c,check?\"AXIOM_CHECK_V1\":\"AXIOM_STATUS_V1\")||number(&c,&s->sequence)||name(&c,s->profile,sizeof s->profile,1)||number(&c,&s->revision)||!s->revision||name(&c,s->host,sizeof s->host,0)||name(&c,s->source_generation,sizeof s->source_generation,0)||number(&c,&s->publication)||number(&c,&s->marker)||number(&c,&s->transition)||number(&c,&state)||state>3||end(&c))return -1;s->state=(enum axiom_operational_state)state;return 0;\n      |  ^~\n/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_operational_status.c:50:384: note: ...this statement, but the latter is misleadingly indented as if it were guarded by the \u2018if\u2019\n   50 |  if(literal(&c,check?\"AXIOM_CHECK_V1\":\"AXIOM_STATUS_V1\")||number(&c,&s->sequence)||name(&c,s->profile,sizeof s->profile,1)||number(&c,&s->revision)||!s->revision||name(&c,s->host,sizeof s->host,0)||name(&c,s->source_generation,sizeof s->source_generation,0)||number(&c,&s->publication)||number(&c,&s->marker)||number(&c,&s->transition)||number(&c,&state)||state>3||end(&c))return -1;s->state=(enum axiom_operational_state)state;return 0;\n      |                                                                                                                                                                                                                                                                                                                                                                                                ^\n/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_operational_status.c: In function \u2018encode\u2019:\n/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_operational_status.c:55:2: warning: this \u2018if\u2019 clause does not guard... [-Wmisleading-indentation]\n   55 |  if(!s||!b||!n)return -1;int v=snprintf((char*)b,AXIOM_OPERATIONAL_WIRE_MAX,\"%s\\n%llu\\n%s\\n%llu\\n%s\\n%s\\n%llu\\n%llu\\n%llu\\n%u\\nEND\\n\",check?\"AXIOM_CHECK_V1\":\"AXIOM_STATUS_V1\",(unsigned long long)s->sequence,s->profile,(unsigned long long)s->revision,s->host,s->source_generation,(unsigned long long)s->publication,(unsigned long long)s->marker,(unsigned long long)s->transition,(unsigned)s->state);\n      |  ^~\n/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_operational_status.c:55:26: note: ...this statement, but the latter is misleadingly indented as if it were guarded by the \u2018if\u2019\n   55 |  if(!s||!b||!n)return -1;int v=snprintf((char*)b,AXIOM_OPERATIONAL_WIRE_MAX,\"%s\\n%llu\\n%s\\n%llu\\n%s\\n%s\\n%llu\\n%llu\\n%llu\\n%u\\nEND\\n\",check?\"AXIOM_CHECK_V1\":\"AXIOM_STATUS_V1\",(unsigned long long)s->sequence,s->profile,(unsigned long long)s->revision,s->host,s->source_generation,(unsigned long long)s->publication,(unsigned long long)s->marker,(unsigned long long)s->transition,(unsigned)s->state);\n      |                          ^~~\n/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_operational_status.c:56:2: warning: this \u2018if\u2019 clause does not guard... [-Wmisleading-indentation]\n   56 |  if(v<1||(unsigned)v>=AXIOM_OPERATIONAL_WIRE_MAX)return -1;*n=(size_t)v;struct axiom_operational_status copy;return decode(b,*n,&copy,check);\n      |  ^~\n/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_operational_status.c:56:60: note: ...this statement, but the latter is misleadingly indented as if it were guarded by the \u2018if\u2019\n   56 |  if(v<1||(unsigned)v>=AXIOM_OPERATIONAL_WIRE_MAX)return -1;*n=(size_t)v;struct axiom_operational_status copy;return decode(b,*n,&copy,check);\n      |                                                            ^\n/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_operational_status.c: In function \u2018axiom_operational_daemon_initialize\u2019:\n/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_operational_status.c:76:2: warning: this \u2018if\u2019 clause does not guard... [-Wmisleading-indentation]\n   76 |  if(daemon_initialized||getuid()!=0)return -1;struct stat a,w,r;\n      |  ^~\n/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_operational_status.c:76:47: note: ...this statement, but the latter is misleadingly indented as if it were guarded by the \u2018if\u2019\n   76 |  if(daemon_initialized||getuid()!=0)return -1;struct stat a,w,r;\n      |                                               ^~~~~~\n/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_operational_status.c:81:2: warning: this \u2018if\u2019 clause does not guard... [-Wmisleading-indentation]\n   81 |  if(fcntl(11,F_SETFL,O_NONBLOCK)||fcntl(12,F_SETFL,O_NONBLOCK))return -1;daemon_initialized=1;return 0;\n      |  ^~\n/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_operational_status.c:81:74: note: ...this statement, but the latter is misleadingly indented as if it were guarded by the \u2018if\u2019\n   81 |  if(fcntl(11,F_SETFL,O_NONBLOCK)||fcntl(12,F_SETFL,O_NONBLOCK))return -1;daemon_initialized=1;return 0;\n      |                                                                          ^~~~~~~~~~~~~~~~~~\n",
+          "truncated": false
+        },
+        "stdout": {
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "text": "",
+          "truncated": false
+        }
+      },
+      "phase": "status-object",
+      "result": {
+        "cleanup_confirmed": true,
+        "elapsed_seconds": 0.07286643499999457,
+        "returncode": 0,
+        "status": "success",
+        "stderr_bytes": 8344,
+        "stdout_bytes": 0
+      }
+    },
+    {
+      "argv": [
+        "/__w/_temp/axiom-al2023-native-once/build/joined/network_launcher",
+        "--",
+        "/usr/bin/gcc",
+        "-std=c11",
+        "-Wall",
+        "-Wextra",
+        "-I",
+        "/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native",
+        "-O0",
+        "-fPIC",
+        "-M",
+        "/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_publication.c"
+      ],
+      "diagnostics": {
+        "stderr": {
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "text": "",
+          "truncated": false
+        },
+        "stdout": {
+          "bytes": 4125,
+          "sha256": "fb9cffb1ad5bab6a8f53b186a959bcdeca7ce31ae25c3b7071ad8fcf3553768b",
+          "text": "time_publication.o: \\\n /__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_publication.c \\\n /usr/include/stdc-predef.h \\\n /__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_publication.h \\\n /usr/lib/gcc/x86_64-amazon-linux/11/include/stdint.h \\\n /usr/include/stdint.h /usr/include/bits/libc-header-start.h \\\n /usr/include/features.h /usr/include/features-time64.h \\\n /usr/include/bits/wordsize.h /usr/include/bits/timesize.h \\\n /usr/include/sys/cdefs.h /usr/include/bits/long-double.h \\\n /usr/include/gnu/stubs.h /usr/include/gnu/stubs-64.h \\\n /usr/include/bits/types.h /usr/include/bits/typesizes.h \\\n /usr/include/bits/time64.h /usr/include/bits/wchar.h \\\n /usr/include/bits/stdint-intn.h /usr/include/bits/stdint-uintn.h \\\n /usr/lib/gcc/x86_64-amazon-linux/11/include/stddef.h \\\n /usr/include/sys/stat.h /usr/include/bits/types/struct_timespec.h \\\n /usr/include/bits/endian.h /usr/include/bits/endianness.h \\\n /usr/include/bits/types/time_t.h /usr/include/bits/stat.h \\\n /usr/include/bits",
+          "truncated": true
+        }
+      },
+      "phase": "publisher-object-headers-0",
+      "result": {
+        "cleanup_confirmed": true,
+        "elapsed_seconds": 0.015397565000000668,
+        "returncode": 0,
+        "status": "success",
+        "stderr_bytes": 0,
+        "stdout_bytes": 4125
+      }
+    },
+    {
+      "argv": [
+        "/__w/_temp/axiom-al2023-native-once/build/joined/network_launcher",
+        "--",
+        "/usr/bin/gcc",
+        "-std=c11",
+        "-Wall",
+        "-Wextra",
+        "-I",
+        "/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native",
+        "-O0",
+        "-fPIC",
+        "-c",
+        "/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_publication.c",
+        "-o",
+        "/__w/_temp/axiom-al2023-native-once/build/joined/outputs/time_publication.o"
+      ],
+      "diagnostics": {
+        "stderr": {
+          "bytes": 2601,
+          "sha256": "9710ddeb7dc2dc5b0b9c29277c2c9b5fad3e1ebd95a3422470da6cbbc0fb4f8a",
+          "text": "/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_publication.c: In function \u2018generation_ok\u2019:\n/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_publication.c:28:2: warning: this \u2018if\u2019 clause does not guard... [-Wmisleading-indentation]\n   28 |  if(!g)return 0; size_t n=strnlen(g,129); if(n<1||n>128)return 0;\n      |  ^~\n/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_publication.c:28:18: note: ...this statement, but the latter is misleadingly indented as if it were guarded by the \u2018if\u2019\n   28 |  if(!g)return 0; size_t n=strnlen(g,129); if(n<1||n>128)return 0;\n      |                  ^~~~~~\n/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_publication.c: In function \u2018uint_line\u2019:\n/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_publication.c:43:2: warning: this \u2018if\u2019 clause does not guard... [-Wmisleading-indentation]\n   43 |  if(!s||!*s||(s[0]=='0'&&s[1]))return 0; uint64_t n=0;\n      |  ^~\n/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_publication.c:43:42: note: ...this statement, but the latter is misleadingly indented as if it were guarded by the \u2018if\u2019\n   43 |  if(!s||!*s||(s[0]=='0'&&s[1]))return 0; uint64_t n=0;\n      |                                          ^~~~~~~~\n/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_publication.c: In function \u2018axiom_time_capture_v2\u2019:\n/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_publication.c:112:2: warning: this \u2018if\u2019 clause does not guard... [-Wmisleading-indentation]\n  112 |  if(!out)return -1;memset(out,0,sizeof(*out));out->held_fd=-1;out->time_authority=0;\n      |  ^~\n/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_publication.c:112:20: note: ...this statement, but the latter is misleadingly indented as if it were guarded by the \u2018if\u2019\n  112 |  if(!out)return -1;memset(out,0,sizeof(*out));out->held_fd=-1;out->time_authority=0;\n      |                    ^~~~~~\n/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_publication.c:114:2: warning: this \u2018if\u2019 clause does not guard... [-Wmisleading-indentation]\n  114 |  if(c->source_fd<0)return -1;int flags=fcntl(c->source_fd,F_GETFL);\n      |  ^~\n/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_publication.c:114:30: note: ...this statement, but the latter is misleadingly indented as if it were guarded by the \u2018if\u2019\n  114 |  if(c->source_fd<0)return -1;int flags=fcntl(c->source_fd,F_GETFL);\n      |                              ^~~\n",
+          "truncated": false
+        },
+        "stdout": {
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "text": "",
+          "truncated": false
+        }
+      },
+      "phase": "publisher-object",
+      "result": {
+        "cleanup_confirmed": true,
+        "elapsed_seconds": 0.07611913899999934,
+        "returncode": 0,
+        "status": "success",
+        "stderr_bytes": 2601,
+        "stdout_bytes": 0
+      }
+    },
+    {
+      "argv": [
+        "/__w/_temp/axiom-al2023-native-once/build/joined/network_launcher",
+        "--",
+        "/__w/_temp/axiom-al2023-native-once/tools/rustup/toolchains/1.99.1-x86_64-unknown-linux-gnu/bin/cargo",
+        "--config",
+        "profile.release.strip=false",
+        "rustc",
+        "--locked",
+        "--offline",
+        "--target",
+        "x86_64-unknown-linux-gnu",
+        "--package",
+        "clock-bound",
+        "--bin",
+        "axiom-operational-daemon",
+        "--no-default-features",
+        "--features",
+        "axiom-operational-time",
+        "--release",
+        "--",
+        "-C",
+        "link-arg=/__w/_temp/axiom-al2023-native-once/build/joined/outputs/time_operational_status.o",
+        "-C",
+        "link-arg=/__w/_temp/axiom-al2023-native-once/build/joined/outputs/time_publication.o",
+        "-C",
+        "link-arg=-Wl,--no-undefined",
+        "-C",
+        "link-arg=-lpthread",
+        "-C",
+        "link-arg=-lrt"
+      ],
+      "diagnostics": {
+        "stderr": {
+          "bytes": 4971,
+          "sha256": "1fc6306614ad72ea2402a834cc3089a42b0e12201b4c9ff9143b8f5dbd30e4d6",
+          "text": "warning: profiles for the non root package will be ignored, specify profiles at the workspace root:\npackage:   /__w/_temp/axiom-al2023-native-once/build/joined/inputs/source/clock-bound/Cargo.toml\nworkspace: /__w/_temp/axiom-al2023-native-once/build/joined/inputs/source/Cargo.toml\n   Compiling proc-macro2 v1.0.106\n   Compiling unicode-ident v1.0.24\n   Compiling quote v1.0.46\n   Compiling libc v0.2.186\n   Compiling serde_core v1.0.228\n   Compiling autocfg v1.5.1\n   Compiling syn v2.0.118\n   Compiling cfg-if v1.0.4\n   Compiling memchr v2.8.3\n   Compiling pin-project-lite v0.2.17\n   Compiling futures-sink v0.3.32\n   Compiling zerocopy v0.8.54\n   Compiling futures-core v0.3.32\n   Compiling once_cell v1.21.4\n   Compiling ident_case v1.0.1\n   Compiling strsim v0.11.1\n   Compiling getrandom v0.3.4\n   Compiling darling_core v0.23.0\n   Compiling futures-macro v0.3.32\n   Compiling tracing-core v0.1.36\n   Compiling futures-channel v0.3.32\n   Compiling zmij v1.0.23\n   Compiling rustversion v1.0.23\n   Compiling futures-task v0.3.32\n   Compiling futures-io v0.3.32\n   Compiling slab v0.4.12\n   Compiling serde v1.0.228\n   Compiling prettyplease v0.2.37\n   Compiling utf8parse v0.2.2\n   Compiling anstyle-parse v1.0.0\n   Compiling futures-util v0.3.32\n   Compiling darling_macro v0.23.0\n   Compiling serde_derive v1.0.228\n   Compiling num-traits v0.2.19\n   Compiling memoffset v0.7.1\n   Compiling errno v0.3.14\n   Compiling anstyle v1.0.14\n   Compiling hashbrown v0.17.1\n   Compiling colorchoice v1.0.5\n   Compiling equivalent v1.0.2\n   Compiling serde_json v1.0.150\n   Compiling is_terminal_polyfill v1.70.2\n   Compiling anstyle-query v1.1.5\n   Compiling anstream v1.0.0\n   Compiling indexmap v2.14.0\n   Compiling ppv-lite86 v0.2.21\n   Compiling signal-hook-registry v1.4.8\n   Compiling darling v0.23.0\n   Compiling rand_core v0.9.5\n   Compiling tokio-macros v2.7.0\n   Compiling syn v3.0.6\n   Compiling mio v1.2.2\n   Compiling socket2 v0.6.5\n   Compiling log v0.4.33\n   Compiling winnow v1.0.4\n   Compiling itoa v1.0.18\n   Compiling heck v0.5.0\n   Compiling clap_lex v1.1.0\n   Compiling thiserror v2.0.21\n   Compiling bytes v1.12.1\n   Compiling lazy_static v1.5.0\n   Compiling tokio v1.52.3\n   Compiling sharded-slab v0.1.7\n   Compiling clap_derive v4.6.1\n   Compiling clap_builder v4.6.0\n   Compiling thiserror-impl v2.0.21\n   Compiling toml_parser v1.1.3+spec-1.1.0\n   Compiling tracing-log v0.2.0\n   Compiling bon-macros v3.9.3\n   Compiling rand_chacha v0.9.0\n   Compiling tracing-serde v0.2.0\n   Compiling futures-executor v0.3.32\n   Compiling tracing-attributes v0.1.31\n   Compiling toml_datetime v1.1.1+spec-1.1.0\n   Compiling serde_spanned v1.1.1\n   Compiling thread_local v1.1.10\n   Compiling nu-ansi-term v0.50.3\n   Compiling iana-time-zone v0.1.65\n   Compiling bitflags v1.3.2\n   Compiling smallvec v1.15.2\n   Compiling pin-utils v0.1.0\n   Compiling nix v0.26.4\n   Compiling tracing-subscriber v0.3.23\n   Compiling chrono v0.4.45\n   Compiling tracing v0.1.44\n   Compiling toml v1.1.4+spec-1.1.0\n   Compiling bon v3.9.3\n   Compiling futures v0.3.32\n   Compiling rand v0.9.5\n   Compiling tokio-util v0.7.18\n   Compiling clap v4.6.1\n   Compiling nom v8.0.0\n   Compiling byteorder v1.5.0\n   Compiling md5 v0.8.1\n   Compiling clock-bound v3.0.0-rc.0 (/__w/_temp/axiom-al2023-native-once/build/joined/inputs/source/clock-bound)\nwarning: unused imports: `Duration`, `Instant`, `Period`, and `TscCount`\n  --> clock-bound/src/daemon/clock_state/shm_writer/shm0.rs:10:23\n   |\n10 |             ClockExt, Duration, Instant, TscCount, clocks,\n   |                       ^^^^^^^^  ^^^^^^^  ^^^^^^^^\n11 |             tsc::{Period, Skew},\n   |                   ^^^^^^\n   |\n   = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default\n\nwarning: variant `Withdrawn` is never constructed\n  --> clock-bound/src/daemon/operational_publication.rs:11:53\n   |\n11 | enum State { Unknown = 0, Ready = 1, Disrupted = 2, Withdrawn = 3 }\n   |      ----- variant in this enum                     ^^^^^^^^^\n   |\n   = note: `State` has a derived impl for the trait `Clone`, but this is intentionally ignored during dead code analysis\n   = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default\n\nwarning: method `withdraw` is never used\n  --> clock-bound/src/daemon/operational_publication.rs:47:19\n   |\n13 | impl OperationalPublisherState {\n   | ------------------------------ method in this implementation\n...\n47 |     pub(crate) fn withdraw(&mut self, publication: u64, marker: u64) {\n   |                   ^^^^^^^^\n\nwarning: method `handle_disruption` is never used\n   --> clock-bound/src/daemon/clock_state/shm_writer/shm0.rs:121:12\n    |\n 46 | impl Shm0 {\n    | --------- method in this implementation\n...\n121 |     pub fn handle_disruption(\n    |            ^^^^^^^^^^^^^^^^^\n\nwarning: `clock-bound` (lib) generated 4 warnings (run `cargo fix --lib -p clock-bound` to apply 1 suggestion)\n    Finished `release` profile [optimized] target(s) in 54.65s\n",
+          "truncated": false
+        },
+        "stdout": {
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "text": "",
+          "truncated": false
+        }
+      },
+      "phase": "operational-daemon",
+      "result": {
+        "cleanup_confirmed": true,
+        "elapsed_seconds": 54.67190297299999,
+        "returncode": 0,
+        "status": "success",
+        "stderr_bytes": 4971,
+        "stdout_bytes": 0
+      }
+    },
+    {
+      "argv": [
+        "/__w/_temp/axiom-al2023-native-once/build/joined/network_launcher",
+        "--",
+        "/usr/bin/readelf",
+        "-h",
+        "/__w/_temp/axiom-al2023-native-once/build/joined/outputs/rust/x86_64-unknown-linux-gnu/release/axiom-operational-daemon"
+      ],
+      "diagnostics": {
+        "stderr": {
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "text": "",
+          "truncated": false
+        },
+        "stdout": {
+          "bytes": 982,
+          "sha256": "06d7d14f62221ae56cdd24c49073e5304e922eebe4aded512967dddb2fc1d436",
+          "text": "ELF Header:\n  Magic:   7f 45 4c 46 02 01 01 00 00 00 00 00 00 00 00 00 \n  Class:                             ELF64\n  Data:                              2's complement, little endian\n  Version:                           1 (current)\n  OS/ABI:                            UNIX - System V\n  ABI Version:                       0\n  Type:                              DYN (Position-Independent Executable file)\n  Machine:                           Advanced Micro Devices X86-64\n  Version:                           0x1\n  Entry point address:               0x2ed20\n  Start of program headers:          64 (bytes into file)\n  Start of section headers:          3127704 (bytes into file)\n  Flags:                             0x0\n  Size of this header:               64 (bytes)\n  Size of program headers:           56 (bytes)\n  Number of program headers:         12\n  Size of section headers:           64 (bytes)\n  Number of section headers:         42\n  Section header string table index: 40\n",
+          "truncated": false
+        }
+      },
+      "phase": "daemon-elf",
+      "result": {
+        "cleanup_confirmed": true,
+        "elapsed_seconds": 0.10468318100001284,
+        "returncode": 0,
+        "status": "success",
+        "stderr_bytes": 0,
+        "stdout_bytes": 982
+      }
+    },
+    {
+      "argv": [
+        "/__w/_temp/axiom-al2023-native-once/build/joined/network_launcher",
+        "--",
+        "/usr/bin/nm",
+        "--extern-only",
+        "--defined-only",
+        "/__w/_temp/axiom-al2023-native-once/build/joined/outputs/rust/x86_64-unknown-linux-gnu/release/axiom-operational-daemon"
+      ],
+      "diagnostics": {
+        "stderr": {
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "text": "",
+          "truncated": false
+        },
+        "stdout": {
+          "bytes": 1097,
+          "sha256": "4d0257d4ecc6811df95ff064aa2bd0af9e6cef723559996489f9c3baf67cbbe7",
+          "text": "00000000000e6368 D _RNvNtNtNtNtCs8ZKwes1zzDd_3std3sys4args4unix3imp15ARGV_INIT_ARRAY\n000000000002ed20 T _start\n00000000000dc16f T axiom_operational_accept_decode\n00000000000dbd45 T axiom_operational_accept_derive\n00000000000dc466 T axiom_operational_accept_encode\n00000000000dc71e T axiom_operational_check_decode\n00000000000dc8e3 T axiom_operational_check_encode\n00000000000dd093 T axiom_operational_daemon_initialize\n00000000000dd319 T axiom_operational_daemon_publish\n00000000000dceb5 T axiom_operational_exchange\n00000000000dca24 T axiom_operational_monotonic\n00000000000dbbb1 T axiom_operational_policy_decode\n00000000000dcd85 T axiom_operational_read_frame\n00000000000dc912 T axiom_operational_same\n00000000000dc6ef T axiom_operational_status_decode\n00000000000dc8b4 T axiom_operational_status_encode\n00000000000dcb90 T axiom_operational_write_frame\n00000000000dea5a T axiom_time_capture_current\n00000000000deb41 T axiom_time_capture_release\n00000000000de6f0 T axiom_time_capture_v2\n00000000000de236 T axiom_time_publi",
+          "truncated": true
+        }
+      },
+      "phase": "daemon-symbols",
+      "result": {
+        "cleanup_confirmed": true,
+        "elapsed_seconds": 0.0029595640000081858,
+        "returncode": 0,
+        "status": "success",
+        "stderr_bytes": 0,
+        "stdout_bytes": 1097
+      }
+    },
+    {
+      "argv": [
+        "/__w/_temp/axiom-al2023-native-once/build/joined/network_launcher",
+        "--",
+        "/usr/bin/readelf",
+        "-d",
+        "--wide",
+        "/__w/_temp/axiom-al2023-native-once/build/joined/outputs/rust/x86_64-unknown-linux-gnu/release/axiom-operational-daemon"
+      ],
+      "diagnostics": {
+        "stderr": {
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "text": "",
+          "truncated": false
+        },
+        "stdout": {
+          "bytes": 1598,
+          "sha256": "a641ab1953243c17e28f3138f0c8942de9a5c4faf8daa3b6647d67d17022bf24",
+          "text": "\nDynamic section at offset 0xe4378 contains 29 entries:\n  Tag        Type                         Name/Value\n 0x0000000000000001 (NEEDED)             Shared library: [libgcc_s.so.1]\n 0x0000000000000001 (NEEDED)             Shared library: [libm.so.6]\n 0x0000000000000001 (NEEDED)             Shared library: [libc.so.6]\n 0x000000000000001e (FLAGS)              BIND_NOW\n 0x000000006ffffffb (FLAGS_1)            Flags: NOW PIE\n 0x0000000000000015 (DEBUG)              0x0\n 0x0000000000000007 (RELA)               0x17f8\n 0x0000000000000008 (RELASZ)             32952 (bytes)\n 0x0000000000000009 (RELAENT)            24 (bytes)\n 0x000000006ffffff9 (RELACOUNT)          1270\n 0x0000000000000017 (JMPREL)             0x98b0\n 0x0000000000000002 (PLTRELSZ)           792 (bytes)\n 0x0000000000000003 (PLTGOT)             0xe68c0\n 0x0000000000000014 (PLTREL)             RELA\n 0x0000000000000006 (SYMTAB)             0x340\n 0x000000000000000b (SYMENT)             24 (bytes)\n 0x0000000000000005 (STRTAB)             0x1174\n 0x000000",
+          "truncated": true
+        }
+      },
+      "phase": "daemon-dynamic",
+      "result": {
+        "cleanup_confirmed": true,
+        "elapsed_seconds": 0.10466644499999234,
+        "returncode": 0,
+        "status": "success",
+        "stderr_bytes": 0,
+        "stdout_bytes": 1598
+      }
+    },
+    {
+      "argv": [
+        "/__w/_temp/axiom-al2023-native-once/build/joined/network_launcher",
+        "--",
+        "/usr/bin/gcc",
+        "-std=c11",
+        "-Wall",
+        "-Wextra",
+        "-I",
+        "/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native",
+        "-O2",
+        "-fPIE",
+        "-M",
+        "/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_worker.c"
+      ],
+      "diagnostics": {
+        "stderr": {
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "text": "",
+          "truncated": false
+        },
+        "stdout": {
+          "bytes": 2298,
+          "sha256": "c728b4c8b0713a357430d7a22a951cc564f6caaeef432f302dd51eab3f22f700",
+          "text": "time_worker.o: \\\n /__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_worker.c \\\n /usr/include/stdc-predef.h \\\n /__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_worker_protocol.h \\\n /__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_publication.h \\\n /usr/lib/gcc/x86_64-amazon-linux/11/include/stdint.h \\\n /usr/include/stdint.h /usr/include/bits/libc-header-start.h \\\n /usr/include/features.h /usr/include/features-time64.h \\\n /usr/include/bits/wordsize.h /usr/include/bits/timesize.h \\\n /usr/include/sys/cdefs.h /usr/include/bits/long-double.h \\\n /usr/include/gnu/stubs.h /usr/include/gnu/stubs-64.h \\\n /usr/include/bits/types.h /usr/include/bits/typesizes.h \\\n /usr/include/bits/time64.h /usr/include/bits/wchar.h \\\n /usr/include/bits/stdint-intn.h /usr/include/bits/stdint-uintn.h \\\n /usr/lib/gcc/x86_64-amazon-linux/11/include/stddef.h \\\n /usr/include/unistd.h /usr/include/bits/posix_opt.h \\\n /usr/include/bits/environments.h /usr/include/bits/confname.h \\\n /usr/incl",
+          "truncated": true
+        }
+      },
+      "phase": "worker-headers-0",
+      "result": {
+        "cleanup_confirmed": true,
+        "elapsed_seconds": 0.01108333299998776,
+        "returncode": 0,
+        "status": "success",
+        "stderr_bytes": 0,
+        "stdout_bytes": 2298
+      }
+    },
+    {
+      "argv": [
+        "/__w/_temp/axiom-al2023-native-once/build/joined/network_launcher",
+        "--",
+        "/usr/bin/gcc",
+        "-std=c11",
+        "-Wall",
+        "-Wextra",
+        "-I",
+        "/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native",
+        "-O2",
+        "-fPIE",
+        "-M",
+        "/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_worker_protocol.c"
+      ],
+      "diagnostics": {
+        "stderr": {
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "text": "",
+          "truncated": false
+        },
+        "stdout": {
+          "bytes": 1383,
+          "sha256": "f3210b111742dadb0c2851938008577d175a0d03d1933a49f4680d8f3e0d8880",
+          "text": "time_worker_protocol.o: \\\n /__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_worker_protocol.c \\\n /usr/include/stdc-predef.h \\\n /__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_worker_protocol.h \\\n /__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_publication.h \\\n /usr/lib/gcc/x86_64-amazon-linux/11/include/stdint.h \\\n /usr/include/stdint.h /usr/include/bits/libc-header-start.h \\\n /usr/include/features.h /usr/include/features-time64.h \\\n /usr/include/bits/wordsize.h /usr/include/bits/timesize.h \\\n /usr/include/sys/cdefs.h /usr/include/bits/long-double.h \\\n /usr/include/gnu/stubs.h /usr/include/gnu/stubs-64.h \\\n /usr/include/bits/types.h /usr/include/bits/typesizes.h \\\n /usr/include/bits/time64.h /usr/include/bits/wchar.h \\\n /usr/include/bits/stdint-intn.h /usr/include/bits/stdint-uintn.h \\\n /usr/lib/gcc/x86_64-amazon-linux/11/include/stddef.h \\\n /usr/include/inttypes.h /usr/include/stdio.h \\\n /usr/lib/gcc/x86_64-amazon-linux/11/include/stdarg.h \\\n /usr/in",
+          "truncated": true
+        }
+      },
+      "phase": "worker-headers-1",
+      "result": {
+        "cleanup_confirmed": true,
+        "elapsed_seconds": 0.009939446999993606,
+        "returncode": 0,
+        "status": "success",
+        "stderr_bytes": 0,
+        "stdout_bytes": 1383
+      }
+    },
+    {
+      "argv": [
+        "/__w/_temp/axiom-al2023-native-once/build/joined/network_launcher",
+        "--",
+        "/usr/bin/gcc",
+        "-std=c11",
+        "-Wall",
+        "-Wextra",
+        "-I",
+        "/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native",
+        "-O2",
+        "-fPIE",
+        "-M",
+        "/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_publication.c"
+      ],
+      "diagnostics": {
+        "stderr": {
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "text": "",
+          "truncated": false
+        },
+        "stdout": {
+          "bytes": 4189,
+          "sha256": "b51d5c39bd298351be5ac6112be8965be4857a46183850791b149fbd87364ca7",
+          "text": "time_publication.o: \\\n /__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_publication.c \\\n /usr/include/stdc-predef.h \\\n /__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_publication.h \\\n /usr/lib/gcc/x86_64-amazon-linux/11/include/stdint.h \\\n /usr/include/stdint.h /usr/include/bits/libc-header-start.h \\\n /usr/include/features.h /usr/include/features-time64.h \\\n /usr/include/bits/wordsize.h /usr/include/bits/timesize.h \\\n /usr/include/sys/cdefs.h /usr/include/bits/long-double.h \\\n /usr/include/gnu/stubs.h /usr/include/gnu/stubs-64.h \\\n /usr/include/bits/types.h /usr/include/bits/typesizes.h \\\n /usr/include/bits/time64.h /usr/include/bits/wchar.h \\\n /usr/include/bits/stdint-intn.h /usr/include/bits/stdint-uintn.h \\\n /usr/lib/gcc/x86_64-amazon-linux/11/include/stddef.h \\\n /usr/include/sys/stat.h /usr/include/bits/types/struct_timespec.h \\\n /usr/include/bits/endian.h /usr/include/bits/endianness.h \\\n /usr/include/bits/types/time_t.h /usr/include/bits/stat.h \\\n /usr/include/bits",
+          "truncated": true
+        }
+      },
+      "phase": "worker-headers-2",
+      "result": {
+        "cleanup_confirmed": true,
+        "elapsed_seconds": 0.015398811000011392,
+        "returncode": 0,
+        "status": "success",
+        "stderr_bytes": 0,
+        "stdout_bytes": 4189
+      }
+    },
+    {
+      "argv": [
+        "/__w/_temp/axiom-al2023-native-once/build/joined/network_launcher",
+        "--",
+        "/usr/bin/gcc",
+        "-std=c11",
+        "-Wall",
+        "-Wextra",
+        "-I",
+        "/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native",
+        "-O2",
+        "-fPIE",
+        "-pie",
+        "/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_worker.c",
+        "/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_worker_protocol.c",
+        "/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_publication.c",
+        "-o",
+        "/__w/_temp/axiom-al2023-native-once/build/joined/outputs/time_worker"
+      ],
+      "diagnostics": {
+        "stderr": {
+          "bytes": 2601,
+          "sha256": "9710ddeb7dc2dc5b0b9c29277c2c9b5fad3e1ebd95a3422470da6cbbc0fb4f8a",
+          "text": "/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_publication.c: In function \u2018generation_ok\u2019:\n/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_publication.c:28:2: warning: this \u2018if\u2019 clause does not guard... [-Wmisleading-indentation]\n   28 |  if(!g)return 0; size_t n=strnlen(g,129); if(n<1||n>128)return 0;\n      |  ^~\n/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_publication.c:28:18: note: ...this statement, but the latter is misleadingly indented as if it were guarded by the \u2018if\u2019\n   28 |  if(!g)return 0; size_t n=strnlen(g,129); if(n<1||n>128)return 0;\n      |                  ^~~~~~\n/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_publication.c: In function \u2018uint_line\u2019:\n/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_publication.c:43:2: warning: this \u2018if\u2019 clause does not guard... [-Wmisleading-indentation]\n   43 |  if(!s||!*s||(s[0]=='0'&&s[1]))return 0; uint64_t n=0;\n      |  ^~\n/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_publication.c:43:42: note: ...this statement, but the latter is misleadingly indented as if it were guarded by the \u2018if\u2019\n   43 |  if(!s||!*s||(s[0]=='0'&&s[1]))return 0; uint64_t n=0;\n      |                                          ^~~~~~~~\n/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_publication.c: In function \u2018axiom_time_capture_v2\u2019:\n/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_publication.c:112:2: warning: this \u2018if\u2019 clause does not guard... [-Wmisleading-indentation]\n  112 |  if(!out)return -1;memset(out,0,sizeof(*out));out->held_fd=-1;out->time_authority=0;\n      |  ^~\n/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_publication.c:112:20: note: ...this statement, but the latter is misleadingly indented as if it were guarded by the \u2018if\u2019\n  112 |  if(!out)return -1;memset(out,0,sizeof(*out));out->held_fd=-1;out->time_authority=0;\n      |                    ^~~~~~\n/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_publication.c:114:2: warning: this \u2018if\u2019 clause does not guard... [-Wmisleading-indentation]\n  114 |  if(c->source_fd<0)return -1;int flags=fcntl(c->source_fd,F_GETFL);\n      |  ^~\n/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_publication.c:114:30: note: ...this statement, but the latter is misleadingly indented as if it were guarded by the \u2018if\u2019\n  114 |  if(c->source_fd<0)return -1;int flags=fcntl(c->source_fd,F_GETFL);\n      |                              ^~~\n",
+          "truncated": false
+        },
+        "stdout": {
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "text": "",
+          "truncated": false
+        }
+      },
+      "phase": "worker",
+      "result": {
+        "cleanup_confirmed": true,
+        "elapsed_seconds": 0.2097221839999861,
+        "returncode": 0,
+        "status": "success",
+        "stderr_bytes": 2601,
+        "stdout_bytes": 0
+      }
+    },
+    {
+      "argv": [
+        "/__w/_temp/axiom-al2023-native-once/build/joined/network_launcher",
+        "--",
+        "/usr/bin/readelf",
+        "-h",
+        "/__w/_temp/axiom-al2023-native-once/build/joined/outputs/time_worker"
+      ],
+      "diagnostics": {
+        "stderr": {
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "text": "",
+          "truncated": false
+        },
+        "stdout": {
+          "bytes": 979,
+          "sha256": "26ab8a7f31bf7cfd032be1c4ef51e376922dd5e2758484c9b13c7230902ed866",
+          "text": "ELF Header:\n  Magic:   7f 45 4c 46 02 01 01 00 00 00 00 00 00 00 00 00 \n  Class:                             ELF64\n  Data:                              2's complement, little endian\n  Version:                           1 (current)\n  OS/ABI:                            UNIX - System V\n  ABI Version:                       0\n  Type:                              DYN (Position-Independent Executable file)\n  Machine:                           Advanced Micro Devices X86-64\n  Version:                           0x1\n  Entry point address:               0x1370\n  Start of program headers:          64 (bytes into file)\n  Start of section headers:          24968 (bytes into file)\n  Flags:                             0x0\n  Size of this header:               64 (bytes)\n  Size of program headers:           56 (bytes)\n  Number of program headers:         13\n  Size of section headers:           64 (bytes)\n  Number of section headers:         33\n  Section header string table index: 32\n",
+          "truncated": false
+        }
+      },
+      "phase": "worker-elf",
+      "result": {
+        "cleanup_confirmed": true,
+        "elapsed_seconds": 0.004473901000011438,
+        "returncode": 0,
+        "status": "success",
+        "stderr_bytes": 0,
+        "stdout_bytes": 979
+      }
+    },
+    {
+      "argv": [
+        "/__w/_temp/axiom-al2023-native-once/build/joined/network_launcher",
+        "--",
+        "/usr/bin/nm",
+        "--extern-only",
+        "--defined-only",
+        "/__w/_temp/axiom-al2023-native-once/build/joined/outputs/time_worker"
+      ],
+      "diagnostics": {
+        "stderr": {
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "text": "",
+          "truncated": false
+        },
+        "stdout": {
+          "bytes": 754,
+          "sha256": "e21db3e6ccdab2c7a9f89e3ac123d318e11ec62996f0dba46ba39d3b1b148240",
+          "text": "0000000000004000 R _IO_stdin_used\n00000000000060c8 D __TMC_END__\n00000000000060c4 B __bss_start\n00000000000060c0 D __data_start\n0000000000005dd8 D __dso_handle\n00000000000060c4 D _edata\n00000000000060c8 B _end\n0000000000003370 T _fini\n0000000000001000 T _init\n0000000000001370 T _start\n00000000000032a0 T axiom_time_capture_current\n0000000000003340 T axiom_time_capture_release\n0000000000002fb0 T axiom_time_capture_v2\n0000000000002b20 T axiom_time_publish_or_die\n00000000000020b0 T axiom_worker_capture_decode\n0000000000001ec0 T axiom_worker_capture_encode\n0000000000001bc0 T axiom_worker_context_decode\n0000000000001a80 T axiom_worker_context_encode\n0000000000001980 T axiom_worker_record_identity\n00000000000060c0 W data_start\n00000000000011b0 T main\n",
+          "truncated": false
+        }
+      },
+      "phase": "worker-symbols",
+      "result": {
+        "cleanup_confirmed": true,
+        "elapsed_seconds": 0.0025682540000104837,
+        "returncode": 0,
+        "status": "success",
+        "stderr_bytes": 0,
+        "stdout_bytes": 754
+      }
+    },
+    {
+      "argv": [
+        "/__w/_temp/axiom-al2023-native-once/build/joined/network_launcher",
+        "--",
+        "/usr/bin/readelf",
+        "-d",
+        "--wide",
+        "/__w/_temp/axiom-al2023-native-once/build/joined/outputs/time_worker"
+      ],
+      "diagnostics": {
+        "stderr": {
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "text": "",
+          "truncated": false
+        },
+        "stdout": {
+          "bytes": 1385,
+          "sha256": "57dfd04c3831ad5c1a3f05ae26da2174306fe76c5ece2652a6894bdc65f7dcf3",
+          "text": "\nDynamic section at offset 0x4de0 contains 26 entries:\n  Tag        Type                         Name/Value\n 0x0000000000000001 (NEEDED)             Shared library: [libc.so.6]\n 0x000000000000000c (INIT)               0x1000\n 0x000000000000000d (FINI)               0x3370\n 0x0000000000000019 (INIT_ARRAY)         0x5dc8\n 0x000000000000001b (INIT_ARRAYSZ)       8 (bytes)\n 0x000000000000001a (FINI_ARRAY)         0x5dd0\n 0x000000000000001c (FINI_ARRAYSZ)       8 (bytes)\n 0x000000006ffffef5 (GNU_HASH)           0x3c0\n 0x0000000000000005 (STRTAB)             0x698\n 0x0000000000000006 (SYMTAB)             0x3e0\n 0x000000000000000a (STRSZ)              362 (bytes)\n 0x000000000000000b (SYMENT)             24 (bytes)\n 0x0000000000000015 (DEBUG)              0x0\n 0x0000000000000003 (PLTGOT)             0x5fe8\n 0x0000000000000002 (PLTRELSZ)           576 (bytes)\n 0x0000000000000014 (PLTREL)             RELA\n 0x0000000000000017 (JMPREL)             0x980\n 0x0000000000000007 (RELA)               0x8c0\n 0x0000000000000008 (",
+          "truncated": true
+        }
+      },
+      "phase": "worker-dynamic",
+      "result": {
+        "cleanup_confirmed": true,
+        "elapsed_seconds": 0.10467469799999662,
+        "returncode": 0,
+        "status": "success",
+        "stderr_bytes": 0,
+        "stdout_bytes": 1385
+      }
+    },
+    {
+      "argv": [
+        "/__w/_temp/axiom-al2023-native-once/build/joined/network_launcher",
+        "--",
+        "/usr/bin/gcc",
+        "-std=c11",
+        "-Wall",
+        "-Wextra",
+        "-I",
+        "/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native",
+        "-O0",
+        "-DNAPI_VERSION=8",
+        "-DNODE_GYP_MODULE_NAME=axiom_operational",
+        "-I",
+        "/__w/_temp/axiom-al2023-native-once/tools/node-v24.22.2-linux-x64/include/node",
+        "-fPIC",
+        "-pthread",
+        "-M",
+        "/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_operational_binding.c"
+      ],
+      "diagnostics": {
+        "stderr": {
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "text": "",
+          "truncated": false
+        },
+        "stdout": {
+          "bytes": 4421,
+          "sha256": "07c88d28be6e8ee8960e08b9e16d5b8c089115d1a8de8b6271132d15969f287e",
+          "text": "time_operational_binding.o: \\\n /__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_operational_binding.c \\\n /usr/include/stdc-predef.h \\\n /__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_operational_binding.h \\\n /__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_parent_binding.h \\\n /__w/_temp/axiom-al2023-native-once/tools/node-v24.22.2-linux-x64/include/node/node_api.h \\\n /__w/_temp/axiom-al2023-native-once/tools/node-v24.22.2-linux-x64/include/node/js_native_api.h \\\n /usr/lib/gcc/x86_64-amazon-linux/11/include/stdbool.h \\\n /usr/lib/gcc/x86_64-amazon-linux/11/include/stddef.h \\\n /__w/_temp/axiom-al2023-native-once/tools/node-v24.22.2-linux-x64/include/node/js_native_api_types.h \\\n /usr/lib/gcc/x86_64-amazon-linux/11/include/stdint.h \\\n /usr/include/stdint.h /usr/include/bits/libc-header-start.h \\\n /usr/include/features.h /usr/include/features-time64.h \\\n /usr/include/bits/wordsize.h /usr/include/bits/timesize.h \\\n /usr/include/sys/cdefs.h /usr/include/bits/",
+          "truncated": true
+        }
+      },
+      "phase": "operational-addon-headers-0",
+      "result": {
+        "cleanup_confirmed": true,
+        "elapsed_seconds": 0.016279801000024463,
+        "returncode": 0,
+        "status": "success",
+        "stderr_bytes": 0,
+        "stdout_bytes": 4421
+      }
+    },
+    {
+      "argv": [
+        "/__w/_temp/axiom-al2023-native-once/build/joined/network_launcher",
+        "--",
+        "/usr/bin/gcc",
+        "-std=c11",
+        "-Wall",
+        "-Wextra",
+        "-I",
+        "/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native",
+        "-O0",
+        "-DNAPI_VERSION=8",
+        "-DNODE_GYP_MODULE_NAME=axiom_operational",
+        "-I",
+        "/__w/_temp/axiom-al2023-native-once/tools/node-v24.22.2-linux-x64/include/node",
+        "-fPIC",
+        "-pthread",
+        "-M",
+        "/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_parent_binding.c"
+      ],
+      "diagnostics": {
+        "stderr": {
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "text": "",
+          "truncated": false
+        },
+        "stdout": {
+          "bytes": 5705,
+          "sha256": "615de86b1f5d9870d88123259cc6e8fafc698f4b4ab17cbefd631cd93b9af8ec",
+          "text": "time_parent_binding.o: \\\n /__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_parent_binding.c \\\n /usr/include/stdc-predef.h \\\n /__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_parent_binding.h \\\n /__w/_temp/axiom-al2023-native-once/tools/node-v24.22.2-linux-x64/include/node/node_api.h \\\n /__w/_temp/axiom-al2023-native-once/tools/node-v24.22.2-linux-x64/include/node/js_native_api.h \\\n /usr/lib/gcc/x86_64-amazon-linux/11/include/stdbool.h \\\n /usr/lib/gcc/x86_64-amazon-linux/11/include/stddef.h \\\n /__w/_temp/axiom-al2023-native-once/tools/node-v24.22.2-linux-x64/include/node/js_native_api_types.h \\\n /usr/lib/gcc/x86_64-amazon-linux/11/include/stdint.h \\\n /usr/include/stdint.h /usr/include/bits/libc-header-start.h \\\n /usr/include/features.h /usr/include/features-time64.h \\\n /usr/include/bits/wordsize.h /usr/include/bits/timesize.h \\\n /usr/include/sys/cdefs.h /usr/include/bits/long-double.h \\\n /usr/include/gnu/stubs.h /usr/include/gnu/stubs-64.h \\\n /usr/include/bits/types.h /usr",
+          "truncated": true
+        }
+      },
+      "phase": "operational-addon-headers-1",
+      "result": {
+        "cleanup_confirmed": true,
+        "elapsed_seconds": 0.018913376000000426,
+        "returncode": 0,
+        "status": "success",
+        "stderr_bytes": 0,
+        "stdout_bytes": 5705
+      }
+    },
+    {
+      "argv": [
+        "/__w/_temp/axiom-al2023-native-once/build/joined/network_launcher",
+        "--",
+        "/usr/bin/gcc",
+        "-std=c11",
+        "-Wall",
+        "-Wextra",
+        "-I",
+        "/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native",
+        "-O0",
+        "-DNAPI_VERSION=8",
+        "-DNODE_GYP_MODULE_NAME=axiom_operational",
+        "-I",
+        "/__w/_temp/axiom-al2023-native-once/tools/node-v24.22.2-linux-x64/include/node",
+        "-fPIC",
+        "-pthread",
+        "-M",
+        "/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_worker_protocol.c"
+      ],
+      "diagnostics": {
+        "stderr": {
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "text": "",
+          "truncated": false
+        },
+        "stdout": {
+          "bytes": 1354,
+          "sha256": "6952e1fca57d206c0eaff2bfdd575c79eab7ffe2ba3e141ddc996a1a3849dcc2",
+          "text": "time_worker_protocol.o: \\\n /__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_worker_protocol.c \\\n /usr/include/stdc-predef.h \\\n /__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_worker_protocol.h \\\n /__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_publication.h \\\n /usr/lib/gcc/x86_64-amazon-linux/11/include/stdint.h \\\n /usr/include/stdint.h /usr/include/bits/libc-header-start.h \\\n /usr/include/features.h /usr/include/features-time64.h \\\n /usr/include/bits/wordsize.h /usr/include/bits/timesize.h \\\n /usr/include/sys/cdefs.h /usr/include/bits/long-double.h \\\n /usr/include/gnu/stubs.h /usr/include/gnu/stubs-64.h \\\n /usr/include/bits/types.h /usr/include/bits/typesizes.h \\\n /usr/include/bits/time64.h /usr/include/bits/wchar.h \\\n /usr/include/bits/stdint-intn.h /usr/include/bits/stdint-uintn.h \\\n /usr/lib/gcc/x86_64-amazon-linux/11/include/stddef.h \\\n /usr/include/inttypes.h /usr/include/stdio.h \\\n /usr/lib/gcc/x86_64-amazon-linux/11/include/stdarg.h \\\n /usr/in",
+          "truncated": true
+        }
+      },
+      "phase": "operational-addon-headers-2",
+      "result": {
+        "cleanup_confirmed": true,
+        "elapsed_seconds": 0.009804225999999971,
+        "returncode": 0,
+        "status": "success",
+        "stderr_bytes": 0,
+        "stdout_bytes": 1354
+      }
+    },
+    {
+      "argv": [
+        "/__w/_temp/axiom-al2023-native-once/build/joined/network_launcher",
+        "--",
+        "/usr/bin/gcc",
+        "-std=c11",
+        "-Wall",
+        "-Wextra",
+        "-I",
+        "/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native",
+        "-O0",
+        "-DNAPI_VERSION=8",
+        "-DNODE_GYP_MODULE_NAME=axiom_operational",
+        "-I",
+        "/__w/_temp/axiom-al2023-native-once/tools/node-v24.22.2-linux-x64/include/node",
+        "-fPIC",
+        "-pthread",
+        "-M",
+        "/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_publication.c"
+      ],
+      "diagnostics": {
+        "stderr": {
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "text": "",
+          "truncated": false
+        },
+        "stdout": {
+          "bytes": 4125,
+          "sha256": "fb9cffb1ad5bab6a8f53b186a959bcdeca7ce31ae25c3b7071ad8fcf3553768b",
+          "text": "time_publication.o: \\\n /__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_publication.c \\\n /usr/include/stdc-predef.h \\\n /__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_publication.h \\\n /usr/lib/gcc/x86_64-amazon-linux/11/include/stdint.h \\\n /usr/include/stdint.h /usr/include/bits/libc-header-start.h \\\n /usr/include/features.h /usr/include/features-time64.h \\\n /usr/include/bits/wordsize.h /usr/include/bits/timesize.h \\\n /usr/include/sys/cdefs.h /usr/include/bits/long-double.h \\\n /usr/include/gnu/stubs.h /usr/include/gnu/stubs-64.h \\\n /usr/include/bits/types.h /usr/include/bits/typesizes.h \\\n /usr/include/bits/time64.h /usr/include/bits/wchar.h \\\n /usr/include/bits/stdint-intn.h /usr/include/bits/stdint-uintn.h \\\n /usr/lib/gcc/x86_64-amazon-linux/11/include/stddef.h \\\n /usr/include/sys/stat.h /usr/include/bits/types/struct_timespec.h \\\n /usr/include/bits/endian.h /usr/include/bits/endianness.h \\\n /usr/include/bits/types/time_t.h /usr/include/bits/stat.h \\\n /usr/include/bits",
+          "truncated": true
+        }
+      },
+      "phase": "operational-addon-headers-3",
+      "result": {
+        "cleanup_confirmed": true,
+        "elapsed_seconds": 0.01573162400001138,
+        "returncode": 0,
+        "status": "success",
+        "stderr_bytes": 0,
+        "stdout_bytes": 4125
+      }
+    },
+    {
+      "argv": [
+        "/__w/_temp/axiom-al2023-native-once/build/joined/network_launcher",
+        "--",
+        "/usr/bin/gcc",
+        "-std=c11",
+        "-Wall",
+        "-Wextra",
+        "-I",
+        "/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native",
+        "-O0",
+        "-DNAPI_VERSION=8",
+        "-DNODE_GYP_MODULE_NAME=axiom_operational",
+        "-I",
+        "/__w/_temp/axiom-al2023-native-once/tools/node-v24.22.2-linux-x64/include/node",
+        "-fPIC",
+        "-pthread",
+        "-M",
+        "/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_operational_status.c"
+      ],
+      "diagnostics": {
+        "stderr": {
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "text": "",
+          "truncated": false
+        },
+        "stdout": {
+          "bytes": 5105,
+          "sha256": "552226fa8d8427f9cc50c1c99bfaff7c3d3cfd30d5b7814a491a6f79be02f677",
+          "text": "time_operational_status.o: \\\n /__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_operational_status.c \\\n /usr/include/stdc-predef.h \\\n /__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_operational_status.h \\\n /usr/lib/gcc/x86_64-amazon-linux/11/include/stdint.h \\\n /usr/include/stdint.h /usr/include/bits/libc-header-start.h \\\n /usr/include/features.h /usr/include/features-time64.h \\\n /usr/include/bits/wordsize.h /usr/include/bits/timesize.h \\\n /usr/include/sys/cdefs.h /usr/include/bits/long-double.h \\\n /usr/include/gnu/stubs.h /usr/include/gnu/stubs-64.h \\\n /usr/include/bits/types.h /usr/include/bits/typesizes.h \\\n /usr/include/bits/time64.h /usr/include/bits/wchar.h \\\n /usr/include/bits/stdint-intn.h /usr/include/bits/stdint-uintn.h \\\n /usr/lib/gcc/x86_64-amazon-linux/11/include/stddef.h \\\n /usr/include/string.h /usr/include/bits/types/locale_t.h \\\n /usr/include/bits/types/__locale_t.h /usr/include/strings.h \\\n /usr/include/stdio.h \\\n /usr/lib/gcc/x86_64-amazon-linux/11/incl",
+          "truncated": true
+        }
+      },
+      "phase": "operational-addon-headers-4",
+      "result": {
+        "cleanup_confirmed": true,
+        "elapsed_seconds": 0.01752368600000409,
+        "returncode": 0,
+        "status": "success",
+        "stderr_bytes": 0,
+        "stdout_bytes": 5105
+      }
+    },
+    {
+      "argv": [
+        "/__w/_temp/axiom-al2023-native-once/build/joined/network_launcher",
+        "--",
+        "/usr/bin/gcc",
+        "-std=c11",
+        "-Wall",
+        "-Wextra",
+        "-I",
+        "/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native",
+        "-O0",
+        "-DNAPI_VERSION=8",
+        "-DNODE_GYP_MODULE_NAME=axiom_operational",
+        "-I",
+        "/__w/_temp/axiom-al2023-native-once/tools/node-v24.22.2-linux-x64/include/node",
+        "-fPIC",
+        "-shared",
+        "-pthread",
+        "/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_operational_binding.c",
+        "/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_parent_binding.c",
+        "/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_worker_protocol.c",
+        "/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_publication.c",
+        "/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_operational_status.c",
+        "-lrt",
+        "-o",
+        "/__w/_temp/axiom-al2023-native-once/build/joined/outputs/operational.node"
+      ],
+      "diagnostics": {
+        "stderr": {
+          "bytes": 18872,
+          "sha256": "180bc68f94edba2b8345dae4397fc43931621e75f8f2276e4461b4826133a90b",
+          "text": "/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_operational_binding.c: In function \u2018check_owner\u2019:\n/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_operational_binding.c:49:2: warning: this \u2018if\u2019 clause does not guard... [-Wmisleading-indentation]\n   49 |  if(axiom_operational_exchange(o->request_fd,o->response_fd,&q,reply,deadline)||!live(o))return -1;return 0;\n      |  ^~\n/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_operational_binding.c:49:100: note: ...this statement, but the latter is misleadingly indented as if it were guarded by the \u2018if\u2019\n   49 |  if(axiom_operational_exchange(o->request_fd,o->response_fd,&q,reply,deadline)||!live(o))return -1;return 0;\n      |                                                                                                    ^~~~~~\n/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_operational_binding.c: In function \u2018complete\u2019:\n/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_operational_binding.c:85:2: warning: this \u2018if\u2019 clause does not guard... [-Wmisleading-indentation]\n   85 |  if(t->argument)napi_delete_reference(e,t->argument);napi_delete_async_work(e,t->work);unref(o);free(t);\n      |  ^~\n/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_operational_binding.c:85:54: note: ...this statement, but the latter is misleadingly indented as if it were guarded by the \u2018if\u2019\n   85 |  if(t->argument)napi_delete_reference(e,t->argument);napi_delete_async_work(e,t->work);unref(o);free(t);\n      |                                                      ^~~~~~~~~~~~~~~~~~~~~~\n/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_operational_binding.c: In function \u2018queue\u2019:\n/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_operational_binding.c:103:2: warning: this \u2018if\u2019 clause does not guard... [-Wmisleading-indentation]\n  103 |  if(napi_get_cb_info(e,info,&argc,args,&self,&data)!=napi_ok||!data)return refuse(e);struct operational*o=data;\n      |  ^~\n/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_operational_binding.c:103:86: note: ...this statement, but the latter is misleadingly indented as if it were guarded by the \u2018if\u2019\n  103 |  if(napi_get_cb_info(e,info,&argc,args,&self,&data)!=napi_ok||!data)return refuse(e);struct operational*o=data;\n      |                                                                                      ^~~~~~\n/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_operational_binding.c: In function \u2018initialize_operational\u2019:\n/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_operational_binding.c:154:2: warning: this \u2018if\u2019 clause does not guard... [-Wmisleading-indentation]\n  154 |  if(close(3)||close(4))return refuse(e);return bridge;\n      |  ^~\n/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_operational_binding.c:154:41: note: ...this statement, but the latter is misleadingly indented as if it were guarded by the \u2018if\u2019\n  154 |  if(close(3)||close(4))return refuse(e);return bridge;\n      |                                         ^~~~~~\n/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_parent_binding.c: In function \u2018execute_job\u2019:\n/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_parent_binding.c:137:4: warning: this \u2018if\u2019 clause does not guard... [-Wmisleading-indentation]\n  137 |    if(j->success||unknown)return;struct timespec nap={0,1000000};nanosleep(&nap,NULL);\n      |    ^~\n/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_parent_binding.c:137:34: note: ...this statement, but the latter is misleadingly indented as if it were guarded by the \u2018if\u2019\n  137 |    if(j->success||unknown)return;struct timespec nap={0,1000000};nanosleep(&nap,NULL);\n      |                                  ^~~~~~\n/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_parent_binding.c: In function \u2018complete_job\u2019:\n/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_parent_binding.c:151:2: warning: this \u2018if\u2019 clause does not guard... [-Wmisleading-indentation]\n  151 |  if(j->argument)napi_delete_reference(e,j->argument);if(j->capture_argument)napi_delete_reference(e,j->capture_argument);\n      |  ^~\n/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_parent_binding.c:151:54: note: ...this statement, but the latter is misleadingly indented as if it were guarded by the \u2018if\u2019\n  151 |  if(j->argument)napi_delete_reference(e,j->argument);if(j->capture_argument)napi_delete_reference(e,j->capture_argument);\n      |                                                      ^~\n/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_parent_binding.c: In function \u2018bootstrap_write\u2019:\n/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_parent_binding.c:210:2: warning: this \u2018if\u2019 clause does not guard... [-Wmisleading-indentation]\n  210 |  if(pthread_sigmask(SIG_SETMASK,&old,NULL))return -1;errno=saved;return n;\n      |  ^~\nIn file included from /__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_parent_binding.c:17:\n/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_parent_binding.c:210:54: note: ...this statement, but the latter is misleadingly indented as if it were guarded by the \u2018if\u2019\n  210 |  if(pthread_sigmask(SIG_SETMASK,&old,NULL))return -1;errno=saved;return n;\n      |                                                      ^~~~~\n/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_parent_binding.c: In function \u2018start_cb\u2019:\n/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_parent_binding.c:324:2: warning: this \u2018if\u2019 clause does not guard... [-Wmisleading-indentation]\n  324 |  if(c->cancel_fd>=0)close(c->cancel_fd);if(c->held_ref)napi_delete_reference(e,c->held_ref);if(c->termination_ref)napi_delete_reference(e,c->termination_ref);if(c->work)napi_delete_async_work(e,c->work);\n      |  ^~\n/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_parent_binding.c:324:41: note: ...this statement, but the latter is misleadingly indented as if it were guarded by the \u2018if\u2019\n  324 |  if(c->cancel_fd>=0)close(c->cancel_fd);if(c->held_ref)napi_delete_reference(e,c->held_ref);if(c->termination_ref)napi_delete_reference(e,c->termination_ref);if(c->work)napi_delete_async_work(e,c->work);\n      |                                         ^~\n/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_parent_binding.c: In function \u2018axiom_time_parent_original_current\u2019:\n/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_parent_binding.c:379:2: warning: this \u2018if\u2019 clause does not guard... [-Wmisleading-indentation]\n  379 |  if(!v)return -1;struct parent *p=v->hold->parent;\n      |  ^~\n/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_parent_binding.c:379:18: note: ...this statement, but the latter is misleadingly indented as if it were guarded by the \u2018if\u2019\n  379 |  if(!v)return -1;struct parent *p=v->hold->parent;\n      |                  ^~~~~~\n/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_parent_binding.c: In function \u2018axiom_time_parent_unpin_original\u2019:\n/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_parent_binding.c:385:2: warning: this \u2018if\u2019 clause does not guard... [-Wmisleading-indentation]\n  385 |  if(!v)return;child_unref(v->capture);end_operation(v->hold);free(v);\n      |  ^~\n/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_parent_binding.c:385:15: note: ...this statement, but the latter is misleadingly indented as if it were guarded by the \u2018if\u2019\n  385 |  if(!v)return;child_unref(v->capture);end_operation(v->hold);free(v);\n      |               ^~~~~~~~~~~\n/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_publication.c: In function \u2018generation_ok\u2019:\n/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_publication.c:28:2: warning: this \u2018if\u2019 clause does not guard... [-Wmisleading-indentation]\n   28 |  if(!g)return 0; size_t n=strnlen(g,129); if(n<1||n>128)return 0;\n      |  ^~\n/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_publication.c:28:18: note: ...this statement, but the latter is misleadingly indented as if it were guarded by the \u2018if\u2019\n   28 |  if(!g)return 0; size_t n=strnlen(g,129); if(n<1||n>128)return 0;\n      |                  ^~~~~~\n/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_publication.c: In function \u2018uint_line\u2019:\n/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_publication.c:43:2: warning: this \u2018if\u2019 clause does not guard... [-Wmisleading-indentation]\n   43 |  if(!s||!*s||(s[0]=='0'&&s[1]))return 0; uint64_t n=0;\n      |  ^~\n/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_publication.c:43:42: note: ...this statement, but the latter is misleadingly indented as if it were guarded by the \u2018if\u2019\n   43 |  if(!s||!*s||(s[0]=='0'&&s[1]))return 0; uint64_t n=0;\n      |                                          ^~~~~~~~\n/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_publication.c: In function \u2018axiom_time_capture_v2\u2019:\n/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_publication.c:112:2: warning: this \u2018if\u2019 clause does not guard... [-Wmisleading-indentation]\n  112 |  if(!out)return -1;memset(out,0,sizeof(*out));out->held_fd=-1;out->time_authority=0;\n      |  ^~\n/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_publication.c:112:20: note: ...this statement, but the latter is misleadingly indented as if it were guarded by the \u2018if\u2019\n  112 |  if(!out)return -1;memset(out,0,sizeof(*out));out->held_fd=-1;out->time_authority=0;\n      |                    ^~~~~~\n/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_publication.c:114:2: warning: this \u2018if\u2019 clause does not guard... [-Wmisleading-indentation]\n  114 |  if(c->source_fd<0)return -1;int flags=fcntl(c->source_fd,F_GETFL);\n      |  ^~\n/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_publication.c:114:30: note: ...this statement, but the latter is misleadingly indented as if it were guarded by the \u2018if\u2019\n  114 |  if(c->source_fd<0)return -1;int flags=fcntl(c->source_fd,F_GETFL);\n      |                              ^~~\n/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_operational_status.c: In function \u2018line\u2019:\n/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_operational_status.c:15:2: warning: this \u2018if\u2019 clause does not guard... [-Wmisleading-indentation]\n   15 |  if(n==c->n)return -1;memcpy(out,c->p,n);out[n]=0;c->p+=n+1;c->n-=n+1;return 0;\n      |  ^~\n/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_operational_status.c:15:23: note: ...this statement, but the latter is misleadingly indented as if it were guarded by the \u2018if\u2019\n   15 |  if(n==c->n)return -1;memcpy(out,c->p,n);out[n]=0;c->p+=n+1;c->n-=n+1;return 0;\n      |                       ^~~~~~\n/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_operational_status.c: In function \u2018axiom_operational_policy_decode\u2019:\n/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_operational_status.c:28:2: warning: this \u2018if\u2019 clause does not guard... [-Wmisleading-indentation]\n   28 |  if(!b||!p||!n||n>AXIOM_OPERATIONAL_WIRE_MAX)return -1;struct cursor c={b,n};memset(p,0,sizeof *p);\n      |  ^~\n/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_operational_status.c:28:56: note: ...this statement, but the latter is misleadingly indented as if it were guarded by the \u2018if\u2019\n   28 |  if(!b||!p||!n||n>AXIOM_OPERATIONAL_WIRE_MAX)return -1;struct cursor c={b,n};memset(p,0,sizeof *p);\n      |                                                        ^~~~~~\n/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_operational_status.c: In function \u2018axiom_operational_accept_decode\u2019:\n/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_operational_status.c:41:2: warning: this \u2018if\u2019 clause does not guard... [-Wmisleading-indentation]\n   41 |  if(!b||!a||!n||n>AXIOM_OPERATIONAL_WIRE_MAX)return -1;struct cursor c={b,n};memset(a,0,sizeof *a);\n      |  ^~\n/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_operational_status.c:41:56: note: ...this statement, but the latter is misleadingly indented as if it were guarded by the \u2018if\u2019\n   41 |  if(!b||!a||!n||n>AXIOM_OPERATIONAL_WIRE_MAX)return -1;struct cursor c={b,n};memset(a,0,sizeof *a);\n      |                                                        ^~~~~~\n/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_operational_status.c: In function \u2018decode\u2019:\n/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_operational_status.c:49:2: warning: this \u2018if\u2019 clause does not guard... [-Wmisleading-indentation]\n   49 |  if(!b||!s||!n||n>AXIOM_OPERATIONAL_WIRE_MAX)return -1;struct cursor c={b,n};uint64_t state=0;memset(s,0,sizeof *s);\n      |  ^~\n/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_operational_status.c:49:56: note: ...this statement, but the latter is misleadingly indented as if it were guarded by the \u2018if\u2019\n   49 |  if(!b||!s||!n||n>AXIOM_OPERATIONAL_WIRE_MAX)return -1;struct cursor c={b,n};uint64_t state=0;memset(s,0,sizeof *s);\n      |                                                        ^~~~~~\n/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_operational_status.c:50:2: warning: this \u2018if\u2019 clause does not guard... [-Wmisleading-indentation]\n   50 |  if(literal(&c,check?\"AXIOM_CHECK_V1\":\"AXIOM_STATUS_V1\")||number(&c,&s->sequence)||name(&c,s->profile,sizeof s->profile,1)||number(&c,&s->revision)||!s->revision||name(&c,s->host,sizeof s->host,0)||name(&c,s->source_generation,sizeof s->source_generation,0)||number(&c,&s->publication)||number(&c,&s->marker)||number(&c,&s->transition)||number(&c,&state)||state>3||end(&c))return -1;s->state=(enum axiom_operational_state)state;return 0;\n      |  ^~\n/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_operational_status.c:50:384: note: ...this statement, but the latter is misleadingly indented as if it were guarded by the \u2018if\u2019\n   50 |  if(literal(&c,check?\"AXIOM_CHECK_V1\":\"AXIOM_STATUS_V1\")||number(&c,&s->sequence)||name(&c,s->profile,sizeof s->profile,1)||number(&c,&s->revision)||!s->revision||name(&c,s->host,sizeof s->host,0)||name(&c,s->source_generation,sizeof s->source_generation,0)||number(&c,&s->publication)||number(&c,&s->marker)||number(&c,&s->transition)||number(&c,&state)||state>3||end(&c))return -1;s->state=(enum axiom_operational_state)state;return 0;\n      |                                                                                                                                                                                                                                                                                                                                                                                                ^\n/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_operational_status.c: In function \u2018encode\u2019:\n/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_operational_status.c:55:2: warning: this \u2018if\u2019 clause does not guard... [-Wmisleading-indentation]\n   55 |  if(!s||!b||!n)return -1;int v=snprintf((char*)b,AXIOM_OPERATIONAL_WIRE_MAX,\"%s\\n%llu\\n%s\\n%llu\\n%s\\n%s\\n%llu\\n%llu\\n%llu\\n%u\\nEND\\n\",check?\"AXIOM_CHECK_V1\":\"AXIOM_STATUS_V1\",(unsigned long long)s->sequence,s->profile,(unsigned long long)s->revision,s->host,s->source_generation,(unsigned long long)s->publication,(unsigned long long)s->marker,(unsigned long long)s->transition,(unsigned)s->state);\n      |  ^~\n/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_operational_status.c:55:26: note: ...this statement, but the latter is misleadingly indented as if it were guarded by the \u2018if\u2019\n   55 |  if(!s||!b||!n)return -1;int v=snprintf((char*)b,AXIOM_OPERATIONAL_WIRE_MAX,\"%s\\n%llu\\n%s\\n%llu\\n%s\\n%s\\n%llu\\n%llu\\n%llu\\n%u\\nEND\\n\",ch",
+          "truncated": true
+        },
+        "stdout": {
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "text": "",
+          "truncated": false
+        }
+      },
+      "phase": "operational-addon",
+      "result": {
+        "cleanup_confirmed": true,
+        "elapsed_seconds": 0.26095031599999174,
+        "returncode": 0,
+        "status": "success",
+        "stderr_bytes": 18872,
+        "stdout_bytes": 0
+      }
+    },
+    {
+      "argv": [
+        "/__w/_temp/axiom-al2023-native-once/build/joined/network_launcher",
+        "--",
+        "/usr/bin/readelf",
+        "-h",
+        "/__w/_temp/axiom-al2023-native-once/build/joined/outputs/operational.node"
+      ],
+      "diagnostics": {
+        "stderr": {
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "text": "",
+          "truncated": false
+        },
+        "stdout": {
+          "bytes": 958,
+          "sha256": "c03274f2102cb4073dc87d7ab74e569ae804d0eeb88e0c5b974926f7c7a0fa39",
+          "text": "ELF Header:\n  Magic:   7f 45 4c 46 02 01 01 00 00 00 00 00 00 00 00 00 \n  Class:                             ELF64\n  Data:                              2's complement, little endian\n  Version:                           1 (current)\n  OS/ABI:                            UNIX - System V\n  ABI Version:                       0\n  Type:                              DYN (Shared object file)\n  Machine:                           Advanced Micro Devices X86-64\n  Version:                           0x1\n  Entry point address:               0x0\n  Start of program headers:          64 (bytes into file)\n  Start of section headers:          80712 (bytes into file)\n  Flags:                             0x0\n  Size of this header:               64 (bytes)\n  Size of program headers:           56 (bytes)\n  Number of program headers:         11\n  Size of section headers:           64 (bytes)\n  Number of section headers:         29\n  Section header string table index: 28\n",
+          "truncated": false
+        }
+      },
+      "phase": "addon-elf",
+      "result": {
+        "cleanup_confirmed": true,
+        "elapsed_seconds": 0.10472327099998324,
+        "returncode": 0,
+        "status": "success",
+        "stderr_bytes": 0,
+        "stdout_bytes": 958
+      }
+    },
+    {
+      "argv": [
+        "/__w/_temp/axiom-al2023-native-once/build/joined/network_launcher",
+        "--",
+        "/usr/bin/nm",
+        "--extern-only",
+        "--defined-only",
+        "/__w/_temp/axiom-al2023-native-once/build/joined/outputs/operational.node"
+      ],
+      "diagnostics": {
+        "stderr": {
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "text": "",
+          "truncated": false
+        },
+        "stdout": {
+          "bytes": 1521,
+          "sha256": "ee1f449e77e167986ea396105c13bd115fbfdbd774ed1596f636545120198565",
+          "text": "000000000000d5ce T axiom_operational_accept_decode\n000000000000d1a4 T axiom_operational_accept_derive\n000000000000d8c5 T axiom_operational_accept_encode\n000000000000db7d T axiom_operational_check_decode\n000000000000dd42 T axiom_operational_check_encode\n000000000000e4f2 T axiom_operational_daemon_initialize\n000000000000e778 T axiom_operational_daemon_publish\n000000000000e314 T axiom_operational_exchange\n000000000000de83 T axiom_operational_monotonic\n000000000000d010 T axiom_operational_policy_decode\n000000000000e1e4 T axiom_operational_read_frame\n000000000000dd71 T axiom_operational_same\n000000000000db4e T axiom_operational_status_decode\n000000000000dd13 T axiom_operational_status_encode\n000000000000dfef T axiom_operational_write_frame\n000000000000cb08 T axiom_time_capture_current\n000000000000cbef T axiom_time_capture_release\n000000000000c79e T axiom_time_capture_v2\n00000000000051dd T axiom_time_operational_create_private\n0000000000009771 T axiom_time_parent_create_private\n000000000000a1cb T axiom_time_parent_",
+          "truncated": true
+        }
+      },
+      "phase": "addon-symbols",
+      "result": {
+        "cleanup_confirmed": true,
+        "elapsed_seconds": 0.0027289440000117793,
+        "returncode": 0,
+        "status": "success",
+        "stderr_bytes": 0,
+        "stdout_bytes": 1521
+      }
+    },
+    {
+      "argv": [
+        "/__w/_temp/axiom-al2023-native-once/build/joined/network_launcher",
+        "--",
+        "/usr/bin/nm",
+        "--dynamic",
+        "--undefined-only",
+        "/__w/_temp/axiom-al2023-native-once/build/joined/outputs/operational.node"
+      ],
+      "diagnostics": {
+        "stderr": {
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "text": "",
+          "truncated": false
+        },
+        "stdout": {
+          "bytes": 3224,
+          "sha256": "c3a050db7fa3a4b66ea072c1dd5ba5c0298b8b8db617ab62360ba5e17fc2abbb",
+          "text": "                 w _ITM_deregisterTMCloneTable\n                 w _ITM_registerTMCloneTable\n                 w __cxa_finalize@GLIBC_2.2.5\n                 U __errno_location@GLIBC_2.2.5\n                 w __gmon_start__\n                 U _exit@GLIBC_2.2.5\n                 U calloc@GLIBC_2.2.5\n                 U clock_gettime@GLIBC_2.17\n                 U close@GLIBC_2.2.5\n                 U eventfd@GLIBC_2.7\n                 U fchmod@GLIBC_2.2.5\n                 U fchown@GLIBC_2.2.5\n                 U fcntl@GLIBC_2.2.5\n                 U fgetxattr@GLIBC_2.3\n                 U free@GLIBC_2.2.5\n                 U fstat@GLIBC_2.33\n                 U fstatat@GLIBC_2.33\n                 U fsync@GLIBC_2.2.5\n                 U getgid@GLIBC_2.2.5\n                 U getuid@GLIBC_2.2.5\n                 U lstat@GLIBC_2.33\n                 U memchr@GLIBC_2.2.5\n                 U memcmp@GLIBC_2.2.5\n                 U memcpy@GLIBC_2.14\n                 U memset@GLIBC_2.2.5\n                 U nanosleep@GLIBC_2.2.5\n        ",
+          "truncated": true
+        }
+      },
+      "phase": "addon-imports",
+      "result": {
+        "cleanup_confirmed": true,
+        "elapsed_seconds": 0.002771846999991112,
+        "returncode": 0,
+        "status": "success",
+        "stderr_bytes": 0,
+        "stdout_bytes": 3224
+      }
+    },
+    {
+      "argv": [
+        "/__w/_temp/axiom-al2023-native-once/build/joined/network_launcher",
+        "--",
+        "/usr/bin/readelf",
+        "-d",
+        "--wide",
+        "/__w/_temp/axiom-al2023-native-once/build/joined/outputs/operational.node"
+      ],
+      "diagnostics": {
+        "stderr": {
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "text": "",
+          "truncated": false
+        },
+        "stdout": {
+          "bytes": 1298,
+          "sha256": "20e272020c474d8606131675862b66b13eedcadb8544c4d69a6a77723d93a4dc",
+          "text": "\nDynamic section at offset 0x10e08 contains 24 entries:\n  Tag        Type                         Name/Value\n 0x0000000000000001 (NEEDED)             Shared library: [libc.so.6]\n 0x000000000000000c (INIT)               0x3000\n 0x000000000000000d (FINI)               0xeb9c\n 0x0000000000000019 (INIT_ARRAY)         0x11df0\n 0x000000000000001b (INIT_ARRAYSZ)       8 (bytes)\n 0x000000000000001a (FINI_ARRAY)         0x11df8\n 0x000000000000001c (FINI_ARRAYSZ)       8 (bytes)\n 0x000000006ffffef5 (GNU_HASH)           0x300\n 0x0000000000000005 (STRTAB)             0xe88\n 0x0000000000000006 (SYMTAB)             0x3f0\n 0x000000000000000a (STRSZ)              2171 (bytes)\n 0x000000000000000b (SYMENT)             24 (bytes)\n 0x0000000000000003 (PLTGOT)             0x11fe8\n 0x0000000000000002 (PLTRELSZ)           2328 (bytes)\n 0x0000000000000014 (PLTREL)             RELA\n 0x0000000000000017 (JMPREL)             0x1930\n 0x0000000000000007 (RELA)               0x1888\n 0x0000000000000008 (RELASZ)             168 (bytes)\n 0x00",
+          "truncated": true
+        }
+      },
+      "phase": "addon-dynamic",
+      "result": {
+        "cleanup_confirmed": true,
+        "elapsed_seconds": 0.10461845800000447,
+        "returncode": 0,
+        "status": "success",
+        "stderr_bytes": 0,
+        "stdout_bytes": 1298
+      }
+    },
+    {
+      "argv": [
+        "/__w/_temp/axiom-al2023-native-once/build/joined/network_launcher",
+        "--",
+        "/usr/bin/gcc",
+        "-std=c11",
+        "-Wall",
+        "-Wextra",
+        "-I",
+        "/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native",
+        "-O0",
+        "-fPIE",
+        "-pthread",
+        "-M",
+        "/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_operational_owner.c"
+      ],
+      "diagnostics": {
+        "stderr": {
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "text": "",
+          "truncated": false
+        },
+        "stdout": {
+          "bytes": 5844,
+          "sha256": "130dfdbbe879bf0d51a7576b761aa48615caa3455f86daaf162cd5aa3bf881c7",
+          "text": "time_operational_owner.o: \\\n /__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_operational_owner.c \\\n /usr/include/stdc-predef.h \\\n /__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_operational_status.h \\\n /usr/lib/gcc/x86_64-amazon-linux/11/include/stdint.h \\\n /usr/include/stdint.h /usr/include/bits/libc-header-start.h \\\n /usr/include/features.h /usr/include/features-time64.h \\\n /usr/include/bits/wordsize.h /usr/include/bits/timesize.h \\\n /usr/include/sys/cdefs.h /usr/include/bits/long-double.h \\\n /usr/include/gnu/stubs.h /usr/include/gnu/stubs-64.h \\\n /usr/include/bits/types.h /usr/include/bits/typesizes.h \\\n /usr/include/bits/time64.h /usr/include/bits/wchar.h \\\n /usr/include/bits/stdint-intn.h /usr/include/bits/stdint-uintn.h \\\n /usr/lib/gcc/x86_64-amazon-linux/11/include/stddef.h \\\n /__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/runtime_profile.h \\\n /usr/include/linux/audit.h /usr/include/linux/types.h \\\n /usr/include/asm/types.h /usr/include/asm-generi",
+          "truncated": true
+        }
+      },
+      "phase": "operational-owner-headers-0",
+      "result": {
+        "cleanup_confirmed": true,
+        "elapsed_seconds": 0.019760980000000927,
+        "returncode": 0,
+        "status": "success",
+        "stderr_bytes": 0,
+        "stdout_bytes": 5844
+      }
+    },
+    {
+      "argv": [
+        "/__w/_temp/axiom-al2023-native-once/build/joined/network_launcher",
+        "--",
+        "/usr/bin/gcc",
+        "-std=c11",
+        "-Wall",
+        "-Wextra",
+        "-I",
+        "/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native",
+        "-O0",
+        "-fPIE",
+        "-pthread",
+        "-M",
+        "/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_operational_status.c"
+      ],
+      "diagnostics": {
+        "stderr": {
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "text": "",
+          "truncated": false
+        },
+        "stdout": {
+          "bytes": 5105,
+          "sha256": "552226fa8d8427f9cc50c1c99bfaff7c3d3cfd30d5b7814a491a6f79be02f677",
+          "text": "time_operational_status.o: \\\n /__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_operational_status.c \\\n /usr/include/stdc-predef.h \\\n /__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_operational_status.h \\\n /usr/lib/gcc/x86_64-amazon-linux/11/include/stdint.h \\\n /usr/include/stdint.h /usr/include/bits/libc-header-start.h \\\n /usr/include/features.h /usr/include/features-time64.h \\\n /usr/include/bits/wordsize.h /usr/include/bits/timesize.h \\\n /usr/include/sys/cdefs.h /usr/include/bits/long-double.h \\\n /usr/include/gnu/stubs.h /usr/include/gnu/stubs-64.h \\\n /usr/include/bits/types.h /usr/include/bits/typesizes.h \\\n /usr/include/bits/time64.h /usr/include/bits/wchar.h \\\n /usr/include/bits/stdint-intn.h /usr/include/bits/stdint-uintn.h \\\n /usr/lib/gcc/x86_64-amazon-linux/11/include/stddef.h \\\n /usr/include/string.h /usr/include/bits/types/locale_t.h \\\n /usr/include/bits/types/__locale_t.h /usr/include/strings.h \\\n /usr/include/stdio.h \\\n /usr/lib/gcc/x86_64-amazon-linux/11/incl",
+          "truncated": true
+        }
+      },
+      "phase": "operational-owner-headers-1",
+      "result": {
+        "cleanup_confirmed": true,
+        "elapsed_seconds": 0.016890676999992138,
+        "returncode": 0,
+        "status": "success",
+        "stderr_bytes": 0,
+        "stdout_bytes": 5105
+      }
+    },
+    {
+      "argv": [
+        "/__w/_temp/axiom-al2023-native-once/build/joined/network_launcher",
+        "--",
+        "/usr/bin/gcc",
+        "-std=c11",
+        "-Wall",
+        "-Wextra",
+        "-I",
+        "/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native",
+        "-O0",
+        "-fPIE",
+        "-pie",
+        "-pthread",
+        "/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_operational_owner.c",
+        "/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_operational_status.c",
+        "-o",
+        "/__w/_temp/axiom-al2023-native-once/build/joined/outputs/operational-owner-compile-only"
+      ],
+      "diagnostics": {
+        "stderr": {
+          "bytes": 13406,
+          "sha256": "e2c4717b9f33e00e30a043dac52083e00b911cf3a60a59927be47b0a5239e50e",
+          "text": "/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_operational_owner.c: In function \u2018hash_fd\u2019:\n/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_operational_owner.c:76:2: warning: this \u2018if\u2019 clause does not guard... [-Wmisleading-indentation]\n   76 |  if(strlen(expected)!=64)return -1;for(unsigned i=0;i<64;i++)if(!((expected[i]>='0'&&expected[i]<='9')||(expected[i]>='a'&&expected[i]<='f')))return -1;\n      |  ^~\n/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_operational_owner.c:76:36: note: ...this statement, but the latter is misleadingly indented as if it were guarded by the \u2018if\u2019\n   76 |  if(strlen(expected)!=64)return -1;for(unsigned i=0;i<64;i++)if(!((expected[i]>='0'&&expected[i]<='9')||(expected[i]>='a'&&expected[i]<='f')))return -1;\n      |                                    ^~~\n/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_operational_owner.c: In function \u2018protected_file\u2019:\n/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_operational_owner.c:99:2: warning: this \u2018if\u2019 clause does not guard... [-Wmisleading-indentation]\n   99 |  if(protected_ancestors(path))return -1;int fd=open(path,O_RDONLY|O_NOFOLLOW|O_CLOEXEC);struct stat s;\n      |  ^~\n/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_operational_owner.c:99:41: note: ...this statement, but the latter is misleadingly indented as if it were guarded by the \u2018if\u2019\n   99 |  if(protected_ancestors(path))return -1;int fd=open(path,O_RDONLY|O_NOFOLLOW|O_CLOEXEC);struct stat s;\n      |                                         ^~~\n/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_operational_owner.c:101:2: warning: this \u2018if\u2019 clause does not guard... [-Wmisleading-indentation]\n  101 |  if(identity)*identity=s;return fd;\n      |  ^~\n/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_operational_owner.c:101:26: note: ...this statement, but the latter is misleadingly indented as if it were guarded by the \u2018if\u2019\n  101 |  if(identity)*identity=s;return fd;\n      |                          ^~~~~~\n/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_operational_owner.c: In function \u2018services_stopped\u2019:\n/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_operational_owner.c:130:2: warning: this \u2018if\u2019 clause does not guard... [-Wmisleading-indentation]\n  130 |  if(closedir(d))result=-1;return result;\n      |  ^~\n/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_operational_owner.c:130:27: note: ...this statement, but the latter is misleadingly indented as if it were guarded by the \u2018if\u2019\n  130 |  if(closedir(d))result=-1;return result;\n      |                           ^~~~~~\n/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_operational_owner.c: In function \u2018stop_owned\u2019:\n/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_operational_owner.c:147:35: error: \u2018P_PIDFD\u2019 undeclared (first use in this function); did you mean \u2018P_PID\u2019?\n  147 |  do {siginfo_t info={0};if(waitid(P_PIDFD,(id_t)pidfd,&info,WEXITED|WNOHANG))return;if(info.si_pid)return;struct timespec sleep={0,1000000};nanosleep(&sleep,NULL);}while(!axiom_operational_monotonic(&now)&&now-start<100000000);\n      |                                   ^~~~~~~\n      |                                   P_PID\n/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_operational_owner.c:147:35: note: each undeclared identifier is reported only once for each function it appears in\n/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_operational_owner.c: In function \u2018main\u2019:\n/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_operational_owner.c:174:2: warning: this \u2018if\u2019 clause does not guard... [-Wmisleading-indentation]\n  174 |  if(write(accepted,bytes,accept_length)!=(ssize_t)accept_length||fsync(accepted)||fchmod(accepted,0440)||close(accepted))goto done;accepted=-1;\n      |  ^~\n/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_operational_owner.c:174:132: note: ...this statement, but the latter is misleadingly indented as if it were guarded by the \u2018if\u2019\n  174 |  if(write(accepted,bytes,accept_length)!=(ssize_t)accept_length||fsync(accepted)||fchmod(accepted,0440)||close(accepted))goto done;accepted=-1;\n      |                                                                                                                                    ^~~~~~~~\n/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_operational_owner.c:205:95: warning: initialization discards \u2018const\u2019 qualifier from pointer target type [-Wdiscarded-qualifiers]\n  205 |   struct sock_fprog program={(unsigned short)(sizeof runtime_filter/sizeof runtime_filter[0]),runtime_filter};if(prctl(PR_SET_SECCOMP,SECCOMP_MODE_FILTER,&program))_exit(70);\n      |                                                                                               ^~~~~~~~~~~~~~\n/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_operational_status.c: In function \u2018line\u2019:\n/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_operational_status.c:15:2: warning: this \u2018if\u2019 clause does not guard... [-Wmisleading-indentation]\n   15 |  if(n==c->n)return -1;memcpy(out,c->p,n);out[n]=0;c->p+=n+1;c->n-=n+1;return 0;\n      |  ^~\n/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_operational_status.c:15:23: note: ...this statement, but the latter is misleadingly indented as if it were guarded by the \u2018if\u2019\n   15 |  if(n==c->n)return -1;memcpy(out,c->p,n);out[n]=0;c->p+=n+1;c->n-=n+1;return 0;\n      |                       ^~~~~~\n/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_operational_status.c: In function \u2018axiom_operational_policy_decode\u2019:\n/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_operational_status.c:28:2: warning: this \u2018if\u2019 clause does not guard... [-Wmisleading-indentation]\n   28 |  if(!b||!p||!n||n>AXIOM_OPERATIONAL_WIRE_MAX)return -1;struct cursor c={b,n};memset(p,0,sizeof *p);\n      |  ^~\n/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_operational_status.c:28:56: note: ...this statement, but the latter is misleadingly indented as if it were guarded by the \u2018if\u2019\n   28 |  if(!b||!p||!n||n>AXIOM_OPERATIONAL_WIRE_MAX)return -1;struct cursor c={b,n};memset(p,0,sizeof *p);\n      |                                                        ^~~~~~\n/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_operational_status.c: In function \u2018axiom_operational_accept_decode\u2019:\n/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_operational_status.c:41:2: warning: this \u2018if\u2019 clause does not guard... [-Wmisleading-indentation]\n   41 |  if(!b||!a||!n||n>AXIOM_OPERATIONAL_WIRE_MAX)return -1;struct cursor c={b,n};memset(a,0,sizeof *a);\n      |  ^~\n/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_operational_status.c:41:56: note: ...this statement, but the latter is misleadingly indented as if it were guarded by the \u2018if\u2019\n   41 |  if(!b||!a||!n||n>AXIOM_OPERATIONAL_WIRE_MAX)return -1;struct cursor c={b,n};memset(a,0,sizeof *a);\n      |                                                        ^~~~~~\n/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_operational_status.c: In function \u2018decode\u2019:\n/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_operational_status.c:49:2: warning: this \u2018if\u2019 clause does not guard... [-Wmisleading-indentation]\n   49 |  if(!b||!s||!n||n>AXIOM_OPERATIONAL_WIRE_MAX)return -1;struct cursor c={b,n};uint64_t state=0;memset(s,0,sizeof *s);\n      |  ^~\n/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_operational_status.c:49:56: note: ...this statement, but the latter is misleadingly indented as if it were guarded by the \u2018if\u2019\n   49 |  if(!b||!s||!n||n>AXIOM_OPERATIONAL_WIRE_MAX)return -1;struct cursor c={b,n};uint64_t state=0;memset(s,0,sizeof *s);\n      |                                                        ^~~~~~\n/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_operational_status.c:50:2: warning: this \u2018if\u2019 clause does not guard... [-Wmisleading-indentation]\n   50 |  if(literal(&c,check?\"AXIOM_CHECK_V1\":\"AXIOM_STATUS_V1\")||number(&c,&s->sequence)||name(&c,s->profile,sizeof s->profile,1)||number(&c,&s->revision)||!s->revision||name(&c,s->host,sizeof s->host,0)||name(&c,s->source_generation,sizeof s->source_generation,0)||number(&c,&s->publication)||number(&c,&s->marker)||number(&c,&s->transition)||number(&c,&state)||state>3||end(&c))return -1;s->state=(enum axiom_operational_state)state;return 0;\n      |  ^~\n/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_operational_status.c:50:384: note: ...this statement, but the latter is misleadingly indented as if it were guarded by the \u2018if\u2019\n   50 |  if(literal(&c,check?\"AXIOM_CHECK_V1\":\"AXIOM_STATUS_V1\")||number(&c,&s->sequence)||name(&c,s->profile,sizeof s->profile,1)||number(&c,&s->revision)||!s->revision||name(&c,s->host,sizeof s->host,0)||name(&c,s->source_generation,sizeof s->source_generation,0)||number(&c,&s->publication)||number(&c,&s->marker)||number(&c,&s->transition)||number(&c,&state)||state>3||end(&c))return -1;s->state=(enum axiom_operational_state)state;return 0;\n      |                                                                                                                                                                                                                                                                                                                                                                                                ^\n/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_operational_status.c: In function \u2018encode\u2019:\n/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_operational_status.c:55:2: warning: this \u2018if\u2019 clause does not guard... [-Wmisleading-indentation]\n   55 |  if(!s||!b||!n)return -1;int v=snprintf((char*)b,AXIOM_OPERATIONAL_WIRE_MAX,\"%s\\n%llu\\n%s\\n%llu\\n%s\\n%s\\n%llu\\n%llu\\n%llu\\n%u\\nEND\\n\",check?\"AXIOM_CHECK_V1\":\"AXIOM_STATUS_V1\",(unsigned long long)s->sequence,s->profile,(unsigned long long)s->revision,s->host,s->source_generation,(unsigned long long)s->publication,(unsigned long long)s->marker,(unsigned long long)s->transition,(unsigned)s->state);\n      |  ^~\n/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_operational_status.c:55:26: note: ...this statement, but the latter is misleadingly indented as if it were guarded by the \u2018if\u2019\n   55 |  if(!s||!b||!n)return -1;int v=snprintf((char*)b,AXIOM_OPERATIONAL_WIRE_MAX,\"%s\\n%llu\\n%s\\n%llu\\n%s\\n%s\\n%llu\\n%llu\\n%llu\\n%u\\nEND\\n\",check?\"AXIOM_CHECK_V1\":\"AXIOM_STATUS_V1\",(unsigned long long)s->sequence,s->profile,(unsigned long long)s->revision,s->host,s->source_generation,(unsigned long long)s->publication,(unsigned long long)s->marker,(unsigned long long)s->transition,(unsigned)s->state);\n      |                          ^~~\n/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_operational_status.c:56:2: warning: this \u2018if\u2019 clause does not guard... [-Wmisleading-indentation]\n   56 |  if(v<1||(unsigned)v>=AXIOM_OPERATIONAL_WIRE_MAX)return -1;*n=(size_t)v;struct axiom_operational_status copy;return decode(b,*n,&copy,check);\n      |  ^~\n/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_operational_status.c:56:60: note: ...this statement, but the latter is misleadingly indented as if it were guarded by the \u2018if\u2019\n   56 |  if(v<1||(unsigned)v>=AXIOM_OPERATIONAL_WIRE_MAX)return -1;*n=(size_t)v;struct axiom_operational_status copy;return decode(b,*n,&copy,check);\n      |                                                            ^\n/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_operational_status.c: In function \u2018axiom_operational_daemon_initialize\u2019:\n/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_operational_status.c:76:2: warning: this \u2018if\u2019 clause does not guard... [-Wmisleading-indentation]\n   76 |  if(daemon_initialized||getuid()!=0)return -1;struct stat a,w,r;\n      |  ^~\n/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_operational_status.c:76:47: note: ...this statement, but the latter is misleadingly indented as if it were guarded by the \u2018if\u2019\n   76 |  if(daemon_initialized||getuid()!=0)return -1;struct stat a,w,r;\n      |                                               ^~~~~~\n/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_operational_status.c:81:2: warning: this \u2018if\u2019 clause does not guard... [-Wmisleading-indentation]\n   81 |  if(fcntl(11,F_SETFL,O_NONBLOCK)||fcntl(12,F_SETFL,O_NONBLOCK))return -1;daemon_initialized=1;return 0;\n      |  ^~\n/__w/_temp/axiom-al2023-native-once/build/joined/inputs/native/time_operational_status.c:81:74: note: ...this statement, but the latter is misleadingly indented as if it were guarded by the \u2018if\u2019\n   81 |  if(fcntl(11,F_SETFL,O_NONBLOCK)||fcntl(12,F_SETFL,O_NONBLOCK))return -1;daemon_initialized=1;return 0;\n      |                                                                          ^~~~~~~~~~~~~~~~~~\n",
+          "truncated": false
+        },
+        "stdout": {
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "text": "",
+          "truncated": false
+        }
+      },
+      "phase": "operational-owner",
+      "result": {
+        "cleanup_confirmed": true,
+        "elapsed_seconds": 0.08100925599998732,
+        "returncode": 1,
+        "status": "exit_nonzero",
+        "stderr_bytes": 13406,
+        "stdout_bytes": 0
+      }
+    }
+  ],
+  "retired": true,
+  "sdkMatchesUbuntuPassingBatchHeaders": true,
+  "status": "failed"
+}

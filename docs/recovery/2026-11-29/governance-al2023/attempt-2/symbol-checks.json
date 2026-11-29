@@ -1,0 +1,7 @@
+{
+  "governanceEnabled": false,
+  "outputs": {},
+  "phase": "symbol-checks",
+  "reason": "dependency_failed:joined-compile",
+  "status": "not_run"
+}

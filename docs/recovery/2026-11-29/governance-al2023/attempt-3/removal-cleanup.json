@@ -1,0 +1,6 @@
+{
+  "governanceEnabled": false,
+  "phase": "removal-cleanup",
+  "reason": "dependency_failed:package-compile",
+  "status": "not_run"
+}

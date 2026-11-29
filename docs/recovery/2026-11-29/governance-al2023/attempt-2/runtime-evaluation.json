@@ -1,0 +1,6 @@
+{
+  "governanceEnabled": false,
+  "phase": "runtime-evaluation",
+  "reason": "The bootstrap evaluate() path masks chronyd/ntpd/systemd-timesyncd/ecs via systemctl and starts the host-evaluation producer, which needs a live NTP source and the target host. This container has no systemd, and the owner rule forbids starting a time-steering service or touching the host clock. Not run; nothing faked.",
+  "status": "not_run"
+}

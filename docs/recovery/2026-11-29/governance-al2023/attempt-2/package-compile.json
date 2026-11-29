@@ -1,0 +1,6 @@
+{
+  "governanceEnabled": false,
+  "phase": "package-compile",
+  "reason": "dependency_failed:joined-compile",
+  "status": "not_run"
+}

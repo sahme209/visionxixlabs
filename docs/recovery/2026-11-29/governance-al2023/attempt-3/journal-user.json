@@ -1,0 +1,93 @@
+{
+  "asRoot": false,
+  "governanceEnabled": false,
+  "phase": "journal-user",
+  "receipt": {
+    "cleanupConfirmed": true,
+    "governanceEnabled": false,
+    "host": {
+      "euid": 64001,
+      "machine": "x86_64",
+      "os_release": "Amazon Linux 2023.12.20261117",
+      "python": "3.11.18",
+      "release": "7.0.0-1018-aws",
+      "system": "Linux"
+    },
+    "passed": true,
+    "results": [
+      {
+        "detail": "os.listxattr present; clean directory has no ACL or capability xattrs",
+        "name": "real_acl_evidence_available",
+        "passed": true
+      },
+      {
+        "detail": "marker 0o600, first claim local-only, second claim refused",
+        "name": "consume_writes_exact_marker_then_one_claim",
+        "passed": true
+      },
+      {
+        "detail": "second consume on the same journal refused; marker unchanged",
+        "name": "second_attempt_refused",
+        "passed": true
+      },
+      {
+        "detail": "first process killed with SIGKILL after consuming (rc -9); restarted process refused (rc 3); marker unchanged",
+        "name": "crash_after_consume_cannot_start_again",
+        "passed": true
+      },
+      {
+        "detail": "claimed then exited; next process refused",
+        "name": "claimed_run_cannot_start_again",
+        "passed": true
+      },
+      {
+        "detail": "an empty marker left by a crash mid-write still refuses, and is never repaired or removed",
+        "name": "crash_before_write_completes_still_refuses",
+        "passed": true
+      },
+      {
+        "detail": "8 processes at once: 1 consumed, 7 refused",
+        "name": "eight_concurrent_processes_exactly_one_wins",
+        "passed": true
+      },
+      {
+        "detail": "real POSIX access ACL on the journal refused before any marker",
+        "name": "real_access_acl_refused",
+        "passed": true
+      },
+      {
+        "detail": "real POSIX default ACL on the journal refused before any marker",
+        "name": "real_default_acl_refused",
+        "passed": true
+      },
+      {
+        "detail": "group-readable journal refused",
+        "name": "loose_permissions_refused",
+        "passed": true
+      },
+      {
+        "detail": "journal replaced after binding: refused",
+        "name": "directory_swapped_after_binding_refused",
+        "passed": true
+      }
+    ],
+    "schema": "axiom.governance-linux-host-check/1",
+    "scope": "original-attempt journal primitive on a disposable host; not a protected installation, time/key custody, reviewer or fleet acceptance",
+    "source": {
+      "scripts/governance_linux_host_check.py": "4c9359ba0ad4fef1a4a1bb192b0e9e7311c4d0031512e9167ea677eec870079d",
+      "scripts/governance_original_attempt.py": "3bee1bd4b8cbf2e44cc3ab6c6f21fd6b04fb028280606603b5888ae719fc480f"
+    }
+  },
+  "returncode": 0,
+  "scenarios": {
+    "passed": 11,
+    "total": 11
+  },
+  "sources": {
+    "governance_linux_host_check.py": "4c9359ba0ad4fef1a4a1bb192b0e9e7311c4d0031512e9167ea677eec870079d",
+    "governance_original_attempt.py": "3bee1bd4b8cbf2e44cc3ab6c6f21fd6b04fb028280606603b5888ae719fc480f"
+  },
+  "status": "passed",
+  "stderrTail": "",
+  "uid": 64001
+}

@@ -1,0 +1,12 @@
+{
+  "before": "025abcf863b81ab8967f442c92e54a08c0db56e8",
+  "controllerSha256": "8ba42544f16f0a408ecb155e05c9a8f8e7e9f2a67ceeb00f779b5ee0836e2adc",
+  "governanceEnabled": false,
+  "head": "67d8703f7bfc920c1c8fde0b3d9017d52697c53b",
+  "ownerDecision": "cmsg_01AEPcPS9zLShcLbEomVANbi3y97bcnj9DUf4vNSuhJ7cM",
+  "phase": "run",
+  "pr": 447,
+  "runId": "46256505615",
+  "scope": "CI-container evidence on amazonlinux:2023 (free disposable GitHub-hosted runner). Not the target AMI, not a production host, not time/key custody, not activation. Governance stays disabled.",
+  "status": "passed"
+}
