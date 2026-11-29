@@ -16,6 +16,7 @@ import { Prisma } from "@/lib/prismaClient";
 import { CHECK_STAGES } from "@/lib/releaseops/deploymentChecks";
 import { evaluateCostResult, toCents } from "@/lib/releaseops/costEstimate";
 import { DIGEST_PATTERN, evaluateDigestResult } from "@/lib/releaseops/artifactDigest";
+import { evaluateSecurityScan } from "@/lib/releaseops/securityScanResult";
 import { evaluateMigrationResult } from "@/lib/releaseops/migrationRisk";
 
 export const dynamic = "force-dynamic";
@@ -37,6 +38,8 @@ const resultSchema = z.object({
   artifactDigest: z.string().regex(DIGEST_PATTERN).optional(),
   /** Migration safety checks only: the SQL files this release adds (null when CI could not collect them). V19 reads them; it does not store the SQL. */
   migrationFiles: z.array(z.object({ path: z.string().min(1).max(300), sql: z.string().max(200_000) }).strict()).max(50).nullable().optional(),
+  /** Security scan checks only: finding counts by severity. V19 applies the check's critical and high limits itself. */
+  findings: z.object({ critical: z.number().int().min(0).max(1_000_000), high: z.number().int().min(0).max(1_000_000), medium: z.number().int().min(0).max(1_000_000).optional(), low: z.number().int().min(0).max(1_000_000).optional() }).strict().optional(),
 }).strict();
 
 export async function POST(req: NextRequest): Promise<NextResponse> {
@@ -61,11 +64,17 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
   try {
     const check = await prisma.deploymentCheck.findFirst({ where: { organizationId: auth.organizationId, key: r.checkKey }, select: { version: true, stage: true, kind: true, spec: true } });
     if (!check) return NextResponse.json({ ok: false, error: "check_not_found" }, { status: 404, headers: noStore });
-    const { monthlyCostUsd, artifactDigest, migrationFiles, ...reported } = r;
+    const { monthlyCostUsd, artifactDigest, migrationFiles, findings, ...reported } = r;
     if (migrationFiles !== undefined && check.kind !== "migration_safety") return NextResponse.json({ ok: false, error: "invalid_payload", issues: ["migrationFiles: only for migration safety checks"] }, { status: 422, headers: noStore });
     if (check.kind !== "migration_safety" && text.length > 8 * 1024) return NextResponse.json({ ok: false, error: "payload_too_large" }, { status: 413, headers: noStore });
     let recorded: { status: "passed" | "failed" | "error"; monthlyCostCents: number | null; statusReason: string | null; artifactDigest?: string | null; detail?: Prisma.InputJsonValue } = { status: r.status, monthlyCostCents: null, statusReason: null };
     let migrationSummary: { destructive: number; locking: number; allowed: number } | null = null;
+    if (findings !== undefined && check.kind !== "security_scan") return NextResponse.json({ ok: false, error: "invalid_payload", issues: ["findings: only for security scan checks"] }, { status: 422, headers: noStore });
+    if (check.kind === "security_scan") {
+      const spec = check.spec as { maxCritical?: unknown; maxHigh?: unknown } | null;
+      const decision = evaluateSecurityScan({ reportedStatus: r.status, findings: findings ?? null, maxCritical: Number(spec?.maxCritical ?? 0), maxHigh: Number(spec?.maxHigh ?? 0) });
+      recorded = { status: decision.status, monthlyCostCents: null, statusReason: decision.reason, ...(findings ? { detail: { findings } as unknown as Prisma.InputJsonValue } : {}) };
+    }
     if (check.kind === "migration_safety") {
       const spec = check.spec as { dialect?: unknown; blockLocking?: unknown } | null;
       const decision = evaluateMigrationResult({ reportedStatus: r.status, files: migrationFiles ?? null, dialect: spec?.dialect === "mysql" ? "mysql" : "postgresql", blockLocking: spec?.blockLocking === true });
@@ -94,12 +103,12 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
       return NextResponse.json({ ok: false, error: "invalid_payload", issues: ["artifactDigest: only for build-once artifact checks"] }, { status: 422, headers: noStore });
     }
     try {
-      await prisma.deploymentCheckResult.create({ data: { organizationId: auth.organizationId, apiKeyId: auth.apiKeyId, ...reported, ...(check.kind === "cost_estimate" || check.kind === "artifact_digest" || check.kind === "migration_safety" ? recorded : {}) } });
+      await prisma.deploymentCheckResult.create({ data: { organizationId: auth.organizationId, apiKeyId: auth.apiKeyId, ...reported, ...(check.kind === "cost_estimate" || check.kind === "artifact_digest" || check.kind === "migration_safety" || check.kind === "security_scan" ? recorded : {}) } });
     } catch (err) {
       if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === "P2002") return NextResponse.json({ ok: true, recorded: false, duplicate: true }, { headers: noStore });
       throw err;
     }
-    return NextResponse.json({ ok: true, recorded: true, currentVersion: check.version, stale: r.checkVersion !== check.version, ...(check.kind === "cost_estimate" ? { recordedStatus: recorded.status, statusReason: recorded.statusReason, monthlyCostDeltaCents: deltaCents } : {}), ...(check.kind === "artifact_digest" ? { recordedStatus: recorded.status, statusReason: recorded.statusReason } : {}), ...(check.kind === "migration_safety" ? { recordedStatus: recorded.status, statusReason: recorded.statusReason, migrations: migrationSummary, findings: (recorded.detail as { findings: unknown[] }).findings } : {}) }, { status: 201, headers: noStore });
+    return NextResponse.json({ ok: true, recorded: true, currentVersion: check.version, stale: r.checkVersion !== check.version, ...(check.kind === "cost_estimate" ? { recordedStatus: recorded.status, statusReason: recorded.statusReason, monthlyCostDeltaCents: deltaCents } : {}), ...(check.kind === "artifact_digest" ? { recordedStatus: recorded.status, statusReason: recorded.statusReason } : {}), ...(check.kind === "security_scan" ? { recordedStatus: recorded.status, statusReason: recorded.statusReason } : {}), ...(check.kind === "migration_safety" ? { recordedStatus: recorded.status, statusReason: recorded.statusReason, migrations: migrationSummary, findings: (recorded.detail as { findings: unknown[] }).findings } : {}) }, { status: 201, headers: noStore });
   } catch {
     return NextResponse.json({ ok: false, error: "results_unavailable" }, { status: 503, headers: noStore });
   }

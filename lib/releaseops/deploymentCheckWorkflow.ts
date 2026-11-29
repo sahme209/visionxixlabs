@@ -137,7 +137,7 @@ function job(c: GeneratableCheck): string[] | { skip: string } {
     case "artifact_digest":
       return { skip: `reported by each environment's deploy job with the digest of ${String(s.image)} it deployed: POST /api/v1/checks/results with artifactDigest and environmentSlug` };
     case "security_scan":
-      return { skip: `reported by ${String(s.tool)} in your pipeline: pass when critical findings are at most ${String(s.maxCritical)} and high at most ${String(s.maxHigh)}, then report with POST /api/v1/checks/results` };
+      return { skip: `reported by ${String(s.tool)} in your pipeline: report with POST /api/v1/checks/results and include findings { critical, high } so V19 applies the limits (at most ${String(s.maxCritical)} critical, ${String(s.maxHigh)} high)` };
   }
 }
 

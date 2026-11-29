@@ -87,4 +87,21 @@ describe("POST /api/v1/checks/results", () => {
     expect((await call({ ...body, migrationFiles: [] })).status).toBe(422);
     expect((await call({ ...body, runUrl: `https://x.example/${"a".repeat(9000)}` })).status).toBe(422);
   });
+  it("security scan: V19 fails a scan over its critical or high limit whatever CI reported", async () => {
+    m.findFirst.mockResolvedValue({ version: 1, stage: "validate", kind: "security_scan", spec: { tool: "Snyk", maxCritical: 0, maxHigh: 2 } });
+    const scan = { ...body, checkKey: "snyk", checkVersion: 1, stage: "validate" };
+    const over = await call({ ...scan, findings: { critical: 0, high: 3, medium: 9 } });
+    expect(await over.json()).toMatchObject({ recordedStatus: "failed", statusReason: "over_findings_limit" });
+    expect(m.create).toHaveBeenLastCalledWith({ data: expect.objectContaining({ status: "failed", statusReason: "over_findings_limit", detail: { findings: { critical: 0, high: 3, medium: 9 } } }) });
+    const under = await call({ ...scan, idempotencyKey: "123-2-snyk", findings: { critical: 0, high: 2 } });
+    expect(await under.json()).toMatchObject({ recordedStatus: "passed", statusReason: null });
+    const noCounts = await call({ ...scan, idempotencyKey: "123-3-snyk", status: "failed" });
+    expect(await noCounts.json()).toMatchObject({ recordedStatus: "failed", statusReason: null });
+  });
+  it("security scan: refuses counts on other kinds and malformed counts", async () => {
+    expect((await call({ ...body, findings: { critical: 0, high: 0 } })).status).toBe(422);
+    m.findFirst.mockResolvedValue({ version: 1, stage: "validate", kind: "security_scan", spec: { tool: "Snyk", maxCritical: 0, maxHigh: 0 } });
+    expect((await call({ ...body, checkKey: "snyk", findings: { critical: -1, high: 0 } })).status).toBe(422);
+    expect((await call({ ...body, checkKey: "snyk", findings: { critical: 0 } })).status).toBe(422);
+  });
 });
