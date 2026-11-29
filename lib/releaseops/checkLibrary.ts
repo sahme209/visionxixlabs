@@ -55,6 +55,11 @@ export const CHECK_LIBRARY: readonly LibraryEntry[] = [
     source: { release: "V19", url: "https://visionxixlabs.com/docs/releaseops", verifiedOn: "2026-11-28" }, edit: ["image"],
   },
   {
+    id: "opa-conftest", category: "Release gates", summary: "Enforces your company guardrails written as Open Policy Agent (Rego) rules: Conftest checks the files you list (Kubernetes manifests, Terraform plans, Dockerfiles and more) and the check fails on any deny. Conftest is downloaded at a pinned release and its checksum verified.",
+    check: { key: "opa-policy", name: "OPA policy check", kind: "policy_conftest", stage: "validate", mode: "blocking", spec: { policyPath: "policy", targets: ["k8s"] } },
+    source: { release: "v0.71.1", url: "https://github.com/open-policy-agent/conftest/releases/tag/v0.71.1", verifiedOn: "2026-11-29" }, edit: ["policyPath", "targets"],
+  },
+  {
     id: "hadolint-dockerfile", category: "Containers", summary: "Lints the Dockerfile with Hadolint and fails on errors.",
     check: { key: "hadolint", name: "Dockerfile lint", kind: "marketplace_action", stage: "validate", mode: "advisory", spec: { action: "hadolint/hadolint-action", commit: "06be81baf89a55ffd0e24b8f04a4185738dd3387", inputs: ["dockerfile=Dockerfile", "failure-threshold=error"] } },
     source: gh("hadolint/hadolint-action", "v3.5.0"), edit: ["inputs"],
