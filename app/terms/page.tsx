@@ -19,7 +19,7 @@ export default function TermsOfServicePage() {
               Terms of Service
             </h1>
             <p className="text-lg text-zinc-400 mb-2">
-              Last Updated: November 9, 2026
+              Last Updated: November 29, 2026
             </p>
             <p className="text-sm text-zinc-400">
               For enterprise clients, these Terms are supplemented by executed consulting agreements and Statements of Work (SOWs).
@@ -85,6 +85,12 @@ export default function TermsOfServicePage() {
               <li><strong>Intellectual Property:</strong> Intellectual property in deliverables (code, documentation, configurations) is assigned to you upon full payment, unless otherwise specified in the SOW.</li>
               <li><strong>Acceptance:</strong> Deliverables are subject to acceptance criteria specified in the SOW. You have a reasonable period (typically 10-14 days) to review and accept deliverables or request revisions.</li>
             </ul>
+          </section>
+
+          {/* Eligibility */}
+          <section className="mb-8" id="eligibility">
+            <h2 className="text-2xl font-bold mb-4">Eligibility</h2>
+            <p className="text-zinc-300 leading-relaxed">V19 is a business product. You must be at least 18 years old and able to form a binding contract to create an account or use the Services, and you use them on behalf of a business or organization. The Services are not directed to children, and we do not knowingly collect personal information from anyone under 16. If you believe a child has provided us personal information, contact us and we will delete it.</p>
           </section>
 
           {/* Use of Services */}
@@ -332,6 +338,21 @@ export default function TermsOfServicePage() {
             <p className="text-zinc-300 leading-relaxed">
               These Terms, together with any executed consulting agreements, SOWs, DPAs, and NDAs, constitute the entire agreement between the parties regarding the subject matter hereof and supersede all prior agreements, understandings, and communications, whether written or oral.
             </p>
+          </section>
+
+          {/* Copyright complaints */}
+          <section className="mb-8" id="copyright">
+            <h2 className="text-2xl font-bold mb-4">Copyright Complaints (DMCA)</h2>
+            <p className="text-zinc-300 leading-relaxed mb-3">We respect intellectual property rights. If you believe material stored or shared through the Services infringes your copyright, send a written notice to our designated copyright agent at <a href="mailto:support@visionxixlabs.com?subject=Copyright%20notice" className="text-orange-400 hover:text-orange-300">support@visionxixlabs.com</a> with the subject &ldquo;Copyright notice&rdquo; and:</p>
+            <ul className="list-disc list-inside space-y-2 text-zinc-300 ml-4">
+              <li>Your physical or electronic signature</li>
+              <li>Identification of the copyrighted work you claim is infringed</li>
+              <li>Identification of the material you claim is infringing and where it is located in the Services</li>
+              <li>Your address, telephone number and email address</li>
+              <li>A statement that you have a good faith belief that the use is not authorized by the copyright owner, its agent or the law</li>
+              <li>A statement, under penalty of perjury, that the information in your notice is accurate and that you are the copyright owner or authorized to act on the owner&apos;s behalf</li>
+            </ul>
+            <p className="text-zinc-300 leading-relaxed mt-3">We will remove or disable access to material that is the subject of a valid notice, notify the person who provided it, and accept counter-notices as the law provides. We terminate, in appropriate circumstances, the accounts of repeat infringers.</p>
           </section>
 
           {/* Contact Information */}

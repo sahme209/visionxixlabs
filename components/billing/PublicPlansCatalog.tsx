@@ -1,5 +1,6 @@
 "use client";
 
+import { RenewalDisclosure } from "@/components/billing/RenewalDisclosure";
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -144,6 +145,7 @@ export function PublicPlansCatalog({ checkoutEnabled, initialSelection = null, w
                     {busyPlan === plan.id ? "Opening secure checkout…" : `Choose ${plan.name}`}
                   </button>
                 )}
+                {paidPlanId && checkoutEnabled && price > 0 && <RenewalDisclosure interval={interval} pricePerUserCents={price} planName={plan.name} />}
               </div>
             </article>
           );
