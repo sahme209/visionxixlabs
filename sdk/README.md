@@ -133,6 +133,14 @@ when the increase is above the check's limit, whatever status CI sent. The
 response includes `recordedStatus`, `statusReason` and `monthlyCostDeltaCents`.
 `monthlyCostUsd` is refused for other check kinds.
 
+For a **security scan** check (Snyk, SonarQube, Semgrep, CodeQL or any
+scanner), add `findings` with the counts by severity:
+`{ "critical": 0, "high": 2, "medium": 9, "low": 30 }` (critical and high are
+required). V19 applies the check's own limits and records `failed` with
+`statusReason: "over_findings_limit"` when either is exceeded, whatever status CI
+sent. Without `findings`, the reported status stands. `findings` is refused for
+other check kinds.
+
 For a **build-once artifact** check, each environment's deploy job reports the
 image digest it actually deployed: add `artifactDigest` (`sha256:` and 64 hex
 characters), `releaseRef` (the commit) and `environmentSlug`. The first digest

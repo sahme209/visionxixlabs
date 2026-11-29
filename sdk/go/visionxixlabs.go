@@ -133,6 +133,17 @@ type CheckResultInput struct {
 
 	// MonthlyCostUSD is for cost estimate checks only; V19 decides pass or fail against the check's limit.
 	MonthlyCostUSD *float64 `json:"monthlyCostUsd,omitempty"`
+
+	// Findings is for security scan checks only; V19 fails a result over the check's critical or high limit.
+	Findings *FindingCounts `json:"findings,omitempty"`
+}
+
+// FindingCounts are a security scan's findings by severity.
+type FindingCounts struct {
+	Critical int  `json:"critical"`
+	High     int  `json:"high"`
+	Medium   *int `json:"medium,omitempty"`
+	Low      *int `json:"low,omitempty"`
 }
 
 // CheckResultResponse reports whether the result was recorded or was a duplicate.

@@ -91,6 +91,8 @@ export interface CheckResultInput {
   idempotencyKey: string;
   /** Cost estimate checks only: estimated monthly cost in US dollars. V19 decides pass or fail against the check's limit. */
   monthlyCostUsd?: number;
+  /** Security scan checks only: finding counts. V19 fails the result when they are over the check's critical or high limit. */
+  findings?: { critical: number; high: number; medium?: number; low?: number };
 }
 
 export interface FreezeDeploymentsInput {

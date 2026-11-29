@@ -105,11 +105,12 @@ public struct VisionXIXLabs {
 
     /// POST /api/v1/checks/results — report one deployment check run from CI as evidence.
     /// Required scope: `checks:report`. Idempotent on `idempotencyKey`.
-    public func reportCheckResult(checkKey: String, checkVersion: Int, stage: String, status: String, idempotencyKey: String, durationMs: Int? = nil, runUrl: String? = nil, monthlyCostUsd: Double? = nil) async throws -> CheckResultResponse {
+    public func reportCheckResult(checkKey: String, checkVersion: Int, stage: String, status: String, idempotencyKey: String, durationMs: Int? = nil, runUrl: String? = nil, monthlyCostUsd: Double? = nil, findings: (critical: Int, high: Int)? = nil) async throws -> CheckResultResponse {
         var body: [String: Any] = ["checkKey": checkKey, "checkVersion": checkVersion, "stage": stage, "status": status, "idempotencyKey": idempotencyKey]
         if let durationMs { body["durationMs"] = durationMs }
         if let runUrl { body["runUrl"] = runUrl }
         if let monthlyCostUsd { body["monthlyCostUsd"] = monthlyCostUsd }
+        if let findings { body["findings"] = ["critical": findings.critical, "high": findings.high] }
         return try await post("/api/v1/checks/results", body: body)
     }
 
