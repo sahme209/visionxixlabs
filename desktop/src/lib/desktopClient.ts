@@ -1577,16 +1577,16 @@ export class DesktopClient {
     return this.delete(`/api/desktop/enterprise/${encodeURIComponent(id)}/workspaces/${encodeURIComponent(organizationId)}`);
   }
 
-  chatApprovals(): Promise<ApiResult<{ slack: { configured: boolean; connected: boolean; channelId: string | null; linked: Array<{ externalUserId: string; linkedAt: string }> }; canManageChannel: boolean }>> {
+  chatApprovals(): Promise<ApiResult<{ slack: { configured: boolean; connected: boolean; channelId: string | null; linked: Array<{ externalUserId: string; linkedAt: string }> }; teams?: { configured: boolean; tenantBound: boolean; channelSet: boolean; linked: Array<{ externalUserId: string; linkedAt: string }> }; canManageChannel: boolean }>> {
     return this.get("/api/desktop/chat/link");
   }
 
-  createChatLinkCode(): Promise<ApiResult<{ code: string; expiresAt: string; command: string }>> {
-    return this.post("/api/desktop/chat/link", {});
+  createChatLinkCode(provider: "slack" | "teams" = "slack"): Promise<ApiResult<{ code: string; expiresAt: string; command: string }>> {
+    return this.post("/api/desktop/chat/link", { provider });
   }
 
-  unlinkChat(): Promise<ApiResult<{ removed: number }>> {
-    return this.delete("/api/desktop/chat/link");
+  unlinkChat(provider: "slack" | "teams" = "slack"): Promise<ApiResult<{ removed: number }>> {
+    return this.delete(`/api/desktop/chat/link?provider=${provider}`);
   }
 
   setChatApprovalChannel(channelId: string | null): Promise<ApiResult<{ channelId: string | null }>> {

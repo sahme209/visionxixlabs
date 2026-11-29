@@ -17,6 +17,7 @@ import { LINK_CODE_TTL_MS, hashLinkCode, newLinkCode, normalizeLinkCode } from "
 export type ChatProvider = "slack" | "teams";
 export type ChatDecision = "approved" | "rejected";
 const APPROVER_ROLES = new Set(["owner", "admin", "operator", "security_reviewer"]);
+const ADMIN_ROLES = new Set(["owner", "admin"]);
 
 export interface ChatActor { provider: ChatProvider; externalTenantId: string; externalUserId: string }
 export interface LinkRow { organizationId: string; userId: string; revokedAt: Date | null }
@@ -28,8 +29,13 @@ export type VoteOutcome =
 
 export interface ChatApprovalDeps {
   now(): Date;
-  /** The external tenant (Slack team id / Microsoft tenant id) of the workspace's ACTIVE chat connection, or null. */
+  /** The external tenant (Slack team id / Microsoft tenant id) the workspace accepts, or null when none is set. */
   connectedTenant(organizationId: string, provider: ChatProvider): Promise<string | null>;
+  /**
+   * Teams only: records the tenant on the first link by an owner or admin and returns the bound tenant
+   * (the existing one if another request bound it first). Slack is bound by its connection instead.
+   */
+  bindTenant?(organizationId: string, provider: ChatProvider, externalTenantId: string, userId: string): Promise<string>;
   /** Current accepted membership role, or null for a removed, suspended or never-accepted member. */
   memberRole(organizationId: string, userId: string): Promise<string | null>;
   findLink(actor: ChatActor): Promise<LinkRow | null>;
@@ -51,7 +57,7 @@ export async function createLinkCode(deps: ChatApprovalDeps, input: { organizati
   return { code, expiresAt };
 }
 
-export type LinkResult = "linked" | "invalid_code" | "expired" | "wrong_workspace" | "not_member" | "owned_by_other";
+export type LinkResult = "linked" | "invalid_code" | "expired" | "wrong_workspace" | "needs_admin_first" | "not_member" | "owned_by_other";
 
 export async function consumeLinkCode(deps: ChatApprovalDeps, actor: ChatActor, typed: string): Promise<LinkResult> {
   const code = normalizeLinkCode(typed);
@@ -60,8 +66,14 @@ export async function consumeLinkCode(deps: ChatApprovalDeps, actor: ChatActor, 
   const row = await deps.consumeCode(hashLinkCode(code), now);
   if (!row || row.provider !== actor.provider) return "invalid_code";
   if (row.expiresAt.getTime() <= now.getTime()) return "expired";
-  if ((await deps.connectedTenant(row.organizationId, actor.provider)) !== actor.externalTenantId) return "wrong_workspace";
-  if (!(await deps.memberRole(row.organizationId, row.userId))) return "not_member";
+  const role = await deps.memberRole(row.organizationId, row.userId);
+  if (!role) return "not_member";
+  let tenant = await deps.connectedTenant(row.organizationId, actor.provider);
+  if (tenant === null && deps.bindTenant) {
+    if (!ADMIN_ROLES.has(role.toLowerCase())) return "needs_admin_first";
+    tenant = await deps.bindTenant(row.organizationId, actor.provider, actor.externalTenantId, row.userId);
+  }
+  if (tenant !== actor.externalTenantId) return "wrong_workspace";
   return (await deps.saveLink(actor, row.organizationId, row.userId)) === "saved" ? "linked" : "owned_by_other";
 }
 
@@ -98,7 +110,7 @@ export const isCodingAction = (action: string) => action.startsWith("pipeline_st
 export function refusalText(reason: string): string {
   switch (reason) {
     case "not_linked": return "Link your V19 account first: in the V19 app open Settings, Approve from chat, and type the code here with /v19 link CODE.";
-    case "wrong_workspace": return "This Slack workspace is not the one connected to your V19 workspace.";
+    case "wrong_workspace": return "This chat workspace is not the one connected to your V19 workspace.";
     case "not_member": return "Your V19 access to this workspace is not active.";
     case "forbidden_role": return "Your V19 role cannot approve. Ask an owner, admin, operator or security reviewer.";
     case "not_found": return "This approval was not found in your V19 workspace.";

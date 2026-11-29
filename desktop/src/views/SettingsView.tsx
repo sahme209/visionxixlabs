@@ -2027,6 +2027,7 @@ const CHAT_ERRORS: Record<string, string> = {
 function ChatApprovalsSection() {
   const [state, setState] = useState<Awaited<ReturnType<typeof desktopClient.chatApprovals>> | null>(null);
   const [issued, setIssued] = useState<{ command: string; expiresAt: string } | null>(null);
+  const [teamsIssued, setTeamsIssued] = useState<{ command: string; expiresAt: string } | null>(null);
   const [channel, setChannel] = useState("");
   const [message, setMessage] = useState<string | null>(null);
   const load = useCallback(() => { void desktopClient.chatApprovals().then((r) => { setState(r); if (r.ok) setChannel(r.data.slack.channelId ?? ""); }); }, []);
@@ -2038,7 +2039,7 @@ function ChatApprovalsSection() {
   const linked = d?.slack.linked ?? [];
   return (
     <div className="mt-8">
-      <SectionHeading title="Approve from chat" detail="Vote on approval requests from Slack. Your vote is recorded as your V19 account and counts once, in Slack or here. Your current role is checked on every vote, and coding changes are still reviewed in V19." />
+      <SectionHeading title="Approve from chat" detail="Vote on approval requests from Slack or Microsoft Teams. Your vote is recorded as your V19 account and counts once, in Slack or here. Your current role is checked on every vote, and coding changes are still reviewed in V19." />
       <Group label="Slack">
         <div className="space-y-3 px-4 py-3.5 text-xs text-zinc-400">
           {!d ? <p>Checking Slack…</p> : !d.slack.configured ? <p>Slack approvals are not switched on for this V19 service yet.</p> : !d.slack.connected ? <p>Connect Slack under Integrations first.</p> : <>
@@ -2053,6 +2054,19 @@ function ChatApprovalsSection() {
               <button type="button" className={button} onClick={() => void desktopClient.setChatApprovalChannel(channel || null).then((r) => say(r, channel ? "Approval requests will be posted to that channel." : "Approval requests will no longer be posted to Slack."))}>Save channel</button>
             </div>}
             {!d.canManageChannel && <p>{d.slack.channelId ? "Approval requests are posted to your team's chosen channel." : "A workspace owner or admin chooses the channel where approval requests are posted."}</p>}
+          </>}
+        </div>
+      </Group>
+      <Group label="Microsoft Teams">
+        <div className="space-y-3 px-4 py-3.5 text-xs text-zinc-400">
+          {!d ? <p>Checking Teams…</p> : !d.teams?.configured ? <p>Teams approvals are not switched on for this V19 service yet.</p> : <>
+            {d.teams.linked.length ? <p>Your Teams account is linked.</p> : <p>{d.teams.tenantBound ? "Not linked. Create a code, then send it to the V19 bot in Teams." : "Not linked. A workspace owner or admin links first; that sets which Microsoft tenant this workspace accepts."}</p>}
+            <div className="flex flex-wrap items-center gap-2">
+              <button type="button" className={button} onClick={() => void desktopClient.createChatLinkCode("teams").then((r) => { if (r.ok) setTeamsIssued(r.data); say(r, "Code created. It works once, for ten minutes."); })}>Create Teams link code</button>
+              {teamsIssued && <code className="select-all text-zinc-200">{teamsIssued.command}</code>}
+              {d.teams.linked.length > 0 && <button type="button" className={button} onClick={() => void desktopClient.unlinkChat("teams").then((r) => say(r, "Teams unlinked."))}>Unlink</button>}
+            </div>
+            <p>{d.teams.channelSet ? "Approval requests are posted to your team's chosen Teams channel." : "To choose the channel, an owner or admin who has linked Teams sends \u201cpost approvals here\u201d to the V19 bot in that channel."}</p>
           </>}
         </div>
       </Group>

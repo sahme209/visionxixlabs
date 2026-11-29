@@ -5962,8 +5962,24 @@ model ChatApprovalChannel {
   organizationId  String
   provider        String
   channelId       String
+  /// Microsoft Bot Framework service URL for the Teams conversation; null for Slack.
+  serviceUrl      String?
   updatedByUserId String
   updatedAt       DateTime @updatedAt
+
+  @@unique([organizationId, provider])
+}
+
+/// Which Microsoft tenant a V19 workspace accepts Teams approvals from. Set by the
+/// first workspace owner or admin who links their Teams account with a one-time code,
+/// which proves they control both accounts. Later links must come from the same tenant.
+model ChatTenantBinding {
+  id               String   @id @default(cuid())
+  organizationId   String
+  provider         String
+  externalTenantId String
+  boundByUserId    String
+  createdAt        DateTime @default(now())
 
   @@unique([organizationId, provider])
 }
