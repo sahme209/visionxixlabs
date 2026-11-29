@@ -7,7 +7,7 @@ import { z } from "zod";
 
 export const CHECK_STAGES = ["plan", "validate", "approve", "deploy", "verify", "recover"] as const;
 export type CheckStage = (typeof CHECK_STAGES)[number];
-export const CHECK_KINDS = ["smoke_test", "health_check", "migration_dry_run", "custom_script", "manual_checklist", "security_scan", "supply_chain", "resilience_experiment", "marketplace_action", "cost_estimate", "artifact_digest", "migration_safety"] as const;
+export const CHECK_KINDS = ["smoke_test", "health_check", "migration_dry_run", "custom_script", "manual_checklist", "security_scan", "supply_chain", "resilience_experiment", "marketplace_action", "cost_estimate", "artifact_digest", "migration_safety", "policy_conftest"] as const;
 export type CheckKind = (typeof CHECK_KINDS)[number];
 export const MAX_CHECKS_PER_WORKSPACE = 200;
 
@@ -34,6 +34,8 @@ export const checkSpecSchemas = {
   artifact_digest: z.object({ image: z.string().min(3).max(300).regex(/^[a-z0-9]+(?:[._-][a-z0-9]+)*(?::[0-9]{1,5})?(?:\/[a-z0-9]+(?:[._-][a-z0-9]+)*)+$/, "use registry/repository without a tag, e.g. ghcr.io/acme/web") }).strict(),
   /** CI sends the SQL of the migrations a release adds under `path`; V19 fails unmarked destructive statements (and locking ones when blocked). */
   migration_safety: z.object({ path: repoPath, dialect: z.enum(["postgresql", "mysql"]), blockLocking: z.boolean() }).strict(),
+  /** Open Policy Agent rules (Rego) at `policyPath`, run by Conftest in CI against the files at `targets`; any deny fails the check. */
+  policy_conftest: z.object({ policyPath: repoPath, targets: z.array(repoPath).min(1).max(10), namespace: z.string().regex(/^[a-z][a-z0-9_.]{0,79}$/, "use a Rego package name such as main or kubernetes.deny").optional() }).strict(),
 } as const;
 
 export const checkInputSchema = z.object({
@@ -70,4 +72,4 @@ export function stageCoverage(checks: readonly StoredCheck[]): { stages: StageCo
 }
 
 export const STAGE_LABEL: Record<CheckStage, string> = { plan: "Plan", validate: "Validate", approve: "Approve", deploy: "Deploy", verify: "Verify", recover: "Recover" };
-export const KIND_LABEL: Record<CheckKind, string> = { smoke_test: "Smoke test", health_check: "Health check", migration_dry_run: "Migration dry run", custom_script: "Custom script", manual_checklist: "Manual checklist", security_scan: "Security scan", supply_chain: "Supply-chain evidence", resilience_experiment: "Resilience experiment", marketplace_action: "GitHub Action", cost_estimate: "Cost estimate", artifact_digest: "Build-once artifact", migration_safety: "Migration safety" };
+export const KIND_LABEL: Record<CheckKind, string> = { smoke_test: "Smoke test", health_check: "Health check", migration_dry_run: "Migration dry run", custom_script: "Custom script", manual_checklist: "Manual checklist", security_scan: "Security scan", supply_chain: "Supply-chain evidence", resilience_experiment: "Resilience experiment", marketplace_action: "GitHub Action", cost_estimate: "Cost estimate", artifact_digest: "Build-once artifact", migration_safety: "Migration safety", policy_conftest: "OPA policy (Conftest)" };

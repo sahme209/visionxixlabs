@@ -9,6 +9,9 @@ import type { CheckKind, CheckStage } from "./deploymentChecks";
 /** infracost/actions/setup at release v5.0.1, verified 2026-11-28. */
 export const INFRACOST_SETUP = "infracost/actions/setup@a5783eb98adc93aa7a0049fce0abb06fdd30770a";
 
+/** Open Policy Agent Conftest v0.71.1 (linux x86_64), checksum from its published checksums.txt, verified 2026-11-29. */
+export const CONFTEST = { version: "0.71.1", sha256: "c3f6b2a753bd56e377a1e51a95ae3e057f926f2e9139f7d5b5dfbbaf810f7985" } as const;
+
 export const CHECK_WORKFLOW_PATH = ".github/workflows/v19-deployment-checks.yml";
 
 export interface GeneratableCheck { key: string; name: string; kind: CheckKind; stage: CheckStage; mode: "blocking" | "advisory"; enabled: boolean; version: number; spec: Record<string, unknown> }
@@ -111,6 +114,26 @@ function job(c: GeneratableCheck): string[] | { skip: string } {
         `          print(json.dumps([{"path": p, "sql": open(p, encoding="utf-8").read()} for p in paths[:50]]))`,
         `          PY`,
         `          echo "Migrations added: $(wc -l < "$RUNNER_TEMP/migrations.txt")"`];
+    case "policy_conftest":
+      return [...head, `      POLICY_PATH: ${q(s.policyPath)}`, `      POLICY_TARGETS: ${q((s.targets as string[]).join("\n"))}`, `      POLICY_NAMESPACE: ${q(s.namespace ?? "")}`,
+        `      CONFTEST_VERSION: ${q(CONFTEST.version)}`, `      CONFTEST_SHA256: ${q(CONFTEST.sha256)}`,
+        `    steps:`,
+        `      - uses: actions/checkout@v4`,
+        `        with:`,
+        `          persist-credentials: false`,
+        `      - name: Install Conftest (checksum verified)`,
+        `        run: |`,
+        `          set -euo pipefail`,
+        `          curl -fsSL -o "$RUNNER_TEMP/conftest.tgz" "https://github.com/open-policy-agent/conftest/releases/download/v\${CONFTEST_VERSION}/conftest_\${CONFTEST_VERSION}_Linux_x86_64.tar.gz"`,
+        `          echo "$CONFTEST_SHA256  $RUNNER_TEMP/conftest.tgz" | sha256sum -c -`,
+        `          tar -xzf "$RUNNER_TEMP/conftest.tgz" -C "$RUNNER_TEMP" conftest`,
+        `      - name: Evaluate policies`,
+        `        run: |`,
+        `          set -euo pipefail`,
+        `          mapfile -t targets <<< "$POLICY_TARGETS"`,
+        "          args=(test --policy \"$POLICY_PATH\" --no-color)",
+        "          if [ -n \"$POLICY_NAMESPACE\" ]; then args+=(--namespace \"$POLICY_NAMESPACE\"); fi",
+        `          "$RUNNER_TEMP/conftest" "\${args[@]}" -- "\${targets[@]}"`];
     case "artifact_digest":
       return { skip: `reported by each environment's deploy job with the digest of ${String(s.image)} it deployed: POST /api/v1/checks/results with artifactDigest and environmentSlug` };
     case "security_scan":
