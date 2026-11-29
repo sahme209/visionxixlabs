@@ -406,7 +406,7 @@
     {
       "href": "/docs/plugins",
       "source": "app/docs/plugins/page.tsx",
-      "sourceSha256": "0874cb4a12b61c77fe4020c0ec1ebdc30b4775a31299aaa483c747ec4eade08e",
+      "sourceSha256": "3c83b5f4aaaa3fbdf451349e509d5d064815038437a06ab92685f113c252823e",
       "fields": [
         "Find a workflow. Add guidance deliberately.",
         "Control → Apps & skills separates built-in Apps, optional Skills and Developer tools (MCP). A catalog entry does not mean provider access is ready.",

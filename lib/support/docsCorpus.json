@@ -804,28 +804,28 @@
    "title": "Browse the Apps and skills catalog",
    "text": "Open Apps & skills . Choose Apps , Skills or Developer tools (MCP) , then search by name, description or listed tools. Select an entry's name to inspect its description, status and tools or scopes. Apps are built-in V19 workflows, grouped by provider. They have no separate installation to remove. Choose Manage access to review the provider in Integrations, then use an available governed workflow to prepare an action.",
    "source": "app/docs/plugins/page.tsx",
-   "sourceSha256": "0874cb4a12b61c77fe4020c0ec1ebdc30b4775a31299aaa483c747ec4eade08e"
+   "sourceSha256": "3c83b5f4aaaa3fbdf451349e509d5d064815038437a06ab92685f113c252823e"
   },
   {
    "href": "/docs/plugins#skills",
    "title": "Install, disable or remove a skill",
-   "text": "Current workspace members can browse. Owners and admins with current workspace access can choose Install , Enable , Disable or Remove on supported optional entries, then confirm the named change. Installed guidance becomes available on the Agent's next message; it does not rewrite earlier conversations. Install adds a new skill. Enable reactivates a disabled skill. If the workspace state changed before confirmation, refresh the catalog and choose the action for the current state. In desktop Agent versions with these review skills, explicitly invoke /repository-code-review , /debugging-investigation or /terraform-review to inspect repository source. These invocations use Inspect mode and offer only the skill’s listed read tools, even if Deep Ops is selected. They require the current workspace tool permissions and the relevant GitHub connection. Terraform review reads source and cannot run plan or apply. Use Deployment history review in the desktop Agent to inspect the latest recorded workflow outcomes for a selected environment. Invoke /deployment-history-review and name the environment. This review can read workspace environments and up to 20 recorded executions. Service health, artifact provenance and rollback evidence require their own checks. Installing a skill never grants credentials, changes tool risk or bypasses action approval. Built-in availability, enabled guidance and permission to execute are separate states.",
+   "text": "Current workspace members can browse. Owners and admins with current workspace access can choose Install , Enable , Disable or Remove on supported optional entries, then confirm the named change. Installed guidance becomes available on the Agent's next message; it does not rewrite earlier conversations. Install adds a new skill. Enable reactivates a disabled skill. If the workspace state changed before confirmation, refresh the catalog and choose the action for the current state. In desktop Agent versions with these review skills, explicitly invoke /repository-code-review , /debugging-investigation or /terraform-review to inspect repository source. These invocations use Inspect mode and offer only the skill’s listed read tools, even if Deep Ops is selected. They require the current workspace tool permissions and the relevant GitHub connection. Terraform review reads source and cannot run plan or apply. Use Deployment history review in the desktop Agent to inspect the latest recorded workflow outcomes for a selected environment. Invoke /deployment-history-review and name the environment. This review can read workspace environments and up to 20 recorded executions. Service health, artifact provenance and rollback evidence require their own checks. Five more read-only review skills are available to install: Incident triage ( /incident-triage ) brings recent deployments, release health, CI, GitOps state and matching runbooks into one summary; Runbook guide ( /runbook-guide ) walk",
    "source": "app/docs/plugins/page.tsx",
-   "sourceSha256": "0874cb4a12b61c77fe4020c0ec1ebdc30b4775a31299aaa483c747ec4eade08e"
+   "sourceSha256": "3c83b5f4aaaa3fbdf451349e509d5d064815038437a06ab92685f113c252823e"
   },
   {
    "href": "/docs/plugins#aws-ec2-observation",
    "title": "Use AWS EC2 observation in Agent",
    "text": "In V19 versions that include this skill, open Apps & skills , find AWS EC2 observation and install or enable it for the workspace. In the desktop Agent, send /aws-ec2-observation with one 12-digit AWS account number. Include the account number in the current request and keep tokens and credentials out of the conversation. The skill runs in Inspect mode. It resolves the selected account against the current workspace connections and reads inventory only if there is one connected, unrevoked match and current tool permissions allow it. If no account is selected or the choice is ambiguous, supply a single account number. If the connection is unavailable, review workspace AWS access in Integrations before trying again. The observation covers one page of at most five EC2 instances in one enrolled region at the recorded time. An empty page does not establish that the account has no instances. Costs, utilization, backups, other regions and other resource types remain unknown. Use separate release evidence to assess deployment readiness, service health or rollback.",
    "source": "app/docs/plugins/page.tsx",
-   "sourceSha256": "0874cb4a12b61c77fe4020c0ec1ebdc30b4775a31299aaa483c747ec4eade08e"
+   "sourceSha256": "3c83b5f4aaaa3fbdf451349e509d5d064815038437a06ab92685f113c252823e"
   },
   {
    "href": "/docs/plugins#uncertain",
    "title": "When installation state is unknown",
    "text": "If installation storage is unavailable, V19 labels the state unknown and does not offer management controls. If an update is not confirmed, refresh the catalog and inspect the saved state before retrying: the change may have completed even if its audit or response failed. For Microsoft Learn, choose Open tools and follow the MCP documentation-search guide . Arbitrary packages and server URLs cannot be installed from this catalog.",
    "source": "app/docs/plugins/page.tsx",
-   "sourceSha256": "0874cb4a12b61c77fe4020c0ec1ebdc30b4775a31299aaa483c747ec4eade08e"
+   "sourceSha256": "3c83b5f4aaaa3fbdf451349e509d5d064815038437a06ab92685f113c252823e"
   },
   {
    "href": "/docs/releaseops#lifecycle",
