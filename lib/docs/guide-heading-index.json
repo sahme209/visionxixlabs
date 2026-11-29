@@ -435,7 +435,7 @@
     {
       "href": "/docs/plugin-manifest",
       "source": "app/docs/plugin-manifest/page.tsx",
-      "sourceSha256": "5a68fc32426e4021ef848b762d788fda0e966dfe9b1535922dada699de1b46cd",
+      "sourceSha256": "512f6ae571749d3ff3e056816b8470dbbc731cb04af3b58e847332babc1ed8fc",
       "fields": [
         "Describe a plugin in one file.",
         "A V19 plugin is a hosted MCP server plus a manifest that says what it offers and what it asks for. A valid manifest grants nothing on its own.",
@@ -545,7 +545,7 @@
     {
       "href": "/docs/audit-logs",
       "source": "app/docs/audit-logs/page.tsx",
-      "sourceSha256": "a8da8618499bcf6726d9898794e60da6d5c48854ae56f241e4a5231348c76910",
+      "sourceSha256": "9eb2dfc37b5cc3898c15d23f869088a972d4d9f9c6617a039e322fd2f03c9b32",
       "fields": [
         "Read the evidence, not just the status.",
         "A saved decision, an attempted action and an observed external result answer different questions.",
@@ -556,7 +556,8 @@
         "Handle an uncertain result",
         "Preserve the original attempt",
         "Share evidence safely",
-        "Send the audit log to your SIEM"
+        "Send the audit log to your SIEM",
+        "Give auditors a change-management report"
       ]
     },
     {

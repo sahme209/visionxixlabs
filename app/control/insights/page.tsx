@@ -229,6 +229,23 @@ export default async function InsightsPage() {
         </form>
       </section>
 
+      <section aria-labelledby="insights-change-report" className="mt-10">
+        <h2 id="insights-change-report" className="text-base font-medium">Change-management report</h2>
+        <p className="mt-2 max-w-2xl text-sm text-zinc-400">Every recorded deployment in a period with who triggered it, the branch policy, review evidence, blocking checks, any emergency bypass and the outcome, plus a SHA-256 digest. Missing evidence is flagged as an exception, so an auditor sees the gaps as well as the controls. Up to 366 days.</p>
+        <form method="get" action="/api/control/compliance/change-report" className="mt-4 flex max-w-2xl flex-wrap items-end gap-3">
+          <label className="text-xs text-zinc-400">From
+            <input type="date" name="from" required className="mt-1 block rounded-lg border border-white/10 bg-black/30 px-3 py-2 text-sm text-zinc-200" />
+          </label>
+          <label className="text-xs text-zinc-400">To
+            <input type="date" name="to" required className="mt-1 block rounded-lg border border-white/10 bg-black/30 px-3 py-2 text-sm text-zinc-200" />
+          </label>
+          <label className="text-xs text-zinc-400">Format
+            <select name="format" className="mt-1 block rounded-lg border border-white/10 bg-black/30 px-3 py-2 text-sm text-zinc-200"><option value="csv">CSV</option><option value="json">JSON</option></select>
+          </label>
+          <button type="submit" className="inline-flex min-h-9 items-center rounded-full bg-[#f3f3f3] px-4 text-sm text-black hover:bg-white">Download report</button>
+        </form>
+      </section>
+
       <p className="mt-10 max-w-2xl text-xs leading-5 text-zinc-400">These are workflow and incident records, not DORA certification: a workflow failure is not always a failed change, and lead time from commit is not measured. See <Link className="underline underline-offset-4" href="/docs/releaseops">Release operations</Link>.</p>
     </div>
   );
