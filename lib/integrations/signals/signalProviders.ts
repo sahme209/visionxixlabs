@@ -13,13 +13,15 @@ import { IncidentIoReadClient } from "@/lib/integrations/incidentio/incidentIoRe
 import { RootlyReadClient } from "@/lib/integrations/rootly/rootlyReadClient";
 import { DynatraceReadClient, validateDynatraceEnvironmentUrl } from "@/lib/integrations/dynatrace/dynatraceReadClient";
 import { PrometheusReadClient, parseLabelMatcher, validatePrometheusBaseUrl } from "@/lib/integrations/prometheus/prometheusReadClient";
+import { NewRelicReadClient } from "@/lib/integrations/newrelic/newRelicReadClient";
+import { HoneycombReadClient } from "@/lib/integrations/honeycomb/honeycombReadClient";
 
 /**
  * Read-only signal providers: GitOps controllers, incident tools, error tracking, monitoring and feature
  * flags. One closed union and one descriptor each, like the Batches providers. Connecting validates the
  * credential with one bounded read and stores it encrypted; every client is observation only.
  */
-export const SIGNAL_PROVIDERS = ["argo_cd", "flux", "pagerduty", "opsgenie", "sentry", "datadog", "launchdarkly", "unleash", "jenkins", "prometheus", "incidentio", "rootly", "dynatrace"] as const;
+export const SIGNAL_PROVIDERS = ["argo_cd", "flux", "pagerduty", "opsgenie", "sentry", "datadog", "launchdarkly", "unleash", "jenkins", "prometheus", "incidentio", "rootly", "dynatrace", "newrelic", "honeycomb"] as const;
 export type SignalProvider = (typeof SIGNAL_PROVIDERS)[number];
 export const isSignalProvider = (v: unknown): v is SignalProvider => typeof v === "string" && (SIGNAL_PROVIDERS as readonly string[]).includes(v);
 
@@ -112,9 +114,19 @@ export const SIGNAL_DESCRIPTORS: Readonly<Record<SignalProvider, SignalDescripto
     async parse(i) { return { settings: { baseUrl: await validateDynatraceEnvironmentUrl(String(i.baseUrl ?? "").trim()) }, secret: { token: need(str(i.token, 300), "credentials_required") } }; },
     async probe(s, k) { return (await new DynatraceReadClient(s.baseUrl, k.token).listOpenProblems()).length; },
   },
+  newrelic: {
+    label: "New Relic",
+    async parse(i) { return { settings: { region: region(i.region) }, secret: { apiKey: need(str(i.apiKey, 100), "credentials_required") } }; },
+    async probe(s, k) { return (await new NewRelicReadClient(k.apiKey, s.region as "us" | "eu").listOpenViolations()).length; },
+  },
+  honeycomb: {
+    label: "Honeycomb",
+    async parse(i) { return { settings: { region: region(i.region), dataset: need(str(i.dataset, 128), "honeycomb_dataset_invalid") }, secret: { apiKey: need(str(i.apiKey, 64), "credentials_required") } }; },
+    async probe(s, k) { return (await new HoneycombReadClient(k.apiKey, s.dataset, s.region as "us" | "eu").listTriggers()).length; },
+  },
 });
 
-const PREFIX: Record<SignalProvider, string> = { argo_cd: "argocd_", flux: "flux_", pagerduty: "pagerduty_", opsgenie: "opsgenie_", sentry: "sentry_", datadog: "datadog_", launchdarkly: "launchdarkly_", unleash: "unleash_", jenkins: "jenkins_", prometheus: "prometheus_", incidentio: "incidentio_", rootly: "rootly_", dynatrace: "dynatrace_" };
+const PREFIX: Record<SignalProvider, string> = { argo_cd: "argocd_", flux: "flux_", pagerduty: "pagerduty_", opsgenie: "opsgenie_", sentry: "sentry_", datadog: "datadog_", launchdarkly: "launchdarkly_", unleash: "unleash_", jenkins: "jenkins_", prometheus: "prometheus_", incidentio: "incidentio_", rootly: "rootly_", dynatrace: "dynatrace_", newrelic: "newrelic_", honeycomb: "honeycomb_" };
 /** Error codes safe to return; anything else collapses to a generic code so no provider text leaks. */
 export function publicSignalError(provider: SignalProvider, error: unknown): string {
   const code = error instanceof Error ? error.message.split(":")[0] : "";

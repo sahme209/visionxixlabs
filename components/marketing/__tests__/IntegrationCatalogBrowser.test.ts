@@ -94,7 +94,7 @@ it('shows real catalog marks and keeps detailed limitations available through na
   const card=screen.getByRole('article',{name:`${entry.name} integration`});
   if(entry.id==='vscode')expect(card.querySelector('[data-logo-kind="generic-editor"]')).not.toBeNull();
   else if(entry.id==='flux')expect(card.querySelector('[data-logo-kind="generic-gitops"]')).not.toBeNull();
-  else if(entry.id==='sentry'||entry.id==='datadog'||entry.id==='prometheus')expect(card.querySelector('[data-logo-kind="generic-monitoring"]')).not.toBeNull();
+  else if(entry.id==='sentry'||entry.id==='datadog'||entry.id==='prometheus'||entry.id==='newrelic'||entry.id==='honeycomb')expect(card.querySelector('[data-logo-kind="generic-monitoring"]')).not.toBeNull();
   else if(entry.id==='opsgenie'||entry.id==='incidentio'||entry.id==='rootly')expect(card.querySelector('[data-logo-kind="generic-alerts"]')).not.toBeNull();
   else if(entry.id==='jenkins')expect(card.querySelector('[data-logo-kind="generic-ci"]')).not.toBeNull();
   else if(entry.id==='launchdarkly'||entry.id==='unleash')expect(card.querySelector('[data-logo-kind="generic-flags"]')).not.toBeNull();
