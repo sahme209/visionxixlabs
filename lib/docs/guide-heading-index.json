@@ -27,7 +27,7 @@
     {
       "href": "/docs/getting-started",
       "source": "app/docs/getting-started/page.tsx",
-      "sourceSha256": "9346b394be64b19caa2fe2d3d5825778bc2edbc77b5a55a3784c5d271dabe017",
+      "sourceSha256": "145f7b21cac1e65e270424f1ae38681bea7948d15a9afeec3f050c7ed68b14fb",
       "fields": [
         "Getting started with V19 Agent.",
         "Download the desktop application, verify the installer, complete browser-assisted desktop authentication, and configure only the integrations your workflow needs.",

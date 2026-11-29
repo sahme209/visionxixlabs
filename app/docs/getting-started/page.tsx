@@ -81,9 +81,9 @@ export default function GettingStartedPage() {
                         Begin with the GitHub App and select only the repositories required for your workflow. AWS ECS delivery additionally requires a configured environment target and OIDC role. Other integrations remain unavailable until their server registration and live validation succeed.
                     </p>
                 </Step>
-                <Step number={3} title="Moving from Harness or Octopus? Import instead">
+                <Step number={3} title="Already have pipelines? Import them">
                     <p>
-                        Under <strong>Import</strong> in the web console, paste a Harness pipeline YAML or an Octopus deployment process (Config-as-Code OCL or API JSON). V19 previews the environments, approvals and steps it found and creates the environments for you. Your first import that deploys somewhere makes production services free for 6 months. See <a href="/switch">Moving from Harness or Octopus</a>.
+                        Under <strong>Import</strong> in the web console, paste a Harness pipeline YAML, an Octopus deployment process (Config-as-Code OCL or API JSON) or a GitHub Actions workflow file. V19 previews the environments, approvals and steps it found and creates the environments for you. Your first Harness or Octopus import that deploys somewhere makes production services free for 6 months. See <a href="/switch">Moving from Harness or Octopus</a>.
                     </p>
                 </Step>
                 <Step number={4} title="Test each connector">

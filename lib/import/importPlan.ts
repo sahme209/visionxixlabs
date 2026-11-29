@@ -9,7 +9,8 @@
  */
 import { parse as parseYaml } from "yaml";
 
-export type ImportSource = "harness" | "octopus";
+export type ImportSource = "harness" | "octopus" | "github_actions";
+export const IMPORT_SOURCES: readonly ImportSource[] = ["harness", "octopus", "github_actions"];
 export type V19Tier = "dev" | "test" | "qa" | "uat" | "stage" | "preprod" | "prod";
 
 export interface ImportEnvironment { slug: string; name: string; tier: V19Tier; requiresApproval: boolean }
@@ -215,15 +216,58 @@ export function planFromOctopusOcl(text: string): ImportPlan {
   return { source: "octopus", name: "Octopus project", environments: envs.list(), steps, unsupported };
 }
 
+/** Steps in a GitHub Actions job that point at a known deploy target. */
+function actionsStepType(step: Record<string, unknown>): string {
+  const uses = typeof step.uses === "string" ? step.uses.toLowerCase() : "";
+  const run = typeof step.run === "string" ? step.run.toLowerCase() : "";
+  if (/amazon-ecs-deploy|ecs-deploy/.test(uses) || /aws ecs (update-service|deploy)/.test(run)) return "ecs";
+  if (/k8s-deploy|kubectl|helm|kustomize|argocd/.test(uses) || /\b(kubectl|helm|kustomize)\b/.test(run)) return "kubernetes";
+  if (/serverless|lambda|sam-/.test(uses) || /\b(serverless deploy|sam deploy|aws lambda update-function-code)\b/.test(run)) return "serverless";
+  if (run) return "script";
+  return uses || "Unknown";
+}
+
+/**
+ * GitHub Actions workflow YAML: every job with an `environment:` becomes a V19 environment,
+ * and its steps are mapped to the closest V19 template. Required reviewers live in GitHub's
+ * environment settings, not in the file, so approvals are not inferred from YAML.
+ */
+export function planFromGithubActionsWorkflow(text: string): ImportPlan {
+  tooLarge(text);
+  let doc: unknown;
+  try { doc = parseYaml(text, { maxAliasCount: 50 }); } catch { throw new Error("import_unreadable"); }
+  const jobs = obj(obj(doc)?.jobs);
+  if (!jobs) throw new Error("import_unreadable");
+  const envs = new EnvBook(), steps: ImportStep[] = [], unsupported: string[] = [];
+  for (const [jobId, raw] of Object.entries(jobs)) {
+    const job = obj(raw);
+    if (!job) continue;
+    const envValue = job.environment;
+    const envName = str(envValue) ?? str(obj(envValue)?.name);
+    if (!envName || /\$\{\{/.test(envName)) continue;
+    const env = envs.add(envName);
+    const jobName = str(job.name) ?? jobId;
+    const kinds = arr(job.steps).map((s) => obj(s)).filter((s): s is Record<string, unknown> => !!s).map(actionsStepType);
+    const deploy = kinds.find((k) => k === "ecs" || k === "kubernetes" || k === "serverless") ?? (kinds.includes("script") ? "script" : "Unknown");
+    const v19 = v19ForType(deploy);
+    if (v19 === "manual") unsupported.push(`${jobName} (no recognized deploy step)`);
+    steps.push({ name: jobName, sourceType: deploy === "ecs" ? "ECS deploy" : deploy, v19, environments: [env.slug] });
+  }
+  if (steps.length === 0) throw new Error("import_unreadable");
+  return { source: "github_actions", name: (str(obj(doc)?.name) ?? "GitHub Actions workflow").slice(0, 120), environments: envs.list(), steps, unsupported };
+}
+
 export function planImport(source: ImportSource, text: string): ImportPlan {
+  if (source === "github_actions") return planFromGithubActionsWorkflow(text);
   if (source === "harness") return planFromHarnessPipeline(text);
   // Octopus: JSON from the API, or OCL from a Config-as-Code repository.
   return typeof text === "string" && text.trimStart().startsWith("{") ? planFromOctopusProcess(text) : planFromOctopusOcl(text);
 }
 
 /** A plan earns the import period only if it actually deploys somewhere. */
+/** The 6 free months are a switching offer: only Harness and Octopus imports earn them. */
 export const planQualifiesForGrace = (plan: ImportPlan) =>
-  plan.environments.length > 0 && plan.steps.some((s) => s.v19 !== "approval");
+  (plan.source === "harness" || plan.source === "octopus") && plan.environments.length > 0 && plan.steps.some((s) => s.v19 !== "approval");
 
 export function importGraceUntil(firstImportAt: Date | null | undefined): Date | null {
   if (!firstImportAt) return null;
