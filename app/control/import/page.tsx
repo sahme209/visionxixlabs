@@ -6,7 +6,7 @@ export default function ImportPage() {
       <h1 className="text-3xl font-semibold tracking-[-0.045em]">Import your pipelines</h1>
       <p className="mt-3 max-w-2xl text-sm leading-6 text-zinc-400">
         Paste a Harness pipeline or an Octopus deployment process. V19 shows the environments, approvals and steps it found, then creates the environments for you.
-        Already on GitHub Actions? Paste a workflow file to set up the same environments. Your workspace&apos;s first Harness or Octopus import that deploys somewhere makes production services free for 6 months.
+        Already on GitHub Actions or GitLab CI? Paste the workflow or .gitlab-ci.yml to set up the same environments. Your workspace&apos;s first Harness or Octopus import that deploys somewhere makes production services free for 6 months.
       </p>
       <ImportPanel />
     </div>

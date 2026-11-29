@@ -9,8 +9,8 @@
  */
 import { parse as parseYaml } from "yaml";
 
-export type ImportSource = "harness" | "octopus" | "github_actions";
-export const IMPORT_SOURCES: readonly ImportSource[] = ["harness", "octopus", "github_actions"];
+export type ImportSource = "harness" | "octopus" | "github_actions" | "gitlab_ci";
+export const IMPORT_SOURCES: readonly ImportSource[] = ["harness", "octopus", "github_actions", "gitlab_ci"];
 export type V19Tier = "dev" | "test" | "qa" | "uat" | "stage" | "preprod" | "prod";
 
 export interface ImportEnvironment { slug: string; name: string; tier: V19Tier; requiresApproval: boolean }
@@ -257,7 +257,43 @@ export function planFromGithubActionsWorkflow(text: string): ImportPlan {
   return { source: "github_actions", name: (str(obj(doc)?.name) ?? "GitHub Actions workflow").slice(0, 120), environments: envs.list(), steps, unsupported };
 }
 
+const GITLAB_RESERVED = new Set(["stages", "variables", "default", "include", "workflow", "image", "services", "cache", "before_script", "after_script", "spec"]);
+
+/**
+ * GitLab CI (.gitlab-ci.yml): every job with an `environment:` becomes a V19 environment, with
+ * its script mapped to the closest V19 template. `when: manual` on a job targeting an
+ * environment is GitLab's manual deploy gate, so that environment is marked as needing approval.
+ * Hidden jobs (names starting with ".") and dynamic environment names are skipped.
+ */
+export function planFromGitlabCi(text: string): ImportPlan {
+  tooLarge(text);
+  let doc: unknown;
+  try { doc = parseYaml(text, { maxAliasCount: 50, merge: true }); } catch { throw new Error("import_unreadable"); }
+  const root = obj(doc);
+  if (!root) throw new Error("import_unreadable");
+  const envs = new EnvBook(), steps: ImportStep[] = [], unsupported: string[] = [];
+  for (const [jobId, raw] of Object.entries(root)) {
+    if (GITLAB_RESERVED.has(jobId) || jobId.startsWith(".")) continue;
+    const job = obj(raw);
+    if (!job) continue;
+    const envName = str(job.environment) ?? str(obj(job.environment)?.name);
+    if (!envName || /\$/.test(envName)) continue;
+    if (str(obj(job.environment)?.action) === "stop") continue;
+    const env = envs.add(envName);
+    if (job.when === "manual") env.requiresApproval = true;
+    const script = arr(job.script).filter((l): l is string => typeof l === "string").join("\n");
+    const image = str(job.image) ?? str(obj(job.image)?.name) ?? "";
+    const kind = actionsStepType({ run: script, uses: image });
+    const v19 = v19ForType(kind === "ecs" ? "ecs" : kind);
+    if (v19 === "manual") unsupported.push(`${jobId} (no recognized deploy step)`);
+    steps.push({ name: jobId, sourceType: kind === "ecs" ? "ECS deploy" : kind, v19, environments: [env.slug] });
+  }
+  if (steps.length === 0) throw new Error("import_unreadable");
+  return { source: "gitlab_ci", name: "GitLab CI pipeline", environments: envs.list(), steps, unsupported };
+}
+
 export function planImport(source: ImportSource, text: string): ImportPlan {
+  if (source === "gitlab_ci") return planFromGitlabCi(text);
   if (source === "github_actions") return planFromGithubActionsWorkflow(text);
   if (source === "harness") return planFromHarnessPipeline(text);
   // Octopus: JSON from the API, or OCL from a Config-as-Code repository.
