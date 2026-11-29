@@ -165,8 +165,60 @@ export function planFromOctopusProcess(text: string): ImportPlan {
   return { source: "octopus", name: (str(root?.ProjectName) ?? str(root?.Name) ?? "Octopus project").slice(0, 120), environments: envs.list(), steps, unsupported };
 }
 
+/** The body of each top-level `keyword "label" { ... }` or `keyword { ... }` block in OCL text. */
+function oclBlocks(text: string, keyword: string): Array<{ label: string | null; body: string }> {
+  const out: Array<{ label: string | null; body: string }> = [];
+  const re = new RegExp(`(^|\\n)\\s*${keyword}(?:\\s+"([^"\\n]*)")?\\s*\\{`, "g");
+  let m: RegExpExecArray | null;
+  while ((m = re.exec(text))) {
+    let depth = 1, i = re.lastIndex, inString = false;
+    for (; i < text.length && depth > 0; i++) {
+      const c = text[i];
+      if (c === '"' && text[i - 1] !== "\\") inString = !inString;
+      else if (!inString && c === "{") depth++;
+      else if (!inString && c === "}") depth--;
+    }
+    if (depth !== 0) throw new Error("import_unreadable");
+    out.push({ label: m[2] ?? null, body: text.slice(re.lastIndex, i - 1) });
+    re.lastIndex = i;
+  }
+  return out;
+}
+const oclString = (body: string, key: string) => new RegExp(`(?:^|\\n)\\s*${key}\\s*=\\s*"([^"\\n]*)"`).exec(body)?.[1] ?? null;
+const oclList = (body: string, key: string) => {
+  const m = new RegExp(`(?:^|\\n)\\s*${key}\\s*=\\s*\\[([^\\]]*)\\]`).exec(body);
+  return m ? [...m[1].matchAll(/"([^"\n]*)"/g)].map((x) => x[1]).filter(Boolean) : [];
+};
+
+/**
+ * Octopus Config-as-Code deployment process (.octopus/deployment_process.ocl). Reads each
+ * `step` and its `action` blocks: action_type, name and environments (environment slugs).
+ */
+export function planFromOctopusOcl(text: string): ImportPlan {
+  tooLarge(text);
+  const stepBlocks = oclBlocks(text, "step");
+  if (stepBlocks.length === 0) throw new Error("import_unreadable");
+  const envs = new EnvBook(), steps: ImportStep[] = [], unsupported: string[] = [];
+  for (const step of stepBlocks) {
+    const stepName = oclString(step.body, "name") ?? step.label ?? "Step";
+    const actions = oclBlocks(step.body, "action");
+    for (const action of actions.length ? actions : [{ label: null, body: step.body }]) {
+      const type = oclString(action.body, "action_type") ?? "Unknown";
+      const name = oclString(action.body, "name") ?? (actions.length > 1 ? action.label : null) ?? stepName;
+      const targets = oclList(action.body, "environments").map((slug) => envs.add(slug));
+      const v19 = v19ForType(type.replace(/^Octopus\./, ""));
+      if (v19 === "approval") for (const env of targets) env.requiresApproval = true;
+      if (v19 === "manual") unsupported.push(`${name} (${type})`);
+      steps.push({ name, sourceType: type, v19, environments: targets.map((e) => e.slug) });
+    }
+  }
+  return { source: "octopus", name: "Octopus project", environments: envs.list(), steps, unsupported };
+}
+
 export function planImport(source: ImportSource, text: string): ImportPlan {
-  return source === "harness" ? planFromHarnessPipeline(text) : planFromOctopusProcess(text);
+  if (source === "harness") return planFromHarnessPipeline(text);
+  // Octopus: JSON from the API, or OCL from a Config-as-Code repository.
+  return typeof text === "string" && text.trimStart().startsWith("{") ? planFromOctopusProcess(text) : planFromOctopusOcl(text);
 }
 
 /** A plan earns the import period only if it actually deploys somewhere. */

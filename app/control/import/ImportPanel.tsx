@@ -10,7 +10,7 @@ interface Applied { plan: Plan; created: string[]; existing: string[]; failed: s
 
 const HELP: Record<Source, string> = {
   harness: "Paste a Harness pipeline's YAML (Pipeline Studio → YAML view).",
-  octopus: "Paste an Octopus project's deployment process JSON (API: /api/projects/{id}/deploymentprocesses). Add an \"Environments\" list of { Id, Name } to keep environment names.",
+  octopus: "Paste an Octopus deployment process: the .octopus/deployment_process.ocl file from a Config-as-Code repository, or the JSON from /api/projects/{id}/deploymentprocesses (add an \"Environments\" list of { Id, Name } to keep environment names).",
 };
 const V19: Record<string, string> = {
   kubernetes: "Kubernetes rollout template", aws_ecs: "AWS ECS deploy template", serverless: "Serverless deploy template",

@@ -27,7 +27,7 @@
     {
       "href": "/docs/getting-started",
       "source": "app/docs/getting-started/page.tsx",
-      "sourceSha256": "46e61b951d212b6ff836d0562bcf7cb5b0adc8541366398798595d1644f9c60e",
+      "sourceSha256": "9346b394be64b19caa2fe2d3d5825778bc2edbc77b5a55a3784c5d271dabe017",
       "fields": [
         "Getting started with V19 Agent.",
         "Download the desktop application, verify the installer, complete browser-assisted desktop authentication, and configure only the integrations your workflow needs.",
@@ -502,7 +502,7 @@
     {
       "href": "/docs/usage-billing",
       "source": "app/docs/usage-billing/page.tsx",
-      "sourceSha256": "be92169f7825fb846d0eea634c9f7a0656d08f63101b0aad60abb2ef92ba4bbb",
+      "sourceSha256": "17b2d73424a61eb8f0e0a60805c184f35bc803e9006b84f9032497a87bc355a7",
       "fields": [
         "See what you used and what it cost.",
         "Control → Usage & billing has three tabs: Overview, Usage and Invoices. Missing records are shown as unavailable, never estimated.",

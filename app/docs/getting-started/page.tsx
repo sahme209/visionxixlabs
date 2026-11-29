@@ -83,7 +83,7 @@ export default function GettingStartedPage() {
                 </Step>
                 <Step number={3} title="Moving from Harness or Octopus? Import instead">
                     <p>
-                        Under <strong>Import</strong> in the web console, paste a Harness pipeline YAML or an Octopus deployment process JSON. V19 previews the environments, approvals and steps it found and creates the environments for you. Your first import that deploys somewhere makes production services free for 6 months. See <a href="/switch">Moving from Harness or Octopus</a>.
+                        Under <strong>Import</strong> in the web console, paste a Harness pipeline YAML or an Octopus deployment process (Config-as-Code OCL or API JSON). V19 previews the environments, approvals and steps it found and creates the environments for you. Your first import that deploys somewhere makes production services free for 6 months. See <a href="/switch">Moving from Harness or Octopus</a>.
                     </p>
                 </Step>
                 <Step number={4} title="Test each connector">
