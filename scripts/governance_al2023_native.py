@@ -23,7 +23,7 @@ REPOSITORY = 'sahme209/visionxixlabs'
 BRANCH = 'claude/governance-al2023-native'
 # Exact source-bound approval. None keeps the controller closed.
 APPROVED_PR = 447
-APPROVED_BEFORE = 'cc24496ec6ac0c261105347f29d2ad14ad7d0cb9'
+APPROVED_BEFORE = '025abcf863b81ab8967f442c92e54a08c0db56e8'
 OWNER_DECISION = 'cmsg_01AEPcPS9zLShcLbEomVANbi3y97bcnj9DUf4vNSuhJ7cM'
 TARGET = 'x86_64-unknown-linux-gnu'
 IMAGE = 'amazonlinux:2023.12.20261117.0@sha256:9cf762f5099b606bcd851391317af7cd75b11363c4816ebcb5e91292dd5736a7'
@@ -51,6 +51,9 @@ PINNED_INPUTS = {
 }
 # Numeric identities only. Nothing is added to /etc/passwd or /etc/group.
 JOURNAL_UID = 64001
+# The reviewed network launcher refuses ruid 0 (as on the passing Ubuntu batch, compile runs
+# as an ordinary user). Compile phases therefore run as this numeric non-root UID/GID.
+BUILDER_UID = BUILDER_GID = 64002
 READER_UID = READER_GID = 64010
 PHASES = ('toolchain', 'joined-compile', 'symbol-checks', 'package-compile', 'journal-user', 'journal-root',
           'protected-install', 'upgrade', 'removal-cleanup', 'runtime-evaluation')
@@ -415,7 +418,7 @@ class Host:
 
     # -- toolchain
     def toolchain(self):
-        tools_root = self.root / 'tools'; os.mkdir(tools_root, 0o700)
+        tools_root = self.root / 'tools'; os.mkdir(tools_root, 0o755)  # root-owned, read-only to the builder
         rpm = self.run(['/usr/bin/rpm', '-q', '--whatprovides', '--qf', '%{NAME} %{VERSION}-%{RELEASE}.%{ARCH}\\n', *PACKAGES], 30)
         need(rpm.returncode == 0, 'rpm_query_failed')
         packages = parse_rpm_versions(rpm.stdout.decode())
@@ -854,8 +857,52 @@ def _cleanup(host, before, fixed, opt, etc, failed_phase=None):
         host.record('removal-cleanup', 'failed', reason=_reason(error))
 
 
+def child_argv(python, script, build, head):
+    """Fixed non-root compile child invocation (setpriv numeric UID/GID, no supplementary groups)."""
+    need(Path(python).is_absolute() and Path(script).is_absolute() and Path(build).is_absolute() and re.fullmatch('[0-9a-f]{40}', head) is not None, 'child_argv_invalid')
+    return ['/usr/bin/setpriv', '--reuid', str(BUILDER_UID), '--regid', str(BUILDER_GID), '--clear-groups', '--',
+            str(python), '-I', str(script), '--compile-child', str(build), head]
+
+
+def _compile_as_builder(host, tools, node_root, head):
+    """Root parent: create the builder-owned directory, run the compile child, read its bounded result."""
+    build = host.root / 'build'; os.mkdir(build, 0o700); os.chown(build, BUILDER_UID, BUILDER_GID)
+    request = {'tools': {k: str(v) for k, v in tools.items()}, 'nodeRoot': str(node_root)}
+    _write_exclusive(build / 'request.json', json.dumps(request).encode(), 0o444, (0, 0))
+    try:
+        completed = subprocess.run(child_argv(sys.executable, Path(__file__).resolve(), build, head), stdin=subprocess.DEVNULL, timeout=3300,
+                                   env={'PATH': '/usr/bin:/bin', 'LANG': 'C.UTF-8', 'LC_ALL': 'C.UTF-8', 'PYTHONDONTWRITEBYTECODE': '1'}, cwd='/')
+        code = completed.returncode
+    except subprocess.TimeoutExpired:
+        code = 'timeout'
+    path = build / 'compile-result.json'
+    st = os.lstat(path) if os.path.lexists(path) else None
+    if st is None or not stat.S_ISREG(st.st_mode) or st.st_uid != BUILDER_UID or st.st_size > 64 * 1024 * 1024:
+        return {'joined': {'accepted': False, 'error': 'compile_child_result_unavailable:%s' % code, 'records': []}, 'package': None}
+    result = json.loads(path.read_bytes())
+    result['joined']['builder'] = {'uid': BUILDER_UID, 'gid': BUILDER_GID, 'childExit': code}
+    return result
+
+
+def compile_child(argv):
+    """Non-root child. Not an approval path: it only works inside the parent's builder directory."""
+    need(len(argv) == 3 and argv[0] == '--compile-child', 'fixed_child_invocation_required')
+    need(os.getuid() == BUILDER_UID and os.geteuid() == BUILDER_UID and os.getgid() == BUILDER_GID and os.getgroups() in ([], [BUILDER_GID]), 'builder_identity_required')
+    build = Path(argv[1]); head = argv[2]
+    st = os.lstat(build)
+    need(stat.S_ISDIR(st.st_mode) and st.st_uid == BUILDER_UID and stat.S_IMODE(st.st_mode) == 0o700, 'builder_directory_required')
+    request = json.loads((build / 'request.json').read_bytes())
+    tools = {k: Path(v) for k, v in request['tools'].items()}
+    emit = lambda value: print(json.dumps(value, sort_keys=True, ensure_ascii=True), flush=True)
+    result = _compile(Host(SCRIPTS.parent, build, emit), tools, Path(request['nodeRoot']), head)
+    _write_exclusive(build / 'compile-result.json', json.dumps(result, sort_keys=True).encode(), 0o644, None)
+    return 0
+
+
 def main():
     import time
+    if sys.argv[1:2] == ['--compile-child']:
+        return compile_child(sys.argv[1:])
     emit = lambda value: print(json.dumps(value, sort_keys=True, ensure_ascii=True), flush=True)
     receipts = {}
     try:
@@ -868,7 +915,7 @@ def main():
         need(os.geteuid() == 0 and os.uname().machine == 'x86_64', 'root_x86_64_container_required')
         os_release(Path('/etc/os-release').read_text())
         temporary = Path(os.environ['RUNNER_TEMP']).resolve(strict=True)
-        root = temporary / 'axiom-al2023-native-once'; root.mkdir(mode=0o700); (root / 'receipts').mkdir(mode=0o755)
+        root = temporary / 'axiom-al2023-native-once'; root.mkdir(mode=0o755); (root / 'receipts').mkdir(mode=0o755)
     except BaseException as error:
         emit({'evidenceKind': 'al2023-gate1-summary/1', 'accepted': False, 'errorCategory': str(error) if isinstance(error, ValueError) else type(error).__name__, 'governanceEnabled': False})
         return 1
@@ -881,7 +928,7 @@ def main():
         host.record('toolchain', 'failed', reason=_reason(error))
         tools = node_root = None
     if tools is not None:
-        compiled = _compile(host, tools, node_root, head)
+        compiled = _compile_as_builder(host, tools, node_root, head)
     else:
         compiled = None
     _record_compile(host, compiled)
@@ -897,10 +944,10 @@ def main():
         data['host-reader-mjs'] = (repo / 'scripts/linux-compile/host_evaluation_reader.mjs').read_bytes()
         node_root_path = paths['node'].parent.parent
         upstream = {}
-        for current, _, names in os.walk(root / 'package/source'):
+        for current, _, names in os.walk(root / 'build/package/source'):
             for n in names:
                 if n.upper().startswith(('LICENSE', 'NOTICE')):
-                    p = Path(current) / n; upstream[p.relative_to(root / 'package/source').as_posix()] = p.read_bytes()
+                    p = Path(current) / n; upstream[p.relative_to(root / 'build/package/source').as_posix()] = p.read_bytes()
         lic = licenses_text((node_root_path / 'LICENSE').read_bytes(), package.get('crates', []), upstream)
         observations = {k: {'sha256': v['sha256'], 'bytes': v['bytes'], **v.get('linkage', {})} for k, v in package['artifacts'].items()}
         built = lambda generation: package_files(data, compatibility_document(generation, observations, NODE['version']), lic)

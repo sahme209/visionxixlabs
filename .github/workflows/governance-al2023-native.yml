@@ -23,11 +23,11 @@ jobs:
       github.event.pull_request.base.repo.full_name == github.repository &&
       github.event.pull_request.head.repo.full_name == github.repository &&
       github.event.pull_request.head.ref == 'claude/governance-al2023-native' &&
-      github.event.before == 'cc24496ec6ac0c261105347f29d2ad14ad7d0cb9' &&
+      github.event.before == '025abcf863b81ab8967f442c92e54a08c0db56e8' &&
       github.event.after == github.event.pull_request.head.sha &&
       github.run_attempt == 1
     runs-on: ubuntu-24.04
-    timeout-minutes: 60
+    timeout-minutes: 75
     container:
       image: amazonlinux:2023.12.20261117.0@sha256:9cf762f5099b606bcd851391317af7cd75b11363c4816ebcb5e91292dd5736a7
       # Privileged only inside this disposable runner: the root journal case mounts a tmpfs.

@@ -229,6 +229,23 @@ class Installer(unittest.TestCase):
         before = m.snapshot([self.tmp]); self.stage('left'); self.assertNotEqual(before, m.snapshot([self.tmp]))
 
 
+class BuilderChild(unittest.TestCase):
+    def test_compile_child_is_fixed_non_root_setpriv(self):
+        argv = m.child_argv('/usr/bin/python3.11', '/repo/scripts/governance_al2023_native.py', '/run-root/build', HEAD)
+        self.assertEqual(argv[:7], ['/usr/bin/setpriv', '--reuid', '64002', '--regid', '64002', '--clear-groups', '--'])
+        self.assertEqual(argv[-3:], ['--compile-child', '/run-root/build', HEAD]); self.assertNotEqual(m.BUILDER_UID, 0)
+        for bad in [('python3', '/s', '/b', HEAD), ('/p', '/s', 'b', HEAD), ('/p', '/s', '/b', 'main')]:
+            with self.assertRaises(ValueError):
+                m.child_argv(*bad)
+
+    def test_child_refuses_wrong_identity_or_arguments(self):
+        with self.assertRaisesRegex(ValueError, 'fixed_child_invocation_required'):
+            m.compile_child(['--compile-child', '/b'])
+        if os.getuid() != m.BUILDER_UID:
+            with self.assertRaisesRegex(ValueError, 'builder_identity_required'):
+                m.compile_child(['--compile-child', '/b', HEAD])
+
+
 class Receipts(unittest.TestCase):
     def test_summary_requires_every_phase_but_runtime(self):
         receipts = {p: {'status': 'passed'} for p in m.PHASES}; receipts['runtime-evaluation'] = {'status': 'not_run'}
