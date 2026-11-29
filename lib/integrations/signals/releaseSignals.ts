@@ -6,6 +6,8 @@ import { SentryReadClient } from "@/lib/integrations/sentry/sentryReadClient";
 import { DatadogReadClient, summarizeMonitors, type DatadogSite } from "@/lib/integrations/datadog/datadogReadClient";
 import { LaunchDarklyReadClient, staleTemporaryFlags } from "@/lib/integrations/launchdarkly/launchDarklyReadClient";
 import { UnleashReadClient } from "@/lib/integrations/unleash/unleashReadClient";
+import { IncidentIoReadClient } from "@/lib/integrations/incidentio/incidentIoReadClient";
+import { RootlyReadClient } from "@/lib/integrations/rootly/rootlyReadClient";
 import { PrometheusReadClient, parseLabelMatcher, summarizeAlerts } from "@/lib/integrations/prometheus/prometheusReadClient";
 import { verifyRelease, type Verification } from "@/lib/releaseops/releaseVerification";
 import type { SignalProvider } from "./signalProviders";
@@ -17,7 +19,7 @@ import type { SignalProvider } from "./signalProviders";
 export type Loader = (provider: SignalProvider) => Promise<{ settings: Record<string, string>; secret: Record<string, string> }>;
 export interface ReleaseSignals {
   release: string;
-  incidents: { pagerduty: number | null; opsgenie: number | null };
+  incidents: { pagerduty: number | null; opsgenie: number | null; incidentio: number | null; rootly: number | null };
   newIssues: Array<{ title: string; level: string | null; count: number | null; url: string | null }> | null;
   monitors: { alerting: number; warning: number; ok: number; noData: number } | null;
   staleFlags: string[] | null;
@@ -30,7 +32,7 @@ export async function readReleaseSignals(load: Loader, input: { release: string;
   const attempt = async <T>(provider: SignalProvider, read: (c: { settings: Record<string, string>; secret: Record<string, string> }) => Promise<T>): Promise<T | null> => {
     try { return await read(await load(provider)); } catch { unavailable.push(provider); return null; }
   };
-  const [pd, og, issues, ddMonitors, flags, unleashStale, promAlerts] = await Promise.all([
+  const [pd, og, issues, ddMonitors, flags, unleashStale, promAlerts, iio, rootly] = await Promise.all([
     attempt("pagerduty", async (c) => (await new PagerDutyReadClient({ token: c.secret.token, region: c.settings.region as "us" | "eu" }).listOpenIncidents()).length),
     attempt("opsgenie", async (c) => (await new OpsgenieReadClient({ apiKey: c.secret.apiKey, region: c.settings.region as "us" | "eu" }).listOpenAlerts()).length),
     attempt("sentry", async (c) => (await new SentryReadClient(c.settings.org, c.settings.project, c.secret.token, c.settings.region as "us" | "de").newIssuesInRelease(input.release)).map((i) => ({ title: i.title, level: i.level, count: i.count, url: i.url }))),
@@ -38,6 +40,8 @@ export async function readReleaseSignals(load: Loader, input: { release: string;
     attempt("launchdarkly", async (c) => staleTemporaryFlags(await new LaunchDarklyReadClient(c.settings.project, c.settings.environment, { token: c.secret.token }).listFlags(), input.now).map((f) => f.key)),
     attempt("unleash", async (c) => (await new UnleashReadClient(c.settings.baseUrl, c.secret.token).listFlags()).filter((f) => f.stale && f.enabled).map((f) => f.name)),
     attempt("prometheus", async (c) => summarizeAlerts(await new PrometheusReadClient(c.settings.baseUrl, { token: c.secret.token, user: c.settings.user }, parseLabelMatcher(c.settings.label)).listAlerts())),
+    attempt("incidentio", async (c) => (await new IncidentIoReadClient(c.secret.apiKey).listLiveIncidents()).length),
+    attempt("rootly", async (c) => (await new RootlyReadClient(c.secret.token).listOpenIncidents()).length),
   ]);
   // Datadog monitors and Prometheus/Grafana alerts both feed the monitor verdict; either alone is enough.
   const monitors = ddMonitors === null && promAlerts === null ? null : {
@@ -46,7 +50,7 @@ export async function readReleaseSignals(load: Loader, input: { release: string;
   };
   return {
     release: input.release,
-    incidents: { pagerduty: pd, opsgenie: og },
+    incidents: { pagerduty: pd, opsgenie: og, incidentio: iio, rootly },
     newIssues: issues,
     monitors,
     staleFlags: flags === null && unleashStale === null ? null : [...(flags ?? []), ...(unleashStale ?? [])],

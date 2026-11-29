@@ -36,7 +36,10 @@ export function ReleaseHealthPanel({ defaultRelease, commit, rollback = null }: 
         {d && <div className="mt-2 space-y-1">
           <p className={VERDICT[d.verification.verdict].tone}>{VERDICT[d.verification.verdict].label}</p>
           {d.verification.reasons.map((r) => <p key={r} className="text-zinc-300">{r}</p>)}
-          {(d.incidents.pagerduty !== null || d.incidents.opsgenie !== null) && <p className="text-zinc-400">Open incidents: {[d.incidents.pagerduty !== null ? `PagerDuty ${d.incidents.pagerduty}` : null, d.incidents.opsgenie !== null ? `Opsgenie ${d.incidents.opsgenie}` : null].filter(Boolean).join(" · ")}</p>}
+          {(() => {
+            const open = ([["PagerDuty", d.incidents.pagerduty], ["Opsgenie", d.incidents.opsgenie], ["incident.io", d.incidents.incidentio ?? null], ["Rootly", d.incidents.rootly ?? null]] as const).filter(([, n]) => n !== null && n !== undefined);
+            return open.length > 0 && <p className="text-zinc-400">Open incidents: {open.map(([name, n]) => `${name} ${n}`).join(" · ")}</p>;
+          })()}
           {d.staleFlags && d.staleFlags.length > 0 && <p className="text-zinc-400">Temporary flags still on after 30 days: {d.staleFlags.join(", ")}</p>}
           {d.verification.missing.length > 0 && <p className="text-zinc-500">Not available: {d.verification.missing.join(", ")}.</p>}
           {d.verification.verdict === "unhealthy" && (rollback

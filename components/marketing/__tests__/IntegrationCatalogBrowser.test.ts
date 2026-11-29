@@ -95,7 +95,7 @@ it('shows real catalog marks and keeps detailed limitations available through na
   if(entry.id==='vscode')expect(card.querySelector('[data-logo-kind="generic-editor"]')).not.toBeNull();
   else if(entry.id==='flux')expect(card.querySelector('[data-logo-kind="generic-gitops"]')).not.toBeNull();
   else if(entry.id==='sentry'||entry.id==='datadog'||entry.id==='prometheus')expect(card.querySelector('[data-logo-kind="generic-monitoring"]')).not.toBeNull();
-  else if(entry.id==='opsgenie')expect(card.querySelector('[data-logo-kind="generic-alerts"]')).not.toBeNull();
+  else if(entry.id==='opsgenie'||entry.id==='incidentio'||entry.id==='rootly')expect(card.querySelector('[data-logo-kind="generic-alerts"]')).not.toBeNull();
   else if(entry.id==='jenkins')expect(card.querySelector('[data-logo-kind="generic-ci"]')).not.toBeNull();
   else if(entry.id==='launchdarkly'||entry.id==='unleash')expect(card.querySelector('[data-logo-kind="generic-flags"]')).not.toBeNull();
   else expect(card.querySelector('img')?.getAttribute('src')).toMatch(/^\/(?:logos\/integrations|brands)\//);
