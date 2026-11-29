@@ -466,7 +466,7 @@
     {
       "href": "/docs/members",
       "source": "app/docs/members/page.tsx",
-      "sourceSha256": "bb105827a7c443b9c1428b310a5a023c700c85004166dc89a70e26fbc7af6cb7",
+      "sourceSha256": "6890aeb0374809b215362ff28b6ad6474753749a15e6bf3ff10293c00e4beb24",
       "fields": [
         "Invite people and manage roles.",
         "Owners and admins manage members on Control → Members. Every change is recorded in the audit log.",
@@ -502,7 +502,7 @@
     {
       "href": "/docs/usage-billing",
       "source": "app/docs/usage-billing/page.tsx",
-      "sourceSha256": "2227b8fdfa1abb946c24ec17619b932d405065fc21e58792f12e7e3673fcab5b",
+      "sourceSha256": "d1970a53cb2495baa03df63cc4fe44d6e3d9b53c997d682bc785f43db61528b6",
       "fields": [
         "See what you used and what it cost.",
         "Control → Usage & billing has three tabs: Overview, Usage and Invoices. Missing records are shown as unavailable, never estimated.",

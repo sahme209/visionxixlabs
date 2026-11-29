@@ -17,6 +17,16 @@ export async function canManageWorkspaceAIUsageBudget(tx: BudgetTransaction, sco
   return rows.length === 1 && (rows[0].role === "owner" || rows[0].role === "admin");
 }
 
+/** An enterprise owner or admin may set budgets for workspaces linked to that enterprise. */
+export async function canManageAsEnterpriseAdmin(tx: BudgetTransaction, scope: BudgetScope & { enterpriseId: string }): Promise<boolean> {
+  const rows = await tx.$queryRawUnsafe<Array<{ role: string }>>(
+    `SELECT a.role FROM "EnterpriseAdmin" a JOIN "EnterpriseWorkspace" w ON w."enterpriseId"=a."enterpriseId"
+     WHERE a."enterpriseId"=$1 AND a."userId"=$2 AND w."organizationId"=$3 FOR SHARE`,
+    scope.enterpriseId, scope.userId, scope.organizationId,
+  );
+  return rows.length === 1 && (rows[0].role === "owner" || rows[0].role === "admin");
+}
+
 async function budgetRevision(tx: BudgetTransaction, organizationId: string) {
   const rows = await tx.$queryRawUnsafe<BudgetRevision[]>(
     'SELECT "monthlyLimitCents","warningThresholdCents","updatedAt" AS revision FROM "WorkspaceAIUsageBudget" WHERE "organizationId"=$1',
@@ -41,9 +51,12 @@ export async function readWorkspaceBudgetSettings(tx: BudgetTransaction, scope: 
 export async function saveWorkspaceBudgetSettings(
   tx: BudgetTransaction,
   scope: BudgetScope,
-  input: { correlationId: CorrelationId; expectedRevision: string | null; budget: BudgetValues | null },
+  input: { correlationId: CorrelationId; expectedRevision: string | null; budget: BudgetValues | null; viaEnterpriseId?: string },
 ) {
-  if (!await canManageWorkspaceAIUsageBudget(tx, scope)) return { kind: "forbidden" } as const;
+  const allowed = input.viaEnterpriseId
+    ? await canManageAsEnterpriseAdmin(tx, { ...scope, enterpriseId: input.viaEnterpriseId })
+    : await canManageWorkspaceAIUsageBudget(tx, scope);
+  if (!allowed) return { kind: "forbidden" } as const;
   const current = await budgetRevision(tx, scope.organizationId);
   if ((current?.revision.toISOString() ?? null) !== input.expectedRevision) return { kind: "conflict" } as const;
   const next = input.budget;
@@ -70,6 +83,7 @@ export async function saveWorkspaceBudgetSettings(
         previousWarningThresholdCents: current?.warningThresholdCents ?? undefined,
         monthlyLimitCents: next?.monthlyLimitCents,
         warningThresholdCents: next?.warningThresholdCents ?? undefined,
+        ...(input.viaEnterpriseId ? { viaEnterpriseId: input.viaEnterpriseId } : {}),
       },
     }, tx);
   }

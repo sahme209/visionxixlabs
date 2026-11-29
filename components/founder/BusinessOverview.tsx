@@ -128,7 +128,7 @@ export function BusinessOverview({ data, autopilot }: { data: Overview; autopilo
             <Table caption="AI usage by model, last 30 days" head={["Model", "Calls", "Cost", "Billed", "Margin"]} rows={ai.byModel.map((m) => [m.model, num(m.calls), usd(m.costCents), usd(m.billedCents), m.marginPct === null ? "—" : `${m.marginPct}%`])} />
             <div className="grid gap-4 sm:grid-cols-2">
               <Table caption="AI usage by kind, last 30 days" head={["Kind", "Calls"]} rows={ai.byKind.map((k) => [k.kind.replaceAll("_", " "), num(k.calls)])} />
-              <Table caption="Most active workspaces by AI calls" head={["Workspace", "Calls", "Billed"]} rows={ai.topWorkspaces.map((w) => [w.label, num(w.calls), usd(w.billedCents)])} />
+              <Table caption="Most active workspaces by AI calls" head={["Workspace", "Calls", "Billed", "Provider cost", "Margin"]} rows={ai.topWorkspaces.map((w) => [w.label, num(w.calls), usd(w.billedCents), usd(w.costCents ?? 0), w.marginPct === null || w.marginPct === undefined ? "—" : `${w.marginPct}%`])} />
             </div>
           </>}
         </Section>
