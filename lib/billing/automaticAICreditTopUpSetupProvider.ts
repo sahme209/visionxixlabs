@@ -4,6 +4,7 @@ import type Stripe from "stripe";
 import { automaticTopUpConsentDigest, matchesAutomaticTopUpProviderSetup, type AutomaticTopUpSetupBinding, type AutomaticTopUpSetupTerms } from "./automaticAICreditTopUpConsent";
 import { PUBLIC_STRIPE_API_VERSION } from "./publicBillingConfig";
 import type { PublicBillingIdentity } from "./publicCheckoutService";
+import { automaticTopUpModeAllowed } from "./automaticTopUpMode";
 
 type SetupClient = Pick<Stripe, "accounts" | "setupIntents">;
 
@@ -17,7 +18,7 @@ export function makeAutomaticTopUpSetupProvider(client: SetupClient, identity: P
   }
 
   async function verifyAccount(terms: AutomaticTopUpSetupTerms) {
-    if (identity.livemode !== false || terms.identity.livemode !== false || terms.identity.accountId !== identity.accountId) {
+    if (!automaticTopUpModeAllowed(identity.livemode) || terms.identity.livemode !== identity.livemode || terms.identity.accountId !== identity.accountId) {
       throw new Error("auto_top_up_setup_account_invalid");
     }
     const account = await client.accounts.retrieve({}, { maxNetworkRetries: 0 });

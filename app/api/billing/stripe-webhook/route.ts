@@ -2,6 +2,7 @@ import { configuredPublicBillingIdentity, configuredPublicWebhookApiVersion, pub
 import { publicBillingRuntime } from "@/lib/billing/publicBillingRuntime";
 import { ownedWebhookPost } from "@/lib/billing/ownedCheckoutBridge/http";
 import { automaticTopUpPurpose, recordAutomaticTopUpTestRefund, type AutomaticTopUpRefundCharge } from "@/lib/billing/automaticAICreditTopUpRefund";
+import { automaticTopUpModeAllowed } from "@/lib/billing/automaticTopUpMode";
 /**
  * POST /api/billing/stripe-webhook
  *
@@ -115,7 +116,7 @@ export async function POST(req: NextRequest) {
     if (!usesPublicPolicy) return NextResponse.json({ok:false,error:{code:"billing.disabled"}},{status:503});
     try {
       const identity = configuredPublicBillingIdentity();
-      if (identity.livemode || event.livemode !== false || !event.id
+      if (!automaticTopUpModeAllowed(identity.livemode) || event.livemode !== identity.livemode || !event.id
           || (event.account != null && event.account !== identity.accountId)
           || event.api_version !== configuredPublicWebhookApiVersion()) {
         return NextResponse.json({ok:false,error:{code:"stripe.credit_event_invalid"}},{status:400});

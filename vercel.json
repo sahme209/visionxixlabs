@@ -132,6 +132,10 @@
     {
       "path": "/api/cron/switch-credit",
       "schedule": "20 6 1 * *"
+    },
+    {
+      "path": "/api/cron/automatic-top-up",
+      "schedule": "*/30 * * * *"
     }
   ]
 }

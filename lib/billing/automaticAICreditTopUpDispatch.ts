@@ -7,6 +7,7 @@ import { automaticTopUpConsentDigest, verifyAutomaticTopUpSetup, type AutomaticT
 import { publicDatabaseNow, readPublicCreditAllowance } from "./publicCreditAuthority";
 import { lockPublicOrganization, readPublicEnrollment, type PublicSql, type PublicSqlRepository } from "./publicBillingStore";
 import type { PublicBillingIdentity } from "./publicCheckoutService";
+import { automaticTopUpModeAllowed } from "./automaticTopUpMode";
 
 export type DispatchScope = { organizationId: string; intentId: string; identity: PublicBillingIdentity };
 type Intent = { consentRevision: number; periodMonth: string; sku: string; amountCents: number; state: string };
@@ -32,14 +33,14 @@ async function currentBinding(tx: PublicSql, scope: DispatchScope, intent: Inten
       AND a."setupIntentId"=r."setupIntentId" AND a."consentDigest"=r."consentDigest"
       AND a."actorUserId"=c."consentedByUserId" AND a.state='consumed'
     WHERE c."organizationId"=$1 AND c.revision=$2 AND c.enabled
-      AND c."accountId"=$3 AND NOT c.livemode FOR UPDATE OF c
-  `, scope.organizationId, intent.consentRevision, scope.identity.accountId);
+      AND c."accountId"=$3 AND c.livemode=$4 FOR UPDATE OF c
+  `, scope.organizationId, intent.consentRevision, scope.identity.accountId, scope.identity.livemode);
   const pack = findAddOn(intent.sku);
   if (!row || pack?.category !== "ai_credits" || pack.priceCents !== intent.amountCents
       || row.sku !== intent.sku || row.amountCents !== intent.amountCents) return null;
   const binding = { ...row.terms, setupIntentId: row.setupIntentId };
   if (binding.organizationId !== scope.organizationId || binding.actorUserId !== row.actorUserId
-      || binding.identity?.accountId !== scope.identity.accountId || binding.identity.livemode !== false
+      || binding.identity?.accountId !== scope.identity.accountId || binding.identity.livemode !== scope.identity.livemode
       || binding.customerId !== row.customerId || (binding.expectedRevision ?? 0) + 1 !== intent.consentRevision
       || binding.thresholdCents !== row.thresholdCents || binding.monthlyCeilingCents !== row.monthlyCeilingCents
       || binding.sku !== row.sku || binding.amountCents !== row.amountCents
@@ -54,7 +55,7 @@ async function currentBinding(tx: PublicSql, scope: DispatchScope, intent: Inten
   );
   if (customers.length !== 1 || customers[0].organizationId !== scope.organizationId) return null;
   const enrollment = await readPublicEnrollment(tx, scope.organizationId);
-  if (!enrollment || enrollment.livemode !== false || enrollment.accountId !== scope.identity.accountId) return null;
+  if (!enrollment || enrollment.livemode !== scope.identity.livemode || enrollment.accountId !== scope.identity.accountId) return null;
   return { binding, paymentMethodId: row.paymentMethodId, consentDigest: row.consentDigest, monthlyCeilingCents: row.monthlyCeilingCents };
 }
 
@@ -69,7 +70,7 @@ async function readIntent(tx: PublicSql, scope: DispatchScope) {
 /** Private server input for a fresh Stripe setup retrieve. The lookup does
  * not claim dispatch authority and does not perform provider IO. */
 export async function readAutomaticTopUpDispatchBinding(repo: PublicSqlRepository, scope: DispatchScope) {
-  if (scope.identity.livemode !== false) return null;
+  if (!automaticTopUpModeAllowed(scope.identity.livemode)) return null;
   return repo.$transaction(async tx => {
     await lockPublicOrganization(tx, scope.organizationId);
     const intent = await readIntent(tx, scope);
@@ -85,7 +86,7 @@ export async function readAutomaticTopUpRecoveryBinding(
   repo: PublicSqlRepository, scope: DispatchScope & { userId: string },
   mode: "read" | "authenticate" | "claim_retry",
 ) {
-  if (scope.identity.livemode !== false) return null;
+  if (!automaticTopUpModeAllowed(scope.identity.livemode)) return null;
   return repo.$transaction(async tx => {
     await lockPublicOrganization(tx, scope.organizationId);
     const intent = await readIntent(tx, scope);
@@ -142,7 +143,7 @@ export async function claimAutomaticTopUpDispatch(
   scope: DispatchScope,
   observation: { accountId: string; setup: Stripe.SetupIntent },
 ): Promise<Claim> {
-  if (scope.identity.livemode !== false) return { kind: "unavailable" };
+  if (!automaticTopUpModeAllowed(scope.identity.livemode)) return { kind: "unavailable" };
   try {
     return await repo.$transaction(async tx => {
       await lockPublicOrganization(tx, scope.organizationId);

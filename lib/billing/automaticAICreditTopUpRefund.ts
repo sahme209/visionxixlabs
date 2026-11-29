@@ -6,6 +6,7 @@ import { findAddOn } from "./addOnCatalog";
 import { aiCreditRefundAmount } from "./aiCreditRefundAmount";
 import type { PublicBillingIdentity } from "./publicCheckoutService";
 import { lockPublicOrganization, type PublicSql, type PublicSqlRepository } from "./publicBillingStore";
+import { automaticTopUpModeAllowed } from "./automaticTopUpMode";
 
 export const automaticTopUpPurpose = "axiom_auto_ai_credit_top_up_v1";
 export type AutomaticTopUpRefundCharge = Partial<Pick<Stripe.Charge,
@@ -24,13 +25,13 @@ export function verifiedAutomaticTopUpCharge(charge: AutomaticTopUpRefundCharge)
   const { organizationId, intentId, sku } = metadata ?? {};
   const pack = typeof sku === "string" ? findAddOn(sku) : null;
   if (!organizationId || !intentId || metadata?.purpose !== automaticTopUpPurpose
-      || charge.object !== "charge" || charge.livemode !== false || charge.status !== "succeeded"
+      || charge.object !== "charge" || typeof charge.livemode !== "boolean" || charge.status !== "succeeded"
       || !id || !/^ch_[A-Za-z0-9]+$/.test(id) || !paymentId || !/^pi_[A-Za-z0-9]+$/.test(paymentId)
       || typeof charge.customer !== "string" || typeof charge.payment_method !== "string"
       || charge.paid !== true || charge.captured !== true || charge.currency !== "usd"
       || pack?.category !== "ai_credits" || amount !== pack.priceCents || charge.amount_captured !== amount) return null;
   return { id, organizationId, intentId, sku: pack.sku, amount, pack, paymentId,
-    customer: charge.customer, paymentMethod: charge.payment_method };
+    customer: charge.customer, paymentMethod: charge.payment_method, livemode: charge.livemode };
 }
 
 export async function lockAutomaticTopUpCharge(
@@ -80,7 +81,7 @@ export async function recordAutomaticTopUpTestRefund(
 ) {
   const bound = verifiedAutomaticTopUpCharge(charge);
   const refunded = charge.amount_refunded;
-  if (!bound || identity.livemode !== false || !/^evt_[A-Za-z0-9_]{1,180}$/.test(eventId)
+  if (!bound || !automaticTopUpModeAllowed(identity.livemode) || bound.livemode !== identity.livemode || !/^evt_[A-Za-z0-9_]{1,180}$/.test(eventId)
       || typeof refunded !== "number" || !Number.isSafeInteger(refunded) || refunded <= 0 || refunded > bound.amount
       || charge.refunded !== (refunded === bound.amount)) return "invalid";
   const { id, organizationId, intentId, sku, paymentId, pack } = bound;

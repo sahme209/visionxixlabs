@@ -4,6 +4,7 @@ import { createHash } from "node:crypto";
 import type Stripe from "stripe";
 import { findAddOn } from "./addOnCatalog";
 import type { PublicBillingIdentity } from "./publicCheckoutService";
+import { automaticTopUpModeAllowed } from "./automaticTopUpMode";
 
 /** The server's stored terms for one explicit workspace authorization.
  * These fields must come from the authenticated setup attempt, never a redirect
@@ -36,7 +37,7 @@ export function automaticTopUpConsentDigest(binding: AutomaticTopUpSetupTerms): 
 
 export function matchesAutomaticTopUpProviderSetup(terms: AutomaticTopUpSetupTerms, setup: Stripe.SetupIntent) {
   const customerId = typeof setup.customer === "string" ? setup.customer : setup.customer?.id;
-  return setup.object === "setup_intent" && /^seti_[A-Za-z0-9]+$/.test(setup.id) && setup.livemode === false
+  return setup.object === "setup_intent" && /^seti_[A-Za-z0-9]+$/.test(setup.id) && setup.livemode === terms.identity.livemode
     && setup.usage === "off_session" && customerId === terms.customerId
     && setup.metadata?.purpose === "axiom_auto_ai_credit_setup_v1"
     && setup.metadata?.consent_digest === automaticTopUpConsentDigest(terms);
@@ -51,7 +52,7 @@ export function verifyAutomaticTopUpSetup(
 ) {
   const { identity } = binding;
   const pack = findAddOn(binding.sku);
-  if (identity.livemode !== false || observation.accountId !== identity.accountId
+  if (!automaticTopUpModeAllowed(identity.livemode) || observation.accountId !== identity.accountId
       || !/^acct_[A-Za-z0-9]+$/.test(identity.accountId)
       || !/^cus_[A-Za-z0-9]+$/.test(binding.customerId)
       || !/^seti_[A-Za-z0-9]+$/.test(binding.setupIntentId)
@@ -68,7 +69,7 @@ export function verifyAutomaticTopUpSetup(
 
   const method = setup.payment_method;
   if (!method || typeof method === "string" || method.object !== "payment_method"
-      || method.type !== "card" || method.livemode !== false || !/^pm_[A-Za-z0-9]+$/.test(method.id)) return null;
+      || method.type !== "card" || method.livemode !== identity.livemode || !/^pm_[A-Za-z0-9]+$/.test(method.id)) return null;
   const methodCustomer = typeof method.customer === "string" ? method.customer : method.customer?.id;
   if (methodCustomer !== customerId) return null;
 
