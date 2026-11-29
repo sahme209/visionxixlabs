@@ -4,7 +4,7 @@ import { isAdminOrOwner } from "@/lib/auth/platformAdmin";
 import { isSameOriginRequest } from "@/lib/auth/requestOrigin";
 import { record as recordAudit } from "@/lib/audit/secureAudit";
 import { id as idFactory } from "@/lib/domain/ids";
-import { MAX_IMPORT_BYTES, planImport, type ImportSource } from "@/lib/import/importPlan";
+import { IMPORT_SOURCES, MAX_IMPORT_BYTES, planImport, type ImportSource } from "@/lib/import/importPlan";
 import { applyImport } from "@/lib/import/applyImport";
 
 export const dynamic = "force-dynamic";
@@ -27,7 +27,7 @@ export async function POST(request: NextRequest) {
   let body: { source?: unknown; text?: unknown; mode?: unknown } | null = null;
   try { body = JSON.parse(raw); } catch { /* handled below */ }
   const source = body?.source;
-  if (source !== "harness" && source !== "octopus") return NextResponse.json({ ok: false, error: "source_invalid" }, { status: 400 });
+  if (!(IMPORT_SOURCES as readonly unknown[]).includes(source)) return NextResponse.json({ ok: false, error: "source_invalid" }, { status: 400 });
   if (typeof body?.text !== "string") return NextResponse.json({ ok: false, error: "import_empty" }, { status: 400 });
   const text = body.text;
   try {

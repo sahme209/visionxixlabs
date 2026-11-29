@@ -71,7 +71,7 @@ export default function SwitchPage() {
           <li><strong className="font-medium text-zinc-200">Pay by invoice.</strong> After 3 months of payments, add credit now and pay a 30-day invoice, up to {usd(CREDIT_INVOICE.maxOutstandingCents)} at a time.</li>
           <li><strong className="font-medium text-zinc-200">Your own AI contract.</strong> Use your Anthropic or OpenAI key and pay V19 {Math.round(BYOK.feeRate * 100)}% of the provider&apos;s list price.</li>
           <li><strong className="font-medium text-zinc-200">Annual commitments.</strong> Prepay $5,000, $25,000 or $100,000 a year with bonus credit, by click-through terms. No contract to negotiate.</li>
-          <li><strong className="font-medium text-zinc-200">What the importer reads today.</strong> Harness NextGen pipeline YAML (deployment and approval stages, step groups, parallel stages) and Octopus deployment process JSON (steps, manual interventions, lifecycle phases). Custom plugins and scripts are listed for you to set up by hand.</li>
+          <li><strong className="font-medium text-zinc-200">What the importer reads today.</strong> Harness NextGen pipeline YAML (deployment and approval stages, step groups, parallel stages) and Octopus deployment processes as Config-as-Code OCL or API JSON (steps, manual interventions, lifecycle phases). Custom plugins and scripts are listed for you to set up by hand.</li>
         </ul>
       </section>
     </main>

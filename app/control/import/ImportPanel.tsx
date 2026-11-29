@@ -2,15 +2,17 @@
 
 import { useState } from "react";
 
-type Source = "harness" | "octopus";
+type Source = "harness" | "octopus" | "github_actions";
+const LABEL: Record<Source, string> = { harness: "Harness", octopus: "Octopus Deploy", github_actions: "GitHub Actions" };
 interface Env { slug: string; name: string; tier: string; requiresApproval: boolean }
 interface Step { name: string; sourceType: string; v19: string; environments: string[] }
 interface Plan { source: Source; name: string; environments: Env[]; steps: Step[]; unsupported: string[] }
 interface Applied { plan: Plan; created: string[]; existing: string[]; failed: string[]; graceUntil: string | null }
 
 const HELP: Record<Source, string> = {
+  github_actions: "Paste a GitHub Actions workflow file (.github/workflows/*.yml). Each job with an environment becomes a V19 environment. Required reviewers live in GitHub settings, so add approvals in V19 yourself.",
   harness: "Paste a Harness pipeline's YAML (Pipeline Studio → YAML view).",
-  octopus: "Paste an Octopus project's deployment process JSON (API: /api/projects/{id}/deploymentprocesses). Add an \"Environments\" list of { Id, Name } to keep environment names.",
+  octopus: "Paste an Octopus deployment process: the .octopus/deployment_process.ocl file from a Config-as-Code repository, or the JSON from /api/projects/{id}/deploymentprocesses (add an \"Environments\" list of { Id, Name } to keep environment names).",
 };
 const V19: Record<string, string> = {
   kubernetes: "Kubernetes rollout template", aws_ecs: "AWS ECS deploy template", serverless: "Serverless deploy template",
@@ -44,10 +46,10 @@ export function ImportPanel() {
     <div className="mt-6 space-y-6">
       <fieldset className="flex gap-4 text-sm">
         <legend className="sr-only">Import from</legend>
-        {(["harness", "octopus"] as const).map((s) => (
+        {(["harness", "octopus", "github_actions"] as const).map((s) => (
           <label key={s} className="flex items-center gap-2 text-zinc-300">
             <input type="radio" name="import-source" checked={source === s} onChange={() => { setSource(s); setPlan(null); setApplied(null); }} className="accent-zinc-200" />
-            {s === "harness" ? "Harness" : "Octopus Deploy"}
+            {LABEL[s]}
           </label>
         ))}
       </fieldset>
