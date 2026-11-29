@@ -18,16 +18,16 @@ describe("readReleaseSignals", () => {
       throw new Error(`${p}_not_connected`);
     });
     const r = await readReleaseSignals(load as never, { release: "web@1.4.0", verifyChecks: [{ key: "smoke", status: "passed" }], now: new Date("2026-11-26T12:00:00Z") });
-    expect(r.incidents).toEqual({ pagerduty: 1, opsgenie: null });
+    expect(r.incidents).toEqual({ pagerduty: 1, opsgenie: null, incidentio: null, rootly: null });
     expect(r.newIssues).toEqual([{ title: "TypeError", level: "error", count: 5, url: "https://acme.sentry.io/issues/1/" }]);
     expect(r.monitors).toEqual({ alerting: 1, warning: 0, ok: 0, noData: 0 });
-    expect(r.unavailable).toEqual(["launchdarkly", "opsgenie", "prometheus", "unleash"]);
+    expect(r.unavailable).toEqual(["incidentio", "launchdarkly", "opsgenie", "prometheus", "rootly", "unleash"]);
     expect(r.verification.verdict).toBe("unhealthy");
   });
   it("reports no signals when nothing is connected", async () => {
     const r = await readReleaseSignals(async (p) => { throw new Error(`${p}_not_connected`); }, { release: "1.0", verifyChecks: null, now: new Date() });
     expect(r.verification.verdict).toBe("no_signals");
-    expect(r.unavailable).toHaveLength(7);
+    expect(r.unavailable).toHaveLength(9);
   });
   it("adds Prometheus alerts to Datadog monitors, for one label value when set", async () => {
     vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
