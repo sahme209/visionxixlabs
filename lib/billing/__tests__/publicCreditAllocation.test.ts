@@ -64,4 +64,11 @@ describe("public credit allocation", () => {
     const h=hold(100);h.attribution=Object.fromEntries(Object.entries(h.attribution!).reverse()) as typeof h.attribution;
     expect(allocatePublicCredits(enrollment,window(),[h],[],now).remainingCents).toBe(50);
   });
+  it("uses unexpired bonus credit before paid credit and ignores expired bonus", () => {
+    const bonus = { ...purchase(), id: "bonus", deliveredAICreditsCents: 100, expiresAt: new Date(now.getTime() + 86_400_000) };
+    const r = allocatePublicCredits(enrollment, window(), [], [purchase(), bonus], now, 300);
+    expect(r.parts).toEqual([{ source: "included", bucketId: window().bucketId, maxCents: 150 }, { source: "purchase", purchaseId: "bonus", maxCents: 100 }, { source: "purchase", purchaseId: "topup", maxCents: 50 }]);
+    const expired = { ...bonus, expiresAt: new Date(now.getTime() - 1) };
+    expect(allocatePublicCredits(enrollment, window(), [], [purchase(), expired], now)).toMatchObject({ addOnCents: 1000, remainingCents: 1150 });
+  });
 });

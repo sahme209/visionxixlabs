@@ -12,9 +12,11 @@ afterEach(cleanup);
 describe("prepaid credit packs", () => {
   it("shows every pack with price, credit and a token estimate, with Buy buttons for owners and admins", () => {
     render(createElement(CreditPacks, { organizationId: "org_1", canManage: true, open: true }));
-    for (const label of ["Buy $10", "Buy $40", "Buy $150"]) expect(screen.getByRole("button", { name: label })).toBeTruthy();
+    for (const label of ["Buy $10", "Buy $40", "Buy $150", "Buy $500", "Buy $2,000", "Buy $10,000"]) expect(screen.getByRole("button", { name: label })).toBeTruthy();
     expect(screen.getByText("$10 of AI credit")).toBeTruthy();
-    expect(screen.getAllByText(/input or .* output tokens on Claude Sonnet 5.5/)).toHaveLength(3);
+    expect(screen.getAllByText(/input or .* output tokens on Claude Sonnet 5.5/)).toHaveLength(6);
+    expect(screen.getByText(/\+ \$1,500 bonus credit/)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /Buy \$0/ })).toBeNull();
   });
   it("tells members who cannot buy, and everyone when purchases are closed, without Buy buttons", () => {
     render(createElement(CreditPacks, { organizationId: "org_1", canManage: false, open: true }));

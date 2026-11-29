@@ -8,7 +8,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { isSelfServiceBillingEnabled } from "@/lib/billing/publicPlanCatalog";
 import { AI_RATE_CARD, customerPriceCents, EFFORT_LEVEL_ESTIMATE, effortLevelCostRangeCents, customerUsdPerMTok, providerCostBudgetCentsForPrice } from "@/lib/billing/aiRateCard";
-import { ADD_ON_CATALOG } from "@/lib/billing/addOnCatalog";
+import { ADD_ON_CATALOG, isOfferedAddOn } from "@/lib/billing/addOnCatalog";
 import { currentContext } from "@/lib/auth/currentContext";
 import { parsePublicPlanSelection } from "@/lib/billing/planSelection";
 import type { PublicCheckoutWorkspace, OwnedCheckoutIntentState } from "@/components/billing/PublicPlansCatalog";
@@ -35,7 +35,7 @@ const exampleProviderCents = Math.ceil(
 );
 const exampleCustomerCents = customerPriceCents(exampleProviderCents);
 
-const CREDIT_PACKS = ADD_ON_CATALOG.filter((pack) => pack.category === "ai_credits");
+const CREDIT_PACKS = ADD_ON_CATALOG.filter((pack) => pack.category === "ai_credits" && isOfferedAddOn(pack));
 
 export default async function PlansPage({ searchParams }: { searchParams?: Promise<{ plan?: string | string[]; interval?: string | string[]; checkout?: string | string[] }> }) {
   const params = await searchParams ?? {};

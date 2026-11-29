@@ -11,8 +11,8 @@ export function CreditPacks({ organizationId, canManage, open }: { organizationI
   return (
     <section className="mt-6 rounded-2xl border border-white/8 bg-[#171717] p-5 sm:p-7" aria-labelledby="credit-packs-heading">
       <h2 id="credit-packs-heading" className="text-lg font-medium">Buy AI credits</h2>
-      <p className="mt-1 max-w-2xl text-xs leading-5 text-zinc-400">Prepaid, like API credits from model providers: pay once, spend as you use AI, never billed after the fact. Credits never expire. Token counts are estimates for the default model; the cost of each AI action is shown before it runs.</p>
-      <ul className="mt-5 grid gap-3 sm:grid-cols-3">
+      <p className="mt-1 max-w-2xl text-xs leading-5 text-zinc-400">Prepaid, like API credits from model providers: pay once, spend as you use AI, never billed after the fact. Paid credits never expire; larger packs add bonus credit that expires after 12 months. Token counts are estimates for the default model; the cost of each AI action is shown before it runs.</p>
+      <ul className="mt-5 grid gap-3 sm:grid-cols-3 xl:grid-cols-6">
         {packs.map((pack) => {
           const est = packTokenEstimate(pack.deliveredAICreditsCents);
           return (
@@ -20,6 +20,7 @@ export function CreditPacks({ organizationId, canManage, open }: { organizationI
               <div>
                 <p className="text-2xl tabular-nums text-zinc-100">{money(pack.priceCents)}</p>
                 <p className="mt-1 text-sm text-zinc-300">{money(pack.deliveredAICreditsCents)} of AI credit</p>
+                {pack.bonusAICreditsCents ? <p className="mt-1 text-xs text-zinc-200">+ {money(pack.bonusAICreditsCents)} bonus credit <span className="text-zinc-400">(used first, expires after 12 months)</span></p> : null}
                 <p className="mt-2 text-xs leading-5 text-zinc-400">About {tokens(est.inputTokens)} input or {tokens(est.outputTokens)} output tokens on {est.model}</p>
               </div>
               {open && canManage ? <PurchaseAddOnButton sku={pack.sku} organizationId={organizationId} label={`Buy ${money(pack.priceCents)}`} /> : null}

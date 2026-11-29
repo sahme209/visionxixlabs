@@ -36,20 +36,31 @@ export interface AddOnPackageDef {
   /** Extra connectors. 0 when category !== "connectors". */
   deliveredConnectors: number;
   validFor: AddOnValidity;
+  /**
+   * Bonus AI credits added on top for larger packs (owner-approved 2026-11-29). Bonus credits are
+   * a separate ledger row that expires BONUS_CREDIT_VALIDITY_MONTHS after payment and is spent
+   * before paid credits; paid credits never expire. 0 for packs without a bonus.
+   */
+  bonusAICreditsCents?: number;
   /** Which plan tiers can buy this. Enterprise is always allowed; the array gates non-enterprise. */
   allowedTiers: ReadonlyArray<PlanTier>;
 }
 
 const ALL_SELF_SERVICE_TIERS: ReadonlyArray<PlanTier> = ["starter", "growth", "business"];
 const fmt = (cents: number) => `$${(cents / 100).toFixed(2)}`;
-function creditPack(sku: string, size: string, priceCents: number): AddOnPackageDef {
+export const BONUS_CREDIT_VALIDITY_MONTHS = 12;
+/** Ledger SKU for bonus credits; never sold on its own. */
+export const BONUS_CREDIT_SKU = "ai_credits_bonus";
+
+function creditPack(sku: string, size: string, priceCents: number, bonusCents = 0): AddOnPackageDef {
   const delivered = deliveredCreditCentsForPrice(priceCents);
   const providerBudget = providerCostBudgetCentsForPrice(priceCents);
   return {
     sku,
     displayName: `AI credits · ${size}`,
     category: "ai_credits",
-    tagline: `Prepay ${fmt(priceCents)} once for ${fmt(delivered)} of AI usage at rate card ${AI_RATE_CARD.version} (${fmt(providerBudget)} of provider cost). Never expires.`,
+    tagline: `Prepay ${fmt(priceCents)} once for ${fmt(delivered)} of AI usage at rate card ${AI_RATE_CARD.version} (${fmt(providerBudget)} of provider cost). Never expires.${bonusCents ? ` Plus ${fmt(bonusCents)} bonus credit, valid ${BONUS_CREDIT_VALIDITY_MONTHS} months.` : ""}`,
+    ...(bonusCents ? { bonusAICreditsCents: bonusCents } : {}),
     priceCents,
     deliveredAICreditsCents: delivered,
     deliveredSeats: 0,
@@ -63,6 +74,17 @@ function creditPack(sku: string, size: string, priceCents: number): AddOnPackage
 const AI_CREDITS_SMALL = creditPack("ai_credits_small", "small", AI_RATE_CARD.minimumTopUpCents);
 const AI_CREDITS_MEDIUM = creditPack("ai_credits_medium", "medium", 4000);
 const AI_CREDITS_LARGE = creditPack("ai_credits_large", "large", 15000);
+// Bonus packs (owner-approved 2026-11-29): +5%, +10%, +15%.
+const AI_CREDITS_500 = creditPack("ai_credits_500", "$500", 50_000, 2_500);
+const AI_CREDITS_2000 = creditPack("ai_credits_2000", "$2,000", 200_000, 20_000);
+const AI_CREDITS_10000 = creditPack("ai_credits_10000", "$10,000", 1_000_000, 150_000);
+
+/** Historical/ledger-only: bonus rows reference this so findAddOn reads them. Not offered. */
+const AI_CREDITS_BONUS: AddOnPackageDef = {
+  sku: BONUS_CREDIT_SKU, displayName: "AI credits · bonus", category: "ai_credits",
+  tagline: "Bonus credit from a larger pack. Expires after 12 months; spent before paid credit.",
+  priceCents: 0, deliveredAICreditsCents: 0, deliveredSeats: 0, deliveredConnectors: 0, validFor: "permanent", allowedTiers: [],
+};
 
 const SEAT_ADDON: AddOnPackageDef = {
   sku: "seat_addon",
@@ -94,6 +116,10 @@ export const ADD_ON_CATALOG: ReadonlyArray<AddOnPackageDef> = [
   AI_CREDITS_SMALL,
   AI_CREDITS_MEDIUM,
   AI_CREDITS_LARGE,
+  AI_CREDITS_500,
+  AI_CREDITS_2000,
+  AI_CREDITS_10000,
+  AI_CREDITS_BONUS,
   SEAT_ADDON,
   CONNECTOR_ADDON,
 ];
@@ -109,7 +135,7 @@ export function findAddOn(sku: string): AddOnPackageDef | null {
  * sold again.
  */
 export function isOfferedAddOn(addOn: AddOnPackageDef): boolean {
-  return addOn.category === "ai_credits";
+  return addOn.category === "ai_credits" && addOn.sku !== BONUS_CREDIT_SKU;
 }
 
 /** Add-ons the given plan can purchase today: AI credit packs only. */

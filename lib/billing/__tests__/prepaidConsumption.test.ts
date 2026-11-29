@@ -26,3 +26,21 @@ describe("prepaid credit spend", () => {
     await expect(readSpentPermanentCredits(tx as never, "org", new Date("2026-11-20T00:00:00Z"), 0, [p(1000)])).rejects.toThrow("prepaid_usage_invalid");
   });
 });
+
+import { unavailablePrepaidCredits } from "../prepaidConsumption";
+
+describe("bonus credit expiry and spend order", () => {
+  const paid = { validFor: "permanent", periodMonth: "2026-09", status: "paid", deliveredAICreditsCents: 10_000, reversedAICreditsCents: 0, appliedAt: new Date("2026-09-01T00:00:00Z"), createdAt: new Date("2026-09-01T00:00:00Z"), expiresAt: null };
+  const bonus = { ...paid, deliveredAICreditsCents: 1_000, expiresAt: new Date("2027-09-01T00:00:00Z") };
+  it("spends bonus credit before paid credit", () => {
+    expect(unavailablePrepaidCredits({ baseCents: 0, currentMonth: "2026-11", now: new Date("2026-11-15T00:00:00Z"), permanent: [paid, bonus], monthOnly: [], usage: [{ month: "2026-10", billedCents: 1_500 }] })).toBe(1_500);
+  });
+  it("drops unspent bonus credit once it expires, never paid credit", () => {
+    expect(unavailablePrepaidCredits({ baseCents: 0, currentMonth: "2027-10", now: new Date("2027-10-02T00:00:00Z"), permanent: [paid, bonus], monthOnly: [], usage: [{ month: "2026-10", billedCents: 400 }] })).toBe(1_000);
+  });
+  it("keeps an unexpired bonus available this month even with no past usage", async () => {
+    const tx = { $queryRaw: vi.fn(async () => []), addOnPurchase: { findMany: vi.fn(async () => []) } };
+    const fresh = { ...bonus, appliedAt: new Date("2026-11-02T00:00:00Z") };
+    expect(await readSpentPermanentCredits(tx as never, "org", new Date("2026-11-20T00:00:00Z"), 0, [fresh])).toBe(0);
+  });
+});

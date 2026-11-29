@@ -1,7 +1,9 @@
 import "server-only";
 
 import { prisma } from "@/lib/db";
-import { findAddOn } from "./addOnCatalog";
+import { BONUS_CREDIT_SKU, BONUS_CREDIT_VALIDITY_MONTHS, findAddOn } from "./addOnCatalog";
+
+const addMonths = (d: Date, months: number) => { const x = new Date(d); x.setUTCMonth(x.getUTCMonth() + months); return x; };
 import { aiCreditRefundAmount } from "./aiCreditRefundAmount";
 
 type CreditPurchaseMetadata = {
@@ -82,15 +84,33 @@ export async function fulfillAICreditCheckout(event: CreditStripeEvent, session:
     ) {
       throw new Error("ai_credit_purchase_mismatch");
     }
-    return tx.addOnPurchase.update({
+    const appliedAt = purchase.appliedAt ?? new Date();
+    const updated = await tx.addOnPurchase.update({
       where: { id: purchase.id },
       data: {
         status: paidPurchaseStatus(purchase.refundedAmountCents, purchase.pricePaidCents),
-        appliedAt: purchase.appliedAt ?? new Date(),
+        appliedAt,
         stripeCheckoutSessionId: verified.sessionId,
         stripePaymentIntentId: intentId,
       },
     });
+    // A larger pack also grants bonus credit: one ledger row per pack (parentPurchaseId is
+    // unique), expiring 12 months after payment, never granted for a pack already refunded.
+    const bonus = verified.addOn.bonusAICreditsCents ?? 0;
+    if (bonus > 0 && purchase.refundedAmountCents === 0) {
+      await tx.addOnPurchase.upsert({
+        where: { parentPurchaseId: purchase.id },
+        update: {},
+        create: {
+          organizationId: purchase.organizationId, sku: BONUS_CREDIT_SKU, pricePaidCents: 0,
+          deliveredAICreditsCents: bonus, deliveredSeats: 0, deliveredConnectors: 0, validFor: "permanent",
+          periodMonth: appliedAt.toISOString().slice(0, 7), status: "paid", idempotencyKey: `bonus_${purchase.id}`,
+          purchasedBy: purchase.purchasedBy, correlationId: purchase.correlationId, appliedAt,
+          expiresAt: addMonths(appliedAt, BONUS_CREDIT_VALIDITY_MONTHS), parentPurchaseId: purchase.id,
+        },
+      });
+    }
+    return updated;
   }, { isolationLevel: "Serializable" });
 }
 
@@ -152,6 +172,13 @@ export async function reverseAICreditRefund(event: CreditStripeEvent, charge: Re
     // Stripe retries and delivers events out of order. A lower cumulative
     // refund must never restore credits already revoked by a newer event.
     // Compare at write time as concurrent handlers can read the same row.
+    // Any refund of a pack revokes its remaining bonus credit (stated with the packs).
+    if (refundedAmountCents > 0 && (findAddOn(purchase.sku)?.bonusAICreditsCents ?? 0) > 0) {
+      await tx.addOnPurchase.updateMany({
+        where: { parentPurchaseId: purchase.id, organizationId: purchase.organizationId, refundedAt: null },
+        data: { status: "refunded", refundedAt: new Date() },
+      });
+    }
     return tx.addOnPurchase.updateMany({
       where: {
         id: purchase.id,
