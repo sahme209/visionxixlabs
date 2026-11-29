@@ -33,6 +33,7 @@ import {
   type RequiredScope,
 } from "./apiKeyScope";
 import { checkRateLimit } from "@/lib/rateLimit";
+import { ipAllowed } from "./ipAllowlist";
 import { computeApiQuota, currentMonthStartUtc } from "./computeApiQuota";
 import { readBillingPlan } from "@/lib/billing/tenantBillingStore";
 import { planForStripeTier } from "@/lib/billing/planRegistry";
@@ -43,6 +44,7 @@ export type AuthFailureKind =
   | "unknown_token"     // intentionally vague — covers "no row" + "hash mismatch"
   | "token_expired"
   | "token_revoked"
+  | "ip_not_allowed"    // the key has an IP allowlist and the source IP is outside it
   | "missing_scope"
   | "commercial_access_required"
   | "rate_limited"
@@ -151,6 +153,7 @@ export async function authenticateApiKey(input: AuthenticateInput): Promise<Auth
       scopes: true,
       expiresAt: true,
       revokedAt: true,
+      allowedCidrs: true,
     },
   });
 
@@ -174,6 +177,11 @@ export async function authenticateApiKey(input: AuthenticateInput): Promise<Auth
   if (matched.expiresAt !== null && matched.expiresAt.getTime() < Date.now()) {
     await emitDeniedAudit("token_expired", input, matched.id, matched.organizationId);
     return { ok: false, reason: "token_expired", httpStatus: 401 };
+  }
+
+  if (!ipAllowed(matched.allowedCidrs ?? [], input.sourceIp)) {
+    await emitDeniedAudit("ip_not_allowed", input, matched.id, matched.organizationId);
+    return { ok: false, reason: "ip_not_allowed", httpStatus: 403 };
   }
 
   // Narrow stored JSON to ApiKeyScope[] via the validator. Anything that

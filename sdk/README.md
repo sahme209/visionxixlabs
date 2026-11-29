@@ -388,7 +388,8 @@ Response:
 Every SDK raises a typed error on non-2xx responses with:
 - the HTTP status
 - the closed-union `error` code (e.g. `quota_exhausted`, `missing_scope`,
-  `unknown_token`, `parse_failed`)
+  `unknown_token`, `ip_not_allowed` (403: the key has an IP allowlist and the
+  request came from outside it), `parse_failed`)
 - the optional `retry_after_seconds` (from the `Retry-After` header on
   429s — back off until the next monthly reset)
 

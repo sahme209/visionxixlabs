@@ -2557,6 +2557,8 @@ model ApiKey {
   useCount         Int       @default(0)
   /// When set, key auto-expires at this timestamp.
   expiresAt        DateTime?
+  /// Source IP ranges (CIDR) the key may authenticate from. Empty = any address.
+  allowedCidrs     String[]  @default([])
   /// When set, key is revoked and won't authenticate.
   revokedAt        DateTime?
   /// Revocation reason for the audit trail.

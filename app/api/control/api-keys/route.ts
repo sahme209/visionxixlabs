@@ -11,6 +11,7 @@ import { authorizedForOrganization } from "@/lib/axiom/workspaceAuthority";
 import { mintApiKeyRecord } from "@/lib/security/mintApiKeyRecord";
 import { decideSelfServiceMint } from "@/lib/security/selfServiceApiKeyPolicy";
 import { workspaceUnenrolled } from "@/lib/governance/intelligence/enrolledRefusal";
+import { parseAllowedCidrs } from "@/lib/security/ipAllowlist";
 
 export const dynamic = "force-dynamic";
 const noStore = { headers: { "Cache-Control": "no-store" } } as const;
@@ -27,7 +28,7 @@ export async function GET() {
   const who = await admin();
   if (who instanceof NextResponse) return who;
   const rows = await prisma.apiKey.findMany({ where: { organizationId: who.organizationId }, orderBy: { createdAt: "desc" }, take: 100,
-    select: { id: true, name: true, prefix: true, env: true, scopes: true, createdBy: true, lastUsedAt: true, useCount: true, expiresAt: true, revokedAt: true, createdAt: true } });
+    select: { id: true, name: true, prefix: true, env: true, scopes: true, createdBy: true, lastUsedAt: true, useCount: true, expiresAt: true, revokedAt: true, createdAt: true, allowedCidrs: true } });
   return NextResponse.json({ ok: true, apiKeys: rows }, noStore);
 }
 
@@ -39,8 +40,10 @@ export async function POST(req: NextRequest) {
   const activeKeys = await prisma.apiKey.count({ where: { organizationId: who.organizationId, revokedAt: null, OR: [{ expiresAt: null }, { expiresAt: { gt: now } }] } });
   const decision = decideSelfServiceMint({ name: body?.name, scopes: body?.scopes, expiresInDays: body?.expiresInDays, env: body?.env, activeKeys }, now);
   if (!decision.ok) return NextResponse.json(decision, { status: decision.error === "too_many_keys" ? 409 : 400 });
+  const cidrs = parseAllowedCidrs(body?.allowedIps);
+  if (!cidrs.ok) return NextResponse.json(cidrs, { status: 400, ...noStore });
   // Governance M04: a new credential is an increase, so it waits while enrolled. Revoking still works.
   if (!await workspaceUnenrolled(who.organizationId)) return NextResponse.json({ ok: false, error: "governance_enrolled_credential_increase" }, { status: 409, ...noStore });
-  const result = await mintApiKeyRecord({ organizationId: who.organizationId, name: decision.name, scopes: decision.scopes, env: decision.env, createdBy: who.email, expiresAt: decision.expiresAt, correlationId: `control_apikey_${now.getTime().toString(36)}` });
-  return NextResponse.json({ ok: true, apiKey: { id: result.apiKeyId, prefix: result.prefix, env: result.env, scopes: result.scopes, expiresAt: result.expiresAt, plaintext: result.plaintext } }, { status: 201, ...noStore });
+  const result = await mintApiKeyRecord({ organizationId: who.organizationId, name: decision.name, scopes: decision.scopes, env: decision.env, createdBy: who.email, expiresAt: decision.expiresAt, allowedCidrs: cidrs.cidrs, correlationId: `control_apikey_${now.getTime().toString(36)}` });
+  return NextResponse.json({ ok: true, apiKey: { id: result.apiKeyId, prefix: result.prefix, env: result.env, scopes: result.scopes, expiresAt: result.expiresAt, plaintext: result.plaintext, allowedCidrs: cidrs.cidrs } }, { status: 201, ...noStore });
 }
