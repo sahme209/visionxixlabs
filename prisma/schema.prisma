@@ -2505,6 +2505,23 @@ model OrganizationAIProviderPolicy {
   updatedAt          DateTime @updatedAt
 }
 
+/// A workspace's own AI provider key (bring your own key, owner-approved 2026-11-29).
+/// Encrypted with a context bound to the workspace and provider; never returned, logged
+/// or sent anywhere but the AI Gateway request it is used for. V19 charges 10% of the
+/// provider's list price from the prepaid wallet for calls that run on this key.
+model WorkspaceProviderKey {
+  organizationId String
+  /// "anthropic" | "openai"
+  provider       String
+  encryptedKey   String
+  lastFour       String
+  createdBy      String
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  @@id([organizationId, provider])
+}
+
 /// The organization-owned identity used by the governed desktop Agent.
 /// This is policy, not a credential: tools remain implemented and enforced
 /// by the backend registry, and an empty allowlist fails closed.

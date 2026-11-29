@@ -51,7 +51,7 @@ describe("Get started page (/plans)", () => {
     expect(text).toContain("A failed action is released automatically; you are not charged for it.");
     for (const line of AI_RATE_CARD.disclosures) expect(text).toContain(line);
     expect(text).toContain("$10.00 prepaid: $10.00 of AI usage ($6.66 of provider cost)");
-    expect(text).toContain("Bring your own key (BYOK) is available in enterprise evaluations");
+    expect(text).toContain("Bring your own key (BYOK): any workspace can use its own Anthropic or OpenAI key");
   });
 
   it("shows no seat prices, seat plans or upgrade pressure", async () => {

@@ -8,6 +8,7 @@ import "server-only";
 import { gateway } from "ai";
 import { prisma } from "@/lib/db";
 import { applyMargin } from "./aiBillingMargin";
+import { byokFeeCents } from "@/lib/ai/workspaceByokPolicy";
 
 export interface PendingGatewayUsage {
   id: string;
@@ -23,6 +24,27 @@ export interface GatewayGenerationUsage {
   promptTokens: number;
   completionTokens: number;
   cachedTokens: number;
+  /** True when the call ran on the workspace's own provider key. */
+  isByok?: boolean;
+  /** Provider list cost in USD, reported by the Gateway for BYOK calls. */
+  upstreamInferenceCost?: number;
+}
+
+/**
+ * What the wallet is charged for one Gateway generation. Normal calls: provider cost
+ * with the rate-card margin. Calls on the workspace's own key (bring your own key):
+ * the customer pays the provider directly and V19 charges 10% of the provider's list
+ * price, plus any Gateway fee. A BYOK call that fell back to V19's credentials is
+ * reported as not BYOK by the Gateway and is billed normally.
+ */
+export function gatewayCustomerBilledCents(generation: Pick<GatewayGenerationUsage, "totalCost" | "isByok" | "upstreamInferenceCost">): { providerCostCents: number; billedCents: number } {
+  const providerCostCents = centsFromUsd(generation.totalCost);
+  if (generation.isByok === true) {
+    const upstream = generation.upstreamInferenceCost;
+    if (typeof upstream !== "number") throw new Error("invalid_gateway_cost");
+    return { providerCostCents, billedCents: providerCostCents + byokFeeCents(centsFromUsd(upstream)) };
+  }
+  return { providerCostCents, billedCents: Math.max(providerCostCents, applyMargin(providerCostCents)) };
 }
 
 export interface GatewayUsageTransaction {
@@ -136,8 +158,7 @@ function hasV2Allocation(event: PendingGatewayUsage): boolean {
  * owned fixtures with explicitly synthetic generation records. */
 export async function settleGatewayGenerationInTransaction(transaction: GatewayUsageTransaction, event: PendingGatewayUsage, generation: GatewayGenerationUsage): Promise<void> {
   if (!event.externalUsageId || generation.id !== event.externalUsageId) throw new Error("gateway_generation_identity_mismatch");
-  const providerCostCents = centsFromUsd(generation.totalCost);
-  const computedBilledCents = Math.max(providerCostCents, applyMargin(providerCostCents));
+  const { providerCostCents, billedCents: computedBilledCents } = gatewayCustomerBilledCents(generation);
   // Real transaction clients coordinate run ownership before workspace/allocation locks.
   const tx = "$queryRawUnsafe" in transaction ? transaction as unknown as Prisma.TransactionClient : null;
   const workspace = tx ? await tx.aIUsageReservation.findUnique({where:{usageEventId:event.id}}) : null;

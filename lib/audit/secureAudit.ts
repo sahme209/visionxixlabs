@@ -132,6 +132,9 @@ export type AuditAction =
   | "eval.release_gate_blocked"
   // Machine-to-machine API keys — Phase 394.
   | "workforce.api_key_created"
+  // Bring your own key (workspace provider keys). Detail never includes the key.
+  | "ai.provider_key_stored"
+  | "ai.provider_key_removed"
   | "workforce.api_key_revoked"
   | "workforce.api_key_authenticated"
   | "workforce.api_key_denied"

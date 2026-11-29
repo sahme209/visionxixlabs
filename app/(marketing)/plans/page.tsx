@@ -103,6 +103,7 @@ export default async function PlansPage({ searchParams }: { searchParams?: Promi
             <li>Cost shown before each action</li>
             <li>Never charged more than you prepaid</li>
             <li>Minimum top-up {usd(AI_RATE_CARD.minimumTopUpCents)}; credits never expire</li>
+            <li>Bring your own Anthropic or OpenAI key: 10% of the provider&apos;s list price</li>
           </ul>
           <div className="mt-auto flex flex-col gap-3 pt-8">
             <a href="#ai-rates" className="flex min-h-11 items-center justify-center rounded-lg border border-white/15 px-5 text-sm font-medium text-zinc-200 transition hover:bg-white/4">See AI rates</a>

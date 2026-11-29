@@ -25,6 +25,7 @@ import { GovernedAiCallRefusal } from "./governedAiCallRefusal";
 import { SMALL_SONNET_MODEL } from "@/lib/billing/smallSonnetRequest";
 import { AICreditAdmissionRefusal } from "@/lib/billing/aiCreditAdmissionRefusal";
 import { AgentStreamInterrupted } from "@/lib/ai/streamedDecisionMessage";
+import { readWorkspaceByokCredentials } from "@/lib/ai/workspaceByok";
 
 export type GovernedAiCallError =
   | "workspace_ai_disabled"
@@ -113,6 +114,11 @@ export async function resolveGovernedAiCall(organizationId: string, preferredPro
       // actual extract, including repair, and before creating its budget hold.
       const current = await currentDispatch(organizationId, preferredProvider, preferredModel);
       if (!current.ok) throw new GovernedAiCallRefusal(current.error);
+      // Bring your own key: read before any credit hold. A stored key that cannot be
+      // read refuses the call rather than silently running on V19's own keys.
+      const byok = await readWorkspaceByokCredentials(organizationId).catch(() => {
+        throw new GovernedAiCallRefusal("workspace_ai_policy_unavailable");
+      });
       streaming?.abortSignal.throwIfAborted();
       const scope = { organizationId, userId, correlationId };
       const model = preferredModel ?? current.policy.modelSelections.vercel_gateway;
@@ -145,6 +151,7 @@ export async function resolveGovernedAiCall(organizationId: string, preferredPro
         temperature: 0.1,
         maxTokens: model === SMALL_SONNET_55_MODEL ? SMALL_SONNET_55_OUTPUT_TOKENS : AI_REQUEST_MAX_OUTPUT_TOKENS,
         only: current.only,
+        ...(byok ? { byok } : {}),
       };
       const result = streaming
         ? await current.manager.extractStructuredDataStreamingWithAdmission<T>(text, schemaHint, { ...options, abortSignal: streaming.abortSignal }, admission, streaming.onDraft)
