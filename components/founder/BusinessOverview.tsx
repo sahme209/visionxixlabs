@@ -58,6 +58,7 @@ function Table({ caption, head, rows }: { caption: string; head: string[]; rows:
 /** The founder's back office: how the business is doing right now, across every workspace. */
 export function BusinessOverview({ data, autopilot }: { data: Overview; autopilot: { paused: boolean; runs: Array<{ version: number; summary: string; createdAt: string }> } | null }) {
   const { revenue: r, customers: c, ai, product: p, support: s } = data;
+  const e = data.enterprise ?? null;
   const roadmap = roadmapCandidates({ topUnanswered: s?.topUnanswered ?? [], negativeByPage: p?.negativeByPage ?? [], atRisk: c?.atRisk ?? [] });
   return (
     <div className="space-y-5 pb-10">
@@ -151,6 +152,17 @@ export function BusinessOverview({ data, autopilot }: { data: Overview; autopilo
             </div>
             {s.topUnanswered.length > 0 && <SupportDrafts />}
           </>}
+        </Section>
+
+        <Section id="enterprise-heading" title="Enterprise and reliability" intro="What enterprise buyers check: uptime from the hourly status checks over 30 days, and how many workspaces use company sign-on, SCIM, enterprise accounts and chat approvals." unavailable={e === null}>
+          {e && <dl className="mt-3 grid grid-cols-2 gap-3 text-sm sm:grid-cols-3">
+            <div><dt className="text-xs text-zinc-500">Uptime, 30 days</dt><dd className="tabular-nums text-zinc-50">{e.uptime30Percent === null ? "No checks yet" : `${e.uptime30Percent}%`}</dd>{e.uncheckedHours30 > 0 && <dd className="text-[11px] text-zinc-500">{num(e.uncheckedHours30)} hours not checked</dd>}</div>
+            <div><dt className="text-xs text-zinc-500">Open status incidents</dt><dd className={`tabular-nums ${e.openStatusIncidents ? "text-amber-300" : "text-zinc-50"}`}>{num(e.openStatusIncidents)}</dd></div>
+            <div><dt className="text-xs text-zinc-500">Workspaces with company sign-on</dt><dd className="tabular-nums text-zinc-50">{num(e.ssoWorkspaces)}</dd></div>
+            <div><dt className="text-xs text-zinc-500">Workspaces using SCIM</dt><dd className="tabular-nums text-zinc-50">{num(e.scimWorkspaces)}</dd></div>
+            <div><dt className="text-xs text-zinc-500">Enterprise accounts</dt><dd className="tabular-nums text-zinc-50">{num(e.enterpriseAccounts)} <span className="text-xs text-zinc-500">({num(e.enterpriseWorkspaces)} workspaces)</span></dd></div>
+            <div><dt className="text-xs text-zinc-500">Chat approvals</dt><dd className="tabular-nums text-zinc-50">{num(e.chatApprovers)} linked approvers · {num(e.chatChannels)} channels</dd></div>
+          </dl>}
         </Section>
       </div>
       <p className="text-[11px] text-zinc-500">Workspaces are shown by the end of their id, without names or emails. Recurring revenue uses list prices from active plans; collected revenue comes from payment and billing records.</p>
