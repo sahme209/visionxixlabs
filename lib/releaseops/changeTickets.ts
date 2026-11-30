@@ -13,7 +13,13 @@ export type ChangeProvider = (typeof CHANGE_PROVIDERS)[number];
 export const CHANGE_STATES = ["approved", "rejected", "cancelled", "closed"] as const;
 export type ChangeState = (typeof CHANGE_STATES)[number];
 
-export interface ChangeTicketRule { provider: ChangeProvider; keyPattern?: string; /** Allow one ticket to cover several deployments here (default: one deployment per ticket). */ reusable?: boolean }
+export interface ChangeTicketRule {
+  provider: ChangeProvider; keyPattern?: string;
+  /** Allow one ticket to cover several deployments here (default: one deployment per ticket). */
+  reusable?: boolean;
+  /** "servicenow": V19 also reads the change from ServiceNow at deploy time and it must agree. */
+  verify?: "servicenow";
+}
 export interface ChangeTicketRecordView {
   provider: string; ticketKey: string; state: string; environmentSlug: string | null; commitSha: string | null;
   windowStart: Date | null; windowEnd: Date | null; createdAt: Date;
@@ -40,7 +46,8 @@ export function parseChangeTicketRule(json: unknown): ChangeTicketRule | null | 
   const r = json as Record<string, unknown>;
   if (!isChangeProvider(r.provider)) return "unreadable";
   if (r.reusable !== undefined && typeof r.reusable !== "boolean") return "unreadable";
-  const reusable = r.reusable === true ? { reusable: true } : {};
+  if (r.verify !== undefined && !(r.verify === "servicenow" && r.provider === "servicenow")) return "unreadable";
+  const reusable = { ...(r.reusable === true ? { reusable: true } : {}), ...(r.verify === "servicenow" ? { verify: "servicenow" as const } : {}) };
   if (r.keyPattern !== undefined) {
     // A Jira project key such as "CHG" or "OPS": letters, digits and underscore only.
     if (r.provider !== "jira" || typeof r.keyPattern !== "string" || !/^[A-Z][A-Z0-9_]{0,19}$/.test(r.keyPattern)) return "unreadable";
@@ -51,7 +58,7 @@ export function parseChangeTicketRule(json: unknown): ChangeTicketRule | null | 
 
 export type ChangeTicketGate =
   | { ok: true; ticketKey: string | null }
-  | { ok: false; error: "change_ticket_rule_unreadable" | "change_ticket_required" | "change_ticket_invalid" | "change_ticket_not_recorded" | "change_ticket_not_approved" | "change_ticket_wrong_environment" | "change_ticket_wrong_commit" | "change_ticket_outside_window" | "change_ticket_already_used" | "change_ticket_recorded_by_deployer"; ticketKey?: string; state?: string };
+  | { ok: false; error: "change_ticket_rule_unreadable" | "change_ticket_required" | "change_ticket_invalid" | "change_ticket_not_recorded" | "change_ticket_not_approved" | "change_ticket_wrong_environment" | "change_ticket_wrong_commit" | "change_ticket_outside_window" | "change_ticket_already_used" | "change_ticket_recorded_by_deployer" | "servicenow_change_not_found" | "servicenow_change_not_approved" | "servicenow_verification_unavailable"; ticketKey?: string; state?: string };
 
 /**
  * The record that decides a ticket's state: ordered by when it changed in the source system (then by

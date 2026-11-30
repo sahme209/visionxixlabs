@@ -3,7 +3,8 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 
-const LABEL: Record<string, string> = { "": "No change ticket", jira: "Approved Jira ticket", servicenow: "Approved ServiceNow change" };
+const LABEL: Record<string, string> = { "": "No change ticket", jira: "Approved Jira ticket", servicenow: "Approved ServiceNow change", "servicenow-verified": "ServiceNow change, checked in ServiceNow" };
+const RULE: Record<string, object | null> = { "": null, jira: { provider: "jira" }, servicenow: { provider: "servicenow" }, "servicenow-verified": { provider: "servicenow", verify: "servicenow" } };
 const ERRORS: Record<string, string> = {
   workspace_owner_required_to_remove: "Only an owner can stop requiring a change ticket.",
   workspace_admin_required: "Only owners and admins can change this.",
@@ -18,7 +19,7 @@ export function ChangeTicketRuleSelect(props: { environmentId: string; environme
   async function change(next: string) {
     const previous = provider;
     setProvider(next); setError(undefined);
-    const res = await fetch("/api/control/environments/change-ticket-rule", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ environmentId: props.environmentId, rule: next ? { provider: next } : null }) }).catch(() => null);
+    const res = await fetch("/api/control/environments/change-ticket-rule", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ environmentId: props.environmentId, rule: RULE[next] ?? null }) }).catch(() => null);
     const body = res ? await res.json().catch(() => null) as { ok?: boolean; error?: string } | null : null;
     if (res?.ok && body?.ok) { router.refresh(); return; }
     setProvider(previous);
