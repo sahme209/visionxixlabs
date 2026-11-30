@@ -30,5 +30,5 @@ export async function withUnenrolledConfigurationMutation<T>(repo:Repo,raw:z.inp
    if(expiresAt){const rows=await tx.$queryRaw<Array<{live:boolean}>>`SELECT clock_timestamp()<${expiresAt} AS "live"`;if(rows.length!==1||rows[0].live!==true)throw Error()}
    signal.throwIfAborted();return result;
   },{timeout:10000,maxWait:5000});
- }catch{throw Error('governance_configuration_mutation_unavailable')}
+ }catch(e){console.error('[configuration-mutation] refused',{organizationId:scope.organizationId,reason:e instanceof Error?e.message||e.name:'unknown'});throw Error('governance_configuration_mutation_unavailable')}
 }
