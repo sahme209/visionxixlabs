@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const db = vi.hoisted(() => ({ create: vi.fn(), findFirst: vi.fn(), findMany: vi.fn(), updateMany: vi.fn(), keyFind: vi.fn(), audit: vi.fn(), envs: vi.fn(async () => [] as unknown[]), autopilot: vi.fn(async () => null as unknown) }));
-vi.mock("@/lib/db", () => ({ prisma: { agentGatewayRequest: { create: db.create, findFirst: db.findFirst, findMany: db.findMany, updateMany: db.updateMany }, apiKey: { findFirst: db.keyFind }, environment: { findMany: db.envs }, workspaceReleaseAutopilot: { findUnique: db.autopilot } } }));
+const db = vi.hoisted(() => ({ create: vi.fn(), findFirst: vi.fn(), findMany: vi.fn(), updateMany: vi.fn(), keyFind: vi.fn(), audit: vi.fn(), envs: vi.fn(async () => [] as unknown[]), admins: vi.fn(async () => 2), autopilot: vi.fn(async () => null as unknown) }));
+vi.mock("@/lib/db", () => ({ prisma: { agentGatewayRequest: { create: db.create, findFirst: db.findFirst, findMany: db.findMany, updateMany: db.updateMany }, apiKey: { findFirst: db.keyFind }, orgMembership: { count: db.admins }, environment: { findMany: db.envs }, workspaceReleaseAutopilot: { findUnique: db.autopilot } } }));
 vi.mock("@/lib/releaseops/auditEventResponder", () => ({ appendAuditEvent: db.audit }));
 const hooks = vi.hoisted(() => ({ dispatch: vi.fn() }));
 vi.mock("@/lib/webhooks/dispatchWebhookEvent", () => ({ dispatchWebhookEvent: hooks.dispatch }));
@@ -80,6 +80,17 @@ describe("agent gateway service", () => {
     expect(await decideGatewayRequest({ organizationId: "org", userId: "u", userEmail: "owner@acme.com", id: "r1", decision: "approve" }, NOW)).toMatchObject({ ok: false, error: "self_approval_forbidden" });
     expect(await decideGatewayRequest({ organizationId: "org", userId: "u", userEmail: null, id: "r1", decision: "approve" }, NOW)).toMatchObject({ ok: false, error: "approver_identity_unverified" });
     expect(db.updateMany).not.toHaveBeenCalled();
+  });
+
+  it("lets a workspace's only owner or admin decide their own key's request, and records that", async () => {
+    db.admins.mockResolvedValueOnce(1);
+    db.findFirst.mockResolvedValueOnce(row()).mockResolvedValueOnce(row({ status: "approved", decidedByUserId: "u" }));
+    db.keyFind.mockResolvedValue({ createdBy: "owner@acme.com" });
+    db.updateMany.mockResolvedValueOnce({ count: 1 });
+    const r = await decideGatewayRequest({ organizationId: "org", userId: "u", userEmail: "owner@acme.com", id: "r1", decision: "approve", note: "ship it" }, NOW);
+    expect(r).toMatchObject({ ok: true });
+    expect(db.updateMany).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ decisionNote: expect.stringMatching(/^\[Decided by the key's creator, the workspace's only owner or admin\] ship it$/) }) }));
+    expect(db.audit).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ summary: expect.stringContaining("only owner or admin") }));
   });
 
   it("lets another admin approve a pending, unexpired request bound to its digest", async () => {

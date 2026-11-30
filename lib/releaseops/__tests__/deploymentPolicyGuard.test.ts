@@ -4,12 +4,14 @@ const mocks = vi.hoisted(() => ({
   resolveGitReference: vi.fn(),
   getPullRequestGovernanceEvidence: vi.fn(),
   getCommitCiStatus: vi.fn(),
+  getCommitSignature: vi.fn(),
 }));
 
 vi.mock("@/lib/connectors/github/githubWriteClient", () => ({
   resolveGitReference: mocks.resolveGitReference,
   getPullRequestGovernanceEvidence: mocks.getPullRequestGovernanceEvidence,
   getCommitCiStatus: mocks.getCommitCiStatus,
+  getCommitSignature: mocks.getCommitSignature,
 }));
 
 import { evaluateDeploymentPolicy, type DeploymentPolicyRepo } from "../deploymentPolicyGuard";
@@ -300,5 +302,20 @@ describe("image deploys promote the exact verified artifact", () => {
   it("still requires the earlier environment's success", async () => {
     const result = await evaluateDeploymentPolicy(makeRepo([policy], [registered], [prior({ conclusion: "failure" })]), imageInput);
     expect(result).toEqual({ ok: false, error: "branch_policy_promotion_not_successful", policyId: "policy_1" });
+  });
+});
+
+describe("signed-commit branch policy", () => {
+  const policy = { ...basePolicy, requireSignedCommits: true };
+  it("allows a commit GitHub verified", async () => {
+    mocks.getCommitSignature.mockResolvedValueOnce({ ok: true, data: { verified: true, reason: "valid" } });
+    expect(await evaluateDeploymentPolicy(makeRepo([policy], [registered]), input)).toMatchObject({ ok: true, sourceCommitSha: "sha-1" });
+    expect(mocks.getCommitSignature).toHaveBeenCalledWith(expect.objectContaining({ commitSha: "sha-1" }));
+  });
+  it("refuses an unsigned commit, and fails closed when GitHub can't say", async () => {
+    mocks.getCommitSignature.mockResolvedValueOnce({ ok: true, data: { verified: false, reason: "unsigned" } });
+    expect(await evaluateDeploymentPolicy(makeRepo([policy], [registered]), input)).toEqual({ ok: false, error: "branch_policy_unsigned_commit", policyId: "policy_1" });
+    mocks.getCommitSignature.mockResolvedValueOnce({ ok: false, error: "commit_signature_unavailable: github_500" });
+    expect(await evaluateDeploymentPolicy(makeRepo([policy], [registered]), input)).toEqual({ ok: false, error: "branch_policy_commit_signature_unavailable", policyId: "policy_1" });
   });
 });

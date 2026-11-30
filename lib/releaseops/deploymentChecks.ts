@@ -31,7 +31,8 @@ export const checkSpecSchemas = {
   /** Infracost estimates the monthly cost of the infrastructure code at `path`; V19 fails a result whose increase over the previous estimate exceeds the limit. */
   cost_estimate: z.object({ tool: z.literal("infracost"), path: repoPath, maxMonthlyIncreaseUsd: z.number().finite().min(0).max(10_000_000) }).strict(),
   /** Each environment reports the image digest it deployed; V19 fails a release whose environments deployed different digests. */
-  artifact_digest: z.object({ image: z.string().min(3).max(300).regex(/^[a-z0-9]+(?:[._-][a-z0-9]+)*(?::[0-9]{1,5})?(?:\/[a-z0-9]+(?:[._-][a-z0-9]+)*)+$/, "use registry/repository without a tag, e.g. ghcr.io/acme/web") }).strict(),
+  /** Optional signerWorkflow: V19 then requires a Sigstore attestation by exactly that workflow for every digest. */
+  artifact_digest: z.object({ image: z.string().min(3).max(300).regex(/^[a-z0-9]+(?:[._-][a-z0-9]+)*(?::[0-9]{1,5})?(?:\/[a-z0-9]+(?:[._-][a-z0-9]+)*)+$/, "use registry/repository without a tag, e.g. ghcr.io/acme/web"), signerWorkflow: z.string().max(400).regex(/^https:\/\/github\.com\/[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+\/\.github\/workflows\/[A-Za-z0-9_.-]+\.ya?ml@(refs\/(heads|tags)\/[A-Za-z0-9_][A-Za-z0-9_./-]{0,254}|[a-f0-9]{40})$/, "use https://github.com/owner/repo/.github/workflows/file.yml@refs/heads/main").optional() }).strict(),
   /** CI sends the SQL of the migrations a release adds under `path`; V19 fails unmarked destructive statements (and locking ones when blocked). */
   migration_safety: z.object({ path: repoPath, dialect: z.enum(["postgresql", "mysql"]), blockLocking: z.boolean() }).strict(),
   /** Open Policy Agent rules (Rego) at `policyPath`, run by Conftest in CI against the files at `targets`; any deny fails the check. */

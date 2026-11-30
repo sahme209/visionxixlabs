@@ -178,9 +178,17 @@ export async function decideGatewayRequest(input: { organizationId: string; user
   const key = await prisma.apiKey.findFirst({ where: { id: row.apiKeyId, organizationId: input.organizationId }, select: { createdBy: true } });
   // Fail closed: without a verified email we cannot prove the approver did not mint the key.
   if (!input.userEmail) return { ok: false as const, error: "approver_identity_unverified", status: 403 };
-  if (key && key.createdBy.trim().toLowerCase() === input.userEmail.trim().toLowerCase()) return { ok: false as const, error: "self_approval_forbidden", status: 403 };
+  // Separation of duties: when another owner or admin exists, they must decide requests made with your key.
+  // A workspace with a single owner/admin has no one else, so the sole admin may decide; that is recorded.
+  let soleAdminSelfDecision = false;
+  if (key && key.createdBy.trim().toLowerCase() === input.userEmail.trim().toLowerCase()) {
+    const admins = await prisma.orgMembership.count({ where: { organizationId: input.organizationId, role: { in: ["owner", "admin"] }, acceptedAt: { not: null } } }).catch(() => -1);
+    if (admins !== 1) return { ok: false as const, error: "self_approval_forbidden", status: 403 };
+    soleAdminSelfDecision = true;
+  }
   const status = input.decision === "approve" ? "approved" : "rejected";
-  const note = typeof input.note === "string" ? input.note.slice(0, 1000) : null;
+  const rawNote = typeof input.note === "string" ? input.note.slice(0, 900) : null;
+  const note = soleAdminSelfDecision ? `[Decided by the key's creator, the workspace's only owner or admin] ${rawNote ?? ""}`.trim() : rawNote;
   // Two-approver lane: the first approval is recorded and the request stays pending for a different admin.
   if (status === "approved" && readTriage(row.reviewTriage)?.approvalsRequired === 2) {
     if (!row.firstApproverUserId) {
@@ -195,7 +203,7 @@ export async function decideGatewayRequest(input: { organizationId: string; user
   // Expiry and workspace are re-checked in the write itself, so a decision cannot land after the request expires.
   const saved = await prisma.agentGatewayRequest.updateMany({ where: { id: row.id, organizationId: input.organizationId, status: "pending", actionDigest: row.actionDigest, expiresAt: { gt: now }, firstApproverUserId: row.firstApproverUserId }, data: { status, decidedByUserId: input.userId, decidedAt: now, decisionNote: note } });
   if (saved.count !== 1) return { ok: false as const, error: "not_pending", status: 409 };
-  await audit(input.organizationId, `agent_gateway.${status}`, row.id, `${status} ${row.agentName} ${row.actionKind} on ${row.target.slice(0, 80)}`, input.userId);
+  await audit(input.organizationId, `agent_gateway.${status}`, row.id, `${status} ${row.agentName} ${row.actionKind} on ${row.target.slice(0, 80)}${soleAdminSelfDecision ? " by the key's creator as the workspace's only owner or admin" : ""}`, input.userId);
   await notify(input.organizationId, "agent_gateway.request_decided", { requestId: row.id, agentName: row.agentName, actionKind: row.actionKind, decision: status, decidedByUserId: input.userId });
   const fresh = await prisma.agentGatewayRequest.findFirst({ where: { id: row.id, organizationId: input.organizationId } });
   return { ok: true as const, request: publicRequest(fresh!, now) };
