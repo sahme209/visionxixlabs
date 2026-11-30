@@ -1,4 +1,5 @@
 "use client";
+import Link from "next/link";
 
 import { useState } from "react";
 
@@ -46,7 +47,7 @@ export function ImportPanel() {
 
   return (
     <div className="mt-6 space-y-6">
-      <fieldset className="flex gap-4 text-sm">
+      <fieldset className="flex flex-wrap gap-x-4 gap-y-2 text-sm">
         <legend className="sr-only">Import from</legend>
         {(["harness", "octopus", "github_actions", "gitlab_ci", "jenkins"] as const).map((s) => (
           <label key={s} className="flex items-center gap-2 text-zinc-300">
@@ -70,6 +71,9 @@ export function ImportPanel() {
         <p role="status" className="rounded-lg border border-white/8 p-4 text-xs leading-5 text-zinc-200">
           Imported {applied.plan.name}. Created {applied.created.length}, already existed {applied.existing.length}{applied.failed.length ? `, could not create ${applied.failed.join(", ")}` : ""}.
           {applied.graceUntil ? ` Production services are free until ${applied.graceUntil.slice(0, 10)}.` : ""}
+          {applied.plan.environments.some((e) => e.requiresApproval) && (
+            <> Approvals are not copied over: add an approval policy for {applied.plan.environments.filter((e) => e.requiresApproval).map((e) => e.name).join(", ")} under <Link href="/control/governance" className="underline underline-offset-2">Governance</Link>.</>
+          )}
         </p>
       )}
       {plan && (

@@ -132,7 +132,7 @@ LINEAR_CLIENT_SECRET=<secret manager reference>`}</CodeBlock>
       </DocSection>
 
       <DocFooterNav
-        prev={{ href: "/docs/desktop-architecture", label: "Desktop architecture" }}
+        prev={{ href: "/docs/desktop-install", label: "Desktop installation" }}
         next={{ href: "/docs/security-model", label: "Security model" }}
       />
       <DocFeedback />

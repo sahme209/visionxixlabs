@@ -79,7 +79,9 @@ export default async function TeamPage({
 
   const noticeRaw = typeof sp.notice === "string" ? sp.notice : "";
   const errorRaw = typeof sp.error === "string" ? sp.error : "";
-  const inviteUrlRaw = typeof sp.inviteUrl === "string" ? sp.inviteUrl : "";
+  // Show an invite link only if it is one this site issued: our own origin and an
+  // /accept-invite/ path. Anything else in the address bar could be a planted phishing link.
+  const inviteUrlRaw = typeof sp.inviteUrl === "string" && isOwnInviteUrl(sp.inviteUrl) ? sp.inviteUrl : "";
 
   // Current user's role determines what they can do on this page.
   let currentRole: string | null = null;
@@ -334,4 +336,15 @@ export default async function TeamPage({
       </details>
     </div>
   );
+}
+
+function isOwnInviteUrl(raw: string): boolean {
+  let u: URL;
+  try { u = new URL(raw); } catch { return false; }
+  const configured = process.env.NEXTAUTH_URL?.trim();
+  let origin: string | null = null;
+  try { origin = configured ? new URL(configured).origin : null; } catch { origin = null; }
+  if (origin && u.origin !== origin) return false;
+  if (!origin && u.protocol !== "https:" && u.hostname !== "localhost" && u.hostname !== "127.0.0.1") return false;
+  return /^\/accept-invite\/[A-Za-z0-9._~-]+$/.test(u.pathname) && !u.search && !u.hash && !u.username && !u.password;
 }

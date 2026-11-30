@@ -9,6 +9,7 @@
  */
 import { lookup as dnsLookup } from "node:dns/promises";
 import { isIP } from "node:net";
+import { isNonPublicAddress } from "@/lib/security/publicAddress";
 
 export type McpCheckOutcome = "ok" | "needs_credentials" | "unreachable" | "refused" | "invalid_response";
 export interface McpCheckResult { outcome: McpCheckOutcome; detail: string; serverName: string | null; tools: string[] }
@@ -18,21 +19,7 @@ const MAX_BYTES = 1_000_000;
 const MAX_TOOLS = 200;
 const PROTOCOL_VERSION = "2025-06-18";
 
-/** True for addresses an outside server must never make V19 call: private, loopback, link-local, CGNAT, multicast, unspecified. */
-export function isNonPublicAddress(ip: string): boolean {
-  const v = isIP(ip);
-  if (v === 4) {
-    const [a, b] = ip.split(".").map(Number);
-    return a === 10 || a === 127 || a === 0 || (a === 169 && b === 254) || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168) || (a === 100 && b >= 64 && b <= 127) || a >= 224;
-  }
-  if (v === 6) {
-    const x = ip.toLowerCase();
-    if (x === "::1" || x === "::") return true;
-    if (x.startsWith("::ffff:")) return isNonPublicAddress(x.slice(7));
-    return /^f[cd]/.test(x) || /^fe[89ab]/.test(x) || x.startsWith("ff");
-  }
-  return true;
-}
+export { isNonPublicAddress };
 
 type Lookup = (host: string) => Promise<Array<{ address: string }>>;
 const defaultLookup: Lookup = (host) => dnsLookup(host, { all: true, verbatim: true });

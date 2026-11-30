@@ -8,7 +8,7 @@ import { record as auditRecord } from "@/lib/audit/secureAudit";
 import type { CorrelationId, OrganizationId, UserId } from "@/lib/domain/ids";
 import { prisma } from "@/lib/db";
 import { normalizeEventKinds } from "@/lib/webhooks/webhookEventKinds";
-import { validateWebhookUrl } from "@/lib/webhooks/selectDeliveriesForEvent";
+import { checkWebhookDestination } from "@/lib/webhooks/selectDeliveriesForEvent";
 import { workspaceUnenrolled } from "@/lib/governance/intelligence/enrolledRefusal";
 
 export const dynamic = "force-dynamic";
@@ -53,7 +53,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
   if (!parsed.success) return fail("invalid_payload", 400);
   const events = normalizeEventKinds(parsed.data.events);
   if (!events.length) return fail("no_valid_events", 400);
-  const urlCheck = validateWebhookUrl(parsed.data.url, { allowHttp: false, allowPrivate: false });
+  const urlCheck = await checkWebhookDestination(parsed.data.url, { allowHttp: false, allowPrivate: false });
   if (!urlCheck.ok) return fail(`url_${urlCheck.reason}`, 400);
   try {
     if ((await prisma.webhookEndpoint.count({ where: { organizationId: ctx.organizationId, revokedAt: null } })) >= MAX_ENDPOINTS) return fail("webhook_limit_reached", 409);

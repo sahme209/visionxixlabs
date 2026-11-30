@@ -25,6 +25,8 @@ describe("production service count", () => {
     m.firstImport.mockResolvedValue({ createdAt: new Date("2027-05-10T00:00:00Z") });
     expect(await readProductionServiceUsage("ws_a", "2027-08")).toMatchObject({ reason: "import_grace", chargedCents: 0 });
     expect(m.firstImport).toHaveBeenCalledWith({ where: { organizationId: "ws_a", qualifiesForGrace: true }, orderBy: { createdAt: "asc" }, select: { createdAt: true } });
-    expect(await readProductionServiceUsage("ws_a", "2027-12")).toMatchObject({ reason: "charged" });
+    // Imported before charging starts: the 6 months run from 1 July 2027.
+    expect(await readProductionServiceUsage("ws_a", "2027-12")).toMatchObject({ reason: "import_grace" });
+    expect(await readProductionServiceUsage("ws_a", "2028-01")).toMatchObject({ reason: "charged" });
   });
 });

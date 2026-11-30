@@ -13,6 +13,7 @@ export const metadata: Metadata = {
 };
 
 const usd = (cents: number) => `$${(cents / 100).toLocaleString("en-US", { maximumFractionDigits: 0 })}`;
+const SERVICE_CHARGES_START = new Date(`${SERVICE_PRICING.chargingStarts}T00:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
 const signInTo = (path: string) => `/auth/signin?callbackUrl=${encodeURIComponent(path)}`;
 
 const STEPS = [
@@ -23,7 +24,7 @@ const STEPS = [
 
 export default function SwitchPage() {
   const offers = [
-    { value: `${IMPORT_GRACE_MONTHS} months`, label: "of free production services", body: `Your first import that deploys somewhere waives production service charges for ${IMPORT_GRACE_MONTHS} months, on top of the ${SERVICE_PRICING.freeServices} services that are always free.` },
+    { value: `${IMPORT_GRACE_MONTHS} months`, label: "of free production services", body: `Your first import that deploys somewhere waives production service charges for ${IMPORT_GRACE_MONTHS} months, counted from the import or from ${SERVICE_CHARGES_START} when service charges start, whichever is later. That is on top of the ${SERVICE_PRICING.freeServices} services that are always free.` },
     { value: usd(SWITCH_CREDIT.monthlyCents * SWITCH_CREDIT.maxGrants), label: "of AI credit for switching", body: `Each month you run ${SWITCH_CREDIT.minProductionServices} or more production services, V19 adds ${usd(SWITCH_CREDIT.monthlyCents)} of AI credit, up to ${SWITCH_CREDIT.maxGrants} times. It's automatic for a company email domain, with no form to fill in.` },
     { value: "$0", label: "per user", body: "Users, projects, environments and deployments are never charged. You prepay only for AI and, later, for production services above your free ones." },
   ];

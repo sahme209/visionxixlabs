@@ -368,7 +368,7 @@ function composeExplainDesktop(_query: CopilotQuery, ctx: CopilotContext): Copil
     recommendedActions: [{ label: "Open /download", href: "/download" }],
     relatedDocs: [
       { label: "Desktop install", href: "/docs/desktop-install" },
-      { label: "Desktop architecture", href: "/docs/desktop-architecture" },
+      { label: "Desktop installation", href: "/docs/desktop-install" },
     ],
     confidence: 0.95,
     source: "typed_state",

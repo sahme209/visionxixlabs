@@ -419,49 +419,49 @@
    "title": "Prerequisites",
    "text": "A supported macOS, Windows, or Linux system listed on the download page Permission to install software on the workstation HTTPS access to the configured V19 API and any integrations you enable An organization identity and connector accounts supplied by your administrator",
    "source": "app/docs/getting-started/page.tsx",
-   "sourceSha256": "7ca0d1ebb38d83da7431f8e23101aba7efede0952de1b066c67124dff8de26d6"
+   "sourceSha256": "4a8175a20b9bc7d578167a25abd4b7c0c084fa5d432aa0ca89488633073ece57"
   },
   {
    "href": "/docs/getting-started#install",
    "title": "Step 1 — Download and install",
    "text": "Open Download V19 . Choose the architecture that matches your device. When a verified installer is available, its download link opens the matching file. A check availability link asks the service to look up the current release for that platform. Confirm the displayed version and read the platform-specific signing or notarization status. Detached GPG signatures verify release origin, but they do not replace operating-system code signing. Follow your organization's software-installation policy. Follow the desktop installation guide for macOS, Windows, or Linux. If the release is marked unsigned, expect the operating system to warn you; do not bypass that warning where policy forbids unsigned software.",
    "source": "app/docs/getting-started/page.tsx",
-   "sourceSha256": "7ca0d1ebb38d83da7431f8e23101aba7efede0952de1b066c67124dff8de26d6"
+   "sourceSha256": "4a8175a20b9bc7d578167a25abd4b7c0c084fa5d432aa0ca89488633073ece57"
   },
   {
    "href": "/docs/getting-started#authenticate",
    "title": "Step 2 — Authenticate the desktop",
    "text": "The app opens a short-lived pairing flow in your browser. Sign in with the organization identity your administrator configured, review the request, and approve it. V19 polls the pairing status and receives a scoped desktop session after approval. A failed, expired, or rejected request remains visible and must not be reported as connected.",
    "source": "app/docs/getting-started/page.tsx",
-   "sourceSha256": "7ca0d1ebb38d83da7431f8e23101aba7efede0952de1b066c67124dff8de26d6"
+   "sourceSha256": "4a8175a20b9bc7d578167a25abd4b7c0c084fa5d432aa0ca89488633073ece57"
   },
   {
    "href": "/docs/getting-started#configure",
    "title": "Step 3 — Configure integrations",
-   "text": "A fresh installation should show useful empty states. Add only the repositories, applications, environments, clients, and connectors required for the deployment workflow you intend to run. Begin with the GitHub App and select only the repositories required for your workflow. AWS ECS delivery additionally requires a configured environment target and OIDC role. Other integrations remain unavailable until their server registration and live validation succeed. Under Import in the web console, paste a Harness pipeline YAML, an Octopus deployment process (Config-as-Code OCL or API JSON), a GitHub Actions workflow, a .gitlab-ci.yml or a declarative Jenkinsfile. V19 previews the environments, approvals and steps it found and creates the environments for you. Your first Harness or Octopus import that deploys somewhere makes production services free for 6 months. See Moving from Harness or Octopus . First check whether desktop enrollment is enabled for that provider and workspace. If the app labels setup blocked, it will not request provider secrets; an administrator must complete the scoped connector-management setup. A successful status must come from a real configured integration response—sample connectors and the website sandbox are never presented as live.",
+   "text": "A fresh installation should show useful empty states. Add only the repositories, applications, environments, clients, and connectors required for the deployment workflow you intend to run. Begin with the GitHub App and select only the repositories required for your workflow. AWS ECS delivery additionally requires a configured environment target and OIDC role. Other integrations remain unavailable until their server registration and live validation succeed. Under Import in the web console, paste a Harness pipeline YAML, an Octopus deployment process (Config-as-Code OCL or API JSON), a GitHub Actions workflow, a .gitlab-ci.yml or a declarative Jenkinsfile. V19 previews the environments, approvals and steps it found and creates the environments for you. Your first Harness or Octopus import that deploys somewhere makes production services free for 6 months once service charges apply. See Moving from Harness or Octopus . First check whether desktop enrollment is enabled for that provider and workspace. If the app labels setup blocked, it will not request provider secrets; an administrator must complete the scoped connector-management setup. A successful status must come from a real configured integration response—sample connectors and the website sandbox are never presented as live.",
    "source": "app/docs/getting-started/page.tsx",
-   "sourceSha256": "7ca0d1ebb38d83da7431f8e23101aba7efede0952de1b066c67124dff8de26d6"
+   "sourceSha256": "4a8175a20b9bc7d578167a25abd4b7c0c084fa5d432aa0ca89488633073ece57"
   },
   {
    "href": "/docs/getting-started#workflow",
    "title": "Step 4 — Complete a deployment workflow",
    "text": "{GOVERNED_JOURNEY.map((stage, index) => ( ))} In desktop builds containing this guide, Documentation provides buttons to open each of these screens. Missing credentials, policy approval or provider validation remain blockers. Capture deployment intake and required operational context. Resolve readiness checks, missing permissions, and dependencies. Generate or select the versioned playbook. Collect required approvals and separation-of-duties decisions. Follow guided execution; unavailable or failed adapters remain explicit. Run validation or schedule deferred validation with an owner. Collect evidence, review audit history, and close only when exit criteria pass. For the released AWS ECS path, approval dispatches the tenant-owned GitHub Actions workflow. Treat any unavailable adapter as a blocker rather than a synthetic success.",
    "source": "app/docs/getting-started/page.tsx",
-   "sourceSha256": "7ca0d1ebb38d83da7431f8e23101aba7efede0952de1b066c67124dff8de26d6"
+   "sourceSha256": "4a8175a20b9bc7d578167a25abd4b7c0c084fa5d432aa0ca89488633073ece57"
   },
   {
    "href": "/docs/getting-started#example-plan-metadata",
    "title": "Example plan metadata",
    "text": "This illustrative release intake excerpt records an application, environment, source branch, pending pull request approval, and rollback availability. A complete release request also needs its scoped inputs and evidence. Review all required approvals before execution.",
    "source": "app/docs/getting-started/page.tsx",
-   "sourceSha256": "7ca0d1ebb38d83da7431f8e23101aba7efede0952de1b066c67124dff8de26d6"
+   "sourceSha256": "4a8175a20b9bc7d578167a25abd4b7c0c084fa5d432aa0ca89488633073ece57"
   },
   {
    "href": "/docs/getting-started#next",
    "title": "Next steps",
    "text": "→ Desktop installation details → AWS setup and permissions → Explore the isolated product sandbox",
    "source": "app/docs/getting-started/page.tsx",
-   "sourceSha256": "7ca0d1ebb38d83da7431f8e23101aba7efede0952de1b066c67124dff8de26d6"
+   "sourceSha256": "4a8175a20b9bc7d578167a25abd4b7c0c084fa5d432aa0ca89488633073ece57"
   },
   {
    "href": "/docs/governance-approvals#who",
@@ -524,63 +524,63 @@
    "title": "Before connecting a provider",
    "text": "Set the production V19 origin as NEXTAUTH_URL ; callback construction fails closed when the origin is not trusted. Register the exact HTTPS callback shown below. Wildcard callback domains are not supported. Store client secrets only in the hosting platform's encrypted secret manager—never in NEXT_PUBLIC_* , the desktop app, logs, or Git. Redeploy the service after adding credentials, then use Apps & skills or Settings → Integrations to start consent. Run the harmless validation step. V19 does not label a connection active from consent alone.",
    "source": "app/docs/integration-setup/page.tsx",
-   "sourceSha256": "1401baeda086cb14ee2987344a4929ec46a49ca37b236fd9a02971043a391f65"
+   "sourceSha256": "50dd20457048d51cf0982af37aa6cc530f1b51837f20b9be5eaac4dc5536468c"
   },
   {
    "href": "/docs/integration-setup#github",
    "title": "GitHub App",
    "text": "Use this setup to grant the app access to selected repositories. GitHub account sign-in uses a separate OAuth flow. {`$ /api/integrations/github/install-callback`} Set the App slug, App ID, installation-token signing key, and webhook secret using the deployment secret manager. Grant only the repository permissions required by the enabled V19 workflows. A workspace admin reviews GitHub's installation screen and selects repositories. V19 records the installation, then verifies scoped read access before showing it as validated.",
    "source": "app/docs/integration-setup/page.tsx",
-   "sourceSha256": "1401baeda086cb14ee2987344a4929ec46a49ca37b236fd9a02971043a391f65"
+   "sourceSha256": "50dd20457048d51cf0982af37aa6cc530f1b51837f20b9be5eaac4dc5536468c"
   },
   {
    "href": "/docs/integration-setup#gitlab",
    "title": "GitLab repository connection and account sign-in",
    "text": "Read-only GitLab repository setup is available only where the workspace feature is enabled. If you see Manage GitLab in Control → Integrations , open it as a workspace owner or admin and select a tracked GitLab repository. If the option is absent, setup is unavailable in that workspace. Use Register project credential to save the exact project ID, expiry date and approved read-only project credential. Pending registration alone does not enable sync. Use Verify read access with the separate verifier in the setup form. Keep tokens out of chat and support requests. Once the status is Read access validated , the bound repository can sync merge requests, releases and existing pipeline evidence. The connection cannot run GitLab CI or modify a repository. If setup is bound to another repository, select that repository to manage the existing binding. Revoke in V19 removes the stored credential and stops V19 sync for that project. Manage the original token separately in GitLab. GitLab account sign-in and linking are separate from repository consent. If your sign-in page offers GitLab, using it identifies your account. It does not connect repositories, grant GitLab CI access or authorize actions in a workspace.",
    "source": "app/docs/integration-setup/page.tsx",
-   "sourceSha256": "1401baeda086cb14ee2987344a4929ec46a49ca37b236fd9a02971043a391f65"
+   "sourceSha256": "50dd20457048d51cf0982af37aa6cc530f1b51837f20b9be5eaac4dc5536468c"
   },
   {
    "href": "/docs/integration-setup#gitlab-status-recovery",
    "title": "GitLab setup status and recovery",
    "text": "If GitLab setup says V19 could not confirm the update , first check the current connection for the same repository. Use Refresh status when the connection panel is visible, or Refresh GitLab status if the setup status is unavailable. After saving, Awaiting validation means you can validate the pending project credential. Read access validated means the current repository binding has a valid read check. Revoked in V19 means V19 stopped using the stored credential. A refresh reads the current status without resending your update. If the status remains unavailable, wait for a fresh result before deciding whether to retry.",
    "source": "app/docs/integration-setup/page.tsx",
-   "sourceSha256": "1401baeda086cb14ee2987344a4929ec46a49ca37b236fd9a02971043a391f65"
+   "sourceSha256": "50dd20457048d51cf0982af37aa6cc530f1b51837f20b9be5eaac4dc5536468c"
   },
   {
    "href": "/docs/integration-setup#airflow",
    "title": "Apache Airflow",
    "text": "In the desktop app, a workspace administrator opens Batches → Connection and uses the secure Airflow connection form. Use the HTTPS base address of your Airflow 3 deployment and choose username and password or an existing bearer token. Enter credentials only in the connection form. Select Validate & connect and wait for V19 to confirm the connection. Choose a DAG to inspect available runs. If validation fails or status is unavailable, check the endpoint and credentials and refresh before relying on the evidence. A validated connection gives no automatic permission to start, retry or schedule a run. For Prefect, Dagster and Argo Workflows, see the read-only batch provider guide .",
    "source": "app/docs/integration-setup/page.tsx",
-   "sourceSha256": "1401baeda086cb14ee2987344a4929ec46a49ca37b236fd9a02971043a391f65"
+   "sourceSha256": "50dd20457048d51cf0982af37aa6cc530f1b51837f20b9be5eaac4dc5536468c"
   },
   {
    "href": "/docs/integration-setup#slack",
    "title": "Slack",
    "text": "Implementation review. Customer OAuth and message delivery are not release-verified. The settings below describe operator configuration. {`$ /api/integrations/slack/callback`} SLACK_CLIENT_ID= SLACK_CLIENT_SECRET= The current workflow requests channels:read and chat:write . It does not request direct messages, private-channel history, commands, or broad message history.",
    "source": "app/docs/integration-setup/page.tsx",
-   "sourceSha256": "1401baeda086cb14ee2987344a4929ec46a49ca37b236fd9a02971043a391f65"
+   "sourceSha256": "50dd20457048d51cf0982af37aa6cc530f1b51837f20b9be5eaac4dc5536468c"
   },
   {
    "href": "/docs/integration-setup#teams",
    "title": "Microsoft tenant / Teams",
    "text": "The current scope verifies tenant identity. Check your installed version and workspace state before starting consent. {`$ /api/integrations/teams/callback`} MICROSOFT_CLIENT_ID= MICROSOFT_CLIENT_SECRET= MICROSOFT_TENANT_ID= The authorization-code flow uses PKCE and currently requests openid , offline_access , and User.Read . This verifies tenant identity; it does not grant Teams messaging authority.",
    "source": "app/docs/integration-setup/page.tsx",
-   "sourceSha256": "1401baeda086cb14ee2987344a4929ec46a49ca37b236fd9a02971043a391f65"
+   "sourceSha256": "50dd20457048d51cf0982af37aa6cc530f1b51837f20b9be5eaac4dc5536468c"
   },
   {
    "href": "/docs/integration-setup#linear",
    "title": "Linear",
    "text": "Planned. There is no verified customer activation path. The settings below describe operator configuration. {`$ /api/integrations/linear/callback`} LINEAR_CLIENT_ID= LINEAR_CLIENT_SECRET= Consent requests read and issues:create . Mutating Agent actions remain separately approval-gated and auditable after the connection is active.",
    "source": "app/docs/integration-setup/page.tsx",
-   "sourceSha256": "1401baeda086cb14ee2987344a4929ec46a49ca37b236fd9a02971043a391f65"
+   "sourceSha256": "50dd20457048d51cf0982af37aa6cc530f1b51837f20b9be5eaac4dc5536468c"
   },
   {
    "href": "/docs/integration-setup#states",
    "title": "Understand connection states",
    "text": "Setup required: the service is missing an OAuth registration, trusted callback origin, or production secret. A workspace user cannot fix this in the desktop app. Awaiting validation: provider consent returned successfully, but V19 has not yet completed a live server-side check. Active / validated read-only: the scoped provider token or GitHub installation passed live validation. Needs attention / validation overdue: validation failed or is stale. Revalidate before relying on the connection for release evidence. Never paste a client secret into Agent chat or a repository file. If a secret was exposed, revoke it at the provider, rotate it in the secret manager, and review the V19 audit trail before reconnecting.",
    "source": "app/docs/integration-setup/page.tsx",
-   "sourceSha256": "1401baeda086cb14ee2987344a4929ec46a49ca37b236fd9a02971043a391f65"
+   "sourceSha256": "50dd20457048d51cf0982af37aa6cc530f1b51837f20b9be5eaac4dc5536468c"
   },
   {
    "href": "/docs/mcp-tools#enable",
@@ -1264,23 +1264,23 @@
   {
    "href": "/docs/usage-billing#overview",
    "title": "Overview",
-   "text": "Shows your plan, the AI allowance remaining, seats, counted deployments and gateway calls, plus AI usage for the current UTC month. AI cost is settled from the gateway's generation cost; calls still awaiting settlement are counted as pending, never as free. Credits increase only from payment records verified by Stripe. Automatic top-up. Owners and admins can choose Set up automatic top-up : save a card once, pick a pack, the balance that triggers a top-up and a required monthly maximum. V19 then buys that pack automatically when the balance falls below the trigger, never more than the monthly maximum, and you can switch it off at any time. If a bank asks for extra verification, V19 asks you to confirm instead of retrying. Switch credit. Each month a workspace runs 5 or more production services, V19 adds $500 of AI credit at the start of the next month, up to 5 times ($2,500). It is automatic: the workspace owner's verified email must be on a company domain (not personal mail), and a company domain earns it in one workspace only. Switch credit expires 12 months after it is added and is used before paid credit. Annual commitment. Companies can prepay for the year under Annual commitment : $5,000, $25,000 (plus $2,500 bonus credit) or $100,000 (plus $20,000 bonus credit). The full amount is credit for AI and production services and never expires while the account is active; bonus credit expires after 12 months. Buying a commitment means accepting the standard Terms for your comp",
+   "text": "Shows your prepaid balance, counted deployments and gateway calls, plus AI usage for the current UTC month. AI cost is settled from the gateway's generation cost; calls still awaiting settlement are counted as pending, never as free. Credits increase only from payment records verified by Stripe. Automatic top-up. Owners and admins can choose Set up automatic top-up : save a card once, pick a pack, the balance that triggers a top-up and a required monthly maximum. V19 then buys that pack automatically when the balance falls below the trigger, never more than the monthly maximum, and you can switch it off at any time. If a bank asks for extra verification, V19 asks you to confirm instead of retrying. Switch credit. Each month a workspace runs 5 or more production services, V19 adds $500 of AI credit at the start of the next month, up to 5 times ($2,500). It is automatic: the workspace owner's verified email must be on a company domain (not personal mail), and a company domain earns it in one workspace only. Switch credit expires 12 months after it is added and is used before paid credit. Annual commitment. Companies can prepay for the year under Annual commitment : $5,000, $25,000 (plus $2,500 bonus credit) or $100,000 (plus $20,000 bonus credit). The full amount is credit for AI and production services and never expires while the account is active; bonus credit expires after 12 months. Buying a commitment means accepting the standard Terms for your company with a checkbox; the",
    "source": "app/docs/usage-billing/page.tsx",
-   "sourceSha256": "17b2d73424a61eb8f0e0a60805c184f35bc803e9006b84f9032497a87bc355a7"
+   "sourceSha256": "d57a71256cc74caf79df45528170a3100ad1135271a022c93b5b359fa3e598a8"
   },
   {
    "href": "/docs/usage-billing#usage",
    "title": "Usage records",
    "text": "Every member can browse AI usage records for the last 12 months, 50 per page, filter by settled or pending, and export the current page. Times are in UTC.",
    "source": "app/docs/usage-billing/page.tsx",
-   "sourceSha256": "17b2d73424a61eb8f0e0a60805c184f35bc803e9006b84f9032497a87bc355a7"
+   "sourceSha256": "d57a71256cc74caf79df45528170a3100ad1135271a022c93b5b359fa3e598a8"
   },
   {
    "href": "/docs/usage-billing#invoices",
    "title": "Invoices and payment details",
    "text": "Owners and admins see invoices and can open the secure Stripe billing portal with Manage billing when billing is enabled for the workspace. Other members see who manages billing instead.",
    "source": "app/docs/usage-billing/page.tsx",
-   "sourceSha256": "17b2d73424a61eb8f0e0a60805c184f35bc803e9006b84f9032497a87bc355a7"
+   "sourceSha256": "d57a71256cc74caf79df45528170a3100ad1135271a022c93b5b359fa3e598a8"
   },
   {
    "href": "/docs/workspaces#choose",

@@ -15,6 +15,7 @@ import {
 import {
   selectDeliveriesForEvent,
   validateWebhookUrl,
+  checkWebhookDestination,
 } from "../selectDeliveriesForEvent";
 
 // ============================ event kinds ============================
@@ -303,5 +304,40 @@ describe("validateWebhookUrl", () => {
 
   it("allows private when explicitly opted in", () => {
     expect(validateWebhookUrl("https://10.0.0.5/hook", { allowPrivate: true }).ok).toBe(true);
+  });
+
+  it("blocks IPv6 literals, the whole loopback range and numeric forms", () => {
+    expect(validateWebhookUrl("https://[::1]/x").reason).toBe("localhost_blocked");
+    expect(validateWebhookUrl("https://[::ffff:127.0.0.1]/x").reason).toBe("localhost_blocked");
+    expect(validateWebhookUrl("https://[fd00::1]/x").reason).toBe("private_ip_blocked");
+    expect(validateWebhookUrl("https://[fe80::1]/x").reason).toBe("private_ip_blocked");
+    expect(validateWebhookUrl("https://127.0.0.2/x").reason).toBe("localhost_blocked");
+    expect(validateWebhookUrl("https://2130706433/x").reason).toBe("localhost_blocked");
+    expect(validateWebhookUrl("https://0.0.0.0/x").reason).toBe("localhost_blocked");
+    expect(validateWebhookUrl("https://169.254.169.254/x").reason).toBe("private_ip_blocked");
+    expect(validateWebhookUrl("https://100.64.0.1/x").reason).toBe("private_ip_blocked");
+    expect(validateWebhookUrl("https://app.localhost/x").reason).toBe("localhost_blocked");
+    expect(validateWebhookUrl("https://[2606:4700::1111]/x").ok).toBe(true);
+  });
+});
+
+describe("checkWebhookDestination", () => {
+  const resolvesTo = (...addresses: string[]) => async () => addresses.map((address) => ({ address }));
+
+  it("refuses a public name that resolves to a private or loopback address", async () => {
+    expect((await checkWebhookDestination("https://localtest.me/x", { lookup: resolvesTo("127.0.0.1") })).reason).toBe("localhost_blocked");
+    expect((await checkWebhookDestination("https://internal.acme.com/x", { lookup: resolvesTo("93.184.216.34", "10.1.2.3") })).reason).toBe("private_ip_blocked");
+  });
+
+  it("accepts a name whose every address is public", async () => {
+    expect((await checkWebhookDestination("https://hooks.acme.com/x", { lookup: resolvesTo("93.184.216.34") })).ok).toBe(true);
+  });
+
+  it("keeps the syntactic refusal and skips lookup for literals", async () => {
+    let looked = false;
+    const lookup = async () => { looked = true; return []; };
+    expect((await checkWebhookDestination("https://[::1]/x", { lookup })).reason).toBe("localhost_blocked");
+    expect((await checkWebhookDestination("https://8.8.8.8/x", { lookup })).ok).toBe(true);
+    expect(looked).toBe(false);
   });
 });

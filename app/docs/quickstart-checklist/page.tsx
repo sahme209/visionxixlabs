@@ -134,7 +134,7 @@ export default function QuickstartChecklistPage() {
                 <div className="grid sm:grid-cols-2 gap-3">
                     {[
                         { href: "/docs/security-model", icon: ShieldCheckIcon, title: "Security model", desc: "Access, storage, tenant boundaries, and revocation." },
-                        { href: "/docs/best-practices", icon: CpuChipIcon, title: "Best practices", desc: "Readiness, approval, validation, and operational safeguards." },
+                        { href: "/docs/governance-approvals", icon: CpuChipIcon, title: "Approvals and governance", desc: "Readiness, approval, validation, and operational safeguards." },
                         { href: "/docs/aws-setup", icon: CloudIcon, title: "AWS ECS setup", desc: "Configure the tenant workflow, OIDC role, and deployment target." },
                         { href: "/docs/desktop-install", icon: CommandLineIcon, title: "Desktop installation", desc: "Platform requirements, signing status, first launch, and updates." },
                     ].map((card) => {

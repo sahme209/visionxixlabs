@@ -8,6 +8,7 @@
  * A workspace's first import also starts 6 months without production service charges.
  */
 import { parse as parseYaml } from "yaml";
+import { SERVICE_PRICING } from "@/lib/billing/servicePricing";
 
 export type ImportSource = "harness" | "octopus" | "github_actions" | "gitlab_ci" | "jenkins";
 export const IMPORT_SOURCES: readonly ImportSource[] = ["harness", "octopus", "github_actions", "gitlab_ci", "jenkins"];
@@ -368,9 +369,14 @@ export function planImport(source: ImportSource, text: string): ImportPlan {
 export const planQualifiesForGrace = (plan: ImportPlan) =>
   (plan.source === "harness" || plan.source === "octopus") && plan.environments.length > 0 && plan.steps.some((s) => s.v19 !== "approval");
 
+/**
+ * The 6 free months count from the first qualifying import or from the day service charging
+ * starts, whichever is later, so an early import still gets 6 charge-free months.
+ */
 export function importGraceUntil(firstImportAt: Date | null | undefined): Date | null {
   if (!firstImportAt) return null;
-  const d = new Date(firstImportAt);
+  const chargingStarts = new Date(`${SERVICE_PRICING.chargingStarts}T00:00:00Z`);
+  const d = new Date(Math.max(firstImportAt.getTime(), chargingStarts.getTime()));
   d.setUTCMonth(d.getUTCMonth() + IMPORT_GRACE_MONTHS);
   return d;
 }

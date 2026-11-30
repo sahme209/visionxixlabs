@@ -11,6 +11,7 @@
  * creates the OrgMembership row after the invitee signs in.
  */
 
+import { publicUrl } from "@/lib/http/publicUrl";
 import { NextResponse } from "next/server";
 import { requireContext } from "@/lib/auth/currentContext";
 import { prisma } from "@/lib/db";
@@ -47,10 +48,10 @@ export async function POST(req: Request) {
   const correlationId = `team_invite_${Date.now().toString(36)}` as CorrelationId;
 
   if (!isValidEmail(email)) {
-    return NextResponse.redirect(new URL("/dashboard/team?error=invalid_email", req.url), 303);
+    return NextResponse.redirect(publicUrl("/dashboard/team?error=invalid_email", req), 303);
   }
   if (!role) {
-    return NextResponse.redirect(new URL("/dashboard/team?error=invalid_role", req.url), 303);
+    return NextResponse.redirect(publicUrl("/dashboard/team?error=invalid_role", req), 303);
   }
 
   // Permission check: caller must be owner or admin in this workspace.
@@ -72,12 +73,12 @@ export async function POST(req: Request) {
     canInvite = false;
   }
   if (!canInvite) {
-    return NextResponse.redirect(new URL("/dashboard/team?error=insufficient_permission", req.url), 303);
+    return NextResponse.redirect(publicUrl("/dashboard/team?error=insufficient_permission", req), 303);
   }
 
   // Governance M01: a new invitation adds privilege, so it waits while enrolled.
   if (!await workspaceUnenrolled(org)) {
-    return NextResponse.redirect(new URL("/dashboard/team?error=governance_enrolled_privilege_increase", req.url), 303);
+    return NextResponse.redirect(publicUrl("/dashboard/team?error=governance_enrolled_privilege_increase", req), 303);
   }
 
   let token: string;
@@ -86,7 +87,7 @@ export async function POST(req: Request) {
   } catch (err) {
     const msg = err instanceof Error ? err.message : "unknown";
     if (msg === "invite_link_secret_missing_or_too_short") {
-      return NextResponse.redirect(new URL("/dashboard/team?error=secret_misconfigured", req.url), 303);
+      return NextResponse.redirect(publicUrl("/dashboard/team?error=secret_misconfigured", req), 303);
     }
     throw err;
   }
@@ -105,11 +106,11 @@ export async function POST(req: Request) {
       detail: { action: "team_invite_minted", email, role },
     });
   } catch {
-    return NextResponse.redirect(new URL("/dashboard/team?error=audit_unconfirmed", req.url), 303);
+    return NextResponse.redirect(publicUrl("/dashboard/team?error=audit_unconfirmed", req), 303);
   }
 
   return NextResponse.redirect(
-    new URL(`/dashboard/team?notice=invite_sent&inviteUrl=${encodeURIComponent(inviteUrl)}`, req.url),
+    publicUrl(`/dashboard/team?notice=invite_sent&inviteUrl=${encodeURIComponent(inviteUrl)}`, req),
     303,
   );
 }
