@@ -88,10 +88,10 @@ describe("executable runbooks", () => {
   it("never starts a run whose runbook changed after approval, or whose workflow is gone", async () => {
     m.runFind.mockResolvedValue({ ...run, approvals: [{ userId: "a1", at: new Date().toISOString() }] });
     m.runbook.mockResolvedValue(row("two_admins", { version: 4 }));
-    expect(await decideRunbookRun({ organizationId: "o", userId: "a2", roles: ["owner"], runId: "run1", decision: "approve" })).toMatchObject({ ok: false, error: "runbook_changed_since_request" });
+    expect(await decideRunbookRun({ organizationId: "o", userId: "a2", roles: ["owner"], runId: "run1", decision: "approve" })).toMatchObject({ ok: true, data: { status: "dispatch_failed", error: "runbook_changed_since_request" } });
     m.runbook.mockResolvedValue(row());
     m.file.mockResolvedValueOnce("missing");
-    expect(await decideRunbookRun({ organizationId: "o", userId: "a2", roles: ["owner"], runId: "run1", decision: "approve" })).toMatchObject({ ok: false, error: "workflow_file_missing" });
+    expect(await decideRunbookRun({ organizationId: "o", userId: "a2", roles: ["owner"], runId: "run1", decision: "approve" })).toMatchObject({ ok: true, data: { status: "dispatch_failed", error: "workflow_file_missing" } });
     expect(m.dispatch).not.toHaveBeenCalled();
   });
 
@@ -110,7 +110,7 @@ describe("customer round 16: every gate again when the run starts", () => {
     m.runFind.mockResolvedValue(approvedRun);
     const t = Date.now();
     m.env.mockResolvedValue({ id: "e1", slug: "production-dr", changeWindowRuleJson: { freezes: [{ startUtc: new Date(t - 60_000).toISOString(), endUtc: new Date(t + 3_600_000).toISOString(), reason: "Incident" }] }, changeTicketRule: null, approverGroupId: null });
-    expect(await decideRunbookRun({ organizationId: "o", userId: "a2", roles: ["owner"], runId: "run1", decision: "approve" })).toMatchObject({ ok: false, error: "deployment_freeze_active" });
+    expect(await decideRunbookRun({ organizationId: "o", userId: "a2", roles: ["owner"], runId: "run1", decision: "approve" })).toMatchObject({ ok: true, data: { status: "dispatch_failed", error: "deployment_freeze_active" } });
     expect(m.dispatch).not.toHaveBeenCalled();
   });
   it("uses the environment's approver group and approval level", async () => {
@@ -131,4 +131,13 @@ describe("customer round 16: every gate again when the run starts", () => {
     expect(await start({ changeTicket: "CHG0012345" })).toMatchObject({ ok: true });
     expect(m.create.mock.calls[0][0]).toMatchObject({ data: { changeTicket: "CHG0012345" } });
   });
+});
+
+it("a step that needs admins can't be approved by an operator in the approver group", async () => {
+  m.runbook.mockResolvedValue(row("two_admins"));
+  m.runFind.mockResolvedValue({ ...run, approverGroupId: "cab" });
+  m.env.mockResolvedValue({ id: "e1", slug: "production-dr", changeWindowRuleJson: null, changeTicketRule: null, approverGroupId: "cab" });
+  m.group.mockResolvedValue({ memberUserIds: ["b1", "a1"] });
+  expect(await decideRunbookRun({ organizationId: "o", userId: "b1", roles: ["operator"], runId: "run1", decision: "approve" })).toMatchObject({ ok: false, error: "workspace_admin_required" });
+  expect(await decideRunbookRun({ organizationId: "o", userId: "a1", roles: ["admin"], runId: "run1", decision: "approve" })).toMatchObject({ ok: true });
 });

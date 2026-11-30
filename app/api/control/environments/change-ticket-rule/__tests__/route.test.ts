@@ -33,3 +33,11 @@ it("refuses unknown providers, members and a concurrent change", async () => {
   m.ctx.mockResolvedValue({ isAuthenticated: true, organizationId: "o", userId: "m1", roles: ["member"] });
   expect((await put({ environmentId: "e1", rule: { provider: "jira" } })).status).toBe(403);
 });
+
+it("admins can tighten a rule but not loosen or switch it", async () => {
+  m.env.mockResolvedValue({ id: "e1", name: "Production", changeTicketRule: { provider: "servicenow", verify: "servicenow" }, updatedAt: new Date() });
+  expect((await put({ environmentId: "e1", rule: { provider: "servicenow" } })).status).toBe(403);
+  expect((await put({ environmentId: "e1", rule: { provider: "jira" } })).status).toBe(403);
+  m.env.mockResolvedValue({ id: "e1", name: "Production", changeTicketRule: { provider: "servicenow" }, updatedAt: new Date() });
+  expect((await put({ environmentId: "e1", rule: { provider: "servicenow", verify: "servicenow" } })).status).toBe(200);
+});

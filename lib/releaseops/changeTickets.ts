@@ -31,6 +31,20 @@ const KEY: Record<ChangeProvider, RegExp> = {
   servicenow: /^CHG\d{5,12}$/,
 };
 
+/**
+ * True when `after` is at least as strict as `before`: adding a rule, or adding ServiceNow
+ * verification, a project prefix or one-deployment-per-ticket to the same provider. Anything else
+ * (removing, switching provider, dropping verification or a prefix, making tickets reusable) weakens it.
+ */
+export function ticketRuleTightens(before: ChangeTicketRule | null, after: ChangeTicketRule | null): boolean {
+  if (!before) return true;
+  if (!after || after.provider !== before.provider) return false;
+  if (before.verify && !after.verify) return false;
+  if (before.keyPattern && after.keyPattern !== before.keyPattern) return false;
+  if (!before.reusable && after.reusable) return false;
+  return true;
+}
+
 export function isChangeProvider(v: unknown): v is ChangeProvider {
   return typeof v === "string" && (CHANGE_PROVIDERS as readonly string[]).includes(v);
 }

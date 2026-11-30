@@ -50,5 +50,8 @@ export async function verifyOrganizationAudit(organizationId: string) {
     // Tampering evidence must reach people outside Axiom too. Best-effort.
     try { await dispatchWebhookEvent({ organizationId, eventKind: "audit.integrity_failed", data: { failedSeals: result.verdicts.filter((v) => v.status !== "intact").slice(0, 20), sealCount: seals.length }, fireImmediately: true }); } catch { /* best-effort */ }
   }
-  return { ...result, sealCount: seals.length, checkedAt: new Date().toISOString() };
+  // Seals prove only what they cover. Say plainly how many events are not sealed yet.
+  const lastSealedTo = seals.at(-1)?.toCreatedAt ?? GENESIS_FROM;
+  const unsealedCount = await prisma.auditEvent.count({ where: { organizationId, createdAt: { gt: lastSealedTo } } });
+  return { ...result, sealCount: seals.length, unsealedCount, allSealed: unsealedCount === 0, sealedThrough: seals.length ? lastSealedTo.toISOString() : null, checkedAt: new Date().toISOString() };
 }

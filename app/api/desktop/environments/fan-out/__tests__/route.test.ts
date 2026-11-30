@@ -3,7 +3,8 @@ import { beforeEach, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 const m = vi.hoisted(() => ({ session: vi.fn(), envs: vi.fn(), execs: vi.fn() }));
 vi.mock("@/lib/desktop/resolveRequestDesktopSession", () => ({ resolveRequestDesktopSession: m.session }));
-vi.mock("@/lib/db", () => ({ prisma: { environment: { findMany: m.envs }, deploymentExecution: { findMany: m.execs } } }));
+vi.mock("@/lib/db", () => ({ prisma: { environment: { findMany: m.envs }, deploymentExecution: { findMany: m.execs }, tenant: { findMany: async () => [{ slug: "retired" }] } } }));
+vi.mock("server-only", () => ({}));
 import { GET } from "../route";
 
 const C = "a".repeat(40);
@@ -27,4 +28,10 @@ it("validates input and needs a desktop session", async () => {
   expect((await get(`selector=tenant&repositoryFullName=acme/ehr&commit=${C}`)).status).toBe(400);
   m.session.mockResolvedValueOnce(null);
   expect((await get(`selector=tenant:*&repositoryFullName=acme/ehr&commit=${C}`)).status).toBe(401);
+});
+
+it("leaves archived tenants out of the rollout", async () => {
+  m.envs.mockResolvedValue([{ id: "c", name: "Canary", tier: "prod", tags: ["tenant:internal", "ring:0"] }, { id: "r", name: "Retired", tier: "prod", tags: ["tenant:retired", "ring:0"] }]);
+  const body = await (await get(`selector=tenant:*&repositoryFullName=acme/ehr&commit=${C}`)).json();
+  expect(body.data.matched).toBe(1);
 });

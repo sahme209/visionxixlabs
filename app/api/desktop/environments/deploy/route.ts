@@ -34,6 +34,7 @@ import { dispatchWebhookEvent } from "@/lib/webhooks/dispatchWebhookEvent";
 import { bypassAgreement, findUsableApproval, markApprovalUsed, releaseApprovalClaim, requiredApprovalsFor } from "@/lib/releaseops/deployApprovals";
 import { buildOnceDigestFor } from "@/lib/releaseops/buildOnceDigest";
 import { changeTicketGate } from "@/lib/releaseops/changeTicketStore";
+import { archivedTenantOf } from "@/lib/releaseops/archivedTenant";
 
 /** Refuse a deployment at a release gate and tell subscribed endpoints (best-effort; never changes the refusal). */
 async function gateRefusal(organizationId: string, environmentId: string, repositoryFullName: string, body: { error: string } & Record<string, unknown>, status: number, actorUserId?: string): Promise<NextResponse> {
@@ -117,6 +118,10 @@ export async function POST(request: NextRequest): Promise<Response> {
   if (!environment || environment.organizationId !== organizationId) {
     return NextResponse.json({ ok: false, error: "environment_not_found" }, { status: 404 });
   }
+  // A retired (archived) tenant's environments take no new deployments, not even an emergency bypass.
+  const archived = await archivedTenantOf(organizationId, environment.tags).catch(() => undefined);
+  if (archived === undefined) return NextResponse.json({ ok: false, error: "tenants_unavailable" }, { status: 503 });
+  if (archived) return NextResponse.json({ ok: false, error: "tenant_archived", tenant: archived }, { status: 409 });
   if (emergencyBypass) {
     if (environment.tier !== "prod") {
       return NextResponse.json({ ok: false, error: "production_bypass_only" }, { status: 400 });

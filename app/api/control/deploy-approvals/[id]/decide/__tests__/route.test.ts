@@ -7,12 +7,12 @@ vi.mock("@/lib/auth/requestOrigin", () => ({ isSameOriginRequest: () => true }))
 vi.mock("@/lib/releaseops/auditEventResponder", () => ({ appendAuditEvent: m.audit }));
 vi.mock("server-only", () => ({}));
 vi.mock("@/lib/db", () => {
-  const tx = { $executeRaw: async () => 0, deployApprovalRequest: { findFirst: m.row, update: m.update }, environment: { findFirst: m.env }, approverGroup: { findFirst: m.group } };
+  const tx = { $executeRaw: async () => 0, deployApprovalRequest: { findFirst: m.row, update: m.update }, environment: { findFirst: m.env }, approverGroup: { findFirst: m.group }, user: { findUnique: async (a: { where: { id: string } }) => ({ email: `${a.where.id}@pharma.test`, name: null }) } };
   return { prisma: { $transaction: async (fn: (t: typeof tx) => Promise<unknown>) => fn(tx) } };
 });
 import { POST } from "../route";
 
-const decide = (decision = "approve") => POST(new NextRequest("http://localhost/api/control/deploy-approvals/r1/decide", { method: "POST", body: JSON.stringify({ decision }) }), { params: Promise.resolve({ id: "r1" }) });
+const decide = (decision = "approve") => POST(new NextRequest("http://localhost/api/control/deploy-approvals/r1/decide", { method: "POST", body: JSON.stringify({ decision, note: "Reviewed the change record" }) }), { params: Promise.resolve({ id: "r1" }) });
 const pending = { id: "r1", organizationId: "o", environmentId: "e", repositoryFullName: "acme/app", commitSha: "c".repeat(40), status: "pending", requestedBy: "dev", requiredApprovals: 2, approvals: [], expiresAt: new Date(Date.now() + 3_600_000), approverGroupId: "cab" };
 beforeEach(() => {
   vi.clearAllMocks();
@@ -52,5 +52,14 @@ it("keeps each approver's note with their approval", async () => {
   m.row.mockResolvedValue({ ...pending, approvals: [{ userId: "b1", at: "2026-12-01T10:00:00Z", note: "CAB London" }] });
   await POST(new NextRequest("http://localhost/api/control/deploy-approvals/r1/decide", { method: "POST", body: JSON.stringify({ decision: "approve", note: "CAB NY" }) }), { params: Promise.resolve({ id: "r1" }) });
   const data = (m.update.mock.calls.at(-1) as unknown as [{ data: { approvals: Array<{ userId: string; note?: string }> } }])[0].data;
-  expect(data.approvals).toEqual([expect.objectContaining({ userId: "b1", note: "CAB London" }), expect.objectContaining({ userId: "b2", note: "CAB NY" })]);
+  expect(data.approvals).toEqual([expect.objectContaining({ userId: "b1", note: "CAB London" }), expect.objectContaining({ userId: "b2", note: "CAB NY", email: "b2@pharma.test" })]);
+});
+
+it("an approval needs a reason, like a signature; a rejection doesn't", async () => {
+  m.ctx.mockResolvedValue({ isAuthenticated: true, organizationId: "o", userId: "b1", roles: ["member"] });
+  const res = await POST(new NextRequest("http://localhost/api/control/deploy-approvals/r1/decide", { method: "POST", body: JSON.stringify({ decision: "approve" }) }), { params: Promise.resolve({ id: "r1" }) });
+  expect(res.status).toBe(400);
+  expect(await res.json()).toMatchObject({ error: "approval_reason_required" });
+  const rej = await POST(new NextRequest("http://localhost/api/control/deploy-approvals/r1/decide", { method: "POST", body: JSON.stringify({ decision: "reject" }) }), { params: Promise.resolve({ id: "r1" }) });
+  expect(rej.status).toBe(200);
 });

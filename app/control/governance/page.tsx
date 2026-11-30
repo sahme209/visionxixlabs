@@ -83,7 +83,7 @@ export default async function GovernancePage() {
                   <p className="mt-1 text-xs text-zinc-400">&ldquo;{a.reason}&rdquo; · {Array.isArray(a.approvals) ? a.approvals.length : 0} of {a.requiredApprovals} approvals · asked {a.createdAt.toISOString().slice(0, 16).replace("T", " ")} UTC</p>
                 </div>
                 {(a.approverGroupId ? groupById(a.approverGroupId)?.memberUserIds.includes(userId) : canManage)
-                  ? <DeployApprovalButtons id={a.id} isRequester={a.requestedBy === userId} />
+                  ? <DeployApprovalButtons id={a.id} isRequester={a.requestedBy === userId} kind={a.kind} />
                   : <span className="text-xs text-zinc-500">{a.approverGroupId ? `Members of ${groupById(a.approverGroupId)?.name ?? "the approver group"} decide.` : "Owners and admins decide."}</span>}
               </div>
             ))}

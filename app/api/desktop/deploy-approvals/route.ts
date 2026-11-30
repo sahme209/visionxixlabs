@@ -11,8 +11,10 @@ import { APPROVAL_VALID_HOURS, BYPASS_VALID_MINUTES, COMMIT_SHA, approverGroupFo
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
-const view = (r: { id: string; environmentId: string; repositoryFullName: string; commitSha: string; status: string; requiredApprovals: number; approvals: unknown; createdAt: Date; expiresAt: Date }) => ({
+const view = (r: { id: string; environmentId: string; repositoryFullName: string; commitSha: string; status: string; requiredApprovals: number; approvals: unknown; createdAt: Date; expiresAt: Date; kind?: string; reason?: string; requestedBy?: string }) => ({
   id: r.id, environmentId: r.environmentId, repositoryFullName: r.repositoryFullName, commitSha: r.commitSha, status: r.status,
+  // An approver must see what they are agreeing to: an emergency bypass, and the requester's reason.
+  kind: r.kind ?? "deploy", reason: r.reason ?? "", requestedBy: r.requestedBy ?? "",
   requiredApprovals: r.requiredApprovals, approvals: Array.isArray(r.approvals) ? r.approvals.length : 0, createdAt: r.createdAt.toISOString(), expiresAt: r.expiresAt.toISOString(),
 });
 

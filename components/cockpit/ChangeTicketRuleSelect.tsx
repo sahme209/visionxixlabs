@@ -6,7 +6,7 @@ import { useState } from "react";
 const LABEL: Record<string, string> = { "": "No change ticket", jira: "Approved Jira ticket", servicenow: "Approved ServiceNow change", "servicenow-verified": "ServiceNow change, checked in ServiceNow" };
 const RULE: Record<string, object | null> = { "": null, jira: { provider: "jira" }, servicenow: { provider: "servicenow" }, "servicenow-verified": { provider: "servicenow", verify: "servicenow" } };
 const ERRORS: Record<string, string> = {
-  workspace_owner_required_to_remove: "Only an owner can stop requiring a change ticket.",
+  workspace_owner_required_to_remove: "Only an owner can loosen, switch or remove a change-ticket rule.",
   workspace_admin_required: "Only owners and admins can change this.",
   environment_changed: "Someone changed this environment. Refresh the page.",
 };
@@ -31,7 +31,7 @@ export function ChangeTicketRuleSelect(props: { environmentId: string; environme
       <label className="text-[11px] text-zinc-400">
         <span className="sr-only">Change ticket required for {props.environmentName}</span>
         <select value={provider} onChange={(e) => void change(e.target.value)} className="rounded-md border border-white/10 bg-black/30 px-2 py-1 text-xs text-zinc-100">
-          {Object.entries(LABEL).map(([value, label]) => <option key={value} value={value} disabled={!props.isOwner && value === "" && !!props.provider}>{label}</option>)}
+          {Object.entries(LABEL).map(([value, label]) => <option key={value} value={value} disabled={!props.isOwner && !!props.provider && value !== props.provider && !(props.provider === "servicenow" && value === "servicenow-verified")}>{label}</option>)}
         </select>
       </label>
       {error && <span role="alert" className="text-[11px] text-red-300">{error}</span>}

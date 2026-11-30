@@ -37,13 +37,13 @@ export function RunbookLibrary() {
   const [loadError, setLoadError] = useState(false);
   const [draft, setDraft] = useState<Draft | null>(null);
   const [status, setStatus] = useState<{ kind: "busy" } | { kind: "error"; message: string; issues?: string[] } | { kind: "saved"; key: string } | null>(null);
-  const [runs, setRuns] = useState<{ runs: Run[]; userId: string; canDecide: boolean } | null>(null);
+  const [runs, setRuns] = useState<{ runs: Run[]; userId: string; canDecide: boolean; canRun?: boolean } | null>(null);
   const [runForm, setRunForm] = useState<{ key: string; environment: string; reason: string; changeTicket?: string } | null>(null);
   const [runMessage, setRunMessage] = useState<string>();
   const loadRuns = useCallback(async () => {
     try {
       const res = await fetch("/api/control/runbooks/runs", { cache: "no-store" });
-      const body = await res.json().catch(() => null) as { ok?: boolean; data?: { runs: Run[]; userId: string; canDecide: boolean } } | null;
+      const body = await res.json().catch(() => null) as { ok?: boolean; data?: { runs: Run[]; userId: string; canDecide: boolean; canRun?: boolean } } | null;
       if (body?.ok && Array.isArray(body.data?.runs)) setRuns(body.data!);
     } catch { /* the list stays as it was */ }
   }, []);
@@ -57,8 +57,8 @@ export function RunbookLibrary() {
   }
   async function decideRun(id: string, decision: "approve" | "reject") {
     const res = await fetch(`/api/control/runbooks/runs/${encodeURIComponent(id)}/decide`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ decision }) }).catch(() => null);
-    const body = res ? await res.json().catch(() => null) as { ok?: boolean; error?: string } | null : null;
-    setRunMessage(res?.ok && body?.ok ? undefined : RUN_ERRORS[body?.error ?? ""] ?? "The decision could not be saved. Try again.");
+    const body = res ? await res.json().catch(() => null) as { ok?: boolean; error?: string; data?: { status?: string; error?: string } } | null : null;
+    setRunMessage(res?.ok && body?.ok ? (body.data?.status === "dispatch_failed" ? `Your decision was recorded, but the run couldn't start: ${RUN_ERRORS[body.data.error ?? ""] ?? body.data.error ?? "unknown reason"}.` : undefined) : RUN_ERRORS[body?.error ?? ""] ?? "The decision could not be saved. Try again.");
     await loadRuns();
   }
   async function refreshRun(id: string) {
@@ -156,7 +156,7 @@ export function RunbookLibrary() {
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div><p className="text-sm text-zinc-100">{r.title}{!r.enabled && <span className="ml-2 text-xs text-zinc-500">disabled</span>}</p><p className="font-mono text-[11px] text-zinc-500">{r.key} · version {r.version} · {TRIGGER_LABEL[r.trigger as RunbookTrigger] ?? r.trigger}</p></div>
                 <div className="flex items-center gap-3 text-xs"><span className="text-zinc-400">{r.steps.length} steps · {a.gated ? `${a.gated} need${a.gated === 1 ? "s" : ""} approval` : "no approvals"}</span>
-                  {r.execution && r.enabled && <button type="button" onClick={() => { setRunForm({ key: r.key, environment: r.execution!.environments[0] ?? "", reason: "" }); setRunMessage(undefined); }} className="rounded-full border border-white/10 px-3 py-1 text-zinc-200">Run</button>}
+                  {r.execution && r.enabled && runs?.canRun && <button type="button" onClick={() => { setRunForm({ key: r.key, environment: r.execution!.environments[0] ?? "", reason: "" }); setRunMessage(undefined); }} className="rounded-full border border-white/10 px-3 py-1 text-zinc-200">Run</button>}
                   {data.canEdit && !draft && <button type="button" onClick={() => { setDraft({ key: r.key, title: r.title, trigger: r.trigger, enabled: r.enabled, steps: r.steps.map((s) => ({ ...s })), ...(r.execution ? { execution: { ...r.execution, environments: [...r.execution.environments] } } : {}), expectedVersion: r.version }); setStatus(null); }} className="rounded-full border border-white/10 px-3 py-1 text-zinc-200">Edit</button>}</div>
               </div>
               {r.execution && <p className="mt-2 font-mono text-[11px] text-zinc-500">runs {r.execution.repository}/.github/workflows/{r.execution.workflowFile}@{r.execution.ref} in {r.execution.environments.join(", ")}</p>}
@@ -187,7 +187,7 @@ export function RunbookLibrary() {
               <span className="flex items-center gap-2">
                 {run.workflowUrl && <a href={run.workflowUrl} target="_blank" rel="noreferrer" className="text-zinc-300 underline underline-offset-2">Workflow run</a>}
                 {run.workflowUrl && run.status !== "completed" && <button type="button" onClick={() => void refreshRun(run.id)} className="rounded-full border border-white/10 px-2.5 py-1 text-zinc-200">Refresh</button>}
-                {run.status === "awaiting_approval" && run.requestedBy !== runs.userId && <>
+                {run.status === "awaiting_approval" && runs.canDecide && run.requestedBy !== runs.userId && <>
                   <button type="button" onClick={() => void decideRun(run.id, "approve")} className="rounded-full bg-zinc-100 px-2.5 py-1 text-zinc-950">Approve</button>
                   <button type="button" onClick={() => void decideRun(run.id, "reject")} className="rounded-full border border-white/12 px-2.5 py-1 text-zinc-200">Reject</button>
                 </>}

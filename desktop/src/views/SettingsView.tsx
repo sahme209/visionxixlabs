@@ -1408,8 +1408,9 @@ function EnvironmentsSection({ identity }: { identity: VerifiedDesktopIdentity }
 
 /** Deploy approvals other people asked for that this owner or admin can decide, right here. */
 export function DeployApprovalsInbox({ environments }: { environments: EnvironmentListItem[] }) {
-  const [requests, setRequests] = useState<Array<{ id: string; environmentId: string; repositoryFullName: string; commitSha: string; requiredApprovals: number; approvals: number; expiresAt: string }>>([]);
+  const [requests, setRequests] = useState<Array<{ id: string; environmentId: string; repositoryFullName: string; commitSha: string; requiredApprovals: number; approvals: number; expiresAt: string; kind?: string; reason?: string }>>([]);
   const [busy, setBusy] = useState<string | null>(null);
+  const [notes, setNotes] = useState<Record<string, string>>({});
   const [message, setMessage] = useState<string | null>(null);
   const load = useCallback(() => { void desktopClient.listDeployApprovalsToDecide().then((r) => { if (r.ok) setRequests(r.data.requests); }, () => undefined); }, []);
   useEffect(() => { load(); }, [load]);
@@ -1417,8 +1418,9 @@ export function DeployApprovalsInbox({ environments }: { environments: Environme
   async function decide(id: string, decision: "approve" | "reject") {
     setBusy(id); setMessage(null);
     try {
-      const r = await desktopClient.decideDeployApproval(id, decision);
-      setMessage(r.ok ? (decision === "approve" ? (r.data.status === "approved" ? "Approved. The requester can deploy now." : `Approved (${r.data.approvals} of ${r.data.requiredApprovals}).`) : "Rejected.") : humanError(r.error, "The decision couldn't be saved."));
+      const r = await desktopClient.decideDeployApproval(id, decision, notes[id]?.trim() || undefined);
+      const bypass = requests.find((q) => q.id === id)?.kind === "bypass";
+      setMessage(r.ok ? (decision === "approve" ? (r.data.status === "approved" ? (bypass ? "Agreed. The requester can make this one emergency deployment within the hour." : "Approved. The requester can deploy now.") : `Approved (${r.data.approvals} of ${r.data.requiredApprovals}).`) : "Rejected.") : humanError(r.error, "The decision couldn't be saved."));
       load();
     } finally { setBusy(null); }
   }
@@ -1426,10 +1428,11 @@ export function DeployApprovalsInbox({ environments }: { environments: Environme
     <Group label="Deploy approvals waiting for you">
       {requests.map((q) => (
         <ActionRow key={q.id}
-          title={`${q.repositoryFullName} @ ${q.commitSha.slice(0, 12)} → ${environments.find((e) => e.id === q.environmentId)?.name ?? "environment"}`}
-          detail={`${q.approvals} of ${q.requiredApprovals} approval${q.requiredApprovals === 1 ? "" : "s"} · expires ${new Date(q.expiresAt).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })}`}
+          title={`${q.kind === "bypass" ? "Emergency bypass: " : ""}${q.repositoryFullName} @ ${q.commitSha.slice(0, 12)} → ${environments.find((e) => e.id === q.environmentId)?.name ?? "environment"}`}
+          detail={`${q.kind === "bypass" ? "Skips policy, checks, rings, windows and change tickets. " : ""}${q.reason ? `"${q.reason}" · ` : ""}${q.approvals} of ${q.requiredApprovals} approval${q.requiredApprovals === 1 ? "" : "s"} · expires ${new Date(q.expiresAt).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })}`}
           action={<span className="flex gap-2">
-            <button data-help-id="settings.workspace.deploy-approval-approve" type="button" disabled={busy !== null} onClick={() => void decide(q.id, "approve")} className="rounded-md border border-emerald-500/30 px-2.5 py-1 text-[11px] text-emerald-200 hover:bg-emerald-500/10 disabled:opacity-50">Approve</button>
+            <input aria-label="Reason for your decision" value={notes[q.id] ?? ""} onChange={(e) => setNotes({ ...notes, [q.id]: e.target.value })} placeholder="Why" className="w-36 rounded-md border border-white/10 bg-black/30 px-2 py-1 text-[11px] text-zinc-100" />
+            <button data-help-id="settings.workspace.deploy-approval-approve" type="button" disabled={busy !== null || (notes[q.id] ?? "").trim().length < 3} onClick={() => void decide(q.id, "approve")} className="rounded-md border border-emerald-500/30 px-2.5 py-1 text-[11px] text-emerald-200 hover:bg-emerald-500/10 disabled:opacity-50">{q.kind === "bypass" ? "Agree to bypass" : "Approve"}</button>
             <button data-help-id="settings.workspace.deploy-approval-reject" type="button" disabled={busy !== null} onClick={() => void decide(q.id, "reject")} className="rounded-md border border-white/10 px-2.5 py-1 text-[11px] text-zinc-300 hover:bg-white/6 disabled:opacity-50">Reject</button>
           </span>} />
       ))}
