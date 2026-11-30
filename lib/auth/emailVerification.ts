@@ -1,6 +1,6 @@
 import { createHash, randomBytes } from "crypto";
 import { Resend } from "resend";
-import { verificationDesktopCallback } from "./verificationCallback";
+import { verificationCallback } from "./verificationCallback";
 
 const TTL_MS = 24 * 60 * 60 * 1000;
 
@@ -17,7 +17,7 @@ export function emailVerificationUrl(token: string, callbackUrl?: string | null)
   const baseUrl = (process.env.NEXT_PUBLIC_BASE_URL || "https://visionxixlabs.com").replace(/\/$/, "");
   const url = new URL(`${baseUrl}/api/auth/verify-email`);
   url.searchParams.set("token", token);
-  const callback = verificationDesktopCallback(callbackUrl);
+  const callback = verificationCallback(callbackUrl);
   if (callback) url.searchParams.set("callbackUrl", callback);
   return url.toString();
 }

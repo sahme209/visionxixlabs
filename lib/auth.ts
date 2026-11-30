@@ -406,6 +406,8 @@ export const authOptions: NextAuthOptions = {
         token.sub = identity.id;
         token.email = identity.email;
         token.identityVersion = 1;
+        // When this sign-in happened; workspace session policies measure from here.
+        token.authAt = Math.floor(Date.now() / 1000);
       }
       if (token.identityVersion !== 1 || typeof token.id !== "string" || !token.id) throw new Error("canonical_identity_required");
       return token;
@@ -413,6 +415,7 @@ export const authOptions: NextAuthOptions = {
     session({ session, token }) {
       if (token.identityVersion !== 1 || typeof token.id !== "string" || !token.id) throw new Error("canonical_identity_required");
       if (session.user) (session.user as { id?: string }).id = token.id;
+      if (typeof token.authAt === "number") (session as { authAt?: number }).authAt = token.authAt;
       return session;
     },
   },

@@ -122,4 +122,17 @@ describe("desktop-initiated signup", () => {
     expect(response.status).toBe(429);
     expect(mocks.findPairing).not.toHaveBeenCalled();
   });
+
+  it("lets an invitation create an account for the invited email only, with no desktop request", async () => {
+    vi.stubEnv("INVITE_LINK_SECRET", "x".repeat(48));
+    const { createInviteToken } = await import("@/lib/workforce/domains/inviteLinks");
+    const token = createInviteToken("org-1", "new.user@example.test", "operator", "admin-1");
+    const { POST } = await import("../../app/api/auth/signup/route");
+    const wrong = await POST(request({ ...validBody, desktopChallenge: undefined, inviteToken: token, email: "someone@example.test" }));
+    expect(wrong.status).toBe(400);
+    const ok = await POST(request({ ...validBody, desktopChallenge: undefined, inviteToken: token }));
+    expect(ok.status).toBe(200);
+    expect(mocks.findPairing).not.toHaveBeenCalled();
+    expect(mocks.sendVerificationEmail).toHaveBeenCalledWith(expect.objectContaining({ callbackUrl: `/accept-invite/${token}` }));
+  });
 });

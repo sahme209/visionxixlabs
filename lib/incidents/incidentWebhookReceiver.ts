@@ -60,6 +60,15 @@ export async function receiveIncidentWebhook(input: ReceiveIncidentInput): Promi
   if (input.provider !== provider || (input.tenantHeader !== null && input.tenantHeader !== tenantId)) {
     return { ok: false, status: 401, enqueued: 0, reason: "invalid_source", records: [] };
   }
+  return receiveSignedIncident({ tenantId, provider: input.provider, secret, rawBody: input.rawBody, signatureHeader: input.signatureHeader });
+}
+
+/**
+ * Verify, parse and store one incident delivery for a known workspace and signing secret. Used by
+ * the server-wide receiver above and by each workspace's own incident webhook endpoint.
+ */
+export async function receiveSignedIncident(input: { tenantId: string; provider: IncidentReceiverProvider; secret: string; rawBody: string; signatureHeader: string | null }): Promise<ReceiveIncidentResult> {
+  const { tenantId, secret, provider } = input;
   if (!input.signatureHeader) {
     return { ok: false, status: 401, enqueued: 0, reason: "missing_signature", records: [] };
   }
@@ -140,8 +149,32 @@ interface PdMessage {
   messages?: PdMessage[];
 }
 
+/** PagerDuty V3 webhooks: { event: { event_type: "incident.triggered", resource_type, data: {...} } }. */
+interface PdV3Event {
+  event?: {
+    event_type?: string;
+    resource_type?: string;
+    data?: {
+      id?: string; number?: number; title?: string; urgency?: string; status?: string; created_at?: string;
+      service?: { summary?: string }; html_url?: string; priority?: { summary?: string } | null;
+      assignees?: { summary?: string }[];
+    };
+  };
+}
+
 function normalisePagerDuty(body: unknown): IncidentRecord[] {
   if (!body || typeof body !== "object") return [];
+  const v3 = (body as PdV3Event).event;
+  if (v3 && typeof v3 === "object" && v3.data && (v3.resource_type === undefined || v3.resource_type === "incident") && (v3.event_type ?? "").startsWith("incident.")) {
+    const d = v3.data;
+    // A PagerDuty priority named P1 (or SEV1) is the strongest signal; otherwise use urgency.
+    const priority = (d.priority?.summary ?? "").toUpperCase();
+    const severity: IncidentSeverity = /^(P1|SEV-?1)$/.test(priority) ? "p1" : /^(P2|SEV-?2)$/.test(priority) ? "p2" : mapPdUrgency(d.urgency);
+    return [mapPagerDuty({
+      event: v3.event_type,
+      incident: { id: d.id, incident_number: d.number, title: d.title, urgency: severity === "p1" ? "high" : d.urgency, status: d.status, created_at: d.created_at, service: d.service, html_url: d.html_url, assignments: d.assignees?.map((a) => ({ assignee: a })) },
+    })];
+  }
   const msg = body as PdMessage;
   const messages = msg.messages ?? (msg.incident ? [msg] : []);
   return messages

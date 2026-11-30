@@ -5,13 +5,13 @@
  * then either:
  *   · If invitee is signed in with the matching email: creates the
  *     OrgMembership row and redirects to the workspace dashboard.
- *   · If signed out: redirects to /auth/signin with callback set
+ *   · If signed out: offers sign-in, or creating an account for the invited email
  *     to come back here.
  *   · If signed in with a different email: shows a friendly error
  *     asking them to sign in with the invited email.
  */
 
-import { redirect } from "next/navigation";
+import { InviteSignup } from "./InviteSignup";
 import Link from "next/link";
 import { ShieldCheckIcon, ExclamationTriangleIcon } from "@heroicons/react/24/outline";
 import { currentContext } from "@/lib/auth/currentContext";
@@ -72,7 +72,8 @@ export default async function AcceptInvitePage({
 
   // Not signed in? Send them through auth and bring them back here.
   if (!ctx.isAuthenticated || !ctx.email) {
-    redirect(`/auth/signin?callbackUrl=${encodeURIComponent(`/accept-invite/${token}`)}`);
+    // Let a new teammate create an account for the invited email right here (no desktop app needed).
+    return <InviteSignup token={token} email={email} role={ROLE_LABEL[role as InviteRole]?.label ?? role} workspaceLabel="your team's V19 workspace" />;
   }
 
   // Signed in as a different email? Friendly explanation.

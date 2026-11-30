@@ -1,4 +1,5 @@
-import { verificationDesktopCallback } from "@/lib/auth/verificationCallback";
+import { verificationCallback } from "@/lib/auth/verificationCallback";
+import { publicUrl } from "@/lib/http/publicUrl";
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 import { hashEmailVerificationToken } from "@/lib/auth/emailVerification";
@@ -10,8 +11,8 @@ function invalidVerification(request: NextRequest, message: string) {
   );
   if (!acceptsHtml) return new NextResponse(message, { status: 400, headers });
 
-  const destination = new URL("/auth/signin?error=VerificationLinkInvalid", request.url);
-  const callback = verificationDesktopCallback(request.nextUrl.searchParams.get("callbackUrl"));
+  const destination = publicUrl("/auth/signin?error=VerificationLinkInvalid", request);
+  const callback = verificationCallback(request.nextUrl.searchParams.get("callbackUrl"));
   if (callback) destination.searchParams.set("callbackUrl", callback);
   return NextResponse.redirect(destination, { status: 303, headers });
 }
@@ -37,8 +38,8 @@ export async function GET(request: NextRequest) {
       return true;
     });
     if (!verified) return invalidVerification(request, "This verification link is invalid, expired, or has already been used.");
-    const destination = new URL("/auth/signin?verified=1", request.url);
-    const callback = verificationDesktopCallback(request.nextUrl.searchParams.get("callbackUrl"));
+    const destination = publicUrl("/auth/signin?verified=1", request);
+    const callback = verificationCallback(request.nextUrl.searchParams.get("callbackUrl"));
     if (callback) destination.searchParams.set("callbackUrl", callback);
     return NextResponse.redirect(destination);
   } catch {
