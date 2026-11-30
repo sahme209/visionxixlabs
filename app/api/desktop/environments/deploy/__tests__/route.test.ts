@@ -32,6 +32,9 @@ const mocks = vi.hoisted(() => ({
   updateExecution: vi.fn(async () => ({ count: 1 })),
   verifyWorkflow: vi.fn(async (..._a: unknown[]): Promise<unknown> => ({ ok: true })),
   ticket: vi.fn(async (): Promise<unknown> => null),
+  members: vi.fn(async (): Promise<unknown[]> => [{ userId: "user-1", role: "owner" }]),
+  bypassRequests: vi.fn(async (): Promise<unknown[]> => []),
+  approvalClaim: vi.fn(async () => ({ count: 1 })),
 }));
 
 vi.mock("@/lib/releaseops/imageWorkflowVerification", () => ({ verifyImageWorkflowAtCommit: (...a: unknown[]) => mocks.verifyWorkflow(...a), workflowFileAtCommit: (...a: unknown[]) => mocks.workflowFile(...a) }));
@@ -54,6 +57,8 @@ vi.mock("@/lib/db", () => ({
     deploymentCheckResult: { findMany: mocks.digestResult },
     deploymentCheck: { findMany: async () => [] },
     deploymentExecution: { updateMany: mocks.updateExecution, findFirst: async () => null },
+    orgMembership: { findMany: mocks.members },
+    deployApprovalRequest: { findMany: mocks.bypassRequests, updateMany: mocks.approvalClaim },
     changeTicketRecord: { findMany: async () => { const r = await mocks.ticket(); return r ? [r] : []; } },
     apiKey: { findFirst: async () => ({ createdBy: "itsm-admin" }) },
   },
@@ -115,6 +120,8 @@ describe("POST /api/desktop/environments/deploy", () => {
       limit: 10,
     });
     mocks.releaseDeploymentDispatch.mockResolvedValue(true);
+    mocks.members.mockResolvedValue([{ userId: "user-1", role: "owner" }]);
+    mocks.bypassRequests.mockResolvedValue([]);
     mocks.settleDeploymentDispatch.mockResolvedValue(false);
   });
 
@@ -423,6 +430,29 @@ describe("POST /api/desktop/environments/deploy", () => {
     expect(res.status).toBe(403);
     await expect(res.json()).resolves.toMatchObject({ error: "production_bypass_forbidden" });
     expect(mocks.dispatchWorkflow).not.toHaveBeenCalled();
+  });
+
+  it("needs a second owner or admin to agree to an emergency bypass, and spends that agreement once", async () => {
+    mocks.resolveRequestDesktopSession.mockResolvedValue(adminSession);
+    mocks.findEnvironment.mockResolvedValue({ id: "env_1", organizationId: "org-1", tier: "prod" });
+    mocks.findTarget.mockResolvedValue(target);
+    mocks.resolveTenantScopedToken.mockResolvedValue({ ok: true, token: "installation-token" });
+    mocks.dispatchWorkflow.mockResolvedValue({ ok: true, data: { workflowRunId: "1", htmlUrl: "https://github.com/acme/widgets/actions/runs/1" } });
+    mocks.members.mockResolvedValue([{ userId: "user-1", role: "admin" }, { userId: "user-2", role: "owner" }]);
+    const body = { repositoryFullName: "acme/widgets", environmentId: "env_1", emergencyBypass: true, bypassReason: "Customer incident requires an immediate recovery deployment." };
+    const { POST } = await import("../route");
+    const refused = await POST(request(body));
+    expect(refused.status).toBe(409);
+    expect(await refused.json()).toMatchObject({ error: "bypass_second_person_required" });
+    expect(mocks.dispatchWorkflow).not.toHaveBeenCalled();
+    // The requester's own "agreement" doesn't count.
+    mocks.bypassRequests.mockResolvedValueOnce([{ id: "b1", approvals: [{ userId: "user-1", at: new Date().toISOString() }] }]);
+    expect((await POST(request(body))).status).toBe(409);
+    mocks.bypassRequests.mockResolvedValueOnce([{ id: "b2", approvals: [{ userId: "user-2", at: new Date().toISOString() }] }]);
+    const ok = await POST(request(body));
+    expect(ok.status).toBe(200);
+    expect(mocks.approvalClaim).toHaveBeenCalledWith(expect.objectContaining({ where: expect.objectContaining({ id: "b2", status: "approved" }) }));
+    expect(mocks.recordAudit).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ kind: "release.production_bypass_authorized", summary: expect.stringContaining("second owner or admin") }));
   });
 
   it("fails closed when a production bypass cannot be durably audited", async () => {

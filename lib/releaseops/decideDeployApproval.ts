@@ -23,10 +23,13 @@ export async function decideDeployApproval(input: { organizationId: string; user
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`v19:deploy_approval:${id}`}, 0))`;
       const row = await tx.deployApprovalRequest.findFirst({ where: { id, organizationId } });
       if (!row) return { kind: "error", status: 404, error: "request_not_found" };
+      // An emergency bypass needs a second OWNER OR ADMIN, whatever the environment's approver group.
+      const env = row.kind === "bypass" ? null : await tx.environment.findFirst({ where: { id: row.environmentId, organizationId }, select: { approverGroupId: true } });
+      if (row.kind === "bypass") {
+        if (!input.roles.includes("owner") && !input.roles.includes("admin")) return { kind: "error", status: 403, error: "workspace_admin_required" };
       // The rule in force now decides who may approve; a request made under another rule can't be decided.
-      const env = await tx.environment.findFirst({ where: { id: row.environmentId, organizationId }, select: { approverGroupId: true } });
-      if ((env?.approverGroupId ?? null) !== (row.approverGroupId ?? null)) return { kind: "error", status: 409, error: "approver_rule_changed" };
-      if (row.approverGroupId) {
+      } else if ((env?.approverGroupId ?? null) !== (row.approverGroupId ?? null)) return { kind: "error", status: 409, error: "approver_rule_changed" };
+      else if (row.approverGroupId) {
         const group = await tx.approverGroup.findFirst({ where: { id: row.approverGroupId, organizationId }, select: { memberUserIds: true } });
         if (!group?.memberUserIds.includes(userId)) return { kind: "error", status: 403, error: "not_in_approver_group" };
       } else if (!input.roles.includes("owner") && !input.roles.includes("admin")) {

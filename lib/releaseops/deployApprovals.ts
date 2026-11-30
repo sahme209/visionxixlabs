@@ -14,6 +14,8 @@ import { approvalsStillValid, eligibleApprovers } from "./approverGroups";
  * validity window; the deploy marks it used.
  */
 export const APPROVAL_VALID_HOURS = 24;
+/** An emergency bypass agreement is short-lived: it is for the incident at hand. */
+export const BYPASS_VALID_MINUTES = 60;
 export const COMMIT_SHA = /^[0-9a-f]{40}$/;
 
 export interface Approval { userId: string; at: string; note?: string }
@@ -55,7 +57,7 @@ export async function requiredApprovalsFor(organizationId: string, environmentId
  */
 export async function findUsableApproval(input: { organizationId: string; environmentId: string; repositoryFullName: string; commitSha: string; now: Date; deployerUserId: string; requiredApprovals: number }) {
   const candidates = await prisma.deployApprovalRequest.findMany({
-    where: { organizationId: input.organizationId, environmentId: input.environmentId, repositoryFullName: input.repositoryFullName, commitSha: input.commitSha, requestedBy: input.deployerUserId, status: "approved", usedAt: null, expiresAt: { gt: input.now } },
+    where: { organizationId: input.organizationId, environmentId: input.environmentId, repositoryFullName: input.repositoryFullName, commitSha: input.commitSha, requestedBy: input.deployerUserId, kind: "deploy", status: "approved", usedAt: null, expiresAt: { gt: input.now } },
     orderBy: { createdAt: "desc" }, take: 20, select: { id: true, requestedBy: true, approvals: true, approverGroupId: true },
   });
   if (!candidates.length) return null;
@@ -86,4 +88,24 @@ export async function markApprovalUsed(id: string, executionId: string | null): 
 /** Give a claimed approval back when the provider definitely rejected the dispatch. */
 export async function releaseApprovalClaim(id: string, executionId: string): Promise<void> {
   await prisma.deployApprovalRequest.updateMany({ where: { id, status: "used", usedByExecutionId: executionId }, data: { status: "approved", usedAt: null, usedByExecutionId: null } });
+}
+
+/**
+ * Two-person emergency bypass. An emergency production bypass needs a second owner or admin to agree,
+ * for exactly this commit, environment and requester, within the last hour. Workspaces with a single
+ * owner or admin can't have a second person, so the bypass stays one person's audited decision there
+ * (and is recorded as such).
+ */
+export async function bypassAgreement(input: { organizationId: string; environmentId: string; repositoryFullName: string; commitSha: string; deployerUserId: string; now: Date }): Promise<{ ok: true; approvalId: string | null; soleAdmin: boolean } | { ok: false; error: "bypass_second_person_required" }> {
+  const membership = await readMembership(input.organizationId);
+  if (membership.ownersAndAdmins.length <= 1) return { ok: true, approvalId: null, soleAdmin: true };
+  const rows = await prisma.deployApprovalRequest.findMany({
+    where: { organizationId: input.organizationId, environmentId: input.environmentId, repositoryFullName: input.repositoryFullName, commitSha: input.commitSha, requestedBy: input.deployerUserId, kind: "bypass", status: "approved", usedAt: null, expiresAt: { gt: input.now } },
+    orderBy: { createdAt: "desc" }, take: 5, select: { id: true, approvals: true },
+  });
+  for (const r of rows) {
+    const approvers = approvalsOf(r.approvals).map((a) => a.userId);
+    if (approvers.length && approvers.every((u) => u !== input.deployerUserId && membership.ownersAndAdmins.includes(u))) return { ok: true, approvalId: r.id, soleAdmin: false };
+  }
+  return { ok: false, error: "bypass_second_person_required" };
 }

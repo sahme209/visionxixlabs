@@ -1865,6 +1865,9 @@ function DeploymentTargetPanel({ environment, environments, identity }: { enviro
   }, []);
   const [deployError, setDeployError] = useState<string | null>(null);
   const [approvalNeeded, setApprovalNeeded] = useState(false);
+  /** Emergency bypass in a workspace with more than one owner or admin: a second one must agree. */
+  const [bypassAgreementNeeded, setBypassAgreementNeeded] = useState(false);
+  const [bypassNote, setBypassNote] = useState<string | null>(null);
   const [approvalReason, setApprovalReason] = useState("");
   const [approvalNote, setApprovalNote] = useState<string | null>(null);
   const [deployOk, setDeployOk] = useState(false);
@@ -1955,6 +1958,17 @@ function DeploymentTargetPanel({ environment, environments, identity }: { enviro
   }
 
   /** Ask other owners or admins to approve deploying the commit this ref points to. */
+  /** Ask a second owner or admin to agree to this emergency bypass (valid for one hour, this commit only). */
+  async function requestBypassAgreement() {
+    setBypassNote(null);
+    const preflight = await desktopClient.preflightAwsDeploy({ repositoryFullName: deployRepo, environmentId, sourceRef, sourceKind, emergencyBypass: true, bypassReason });
+    if (!preflight.ok) { setBypassNote(humanError(preflight.error, "The commit couldn't be resolved. Check the branch or tag and try again.")); return; }
+    const result = await desktopClient.requestDeployApproval({ environmentId, repositoryFullName: deployRepo, commitSha: preflight.data.sourceCommitSha, reason: bypassReason.trim(), kind: "bypass" });
+    setBypassNote(result.ok
+      ? `Asked for ${preflight.data.sourceCommitSha.slice(0, 12)}. Another owner or admin agrees in the web cockpit under Governance; the agreement is good for one emergency deployment of this commit within an hour.`
+      : humanError(result.error, "The request couldn't be sent. Try again."));
+  }
+
   async function requestApproval() {
     setApprovalNote(null);
     const preflight = await desktopClient.preflightAwsDeploy({ repositoryFullName: deployRepo, environmentId, sourceRef, sourceKind });
@@ -1993,6 +2007,7 @@ function DeploymentTargetPanel({ environment, environments, identity }: { enviro
       if (!result.ok && result.error === "stability_warning_active") setStabilityRequired(true);
       setNextWindowOpen(result.ok ? null : nextOpeningAfterRefusal(result.error, environment.changeWindowRule ?? null, new Date()));
       setApprovalNeeded(!result.ok && result.error === "deploy_approval_required");
+      setBypassAgreementNeeded(!result.ok && result.error === "bypass_second_person_required");
       if (!result.ok) {
         setDeployError(result.error === "deploy_approval_required"
           ? "This environment needs approval from its approvers before this commit can be deployed. Request approval below; after it's approved, deploy again. Nothing was dispatched."
@@ -2199,6 +2214,13 @@ function DeploymentTargetPanel({ environment, environments, identity }: { enviro
             </label>
             <button type="button" className="rounded-md border border-white/10 bg-white/5 px-2.5 py-1 text-[11px] text-zinc-200 hover:bg-white/10 disabled:opacity-50" disabled={approvalReason.trim().length < 10} onClick={() => void requestApproval()}>Request approval</button>
             {approvalNote && <p role="status" className="text-[12px] text-zinc-300">{approvalNote}</p>}
+          </div>
+        )}
+        {bypassAgreementNeeded && (
+          <div className="space-y-2 rounded-md border border-amber-500/20 p-3">
+            <p className="text-[12px] text-zinc-300">An emergency bypass needs a second owner or admin to agree. Your reason above goes with the request.</p>
+            <button type="button" className="rounded-md border border-white/10 bg-white/5 px-2.5 py-1 text-[11px] text-zinc-200 hover:bg-white/10 disabled:opacity-50" disabled={bypassReason.trim().length < 20} onClick={() => void requestBypassAgreement()}>Ask a second owner or admin</button>
+            {bypassNote && <p role="status" className="text-[12px] text-zinc-300">{bypassNote}</p>}
           </div>
         )}
         {!scheduledDeploy && nextWindowOpen && !deploying && <button data-help-id="settings.deploy.schedule-window" type="button" onClick={() => { setScheduledDeploy({ at: nextWindowOpen, form: deployFormKey }); setDeployError(null); }} className="self-start rounded-lg border border-white/15 px-3 py-1.5 text-[12px] text-zinc-200 hover:bg-white/5">Deploy when the window opens ({new Date(nextWindowOpen).toUTCString().replace(":00 GMT", " UTC")})</button>}

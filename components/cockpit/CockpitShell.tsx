@@ -5,7 +5,7 @@ import Link from "next/link";
 import Image from "next/image";
 import { usePathname } from "next/navigation";
 import { signOut } from "next-auth/react";
-import { Home, ShieldCheck, Bot, Plug, CreditCard, Users, Settings, ScrollText, BookOpen, LayoutGrid, Workflow, LogOut, LineChart, SlidersHorizontal, ListChecks, Boxes, Webhook, Import, Activity } from "lucide-react";
+import { Home, ShieldCheck, Bot, Plug, CreditCard, Users, Settings, ScrollText, BookOpen, LayoutGrid, Workflow, LogOut, LineChart, SlidersHorizontal, ListChecks, Boxes, Webhook, Import, Activity, Building2 } from "lucide-react";
 
 const groups = [
   { label: "Workspace", items: [
@@ -18,6 +18,7 @@ const groups = [
     { href: "/control/variables", label: "Variables", icon: SlidersHorizontal },
     { href: "/control/checks", label: "Checks", icon: ListChecks },
     { href: "/control/runbooks", label: "Runbooks", icon: BookOpen },
+    { href: "/control/tenants", label: "Tenants", icon: Building2 },
     { href: "/control/ai-agents", label: "AI & Agents", icon: Bot },
     { href: "/control/agent-gateway", label: "Agent gateway", icon: Bot },
     { href: "/control/trust-tools", label: "Trust tools", icon: ShieldCheck },

@@ -1464,7 +1464,7 @@ export class DesktopClient {
     return this.post(`/api/desktop/deploy-approvals/${encodeURIComponent(id)}/decide`, { decision, ...(note ? { note } : {}) });
   }
 
-  requestDeployApproval(input: { environmentId: string; repositoryFullName: string; commitSha: string; reason: string }): Promise<ApiResult<{ request: { id: string; status: string; requiredApprovals: number; approvals: number; expiresAt: string }; existing: boolean }>> {
+  requestDeployApproval(input: { environmentId: string; repositoryFullName: string; commitSha: string; reason: string; kind?: "deploy" | "bypass" }): Promise<ApiResult<{ request: { id: string; status: string; requiredApprovals: number; approvals: number; expiresAt: string }; existing: boolean }>> {
     return this.post("/api/desktop/deploy-approvals", input);
   }
 

@@ -31,7 +31,7 @@ import type { RingGateRepo } from "@/lib/releaseops/ringGate";
 import { changeWindowGate, commitGates } from "@/lib/releaseops/releaseGates";
 import { readStabilityWarning, type StabilityRepo } from "@/lib/releaseops/stabilityWarning";
 import { dispatchWebhookEvent } from "@/lib/webhooks/dispatchWebhookEvent";
-import { findUsableApproval, markApprovalUsed, releaseApprovalClaim, requiredApprovalsFor } from "@/lib/releaseops/deployApprovals";
+import { bypassAgreement, findUsableApproval, markApprovalUsed, releaseApprovalClaim, requiredApprovalsFor } from "@/lib/releaseops/deployApprovals";
 import { buildOnceDigestFor } from "@/lib/releaseops/buildOnceDigest";
 import { changeTicketGate } from "@/lib/releaseops/changeTicketStore";
 
@@ -290,13 +290,25 @@ export async function POST(request: NextRequest): Promise<Response> {
     }
   }
 
+  // Two-person emergency bypass: a second owner or admin must have agreed to this exact commit within
+  // the last hour (single-owner workspaces excepted, and recorded as such).
+  let bypassApprovalId: string | null = null;
+  let bypassSoleAdmin = false;
+  if (emergencyBypass) {
+    const agreement = await bypassAgreement({ organizationId, environmentId, repositoryFullName, commitSha: policy.sourceCommitSha, deployerUserId: String(session.userId), now: new Date() }).catch(() => null);
+    if (!agreement) return NextResponse.json({ ok: false, error: "deploy_approvals_unavailable" }, { status: 503 });
+    if (!agreement.ok) return NextResponse.json({ ok: false, error: agreement.error, commitSha: policy.sourceCommitSha }, { status: 409 });
+    bypassApprovalId = agreement.approvalId;
+    bypassSoleAdmin = agreement.soleAdmin;
+  }
+
   if (emergencyBypass) {
     const bypassRecorded = await appendAuditEvent(prisma as unknown as AuditEventRepo, {
       organizationId,
       kind: "release.production_bypass_authorized",
       subjectKind: "environment",
       subjectId: environmentId,
-      summary: `Authorized emergency production bypass for ${repositoryFullName}@${sourceRef} (${policy.sourceCommitSha}). Reason: ${bypassReason}`,
+      summary: `Authorized emergency production bypass for ${repositoryFullName}@${sourceRef} (${policy.sourceCommitSha})${bypassSoleAdmin ? " by the workspace's only owner or admin" : bypassApprovalId ? ` with a second owner or admin's agreement (${bypassApprovalId})` : ""}. Reason: ${bypassReason}`,
       actorUserId: String(session.userId),
     });
     if (!bypassRecorded) {
@@ -345,6 +357,10 @@ export async function POST(request: NextRequest): Promise<Response> {
     await releaseDeploymentDispatch(reservationRepo, organizationId, reservation.reservation.id);
     return NextResponse.json({ ok: false, error: "deploy_approval_already_used" }, { status: 409 });
   }
+  if (bypassApprovalId && !(await markApprovalUsed(bypassApprovalId, reservation.reservation.id).catch(() => false))) {
+    await releaseDeploymentDispatch(reservationRepo, organizationId, reservation.reservation.id);
+    return NextResponse.json({ ok: false, error: "deploy_approval_already_used" }, { status: 409 });
+  }
 
   if (acceptedTicket) await prisma.deploymentExecution.updateMany({ where: { id: reservation.reservation.id, organizationId }, data: { changeTicket: acceptedTicket } }).catch(() => undefined);
   // Evidence only: which configuration this environment resolved to at dispatch. Never blocks the deployment.
@@ -382,6 +398,7 @@ export async function POST(request: NextRequest): Promise<Response> {
     }
     await releaseDeploymentDispatch(reservationRepo, organizationId, reservation.reservation.id);
     if (usableApproval) await releaseApprovalClaim(usableApproval.id, reservation.reservation.id).catch(() => undefined);
+    if (bypassApprovalId) await releaseApprovalClaim(bypassApprovalId, reservation.reservation.id).catch(() => undefined);
     return NextResponse.json({ ok: false, error: "dispatch_failed", hint: dispatchResult.error }, { status: 502 });
   }
 
