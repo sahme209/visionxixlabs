@@ -1,0 +1,133 @@
+# V19 releases itself through V19 (dogfood). Manual only.
+#
+# development: a Vercel preview build of the exact commit, health-checked.
+# staging:     a production build that is NOT given the live domains (--skip-domain), health-checked.
+# production:  that same staged build is promoted to the live domains, only after V19 approves.
+#              The build is never rebuilt between staging and production.
+#
+# Each stage asks V19 first (agent gateway, deploy action) and reports evidence to V19.
+# Database migrations are NOT run here; they stay a separate, approved, snapshotted step.
+# Requires repository secrets VERCEL_TOKEN, VERCEL_ORG_ID, VERCEL_PROJECT_ID and V19_API_KEY;
+# without them the workflow refuses to start.
+name: V19 self release
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: Commit SHA on main to release (40 characters)
+        required: true
+        type: string
+permissions:
+  contents: read
+concurrency:
+  group: v19-self-release
+  cancel-in-progress: false
+env:
+  VERCEL_CLI: vercel@50.1.6
+  V19_API_KEY: ${{ secrets.V19_API_KEY }}
+  VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+  VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+  VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
+
+jobs:
+  preflight:
+    name: Verify the release
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      sha: ${{ steps.sha.outputs.sha }}
+    steps:
+      - name: Secrets present
+        run: |
+          for v in V19_API_KEY VERCEL_TOKEN VERCEL_ORG_ID VERCEL_PROJECT_ID; do [ -n "${!v}" ] || { echo "::error::$v is not set"; exit 1; }; done
+      - name: The commit is on main and its checks passed
+        id: sha
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REF: ${{ inputs.ref }}
+        run: |
+          set -euo pipefail
+          [[ "$REF" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::ref must be a full commit SHA"; exit 1; }
+          status=$(gh api "repos/$GITHUB_REPOSITORY/compare/$REF...main" -q .status)
+          case "$status" in identical|ahead) ;; *) echo "::error::$REF is not on main ($status)"; exit 1;; esac
+          failing=$(gh api "repos/$GITHUB_REPOSITORY/commits/$REF/check-runs?per_page=100" -q '[.check_runs[] | select(.conclusion == "failure" or .conclusion == "cancelled" or .conclusion == "timed_out")] | length')
+          pending=$(gh api "repos/$GITHUB_REPOSITORY/commits/$REF/check-runs?per_page=100" -q '[.check_runs[] | select(.status != "completed")] | length')
+          [ "$failing" = "0" ] && [ "$pending" = "0" ] || { echo "::error::$REF has $failing failing and $pending unfinished checks"; exit 1; }
+          echo "sha=$REF" >> "$GITHUB_OUTPUT"
+
+  development:
+    name: Development (preview)
+    needs: preflight
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    environment: development
+    outputs:
+      url: ${{ steps.deploy.outputs.url }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { ref: "${{ needs.preflight.outputs.sha }}", persist-credentials: false }
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with: { node-version: "24" }
+      - name: Ask V19
+        run: bash scripts/v19-self-release/gate.sh development "${{ needs.preflight.outputs.sha }}"
+      - name: Preview build
+        id: deploy
+        run: |
+          set -euo pipefail
+          url=$(npx --yes "$VERCEL_CLI" deploy --yes --archive=tgz --token "$VERCEL_TOKEN" | tail -1)
+          echo "url=$url" >> "$GITHUB_OUTPUT"
+      - name: Health check
+        run: bash scripts/v19-self-release/health.sh "${{ steps.deploy.outputs.url }}" development
+
+  staging:
+    name: Staging (production build, not live)
+    needs: [preflight, development]
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    environment: staging
+    outputs:
+      url: ${{ steps.deploy.outputs.url }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { ref: "${{ needs.preflight.outputs.sha }}", persist-credentials: false }
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with: { node-version: "24" }
+      - name: Ask V19
+        run: bash scripts/v19-self-release/gate.sh staging "${{ needs.preflight.outputs.sha }}"
+      - name: Production build without the live domains
+        id: deploy
+        run: |
+          set -euo pipefail
+          url=$(npx --yes "$VERCEL_CLI" deploy --prod --skip-domain --yes --archive=tgz --token "$VERCEL_TOKEN" | tail -1)
+          echo "url=$url" >> "$GITHUB_OUTPUT"
+      - name: Health check
+        run: bash scripts/v19-self-release/health.sh "${{ steps.deploy.outputs.url }}" staging
+
+  production:
+    name: Production (promote the staged build)
+    needs: [preflight, staging]
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    environment: production
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { ref: "${{ needs.preflight.outputs.sha }}", persist-credentials: false }
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with: { node-version: "24" }
+      - name: Ask V19 (a person approves production)
+        run: bash scripts/v19-self-release/gate.sh production "${{ needs.preflight.outputs.sha }}"
+      - name: Remember the live deployment for rollback
+        id: previous
+        run: |
+          set -euo pipefail
+          prev=$(npx --yes "$VERCEL_CLI" ls visionxixlabs --prod --token "$VERCEL_TOKEN" 2>/dev/null | grep -m1 -oE 'https://[a-z0-9-]+\.vercel\.app' || true)
+          echo "url=$prev" >> "$GITHUB_OUTPUT"
+      - name: Promote the staged build
+        run: npx --yes "$VERCEL_CLI" promote "${{ needs.staging.outputs.url }}" --yes --token "$VERCEL_TOKEN"
+      - name: Health check the live site
+        run: bash scripts/v19-self-release/health.sh "https://visionxixlabs.com" production
+      - name: Roll back to the previous deployment
+        if: failure() && steps.previous.outputs.url != ''
+        run: |
+          npx --yes "$VERCEL_CLI" promote "${{ steps.previous.outputs.url }}" --yes --token "$VERCEL_TOKEN"
+          bash scripts/v19-self-release/report.sh rollback recover passed production
