@@ -1,0 +1,35 @@
+import "server-only";
+import { prisma } from "@/lib/db";
+import { appendAuditEvent, type AuditEventRepo } from "@/lib/releaseops/auditEventResponder";
+import { approvalsOf, decide } from "@/lib/releaseops/deployApprovals";
+
+export type DecideDeployApprovalResult =
+  | { ok: true; status: string; approvals: number; requiredApprovals: number }
+  | { ok: false; httpStatus: number; error: string };
+
+/**
+ * An owner or admin other than the requester approves or rejects one deploy approval request.
+ * Shared by the web cockpit and the desktop app; serialized per request and audited.
+ */
+export async function decideDeployApproval(input: { organizationId: string; userId: string; id: string; decision: "approve" | "reject"; note?: unknown }): Promise<DecideDeployApprovalResult> {
+  const { organizationId, userId, id } = input;
+  const body = { decision: input.decision, note: input.note };
+  try {
+    type Row = NonNullable<Awaited<ReturnType<typeof prisma.deployApprovalRequest.findFirst>>>;
+    type Outcome = { kind: "error"; status: number; error: string } | { kind: "ok"; row: Row; result: string; approvals: number };
+    const outcome: Outcome = await prisma.$transaction(async (tx): Promise<Outcome> => {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`v19:deploy_approval:${id}`}, 0))`;
+      const row = await tx.deployApprovalRequest.findFirst({ where: { id, organizationId } });
+      if (!row) return { kind: "error", status: 404, error: "request_not_found" };
+      const next = decide({ status: row.status, requestedBy: row.requestedBy, required: row.requiredApprovals, approvals: approvalsOf(row.approvals), expiresAt: row.expiresAt }, { userId, decision: body.decision, now: new Date() });
+      if (!next.ok) return { kind: "error", status: next.error === "self_approval_forbidden" ? 403 : 409, error: next.error };
+      await tx.deployApprovalRequest.update({ where: { id }, data: { status: next.status, approvals: next.approvals as unknown as object, ...(typeof body.note === "string" && body.note.trim() ? { decidedNote: body.note.trim().slice(0, 2000) } : {}) } });
+      return { kind: "ok", row, result: next.status, approvals: next.approvals.length };
+    });
+    if (outcome.kind === "error") return { ok: false, httpStatus: outcome.status, error: outcome.error };
+    await appendAuditEvent(prisma as unknown as AuditEventRepo, { organizationId, kind: body.decision === "approve" ? "deploy_approval.approved" : "deploy_approval.rejected", subjectKind: "environment", subjectId: outcome.row.environmentId, summary: `${body.decision === "approve" ? "Approved" : "Rejected"} deploying ${outcome.row.repositoryFullName}@${outcome.row.commitSha.slice(0, 12)} (${outcome.approvals}/${outcome.row.requiredApprovals})`, actorUserId: userId }).catch(() => undefined);
+    return { ok: true, status: outcome.result, approvals: outcome.approvals, requiredApprovals: outcome.row.requiredApprovals };
+  } catch {
+    return { ok: false, httpStatus: 503, error: "deploy_approvals_unavailable" };
+  }
+}

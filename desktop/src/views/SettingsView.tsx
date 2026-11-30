@@ -1356,6 +1356,7 @@ function EnvironmentsSection({ identity }: { identity: VerifiedDesktopIdentity }
       <SectionHeading title="Environments" detail="Choose where a verified commit runs. Development, testing, and production each map to their own cloud target; production additionally requires PR evidence, passing tests, and promotion of the exact commit." />
       <Notice title="A safe path by default" detail="Code moves through branch → pull request → verified development deploy → test → production. Selecting an environment never changes another environment's target." />
       {loadError && <p role="alert" className="mb-4 text-[12px] text-rose-300">{loadError}</p>}
+      <DeployApprovalsInbox environments={environments ?? []} />
       <Group label="Workspace environments">
         {environments === null && loadError === null && <ActionRow title="Loading…" detail="Checking your workspace's configured environments." action={null} />}
         {environments !== null && environments.length === 0 && (
@@ -1392,6 +1393,7 @@ function EnvironmentsSection({ identity }: { identity: VerifiedDesktopIdentity }
                 </button>
               }
             />
+            {expandedId === env.id && <EnvironmentApprovalsEditor environment={env} onSaved={load} />}
             {expandedId === env.id && <EnvironmentTagsEditor environment={env} onSaved={load} />}
             {expandedId === env.id && <EnvironmentChangeWindowEditor environment={env} onSaved={load} />}
             {expandedId === env.id && <DeploymentTargetPanel environment={env} environments={environments ?? []} identity={identity} />}
@@ -1402,6 +1404,67 @@ function EnvironmentsSection({ identity }: { identity: VerifiedDesktopIdentity }
       <NewEnvironmentForm onCreated={load} />
     </div>
   );
+}
+
+/** Deploy approvals other people asked for that this owner or admin can decide, right here. */
+export function DeployApprovalsInbox({ environments }: { environments: EnvironmentListItem[] }) {
+  const [requests, setRequests] = useState<Array<{ id: string; environmentId: string; repositoryFullName: string; commitSha: string; requiredApprovals: number; approvals: number; expiresAt: string }>>([]);
+  const [busy, setBusy] = useState<string | null>(null);
+  const [message, setMessage] = useState<string | null>(null);
+  const load = useCallback(() => { void desktopClient.listDeployApprovalsToDecide().then((r) => { if (r.ok) setRequests(r.data.requests); }, () => undefined); }, []);
+  useEffect(() => { load(); }, [load]);
+  if (requests.length === 0 && !message) return null;
+  async function decide(id: string, decision: "approve" | "reject") {
+    setBusy(id); setMessage(null);
+    try {
+      const r = await desktopClient.decideDeployApproval(id, decision);
+      setMessage(r.ok ? (decision === "approve" ? (r.data.status === "approved" ? "Approved. The requester can deploy now." : `Approved (${r.data.approvals} of ${r.data.requiredApprovals}).`) : "Rejected.") : humanError(r.error, "The decision couldn't be saved."));
+      load();
+    } finally { setBusy(null); }
+  }
+  return (
+    <Group label="Deploy approvals waiting for you">
+      {requests.map((q) => (
+        <ActionRow key={q.id}
+          title={`${q.repositoryFullName} @ ${q.commitSha.slice(0, 12)} → ${environments.find((e) => e.id === q.environmentId)?.name ?? "environment"}`}
+          detail={`${q.approvals} of ${q.requiredApprovals} approval${q.requiredApprovals === 1 ? "" : "s"} · expires ${new Date(q.expiresAt).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })}`}
+          action={<span className="flex gap-2">
+            <button data-help-id="settings.workspace.deploy-approval-approve" type="button" disabled={busy !== null} onClick={() => void decide(q.id, "approve")} className="rounded-md border border-emerald-500/30 px-2.5 py-1 text-[11px] text-emerald-200 hover:bg-emerald-500/10 disabled:opacity-50">Approve</button>
+            <button data-help-id="settings.workspace.deploy-approval-reject" type="button" disabled={busy !== null} onClick={() => void decide(q.id, "reject")} className="rounded-md border border-white/10 px-2.5 py-1 text-[11px] text-zinc-300 hover:bg-white/6 disabled:opacity-50">Reject</button>
+          </span>} />
+      ))}
+      {message && <p aria-live="polite" className="px-4 py-2 text-[12px] text-zinc-300">{message}</p>}
+    </Group>);
+}
+
+/** How many owners or admins other than the deployer must approve releases to this environment. */
+export function EnvironmentApprovalsEditor({ environment, onSaved }: { environment: EnvironmentListItem; onSaved: () => void }) {
+  const [current, setCurrent] = useState<{ level: number; approversShort: number } | null>(null);
+  const [state, setState] = useState<{ kind: "idle" | "busy" | "saved" } | { kind: "error"; message: string }>({ kind: "idle" });
+  useEffect(() => {
+    let live = true;
+    void desktopClient.getEnvironmentApprovals(environment.id).then((r) => { if (live) { if (r.ok) setCurrent(r.data); else setState({ kind: "error", message: humanError(r.error, "Approval rules couldn't be loaded.") }); } }, () => undefined);
+    return () => { live = false; };
+  }, [environment.id]);
+  async function save(level: 0 | 1 | 2) {
+    setState({ kind: "busy" });
+    const r = await desktopClient.setEnvironmentApprovals(environment.id, level).catch(() => ({ ok: false as const, error: "approvals_unavailable" }));
+    if (r.ok) { setCurrent(r.data); setState({ kind: "saved" }); onSaved(); return; }
+    setState({ kind: "error", message: humanError(r.error, "The approval rule couldn't be saved.") });
+  }
+  return (
+    <div className="mx-4 mb-3 rounded-lg border border-white/8 bg-white/[0.02] p-3 text-[12px]">
+      <label className="block text-zinc-400">Approvals before a release deploys here
+        <select data-help-id="settings.workspace.environment-approvals" value={current?.level ?? 0} disabled={current === null || state.kind === "busy"} onChange={(e) => void save(Number(e.target.value) as 0 | 1 | 2)} className="mt-1 w-full rounded-md border border-white/10 bg-black/25 px-2 py-1.5 text-zinc-200">
+          <option value={0}>None</option>
+          <option value={1}>1 owner or admin other than the deployer</option>
+          <option value={2}>2 owners or admins other than the deployer</option>
+        </select>
+      </label>
+      {current && current.level === 0 && environment.tier === "prod" && <p className="mt-1 text-amber-300">Production releases deploy without anyone else approving them. Most teams require at least one approval here.</p>}
+      {current && current.approversShort > 0 && <p className="mt-1 text-amber-300">This rule needs {current.approversShort} more owner{current.approversShort === 1 ? "" : "s"} or admin{current.approversShort === 1 ? "" : "s"} in the workspace before anyone can deploy here. Invite them under Settings → Members.</p>}
+      <p aria-live="polite" className={state.kind === "error" ? "mt-1 text-amber-300" : "mt-1 text-zinc-500"}>{state.kind === "saved" ? "Saved." : state.kind === "error" ? state.message : ""}</p>
+    </div>);
 }
 
 /** Edit key:value tags (tenant:acme, region:eu, ring:1). Saved with a compare-and-set on the tags shown. */

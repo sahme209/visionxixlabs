@@ -19,7 +19,15 @@ const view = (r: { id: string; environmentId: string; repositoryFullName: string
 export async function GET(request: NextRequest): Promise<Response> {
   const session = await resolveRequestDesktopSession(request, { requiredScope: "pipeline:read", route: "GET /api/desktop/deploy-approvals", allowApiKey: false });
   if (!session) return NextResponse.json({ ok: false, error: "desktop_session_required" }, { status: 401 });
-  const rows = await prisma.deployApprovalRequest.findMany({ where: { organizationId: String(session.organizationId), requestedBy: String(session.userId) }, orderBy: { createdAt: "desc" }, take: 20 });
+  // ?for=me: pending requests from other people that this owner or admin can decide.
+  const forMe = request.nextUrl.searchParams.get("for") === "me";
+  if (forMe && session.role !== "owner" && session.role !== "admin") return NextResponse.json({ ok: true, data: { requests: [] } });
+  const rows = await prisma.deployApprovalRequest.findMany({
+    where: forMe
+      ? { organizationId: String(session.organizationId), status: "pending", requestedBy: { not: String(session.userId) }, expiresAt: { gt: new Date() } }
+      : { organizationId: String(session.organizationId), requestedBy: String(session.userId) },
+    orderBy: { createdAt: "desc" }, take: 20,
+  });
   return NextResponse.json({ ok: true, data: { requests: rows.map(view) } });
 }
 

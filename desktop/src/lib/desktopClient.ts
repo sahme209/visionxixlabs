@@ -1380,6 +1380,14 @@ export class DesktopClient {
   }
 
   /** Replace an environment's tags; refused if they changed since `expectedTags` was read. */
+  getEnvironmentApprovals(environmentId: string): Promise<ApiResult<{ level: number; approversShort: number }>> {
+    return this.get(`/api/desktop/environments/${encodeURIComponent(environmentId)}/approvals`);
+  }
+
+  setEnvironmentApprovals(environmentId: string, level: 0 | 1 | 2): Promise<ApiResult<{ level: number; approversShort: number }>> {
+    return this.put(`/api/desktop/environments/${encodeURIComponent(environmentId)}/approvals`, { level });
+  }
+
   setEnvironmentTags(environmentId: string, tags: string[], expectedTags: string[]): Promise<ApiResult<{ id: string; tags: string[] }>> {
     return this.put(`/api/desktop/environments/${encodeURIComponent(environmentId)}/tags`, { tags, expectedTags });
   }
@@ -1430,6 +1438,14 @@ export class DesktopClient {
   /** Redeploy an earlier successful deployment (same commit and digest) in its environment. */
   rollbackDeployment(input: { executionId: string; idempotencyKey: string }): Promise<ApiResult<{ dispatched: boolean; rollback: true; rolledBackTo: string; replaced?: string; execution: DeploymentExecution | null; trackingAvailable?: boolean }>> {
     return this.post("/api/desktop/environments/rollback", { executionId: input.executionId }, { "Idempotency-Key": input.idempotencyKey });
+  }
+
+  listDeployApprovalsToDecide(): Promise<ApiResult<{ requests: Array<{ id: string; environmentId: string; repositoryFullName: string; commitSha: string; status: string; requiredApprovals: number; approvals: number; createdAt: string; expiresAt: string }> }>> {
+    return this.get("/api/desktop/deploy-approvals?for=me");
+  }
+
+  decideDeployApproval(id: string, decision: "approve" | "reject", note?: string): Promise<ApiResult<{ status: string; approvals: number; requiredApprovals: number }>> {
+    return this.post(`/api/desktop/deploy-approvals/${encodeURIComponent(id)}/decide`, { decision, ...(note ? { note } : {}) });
   }
 
   requestDeployApproval(input: { environmentId: string; repositoryFullName: string; commitSha: string; reason: string }): Promise<ApiResult<{ request: { id: string; status: string; requiredApprovals: number; approvals: number; expiresAt: string }; existing: boolean }>> {

@@ -1,0 +1,25 @@
+/**
+ * POST /api/desktop/deploy-approvals/{id}/decide { decision: "approve" | "reject", note? }
+ * The desktop app's way for an owner or admin other than the requester to decide a deploy approval
+ * (it was web-only). Same rules and audit as the cockpit.
+ */
+import { NextResponse, type NextRequest } from "next/server";
+import { resolveRequestDesktopSession } from "@/lib/desktop/resolveRequestDesktopSession";
+import { decideDeployApproval } from "@/lib/releaseops/decideDeployApproval";
+
+export const dynamic = "force-dynamic";
+export const runtime = "nodejs";
+
+export async function POST(request: NextRequest, { params }: { params: Promise<{ id: string }> }): Promise<Response> {
+  const session = await resolveRequestDesktopSession(request, { requiredScope: "pipeline:read", route: "POST /api/desktop/deploy-approvals/{id}/decide", allowApiKey: false });
+  if (!session) return NextResponse.json({ ok: false, error: "desktop_session_required" }, { status: 401 });
+  if (session.credentialKind !== "desktop_session") return NextResponse.json({ ok: false, error: "desktop_session_required" }, { status: 401 });
+  if (session.role !== "owner" && session.role !== "admin") return NextResponse.json({ ok: false, error: "workspace_admin_required" }, { status: 403 });
+  const { id } = await params;
+  if (!/^[A-Za-z0-9_-]{1,64}$/.test(id)) return NextResponse.json({ ok: false, error: "request_not_found" }, { status: 404 });
+  const body = await request.json().catch(() => null) as { decision?: unknown; note?: unknown } | null;
+  if (body?.decision !== "approve" && body?.decision !== "reject") return NextResponse.json({ ok: false, error: "invalid_payload" }, { status: 400 });
+  const r = await decideDeployApproval({ organizationId: String(session.organizationId), userId: String(session.userId), id, decision: body.decision, note: body.note });
+  if (!r.ok) return NextResponse.json({ ok: false, error: r.error }, { status: r.httpStatus });
+  return NextResponse.json({ ok: true, data: { status: r.status, approvals: r.approvals, requiredApprovals: r.requiredApprovals } });
+}
