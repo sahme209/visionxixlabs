@@ -246,6 +246,11 @@ export class VisionXIXLabs {
     this.timeoutMs = options.timeoutMs ?? 30_000;
   }
 
+  /** GET /api/v1/schema-version — latest database migration applied (release pipelines). Scope: checks:report. */
+  schemaVersion(): Promise<{ ok: boolean; latestMigration: string | null }> {
+    return this.get<{ ok: boolean; latestMigration: string | null }>("/api/v1/schema-version");
+  }
+
   whoami(): Promise<WhoamiResponse> {
     return this.get<WhoamiResponse>("/api/v1/whoami");
   }

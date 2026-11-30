@@ -68,6 +68,12 @@ public struct VisionXIXLabs {
         try await get("/api/v1/whoami")
     }
 
+    /// GET /api/v1/schema-version — latest database migration applied (scope checks:report).
+    public struct SchemaVersionResponse: Decodable { public let ok: Bool; public let latestMigration: String? }
+    public func schemaVersion() async throws -> SchemaVersionResponse {
+        try await get("/api/v1/schema-version")
+    }
+
     /// GET /api/v1/release-gate — current release-gate verdict.
     public func releaseGate() async throws -> ReleaseGateResponse {
         try await get("/api/v1/release-gate")

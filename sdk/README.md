@@ -23,6 +23,8 @@ Each language directory contains one file that gives you:
 The fastest way to confirm your API key + network path is healthy is to
 hit `GET /api/v1/whoami`. Every SDK exposes a one-liner:
 
+`GET /api/v1/schema-version` (scope `checks:report`) returns `{ latestMigration }`, the newest database migration the installation has applied. Release pipelines use it to refuse shipping code before its migrations: `client.schemaVersion()` (TypeScript), `schema_version()` (Python), `SchemaVersion(ctx)` (Go), `schemaVersion()` (Swift).
+
 ### Swift
 ```swift
 let client = VisionXIXLabs(apiKey: "vxlk_live_…")
