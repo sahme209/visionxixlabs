@@ -10,7 +10,7 @@ export interface ApplyImportResult {
   created: string[];
   existing: string[];
   failed: string[];
-  /** Newly created environments that got a 1-approval rule because the source required approval. */
+  /** Newly created environments that got an approval rule (as many approvers as the source asked for, up to 5). */
   approvalsSet: string[];
   /** Created environments whose approval rule could not be saved: they have NO approval yet. */
   approvalsFailed: string[];
@@ -44,7 +44,7 @@ export async function applyImport(input: { organizationId: string; actorId: stri
     // Carry an approval over only onto environments this import created; existing ones keep their rules.
     if (env.requiresApproval) {
       try {
-        await setEnvironmentApprovals(prisma, { organizationId: input.organizationId, environmentId: res.body.data.id, level: env.approvalsRequired === 2 ? 2 : 1, actorId: input.actorId });
+        await setEnvironmentApprovals(prisma, { organizationId: input.organizationId, environmentId: res.body.data.id, level: Math.min(5, Math.max(1, env.approvalsRequired ?? 1)) as 1 | 2 | 3 | 4 | 5, actorId: input.actorId });
         approvalsSet.push(env.slug);
       } catch { approvalsFailed.push(env.slug); /* reported, never silent: the environment has no approval yet */ }
     }

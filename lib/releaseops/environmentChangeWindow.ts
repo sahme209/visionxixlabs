@@ -6,14 +6,24 @@
  *     "freezes": [{"startUtc":"2026-12-20T00:00:00Z","endUtc":"2027-01-03T00:00:00Z","reason":"Holiday freeze"}] }
  * A window whose end is not after its start crosses midnight; "weekdays" names the day it starts.
  * No rule means no window restriction. Freezes always win over windows.
+ *
+ * Optional, for teams that don't think in UTC:
+ *   "timeZone": "America/New_York"  → windows and recurring freezes are wall-clock times there,
+ *                                     daylight-saving changes included (default UTC)
+ *   "recurringFreezes": [{"weekdays":["Fri"],"start":"16:00","end":"23:59","reason":"No Friday deploys"}]
  */
 
 export const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"] as const;
 export type Weekday = (typeof WEEKDAYS)[number];
 export interface ChangeWindowRule {
   weekdays: Weekday[];
+  /** HH:MM windows, in `timeZone` when set, otherwise UTC (the name is kept for stored rules). */
   utcWindows: Array<{ start: string; end: string }>;
   freezes: Array<{ startUtc: string; endUtc: string; reason: string }>;
+  /** IANA time zone for windows and recurring freezes. Absent means UTC. */
+  timeZone?: string;
+  /** Weekly freezes in `timeZone`, e.g. no deploys on Friday afternoons. */
+  recurringFreezes?: Array<{ weekdays: Weekday[]; start: string; end: string; reason: string }>;
 }
 /** endUtc is null when only freezes are configured and no later freeze is known. */
 export type NextOpen = { startUtc: string; endUtc: string | null };
@@ -42,29 +52,91 @@ export function parseChangeWindowRule(json: unknown): ParsedRule {
     const s = Date.parse(String(x?.startUtc)), e = Date.parse(String(x?.endUtc));
     if (!x || !Number.isFinite(s) || !Number.isFinite(e) || e <= s || typeof x.reason !== "string" || !x.reason.trim() || x.reason.length > 200) return { kind: "unreadable", error: "Each freeze needs startUtc, a later endUtc and a reason." };
   }
-  if (windows.length === 0 && freezes.length === 0) return { kind: "none" };
+  const timeZone = r.timeZone === undefined || r.timeZone === null ? undefined : r.timeZone;
+  if (timeZone !== undefined && !isTimeZone(timeZone)) return { kind: "unreadable", error: "timeZone must be an IANA time zone such as America/New_York." };
+  const recurring = r.recurringFreezes === undefined ? [] : r.recurringFreezes;
+  if (!Array.isArray(recurring) || recurring.length > 14) return { kind: "unreadable", error: "recurringFreezes must list up to 14 weekly freezes." };
+  for (const f of recurring) {
+    const x = f as Record<string, unknown> | null;
+    if (!x || !Array.isArray(x.weekdays) || x.weekdays.length === 0 || !x.weekdays.every((d) => (WEEKDAYS as readonly string[]).includes(d as string))
+      || !HHMM.test(x.start as string) || !HHMM.test(x.end as string) || x.start === x.end || typeof x.reason !== "string" || !x.reason.trim() || x.reason.length > 200) {
+      return { kind: "unreadable", error: "Each recurring freeze needs weekdays, HH:MM start and end, and a reason." };
+    }
+  }
+  if (windows.length === 0 && freezes.length === 0 && recurring.length === 0) return { kind: "none" };
   return { kind: "rule", rule: {
     weekdays: [...new Set(weekdays as Weekday[])],
     utcWindows: (windows as Array<{ start: string; end: string }>).map((w) => ({ start: w.start, end: w.end })),
     freezes: (freezes as Array<{ startUtc: string; endUtc: string; reason: string }>).map((f) => ({ startUtc: new Date(f.startUtc).toISOString(), endUtc: new Date(f.endUtc).toISOString(), reason: f.reason.trim() })),
+    ...(timeZone && timeZone !== "UTC" ? { timeZone: timeZone as string } : {}),
+    ...(recurring.length ? { recurringFreezes: (recurring as Array<{ weekdays: Weekday[]; start: string; end: string; reason: string }>).map((f) => ({ weekdays: [...new Set(f.weekdays)], start: f.start, end: f.end, reason: f.reason.trim() })) } : {}),
   } };
+}
+
+function isTimeZone(value: unknown): boolean {
+  if (typeof value !== "string" || value.length > 64 || !/^[A-Za-z_]+(\/[A-Za-z0-9_+-]+){0,2}$|^UTC$/.test(value)) return false;
+  try { new Intl.DateTimeFormat("en-US", { timeZone: value }); return true; } catch { return false; }
+}
+
+const offsetFormatters = new Map<string, Intl.DateTimeFormat>();
+/** Milliseconds the zone is ahead of UTC at instant t. */
+function zoneOffset(timeZone: string, t: number): number {
+  if (timeZone === "UTC") return 0;
+  let f = offsetFormatters.get(timeZone);
+  if (!f) { f = new Intl.DateTimeFormat("en-US", { timeZone, hourCycle: "h23", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit" }); offsetFormatters.set(timeZone, f); }
+  const p = Object.fromEntries(f.formatToParts(new Date(t)).map((x) => [x.type, x.value]));
+  const asUtc = Date.UTC(Number(p.year), Number(p.month) - 1, Number(p.day), Number(p.hour) % 24, Number(p.minute), Number(p.second));
+  return asUtc - Math.floor(t / 1000) * 1000;
+}
+/** The instant a wall-clock time (local day start + minutes) happens in the zone. A time skipped by a
+ *  daylight-saving jump resolves to the instant just after the jump. */
+function zonedInstant(timeZone: string, localDayStartAsUtc: number, minute: number): number {
+  const wall = localDayStartAsUtc + minute * 60_000;
+  let t = wall - zoneOffset(timeZone, wall);
+  t = wall - zoneOffset(timeZone, t);
+  return t;
+}
+/** The local calendar day (as a UTC midnight) containing instant t in the zone. */
+function localDay(timeZone: string, t: number): number {
+  return Math.floor((t + zoneOffset(timeZone, t)) / DAY) * DAY;
+}
+
+/** Weekly HH:MM spans (in the rule's zone) as concrete instants overlapping [from, from + days). */
+function weekly(timeZone: string, weekdays: readonly Weekday[], spans: ReadonlyArray<{ start: string; end: string }>, from: number, days: number): Array<{ start: number; end: number }> {
+  const out: Array<{ start: number; end: number }> = [];
+  const day0 = localDay(timeZone, from) - DAY; // include yesterday for spans crossing midnight
+  for (let d = 0; d <= days + 1; d++) {
+    const dayStart = day0 + d * DAY;
+    if (!weekdays.includes(WEEKDAYS[new Date(dayStart).getUTCDay()])) continue;
+    for (const w of spans) {
+      const s = minutes(w.start), e = minutes(w.end);
+      const start = zonedInstant(timeZone, dayStart, s), end = zonedInstant(timeZone, dayStart, e > s ? e : e + 1440);
+      if (end > from && end > start) out.push({ start, end });
+    }
+  }
+  return out.sort((a, b) => a.start - b.start);
 }
 
 /** Concrete window occurrences overlapping [from, from + days). */
 function occurrences(rule: ChangeWindowRule, from: number, days: number): Array<{ start: number; end: number }> {
   if (rule.utcWindows.length === 0) return [{ start: from - DAY, end: from + days * DAY }]; // freezes only: always open otherwise
-  const out: Array<{ start: number; end: number }> = [];
-  const day0 = Math.floor(from / DAY) * DAY - DAY; // include yesterday for windows crossing midnight
-  for (let d = 0; d <= days + 1; d++) {
-    const dayStart = day0 + d * DAY;
-    if (!rule.weekdays.includes(WEEKDAYS[new Date(dayStart).getUTCDay()])) continue;
-    for (const w of rule.utcWindows) {
-      const s = minutes(w.start), e = minutes(w.end);
-      const start = dayStart + s * 60_000, end = dayStart + (e > s ? e : e + 1440) * 60_000;
-      if (end > from) out.push({ start, end });
-    }
-  }
-  return out.sort((a, b) => a.start - b.start);
+  return weekly(rule.timeZone ?? "UTC", rule.weekdays, rule.utcWindows, from, days);
+}
+
+/** Every freeze overlapping [from, from + days): one-off freezes plus recurring ones made concrete. */
+export function freezesBetween(rule: ChangeWindowRule, from: number, days: number): Array<{ startUtc: string; endUtc: string; reason: string }> {
+  const to = from + days * DAY;
+  const oneOff = rule.freezes.filter((f) => Date.parse(f.endUtc) > from && Date.parse(f.startUtc) < to);
+  const recurring = (rule.recurringFreezes ?? []).flatMap((f) => weekly(rule.timeZone ?? "UTC", f.weekdays, [f], from, days)
+    .filter((o) => o.start < to)
+    .map((o) => ({ startUtc: new Date(o.start).toISOString(), endUtc: new Date(o.end).toISOString(), reason: f.reason })));
+  return [...oneOff, ...recurring].sort((a, b) => Date.parse(a.startUtc) - Date.parse(b.startUtc));
+}
+
+/** The rule with recurring freezes expanded around t, so window maths only sees concrete freezes. */
+function concrete(rule: ChangeWindowRule, t: number): ChangeWindowRule {
+  if (!rule.recurringFreezes?.length) return rule;
+  return { ...rule, freezes: freezesBetween(rule, t - 8 * DAY, 48) };
 }
 
 /**
@@ -103,8 +175,8 @@ function nextOpen(rule: ChangeWindowRule, t: number): NextOpen | null {
 
 export function evaluateChangeWindow(parsed: ParsedRule, now: Date): WindowDecision {
   if (parsed.kind !== "rule") return { open: true, reason: "no_rule", closesAt: null };
-  const { rule } = parsed;
   const t = now.getTime();
+  const rule = concrete(parsed.rule, t);
   const freeze = freezeAt(rule, t);
   if (freeze) return { open: false, reason: "freeze", freezeReason: freeze.reason, freezeEndsAt: freeze.endUtc, nextOpen: nextOpen(rule, Date.parse(freeze.endUtc)) };
   if (rule.utcWindows.length === 0) return { open: true, reason: "inside_window", closesAt: rule.freezes.map((f) => Date.parse(f.startUtc)).filter((s) => s > t).sort((a, b) => a - b).map((s) => new Date(s).toISOString())[0] ?? null };
@@ -125,16 +197,24 @@ export function canonicalJson(value: unknown): string {
 }
 
 /** Editable text form used by the desktop editor. */
-export interface ChangeWindowForm { weekdays: Weekday[]; windowsText: string; freezesText: string }
+export interface ChangeWindowForm {
+  weekdays: Weekday[]; windowsText: string; freezesText: string;
+  /** IANA zone for windows and weekly freezes; empty or "UTC" means UTC. */
+  timeZone?: string;
+  /** One weekly freeze per line: "Fri 16:00-23:59: reason" (several days: "Sat,Sun 00:00-23:59: reason"). */
+  recurringText?: string;
+}
 
 export function ruleToForm(stored: unknown): ChangeWindowForm {
   const parsed = parseChangeWindowRule(stored);
-  if (parsed.kind !== "rule") return { weekdays: [...WEEKDAYS], windowsText: "", freezesText: "" };
+  if (parsed.kind !== "rule") return { weekdays: [...WEEKDAYS], windowsText: "", freezesText: "", timeZone: "UTC", recurringText: "" };
   const { rule } = parsed;
   return {
     weekdays: rule.weekdays,
     windowsText: rule.utcWindows.map((w) => `${w.start}-${w.end}`).join(", "),
     freezesText: rule.freezes.map((f) => `${f.startUtc.replace(":00.000Z", "Z")} to ${f.endUtc.replace(":00.000Z", "Z")}: ${f.reason}`).join("\n"),
+    timeZone: rule.timeZone ?? "UTC",
+    recurringText: (rule.recurringFreezes ?? []).map((f) => `${f.weekdays.join(",")} ${f.start}-${f.end}: ${f.reason}`).join("\n"),
   };
 }
 
@@ -145,10 +225,15 @@ export function formToRule(form: ChangeWindowForm): { ok: true; rule: ChangeWind
   const freezes = form.freezesText.split("\n").map((s) => s.trim()).filter(Boolean).map((line) => /^(\S+)\s+to\s+(\S+)\s*:\s*(.+)$/.exec(line));
   if (freezes.some((f) => !f)) return { ok: false, error: "Write each freeze as: 2026-12-20 to 2027-01-02: reason" };
   const iso = (v: string) => (/^\d{4}-\d{2}-\d{2}$/.test(v) ? `${v}T00:00:00Z` : v);
+  const recurring = (form.recurringText ?? "").split("\n").map((s) => s.trim()).filter(Boolean).map((line) => /^([A-Za-z,\s]+?)\s+(\d{2}:\d{2})\s*-\s*(\d{2}:\d{2})\s*:\s*(.+)$/.exec(line));
+  if (recurring.some((r) => !r)) return { ok: false, error: "Write each weekly freeze as: Fri 16:00-23:59: reason" };
+  const timeZone = (form.timeZone ?? "").trim();
   const candidate = {
     weekdays: form.weekdays,
     utcWindows: windows.map((w) => ({ start: w![1], end: w![2] })),
     freezes: freezes.map((f) => ({ startUtc: iso(f![1]), endUtc: iso(f![2]), reason: f![3] })),
+    ...(timeZone && timeZone !== "UTC" ? { timeZone } : {}),
+    ...(recurring.length ? { recurringFreezes: recurring.map((r) => ({ weekdays: r![1].split(/[\s,]+/).filter(Boolean), start: r![2], end: r![3], reason: r![4] })) } : {}),
   };
   const parsed = parseChangeWindowRule(candidate);
   if (parsed.kind === "unreadable") return { ok: false, error: parsed.error };

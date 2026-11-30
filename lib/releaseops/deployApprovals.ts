@@ -2,6 +2,8 @@ import "server-only";
 
 import { prisma } from "@/lib/db";
 import { readEnvironmentApprovalLevel } from "./setEnvironmentApprovals";
+import { readGroupMembers, readMembership } from "./approverGroupStore";
+import { approvalsStillValid, eligibleApprovers } from "./approverGroups";
 
 /**
  * Deploy approvals: how an environment's approval rule is met for a direct deploy.
@@ -32,6 +34,13 @@ export function decide(input: { status: string; requestedBy: string; required: n
   return { ok: true, status: approvals.length >= input.required ? "approved" : "pending", approvals };
 }
 
+/** Who may approve deploys to an environment right now: its approver group, or null for owners and admins. */
+export async function approverGroupFor(organizationId: string, environmentId: string): Promise<string | null> {
+  const env = await prisma.environment.findUnique({ where: { id: environmentId }, select: { organizationId: true, approverGroupId: true } });
+  if (!env || env.organizationId !== organizationId) return null;
+  return env.approverGroupId ?? null;
+}
+
 /** The approval level an environment requires right now (0 = none). */
 export async function requiredApprovalsFor(organizationId: string, environmentId: string): Promise<number> {
   const env = await prisma.environment.findUnique({ where: { id: environmentId }, select: { organizationId: true, approvalPolicyId: true } });
@@ -47,12 +56,22 @@ export async function requiredApprovalsFor(organizationId: string, environmentId
 export async function findUsableApproval(input: { organizationId: string; environmentId: string; repositoryFullName: string; commitSha: string; now: Date; deployerUserId: string; requiredApprovals: number }) {
   const candidates = await prisma.deployApprovalRequest.findMany({
     where: { organizationId: input.organizationId, environmentId: input.environmentId, repositoryFullName: input.repositoryFullName, commitSha: input.commitSha, status: "approved", usedAt: null, expiresAt: { gt: input.now } },
-    orderBy: { createdAt: "desc" }, take: 20, select: { id: true, requestedBy: true, approvals: true },
+    orderBy: { createdAt: "desc" }, take: 20, select: { id: true, requestedBy: true, approvals: true, approverGroupId: true },
   });
+  if (!candidates.length) return null;
+  // Approvals count only from people who may approve NOW: the environment's current approver group
+  // (or owners and admins), still accepted members of the workspace. Changing who approves voids
+  // approvals given under the old rule.
+  const groupId = await approverGroupFor(input.organizationId, input.environmentId);
+  const membership = await readMembership(input.organizationId);
+  const groupMembers = await readGroupMembers(input.organizationId, groupId);
   for (const c of candidates) {
+    if ((c.approverGroupId ?? null) !== groupId) continue;
     const approvals = approvalsOf(c.approvals);
     if (approvals.length < input.requiredApprovals) continue;
     if (approvals.some((a) => a.userId === input.deployerUserId)) continue;
+    const eligible = eligibleApprovers({ groupMembers, ownersAndAdmins: membership.ownersAndAdmins, acceptedMembers: membership.accepted, requestedBy: c.requestedBy });
+    if (!approvalsStillValid(approvals.map((a) => a.userId), eligible)) continue;
     return { id: c.id, requestedBy: c.requestedBy };
   }
   return null;

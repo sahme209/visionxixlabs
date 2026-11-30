@@ -1,3 +1,5 @@
+import { changeTicketGate } from "@/lib/releaseops/changeTicketStore";
+import { parseChangeTicketRule } from "@/lib/releaseops/changeTickets";
 import { readDatabaseChangeEvidence, type LastDeploymentRepo } from "@/lib/releaseops/databaseChangeEvidence";
 import { deploymentEvidence } from "@/lib/releaseops/deploymentEvidence";
 /**
@@ -42,6 +44,7 @@ export async function POST(request: NextRequest): Promise<Response> {
     promotedFromExecutionId?: unknown;
     emergencyBypass?: unknown;
     bypassReason?: unknown;
+    changeTicket?: unknown;
   } | null;
   const repositoryFullName = typeof body?.repositoryFullName === "string" ? body.repositoryFullName.trim() : "";
   const environmentId = typeof body?.environmentId === "string" ? body.environmentId : "";
@@ -52,6 +55,7 @@ export async function POST(request: NextRequest): Promise<Response> {
   const promotedFromExecutionId = typeof body?.promotedFromExecutionId === "string" ? body.promotedFromExecutionId.trim() || undefined : undefined;
   const emergencyBypass = body?.emergencyBypass === true;
   const bypassReason = typeof body?.bypassReason === "string" ? body.bypassReason.trim() : "";
+  const changeTicket = typeof body?.changeTicket === "string" ? body.changeTicket.trim().slice(0, 40) || null : null;
   if (!repositoryFullName || !environmentId || !sourceRef || !sourceKind
     || (body?.pullRequestNumber !== undefined && (!Number.isInteger(pullRequestNumber) || (pullRequestNumber ?? 0) <= 0))) {
     return NextResponse.json({ ok: false, error: "invalid_payload" }, { status: 400 });
@@ -155,6 +159,8 @@ export async function POST(request: NextRequest): Promise<Response> {
   if (!emergencyBypass) {
     const gates = await commitGates(prisma as unknown as DeploymentCheckGateRepo & RingGateRepo, { organizationId, environmentId, repositoryFullName, commitSha: decision.sourceCommitSha, now: new Date() });
     if (!gates.ok) blockers.push({ error: gates.error, ...("message" in gates && typeof gates.message === "string" ? { message: gates.message } : {}) });
+    const ticket = await changeTicketGate({ organizationId, changeTicketRule: environment.changeTicketRule, environmentSlug: environment.slug, ticketKey: changeTicket, commitSha: decision.sourceCommitSha, now: new Date() });
+    if (!ticket.ok) blockers.push({ error: ticket.error, ...("state" in ticket && ticket.state ? { message: `The ticket is ${ticket.state}.` } : {}) });
     const requiredApprovals = await requiredApprovalsFor(organizationId, environmentId).catch(() => -1);
     if (requiredApprovals < 0) blockers.push({ error: "deploy_approvals_unavailable" });
     else if (requiredApprovals > 0) {
@@ -167,6 +173,7 @@ export async function POST(request: NextRequest): Promise<Response> {
     }
   }
 
+  const ticketRule = parseChangeTicketRule(environment.changeTicketRule);
   // Advisory: what changes in the software bill of materials versus the image running now.
   const sbomChange = (imageTarget || workflowTarget) && artifactDigest ? await readSbomChange({ organizationId, environmentId, repositoryFullName: repositoryFullName.toLowerCase(), candidateDigest: artifactDigest }) : null;
 
@@ -180,6 +187,7 @@ export async function POST(request: NextRequest): Promise<Response> {
       blockers,
       databaseChanges,
       deployMode: imageTarget ? "image" : workflowTarget ? "workflow" : "restart",
+      ...(ticketRule && ticketRule !== "unreadable" ? { changeTicketRequired: ticketRule.provider } : {}),
       ...(workflowTarget ? { workflowFile: workflowTarget.workflowFile } : {}),
       ...(sbomChange ? { sbomChange } : {}),
       ...(artifactDigest ? { artifactDigest } : {}),

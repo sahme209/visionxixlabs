@@ -1,0 +1,48 @@
+// @vitest-environment node
+import { beforeEach, expect, it, vi } from "vitest";
+import { NextRequest } from "next/server";
+const m = vi.hoisted(() => ({ ctx: vi.fn(), row: vi.fn(), env: vi.fn(), group: vi.fn(), update: vi.fn(async () => ({})), audit: vi.fn(async () => true) }));
+vi.mock("@/lib/auth/currentContext", () => ({ currentContext: m.ctx }));
+vi.mock("@/lib/auth/requestOrigin", () => ({ isSameOriginRequest: () => true }));
+vi.mock("@/lib/releaseops/auditEventResponder", () => ({ appendAuditEvent: m.audit }));
+vi.mock("server-only", () => ({}));
+vi.mock("@/lib/db", () => {
+  const tx = { $executeRaw: async () => 0, deployApprovalRequest: { findFirst: m.row, update: m.update }, environment: { findFirst: m.env }, approverGroup: { findFirst: m.group } };
+  return { prisma: { $transaction: async (fn: (t: typeof tx) => Promise<unknown>) => fn(tx) } };
+});
+import { POST } from "../route";
+
+const decide = (decision = "approve") => POST(new NextRequest("http://localhost/api/control/deploy-approvals/r1/decide", { method: "POST", body: JSON.stringify({ decision }) }), { params: Promise.resolve({ id: "r1" }) });
+const pending = { id: "r1", organizationId: "o", environmentId: "e", repositoryFullName: "acme/app", commitSha: "c".repeat(40), status: "pending", requestedBy: "dev", requiredApprovals: 2, approvals: [], expiresAt: new Date(Date.now() + 3_600_000), approverGroupId: "cab" };
+beforeEach(() => {
+  vi.clearAllMocks();
+  m.row.mockResolvedValue(pending);
+  m.env.mockResolvedValue({ approverGroupId: "cab" });
+  m.group.mockResolvedValue({ memberUserIds: ["b1", "b2"] });
+});
+
+it("lets a CAB member who is not an admin approve, and refuses an admin outside the group", async () => {
+  m.ctx.mockResolvedValue({ isAuthenticated: true, organizationId: "o", userId: "b1", roles: ["member"] });
+  const ok = await decide();
+  expect(ok.status).toBe(200);
+  expect(await ok.json()).toMatchObject({ data: { status: "pending", approvals: 1, requiredApprovals: 2 } });
+  m.ctx.mockResolvedValue({ isAuthenticated: true, organizationId: "o", userId: "a1", roles: ["admin"] });
+  const refused = await decide();
+  expect(refused.status).toBe(403);
+  expect(await refused.json()).toMatchObject({ error: "not_in_approver_group" });
+});
+
+it("refuses a decision when the environment's approver rule changed since the request", async () => {
+  m.ctx.mockResolvedValue({ isAuthenticated: true, organizationId: "o", userId: "b1", roles: ["member"] });
+  m.env.mockResolvedValue({ approverGroupId: null });
+  expect(await (await decide()).json()).toMatchObject({ error: "approver_rule_changed" });
+});
+
+it("without a group, only owners and admins decide", async () => {
+  m.row.mockResolvedValue({ ...pending, approverGroupId: null });
+  m.env.mockResolvedValue({ approverGroupId: null });
+  m.ctx.mockResolvedValue({ isAuthenticated: true, organizationId: "o", userId: "b1", roles: ["member"] });
+  expect(await (await decide()).json()).toMatchObject({ error: "workspace_admin_required" });
+  m.ctx.mockResolvedValue({ isAuthenticated: true, organizationId: "o", userId: "a1", roles: ["admin"] });
+  expect((await decide()).status).toBe(200);
+});

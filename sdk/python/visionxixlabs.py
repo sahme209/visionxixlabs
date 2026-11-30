@@ -137,6 +137,22 @@ class VisionXIXLabs:
             body["idempotencyKey"] = idempotency_key
         return self._post("/api/v1/environments/freeze", body)
 
+    def record_change_ticket(
+        self, provider: str, ticket_key: str, state: str, **scope: Any
+    ) -> Dict[str, Any]:
+        """POST /api/v1/change-tickets — record a Jira or ServiceNow change ticket's state.
+
+        Required scope: change:record. ``provider`` is "jira" or "servicenow"; ``state`` is "approved",
+        "rejected", "cancelled" or "closed". Optional keyword scope: environment, commit, windowStart,
+        windowEnd, approvedBy, url. Environments that require a change ticket deploy only under an approved one.
+        """
+        allowed = {"environment", "commit", "windowStart", "windowEnd", "approvedBy", "url"}
+        unknown = set(scope) - allowed
+        if unknown:
+            raise ValueError(f"unknown fields: {', '.join(sorted(unknown))}")
+        body: Dict[str, Any] = {"provider": provider, "ticketKey": ticket_key, "state": state, **scope}
+        return self._post("/api/v1/change-tickets", body)
+
     def report_check_result(self, result: Dict[str, Any]) -> Dict[str, Any]:
         """POST /api/v1/checks/results — report one deployment check run from CI as evidence.
 

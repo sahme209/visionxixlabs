@@ -109,6 +109,23 @@ export type FreezeDeploymentsResponse =
   | { ok: true; environments: string[]; skipped: string[]; endsAt: string }
   | { ok: true; duplicate: true; summary: string };
 
+export interface ChangeTicketInput {
+  provider: "jira" | "servicenow";
+  /** Jira issue key (OPS-123) or ServiceNow change number (CHG0012345). */
+  ticketKey: string;
+  state: "approved" | "rejected" | "cancelled" | "closed";
+  /** Optional scope: the environment slug and full commit SHA the ticket covers. */
+  environment?: string;
+  commit?: string;
+  /** Optional implementation window (ISO 8601). */
+  windowStart?: string;
+  windowEnd?: string;
+  approvedBy?: string;
+  url?: string;
+}
+
+export type ChangeTicketResponse = { ok: true; data: { id: string; recordedAt: string } };
+
 export type CheckResultResponse =
   | { ok: true; recorded: true; currentVersion: number; stale: boolean; recordedStatus?: "passed" | "failed" | "error"; statusReason?: "over_cost_limit" | "cost_missing" | null; monthlyCostDeltaCents?: number | null }
   | { ok: true; recorded: false; duplicate: true };
@@ -296,6 +313,15 @@ export class VisionXIXLabs {
    */
   freezeDeployments(input: FreezeDeploymentsInput): Promise<FreezeDeploymentsResponse> {
     return this.post<FreezeDeploymentsResponse>("/api/v1/environments/freeze", input as unknown as Record<string, unknown>);
+  }
+
+  /**
+   * POST /api/v1/change-tickets — record a Jira or ServiceNow change ticket's state, from your change
+   * system's automation. Environments that require a change ticket only deploy under an approved one.
+   * Required scope: change:record.
+   */
+  recordChangeTicket(input: ChangeTicketInput): Promise<ChangeTicketResponse> {
+    return this.post<ChangeTicketResponse>("/api/v1/change-tickets", input as unknown as Record<string, unknown>);
   }
 
   /**

@@ -14,7 +14,11 @@ export interface PackDeployment {
   id: string; environment: string; environmentTier: string | null; sourceRef: string | null; triggeredByUserId: string;
   source: string; status: string; conclusion: string | null; rollbackStatus: string; branchPolicyId: string | null;
   pullRequestUrl: string | null; workflowUrl: string | null; configDigest: string | null; createdAt: string; completedAt: string | null;
+  /** Change ticket the deploy was made under, when the environment required one. */
+  changeTicket?: string | null;
 }
+/** A change ticket state recorded by the customer's Jira or ServiceNow, for tickets these deploys named. */
+export interface PackChangeTicketRecord { provider: string; ticketKey: string; state: string; environment: string | null; commitSha: string | null; approvedBy: string | null; ticketUrl: string | null; windowStart: string | null; windowEnd: string | null; recordedAt: string }
 export interface PackCheckResult { checkKey: string; checkVersion: number; stage: string; status: string; environment: string | null; runUrl: string | null; reportedAt: string }
 /** A deploy approval request for this commit: who asked, who approved, and which deployment used it. */
 export interface PackApproval {
@@ -27,6 +31,7 @@ export interface ReleaseEvidencePackInput {
   organizationId: string; repositoryFullName: string; commitSha: string; generatedAt: string;
   deployments: PackDeployment[]; checkResults: PackCheckResult[]; auditEvents: PackAuditEvent[];
   approvals?: PackApproval[];
+  changeTickets?: PackChangeTicketRecord[];
 }
 export interface ReleaseEvidencePack {
   format: typeof EVIDENCE_PACK_FORMAT;
@@ -34,7 +39,7 @@ export interface ReleaseEvidencePack {
   generatedAt: string;
   summary: { deployments: number; successfulDeployments: number; environmentsReached: string[]; checksPassed: number; checksFailed: number; auditEvents: number; approvals: number };
   gaps: string[];
-  deployments: PackDeployment[]; checkResults: PackCheckResult[]; auditEvents: PackAuditEvent[]; approvals: PackApproval[];
+  deployments: PackDeployment[]; checkResults: PackCheckResult[]; auditEvents: PackAuditEvent[]; approvals: PackApproval[]; changeTickets: PackChangeTicketRecord[];
 }
 
 export function canonicalize(value: unknown): string {
@@ -51,6 +56,7 @@ export function buildReleaseEvidencePack(input: ReleaseEvidencePackInput): { pac
   const checkResults = [...input.checkResults].sort(by((c) => `${c.reportedAt}\u0000${c.checkKey}\u0000${c.stage}`));
   const auditEvents = [...input.auditEvents].sort(by((e) => `${e.createdAt}\u0000${e.subjectId}\u0000${e.kind}`));
   const approvals = [...(input.approvals ?? [])].map((a) => ({ ...a, approvals: [...a.approvals].sort(by((x) => `${x.at}\u0000${x.userId}`)) })).sort(by((a) => `${a.createdAt}\u0000${a.id}`));
+  const changeTickets = [...(input.changeTickets ?? [])].sort(by((t) => `${t.recordedAt}\u0000${t.ticketKey}`));
   const successful = deployments.filter((d) => d.status === "completed" && d.conclusion === "success");
   const gaps: string[] = [];
   if (deployments.length === 0) gaps.push("No deployment of this commit is recorded in V19.");
@@ -73,7 +79,7 @@ export function buildReleaseEvidencePack(input: ReleaseEvidencePackInput): { pac
       auditEvents: auditEvents.length,
       approvals: approvals.length,
     },
-    gaps, deployments, checkResults, auditEvents, approvals,
+    gaps, deployments, checkResults, auditEvents, approvals, changeTickets,
   };
   // The digest covers the evidence, not the generation time, so re-exporting the same records matches.
   const digest = createHash("sha256").update(canonicalize({ ...pack, generatedAt: null })).digest("hex");

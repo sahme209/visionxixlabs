@@ -8,12 +8,15 @@ import { approvalsOf, decide } from "@/lib/releaseops/deployApprovals";
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
-/** POST { decision: "approve" | "reject", note? }: an owner or admin other than the requester decides. */
+/**
+ * POST { decision: "approve" | "reject", note? }: someone other than the requester decides. When the
+ * request's environment names an approver group, only members of that group may decide (any role);
+ * otherwise owners and admins.
+ */
 export async function POST(request: NextRequest, { params }: { params: Promise<{ id: string }> }): Promise<NextResponse> {
   if (!isSameOriginRequest(request)) return NextResponse.json({ ok: false, error: "cross_origin_refused" }, { status: 403 });
   const c = await currentContext();
-  if (!c.isAuthenticated || !c.organizationId || !c.userId) return NextResponse.json({ ok: false, error: "workspace_membership_required" }, { status: 403 });
-  if (!c.roles.includes("owner") && !c.roles.includes("admin")) return NextResponse.json({ ok: false, error: "workspace_admin_required" }, { status: 403 });
+  if (!c.isAuthenticated || !c.organizationId || !c.userId || !c.roles.length) return NextResponse.json({ ok: false, error: "workspace_membership_required" }, { status: 403 });
   const { id } = await params;
   const body = await request.json().catch(() => null) as { decision?: unknown; note?: unknown } | null;
   if (body?.decision !== "approve" && body?.decision !== "reject") return NextResponse.json({ ok: false, error: "invalid_payload" }, { status: 400 });
@@ -23,6 +26,15 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`v19:deploy_approval:${id}`}, 0))`;
       const row = await tx.deployApprovalRequest.findFirst({ where: { id, organizationId } });
       if (!row) return { status: 404, error: "request_not_found" } as const;
+      // The rule in force now decides who may approve; a request made under another rule can't be decided.
+      const env = await tx.environment.findFirst({ where: { id: row.environmentId, organizationId }, select: { approverGroupId: true } });
+      if ((env?.approverGroupId ?? null) !== (row.approverGroupId ?? null)) return { status: 409, error: "approver_rule_changed" } as const;
+      if (row.approverGroupId) {
+        const group = await tx.approverGroup.findFirst({ where: { id: row.approverGroupId, organizationId }, select: { memberUserIds: true } });
+        if (!group?.memberUserIds.includes(userId)) return { status: 403, error: "not_in_approver_group" } as const;
+      } else if (!c.roles.includes("owner") && !c.roles.includes("admin")) {
+        return { status: 403, error: "workspace_admin_required" } as const;
+      }
       const next = decide({ status: row.status, requestedBy: row.requestedBy, required: row.requiredApprovals, approvals: approvalsOf(row.approvals), expiresAt: row.expiresAt }, { userId, decision: body.decision as "approve" | "reject", now: new Date() });
       if (!next.ok) return { status: next.error === "self_approval_forbidden" ? 403 : 409, error: next.error } as const;
       await tx.deployApprovalRequest.update({ where: { id }, data: { status: next.status, approvals: next.approvals as unknown as object, ...(typeof body.note === "string" && body.note.trim() ? { decidedNote: body.note.trim().slice(0, 2000) } : {}) } });
