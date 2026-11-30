@@ -10,7 +10,7 @@ import { evaluateChangeWindow, parseChangeWindowRule } from "@/lib/releaseops/en
 import { appendAuditEvent, type AuditEventRepo } from "@/lib/releaseops/auditEventResponder";
 import { dispatchWebhookEvent } from "@/lib/webhooks/dispatchWebhookEvent";
 import {
-  APPROVAL_TTL_MS, applyProductionFreeze, evaluateGatewayPolicyWithImpact, gatewayActionDigest, isOutcome, mayProceed, parseGatewayAction,
+  APPROVAL_TTL_MS, applyEnvironmentFreeze, applyProductionFreeze, isEnvironment, evaluateGatewayPolicyWithImpact, gatewayActionDigest, isOutcome, mayProceed, parseGatewayAction,
   type GatewayOutcome, type PolicyResult,
 } from "./policyKernel";
 
@@ -59,6 +59,41 @@ async function productionFreezes(organizationId: string, now: Date) {
   } catch { return []; }
 }
 
+const TIER_CLASS: Record<string, "production" | "staging" | "development"> = { prod: "production", preprod: "staging", stage: "staging", uat: "staging", qa: "development", test: "development", dev: "development" };
+const CLASS_TIERS: Record<string, Array<"dev" | "test" | "qa" | "uat" | "stage" | "preprod" | "prod">> = { staging: ["stage", "preprod", "uat"], development: ["dev", "test", "qa"] };
+
+/**
+ * Agents may name one of the workspace's own environments (for example "prod-eu") instead of a
+ * generic class. Resolve it to its class for policy and remember which environment it was, so a
+ * freeze on that environment applies. Unknown names stay "unknown" (treated cautiously).
+ */
+async function resolveAgentEnvironment(organizationId: string, raw: unknown): Promise<{ raw: unknown; named: { name: string; changeWindowRuleJson: unknown } | null; tier: string | null }> {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return { raw, named: null, tier: null };
+  const env = (raw as { environment?: unknown }).environment;
+  if (typeof env !== "string" || isEnvironment(env) || !/^[A-Za-z0-9][A-Za-z0-9 _.-]{0,79}$/.test(env)) {
+    const cls = typeof env === "string" && isEnvironment(env) ? env : null;
+    return { raw, named: null, tier: cls };
+  }
+  const row = await prisma.environment.findFirst({ where: { organizationId, OR: [{ slug: env.toLowerCase() }, { name: env }] }, select: { name: true, tier: true, changeWindowRuleJson: true } }).catch(() => null);
+  if (!row) return { raw: { ...(raw as object), environment: "unknown" }, named: null, tier: null };
+  const cls = TIER_CLASS[row.tier] ?? "unknown";
+  return { raw: { ...(raw as object), environment: cls }, named: { name: row.name, changeWindowRuleJson: row.changeWindowRuleJson }, tier: cls };
+}
+
+/** Freezes that apply to the agent's environment: the named one, or every environment of its class (production is checked separately). */
+async function environmentFreezes(organizationId: string, resolved: { named: { name: string; changeWindowRuleJson: unknown } | null; tier: string | null }, now: Date) {
+  const frozen = (e: { name: string; changeWindowRuleJson: unknown }) => { const d = evaluateChangeWindow(parseChangeWindowRule(e.changeWindowRuleJson), now); return !d.open && d.reason === "freeze" ? [{ environment: e.name, reason: d.freezeReason, until: d.freezeEndsAt }] : []; };
+  try {
+    if (resolved.named) return frozen(resolved.named);
+    const tiers = resolved.tier ? CLASS_TIERS[resolved.tier] : undefined;
+    if (tiers) {
+      const envs = await prisma.environment.findMany({ where: { organizationId, tier: { in: tiers } }, take: 100, select: { name: true, changeWindowRuleJson: true } });
+      return envs.flatMap(frozen);
+    }
+  } catch { /* fail open: production freezes are checked separately */ }
+  return [];
+}
+
 /** The workspace's release autopilot rule. Fails closed to off on read errors, so a request waits for review. */
 async function releaseAutopilot(organizationId: string): Promise<StoredAutopilot | null> {
   try { return readStoredAutopilot(await prisma.workspaceReleaseAutopilot.findUnique({ where: { organizationId }, select: { deployEnvironments: true, maxFiles: true } })); } catch { return null; }
@@ -73,20 +108,26 @@ export function checkPolicy(raw: unknown): { ok: true; policy: PolicyResult; imp
 
 /** Like checkPolicy, plus the workspace's production freeze, so "may I?" and the real request agree. */
 export async function checkPolicyForCaller(caller: GatewayCaller, raw: unknown, now = new Date()) {
-  const parsed = parseGatewayAction(raw);
+  const resolved = await resolveAgentEnvironment(caller.organizationId, raw);
+  const parsed = parseGatewayAction(resolved.raw);
   if (!parsed.ok) return parsed;
   const { impact, ...basePolicy } = evaluateGatewayPolicyWithImpact(parsed.value);
   const withAutopilot = applyReleaseAutopilot(basePolicy, parsed.value, impact, await releaseAutopilot(caller.organizationId));
-  return { ok: true as const, policy: applyProductionFreeze(withAutopilot, parsed.value, await productionFreezes(caller.organizationId, now)), impact };
+  const withProd = applyProductionFreeze(withAutopilot, parsed.value, await productionFreezes(caller.organizationId, now));
+  return { ok: true as const, policy: applyEnvironmentFreeze(withProd, parsed.value, await environmentFreezes(caller.organizationId, resolved, now)), impact };
 }
 
 export async function createGatewayRequest(caller: GatewayCaller, raw: unknown, now = new Date()) {
-  const parsed = parseGatewayAction(raw);
+  const resolved = await resolveAgentEnvironment(caller.organizationId, raw);
+  const parsed = parseGatewayAction(resolved.raw);
   if (!parsed.ok) return parsed;
   const { agentName, changedFiles, agentModel, agentTools, ...action } = parsed.value;
+  // Keep the workspace environment the agent named in the stored target for reviewers.
+  if (resolved.named && !action.target.includes(resolved.named.name)) action.target = `${action.target} (${resolved.named.name})`.slice(0, 300);
   const { impact, ...basePolicy } = evaluateGatewayPolicyWithImpact({ ...action, changedFiles });
   const withAutopilot = applyReleaseAutopilot(basePolicy, action, impact, await releaseAutopilot(caller.organizationId));
-  const policy = applyProductionFreeze(withAutopilot, action, await productionFreezes(caller.organizationId, now));
+  const withProd = applyProductionFreeze(withAutopilot, action, await productionFreezes(caller.organizationId, now));
+  const policy = applyEnvironmentFreeze(withProd, action, await environmentFreezes(caller.organizationId, resolved, now));
   // The key's creator is the accountable owner of what its agent asks for. Best-effort: unknown stays null.
   const ownerUserId = await (async () => (await prisma.apiKey.findFirst({ where: { id: caller.apiKeyId, organizationId: caller.organizationId }, select: { createdBy: true } }))?.createdBy ?? null)().catch(() => null);
   const triage = triageRequest({ actionKind: action.actionKind, environment: action.environment, policy, impact });

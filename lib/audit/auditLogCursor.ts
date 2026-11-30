@@ -25,6 +25,17 @@ export function afterCursorWhere(c: AuditCursor | null, since: Date | null): Rec
   return since ? { occurredAt: { gte: since } } : {};
 }
 
+/** The same clause for a table whose time column is named differently (AuditEvent.createdAt). */
+export function afterCursorWhereOn(field: string, c: AuditCursor | null, since: Date | null): Record<string, unknown> {
+  if (c) return { OR: [{ [field]: { gt: c.at } }, { [field]: c.at, id: { gt: c.id } }] };
+  return since ? { [field]: { gte: since } } : {};
+}
+
+/** Merge two lists already sorted by (time, id) and keep the first `limit` in that order. */
+export function mergeByCursorOrder<T extends { occurredAt: Date; id: string }>(a: readonly T[], b: readonly T[], limit: number): T[] {
+  return [...a, ...b].sort((x, y) => x.occurredAt.getTime() - y.occurredAt.getTime() || (x.id < y.id ? -1 : x.id > y.id ? 1 : 0)).slice(0, limit);
+}
+
 export const AUDIT_API_MAX_LIMIT = 1000;
 export function parseLimit(raw: string | null): number | null {
   if (raw === null) return 500;
