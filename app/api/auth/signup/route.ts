@@ -1,6 +1,7 @@
 import { verificationDesktopCallback, verificationInviteCallback } from "@/lib/auth/verificationCallback";
 import { validateInviteToken } from "@/lib/workforce/domains/inviteLinks";
 import { NextRequest, NextResponse } from "next/server";
+import { clientIp } from "@/lib/http/clientIp";
 import { hash } from "bcryptjs";
 import { prisma } from "@/lib/db";
 import { SIGNUP_LIMIT, allowAttempt } from "@/lib/security/durableRateLimit";
@@ -20,16 +21,16 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "Email verification is not configured. Contact support before creating an account." }, { status: 503 });
   }
   try {
-    const sourceIp = req.headers.get("x-forwarded-for")?.split(",")[0]?.trim()
-      ?? req.headers.get("x-real-ip")
-      ?? "unknown";
-    if (!(await allowAttempt(SIGNUP_LIMIT, sourceIp))) {
-      return NextResponse.json({ error: "Too many account-creation attempts. Wait a minute and try again." }, { status: 429 });
-    }
-
+    const sourceIp = clientIp(req) ?? "unknown";
     const { email, password, name, desktopChallenge, inviteToken, acceptedTerms, callbackUrl } = await req.json();
     if (!email || typeof email !== "string" || !password || typeof password !== "string") {
       return NextResponse.json({ error: "Email and password required" }, { status: 400 });
+    }
+    // A team joining from one office shares an address, so invitation sign-ups are limited per
+    // invited email instead of per network; other sign-ups stay limited per network.
+    const limitSubject = typeof inviteToken === "string" && inviteToken.length > 0 ? `invite:${email.trim().toLowerCase()}` : sourceIp;
+    if (!(await allowAttempt(SIGNUP_LIMIT, limitSubject))) {
+      return NextResponse.json({ error: "Too many account-creation attempts. Wait an hour and try again, or contact support." }, { status: 429 });
     }
     // Two ways to create an account: from the installed app (a pending pairing request), or from
     // a valid invitation, for the exact invited email only.

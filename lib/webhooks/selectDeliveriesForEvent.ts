@@ -80,6 +80,7 @@ export type UrlValidationFailure =
   | "localhost_blocked"
   | "url_unparseable"
   | "credentials_in_url"
+  | "host_unresolvable"
   | "port_not_allowed";
 
 export interface UrlValidationResult {
@@ -142,7 +143,7 @@ const defaultAddressLookup: AddressLookup = (host) => dnsLookup(host, { all: tru
  */
 export async function checkWebhookDestination(
   raw: string,
-  options: { allowPrivate?: boolean; allowHttp?: boolean; lookup?: AddressLookup } = {},
+  options: { allowPrivate?: boolean; allowHttp?: boolean; lookup?: AddressLookup; requireResolvable?: boolean } = {},
 ): Promise<UrlValidationResult> {
   const syntactic = validateWebhookUrl(raw, options);
   if (!syntactic.ok || options.allowPrivate) return syntactic;
@@ -152,9 +153,11 @@ export async function checkWebhookDestination(
   try {
     addresses = await (options.lookup ?? defaultAddressLookup)(host);
   } catch {
-    // An unresolvable name is not refused here; the delivery itself fails as a network error.
-    return { ok: true };
+    // When registering, a name that doesn't resolve is refused (it could later point anywhere).
+    // At delivery time the send itself fails as a network error and is retried.
+    return options.requireResolvable ? { ok: false, reason: "host_unresolvable" } : { ok: true };
   }
+  if (options.requireResolvable && addresses.length === 0) return { ok: false, reason: "host_unresolvable" };
   if (addresses.some((a) => isLoopbackAddress(a.address))) return { ok: false, reason: "localhost_blocked" };
   if (addresses.some((a) => isNonPublicAddress(a.address))) return { ok: false, reason: "private_ip_blocked" };
   return { ok: true };

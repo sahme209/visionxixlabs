@@ -20,3 +20,10 @@ it("drops invites sent before that person was removed", () => {
   expect(pendingInvites([row(2, "gone@example.com", "operator")], [], now, new Map([["gone@example.com", removedAt]]))).toEqual([]);
   expect(pendingInvites([row(0, "gone@example.com", "operator")], [], now, new Map([["gone@example.com", removedAt]]))).toHaveLength(1);
 });
+
+it("an invite cancelled by email is void, so its link is refused", async () => {
+  const { inviteRevokedBy } = await import("@/lib/workforce/domains/inviteLinks");
+  const payload = { organizationId: "o", email: "Pat@Example.com", role: "operator", invitedByUserId: "a", expiresAt: Date.now() + 86_400_000, issuedAt: Date.now() - 1000, nonce: "n1" } as Parameters<typeof inviteRevokedBy>[0];
+  expect(inviteRevokedBy(payload, [{ kind: "invite.revoked", subjectId: "pat@example.com", createdAt: new Date() }])).toBe("invite_revoked");
+  expect(inviteRevokedBy(payload, [{ kind: "invite.revoked", subjectId: "other@example.com", createdAt: new Date() }])).toBeNull();
+});

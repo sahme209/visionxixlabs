@@ -46,3 +46,10 @@ export async function companySignInRequired(db: SsoEnforcementRepo, email: strin
   }
   return { organizationIds };
 }
+
+/** Where a refused sign-in goes: the sign-in page with the company sign-in message, as an absolute URL. */
+export function companySignInRequiredUrl(): string {
+  let base = "https://visionxixlabs.com";
+  try { if (process.env.NEXTAUTH_URL) base = new URL(process.env.NEXTAUTH_URL).origin; } catch { /* keep default */ }
+  return `${base}/auth/signin?error=CompanySignInRequired`;
+}

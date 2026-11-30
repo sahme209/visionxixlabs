@@ -185,7 +185,8 @@ export function inviteRevokedBy(payload: InviteTokenPayload, events: ReadonlyArr
   const email = payload.email.toLowerCase().trim();
   for (const e of events) {
     if (e.createdAt.getTime() < issuedAt) continue;
-    if (e.kind === "invite.revoked" && e.subjectId === payload.nonce) return "invite_revoked";
+    // Revoked by this link's nonce, or by email (an admin cancelled every pending invite for that address).
+    if (e.kind === "invite.revoked" && (e.subjectId === payload.nonce || e.subjectId.toLowerCase() === email)) return "invite_revoked";
     if (e.kind === "member.removed" && e.subjectId.toLowerCase() === email) return "member_removed";
   }
   return null;

@@ -6,6 +6,8 @@
  * minus emails that are already members. The newest invite per email wins.
  */
 export const INVITE_LIFETIME_DAYS = 7;
+/** Carries a just-created invite link from the invite form to Members, once, outside the URL. */
+export const INVITE_FLASH_COOKIE = "v19_invite_link";
 
 export interface InviteAuditRow { occurredAt: Date; detail: unknown }
 export interface PendingInvite { email: string; role: string; sentAt: Date; expiresAt: Date }
