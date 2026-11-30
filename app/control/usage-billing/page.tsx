@@ -2,6 +2,8 @@ import { isolatedRuntimeRequested } from "@/lib/billing/isolatedApplication/runt
 import { readProductionServiceUsage } from "@/lib/billing/productionServiceUsage";
 import { CommitmentOffers, CreditPacks } from "@/components/billing/CreditPacks";
 import { PayByInvoice } from "@/components/billing/PayByInvoice";
+import { findAddOn } from "@/lib/billing/addOnCatalog";
+import { CREDIT_INVOICE } from "@/lib/billing/creditInvoiceTerms";
 import { STARTER, STARTER_LABEL, starterLaneConfigured } from "@/lib/billing/starterActions";
 import { readStarterBalance } from "@/lib/billing/starterActionStore";
 import { readCommitmentActiveUntil } from "@/lib/billing/companyCommitment";
@@ -59,7 +61,8 @@ function creditTransactionSummary(transaction: CreditTransaction) {
     return "Payment confirmation unavailable";
   }
 
-  const details = [`Paid ${money(transaction.pricePaidCents)}`];
+  // Invoice credit is added before the invoice is paid; never call it "Paid" here.
+  const details = [transaction.sku === CREDIT_INVOICE.sku ? `Invoiced ${money(transaction.pricePaidCents)} (net ${CREDIT_INVOICE.netDays})` : `Paid ${money(transaction.pricePaidCents)}`];
   if (transaction.refundedAmountCents > 0) details.push(`Refunded ${money(transaction.refundedAmountCents)}`);
   const netCredits = transaction.status === "refunded"
     ? 0
@@ -128,7 +131,7 @@ export default async function ControlUsageBillingPage({ searchParams }: { search
         <div className="flex items-end justify-between gap-3"><div><h2 id="transactions-heading" className="text-lg font-medium">Credit transactions</h2><p className="mt-1 text-xs text-zinc-500">Checkout amounts and confirmed payments are shown separately.</p></div>{canManage && <Link href="/control/plans" className="text-xs text-[#ff783d] hover:text-[#ff9a6d]">Review plans →</Link>}</div>
         <div className="mt-3 overflow-hidden rounded-xl border border-white/8 bg-[#171717]">
           {unavailable ? <p className="px-5 py-6 text-sm text-zinc-500">Credit transactions are unavailable.</p> : transactions.length === 0 ? <p className="px-5 py-6 text-sm text-zinc-500">No credit transactions recorded.</p> : transactions.map((transaction) => (
-            <div key={transaction.id} className="flex flex-col justify-between gap-2 border-b border-white/6 px-5 py-4 last:border-b-0 sm:flex-row sm:items-center"><div><p className="text-sm text-zinc-200">{transaction.sku.replaceAll("_", " ")}</p><p className="mt-1 text-[11px] text-zinc-600">{transaction.createdAt.toLocaleString()} · {transaction.status.replaceAll("_", " ")}</p></div><p className="text-xs text-zinc-400">{creditTransactionSummary(transaction)}</p></div>
+            <div key={transaction.id} className="flex flex-col justify-between gap-2 border-b border-white/6 px-5 py-4 last:border-b-0 sm:flex-row sm:items-center"><div><p className="text-sm text-zinc-200">{findAddOn(transaction.sku)?.displayName ?? transaction.sku.replaceAll("_", " ")}</p><p className="mt-1 text-[11px] text-zinc-600">{transaction.createdAt.toLocaleString()} · {transaction.sku === CREDIT_INVOICE.sku ? (transaction.status === "refunded" ? "invoice credit removed" : "on invoice") : transaction.status.replaceAll("_", " ")}</p></div><p className="text-xs text-zinc-400">{creditTransactionSummary(transaction)}</p></div>
           ))}
         </div>
       </section> </>);

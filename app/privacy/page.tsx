@@ -138,7 +138,7 @@ export default function PrivacyPolicyPage() {
               </p>
               <ul className="list-disc list-inside space-y-2 text-zinc-300 ml-4">
                 <li><strong>Cross-Account AssumeRole:</strong> You create an IAM role in your account that trusts our broker account. We assume this role using AWS STS with a unique External ID to prevent confused-deputy attacks.</li>
-                <li><strong>Read-Only Permissions:</strong> The IAM role is scoped to three permissions: <code className="bg-white/6 px-1 rounded-sm text-xs">ec2:Describe*</code>, <code className="bg-white/6 px-1 rounded-sm text-xs">s3:ListAllMyBuckets</code>, and <code className="bg-white/6 px-1 rounded-sm text-xs">sts:GetCallerIdentity</code>. We cannot modify, delete, or write to any resource in your account.</li>
+                <li><strong>Read-Only Permissions:</strong> The IAM role is scoped to three permissions: <code className="bg-white/6 px-1 rounded-sm text-xs">ec2:Describe*</code>, <code className="bg-white/6 px-1 rounded-sm text-xs">s3:ListAllMyBuckets</code>, and <code className="bg-white/6 px-1 rounded-sm text-xs">sts:GetCallerIdentity</code>. With this role we cannot modify, delete, or write to any resource in your account. V19 deployments do not use it: they run in your own GitHub Actions workflow with the OIDC role you configure, and V19 never receives those credentials.</li>
                 <li><strong>Temporary Credentials Only:</strong> STS session tokens are valid for 15 minutes and are used in-memory only. We do not store AWS access keys, secret keys, or session tokens.</li>
                 <li><strong>Encrypted Connector Storage:</strong> Your IAM Role ARN and External ID are encrypted at rest using AES-256-GCM. These are deleted immediately when you disconnect.</li>
                 <li><strong>Scan Results:</strong> We store aggregate data only — instance counts, bucket counts, region lists, and generated insights. No raw AWS API responses or resource-level details are persisted.</li>
@@ -204,7 +204,7 @@ export default function PrivacyPolicyPage() {
               <li>Communicate with you about Services, updates, and relevant information (with opt-out options)</li>
             </ul>
             <p className="text-zinc-400 text-sm mt-3 italic bg-white/2 border border-white/6 p-3 rounded-lg">
-              <strong>AI Model Training:</strong> We do not use your data (including enterprise client data, USCIS case information, or health data) to train AI models unless explicitly agreed in writing. We use third-party AI services (e.g., OpenAI, Azure OpenAI) only with appropriate data processing agreements and &ldquo;no training&rdquo; terms where available.
+              <strong>AI Model Training:</strong> We do not use your data (including enterprise client data, USCIS case information, or health data) to train AI models unless explicitly agreed in writing. V19 sends prompts to third-party AI providers (Anthropic and OpenAI, through Vercel AI Gateway, and DeepInfra for free starter actions). Each provider&apos;s own terms govern its retention and training, so we cannot guarantee them; see our <a href="/trust#subprocessors" className="text-orange-400 underline underline-offset-2 hover:text-orange-300">subprocessors</a>. A workspace can use its own provider key so its own provider contract applies, restrict providers, or turn AI off.
             </p>
           </section>
 
@@ -251,11 +251,8 @@ export default function PrivacyPolicyPage() {
               <ul className="list-disc list-inside space-y-2 text-zinc-300 ml-4">
                 <li>Encryption of data in transit (TLS/SSL) and at rest where applicable</li>
                 <li>Role-based access controls and least-privilege principles</li>
-                <li>Regular security assessments and vulnerability management</li>
                 <li>Secure development practices and code review</li>
                 <li>Audit logging and monitoring of access and changes</li>
-                <li>Employee training on data protection and security</li>
-                <li>Incident response procedures</li>
               </ul>
               <p className="text-zinc-300 leading-relaxed mt-3">
                 However, no method of transmission over the Internet or electronic storage is 100% secure. While we strive to protect your information, we cannot guarantee absolute security.

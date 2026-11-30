@@ -135,39 +135,39 @@
    "sourceSha256": "f1800fb50d23e1e019beee5fa65e38be872f0941153b1db6a84c4eeb7e216b13"
   },
   {
-   "href": "/docs/ask-axiom#answers",
+   "href": "/docs/ask-v19#answers",
    "title": "Answers from the docs",
    "text": "Answers come from the public FAQ, documentation and reviewed product facts, and always list their sources. No AI model is used for these answers. When Ask V19 is not confident, it shows the closest guides and offers to open a support request for you to review. Follow a source link to open the guide or page. The chat closes and keyboard focus moves to the cited section or to the page heading. Open Ask V19 again to return to the conversation. Try a plain question such as How do I set up GCP? or How do I block a GitHub Actions deploy until someone approves? The GCP answer explains preview availability; it does not enable a live connection. CI guidance explains a cooperative workflow check, not an approval, deployment or change to GitHub or AWS permissions.",
-   "source": "app/docs/ask-axiom/page.tsx",
-   "sourceSha256": "b16195b0240c5c948e18cf3be68686877adac74b61ba71b7eecaa17167dd1bbc"
+   "source": "app/docs/ask-v19/page.tsx",
+   "sourceSha256": "068553f20b647dc13fa9f6485d2c6c5bda6358b9f2b9e94f5fb32d28314c7445"
   },
   {
-   "href": "/docs/ask-axiom#ai",
+   "href": "/docs/ask-v19#ai",
    "title": "Fuller AI answers",
    "text": "Signed-in members of a workspace with AI turned on can choose Get a fuller AI answer . It uses prepaid AI credits and the same governed AI path as the Agent. The model sees only the retrieved public passages and must cite them; otherwise the docs answer is kept.",
-   "source": "app/docs/ask-axiom/page.tsx",
-   "sourceSha256": "b16195b0240c5c948e18cf3be68686877adac74b61ba71b7eecaa17167dd1bbc"
+   "source": "app/docs/ask-v19/page.tsx",
+   "sourceSha256": "068553f20b647dc13fa9f6485d2c6c5bda6358b9f2b9e94f5fb32d28314c7445"
   },
   {
-   "href": "/docs/ask-axiom#workspace",
+   "href": "/docs/ask-v19#workspace",
    "title": "Help with your workspace",
    "text": "When you are signed in, Ask V19 can tell you what is waiting for approval, which agent requests are pending, which connections are active, when the audit log was last sealed and what happened recently. Every answer is read-only and comes from your current workspace only. Say something is broken or run a health check for a saved-state diagnostic with links to fix each finding. It does not test providers live.",
-   "source": "app/docs/ask-axiom/page.tsx",
-   "sourceSha256": "b16195b0240c5c948e18cf3be68686877adac74b61ba71b7eecaa17167dd1bbc"
+   "source": "app/docs/ask-v19/page.tsx",
+   "sourceSha256": "068553f20b647dc13fa9f6485d2c6c5bda6358b9f2b9e94f5fb32d28314c7445"
   },
   {
-   "href": "/docs/ask-axiom#actions",
+   "href": "/docs/ask-v19#actions",
    "title": "What it can do for you",
    "text": "Choose Review a support request to carry the question to the contact form in the same tab. Review and edit it before you send. The question stays out of the page address, and opening the form does not submit a request. Ask V19 can also record an access request for a workspace admin to review in Members. Keep the reference to help an admin locate the request. Roles and approvals remain separate decisions. It can also run three fixed actions, governed like any other agent: seal the audit log (owners and admins), verify the audit log (any member) and list API keys expiring soon (owners and admins; it shows names, prefixes and dates, never secrets). Each shows exactly what it will do and runs only after you confirm that action. The server checks your role again, and every run is recorded in the audit log under your name. Sealing adds a record and never edits or deletes events; the other two are read-only.",
-   "source": "app/docs/ask-axiom/page.tsx",
-   "sourceSha256": "b16195b0240c5c948e18cf3be68686877adac74b61ba71b7eecaa17167dd1bbc"
+   "source": "app/docs/ask-v19/page.tsx",
+   "sourceSha256": "068553f20b647dc13fa9f6485d2c6c5bda6358b9f2b9e94f5fb32d28314c7445"
   },
   {
-   "href": "/docs/ask-axiom#dictation",
+   "href": "/docs/ask-v19#dictation",
    "title": "Speak instead of type",
    "text": "Choose the microphone next to the question box to dictate. Each finished phrase is added to the box for you to review; nothing is sent until you send it. Choose the microphone again to stop. The same button is in the desktop Agent request box. The button appears only where your browser or system offers speech recognition. Your browser may send audio to its own speech service. If the button is missing or reports a problem, use your system dictation instead: press Fn twice on a Mac, or Windows key + H on Windows.",
-   "source": "app/docs/ask-axiom/page.tsx",
-   "sourceSha256": "b16195b0240c5c948e18cf3be68686877adac74b61ba71b7eecaa17167dd1bbc"
+   "source": "app/docs/ask-v19/page.tsx",
+   "sourceSha256": "068553f20b647dc13fa9f6485d2c6c5bda6358b9f2b9e94f5fb32d28314c7445"
   },
   {
    "href": "/docs/audit-logs#desktop-settings",
@@ -286,77 +286,77 @@
    "title": "Connect a provider",
    "text": "In the desktop app open Batches → Connection . Under More batch providers , enter the API URL and a token. Argo Workflows also needs the one namespace to read. Choose Connect read-only . V19 validates the token with one small read, then stores it encrypted for your workspace. The token is never shown again or sent back to the app.",
    "source": "app/docs/batch-providers/page.tsx",
-   "sourceSha256": "5bd9de49b699348c9cdd1bf2e3fee5f23dda8021c536898c3ac27463d439a96a"
+   "sourceSha256": "7fba9f4a893d89fe227819689fd007f3af4c412a9ef4b56713912daf3fdfef94"
   },
   {
    "href": "/docs/batch-providers#urls",
    "title": "Accepted addresses",
    "text": "Prefect Prefect Cloud https://api.prefect.cloud/api/accounts/…/workspaces/… , or a self-hosted https://…/api . Dagster Dagster+ https://your-org.dagster.cloud/deployment , or a self-hosted root. Argo Workflows The Argo Server address (HTTPS) and one namespace. In-cluster and private addresses are refused.",
    "source": "app/docs/batch-providers/page.tsx",
-   "sourceSha256": "5bd9de49b699348c9cdd1bf2e3fee5f23dda8021c536898c3ac27463d439a96a"
+   "sourceSha256": "7fba9f4a893d89fe227819689fd007f3af4c412a9ef4b56713912daf3fdfef94"
   },
   {
    "href": "/docs/batch-providers#agent",
    "title": "What the Agent can read",
    "text": "The Automation Agent and the Batches diagnostics skill can list flows, jobs and templates and read recent runs and task runs, up to 20 entries from the first page. Results are observation only and labelled as incomplete coverage. Logs, parameters, artifacts and secrets are never read.",
    "source": "app/docs/batch-providers/page.tsx",
-   "sourceSha256": "5bd9de49b699348c9cdd1bf2e3fee5f23dda8021c536898c3ac27463d439a96a"
+   "sourceSha256": "7fba9f4a893d89fe227819689fd007f3af4c412a9ef4b56713912daf3fdfef94"
   },
   {
    "href": "/docs/desktop-install#installer-availability",
    "title": "Installer availability and download pauses",
    "text": "Check Windows availability and the corresponding macOS and Linux links ask the service to check the current release manifest for that platform. If the service confirms an installer, the link can continue to the matching file. Desktop downloads are temporarily paused means the required service storage checks are unavailable. Release status unavailable means the current installer status could not be verified. To recheck installer availability, choose Recheck release status on the download page . From the installer availability screen, choose Return to downloads . Check the release and platform details before installing.",
    "source": "app/docs/desktop-install/page.tsx",
-   "sourceSha256": "cebec44f8499745264517c4f819d44bf0224e900de05f3e1f8e01ae4d5f8cfcc"
+   "sourceSha256": "7850f1fd6d49fa120ee797f194df3d75cb5ab1c3aaf608d31bf3bfd39665fcc5"
   },
   {
    "href": "/docs/desktop-install#current-state",
    "title": "What the current desktop build delivers",
    "text": "Installed workspace — desktop navigation for releases, approvals, connectors, validation, audit evidence, and related operational views Desktop authentication — browser-approved pairing returns control to the installed application Repository workspace — select, clone, inspect, edit, branch, commit, push, and open pull requests with repository-scoped access Native shell — tray and notification integrations are available for supported application events Explicit connection state — unavailable APIs, missing credentials, and connector failures remain visible Persisted app state — nonsecret preferences use the file-backed app store; session credentials use the configured native vault. Persistence, upgrade migration, and vault-denial recovery require acceptance on each supported operating system.",
    "source": "app/docs/desktop-install/page.tsx",
-   "sourceSha256": "cebec44f8499745264517c4f819d44bf0224e900de05f3e1f8e01ae4d5f8cfcc"
+   "sourceSha256": "7850f1fd6d49fa120ee797f194df3d75cb5ab1c3aaf608d31bf3bfd39665fcc5"
   },
   {
    "href": "/docs/desktop-install#requirements",
    "title": "System requirements",
    "text": "macOS — Apple Silicon or Intel build matching your Mac; the release currently targets macOS 12 or later Windows — Windows 10 or 11 on x64 with Microsoft Edge WebView2 available Linux — x64 desktop with WebKitGTK 4.1 and GTK 3 runtime dependencies; use AppImage, Debian, or RPM packaging as appropriate Browser engine for Tailwind 4 source builds — Safari 16.4+, Chrome 111+, or Firefox 128+. Desktop webviews need compatible engine updates; the operating-system name alone does not establish compatibility. Qualification on the minimum supported macOS, Windows, and Linux versions remains required before publishing an updated installer. Network — HTTPS access to the configured V19 API and any integrations you enable External accounts — identity-provider and connector accounts remain your organization's responsibility; permissions vary by connector",
    "source": "app/docs/desktop-install/page.tsx",
-   "sourceSha256": "cebec44f8499745264517c4f819d44bf0224e900de05f3e1f8e01ae4d5f8cfcc"
+   "sourceSha256": "7850f1fd6d49fa120ee797f194df3d75cb5ab1c3aaf608d31bf3bfd39665fcc5"
   },
   {
    "href": "/docs/desktop-install#install-macos",
    "title": "Install — macOS (Apple Silicon + Intel)",
-   "text": "Visit /download . Choose Apple Silicon or Intel. A verified download link points directly to the matching asset from the current desktop-v* release. Check the download page for the selected installer's verification details. If a matching detached .asc signature and a release public key are published, download both and run gpg --verify installer.dmg.asc installer.dmg using the actual filenames. Compare the SHA-256 digest when one is published. A missing signature or digest means that check is unavailable; if your organization requires it, wait for a release that provides it. Mount the disk image, drag V19 to /Applications , and eject the image. Do not assume the app is signed or notarized. If the download page reports an unsigned developer build, right-click the app, choose Open , and review the warning. Organizations that forbid unsigned software should not install that asset. Choose browser sign-in in the app. Your browser approves the pairing request and the installed application polls for the scoped desktop session. A browser redirect is part of desktop authentication, not a separate web product.",
+   "text": "Visit /download . Choose Apple Silicon or Intel. A verified download link points directly to the matching asset from the current desktop-v* release. Check the download page for the selected installer's verification details. If a matching detached .asc signature and a release public key are published, download both and run gpg --verify installer.dmg.asc installer.dmg using the actual filenames. Compare the SHA-256 digest when one is published. A missing signature or digest means that check is unavailable; if your organization requires it, wait for a release that provides it. Mount the disk image, drag V19 to /Applications , and eject the image. The download page states whether each macOS build is signed and notarized. If it reports an unsigned developer build, right-click the app, choose Open , and review the warning. Organizations that forbid unsigned software should not install that asset. Choose browser sign-in in the app. Your browser approves the pairing request and the installed application polls for the scoped desktop session. A browser redirect is part of desktop authentication, not a separate web product.",
    "source": "app/docs/desktop-install/page.tsx",
-   "sourceSha256": "cebec44f8499745264517c4f819d44bf0224e900de05f3e1f8e01ae4d5f8cfcc"
+   "sourceSha256": "7850f1fd6d49fa120ee797f194df3d75cb5ab1c3aaf608d31bf3bfd39665fcc5"
   },
   {
    "href": "/docs/desktop-install#install-windows",
    "title": "Install — Windows x64",
    "text": "The generic Windows download prefers the MSI when it is present in the live manifest. The release page also exposes the NSIS .exe . If the selected installer has a matching .asc signature and release public key, verify that signature before running it. Compare the published SHA-256 digest when available. A detached signature does not establish Windows Authenticode signing: use the download page's attestation state and your organization's installation policy. Unsigned builds can trigger SmartScreen. Review the publisher state and your organization's policy before choosing More info → Run anyway . Complete the installer, launch V19, and approve the desktop pairing flow in your browser.",
    "source": "app/docs/desktop-install/page.tsx",
-   "sourceSha256": "cebec44f8499745264517c4f819d44bf0224e900de05f3e1f8e01ae4d5f8cfcc"
+   "sourceSha256": "7850f1fd6d49fa120ee797f194df3d75cb5ab1c3aaf608d31bf3bfd39665fcc5"
   },
   {
    "href": "/docs/desktop-install#install-linux",
    "title": "Install — Linux x64",
    "text": "The generic Linux button prefers AppImage. The release page also provides .deb and .rpm assets when available. When a matching detached .asc signature and release public key are published, verify the selected package before installation. Compare its published SHA-256 digest when available. Do not assume every package includes a signature; if required verification is missing, wait for an appropriate release. Run the commands for the package you verified. These examples use v0.1.29. Substitute the exact filename for the version you downloaded. chmod +x ./V19_0.1.29_amd64.AppImage ./V19_0.1.29_amd64.AppImage sudo dpkg -i ./V19_0.1.29_amd64.deb sudo rpm -i ./V19-0.1.29-1.x86_64.rpm Open V19 from the desktop menu or AppImage and approve the pairing flow in your browser.",
    "source": "app/docs/desktop-install/page.tsx",
-   "sourceSha256": "cebec44f8499745264517c4f819d44bf0224e900de05f3e1f8e01ae4d5f8cfcc"
+   "sourceSha256": "7850f1fd6d49fa120ee797f194df3d75cb5ab1c3aaf608d31bf3bfd39665fcc5"
   },
   {
    "href": "/docs/desktop-install#updates",
    "title": "Desktop installer updates, website deployments and release notes",
    "text": "A website deployment does not replace the application installed on your computer. Desktop changes arrive through a separately published installer. In releases that include About this app , open Settings → General and check Installed version . This value comes from the installed app. Unavailable means it could not be read, not that a newer version is installed. Older releases may not have this section. Review releases opens the download page in your browser. It does not download, install, or update the app. Compare the installed version with the selected public release and review that installer's verification details. The current desktop installer does not update automatically. Check the download page for a newer verified tag and install it manually. Review the public V19 release notes before upgrading.",
    "source": "app/docs/desktop-install/page.tsx",
-   "sourceSha256": "cebec44f8499745264517c4f819d44bf0224e900de05f3e1f8e01ae4d5f8cfcc"
+   "sourceSha256": "7850f1fd6d49fa120ee797f194df3d75cb5ab1c3aaf608d31bf3bfd39665fcc5"
   },
   {
    "href": "/docs/desktop-install#enterprise",
    "title": "Deploy V19 across your organization",
-   "text": "IT teams can push V19 from their own software catalog or company app store with Microsoft Intune, Configuration Manager (SCCM), Jamf or their Linux package tooling. Every installer is listed with its SHA-256 checksum and a detached GPG signature on the release page; verify them before you add a package to your catalog. Windows (Intune, SCCM, other tools) Use the .msi . It installs for all users under Program Files and keeps the same upgrade code in every release, so a newer MSI replaces the older one. In Intune, add it as a line-of-business app; Intune detects it by its product code. Silent install and removal: msiexec /i V19_0.1.29_x64_en-US.msi /qn /norestart msiexec /x V19_0.1.29_x64_en-US.msi /qn /norestart The installers are not yet Authenticode-signed, so SmartScreen can warn when people install by hand; managed installs are not affected. The Microsoft Store edition (V19 Studio), once listed, is signed by Microsoft and can be deployed from Intune as a Microsoft Store app. macOS (Jamf, Intune) The disk images are signed and notarized. Deploy the .dmg directly where your tool supports disk images, such as Intune's macOS app (DMG) type, or turn it into a package for Jamf: hdiutil attach V19_0.1.29_aarch64.dmg -nobrowse -mountpoint /tmp/v19 pkgbuild --component /tmp/v19/V19.app --install-location /Applications V19-0.1.29.pkg hdiutil detach /tmp/v19 Linux Add the .deb or .rpm to your internal repository and install it with your configuration tooling, for example apt install ",
+   "text": "IT teams can push V19 from their own software catalog or company app store with Microsoft Intune, Configuration Manager (SCCM), Jamf or their Linux package tooling. Every installer is listed with its SHA-256 checksum and a detached GPG signature on the release page; verify them before you add a package to your catalog. Windows (Intune, SCCM, other tools) Use the .msi . It installs for all users under Program Files and keeps the same upgrade code in every release, so a newer MSI replaces the older one. In Intune, add it as a line-of-business app; Intune detects it by its product code. Silent install and removal: msiexec /i V19_0.1.29_x64_en-US.msi /qn /norestart msiexec /x V19_0.1.29_x64_en-US.msi /qn /norestart The installers are not yet Authenticode-signed, so SmartScreen can warn when people install by hand; managed installs are not affected. The Microsoft Store edition (V19 Studio), once listed, is signed by Microsoft and can be deployed from Intune as a Microsoft Store app. macOS (Jamf, Intune) Check the download page for the release you deploy: current macOS disk images are signed and notarized, and Windows builds are not yet Authenticode-signed. Deploy the .dmg directly where your tool supports disk images, such as Intune's macOS app (DMG) type, or turn it into a package for Jamf: hdiutil attach V19_0.1.29_aarch64.dmg -nobrowse -mountpoint /tmp/v19 pkgbuild --component /tmp/v19/V19.app --install-location /Applications V19-0.1.29.pkg hdiutil detach /tmp/v19 Linux Add the",
    "source": "app/docs/desktop-install/page.tsx",
-   "sourceSha256": "cebec44f8499745264517c4f819d44bf0224e900de05f3e1f8e01ae4d5f8cfcc"
+   "sourceSha256": "7850f1fd6d49fa120ee797f194df3d75cb5ab1c3aaf608d31bf3bfd39665fcc5"
   },
   {
    "href": "/docs/execution-plans#read",
@@ -622,49 +622,49 @@
    "title": "Roles",
    "text": "Owner : full control, one per workspace; ownership moves only through an explicit handoff. Admin : manages members, billing, integrations and every engineer setting. Operator : runs scans, approves engineer actions and configures the workforce, but cannot manage billing or members. Security reviewer : reads findings, approvals and the audit trail, and can vote on approvals but not start engineer actions. Finance viewer : reads cost recommendations and panels, with no write access. Read-only : reads dashboards; no vote, run or manage.",
    "source": "app/docs/members/page.tsx",
-   "sourceSha256": "6890aeb0374809b215362ff28b6ad6474753749a15e6bf3ff10293c00e4beb24"
+   "sourceSha256": "ff687f340e1d41bb198888d4b411bea67143c72b2bd964701fd961c37b58c808"
   },
   {
    "href": "/docs/members#invite",
    "title": "Invite a teammate",
    "text": "Enter an email address, choose a role (Operator by default) and choose Create invitation link . V19 does not email the link: copy it and send it yourself. The owner role cannot be given by invitation. Starting in the paired app? See workspace access in desktop Settings for the account and workspace checks on the browser shortcut. Invitation links expire after 7 days. Removing a member also voids every earlier invitation for that email.",
    "source": "app/docs/members/page.tsx",
-   "sourceSha256": "6890aeb0374809b215362ff28b6ad6474753749a15e6bf3ff10293c00e4beb24"
+   "sourceSha256": "ff687f340e1d41bb198888d4b411bea67143c72b2bd964701fd961c37b58c808"
   },
   {
    "href": "/docs/members#change",
    "title": "Change a role or remove someone",
    "text": "Use Update or Remove on a member's row. You cannot change your own role or the owner's. If V19 cannot confirm the audit record for a change, it says so; check the member list before trying again, because the change may already have happened. If your workspace is enrolled in Governance, promotions and new invitations wait until membership changes have reviewed Governance coverage. Demoting and removing members always work, so you can reduce access at any time.",
    "source": "app/docs/members/page.tsx",
-   "sourceSha256": "6890aeb0374809b215362ff28b6ad6474753749a15e6bf3ff10293c00e4beb24"
+   "sourceSha256": "ff687f340e1d41bb198888d4b411bea67143c72b2bd964701fd961c37b58c808"
   },
   {
    "href": "/docs/members#requests",
    "title": "Access requests",
    "text": "Members can ask for a higher role through Ask V19. Owners and admins see requests from the last 30 days under Access requests , with the reason given. A request never changes anything by itself: if you agree, change the role in the member list.",
    "source": "app/docs/members/page.tsx",
-   "sourceSha256": "6890aeb0374809b215362ff28b6ad6474753749a15e6bf3ff10293c00e4beb24"
+   "sourceSha256": "ff687f340e1d41bb198888d4b411bea67143c72b2bd964701fd961c37b58c808"
   },
   {
    "href": "/docs/members#scim",
    "title": "Provision people from your identity provider (SCIM)",
    "text": "Microsoft Entra ID, Okta and other SCIM 2.0 directories can keep your V19 workspace in step with your company directory. Create an API key with the scim:provision scope under API keys, then in your identity provider's provisioning settings enter: Tenant or base URL: https://visionxixlabs.com/api/scim/v2 Secret token: the API key (sent as a bearer token) Matching attribute: userName (the person's email). Users only; group provisioning is not used. When the directory adds someone, V19 records them as provisioned but grants nothing: they still join through an invite, and their role comes from the workspace. When the directory deactivates or removes someone, V19 signs them out of every desktop session in this workspace straight away and suspends their membership. The record and the audit trail are kept. The workspace owner is never suspended by SCIM, so a directory mistake cannot lock you out. Reactivating someone in the directory does not restore access by itself: an admin re-admits them. Every change appears in the audit log with the API key that made it. API keys expire after at most 90 days, so put a reminder in your directory to replace the token.",
    "source": "app/docs/members/page.tsx",
-   "sourceSha256": "6890aeb0374809b215362ff28b6ad6474753749a15e6bf3ff10293c00e4beb24"
+   "sourceSha256": "ff687f340e1d41bb198888d4b411bea67143c72b2bd964701fd961c37b58c808"
   },
   {
    "href": "/docs/members#sso",
    "title": "Company sign-in (single sign-on with OIDC or SAML)",
-   "text": "People at your company can sign in to V19 through your own identity provider, such as Microsoft Entra ID, Okta or Google Workspace, using OpenID Connect. Set it up in four steps; until all four pass, nobody can sign in this way. In your identity provider, register a web application with the redirect URI https://visionxixlabs.com/api/sso/oidc/callback . Add the connection in V19 with your issuer URL, your email domains and a role rule for each group (no default role is ever given). Then enter the client ID and client secret. The secret is stored encrypted and never shown again. Prove you own each email domain: publish the TXT record V19 shows (at _v19-verification.yourdomain.com ) and choose Verify domains. Public mail domains such as gmail.com can never be used. Run a test sign-in with a work account. A test never signs anyone in; it only confirms the round trip works. Activate the connection within 24 hours of a passing test. For SAML, add the connection with your IdP's metadata XML instead of a client secret. In your identity provider, use V19's service provider metadata at https://visionxixlabs.com/api/sso/saml/CONNECTION-ID/metadata (V19 Settings shows the exact address), the reply URL https://visionxixlabs.com/api/sso/saml/acs , the email address as the NameID, and a signed assertion. V19 accepts only answers to a sign-in it started, so IdP-initiated sign-in from an app tile is not supported. Group claims arrive under the attribute name your IdP sends; use that name in y",
+   "text": "People at your company can sign in to V19 through your own identity provider, such as Microsoft Entra ID, Okta or Google Workspace, using OpenID Connect. Set it up in four steps; until all four pass, nobody can sign in this way. In your identity provider, register a web application with the redirect URI https://visionxixlabs.com/api/sso/oidc/callback . Add the connection in V19 with your issuer URL, your email domains and a role rule for each group (no default role is ever given). Then enter the client ID and client secret. The secret is stored encrypted and never shown again. Prove you own each email domain: publish the TXT record V19 shows (at _v19-verification.yourdomain.com ) and choose Verify domains. Public mail domains such as gmail.com can never be used. Run a test sign-in with a work account. A test never signs anyone in; it only confirms the round trip works. Activate the connection within 24 hours of a passing test. Require company sign-in. Once a connection is active, a workspace owner can choose Require company sign-in . From then on, anyone whose email is on one of your verified domains can sign in only through your identity provider: password, Google, GitHub, GitLab and Cognito sign-in are refused, and the sign-in page tells them to use company sign-in. That keeps your identity provider's MFA and offboarding in force. Workspace owners can still use their usual sign-in so a broken identity provider can't lock you out. Each change is in the audit log. For SAML, a",
    "source": "app/docs/members/page.tsx",
-   "sourceSha256": "6890aeb0374809b215362ff28b6ad6474753749a15e6bf3ff10293c00e4beb24"
+   "sourceSha256": "ff687f340e1d41bb198888d4b411bea67143c72b2bd964701fd961c37b58c808"
   },
   {
    "href": "/docs/members#enterprise",
    "title": "Manage several workspaces as one enterprise",
    "text": "Large companies often run several V19 workspaces, one per business unit or team. An enterprise groups them under one set of enterprise admins. In the desktop app, under Settings → Identity → Enterprise, the owner of a workspace can create an enterprise and becomes its owner. To add another workspace, an enterprise admin creates a one-time link code (valid for 7 days, shown once) and the owner of the other workspace enters it there. Both sides have to agree, and a workspace can belong to only one enterprise. Enterprise admins see a read-only summary of every linked workspace: its owner, how many members it has, whether company sign-in is set up, SCIM-provisioned and removed people, and deployments and failures in the last 30 days. They get no access to a workspace's records, credentials or actions. The enterprise owner can make other members of linked workspaces enterprise admins. A workspace's owner can leave at any time, and an enterprise admin can remove a workspace. Every change is recorded in the audit log. Enterprise admins also see each workspace's AI spend for the month against its budget, and can set or remove that workspace's monthly AI budget from the same screen. AI work in a workspace stops when it reaches its budget, and a warning shows at 80%. The change is the same budget a workspace owner can set in Usage & billing and is recorded in that workspace's audit log. Copy chargeback CSV gives spend by workspace and by person (scheduled and automated runs show as Aut",
    "source": "app/docs/members/page.tsx",
-   "sourceSha256": "6890aeb0374809b215362ff28b6ad6474753749a15e6bf3ff10293c00e4beb24"
+   "sourceSha256": "ff687f340e1d41bb198888d4b411bea67143c72b2bd964701fd961c37b58c808"
   },
   {
    "href": "/docs/oauth-setup#overview",
@@ -811,28 +811,28 @@
    "title": "Browse the Apps and skills catalog",
    "text": "Open Apps & skills . Choose Apps , Skills or Developer tools (MCP) , then search by name, description or listed tools. Select an entry's name to inspect its description, status and tools or scopes. Apps are built-in V19 workflows, grouped by provider. They have no separate installation to remove. Choose Manage access to review the provider in Integrations, then use an available governed workflow to prepare an action.",
    "source": "app/docs/plugins/page.tsx",
-   "sourceSha256": "3c83b5f4aaaa3fbdf451349e509d5d064815038437a06ab92685f113c252823e"
+   "sourceSha256": "28e16890488d39912da24e0c520a585d48173122be7bb5eca74272575f89b1b2"
   },
   {
    "href": "/docs/plugins#skills",
    "title": "Install, disable or remove a skill",
    "text": "Current workspace members can browse. Owners and admins with current workspace access can choose Install , Enable , Disable or Remove on supported optional entries, then confirm the named change. Installed guidance becomes available on the Agent's next message; it does not rewrite earlier conversations. Install adds a new skill. Enable reactivates a disabled skill. If the workspace state changed before confirmation, refresh the catalog and choose the action for the current state. In desktop Agent versions with these review skills, explicitly invoke /repository-code-review , /debugging-investigation or /terraform-review to inspect repository source. These invocations use Inspect mode and offer only the skill’s listed read tools, even if Deep Ops is selected. They require the current workspace tool permissions and the relevant GitHub connection. Terraform review reads source and cannot run plan or apply. Use Deployment history review in the desktop Agent to inspect the latest recorded workflow outcomes for a selected environment. Invoke /deployment-history-review and name the environment. This review can read workspace environments and up to 20 recorded executions. Service health, artifact provenance and rollback evidence require their own checks. Five more read-only review skills are available to install: Incident triage ( /incident-triage ) brings recent deployments, release health, CI, GitOps state and matching runbooks into one summary; Runbook guide ( /runbook-guide ) walk",
    "source": "app/docs/plugins/page.tsx",
-   "sourceSha256": "3c83b5f4aaaa3fbdf451349e509d5d064815038437a06ab92685f113c252823e"
+   "sourceSha256": "28e16890488d39912da24e0c520a585d48173122be7bb5eca74272575f89b1b2"
   },
   {
    "href": "/docs/plugins#aws-ec2-observation",
    "title": "Use AWS EC2 observation in Agent",
    "text": "In V19 versions that include this skill, open Apps & skills , find AWS EC2 observation and install or enable it for the workspace. In the desktop Agent, send /aws-ec2-observation with one 12-digit AWS account number. Include the account number in the current request and keep tokens and credentials out of the conversation. The skill runs in Inspect mode. It resolves the selected account against the current workspace connections and reads inventory only if there is one connected, unrevoked match and current tool permissions allow it. If no account is selected or the choice is ambiguous, supply a single account number. If the connection is unavailable, review workspace AWS access in Integrations before trying again. The observation covers one page of at most five EC2 instances in one enrolled region at the recorded time. An empty page does not establish that the account has no instances. Costs, utilization, backups, other regions and other resource types remain unknown. Use separate release evidence to assess deployment readiness, service health or rollback.",
    "source": "app/docs/plugins/page.tsx",
-   "sourceSha256": "3c83b5f4aaaa3fbdf451349e509d5d064815038437a06ab92685f113c252823e"
+   "sourceSha256": "28e16890488d39912da24e0c520a585d48173122be7bb5eca74272575f89b1b2"
   },
   {
    "href": "/docs/plugins#uncertain",
    "title": "When installation state is unknown",
    "text": "If installation storage is unavailable, V19 labels the state unknown and does not offer management controls. If an update is not confirmed, refresh the catalog and inspect the saved state before retrying: the change may have completed even if its audit or response failed. For Microsoft Learn, choose Open tools and follow the MCP documentation-search guide . Arbitrary packages and server URLs cannot be installed from this catalog.",
    "source": "app/docs/plugins/page.tsx",
-   "sourceSha256": "3c83b5f4aaaa3fbdf451349e509d5d064815038437a06ab92685f113c252823e"
+   "sourceSha256": "28e16890488d39912da24e0c520a585d48173122be7bb5eca74272575f89b1b2"
   },
   {
    "href": "/docs/releaseops#lifecycle",

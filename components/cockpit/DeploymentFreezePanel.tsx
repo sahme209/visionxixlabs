@@ -11,7 +11,7 @@ const ERRORS: Record<string, string> = {
 };
 /** Opt-in: freeze production while a P1 incident is open (at most 12 hours). */
 function IncidentAutoFreezeToggle() {
-  const [state, setState] = useState<{ enabled: boolean; canEdit: boolean } | null>(null);
+  const [state, setState] = useState<{ enabled: boolean; canEdit: boolean; webhookConnected?: boolean } | null>(null);
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState("");
   useEffect(() => { void (async () => {
@@ -34,6 +34,7 @@ function IncidentAutoFreezeToggle() {
         <input type="checkbox" checked={state.enabled} disabled={!state.canEdit || busy} onChange={(e) => void toggle(e.target.checked)} className="mt-1 accent-zinc-200" />
         <span>Freeze production while a critical incident is open<span className="mt-0.5 block text-xs text-zinc-500">A P1 incident from a connected PagerDuty or Opsgenie webhook freezes production until it resolves, for at most 12 hours. You can end it early here.</span></span>
       </label>
+      {state.webhookConnected === false && <p className="mt-1 text-xs text-amber-300">No incident webhook is connected to this workspace yet, so incidents can&apos;t trigger a freeze. Contact support to connect PagerDuty or Opsgenie.</p>}
       {note && <p aria-live="polite" className="mt-1 text-xs text-zinc-300">{note}</p>}
     </div>
   );

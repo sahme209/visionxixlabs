@@ -4,6 +4,7 @@ import { isAdminOrOwner } from "@/lib/auth/platformAdmin";
 import { isSameOriginRequest } from "@/lib/auth/requestOrigin";
 import { isFlagEnabled, setFeatureFlag } from "@/lib/flags/featureFlagStore";
 import { INCIDENT_AUTO_FREEZE } from "@/lib/releaseops/incidentAutoFreeze";
+import { loadAppEnv } from "@/lib/config/env";
 
 export const dynamic = "force-dynamic";
 const noStore = { "Cache-Control": "private, no-store" };
@@ -19,7 +20,10 @@ export async function GET(): Promise<NextResponse> {
   const ctx = await member();
   if (!ctx) return NextResponse.json({ ok: false, error: "workspace_membership_required" }, { status: 403, headers: noStore });
   const enabled = await isFlagEnabled({ organizationId: ctx.organizationId, key: INCIDENT_AUTO_FREEZE.flag });
-  return NextResponse.json({ ok: true, data: { enabled, canEdit: ctx.isAdmin, severities: INCIDENT_AUTO_FREEZE.severities, maxHours: INCIDENT_AUTO_FREEZE.maxHours, scope: INCIDENT_AUTO_FREEZE.scope } }, { headers: noStore });
+  // The incident webhook is configured per V19 server for one workspace today; say whether it is this one.
+  const env = loadAppEnv();
+  const webhookConnected = Boolean(env.incidentWebhookSecret && env.incidentWebhookProvider && env.incidentWebhookTenantId === ctx.organizationId);
+  return NextResponse.json({ ok: true, data: { enabled, canEdit: ctx.isAdmin, webhookConnected, severities: INCIDENT_AUTO_FREEZE.severities, maxHours: INCIDENT_AUTO_FREEZE.maxHours, scope: INCIDENT_AUTO_FREEZE.scope } }, { headers: noStore });
 }
 
 export async function PUT(request: NextRequest): Promise<NextResponse> {

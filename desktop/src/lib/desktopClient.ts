@@ -1543,11 +1543,20 @@ export class DesktopClient {
   listIdentityProviders(): Promise<ApiResult<{
     providers: Array<{
       id: string; protocol: string; status: string; issuerOrEntityId: string; managedDomains: string[]; requireMfaClaim: boolean; revokedAt: string | null;
-      oidcClientId?: string | null; clientSecretSet?: boolean; lastTestAssertionAt?: string | null;
+      oidcClientId?: string | null; clientSecretSet?: boolean; lastTestAssertionAt?: string | null; enforceSso?: boolean;
       domainVerification?: Array<{ domain: string; record: string; value: string; verified: boolean }>;
     }>;
   }>> {
     return this.get("/api/desktop/identity-providers");
+  }
+
+  /** Origin of the V19 server this app talks to (visionxixlabs.com or a self-hosted server). */
+  serverOrigin(): string {
+    try { return new URL(this.config.apiBase).origin; } catch { return DEFAULT_API_BASE; }
+  }
+
+  setIdentityProviderEnforcement(id: string, enforceSso: boolean): Promise<ApiResult<{ enforceSso: boolean }>> {
+    return this.put(`/api/desktop/identity-providers/${encodeURIComponent(id)}/enforcement`, { enforceSso });
   }
 
   createIdentityProvider(input: {

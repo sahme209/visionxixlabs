@@ -377,6 +377,11 @@ export function importGraceUntil(firstImportAt: Date | null | undefined): Date |
   if (!firstImportAt) return null;
   const chargingStarts = new Date(`${SERVICE_PRICING.chargingStarts}T00:00:00Z`);
   const d = new Date(Math.max(firstImportAt.getTime(), chargingStarts.getTime()));
+  const day = d.getUTCDate();
+  d.setUTCDate(1);
   d.setUTCMonth(d.getUTCMonth() + IMPORT_GRACE_MONTHS);
+  // Clamp to the month's last day: 31 August + 6 months is 29 February, not 2 March.
+  const lastDay = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 0)).getUTCDate();
+  d.setUTCDate(Math.min(day, lastDay));
   return d;
 }

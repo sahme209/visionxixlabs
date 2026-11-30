@@ -28,14 +28,12 @@
  *     ]
  *   }
  *
- * Mock telemetry today: the platform's per-connector telemetry table is
- * still being wired (real lib/cloud/connectorLifecycle.ts metrics land
- * incrementally). The endpoint uses a deterministic per-org demo
- * fixture so SDK clients can integrate against the contract today; when
- * the live source lands, only this route's `loadTelemetry()` call site
- * changes. The pure kernel + the contract are stable.
+ * Live per-connector telemetry is not wired yet, so the endpoint returns
+ * an empty list with telemetry: "not_available". It never returns sample
+ * data. When the live source lands, only the `rows` source changes.
  */
 
+import { clientIp } from "@/lib/http/clientIp";
 import { NextResponse, type NextRequest } from "next/server";
 import { authenticateApiKey } from "@/lib/security/authenticateApiKey";
 import {
@@ -52,78 +50,9 @@ interface ConnectorRow {
   telemetry: ConnectorTelemetry;
 }
 
-/**
- * Stable per-org demo telemetry. Same org id → same numbers across
- * polls (no Math.random) so a customer's dashboard doesn't shimmer.
- */
-function loadTelemetry(orgId: string, now: Date): ReadonlyArray<ConnectorRow> {
-  const seed = hashOrg(orgId);
-  const offset = (n: number) => seed % n;
-  return [
-    {
-      name: "AWS",
-      category: "cloud",
-      telemetry: {
-        lastSuccessfulSyncAt: new Date(now.getTime() - (60_000 + offset(120_000))),
-        recentSuccessCount: 18,
-        recentErrorCount:    1,
-        authFailed:          false,
-        rateLimitedNow:      false,
-        category:           "cloud",
-      },
-    },
-    {
-      name: "GitHub",
-      category: "vcs",
-      telemetry: {
-        lastSuccessfulSyncAt: new Date(now.getTime() - (5 * 60_000 + offset(120_000))),
-        recentSuccessCount: 12,
-        recentErrorCount:    0,
-        authFailed:          false,
-        rateLimitedNow:      false,
-        category:           "vcs",
-      },
-    },
-    {
-      name: "Postgres",
-      category: "db",
-      telemetry: {
-        // Deliberately stale to demonstrate the staleness path. Same org
-        // always sees the same "10 minutes ago" — deterministic.
-        lastSuccessfulSyncAt: new Date(now.getTime() - 10 * 60_000),
-        recentSuccessCount:  6,
-        recentErrorCount:    1,
-        authFailed:          false,
-        rateLimitedNow:      false,
-        category:           "db",
-      },
-    },
-    {
-      name: "CloudWatch",
-      category: "monitoring",
-      telemetry: {
-        lastSuccessfulSyncAt: new Date(now.getTime() - 60_000),
-        recentSuccessCount: 30,
-        recentErrorCount:    4,            // ~88% — at the edge but still healthy.
-        authFailed:          false,
-        rateLimitedNow:      false,
-        category:           "monitoring",
-      },
-    },
-  ];
-}
-
-function hashOrg(orgId: string): number {
-  // Tiny deterministic hash so identical orgIds always produce identical
-  // demo telemetry. Not cryptographic; just stability.
-  let h = 5381;
-  for (let i = 0; i < orgId.length; i++) h = ((h << 5) + h + orgId.charCodeAt(i)) >>> 0;
-  return h;
-}
 
 function getSourceIp(req: NextRequest): string | null {
-  return req.headers.get("x-forwarded-for")?.split(",")[0]?.trim()
-    ?? req.headers.get("x-real-ip")
+  return clientIp(req)
     ?? null;
 }
 
@@ -154,7 +83,9 @@ export async function GET(req: NextRequest) {
   }
 
   const now = new Date();
-  const rows = loadTelemetry(auth.organizationId, now);
+  // Live per-connector telemetry is not wired yet. Return an empty, clearly labelled list rather
+  // than sample data that would look real to a client.
+  const rows: ReadonlyArray<ConnectorRow> = [];
 
   const evaluated = rows.map((r) => {
     const h = computeConnectorHealth(r.telemetry, now);
@@ -182,6 +113,7 @@ export async function GET(req: NextRequest) {
   return NextResponse.json({
     ok: true,
     generatedAt: now.toISOString(),
+    telemetry: "not_available",
     summary,
     connectors: evaluated,
   });

@@ -8,6 +8,7 @@
  * Auth  : Bearer API key with `config:read` scope (or `config:*` / `*`).
  * Writes: none. Changes go through the cockpit and its governed, compare-and-set paths.
  */
+import { clientIp } from "@/lib/http/clientIp";
 import { NextResponse, type NextRequest } from "next/server";
 import { authenticateApiKey } from "@/lib/security/authenticateApiKey";
 import { prisma } from "@/lib/db";
@@ -23,7 +24,7 @@ const scopeLabel = (scopeKey: string, envSlug: Map<string, string>) => scopeKey 
 export async function GET(req: NextRequest) {
   const auth = await authenticateApiKey({
     authorizationHeader: req.headers.get("authorization"),
-    sourceIp: req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ?? req.headers.get("x-real-ip") ?? null,
+    sourceIp: clientIp(req) ?? null,
     requiredScope: "config:read",
     correlationId: `v1_config_${Date.now().toString(36)}`,
     route: "GET /api/v1/config",

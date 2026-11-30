@@ -3,7 +3,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 import { checkRateLimit } from "@/lib/rateLimit";
 import { VERIFICATION_EMAIL_LIMIT, allowAttempt } from "@/lib/security/durableRateLimit";
-import { issueEmailVerificationToken, sendEmailVerification } from "@/lib/auth/emailVerification";
+import { emailVerificationDeliverable, issueEmailVerificationToken, sendEmailVerification } from "@/lib/auth/emailVerification";
 
 /**
  * Deliberately returns the same response for unknown, verified, OAuth-only,
@@ -18,7 +18,7 @@ export async function POST(request: NextRequest) {
   if (!email || email.length > 254 || !checkRateLimit(`email-verification:${sourceIp}:${email}`) || !(await allowAttempt(VERIFICATION_EMAIL_LIMIT, email))) {
     return NextResponse.json({ ok: true });
   }
-  if (!process.env.RESEND_API_KEY?.startsWith("re_")) return NextResponse.json({ ok: false, error: "verification_delivery_unavailable" }, { status: 503 });
+  if (!emailVerificationDeliverable()) return NextResponse.json({ ok: false, error: "verification_delivery_unavailable" }, { status: 503 });
   try {
     const user = await prisma.user.findUnique({ where: { email } });
     if (!user?.passwordHash || user.emailVerifiedAt) return NextResponse.json({ ok: true });

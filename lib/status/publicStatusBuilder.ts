@@ -123,12 +123,12 @@ async function checkBillingPlane(): Promise<StatusComponent> {
     await prisma.tenantBillingPlan.count();
     return {
       id: "billing_plane",
-      label: "Billing + Stripe webhook",
+      label: "Billing",
       verdict: "operational",
       detail: "Billing tables reachable.",
     };
   } catch {
-    return { id: "billing_plane", label: "Billing + Stripe webhook", verdict: "unknown", detail: "Billing-plan store unreachable." };
+    return { id: "billing_plane", label: "Billing", verdict: "unknown", detail: "Billing-plan store unreachable." };
   }
 }
 
@@ -141,7 +141,7 @@ function checkCronSelfHeal(): StatusComponent {
   if (totalDown === 0) {
     return {
       id: "cron_self_heal",
-      label: "Cron schedulers",
+      label: "Scheduled jobs",
       verdict: "operational",
       detail: `${CRON_CATALOG.length} cron(s) tracked. No self-heal skip in effect.`,
     };
@@ -149,14 +149,14 @@ function checkCronSelfHeal(): StatusComponent {
   if (totalDown >= CRON_CATALOG.length / 2) {
     return {
       id: "cron_self_heal",
-      label: "Cron schedulers",
+      label: "Scheduled jobs",
       verdict: "down",
       detail: `${totalDown} cron(s) are self-heal skipping (last 3 ticks errored).`,
     };
   }
   return {
     id: "cron_self_heal",
-    label: "Cron schedulers",
+    label: "Scheduled jobs",
     verdict: "degraded",
     detail: `${totalDown} of ${CRON_CATALOG.length} cron(s) currently skipping due to consecutive errors.`,
   };
@@ -168,19 +168,19 @@ function checkAgiSpine(): StatusComponent {
     if (diag.failCount === 0) {
       return {
         id: "agi_spine",
-        label: "AGI loop spine",
+        label: "Agent runtime self-check",
         verdict: "operational",
         detail: `${diag.passCount}/${diag.totalChecks} self-diagnostic checks pass.`,
       };
     }
     return {
       id: "agi_spine",
-      label: "AGI loop spine",
+      label: "Agent runtime self-check",
       verdict: diag.failCount >= 3 ? "down" : "degraded",
       detail: `${diag.failCount} of ${diag.totalChecks} self-diagnostic checks failing.`,
     };
   } catch {
-    return { id: "agi_spine", label: "AGI loop spine", verdict: "unknown", detail: "Self-diagnostic threw." };
+    return { id: "agi_spine", label: "Agent runtime self-check", verdict: "unknown", detail: "Self-diagnostic threw." };
   }
 }
 
@@ -197,12 +197,11 @@ function checkAiProvider(): StatusComponent {
         detail: "No real AI provider is configured. Workspace AI requests remain unavailable until the service enables an approved provider.",
       };
     }
-    const active = realConfigured[0];
     return {
       id: "ai_provider",
       label: "AI provider routing",
       verdict: "operational",
-      detail: `${realConfigured.length} provider(s) configured. Active: ${active.provider} (${active.defaultModel}).`,
+      detail: `${realConfigured.length === 1 ? "An AI provider is" : `${realConfigured.length} AI providers are`} configured.`,
     };
   } catch {
     return { id: "ai_provider", label: "AI provider routing", verdict: "unknown", detail: "AI provider manager threw on init." };

@@ -1,4 +1,5 @@
 /** DELETE /api/control/api-keys/{id} — a workspace owner/admin revokes one of this workspace's keys. */
+import { isSameOriginRequest } from "@/lib/auth/requestOrigin";
 import { NextResponse, type NextRequest } from "next/server";
 import { currentContext } from "@/lib/auth/currentContext";
 import { prisma } from "@/lib/db";
@@ -7,7 +8,8 @@ import { appendAuditEvent, type AuditEventRepo } from "@/lib/releaseops/auditEve
 
 export const dynamic = "force-dynamic";
 
-export async function DELETE(_req: NextRequest, ctx: { params: Promise<{ id: string }> }) {
+export async function DELETE(req: NextRequest, ctx: { params: Promise<{ id: string }> }) {
+  if (!isSameOriginRequest(req)) return NextResponse.json({ ok: false, error: "cross_origin_refused" }, { status: 403 });
   const c = await currentContext();
   if (!c.isAuthenticated || !c.organizationId || !c.sessionUserId) return NextResponse.json({ ok: false, error: "sign_in_required" }, { status: 401 });
   const organizationId = String(c.organizationId);

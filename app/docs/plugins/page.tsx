@@ -26,6 +26,6 @@ export default function PluginsGuide() {
    <p>If installation storage is unavailable, V19 labels the state unknown and does not offer management controls. If an update is not confirmed, refresh the catalog and inspect the saved state before retrying: the change may have completed even if its audit or response failed.</p>
    <p>For Microsoft Learn, choose <em>Open tools</em> and follow the <a href="/docs/mcp-tools">MCP documentation-search guide</a>. Arbitrary packages and server URLs cannot be installed from this catalog.</p>
   </DocSection>
-  <DocFooterNav prev={{href:"/docs/ask-axiom",label:"Ask V19"}} next={{href:"/docs/mcp-tools",label:"MCP tools"}} />
+  <DocFooterNav prev={{href:"/docs/ask-v19",label:"Ask V19"}} next={{href:"/docs/mcp-tools",label:"MCP tools"}} />
  </>;
 }

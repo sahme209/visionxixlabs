@@ -40,10 +40,10 @@ const CONTRACTS: ReadonlyArray<{ title: string; body: string; symbol: string }> 
 ];
 
 const ENTERPRISE: ReadonlyArray<{ title: string; body: string; href: string }> = [
-  { title: "Company single sign-on", body: "OIDC and SAML per workspace. Each email domain must be proven with a DNS record, a test sign-in must pass before activation, and a company IdP can never take over an account outside its workspace.", href: "/docs/members#sso" },
-  { title: "SCIM provisioning", body: "Entra ID, Okta and other SCIM 2.0 directories. Deprovisioning signs the person out of every desktop session and suspends access at once; provisioning never grants a role by itself.", href: "/docs/members#scim" },
+  { title: "Company single sign-on", body: "OIDC and SAML per workspace, set up in the desktop app. Each email domain must be proven with a DNS record and a test sign-in must pass before activation. Other sign-in methods stay available, so SSO is not yet enforced as the only way in. Test it with your IdP before relying on it.", href: "/docs/members#sso" },
+  { title: "SCIM provisioning", body: "Users from Entra ID, Okta and other SCIM 2.0 directories (groups are not synced). Deprovisioning signs the person out of every desktop session and suspends access at once; provisioning never grants a role, so people still join through an invite.", href: "/docs/members#scim" },
   { title: "Audit log for your SIEM", body: "A read-only API for Splunk, Microsoft Sentinel, Datadog and others, with exactly-once paging and NDJSON. Detail payloads are never exported.", href: "/docs/audit-logs#siem" },
-  { title: "Managed and air-gapped desktop", body: "Silent MSI, MSIX and signed macOS installs for Intune, SCCM and Jamf. An IT policy file can lock the app to your workspaces or to your own self-hosted V19 server.", href: "/docs/desktop-install#enterprise" },
+  { title: "Managed desktop rollout", body: "Silent MSI and MSIX installs and a macOS package path for Intune, SCCM and Jamf. An IT policy file can lock the app to your workspaces or to a self-hosted V19 server (preview). Signing status is shown for each release on the download page; Windows builds are not yet code-signed.", href: "/docs/desktop-install#enterprise" },
   { title: "Scoped, expiring API keys", body: "Each key carries only the scopes it needs, expires within 90 days, and is recorded with every action it takes.", href: "/docs/api-keys" },
   { title: "Two-person policy changes", body: "Policy-as-code changes proposed from Terraform or CI apply only after a different admin approves them; the proposer cannot approve their own change.", href: "/docs/governance-approvals" },
 ];
@@ -54,6 +54,7 @@ const SUBPROCESSORS: ReadonlyArray<{ name: string; purpose: string; data: string
   { name: "Stripe", purpose: "Billing and payments", data: "Billing contact and payment details (held by Stripe)" },
   { name: "Resend", purpose: "Transactional email", data: "Recipient email address and message content" },
   { name: "AI model providers (directly or through Vercel AI Gateway)", purpose: "Agent and analysis features you choose to use", data: "The prompt and context you send; workspaces can select or restrict the provider" },
+  { name: "DeepInfra", purpose: "Free starter AI actions, which run on the open-weights DeepSeek V4 Flash model", data: "The prompt and context of a starter action. Owners can turn workspace AI off, which also stops starter actions" },
   { name: "GitHub", purpose: "Hosting of desktop release files", data: "Download requests" },
 ];
 
@@ -123,6 +124,15 @@ export function TrustClient() {
             <tbody>{SUBPROCESSORS.map((p) => <tr key={p.name} className="border-t border-white/6"><td className="px-4 py-3 text-zinc-100">{p.name}</td><td className="px-4 py-3 text-zinc-300">{p.purpose}</td><td className="px-4 py-3 text-zinc-400">{p.data}</td></tr>)}</tbody>
           </table>
         </div>
+      </section>
+
+      <section className="relative z-10 mx-auto max-w-6xl px-6 md:px-10 py-12" aria-labelledby="hosting-and-health-data">
+        <h2 id="hosting-and-health-data" className="text-2xl md:text-3xl font-bold tracking-[-0.02em]">Hosting region and regulated data</h2>
+        <dl className="mt-6 grid grid-cols-1 gap-3 md:grid-cols-3">
+          <div className="surface-glass rounded-2xl p-5"><dt className="text-[14px] font-semibold text-white">Where it runs</dt><dd className="mt-2 text-[12.5px] leading-relaxed text-zinc-400">The hosted service API runs on Vercel in US East (Washington, D.C.), and the database is Neon PostgreSQL on AWS us-east-1. There is no EU or other regional option yet.</dd></div>
+          <div className="surface-glass rounded-2xl p-5"><dt className="text-[14px] font-semibold text-white">Health and other regulated data</dt><dd className="mt-2 text-[12.5px] leading-relaxed text-zinc-400">V19 is built for deployment records, not patient or cardholder data. It is not designed to store protected health information (PHI) and V19 does not sign business associate agreements (BAAs). Keep PHI out of prompts, tickets, release notes and connected repositories you point V19 at.</dd></div>
+          <div className="surface-glass rounded-2xl p-5"><dt className="text-[14px] font-semibold text-white">Encryption</dt><dd className="mt-2 text-[12.5px] leading-relaxed text-zinc-400">Traffic uses TLS. Connector credentials and your own AI provider keys are encrypted with AES-256-GCM before they are stored; the database is encrypted at rest by Neon. Customer-managed keys are not offered.</dd></div>
+        </dl>
       </section>
 
       <section className="relative z-10 mx-auto max-w-6xl px-6 md:px-10 py-12" aria-labelledby="report-vulnerability">

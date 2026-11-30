@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 const mocks = vi.hoisted(() => ({ findUser: vi.fn(), deleteTokens: vi.fn(), createToken: vi.fn(), transaction: vi.fn(), send: vi.fn(), rate: vi.fn() }));
 vi.mock("@/lib/db", () => ({ prisma: { user: { findUnique: mocks.findUser }, emailVerificationToken: { deleteMany: mocks.deleteTokens, create: mocks.createToken }, $transaction: mocks.transaction } }));
-vi.mock("@/lib/auth/emailVerification", () => ({ issueEmailVerificationToken: () => ({ token: "private-proof", tokenHash: "hash", expiresAt: new Date("2030-01-01") }), sendEmailVerification: mocks.send }));
+vi.mock("@/lib/auth/emailVerification", () => ({ issueEmailVerificationToken: () => ({ token: "private-proof", tokenHash: "hash", expiresAt: new Date("2030-01-01") }), sendEmailVerification: mocks.send, emailVerificationDeliverable: () => Boolean(process.env.RESEND_API_KEY?.startsWith("re_")) }));
 vi.mock("@/lib/rateLimit", () => ({ checkRateLimit: mocks.rate }));
 import { POST } from "../route";
 const request = (callbackUrl: unknown = "/desktop/connect?challenge=pair_123") => new NextRequest("https://example.test/api/auth/resend-verification", { method: "POST", body: JSON.stringify({ email: " Person@Example.Test ", callbackUrl }) });

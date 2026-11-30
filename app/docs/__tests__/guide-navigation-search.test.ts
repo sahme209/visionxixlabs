@@ -63,7 +63,7 @@ it("retains mobile Escape and route-change close behavior while filtering", () =
 });
 
 it("lists every authored public guide once without adding legacy redirect aliases",()=>{
- const aliases=new Set(["/docs/architecture","/docs/desktop-architecture","/docs/best-practices","/docs/terraform-export","/docs/scanning"]);
+ const aliases=new Set(["/docs/architecture","/docs/desktop-architecture","/docs/best-practices","/docs/terraform-export","/docs/scanning","/docs/ask-axiom"]);
  const docsRoot=path.resolve(process.cwd(),"app/docs");
  const pages=fs.readdirSync(docsRoot,{recursive:true}).filter((file):file is string=>typeof file==="string" && (file==="page.tsx" || file.endsWith("/page.tsx")));
  const authored=pages.map(file=>"/docs"+(file==="page.tsx"?"":"/"+file.slice(0,-9))).filter(route=>!aliases.has(route)).sort();

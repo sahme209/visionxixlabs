@@ -39,8 +39,8 @@ function ScopedPurchaseButton({ sku, organizationId, label = "Buy", termsVersion
     return () => { active.current = false; };
   }, []);
 
-  async function buy() {
-    if (state.kind === "initiating") return;
+  async function buy(retried = false) {
+    if (state.kind === "initiating" && !retried) return;
     setState({ kind: "initiating" });
     try {
       const storageKey = `axiom:credit-checkout:${organizationId}:${sku}`;
@@ -61,8 +61,11 @@ function ScopedPurchaseButton({ sku, organizationId, label = "Buy", termsVersion
       if (!active.current) return;
       if (!res.ok || !json.ok || !json.url) {
         const finalized = json.error === "purchase_already_finalized" && ["paid", "failed", "expired", "refunded", "partially_refunded"].includes(json.purchaseStatus ?? "");
+        // The saved key belongs to a checkout that was declined or expired: nothing was charged, so a
+        // new click simply starts a new checkout. A paid one still needs the explicit button below.
+        if (finalized && !retried && (json.purchaseStatus === "failed" || json.purchaseStatus === "expired")) { sessionStorage.removeItem(storageKey); return void buy(true); }
         setState({ kind: "error", finalized, purchaseId: json.purchaseId, message: finalized
-          ? "This purchase is already finalized. You can explicitly start a separate purchase."
+          ? "You already bought this in this browser session. To buy it again, start a new purchase."
           : json.error === "workspace_owner_required"
             ? "Only workspace owners and admins can buy credits."
           : json.error === "terms_acceptance_required"
@@ -90,7 +93,7 @@ function ScopedPurchaseButton({ sku, organizationId, label = "Buy", termsVersion
         </label>
       )}
       <button
-        onClick={buy}
+        onClick={() => void buy()}
         disabled={state.kind === "initiating" || (!!termsVersion && !accepted)}
         className="inline-flex items-center gap-1.5 text-[12px] font-medium px-3 py-1.5 rounded-lg bg-orange-500/20 text-orange-100 border border-orange-500/40 hover:bg-orange-500/30 transition disabled:opacity-50"
       >

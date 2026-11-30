@@ -16,27 +16,11 @@ function repository(input: { used: number; tier?: string; seats?: number | null;
 }
 
 describe("claimOrganizationSeat", () => {
-  it("allows the second Free member and blocks a third", async () => {
-    const second = repository({ used: 1 });
-    await expect(claimOrganizationSeat(second.repo, { organizationId: "org-1", userId: "user-2", role: "operator" })).resolves.toMatchObject({ ok: true, created: true, used: 2, limit: 2 });
-    const third = repository({ used: 2 });
-    await expect(claimOrganizationSeat(third.repo, { organizationId: "org-1", userId: "user-3", role: "operator" })).resolves.toMatchObject({ ok: false, error: "seat_limit_exhausted", limit: 2 });
-    expect(third.tx.orgMembership.create).not.toHaveBeenCalled();
-  });
-
-  it("uses the signed subscription quantity for paid plans", async () => {
-    const { repo } = repository({ used: 4, tier: "growth", seats: 5 });
-    await expect(claimOrganizationSeat(repo, { organizationId: "org-1", userId: "user-5", role: "operator" })).resolves.toMatchObject({ ok: true, used: 5, limit: 5 });
-  });
-
-  it("preserves paid legacy Starter subscriptions as Pro seats", async () => {
-    const { repo } = repository({ used: 2, tier: "starter", seats: 3 });
-    await expect(claimOrganizationSeat(repo, { organizationId: "org-1", userId: "user-3", role: "operator" })).resolves.toMatchObject({ ok: true, used: 3, limit: 3 });
-  });
-
-  it("fails closed when a paid subscription has no seat quantity", async () => {
-    const { repo } = repository({ used: 1, tier: "growth", seats: null });
-    await expect(claimOrganizationSeat(repo, { organizationId: "org-1", userId: "user-2", role: "operator" })).resolves.toEqual({ ok: false, error: "seat_entitlement_unavailable" });
+  it("never caps members: users are free and unlimited", async () => {
+    for (const fixture of [repository({ used: 2 }), repository({ used: 40, tier: "growth", seats: 5 }), repository({ used: 1, tier: "growth", seats: null })]) {
+      await expect(claimOrganizationSeat(fixture.repo, { organizationId: "org-1", userId: "user-n", role: "operator" })).resolves.toMatchObject({ ok: true, created: true, limit: null });
+      expect(fixture.tx.orgMembership.create).toHaveBeenCalledOnce();
+    }
   });
 
   it("lets an existing member refresh their role without consuming another seat", async () => {

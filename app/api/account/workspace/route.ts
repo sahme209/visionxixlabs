@@ -1,3 +1,4 @@
+import { publicUrl } from "@/lib/http/publicUrl";
 import { NextRequest, NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
@@ -36,7 +37,7 @@ export async function POST(request: NextRequest) {
       if (!matchesBrowserNavigationMembership(intent, freshMember) || !parseBrowserNavigationIntent(intent, Date.now())) return NextResponse.json({ ok: false, error: "navigation_context_changed" }, { status: 409 });
     }
   } catch { return NextResponse.json({ ok: false, error: "workspace_membership_unavailable" }, { status: 503 }); }
-  const response = NextResponse.redirect(new URL(intent ? browserNavigationIntentPath(intent) : "/control", request.url), 303);
+  const response = NextResponse.redirect(publicUrl(intent ? browserNavigationIntentPath(intent) : "/control", request), 303);
   response.cookies.set(WORKSPACE_COOKIE, JSON.stringify({ userId, organizationId }), { httpOnly: true, secure: request.nextUrl.protocol === "https:", sameSite: "lax", path: "/", maxAge: 30 * 24 * 60 * 60 });
   return response;
 }

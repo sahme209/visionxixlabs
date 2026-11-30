@@ -1,3 +1,4 @@
+import { clientIp } from "@/lib/http/clientIp";
 import { NextResponse, type NextRequest } from "next/server";
 import { authenticateApiKey } from "@/lib/security/authenticateApiKey";
 
@@ -7,7 +8,7 @@ export const noStore = { "Cache-Control": "private, no-store" };
 export async function policyKey(req: NextRequest, route: string) {
   const auth = await authenticateApiKey({
     authorizationHeader: req.headers.get("authorization"),
-    sourceIp: req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ?? req.headers.get("x-real-ip") ?? null,
+    sourceIp: clientIp(req) ?? null,
     requiredScope: "policy:propose",
     correlationId: `v1_policy_${Date.now().toString(36)}`,
     route,

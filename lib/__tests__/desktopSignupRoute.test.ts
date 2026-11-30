@@ -26,6 +26,7 @@ vi.mock("bcryptjs", () => ({ hash: mocks.hash }));
 vi.mock("@/lib/auth/emailVerification", () => ({
   issueEmailVerificationToken: mocks.issueVerificationToken,
   sendEmailVerification: mocks.sendVerificationEmail,
+  emailVerificationDeliverable: () => Boolean(process.env.RESEND_API_KEY?.startsWith("re_")),
 }));
 
 function request(body: object) {

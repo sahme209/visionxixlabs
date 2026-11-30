@@ -175,6 +175,11 @@ export async function POST(req: NextRequest) {
 
   if (event.id && obj && creditCheckout) {
     try {
+      if (event.type === "checkout.session.completed" && obj.payment_status === "unpaid") {
+        // Bank payments complete checkout before the money arrives. Acknowledge and wait for
+        // checkout.session.async_payment_succeeded (or _failed); the purchase stays pending.
+        return NextResponse.json({ ok: true, outcome: "awaiting_async_payment" }, { status: 200 });
+      }
       if (event.type === "checkout.session.completed" || event.type === "checkout.session.async_payment_succeeded") {
         await fulfillAICreditCheckout({ id: event.id, type: event.type! }, obj);
       } else {

@@ -8,6 +8,7 @@
  * Auth: Bearer API key with the `freeze:start` scope. Idempotent on `idempotencyKey` for 24 hours: a
  * retried call returns the original result instead of adding a second freeze.
  */
+import { clientIp } from "@/lib/http/clientIp";
 import { NextResponse, type NextRequest } from "next/server";
 import { z } from "zod";
 import { authenticateApiKey } from "@/lib/security/authenticateApiKey";
@@ -29,7 +30,7 @@ const bodySchema = z.object({
 export async function POST(req: NextRequest): Promise<NextResponse> {
   const auth = await authenticateApiKey({
     authorizationHeader: req.headers.get("authorization"),
-    sourceIp: req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ?? req.headers.get("x-real-ip") ?? null,
+    sourceIp: clientIp(req) ?? null,
     requiredScope: "freeze:start",
     correlationId: `v1_freeze_${Date.now().toString(36)}`,
     route: "POST /api/v1/environments/freeze",

@@ -1,4 +1,5 @@
 import { NextAuthOptions } from "next-auth";
+import { COMPANY_SIGN_IN_PROVIDER, companySignInRequired, type SsoEnforcementRepo } from "@/lib/identity/ssoEnforcement";
 import CredentialsProvider from "next-auth/providers/credentials";
 import GoogleProvider from "next-auth/providers/google";
 import GitHubProvider from "next-auth/providers/github";
@@ -209,6 +210,23 @@ export const authOptions: NextAuthOptions = {
   pages: { signIn: "/auth/signin", error: "/auth/error" },
   callbacks: {
     async signIn({ user, account, profile }) {
+      // A workspace can require company sign-in for its verified domains. Checked before any
+      // other provider handling so a password or personal OAuth account can't bypass the IdP.
+      if (account?.provider && account.provider !== COMPANY_SIGN_IN_PROVIDER && user.email) {
+        const email = user.email.trim().toLowerCase();
+        // If the lookup itself fails (for example before its migration is applied), sign-in
+        // continues through the normal checks below rather than locking every account out.
+        let required: { organizationIds: string[] } | null = null;
+        try {
+          required = await companySignInRequired(prisma as unknown as SsoEnforcementRepo, email);
+        } catch {
+          console.error("[NextAuth signIn] sso_enforcement_unavailable");
+        }
+        if (required) {
+          await recordSignInDenied({ email, provider: account.provider, reasonCode: "sso.required" });
+          return "/auth/signin?error=CompanySignInRequired";
+        }
+      }
       if (account?.provider === "google" || account?.provider === "gitlab") {
         const provider = account.provider;
         const recoveryPath = provider === "google" ? "/auth/link-google" : "/auth/link-gitlab";

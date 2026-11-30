@@ -136,7 +136,9 @@ function SignInForm() {
           <ExclamationTriangleIcon aria-hidden="true" className="mt-1 h-4 w-4 shrink-0" />
           <p>{verificationLinkInvalid
             ? "This verification link is invalid, expired, or has already been used."
-            : "We couldn't complete sign-in. Try again or choose another sign-in method."}</p>
+            : signInError === "CompanySignInRequired"
+              ? "Your company requires company sign-in for this email address. Choose Company sign-in (SSO) and use your work account."
+              : "We couldn't complete sign-in. Try again or choose another sign-in method."}</p>
         </div>}
         {verificationLinkInvalid && (
           <div className="mb-6">

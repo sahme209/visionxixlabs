@@ -17,6 +17,7 @@ import { redirect } from "next/navigation";
 import { currentContext } from "@/lib/auth/currentContext";
 import { prisma } from "@/lib/db";
 import { secondAdminPrompt } from "@/lib/members/secondAdmin";
+import { INVITE_LIFETIME_DAYS, pendingAdminInvites, pendingInvites } from "@/lib/members/pendingInvites";
 import { ROLE_LABEL, ASSIGNABLE_ROLES, type InviteRole } from "@/lib/workforce/domains/inviteLinks";
 import { BROWSER_NAVIGATION_FIELDS, matchesBrowserNavigationMembership, parseBrowserNavigationArrival, parseBrowserNavigationIntent } from "@/lib/desktop/browserNavigationIntent";
 import { TeamInviteButton } from "@/components/workforce/TeamInviteButton";
@@ -136,6 +137,12 @@ export default async function TeamPage({
 
   if (navigation && !parseBrowserNavigationIntent(navigation, Date.now())) return blocked;
   const canManage = !membersUnavailable && isAdminRole(currentRole);
+  // Invites create no membership row until accepted, so pending ones come from the invite audit records.
+  const invites = canManage ? pendingInvites(
+    await Promise.resolve().then(() => prisma.secureAuditRecord.findMany({ where: { organizationId: String(ctx.organizationId), action: "members.invite", outcome: "success", occurredAt: { gte: new Date(Date.now() - INVITE_LIFETIME_DAYS * 86_400_000) } }, orderBy: { occurredAt: "desc" }, take: 200, select: { occurredAt: true, detail: true } })).catch(() => []),
+    members.filter((m) => m.acceptedAt).map((m) => m.email), new Date(),
+    new Map((await Promise.resolve().then(() => prisma.auditEvent.findMany({ where: { organizationId: String(ctx.organizationId), kind: "member.removed", createdAt: { gte: new Date(Date.now() - INVITE_LIFETIME_DAYS * 86_400_000) } }, orderBy: { createdAt: "asc" }, take: 200, select: { subjectId: true, createdAt: true } })).catch(() => [])).map((e) => [e.subjectId, e.createdAt] as const)),
+  ) : [];
   // Ask Axiom access requests (last 30 days). Requests are notifications; admins change roles below.
   const accessRequests = canManage ? await Promise.resolve().then(() => prisma.auditEvent.findMany({ where: { organizationId: String(ctx.organizationId), kind: "access.requested", createdAt: { gte: new Date(Date.now() - 30 * 86_400_000) } }, orderBy: { createdAt: "desc" }, take: 20, select: { id: true, summary: true, detailJson: true, createdAt: true, correlationId: true } })).catch(() => []) : [];
 
@@ -182,7 +189,7 @@ export default async function TeamPage({
       )}
 
       {canManage && (() => {
-        const prompt = secondAdminPrompt(members);
+        const prompt = { ...secondAdminPrompt(members), pendingAdminInvites: pendingAdminInvites(invites) };
         return prompt.show ? (
           <section aria-labelledby="second-admin-heading" className="mb-6 rounded-xl border border-white/10 bg-white/2 p-4">
             <h2 id="second-admin-heading" className="text-sm font-medium text-zinc-100">Add a second admin</h2>
@@ -192,6 +199,20 @@ export default async function TeamPage({
           </section>
         ) : null;
       })()}
+
+      {canManage && invites.length > 0 && (
+        <section aria-labelledby="pending-invites-heading" className="mb-6">
+          <h2 id="pending-invites-heading" className="mb-3 text-sm font-medium text-zinc-100">Pending invitations</h2>
+          <ul className="divide-y divide-white/[0.07] rounded-xl border border-white/8">
+            {invites.map((invite) => (
+              <li key={invite.email} className="flex flex-wrap items-baseline justify-between gap-2 px-4 py-3 text-sm">
+                <span className="break-all text-zinc-200">{invite.email} <span className="text-xs capitalize text-zinc-500">· {invite.role.replaceAll("_", " ")}</span></span>
+                <span className="text-xs text-zinc-500">Sent {invite.sentAt.toISOString().slice(0, 10)} · link expires {invite.expiresAt.toISOString().slice(0, 10)}</span>
+              </li>))}
+          </ul>
+          <p className="mt-2 text-xs text-zinc-500">Links are shown only once, when created. To resend, create a new invitation below.</p>
+        </section>
+      )}
 
       {/* Member list */}
       <section className="mb-6" aria-label="Workspace members">
@@ -259,14 +280,19 @@ export default async function TeamPage({
                           Update
                         </button>
                       </form>
-                      <form action="/api/team/role" method="POST">
-                        {navigation && <><input type="hidden" name="returnIntent" value="members_handoff" />{BROWSER_NAVIGATION_FIELDS.map(key => <input key={key} type="hidden" name={key} value={navigation[key]} />)}</>}
-                        <input type="hidden" name="membershipId" value={m.id} />
-                        <input type="hidden" name="action" value="remove" />
-                        <button type="submit" className="h-8 rounded-lg border border-white/10 px-3 text-xs text-rose-300 hover:bg-rose-500/10 focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-rose-400">
-                          Remove
-                        </button>
-                      </form>
+                      {/* Two steps: opening the disclosure is not a removal; only the confirm button submits. */}
+                      <details className="relative">
+                        <summary className="flex h-8 cursor-pointer list-none items-center rounded-lg border border-white/10 px-3 text-xs text-rose-300 hover:bg-rose-500/10 focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-rose-400">Remove</summary>
+                        <form action="/api/team/role" method="POST" className="mt-2 rounded-lg border border-rose-400/30 bg-rose-500/5 p-3">
+                          {navigation && <><input type="hidden" name="returnIntent" value="members_handoff" />{BROWSER_NAVIGATION_FIELDS.map(key => <input key={key} type="hidden" name={key} value={navigation[key]} />)}</>}
+                          <input type="hidden" name="membershipId" value={m.id} />
+                          <input type="hidden" name="action" value="remove" />
+                          <p className="mb-2 max-w-56 text-xs text-zinc-300">Remove {m.email}? They lose access to this workspace at once, and earlier invites for this email stop working.</p>
+                          <button type="submit" className="h-8 rounded-lg bg-rose-500/80 px-3 text-xs font-medium text-white hover:bg-rose-500 focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-rose-300">
+                            Remove {m.email}
+                          </button>
+                        </form>
+                      </details>
                     </div>
                   )}
                 </div>

@@ -42,12 +42,16 @@ const DIMENSIONS: ReadonlyArray<DimensionProbe> = [
     dimension: "ai_credits",
     async read(orgId, plan, start) {
       try {
+        // This alert is about the included monthly allowance. A workspace that has prepaid credit
+        // keeps working past that allowance, so warning it at "100%" would be wrong.
+        const prepaid = await prisma.addOnPurchase.count({ where: { organizationId: orgId, status: { in: ["paid", "partially_refunded"] }, appliedAt: { not: null }, deliveredAICreditsCents: { gt: 0 } } });
+        if (prepaid > 0) return { current: 0, limit: null };
         const agg = await prisma.usageEvent.aggregate({
           where: { organizationId: orgId, eventKind: "ai_invocation", createdAt: { gte: start } },
-          _sum: { costCents: true },
+          _sum: { billedCents: true },
         });
         return {
-          current: agg._sum.costCents ?? 0,
+          current: agg._sum.billedCents ?? 0,
           limit: plan.entitlements.includedAICreditsCents > 0 ? plan.entitlements.includedAICreditsCents : null,
         };
       } catch {

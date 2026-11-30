@@ -1,3 +1,4 @@
+import { isSameOriginRequest } from "@/lib/auth/requestOrigin";
 import { NextResponse, type NextRequest } from "next/server";
 import { currentContext } from "@/lib/auth/currentContext";
 import { prisma } from "@/lib/db";
@@ -45,6 +46,7 @@ export async function GET(request: NextRequest) {
 }
 
 export async function POST(request: NextRequest) {
+  if (!isSameOriginRequest(request)) return NextResponse.json({ ok: false, error: "cross_origin_refused" }, { status: 403 });
   const correlationId = newCorrelationId();
   const body = await request.json().catch(() => ({})) as { challenge?: unknown };
   const challenge = typeof body.challenge === "string" ? body.challenge : undefined;

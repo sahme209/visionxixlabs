@@ -82,15 +82,10 @@ async function claimSeat(
         return { ok: true as const, created: false, alreadyMember:true, role:purpose === "invitation"?existing!.role:input.role, used, limit: null };
       }
 
-      const billing = await tx.tenantBillingPlan.findUnique({ where: { organizationId: input.organizationId } });
-      const planId = billingTierToPublicPlan(billing?.tier, billing?.status);
-      const plan = PUBLIC_PLAN_CATALOG.find((candidate) => candidate.id === planId);
-      if (!plan) return { ok: false as const, error: "seat_entitlement_unavailable" as const };
-      const limit = plan.includedSeats ?? billing?.seatQuantity ?? 0;
-      if (!Number.isSafeInteger(limit) || limit < 1) return { ok: false as const, error: "seat_entitlement_unavailable" as const };
+      // Users are free and unlimited (pricing approved 2026-11-29): no seat cap on members.
       const used = await tx.orgMembership.count({ where: { organizationId: input.organizationId, acceptedAt: { not: null } } });
       if (!Number.isSafeInteger(used) || used < 0) return {ok:false as const,error:"seat_entitlement_unavailable" as const};
-      if (used >= limit) return { ok: false as const, error: "seat_limit_exhausted" as const, used, limit };
+      const limit = null;
       if (existing) await tx.orgMembership.update({where:{id:existing.id},data:{role:input.role,acceptedAt:new Date()}});
       else await tx.orgMembership.create({
         data: { userId: input.userId, organizationId: input.organizationId, role: input.role, ...(input.invitedBy ? { invitedBy: input.invitedBy } : {}), acceptedAt: new Date() },
