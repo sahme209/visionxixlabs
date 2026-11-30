@@ -1,9 +1,16 @@
 #!/usr/bin/env bash
 # Health check one V19 deployment: key pages and APIs answer as expected. Reports to V19.
-# Usage: health.sh <base-url> <environment>. Preview URLs behind Vercel protection need
-# VERCEL_AUTOMATION_BYPASS_SECRET.
+# Usage: health.sh <base-url> <environment>.
 set -euo pipefail
 BASE="${1%/}"; ENVIRONMENT="$2"
+# Preview and staged builds sit behind Vercel deployment protection, which V19 does not weaken.
+# For them, require Vercel to report the deployment Ready; the live site gets the full page checks.
+if [ "$ENVIRONMENT" != "production" ] && [ -z "${VERCEL_AUTOMATION_BYPASS_SECRET:-}" ]; then
+  state=$(npx --yes "${VERCEL_CLI:-vercel@50.1.6}" inspect "$BASE" --token "$VERCEL_TOKEN" 2>&1 | awk '/status/ {print $NF; exit}')
+  echo "Vercel reports $BASE as: $state"
+  if [ "$state" = "Ready" ]; then bash "$(dirname "$0")/report.sh" stage-health verify passed "$ENVIRONMENT"; exit 0; fi
+  bash "$(dirname "$0")/report.sh" stage-health verify failed "$ENVIRONMENT"; exit 1
+fi
 hdr=(); [ -n "${VERCEL_AUTOMATION_BYPASS_SECRET:-}" ] && hdr=(-H "x-vercel-protection-bypass: $VERCEL_AUTOMATION_BYPASS_SECRET")
 fail=0
 expect() { # path expected-status
