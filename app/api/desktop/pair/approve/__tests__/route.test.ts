@@ -177,6 +177,26 @@ describe("POST /api/desktop/pair/approve — audit coverage", () => {
     expect(blocked?.correlationId).toBe(body.correlationId);
   });
 
+  it("marks a session-cap refusal on the request so the waiting desktop can explain it", async () => {
+    mocks.evaluatePairingPolicy.mockResolvedValue({ allowed: false, code: "desktop.auth.session_cap", reason: "cap" });
+    mocks.updateManyPairing.mockResolvedValue({ count: 1 });
+    const { POST } = await import("../route");
+    const response = (await POST(postRequest()))!;
+    expect(response.status).toBe(403);
+    expect(mocks.updateManyPairing).toHaveBeenCalledWith({
+      where: { id: "challenge-1", status: "pending", sessionId: null, consumedAt: null },
+      data: { status: "blocked_session_cap" },
+    });
+    expect(mocks.createDesktopSession).not.toHaveBeenCalled();
+  });
+
+  it("does not mark other policy refusals", async () => {
+    mocks.evaluatePairingPolicy.mockResolvedValue({ allowed: false, code: "desktop.auth.bad_fingerprint", reason: "bad" });
+    const { POST } = await import("../route");
+    await POST(postRequest());
+    expect(mocks.updateManyPairing).not.toHaveBeenCalled();
+  });
+
   it("records a failure audit with a correlation id when session creation fails", async () => {
     mocks.evaluatePairingPolicy.mockResolvedValue({ allowed: true });
     mocks.updateManyPairing.mockResolvedValue({ count: 1 });

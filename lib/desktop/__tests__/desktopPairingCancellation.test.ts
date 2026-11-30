@@ -50,6 +50,18 @@ describe("browser pairing cancellation boundaries", () => {
     await expect(attempt).resolves.toEqual({ organizationId: "verified" }); expect(waiting).toHaveBeenCalledOnce();
     expect(mocks.save).toHaveBeenCalledExactlyOnceWith("axm.desk.session.signature", session, undefined, undefined);
   });
+  it("passes a pending request's notice to the view and keeps waiting", async () => {
+    const notice = "This account already has the maximum number of active desktop sessions.";
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValueOnce(response({ challenge: "challenge", verificationUrl: "https://visionxixlabs.com/desktop/connect?challenge=challenge&intent=sign_in" }))
+      .mockResolvedValueOnce(response({ status: "pending", notice }, 202))
+      .mockResolvedValueOnce(response({ status: "pending", notice: "x".repeat(401) }, 202))
+      .mockResolvedValueOnce(response({ status: "approved", token: "axm.desk.session.signature", session })));
+    const onNotice = vi.fn();
+    const attempt = signInWithBrowser("sign_in", vi.fn(), undefined, undefined, onNotice);
+    await vi.advanceTimersByTimeAsync(6000);
+    await expect(attempt).resolves.toEqual({ organizationId: "verified" });
+    expect(onNotice.mock.calls).toEqual([[notice], [null]]);
+  });
 });
 
 

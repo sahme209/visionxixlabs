@@ -13,7 +13,7 @@ it("ends a pending request at once and audits the decline", async () => {
   const { POST } = await import("../route");
   const res = await POST(post("https://visionxixlabs.com"));
   expect(res.status).toBe(200);
-  expect(m.update).toHaveBeenCalledWith(expect.objectContaining({ where: expect.objectContaining({ id: "chal_1", status: "pending", sessionId: null }), data: expect.objectContaining({ status: "denied" }) }));
+  expect(m.update).toHaveBeenCalledWith(expect.objectContaining({ where: expect.objectContaining({ id: "chal_1", status: { in: ["pending", "blocked_session_cap"] }, sessionId: null }), data: expect.objectContaining({ status: "denied" }) }));
   expect(m.audit).toHaveBeenCalledWith(expect.objectContaining({ errorCode: "pairing_denied_by_user" }));
 });
 

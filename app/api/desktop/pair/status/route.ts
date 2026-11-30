@@ -4,6 +4,7 @@ import { statusFor, type DesktopSession } from "@/lib/desktop/privateDesktopSess
 import { createPrivatePrismaDesktopSessionStore } from "@/lib/desktop/privateDesktopSessionStore.prisma";
 import { mintDesktopToken } from "@/lib/desktop/desktopToken";
 import { asRecord, requireString } from "@/lib/security/validation";
+import { SESSION_CAP_BLOCKED, SESSION_CAP_NOTICE } from "@/lib/desktop/desktopPairingStatus";
 
 export const dynamic = "force-dynamic";
 
@@ -64,7 +65,10 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: "Pairing request was already used. Start a new sign-in." }, { status: 409 });
     }
     if (!record.sessionId || record.status !== "approved") {
-      return NextResponse.json({ status: "pending" }, { status: 202 });
+      return NextResponse.json(
+        record.status === SESSION_CAP_BLOCKED ? { status: "pending", notice: SESSION_CAP_NOTICE } : { status: "pending" },
+        { status: 202 },
+      );
     }
 
     const { sessionId, approvedByUserId, approvedOrganizationId } = record;

@@ -45,9 +45,38 @@ export async function POST(req: NextRequest): Promise<Response> {
   const deliveryId = req.headers.get("x-github-delivery") ?? "";
   const eventKind = req.headers.get("x-github-event") ?? "";
 
+  if (eventKind === "installation") await recordInstallationLifecycle(payload);
+
   const r = await dispatchGitHubWebhook(
     prisma as unknown as GithubWebhookRepo,
     { deliveryId, eventKind, payload },
   );
   return NextResponse.json(r.body, { status: r.status });
+}
+
+/**
+ * Keeps a workspace's GitHub connection truthful when the App is removed or
+ * suspended on GitHub, so V19 stops showing it as connected. Best-effort: the
+ * delivery is still acknowledged if this write fails.
+ */
+async function recordInstallationLifecycle(payload: unknown): Promise<void> {
+  const p = payload && typeof payload === "object" ? payload as { action?: unknown; installation?: { id?: unknown } } : {};
+  const id = p.installation?.id;
+  const installationId = typeof id === "number" && Number.isSafeInteger(id) && id > 0 ? String(id) : null;
+  if (!installationId) return;
+  const now = new Date();
+  const data =
+    p.action === "deleted" ? { status: "revoked", revokedAt: now }
+    : p.action === "suspend" ? { status: "suspended", suspendedAt: now }
+    : p.action === "unsuspend" ? { status: "active", suspendedAt: null }
+    : null;
+  if (!data) return;
+  try {
+    await prisma.gitHubInstallation.updateMany({
+      where: { githubInstallationId: installationId, revokedAt: null },
+      data,
+    });
+  } catch (err) {
+    console.error("[GitHub Webhook] installation lifecycle update failed (best-effort):", err instanceof Error ? err.name : "unknown");
+  }
 }

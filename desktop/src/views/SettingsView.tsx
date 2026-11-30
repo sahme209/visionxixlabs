@@ -1751,7 +1751,8 @@ export function ServiceTargetsEditor({ environmentId, repositories, onChanged }:
  * digest and v19_execution inputs.
  */
 export function WorkflowTargetsEditor({ environmentId, repositories, onChanged, otherEnvironments = [], onRepositoryRegistered }: { environmentId: string; repositories: string[]; onChanged: () => void; otherEnvironments?: Array<{ id: string; name: string }>; onRepositoryRegistered?: (repository: { id: string; displayName: string; provider: string }) => void }) {
-  const [applyToAll, setApplyToAll] = useState(false);
+  // Opt-in per environment: a workspace can hold many teams' environments, so nothing is preselected.
+  const [alsoApplyTo, setAlsoApplyTo] = useState<ReadonlySet<string>>(() => new Set());
   const [targets, setTargets] = useState<Array<{ id: string; repositoryFullName: string; workflowFile: string }> | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -1776,13 +1777,11 @@ export function WorkflowTargetsEditor({ environmentId, repositories, onChanged, 
         if (reg.ok) onRepositoryRegistered?.({ id: reg.data.id, displayName: reg.data.displayName, provider: "github" });
         else setError(`Saved, but ${fullName} couldn't be registered for deployments: ${humanError(reg.error, "register it under Repositories.")}`);
       }
-      if (applyToAll) {
-        for (const other of otherEnvironments) {
-          const o = await desktopClient.saveWorkflowTarget({ environmentId: other.id, repositoryFullName, workflowFile });
-          if (!o.ok) { setError(`Saved here, but not in ${other.name}: ${humanError(o.error, "the workflow target couldn't be saved.")}`); onChanged(); load(); return; }
-        }
+      for (const other of otherEnvironments.filter((o) => alsoApplyTo.has(o.id))) {
+        const o = await desktopClient.saveWorkflowTarget({ environmentId: other.id, repositoryFullName, workflowFile });
+        if (!o.ok) { setError(`Saved here, but not in ${other.name}: ${humanError(o.error, "the workflow target couldn't be saved.")}`); onChanged(); load(); return; }
       }
-      setRepositoryFullName(""); setWorkflowFile(""); onChanged(); load();
+      setRepositoryFullName(""); setWorkflowFile(""); setAlsoApplyTo(new Set()); onChanged(); load();
     } finally { setBusy(false); }
   }
   async function remove(repo: string) {
@@ -1816,7 +1815,17 @@ export function WorkflowTargetsEditor({ environmentId, repositories, onChanged, 
         <label className="block"><span className="mb-1 block text-[11px] text-zinc-500">Workflow file</span><input value={workflowFile} onChange={(e) => setWorkflowFile(e.target.value)} placeholder="deploy.yml" className={input} /></label>
       </div>
       {otherEnvironments.length > 0 && (
-        <label className="flex items-center gap-2 text-[11px] text-zinc-400"><input type="checkbox" checked={applyToAll} onChange={(e) => setApplyToAll(e.target.checked)} />Also use this workflow in {otherEnvironments.map((o) => o.name).join(", ")}</label>
+        <fieldset className="space-y-1">
+          <legend className="mb-1 text-[11px] text-zinc-500">Also use this workflow in</legend>
+          <div className="flex flex-wrap gap-x-4 gap-y-1">
+            {otherEnvironments.map((o) => (
+              <label key={o.id} className="flex items-center gap-2 text-[11px] text-zinc-400">
+                <input type="checkbox" checked={alsoApplyTo.has(o.id)} onChange={(e) => setAlsoApplyTo((current) => { const next = new Set(current); if (e.target.checked) next.add(o.id); else next.delete(o.id); return next; })} />
+                {o.name}
+              </label>
+            ))}
+          </div>
+        </fieldset>
       )}
       <button type="button" disabled={busy || !repositoryFullName.trim() || !workflowFile.trim()} onClick={() => void save()} className="rounded-lg border border-white/10 bg-white/4 px-3 py-2 text-xs text-zinc-200 hover:bg-white/8 disabled:opacity-50">{busy ? "Saving…" : "Save workflow target"}</button>
       {error && <p role="alert" className="text-[12px] text-rose-300">{error}</p>}
