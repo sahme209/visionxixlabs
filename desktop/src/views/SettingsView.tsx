@@ -1908,7 +1908,7 @@ function DeploymentTargetPanel({ environment, environments, identity }: { enviro
  */
 interface IdentityProviderListItem {
   id: string; protocol: string; status: string; issuerOrEntityId: string; managedDomains: string[]; requireMfaClaim: boolean; revokedAt: string | null;
-  oidcClientId?: string | null; clientSecretSet?: boolean; lastTestAssertionAt?: string | null;
+  oidcClientId?: string | null; clientSecretSet?: boolean; lastTestAssertionAt?: string | null; enforceSso?: boolean;
   domainVerification?: Array<{ domain: string; record: string; value: string; verified: boolean }>;
 }
 
@@ -1936,7 +1936,7 @@ function IdentitySection() {
           <ActionRow
             key={p.id}
             title={`${p.protocol.toUpperCase()} — ${p.issuerOrEntityId}`}
-            detail={`${p.status}${p.revokedAt ? " · revoked" : ""} · domains: ${p.managedDomains.join(", ")}${p.requireMfaClaim ? " · MFA required" : ""}`}
+            detail={`${p.status}${p.revokedAt ? " · revoked" : ""} · domains: ${p.managedDomains.join(", ")}${p.requireMfaClaim ? " · MFA required" : ""}${p.enforceSso ? " · company sign-in required" : ""}`}
             action={!p.revokedAt ? <RevokeProviderButton id={p.id} onRevoked={load} /> : null}
           />
         ))}
@@ -1972,11 +1972,11 @@ function OidcSetupPanel({ provider, onChanged }: { provider: IdentityProviderLis
         {provider.protocol === "saml" ? (
           <div className="space-y-1">
             <p className="text-zinc-200">1. Add V19 to your identity provider</p>
-            <p>Service provider metadata: <code className="select-all break-all text-zinc-200">{`https://visionxixlabs.com/api/sso/saml/${provider.id}/metadata`}</code></p>
-            <p>Entity ID is the same URL. Reply (ACS) URL: <code className="select-all text-zinc-200">https://visionxixlabs.com/api/sso/saml/acs</code>. Send the email as the NameID and sign the assertion.</p>
+            <p>Service provider metadata: <code className="select-all break-all text-zinc-200">{`${desktopClient.serverOrigin()}/api/sso/saml/${provider.id}/metadata`}</code></p>
+            <p>Entity ID is the same URL. Reply (ACS) URL: <code className="select-all text-zinc-200">{`${desktopClient.serverOrigin()}/api/sso/saml/acs`}</code>. Send the email as the NameID and sign the assertion.</p>
           </div>
         ) : <>
-        <p>Register this redirect URI with your identity provider: <code className="text-zinc-200">https://visionxixlabs.com/api/sso/oidc/callback</code></p>
+        <p>Register this redirect URI with your identity provider: <code className="select-all text-zinc-200">{`${desktopClient.serverOrigin()}/api/sso/oidc/callback`}</code></p>
         <div className="space-y-2">
           <p className="text-zinc-200">1. Client {provider.clientSecretSet ? "(secret set)" : ""}</p>
           <input aria-label="OIDC client ID" className={inputClass} placeholder="Client ID" value={clientId} onChange={(e) => setClientId(e.target.value)} />
@@ -2002,6 +2002,13 @@ function OidcSetupPanel({ provider, onChanged }: { provider: IdentityProviderLis
           <p className="text-zinc-200">4. Activate {provider.status === "active" ? "(active)" : ""}</p>
           <button type="button" className={button} disabled={busy !== null || provider.status === "active"} onClick={() => void run("activate", () => desktopClient.activateIdentityProvider(provider.id), "Company sign-in is active.")}>{busy === "activate" ? "Activating…" : "Activate"}</button>
         </div>
+        {provider.status === "active" && (
+          <div className="space-y-2">
+            <p className="text-zinc-200">5. Require company sign-in {provider.enforceSso ? "(on)" : "(off)"}</p>
+            <p>When on, people with an email on a verified domain can only sign in through your identity provider; password, Google, GitHub and GitLab sign-in are refused for them. Workspace owners can still use their usual sign-in, so a broken identity provider can&apos;t lock you out. Only owners can change this.</p>
+            <button type="button" className={button} disabled={busy !== null} onClick={() => void run("enforce", () => desktopClient.setIdentityProviderEnforcement(provider.id, !provider.enforceSso), provider.enforceSso ? "Other sign-in methods are allowed again." : "Company sign-in is now required for your verified domains.")}>{busy === "enforce" ? "Saving…" : provider.enforceSso ? "Stop requiring company sign-in" : "Require company sign-in"}</button>
+          </div>
+        )}
         {message && <p role="status" className="text-zinc-300">{message}</p>}
       </div>
     </Group>

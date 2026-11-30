@@ -1622,6 +1622,10 @@ model TenantIdentityProvider {
   /// lib/identity/enterpriseIdentityContract.ts). No default role.
   roleMappingJson     Json
   requireMfaClaim     Boolean                  @default(true)
+  /// When true (and the provider is active), people whose email is on a verified domain must use
+  /// company sign-in: password, Google, GitHub, GitLab and Cognito sign-in are refused for them.
+  /// Workspace owners are exempt so a broken IdP can't lock the company out.
+  enforceSso          Boolean                  @default(false)
   lastTestAssertionAt DateTime?
   /// OIDC client id registered with the company's identity provider (OIDC only).
   oidcClientId          String?

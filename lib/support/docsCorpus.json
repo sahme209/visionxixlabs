@@ -307,56 +307,56 @@
    "title": "Installer availability and download pauses",
    "text": "Check Windows availability and the corresponding macOS and Linux links ask the service to check the current release manifest for that platform. If the service confirms an installer, the link can continue to the matching file. Desktop downloads are temporarily paused means the required service storage checks are unavailable. Release status unavailable means the current installer status could not be verified. To recheck installer availability, choose Recheck release status on the download page . From the installer availability screen, choose Return to downloads . Check the release and platform details before installing.",
    "source": "app/docs/desktop-install/page.tsx",
-   "sourceSha256": "cebec44f8499745264517c4f819d44bf0224e900de05f3e1f8e01ae4d5f8cfcc"
+   "sourceSha256": "7850f1fd6d49fa120ee797f194df3d75cb5ab1c3aaf608d31bf3bfd39665fcc5"
   },
   {
    "href": "/docs/desktop-install#current-state",
    "title": "What the current desktop build delivers",
    "text": "Installed workspace — desktop navigation for releases, approvals, connectors, validation, audit evidence, and related operational views Desktop authentication — browser-approved pairing returns control to the installed application Repository workspace — select, clone, inspect, edit, branch, commit, push, and open pull requests with repository-scoped access Native shell — tray and notification integrations are available for supported application events Explicit connection state — unavailable APIs, missing credentials, and connector failures remain visible Persisted app state — nonsecret preferences use the file-backed app store; session credentials use the configured native vault. Persistence, upgrade migration, and vault-denial recovery require acceptance on each supported operating system.",
    "source": "app/docs/desktop-install/page.tsx",
-   "sourceSha256": "cebec44f8499745264517c4f819d44bf0224e900de05f3e1f8e01ae4d5f8cfcc"
+   "sourceSha256": "7850f1fd6d49fa120ee797f194df3d75cb5ab1c3aaf608d31bf3bfd39665fcc5"
   },
   {
    "href": "/docs/desktop-install#requirements",
    "title": "System requirements",
    "text": "macOS — Apple Silicon or Intel build matching your Mac; the release currently targets macOS 12 or later Windows — Windows 10 or 11 on x64 with Microsoft Edge WebView2 available Linux — x64 desktop with WebKitGTK 4.1 and GTK 3 runtime dependencies; use AppImage, Debian, or RPM packaging as appropriate Browser engine for Tailwind 4 source builds — Safari 16.4+, Chrome 111+, or Firefox 128+. Desktop webviews need compatible engine updates; the operating-system name alone does not establish compatibility. Qualification on the minimum supported macOS, Windows, and Linux versions remains required before publishing an updated installer. Network — HTTPS access to the configured V19 API and any integrations you enable External accounts — identity-provider and connector accounts remain your organization's responsibility; permissions vary by connector",
    "source": "app/docs/desktop-install/page.tsx",
-   "sourceSha256": "cebec44f8499745264517c4f819d44bf0224e900de05f3e1f8e01ae4d5f8cfcc"
+   "sourceSha256": "7850f1fd6d49fa120ee797f194df3d75cb5ab1c3aaf608d31bf3bfd39665fcc5"
   },
   {
    "href": "/docs/desktop-install#install-macos",
    "title": "Install — macOS (Apple Silicon + Intel)",
-   "text": "Visit /download . Choose Apple Silicon or Intel. A verified download link points directly to the matching asset from the current desktop-v* release. Check the download page for the selected installer's verification details. If a matching detached .asc signature and a release public key are published, download both and run gpg --verify installer.dmg.asc installer.dmg using the actual filenames. Compare the SHA-256 digest when one is published. A missing signature or digest means that check is unavailable; if your organization requires it, wait for a release that provides it. Mount the disk image, drag V19 to /Applications , and eject the image. Do not assume the app is signed or notarized. If the download page reports an unsigned developer build, right-click the app, choose Open , and review the warning. Organizations that forbid unsigned software should not install that asset. Choose browser sign-in in the app. Your browser approves the pairing request and the installed application polls for the scoped desktop session. A browser redirect is part of desktop authentication, not a separate web product.",
+   "text": "Visit /download . Choose Apple Silicon or Intel. A verified download link points directly to the matching asset from the current desktop-v* release. Check the download page for the selected installer's verification details. If a matching detached .asc signature and a release public key are published, download both and run gpg --verify installer.dmg.asc installer.dmg using the actual filenames. Compare the SHA-256 digest when one is published. A missing signature or digest means that check is unavailable; if your organization requires it, wait for a release that provides it. Mount the disk image, drag V19 to /Applications , and eject the image. The download page states whether each macOS build is signed and notarized. If it reports an unsigned developer build, right-click the app, choose Open , and review the warning. Organizations that forbid unsigned software should not install that asset. Choose browser sign-in in the app. Your browser approves the pairing request and the installed application polls for the scoped desktop session. A browser redirect is part of desktop authentication, not a separate web product.",
    "source": "app/docs/desktop-install/page.tsx",
-   "sourceSha256": "cebec44f8499745264517c4f819d44bf0224e900de05f3e1f8e01ae4d5f8cfcc"
+   "sourceSha256": "7850f1fd6d49fa120ee797f194df3d75cb5ab1c3aaf608d31bf3bfd39665fcc5"
   },
   {
    "href": "/docs/desktop-install#install-windows",
    "title": "Install — Windows x64",
    "text": "The generic Windows download prefers the MSI when it is present in the live manifest. The release page also exposes the NSIS .exe . If the selected installer has a matching .asc signature and release public key, verify that signature before running it. Compare the published SHA-256 digest when available. A detached signature does not establish Windows Authenticode signing: use the download page's attestation state and your organization's installation policy. Unsigned builds can trigger SmartScreen. Review the publisher state and your organization's policy before choosing More info → Run anyway . Complete the installer, launch V19, and approve the desktop pairing flow in your browser.",
    "source": "app/docs/desktop-install/page.tsx",
-   "sourceSha256": "cebec44f8499745264517c4f819d44bf0224e900de05f3e1f8e01ae4d5f8cfcc"
+   "sourceSha256": "7850f1fd6d49fa120ee797f194df3d75cb5ab1c3aaf608d31bf3bfd39665fcc5"
   },
   {
    "href": "/docs/desktop-install#install-linux",
    "title": "Install — Linux x64",
    "text": "The generic Linux button prefers AppImage. The release page also provides .deb and .rpm assets when available. When a matching detached .asc signature and release public key are published, verify the selected package before installation. Compare its published SHA-256 digest when available. Do not assume every package includes a signature; if required verification is missing, wait for an appropriate release. Run the commands for the package you verified. These examples use v0.1.29. Substitute the exact filename for the version you downloaded. chmod +x ./V19_0.1.29_amd64.AppImage ./V19_0.1.29_amd64.AppImage sudo dpkg -i ./V19_0.1.29_amd64.deb sudo rpm -i ./V19-0.1.29-1.x86_64.rpm Open V19 from the desktop menu or AppImage and approve the pairing flow in your browser.",
    "source": "app/docs/desktop-install/page.tsx",
-   "sourceSha256": "cebec44f8499745264517c4f819d44bf0224e900de05f3e1f8e01ae4d5f8cfcc"
+   "sourceSha256": "7850f1fd6d49fa120ee797f194df3d75cb5ab1c3aaf608d31bf3bfd39665fcc5"
   },
   {
    "href": "/docs/desktop-install#updates",
    "title": "Desktop installer updates, website deployments and release notes",
    "text": "A website deployment does not replace the application installed on your computer. Desktop changes arrive through a separately published installer. In releases that include About this app , open Settings → General and check Installed version . This value comes from the installed app. Unavailable means it could not be read, not that a newer version is installed. Older releases may not have this section. Review releases opens the download page in your browser. It does not download, install, or update the app. Compare the installed version with the selected public release and review that installer's verification details. The current desktop installer does not update automatically. Check the download page for a newer verified tag and install it manually. Review the public V19 release notes before upgrading.",
    "source": "app/docs/desktop-install/page.tsx",
-   "sourceSha256": "cebec44f8499745264517c4f819d44bf0224e900de05f3e1f8e01ae4d5f8cfcc"
+   "sourceSha256": "7850f1fd6d49fa120ee797f194df3d75cb5ab1c3aaf608d31bf3bfd39665fcc5"
   },
   {
    "href": "/docs/desktop-install#enterprise",
    "title": "Deploy V19 across your organization",
-   "text": "IT teams can push V19 from their own software catalog or company app store with Microsoft Intune, Configuration Manager (SCCM), Jamf or their Linux package tooling. Every installer is listed with its SHA-256 checksum and a detached GPG signature on the release page; verify them before you add a package to your catalog. Windows (Intune, SCCM, other tools) Use the .msi . It installs for all users under Program Files and keeps the same upgrade code in every release, so a newer MSI replaces the older one. In Intune, add it as a line-of-business app; Intune detects it by its product code. Silent install and removal: msiexec /i V19_0.1.29_x64_en-US.msi /qn /norestart msiexec /x V19_0.1.29_x64_en-US.msi /qn /norestart The installers are not yet Authenticode-signed, so SmartScreen can warn when people install by hand; managed installs are not affected. The Microsoft Store edition (V19 Studio), once listed, is signed by Microsoft and can be deployed from Intune as a Microsoft Store app. macOS (Jamf, Intune) The disk images are signed and notarized. Deploy the .dmg directly where your tool supports disk images, such as Intune's macOS app (DMG) type, or turn it into a package for Jamf: hdiutil attach V19_0.1.29_aarch64.dmg -nobrowse -mountpoint /tmp/v19 pkgbuild --component /tmp/v19/V19.app --install-location /Applications V19-0.1.29.pkg hdiutil detach /tmp/v19 Linux Add the .deb or .rpm to your internal repository and install it with your configuration tooling, for example apt install ",
+   "text": "IT teams can push V19 from their own software catalog or company app store with Microsoft Intune, Configuration Manager (SCCM), Jamf or their Linux package tooling. Every installer is listed with its SHA-256 checksum and a detached GPG signature on the release page; verify them before you add a package to your catalog. Windows (Intune, SCCM, other tools) Use the .msi . It installs for all users under Program Files and keeps the same upgrade code in every release, so a newer MSI replaces the older one. In Intune, add it as a line-of-business app; Intune detects it by its product code. Silent install and removal: msiexec /i V19_0.1.29_x64_en-US.msi /qn /norestart msiexec /x V19_0.1.29_x64_en-US.msi /qn /norestart The installers are not yet Authenticode-signed, so SmartScreen can warn when people install by hand; managed installs are not affected. The Microsoft Store edition (V19 Studio), once listed, is signed by Microsoft and can be deployed from Intune as a Microsoft Store app. macOS (Jamf, Intune) Check the download page for the release you deploy: current macOS disk images are signed and notarized, and Windows builds are not yet Authenticode-signed. Deploy the .dmg directly where your tool supports disk images, such as Intune's macOS app (DMG) type, or turn it into a package for Jamf: hdiutil attach V19_0.1.29_aarch64.dmg -nobrowse -mountpoint /tmp/v19 pkgbuild --component /tmp/v19/V19.app --install-location /Applications V19-0.1.29.pkg hdiutil detach /tmp/v19 Linux Add the",
    "source": "app/docs/desktop-install/page.tsx",
-   "sourceSha256": "cebec44f8499745264517c4f819d44bf0224e900de05f3e1f8e01ae4d5f8cfcc"
+   "sourceSha256": "7850f1fd6d49fa120ee797f194df3d75cb5ab1c3aaf608d31bf3bfd39665fcc5"
   },
   {
    "href": "/docs/execution-plans#read",
@@ -622,49 +622,49 @@
    "title": "Roles",
    "text": "Owner : full control, one per workspace; ownership moves only through an explicit handoff. Admin : manages members, billing, integrations and every engineer setting. Operator : runs scans, approves engineer actions and configures the workforce, but cannot manage billing or members. Security reviewer : reads findings, approvals and the audit trail, and can vote on approvals but not start engineer actions. Finance viewer : reads cost recommendations and panels, with no write access. Read-only : reads dashboards; no vote, run or manage.",
    "source": "app/docs/members/page.tsx",
-   "sourceSha256": "6890aeb0374809b215362ff28b6ad6474753749a15e6bf3ff10293c00e4beb24"
+   "sourceSha256": "ff687f340e1d41bb198888d4b411bea67143c72b2bd964701fd961c37b58c808"
   },
   {
    "href": "/docs/members#invite",
    "title": "Invite a teammate",
    "text": "Enter an email address, choose a role (Operator by default) and choose Create invitation link . V19 does not email the link: copy it and send it yourself. The owner role cannot be given by invitation. Starting in the paired app? See workspace access in desktop Settings for the account and workspace checks on the browser shortcut. Invitation links expire after 7 days. Removing a member also voids every earlier invitation for that email.",
    "source": "app/docs/members/page.tsx",
-   "sourceSha256": "6890aeb0374809b215362ff28b6ad6474753749a15e6bf3ff10293c00e4beb24"
+   "sourceSha256": "ff687f340e1d41bb198888d4b411bea67143c72b2bd964701fd961c37b58c808"
   },
   {
    "href": "/docs/members#change",
    "title": "Change a role or remove someone",
    "text": "Use Update or Remove on a member's row. You cannot change your own role or the owner's. If V19 cannot confirm the audit record for a change, it says so; check the member list before trying again, because the change may already have happened. If your workspace is enrolled in Governance, promotions and new invitations wait until membership changes have reviewed Governance coverage. Demoting and removing members always work, so you can reduce access at any time.",
    "source": "app/docs/members/page.tsx",
-   "sourceSha256": "6890aeb0374809b215362ff28b6ad6474753749a15e6bf3ff10293c00e4beb24"
+   "sourceSha256": "ff687f340e1d41bb198888d4b411bea67143c72b2bd964701fd961c37b58c808"
   },
   {
    "href": "/docs/members#requests",
    "title": "Access requests",
    "text": "Members can ask for a higher role through Ask V19. Owners and admins see requests from the last 30 days under Access requests , with the reason given. A request never changes anything by itself: if you agree, change the role in the member list.",
    "source": "app/docs/members/page.tsx",
-   "sourceSha256": "6890aeb0374809b215362ff28b6ad6474753749a15e6bf3ff10293c00e4beb24"
+   "sourceSha256": "ff687f340e1d41bb198888d4b411bea67143c72b2bd964701fd961c37b58c808"
   },
   {
    "href": "/docs/members#scim",
    "title": "Provision people from your identity provider (SCIM)",
    "text": "Microsoft Entra ID, Okta and other SCIM 2.0 directories can keep your V19 workspace in step with your company directory. Create an API key with the scim:provision scope under API keys, then in your identity provider's provisioning settings enter: Tenant or base URL: https://visionxixlabs.com/api/scim/v2 Secret token: the API key (sent as a bearer token) Matching attribute: userName (the person's email). Users only; group provisioning is not used. When the directory adds someone, V19 records them as provisioned but grants nothing: they still join through an invite, and their role comes from the workspace. When the directory deactivates or removes someone, V19 signs them out of every desktop session in this workspace straight away and suspends their membership. The record and the audit trail are kept. The workspace owner is never suspended by SCIM, so a directory mistake cannot lock you out. Reactivating someone in the directory does not restore access by itself: an admin re-admits them. Every change appears in the audit log with the API key that made it. API keys expire after at most 90 days, so put a reminder in your directory to replace the token.",
    "source": "app/docs/members/page.tsx",
-   "sourceSha256": "6890aeb0374809b215362ff28b6ad6474753749a15e6bf3ff10293c00e4beb24"
+   "sourceSha256": "ff687f340e1d41bb198888d4b411bea67143c72b2bd964701fd961c37b58c808"
   },
   {
    "href": "/docs/members#sso",
    "title": "Company sign-in (single sign-on with OIDC or SAML)",
-   "text": "People at your company can sign in to V19 through your own identity provider, such as Microsoft Entra ID, Okta or Google Workspace, using OpenID Connect. Set it up in four steps; until all four pass, nobody can sign in this way. In your identity provider, register a web application with the redirect URI https://visionxixlabs.com/api/sso/oidc/callback . Add the connection in V19 with your issuer URL, your email domains and a role rule for each group (no default role is ever given). Then enter the client ID and client secret. The secret is stored encrypted and never shown again. Prove you own each email domain: publish the TXT record V19 shows (at _v19-verification.yourdomain.com ) and choose Verify domains. Public mail domains such as gmail.com can never be used. Run a test sign-in with a work account. A test never signs anyone in; it only confirms the round trip works. Activate the connection within 24 hours of a passing test. For SAML, add the connection with your IdP's metadata XML instead of a client secret. In your identity provider, use V19's service provider metadata at https://visionxixlabs.com/api/sso/saml/CONNECTION-ID/metadata (V19 Settings shows the exact address), the reply URL https://visionxixlabs.com/api/sso/saml/acs , the email address as the NameID, and a signed assertion. V19 accepts only answers to a sign-in it started, so IdP-initiated sign-in from an app tile is not supported. Group claims arrive under the attribute name your IdP sends; use that name in y",
+   "text": "People at your company can sign in to V19 through your own identity provider, such as Microsoft Entra ID, Okta or Google Workspace, using OpenID Connect. Set it up in four steps; until all four pass, nobody can sign in this way. In your identity provider, register a web application with the redirect URI https://visionxixlabs.com/api/sso/oidc/callback . Add the connection in V19 with your issuer URL, your email domains and a role rule for each group (no default role is ever given). Then enter the client ID and client secret. The secret is stored encrypted and never shown again. Prove you own each email domain: publish the TXT record V19 shows (at _v19-verification.yourdomain.com ) and choose Verify domains. Public mail domains such as gmail.com can never be used. Run a test sign-in with a work account. A test never signs anyone in; it only confirms the round trip works. Activate the connection within 24 hours of a passing test. Require company sign-in. Once a connection is active, a workspace owner can choose Require company sign-in . From then on, anyone whose email is on one of your verified domains can sign in only through your identity provider: password, Google, GitHub, GitLab and Cognito sign-in are refused, and the sign-in page tells them to use company sign-in. That keeps your identity provider's MFA and offboarding in force. Workspace owners can still use their usual sign-in so a broken identity provider can't lock you out. Each change is in the audit log. For SAML, a",
    "source": "app/docs/members/page.tsx",
-   "sourceSha256": "6890aeb0374809b215362ff28b6ad6474753749a15e6bf3ff10293c00e4beb24"
+   "sourceSha256": "ff687f340e1d41bb198888d4b411bea67143c72b2bd964701fd961c37b58c808"
   },
   {
    "href": "/docs/members#enterprise",
    "title": "Manage several workspaces as one enterprise",
    "text": "Large companies often run several V19 workspaces, one per business unit or team. An enterprise groups them under one set of enterprise admins. In the desktop app, under Settings → Identity → Enterprise, the owner of a workspace can create an enterprise and becomes its owner. To add another workspace, an enterprise admin creates a one-time link code (valid for 7 days, shown once) and the owner of the other workspace enters it there. Both sides have to agree, and a workspace can belong to only one enterprise. Enterprise admins see a read-only summary of every linked workspace: its owner, how many members it has, whether company sign-in is set up, SCIM-provisioned and removed people, and deployments and failures in the last 30 days. They get no access to a workspace's records, credentials or actions. The enterprise owner can make other members of linked workspaces enterprise admins. A workspace's owner can leave at any time, and an enterprise admin can remove a workspace. Every change is recorded in the audit log. Enterprise admins also see each workspace's AI spend for the month against its budget, and can set or remove that workspace's monthly AI budget from the same screen. AI work in a workspace stops when it reaches its budget, and a warning shows at 80%. The change is the same budget a workspace owner can set in Usage & billing and is recorded in that workspace's audit log. Copy chargeback CSV gives spend by workspace and by person (scheduled and automated runs show as Aut",
    "source": "app/docs/members/page.tsx",
-   "sourceSha256": "6890aeb0374809b215362ff28b6ad6474753749a15e6bf3ff10293c00e4beb24"
+   "sourceSha256": "ff687f340e1d41bb198888d4b411bea67143c72b2bd964701fd961c37b58c808"
   },
   {
    "href": "/docs/oauth-setup#overview",

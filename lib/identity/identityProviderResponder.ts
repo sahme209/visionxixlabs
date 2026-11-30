@@ -33,6 +33,7 @@ export interface TenantIdentityProviderRow {
   managedDomains: string[];
   roleMappingJson: unknown;
   requireMfaClaim: boolean;
+  enforceSso?: boolean;
   lastTestAssertionAt: Date | null;
   revokedAt: Date | null;
   createdAt: Date;

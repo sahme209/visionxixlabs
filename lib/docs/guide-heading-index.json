@@ -229,7 +229,7 @@
     {
       "href": "/docs/desktop-install",
       "source": "app/docs/desktop-install/page.tsx",
-      "sourceSha256": "cebec44f8499745264517c4f819d44bf0224e900de05f3e1f8e01ae4d5f8cfcc",
+      "sourceSha256": "7850f1fd6d49fa120ee797f194df3d75cb5ab1c3aaf608d31bf3bfd39665fcc5",
       "fields": [
         "Install the desktop app.",
         "The website explains and distributes V19 Agent. Deployment intake, approvals, guided operations, validation, and evidence workflows live in the installed application.",
@@ -466,7 +466,7 @@
     {
       "href": "/docs/members",
       "source": "app/docs/members/page.tsx",
-      "sourceSha256": "6890aeb0374809b215362ff28b6ad6474753749a15e6bf3ff10293c00e4beb24",
+      "sourceSha256": "ff687f340e1d41bb198888d4b411bea67143c72b2bd964701fd961c37b58c808",
       "fields": [
         "Invite people and manage roles.",
         "Owners and admins manage members on Control → Members. Every change is recorded in the audit log.",
