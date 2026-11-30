@@ -80,6 +80,24 @@ A simulated regulated customer (60 services, HIPAA) imported real-shaped Octopus
 
 Where Octopus or Harness stay ahead after this round: items 6–10 above.
 
+## Customer round 16: bank with 40 tenants, a CAB and ServiceNow
+
+A simulated bank (PCI DSS, SOX, FCA; London and New York) exercised the round-16 features on the local rig. Fixed in the same round:
+
+| Found | Fix |
+|---|---|
+| A runbook approved before a freeze still ran inside it | Every gate (freeze, window, change ticket, approvers still eligible) is checked again when the run starts; runbooks also use the environment's approver group, approval level and ticket rule |
+| Editing a window (time zone, removing a weekly freeze, clearing the rule) lifted an active weekly freeze; weekly freezes couldn't be ended | Any edit that would unfreeze now is refused; the freeze controls end this week's occurrence with a reason; `24:00` allowed as an end time |
+| A ring rolled back from the release still opened the next ring | Rings use what each environment runs now; a rollback halts later rings (`previous_ring_rolled_back`) |
+| Fan-out and the deploy route parsed ring tags differently (`ring:00`) and fan-out showed frozen tenants as ready | One ring parser everywhere; ring tags must be unambiguous; fan-out checks windows and freezes |
+| A voided approval blocked the requester for 24 hours | Asking again closes a request that can no longer count and starts a fresh one |
+| An approval could be used by someone other than the requester | Approvals serve only the person who asked |
+| An admin could add himself to the CAB; the deployer could mint his own `change:record` key and approve his own change | Owner required to add yourself; a ticket recorded by a key the deployer created is refused |
+| CAB notes overwrote each other; evidence showed raw IDs | A note per approver; the pack names approvers, the approver group and the key that recorded each ticket state |
+| A late "approved" reopened a closed ticket; one ticket covered unlimited deploys; `OPS` matched `OPSEC-1` | Source-ordered records (`updatedAt`), closed stays closed, one deployment per ticket per environment unless reusable, prefix needs the dash |
+
+Where Harness and Octopus stay ahead after this round: Harness polls ServiceNow itself (V19 relies on the ITSM pushing state, with separation of duties); Octopus tenants are first-class objects; emergency bypass is still a single person's audited decision.
+
 ## Evidence from the hardened reference pipeline
 
 The sandbox repository `sahme209/v19-deploy-sandbox` runs `hardened-release.yml`:

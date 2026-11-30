@@ -16,7 +16,7 @@ import { approvalsStillValid, eligibleApprovers } from "./approverGroups";
 export const APPROVAL_VALID_HOURS = 24;
 export const COMMIT_SHA = /^[0-9a-f]{40}$/;
 
-export interface Approval { userId: string; at: string }
+export interface Approval { userId: string; at: string; note?: string }
 
 export function approvalsOf(raw: unknown): Approval[] {
   return Array.isArray(raw) ? raw.filter((a): a is Approval => !!a && typeof a === "object" && typeof (a as Approval).userId === "string" && typeof (a as Approval).at === "string") : [];
@@ -49,13 +49,13 @@ export async function requiredApprovalsFor(organizationId: string, environmentId
 }
 
 /**
- * An approved, unused, unexpired approval for exactly this deploy, or null. It must meet the
- * environment's CURRENT rule (raising the rule invalidates weaker approvals) and none of its
- * approvers may be the person deploying, so the deploy is never approved by its own deployer.
+ * An approved, unused, unexpired approval for exactly this deploy, or null. It must be the deployer's
+ * own request (an approval is for the person who asked), meet the environment's CURRENT rule (raising
+ * the rule invalidates weaker approvals), and none of its approvers may be the person deploying.
  */
 export async function findUsableApproval(input: { organizationId: string; environmentId: string; repositoryFullName: string; commitSha: string; now: Date; deployerUserId: string; requiredApprovals: number }) {
   const candidates = await prisma.deployApprovalRequest.findMany({
-    where: { organizationId: input.organizationId, environmentId: input.environmentId, repositoryFullName: input.repositoryFullName, commitSha: input.commitSha, status: "approved", usedAt: null, expiresAt: { gt: input.now } },
+    where: { organizationId: input.organizationId, environmentId: input.environmentId, repositoryFullName: input.repositoryFullName, commitSha: input.commitSha, requestedBy: input.deployerUserId, status: "approved", usedAt: null, expiresAt: { gt: input.now } },
     orderBy: { createdAt: "desc" }, take: 20, select: { id: true, requestedBy: true, approvals: true, approverGroupId: true },
   });
   if (!candidates.length) return null;

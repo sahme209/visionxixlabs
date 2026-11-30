@@ -144,7 +144,7 @@ export async function POST(request: NextRequest): Promise<Response> {
   }
 
   // A rollback is a change too: when the environment requires a change ticket, it needs an approved one.
-  const ticket = await changeTicketGate({ organizationId, changeTicketRule: environment.changeTicketRule, environmentSlug: environment.slug, ticketKey: changeTicket, commitSha, now: new Date() });
+  const ticket = await changeTicketGate({ organizationId, changeTicketRule: environment.changeTicketRule, environmentSlug: environment.slug, ticketKey: changeTicket, commitSha, now: new Date(), actorUserId, environmentId });
   if (!ticket.ok) return refuse(ticket.error, ticket.error === "change_tickets_unavailable" ? 503 : 409, "ticketKey" in ticket ? { ticketKey: ticket.ticketKey } : {});
   // Two-person control still applies: an approval for exactly the commit being restored.
   const requiredApprovals = await requiredApprovalsFor(organizationId, environmentId).catch(() => -1);

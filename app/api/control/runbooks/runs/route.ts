@@ -27,10 +27,10 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
   if (!isSameOriginRequest(request)) return fail("cross_origin_refused", 403);
   const c = await currentContext();
   if (!c.isAuthenticated || !c.organizationId || !c.userId || !c.roles.length) return fail("workspace_membership_required", 403);
-  const body = await request.json().catch(() => null) as { key?: unknown; environment?: unknown; reason?: unknown } | null;
+  const body = await request.json().catch(() => null) as { key?: unknown; environment?: unknown; reason?: unknown; changeTicket?: unknown } | null;
   if (typeof body?.key !== "string" || !/^[a-z0-9][a-z0-9-]{0,62}$/.test(body.key) || typeof body.environment !== "string" || !/^[a-z0-9][a-z0-9-]{0,62}$/.test(body.environment) || typeof body.reason !== "string") return fail("invalid_payload", 400);
   try {
-    const r = await startRunbookRun({ organizationId: String(c.organizationId), userId: String(c.userId), roles: c.roles, key: body.key, environment: body.environment, reason: body.reason });
+    const r = await startRunbookRun({ organizationId: String(c.organizationId), userId: String(c.userId), roles: c.roles, key: body.key, environment: body.environment, reason: body.reason, changeTicket: typeof body.changeTicket === "string" ? body.changeTicket.trim().slice(0, 40) || null : null });
     return r.ok ? NextResponse.json({ ok: true, data: r.data }, { status: 201, headers: noStore }) : fail(r.error, r.status);
   } catch {
     return fail("runbook_runs_unavailable", 503);

@@ -23,3 +23,12 @@ describe("environment tags", () => {
     expect(planFanOut(envs, "nonsense")).toEqual({ ok: false, error: "selector_invalid" });
   });
 });
+
+import { normalizeTags as normalizeRingTags } from "../environmentTags";
+describe("customer round 16: unambiguous ring tags", () => {
+  it("refuses ring:00 and more than one ring tag", () => {
+    expect(normalizeRingTags(["ring:00"])).toMatchObject({ ok: false });
+    expect(normalizeRingTags(["ring:1", "ring:2"])).toMatchObject({ ok: false });
+    expect(normalizeRingTags(["ring:0", "tenant:a"])).toMatchObject({ ok: true });
+  });
+});

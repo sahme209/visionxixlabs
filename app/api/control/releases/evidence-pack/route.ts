@@ -35,10 +35,18 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
     });
     const approvalRows = await prisma.deployApprovalRequest.findMany({
       where: { organizationId, repositoryFullName, commitSha: { in: [commitSha, commit] } }, orderBy: { createdAt: "asc" }, take: 500,
-      select: { id: true, environmentId: true, requestedBy: true, reason: true, requiredApprovals: true, approvals: true, status: true, decidedNote: true, createdAt: true, usedAt: true, usedByExecutionId: true },
+      select: { id: true, environmentId: true, requestedBy: true, reason: true, requiredApprovals: true, approvals: true, status: true, decidedNote: true, createdAt: true, usedAt: true, usedByExecutionId: true, approverGroupId: true },
     });
+    // People and groups by name, so an auditor doesn't need V19 to read the pack.
+    const groupIds = [...new Set(approvalRows.map((a) => a.approverGroupId).filter((g): g is string => !!g))];
+    const groups = groupIds.length ? await prisma.approverGroup.findMany({ where: { organizationId, id: { in: groupIds } }, select: { id: true, name: true } }) : [];
+    const personIds = [...new Set(approvalRows.flatMap((a) => [a.requestedBy, ...approvalsOf(a.approvals).map((x) => x.userId)]))];
+    const persons = personIds.length ? await prisma.user.findMany({ where: { id: { in: personIds } }, select: { id: true, email: true } }) : [];
+    const emailOf = (id: string) => persons.find((p) => p.id === id)?.email ?? null;
     const ticketKeys = [...new Set(executions.map((e) => e.changeTicket).filter((t): t is string => !!t))];
-    const ticketRows = ticketKeys.length ? await prisma.changeTicketRecord.findMany({ where: { organizationId, ticketKey: { in: ticketKeys } }, orderBy: { createdAt: "asc" }, take: 500, select: { provider: true, ticketKey: true, state: true, environmentSlug: true, commitSha: true, approvedBy: true, ticketUrl: true, windowStart: true, windowEnd: true, createdAt: true } }) : [];
+    const ticketRows = ticketKeys.length ? await prisma.changeTicketRecord.findMany({ where: { organizationId, ticketKey: { in: ticketKeys } }, orderBy: { createdAt: "asc" }, take: 500, select: { provider: true, ticketKey: true, state: true, environmentSlug: true, commitSha: true, approvedBy: true, ticketUrl: true, windowStart: true, windowEnd: true, createdAt: true, sourceUpdatedAt: true, recordedByApiKeyId: true } }) : [];
+    const keyIds = [...new Set(ticketRows.map((t) => t.recordedByApiKeyId).filter((k): k is string => !!k))];
+    const keys = keyIds.length ? await prisma.apiKey.findMany({ where: { organizationId, id: { in: keyIds } }, select: { id: true, name: true, prefix: true, createdBy: true } }) : [];
     const envIds = [...new Set([...executions.map((e) => e.environmentId), ...approvalRows.map((a) => a.environmentId)])];
     const [environments, results, events] = await Promise.all([
       envIds.length ? prisma.environment.findMany({ where: { organizationId, id: { in: envIds } }, select: { id: true, name: true, tier: true } }) : Promise.resolve([]),
@@ -55,10 +63,11 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
         createdAt: e.createdAt.toISOString(), completedAt: e.completedAt ? e.completedAt.toISOString() : null,
       })),
       checkResults: results.map((r) => ({ checkKey: r.checkKey, checkVersion: r.checkVersion, stage: r.stage, status: r.status, environment: r.environmentSlug, runUrl: r.runUrl, reportedAt: r.reportedAt.toISOString() })),
-      changeTickets: ticketRows.map((t) => ({ provider: t.provider, ticketKey: t.ticketKey, state: t.state, environment: t.environmentSlug, commitSha: t.commitSha, approvedBy: t.approvedBy, ticketUrl: t.ticketUrl, windowStart: t.windowStart?.toISOString() ?? null, windowEnd: t.windowEnd?.toISOString() ?? null, recordedAt: t.createdAt.toISOString() })),
+      changeTickets: ticketRows.map((t) => ({ provider: t.provider, ticketKey: t.ticketKey, state: t.state, environment: t.environmentSlug, commitSha: t.commitSha, approvedBy: t.approvedBy, ticketUrl: t.ticketUrl, windowStart: t.windowStart?.toISOString() ?? null, windowEnd: t.windowEnd?.toISOString() ?? null, recordedAt: t.createdAt.toISOString(), sourceUpdatedAt: t.sourceUpdatedAt?.toISOString() ?? null, recordedByApiKey: (() => { const k = keys.find((x) => x.id === t.recordedByApiKeyId); return k ? `${k.name} (${k.prefix}…, created by ${emailOf(k.createdBy) ?? k.createdBy})` : t.recordedByApiKeyId; })() })),
       approvals: approvalRows.map((a) => ({
-        id: a.id, environment: envById.get(a.environmentId)?.name ?? a.environmentId, requestedBy: a.requestedBy, reason: a.reason,
-        requiredApprovals: a.requiredApprovals, approvals: approvalsOf(a.approvals), status: a.status, decidedNote: a.decidedNote ?? null,
+        id: a.id, environment: envById.get(a.environmentId)?.name ?? a.environmentId, requestedBy: a.requestedBy, requestedByEmail: emailOf(a.requestedBy), reason: a.reason,
+        approvers: a.approverGroupId ? groups.find((g) => g.id === a.approverGroupId)?.name ?? "Approver group (deleted)" : "Owners and admins",
+        requiredApprovals: a.requiredApprovals, approvals: approvalsOf(a.approvals).map((x) => ({ ...x, email: emailOf(x.userId) })), status: a.status, decidedNote: a.decidedNote ?? null,
         createdAt: a.createdAt.toISOString(), usedAt: a.usedAt ? a.usedAt.toISOString() : null, usedByExecutionId: a.usedByExecutionId ?? null,
       })),
       auditEvents: events.map((e) => ({ kind: e.kind, subjectId: e.subjectId, outcome: e.outcome, summary: e.summary, actorUserId: e.actorUserId, createdAt: e.createdAt.toISOString() })),

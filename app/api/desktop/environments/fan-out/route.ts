@@ -38,12 +38,12 @@ export async function GET(request: NextRequest): Promise<Response> {
     commit = resolved.data.commitSha;
   }
   try {
-    const environments = await prisma.environment.findMany({ where: { organizationId }, select: { id: true, name: true, tier: true, tags: true }, take: 500 });
+    const environments = await prisma.environment.findMany({ where: { organizationId }, select: { id: true, name: true, tier: true, tags: true, changeWindowRuleJson: true }, take: 500 });
     const executions = await prisma.deploymentExecution.findMany({
-      where: { organizationId, repositoryFullName, sourceCommitSha: commit, environmentId: { in: environments.map((e) => e.id) } },
-      select: { id: true, environmentId: true, status: true, conclusion: true, createdAt: true }, orderBy: { createdAt: "desc" }, take: 2000,
+      where: { organizationId, repositoryFullName, environmentId: { in: environments.map((e) => e.id) } },
+      select: { id: true, environmentId: true, status: true, conclusion: true, createdAt: true, sourceCommitSha: true }, orderBy: { createdAt: "desc" }, take: 5000,
     });
-    const r = fanOutStatus({ environments: environments.map((e) => ({ ...e, tags: e.tags ?? [] })), selector, executions });
+    const r = fanOutStatus({ environments: environments.map((e) => ({ ...e, tags: e.tags ?? [] })), selector, executions, commitSha: commit });
     if (!r.ok) return NextResponse.json({ ok: false, error: r.error }, { status: 400 });
     return NextResponse.json({ ok: true, data: { ...r.status, commit } });
   } catch {

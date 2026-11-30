@@ -144,9 +144,9 @@ class VisionXIXLabs:
 
         Required scope: change:record. ``provider`` is "jira" or "servicenow"; ``state`` is "approved",
         "rejected", "cancelled" or "closed". Optional keyword scope: environment, commit, windowStart,
-        windowEnd, approvedBy, url. Environments that require a change ticket deploy only under an approved one.
+        windowEnd, approvedBy, url, updatedAt. Environments that require a change ticket deploy only under an approved one.
         """
-        allowed = {"environment", "commit", "windowStart", "windowEnd", "approvedBy", "url"}
+        allowed = {"environment", "commit", "windowStart", "windowEnd", "approvedBy", "url", "updatedAt"}
         unknown = set(scope) - allowed
         if unknown:
             raise ValueError(f"unknown fields: {', '.join(sorted(unknown))}")

@@ -23,7 +23,7 @@ describe("shared release gates", () => {
     expect(await commitGates(repo({ fail: true }), input)).toEqual({ ok: false, error: "deployment_checks_unavailable" });
   });
   it("blocks a later ring until the previous ring deployed the commit", async () => {
-    expect(await commitGates(repo({ tags: ["ring:1"], prevEnvs: [{ id: "e0" }], done: 0 }), input)).toMatchObject({ ok: false, error: "previous_ring_not_deployed", ring: 1 });
-    expect(await commitGates(repo({ tags: ["ring:1"], prevEnvs: [{ id: "e0" }], done: 1 }), input)).toEqual({ ok: true });
+    expect(await commitGates(repo({ tags: ["ring:1"], prevEnvs: [{ id: "e0", tags: ["ring:0"] }, { id: "e", tags: ["ring:1"] }], done: 0 }), input)).toMatchObject({ ok: false, error: "previous_ring_not_deployed", ring: 1 });
+    expect(await commitGates(repo({ tags: ["ring:1"], prevEnvs: [{ id: "e0", tags: ["ring:0"] }, { id: "e", tags: ["ring:1"] }], done: 1 }), input)).toEqual({ ok: true });
   });
 });

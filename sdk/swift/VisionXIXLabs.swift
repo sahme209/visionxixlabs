@@ -111,7 +111,7 @@ public struct VisionXIXLabs {
 
     /// POST /api/v1/change-tickets — record a Jira or ServiceNow change ticket's state.
     /// Required scope: `change:record`. Environments that require a change ticket deploy only under an approved one.
-    public func recordChangeTicket(provider: String, ticketKey: String, state: String, environment: String? = nil, commit: String? = nil, windowStart: String? = nil, windowEnd: String? = nil, approvedBy: String? = nil, url: String? = nil) async throws -> ChangeTicketResponse {
+    public func recordChangeTicket(provider: String, ticketKey: String, state: String, environment: String? = nil, commit: String? = nil, windowStart: String? = nil, windowEnd: String? = nil, approvedBy: String? = nil, url: String? = nil, updatedAt: String? = nil) async throws -> ChangeTicketResponse {
         var body: [String: Any] = ["provider": provider, "ticketKey": ticketKey, "state": state]
         if let environment { body["environment"] = environment }
         if let commit { body["commit"] = commit }
@@ -119,6 +119,7 @@ public struct VisionXIXLabs {
         if let windowEnd { body["windowEnd"] = windowEnd }
         if let approvedBy { body["approvedBy"] = approvedBy }
         if let url { body["url"] = url }
+        if let updatedAt { body["updatedAt"] = updatedAt }
         return try await post("/api/v1/change-tickets", body: body)
     }
 

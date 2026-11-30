@@ -24,6 +24,8 @@ export interface ChangeWindowRule {
   timeZone?: string;
   /** Weekly freezes in `timeZone`, e.g. no deploys on Friday afternoons. */
   recurringFreezes?: Array<{ weekdays: Weekday[]; start: string; end: string; reason: string }>;
+  /** Weekly freeze occurrences ended early from the freeze controls: that occurrence ends at endedAtUtc. */
+  liftedFreezes?: Array<{ occurrenceStartUtc: string; endedAtUtc: string; reason: string }>;
 }
 /** endUtc is null when only freezes are configured and no later freeze is known. */
 export type NextOpen = { startUtc: string; endUtc: string | null };
@@ -34,7 +36,9 @@ export type WindowDecision =
   | { open: false; reason: "freeze"; freezeReason: string; freezeEndsAt: string; nextOpen: NextOpen | null };
 
 const HHMM = /^([01]\d|2[0-3]):([0-5]\d)$/;
-const minutes = (hhmm: string) => { const m = HHMM.exec(hhmm)!; return Number(m[1]) * 60 + Number(m[2]); };
+/** An end time may also be 24:00: the end of the day, so a freeze can cover a whole day. */
+const END = /^(([01]\d|2[0-3]):([0-5]\d)|24:00)$/;
+const minutes = (hhmm: string) => { if (hhmm === "24:00") return 1440; const m = HHMM.exec(hhmm)!; return Number(m[1]) * 60 + Number(m[2]); };
 const DAY = 86_400_000;
 
 export function parseChangeWindowRule(json: unknown): ParsedRule {
@@ -44,7 +48,7 @@ export function parseChangeWindowRule(json: unknown): ParsedRule {
   const weekdays = r.weekdays === undefined ? [...WEEKDAYS] : r.weekdays;
   if (!Array.isArray(weekdays) || weekdays.length === 0 || !weekdays.every((d) => (WEEKDAYS as readonly string[]).includes(d as string))) return { kind: "unreadable", error: "weekdays must list day names such as Mon and Tue." };
   const windows = r.utcWindows === undefined ? [] : r.utcWindows;
-  if (!Array.isArray(windows) || windows.length > 14 || !windows.every((w) => w && typeof w === "object" && HHMM.test((w as { start?: unknown }).start as string) && HHMM.test((w as { end?: unknown }).end as string))) return { kind: "unreadable", error: "utcWindows must list up to 14 windows with HH:MM start and end times in UTC." };
+  if (!Array.isArray(windows) || windows.length > 14 || !windows.every((w) => w && typeof w === "object" && HHMM.test((w as { start?: unknown }).start as string) && END.test((w as { end?: unknown }).end as string))) return { kind: "unreadable", error: "utcWindows must list up to 14 windows with HH:MM start and end times in UTC." };
   const freezes = r.freezes === undefined ? [] : r.freezes;
   if (!Array.isArray(freezes) || freezes.length > 50) return { kind: "unreadable", error: "freezes must list up to 50 periods." };
   for (const f of freezes) {
@@ -59,16 +63,19 @@ export function parseChangeWindowRule(json: unknown): ParsedRule {
   for (const f of recurring) {
     const x = f as Record<string, unknown> | null;
     if (!x || !Array.isArray(x.weekdays) || x.weekdays.length === 0 || !x.weekdays.every((d) => (WEEKDAYS as readonly string[]).includes(d as string))
-      || !HHMM.test(x.start as string) || !HHMM.test(x.end as string) || x.start === x.end || typeof x.reason !== "string" || !x.reason.trim() || x.reason.length > 200) {
+      || !HHMM.test(x.start as string) || !END.test(x.end as string) || x.start === x.end || typeof x.reason !== "string" || !x.reason.trim() || x.reason.length > 200) {
       return { kind: "unreadable", error: "Each recurring freeze needs weekdays, HH:MM start and end, and a reason." };
     }
   }
+  const lifted = r.liftedFreezes === undefined ? [] : r.liftedFreezes;
+  if (!Array.isArray(lifted) || lifted.length > 50 || !lifted.every((l) => { const x = l as Record<string, unknown> | null; return !!x && Number.isFinite(Date.parse(String(x.occurrenceStartUtc))) && Number.isFinite(Date.parse(String(x.endedAtUtc))) && typeof x.reason === "string" && x.reason.length <= 200; })) return { kind: "unreadable", error: "liftedFreezes is invalid." };
   if (windows.length === 0 && freezes.length === 0 && recurring.length === 0) return { kind: "none" };
   return { kind: "rule", rule: {
     weekdays: [...new Set(weekdays as Weekday[])],
     utcWindows: (windows as Array<{ start: string; end: string }>).map((w) => ({ start: w.start, end: w.end })),
     freezes: (freezes as Array<{ startUtc: string; endUtc: string; reason: string }>).map((f) => ({ startUtc: new Date(f.startUtc).toISOString(), endUtc: new Date(f.endUtc).toISOString(), reason: f.reason.trim() })),
     ...(timeZone && timeZone !== "UTC" ? { timeZone: timeZone as string } : {}),
+    ...(lifted.length ? { liftedFreezes: (lifted as Array<{ occurrenceStartUtc: string; endedAtUtc: string; reason: string }>).map((l) => ({ occurrenceStartUtc: new Date(l.occurrenceStartUtc).toISOString(), endedAtUtc: new Date(l.endedAtUtc).toISOString(), reason: l.reason })) } : {}),
     ...(recurring.length ? { recurringFreezes: (recurring as Array<{ weekdays: Weekday[]; start: string; end: string; reason: string }>).map((f) => ({ weekdays: [...new Set(f.weekdays)], start: f.start, end: f.end, reason: f.reason.trim() })) } : {}),
   } };
 }
@@ -127,8 +134,11 @@ function occurrences(rule: ChangeWindowRule, from: number, days: number): Array<
 export function freezesBetween(rule: ChangeWindowRule, from: number, days: number): Array<{ startUtc: string; endUtc: string; reason: string }> {
   const to = from + days * DAY;
   const oneOff = rule.freezes.filter((f) => Date.parse(f.endUtc) > from && Date.parse(f.startUtc) < to);
+  const lifted = new Map((rule.liftedFreezes ?? []).map((l) => [`${Date.parse(l.occurrenceStartUtc)}|${l.reason}`, Date.parse(l.endedAtUtc)]));
   const recurring = (rule.recurringFreezes ?? []).flatMap((f) => weekly(rule.timeZone ?? "UTC", f.weekdays, [f], from, days)
     .filter((o) => o.start < to)
+    .map((o) => ({ ...o, end: Math.min(o.end, lifted.get(`${o.start}|${f.reason}`) ?? o.end) }))
+    .filter((o) => o.end > o.start)
     .map((o) => ({ startUtc: new Date(o.start).toISOString(), endUtc: new Date(o.end).toISOString(), reason: f.reason })));
   return [...oneOff, ...recurring].sort((a, b) => Date.parse(a.startUtc) - Date.parse(b.startUtc));
 }
@@ -145,11 +155,15 @@ function concrete(rule: ChangeWindowRule, t: number): ChangeWindowRule {
  * is ended on purpose, through the freeze controls, with a reason and an audit record.
  */
 export function activeFreezesRemoved(before: unknown, after: ChangeWindowRule | null, now: Date): Array<{ startUtc: string; endUtc: string; reason: string }> {
+  // Whatever the edit (removing a freeze, a weekly freeze, the whole rule, or changing the time zone),
+  // if deployments are frozen now and would not be after it, the edit lifts a freeze in force.
+  const was = evaluateChangeWindow(parseChangeWindowRule(before), now);
+  if (was.open || was.reason !== "freeze") return [];
+  const will = evaluateChangeWindow(after ? { kind: "rule", rule: after } : { kind: "none" }, now);
+  if (!will.open && will.reason === "freeze") return [];
   const parsed = parseChangeWindowRule(before);
-  if (parsed.kind !== "rule") return [];
   const t = now.getTime();
-  const kept = new Set((after?.freezes ?? []).map((f) => `${Date.parse(f.startUtc)}|${Date.parse(f.endUtc)}`));
-  return parsed.rule.freezes.filter((f) => Date.parse(f.startUtc) <= t && t < Date.parse(f.endUtc) && !kept.has(`${Date.parse(f.startUtc)}|${Date.parse(f.endUtc)}`));
+  return parsed.kind === "rule" ? freezesBetween(parsed.rule, t - 8 * DAY, 9).filter((f) => Date.parse(f.startUtc) <= t && t < Date.parse(f.endUtc)) : [];
 }
 
 function freezeAt(rule: ChangeWindowRule, t: number) {

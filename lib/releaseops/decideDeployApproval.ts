@@ -34,7 +34,10 @@ export async function decideDeployApproval(input: { organizationId: string; user
       }
       const next = decide({ status: row.status, requestedBy: row.requestedBy, required: row.requiredApprovals, approvals: approvalsOf(row.approvals), expiresAt: row.expiresAt }, { userId, decision: body.decision, now: new Date() });
       if (!next.ok) return { kind: "error", status: next.error === "self_approval_forbidden" ? 403 : 409, error: next.error };
-      await tx.deployApprovalRequest.update({ where: { id }, data: { status: next.status, approvals: next.approvals as unknown as object, ...(typeof body.note === "string" && body.note.trim() ? { decidedNote: body.note.trim().slice(0, 2000) } : {}) } });
+      // Each approver's note is kept with their approval, so no note overwrites another.
+      const note = typeof body.note === "string" ? body.note.trim().slice(0, 2000) : "";
+      const approvals = note && body.decision === "approve" ? next.approvals.map((a) => (a.userId === userId ? { ...a, note } : a)) : next.approvals;
+      await tx.deployApprovalRequest.update({ where: { id }, data: { status: next.status, approvals: approvals as unknown as object, ...(note && body.decision === "reject" ? { decidedNote: note } : {}) } });
       return { kind: "ok", row, result: next.status, approvals: next.approvals.length };
     });
     if (outcome.kind === "error") return { ok: false, httpStatus: outcome.status, error: outcome.error };

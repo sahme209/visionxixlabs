@@ -46,3 +46,11 @@ it("without a group, only owners and admins decide", async () => {
   m.ctx.mockResolvedValue({ isAuthenticated: true, organizationId: "o", userId: "a1", roles: ["admin"] });
   expect((await decide()).status).toBe(200);
 });
+
+it("keeps each approver's note with their approval", async () => {
+  m.ctx.mockResolvedValue({ isAuthenticated: true, organizationId: "o", userId: "b2", roles: ["member"] });
+  m.row.mockResolvedValue({ ...pending, approvals: [{ userId: "b1", at: "2026-12-01T10:00:00Z", note: "CAB London" }] });
+  await POST(new NextRequest("http://localhost/api/control/deploy-approvals/r1/decide", { method: "POST", body: JSON.stringify({ decision: "approve", note: "CAB NY" }) }), { params: Promise.resolve({ id: "r1" }) });
+  const data = (m.update.mock.calls.at(-1) as unknown as [{ data: { approvals: Array<{ userId: string; note?: string }> } }])[0].data;
+  expect(data.approvals).toEqual([expect.objectContaining({ userId: "b1", note: "CAB London" }), expect.objectContaining({ userId: "b2", note: "CAB NY" })]);
+});

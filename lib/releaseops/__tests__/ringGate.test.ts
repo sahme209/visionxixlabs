@@ -36,18 +36,34 @@ describe("rolling rollout across rings", () => {
 });
 
 describe("ring gate reads", () => {
-  const repo = (tags: string[] | null, envs: Record<string, Array<{ id: string; tags: string[] }>>, rows: ExecutionRow[]) => ({
-    environment: { findFirst: vi.fn(async () => (tags ? { tags } : null)), findMany: vi.fn(async (a: { where: { tags: { has: string } } }) => envs[a.where.tags.has] ?? []) },
+  const repo = (tags: string[] | null, envs: Array<{ id: string; tags: string[] }>, rows: ExecutionRow[]) => ({
+    environment: { findFirst: vi.fn(async () => (tags ? { tags } : null)), findMany: vi.fn(async () => envs) },
     deploymentExecution: { findMany: vi.fn(async () => rows) },
   });
   const input = { organizationId: "o", environmentId: "me", repositoryFullName: "acme/app", commitSha: "abc" };
-  it("reads both rings and the commit's executions, scoped to the workspace, repository and commit", async () => {
-    const r = repo(["ring:1"], { "ring:0": [{ id: "a", tags: ["ring:0"] }], "ring:1": [{ id: "me", tags: ["ring:1"] }] }, [ok("a")]);
+  it("reads every environment once, parses rings like fan-out does, and reads the repository's executions", async () => {
+    const r = repo(["ring:1"], [{ id: "a", tags: ["ring:00"] }, { id: "me", tags: ["ring:1"] }, { id: "z", tags: ["ring:2"] }], [{ ...ok("a"), sourceCommitSha: "abc" }]);
     expect(await readRingGate(r, input)).toEqual({ ok: true, ring: 1 });
-    expect(r.deploymentExecution.findMany).toHaveBeenCalledWith(expect.objectContaining({ where: { organizationId: "o", environmentId: { in: ["a", "me"] }, repositoryFullName: "acme/app", sourceCommitSha: "abc" } }));
+    expect(r.deploymentExecution.findMany).toHaveBeenCalledWith(expect.objectContaining({ where: { organizationId: "o", environmentId: { in: ["a", "me"] }, repositoryFullName: "acme/app" } }));
   });
   it("fails closed when reads fail", async () => {
-    const r = repo(["ring:1"], {}, []); r.environment.findMany.mockRejectedValueOnce(new Error("down"));
+    const r = repo(["ring:1"], [], []); r.environment.findMany.mockRejectedValueOnce(new Error("down"));
     expect(await readRingGate(r, input)).toBe("unavailable");
   });
+});
+
+describe("customer round 16: rings follow what each environment runs now", () => {
+  const at = (id: string, commit: string, conclusion: string | null, m: number, status = "completed") => ({ environmentId: id, status, conclusion, createdAt: new Date(t0.getTime() + m * 60_000), sourceCommitSha: commit });
+  const gate = (executions: ExecutionRow[]) => decideRingGate({ environmentId: "me", tags: ["ring:1"], previousRing: [{ id: "a" }], sameRing: [{ id: "me", tags: ["ring:1"] }], executions, commitSha: "new" });
+  it("halts ring 1 when ring 0 was rolled back from the commit", () => {
+    expect(gate([at("a", "new", "success", 0)])).toEqual({ ok: true, ring: 1 });
+    expect(gate([at("a", "new", "success", 0), at("a", "old", "success", 5)])).toMatchObject({ ok: false, reason: "previous_ring_rolled_back" });
+  });
+  it("opens again once ring 0 runs the commit again", () => {
+    expect(gate([at("a", "new", "success", 0), at("a", "old", "success", 5), at("a", "new", "success", 9)])).toEqual({ ok: true, ring: 1 });
+  });
+  it("a failed later deploy of another commit doesn't change what runs", () => {
+    expect(gate([at("a", "new", "success", 0), at("a", "other", "failure", 5)])).toEqual({ ok: true, ring: 1 });
+  });
+  it("uses the highest of several ring tags", () => { expect(ringOf(["ring:1", "ring:3"])).toBe(3); expect(ringOf(["ring:00"])).toBe(0); });
 });

@@ -53,12 +53,13 @@ async function write(request: NextRequest, mode: "create" | "replace"): Promise<
       const existing = await tx.approverGroup.findFirst({ where: { organizationId: ctx.organizationId, slug } });
       if (mode === "create") {
         if (existing) return { error: "group_exists", status: 409 } as const;
+        if (!canEditGroup({ before: null, after: memberUserIds, isOwner: ctx.isOwner, isAdmin: ctx.isAdmin, actorId: ctx.userId })) return { error: "workspace_owner_required_to_add_yourself", status: 403 } as const;
         if ((await tx.approverGroup.count({ where: { organizationId: ctx.organizationId } })) >= MAX_GROUPS) return { error: "group_limit_reached", status: 409 } as const;
         const row = await tx.approverGroup.create({ data: { organizationId: ctx.organizationId, slug, name, memberUserIds, createdBy: ctx.userId } });
         return { row, before: null } as const;
       }
       if (!existing) return { error: "group_not_found", status: 404 } as const;
-      if (!canEditGroup({ before: existing.memberUserIds, after: memberUserIds, isOwner: ctx.isOwner, isAdmin: ctx.isAdmin })) return { error: "workspace_owner_required_to_remove", status: 403 } as const;
+      if (!canEditGroup({ before: existing.memberUserIds, after: memberUserIds, isOwner: ctx.isOwner, isAdmin: ctx.isAdmin, actorId: ctx.userId })) return { error: memberUserIds.includes(ctx.userId) && !existing.memberUserIds.includes(ctx.userId) ? "workspace_owner_required_to_add_yourself" : "workspace_owner_required_to_remove", status: 403 } as const;
       const row = await tx.approverGroup.update({ where: { id: existing.id }, data: { name, memberUserIds } });
       return { row, before: existing.memberUserIds } as const;
     });

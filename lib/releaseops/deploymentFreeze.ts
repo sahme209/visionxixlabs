@@ -17,6 +17,7 @@ const toJson = (rule: ChangeWindowRule): ChangeWindowRule => ({
   // A freeze must never drop the zone or the weekly freezes it didn't add.
   ...(rule.timeZone ? { timeZone: rule.timeZone } : {}),
   ...(rule.recurringFreezes?.length ? { recurringFreezes: rule.recurringFreezes.map((f) => ({ ...f, weekdays: [...f.weekdays] })) } : {}),
+  ...(rule.liftedFreezes?.length ? { liftedFreezes: rule.liftedFreezes.map((l) => ({ ...l })) } : {}),
 });
 
 /** Adds a freeze to a stored rule (or to no rule). Expired freezes are dropped to make room, never active ones. */
@@ -43,8 +44,15 @@ export function endFreezeEarly(stored: unknown, reason: string, now: Date): { ok
     if (s >= t) return []; // scheduled with this reason but not started: drop it
     return [{ ...f, endUtc: new Date(t).toISOString() }];
   });
+  // A weekly freeze in force with this reason: end this week's occurrence now (the weekly rule stays).
+  const lifted = [...(parsed.rule.liftedFreezes ?? []).filter((l) => Date.parse(l.endedAtUtc) > t - 8 * 86_400_000)];
+  const oneOff = new Set(parsed.rule.freezes.map((f) => `${f.startUtc}|${f.endUtc}`));
+  for (const f of freezesBetween(parsed.rule, t - 8 * 86_400_000, 9)) {
+    if (oneOff.has(`${f.startUtc}|${f.endUtc}`) || f.reason !== reason) continue;
+    if (Date.parse(f.startUtc) <= t && t < Date.parse(f.endUtc)) { lifted.push({ occurrenceStartUtc: f.startUtc, endedAtUtc: new Date(t).toISOString(), reason }); ended += 1; }
+  }
   if (!ended) return { ok: true, rule: toJson(parsed.rule), ended: 0 };
-  const rule = { ...toJson(parsed.rule), freezes };
+  const rule: ChangeWindowRule = { ...toJson(parsed.rule), freezes, ...(lifted.length ? { liftedFreezes: lifted } : {}) };
   return { ok: true, rule: rule.utcWindows.length === 0 && rule.freezes.length === 0 && !rule.recurringFreezes?.length ? null : rule, ended };
 }
 
