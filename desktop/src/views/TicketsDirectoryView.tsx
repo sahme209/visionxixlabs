@@ -1,3 +1,4 @@
+import { cockpitOrigin } from "../lib/cockpitOrigin";
 import { incidentRecoveryMetrics } from "../../../lib/desktop/incidentRecoveryMetrics";
 import { formatRunElapsed } from "../components/DeploymentWorkflowEvidence";
 import {ReadableTime} from "../components/ReadableTime";
@@ -960,7 +961,7 @@ function IncidentReleaseLink({incident, identity, revision, active, actionRef, o
         <p>Recorded commit {details.release.commit ? <code className="break-all">{details.release.commit}</code> : "unavailable"}</p>
         {(include === "evidence" || include === "sources") && <SavedIncidentEvidence evidence={details.evidence}/>}
       </div>
-      <ExternalLink className="studio-ticket-release-action" href={`https://visionxixlabs.com/control/releases/${encodeURIComponent(details.release.id)}`}>
+      <ExternalLink className="studio-ticket-release-action" href={`${cockpitOrigin()}/control/releases/${encodeURIComponent(details.release.id)}`}>
         Open release record in browser
       </ExternalLink>
       {include === "sources" && <>
@@ -1010,7 +1011,7 @@ function IncidentRecoveryReference({recovery}: {recovery: IncidentRelease["recov
     <h4 className="font-medium">Recorded rollback reference</h4>
     {recovery?.state === "recorded" ? <>
       <p>{recovery.tag ?? "Untagged release"} · <code className="break-all">{recovery.commit}</code></p>
-      <ExternalLink className="studio-ticket-release-action" href={`https://visionxixlabs.com/control/releases/${encodeURIComponent(recovery.releaseId)}`}>
+      <ExternalLink className="studio-ticket-release-action" href={`${cockpitOrigin()}/control/releases/${encodeURIComponent(recovery.releaseId)}`}>
         Open rollback reference in browser
       </ExternalLink>
     </> : <p>{recovery?.state === "missing" ? "No rollback reference is recorded." : "The rollback reference could not be verified."}</p>}
@@ -1077,7 +1078,7 @@ function ChangeTicketReleaseLinks({ticketId, identity, revision, active}: {
     {links && links.releases.length > 0 && <>
       <ul aria-label="Verified release links">
         {links.releases.map(release => <li key={release.id}>
-          <ExternalLink className="studio-ticket-release-action" href={`https://visionxixlabs.com/control/releases/${encodeURIComponent(release.id)}`}>
+          <ExternalLink className="studio-ticket-release-action" href={`${cockpitOrigin()}/control/releases/${encodeURIComponent(release.id)}`}>
             {release.tag || release.id} <span className="sr-only">in browser</span>↗
           </ExternalLink>
         </li>)}

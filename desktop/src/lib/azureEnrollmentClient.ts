@@ -9,7 +9,7 @@ async function request(method: "GET" | "POST", path: string, body?: unknown): Pr
         return { ok: false, error: "A browser-paired desktop session is required for Azure enrollment." };
     // Native transport has the same origin bound. Preview cannot exfiltrate a supplied SP secret to a configurable host.
     if (config.apiBase !== "https://visionxixlabs.com")
-        return { ok: false, error: "Azure enrollment requires the approved product API origin." };
+        return { ok: false, error: "Cloud connections are available on the hosted V19 service (visionxixlabs.com) only; a self-hosted V19 server doesn't support them yet." };
     try {
         const response = await fetch(`${config.apiBase}/api/desktop/cloud/azure/${path}`, { method, credentials: "omit", headers: { Accept: "application/json", Authorization: `Bearer ${config.sessionToken}`, ...(method === "POST" ? { "Content-Type": "application/json" } : {}) }, ...(method === "POST" ? { body: JSON.stringify(body) } : {}), signal: AbortSignal.timeout(25000) });
         const payload = await response.json().catch(() => null) as {

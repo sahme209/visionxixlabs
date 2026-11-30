@@ -65,8 +65,10 @@ fn buffered_request_header(name: &str, value: &str) -> bool {
     }
     // Preserve the reviewed action's UUID across the native bridge. This is
     // request identity, never approval or execution authority; other headers stay denied.
+    // The playbook attempt id is the same kind of request identity (a v4 UUID the app generates
+    // so a retried generation is recognised as the same attempt).
     let bytes = value.as_bytes();
-    name == "x-correlation-id" && bytes.len() == 36
+    matches!(name, "x-correlation-id" | "x-playbook-attempt-id") && bytes.len() == 36
         && bytes.iter().enumerate().all(|(i, b)| if matches!(i, 8 | 13 | 18 | 23) { *b == b'-' } else { b.is_ascii_hexdigit() })
         && matches!(bytes[14], b'1'..=b'5')
         && matches!(bytes[19], b'8' | b'9' | b'a' | b'b' | b'A' | b'B')
@@ -292,6 +294,14 @@ mod tests {
         }
         for name in ["cookie", "host", "origin", "x-forwarded-for", "x-axiom-approval"] {
             assert!(!buffered_request_header(name, "18841974-e2ab-4fed-9327-0a6a4fd089fa"));
+        }
+    }
+
+    #[test]
+    fn forwards_a_uuid_playbook_attempt_id_only() {
+        assert!(buffered_request_header("x-playbook-attempt-id", "18841974-e2ab-4fed-9327-0a6a4fd089fa"));
+        for value in ["", "attempt-1", "18841974-e2ab-4fed-9327-0a6a4fd089fa\r\nx: y"] {
+            assert!(!buffered_request_header("x-playbook-attempt-id", value));
         }
     }
 

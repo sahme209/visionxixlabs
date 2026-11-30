@@ -685,7 +685,7 @@ it('opens the existing browser audit log from Settings and shows a retryable lau
   fireEvent.click(audit);
   await screen.findByText('The audit log could not be opened. Try again.');
   expect(document.activeElement).toBe(audit);
-  expect(ports.open).toHaveBeenCalledWith('https://visionxixlabs.com/control/audit-security');
+  expect(ports.open).toHaveBeenCalledWith('https://desktop-fixture.invalid/control/audit-security');
   fireEvent.click(audit);
   await waitFor(() => expect(screen.queryByText('The audit log could not be opened. Try again.')).toBeNull());
   expect(ports.open).toHaveBeenCalledTimes(2);
@@ -1132,7 +1132,7 @@ it("reads canonical release evidence without changing the selected incident or t
   action.focus();
   fireEvent.click(action);
   const link = await screen.findByRole("link",{name:"Open release record in browser"});
-  expect(link.getAttribute("href")).toBe("https://visionxixlabs.com/control/releases/canonical-release-only");
+  expect(link.getAttribute("href")).toBe("https://desktop-fixture.invalid/control/releases/canonical-release-only");
   expect(screen.getByRole("tab",{name:"Evidence",selected:true})).toBeTruthy();
   expect(document.activeElement).toBe(action);
   expect(screen.getByRole("searchbox",{name:"Search tickets"})).toHaveProperty("value","Payments");
