@@ -94,7 +94,7 @@ describe("POST /api/v1/checks/results", () => {
     const report = { ...body, checkKey: "web-image", checkVersion: 1, stage: "validate", releaseRef: "b".repeat(40), artifactDigest: `sha256:${"c".repeat(64)}`, idempotencyKey: "sbom-1-web" };
     const spdx = { spdxVersion: "SPDX-2.3", packages: [{ name: "lodash", versionInfo: "4.17.21", externalRefs: [{ referenceType: "purl", referenceLocator: "pkg:npm/lodash@4.17.21" }], licenseConcluded: "MIT" }] };
     expect((await call({ ...report, sbom: spdx })).status).toBe(201);
-    expect(m.create.mock.calls.at(-1)[0].data).toMatchObject({ detail: { sbom: [{ name: "lodash", version: "4.17.21", ecosystem: "npm" }] } });
+    expect(m.create.mock.calls.at(-1)![0].data).toMatchObject({ detail: { sbom: [{ name: "lodash", version: "4.17.21", ecosystem: "npm" }] } });
     expect((await call({ ...report, idempotencyKey: "sbom-2-web", sbom: "not a bom" })).status).toBe(422);
     m.findFirst.mockResolvedValue({ version: 3, stage: "verify", kind: "smoke_test", spec: {} });
     expect((await call({ ...body, sbom: [] })).status).toBe(422);
