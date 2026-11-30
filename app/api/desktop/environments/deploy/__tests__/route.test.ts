@@ -26,12 +26,14 @@ const mocks = vi.hoisted(() => ({
   checkGate: vi.fn(async (): Promise<unknown> => ({ ok: true, satisfied: [], notEnforceable: [] })),
   ringGate: vi.fn(async (): Promise<unknown> => ({ ok: true, ring: null })),
   serviceTarget: vi.fn(async (): Promise<unknown> => null),
+  workflowTarget: vi.fn(async (): Promise<unknown> => null),
+  workflowFile: vi.fn(async (..._a: unknown[]): Promise<unknown> => "present"),
   digestResult: vi.fn(async (): Promise<unknown> => null),
   updateExecution: vi.fn(async () => ({ count: 1 })),
   verifyWorkflow: vi.fn(async (..._a: unknown[]): Promise<unknown> => ({ ok: true })),
 }));
 
-vi.mock("@/lib/releaseops/imageWorkflowVerification", () => ({ verifyImageWorkflowAtCommit: (...a: unknown[]) => mocks.verifyWorkflow(...a) }));
+vi.mock("@/lib/releaseops/imageWorkflowVerification", () => ({ verifyImageWorkflowAtCommit: (...a: unknown[]) => mocks.verifyWorkflow(...a), workflowFileAtCommit: (...a: unknown[]) => mocks.workflowFile(...a) }));
 vi.mock("@/lib/desktop/resolveRequestDesktopSession", () => ({
   resolveRequestDesktopSession: mocks.resolveRequestDesktopSession,
 }));
@@ -47,6 +49,7 @@ vi.mock("@/lib/db", () => ({
     release: { findMany: mocks.findReleases },
     deploymentIncident: { findMany: async () => [] },
     serviceDeploymentTarget: { findUnique: mocks.serviceTarget },
+    workflowDeploymentTarget: { findUnique: mocks.workflowTarget },
     deploymentCheckResult: { findMany: mocks.digestResult },
     deploymentCheck: { findMany: async () => [] },
     deploymentExecution: { updateMany: mocks.updateExecution },
@@ -185,6 +188,33 @@ describe("POST /api/desktop/environments/deploy", () => {
     expect(JSON.stringify(auditCall)).not.toContain("installation-token");
     expect(mocks.configSnapshot).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ organizationId: "org-1", environmentId: "env_1" }));
     expect(mocks.configSnapshot.mock.invocationCallOrder[0]).toBeLessThan(mocks.dispatchWorkflow.mock.invocationCallOrder[0]);
+  });
+
+  it("runs the customer's own workflow for a workflow target, with environment, commit and digest", async () => {
+    const digest = "sha256:" + "d".repeat(64);
+    mocks.findEnvironment.mockResolvedValue({ id: "env_1", organizationId: "org-1", slug: "staging", tier: "stage" });
+    mocks.workflowTarget.mockResolvedValueOnce({ organizationId: "org-1", workflowFile: "deploy.yml" });
+    mocks.digestResult.mockResolvedValueOnce([{ artifactDigest: digest, status: "passed" }]);
+    mocks.resolveTenantScopedToken.mockResolvedValue({ ok: true, token: "installation-token" });
+    mocks.dispatchWorkflow.mockResolvedValue({ ok: true, data: { workflowRunId: "125", runUrl: null, htmlUrl: "https://github.test/runs/125" } });
+    const { POST } = await import("../route");
+    const res = await POST(request({ repositoryFullName: "acme/widgets", environmentId: "env_1" }));
+    expect(res.status).toBe(200);
+    expect(mocks.findTarget).not.toHaveBeenCalled();
+    expect(mocks.dispatchWorkflow).toHaveBeenCalledWith(expect.objectContaining({ workflowFile: "deploy.yml", inputs: expect.objectContaining({ environment: "staging", digest, v19_execution: expect.any(String), commit: expect.any(String) }) }));
+    expect(mocks.updateExecution).toHaveBeenCalledWith(expect.objectContaining({ data: { deployMode: "workflow", artifactDigest: digest } }));
+  });
+
+  it("refuses a workflow target whose workflow file isn't in the commit", async () => {
+    mocks.findEnvironment.mockResolvedValue({ id: "env_1", organizationId: "org-1", slug: "staging", tier: "stage" });
+    mocks.workflowTarget.mockResolvedValueOnce({ organizationId: "org-1", workflowFile: "deploy.yml" });
+    mocks.workflowFile.mockResolvedValueOnce("missing");
+    mocks.resolveTenantScopedToken.mockResolvedValue({ ok: true, token: "installation-token" });
+    const { POST } = await import("../route");
+    const res = await POST(request({ repositoryFullName: "acme/widgets", environmentId: "env_1" }));
+    expect(res.status).toBe(409);
+    expect((await res.json()).error).toBe("workflow_file_missing");
+    expect(mocks.dispatchWorkflow).not.toHaveBeenCalled();
   });
 
   it("deploys the exact image digest through a service target and records it", async () => {

@@ -1385,6 +1385,18 @@ export class DesktopClient {
     return this.post("/api/desktop/environments/deployment-target", input);
   }
 
+  listWorkflowTargets(environmentId: string): Promise<ApiResult<{ targets: Array<{ id: string; repositoryFullName: string; workflowFile: string }> }>> {
+    return this.get(`/api/desktop/environments/workflow-targets?environmentId=${encodeURIComponent(environmentId)}`);
+  }
+
+  saveWorkflowTarget(input: { environmentId: string; repositoryFullName: string; workflowFile: string }): Promise<ApiResult<{ id: string }>> {
+    return this.post("/api/desktop/environments/workflow-targets", input);
+  }
+
+  removeWorkflowTarget(environmentId: string, repositoryFullName: string): Promise<ApiResult<unknown>> {
+    return this.delete(`/api/desktop/environments/workflow-targets?environmentId=${encodeURIComponent(environmentId)}&repositoryFullName=${encodeURIComponent(repositoryFullName)}`);
+  }
+
   listServiceTargets(environmentId: string): Promise<ApiResult<{ targets: ServiceDeploymentTarget[] }>> {
     return this.get(`/api/desktop/environments/service-targets?environmentId=${encodeURIComponent(environmentId)}`);
   }
@@ -1406,7 +1418,7 @@ export class DesktopClient {
     return this.post("/api/desktop/deploy-approvals", input);
   }
 
-  preflightAwsDeploy(input: { repositoryFullName: string; environmentId: string; sourceRef: string; sourceKind: "branch" | "tag"; pullRequestNumber?: number; promotedFromExecutionId?: string; emergencyBypass?: boolean; bypassReason?: string }): Promise<ApiResult<{ evidence?: DeploymentExecutionEvidence; ready: boolean; blockers?: Array<{ error: string; message?: string; requiredApprovals?: number }>; policyId: string | null; sourceCommitSha: string; pullRequestUrl: string | null; governanceMode: "policy_enforced" | "emergency_bypass"; databaseChanges?: DatabaseChangeEvidence; deployMode?: "image" | "restart"; artifactDigest?: string; sbomChange?: SbomChange }>> {
+  preflightAwsDeploy(input: { repositoryFullName: string; environmentId: string; sourceRef: string; sourceKind: "branch" | "tag"; pullRequestNumber?: number; promotedFromExecutionId?: string; emergencyBypass?: boolean; bypassReason?: string }): Promise<ApiResult<{ evidence?: DeploymentExecutionEvidence; ready: boolean; blockers?: Array<{ error: string; message?: string; requiredApprovals?: number }>; policyId: string | null; sourceCommitSha: string; pullRequestUrl: string | null; governanceMode: "policy_enforced" | "emergency_bypass"; databaseChanges?: DatabaseChangeEvidence; deployMode?: "image" | "restart" | "workflow"; workflowFile?: string; artifactDigest?: string; sbomChange?: SbomChange }>> {
     return this.post("/api/desktop/environments/deploy/preflight", input);
   }
 

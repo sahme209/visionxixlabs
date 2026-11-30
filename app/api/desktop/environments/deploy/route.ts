@@ -47,6 +47,7 @@ import { dispatchWorkflow, resolveGitReference } from "@/lib/connectors/github/g
 import { isDefiniteWorkflowDispatchRejection } from "@/lib/connectors/github/workflowDispatchOutcome";
 import { AWS_ECS_IMAGE_DEPLOY_WORKFLOW_FILENAME } from "@/lib/releaseops/awsEcsImageDeployWorkflowTemplate";
 import { pinnedImage } from "@/lib/releaseops/serviceTargets";
+import { workflowFileAtCommit } from "@/lib/releaseops/imageWorkflowVerification";
 import { AWS_ECS_DEPLOY_WORKFLOW_FILENAME } from "@/lib/releaseops/awsEcsDeployWorkflowTemplate";
 import { appendAuditEvent, type AuditEventRepo } from "@/lib/releaseops/auditEventResponder";
 import { serializeDeploymentExecution } from "@/lib/releaseops/deploymentExecutionResponder";
@@ -147,11 +148,15 @@ export async function POST(request: NextRequest): Promise<Response> {
   if (!serviceTargetLookup.ok) return NextResponse.json({ ok: false, error: "service_targets_unavailable" }, { status: 503 });
   const serviceTarget = serviceTargetLookup.row;
   const imageTarget = serviceTarget && serviceTarget.organizationId === organizationId ? serviceTarget : null;
-  const defaultTarget = imageTarget ? null : await prisma.deploymentTarget.findUnique({ where: { environmentId } });
-  if (!imageTarget && (!defaultTarget || defaultTarget.organizationId !== organizationId)) {
+  // Otherwise a workflow target runs the customer's own GitHub Actions workflow (any cloud).
+  const workflowLookup = imageTarget ? { ok: true as const, row: null } : await Promise.resolve().then(() => prisma.workflowDeploymentTarget.findUnique({ where: { environmentId_repositoryFullName: { environmentId, repositoryFullName: repositoryFullName.toLowerCase() } } })).then((row) => ({ ok: true as const, row }), () => ({ ok: false as const }));
+  if (!workflowLookup.ok) return NextResponse.json({ ok: false, error: "workflow_targets_unavailable" }, { status: 503 });
+  const workflowTarget = workflowLookup.row && workflowLookup.row.organizationId === organizationId ? workflowLookup.row : null;
+  const defaultTarget = imageTarget || workflowTarget ? null : await prisma.deploymentTarget.findUnique({ where: { environmentId } });
+  if (!imageTarget && !workflowTarget && (!defaultTarget || defaultTarget.organizationId !== organizationId)) {
     return NextResponse.json({ ok: false, error: "deployment_target_not_configured" }, { status: 409 });
   }
-  const target = (imageTarget ?? defaultTarget)!;
+  const target = defaultTarget;
 
   // Say the common cause plainly: without an active GitHub App installation nothing can be dispatched.
   const installation = await prisma.gitHubInstallation.findFirst({ where: { organizationId, status: "active", revokedAt: null, suspendedAt: null }, select: { id: true } }).catch(() => null);
@@ -172,7 +177,7 @@ export async function POST(request: NextRequest): Promise<Response> {
   }
 
   // Restarts can't prove which bytes run, so only image deploys can promote a verified artifact.
-  if (promotedFromExecutionId && !imageTarget) return NextResponse.json({ ok: false, error: "branch_policy_promotion_artifact_unverified" }, { status: 409 });
+  if (promotedFromExecutionId && !imageTarget && !workflowTarget) return NextResponse.json({ ok: false, error: "branch_policy_promotion_artifact_unverified" }, { status: 409 });
 
   // Image deploys: the digest comes from the build-once check result CI reported for this commit.
   let artifactDigest: string | null = null;
@@ -187,6 +192,18 @@ export async function POST(request: NextRequest): Promise<Response> {
     if (!pinnedImage(imageTarget.imageRepository, artifactDigest)) return NextResponse.json({ ok: false, error: "artifact_digest_required", commitSha: digestCommit }, { status: 409 });
     const workflow = await verifyImageWorkflowAtCommit({ owner: repo.owner, repo: repo.repo, commitSha: digestCommit, installationToken: tokenResult.token });
     if (!workflow.ok) return NextResponse.json({ ok: false, error: workflow.error }, { status: workflow.error === "image_workflow_unavailable" ? 503 : 409 });
+  } else if (workflowTarget) {
+    // The customer's workflow must exist at the commit being deployed. When CI reported a build-once
+    // digest it is passed on, and promotion then requires that same digest.
+    const reference = await resolveGitReference({ owner: repo.owner, repo: repo.repo, ref: sourceRef, kind: sourceKind, installationToken: tokenResult.token });
+    if (!reference.ok) return NextResponse.json({ ok: false, error: reference.error }, { status: 409 });
+    digestCommit = reference.data.commitSha;
+    const present = await workflowFileAtCommit({ owner: repo.owner, repo: repo.repo, commitSha: digestCommit, workflowFile: workflowTarget.workflowFile, installationToken: tokenResult.token });
+    if (present !== "present") return NextResponse.json({ ok: false, error: present === "missing" ? "workflow_file_missing" : "workflow_file_unavailable", workflowFile: workflowTarget.workflowFile }, { status: present === "missing" ? 409 : 503 });
+    const digest = await buildOnceDigestFor(organizationId, digestCommit);
+    if (digest.ok) artifactDigest = digest.digest;
+    else if (digest.error === "artifact_digest_unavailable") return NextResponse.json({ ok: false, error: digest.error, commitSha: digestCommit }, { status: 503 });
+    else if (digest.error !== "artifact_digest_required") return gateRefusal(organizationId, environmentId, repositoryFullName, { error: digest.error, commitSha: digestCommit }, 409, String(session.userId));
   }
 
   if (emergencyBypass) {
@@ -205,7 +222,9 @@ export async function POST(request: NextRequest): Promise<Response> {
         ? { ok: true as const, policyId: null, sourceCommitSha: reference.data.commitSha, pullRequestUrl: null }
         : { ok: false as const, error: reference.error })
     : await evaluateDeploymentPolicy(prisma as unknown as DeploymentPolicyRepo, {
-      requestedCapability: imageTarget ? "ecs_image_deploy" : "legacy_ecs_restart",
+      // Digest-pinned deploys (image targets, or workflow targets with a build-once digest) can promote
+      // a verified artifact; anything else can't prove which bytes run.
+      requestedCapability: imageTarget || (workflowTarget && artifactDigest) ? "ecs_image_deploy" : "legacy_ecs_restart",
         ...(artifactDigest ? { artifactDigest } : {}),
         organizationId,
         environmentId,
@@ -284,7 +303,7 @@ export async function POST(request: NextRequest): Promise<Response> {
       ok: true,
       data: {
         dispatched: true,
-          evidence: imageTarget ? deploymentEvidence("image_deploy", artifactDigest) : deploymentEvidence("service_restart"),
+          evidence: imageTarget ? deploymentEvidence("image_deploy", artifactDigest) : workflowTarget ? deploymentEvidence("workflow_deploy", artifactDigest) : deploymentEvidence("service_restart"),
         execution: serializeDeploymentExecution(reservation.reservation),
         trackingAvailable: Boolean(reservation.reservation.workflowRunId),
         policyId: reservation.reservation.branchPolicyId,
@@ -308,9 +327,14 @@ export async function POST(request: NextRequest): Promise<Response> {
   const dispatchResult = await dispatchWorkflow({
     owner: repo.owner,
     repo: repo.repo,
-    workflowFile: imageTarget ? AWS_ECS_IMAGE_DEPLOY_WORKFLOW_FILENAME : AWS_ECS_DEPLOY_WORKFLOW_FILENAME,
+    workflowFile: imageTarget ? AWS_ECS_IMAGE_DEPLOY_WORKFLOW_FILENAME : workflowTarget ? workflowTarget.workflowFile : AWS_ECS_DEPLOY_WORKFLOW_FILENAME,
     ref: sourceRef,
-    inputs: imageTarget && artifactDigest ? {
+    inputs: workflowTarget ? {
+      environment: environment.slug,
+      commit: policy.sourceCommitSha,
+      digest: artifactDigest ?? "",
+      v19_execution: reservation.reservation.id,
+    } : imageTarget && artifactDigest ? {
       role_arn: imageTarget.roleArn,
       region: imageTarget.region,
       cluster: imageTarget.ecsCluster,
@@ -318,10 +342,10 @@ export async function POST(request: NextRequest): Promise<Response> {
       container: imageTarget.containerName,
       image: pinnedImage(imageTarget.imageRepository, artifactDigest) ?? "",
     } : {
-      role_arn: target.roleArn,
-      region: target.region,
-      cluster: target.ecsCluster,
-      service: target.ecsService,
+      role_arn: target!.roleArn,
+      region: target!.region,
+      cluster: target!.ecsCluster,
+      service: target!.ecsService,
     },
     installationToken: tokenResult.token,
     beforeWrite,
@@ -351,8 +375,8 @@ export async function POST(request: NextRequest): Promise<Response> {
       });
     }
   } catch { /* the external dispatch happened; report tracking loss honestly */ }
-  if (imageTarget && artifactDigest) {
-    await prisma.deploymentExecution.updateMany({ where: { id: reservation.reservation.id, organizationId }, data: { deployMode: "image", artifactDigest } }).catch(() => undefined);
+  if ((imageTarget && artifactDigest) || workflowTarget) {
+    await prisma.deploymentExecution.updateMany({ where: { id: reservation.reservation.id, organizationId }, data: { deployMode: imageTarget ? "image" : "workflow", artifactDigest } }).catch(() => undefined);
   }
 
   try {
@@ -361,7 +385,7 @@ export async function POST(request: NextRequest): Promise<Response> {
       kind: "release.deploy_triggered",
       subjectKind: "environment",
       subjectId: environmentId,
-      summary: `Dispatched AWS ECS deploy from desktop for ${repositoryFullName}@${sourceRef} → ${target.ecsCluster}/${target.ecsService} (${target.region})${policy.policyId ? ` under branch policy ${policy.policyId}` : ""}${execution ? " with live observation" : " without durable observation"}${stabilityAcknowledged ? `. Deployed during a stability warning. Reason: ${stabilityReason}` : ""}`,
+      summary: `Dispatched ${workflowTarget ? `.github/workflows/${workflowTarget.workflowFile}` : "AWS ECS deploy"} from desktop for ${repositoryFullName}@${sourceRef} → ${workflowTarget ? environment.slug : imageTarget ? `${imageTarget.ecsCluster}/${imageTarget.ecsService} (${imageTarget.region})` : `${target!.ecsCluster}/${target!.ecsService} (${target!.region})`}${policy.policyId ? ` under branch policy ${policy.policyId}` : ""}${execution ? " with live observation" : " without durable observation"}${stabilityAcknowledged ? `. Deployed during a stability warning. Reason: ${stabilityReason}` : ""}`,
       actorUserId: String(session.userId),
     });
   } catch { /* best-effort */ }
@@ -383,7 +407,7 @@ export async function POST(request: NextRequest): Promise<Response> {
     ok: true,
     data: {
       dispatched: true,
-          evidence: imageTarget ? deploymentEvidence("image_deploy", artifactDigest) : deploymentEvidence("service_restart"),
+          evidence: imageTarget ? deploymentEvidence("image_deploy", artifactDigest) : workflowTarget ? deploymentEvidence("workflow_deploy", artifactDigest) : deploymentEvidence("service_restart"),
       execution,
       trackingAvailable: Boolean(execution && dispatchResult.data.workflowRunId),
       policyId: policy.policyId,

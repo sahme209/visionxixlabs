@@ -157,6 +157,17 @@ export default function ReleaseOpsDocOverviewPage() {
               <p>The role needs <code>ecs:DescribeServices</code>, <code>ecs:DescribeTaskDefinition</code>, <code>ecs:RegisterTaskDefinition</code>, <code>ecs:UpdateService</code> and <code>iam:PassRole</code> for the task roles, and a trust policy limited to your repository. Live acceptance against a real AWS account is still pending.</p>
             </DocSection>
 
+            <DocSection id="workflow-targets" title="Workflow targets: deploy with your own pipeline" kicker="18">
+              <p>For a platform V19 has no template for, add a <strong>workflow target</strong> per repository in the desktop app under Settings → Environments: the name of a GitHub Actions workflow in <code>.github/workflows/</code>. Every V19 gate still applies first: change windows and freezes, branch policy (including signed commits), deployment checks, rings, approvals and the stability warning. V19 then confirms the workflow file exists at the exact commit and starts it with four inputs, which the workflow must declare:</p>
+              <ul>
+                <li><code>environment</code>: the V19 environment slug.</li>
+                <li><code>commit</code>: the exact commit V19 checked.</li>
+                <li><code>digest</code>: the build-once digest CI reported for that commit, or empty.</li>
+                <li><code>v19_execution</code>: V19&apos;s deployment record.</li>
+              </ul>
+              <p>V19 follows the run like any other deploy. A run that built a different commit is recorded as a source mismatch, never a success. When a digest was reported, promotion to the next environment requires that same digest; when none was, promotion by workflow isn&apos;t allowed, because nothing shows which bytes ran.</p>
+            </DocSection>
+
             <DocFooterNav
                 prev={{ href: "/docs/rollback", label: "Rollback strategy" }}
                 next={{ href: "/docs/releaseops/connectors", label: "CI/CD connectors" }}

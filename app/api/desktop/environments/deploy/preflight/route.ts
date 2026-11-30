@@ -6,7 +6,7 @@ import { deploymentEvidence } from "@/lib/releaseops/deploymentEvidence";
  * never dispatches a workflow or creates a deployment record.
  */
 
-import { verifyImageWorkflowAtCommit } from "@/lib/releaseops/imageWorkflowVerification";
+import { verifyImageWorkflowAtCommit, workflowFileAtCommit } from "@/lib/releaseops/imageWorkflowVerification";
 import { NextResponse, type NextRequest } from "next/server";
 import { resolveRequestDesktopSession } from "@/lib/desktop/resolveRequestDesktopSession";
 import { prisma } from "@/lib/db";
@@ -67,10 +67,13 @@ export async function POST(request: NextRequest): Promise<Response> {
   ]);
   if (!serviceTarget.ok) return NextResponse.json({ ok: false, error: "service_targets_unavailable" }, { status: 503 });
   const imageTarget = serviceTarget.row && serviceTarget.row.organizationId === organizationId ? serviceTarget.row : null;
+  const workflowLookup = imageTarget ? { ok: true as const, row: null } : await Promise.resolve().then(() => prisma.workflowDeploymentTarget.findUnique({ where: { environmentId_repositoryFullName: { environmentId, repositoryFullName: repositoryFullName.toLowerCase() } } })).then((row) => ({ ok: true as const, row }), () => ({ ok: false as const }));
+  if (!workflowLookup.ok) return NextResponse.json({ ok: false, error: "workflow_targets_unavailable" }, { status: 503 });
+  const workflowTarget = workflowLookup.row && workflowLookup.row.organizationId === organizationId ? workflowLookup.row : null;
   if (!environment || environment.organizationId !== organizationId) {
     return NextResponse.json({ ok: false, error: "environment_not_found" }, { status: 404 });
   }
-  if (!imageTarget && (!target || target.organizationId !== organizationId)) {
+  if (!imageTarget && !workflowTarget && (!target || target.organizationId !== organizationId)) {
     return NextResponse.json({ ok: false, error: "deployment_target_not_configured" }, { status: 409 });
   }
   if (emergencyBypass) {
@@ -93,7 +96,7 @@ export async function POST(request: NextRequest): Promise<Response> {
 
   const token = await resolveTenantScopedToken(organizationId, parsed);
   if (!token.ok) return NextResponse.json({ ok: false, error: token.error }, { status: 409 });
-  if (promotedFromExecutionId && !imageTarget) return NextResponse.json({ ok: false, error: "branch_policy_promotion_artifact_unverified" }, { status: 409 });
+  if (promotedFromExecutionId && !imageTarget && !workflowTarget) return NextResponse.json({ ok: false, error: "branch_policy_promotion_artifact_unverified" }, { status: 409 });
   let artifactDigest: string | null = null;
   if (imageTarget) {
     const reference = await resolveGitReference({ owner: parsed.owner, repo: parsed.repo, ref: sourceRef, kind: sourceKind, installationToken: token.token });
@@ -103,6 +106,14 @@ export async function POST(request: NextRequest): Promise<Response> {
     artifactDigest = digest.digest;
     const workflow = await verifyImageWorkflowAtCommit({ owner: parsed.owner, repo: parsed.repo, commitSha: reference.data.commitSha, installationToken: token.token });
     if (!workflow.ok) return NextResponse.json({ ok: false, error: workflow.error }, { status: workflow.error === "image_workflow_unavailable" ? 503 : 409 });
+  } else if (workflowTarget) {
+    const reference = await resolveGitReference({ owner: parsed.owner, repo: parsed.repo, ref: sourceRef, kind: sourceKind, installationToken: token.token });
+    if (!reference.ok) return NextResponse.json({ ok: false, error: reference.error }, { status: 409 });
+    const present = await workflowFileAtCommit({ owner: parsed.owner, repo: parsed.repo, commitSha: reference.data.commitSha, workflowFile: workflowTarget.workflowFile, installationToken: token.token });
+    if (present !== "present") return NextResponse.json({ ok: false, error: present === "missing" ? "workflow_file_missing" : "workflow_file_unavailable", workflowFile: workflowTarget.workflowFile }, { status: present === "missing" ? 409 : 503 });
+    const digest = await buildOnceDigestFor(organizationId, reference.data.commitSha);
+    if (digest.ok) artifactDigest = digest.digest;
+    else if (digest.error !== "artifact_digest_required") return NextResponse.json({ ok: false, error: digest.error, commitSha: reference.data.commitSha }, { status: digest.error === "artifact_digest_unavailable" ? 503 : 409 });
   }
 
   if (emergencyBypass) {
@@ -121,7 +132,7 @@ export async function POST(request: NextRequest): Promise<Response> {
         ? { ok: true as const, policyId: null, sourceCommitSha: reference.data.commitSha, pullRequestUrl: null }
         : { ok: false as const, error: reference.error })
     : await evaluateDeploymentPolicy(prisma as unknown as DeploymentPolicyRepo, {
-      requestedCapability: imageTarget ? "ecs_image_deploy" : "legacy_ecs_restart",
+      requestedCapability: imageTarget || (workflowTarget && artifactDigest) ? "ecs_image_deploy" : "legacy_ecs_restart",
         ...(artifactDigest ? { artifactDigest } : {}),
         organizationId,
         environmentId,
@@ -157,7 +168,7 @@ export async function POST(request: NextRequest): Promise<Response> {
   }
 
   // Advisory: what changes in the software bill of materials versus the image running now.
-  const sbomChange = imageTarget && artifactDigest ? await readSbomChange({ organizationId, environmentId, repositoryFullName: repositoryFullName.toLowerCase(), candidateDigest: artifactDigest }) : null;
+  const sbomChange = (imageTarget || workflowTarget) && artifactDigest ? await readSbomChange({ organizationId, environmentId, repositoryFullName: repositoryFullName.toLowerCase(), candidateDigest: artifactDigest }) : null;
 
   // Advisory evidence only; it never changes readiness.
   const databaseChanges = await readDatabaseChangeEvidence(prisma as unknown as LastDeploymentRepo, { organizationId, environmentId, owner: parsed.owner, repo: parsed.repo, commitSha: decision.sourceCommitSha, installationToken: token.token });
@@ -168,10 +179,11 @@ export async function POST(request: NextRequest): Promise<Response> {
       ready: blockers.filter((b) => b.error !== "stability_reason_required").length === 0,
       blockers,
       databaseChanges,
-      deployMode: imageTarget ? "image" : "restart",
+      deployMode: imageTarget ? "image" : workflowTarget ? "workflow" : "restart",
+      ...(workflowTarget ? { workflowFile: workflowTarget.workflowFile } : {}),
       ...(sbomChange ? { sbomChange } : {}),
       ...(artifactDigest ? { artifactDigest } : {}),
-      evidence: imageTarget ? deploymentEvidence("image_deploy", artifactDigest) : deploymentEvidence("service_restart"),
+      evidence: imageTarget ? deploymentEvidence("image_deploy", artifactDigest) : workflowTarget ? deploymentEvidence("workflow_deploy", artifactDigest) : deploymentEvidence("service_restart"),
       policyId: decision.policyId,
       sourceCommitSha: decision.sourceCommitSha,
       pullRequestUrl: decision.pullRequestUrl,
