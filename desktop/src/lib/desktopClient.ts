@@ -163,9 +163,11 @@ export interface AirflowAutomationExecution { id: string; automationId: string; 
 export interface DeploymentOutcomeSummaryDto { windowDays: number; recorded: number; inProgress: number; succeeded: number; failed: number; successRate: number | null; medianSeconds: number | null; truncated: boolean; daily?: number[]; previousRecorded?: number | null }
 export interface DeploymentExecutionEvidence {
   operation: "unknown";
-  requestedOperation?: "service_restart" | "image_deploy";
-  /** Image deploys: the digest V19 asked the workflow to roll out. */
+  requestedOperation?: "service_restart" | "image_deploy" | "workflow_deploy";
+  /** Image and workflow deploys: the digest V19 asked the workflow to roll out. */
   requestedArtifactDigest?: string;
+  /** V19 verified a Sigstore signature for that digest, bound to the commit, before dispatch. */
+  requestedArtifactSignatureVerified?: true;
   statusScope: "github_workflow";
   sourceArtifactVerified: false;
   applicationHealthVerified: false;

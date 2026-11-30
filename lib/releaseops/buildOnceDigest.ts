@@ -8,7 +8,7 @@ import "server-only";
 import { prisma } from "@/lib/db";
 import { DIGEST_PATTERN } from "./artifactDigest";
 
-export type BuildOnceDigest = { ok: true; digest: string } | { ok: false; error: "artifact_digest_required" | "artifact_digest_conflict" | "artifact_digest_unavailable" | "artifact_signature_required" };
+export type BuildOnceDigest = { ok: true; digest: string; signed: boolean } | { ok: false; error: "artifact_digest_required" | "artifact_digest_conflict" | "artifact_digest_unavailable" | "artifact_signature_required" };
 
 /** True when any enabled build-once check in the workspace names a required signer. */
 export async function signedBuildsRequired(organizationId: string): Promise<boolean> {
@@ -37,5 +37,5 @@ export function pickBuildOnceDigest(rows: Array<{ artifactDigest: string | null;
   if (!reference || !DIGEST_PATTERN.test(reference)) return { ok: false, error: "artifact_digest_required" };
   if (passed.some((r) => r.artifactDigest !== reference)) return { ok: false, error: "artifact_digest_conflict" };
   if (options.requireSigned && !passed.some((r) => r.signed)) return { ok: false, error: "artifact_signature_required" };
-  return { ok: true, digest: reference };
+  return { ok: true, digest: reference, signed: passed.some((r) => r.signed === true) };
 }

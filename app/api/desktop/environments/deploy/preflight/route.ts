@@ -109,12 +109,13 @@ export async function POST(request: NextRequest): Promise<Response> {
     if (source.repositoryFullName.toLowerCase() !== repositoryFullName.toLowerCase()) return NextResponse.json({ ok: false, error: "branch_policy_promotion_execution_not_found" }, { status: 409 });
   }
   let artifactDigest: string | null = null;
+  let artifactSigned = false;
   if (imageTarget) {
     const reference = await resolveGitReference({ owner: parsed.owner, repo: parsed.repo, ref: sourceRef, kind: sourceKind, installationToken: token.token });
     if (!reference.ok) return NextResponse.json({ ok: false, error: reference.error }, { status: 409 });
     const digest = await buildOnceDigestFor(organizationId, reference.data.commitSha);
     if (!digest.ok) return NextResponse.json({ ok: false, error: digest.error, commitSha: reference.data.commitSha }, { status: digest.error === "artifact_digest_unavailable" ? 503 : 409 });
-    artifactDigest = digest.digest;
+    artifactDigest = digest.digest; artifactSigned = digest.signed;
     const workflow = await verifyImageWorkflowAtCommit({ owner: parsed.owner, repo: parsed.repo, commitSha: reference.data.commitSha, installationToken: token.token });
     if (!workflow.ok) return NextResponse.json({ ok: false, error: workflow.error }, { status: workflow.error === "image_workflow_unavailable" ? 503 : 409 });
   } else if (workflowTarget) {
@@ -123,7 +124,7 @@ export async function POST(request: NextRequest): Promise<Response> {
     const present = await workflowFileAtCommit({ owner: parsed.owner, repo: parsed.repo, commitSha: reference.data.commitSha, workflowFile: workflowTarget.workflowFile, installationToken: token.token });
     if (present !== "present") return NextResponse.json({ ok: false, error: present === "missing" ? "workflow_file_missing" : "workflow_file_unavailable", workflowFile: workflowTarget.workflowFile }, { status: present === "missing" ? 409 : 503 });
     const digest = await buildOnceDigestFor(organizationId, reference.data.commitSha);
-    if (digest.ok) artifactDigest = digest.digest;
+    if (digest.ok) { artifactDigest = digest.digest; artifactSigned = digest.signed; }
     else if (digest.error !== "artifact_digest_required") return NextResponse.json({ ok: false, error: digest.error, commitSha: reference.data.commitSha }, { status: digest.error === "artifact_digest_unavailable" ? 503 : 409 });
   }
 
@@ -194,7 +195,7 @@ export async function POST(request: NextRequest): Promise<Response> {
       ...(workflowTarget ? { workflowFile: workflowTarget.workflowFile } : {}),
       ...(sbomChange ? { sbomChange } : {}),
       ...(artifactDigest ? { artifactDigest } : {}),
-      evidence: imageTarget ? deploymentEvidence("image_deploy", artifactDigest) : workflowTarget ? deploymentEvidence("workflow_deploy", artifactDigest) : deploymentEvidence("service_restart"),
+      evidence: imageTarget ? deploymentEvidence("image_deploy", artifactDigest, artifactSigned) : workflowTarget ? deploymentEvidence("workflow_deploy", artifactDigest, artifactSigned) : deploymentEvidence("service_restart"),
       policyId: decision.policyId,
       sourceCommitSha: decision.sourceCommitSha,
       pullRequestUrl: decision.pullRequestUrl,

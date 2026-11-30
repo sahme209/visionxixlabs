@@ -192,6 +192,7 @@ export async function POST(request: NextRequest): Promise<Response> {
 
   // Image deploys: the digest comes from the build-once check result CI reported for this commit.
   let artifactDigest: string | null = null;
+  let artifactSigned = false;
   let digestCommit: string | null = null;
   if (imageTarget) {
     const reference = await resolveGitReference({ owner: repo.owner, repo: repo.repo, ref: sourceRef, kind: sourceKind, installationToken: tokenResult.token });
@@ -199,7 +200,7 @@ export async function POST(request: NextRequest): Promise<Response> {
     digestCommit = reference.data.commitSha;
     const digest = await buildOnceDigestFor(organizationId, digestCommit);
     if (!digest.ok) return digest.error === "artifact_digest_unavailable" ? NextResponse.json({ ok: false, error: digest.error, commitSha: digestCommit }, { status: 503 }) : gateRefusal(organizationId, environmentId, repositoryFullName, { error: digest.error, commitSha: digestCommit }, 409, String(session.userId));
-    artifactDigest = digest.digest;
+    artifactDigest = digest.digest; artifactSigned = digest.signed;
     if (!pinnedImage(imageTarget.imageRepository, artifactDigest)) return NextResponse.json({ ok: false, error: "artifact_digest_required", commitSha: digestCommit }, { status: 409 });
     const workflow = await verifyImageWorkflowAtCommit({ owner: repo.owner, repo: repo.repo, commitSha: digestCommit, installationToken: tokenResult.token });
     if (!workflow.ok) return NextResponse.json({ ok: false, error: workflow.error }, { status: workflow.error === "image_workflow_unavailable" ? 503 : 409 });
@@ -212,7 +213,7 @@ export async function POST(request: NextRequest): Promise<Response> {
     const present = await workflowFileAtCommit({ owner: repo.owner, repo: repo.repo, commitSha: digestCommit, workflowFile: workflowTarget.workflowFile, installationToken: tokenResult.token });
     if (present !== "present") return NextResponse.json({ ok: false, error: present === "missing" ? "workflow_file_missing" : "workflow_file_unavailable", workflowFile: workflowTarget.workflowFile }, { status: present === "missing" ? 409 : 503 });
     const digest = await buildOnceDigestFor(organizationId, digestCommit);
-    if (digest.ok) artifactDigest = digest.digest;
+    if (digest.ok) { artifactDigest = digest.digest; artifactSigned = digest.signed; }
     else if (digest.error === "artifact_digest_unavailable") return NextResponse.json({ ok: false, error: digest.error, commitSha: digestCommit }, { status: 503 });
     else if (digest.error !== "artifact_digest_required") return gateRefusal(organizationId, environmentId, repositoryFullName, { error: digest.error, commitSha: digestCommit }, 409, String(session.userId));
   }
@@ -314,7 +315,7 @@ export async function POST(request: NextRequest): Promise<Response> {
       ok: true,
       data: {
         dispatched: true,
-          evidence: imageTarget ? deploymentEvidence("image_deploy", artifactDigest) : workflowTarget ? deploymentEvidence("workflow_deploy", artifactDigest) : deploymentEvidence("service_restart"),
+          evidence: imageTarget ? deploymentEvidence("image_deploy", artifactDigest, artifactSigned) : workflowTarget ? deploymentEvidence("workflow_deploy", artifactDigest, artifactSigned) : deploymentEvidence("service_restart"),
         execution: serializeDeploymentExecution(reservation.reservation),
         trackingAvailable: Boolean(reservation.reservation.workflowRunId),
         policyId: reservation.reservation.branchPolicyId,
@@ -418,7 +419,7 @@ export async function POST(request: NextRequest): Promise<Response> {
     ok: true,
     data: {
       dispatched: true,
-          evidence: imageTarget ? deploymentEvidence("image_deploy", artifactDigest) : workflowTarget ? deploymentEvidence("workflow_deploy", artifactDigest) : deploymentEvidence("service_restart"),
+          evidence: imageTarget ? deploymentEvidence("image_deploy", artifactDigest, artifactSigned) : workflowTarget ? deploymentEvidence("workflow_deploy", artifactDigest, artifactSigned) : deploymentEvidence("service_restart"),
       execution,
       trackingAvailable: Boolean(execution && dispatchResult.data.workflowRunId),
       policyId: policy.policyId,
