@@ -1629,7 +1629,7 @@ export function ServiceTargetsEditor({ environmentId, repositories, onChanged }:
  * platform). V19 applies every gate first, then dispatches the workflow with environment, commit,
  * digest and v19_execution inputs.
  */
-export function WorkflowTargetsEditor({ environmentId, repositories, onChanged, otherEnvironments = [] }: { environmentId: string; repositories: string[]; onChanged: () => void; otherEnvironments?: Array<{ id: string; name: string }> }) {
+export function WorkflowTargetsEditor({ environmentId, repositories, onChanged, otherEnvironments = [], onRepositoryRegistered }: { environmentId: string; repositories: string[]; onChanged: () => void; otherEnvironments?: Array<{ id: string; name: string }>; onRepositoryRegistered?: (repository: { id: string; displayName: string; provider: string }) => void }) {
   const [applyToAll, setApplyToAll] = useState(false);
   const [targets, setTargets] = useState<Array<{ id: string; repositoryFullName: string; workflowFile: string }> | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -1647,6 +1647,14 @@ export function WorkflowTargetsEditor({ environmentId, repositories, onChanged, 
     try {
       const r = await desktopClient.saveWorkflowTarget({ environmentId, repositoryFullName, workflowFile });
       if (!r.ok) { setError(humanError(r.error, "The workflow target couldn't be saved.")); return; }
+      // A workflow target is only deployable from the form once its repository is registered here.
+      const fullName = repositoryFullName.trim().toLowerCase();
+      if (!repositories.some((r) => r.toLowerCase() === fullName)) {
+        const [remoteOwner, remoteName] = fullName.split("/");
+        const reg = await desktopClient.registerRepository({ provider: "github", remoteOwner, remoteName });
+        if (reg.ok) onRepositoryRegistered?.({ id: reg.data.id, displayName: reg.data.displayName, provider: "github" });
+        else setError(`Saved, but ${fullName} couldn't be registered for deployments: ${humanError(reg.error, "register it under Repositories.")}`);
+      }
       if (applyToAll) {
         for (const other of otherEnvironments) {
           const o = await desktopClient.saveWorkflowTarget({ environmentId: other.id, repositoryFullName, workflowFile });
@@ -1980,7 +1988,7 @@ function DeploymentTargetPanel({ environment, environments, identity }: { enviro
       {saveError && <p role="alert" className="text-[12px] text-rose-300">{saveError}</p>}
 
       <ServiceTargetsEditor environmentId={environmentId} repositories={deployRepositories.map((r) => r.displayName)} onChanged={() => setReadiness(null)} />
-      <WorkflowTargetsEditor environmentId={environmentId} repositories={deployRepositories.map((r) => r.displayName)} otherEnvironments={environments.filter((e) => e.id !== environmentId).map((e) => ({ id: e.id, name: e.name }))} onChanged={() => setReadiness(null)} />
+      <WorkflowTargetsEditor environmentId={environmentId} repositories={deployRepositories.map((r) => r.displayName)} otherEnvironments={environments.filter((e) => e.id !== environmentId).map((e) => ({ id: e.id, name: e.name }))} onChanged={() => setReadiness(null)} onRepositoryRegistered={(repository) => { setDeployRepositories((current) => current.some((r) => r.id === repository.id) ? current : [...current, repository]); setDeployRepo((current) => current || repository.displayName); }} />
 
       <div className="mt-2 border-t border-white/4 pt-3">
         <p className="mb-2 text-[11px] text-zinc-500">
