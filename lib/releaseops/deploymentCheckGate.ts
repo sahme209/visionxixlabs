@@ -3,7 +3,8 @@
  * earlier stage must have a passing result reported by CI for this exact commit, at the check's
  * current version, within the freshness window. Manual checklists count once a person confirms
  * them for the commit in V19; health checks count once your monitoring reports a result through
- * the results API. Nothing is ever silently passed.
+ * the results API. Nothing is ever silently passed. A blocking Verify check that has failed for a
+ * commit stops that commit from being deployed again until it passes.
  */
 import { CHECK_STAGES, type CheckKind, type CheckStage } from "./deploymentChecks";
 
@@ -30,6 +31,14 @@ export function evaluateStageGate(input: { checks: readonly GateCheck[]; results
     else if (latest.checkVersion !== c.version) block("stale_version");
     else if (latest.reportedAt.getTime() < oldest) block("expired");
     else satisfied.push(c.key);
+  }
+  // A blocking Verify check runs after a deploy, so it can't gate that deploy. But once it has
+  // failed for this commit (for example in staging), the same commit must not go anywhere else
+  // until it passes again.
+  for (const c of input.checks) {
+    if (!c.enabled || c.mode !== "blocking" || c.stage !== "verify" || before.has(c.stage) || !REPORTED.has(c.kind)) continue;
+    const latest = input.results.filter((r) => r.checkKey === c.key && r.releaseRef === input.commitSha).sort((a, b) => b.reportedAt.getTime() - a.reportedAt.getTime())[0];
+    if (latest && latest.status !== "passed") blocked.push({ key: c.key, name: c.name, stage: c.stage, reason: "failed" });
   }
   return blocked.length ? { ok: false, blocked, satisfied, notEnforceable } : { ok: true, satisfied, notEnforceable };
 }

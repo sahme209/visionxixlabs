@@ -1715,7 +1715,7 @@ function DeploymentTargetPanel({ environment, environments, identity }: { enviro
           : result.error === "deployment_already_in_progress"
             ? "This deployment is still in progress or awaiting outcome verification. Its hold prevents another dispatch."
             : result.error === "deployment_checks_blocking"
-              ? "Blocking deployment checks for earlier stages have not passed in CI for this commit. Run them for this commit, or review them in Control → Checks. Nothing was dispatched."
+              ? "Blocking deployment checks have not passed for this commit: an earlier-stage check has no passing result, or a Verify check failed after an earlier deploy. Fix and rerun them, or review them in Control → Checks. Nothing was dispatched."
               : result.error === "previous_ring_not_deployed"
                 ? "This environment is in a later ring. Deploy this commit successfully to an environment in the previous ring first. Nothing was dispatched."
               : result.error === "stability_warning_active"
