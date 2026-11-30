@@ -42,7 +42,7 @@ export async function applyImport(input: { organizationId: string; actorId: stri
     // Carry an approval over only onto environments this import created; existing ones keep their rules.
     if (env.requiresApproval) {
       try {
-        await setEnvironmentApprovals(prisma, { organizationId: input.organizationId, environmentId: res.body.data.id, level: 1, actorId: input.actorId });
+        await setEnvironmentApprovals(prisma, { organizationId: input.organizationId, environmentId: res.body.data.id, level: env.approvalsRequired === 2 ? 2 : 1, actorId: input.actorId });
         approvalsSet.push(env.slug);
       } catch { /* the environment exists; the approval can be added under Governance */ }
     }

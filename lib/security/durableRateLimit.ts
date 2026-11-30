@@ -29,14 +29,17 @@ export function durableRateLimitKey(scope: string, subject: string): string {
 export async function allowAttempt(limit: DurableLimit, subject: string, db: DurableRateLimitDb = prisma as unknown as DurableRateLimitDb): Promise<boolean> {
   if (!checkRateLimit(`${limit.scope}:${subject.trim().toLowerCase()}`)) return false;
   const key = durableRateLimitKey(limit.scope, subject);
-  const windowStart = new Date(Date.now() - limit.windowSeconds * 1000);
+  // Both times come from this server's clock: CURRENT_TIMESTAMP on a timestamp-without-time-zone
+  // column uses the database session's time zone, which made windows hours long off UTC.
+  const now = new Date();
+  const windowStart = new Date(now.getTime() - limit.windowSeconds * 1000);
   try {
     const rows = (await db.$queryRaw`
       INSERT INTO "AuthRateLimitBucket" ("key", "windowStart", "count")
-      VALUES (${key}, CURRENT_TIMESTAMP, 1)
+      VALUES (${key}, ${now}, 1)
       ON CONFLICT ("key") DO UPDATE SET
         "count" = CASE WHEN "AuthRateLimitBucket"."windowStart" < ${windowStart} THEN 1 ELSE "AuthRateLimitBucket"."count" + 1 END,
-        "windowStart" = CASE WHEN "AuthRateLimitBucket"."windowStart" < ${windowStart} THEN CURRENT_TIMESTAMP ELSE "AuthRateLimitBucket"."windowStart" END
+        "windowStart" = CASE WHEN "AuthRateLimitBucket"."windowStart" < ${windowStart} THEN ${now} ELSE "AuthRateLimitBucket"."windowStart" END
       RETURNING "count"`) as Array<{ count: number | bigint }>;
     const count = Number(rows[0]?.count ?? 0);
     return count >= 1 && count <= limit.max;

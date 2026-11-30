@@ -1,6 +1,7 @@
 import { restartWorkflowSourceFromArgs } from "@/lib/tauri/agentRestartWorkflowSource";
 import { StatusDot } from "@/components/cockpit/StatusDot";
 import { EnvironmentApprovalSelect } from "@/components/cockpit/EnvironmentApprovalSelect";
+import { DeployApprovalButtons } from "@/components/cockpit/DeployApprovalButtons";
 import { githubPullRequestReviewFromArgs } from "@/lib/tauri/agentGithubPullRequestReview";
 import { githubBranchReviewFromArgs } from "@/lib/tauri/agentGithubBranchReview";
 import { redirect } from "next/navigation";
@@ -35,6 +36,8 @@ export default async function GovernancePage() {
   const isOwner = context.roles.includes("owner");
   const canManage = isOwner || context.roles.includes("admin");
   const ownersAndAdmins = members.filter((m) => m.role === "owner" || m.role === "admin").reduce((sum, m) => sum + m._count._all, 0);
+  // Deploy approval requests waiting for a decision (environments with an approval rule).
+  const deployApprovals = await Promise.resolve().then(() => prisma.deployApprovalRequest.findMany({ where: { organizationId, status: "pending", expiresAt: { gt: new Date() } }, orderBy: { createdAt: "desc" }, take: 50, select: { id: true, environmentId: true, repositoryFullName: true, commitSha: true, reason: true, requestedBy: true, requiredApprovals: true, approvals: true, createdAt: true } })).catch(() => [] as Array<{ id: string; environmentId: string; repositoryFullName: string; commitSha: string; reason: string; requestedBy: string; requiredApprovals: number; approvals: unknown; createdAt: Date }>);
   const envName = (id: string) => environments.find((e) => e.id === id)?.name ?? "an unknown environment";
   const canDecide = canDecideApprovals({ email: context.email, roles: context.roles });
   const reviewTime = new Date();
@@ -54,6 +57,23 @@ export default async function GovernancePage() {
         {unavailable > 0 && <p role="status" className="mt-3 text-xs leading-5 text-amber-300">{unavailable} displayed {unavailable === 1 ? "proposal has" : "proposals have"} expired or lack an integrity binding. Request a fresh proposal; an old approval cannot restore it.</p>}
         {own > 0 && <p className="mt-2 text-xs leading-5 text-zinc-400">{own} displayed {own === 1 ? "proposal is" : "proposals are"} yours and must be decided by a different authorized reviewer.</p>}
         <details className="mt-3 text-xs leading-5 text-zinc-400"><summary className="cursor-pointer py-1">After a decision</summary><p className="mt-2">Approval can execute the exact Agent action shown below. Check its saved result before treating it as complete. If the outcome is uncertain, inspect its history before preparing another action; approval alone is not proof of success.</p><p className="mt-2">This inbox shows up to 20 pending Agent actions. Release, ticket and connected-app reviews remain in their exact workflows; this is not a complete approval or outcome history.</p></details>
+      </section>
+
+      <section aria-labelledby="deploy-approvals-heading" className="mt-10 border-t border-white/8 py-7">
+        <h2 id="deploy-approvals-heading" className="text-base font-medium">Deployments waiting for approval</h2>
+        {deployApprovals.length === 0 ? <p className="mt-3 text-sm text-zinc-500">No deployment is waiting for approval.</p> : (
+          <div className="mt-4 divide-y divide-white/[0.07] border-y border-white/[0.07]">
+            {deployApprovals.map((a) => (
+              <div key={a.id} className="flex flex-wrap items-start justify-between gap-3 py-4">
+                <div className="min-w-0">
+                  <p className="break-all text-sm">{a.repositoryFullName} <span className="font-mono text-xs text-zinc-400">@{a.commitSha.slice(0, 12)}</span> → {envName(a.environmentId)}</p>
+                  <p className="mt-1 text-xs text-zinc-400">&ldquo;{a.reason}&rdquo; · {Array.isArray(a.approvals) ? a.approvals.length : 0} of {a.requiredApprovals} approvals · asked {a.createdAt.toISOString().slice(0, 16).replace("T", " ")} UTC</p>
+                </div>
+                {canManage ? <DeployApprovalButtons id={a.id} isRequester={a.requestedBy === String(context.userId)} /> : <span className="text-xs text-zinc-500">Owners and admins decide.</span>}
+              </div>
+            ))}
+          </div>
+        )}
       </section>
 
       <section className="mt-10 border-t border-white/8 py-7">
@@ -123,7 +143,7 @@ export default async function GovernancePage() {
 
       <section className="border-t border-white/8 py-7">
         <h2 className="text-base font-medium">Environment approvals</h2>
-        <p className="mt-2 max-w-2xl text-xs leading-5 text-zinc-400">How many owners or admins, other than the person who asked, must approve a release before it deploys. Owners and admins can add or raise a rule; only owners can lower or remove one. Every change is in the audit log.</p>
+        <p className="mt-2 max-w-2xl text-xs leading-5 text-zinc-400">How many owners or admins, other than the person who asked, must approve a deployment to each environment. The person deploying requests approval from the desktop app; approve it above. Owners and admins can add or raise a rule; only owners can lower or remove one. Every change is in the audit log.</p>
         {environments.length === 0 ? <p className="mt-3 text-sm text-zinc-500">No environments are configured. Add them in the desktop app under Settings → Environments; their policy posture appears here once they exist.</p> : (
           <div className="mt-4 divide-y divide-white/[0.07] border-y border-white/[0.07]">{environments.map((environment) => <div key={environment.id} className="flex items-center justify-between gap-4 py-4"><div><p className="text-sm">{environment.name}</p><p className="mt-1 font-mono text-[11px] text-zinc-500">{environment.slug}</p></div><div className="flex flex-col items-end gap-1"><span className="rounded-full bg-white/5 px-2 py-0.5 text-[11px] text-zinc-300">{environment.tier}</span><EnvironmentApprovalSelect environmentId={environment.id} environmentName={environment.name} level={approvalLevel(environment.approvalPolicyId)} canEdit={canManage} isOwner={isOwner} ownersAndAdmins={ownersAndAdmins} />{environment.tier === "prod" && !approvalLevel(environment.approvalPolicyId) && <StatusDot tone="attention" label="Production without an approval rule" />}</div></div>)}</div>
         )}

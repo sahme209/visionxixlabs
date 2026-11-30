@@ -32,11 +32,11 @@ export function evaluateStageGate(input: { checks: readonly GateCheck[]; results
     else if (latest.reportedAt.getTime() < oldest) block("expired");
     else satisfied.push(c.key);
   }
-  // A blocking Verify check runs after a deploy, so it can't gate that deploy. But once it has
-  // failed for this commit (for example in staging), the same commit must not go anywhere else
-  // until it passes again.
+  // Blocking Deploy and Verify checks run during or after a deploy, so they can't gate that
+  // deploy. But once one has failed for this commit (a changed build digest, smoke tests failing
+  // in staging), the same commit must not go anywhere else until it passes again.
   for (const c of input.checks) {
-    if (!c.enabled || c.mode !== "blocking" || c.stage !== "verify" || before.has(c.stage) || !REPORTED.has(c.kind)) continue;
+    if (!c.enabled || c.mode !== "blocking" || (c.stage !== "verify" && c.stage !== "deploy") || before.has(c.stage) || !REPORTED.has(c.kind)) continue;
     const latest = input.results.filter((r) => r.checkKey === c.key && r.releaseRef === input.commitSha).sort((a, b) => b.reportedAt.getTime() - a.reportedAt.getTime())[0];
     if (latest && latest.status !== "passed") blocked.push({ key: c.key, name: c.name, stage: c.stage, reason: "failed" });
   }

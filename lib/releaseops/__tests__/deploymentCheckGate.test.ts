@@ -14,6 +14,8 @@ describe("evaluateStageGate", () => {
     expect(failed.ok ? null : failed.blocked[0]).toMatchObject({ stage: "verify", reason: "failed" });
     expect(run([verify], [res({ status: "failed", reportedAt: new Date("2026-11-26T10:00:00Z") }), res({ status: "passed" })]).ok).toBe(true);
     expect(run([chk({ stage: "verify", mode: "advisory" })], [res({ status: "failed" })]).ok).toBe(true);
+    // A build-once digest check at Deploy that failed (digest changed) blocks the next deploy too.
+    expect(run([chk({ stage: "deploy", kind: "artifact_digest" })], [res({ status: "failed" })]).ok).toBe(false);
   });
   it("passes with a fresh passing result for this commit at the current version", () => {
     expect(run([chk({})], [res({})])).toEqual({ ok: true, satisfied: ["probe"], notEnforceable: [] });

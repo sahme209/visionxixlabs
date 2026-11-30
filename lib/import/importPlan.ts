@@ -14,7 +14,7 @@ export type ImportSource = "harness" | "octopus" | "github_actions" | "gitlab_ci
 export const IMPORT_SOURCES: readonly ImportSource[] = ["harness", "octopus", "github_actions", "gitlab_ci", "jenkins"];
 export type V19Tier = "dev" | "test" | "qa" | "uat" | "stage" | "preprod" | "prod";
 
-export interface ImportEnvironment { slug: string; name: string; tier: V19Tier; requiresApproval: boolean }
+export interface ImportEnvironment { slug: string; name: string; tier: V19Tier; requiresApproval: boolean; /** Approvers the source asked for (1 or 2 in V19). */ approvalsRequired?: number }
 export interface ImportStep { name: string; sourceType: string; v19: "kubernetes" | "aws_ecs" | "serverless" | "script" | "approval" | "manual"; environments: string[] }
 export interface ImportPlan {
   source: ImportSource;
@@ -92,39 +92,70 @@ export function planFromHarnessPipeline(text: string): ImportPlan {
   const pipeline = obj(obj(doc)?.pipeline);
   if (!pipeline) throw new Error("import_unreadable");
   const envs = new EnvBook(), steps: ImportStep[] = [], unsupported: string[] = [];
-  let approvalPending = false;
-  const stages: Record<string, unknown>[] = [];
+  // Harness runs `stages` in order; an entry is one stage or a `parallel` group. An Approval stage
+  // gates every deployment stage in the next entry, including all stages of a parallel group.
+  const entries: Record<string, unknown>[][] = [];
   for (const item of arr(pipeline.stages)) {
     const o = obj(item);
-    if (o?.stage) stages.push(obj(o.stage)!);
-    for (const p of arr(o?.parallel)) { const s = obj(obj(p)?.stage); if (s) stages.push(s); }
+    const group: Record<string, unknown>[] = [];
+    if (o?.stage) group.push(obj(o.stage)!);
+    for (const p of arr(o?.parallel)) { const st = obj(obj(p)?.stage); if (st) group.push(st); }
+    if (group.length) entries.push(group);
   }
-  for (const stage of stages) {
-    const type = str(stage.type) ?? "Unknown", name = str(stage.name) ?? type;
-    const spec = obj(stage.spec) ?? {};
-    if (/approval/i.test(type)) { approvalPending = true; steps.push({ name, sourceType: type, v19: "approval", environments: [] }); continue; }
-    if (!/deployment/i.test(type)) { unsupported.push(`${name} (${type} stage)`); continue; }
-    const envRef = str(obj(spec.environment)?.environmentRef) ?? str(obj(spec.infrastructure)?.environmentRef) ?? name;
-    const env = envs.add(envRef === "<+input>" ? name : envRef);
-    if (approvalPending) { env.requiresApproval = true; approvalPending = false; }
-    const deploymentType = str(spec.deploymentType) ?? "";
-    const stepNodes: unknown[] = [...arr(obj(spec.execution)?.steps)];
-    let mapped = false;
-    while (stepNodes.length) {
-      const node = obj(stepNodes.shift());
-      const group = obj(node?.stepGroup);
-      if (group) { stepNodes.push(...arr(group.steps)); continue; }
-      for (const p of arr(node?.parallel)) stepNodes.push(p);
-      const step = obj(node?.step);
-      if (!step) continue;
-      const stepType = str(step.type) ?? "Unknown";
-      const v19 = v19ForType(stepType === "Unknown" ? deploymentType : stepType);
-      if (v19 === "approval") env.requiresApproval = true;
-      if (v19 === "manual") unsupported.push(`${str(step.name) ?? stepType} (${stepType})`);
-      steps.push({ name: str(step.name) ?? stepType, sourceType: stepType, v19, environments: [env.slug] });
-      mapped = true;
+  let pendingApprovers = 0;
+  /** Steps in execution order, with step groups and parallel blocks flattened in place. */
+  const flatten = (nodes: unknown[]): Record<string, unknown>[] => nodes.flatMap((n) => {
+    const node = obj(n);
+    if (!node) return [];
+    const group = obj(node.stepGroup);
+    if (group) return flatten(arr(group.steps));
+    if (arr(node.parallel).length) return flatten(arr(node.parallel));
+    const step = obj(node.step);
+    return step ? [step] : [];
+  });
+  for (const group of entries) {
+    let approvalHere = 0;
+    for (const stage of group) {
+      const type = str(stage.type) ?? "Unknown", name = str(stage.name) ?? type;
+      const spec = obj(stage.spec) ?? {};
+      if (/approval/i.test(type)) {
+        // Approvers asked for: Harness minimumCount on any approval step in this stage (V19 supports 1 or 2).
+        let count = 1;
+        for (const step of flatten(arr(obj(spec.execution)?.steps))) {
+          const stepType = str(step.type) ?? "";
+          const approvers = obj(obj(step.spec)?.approvers);
+          const min = Number(approvers?.minimumCount);
+          if (Number.isFinite(min) && min > count) count = min;
+          if (approvers?.disallowPipelineExecutor === true) unsupported.push(`${name}: the person who ran the pipeline can't approve (V19 never lets the requester approve)`);
+          if (/jira|servicenow/i.test(stepType)) unsupported.push(`${str(step.name) ?? stepType} (${stepType}): connect Jira or ServiceNow change gating by hand`);
+        }
+        if (count > 2) unsupported.push(`${name}: ${count} approvers required; V19 allows up to 2, so it was set to 2`);
+        approvalHere = Math.max(approvalHere, Math.min(count, 2));
+        steps.push({ name, sourceType: type, v19: "approval", environments: [] });
+        continue;
+      }
+      if (!/deployment/i.test(type)) { unsupported.push(`${name} (${type} stage)`); continue; }
+      const envRef = str(obj(spec.environment)?.environmentRef) ?? str(obj(spec.infrastructure)?.environmentRef) ?? name;
+      const env = envs.add(envRef === "<+input>" ? name : envRef);
+      if (pendingApprovers) { env.requiresApproval = true; if (pendingApprovers > 1) env.approvalsRequired = Math.max(env.approvalsRequired ?? 1, pendingApprovers); }
+      const deploymentType = str(spec.deploymentType) ?? "";
+      const execution = obj(spec.execution);
+      if (arr(execution?.rollbackSteps).length) unsupported.push(`${name}: rollback steps (use V19 rollback, or keep them in your workflow)`);
+      if (arr(stage.failureStrategies).length) unsupported.push(`${name}: failure strategies (set retries in your workflow)`);
+      let mapped = false;
+      for (const step of flatten(arr(execution?.steps))) {
+        const stepType = str(step.type) ?? "Unknown";
+        const v19 = v19ForType(stepType === "Unknown" ? deploymentType : stepType);
+        if (v19 === "approval") env.requiresApproval = true;
+        if (v19 === "manual") unsupported.push(`${str(step.name) ?? stepType} (${stepType})`);
+        if (/canary|bluegreen|blue_green/i.test(stepType)) unsupported.push(`${str(step.name) ?? stepType} (${stepType}): V19 deploys with your workflow; set up the canary or blue-green steps there`);
+        steps.push({ name: str(step.name) ?? stepType, sourceType: stepType, v19, environments: [env.slug] });
+        mapped = true;
+      }
+      if (!mapped) steps.push({ name, sourceType: deploymentType || type, v19: v19ForType(deploymentType || type), environments: [env.slug] });
     }
-    if (!mapped) steps.push({ name, sourceType: deploymentType || type, v19: v19ForType(deploymentType || type), environments: [env.slug] });
+    // An approval in this entry gates the next entry; anything else clears it.
+    pendingApprovers = approvalHere;
   }
   return { source: "harness", name: (str(pipeline.name) ?? str(pipeline.identifier) ?? "Harness pipeline").slice(0, 120), environments: envs.list(), steps, unsupported };
 }

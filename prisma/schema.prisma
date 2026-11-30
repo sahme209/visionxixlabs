@@ -2549,6 +2549,32 @@ model OrganizationBudgetConfig {
   updatedAt            DateTime @updatedAt
 }
 
+/// A person asks for approval to deploy one commit of one repository to an environment that has
+/// an approval rule. Other owners or admins approve it in the cockpit; the deploy uses it once.
+model DeployApprovalRequest {
+  id                 String    @id @default(cuid())
+  organizationId     String
+  environmentId      String
+  repositoryFullName String
+  /// Full commit SHA the approval covers.
+  commitSha          String
+  reason             String    @db.Text
+  requestedBy        String
+  requiredApprovals  Int
+  /// [{ userId, at }] distinct approvers, never including requestedBy.
+  approvals          Json      @default("[]")
+  /// pending | approved | rejected | used | expired
+  status             String    @default("pending")
+  decidedNote        String?   @db.Text
+  createdAt          DateTime  @default(now())
+  expiresAt          DateTime
+  usedAt             DateTime?
+  usedByExecutionId  String?
+
+  @@index([organizationId, status, createdAt])
+  @@index([organizationId, environmentId, repositoryFullName, commitSha], map: "DeployApprovalRequest_target_idx")
+}
+
 /// A workspace's own incident webhook (PagerDuty or Opsgenie). Deliveries go to
 /// /api/webhooks/incidents/{provider}/{id} and are verified with this endpoint's secret.
 model WorkspaceIncidentWebhook {

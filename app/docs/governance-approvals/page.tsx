@@ -19,6 +19,7 @@ export default function GovernanceApprovalsDocsPage() {
   </DocSection>
   <DocSection id="rules" kicker="03" title="Approval rules">
    <p>An approval is bound to the exact action, expires after 24 hours and is used once before the action runs. An expired proposal, or one without an integrity binding, cannot be approved: ask for a fresh proposal, because an old approval cannot restore it. <em>Reject</em> means nothing was executed.</p>
+   <p><strong>Environment approval rules.</strong> Under <em>Environment approvals</em>, choose how many owners or admins (one or two, never the person deploying) must approve a deployment to each environment. Admins can add or raise a rule; only owners can lower or remove one. When someone deploys to that environment from the desktop app without an approval, V19 refuses and offers <em>Request approval</em> with a reason. The request covers one exact commit of one repository and appears under <em>Deployments waiting for approval</em>; once it has enough approvals it can be used for one deployment within 24 hours. The audited emergency production bypass still works when a rule is set, and is recorded as a bypass.</p>
   </DocSection>
   <DocSection id="limits" kicker="04" title="What this page shows">
    <p>The inbox shows up to 20 pending actions. It is not a complete approval or outcome history; use the audit log for that.</p>
