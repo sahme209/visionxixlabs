@@ -176,7 +176,7 @@
     {
       "href": "/docs/releaseops",
       "source": "app/docs/releaseops/page.tsx",
-      "sourceSha256": "3d13227461498a3502381d75f826e5ceeac2edd885fee2c62d0a4dde96cd2249",
+      "sourceSha256": "40d28d99d559655e90d4cf586a25b84f74c83ecb1cea72180cd64eb4de49cd69",
       "fields": [
         "ReleaseOps overview.",
         "ReleaseOps is the deployment-governance workflow inside V19 Agent. It records and coordinates work around existing source-control, CI/CD, infrastructure, change-management, and communication systems.",
@@ -196,7 +196,8 @@
         "Stability early warning",
         "Lambda, Cloud Run and Azure Functions",
         "Verification signals from Sentry and Datadog",
-        "Connect release signals"
+        "Connect release signals",
+        "Service targets and image promotion"
       ]
     },
     {

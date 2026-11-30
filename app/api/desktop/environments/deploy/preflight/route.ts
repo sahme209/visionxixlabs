@@ -6,6 +6,7 @@ import { deploymentEvidence } from "@/lib/releaseops/deploymentEvidence";
  * never dispatches a workflow or creates a deployment record.
  */
 
+import { verifyImageWorkflowAtCommit } from "@/lib/releaseops/imageWorkflowVerification";
 import { NextResponse, type NextRequest } from "next/server";
 import { resolveRequestDesktopSession } from "@/lib/desktop/resolveRequestDesktopSession";
 import { prisma } from "@/lib/db";
@@ -51,14 +52,16 @@ export async function POST(request: NextRequest): Promise<Response> {
   const parsed = parseRepositoryFullName(repositoryFullName);
   if (!parsed) return NextResponse.json({ ok: false, error: "invalid_repository_full_name" }, { status: 400 });
   const organizationId = String(session.organizationId);
-  const [environment, target] = await Promise.all([
+  const [environment, target, serviceTarget] = await Promise.all([
     prisma.environment.findUnique({ where: { id: environmentId } }),
     prisma.deploymentTarget.findUnique({ where: { environmentId } }),
+    Promise.resolve().then(() => prisma.serviceDeploymentTarget.findUnique({ where: { environmentId_repositoryFullName: { environmentId, repositoryFullName } } })).catch(() => null),
   ]);
+  const imageTarget = serviceTarget && serviceTarget.organizationId === organizationId ? serviceTarget : null;
   if (!environment || environment.organizationId !== organizationId) {
     return NextResponse.json({ ok: false, error: "environment_not_found" }, { status: 404 });
   }
-  if (!target || target.organizationId !== organizationId) {
+  if (!imageTarget && (!target || target.organizationId !== organizationId)) {
     return NextResponse.json({ ok: false, error: "deployment_target_not_configured" }, { status: 409 });
   }
   if (emergencyBypass) {
@@ -75,7 +78,17 @@ export async function POST(request: NextRequest): Promise<Response> {
 
   const token = await resolveTenantScopedToken(organizationId, parsed);
   if (!token.ok) return NextResponse.json({ ok: false, error: token.error }, { status: 409 });
-  if (promotedFromExecutionId) return NextResponse.json({ ok: false, error: "branch_policy_promotion_artifact_unverified" }, { status: 409 });
+  if (promotedFromExecutionId && !imageTarget) return NextResponse.json({ ok: false, error: "branch_policy_promotion_artifact_unverified" }, { status: 409 });
+  let artifactDigest: string | null = null;
+  if (imageTarget) {
+    const reference = await resolveGitReference({ owner: parsed.owner, repo: parsed.repo, ref: sourceRef, kind: sourceKind, installationToken: token.token });
+    if (!reference.ok) return NextResponse.json({ ok: false, error: reference.error }, { status: 409 });
+    const reported = await prisma.deploymentCheckResult.findFirst({ where: { organizationId, releaseRef: reference.data.commitSha, status: "passed", artifactDigest: { not: null } }, orderBy: { reportedAt: "desc" }, select: { artifactDigest: true } }).catch(() => null);
+    if (!reported?.artifactDigest) return NextResponse.json({ ok: false, error: "artifact_digest_required", commitSha: reference.data.commitSha }, { status: 409 });
+    artifactDigest = reported.artifactDigest;
+    const workflow = await verifyImageWorkflowAtCommit({ owner: parsed.owner, repo: parsed.repo, commitSha: reference.data.commitSha, installationToken: token.token });
+    if (!workflow.ok) return NextResponse.json({ ok: false, error: workflow.error }, { status: workflow.error === "image_workflow_unavailable" ? 503 : 409 });
+  }
 
   if (emergencyBypass) {
     const promotion = await checkLegacyEcsPromotionRequirement(prisma as unknown as DeploymentPolicyRepo, {organizationId,environmentId,owner:parsed.owner,repo:parsed.repo,sourceRefs:[sourceRef]});
@@ -93,7 +106,8 @@ export async function POST(request: NextRequest): Promise<Response> {
         ? { ok: true as const, policyId: null, sourceCommitSha: reference.data.commitSha, pullRequestUrl: null }
         : { ok: false as const, error: reference.error })
     : await evaluateDeploymentPolicy(prisma as unknown as DeploymentPolicyRepo, {
-      requestedCapability: "legacy_ecs_restart",
+      requestedCapability: imageTarget ? "ecs_image_deploy" : "legacy_ecs_restart",
+        ...(artifactDigest ? { artifactDigest } : {}),
         organizationId,
         environmentId,
         owner: parsed.owner,
@@ -117,6 +131,8 @@ export async function POST(request: NextRequest): Promise<Response> {
     data: {
       ready: true,
       databaseChanges,
+      deployMode: imageTarget ? "image" : "restart",
+      ...(artifactDigest ? { artifactDigest } : {}),
       evidence: deploymentEvidence("service_restart"),
       policyId: decision.policyId,
       sourceCommitSha: decision.sourceCommitSha,

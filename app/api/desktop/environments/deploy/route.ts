@@ -18,6 +18,7 @@ import { deploymentEvidence } from "@/lib/releaseops/deploymentEvidence";
  * an owner/admin records an explicit emergency bypass.
  */
 
+import { verifyImageWorkflowAtCommit } from "@/lib/releaseops/imageWorkflowVerification";
 import { NextResponse, type NextRequest } from "next/server";
 import { resolveRequestDesktopSession } from "@/lib/desktop/resolveRequestDesktopSession";
 import { prisma } from "@/lib/db";
@@ -43,6 +44,8 @@ async function gateRefusal(organizationId: string, environmentId: string, reposi
 }
 import { dispatchWorkflow, resolveGitReference } from "@/lib/connectors/github/githubWriteClient";
 import { isDefiniteWorkflowDispatchRejection } from "@/lib/connectors/github/workflowDispatchOutcome";
+import { AWS_ECS_IMAGE_DEPLOY_WORKFLOW_FILENAME } from "@/lib/releaseops/awsEcsImageDeployWorkflowTemplate";
+import { pinnedImage } from "@/lib/releaseops/serviceTargets";
 import { AWS_ECS_DEPLOY_WORKFLOW_FILENAME } from "@/lib/releaseops/awsEcsDeployWorkflowTemplate";
 import { appendAuditEvent, type AuditEventRepo } from "@/lib/releaseops/auditEventResponder";
 import { serializeDeploymentExecution } from "@/lib/releaseops/deploymentExecutionResponder";
@@ -136,10 +139,15 @@ export async function POST(request: NextRequest): Promise<Response> {
     }
   }
 
-  const target = await prisma.deploymentTarget.findUnique({ where: { environmentId } });
-  if (!target || target.organizationId !== organizationId) {
+  // A service target for this repository makes this a build-once image deploy (exact digest);
+  // otherwise the environment's default target restarts its service as before.
+  const serviceTarget = await Promise.resolve().then(() => prisma.serviceDeploymentTarget.findUnique({ where: { environmentId_repositoryFullName: { environmentId, repositoryFullName } } })).catch(() => null);
+  const imageTarget = serviceTarget && serviceTarget.organizationId === organizationId ? serviceTarget : null;
+  const defaultTarget = imageTarget ? null : await prisma.deploymentTarget.findUnique({ where: { environmentId } });
+  if (!imageTarget && (!defaultTarget || defaultTarget.organizationId !== organizationId)) {
     return NextResponse.json({ ok: false, error: "deployment_target_not_configured" }, { status: 409 });
   }
+  const target = (imageTarget ?? defaultTarget)!;
 
   // Say the common cause plainly: without an active GitHub App installation nothing can be dispatched.
   const installation = await prisma.gitHubInstallation.findFirst({ where: { organizationId, status: "active", revokedAt: null, suspendedAt: null }, select: { id: true } }).catch(() => null);
@@ -159,7 +167,23 @@ export async function POST(request: NextRequest): Promise<Response> {
     return NextResponse.json({ ok: false, error: tokenResult.error }, { status: 409 });
   }
 
-  if (promotedFromExecutionId) return NextResponse.json({ ok: false, error: "branch_policy_promotion_artifact_unverified" }, { status: 409 });
+  // Restarts can't prove which bytes run, so only image deploys can promote a verified artifact.
+  if (promotedFromExecutionId && !imageTarget) return NextResponse.json({ ok: false, error: "branch_policy_promotion_artifact_unverified" }, { status: 409 });
+
+  // Image deploys: the digest comes from the build-once check result CI reported for this commit.
+  let artifactDigest: string | null = null;
+  let digestCommit: string | null = null;
+  if (imageTarget) {
+    const reference = await resolveGitReference({ owner: repo.owner, repo: repo.repo, ref: sourceRef, kind: sourceKind, installationToken: tokenResult.token });
+    if (!reference.ok) return NextResponse.json({ ok: false, error: reference.error }, { status: 409 });
+    digestCommit = reference.data.commitSha;
+    const reported = await prisma.deploymentCheckResult.findFirst({ where: { organizationId, releaseRef: digestCommit, status: "passed", artifactDigest: { not: null } }, orderBy: { reportedAt: "desc" }, select: { artifactDigest: true } }).catch(() => null);
+    if (!reported?.artifactDigest) return NextResponse.json({ ok: false, error: "artifact_digest_required", commitSha: digestCommit }, { status: 409 });
+    artifactDigest = reported.artifactDigest;
+    if (!pinnedImage(imageTarget.imageRepository, artifactDigest)) return NextResponse.json({ ok: false, error: "artifact_digest_required", commitSha: digestCommit }, { status: 409 });
+    const workflow = await verifyImageWorkflowAtCommit({ owner: repo.owner, repo: repo.repo, commitSha: digestCommit, installationToken: tokenResult.token });
+    if (!workflow.ok) return NextResponse.json({ ok: false, error: workflow.error }, { status: workflow.error === "image_workflow_unavailable" ? 503 : 409 });
+  }
 
   if (emergencyBypass) {
     const promotion = await checkLegacyEcsPromotionRequirement(prisma as unknown as DeploymentPolicyRepo, {organizationId,environmentId,owner:repo.owner,repo:repo.repo,sourceRefs:[sourceRef]});
@@ -177,7 +201,8 @@ export async function POST(request: NextRequest): Promise<Response> {
         ? { ok: true as const, policyId: null, sourceCommitSha: reference.data.commitSha, pullRequestUrl: null }
         : { ok: false as const, error: reference.error })
     : await evaluateDeploymentPolicy(prisma as unknown as DeploymentPolicyRepo, {
-      requestedCapability: "legacy_ecs_restart",
+      requestedCapability: imageTarget ? "ecs_image_deploy" : "legacy_ecs_restart",
+        ...(artifactDigest ? { artifactDigest } : {}),
         organizationId,
         environmentId,
         owner: repo.owner,
@@ -192,6 +217,8 @@ export async function POST(request: NextRequest): Promise<Response> {
   if (!policy.ok) {
     return NextResponse.json({ ok: false, error: policy.error, policyId: policy.policyId ?? null }, { status: 409 });
   }
+  // The branch can't have moved between finding the digest and checking policy.
+  if (digestCommit && policy.sourceCommitSha !== digestCommit) return NextResponse.json({ ok: false, error: "source_ref_moved" }, { status: 409 });
 
   // Blocking deployment checks for earlier stages must have passed in CI for this exact commit.
   // An audited emergency bypass skips them, as it skips branch policy.
@@ -270,9 +297,16 @@ export async function POST(request: NextRequest): Promise<Response> {
   const dispatchResult = await dispatchWorkflow({
     owner: repo.owner,
     repo: repo.repo,
-    workflowFile: AWS_ECS_DEPLOY_WORKFLOW_FILENAME,
+    workflowFile: imageTarget ? AWS_ECS_IMAGE_DEPLOY_WORKFLOW_FILENAME : AWS_ECS_DEPLOY_WORKFLOW_FILENAME,
     ref: sourceRef,
-    inputs: {
+    inputs: imageTarget && artifactDigest ? {
+      role_arn: imageTarget.roleArn,
+      region: imageTarget.region,
+      cluster: imageTarget.ecsCluster,
+      service: imageTarget.ecsService,
+      container: imageTarget.containerName,
+      image: pinnedImage(imageTarget.imageRepository, artifactDigest) ?? "",
+    } : {
       role_arn: target.roleArn,
       region: target.region,
       cluster: target.ecsCluster,
@@ -305,6 +339,9 @@ export async function POST(request: NextRequest): Promise<Response> {
       });
     }
   } catch { /* the external dispatch happened; report tracking loss honestly */ }
+  if (imageTarget && artifactDigest) {
+    await prisma.deploymentExecution.updateMany({ where: { id: reservation.reservation.id, organizationId }, data: { deployMode: "image", artifactDigest } }).catch(() => undefined);
+  }
   // The approval covered this one deployment.
   if (usableApproval) await markApprovalUsed(usableApproval.id, reservation.reservation.id).catch(() => false);
 

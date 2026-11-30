@@ -47,7 +47,7 @@ import {
 import { normalizeTags, planFanOut } from "../../../lib/releaseops/environmentTags";
 import { evaluateChangeWindow, formToRule, parseChangeWindowRule, ruleToForm, WEEKDAYS, type Weekday } from "../../../lib/releaseops/environmentChangeWindow";
 import { findRollbackTarget, rollbackCommitMatches, type RollbackTarget } from "../../../lib/releaseops/rollbackTarget";
-import { desktopClient, type DatabaseChangeEvidence, type DeploymentExecution, type EnterpriseAiUsageView, type VerifiedDesktopIdentity, type WorkspaceMember } from "../lib/desktopClient";
+import { desktopClient, type DatabaseChangeEvidence, type DeploymentExecution, type ServiceDeploymentTarget, type EnterpriseAiUsageView, type VerifiedDesktopIdentity, type WorkspaceMember } from "../lib/desktopClient";
 import { StatusIconChip } from "../components/StatusBadge";
 import { desktopUpdateState } from "../../../lib/desktop/desktopVersionCompare";
 import { DESKTOP_DISTRIBUTION } from "../lib/distribution";
@@ -1557,6 +1557,72 @@ function NewEnvironmentForm({ onCreated }: { onCreated: () => void }) {
   );
 }
 
+/**
+ * Per-service targets: when a repository has one here, deploying it rolls out the exact image digest
+ * CI reported for the commit (build once, deploy the same bytes everywhere) instead of restarting
+ * the environment's default service.
+ */
+export function ServiceTargetsEditor({ environmentId, repositories, onChanged }: { environmentId: string; repositories: string[]; onChanged: () => void }) {
+  const [targets, setTargets] = useState<ServiceDeploymentTarget[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [form, setForm] = useState({ repositoryFullName: "", roleArn: "", region: "", ecsCluster: "", ecsService: "", containerName: "", imageRepository: "" });
+  const load = useCallback(() => {
+    let live = true;
+    Promise.resolve().then(() => desktopClient.listServiceTargets(environmentId)).then((r) => { if (live) { if (r.ok) setTargets(r.data.targets); else setError(humanError(r.error, "Service targets couldn't be loaded.")); } }, () => { if (live) setError("Service targets couldn't be loaded."); });
+    return () => { live = false; };
+  }, [environmentId]);
+  useEffect(() => load(), [load]);
+  const set = (key: keyof typeof form) => (event: { target: { value: string } }) => setForm((f) => ({ ...f, [key]: event.target.value }));
+  async function save() {
+    setBusy(true); setError(null);
+    try {
+      const r = await desktopClient.saveServiceTarget({ environmentId, ...form });
+      if (!r.ok) { setError(humanError(r.error, "The service target couldn't be saved.")); return; }
+      setForm({ repositoryFullName: "", roleArn: "", region: "", ecsCluster: "", ecsService: "", containerName: "", imageRepository: "" });
+      onChanged(); load();
+    } finally { setBusy(false); }
+  }
+  async function remove(repositoryFullName: string) {
+    setBusy(true); setError(null);
+    try {
+      const r = await desktopClient.removeServiceTarget(environmentId, repositoryFullName);
+      if (!r.ok) { setError(humanError(r.error, "The service target couldn't be removed.")); return; }
+      onChanged(); load();
+    } finally { setBusy(false); }
+  }
+  const input = "w-full rounded-lg border border-white/10 bg-black/25 px-3 py-2 text-xs text-zinc-200 outline-hidden focus:border-white/25";
+  const fields: Array<[keyof typeof form, string, string]> = [["roleArn", "Role ARN", "arn:aws:iam::123456789012:role/v19-deploy"], ["region", "Region", "us-east-1"], ["ecsCluster", "Cluster", "prod"], ["ecsService", "Service", "checkout"], ["containerName", "Container", "app"], ["imageRepository", "Image repository", "123456789012.dkr.ecr.us-east-1.amazonaws.com/checkout"]];
+  return (
+    <section aria-labelledby={`service-targets-${environmentId}`} className="mt-2 space-y-2 border-t border-white/4 pt-3">
+      <h4 id={`service-targets-${environmentId}`} className="text-[12px] font-medium text-zinc-200">Service targets (image deploys)</h4>
+      <p className="text-[11px] text-zinc-500">Give a repository its own ECS service here and V19 deploys the exact image digest your CI reported for the commit, using .github/workflows/v19-deploy-aws-ecs-image.yml (it must match V19&apos;s template exactly). Promotion then requires the same digest to have succeeded in the earlier environment. Repositories without a service target keep using the restart target above.</p>
+      {targets && targets.length > 0 && (
+        <ul className="divide-y divide-white/5 rounded-lg border border-white/8">
+          {targets.map((t) => (
+            <li key={t.id} className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 text-[12px] text-zinc-300">
+              <span className="min-w-0 break-all"><span className="text-zinc-100">{t.repositoryFullName}</span> → {t.ecsCluster}/{t.ecsService} · container {t.containerName} · {t.imageRepository} ({t.region})</span>
+              <button type="button" disabled={busy} onClick={() => void remove(t.repositoryFullName)} className="rounded-md border border-white/10 px-2 py-1 text-[11px] text-zinc-300 hover:bg-white/6 disabled:opacity-50">Remove</button>
+            </li>
+          ))}
+        </ul>
+      )}
+      {targets && targets.length === 0 && <p className="text-[12px] text-zinc-500">No service targets. Every repository restarts the default target.</p>}
+      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+        <label className="block"><span className="mb-1 block text-[11px] text-zinc-500">Repository</span>
+          <input list={`service-target-repos-${environmentId}`} value={form.repositoryFullName} onChange={set("repositoryFullName")} placeholder="owner/repo" className={input} />
+          <datalist id={`service-target-repos-${environmentId}`}>{repositories.map((r) => <option key={r} value={r} />)}</datalist>
+        </label>
+        {fields.map(([key, label, placeholder]) => (
+          <label key={key} className="block"><span className="mb-1 block text-[11px] text-zinc-500">{label}</span><input value={form[key]} onChange={set(key)} placeholder={placeholder} className={input} /></label>
+        ))}
+      </div>
+      <button type="button" disabled={busy || Object.values(form).some((v) => !v.trim())} onClick={() => void save()} className="rounded-lg border border-white/10 bg-white/4 px-3 py-2 text-xs text-zinc-200 hover:bg-white/8 disabled:opacity-50">{busy ? "Saving…" : "Save service target"}</button>
+      {error && <p role="alert" className="text-[12px] text-rose-300">{error}</p>}
+    </section>
+  );
+}
+
 function DeploymentTargetPanel({ environment, environments, identity }: { environment: EnvironmentListItem; environments: EnvironmentListItem[]; identity: VerifiedDesktopIdentity }) {
   const environmentId = environment.id;
   const [roleArn, setRoleArn] = useState("");
@@ -1585,7 +1651,7 @@ function DeploymentTargetPanel({ environment, environments, identity }: { enviro
   const [rollbackPrepared, setRollbackPrepared] = useState(false);
   const [checkingReadiness, setCheckingReadiness] = useState(false);
   const [readinessError, setReadinessError] = useState<string | null>(null);
-  const [readiness, setReadiness] = useState<{ policyId: string | null; sourceCommitSha: string; pullRequestUrl: string | null; governanceMode: "policy_enforced" | "emergency_bypass"; databaseChanges?: DatabaseChangeEvidence } | null>(null);
+  const [readiness, setReadiness] = useState<{ policyId: string | null; sourceCommitSha: string; pullRequestUrl: string | null; governanceMode: "policy_enforced" | "emergency_bypass"; databaseChanges?: DatabaseChangeEvidence; deployMode?: "image" | "restart"; artifactDigest?: string } | null>(null);
   const [deploying, setDeploying] = useState(false);
   /** A deployment held until the change window opens. Lives only while the app is open; every gate is checked again when it is sent. */
   const [scheduledDeploy, setScheduledDeploy] = useState<{ at: string; form: string } | null>(null);
@@ -1840,6 +1906,8 @@ function DeploymentTargetPanel({ environment, environments, identity }: { enviro
       </div>
       {saveError && <p role="alert" className="text-[12px] text-rose-300">{saveError}</p>}
 
+      <ServiceTargetsEditor environmentId={environmentId} repositories={deployRepositories.map((r) => r.displayName)} onChanged={() => setReadiness(null)} />
+
       <div className="mt-2 border-t border-white/4 pt-3">
         <p className="mb-2 text-[11px] text-zinc-500">
           Add .github/workflows/axiom-deploy-aws-ecs.yml to the target repo once (see the Git &amp; PRs section to commit it via a pull request), then dispatch that workflow here. The bundled four-input template requests an ECS service restart; it does not release a new source artifact. Installed custom workflow behavior remains unverified.
@@ -1900,6 +1968,7 @@ function DeploymentTargetPanel({ environment, environments, identity }: { enviro
           <div className="mt-2 rounded-lg border border-emerald-500/20 bg-emerald-500/6 px-3 py-2 text-[12px] text-emerald-200">
             Workflow policy check passed for source <span className="font-mono">{readiness.sourceCommitSha.slice(0, 12)}</span>
             {readiness.governanceMode === "emergency_bypass" ? " · emergency admin bypass will be audited" : readiness.policyId ? " · configured branch policy satisfied" : " · development target verified"}
+            {readiness.deployMode === "image" && readiness.artifactDigest && <> · deploys image <span className="font-mono">{readiness.artifactDigest.slice(0, 19)}…</span> built for this commit</>}
             {readiness.pullRequestUrl && <> · <button data-help-id="settings.workspace.deploy-verified-pr-link" type="button" onClick={() => void open(readiness.pullRequestUrl!)} className="underline underline-offset-2">verified pull request</button></>}
           </div>
         )}
