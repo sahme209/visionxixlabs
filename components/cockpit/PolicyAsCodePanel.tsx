@@ -1,11 +1,14 @@
 "use client";
+import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import type { PolicyDiff } from "@/lib/releaseops/policyAsCode";
 import type { PolicyBacktest } from "@/lib/releaseops/policyBacktest";
 type DiffWithBacktest = PolicyDiff & { backtest?: PolicyBacktest | null };
 
 /** Export policy rules for Git, preview a proposed file, and request it as a change that a different admin must approve. */
-export function PolicyAsCodePanel() {
+/** ownersAndAdmins: accepted owners and admins; a request needs one besides the requester. */
+export function PolicyAsCodePanel({ ownersAndAdmins }: { ownersAndAdmins?: number } = {}) {
+  const noReviewer = ownersAndAdmins !== undefined && ownersAndAdmins < 2;
   const [text, setText] = useState("");
   const [state, setState] = useState<{ kind: "idle" | "busy" } | { kind: "diff"; diff: DiffWithBacktest } | { kind: "error"; messages: string[] }>({ kind: "idle" });
   const [requestState, setRequestState] = useState<{ kind: "idle" | "busy" | "sent" } | { kind: "error"; message: string }>({ kind: "idle" });
@@ -59,8 +62,9 @@ export function PolicyAsCodePanel() {
               {d.backtest.rulesWithoutHistory.length > 0 && <p className="mt-1 text-zinc-400">New rules have no history yet, so their effect is unknown: {d.backtest.rulesWithoutHistory.join(", ")}.</p>}
             </div>}
           <p className="text-xs text-zinc-400">This is a preview. To apply it, request the change; a different owner or admin must approve it.</p>
+          {noReviewer && <p role="note" className="rounded-lg border border-amber-400/30 bg-amber-400/5 p-3 text-xs leading-5 text-amber-200">You are the only owner or admin, so nobody can approve this request yet. <Link href="/control/members#invite-heading" className="underline underline-offset-2">Invite a second admin</Link> first.</p>}
           <div className="flex flex-wrap items-center gap-3">
-            <button type="button" disabled={requestState.kind === "busy" || requestState.kind === "sent"} onClick={() => void requestChange()} className="inline-flex min-h-9 items-center rounded-lg border border-white/12 px-3 text-sm text-zinc-200 disabled:opacity-50">{requestState.kind === "busy" ? "Requesting…" : requestState.kind === "sent" ? "Change requested" : "Request this change"}</button>
+            <button type="button" disabled={noReviewer || requestState.kind === "busy" || requestState.kind === "sent"} onClick={() => void requestChange()} className="inline-flex min-h-9 items-center rounded-lg border border-white/12 px-3 text-sm text-zinc-200 disabled:opacity-50">{requestState.kind === "busy" ? "Requesting…" : requestState.kind === "sent" ? "Change requested" : "Request this change"}</button>
             {requestState.kind === "error" && <span className="text-xs text-amber-300">{requestState.message}</span>}
           </div>
         </div>}

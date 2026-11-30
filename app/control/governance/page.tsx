@@ -1,5 +1,6 @@
 import { restartWorkflowSourceFromArgs } from "@/lib/tauri/agentRestartWorkflowSource";
 import { StatusDot } from "@/components/cockpit/StatusDot";
+import { EnvironmentApprovalSelect } from "@/components/cockpit/EnvironmentApprovalSelect";
 import { githubPullRequestReviewFromArgs } from "@/lib/tauri/agentGithubPullRequestReview";
 import { githubBranchReviewFromArgs } from "@/lib/tauri/agentGithubBranchReview";
 import { redirect } from "next/navigation";
@@ -28,6 +29,12 @@ export default async function GovernancePage() {
   // Read-only lifecycle view; a read failure hides the section instead of blocking Governance.
   const branchPolicies = await (async () => prisma.branchEnvironmentPolicy.findMany({ where: { organizationId }, take: 500, select: { repositoryId: true, environmentId: true, branchPattern: true, requirePromotionFromEnvironmentId: true, enabled: true, repository: { select: { remoteOwner: true, remoteName: true } } } }))().catch(() => null);
   const lifecycles = branchPolicies ? buildLifecycles(environments.map((e) => ({ id: e.id, name: e.name, tier: e.tier })), branchPolicies.map((p) => ({ repositoryId: p.repositoryId, repositoryName: `${p.repository.remoteOwner}/${p.repository.remoteName}`, environmentId: p.environmentId, branchPattern: p.branchPattern, requirePromotionFromEnvironmentId: p.requirePromotionFromEnvironmentId, enabled: p.enabled }))) : null;
+  // A read failure shows every environment as having no rule rather than blocking the page.
+  const policyLevels = await Promise.resolve().then(() => prisma.axiomApprovalPolicy.findMany({ where: { organizationId, id: { in: environments.flatMap((e) => (e.approvalPolicyId ? [e.approvalPolicyId] : [])) } }, select: { id: true, requiredApprovals: true, enabled: true } })).catch(() => [] as Array<{ id: string; requiredApprovals: number; enabled: boolean }>);
+  const approvalLevel = (policyId: string | null) => { const p = policyId ? policyLevels.find((x) => x.id === policyId) : undefined; return p?.enabled ? p.requiredApprovals : 0; };
+  const isOwner = context.roles.includes("owner");
+  const canManage = isOwner || context.roles.includes("admin");
+  const ownersAndAdmins = members.filter((m) => m.role === "owner" || m.role === "admin").reduce((sum, m) => sum + m._count._all, 0);
   const envName = (id: string) => environments.find((e) => e.id === id)?.name ?? "an unknown environment";
   const canDecide = canDecideApprovals({ email: context.email, roles: context.roles });
   const reviewTime = new Date();
@@ -115,9 +122,10 @@ export default async function GovernancePage() {
       </section>
 
       <section className="border-t border-white/8 py-7">
-        <h2 className="text-base font-medium">Environment policy posture</h2>
+        <h2 className="text-base font-medium">Environment approvals</h2>
+        <p className="mt-2 max-w-2xl text-xs leading-5 text-zinc-400">How many owners or admins, other than the person who asked, must approve a release before it deploys. Owners and admins can add or raise a rule; only owners can lower or remove one. Every change is in the audit log.</p>
         {environments.length === 0 ? <p className="mt-3 text-sm text-zinc-500">No environments are configured. Add them in the desktop app under Settings → Environments; their policy posture appears here once they exist.</p> : (
-          <div className="mt-4 divide-y divide-white/[0.07] border-y border-white/[0.07]">{environments.map((environment) => <div key={environment.id} className="flex items-center justify-between gap-4 py-4"><div><p className="text-sm">{environment.name}</p><p className="mt-1 font-mono text-[11px] text-zinc-500">{environment.slug}</p></div><div className="flex flex-col items-end gap-1"><span className="rounded-full bg-white/5 px-2 py-0.5 text-[11px] text-zinc-300">{environment.tier}</span><StatusDot tone={environment.approvalPolicyId ? "success" : environment.tier === "prod" ? "attention" : "idle"} label={environment.approvalPolicyId ? "Approval policy assigned" : "No approval policy assigned"} /></div></div>)}</div>
+          <div className="mt-4 divide-y divide-white/[0.07] border-y border-white/[0.07]">{environments.map((environment) => <div key={environment.id} className="flex items-center justify-between gap-4 py-4"><div><p className="text-sm">{environment.name}</p><p className="mt-1 font-mono text-[11px] text-zinc-500">{environment.slug}</p></div><div className="flex flex-col items-end gap-1"><span className="rounded-full bg-white/5 px-2 py-0.5 text-[11px] text-zinc-300">{environment.tier}</span><EnvironmentApprovalSelect environmentId={environment.id} environmentName={environment.name} level={approvalLevel(environment.approvalPolicyId)} canEdit={canManage} isOwner={isOwner} ownersAndAdmins={ownersAndAdmins} />{environment.tier === "prod" && !approvalLevel(environment.approvalPolicyId) && <StatusDot tone="attention" label="Production without an approval rule" />}</div></div>)}</div>
         )}
       </section>
       <section aria-labelledby="lifecycles-heading" className="border-t border-white/8 py-7">
@@ -135,7 +143,7 @@ export default async function GovernancePage() {
             </li>))}</ul>}
       </section>
 
-      <PolicyAsCodePanel />
+      <PolicyAsCodePanel ownersAndAdmins={ownersAndAdmins} />
     </div>
   );
 }

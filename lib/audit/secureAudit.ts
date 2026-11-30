@@ -89,6 +89,7 @@ export type AuditAction =
   | "billing.credit_invoice_issued"
   // Harness / Octopus importer.
   | "environment.imported"
+  | "environment.approvals_changed"
   | "billing.credit_pool_exhausted"
   | "billing.summary_rebuilt"
   // Entitlements — Phase 384.

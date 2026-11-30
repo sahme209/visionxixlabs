@@ -8,7 +8,7 @@ const LABEL: Record<Source, string> = { harness: "Harness", octopus: "Octopus De
 interface Env { slug: string; name: string; tier: string; requiresApproval: boolean }
 interface Step { name: string; sourceType: string; v19: string; environments: string[] }
 interface Plan { source: Source; name: string; environments: Env[]; steps: Step[]; unsupported: string[] }
-interface Applied { plan: Plan; created: string[]; existing: string[]; failed: string[]; graceUntil: string | null }
+interface Applied { plan: Plan; created: string[]; existing: string[]; failed: string[]; approvalsSet: string[]; graceUntil: string | null }
 
 const HELP: Record<Source, string> = {
   jenkins: "Paste a declarative Jenkinsfile. Stages named like \"Deploy to staging\" become V19 environments, and input steps mark approvals. V19 reads the file; it never runs it.",
@@ -71,9 +71,11 @@ export function ImportPanel() {
         <p role="status" className="rounded-lg border border-white/8 p-4 text-xs leading-5 text-zinc-200">
           Imported {applied.plan.name}. Created {applied.created.length}, already existed {applied.existing.length}{applied.failed.length ? `, could not create ${applied.failed.join(", ")}` : ""}.
           {applied.graceUntil ? ` Production services are free until ${applied.graceUntil.slice(0, 10)}.` : ""}
-          {applied.plan.environments.some((e) => e.requiresApproval) && (
-            <> Approvals are not copied over: add an approval policy for {applied.plan.environments.filter((e) => e.requiresApproval).map((e) => e.name).join(", ")} under <Link href="/control/governance" className="underline underline-offset-2">Governance</Link>.</>
-          )}
+          {applied.approvalsSet.length > 0 && ` ${applied.approvalsSet.join(", ")} now ${applied.approvalsSet.length === 1 ? "needs" : "need"} 1 approval before a release, as in your source.`}
+          {(() => {
+            const missing = applied.plan.environments.filter((e) => e.requiresApproval && !applied.approvalsSet.includes(e.slug)).map((e) => e.name);
+            return missing.length > 0 && <> Check the approval rules for {missing.join(", ")} under <Link href="/control/governance" className="underline underline-offset-2">Governance</Link>; existing environments keep their rules.</>;
+          })()}
         </p>
       )}
       {plan && (
