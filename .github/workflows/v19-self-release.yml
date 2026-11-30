@@ -88,7 +88,7 @@ jobs:
         id: deploy
         run: |
           set -euo pipefail
-          url=$(npx --yes "$VERCEL_CLI" deploy --yes --archive=tgz --token "$VERCEL_TOKEN" | tail -1)
+          url=$(npx --yes "$VERCEL_CLI" deploy --yes --archive=tgz --token "$VERCEL_TOKEN" --scope "$VERCEL_ORG_ID" | tail -1)
           echo "url=$url" >> "$GITHUB_OUTPUT"
       - name: Health check
         run: bash scripts/v19-self-release/health.sh "${{ steps.deploy.outputs.url }}" development
@@ -112,7 +112,7 @@ jobs:
         id: deploy
         run: |
           set -euo pipefail
-          url=$(npx --yes "$VERCEL_CLI" deploy --prod --skip-domain --yes --archive=tgz --token "$VERCEL_TOKEN" | tail -1)
+          url=$(npx --yes "$VERCEL_CLI" deploy --prod --skip-domain --yes --archive=tgz --token "$VERCEL_TOKEN" --scope "$VERCEL_ORG_ID" | tail -1)
           echo "url=$url" >> "$GITHUB_OUTPUT"
       - name: Health check
         run: bash scripts/v19-self-release/health.sh "${{ steps.deploy.outputs.url }}" staging
@@ -134,14 +134,14 @@ jobs:
         id: previous
         run: |
           set -euo pipefail
-          prev=$(npx --yes "$VERCEL_CLI" ls visionxixlabs --prod --token "$VERCEL_TOKEN" 2>/dev/null | grep -m1 -oE 'https://[a-z0-9-]+\.vercel\.app' || true)
+          prev=$(npx --yes "$VERCEL_CLI" ls visionxixlabs --prod --token "$VERCEL_TOKEN" --scope "$VERCEL_ORG_ID" 2>/dev/null | grep -m1 -oE 'https://[a-z0-9-]+\.vercel\.app' || true)
           echo "url=$prev" >> "$GITHUB_OUTPUT"
       - name: Promote the staged build
-        run: npx --yes "$VERCEL_CLI" promote "${{ needs.staging.outputs.url }}" --yes --token "$VERCEL_TOKEN"
+        run: npx --yes "$VERCEL_CLI" promote "${{ needs.staging.outputs.url }}" --yes --token "$VERCEL_TOKEN" --scope "$VERCEL_ORG_ID"
       - name: Health check the live site
         run: bash scripts/v19-self-release/health.sh "https://visionxixlabs.com" production
       - name: Roll back to the previous deployment
         if: failure() && steps.previous.outputs.url != ''
         run: |
-          npx --yes "$VERCEL_CLI" promote "${{ steps.previous.outputs.url }}" --yes --token "$VERCEL_TOKEN"
+          npx --yes "$VERCEL_CLI" promote "${{ steps.previous.outputs.url }}" --yes --token "$VERCEL_TOKEN" --scope "$VERCEL_ORG_ID"
           bash scripts/v19-self-release/report.sh rollback recover passed production
