@@ -181,6 +181,14 @@ export async function POST(request: NextRequest): Promise<Response> {
 
   // Restarts can't prove which bytes run, so only image deploys can promote a verified artifact.
   if (promotedFromExecutionId && !imageTarget && !workflowTarget) return NextResponse.json({ ok: false, error: "branch_policy_promotion_artifact_unverified" }, { status: 409 });
+  // Promoting means "the same release that succeeded there": never from a failed or unrelated deployment.
+  if (promotedFromExecutionId) {
+    const source = await Promise.resolve().then(() => prisma.deploymentExecution.findFirst({ where: { id: promotedFromExecutionId, organizationId: String(session.organizationId) }, select: { status: true, conclusion: true, repositoryFullName: true } })).catch(() => undefined);
+    if (source === undefined) return NextResponse.json({ ok: false, error: "deployments_unavailable" }, { status: 503 });
+    if (!source) return NextResponse.json({ ok: false, error: "branch_policy_promotion_execution_not_found" }, { status: 409 });
+    if (source.status !== "completed" || source.conclusion !== "success") return NextResponse.json({ ok: false, error: "branch_policy_promotion_not_successful" }, { status: 409 });
+    if (source.repositoryFullName.toLowerCase() !== repositoryFullName.toLowerCase()) return NextResponse.json({ ok: false, error: "branch_policy_promotion_execution_not_found" }, { status: 409 });
+  }
 
   // Image deploys: the digest comes from the build-once check result CI reported for this commit.
   let artifactDigest: string | null = null;
