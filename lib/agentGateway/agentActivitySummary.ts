@@ -13,7 +13,8 @@ export function summarizeAgentActivity(rows: readonly AgentActivityRow[]): Agent
   const order: ReviewLane[] = ["auto", "quick", "careful", "two_person", "refused"];
   return {
     total: rows.length,
-    approved: rows.filter((r) => r.status === "approved" || r.status === "completed").length,
+    // "failed" is an approved request whose action then failed: it was still approved.
+    approved: rows.filter((r) => r.status === "approved" || r.status === "completed" || r.status === "failed").length,
     rejected: rows.filter((r) => r.status === "rejected").length,
     pending: rows.filter((r) => r.status === "pending").length,
     byLane: order.filter((l) => lanes.has(l)).map((l) => ({ lane: l, label: LANE_LABEL[l], count: lanes.get(l)! })),

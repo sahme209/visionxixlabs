@@ -54,6 +54,9 @@ export async function POST(request: NextRequest) {
     if (record.deviceFingerprint !== deviceFingerprint) {
       return NextResponse.json({ error: "This pairing request belongs to another device." }, { status: 403 });
     }
+    if (record.status === "denied") {
+      return NextResponse.json({ error: "This sign-in was declined in the browser. Start again if it was you.", status: "denied" }, { status: 410 });
+    }
     if (record.expiresAt.getTime() <= Date.now()) {
       return NextResponse.json({ error: "Pairing request expired. Start again from the desktop app." }, { status: 410 });
     }

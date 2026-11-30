@@ -1,0 +1,48 @@
+import type { Metadata } from "next";
+import { Callout, DocFooterNav, DocHeader, DocSection } from "@/components/docs/DocPrimitives";
+import { WEBHOOK_EVENT_KINDS } from "@/lib/webhooks/webhookEventKinds";
+import { MAX_ATTEMPTS } from "@/lib/webhooks/computeWebhookRetry";
+
+export const metadata: Metadata = {
+ title: "Webhooks — V19 Documentation",
+ description: "Receive signed V19 events, verify their signature, and understand retries and address rules.",
+ alternates: { canonical: "/docs/webhooks" },
+};
+
+const VERIFY = `import { createHmac, timingSafeEqual } from "node:crypto";
+
+// rawBody: the exact request body bytes, before JSON parsing.
+export function verifyV19Webhook(rawBody: string, headers: Headers, secret: string): boolean {
+  const timestamp = headers.get("x-vxl-timestamp") ?? "";
+  const signature = headers.get("x-vxl-signature") ?? "";
+  // Refuse old deliveries so a captured request can't be replayed later.
+  if (!/^\\d+$/.test(timestamp) || Math.abs(Date.now() / 1000 - Number(timestamp)) > 300) return false;
+  const expected = createHmac("sha256", secret).update(\`\${timestamp}.\${rawBody}\`).digest();
+  const given = Buffer.from(signature, "hex");
+  return given.length === expected.length && timingSafeEqual(given, expected);
+}`;
+
+export default function WebhooksDocsPage() {
+ return <>
+  <DocHeader kicker="Workspace · Integrations" title="Receive signed events."
+   summary="Owners and admins add endpoints on Control → Webhooks. V19 posts a JSON event for each subscribed kind, signs it with the endpoint's secret, and retries failures." />
+  <DocSection id="events" kicker="01" title="Events">
+   <p>Subscribe an endpoint to the events it needs, or to all of them:</p>
+   <ul className="list-disc space-y-1 pl-5 text-zinc-400">{WEBHOOK_EVENT_KINDS.map((k) => <li key={k}><code>{k}</code></li>)}</ul>
+   <p>Choose <strong>Send test</strong> to deliver a <code>webhook.ping</code> event and see the response under recent deliveries.</p>
+  </DocSection>
+  <DocSection id="verify" kicker="02" title="Verify every delivery">
+   <p>Each request carries these headers: <code>X-VXL-Event-Id</code> (unique per event; use it to ignore duplicates), <code>X-VXL-Event-Type</code>, <code>X-VXL-Timestamp</code> (Unix seconds), <code>X-VXL-Attempt</code> and <code>X-VXL-Signature</code>.</p>
+   <p>The signature is the hex HMAC-SHA256, keyed with the endpoint&apos;s signing secret, of the timestamp, a full stop and the raw body: <code>{"{timestamp}.{body}"}</code>. Compute it over the exact bytes you received, compare in constant time, and refuse timestamps more than five minutes old.</p>
+   <pre tabIndex={0} className="overflow-x-auto rounded-lg border border-white/10 bg-black/30 px-4 py-3 text-xs leading-relaxed"><code>{VERIFY}</code></pre>
+   <Callout variant="info" title="The secret is shown once">The signing secret appears only when you create the endpoint. If you lose it, create a new endpoint and remove the old one.</Callout>
+  </DocSection>
+  <DocSection id="retries" kicker="03" title="Retries">
+   <p>Answer with any 2xx status within 10 seconds to acknowledge. V19 retries a delivery that times out, can&apos;t connect, or gets a 5xx, 408 or 429 response, up to {MAX_ATTEMPTS} attempts in total, waiting about 30 seconds, 1 minute, 5 minutes, 30 minutes, 1 hour, 6 hours and 12 hours between them. Other 3xx and 4xx responses are final. V19 never follows redirects, so point the endpoint at its final address.</p>
+  </DocSection>
+  <DocSection id="addresses" kicker="04" title="Which addresses are accepted">
+   <p>Endpoints must use HTTPS on port 443, or a port above 1023, and must not contain a user name or password. V19 refuses loopback, private, link-local and other internal addresses, including IPv6 and IPv4-mapped forms, and checks where a host name points before every delivery, so a public name that resolves to an internal address is refused too.</p>
+  </DocSection>
+  <DocFooterNav prev={{href:"/docs/api-keys",label:"API keys"}} next={{href:"/docs/troubleshooting",label:"Troubleshooting"}} />
+ </>;
+}

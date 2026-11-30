@@ -13,7 +13,7 @@ export function PairDesktopClient({ challenge, deviceLabel, accountEmail, childr
 }) {
   const [state, setState] = useState<"idle" | "loading" | "switching" | "done" | "unavailable" | "signed_out">("idle");
   const [error, setError] = useState("");
-  const action = useRef<"approve" | "switch" | null>(null);
+  const action = useRef<"approve" | "switch" | "decline" | null>(null);
   const recovery = useRef<HTMLParagraphElement>(null);
   const callback = verificationDesktopCallback(`/desktop/connect?challenge=${encodeURIComponent(challenge)}&intent=sign_in`, challenge);
 
@@ -56,7 +56,17 @@ export function PairDesktopClient({ challenge, deviceLabel, accountEmail, childr
     }
   }
 
-  async function useAnotherAccount() {
+  /** Ends the request so the desktop app stops waiting; nothing is signed in. */
+  async function decline() {
+    if (action.current !== null) return;
+    action.current = "decline";
+    try {
+      await fetch("/api/desktop/pair/deny", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ challenge }) });
+    } catch { /* the request still expires on its own */ }
+    window.location.assign("/");
+  }
+
+    async function useAnotherAccount() {
     if (action.current !== null) return;
     if (!callback) {
       setError("This pairing request cannot be resumed. Return to V19 and choose Log in again.");
@@ -121,7 +131,7 @@ export function PairDesktopClient({ challenge, deviceLabel, accountEmail, childr
         </div>
         {error && <p role="alert" className="rounded-lg border border-red-500/20 bg-red-500/10 p-3 text-sm text-red-200">{error}</p>}
         <div className="grid grid-cols-2 gap-3">
-          <Link href="/" className="inline-flex items-center justify-center rounded-full border border-white/10 bg-white/4 px-5 py-3 text-sm font-semibold text-zinc-300 hover:bg-white/8">Cancel</Link>
+          <button type="button" onClick={() => void decline()} className="inline-flex items-center justify-center rounded-full border border-white/10 bg-white/4 px-5 py-3 text-sm font-semibold text-zinc-300 hover:bg-white/8">Decline</button>
           <button
             type="button"
             onClick={approve}

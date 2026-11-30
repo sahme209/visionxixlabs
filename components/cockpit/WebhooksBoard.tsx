@@ -10,6 +10,8 @@ const ERRORS: Record<string, string> = {
   url_wrong_protocol: "Use an https:// address.",
   url_localhost_blocked: "Use a public address; localhost is refused.",
   url_private_ip_blocked: "Use a public address; private and internal addresses are refused.",
+  url_credentials_in_url: "Remove the user name and password from the address; V19 signs every delivery instead.",
+  url_port_not_allowed: "Use port 443, 80 or a port above 1023.",
   url_url_unparseable: "Enter a valid https:// address.",
   no_valid_events: "Choose at least one event.",
   webhook_limit_reached: "This workspace already has 20 webhooks.",
@@ -100,7 +102,7 @@ export function WebhooksBoard() {
             {data.canEdit && <button type="button" disabled={busy} onClick={() => void sendTest(e.id, e.name)} aria-label={`Send test delivery to ${e.name}`} className="text-xs text-zinc-300 underline underline-offset-2">Send test</button>}
             {data.canEdit && <button type="button" disabled={busy} onClick={() => void revoke(e.id)} aria-label={`Revoke webhook ${e.name}`} className="text-xs text-zinc-300 underline underline-offset-2">Revoke</button>}
           </li>))}</ul>)}
-      {created && <div role="status" className="rounded-xl border border-amber-400/30 bg-amber-400/5 p-4 text-sm"><p className="text-amber-200">Signing secret for {created.name}. Copy it into your receiver now; it will not be shown again.</p><p className="mt-2 break-all font-mono text-xs text-zinc-100">{created.secret}</p><p className="mt-2 text-xs text-zinc-400">Verify the signature header on every delivery with this secret. See the webhooks section of the SDK README.</p></div>}
+      {created && <div role="status" className="rounded-xl border border-amber-400/30 bg-amber-400/5 p-4 text-sm"><p className="text-amber-200">Signing secret for {created.name}. Copy it into your receiver now; it will not be shown again.</p><p className="mt-2 break-all font-mono text-xs text-zinc-100">{created.secret}</p><p className="mt-2 text-xs text-zinc-400">Verify the signature header on every delivery with this secret. See <a href="/docs/webhooks#verify" className="underline underline-offset-2">how to verify a delivery</a>.</p></div>}
       {data.canEdit ? (
         <form className="rounded-xl border border-white/8 bg-[#111111] p-5" onSubmit={(e) => { e.preventDefault(); void create(); }}>
           <h2 className="text-base font-medium">Add a webhook</h2>

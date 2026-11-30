@@ -56,7 +56,8 @@ export type WebhookEventKind =
   // A test delivery an admin sends from the Webhooks page; sent once, never retried
   | "webhook.ping";
 
-const ALL_KINDS: ReadonlySet<string> = new Set<WebhookEventKind>([
+/** Every event kind, in publication order. */
+export const WEBHOOK_EVENT_KINDS: ReadonlyArray<WebhookEventKind> = [
   "release_gate.passed",
   "release_gate.blocked",
   "eval.regression_detected",
@@ -86,7 +87,8 @@ const ALL_KINDS: ReadonlySet<string> = new Set<WebhookEventKind>([
   "deployment.freeze_started",
   "deployment.freeze_ended",
   "webhook.ping",
-]);
+];
+const ALL_KINDS: ReadonlySet<string> = new Set<WebhookEventKind>(WEBHOOK_EVENT_KINDS);
 
 /** True when `s` is a recognized event kind. */
 export function isWebhookEventKind(s: string): s is WebhookEventKind {

@@ -63,8 +63,8 @@ export function ActivityRail({ live, signals, doc, suggestionsCount, onOpenSugge
   const [filter, setFilter] = useState<"all" | "problems">("all");
   const num = (k: SignalKey) => (typeof signals[k] === "number" ? (signals[k] as number) : 0);
   const needs: NeedItem[] = [];
-  if (num("incidents_open")) needs.push({ key: "inc", text: `${num("incidents_open")} open incident${num("incidents_open") === 1 ? "" : "s"} across workspaces`, tone: "failure", href: "/control/releases", action: "Open releases" });
-  if (num("deployments_failed_7d")) needs.push({ key: "dep", text: `${num("deployments_failed_7d")} failed deployment${num("deployments_failed_7d") === 1 ? "" : "s"} this week`, tone: "failure", href: "/control/releases", action: "Open releases" });
+  if (num("incidents_open")) needs.push({ key: "inc", text: `${num("incidents_open")} open incident${num("incidents_open") === 1 ? "" : "s"} across workspaces`, tone: "failure", href: "/control/insights", action: "Open releases" });
+  if (num("deployments_failed_7d")) needs.push({ key: "dep", text: `${num("deployments_failed_7d")} failed deployment${num("deployments_failed_7d") === 1 ? "" : "s"} this week`, tone: "failure", href: "/control/insights", action: "Open releases" });
   if (num("agent_requests_pending")) needs.push({ key: "agent", text: `${num("agent_requests_pending")} agent request${num("agent_requests_pending") === 1 ? " is" : "s are"} waiting for approval`, tone: "attention", href: "/control/agent-gateway", action: "Review requests" });
   if (num("freezes_active")) needs.push({ key: "frz", text: `${num("freezes_active")} environment${num("freezes_active") === 1 ? " is" : "s are"} frozen`, tone: "attention", href: "/control", action: "Open overview" });
   if (num("webhook_failures_7d")) needs.push({ key: "wh", text: `${num("webhook_failures_7d")} webhook deliver${num("webhook_failures_7d") === 1 ? "y" : "ies"} given up this week`, tone: "attention", href: "/control/webhooks", action: "Open webhooks" });

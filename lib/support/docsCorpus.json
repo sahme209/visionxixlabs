@@ -1283,6 +1283,34 @@
    "sourceSha256": "d57a71256cc74caf79df45528170a3100ad1135271a022c93b5b359fa3e598a8"
   },
   {
+   "href": "/docs/webhooks#events",
+   "title": "Events",
+   "text": "Subscribe an endpoint to the events it needs, or to all of them: {WEBHOOK_EVENT_KINDS.map((k) => )} Choose Send test to deliver a webhook.ping event and see the response under recent deliveries.",
+   "source": "app/docs/webhooks/page.tsx",
+   "sourceSha256": "3b130bd4f270912d691a7688e0ea4afa8db15c8121166cc5ab49432c6226a9f1"
+  },
+  {
+   "href": "/docs/webhooks#verify",
+   "title": "Verify every delivery",
+   "text": "Each request carries these headers: X-VXL-Event-Id (unique per event; use it to ignore duplicates), X-VXL-Event-Type , X-VXL-Timestamp (Unix seconds), X-VXL-Attempt and X-VXL-Signature . The signature is the hex HMAC-SHA256, keyed with the endpoint's signing secret, of the timestamp, a full stop and the raw body: {\" . \"} . Compute it over the exact bytes you received, compare in constant time, and refuse timestamps more than five minutes old. The signing secret appears only when you create the endpoint. If you lose it, create a new endpoint and remove the old one.",
+   "source": "app/docs/webhooks/page.tsx",
+   "sourceSha256": "3b130bd4f270912d691a7688e0ea4afa8db15c8121166cc5ab49432c6226a9f1"
+  },
+  {
+   "href": "/docs/webhooks#retries",
+   "title": "Retries",
+   "text": "Answer with any 2xx status within 10 seconds to acknowledge. V19 retries a delivery that times out, can't connect, or gets a 5xx, 408 or 429 response, up to attempts in total, waiting about 30 seconds, 1 minute, 5 minutes, 30 minutes, 1 hour, 6 hours and 12 hours between them. Other 3xx and 4xx responses are final. V19 never follows redirects, so point the endpoint at its final address.",
+   "source": "app/docs/webhooks/page.tsx",
+   "sourceSha256": "3b130bd4f270912d691a7688e0ea4afa8db15c8121166cc5ab49432c6226a9f1"
+  },
+  {
+   "href": "/docs/webhooks#addresses",
+   "title": "Which addresses are accepted",
+   "text": "Endpoints must use HTTPS on port 443, or a port above 1023, and must not contain a user name or password. V19 refuses loopback, private, link-local and other internal addresses, including IPv6 and IPv4-mapped forms, and checks where a host name points before every delivery, so a public name that resolves to an internal address is refused too.",
+   "source": "app/docs/webhooks/page.tsx",
+   "sourceSha256": "3b130bd4f270912d691a7688e0ea4afa8db15c8121166cc5ab49432c6226a9f1"
+  },
+  {
    "href": "/docs/workspaces#choose",
    "title": "Choose an active workspace",
    "text": "When more than one workspace is available, use the sidebar's Active workspace selector, choose the intended workspace and select Open workspace . The browser opens Control in that workspace. With one current workspace, the sidebar may show its name without a selector. The server checks your signed-in account and accepted membership before saving the browser selection. Recheck the workspace name and role before preparing any action. Switching does not copy records, create a connection or carry an approval into another workspace.",

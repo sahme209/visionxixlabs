@@ -52,3 +52,5 @@ export const LOGIN_LIMIT: DurableLimit = { scope: "login", max: 10, windowSecond
 export const SIGNUP_LIMIT: DurableLimit = { scope: "signup", max: 5, windowSeconds: 60 * 60 };
 /** Verification email: 5 per mailbox per hour. */
 export const VERIFICATION_EMAIL_LIMIT: DurableLimit = { scope: "verification-email", max: 5, windowSeconds: 60 * 60 };
+/** Desktop pairing requests: 20 per source IP per 10 minutes. */
+export const PAIRING_START_LIMIT: DurableLimit = { scope: "pairing-start", max: 20, windowSeconds: 10 * 60 };
