@@ -8,6 +8,7 @@
  * Auth: Bearer API key with the `checks:report` scope. Kept separate from agent governance keys so
  * an agent key cannot certify its own deployment checks. Records evidence only; grants no execution.
  */
+import { verifyArtifactSignature } from "@/lib/supplyChain/artifactSignature";
 import { clientIp } from "@/lib/http/clientIp";
 import { NextResponse, type NextRequest } from "next/server";
 import { z } from "zod";
@@ -37,6 +38,8 @@ const resultSchema = z.object({
   monthlyCostUsd: z.number().finite().min(0).max(100_000_000).optional(),
   /** Build-once artifact checks only: the image digest this environment deployed (sha256:…). */
   artifactDigest: z.string().regex(DIGEST_PATTERN).optional(),
+  /** Build-once checks with a required signer: the Sigstore bundle (DSSE attestation) for artifactDigest. Verified, not stored. */
+  attestationBundle: z.record(z.string(), z.unknown()).optional(),
   /** Migration safety checks only: the SQL files this release adds (null when CI could not collect them). V19 reads them; it does not store the SQL. */
   migrationFiles: z.array(z.object({ path: z.string().min(1).max(300), sql: z.string().max(200_000) }).strict()).max(50).nullable().optional(),
   /** Security scan checks only: finding counts by severity. V19 applies the check's critical and high limits itself. */
@@ -69,9 +72,10 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
       const env = await prisma.environment.findFirst({ where: { organizationId: auth.organizationId, slug: r.environmentSlug }, select: { id: true } });
       if (!env) return NextResponse.json({ ok: false, error: "environment_not_found" }, { status: 422, headers: noStore });
     }
-    const { monthlyCostUsd, artifactDigest, migrationFiles, findings, ...reported } = r;
+    const { monthlyCostUsd, artifactDigest, migrationFiles, findings, attestationBundle, ...reported } = r;
+    if (attestationBundle !== undefined && check.kind !== "artifact_digest") return NextResponse.json({ ok: false, error: "invalid_payload", issues: ["attestationBundle: only for build-once artifact checks"] }, { status: 422, headers: noStore });
     if (migrationFiles !== undefined && check.kind !== "migration_safety") return NextResponse.json({ ok: false, error: "invalid_payload", issues: ["migrationFiles: only for migration safety checks"] }, { status: 422, headers: noStore });
-    if (check.kind !== "migration_safety" && text.length > 8 * 1024) return NextResponse.json({ ok: false, error: "payload_too_large" }, { status: 413, headers: noStore });
+    if (check.kind !== "migration_safety" && text.length > (check.kind === "artifact_digest" ? 80 * 1024 : 8 * 1024)) return NextResponse.json({ ok: false, error: "payload_too_large" }, { status: 413, headers: noStore });
     let recorded: { status: "passed" | "failed" | "error"; monthlyCostCents: number | null; statusReason: string | null; artifactDigest?: string | null; detail?: Prisma.InputJsonValue } = { status: r.status, monthlyCostCents: null, statusReason: null };
     let migrationSummary: { destructive: number; locking: number; allowed: number } | null = null;
     if (findings !== undefined && check.kind !== "security_scan") return NextResponse.json({ ok: false, error: "invalid_payload", issues: ["findings: only for security scan checks"] }, { status: 422, headers: noStore });
@@ -107,6 +111,12 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
       const reference = await prisma.deploymentCheckResult.findFirst({ where: { organizationId: auth.organizationId, releaseRef: reported.releaseRef, artifactDigest: { not: null } }, orderBy: { reportedAt: "asc" }, select: { artifactDigest: true } });
       const decision = evaluateDigestResult({ reportedStatus: r.status, digest: artifactDigest ?? null, referenceDigest: reference?.artifactDigest ?? null });
       recorded = { status: decision.status, monthlyCostCents: null, statusReason: decision.reason, artifactDigest: artifactDigest ?? null };
+      // A required signer: the digest must carry a Sigstore attestation by exactly that workflow.
+      const signerWorkflow = (check.spec as { signerWorkflow?: unknown } | null)?.signerWorkflow;
+      if (typeof signerWorkflow === "string" && artifactDigest && recorded.status === "passed") {
+        const signature = await verifyArtifactSignature({ bundle: attestationBundle, digest: artifactDigest, signerWorkflow });
+        if (!signature.ok) recorded = { ...recorded, status: signature.reason === "signature_unavailable" ? "error" : "failed", statusReason: signature.reason };
+      }
     } else if (artifactDigest !== undefined) {
       return NextResponse.json({ ok: false, error: "invalid_payload", issues: ["artifactDigest: only for build-once artifact checks"] }, { status: 422, headers: noStore });
     }

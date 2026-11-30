@@ -71,6 +71,21 @@ describe("POST /api/v1/checks/results", () => {
     expect(m.previous.mock.calls.at(-1)?.[0].where).toEqual({ organizationId: "org1", releaseRef: sha.toLowerCase(), artifactDigest: { not: null } });
     expect((await call({ ...report, releaseRef: "main", idempotencyKey: "123-1-web-image-main" })).status).toBe(422);
   });
+  it("build-once artifact with a required signer: V19 verifies the Sigstore attestation itself", async () => {
+    const { readFileSync } = await import("node:fs");
+    const bundle = JSON.parse(readFileSync(new URL("../../../../../../lib/releaseops/ecsReleaseV2/__tests__/fixtures/reusable-workflow-attestation.sigstore.json", import.meta.url), "utf8"));
+    const signerWorkflow = "https://github.com/github/artifact-attestations-workflows/.github/workflows/attest.yml@09b495c3f12c7881b3cc17209a327792065c1a1d";
+    const digest = "sha256:49a3aa6075e0f49f82843e74b5baa614ad2a588e6675612bf108a0a008c5ac25";
+    m.findFirst.mockResolvedValue({ version: 1, stage: "validate", kind: "artifact_digest", spec: { image: "ghcr.io/acme/web", signerWorkflow } });
+    m.previous.mockResolvedValue(null);
+    const report = { ...body, checkKey: "web-image", checkVersion: 1, stage: "validate", releaseRef: "a".repeat(40), artifactDigest: digest };
+    expect(await (await call({ ...report, idempotencyKey: "sig-missing-1" })).json()).toMatchObject({ recordedStatus: "failed", statusReason: "signature_missing" });
+    expect(await (await call({ ...report, attestationBundle: bundle, idempotencyKey: "sig-good-1" })).json()).toMatchObject({ recordedStatus: "passed", statusReason: null });
+    expect(await (await call({ ...report, artifactDigest: `sha256:${"0".repeat(64)}`, attestationBundle: bundle, idempotencyKey: "sig-other-1" })).json()).toMatchObject({ recordedStatus: "failed", statusReason: "signature_subject_mismatch" });
+    // The bundle itself is never stored.
+    expect(JSON.stringify(m.create.mock.calls.map((c) => c[0]))).not.toContain("dsseEnvelope");
+  });
+
   it("build-once artifact: needs a release, refuses malformed digests, and a digest on other kinds", async () => {
     m.findFirst.mockResolvedValue({ version: 1, stage: "deploy", kind: "artifact_digest", spec: { image: "ghcr.io/acme/web" } });
     const report = { ...body, checkKey: "web-image", checkVersion: 1, stage: "deploy", artifactDigest: `sha256:${"a".repeat(64)}` };

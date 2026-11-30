@@ -1,0 +1,62 @@
+# V19 versus other deployment-governance tools
+
+Running comparison, updated as V19 changes. Started 30 November 2026.
+
+**How to read this.** Each row is a control a regulated customer (for example a health insurer or a bank) asks about. "V19" describes what is in `main` today, with the evidence. Competitor columns summarize what each product documents publicly as built-in, without a plug-in or custom scripting. They are summaries from public documentation, not tests we ran, and they should be re-checked before any customer-facing use. Legend: ✅ built in · ◐ partial, or needs configuration or scripting · ✗ not offered · — not that product's job.
+
+## Release safety and verification
+
+| Control | V19 | Harness | Octopus | GitHub (Actions + Environments) | Spinnaker | Argo CD / Rollouts | ServiceNow Change | LaunchDarkly |
+|---|---|---|---|---|---|---|---|---|
+| Approval bound to one exact commit, usable once, expiring in 24 h | ✅ `DeployApprovalRequest`, claimed before dispatch (PR 471, 475) | ◐ approval per pipeline execution | ◐ manual intervention per deployment | ◐ environment reviewers per job run | ◐ manual judgment stage | ✗ | ◐ change request per change | ✗ |
+| Approver can never deploy their own approval; raising the rule voids weaker approvals | ✅ PR 475 | ◐ | ◐ | ◐ ("prevent self-review") | ✗ | ✗ | ◐ | ✗ |
+| Promotion requires the **same image digest** that succeeded in the earlier environment | ✅ PR 474 (`branch_policy_promotion_digest_mismatch`) | ◐ artifact pinning per pipeline | ✅ release snapshots promote the same package | ✗ | ◐ | ◐ Git commit, not image digest | — | — |
+| One build-once digest per commit across all checks; conflicting digests refuse | ✅ PR 475 | ◐ | ◐ | ✗ | ✗ | ✗ | — | — |
+| Deploy workflow verified byte-for-byte at the deployed commit before dispatch | ✅ `verifyImageWorkflowAtCommit` (PR 474) | ✗ (pipeline lives in Harness) | ✗ (process lives in Octopus) | ✗ | ✗ | — | — | — |
+| A run that built a different commit is never counted as success | ✅ `source_mismatch` (PR 475) | ◐ | ◐ | ✗ | ✗ | ✅ sync status by commit | — | — |
+| Readiness check shows every blocker before deploy (checks, approvals, freezes, stability) | ✅ preflight `blockers` (PR 475) | ◐ | ◐ | ✗ | ✗ | ◐ | ◐ | — |
+| Change windows and freezes, including from incident tools | ✅ | ✅ | ✅ | ◐ (custom protection rules) | ◐ | ◐ sync windows | ✅ blackout windows | ◐ |
+| Rings / tenant fan-out gates (ring N waits for ring N-1) | ✅ | ◐ | ✅ tenants | ✗ | ◐ | ◐ ApplicationSets | — | ◐ |
+| Automatic rollback on failed health check | ◐ in V19's ECS image and Lambda / Cloud Run / Azure templates; generic workflows report it | ✅ | ✅ | ✗ | ✅ | ✅ Rollouts analysis | — | ✅ flag kill switch |
+| Progressive delivery with metric analysis (canary, blue/green) | ◐ templates for Kubernetes, Lambda, Cloud Run, Azure | ✅ | ◐ | ✗ | ✅ | ✅ | — | ✅ (flags) |
+
+## Supply chain
+
+| Control | V19 | Harness | Octopus | GitHub | Spinnaker | Argo CD | ServiceNow | LaunchDarkly |
+|---|---|---|---|---|---|---|---|---|
+| Signed-commit gate | ◐ shown in the hardened reference pipeline (sandbox); not yet a V19 policy | ◐ | ✗ | ✅ rulesets "require signed commits" | ✗ | ◐ GPG verification | — | — |
+| SBOM per build | ◐ reference pipeline; V19 does not store SBOMs yet | ✅ SSCA module | ✗ | ◐ dependency graph export | ✗ | ✗ | — | — |
+| Sigstore signature and SLSA provenance verified **before every stage** | ✅ V19 verifies the attestation bundle server-side against the Sigstore trust root, an exact signer workflow and the digest; an unsigned digest can never pass its build-once check (round 13) | ✅ SSCA | ✗ | ◐ artifact attestations (verify is a separate step) | ✗ | ✗ | — | — |
+| Secret and dependency scanning as release gates | ✅ security-scan and migration-safety check kinds with V19-side verdicts | ✅ STO | ✗ | ✅ (Advanced Security, paid) | ✗ | ✗ | — | — |
+| Destructive database migration gate (V19 reads the SQL) | ✅ | ◐ | ◐ | ✗ | ✗ | ✗ | — | — |
+
+## Governance, evidence and AI agents
+
+| Control | V19 | Harness | Octopus | GitHub | Spinnaker | Argo CD | ServiceNow | LaunchDarkly |
+|---|---|---|---|---|---|---|---|---|
+| Governance for external AI agents (ask before acting, risk triage, human approval) | ✅ agent gateway + MCP server | ◐ AI governance features | ✗ | ✗ | ✗ | ✗ | ◐ | ✗ |
+| Release evidence pack with a reproducible digest | ✅ | ◐ | ◐ audit log | ◐ | ✗ | ✗ | ✅ | ◐ |
+| SIEM feed that never skips events on a read failure | ✅ PR 475 | ✅ | ✅ | ✅ audit log streaming (Enterprise) | ◐ | ◐ | ✅ | ✅ |
+| Full workspace data export, no secrets | ✅ | ◐ | ✅ | ◐ | — | — | ◐ | ◐ |
+| Import existing pipelines (Harness, Octopus, Jenkins) | ✅ | — | — | — | — | — | — | — |
+| Policy as code with two-person change approval | ✅ | ✅ OPA | ◐ | ◐ rulesets | ✗ | ◐ | ✅ | ◐ |
+
+## Where V19 is behind, and the plan
+
+1. ~~Signature and provenance verification inside V19.~~ Done in round 13. A build-once check can require a signer workflow; V19 verifies the bundle (Fulcio chain, Rekor inclusion, exact identity, GitHub Actions issuer, digest in the signed statement) and records a failure otherwise. GitHub leaves verification as a separate step the workflow author must remember.
+2. **Signed-commit policy.** Add it as a branch-policy requirement checked through the GitHub API before dispatch, not only in a workflow.
+3. **SBOM storage and diff.** Store the SBOM with the release and show what changed between the running release and the candidate.
+4. **Generic automatic rollback.** Make rollback a V19 action for every target (redeploy the last good digest), not only inside templates.
+5. **Progressive delivery analysis.** Spinnaker, Argo Rollouts and Harness are ahead on canary analysis. V19 has the signals (Datadog, Prometheus, Sentry and others); the next step is an automatic promote-or-roll-back decision driven by them.
+
+## Evidence from the hardened reference pipeline
+
+The sandbox repository `sahme209/v19-deploy-sandbox` runs `hardened-release.yml`:
+- the commit must be signed by an allowed signer;
+- the workflow must match `main`;
+- gitleaks and osv-scanner run as pinned, checksum-verified binaries;
+- one reproducible build produces an SPDX SBOM, a keyless Sigstore signature and SLSA-style provenance;
+- Linux verifies the signature and provenance, and Windows PowerShell verifies the digest and SBOM;
+- development, staging and production each re-verify the signature, ask V19, deploy, health-check the live bytes and roll back automatically.
+
+First clean run: 46397200015 (all stages green). Failure-injection results are recorded in `docs/recovery/2026-11-30/hardened-pipeline/`.
