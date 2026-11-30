@@ -2019,7 +2019,7 @@ function DeploymentTargetPanel({ environment, environments, identity }: { enviro
           </button>
         </div>
         {environment.changeWindowRule != null && <p data-testid="deploy-window-status" className="mt-3 text-[11px] text-zinc-400">Change window: {windowStatusText(environment.changeWindowRule, new Date())}</p>}
-        {environment.tier !== "dev" && <p className="mt-3 text-[11px] text-zinc-500">To promote, pick the earlier deployment below. With a workflow or image target V19 requires the same commit that passed there, and the same build digest when your CI reports one; the bundled ECS restart workflow can't be promoted this way.</p>}
+        {environment.tier !== "dev" && <p className="mt-3 text-[11px] text-zinc-500">To promote, pick the earlier deployment below. With a workflow or image target V19 requires the same commit and the same build digest that passed there, so CI must report a build-once digest; the bundled ECS restart workflow can't be promoted this way.</p>}
         {environment.tier !== "dev" && (
           <label className="mt-3 block">
             <span className="mb-1 block text-[11px] text-zinc-500">Promote from an earlier deployment</span>
