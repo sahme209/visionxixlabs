@@ -1,0 +1,549 @@
+/**
+ * Pipeline run map — pure kernel (no I/O).
+ *
+ * Turns what a CI provider reports about one workflow run (the run, its jobs,
+ * the workflow file at the run's commit, environments waiting for review) plus
+ * V19's own gateway approvals into one laid-out stage graph that both the web
+ * cockpit and the desktop app render the same way.
+ *
+ * Builds keep running on the provider's machines. V19 only reads the run and,
+ * for gated stages, records a human decision through its existing approval
+ * paths. Nothing here decides anything on its own: every status is copied from
+ * the provider, and anything that cannot be matched is shown as unknown rather
+ * than guessed.
+ */
+
+import { parse as parseYaml } from "yaml";
+
+export type RunNodeStatus = "pending" | "queued" | "running" | "waiting" | "success" | "failed" | "cancelled" | "skipped";
+
+/** Closed union so a typo in a gate kind is a compile error. */
+export type RunGateKind = "v19_approval" | "github_environment";
+
+export interface WorkflowJobSpec {
+  key: string;
+  /** Display name from the workflow file; the job key when the file gives none. */
+  name: string;
+  needs: string[];
+  environment: string | null;
+  matrix: boolean;
+}
+
+/** The subset of GitHub's workflow-job object the map reads. */
+export interface ProviderJob {
+  id: number;
+  name: string;
+  status: string;
+  conclusion: string | null;
+  started_at?: string | null;
+  completed_at?: string | null;
+  created_at?: string | null;
+  html_url?: string | null;
+  steps?: Array<{ name: string; status?: string; conclusion?: string | null; number?: number }>;
+}
+
+export interface ProviderRun {
+  id: number;
+  name?: string | null;
+  display_title?: string | null;
+  run_number?: number;
+  run_attempt?: number;
+  event?: string;
+  status?: string | null;
+  conclusion?: string | null;
+  head_branch?: string | null;
+  head_sha?: string;
+  path?: string;
+  html_url?: string;
+  created_at?: string;
+  run_started_at?: string | null;
+  updated_at?: string;
+  actor?: { login?: string } | null;
+  triggering_actor?: { login?: string } | null;
+}
+
+export interface ProviderPendingDeployment {
+  environment?: { name?: string | null } | null;
+  wait_timer?: number;
+  wait_timer_started_at?: string | null;
+  current_user_can_approve?: boolean;
+  reviewers?: Array<{ type?: string; reviewer?: { login?: string; name?: string; slug?: string } | null }>;
+}
+
+/** A V19 Agent gateway request raised by a pipeline step (for example scripts/v19-self-release/gate.sh). */
+export interface GatewayRequestForRun {
+  id: string;
+  environment: string;
+  status: string;
+  summary: string;
+  createdAt: string;
+  decidedAt: string | null;
+  decisionNote: string | null;
+  awaitingSecondApprover: boolean;
+}
+
+export interface RunGate {
+  kind: RunGateKind;
+  environment: string;
+  /** Pending gates can be decided; decided ones are shown as history. */
+  state: "pending" | "approved" | "rejected" | "expired" | "other";
+  /** Only for kind v19_approval. */
+  requestId?: string;
+  summary?: string;
+  awaitingSecondApprover?: boolean;
+  /** Only for kind github_environment: who GitHub will also accept. */
+  reviewers?: string[];
+  waitingSince?: string | null;
+  decidedAt?: string | null;
+  note?: string | null;
+}
+
+export interface RunJob {
+  id: number;
+  name: string;
+  status: RunNodeStatus;
+  durationMs: number | null;
+  url: string | null;
+  failedStep: string | null;
+}
+
+export interface RunNode {
+  id: string;
+  title: string;
+  status: RunNodeStatus;
+  column: number;
+  row: number;
+  environment: string | null;
+  matrix: boolean;
+  durationMs: number | null;
+  startedAt: string | null;
+  jobs: RunJob[];
+  /** First failing step of the first failing job, so the reason is on the map itself. */
+  failedStep: string | null;
+  gates: RunGate[];
+  /** True when this node was not in the workflow file and was placed by start order. */
+  unplaced: boolean;
+}
+
+export interface RunEdge { from: string; to: string }
+
+export interface RunSummary {
+  id: number;
+  title: string;
+  workflowName: string;
+  workflowPath: string | null;
+  runNumber: number | null;
+  attempt: number | null;
+  event: string | null;
+  status: RunNodeStatus;
+  branch: string | null;
+  commit: string | null;
+  actor: string | null;
+  url: string | null;
+  createdAt: string | null;
+  startedAt: string | null;
+  durationMs: number | null;
+  artifacts: number | null;
+}
+
+export interface RunInsights {
+  /** Longest chain of dependent stages by duration: where to look to make the run faster. */
+  criticalPath: string[];
+  criticalPathMs: number;
+  slowestNodeId: string | null;
+  /** Time V19 gates have spent waiting for a person (decided or still open). */
+  approvalWaitMs: number;
+  pendingGates: number;
+  failedNodes: string[];
+}
+
+export interface RunGraph {
+  provider: "github_actions";
+  repository: string;
+  run: RunSummary;
+  nodes: RunNode[];
+  edges: RunEdge[];
+  runGates: RunGate[];
+  insights: RunInsights;
+  /** False when the workflow file could not be read; the map then falls back to start order. */
+  layoutFromWorkflow: boolean;
+  observedAt: string;
+}
+
+/* ─────────────────────────── workflow file ─────────────────────────── */
+
+function asStringList(value: unknown): string[] {
+  if (typeof value === "string") return [value];
+  if (Array.isArray(value)) return value.filter((v): v is string => typeof v === "string");
+  return [];
+}
+
+/** Parses the `jobs:` section of a GitHub Actions workflow file. Returns null when it is not readable. */
+export function parseWorkflowJobs(yamlText: string): WorkflowJobSpec[] | null {
+  let doc: unknown;
+  try { doc = parseYaml(yamlText, { maxAliasCount: 50 }); } catch { return null; }
+  if (!doc || typeof doc !== "object" || Array.isArray(doc)) return null;
+  const jobs = (doc as Record<string, unknown>).jobs;
+  if (!jobs || typeof jobs !== "object" || Array.isArray(jobs)) return null;
+  const specs: WorkflowJobSpec[] = [];
+  for (const [key, raw] of Object.entries(jobs as Record<string, unknown>)) {
+    if (!raw || typeof raw !== "object" || Array.isArray(raw)) continue;
+    const job = raw as Record<string, unknown>;
+    const env = job.environment;
+    const environment = typeof env === "string" ? env
+      : env && typeof env === "object" && typeof (env as Record<string, unknown>).name === "string" ? String((env as Record<string, unknown>).name)
+      : null;
+    const strategy = job.strategy;
+    const matrix = Boolean(strategy && typeof strategy === "object" && (strategy as Record<string, unknown>).matrix);
+    specs.push({ key, name: typeof job.name === "string" && job.name.trim() ? job.name.trim() : key, needs: asStringList(job.needs), environment, matrix });
+  }
+  return specs.length ? specs : null;
+}
+
+/* ─────────────────────────── matching ─────────────────────────── */
+
+function escapeRegExp(text: string): string {
+  return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+/** 0 = exact, 1 = template, 2 = matrix suffix, 3 = reusable-workflow prefix, -1 = no match. */
+export function matchStrength(jobName: string, spec: WorkflowJobSpec): number {
+  const display = spec.name;
+  if (jobName === display) return 0;
+  if (display.includes("${{")) {
+    const pattern = display.split(/\$\{\{[^}]*\}\}/).map(escapeRegExp).join(".+?");
+    if (new RegExp(`^${pattern}$`).test(jobName)) return 1;
+    if (new RegExp(`^${pattern} / .+$`).test(jobName)) return 3;
+    return -1;
+  }
+  if (jobName.startsWith(`${display} (`) && jobName.endsWith(")")) return 2;
+  if (jobName.startsWith(`${display} / `)) return 3;
+  if (spec.key !== display && jobName === spec.key) return 0;
+  return -1;
+}
+
+function assignJobs(jobs: ProviderJob[], specs: WorkflowJobSpec[]): { bySpec: Map<string, ProviderJob[]>; unmatched: ProviderJob[] } {
+  const bySpec = new Map<string, ProviderJob[]>(specs.map((s) => [s.key, []]));
+  const unmatched: ProviderJob[] = [];
+  for (const job of jobs) {
+    let bestScore = Infinity;
+    for (const spec of specs) {
+      const score = matchStrength(job.name, spec);
+      if (score >= 0 && score < bestScore) bestScore = score;
+    }
+    const tied = specs.filter((spec) => matchStrength(job.name, spec) === bestScore);
+    // Two workflow jobs can share a display name; give each its own job before stacking a second one.
+    const best = tied.find((spec) => !spec.matrix && bySpec.get(spec.key)!.length === 0) ?? tied[0];
+    if (best) bySpec.get(best.key)!.push(job);
+    else unmatched.push(job);
+  }
+  return { bySpec, unmatched };
+}
+
+/* ─────────────────────────── status & time ─────────────────────────── */
+
+export function jobStatus(status: string | null | undefined, conclusion: string | null | undefined): RunNodeStatus {
+  if (status === "completed") {
+    switch (conclusion) {
+      case "success": case "neutral": return "success";
+      case "skipped": return "skipped";
+      case "cancelled": return "cancelled";
+      case "failure": case "timed_out": case "startup_failure": case "action_required": case "stale": return "failed";
+      default: return "failed";
+    }
+  }
+  if (status === "in_progress") return "running";
+  if (status === "waiting") return "waiting";
+  if (status === "queued" || status === "requested" || status === "pending") return "queued";
+  return "pending";
+}
+
+export function aggregateStatus(statuses: RunNodeStatus[]): RunNodeStatus {
+  if (!statuses.length) return "pending";
+  if (statuses.includes("failed")) return "failed";
+  if (statuses.includes("running")) return "running";
+  if (statuses.includes("waiting")) return "waiting";
+  if (statuses.includes("queued")) return statuses.some((s) => s === "success") ? "running" : "queued";
+  if (statuses.includes("pending")) return statuses.some((s) => s === "success") ? "running" : "pending";
+  if (statuses.includes("cancelled")) return "cancelled";
+  if (statuses.every((s) => s === "skipped")) return "skipped";
+  return "success";
+}
+
+function ms(value: string | null | undefined): number | null {
+  if (!value) return null;
+  const t = Date.parse(value);
+  return Number.isFinite(t) ? t : null;
+}
+
+function jobDuration(job: ProviderJob, now: number): number | null {
+  const start = ms(job.started_at);
+  if (start === null || job.conclusion === "skipped") return null;
+  const end = ms(job.completed_at) ?? (job.status === "completed" ? null : now);
+  return end === null ? null : Math.max(0, end - start);
+}
+
+function failedStepOf(job: ProviderJob): string | null {
+  const step = job.steps?.find((s) => s.conclusion === "failure" || s.conclusion === "timed_out");
+  return step?.name ?? null;
+}
+
+/** "Build (${{ matrix.target }})" reads as "Build" on the map; its jobs keep their real names. */
+export function stageTitle(name: string): string {
+  const cleaned = name.replace(/\s*\(\s*\$\{\{[^}]*\}\}\s*\)/g, "").replace(/\$\{\{[^}]*\}\}/g, "…").replace(/\s+/g, " ").trim();
+  return cleaned || name;
+}
+
+/* ─────────────────────────── layout ─────────────────────────── */
+
+function columnsFor(specs: WorkflowJobSpec[]): Map<string, number> {
+  const byKey = new Map(specs.map((s) => [s.key, s]));
+  const memo = new Map<string, number>();
+  const visiting = new Set<string>();
+  const depth = (key: string): number => {
+    if (memo.has(key)) return memo.get(key)!;
+    if (visiting.has(key)) return 0; // a cycle cannot run on GitHub; never loop on it here
+    visiting.add(key);
+    const spec = byKey.get(key);
+    const parents = (spec?.needs ?? []).filter((n) => byKey.has(n));
+    const value = parents.length ? 1 + Math.max(...parents.map(depth)) : 0;
+    visiting.delete(key);
+    memo.set(key, value);
+    return value;
+  };
+  for (const spec of specs) depth(spec.key);
+  return memo;
+}
+
+function sameEnvironment(a: string | null | undefined, b: string | null | undefined): boolean {
+  return Boolean(a && b) && a!.trim().toLowerCase() === b!.trim().toLowerCase();
+}
+
+function gatewayState(status: string): RunGate["state"] {
+  if (status === "pending") return "pending";
+  if (status === "approved" || status === "allowed" || status === "completed") return "approved";
+  if (status === "rejected" || status === "denied" || status === "failed") return "rejected";
+  if (status === "expired") return "expired";
+  return "other";
+}
+
+/** Matches a gateway request to its run: gate.sh writes "(run <id>)" into the summary. */
+export function gatewayRequestRunId(summary: string): number | null {
+  const match = /\(run (\d{1,20})\)/.exec(summary);
+  return match ? Number(match[1]) : null;
+}
+
+/* ─────────────────────────── graph ─────────────────────────── */
+
+export interface BuildRunGraphInput {
+  repository: string;
+  run: ProviderRun;
+  jobs: ProviderJob[];
+  workflowYaml: string | null;
+  pendingDeployments: ProviderPendingDeployment[];
+  gatewayRequests: GatewayRequestForRun[];
+  artifacts: number | null;
+  now: Date;
+}
+
+export function buildRunGraph(input: BuildRunGraphInput): RunGraph {
+  const now = input.now.getTime();
+  const specs = input.workflowYaml ? parseWorkflowJobs(input.workflowYaml) : null;
+  const layoutFromWorkflow = Boolean(specs);
+  const effectiveSpecs = specs ?? [];
+  const { bySpec, unmatched } = assignJobs(input.jobs, effectiveSpecs);
+  const columns = columnsFor(effectiveSpecs);
+
+  const toRunJob = (job: ProviderJob): RunJob => ({
+    id: job.id,
+    name: job.name,
+    status: jobStatus(job.status, job.conclusion),
+    durationMs: jobDuration(job, now),
+    url: job.html_url ?? null,
+    failedStep: failedStepOf(job),
+  });
+
+  const makeNode = (id: string, title: string, jobs: ProviderJob[], column: number, environment: string | null, matrix: boolean, unplaced: boolean): RunNode => {
+    const runJobs = jobs.map(toRunJob).sort((a, b) => a.name.localeCompare(b.name));
+    const starts = jobs.map((j) => ms(j.started_at)).filter((t): t is number => t !== null);
+    const counted = jobs.filter((j) => j.conclusion !== "skipped");
+    const startMs = counted.map((j) => ms(j.started_at)).filter((t): t is number => t !== null);
+    const endMs = counted.map((j) => ms(j.completed_at) ?? (j.status === "completed" ? null : now)).filter((t): t is number => t !== null);
+    const durationMs = startMs.length && endMs.length ? Math.max(0, Math.max(...endMs) - Math.min(...startMs)) : null;
+    const firstFailed = runJobs.find((j) => j.status === "failed");
+    return {
+      id, title, column, row: 0, environment, matrix: matrix || jobs.length > 1, unplaced,
+      status: aggregateStatus(runJobs.map((j) => j.status)),
+      durationMs,
+      startedAt: starts.length ? new Date(Math.min(...starts)).toISOString() : null,
+      jobs: runJobs,
+      failedStep: firstFailed?.failedStep ?? null,
+      gates: [],
+    };
+  };
+
+  const nodes: RunNode[] = effectiveSpecs.map((spec) => makeNode(spec.key, stageTitle(spec.name), bySpec.get(spec.key) ?? [], columns.get(spec.key) ?? 0, spec.environment, spec.matrix, false));
+  // Once the run has finished, a workflow job GitHub never created did not run.
+  const runFinished = input.run.status === "completed";
+  for (const node of nodes) if (runFinished && node.jobs.length === 0) node.status = "skipped";
+  // Jobs the workflow file does not explain (renamed, dynamic, or the file was unreadable) still appear, by start order.
+  const unmatchedSorted = [...unmatched].sort((a, b) => (ms(a.started_at) ?? ms(a.created_at) ?? Infinity) - (ms(b.started_at) ?? ms(b.created_at) ?? Infinity));
+  for (const job of unmatchedSorted) {
+    nodes.push(makeNode(`job-${job.id}`, job.name, [job], 0, null, false, layoutFromWorkflow));
+  }
+  if (!layoutFromWorkflow) {
+    // Without a workflow file there are no dependencies to lay out: one stage per job in start order.
+    nodes.forEach((node, index) => { node.column = index; });
+  }
+
+  // Rows: within each column, stages that ran come first and skipped ones sink to the bottom.
+  const rowsUsed = new Map<number, number>();
+  const rowOrder = nodes.map((node, index) => ({ node, index })).sort((a, b) => Number(a.node.status === "skipped") - Number(b.node.status === "skipped") || a.index - b.index).map((x) => x.node);
+  for (const node of rowOrder) {
+    const row = rowsUsed.get(node.column) ?? 0;
+    node.row = row;
+    rowsUsed.set(node.column, row + 1);
+  }
+
+  const known = new Set(nodes.map((n) => n.id));
+  const edges: RunEdge[] = effectiveSpecs.flatMap((spec) => spec.needs.filter((need) => known.has(need)).map((need) => ({ from: need, to: spec.key })));
+  if (!layoutFromWorkflow) {
+    for (let i = 1; i < nodes.length; i += 1) edges.push({ from: nodes[i - 1].id, to: nodes[i].id });
+  }
+
+  // GitHub environment reviews: jobs GitHub is holding until someone reviews the environment.
+  const pendingEnvs = input.pendingDeployments
+    .map((p) => ({
+      name: p.environment?.name ?? null,
+      reviewers: (p.reviewers ?? []).map((r) => r.reviewer?.login ?? r.reviewer?.slug ?? r.reviewer?.name ?? "").filter(Boolean),
+      since: p.wait_timer_started_at ?? null,
+    }))
+    .filter((p): p is { name: string; reviewers: string[]; since: string | null } => Boolean(p.name));
+  const runGates: RunGate[] = [];
+  for (const env of pendingEnvs) {
+    const gate: RunGate = { kind: "github_environment", environment: env.name, state: "pending", reviewers: env.reviewers, waitingSince: env.since };
+    const target = nodes.find((n) => n.status === "waiting" && sameEnvironment(n.environment, env.name))
+      ?? (nodes.filter((n) => n.status === "waiting").length === 1 ? nodes.find((n) => n.status === "waiting") : undefined);
+    if (target) target.gates.push(gate); else runGates.push(gate);
+  }
+
+  // V19 approvals raised from inside a job (Agent gateway), newest first.
+  const requests = [...input.gatewayRequests].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  for (const req of requests) {
+    const gate: RunGate = {
+      kind: "v19_approval", environment: req.environment, state: gatewayState(req.status), requestId: req.id,
+      summary: req.summary, awaitingSecondApprover: req.awaitingSecondApprover, waitingSince: req.createdAt,
+      decidedAt: req.decidedAt, note: req.decisionNote,
+    };
+    const candidates = nodes.filter((n) => sameEnvironment(n.environment, req.environment));
+    const target = candidates.find((n) => n.status === "running") ?? candidates[0]
+      ?? (gate.state === "pending" ? nodes.find((n) => n.status === "running") : undefined);
+    if (target) target.gates.push(gate); else runGates.push(gate);
+  }
+
+  // Insights.
+  const durationOf = new Map(nodes.map((n) => [n.id, n.durationMs ?? 0]));
+  const parents = new Map<string, string[]>();
+  for (const e of edges) parents.set(e.to, [...(parents.get(e.to) ?? []), e.from]);
+  const best = new Map<string, { total: number; path: string[] }>();
+  const longest = (id: string, guard: Set<string>): { total: number; path: string[] } => {
+    if (best.has(id)) return best.get(id)!;
+    if (guard.has(id)) return { total: 0, path: [] };
+    guard.add(id);
+    let pick = { total: 0, path: [] as string[] };
+    for (const p of parents.get(id) ?? []) {
+      const candidate = longest(p, guard);
+      if (candidate.total > pick.total) pick = candidate;
+    }
+    guard.delete(id);
+    const result = { total: pick.total + (durationOf.get(id) ?? 0), path: [...pick.path, id] };
+    best.set(id, result);
+    return result;
+  };
+  let critical = { total: 0, path: [] as string[] };
+  for (const node of nodes) {
+    const candidate = longest(node.id, new Set());
+    if (candidate.total > critical.total) critical = candidate;
+  }
+  const slowest = nodes.reduce<RunNode | null>((acc, n) => (n.durationMs ?? 0) > (acc?.durationMs ?? 0) ? n : acc, null);
+  const allGates = [...nodes.flatMap((n) => n.gates), ...runGates];
+  const approvalWaitMs = allGates
+    .filter((g) => g.kind === "v19_approval")
+    .reduce((sum, g) => {
+      const start = ms(g.waitingSince);
+      const end = ms(g.decidedAt) ?? (g.state === "pending" ? now : null);
+      return start !== null && end !== null ? sum + Math.max(0, end - start) : sum;
+    }, 0);
+
+  const run = input.run;
+  const runStart = ms(run.run_started_at) ?? ms(run.created_at);
+  const runStatus = jobStatus(run.status, run.conclusion);
+  const runEnd = runStatus === "running" || runStatus === "queued" || runStatus === "waiting" || runStatus === "pending" ? now : ms(run.updated_at);
+  return {
+    provider: "github_actions",
+    repository: input.repository,
+    run: {
+      id: run.id,
+      title: run.display_title || run.name || `Run ${run.id}`,
+      workflowName: run.name || "Workflow",
+      workflowPath: run.path ?? null,
+      runNumber: run.run_number ?? null,
+      attempt: run.run_attempt ?? null,
+      event: run.event ?? null,
+      status: runStatus,
+      branch: run.head_branch ?? null,
+      commit: run.head_sha ?? null,
+      actor: run.triggering_actor?.login ?? run.actor?.login ?? null,
+      url: run.html_url ?? null,
+      createdAt: run.created_at ?? null,
+      startedAt: run.run_started_at ?? null,
+      durationMs: runStart !== null && runEnd !== null ? Math.max(0, runEnd - runStart) : null,
+      artifacts: input.artifacts,
+    },
+    nodes,
+    edges,
+    runGates,
+    insights: {
+      criticalPath: critical.total > 0 ? critical.path : [],
+      criticalPathMs: critical.total,
+      slowestNodeId: slowest && (slowest.durationMs ?? 0) > 0 ? slowest.id : null,
+      approvalWaitMs,
+      pendingGates: allGates.filter((g) => g.state === "pending").length,
+      failedNodes: nodes.filter((n) => n.status === "failed").map((n) => n.id),
+    },
+    layoutFromWorkflow,
+    observedAt: input.now.toISOString(),
+  };
+}
+
+/** Short list row for the run picker. */
+export interface RunListItem {
+  id: number;
+  title: string;
+  workflowName: string;
+  runNumber: number | null;
+  status: RunNodeStatus;
+  branch: string | null;
+  event: string | null;
+  createdAt: string | null;
+  url: string | null;
+}
+
+export function toRunListItem(run: ProviderRun): RunListItem {
+  return {
+    id: run.id,
+    title: run.display_title || run.name || `Run ${run.id}`,
+    workflowName: run.name || "Workflow",
+    runNumber: run.run_number ?? null,
+    status: jobStatus(run.status, run.conclusion),
+    branch: run.head_branch ?? null,
+    event: run.event ?? null,
+    createdAt: run.created_at ?? null,
+    url: run.html_url ?? null,
+  };
+}
+
+/** True while the run can still change, so clients keep polling. */
+export function isLive(status: RunNodeStatus): boolean {
+  return status === "running" || status === "queued" || status === "waiting" || status === "pending";
+}

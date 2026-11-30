@@ -37,6 +37,7 @@ import { ExternalLink, ViewShell } from "../components/Primitives";
 import { desktopClient, type DeploymentExecution, type DeploymentOutcomeSummaryDto } from "../lib/desktopClient";
 import { StatusIconChip, runResultTone, type StatusShape, type StatusTone } from "../components/StatusBadge";
 import { RunGrid } from "../components/RunGrid";
+import { PipelineRunMap } from "../components/PipelineRunMap";
 import { createReleaseClosureDrafts, type ReleaseClosureDraft } from "../lib/releaseClosureDrafts";
 
 interface GeneratedPlaybook {
@@ -777,6 +778,7 @@ export function DeploymentRequestsView({ active = true, onIntakeOpenChange, save
       </div>
 
       {!loading && !loadError && !showForm && !showResolutionDraft && <LoadedReleaseSummary requests={requests} runs={executions} />}
+      {!showForm && !showResolutionDraft && <PipelineRunMap />}
 
       {resumeIntake && <p role="status" className="glass-card p-3 text-sm text-zinc-300">Your release intake is still in progress. Finish or leave it before opening another saved release.</p>}
       {savedRelease && !entryResolved && <StateCard>Checking the saved release version…</StateCard>}
