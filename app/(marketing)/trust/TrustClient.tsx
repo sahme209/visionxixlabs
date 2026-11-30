@@ -63,7 +63,7 @@ const COMPLIANCE: ReadonlyArray<{ tag: string; status: "implemented" | "unverifi
   { tag: "Approval traceability", status: "implemented", detail: "Actor, decision, and outcome models exist in supported workflows; end-to-end export coverage varies." },
   { tag: "Secret redaction", status: "implemented", detail: "Application utilities redact supported secret patterns before selected storage and notification paths." },
   { tag: "Tenant isolation", status: "unverified", detail: "Organization identifiers and access checks exist; every service and restore path still needs deployment-specific verification." },
-  { tag: "Retention + deletion", status: "unverified", detail: "Requirements are tracked, but consistent customer-configurable retention and deletion are not verified across every store." },
+  { tag: "Export, retention + deletion", status: "unverified", detail: "Owners can download all workspace data as JSON from Audit & Security. Audit records are kept for the life of the workspace. Deleting a workspace is done on request through support; customer-configurable retention is not offered yet." },
   { tag: "SOC 2 / ISO 27001", status: "not_certified", detail: "No independent certification or active audit is claimed." },
   { tag: "Customer compliance", status: "not_certified", detail: "Product controls can support a customer program; they do not make a customer compliant automatically." },
 ];

@@ -67,6 +67,14 @@ export default async function AuditSecurityPage() {
         </div>
       </form>
 
+      {context.roles.includes("owner") && (
+        <section aria-labelledby="workspace-export-heading" className="mt-6 rounded-xl border border-white/8 bg-[#111111] p-4">
+          <h2 id="workspace-export-heading" className="text-sm font-medium">Download all workspace data</h2>
+          <p className="mt-1 max-w-2xl text-xs leading-5 text-zinc-400">One JSON file with this workspace&apos;s members, environments, approval rules, deployment targets, repositories, checks and results, deployments, agent requests, imports, purchases, invoices, webhooks, API keys and audit records, up to 5,000 rows per table. Secrets are never included. Only owners can download it, and each download is recorded in the audit log.</p>
+          <a href="/api/control/workspace-export" className="mt-3 inline-flex min-h-9 items-center rounded-lg border border-white/12 px-3 text-sm text-zinc-200 hover:bg-white/5">Download workspace data</a>
+        </section>
+      )}
+
       <OrganizationSessionsPanel />
 
       <AuditEvidencePanel records={records.map(record => ({ ...record, occurredAt: record.occurredAt.toISOString() }))} />
