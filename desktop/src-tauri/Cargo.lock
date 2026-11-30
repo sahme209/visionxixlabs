@@ -249,7 +249,7 @@ dependencies = [
 
 [[package]]
 name = "axiom-desktop"
-version = "0.1.29"
+version = "0.1.30"
 dependencies = [
  "chrono",
  "keyring",
