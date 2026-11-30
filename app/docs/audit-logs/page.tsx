@@ -60,6 +60,9 @@ export default function AuditLogsPage() {
    <p>Workspace owners can download everything V19 holds for the workspace as one JSON file from Control &rarr; Audit &amp; Security: members, environments, approval rules, deployment targets, repositories, checks and their results, deployments, agent requests, imports, purchases, invoices, webhooks, API keys and audit records, up to 5,000 rows per table (the file lists any table that reached that limit). Webhook signing secrets, API key hashes, connector credentials and AI provider keys are never included. The response carries the file&apos;s SHA-256 in <code>X-V19-Export-SHA256</code>, and each download is recorded in the audit log.</p>
    <p>Audit records are kept for as long as the workspace exists. To delete a workspace and its data, contact support from the workspace owner&apos;s account.</p>
   </DocSection>
+  <DocSection id="signatures" kicker="09" title="Approvals recorded like signatures">
+   <p>Approvals are recorded like signatures: who approved, when, and the reason they gave, which is required. An emergency bypass agreement is recorded as such (<code>release.production_bypass_agreed</code>), and the change-management report names both the person who used the bypass (<code>bypassUsedBy</code>) and the second person who agreed (<code>bypassApprovedBy</code>).</p>
+  </DocSection>
   <DocFooterNav prev={{href:"/docs/approval-workflow",label:"Approval workflow"}} next={{href:"/docs/troubleshooting",label:"Troubleshooting"}} />
  </>;
 }

@@ -4,7 +4,7 @@ import { appendAuditEvent, type AuditEventRepo } from "@/lib/releaseops/auditEve
 import { approvalsOf, decide } from "@/lib/releaseops/deployApprovals";
 
 export type DecideDeployApprovalResult =
-  | { ok: true; status: string; approvals: number; requiredApprovals: number }
+  | { ok: true; status: string; approvals: number; requiredApprovals: number; kind?: string }
   | { ok: false; httpStatus: number; error: string };
 
 /**
@@ -35,17 +35,25 @@ export async function decideDeployApproval(input: { organizationId: string; user
       } else if (!input.roles.includes("owner") && !input.roles.includes("admin")) {
         return { kind: "error", status: 403, error: "workspace_admin_required" };
       }
+      // Like a signature: an approval records who signed, when and why. The reason is required.
+      const note = typeof body.note === "string" ? body.note.trim().slice(0, 2000) : "";
+      if (body.decision === "approve" && note.length < 3) return { kind: "error", status: 400, error: "approval_reason_required" };
+      const signer = await tx.user.findUnique({ where: { id: userId }, select: { email: true, name: true } });
       const next = decide({ status: row.status, requestedBy: row.requestedBy, required: row.requiredApprovals, approvals: approvalsOf(row.approvals), expiresAt: row.expiresAt }, { userId, decision: body.decision, now: new Date() });
       if (!next.ok) return { kind: "error", status: next.error === "self_approval_forbidden" ? 403 : 409, error: next.error };
-      // Each approver's note is kept with their approval, so no note overwrites another.
-      const note = typeof body.note === "string" ? body.note.trim().slice(0, 2000) : "";
-      const approvals = note && body.decision === "approve" ? next.approvals.map((a) => (a.userId === userId ? { ...a, note } : a)) : next.approvals;
+      // Each approver's reason and identity are kept with their approval, so none overwrites another.
+      const approvals = body.decision === "approve" ? next.approvals.map((a) => (a.userId === userId ? { ...a, note, ...(signer?.email ? { email: signer.email } : {}), ...(signer?.name ? { name: signer.name } : {}) } : a)) : next.approvals;
       await tx.deployApprovalRequest.update({ where: { id }, data: { status: next.status, approvals: approvals as unknown as object, ...(note && body.decision === "reject" ? { decidedNote: note } : {}) } });
       return { kind: "ok", row, result: next.status, approvals: next.approvals.length };
     });
     if (outcome.kind === "error") return { ok: false, httpStatus: outcome.status, error: outcome.error };
-    await appendAuditEvent(prisma as unknown as AuditEventRepo, { organizationId, kind: body.decision === "approve" ? "deploy_approval.approved" : "deploy_approval.rejected", subjectKind: "environment", subjectId: outcome.row.environmentId, summary: `${body.decision === "approve" ? "Approved" : "Rejected"} deploying ${outcome.row.repositoryFullName}@${outcome.row.commitSha.slice(0, 12)} (${outcome.approvals}/${outcome.row.requiredApprovals})`, actorUserId: userId }).catch(() => undefined);
-    return { ok: true, status: outcome.result, approvals: outcome.approvals, requiredApprovals: outcome.row.requiredApprovals };
+    const bypass = outcome.row.kind === "bypass";
+    await appendAuditEvent(prisma as unknown as AuditEventRepo, { organizationId,
+      kind: bypass ? (body.decision === "approve" ? "release.production_bypass_agreed" : "release.production_bypass_refused") : body.decision === "approve" ? "deploy_approval.approved" : "deploy_approval.rejected",
+      subjectKind: "environment", subjectId: outcome.row.environmentId,
+      summary: bypass ? `${body.decision === "approve" ? "Agreed to" : "Refused"} an emergency bypass for ${outcome.row.repositoryFullName}@${outcome.row.commitSha.slice(0, 12)} requested by ${outcome.row.requestedBy}` : `${body.decision === "approve" ? "Approved" : "Rejected"} deploying ${outcome.row.repositoryFullName}@${outcome.row.commitSha.slice(0, 12)} (${outcome.approvals}/${outcome.row.requiredApprovals})`,
+      actorUserId: userId, detailJson: { requestId: outcome.row.id, kind: outcome.row.kind, note: typeof body.note === "string" ? body.note.trim().slice(0, 2000) : null } }).catch(() => undefined);
+    return { ok: true, status: outcome.result, approvals: outcome.approvals, requiredApprovals: outcome.row.requiredApprovals, kind: outcome.row.kind };
   } catch {
     return { ok: false, httpStatus: 503, error: "deploy_approvals_unavailable" };
   }

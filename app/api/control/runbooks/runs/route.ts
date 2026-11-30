@@ -17,7 +17,7 @@ export async function GET(): Promise<NextResponse> {
   const c = await currentContext();
   if (!c.isAuthenticated || !c.organizationId || !c.userId || !c.roles.length) return fail("workspace_membership_required", 403);
   try {
-    return NextResponse.json({ ok: true, data: { runs: await listRunbookRuns(String(c.organizationId)), userId: String(c.userId), canDecide: c.roles.includes("owner") || c.roles.includes("admin") } }, { headers: noStore });
+    return NextResponse.json({ ok: true, data: { runs: await listRunbookRuns(String(c.organizationId)), userId: String(c.userId), canDecide: c.roles.some((r) => ["owner", "admin", "operator"].includes(r)), canRun: c.roles.some((r) => ["owner", "admin", "operator"].includes(r)) } }, { headers: noStore });
   } catch {
     return fail("runbook_runs_unavailable", 503);
   }

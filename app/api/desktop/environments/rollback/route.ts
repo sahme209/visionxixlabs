@@ -20,6 +20,7 @@
  * The rollback is audited with both executions and announced to webhook subscribers.
  */
 import { changeTicketGate } from "@/lib/releaseops/changeTicketStore";
+import { archivedTenantOf } from "@/lib/releaseops/archivedTenant";
 import { NextResponse, type NextRequest } from "next/server";
 import { prisma } from "@/lib/db";
 import { resolveRequestDesktopSession } from "@/lib/desktop/resolveRequestDesktopSession";
@@ -109,6 +110,9 @@ export async function POST(request: NextRequest): Promise<Response> {
 
   const environment = await prisma.environment.findUnique({ where: { id: environmentId } });
   if (!environment || environment.organizationId !== organizationId) return refuse("environment_not_found", 404);
+  const archived = await archivedTenantOf(organizationId, environment.tags).catch(() => undefined);
+  if (archived === undefined) return refuse("tenants_unavailable", 503);
+  if (archived) return refuse("tenant_archived", 409, { tenant: archived });
 
   // The target type must be the one the chosen deployment used; a failed lookup never falls back.
   const lowered = repositoryFullName.toLowerCase();

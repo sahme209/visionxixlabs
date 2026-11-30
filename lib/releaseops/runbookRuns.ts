@@ -23,6 +23,7 @@ import { workflowFileAtCommit } from "./imageWorkflowVerification";
 import { appendAuditEvent, type AuditEventRepo } from "./auditEventResponder";
 import { approvalsOf, decide, requiredApprovalsFor } from "./deployApprovals";
 import { changeTicketGate } from "./changeTicketStore";
+import { archivedTenantOf } from "./archivedTenant";
 import { readGroupMembers, readMembership } from "./approverGroupStore";
 import { approvalsStillValid, eligibleApprovers } from "./approverGroups";
 import { runApprovalsRequired, runbookFromRow, validateRunbook } from "./runbookLibrary";
@@ -50,8 +51,9 @@ export async function startRunbookRun(input: { organizationId: string; userId: s
   const exec = valid.runbook.execution;
   if (!exec) return no("runbook_not_executable");
   if (!exec.environments.includes(input.environment)) return no("runbook_environment_not_allowed");
-  const environment = await prisma.environment.findFirst({ where: { organizationId: input.organizationId, slug: input.environment }, select: { id: true, slug: true, changeWindowRuleJson: true, changeTicketRule: true, approverGroupId: true } });
+  const environment = await prisma.environment.findFirst({ where: { organizationId: input.organizationId, slug: input.environment }, select: { id: true, slug: true, changeWindowRuleJson: true, changeTicketRule: true, approverGroupId: true, tags: true } });
   if (!environment) return no("environment_not_found", 404);
+  if (await archivedTenantOf(input.organizationId, environment.tags)) return no("tenant_archived");
   // Runbooks change environments too: freezes and change windows apply to them.
   const window = changeWindowGate(environment.changeWindowRuleJson, new Date());
   if (!window.ok) return no(window.error);
@@ -72,7 +74,7 @@ export async function startRunbookRun(input: { organizationId: string; userId: s
 }
 
 /** One of the environment's approvers, other than the requester, approves or rejects. The last approval dispatches. */
-export async function decideRunbookRun(input: { organizationId: string; userId: string; roles: string[]; runId: string; decision: "approve" | "reject"; note?: string }): Promise<Outcome<{ id: string; status: string; approvals: number }>> {
+export async function decideRunbookRun(input: { organizationId: string; userId: string; roles: string[]; runId: string; decision: "approve" | "reject"; note?: string }): Promise<Outcome<{ id: string; status: string; approvals: number; error?: string }>> {
   const outcome = await prisma.$transaction(async (tx) => {
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`v19:runbook_run:${input.runId}`}, 0))`;
     const run = await tx.runbookRun.findFirst({ where: { id: input.runId, organizationId: input.organizationId } });
@@ -83,6 +85,11 @@ export async function decideRunbookRun(input: { organizationId: string; userId: 
       const group = await tx.approverGroup.findFirst({ where: { id: run.approverGroupId, organizationId: input.organizationId }, select: { memberUserIds: true } });
       if (!group?.memberUserIds.includes(input.userId)) return no("not_in_approver_group", 403);
     } else if (!input.roles.includes("owner") && !input.roles.includes("admin")) return no("workspace_admin_required", 403);
+    // A step that says "one admin" or "two different admins" means admins: an operator in the
+    // environment's approver group can't stand in for one.
+    const book = await tx.workspaceRunbook.findFirst({ where: { id: run.runbookId, organizationId: input.organizationId } });
+    const spec = book ? validateRunbook(runbookFromRow(book)) : null;
+    if (spec?.ok && runApprovalsRequired(spec.runbook) > 0 && !input.roles.includes("owner") && !input.roles.includes("admin")) return no("workspace_admin_required", 403);
     const next = decide({ status: run.status === "awaiting_approval" ? "pending" : run.status, requestedBy: run.requestedBy, required: run.requiredApprovals, approvals: approvalsOf(run.approvals), expiresAt: run.expiresAt }, { userId: input.userId, decision: input.decision, now: new Date() });
     if (!next.ok) return no(next.error, next.error === "self_approval_forbidden" ? 403 : 409);
     const status = next.status === "approved" ? "approved" : next.status === "rejected" ? "rejected" : "awaiting_approval";
@@ -93,7 +100,8 @@ export async function decideRunbookRun(input: { organizationId: string; userId: 
   });
   if (!outcome.ok) return outcome;
   await audit(input.organizationId, input.decision === "approve" ? "runbook.run_approved" : "runbook.run_rejected", input.runId, `${input.decision === "approve" ? "Approved" : "Rejected"} runbook run ${input.runId}`, input.userId, { approvals: outcome.data.approvals });
-  if (outcome.data.status === "approved") return dispatchRunbookRun(input.organizationId, input.runId, input.userId).then((r) => r.ok ? { ok: true as const, data: { ...r.data, approvals: outcome.data.approvals } } : r);
+  // The decision is recorded either way; if the start then fails, say so as the run's status, not as a failed decision.
+  if (outcome.data.status === "approved") return dispatchRunbookRun(input.organizationId, input.runId, input.userId).then((r) => ({ ok: true as const, data: r.ok ? { ...r.data, approvals: outcome.data.approvals } : { id: input.runId, status: "dispatch_failed", approvals: outcome.data.approvals, error: r.error } }));
   return { ok: true, data: { id: input.runId, status: outcome.data.status, approvals: outcome.data.approvals } };
 }
 

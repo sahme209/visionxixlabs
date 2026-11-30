@@ -177,7 +177,7 @@
     {
       "href": "/docs/releaseops",
       "source": "app/docs/releaseops/page.tsx",
-      "sourceSha256": "0bdcfae5ddcd1a657ad63f9e8ab6fbda993df51451d811d12ce52ecbcb5a1537",
+      "sourceSha256": "bf640971861e0b4bd74e99c0022e92b90f01eafac95d7abd7f4942e6fc8f7611",
       "fields": [
         "ReleaseOps overview.",
         "ReleaseOps is the deployment-governance workflow inside V19 Agent. It records and coordinates work around existing source-control, CI/CD, infrastructure, change-management, and communication systems.",
@@ -355,7 +355,7 @@
     {
       "href": "/docs/trust-tools",
       "source": "app/docs/trust-tools/page.tsx",
-      "sourceSha256": "c0b1c70c7ce9a82d04526d7db8f8c94572d824384760cbaf71e97d9414c45dd3",
+      "sourceSha256": "14ccca356166349cdbfe28ec175de02290b3cbd460db1316e83944dc146f5568",
       "fields": [
         "Prove, replay, preview.",
         "Three read-only tools on Control → Trust tools. Each states its limits.",
@@ -501,7 +501,7 @@
     {
       "href": "/docs/governance-approvals",
       "source": "app/docs/governance-approvals/page.tsx",
-      "sourceSha256": "af2c89cfd71545cd75e328910f3cfc18c4b20c7e60dddd5a9b4e798b5d4f74e6",
+      "sourceSha256": "354970cf76eaf8050335ad98303b56c00031bc3d0e6b68d164e7c2323f8fcdad",
       "fields": [
         "Decide pending Agent actions.",
         "Control → Governance lists Agent actions waiting for a decision, your workspace's roles and each environment's approval policy.",
@@ -563,7 +563,7 @@
     {
       "href": "/docs/audit-logs",
       "source": "app/docs/audit-logs/page.tsx",
-      "sourceSha256": "303cd02018962375f6e9fa63d87f83667b70f7eda9e3afb457ee22bef5c4b9f9",
+      "sourceSha256": "67e34b1053865ef93947740fde331b251938205b4d7722ae1a4fe19845643e2b",
       "fields": [
         "Read the evidence, not just the status.",
         "A saved decision, an attempted action and an observed external result answer different questions.",
@@ -577,7 +577,8 @@
         "Send the audit log to your SIEM",
         "Give auditors a change-management report",
         "Run a user access review",
-        "Download all workspace data"
+        "Download all workspace data",
+        "Approvals recorded like signatures"
       ]
     },
     {

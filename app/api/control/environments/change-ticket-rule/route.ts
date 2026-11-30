@@ -1,7 +1,7 @@
 /**
  * PUT { environmentId, rule: { provider: "jira" | "servicenow", keyPattern? } | null }
  * Require (or stop requiring) an approved change ticket for every deploy to one environment.
- * Owners and admins may add or change a rule; only owners may remove one. Audited with before and after.
+ * Owners and admins may add or tighten a rule; only owners may remove, switch or loosen one. Audited with before and after.
  */
 import { NextResponse, type NextRequest } from "next/server";
 import { Prisma } from "@/lib/prismaClient";
@@ -9,7 +9,7 @@ import { currentContext } from "@/lib/auth/currentContext";
 import { isSameOriginRequest } from "@/lib/auth/requestOrigin";
 import { prisma } from "@/lib/db";
 import { appendAuditEvent, type AuditEventRepo } from "@/lib/releaseops/auditEventResponder";
-import { parseChangeTicketRule } from "@/lib/releaseops/changeTickets";
+import { parseChangeTicketRule, ticketRuleTightens } from "@/lib/releaseops/changeTickets";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -30,7 +30,8 @@ export async function PUT(request: NextRequest): Promise<NextResponse> {
   try {
     const env = await prisma.environment.findFirst({ where: { id: body.environmentId, organizationId }, select: { id: true, name: true, changeTicketRule: true, updatedAt: true } });
     if (!env) return fail("environment_not_found", 404);
-    if (rule === null && env.changeTicketRule !== null && !isOwner) return fail("workspace_owner_required_to_remove", 403);
+    const before = parseChangeTicketRule(env.changeTicketRule);
+    if (!isOwner && !ticketRuleTightens(before === "unreadable" ? null : before, rule)) return fail("workspace_owner_required_to_remove", 403);
     const r = await prisma.environment.updateMany({ where: { id: env.id, organizationId, updatedAt: env.updatedAt }, data: { changeTicketRule: rule === null ? Prisma.DbNull : (rule as unknown as Prisma.InputJsonValue) } });
     if (r.count !== 1) return fail("environment_changed", 409);
     await appendAuditEvent(prisma as unknown as AuditEventRepo, { organizationId, kind: "environment.update", subjectKind: "environment", subjectId: env.id, summary: rule ? `Deploys to ${env.name} now need an approved ${rule.provider === "jira" ? "Jira" : "ServiceNow"} change ticket` : `Deploys to ${env.name} no longer need a change ticket`, actorUserId: String(c.userId), detailJson: { changeTicketRule: { before: env.changeTicketRule ?? null, after: rule } } }).catch(() => undefined);

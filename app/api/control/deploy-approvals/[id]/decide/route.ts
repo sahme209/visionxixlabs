@@ -21,5 +21,5 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
   const organizationId = String(c.organizationId); const userId = String(c.userId);
   const r = await decideDeployApproval({ organizationId, userId, roles: c.roles, id, decision: body.decision, note: body.note });
   if (!r.ok) return NextResponse.json({ ok: false, error: r.error }, { status: r.httpStatus });
-  return NextResponse.json({ ok: true, data: { status: r.status, approvals: r.approvals, requiredApprovals: r.requiredApprovals } });
+  return NextResponse.json({ ok: true, data: { status: r.status, approvals: r.approvals, requiredApprovals: r.requiredApprovals, kind: r.kind ?? "deploy" } });
 }

@@ -22,7 +22,7 @@ describe("change-management report", () => {
   it("links an emergency bypass recorded just before the deploy of the same commit", () => {
     const bypass = { environmentId: "env-prod", createdAt: new Date("2026-11-20T09:58:00Z"), summary: `Authorized emergency production bypass for acme/api@main (${C}). Reason: outage`, actor: "lead@acme.test" };
     const r = buildChangeReport({ ...base, bypasses: [bypass], executions: [exec({ branchPolicyId: null })] });
-    expect(r.rows[0]).toMatchObject({ emergencyBypass: true, bypassApprovedBy: "lead@acme.test", exceptions: ["emergency_bypass"] });
+    expect(r.rows[0]).toMatchObject({ emergencyBypass: true, bypassUsedBy: "lead@acme.test", exceptions: ["emergency_bypass"] });
     const later = buildChangeReport({ ...base, bypasses: [{ ...bypass, createdAt: new Date("2026-11-20T09:00:00Z") }], executions: [exec()] });
     expect(later.rows[0].emergencyBypass).toBe(false);
   });

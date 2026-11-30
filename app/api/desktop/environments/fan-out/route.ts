@@ -11,6 +11,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { resolveRequestDesktopSession } from "@/lib/desktop/resolveRequestDesktopSession";
 import { prisma } from "@/lib/db";
 import { fanOutStatus } from "@/lib/releaseops/fanOutStatus";
+import { archivedTenantSlugs } from "@/lib/releaseops/archivedTenant";
 import { parseRepositoryFullName, resolveTenantScopedToken } from "@/lib/connectors/github/resolveTenantScopedToken";
 import { resolveGitReference } from "@/lib/connectors/github/githubWriteClient";
 
@@ -43,7 +44,10 @@ export async function GET(request: NextRequest): Promise<Response> {
       where: { organizationId, repositoryFullName, environmentId: { in: environments.map((e) => e.id) } },
       select: { id: true, environmentId: true, status: true, conclusion: true, createdAt: true, sourceCommitSha: true }, orderBy: { createdAt: "desc" }, take: 5000,
     });
-    const r = fanOutStatus({ environments: environments.map((e) => ({ ...e, tags: e.tags ?? [] })), selector, executions, commitSha: commit });
+    // Archived tenants are retired: never part of a rollout.
+    const archived = await archivedTenantSlugs(organizationId);
+    const live = environments.filter((e) => !(e.tags ?? []).some((t) => t.startsWith("tenant:") && archived.has(t.slice(7))));
+    const r = fanOutStatus({ environments: live.map((e) => ({ ...e, tags: e.tags ?? [] })), selector, executions, commitSha: commit });
     if (!r.ok) return NextResponse.json({ ok: false, error: r.error }, { status: 400 });
     return NextResponse.json({ ok: true, data: { ...r.status, commit } });
   } catch {

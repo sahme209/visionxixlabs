@@ -1,4 +1,5 @@
 import { changeTicketGate } from "@/lib/releaseops/changeTicketStore";
+import { archivedTenantOf } from "@/lib/releaseops/archivedTenant";
 import { parseChangeTicketRule } from "@/lib/releaseops/changeTickets";
 import { readDatabaseChangeEvidence, type LastDeploymentRepo } from "@/lib/releaseops/databaseChangeEvidence";
 import { deploymentEvidence } from "@/lib/releaseops/deploymentEvidence";
@@ -83,6 +84,9 @@ export async function POST(request: NextRequest): Promise<Response> {
   if (!imageTarget && !workflowTarget && (!target || target.organizationId !== organizationId)) {
     return NextResponse.json({ ok: false, error: "deployment_target_not_configured" }, { status: 409 });
   }
+  const archived = await archivedTenantOf(organizationId, environment.tags).catch(() => undefined);
+  if (archived === undefined) return NextResponse.json({ ok: false, error: "tenants_unavailable" }, { status: 503 });
+  if (archived) return NextResponse.json({ ok: false, error: "tenant_archived", tenant: archived }, { status: 409 });
   if (emergencyBypass) {
     if (environment.tier !== "prod") {
       return NextResponse.json({ ok: false, error: "production_bypass_only" }, { status: 400 });
