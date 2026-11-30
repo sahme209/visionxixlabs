@@ -1984,7 +1984,7 @@ function DeploymentTargetPanel({ environment, environments, identity }: { enviro
 
       <div className="mt-2 border-t border-white/4 pt-3">
         <p className="mb-2 text-[11px] text-zinc-500">
-          Add .github/workflows/axiom-deploy-aws-ecs.yml to the target repo once (see the Git &amp; PRs section to commit it via a pull request), then dispatch that workflow here. The bundled four-input template requests an ECS service restart; it does not release a new source artifact. Installed custom workflow behavior remains unverified.
+          V19 checks every gate, then starts this environment's deploy for the repository: your own workflow if you added a workflow target above, an image target if you set one, otherwise the bundled AWS ECS workflow (.github/workflows/axiom-deploy-aws-ecs.yml, which only restarts the ECS service). Check readiness shows which one will run.
         </p>
         <div className="grid grid-cols-2 items-end gap-3 xl:grid-cols-[1.4fr_1fr_0.65fr_0.65fr_auto_auto]">
           <label className="block">
@@ -2011,12 +2011,12 @@ function DeploymentTargetPanel({ environment, environments, identity }: { enviro
           </button>
         </div>
         {environment.changeWindowRule != null && <p data-testid="deploy-window-status" className="mt-3 text-[11px] text-zinc-400">Change window: {windowStatusText(environment.changeWindowRule, new Date())}</p>}
-        {environment.tier !== "dev" && <p className="mt-3 text-[11px] text-zinc-500">A successful workflow is not source-artifact promotion evidence. Promotion remains blocked until artifact identity and provenance are verified.</p>}
+        {environment.tier !== "dev" && <p className="mt-3 text-[11px] text-zinc-500">To promote, pick the earlier deployment below. With a workflow or image target V19 requires the same commit that passed there, and the same build digest when your CI reports one; the bundled ECS restart workflow can't be promoted this way.</p>}
         {environment.tier !== "dev" && (
           <label className="mt-3 block">
-            <span className="mb-1 block text-[11px] text-zinc-500">Prior workflow receipt (not verified artifact promotion)</span>
+            <span className="mb-1 block text-[11px] text-zinc-500">Promote from an earlier deployment</span>
             <select data-help-id="settings.workspace.deploy-prior-receipt" value={promotedFromExecutionId} onChange={(event) => { setPromotedFromExecutionId(event.target.value); setReadiness(null); }} className="w-full rounded-lg border border-white/10 bg-black/25 px-3 py-2 text-xs text-zinc-200 outline-hidden focus:border-white/25">
-              <option value="">Select a prior workflow receipt…</option>
+              <option value="">Choose a successful deployment…</option>
               {successfulExecutions.map((item) => {
                 const sourceEnvironment = environments.find((candidate) => candidate.id === item.environmentId);
                 return <option key={item.id} value={item.id}>{sourceEnvironment?.name ?? "Prior environment"} · {item.repositoryFullName} · {item.sourceCommitSha?.slice(0, 12)}</option>;
