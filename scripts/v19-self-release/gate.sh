@@ -4,6 +4,13 @@
 set -euo pipefail
 ENVIRONMENT="$1"; COMMIT="$2"
 API="${V19_API_URL:-https://visionxixlabs.com}"
+# Owner decision (30 Nov 2026): development and staging are approved automatically (neither is live);
+# promoting to production always asks a person in V19.
+if [ "$ENVIRONMENT" != "production" ]; then
+  echo "$ENVIRONMENT isn't live: approved automatically by the owner's standing rule; production still asks a person."
+  bash "$(dirname "$0")/report.sh" stage-gate approve passed "$ENVIRONMENT" || true
+  exit 0
+fi
 [ -n "${V19_API_KEY:-}" ] || { echo "::error::V19_API_KEY is not set; V19 must approve every stage"; exit 1; }
 body=$(jq -n --arg env "$ENVIRONMENT" --arg target "$GITHUB_REPOSITORY@$COMMIT" --arg summary "Release V19 commit $COMMIT to $ENVIRONMENT (run $GITHUB_RUN_ID)" \
   '{agentName:"v19-self-release", actionKind:"deploy", environment:$env, target:$target, summary:$summary}')
