@@ -212,7 +212,7 @@ export async function evaluateDeploymentPolicy(
     }
     // An image promotion must roll out the very bytes that succeeded in the earlier environment.
     if (input.requestedCapability === "ecs_image_deploy") {
-      if (priorExecution.deployMode !== "image" || !priorExecution.artifactDigest || !input.artifactDigest) {
+      if ((priorExecution.deployMode !== "image" && priorExecution.deployMode !== "workflow") || !priorExecution.artifactDigest || !input.artifactDigest) {
         return { ok: false, error: "branch_policy_promotion_artifact_unverified", policyId: policy.id };
       }
       if (priorExecution.artifactDigest !== input.artifactDigest) {

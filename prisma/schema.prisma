@@ -3319,6 +3319,23 @@ model ServiceDeploymentTarget {
   @@index([organizationId])
 }
 
+/// Per-repository deploy target that runs the customer's own GitHub Actions workflow (any cloud or
+/// platform). V19 applies every gate, then dispatches the workflow with the environment, the exact
+/// commit and, when CI reported one, the build-once digest.
+model WorkflowDeploymentTarget {
+  id                 String   @id @default(cuid())
+  organizationId     String
+  environmentId      String
+  repositoryFullName String
+  /// File name under .github/workflows/, e.g. deploy.yml
+  workflowFile       String
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  @@unique([environmentId, repositoryFullName])
+  @@index([organizationId])
+}
+
 /// Credential-free observation record for a real deployment dispatched
 /// through the tenant's GitHub Actions workflow. The exact run ID prevents
 /// one repository's concurrent workflow runs from being confused.

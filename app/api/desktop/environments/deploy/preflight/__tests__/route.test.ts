@@ -23,6 +23,7 @@ vi.mock("@/lib/db", () => ({
     environment: { findUnique: mocks.findEnvironment },
     deploymentTarget: { findUnique: mocks.findTarget },
     serviceDeploymentTarget: { findUnique: async () => null },
+    workflowDeploymentTarget: { findUnique: async () => null },
     repository: { findMany: mocks.findRepositories },
     branchEnvironmentPolicy: { findMany: mocks.findPolicies },
   },

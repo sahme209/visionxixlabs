@@ -38,3 +38,14 @@ export function pinnedImage(imageRepository: string, digest: string): string | n
   if (!IMAGE_REPOSITORY_RE.test(imageRepository) || !DIGEST_PATTERN.test(digest)) return null;
   return `${imageRepository}@${digest}`;
 }
+
+/** A workflow file name under .github/workflows/ (no path, .yml or .yaml). */
+export const WORKFLOW_FILE_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,99}\.ya?ml$/;
+
+export function validateWorkflowTarget(raw: Record<string, unknown>): { ok: true; value: { repositoryFullName: string; workflowFile: string } } | { ok: false; error: "repository_invalid" | "workflow_file_invalid" } {
+  const repositoryFullName = typeof raw.repositoryFullName === "string" ? raw.repositoryFullName.trim().toLowerCase() : "";
+  const workflowFile = typeof raw.workflowFile === "string" ? raw.workflowFile.trim() : "";
+  if (!REPOSITORY_RE.test(repositoryFullName)) return { ok: false, error: "repository_invalid" };
+  if (!WORKFLOW_FILE_RE.test(workflowFile)) return { ok: false, error: "workflow_file_invalid" };
+  return { ok: true, value: { repositoryFullName, workflowFile } };
+}

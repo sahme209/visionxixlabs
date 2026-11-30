@@ -1623,6 +1623,67 @@ export function ServiceTargetsEditor({ environmentId, repositories, onChanged }:
   );
 }
 
+/**
+ * Workflow targets: deploy a repository by running its own GitHub Actions workflow (any cloud or
+ * platform). V19 applies every gate first, then dispatches the workflow with environment, commit,
+ * digest and v19_execution inputs.
+ */
+export function WorkflowTargetsEditor({ environmentId, repositories, onChanged }: { environmentId: string; repositories: string[]; onChanged: () => void }) {
+  const [targets, setTargets] = useState<Array<{ id: string; repositoryFullName: string; workflowFile: string }> | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [repositoryFullName, setRepositoryFullName] = useState("");
+  const [workflowFile, setWorkflowFile] = useState("");
+  const load = useCallback(() => {
+    let live = true;
+    Promise.resolve().then(() => desktopClient.listWorkflowTargets(environmentId)).then((r) => { if (live) { if (r.ok) setTargets(r.data.targets); else setError(humanError(r.error, "Workflow targets couldn't be loaded.")); } }, () => { if (live) setError("Workflow targets couldn't be loaded."); });
+    return () => { live = false; };
+  }, [environmentId]);
+  useEffect(() => load(), [load]);
+  async function save() {
+    setBusy(true); setError(null);
+    try {
+      const r = await desktopClient.saveWorkflowTarget({ environmentId, repositoryFullName, workflowFile });
+      if (!r.ok) { setError(humanError(r.error, "The workflow target couldn't be saved.")); return; }
+      setRepositoryFullName(""); setWorkflowFile(""); onChanged(); load();
+    } finally { setBusy(false); }
+  }
+  async function remove(repo: string) {
+    setBusy(true); setError(null);
+    try {
+      const r = await desktopClient.removeWorkflowTarget(environmentId, repo);
+      if (!r.ok) { setError(humanError(r.error, "The workflow target couldn't be removed.")); return; }
+      onChanged(); load();
+    } finally { setBusy(false); }
+  }
+  const input = "w-full rounded-lg border border-white/10 bg-black/25 px-3 py-2 text-xs text-zinc-200 outline-hidden focus:border-white/25";
+  return (
+    <section aria-labelledby={`workflow-targets-${environmentId}`} className="mt-2 space-y-2 border-t border-white/4 pt-3">
+      <h4 id={`workflow-targets-${environmentId}`} className="text-[12px] font-medium text-zinc-200">Workflow targets (your own pipeline)</h4>
+      <p className="text-[11px] text-zinc-500">Deploy a repository with its own GitHub Actions workflow, for any cloud or platform. V19 runs every gate first, then starts the workflow with the inputs <span className="font-mono">environment</span>, <span className="font-mono">commit</span>, <span className="font-mono">digest</span> and <span className="font-mono">v19_execution</span>; the workflow must declare all four. A run that builds a different commit is never counted as a success.</p>
+      {targets && targets.length > 0 && (
+        <ul className="divide-y divide-white/5 rounded-lg border border-white/8">
+          {targets.map((t) => (
+            <li key={t.id} className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 text-[12px] text-zinc-300">
+              <span className="min-w-0 break-all"><span className="text-zinc-100">{t.repositoryFullName}</span> → .github/workflows/{t.workflowFile}</span>
+              <button type="button" disabled={busy} onClick={() => void remove(t.repositoryFullName)} className="rounded-md border border-white/10 px-2 py-1 text-[11px] text-zinc-300 hover:bg-white/6 disabled:opacity-50">Remove</button>
+            </li>
+          ))}
+        </ul>
+      )}
+      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+        <label className="block"><span className="mb-1 block text-[11px] text-zinc-500">Repository</span>
+          <input list={`workflow-target-repos-${environmentId}`} value={repositoryFullName} onChange={(e) => setRepositoryFullName(e.target.value)} placeholder="owner/repo" className={input} />
+          <datalist id={`workflow-target-repos-${environmentId}`}>{repositories.map((r) => <option key={r} value={r} />)}</datalist>
+        </label>
+        <label className="block"><span className="mb-1 block text-[11px] text-zinc-500">Workflow file</span><input value={workflowFile} onChange={(e) => setWorkflowFile(e.target.value)} placeholder="deploy.yml" className={input} /></label>
+      </div>
+      <button type="button" disabled={busy || !repositoryFullName.trim() || !workflowFile.trim()} onClick={() => void save()} className="rounded-lg border border-white/10 bg-white/4 px-3 py-2 text-xs text-zinc-200 hover:bg-white/8 disabled:opacity-50">{busy ? "Saving…" : "Save workflow target"}</button>
+      {error && <p role="alert" className="text-[12px] text-rose-300">{error}</p>}
+    </section>
+  );
+}
+
 function DeploymentTargetPanel({ environment, environments, identity }: { environment: EnvironmentListItem; environments: EnvironmentListItem[]; identity: VerifiedDesktopIdentity }) {
   const environmentId = environment.id;
   const [roleArn, setRoleArn] = useState("");
@@ -1651,7 +1712,7 @@ function DeploymentTargetPanel({ environment, environments, identity }: { enviro
   const [rollbackPrepared, setRollbackPrepared] = useState(false);
   const [checkingReadiness, setCheckingReadiness] = useState(false);
   const [readinessError, setReadinessError] = useState<string | null>(null);
-  const [readiness, setReadiness] = useState<{ policyId: string | null; sourceCommitSha: string; pullRequestUrl: string | null; governanceMode: "policy_enforced" | "emergency_bypass"; databaseChanges?: DatabaseChangeEvidence; deployMode?: "image" | "restart"; artifactDigest?: string; blockers?: Array<{ error: string; message?: string; requiredApprovals?: number }>; sbomChange?: SbomChange } | null>(null);
+  const [readiness, setReadiness] = useState<{ policyId: string | null; sourceCommitSha: string; pullRequestUrl: string | null; governanceMode: "policy_enforced" | "emergency_bypass"; databaseChanges?: DatabaseChangeEvidence; deployMode?: "image" | "restart" | "workflow"; workflowFile?: string; artifactDigest?: string; blockers?: Array<{ error: string; message?: string; requiredApprovals?: number }>; sbomChange?: SbomChange } | null>(null);
   const [deploying, setDeploying] = useState(false);
   /** A deployment held until the change window opens. Lives only while the app is open; every gate is checked again when it is sent. */
   const [scheduledDeploy, setScheduledDeploy] = useState<{ at: string; form: string } | null>(null);
@@ -1908,6 +1969,7 @@ function DeploymentTargetPanel({ environment, environments, identity }: { enviro
       {saveError && <p role="alert" className="text-[12px] text-rose-300">{saveError}</p>}
 
       <ServiceTargetsEditor environmentId={environmentId} repositories={deployRepositories.map((r) => r.displayName)} onChanged={() => setReadiness(null)} />
+      <WorkflowTargetsEditor environmentId={environmentId} repositories={deployRepositories.map((r) => r.displayName)} onChanged={() => setReadiness(null)} />
 
       <div className="mt-2 border-t border-white/4 pt-3">
         <p className="mb-2 text-[11px] text-zinc-500">
@@ -1975,6 +2037,7 @@ function DeploymentTargetPanel({ environment, environments, identity }: { enviro
           <div className="mt-2 rounded-lg border border-emerald-500/20 bg-emerald-500/6 px-3 py-2 text-[12px] text-emerald-200">
             Workflow policy check passed for source <span className="font-mono">{readiness.sourceCommitSha.slice(0, 12)}</span>
             {readiness.governanceMode === "emergency_bypass" ? " · emergency admin bypass will be audited" : readiness.policyId ? " · configured branch policy satisfied" : " · development target verified"}
+            {readiness.deployMode === "workflow" && <> · runs <span className="font-mono">{readiness.workflowFile}</span>{readiness.artifactDigest ? <> with build <span className="font-mono">{readiness.artifactDigest.slice(0, 19)}…</span></> : null}</>}
             {readiness.deployMode === "image" && readiness.artifactDigest && <> · deploys image <span className="font-mono">{readiness.artifactDigest.slice(0, 19)}…</span> built for this commit</>}
             {readiness.pullRequestUrl && <> · <button data-help-id="settings.workspace.deploy-verified-pr-link" type="button" onClick={() => void open(readiness.pullRequestUrl!)} className="underline underline-offset-2">verified pull request</button></>}
           </div>
