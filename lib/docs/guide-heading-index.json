@@ -559,7 +559,7 @@
     {
       "href": "/docs/audit-logs",
       "source": "app/docs/audit-logs/page.tsx",
-      "sourceSha256": "7dae3190aedc38ce8f57e46edf217728f05237f1dc2cd4e4b8b17934a30bd7e6",
+      "sourceSha256": "303cd02018962375f6e9fa63d87f83667b70f7eda9e3afb457ee22bef5c4b9f9",
       "fields": [
         "Read the evidence, not just the status.",
         "A saved decision, an attempted action and an observed external result answer different questions.",
@@ -572,7 +572,8 @@
         "Share evidence safely",
         "Send the audit log to your SIEM",
         "Give auditors a change-management report",
-        "Run a user access review"
+        "Run a user access review",
+        "Download all workspace data"
       ]
     },
     {

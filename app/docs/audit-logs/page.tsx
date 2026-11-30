@@ -56,6 +56,10 @@ export default function AuditLogsPage() {
    <p>Periodic access reviews (for example SOC 2 CC6.2 and CC6.3) ask whether everyone still needs the access they hold. Workspace owners and admins open <strong>Insights</strong> and use <strong>User access review</strong>. The CSV or JSON lists every member with their role, any custom role, when access was granted, their latest recorded activity and a suggestion: <code>keep</code>, <code>revoke</code> (no activity for the chosen number of days, 30 to 365) or <code>investigate</code> (never active since access was granted that long ago).</p>
    <p>Activity means an action recorded in the audit log or a desktop app check-in for this workspace. Browsing in the web app is not recorded, so someone who only reads in the browser shows no activity. The suggestions change nothing: a person decides, then removes access on the <strong>Members</strong> page. Each download is itself recorded in the audit log.</p>
   </DocSection>
+  <DocSection id="workspace-export" kicker="08" title="Download all workspace data">
+   <p>Workspace owners can download everything V19 holds for the workspace as one JSON file from Control &rarr; Audit &amp; Security: members, environments, approval rules, deployment targets, repositories, checks and their results, deployments, agent requests, imports, purchases, invoices, webhooks, API keys and audit records, up to 5,000 rows per table (the file lists any table that reached that limit). Webhook signing secrets, API key hashes, connector credentials and AI provider keys are never included. The response carries the file&apos;s SHA-256 in <code>X-V19-Export-SHA256</code>, and each download is recorded in the audit log.</p>
+   <p>Audit records are kept for as long as the workspace exists. To delete a workspace and its data, contact support from the workspace owner&apos;s account.</p>
+  </DocSection>
   <DocFooterNav prev={{href:"/docs/approval-workflow",label:"Approval workflow"}} next={{href:"/docs/troubleshooting",label:"Troubleshooting"}} />
  </>;
 }
