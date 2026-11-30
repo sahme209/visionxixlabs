@@ -37,7 +37,7 @@ it("refuses non-owners, cross-origin requests and bad input", async () => {
   m.admin.mockReturnValue(true); m.origin.mockReturnValue(false);
   expect((await POST(post({ source: "harness", text: HARNESS, mode: "apply" }))).status).toBe(403);
   m.origin.mockReturnValue(true);
-  expect((await POST(post({ source: "jenkins", text: HARNESS }))).status).toBe(400);
+  expect((await POST(post({ source: "bamboo", text: HARNESS }))).status).toBe(400);
   expect((await POST(post({ source: "octopus", text: "nope" }))).status).toBe(422);
   expect(m.apply).not.toHaveBeenCalled();
 });

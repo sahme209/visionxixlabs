@@ -2,14 +2,15 @@
 
 import { useState } from "react";
 
-type Source = "harness" | "octopus" | "github_actions" | "gitlab_ci";
-const LABEL: Record<Source, string> = { harness: "Harness", octopus: "Octopus Deploy", github_actions: "GitHub Actions", gitlab_ci: "GitLab CI" };
+type Source = "harness" | "octopus" | "github_actions" | "gitlab_ci" | "jenkins";
+const LABEL: Record<Source, string> = { harness: "Harness", octopus: "Octopus Deploy", github_actions: "GitHub Actions", gitlab_ci: "GitLab CI", jenkins: "Jenkins" };
 interface Env { slug: string; name: string; tier: string; requiresApproval: boolean }
 interface Step { name: string; sourceType: string; v19: string; environments: string[] }
 interface Plan { source: Source; name: string; environments: Env[]; steps: Step[]; unsupported: string[] }
 interface Applied { plan: Plan; created: string[]; existing: string[]; failed: string[]; graceUntil: string | null }
 
 const HELP: Record<Source, string> = {
+  jenkins: "Paste a declarative Jenkinsfile. Stages named like \"Deploy to staging\" become V19 environments, and input steps mark approvals. V19 reads the file; it never runs it.",
   gitlab_ci: "Paste your .gitlab-ci.yml. Each job with an environment becomes a V19 environment; jobs with when: manual are marked as needing approval.",
   github_actions: "Paste a GitHub Actions workflow file (.github/workflows/*.yml). Each job with an environment becomes a V19 environment. Required reviewers live in GitHub settings, so add approvals in V19 yourself.",
   harness: "Paste a Harness pipeline's YAML (Pipeline Studio → YAML view).",
@@ -47,7 +48,7 @@ export function ImportPanel() {
     <div className="mt-6 space-y-6">
       <fieldset className="flex gap-4 text-sm">
         <legend className="sr-only">Import from</legend>
-        {(["harness", "octopus", "github_actions", "gitlab_ci"] as const).map((s) => (
+        {(["harness", "octopus", "github_actions", "gitlab_ci", "jenkins"] as const).map((s) => (
           <label key={s} className="flex items-center gap-2 text-zinc-300">
             <input type="radio" name="import-source" checked={source === s} onChange={() => { setSource(s); setPlan(null); setApplied(null); }} className="accent-zinc-200" />
             {LABEL[s]}
