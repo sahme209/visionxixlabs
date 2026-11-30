@@ -16,3 +16,15 @@ export function verificationDesktopCallback(value: unknown, expectedChallenge?: 
     return `/desktop/connect?${params}`;
   } catch { return null; }
 }
+
+/** An invitation acceptance page: /accept-invite/<signed token>. Navigation only; the page re-validates the token. */
+export function verificationInviteCallback(value: unknown): string | null {
+  if (typeof value !== "string" || value.length > 1024) return null;
+  const m = /^\/accept-invite\/([A-Za-z0-9._~-]{16,900})$/.exec(value);
+  return m ? `/accept-invite/${m[1]}` : null;
+}
+
+/** Where to send someone after they verify their email: the desktop pairing page or an invitation. */
+export function verificationCallback(value: unknown): string | null {
+  return verificationDesktopCallback(value) ?? verificationInviteCallback(value);
+}

@@ -11,7 +11,7 @@ afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 type FetchMock = (url: string, init?: RequestInit) => Promise<Response>;
 const defaultAuto: FetchMock = async () => json({ ok: true, data: { enabled: false, canEdit: true, severities: ["p1"], maxHours: 12, scope: "production" } });
 const route = (f: FetchMock, auto: FetchMock = defaultAuto) =>
-  vi.fn((url: string, init?: RequestInit) => (String(url).endsWith("/freeze/auto") ? auto(url, init) : f(url, init)));
+  vi.fn((url: string, init?: RequestInit) => (String(url).endsWith("/freeze/auto") ? auto(url, init) : String(url).includes("/incident-webhooks") ? Promise.resolve(json({ ok: true, data: { endpoints: [] } })) : f(url, init)));
 describe("DeploymentFreezePanel", () => {
   it("freezes production with a reason and shows the active freeze", async () => {
     const until = "2026-11-27T16:00:00Z";

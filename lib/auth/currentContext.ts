@@ -24,6 +24,7 @@ import { createLogger } from "@/lib/observability/logger";
 
 const log = createLogger("auth.currentContext.membershipRetry");
 import { prisma } from "@/lib/db";
+import { sessionExpiredByPolicy } from "@/lib/auth/sessionPolicy";
 
 export interface CurrentContext {
   isAuthenticated: boolean;
@@ -37,6 +38,8 @@ export interface CurrentContext {
   workspaceLabel?: string;
   /** Roles confirmed for the active workspace. */
   roles: string[];
+  /** Signed out because the selected workspace requires a fresher sign-in. */
+  sessionExpiredByPolicy?: boolean;
 }
 
 /**
@@ -60,6 +63,13 @@ export async function currentContext(): Promise<CurrentContext> {
     organizationId: String(orgId),
     email: userEmail,
   });
+  // Workspace session policy: past the workspace's limit, the person must sign in again.
+  if (roles.length) {
+    const policy = await Promise.resolve().then(() => prisma.workspaceSessionPolicy.findUnique({ where: { organizationId: String(orgId) }, select: { maxSessionHours: true } })).catch(() => null);
+    if (policy && sessionExpiredByPolicy((session as { authAt?: unknown }).authAt, policy.maxSessionHours, Date.now())) {
+      return { isAuthenticated: false, roles: [], sessionExpiredByPolicy: true };
+    }
+  }
   // A preference is never tenant authority. Withhold the selected scope when
   // membership was revoked/pending/unverifiable, including read-only routes.
   if (selectedOrgId && !roles.length) return {

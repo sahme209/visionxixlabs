@@ -1,5 +1,6 @@
 "use client";
 import { useCallback, useEffect, useState } from "react";
+import { IncidentWebhookConnect } from "./IncidentWebhookConnect";
 
 interface FreezeData { canEdit: boolean; environments: Array<{ id: string; name: string; tier: string }>; freezes: Array<{ reason: string; until: string; environments: string[] }>; unreadable: string[] }
 const ERRORS: Record<string, string> = {
@@ -34,7 +35,8 @@ function IncidentAutoFreezeToggle() {
         <input type="checkbox" checked={state.enabled} disabled={!state.canEdit || busy} onChange={(e) => void toggle(e.target.checked)} className="mt-1 accent-zinc-200" />
         <span>Freeze production while a critical incident is open<span className="mt-0.5 block text-xs text-zinc-500">A P1 incident from a connected PagerDuty or Opsgenie webhook freezes production until it resolves, for at most 12 hours. You can end it early here.</span></span>
       </label>
-      {state.webhookConnected === false && <p className="mt-1 text-xs text-amber-300">No incident webhook is connected to this workspace yet, so incidents can&apos;t trigger a freeze. Contact support to connect PagerDuty or Opsgenie.</p>}
+      {state.webhookConnected === false && <p className="mt-1 text-xs text-amber-300">No incident tool is connected yet, so incidents can&apos;t trigger a freeze. Connect PagerDuty or Opsgenie below.</p>}
+      {state.canEdit && <IncidentWebhookConnect onChanged={() => setState((s) => s && { ...s, webhookConnected: true })} />}
       {note && <p aria-live="polite" className="mt-1 text-xs text-zinc-300">{note}</p>}
     </div>
   );

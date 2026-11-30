@@ -5,6 +5,7 @@ import { isSameOriginRequest } from "@/lib/auth/requestOrigin";
 import { isFlagEnabled, setFeatureFlag } from "@/lib/flags/featureFlagStore";
 import { INCIDENT_AUTO_FREEZE } from "@/lib/releaseops/incidentAutoFreeze";
 import { loadAppEnv } from "@/lib/config/env";
+import { prisma } from "@/lib/db";
 
 export const dynamic = "force-dynamic";
 const noStore = { "Cache-Control": "private, no-store" };
@@ -22,7 +23,8 @@ export async function GET(): Promise<NextResponse> {
   const enabled = await isFlagEnabled({ organizationId: ctx.organizationId, key: INCIDENT_AUTO_FREEZE.flag });
   // The incident webhook is configured per V19 server for one workspace today; say whether it is this one.
   const env = loadAppEnv();
-  const webhookConnected = Boolean(env.incidentWebhookSecret && env.incidentWebhookProvider && env.incidentWebhookTenantId === ctx.organizationId);
+  const ownEndpoints = await prisma.workspaceIncidentWebhook.count({ where: { organizationId: ctx.organizationId, revokedAt: null } }).catch(() => 0);
+  const webhookConnected = ownEndpoints > 0 || Boolean(env.incidentWebhookSecret && env.incidentWebhookProvider && env.incidentWebhookTenantId === ctx.organizationId);
   return NextResponse.json({ ok: true, data: { enabled, canEdit: ctx.isAdmin, webhookConnected, severities: INCIDENT_AUTO_FREEZE.severities, maxHours: INCIDENT_AUTO_FREEZE.maxHours, scope: INCIDENT_AUTO_FREEZE.scope } }, { headers: noStore });
 }
 

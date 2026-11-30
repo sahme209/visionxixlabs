@@ -1,4 +1,5 @@
-import { verificationDesktopCallback } from "@/lib/auth/verificationCallback";
+import { verificationDesktopCallback, verificationInviteCallback } from "@/lib/auth/verificationCallback";
+import { validateInviteToken } from "@/lib/workforce/domains/inviteLinks";
 import { NextRequest, NextResponse } from "next/server";
 import { hash } from "bcryptjs";
 import { prisma } from "@/lib/db";
@@ -26,11 +27,18 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "Too many account-creation attempts. Wait a minute and try again." }, { status: 429 });
     }
 
-    const { email, password, name, desktopChallenge, acceptedTerms, callbackUrl } = await req.json();
+    const { email, password, name, desktopChallenge, inviteToken, acceptedTerms, callbackUrl } = await req.json();
     if (!email || typeof email !== "string" || !password || typeof password !== "string") {
       return NextResponse.json({ error: "Email and password required" }, { status: 400 });
     }
-    if (typeof desktopChallenge !== "string" || !desktopChallenge.trim()) {
+    // Two ways to create an account: from the installed app (a pending pairing request), or from
+    // a valid invitation, for the exact invited email only.
+    const invite = typeof inviteToken === "string" && inviteToken.length <= 1024 ? validateInviteToken(inviteToken) : null;
+    const viaInvite = !!invite?.ok && !!invite.payload && invite.payload.email.trim().toLowerCase() === email.trim().toLowerCase();
+    if (typeof inviteToken === "string" && !viaInvite) {
+      return NextResponse.json({ error: "This invitation is not valid for that email. Use the invited address or ask for a new invitation." }, { status: 400 });
+    }
+    if (!viaInvite && (typeof desktopChallenge !== "string" || !desktopChallenge.trim())) {
       return NextResponse.json({ error: "Start account creation from the installed V19 application." }, { status: 400 });
     }
     if (acceptedTerms !== true) {
@@ -44,9 +52,11 @@ export async function POST(req: NextRequest) {
     if (normalizedEmail.length > 254 || normalizedName.length > 100) {
       return NextResponse.json({ error: "The email or name is too long." }, { status: 400 });
     }
-    const pairing = await prisma.desktopPairingChallengeRecord.findUnique({ where: { id: desktopChallenge.trim() } });
-    if (!pairing || pairing.status !== "pending" || pairing.consumedAt || pairing.expiresAt.getTime() <= Date.now()) {
-      return NextResponse.json({ error: "This desktop sign-up request expired. Return to V19 and start again." }, { status: 400 });
+    if (!viaInvite) {
+      const pairing = await prisma.desktopPairingChallengeRecord.findUnique({ where: { id: String(desktopChallenge).trim() } });
+      if (!pairing || pairing.status !== "pending" || pairing.consumedAt || pairing.expiresAt.getTime() <= Date.now()) {
+        return NextResponse.json({ error: "This desktop sign-up request expired. Return to V19 and start again." }, { status: 400 });
+      }
     }
     const existing = await prisma.user.findUnique({ where: { email: normalizedEmail } });
     if (existing) {
@@ -64,7 +74,7 @@ export async function POST(req: NextRequest) {
     await prisma.emailVerificationToken.create({
       data: { userId: user.id, tokenHash: verification.tokenHash, expiresAt: verification.expiresAt },
     });
-    const callback = verificationDesktopCallback(callbackUrl, desktopChallenge.trim());
+    const callback = viaInvite ? verificationInviteCallback(`/accept-invite/${inviteToken}`) : verificationDesktopCallback(callbackUrl, String(desktopChallenge).trim());
     const delivered = await sendEmailVerification({ to: user.email, token: verification.token, ...(callback ? { callbackUrl: callback } : {}) });
     if (!delivered) return NextResponse.json({ error: "Verification email delivery failed. Request a new link before signing in." }, { status: 503 });
     try {
