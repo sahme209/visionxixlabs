@@ -82,6 +82,8 @@ describe("POST /api/v1/checks/results", () => {
     expect(await (await call({ ...report, idempotencyKey: "sig-missing-1" })).json()).toMatchObject({ recordedStatus: "failed", statusReason: "signature_missing" });
     expect(await (await call({ ...report, attestationBundle: bundle, idempotencyKey: "sig-good-1" })).json()).toMatchObject({ recordedStatus: "passed", statusReason: null });
     expect(await (await call({ ...report, artifactDigest: `sha256:${"0".repeat(64)}`, attestationBundle: bundle, idempotencyKey: "sig-other-1" })).json()).toMatchObject({ recordedStatus: "failed", statusReason: "signature_subject_mismatch" });
+    // An unverified digest is not stored, so it can't become the release's reference digest.
+    expect(m.create.mock.calls[0][0].data).toMatchObject({ status: "failed", artifactDigest: null });
     // The bundle itself is never stored.
     expect(JSON.stringify(m.create.mock.calls.map((c) => c[0]))).not.toContain("dsseEnvelope");
   });

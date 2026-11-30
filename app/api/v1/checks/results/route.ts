@@ -115,7 +115,8 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
       const signerWorkflow = (check.spec as { signerWorkflow?: unknown } | null)?.signerWorkflow;
       if (typeof signerWorkflow === "string" && artifactDigest && recorded.status === "passed") {
         const signature = await verifyArtifactSignature({ bundle: attestationBundle, digest: artifactDigest, signerWorkflow });
-        if (!signature.ok) recorded = { ...recorded, status: signature.reason === "signature_unavailable" ? "error" : "failed", statusReason: signature.reason };
+        // An unverified digest is not kept: it must never become the release's reference digest.
+        if (!signature.ok) recorded = { ...recorded, status: signature.reason === "signature_unavailable" ? "error" : "failed", statusReason: signature.reason, artifactDigest: null };
       }
     } else if (artifactDigest !== undefined) {
       return NextResponse.json({ ok: false, error: "invalid_payload", issues: ["artifactDigest: only for build-once artifact checks"] }, { status: 422, headers: noStore });
