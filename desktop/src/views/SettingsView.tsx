@@ -1907,7 +1907,7 @@ function DeploymentTargetPanel({ environment, environments, identity }: { enviro
                 ? "The deployment request was incomplete. Update V19 to the latest version and try again. Nothing was dispatched."
               : result.error === "governance_execution_coverage_unavailable"
                 ? "V19 could not confirm the GitHub connection and workspace controls for this deployment, so nothing was dispatched. Check the GitHub App connection and try again."
-                : result.error);
+                : humanError(result.error, "V19 refused this deployment. Nothing was dispatched."));
         return;
       }
       deployOperationRef.current = null;
@@ -1946,7 +1946,7 @@ function DeploymentTargetPanel({ environment, environments, identity }: { enviro
         ...(promotedFromExecutionId ? { promotedFromExecutionId } : {}),
         ...(emergencyBypass ? { emergencyBypass: true, bypassReason } : {}),
       });
-      if (!result.ok) { setReadinessError(result.error); return; }
+      if (!result.ok) { setReadinessError(humanError(result.error, "This deployment isn't ready, and V19 couldn't say why. Try again shortly.")); return; }
       setReadiness(result.data);
       if (result.data.blockers?.some((b) => b.error === "deploy_approval_required")) setApprovalNeeded(true);
     } finally {
