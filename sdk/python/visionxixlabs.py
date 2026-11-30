@@ -85,6 +85,10 @@ class VisionXIXLabs:
         """GET /api/v1/whoami — verifies the key + reports workspace + quota."""
         return self._get("/api/v1/whoami")
 
+    def schema_version(self) -> Dict[str, Any]:
+        """GET /api/v1/schema-version — latest database migration applied (scope checks:report)."""
+        return self._get("/api/v1/schema-version")
+
     def release_gate(self) -> Dict[str, Any]:
         """GET /api/v1/release-gate — current release-gate verdict."""
         return self._get("/api/v1/release-gate")

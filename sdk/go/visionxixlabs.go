@@ -266,6 +266,21 @@ func (c *Client) Whoami(ctx context.Context) (*WhoamiResponse, error) {
 	return &out, nil
 }
 
+// SchemaVersionResponse is the latest database migration the installation has applied.
+type SchemaVersionResponse struct {
+	OK              bool    `json:"ok"`
+	LatestMigration *string `json:"latestMigration"`
+}
+
+// SchemaVersion calls GET /api/v1/schema-version (scope checks:report).
+func (c *Client) SchemaVersion(ctx context.Context) (*SchemaVersionResponse, error) {
+	var out SchemaVersionResponse
+	if err := c.do(ctx, "GET", "/api/v1/schema-version", nil, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
 func (c *Client) ReleaseGate(ctx context.Context) (*ReleaseGateResponse, error) {
 	var out ReleaseGateResponse
 	if err := c.do(ctx, "GET", "/api/v1/release-gate", nil, &out); err != nil {

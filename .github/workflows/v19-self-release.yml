@@ -56,6 +56,12 @@ jobs:
           failing=$(jq '[.[] | select(.conclusion == "failure" or .conclusion == "cancelled" or .conclusion == "timed_out")] | length' <<<"$runs")
           pending=$(jq '[.[] | select(.status != "completed")] | length' <<<"$runs")
           [ "$failing" = "0" ] && [ "$pending" = "0" ] || { echo "::error::$REF has $failing failing and $pending unfinished checks"; exit 1; }
+          # Code must never go live before its database migrations: the newest migration in this
+          # commit must already be applied in production (migrations stay a separate, approved step).
+          want=$(gh api "repos/$GITHUB_REPOSITORY/contents/prisma/migrations?ref=$REF" -q '[.[] | select(.type == "dir") | .name] | sort | last')
+          have=$(curl -fsS --max-time 30 "https://visionxixlabs.com/api/v1/schema-version" -H "Authorization: Bearer $V19_API_KEY" | jq -r '.latestMigration // empty')
+          echo "Newest migration in $REF: $want; applied in production: ${have:-unknown}"
+          [ -n "$have" ] && [[ ! "$want" > "$have" ]] || { echo "::error::Migration $want is not applied in production yet (latest applied: ${have:-unknown}). Apply it first, then release."; exit 1; }
           echo "sha=$REF" >> "$GITHUB_OUTPUT"
 
   development:
