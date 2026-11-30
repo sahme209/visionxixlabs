@@ -26,6 +26,10 @@ export interface DeploymentExecutionRow {
   updatedAt: Date;
   /** Fingerprint of the environment configuration recorded at dispatch; absent on older rows. */
   configDigest?: string | null;
+  /** Rollbacks: the earlier execution whose commit and digest this redeploys. */
+  rollbackOfExecutionId?: string | null;
+  /** Rollbacks: the branch-head commit whose verified workflow runs the redeploy. */
+  dispatchCommitSha?: string | null;
 }
 
 export interface DeploymentExecutionRepo {
@@ -101,5 +105,6 @@ export function serializeDeploymentExecution(row: DeploymentExecutionRow) {
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
     configDigest: row.configDigest ?? null,
+    rollbackOfExecutionId: row.rollbackOfExecutionId ?? null,
   };
 }

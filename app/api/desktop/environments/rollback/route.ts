@@ -1,0 +1,220 @@
+/**
+ * POST /api/desktop/environments/rollback
+ * Body: { executionId }   Header: idempotency-key
+ *
+ * Rolls an environment back by redeploying an EARLIER successful deployment of the same repository
+ * in the same environment: the same commit and, when it had one, the same signed build-once digest.
+ * Nothing is rebuilt and nothing new is admitted: the chosen deployment already passed every gate
+ * when it first ran. It works for every digest-pinned target (V19 image targets and the customer's
+ * own workflow targets), not only inside templates.
+ *
+ * What still applies, because a rollback is still a production change:
+ * - the environment's approval rule (two-person control): an approval for exactly that commit,
+ *   which the person rolling back can't have given themselves;
+ * - the current deploy workflow must exist (workflow targets) or match V19's template byte for byte
+ *   (image targets) at the branch head that runs it;
+ * - Governance write coverage and the single in-flight deployment reservation.
+ * The run is checked against the head commit whose workflow was verified (dispatchCommitSha), so a
+ * branch that moves between verification and dispatch is still recorded as a source mismatch.
+ * Change windows and freezes do NOT block a rollback: returning to a known-good release lowers risk.
+ * The rollback is audited with both executions and announced to webhook subscribers.
+ */
+import { NextResponse, type NextRequest } from "next/server";
+import { prisma } from "@/lib/db";
+import { resolveRequestDesktopSession } from "@/lib/desktop/resolveRequestDesktopSession";
+import { createCurrentGithubWriteGuard } from "@/lib/desktop/currentGithubWriteAuthority";
+import { parseRepositoryFullName } from "@/lib/connectors/github/resolveTenantScopedToken";
+import { dispatchWorkflow, resolveGitReference } from "@/lib/connectors/github/githubWriteClient";
+import { isDefiniteWorkflowDispatchRejection } from "@/lib/connectors/github/workflowDispatchOutcome";
+import { AWS_ECS_IMAGE_DEPLOY_WORKFLOW_FILENAME } from "@/lib/releaseops/awsEcsImageDeployWorkflowTemplate";
+import { verifyImageWorkflowAtCommit, workflowFileAtCommit } from "@/lib/releaseops/imageWorkflowVerification";
+import { pinnedImage } from "@/lib/releaseops/serviceTargets";
+import { findUsableApproval, markApprovalUsed, releaseApprovalClaim, requiredApprovalsFor } from "@/lib/releaseops/deployApprovals";
+import { appendAuditEvent, type AuditEventRepo } from "@/lib/releaseops/auditEventResponder";
+import { serializeDeploymentExecution } from "@/lib/releaseops/deploymentExecutionResponder";
+import { deploymentEvidence } from "@/lib/releaseops/deploymentEvidence";
+import { dispatchWebhookEvent } from "@/lib/webhooks/dispatchWebhookEvent";
+import { recordDeploymentConfigSnapshot, type ConfigSnapshotRepo } from "@/lib/releaseops/deploymentConfigSnapshot";
+import {
+  releaseDeploymentDispatch,
+  reserveDeploymentDispatch,
+  settleDeploymentDispatch,
+  type DeploymentReservationRepo,
+} from "@/lib/billing/deploymentDispatchReservation";
+
+export const dynamic = "force-dynamic";
+export const runtime = "nodejs";
+
+const DIGEST_RE = /^sha256:[a-f0-9]{64}$/;
+const COMMIT_RE = /^[a-f0-9]{40}$/;
+
+function refuse(error: string, status: number, extra: Record<string, unknown> = {}) {
+  return NextResponse.json({ ok: false, error, ...extra }, { status });
+}
+
+export async function POST(request: NextRequest): Promise<Response> {
+  const session = await resolveRequestDesktopSession(request, {
+    requiredScope: "pipeline:read",
+    route: "POST /api/desktop/environments/rollback",
+    allowApiKey: false,
+    requiredCapability: "deploy:execute",
+  });
+  if (!session) return refuse("desktop_session_required", 401);
+
+  const body = (await request.json().catch(() => null)) as { executionId?: unknown } | null;
+  const executionId = typeof body?.executionId === "string" ? body.executionId.trim() : "";
+  if (!executionId || executionId.length > 64) return refuse("invalid_payload", 400);
+  const idempotencyKey = request.headers.get("idempotency-key")?.trim() ?? "";
+  if (idempotencyKey.length < 8 || idempotencyKey.length > 200) return refuse("idempotency_key_required", 400);
+  const organizationId = String(session.organizationId);
+  const actorUserId = String(session.userId);
+
+  // The deployment to return to: an earlier success of this repository in this environment.
+  const chosen = await prisma.deploymentExecution.findUnique({ where: { id: executionId } }).catch(() => undefined);
+  if (chosen === undefined) return refuse("deployments_unavailable", 503);
+  if (!chosen || chosen.organizationId !== organizationId) return refuse("rollback_target_not_found", 404);
+  if (chosen.status !== "completed" || chosen.conclusion !== "success") return refuse("rollback_target_not_successful", 409);
+  if (chosen.deployMode !== "image" && chosen.deployMode !== "workflow") return refuse("rollback_target_not_pinned", 409);
+  const commitSha = chosen.sourceCommitSha ?? "";
+  const digest = chosen.artifactDigest ?? null;
+  const sourceRef = chosen.sourceRef ?? "";
+  const sourceKind = chosen.sourceKind === "tag" ? "tag" : chosen.sourceKind === "branch" ? "branch" : null;
+  if (!COMMIT_RE.test(commitSha) || !sourceRef || !sourceKind) return refuse("rollback_target_not_pinned", 409);
+  if (digest !== null && !DIGEST_RE.test(digest)) return refuse("rollback_target_not_pinned", 409);
+  if (chosen.deployMode === "image" && !digest) return refuse("rollback_target_not_pinned", 409);
+
+  const { environmentId, repositoryFullName } = chosen;
+  const repo = parseRepositoryFullName(repositoryFullName);
+  if (!repo) return refuse("invalid_repository_full_name", 409);
+
+  // It must be older than what is running now, or there is nothing to roll back to.
+  const latest = await prisma.deploymentExecution.findFirst({
+    where: { organizationId, environmentId, repositoryFullName, status: "completed", conclusion: "success" },
+    orderBy: { createdAt: "desc" },
+    select: { id: true, sourceCommitSha: true, artifactDigest: true },
+  }).catch(() => undefined);
+  if (latest === undefined) return refuse("deployments_unavailable", 503);
+  if (!latest || latest.id === chosen.id) return refuse("rollback_target_is_current", 409);
+  if (latest.sourceCommitSha === commitSha && (latest.artifactDigest ?? null) === digest) return refuse("rollback_target_is_current", 409);
+
+  const environment = await prisma.environment.findUnique({ where: { id: environmentId } });
+  if (!environment || environment.organizationId !== organizationId) return refuse("environment_not_found", 404);
+
+  // The target type must be the one the chosen deployment used; a failed lookup never falls back.
+  const lowered = repositoryFullName.toLowerCase();
+  const key = { environmentId_repositoryFullName: { environmentId, repositoryFullName: lowered } };
+  const lookup = await Promise.resolve().then(async () => ({
+    ok: true as const,
+    image: chosen.deployMode === "image" ? await prisma.serviceDeploymentTarget.findUnique({ where: key }) : null,
+    workflow: chosen.deployMode === "workflow" ? await prisma.workflowDeploymentTarget.findUnique({ where: key }) : null,
+  })).catch(() => ({ ok: false as const }));
+  if (!lookup.ok) return refuse("deployment_targets_unavailable", 503);
+  const imageTarget = lookup.image && lookup.image.organizationId === organizationId ? lookup.image : null;
+  const workflowTarget = lookup.workflow && lookup.workflow.organizationId === organizationId ? lookup.workflow : null;
+  if (!imageTarget && !workflowTarget) return refuse("deployment_target_not_configured", 409);
+  if (imageTarget && !pinnedImage(imageTarget.imageRepository, digest ?? "")) return refuse("artifact_digest_required", 409);
+
+  const installation = await prisma.gitHubInstallation.findFirst({ where: { organizationId, status: "active", revokedAt: null, suspendedAt: null }, select: { id: true } }).catch(() => null);
+  if (!installation) return refuse("github_not_connected", 409, { message: "Connect the V19 GitHub App to this workspace before rolling back." });
+
+  const beforeWrite = createCurrentGithubWriteGuard(request, session, prisma, "deployment_dispatch");
+  try { await beforeWrite(); } catch { return refuse("governance_execution_coverage_unavailable", 409); }
+  const tokenResult = await beforeWrite.resolveToken(repo);
+  if (!tokenResult.ok) return refuse(tokenResult.error, 409);
+
+  // The workflow that will run is the one at the head of the original branch or tag.
+  const head = await resolveGitReference({ owner: repo.owner, repo: repo.repo, ref: sourceRef, kind: sourceKind, installationToken: tokenResult.token });
+  if (!head.ok) return refuse(head.error, 409);
+  if (imageTarget) {
+    const workflow = await verifyImageWorkflowAtCommit({ owner: repo.owner, repo: repo.repo, commitSha: head.data.commitSha, installationToken: tokenResult.token });
+    if (!workflow.ok) return refuse(workflow.error, workflow.error === "image_workflow_unavailable" ? 503 : 409);
+  } else if (workflowTarget) {
+    const present = await workflowFileAtCommit({ owner: repo.owner, repo: repo.repo, commitSha: head.data.commitSha, workflowFile: workflowTarget.workflowFile, installationToken: tokenResult.token });
+    if (present !== "present") return refuse(present === "missing" ? "workflow_file_missing" : "workflow_file_unavailable", present === "missing" ? 409 : 503, { workflowFile: workflowTarget.workflowFile });
+  }
+
+  // Two-person control still applies: an approval for exactly the commit being restored.
+  const requiredApprovals = await requiredApprovalsFor(organizationId, environmentId).catch(() => -1);
+  if (requiredApprovals < 0) return refuse("deploy_approvals_unavailable", 503);
+  let usableApproval: { id: string } | null = null;
+  if (requiredApprovals > 0) {
+    usableApproval = await findUsableApproval({ organizationId, environmentId, repositoryFullName, commitSha, now: new Date(), deployerUserId: actorUserId, requiredApprovals }).catch(() => null);
+    if (!usableApproval) return refuse("deploy_approval_required", 409, { requiredApprovals, commitSha });
+  }
+
+  const reservationRepo = prisma as unknown as DeploymentReservationRepo;
+  const reservation = await reserveDeploymentDispatch(reservationRepo, {
+    organizationId, idempotencyKey, environmentId, repositoryFullName, sourceRef, sourceKind,
+    sourceCommitSha: commitSha, branchPolicyId: null, promotedFromExecutionId: null, pullRequestUrl: null,
+    source: "desktop", triggeredByUserId: actorUserId,
+  });
+  if (!reservation.ok) {
+    const status = reservation.error === "deployment_already_in_progress" || reservation.error === "idempotency_key_conflict" ? 409 : 503;
+    return refuse(reservation.error, status);
+  }
+  const evidence = deploymentEvidence(imageTarget ? "image_deploy" : "workflow_deploy", digest);
+  if (reservation.reused) {
+    return NextResponse.json({ ok: true, data: { dispatched: true, rollback: true, rolledBackTo: chosen.id, evidence, execution: serializeDeploymentExecution(reservation.reservation), replayed: true } });
+  }
+  // Record what this rollback restores and which head commit's workflow runs it BEFORE dispatch:
+  // observation checks the run against that head, so without it the run could never count.
+  const marked = await prisma.deploymentExecution.updateMany({ where: { id: reservation.reservation.id, organizationId }, data: { rollbackOfExecutionId: chosen.id, dispatchCommitSha: head.data.commitSha } }).then((r) => r.count === 1, () => false);
+  if (!marked) {
+    await releaseDeploymentDispatch(reservationRepo, organizationId, reservation.reservation.id);
+    return refuse("deployments_unavailable", 503);
+  }
+  if (usableApproval && !(await markApprovalUsed(usableApproval.id, reservation.reservation.id).catch(() => false))) {
+    await releaseDeploymentDispatch(reservationRepo, organizationId, reservation.reservation.id);
+    return refuse("deploy_approval_already_used", 409);
+  }
+  await recordDeploymentConfigSnapshot(prisma as unknown as ConfigSnapshotRepo, { organizationId, environmentId, executionId: reservation.reservation.id });
+
+  const dispatchResult = await dispatchWorkflow({
+    owner: repo.owner,
+    repo: repo.repo,
+    workflowFile: imageTarget ? AWS_ECS_IMAGE_DEPLOY_WORKFLOW_FILENAME : workflowTarget!.workflowFile,
+    ref: sourceRef,
+    inputs: imageTarget ? {
+      role_arn: imageTarget.roleArn,
+      region: imageTarget.region,
+      cluster: imageTarget.ecsCluster,
+      service: imageTarget.ecsService,
+      container: imageTarget.containerName,
+      image: pinnedImage(imageTarget.imageRepository, digest!) ?? "",
+    } : {
+      environment: environment.slug,
+      commit: commitSha,
+      digest: digest ?? "",
+      v19_execution: reservation.reservation.id,
+    },
+    installationToken: tokenResult.token,
+    beforeWrite,
+  });
+  if (!dispatchResult.ok) {
+    if (!isDefiniteWorkflowDispatchRejection(dispatchResult.error)) {
+      return refuse("deployment_outcome_unknown", 502, { hint: "The provider may have accepted this rollback. Its reservation is retained; review the external outcome before retrying." });
+    }
+    await releaseDeploymentDispatch(reservationRepo, organizationId, reservation.reservation.id);
+    if (usableApproval) await releaseApprovalClaim(usableApproval.id, reservation.reservation.id).catch(() => undefined);
+    return refuse("dispatch_failed", 502, { hint: dispatchResult.error });
+  }
+
+  let execution = null;
+  try {
+    const settled = await settleDeploymentDispatch(reservationRepo, organizationId, reservation.reservation.id, { workflowRunId: dispatchResult.data.workflowRunId, workflowUrl: dispatchResult.data.htmlUrl });
+    if (settled) {
+      execution = serializeDeploymentExecution({ ...reservation.reservation, workflowRunId: dispatchResult.data.workflowRunId, workflowUrl: dispatchResult.data.htmlUrl, status: dispatchResult.data.workflowRunId ? "queued" : "tracking_unavailable", updatedAt: new Date() });
+    }
+  } catch { /* the external dispatch happened; report tracking loss honestly */ }
+  await prisma.deploymentExecution.updateMany({ where: { id: reservation.reservation.id, organizationId }, data: { deployMode: imageTarget ? "image" : "workflow", artifactDigest: digest } }).catch(() => undefined);
+
+  const summary = `Rolled ${repositoryFullName} in ${environment.slug} back to deployment ${chosen.id} (${commitSha}${digest ? `, ${digest}` : ""}), replacing ${latest.id}.`;
+  try {
+    await appendAuditEvent(prisma as unknown as AuditEventRepo, { organizationId, kind: "release.rollback_triggered", subjectKind: "environment", subjectId: environmentId, summary, actorUserId, detailJson: { rollbackExecutionId: reservation.reservation.id, rolledBackTo: chosen.id, replaced: latest.id, commitSha, digest, repositoryFullName } });
+  } catch { /* best-effort */ }
+  try {
+    await dispatchWebhookEvent({ organizationId, eventKind: "deployment.rolled_back", data: { environmentId, repositoryFullName, executionId: reservation.reservation.id, rolledBackTo: chosen.id, replaced: latest.id, commitSha, digest }, fireImmediately: true });
+  } catch { /* best-effort */ }
+
+  return NextResponse.json({ ok: true, data: { dispatched: true, rollback: true, rolledBackTo: chosen.id, replaced: latest.id, evidence, execution, trackingAvailable: Boolean(execution && dispatchResult.data.workflowRunId) } });
+}

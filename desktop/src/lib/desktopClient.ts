@@ -1427,6 +1427,11 @@ export class DesktopClient {
     return this.post("/api/desktop/environments/deploy", body, { "Idempotency-Key": idempotencyKey });
   }
 
+  /** Redeploy an earlier successful deployment (same commit and digest) in its environment. */
+  rollbackDeployment(input: { executionId: string; idempotencyKey: string }): Promise<ApiResult<{ dispatched: boolean; rollback: true; rolledBackTo: string; replaced?: string; execution: DeploymentExecution | null; trackingAvailable?: boolean }>> {
+    return this.post("/api/desktop/environments/rollback", { executionId: input.executionId }, { "Idempotency-Key": input.idempotencyKey });
+  }
+
   requestDeployApproval(input: { environmentId: string; repositoryFullName: string; commitSha: string; reason: string }): Promise<ApiResult<{ request: { id: string; status: string; requiredApprovals: number; approvals: number; expiresAt: string }; existing: boolean }>> {
     return this.post("/api/desktop/deploy-approvals", input);
   }

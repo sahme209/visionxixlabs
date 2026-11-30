@@ -18,6 +18,7 @@ Running comparison, updated as V19 changes. Started 30 November 2026.
 | Change windows and freezes, including from incident tools | ✅ | ✅ | ✅ | ◐ (custom protection rules) | ◐ | ◐ sync windows | ✅ blackout windows | ◐ |
 | Rings / tenant fan-out gates (ring N waits for ring N-1) | ✅ | ◐ | ✅ tenants | ✗ | ◐ | ◐ ApplicationSets | — | ◐ |
 | Automatic rollback on failed health check | ◐ in V19's ECS image and Lambda / Cloud Run / Azure templates; generic workflows report it | ✅ | ✅ | ✗ | ✅ | ✅ Rollouts analysis | — | ✅ flag kill switch |
+| Roll back to an earlier deployment for **any** pinned target (same commit and signed digest, no rebuild), still two-person approved, run checked against the verified workflow commit | ✅ desktop "Roll back to this" (round 15) | ◐ rollback per pipeline / service | ✅ redeploy previous release | ◐ re-run an old workflow job (no approval binding to the restored bytes) | ✅ | ✅ sync to an earlier revision | — | ✅ |
 | Progressive delivery with metric analysis (canary, blue/green) | ◐ templates for Kubernetes, Lambda, Cloud Run, Azure | ✅ | ◐ | ✗ | ✅ | ✅ | — | ✅ (flags) |
 
 ## Supply chain
@@ -46,7 +47,7 @@ Running comparison, updated as V19 changes. Started 30 November 2026.
 1. ~~Signature and provenance verification inside V19.~~ Done in round 13. A build-once check can require a signer workflow; V19 verifies the bundle (Fulcio chain, Rekor inclusion, exact identity, GitHub Actions issuer, digest in the signed statement) and records a failure otherwise. GitHub leaves verification as a separate step the workflow author must remember.
 2. ~~Signed-commit policy.~~ Done in round 13: a branch-policy requirement checked before every dispatch.
 3. ~~SBOM storage and diff.~~ Done in round 14.
-4. **Generic automatic rollback.** Make rollback a V19 action for every target (redeploy the last good digest), not only inside templates.
+4. ~~**Generic rollback action.**~~ Done in round 15: any earlier successful pinned deployment can be redeployed from the desktop app with the same commit and digest. Still open: triggering it automatically from a failed health signal for targets whose workflow doesn't roll back itself.
 5. **Progressive delivery analysis.** Spinnaker, Argo Rollouts and Harness are ahead on canary analysis. V19 has the signals (Datadog, Prometheus, Sentry and others); the next step is an automatic promote-or-roll-back decision driven by them.
 
 ## Evidence from the hardened reference pipeline

@@ -1307,9 +1307,10 @@ function CreatePullRequestPanel() {
  * real deploy by dispatching the tenant's own GitHub Actions workflow.
  */
 const STANDARD_ENVIRONMENTS = [
-  { slug: "dev", name: "Development", tier: "dev" },
-  { slug: "test", name: "Testing", tier: "test" },
-  { slug: "prod", name: "Production", tier: "prod" },
+  // Slugs match the environment names deploy pipelines, the agent gateway and check reports use.
+  { slug: "development", name: "Development", tier: "dev" },
+  { slug: "staging", name: "Staging", tier: "stage" },
+  { slug: "production", name: "Production", tier: "prod" },
 ];
 
 interface EnvironmentListItem {
@@ -1360,10 +1361,10 @@ function EnvironmentsSection({ identity }: { identity: VerifiedDesktopIdentity }
         {environments !== null && environments.length === 0 && (
           <ActionRow
             title="No environments yet"
-            detail="Create the standard dev/test/prod set, or add one manually below."
+            detail="Create the standard development, staging and production set, or add one manually below."
             action={
               <button data-help-id="settings.workspace.environments-create-standard-empty" type="button" onClick={() => void createStandardSet()} disabled={creating} className="rounded-md border border-white/10 bg-white/4 px-2.5 py-1 text-[11px] text-zinc-200 hover:bg-white/8 disabled:opacity-50">
-                {creating ? "Creating…" : "Create dev/test/prod"}
+                {creating ? "Creating…" : "Create development, staging, production"}
               </button>
             }
           />
@@ -1387,7 +1388,7 @@ function EnvironmentsSection({ identity }: { identity: VerifiedDesktopIdentity }
               detail={`slug: ${env.slug}${env.hasApprovalPolicy ? " · approval policy attached" : ""}${env.tags?.length ? ` · ${env.tags.join(" ")}` : ""}`}
               action={
                 <button data-help-id="settings.workspace.environment-target-toggle" type="button" onClick={() => setExpandedId(expandedId === env.id ? null : env.id)} className="rounded-md border border-white/10 px-2.5 py-1 text-[11px] text-zinc-300 hover:bg-white/6">
-                  {expandedId === env.id ? "Hide" : "AWS deploy"}
+                  {expandedId === env.id ? "Hide" : "Configure"}
                 </button>
               }
             />

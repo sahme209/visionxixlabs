@@ -45,7 +45,10 @@ export async function GET(
   // The run must have built the commit V19 checked. If the branch moved between the checks and the
   // dispatch, the run built something else: record it as a source mismatch, never as a success, so
   // it can't satisfy promotion, rings or rollback targets.
-  const sourceMismatch = Boolean(observed.data.headSha && execution.sourceCommitSha && observed.data.headSha !== execution.sourceCommitSha);
+  // A rollback runs the verified workflow at the branch head (dispatchCommitSha) to redeploy an older
+  // commit; that head is what the run must have run.
+  const expectedRunSha = execution.dispatchCommitSha ?? execution.sourceCommitSha;
+  const sourceMismatch = Boolean(observed.data.headSha && expectedRunSha && observed.data.headSha !== expectedRunSha);
   if (sourceMismatch) observed.data = { ...observed.data, conclusion: observed.data.conclusion ? "source_mismatch" : observed.data.conclusion };
   const completedAt = observed.data.status === "completed" ? new Date(observed.data.updatedAt) : null;
   const committedAt = boundCommitTime({ sourceCommitSha: execution.sourceCommitSha, observedHeadSha: observed.data.headSha, observedHeadCommitAt: observed.data.headCommitAt, runCreatedAt: observed.data.createdAt });

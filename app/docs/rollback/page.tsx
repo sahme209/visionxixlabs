@@ -40,6 +40,12 @@ export default function RollbackPage() {
         <p>After a deployment, <em>Check release health</em> reads your connected tools. When the verdict is <strong>Unhealthy</strong> and a last good version is recorded, the panel offers <em>Prepare rollback</em> to that commit. It fills the deploy form the same way; nothing is dispatched until you check readiness and deploy, and every gate still applies.</p>
       </DocSection>
 
+      <DocSection id="redeploy-exact" title="Redeploy an earlier deployment exactly" kicker="04">
+        <p>When a branch has moved, preparing a rollback by branch would deploy a different commit. For targets that pin what they deploy (service targets and workflow targets), use <strong>Roll back to this</strong> on an earlier successful deployment of the same repository and environment, under Releases → Workflow execution evidence. V19 redeploys exactly that deployment&apos;s commit and, when it had one, the same signed build-once digest. Nothing is rebuilt: an image target pins <code>repository@sha256:…</code> again, and a workflow target receives the old <code>commit</code> and <code>digest</code> inputs.</p>
+        <p>The environment&apos;s approval rule still applies: production needs an approval for exactly the commit being restored, from someone other than the person rolling back. The deploy workflow must still exist at the head of the original branch or tag (for image targets it must still match the published template byte for byte), and V19 records which head commit runs it before dispatching. The run is checked against that commit, so if the branch moves in between, the run is recorded as a source mismatch, never a success. Change windows and freezes do not block this redeploy, because it returns to a release that already passed them.</p>
+        <p>Restarts can&apos;t be redeployed this way, because a restart never recorded which bytes ran. Each redeploy is written to the audit log with the deployment it restores and the one it replaces, and sends the <code>deployment.rolled_back</code> webhook.</p>
+      </DocSection>
+
       <DocSection id="trust" title="Trust questions">
         <TrustGrid items={[
           { question: "Is rollback automatic?", answer: "For the released ECS workflow, yes—when the service fails to stabilize." },

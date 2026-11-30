@@ -53,6 +53,8 @@ export type WebhookEventKind =
   // An owner or admin froze deployments, or ended a freeze early
   | "deployment.freeze_started"
   | "deployment.freeze_ended"
+  // Someone rolled an environment back to an earlier successful deployment
+  | "deployment.rolled_back"
   // A test delivery an admin sends from the Webhooks page; sent once, never retried
   | "webhook.ping";
 
@@ -86,6 +88,7 @@ export const WEBHOOK_EVENT_KINDS: ReadonlyArray<WebhookEventKind> = [
   "deployment.blocked",
   "deployment.freeze_started",
   "deployment.freeze_ended",
+  "deployment.rolled_back",
   "webhook.ping",
 ];
 const ALL_KINDS: ReadonlySet<string> = new Set<WebhookEventKind>(WEBHOOK_EVENT_KINDS);

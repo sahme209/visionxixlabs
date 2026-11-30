@@ -3366,6 +3366,11 @@ model DeploymentExecution {
   /// Soft reference to the prior-environment DeploymentExecution this one
   /// promotes, when the target environment's policy requires promotion.
   promotedFromExecutionId String?
+  /// Rollbacks only: the earlier successful DeploymentExecution whose commit and digest this redeploys.
+  rollbackOfExecutionId String?
+  /// Rollbacks only: the branch-head commit whose (verified) workflow file runs the redeploy. The
+  /// observed run must have run exactly this commit; sourceCommitSha stays the commit deployed.
+  dispatchCommitSha  String?
   /// Verified GitHub PR evidence used by the policy guard, when required.
   pullRequestUrl     String?
   workflowRunId      String?
