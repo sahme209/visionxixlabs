@@ -9,6 +9,7 @@ const SCOPES = [
   { id: "webhook:read", label: "Read webhook endpoints" },
   { id: "checks:report", label: "Report deployment check results (CI)" },
   { id: "config:read", label: "Read configuration as code (environments and checks)" },
+  { id: "change:record", label: "Record change ticket approvals (Jira or ServiceNow automation)" },
   { id: "freeze:start", label: "Start a deployment freeze (incident tools; ending one stays in the cockpit)" },
   { id: "policy:propose", label: "Propose policy changes (Terraform; a different admin approves in Governance)" },
   { id: "scim:provision", label: "Provision users from your identity provider (SCIM: Entra ID, Okta)" },

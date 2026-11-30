@@ -71,9 +71,9 @@ export function ImportPanel() {
         <p role="status" className="rounded-lg border border-white/8 p-4 text-xs leading-5 text-zinc-200">
           Imported {applied.plan.name}. Created {applied.created.length}, already existed {applied.existing.length}{applied.failed.length ? `, could not create ${applied.failed.join(", ")}` : ""}.
           {applied.graceUntil ? ` Production services are free until ${applied.graceUntil.slice(0, 10)}.` : ""}
-          {[1, 2].map((n) => {
-            const slugs = applied.approvalsSet.filter((slug) => (applied.plan.environments.find((e) => e.slug === slug)?.approvalsRequired === 2 ? 2 : 1) === n);
-            return slugs.length > 0 && ` ${slugs.join(", ")} now ${slugs.length === 1 ? "needs" : "need"} ${n === 2 ? "2 approvals from different people" : "1 approval"} before a release.`;
+          {[1, 2, 3, 4, 5].map((n) => {
+            const slugs = applied.approvalsSet.filter((slug) => Math.min(5, applied.plan.environments.find((e) => e.slug === slug)?.approvalsRequired ?? 1) === n);
+            return slugs.length > 0 && ` ${slugs.join(", ")} now ${slugs.length === 1 ? "needs" : "need"} ${n > 1 ? `${n} approvals from different people` : "1 approval"} before a release.`;
           })}
           {(applied.approvalsFailed ?? []).length > 0 && <strong className="text-red-300"> Could not save the approval rule for {applied.approvalsFailed!.join(", ")}; they have no approval yet. Set it under <Link href="/control/governance" className="underline underline-offset-2">Governance</Link> before releasing.</strong>}
           {(() => {
@@ -87,7 +87,7 @@ export function ImportPanel() {
           <h2 id="plan-heading" className="text-sm font-medium">{plan.name}</h2>
           <h3 className="mt-4 text-xs uppercase tracking-[0.14em] text-zinc-500">Environments</h3>
           <ul className="mt-2 space-y-1 text-xs text-zinc-300">
-            {plan.environments.map((e) => <li key={e.slug}>{e.name} <span className="text-zinc-500">({e.slug}, {e.tier}){e.requiresApproval ? ` · ${e.approvalsRequired === 2 ? "2 approvals" : "approval"} required` : ""}</span></li>)}
+            {plan.environments.map((e) => <li key={e.slug}>{e.name} <span className="text-zinc-500">({e.slug}, {e.tier}){e.requiresApproval ? ` · ${(e.approvalsRequired ?? 1) > 1 ? `${e.approvalsRequired} approvals` : "approval"} required` : ""}</span></li>)}
             {plan.environments.length === 0 && <li className="text-zinc-500">No environments found.</li>}
           </ul>
           <h3 className="mt-4 text-xs uppercase tracking-[0.14em] text-zinc-500">Steps</h3>

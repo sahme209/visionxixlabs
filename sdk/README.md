@@ -90,6 +90,18 @@ not freeze again. SDKs: `freezeDeployments()` / `freeze_deployments()` /
 Freezes apply to AI agents as well as people, and send the
 `deployment.freeze_started` webhook.
 
+`POST /api/v1/change-tickets` records a Jira or ServiceNow change ticket's state
+from your change system's automation (a Jira Automation rule or a ServiceNow
+business rule calling V19 when the ticket changes). Use an API key with the
+`change:record` scope and give it only to that automation. Body:
+`{ provider: "jira" | "servicenow", ticketKey, state: "approved" | "rejected" |
+"cancelled" | "closed", environment?, commit?, windowStart?, windowEnd?,
+approvedBy?, url? }`. An environment that requires a change ticket (set under
+Governance) only deploys when the latest record for the ticket named at deploy
+time is approved, covers that environment and commit when it names them, and is
+inside its window. SDKs: `recordChangeTicket()` / `record_change_ticket()` /
+`RecordChangeTicket(ctx)` / `recordChangeTicket(provider:ticketKey:state:)`.
+
 ## Environment configuration at deploy time
 
 Load an environment's resolved variables (workspace defaults, then variable
@@ -319,6 +331,7 @@ Every subcommand supports `--json` for piping into `jq`.
 | `GET  /api/v1/config` | `config:read` | `workspaceConfig()` / `workspace_config()` / `WorkspaceConfig(ctx)` |
 | `POST /api/v1/checks/results`     | `checks:report`       | `reportCheckResult()` |
 | `POST /api/v1/environments/freeze` | `freeze:start`       | `freezeDeployments()` / `freeze_deployments()` / `FreezeDeployments(ctx)` |
+| `POST /api/v1/change-tickets`     | `change:record`       | `recordChangeTicket()` / `record_change_ticket()` / `RecordChangeTicket(ctx)` |
 | `GET  /api/v1/audit/events`       | `audit:read`          | SIEM polling: oldest first, `cursor`/`nextCursor`, `since`, `limit` ≤ 1000; `Accept: application/x-ndjson` for NDJSON |
 | `GET  /api/v1/insights/delivery`  | `pipeline:read`       | Delivery metrics per repository for BI tools: `windowDays` 7–90 (default 30); `format=csv` or `Accept: text/csv` for CSV. Each repository has `medianLeadTimeSeconds` (commit to successful deployment) and `leadTimeSamples`; lead time counts only runs where V19 recorded the timestamp of the exact deployed commit, so older runs and unbound runs are left out (`leadTime: "exact_commit_only"`) |
 | `GET  /api/v1/compliance/change-report` | `audit:read` | Change-management report for GRC tools: every recorded deployment in `from`–`to` (YYYY-MM-DD, ≤ 366 days) with branch policy, review evidence, blocking checks, emergency bypass, outcome and exceptions; SHA-256 `digest`. `format=csv` for CSV |

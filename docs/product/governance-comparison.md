@@ -16,7 +16,11 @@ Running comparison, updated as V19 changes. Started 30 November 2026.
 | A run that built a different commit is never counted as success | ✅ `source_mismatch` (PR 475) | ◐ | ◐ | ✗ | ✗ | ✅ sync status by commit | — | — |
 | Readiness check shows every blocker before deploy (checks, approvals, freezes, stability) | ✅ preflight `blockers` (PR 475) | ◐ | ◐ | ✗ | ✗ | ◐ | ◐ | — |
 | Change windows and freezes, including from incident tools | ✅ | ✅ | ✅ | ◐ (custom protection rules) | ◐ | ◐ sync windows | ✅ blackout windows | ◐ |
-| Rings / tenant fan-out gates (ring N waits for ring N-1) | ✅ | ◐ | ✅ tenants | ✗ | ◐ | ◐ ApplicationSets | — | ◐ |
+| Time-zone-aware windows (daylight saving), weekly recurring freezes, freeze calendar; edits can't silently lift an active freeze | ✅ round 16 | ✅ | ◐ | ✗ | ✗ | ◐ | ✅ | ✗ |
+| Named approver groups (e.g. a CAB), N-of-M up to 5; approvals stop counting when an approver leaves the group | ✅ round 16 | ✅ user groups | ◐ teams on manual interventions | ◐ required reviewers (6 max) | ◐ | ✗ | ✅ | ◐ |
+| Jira / ServiceNow change ticket required per environment; ticket state pushed by the ITSM, never self-declared; scope + window checked | ✅ round 16 | ✅ approval steps (poll) | ◐ ITSM (Enterprise) | ✗ | ✗ | ✗ | — | ✗ |
+| Executable runbooks: approval as the steps require, run through the customer's own workflow, commit-verified, tracked | ✅ round 16 | ◐ pipelines as runbooks | ✅ runbooks | ◐ workflow_dispatch | ✗ | ✗ | ◐ | ✗ |
+| Rings / tenant fan-out gates (ring N waits for ring N-1), live rollout status per tenant and "deploy next ring" | ✅ round 16 | ◐ | ✅ tenants | ✗ | ◐ | ◐ ApplicationSets | — | ◐ |
 | Automatic rollback on failed health check | ◐ in V19's ECS image and Lambda / Cloud Run / Azure templates; generic workflows report it | ✅ | ✅ | ✗ | ✅ | ✅ Rollouts analysis | — | ✅ flag kill switch |
 | Roll back to an earlier deployment for **any** pinned target (same commit and signed digest, no rebuild), still two-person approved, run checked against the verified workflow commit | ✅ desktop "Roll back to this" (round 15) | ◐ rollback per pipeline / service | ✅ redeploy previous release | ◐ re-run an old workflow job (no approval binding to the restored bytes) | ✅ | ✅ sync to an earlier revision | — | ✅ |
 | Progressive delivery with metric analysis (canary, blue/green) | ◐ templates for Kubernetes, Lambda, Cloud Run, Azure | ✅ | ◐ | ✗ | ✅ | ✅ | — | ✅ (flags) |
@@ -50,11 +54,11 @@ Running comparison, updated as V19 changes. Started 30 November 2026.
 4. ~~**Generic rollback action.**~~ Done in round 15: any earlier successful pinned deployment can be redeployed from the desktop app with the same commit and digest. Still open: triggering it automatically from a failed health signal for targets whose workflow doesn't roll back itself.
 5. **Progressive delivery analysis.** Spinnaker, Argo Rollouts and Harness are ahead on canary analysis. V19 has the signals (Datadog, Prometheus, Sentry and others); the next step is an automatic promote-or-roll-back decision driven by them.
 
-6. **Named approver groups and N-of-M above 2.** Harness has user-group approvals with any minimum count; V19 has 1 or 2 owner/admin approvers. A hospital CAB needs named groups.
-7. **Native Jira / ServiceNow change gate.** Harness and Octopus (Enterprise) gate on a change ticket; V19 flags it as manual setup on import.
-8. **Executable runbooks.** Octopus runbooks run, scoped to environments, with run logs. V19 runbooks are versioned, approved documents that never execute.
-9. **Time-zone-aware, recurring change windows and a freeze calendar.** V19 windows are UTC weekly windows.
-10. **First-class tenants.** Octopus tenants are first class; V19 uses `tenant:` / `ring:` tags and doesn't yet expose the fan-out planner.
+6. ~~**Named approver groups and N-of-M above 2.**~~ Done in round 16. Harness has user-group approvals with any minimum count; V19 has 1 or 2 owner/admin approvers. A hospital CAB needs named groups.
+7. ~~**Native Jira / ServiceNow change gate.**~~ Done in round 16 (the ITSM pushes ticket state; V19 also checks environment, commit and window). Harness and Octopus (Enterprise) gate on a change ticket; V19 flags it as manual setup on import.
+8. ~~**Executable runbooks.**~~ Done in round 16. Octopus runbooks run, scoped to environments, with run logs. V19 runbooks are versioned, approved documents that never execute.
+9. ~~**Time-zone-aware, recurring change windows and a freeze calendar.**~~ Done in round 16. V19 windows are UTC weekly windows.
+10. ◐ **First-class tenants.** Round 16 adds rollout status per tenant and ring-by-ring deploys from the desktop app; tenant-scoped variables already exist through tag-selected variable sets. Still behind Octopus: tenant onboarding as an object (one click to add a tenant to every project). Octopus tenants are first class; V19 uses `tenant:` / `ring:` tags and doesn't yet expose the fan-out planner.
 
 ## Customer round 15: hospital migrating from Octopus and Harness
 

@@ -2,9 +2,9 @@ import { describe, expect, it } from "vitest";
 import { approvalPolicyName, approversShort, canChangeApprovals, isApprovalLevel } from "../environmentApprovalPolicy";
 
 describe("environment approval rules", () => {
-  it("accepts only levels 0, 1 and 2", () => {
-    for (const v of [0, 1, 2]) expect(isApprovalLevel(v)).toBe(true);
-    for (const v of [-1, 3, 1.5, "1", null]) expect(isApprovalLevel(v)).toBe(false);
+  it("accepts only levels 0 to 5", () => {
+    for (const v of [0, 1, 2, 3, 4, 5]) expect(isApprovalLevel(v)).toBe(true);
+    for (const v of [-1, 6, 1.5, "1", null]) expect(isApprovalLevel(v)).toBe(false);
   });
   it("lets admins add or raise a rule but only owners lower or remove one", () => {
     expect(canChangeApprovals({ from: 0, to: 1, isOwner: false, isAdmin: true })).toBe(true);

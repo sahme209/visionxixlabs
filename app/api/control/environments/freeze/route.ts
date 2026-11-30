@@ -7,7 +7,7 @@ import { isSameOriginRequest } from "@/lib/auth/requestOrigin";
 import { record as auditRecord } from "@/lib/audit/secureAudit";
 import type { CorrelationId, OrganizationId, UserId } from "@/lib/domain/ids";
 import { prisma } from "@/lib/db";
-import { MAX_FREEZE_HOURS, activeFreezes } from "@/lib/releaseops/deploymentFreeze";
+import { MAX_FREEZE_HOURS, activeFreezes, upcomingFreezes } from "@/lib/releaseops/deploymentFreeze";
 import { applyDeploymentFreeze } from "@/lib/releaseops/deploymentFreezeStore";
 import { appendAuditEvent, type AuditEventRepo } from "@/lib/releaseops/auditEventResponder";
 
@@ -29,7 +29,7 @@ export async function GET(): Promise<NextResponse> {
   try {
     const rows = await prisma.environment.findMany({ where: { organizationId: ctx.organizationId }, orderBy: [{ displayOrder: "asc" }, { name: "asc" }], take: 100, select: { id: true, name: true, tier: true, changeWindowRuleJson: true } }) as unknown as Array<{ id: string; name: string; tier: string; changeWindowRuleJson: unknown }>;
     const { freezes, unreadable } = activeFreezes(rows, new Date());
-    return NextResponse.json({ ok: true, data: { canEdit: ctx.isAdmin, environments: rows.map((r) => ({ id: r.id, name: r.name, tier: r.tier })), freezes, unreadable } }, { headers: noStore });
+    return NextResponse.json({ ok: true, data: { canEdit: ctx.isAdmin, environments: rows.map((r) => ({ id: r.id, name: r.name, tier: r.tier })), freezes, unreadable, calendar: upcomingFreezes(rows, new Date(), 30) } }, { headers: noStore });
   } catch {
     return fail("freezes_unavailable", 503);
   }

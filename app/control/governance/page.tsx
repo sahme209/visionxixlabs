@@ -2,6 +2,8 @@ import { restartWorkflowSourceFromArgs } from "@/lib/tauri/agentRestartWorkflowS
 import { StatusDot } from "@/components/cockpit/StatusDot";
 import { EnvironmentApprovalSelect } from "@/components/cockpit/EnvironmentApprovalSelect";
 import { DeployApprovalButtons } from "@/components/cockpit/DeployApprovalButtons";
+import { ApproverGroupsPanel } from "@/components/cockpit/ApproverGroupsPanel";
+import { ChangeTicketRuleSelect } from "@/components/cockpit/ChangeTicketRuleSelect";
 import { githubPullRequestReviewFromArgs } from "@/lib/tauri/agentGithubPullRequestReview";
 import { githubBranchReviewFromArgs } from "@/lib/tauri/agentGithubBranchReview";
 import { redirect } from "next/navigation";
@@ -24,7 +26,7 @@ export default async function GovernancePage() {
   const organizationId = String(context.organizationId);
   const [members, environments, proposals] = await Promise.all([
     prisma.orgMembership.groupBy({ by: ["role"], where: { organizationId, acceptedAt: { not: null } }, _count: { _all: true } }),
-    prisma.environment.findMany({ where: { organizationId }, select: { id: true, name: true, slug: true, tier: true, approvalPolicyId: true }, orderBy: [{ displayOrder: "asc" }, { name: "asc" }] }),
+    prisma.environment.findMany({ where: { organizationId }, select: { id: true, name: true, slug: true, tier: true, approvalPolicyId: true, approverGroupId: true, changeTicketRule: true }, orderBy: [{ displayOrder: "asc" }, { name: "asc" }] }),
     prisma.agentActionProposal.findMany({ where: { organizationId, status: "proposed" }, select: { id: true, toolName: true, argsJson: true, riskLevel: true, createdAt: true, approvalExpiresAt: true, actionDigest: true, proposedByUserId: true }, orderBy: { createdAt: "asc" }, take: 20 }),
   ]);
   // Read-only lifecycle view; a read failure hides the section instead of blocking Governance.
@@ -37,7 +39,17 @@ export default async function GovernancePage() {
   const canManage = isOwner || context.roles.includes("admin");
   const ownersAndAdmins = members.filter((m) => m.role === "owner" || m.role === "admin").reduce((sum, m) => sum + m._count._all, 0);
   // Deploy approval requests waiting for a decision (environments with an approval rule).
-  const deployApprovals = await Promise.resolve().then(() => prisma.deployApprovalRequest.findMany({ where: { organizationId, status: "pending", expiresAt: { gt: new Date() } }, orderBy: { createdAt: "desc" }, take: 50, select: { id: true, environmentId: true, repositoryFullName: true, commitSha: true, reason: true, requestedBy: true, requiredApprovals: true, approvals: true, createdAt: true } })).catch(() => [] as Array<{ id: string; environmentId: string; repositoryFullName: string; commitSha: string; reason: string; requestedBy: string; requiredApprovals: number; approvals: unknown; createdAt: Date }>);
+  const deployApprovals = await Promise.resolve().then(() => prisma.deployApprovalRequest.findMany({ where: { organizationId, status: "pending", expiresAt: { gt: new Date() } }, orderBy: { createdAt: "desc" }, take: 50, select: { id: true, environmentId: true, repositoryFullName: true, commitSha: true, reason: true, requestedBy: true, requiredApprovals: true, approvals: true, createdAt: true, approverGroupId: true } })).catch(() => [] as Array<{ id: string; environmentId: string; repositoryFullName: string; commitSha: string; reason: string; requestedBy: string; requiredApprovals: number; approvals: unknown; createdAt: Date; approverGroupId: string | null }>);
+  // Approver groups (e.g. a change advisory board): their members decide deploys where an environment names them.
+  const approverGroups = await Promise.resolve().then(() => prisma.approverGroup.findMany({ where: { organizationId }, orderBy: { slug: "asc" }, take: 50, select: { id: true, slug: true, name: true, memberUserIds: true } })).catch(() => [] as Array<{ id: string; slug: string; name: string; memberUserIds: string[] }>);
+  const groupById = (id: string | null) => (id ? approverGroups.find((g) => g.id === id) : undefined);
+  const userId = String(context.userId);
+  // People who can be put in a group: accepted workspace members, shown by name or email.
+  const people = await Promise.resolve().then(async () => {
+    const rows = await prisma.orgMembership.findMany({ where: { organizationId, acceptedAt: { not: null } }, select: { userId: true }, take: 500 });
+    const users = await prisma.user.findMany({ where: { id: { in: rows.map((r) => r.userId) } }, select: { id: true, name: true, email: true } });
+    return users.map((u) => ({ id: u.id, label: u.name ? `${u.name} (${u.email})` : u.email })).sort((a, b) => a.label.localeCompare(b.label));
+  }).catch(() => [] as Array<{ id: string; label: string }>);
   const envName = (id: string) => environments.find((e) => e.id === id)?.name ?? "an unknown environment";
   const canDecide = canDecideApprovals({ email: context.email, roles: context.roles });
   const reviewTime = new Date();
@@ -69,7 +81,9 @@ export default async function GovernancePage() {
                   <p className="break-all text-sm">{a.repositoryFullName} <span className="font-mono text-xs text-zinc-400">@{a.commitSha.slice(0, 12)}</span> → {envName(a.environmentId)}</p>
                   <p className="mt-1 text-xs text-zinc-400">&ldquo;{a.reason}&rdquo; · {Array.isArray(a.approvals) ? a.approvals.length : 0} of {a.requiredApprovals} approvals · asked {a.createdAt.toISOString().slice(0, 16).replace("T", " ")} UTC</p>
                 </div>
-                {canManage ? <DeployApprovalButtons id={a.id} isRequester={a.requestedBy === String(context.userId)} /> : <span className="text-xs text-zinc-500">Owners and admins decide.</span>}
+                {(a.approverGroupId ? groupById(a.approverGroupId)?.memberUserIds.includes(userId) : canManage)
+                  ? <DeployApprovalButtons id={a.id} isRequester={a.requestedBy === userId} />
+                  : <span className="text-xs text-zinc-500">{a.approverGroupId ? `Members of ${groupById(a.approverGroupId)?.name ?? "the approver group"} decide.` : "Owners and admins decide."}</span>}
               </div>
             ))}
           </div>
@@ -134,6 +148,12 @@ export default async function GovernancePage() {
         <p className="mt-4 text-xs leading-5 text-zinc-600">Approvals are bound to the exact action, expire after 24 hours, require a separate authorized reviewer, and are claimed once before backend execution.</p>
       </section>
 
+      <section aria-labelledby="approver-groups-heading" className="border-t border-white/8 py-7">
+        <h2 id="approver-groups-heading" className="text-base font-medium">Approver groups</h2>
+        <p className="mt-2 max-w-2xl text-xs leading-5 text-zinc-400">A named set of people, such as a change advisory board. When an environment uses a group, only its members can approve deployments there, whatever their role. An approval stops counting if its approver leaves the group or the workspace. Owners and admins create groups and add people; only owners remove people or delete a group.</p>
+        <ApproverGroupsPanel groups={approverGroups.map((g) => ({ slug: g.slug, name: g.name, memberUserIds: g.memberUserIds }))} people={people} canEdit={canManage} isOwner={isOwner} />
+      </section>
+
       <section className="border-t border-white/8 py-7">
         <h2 className="text-base font-medium">Organization roles</h2>
         {members.length === 0 ? <p className="mt-3 text-sm text-zinc-500">No accepted organization memberships were found.</p> : (
@@ -143,9 +163,9 @@ export default async function GovernancePage() {
 
       <section className="border-t border-white/8 py-7">
         <h2 className="text-base font-medium">Environment approvals</h2>
-        <p className="mt-2 max-w-2xl text-xs leading-5 text-zinc-400">How many owners or admins, other than the person who asked, must approve a deployment to each environment. The person deploying requests approval from the desktop app; approve it above. Owners and admins can add or raise a rule; only owners can lower or remove one. Every change is in the audit log.</p>
+        <p className="mt-2 max-w-2xl text-xs leading-5 text-zinc-400">How many people, other than the person who asked, must approve a deployment to each environment (up to 5), and who may approve: owners and admins, or a named approver group such as a change advisory board. The person deploying requests approval from the desktop app; approve it above. Owners and admins can add or raise a rule; only owners can lower or remove one. Every change is in the audit log.</p>
         {environments.length === 0 ? <p className="mt-3 text-sm text-zinc-500">No environments are configured. Add them in the desktop app under Settings → Environments, or import them from Harness, Octopus or Jenkins under Import; their policy posture appears here once they exist.</p> : (
-          <div className="mt-4 divide-y divide-white/[0.07] border-y border-white/[0.07]">{environments.map((environment) => <div key={environment.id} className="flex items-center justify-between gap-4 py-4"><div><p className="text-sm">{environment.name}</p><p className="mt-1 font-mono text-[11px] text-zinc-500">{environment.slug}</p></div><div className="flex flex-col items-end gap-1"><span className="rounded-full bg-white/5 px-2 py-0.5 text-[11px] text-zinc-300">{environment.tier}</span><EnvironmentApprovalSelect environmentId={environment.id} environmentName={environment.name} level={approvalLevel(environment.approvalPolicyId)} canEdit={canManage} isOwner={isOwner} ownersAndAdmins={ownersAndAdmins} />{environment.tier === "prod" && !approvalLevel(environment.approvalPolicyId) && <StatusDot tone="attention" label="Production without an approval rule" />}</div></div>)}</div>
+          <div className="mt-4 divide-y divide-white/[0.07] border-y border-white/[0.07]">{environments.map((environment) => <div key={environment.id} className="flex items-center justify-between gap-4 py-4"><div><p className="text-sm">{environment.name}</p><p className="mt-1 font-mono text-[11px] text-zinc-500">{environment.slug}</p></div><div className="flex flex-col items-end gap-1"><span className="rounded-full bg-white/5 px-2 py-0.5 text-[11px] text-zinc-300">{environment.tier}</span><EnvironmentApprovalSelect environmentId={environment.id} environmentName={environment.name} level={approvalLevel(environment.approvalPolicyId)} canEdit={canManage} isOwner={isOwner} ownersAndAdmins={ownersAndAdmins} groups={approverGroups.map((g) => ({ slug: g.slug, name: g.name, size: g.memberUserIds.length }))} group={groupById(environment.approverGroupId ?? null)?.slug ?? null} /><ChangeTicketRuleSelect environmentId={environment.id} environmentName={environment.name} provider={(environment.changeTicketRule as { provider?: string } | null)?.provider ?? null} canEdit={canManage} isOwner={isOwner} />{environment.tier === "prod" && !approvalLevel(environment.approvalPolicyId) && <StatusDot tone="attention" label="Production without an approval rule" />}</div></div>)}</div>
         )}
       </section>
       <section aria-labelledby="lifecycles-heading" className="border-t border-white/8 py-7">

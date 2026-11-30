@@ -14,7 +14,7 @@ export type ImportSource = "harness" | "octopus" | "github_actions" | "gitlab_ci
 export const IMPORT_SOURCES: readonly ImportSource[] = ["harness", "octopus", "github_actions", "gitlab_ci", "jenkins"];
 export type V19Tier = "dev" | "test" | "qa" | "uat" | "stage" | "preprod" | "prod";
 
-export interface ImportEnvironment { slug: string; name: string; tier: V19Tier; requiresApproval: boolean; /** Approvers the source asked for (1 or 2 in V19). */ approvalsRequired?: number }
+export interface ImportEnvironment { slug: string; name: string; tier: V19Tier; requiresApproval: boolean; /** Approvers the source asked for (1 to 5 in V19). */ approvalsRequired?: number }
 export interface ImportStep { name: string; sourceType: string; v19: "kubernetes" | "aws_ecs" | "serverless" | "script" | "approval" | "manual"; environments: string[] }
 export interface ImportPlan {
   source: ImportSource;
@@ -134,11 +134,13 @@ export function planFromHarnessPipeline(text: string): ImportPlan {
           const stepType = str(step.type) ?? "";
           const approvers = obj(obj(step.spec)?.approvers);
           count = Math.max(count, approverCount(step));
+          const userGroups = arr(approvers?.userGroups).map(str).filter((x): x is string => !!x);
+          if (userGroups.length) unsupported.push(`${name}: approvals from ${userGroups.join(", ")}. Create matching approver groups under Governance and choose them for these environments`);
           if (approvers?.disallowPipelineExecutor === true) unsupported.push(`${name}: the person who ran the pipeline can't approve (V19 never lets the requester approve)`);
           if (/jira|servicenow/i.test(stepType)) unsupported.push(`${str(step.name) ?? stepType} (${stepType}): connect Jira or ServiceNow change gating by hand`);
         }
-        if (count > 2) unsupported.push(`${name}: ${count} approvers required; V19 allows up to 2, so it was set to 2`);
-        approvalHere = Math.max(approvalHere, Math.min(count, 2));
+        if (count > 5) unsupported.push(`${name}: ${count} approvers required; V19 allows up to 5, so it was set to 5`);
+        approvalHere = Math.max(approvalHere, Math.min(count, 5));
         steps.push({ name, sourceType: type, v19: "approval", environments: [] });
         continue;
       }
@@ -158,8 +160,8 @@ export function planFromHarnessPipeline(text: string): ImportPlan {
         if (v19 === "approval") {
           env.requiresApproval = true;
           const count = approverCount(step);
-          if (count > 2) unsupported.push(`${str(step.name) ?? stepType}: ${count} approvers required; V19 allows up to 2, so it was set to 2`);
-          if (count > 1) env.approvalsRequired = Math.max(env.approvalsRequired ?? 1, Math.min(count, 2));
+          if (count > 5) unsupported.push(`${str(step.name) ?? stepType}: ${count} approvers required; V19 allows up to 5, so it was set to 5`);
+          if (count > 1) env.approvalsRequired = Math.max(env.approvalsRequired ?? 1, Math.min(count, 5));
         }
         if (v19 === "manual") unsupported.push(`${str(step.name) ?? stepType} (${stepType})`);
         if (/canary|bluegreen|blue_green/i.test(stepType)) unsupported.push(`${str(step.name) ?? stepType} (${stepType}): V19 deploys with your workflow; set up the canary or blue-green steps there`);

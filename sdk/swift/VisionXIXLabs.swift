@@ -109,6 +109,19 @@ public struct VisionXIXLabs {
         return try await post("/api/v1/environments/freeze", body: body)
     }
 
+    /// POST /api/v1/change-tickets — record a Jira or ServiceNow change ticket's state.
+    /// Required scope: `change:record`. Environments that require a change ticket deploy only under an approved one.
+    public func recordChangeTicket(provider: String, ticketKey: String, state: String, environment: String? = nil, commit: String? = nil, windowStart: String? = nil, windowEnd: String? = nil, approvedBy: String? = nil, url: String? = nil) async throws -> ChangeTicketResponse {
+        var body: [String: Any] = ["provider": provider, "ticketKey": ticketKey, "state": state]
+        if let environment { body["environment"] = environment }
+        if let commit { body["commit"] = commit }
+        if let windowStart { body["windowStart"] = windowStart }
+        if let windowEnd { body["windowEnd"] = windowEnd }
+        if let approvedBy { body["approvedBy"] = approvedBy }
+        if let url { body["url"] = url }
+        return try await post("/api/v1/change-tickets", body: body)
+    }
+
     /// POST /api/v1/checks/results — report one deployment check run from CI as evidence.
     /// Required scope: `checks:report`. Idempotent on `idempotencyKey`.
     public func reportCheckResult(checkKey: String, checkVersion: Int, stage: String, status: String, idempotencyKey: String, durationMs: Int? = nil, runUrl: String? = nil, monthlyCostUsd: Double? = nil, findings: (critical: Int, high: Int)? = nil) async throws -> CheckResultResponse {
@@ -377,6 +390,12 @@ public struct FreezeDeploymentsResponse: Decodable {
     public let skipped: [String]?
     public let endsAt: String?
     public let duplicate: Bool?
+}
+
+public struct ChangeTicketResponse: Decodable {
+    public struct Recorded: Decodable { public let id: String; public let recordedAt: String }
+    public let ok: Bool
+    public let data: Recorded?
 }
 
 public struct CheckResultResponse: Decodable {

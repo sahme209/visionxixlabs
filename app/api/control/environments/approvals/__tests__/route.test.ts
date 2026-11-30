@@ -31,7 +31,7 @@ it("adds a 1-approval rule, audits it and warns a single-admin workspace", async
   expect((await res.json()).data).toEqual({ level: 1, approversShort: 1 });
   expect(m.policyCreate).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ organizationId: "org", requiredApprovals: 1, requiredRoles: ["owner", "admin"], enabled: true, blockAction: false }) }));
   expect(m.envUpdate).toHaveBeenCalledWith({ where: { id: "env_prod", organizationId: "org" }, data: { approvalPolicyId: "pol_1" } });
-  expect(m.audit).toHaveBeenCalledWith(expect.objectContaining({ action: "environment.approvals_changed", detail: { environment: "production", from: 0, to: 1 } }));
+  expect(m.audit).toHaveBeenCalledWith(expect.objectContaining({ action: "environment.approvals_changed", detail: { environment: "production", from: 0, to: 1, approverGroupFrom: null, approverGroupTo: null } }));
 });
 
 it("reuses the workspace's existing policy for a level", async () => {
@@ -63,7 +63,7 @@ it("refuses members, cross-origin requests, bad levels and unknown environments"
   m.context.mockResolvedValue(as("owner")); m.origin.mockReturnValue(false);
   expect((await PUT(put({ environmentId: "env_prod", level: 1 }))).status).toBe(403);
   m.origin.mockReturnValue(true);
-  expect((await PUT(put({ environmentId: "env_prod", level: 3 }))).status).toBe(400);
+  expect((await PUT(put({ environmentId: "env_prod", level: 6 }))).status).toBe(400);
   m.env.mockResolvedValue(null);
   expect((await PUT(put({ environmentId: "env_x", level: 1 }))).status).toBe(404);
   expect(m.envUpdate).not.toHaveBeenCalled();

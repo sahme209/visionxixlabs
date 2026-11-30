@@ -32,6 +32,7 @@ import { readStabilityWarning, type StabilityRepo } from "@/lib/releaseops/stabi
 import { dispatchWebhookEvent } from "@/lib/webhooks/dispatchWebhookEvent";
 import { findUsableApproval, markApprovalUsed, releaseApprovalClaim, requiredApprovalsFor } from "@/lib/releaseops/deployApprovals";
 import { buildOnceDigestFor } from "@/lib/releaseops/buildOnceDigest";
+import { changeTicketGate } from "@/lib/releaseops/changeTicketStore";
 
 /** Refuse a deployment at a release gate and tell subscribed endpoints (best-effort; never changes the refusal). */
 async function gateRefusal(organizationId: string, environmentId: string, repositoryFullName: string, body: { error: string } & Record<string, unknown>, status: number, actorUserId?: string): Promise<NextResponse> {
@@ -83,6 +84,7 @@ export async function POST(request: NextRequest): Promise<Response> {
     emergencyBypass?: unknown;
     bypassReason?: unknown;
     stabilityReason?: unknown;
+    changeTicket?: unknown;
   } | null;
   const repositoryFullName = typeof body?.repositoryFullName === "string" ? body.repositoryFullName.trim() : "";
   const environmentId = typeof body?.environmentId === "string" ? body.environmentId : "";
@@ -94,6 +96,7 @@ export async function POST(request: NextRequest): Promise<Response> {
   const promotedFromExecutionId = typeof body?.promotedFromExecutionId === "string" ? body.promotedFromExecutionId.trim() || undefined : undefined;
   const emergencyBypass = body?.emergencyBypass === true;
   const bypassReason = typeof body?.bypassReason === "string" ? body.bypassReason.trim() : "";
+  const changeTicket = typeof body?.changeTicket === "string" ? body.changeTicket.trim().slice(0, 40) || null : null;
   if (!repositoryFullName || !environmentId || !sourceKind
     || (body?.pullRequestNumber !== undefined && (!Number.isInteger(pullRequestNumber) || (pullRequestNumber ?? 0) <= 0))) {
     return NextResponse.json({ ok: false, error: "invalid_payload" }, { status: 400 });
@@ -254,6 +257,13 @@ export async function POST(request: NextRequest): Promise<Response> {
       if (gates.error === "deployment_checks_unavailable" || gates.error === "ring_gate_unavailable") return NextResponse.json(gates, { status: 503 });
       return gateRefusal(organizationId, environmentId, repositoryFullName, gates, 409, String(session.userId));
     }
+    // Change management: when the environment requires one, an approved Jira or ServiceNow ticket
+    // recorded by the customer's ITSM automation, covering this environment and commit.
+    const ticket = await changeTicketGate({ organizationId, changeTicketRule: environment.changeTicketRule, environmentSlug: environment.slug, ticketKey: changeTicket, commitSha: policy.sourceCommitSha, now: new Date() });
+    if (!ticket.ok) {
+      if (ticket.error === "change_tickets_unavailable") return NextResponse.json({ ok: false, error: ticket.error }, { status: 503 });
+      return gateRefusal(organizationId, environmentId, repositoryFullName, { ...ticket }, 409, String(session.userId));
+    }
     // The environment's approval rule: an approved request for exactly this commit is required.
     const requiredApprovals = await requiredApprovalsFor(organizationId, environmentId).catch(() => -1);
     if (requiredApprovals < 0) return NextResponse.json({ ok: false, error: "deploy_approvals_unavailable" }, { status: 503 });
@@ -321,6 +331,7 @@ export async function POST(request: NextRequest): Promise<Response> {
     return NextResponse.json({ ok: false, error: "deploy_approval_already_used" }, { status: 409 });
   }
 
+  if (changeTicket && !emergencyBypass) await prisma.deploymentExecution.updateMany({ where: { id: reservation.reservation.id, organizationId }, data: { changeTicket } }).catch(() => undefined);
   // Evidence only: which configuration this environment resolved to at dispatch. Never blocks the deployment.
   await recordDeploymentConfigSnapshot(prisma as unknown as ConfigSnapshotRepo, { organizationId, environmentId, executionId: reservation.reservation.id });
 

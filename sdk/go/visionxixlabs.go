@@ -353,6 +353,38 @@ type FreezeDeploymentsResponse struct {
 	Duplicate    bool     `json:"duplicate,omitempty"`
 }
 
+// ChangeTicketInput records a Jira or ServiceNow change ticket's state.
+type ChangeTicketInput struct {
+	Provider    string `json:"provider"` // "jira" or "servicenow"
+	TicketKey   string `json:"ticketKey"`
+	State       string `json:"state"` // approved, rejected, cancelled or closed
+	Environment string `json:"environment,omitempty"`
+	Commit      string `json:"commit,omitempty"`
+	WindowStart string `json:"windowStart,omitempty"`
+	WindowEnd   string `json:"windowEnd,omitempty"`
+	ApprovedBy  string `json:"approvedBy,omitempty"`
+	URL         string `json:"url,omitempty"`
+}
+
+// ChangeTicketResponse is the result of RecordChangeTicket.
+type ChangeTicketResponse struct {
+	OK   bool `json:"ok"`
+	Data struct {
+		ID         string `json:"id"`
+		RecordedAt string `json:"recordedAt"`
+	} `json:"data"`
+}
+
+// RecordChangeTicket records a change ticket's state via /api/v1/change-tickets. Required scope: change:record.
+// Environments that require a change ticket deploy only under an approved one.
+func (c *Client) RecordChangeTicket(ctx context.Context, in ChangeTicketInput) (*ChangeTicketResponse, error) {
+	var out ChangeTicketResponse
+	if err := c.do(ctx, "POST", "/api/v1/change-tickets", in, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
 // FreezeDeployments stops deployments now via /api/v1/environments/freeze. Required scope: freeze:start.
 // It only starts a freeze; ending one early stays with workspace owners and admins.
 func (c *Client) FreezeDeployments(ctx context.Context, in FreezeDeploymentsInput) (*FreezeDeploymentsResponse, error) {

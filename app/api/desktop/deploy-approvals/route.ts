@@ -6,7 +6,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { resolveRequestDesktopSession } from "@/lib/desktop/resolveRequestDesktopSession";
 import { prisma } from "@/lib/db";
 import { appendAuditEvent, type AuditEventRepo } from "@/lib/releaseops/auditEventResponder";
-import { APPROVAL_VALID_HOURS, COMMIT_SHA, requiredApprovalsFor } from "@/lib/releaseops/deployApprovals";
+import { APPROVAL_VALID_HOURS, COMMIT_SHA, approverGroupFor, requiredApprovalsFor } from "@/lib/releaseops/deployApprovals";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -39,7 +39,8 @@ export async function POST(request: NextRequest): Promise<Response> {
     if (required === 0) return NextResponse.json({ ok: false, error: "approval_not_required" }, { status: 409 });
     const existing = await prisma.deployApprovalRequest.findFirst({ where: { organizationId, environmentId, repositoryFullName, commitSha, requestedBy: userId, status: { in: ["pending", "approved"] }, expiresAt: { gt: new Date() } } });
     if (existing) return NextResponse.json({ ok: true, data: { request: view(existing), existing: true } });
-    const created = await prisma.deployApprovalRequest.create({ data: { organizationId, environmentId, repositoryFullName, commitSha, reason, requestedBy: userId, requiredApprovals: required, expiresAt: new Date(Date.now() + APPROVAL_VALID_HOURS * 3_600_000) } });
+    const approverGroupId = await approverGroupFor(organizationId, environmentId);
+    const created = await prisma.deployApprovalRequest.create({ data: { organizationId, environmentId, repositoryFullName, commitSha, reason, requestedBy: userId, requiredApprovals: required, approverGroupId, expiresAt: new Date(Date.now() + APPROVAL_VALID_HOURS * 3_600_000) } });
     await appendAuditEvent(prisma as unknown as AuditEventRepo, { organizationId, kind: "deploy_approval.requested", subjectKind: "environment", subjectId: environmentId, summary: `Requested approval to deploy ${repositoryFullName}@${commitSha.slice(0, 12)}: ${reason.slice(0, 200)}`, actorUserId: userId }).catch(() => undefined);
     return NextResponse.json({ ok: true, data: { request: view(created), existing: false } }, { status: 201 });
   } catch {

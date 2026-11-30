@@ -8,13 +8,13 @@ import { isSameOriginRequest } from "@/lib/auth/requestOrigin";
 import { record as auditRecord } from "@/lib/audit/secureAudit";
 import type { CorrelationId, OrganizationId, UserId } from "@/lib/domain/ids";
 import { prisma } from "@/lib/db";
-import { MAX_RUNBOOKS, validateRunbook } from "@/lib/releaseops/runbookLibrary";
+import { MAX_RUNBOOKS, runbookFromRow, validateRunbook } from "@/lib/releaseops/runbookLibrary";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 const noStore = { "Cache-Control": "private, no-store" };
 const fail = (error: string, status: number, extra: Record<string, unknown> = {}) => NextResponse.json({ ok: false, error, ...extra }, { status, headers: noStore });
-const select = { key: true, title: true, trigger: true, steps: true, enabled: true, version: true, updatedAt: true } as const;
+const select = { key: true, title: true, trigger: true, steps: true, enabled: true, version: true, updatedAt: true, repositoryFullName: true, workflowFile: true, executionRef: true, environmentSlugs: true } as const;
 
 async function member() {
   const c = await currentContext();
@@ -27,7 +27,8 @@ export async function GET(): Promise<NextResponse> {
   const ctx = await member();
   if (!ctx) return fail("workspace_membership_required", 403);
   try {
-    const runbooks = await prisma.workspaceRunbook.findMany({ where: { organizationId: ctx.organizationId }, orderBy: { key: "asc" }, take: MAX_RUNBOOKS, select });
+    const rows = await prisma.workspaceRunbook.findMany({ where: { organizationId: ctx.organizationId }, orderBy: { key: "asc" }, take: MAX_RUNBOOKS, select });
+    const runbooks = rows.map((r) => ({ ...(runbookFromRow(r) as object), version: r.version, updatedAt: r.updatedAt }));
     return NextResponse.json({ ok: true, data: { canEdit: ctx.isAdmin, runbooks } }, { headers: noStore });
   } catch {
     return fail("runbooks_unavailable", 503);
@@ -50,7 +51,10 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
   const valid = validateRunbook(env.data.runbook);
   if (!valid.ok) return fail("runbook_invalid", 422, { issues: valid.errors });
   const r = valid.runbook;
-  const data = { title: r.title, trigger: r.trigger, steps: r.steps as unknown as Prisma.InputJsonValue, enabled: r.enabled, updatedByUserId: ctx.userId };
+  const data = {
+    title: r.title, trigger: r.trigger, steps: r.steps as unknown as Prisma.InputJsonValue, enabled: r.enabled, updatedByUserId: ctx.userId,
+    repositoryFullName: r.execution?.repository ?? null, workflowFile: r.execution?.workflowFile ?? null, executionRef: r.execution?.ref ?? null, environmentSlugs: r.execution?.environments ?? [],
+  };
   try {
     let version: number;
     if (env.data.expectedVersion === undefined) {
@@ -63,7 +67,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       if (res.count !== 1) return fail("runbook_changed", 409);
       version = env.data.expectedVersion + 1;
     }
-    try { await auditRecord({ organizationId: ctx.organizationId as OrganizationId, actorUserId: ctx.userId as UserId, action: "governance.update", outcome: "success", entityRef: `runbook:${r.key}`, correlationId: randomUUID() as CorrelationId, detail: { kind: version === 1 ? "runbook.create" : "runbook.update", key: r.key, version } }); } catch { /* best-effort */ }
+    try { await auditRecord({ organizationId: ctx.organizationId as OrganizationId, actorUserId: ctx.userId as UserId, action: "governance.update", outcome: "success", entityRef: `runbook:${r.key}`, correlationId: randomUUID() as CorrelationId, detail: { kind: version === 1 ? "runbook.create" : "runbook.update", key: r.key, version, execution: r.execution ?? null } }); } catch { /* best-effort */ }
     return NextResponse.json({ ok: true, data: { key: r.key, version } }, { status: version === 1 ? 201 : 200, headers: noStore });
   } catch {
     return fail("runbooks_unavailable", 503);

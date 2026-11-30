@@ -180,6 +180,14 @@ export type DatabaseChangeEvidence =
   | { status: "same_commit"; since: string }
   | { status: "unknown"; reason: string };
 
+export interface FanOutStatusDto {
+  commit: string;
+  matched: number;
+  complete: boolean;
+  nextRing: number | null | "none";
+  rings: Array<{ ring: number | null; state: "done" | "in_progress" | "ready" | "waiting"; environments: Array<{ id: string; name: string; tier: string; state: "deployed" | "failed" | "running" | "ready" | "waiting"; executionId: string | null; waitingFor?: string; detail?: string }> }>;
+}
+
 export interface DeploymentExecution {
   evidence?: DeploymentExecutionEvidence;
   id: string;
@@ -1422,9 +1430,15 @@ export class DesktopClient {
     return this.delete(`/api/desktop/environments/service-targets?environmentId=${encodeURIComponent(environmentId)}&repositoryFullName=${encodeURIComponent(repositoryFullName)}`);
   }
 
-  triggerAwsDeploy(input: { repositoryFullName: string; environmentId: string; sourceRef: string; sourceKind: "branch" | "tag"; pullRequestNumber?: number; promotedFromExecutionId?: string; emergencyBypass?: boolean; bypassReason?: string; stabilityReason?: string; idempotencyKey: string }): Promise<ApiResult<{ evidence?: DeploymentExecutionEvidence; dispatched: boolean; execution: DeploymentExecution | null; trackingAvailable: boolean; policyId: string | null; sourceRef: string; sourceKind: "branch" | "tag"; governanceMode: "policy_enforced" | "emergency_bypass" }>> {
+  triggerAwsDeploy(input: { repositoryFullName: string; environmentId: string; sourceRef: string; sourceKind: "branch" | "tag"; pullRequestNumber?: number; promotedFromExecutionId?: string; emergencyBypass?: boolean; bypassReason?: string; stabilityReason?: string; changeTicket?: string; idempotencyKey: string }): Promise<ApiResult<{ evidence?: DeploymentExecutionEvidence; dispatched: boolean; execution: DeploymentExecution | null; trackingAvailable: boolean; policyId: string | null; sourceRef: string; sourceKind: "branch" | "tag"; governanceMode: "policy_enforced" | "emergency_bypass" }>> {
     const { idempotencyKey, ...body } = input;
     return this.post("/api/desktop/environments/deploy", body, { "Idempotency-Key": idempotencyKey });
+  }
+
+  /** Where one release is across the environments a tag selector matches, ring by ring. Read-only. */
+  fanOutStatus(input: { selector: string; repositoryFullName: string; ref: string; refKind: "branch" | "tag" }): Promise<ApiResult<FanOutStatusDto>> {
+    const q = new URLSearchParams({ selector: input.selector, repositoryFullName: input.repositoryFullName, ref: input.ref, refKind: input.refKind });
+    return this.get(`/api/desktop/environments/fan-out?${q.toString()}`);
   }
 
   /** Redeploy an earlier successful deployment (same commit and digest) in its environment. */
@@ -1436,7 +1450,7 @@ export class DesktopClient {
     return this.post("/api/desktop/deploy-approvals", input);
   }
 
-  preflightAwsDeploy(input: { repositoryFullName: string; environmentId: string; sourceRef: string; sourceKind: "branch" | "tag"; pullRequestNumber?: number; promotedFromExecutionId?: string; emergencyBypass?: boolean; bypassReason?: string }): Promise<ApiResult<{ evidence?: DeploymentExecutionEvidence; ready: boolean; blockers?: Array<{ error: string; message?: string; requiredApprovals?: number }>; policyId: string | null; sourceCommitSha: string; pullRequestUrl: string | null; governanceMode: "policy_enforced" | "emergency_bypass"; databaseChanges?: DatabaseChangeEvidence; deployMode?: "image" | "restart" | "workflow"; workflowFile?: string; artifactDigest?: string; sbomChange?: SbomChange }>> {
+  preflightAwsDeploy(input: { repositoryFullName: string; environmentId: string; sourceRef: string; sourceKind: "branch" | "tag"; pullRequestNumber?: number; promotedFromExecutionId?: string; emergencyBypass?: boolean; bypassReason?: string; changeTicket?: string }): Promise<ApiResult<{ evidence?: DeploymentExecutionEvidence; ready: boolean; changeTicketRequired?: "jira" | "servicenow"; blockers?: Array<{ error: string; message?: string; requiredApprovals?: number }>; policyId: string | null; sourceCommitSha: string; pullRequestUrl: string | null; governanceMode: "policy_enforced" | "emergency_bypass"; databaseChanges?: DatabaseChangeEvidence; deployMode?: "image" | "restart" | "workflow"; workflowFile?: string; artifactDigest?: string; sbomChange?: SbomChange }>> {
     return this.post("/api/desktop/environments/deploy/preflight", input);
   }
 
