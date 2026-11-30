@@ -6113,3 +6113,13 @@ model StatusIncidentUpdate {
 
   @@index([incidentId, createdAt])
 }
+
+/// Shared attempt counters for sign-in, sign-up and verification email limits, so a limit holds
+/// across every server instance. `key` is a SHA-256 hash; no email address or IP is stored.
+model AuthRateLimitBucket {
+  key         String   @id
+  windowStart DateTime
+  count       Int
+
+  @@index([windowStart])
+}

@@ -2,7 +2,7 @@ import { verificationDesktopCallback } from "@/lib/auth/verificationCallback";
 import { NextRequest, NextResponse } from "next/server";
 import { hash } from "bcryptjs";
 import { prisma } from "@/lib/db";
-import { checkRateLimit } from "@/lib/rateLimit";
+import { SIGNUP_LIMIT, allowAttempt } from "@/lib/security/durableRateLimit";
 import { ensurePersonalWorkspaceMembership } from "@/lib/auth/ensurePersonalWorkspaceMembership";
 import { issueEmailVerificationToken, sendEmailVerification } from "@/lib/auth/emailVerification";
 
@@ -22,7 +22,7 @@ export async function POST(req: NextRequest) {
     const sourceIp = req.headers.get("x-forwarded-for")?.split(",")[0]?.trim()
       ?? req.headers.get("x-real-ip")
       ?? "unknown";
-    if (!checkRateLimit(`desktop-signup:${sourceIp}`)) {
+    if (!(await allowAttempt(SIGNUP_LIMIT, sourceIp))) {
       return NextResponse.json({ error: "Too many account-creation attempts. Wait a minute and try again." }, { status: 429 });
     }
 

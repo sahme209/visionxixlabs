@@ -2,6 +2,7 @@ import { verificationDesktopCallback } from "@/lib/auth/verificationCallback";
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 import { checkRateLimit } from "@/lib/rateLimit";
+import { VERIFICATION_EMAIL_LIMIT, allowAttempt } from "@/lib/security/durableRateLimit";
 import { issueEmailVerificationToken, sendEmailVerification } from "@/lib/auth/emailVerification";
 
 /**
@@ -14,7 +15,7 @@ export async function POST(request: NextRequest) {
   const body = await request.json().catch(() => null) as { email?: unknown; callbackUrl?: unknown } | null;
   const email = typeof body?.email === "string" ? body.email.trim().toLowerCase() : "";
   const sourceIp = request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ?? request.headers.get("x-real-ip") ?? "unknown";
-  if (!email || email.length > 254 || !checkRateLimit(`email-verification:${sourceIp}:${email}`)) {
+  if (!email || email.length > 254 || !checkRateLimit(`email-verification:${sourceIp}:${email}`) || !(await allowAttempt(VERIFICATION_EMAIL_LIMIT, email))) {
     return NextResponse.json({ ok: true });
   }
   if (!process.env.RESEND_API_KEY?.startsWith("re_")) return NextResponse.json({ ok: false, error: "verification_delivery_unavailable" }, { status: 503 });

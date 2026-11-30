@@ -6,7 +6,7 @@ import CognitoProvider from "next-auth/providers/cognito";
 import { compare } from "bcryptjs";
 import { prisma } from "./db";
 import { ensurePersonalWorkspaceMembership } from "./auth/ensurePersonalWorkspaceMembership";
-import { checkRateLimit } from "./rateLimit";
+import { LOGIN_LIMIT, allowAttempt } from "./security/durableRateLimit";
 import { record as recordAudit } from "./audit/secureAudit";
 import { id as idFactory, newCorrelationId } from "./domain/ids";
 import { deriveWorkspaceIdFromEmail } from "./auth/workspaceId";
@@ -45,8 +45,10 @@ function buildProviders(): NextAuthOptions["providers"] {
         // shape this codebase has never relied on elsewhere, and guessing
         // at it here risks a runtime error on every login attempt. Per-email
         // keying still blocks the primary threat (brute-forcing one
-        // account's password) without that risk.
-        if (!checkRateLimit(`login:${normalizedEmail}`)) return null;
+        // account's password) without that risk. The count is shared by
+        // every server instance (lib/security/durableRateLimit.ts), so
+        // spreading guesses across instances does not raise the limit.
+        if (!(await allowAttempt(LOGIN_LIMIT, normalizedEmail))) return null;
         let user;
         try {
           user = await prisma.user.findUnique({ where: { email: normalizedEmail } });
