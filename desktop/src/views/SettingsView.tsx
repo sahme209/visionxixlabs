@@ -2687,8 +2687,19 @@ function BranchPoliciesPanel() {
         requireSignedCommits,
         ...(requirePromotionFromEnvironmentId ? { requirePromotionFromEnvironmentId } : {}),
       });
-      if (!result.ok) { setError(result.error); return; }
+      if (!result.ok) { setError(humanError(result.error, "The branch policy couldn't be saved.")); return; }
       setBranchPattern("");
+      load();
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function remove(id: string) {
+    setBusy(true); setError(null);
+    try {
+      const result = await desktopClient.removeBranchPolicy(id);
+      if (!result.ok) { setError(humanError(result.error, "The branch policy couldn't be removed.")); return; }
       load();
     } finally {
       setBusy(false);
@@ -2699,7 +2710,10 @@ function BranchPoliciesPanel() {
     <Group label="Branch policies (enforced before deploy)">
       {policies !== null && policies.length === 0 && <ActionRow title="No branch policies configured" detail="Define which branch patterns need a PR link, release tag, etc. before deploying to an environment." action={null} />}
       {(policies ?? []).map((p) => (
-        <ActionRow key={p.id} title={p.branchPattern} detail={[p.requirePrLink && "merged PR", p.requireTestsPassing && "tests passing", p.requireSignedCommits && "signed commits", p.requireReleaseTag && "release tag", p.requireCodeowners && "codeowners", p.requireChangeTicket && "change ticket", p.requirePromotionFromEnvironmentId && "prior-environment promotion"].filter(Boolean).join(", ") || "no requirements set"} action={null} />
+        <ActionRow key={p.id}
+          title={`${p.branchPattern} → ${environments.find((e) => e.id === p.environmentId)?.name ?? "unknown environment"} · ${repositories.find((r) => r.id === p.repositoryId)?.displayName ?? "unknown repository"}`}
+          detail={[p.requirePrLink && "merged PR", p.requireTestsPassing && "tests passing", p.requireSignedCommits && "signed commits", p.requireReleaseTag && "release tag", p.requireCodeowners && "codeowners", p.requireChangeTicket && "change ticket", p.requirePromotionFromEnvironmentId && `promotion from ${environments.find((e) => e.id === p.requirePromotionFromEnvironmentId)?.name ?? "an earlier environment"}`].filter(Boolean).join(", ") || "no requirements set"}
+          action={<button data-help-id="settings.workspace.branch-policy-remove" type="button" disabled={busy} onClick={() => void remove(p.id)} className="rounded-md border border-white/10 px-2 py-1 text-[11px] text-zinc-300 hover:bg-white/6 disabled:opacity-50">Remove</button>} />
       ))}
       <div className="px-4 py-3.5 space-y-3 border-t border-white/4">
         <div className="grid grid-cols-3 gap-3">

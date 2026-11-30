@@ -1576,6 +1576,10 @@ export class DesktopClient {
     return this.get("/api/desktop/branch-policies");
   }
 
+  removeBranchPolicy(id: string): Promise<ApiResult<unknown>> {
+    return this.delete(`/api/desktop/branch-policies?id=${encodeURIComponent(id)}`);
+  }
+
   createBranchPolicy(input: { repositoryId: string; environmentId: string; branchPattern: string; requirePrLink?: boolean; requireReleaseTag?: boolean; requireCodeowners?: boolean; requireChangeTicket?: boolean; requireTestsPassing?: boolean; requireSignedCommits?: boolean; requirePromotionFromEnvironmentId?: string }): Promise<ApiResult<{ id: string }>> {
     return this.post("/api/desktop/branch-policies", input);
   }

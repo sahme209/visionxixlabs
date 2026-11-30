@@ -17,6 +17,7 @@ const MESSAGES: Record<string, string> = {
   cannot_change_own_role: "You can't change your own role. Ask another owner or admin.",
   member_not_found: "That person is no longer a member. Refresh the list.",
   governance_enrolled_privilege_increase: "Governance is active for this workspace, so role increases wait for a reviewed admission.",
+  production_policy_controls_required: "A production policy must require a merged pull request, passing tests and promotion from an earlier environment.",
   branch_policy_production_policy_required: "Production needs a branch policy for this repository first. Add one in Settings → Branch policies (production requires a merged pull request, passing tests and promotion from an earlier environment). Nothing was dispatched.",
   branch_policy_production_controls_required: "This repository's production branch policy must require a merged pull request, passing tests and promotion from an earlier environment. Update it in Settings → Branch policies. Nothing was dispatched.",
   branch_policy_no_matching_ref: "No branch policy for this environment matches that branch or tag. Deploy a matching ref, or add a policy for it in Settings → Branch policies. Nothing was dispatched.",
