@@ -318,7 +318,7 @@
     {
       "href": "/docs/agent-gateway",
       "source": "app/docs/agent-gateway/page.tsx",
-      "sourceSha256": "fc337ae95a88f4a1d6665629f6d9f95d91d51807a4d5623b514d510b887e34e3",
+      "sourceSha256": "542e39d037baaed5c3f2ebd0b558fbc6f42ac2bfbd3215ba0ac3c74e7f18ef83",
       "fields": [
         "Govern any AI agent.",
         "Agents ask V19 before a consequential action. A person approves the exact change, and the outcome is recorded.",
