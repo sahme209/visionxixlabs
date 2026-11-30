@@ -7,6 +7,7 @@ import { deploymentEvidence } from "@/lib/releaseops/deploymentEvidence";
  */
 
 import { verifyImageWorkflowAtCommit, workflowFileAtCommit } from "@/lib/releaseops/imageWorkflowVerification";
+import { observeDeploymentExecution } from "@/lib/releaseops/observeDeploymentExecution";
 import { NextResponse, type NextRequest } from "next/server";
 import { resolveRequestDesktopSession } from "@/lib/desktop/resolveRequestDesktopSession";
 import { prisma } from "@/lib/db";
@@ -50,6 +51,8 @@ export async function POST(request: NextRequest): Promise<Response> {
   const sourceKind = body?.sourceKind === undefined ? "branch" : body.sourceKind === "branch" || body.sourceKind === "tag" ? body.sourceKind : null;
   const pullRequestNumber = typeof body?.pullRequestNumber === "number" ? body.pullRequestNumber : undefined;
   const promotedFromExecutionId = typeof body?.promotedFromExecutionId === "string" ? body.promotedFromExecutionId.trim() || undefined : undefined;
+  // The deployment being promoted may have finished without anyone opening it: record its outcome first.
+  if (promotedFromExecutionId) await observeDeploymentExecution({ organizationId: String(session.organizationId), id: promotedFromExecutionId, actorUserId: String(session.userId) }).catch(() => null);
   const emergencyBypass = body?.emergencyBypass === true;
   const bypassReason = typeof body?.bypassReason === "string" ? body.bypassReason.trim() : "";
   if (!repositoryFullName || !environmentId || !sourceRef || !sourceKind

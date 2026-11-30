@@ -10,6 +10,8 @@ const m = vi.hoisted(() => ({
   session: vi.fn(),
   findExecution: vi.fn(),
   findLatest: vi.fn(),
+  findUnsettled: vi.fn(async (..._a: unknown[]): Promise<Array<{ id: string }>> => []),
+  observe: vi.fn(async (..._a: unknown[]): Promise<unknown> => ({ ok: true })),
   updateExecution: vi.fn(async () => ({ count: 1 })),
   environment: vi.fn(),
   serviceTarget: vi.fn(async (): Promise<unknown> => null),
@@ -38,7 +40,7 @@ vi.mock("@/lib/desktop/currentGithubWriteAuthority", () => ({
 }));
 vi.mock("@/lib/db", () => ({
   prisma: {
-    deploymentExecution: { findUnique: m.findExecution, findFirst: m.findLatest, updateMany: m.updateExecution },
+    deploymentExecution: { findUnique: m.findExecution, findFirst: m.findLatest, findMany: m.findUnsettled, updateMany: m.updateExecution },
     environment: { findUnique: m.environment },
     serviceDeploymentTarget: { findUnique: m.serviceTarget },
     workflowDeploymentTarget: { findUnique: m.workflowTarget },
@@ -52,6 +54,7 @@ vi.mock("@/lib/billing/deploymentDispatchReservation", () => ({ reserveDeploymen
 vi.mock("@/lib/releaseops/deploymentConfigSnapshot", () => ({ recordDeploymentConfigSnapshot: async () => ({ recorded: true }) }));
 vi.mock("@/lib/releaseops/auditEventResponder", () => ({ appendAuditEvent: m.audit }));
 vi.mock("@/lib/webhooks/dispatchWebhookEvent", () => ({ dispatchWebhookEvent: m.webhook }));
+vi.mock("@/lib/releaseops/observeDeploymentExecution", () => ({ observeDeploymentExecution: m.observe }));
 
 const session = { id: "s", userId: "user-1", organizationId: "org-1", credentialKind: "desktop_session", capabilities: ["deploy:execute"] };
 const base = { organizationId: "org-1", environmentId: "env_1", repositoryFullName: "acme/widgets", sourceRef: "main", sourceKind: "branch", status: "completed", conclusion: "success" };
@@ -135,6 +138,13 @@ describe("POST /api/desktop/environments/rollback", () => {
     m.findLatest.mockResolvedValue({ id: "exec-newer-same-bytes", sourceCommitSha: COMMIT_OLD, artifactDigest: DIGEST_OLD });
     expect((await post()).json.error).toBe("rollback_target_is_current");
     expect(m.dispatchWorkflow).not.toHaveBeenCalled();
+  });
+
+  it("records the outcome of newer unfinished deployments before deciding what is running", async () => {
+    m.findUnsettled.mockResolvedValueOnce([{ id: "exec-newer-unobserved" }]);
+    m.findLatest.mockResolvedValue({ id: "exec-old", sourceCommitSha: COMMIT_OLD, artifactDigest: DIGEST_OLD });
+    await post();
+    expect(m.observe).toHaveBeenCalledWith(expect.objectContaining({ id: "exec-newer-unobserved" }));
   });
 
   it("fails closed with 503 when the deployment history can't be read", async () => {

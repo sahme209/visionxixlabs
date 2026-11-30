@@ -23,6 +23,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { prisma } from "@/lib/db";
 import { resolveRequestDesktopSession } from "@/lib/desktop/resolveRequestDesktopSession";
 import { createCurrentGithubWriteGuard } from "@/lib/desktop/currentGithubWriteAuthority";
+import { observeDeploymentExecution } from "@/lib/releaseops/observeDeploymentExecution";
 import { parseRepositoryFullName } from "@/lib/connectors/github/resolveTenantScopedToken";
 import { dispatchWorkflow, resolveGitReference } from "@/lib/connectors/github/githubWriteClient";
 import { isDefiniteWorkflowDispatchRejection } from "@/lib/connectors/github/workflowDispatchOutcome";
@@ -86,6 +87,13 @@ export async function POST(request: NextRequest): Promise<Response> {
   const { environmentId, repositoryFullName } = chosen;
   const repo = parseRepositoryFullName(repositoryFullName);
   if (!repo) return refuse("invalid_repository_full_name", 409);
+
+  // Record the outcome of newer deployments nobody has opened yet, so "what is running now" is current.
+  const unsettled = await Promise.resolve().then(() => prisma.deploymentExecution.findMany({
+    where: { organizationId, environmentId, repositoryFullName, createdAt: { gt: chosen.createdAt }, status: { not: "completed" }, workflowRunId: { not: null } },
+    select: { id: true }, orderBy: { createdAt: "desc" }, take: 5,
+  })).catch(() => []);
+  for (const row of unsettled) await observeDeploymentExecution({ organizationId, id: row.id, actorUserId }).catch(() => null);
 
   // It must be older than what is running now, or there is nothing to roll back to.
   const latest = await prisma.deploymentExecution.findFirst({
