@@ -5,6 +5,7 @@ const mocks = vi.hoisted(() => ({
   getPullRequestGovernanceEvidence: vi.fn(),
   getCommitCiStatus: vi.fn(),
   getCommitSignature: vi.fn(),
+  findMergedPullRequestForCommit: vi.fn(async (..._a: unknown[]): Promise<unknown> => ({ ok: true, data: null })),
 }));
 
 vi.mock("@/lib/connectors/github/githubWriteClient", () => ({
@@ -12,6 +13,7 @@ vi.mock("@/lib/connectors/github/githubWriteClient", () => ({
   getPullRequestGovernanceEvidence: mocks.getPullRequestGovernanceEvidence,
   getCommitCiStatus: mocks.getCommitCiStatus,
   getCommitSignature: mocks.getCommitSignature,
+  findMergedPullRequestForCommit: mocks.findMergedPullRequestForCommit,
 }));
 
 import { evaluateDeploymentPolicy, type DeploymentPolicyRepo } from "../deploymentPolicyGuard";
@@ -147,6 +149,19 @@ describe("evaluateDeploymentPolicy", () => {
   it("fails closed when a required pull request is missing", async () => {
     const result = await evaluateDeploymentPolicy(makeRepo([{ ...basePolicy, requirePrLink: true }]), input);
     expect(result).toEqual({ ok: false, error: "branch_policy_pull_request_required", policyId: "policy_1" });
+  });
+
+  it("uses the single merged PR that produced the commit when no number was given, and checks it the same way", async () => {
+    mocks.findMergedPullRequestForCommit.mockResolvedValueOnce({ ok: true, data: 42 });
+    const result = await evaluateDeploymentPolicy(makeRepo([{ ...basePolicy, requirePrLink: true }]), input);
+    expect(result).toMatchObject({ ok: true, policyId: "policy_1", sourceCommitSha: "sha-1" });
+    expect(mocks.getPullRequestGovernanceEvidence).toHaveBeenCalledWith(expect.objectContaining({ pullRequestNumber: 42 }));
+  });
+
+  it("still requires a number when the lookup fails or is ambiguous", async () => {
+    mocks.findMergedPullRequestForCommit.mockRejectedValueOnce(new Error("github down"));
+    expect(await evaluateDeploymentPolicy(makeRepo([{ ...basePolicy, requirePrLink: true }]), input)).toEqual({ ok: false, error: "branch_policy_pull_request_required", policyId: "policy_1" });
+    expect(mocks.getPullRequestGovernanceEvidence).not.toHaveBeenCalled();
   });
 
   it("rejects PR evidence that does not identify the deployed commit", async () => {

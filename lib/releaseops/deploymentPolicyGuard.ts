@@ -4,6 +4,7 @@ import { matchesPattern } from "./branchValidationEvaluator";
 import {
   getCommitCiStatus,
   getCommitSignature,
+  findMergedPullRequestForCommit,
   getPullRequestGovernanceEvidence,
   resolveGitReference,
   type GitReferenceKind,
@@ -228,14 +229,19 @@ export async function evaluateDeploymentPolicy(
   if (!needsPullRequest) {
     return { ok: true, policyId: policy.id, sourceCommitSha: reference.data.commitSha, pullRequestUrl: null };
   }
-  if (!Number.isInteger(input.pullRequestNumber) || (input.pullRequestNumber ?? 0) <= 0) {
-    return { ok: false, error: "branch_policy_pull_request_required", policyId: policy.id };
+  // No PR number given: use the one merged PR that produced this commit, if there is exactly one.
+  // It is then checked exactly like a number the person typed.
+  let pullRequestNumber = input.pullRequestNumber;
+  if (!Number.isInteger(pullRequestNumber) || (pullRequestNumber ?? 0) <= 0) {
+    const found = await Promise.resolve().then(() => findMergedPullRequestForCommit({ owner: input.owner, repo: input.repo, commitSha: reference.data.commitSha, installationToken: input.installationToken })).catch(() => null);
+    if (!found?.ok || found.data === null) return { ok: false, error: "branch_policy_pull_request_required", policyId: policy.id };
+    pullRequestNumber = found.data;
   }
 
   const evidence = await getPullRequestGovernanceEvidence({
     owner: input.owner,
     repo: input.repo,
-    pullRequestNumber: input.pullRequestNumber!,
+    pullRequestNumber: pullRequestNumber!,
     requireCodeowners: policy.requireCodeowners,
     installationToken: input.installationToken,
   });

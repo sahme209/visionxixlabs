@@ -2073,7 +2073,7 @@ function DeploymentTargetPanel({ environment, environments, identity }: { enviro
               <option value="tag">Tag</option>
             </select>
           </label>
-          <LabeledInput label="PR number" placeholder="optional" value={pullRequestNumber} onChange={(value) => { setPullRequestNumber(value); setReadiness(null); }} />
+          <LabeledInput label="PR number (found automatically if one merged PR made this commit)" placeholder="optional" value={pullRequestNumber} onChange={(value) => { setPullRequestNumber(value); setReadiness(null); }} />
           <button data-help-id="settings.workspace.deploy-readiness" type="button" onClick={() => void checkReadiness()} disabled={checkingReadiness || deploying || !deployRepo || !sourceRef.trim()} className="inline-flex items-center justify-center gap-2 rounded-lg border border-white/10 bg-white/4 px-3 py-2 text-xs text-zinc-200 hover:bg-white/8 disabled:opacity-50 shrink-0">
             {checkingReadiness ? "Checking…" : "Check readiness"}
           </button>

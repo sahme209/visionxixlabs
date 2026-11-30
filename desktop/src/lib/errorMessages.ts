@@ -37,7 +37,7 @@ const MESSAGES: Record<string, string> = {
   branch_policy_promotion_not_successful: "The earlier deployment you picked didn't succeed. Promote from a successful one. Nothing was dispatched.",
   branch_policy_promotion_wrong_environment: "The earlier deployment you picked ran in a different environment from the one this policy promotes from. Nothing was dispatched.",
   branch_policy_promotion_commit_mismatch: "The earlier deployment you picked ran a different commit. Promote the same commit. Nothing was dispatched.",
-  branch_policy_unsigned_commit: "This branch policy needs a signed commit, and GitHub hasn't verified this commit's signature. Sign the commit (GPG or SSH) and add the key to GitHub, then deploy again.",
+  branch_policy_unsigned_commit: "This branch policy needs a signed commit, and GitHub hasn't verified this commit's signature. Sign the commit (GPG or SSH) and add the key to the committer's GitHub account as a signing key (a repository allowed_signers file alone isn't enough), then deploy again.",
   branch_policy_commit_signature_unavailable: "GitHub couldn't confirm the commit's signature. Try again shortly.",
   governance_configuration_mutation_unavailable: "This setting couldn't be changed. Only owners and admins can change it, and changes pause while Governance is active. Sign in again if your session is old, then retry.",
   environment_not_found: "That environment no longer exists. Refresh Settings → Environments.",

@@ -797,6 +797,20 @@ export async function getLatestWorkflowRun(input: LatestWorkflowRunInput): Promi
   return { ok: true, data: { status: run.status, conclusion: run.conclusion, htmlUrl: run.html_url, createdAt: run.created_at } };
 }
 
+/**
+ * The merged pull request that produced this commit (its merge commit, or its head when it was
+ * merged by fast-forward), or null when there is exactly none. More than one candidate is null too:
+ * the person must then pick the PR, so V19 never guesses.
+ */
+export async function findMergedPullRequestForCommit(input: { owner: string; repo: string; commitSha: string; installationToken: string }): Promise<GithubWriteResult<number | null>> {
+  const path = `/repos/${encodeURIComponent(input.owner)}/${encodeURIComponent(input.repo)}/commits/${encodeURIComponent(input.commitSha)}/pulls?per_page=20`;
+  const r = await gh<Array<{ number: number; merged_at: string | null; merge_commit_sha: string | null; head?: { sha?: string } }>>(path, input.installationToken);
+  if (!r.ok) return r;
+  const sha = input.commitSha.toLowerCase();
+  const merged = r.data.filter((p) => p.merged_at && (p.merge_commit_sha?.toLowerCase() === sha || p.head?.sha?.toLowerCase() === sha));
+  return { ok: true, data: merged.length === 1 && Number.isInteger(merged[0].number) ? merged[0].number : null };
+}
+
 export type CommitCiState = "success" | "failure" | "pending" | "no_checks" | "required_missing";
 
 export interface CommitCiStatus {
