@@ -1,0 +1,30 @@
+/**
+ * Pending invitations. Pure.
+ *
+ * Invite links are signed tokens and create no membership row until someone accepts, so the
+ * list comes from the audit record of each invite ("members.invite") within the link lifetime,
+ * minus emails that are already members. The newest invite per email wins.
+ */
+export const INVITE_LIFETIME_DAYS = 7;
+
+export interface InviteAuditRow { occurredAt: Date; detail: unknown }
+export interface PendingInvite { email: string; role: string; sentAt: Date; expiresAt: Date }
+
+export function pendingInvites(rows: readonly InviteAuditRow[], memberEmails: readonly string[], now: Date): PendingInvite[] {
+  const members = new Set(memberEmails.map((e) => e.trim().toLowerCase()));
+  const byEmail = new Map<string, PendingInvite>();
+  for (const row of rows) {
+    const d = row.detail && typeof row.detail === "object" ? (row.detail as Record<string, unknown>) : {};
+    if (typeof d.email !== "string" || typeof d.role !== "string") continue;
+    const email = d.email.trim().toLowerCase();
+    if (!email || members.has(email)) continue;
+    const expiresAt = new Date(row.occurredAt.getTime() + INVITE_LIFETIME_DAYS * 86_400_000);
+    if (expiresAt <= now) continue;
+    const current = byEmail.get(email);
+    if (!current || current.sentAt < row.occurredAt) byEmail.set(email, { email, role: d.role, sentAt: row.occurredAt, expiresAt });
+  }
+  return [...byEmail.values()].sort((a, b) => b.sentAt.getTime() - a.sentAt.getTime());
+}
+
+export const pendingAdminInvites = (invites: readonly PendingInvite[]) =>
+  invites.filter((i) => i.role === "owner" || i.role === "admin").length;

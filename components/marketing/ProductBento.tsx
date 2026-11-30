@@ -34,7 +34,7 @@ export function ScreenGallery({ id, eyebrow, title, lead, tiles }: { id: string;
 
 export const HOME_TILES: readonly ScreenTile[] = [
   { src: "/docs/desktop/deployments.webp", title: "Deployments with every gate in view", body: "Branch policy, checks, change windows and approvals before anything is dispatched.", href: "/docs/releaseops", wide: true, focus: "center 30%" },
-  { src: "/docs/desktop/agent.webp", title: "An Agent that asks first", body: "Read-only tools run inline; every write waits for a person.", href: "/docs/ask-axiom", wide: false, focus: "center 25%" },
+  { src: "/docs/desktop/agent.webp", title: "An Agent that asks first", body: "Read-only tools run inline; every write waits for a person.", href: "/docs/ask-v19", wide: false, focus: "center 25%" },
   { src: "/docs/cockpit/checks.webp", title: "Checks at every stage", body: "Smoke tests, scans and pinned GitHub Actions, run in your CI.", href: "/docs/releaseops", wide: false, focus: "center 20%" },
   { src: "/docs/cockpit/delivery-health.webp", title: "Delivery health", body: "Success rate, run time and stuck runs per environment.", href: "/docs/releaseops", wide: false, focus: "center 22%" },
   { src: "/docs/cockpit/custom-roles.webp", title: "Custom roles", body: "Start from a built-in role and remove what a member should not do.", href: "/docs/permissions-model", wide: false, focus: "center 20%" },
@@ -60,7 +60,7 @@ export function SecurityScreens() {
 
 export const CAPABILITY_TILES: readonly ScreenTile[] = [
   { src: "/docs/desktop/deployments.webp", title: "Prepare the playbook", body: "Steps, checks and approvals sit next to the deployment they gate.", href: "/docs/releaseops", wide: true, focus: "center 30%" },
-  { src: "/docs/desktop/agent.webp", title: "Understand the change", body: "Ask about a repository; the agent reads it and explains before acting.", href: "/docs/ask-axiom", wide: false, focus: "center 25%" },
+  { src: "/docs/desktop/agent.webp", title: "Understand the change", body: "Ask about a repository; the agent reads it and explains before acting.", href: "/docs/ask-v19", wide: false, focus: "center 25%" },
   { src: "/docs/cockpit/governance.webp", title: "Expose risk and authority", body: "Policy limits and approvers, visible before anything runs.", href: "/docs/governance-approvals", wide: false, focus: "center 20%" },
   { src: "/docs/cockpit/checks.webp", title: "Guide, do not pretend", body: "Checks run in your CI and report back against the exact commit.", href: "/docs/releaseops", wide: false, focus: "center 20%" },
   { src: "/docs/cockpit/audit-security.webp", title: "Prove what happened", body: "Who acted, what was decided and what happened.", href: "/docs/audit-logs", wide: false, focus: "center 20%" },

@@ -7,7 +7,7 @@ const DOC_PAGES = [
   "agent-gateway",
   "api-keys",
   "approval-workflow",
-  "ask-axiom",
+  "ask-v19",
   "audit-logs",
   "aws-setup",
   "azure-setup",

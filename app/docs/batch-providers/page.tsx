@@ -25,6 +25,6 @@ export default function BatchProvidersDocsPage() {
   <DocSection id="agent" kicker="03" title="What the Agent can read">
    <p>The Automation Agent and the Batches diagnostics skill can list flows, jobs and templates and read recent runs and task runs, up to 20 entries from the first page. Results are observation only and labelled as incomplete coverage. Logs, parameters, artifacts and secrets are never read.</p>
   </DocSection>
-  <DocFooterNav prev={{href:"/docs/integration-setup",label:"Integration setup"}} next={{href:"/docs/ask-axiom",label:"Ask V19"}} />
+  <DocFooterNav prev={{href:"/docs/integration-setup",label:"Integration setup"}} next={{href:"/docs/ask-v19",label:"Ask V19"}} />
  </>;
 }

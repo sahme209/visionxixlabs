@@ -1,7 +1,7 @@
 {
   "format": "axiom.public-guide-headings/1",
   "scope": "Literal summaries and headings only; no body, private knowledge or answers",
-  "navigationSha256": "64d84b2f961e262e5c5ec0e10b35ff3e53eaf3cfcd1420cdb4dcbe1facb14b19",
+  "navigationSha256": "9f6036055c25ad8108788635ca6bc1738ac181c18d1ebe2260299c3e3086cfef",
   "guides": [
     {
       "href": "/docs",
@@ -378,7 +378,7 @@
     {
       "href": "/docs/batch-providers",
       "source": "app/docs/batch-providers/page.tsx",
-      "sourceSha256": "5bd9de49b699348c9cdd1bf2e3fee5f23dda8021c536898c3ac27463d439a96a",
+      "sourceSha256": "7fba9f4a893d89fe227819689fd007f3af4c412a9ef4b56713912daf3fdfef94",
       "fields": [
         "Prefect, Dagster and Argo, read-only.",
         "Connect a batch orchestrator so the Agent can explain flows, jobs and runs. It cannot start, retry or cancel anything.",
@@ -389,9 +389,9 @@
       ]
     },
     {
-      "href": "/docs/ask-axiom",
-      "source": "app/docs/ask-axiom/page.tsx",
-      "sourceSha256": "b16195b0240c5c948e18cf3be68686877adac74b61ba71b7eecaa17167dd1bbc",
+      "href": "/docs/ask-v19",
+      "source": "app/docs/ask-v19/page.tsx",
+      "sourceSha256": "068553f20b647dc13fa9f6485d2c6c5bda6358b9f2b9e94f5fb32d28314c7445",
       "fields": [
         "Ask V19.",
         "The support chat answers from V19's public docs with sources, and can help with your own workspace when you are signed in.",
@@ -406,7 +406,7 @@
     {
       "href": "/docs/plugins",
       "source": "app/docs/plugins/page.tsx",
-      "sourceSha256": "3c83b5f4aaaa3fbdf451349e509d5d064815038437a06ab92685f113c252823e",
+      "sourceSha256": "28e16890488d39912da24e0c520a585d48173122be7bb5eca74272575f89b1b2",
       "fields": [
         "Find a workflow. Add guidance deliberately.",
         "Control → Apps & skills separates built-in Apps, optional Skills and Developer tools (MCP). A catalog entry does not mean provider access is ready.",
