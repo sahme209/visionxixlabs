@@ -1406,7 +1406,7 @@ export class DesktopClient {
     return this.post("/api/desktop/deploy-approvals", input);
   }
 
-  preflightAwsDeploy(input: { repositoryFullName: string; environmentId: string; sourceRef: string; sourceKind: "branch" | "tag"; pullRequestNumber?: number; promotedFromExecutionId?: string; emergencyBypass?: boolean; bypassReason?: string }): Promise<ApiResult<{ evidence?: DeploymentExecutionEvidence; ready: boolean; blockers?: Array<{ error: string; message?: string; requiredApprovals?: number }>; policyId: string | null; sourceCommitSha: string; pullRequestUrl: string | null; governanceMode: "policy_enforced" | "emergency_bypass"; databaseChanges?: DatabaseChangeEvidence; deployMode?: "image" | "restart"; artifactDigest?: string }>> {
+  preflightAwsDeploy(input: { repositoryFullName: string; environmentId: string; sourceRef: string; sourceKind: "branch" | "tag"; pullRequestNumber?: number; promotedFromExecutionId?: string; emergencyBypass?: boolean; bypassReason?: string }): Promise<ApiResult<{ evidence?: DeploymentExecutionEvidence; ready: boolean; blockers?: Array<{ error: string; message?: string; requiredApprovals?: number }>; policyId: string | null; sourceCommitSha: string; pullRequestUrl: string | null; governanceMode: "policy_enforced" | "emergency_bypass"; databaseChanges?: DatabaseChangeEvidence; deployMode?: "image" | "restart"; artifactDigest?: string; sbomChange?: SbomChange }>> {
     return this.post("/api/desktop/environments/deploy/preflight", input);
   }
 
@@ -2499,3 +2499,8 @@ export interface DeploymentWindowNow { environment?: string; status: "open" | "o
 
 /** A per-repository deploy target: deploys of that repository roll out an exact image digest. */
 export interface ServiceDeploymentTarget { id: string; repositoryFullName: string; roleArn: string; region: string; ecsCluster: string; ecsService: string; containerName: string; imageRepository: string }
+
+/** What a deploy changes in the software bill of materials (advisory). */
+export type SbomChange =
+  | { status: "ready"; runningDigest: string; added: number; removed: number; changed: number; unchanged: number; detail: { added: Array<{ name: string; version: string; ecosystem: string | null }>; removed: Array<{ name: string; version: string; ecosystem: string | null }>; changed: Array<{ name: string; ecosystem: string | null; from: string; to: string }> } }
+  | { status: "first_release" | "not_reported" | "unavailable" };

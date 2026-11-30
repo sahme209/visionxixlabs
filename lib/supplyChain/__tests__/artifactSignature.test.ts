@@ -8,15 +8,24 @@ const bundle = JSON.parse(readFileSync(new URL("../../releaseops/ecsReleaseV2/__
 const trustedRoot = JSON.parse(readFileSync(new URL("../../releaseops/ecsReleaseV2/__tests__/fixtures/trusted_root.json", import.meta.url), "utf8"));
 const signer = "https://github.com/github/artifact-attestations-workflows/.github/workflows/attest.yml@09b495c3f12c7881b3cc17209a327792065c1a1d";
 const digest = "sha256:49a3aa6075e0f49f82843e74b5baa614ad2a588e6675612bf108a0a008c5ac25";
-const verify = (over: Partial<Parameters<typeof verifyArtifactSignature>[0]> = {}) => verifyArtifactSignature({ bundle, digest, signerWorkflow: signer, trustedRoot, ...over });
+// The fixture was built by a reusable workflow for malancas/attest-demo at this commit.
+const source = { sourceCommit: "95baf27389e83e6a5c48f42e190d48d7abcea19e", sourceRepository: "https://github.com/malancas/attest-demo" };
+const verify = (over: Partial<Parameters<typeof verifyArtifactSignature>[0]> = {}) => verifyArtifactSignature({ bundle, digest, signerWorkflow: signer, trustedRoot, ...source, ...over });
 
 describe("verifyArtifactSignature", () => {
   it("accepts a real Sigstore attestation by the configured workflow for this digest", async () => {
-    expect(await verify()).toEqual({ ok: true, signer, predicateType: "https://slsa.dev/provenance/v1" });
+    expect(await verify()).toEqual({ ok: true, signer, ...source, predicateType: "https://slsa.dev/provenance/v1" });
   });
   it("refuses another signer, even a very similar one", async () => {
     expect(await verify({ signerWorkflow: signer.replace("09b495c3", "19b495c3") })).toEqual({ ok: false, reason: "signature_invalid" });
     expect(await verify({ signerWorkflow: "https://github.com/acme/app/.github/workflows/release.yml@refs/heads/main" })).toEqual({ ok: false, reason: "signature_invalid" });
+  });
+  it("binds the signature to the commit and repository it was built from", async () => {
+    // Replaying a genuine bundle for another commit, or for any repository using a shared workflow, fails.
+    expect(await verify({ sourceCommit: "a".repeat(40) })).toEqual({ ok: false, reason: "signature_invalid" });
+    expect(await verify({ sourceRepository: "https://github.com/acme/web" })).toEqual({ ok: false, reason: "signature_invalid" });
+    // Without an explicit source repository, it must be the signer workflow's own repository.
+    expect(await verify({ sourceRepository: undefined })).toEqual({ ok: false, reason: "signature_invalid" });
   });
   it("refuses a valid signature over different bytes", async () => {
     expect(await verify({ digest: `sha256:${"0".repeat(64)}` })).toEqual({ ok: false, reason: "signature_subject_mismatch" });
