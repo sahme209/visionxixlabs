@@ -59,7 +59,10 @@ export async function POST(request: NextRequest): Promise<Response> {
     }));
     await appendAuditEvent(prisma as unknown as AuditEventRepo, { organizationId, kind: "environment.workflow_target_set", subjectKind: "environment", subjectId: env.id, summary: `Set ${v.repositoryFullName} in ${env.name} to deploy with .github/workflows/${v.workflowFile}`, actorUserId: String(session.userId) }).catch(() => undefined);
     return NextResponse.json({ ok: true, data: row });
-  } catch {
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    if (/governance|configuration_identity/.test(message)) return NextResponse.json({ ok: false, error: "governance_configuration_mutation_unavailable" }, { status: 409 });
+    console.error("[workflow-targets] save failed", { organizationId, environmentId: env.id, message });
     return NextResponse.json({ ok: false, error: "workflow_targets_unavailable" }, { status: 503 });
   }
 }

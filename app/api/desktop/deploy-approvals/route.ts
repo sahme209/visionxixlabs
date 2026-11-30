@@ -19,7 +19,23 @@ const view = (r: { id: string; environmentId: string; repositoryFullName: string
 export async function GET(request: NextRequest): Promise<Response> {
   const session = await resolveRequestDesktopSession(request, { requiredScope: "pipeline:read", route: "GET /api/desktop/deploy-approvals", allowApiKey: false });
   if (!session) return NextResponse.json({ ok: false, error: "desktop_session_required" }, { status: 401 });
-  const rows = await prisma.deployApprovalRequest.findMany({ where: { organizationId: String(session.organizationId), requestedBy: String(session.userId) }, orderBy: { createdAt: "desc" }, take: 20 });
+  // ?for=me: pending requests from other people that this person may decide: members of the
+  // request's approver group, or owners and admins when it has none (the decision re-checks this).
+  const forMe = request.nextUrl.searchParams.get("for") === "me";
+  const organizationId = String(session.organizationId); const userId = String(session.userId);
+  let rows = await prisma.deployApprovalRequest.findMany({
+    where: forMe
+      ? { organizationId, status: "pending", requestedBy: { not: userId }, expiresAt: { gt: new Date() } }
+      : { organizationId, requestedBy: userId },
+    orderBy: { createdAt: "desc" }, take: forMe ? 50 : 20,
+  });
+  if (forMe) {
+    const groupIds = [...new Set(rows.map((r) => r.approverGroupId).filter((g): g is string => Boolean(g)))];
+    const groups = groupIds.length ? await prisma.approverGroup.findMany({ where: { organizationId, id: { in: groupIds } }, select: { id: true, memberUserIds: true } }) : [];
+    const mine = new Set(groups.filter((g) => g.memberUserIds.includes(userId)).map((g) => g.id));
+    const isAdmin = session.role === "owner" || session.role === "admin";
+    rows = rows.filter((r) => (r.approverGroupId ? mine.has(r.approverGroupId) : isAdmin)).slice(0, 20);
+  }
   return NextResponse.json({ ok: true, data: { requests: rows.map(view) } });
 }
 

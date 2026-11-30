@@ -4,6 +4,7 @@ import { matchesPattern } from "./branchValidationEvaluator";
 import {
   getCommitCiStatus,
   getCommitSignature,
+  findMergedPullRequestForCommit,
   getPullRequestGovernanceEvidence,
   resolveGitReference,
   type GitReferenceKind,
@@ -34,6 +35,7 @@ interface PolicyRow {
   requireTestsPassing: boolean;
   /// When set, GitHub must have verified the resolved commit's signature.
   requireSignedCommits?: boolean;
+  requiredCheckNames?: string[];
   priority: number;
 }
 
@@ -182,9 +184,11 @@ export async function evaluateDeploymentPolicy(
       repo: input.repo,
       commitSha: reference.data.commitSha,
       installationToken: input.installationToken,
+      requiredChecks: policy.requiredCheckNames ?? [],
     });
     if (!ci.ok) return { ok: false, error: ci.error, policyId: policy.id };
     if (ci.data.state === "no_checks") return { ok: false, error: "branch_policy_tests_required_no_checks", policyId: policy.id };
+    if (ci.data.state === "required_missing") return { ok: false, error: "branch_policy_required_check_missing", policyId: policy.id };
     if (ci.data.state === "pending") return { ok: false, error: "branch_policy_tests_pending", policyId: policy.id };
     if (ci.data.state === "failure") return { ok: false, error: "branch_policy_tests_failed", policyId: policy.id };
   }
@@ -225,14 +229,19 @@ export async function evaluateDeploymentPolicy(
   if (!needsPullRequest) {
     return { ok: true, policyId: policy.id, sourceCommitSha: reference.data.commitSha, pullRequestUrl: null };
   }
-  if (!Number.isInteger(input.pullRequestNumber) || (input.pullRequestNumber ?? 0) <= 0) {
-    return { ok: false, error: "branch_policy_pull_request_required", policyId: policy.id };
+  // No PR number given: use the one merged PR that produced this commit, if there is exactly one.
+  // It is then checked exactly like a number the person typed.
+  let pullRequestNumber = input.pullRequestNumber;
+  if (!Number.isInteger(pullRequestNumber) || (pullRequestNumber ?? 0) <= 0) {
+    const found = await Promise.resolve().then(() => findMergedPullRequestForCommit({ owner: input.owner, repo: input.repo, commitSha: reference.data.commitSha, installationToken: input.installationToken })).catch(() => null);
+    if (!found?.ok || found.data === null) return { ok: false, error: "branch_policy_pull_request_required", policyId: policy.id };
+    pullRequestNumber = found.data;
   }
 
   const evidence = await getPullRequestGovernanceEvidence({
     owner: input.owner,
     repo: input.repo,
-    pullRequestNumber: input.pullRequestNumber!,
+    pullRequestNumber: pullRequestNumber!,
     requireCodeowners: policy.requireCodeowners,
     installationToken: input.installationToken,
   });

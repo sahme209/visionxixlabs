@@ -58,6 +58,22 @@ export function DeploymentRunTiming({ execution }: { execution: TimedExecution }
   );
 }
 
+function requestedOperationText(evidence: TimedExecution["evidence"]): string {
+  const digest = evidence?.requestedArtifactDigest ? ` of ${evidence.requestedArtifactDigest.slice(0, 19)}…` : "";
+  if (evidence?.requestedOperation === "service_restart") return "Requested: ECS service restart (no new build)";
+  if (evidence?.requestedOperation === "image_deploy") return `Requested: ECS image deploy${digest}`;
+  if (evidence?.requestedOperation === "workflow_deploy") return `Requested: your deploy workflow${digest}`;
+  return "Requested operation not recorded";
+}
+
+/** A rollback step's conclusion can't prove what is live afterwards, so say what is known in plain words. */
+function rollbackText(status: string): string {
+  if (status === "not_started") return "Rollback step: didn't run.";
+  if (status === "in_progress") return "Rollback step: running.";
+  if (status === "unknown") return "Rollback step: ran. V19 can't confirm what is live after it, so check the environment.";
+  return `Rollback step: reported ${status.replaceAll("_", " ")}. V19 can't confirm what is live after it, so check the environment.`;
+}
+
 /** Workflow observations are never artifact, application-health or recovery proof. */
 export function DeploymentWorkflowEvidence({ execution }: { execution: TimedExecution }) {
   const observed = validTime(execution.lastObservedAt);
@@ -65,12 +81,13 @@ export function DeploymentWorkflowEvidence({ execution }: { execution: TimedExec
   return (
     <div className="mt-2 space-y-1 text-[11px] text-zinc-500">
       <DeploymentRunTiming execution={execution} />
-      <p>{execution.evidence?.requestedOperation === "service_restart" ? "Requested operation: ECS service restart" : execution.evidence?.requestedOperation === "image_deploy" ? `Requested operation: ECS image deploy${execution.evidence.requestedArtifactDigest ? ` of ${execution.evidence.requestedArtifactDigest.slice(0, 19)}…` : ""}` : "Requested operation: unverified"} · installed workflow behavior unverified</p>
+      <p>{requestedOperationText(execution.evidence)}</p>
+      {execution.evidence?.requestedArtifactSignatureVerified && <p className="text-emerald-300/80">Build signature verified by V19 before dispatch (Sigstore, bound to this commit).</p>}
       <p>Workflow run: {execution.workflowRunId || "Not yet identified"}</p>
       <p>Last observed: {observation} · saved observation, not a live check</p>
       <p className="flex items-center gap-1.5">{(() => { const t = runResultTone(execution.status, execution.conclusion); return <StatusIconChip tone={t.tone} shape={t.shape} size={11}/>; })()}GitHub workflow: {execution.status.replaceAll("_", " ")}{execution.conclusion ? ` · ${execution.conclusion}` : ""}</p>
-      <p>Rollback step evidence: {execution.rollbackStatus.replaceAll("_", " ")} · image recovery unverified</p>
-      <p>Source artifact release, application health and image rollback remain unverified.</p>
+      <p>{rollbackText(execution.rollbackStatus)}</p>
+      <p>V19 records what GitHub reports about the run. It doesn&apos;t independently check the running application.</p>
     </div>
   );
 }

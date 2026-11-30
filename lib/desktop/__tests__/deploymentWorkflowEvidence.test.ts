@@ -6,23 +6,29 @@ import { DeploymentWorkflowEvidence, formatRunElapsed } from "../../../desktop/s
 afterEach(cleanup);
 it("renders workflow success and old rollback outcome only as reported evidence", () => {
   render(createElement(DeploymentWorkflowEvidence, { execution: { status: "completed", conclusion: "success", rollbackStatus: "succeeded" } }));
-  expect(screen.getByText("Requested operation: unverified · installed workflow behavior unverified")).not.toBeNull();
+  expect(screen.getByText("Requested operation not recorded")).not.toBeNull();
   expect(screen.getByText("GitHub workflow: completed · success")).not.toBeNull();
-  expect(screen.getByText("Rollback step evidence: succeeded · image recovery unverified")).not.toBeNull();
-  expect(screen.getByText("Source artifact release, application health and image rollback remain unverified.")).not.toBeNull();
+  expect(screen.getByText("Rollback step: reported succeeded. V19 can't confirm what is live after it, so check the environment.")).not.toBeNull();
+  expect(screen.getByText("V19 records what GitHub reports about the run. It doesn't independently check the running application.")).not.toBeNull();
   expect(screen.queryByText(/Deployment stabilized|rollback succeeded/)).toBeNull();
 });
 it("labels only requested bundled restart when the server provides that protocol", () => {
   render(createElement(DeploymentWorkflowEvidence, { execution: { status: "queued", conclusion: null, rollbackStatus: "not_started", evidence: { operation: "unknown", requestedOperation: "service_restart", statusScope: "github_workflow", sourceArtifactVerified: false, applicationHealthVerified: false, rollbackImageVerified: false } } }));
-  expect(screen.getByText(/Requested operation: ECS service restart/)).not.toBeNull();
-  expect(screen.getByText(/installed workflow behavior unverified/)).not.toBeNull();
+  expect(screen.getByText("Requested: ECS service restart (no new build)")).not.toBeNull();
+});
+
+it("names a workflow deploy and a V19-verified build signature, and explains an unconfirmed rollback", () => {
+  render(createElement(DeploymentWorkflowEvidence, { execution: { status: "completed", conclusion: "failure", rollbackStatus: "unknown", evidence: { operation: "unknown", requestedOperation: "workflow_deploy", requestedArtifactDigest: `sha256:${"a".repeat(64)}`, requestedArtifactSignatureVerified: true, statusScope: "github_workflow", sourceArtifactVerified: false, applicationHealthVerified: false, rollbackImageVerified: false } } }));
+  expect(screen.getByText(/Requested: your deploy workflow of sha256:aaaa/)).not.toBeNull();
+  expect(screen.getByText(/Build signature verified by V19 before dispatch/)).not.toBeNull();
+  expect(screen.getByText("Rollback step: ran. V19 can't confirm what is live after it, so check the environment.")).not.toBeNull();
 });
 
 it("shows the exact run and last observation without claiming current deployment health", () => {
  render(createElement(DeploymentWorkflowEvidence,{execution:{status:"completed",conclusion:"success",rollbackStatus:"not_started",workflowRunId:"123456",lastObservedAt:"2026-10-26T12:00:00.000Z"}}));
  expect(screen.getByText("Workflow run: 123456")).not.toBeNull();
  expect(screen.getByText(/Last observed:.*saved observation, not a live check/)).not.toBeNull();
- expect(screen.getByText(/application health and image rollback remain unverified/)).not.toBeNull();
+ expect(screen.getByText(/doesn't independently check the running application/)).not.toBeNull();
 });
 it("keeps absent or malformed observation time honest",()=>{
  render(createElement(DeploymentWorkflowEvidence,{execution:{status:"queued",conclusion:null,rollbackStatus:"not_started",lastObservedAt:"invalid"}}));

@@ -163,9 +163,11 @@ export interface AirflowAutomationExecution { id: string; automationId: string; 
 export interface DeploymentOutcomeSummaryDto { windowDays: number; recorded: number; inProgress: number; succeeded: number; failed: number; successRate: number | null; medianSeconds: number | null; truncated: boolean; daily?: number[]; previousRecorded?: number | null }
 export interface DeploymentExecutionEvidence {
   operation: "unknown";
-  requestedOperation?: "service_restart" | "image_deploy";
-  /** Image deploys: the digest V19 asked the workflow to roll out. */
+  requestedOperation?: "service_restart" | "image_deploy" | "workflow_deploy";
+  /** Image and workflow deploys: the digest V19 asked the workflow to roll out. */
   requestedArtifactDigest?: string;
+  /** V19 verified a Sigstore signature for that digest, bound to the commit, before dispatch. */
+  requestedArtifactSignatureVerified?: true;
   statusScope: "github_workflow";
   sourceArtifactVerified: false;
   applicationHealthVerified: false;
@@ -1388,6 +1390,14 @@ export class DesktopClient {
   }
 
   /** Replace an environment's tags; refused if they changed since `expectedTags` was read. */
+  getEnvironmentApprovals(environmentId: string): Promise<ApiResult<{ level: number; approversShort: number }>> {
+    return this.get(`/api/desktop/environments/${encodeURIComponent(environmentId)}/approvals`);
+  }
+
+  setEnvironmentApprovals(environmentId: string, level: 0 | 1 | 2): Promise<ApiResult<{ level: number; approversShort: number }>> {
+    return this.put(`/api/desktop/environments/${encodeURIComponent(environmentId)}/approvals`, { level });
+  }
+
   setEnvironmentTags(environmentId: string, tags: string[], expectedTags: string[]): Promise<ApiResult<{ id: string; tags: string[] }>> {
     return this.put(`/api/desktop/environments/${encodeURIComponent(environmentId)}/tags`, { tags, expectedTags });
   }
@@ -1444,6 +1454,14 @@ export class DesktopClient {
   /** Redeploy an earlier successful deployment (same commit and digest) in its environment. */
   rollbackDeployment(input: { executionId: string; idempotencyKey: string }): Promise<ApiResult<{ dispatched: boolean; rollback: true; rolledBackTo: string; replaced?: string; execution: DeploymentExecution | null; trackingAvailable?: boolean }>> {
     return this.post("/api/desktop/environments/rollback", { executionId: input.executionId }, { "Idempotency-Key": input.idempotencyKey });
+  }
+
+  listDeployApprovalsToDecide(): Promise<ApiResult<{ requests: Array<{ id: string; environmentId: string; repositoryFullName: string; commitSha: string; status: string; requiredApprovals: number; approvals: number; createdAt: string; expiresAt: string }> }>> {
+    return this.get("/api/desktop/deploy-approvals?for=me");
+  }
+
+  decideDeployApproval(id: string, decision: "approve" | "reject", note?: string): Promise<ApiResult<{ status: string; approvals: number; requiredApprovals: number }>> {
+    return this.post(`/api/desktop/deploy-approvals/${encodeURIComponent(id)}/decide`, { decision, ...(note ? { note } : {}) });
   }
 
   requestDeployApproval(input: { environmentId: string; repositoryFullName: string; commitSha: string; reason: string }): Promise<ApiResult<{ request: { id: string; status: string; requiredApprovals: number; approvals: number; expiresAt: string }; existing: boolean }>> {
@@ -1585,12 +1603,16 @@ export class DesktopClient {
   }
 
   listBranchPolicies(): Promise<ApiResult<{
-    policies: Array<{ id: string; repositoryId: string; environmentId: string; branchPattern: string; requirePrLink: boolean; requireReleaseTag: boolean; requireCodeowners: boolean; requireChangeTicket: boolean; requireTestsPassing: boolean; requireSignedCommits?: boolean; requirePromotionFromEnvironmentId: string | null }>;
+    policies: Array<{ id: string; repositoryId: string; environmentId: string; branchPattern: string; requirePrLink: boolean; requireReleaseTag: boolean; requireCodeowners: boolean; requireChangeTicket: boolean; requireTestsPassing: boolean; requireSignedCommits?: boolean; requiredCheckNames?: string[]; requirePromotionFromEnvironmentId: string | null }>;
   }>> {
     return this.get("/api/desktop/branch-policies");
   }
 
-  createBranchPolicy(input: { repositoryId: string; environmentId: string; branchPattern: string; requirePrLink?: boolean; requireReleaseTag?: boolean; requireCodeowners?: boolean; requireChangeTicket?: boolean; requireTestsPassing?: boolean; requireSignedCommits?: boolean; requirePromotionFromEnvironmentId?: string }): Promise<ApiResult<{ id: string }>> {
+  removeBranchPolicy(id: string): Promise<ApiResult<unknown>> {
+    return this.delete(`/api/desktop/branch-policies?id=${encodeURIComponent(id)}`);
+  }
+
+  createBranchPolicy(input: { repositoryId: string; environmentId: string; branchPattern: string; requirePrLink?: boolean; requireReleaseTag?: boolean; requireCodeowners?: boolean; requireChangeTicket?: boolean; requireTestsPassing?: boolean; requireSignedCommits?: boolean; requiredCheckNames?: string[]; requirePromotionFromEnvironmentId?: string }): Promise<ApiResult<{ id: string }>> {
     return this.post("/api/desktop/branch-policies", input);
   }
 

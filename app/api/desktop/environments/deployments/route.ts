@@ -1,3 +1,4 @@
+import { observeDeploymentExecution } from "@/lib/releaseops/observeDeploymentExecution";
 import { NextResponse, type NextRequest } from "next/server";
 import { prisma } from "@/lib/db";
 import { resolveRequestDesktopSession } from "@/lib/desktop/resolveRequestDesktopSession";
@@ -21,5 +22,13 @@ export async function GET(request: NextRequest): Promise<Response> {
     orderBy: { createdAt: "desc" },
     take: 20,
   });
-  return NextResponse.json({ ok: true, data: { executions: executions.map(serializeDeploymentExecution) } });
+  // Settle up to five recent unfinished deployments so the list (and the promotion picker built from
+  // it) shows outcomes even when nobody opened those deployments while they ran.
+  const unsettled = executions.filter((e) => e.status !== "completed" && e.workflowRunId).slice(0, 5);
+  const settled = new Map<string, (typeof executions)[number]>();
+  await Promise.all(unsettled.map(async (e) => {
+    const r = await observeDeploymentExecution({ organizationId: String(session.organizationId), id: e.id, actorUserId: String(session.userId) }).catch(() => null);
+    if (r?.ok) settled.set(e.id, r.execution as (typeof executions)[number]);
+  }));
+  return NextResponse.json({ ok: true, data: { executions: executions.map((e) => serializeDeploymentExecution(settled.get(e.id) ?? e)) } });
 }

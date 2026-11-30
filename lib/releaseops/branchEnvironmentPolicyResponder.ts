@@ -23,6 +23,7 @@ export interface BranchEnvironmentPolicyRow {
   requirePromotionFromEnvironmentId: string | null;
   requireTestsPassing: boolean;
   requireSignedCommits?: boolean;
+  requiredCheckNames?: string[];
   priority: number;
   enabled: boolean;
   createdAt: Date;
@@ -44,6 +45,7 @@ export interface BranchEnvironmentPolicyRepo {
         requirePromotionFromEnvironmentId: string | null;
         requireTestsPassing: boolean;
         requireSignedCommits: boolean;
+        requiredCheckNames: string[];
         priority: number;
       };
     }): Promise<BranchEnvironmentPolicyRow>;
@@ -81,6 +83,7 @@ export interface CreateInput {
   requirePromotionFromEnvironmentId?: string | null;
   requireTestsPassing?: boolean;
   requireSignedCommits?: boolean;
+  requiredCheckNames?: string[];
   priority?: number;
 }
 
@@ -88,6 +91,13 @@ export type CreateError = "repository_not_found" | "cross_org_repository" | "env
 export type CreateBody =
   | { ok: true; data: BranchEnvironmentPolicyRow }
   | { ok: false; error: CreateError | "migration_pending" | "internal_error" };
+
+/** Trimmed, de-duplicated check names: at most 20, each 1–100 printable characters. */
+export function normalizeRequiredCheckNames(raw: unknown): string[] {
+  if (!Array.isArray(raw)) return [];
+  const names = raw.filter((n): n is string => typeof n === "string").map((n) => n.trim()).filter((n) => n.length > 0 && n.length <= 100 && !/[\x00-\x1f\x7f]/.test(n));
+  return [...new Set(names)].slice(0, 20);
+}
 
 export async function buildBranchEnvironmentPolicyCreateResponse(
   repo: BranchEnvironmentPolicyRepo,
@@ -129,6 +139,7 @@ export async function buildBranchEnvironmentPolicyCreateResponse(
         requirePromotionFromEnvironmentId,
         requireTestsPassing: input.requireTestsPassing === true,
         requireSignedCommits: input.requireSignedCommits === true,
+        requiredCheckNames: normalizeRequiredCheckNames(input.requiredCheckNames),
         priority: input.priority ?? 100,
       },
     });

@@ -167,6 +167,8 @@ export default function ReleaseOpsDocOverviewPage() {
                 <li><code>v19_execution</code>: V19&apos;s deployment record.</li>
               </ul>
               <p>V19 follows the run like any other deploy. A run that built a different commit is recorded as a source mismatch, never a success. When a digest was reported, promotion to the next environment requires that same digest; when none was, promotion by workflow isn&apos;t allowed, because nothing shows which bytes ran.</p>
+              <p><strong>Deploy <code>inputs.commit</code>, not the workflow&apos;s own commit.</strong> For a normal deploy the two are the same. For a rollback, V19 starts your workflow from the current head of the branch (so your latest, verified workflow runs) and passes the earlier commit and its digest as inputs. Check out <code>inputs.commit</code>, rebuild or fetch the bytes for <code>inputs.digest</code>, and don&apos;t refuse when <code>github.sha</code> differs from <code>inputs.commit</code>; V19 itself records a run that started from an unexpected head as a source mismatch.</p>
+              <p><strong>One way in per environment.</strong> Let V19 be the only thing that deploys to an environment. If another pipeline also deploys there (a release workflow that pushes on its own, a manual script), whichever ran last wins, and V19&apos;s record of what is live, its rollback target and its promotion source can be wrong. Have that pipeline ask V19 first (the Agent gateway or a deployment check) or move its deploy step into the workflow V19 starts.</p>
             </DocSection>
 
             <DocSection id="change-tickets" title="Change tickets from Jira or ServiceNow" kicker="19">

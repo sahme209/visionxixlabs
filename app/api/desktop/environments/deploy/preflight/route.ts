@@ -9,6 +9,7 @@ import { deploymentEvidence } from "@/lib/releaseops/deploymentEvidence";
  */
 
 import { verifyImageWorkflowAtCommit, workflowFileAtCommit } from "@/lib/releaseops/imageWorkflowVerification";
+import { observeDeploymentExecution } from "@/lib/releaseops/observeDeploymentExecution";
 import { NextResponse, type NextRequest } from "next/server";
 import { resolveRequestDesktopSession } from "@/lib/desktop/resolveRequestDesktopSession";
 import { prisma } from "@/lib/db";
@@ -53,6 +54,8 @@ export async function POST(request: NextRequest): Promise<Response> {
   const sourceKind = body?.sourceKind === undefined ? "branch" : body.sourceKind === "branch" || body.sourceKind === "tag" ? body.sourceKind : null;
   const pullRequestNumber = typeof body?.pullRequestNumber === "number" ? body.pullRequestNumber : undefined;
   const promotedFromExecutionId = typeof body?.promotedFromExecutionId === "string" ? body.promotedFromExecutionId.trim() || undefined : undefined;
+  // The deployment being promoted may have finished without anyone opening it: record its outcome first.
+  if (promotedFromExecutionId) await observeDeploymentExecution({ organizationId: String(session.organizationId), id: promotedFromExecutionId, actorUserId: String(session.userId) }).catch(() => null);
   const emergencyBypass = body?.emergencyBypass === true;
   const bypassReason = typeof body?.bypassReason === "string" ? body.bypassReason.trim() : "";
   const changeTicket = typeof body?.changeTicket === "string" ? body.changeTicket.trim().slice(0, 40) || null : null;
@@ -101,13 +104,22 @@ export async function POST(request: NextRequest): Promise<Response> {
   const token = await resolveTenantScopedToken(organizationId, parsed);
   if (!token.ok) return NextResponse.json({ ok: false, error: token.error }, { status: 409 });
   if (promotedFromExecutionId && !imageTarget && !workflowTarget) return NextResponse.json({ ok: false, error: "branch_policy_promotion_artifact_unverified" }, { status: 409 });
+  // Promoting means "the same release that succeeded there": never from a failed or unrelated deployment.
+  if (promotedFromExecutionId) {
+    const source = await Promise.resolve().then(() => prisma.deploymentExecution.findFirst({ where: { id: promotedFromExecutionId, organizationId: String(session.organizationId) }, select: { status: true, conclusion: true, repositoryFullName: true } })).catch(() => undefined);
+    if (source === undefined) return NextResponse.json({ ok: false, error: "deployments_unavailable" }, { status: 503 });
+    if (!source) return NextResponse.json({ ok: false, error: "branch_policy_promotion_execution_not_found" }, { status: 409 });
+    if (source.status !== "completed" || source.conclusion !== "success") return NextResponse.json({ ok: false, error: "branch_policy_promotion_not_successful" }, { status: 409 });
+    if (source.repositoryFullName.toLowerCase() !== repositoryFullName.toLowerCase()) return NextResponse.json({ ok: false, error: "branch_policy_promotion_execution_not_found" }, { status: 409 });
+  }
   let artifactDigest: string | null = null;
+  let artifactSigned = false;
   if (imageTarget) {
     const reference = await resolveGitReference({ owner: parsed.owner, repo: parsed.repo, ref: sourceRef, kind: sourceKind, installationToken: token.token });
     if (!reference.ok) return NextResponse.json({ ok: false, error: reference.error }, { status: 409 });
     const digest = await buildOnceDigestFor(organizationId, reference.data.commitSha);
     if (!digest.ok) return NextResponse.json({ ok: false, error: digest.error, commitSha: reference.data.commitSha }, { status: digest.error === "artifact_digest_unavailable" ? 503 : 409 });
-    artifactDigest = digest.digest;
+    artifactDigest = digest.digest; artifactSigned = digest.signed;
     const workflow = await verifyImageWorkflowAtCommit({ owner: parsed.owner, repo: parsed.repo, commitSha: reference.data.commitSha, installationToken: token.token });
     if (!workflow.ok) return NextResponse.json({ ok: false, error: workflow.error }, { status: workflow.error === "image_workflow_unavailable" ? 503 : 409 });
   } else if (workflowTarget) {
@@ -116,7 +128,7 @@ export async function POST(request: NextRequest): Promise<Response> {
     const present = await workflowFileAtCommit({ owner: parsed.owner, repo: parsed.repo, commitSha: reference.data.commitSha, workflowFile: workflowTarget.workflowFile, installationToken: token.token });
     if (present !== "present") return NextResponse.json({ ok: false, error: present === "missing" ? "workflow_file_missing" : "workflow_file_unavailable", workflowFile: workflowTarget.workflowFile }, { status: present === "missing" ? 409 : 503 });
     const digest = await buildOnceDigestFor(organizationId, reference.data.commitSha);
-    if (digest.ok) artifactDigest = digest.digest;
+    if (digest.ok) { artifactDigest = digest.digest; artifactSigned = digest.signed; }
     else if (digest.error !== "artifact_digest_required") return NextResponse.json({ ok: false, error: digest.error, commitSha: reference.data.commitSha }, { status: digest.error === "artifact_digest_unavailable" ? 503 : 409 });
   }
 
@@ -191,7 +203,7 @@ export async function POST(request: NextRequest): Promise<Response> {
       ...(workflowTarget ? { workflowFile: workflowTarget.workflowFile } : {}),
       ...(sbomChange ? { sbomChange } : {}),
       ...(artifactDigest ? { artifactDigest } : {}),
-      evidence: imageTarget ? deploymentEvidence("image_deploy", artifactDigest) : workflowTarget ? deploymentEvidence("workflow_deploy", artifactDigest) : deploymentEvidence("service_restart"),
+      evidence: imageTarget ? deploymentEvidence("image_deploy", artifactDigest, artifactSigned) : workflowTarget ? deploymentEvidence("workflow_deploy", artifactDigest, artifactSigned) : deploymentEvidence("service_restart"),
       policyId: decision.policyId,
       sourceCommitSha: decision.sourceCommitSha,
       pullRequestUrl: decision.pullRequestUrl,

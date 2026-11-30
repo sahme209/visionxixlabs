@@ -1356,6 +1356,7 @@ function EnvironmentsSection({ identity }: { identity: VerifiedDesktopIdentity }
       <SectionHeading title="Environments" detail="Choose where a verified commit runs. Development, testing, and production each map to their own cloud target; production additionally requires PR evidence, passing tests, and promotion of the exact commit." />
       <Notice title="A safe path by default" detail="Code moves through branch → pull request → verified development deploy → test → production. Selecting an environment never changes another environment's target." />
       {loadError && <p role="alert" className="mb-4 text-[12px] text-rose-300">{loadError}</p>}
+      <DeployApprovalsInbox environments={environments ?? []} />
       <Group label="Workspace environments">
         {environments === null && loadError === null && <ActionRow title="Loading…" detail="Checking your workspace's configured environments." action={null} />}
         {environments !== null && environments.length === 0 && (
@@ -1392,6 +1393,7 @@ function EnvironmentsSection({ identity }: { identity: VerifiedDesktopIdentity }
                 </button>
               }
             />
+            {expandedId === env.id && <EnvironmentApprovalsEditor environment={env} onSaved={load} />}
             {expandedId === env.id && <EnvironmentTagsEditor environment={env} onSaved={load} />}
             {expandedId === env.id && <EnvironmentChangeWindowEditor environment={env} onSaved={load} />}
             {expandedId === env.id && <DeploymentTargetPanel environment={env} environments={environments ?? []} identity={identity} />}
@@ -1402,6 +1404,67 @@ function EnvironmentsSection({ identity }: { identity: VerifiedDesktopIdentity }
       <NewEnvironmentForm onCreated={load} />
     </div>
   );
+}
+
+/** Deploy approvals other people asked for that this owner or admin can decide, right here. */
+export function DeployApprovalsInbox({ environments }: { environments: EnvironmentListItem[] }) {
+  const [requests, setRequests] = useState<Array<{ id: string; environmentId: string; repositoryFullName: string; commitSha: string; requiredApprovals: number; approvals: number; expiresAt: string }>>([]);
+  const [busy, setBusy] = useState<string | null>(null);
+  const [message, setMessage] = useState<string | null>(null);
+  const load = useCallback(() => { void desktopClient.listDeployApprovalsToDecide().then((r) => { if (r.ok) setRequests(r.data.requests); }, () => undefined); }, []);
+  useEffect(() => { load(); }, [load]);
+  if (requests.length === 0 && !message) return null;
+  async function decide(id: string, decision: "approve" | "reject") {
+    setBusy(id); setMessage(null);
+    try {
+      const r = await desktopClient.decideDeployApproval(id, decision);
+      setMessage(r.ok ? (decision === "approve" ? (r.data.status === "approved" ? "Approved. The requester can deploy now." : `Approved (${r.data.approvals} of ${r.data.requiredApprovals}).`) : "Rejected.") : humanError(r.error, "The decision couldn't be saved."));
+      load();
+    } finally { setBusy(null); }
+  }
+  return (
+    <Group label="Deploy approvals waiting for you">
+      {requests.map((q) => (
+        <ActionRow key={q.id}
+          title={`${q.repositoryFullName} @ ${q.commitSha.slice(0, 12)} → ${environments.find((e) => e.id === q.environmentId)?.name ?? "environment"}`}
+          detail={`${q.approvals} of ${q.requiredApprovals} approval${q.requiredApprovals === 1 ? "" : "s"} · expires ${new Date(q.expiresAt).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })}`}
+          action={<span className="flex gap-2">
+            <button data-help-id="settings.workspace.deploy-approval-approve" type="button" disabled={busy !== null} onClick={() => void decide(q.id, "approve")} className="rounded-md border border-emerald-500/30 px-2.5 py-1 text-[11px] text-emerald-200 hover:bg-emerald-500/10 disabled:opacity-50">Approve</button>
+            <button data-help-id="settings.workspace.deploy-approval-reject" type="button" disabled={busy !== null} onClick={() => void decide(q.id, "reject")} className="rounded-md border border-white/10 px-2.5 py-1 text-[11px] text-zinc-300 hover:bg-white/6 disabled:opacity-50">Reject</button>
+          </span>} />
+      ))}
+      {message && <p aria-live="polite" className="px-4 py-2 text-[12px] text-zinc-300">{message}</p>}
+    </Group>);
+}
+
+/** How many owners or admins other than the deployer must approve releases to this environment. */
+export function EnvironmentApprovalsEditor({ environment, onSaved }: { environment: EnvironmentListItem; onSaved: () => void }) {
+  const [current, setCurrent] = useState<{ level: number; approversShort: number } | null>(null);
+  const [state, setState] = useState<{ kind: "idle" | "busy" | "saved" } | { kind: "error"; message: string }>({ kind: "idle" });
+  useEffect(() => {
+    let live = true;
+    void desktopClient.getEnvironmentApprovals(environment.id).then((r) => { if (live) { if (r.ok) setCurrent(r.data); else setState({ kind: "error", message: humanError(r.error, "Approval rules couldn't be loaded.") }); } }, () => undefined);
+    return () => { live = false; };
+  }, [environment.id]);
+  async function save(level: 0 | 1 | 2) {
+    setState({ kind: "busy" });
+    const r = await desktopClient.setEnvironmentApprovals(environment.id, level).catch(() => ({ ok: false as const, error: "approvals_unavailable" }));
+    if (r.ok) { setCurrent(r.data); setState({ kind: "saved" }); onSaved(); return; }
+    setState({ kind: "error", message: humanError(r.error, "The approval rule couldn't be saved.") });
+  }
+  return (
+    <div className="mx-4 mb-3 rounded-lg border border-white/8 bg-white/[0.02] p-3 text-[12px]">
+      <label className="block text-zinc-400">Approvals before a release deploys here
+        <select data-help-id="settings.workspace.environment-approvals" value={current?.level ?? 0} disabled={current === null || state.kind === "busy"} onChange={(e) => void save(Number(e.target.value) as 0 | 1 | 2)} className="mt-1 w-full rounded-md border border-white/10 bg-black/25 px-2 py-1.5 text-zinc-200">
+          <option value={0}>None</option>
+          <option value={1}>1 owner or admin other than the deployer</option>
+          <option value={2}>2 owners or admins other than the deployer</option>
+        </select>
+      </label>
+      {current && current.level === 0 && environment.tier === "prod" && <p className="mt-1 text-amber-300">Production releases deploy without anyone else approving them. Most teams require at least one approval here.</p>}
+      {current && current.approversShort > 0 && <p className="mt-1 text-amber-300">This rule needs {current.approversShort} more owner{current.approversShort === 1 ? "" : "s"} or admin{current.approversShort === 1 ? "" : "s"} in the workspace before anyone can deploy here. Invite them under Settings → Members.</p>}
+      <p aria-live="polite" className={state.kind === "error" ? "mt-1 text-amber-300" : "mt-1 text-zinc-500"}>{state.kind === "saved" ? "Saved." : state.kind === "error" ? state.message : ""}</p>
+    </div>);
 }
 
 /** Edit key:value tags (tenant:acme, region:eu, ring:1). Saved with a compare-and-set on the tags shown. */
@@ -1684,7 +1747,7 @@ export function ServiceTargetsEditor({ environmentId, repositories, onChanged }:
  * platform). V19 applies every gate first, then dispatches the workflow with environment, commit,
  * digest and v19_execution inputs.
  */
-export function WorkflowTargetsEditor({ environmentId, repositories, onChanged, otherEnvironments = [] }: { environmentId: string; repositories: string[]; onChanged: () => void; otherEnvironments?: Array<{ id: string; name: string }> }) {
+export function WorkflowTargetsEditor({ environmentId, repositories, onChanged, otherEnvironments = [], onRepositoryRegistered }: { environmentId: string; repositories: string[]; onChanged: () => void; otherEnvironments?: Array<{ id: string; name: string }>; onRepositoryRegistered?: (repository: { id: string; displayName: string; provider: string }) => void }) {
   const [applyToAll, setApplyToAll] = useState(false);
   const [targets, setTargets] = useState<Array<{ id: string; repositoryFullName: string; workflowFile: string }> | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -1702,6 +1765,14 @@ export function WorkflowTargetsEditor({ environmentId, repositories, onChanged, 
     try {
       const r = await desktopClient.saveWorkflowTarget({ environmentId, repositoryFullName, workflowFile });
       if (!r.ok) { setError(humanError(r.error, "The workflow target couldn't be saved.")); return; }
+      // A workflow target is only deployable from the form once its repository is registered here.
+      const fullName = repositoryFullName.trim().toLowerCase();
+      if (!repositories.some((r) => r.toLowerCase() === fullName)) {
+        const [remoteOwner, remoteName] = fullName.split("/");
+        const reg = await desktopClient.registerRepository({ provider: "github", remoteOwner, remoteName });
+        if (reg.ok) onRepositoryRegistered?.({ id: reg.data.id, displayName: reg.data.displayName, provider: "github" });
+        else setError(`Saved, but ${fullName} couldn't be registered for deployments: ${humanError(reg.error, "register it under Repositories.")}`);
+      }
       if (applyToAll) {
         for (const other of otherEnvironments) {
           const o = await desktopClient.saveWorkflowTarget({ environmentId: other.id, repositoryFullName, workflowFile });
@@ -1967,7 +2038,7 @@ function DeploymentTargetPanel({ environment, environments, identity }: { enviro
                 ? "The deployment request was incomplete. Update V19 to the latest version and try again. Nothing was dispatched."
               : result.error === "governance_execution_coverage_unavailable"
                 ? "V19 could not confirm the GitHub connection and workspace controls for this deployment, so nothing was dispatched. Check the GitHub App connection and try again."
-                : result.error);
+                : humanError(result.error, "V19 refused this deployment. Nothing was dispatched."));
         return;
       }
       deployOperationRef.current = null;
@@ -2007,7 +2078,7 @@ function DeploymentTargetPanel({ environment, environments, identity }: { enviro
         ...(emergencyBypass ? { emergencyBypass: true, bypassReason } : {}),
         ...(changeTicket.trim() ? { changeTicket: changeTicket.trim() } : {}),
       });
-      if (!result.ok) { setReadinessError(result.error); return; }
+      if (!result.ok) { setReadinessError(humanError(result.error, "This deployment isn't ready, and V19 couldn't say why. Try again shortly.")); return; }
       setReadiness(result.data);
       setTicketRequired(result.data.changeTicketRequired ?? null);
       if (result.data.blockers?.some((b) => b.error === "deploy_approval_required")) setApprovalNeeded(true);
@@ -2042,11 +2113,11 @@ function DeploymentTargetPanel({ environment, environments, identity }: { enviro
       {saveError && <p role="alert" className="text-[12px] text-rose-300">{saveError}</p>}
 
       <ServiceTargetsEditor environmentId={environmentId} repositories={deployRepositories.map((r) => r.displayName)} onChanged={() => setReadiness(null)} />
-      <WorkflowTargetsEditor environmentId={environmentId} repositories={deployRepositories.map((r) => r.displayName)} otherEnvironments={environments.filter((e) => e.id !== environmentId).map((e) => ({ id: e.id, name: e.name }))} onChanged={() => setReadiness(null)} />
+      <WorkflowTargetsEditor environmentId={environmentId} repositories={deployRepositories.map((r) => r.displayName)} otherEnvironments={environments.filter((e) => e.id !== environmentId).map((e) => ({ id: e.id, name: e.name }))} onChanged={() => setReadiness(null)} onRepositoryRegistered={(repository) => { setDeployRepositories((current) => current.some((r) => r.id === repository.id) ? current : [...current, repository]); setDeployRepo((current) => current || repository.displayName); }} />
 
       <div className="mt-2 border-t border-white/4 pt-3">
         <p className="mb-2 text-[11px] text-zinc-500">
-          Add .github/workflows/axiom-deploy-aws-ecs.yml to the target repo once (see the Git &amp; PRs section to commit it via a pull request), then dispatch that workflow here. The bundled four-input template requests an ECS service restart; it does not release a new source artifact. Installed custom workflow behavior remains unverified.
+          V19 checks every gate, then starts this environment's deploy for the repository: your own workflow if you added a workflow target above, an image target if you set one, otherwise the bundled AWS ECS workflow (.github/workflows/axiom-deploy-aws-ecs.yml, which only restarts the ECS service). Check readiness shows which one will run.
         </p>
         <div className="grid grid-cols-2 items-end gap-3 xl:grid-cols-[1.4fr_1fr_0.65fr_0.65fr_auto_auto]">
           <label className="block">
@@ -2064,7 +2135,7 @@ function DeploymentTargetPanel({ environment, environments, identity }: { enviro
               <option value="tag">Tag</option>
             </select>
           </label>
-          <LabeledInput label="PR number" placeholder="optional" value={pullRequestNumber} onChange={(value) => { setPullRequestNumber(value); setReadiness(null); }} />
+          <LabeledInput label="PR number (found automatically if one merged PR made this commit)" placeholder="optional" value={pullRequestNumber} onChange={(value) => { setPullRequestNumber(value); setReadiness(null); }} />
           <button data-help-id="settings.workspace.deploy-readiness" type="button" onClick={() => void checkReadiness()} disabled={checkingReadiness || deploying || !deployRepo || !sourceRef.trim()} className="inline-flex items-center justify-center gap-2 rounded-lg border border-white/10 bg-white/4 px-3 py-2 text-xs text-zinc-200 hover:bg-white/8 disabled:opacity-50 shrink-0">
             {checkingReadiness ? "Checking…" : "Check readiness"}
           </button>
@@ -2073,12 +2144,12 @@ function DeploymentTargetPanel({ environment, environments, identity }: { enviro
           </button>
         </div>
         {environment.changeWindowRule != null && <p data-testid="deploy-window-status" className="mt-3 text-[11px] text-zinc-400">Change window: {windowStatusText(environment.changeWindowRule, new Date())}</p>}
-        {environment.tier !== "dev" && <p className="mt-3 text-[11px] text-zinc-500">A successful workflow is not source-artifact promotion evidence. Promotion remains blocked until artifact identity and provenance are verified.</p>}
+        {environment.tier !== "dev" && <p className="mt-3 text-[11px] text-zinc-500">To promote, pick the earlier deployment below. With a workflow or image target V19 requires the same commit and the same build digest that passed there, so CI must report a build-once digest; the bundled ECS restart workflow can't be promoted this way.</p>}
         {environment.tier !== "dev" && (
           <label className="mt-3 block">
-            <span className="mb-1 block text-[11px] text-zinc-500">Prior workflow receipt (not verified artifact promotion)</span>
+            <span className="mb-1 block text-[11px] text-zinc-500">Promote from an earlier deployment</span>
             <select data-help-id="settings.workspace.deploy-prior-receipt" value={promotedFromExecutionId} onChange={(event) => { setPromotedFromExecutionId(event.target.value); setReadiness(null); }} className="w-full rounded-lg border border-white/10 bg-black/25 px-3 py-2 text-xs text-zinc-200 outline-hidden focus:border-white/25">
-              <option value="">Select a prior workflow receipt…</option>
+              <option value="">Choose a successful deployment…</option>
               {successfulExecutions.map((item) => {
                 const sourceEnvironment = environments.find((candidate) => candidate.id === item.environmentId);
                 return <option key={item.id} value={item.id}>{sourceEnvironment?.name ?? "Prior environment"} · {item.repositoryFullName} · {item.sourceCommitSha?.slice(0, 12)}</option>;
@@ -2684,7 +2755,7 @@ function RepositoriesPanel() {
 }
 
 function BranchPoliciesPanel() {
-  const [policies, setPolicies] = useState<Array<{ id: string; repositoryId: string; environmentId: string; branchPattern: string; requirePrLink: boolean; requireReleaseTag: boolean; requireCodeowners: boolean; requireChangeTicket: boolean; requireTestsPassing: boolean; requireSignedCommits?: boolean; requirePromotionFromEnvironmentId: string | null }> | null>(null);
+  const [policies, setPolicies] = useState<Array<{ id: string; repositoryId: string; environmentId: string; branchPattern: string; requirePrLink: boolean; requireReleaseTag: boolean; requireCodeowners: boolean; requireChangeTicket: boolean; requireTestsPassing: boolean; requireSignedCommits?: boolean; requiredCheckNames?: string[]; requirePromotionFromEnvironmentId: string | null }> | null>(null);
   const [repositories, setRepositories] = useState<Array<{ id: string; displayName: string }>>([]);
   const [environments, setEnvironments] = useState<Array<{ id: string; name: string; tier: string }>>([]);
   const [repositoryId, setRepositoryId] = useState("");
@@ -2696,6 +2767,7 @@ function BranchPoliciesPanel() {
   const [requireChangeTicket, setRequireChangeTicket] = useState(false);
   const [requireTestsPassing, setRequireTestsPassing] = useState(true);
   const [requireSignedCommits, setRequireSignedCommits] = useState(false);
+  const [requiredChecksText, setRequiredChecksText] = useState("");
   const [requirePromotionFromEnvironmentId, setRequirePromotionFromEnvironmentId] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -2742,10 +2814,22 @@ function BranchPoliciesPanel() {
         requireChangeTicket,
         requireTestsPassing,
         requireSignedCommits,
+        requiredCheckNames: requiredChecksText.split(",").map((n) => n.trim()).filter(Boolean),
         ...(requirePromotionFromEnvironmentId ? { requirePromotionFromEnvironmentId } : {}),
       });
-      if (!result.ok) { setError(result.error); return; }
+      if (!result.ok) { setError(humanError(result.error, "The branch policy couldn't be saved.")); return; }
       setBranchPattern("");
+      load();
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function remove(id: string) {
+    setBusy(true); setError(null);
+    try {
+      const result = await desktopClient.removeBranchPolicy(id);
+      if (!result.ok) { setError(humanError(result.error, "The branch policy couldn't be removed.")); return; }
       load();
     } finally {
       setBusy(false);
@@ -2756,7 +2840,10 @@ function BranchPoliciesPanel() {
     <Group label="Branch policies (enforced before deploy)">
       {policies !== null && policies.length === 0 && <ActionRow title="No branch policies configured" detail="Define which branch patterns need a PR link, release tag, etc. before deploying to an environment." action={null} />}
       {(policies ?? []).map((p) => (
-        <ActionRow key={p.id} title={p.branchPattern} detail={[p.requirePrLink && "merged PR", p.requireTestsPassing && "tests passing", p.requireSignedCommits && "signed commits", p.requireReleaseTag && "release tag", p.requireCodeowners && "codeowners", p.requireChangeTicket && "change ticket", p.requirePromotionFromEnvironmentId && "prior-environment promotion"].filter(Boolean).join(", ") || "no requirements set"} action={null} />
+        <ActionRow key={p.id}
+          title={`${p.branchPattern} → ${environments.find((e) => e.id === p.environmentId)?.name ?? "unknown environment"} · ${repositories.find((r) => r.id === p.repositoryId)?.displayName ?? "unknown repository"}`}
+          detail={[p.requirePrLink && "merged PR", p.requireTestsPassing && (p.requiredCheckNames?.length ? `checks passing: ${p.requiredCheckNames.join(", ")}` : "tests passing"), p.requireSignedCommits && "signed commits", p.requireReleaseTag && "release tag", p.requireCodeowners && "codeowners", p.requireChangeTicket && "change ticket", p.requirePromotionFromEnvironmentId && `promotion from ${environments.find((e) => e.id === p.requirePromotionFromEnvironmentId)?.name ?? "an earlier environment"}`].filter(Boolean).join(", ") || "no requirements set"}
+          action={<button data-help-id="settings.workspace.branch-policy-remove" type="button" disabled={busy} onClick={() => void remove(p.id)} className="rounded-md border border-white/10 px-2 py-1 text-[11px] text-zinc-300 hover:bg-white/6 disabled:opacity-50">Remove</button>} />
       ))}
       <div className="px-4 py-3.5 space-y-3 border-t border-white/4">
         <div className="grid grid-cols-3 gap-3">
@@ -2791,6 +2878,12 @@ function BranchPoliciesPanel() {
             </label>
           ))}
         </div>
+        {requireTestsPassing && (
+          <label className="block">
+            <span className="mb-1 block text-[11px] text-zinc-500">Checks that count as tests (comma separated, exactly as GitHub shows them; empty = every check on the commit)</span>
+            <input data-help-id="settings.workspace.branch-policy-required-checks" value={requiredChecksText} onChange={(event) => setRequiredChecksText(event.target.value)} placeholder="unit-tests, Secret and dependency scans" spellCheck={false} className="w-full rounded-lg border border-white/10 bg-black/25 px-3 py-2 text-xs text-zinc-200 outline-hidden focus:border-white/25" />
+          </label>
+        )}
         <label className="block">
           <span className="mb-1 block text-[11px] text-zinc-500">Promote only after a successful deploy in</span>
           <select data-help-id="settings.workspace.branch-policy-prior-environment" value={requirePromotionFromEnvironmentId} onChange={(event) => setRequirePromotionFromEnvironmentId(event.target.value)} className="w-full rounded-lg border border-white/10 bg-black/25 px-3 py-2 text-xs text-zinc-200 outline-hidden focus:border-white/25">
