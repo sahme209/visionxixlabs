@@ -13,6 +13,7 @@ import { prisma } from "@/lib/db";
 import {
   buildBranchEnvironmentPolicyListResponse,
   buildBranchEnvironmentPolicyCreateResponse,
+  normalizeRequiredCheckNames,
   type BranchEnvironmentPolicyRepo,
 } from "@/lib/releaseops/branchEnvironmentPolicyResponder";
 import { appendAuditEvent, type AuditEventRepo } from "@/lib/releaseops/auditEventResponder";
@@ -48,7 +49,7 @@ export async function POST(request: NextRequest): Promise<Response> {
   const body = (await request.json().catch(() => null)) as {
     repositoryId?: unknown; environmentId?: unknown; branchPattern?: unknown;
     requireReleaseTag?: unknown; requireCodeowners?: unknown; requirePrLink?: unknown; requireChangeTicket?: unknown;
-    requirePromotionFromEnvironmentId?: unknown; requireTestsPassing?: unknown; requireSignedCommits?: unknown; priority?: unknown;
+    requirePromotionFromEnvironmentId?: unknown; requireTestsPassing?: unknown; requireSignedCommits?: unknown; requiredCheckNames?: unknown; priority?: unknown;
   } | null;
   const repositoryId = typeof body?.repositoryId === "string" ? body.repositoryId : null;
   const environmentId = typeof body?.environmentId === "string" ? body.environmentId : null;
@@ -81,6 +82,7 @@ export async function POST(request: NextRequest): Promise<Response> {
     requireChangeTicket: body?.requireChangeTicket === true,
     requireTestsPassing: body?.requireTestsPassing === true,
     requireSignedCommits: body?.requireSignedCommits === true,
+    requiredCheckNames: normalizeRequiredCheckNames(body?.requiredCheckNames),
     ...(typeof body?.requirePromotionFromEnvironmentId === "string" ? { requirePromotionFromEnvironmentId: body.requirePromotionFromEnvironmentId } : {}),
     ...(typeof body?.priority === "number" ? { priority: body.priority } : {}),
   });

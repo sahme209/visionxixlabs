@@ -34,6 +34,7 @@ interface PolicyRow {
   requireTestsPassing: boolean;
   /// When set, GitHub must have verified the resolved commit's signature.
   requireSignedCommits?: boolean;
+  requiredCheckNames?: string[];
   priority: number;
 }
 
@@ -182,9 +183,11 @@ export async function evaluateDeploymentPolicy(
       repo: input.repo,
       commitSha: reference.data.commitSha,
       installationToken: input.installationToken,
+      requiredChecks: policy.requiredCheckNames ?? [],
     });
     if (!ci.ok) return { ok: false, error: ci.error, policyId: policy.id };
     if (ci.data.state === "no_checks") return { ok: false, error: "branch_policy_tests_required_no_checks", policyId: policy.id };
+    if (ci.data.state === "required_missing") return { ok: false, error: "branch_policy_required_check_missing", policyId: policy.id };
     if (ci.data.state === "pending") return { ok: false, error: "branch_policy_tests_pending", policyId: policy.id };
     if (ci.data.state === "failure") return { ok: false, error: "branch_policy_tests_failed", policyId: policy.id };
   }

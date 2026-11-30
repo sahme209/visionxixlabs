@@ -1571,7 +1571,7 @@ export class DesktopClient {
   }
 
   listBranchPolicies(): Promise<ApiResult<{
-    policies: Array<{ id: string; repositoryId: string; environmentId: string; branchPattern: string; requirePrLink: boolean; requireReleaseTag: boolean; requireCodeowners: boolean; requireChangeTicket: boolean; requireTestsPassing: boolean; requireSignedCommits?: boolean; requirePromotionFromEnvironmentId: string | null }>;
+    policies: Array<{ id: string; repositoryId: string; environmentId: string; branchPattern: string; requirePrLink: boolean; requireReleaseTag: boolean; requireCodeowners: boolean; requireChangeTicket: boolean; requireTestsPassing: boolean; requireSignedCommits?: boolean; requiredCheckNames?: string[]; requirePromotionFromEnvironmentId: string | null }>;
   }>> {
     return this.get("/api/desktop/branch-policies");
   }
@@ -1580,7 +1580,7 @@ export class DesktopClient {
     return this.delete(`/api/desktop/branch-policies?id=${encodeURIComponent(id)}`);
   }
 
-  createBranchPolicy(input: { repositoryId: string; environmentId: string; branchPattern: string; requirePrLink?: boolean; requireReleaseTag?: boolean; requireCodeowners?: boolean; requireChangeTicket?: boolean; requireTestsPassing?: boolean; requireSignedCommits?: boolean; requirePromotionFromEnvironmentId?: string }): Promise<ApiResult<{ id: string }>> {
+  createBranchPolicy(input: { repositoryId: string; environmentId: string; branchPattern: string; requirePrLink?: boolean; requireReleaseTag?: boolean; requireCodeowners?: boolean; requireChangeTicket?: boolean; requireTestsPassing?: boolean; requireSignedCommits?: boolean; requiredCheckNames?: string[]; requirePromotionFromEnvironmentId?: string }): Promise<ApiResult<{ id: string }>> {
     return this.post("/api/desktop/branch-policies", input);
   }
 

@@ -3424,6 +3424,9 @@ model BranchEnvironmentPolicy {
   /// When set, the resolved commit must carry a signature GitHub verified (GPG, SSH or S/MIME, or a
   /// commit GitHub made itself), checked through the GitHub API before every deploy.
   requireSignedCommits Boolean @default(false)
+  /// With requireTestsPassing: only these check run names / status contexts count as the tests (each
+  /// must be present and pass). Empty = every check and status on the commit counts.
+  requiredCheckNames String[] @default([])
   /// Priority — lowest wins when multiple rules match. Default 100.
   priority        Int         @default(100)
   enabled         Boolean     @default(true)

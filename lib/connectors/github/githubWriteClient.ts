@@ -797,11 +797,13 @@ export async function getLatestWorkflowRun(input: LatestWorkflowRunInput): Promi
   return { ok: true, data: { status: run.status, conclusion: run.conclusion, htmlUrl: run.html_url, createdAt: run.created_at } };
 }
 
-export type CommitCiState = "success" | "failure" | "pending" | "no_checks";
+export type CommitCiState = "success" | "failure" | "pending" | "no_checks" | "required_missing";
 
 export interface CommitCiStatus {
   state: CommitCiState;
   detailsUrl: string | null;
+  /** With required checks: the first required name that has no result on the commit. */
+  missingCheck?: string;
 }
 
 /**
@@ -822,25 +824,54 @@ export async function getCommitSignature(input: { owner: string; repo: string; c
   return { ok: true, data: { verified: v?.verified === true, reason: typeof v?.reason === "string" ? v.reason.slice(0, 64) : "unknown" } };
 }
 
+/**
+ * Only the named checks count. Each name must match a check run or status context on the commit;
+ * when several match (reruns, matrix jobs) every one must pass. A missing name is "required_missing".
+ */
+export function requiredChecksState(
+  required: string[],
+  statuses: Array<{ state: string; context?: string; target_url: string | null }>,
+  checkRuns: Array<{ name?: string; status: string; conclusion: string | null; html_url: string | null }>,
+): CommitCiStatus {
+  let pending = false;
+  let firstUrl: string | null = null;
+  for (const name of required) {
+    const runs = checkRuns.filter((r) => r.name === name);
+    const contexts = statuses.filter((s) => s.context === name);
+    if (runs.length === 0 && contexts.length === 0) return { state: "required_missing", detailsUrl: null, missingCheck: name };
+    firstUrl ??= runs[0]?.html_url ?? contexts[0]?.target_url ?? null;
+    if (runs.some((r) => r.status === "completed" && !["success", "neutral", "skipped"].includes(r.conclusion ?? "")) || contexts.some((s) => s.state === "failure" || s.state === "error")) {
+      return { state: "failure", detailsUrl: firstUrl };
+    }
+    if (runs.some((r) => r.status !== "completed") || contexts.some((s) => s.state === "pending")) pending = true;
+  }
+  return { state: pending ? "pending" : "success", detailsUrl: firstUrl };
+}
+
 export async function getCommitCiStatus(input: {
   owner: string;
   repo: string;
   commitSha: string;
   installationToken: string;
+  /** When non-empty, only these check run names / status contexts count, and each must be present. */
+  requiredChecks?: string[];
 }): Promise<GithubWriteResult<CommitCiStatus>> {
   const path = `/repos/${encodeURIComponent(input.owner)}/${encodeURIComponent(input.repo)}/commits/${encodeURIComponent(input.commitSha)}`;
   const [status, checkRuns] = await Promise.all([
-    gh<{ state: "success" | "pending" | "failure"; total_count: number; statuses: Array<{ state: string; target_url: string | null }> }>(
+    gh<{ state: "success" | "pending" | "failure"; total_count: number; statuses: Array<{ state: string; context?: string; target_url: string | null }> }>(
       `${path}/status`,
       input.installationToken,
     ),
-    gh<{ check_runs: Array<{ status: string; conclusion: string | null; html_url: string | null }> }>(
-      `${path}/check-runs?per_page=100`,
+    gh<{ check_runs: Array<{ name?: string; status: string; conclusion: string | null; html_url: string | null }> }>(
+      `${path}/check-runs?per_page=100&filter=latest`,
       input.installationToken,
     ),
   ]);
   if (!status.ok) return { ok: false, error: `commit_status_unavailable: ${status.error}` };
   if (!checkRuns.ok) return { ok: false, error: `commit_check_runs_unavailable: ${checkRuns.error}` };
+
+  const required = (input.requiredChecks ?? []).filter(Boolean);
+  if (required.length > 0) return { ok: true, data: requiredChecksState(required, status.data.statuses, checkRuns.data.check_runs) };
 
   const hasStatuses = status.data.total_count > 0;
   const hasCheckRuns = checkRuns.data.check_runs.length > 0;

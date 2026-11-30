@@ -24,6 +24,7 @@ const MESSAGES: Record<string, string> = {
   branch_policy_lookup_failed: "Branch policies couldn't be read, so nothing was dispatched. Try again shortly.",
   branch_policy_release_tag_required: "This environment only deploys release tags. Choose Tag and enter a release tag. Nothing was dispatched.",
   branch_policy_tests_required_no_checks: "This environment requires passing tests, and GitHub has no test results for this commit. Run your CI on it first. Nothing was dispatched.",
+  branch_policy_required_check_missing: "A check this policy requires hasn't reported on this commit. Run it in CI (or fix the check name in the branch policy), then deploy. Nothing was dispatched.",
   branch_policy_tests_pending: "Tests for this commit are still running. Deploy again when they finish. Nothing was dispatched.",
   branch_policy_tests_failed: "Tests failed for this commit, so it can't be deployed here. Nothing was dispatched.",
   branch_policy_pull_request_required: "This environment requires the pull request that merged this commit. Enter its number. Nothing was dispatched.",

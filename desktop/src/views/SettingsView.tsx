@@ -2627,7 +2627,7 @@ function RepositoriesPanel() {
 }
 
 function BranchPoliciesPanel() {
-  const [policies, setPolicies] = useState<Array<{ id: string; repositoryId: string; environmentId: string; branchPattern: string; requirePrLink: boolean; requireReleaseTag: boolean; requireCodeowners: boolean; requireChangeTicket: boolean; requireTestsPassing: boolean; requireSignedCommits?: boolean; requirePromotionFromEnvironmentId: string | null }> | null>(null);
+  const [policies, setPolicies] = useState<Array<{ id: string; repositoryId: string; environmentId: string; branchPattern: string; requirePrLink: boolean; requireReleaseTag: boolean; requireCodeowners: boolean; requireChangeTicket: boolean; requireTestsPassing: boolean; requireSignedCommits?: boolean; requiredCheckNames?: string[]; requirePromotionFromEnvironmentId: string | null }> | null>(null);
   const [repositories, setRepositories] = useState<Array<{ id: string; displayName: string }>>([]);
   const [environments, setEnvironments] = useState<Array<{ id: string; name: string; tier: string }>>([]);
   const [repositoryId, setRepositoryId] = useState("");
@@ -2639,6 +2639,7 @@ function BranchPoliciesPanel() {
   const [requireChangeTicket, setRequireChangeTicket] = useState(false);
   const [requireTestsPassing, setRequireTestsPassing] = useState(true);
   const [requireSignedCommits, setRequireSignedCommits] = useState(false);
+  const [requiredChecksText, setRequiredChecksText] = useState("");
   const [requirePromotionFromEnvironmentId, setRequirePromotionFromEnvironmentId] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -2685,6 +2686,7 @@ function BranchPoliciesPanel() {
         requireChangeTicket,
         requireTestsPassing,
         requireSignedCommits,
+        requiredCheckNames: requiredChecksText.split(",").map((n) => n.trim()).filter(Boolean),
         ...(requirePromotionFromEnvironmentId ? { requirePromotionFromEnvironmentId } : {}),
       });
       if (!result.ok) { setError(humanError(result.error, "The branch policy couldn't be saved.")); return; }
@@ -2712,7 +2714,7 @@ function BranchPoliciesPanel() {
       {(policies ?? []).map((p) => (
         <ActionRow key={p.id}
           title={`${p.branchPattern} → ${environments.find((e) => e.id === p.environmentId)?.name ?? "unknown environment"} · ${repositories.find((r) => r.id === p.repositoryId)?.displayName ?? "unknown repository"}`}
-          detail={[p.requirePrLink && "merged PR", p.requireTestsPassing && "tests passing", p.requireSignedCommits && "signed commits", p.requireReleaseTag && "release tag", p.requireCodeowners && "codeowners", p.requireChangeTicket && "change ticket", p.requirePromotionFromEnvironmentId && `promotion from ${environments.find((e) => e.id === p.requirePromotionFromEnvironmentId)?.name ?? "an earlier environment"}`].filter(Boolean).join(", ") || "no requirements set"}
+          detail={[p.requirePrLink && "merged PR", p.requireTestsPassing && (p.requiredCheckNames?.length ? `checks passing: ${p.requiredCheckNames.join(", ")}` : "tests passing"), p.requireSignedCommits && "signed commits", p.requireReleaseTag && "release tag", p.requireCodeowners && "codeowners", p.requireChangeTicket && "change ticket", p.requirePromotionFromEnvironmentId && `promotion from ${environments.find((e) => e.id === p.requirePromotionFromEnvironmentId)?.name ?? "an earlier environment"}`].filter(Boolean).join(", ") || "no requirements set"}
           action={<button data-help-id="settings.workspace.branch-policy-remove" type="button" disabled={busy} onClick={() => void remove(p.id)} className="rounded-md border border-white/10 px-2 py-1 text-[11px] text-zinc-300 hover:bg-white/6 disabled:opacity-50">Remove</button>} />
       ))}
       <div className="px-4 py-3.5 space-y-3 border-t border-white/4">
@@ -2748,6 +2750,12 @@ function BranchPoliciesPanel() {
             </label>
           ))}
         </div>
+        {requireTestsPassing && (
+          <label className="block">
+            <span className="mb-1 block text-[11px] text-zinc-500">Checks that count as tests (comma separated, exactly as GitHub shows them; empty = every check on the commit)</span>
+            <input data-help-id="settings.workspace.branch-policy-required-checks" value={requiredChecksText} onChange={(event) => setRequiredChecksText(event.target.value)} placeholder="unit-tests, Secret and dependency scans" spellCheck={false} className="w-full rounded-lg border border-white/10 bg-black/25 px-3 py-2 text-xs text-zinc-200 outline-hidden focus:border-white/25" />
+          </label>
+        )}
         <label className="block">
           <span className="mb-1 block text-[11px] text-zinc-500">Promote only after a successful deploy in</span>
           <select data-help-id="settings.workspace.branch-policy-prior-environment" value={requirePromotionFromEnvironmentId} onChange={(event) => setRequirePromotionFromEnvironmentId(event.target.value)} className="w-full rounded-lg border border-white/10 bg-black/25 px-3 py-2 text-xs text-zinc-200 outline-hidden focus:border-white/25">
