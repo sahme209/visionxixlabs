@@ -9,8 +9,8 @@
  */
 import { parse as parseYaml } from "yaml";
 
-export type ImportSource = "harness" | "octopus" | "github_actions" | "gitlab_ci";
-export const IMPORT_SOURCES: readonly ImportSource[] = ["harness", "octopus", "github_actions", "gitlab_ci"];
+export type ImportSource = "harness" | "octopus" | "github_actions" | "gitlab_ci" | "jenkins";
+export const IMPORT_SOURCES: readonly ImportSource[] = ["harness", "octopus", "github_actions", "gitlab_ci", "jenkins"];
 export type V19Tier = "dev" | "test" | "qa" | "uat" | "stage" | "preprod" | "prod";
 
 export interface ImportEnvironment { slug: string; name: string; tier: V19Tier; requiresApproval: boolean }
@@ -292,7 +292,70 @@ export function planFromGitlabCi(text: string): ImportPlan {
   return { source: "gitlab_ci", name: "GitLab CI pipeline", environments: envs.list(), steps, unsupported };
 }
 
+/** Each `stage('Name') { ... }` block in a declarative Jenkinsfile, in order. */
+function jenkinsStages(text: string): Array<{ name: string; body: string }> {
+  const out: Array<{ name: string; body: string }> = [];
+  const re = /\bstage\s*\(\s*(['"])([^'"\n]{1,120})\1\s*\)\s*\{/g;
+  let m: RegExpExecArray | null;
+  while ((m = re.exec(text))) {
+    let depth = 1, i = re.lastIndex, quote: string | null = null;
+    for (; i < text.length && depth > 0; i++) {
+      const c = text[i];
+      if (quote) { if (c === quote && text[i - 1] !== "\\") quote = null; continue; }
+      if (c === "'" || c === '"') quote = c;
+      else if (c === "{") depth++;
+      else if (c === "}") depth--;
+    }
+    if (depth !== 0) throw new Error("import_unreadable");
+    out.push({ name: m[2].trim(), body: text.slice(re.lastIndex, i - 1) });
+    re.lastIndex = i;
+  }
+  return out;
+}
+
+const DEPLOY_STAGE = /\b(deploy|release|promote|rollout|ship)\b/i;
+
+/** Environment named by a deploy stage: "Deploy to production" -> "production", "Release staging" -> "staging". */
+function jenkinsEnvironmentName(stage: string): string | null {
+  const m = /\b(?:deploy|release|promote|rollout|ship)(?:\s+(?:to|into|on))?\s+([A-Za-z0-9][A-Za-z0-9 _.-]{0,40})/i.exec(stage);
+  return m ? m[1].trim() : null;
+}
+
+/**
+ * Declarative Jenkinsfile: every stage whose name says it deploys ("Deploy to staging",
+ * "Release production") becomes a V19 environment named from the stage. An `input` step marks an
+ * approval for that stage, or for the next deploy stage when it sits in its own stage. Each deploy
+ * stage's shell commands map to the closest V19 template. Groovy logic is not executed.
+ */
+export function planFromJenkinsfile(text: string): ImportPlan {
+  tooLarge(text);
+  if (!/\bpipeline\s*\{/.test(text)) throw new Error("import_unreadable");
+  const stages = jenkinsStages(text);
+  if (stages.length === 0) throw new Error("import_unreadable");
+  const envs = new EnvBook(), steps: ImportStep[] = [], unsupported: string[] = [];
+  let pendingApproval = false;
+  for (const stage of stages) {
+    const hasInput = /\binput\s*(\(|message\s*:|\{)/.test(stage.body);
+    const envName = DEPLOY_STAGE.test(stage.name) ? jenkinsEnvironmentName(stage.name) : null;
+    if (!envName) {
+      if (hasInput) { pendingApproval = true; steps.push({ name: stage.name, sourceType: "input", v19: "approval", environments: [] }); }
+      else unsupported.push(`${stage.name} (not a deploy stage)`);
+      continue;
+    }
+    const env = envs.add(envName);
+    if (hasInput || pendingApproval) { env.requiresApproval = true; pendingApproval = false; }
+    const commands = [...stage.body.matchAll(/\b(?:sh|bat|powershell)\s*\(?\s*(?:script\s*:\s*)?(['"]{1,3})([\s\S]*?)\1/g)].map((c) => c[2]).join("\n");
+    const kind = actionsStepType({ run: commands, uses: "" });
+    const v19 = v19ForType(kind === "ecs" ? "ecs" : kind);
+    if (v19 === "manual") unsupported.push(`${stage.name} (no recognized deploy command)`);
+    steps.push({ name: stage.name, sourceType: kind === "ecs" ? "ECS deploy" : kind, v19, environments: [env.slug] });
+  }
+  if (envs.list().length === 0) throw new Error("import_unreadable");
+  return { source: "jenkins", name: "Jenkins pipeline", environments: envs.list(), steps, unsupported };
+}
+
 export function planImport(source: ImportSource, text: string): ImportPlan {
+  if (source === "jenkins") return planFromJenkinsfile(text);
   if (source === "gitlab_ci") return planFromGitlabCi(text);
   if (source === "github_actions") return planFromGithubActionsWorkflow(text);
   if (source === "harness") return planFromHarnessPipeline(text);
