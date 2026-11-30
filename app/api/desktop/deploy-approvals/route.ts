@@ -1,0 +1,48 @@
+/**
+ * Desktop: ask for approval to deploy one commit to an environment with an approval rule
+ * (POST), and list your recent requests (GET). Other owners or admins decide in the cockpit.
+ */
+import { NextResponse, type NextRequest } from "next/server";
+import { resolveRequestDesktopSession } from "@/lib/desktop/resolveRequestDesktopSession";
+import { prisma } from "@/lib/db";
+import { appendAuditEvent, type AuditEventRepo } from "@/lib/releaseops/auditEventResponder";
+import { APPROVAL_VALID_HOURS, COMMIT_SHA, requiredApprovalsFor } from "@/lib/releaseops/deployApprovals";
+
+export const dynamic = "force-dynamic";
+export const runtime = "nodejs";
+
+const view = (r: { id: string; environmentId: string; repositoryFullName: string; commitSha: string; status: string; requiredApprovals: number; approvals: unknown; createdAt: Date; expiresAt: Date }) => ({
+  id: r.id, environmentId: r.environmentId, repositoryFullName: r.repositoryFullName, commitSha: r.commitSha, status: r.status,
+  requiredApprovals: r.requiredApprovals, approvals: Array.isArray(r.approvals) ? r.approvals.length : 0, createdAt: r.createdAt.toISOString(), expiresAt: r.expiresAt.toISOString(),
+});
+
+export async function GET(request: NextRequest): Promise<Response> {
+  const session = await resolveRequestDesktopSession(request, { requiredScope: "pipeline:read", route: "GET /api/desktop/deploy-approvals", allowApiKey: false });
+  if (!session) return NextResponse.json({ ok: false, error: "desktop_session_required" }, { status: 401 });
+  const rows = await prisma.deployApprovalRequest.findMany({ where: { organizationId: String(session.organizationId), requestedBy: String(session.userId) }, orderBy: { createdAt: "desc" }, take: 20 });
+  return NextResponse.json({ ok: true, data: { requests: rows.map(view) } });
+}
+
+export async function POST(request: NextRequest): Promise<Response> {
+  const session = await resolveRequestDesktopSession(request, { requiredScope: "pipeline:read", route: "POST /api/desktop/deploy-approvals", allowApiKey: false, requiredCapability: "deploy:execute" });
+  if (!session) return NextResponse.json({ ok: false, error: "desktop_session_required" }, { status: 401 });
+  const organizationId = String(session.organizationId); const userId = String(session.userId);
+  const body = await request.json().catch(() => null) as { environmentId?: unknown; repositoryFullName?: unknown; commitSha?: unknown; reason?: unknown } | null;
+  const environmentId = typeof body?.environmentId === "string" ? body.environmentId : "";
+  const repositoryFullName = typeof body?.repositoryFullName === "string" ? body.repositoryFullName.trim() : "";
+  const commitSha = typeof body?.commitSha === "string" ? body.commitSha.trim().toLowerCase() : "";
+  const reason = typeof body?.reason === "string" ? body.reason.trim() : "";
+  if (!/^[A-Za-z0-9_-]{1,64}$/.test(environmentId) || !/^[\w.-]+\/[\w.-]+$/.test(repositoryFullName) || !COMMIT_SHA.test(commitSha)) return NextResponse.json({ ok: false, error: "invalid_payload" }, { status: 400 });
+  if (reason.length < 10 || reason.length > 2000) return NextResponse.json({ ok: false, error: "reason_required" }, { status: 400 });
+  try {
+    const required = await requiredApprovalsFor(organizationId, environmentId);
+    if (required === 0) return NextResponse.json({ ok: false, error: "approval_not_required" }, { status: 409 });
+    const existing = await prisma.deployApprovalRequest.findFirst({ where: { organizationId, environmentId, repositoryFullName, commitSha, requestedBy: userId, status: { in: ["pending", "approved"] }, expiresAt: { gt: new Date() } } });
+    if (existing) return NextResponse.json({ ok: true, data: { request: view(existing), existing: true } });
+    const created = await prisma.deployApprovalRequest.create({ data: { organizationId, environmentId, repositoryFullName, commitSha, reason, requestedBy: userId, requiredApprovals: required, expiresAt: new Date(Date.now() + APPROVAL_VALID_HOURS * 3_600_000) } });
+    await appendAuditEvent(prisma as unknown as AuditEventRepo, { organizationId, kind: "deploy_approval.requested", subjectKind: "environment", subjectId: environmentId, summary: `Requested approval to deploy ${repositoryFullName}@${commitSha.slice(0, 12)}: ${reason.slice(0, 200)}`, actorUserId: userId }).catch(() => undefined);
+    return NextResponse.json({ ok: true, data: { request: view(created), existing: false } }, { status: 201 });
+  } catch {
+    return NextResponse.json({ ok: false, error: "deploy_approvals_unavailable" }, { status: 503 });
+  }
+}

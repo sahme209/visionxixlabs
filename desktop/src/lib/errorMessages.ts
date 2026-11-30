@@ -17,6 +17,9 @@ const MESSAGES: Record<string, string> = {
   cannot_change_own_role: "You can't change your own role. Ask another owner or admin.",
   member_not_found: "That person is no longer a member. Refresh the list.",
   governance_enrolled_privilege_increase: "Governance is active for this workspace, so role increases wait for a reviewed admission.",
+  reason_required: "Explain why this deployment is needed (at least 10 characters).",
+  approval_not_required: "This environment doesn't need approval. Deploy it directly.",
+  deploy_approvals_unavailable: "Approvals couldn't be reached. Try again shortly.",
   governance_enrolled_connection_increase: "Governance is active for this workspace, so new connections wait for a reviewed admission.",
 };
 

@@ -20,6 +20,9 @@ describe("scoped variables", () => {
     expect(ok("AWS_SECRET_ACCESS_KEY")).toContain("looks_like_secret_key");
     expect(ok("TOKENIZER_MODE", "fast")).toEqual([]);
     expect(ok("KEYCLOAK_REALM", "main")).toEqual([]);
+    expect(ok("DB_PASS")).toContain("looks_like_secret_key");
+    expect(ok("STRIPE_KEY", "rk_live_" + "a".repeat(24))).toContain("looks_like_secret_value");
+    expect(ok("PASSPORT_REGION", "eu")).toEqual([]);
   });
   it("resolves environment overrides over workspace defaults, sorted, with source", () => {
     const vars = [

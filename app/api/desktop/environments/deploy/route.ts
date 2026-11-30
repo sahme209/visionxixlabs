@@ -29,6 +29,7 @@ import type { RingGateRepo } from "@/lib/releaseops/ringGate";
 import { changeWindowGate, commitGates } from "@/lib/releaseops/releaseGates";
 import { readStabilityWarning, type StabilityRepo } from "@/lib/releaseops/stabilityWarning";
 import { dispatchWebhookEvent } from "@/lib/webhooks/dispatchWebhookEvent";
+import { findUsableApproval, markApprovalUsed, requiredApprovalsFor } from "@/lib/releaseops/deployApprovals";
 
 /** Refuse a deployment at a release gate and tell subscribed endpoints (best-effort; never changes the refusal). */
 async function gateRefusal(organizationId: string, environmentId: string, repositoryFullName: string, body: { error: string } & Record<string, unknown>, status: number, actorUserId?: string): Promise<NextResponse> {
@@ -194,12 +195,22 @@ export async function POST(request: NextRequest): Promise<Response> {
 
   // Blocking deployment checks for earlier stages must have passed in CI for this exact commit.
   // An audited emergency bypass skips them, as it skips branch policy.
+  let usableApproval: { id: string } | null = null;
   if (!emergencyBypass) {
     // Ring N also waits for a successful deployment of this commit in ring N-1 (environment tags).
     const gates = await commitGates(prisma as unknown as DeploymentCheckGateRepo & RingGateRepo, { organizationId, environmentId, repositoryFullName, commitSha: policy.sourceCommitSha, now: new Date() });
     if (!gates.ok) {
       if (gates.error === "deployment_checks_unavailable" || gates.error === "ring_gate_unavailable") return NextResponse.json(gates, { status: 503 });
       return gateRefusal(organizationId, environmentId, repositoryFullName, gates, 409, String(session.userId));
+    }
+    // The environment's approval rule: an approved request for exactly this commit is required.
+    const requiredApprovals = await requiredApprovalsFor(organizationId, environmentId).catch(() => -1);
+    if (requiredApprovals < 0) return NextResponse.json({ ok: false, error: "deploy_approvals_unavailable" }, { status: 503 });
+    if (requiredApprovals > 0) {
+      usableApproval = await findUsableApproval({ organizationId, environmentId, repositoryFullName, commitSha: policy.sourceCommitSha, now: new Date() }).catch(() => null);
+      if (!usableApproval) {
+        return gateRefusal(organizationId, environmentId, repositoryFullName, { error: "deploy_approval_required", requiredApprovals, commitSha: policy.sourceCommitSha }, 409, String(session.userId));
+      }
     }
   }
 
@@ -294,6 +305,8 @@ export async function POST(request: NextRequest): Promise<Response> {
       });
     }
   } catch { /* the external dispatch happened; report tracking loss honestly */ }
+  // The approval covered this one deployment.
+  if (usableApproval) await markApprovalUsed(usableApproval.id, reservation.reservation.id).catch(() => false);
 
   try {
     await appendAuditEvent(prisma as unknown as AuditEventRepo, {

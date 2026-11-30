@@ -1597,6 +1597,9 @@ function DeploymentTargetPanel({ environment, environments, identity }: { enviro
     return () => { live = false; };
   }, []);
   const [deployError, setDeployError] = useState<string | null>(null);
+  const [approvalNeeded, setApprovalNeeded] = useState(false);
+  const [approvalReason, setApprovalReason] = useState("");
+  const [approvalNote, setApprovalNote] = useState<string | null>(null);
   const [deployOk, setDeployOk] = useState(false);
   const [execution, setExecution] = useState<DeploymentExecution | null>(null);
   const [refreshingExecution, setRefreshingExecution] = useState(false);
@@ -1684,6 +1687,17 @@ function DeploymentTargetPanel({ environment, environments, identity }: { enviro
     }
   }
 
+  /** Ask other owners or admins to approve deploying the commit this ref points to. */
+  async function requestApproval() {
+    setApprovalNote(null);
+    const preflight = await desktopClient.preflightAwsDeploy({ repositoryFullName: deployRepo, environmentId, sourceRef, sourceKind });
+    if (!preflight.ok) { setApprovalNote(humanError(preflight.error, "The commit to approve couldn't be resolved. Check the branch or tag and try again.")); return; }
+    const result = await desktopClient.requestDeployApproval({ environmentId, repositoryFullName: deployRepo, commitSha: preflight.data.sourceCommitSha, reason: approvalReason.trim() });
+    setApprovalNote(result.ok
+      ? `Approval requested for ${preflight.data.sourceCommitSha.slice(0, 12)}. An owner or admin can approve it in the web cockpit under Governance; it then covers one deployment of this commit for 24 hours.`
+      : humanError(result.error, "The approval request couldn't be sent. Try again."));
+  }
+
   async function triggerDeploy() {
     setDeploying(true); setDeployError(null); setDeployOk(false);
     try {
@@ -1709,8 +1723,11 @@ function DeploymentTargetPanel({ environment, environments, identity }: { enviro
       });
       if (!result.ok && result.error === "stability_warning_active") setStabilityRequired(true);
       setNextWindowOpen(result.ok ? null : nextOpeningAfterRefusal(result.error, environment.changeWindowRule ?? null, new Date()));
+      setApprovalNeeded(!result.ok && result.error === "deploy_approval_required");
       if (!result.ok) {
-        setDeployError(result.error === "deployment_outcome_unknown"
+        setDeployError(result.error === "deploy_approval_required"
+          ? "This environment needs approval from another owner or admin before this commit can be deployed. Request approval below; after it's approved, deploy again. Nothing was dispatched."
+          : result.error === "deployment_outcome_unknown"
           ? "Deployment outcome unconfirmed. The provider may have accepted it; its hold is retained. Review the external outcome before retrying."
           : result.error === "deployment_already_in_progress"
             ? "This deployment is still in progress or awaiting outcome verification. Its hold prevents another dispatch."
@@ -1889,6 +1906,15 @@ function DeploymentTargetPanel({ environment, environments, identity }: { enviro
         {execution && execution.environmentId === environmentId && <ReleaseHealthPanel key={execution.id} defaultRelease={execution.sourceRef ?? ""} commit={execution.sourceCommitSha} rollback={rollbackTarget?.kind === "target" ? { commit: rollbackTarget.to.sourceCommitSha!, prepare: () => prepareRollback(rollbackTarget.to.sourceRef!, rollbackTarget.to.sourceKind === "tag" ? "tag" : "branch") } : null} />}
         {deployOk && !execution && <p className="text-[12px] text-amber-300">Workflow dispatched, but tracking could not be saved. Open GitHub Actions to verify the outcome.</p>}
         {deployError && <p role="alert" className="text-[12px] text-rose-300">{deployError}</p>}
+        {approvalNeeded && (
+          <div className="space-y-2 rounded-md border border-white/10 p-3">
+            <label className="block text-[12px] text-zinc-300">Why this deployment is needed (at least 10 characters)
+              <textarea value={approvalReason} onChange={(e) => setApprovalReason(e.target.value)} rows={2} className="mt-1 w-full rounded-md border border-white/10 bg-black/30 px-2 py-1.5 text-[12px] text-zinc-100" />
+            </label>
+            <button type="button" className="rounded-md border border-white/10 bg-white/5 px-2.5 py-1 text-[11px] text-zinc-200 hover:bg-white/10 disabled:opacity-50" disabled={approvalReason.trim().length < 10} onClick={() => void requestApproval()}>Request approval</button>
+            {approvalNote && <p role="status" className="text-[12px] text-zinc-300">{approvalNote}</p>}
+          </div>
+        )}
         {!scheduledDeploy && nextWindowOpen && !deploying && <button data-help-id="settings.deploy.schedule-window" type="button" onClick={() => { setScheduledDeploy({ at: nextWindowOpen, form: deployFormKey }); setDeployError(null); }} className="self-start rounded-lg border border-white/15 px-3 py-1.5 text-[12px] text-zinc-200 hover:bg-white/5">Deploy when the window opens ({new Date(nextWindowOpen).toUTCString().replace(":00 GMT", " UTC")})</button>}
         {scheduledDeploy && <p role="status" className="text-[12px] text-zinc-300">Scheduled for {new Date(scheduledDeploy.at).toUTCString().replace(":00 GMT", " UTC")}. Keep V19 open and signed in: it sends this deployment then, and every gate (policy, checks, rings, window, approvals) is checked again. <button type="button" onClick={() => setScheduledDeploy(null)} className="underline underline-offset-2">Cancel</button></p>}
         {execution && execution.environmentId === environmentId && (

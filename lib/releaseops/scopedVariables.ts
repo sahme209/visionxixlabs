@@ -21,7 +21,7 @@ export type { VariableInputError } from "./scopedVariableMessages";
 export { VARIABLE_ERROR_TEXT } from "./scopedVariableMessages";
 
 const KEY = /^[A-Z][A-Z0-9_]{0,63}$/;
-const SECRET_KEY_WORDS = new Set(["SECRET", "SECRETS", "TOKEN", "TOKENS", "PASSWORD", "PASSWD", "PWD", "APIKEY", "CREDENTIAL", "CREDENTIALS", "PRIVATE"]);
+const SECRET_KEY_WORDS = new Set(["SECRET", "SECRETS", "TOKEN", "TOKENS", "PASSWORD", "PASSWD", "PASS", "PWD", "APIKEY", "CREDENTIAL", "CREDENTIALS", "PRIVATE"]);
 const SECRET_KEY_PAIRS = ["API_KEY", "ACCESS_KEY", "SIGNING_KEY", "ENCRYPTION_KEY"];
 function looksLikeSecretKey(key: string): boolean {
   const words = key.split("_");
@@ -32,7 +32,7 @@ const SECRET_VALUE_PATTERNS: RegExp[] = [
   /\bAKIA[0-9A-Z]{16}\b/,          // AWS access key id
   /\bgh[pousr]_[A-Za-z0-9]{30,}\b/, // GitHub tokens
   /\bgithub_pat_[A-Za-z0-9_]{20,}\b/,
-  /\bsk_(live|test)_[A-Za-z0-9]{16,}\b/, // Stripe
+  /\b(sk|rk)_(live|test)_[A-Za-z0-9]{16,}\b/, // Stripe secret and restricted keys
   /\bxox[abprs]-[A-Za-z0-9-]{10,}\b/,    // Slack
   /\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\b/, // JWT
   /:\/\/[^\s/:@]+:[^\s/@]+@/,             // credentials inside a URL

@@ -1388,6 +1388,10 @@ export class DesktopClient {
     return this.post("/api/desktop/environments/deploy", body, { "Idempotency-Key": idempotencyKey });
   }
 
+  requestDeployApproval(input: { environmentId: string; repositoryFullName: string; commitSha: string; reason: string }): Promise<ApiResult<{ request: { id: string; status: string; requiredApprovals: number; approvals: number; expiresAt: string }; existing: boolean }>> {
+    return this.post("/api/desktop/deploy-approvals", input);
+  }
+
   preflightAwsDeploy(input: { repositoryFullName: string; environmentId: string; sourceRef: string; sourceKind: "branch" | "tag"; pullRequestNumber?: number; promotedFromExecutionId?: string; emergencyBypass?: boolean; bypassReason?: string }): Promise<ApiResult<{ evidence?: DeploymentExecutionEvidence; ready: true; policyId: string | null; sourceCommitSha: string; pullRequestUrl: string | null; governanceMode: "policy_enforced" | "emergency_bypass"; databaseChanges?: DatabaseChangeEvidence }>> {
     return this.post("/api/desktop/environments/deploy/preflight", input);
   }

@@ -36,7 +36,7 @@ export async function GET(): Promise<NextResponse> {
     for (const r of results ?? []) {
       const seen = latest[r.checkKey];
       if (!seen) {
-        latest[r.checkKey] = { status: r.status, checkVersion: r.checkVersion, runUrl: r.runUrl, reportedAt: r.reportedAt.toISOString(), ...(r.monthlyCostCents !== null && r.monthlyCostCents !== undefined ? { monthlyCostCents: r.monthlyCostCents } : {}), ...(r.statusReason ? { statusReason: r.statusReason } : {}), ...(r.artifactDigest ? { artifactDigest: r.artifactDigest } : {}), ...(r.environmentSlug ? { environmentSlug: r.environmentSlug } : {}), ...(r.detail && typeof r.detail === "object" && "findings" in (r.detail as object) ? { migrations: r.detail as never } : {}) };
+        latest[r.checkKey] = { status: r.status, checkVersion: r.checkVersion, runUrl: r.runUrl, reportedAt: r.reportedAt.toISOString(), ...(r.monthlyCostCents !== null && r.monthlyCostCents !== undefined ? { monthlyCostCents: r.monthlyCostCents } : {}), ...(r.statusReason ? { statusReason: r.statusReason } : {}), ...(r.artifactDigest ? { artifactDigest: r.artifactDigest } : {}), ...(r.environmentSlug ? { environmentSlug: r.environmentSlug } : {}), ...(r.detail && typeof r.detail === "object" && Array.isArray((r.detail as { findings?: unknown }).findings) ? { migrations: r.detail as never } : {}) };
         continue;
       }
       // Cost estimates: the previous estimate for a different commit, so the board can show the change.

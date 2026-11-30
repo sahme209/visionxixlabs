@@ -93,7 +93,7 @@ describe("Harness pipeline import", () => {
     ]);
   });
   it("lists what it could not map", () => {
-    expect(plan.unsupported).toEqual(["Custom thing (CustomPluginStep)", "Build (CI stage)"]);
+    expect(plan.unsupported).toEqual(["ECS canary (EcsCanaryDeploy): V19 deploys with your workflow; set up the canary or blue-green steps there", "Custom thing (CustomPluginStep)", "Build (CI stage)"]);
   });
   it("refuses non-pipeline input", () => {
     expect(() => planFromHarnessPipeline("hello: world")).toThrow("import_unreadable");
@@ -139,5 +139,40 @@ describe("import grace period", () => {
     expect(importGraceUntil(new Date("2027-08-31T09:00:00Z"))?.toISOString()).toBe("2028-02-29T09:00:00.000Z");
     // An import before charging starts still gets 6 charge-free months.
     expect(importGraceUntil(new Date("2026-12-01T00:00:00Z"))?.toISOString()).toBe("2028-01-01T00:00:00.000Z");
+  });
+});
+
+describe("Harness approvals before a parallel group", () => {
+  const yaml = [
+    "pipeline:",
+    "  name: Multi region",
+    "  stages:",
+    "    - stage:",
+    "        name: Approve prod",
+    "        type: Approval",
+    "        spec:",
+    "          execution:",
+    "            steps:",
+    "              - step:",
+    "                  name: Two approvers",
+    "                  type: HarnessApproval",
+    "                  spec:",
+    "                    approvers:",
+    "                      minimumCount: 2",
+    "                      disallowPipelineExecutor: true",
+    "    - parallel:",
+    "        - stage:",
+    "            name: Prod US",
+    "            type: Deployment",
+    "            spec: { environment: { environmentRef: production } }",
+    "        - stage:",
+    "            name: Prod EU",
+    "            type: Deployment",
+    "            spec: { environment: { environmentRef: prod-eu } }",
+  ].join("\n");
+  it("gates every stage of the group and keeps the approver count", () => {
+    const plan = planFromHarnessPipeline(yaml);
+    expect(plan.environments.map((e) => [e.slug, e.requiresApproval, e.approvalsRequired])).toEqual([["production", true, 2], ["prod-eu", true, 2]]);
+    expect(plan.unsupported.some((u) => u.includes("can't approve"))).toBe(true);
   });
 });
