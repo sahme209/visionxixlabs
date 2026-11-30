@@ -59,7 +59,7 @@ const pendingRecord = {
 function postRequest() {
   return new NextRequest("https://visionxixlabs.com/api/desktop/pair/approve", {
     method: "POST",
-    headers: { "content-type": "application/json" },
+    headers: { "content-type": "application/json", origin: "https://visionxixlabs.com" },
     body: JSON.stringify({ challenge: "challenge-1" }),
   });
 }
@@ -125,7 +125,7 @@ describe("POST /api/desktop/pair/approve — audit coverage", () => {
 
       const { POST } = await import("../route");
       const res = await POST(new NextRequest("https://visionxixlabs.com/api/desktop/pair/approve", {
-        method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ challenge: pendingRecord.id }),
+        method: "POST", headers: { "content-type": "application/json", origin: "https://visionxixlabs.com" }, body: JSON.stringify({ challenge: pendingRecord.id }),
       }));
 
       if (!res) throw new Error("Pairing approval did not return a response");
@@ -198,5 +198,15 @@ describe("POST /api/desktop/pair/approve — audit coverage", () => {
     expect(failure).toBeDefined();
     expect(failure?.errorCode).toBe("pairing_approval_failed");
     expect(failure?.correlationId).toBe(body.correlationId);
+  });
+});
+
+describe("POST /api/desktop/pair/approve — origin", () => {
+  it("refuses a cross-site approval", async () => {
+    const { POST } = await import("../route");
+    const res = await POST(new NextRequest("https://visionxixlabs.com/api/desktop/pair/approve", {
+      method: "POST", headers: { "content-type": "text/plain", origin: "https://evil.example" }, body: JSON.stringify({ challenge: "challenge-1" }),
+    }));
+    expect(res?.status).toBe(403);
   });
 });

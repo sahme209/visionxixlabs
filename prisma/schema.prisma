@@ -1357,6 +1357,8 @@ model CreditInvoice {
   livemode         Boolean
   dueAt            DateTime
   paidAt           DateTime?
+  /// Stripe-hosted page where the customer pays this invoice (https://invoice.stripe.com/...).
+  hostedInvoiceUrl String?
   createdBy        String
   createdAt        DateTime  @default(now())
   updatedAt        DateTime  @updatedAt

@@ -9,6 +9,7 @@
  * Required scope: pipeline:read — same as /api/v1/connectors/setup-digest.
  */
 
+import { clientIp } from "@/lib/http/clientIp";
 import { NextResponse, type NextRequest } from "next/server";
 import { authenticateApiKey } from "@/lib/security/authenticateApiKey";
 import { prisma } from "@/lib/db";
@@ -18,8 +19,7 @@ import type { AlertSnapshotRepo } from "@/lib/alerts/alertEscalationSnapshot";
 export const dynamic = "force-dynamic";
 
 function getSourceIp(req: NextRequest): string | null {
-  return req.headers.get("x-forwarded-for")?.split(",")[0]?.trim()
-    ?? req.headers.get("x-real-ip")
+  return clientIp(req)
     ?? null;
 }
 

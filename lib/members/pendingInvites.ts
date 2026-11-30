@@ -10,7 +10,8 @@ export const INVITE_LIFETIME_DAYS = 7;
 export interface InviteAuditRow { occurredAt: Date; detail: unknown }
 export interface PendingInvite { email: string; role: string; sentAt: Date; expiresAt: Date }
 
-export function pendingInvites(rows: readonly InviteAuditRow[], memberEmails: readonly string[], now: Date): PendingInvite[] {
+/** voidedAt: when a member with that email was removed; invites sent before then no longer work. */
+export function pendingInvites(rows: readonly InviteAuditRow[], memberEmails: readonly string[], now: Date, voidedAt: ReadonlyMap<string, Date> = new Map()): PendingInvite[] {
   const members = new Set(memberEmails.map((e) => e.trim().toLowerCase()));
   const byEmail = new Map<string, PendingInvite>();
   for (const row of rows) {
@@ -20,6 +21,8 @@ export function pendingInvites(rows: readonly InviteAuditRow[], memberEmails: re
     if (!email || members.has(email)) continue;
     const expiresAt = new Date(row.occurredAt.getTime() + INVITE_LIFETIME_DAYS * 86_400_000);
     if (expiresAt <= now) continue;
+    const voided = voidedAt.get(email);
+    if (voided && row.occurredAt <= voided) continue;
     const current = byEmail.get(email);
     if (!current || current.sentAt < row.occurredAt) byEmail.set(email, { email, role: d.role, sentAt: row.occurredAt, expiresAt });
   }

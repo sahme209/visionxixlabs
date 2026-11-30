@@ -1,3 +1,4 @@
+import { clientIp } from "@/lib/http/clientIp";
 import "server-only";
 import type { NextRequest } from "next/server";
 import type { RequiredScope } from "@/lib/security/apiKeyScope";
@@ -73,8 +74,7 @@ export function createDesktopSessionResolverCore(deps: SessionResolverDependenci
                 log.info("api key cannot satisfy admin-only or role-authorized route", { route: options.route });
                 return undefined;
             }
-            const sourceIp = request.headers.get("x-forwarded-for")?.split(",")[0]?.trim()
-                ?? request.headers.get("x-real-ip")
+            const sourceIp = clientIp(request)
                 ?? null;
             const auth = await authenticateApiKey({
                 authorizationHeader: request.headers.get("authorization"),

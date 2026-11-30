@@ -226,10 +226,28 @@ export interface SecureAuditStore {
 
 let _store: SecureAuditStore | null = null;
 let _seq = 0;
+let durableStorePromise: Promise<SecureAuditStore> | undefined;
 
 /** Wire the production store (Prisma-backed). Tests pass a fake. */
 export function configureAuditStore(store: SecureAuditStore | null): void {
   _store = store;
+}
+
+/**
+ * The configured store, or the Prisma store when a database is configured. Next.js compiles
+ * instrumentation.ts separately from route handlers, so the store it configures at boot is not
+ * visible here; without this fallback every record() from a route was silently dropped.
+ * Tests never get the fallback: they configure a fake or expect nothing to be written.
+ */
+async function activeStore(): Promise<SecureAuditStore | null> {
+  if (_store) return _store;
+  if (process.env.NODE_ENV === "test" || !process.env.DATABASE_URL?.trim()) return null;
+  durableStorePromise ??= import("./auditStore.prisma").then(({ prismaAuditStore }) => prismaAuditStore);
+  try { return await durableStorePromise; } catch (err) {
+    durableStorePromise = undefined;
+    console.error("[secureAudit] store unavailable", err);
+    return null;
+  }
 }
 
 /** Generate a stable, sortable audit id. */
@@ -262,15 +280,18 @@ export interface RecordInput {
  * can spot a store outage.
  */
 export async function record(input: RecordInput): Promise<void> {
-  if (!_store) {
+  const store = await activeStore();
+  if (!store) {
     if (process.env.NODE_ENV !== "production") {
       console.warn("[secureAudit] no store configured — drop", input.action);
+    } else {
+      console.error("[secureAudit] no store configured — audit record dropped", input.action);
     }
     return;
   }
   const rec = prepareAuditRecord(input);
   try {
-    await _store.append(rec);
+    await store.append(rec);
   } catch (err) {
     console.error("[secureAudit] append failed", { action: input.action, err });
   }

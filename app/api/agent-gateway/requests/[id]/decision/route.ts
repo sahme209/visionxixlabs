@@ -4,6 +4,7 @@
  * A workspace owner/admin decides an agent's pending request (A10). The person
  * who minted the agent's API key cannot approve its requests.
  */
+import { isSameOriginRequest } from "@/lib/auth/requestOrigin";
 import { NextResponse, type NextRequest } from "next/server";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
@@ -13,6 +14,7 @@ import { decideGatewayRequest } from "@/lib/agentGateway/gatewayService";
 export const dynamic = "force-dynamic";
 
 export async function POST(req: NextRequest, ctx: { params: Promise<{ id: string }> }) {
+  if (!isSameOriginRequest(req)) return NextResponse.json({ ok: false, error: "cross_origin_refused" }, { status: 403 });
   const session = await getServerSession(authOptions);
   const user = session?.user as { id?: string; email?: string | null } | undefined;
   if (!user?.id) return NextResponse.json({ ok: false, error: "sign_in_required" }, { status: 401 });

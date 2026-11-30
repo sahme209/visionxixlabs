@@ -1,3 +1,4 @@
+import { clientIp } from "@/lib/http/clientIp";
 import "server-only";
 import { NextResponse, type NextRequest } from "next/server";
 import { authenticateApiKey } from "@/lib/security/authenticateApiKey";
@@ -7,7 +8,7 @@ import type { GatewayCaller } from "./gatewayService";
 export async function gatewayAuth(req: NextRequest, scope: "governance:read" | "governance:request", route: string): Promise<{ caller: GatewayCaller } | { response: NextResponse }> {
   const auth = await authenticateApiKey({
     authorizationHeader: req.headers.get("authorization"),
-    sourceIp: req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ?? req.headers.get("x-real-ip") ?? null,
+    sourceIp: clientIp(req) ?? null,
     requiredScope: scope,
     correlationId: `v1_gateway_${Date.now().toString(36)}`,
     route,

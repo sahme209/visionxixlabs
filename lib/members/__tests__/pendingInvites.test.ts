@@ -14,3 +14,9 @@ it("lists unexpired invites for people who have not joined, newest per email", (
   expect(list[0].expiresAt.toISOString()).toBe("2026-12-06T12:00:00.000Z");
   expect(pendingAdminInvites(list)).toBe(1);
 });
+
+it("drops invites sent before that person was removed", () => {
+  const removedAt = new Date(now.getTime() - 86_400_000);
+  expect(pendingInvites([row(2, "gone@example.com", "operator")], [], now, new Map([["gone@example.com", removedAt]]))).toEqual([]);
+  expect(pendingInvites([row(0, "gone@example.com", "operator")], [], now, new Map([["gone@example.com", removedAt]]))).toHaveLength(1);
+});

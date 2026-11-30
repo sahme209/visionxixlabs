@@ -2,9 +2,9 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 import { Prisma } from "@/lib/prismaClient";
-const m = vi.hoisted(() => ({ auth: vi.fn(), findFirst: vi.fn(), create: vi.fn(), previous: vi.fn() }));
+const m = vi.hoisted(() => ({ auth: vi.fn(), findFirst: vi.fn(), create: vi.fn(), previous: vi.fn(), env: vi.fn(async (args: { where: { slug: string } }) => (args.where.slug === "no-such-env" ? null : { id: "env_1" })) }));
 vi.mock("@/lib/security/authenticateApiKey", () => ({ authenticateApiKey: m.auth }));
-vi.mock("@/lib/db", () => ({ prisma: { deploymentCheck: { findFirst: m.findFirst }, deploymentCheckResult: { create: m.create, findFirst: m.previous } } }));
+vi.mock("@/lib/db", () => ({ prisma: { deploymentCheck: { findFirst: m.findFirst }, deploymentCheckResult: { create: m.create, findFirst: m.previous }, environment: { findFirst: m.env } } }));
 import { POST } from "../route";
 
 const body = { checkKey: "health-probe", checkVersion: 2, stage: "verify", status: "passed", durationMs: 812, runUrl: "https://github.com/acme/app/actions/runs/1", idempotencyKey: "123-1-health-probe" };
@@ -22,6 +22,14 @@ describe("POST /api/v1/checks/results", () => {
     expect(r.status).toBe(201);
     expect(await r.json()).toEqual({ ok: true, recorded: true, currentVersion: 3, stale: true });
     expect(m.create).toHaveBeenCalledWith({ data: { organizationId: "org1", apiKeyId: "key1", ...body } });
+  });
+  it("refuses an unknown environment and a different result under a used idempotency key", async () => {
+    expect((await call({ ...body, environmentSlug: "no-such-env" })).status).toBe(422);
+    m.create.mockRejectedValueOnce(new Prisma.PrismaClientKnownRequestError("dup", { code: "P2002", clientVersion: "x" }));
+    m.previous.mockResolvedValueOnce({ checkKey: body.checkKey, status: "failed", releaseRef: null, environmentSlug: null });
+    const r = await call({ ...body, status: "passed" });
+    expect(r.status).toBe(409);
+    expect((await r.json()).error).toBe("idempotency_key_conflict");
   });
   it("is idempotent on the run key and refuses unknown checks and bad payloads", async () => {
     m.create.mockRejectedValueOnce(new Prisma.PrismaClientKnownRequestError("dup", { code: "P2002", clientVersion: "x" }));

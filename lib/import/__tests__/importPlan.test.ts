@@ -136,6 +136,7 @@ describe("import grace period", () => {
   it("lasts 6 months from the first import", () => {
     expect(importGraceUntil(new Date("2027-08-15T10:00:00Z"))?.toISOString()).toBe("2028-02-15T10:00:00.000Z");
     expect(importGraceUntil(null)).toBeNull();
+    expect(importGraceUntil(new Date("2027-08-31T09:00:00Z"))?.toISOString()).toBe("2028-02-29T09:00:00.000Z");
     // An import before charging starts still gets 6 charge-free months.
     expect(importGraceUntil(new Date("2026-12-01T00:00:00Z"))?.toISOString()).toBe("2028-01-01T00:00:00.000Z");
   });

@@ -23,12 +23,11 @@ const HARD_DEADLINE_MS = 110_000;
 const ACTIVE_WINDOW_DAYS = 30;
 
 export async function GET(req: NextRequest) {
+  // Sends messages to every workspace's Slack: never run it without the cron secret.
   const expected = process.env.CRON_SECRET;
-  if (expected) {
-    const auth = req.headers.get("authorization") ?? "";
-    if (auth !== `Bearer ${expected}`) {
-      return NextResponse.json({ error: "unauthorized" }, { status: 401 });
-    }
+  const auth = req.headers.get("authorization") ?? "";
+  if (!expected || auth !== `Bearer ${expected}`) {
+    return NextResponse.json({ error: "unauthorized" }, { status: 401 });
   }
 
   const startedAt = Date.now();

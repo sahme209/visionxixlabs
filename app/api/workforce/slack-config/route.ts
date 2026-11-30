@@ -27,7 +27,17 @@ export const runtime = "nodejs";
 function s(v: FormDataEntryValue | null): string { return typeof v === "string" ? v : ""; }
 
 export async function POST(req: Request) {
+  // Saving a webhook or sending a test message changes where workspace data goes: owners and
+  // admins only, from this site only.
+  const origin = req.headers.get("origin");
+  const expectedOrigin = (() => { try { return new URL(process.env.NEXTAUTH_URL ?? req.url).origin; } catch { return null; } })();
+  if (!origin || (origin !== new URL(req.url).origin && origin !== expectedOrigin)) {
+    return NextResponse.json({ ok: false, error: "cross_origin_refused" }, { status: 403 });
+  }
   const ctx = await requireContext();
+  if (!ctx.roles.some((r) => r === "owner" || r === "admin")) {
+    return NextResponse.json({ ok: false, error: "workspace_admin_required" }, { status: 403 });
+  }
   const org = String(ctx.organizationId);
   const f = await req.formData();
   const correlationId = `slack_config_${Date.now().toString(36)}` as CorrelationId;

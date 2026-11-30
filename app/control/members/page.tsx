@@ -141,6 +141,7 @@ export default async function TeamPage({
   const invites = canManage ? pendingInvites(
     await Promise.resolve().then(() => prisma.secureAuditRecord.findMany({ where: { organizationId: String(ctx.organizationId), action: "members.invite", outcome: "success", occurredAt: { gte: new Date(Date.now() - INVITE_LIFETIME_DAYS * 86_400_000) } }, orderBy: { occurredAt: "desc" }, take: 200, select: { occurredAt: true, detail: true } })).catch(() => []),
     members.filter((m) => m.acceptedAt).map((m) => m.email), new Date(),
+    new Map((await Promise.resolve().then(() => prisma.auditEvent.findMany({ where: { organizationId: String(ctx.organizationId), kind: "member.removed", createdAt: { gte: new Date(Date.now() - INVITE_LIFETIME_DAYS * 86_400_000) } }, orderBy: { createdAt: "asc" }, take: 200, select: { subjectId: true, createdAt: true } })).catch(() => [])).map((e) => [e.subjectId, e.createdAt] as const)),
   ) : [];
   // Ask Axiom access requests (last 30 days). Requests are notifications; admins change roles below.
   const accessRequests = canManage ? await Promise.resolve().then(() => prisma.auditEvent.findMany({ where: { organizationId: String(ctx.organizationId), kind: "access.requested", createdAt: { gte: new Date(Date.now() - 30 * 86_400_000) } }, orderBy: { createdAt: "desc" }, take: 20, select: { id: true, summary: true, detailJson: true, createdAt: true, correlationId: true } })).catch(() => []) : [];
@@ -279,14 +280,19 @@ export default async function TeamPage({
                           Update
                         </button>
                       </form>
-                      <form action="/api/team/role" method="POST">
-                        {navigation && <><input type="hidden" name="returnIntent" value="members_handoff" />{BROWSER_NAVIGATION_FIELDS.map(key => <input key={key} type="hidden" name={key} value={navigation[key]} />)}</>}
-                        <input type="hidden" name="membershipId" value={m.id} />
-                        <input type="hidden" name="action" value="remove" />
-                        <button type="submit" className="h-8 rounded-lg border border-white/10 px-3 text-xs text-rose-300 hover:bg-rose-500/10 focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-rose-400">
-                          Remove
-                        </button>
-                      </form>
+                      {/* Two steps: opening the disclosure is not a removal; only the confirm button submits. */}
+                      <details className="relative">
+                        <summary className="flex h-8 cursor-pointer list-none items-center rounded-lg border border-white/10 px-3 text-xs text-rose-300 hover:bg-rose-500/10 focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-rose-400">Remove</summary>
+                        <form action="/api/team/role" method="POST" className="mt-2 rounded-lg border border-rose-400/30 bg-rose-500/5 p-3">
+                          {navigation && <><input type="hidden" name="returnIntent" value="members_handoff" />{BROWSER_NAVIGATION_FIELDS.map(key => <input key={key} type="hidden" name={key} value={navigation[key]} />)}</>}
+                          <input type="hidden" name="membershipId" value={m.id} />
+                          <input type="hidden" name="action" value="remove" />
+                          <p className="mb-2 max-w-56 text-xs text-zinc-300">Remove {m.email}? They lose access to this workspace at once, and earlier invites for this email stop working.</p>
+                          <button type="submit" className="h-8 rounded-lg bg-rose-500/80 px-3 text-xs font-medium text-white hover:bg-rose-500 focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-rose-300">
+                            Remove {m.email}
+                          </button>
+                        </form>
+                      </details>
                     </div>
                   )}
                 </div>

@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 
-interface InvoiceView { id: string; amountCents: number; status: string; dueAt: string; paidAt: string | null; createdAt: string }
+interface InvoiceView { id: string; amountCents: number; status: string; dueAt: string; paidAt: string | null; createdAt: string; payUrl?: string | null }
 type Eligibility = { eligible: true; availableCents: number } | { eligible: false; reason: string };
 interface State { eligibility: Eligibility; invoices: InvoiceView[]; open: boolean; termsVersion: string }
 
@@ -84,6 +84,7 @@ export function PayByInvoice() {
             <li key={i.id} className="flex items-center justify-between gap-3 px-4 py-3 text-xs">
               <span className="tabular-nums text-zinc-200">{money(i.amountCents)}</span>
               <span className="text-zinc-400">{STATUS[i.status] ?? i.status}{i.status === "open" ? ` · due ${i.dueAt.slice(0, 10)}` : i.paidAt ? ` · ${i.paidAt.slice(0, 10)}` : ""}</span>
+              {i.payUrl && <a href={i.payUrl} target="_blank" rel="noopener noreferrer" className="text-zinc-100 underline underline-offset-2">Pay invoice</a>}
             </li>
           ))}
         </ul>

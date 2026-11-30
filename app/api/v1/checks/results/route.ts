@@ -8,6 +8,7 @@
  * Auth: Bearer API key with the `checks:report` scope. Kept separate from agent governance keys so
  * an agent key cannot certify its own deployment checks. Records evidence only; grants no execution.
  */
+import { clientIp } from "@/lib/http/clientIp";
 import { NextResponse, type NextRequest } from "next/server";
 import { z } from "zod";
 import { authenticateApiKey } from "@/lib/security/authenticateApiKey";
@@ -45,7 +46,7 @@ const resultSchema = z.object({
 export async function POST(req: NextRequest): Promise<NextResponse> {
   const auth = await authenticateApiKey({
     authorizationHeader: req.headers.get("authorization"),
-    sourceIp: req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ?? req.headers.get("x-real-ip") ?? null,
+    sourceIp: clientIp(req) ?? null,
     requiredScope: "checks:report",
     correlationId: `v1_check_result_${Date.now().toString(36)}`,
     route: "POST /api/v1/checks/results",
@@ -64,6 +65,10 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
   try {
     const check = await prisma.deploymentCheck.findFirst({ where: { organizationId: auth.organizationId, key: r.checkKey }, select: { version: true, stage: true, kind: true, spec: true } });
     if (!check) return NextResponse.json({ ok: false, error: "check_not_found" }, { status: 404, headers: noStore });
+    if (r.environmentSlug) {
+      const env = await prisma.environment.findFirst({ where: { organizationId: auth.organizationId, slug: r.environmentSlug }, select: { id: true } });
+      if (!env) return NextResponse.json({ ok: false, error: "environment_not_found" }, { status: 422, headers: noStore });
+    }
     const { monthlyCostUsd, artifactDigest, migrationFiles, findings, ...reported } = r;
     if (migrationFiles !== undefined && check.kind !== "migration_safety") return NextResponse.json({ ok: false, error: "invalid_payload", issues: ["migrationFiles: only for migration safety checks"] }, { status: 422, headers: noStore });
     if (check.kind !== "migration_safety" && text.length > 8 * 1024) return NextResponse.json({ ok: false, error: "payload_too_large" }, { status: 413, headers: noStore });
@@ -105,7 +110,14 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
     try {
       await prisma.deploymentCheckResult.create({ data: { organizationId: auth.organizationId, apiKeyId: auth.apiKeyId, ...reported, ...(check.kind === "cost_estimate" || check.kind === "artifact_digest" || check.kind === "migration_safety" || check.kind === "security_scan" ? recorded : {}) } });
     } catch (err) {
-      if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === "P2002") return NextResponse.json({ ok: true, recorded: false, duplicate: true }, { headers: noStore });
+      if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === "P2002") {
+        // Same idempotency key: a retry is fine, but a different result under the same key is a CI bug.
+        const prior = await prisma.deploymentCheckResult.findFirst({ where: { organizationId: auth.organizationId, idempotencyKey: r.idempotencyKey }, select: { checkKey: true, status: true, releaseRef: true, environmentSlug: true } });
+        if (prior && (prior.checkKey !== r.checkKey || prior.status !== recorded.status || (prior.releaseRef ?? null) !== (r.releaseRef ?? null) || (prior.environmentSlug ?? null) !== (r.environmentSlug ?? null))) {
+          return NextResponse.json({ ok: false, error: "idempotency_key_conflict" }, { status: 409, headers: noStore });
+        }
+        return NextResponse.json({ ok: true, recorded: false, duplicate: true }, { headers: noStore });
+      }
       throw err;
     }
     return NextResponse.json({ ok: true, recorded: true, currentVersion: check.version, stale: r.checkVersion !== check.version, ...(check.kind === "cost_estimate" ? { recordedStatus: recorded.status, statusReason: recorded.statusReason, monthlyCostDeltaCents: deltaCents } : {}), ...(check.kind === "artifact_digest" ? { recordedStatus: recorded.status, statusReason: recorded.statusReason } : {}), ...(check.kind === "security_scan" ? { recordedStatus: recorded.status, statusReason: recorded.statusReason } : {}), ...(check.kind === "migration_safety" ? { recordedStatus: recorded.status, statusReason: recorded.statusReason, migrations: migrationSummary, findings: (recorded.detail as { findings: unknown[] }).findings } : {}) }, { status: 201, headers: noStore });

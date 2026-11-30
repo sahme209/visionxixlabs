@@ -7,6 +7,7 @@
  *
  * Auth: API key with the read-only `audit:read` scope. Only the key's own workspace is readable.
  */
+import { clientIp } from "@/lib/http/clientIp";
 import { NextResponse, type NextRequest } from "next/server";
 import { authenticateApiKey } from "@/lib/security/authenticateApiKey";
 import { prisma } from "@/lib/db";
@@ -20,7 +21,7 @@ const noStore = { "Cache-Control": "private, no-store" };
 export async function GET(req: NextRequest) {
   const auth = await authenticateApiKey({
     authorizationHeader: req.headers.get("authorization"),
-    sourceIp: req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ?? req.headers.get("x-real-ip") ?? null,
+    sourceIp: clientIp(req) ?? null,
     requiredScope: "audit:read",
     correlationId: `v1_audit_${Date.now().toString(36)}`,
     route: "GET /api/v1/audit/events",

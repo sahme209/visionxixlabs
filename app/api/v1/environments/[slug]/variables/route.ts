@@ -10,6 +10,7 @@
  * Values : plain configuration only; V19 refuses credential-like values
  *          when variables are saved, so secrets never come from here.
  */
+import { clientIp } from "@/lib/http/clientIp";
 import { NextResponse, type NextRequest } from "next/server";
 import { authenticateApiKey } from "@/lib/security/authenticateApiKey";
 import { prisma } from "@/lib/db";
@@ -23,7 +24,7 @@ const noStore = { "Cache-Control": "private, no-store" };
 export async function GET(req: NextRequest, { params }: { params: Promise<{ slug: string }> }) {
   const auth = await authenticateApiKey({
     authorizationHeader: req.headers.get("authorization"),
-    sourceIp: req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ?? req.headers.get("x-real-ip") ?? null,
+    sourceIp: clientIp(req) ?? null,
     requiredScope: "pipeline:read",
     correlationId: `v1_env_variables_${Date.now().toString(36)}`,
     route: "GET /api/v1/environments/{slug}/variables",

@@ -5,7 +5,7 @@ import { isAdminOrOwner } from "@/lib/auth/platformAdmin";
 import { record as auditRecord } from "@/lib/audit/secureAudit";
 import type { CorrelationId, OrganizationId, UserId } from "@/lib/domain/ids";
 import { prisma } from "@/lib/db";
-import { AUDIT_EXPORT_DAYS, AUDIT_EXPORT_MAX_ROWS, serializeAuditExport, type AuditExportFormat } from "@/lib/audit/auditExport";
+import { AUDIT_EXPORT_DAYS, AUDIT_EXPORT_MAX_ROWS, mergeAuditExportRows, serializeAuditExport, workflowEventExportRow, type AuditExportFormat, type AuditExportRow } from "@/lib/audit/auditExport";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -32,9 +32,15 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
       take: AUDIT_EXPORT_MAX_ROWS + 1,
       select: { id: true, occurredAt: true, action: true, outcome: true, actorKind: true, actorUserId: true, entityRef: true, correlationId: true, source: true, errorCode: true },
     });
-    const truncated = rows.length > AUDIT_EXPORT_MAX_ROWS;
-    const body = serializeAuditExport(rows.slice(0, AUDIT_EXPORT_MAX_ROWS) as never, format);
-    try { await auditRecord({ organizationId: organizationId as OrganizationId, actorUserId: String(c.userId) as UserId, action: "governance.update", outcome: "success", entityRef: "audit_export", correlationId: randomUUID() as CorrelationId, detail: { kind: "audit.export", days, format, rows: Math.min(rows.length, AUDIT_EXPORT_MAX_ROWS), truncated } }); } catch { /* best-effort */ }
+    const since = new Date(Date.now() - days * 86_400_000);
+    const events = await Promise.resolve().then(() => prisma.auditEvent.findMany({
+      where: { organizationId, createdAt: { gte: since } }, orderBy: { createdAt: "desc" }, take: AUDIT_EXPORT_MAX_ROWS + 1,
+      select: { id: true, createdAt: true, kind: true, outcome: true, subjectKind: true, subjectId: true, actorUserId: true, correlationId: true },
+    })).catch(() => []);
+    const merged = mergeAuditExportRows(rows as unknown as AuditExportRow[], events.map(workflowEventExportRow), AUDIT_EXPORT_MAX_ROWS);
+    const truncated = merged.truncated;
+    const body = serializeAuditExport(merged.rows, format);
+    try { await auditRecord({ organizationId: organizationId as OrganizationId, actorUserId: String(c.userId) as UserId, action: "governance.update", outcome: "success", entityRef: "audit_export", correlationId: randomUUID() as CorrelationId, detail: { kind: "audit.export", days, format, rows: merged.rows.length, truncated } }); } catch { /* best-effort */ }
     const stamp = new Date().toISOString().slice(0, 10);
     return new NextResponse(body, { headers: { ...noStore, "Content-Type": format === "csv" ? "text/csv; charset=utf-8" : "application/x-ndjson; charset=utf-8", "Content-Disposition": `attachment; filename="v19-audit-${days}d-${stamp}.${format === "csv" ? "csv" : "ndjson"}"`, "X-V19-Truncated": truncated ? "true" : "false" } });
   } catch {

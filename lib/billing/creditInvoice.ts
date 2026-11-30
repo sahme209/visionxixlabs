@@ -9,7 +9,13 @@ import {
 } from "./creditInvoiceTerms";
 
 export interface CreditInvoiceView {
-  id: string; amountCents: number; status: string; dueAt: string; paidAt: string | null; createdAt: string;
+  id: string; amountCents: number; status: string; dueAt: string; paidAt: string | null; createdAt: string; payUrl: string | null;
+}
+
+/** Only Stripe's own hosted invoice pages are stored or shown as a payment link. */
+function safePayUrl(raw: string | null | undefined): string | null {
+  if (!raw) return null;
+  try { const u = new URL(raw); return u.protocol === "https:" && (u.hostname === "invoice.stripe.com" || u.hostname.endsWith(".stripe.com")) ? u.toString() : null; } catch { return null; }
 }
 
 async function ownerDomain(organizationId: string): Promise<string | null> {
@@ -40,7 +46,7 @@ export async function readCreditInvoiceState(organizationId: string, now = new D
   const overdue = invoices.some((i) => (i.status === "open" && i.dueAt.getTime() < now.getTime()) || i.status === "uncollectible");
   return {
     eligibility: creditInvoiceEligibility({ domain, paidMonths: months, outstandingCents, overdue }),
-    invoices: invoices.map((i) => ({ id: i.id, amountCents: i.amountCents, status: i.status, dueAt: i.dueAt.toISOString(), paidAt: i.paidAt?.toISOString() ?? null, createdAt: i.createdAt.toISOString() })),
+    invoices: invoices.map((i) => ({ id: i.id, amountCents: i.amountCents, status: i.status, dueAt: i.dueAt.toISOString(), paidAt: i.paidAt?.toISOString() ?? null, createdAt: i.createdAt.toISOString(), payUrl: i.status === "open" || i.status === "uncollectible" ? safePayUrl(i.hostedInvoiceUrl) : null })),
   };
 }
 
@@ -55,20 +61,28 @@ export type IssueCreditInvoiceResult =
 export async function issueCreditInvoice(input: {
   organizationId: string; actorId: string; email: string; companyName: string; amountCents: number; idempotencyKey: string;
 }, now = new Date()): Promise<IssueCreditInvoiceResult> {
-  const state = await readCreditInvoiceState(input.organizationId, now);
-  if (!state.eligibility.eligible) return { ok: false, error: "not_eligible", reason: state.eligibility.reason };
-  if (!validInvoiceAmount(input.amountCents, state.eligibility.availableCents)) return { ok: false, error: "amount_invalid" };
   const periodMonth = now.toISOString().slice(0, 7);
-  const purchase = await prisma.addOnPurchase.upsert({
-    where: { organizationId_idempotencyKey: { organizationId: input.organizationId, idempotencyKey: `invoice_${input.idempotencyKey}` } },
-    update: {},
-    create: {
-      organizationId: input.organizationId, sku: CREDIT_INVOICE.sku, pricePaidCents: input.amountCents,
-      deliveredAICreditsCents: 0, deliveredSeats: 0, deliveredConnectors: 0, validFor: "permanent", periodMonth,
-      status: "pending", idempotencyKey: `invoice_${input.idempotencyKey}`, purchasedBy: input.actorId,
-      correlationId: `credit_invoice_${input.organizationId}_${now.getTime().toString(36)}`,
-    },
-  });
+  // One request per workspace at a time: the limit check and the pending row that counts against
+  // it happen under a lock, so two parallel requests can't both pass a check that only one fits.
+  const claim = await prisma.$transaction(async (tx) => {
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`v19:credit_invoice:${input.organizationId}`}, 0))`;
+    const state = await readCreditInvoiceState(input.organizationId, now);
+    if (!state.eligibility.eligible) return { ok: false as const, error: "not_eligible" as const, reason: state.eligibility.reason };
+    if (!validInvoiceAmount(input.amountCents, state.eligibility.availableCents)) return { ok: false as const, error: "amount_invalid" as const };
+    const row = await tx.addOnPurchase.upsert({
+      where: { organizationId_idempotencyKey: { organizationId: input.organizationId, idempotencyKey: `invoice_${input.idempotencyKey}` } },
+      update: {},
+      create: {
+        organizationId: input.organizationId, sku: CREDIT_INVOICE.sku, pricePaidCents: input.amountCents,
+        deliveredAICreditsCents: 0, deliveredSeats: 0, deliveredConnectors: 0, validFor: "permanent", periodMonth,
+        status: "pending", idempotencyKey: `invoice_${input.idempotencyKey}`, purchasedBy: input.actorId,
+        correlationId: `credit_invoice_${input.organizationId}_${now.getTime().toString(36)}`,
+      },
+    });
+    return { ok: true as const, purchase: row };
+  }, { timeout: 15000, maxWait: 10000 });
+  if (!claim.ok) return claim.error === "not_eligible" ? { ok: false, error: "not_eligible", reason: claim.reason } : { ok: false, error: "amount_invalid" };
+  const purchase = claim.purchase;
   if (purchase.pricePaidCents !== input.amountCents || purchase.sku !== CREDIT_INVOICE.sku) return { ok: false, error: "amount_invalid" };
   const existing = await prisma.creditInvoice.findUnique({ where: { purchaseId: purchase.id } });
   if (existing) return { ok: true, invoiceId: existing.id, amountCents: existing.amountCents, dueAt: existing.dueAt.toISOString(), hostedInvoiceUrl: null };
@@ -93,6 +107,7 @@ export async function issueCreditInvoice(input: {
       data: {
         organizationId: input.organizationId, purchaseId: purchase.id, stripeInvoiceId: dispatch.invoiceId, stripeCustomerId: dispatch.customerId,
         amountCents: input.amountCents, status: "open", livemode: dispatch.livemode, dueAt, createdBy: input.actorId,
+        hostedInvoiceUrl: safePayUrl(dispatch.hostedInvoiceUrl),
       },
     });
   });

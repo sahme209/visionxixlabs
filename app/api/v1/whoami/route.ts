@@ -26,6 +26,7 @@
  *     view).
  */
 
+import { clientIp } from "@/lib/http/clientIp";
 import { NextResponse, type NextRequest } from "next/server";
 import { prisma } from "@/lib/db";
 import { authenticateApiKey } from "@/lib/security/authenticateApiKey";
@@ -37,8 +38,7 @@ import { planForStripeTier } from "@/lib/billing/planRegistry";
 export const dynamic = "force-dynamic";
 
 function getSourceIp(req: NextRequest): string | null {
-  return req.headers.get("x-forwarded-for")?.split(",")[0]?.trim()
-    ?? req.headers.get("x-real-ip")
+  return clientIp(req)
     ?? null;
 }
 

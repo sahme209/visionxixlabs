@@ -45,6 +45,7 @@ vi.mock("@/lib/db", () => {
     user: { findUnique: async () => db.owner },
   };
   prisma.$transaction = async (fn: (tx: any) => unknown) => fn(prisma);
+  prisma.$executeRaw = async () => 1;
   return { prisma };
 });
 

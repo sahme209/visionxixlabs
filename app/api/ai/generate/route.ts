@@ -133,6 +133,9 @@ async function handlePost(req: NextRequest, ctx: Awaited<ReturnType<typeof curre
       if (reservation.error === "ai_credit_pool_exhausted") {
         throw AxiomErrors.policy("ai.credit_pool_exhausted", "This workspace does not have enough available AI credit for this request.");
       }
+      if ((reservation.error as string) === "ai_credit_invoice_overdue") {
+        throw AxiomErrors.policy("ai.credit_invoice_overdue", "AI is paused because a V19 invoice is past due. Pay it from Usage & billing to resume. Deployments are not affected. No generation was run.");
+      }
       if (reservation.error === "ai_workspace_budget_exceeded") {
         throw AxiomErrors.policy("ai.workspace_budget_exceeded", "This request would exceed the workspace's monthly AI budget. No generation was run.");
       }

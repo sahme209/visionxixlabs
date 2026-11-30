@@ -96,13 +96,17 @@ export async function receiveIncidentWebhook(input: ReceiveIncidentInput): Promi
 // HMAC
 // ---------------------------------------------------------------------------
 
-function verifyHmac(secret: string, body: string, header: string): boolean {
-  const provided = header.replace(/^sha256=/i, "").trim();
-  const computed = createHmac("sha256", secret).update(body).digest("hex");
-  if (provided.length !== computed.length) return false;
-  try {
-    return timingSafeEqual(Buffer.from(provided, "hex"), Buffer.from(computed, "hex"));
-  } catch { return false; }
+/**
+ * Accepts a plain hex HMAC-SHA256, "sha256=<hex>", or PagerDuty v3's "v1=<hex>" list (PagerDuty
+ * sends several comma-separated signatures while a secret rotates; any one matching is enough).
+ */
+export function verifyHmac(secret: string, body: string, header: string): boolean {
+  const computed = Buffer.from(createHmac("sha256", secret).update(body).digest("hex"), "hex");
+  return header.split(",").slice(0, 8).some((part) => {
+    const provided = part.trim().replace(/^(sha256|v1)=/i, "");
+    if (!/^[0-9a-f]{64}$/i.test(provided)) return false;
+    try { return timingSafeEqual(Buffer.from(provided, "hex"), computed); } catch { return false; }
+  });
 }
 
 // ---------------------------------------------------------------------------

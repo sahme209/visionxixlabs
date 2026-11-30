@@ -4,7 +4,7 @@ import { hash } from "bcryptjs";
 import { prisma } from "@/lib/db";
 import { SIGNUP_LIMIT, allowAttempt } from "@/lib/security/durableRateLimit";
 import { ensurePersonalWorkspaceMembership } from "@/lib/auth/ensurePersonalWorkspaceMembership";
-import { issueEmailVerificationToken, sendEmailVerification } from "@/lib/auth/emailVerification";
+import { emailVerificationDeliverable, issueEmailVerificationToken, sendEmailVerification } from "@/lib/auth/emailVerification";
 
 export async function POST(req: NextRequest) {
   if (!process.env.DATABASE_URL) {
@@ -15,7 +15,7 @@ export async function POST(req: NextRequest) {
   }
   // Do this before creating an account: a credentials account without a
   // deliverable verification route is intentionally unusable.
-  if (!process.env.RESEND_API_KEY?.startsWith("re_")) {
+  if (!emailVerificationDeliverable()) {
     return NextResponse.json({ error: "Email verification is not configured. Contact support before creating an account." }, { status: 503 });
   }
   try {

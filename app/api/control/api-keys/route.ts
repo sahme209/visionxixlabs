@@ -4,6 +4,7 @@
  *   GET  — list this workspace's keys (never the secret).
  *   POST — mint a key under the self-service policy; the secret is shown once.
  */
+import { isSameOriginRequest } from "@/lib/auth/requestOrigin";
 import { NextResponse, type NextRequest } from "next/server";
 import { currentContext } from "@/lib/auth/currentContext";
 import { prisma } from "@/lib/db";
@@ -33,6 +34,7 @@ export async function GET() {
 }
 
 export async function POST(req: NextRequest) {
+  if (!isSameOriginRequest(req)) return NextResponse.json({ ok: false, error: "cross_origin_refused" }, { status: 403 });
   const who = await admin();
   if (who instanceof NextResponse) return who;
   const body = await req.json().catch(() => null) as Record<string, unknown> | null;

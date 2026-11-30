@@ -31,6 +31,7 @@
  * boundary that composes it with Prisma + setInterval.
  */
 
+import { clientIp } from "@/lib/http/clientIp";
 import type { NextRequest } from "next/server";
 import { authenticateApiKey } from "@/lib/security/authenticateApiKey";
 import { prisma } from "@/lib/db";
@@ -52,8 +53,7 @@ export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
 function getSourceIp(req: NextRequest): string | null {
-  return req.headers.get("x-forwarded-for")?.split(",")[0]?.trim()
-    ?? req.headers.get("x-real-ip")
+  return clientIp(req)
     ?? null;
 }
 

@@ -35,10 +35,10 @@ it('actual public-billing acceptance must not restore admin role on accepted dow
  await AcceptInvitePage({params:Promise.resolve({token:createInviteToken('invited-org','invitee@example.test','admin','former-admin')})});
  expect(member.role).toBe('read_only');
 });
-it('legacy pending membership is a new accepted seat and must refuse when full',async()=>{
+it('legacy pending membership is accepted even when the workspace already has many members (users are unlimited)',async()=>{
  const {tx}=fixture(null,2);
  const result=await claimOrganizationSeat(m.repo,{organizationId:'invited-org',userId:'invitee',role:'operator',invitedBy:'former-admin'});
- expect(result).toMatchObject({ok:false,error:'seat_limit_exhausted'});expect(tx.orgMembership.update).not.toHaveBeenCalled();
+ expect(result).toMatchObject({ok:true,limit:null});expect(tx.orgMembership.update).toHaveBeenCalledOnce();
 });
 it('CONTROL: existing SSO contract without invitedBy refreshes current mapped role',async()=>{
  const {member}=fixture(new Date());
@@ -58,7 +58,7 @@ it.each([false,true])('accepted invitation preserves owner role, exact timestamp
 });
 it.each([false,true])('pending invitation below capacity accepts exactly one seat, then replay is read only (public=%s)',async(publicPolicy)=>{
  m.publicPolicy=publicPolicy;const {tx,member}=fixture(null,1);const input={organizationId:'invited-org',userId:'invitee',role:'operator',invitedBy:'inviter'};
- expect(await claimInvitedOrganizationSeat(m.repo,input)).toMatchObject({ok:true,alreadyMember:false,created:false,used:2,limit:2,role:'operator'});
+ expect(await claimInvitedOrganizationSeat(m.repo,input)).toMatchObject({ok:true,alreadyMember:false,created:false,used:2,limit:publicPolicy?2:null,role:'operator'});
  const acceptedAt=member.acceptedAt;expect(acceptedAt).toBeInstanceOf(Date);
  expect(await claimInvitedOrganizationSeat(m.repo,{...input,role:'admin'})).toMatchObject({ok:true,alreadyMember:true,role:'operator',used:2});
  expect(tx.orgMembership.update).toHaveBeenCalledOnce();expect(member.acceptedAt).toBe(acceptedAt);expect(tx.orgMembership.create).not.toHaveBeenCalled();

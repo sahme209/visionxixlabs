@@ -23,15 +23,33 @@ export function emailVerificationUrl(token: string, callbackUrl?: string | null)
 }
 
 /** Returns false rather than claiming delivery when outbound mail is absent. */
+/**
+ * Local development only: with V19_DEV_MAIL_LOG=1 under `next dev`, verification links are printed
+ * to the server console instead of emailed, so a local install can create accounts without a mail
+ * provider. Never active in a production build.
+ */
+export function devMailLogEnabled(): boolean {
+  return process.env.NODE_ENV === "development" && process.env.V19_DEV_MAIL_LOG === "1";
+}
+
+/** True when sign-up can deliver a verification link (real mail, or the local dev log). */
+export function emailVerificationDeliverable(): boolean {
+  return Boolean(process.env.RESEND_API_KEY?.startsWith("re_")) || devMailLogEnabled();
+}
+
 export async function sendEmailVerification(input: { to: string; token: string; callbackUrl?: string | null }): Promise<boolean> {
   const key = process.env.RESEND_API_KEY;
-  if (!key?.startsWith("re_")) return false;
   const url = emailVerificationUrl(input.token, input.callbackUrl);
+  if (!key?.startsWith("re_")) {
+    if (!devMailLogEnabled()) return false;
+    console.info(`[dev-mail] verification link for ${input.to}: ${url}`);
+    return true;
+  }
   const result = await new Resend(key).emails.send({
-    from: process.env.RESEND_FROM_EMAIL || "Axiom <onboarding@resend.dev>",
+    from: process.env.RESEND_FROM_EMAIL || "V19 <onboarding@resend.dev>",
     to: input.to,
-    subject: "Verify your Axiom Agent email address",
-    html: `<p>Verify your email address to finish setting up Axiom Agent.</p><p><a href="${url}">Verify email address</a></p><p>This link expires in 24 hours.</p>`,
+    subject: "Verify your V19 email address",
+    html: `<p>Verify your email address to finish setting up V19.</p><p><a href="${url}">Verify email address</a></p><p>This link expires in 24 hours.</p>`,
   });
   return !result.error;
 }
