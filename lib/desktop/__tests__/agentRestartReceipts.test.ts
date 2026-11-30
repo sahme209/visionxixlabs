@@ -11,7 +11,7 @@ beforeEach(() => { mock.client.config = { sessionToken: "paired" }; vi.resetAllM
 afterEach(cleanup);
 it("restores a persisted queued receipt without claiming ECS completion or polling", () => {
   render(createElement(AgentRestartReceipts, { conversationId: "conversation-1", actions: [action] }));
-  expect(screen.getByText(/GitHub workflow: queued/)).toBeTruthy(); expect(screen.getByText(/application health.*remain unverified/)).toBeTruthy();
+  expect(screen.getByText(/GitHub workflow: queued/)).toBeTruthy(); expect(screen.getByText(/doesn't independently check the running application/)).toBeTruthy();
   expect(screen.queryByText(/never-render-this/)).toBeNull(); expect(mock.client.observeDeploymentExecution).not.toHaveBeenCalled();
 });
 it("manually reads the canonical receipt and keeps workflow success distinct from health", async () => {
@@ -19,7 +19,7 @@ it("manually reads the canonical receipt and keeps workflow success distinct fro
   render(createElement(AgentRestartReceipts, { conversationId: "conversation-1", actions: [action] }));
   fireEvent.click(screen.getByRole("button", { name: "Refresh workflow receipt" }));
   await screen.findByText(/GitHub workflow: completed · success/); expect(mock.client.observeDeploymentExecution).toHaveBeenCalledExactlyOnceWith("receipt-1");
-  expect(screen.getByText(/application health.*remain unverified/)).toBeTruthy();
+  expect(screen.getByText(/doesn't independently check the running application/)).toBeTruthy();
 });
 it("refuses a receipt from another environment instead of rendering raw results", () => {
   render(createElement(AgentRestartReceipts, { conversationId: "conversation-1", actions: [{ ...action, resultJson: { execution: { ...execution, environmentId: "foreign" } } }] }));
