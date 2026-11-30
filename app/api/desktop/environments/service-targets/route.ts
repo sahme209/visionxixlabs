@@ -68,7 +68,7 @@ export async function DELETE(request: NextRequest): Promise<Response> {
   if (!session) return NextResponse.json({ ok: false, error: "desktop_session_required" }, { status: 401 });
   const organizationId = String(session.organizationId);
   const env = await ownedEnvironment(organizationId, request.nextUrl.searchParams.get("environmentId") ?? "");
-  const repositoryFullName = request.nextUrl.searchParams.get("repositoryFullName") ?? "";
+  const repositoryFullName = (request.nextUrl.searchParams.get("repositoryFullName") ?? "").toLowerCase();
   if (!env || !REPOSITORY_RE.test(repositoryFullName)) return NextResponse.json({ ok: false, error: "not_found" }, { status: 404 });
   let removed: { count: number };
   try { removed = await guarded(request, session, (tx) => tx.serviceDeploymentTarget.deleteMany({ where: { organizationId, environmentId: env.id, repositoryFullName } })); }

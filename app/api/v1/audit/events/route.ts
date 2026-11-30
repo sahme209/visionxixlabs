@@ -51,12 +51,13 @@ export async function GET(req: NextRequest) {
         take: limit,
         select: { id: true, occurredAt: true, action: true, outcome: true, actorKind: true, actorUserId: true, entityRef: true, correlationId: true, source: true, errorCode: true },
       }),
+      // No fallback to an empty list: skipping a failed read would move the cursor past those events forever.
       Promise.resolve().then(() => prisma.auditEvent.findMany({
         where: { organizationId: auth.organizationId, ...afterCursorWhereOn("createdAt", cursor, since) },
         orderBy: [{ createdAt: "asc" }, { id: "asc" }],
         take: limit,
         select: { id: true, createdAt: true, kind: true, outcome: true, subjectKind: true, subjectId: true, actorUserId: true, correlationId: true },
-      })).catch(() => []),
+      })),
     ]);
     const rows = mergeByCursorOrder(secure as AuditExportRow[], workflow.map(workflowEventExportRow), limit);
     const last = rows.at(-1);

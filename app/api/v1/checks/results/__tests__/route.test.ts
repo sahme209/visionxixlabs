@@ -60,13 +60,16 @@ describe("POST /api/v1/checks/results", () => {
   it("build-once artifact: the first digest for a release is the reference; a different digest in another environment fails", async () => {
     const a = `sha256:${"a".repeat(64)}`, b = `sha256:${"b".repeat(64)}`;
     m.findFirst.mockResolvedValue({ version: 1, stage: "deploy", kind: "artifact_digest", spec: { image: "ghcr.io/acme/web" } });
-    const report = { ...body, checkKey: "web-image", checkVersion: 1, stage: "deploy", releaseRef: "abc123", environmentSlug: "staging", artifactDigest: a };
+    const sha = "ABC123".padEnd(40, "0");
+    const report = { ...body, checkKey: "web-image", checkVersion: 1, stage: "deploy", releaseRef: sha, environmentSlug: "staging", artifactDigest: a };
     m.previous.mockResolvedValue(null);
     expect(await (await call(report)).json()).toMatchObject({ recordedStatus: "passed", statusReason: null });
-    expect(m.create.mock.calls[0][0].data).toMatchObject({ artifactDigest: a, status: "passed", environmentSlug: "staging" });
+    expect(m.create.mock.calls[0][0].data).toMatchObject({ artifactDigest: a, status: "passed", environmentSlug: "staging", releaseRef: sha.toLowerCase() });
     m.previous.mockResolvedValue({ artifactDigest: a });
     expect(await (await call({ ...report, environmentSlug: "production", artifactDigest: b, idempotencyKey: "123-1-web-image-prod" })).json()).toMatchObject({ recordedStatus: "failed", statusReason: "digest_changed" });
-    expect(m.previous.mock.calls.at(-1)?.[0].where).toMatchObject({ organizationId: "org1", checkKey: "web-image", releaseRef: "abc123", artifactDigest: { not: null } });
+    // One reference per release across every digest check: a second check key can't introduce other bytes.
+    expect(m.previous.mock.calls.at(-1)?.[0].where).toEqual({ organizationId: "org1", releaseRef: sha.toLowerCase(), artifactDigest: { not: null } });
+    expect((await call({ ...report, releaseRef: "main", idempotencyKey: "123-1-web-image-main" })).status).toBe(422);
   });
   it("build-once artifact: needs a release, refuses malformed digests, and a digest on other kinds", async () => {
     m.findFirst.mockResolvedValue({ version: 1, stage: "deploy", kind: "artifact_digest", spec: { image: "ghcr.io/acme/web" } });

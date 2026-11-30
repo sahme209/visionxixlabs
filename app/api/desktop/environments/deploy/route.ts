@@ -30,7 +30,8 @@ import type { RingGateRepo } from "@/lib/releaseops/ringGate";
 import { changeWindowGate, commitGates } from "@/lib/releaseops/releaseGates";
 import { readStabilityWarning, type StabilityRepo } from "@/lib/releaseops/stabilityWarning";
 import { dispatchWebhookEvent } from "@/lib/webhooks/dispatchWebhookEvent";
-import { findUsableApproval, markApprovalUsed, requiredApprovalsFor } from "@/lib/releaseops/deployApprovals";
+import { findUsableApproval, markApprovalUsed, releaseApprovalClaim, requiredApprovalsFor } from "@/lib/releaseops/deployApprovals";
+import { buildOnceDigestFor } from "@/lib/releaseops/buildOnceDigest";
 
 /** Refuse a deployment at a release gate and tell subscribed endpoints (best-effort; never changes the refusal). */
 async function gateRefusal(organizationId: string, environmentId: string, repositoryFullName: string, body: { error: string } & Record<string, unknown>, status: number, actorUserId?: string): Promise<NextResponse> {
@@ -141,7 +142,10 @@ export async function POST(request: NextRequest): Promise<Response> {
 
   // A service target for this repository makes this a build-once image deploy (exact digest);
   // otherwise the environment's default target restarts its service as before.
-  const serviceTarget = await Promise.resolve().then(() => prisma.serviceDeploymentTarget.findUnique({ where: { environmentId_repositoryFullName: { environmentId, repositoryFullName } } })).catch(() => null);
+  // A failed lookup must not silently turn an image deploy into a restart.
+  const serviceTargetLookup = await Promise.resolve().then(() => prisma.serviceDeploymentTarget.findUnique({ where: { environmentId_repositoryFullName: { environmentId, repositoryFullName: repositoryFullName.toLowerCase() } } })).then((row) => ({ ok: true as const, row }), () => ({ ok: false as const }));
+  if (!serviceTargetLookup.ok) return NextResponse.json({ ok: false, error: "service_targets_unavailable" }, { status: 503 });
+  const serviceTarget = serviceTargetLookup.row;
   const imageTarget = serviceTarget && serviceTarget.organizationId === organizationId ? serviceTarget : null;
   const defaultTarget = imageTarget ? null : await prisma.deploymentTarget.findUnique({ where: { environmentId } });
   if (!imageTarget && (!defaultTarget || defaultTarget.organizationId !== organizationId)) {
@@ -177,9 +181,9 @@ export async function POST(request: NextRequest): Promise<Response> {
     const reference = await resolveGitReference({ owner: repo.owner, repo: repo.repo, ref: sourceRef, kind: sourceKind, installationToken: tokenResult.token });
     if (!reference.ok) return NextResponse.json({ ok: false, error: reference.error }, { status: 409 });
     digestCommit = reference.data.commitSha;
-    const reported = await prisma.deploymentCheckResult.findFirst({ where: { organizationId, releaseRef: digestCommit, status: "passed", artifactDigest: { not: null } }, orderBy: { reportedAt: "desc" }, select: { artifactDigest: true } }).catch(() => null);
-    if (!reported?.artifactDigest) return NextResponse.json({ ok: false, error: "artifact_digest_required", commitSha: digestCommit }, { status: 409 });
-    artifactDigest = reported.artifactDigest;
+    const digest = await buildOnceDigestFor(organizationId, digestCommit);
+    if (!digest.ok) return NextResponse.json({ ok: false, error: digest.error, commitSha: digestCommit }, { status: digest.error === "artifact_digest_unavailable" ? 503 : 409 });
+    artifactDigest = digest.digest;
     if (!pinnedImage(imageTarget.imageRepository, artifactDigest)) return NextResponse.json({ ok: false, error: "artifact_digest_required", commitSha: digestCommit }, { status: 409 });
     const workflow = await verifyImageWorkflowAtCommit({ owner: repo.owner, repo: repo.repo, commitSha: digestCommit, installationToken: tokenResult.token });
     if (!workflow.ok) return NextResponse.json({ ok: false, error: workflow.error }, { status: workflow.error === "image_workflow_unavailable" ? 503 : 409 });
@@ -234,7 +238,7 @@ export async function POST(request: NextRequest): Promise<Response> {
     const requiredApprovals = await requiredApprovalsFor(organizationId, environmentId).catch(() => -1);
     if (requiredApprovals < 0) return NextResponse.json({ ok: false, error: "deploy_approvals_unavailable" }, { status: 503 });
     if (requiredApprovals > 0) {
-      usableApproval = await findUsableApproval({ organizationId, environmentId, repositoryFullName, commitSha: policy.sourceCommitSha, now: new Date() }).catch(() => null);
+      usableApproval = await findUsableApproval({ organizationId, environmentId, repositoryFullName, commitSha: policy.sourceCommitSha, now: new Date(), deployerUserId: String(session.userId), requiredApprovals }).catch(() => null);
       if (!usableApproval) {
         return gateRefusal(organizationId, environmentId, repositoryFullName, { error: "deploy_approval_required", requiredApprovals, commitSha: policy.sourceCommitSha }, 409, String(session.userId));
       }
@@ -279,7 +283,7 @@ export async function POST(request: NextRequest): Promise<Response> {
       ok: true,
       data: {
         dispatched: true,
-          evidence: deploymentEvidence("service_restart"),
+          evidence: imageTarget ? deploymentEvidence("image_deploy", artifactDigest) : deploymentEvidence("service_restart"),
         execution: serializeDeploymentExecution(reservation.reservation),
         trackingAvailable: Boolean(reservation.reservation.workflowRunId),
         policyId: reservation.reservation.branchPolicyId,
@@ -289,6 +293,12 @@ export async function POST(request: NextRequest): Promise<Response> {
         replayed: true,
       },
     });
+  }
+
+  // Claim the approval before dispatch so two deploys can't spend the same one.
+  if (usableApproval && !(await markApprovalUsed(usableApproval.id, reservation.reservation.id).catch(() => false))) {
+    await releaseDeploymentDispatch(reservationRepo, organizationId, reservation.reservation.id);
+    return NextResponse.json({ ok: false, error: "deploy_approval_already_used" }, { status: 409 });
   }
 
   // Evidence only: which configuration this environment resolved to at dispatch. Never blocks the deployment.
@@ -320,6 +330,7 @@ export async function POST(request: NextRequest): Promise<Response> {
       return NextResponse.json({ ok: false, error: "deployment_outcome_unknown", hint: "The provider may have accepted this deployment. Its reservation is retained; review the external outcome before retrying." }, { status: 502 });
     }
     await releaseDeploymentDispatch(reservationRepo, organizationId, reservation.reservation.id);
+    if (usableApproval) await releaseApprovalClaim(usableApproval.id, reservation.reservation.id).catch(() => undefined);
     return NextResponse.json({ ok: false, error: "dispatch_failed", hint: dispatchResult.error }, { status: 502 });
   }
 
@@ -342,8 +353,6 @@ export async function POST(request: NextRequest): Promise<Response> {
   if (imageTarget && artifactDigest) {
     await prisma.deploymentExecution.updateMany({ where: { id: reservation.reservation.id, organizationId }, data: { deployMode: "image", artifactDigest } }).catch(() => undefined);
   }
-  // The approval covered this one deployment.
-  if (usableApproval) await markApprovalUsed(usableApproval.id, reservation.reservation.id).catch(() => false);
 
   try {
     await appendAuditEvent(prisma as unknown as AuditEventRepo, {
@@ -373,7 +382,7 @@ export async function POST(request: NextRequest): Promise<Response> {
     ok: true,
     data: {
       dispatched: true,
-          evidence: deploymentEvidence("service_restart"),
+          evidence: imageTarget ? deploymentEvidence("image_deploy", artifactDigest) : deploymentEvidence("service_restart"),
       execution,
       trackingAvailable: Boolean(execution && dispatchResult.data.workflowRunId),
       policyId: policy.policyId,

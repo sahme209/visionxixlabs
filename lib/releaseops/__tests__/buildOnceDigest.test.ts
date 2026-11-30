@@ -1,0 +1,19 @@
+import { describe, expect, it, vi } from "vitest";
+vi.mock("server-only", () => ({}));
+vi.mock("@/lib/db", () => ({ prisma: {} }));
+import { pickBuildOnceDigest } from "../buildOnceDigest";
+
+const a = `sha256:${"a".repeat(64)}`, b = `sha256:${"b".repeat(64)}`;
+describe("pickBuildOnceDigest", () => {
+  it("deploys the first digest reported for the release when it passed", () => {
+    expect(pickBuildOnceDigest([{ artifactDigest: a, status: "passed" }, { artifactDigest: a, status: "passed" }])).toEqual({ ok: true, digest: a });
+  });
+  it("refuses when another check passed with different bytes", () => {
+    expect(pickBuildOnceDigest([{ artifactDigest: a, status: "passed" }, { artifactDigest: b, status: "passed" }])).toEqual({ ok: false, error: "artifact_digest_conflict" });
+  });
+  it("ignores a later failed digest_changed report but needs a pass for the reference", () => {
+    expect(pickBuildOnceDigest([{ artifactDigest: a, status: "passed" }, { artifactDigest: b, status: "failed" }])).toEqual({ ok: true, digest: a });
+    expect(pickBuildOnceDigest([{ artifactDigest: a, status: "failed" }])).toEqual({ ok: false, error: "artifact_digest_required" });
+    expect(pickBuildOnceDigest([])).toEqual({ ok: false, error: "artifact_digest_required" });
+  });
+});

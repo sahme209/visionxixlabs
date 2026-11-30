@@ -13,6 +13,12 @@ import { prisma } from "@/lib/db";
 import { parseRepositoryFullName, resolveTenantScopedToken } from "@/lib/connectors/github/resolveTenantScopedToken";
 import { checkLegacyEcsPromotionRequirement, evaluateDeploymentPolicy, type DeploymentPolicyRepo } from "@/lib/releaseops/deploymentPolicyGuard";
 import { resolveGitReference } from "@/lib/connectors/github/githubWriteClient";
+import { buildOnceDigestFor } from "@/lib/releaseops/buildOnceDigest";
+import { changeWindowGate, commitGates } from "@/lib/releaseops/releaseGates";
+import type { DeploymentCheckGateRepo } from "@/lib/releaseops/deploymentCheckGateStore";
+import type { RingGateRepo } from "@/lib/releaseops/ringGate";
+import { readStabilityWarning, type StabilityRepo } from "@/lib/releaseops/stabilityWarning";
+import { findUsableApproval, requiredApprovalsFor } from "@/lib/releaseops/deployApprovals";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -38,8 +44,9 @@ export async function POST(request: NextRequest): Promise<Response> {
   } | null;
   const repositoryFullName = typeof body?.repositoryFullName === "string" ? body.repositoryFullName.trim() : "";
   const environmentId = typeof body?.environmentId === "string" ? body.environmentId : "";
-  const sourceRef = typeof body?.sourceRef === "string" ? body.sourceRef.trim() : "";
-  const sourceKind = body?.sourceKind === "branch" || body?.sourceKind === "tag" ? body.sourceKind : null;
+  // Same defaults as the deploy route, so a request that deploys also checks.
+  const sourceRef = body?.sourceRef === undefined ? "main" : typeof body.sourceRef === "string" ? body.sourceRef.trim() : "";
+  const sourceKind = body?.sourceKind === undefined ? "branch" : body.sourceKind === "branch" || body.sourceKind === "tag" ? body.sourceKind : null;
   const pullRequestNumber = typeof body?.pullRequestNumber === "number" ? body.pullRequestNumber : undefined;
   const promotedFromExecutionId = typeof body?.promotedFromExecutionId === "string" ? body.promotedFromExecutionId.trim() || undefined : undefined;
   const emergencyBypass = body?.emergencyBypass === true;
@@ -55,9 +62,10 @@ export async function POST(request: NextRequest): Promise<Response> {
   const [environment, target, serviceTarget] = await Promise.all([
     prisma.environment.findUnique({ where: { id: environmentId } }),
     prisma.deploymentTarget.findUnique({ where: { environmentId } }),
-    Promise.resolve().then(() => prisma.serviceDeploymentTarget.findUnique({ where: { environmentId_repositoryFullName: { environmentId, repositoryFullName } } })).catch(() => null),
+    Promise.resolve().then(() => prisma.serviceDeploymentTarget.findUnique({ where: { environmentId_repositoryFullName: { environmentId, repositoryFullName: repositoryFullName.toLowerCase() } } })).then((row) => ({ ok: true as const, row }), () => ({ ok: false as const })),
   ]);
-  const imageTarget = serviceTarget && serviceTarget.organizationId === organizationId ? serviceTarget : null;
+  if (!serviceTarget.ok) return NextResponse.json({ ok: false, error: "service_targets_unavailable" }, { status: 503 });
+  const imageTarget = serviceTarget.row && serviceTarget.row.organizationId === organizationId ? serviceTarget.row : null;
   if (!environment || environment.organizationId !== organizationId) {
     return NextResponse.json({ ok: false, error: "environment_not_found" }, { status: 404 });
   }
@@ -76,6 +84,12 @@ export async function POST(request: NextRequest): Promise<Response> {
     }
   }
 
+  // Change windows and freezes refuse exactly as the deploy does, before any GitHub call.
+  if (!emergencyBypass) {
+    const windowGate = changeWindowGate(environment.changeWindowRuleJson, new Date());
+    if (!windowGate.ok) return NextResponse.json(windowGate, { status: 409 });
+  }
+
   const token = await resolveTenantScopedToken(organizationId, parsed);
   if (!token.ok) return NextResponse.json({ ok: false, error: token.error }, { status: 409 });
   if (promotedFromExecutionId && !imageTarget) return NextResponse.json({ ok: false, error: "branch_policy_promotion_artifact_unverified" }, { status: 409 });
@@ -83,9 +97,9 @@ export async function POST(request: NextRequest): Promise<Response> {
   if (imageTarget) {
     const reference = await resolveGitReference({ owner: parsed.owner, repo: parsed.repo, ref: sourceRef, kind: sourceKind, installationToken: token.token });
     if (!reference.ok) return NextResponse.json({ ok: false, error: reference.error }, { status: 409 });
-    const reported = await prisma.deploymentCheckResult.findFirst({ where: { organizationId, releaseRef: reference.data.commitSha, status: "passed", artifactDigest: { not: null } }, orderBy: { reportedAt: "desc" }, select: { artifactDigest: true } }).catch(() => null);
-    if (!reported?.artifactDigest) return NextResponse.json({ ok: false, error: "artifact_digest_required", commitSha: reference.data.commitSha }, { status: 409 });
-    artifactDigest = reported.artifactDigest;
+    const digest = await buildOnceDigestFor(organizationId, reference.data.commitSha);
+    if (!digest.ok) return NextResponse.json({ ok: false, error: digest.error, commitSha: reference.data.commitSha }, { status: digest.error === "artifact_digest_unavailable" ? 503 : 409 });
+    artifactDigest = digest.digest;
     const workflow = await verifyImageWorkflowAtCommit({ owner: parsed.owner, repo: parsed.repo, commitSha: reference.data.commitSha, installationToken: token.token });
     if (!workflow.ok) return NextResponse.json({ ok: false, error: workflow.error }, { status: workflow.error === "image_workflow_unavailable" ? 503 : 409 });
   }
@@ -123,17 +137,36 @@ export async function POST(request: NextRequest): Promise<Response> {
     return NextResponse.json({ ok: false, error: decision.error, policyId: decision.policyId ?? null }, { status: 409 });
   }
 
+  // What else the deploy will check, reported here so "ready" means the deploy would go ahead.
+  // The commit is still returned when blocked, so an approval can be requested for it.
+  const blockers: Array<{ error: string; message?: string; requiredApprovals?: number }> = [];
+  if (!emergencyBypass) {
+    const gates = await commitGates(prisma as unknown as DeploymentCheckGateRepo & RingGateRepo, { organizationId, environmentId, repositoryFullName, commitSha: decision.sourceCommitSha, now: new Date() });
+    if (!gates.ok) blockers.push({ error: gates.error, ...("message" in gates && typeof gates.message === "string" ? { message: gates.message } : {}) });
+    const requiredApprovals = await requiredApprovalsFor(organizationId, environmentId).catch(() => -1);
+    if (requiredApprovals < 0) blockers.push({ error: "deploy_approvals_unavailable" });
+    else if (requiredApprovals > 0) {
+      const approval = await findUsableApproval({ organizationId, environmentId, repositoryFullName, commitSha: decision.sourceCommitSha, now: new Date(), deployerUserId: String(session.userId), requiredApprovals }).catch(() => null);
+      if (!approval) blockers.push({ error: "deploy_approval_required", requiredApprovals });
+    }
+    if (environment.tier === "prod") {
+      const stability = await readStabilityWarning(prisma as unknown as StabilityRepo, organizationId, new Date()).catch(() => null);
+      if (stability?.level === "elevated") blockers.push({ error: "stability_reason_required", message: stability.message });
+    }
+  }
+
   // Advisory evidence only; it never changes readiness.
   const databaseChanges = await readDatabaseChangeEvidence(prisma as unknown as LastDeploymentRepo, { organizationId, environmentId, owner: parsed.owner, repo: parsed.repo, commitSha: decision.sourceCommitSha, installationToken: token.token });
 
   return NextResponse.json({
     ok: true,
     data: {
-      ready: true,
+      ready: blockers.filter((b) => b.error !== "stability_reason_required").length === 0,
+      blockers,
       databaseChanges,
       deployMode: imageTarget ? "image" : "restart",
       ...(artifactDigest ? { artifactDigest } : {}),
-      evidence: deploymentEvidence("service_restart"),
+      evidence: imageTarget ? deploymentEvidence("image_deploy", artifactDigest) : deploymentEvidence("service_restart"),
       policyId: decision.policyId,
       sourceCommitSha: decision.sourceCommitSha,
       pullRequestUrl: decision.pullRequestUrl,

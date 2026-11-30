@@ -10,7 +10,7 @@ const m = vi.hoisted(() => {
       repository: { findMany: rows() }, deploymentCheck: { findMany: rows() }, deploymentCheckResult: { findMany: rows() }, policyRule: { findMany: rows() },
       deploymentExecution: { findMany: rows() }, agentGatewayRequest: { findMany: rows() }, platformImport: { findMany: rows() }, addOnPurchase: { findMany: rows() },
       creditInvoice: { findMany: rows() }, webhookEndpoint: { findMany: vi.fn(async () => [{ id: "wh1", url: "https://example.com/h" }]) }, apiKey: { findMany: rows() },
-      secureAuditRecord: { findMany: rows() }, auditEvent: { findMany: rows() }, user: { findMany: rows([{ id: "u1", email: "o@example.com", name: "O" }]) },
+      secureAuditRecord: { findMany: rows() }, auditEvent: { findMany: rows() }, serviceDeploymentTarget: { findMany: rows() }, deployApprovalRequest: { findMany: rows() }, branchEnvironmentPolicy: { findMany: rows() }, workspaceIncidentWebhook: { findMany: rows() }, workspaceSessionPolicy: { findMany: rows() }, user: { findMany: rows([{ id: "u1", email: "o@example.com", name: "O" }]) },
     },
   };
 });
