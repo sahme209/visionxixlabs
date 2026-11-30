@@ -94,6 +94,20 @@ describe("GET /api/desktop/environments/deployments/:id", () => {
     expect(mocks.appendAudit).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ kind: "release.deploy_source_mismatch" }));
   });
 
+  it("checks a rollback run against the verified branch head, and still catches a moved branch", async () => {
+    const run = (headSha: string) => ({ ok: true, data: {
+      workflowRunId: "123", status: "completed", conclusion: "success", rollback: "not_started", headSha,
+      htmlUrl: execution.workflowUrl, createdAt: "2026-10-07T10:00:00Z", startedAt: "2026-10-07T10:00:02Z", updatedAt: "2026-10-07T10:08:00Z",
+    } });
+    const { GET } = await import("../route");
+    const observe = async () => (await (await GET(new NextRequest("https://visionxixlabs.com/api/desktop/environments/deployments/exec_1"), { params: Promise.resolve({ id: "exec_1" }) })).json()).data;
+    mocks.findExecution.mockResolvedValue({ ...execution, sourceCommitSha: "a".repeat(40), dispatchCommitSha: "c".repeat(40), rollbackOfExecutionId: "exec_0" });
+    mocks.getWorkflowRun.mockResolvedValue(run("c".repeat(40)));
+    expect((await observe()).conclusion).toBe("success");
+    mocks.getWorkflowRun.mockResolvedValue(run("d".repeat(40)));
+    expect((await observe()).conclusion).toBe("source_mismatch");
+  });
+
   it("does not reveal another tenant's execution", async () => {
     mocks.findExecution.mockResolvedValue(null);
     const { GET } = await import("../route");

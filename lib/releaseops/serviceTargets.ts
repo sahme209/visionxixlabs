@@ -44,7 +44,8 @@ export const WORKFLOW_FILE_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,99}\.ya?ml$/;
 
 export function validateWorkflowTarget(raw: Record<string, unknown>): { ok: true; value: { repositoryFullName: string; workflowFile: string } } | { ok: false; error: "repository_invalid" | "workflow_file_invalid" } {
   const repositoryFullName = typeof raw.repositoryFullName === "string" ? raw.repositoryFullName.trim().toLowerCase() : "";
-  const workflowFile = typeof raw.workflowFile === "string" ? raw.workflowFile.trim() : "";
+  // Accept a pasted path (".github/workflows/deploy.yml" or "/.github/workflows/deploy.yml"): only the file name is stored.
+  const workflowFile = typeof raw.workflowFile === "string" ? raw.workflowFile.trim().replace(/^\/?\.github\/workflows\//, "") : "";
   if (!REPOSITORY_RE.test(repositoryFullName)) return { ok: false, error: "repository_invalid" };
   if (!WORKFLOW_FILE_RE.test(workflowFile)) return { ok: false, error: "workflow_file_invalid" };
   return { ok: true, value: { repositoryFullName, workflowFile } };

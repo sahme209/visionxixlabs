@@ -35,6 +35,7 @@ import { TerraformPlanReview } from "../components/TerraformPlanReview";
 import { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, useSyncExternalStore, type FormEvent, type Ref } from "react";
 import { ExternalLink, ViewShell } from "../components/Primitives";
 import { desktopClient, type DeploymentExecution, type DeploymentOutcomeSummaryDto } from "../lib/desktopClient";
+import { canRollBackTo } from "../lib/rollbackEligibility";
 import { StatusIconChip, runResultTone, type StatusShape, type StatusTone } from "../components/StatusBadge";
 import { RunGrid } from "../components/RunGrid";
 import { PipelineRunMap } from "../components/PipelineRunMap";
@@ -832,11 +833,14 @@ export function DeploymentRequestsView({ active = true, onIntakeOpenChange, save
                   <DeploymentWorkflowEvidence execution={execution} />
                   <p className="mt-1 text-[10px] text-zinc-500">{new Date(execution.createdAt).toLocaleString()}</p>
                 </div>
-                {execution.workflowUrl && (
-                  <ExternalLink href={execution.workflowUrl} className="shrink-0 text-[11px] font-medium text-zinc-300 hover:text-white">
-                    Open workflow run ↗
-                  </ExternalLink>
-                )}
+                <div className="flex shrink-0 flex-col items-end gap-1.5">
+                  {execution.workflowUrl && (
+                    <ExternalLink href={execution.workflowUrl} className="text-[11px] font-medium text-zinc-300 hover:text-white">
+                      Open workflow run ↗
+                    </ExternalLink>
+                  )}
+                  {canRollBackTo(execution, executions) && <RollbackControl execution={execution} onDone={() => { void loadExecutions(); }} />}
+                </div>
               </div>
             ))}
           </div></details>
@@ -2083,6 +2087,50 @@ function StateCard({ children, tone = "normal" }: {
   return (
     <div className={`glass-card p-5 text-sm border ${tone === "error" ? "text-rose-300 border-rose-500/20" : "text-zinc-400 border-white/5"}`}>
       {children}
+    </div>
+  );
+}
+
+const ROLLBACK_MESSAGES: Record<string, string> = {
+  deploy_approval_required: "Production needs an approval for this exact commit from someone else first. Request it, then roll back.",
+  rollback_target_not_pinned: "This deployment didn't record an exact commit and artifact, so V19 can't redeploy the same bytes.",
+  rollback_target_is_current: "This is already what is running.",
+  deployment_already_in_progress: "Another deployment to this environment is still running.",
+  workflow_file_missing: "The deploy workflow no longer exists on that branch.",
+  deployment_outcome_unknown: "GitHub may have accepted the rollback. Check the workflow run before trying again.",
+};
+
+function RollbackControl({ execution, onDone }: { execution: DeploymentExecution; onDone: () => void }) {
+  const [stage, setStage] = useState<"idle" | "confirm" | "running">("idle");
+  const [message, setMessage] = useState<string>();
+  const [idempotencyKey] = useState(() => crypto.randomUUID());
+  const run = async () => {
+    setStage("running");
+    setMessage(undefined);
+    const result = await desktopClient.rollbackDeployment({ executionId: execution.id, idempotencyKey });
+    setStage("idle");
+    if (result.ok) {
+      setMessage("Rollback started. It runs the same commit and artifact as this deployment.");
+      onDone();
+    } else {
+      setMessage(ROLLBACK_MESSAGES[result.error] ?? `Rollback refused: ${result.error}`);
+    }
+  };
+  return (
+    <div className="flex flex-col items-end gap-1 text-right">
+      {stage === "confirm" ? (
+        <span className="flex gap-1.5">
+          <button type="button" onClick={() => void run()} className="rounded border border-white/15 px-2 py-0.5 text-[11px] font-medium text-white hover:bg-white/10">
+            Redeploy {execution.sourceCommitSha?.slice(0, 7)}
+          </button>
+          <button type="button" onClick={() => setStage("idle")} className="px-1.5 py-0.5 text-[11px] text-zinc-400 hover:text-white">Cancel</button>
+        </span>
+      ) : (
+        <button type="button" disabled={stage === "running"} onClick={() => setStage("confirm")} className="text-[11px] font-medium text-zinc-300 hover:text-white disabled:opacity-50">
+          {stage === "running" ? "Rolling back…" : "Roll back to this"}
+        </button>
+      )}
+      {message && <p role="status" className="max-w-56 text-[10px] text-zinc-400">{message}</p>}
     </div>
   );
 }

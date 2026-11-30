@@ -426,49 +426,49 @@
    "title": "Prerequisites",
    "text": "A supported macOS, Windows, or Linux system listed on the download page Permission to install software on the workstation HTTPS access to the configured V19 API and any integrations you enable An organization identity and connector accounts supplied by your administrator",
    "source": "app/docs/getting-started/page.tsx",
-   "sourceSha256": "4a8175a20b9bc7d578167a25abd4b7c0c084fa5d432aa0ca89488633073ece57"
+   "sourceSha256": "a615ec0d87bf788ce30ff5aafc39bb874b984a49b3a7303080e7ab5d2145ba1e"
   },
   {
    "href": "/docs/getting-started#install",
    "title": "Step 1 — Download and install",
    "text": "Open Download V19 . Choose the architecture that matches your device. When a verified installer is available, its download link opens the matching file. A check availability link asks the service to look up the current release for that platform. Confirm the displayed version and read the platform-specific signing or notarization status. Detached GPG signatures verify release origin, but they do not replace operating-system code signing. Follow your organization's software-installation policy. Follow the desktop installation guide for macOS, Windows, or Linux. If the release is marked unsigned, expect the operating system to warn you; do not bypass that warning where policy forbids unsigned software.",
    "source": "app/docs/getting-started/page.tsx",
-   "sourceSha256": "4a8175a20b9bc7d578167a25abd4b7c0c084fa5d432aa0ca89488633073ece57"
+   "sourceSha256": "a615ec0d87bf788ce30ff5aafc39bb874b984a49b3a7303080e7ab5d2145ba1e"
   },
   {
    "href": "/docs/getting-started#authenticate",
    "title": "Step 2 — Authenticate the desktop",
    "text": "The app opens a short-lived pairing flow in your browser. Sign in with the organization identity your administrator configured, review the request, and approve it. V19 polls the pairing status and receives a scoped desktop session after approval. A failed, expired, or rejected request remains visible and must not be reported as connected.",
    "source": "app/docs/getting-started/page.tsx",
-   "sourceSha256": "4a8175a20b9bc7d578167a25abd4b7c0c084fa5d432aa0ca89488633073ece57"
+   "sourceSha256": "a615ec0d87bf788ce30ff5aafc39bb874b984a49b3a7303080e7ab5d2145ba1e"
   },
   {
    "href": "/docs/getting-started#configure",
    "title": "Step 3 — Configure integrations",
-   "text": "A fresh installation should show useful empty states. Add only the repositories, applications, environments, clients, and connectors required for the deployment workflow you intend to run. Begin with the GitHub App and select only the repositories required for your workflow. AWS ECS delivery additionally requires a configured environment target and OIDC role. Other integrations remain unavailable until their server registration and live validation succeed. Under Import in the web console, paste a Harness pipeline YAML, an Octopus deployment process (Config-as-Code OCL or API JSON), a GitHub Actions workflow, a .gitlab-ci.yml or a declarative Jenkinsfile. V19 previews the environments, approvals and steps it found and creates the environments for you. Your first Harness or Octopus import that deploys somewhere makes production services free for 6 months once service charges apply. See Moving from Harness or Octopus . First check whether desktop enrollment is enabled for that provider and workspace. If the app labels setup blocked, it will not request provider secrets; an administrator must complete the scoped connector-management setup. A successful status must come from a real configured integration response—sample connectors and the website sandbox are never presented as live.",
+   "text": "A fresh installation should show useful empty states. Add only the repositories, applications, environments, clients, and connectors required for the deployment workflow you intend to run. Begin with the GitHub App and select only the repositories required for your workflow. AWS ECS delivery additionally requires a configured environment target and OIDC role. Other integrations remain unavailable until their server registration and live validation succeed. Under Import in the web console, paste a Harness pipeline YAML, an Octopus deployment process (Config-as-Code OCL or API JSON), a GitHub Actions workflow, a .gitlab-ci.yml or a declarative Jenkinsfile. V19 previews the environments, approvals and steps it found and creates the environments for you. An approval carries over to every environment it held in the source, a production environment always gets at least one approval, and anything V19 doesn't import (lifecycles, channels, tenants, variables, retention) is listed under Set up by hand . Your first Harness or Octopus import that deploys somewhere makes production services free for 6 months once service charges apply. See Moving from Harness or Octopus . First check whether desktop enrollment is enabled for that provider and workspace. If the app labels setup blocked, it will not request provider secrets; an administrator must complete the scoped connector-management setup. A successful status must come from a real configured integration response—sample connectors and th",
    "source": "app/docs/getting-started/page.tsx",
-   "sourceSha256": "4a8175a20b9bc7d578167a25abd4b7c0c084fa5d432aa0ca89488633073ece57"
+   "sourceSha256": "a615ec0d87bf788ce30ff5aafc39bb874b984a49b3a7303080e7ab5d2145ba1e"
   },
   {
    "href": "/docs/getting-started#workflow",
    "title": "Step 4 — Complete a deployment workflow",
    "text": "{GOVERNED_JOURNEY.map((stage, index) => ( ))} In desktop builds containing this guide, Documentation provides buttons to open each of these screens. Missing credentials, policy approval or provider validation remain blockers. Capture deployment intake and required operational context. Resolve readiness checks, missing permissions, and dependencies. Generate or select the versioned playbook. Collect required approvals and separation-of-duties decisions. Follow guided execution; unavailable or failed adapters remain explicit. Run validation or schedule deferred validation with an owner. Collect evidence, review audit history, and close only when exit criteria pass. For the released AWS ECS path, approval dispatches the tenant-owned GitHub Actions workflow. Treat any unavailable adapter as a blocker rather than a synthetic success.",
    "source": "app/docs/getting-started/page.tsx",
-   "sourceSha256": "4a8175a20b9bc7d578167a25abd4b7c0c084fa5d432aa0ca89488633073ece57"
+   "sourceSha256": "a615ec0d87bf788ce30ff5aafc39bb874b984a49b3a7303080e7ab5d2145ba1e"
   },
   {
    "href": "/docs/getting-started#example-plan-metadata",
    "title": "Example plan metadata",
    "text": "This illustrative release intake excerpt records an application, environment, source branch, pending pull request approval, and rollback availability. A complete release request also needs its scoped inputs and evidence. Review all required approvals before execution.",
    "source": "app/docs/getting-started/page.tsx",
-   "sourceSha256": "4a8175a20b9bc7d578167a25abd4b7c0c084fa5d432aa0ca89488633073ece57"
+   "sourceSha256": "a615ec0d87bf788ce30ff5aafc39bb874b984a49b3a7303080e7ab5d2145ba1e"
   },
   {
    "href": "/docs/getting-started#next",
    "title": "Next steps",
    "text": "→ Desktop installation details → AWS setup and permissions → Explore the isolated product sandbox",
    "source": "app/docs/getting-started/page.tsx",
-   "sourceSha256": "4a8175a20b9bc7d578167a25abd4b7c0c084fa5d432aa0ca89488633073ece57"
+   "sourceSha256": "a615ec0d87bf788ce30ff5aafc39bb874b984a49b3a7303080e7ab5d2145ba1e"
   },
   {
    "href": "/docs/governance-approvals#who",
@@ -1000,21 +1000,28 @@
    "title": "The recovery sequence",
    "text": "Resolve and record the task definition currently serving the target. Register or select the requested task definition and update the ECS service. Use ECS's own steady-state waiter as the deployment health boundary. On stabilization failure, restore the captured task definition. Wait for the restored service and preserve the workflow result as evidence.",
    "source": "app/docs/rollback/page.tsx",
-   "sourceSha256": "2101dc8c83496ffad9d1d02580b325f49b71cf0d6a634f6922f831cec189322e"
+   "sourceSha256": "28226d40a202abfcaabde6011ee05368c8d7734553f9ca96f5056c4dad1aa053"
   },
   {
    "href": "/docs/rollback#limits",
    "title": "Limits",
    "text": "This path restores the ECS task definition. It does not undo database migrations, external side effects, incompatible data changes, or changes made outside the workflow. Teams must keep application-level recovery steps in their own release procedure.",
    "source": "app/docs/rollback/page.tsx",
-   "sourceSha256": "2101dc8c83496ffad9d1d02580b325f49b71cf0d6a634f6922f831cec189322e"
+   "sourceSha256": "28226d40a202abfcaabde6011ee05368c8d7734553f9ca96f5056c4dad1aa053"
   },
   {
    "href": "/docs/rollback#rollback-last-good",
    "title": "Roll back to the last good version",
    "text": "In the desktop deploy form, after you choose a repository, V19 shows the last good version for that environment: the most recent successful deployment of a different commit than the one now running, or the last success if the latest attempt failed. Choose Prepare rollback to this version to fill the form with its tag or branch. A rollback is an ordinary deployment, so policy, checks, rings, change window and approvals still apply. A tag always points to the same commit. A branch may have moved since, so check readiness first: the form confirms when readiness resolves the same commit, and warns when the branch has moved. If it has, use a tag for that commit instead. After a deployment, Check release health reads your connected tools. When the verdict is Unhealthy and a last good version is recorded, the panel offers Prepare rollback to that commit. It fills the deploy form the same way; nothing is dispatched until you check readiness and deploy, and every gate still applies.",
    "source": "app/docs/rollback/page.tsx",
-   "sourceSha256": "2101dc8c83496ffad9d1d02580b325f49b71cf0d6a634f6922f831cec189322e"
+   "sourceSha256": "28226d40a202abfcaabde6011ee05368c8d7734553f9ca96f5056c4dad1aa053"
+  },
+  {
+   "href": "/docs/rollback#redeploy-exact",
+   "title": "Redeploy an earlier deployment exactly",
+   "text": "When a branch has moved, preparing a rollback by branch would deploy a different commit. For targets that pin what they deploy (service targets and workflow targets), use Roll back to this on an earlier successful deployment of the same repository and environment, under Releases → Workflow execution evidence. V19 redeploys exactly that deployment's commit and, when it had one, the same signed build-once digest. Nothing is rebuilt: an image target pins repository@sha256:… again, and a workflow target receives the old commit and digest inputs. The environment's approval rule still applies: production needs an approval for exactly the commit being restored, from someone other than the person rolling back. The deploy workflow must still exist at the head of the original branch or tag (for image targets it must still match the published template byte for byte), and V19 records which head commit runs it before dispatching. The run is checked against that commit, so if the branch moves in between, the run is recorded as a source mismatch, never a success. Change windows and freezes do not block this redeploy, because it returns to a release that already passed them. Restarts can't be redeployed this way, because a restart never recorded which bytes ran. Each redeploy is written to the audit log with the deployment it restores and the one it replaces, and sends the deployment.rolled_back webhook.",
+   "source": "app/docs/rollback/page.tsx",
+   "sourceSha256": "28226d40a202abfcaabde6011ee05368c8d7734553f9ca96f5056c4dad1aa053"
   },
   {
    "href": "/docs/security-model#authentication",

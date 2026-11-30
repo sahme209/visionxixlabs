@@ -101,7 +101,9 @@ A variable can hold a secret reference instead of a value, for example
 `secret://aws-sm/prod/db#password` (providers: `aws-sm`, `aws-ssm`, `gcp-sm`,
 `azure-kv`, `vault`). V19 returns references unresolved and lists them under
 `secretRefs`; your CI reads each one from your secret manager with its own
-identity, so secrets never pass through V19.
+identity, so secrets never pass through V19. A stored value that looks like a
+credential (for example a connection string with `Password=`) is never served:
+its key is listed under `withheld` instead. Replace it with a secret reference.
 Every SDK exposes `environmentVariables(slug)` / `environment_variables(slug)`
 / `EnvironmentVariables(ctx, slug)`. Required scope: `pipeline:read`.
 Values are plain configuration; secrets stay in scoped credentials.
@@ -410,13 +412,17 @@ airflow.automation_succeeded       airflow.automation_failed
 agent_gateway.request_pending      agent_gateway.request_decided
 agent_gateway.outcome_recorded     audit.integrity_failed
 workspace.access_requested         deployment.blocked          webhook.ping
-deployment.freeze_started          deployment.freeze_ended
+deployment.freeze_started          deployment.freeze_ended     deployment.rolled_back
 ```
 
 `deployment.freeze_started` fires when an owner or admin freezes deployments
 from the cockpit Overview. Payload: `{ reason, environments, scope, endsAt }`.
 `deployment.freeze_ended` fires when a freeze is ended early, with
 `{ reason, environments }`.
+
+`deployment.rolled_back` fires when someone rolls an environment back to an
+earlier successful deployment from the desktop app. Payload:
+`{ environmentId, repositoryFullName, executionId, rolledBackTo, replaced, commitSha, digest }`.
 
 `webhook.ping` is the test delivery an owner or admin sends with **Send test**
 on the Webhooks page. It is sent once, never retried, and carries

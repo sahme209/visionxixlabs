@@ -5,10 +5,10 @@ import { useState } from "react";
 
 type Source = "harness" | "octopus" | "github_actions" | "gitlab_ci" | "jenkins";
 const LABEL: Record<Source, string> = { harness: "Harness", octopus: "Octopus Deploy", github_actions: "GitHub Actions", gitlab_ci: "GitLab CI", jenkins: "Jenkins" };
-interface Env { slug: string; name: string; tier: string; requiresApproval: boolean }
+interface Env { slug: string; name: string; tier: string; requiresApproval: boolean; approvalsRequired?: number }
 interface Step { name: string; sourceType: string; v19: string; environments: string[] }
 interface Plan { source: Source; name: string; environments: Env[]; steps: Step[]; unsupported: string[] }
-interface Applied { plan: Plan; created: string[]; existing: string[]; failed: string[]; approvalsSet: string[]; graceUntil: string | null }
+interface Applied { plan: Plan; created: string[]; existing: string[]; failed: string[]; approvalsSet: string[]; approvalsFailed?: string[]; graceUntil: string | null }
 
 const HELP: Record<Source, string> = {
   jenkins: "Paste a declarative Jenkinsfile. Stages named like \"Deploy to staging\" become V19 environments, and input steps mark approvals. V19 reads the file; it never runs it.",
@@ -71,9 +71,13 @@ export function ImportPanel() {
         <p role="status" className="rounded-lg border border-white/8 p-4 text-xs leading-5 text-zinc-200">
           Imported {applied.plan.name}. Created {applied.created.length}, already existed {applied.existing.length}{applied.failed.length ? `, could not create ${applied.failed.join(", ")}` : ""}.
           {applied.graceUntil ? ` Production services are free until ${applied.graceUntil.slice(0, 10)}.` : ""}
-          {applied.approvalsSet.length > 0 && ` ${applied.approvalsSet.join(", ")} now ${applied.approvalsSet.length === 1 ? "needs" : "need"} 1 approval before a release, as in your source.`}
+          {[1, 2].map((n) => {
+            const slugs = applied.approvalsSet.filter((slug) => (applied.plan.environments.find((e) => e.slug === slug)?.approvalsRequired === 2 ? 2 : 1) === n);
+            return slugs.length > 0 && ` ${slugs.join(", ")} now ${slugs.length === 1 ? "needs" : "need"} ${n === 2 ? "2 approvals from different people" : "1 approval"} before a release.`;
+          })}
+          {(applied.approvalsFailed ?? []).length > 0 && <strong className="text-red-300"> Could not save the approval rule for {applied.approvalsFailed!.join(", ")}; they have no approval yet. Set it under <Link href="/control/governance" className="underline underline-offset-2">Governance</Link> before releasing.</strong>}
           {(() => {
-            const missing = applied.plan.environments.filter((e) => e.requiresApproval && !applied.approvalsSet.includes(e.slug)).map((e) => e.name);
+            const missing = applied.plan.environments.filter((e) => e.requiresApproval && !applied.approvalsSet.includes(e.slug) && !(applied.approvalsFailed ?? []).includes(e.slug)).map((e) => e.name);
             return missing.length > 0 && <> Check the approval rules for {missing.join(", ")} under <Link href="/control/governance" className="underline underline-offset-2">Governance</Link>; existing environments keep their rules.</>;
           })()}
         </p>
@@ -83,7 +87,7 @@ export function ImportPanel() {
           <h2 id="plan-heading" className="text-sm font-medium">{plan.name}</h2>
           <h3 className="mt-4 text-xs uppercase tracking-[0.14em] text-zinc-500">Environments</h3>
           <ul className="mt-2 space-y-1 text-xs text-zinc-300">
-            {plan.environments.map((e) => <li key={e.slug}>{e.name} <span className="text-zinc-500">({e.slug}, {e.tier}){e.requiresApproval ? " · approval required in source" : ""}</span></li>)}
+            {plan.environments.map((e) => <li key={e.slug}>{e.name} <span className="text-zinc-500">({e.slug}, {e.tier}){e.requiresApproval ? ` · ${e.approvalsRequired === 2 ? "2 approvals" : "approval"} required` : ""}</span></li>)}
             {plan.environments.length === 0 && <li className="text-zinc-500">No environments found.</li>}
           </ul>
           <h3 className="mt-4 text-xs uppercase tracking-[0.14em] text-zinc-500">Steps</h3>

@@ -5,6 +5,7 @@ import { prisma } from "@/lib/db";
 import { record as auditRecord } from "@/lib/audit/secureAudit";
 import type { CorrelationId, OrganizationId, UserId } from "@/lib/domain/ids";
 import { buildReleaseEvidencePack } from "@/lib/releaseops/releaseEvidencePack";
+import { approvalsOf } from "@/lib/releaseops/deployApprovals";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -32,7 +33,11 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
       orderBy: { createdAt: "asc" }, take: 500,
       select: { id: true, environmentId: true, sourceRef: true, triggeredByUserId: true, source: true, status: true, conclusion: true, rollbackStatus: true, branchPolicyId: true, pullRequestUrl: true, workflowUrl: true, configDigest: true, createdAt: true, completedAt: true },
     });
-    const envIds = [...new Set(executions.map((e) => e.environmentId))];
+    const approvalRows = await prisma.deployApprovalRequest.findMany({
+      where: { organizationId, repositoryFullName, commitSha: { in: [commitSha, commit] } }, orderBy: { createdAt: "asc" }, take: 500,
+      select: { id: true, environmentId: true, requestedBy: true, reason: true, requiredApprovals: true, approvals: true, status: true, decidedNote: true, createdAt: true, usedAt: true, usedByExecutionId: true },
+    });
+    const envIds = [...new Set([...executions.map((e) => e.environmentId), ...approvalRows.map((a) => a.environmentId)])];
     const [environments, results, events] = await Promise.all([
       envIds.length ? prisma.environment.findMany({ where: { organizationId, id: { in: envIds } }, select: { id: true, name: true, tier: true } }) : Promise.resolve([]),
       prisma.deploymentCheckResult.findMany({ where: { organizationId, releaseRef: { in: [commitSha, commit] } }, orderBy: { reportedAt: "asc" }, take: 1000, select: { checkKey: true, checkVersion: true, stage: true, status: true, environmentSlug: true, runUrl: true, reportedAt: true } }),
@@ -48,6 +53,11 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
         createdAt: e.createdAt.toISOString(), completedAt: e.completedAt ? e.completedAt.toISOString() : null,
       })),
       checkResults: results.map((r) => ({ checkKey: r.checkKey, checkVersion: r.checkVersion, stage: r.stage, status: r.status, environment: r.environmentSlug, runUrl: r.runUrl, reportedAt: r.reportedAt.toISOString() })),
+      approvals: approvalRows.map((a) => ({
+        id: a.id, environment: envById.get(a.environmentId)?.name ?? a.environmentId, requestedBy: a.requestedBy, reason: a.reason,
+        requiredApprovals: a.requiredApprovals, approvals: approvalsOf(a.approvals), status: a.status, decidedNote: a.decidedNote ?? null,
+        createdAt: a.createdAt.toISOString(), usedAt: a.usedAt ? a.usedAt.toISOString() : null, usedByExecutionId: a.usedByExecutionId ?? null,
+      })),
       auditEvents: events.map((e) => ({ kind: e.kind, subjectId: e.subjectId, outcome: e.outcome, summary: e.summary, actorUserId: e.actorUserId, createdAt: e.createdAt.toISOString() })),
     });
     try {

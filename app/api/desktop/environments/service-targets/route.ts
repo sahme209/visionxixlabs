@@ -36,7 +36,8 @@ export async function GET(request: NextRequest): Promise<Response> {
   if (!session) return NextResponse.json({ ok: false, error: "desktop_session_required" }, { status: 401 });
   const env = await ownedEnvironment(String(session.organizationId), request.nextUrl.searchParams.get("environmentId") ?? "");
   if (!env) return NextResponse.json({ ok: false, error: "environment_not_found" }, { status: 404 });
-  const targets = await prisma.serviceDeploymentTarget.findMany({ where: { organizationId: String(session.organizationId), environmentId: env.id }, orderBy: { repositoryFullName: "asc" }, take: 500 });
+  const targets = await prisma.serviceDeploymentTarget.findMany({ where: { organizationId: String(session.organizationId), environmentId: env.id }, orderBy: { repositoryFullName: "asc" }, take: 500 }).catch(() => null);
+  if (!targets) return NextResponse.json({ ok: false, error: "service_targets_unavailable" }, { status: 503 });
   return NextResponse.json({ ok: true, data: { targets } });
 }
 

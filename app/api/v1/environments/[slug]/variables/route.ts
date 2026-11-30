@@ -14,7 +14,7 @@ import { clientIp } from "@/lib/http/clientIp";
 import { NextResponse, type NextRequest } from "next/server";
 import { authenticateApiKey } from "@/lib/security/authenticateApiKey";
 import { prisma } from "@/lib/db";
-import { MAX_VARIABLES_PER_WORKSPACE, resolvedDigest } from "@/lib/releaseops/scopedVariables";
+import { MAX_VARIABLES_PER_WORKSPACE, looksLikeSecretValue, resolvedDigest } from "@/lib/releaseops/scopedVariables";
 import { MAX_VARIABLE_SETS, resolveWithSets } from "@/lib/releaseops/variableSets";
 import { secretReferencesIn } from "@/lib/releaseops/secretReferences";
 
@@ -44,10 +44,13 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ slug
       prisma.variableSet.findMany({ where: { organizationId: auth.organizationId }, take: MAX_VARIABLE_SETS, select: { slug: true, name: true, selector: true } }),
     ]);
     const { resolved, conflicts } = resolveWithSets(stored, { id: environment.id, tags: environment.tags ?? [] }, sets);
+    // Values saved before a detector existed are never served if they now look like a credential.
+    const withheld = resolved.filter((v) => looksLikeSecretValue(v.value)).map((v) => v.key);
     return NextResponse.json({
       ok: true,
       environment: { slug: environment.slug, name: environment.name },
-      variables: Object.fromEntries(resolved.map((v) => [v.key, v.value])),
+      variables: Object.fromEntries(resolved.filter((v) => !withheld.includes(v.key)).map((v) => [v.key, v.value])),
+      ...(withheld.length ? { withheld } : {}),
       sources: Object.fromEntries(resolved.map((v) => [v.key, v.source])),
       digest: resolvedDigest(resolved),
       count: resolved.length,

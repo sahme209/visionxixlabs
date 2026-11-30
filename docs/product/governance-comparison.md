@@ -18,6 +18,7 @@ Running comparison, updated as V19 changes. Started 30 November 2026.
 | Change windows and freezes, including from incident tools | ✅ | ✅ | ✅ | ◐ (custom protection rules) | ◐ | ◐ sync windows | ✅ blackout windows | ◐ |
 | Rings / tenant fan-out gates (ring N waits for ring N-1) | ✅ | ◐ | ✅ tenants | ✗ | ◐ | ◐ ApplicationSets | — | ◐ |
 | Automatic rollback on failed health check | ◐ in V19's ECS image and Lambda / Cloud Run / Azure templates; generic workflows report it | ✅ | ✅ | ✗ | ✅ | ✅ Rollouts analysis | — | ✅ flag kill switch |
+| Roll back to an earlier deployment for **any** pinned target (same commit and signed digest, no rebuild), still two-person approved, run checked against the verified workflow commit | ✅ desktop "Roll back to this" (round 15) | ◐ rollback per pipeline / service | ✅ redeploy previous release | ◐ re-run an old workflow job (no approval binding to the restored bytes) | ✅ | ✅ sync to an earlier revision | — | ✅ |
 | Progressive delivery with metric analysis (canary, blue/green) | ◐ templates for Kubernetes, Lambda, Cloud Run, Azure | ✅ | ◐ | ✗ | ✅ | ✅ | — | ✅ (flags) |
 
 ## Supply chain
@@ -46,8 +47,34 @@ Running comparison, updated as V19 changes. Started 30 November 2026.
 1. ~~Signature and provenance verification inside V19.~~ Done in round 13. A build-once check can require a signer workflow; V19 verifies the bundle (Fulcio chain, Rekor inclusion, exact identity, GitHub Actions issuer, digest in the signed statement) and records a failure otherwise. GitHub leaves verification as a separate step the workflow author must remember.
 2. ~~Signed-commit policy.~~ Done in round 13: a branch-policy requirement checked before every dispatch.
 3. ~~SBOM storage and diff.~~ Done in round 14.
-4. **Generic automatic rollback.** Make rollback a V19 action for every target (redeploy the last good digest), not only inside templates.
+4. ~~**Generic rollback action.**~~ Done in round 15: any earlier successful pinned deployment can be redeployed from the desktop app with the same commit and digest. Still open: triggering it automatically from a failed health signal for targets whose workflow doesn't roll back itself.
 5. **Progressive delivery analysis.** Spinnaker, Argo Rollouts and Harness are ahead on canary analysis. V19 has the signals (Datadog, Prometheus, Sentry and others); the next step is an automatic promote-or-roll-back decision driven by them.
+
+6. **Named approver groups and N-of-M above 2.** Harness has user-group approvals with any minimum count; V19 has 1 or 2 owner/admin approvers. A hospital CAB needs named groups.
+7. **Native Jira / ServiceNow change gate.** Harness and Octopus (Enterprise) gate on a change ticket; V19 flags it as manual setup on import.
+8. **Executable runbooks.** Octopus runbooks run, scoped to environments, with run logs. V19 runbooks are versioned, approved documents that never execute.
+9. **Time-zone-aware, recurring change windows and a freeze calendar.** V19 windows are UTC weekly windows.
+10. **First-class tenants.** Octopus tenants are first class; V19 uses `tenant:` / `ring:` tags and doesn't yet expose the fan-out planner.
+
+## Customer round 15: hospital migrating from Octopus and Harness
+
+A simulated regulated customer (60 services, HIPAA) imported real-shaped Octopus project JSON and Harness pipeline YAML on the local test rig and ran day-2 operations. Fixed in the same round:
+
+| Found | Fix |
+|---|---|
+| An Octopus approval step with no environments (which Octopus runs everywhere) gated nothing | Empty environment lists mean every environment, minus `ExcludedEnvironments`; disabled steps are skipped and listed |
+| A Harness approval stage gated only the next stage; a stage in between cleared it | An approval holds every later deployment stage; counts only rise |
+| `minimumCount: 2` on an approval step inside a deployment stage became 1 | The count is kept (up to V19's 2) |
+| `ProductionEast` / `ProdEU` became tier dev | CamelCase names are split before tier matching |
+| Production imported with no approval when the source had none | Fail closed: imported production always needs at least 1 approval, said plainly in the preview |
+| Lifecycles, channels, tenants, variables (incl. sensitive), retention, pipeline variables and `when` conditions dropped silently | Each is listed under "Set up by hand" |
+| The import result said "1 approval" for 2-approver rules; a failed approval save was swallowed | Correct counts; a failed approval save is shown as "no approval yet" |
+| `Password=` inside a connection string was saved and served to CI | Refused on save; any stored value that looks like a credential is withheld from the variables API (`withheld`) |
+| The release evidence pack had no approvals | Approvals (requester, approvers, notes, the deployment that used it) are in the pack, with a gap when a production deploy used none |
+| Editing a change window silently lifted an active freeze | Refused (`active_freeze_removal_refused`); end a freeze from the freeze controls. The audit event records before and after |
+| Target lists returned an empty 500 on a storage error | 503 with a named error |
+
+Where Octopus or Harness stay ahead after this round: items 6–10 above.
 
 ## Evidence from the hardened reference pipeline
 

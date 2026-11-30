@@ -12,7 +12,7 @@ import { Prisma } from "@/lib/prismaClient";
 import { resolveRequestDesktopSession } from "@/lib/desktop/resolveRequestDesktopSession";
 import { prisma } from "@/lib/db";
 import { appendAuditEvent, type AuditEventRepo } from "@/lib/releaseops/auditEventResponder";
-import { canonicalJson, parseChangeWindowRule, type ChangeWindowRule } from "@/lib/releaseops/environmentChangeWindow";
+import { activeFreezesRemoved, canonicalJson, parseChangeWindowRule, type ChangeWindowRule } from "@/lib/releaseops/environmentChangeWindow";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -35,8 +35,10 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
   if (parsed.kind === "unreadable") return NextResponse.json({ ok: false, error: "change_window_invalid", detail: parsed.error }, { status: 422 });
   const next: ChangeWindowRule | null = parsed.kind === "rule" ? parsed.rule : null;
   const organizationId = String(session.organizationId);
-  let outcome: "updated" | "not_found" | "changed";
+  let outcome: "updated" | "not_found" | "changed" | "freeze_active";
   let name = "";
+  let before: unknown = null;
+  let lifted: Array<{ reason: string }> = [];
   try {
     outcome = await withUnenrolledConfigurationMutation(prisma, { organizationId, userId: String(session.userId), sessionId: String(session.id) }, request.signal, async () => {
       const current = await resolveRequestDesktopSession(request, { requiredScope: "pipeline:read", allowApiKey: false, requiredCapability: "policy:manage", recordHeartbeat: false, route: "configuration mutation current authority" });
@@ -47,6 +49,9 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
       if (!env) return "not_found" as const;
       name = env.name;
       if (canonicalJson(env.changeWindowRuleJson) !== canonicalJson(expectedRule)) return "changed" as const;
+      before = env.changeWindowRuleJson;
+      lifted = activeFreezesRemoved(env.changeWindowRuleJson, next, new Date());
+      if (lifted.length) return "freeze_active" as const;
       const r = await tx.environment.updateMany({ where: { id, organizationId, updatedAt: env.updatedAt }, data: { changeWindowRuleJson: next ?? Prisma.DbNull } });
       return r.count === 1 ? "updated" as const : "changed" as const;
     });
@@ -55,9 +60,10 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
   }
   if (outcome === "not_found") return NextResponse.json({ ok: false, error: "environment_not_found" }, { status: 404 });
   if (outcome === "changed") return NextResponse.json({ ok: false, error: "change_window_changed" }, { status: 409 });
+  if (outcome === "freeze_active") return NextResponse.json({ ok: false, error: "active_freeze_removal_refused", message: `Keep the freeze in force (${lifted.map((f) => f.reason).join("; ")}) or end it from the freeze controls, which records who ended it and why.` }, { status: 409 });
   const summary = next ? `${next.utcWindows.length} window(s) on ${next.weekdays.join(", ")}, ${next.freezes.length} freeze(s)` : "none";
   try {
-    await appendAuditEvent(prisma as unknown as AuditEventRepo, { organizationId, kind: "environment.update", subjectKind: "environment", subjectId: id, summary: `Set change window on environment ${name}: ${summary}`, actorUserId: String(session.userId) });
+    await appendAuditEvent(prisma as unknown as AuditEventRepo, { organizationId, kind: "environment.update", subjectKind: "environment", subjectId: id, summary: `Set change window on environment ${name}: ${summary}`, actorUserId: String(session.userId), detailJson: { before: before ?? null, after: next } });
   } catch { /* best-effort */ }
   return NextResponse.json({ ok: true, data: { id, changeWindowRule: next } });
 }

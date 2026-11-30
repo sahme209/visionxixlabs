@@ -1,8 +1,8 @@
 /**
  * Release evidence pack (parity item: exportable release evidence). For ONE repository commit, gathers
  * what V19 recorded: every deployment of that commit (environment, who, when, policy, configuration
- * fingerprint, outcome), every deployment check result CI reported for it, and audit events on those
- * deployments. The builder is pure and deterministic (sorted keys and arrays) so the SHA-256 digest of
+ * fingerprint, outcome), every deployment check result CI reported for it, every deploy approval
+ * request for it (requester, approvers, which deployment used it) and audit events on those deployments. The builder is pure and deterministic (sorted keys and arrays) so the SHA-256 digest of
  * the same records is always the same; an auditor can recompute it from the JSON. Configuration values
  * are NOT included, only their fingerprint. Absent evidence is listed as a gap, never invented.
  */
@@ -16,18 +16,25 @@ export interface PackDeployment {
   pullRequestUrl: string | null; workflowUrl: string | null; configDigest: string | null; createdAt: string; completedAt: string | null;
 }
 export interface PackCheckResult { checkKey: string; checkVersion: number; stage: string; status: string; environment: string | null; runUrl: string | null; reportedAt: string }
+/** A deploy approval request for this commit: who asked, who approved, and which deployment used it. */
+export interface PackApproval {
+  id: string; environment: string; requestedBy: string; reason: string; requiredApprovals: number;
+  approvals: Array<{ userId: string; at: string }>; status: string; decidedNote: string | null;
+  createdAt: string; usedAt: string | null; usedByExecutionId: string | null;
+}
 export interface PackAuditEvent { kind: string; subjectId: string; outcome: string; summary: string; actorUserId: string | null; createdAt: string }
 export interface ReleaseEvidencePackInput {
   organizationId: string; repositoryFullName: string; commitSha: string; generatedAt: string;
   deployments: PackDeployment[]; checkResults: PackCheckResult[]; auditEvents: PackAuditEvent[];
+  approvals?: PackApproval[];
 }
 export interface ReleaseEvidencePack {
   format: typeof EVIDENCE_PACK_FORMAT;
   subject: { organizationId: string; repositoryFullName: string; commitSha: string };
   generatedAt: string;
-  summary: { deployments: number; successfulDeployments: number; environmentsReached: string[]; checksPassed: number; checksFailed: number; auditEvents: number };
+  summary: { deployments: number; successfulDeployments: number; environmentsReached: string[]; checksPassed: number; checksFailed: number; auditEvents: number; approvals: number };
   gaps: string[];
-  deployments: PackDeployment[]; checkResults: PackCheckResult[]; auditEvents: PackAuditEvent[];
+  deployments: PackDeployment[]; checkResults: PackCheckResult[]; auditEvents: PackAuditEvent[]; approvals: PackApproval[];
 }
 
 export function canonicalize(value: unknown): string {
@@ -43,6 +50,7 @@ export function buildReleaseEvidencePack(input: ReleaseEvidencePackInput): { pac
   const deployments = [...input.deployments].sort(by((d) => `${d.createdAt}\u0000${d.id}`));
   const checkResults = [...input.checkResults].sort(by((c) => `${c.reportedAt}\u0000${c.checkKey}\u0000${c.stage}`));
   const auditEvents = [...input.auditEvents].sort(by((e) => `${e.createdAt}\u0000${e.subjectId}\u0000${e.kind}`));
+  const approvals = [...(input.approvals ?? [])].map((a) => ({ ...a, approvals: [...a.approvals].sort(by((x) => `${x.at}\u0000${x.userId}`)) })).sort(by((a) => `${a.createdAt}\u0000${a.id}`));
   const successful = deployments.filter((d) => d.status === "completed" && d.conclusion === "success");
   const gaps: string[] = [];
   if (deployments.length === 0) gaps.push("No deployment of this commit is recorded in V19.");
@@ -50,6 +58,8 @@ export function buildReleaseEvidencePack(input: ReleaseEvidencePackInput): { pac
   if (deployments.some((d) => !d.configDigest)) gaps.push("Some deployments have no recorded configuration fingerprint (dispatched before fingerprints were recorded).");
   if (deployments.some((d) => d.status !== "completed")) gaps.push("Some deployments have no confirmed final outcome yet.");
   if (deployments.some((d) => d.environmentTier === "prod") && !deployments.some((d) => d.environmentTier === "prod" && (d.branchPolicyId || d.pullRequestUrl))) gaps.push("No production deployment records a branch policy or reviewed pull request.");
+  const used = new Set(approvals.map((a) => a.usedByExecutionId).filter(Boolean));
+  if (deployments.some((d) => d.environmentTier === "prod" && !used.has(d.id))) gaps.push("Some production deployments used no recorded deploy approval (the environment may not require one, or it was an emergency bypass).");
   const pack: ReleaseEvidencePack = {
     format: EVIDENCE_PACK_FORMAT,
     subject: { organizationId: input.organizationId, repositoryFullName: input.repositoryFullName, commitSha: input.commitSha.toLowerCase() },
@@ -61,8 +71,9 @@ export function buildReleaseEvidencePack(input: ReleaseEvidencePackInput): { pac
       checksPassed: checkResults.filter((c) => c.status === "passed").length,
       checksFailed: checkResults.filter((c) => c.status !== "passed").length,
       auditEvents: auditEvents.length,
+      approvals: approvals.length,
     },
-    gaps, deployments, checkResults, auditEvents,
+    gaps, deployments, checkResults, auditEvents, approvals,
   };
   // The digest covers the evidence, not the generation time, so re-exporting the same records matches.
   const digest = createHash("sha256").update(canonicalize({ ...pack, generatedAt: null })).digest("hex");

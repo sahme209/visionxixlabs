@@ -12,6 +12,8 @@ export interface ApplyImportResult {
   failed: string[];
   /** Newly created environments that got a 1-approval rule because the source required approval. */
   approvalsSet: string[];
+  /** Created environments whose approval rule could not be saved: they have NO approval yet. */
+  approvalsFailed: string[];
   /** Production services are not charged before this date because of an import. */
   graceUntil: string | null;
 }
@@ -31,7 +33,7 @@ export async function readFirstImportAt(organizationId: string): Promise<Date | 
  */
 export async function applyImport(input: { organizationId: string; actorId: string; source: ImportSource; text: string }): Promise<ApplyImportResult> {
   const plan = planImport(input.source, input.text);
-  const created: string[] = [], existing: string[] = [], failed: string[] = [], approvalsSet: string[] = [];
+  const created: string[] = [], existing: string[] = [], failed: string[] = [], approvalsSet: string[] = [], approvalsFailed: string[] = [];
   for (const [i, env] of plan.environments.entries()) {
     const res = await buildEnvironmentCreateResponse(prisma as unknown as EnvironmentCreateRepo, {
       organizationId: input.organizationId, slug: env.slug, name: env.name, tier: env.tier, displayOrder: i,
@@ -44,7 +46,7 @@ export async function applyImport(input: { organizationId: string; actorId: stri
       try {
         await setEnvironmentApprovals(prisma, { organizationId: input.organizationId, environmentId: res.body.data.id, level: env.approvalsRequired === 2 ? 2 : 1, actorId: input.actorId });
         approvalsSet.push(env.slug);
-      } catch { /* the environment exists; the approval can be added under Governance */ }
+      } catch { approvalsFailed.push(env.slug); /* reported, never silent: the environment has no approval yet */ }
     }
   }
   await prisma.platformImport.create({
@@ -54,5 +56,5 @@ export async function applyImport(input: { organizationId: string; actorId: stri
     },
   });
   const graceUntil = importGraceUntil(await readFirstImportAt(input.organizationId));
-  return { plan, created, existing, failed, approvalsSet, graceUntil: graceUntil?.toISOString() ?? null };
+  return { plan, created, existing, failed, approvalsSet, approvalsFailed, graceUntil: graceUntil?.toISOString() ?? null };
 }

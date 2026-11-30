@@ -48,4 +48,18 @@ describe("PUT /api/desktop/environments/{id}/change-window", () => {
     expect((await call({ rule: null, expectedRule: null })).status).toBe(401);
     expect(m.audit).not.toHaveBeenCalled();
   });
+  it("never lets a change-window edit quietly lift a freeze that is in force", async () => {
+    const now = Date.now();
+    const active = { startUtc: new Date(now - 3600_000).toISOString(), endUtc: new Date(now + 86_400_000).toISOString(), reason: "Epic upgrade weekend" };
+    const withFreeze = { ...stored, freezes: [active] };
+    m.findFirst.mockResolvedValue({ id: "env_1", name: "Prod", changeWindowRuleJson: withFreeze, updatedAt });
+    const refused = await call({ rule: { weekdays: ["Tue", "Thu"], utcWindows: [{ start: "07:00", end: "11:00" }] }, expectedRule: withFreeze });
+    expect(refused.status).toBe(409);
+    expect(await refused.json()).toMatchObject({ error: "active_freeze_removal_refused", message: expect.stringContaining("Epic upgrade weekend") });
+    expect(m.updateMany).not.toHaveBeenCalled();
+    // Keeping the freeze while changing the window is fine, and the audit records before and after.
+    const kept = await call({ rule: { weekdays: ["Tue", "Thu"], utcWindows: [{ start: "07:00", end: "11:00" }], freezes: [active] }, expectedRule: withFreeze });
+    expect(kept.status).toBe(200);
+    expect(m.audit).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ detailJson: expect.objectContaining({ before: withFreeze }) }));
+  });
 });

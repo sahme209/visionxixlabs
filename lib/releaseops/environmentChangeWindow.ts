@@ -67,6 +67,19 @@ function occurrences(rule: ChangeWindowRule, from: number, days: number): Array<
   return out.sort((a, b) => a.start - b.start);
 }
 
+/**
+ * Freezes in force at `now` in the stored rule that the new rule no longer contains (same start and
+ * end, any reason). Editing a change window must never quietly lift a freeze someone else set: a freeze
+ * is ended on purpose, through the freeze controls, with a reason and an audit record.
+ */
+export function activeFreezesRemoved(before: unknown, after: ChangeWindowRule | null, now: Date): Array<{ startUtc: string; endUtc: string; reason: string }> {
+  const parsed = parseChangeWindowRule(before);
+  if (parsed.kind !== "rule") return [];
+  const t = now.getTime();
+  const kept = new Set((after?.freezes ?? []).map((f) => `${Date.parse(f.startUtc)}|${Date.parse(f.endUtc)}`));
+  return parsed.rule.freezes.filter((f) => Date.parse(f.startUtc) <= t && t < Date.parse(f.endUtc) && !kept.has(`${Date.parse(f.startUtc)}|${Date.parse(f.endUtc)}`));
+}
+
 function freezeAt(rule: ChangeWindowRule, t: number) {
   return rule.freezes.find((f) => Date.parse(f.startUtc) <= t && t < Date.parse(f.endUtc));
 }

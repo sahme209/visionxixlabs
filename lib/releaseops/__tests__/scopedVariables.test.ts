@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { compareResolved, partialKeys, resolveVariables, resolvedDigest, scopeKeyFor, validateVariable } from "../scopedVariables";
+import { compareResolved, looksLikeSecretValue, partialKeys, resolveVariables, resolvedDigest, scopeKeyFor, validateVariable } from "../scopedVariables";
 
 const ok = (key: string, value = "x", scopeKey = "workspace") => validateVariable({ key, value, scopeKey });
 describe("scoped variables", () => {
@@ -49,5 +49,21 @@ describe("scoped variables", () => {
   it("compares two environments' resolved configuration", () => {
     const r = (o: Record<string, string>) => Object.entries(o).map(([key, value]) => ({ key, value, source: "workspace" as const }));
     expect(compareResolved(r({ A: "1", B: "2", C: "3" }), r({ B: "2", C: "4", D: "5" }))).toEqual({ onlyInFrom: ["A"], onlyInTo: ["D"], changed: [{ key: "C", from: "3", to: "4" }], same: 1 });
+  });
+});
+
+describe("customer round 15: passwords inside values", () => {
+  it.each([
+    "Server=prod-sql;User Id=ehr;Password=Sup3rS3cret!",
+    "Host=db;Pwd=hunter2",
+    "client_secret: abc123",
+    "https://x.example/?api_key=abcdef",
+    '{"password":"x1"}',
+  ])("refuses %s", (value) => {
+    expect(looksLikeSecretValue(value)).toBe(true);
+    expect(validateVariable({ key: "DB_CONNECTION", value, scopeKey: "workspace" })).toContain("looks_like_secret_value");
+  });
+  it.each(["Server=prod-sql;Database=ehr;Integrated Security=true", "password-reset-url=https://x", "Password=;", "PASS_THRESHOLD=3", "true"])("allows %s", (value) => {
+    expect(looksLikeSecretValue(value)).toBe(false);
   });
 });

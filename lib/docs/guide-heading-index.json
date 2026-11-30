@@ -27,7 +27,7 @@
     {
       "href": "/docs/getting-started",
       "source": "app/docs/getting-started/page.tsx",
-      "sourceSha256": "4a8175a20b9bc7d578167a25abd4b7c0c084fa5d432aa0ca89488633073ece57",
+      "sourceSha256": "a615ec0d87bf788ce30ff5aafc39bb874b984a49b3a7303080e7ab5d2145ba1e",
       "fields": [
         "Getting started with V19 Agent.",
         "Download the desktop application, verify the installer, complete browser-assisted desktop authentication, and configure only the integrations your workflow needs.",
@@ -162,7 +162,7 @@
     {
       "href": "/docs/rollback",
       "source": "app/docs/rollback/page.tsx",
-      "sourceSha256": "2101dc8c83496ffad9d1d02580b325f49b71cf0d6a634f6922f831cec189322e",
+      "sourceSha256": "28226d40a202abfcaabde6011ee05368c8d7734553f9ca96f5056c4dad1aa053",
       "fields": [
         "Rollback is specific to the execution path.",
         "The released automatic rollback applies to the AWS ECS workflow. V19 does not claim a universal rollback engine for every provider or resource type.",
@@ -170,6 +170,7 @@
         "The recovery sequence",
         "Limits",
         "Roll back to the last good version",
+        "Redeploy an earlier deployment exactly",
         "Trust questions"
       ]
     },

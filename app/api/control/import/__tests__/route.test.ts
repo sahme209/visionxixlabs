@@ -17,7 +17,7 @@ it("previews without creating anything", async () => {
   const { POST } = await import("../route");
   const res = await POST(post({ source: "harness", text: HARNESS }));
   expect(res.status).toBe(200);
-  expect((await res.json()).data.plan.environments).toEqual([{ slug: "prod", name: "prod", tier: "prod", requiresApproval: false }]);
+  expect((await res.json()).data.plan.environments).toEqual([{ slug: "prod", name: "prod", tier: "prod", requiresApproval: true }]);
   expect(m.apply).not.toHaveBeenCalled();
 });
 

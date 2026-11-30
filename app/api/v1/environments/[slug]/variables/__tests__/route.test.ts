@@ -35,6 +35,14 @@ describe("GET /api/v1/environments/{slug}/variables", () => {
     expect(body.variables).toEqual({ DB_URL: "secret://aws-sm/prod/db#url" });
     expect(body.secretRefs).toEqual({ DB_URL: { provider: "aws-sm", path: "prod/db", field: "url" } });
   });
+  it("never serves a stored value that looks like a credential", async () => {
+    m.envFindFirst.mockResolvedValue({ id: "e_prod", slug: "prod", name: "Production" });
+    m.varFindMany.mockResolvedValue([{ key: "DB_CONNECTION", value: "Server=sql;User Id=ehr;Password=Sup3r!", scopeKey: "workspace" }, { key: "REGION", value: "eu", scopeKey: "workspace" }]);
+    const body = await (await call("prod")).json();
+    expect(body.variables).toEqual({ REGION: "eu" });
+    expect(body.withheld).toEqual(["DB_CONNECTION"]);
+    expect(JSON.stringify(body)).not.toContain("Sup3r!");
+  });
   it("refuses malformed slugs, reports unknown environments and hides storage errors", async () => {
     expect((await call("../x")).status).toBe(400);
     m.envFindFirst.mockResolvedValueOnce(null);

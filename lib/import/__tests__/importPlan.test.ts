@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { importGraceUntil, planFromHarnessPipeline, planFromOctopusProcess, planQualifiesForGrace, slugFor, tierForName } from "../importPlan";
+import { importGraceUntil, planFromHarnessPipeline, planFromOctopusProcess, planImport, planQualifiesForGrace, slugFor, tierForName } from "../importPlan";
 
 const HARNESS = `
 pipeline:
@@ -116,7 +116,8 @@ describe("Octopus deployment process import", () => {
     expect(plan.steps.map((s) => [s.name, s.v19, s.environments])).toEqual([
       ["Deploy to k8s", "kubernetes", ["staging", "production"]],
       ["Approve prod", "approval", ["production"]],
-      ["Email team", "manual", []],
+      // Octopus runs a step with no environments in every environment.
+      ["Email team", "manual", ["environments-3", "staging", "production"]],
     ]);
     expect(plan.unsupported).toEqual(["Email team (Octopus.Email)"]);
   });
@@ -174,5 +175,70 @@ describe("Harness approvals before a parallel group", () => {
     const plan = planFromHarnessPipeline(yaml);
     expect(plan.environments.map((e) => [e.slug, e.requiresApproval, e.approvalsRequired])).toEqual([["production", true, 2], ["prod-eu", true, 2]]);
     expect(plan.unsupported.some((u) => u.includes("can't approve"))).toBe(true);
+  });
+});
+
+describe("customer round 15: imports fail closed", () => {
+  it("treats an Octopus step with no environments as every environment, so an unscoped approval gates production", () => {
+    const plan = planImport("octopus", JSON.stringify({
+      ProjectName: "EHR", Environments: [{ Id: "e1", Name: "Staging" }, { Id: "e2", Name: "Production" }],
+      Steps: [
+        { Name: "Deploy", Actions: [{ Name: "Deploy", ActionType: "Octopus.KubernetesDeployRawYaml", Environments: ["e1", "e2"] }] },
+        { Name: "CAB", Actions: [{ Name: "CAB sign-off", ActionType: "Octopus.Manual", Environments: [] }] },
+      ],
+    }));
+    expect(plan.environments.find((e) => e.slug === "production")?.requiresApproval).toBe(true);
+    expect(plan.environments.find((e) => e.slug === "staging")?.requiresApproval).toBe(true);
+    expect(plan.unsupported.some((u) => /production with no approval/.test(u))).toBe(false);
+  });
+  it("honours ExcludedEnvironments, skips disabled steps and lists every Octopus setting it can't import", () => {
+    const plan = planFromOctopusProcess(JSON.stringify({
+      Environments: [{ Id: "e1", Name: "Staging" }, { Id: "e2", Name: "Production" }],
+      Lifecycle: { Phases: [{ Name: "Test", OptionalDeploymentTargets: ["e1"], MinimumEnvironmentsBeforePromotion: 1 }, { Name: "Prod", OptionalDeploymentTargets: ["e2"] }], ReleaseRetentionPolicy: { QuantityToKeep: 2555, Unit: "Days" } },
+      Channels: [{ Name: "Hotfix" }], Tenants: [{ Name: "St Marys" }],
+      VariableSet: { Variables: [{ Name: "Db", IsSensitive: true }, { Name: "Url" }] },
+      Steps: [
+        { Name: "Smoke", Actions: [{ Name: "Smoke", ActionType: "Octopus.Script", Environments: [], ExcludedEnvironments: ["e1"] }] },
+        { Name: "Old", Actions: [{ Name: "Old smoke", ActionType: "Octopus.Script", Environments: [], IsDisabled: true }] },
+      ],
+    }));
+    expect(plan.steps.map((s) => [s.name, s.environments])).toEqual([["Smoke", ["production"]]]);
+    const text = plan.unsupported.join("\n");
+    for (const expected of [/Old smoke: disabled/, /Lifecycle phase order \(Test → Prod\)/, /minimum environments before promotion/, /Channels \(1\)/, /Tenants \(1\)/, /Variables \(2, 1 sensitive\)/, /keep 2555 Days/]) expect(text).toMatch(expected);
+  });
+  it("keeps a Harness approval stage gating every later stage, not only the next one", () => {
+    const plan = planFromHarnessPipeline(`pipeline:
+  name: EHR
+  stages:
+    - stage: { name: Deploy QA, type: Deployment, spec: { environment: { environmentRef: qa }, execution: { steps: [ { step: { name: k, type: K8sRollingDeploy } } ] } } }
+    - stage: { name: CAB, type: Approval, spec: { execution: { steps: [ { step: { name: cab, type: HarnessApproval, spec: { approvers: { minimumCount: 2 } } } } ] } } }
+    - stage: { name: Notify, type: Custom, spec: {} }
+    - stage: { name: Deploy US, type: Deployment, spec: { environment: { environmentRef: prod_us }, execution: { steps: [ { step: { name: k, type: K8sRollingDeploy } } ] } } }
+    - stage: { name: Deploy EU, type: Deployment, spec: { environment: { environmentRef: prod_eu }, execution: { steps: [ { step: { name: k, type: K8sRollingDeploy } } ] } } }
+`);
+    const env = (slug: string) => plan.environments.find((e) => e.slug === slug);
+    expect(env("qa")?.requiresApproval).toBe(false);
+    expect(env("prod-us")).toMatchObject({ requiresApproval: true, approvalsRequired: 2 });
+    expect(env("prod-eu")).toMatchObject({ requiresApproval: true, approvalsRequired: 2 });
+  });
+  it("keeps the approver count of an approval step inside a deployment stage", () => {
+    const plan = planFromHarnessPipeline(`pipeline:
+  name: Lab
+  variables: [ { name: region, type: String } ]
+  stages:
+    - stage: { name: Lab, type: Deployment, when: { pipelineStatus: Success }, spec: { environment: { environmentRef: prod_lab }, execution: { steps: [ { step: { name: approve, type: HarnessApproval, spec: { approvers: { minimumCount: 2 } } } }, { step: { name: k, type: K8sRollingDeploy } } ] } } }
+`);
+    expect(plan.environments[0]).toMatchObject({ slug: "prod-lab", requiresApproval: true, approvalsRequired: 2 });
+    expect(plan.unsupported.join("\n")).toMatch(/Pipeline variables \(1\)/);
+    expect(plan.unsupported.join("\n")).toMatch(/stage "when" condition/);
+  });
+  it("recognizes CamelCase production names and requires an approval on production the source left open", () => {
+    expect(tierForName("ProductionEast")).toBe("prod");
+    expect(tierForName("ProdEU")).toBe("prod");
+    expect(tierForName("PreProdEU")).toBe("preprod");
+    expect(tierForName("Development")).toBe("dev");
+    const plan = planImport("octopus", JSON.stringify({ Environments: [{ Id: "e1", Name: "ProdEU" }], Steps: [{ Name: "D", Actions: [{ Name: "D", ActionType: "Octopus.Script", Environments: ["e1"] }] }] }));
+    expect(plan.environments[0]).toMatchObject({ tier: "prod", requiresApproval: true });
+    expect(plan.unsupported.join("\n")).toMatch(/ProdEU: production with no approval found in the source/);
   });
 });
