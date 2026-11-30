@@ -21,12 +21,25 @@ const stepSchema = z.object({
   detail: z.string().max(2000),
   approval: z.enum(STEP_APPROVALS),
 }).strict();
+/**
+ * Optional: make the runbook executable. A run, once approved as its steps require, starts this
+ * GitHub Actions workflow with inputs { runbook, environment, v19_runbook_run, reason } and V19 follows
+ * the run. The workflow does the work with the customer's own credentials; V19 never runs commands.
+ */
+export const executionSchema = z.object({
+  repository: z.string().regex(/^[A-Za-z0-9_.-]{1,100}\/[A-Za-z0-9_.-]{1,100}$/, "use owner/name"),
+  workflowFile: z.string().regex(/^[A-Za-z0-9_.-]{1,100}\.ya?ml$/, "a file name in .github/workflows, such as failover.yml"),
+  ref: z.string().regex(/^[A-Za-z0-9._/-]{1,100}$/).refine((r) => !r.includes(".."), "invalid branch").default("main"),
+  environments: z.array(z.string().regex(/^[a-z0-9][a-z0-9-]{0,62}$/)).min(1).max(50),
+}).strict();
+export type RunbookExecution = z.infer<typeof executionSchema>;
 export const runbookSchema = z.object({
   key: z.string().regex(/^[a-z0-9][a-z0-9-]{0,62}$/, "use lowercase letters, digits and dashes"),
   title: z.string().trim().min(1).max(120),
   trigger: z.enum(RUNBOOK_TRIGGERS),
   steps: z.array(stepSchema).min(1).max(30),
   enabled: z.boolean(),
+  execution: executionSchema.optional(),
 }).strict();
 export type RunbookSpec = z.infer<typeof runbookSchema>;
 
@@ -44,12 +57,18 @@ export function approvalSummary(r: Pick<RunbookSpec, "steps">): { gated: number;
   return { gated, strongest };
 }
 
+/** People who must approve a run: the strongest step approval (two admins → 2, one admin → 1). */
+export function runApprovalsRequired(r: Pick<RunbookSpec, "steps">): number {
+  const s = approvalSummary(r).strongest;
+  return s === "two_admins" ? 2 : s === "one_admin" ? 1 : 0;
+}
+
 export const RUNBOOKS_DOCUMENT_KIND = "v19.runbooks";
 const documentSchema = z.object({ kind: z.literal(RUNBOOKS_DOCUMENT_KIND), version: z.literal(1), runbooks: z.array(z.unknown()).max(MAX_RUNBOOKS) }).strict();
 
 /** Canonical file for Git: sorted by key, stable field order. */
 export function exportRunbooks(runbooks: readonly RunbookSpec[]): string {
-  const sorted = [...runbooks].sort((a, b) => a.key.localeCompare(b.key)).map((r) => ({ key: r.key, title: r.title, trigger: r.trigger, enabled: r.enabled, steps: r.steps.map((s) => ({ title: s.title, detail: s.detail, approval: s.approval })) }));
+  const sorted = [...runbooks].sort((a, b) => a.key.localeCompare(b.key)).map((r) => ({ key: r.key, title: r.title, trigger: r.trigger, enabled: r.enabled, steps: r.steps.map((s) => ({ title: s.title, detail: s.detail, approval: s.approval })), ...(r.execution ? { execution: { repository: r.execution.repository, workflowFile: r.execution.workflowFile, ref: r.execution.ref, environments: [...r.execution.environments].sort() } } : {}) }));
   return JSON.stringify({ kind: RUNBOOKS_DOCUMENT_KIND, version: 1, runbooks: sorted }, null, 2) + "\n";
 }
 
@@ -84,10 +103,27 @@ export function diffRunbooks(current: readonly RunbookSpec[], proposed: readonly
     if (exportRunbooks([before]) === exportRunbooks([r])) { diff.unchanged += 1; continue; }
     diff.changed.push(r.key);
     if (rank[approvalSummary(r).strongest] < rank[approvalSummary(before).strongest] || approvalSummary(r).gated < approvalSummary(before).gated) diff.loosening.push(`${r.key}: fewer or weaker approvals`);
+    if (executionWidens(before.execution, r.execution)) diff.loosening.push(`${r.key}: runs a different workflow, or in more environments`);
   }
   for (const r of current) if (!next.has(r.key) && r.enabled) diff.disabled.push(r.key);
   diff.added.sort(); diff.changed.sort(); diff.disabled.sort();
   return diff;
+}
+
+/** True when a change lets the runbook run something new: a new or different workflow, or more environments. */
+export function executionWidens(before: RunbookExecution | undefined, after: RunbookExecution | undefined): boolean {
+  if (!after) return false;
+  if (!before) return true;
+  if (before.repository.toLowerCase() !== after.repository.toLowerCase() || before.workflowFile !== after.workflowFile || before.ref !== after.ref) return true;
+  return after.environments.some((e) => !before.environments.includes(e));
+}
+
+/** A stored row (columns) as a runbook spec, including its execution when configured. */
+export function runbookFromRow(row: { key: string; title: string; trigger: string; steps: unknown; enabled: boolean; repositoryFullName?: string | null; workflowFile?: string | null; executionRef?: string | null; environmentSlugs?: string[] | null }): unknown {
+  return {
+    key: row.key, title: row.title, trigger: row.trigger, steps: row.steps, enabled: row.enabled,
+    ...(row.repositoryFullName && row.workflowFile ? { execution: { repository: row.repositoryFullName, workflowFile: row.workflowFile, ref: row.executionRef ?? "main", environments: row.environmentSlugs ?? [] } } : {}),
+  };
 }
 
 /** Starting points a workspace can copy. */

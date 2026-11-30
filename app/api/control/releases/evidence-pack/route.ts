@@ -31,12 +31,14 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
     const executions = await prisma.deploymentExecution.findMany({
       where: { organizationId, repositoryFullName, sourceCommitSha: { in: [commitSha, commit] } },
       orderBy: { createdAt: "asc" }, take: 500,
-      select: { id: true, environmentId: true, sourceRef: true, triggeredByUserId: true, source: true, status: true, conclusion: true, rollbackStatus: true, branchPolicyId: true, pullRequestUrl: true, workflowUrl: true, configDigest: true, createdAt: true, completedAt: true },
+      select: { id: true, environmentId: true, sourceRef: true, triggeredByUserId: true, source: true, status: true, conclusion: true, rollbackStatus: true, branchPolicyId: true, pullRequestUrl: true, workflowUrl: true, configDigest: true, createdAt: true, completedAt: true, changeTicket: true },
     });
     const approvalRows = await prisma.deployApprovalRequest.findMany({
       where: { organizationId, repositoryFullName, commitSha: { in: [commitSha, commit] } }, orderBy: { createdAt: "asc" }, take: 500,
       select: { id: true, environmentId: true, requestedBy: true, reason: true, requiredApprovals: true, approvals: true, status: true, decidedNote: true, createdAt: true, usedAt: true, usedByExecutionId: true },
     });
+    const ticketKeys = [...new Set(executions.map((e) => e.changeTicket).filter((t): t is string => !!t))];
+    const ticketRows = ticketKeys.length ? await prisma.changeTicketRecord.findMany({ where: { organizationId, ticketKey: { in: ticketKeys } }, orderBy: { createdAt: "asc" }, take: 500, select: { provider: true, ticketKey: true, state: true, environmentSlug: true, commitSha: true, approvedBy: true, ticketUrl: true, windowStart: true, windowEnd: true, createdAt: true } }) : [];
     const envIds = [...new Set([...executions.map((e) => e.environmentId), ...approvalRows.map((a) => a.environmentId)])];
     const [environments, results, events] = await Promise.all([
       envIds.length ? prisma.environment.findMany({ where: { organizationId, id: { in: envIds } }, select: { id: true, name: true, tier: true } }) : Promise.resolve([]),
@@ -49,10 +51,11 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
       deployments: executions.map((e) => ({
         id: e.id, environment: envById.get(e.environmentId)?.name ?? e.environmentId, environmentTier: envById.get(e.environmentId)?.tier ?? null,
         sourceRef: e.sourceRef, triggeredByUserId: e.triggeredByUserId, source: e.source, status: e.status, conclusion: e.conclusion, rollbackStatus: e.rollbackStatus,
-        branchPolicyId: e.branchPolicyId, pullRequestUrl: e.pullRequestUrl, workflowUrl: e.workflowUrl, configDigest: e.configDigest,
+        branchPolicyId: e.branchPolicyId, pullRequestUrl: e.pullRequestUrl, workflowUrl: e.workflowUrl, configDigest: e.configDigest, changeTicket: e.changeTicket ?? null,
         createdAt: e.createdAt.toISOString(), completedAt: e.completedAt ? e.completedAt.toISOString() : null,
       })),
       checkResults: results.map((r) => ({ checkKey: r.checkKey, checkVersion: r.checkVersion, stage: r.stage, status: r.status, environment: r.environmentSlug, runUrl: r.runUrl, reportedAt: r.reportedAt.toISOString() })),
+      changeTickets: ticketRows.map((t) => ({ provider: t.provider, ticketKey: t.ticketKey, state: t.state, environment: t.environmentSlug, commitSha: t.commitSha, approvedBy: t.approvedBy, ticketUrl: t.ticketUrl, windowStart: t.windowStart?.toISOString() ?? null, windowEnd: t.windowEnd?.toISOString() ?? null, recordedAt: t.createdAt.toISOString() })),
       approvals: approvalRows.map((a) => ({
         id: a.id, environment: envById.get(a.environmentId)?.name ?? a.environmentId, requestedBy: a.requestedBy, reason: a.reason,
         requiredApprovals: a.requiredApprovals, approvals: approvalsOf(a.approvals), status: a.status, decidedNote: a.decidedNote ?? null,

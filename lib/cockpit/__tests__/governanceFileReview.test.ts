@@ -3,7 +3,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { cleanup, render, screen } from "@testing-library/react";
 const state=vi.hoisted(()=>({args:{} as Record<string,unknown>,tool:"commit_github_files"}));
 vi.mock("@/lib/auth/currentContext",()=>({currentContext:async()=>({isAuthenticated:true,organizationId:"ws_shared",userId:"reviewer",email:"reviewer@example.test",roles:["security_reviewer"]})}));
-vi.mock("next/navigation",()=>({redirect:(url:string)=>{throw Error(url);}}));
+vi.mock("next/navigation",()=>({redirect:(url:string)=>{throw Error(url);},useRouter:()=>({refresh:()=>undefined})}));
 vi.mock("@/lib/db",()=>({prisma:{orgMembership:{groupBy:async()=>[]},environment:{findMany:async()=>[]},agentActionProposal:{findMany:async()=>[{id:"proposal",toolName:state.tool,argsJson:state.args,riskLevel:"medium",createdAt:new Date(),approvalExpiresAt:new Date(Date.now()+3600000),actionDigest:"bound-digest",proposedByUserId:"owner"}]}}}));
 import Page from "@/app/control/governance/page";
 beforeEach(()=>{state.tool="commit_github_files";state.args={repositoryFullName:"owner/acceptance",branch:"acceptance/test",message:"Add subtraction",files:[{path:"src/calc.js",content:"export const subtract = (a, b) => a - b;"},{path:"test/calc.test.js",content:"assert.equal(subtract(2, 5), -3);"}],_review:{kind:"github_files",files:[{path:"src/calc.js",baseSha:"abc",baseContent:"export const add = (a, b) => a + b;",htmlUrl:null},{path:"test/calc.test.js",baseSha:"def",baseContent:"assert.equal(add(2, 3), 5);",htmlUrl:null}]}};});

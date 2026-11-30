@@ -6,13 +6,18 @@
  * are preserved, so a freeze never loosens anything it did not add. Enforcement is the existing change
  * window gate, which already applies to people and AI agents alike.
  */
-import { evaluateChangeWindow, parseChangeWindowRule, WEEKDAYS, type ChangeWindowRule } from "./environmentChangeWindow";
+import { evaluateChangeWindow, freezesBetween, parseChangeWindowRule, WEEKDAYS, type ChangeWindowRule } from "./environmentChangeWindow";
 
 export const MAX_FREEZE_HOURS = 14 * 24;
 export const MAX_FREEZES_PER_RULE = 50;
 export type FreezeEditError = "rule_unreadable" | "too_many_freezes";
 
-const toJson = (rule: ChangeWindowRule): ChangeWindowRule => ({ weekdays: [...rule.weekdays], utcWindows: rule.utcWindows.map((w) => ({ ...w })), freezes: rule.freezes.map((f) => ({ ...f })) });
+const toJson = (rule: ChangeWindowRule): ChangeWindowRule => ({
+  weekdays: [...rule.weekdays], utcWindows: rule.utcWindows.map((w) => ({ ...w })), freezes: rule.freezes.map((f) => ({ ...f })),
+  // A freeze must never drop the zone or the weekly freezes it didn't add.
+  ...(rule.timeZone ? { timeZone: rule.timeZone } : {}),
+  ...(rule.recurringFreezes?.length ? { recurringFreezes: rule.recurringFreezes.map((f) => ({ ...f, weekdays: [...f.weekdays] })) } : {}),
+});
 
 /** Adds a freeze to a stored rule (or to no rule). Expired freezes are dropped to make room, never active ones. */
 export function addFreeze(stored: unknown, freeze: { startUtc: string; endUtc: string; reason: string }, now: Date): { ok: true; rule: ChangeWindowRule } | { ok: false; error: FreezeEditError } {
@@ -40,7 +45,7 @@ export function endFreezeEarly(stored: unknown, reason: string, now: Date): { ok
   });
   if (!ended) return { ok: true, rule: toJson(parsed.rule), ended: 0 };
   const rule = { ...toJson(parsed.rule), freezes };
-  return { ok: true, rule: rule.utcWindows.length === 0 && rule.freezes.length === 0 ? null : rule, ended };
+  return { ok: true, rule: rule.utcWindows.length === 0 && rule.freezes.length === 0 && !rule.recurringFreezes?.length ? null : rule, ended };
 }
 
 export interface FreezeEnvironment { id: string; name: string; tier: string; changeWindowRuleJson: unknown }
@@ -59,4 +64,18 @@ export function activeFreezes(envs: readonly FreezeEnvironment[], now: Date): { 
     g.environments.push(e.name); groups.set(key, g);
   }
   return { freezes: [...groups.values()].sort((a, b) => (a.until < b.until ? -1 : 1)), unreadable };
+}
+
+export interface UpcomingFreeze { environment: string; reason: string; startUtc: string; endUtc: string; weekly: boolean }
+
+/** Freeze calendar: every freeze, one-off or weekly, overlapping the next `days` days, soonest first. */
+export function upcomingFreezes(envs: readonly FreezeEnvironment[], now: Date, days = 30): UpcomingFreeze[] {
+  const out: UpcomingFreeze[] = [];
+  for (const e of envs) {
+    const parsed = parseChangeWindowRule(e.changeWindowRuleJson);
+    if (parsed.kind !== "rule") continue;
+    const oneOff = new Set(parsed.rule.freezes.map((f) => `${f.startUtc}|${f.endUtc}`));
+    for (const f of freezesBetween(parsed.rule, now.getTime(), days)) out.push({ environment: e.name, reason: f.reason, startUtc: f.startUtc, endUtc: f.endUtc, weekly: !oneOff.has(`${f.startUtc}|${f.endUtc}`) });
+  }
+  return out.sort((a, b) => (a.startUtc < b.startUtc ? -1 : a.startUtc > b.startUtc ? 1 : a.environment < b.environment ? -1 : 1)).slice(0, 500);
 }

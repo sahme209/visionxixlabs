@@ -1,7 +1,8 @@
 import { expect, it, vi } from "vitest";
 vi.mock("server-only", () => ({}));
 const findMany = vi.hoisted(() => vi.fn());
-vi.mock("@/lib/db", () => ({ prisma: { deployApprovalRequest: { findMany } } }));
+const db = vi.hoisted(() => ({ env: vi.fn(async (): Promise<unknown> => ({ organizationId: "o", approverGroupId: null })), members: vi.fn(async (): Promise<unknown[]> => [{ userId: "a1", role: "admin" }, { userId: "a2", role: "owner" }, { userId: "b1", role: "member" }, { userId: "b2", role: "member" }, { userId: "dev", role: "member" }]), group: vi.fn(async (): Promise<unknown> => null) }));
+vi.mock("@/lib/db", () => ({ prisma: { deployApprovalRequest: { findMany }, environment: { findUnique: db.env }, orgMembership: { findMany: db.members }, approverGroup: { findFirst: db.group } } }));
 import { decide, findUsableApproval } from "../deployApprovals";
 
 const now = new Date("2026-11-30T12:00:00Z");
@@ -30,4 +31,23 @@ it("an approval never lets its own approver deploy, and must meet the current ru
   expect(await findUsableApproval({ ...input, deployerUserId: "dev", requiredApprovals: 1 })).toEqual({ id: "r1", requestedBy: "dev" });
   // The rule was raised to two approvers after this request was approved by one.
   expect(await findUsableApproval({ ...input, deployerUserId: "dev", requiredApprovals: 2 })).toBeNull();
+});
+
+it("counts approvals only from the environment's current approvers, still in the workspace", async () => {
+  const input = { organizationId: "o", environmentId: "e", repositoryFullName: "acme/app", commitSha: "c", now, deployerUserId: "dev", requiredApprovals: 2 };
+  // CAB group: b1 and b2 (members, not admins).
+  db.env.mockResolvedValue({ organizationId: "o", approverGroupId: "cab" });
+  db.group.mockResolvedValue({ memberUserIds: ["b1", "b2"] });
+  findMany.mockResolvedValue([{ id: "r1", requestedBy: "dev", approverGroupId: "cab", approvals: [{ userId: "b1", at: now.toISOString() }, { userId: "b2", at: now.toISOString() }] }]);
+  expect(await findUsableApproval(input)).toEqual({ id: "r1", requestedBy: "dev" });
+  // b2 left the group after approving: the approval no longer counts.
+  db.group.mockResolvedValue({ memberUserIds: ["b1"] });
+  expect(await findUsableApproval(input)).toBeNull();
+  // b2 is in the group but left the workspace.
+  db.group.mockResolvedValue({ memberUserIds: ["b1", "b2"] });
+  db.members.mockResolvedValueOnce([{ userId: "b1", role: "member" }, { userId: "dev", role: "member" }]);
+  expect(await findUsableApproval(input)).toBeNull();
+  // The environment switched back to owners and admins: approvals given under the group are void.
+  db.env.mockResolvedValue({ organizationId: "o", approverGroupId: null });
+  expect(await findUsableApproval(input)).toBeNull();
 });

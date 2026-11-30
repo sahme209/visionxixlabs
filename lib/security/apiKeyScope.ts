@@ -60,6 +60,9 @@ export type ApiKeyScope =
   // Audit log read for SIEM tools (Splunk, Microsoft Sentinel, Datadog): read-only, no detail payloads.
   | "audit:read"
   | "audit:*"
+  // Change management: Jira or ServiceNow records a change ticket's state (approved, rejected, closed)
+  | "change:record"
+  | "change:*"
   // Catch-all (Enterprise only — admin route must verify before granting)
   | "*";
 
@@ -77,6 +80,7 @@ const VALID_SCOPES: ReadonlySet<string> = new Set<ApiKeyScope>([
   "policy:propose", "policy:*",
   "scim:provision", "scim:*",
   "audit:read", "audit:*",
+  "change:record", "change:*",
   "*",
 ]);
 

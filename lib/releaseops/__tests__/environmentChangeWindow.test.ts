@@ -40,7 +40,7 @@ describe("change window form", () => {
     const form = { weekdays: ["Mon", "Tue"] as const, windowsText: "09:00-17:00, 22:00 - 02:00", freezesText: "2026-12-20 to 2027-01-02: Holiday freeze" };
     const r = formToRule({ ...form, weekdays: [...form.weekdays] });
     expect(r).toEqual({ ok: true, rule: { weekdays: ["Mon", "Tue"], utcWindows: [{ start: "09:00", end: "17:00" }, { start: "22:00", end: "02:00" }], freezes: [{ startUtc: "2026-12-20T00:00:00.000Z", endUtc: "2027-01-02T00:00:00.000Z", reason: "Holiday freeze" }] } });
-    if (r.ok) expect(ruleToForm(r.rule)).toEqual({ weekdays: ["Mon", "Tue"], windowsText: "09:00-17:00, 22:00-02:00", freezesText: "2026-12-20T00:00Z to 2027-01-02T00:00Z: Holiday freeze" });
+    if (r.ok) expect(ruleToForm(r.rule)).toEqual({ weekdays: ["Mon", "Tue"], windowsText: "09:00-17:00, 22:00-02:00", freezesText: "2026-12-20T00:00Z to 2027-01-02T00:00Z: Holiday freeze", timeZone: "UTC", recurringText: "" });
     if (r.ok) expect(formToRule(ruleToForm(r.rule))).toEqual(r);
   });
   it("returns null for an empty form and explains bad input", () => {

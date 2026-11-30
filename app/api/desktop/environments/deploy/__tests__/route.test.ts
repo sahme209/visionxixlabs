@@ -31,6 +31,7 @@ const mocks = vi.hoisted(() => ({
   digestResult: vi.fn(async (): Promise<unknown> => null),
   updateExecution: vi.fn(async () => ({ count: 1 })),
   verifyWorkflow: vi.fn(async (..._a: unknown[]): Promise<unknown> => ({ ok: true })),
+  ticket: vi.fn(async (): Promise<unknown> => null),
 }));
 
 vi.mock("@/lib/releaseops/imageWorkflowVerification", () => ({ verifyImageWorkflowAtCommit: (...a: unknown[]) => mocks.verifyWorkflow(...a), workflowFileAtCommit: (...a: unknown[]) => mocks.workflowFile(...a) }));
@@ -53,6 +54,7 @@ vi.mock("@/lib/db", () => ({
     deploymentCheckResult: { findMany: mocks.digestResult },
     deploymentCheck: { findMany: async () => [] },
     deploymentExecution: { updateMany: mocks.updateExecution },
+    changeTicketRecord: { findFirst: mocks.ticket },
   },
 }));
 vi.mock("@/lib/connectors/github/resolveTenantScopedToken", async () => {
@@ -272,6 +274,24 @@ describe("POST /api/desktop/environments/deploy", () => {
     expect(await res.json()).toMatchObject({ error: "deployment_checks_blocking", blocked: [{ key: "health-probe", reason: "no_result" }] });
     expect(mocks.reserveDeploymentDispatch).not.toHaveBeenCalled();
     expect(mocks.dispatchWorkflow).not.toHaveBeenCalled();
+  });
+
+  it("requires an approved change ticket where the environment asks for one, and records it", async () => {
+    mocks.findEnvironment.mockResolvedValue({ id: "env_1", organizationId: "org-1", slug: "production", changeTicketRule: { provider: "servicenow" } });
+    mocks.findTarget.mockResolvedValue(target);
+    mocks.resolveTenantScopedToken.mockResolvedValue({ ok: true, token: "installation-token" });
+    mocks.dispatchWorkflow.mockResolvedValue({ ok: true, data: { workflowRunId: "1", htmlUrl: "https://github.com/acme/widgets/actions/runs/1" } });
+    const { POST } = await import("../route");
+    const none = await POST(request({ repositoryFullName: "acme/widgets", environmentId: "env_1" }));
+    expect(none.status).toBe(409);
+    expect(await none.json()).toMatchObject({ error: "change_ticket_required" });
+    mocks.ticket.mockResolvedValueOnce({ provider: "servicenow", ticketKey: "CHG0012345", state: "rejected", environmentSlug: null, commitSha: null, windowStart: null, windowEnd: null, createdAt: new Date() });
+    expect(await (await POST(request({ repositoryFullName: "acme/widgets", environmentId: "env_1", changeTicket: "CHG0012345" }))).json()).toMatchObject({ error: "change_ticket_not_approved", state: "rejected" });
+    expect(mocks.reserveDeploymentDispatch).not.toHaveBeenCalled();
+    mocks.ticket.mockResolvedValueOnce({ provider: "servicenow", ticketKey: "CHG0012345", state: "approved", environmentSlug: "production", commitSha: null, windowStart: null, windowEnd: null, createdAt: new Date() });
+    const ok = await POST(request({ repositoryFullName: "acme/widgets", environmentId: "env_1", changeTicket: "CHG0012345" }));
+    expect(ok.status).toBe(200);
+    expect(mocks.updateExecution).toHaveBeenCalledWith(expect.objectContaining({ data: { changeTicket: "CHG0012345" } }));
   });
 
   it("refuses outside the environment change window and during a freeze before any GitHub work", async () => {

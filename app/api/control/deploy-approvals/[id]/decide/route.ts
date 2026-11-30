@@ -6,17 +6,20 @@ import { decideDeployApproval } from "@/lib/releaseops/decideDeployApproval";
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
-/** POST { decision: "approve" | "reject", note? }: an owner or admin other than the requester decides. */
+/**
+ * POST { decision: "approve" | "reject", note? }: someone other than the requester decides. When the
+ * request's environment names an approver group, only members of that group may decide (any role);
+ * otherwise owners and admins.
+ */
 export async function POST(request: NextRequest, { params }: { params: Promise<{ id: string }> }): Promise<NextResponse> {
   if (!isSameOriginRequest(request)) return NextResponse.json({ ok: false, error: "cross_origin_refused" }, { status: 403 });
   const c = await currentContext();
-  if (!c.isAuthenticated || !c.organizationId || !c.userId) return NextResponse.json({ ok: false, error: "workspace_membership_required" }, { status: 403 });
-  if (!c.roles.includes("owner") && !c.roles.includes("admin")) return NextResponse.json({ ok: false, error: "workspace_admin_required" }, { status: 403 });
+  if (!c.isAuthenticated || !c.organizationId || !c.userId || !c.roles.length) return NextResponse.json({ ok: false, error: "workspace_membership_required" }, { status: 403 });
   const { id } = await params;
   const body = await request.json().catch(() => null) as { decision?: unknown; note?: unknown } | null;
   if (body?.decision !== "approve" && body?.decision !== "reject") return NextResponse.json({ ok: false, error: "invalid_payload" }, { status: 400 });
   const organizationId = String(c.organizationId); const userId = String(c.userId);
-  const r = await decideDeployApproval({ organizationId, userId, id, decision: body.decision, note: body.note });
+  const r = await decideDeployApproval({ organizationId, userId, roles: c.roles, id, decision: body.decision, note: body.note });
   if (!r.ok) return NextResponse.json({ ok: false, error: r.error }, { status: r.httpStatus });
   return NextResponse.json({ ok: true, data: { status: r.status, approvals: r.approvals, requiredApprovals: r.requiredApprovals } });
 }

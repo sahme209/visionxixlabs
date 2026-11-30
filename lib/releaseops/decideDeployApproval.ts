@@ -8,10 +8,12 @@ export type DecideDeployApprovalResult =
   | { ok: false; httpStatus: number; error: string };
 
 /**
- * An owner or admin other than the requester approves or rejects one deploy approval request.
+ * Someone other than the requester approves or rejects one deploy approval request. When the
+ * environment names an approver group, only its members may decide (any role); otherwise owners
+ * and admins.
  * Shared by the web cockpit and the desktop app; serialized per request and audited.
  */
-export async function decideDeployApproval(input: { organizationId: string; userId: string; id: string; decision: "approve" | "reject"; note?: unknown }): Promise<DecideDeployApprovalResult> {
+export async function decideDeployApproval(input: { organizationId: string; userId: string; roles: string[]; id: string; decision: "approve" | "reject"; note?: unknown }): Promise<DecideDeployApprovalResult> {
   const { organizationId, userId, id } = input;
   const body = { decision: input.decision, note: input.note };
   try {
@@ -21,6 +23,15 @@ export async function decideDeployApproval(input: { organizationId: string; user
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`v19:deploy_approval:${id}`}, 0))`;
       const row = await tx.deployApprovalRequest.findFirst({ where: { id, organizationId } });
       if (!row) return { kind: "error", status: 404, error: "request_not_found" };
+      // The rule in force now decides who may approve; a request made under another rule can't be decided.
+      const env = await tx.environment.findFirst({ where: { id: row.environmentId, organizationId }, select: { approverGroupId: true } });
+      if ((env?.approverGroupId ?? null) !== (row.approverGroupId ?? null)) return { kind: "error", status: 409, error: "approver_rule_changed" };
+      if (row.approverGroupId) {
+        const group = await tx.approverGroup.findFirst({ where: { id: row.approverGroupId, organizationId }, select: { memberUserIds: true } });
+        if (!group?.memberUserIds.includes(userId)) return { kind: "error", status: 403, error: "not_in_approver_group" };
+      } else if (!input.roles.includes("owner") && !input.roles.includes("admin")) {
+        return { kind: "error", status: 403, error: "workspace_admin_required" };
+      }
       const next = decide({ status: row.status, requestedBy: row.requestedBy, required: row.requiredApprovals, approvals: approvalsOf(row.approvals), expiresAt: row.expiresAt }, { userId, decision: body.decision, now: new Date() });
       if (!next.ok) return { kind: "error", status: next.error === "self_approval_forbidden" ? 403 : 409, error: next.error };
       await tx.deployApprovalRequest.update({ where: { id }, data: { status: next.status, approvals: next.approvals as unknown as object, ...(typeof body.note === "string" && body.note.trim() ? { decidedNote: body.note.trim().slice(0, 2000) } : {}) } });

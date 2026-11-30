@@ -177,7 +177,7 @@
     {
       "href": "/docs/releaseops",
       "source": "app/docs/releaseops/page.tsx",
-      "sourceSha256": "32c90d623cc7b906d4220f71df1a604dfc07995bc1eeb046384112e3fc2a3c79",
+      "sourceSha256": "8127107bd2def23f0a9e252699a1ed5e24a5bb41b88cb9d0ef957a32350f034e",
       "fields": [
         "ReleaseOps overview.",
         "ReleaseOps is the deployment-governance workflow inside V19 Agent. It records and coordinates work around existing source-control, CI/CD, infrastructure, change-management, and communication systems.",
@@ -199,7 +199,8 @@
         "Verification signals from Sentry and Datadog",
         "Connect release signals",
         "Service targets and image promotion",
-        "Workflow targets: deploy with your own pipeline"
+        "Workflow targets: deploy with your own pipeline",
+        "Change tickets from Jira or ServiceNow"
       ]
     },
     {
@@ -500,7 +501,7 @@
     {
       "href": "/docs/governance-approvals",
       "source": "app/docs/governance-approvals/page.tsx",
-      "sourceSha256": "591d70a1079ec319c0cc96c76d059cbae58537e7a842c290fa6e1213c3dd6f3d",
+      "sourceSha256": "e9b2685979d6b5de7c3cee9cfd8bee4de77ec22f13cfdea901c0321aeb00b307",
       "fields": [
         "Decide pending Agent actions.",
         "Control → Governance lists Agent actions waiting for a decision, your workspace's roles and each environment's approval policy.",

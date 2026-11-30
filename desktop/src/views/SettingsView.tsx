@@ -47,7 +47,7 @@ import {
 import { normalizeTags, planFanOut } from "../../../lib/releaseops/environmentTags";
 import { evaluateChangeWindow, formToRule, parseChangeWindowRule, ruleToForm, WEEKDAYS, type Weekday } from "../../../lib/releaseops/environmentChangeWindow";
 import { findRollbackTarget, rollbackCommitMatches, type RollbackTarget } from "../../../lib/releaseops/rollbackTarget";
-import { desktopClient, type DatabaseChangeEvidence, type DeploymentExecution, type ServiceDeploymentTarget, type SbomChange, type EnterpriseAiUsageView, type VerifiedDesktopIdentity, type WorkspaceMember } from "../lib/desktopClient";
+import { desktopClient, type FanOutStatusDto, type DatabaseChangeEvidence, type DeploymentExecution, type ServiceDeploymentTarget, type SbomChange, type EnterpriseAiUsageView, type VerifiedDesktopIdentity, type WorkspaceMember } from "../lib/desktopClient";
 import { StatusIconChip } from "../components/StatusBadge";
 import { desktopUpdateState } from "../../../lib/desktop/desktopVersionCompare";
 import { DESKTOP_DISTRIBUTION } from "../lib/distribution";
@@ -1536,14 +1536,20 @@ export function EnvironmentChangeWindowEditor({ environment, onSaved, now = new 
     <div className="mx-4 mb-3 rounded-lg border border-white/8 bg-white/[0.02] p-3 text-[12px]">
       <p className="text-zinc-300">Change window</p>
       <p className="mt-1 text-zinc-400" aria-live="polite">{windowStatusText(environment.changeWindowRule ?? null, now)}</p>
-      <fieldset className="mt-2"><legend className="text-zinc-400">Days the window starts on (UTC)</legend>
+      <fieldset className="mt-2"><legend className="text-zinc-400">Days the window starts on ({form.timeZone || "UTC"})</legend>
         <div className="mt-1 flex flex-wrap gap-2">{WEEKDAYS.map((day) => <label key={day} className="inline-flex items-center gap-1 text-zinc-300"><input type="checkbox" checked={form.weekdays.includes(day)} onChange={() => toggleDay(day)} />{day}</label>)}</div>
       </fieldset>
-      <label className="mt-2 block text-zinc-400">Windows in UTC (HH:MM-HH:MM, comma separated; leave empty for any time)
+      <label className="mt-2 block text-zinc-400">Time zone (for example America/New_York; daylight saving is handled)
+        <input data-help-id="settings.workspace.change-window-time-zone" value={form.timeZone ?? "UTC"} onChange={(e) => update({ timeZone: e.target.value })} placeholder="UTC" spellCheck={false} className="mt-1 w-full rounded-md border border-white/10 bg-black/30 px-2 py-1.5 font-mono text-[12px] text-zinc-200" />
+      </label>
+      <label className="mt-2 block text-zinc-400">Windows (HH:MM-HH:MM in that time zone, comma separated; leave empty for any time)
         <input data-help-id="settings.workspace.change-window-times" value={form.windowsText} onChange={(e) => update({ windowsText: e.target.value })} placeholder="22:00-02:00" spellCheck={false} className="mt-1 w-full rounded-md border border-white/10 bg-black/30 px-2 py-1.5 font-mono text-[12px] text-zinc-200" />
       </label>
       <label className="mt-2 block text-zinc-400">Freezes (one per line: start to end: reason)
         <textarea data-help-id="settings.workspace.change-window-freezes" value={form.freezesText} onChange={(e) => update({ freezesText: e.target.value })} rows={2} placeholder="2026-12-20 to 2027-01-02: Holiday freeze" spellCheck={false} className="mt-1 w-full rounded-md border border-white/10 bg-black/30 px-2 py-1.5 font-mono text-[12px] text-zinc-200" />
+      </label>
+      <label className="mt-2 block text-zinc-400">Weekly freezes (one per line: days start-end: reason, in that time zone)
+        <textarea data-help-id="settings.workspace.change-window-weekly-freezes" value={form.recurringText ?? ""} onChange={(e) => update({ recurringText: e.target.value })} rows={2} placeholder="Fri 16:00-23:59: No Friday deploys" spellCheck={false} className="mt-1 w-full rounded-md border border-white/10 bg-black/30 px-2 py-1.5 font-mono text-[12px] text-zinc-200" />
       </label>
       {!candidate.ok && <p className="mt-1 text-amber-300">{candidate.error}</p>}
       <div className="mt-2 flex items-center gap-3">
@@ -1557,9 +1563,40 @@ export function EnvironmentChangeWindowEditor({ environment, onSaved, now = new 
 /** Preview which environments a tag selector would reach, in ring order. Planning only; nothing is deployed. */
 export function FanOutPreview({ environments }: { environments: EnvironmentListItem[] }) {
   const [selector, setSelector] = useState("tenant:*");
+  const [repository, setRepository] = useState("");
+  const [ref, setRef] = useState("");
+  const [refKind, setRefKind] = useState<"tag" | "branch">("tag");
+  const [rollout, setRollout] = useState<FanOutStatusDto | null>(null);
+  const [rolloutError, setRolloutError] = useState<string | null>(null);
+  const [deploying, setDeploying] = useState(false);
+  const [ringResults, setRingResults] = useState<Array<{ name: string; ok: boolean; message: string }>>([]);
   const plan = planFanOut(environments.map((e) => ({ id: e.id, name: e.name, tier: e.tier, tags: e.tags ?? [] })), selector);
+  const canCheck = plan.ok && /^[\w.-]+\/[\w.-]+$/.test(repository.trim()) && ref.trim().length > 0;
+
+  async function check() {
+    setRolloutError(null);
+    const r = await desktopClient.fanOutStatus({ selector, repositoryFullName: repository.trim(), ref: ref.trim(), refKind });
+    if (r.ok) setRollout(r.data); else { setRollout(null); setRolloutError(humanError(r.error, "The rollout couldn't be read. Check the repository and version.")); }
+  }
+  /** Deploy every ready environment in the next ring. Each one is its own deployment with all of its gates. */
+  async function deployNextRing() {
+    if (!rollout || rollout.nextRing === "none") return;
+    const ring = rollout.rings.find((r) => r.ring === rollout.nextRing);
+    if (!ring) return;
+    setDeploying(true); setRingResults([]);
+    const results: Array<{ name: string; ok: boolean; message: string }> = [];
+    for (const env of ring.environments.filter((e) => e.state === "ready")) {
+      const r = await desktopClient.triggerAwsDeploy({ repositoryFullName: repository.trim(), environmentId: env.id, sourceRef: ref.trim(), sourceKind: refKind, idempotencyKey: `fanout-${rollout.commit.slice(0, 12)}-${env.id}` });
+      results.push({ name: env.name, ok: r.ok, message: r.ok ? "Started." : humanError(r.error, "Refused.") });
+      setRingResults([...results]);
+    }
+    setDeploying(false);
+    await check();
+  }
+
+  const STATE: Record<string, string> = { deployed: "deployed", failed: "failed", running: "running", ready: "ready", waiting: "waiting" };
   return (
-    <Group label="Tenant fan-out preview">
+    <Group label="Tenant fan-out">
       <div className="px-4 py-3 text-[12px]">
         <label className="block text-zinc-400">Tag selector (all terms must match; key:* matches any value)
           <input data-help-id="settings.workspace.fanout-selector" value={selector} onChange={(e) => setSelector(e.target.value)} spellCheck={false} className="mt-1 w-full rounded-md border border-white/10 bg-black/30 px-2 py-1.5 font-mono text-[12px] text-zinc-200" />
@@ -1567,9 +1604,27 @@ export function FanOutPreview({ environments }: { environments: EnvironmentListI
         <div aria-live="polite" className="mt-3">
           {!plan.ok ? <p className="text-amber-300">Use key:value terms, for example tenant:* region:eu.</p>
             : plan.plan.matched === 0 ? <p className="text-zinc-400">No environments match.</p>
-            : <ol className="space-y-1.5">{plan.plan.rings.map((r) => <li key={String(r.ring)}><span className="text-zinc-400">{r.ring === null ? "No ring (last)" : `Ring ${r.ring}`}:</span> <span className="text-zinc-200">{r.environments.map((e) => e.name).join(", ")}</span></li>)}</ol>}
+            : !rollout ? <ol className="space-y-1.5">{plan.plan.rings.map((r) => <li key={String(r.ring)}><span className="text-zinc-400">{r.ring === null ? "No ring (last)" : `Ring ${r.ring}`}:</span> <span className="text-zinc-200">{r.environments.map((e) => e.name).join(", ")}</span></li>)}</ol>
+            : <ol className="space-y-2">{rollout.rings.map((r) => (
+                <li key={String(r.ring)}>
+                  <span className="text-zinc-400">{r.ring === null ? "No ring" : `Ring ${r.ring}`} · {r.state.replace("_", " ")}:</span>{" "}
+                  <span className="text-zinc-200">{r.environments.map((e) => `${e.name} (${STATE[e.state]})`).join(", ")}</span>
+                  {r.environments.filter((e) => e.state === "waiting" && e.detail).slice(0, 1).map((e) => <span key={e.id} className="block text-[11px] text-zinc-500">{e.detail}</span>)}
+                </li>))}</ol>}
         </div>
-        <p className="mt-3 text-[11px] text-zinc-500">A plan only. Each environment still deploys on its own, with its own policy, checks and approvals. A ring above 0 waits for the previous ring (add rollout:all to wait for all of it), the rollout halts if the previous ring failed the commit, and batch:K limits how many environments in a ring deploy at once.</p>
+        <div className="mt-3 grid gap-2 sm:grid-cols-3">
+          <input aria-label="Repository for the rollout" value={repository} onChange={(e) => setRepository(e.target.value)} placeholder="owner/repository" spellCheck={false} className="rounded-md border border-white/10 bg-black/30 px-2 py-1.5 font-mono text-[12px] text-zinc-200" />
+          <input aria-label="Tag or branch to roll out" value={ref} onChange={(e) => setRef(e.target.value)} placeholder="v1.4.0" spellCheck={false} className="rounded-md border border-white/10 bg-black/30 px-2 py-1.5 font-mono text-[12px] text-zinc-200" />
+          <select aria-label="Tag or branch" value={refKind} onChange={(e) => setRefKind(e.target.value as "tag" | "branch")} className="rounded-md border border-white/10 bg-black/30 px-2 py-1.5 text-[12px] text-zinc-200"><option value="tag">Tag (recommended)</option><option value="branch">Branch</option></select>
+        </div>
+        <div className="mt-2 flex flex-wrap items-center gap-2">
+          <button type="button" disabled={!canCheck} onClick={() => void check()} className="rounded-md border border-white/10 px-2.5 py-1 text-[11px] text-zinc-200 hover:bg-white/6 disabled:opacity-50">Check rollout</button>
+          {rollout && rollout.nextRing !== "none" && <button type="button" disabled={deploying} onClick={() => void deployNextRing()} className="rounded-md bg-zinc-100 px-2.5 py-1 text-[11px] font-medium text-zinc-950 disabled:opacity-50">{deploying ? "Deploying…" : `Deploy ${rollout.nextRing === null ? "untagged environments" : `ring ${rollout.nextRing}`}`}</button>}
+          {rollout?.complete && <span className="text-[11px] text-zinc-300">Every environment has {rollout.commit.slice(0, 12)}.</span>}
+        </div>
+        {rolloutError && <p className="mt-2 text-amber-300">{rolloutError}</p>}
+        {ringResults.length > 0 && <ul className="mt-2 space-y-0.5">{ringResults.map((r) => <li key={r.name} className={r.ok ? "text-zinc-300" : "text-amber-300"}>{r.name}: {r.message}</li>)}</ul>}
+        <p className="mt-3 text-[11px] text-zinc-500">Each environment deploys on its own, with its own policy, checks, change tickets and approvals. A ring above 0 waits for the previous ring (add rollout:all to wait for all of it), the rollout halts if the previous ring failed the commit, and batch:K limits how many environments in a ring deploy at once. Use a tag so every ring gets the same commit.</p>
       </div>
     </Group>);
 }
@@ -1790,6 +1845,9 @@ function DeploymentTargetPanel({ environment, environments, identity }: { enviro
   const [bypassReason, setBypassReason] = useState("");
   const [stabilityRequired, setStabilityRequired] = useState(false);
   const [stabilityReason, setStabilityReason] = useState("");
+  /** Change ticket (Jira issue or ServiceNow change) for environments that require one. */
+  const [changeTicket, setChangeTicket] = useState("");
+  const [ticketRequired, setTicketRequired] = useState<string | null>(null);
   const [environmentExecutions, setEnvironmentExecutions] = useState<DeploymentExecution[]>([]);
   const [rollbackPrepared, setRollbackPrepared] = useState(false);
   const [checkingReadiness, setCheckingReadiness] = useState(false);
@@ -1903,7 +1961,7 @@ function DeploymentTargetPanel({ environment, environments, identity }: { enviro
     if (!preflight.ok) { setApprovalNote(humanError(preflight.error, "The commit to approve couldn't be resolved. Check the branch or tag and try again.")); return; }
     const result = await desktopClient.requestDeployApproval({ environmentId, repositoryFullName: deployRepo, commitSha: preflight.data.sourceCommitSha, reason: approvalReason.trim() });
     setApprovalNote(result.ok
-      ? `Approval requested for ${preflight.data.sourceCommitSha.slice(0, 12)}. An owner or admin can approve it in the web cockpit under Governance; it then covers one deployment of this commit for 24 hours.`
+      ? `Approval requested for ${preflight.data.sourceCommitSha.slice(0, 12)}. The environment's approvers (owners and admins, or its approver group) approve it in the web cockpit under Governance; it then covers one deployment of this commit for 24 hours.`
       : humanError(result.error, "The approval request couldn't be sent. Try again."));
   }
 
@@ -1915,7 +1973,7 @@ function DeploymentTargetPanel({ environment, environments, identity }: { enviro
         setDeployError("Pull request number must be a positive whole number.");
         return;
       }
-      const fingerprint = JSON.stringify({ repositoryFullName: deployRepo, environmentId, sourceRef, sourceKind, parsedPullRequestNumber, promotedFromExecutionId, emergencyBypass, bypassReason });
+      const fingerprint = JSON.stringify({ repositoryFullName: deployRepo, environmentId, sourceRef, sourceKind, parsedPullRequestNumber, promotedFromExecutionId, emergencyBypass, bypassReason, changeTicket: changeTicket.trim() });
       if (deployOperationRef.current?.fingerprint !== fingerprint) {
         deployOperationRef.current = { fingerprint, key: crypto.randomUUID() };
       }
@@ -1928,14 +1986,16 @@ function DeploymentTargetPanel({ environment, environments, identity }: { enviro
         ...(promotedFromExecutionId ? { promotedFromExecutionId } : {}),
         ...(emergencyBypass ? { emergencyBypass: true, bypassReason } : {}),
         ...(stabilityRequired && stabilityReason.trim() ? { stabilityReason: stabilityReason.trim() } : {}),
+        ...(changeTicket.trim() ? { changeTicket: changeTicket.trim() } : {}),
         idempotencyKey: deployOperationRef.current.key,
       });
+      if (!result.ok && result.error.startsWith("change_ticket_")) setTicketRequired((current) => current ?? "a");
       if (!result.ok && result.error === "stability_warning_active") setStabilityRequired(true);
       setNextWindowOpen(result.ok ? null : nextOpeningAfterRefusal(result.error, environment.changeWindowRule ?? null, new Date()));
       setApprovalNeeded(!result.ok && result.error === "deploy_approval_required");
       if (!result.ok) {
         setDeployError(result.error === "deploy_approval_required"
-          ? "This environment needs approval from another owner or admin before this commit can be deployed. Request approval below; after it's approved, deploy again. Nothing was dispatched."
+          ? "This environment needs approval from its approvers before this commit can be deployed. Request approval below; after it's approved, deploy again. Nothing was dispatched."
           : result.error === "deployment_outcome_unknown"
           ? "Deployment outcome unconfirmed. The provider may have accepted it; its hold is retained. Review the external outcome before retrying."
           : result.error === "deployment_already_in_progress"
@@ -2016,9 +2076,11 @@ function DeploymentTargetPanel({ environment, environments, identity }: { enviro
         ...(parsedPullRequestNumber !== undefined ? { pullRequestNumber: parsedPullRequestNumber } : {}),
         ...(promotedFromExecutionId ? { promotedFromExecutionId } : {}),
         ...(emergencyBypass ? { emergencyBypass: true, bypassReason } : {}),
+        ...(changeTicket.trim() ? { changeTicket: changeTicket.trim() } : {}),
       });
       if (!result.ok) { setReadinessError(humanError(result.error, "This deployment isn't ready, and V19 couldn't say why. Try again shortly.")); return; }
       setReadiness(result.data);
+      setTicketRequired(result.data.changeTicketRequired ?? null);
       if (result.data.blockers?.some((b) => b.error === "deploy_approval_required")) setApprovalNeeded(true);
     } finally {
       setCheckingReadiness(false);
@@ -2104,6 +2166,9 @@ function DeploymentTargetPanel({ environment, environments, identity }: { enviro
             {emergencyBypass && <textarea data-help-id="settings.workspace.deploy-bypass-reason" aria-label="Emergency bypass reason" value={bypassReason} onChange={(event) => { setBypassReason(event.target.value); setReadiness(null); }} placeholder="Explain the incident and why the normal release path cannot be used (minimum 20 characters)." className="mt-3 min-h-20 w-full rounded-lg border border-amber-500/20 bg-black/30 px-3 py-2 text-xs text-zinc-200 outline-hidden" />}
           </div>
         )}
+        {ticketRequired && <label className="mt-3 block text-xs text-zinc-400">{ticketRequired === "servicenow" ? "ServiceNow change number (for example CHG0012345)" : ticketRequired === "jira" ? "Jira change ticket (for example OPS-123)" : "Change ticket"}. It must be approved in your change system for this environment.
+          <input data-help-id="settings.workspace.deploy-change-ticket" value={changeTicket} onChange={(event) => setChangeTicket(event.target.value)} spellCheck={false} className="mt-1 w-full rounded-lg border border-white/10 bg-black/30 px-3 py-2 font-mono text-xs text-zinc-200 outline-hidden" />
+        </label>}
         {stabilityRequired && <textarea data-help-id="settings.workspace.deploy-stability-reason" aria-label="Reason to deploy during the stability warning" value={stabilityReason} onChange={(event) => setStabilityReason(event.target.value)} placeholder="Why this production deployment should go out now (at least 10 characters). It is recorded in the audit log." className="mt-3 min-h-16 w-full rounded-lg border border-amber-500/20 bg-black/30 px-3 py-2 text-xs text-zinc-200 outline-hidden" />}
         {deployRepo && rollbackTarget && <RollbackCard target={rollbackTarget} resolvedCommit={readiness?.sourceCommitSha ?? null} active={rollbackPrepared} onPrepare={prepareRollback} />}
         <BlockingChecksNote checks={blockingChecks} commit={readiness?.sourceCommitSha ?? null} bypass={emergencyBypass} />

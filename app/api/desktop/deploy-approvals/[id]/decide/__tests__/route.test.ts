@@ -16,12 +16,18 @@ describe("POST /api/desktop/deploy-approvals/{id}/decide", () => {
     m.session.mockResolvedValue({ id: "s", userId: "u2", organizationId: "o", credentialKind: "desktop_session", role: "admin", capabilities: [] });
     const res = await call({ decision: "approve", note: "ok" });
     expect(res.status).toBe(200);
-    expect(m.decide).toHaveBeenCalledWith({ organizationId: "o", userId: "u2", id: "req_1", decision: "approve", note: "ok" });
+    expect(m.decide).toHaveBeenCalledWith({ organizationId: "o", userId: "u2", roles: ["admin"], id: "req_1", decision: "approve", note: "ok" });
   });
 
-  it("refuses operators, API keys and malformed decisions without deciding", async () => {
+  it("leaves role and approver-group rules to the shared decision, and passes the caller's role", async () => {
     m.session.mockResolvedValue({ id: "s", userId: "u3", organizationId: "o", credentialKind: "desktop_session", role: "operator", capabilities: [] });
-    expect((await call({ decision: "approve" })).status).toBe(403);
+    m.decide.mockResolvedValueOnce({ ok: false, httpStatus: 403, error: "workspace_admin_required" });
+    const res = await call({ decision: "approve" });
+    expect(res.status).toBe(403);
+    expect(m.decide).toHaveBeenCalledWith(expect.objectContaining({ roles: ["operator"] }));
+  });
+
+  it("refuses API keys and malformed decisions without deciding", async () => {
     m.session.mockResolvedValue({ id: "k", userId: "u2", organizationId: "o", credentialKind: "api_key", role: "admin", capabilities: [] });
     expect((await call({ decision: "approve" })).status).toBe(401);
     m.session.mockResolvedValue({ id: "s", userId: "u2", organizationId: "o", credentialKind: "desktop_session", role: "admin", capabilities: [] });

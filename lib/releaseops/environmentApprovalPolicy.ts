@@ -6,7 +6,8 @@
  * environments that need the same thing point at the same row. Pure helpers here; the database
  * writes are in setEnvironmentApprovals.
  */
-export const APPROVAL_LEVELS = [0, 1, 2] as const;
+/** Up to five distinct approvers (a change advisory board can need several). */
+export const APPROVAL_LEVELS = [0, 1, 2, 3, 4, 5] as const;
 export type ApprovalLevel = (typeof APPROVAL_LEVELS)[number];
 
 export const APPROVER_ROLES = ["owner", "admin"] as const;

@@ -6,7 +6,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { resolveRequestDesktopSession } from "@/lib/desktop/resolveRequestDesktopSession";
 import { prisma } from "@/lib/db";
 import { appendAuditEvent, type AuditEventRepo } from "@/lib/releaseops/auditEventResponder";
-import { APPROVAL_VALID_HOURS, COMMIT_SHA, requiredApprovalsFor } from "@/lib/releaseops/deployApprovals";
+import { APPROVAL_VALID_HOURS, COMMIT_SHA, approverGroupFor, requiredApprovalsFor } from "@/lib/releaseops/deployApprovals";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -19,15 +19,23 @@ const view = (r: { id: string; environmentId: string; repositoryFullName: string
 export async function GET(request: NextRequest): Promise<Response> {
   const session = await resolveRequestDesktopSession(request, { requiredScope: "pipeline:read", route: "GET /api/desktop/deploy-approvals", allowApiKey: false });
   if (!session) return NextResponse.json({ ok: false, error: "desktop_session_required" }, { status: 401 });
-  // ?for=me: pending requests from other people that this owner or admin can decide.
+  // ?for=me: pending requests from other people that this person may decide: members of the
+  // request's approver group, or owners and admins when it has none (the decision re-checks this).
   const forMe = request.nextUrl.searchParams.get("for") === "me";
-  if (forMe && session.role !== "owner" && session.role !== "admin") return NextResponse.json({ ok: true, data: { requests: [] } });
-  const rows = await prisma.deployApprovalRequest.findMany({
+  const organizationId = String(session.organizationId); const userId = String(session.userId);
+  let rows = await prisma.deployApprovalRequest.findMany({
     where: forMe
-      ? { organizationId: String(session.organizationId), status: "pending", requestedBy: { not: String(session.userId) }, expiresAt: { gt: new Date() } }
-      : { organizationId: String(session.organizationId), requestedBy: String(session.userId) },
-    orderBy: { createdAt: "desc" }, take: 20,
+      ? { organizationId, status: "pending", requestedBy: { not: userId }, expiresAt: { gt: new Date() } }
+      : { organizationId, requestedBy: userId },
+    orderBy: { createdAt: "desc" }, take: forMe ? 50 : 20,
   });
+  if (forMe) {
+    const groupIds = [...new Set(rows.map((r) => r.approverGroupId).filter((g): g is string => Boolean(g)))];
+    const groups = groupIds.length ? await prisma.approverGroup.findMany({ where: { organizationId, id: { in: groupIds } }, select: { id: true, memberUserIds: true } }) : [];
+    const mine = new Set(groups.filter((g) => g.memberUserIds.includes(userId)).map((g) => g.id));
+    const isAdmin = session.role === "owner" || session.role === "admin";
+    rows = rows.filter((r) => (r.approverGroupId ? mine.has(r.approverGroupId) : isAdmin)).slice(0, 20);
+  }
   return NextResponse.json({ ok: true, data: { requests: rows.map(view) } });
 }
 
@@ -47,7 +55,8 @@ export async function POST(request: NextRequest): Promise<Response> {
     if (required === 0) return NextResponse.json({ ok: false, error: "approval_not_required" }, { status: 409 });
     const existing = await prisma.deployApprovalRequest.findFirst({ where: { organizationId, environmentId, repositoryFullName, commitSha, requestedBy: userId, status: { in: ["pending", "approved"] }, expiresAt: { gt: new Date() } } });
     if (existing) return NextResponse.json({ ok: true, data: { request: view(existing), existing: true } });
-    const created = await prisma.deployApprovalRequest.create({ data: { organizationId, environmentId, repositoryFullName, commitSha, reason, requestedBy: userId, requiredApprovals: required, expiresAt: new Date(Date.now() + APPROVAL_VALID_HOURS * 3_600_000) } });
+    const approverGroupId = await approverGroupFor(organizationId, environmentId);
+    const created = await prisma.deployApprovalRequest.create({ data: { organizationId, environmentId, repositoryFullName, commitSha, reason, requestedBy: userId, requiredApprovals: required, approverGroupId, expiresAt: new Date(Date.now() + APPROVAL_VALID_HOURS * 3_600_000) } });
     await appendAuditEvent(prisma as unknown as AuditEventRepo, { organizationId, kind: "deploy_approval.requested", subjectKind: "environment", subjectId: environmentId, summary: `Requested approval to deploy ${repositoryFullName}@${commitSha.slice(0, 12)}: ${reason.slice(0, 200)}`, actorUserId: userId }).catch(() => undefined);
     return NextResponse.json({ ok: true, data: { request: view(created), existing: false } }, { status: 201 });
   } catch {

@@ -2565,6 +2565,8 @@ model DeployApprovalRequest {
   approvals          Json      @default("[]")
   /// pending | approved | rejected | used | expired
   status             String    @default("pending")
+  /// The environment's approver group when the request was made; null = owners and admins.
+  approverGroupId    String?
   decidedNote        String?   @db.Text
   createdAt          DateTime  @default(now())
   expiresAt          DateTime
@@ -3104,6 +3106,11 @@ model Environment {
   approvalPolicyId String?
   /// key:value labels such as tenant:acme, region:eu or ring:1, used to plan tenant fan-out.
   tags            String[]        @default([])
+  /// Optional ApproverGroup: only its members may approve deploys here (soft reference).
+  approverGroupId String?
+  /// Optional change-ticket rule: { provider: "jira" | "servicenow", keyPattern?: string }. Deploys
+  /// then name a ticket whose latest recorded state is approved. Validated in application code.
+  changeTicketRule Json?
   createdAt       DateTime        @default(now())
   updatedAt       DateTime        @updatedAt
 
@@ -3136,6 +3143,12 @@ model WorkspaceRunbook {
   title           String
   /// manual | incident | deployment_failed | freeze | scheduled
   trigger         String
+  /// Executable runbooks: the repository, branch and GitHub Actions workflow that carry out the steps.
+  repositoryFullName String?
+  workflowFile       String?
+  executionRef       String?
+  /// Environment slugs it may run in; empty = it cannot run anywhere.
+  environmentSlugs   String[] @default([])
   /// [{ title, detail, approval: none | one_admin | two_admins }]
   steps           Json
   enabled         Boolean  @default(true)
@@ -3366,6 +3379,8 @@ model DeploymentExecution {
   /// Soft reference to the prior-environment DeploymentExecution this one
   /// promotes, when the target environment's policy requires promotion.
   promotedFromExecutionId String?
+  /// The change ticket (Jira issue or ServiceNow change) this deploy was made under, when required.
+  changeTicket       String?
   /// Rollbacks only: the earlier successful DeploymentExecution whose commit and digest this redeploys.
   rollbackOfExecutionId String?
   /// Rollbacks only: the branch-head commit whose (verified) workflow file runs the redeploy. The
@@ -6238,4 +6253,74 @@ model AuthRateLimitBucket {
   count       Int
 
   @@index([windowStart])
+}
+
+/// A named set of people who may approve deploys, such as a change advisory board.
+model ApproverGroup {
+  id             String   @id @default(cuid())
+  organizationId String
+  slug           String
+  name           String
+  /// User IDs; each must be an accepted member of the workspace when they decide.
+  memberUserIds  String[] @default([])
+  createdBy      String
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  @@unique([organizationId, slug])
+  @@index([organizationId])
+}
+
+/// A change ticket's state as recorded by the customer's Jira or ServiceNow (pushed with an API key).
+/// The latest record for a ticket decides whether deploys may name it.
+model ChangeTicketRecord {
+  id             String    @id @default(cuid())
+  organizationId String
+  /// jira | servicenow
+  provider       String
+  ticketKey      String
+  /// approved | rejected | cancelled | closed
+  state          String
+  /// Optional scope from the ticket: which environment slug and commit it covers.
+  environmentSlug String?
+  commitSha      String?
+  /// Optional implementation window from the ticket.
+  windowStart    DateTime?
+  windowEnd      DateTime?
+  approvedBy     String?
+  ticketUrl      String?
+  recordedByApiKeyId String?
+  createdAt      DateTime  @default(now())
+
+  @@index([organizationId, provider, ticketKey, createdAt])
+}
+
+/// One run of an executable runbook: approvals, then the customer's workflow, observed.
+model RunbookRun {
+  id                String    @id @default(cuid())
+  organizationId    String
+  runbookId         String
+  runbookVersion    Int
+  environmentId     String
+  repositoryFullName String
+  workflowFile      String
+  reason            String    @db.Text
+  requestedBy       String
+  requiredApprovals Int
+  /// [{ userId, at }]
+  approvals         Json      @default("[]")
+  /// awaiting_approval | dispatching | queued | in_progress | completed | rejected | expired | dispatch_failed | outcome_unknown
+  status            String
+  conclusion        String?
+  /// The branch-head commit whose workflow file was verified and dispatched; the run must match it.
+  dispatchCommitSha String?
+  workflowRunId     String?
+  workflowUrl       String?
+  expiresAt         DateTime
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+  completedAt       DateTime?
+
+  @@index([organizationId, createdAt])
+  @@index([organizationId, runbookId])
 }

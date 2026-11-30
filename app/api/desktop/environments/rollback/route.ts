@@ -19,6 +19,7 @@
  * Change windows and freezes do NOT block a rollback: returning to a known-good release lowers risk.
  * The rollback is audited with both executions and announced to webhook subscribers.
  */
+import { changeTicketGate } from "@/lib/releaseops/changeTicketStore";
 import { NextResponse, type NextRequest } from "next/server";
 import { prisma } from "@/lib/db";
 import { resolveRequestDesktopSession } from "@/lib/desktop/resolveRequestDesktopSession";
@@ -62,8 +63,9 @@ export async function POST(request: NextRequest): Promise<Response> {
   });
   if (!session) return refuse("desktop_session_required", 401);
 
-  const body = (await request.json().catch(() => null)) as { executionId?: unknown } | null;
+  const body = (await request.json().catch(() => null)) as { executionId?: unknown; changeTicket?: unknown } | null;
   const executionId = typeof body?.executionId === "string" ? body.executionId.trim() : "";
+  const changeTicket = typeof body?.changeTicket === "string" ? body.changeTicket.trim().slice(0, 40) || null : null;
   if (!executionId || executionId.length > 64) return refuse("invalid_payload", 400);
   const idempotencyKey = request.headers.get("idempotency-key")?.trim() ?? "";
   if (idempotencyKey.length < 8 || idempotencyKey.length > 200) return refuse("idempotency_key_required", 400);
@@ -141,6 +143,9 @@ export async function POST(request: NextRequest): Promise<Response> {
     if (present !== "present") return refuse(present === "missing" ? "workflow_file_missing" : "workflow_file_unavailable", present === "missing" ? 409 : 503, { workflowFile: workflowTarget.workflowFile });
   }
 
+  // A rollback is a change too: when the environment requires a change ticket, it needs an approved one.
+  const ticket = await changeTicketGate({ organizationId, changeTicketRule: environment.changeTicketRule, environmentSlug: environment.slug, ticketKey: changeTicket, commitSha, now: new Date() });
+  if (!ticket.ok) return refuse(ticket.error, ticket.error === "change_tickets_unavailable" ? 503 : 409, "ticketKey" in ticket ? { ticketKey: ticket.ticketKey } : {});
   // Two-person control still applies: an approval for exactly the commit being restored.
   const requiredApprovals = await requiredApprovalsFor(organizationId, environmentId).catch(() => -1);
   if (requiredApprovals < 0) return refuse("deploy_approvals_unavailable", 503);
@@ -166,7 +171,7 @@ export async function POST(request: NextRequest): Promise<Response> {
   }
   // Record what this rollback restores and which head commit's workflow runs it BEFORE dispatch:
   // observation checks the run against that head, so without it the run could never count.
-  const marked = await prisma.deploymentExecution.updateMany({ where: { id: reservation.reservation.id, organizationId }, data: { rollbackOfExecutionId: chosen.id, dispatchCommitSha: head.data.commitSha } }).then((r) => r.count === 1, () => false);
+  const marked = await prisma.deploymentExecution.updateMany({ where: { id: reservation.reservation.id, organizationId }, data: { rollbackOfExecutionId: chosen.id, dispatchCommitSha: head.data.commitSha, ...(changeTicket && ticket.ticketKey ? { changeTicket: ticket.ticketKey } : {}) } }).then((r) => r.count === 1, () => false);
   if (!marked) {
     await releaseDeploymentDispatch(reservationRepo, organizationId, reservation.reservation.id);
     return refuse("deployments_unavailable", 503);
