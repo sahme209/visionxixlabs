@@ -137,7 +137,7 @@ export const DEMO_SCENARIOS: Readonly<Record<DemoScenarioId, DemoScenario>> = {
     description: "DevOps Engineer reads-only at first. Modifying the pipeline requires approval.",
     estimatedMinutes: 6,
     audience: "public",
-    lastReviewed: "2026-11-29",
+    lastReviewed: "2026-11-30",
     steps: [
       { id: "1", title: "Connect GitHub",             description: "OAuth or PAT.", route: "/dashboard/integrations/github", approval: "none", relatedConnector: "GitHub", expectedResult: "Repos visible in DevOps overview." },
       { id: "2", title: "Read pipeline status",       description: "Last 20 workflow runs surfaced.", route: "/dashboard/cicd", approval: "none", relatedAgent: "DevOps Engineer", expectedResult: "Per-repo green/red badges." },
@@ -145,6 +145,8 @@ export const DEMO_SCENARIOS: Readonly<Record<DemoScenarioId, DemoScenario>> = {
       { id: "4", title: "Suggest fix",                description: "Specific diff + rationale generated.", approval: "none", relatedAgent: "DevOps Engineer", expectedResult: "Proposed PR diff ready for review." },
       { id: "5", title: "Approval required to apply", description: "Modifying CI requires explicit human approval.", route: "/dashboard/approvals", approval: "two_person", expectedResult: "PR opens only after approval." },
       { id: "6", title: "Or vote from Slack", description: "With Slack connected and a channel chosen in Settings → Approve from chat, the gate is posted with Approve and Reject. Approvers who linked their Slack account with /v19 link vote there as their own V19 account; their role is rechecked on every press and the vote counts once across Slack and V19.", approval: "two_person", relatedConnector: "Slack", expectedResult: "The Slack message shows each vote and the final decision; the audit log records via slack." },
+      { id: "7", title: "Watch the run live", description: "On Control → Runs (or the desktop app's Deployments view), pick a repository and a run. V19 reads it through the V19 GitHub App and lays out every stage from the workflow file at the run's commit, with matrix jobs folded into one stage, durations, artifacts and the critical path highlighted.", route: "/control/runs", approval: "none", relatedConnector: "GitHub", expectedResult: "The map updates every 5 seconds while the run is live; a failed stage shows the step that failed; builds keep running on GitHub's machines." },
+      { id: "8", title: "Approve a gated stage in V19", description: "When a job asks V19 for permission (Agent gateway) or GitHub holds a job for an environment that has the V19 App as a deployment protection rule, an owner or admin approves or rejects it on the map. A rejection needs a note.", route: "/control/runs", approval: "two_person", expectedResult: "The same separation-of-duties and two-person rules as the Agent gateway apply; the decision is audited and the run continues or stops. Without the protection rule GitHub refuses V19's answer and the map links to the environment settings." },
     ],
   },
   agent_governance_gateway: {

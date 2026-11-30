@@ -273,6 +273,8 @@ export const SUPPORTED_EVENTS = [
   "pull_request",
   "release",
   "workflow_run",
+  // Recorded so a run waiting on the V19 App's deployment protection rule shows up in the delivery log.
+  "deployment_protection_rule",
 ] as const;
 export type SupportedEvent = (typeof SUPPORTED_EVENTS)[number];
 

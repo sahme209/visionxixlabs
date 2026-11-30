@@ -48,8 +48,10 @@ export const GITHUB_APP_MANIFEST_PERMISSIONS = {
   // AND triggering a real deploy workflow_dispatch run from the dashboard
   // (githubWriteClient.dispatchWorkflow).
   actions: "write",
-  // Deployment environment evidence (githubLiveScanner /environments).
-  deployments: "read",
+  // Deployment environment evidence (githubLiveScanner /environments) AND answering
+  // a run's environment review from V19 when the repository adds this App as a
+  // custom deployment protection rule (lib/pipelineRuns/gateDecision.ts).
+  deployments: "write",
   // Branch protection evidence (githubLiveScanner branch-protection read).
   administration: "read",
 } as const;
@@ -60,6 +62,8 @@ export const GITHUB_APP_MANIFEST_DEFAULT_EVENTS = [
   "push",
   "release",
   "workflow_run",
+  // Required for GitHub to offer this App as a custom deployment protection rule.
+  "deployment_protection_rule",
 ] as const;
 
 export interface GithubAppManifestInput {

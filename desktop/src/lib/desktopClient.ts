@@ -1252,6 +1252,19 @@ export class DesktopClient {
     return this.post("/api/desktop/integrations/linear/validate", {});
   }
 
+  // ── Pipeline run map (GitHub Actions runs read through the V19 GitHub App) ──
+  pipelineRuns(repository?: string | null): Promise<ApiResult<PipelineRunList>> {
+    return this.get(`/api/desktop/pipeline-runs${repository ? `?repository=${encodeURIComponent(repository)}` : ""}`);
+  }
+
+  pipelineRun(repository: string, runId: number): Promise<ApiResult<PipelineRunGraph>> {
+    return this.get(`/api/desktop/pipeline-runs/${runId}?repository=${encodeURIComponent(repository)}`);
+  }
+
+  decidePipelineGate(runId: number, input: { repository: string; decision: "approve" | "reject"; note: string; gate: { kind: "v19_approval"; requestId: string } | { kind: "github_environment"; environment: string } }): Promise<ApiResult<{ state: "approved" | "rejected" | "first_approval_recorded" }>> {
+    return this.post(`/api/desktop/pipeline-runs/${runId}/decision`, input);
+  }
+
   airflowConnection(): Promise<ApiResult<{ connected: boolean; status: string; connectionId?: string; connectionUpdatedAt?: string; baseUrl?: string; version?: string | null; dagCount?: number | null; authMode?: string; lastValidatedAt?: string | null }>> {
     return this.get("/api/desktop/airflow/connection");
   }
@@ -2516,3 +2529,17 @@ export interface ServiceDeploymentTarget { id: string; repositoryFullName: strin
 export type SbomChange =
   | { status: "ready"; runningDigest: string; added: number; removed: number; changed: number; unchanged: number; detail: { added: Array<{ name: string; version: string; ecosystem: string | null }>; removed: Array<{ name: string; version: string; ecosystem: string | null }>; changed: Array<{ name: string; ecosystem: string | null; from: string; to: string }> } }
   | { status: "first_release" | "not_reported" | "unavailable" };
+
+/** Mirrors lib/pipelineRuns/runGraph.ts (server). Rendered as-is; the server lays out the map. */
+export type PipelineNodeStatus = "pending" | "queued" | "running" | "waiting" | "success" | "failed" | "cancelled" | "skipped";
+export interface PipelineRunListItem { id: number; title: string; workflowName: string; runNumber: number | null; status: PipelineNodeStatus; branch: string | null; event: string | null; createdAt: string | null; url: string | null }
+export interface PipelineRunList { repositories: string[]; repository: string | null; runs: PipelineRunListItem[] }
+export interface PipelineGate { kind: "v19_approval" | "github_environment"; environment: string; state: "pending" | "approved" | "rejected" | "expired" | "other"; requestId?: string; summary?: string; awaitingSecondApprover?: boolean; reviewers?: string[]; waitingSince?: string | null; decidedAt?: string | null; note?: string | null }
+export interface PipelineJob { id: number; name: string; status: PipelineNodeStatus; durationMs: number | null; url: string | null; failedStep: string | null }
+export interface PipelineNode { id: string; title: string; status: PipelineNodeStatus; column: number; row: number; environment: string | null; matrix: boolean; durationMs: number | null; startedAt: string | null; jobs: PipelineJob[]; failedStep: string | null; gates: PipelineGate[]; unplaced: boolean }
+export interface PipelineRunGraph {
+  provider: "github_actions"; repository: string; layoutFromWorkflow: boolean; observedAt: string;
+  run: { id: number; title: string; workflowName: string; workflowPath: string | null; runNumber: number | null; attempt: number | null; event: string | null; status: PipelineNodeStatus; branch: string | null; commit: string | null; actor: string | null; url: string | null; createdAt: string | null; startedAt: string | null; durationMs: number | null; artifacts: number | null };
+  nodes: PipelineNode[]; edges: Array<{ from: string; to: string }>; runGates: PipelineGate[];
+  insights: { criticalPath: string[]; criticalPathMs: number; slowestNodeId: string | null; approvalWaitMs: number; pendingGates: number; failedNodes: string[] };
+}

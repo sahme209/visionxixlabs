@@ -1,0 +1,34 @@
+/**
+ * /control/runs — live pipeline run map. Every stage, job, duration and artifact of a
+ * GitHub Actions run, with gated stages approved or rejected here in V19.
+ */
+import type { Metadata } from "next";
+import { redirect } from "next/navigation";
+import { currentContext } from "@/lib/auth/currentContext";
+import { authorizedForOrganization } from "@/lib/axiom/workspaceAuthority";
+import { CockpitPageHeader } from "@/components/cockpit/CockpitPageHeader";
+import { PipelineRunMap } from "@/components/cockpit/PipelineRunMap";
+
+export const metadata: Metadata = { title: "Runs · V19" };
+export const dynamic = "force-dynamic";
+
+export default async function RunsPage() {
+  const context = await currentContext();
+  if (context.isAuthenticated && !context.organizationId) redirect("/control/workspaces");
+  if (!context.isAuthenticated || !context.organizationId) redirect("/auth/signin?callbackUrl=/control/runs");
+  const canDecide = context.sessionUserId ? await authorizedForOrganization(String(context.sessionUserId), String(context.organizationId), true) : false;
+  return (
+    <div>
+      <CockpitPageHeader
+        title="Runs"
+        description="Watch every pipeline run live, stage by stage, and approve or reject gated stages without leaving V19."
+        howItWorks={<>
+          <p>Builds keep running on your CI (GitHub Actions today). V19 reads each run through your V19 GitHub App with a token scoped to that one repository, and lays the stages out from the workflow file at the run&apos;s exact commit.</p>
+          <p>The blue line is the critical path: the chain of stages that decides how long the run takes. Failed stages show the step that failed right on the map.</p>
+          <p>Gates: when a job asks V19 for permission, owners and admins decide here with the same rules as the Agent gateway (separation of duties, two-person lanes, expiry). GitHub environment reviews can be answered here once the V19 App is added as a deployment protection rule on that environment. Every decision is in the audit trail.</p>
+        </>}
+      />
+      <PipelineRunMap canDecide={canDecide} />
+    </div>
+  );
+}

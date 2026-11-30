@@ -19,13 +19,13 @@ describe("buildGithubAppManifest", () => {
     expect(manifest.public).toBe(false);
   });
 
-  it("requests only the scopes actually used — write for contents/pull_requests/actions (branch/commit/PR creation, deploy dispatch), read everywhere else", () => {
+  it("requests only the scopes actually used — write for contents/pull_requests/actions/deployments (branch/commit/PR creation, deploy dispatch, deployment protection rule answers), read everywhere else", () => {
     const manifest = buildGithubAppManifest({ origin: "https://app.example.com" });
     expect(manifest.default_permissions).toEqual(GITHUB_APP_MANIFEST_PERMISSIONS);
     expect(manifest.default_permissions.contents).toBe("write");
     expect(manifest.default_permissions.pull_requests).toBe("write");
     expect(manifest.default_permissions.actions).toBe("write");
-    expect(manifest.default_permissions.deployments).toBe("read");
+    expect(manifest.default_permissions.deployments).toBe("write");
     expect(manifest.default_permissions.administration).toBe("read");
   });
 
