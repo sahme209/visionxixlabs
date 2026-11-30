@@ -101,3 +101,14 @@ describe("feature flag changes", () => {
     expect(evaluateGatewayPolicy(act("flag_change", "unknown")).decision).toBe("require_approval");
   });
 });
+
+describe("applyEnvironmentFreeze", () => {
+  it("denies changes to a frozen named or same-class environment, never loosens", async () => {
+    const { applyEnvironmentFreeze } = await import("../policyKernel");
+    const allow = { decision: "allow" as const, riskLevel: "low" as const, reasons: [] };
+    const frozen = [{ environment: "prod-eu", reason: "EU incident", until: "2026-12-01T00:00:00Z" }];
+    expect(applyEnvironmentFreeze(allow, { actionKind: "deploy" }, frozen).decision).toBe("deny");
+    expect(applyEnvironmentFreeze(allow, { actionKind: "read" }, frozen).decision).toBe("allow");
+    expect(applyEnvironmentFreeze(allow, { actionKind: "deploy" }, [])).toBe(allow);
+  });
+});

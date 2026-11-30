@@ -133,7 +133,7 @@ export function mayProceed(req: { status: string; policyDecision: string; expire
   return { proceed: false, reason: req.status };
 }
 
-const FREEZE_BLOCKED: ReadonlySet<ActionKind> = new Set(["deploy", "infra_change", "data_migration", "delete_resource", "merge", "flag_change"]);
+export const FREEZE_BLOCKED: ReadonlySet<ActionKind> = new Set(["deploy", "infra_change", "data_migration", "delete_resource", "merge", "flag_change"]);
 /**
  * A production freeze applies to agents too: while any production environment is frozen, an agent's
  * production deploy, merge, infrastructure change, data migration or delete is denied with the freeze's
@@ -143,4 +143,15 @@ export function applyProductionFreeze(policy: PolicyResult, input: { actionKind:
   if (input.environment !== "production" || !FREEZE_BLOCKED.has(input.actionKind) || freezes.length === 0 || policy.decision === "deny") return policy;
   const f = freezes[0];
   return { decision: "deny", riskLevel: "high", reasons: [...policy.reasons, `${f.environment} is frozen (${f.reason}) until ${f.until}; agents cannot make production changes during a freeze.`] };
+}
+
+
+/**
+ * A freeze on the specific environment the agent named (any tier), or on any environment of the
+ * agent's environment class when it named only a class. Only ever tightens the decision.
+ */
+export function applyEnvironmentFreeze(policy: PolicyResult, input: { actionKind: ActionKind }, freezes: ReadonlyArray<{ environment: string; reason: string; until: string }>): PolicyResult {
+  if (!FREEZE_BLOCKED.has(input.actionKind) || freezes.length === 0 || policy.decision === "deny") return policy;
+  const f = freezes[0];
+  return { decision: "deny", riskLevel: policy.riskLevel === "low" ? "medium" : policy.riskLevel, reasons: [...policy.reasons, `${f.environment} is frozen (${f.reason}) until ${f.until}; agents cannot change it during a freeze.`] };
 }

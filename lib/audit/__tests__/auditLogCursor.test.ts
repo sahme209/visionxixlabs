@@ -19,3 +19,14 @@ describe("audit log cursor", () => {
     for (const bad of ["0", "1001", "2.5", "x"]) expect(parseLimit(bad)).toBeNull();
   });
 });
+
+describe("merging the two audit stores", () => {
+  it("keeps one (time, id) order across both and stops at the limit", async () => {
+    const { mergeByCursorOrder, afterCursorWhereOn } = await import("../auditLogCursor");
+    const t = (s: string) => new Date(`2026-11-30T10:00:0${s}.000Z`);
+    const a = [{ id: "aud_b", occurredAt: t("1") }, { id: "aud_d", occurredAt: t("3") }];
+    const b = [{ id: "evt_a", occurredAt: t("1") }, { id: "evt_c", occurredAt: t("2") }];
+    expect(mergeByCursorOrder(a, b, 3).map((r) => r.id)).toEqual(["aud_b", "evt_a", "evt_c"]);
+    expect(afterCursorWhereOn("createdAt", { at: t("1"), id: "x" }, null)).toEqual({ OR: [{ createdAt: { gt: t("1") } }, { createdAt: t("1"), id: { gt: "x" } }] });
+  });
+});

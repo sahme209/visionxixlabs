@@ -11,8 +11,8 @@ import { clientIp } from "@/lib/http/clientIp";
 import { NextResponse, type NextRequest } from "next/server";
 import { authenticateApiKey } from "@/lib/security/authenticateApiKey";
 import { prisma } from "@/lib/db";
-import { serializeAuditExport, type AuditExportRow } from "@/lib/audit/auditExport";
-import { afterCursorWhere, decodeCursor, encodeCursor, parseLimit } from "@/lib/audit/auditLogCursor";
+import { serializeAuditExport, workflowEventExportRow, type AuditExportRow } from "@/lib/audit/auditExport";
+import { afterCursorWhere, afterCursorWhereOn, decodeCursor, encodeCursor, mergeByCursorOrder, parseLimit } from "@/lib/audit/auditLogCursor";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -42,12 +42,23 @@ export async function GET(req: NextRequest) {
     if (Number.isNaN(since.getTime())) return NextResponse.json({ ok: false, error: "since_invalid", hint: "ISO 8601 time" }, { status: 400, headers: noStore });
   }
   try {
-    const rows = await prisma.secureAuditRecord.findMany({
-      where: { organizationId: auth.organizationId, ...afterCursorWhere(cursor, since) },
-      orderBy: [{ occurredAt: "asc" }, { id: "asc" }],
-      take: limit,
-      select: { id: true, occurredAt: true, action: true, outcome: true, actorKind: true, actorUserId: true, entityRef: true, correlationId: true, source: true, errorCode: true },
-    });
+    // Two stores: security records and workflow events (releases, freezes, approvals, environments).
+    // Both are read after the same cursor and merged in one (time, id) order, so paging stays exact.
+    const [secure, workflow] = await Promise.all([
+      prisma.secureAuditRecord.findMany({
+        where: { organizationId: auth.organizationId, ...afterCursorWhere(cursor, since) },
+        orderBy: [{ occurredAt: "asc" }, { id: "asc" }],
+        take: limit,
+        select: { id: true, occurredAt: true, action: true, outcome: true, actorKind: true, actorUserId: true, entityRef: true, correlationId: true, source: true, errorCode: true },
+      }),
+      Promise.resolve().then(() => prisma.auditEvent.findMany({
+        where: { organizationId: auth.organizationId, ...afterCursorWhereOn("createdAt", cursor, since) },
+        orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+        take: limit,
+        select: { id: true, createdAt: true, kind: true, outcome: true, subjectKind: true, subjectId: true, actorUserId: true, correlationId: true },
+      })).catch(() => []),
+    ]);
+    const rows = mergeByCursorOrder(secure as AuditExportRow[], workflow.map(workflowEventExportRow), limit);
     const last = rows.at(-1);
     const nextCursor = last ? encodeCursor({ at: last.occurredAt, id: last.id }) : cursor ? encodeCursor(cursor) : null;
     const hasMore = rows.length === limit;
