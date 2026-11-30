@@ -47,7 +47,7 @@ import {
 import { normalizeTags, planFanOut } from "../../../lib/releaseops/environmentTags";
 import { evaluateChangeWindow, formToRule, parseChangeWindowRule, ruleToForm, WEEKDAYS, type Weekday } from "../../../lib/releaseops/environmentChangeWindow";
 import { findRollbackTarget, rollbackCommitMatches, type RollbackTarget } from "../../../lib/releaseops/rollbackTarget";
-import { desktopClient, type DatabaseChangeEvidence, type DeploymentExecution, type ServiceDeploymentTarget, type EnterpriseAiUsageView, type VerifiedDesktopIdentity, type WorkspaceMember } from "../lib/desktopClient";
+import { desktopClient, type DatabaseChangeEvidence, type DeploymentExecution, type ServiceDeploymentTarget, type SbomChange, type EnterpriseAiUsageView, type VerifiedDesktopIdentity, type WorkspaceMember } from "../lib/desktopClient";
 import { StatusIconChip } from "../components/StatusBadge";
 import { desktopUpdateState } from "../../../lib/desktop/desktopVersionCompare";
 import { DESKTOP_DISTRIBUTION } from "../lib/distribution";
@@ -1651,7 +1651,7 @@ function DeploymentTargetPanel({ environment, environments, identity }: { enviro
   const [rollbackPrepared, setRollbackPrepared] = useState(false);
   const [checkingReadiness, setCheckingReadiness] = useState(false);
   const [readinessError, setReadinessError] = useState<string | null>(null);
-  const [readiness, setReadiness] = useState<{ policyId: string | null; sourceCommitSha: string; pullRequestUrl: string | null; governanceMode: "policy_enforced" | "emergency_bypass"; databaseChanges?: DatabaseChangeEvidence; deployMode?: "image" | "restart"; artifactDigest?: string; blockers?: Array<{ error: string; message?: string; requiredApprovals?: number }> } | null>(null);
+  const [readiness, setReadiness] = useState<{ policyId: string | null; sourceCommitSha: string; pullRequestUrl: string | null; governanceMode: "policy_enforced" | "emergency_bypass"; databaseChanges?: DatabaseChangeEvidence; deployMode?: "image" | "restart"; artifactDigest?: string; blockers?: Array<{ error: string; message?: string; requiredApprovals?: number }>; sbomChange?: SbomChange } | null>(null);
   const [deploying, setDeploying] = useState(false);
   /** A deployment held until the change window opens. Lives only while the app is open; every gate is checked again when it is sent. */
   const [scheduledDeploy, setScheduledDeploy] = useState<{ at: string; form: string } | null>(null);
@@ -1964,6 +1964,7 @@ function DeploymentTargetPanel({ environment, environments, identity }: { enviro
         {deployRepo && rollbackTarget && <RollbackCard target={rollbackTarget} resolvedCommit={readiness?.sourceCommitSha ?? null} active={rollbackPrepared} onPrepare={prepareRollback} />}
         <BlockingChecksNote checks={blockingChecks} commit={readiness?.sourceCommitSha ?? null} bypass={emergencyBypass} />
         {readiness?.databaseChanges && <DatabaseChangesNote evidence={readiness.databaseChanges} />}
+        {readiness?.sbomChange && <SbomChangeNote change={readiness.sbomChange} />}
         {readinessError && <p role="alert" className="mt-2 text-[12px] text-rose-300">{readinessError}</p>}
         {readiness?.blockers && readiness.blockers.length > 0 && (
           <ul aria-label="What still blocks this deployment" className="mt-2 space-y-1 rounded-lg border border-amber-500/20 bg-amber-500/6 px-3 py-2 text-[12px] text-amber-200">
@@ -2983,6 +2984,25 @@ export function BlockingChecksNote({ checks, commit, bypass }: { checks: Array<{
       <p>{bypass ? "The emergency bypass skips these blocking checks; the bypass is audited." : <>Before dispatch, these blocking checks must have passed {commit ? <>for <span className="font-mono">{commit.slice(0, 12)}</span></> : "for the source commit"} within the last 72 hours:</>}</p>
       <ul className="mt-2 space-y-1">{checks.map((c) => <li key={c.key}><span className="text-zinc-100">{c.name}</span> <span className="text-zinc-500">· {stageName(c.stage)} · {c.kind.replaceAll("_", " ")}{c.enforced ? "" : " · not enforced yet"}</span></li>)}</ul>
     </div>);
+}
+
+/** Advisory: what this image deploy changes in the software bill of materials. Never changes readiness. */
+export function SbomChangeNote({ change }: { change: SbomChange }) {
+  if (change.status !== "ready") {
+    const text = change.status === "first_release" ? "Components: this is the first image release here, so there is nothing to compare." : change.status === "not_reported" ? "Components: CI didn't send a bill of materials for one of the builds, so changes can't be shown." : "Components couldn't be compared right now.";
+    return <p className="mt-2 text-[12px] text-zinc-400">{text}</p>;
+  }
+  const label = (c: { name: string; ecosystem: string | null }) => `${c.ecosystem ? `${c.ecosystem}/` : ""}${c.name}`;
+  return (
+    <details className="mt-2 rounded-lg border border-white/8 px-3 py-2 text-[12px] text-zinc-300">
+      <summary className="cursor-pointer">Components vs running release: {change.added} added, {change.removed} removed, {change.changed} changed, {change.unchanged} unchanged</summary>
+      <ul className="mt-2 space-y-0.5 font-mono text-[11px] text-zinc-400">
+        {change.detail.added.map((c) => <li key={`a${label(c)}${c.version}`}>+ {label(c)} {c.version}</li>)}
+        {change.detail.removed.map((c) => <li key={`r${label(c)}${c.version}`}>− {label(c)} {c.version}</li>)}
+        {change.detail.changed.map((c) => <li key={`c${label(c)}`}>~ {label(c)} {c.from} → {c.to}</li>)}
+      </ul>
+    </details>
+  );
 }
 
 /** Advisory database-change evidence for the commit about to deploy. Never changes readiness. */

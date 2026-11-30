@@ -14,6 +14,7 @@ import { parseRepositoryFullName, resolveTenantScopedToken } from "@/lib/connect
 import { checkLegacyEcsPromotionRequirement, evaluateDeploymentPolicy, type DeploymentPolicyRepo } from "@/lib/releaseops/deploymentPolicyGuard";
 import { resolveGitReference } from "@/lib/connectors/github/githubWriteClient";
 import { buildOnceDigestFor } from "@/lib/releaseops/buildOnceDigest";
+import { readSbomChange } from "@/lib/supplyChain/sbomDiffStore";
 import { changeWindowGate, commitGates } from "@/lib/releaseops/releaseGates";
 import type { DeploymentCheckGateRepo } from "@/lib/releaseops/deploymentCheckGateStore";
 import type { RingGateRepo } from "@/lib/releaseops/ringGate";
@@ -155,6 +156,9 @@ export async function POST(request: NextRequest): Promise<Response> {
     }
   }
 
+  // Advisory: what changes in the software bill of materials versus the image running now.
+  const sbomChange = imageTarget && artifactDigest ? await readSbomChange({ organizationId, environmentId, repositoryFullName: repositoryFullName.toLowerCase(), candidateDigest: artifactDigest }) : null;
+
   // Advisory evidence only; it never changes readiness.
   const databaseChanges = await readDatabaseChangeEvidence(prisma as unknown as LastDeploymentRepo, { organizationId, environmentId, owner: parsed.owner, repo: parsed.repo, commitSha: decision.sourceCommitSha, installationToken: token.token });
 
@@ -165,6 +169,7 @@ export async function POST(request: NextRequest): Promise<Response> {
       blockers,
       databaseChanges,
       deployMode: imageTarget ? "image" : "restart",
+      ...(sbomChange ? { sbomChange } : {}),
       ...(artifactDigest ? { artifactDigest } : {}),
       evidence: imageTarget ? deploymentEvidence("image_deploy", artifactDigest) : deploymentEvidence("service_restart"),
       policyId: decision.policyId,
