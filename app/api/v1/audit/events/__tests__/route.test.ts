@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 const m = vi.hoisted(() => ({ auth: vi.fn(), findMany: vi.fn() }));
 vi.mock("@/lib/security/authenticateApiKey", () => ({ authenticateApiKey: m.auth }));
-vi.mock("@/lib/db", () => ({ prisma: { secureAuditRecord: { findMany: m.findMany } } }));
+vi.mock("@/lib/db", () => ({ prisma: { secureAuditRecord: { findMany: m.findMany }, auditEvent: { findMany: async () => [] } } }));
 import { GET } from "../route";
 import { encodeCursor } from "@/lib/audit/auditLogCursor";
 

@@ -25,7 +25,7 @@ export async function GET(): Promise<NextResponse> {
   const where = { organizationId };
   const take = CAP + 1;
   try {
-    const [members, environments, approvalPolicies, deploymentTargets, repositories, checks, checkResults, policyRules, deployments, agentRequests, imports, purchases, invoices, webhooks, apiKeys, auditRecords, workflowEvents] = await Promise.all([
+    const [members, environments, approvalPolicies, deploymentTargets, repositories, checks, checkResults, policyRules, deployments, agentRequests, imports, purchases, invoices, webhooks, apiKeys, auditRecords, workflowEvents, serviceTargets, deployApprovals, branchPolicies, incidentWebhooks, sessionPolicies] = await Promise.all([
       prisma.orgMembership.findMany({ where, take, select: { userId: true, role: true, acceptedAt: true, invitedBy: true, createdAt: true } }),
       prisma.environment.findMany({ where, take }),
       prisma.axiomApprovalPolicy.findMany({ where, take }),
@@ -43,18 +43,25 @@ export async function GET(): Promise<NextResponse> {
       prisma.apiKey.findMany({ where, take, omit: { keyHash: true } }),
       prisma.secureAuditRecord.findMany({ where, take, orderBy: { occurredAt: "desc" } }),
       prisma.auditEvent.findMany({ where, take, orderBy: { createdAt: "desc" } }),
+      prisma.serviceDeploymentTarget.findMany({ where, take }),
+      prisma.deployApprovalRequest.findMany({ where, take, orderBy: { createdAt: "desc" } }),
+      prisma.branchEnvironmentPolicy.findMany({ where, take }),
+      prisma.workspaceIncidentWebhook.findMany({ where, take, omit: { encryptedSecret: true } }),
+      prisma.workspaceSessionPolicy.findMany({ where, take }),
     ]);
     const userIds = [...new Set(members.map((m) => m.userId))];
     const users = userIds.length ? await prisma.user.findMany({ where: { id: { in: userIds } }, select: { id: true, email: true, name: true } }) : [];
-    const tables = { members: members.map((m) => ({ ...m, email: users.find((u) => u.id === m.userId)?.email ?? null, name: users.find((u) => u.id === m.userId)?.name ?? null })), environments, approvalPolicies, deploymentTargets, repositories, checks, checkResults, policyRules, deployments, agentRequests, imports, purchases, invoices, webhooks, apiKeys, auditRecords, workflowEvents };
+    const tables = { members: members.map((m) => ({ ...m, email: users.find((u) => u.id === m.userId)?.email ?? null, name: users.find((u) => u.id === m.userId)?.name ?? null })), environments, approvalPolicies, deploymentTargets, repositories, checks, checkResults, policyRules, deployments, agentRequests, imports, purchases, invoices, webhooks, apiKeys, auditRecords, workflowEvents, serviceTargets, deployApprovals, branchPolicies, incidentWebhooks, sessionPolicies };
     const truncated = Object.entries(tables).filter(([, rows]) => rows.length > CAP).map(([name]) => name);
     const trimmed = Object.fromEntries(Object.entries(tables).map(([name, rows]) => [name, rows.slice(0, CAP)]));
     const generatedAt = new Date().toISOString();
-    const body = JSON.stringify({ schema: "v19.workspace_export", schemaVersion: 1, organizationId, generatedAt, rowCapPerTable: CAP, truncated, excluded: ["webhook signing secrets", "API key hashes", "connector credentials", "AI provider keys", "identity provider secrets"], tables: trimmed }, (_k, v) => (typeof v === "bigint" ? v.toString() : v), 2);
+    const body = JSON.stringify({ schema: "v19.workspace_export", schemaVersion: 1, organizationId, generatedAt, rowCapPerTable: CAP, truncated, excluded: ["webhook signing secrets", "API key hashes", "connector credentials", "AI provider keys", "identity provider secrets", "incident webhook secrets"], tables: trimmed }, (_k, v) => (typeof v === "bigint" ? v.toString() : v), 2);
     const digest = createHash("sha256").update(body).digest("hex");
     await auditRecord({ organizationId: organizationId as OrganizationId, actorUserId: String(c.userId) as UserId, action: "governance.update", outcome: "success", entityRef: "workspace_export", correlationId: randomUUID() as CorrelationId, detail: { kind: "workspace.export", sha256: digest, truncated: truncated.length } }).catch(() => undefined);
     return new NextResponse(body, { headers: { "Content-Type": "application/json; charset=utf-8", "Content-Disposition": `attachment; filename="v19-workspace-${generatedAt.slice(0, 10)}.json"`, "Cache-Control": "private, no-store", "X-V19-Export-SHA256": digest } });
-  } catch {
-    return NextResponse.json({ ok: false, error: "workspace_export_unavailable" }, { status: 503 });
+  } catch (err) {
+    const correlationId = crypto.randomUUID();
+    console.error("[workspace-export] failed", { correlationId, error: err instanceof Error ? err.message : String(err) });
+    return NextResponse.json({ ok: false, error: "workspace_export_unavailable", correlationId }, { status: 503 });
   }
 }

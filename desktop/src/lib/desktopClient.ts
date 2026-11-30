@@ -163,7 +163,9 @@ export interface AirflowAutomationExecution { id: string; automationId: string; 
 export interface DeploymentOutcomeSummaryDto { windowDays: number; recorded: number; inProgress: number; succeeded: number; failed: number; successRate: number | null; medianSeconds: number | null; truncated: boolean; daily?: number[]; previousRecorded?: number | null }
 export interface DeploymentExecutionEvidence {
   operation: "unknown";
-  requestedOperation?: "service_restart";
+  requestedOperation?: "service_restart" | "image_deploy";
+  /** Image deploys: the digest V19 asked the workflow to roll out. */
+  requestedArtifactDigest?: string;
   statusScope: "github_workflow";
   sourceArtifactVerified: false;
   applicationHealthVerified: false;
@@ -1404,7 +1406,7 @@ export class DesktopClient {
     return this.post("/api/desktop/deploy-approvals", input);
   }
 
-  preflightAwsDeploy(input: { repositoryFullName: string; environmentId: string; sourceRef: string; sourceKind: "branch" | "tag"; pullRequestNumber?: number; promotedFromExecutionId?: string; emergencyBypass?: boolean; bypassReason?: string }): Promise<ApiResult<{ evidence?: DeploymentExecutionEvidence; ready: true; policyId: string | null; sourceCommitSha: string; pullRequestUrl: string | null; governanceMode: "policy_enforced" | "emergency_bypass"; databaseChanges?: DatabaseChangeEvidence; deployMode?: "image" | "restart"; artifactDigest?: string }>> {
+  preflightAwsDeploy(input: { repositoryFullName: string; environmentId: string; sourceRef: string; sourceKind: "branch" | "tag"; pullRequestNumber?: number; promotedFromExecutionId?: string; emergencyBypass?: boolean; bypassReason?: string }): Promise<ApiResult<{ evidence?: DeploymentExecutionEvidence; ready: boolean; blockers?: Array<{ error: string; message?: string; requiredApprovals?: number }>; policyId: string | null; sourceCommitSha: string; pullRequestUrl: string | null; governanceMode: "policy_enforced" | "emergency_bypass"; databaseChanges?: DatabaseChangeEvidence; deployMode?: "image" | "restart"; artifactDigest?: string }>> {
     return this.post("/api/desktop/environments/deploy/preflight", input);
   }
 

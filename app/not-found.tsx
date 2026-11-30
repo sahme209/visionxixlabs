@@ -70,7 +70,7 @@ export default function NotFound() {
             <ul className="space-y-2.5 text-[14px]">
               {[
                 { href: "/demo",      label: "/demo",      desc: "Scripted walkthrough — no signup" },
-                { href: "/plans",     label: "/plans",     desc: "Pricing — based on actual cloud usage" },
+                { href: "/plans",     label: "/plans",     desc: "Pricing and prepaid AI credits" },
                 { href: "/manifesto", label: "/manifesto", desc: "What we believe about the product" },
                 { href: "/handbook",  label: "/handbook",  desc: "How we build it" },
                 { href: "/status",    label: "/status",    desc: "Live system status" },

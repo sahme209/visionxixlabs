@@ -24,6 +24,8 @@ export async function POST(request: NextRequest) {
   try {
     const body = asRecord(await request.json().catch(() => ({})));
     deviceFingerprint = requireString(body.deviceFingerprint, "deviceFingerprint", { max: 256 });
+    // Same rule approval applies, checked here so a bad fingerprint fails before the person is asked to approve.
+    if (deviceFingerprint.trim().length < 16 || /^0+$/.test(deviceFingerprint.trim()) || /^x+$/i.test(deviceFingerprint.trim())) throw new Error("deviceFingerprint must be at least 16 characters and not anonymous.");
     deviceLabel = requireString(body.deviceLabel, "deviceLabel", { max: 80 });
     const requestedPlatform = optionalString(body.platform, "platform") ?? "unknown";
     platform = PLATFORMS.has(requestedPlatform) ? requestedPlatform : "unknown";

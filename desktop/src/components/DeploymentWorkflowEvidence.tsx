@@ -65,7 +65,7 @@ export function DeploymentWorkflowEvidence({ execution }: { execution: TimedExec
   return (
     <div className="mt-2 space-y-1 text-[11px] text-zinc-500">
       <DeploymentRunTiming execution={execution} />
-      <p>{execution.evidence?.requestedOperation === "service_restart" ? "Requested operation: ECS service restart" : "Requested operation: unverified"} · installed workflow behavior unverified</p>
+      <p>{execution.evidence?.requestedOperation === "service_restart" ? "Requested operation: ECS service restart" : execution.evidence?.requestedOperation === "image_deploy" ? `Requested operation: ECS image deploy${execution.evidence.requestedArtifactDigest ? ` of ${execution.evidence.requestedArtifactDigest.slice(0, 19)}…` : ""}` : "Requested operation: unverified"} · installed workflow behavior unverified</p>
       <p>Workflow run: {execution.workflowRunId || "Not yet identified"}</p>
       <p>Last observed: {observation} · saved observation, not a live check</p>
       <p className="flex items-center gap-1.5">{(() => { const t = runResultTone(execution.status, execution.conclusion); return <StatusIconChip tone={t.tone} shape={t.shape} size={11}/>; })()}GitHub workflow: {execution.status.replaceAll("_", " ")}{execution.conclusion ? ` · ${execution.conclusion}` : ""}</p>

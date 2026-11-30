@@ -83,11 +83,11 @@ describe("AI credit checkout", () => {
   it("requires click-through acceptance of the current Terms for a company commitment", async () => {
     const refused = await POST(request({ sku: "commitment_5000" }) as never);
     expect(refused.status).toBe(400);
-    await expect(refused.json()).resolves.toMatchObject({ error: "terms_acceptance_required", termsVersion: "2026-11-29" });
+    await expect(refused.json()).resolves.toMatchObject({ error: "terms_acceptance_required", termsVersion: "2026-11-30" });
     expect(mocks.create).not.toHaveBeenCalled();
     expect((await POST(request({ sku: "commitment_5000", acceptedTermsVersion: "2020-01-01" }) as never)).status).toBe(400);
     mocks.create.mockResolvedValue({ id: "purchase-1", organizationId: "org-1", sku: "commitment_5000", status: "pending", pricePaidCents: 500_000, deliveredAICreditsCents: 500_000, validFor: "permanent", createdAt: new Date() });
-    const ok = await POST(request({ sku: "commitment_5000", acceptedTermsVersion: "2026-11-29" }) as never);
+    const ok = await POST(request({ sku: "commitment_5000", acceptedTermsVersion: "2026-11-30" }) as never);
     expect(ok.status).toBe(200);
     expect(mocks.create).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ sku: "commitment_5000", pricePaidCents: 500_000, deliveredAICreditsCents: 500_000 }) }));
   });

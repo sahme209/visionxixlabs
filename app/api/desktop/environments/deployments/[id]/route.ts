@@ -42,6 +42,11 @@ export async function GET(
   });
   if (!observed.ok) return NextResponse.json({ ok: false, error: "deployment_observation_failed" }, { status: 502 });
 
+  // The run must have built the commit V19 checked. If the branch moved between the checks and the
+  // dispatch, the run built something else: record it as a source mismatch, never as a success, so
+  // it can't satisfy promotion, rings or rollback targets.
+  const sourceMismatch = Boolean(observed.data.headSha && execution.sourceCommitSha && observed.data.headSha !== execution.sourceCommitSha);
+  if (sourceMismatch) observed.data = { ...observed.data, conclusion: observed.data.conclusion ? "source_mismatch" : observed.data.conclusion };
   const completedAt = observed.data.status === "completed" ? new Date(observed.data.updatedAt) : null;
   const committedAt = boundCommitTime({ sourceCommitSha: execution.sourceCommitSha, observedHeadSha: observed.data.headSha, observedHeadCommitAt: observed.data.headCommitAt, runCreatedAt: observed.data.createdAt });
   // An overlapping observation may have settled this row while provider reads
@@ -79,11 +84,13 @@ export async function GET(
     try {
       await appendAuditEvent(prisma as unknown as AuditEventRepo, {
         organizationId,
-        kind: observed.data.status === "completed" ? "release.deploy_completed" : "release.deploy_observed",
+        kind: sourceMismatch ? "release.deploy_source_mismatch" : observed.data.status === "completed" ? "release.deploy_completed" : "release.deploy_observed",
         subjectKind: "deployment_execution",
         subjectId: execution.id,
         outcome: observed.data.conclusion === "success" ? "ok" : observed.data.conclusion ? "error" : "ok",
-        summary: observed.data.status === "completed"
+        summary: sourceMismatch
+          ? `The workflow ran commit ${String(observed.data.headSha).slice(0, 12)}, not the checked commit ${String(execution.sourceCommitSha).slice(0, 12)}; it is not counted as a successful deployment.`
+          : observed.data.status === "completed"
           ? `Workflow ${observed.data.conclusion ?? "completed"}; rollback step ${observed.data.rollback}; artifact, application health and image recovery unverified.`
           : `Workflow is ${observed.data.status}; rollback step ${observed.data.rollback}; artifact, application health and image recovery unverified.`,
         actorUserId: String(session.userId),

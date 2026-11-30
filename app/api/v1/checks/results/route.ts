@@ -100,15 +100,19 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
     }
     if (check.kind === "artifact_digest") {
       // The first digest reported for this release (any environment) is the reference; V19 decides, not CI.
-      if (!r.releaseRef) return NextResponse.json({ ok: false, error: "invalid_payload", issues: ["releaseRef: required for build-once artifact checks"] }, { status: 422, headers: noStore });
-      const reference = await prisma.deploymentCheckResult.findFirst({ where: { organizationId: auth.organizationId, checkKey: r.checkKey, releaseRef: r.releaseRef, artifactDigest: { not: null } }, orderBy: { reportedAt: "asc" }, select: { artifactDigest: true } });
+      // The release is the full commit SHA, so every digest check and every deploy talks about the same thing.
+      if (!r.releaseRef || !/^[0-9a-fA-F]{40}$/.test(r.releaseRef)) return NextResponse.json({ ok: false, error: "invalid_payload", issues: ["releaseRef: build-once artifact checks need the full 40-character commit SHA"] }, { status: 422, headers: noStore });
+      reported.releaseRef = r.releaseRef.toLowerCase();
+      // One reference per release across ALL digest checks, so a second check key can't introduce other bytes.
+      const reference = await prisma.deploymentCheckResult.findFirst({ where: { organizationId: auth.organizationId, releaseRef: reported.releaseRef, artifactDigest: { not: null } }, orderBy: { reportedAt: "asc" }, select: { artifactDigest: true } });
       const decision = evaluateDigestResult({ reportedStatus: r.status, digest: artifactDigest ?? null, referenceDigest: reference?.artifactDigest ?? null });
       recorded = { status: decision.status, monthlyCostCents: null, statusReason: decision.reason, artifactDigest: artifactDigest ?? null };
     } else if (artifactDigest !== undefined) {
       return NextResponse.json({ ok: false, error: "invalid_payload", issues: ["artifactDigest: only for build-once artifact checks"] }, { status: 422, headers: noStore });
     }
     try {
-      await prisma.deploymentCheckResult.create({ data: { organizationId: auth.organizationId, apiKeyId: auth.apiKeyId, ...reported, ...(check.kind === "cost_estimate" || check.kind === "artifact_digest" || check.kind === "migration_safety" || check.kind === "security_scan" ? recorded : {}) } });
+      // The check's configured stage is authoritative; CI can't move a result into a different stage.
+      await prisma.deploymentCheckResult.create({ data: { organizationId: auth.organizationId, apiKeyId: auth.apiKeyId, ...reported, stage: check.stage, ...(check.kind === "cost_estimate" || check.kind === "artifact_digest" || check.kind === "migration_safety" || check.kind === "security_scan" ? recorded : {}) } });
     } catch (err) {
       if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === "P2002") {
         // Same idempotency key: a retry is fine, but a different result under the same key is a CI bug.

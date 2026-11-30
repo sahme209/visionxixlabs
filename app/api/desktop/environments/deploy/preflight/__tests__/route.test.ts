@@ -10,13 +10,19 @@ const mocks = vi.hoisted(() => ({
   findPolicies: vi.fn(),
   resolveToken: vi.fn(),
   resolveRef: vi.fn(),
+  commitGates: vi.fn(async (): Promise<unknown> => ({ ok: true })),
+  requiredApprovals: vi.fn(async () => 0),
+  findApproval: vi.fn(async (): Promise<unknown> => null),
 }));
+vi.mock("@/lib/releaseops/releaseGates", async (orig) => ({ ...(await orig<typeof import("@/lib/releaseops/releaseGates")>()), commitGates: mocks.commitGates }));
+vi.mock("@/lib/releaseops/deployApprovals", () => ({ requiredApprovalsFor: mocks.requiredApprovals, findUsableApproval: mocks.findApproval }));
 
 vi.mock("@/lib/desktop/resolveRequestDesktopSession", () => ({ resolveRequestDesktopSession: mocks.resolveSession }));
 vi.mock("@/lib/db", () => ({
   prisma: {
     environment: { findUnique: mocks.findEnvironment },
     deploymentTarget: { findUnique: mocks.findTarget },
+    serviceDeploymentTarget: { findUnique: async () => null },
     repository: { findMany: mocks.findRepositories },
     branchEnvironmentPolicy: { findMany: mocks.findPolicies },
   },
@@ -79,9 +85,35 @@ describe("POST /api/desktop/environments/deploy/preflight", () => {
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({
       ok: true,
-      data: { evidence: deploymentEvidence("service_restart"), ready: true, deployMode: "restart", databaseChanges: { status: "detected", since: "a".repeat(40), paths: ["prisma/migrations/x/migration.sql"], truncated: false }, policyId: null, sourceCommitSha: "abc123", pullRequestUrl: null, governanceMode: "policy_enforced" },
+      data: { evidence: deploymentEvidence("service_restart"), ready: true, blockers: [], deployMode: "restart", databaseChanges: { status: "detected", since: "a".repeat(40), paths: ["prisma/migrations/x/migration.sql"], truncated: false }, policyId: null, sourceCommitSha: "abc123", pullRequestUrl: null, governanceMode: "policy_enforced" },
     });
     expect(mocks.resolveRef).toHaveBeenCalledWith(expect.objectContaining({ installationToken: "scoped-token" }));
+  });
+
+  it("reports what the deploy would still refuse, and keeps the commit for an approval request", async () => {
+    mocks.commitGates.mockResolvedValueOnce({ ok: false, error: "deployment_checks_failed", message: "Unit tests failed" });
+    mocks.requiredApprovals.mockResolvedValueOnce(2);
+    mocks.findApproval.mockResolvedValueOnce(null);
+    const { POST } = await import("../route");
+    const body = await (await POST(request(validBody))).json();
+    expect(body.data).toMatchObject({ ready: false, sourceCommitSha: "abc123", blockers: [{ error: "deployment_checks_failed", message: "Unit tests failed" }, { error: "deploy_approval_required", requiredApprovals: 2 }] });
+    expect(mocks.findApproval).toHaveBeenCalledWith(expect.objectContaining({ deployerUserId: expect.any(String), requiredApprovals: 2 }));
+  });
+
+  it("refuses during a freeze before any GitHub call, like the deploy", async () => {
+    mocks.findEnvironment.mockResolvedValueOnce({ id: "env_1", organizationId: "org-1", tier: "stage", changeWindowRuleJson: { freezes: [{ startUtc: "2020-01-01T00:00:00Z", endUtc: "2099-01-01T00:00:00Z", reason: "Peak sale" }] } });
+    const { POST } = await import("../route");
+    const response = await POST(request(validBody));
+    expect(response.status).toBe(409);
+    expect((await response.json()).error).toBe("deployment_freeze_active");
+    expect(mocks.resolveToken).not.toHaveBeenCalled();
+  });
+
+  it("accepts the same defaults as the deploy (main, branch)", async () => {
+    const { POST } = await import("../route");
+    const response = await POST(request({ repositoryFullName: validBody.repositoryFullName, environmentId: validBody.environmentId }));
+    expect(response.status).toBe(200);
+    expect(mocks.resolveRef).toHaveBeenCalledWith(expect.objectContaining({ ref: "main", kind: "branch" }));
   });
 
   it("returns policy denial without leaking the installation token", async () => {

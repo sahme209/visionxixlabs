@@ -23,7 +23,11 @@ export function isNonPublicAddress(ip: string): boolean {
   const v = isIP(ip);
   if (v === 4) {
     const [a, b] = ip.split(".").map(Number);
-    return a === 10 || a === 127 || a === 0 || (a === 169 && b === 254) || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168) || (a === 100 && b >= 64 && b <= 127) || a >= 224;
+    const c = Number(ip.split(".")[2]);
+    return a === 10 || a === 127 || a === 0 || (a === 169 && b === 254) || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168) || (a === 100 && b >= 64 && b <= 127) || a >= 224
+      // Special-use ranges (RFC 6890): protocol assignments, documentation, benchmarking, 6to4 relay.
+      || (a === 192 && b === 0 && (c === 0 || c === 2)) || (a === 192 && b === 88 && c === 99)
+      || (a === 198 && (b === 18 || b === 19)) || (a === 198 && b === 51 && c === 100) || (a === 203 && b === 0 && c === 113);
   }
   if (v === 6) {
     const x = ip.toLowerCase();
@@ -32,6 +36,8 @@ export function isNonPublicAddress(ip: string): boolean {
     if (mapped) return isNonPublicAddress(mapped);
     if (x.startsWith("::ffff:") || x.startsWith("64:ff9b:")) return true;
     if (x.startsWith("2002:")) return true; // 6to4 embeds an IPv4 address; never a webhook target
+    if (x.startsWith("2001:0:") || x.startsWith("2001::")) return true; // Teredo embeds an IPv4 address
+    if (x.startsWith("2001:db8:") || x.startsWith("2001:db8::") || x.startsWith("100::") || x.startsWith("100:0:")) return true; // documentation, discard
     return /^f[cd]/.test(x) || /^fe[89ab]/.test(x) || x.startsWith("ff");
   }
   return true;

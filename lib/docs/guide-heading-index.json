@@ -176,7 +176,7 @@
     {
       "href": "/docs/releaseops",
       "source": "app/docs/releaseops/page.tsx",
-      "sourceSha256": "40d28d99d559655e90d4cf586a25b84f74c83ecb1cea72180cd64eb4de49cd69",
+      "sourceSha256": "045c30eb5c29b357bd1d7765d958b9a34e4413c1d35f19d2d7aacfdc166af247",
       "fields": [
         "ReleaseOps overview.",
         "ReleaseOps is the deployment-governance workflow inside V19 Agent. It records and coordinates work around existing source-control, CI/CD, infrastructure, change-management, and communication systems.",
@@ -379,7 +379,7 @@
     {
       "href": "/docs/webhooks",
       "source": "app/docs/webhooks/page.tsx",
-      "sourceSha256": "3b130bd4f270912d691a7688e0ea4afa8db15c8121166cc5ab49432c6226a9f1",
+      "sourceSha256": "674f104507a885f60332611cdadb0e78a2770d5e73140c73a57f433b35289f55",
       "fields": [
         "Receive signed events.",
         "Owners and admins add endpoints on Control → Webhooks. V19 posts a JSON event for each subscribed kind, signs it with the endpoint's secret, and retries failures.",
@@ -498,7 +498,7 @@
     {
       "href": "/docs/governance-approvals",
       "source": "app/docs/governance-approvals/page.tsx",
-      "sourceSha256": "a2b7d354a2a31db656c50c83760766c81f5557f6bb5ae265e06eb13e50384b1b",
+      "sourceSha256": "49b564fd2962f4dd7ed29c60ca717190a77e216903e3256f2a9a1d82e7046526",
       "fields": [
         "Decide pending Agent actions.",
         "Control → Governance lists Agent actions waiting for a decision, your workspace's roles and each environment's approval policy.",
@@ -517,7 +517,7 @@
     {
       "href": "/docs/usage-billing",
       "source": "app/docs/usage-billing/page.tsx",
-      "sourceSha256": "d57a71256cc74caf79df45528170a3100ad1135271a022c93b5b359fa3e598a8",
+      "sourceSha256": "68c8712136583b137fc2070fe419088b5b015e07deb24d627ec27576ab5265d5",
       "fields": [
         "See what you used and what it cost.",
         "Control → Usage & billing has three tabs: Overview, Usage and Invoices. Missing records are shown as unavailable, never estimated.",

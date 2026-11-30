@@ -22,8 +22,8 @@ describe("governed extraction per-call admission", () => {
     m.byok.mockResolvedValue(null);
   });
   describe("starter lane when the workspace has no credit", () => {
-    beforeEach(() => { process.env.DEEPINFRA_API_KEY = "di_" + "x".repeat(30); m.credit.mockResolvedValue({ kind: "block" }); m.starterBalance.mockResolvedValue({ total: 10 }); m.starterClaim.mockResolvedValue(true); m.starterExtract.mockResolvedValue({ data: { action: "respond" }, usage: {} }); });
-    afterEach(() => { delete process.env.DEEPINFRA_API_KEY; });
+    beforeEach(() => { process.env.DEEPINFRA_API_KEY = "di_" + "x".repeat(30); process.env.AXIOM_STARTER_ACTIONS_FUNDED = "true"; process.env.AXIOM_STARTER_GLOBAL_MONTHLY_CAP = "1000"; m.credit.mockResolvedValue({ kind: "block" }); m.starterBalance.mockResolvedValue({ total: 10 }); m.starterClaim.mockResolvedValue(true); m.starterExtract.mockResolvedValue({ data: { action: "respond" }, usage: {} }); });
+    afterEach(() => { delete process.env.DEEPINFRA_API_KEY; delete process.env.AXIOM_STARTER_ACTIONS_FUNDED; delete process.env.AXIOM_STARTER_GLOBAL_MONTHLY_CAP; });
     it("claims one starter action per call and never creates a credit hold", async () => {
       const governed = await resolveGovernedAiCall("org", undefined, "trusted-actor");
       if (!governed.ok) throw new Error("starter lane unavailable");

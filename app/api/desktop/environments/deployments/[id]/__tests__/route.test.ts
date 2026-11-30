@@ -81,6 +81,19 @@ describe("GET /api/desktop/environments/deployments/:id", () => {
     expect(mocks.appendAudit).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ kind: "release.deploy_completed", outcome: "error" }));
   });
 
+  it("never records a run that built a different commit as a success", async () => {
+    mocks.findExecution.mockResolvedValue({ ...execution, sourceCommitSha: "a".repeat(40) });
+    mocks.getWorkflowRun.mockResolvedValue({ ok: true, data: {
+      workflowRunId: "123", status: "completed", conclusion: "success", rollback: "not_started", headSha: "b".repeat(40),
+      htmlUrl: execution.workflowUrl, createdAt: "2026-10-07T10:00:00Z", startedAt: "2026-10-07T10:00:02Z", updatedAt: "2026-10-07T10:08:00Z",
+    } });
+    const { GET } = await import("../route");
+    const body = await (await GET(new NextRequest("https://visionxixlabs.com/api/desktop/environments/deployments/exec_1"), { params: Promise.resolve({ id: "exec_1" }) })).json();
+    expect(body.data.conclusion).toBe("source_mismatch");
+    expect(mocks.updateExecution).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ conclusion: "source_mismatch" }) }));
+    expect(mocks.appendAudit).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ kind: "release.deploy_source_mismatch" }));
+  });
+
   it("does not reveal another tenant's execution", async () => {
     mocks.findExecution.mockResolvedValue(null);
     const { GET } = await import("../route");

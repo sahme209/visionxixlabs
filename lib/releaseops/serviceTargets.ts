@@ -19,9 +19,10 @@ export const IMAGE_REPOSITORY_RE = /^[a-z0-9]+([._-][a-z0-9]+)*(\.[a-z0-9-]+)*(:
 export interface ServiceTargetInput { repositoryFullName: string; roleArn: string; region: string; ecsCluster: string; ecsService: string; containerName: string; imageRepository: string }
 export type ServiceTargetError = "repository_invalid" | "role_arn_invalid" | "region_invalid" | "cluster_invalid" | "service_invalid" | "container_invalid" | "image_repository_invalid";
 
+/** Repository names are stored lowercase: GitHub treats them case-insensitively. */
 export function validateServiceTarget(raw: Record<string, unknown>): { ok: true; value: ServiceTargetInput } | { ok: false; error: ServiceTargetError } {
   const s = (k: string) => (typeof raw[k] === "string" ? (raw[k] as string).trim() : "");
-  const v = { repositoryFullName: s("repositoryFullName"), roleArn: s("roleArn"), region: s("region"), ecsCluster: s("ecsCluster"), ecsService: s("ecsService"), containerName: s("containerName"), imageRepository: s("imageRepository").toLowerCase() };
+  const v = { repositoryFullName: s("repositoryFullName").toLowerCase(), roleArn: s("roleArn"), region: s("region"), ecsCluster: s("ecsCluster"), ecsService: s("ecsService"), containerName: s("containerName"), imageRepository: s("imageRepository").toLowerCase() };
   if (!REPOSITORY_RE.test(v.repositoryFullName)) return { ok: false, error: "repository_invalid" };
   if (!ROLE_ARN_RE.test(v.roleArn)) return { ok: false, error: "role_arn_invalid" };
   if (!REGION_RE.test(v.region)) return { ok: false, error: "region_invalid" };

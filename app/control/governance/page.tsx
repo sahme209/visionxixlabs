@@ -144,7 +144,7 @@ export default async function GovernancePage() {
       <section className="border-t border-white/8 py-7">
         <h2 className="text-base font-medium">Environment approvals</h2>
         <p className="mt-2 max-w-2xl text-xs leading-5 text-zinc-400">How many owners or admins, other than the person who asked, must approve a deployment to each environment. The person deploying requests approval from the desktop app; approve it above. Owners and admins can add or raise a rule; only owners can lower or remove one. Every change is in the audit log.</p>
-        {environments.length === 0 ? <p className="mt-3 text-sm text-zinc-500">No environments are configured. Add them in the desktop app under Settings → Environments; their policy posture appears here once they exist.</p> : (
+        {environments.length === 0 ? <p className="mt-3 text-sm text-zinc-500">No environments are configured. Add them in the desktop app under Settings → Environments, or import them from Harness, Octopus or Jenkins under Import; their policy posture appears here once they exist.</p> : (
           <div className="mt-4 divide-y divide-white/[0.07] border-y border-white/[0.07]">{environments.map((environment) => <div key={environment.id} className="flex items-center justify-between gap-4 py-4"><div><p className="text-sm">{environment.name}</p><p className="mt-1 font-mono text-[11px] text-zinc-500">{environment.slug}</p></div><div className="flex flex-col items-end gap-1"><span className="rounded-full bg-white/5 px-2 py-0.5 text-[11px] text-zinc-300">{environment.tier}</span><EnvironmentApprovalSelect environmentId={environment.id} environmentName={environment.name} level={approvalLevel(environment.approvalPolicyId)} canEdit={canManage} isOwner={isOwner} ownersAndAdmins={ownersAndAdmins} />{environment.tier === "prod" && !approvalLevel(environment.approvalPolicyId) && <StatusDot tone="attention" label="Production without an approval rule" />}</div></div>)}</div>
         )}
       </section>
@@ -163,7 +163,7 @@ export default async function GovernancePage() {
             </li>))}</ul>}
       </section>
 
-      <PolicyAsCodePanel ownersAndAdmins={ownersAndAdmins} />
+      {canManage ? <PolicyAsCodePanel ownersAndAdmins={ownersAndAdmins} /> : <section className="mt-10 border-t border-white/8 py-7"><h2 className="text-base font-medium">Policy as code</h2><p className="mt-3 text-sm text-zinc-500">Owners and admins can download the workspace policy file and review change requests here.</p></section>}
     </div>
   );
 }

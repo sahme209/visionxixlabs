@@ -39,16 +39,32 @@ export async function requiredApprovalsFor(organizationId: string, environmentId
   return readEnvironmentApprovalLevel(prisma, organizationId, env.approvalPolicyId ?? null);
 }
 
-/** An approved, unused, unexpired approval for exactly this deploy, or null. */
-export async function findUsableApproval(input: { organizationId: string; environmentId: string; repositoryFullName: string; commitSha: string; now: Date }) {
-  return prisma.deployApprovalRequest.findFirst({
+/**
+ * An approved, unused, unexpired approval for exactly this deploy, or null. It must meet the
+ * environment's CURRENT rule (raising the rule invalidates weaker approvals) and none of its
+ * approvers may be the person deploying, so the deploy is never approved by its own deployer.
+ */
+export async function findUsableApproval(input: { organizationId: string; environmentId: string; repositoryFullName: string; commitSha: string; now: Date; deployerUserId: string; requiredApprovals: number }) {
+  const candidates = await prisma.deployApprovalRequest.findMany({
     where: { organizationId: input.organizationId, environmentId: input.environmentId, repositoryFullName: input.repositoryFullName, commitSha: input.commitSha, status: "approved", usedAt: null, expiresAt: { gt: input.now } },
-    orderBy: { createdAt: "desc" }, select: { id: true, requestedBy: true },
+    orderBy: { createdAt: "desc" }, take: 20, select: { id: true, requestedBy: true, approvals: true },
   });
+  for (const c of candidates) {
+    const approvals = approvalsOf(c.approvals);
+    if (approvals.length < input.requiredApprovals) continue;
+    if (approvals.some((a) => a.userId === input.deployerUserId)) continue;
+    return { id: c.id, requestedBy: c.requestedBy };
+  }
+  return null;
 }
 
-/** Mark an approval used by one deployment. False if someone else used it first. */
+/** Claim an approval for one deployment before dispatch. False if someone else used it first. */
 export async function markApprovalUsed(id: string, executionId: string | null): Promise<boolean> {
   const r = await prisma.deployApprovalRequest.updateMany({ where: { id, status: "approved", usedAt: null }, data: { status: "used", usedAt: new Date(), usedByExecutionId: executionId } });
   return r.count === 1;
+}
+
+/** Give a claimed approval back when the provider definitely rejected the dispatch. */
+export async function releaseApprovalClaim(id: string, executionId: string): Promise<void> {
+  await prisma.deployApprovalRequest.updateMany({ where: { id, status: "used", usedByExecutionId: executionId }, data: { status: "approved", usedAt: null, usedByExecutionId: null } });
 }

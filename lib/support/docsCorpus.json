@@ -475,56 +475,56 @@
    "title": "Who can decide",
    "text": "Owners, admins, operators and security reviewers can record an approval. Nobody can approve their own proposal: another authorized reviewer must. The person who proposed an action can always cancel it.",
    "source": "app/docs/governance-approvals/page.tsx",
-   "sourceSha256": "a2b7d354a2a31db656c50c83760766c81f5557f6bb5ae265e06eb13e50384b1b"
+   "sourceSha256": "49b564fd2962f4dd7ed29c60ca717190a77e216903e3256f2a9a1d82e7046526"
   },
   {
    "href": "/docs/governance-approvals#review",
    "title": "Review an action",
    "text": "Each pending action shows its tool, risk level and when it was created. Branch, file-commit and pull-request proposals include their exact changes, for example Review file changes or Review pull request . Read them before deciding. For reviewed branch, file, pull-request and AWS restart proposals, approving records your decision only. The requester runs the action separately, and the page says so.",
    "source": "app/docs/governance-approvals/page.tsx",
-   "sourceSha256": "a2b7d354a2a31db656c50c83760766c81f5557f6bb5ae265e06eb13e50384b1b"
+   "sourceSha256": "49b564fd2962f4dd7ed29c60ca717190a77e216903e3256f2a9a1d82e7046526"
   },
   {
    "href": "/docs/governance-approvals#rules",
    "title": "Approval rules",
-   "text": "An approval is bound to the exact action, expires after 24 hours and is used once before the action runs. An expired proposal, or one without an integrity binding, cannot be approved: ask for a fresh proposal, because an old approval cannot restore it. Reject means nothing was executed. Environment approval rules. Under Environment approvals , choose how many owners or admins (one or two, never the person deploying) must approve a deployment to each environment. Admins can add or raise a rule; only owners can lower or remove one. When someone deploys to that environment from the desktop app without an approval, V19 refuses and offers Request approval with a reason. The request covers one exact commit of one repository and appears under Deployments waiting for approval ; once it has enough approvals it can be used for one deployment within 24 hours. The audited emergency production bypass still works when a rule is set, and is recorded as a bypass.",
+   "text": "An approval is bound to the exact action, expires after 24 hours and is used once before the action runs. An expired proposal, or one without an integrity binding, cannot be approved: ask for a fresh proposal, because an old approval cannot restore it. Reject means nothing was executed. Environment approval rules. Under Environment approvals , choose how many owners or admins (one or two, never the person deploying) must approve a deployment to each environment. Admins can add or raise a rule; only owners can lower or remove one. When someone deploys to that environment from the desktop app without an approval, V19 refuses and offers Request approval with a reason. The request covers one exact commit of one repository and appears under Deployments waiting for approval ; once it has enough approvals it can be used for one deployment within 24 hours, by someone who did not approve it. If the rule is raised, earlier approvals that no longer meet it stop counting. The audited emergency production bypass still works when a rule is set, and is recorded as a bypass.",
    "source": "app/docs/governance-approvals/page.tsx",
-   "sourceSha256": "a2b7d354a2a31db656c50c83760766c81f5557f6bb5ae265e06eb13e50384b1b"
+   "sourceSha256": "49b564fd2962f4dd7ed29c60ca717190a77e216903e3256f2a9a1d82e7046526"
   },
   {
    "href": "/docs/governance-approvals#limits",
    "title": "What this page shows",
    "text": "The inbox shows up to 20 pending actions. It is not a complete approval or outcome history; use the audit log for that.",
    "source": "app/docs/governance-approvals/page.tsx",
-   "sourceSha256": "a2b7d354a2a31db656c50c83760766c81f5557f6bb5ae265e06eb13e50384b1b"
+   "sourceSha256": "49b564fd2962f4dd7ed29c60ca717190a77e216903e3256f2a9a1d82e7046526"
   },
   {
    "href": "/docs/governance-approvals#scope",
    "title": "Workspace and platform approvals are different",
    "text": "This inbox is for your workspace's Agent proposals. Release, ticket and connected-app reviews belong to their own exact workflows; a decision in one does not authorize an action in another. A workspace owner or reviewer is not automatically an V19 platform administrator. V19's own deployment and issuer controls require separate platform authority. The prepared platform-control workflow remains local development work, not a control available from this inbox or proof of complete Governance enforcement.",
    "source": "app/docs/governance-approvals/page.tsx",
-   "sourceSha256": "a2b7d354a2a31db656c50c83760766c81f5557f6bb5ae265e06eb13e50384b1b"
+   "sourceSha256": "49b564fd2962f4dd7ed29c60ca717190a77e216903e3256f2a9a1d82e7046526"
   },
   {
    "href": "/docs/governance-approvals#outcomes",
    "title": "Read the result before trying again",
    "text": "Approval means a decision was recorded; it does not prove an action ran or succeeded. When execution is separate, the original requester must use the exact approved action and the service checks current permissions again. If the result is unknown or a response is lost, retain the original action or request reference and inspect its saved history. Do not automatically resend it, create a replacement, or assume that an expired review means nothing happened. A later observation can add evidence without erasing the original attempt. A provider accepting a command is not proof a deployment is healthy. A recorded issuer drain is not proof existing credentials were revoked or expired. Read the exact workflow's outcome and limitations; a historical record does not grant new permission.",
    "source": "app/docs/governance-approvals/page.tsx",
-   "sourceSha256": "a2b7d354a2a31db656c50c83760766c81f5557f6bb5ae265e06eb13e50384b1b"
+   "sourceSha256": "49b564fd2962f4dd7ed29c60ca717190a77e216903e3256f2a9a1d82e7046526"
   },
   {
    "href": "/docs/governance-approvals#policy-as-code",
    "title": "Keep policy rules in Git",
    "text": "Owners and admins can choose Download policy file under Policy as code on the Governance page. The file lists this workspace's policy rules in a stable, sorted JSON format, so it can be reviewed and versioned like code. Paste a changed file and choose Preview changes to see added, changed and removed rules. Changes that weaken governance are listed under Loosens governance : a rule that no longer blocks releases, is disabled, newly allows exceptions, no longer requires evidence, or is removed. A preview never changes a rule. The preview also backtests the file. It replays the policy violations recorded on releases in the last 90 days, once under the current rules and once under the proposed file. It then shows how many releases were blocked before and would be blocked now, which releases would newly be blocked or no longer be blocked, and which rules cause the difference. A rule the file adds has no recorded history, so its effect is shown as unknown rather than zero. To apply a file, choose Request this change . The request records the diff and a fingerprint of the current rules, and appears under Change requests with what it adds, changes and disables. A different owner or admin must choose Approve and apply ; the person who requested it cannot. Approval applies the whole file in one step, and only if the rules still match the fingerprint; if anything changed since the request, it is marked stale and nothing is applied. Rules removed from the file are disabled rather than d",
    "source": "app/docs/governance-approvals/page.tsx",
-   "sourceSha256": "a2b7d354a2a31db656c50c83760766c81f5557f6bb5ae265e06eb13e50384b1b"
+   "sourceSha256": "49b564fd2962f4dd7ed29c60ca717190a77e216903e3256f2a9a1d82e7046526"
   },
   {
    "href": "/docs/governance-approvals#lifecycles",
    "title": "Promotion lifecycles",
    "text": "Under Promotion lifecycles , Governance shows for each repository the order releases move through environments. The order comes from enabled branch policies that require promotion from an earlier environment; environments in the same box have no order between them. Warnings point out gaps: a production environment that can receive a release never deployed to an earlier environment, promotion from the same or a later stage, promotion from an environment that no longer exists, and environments that require promotion from each other. Deployment checks enforce the policies; this view does not change them.",
    "source": "app/docs/governance-approvals/page.tsx",
-   "sourceSha256": "a2b7d354a2a31db656c50c83760766c81f5557f6bb5ae265e06eb13e50384b1b"
+   "sourceSha256": "49b564fd2962f4dd7ed29c60ca717190a77e216903e3256f2a9a1d82e7046526"
   },
   {
    "href": "/docs/integration-setup#shared",
@@ -846,112 +846,112 @@
    "title": "The deployment lifecycle",
    "text": "Capture deployment intake, ownership, scope, dependencies, and timing. Run readiness checks and surface missing permissions or evidence. Create or select a versioned playbook with validation and rollback expectations. Collect approval gates and enforce separation of duties. Guide execution through an available adapter or an explicitly manual step. Validate the observed result or assign deferred validation with an owner and deadline. Collect evidence, update audit history, communicate status, and close only when exit criteria pass.",
    "source": "app/docs/releaseops/page.tsx",
-   "sourceSha256": "40d28d99d559655e90d4cf586a25b84f74c83ecb1cea72180cd64eb4de49cd69"
+   "sourceSha256": "045c30eb5c29b357bd1d7765d958b9a34e4413c1d35f19d2d7aacfdc166af247"
   },
   {
    "href": "/docs/releaseops#catalogs",
    "title": "What users manage",
    "text": "Deployment requests and their version history Repositories, applications, clients, environments, and dependencies Playbooks, approval policies, schedules, retries, and rollback expectations Change records, knowledge-transfer sessions, and extracted evidence Validation results, deferred follow-ups, audit history, reports, and exports Connector configuration and actual availability state",
    "source": "app/docs/releaseops/page.tsx",
-   "sourceSha256": "40d28d99d559655e90d4cf586a25b84f74c83ecb1cea72180cd64eb4de49cd69"
+   "sourceSha256": "045c30eb5c29b357bd1d7765d958b9a34e4413c1d35f19d2d7aacfdc166af247"
   },
   {
    "href": "/docs/releaseops#availability",
    "title": "Availability rules",
    "text": "GitHub and AWS live paths require configured, scoped credentials and safe test accounts. Azure and GCP analysis remain preview until live inventory is implemented and verified. Terraform and CLI artifacts can be reviewed; local Terraform apply remains disabled by the desktop safety contract. Communication actions require configured adapters and must surface delivery failures. Every external operation needs resulting evidence before it is marked successful. Use the download page for the current installer and release status.",
    "source": "app/docs/releaseops/page.tsx",
-   "sourceSha256": "40d28d99d559655e90d4cf586a25b84f74c83ecb1cea72180cd64eb4de49cd69"
+   "sourceSha256": "045c30eb5c29b357bd1d7765d958b9a34e4413c1d35f19d2d7aacfdc166af247"
   },
   {
    "href": "/docs/releaseops#deployment-checks",
    "title": "Deployment checks per stage",
    "text": "In the cockpit, Checks lets owners and admins attach checks to each release stage (Plan, Validate, Approve, Deploy, Verify and Recover): smoke tests with an expected status and latency, health checks against a metric threshold, migration dry runs in a named workflow job, custom scripts in your repository, manual checklists, security scans (your scanner, with the most critical and high findings allowed) supply-chain evidence (an SBOM, SLSA provenance or both, verified by your tool) resilience experiments (for example a chaos test with AWS FIS or Chaos Mesh, run under your own safeguards) and GitHub Actions from the marketplace (any action, pinned to a full 40-character commit SHA, with plain name=value inputs; expressions such as secrets are refused). Owners and admins can also describe a check in plain language under Draft with AI ; the workspace's governed AI fills the form with a draft that passes the same validation, and nothing is saved until they add it. Start from the library offers reviewed starting checks, such as Trivy, Grype, Checkov, Hadolint, the OWASP ZAP baseline scan, Lighthouse, a health smoke test and a production change checklist. Each GitHub Action there is pinned to the commit of a published release, with a link to that release; picking one fills the form, and entries with example addresses say what to change first. Each check is blocking or advisory and keeps a version that increases with every edit, so a release can record exactly which checks applied. V",
    "source": "app/docs/releaseops/page.tsx",
-   "sourceSha256": "40d28d99d559655e90d4cf586a25b84f74c83ecb1cea72180cd64eb4de49cd69"
+   "sourceSha256": "045c30eb5c29b357bd1d7765d958b9a34e4413c1d35f19d2d7aacfdc166af247"
   },
   {
    "href": "/docs/releaseops#tenant-fan-out",
    "title": "Tenants, tags and fan-out",
    "text": "In the desktop app, under Settings → Environments, owners and admins can tag each environment with lowercase key:value labels such as tenant:acme , region:eu or ring:1 . Saving uses the same governed configuration path as creating an environment, and an edit is refused if someone changed the tags in the meantime. Tenant fan-out preview takes a selector (all terms must match, and key:* matches any value) and lists the matching environments in ring order, with untagged rings last. It is a plan only: each environment still deploys on its own with its own policy, checks and approvals. Rings make a rolling rollout, and the server enforces them for every deployment, whether from the app or the Agent. An environment tagged ring:N (N above 0) waits until at least one ring:N-1 environment has deployed the same repository and commit successfully. Add rollout:all to make it wait for every ring:N-1 environment. The rollout halts on failure: while the latest deployment of the commit has failed in any ring:N-1 environment, later rings are refused until it is fixed or redeployed successfully. A batch:K tag limits how many environments in the same ring may deploy the commit at the same time; the smallest value in the ring applies. Untagged environments are not gated, and the audited emergency bypass skips the ring check. To keep environments in Git, open Variables in the cockpit and choose Download environments file under Environments as code . The file lists each environment's name, tier, o",
    "source": "app/docs/releaseops/page.tsx",
-   "sourceSha256": "40d28d99d559655e90d4cf586a25b84f74c83ecb1cea72180cd64eb4de49cd69"
+   "sourceSha256": "045c30eb5c29b357bd1d7765d958b9a34e4413c1d35f19d2d7aacfdc166af247"
   },
   {
    "href": "/docs/releaseops#database-changes",
    "title": "Database changes in a deployment",
    "text": "When you check readiness for a deployment in the desktop app, V19 compares the commit with the last successful deployment of the same repository to the same environment and lists any changed migration files (for example Prisma, Rails, Alembic, Flyway, Liquibase, Supabase or Drizzle migrations). Review the migration and its rollback before dispatching. This is advisory evidence: custom layouts may not be recognised, a comparison lists at most 300 files, and the first deployment to an environment cannot be compared. To make a migration review mandatory, attach a blocking migration dry run check.",
    "source": "app/docs/releaseops/page.tsx",
-   "sourceSha256": "40d28d99d559655e90d4cf586a25b84f74c83ecb1cea72180cd64eb4de49cd69"
+   "sourceSha256": "045c30eb5c29b357bd1d7765d958b9a34e4413c1d35f19d2d7aacfdc166af247"
   },
   {
    "href": "/docs/releaseops#change-windows",
    "title": "Change windows and freezes",
    "text": "In the desktop app, under Settings → Environments, owners and admins can give an environment a change window: the days it opens on and one or more times in UTC (for example 22:00-02:00 , which crosses midnight from the day it starts), plus freezes written as 2026-12-20 to 2027-01-02: Holiday freeze . The editor shows whether deployments are allowed right now and when the window next opens. Saving uses the governed configuration path, and an edit is refused if someone changed the window in the meantime. The desktop app refuses to dispatch outside the window or during a freeze, before any GitHub work starts. A freeze always wins over a window. A rule that cannot be read refuses deployments until it is fixed, rather than silently allowing them. The audited production emergency bypass still works. When a deployment is refused because the window is closed or a freeze is active, the desktop app offers Deploy when the window opens with the next opening time. Keep the app open and signed in: it sends the same deployment a few seconds after the window opens, and every gate (policy, checks, rings, window and approvals) is checked again then. Changing the deployment details cancels it, and nothing is sent if the app is closed; V19 does not deploy unattended from its servers. Every refusal at a release gate (window, freeze, stability warning, checks or rings) also sends a deployment.blocked webhook, so a Slack or pager bridge can tell the team. To stop deployments quickly, for example du",
    "source": "app/docs/releaseops/page.tsx",
-   "sourceSha256": "40d28d99d559655e90d4cf586a25b84f74c83ecb1cea72180cd64eb4de49cd69"
+   "sourceSha256": "045c30eb5c29b357bd1d7765d958b9a34e4413c1d35f19d2d7aacfdc166af247"
   },
   {
    "href": "/docs/releaseops#kubernetes-templates",
    "title": "Kubernetes rolling, blue/green and canary",
    "text": "Services also shows Delivery health for each environment over the last 30 days: runs, the share that succeeded, the median run time, and runs that look stuck (queued over 30 minutes or running over 2 hours) or lost tracking. An environment is failing when its last three finished runs failed or fewer than half of at least four finished runs succeeded, and degraded when anything else needs a look. It is built from recorded runs, not from the live state of your systems. Scorecards grade each service on six checks: an owning team is recorded, CODEOWNERS is present, the default branch is protected, it was delivered in the last 30 days, at least 80% of its recent finished runs succeeded, and no incident linked to its releases is open or mitigated. A check without enough data shows as unknown and never counts as a pass. Weakest services come first, and each card names the next step for its first failing check. To fill in owners from your repositories, choose Read ownership files on Services . V19 reads each connected GitHub repository's Backstage catalog-info.yaml (owner, system and lifecycle) and checks for a CODEOWNERS file in .github/ , the root or docs/ , on the default branch. It only reads; nothing is written to GitHub. A repository that cannot be read keeps its previous values. Owners, admins and operators can run it. In the cockpit, Services generates a GitHub Actions workflow for a Kubernetes rolling update, a blue/green switch or a canary. Commit it to your repository and ",
    "source": "app/docs/releaseops/page.tsx",
-   "sourceSha256": "40d28d99d559655e90d4cf586a25b84f74c83ecb1cea72180cd64eb4de49cd69"
+   "sourceSha256": "045c30eb5c29b357bd1d7765d958b9a34e4413c1d35f19d2d7aacfdc166af247"
   },
   {
    "href": "/docs/releaseops#runbooks",
    "title": "Runbooks",
    "text": "The cockpit's Runbooks page keeps your team's procedures for failed deploys, incidents, freezes and routine work. Each runbook has a key, when it applies, and steps. Each step says what to do and the approval it needs: none, one admin, or two different admins. Start from a template (a failed deploy, freezing production during an incident, rotating a leaked API key) or write your own. Owners and admins edit runbooks; every edit increases the version, and an edit is refused if someone changed the runbook in the meantime. Steps that contain destructive commands, such as rm -rf / , DROP TABLE or terraform destroy , are refused. Choose Download runbooks file to keep them in Git. The desktop Agent can read enabled runbooks to suggest the right one. V19 does not run runbooks in your systems: a step that changes something is done by a person, or by an agent through the gateway with its own approvals.",
    "source": "app/docs/releaseops/page.tsx",
-   "sourceSha256": "40d28d99d559655e90d4cf586a25b84f74c83ecb1cea72180cd64eb4de49cd69"
+   "sourceSha256": "045c30eb5c29b357bd1d7765d958b9a34e4413c1d35f19d2d7aacfdc166af247"
   },
   {
    "href": "/docs/releaseops#evidence-pack",
    "title": "Release evidence pack",
    "text": "In the cockpit, Insights → Export release evidence downloads one JSON file for a repository commit: every recorded deployment of it (environment, who, when, policy, reviewed pull request, configuration fingerprint and outcome), every check result CI reported for it, and audit events on those deployments. Configuration values are not included, only their fingerprints. Missing evidence is listed under gaps rather than invented. The file carries a SHA-256 digest of its canonical JSON (sorted keys, without the export time), so exporting the same records again gives the same digest and an auditor can recompute it. Every export is recorded in the audit log.",
    "source": "app/docs/releaseops/page.tsx",
-   "sourceSha256": "40d28d99d559655e90d4cf586a25b84f74c83ecb1cea72180cd64eb4de49cd69"
+   "sourceSha256": "045c30eb5c29b357bd1d7765d958b9a34e4413c1d35f19d2d7aacfdc166af247"
   },
   {
    "href": "/docs/releaseops#gitops",
    "title": "Argo CD and Flux",
    "text": "V19 includes read-only clients for Argo CD (applications in one project) and Flux (Kustomizations in one namespace through the Kubernetes API). They compare the commit the GitOps controller reports as applied with the commit V19 recorded for the environment, and explain whether they match, the controller is behind, it applied something V19 did not deploy, it is unhealthy, or reconciliation is suspended. V19 never syncs, reconciles, rolls back or suspends. Connect them under Release signals (see below); live acceptance with a real Argo CD instance or cluster is still pending.",
    "source": "app/docs/releaseops/page.tsx",
-   "sourceSha256": "40d28d99d559655e90d4cf586a25b84f74c83ecb1cea72180cd64eb4de49cd69"
+   "sourceSha256": "045c30eb5c29b357bd1d7765d958b9a34e4413c1d35f19d2d7aacfdc166af247"
   },
   {
    "href": "/docs/releaseops#stability-warning",
    "title": "Stability early warning",
    "text": "V19 compares the change failure rate of releases finished in the last 7 days with the 90 days before. When at least three recent releases failed, rolled back or had an incident reported against them, and the recent rate is at least 20% and well above the earlier rate, Overview and Insights show a stability warning. While it is active, the desktop app asks for a reason before a production deployment and records that reason in the audit log. If release records cannot be read, nothing is blocked.",
    "source": "app/docs/releaseops/page.tsx",
-   "sourceSha256": "40d28d99d559655e90d4cf586a25b84f74c83ecb1cea72180cd64eb4de49cd69"
+   "sourceSha256": "045c30eb5c29b357bd1d7765d958b9a34e4413c1d35f19d2d7aacfdc166af247"
   },
   {
    "href": "/docs/releaseops#serverless-templates",
    "title": "Lambda, Cloud Run and Azure Functions",
    "text": "In the cockpit, Services also generates serverless deploy workflows. For AWS Lambda, it publishes a new version, sends it a share of traffic on an alias named live , and moves all traffic back if that version reports errors. For Google Cloud Run, it deploys a revision with no traffic, sends it a share, watches readiness, then moves all traffic to it. For Azure Functions, it deploys to a staging slot, checks a health path, and swaps it into production. Each workflow signs in to your cloud with short-lived OIDC federation that you configure in your account. The workflow reads the role, service account or client IDs from repository variables, so no cloud keys are stored in GitHub or V19. The official sign-in actions are pinned to exact commits. As with every template, V19 dispatches the workflow only after the environment's gates pass.",
    "source": "app/docs/releaseops/page.tsx",
-   "sourceSha256": "40d28d99d559655e90d4cf586a25b84f74c83ecb1cea72180cd64eb4de49cd69"
+   "sourceSha256": "045c30eb5c29b357bd1d7765d958b9a34e4413c1d35f19d2d7aacfdc166af247"
   },
   {
    "href": "/docs/releaseops#verification-signals",
    "title": "Verification signals from Sentry and Datadog",
    "text": "V19 includes read-only clients for Sentry (unresolved issues first seen in a release) and Datadog (monitor states for a service tag). A verification step combines them with Verify-stage check results into one verdict: healthy, investigate or unhealthy, with the reasons. Signals that are not connected are listed as missing, never assumed healthy. V19 never resolves, mutes or edits anything in those tools. Connect them under Release signals (see below); live acceptance with real accounts is still pending.",
    "source": "app/docs/releaseops/page.tsx",
-   "sourceSha256": "40d28d99d559655e90d4cf586a25b84f74c83ecb1cea72180cd64eb4de49cd69"
+   "sourceSha256": "045c30eb5c29b357bd1d7765d958b9a34e4413c1d35f19d2d7aacfdc166af247"
   },
   {
    "href": "/docs/releaseops#release-signals",
    "title": "Connect release signals",
    "text": "In the desktop app, under Settings, Release signals connects Argo CD, Flux, PagerDuty, Opsgenie, incident.io, Rootly, Sentry, Datadog, Dynatrace, New Relic, Honeycomb, LaunchDarkly, Unleash, Jenkins and Prometheus-compatible alerting (Prometheus, Grafana Cloud or Mimir, Thanos and VictoriaMetrics). Each card asks only for what that tool needs, for example the Datadog site, a monitor tag and read-only keys. When you connect, V19 checks the credential with one small read before saving it, then stores it encrypted for this workspace. Secret fields are cleared after every attempt and are never shown again. Every connection is read-only. Use the least access each tool offers: a read-only token, a reader role, or a scope such as monitors_read . V19 never syncs, pages, acknowledges, resolves, mutes or toggles anything. You can replace or disconnect a connection at any time. After a deployment, the desktop deploy form offers Check release health . Enter the release name your tools use (it starts as the deployed tag or branch). V19 then reads every connected signal at once: open PagerDuty and Opsgenie incidents, new Sentry issues first seen in that release, alerting Datadog monitors, LaunchDarkly temporary flags still on after 30 days or Unleash flags marked stale but still on, and Verify-stage check results for the commit. It shows one verdict with the reasons. A tool that is not connected, or does not answer, is listed as not available and never counted as healthy. The Agent can rea",
    "source": "app/docs/releaseops/page.tsx",
-   "sourceSha256": "40d28d99d559655e90d4cf586a25b84f74c83ecb1cea72180cd64eb4de49cd69"
+   "sourceSha256": "045c30eb5c29b357bd1d7765d958b9a34e4413c1d35f19d2d7aacfdc166af247"
   },
   {
    "href": "/docs/releaseops#service-targets",
    "title": "Service targets and image promotion",
-   "text": "An environment has one default deploy target, which restarts its ECS service. To deploy several services to one environment, add a service target per repository in the desktop app under Settings → Environments: the IAM role, region, cluster, service, the container to update and the image repository (without a tag). A repository with a service target is deployed by image; every other repository keeps using the default target. An image deploy builds once and deploys the same bytes everywhere. CI reports a passing check result with the image digest for the commit (see deployment checks above). When you deploy, V19 resolves the branch or tag to a commit, takes the digest reported for that commit and dispatches with the image pinned as repository@sha256:… . If no digest was reported, the deploy is refused; V19 never deploys a tag such as latest . When an environment requires promotion from an earlier one, an image deploy must use the same digest that succeeded there. A different build of the same commit is refused, and a restart can never stand in for an image promotion because a restart does not prove which bytes run. Approvals, branch policy, deployment checks, rings, change windows and freezes apply exactly as for every other deploy. If the branch moves while the deploy is being checked, V19 stops and asks you to check again. V19 only runs the published workflow for image deploys. Before every dispatch it reads .github/workflows/ at the exact commit being deployed and refuses u",
+   "text": "An environment has one default deploy target, which restarts its ECS service. To deploy several services to one environment, add a service target per repository in the desktop app under Settings → Environments: the IAM role, region, cluster, service, the container to update and the image repository (without a tag). A repository with a service target is deployed by image; every other repository keeps using the default target. An image deploy builds once and deploys the same bytes everywhere. CI reports a passing check result with the image digest for the commit (see deployment checks above). When you deploy, V19 resolves the branch or tag to a commit, takes the digest reported for that commit and dispatches with the image pinned as repository@sha256:… . If no digest was reported, the deploy is refused; V19 never deploys a tag such as latest . For build-once checks, releaseRef must be the full 40-character commit SHA. The first digest any build-once check reports for a commit is its reference: a different digest from any check (not only the same one) is recorded as failed, and if two passing results ever name different digests the deploy is refused. After dispatch, V19 compares the commit the workflow run actually built with the commit it checked; if the branch moved in between, the run is recorded as a source mismatch, never as a success, so it can't satisfy promotion or rings. When an environment requires promotion from an earlier one, an image deploy must use the same digest",
    "source": "app/docs/releaseops/page.tsx",
-   "sourceSha256": "40d28d99d559655e90d4cf586a25b84f74c83ecb1cea72180cd64eb4de49cd69"
+   "sourceSha256": "045c30eb5c29b357bd1d7765d958b9a34e4413c1d35f19d2d7aacfdc166af247"
   },
   {
    "href": "/docs/releaseops/connectors#rotation",
@@ -1280,49 +1280,49 @@
    "title": "Overview",
    "text": "Shows your prepaid balance, counted deployments and gateway calls, plus AI usage for the current UTC month. AI cost is settled from the gateway's generation cost; calls still awaiting settlement are counted as pending, never as free. Credits increase only from payment records verified by Stripe. Automatic top-up. Owners and admins can choose Set up automatic top-up : save a card once, pick a pack, the balance that triggers a top-up and a required monthly maximum. V19 then buys that pack automatically when the balance falls below the trigger, never more than the monthly maximum, and you can switch it off at any time. If a bank asks for extra verification, V19 asks you to confirm instead of retrying. Switch credit. Each month a workspace runs 5 or more production services, V19 adds $500 of AI credit at the start of the next month, up to 5 times ($2,500). It is automatic: the workspace owner's verified email must be on a company domain (not personal mail), and a company domain earns it in one workspace only. Switch credit expires 12 months after it is added and is used before paid credit. Annual commitment. Companies can prepay for the year under Annual commitment : $5,000, $25,000 (plus $2,500 bonus credit) or $100,000 (plus $20,000 bonus credit). The full amount is credit for AI and production services and never expires while the account is active; bonus credit expires after 12 months. Buying a commitment means accepting the standard Terms for your company with a checkbox; the",
    "source": "app/docs/usage-billing/page.tsx",
-   "sourceSha256": "d57a71256cc74caf79df45528170a3100ad1135271a022c93b5b359fa3e598a8"
+   "sourceSha256": "68c8712136583b137fc2070fe419088b5b015e07deb24d627ec27576ab5265d5"
   },
   {
    "href": "/docs/usage-billing#usage",
    "title": "Usage records",
    "text": "Every member can browse AI usage records for the last 12 months, 50 per page, filter by settled or pending, and export the current page. Times are in UTC.",
    "source": "app/docs/usage-billing/page.tsx",
-   "sourceSha256": "d57a71256cc74caf79df45528170a3100ad1135271a022c93b5b359fa3e598a8"
+   "sourceSha256": "68c8712136583b137fc2070fe419088b5b015e07deb24d627ec27576ab5265d5"
   },
   {
    "href": "/docs/usage-billing#invoices",
    "title": "Invoices and payment details",
    "text": "Owners and admins see invoices and can open the secure Stripe billing portal with Manage billing when billing is enabled for the workspace. Other members see who manages billing instead.",
    "source": "app/docs/usage-billing/page.tsx",
-   "sourceSha256": "d57a71256cc74caf79df45528170a3100ad1135271a022c93b5b359fa3e598a8"
+   "sourceSha256": "68c8712136583b137fc2070fe419088b5b015e07deb24d627ec27576ab5265d5"
   },
   {
    "href": "/docs/webhooks#events",
    "title": "Events",
    "text": "Subscribe an endpoint to the events it needs, or to all of them: {WEBHOOK_EVENT_KINDS.map((k) => )} Choose Send test to deliver a webhook.ping event and see the response under recent deliveries.",
    "source": "app/docs/webhooks/page.tsx",
-   "sourceSha256": "3b130bd4f270912d691a7688e0ea4afa8db15c8121166cc5ab49432c6226a9f1"
+   "sourceSha256": "674f104507a885f60332611cdadb0e78a2770d5e73140c73a57f433b35289f55"
   },
   {
    "href": "/docs/webhooks#verify",
    "title": "Verify every delivery",
    "text": "Each request carries these headers: X-VXL-Event-Id (unique per event; use it to ignore duplicates), X-VXL-Event-Type , X-VXL-Timestamp (Unix seconds), X-VXL-Attempt and X-VXL-Signature . The signature is the hex HMAC-SHA256, keyed with the endpoint's signing secret, of the timestamp, a full stop and the raw body: {\" . \"} . Compute it over the exact bytes you received, compare in constant time, and refuse timestamps more than five minutes old. The signing secret appears only when you create the endpoint. If you lose it, create a new endpoint and remove the old one.",
    "source": "app/docs/webhooks/page.tsx",
-   "sourceSha256": "3b130bd4f270912d691a7688e0ea4afa8db15c8121166cc5ab49432c6226a9f1"
+   "sourceSha256": "674f104507a885f60332611cdadb0e78a2770d5e73140c73a57f433b35289f55"
   },
   {
    "href": "/docs/webhooks#retries",
    "title": "Retries",
    "text": "Answer with any 2xx status within 10 seconds to acknowledge. V19 retries a delivery that times out, can't connect, or gets a 5xx, 408 or 429 response, up to attempts in total, waiting about 30 seconds, 1 minute, 5 minutes, 30 minutes, 1 hour, 6 hours and 12 hours between them. Other 3xx and 4xx responses are final. V19 never follows redirects, so point the endpoint at its final address.",
    "source": "app/docs/webhooks/page.tsx",
-   "sourceSha256": "3b130bd4f270912d691a7688e0ea4afa8db15c8121166cc5ab49432c6226a9f1"
+   "sourceSha256": "674f104507a885f60332611cdadb0e78a2770d5e73140c73a57f433b35289f55"
   },
   {
    "href": "/docs/webhooks#addresses",
    "title": "Which addresses are accepted",
-   "text": "Endpoints must use HTTPS on port 443, or a port above 1023, and must not contain a user name or password. V19 refuses loopback, private, link-local and other internal addresses, including IPv6 and IPv4-mapped forms, and checks where a host name points before every delivery, so a public name that resolves to an internal address is refused too.",
+   "text": "Endpoints must use HTTPS on port 443, or a port above 1023, and must not contain a user name or password. V19 refuses loopback, private, link-local, carrier-grade NAT, benchmarking, documentation and other special-use addresses, including IPv6, IPv4-mapped, NAT64, 6to4 and Teredo forms, and checks where a host name points before every delivery, so a public name that resolves to an internal address is refused too.",
    "source": "app/docs/webhooks/page.tsx",
-   "sourceSha256": "3b130bd4f270912d691a7688e0ea4afa8db15c8121166cc5ab49432c6226a9f1"
+   "sourceSha256": "674f104507a885f60332611cdadb0e78a2770d5e73140c73a57f433b35289f55"
   },
   {
    "href": "/docs/workspaces#choose",

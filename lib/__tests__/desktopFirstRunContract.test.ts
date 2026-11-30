@@ -69,7 +69,7 @@ describe("desktop first-run contract", () => {
     expect(signupRoute).not.toContain('plan: "starter"');
     expect(signupPage).not.toContain("No credit card required");
     expect(signupPage).not.toContain("What you get");
-    expect(signupPage).toContain("approved pilot or commercial workspace entitlement");
+    expect(signupPage).toContain("Passwords need at least 12 characters");
   });
 
   it("fails public distribution closed when the production desktop data plane is unavailable", () => {

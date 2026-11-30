@@ -41,7 +41,7 @@ export default function WebhooksDocsPage() {
    <p>Answer with any 2xx status within 10 seconds to acknowledge. V19 retries a delivery that times out, can&apos;t connect, or gets a 5xx, 408 or 429 response, up to {MAX_ATTEMPTS} attempts in total, waiting about 30 seconds, 1 minute, 5 minutes, 30 minutes, 1 hour, 6 hours and 12 hours between them. Other 3xx and 4xx responses are final. V19 never follows redirects, so point the endpoint at its final address.</p>
   </DocSection>
   <DocSection id="addresses" kicker="04" title="Which addresses are accepted">
-   <p>Endpoints must use HTTPS on port 443, or a port above 1023, and must not contain a user name or password. V19 refuses loopback, private, link-local and other internal addresses, including IPv6 and IPv4-mapped forms, and checks where a host name points before every delivery, so a public name that resolves to an internal address is refused too.</p>
+   <p>Endpoints must use HTTPS on port 443, or a port above 1023, and must not contain a user name or password. V19 refuses loopback, private, link-local, carrier-grade NAT, benchmarking, documentation and other special-use addresses, including IPv6, IPv4-mapped, NAT64, 6to4 and Teredo forms, and checks where a host name points before every delivery, so a public name that resolves to an internal address is refused too.</p>
   </DocSection>
   <DocFooterNav prev={{href:"/docs/api-keys",label:"API keys"}} next={{href:"/docs/troubleshooting",label:"Troubleshooting"}} />
  </>;
