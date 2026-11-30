@@ -25,7 +25,7 @@ describe("ChecksBoard", () => {
     fireEvent.change(screen.getByLabelText("Expected status"), { target: { value: "200" } });
     fireEvent.change(screen.getByLabelText("Max latency (ms)"), { target: { value: "500" } });
     fireEvent.click(screen.getByRole("button", { name: "Add check" }));
-    await waitFor(() => expect(screen.getByText("spec.url: use an https URL")).toBeTruthy());
+    await waitFor(() => expect(screen.getByText("URL: use an https URL")).toBeTruthy());
     expect(JSON.parse(f.mock.calls[1][1].body)).toEqual({ check: { key: "health-probe", name: "Health probe", kind: "smoke_test", stage: "verify", mode: "blocking", spec: { url: "http://x", expectStatus: 200, maxLatencyMs: 500 } }, enabled: true });
   });
   it("edits with the version it read", async () => {

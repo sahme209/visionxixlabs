@@ -12,6 +12,9 @@
  * Pure / no I/O.
  */
 
+import { lookup as dnsLookup } from "node:dns/promises";
+import { isIP } from "node:net";
+import { isLoopbackAddress, isNonPublicAddress } from "@/lib/security/publicAddress";
 import type { WebhookEventKind } from "./webhookEventKinds";
 import { endpointSubscribesTo } from "./webhookEventKinds";
 
@@ -82,18 +85,17 @@ export interface UrlValidationResult {
   reason?: UrlValidationFailure;
 }
 
-const PRIVATE_RANGES: ReadonlyArray<RegExp> = [
-  /^10\./,                                    // 10.0.0.0/8
-  /^192\.168\./,                              // 192.168.0.0/16
-  /^172\.(1[6-9]|2[0-9]|3[0-1])\./,           // 172.16.0.0/12
-  /^169\.254\./,                              // link-local
-  /^fc[0-9a-f]{2}::/i,                        // IPv6 ULA
-  /^fe80:/i,                                  // IPv6 link-local
-];
+/** Hostnames that always mean this machine. */
+function isLocalHostname(host: string): boolean {
+  return host === "localhost" || host.endsWith(".localhost") || host === "localhost.localdomain";
+}
 
-const LOCALHOST_HOSTNAMES: ReadonlySet<string> = new Set([
-  "localhost", "127.0.0.1", "0.0.0.0", "::1",
-]);
+/** URL.hostname keeps the brackets on IPv6 literals ("[::1]"); strip them before checking. */
+export function webhookHostname(u: URL): string {
+  const host = u.hostname.toLowerCase();
+  return host.startsWith("[") && host.endsWith("]") ? host.slice(1, -1) : host;
+}
+
 
 export function validateWebhookUrl(
   raw: string,
@@ -111,14 +113,41 @@ export function validateWebhookUrl(
   }
 
   if (!options.allowPrivate) {
-    const host = u.hostname.toLowerCase();
-    if (LOCALHOST_HOSTNAMES.has(host)) {
-      return { ok: false, reason: "localhost_blocked" };
-    }
-    if (PRIVATE_RANGES.some((re) => re.test(host))) {
-      return { ok: false, reason: "private_ip_blocked" };
+    const host = webhookHostname(u);
+    if (isLocalHostname(host)) return { ok: false, reason: "localhost_blocked" };
+    // WHATWG URL parsing already normalises numeric forms (2130706433, 0x7f.1) to dotted IPv4.
+    if (isIP(host)) {
+      if (isLoopbackAddress(host)) return { ok: false, reason: "localhost_blocked" };
+      if (isNonPublicAddress(host)) return { ok: false, reason: "private_ip_blocked" };
     }
   }
 
+  return { ok: true };
+}
+
+type AddressLookup = (host: string) => Promise<Array<{ address: string }>>;
+const defaultAddressLookup: AddressLookup = (host) => dnsLookup(host, { all: true, verbatim: true });
+
+/**
+ * A public name can still point at a private address (localtest.me resolves to 127.0.0.1), so
+ * before sending, resolve the host and refuse unless every address is public.
+ */
+export async function checkWebhookDestination(
+  raw: string,
+  options: { allowPrivate?: boolean; allowHttp?: boolean; lookup?: AddressLookup } = {},
+): Promise<UrlValidationResult> {
+  const syntactic = validateWebhookUrl(raw, options);
+  if (!syntactic.ok || options.allowPrivate) return syntactic;
+  const host = webhookHostname(new URL(raw));
+  if (isIP(host)) return syntactic;
+  let addresses: Array<{ address: string }>;
+  try {
+    addresses = await (options.lookup ?? defaultAddressLookup)(host);
+  } catch {
+    // An unresolvable name is not refused here; the delivery itself fails as a network error.
+    return { ok: true };
+  }
+  if (addresses.some((a) => isLoopbackAddress(a.address))) return { ok: false, reason: "localhost_blocked" };
+  if (addresses.some((a) => isNonPublicAddress(a.address))) return { ok: false, reason: "private_ip_blocked" };
   return { ok: true };
 }

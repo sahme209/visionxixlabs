@@ -17,7 +17,7 @@ it('shows evidence questions for all alternatives without publishing invented ra
  expect(screen.getByText(/not a measured benchmark or a claim of feature parity/)).toBeDefined();
  expect(screen.getByRole('region',{name:'Evaluation checklist'}).getAttribute('tabindex')).toBe('0');
  expect(screen.getByRole('link',{name:'See plans'}).getAttribute('href')).toBe('/plans');
- expect(screen.getByRole('link',{name:'Read the FAQ'}).getAttribute('href')).toBe('/faq');
+ expect(screen.getByRole('link',{name:'Read the FAQ'}).getAttribute('href')).toBe('/docs/faq');
  expect(request).not.toHaveBeenCalled();
 });
 

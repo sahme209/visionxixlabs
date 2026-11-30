@@ -57,7 +57,10 @@ export async function PUT(request: NextRequest): Promise<NextResponse> {
     const saved = await saveWorkspaceProviderKey({ organizationId: ctx.organizationId, provider, key: body!.key as string, actorId: ctx.userId });
     await audit(ctx, "ai.provider_key_stored", provider);
     return NextResponse.json({ ok: true, data: saved });
-  } catch {
+  } catch (error) {
+    // Log only a safe code (never the key or a raw message that could echo it).
+    const code = error instanceof Error && /^[a-z][a-z0-9_]{0,63}$/.test(error.message) ? error.message : error instanceof Error ? error.name : "unknown";
+    console.error("provider_key_save_failed", { provider, code });
     return NextResponse.json({ ok: false, error: "provider_keys_unavailable" }, { status: 503 });
   }
 }

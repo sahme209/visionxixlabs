@@ -2,6 +2,7 @@ import "server-only";
 
 import { prisma } from "@/lib/db";
 import { buildEnvironmentCreateResponse, type EnvironmentCreateRepo } from "@/lib/releaseops/environmentCreateResponder";
+import { setEnvironmentApprovals } from "@/lib/releaseops/setEnvironmentApprovals";
 import { importGraceUntil, planImport, planQualifiesForGrace, type ImportPlan, type ImportSource } from "./importPlan";
 
 export interface ApplyImportResult {
@@ -9,6 +10,8 @@ export interface ApplyImportResult {
   created: string[];
   existing: string[];
   failed: string[];
+  /** Newly created environments that got a 1-approval rule because the source required approval. */
+  approvalsSet: string[];
   /** Production services are not charged before this date because of an import. */
   graceUntil: string | null;
 }
@@ -28,13 +31,21 @@ export async function readFirstImportAt(organizationId: string): Promise<Date | 
  */
 export async function applyImport(input: { organizationId: string; actorId: string; source: ImportSource; text: string }): Promise<ApplyImportResult> {
   const plan = planImport(input.source, input.text);
-  const created: string[] = [], existing: string[] = [], failed: string[] = [];
+  const created: string[] = [], existing: string[] = [], failed: string[] = [], approvalsSet: string[] = [];
   for (const [i, env] of plan.environments.entries()) {
     const res = await buildEnvironmentCreateResponse(prisma as unknown as EnvironmentCreateRepo, {
       organizationId: input.organizationId, slug: env.slug, name: env.name, tier: env.tier, displayOrder: i,
     });
-    if (res.body.ok) (res.body.data.created ? created : existing).push(env.slug);
-    else failed.push(env.slug);
+    if (!res.body.ok) { failed.push(env.slug); continue; }
+    if (!res.body.data.created) { existing.push(env.slug); continue; }
+    created.push(env.slug);
+    // Carry an approval over only onto environments this import created; existing ones keep their rules.
+    if (env.requiresApproval) {
+      try {
+        await setEnvironmentApprovals(prisma, { organizationId: input.organizationId, environmentId: res.body.data.id, level: 1, actorId: input.actorId });
+        approvalsSet.push(env.slug);
+      } catch { /* the environment exists; the approval can be added under Governance */ }
+    }
   }
   await prisma.platformImport.create({
     data: {
@@ -43,5 +54,5 @@ export async function applyImport(input: { organizationId: string; actorId: stri
     },
   });
   const graceUntil = importGraceUntil(await readFirstImportAt(input.organizationId));
-  return { plan, created, existing, failed, graceUntil: graceUntil?.toISOString() ?? null };
+  return { plan, created, existing, failed, approvalsSet, graceUntil: graceUntil?.toISOString() ?? null };
 }

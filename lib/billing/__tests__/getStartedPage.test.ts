@@ -50,7 +50,9 @@ describe("Get started page (/plans)", () => {
     expect(text).toContain("Unused prepaid balance is refundable on request within 30 days of purchase.");
     expect(text).toContain("A failed action is released automatically; you are not charged for it.");
     for (const line of AI_RATE_CARD.disclosures) expect(text).toContain(line);
-    expect(text).toContain("$10.00 prepaid: $10.00 of AI usage ($6.66 of provider cost)");
+    expect(text).toContain("$10.00 prepaid: $10.00 of AI usage");
+    expect(text).toContain("$2,000.00 prepaid: $2,000.00 of AI usage, plus $200.00 bonus credit");
+    expect(text).toContain("$25,000.00 prepaid: $25,000.00 of credit for AI and production services, plus $2,500.00 bonus credit");
     expect(text).toContain("Bring your own key (BYOK): any workspace can use its own Anthropic or OpenAI key");
   });
 

@@ -22,7 +22,7 @@ import { signWebhookPayload } from "@/lib/security/webhookSignatureValidator";
 import { classifyDeliveryOutcome } from "./classifyDeliveryOutcome";
 import { computeWebhookRetry } from "./computeWebhookRetry";
 import { buildWebhookHeaders, serializeEnvelope, type WebhookEnvelope } from "./buildWebhookPayload";
-import { validateWebhookUrl } from "./selectDeliveriesForEvent";
+import { checkWebhookDestination } from "./selectDeliveriesForEvent";
 import { isWebhookEventKind } from "./webhookEventKinds";
 import { mayDeliverTenantWebhook } from "@/lib/governance/intelligence/enrolledRefusal";
 
@@ -46,7 +46,8 @@ async function fetchWithTimeout(
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
-    const res = await fetch(url, { ...init, signal: controller.signal });
+    // Never follow redirects: a public endpoint could bounce the signed request to an internal address.
+    const res = await fetch(url, { ...init, redirect: "manual", signal: controller.signal });
     let snippet: string | null = null;
     try {
       const text = await res.text();
@@ -141,7 +142,7 @@ export async function deliverWebhookDelivery(deliveryId: string): Promise<Delive
 
   // Pre-flight URL validation. Even though we validated at register
   // time, an endpoint may have been updated since — re-check.
-  const urlCheck = validateWebhookUrl(endpoint.url);
+  const urlCheck = await checkWebhookDestination(endpoint.url);
   let outcomeInput: Parameters<typeof classifyDeliveryOutcome>[0];
 
   if (!urlCheck.ok) {

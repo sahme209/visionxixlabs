@@ -17,7 +17,7 @@
     {
       "href": "/docs/quickstart-checklist",
       "source": "app/docs/quickstart-checklist/page.tsx",
-      "sourceSha256": "2cdc28d1c2fcdae54ec3bf48560bbb5ee109ec38962ede6e0f97b332efdd4541",
+      "sourceSha256": "7e98b16e23b943e1cf202ca8e1df870edfae5abcdd7c5ecfd0d33c80a7eb51aa",
       "fields": [
         "Install, configure, and verify your first workflow.",
         "Seven concrete steps for the downloadable application. Timing depends on your operating system, identity provider, connector permissions, and deployment scope.",
@@ -27,7 +27,7 @@
     {
       "href": "/docs/getting-started",
       "source": "app/docs/getting-started/page.tsx",
-      "sourceSha256": "7ca0d1ebb38d83da7431f8e23101aba7efede0952de1b066c67124dff8de26d6",
+      "sourceSha256": "4a8175a20b9bc7d578167a25abd4b7c0c084fa5d432aa0ca89488633073ece57",
       "fields": [
         "Getting started with V19 Agent.",
         "Download the desktop application, verify the installer, complete browser-assisted desktop authentication, and configure only the integrations your workflow needs.",
@@ -248,7 +248,7 @@
     {
       "href": "/docs/integration-setup",
       "source": "app/docs/integration-setup/page.tsx",
-      "sourceSha256": "1401baeda086cb14ee2987344a4929ec46a49ca37b236fd9a02971043a391f65",
+      "sourceSha256": "50dd20457048d51cf0982af37aa6cc530f1b51837f20b9be5eaac4dc5536468c",
       "fields": [
         "Operator integration configuration",
         "Use the setup for your provider and installed version. OAuth registration, workspace consent and connection validation are separate steps.",
@@ -502,7 +502,7 @@
     {
       "href": "/docs/usage-billing",
       "source": "app/docs/usage-billing/page.tsx",
-      "sourceSha256": "17b2d73424a61eb8f0e0a60805c184f35bc803e9006b84f9032497a87bc355a7",
+      "sourceSha256": "d57a71256cc74caf79df45528170a3100ad1135271a022c93b5b359fa3e598a8",
       "fields": [
         "See what you used and what it cost.",
         "Control → Usage & billing has three tabs: Overview, Usage and Invoices. Missing records are shown as unavailable, never estimated.",

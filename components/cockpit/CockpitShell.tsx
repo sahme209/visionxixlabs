@@ -44,7 +44,7 @@ export function CockpitShell({ children, email, workspace, roles = [], workspace
   return <div className="min-h-screen bg-black text-zinc-100 selection:bg-orange-400/25">
     <a href="#cockpit-content" className="sr-only focus:not-sr-only focus:absolute focus:z-50 focus:bg-white focus:p-3 focus:text-black">Skip to content</a>
     <aside className="cockpit-sidebar border-b border-white/8 bg-[#111111] lg:fixed lg:inset-y-0 lg:left-0 lg:z-30 lg:flex lg:w-[264px] lg:flex-col lg:border-b-0 lg:border-r">
-      <Link href="/control" className="flex h-[72px] items-center gap-2.5 px-5 text-sm font-semibold tracking-tight"><Image src="/vision-xix-logo.png" width={28} height={28} alt="" /><span>V19 <span className="ml-1 text-zinc-400 font-normal">Control</span></span></Link>
+      <Link href="/control" className="flex h-[72px] items-center gap-2.5 px-5 text-sm font-semibold tracking-tight"><Image src="/vision-xix-logo.png" width={28} height={28} alt="" className="h-7 w-7" /><span>V19 <span className="ml-1 text-zinc-400 font-normal">Control</span></span></Link>
       <div className={`mx-3 rounded-lg border border-white/8 bg-white/2.5 px-3 py-2.5 ${showWorkspaceSwitch ? "block" : "hidden lg:block"}`}>{showWorkspaceSwitch ? <form action="/api/account/workspace" method="post" className="space-y-2">
         <label htmlFor="active-workspace" className="sr-only">Active workspace</label>
         <select id="active-workspace" name="organizationId" defaultValue={currentWorkspace} className="w-full min-w-0 rounded-sm border border-white/10 bg-[#151719] px-2 py-1.5 text-xs">

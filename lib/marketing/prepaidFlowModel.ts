@@ -21,7 +21,7 @@ export const PREPAID_FLOW_STAGES: readonly PipeFlowStage[] = [
       { title: "Never expires", detail: "Prepaid credit stays until you use it." },
       { title: "Refundable", detail: `Unused balance is refundable on request within ${AI_RATE_CARD.refundWindowDays} days of purchase.` },
     ],
-    guarantee: "There is no automatic top-up and no post-use billing.",
+    guarantee: "Automatic top-up is off unless an owner switches it on, with a monthly maximum.",
     onFailure: "If checkout doesn't complete, no credit is added.",
     passesOn: { label: "prepaid balance", detail: "The credit your workspace can spend on AI actions." },
     tone: "sky",

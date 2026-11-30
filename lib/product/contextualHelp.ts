@@ -237,7 +237,7 @@ const REGISTRY: Record<HelpScreenId, HelpBundle> = {
   },
   "download": {
     what: "Downloadable desktop app for macOS / Windows / Linux. Currently preview.",
-    primary: { label: "Desktop architecture", href: "/docs/desktop-architecture" },
+    primary: { label: "Desktop installation", href: "/docs/desktop-install" },
     secondary: [
       { label: "Install guide", href: "/docs/desktop-install" },
       { label: "Security model", href: "/docs/security-model" },

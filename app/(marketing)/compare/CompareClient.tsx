@@ -87,7 +87,7 @@ export function CompareClient() {
     <section className="pb-20">
       <h2 className="text-2xl">Try one representative workflow.</h2>
       <p className="mt-4 max-w-2xl text-sm leading-6 text-zinc-400">Compare the exact released workflow, connector configuration, authorization, persistence and recovery behavior. Use the same task and evidence for each option.</p>
-      <div className="mt-6 flex flex-wrap gap-6"><Link href="/plans" className="orbit-primary">See plans</Link><Link href="/faq" className="orbit-secondary">Read the FAQ</Link></div>
+      <div className="mt-6 flex flex-wrap gap-6"><Link href="/plans" className="orbit-primary">See plans</Link><Link href="/docs/faq" className="orbit-secondary">Read the FAQ</Link></div>
     </section>
     <CompareScreens />
   </div>;

@@ -83,7 +83,7 @@ export default function GettingStartedPage() {
                 </Step>
                 <Step number={3} title="Already have pipelines? Import them">
                     <p>
-                        Under <strong>Import</strong> in the web console, paste a Harness pipeline YAML, an Octopus deployment process (Config-as-Code OCL or API JSON), a GitHub Actions workflow, a .gitlab-ci.yml or a declarative Jenkinsfile. V19 previews the environments, approvals and steps it found and creates the environments for you. Your first Harness or Octopus import that deploys somewhere makes production services free for 6 months. See <a href="/switch">Moving from Harness or Octopus</a>.
+                        Under <strong>Import</strong> in the web console, paste a Harness pipeline YAML, an Octopus deployment process (Config-as-Code OCL or API JSON), a GitHub Actions workflow, a .gitlab-ci.yml or a declarative Jenkinsfile. V19 previews the environments, approvals and steps it found and creates the environments for you. Your first Harness or Octopus import that deploys somewhere makes production services free for 6 months once service charges apply. See <a href="/switch">Moving from Harness or Octopus</a>.
                     </p>
                 </Step>
                 <Step number={4} title="Test each connector">

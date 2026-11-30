@@ -8,7 +8,7 @@ import { isolatedRuntimeRequested } from "@/lib/billing/isolatedApplication/runt
 import type { Metadata } from "next";
 import Link from "next/link";
 import { isSelfServiceBillingEnabled } from "@/lib/billing/publicPlanCatalog";
-import { AI_RATE_CARD, customerPriceCents, EFFORT_LEVEL_ESTIMATE, effortLevelCostRangeCents, customerUsdPerMTok, providerCostBudgetCentsForPrice } from "@/lib/billing/aiRateCard";
+import { AI_RATE_CARD, customerPriceCents, EFFORT_LEVEL_ESTIMATE, effortLevelCostRangeCents, customerUsdPerMTok } from "@/lib/billing/aiRateCard";
 import { ADD_ON_CATALOG, isOfferedAddOn } from "@/lib/billing/addOnCatalog";
 import { currentContext } from "@/lib/auth/currentContext";
 import { parsePublicPlanSelection } from "@/lib/billing/planSelection";
@@ -23,7 +23,7 @@ export const metadata: Metadata = {
     "V19 is free to explore with unlimited users. You pay from a prepaid balance: for AI as you use it, and from 1 July 2027 for production services above your free ones. Exact rates, the cost shown before each AI action, and never a charge beyond what you prepaid.",
 };
 
-const usd = (cents: number) => `$${(cents / 100).toFixed(2)}`;
+const usd = (cents: number) => `$${(cents / 100).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 const perMTok = (value: number) => `$${value.toFixed(2)}`;
 
 // Worked example from the rate card: 20,000 input tokens and 4,096 output
@@ -69,7 +69,7 @@ export default async function PlansPage({ searchParams }: { searchParams?: Promi
         <p className="text-[11px] font-medium uppercase tracking-[0.16em] text-zinc-400">Get started</p>
         <div className="mt-5 grid gap-6 lg:grid-cols-[1fr_0.9fr] lg:items-end lg:gap-16">
           <h1 className="max-w-2xl text-[clamp(2.5rem,5vw,4.5rem)] font-medium leading-[1.04] tracking-tighter text-zinc-100">
-            Free to explore.<br /><span className="text-zinc-400">Prepay only for the AI you use.</span>
+            Free to explore.<br /><span className="text-zinc-400">Prepay only for what you use.</span>
           </h1>
           <p className="max-w-xl text-base leading-7 text-zinc-400">
             Approvals, audit history and recovery are part of V19 for every workspace, with unlimited users. You pay only from a prepaid balance: for AI as you use it, and from 1 July 2027 for production services above your free ones. No seats, no contract, and you are never charged more than you prepaid.
@@ -207,7 +207,7 @@ export default async function PlansPage({ searchParams }: { searchParams?: Promi
             <div>
               <h3 className="text-sm font-medium text-zinc-100">Prepaid credit</h3>
               <ul className="mt-3 space-y-2 text-sm leading-6 text-zinc-400">
-                {CREDIT_PACKS.map((pack) => <li key={pack.sku}>{usd(pack.priceCents)} prepaid: {usd(pack.deliveredAICreditsCents)} of AI usage ({usd(providerCostBudgetCentsForPrice(pack.priceCents))} of provider cost)</li>)}
+                {CREDIT_PACKS.map((pack) => <li key={pack.sku}>{usd(pack.priceCents)} prepaid: {usd(pack.deliveredAICreditsCents)} of {pack.sku.startsWith("commitment_") ? "credit for AI and production services" : "AI usage"}{pack.bonusAICreditsCents ? `, plus ${usd(pack.bonusAICreditsCents)} bonus credit` : ""}</li>)}
               </ul>
             </div>
             <div>

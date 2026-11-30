@@ -7,6 +7,7 @@
  * ownership requires a separate hand-off flow).
  */
 
+import { publicUrl } from "@/lib/http/publicUrl";
 import { type BrowserNavigationIntent, BROWSER_NAVIGATION_FIELDS, browserNavigationIntentPath, matchesBrowserNavigationMembership, parseBrowserNavigationIntent } from "@/lib/desktop/browserNavigationIntent";
 import { NextResponse } from "next/server";
 import { requireContext } from "@/lib/auth/currentContext";
@@ -43,12 +44,12 @@ export async function POST(req: Request) {
     if (!intent || !ctx.sessionUserId || String(ctx.sessionUserId) !== intent.expectedUserId || String(ctx.userId) !== intent.expectedUserId || org !== intent.organizationId) return NextResponse.json({ ok: false, error: "navigation_context_changed" }, { status: 403 });
   }
   function teamResponse(destination: string) {
-    if (!intent) return NextResponse.redirect(new URL(destination, req.url), 303);
-    const error = new URL(destination, req.url).searchParams.get("error");
+    if (!intent) return NextResponse.redirect(publicUrl(destination, req), 303);
+    const error = publicUrl(destination, req).searchParams.get("error");
     if (error) return NextResponse.json({ ok: false, error, message: "The member action was not confirmed. Review current workspace state before retrying. An audit-unconfirmed result may already have changed the role." }, { status: 409 });
     // Do not label an advisory hint as a success receipt. Re-open the guarded
     // destination to observe current state under the same expected context.
-    return NextResponse.redirect(new URL(browserNavigationIntentPath(intent), req.url), 303);
+    return NextResponse.redirect(publicUrl(browserNavigationIntentPath(intent), req), 303);
   }
   async function freshNavigationAuthority(): Promise<boolean> {
     if (!intent) return true;

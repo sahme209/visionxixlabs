@@ -2,39 +2,75 @@ import { MetadataRoute } from "next";
 import { SITE_URL } from "@/lib/seo";
 import { getAllInsightSlugs } from "@/lib/insightsContent";
 
+/** Documentation pages that render directly (redirect stubs excluded). */
+const DOC_PAGES = [
+  "agent-gateway",
+  "api-keys",
+  "approval-workflow",
+  "ask-axiom",
+  "audit-logs",
+  "aws-setup",
+  "azure-setup",
+  "batch-providers",
+  "desktop-install",
+  "execution-plans",
+  "faq",
+  "gcp-setup",
+  "getting-started",
+  "glossary",
+  "governance-approvals",
+  "integration-setup",
+  "mcp-tools",
+  "members",
+  "oauth-setup",
+  "offline-ai",
+  "permissions-model",
+  "plugin-manifest",
+  "plugins",
+  "quickstart-checklist",
+  "releaseops",
+  "rollback",
+  "security-model",
+  "settings",
+  "source-modes",
+  "surfaces",
+  "troubleshooting",
+  "trust-tools",
+  "usage-billing",
+  "workspaces",
+] as const;
+
 export default function sitemap(): MetadataRoute.Sitemap {
+  // Only pages that answer 200 directly. Redirecting paths (/axiom, /faq, /services, ...) are left
+  // out so crawlers index the destination instead.
+  const page = (path: string, changeFrequency: "weekly" | "monthly" | "yearly", priority: number) =>
+    ({ url: `${SITE_URL}${path}`, lastModified: new Date(), changeFrequency, priority });
   const staticRoutes: MetadataRoute.Sitemap = [
-    { url: SITE_URL, lastModified: new Date(), changeFrequency: "weekly", priority: 1 },
-    { url: `${SITE_URL}/axiom`, lastModified: new Date(), changeFrequency: "weekly", priority: 0.95 },
-    // /operator/onboarding is no longer a public page — it's an
-    // auth-gated redirect into /dashboard/connect-cloud. Removed from
-    // the sitemap so search engines stop crawling a path that just
-    // bounces to sign-in.
-    { url: `${SITE_URL}/operator/pricing`, lastModified: new Date(), changeFrequency: "monthly", priority: 0.9 },
-    { url: `${SITE_URL}/cloud-solutions`, lastModified: new Date(), changeFrequency: "monthly", priority: 0.85 },
-    { url: `${SITE_URL}/cloud-solutions/aws`, lastModified: new Date(), changeFrequency: "monthly", priority: 0.8 },
-    { url: `${SITE_URL}/cloud-solutions/azure`, lastModified: new Date(), changeFrequency: "monthly", priority: 0.8 },
-    { url: `${SITE_URL}/cloud-solutions/gcp`, lastModified: new Date(), changeFrequency: "monthly", priority: 0.8 },
-    { url: `${SITE_URL}/services`, lastModified: new Date(), changeFrequency: "monthly", priority: 0.8 },
-    { url: `${SITE_URL}/contact`, lastModified: new Date(), changeFrequency: "monthly", priority: 0.9 },
-    { url: `${SITE_URL}/team-of-one`, lastModified: new Date(), changeFrequency: "weekly", priority: 0.95 },
-    { url: `${SITE_URL}/how-it-works`, lastModified: new Date(), changeFrequency: "weekly", priority: 0.9 },
-    { url: `${SITE_URL}/disciplines`, lastModified: new Date(), changeFrequency: "weekly", priority: 0.9 },
-    { url: `${SITE_URL}/capabilities`, lastModified: new Date(), changeFrequency: "weekly", priority: 0.9 },
-    { url: `${SITE_URL}/platforms`, lastModified: new Date(), changeFrequency: "monthly", priority: 0.85 },
-    { url: `${SITE_URL}/trust`, lastModified: new Date(), changeFrequency: "monthly", priority: 0.85 },
-    { url: `${SITE_URL}/plans`, lastModified: new Date(), changeFrequency: "monthly", priority: 0.85 },
-    { url: `${SITE_URL}/switch`, lastModified: new Date(), changeFrequency: "monthly", priority: 0.8 },
-    { url: `${SITE_URL}/compare`, lastModified: new Date(), changeFrequency: "monthly", priority: 0.85 },
-    { url: `${SITE_URL}/changelog`, lastModified: new Date(), changeFrequency: "weekly", priority: 0.8 },
-    { url: `${SITE_URL}/faq`, lastModified: new Date(), changeFrequency: "monthly", priority: 0.8 },
-    { url: `${SITE_URL}/docs/desktop-install`, lastModified: new Date(), changeFrequency: "monthly", priority: 0.7 },
-    { url: `${SITE_URL}/insights`, lastModified: new Date(), changeFrequency: "weekly", priority: 0.8 },
-    { url: `${SITE_URL}/enterprise-readiness`, lastModified: new Date(), changeFrequency: "monthly", priority: 0.7 },
-    { url: `${SITE_URL}/security`, lastModified: new Date(), changeFrequency: "yearly", priority: 0.5 },
-    { url: `${SITE_URL}/privacy`, lastModified: new Date(), changeFrequency: "yearly", priority: 0.3 },
-    { url: `${SITE_URL}/terms`, lastModified: new Date(), changeFrequency: "yearly", priority: 0.3 },
+    page("", "weekly", 1),
+    page("/product", "weekly", 0.95),
+    page("/download", "weekly", 0.95),
+    page("/plans", "monthly", 0.9),
+    page("/switch", "monthly", 0.85),
+    page("/integrations", "monthly", 0.85),
+    page("/how-it-works", "weekly", 0.85),
+    page("/capabilities", "weekly", 0.85),
+    page("/compare", "monthly", 0.8),
+    page("/demo", "monthly", 0.8),
+    page("/docs", "weekly", 0.8),
+    page("/contact", "monthly", 0.8),
+    page("/support", "monthly", 0.7),
+    page("/trust", "monthly", 0.7),
+    page("/enterprise-readiness", "monthly", 0.7),
+    page("/resources", "monthly", 0.6),
+    page("/changelog", "weekly", 0.6),
+    page("/insights", "weekly", 0.7),
+    page("/status", "weekly", 0.5),
+    page("/security", "yearly", 0.5),
+    page("/privacy", "yearly", 0.3),
+    page("/terms", "yearly", 0.3),
   ];
+
+  const docRoutes: MetadataRoute.Sitemap = DOC_PAGES.map((slug) => page(`/docs/${slug}`, "monthly", 0.6));
 
   const insightRoutes: MetadataRoute.Sitemap = getAllInsightSlugs().map((slug) => ({
     url: `${SITE_URL}/insights/${slug}`,
@@ -43,5 +79,5 @@ export default function sitemap(): MetadataRoute.Sitemap {
     priority: 0.7,
   }));
 
-  return [...staticRoutes, ...insightRoutes];
+  return [...staticRoutes, ...docRoutes, ...insightRoutes];
 }

@@ -134,7 +134,9 @@ describe("import grace period", () => {
     expect(planQualifiesForGrace({ source: "octopus", name: "x", environments: [{ slug: "p", name: "p", tier: "prod", requiresApproval: true }], steps: [{ name: "a", sourceType: "Octopus.Manual", v19: "approval", environments: ["p"] }], unsupported: [] })).toBe(false);
   });
   it("lasts 6 months from the first import", () => {
-    expect(importGraceUntil(new Date("2027-03-15T10:00:00Z"))?.toISOString()).toBe("2027-09-15T10:00:00.000Z");
+    expect(importGraceUntil(new Date("2027-08-15T10:00:00Z"))?.toISOString()).toBe("2028-02-15T10:00:00.000Z");
     expect(importGraceUntil(null)).toBeNull();
+    // An import before charging starts still gets 6 charge-free months.
+    expect(importGraceUntil(new Date("2026-12-01T00:00:00Z"))?.toISOString()).toBe("2028-01-01T00:00:00.000Z");
   });
 });

@@ -86,7 +86,7 @@ export function ChecksBoard() {
       const res = await fetch("/api/control/checks", { method, body: JSON.stringify(payload), headers: { "Content-Type": "application/json" } });
       const body = await res.json().catch(() => null) as { ok?: boolean; error?: string; issues?: string[] } | null;
       if (res.ok && body?.ok) { setDraft(EMPTY); await load(); return; }
-      setMessages(body?.issues?.length ? body.issues : [ERRORS[body?.error ?? ""] ?? "The change could not be saved. Try again."]);
+      setMessages(body?.issues?.length ? body.issues.map((issue) => friendlyIssue(issue, draft.kind)) : [ERRORS[body?.error ?? ""] ?? "The change could not be saved. Try again."]);
       if (body?.error === "check_changed") await load();
     } catch { setMessages(["The change could not be reached. Try again."]); }
     finally { setBusy(false); }
@@ -286,4 +286,16 @@ function AgentPullRequestPrompt({ path }: { path: string }) {
       <button type="button" className="mt-2 inline-flex min-h-8 items-center rounded-lg border border-white/12 px-3 text-zinc-200" onClick={() => { void navigator.clipboard?.writeText(text).then(() => setCopied(true), () => setCopied(false)); }}>{copied ? "Copied" : "Copy prompt"}</button>
     </div>
   );
+}
+
+/** "spec.metric: Too small: expected string to have >=1 characters" → "Metric is required." */
+function friendlyIssue(issue: string, kind: keyof typeof FIELDS): string {
+  const sep = issue.indexOf(": ");
+  if (sep < 0) return issue;
+  const path = issue.slice(0, sep); const message = issue.slice(sep + 2);
+  const name = path.replace(/^spec\./, "");
+  const label = FIELDS[kind]?.find((f) => f.name === name)?.label ?? (name === "name" ? "Name" : name === "key" ? "Key" : null);
+  if (!label) return issue;
+  if (/too small: expected string to have >=1 characters|required/i.test(message)) return `${label} is required.`;
+  return `${label}: ${message}`;
 }

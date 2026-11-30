@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { publicUrl } from "@/lib/http/publicUrl";
 import { NextResponse, type NextRequest } from "next/server";
 import { currentContext } from "@/lib/auth/currentContext";
 import { isSameOriginRequest } from "@/lib/auth/requestOrigin";
@@ -47,7 +48,7 @@ export async function POST(req: NextRequest) {
   try {
     await auditRecord({ organizationId: organizationId as OrganizationId, actorUserId: String(c.userId) as UserId, action: "governance.update", outcome: "success", entityRef: "services:ownership_sync", correlationId: randomUUID() as CorrelationId, detail: { ...result } });
   } catch { /* best-effort */ }
-  const back = new URL("/control/services", req.nextUrl.origin);
+  const back = publicUrl("/control/services", req);
   back.searchParams.set("ownership", `${result.scanned}-${result.withCatalog}-${result.withCodeowners}-${result.unreadable}`);
   return NextResponse.redirect(back, 303);
 }
