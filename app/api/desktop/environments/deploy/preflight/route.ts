@@ -21,7 +21,7 @@ import { changeWindowGate, commitGates } from "@/lib/releaseops/releaseGates";
 import type { DeploymentCheckGateRepo } from "@/lib/releaseops/deploymentCheckGateStore";
 import type { RingGateRepo } from "@/lib/releaseops/ringGate";
 import { readStabilityWarning, type StabilityRepo } from "@/lib/releaseops/stabilityWarning";
-import { findUsableApproval, requiredApprovalsFor } from "@/lib/releaseops/deployApprovals";
+import { bypassAgreement, findUsableApproval, requiredApprovalsFor } from "@/lib/releaseops/deployApprovals";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -174,6 +174,12 @@ export async function POST(request: NextRequest): Promise<Response> {
   }
 
   const ticketRule = parseChangeTicketRule(environment.changeTicketRule);
+  if (emergencyBypass) {
+    const agreement = await bypassAgreement({ organizationId, environmentId, repositoryFullName, commitSha: decision.sourceCommitSha, deployerUserId: String(session.userId), now: new Date() }).catch(() => null);
+    if (!agreement) blockers.push({ error: "deploy_approvals_unavailable" });
+    else if (!agreement.ok) blockers.push({ error: agreement.error });
+  }
+
   // Advisory: what changes in the software bill of materials versus the image running now.
   const sbomChange = (imageTarget || workflowTarget) && artifactDigest ? await readSbomChange({ organizationId, environmentId, repositoryFullName: repositoryFullName.toLowerCase(), candidateDigest: artifactDigest }) : null;
 

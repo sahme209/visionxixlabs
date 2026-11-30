@@ -2567,6 +2567,8 @@ model DeployApprovalRequest {
   status             String    @default("pending")
   /// The environment's approver group when the request was made; null = owners and admins.
   approverGroupId    String?
+  /// deploy (the environment's approval rule) | bypass (a second owner or admin agrees to an emergency bypass)
+  kind               String    @default("deploy")
   decidedNote        String?   @db.Text
   createdAt          DateTime  @default(now())
   expiresAt          DateTime
@@ -6327,4 +6329,24 @@ model RunbookRun {
 
   @@index([organizationId, createdAt])
   @@index([organizationId, runbookId])
+}
+
+/// A customer the workspace runs dedicated environments for (parity: Octopus tenants). Its environments
+/// are tagged tenant:<slug> (and ring:<n>), so every gate, variable set and fan-out applies to them.
+model Tenant {
+  id             String    @id @default(cuid())
+  organizationId String
+  slug           String
+  name           String
+  /// Rollout ring for its environments (0 = first); null = not in a ring.
+  ring           Int?
+  contactEmail   String?
+  notes          String?   @db.Text
+  createdBy      String
+  archivedAt     DateTime?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  @@unique([organizationId, slug])
+  @@index([organizationId])
 }

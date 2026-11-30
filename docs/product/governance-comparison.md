@@ -96,7 +96,7 @@ A simulated bank (PCI DSS, SOX, FCA; London and New York) exercised the round-16
 | CAB notes overwrote each other; evidence showed raw IDs | A note per approver; the pack names approvers, the approver group and the key that recorded each ticket state |
 | A late "approved" reopened a closed ticket; one ticket covered unlimited deploys; `OPS` matched `OPSEC-1` | Source-ordered records (`updatedAt`), closed stays closed, one deployment per ticket per environment unless reusable, prefix needs the dash |
 
-Where Harness and Octopus stay ahead after this round: Harness polls ServiceNow itself (V19 relies on the ITSM pushing state, with separation of duties); Octopus tenants are first-class objects; emergency bypass is still a single person's audited decision.
+Where Harness and Octopus stayed ahead after this round, now closed in round 17: ServiceNow polling (`verify: "servicenow"` reads the change from ServiceNow at deploy time and must agree with pushed states), first-class tenants (Tenants page: one-step onboarding, what each tenant runs now, owner-gated ring changes), and two-person emergency bypass (a second owner or admin agrees to the exact commit within an hour; sole-admin workspaces recorded as such).
 
 ## Evidence from the hardened reference pipeline
 

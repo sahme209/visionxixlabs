@@ -6,7 +6,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { resolveRequestDesktopSession } from "@/lib/desktop/resolveRequestDesktopSession";
 import { prisma } from "@/lib/db";
 import { appendAuditEvent, type AuditEventRepo } from "@/lib/releaseops/auditEventResponder";
-import { APPROVAL_VALID_HOURS, COMMIT_SHA, approverGroupFor, findUsableApproval, requiredApprovalsFor } from "@/lib/releaseops/deployApprovals";
+import { APPROVAL_VALID_HOURS, BYPASS_VALID_MINUTES, COMMIT_SHA, approverGroupFor, findUsableApproval, requiredApprovalsFor } from "@/lib/releaseops/deployApprovals";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -27,18 +27,36 @@ export async function POST(request: NextRequest): Promise<Response> {
   const session = await resolveRequestDesktopSession(request, { requiredScope: "pipeline:read", route: "POST /api/desktop/deploy-approvals", allowApiKey: false, requiredCapability: "deploy:execute" });
   if (!session) return NextResponse.json({ ok: false, error: "desktop_session_required" }, { status: 401 });
   const organizationId = String(session.organizationId); const userId = String(session.userId);
-  const body = await request.json().catch(() => null) as { environmentId?: unknown; repositoryFullName?: unknown; commitSha?: unknown; reason?: unknown } | null;
+  const body = await request.json().catch(() => null) as { environmentId?: unknown; repositoryFullName?: unknown; commitSha?: unknown; reason?: unknown; kind?: unknown } | null;
+  const kind = body?.kind === "bypass" ? "bypass" : "deploy";
   const environmentId = typeof body?.environmentId === "string" ? body.environmentId : "";
   const repositoryFullName = typeof body?.repositoryFullName === "string" ? body.repositoryFullName.trim() : "";
   const commitSha = typeof body?.commitSha === "string" ? body.commitSha.trim().toLowerCase() : "";
   const reason = typeof body?.reason === "string" ? body.reason.trim() : "";
   if (!/^[A-Za-z0-9_-]{1,64}$/.test(environmentId) || !/^[\w.-]+\/[\w.-]+$/.test(repositoryFullName) || !COMMIT_SHA.test(commitSha)) return NextResponse.json({ ok: false, error: "invalid_payload" }, { status: 400 });
   if (reason.length < 10 || reason.length > 2000) return NextResponse.json({ ok: false, error: "reason_required" }, { status: 400 });
+  if (kind === "bypass") {
+    // Two-person emergency bypass: ask a second owner or admin to agree, for one hour.
+    if (!session.capabilities.includes("deploy:production_bypass")) return NextResponse.json({ ok: false, error: "production_bypass_forbidden" }, { status: 403 });
+    if (reason.length < 20) return NextResponse.json({ ok: false, error: "production_bypass_reason_required" }, { status: 400 });
+    try {
+      const env = await prisma.environment.findFirst({ where: { id: environmentId, organizationId }, select: { tier: true } });
+      if (!env) return NextResponse.json({ ok: false, error: "environment_not_found" }, { status: 404 });
+      if (env.tier !== "prod") return NextResponse.json({ ok: false, error: "production_bypass_only" }, { status: 400 });
+      const existing = await prisma.deployApprovalRequest.findFirst({ where: { organizationId, environmentId, repositoryFullName, commitSha, requestedBy: userId, kind: "bypass", status: { in: ["pending", "approved"] }, expiresAt: { gt: new Date() } } });
+      if (existing) return NextResponse.json({ ok: true, data: { request: view(existing), existing: true } });
+      const created = await prisma.deployApprovalRequest.create({ data: { organizationId, environmentId, repositoryFullName, commitSha, reason, requestedBy: userId, requiredApprovals: 1, kind: "bypass", expiresAt: new Date(Date.now() + BYPASS_VALID_MINUTES * 60_000) } });
+      await appendAuditEvent(prisma as unknown as AuditEventRepo, { organizationId, kind: "release.production_bypass_requested", subjectKind: "environment", subjectId: environmentId, summary: `Asked a second owner or admin to agree to an emergency bypass for ${repositoryFullName}@${commitSha.slice(0, 12)}: ${reason.slice(0, 200)}`, actorUserId: userId }).catch(() => undefined);
+      return NextResponse.json({ ok: true, data: { request: view(created), existing: false } }, { status: 201 });
+    } catch {
+      return NextResponse.json({ ok: false, error: "deploy_approvals_unavailable" }, { status: 503 });
+    }
+  }
   try {
     const required = await requiredApprovalsFor(organizationId, environmentId);
     if (required === 0) return NextResponse.json({ ok: false, error: "approval_not_required" }, { status: 409 });
     const approverGroupId = await approverGroupFor(organizationId, environmentId);
-    const existing = await prisma.deployApprovalRequest.findFirst({ where: { organizationId, environmentId, repositoryFullName, commitSha, requestedBy: userId, status: { in: ["pending", "approved"] }, expiresAt: { gt: new Date() } } });
+    const existing = await prisma.deployApprovalRequest.findFirst({ where: { organizationId, environmentId, repositoryFullName, commitSha, requestedBy: userId, kind: "deploy", status: { in: ["pending", "approved"] }, expiresAt: { gt: new Date() } } });
     if (existing) {
       // Reuse it only while it can still count. A request made under other approvers, or an approval
       // voided because an approver left the group or workspace, is closed so a new one can be collected.

@@ -177,7 +177,7 @@
     {
       "href": "/docs/releaseops",
       "source": "app/docs/releaseops/page.tsx",
-      "sourceSha256": "de1a39810fbdfeac7a309fe582df147e8c1414d460fe37a346076302316d6e81",
+      "sourceSha256": "82d1b693ca9cd03cf1958b3bfe8ea6f9f3c81348b645989e1b3d0c7d09067bf4",
       "fields": [
         "ReleaseOps overview.",
         "ReleaseOps is the deployment-governance workflow inside V19 Agent. It records and coordinates work around existing source-control, CI/CD, infrastructure, change-management, and communication systems.",
@@ -501,7 +501,7 @@
     {
       "href": "/docs/governance-approvals",
       "source": "app/docs/governance-approvals/page.tsx",
-      "sourceSha256": "f64da352158b91ffcb43c7287ddecb8c4341b29f8c1758d141308d53990935d2",
+      "sourceSha256": "af2c89cfd71545cd75e328910f3cfc18c4b20c7e60dddd5a9b4e798b5d4f74e6",
       "fields": [
         "Decide pending Agent actions.",
         "Control → Governance lists Agent actions waiting for a decision, your workspace's roles and each environment's approval policy.",

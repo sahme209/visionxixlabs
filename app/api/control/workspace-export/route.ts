@@ -25,7 +25,7 @@ export async function GET(): Promise<NextResponse> {
   const where = { organizationId };
   const take = CAP + 1;
   try {
-    const [members, environments, approvalPolicies, deploymentTargets, repositories, checks, checkResults, policyRules, deployments, agentRequests, imports, purchases, invoices, webhooks, apiKeys, auditRecords, workflowEvents, serviceTargets, deployApprovals, branchPolicies, incidentWebhooks, sessionPolicies, workflowTargets, approverGroups, changeTickets, runbookRuns] = await Promise.all([
+    const [members, environments, approvalPolicies, deploymentTargets, repositories, checks, checkResults, policyRules, deployments, agentRequests, imports, purchases, invoices, webhooks, apiKeys, auditRecords, workflowEvents, serviceTargets, deployApprovals, branchPolicies, incidentWebhooks, sessionPolicies, workflowTargets, approverGroups, changeTickets, runbookRuns, tenants] = await Promise.all([
       prisma.orgMembership.findMany({ where, take, select: { userId: true, role: true, acceptedAt: true, invitedBy: true, createdAt: true } }),
       prisma.environment.findMany({ where, take }),
       prisma.axiomApprovalPolicy.findMany({ where, take }),
@@ -52,10 +52,11 @@ export async function GET(): Promise<NextResponse> {
       prisma.approverGroup.findMany({ where, take }),
       prisma.changeTicketRecord.findMany({ where, take, orderBy: { createdAt: "desc" } }),
       prisma.runbookRun.findMany({ where, take, orderBy: { createdAt: "desc" } }),
+      prisma.tenant.findMany({ where, take }),
     ]);
     const userIds = [...new Set(members.map((m) => m.userId))];
     const users = userIds.length ? await prisma.user.findMany({ where: { id: { in: userIds } }, select: { id: true, email: true, name: true } }) : [];
-    const tables = { members: members.map((m) => ({ ...m, email: users.find((u) => u.id === m.userId)?.email ?? null, name: users.find((u) => u.id === m.userId)?.name ?? null })), environments, approvalPolicies, deploymentTargets, repositories, checks, checkResults, policyRules, deployments, agentRequests, imports, purchases, invoices, webhooks, apiKeys, auditRecords, workflowEvents, serviceTargets, deployApprovals, branchPolicies, incidentWebhooks, sessionPolicies, workflowTargets, approverGroups, changeTickets, runbookRuns };
+    const tables = { members: members.map((m) => ({ ...m, email: users.find((u) => u.id === m.userId)?.email ?? null, name: users.find((u) => u.id === m.userId)?.name ?? null })), environments, approvalPolicies, deploymentTargets, repositories, checks, checkResults, policyRules, deployments, agentRequests, imports, purchases, invoices, webhooks, apiKeys, auditRecords, workflowEvents, serviceTargets, deployApprovals, branchPolicies, incidentWebhooks, sessionPolicies, workflowTargets, approverGroups, changeTickets, runbookRuns, tenants };
     const truncated = Object.entries(tables).filter(([, rows]) => rows.length > CAP).map(([name]) => name);
     const trimmed = Object.fromEntries(Object.entries(tables).map(([name, rows]) => [name, rows.slice(0, CAP)]));
     const generatedAt = new Date().toISOString();
