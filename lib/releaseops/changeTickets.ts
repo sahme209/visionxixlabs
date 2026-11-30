@@ -13,10 +13,11 @@ export type ChangeProvider = (typeof CHANGE_PROVIDERS)[number];
 export const CHANGE_STATES = ["approved", "rejected", "cancelled", "closed"] as const;
 export type ChangeState = (typeof CHANGE_STATES)[number];
 
-export interface ChangeTicketRule { provider: ChangeProvider; keyPattern?: string }
+export interface ChangeTicketRule { provider: ChangeProvider; keyPattern?: string; /** Allow one ticket to cover several deployments here (default: one deployment per ticket). */ reusable?: boolean }
 export interface ChangeTicketRecordView {
   provider: string; ticketKey: string; state: string; environmentSlug: string | null; commitSha: string | null;
   windowStart: Date | null; windowEnd: Date | null; createdAt: Date;
+  sourceUpdatedAt?: Date | null;
 }
 
 const KEY: Record<ChangeProvider, RegExp> = {
@@ -38,17 +39,32 @@ export function parseChangeTicketRule(json: unknown): ChangeTicketRule | null | 
   if (typeof json !== "object" || Array.isArray(json)) return "unreadable";
   const r = json as Record<string, unknown>;
   if (!isChangeProvider(r.provider)) return "unreadable";
+  if (r.reusable !== undefined && typeof r.reusable !== "boolean") return "unreadable";
+  const reusable = r.reusable === true ? { reusable: true } : {};
   if (r.keyPattern !== undefined) {
-    // A project key prefix such as "CHG" or "OPS": letters, digits and underscore only.
-    if (typeof r.keyPattern !== "string" || !/^[A-Z][A-Z0-9_]{0,19}$/.test(r.keyPattern)) return "unreadable";
-    return { provider: r.provider, keyPattern: r.keyPattern };
+    // A Jira project key such as "CHG" or "OPS": letters, digits and underscore only.
+    if (r.provider !== "jira" || typeof r.keyPattern !== "string" || !/^[A-Z][A-Z0-9_]{0,19}$/.test(r.keyPattern)) return "unreadable";
+    return { provider: r.provider, keyPattern: r.keyPattern, ...reusable };
   }
-  return { provider: r.provider };
+  return { provider: r.provider, ...reusable };
 }
 
 export type ChangeTicketGate =
   | { ok: true; ticketKey: string | null }
-  | { ok: false; error: "change_ticket_rule_unreadable" | "change_ticket_required" | "change_ticket_invalid" | "change_ticket_not_recorded" | "change_ticket_not_approved" | "change_ticket_wrong_environment" | "change_ticket_wrong_commit" | "change_ticket_outside_window"; ticketKey?: string; state?: string };
+  | { ok: false; error: "change_ticket_rule_unreadable" | "change_ticket_required" | "change_ticket_invalid" | "change_ticket_not_recorded" | "change_ticket_not_approved" | "change_ticket_wrong_environment" | "change_ticket_wrong_commit" | "change_ticket_outside_window" | "change_ticket_already_used" | "change_ticket_recorded_by_deployer"; ticketKey?: string; state?: string };
+
+/**
+ * The record that decides a ticket's state: ordered by when it changed in the source system (then by
+ * arrival), and a closed or cancelled ticket stays closed, so a late or replayed "approved" can never
+ * reopen it.
+ */
+export function decidingRecord<T extends ChangeTicketRecordView>(records: readonly T[]): T | null {
+  if (!records.length) return null;
+  const terminal = records.find((r) => r.state === "closed" || r.state === "cancelled");
+  if (terminal) return terminal;
+  const key = (r: T) => (r.sourceUpdatedAt ?? r.createdAt).getTime();
+  return [...records].sort((a, b) => key(b) - key(a) || b.createdAt.getTime() - a.createdAt.getTime())[0];
+}
 
 /** Decide whether a deploy may proceed under the environment's change-ticket rule. */
 export function evaluateChangeTicket(input: {
@@ -56,19 +72,20 @@ export function evaluateChangeTicket(input: {
   ticketKey: string | null;
   latest: ChangeTicketRecordView | null;
   environmentSlug: string;
-  commitSha: string;
+  /** The commit being deployed; null when nothing is deployed (a runbook run), so only the environment counts. */
+  commitSha: string | null;
   now: Date;
 }): ChangeTicketGate {
   if (input.rule === "unreadable") return { ok: false, error: "change_ticket_rule_unreadable" };
   if (input.rule === null) return { ok: true, ticketKey: null };
   const key = (input.ticketKey ?? "").trim();
   if (!key) return { ok: false, error: "change_ticket_required" };
-  if (!validTicketKey(input.rule.provider, key) || (input.rule.keyPattern && !key.startsWith(`${input.rule.keyPattern}`))) return { ok: false, error: "change_ticket_invalid", ticketKey: key };
+  if (!validTicketKey(input.rule.provider, key) || (input.rule.keyPattern && !key.startsWith(`${input.rule.keyPattern}-`))) return { ok: false, error: "change_ticket_invalid", ticketKey: key };
   const r = input.latest;
   if (!r) return { ok: false, error: "change_ticket_not_recorded", ticketKey: key };
   if (r.state !== "approved") return { ok: false, error: "change_ticket_not_approved", ticketKey: key, state: r.state };
   if (r.environmentSlug && r.environmentSlug !== input.environmentSlug) return { ok: false, error: "change_ticket_wrong_environment", ticketKey: key };
-  if (r.commitSha && r.commitSha.toLowerCase() !== input.commitSha.toLowerCase()) return { ok: false, error: "change_ticket_wrong_commit", ticketKey: key };
+  if (r.commitSha && (input.commitSha === null || r.commitSha.toLowerCase() !== input.commitSha.toLowerCase())) return { ok: false, error: "change_ticket_wrong_commit", ticketKey: key };
   const t = input.now.getTime();
   if ((r.windowStart && t < r.windowStart.getTime()) || (r.windowEnd && t >= r.windowEnd.getTime())) return { ok: false, error: "change_ticket_outside_window", ticketKey: key };
   return { ok: true, ticketKey: key };

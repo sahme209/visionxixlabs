@@ -159,7 +159,7 @@ export async function POST(request: NextRequest): Promise<Response> {
   if (!emergencyBypass) {
     const gates = await commitGates(prisma as unknown as DeploymentCheckGateRepo & RingGateRepo, { organizationId, environmentId, repositoryFullName, commitSha: decision.sourceCommitSha, now: new Date() });
     if (!gates.ok) blockers.push({ error: gates.error, ...("message" in gates && typeof gates.message === "string" ? { message: gates.message } : {}) });
-    const ticket = await changeTicketGate({ organizationId, changeTicketRule: environment.changeTicketRule, environmentSlug: environment.slug, ticketKey: changeTicket, commitSha: decision.sourceCommitSha, now: new Date() });
+    const ticket = await changeTicketGate({ organizationId, changeTicketRule: environment.changeTicketRule, environmentSlug: environment.slug, ticketKey: changeTicket, commitSha: decision.sourceCommitSha, now: new Date(), actorUserId: String(session.userId), environmentId });
     if (!ticket.ok) blockers.push({ error: ticket.error, ...("state" in ticket && ticket.state ? { message: `The ticket is ${ticket.state}.` } : {}) });
     const requiredApprovals = await requiredApprovalsFor(organizationId, environmentId).catch(() => -1);
     if (requiredApprovals < 0) blockers.push({ error: "deploy_approvals_unavailable" });

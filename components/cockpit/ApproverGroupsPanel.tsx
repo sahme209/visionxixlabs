@@ -10,6 +10,7 @@ const ERRORS: Record<string, string> = {
   group_exists: "A group with that name already exists.",
   group_member_not_in_workspace: "Everyone in a group must be a member of this workspace.",
   workspace_owner_required_to_remove: "Only an owner can remove people from a group.",
+  workspace_owner_required_to_add_yourself: "Only an owner can add you to a group of approvers.",
   workspace_owner_required: "Only an owner can delete a group.",
   group_in_use: "Environments still use this group. Choose other approvers for them first.",
   group_members_invalid: "Choose between 1 and 50 people.",

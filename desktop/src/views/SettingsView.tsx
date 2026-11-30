@@ -1531,7 +1531,7 @@ export function FanOutPreview({ environments }: { environments: EnvironmentListI
     await check();
   }
 
-  const STATE: Record<string, string> = { deployed: "deployed", failed: "failed", running: "running", ready: "ready", waiting: "waiting" };
+  const STATE: Record<string, string> = { deployed: "deployed", rolled_back: "rolled back", failed: "failed", running: "running", ready: "ready", waiting: "waiting" };
   return (
     <Group label="Tenant fan-out">
       <div className="px-4 py-3 text-[12px]">

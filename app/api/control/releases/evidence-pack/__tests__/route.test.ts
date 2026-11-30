@@ -4,7 +4,7 @@ import { NextRequest } from "next/server";
 const m = vi.hoisted(() => ({ ctx: vi.fn(), exec: vi.fn(), env: vi.fn(), results: vi.fn(), events: vi.fn(), audit: vi.fn(), approvals: vi.fn() }));
 vi.mock("@/lib/auth/currentContext", () => ({ currentContext: m.ctx }));
 vi.mock("@/lib/audit/secureAudit", () => ({ record: m.audit }));
-vi.mock("@/lib/db", () => ({ prisma: { deploymentExecution: { findMany: m.exec }, environment: { findMany: m.env }, deploymentCheckResult: { findMany: m.results }, auditEvent: { findMany: m.events }, deployApprovalRequest: { findMany: m.approvals } } }));
+vi.mock("@/lib/db", () => ({ prisma: { deploymentExecution: { findMany: m.exec }, environment: { findMany: m.env }, deploymentCheckResult: { findMany: m.results }, auditEvent: { findMany: m.events }, deployApprovalRequest: { findMany: m.approvals }, approverGroup: { findMany: async () => [] }, user: { findMany: async () => [{ id: "u2", email: "u2@bank.test" }] }, apiKey: { findMany: async () => [] } } }));
 vi.mock("server-only", () => ({}));
 import { GET } from "../route";
 
@@ -27,7 +27,7 @@ describe("GET /api/control/releases/evidence-pack", () => {
     const body = await r.json();
     expect(body.format).toBe("v19.release-evidence/v1");
     expect(body.summary).toMatchObject({ deployments: 1, environmentsReached: ["Production"], checksPassed: 1, auditEvents: 1, approvals: 1 });
-    expect(body.approvals[0]).toMatchObject({ environment: "Production", requiredApprovals: 2, usedByExecutionId: "d1", approvals: [{ userId: "u2" }, { userId: "u3" }] });
+    expect(body.approvals[0]).toMatchObject({ environment: "Production", requiredApprovals: 2, usedByExecutionId: "d1", approvals: [{ userId: "u2", email: "u2@bank.test" }, { userId: "u3", email: null }], approvers: "Owners and admins" });
     expect(body.gaps).toEqual([]);
     expect(r.headers.get("x-v19-evidence-digest")).toBe(body.digest.value);
     expect(m.exec).toHaveBeenCalledWith(expect.objectContaining({ where: { organizationId: "org1", repositoryFullName: "acme/web", sourceCommitSha: { in: [SHA, SHA] } } }));

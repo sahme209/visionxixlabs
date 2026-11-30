@@ -15,6 +15,12 @@ const RUN_ERRORS: Record<string, string> = {
   runbook_changed_since_request: "The runbook changed after this run was requested. Ask again.",
   outside_change_window: "The environment's change window is closed.",
   deployment_freeze_active: "Deployments to this environment are frozen.",
+  not_in_approver_group: "Only members of this environment's approver group can decide.",
+  approver_rule_changed: "Who may approve changed after this run was requested. Ask again.",
+  approver_no_longer_eligible: "An approver left the approver group or the workspace. Ask again.",
+  change_ticket_required: "This environment needs an approved change ticket. Enter it, then run again.",
+  change_ticket_not_approved: "That change ticket isn't approved.",
+  change_ticket_not_recorded: "V19 hasn't received that change ticket from your change system yet.",
 };
 type Draft = RunbookSpec & { expectedVersion?: number };
 const EMPTY: Draft = { key: "", title: "", trigger: "manual", enabled: true, steps: [{ title: "", detail: "", approval: "none" }] };
@@ -32,7 +38,7 @@ export function RunbookLibrary() {
   const [draft, setDraft] = useState<Draft | null>(null);
   const [status, setStatus] = useState<{ kind: "busy" } | { kind: "error"; message: string; issues?: string[] } | { kind: "saved"; key: string } | null>(null);
   const [runs, setRuns] = useState<{ runs: Run[]; userId: string; canDecide: boolean } | null>(null);
-  const [runForm, setRunForm] = useState<{ key: string; environment: string; reason: string } | null>(null);
+  const [runForm, setRunForm] = useState<{ key: string; environment: string; reason: string; changeTicket?: string } | null>(null);
   const [runMessage, setRunMessage] = useState<string>();
   const loadRuns = useCallback(async () => {
     try {
@@ -158,6 +164,7 @@ export function RunbookLibrary() {
                 <div className="mt-3 flex flex-wrap items-end gap-2 rounded-lg border border-white/10 p-3 text-xs">
                   <label className="text-zinc-400">Environment<select value={runForm.environment} onChange={(e) => setRunForm({ ...runForm, environment: e.target.value })} className="mt-1 block rounded-lg border border-white/10 bg-black/30 px-2 py-1.5 text-sm text-zinc-100">{r.execution!.environments.map((e) => <option key={e} value={e}>{e}</option>)}</select></label>
                   <label className="min-w-0 flex-1 text-zinc-400">Why<input value={runForm.reason} onChange={(e) => setRunForm({ ...runForm, reason: e.target.value })} placeholder="Primary region is down (INC-42)" className="mt-1 block w-full rounded-lg border border-white/10 bg-black/30 px-2 py-1.5 text-sm text-zinc-100" /></label>
+                  <label className="text-zinc-400">Change ticket (if required)<input value={runForm.changeTicket ?? ""} onChange={(e) => setRunForm({ ...runForm, changeTicket: e.target.value })} placeholder="CHG0012345" className="mt-1 block w-36 rounded-lg border border-white/10 bg-black/30 px-2 py-1.5 font-mono text-sm text-zinc-100" /></label>
                   <button type="button" disabled={runForm.reason.trim().length < 10} onClick={() => void startRun()} className="min-h-8 rounded-full bg-[#f3f3f3] px-3 text-black disabled:opacity-50">{a.gated ? "Request run" : "Run now"}</button>
                   <button type="button" onClick={() => setRunForm(null)} className="min-h-8 px-2 text-zinc-400">Cancel</button>
                 </div>)}
@@ -180,7 +187,7 @@ export function RunbookLibrary() {
               <span className="flex items-center gap-2">
                 {run.workflowUrl && <a href={run.workflowUrl} target="_blank" rel="noreferrer" className="text-zinc-300 underline underline-offset-2">Workflow run</a>}
                 {run.workflowUrl && run.status !== "completed" && <button type="button" onClick={() => void refreshRun(run.id)} className="rounded-full border border-white/10 px-2.5 py-1 text-zinc-200">Refresh</button>}
-                {run.status === "awaiting_approval" && runs.canDecide && run.requestedBy !== runs.userId && <>
+                {run.status === "awaiting_approval" && run.requestedBy !== runs.userId && <>
                   <button type="button" onClick={() => void decideRun(run.id, "approve")} className="rounded-full bg-zinc-100 px-2.5 py-1 text-zinc-950">Approve</button>
                   <button type="button" onClick={() => void decideRun(run.id, "reject")} className="rounded-full border border-white/12 px-2.5 py-1 text-zinc-200">Reject</button>
                 </>}

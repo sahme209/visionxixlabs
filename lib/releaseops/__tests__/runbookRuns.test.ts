@@ -7,11 +7,18 @@ const m = vi.hoisted(() => ({
   token: vi.fn(async (): Promise<unknown> => ({ ok: true, token: "t" })), ref: vi.fn(async (): Promise<unknown> => ({ ok: true, data: { commitSha: "c".repeat(40) } })),
   file: vi.fn(async (): Promise<string> => "present"), dispatch: vi.fn(async (..._a: unknown[]): Promise<unknown> => ({ ok: true, data: { workflowRunId: "9", htmlUrl: "https://github.com/acme/ops/actions/runs/9" } })),
   observe: vi.fn(), audit: vi.fn(async (..._a: unknown[]) => true), enrolled: vi.fn(async () => undefined),
+  envLevel: vi.fn(async () => 0), group: vi.fn(async (): Promise<unknown> => null), ticket: vi.fn(async (): Promise<unknown> => null),
+  membership: vi.fn(async () => ({ accepted: ["op", "a1", "a2", "b1"], ownersAndAdmins: ["a1", "a2"] })),
 }));
+vi.mock("../deployApprovals", async () => ({ ...(await vi.importActual<object>("../deployApprovals")), requiredApprovalsFor: m.envLevel }));
+vi.mock("../approverGroupStore", () => ({ readMembership: m.membership, readGroupMembers: async (_o: string, id: string | null) => (id ? ((await m.group()) as { memberUserIds: string[] } | null)?.memberUserIds ?? [] : null) }));
 vi.mock("@/lib/db", () => {
   const db = {
     workspaceRunbook: { findFirst: m.runbook, findMany: async () => [] },
     environment: { findFirst: m.env, findMany: async () => [] },
+    approverGroup: { findFirst: m.group },
+    changeTicketRecord: { findMany: async () => { const r = await m.ticket(); return r ? [r] : []; } },
+    apiKey: { findFirst: async () => ({ createdBy: "itsm-admin" }) },
     runbookRun: { create: m.create, findFirst: m.runFind, findFirstOrThrow: m.runFindThrow, update: m.runUpdate, updateMany: m.runUpdateMany, findMany: async () => [] },
     $executeRaw: async () => 0,
   };
@@ -94,5 +101,34 @@ describe("executable runbooks", () => {
     expect(await observeRunbookRun("o", "run1")).toEqual({ ok: true, data: { status: "completed", conclusion: "source_mismatch" } });
     m.observe.mockResolvedValue({ ok: true, data: { status: "completed", conclusion: "success", headSha: HEAD, updatedAt: new Date().toISOString() } });
     expect(await observeRunbookRun("o", "run1")).toEqual({ ok: true, data: { status: "completed", conclusion: "success" } });
+  });
+});
+
+describe("customer round 16: every gate again when the run starts", () => {
+  const approvedRun = { ...run, approvals: [{ userId: "a1", at: new Date().toISOString() }] };
+  it("never runs inside a freeze that started after the request", async () => {
+    m.runFind.mockResolvedValue(approvedRun);
+    const t = Date.now();
+    m.env.mockResolvedValue({ id: "e1", slug: "production-dr", changeWindowRuleJson: { freezes: [{ startUtc: new Date(t - 60_000).toISOString(), endUtc: new Date(t + 3_600_000).toISOString(), reason: "Incident" }] }, changeTicketRule: null, approverGroupId: null });
+    expect(await decideRunbookRun({ organizationId: "o", userId: "a2", roles: ["owner"], runId: "run1", decision: "approve" })).toMatchObject({ ok: false, error: "deployment_freeze_active" });
+    expect(m.dispatch).not.toHaveBeenCalled();
+  });
+  it("uses the environment's approver group and approval level", async () => {
+    m.runbook.mockResolvedValue(row("none"));
+    m.envLevel.mockResolvedValue(3);
+    m.env.mockResolvedValue({ id: "e1", slug: "production-dr", changeWindowRuleJson: null, changeTicketRule: null, approverGroupId: "cab" });
+    await start();
+    expect(m.create.mock.calls[0][0]).toMatchObject({ data: { requiredApprovals: 3, approverGroupId: "cab" } });
+    m.runFind.mockResolvedValue({ ...run, requiredApprovals: 3, approverGroupId: "cab" });
+    m.group.mockResolvedValue({ memberUserIds: ["b1"] });
+    expect(await decideRunbookRun({ organizationId: "o", userId: "a1", roles: ["admin"], runId: "run1", decision: "approve" })).toMatchObject({ ok: false, error: "not_in_approver_group" });
+    expect(await decideRunbookRun({ organizationId: "o", userId: "b1", roles: ["operator"], runId: "run1", decision: "approve" })).toMatchObject({ ok: true });
+  });
+  it("needs an approved change ticket where the environment requires one", async () => {
+    m.env.mockResolvedValue({ id: "e1", slug: "production-dr", changeWindowRuleJson: null, changeTicketRule: { provider: "servicenow" }, approverGroupId: null });
+    expect(await start()).toMatchObject({ ok: false, error: "change_ticket_required" });
+    m.ticket.mockResolvedValue({ provider: "servicenow", ticketKey: "CHG0012345", state: "approved", environmentSlug: "production-dr", commitSha: null, windowStart: null, windowEnd: null, createdAt: new Date() });
+    expect(await start({ changeTicket: "CHG0012345" })).toMatchObject({ ok: true });
+    expect(m.create.mock.calls[0][0]).toMatchObject({ data: { changeTicket: "CHG0012345" } });
   });
 });

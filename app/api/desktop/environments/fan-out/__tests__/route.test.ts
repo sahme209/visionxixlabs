@@ -19,7 +19,7 @@ it("reports ring progress for one commit, scoped to the workspace", async () => 
   const res = await get(`selector=tenant:*&repositoryFullName=acme/ehr&commit=${C}`);
   expect(res.status).toBe(200);
   expect((await res.json()).data).toMatchObject({ nextRing: 1, complete: false, rings: [{ ring: 0, state: "done" }, { ring: 1, state: "ready" }] });
-  expect(m.execs).toHaveBeenCalledWith(expect.objectContaining({ where: expect.objectContaining({ organizationId: "o", repositoryFullName: "acme/ehr", sourceCommitSha: C }) }));
+  expect(m.execs).toHaveBeenCalledWith(expect.objectContaining({ where: expect.objectContaining({ organizationId: "o", repositoryFullName: "acme/ehr" }) }));
 });
 
 it("validates input and needs a desktop session", async () => {

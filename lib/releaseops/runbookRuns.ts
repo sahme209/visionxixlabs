@@ -3,9 +3,12 @@ import "server-only";
 /**
  * Executable runbooks (parity: Octopus runbook runs, Harness pipelines used as runbooks).
  *
- * A run asks to execute one runbook in one environment it is allowed to run in, with a reason. If its
- * steps need approval, owners or admins other than the requester approve it (one or two people, as the
- * strongest step says) within 24 hours. Once approved, V19 verifies the runbook's GitHub Actions workflow
+ * A run asks to execute one runbook in one environment it is allowed to run in, with a reason. It needs
+ * as many approvals as the strongest step says, or as the environment's approval rule says if that is
+ * more, from the environment's approvers (its approver group, or owners and admins) other than the
+ * requester, within 24 hours. An environment that requires a change ticket needs one for the run too.
+ * Every gate (freeze, change window, change ticket, approvers still eligible) is checked again at the
+ * moment the run starts, so an approval given before a freeze never runs inside it. Once approved, V19 verifies the runbook's GitHub Actions workflow
  * still exists at the head of its branch, records that commit, and starts the workflow with inputs
  * { runbook, environment, v19_runbook_run, reason }. The workflow does the work with the customer's own
  * credentials; V19 never runs commands itself. V19 then follows the run, and a run that executed a
@@ -18,7 +21,10 @@ import { dispatchWorkflow, getWorkflowRun, resolveGitReference } from "@/lib/con
 import { isDefiniteWorkflowDispatchRejection } from "@/lib/connectors/github/workflowDispatchOutcome";
 import { workflowFileAtCommit } from "./imageWorkflowVerification";
 import { appendAuditEvent, type AuditEventRepo } from "./auditEventResponder";
-import { approvalsOf, decide } from "./deployApprovals";
+import { approvalsOf, decide, requiredApprovalsFor } from "./deployApprovals";
+import { changeTicketGate } from "./changeTicketStore";
+import { readGroupMembers, readMembership } from "./approverGroupStore";
+import { approvalsStillValid, eligibleApprovers } from "./approverGroups";
 import { runApprovalsRequired, runbookFromRow, validateRunbook } from "./runbookLibrary";
 import { changeWindowGate } from "./releaseGates";
 
@@ -33,7 +39,7 @@ const audit = (organizationId: string, kind: string, subjectId: string, summary:
   appendAuditEvent(prisma as unknown as AuditEventRepo, { organizationId, kind, subjectKind: "runbook_run", subjectId, summary, actorUserId, detailJson }).catch(() => undefined);
 
 /** Ask to run a runbook in one environment. Dispatches at once when no step needs approval. */
-export async function startRunbookRun(input: { organizationId: string; userId: string; roles: string[]; key: string; environment: string; reason: string }): Promise<Outcome<{ id: string; status: string }>> {
+export async function startRunbookRun(input: { organizationId: string; userId: string; roles: string[]; key: string; environment: string; reason: string; changeTicket?: string | null }): Promise<Outcome<{ id: string; status: string }>> {
   if (!input.roles.some((r) => RUNNER_ROLES.includes(r))) return no("runbook_runner_role_required", 403);
   const reason = input.reason.trim();
   if (reason.length < 10 || reason.length > 500) return no("reason_required", 400);
@@ -44,17 +50,20 @@ export async function startRunbookRun(input: { organizationId: string; userId: s
   const exec = valid.runbook.execution;
   if (!exec) return no("runbook_not_executable");
   if (!exec.environments.includes(input.environment)) return no("runbook_environment_not_allowed");
-  const environment = await prisma.environment.findFirst({ where: { organizationId: input.organizationId, slug: input.environment }, select: { id: true, slug: true, changeWindowRuleJson: true } });
+  const environment = await prisma.environment.findFirst({ where: { organizationId: input.organizationId, slug: input.environment }, select: { id: true, slug: true, changeWindowRuleJson: true, changeTicketRule: true, approverGroupId: true } });
   if (!environment) return no("environment_not_found", 404);
   // Runbooks change environments too: freezes and change windows apply to them.
   const window = changeWindowGate(environment.changeWindowRuleJson, new Date());
   if (!window.ok) return no(window.error);
-  const required = runApprovalsRequired(valid.runbook);
+  const ticket = await changeTicketGate({ organizationId: input.organizationId, changeTicketRule: environment.changeTicketRule, environmentSlug: environment.slug, ticketKey: input.changeTicket ?? null, commitSha: null, now: new Date(), actorUserId: input.userId });
+  if (!ticket.ok) return no(ticket.error, ticket.error === "change_tickets_unavailable" ? 503 : 409);
+  const environmentApprovals = await requiredApprovalsFor(input.organizationId, environment.id);
+  const required = Math.max(runApprovalsRequired(valid.runbook), environmentApprovals);
   const run = await prisma.runbookRun.create({
     data: {
       organizationId: input.organizationId, runbookId: row.id, runbookVersion: row.version, environmentId: environment.id,
       repositoryFullName: exec.repository, workflowFile: exec.workflowFile, reason, requestedBy: input.userId,
-      requiredApprovals: required, status: "awaiting_approval", expiresAt: new Date(Date.now() + RUN_VALID_HOURS * 3_600_000),
+      requiredApprovals: required, approverGroupId: environment.approverGroupId ?? null, changeTicket: ticket.ticketKey, status: "awaiting_approval", expiresAt: new Date(Date.now() + RUN_VALID_HOURS * 3_600_000),
     },
   });
   await audit(input.organizationId, "runbook.run_requested", run.id, `Asked to run ${valid.runbook.title} in ${environment.slug}: ${reason.slice(0, 200)}`, input.userId, { runbook: row.key, version: row.version, environment: environment.slug, requiredApprovals: required });
@@ -62,17 +71,24 @@ export async function startRunbookRun(input: { organizationId: string; userId: s
   return { ok: true, data: { id: run.id, status: "awaiting_approval" } };
 }
 
-/** An owner or admin other than the requester approves or rejects. The last approval dispatches. */
-export async function decideRunbookRun(input: { organizationId: string; userId: string; roles: string[]; runId: string; decision: "approve" | "reject" }): Promise<Outcome<{ id: string; status: string; approvals: number }>> {
-  if (!input.roles.includes("owner") && !input.roles.includes("admin")) return no("workspace_admin_required", 403);
+/** One of the environment's approvers, other than the requester, approves or rejects. The last approval dispatches. */
+export async function decideRunbookRun(input: { organizationId: string; userId: string; roles: string[]; runId: string; decision: "approve" | "reject"; note?: string }): Promise<Outcome<{ id: string; status: string; approvals: number }>> {
   const outcome = await prisma.$transaction(async (tx) => {
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`v19:runbook_run:${input.runId}`}, 0))`;
     const run = await tx.runbookRun.findFirst({ where: { id: input.runId, organizationId: input.organizationId } });
     if (!run) return no("run_not_found", 404);
+    const env = await tx.environment.findFirst({ where: { id: run.environmentId, organizationId: input.organizationId }, select: { approverGroupId: true } });
+    if ((env?.approverGroupId ?? null) !== (run.approverGroupId ?? null)) return no("approver_rule_changed");
+    if (run.approverGroupId) {
+      const group = await tx.approverGroup.findFirst({ where: { id: run.approverGroupId, organizationId: input.organizationId }, select: { memberUserIds: true } });
+      if (!group?.memberUserIds.includes(input.userId)) return no("not_in_approver_group", 403);
+    } else if (!input.roles.includes("owner") && !input.roles.includes("admin")) return no("workspace_admin_required", 403);
     const next = decide({ status: run.status === "awaiting_approval" ? "pending" : run.status, requestedBy: run.requestedBy, required: run.requiredApprovals, approvals: approvalsOf(run.approvals), expiresAt: run.expiresAt }, { userId: input.userId, decision: input.decision, now: new Date() });
     if (!next.ok) return no(next.error, next.error === "self_approval_forbidden" ? 403 : 409);
     const status = next.status === "approved" ? "approved" : next.status === "rejected" ? "rejected" : "awaiting_approval";
-    await tx.runbookRun.update({ where: { id: run.id }, data: { status, approvals: next.approvals as unknown as object } });
+    const note = input.note?.trim().slice(0, 500);
+    const approvals = note && input.decision === "approve" ? next.approvals.map((a) => (a.userId === input.userId ? { ...a, note } : a)) : next.approvals;
+    await tx.runbookRun.update({ where: { id: run.id }, data: { status, approvals: approvals as unknown as object } });
     return { ok: true as const, data: { id: run.id, status, approvals: next.approvals.length, title: run.repositoryFullName } };
   });
   if (!outcome.ok) return outcome;
@@ -87,7 +103,7 @@ export async function dispatchRunbookRun(organizationId: string, runId: string, 
   if (claimed.count !== 1) return no("run_not_dispatchable");
   const run = await prisma.runbookRun.findFirstOrThrow({ where: { id: runId, organizationId } });
   const runbook = await prisma.workspaceRunbook.findFirst({ where: { id: run.runbookId, organizationId } });
-  const environment = await prisma.environment.findFirst({ where: { id: run.environmentId, organizationId }, select: { slug: true } });
+  const environment = await prisma.environment.findFirst({ where: { id: run.environmentId, organizationId }, select: { slug: true, changeWindowRuleJson: true, changeTicketRule: true, approverGroupId: true } });
   const repo = parseRepositoryFullName(run.repositoryFullName);
   const fail = async (status: string, error: string) => {
     await prisma.runbookRun.updateMany({ where: { id: runId, organizationId, status: "dispatching" }, data: { status } });
@@ -96,6 +112,17 @@ export async function dispatchRunbookRun(organizationId: string, runId: string, 
   };
   // The runbook must not have changed since it was approved.
   if (!runbook || runbook.version !== run.runbookVersion || !environment || !repo) return fail("dispatch_failed", "runbook_changed_since_request");
+  // Every gate again, now: a freeze, a closed window, a ticket that was closed, or an approver who left.
+  const window = changeWindowGate(environment.changeWindowRuleJson, new Date());
+  if (!window.ok) return fail("dispatch_failed", window.error);
+  const ticket = await changeTicketGate({ organizationId, changeTicketRule: environment.changeTicketRule, environmentSlug: environment.slug, ticketKey: run.changeTicket, commitSha: null, now: new Date(), actorUserId: run.requestedBy });
+  if (!ticket.ok) return fail("dispatch_failed", ticket.error);
+  if (run.requiredApprovals > 0) {
+    if ((environment.approverGroupId ?? null) !== (run.approverGroupId ?? null)) return fail("dispatch_failed", "approver_rule_changed");
+    const membership = await readMembership(organizationId);
+    const eligible = eligibleApprovers({ groupMembers: await readGroupMembers(organizationId, run.approverGroupId ?? null).catch(() => []), ownersAndAdmins: membership.ownersAndAdmins, acceptedMembers: membership.accepted, requestedBy: run.requestedBy });
+    if (!approvalsStillValid(approvalsOf(run.approvals).map((a) => a.userId), eligible)) return fail("dispatch_failed", "approver_no_longer_eligible");
+  }
   const exec = runbook.executionRef ?? "main";
   const beforeWrite = () => assertNoGovernanceEnrollmentForMutation(prisma as unknown as GovernanceEnrollmentMetadataRepo, organizationId);
   try { await beforeWrite(); } catch { return fail("dispatch_failed", "governance_execution_coverage_unavailable"); }

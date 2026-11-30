@@ -37,7 +37,10 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
       }
       const next = decide({ status: row.status, requestedBy: row.requestedBy, required: row.requiredApprovals, approvals: approvalsOf(row.approvals), expiresAt: row.expiresAt }, { userId, decision: body.decision as "approve" | "reject", now: new Date() });
       if (!next.ok) return { status: next.error === "self_approval_forbidden" ? 403 : 409, error: next.error } as const;
-      await tx.deployApprovalRequest.update({ where: { id }, data: { status: next.status, approvals: next.approvals as unknown as object, ...(typeof body.note === "string" && body.note.trim() ? { decidedNote: body.note.trim().slice(0, 2000) } : {}) } });
+      // Each approver's note is kept with their approval, so no note overwrites another.
+      const note = typeof body.note === "string" ? body.note.trim().slice(0, 2000) : "";
+      const approvals = note && body.decision === "approve" ? next.approvals.map((a) => (a.userId === userId ? { ...a, note } : a)) : next.approvals;
+      await tx.deployApprovalRequest.update({ where: { id }, data: { status: next.status, approvals: approvals as unknown as object, ...(note && body.decision === "reject" ? { decidedNote: note } : {}) } });
       return { status: 200, row, result: next.status, approvals: next.approvals.length } as const;
     });
     if ("error" in outcome) return NextResponse.json({ ok: false, error: outcome.error }, { status: outcome.status });

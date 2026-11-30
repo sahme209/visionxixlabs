@@ -25,9 +25,9 @@ describe("tenant fan-out status", () => {
     expect(done.ok && done.status.rings.map((x) => x.state)).toEqual(["done", "ready", "ready"]);
     expect(done.ok && done.status.nextRing).toBe(1);
   });
-  it("shows failures and running retries", () => {
+  it("shows failures, and a running retry keeps a deployed environment deployed", () => {
     const r = fanOutStatus({ environments: envs, selector: "tenant:*", executions: [ex("e1", "c", "completed", "success"), ex("e2", "a", "completed", "failure", 1), ex("e3", "b", "completed", "success", 2), ex("e4", "b", "queued", null, 3)] });
-    expect(r.ok && r.status.rings[1].environments.map((e) => [e.name, e.state])).toEqual([["Mercy", "running"], ["St Marys", "failed"]]);
+    expect(r.ok && r.status.rings[1].environments.map((e) => [e.name, e.state])).toEqual([["Mercy", "deployed"], ["St Marys", "failed"]]);
     expect(r.ok && r.status.rings[1].state).toBe("in_progress");
     expect(r.ok && r.status.complete).toBe(false);
   });
@@ -38,5 +38,25 @@ describe("tenant fan-out status", () => {
   });
   it("refuses a bad selector", () => {
     expect(fanOutStatus({ environments: envs, selector: "tenant", executions: [] })).toEqual({ ok: false, error: "selector_invalid" });
+  });
+});
+
+describe("customer round 16: fan-out agrees with the deploy route", () => {
+  const at = (id: string, environmentId: string, commit: string, m: number) => ({ id, environmentId, status: "completed", conclusion: "success", createdAt: new Date(1_700_000_000_000 + m), sourceCommitSha: commit });
+  it("shows a rolled-back ring and halts the next one", () => {
+    const r = fanOutStatus({ environments: envs, selector: "tenant:*", executions: [at("e1", "c", "new", 0), at("e2", "c", "old", 5)], commitSha: "new" });
+    expect(r.ok && r.status.rings[0].environments[0].state).toBe("rolled_back");
+    expect(r.ok && r.status.rings[1].environments[0]).toMatchObject({ state: "waiting", waitingFor: "previous_ring_rolled_back" });
+  });
+  it("shows frozen environments as waiting, not ready", () => {
+    const t = Date.now();
+    const frozen = envs.map((e) => (e.id === "c" ? { ...e, changeWindowRuleJson: { freezes: [{ startUtc: new Date(t - 60_000).toISOString(), endUtc: new Date(t + 3_600_000).toISOString(), reason: "x" }] } } : e));
+    const r = fanOutStatus({ environments: frozen, selector: "tenant:*", executions: [], commitSha: "new" });
+    expect(r.ok && r.status.rings[0].environments[0]).toMatchObject({ state: "waiting", waitingFor: "deployment_freeze_active" });
+  });
+  it("parses rings the same way as the gate (ring:00 is ring 0)", () => {
+    const odd = [{ id: "c", name: "Canary", tier: "prod", tags: ["tenant:a", "ring:00"] }, { id: "a", name: "Mercy", tier: "prod", tags: ["tenant:b", "ring:1"] }];
+    const r = fanOutStatus({ environments: odd, selector: "tenant:*", executions: [at("e1", "c", "new", 0)], commitSha: "new" });
+    expect(r.ok && r.status.rings.map((x) => [x.ring, x.state])).toEqual([[0, "done"], [1, "ready"]]);
   });
 });

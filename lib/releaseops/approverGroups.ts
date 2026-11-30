@@ -30,10 +30,12 @@ export function validateApproverGroup(raw: unknown): { ok: true; group: Approver
  * Removing members or deleting a group can make approvals easier to get, so only owners may do it.
  * Owners and admins may create groups and add members.
  */
-export function canEditGroup(input: { before: readonly string[] | null; after: readonly string[] | null; isOwner: boolean; isAdmin: boolean }): boolean {
+export function canEditGroup(input: { before: readonly string[] | null; after: readonly string[] | null; isOwner: boolean; isAdmin: boolean; actorId?: string }): boolean {
   if (!input.isOwner && !input.isAdmin) return false;
   if (input.isOwner) return true;
   if (input.after === null) return false; // delete
+  // Separation of duties: an admin can't put themselves in a group of approvers; an owner must.
+  if (input.actorId && input.after.includes(input.actorId) && !(input.before ?? []).includes(input.actorId)) return false;
   if (input.before === null) return true; // create
   return input.before.every((u) => input.after!.includes(u));
 }
