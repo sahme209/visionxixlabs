@@ -364,6 +364,7 @@ type ChangeTicketInput struct {
 	WindowEnd   string `json:"windowEnd,omitempty"`
 	ApprovedBy  string `json:"approvedBy,omitempty"`
 	URL         string `json:"url,omitempty"`
+	UpdatedAt   string `json:"updatedAt,omitempty"` // when it changed in the source system (RFC 3339)
 }
 
 // ChangeTicketResponse is the result of RecordChangeTicket.

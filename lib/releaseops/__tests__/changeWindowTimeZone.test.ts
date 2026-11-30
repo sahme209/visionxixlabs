@@ -74,3 +74,29 @@ describe("freezes keep the zone and weekly freezes", () => {
     expect(cal.map((c) => [c.reason, c.weekly])).toEqual([["Incident", false], ["No Friday deploys", true]]);
   });
 });
+
+describe("customer round 16: weekly freezes stay in force until ended on purpose", () => {
+  const stored = { timeZone: "Europe/London", recurringFreezes: [{ weekdays: ["Mon"], start: "17:00", end: "24:00", reason: "Monday batch" }] };
+  const now = new Date("2026-12-07T18:00:00Z"); // Monday 18:00 London
+  it("refuses edits that would lift it: removing it, the whole rule, or changing the time zone", async () => {
+    const { activeFreezesRemoved } = await import("../environmentChangeWindow");
+    expect(evaluateChangeWindow(parseChangeWindowRule(stored), now)).toMatchObject({ open: false, reason: "freeze" });
+    expect(activeFreezesRemoved(stored, null, now)).toHaveLength(1);
+    expect(activeFreezesRemoved(stored, { weekdays: ["Mon"], utcWindows: [], freezes: [], timeZone: "America/Los_Angeles", recurringFreezes: stored.recurringFreezes as never }, now)).toHaveLength(1);
+    expect(activeFreezesRemoved(stored, { weekdays: ["Mon"], utcWindows: [{ start: "09:00", end: "10:00" }], freezes: [], timeZone: "Europe/London", recurringFreezes: stored.recurringFreezes as never }, now)).toHaveLength(0);
+  });
+  it("can be ended for this week from the freeze controls, and comes back next week", async () => {
+    const { endFreezeEarly } = await import("../deploymentFreeze");
+    const ended = endFreezeEarly(stored, "Monday batch", now);
+    expect(ended).toMatchObject({ ok: true, ended: 1 });
+    const rule = ended.ok ? ended.rule : null;
+    expect(evaluateChangeWindow(parseChangeWindowRule(rule), new Date("2026-12-07T18:30:00Z")).open).toBe(true);
+    expect(evaluateChangeWindow(parseChangeWindowRule(rule), new Date("2026-12-14T18:30:00Z"))).toMatchObject({ open: false, reason: "freeze" });
+  });
+  it("lets a freeze run to 24:00 so a whole day is covered", () => {
+    const sat = parseChangeWindowRule({ recurringFreezes: [{ weekdays: ["Sat", "Sun"], start: "00:00", end: "24:00", reason: "Weekend" }] });
+    expect(evaluateChangeWindow(sat, new Date("2026-12-05T23:59:30Z")).open).toBe(false);
+    expect(evaluateChangeWindow(sat, new Date("2026-12-06T23:59:30Z")).open).toBe(false);
+    expect(evaluateChangeWindow(sat, new Date("2026-12-07T00:00:30Z")).open).toBe(true);
+  });
+});

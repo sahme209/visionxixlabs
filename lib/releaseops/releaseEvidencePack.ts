@@ -18,12 +18,14 @@ export interface PackDeployment {
   changeTicket?: string | null;
 }
 /** A change ticket state recorded by the customer's Jira or ServiceNow, for tickets these deploys named. */
-export interface PackChangeTicketRecord { provider: string; ticketKey: string; state: string; environment: string | null; commitSha: string | null; approvedBy: string | null; ticketUrl: string | null; windowStart: string | null; windowEnd: string | null; recordedAt: string }
+export interface PackChangeTicketRecord { provider: string; ticketKey: string; state: string; environment: string | null; commitSha: string | null; approvedBy: string | null; ticketUrl: string | null; windowStart: string | null; windowEnd: string | null; recordedAt: string; sourceUpdatedAt?: string | null; recordedByApiKey?: string | null }
 export interface PackCheckResult { checkKey: string; checkVersion: number; stage: string; status: string; environment: string | null; runUrl: string | null; reportedAt: string }
 /** A deploy approval request for this commit: who asked, who approved, and which deployment used it. */
 export interface PackApproval {
-  id: string; environment: string; requestedBy: string; reason: string; requiredApprovals: number;
-  approvals: Array<{ userId: string; at: string }>; status: string; decidedNote: string | null;
+  id: string; environment: string; requestedBy: string; requestedByEmail?: string | null; reason: string; requiredApprovals: number;
+  /** Who could approve: the approver group's name, or "Owners and admins". */
+  approvers?: string;
+  approvals: Array<{ userId: string; at: string; note?: string; email?: string | null }>; status: string; decidedNote: string | null;
   createdAt: string; usedAt: string | null; usedByExecutionId: string | null;
 }
 export interface PackAuditEvent { kind: string; subjectId: string; outcome: string; summary: string; actorUserId: string | null; createdAt: string }

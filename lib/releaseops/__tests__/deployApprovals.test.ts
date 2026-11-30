@@ -51,3 +51,12 @@ it("counts approvals only from the environment's current approvers, still in the
   db.env.mockResolvedValue({ organizationId: "o", approverGroupId: null });
   expect(await findUsableApproval(input)).toBeNull();
 });
+
+it("an approval only serves the person who asked for it", async () => {
+  db.env.mockResolvedValue({ organizationId: "o", approverGroupId: null });
+  db.group.mockResolvedValue(null);
+  findMany.mockClear();
+  findMany.mockResolvedValue([]);
+  await findUsableApproval({ organizationId: "o", environmentId: "e", repositoryFullName: "acme/app", commitSha: "c", now, deployerUserId: "someone-else", requiredApprovals: 1 });
+  expect(findMany).toHaveBeenCalledWith(expect.objectContaining({ where: expect.objectContaining({ requestedBy: "someone-else" }) }));
+});

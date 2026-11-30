@@ -55,3 +55,13 @@ it("members can't change groups, and payloads are validated", async () => {
   expect((await POST(req("POST", { ...cab, slug: "Bad Slug" }))).status).toBe(400);
   expect((await POST(req("POST", { ...cab, memberUserIds: [] }))).status).toBe(400);
 });
+
+it("an admin can't add themselves to a group of approvers; an owner can", async () => {
+  expect((await POST(req("POST", { ...cab, memberUserIds: ["b1", "u-admin"] }))).status).toBe(403);
+  m.find.mockResolvedValue({ id: "g1", memberUserIds: ["b1"] });
+  const res = await PUT(req("PUT", { ...cab, memberUserIds: ["b1", "u-admin"] }));
+  expect(res.status).toBe(403);
+  expect(await res.json()).toMatchObject({ error: "workspace_owner_required_to_add_yourself" });
+  m.ctx.mockResolvedValue(owner);
+  expect((await PUT(req("PUT", { ...cab, memberUserIds: ["b1", "u-admin"] }))).status).toBe(200);
+});

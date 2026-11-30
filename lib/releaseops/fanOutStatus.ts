@@ -10,40 +10,57 @@
  */
 import { planFanOut, type TaggedEnvironment } from "./environmentTags";
 import { decideRingGate, ringOf, type RingGateReason } from "./ringGate";
+import { changeWindowGate } from "./releaseGates";
 
-export type EnvRolloutState = "deployed" | "failed" | "running" | "ready" | "waiting";
+export type EnvRolloutState = "deployed" | "rolled_back" | "failed" | "running" | "ready" | "waiting";
 export type RingState = "done" | "in_progress" | "ready" | "waiting";
-export interface RolloutEnvironment { id: string; name: string; tier: string; state: EnvRolloutState; executionId: string | null; waitingFor?: RingGateReason; detail?: string }
+export interface RolloutEnvironment { id: string; name: string; tier: string; state: EnvRolloutState; executionId: string | null; waitingFor?: RingGateReason | "deployment_freeze_active" | "outside_change_window" | "change_window_unreadable"; detail?: string }
 export interface RolloutRing { ring: number | null; state: RingState; environments: RolloutEnvironment[] }
 export interface FanOutStatus { rings: RolloutRing[]; matched: number; nextRing: number | null | "none"; complete: boolean }
-type Execution = { id: string; environmentId: string; status: string; conclusion: string | null; createdAt: Date };
+type Execution = { id: string; environmentId: string; status: string; conclusion: string | null; createdAt: Date; sourceCommitSha?: string | null };
 
 export function fanOutStatus(input: {
   /** Every environment in the workspace (ring membership counts all of them, as the gate does). */
-  environments: readonly TaggedEnvironment[];
+  environments: ReadonlyArray<TaggedEnvironment & { changeWindowRuleJson?: unknown }>;
   selector: string;
-  /** Executions of exactly this repository and commit, any environment. */
+  /** Executions of this repository (any commit), so "deployed" means what each environment runs now. */
   executions: readonly Execution[];
+  /** The commit being rolled out. Rows without a commit count as this commit. */
+  commitSha?: string;
+  now?: Date;
 }): { ok: true; status: FanOutStatus } | { ok: false; error: "selector_invalid" } {
   const planned = planFanOut(input.environments, input.selector);
   if (!planned.ok) return planned;
+  const isThis = (e: Execution) => !e.sourceCommitSha || !input.commitSha || e.sourceCommitSha === input.commitSha;
   const latest = new Map<string, Execution>();
-  for (const e of input.executions) { const seen = latest.get(e.environmentId); if (!seen || e.createdAt > seen.createdAt) latest.set(e.environmentId, e); }
+  const current = new Map<string, Execution>();
+  for (const e of input.executions) {
+    if (isThis(e)) { const seen = latest.get(e.environmentId); if (!seen || e.createdAt > seen.createdAt) latest.set(e.environmentId, e); }
+    if (e.status === "completed" && e.conclusion === "success") { const seen = current.get(e.environmentId); if (!seen || e.createdAt > seen.createdAt) current.set(e.environmentId, e); }
+  }
+  const windowOf = new Map(input.environments.map((e) => [e.id, e.changeWindowRuleJson]));
   const inRing = (n: number) => input.environments.filter((e) => ringOf(e.tags) === n).map((e) => ({ id: e.id, tags: [...e.tags] }));
   const envState = (e: TaggedEnvironment): RolloutEnvironment => {
     const last = latest.get(e.id);
+    const now = current.get(e.id);
     const base = { id: e.id, name: e.name, tier: e.tier, executionId: last?.id ?? null };
-    if (last?.status === "completed") return { ...base, state: last.conclusion === "success" ? "deployed" : "failed" };
-    if (last) return { ...base, state: "running" };
+    if (now && isThis(now)) return { ...base, state: "deployed" };
+    if (last && last.status !== "completed") return { ...base, state: "running" };
+    if (last?.status === "completed" && last.conclusion !== "success") return { ...base, state: "failed" };
+    const rolledBack = last?.status === "completed" && last.conclusion === "success";
+    // Ready means every gate the deploy checks before GitHub would pass: the window and freezes, then rings.
+    const window = changeWindowGate(windowOf.get(e.id) ?? null, input.now ?? new Date());
+    if (!window.ok) return { ...base, state: rolledBack ? "rolled_back" : "waiting", waitingFor: window.error as never };
     const ring = ringOf(e.tags);
-    const gate = decideRingGate({ environmentId: e.id, tags: e.tags, previousRing: ring && ring > 0 ? inRing(ring - 1) : [], sameRing: ring === null ? [] : inRing(ring), executions: input.executions });
+    const gate = decideRingGate({ environmentId: e.id, tags: e.tags, previousRing: ring && ring > 0 ? inRing(ring - 1) : [], sameRing: ring === null ? [] : inRing(ring), executions: input.executions, ...(input.commitSha ? { commitSha: input.commitSha } : {}) });
+    if (rolledBack) return { ...base, state: "rolled_back", ...(gate.ok ? {} : { waitingFor: gate.reason }) };
     return gate.ok ? { ...base, state: "ready" } : { ...base, state: "waiting", waitingFor: gate.reason, ...(gate.detail ? { detail: gate.detail } : {}) };
   };
   let nextRing: number | null | "none" = "none";
   const rings: RolloutRing[] = planned.plan.rings.map((r) => {
     const environments = r.environments.map(envState);
     const state: RingState = environments.every((e) => e.state === "deployed") ? "done"
-      : environments.some((e) => e.state === "running" || e.state === "deployed" || e.state === "failed") ? "in_progress"
+      : environments.some((e) => e.state === "running" || e.state === "deployed" || e.state === "failed" || e.state === "rolled_back") ? "in_progress"
       : environments.some((e) => e.state === "ready") ? "ready" : "waiting";
     if (nextRing === "none" && environments.some((e) => e.state === "ready")) nextRing = r.ring;
     return { ring: r.ring, state, environments };

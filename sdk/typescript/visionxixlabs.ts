@@ -122,6 +122,8 @@ export interface ChangeTicketInput {
   windowEnd?: string;
   approvedBy?: string;
   url?: string;
+  /** When the ticket changed in Jira or ServiceNow (ISO 8601); orders out-of-order deliveries. */
+  updatedAt?: string;
 }
 
 export type ChangeTicketResponse = { ok: true; data: { id: string; recordedAt: string } };

@@ -53,8 +53,9 @@ vi.mock("@/lib/db", () => ({
     workflowDeploymentTarget: { findUnique: mocks.workflowTarget },
     deploymentCheckResult: { findMany: mocks.digestResult },
     deploymentCheck: { findMany: async () => [] },
-    deploymentExecution: { updateMany: mocks.updateExecution },
-    changeTicketRecord: { findFirst: mocks.ticket },
+    deploymentExecution: { updateMany: mocks.updateExecution, findFirst: async () => null },
+    changeTicketRecord: { findMany: async () => { const r = await mocks.ticket(); return r ? [r] : []; } },
+    apiKey: { findFirst: async () => ({ createdBy: "itsm-admin" }) },
   },
 }));
 vi.mock("@/lib/connectors/github/resolveTenantScopedToken", async () => {

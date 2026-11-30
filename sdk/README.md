@@ -96,10 +96,14 @@ business rule calling V19 when the ticket changes). Use an API key with the
 `change:record` scope and give it only to that automation. Body:
 `{ provider: "jira" | "servicenow", ticketKey, state: "approved" | "rejected" |
 "cancelled" | "closed", environment?, commit?, windowStart?, windowEnd?,
-approvedBy?, url? }`. An environment that requires a change ticket (set under
-Governance) only deploys when the latest record for the ticket named at deploy
-time is approved, covers that environment and commit when it names them, and is
-inside its window. SDKs: `recordChangeTicket()` / `record_change_ticket()` /
+approvedBy?, url?, updatedAt? }`. Send `updatedAt` (ServiceNow `sys_updated_on`,
+Jira `updated`) so deliveries that arrive out of order are ordered correctly; a
+closed or cancelled ticket stays closed. An environment that requires a change
+ticket (set under Governance) only deploys when the ticket's state is approved,
+it covers that environment and commit when it names them, now is inside its
+window, the person deploying didn't create the key that recorded the approval,
+and (unless the rule is reusable) the ticket hasn't already covered a deployment
+there. SDKs: `recordChangeTicket()` / `record_change_ticket()` /
 `RecordChangeTicket(ctx)` / `recordChangeTicket(provider:ticketKey:state:)`.
 
 ## Environment configuration at deploy time

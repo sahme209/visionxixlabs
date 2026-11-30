@@ -6287,6 +6287,9 @@ model ChangeTicketRecord {
   approvedBy     String?
   ticketUrl      String?
   recordedByApiKeyId String?
+  /// When the ticket changed in the source system (Jira updated / ServiceNow sys_updated_on). Orders
+  /// records, so a late, out-of-order delivery can never reopen a closed ticket.
+  sourceUpdatedAt DateTime?
   createdAt      DateTime  @default(now())
 
   @@index([organizationId, provider, ticketKey, createdAt])
@@ -6304,7 +6307,11 @@ model RunbookRun {
   reason            String    @db.Text
   requestedBy       String
   requiredApprovals Int
-  /// [{ userId, at }]
+  /// The environment's approver group when the run was requested; null = owners and admins.
+  approverGroupId   String?
+  /// Change ticket the run was requested under, when the environment requires one.
+  changeTicket      String?
+  /// [{ userId, at, note? }]
   approvals         Json      @default("[]")
   /// awaiting_approval | dispatching | queued | in_progress | completed | rejected | expired | dispatch_failed | outcome_unknown
   status            String

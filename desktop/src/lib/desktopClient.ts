@@ -185,7 +185,7 @@ export interface FanOutStatusDto {
   matched: number;
   complete: boolean;
   nextRing: number | null | "none";
-  rings: Array<{ ring: number | null; state: "done" | "in_progress" | "ready" | "waiting"; environments: Array<{ id: string; name: string; tier: string; state: "deployed" | "failed" | "running" | "ready" | "waiting"; executionId: string | null; waitingFor?: string; detail?: string }> }>;
+  rings: Array<{ ring: number | null; state: "done" | "in_progress" | "ready" | "waiting"; environments: Array<{ id: string; name: string; tier: string; state: "deployed" | "rolled_back" | "failed" | "running" | "ready" | "waiting"; executionId: string | null; waitingFor?: string; detail?: string }> }>;
 }
 
 export interface DeploymentExecution {

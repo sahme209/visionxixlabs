@@ -250,6 +250,8 @@ export async function POST(request: NextRequest): Promise<Response> {
   // Blocking deployment checks for earlier stages must have passed in CI for this exact commit.
   // An audited emergency bypass skips them, as it skips branch policy.
   let usableApproval: { id: string } | null = null;
+  // The change ticket this deploy is made under: only one the environment's rule checked is recorded.
+  let acceptedTicket: string | null = null;
   if (!emergencyBypass) {
     // Ring N also waits for a successful deployment of this commit in ring N-1 (environment tags).
     const gates = await commitGates(prisma as unknown as DeploymentCheckGateRepo & RingGateRepo, { organizationId, environmentId, repositoryFullName, commitSha: policy.sourceCommitSha, now: new Date() });
@@ -259,11 +261,12 @@ export async function POST(request: NextRequest): Promise<Response> {
     }
     // Change management: when the environment requires one, an approved Jira or ServiceNow ticket
     // recorded by the customer's ITSM automation, covering this environment and commit.
-    const ticket = await changeTicketGate({ organizationId, changeTicketRule: environment.changeTicketRule, environmentSlug: environment.slug, ticketKey: changeTicket, commitSha: policy.sourceCommitSha, now: new Date() });
+    const ticket = await changeTicketGate({ organizationId, changeTicketRule: environment.changeTicketRule, environmentSlug: environment.slug, ticketKey: changeTicket, commitSha: policy.sourceCommitSha, now: new Date(), actorUserId: String(session.userId), environmentId });
     if (!ticket.ok) {
       if (ticket.error === "change_tickets_unavailable") return NextResponse.json({ ok: false, error: ticket.error }, { status: 503 });
       return gateRefusal(organizationId, environmentId, repositoryFullName, { ...ticket }, 409, String(session.userId));
     }
+    acceptedTicket = ticket.ticketKey;
     // The environment's approval rule: an approved request for exactly this commit is required.
     const requiredApprovals = await requiredApprovalsFor(organizationId, environmentId).catch(() => -1);
     if (requiredApprovals < 0) return NextResponse.json({ ok: false, error: "deploy_approvals_unavailable" }, { status: 503 });
@@ -331,7 +334,7 @@ export async function POST(request: NextRequest): Promise<Response> {
     return NextResponse.json({ ok: false, error: "deploy_approval_already_used" }, { status: 409 });
   }
 
-  if (changeTicket && !emergencyBypass) await prisma.deploymentExecution.updateMany({ where: { id: reservation.reservation.id, organizationId }, data: { changeTicket } }).catch(() => undefined);
+  if (acceptedTicket) await prisma.deploymentExecution.updateMany({ where: { id: reservation.reservation.id, organizationId }, data: { changeTicket: acceptedTicket } }).catch(() => undefined);
   // Evidence only: which configuration this environment resolved to at dispatch. Never blocks the deployment.
   await recordDeploymentConfigSnapshot(prisma as unknown as ConfigSnapshotRepo, { organizationId, environmentId, executionId: reservation.reservation.id });
 

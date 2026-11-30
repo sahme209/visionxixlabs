@@ -4,8 +4,9 @@
  * Your Jira Automation rule or ServiceNow business rule records a change ticket's state whenever it
  * changes, so environments that require a change ticket only accept deploys under an approved one.
  * Body: { provider: "jira" | "servicenow", ticketKey, state: "approved" | "rejected" | "cancelled" | "closed",
- *         environment?, commit?, windowStart?, windowEnd?, approvedBy?, url? }
- * The latest record for a ticket wins. Records are never edited or deleted, so the history is evidence.
+ *         environment?, commit?, windowStart?, windowEnd?, approvedBy?, url?, updatedAt? }
+ * The most recent state by `updatedAt` (when it changed in the source system) decides; a closed or
+ * cancelled ticket stays closed. Records are never edited or deleted, so the history is evidence.
  *
  * Auth: Bearer API key with the `change:record` scope. Give that key only to the ITSM automation.
  */
@@ -29,6 +30,8 @@ const bodySchema = z.object({
   windowStart: z.string().datetime({ offset: true }).optional(),
   windowEnd: z.string().datetime({ offset: true }).optional(),
   approvedBy: z.string().trim().min(1).max(200).optional(),
+  /** When the ticket changed in Jira or ServiceNow (sys_updated_on); orders out-of-order deliveries. */
+  updatedAt: z.string().datetime({ offset: true }).optional(),
   url: z.string().url().max(500).refine((u) => u.startsWith("https://"), "must be https").optional(),
 }).strict();
 
@@ -60,7 +63,7 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
       data: {
         organizationId: auth.organizationId, provider: b.provider, ticketKey: b.ticketKey, state: b.state,
         environmentSlug: b.environment ?? null, commitSha: b.commit?.toLowerCase() ?? null, windowStart, windowEnd,
-        approvedBy: b.approvedBy ?? null, ticketUrl: b.url ?? null, recordedByApiKeyId: auth.apiKeyId,
+        approvedBy: b.approvedBy ?? null, ticketUrl: b.url ?? null, recordedByApiKeyId: auth.apiKeyId, sourceUpdatedAt: b.updatedAt ? new Date(b.updatedAt) : null,
       },
       select: { id: true, createdAt: true },
     });

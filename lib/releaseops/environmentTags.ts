@@ -4,13 +4,19 @@
  * matching environments and orders them into rings. Planning never dispatches anything: each
  * planned environment still gets its own deployment with its own gates and record.
  */
+import { ringOf } from "./ringGate";
+
 export const MAX_TAGS_PER_ENVIRONMENT = 20;
 const TAG = /^[a-z][a-z0-9-]{0,31}:[a-z0-9][a-z0-9._-]{0,63}$/;
 
 export function normalizeTags(raw: readonly string[]): { ok: true; tags: string[] } | { ok: false; invalid: string[] } {
   const tags = [...new Set(raw.map((t) => t.trim().toLowerCase()).filter(Boolean))].sort();
-  const invalid = tags.filter((t) => !TAG.test(t));
-  if (invalid.length) return { ok: false, invalid };
+  const invalid: string[] = tags.filter((t) => !TAG.test(t));
+  // Rings must be unambiguous: one ring tag, written ring:0, ring:1, ... (no leading zeros).
+  const rings = tags.filter((t) => t.startsWith("ring:"));
+  invalid.push(...rings.filter((t) => !/^ring:(0|[1-9]\d{0,3})$/.test(t)));
+  if (rings.length > 1) invalid.push(...rings.slice(1));
+  if (invalid.length) return { ok: false, invalid: [...new Set(invalid)] };
   if (tags.length > MAX_TAGS_PER_ENVIRONMENT) return { ok: false, invalid: tags.slice(MAX_TAGS_PER_ENVIRONMENT) };
   return { ok: true, tags };
 }
@@ -35,9 +41,9 @@ export function planFanOut(environments: readonly TaggedEnvironment[], selector:
   const parsed = parseSelector(selector);
   if (!parsed.ok) return { ok: false, error: "selector_invalid" };
   const matches = environments.filter((e) => parsed.terms.every((t) => e.tags.some((tag) => { const [k, v] = tag.split(":"); return k === t.key && (t.value === "*" || v === t.value); })));
-  const ringOf = (e: TaggedEnvironment) => { const r = e.tags.find((t) => t.startsWith("ring:")); const n = r ? Number(r.slice(5)) : NaN; return Number.isInteger(n) && n >= 0 ? n : null; };
+  const ringOfEnv = (e: TaggedEnvironment) => ringOf(e.tags);
   const groups = new Map<number | null, TaggedEnvironment[]>();
-  for (const e of matches) { const r = ringOf(e); (groups.get(r) ?? groups.set(r, []).get(r)!).push(e); }
+  for (const e of matches) { const r = ringOfEnv(e); (groups.get(r) ?? groups.set(r, []).get(r)!).push(e); }
   const rings = [...groups.entries()]
     .sort(([a], [b]) => (a === null ? 1 : b === null ? -1 : a - b))
     .map(([ring, envs]) => ({ ring, environments: envs.sort((x, y) => x.name.localeCompare(y.name)) }));
