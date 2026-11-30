@@ -7,6 +7,14 @@ const res = (o: Partial<GateResult>): GateResult => ({ checkKey: "probe", checkV
 const run = (checks: GateCheck[], results: GateResult[]) => evaluateStageGate({ checks, results, startingStage: "deploy", commitSha: "abc123", now });
 
 describe("evaluateStageGate", () => {
+  it("blocks a commit whose blocking Verify check failed, but not one with no Verify result yet", () => {
+    const verify = chk({ stage: "verify" });
+    expect(run([verify], [])).toEqual({ ok: true, satisfied: [], notEnforceable: [] });
+    const failed = run([verify], [res({ status: "failed" })]);
+    expect(failed.ok ? null : failed.blocked[0]).toMatchObject({ stage: "verify", reason: "failed" });
+    expect(run([verify], [res({ status: "failed", reportedAt: new Date("2026-11-26T10:00:00Z") }), res({ status: "passed" })]).ok).toBe(true);
+    expect(run([chk({ stage: "verify", mode: "advisory" })], [res({ status: "failed" })]).ok).toBe(true);
+  });
   it("passes with a fresh passing result for this commit at the current version", () => {
     expect(run([chk({})], [res({})])).toEqual({ ok: true, satisfied: ["probe"], notEnforceable: [] });
   });
