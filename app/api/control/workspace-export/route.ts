@@ -59,7 +59,9 @@ export async function GET(): Promise<NextResponse> {
     const digest = createHash("sha256").update(body).digest("hex");
     await auditRecord({ organizationId: organizationId as OrganizationId, actorUserId: String(c.userId) as UserId, action: "governance.update", outcome: "success", entityRef: "workspace_export", correlationId: randomUUID() as CorrelationId, detail: { kind: "workspace.export", sha256: digest, truncated: truncated.length } }).catch(() => undefined);
     return new NextResponse(body, { headers: { "Content-Type": "application/json; charset=utf-8", "Content-Disposition": `attachment; filename="v19-workspace-${generatedAt.slice(0, 10)}.json"`, "Cache-Control": "private, no-store", "X-V19-Export-SHA256": digest } });
-  } catch {
-    return NextResponse.json({ ok: false, error: "workspace_export_unavailable" }, { status: 503 });
+  } catch (err) {
+    const correlationId = crypto.randomUUID();
+    console.error("[workspace-export] failed", { correlationId, error: err instanceof Error ? err.message : String(err) });
+    return NextResponse.json({ ok: false, error: "workspace_export_unavailable", correlationId }, { status: 503 });
   }
 }

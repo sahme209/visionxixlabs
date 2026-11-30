@@ -4,11 +4,11 @@ import { useCallback, useEffect, useState } from "react";
 const SCOPES = [
   { id: "governance:request", label: "Request approvals and report outcomes (agents, CI)" },
   { id: "governance:read", label: "Check policy and read approval status" },
-  { id: "pipeline:read", label: "Read pipeline runs" },
+  { id: "pipeline:read", label: "Read pipeline runs and environment variables" },
   { id: "release_gate:read", label: "Read the release gate" },
   { id: "webhook:read", label: "Read webhook endpoints" },
   { id: "checks:report", label: "Report deployment check results (CI)" },
-  { id: "config:read", label: "Read configuration as code (environments, variables, checks)" },
+  { id: "config:read", label: "Read configuration as code (environments and checks)" },
   { id: "freeze:start", label: "Start a deployment freeze (incident tools; ending one stays in the cockpit)" },
   { id: "policy:propose", label: "Propose policy changes (Terraform; a different admin approves in Governance)" },
   { id: "scim:provision", label: "Provision users from your identity provider (SCIM: Entra ID, Okta)" },

@@ -1,4 +1,4 @@
-import { STARTER, STARTER_LABEL } from "@/lib/billing/starterActions";
+import { STARTER, STARTER_LABEL, starterLaneConfigured } from "@/lib/billing/starterActions";
 import { PipeFlow } from "@/components/marketing/pipeKit/PipeFlow";
 import { SERVICE_PRICE_LIST, SERVICE_PRICING } from "@/lib/billing/servicePricing";
 import { creditCheckoutMode } from "@/lib/billing/stripeHelper";
@@ -87,7 +87,8 @@ export default async function PlansPage({ searchParams }: { searchParams?: Promi
             <li>No card required to create a workspace</li>
           </ul>
           <div className="mt-auto pt-8">
-            <Link href={`/auth/signin?callbackUrl=${encodeURIComponent("/control")}`} className="flex min-h-11 items-center justify-center rounded-lg bg-zinc-100 px-5 text-sm font-semibold text-zinc-950 transition hover:bg-white">Create workspace</Link>
+            <Link href="/download" className="flex min-h-11 items-center justify-center rounded-lg bg-zinc-100 px-5 text-sm font-semibold text-zinc-950 transition hover:bg-white">Download V19 to create a workspace</Link>
+            <p className="mt-2 text-center text-xs text-zinc-400">You create your workspace from the desktop app. Invited teammates can join from their invite link.</p>
           </div>
         </article>
 
@@ -106,7 +107,7 @@ export default async function PlansPage({ searchParams }: { searchParams?: Promi
             <li>Minimum top-up {usd(AI_RATE_CARD.minimumTopUpCents)}; credits never expire</li>
             <li>Bring your own Anthropic or OpenAI key: 10% of the provider&apos;s list price</li>
             <li>Moving from Harness or Octopus? <Link href="/switch" className="underline underline-offset-4">6 months of free services and up to $2,500 of credit</Link></li>
-            <li>{STARTER.bankActions} free AI actions to start, plus {STARTER.monthlyActions} a month, on {STARTER_LABEL}</li>
+            {starterLaneConfigured() && <li>{STARTER.bankActions} free AI actions to start, plus {STARTER.monthlyActions} a month, on {STARTER_LABEL}, while this offer lasts</li>}
           </ul>
           <div className="mt-auto flex flex-col gap-3 pt-8">
             <a href="#ai-rates" className="flex min-h-11 items-center justify-center rounded-lg border border-white/15 px-5 text-sm font-medium text-zinc-200 transition hover:bg-white/4">See AI rates</a>

@@ -21,7 +21,7 @@ describe("Get started page (/plans)", () => {
     for (const heading of ["Free to explore", "Prepaid credits, no seats", "Annual commitment, self-serve", "Priced per production service, not per person"]) {
       expect(screen.getByRole("heading", { name: heading })).toBeTruthy();
     }
-    expect(screen.getByRole("link", { name: "Create workspace" })).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Download V19 to create a workspace" })).toBeTruthy();
     expect(screen.getByRole("link", { name: "See AI rates" }).getAttribute("href")).toBe("#ai-rates");
     expect(screen.getByRole("link", { name: "See commitments" }).getAttribute("href")).toBe("/auth/signin?callbackUrl=%2Fcontrol%2Fusage-billing");
     expect(screen.getByText("Cost shown before each action")).toBeTruthy();

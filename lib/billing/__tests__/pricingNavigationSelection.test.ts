@@ -91,7 +91,7 @@ describe("pricing navigation and explicit plan selection", () => {
   it("does not read authority or enable billing when the existing preview gate is closed", async () => {
     vi.stubEnv("AXIOM_SELF_SERVICE_BILLING_ENABLED","false"); render(await PlansPage({}));
     expect(io.context).not.toHaveBeenCalled(); expect(io.fetch).not.toHaveBeenCalled();
-    expect(screen.getByRole("link",{name:"Create workspace"}).getAttribute("href")).toBe("/auth/signin?callbackUrl=%2Fcontrol");
+    expect(screen.getByRole("link",{name:"Download V19 to create a workspace"}).getAttribute("href")).toBe("/download");
     expect(screen.getByText(/Credit purchases are not open yet/)).toBeTruthy();
     expect(screen.queryByRole("link",{name:"Buy prepaid credits"})).toBeNull();
     expect(screen.queryByRole("button",{name:"Choose Pro"})).toBeNull();

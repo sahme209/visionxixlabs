@@ -11,7 +11,7 @@ const MESSAGES: Record<string, string> = {
   "sso.no_role_mapping": "Your company account has no V19 role assigned. Ask your administrator.",
   "sso.mfa_required_not_present": "Your company requires multi-factor sign-in. Sign in again with it.",
   "sso.scim_deprovisioned": "Your company has turned off your access to V19.",
-  "sso.rate_limited": "Too many attempts. Wait a minute and try again.",
+  "sso.rate_limited": "Too many attempts. Wait a while and try again.",
 };
 const fallback = "Company sign-in did not complete. Try again, or use another sign-in method.";
 

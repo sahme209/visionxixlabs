@@ -1,5 +1,6 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import { useState } from "react";
 
 const LABEL: Record<number, string> = { 0: "No approval", 1: "1 approval", 2: "2 approvals" };
@@ -14,6 +15,7 @@ const ERRORS: Record<string, string> = {
  * Admins can only add or raise a rule; the server enforces the same.
  */
 export function EnvironmentApprovalSelect(props: { environmentId: string; environmentName: string; level: number; canEdit: boolean; isOwner: boolean; ownersAndAdmins: number }) {
+  const router = useRouter();
   const [level, setLevel] = useState(props.level);
   const [state, setState] = useState<{ kind: "idle" | "busy" } | { kind: "error"; message: string }>({ kind: "idle" });
   const short = level === 0 ? 0 : Math.max(0, level + 1 - props.ownersAndAdmins);
@@ -24,7 +26,8 @@ export function EnvironmentApprovalSelect(props: { environmentId: string; enviro
     try {
       const res = await fetch("/api/control/environments/approvals", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ environmentId: props.environmentId, level: next }) });
       const body = await res.json().catch(() => null) as { ok?: boolean; error?: string } | null;
-      if (res.ok && body?.ok) { setState({ kind: "idle" }); return; }
+      // Refresh the page so warnings that depend on the rule (such as "Production without an approval rule") update.
+      if (res.ok && body?.ok) { setState({ kind: "idle" }); router.refresh(); return; }
       setLevel(previous);
       setState({ kind: "error", message: ERRORS[body?.error ?? ""] ?? "The rule could not be saved. Try again." });
     } catch {
@@ -42,7 +45,7 @@ export function EnvironmentApprovalSelect(props: { environmentId: string; enviro
           {[0, 1, 2].map((option) => <option key={option} value={option} disabled={!props.isOwner && option < props.level}>{LABEL[option]}</option>)}
         </select>
       </label>
-      {short > 0 && <p className="max-w-56 text-right text-[11px] leading-4 text-amber-300">The requester can&apos;t approve their own release. Invite {short} more owner or admin, or releases here can&apos;t be approved.</p>}
+      {short > 0 && <p className="max-w-56 text-right text-[11px] leading-4 text-amber-300">The requester can&apos;t approve their own release. Invite {short} more {short === 1 ? "owner or admin" : "owners or admins"}, or releases here can&apos;t be approved.</p>}
       <span aria-live="polite">{state.kind === "error" && <span className="text-[11px] text-red-300">{state.message}</span>}</span>
     </div>
   );

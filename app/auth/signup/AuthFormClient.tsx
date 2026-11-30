@@ -283,7 +283,7 @@ function SignUpForm() {
             </p>
 
             <p className="mt-4 text-xs text-zinc-600 text-center">
-              An approved pilot or commercial workspace entitlement is provisioned separately before deployment operations unlock.
+              Creating a workspace is free and needs no card. Passwords need at least 12 characters.
             </p>
             {!desktopChallenge && <p role="alert" className="mt-3 text-xs text-zinc-300 text-center">This sign-up link is not attached to a valid desktop pairing request. Return to V19 and choose Log in again.</p>}
           </div>

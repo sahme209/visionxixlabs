@@ -1,7 +1,7 @@
 import "server-only";
 
 import { prisma } from "@/lib/db";
-import { starterBalance, type StarterBalance } from "./starterActions";
+import { starterBalance, starterGlobalMonthlyCap, type StarterBalance } from "./starterActions";
 
 const monthOf = (now: Date) => now.toISOString().slice(0, 7);
 
@@ -21,10 +21,14 @@ export async function readStarterBalance(organizationId: string, now = new Date(
  */
 export async function claimStarterAction(input: { organizationId: string; userId: string; correlationId: string }, now = new Date()): Promise<boolean> {
   return prisma.$transaction(async (tx) => {
+    // The global lock comes first in every claim, so the global cap is exact and locks can't deadlock.
+    await tx.$executeRawUnsafe('SELECT pg_advisory_xact_lock(hashtext($1))', "starter:global");
     await tx.$executeRawUnsafe('SELECT pg_advisory_xact_lock(hashtext($1))', `starter:${input.organizationId}`);
     const existing = await tx.starterAction.findUnique({ where: { organizationId_correlationId: { organizationId: input.organizationId, correlationId: input.correlationId } }, select: { id: true } });
     if (existing) return true;
     if (starterBalance(await usageByMonth(tx, input.organizationId), monthOf(now)).total <= 0) return false;
+    const cap = starterGlobalMonthlyCap();
+    if (cap <= 0 || (await tx.starterAction.count({ where: { month: monthOf(now) } })) >= cap) return false;
     await tx.starterAction.create({ data: { organizationId: input.organizationId, userId: input.userId, correlationId: input.correlationId, month: monthOf(now) } });
     return true;
   }, { isolationLevel: "Serializable" });

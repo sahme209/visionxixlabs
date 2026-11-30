@@ -48,7 +48,7 @@ export function AccountBillingPanel({
         {status !== "no_plan" && <span className="rounded-full border border-white/8 bg-white/3 px-2.5 py-1 text-[9px] uppercase tracking-[0.12em] text-zinc-400">{status.replaceAll("_", " ")}</span>}
       </div>
       <p className="mt-3 text-sm leading-6 text-zinc-500">
-        {billingEnabled ? "Manage invoices, payment methods, and your subscription in the secure billing portal." : "Free to explore with approvals, audit history and recovery included. Prepaid AI credits are not on sale yet, so no charge can be started here."}
+        {billingEnabled && hasStripeCustomer ? "Manage invoices and payment methods in the secure billing portal." : billingEnabled ? "There is nothing to manage yet. Payment details appear here after your first purchase." : "Free to explore with approvals, audit history and recovery included. Prepaid AI credits are not on sale yet, so no charge can be started here."}
       </p>
       <div className="mt-5">
         {billingEnabled && canManage && hasStripeCustomer ? (

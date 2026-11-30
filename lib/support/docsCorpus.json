@@ -1280,21 +1280,21 @@
    "title": "Overview",
    "text": "Shows your prepaid balance, counted deployments and gateway calls, plus AI usage for the current UTC month. AI cost is settled from the gateway's generation cost; calls still awaiting settlement are counted as pending, never as free. Credits increase only from payment records verified by Stripe. Automatic top-up. Owners and admins can choose Set up automatic top-up : save a card once, pick a pack, the balance that triggers a top-up and a required monthly maximum. V19 then buys that pack automatically when the balance falls below the trigger, never more than the monthly maximum, and you can switch it off at any time. If a bank asks for extra verification, V19 asks you to confirm instead of retrying. Switch credit. Each month a workspace runs 5 or more production services, V19 adds $500 of AI credit at the start of the next month, up to 5 times ($2,500). It is automatic: the workspace owner's verified email must be on a company domain (not personal mail), and a company domain earns it in one workspace only. Switch credit expires 12 months after it is added and is used before paid credit. Annual commitment. Companies can prepay for the year under Annual commitment : $5,000, $25,000 (plus $2,500 bonus credit) or $100,000 (plus $20,000 bonus credit). The full amount is credit for AI and production services and never expires while the account is active; bonus credit expires after 12 months. Buying a commitment means accepting the standard Terms for your company with a checkbox; the",
    "source": "app/docs/usage-billing/page.tsx",
-   "sourceSha256": "d57a71256cc74caf79df45528170a3100ad1135271a022c93b5b359fa3e598a8"
+   "sourceSha256": "68c8712136583b137fc2070fe419088b5b015e07deb24d627ec27576ab5265d5"
   },
   {
    "href": "/docs/usage-billing#usage",
    "title": "Usage records",
    "text": "Every member can browse AI usage records for the last 12 months, 50 per page, filter by settled or pending, and export the current page. Times are in UTC.",
    "source": "app/docs/usage-billing/page.tsx",
-   "sourceSha256": "d57a71256cc74caf79df45528170a3100ad1135271a022c93b5b359fa3e598a8"
+   "sourceSha256": "68c8712136583b137fc2070fe419088b5b015e07deb24d627ec27576ab5265d5"
   },
   {
    "href": "/docs/usage-billing#invoices",
    "title": "Invoices and payment details",
    "text": "Owners and admins see invoices and can open the secure Stripe billing portal with Manage billing when billing is enabled for the workspace. Other members see who manages billing instead.",
    "source": "app/docs/usage-billing/page.tsx",
-   "sourceSha256": "d57a71256cc74caf79df45528170a3100ad1135271a022c93b5b359fa3e598a8"
+   "sourceSha256": "68c8712136583b137fc2070fe419088b5b015e07deb24d627ec27576ab5265d5"
   },
   {
    "href": "/docs/webhooks#events",
