@@ -1,5 +1,5 @@
 import { NextAuthOptions } from "next-auth";
-import { COMPANY_SIGN_IN_PROVIDER, companySignInRequired, type SsoEnforcementRepo } from "@/lib/identity/ssoEnforcement";
+import { COMPANY_SIGN_IN_PROVIDER, companySignInRequired, companySignInRequiredUrl, type SsoEnforcementRepo } from "@/lib/identity/ssoEnforcement";
 import CredentialsProvider from "next-auth/providers/credentials";
 import GoogleProvider from "next-auth/providers/google";
 import GitHubProvider from "next-auth/providers/github";
@@ -224,7 +224,8 @@ export const authOptions: NextAuthOptions = {
         }
         if (required) {
           await recordSignInDenied({ email, provider: account.provider, reasonCode: "sso.required" });
-          return "/auth/signin?error=CompanySignInRequired";
+          // Absolute: next-auth's client builds new URL(url) from this, which throws on a relative path.
+          return companySignInRequiredUrl();
         }
       }
       if (account?.provider === "google" || account?.provider === "gitlab") {

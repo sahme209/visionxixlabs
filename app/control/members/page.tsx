@@ -17,7 +17,8 @@ import { redirect } from "next/navigation";
 import { currentContext } from "@/lib/auth/currentContext";
 import { prisma } from "@/lib/db";
 import { secondAdminPrompt } from "@/lib/members/secondAdmin";
-import { INVITE_LIFETIME_DAYS, pendingAdminInvites, pendingInvites } from "@/lib/members/pendingInvites";
+import { INVITE_FLASH_COOKIE, INVITE_LIFETIME_DAYS, pendingAdminInvites, pendingInvites } from "@/lib/members/pendingInvites";
+import { cookies } from "next/headers";
 import { ROLE_LABEL, ASSIGNABLE_ROLES, type InviteRole } from "@/lib/workforce/domains/inviteLinks";
 import { BROWSER_NAVIGATION_FIELDS, matchesBrowserNavigationMembership, parseBrowserNavigationArrival, parseBrowserNavigationIntent } from "@/lib/desktop/browserNavigationIntent";
 import { TeamInviteButton } from "@/components/workforce/TeamInviteButton";
@@ -82,7 +83,9 @@ export default async function TeamPage({
   const errorRaw = typeof sp.error === "string" ? sp.error : "";
   // Show an invite link only if it is one this site issued: our own origin and an
   // /accept-invite/ path. Anything else in the address bar could be a planted phishing link.
-  const inviteUrlRaw = typeof sp.inviteUrl === "string" && isOwnInviteUrl(sp.inviteUrl) ? sp.inviteUrl : "";
+  const flashed = await Promise.resolve().then(() => cookies()).then((c) => c.get(INVITE_FLASH_COOKIE)?.value).catch(() => undefined);
+  const candidate = flashed ?? (typeof sp.inviteUrl === "string" ? sp.inviteUrl : "");
+  const inviteUrlRaw = candidate && isOwnInviteUrl(candidate) ? candidate : "";
 
   // Current user's role determines what they can do on this page.
   let currentRole: string | null = null;
@@ -141,7 +144,7 @@ export default async function TeamPage({
   const invites = canManage ? pendingInvites(
     await Promise.resolve().then(() => prisma.secureAuditRecord.findMany({ where: { organizationId: String(ctx.organizationId), action: "members.invite", outcome: "success", occurredAt: { gte: new Date(Date.now() - INVITE_LIFETIME_DAYS * 86_400_000) } }, orderBy: { occurredAt: "desc" }, take: 200, select: { occurredAt: true, detail: true } })).catch(() => []),
     members.filter((m) => m.acceptedAt).map((m) => m.email), new Date(),
-    new Map((await Promise.resolve().then(() => prisma.auditEvent.findMany({ where: { organizationId: String(ctx.organizationId), kind: "member.removed", createdAt: { gte: new Date(Date.now() - INVITE_LIFETIME_DAYS * 86_400_000) } }, orderBy: { createdAt: "asc" }, take: 200, select: { subjectId: true, createdAt: true } })).catch(() => [])).map((e) => [e.subjectId, e.createdAt] as const)),
+    new Map((await Promise.resolve().then(() => prisma.auditEvent.findMany({ where: { organizationId: String(ctx.organizationId), kind: { in: ["member.removed", "invite.revoked"] }, createdAt: { gte: new Date(Date.now() - INVITE_LIFETIME_DAYS * 86_400_000) } }, orderBy: { createdAt: "asc" }, take: 200, select: { subjectId: true, createdAt: true } })).catch(() => [])).map((e) => [e.subjectId, e.createdAt] as const)),
   ) : [];
   // Ask Axiom access requests (last 30 days). Requests are notifications; admins change roles below.
   const accessRequests = canManage ? await Promise.resolve().then(() => prisma.auditEvent.findMany({ where: { organizationId: String(ctx.organizationId), kind: "access.requested", createdAt: { gte: new Date(Date.now() - 30 * 86_400_000) } }, orderBy: { createdAt: "desc" }, take: 20, select: { id: true, summary: true, detailJson: true, createdAt: true, correlationId: true } })).catch(() => []) : [];
@@ -177,6 +180,11 @@ export default async function TeamPage({
           <p className="text-[12.5px] text-emerald-200 ">Role updated.</p>
         </section>
       )}
+      {noticeRaw === "invite_cancelled" && (
+        <section role="status" aria-live="polite" className="mb-6 rounded-md border border-zinc-500/30 bg-zinc-500/6 p-4">
+          <p className="text-[12.5px] text-zinc-300 ">Invitation cancelled. Its link no longer works.</p>
+        </section>
+      )}
       {noticeRaw === "removed" && (
         <section role="status" aria-live="polite" className="mb-6 rounded-md border border-zinc-500/30 bg-zinc-500/6 p-4">
           <p className="text-[12.5px] text-zinc-300 ">Member removed from workspace.</p>
@@ -207,7 +215,9 @@ export default async function TeamPage({
             {invites.map((invite) => (
               <li key={invite.email} className="flex flex-wrap items-baseline justify-between gap-2 px-4 py-3 text-sm">
                 <span className="break-all text-zinc-200">{invite.email} <span className="text-xs capitalize text-zinc-500">· {invite.role.replaceAll("_", " ")}</span></span>
-                <span className="text-xs text-zinc-500">Sent {invite.sentAt.toISOString().slice(0, 10)} · link expires {invite.expiresAt.toISOString().slice(0, 10)}</span>
+                <span className="flex items-center gap-3 text-xs text-zinc-500">Sent {invite.sentAt.toISOString().slice(0, 10)} · link expires {invite.expiresAt.toISOString().slice(0, 10)}
+                  <form action="/api/team/invite/revoke" method="POST"><input type="hidden" name="email" value={invite.email} /><button type="submit" className="text-rose-300 underline underline-offset-2">Cancel invite</button></form>
+                </span>
               </li>))}
           </ul>
           <p className="mt-2 text-xs text-zinc-500">Links are shown only once, when created. To resend, create a new invitation below.</p>

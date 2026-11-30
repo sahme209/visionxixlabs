@@ -23,14 +23,14 @@ const signIn = async (provider: string, email = "pat@acme.com") => {
 };
 
 it("refuses GitHub and password sign-in on an enforced domain and records why", async () => {
-  expect(await signIn("github")).toBe("/auth/signin?error=CompanySignInRequired");
-  expect(await signIn("credentials")).toBe("/auth/signin?error=CompanySignInRequired");
+  expect(await signIn("github")).toBe("https://visionxixlabs.com/auth/signin?error=CompanySignInRequired");
+  expect(await signIn("credentials")).toBe("https://visionxixlabs.com/auth/signin?error=CompanySignInRequired");
   expect(m.upsertUser).not.toHaveBeenCalled();
   expect(store.records.filter((r) => r.action === "auth.failed").map((r) => r.errorCode)).toEqual(["sso.required", "sso.required"]);
 });
 
 it("lets company sign-in through and exempts owners", async () => {
-  expect(await signIn("sso-ticket")).not.toBe("/auth/signin?error=CompanySignInRequired");
+  expect(await signIn("sso-ticket")).not.toBe("https://visionxixlabs.com/auth/signin?error=CompanySignInRequired");
   expect(m.providers).not.toHaveBeenCalled();
   m.membership.mockResolvedValue({ id: "owner_membership" });
   expect(await signIn("github")).toBe(true);

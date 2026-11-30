@@ -12,6 +12,7 @@
  */
 
 import { publicUrl } from "@/lib/http/publicUrl";
+import { INVITE_FLASH_COOKIE } from "@/lib/members/pendingInvites";
 import { NextResponse } from "next/server";
 import { requireContext } from "@/lib/auth/currentContext";
 import { prisma } from "@/lib/db";
@@ -109,8 +110,9 @@ export async function POST(req: Request) {
     return NextResponse.redirect(publicUrl("/dashboard/team?error=audit_unconfirmed", req), 303);
   }
 
-  return NextResponse.redirect(
-    publicUrl(`/dashboard/team?notice=invite_sent&inviteUrl=${encodeURIComponent(inviteUrl)}`, req),
-    303,
-  );
+  // The link travels in a short-lived, HTTP-only cookie rather than the address bar, so it doesn't
+  // end up in browser history, analytics or server logs. Members shows it once.
+  const response = NextResponse.redirect(publicUrl("/dashboard/team?notice=invite_sent", req), 303);
+  response.cookies.set(INVITE_FLASH_COOKIE, inviteUrl, { httpOnly: true, secure: publicUrl("/", req).protocol === "https:", sameSite: "strict", path: "/", maxAge: 120 });
+  return response;
 }

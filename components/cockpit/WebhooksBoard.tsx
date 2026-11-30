@@ -12,6 +12,7 @@ const ERRORS: Record<string, string> = {
   url_private_ip_blocked: "Use a public address; private and internal addresses are refused.",
   url_credentials_in_url: "Remove the user name and password from the address; V19 signs every delivery instead.",
   url_port_not_allowed: "Use port 443, 80 or a port above 1023.",
+  url_host_unresolvable: "That host name could not be found. Check the address and try again.",
   url_url_unparseable: "Enter a valid https:// address.",
   no_valid_events: "Choose at least one event.",
   webhook_limit_reached: "This workspace already has 20 webhooks.",

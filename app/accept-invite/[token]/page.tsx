@@ -113,18 +113,27 @@ export default async function AcceptInvitePage({
   const correlationId = `team_accept_${Date.now().toString(36)}` as CorrelationId;
   let currentRole: InviteRole = role as InviteRole;
   let result: "created" | "already_member" | "seat_limit" | "error" = "error";
+  let alreadyMemberBefore = false;
   try {
     const claim = await claimInvitedOrganizationSeat(prisma as unknown as OrganizationSeatClaimRepo, {
       userId: String(ctx.userId), organizationId, role: role as InviteRole, invitedBy: invitedByUserId,
     });
     if (claim.ok) currentRole = claim.role as InviteRole;
     result = claim.ok ? (claim.alreadyMember ? "already_member" : "created") : claim.error === "seat_limit_exhausted" ? "seat_limit" : "error";
+    if (result === "already_member") {
+      // Signing in can load this page twice; a membership this invite created moments ago is still a
+      // fresh join, so welcome the person instead of saying they were already a member.
+      const joined = await Promise.resolve().then(() => prisma.orgMembership.findUnique({ where: { userId_organizationId: { userId: String(ctx.userId), organizationId } }, select: { acceptedAt: true, invitedBy: true } })).catch(() => null);
+      if (joined?.acceptedAt && joined.invitedBy === invitedByUserId && Date.now() - joined.acceptedAt.getTime() < 10 * 60_000) result = "created";
+      else alreadyMemberBefore = true;
+    }
   } catch (err) {
     console.warn("[accept-invite] failed:", err instanceof Error ? err.message : err);
     result = "error";
   }
 
-  void auditRecord({
+  // One audit record per real acceptance: a reload of an already-accepted invite records nothing new.
+  if (!alreadyMemberBefore && !(result === "created" && await recentlyAudited(organizationId, email))) void auditRecord({
     organizationId: ids.organization(organizationId),
     actorUserId: ctx.userId ? ids.user(String(ctx.userId)) : undefined,
     action: "members.invite",
@@ -166,4 +175,10 @@ export default async function AcceptInvitePage({
       </div>
     </div>
   );
+}
+
+/** True when an acceptance for this email was audited in the last 10 minutes (a page reload). */
+async function recentlyAudited(organizationId: string, email: string): Promise<boolean> {
+  const rows = await Promise.resolve().then(() => prisma.secureAuditRecord.findMany({ where: { organizationId, action: "members.invite", occurredAt: { gte: new Date(Date.now() - 10 * 60_000) } }, select: { detail: true }, take: 50 })).catch(() => []);
+  return rows.some((r) => { const d = r.detail as Record<string, unknown> | null; return d?.action === "team_invite_accepted" && d.email === email && d.result === "created"; });
 }

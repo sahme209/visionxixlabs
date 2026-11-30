@@ -66,6 +66,10 @@ function SignInForm() {
         password,
         redirect: false,
       });
+      if (res?.error === "CompanySignInRequired") {
+        setError("Your company requires company sign-in for this email address. Choose Company sign-in (SSO) and use your work account.");
+        return;
+      }
       if (res?.error) {
         setError("Invalid email or password");
         return;
