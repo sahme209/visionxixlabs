@@ -274,3 +274,31 @@ describe("legacy ECS restart cannot provide artifact promotion evidence", () => 
     expect(await evaluateDeploymentPolicy(makeRepo(), {...input,requestedCapability:"legacy_ecs_restart"})).toMatchObject({ok:true,sourceCommitSha:"sha-1"});
   });
 });
+
+describe("image deploys promote the exact verified artifact", () => {
+  const digest = "sha256:" + "a".repeat(64);
+  const policy = { ...basePolicy, requirePromotionFromEnvironmentId: "env-dev" };
+  const prior = (over: Record<string, unknown> = {}) => ({ id: "exec_1", environmentId: "env-dev", sourceCommitSha: "sha-1", status: "completed", conclusion: "success", deployMode: "image", artifactDigest: digest, ...over });
+  const imageInput = { ...input, requestedCapability: "ecs_image_deploy" as const, artifactDigest: digest, promotedFromExecutionId: "exec_1" };
+
+  it("allows promotion of the same digest that succeeded in the required environment", async () => {
+    const result = await evaluateDeploymentPolicy(makeRepo([policy], [registered], [prior()]), imageInput);
+    expect(result).toMatchObject({ ok: true, sourceCommitSha: "sha-1" });
+  });
+  it("refuses a different digest even for the same commit", async () => {
+    const result = await evaluateDeploymentPolicy(makeRepo([policy], [registered], [prior({ artifactDigest: "sha256:" + "c".repeat(64) })]), imageInput);
+    expect(result).toEqual({ ok: false, error: "branch_policy_promotion_digest_mismatch", policyId: "policy_1" });
+  });
+  it("refuses to promote from a restart, which proves no artifact", async () => {
+    const result = await evaluateDeploymentPolicy(makeRepo([policy], [registered], [prior({ deployMode: "restart", artifactDigest: null })]), imageInput);
+    expect(result).toEqual({ ok: false, error: "branch_policy_promotion_artifact_unverified", policyId: "policy_1" });
+  });
+  it("refuses when the deploy itself has no digest", async () => {
+    const result = await evaluateDeploymentPolicy(makeRepo([policy], [registered], [prior()]), { ...imageInput, artifactDigest: undefined });
+    expect(result).toEqual({ ok: false, error: "branch_policy_promotion_artifact_unverified", policyId: "policy_1" });
+  });
+  it("still requires the earlier environment's success", async () => {
+    const result = await evaluateDeploymentPolicy(makeRepo([policy], [registered], [prior({ conclusion: "failure" })]), imageInput);
+    expect(result).toEqual({ ok: false, error: "branch_policy_promotion_not_successful", policyId: "policy_1" });
+  });
+});

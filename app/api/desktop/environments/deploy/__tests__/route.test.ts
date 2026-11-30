@@ -25,8 +25,13 @@ const mocks = vi.hoisted(() => ({
   configSnapshot: vi.fn(async () => ({ recorded: true, digest: "d", count: 0 })),
   checkGate: vi.fn(async (): Promise<unknown> => ({ ok: true, satisfied: [], notEnforceable: [] })),
   ringGate: vi.fn(async (): Promise<unknown> => ({ ok: true, ring: null })),
+  serviceTarget: vi.fn(async (): Promise<unknown> => null),
+  digestResult: vi.fn(async (): Promise<unknown> => null),
+  updateExecution: vi.fn(async () => ({ count: 1 })),
+  verifyWorkflow: vi.fn(async (..._a: unknown[]): Promise<unknown> => ({ ok: true })),
 }));
 
+vi.mock("@/lib/releaseops/imageWorkflowVerification", () => ({ verifyImageWorkflowAtCommit: (...a: unknown[]) => mocks.verifyWorkflow(...a) }));
 vi.mock("@/lib/desktop/resolveRequestDesktopSession", () => ({
   resolveRequestDesktopSession: mocks.resolveRequestDesktopSession,
 }));
@@ -41,6 +46,9 @@ vi.mock("@/lib/db", () => ({
     branchEnvironmentPolicy: { findMany: mocks.findBranchPolicies },
     release: { findMany: mocks.findReleases },
     deploymentIncident: { findMany: async () => [] },
+    serviceDeploymentTarget: { findUnique: mocks.serviceTarget },
+    deploymentCheckResult: { findFirst: mocks.digestResult },
+    deploymentExecution: { updateMany: mocks.updateExecution },
   },
 }));
 vi.mock("@/lib/connectors/github/resolveTenantScopedToken", async () => {
@@ -176,6 +184,50 @@ describe("POST /api/desktop/environments/deploy", () => {
     expect(JSON.stringify(auditCall)).not.toContain("installation-token");
     expect(mocks.configSnapshot).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ organizationId: "org-1", environmentId: "env_1" }));
     expect(mocks.configSnapshot.mock.invocationCallOrder[0]).toBeLessThan(mocks.dispatchWorkflow.mock.invocationCallOrder[0]);
+  });
+
+  it("deploys the exact image digest through a service target and records it", async () => {
+    const digest = "sha256:" + "b".repeat(64);
+    mocks.findEnvironment.mockResolvedValue({ id: "env_1", organizationId: "org-1" });
+    mocks.serviceTarget.mockResolvedValueOnce({ organizationId: "org-1", roleArn: target.roleArn, region: target.region, ecsCluster: "c", ecsService: "checkout", containerName: "app", imageRepository: "123456789012.dkr.ecr.us-east-1.amazonaws.com/checkout" });
+    mocks.digestResult.mockResolvedValueOnce({ artifactDigest: digest });
+    mocks.resolveTenantScopedToken.mockResolvedValue({ ok: true, token: "installation-token" });
+    mocks.dispatchWorkflow.mockResolvedValue({ ok: true, data: { workflowRunId: "124", runUrl: null, htmlUrl: "https://github.test/runs/124" } });
+    const { POST } = await import("../route");
+    const res = await POST(request({ repositoryFullName: "acme/widgets", environmentId: "env_1" }));
+    expect(res.status).toBe(200);
+    expect(mocks.findTarget).not.toHaveBeenCalled();
+    expect(mocks.dispatchWorkflow).toHaveBeenCalledWith(expect.objectContaining({
+      workflowFile: "v19-deploy-aws-ecs-image.yml",
+      inputs: expect.objectContaining({ service: "checkout", container: "app", image: `123456789012.dkr.ecr.us-east-1.amazonaws.com/checkout@${digest}` }),
+    }));
+    expect(mocks.updateExecution).toHaveBeenCalledWith(expect.objectContaining({ data: { deployMode: "image", artifactDigest: digest } }));
+  });
+
+  it("refuses an image deploy when the repository's workflow differs from V19's template", async () => {
+    const digest = "sha256:" + "b".repeat(64);
+    mocks.findEnvironment.mockResolvedValue({ id: "env_1", organizationId: "org-1" });
+    mocks.serviceTarget.mockResolvedValueOnce({ organizationId: "org-1", roleArn: target.roleArn, region: target.region, ecsCluster: "c", ecsService: "checkout", containerName: "app", imageRepository: "ghcr.io/acme/checkout" });
+    mocks.digestResult.mockResolvedValueOnce({ artifactDigest: digest });
+    mocks.verifyWorkflow.mockResolvedValueOnce({ ok: false, error: "image_workflow_modified" });
+    mocks.resolveTenantScopedToken.mockResolvedValue({ ok: true, token: "installation-token" });
+    const { POST } = await import("../route");
+    const res = await POST(request({ repositoryFullName: "acme/widgets", environmentId: "env_1" }));
+    expect(res.status).toBe(409);
+    expect((await res.json()).error).toBe("image_workflow_modified");
+    expect(mocks.dispatchWorkflow).not.toHaveBeenCalled();
+  });
+
+  it("refuses an image deploy when CI reported no build digest for the commit", async () => {
+    mocks.findEnvironment.mockResolvedValue({ id: "env_1", organizationId: "org-1" });
+    mocks.serviceTarget.mockResolvedValueOnce({ organizationId: "org-1", roleArn: target.roleArn, region: target.region, ecsCluster: "c", ecsService: "checkout", containerName: "app", imageRepository: "ghcr.io/acme/checkout" });
+    mocks.digestResult.mockResolvedValueOnce(null);
+    mocks.resolveTenantScopedToken.mockResolvedValue({ ok: true, token: "installation-token" });
+    const { POST } = await import("../route");
+    const res = await POST(request({ repositoryFullName: "acme/widgets", environmentId: "env_1" }));
+    expect(res.status).toBe(409);
+    expect((await res.json()).error).toBe("artifact_digest_required");
+    expect(mocks.dispatchWorkflow).not.toHaveBeenCalled();
   });
 
   it("refuses to dispatch while blocking deployment checks have not passed for this commit", async () => {

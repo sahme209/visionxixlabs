@@ -1383,6 +1383,18 @@ export class DesktopClient {
     return this.post("/api/desktop/environments/deployment-target", input);
   }
 
+  listServiceTargets(environmentId: string): Promise<ApiResult<{ targets: ServiceDeploymentTarget[] }>> {
+    return this.get(`/api/desktop/environments/service-targets?environmentId=${encodeURIComponent(environmentId)}`);
+  }
+
+  saveServiceTarget(input: { environmentId: string } & Omit<ServiceDeploymentTarget, "id">): Promise<ApiResult<ServiceDeploymentTarget>> {
+    return this.post("/api/desktop/environments/service-targets", input);
+  }
+
+  removeServiceTarget(environmentId: string, repositoryFullName: string): Promise<ApiResult<unknown>> {
+    return this.delete(`/api/desktop/environments/service-targets?environmentId=${encodeURIComponent(environmentId)}&repositoryFullName=${encodeURIComponent(repositoryFullName)}`);
+  }
+
   triggerAwsDeploy(input: { repositoryFullName: string; environmentId: string; sourceRef: string; sourceKind: "branch" | "tag"; pullRequestNumber?: number; promotedFromExecutionId?: string; emergencyBypass?: boolean; bypassReason?: string; stabilityReason?: string; idempotencyKey: string }): Promise<ApiResult<{ evidence?: DeploymentExecutionEvidence; dispatched: boolean; execution: DeploymentExecution | null; trackingAvailable: boolean; policyId: string | null; sourceRef: string; sourceKind: "branch" | "tag"; governanceMode: "policy_enforced" | "emergency_bypass" }>> {
     const { idempotencyKey, ...body } = input;
     return this.post("/api/desktop/environments/deploy", body, { "Idempotency-Key": idempotencyKey });
@@ -1392,7 +1404,7 @@ export class DesktopClient {
     return this.post("/api/desktop/deploy-approvals", input);
   }
 
-  preflightAwsDeploy(input: { repositoryFullName: string; environmentId: string; sourceRef: string; sourceKind: "branch" | "tag"; pullRequestNumber?: number; promotedFromExecutionId?: string; emergencyBypass?: boolean; bypassReason?: string }): Promise<ApiResult<{ evidence?: DeploymentExecutionEvidence; ready: true; policyId: string | null; sourceCommitSha: string; pullRequestUrl: string | null; governanceMode: "policy_enforced" | "emergency_bypass"; databaseChanges?: DatabaseChangeEvidence }>> {
+  preflightAwsDeploy(input: { repositoryFullName: string; environmentId: string; sourceRef: string; sourceKind: "branch" | "tag"; pullRequestNumber?: number; promotedFromExecutionId?: string; emergencyBypass?: boolean; bypassReason?: string }): Promise<ApiResult<{ evidence?: DeploymentExecutionEvidence; ready: true; policyId: string | null; sourceCommitSha: string; pullRequestUrl: string | null; governanceMode: "policy_enforced" | "emergency_bypass"; databaseChanges?: DatabaseChangeEvidence; deployMode?: "image" | "restart"; artifactDigest?: string }>> {
     return this.post("/api/desktop/environments/deploy/preflight", input);
   }
 
@@ -2482,3 +2494,6 @@ export interface BatchConnectionState { provider: BatchProviderId; label?: strin
 /** Whether an environment's change window allows a deployment right now (advisory; the gate runs again at dispatch). */
 export interface DeploymentWindowNow { environment?: string; status: "open" | "outside_window" | "frozen" | "refused_unreadable_rule"; closesAt?: string; freezeReason?: string; until?: string; nextOpen?: string | null }
 
+
+/** A per-repository deploy target: deploys of that repository roll out an exact image digest. */
+export interface ServiceDeploymentTarget { id: string; repositoryFullName: string; roleArn: string; region: string; ecsCluster: string; ecsService: string; containerName: string; imageRepository: string }

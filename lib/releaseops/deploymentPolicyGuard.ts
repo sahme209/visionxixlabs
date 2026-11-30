@@ -40,6 +40,9 @@ interface PriorExecutionRow {
   sourceCommitSha: string | null;
   status: string;
   conclusion: string | null;
+  /** Image deploys only: what was actually deployed. */
+  deployMode?: string | null;
+  artifactDigest?: string | null;
 }
 
 export interface DeploymentPolicyRepo {
@@ -59,7 +62,9 @@ export interface DeploymentPolicyRepo {
 
 export interface DeploymentPolicyInput {
   /** Server-owned execution capability, never copied from request input. */
-  requestedCapability?: "legacy_ecs_restart";
+  requestedCapability?: "legacy_ecs_restart" | "ecs_image_deploy";
+  /** ecs_image_deploy only: the exact image digest this deploy will roll out (server-resolved). */
+  artifactDigest?: string;
   organizationId: string;
   environmentId: string;
   owner: string;
@@ -195,6 +200,15 @@ export async function evaluateDeploymentPolicy(
     }
     if (!priorExecution.sourceCommitSha || priorExecution.sourceCommitSha !== reference.data.commitSha) {
       return { ok: false, error: "branch_policy_promotion_commit_mismatch", policyId: policy.id };
+    }
+    // An image promotion must roll out the very bytes that succeeded in the earlier environment.
+    if (input.requestedCapability === "ecs_image_deploy") {
+      if (priorExecution.deployMode !== "image" || !priorExecution.artifactDigest || !input.artifactDigest) {
+        return { ok: false, error: "branch_policy_promotion_artifact_unverified", policyId: policy.id };
+      }
+      if (priorExecution.artifactDigest !== input.artifactDigest) {
+        return { ok: false, error: "branch_policy_promotion_digest_mismatch", policyId: policy.id };
+      }
     }
   }
 

@@ -3294,12 +3294,42 @@ model DeploymentTarget {
   @@index([organizationId])
 }
 
+/// Where one repository (service) deploys in one environment, for build-once image deploys.
+/// The environment's DeploymentTarget stays its default restart target; a service target adds
+/// the container and image repository so V19 can roll out the exact image digest that CI
+/// reported for a commit, and promote that same digest from one environment to the next.
+model ServiceDeploymentTarget {
+  id                 String   @id @default(cuid())
+  organizationId     String
+  environmentId      String
+  repositoryFullName String
+  provider           String   @default("aws")
+  roleArn            String
+  region             String
+  ecsCluster         String
+  ecsService         String
+  /// Container in the task definition whose image is replaced.
+  containerName      String
+  /// Image repository without tag or digest, e.g. 123456789012.dkr.ecr.us-east-1.amazonaws.com/checkout-api
+  imageRepository    String
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  @@unique([environmentId, repositoryFullName])
+  @@index([organizationId])
+}
+
 /// Credential-free observation record for a real deployment dispatched
 /// through the tenant's GitHub Actions workflow. The exact run ID prevents
 /// one repository's concurrent workflow runs from being confused.
 model DeploymentExecution {
   id                 String    @id @default(cuid())
   organizationId     String
+  /// "restart" (force a new deployment of the current task definition) or "image" (deploy an
+  /// exact image digest through a service target).
+  deployMode         String    @default("restart")
+  /// Image digest deployed (image mode only), e.g. sha256:...
+  artifactDigest     String?
   /// Stable caller-supplied key. It is reserved transactionally before an
   /// external dispatch so retries cannot launch the same deployment twice.
   idempotencyKey     String?
