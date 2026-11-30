@@ -1629,7 +1629,8 @@ export function ServiceTargetsEditor({ environmentId, repositories, onChanged }:
  * platform). V19 applies every gate first, then dispatches the workflow with environment, commit,
  * digest and v19_execution inputs.
  */
-export function WorkflowTargetsEditor({ environmentId, repositories, onChanged }: { environmentId: string; repositories: string[]; onChanged: () => void }) {
+export function WorkflowTargetsEditor({ environmentId, repositories, onChanged, otherEnvironments = [] }: { environmentId: string; repositories: string[]; onChanged: () => void; otherEnvironments?: Array<{ id: string; name: string }> }) {
+  const [applyToAll, setApplyToAll] = useState(false);
   const [targets, setTargets] = useState<Array<{ id: string; repositoryFullName: string; workflowFile: string }> | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -1646,6 +1647,12 @@ export function WorkflowTargetsEditor({ environmentId, repositories, onChanged }
     try {
       const r = await desktopClient.saveWorkflowTarget({ environmentId, repositoryFullName, workflowFile });
       if (!r.ok) { setError(humanError(r.error, "The workflow target couldn't be saved.")); return; }
+      if (applyToAll) {
+        for (const other of otherEnvironments) {
+          const o = await desktopClient.saveWorkflowTarget({ environmentId: other.id, repositoryFullName, workflowFile });
+          if (!o.ok) { setError(`Saved here, but not in ${other.name}: ${humanError(o.error, "the workflow target couldn't be saved.")}`); onChanged(); load(); return; }
+        }
+      }
       setRepositoryFullName(""); setWorkflowFile(""); onChanged(); load();
     } finally { setBusy(false); }
   }
@@ -1679,6 +1686,9 @@ export function WorkflowTargetsEditor({ environmentId, repositories, onChanged }
         </label>
         <label className="block"><span className="mb-1 block text-[11px] text-zinc-500">Workflow file</span><input value={workflowFile} onChange={(e) => setWorkflowFile(e.target.value)} placeholder="deploy.yml" className={input} /></label>
       </div>
+      {otherEnvironments.length > 0 && (
+        <label className="flex items-center gap-2 text-[11px] text-zinc-400"><input type="checkbox" checked={applyToAll} onChange={(e) => setApplyToAll(e.target.checked)} />Also use this workflow in {otherEnvironments.map((o) => o.name).join(", ")}</label>
+      )}
       <button type="button" disabled={busy || !repositoryFullName.trim() || !workflowFile.trim()} onClick={() => void save()} className="rounded-lg border border-white/10 bg-white/4 px-3 py-2 text-xs text-zinc-200 hover:bg-white/8 disabled:opacity-50">{busy ? "Saving…" : "Save workflow target"}</button>
       {error && <p role="alert" className="text-[12px] text-rose-300">{error}</p>}
     </section>
@@ -1970,7 +1980,7 @@ function DeploymentTargetPanel({ environment, environments, identity }: { enviro
       {saveError && <p role="alert" className="text-[12px] text-rose-300">{saveError}</p>}
 
       <ServiceTargetsEditor environmentId={environmentId} repositories={deployRepositories.map((r) => r.displayName)} onChanged={() => setReadiness(null)} />
-      <WorkflowTargetsEditor environmentId={environmentId} repositories={deployRepositories.map((r) => r.displayName)} onChanged={() => setReadiness(null)} />
+      <WorkflowTargetsEditor environmentId={environmentId} repositories={deployRepositories.map((r) => r.displayName)} otherEnvironments={environments.filter((e) => e.id !== environmentId).map((e) => ({ id: e.id, name: e.name }))} onChanged={() => setReadiness(null)} />
 
       <div className="mt-2 border-t border-white/4 pt-3">
         <p className="mb-2 text-[11px] text-zinc-500">

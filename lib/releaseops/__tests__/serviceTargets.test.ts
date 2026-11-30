@@ -23,3 +23,13 @@ describe("pinnedImage", () => {
     expect(pinnedImage("ghcr.io/acme/app:1", "sha256:" + "a".repeat(64))).toBeNull();
   });
 });
+
+describe("validateWorkflowTarget", () => {
+  it("accepts a bare file name or a pasted .github/workflows path", async () => {
+    const { validateWorkflowTarget } = await import("../serviceTargets");
+    expect(validateWorkflowTarget({ repositoryFullName: "Acme/App", workflowFile: "v19-deploy.yml" })).toEqual({ ok: true, value: { repositoryFullName: "acme/app", workflowFile: "v19-deploy.yml" } });
+    expect(validateWorkflowTarget({ repositoryFullName: "acme/app", workflowFile: ".github/workflows/v19-deploy.yml" })).toEqual({ ok: true, value: { repositoryFullName: "acme/app", workflowFile: "v19-deploy.yml" } });
+    expect(validateWorkflowTarget({ repositoryFullName: "acme/app", workflowFile: "../secrets.yml" })).toEqual({ ok: false, error: "workflow_file_invalid" });
+    expect(validateWorkflowTarget({ repositoryFullName: "acme/app", workflowFile: "other/dir/x.yml" })).toEqual({ ok: false, error: "workflow_file_invalid" });
+  });
+});
