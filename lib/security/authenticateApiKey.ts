@@ -33,6 +33,11 @@ import {
   type RequiredScope,
 } from "./apiKeyScope";
 import { checkRateLimit } from "@/lib/rateLimit";
+import { decideDesktopCommercialAccess } from "@/lib/desktop/desktopCommercialAccessPolicy";
+
+export const API_KEY_REQUESTS_PER_MINUTE = 120;
+/** Monthly API calls every workspace gets (CI check reports, freezes, release gates). */
+export const FREE_API_CALLS_PER_MONTH = 100_000;
 import { ipAllowed } from "./ipAllowlist";
 import { computeApiQuota, currentMonthStartUtc } from "./computeApiQuota";
 import { readBillingPlan } from "@/lib/billing/tenantBillingStore";
@@ -135,9 +140,11 @@ export async function authenticateApiKey(input: AuthenticateInput): Promise<Auth
   // Per-prefix rate limit so a probe with a constant prefix can't brute
   // the keyHash. Source-IP fallback for keys not yet successfully bound.
   const rateKey = input.sourceIp ? `apikey:${parsed.prefix}:${input.sourceIp}` : `apikey:${parsed.prefix}`;
-  if (!checkRateLimit(rateKey)) {
+  // 120 a minute: enough for a CI pipeline reporting many checks at once. Keys carry 24 random
+  // bytes, so this limit is about runaway clients, not brute force.
+  if (!checkRateLimit(rateKey, API_KEY_REQUESTS_PER_MINUTE)) {
     await emitDeniedAudit("rate_limited", input, null, null);
-    return { ok: false, reason: "rate_limited", httpStatus: 429 };
+    return { ok: false, reason: "rate_limited", httpStatus: 429, retryAfterSeconds: 60 };
   }
 
   // Prefix-indexed lookup. Could be > 1 row if prefix collides (24-byte
@@ -206,8 +213,10 @@ export async function authenticateApiKey(input: AuthenticateInput): Promise<Auth
   // has an active paid plan. The dedicated desktop access-introspection route
   // opts out so it can tell a verified caller how to resolve the block.
   if (input.requireActiveCommercialAccess !== false) {
+    // Same rule as the desktop app: V19 is free to use (pricing approved 2026-11-29), so only a
+    // subscription that can't be confirmed, is past due or was canceled blocks API calls.
     const billing = await readBillingPlan(matched.organizationId);
-    if (billing.status !== "active" || billing.tier === "trial") {
+    if (!decideDesktopCommercialAccess(billing).allowed) {
       await emitDeniedAudit("commercial_access_required", input, matched.id, matched.organizationId);
       return { ok: false, reason: "commercial_access_required", httpStatus: 403 };
     }
@@ -224,7 +233,10 @@ export async function authenticateApiKey(input: AuthenticateInput): Promise<Auth
     try {
       const billing = await readBillingPlan(matched.organizationId);
       const plan = billing.pricingPlan ?? planForStripeTier(billing.tier);
-      monthlyLimit = plan.entitlements.monthlyApiV1Calls;
+      // Deployments are free and unlimited, so every workspace gets at least the free API
+      // allowance; larger legacy plans keep their higher limits.
+      const planLimit = plan.entitlements.monthlyApiV1Calls;
+      monthlyLimit = planLimit === null ? null : Math.max(planLimit, FREE_API_CALLS_PER_MONTH);
     } catch {
       // Fall back to "starter" defaults rather than locking out.
       monthlyLimit = 10_000;

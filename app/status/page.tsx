@@ -12,7 +12,7 @@ import { Navigation } from "@/components/Navigation";
 import { Footer } from "@/components/Footer";
 import { buildPublicStatus, type StatusVerdict } from "@/lib/status/publicStatusBuilder";
 import { prisma } from "@/lib/db";
-import { dailyBars, uptimeSummary, type DayBar, type DayState, type Verdict } from "@/lib/status/statusHistory";
+import { dailyBars, sampleOverall, uptimeSummary, type DayBar, type DayState, type Verdict } from "@/lib/status/statusHistory";
 import {
   CheckCircleIcon,
   ExclamationTriangleIcon,
@@ -63,10 +63,10 @@ async function loadHistory(now: Date): Promise<{ bars: DayBar[]; incidents: Inci
   try {
     const since = new Date(now.getTime() - 90 * 86_400_000);
     const [samples, incidents] = await Promise.all([
-      prisma.statusSample.findMany({ where: { takenAt: { gte: since } }, select: { takenAt: true, overall: true }, orderBy: { takenAt: "asc" }, take: 2400 }),
+      prisma.statusSample.findMany({ where: { takenAt: { gte: since } }, select: { takenAt: true, overall: true, componentsJson: true }, orderBy: { takenAt: "asc" }, take: 2400 }),
       prisma.statusIncident.findMany({ where: { OR: [{ startedAt: { gte: since } }, { resolvedAt: null }] }, orderBy: { startedAt: "desc" }, take: 50, select: { id: true, title: true, impact: true, status: true, startedAt: true, resolvedAt: true, updates: { orderBy: { createdAt: "desc" }, select: { id: true, status: true, body: true, createdAt: true } } } }),
     ]);
-    return { bars: dailyBars(samples.map((s) => ({ takenAt: s.takenAt, overall: s.overall as Verdict })), incidents, now), incidents };
+    return { bars: dailyBars(samples.map((s) => ({ takenAt: s.takenAt, overall: sampleOverall(s.overall as Verdict, s.componentsJson) })), incidents, now), incidents };
   } catch {
     return null;
   }

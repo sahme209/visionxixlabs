@@ -28,6 +28,8 @@ export interface StatusComponent {
   label: string;
   verdict: StatusVerdict;
   detail: string;
+  /** Shown for transparency but left out of the overall verdict (activity, not availability). */
+  informational?: boolean;
 }
 
 export interface PublicStatusReport {
@@ -58,7 +60,9 @@ export async function buildPublicStatus(): Promise<PublicStatusReport> {
 }
 
 async function checkAutonomyLoop(): Promise<StatusComponent> {
-  const component = { id: "autonomy_loop", label: "Autonomy decision records" };
+  // Whether agents recorded a decision recently depends on customer activity, not on whether the
+  // service is up, so it is shown but does not decide the overall status.
+  const component = { id: "autonomy_loop", label: "Agent decision records", informational: true };
   try {
     const since = new Date(Date.now() - DAY_MS);
     const decision = await prisma.autonomyDecisionRationale.findFirst({
@@ -208,7 +212,8 @@ function checkAiProvider(): StatusComponent {
   }
 }
 
-function rollUp(components: StatusComponent[]): StatusVerdict {
+function rollUp(all: StatusComponent[]): StatusVerdict {
+  const components = all.filter((c) => !c.informational);
   if (components.some((c) => c.verdict === "down")) return "down";
   if (components.some((c) => c.verdict === "degraded")) return "degraded";
   if (components.every((c) => c.verdict === "operational")) return "operational";

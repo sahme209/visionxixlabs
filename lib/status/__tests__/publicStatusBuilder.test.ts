@@ -26,10 +26,11 @@ describe("autonomy status evidence", () => {
   });
   afterEach(() => vi.useRealTimers());
 
-  it("reports uncertainty when the rationale store has no recent decision", async () => {
+  it("reports uncertainty when the rationale store has no recent decision, without dragging down the overall status", async () => {
     evidence.latestRationale.mockResolvedValue(null);
     const report = await buildPublicStatus();
-    expect(report.overall).toBe("unknown");
+    // Agent activity is informational: an idle workspace is not an outage.
+    expect(report.overall).toBe("operational");
     expect(report.components.find(component => component.id === "autonomy_loop")).toMatchObject({
       verdict: "unknown",
       detail: "No decision was recorded in the last 24 hours. Scheduler health is unverified.",
