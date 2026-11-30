@@ -55,7 +55,7 @@ describe("desktop first-run contract", () => {
     // gate, still denies access and returns undefined, just no longer a
     // single-line statement.
     expect(resolver).toMatch(/if \(!access\.allowed\) \{\s*\n\s*log\.info\([^)]*\);\s*\n\s*return undefined;\s*\n\s*\}/);
-    expect(apiKeyAuth).toContain('billing.status !== "active"');
+    expect(apiKeyAuth).toContain('decideDesktopCommercialAccess(billing).allowed');
     expect(apiKeyAuth).toContain('reason: "commercial_access_required"');
     expect(stateRoute).toContain("{ status: 402 }");
   });

@@ -23,7 +23,7 @@ export default function ApiKeysDocsPage() {
   </DocSection>
   <DocSection id="ci" kicker="04" title="Use a key in CI">
    <p>Two endpoints are built for pipelines. With <em>read pipeline runs</em>, <code>GET /api/v1/environments/{"{slug}"}/variables</code> returns an environment&apos;s resolved configuration and its fingerprint, so a deployment can load its settings and record which configuration it used. With <em>report deployment check results</em>, <code>POST /api/v1/checks/results</code> records the result of a deployment check for a commit; the workflow generated on the Checks page uses it when the repository has a <code>V19_API_KEY</code> secret.</p>
-   <p>Store the key as a repository secret, give it only the permissions those calls need, and choose a short expiry. API calls also require an active paid plan for the workspace. Every SDK has matching methods.</p>
+   <p>Store the key as a repository secret, give it only the permissions those calls need, and choose a short expiry. Each key can make up to 120 calls a minute (a 429 response carries <code>Retry-After</code>), and every workspace can make at least 100,000 API calls a month. Every SDK has matching methods.</p>
   </DocSection>
   <DocFooterNav prev={{href:"/docs/trust-tools",label:"Trust tools"}} next={{href:"/docs/troubleshooting",label:"Troubleshooting"}} />
  </>;

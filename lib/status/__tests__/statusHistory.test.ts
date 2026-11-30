@@ -61,3 +61,13 @@ describe("incidents", () => {
     expect(xml).not.toContain("<errors>");
   });
 });
+
+describe("sampleOverall", () => {
+  it("ignores the informational agent-activity component in stored samples", async () => {
+    const { sampleOverall } = await import("../statusHistory");
+    expect(sampleOverall("unknown", [{ id: "autonomy_loop", verdict: "unknown" }, { id: "billing_plane", verdict: "operational" }])).toBe("operational");
+    expect(sampleOverall("unknown", [{ id: "billing_plane", verdict: "unknown" }])).toBe("unknown");
+    expect(sampleOverall("degraded", [{ id: "autonomy_loop", verdict: "operational" }, { id: "outbound_channel", verdict: "degraded" }])).toBe("degraded");
+    expect(sampleOverall("operational", null)).toBe("operational");
+  });
+});

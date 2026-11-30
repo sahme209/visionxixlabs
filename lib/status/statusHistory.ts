@@ -103,3 +103,23 @@ ${entries}
 </feed>
 `;
 }
+
+
+/** Component ids shown for transparency that don't count toward the overall verdict. */
+export const INFORMATIONAL_COMPONENTS: ReadonlySet<string> = new Set(["autonomy_loop"]);
+
+/**
+ * Recompute a stored hourly sample's overall verdict without informational components, so
+ * hours recorded before that rule don't count an idle agent loop as unknown service health.
+ */
+export function sampleOverall(stored: Verdict, componentsJson: unknown): Verdict {
+  if (!Array.isArray(componentsJson)) return stored;
+  const verdicts = componentsJson
+    .filter((c): c is { id: string; verdict: Verdict } => !!c && typeof c === "object" && typeof (c as { id?: unknown }).id === "string")
+    .filter((c) => !INFORMATIONAL_COMPONENTS.has(c.id))
+    .map((c) => c.verdict);
+  if (verdicts.length === 0) return stored;
+  if (verdicts.includes("down")) return "down";
+  if (verdicts.includes("degraded")) return "degraded";
+  return verdicts.every((v) => v === "operational") ? "operational" : "unknown";
+}
