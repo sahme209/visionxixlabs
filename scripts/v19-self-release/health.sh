@@ -6,7 +6,7 @@ BASE="${1%/}"; ENVIRONMENT="$2"
 # Preview and staged builds sit behind Vercel deployment protection, which V19 does not weaken.
 # For them, require Vercel to report the deployment Ready; the live site gets the full page checks.
 if [ "$ENVIRONMENT" != "production" ] && [ -z "${VERCEL_AUTOMATION_BYPASS_SECRET:-}" ]; then
-  out=$(npx --yes "${VERCEL_CLI:-vercel@50.1.6}" inspect "$BASE" --token "$VERCEL_TOKEN" 2>&1 || true)
+  out=$(npx --yes "${VERCEL_CLI:-vercel@50.1.6}" inspect "$BASE" --token "$VERCEL_TOKEN" ${VERCEL_ORG_ID:+--scope "$VERCEL_ORG_ID"} 2>&1 || true)
   state=$(awk '/status/ {print $NF; exit}' <<<"$out")
   echo "Vercel reports $BASE as: ${state:-unknown}"
   [ -n "$state" ] || { echo "vercel inspect said:"; tail -n 5 <<<"$out"; }
