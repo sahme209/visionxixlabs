@@ -2544,7 +2544,7 @@ function RepositoriesPanel() {
 }
 
 function BranchPoliciesPanel() {
-  const [policies, setPolicies] = useState<Array<{ id: string; repositoryId: string; environmentId: string; branchPattern: string; requirePrLink: boolean; requireReleaseTag: boolean; requireCodeowners: boolean; requireChangeTicket: boolean; requireTestsPassing: boolean; requirePromotionFromEnvironmentId: string | null }> | null>(null);
+  const [policies, setPolicies] = useState<Array<{ id: string; repositoryId: string; environmentId: string; branchPattern: string; requirePrLink: boolean; requireReleaseTag: boolean; requireCodeowners: boolean; requireChangeTicket: boolean; requireTestsPassing: boolean; requireSignedCommits?: boolean; requirePromotionFromEnvironmentId: string | null }> | null>(null);
   const [repositories, setRepositories] = useState<Array<{ id: string; displayName: string }>>([]);
   const [environments, setEnvironments] = useState<Array<{ id: string; name: string; tier: string }>>([]);
   const [repositoryId, setRepositoryId] = useState("");
@@ -2555,6 +2555,7 @@ function BranchPoliciesPanel() {
   const [requireCodeowners, setRequireCodeowners] = useState(false);
   const [requireChangeTicket, setRequireChangeTicket] = useState(false);
   const [requireTestsPassing, setRequireTestsPassing] = useState(true);
+  const [requireSignedCommits, setRequireSignedCommits] = useState(false);
   const [requirePromotionFromEnvironmentId, setRequirePromotionFromEnvironmentId] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -2600,6 +2601,7 @@ function BranchPoliciesPanel() {
         requireCodeowners,
         requireChangeTicket,
         requireTestsPassing,
+        requireSignedCommits,
         ...(requirePromotionFromEnvironmentId ? { requirePromotionFromEnvironmentId } : {}),
       });
       if (!result.ok) { setError(result.error); return; }
@@ -2614,7 +2616,7 @@ function BranchPoliciesPanel() {
     <Group label="Branch policies (enforced before deploy)">
       {policies !== null && policies.length === 0 && <ActionRow title="No branch policies configured" detail="Define which branch patterns need a PR link, release tag, etc. before deploying to an environment." action={null} />}
       {(policies ?? []).map((p) => (
-        <ActionRow key={p.id} title={p.branchPattern} detail={[p.requirePrLink && "merged PR", p.requireTestsPassing && "tests passing", p.requireReleaseTag && "release tag", p.requireCodeowners && "codeowners", p.requireChangeTicket && "change ticket", p.requirePromotionFromEnvironmentId && "prior-environment promotion"].filter(Boolean).join(", ") || "no requirements set"} action={null} />
+        <ActionRow key={p.id} title={p.branchPattern} detail={[p.requirePrLink && "merged PR", p.requireTestsPassing && "tests passing", p.requireSignedCommits && "signed commits", p.requireReleaseTag && "release tag", p.requireCodeowners && "codeowners", p.requireChangeTicket && "change ticket", p.requirePromotionFromEnvironmentId && "prior-environment promotion"].filter(Boolean).join(", ") || "no requirements set"} action={null} />
       ))}
       <div className="px-4 py-3.5 space-y-3 border-t border-white/4">
         <div className="grid grid-cols-3 gap-3">
@@ -2638,6 +2640,7 @@ function BranchPoliciesPanel() {
           {[
             { label: "Require a linked, merged pull request", checked: requirePrLink, set: setRequirePrLink, locked: isProductionPolicy },
             { label: "Require repository tests to pass", checked: requireTestsPassing, set: setRequireTestsPassing, locked: isProductionPolicy },
+            { label: "Require a signed commit (verified by GitHub)", checked: requireSignedCommits, set: setRequireSignedCommits },
             { label: "Require a release tag", checked: requireReleaseTag, set: setRequireReleaseTag },
             { label: "Require CODEOWNERS enforcement and approval", checked: requireCodeowners, set: setRequireCodeowners },
             { label: "Require a CHG, INC, or REQ ticket in the PR", checked: requireChangeTicket, set: setRequireChangeTicket },

@@ -17,6 +17,8 @@ const MESSAGES: Record<string, string> = {
   cannot_change_own_role: "You can't change your own role. Ask another owner or admin.",
   member_not_found: "That person is no longer a member. Refresh the list.",
   governance_enrolled_privilege_increase: "Governance is active for this workspace, so role increases wait for a reviewed admission.",
+  branch_policy_unsigned_commit: "This branch policy needs a signed commit, and GitHub hasn't verified this commit's signature. Sign the commit (GPG or SSH) and add the key to GitHub, then deploy again.",
+  branch_policy_commit_signature_unavailable: "GitHub couldn't confirm the commit's signature. Try again shortly.",
   artifact_digest_conflict: "CI reported more than one image digest for this commit. Build once and report one digest, then deploy again.",
   artifact_digest_unavailable: "Build results couldn't be read. Try again shortly.",
   service_targets_unavailable: "Service targets couldn't be read, so nothing was deployed. Try again shortly.",

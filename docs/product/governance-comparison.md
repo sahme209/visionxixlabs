@@ -24,7 +24,7 @@ Running comparison, updated as V19 changes. Started 30 November 2026.
 
 | Control | V19 | Harness | Octopus | GitHub | Spinnaker | Argo CD | ServiceNow | LaunchDarkly |
 |---|---|---|---|---|---|---|---|---|
-| Signed-commit gate | ◐ shown in the hardened reference pipeline (sandbox); not yet a V19 policy | ◐ | ✗ | ✅ rulesets "require signed commits" | ✗ | ◐ GPG verification | — | — |
+| Signed-commit gate | ✅ branch-policy requirement checked through GitHub before every deploy, fails closed (round 13) | ◐ | ✗ | ✅ rulesets "require signed commits" | ✗ | ◐ GPG verification | — | — |
 | SBOM per build | ◐ reference pipeline; V19 does not store SBOMs yet | ✅ SSCA module | ✗ | ◐ dependency graph export | ✗ | ✗ | — | — |
 | Sigstore signature and SLSA provenance verified **before every stage** | ✅ V19 verifies the attestation bundle server-side against the Sigstore trust root, an exact signer workflow and the digest; an unsigned digest can never pass its build-once check (round 13) | ✅ SSCA | ✗ | ◐ artifact attestations (verify is a separate step) | ✗ | ✗ | — | — |
 | Secret and dependency scanning as release gates | ✅ security-scan and migration-safety check kinds with V19-side verdicts | ✅ STO | ✗ | ✅ (Advanced Security, paid) | ✗ | ✗ | — | — |
@@ -44,7 +44,7 @@ Running comparison, updated as V19 changes. Started 30 November 2026.
 ## Where V19 is behind, and the plan
 
 1. ~~Signature and provenance verification inside V19.~~ Done in round 13. A build-once check can require a signer workflow; V19 verifies the bundle (Fulcio chain, Rekor inclusion, exact identity, GitHub Actions issuer, digest in the signed statement) and records a failure otherwise. GitHub leaves verification as a separate step the workflow author must remember.
-2. **Signed-commit policy.** Add it as a branch-policy requirement checked through the GitHub API before dispatch, not only in a workflow.
+2. ~~Signed-commit policy.~~ Done in round 13: a branch-policy requirement checked before every dispatch.
 3. **SBOM storage and diff.** Store the SBOM with the release and show what changed between the running release and the candidate.
 4. **Generic automatic rollback.** Make rollback a V19 action for every target (redeploy the last good digest), not only inside templates.
 5. **Progressive delivery analysis.** Spinnaker, Argo Rollouts and Harness are ahead on canary analysis. V19 has the signals (Datadog, Prometheus, Sentry and others); the next step is an automatic promote-or-roll-back decision driven by them.

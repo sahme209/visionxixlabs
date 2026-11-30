@@ -498,7 +498,7 @@
     {
       "href": "/docs/governance-approvals",
       "source": "app/docs/governance-approvals/page.tsx",
-      "sourceSha256": "49b564fd2962f4dd7ed29c60ca717190a77e216903e3256f2a9a1d82e7046526",
+      "sourceSha256": "591d70a1079ec319c0cc96c76d059cbae58537e7a842c290fa6e1213c3dd6f3d",
       "fields": [
         "Decide pending Agent actions.",
         "Control → Governance lists Agent actions waiting for a decision, your workspace's roles and each environment's approval policy.",

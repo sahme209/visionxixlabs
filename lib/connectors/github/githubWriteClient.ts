@@ -811,6 +811,17 @@ export interface CommitCiStatus {
  * gate deploys/promotions on the repo's own tests actually having passed,
  * not just existing.
  */
+/** GitHub's own verification of a commit's signature (GPG, SSH or S/MIME). */
+export async function getCommitSignature(input: { owner: string; repo: string; commitSha: string; installationToken: string }): Promise<GithubWriteResult<{ verified: boolean; reason: string }>> {
+  const r = await gh<{ commit?: { verification?: { verified?: boolean; reason?: string } } }>(
+    `/repos/${encodeURIComponent(input.owner)}/${encodeURIComponent(input.repo)}/commits/${encodeURIComponent(input.commitSha)}`,
+    input.installationToken,
+  );
+  if (!r.ok) return { ok: false, error: `commit_signature_unavailable: ${r.error}` };
+  const v = r.data.commit?.verification;
+  return { ok: true, data: { verified: v?.verified === true, reason: typeof v?.reason === "string" ? v.reason.slice(0, 64) : "unknown" } };
+}
+
 export async function getCommitCiStatus(input: {
   owner: string;
   repo: string;

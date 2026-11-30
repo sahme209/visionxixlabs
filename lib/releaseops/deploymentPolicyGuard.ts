@@ -3,6 +3,7 @@ import "server-only";
 import { matchesPattern } from "./branchValidationEvaluator";
 import {
   getCommitCiStatus,
+  getCommitSignature,
   getPullRequestGovernanceEvidence,
   resolveGitReference,
   type GitReferenceKind,
@@ -31,6 +32,8 @@ interface PolicyRow {
   /// When set, the resolved commit must have a successful GitHub combined
   /// status or check-run result (the repo's own CI/tests) before deploy.
   requireTestsPassing: boolean;
+  /// When set, GitHub must have verified the resolved commit's signature.
+  requireSignedCommits?: boolean;
   priority: number;
 }
 
@@ -166,6 +169,12 @@ export async function evaluateDeploymentPolicy(
     installationToken: input.installationToken,
   });
   if (!reference.ok) return { ok: false, error: reference.error, policyId: policy.id };
+
+  if (policy.requireSignedCommits) {
+    const signature = await getCommitSignature({ owner: input.owner, repo: input.repo, commitSha: reference.data.commitSha, installationToken: input.installationToken });
+    if (!signature.ok) return { ok: false, error: "branch_policy_commit_signature_unavailable", policyId: policy.id };
+    if (!signature.data.verified) return { ok: false, error: "branch_policy_unsigned_commit", policyId: policy.id };
+  }
 
   if (policy.requireTestsPassing) {
     const ci = await getCommitCiStatus({

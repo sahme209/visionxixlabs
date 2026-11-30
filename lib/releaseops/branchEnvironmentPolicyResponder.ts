@@ -22,6 +22,7 @@ export interface BranchEnvironmentPolicyRow {
   requireChangeTicket: boolean;
   requirePromotionFromEnvironmentId: string | null;
   requireTestsPassing: boolean;
+  requireSignedCommits?: boolean;
   priority: number;
   enabled: boolean;
   createdAt: Date;
@@ -42,6 +43,7 @@ export interface BranchEnvironmentPolicyRepo {
         requireChangeTicket: boolean;
         requirePromotionFromEnvironmentId: string | null;
         requireTestsPassing: boolean;
+        requireSignedCommits: boolean;
         priority: number;
       };
     }): Promise<BranchEnvironmentPolicyRow>;
@@ -78,6 +80,7 @@ export interface CreateInput {
   requireChangeTicket: boolean;
   requirePromotionFromEnvironmentId?: string | null;
   requireTestsPassing?: boolean;
+  requireSignedCommits?: boolean;
   priority?: number;
 }
 
@@ -125,6 +128,7 @@ export async function buildBranchEnvironmentPolicyCreateResponse(
         requireChangeTicket: input.requireChangeTicket,
         requirePromotionFromEnvironmentId,
         requireTestsPassing: input.requireTestsPassing === true,
+        requireSignedCommits: input.requireSignedCommits === true,
         priority: input.priority ?? 100,
       },
     });
