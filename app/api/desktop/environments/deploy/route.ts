@@ -140,6 +140,12 @@ export async function POST(request: NextRequest): Promise<Response> {
     return NextResponse.json({ ok: false, error: "deployment_target_not_configured" }, { status: 409 });
   }
 
+  // Say the common cause plainly: without an active GitHub App installation nothing can be dispatched.
+  const installation = await prisma.gitHubInstallation.findFirst({ where: { organizationId, status: "active", revokedAt: null, suspendedAt: null }, select: { id: true } }).catch(() => null);
+  if (!installation) {
+    return NextResponse.json({ ok: false, error: "github_not_connected", message: "Connect the V19 GitHub App to this workspace before deploying." }, { status: 409 });
+  }
+
   // Emergency deployment policy bypass does not bypass Governance enrollment.
   const beforeWrite = createCurrentGithubWriteGuard(request,session,prisma,emergencyBypass?"production_bypass_dispatch":"deployment_dispatch");
   try { await beforeWrite(); }

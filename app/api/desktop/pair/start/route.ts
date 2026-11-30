@@ -1,6 +1,8 @@
 import { randomBytes } from "node:crypto";
 import { NextResponse, type NextRequest } from "next/server";
 import { prisma } from "@/lib/db";
+import { clientIp } from "@/lib/http/clientIp";
+import { PAIRING_START_LIMIT, allowAttempt } from "@/lib/security/durableRateLimit";
 import { canonicalAuthOrigin } from "@/lib/auth/canonicalAuthOrigin";
 import { asRecord, optionalString, requireString } from "@/lib/security/validation";
 
@@ -10,6 +12,10 @@ const PLATFORMS = new Set(["macos-arm", "macos-intel", "windows", "linux", "unkn
 const INTENTS = new Set(["sign_in", "sign_up"]);
 
 export async function POST(request: NextRequest) {
+  const sourceIp = clientIp(request) ?? "unknown";
+  if (!(await allowAttempt(PAIRING_START_LIMIT, sourceIp).catch(() => true))) {
+    return NextResponse.json({ error: "Too many sign-in requests from this network. Wait a few minutes and try again." }, { status: 429, headers: { "Retry-After": "120" } });
+  }
   let deviceFingerprint: string;
   let deviceLabel: string;
   let platform: string;

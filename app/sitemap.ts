@@ -37,6 +37,7 @@ const DOC_PAGES = [
   "troubleshooting",
   "trust-tools",
   "usage-billing",
+  "webhooks",
   "workspaces",
 ] as const;
 

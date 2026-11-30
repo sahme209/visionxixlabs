@@ -21,6 +21,7 @@ export type DeliveryOutcomeKind =
   | "retry_due_to_5xx"
   | "retry_due_to_network"
   | "retry_due_to_timeout"
+  | "retry_due_to_throttle"      // 408 / 429: the endpoint asked us to come back later
   | "deadletter_4xx"             // 4xx means the endpoint REJECTED us; no retry
   | "deadletter_invalid_url"     // pre-flight URL validation failure
   | "deadletter_endpoint_disabled"; // endpoint was revoked between enqueue + send
@@ -101,10 +102,17 @@ export function classifyDeliveryOutcome(input: ClassifyInput): DeliveryOutcome {
     };
   }
 
-  // Any other 3xx / 4xx (including 408, 429) — we count as deadletter
-  // since the endpoint is explicitly telling us not to deliver.
-  // 429 specifically is a deadletter because the operator should fix
-  // their rate limit, not have us silently buffer.
+  // 408 (request timeout) and 429 (too many requests) mean "not now", not "never": retry them on
+  // the normal backoff, like Stripe and GitHub do, so a brief rate limit doesn't lose events.
+  if (status === 408 || status === 429) {
+    return {
+      kind: "retry_due_to_throttle",
+      retryable: true,
+      message: `Endpoint returned ${status}; will retry later.`,
+    };
+  }
+
+  // Any other 3xx / 4xx — the endpoint is explicitly telling us not to deliver.
   return {
     kind: "deadletter_4xx",
     retryable: false,
