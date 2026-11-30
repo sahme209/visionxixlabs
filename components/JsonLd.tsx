@@ -1,5 +1,10 @@
 import { organization, SITE_URL } from "@/lib/seo";
 
+/** JSON for a <script> tag: escapes "<" so a value containing "</script>" can't end the tag. */
+function safeJsonForScript(value: unknown): string {
+  return JSON.stringify(value).replace(/</g, "\\u003c");
+}
+
 export function OrganizationJsonLd() {
   const jsonLd = {
     "@context": "https://schema.org",
@@ -16,7 +21,7 @@ export function OrganizationJsonLd() {
   return (
     <script
       type="application/ld+json"
-      dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
+      dangerouslySetInnerHTML={{ __html: safeJsonForScript(jsonLd) }}
     />
   );
 }
@@ -38,7 +43,7 @@ export function WebSiteJsonLd() {
   return (
     <script
       type="application/ld+json"
-      dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
+      dangerouslySetInnerHTML={{ __html: safeJsonForScript(jsonLd) }}
     />
   );
 }
