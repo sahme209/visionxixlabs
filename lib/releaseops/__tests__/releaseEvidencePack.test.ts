@@ -6,7 +6,9 @@ const input = (over: Partial<ReleaseEvidencePackInput> = {}): ReleaseEvidencePac
   organizationId: "org1", repositoryFullName: "acme/web", commitSha: "A".repeat(40), generatedAt: "2026-11-26T12:00:00.000Z",
   deployments: [dep({ id: "d2", environment: "prod", environmentTier: "prod", createdAt: "2026-11-26T11:00:00.000Z", pullRequestUrl: "https://github.com/acme/web/pull/7" }), dep()],
   checkResults: [{ checkKey: "smoke", checkVersion: 2, stage: "staging", status: "passed", environment: "staging", runUrl: null, reportedAt: "2026-11-26T10:06:00.000Z" }],
-  auditEvents: [], ...over,
+  auditEvents: [],
+  approvals: [{ id: "ap1", environment: "prod", requestedBy: "u1", reason: "Release 7", requiredApprovals: 2, approvals: [{ userId: "u3", at: "2026-11-26T10:40:00.000Z" }, { userId: "u2", at: "2026-11-26T10:30:00.000Z" }], status: "used", decidedNote: "CAB ok", createdAt: "2026-11-26T10:20:00.000Z", usedAt: "2026-11-26T11:00:00.000Z", usedByExecutionId: "d2" }],
+  ...over,
 });
 
 describe("release evidence pack", () => {
@@ -14,8 +16,10 @@ describe("release evidence pack", () => {
     const { pack } = buildReleaseEvidencePack(input());
     expect(pack.subject.commitSha).toBe("a".repeat(40));
     expect(pack.deployments.map((d) => d.id)).toEqual(["d1", "d2"]);
-    expect(pack.summary).toEqual({ deployments: 2, successfulDeployments: 2, environmentsReached: ["prod", "staging"], checksPassed: 1, checksFailed: 0, auditEvents: 0 });
+    expect(pack.summary).toEqual({ deployments: 2, successfulDeployments: 2, environmentsReached: ["prod", "staging"], checksPassed: 1, checksFailed: 0, auditEvents: 0, approvals: 1 });
     expect(pack.gaps).toEqual([]);
+    // Approvers are part of the evidence, in a stable order.
+    expect(pack.approvals[0].approvals.map((a) => a.userId)).toEqual(["u2", "u3"]);
   });
   it("gives the same digest for the same evidence regardless of order or export time", () => {
     const a = buildReleaseEvidencePack(input());
@@ -32,6 +36,7 @@ describe("release evidence pack", () => {
       "Some deployments have no recorded configuration fingerprint (dispatched before fingerprints were recorded).",
       "Some deployments have no confirmed final outcome yet.",
       "No production deployment records a branch policy or reviewed pull request.",
+      "Some production deployments used no recorded deploy approval (the environment may not require one, or it was an emergency bypass).",
     ]);
     expect(buildReleaseEvidencePack(input({ deployments: [] })).pack.gaps[0]).toMatch(/No deployment of this commit/);
   });

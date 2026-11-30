@@ -42,7 +42,7 @@ describe("Octopus Config-as-Code (OCL) import", () => {
     expect(plan.steps.map((s) => [s.name, s.v19, s.environments])).toEqual([
       ["Deploy web", "kubernetes", ["staging", "production"]],
       ["Approve production", "approval", ["production"]],
-      ["Notify team", "manual", []],
+      ["Notify team", "manual", ["staging", "production"]],
     ]);
     expect(plan.unsupported).toEqual(["Notify team (Octopus.Email)"]);
   });

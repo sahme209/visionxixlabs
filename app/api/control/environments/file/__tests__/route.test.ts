@@ -63,4 +63,16 @@ describe("/api/control/environments/file", () => {
     expect(res.status).toBe(422);
     expect((await res.json()).issues[0]).toMatch(/environments\.0\.tier/);
   });
+  it("refuses a file that would lift a freeze in force", async () => {
+    const now = Date.now();
+    const active = { startUtc: new Date(now - 3600_000).toISOString(), endUtc: new Date(now + 86_400_000).toISOString(), reason: "Epic upgrade weekend" };
+    m.findMany.mockResolvedValue([{ ...stored[0], tier: "prod", slug: "prod", name: "Prod", changeWindowRuleJson: { weekdays: ["Tue"], utcWindows: [{ start: "07:00", end: "11:00" }], freezes: [active] } }]);
+    const text = file([{ slug: "prod", name: "Prod", tier: "prod", displayOrder: 0, changeWindow: { weekdays: ["Tue", "Thu"], utcWindows: [{ start: "07:00", end: "11:00" }] } }]);
+    const preview = await (await post({ text })).json();
+    const res = await post({ text, apply: true, expectedDigest: preview.data.digest });
+    expect(res.status).toBe(409);
+    expect(await res.json()).toMatchObject({ error: "active_freeze_removal_refused" });
+    expect(m.updateMany).not.toHaveBeenCalled();
+  });
 });
+

@@ -28,8 +28,9 @@ export const IMPORT_GRACE_MONTHS = 6;
 export const MAX_IMPORT_BYTES = 512 * 1024;
 
 export function tierForName(name: string): V19Tier {
-  const n = name.toLowerCase();
-  if (/(^|[^a-z])(pre-?prod|preproduction)([^a-z]|$)/.test(n)) return "preprod";
+  // "ProductionEast" and "ProdEU" are production: split CamelCase words before matching.
+  const n = name.replace(/([a-z0-9])([A-Z])/g, "$1 $2").replace(/([A-Z]+)([A-Z][a-z])/g, "$1 $2").toLowerCase();
+  if (/(^|[^a-z])(pre[- ]?prod|pre[- ]?production)([^a-z]|$)/.test(n)) return "preprod";
   if (/(^|[^a-z])(prod|production|prd|live)([^a-z]|$)/.test(n)) return "prod";
   if (/stag/.test(n)) return "stage";
   if (/(^|[^a-z])uat([^a-z]|$)/.test(n)) return "uat";
@@ -64,6 +65,8 @@ class EnvBook {
     }
     return env;
   }
+  /** The live entries, so marking one marks the plan. */
+  all(): ImportEnvironment[] { return [...this.byName.values()]; }
   list(): ImportEnvironment[] {
     const seen = new Set<string>();
     return [...this.byName.values()].map((e) => {
@@ -93,7 +96,8 @@ export function planFromHarnessPipeline(text: string): ImportPlan {
   if (!pipeline) throw new Error("import_unreadable");
   const envs = new EnvBook(), steps: ImportStep[] = [], unsupported: string[] = [];
   // Harness runs `stages` in order; an entry is one stage or a `parallel` group. An Approval stage
-  // gates every deployment stage in the next entry, including all stages of a parallel group.
+  // holds the whole rest of the pipeline, so every LATER deployment stage needs that approval in
+  // V19 (each V19 environment is deployed on its own). Nothing after it clears the requirement.
   const entries: Record<string, unknown>[][] = [];
   for (const item of arr(pipeline.stages)) {
     const o = obj(item);
@@ -103,6 +107,11 @@ export function planFromHarnessPipeline(text: string): ImportPlan {
     if (group.length) entries.push(group);
   }
   let pendingApprovers = 0;
+  const approverCount = (step: Record<string, unknown>) => {
+    const min = Number(obj(obj(step.spec)?.approvers)?.minimumCount);
+    return Number.isFinite(min) && min >= 1 ? Math.floor(min) : 1;
+  };
+  if (arr(pipeline.variables).length) unsupported.push(`Pipeline variables (${arr(pipeline.variables).length}): add them as V19 environment variables; secrets go in your secret manager`);
   /** Steps in execution order, with step groups and parallel blocks flattened in place. */
   const flatten = (nodes: unknown[]): Record<string, unknown>[] => nodes.flatMap((n) => {
     const node = obj(n);
@@ -124,8 +133,7 @@ export function planFromHarnessPipeline(text: string): ImportPlan {
         for (const step of flatten(arr(obj(spec.execution)?.steps))) {
           const stepType = str(step.type) ?? "";
           const approvers = obj(obj(step.spec)?.approvers);
-          const min = Number(approvers?.minimumCount);
-          if (Number.isFinite(min) && min > count) count = min;
+          count = Math.max(count, approverCount(step));
           if (approvers?.disallowPipelineExecutor === true) unsupported.push(`${name}: the person who ran the pipeline can't approve (V19 never lets the requester approve)`);
           if (/jira|servicenow/i.test(stepType)) unsupported.push(`${str(step.name) ?? stepType} (${stepType}): connect Jira or ServiceNow change gating by hand`);
         }
@@ -134,6 +142,7 @@ export function planFromHarnessPipeline(text: string): ImportPlan {
         steps.push({ name, sourceType: type, v19: "approval", environments: [] });
         continue;
       }
+      if (stage.when) unsupported.push(`${name}: stage "when" condition (V19 runs every environment you deploy to; add the condition to your workflow)`);
       if (!/deployment/i.test(type)) { unsupported.push(`${name} (${type} stage)`); continue; }
       const envRef = str(obj(spec.environment)?.environmentRef) ?? str(obj(spec.infrastructure)?.environmentRef) ?? name;
       const env = envs.add(envRef === "<+input>" ? name : envRef);
@@ -146,7 +155,12 @@ export function planFromHarnessPipeline(text: string): ImportPlan {
       for (const step of flatten(arr(execution?.steps))) {
         const stepType = str(step.type) ?? "Unknown";
         const v19 = v19ForType(stepType === "Unknown" ? deploymentType : stepType);
-        if (v19 === "approval") env.requiresApproval = true;
+        if (v19 === "approval") {
+          env.requiresApproval = true;
+          const count = approverCount(step);
+          if (count > 2) unsupported.push(`${str(step.name) ?? stepType}: ${count} approvers required; V19 allows up to 2, so it was set to 2`);
+          if (count > 1) env.approvalsRequired = Math.max(env.approvalsRequired ?? 1, Math.min(count, 2));
+        }
         if (v19 === "manual") unsupported.push(`${str(step.name) ?? stepType} (${stepType})`);
         if (/canary|bluegreen|blue_green/i.test(stepType)) unsupported.push(`${str(step.name) ?? stepType} (${stepType}): V19 deploys with your workflow; set up the canary or blue-green steps there`);
         steps.push({ name: str(step.name) ?? stepType, sourceType: stepType, v19, environments: [env.slug] });
@@ -154,8 +168,8 @@ export function planFromHarnessPipeline(text: string): ImportPlan {
       }
       if (!mapped) steps.push({ name, sourceType: deploymentType || type, v19: v19ForType(deploymentType || type), environments: [env.slug] });
     }
-    // An approval in this entry gates the next entry; anything else clears it.
-    pendingApprovers = approvalHere;
+    // An approval holds everything after it; later approvals can only raise the count.
+    pendingApprovers = Math.max(pendingApprovers, approvalHere);
   }
   return { source: "harness", name: (str(pipeline.name) ?? str(pipeline.identifier) ?? "Harness pipeline").slice(0, 120), environments: envs.list(), steps, unsupported };
 }
@@ -176,24 +190,49 @@ export function planFromOctopusProcess(text: string): ImportPlan {
   for (const e of arr(root?.Environments)) { const o = obj(e); const id = str(o?.Id), n = str(o?.Name); if (id && n) names.set(id, n); }
   const envName = (id: string) => names.get(id) ?? id;
   const envs = new EnvBook(), steps: ImportStep[] = [], unsupported: string[] = [];
-  for (const phase of arr(obj(root?.Lifecycle)?.Phases)) {
+  const phases = arr(obj(root?.Lifecycle)?.Phases);
+  for (const phase of phases) {
     const p = obj(phase);
     for (const id of [...arr(p?.AutomaticDeploymentTargets), ...arr(p?.OptionalDeploymentTargets)]) if (str(id)) envs.add(envName(str(id)!));
+    if (Number(p?.MinimumEnvironmentsBeforePromotion) > 0) unsupported.push(`Lifecycle phase ${str(p?.Name) ?? "(unnamed)"}: minimum environments before promotion (use a V19 promotion rule)`);
   }
+  if (phases.length > 1) unsupported.push(`Lifecycle phase order (${phases.map((p) => str(obj(p)?.Name) ?? "?").join(" → ")}): set "promote from" rules in V19 branch policy`);
+  const actions: Array<{ step: Record<string, unknown>; action: Record<string, unknown> }> = [];
   for (const s of arr(process.Steps)) {
     const step = obj(s);
     if (!step) continue;
-    for (const a of arr(step.Actions)) {
-      const action = obj(a);
-      if (!action) continue;
-      const type = str(action.ActionType) ?? "Unknown";
-      const name = str(action.Name) ?? str(step.Name) ?? type;
-      const targets = arr(action.Environments).map(str).filter((x): x is string => !!x).map((id) => envs.add(envName(id)));
-      const v19 = v19ForType(type.replace(/^Octopus\./, ""));
-      if (v19 === "approval") for (const env of targets) env.requiresApproval = true;
-      if (v19 === "manual") unsupported.push(`${name} (${type})`);
-      steps.push({ name, sourceType: type, v19, environments: targets.map((e) => e.slug) });
-    }
+    for (const a of arr(step.Actions)) { const action = obj(a); if (action) actions.push({ step, action }); }
+  }
+  // Every environment this project deploys to. In Octopus a step with no environments runs in all of them.
+  for (const { action } of actions) for (const id of arr(action.Environments)) if (str(id)) envs.add(envName(str(id)!));
+  if (envs.list().length === 0) for (const name of names.values()) envs.add(name);
+  const everywhere = () => envs.all();
+  for (const { step, action } of actions) {
+    const type = str(action.ActionType) ?? "Unknown";
+    const name = str(action.Name) ?? str(step.Name) ?? type;
+    if (action.IsDisabled === true || step.IsDisabled === true) { unsupported.push(`${name}: disabled in Octopus, not imported`); continue; }
+    const listed = arr(action.Environments).map(str).filter((x): x is string => !!x);
+    const excluded = new Set(arr(action.ExcludedEnvironments).map(str).filter((x): x is string => !!x).map((id) => envName(id).toLowerCase()));
+    const targets = (listed.length ? listed.map((id) => envs.add(envName(id))) : everywhere()).filter((e) => !excluded.has(e.name.toLowerCase()));
+    if (arr(action.Channels).length) unsupported.push(`${name}: limited to channels (V19 has no channels; use branch policy)`);
+    if (arr(action.TenantTags).length) unsupported.push(`${name}: limited to tenant tags (tag V19 environments tenant:<name> instead)`);
+    const v19 = v19ForType(type.replace(/^Octopus\./, ""));
+    if (v19 === "approval") for (const env of targets) env.requiresApproval = true;
+    if (v19 === "manual") unsupported.push(`${name} (${type})`);
+    steps.push({ name, sourceType: type, v19, environments: targets.map((e) => e.slug) });
+  }
+  const channels = arr(root?.Channels);
+  if (channels.length) unsupported.push(`Channels (${channels.length}) and their version rules: use V19 branch policy per branch or tag`);
+  const tenants = arr(root?.Tenants);
+  if (tenants.length) unsupported.push(`Tenants (${tenants.length}): tag V19 environments tenant:<name> and ring:<n> for fan-out`);
+  const variables = arr(obj(root?.VariableSet)?.Variables ?? root?.Variables);
+  if (variables.length) {
+    const sensitive = variables.filter((v) => obj(v)?.IsSensitive === true || obj(v)?.Type === "Sensitive").length;
+    unsupported.push(`Variables (${variables.length}${sensitive ? `, ${sensitive} sensitive` : ""}): not imported. Add plain values as V19 variables; keep sensitive values in your secret manager`);
+  }
+  for (const key of ["ReleaseRetentionPolicy", "TentacleRetentionPolicy"]) {
+    const r = obj(root?.[key]) ?? obj(obj(root?.Lifecycle)?.[key]);
+    if (r && Number(r.QuantityToKeep) > 0) unsupported.push(`${key}: keep ${r.QuantityToKeep} ${str(r.Unit) ?? "items"} (set retention for V19 evidence exports by hand)`);
   }
   return { source: "octopus", name: (str(root?.ProjectName) ?? str(root?.Name) ?? "Octopus project").slice(0, 120), environments: envs.list(), steps, unsupported };
 }
@@ -232,13 +271,18 @@ export function planFromOctopusOcl(text: string): ImportPlan {
   const stepBlocks = oclBlocks(text, "step");
   if (stepBlocks.length === 0) throw new Error("import_unreadable");
   const envs = new EnvBook(), steps: ImportStep[] = [], unsupported: string[] = [];
+  // First pass: every environment any action names. An action with none runs in all of them.
+  for (const step of stepBlocks) for (const action of oclBlocks(step.body, "action")) for (const slug of oclList(action.body, "environments")) envs.add(slug);
   for (const step of stepBlocks) {
     const stepName = oclString(step.body, "name") ?? step.label ?? "Step";
     const actions = oclBlocks(step.body, "action");
     for (const action of actions.length ? actions : [{ label: null, body: step.body }]) {
       const type = oclString(action.body, "action_type") ?? "Unknown";
       const name = oclString(action.body, "name") ?? (actions.length > 1 ? action.label : null) ?? stepName;
-      const targets = oclList(action.body, "environments").map((slug) => envs.add(slug));
+      if (/(^|\n)\s*is_disabled\s*=\s*true/.test(action.body)) { unsupported.push(`${name}: disabled in Octopus, not imported`); continue; }
+      const listed = oclList(action.body, "environments");
+      const excluded = new Set(oclList(action.body, "excluded_environments"));
+      const targets = (listed.length ? listed.map((slug) => envs.add(slug)) : envs.all()).filter((e) => !excluded.has(e.name));
       const v19 = v19ForType(type.replace(/^Octopus\./, ""));
       if (v19 === "approval") for (const env of targets) env.requiresApproval = true;
       if (v19 === "manual") unsupported.push(`${name} (${type})`);
@@ -387,12 +431,28 @@ export function planFromJenkinsfile(text: string): ImportPlan {
 }
 
 export function planImport(source: ImportSource, text: string): ImportPlan {
-  if (source === "jenkins") return planFromJenkinsfile(text);
-  if (source === "gitlab_ci") return planFromGitlabCi(text);
-  if (source === "github_actions") return planFromGithubActionsWorkflow(text);
-  if (source === "harness") return planFromHarnessPipeline(text);
-  // Octopus: JSON from the API, or OCL from a Config-as-Code repository.
-  return typeof text === "string" && text.trimStart().startsWith("{") ? planFromOctopusProcess(text) : planFromOctopusOcl(text);
+  return requireProductionApproval(
+    source === "jenkins" ? planFromJenkinsfile(text)
+    : source === "gitlab_ci" ? planFromGitlabCi(text)
+    : source === "github_actions" ? planFromGithubActionsWorkflow(text)
+    : source === "harness" ? planFromHarnessPipeline(text)
+    // Octopus: JSON from the API, or OCL from a Config-as-Code repository.
+    : typeof text === "string" && text.trimStart().startsWith("{") ? planFromOctopusProcess(text) : planFromOctopusOcl(text));
+}
+
+/**
+ * Fail closed: an imported production environment always needs at least one approval, even when
+ * the source had none (or the importer could not see it). Said plainly so the customer can check.
+ */
+export function requireProductionApproval(plan: ImportPlan): ImportPlan {
+  const added: string[] = [];
+  const environments = plan.environments.map((e) => {
+    if (e.tier !== "prod" || e.requiresApproval) return e;
+    added.push(e.name);
+    return { ...e, requiresApproval: true };
+  });
+  if (!added.length) return plan;
+  return { ...plan, environments, unsupported: [...plan.unsupported, `${added.join(", ")}: production with no approval found in the source. V19 will require 1 approval; change it under Governance if that is wrong`] };
 }
 
 /** A plan earns the import period only if it actually deploys somewhere. */

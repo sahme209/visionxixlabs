@@ -5,6 +5,7 @@
  * environment. Values are plain configuration; anything that looks like a
  * credential is refused so secrets stay in scoped, encrypted credentials.
  */
+import { parseSecretReference } from "./secretReferences";
 import { createHash } from "node:crypto";
 
 export const WORKSPACE_SCOPE = "workspace" as const;
@@ -36,7 +37,16 @@ const SECRET_VALUE_PATTERNS: RegExp[] = [
   /\bxox[abprs]-[A-Za-z0-9-]{10,}\b/,    // Slack
   /\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\b/, // JWT
   /:\/\/[^\s/:@]+:[^\s/@]+@/,             // credentials inside a URL
+  // A password inside a connection string or key=value list: "Password=…", "Pwd=…", "secret: …".
+  /(^|[\s;,&?{"'])(password|passwd|pwd|pass|secret|client_secret|api_?key|access_?token|auth_?token|sharedaccesskey|accountkey)["']?\s*[=:]\s*(?!\s*($|[;,&}]))/i,
 ];
+
+/** True when a value looks like a credential. Shared by save-time validation and read-time withholding. */
+export function looksLikeSecretValue(value: string): boolean {
+  // A secret reference (secret://provider/path) is the safe way to point at a secret.
+  if (parseSecretReference(value)) return false;
+  return SECRET_VALUE_PATTERNS.some((pattern) => pattern.test(value));
+}
 
 export function scopeKeyFor(environmentId: string | null): VariableScope {
   return environmentId ? `env:${environmentId}` : WORKSPACE_SCOPE;
@@ -49,7 +59,7 @@ export function validateVariable(input: { key: string; value: string; scopeKey: 
   if (input.value.length > MAX_VARIABLE_VALUE) errors.push("value_too_long");
   // eslint-disable-next-line no-control-regex
   if (/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/.test(input.value)) errors.push("value_has_control_characters");
-  if (SECRET_VALUE_PATTERNS.some((pattern) => pattern.test(input.value))) errors.push("looks_like_secret_value");
+  if (looksLikeSecretValue(input.value)) errors.push("looks_like_secret_value");
   if (input.scopeKey !== WORKSPACE_SCOPE && !/^env:[A-Za-z0-9_-]{1,64}$/.test(input.scopeKey) && !/^set:[a-z0-9][a-z0-9-]{0,47}$/.test(input.scopeKey)) errors.push("scope_invalid");
   if ((input.description ?? "").length > 500) errors.push("description_too_long");
   return errors;

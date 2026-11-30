@@ -1,3 +1,4 @@
+import { activeFreezesRemoved, parseChangeWindowRule } from "@/lib/releaseops/environmentChangeWindow";
 import { randomUUID } from "node:crypto";
 import { NextResponse, type NextRequest } from "next/server";
 import { Prisma } from "@/lib/prismaClient";
@@ -59,6 +60,15 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     if (plan.refused.length) return fail("environments_file_refused", 422, { issues: plan.refused });
     if (!plan.ops.length) return fail("environments_unchanged", 409);
     if (rows.length + plan.ops.filter((o) => o.op === "create").length > MAX_ENVIRONMENTS_IN_FILE) return fail("environment_limit_reached", 409);
+    // Applying a file must not quietly lift a freeze that is in force; end it from the freeze controls.
+    const now = new Date();
+    const lifted = plan.ops.flatMap((op) => {
+      if (op.op === "create") return [];
+      const row = rows.find((r) => r.id === op.id);
+      const after = parseChangeWindowRule(op.environment.changeWindow);
+      return activeFreezesRemoved(row?.changeWindowRuleJson ?? null, after.kind === "rule" ? after.rule : null, now).map((f) => `${row?.name ?? op.environment.name}: ${f.reason}`);
+    });
+    if (lifted.length) return fail("active_freeze_removal_refused", 409, { detail: `This file removes freezes in force (${lifted.join("; ")}). Keep them in the file, or end them from the freeze controls first.` });
     if (!await workspaceUnenrolled(organizationId)) return fail("governance_configuration_mutation_unavailable", 409);
     try {
       await prisma.$transaction(async (tx) => {
