@@ -1727,6 +1727,12 @@ function DeploymentTargetPanel({ environment, environments, identity }: { enviro
                 ? "Ring tags could not be checked, so nothing was dispatched. Try again shortly."
               : result.error === "deployment_checks_unavailable"
                 ? "Deployment checks could not be read, so nothing was dispatched. Try again shortly."
+              : result.error === "github_not_connected"
+                ? "Connect the V19 GitHub App to this workspace (Settings → Integrations → GitHub) before deploying. Nothing was dispatched."
+              : result.error === "deployment_target_not_configured"
+                ? "This environment has no deployment target yet. Add one under Settings → Environments. Nothing was dispatched."
+              : result.error === "governance_execution_coverage_unavailable"
+                ? "V19 could not confirm the GitHub connection and workspace controls for this deployment, so nothing was dispatched. Check the GitHub App connection and try again."
                 : result.error);
         return;
       }

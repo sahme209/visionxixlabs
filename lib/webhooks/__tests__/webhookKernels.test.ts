@@ -122,10 +122,13 @@ describe("classifyDeliveryOutcome", () => {
     expect(r.retryable).toBe(false);
   });
 
-  it("429 specifically deadletters (operator must fix their limit)", () => {
-    const r = classifyDeliveryOutcome({ httpStatus: 429 });
-    expect(r.kind).toBe("deadletter_4xx");
-    expect(r.retryable).toBe(false);
+  it("408 and 429 retry on the normal backoff instead of losing the event", () => {
+    for (const httpStatus of [408, 429]) {
+      const r = classifyDeliveryOutcome({ httpStatus });
+      expect(r.kind).toBe("retry_due_to_throttle");
+      expect(r.retryable).toBe(true);
+    }
+    expect(classifyDeliveryOutcome({ httpStatus: 410 }).retryable).toBe(false);
   });
 
   it("network error → retry", () => {
@@ -318,6 +321,11 @@ describe("validateWebhookUrl", () => {
     expect(validateWebhookUrl("https://100.64.0.1/x").reason).toBe("private_ip_blocked");
     expect(validateWebhookUrl("https://app.localhost/x").reason).toBe("localhost_blocked");
     expect(validateWebhookUrl("https://[2606:4700::1111]/x").ok).toBe(true);
+    expect(validateWebhookUrl("https://[64:ff9b::7f00:1]/x").reason).toBe("localhost_blocked");
+    expect(validateWebhookUrl("https://[64:ff9b::a00:5]/x").reason).toBe("private_ip_blocked");
+    expect(validateWebhookUrl("https://user:pw@hooks.acme.com/x").reason).toBe("credentials_in_url");
+    expect(validateWebhookUrl("https://hooks.acme.com:22/x").reason).toBe("port_not_allowed");
+    expect(validateWebhookUrl("https://hooks.acme.com:8443/x").ok).toBe(true);
   });
 });
 

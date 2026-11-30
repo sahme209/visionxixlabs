@@ -78,7 +78,9 @@ export type UrlValidationFailure =
   | "wrong_protocol"
   | "private_ip_blocked"
   | "localhost_blocked"
-  | "url_unparseable";
+  | "url_unparseable"
+  | "credentials_in_url"
+  | "port_not_allowed";
 
 export interface UrlValidationResult {
   ok: boolean;
@@ -111,6 +113,12 @@ export function validateWebhookUrl(
   if (u.protocol !== "https:" && !(options.allowHttp && u.protocol === "http:")) {
     return { ok: false, reason: "wrong_protocol" };
   }
+
+  // Credentials in the URL would be stored and logged with it; send a header-based secret instead.
+  if (u.username || u.password) return { ok: false, reason: "credentials_in_url" };
+  // Standard HTTPS, or an unprivileged port. Blocks ports like 22 or 25 on someone else's host.
+  const port = u.port === "" ? (u.protocol === "https:" ? 443 : 80) : Number(u.port);
+  if (!(port === 443 || port === 80 || port >= 1024)) return { ok: false, reason: "port_not_allowed" };
 
   if (!options.allowPrivate) {
     const host = webhookHostname(u);

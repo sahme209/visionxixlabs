@@ -6,8 +6,11 @@ import { isIP } from "node:net";
  */
 export function mappedIpv4(ip: string): string | null {
   const x = ip.toLowerCase();
-  if (!x.startsWith("::ffff:")) return null;
-  const rest = x.slice(7);
+  // IPv4-mapped (::ffff:a.b.c.d) and NAT64 well-known prefix (64:ff9b::a.b.c.d) both carry an
+  // IPv4 address a gateway may connect to.
+  const prefix = x.startsWith("::ffff:") ? "::ffff:" : x.startsWith("64:ff9b::") ? "64:ff9b::" : null;
+  if (!prefix) return null;
+  const rest = x.slice(prefix.length);
   if (isIP(rest) === 4) return rest;
   const m = /^([0-9a-f]{1,4}):([0-9a-f]{1,4})$/.exec(rest);
   if (!m) return null;
@@ -27,7 +30,8 @@ export function isNonPublicAddress(ip: string): boolean {
     if (x === "::1" || x === "::") return true;
     const mapped = mappedIpv4(x);
     if (mapped) return isNonPublicAddress(mapped);
-    if (x.startsWith("::ffff:")) return true;
+    if (x.startsWith("::ffff:") || x.startsWith("64:ff9b:")) return true;
+    if (x.startsWith("2002:")) return true; // 6to4 embeds an IPv4 address; never a webhook target
     return /^f[cd]/.test(x) || /^fe[89ab]/.test(x) || x.startsWith("ff");
   }
   return true;

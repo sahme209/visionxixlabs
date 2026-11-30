@@ -1,7 +1,7 @@
 {
   "format": "axiom.public-guide-headings/1",
   "scope": "Literal summaries and headings only; no body, private knowledge or answers",
-  "navigationSha256": "9f6036055c25ad8108788635ca6bc1738ac181c18d1ebe2260299c3e3086cfef",
+  "navigationSha256": "13dce5f19d81b2955fe8b23b8cdc0e448fe84c198492c6b08440ae279ee953b4",
   "guides": [
     {
       "href": "/docs",
@@ -373,6 +373,20 @@
         "Separation of duties",
         "Revoke a key",
         "Use a key in CI"
+      ]
+    },
+    {
+      "href": "/docs/webhooks",
+      "source": "app/docs/webhooks/page.tsx",
+      "sourceSha256": "3b130bd4f270912d691a7688e0ea4afa8db15c8121166cc5ab49432c6226a9f1",
+      "fields": [
+        "Receive signed events.",
+        "Owners and admins add endpoints on Control → Webhooks. V19 posts a JSON event for each subscribed kind, signs it with the endpoint's secret, and retries failures.",
+        "Events",
+        "Verify every delivery",
+        "The secret is shown once",
+        "Retries",
+        "Which addresses are accepted"
       ]
     },
     {

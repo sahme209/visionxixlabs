@@ -86,6 +86,7 @@ export const DOC_SECTIONS: DocSection[] = [
       { href: "/docs/offline-ai", label: "Offline AI", icon: BookOpenIcon },
       { href: "/docs/trust-tools", label: "Trust tools", icon: BookOpenIcon },
       { href: "/docs/api-keys", label: "API keys", icon: BookOpenIcon },
+      { href: "/docs/webhooks", label: "Webhooks", icon: BookOpenIcon },
       { href: "/docs/batch-providers", label: "Batch providers", icon: BookOpenIcon },
       { href: "/docs/ask-v19", label: "Ask V19", icon: BookOpenIcon },
       { href: "/docs/plugins", label: "Apps and skills", icon: PuzzlePieceIcon },
