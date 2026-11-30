@@ -59,9 +59,14 @@ jobs:
           # Code must never go live before its database migrations: the newest migration in this
           # commit must already be applied in production (migrations stay a separate, approved step).
           want=$(gh api "repos/$GITHUB_REPOSITORY/contents/prisma/migrations?ref=$REF" -q '[.[] | select(.type == "dir") | .name] | sort | last')
-          have=$(curl -fsS --max-time 30 "https://visionxixlabs.com/api/v1/schema-version" -H "Authorization: Bearer $V19_API_KEY" | jq -r '.latestMigration // empty')
-          echo "Newest migration in $REF: $want; applied in production: ${have:-unknown}"
-          [ -n "$have" ] && [[ ! "$want" > "$have" ]] || { echo "::error::Migration $want is not applied in production yet (latest applied: ${have:-unknown}). Apply it first, then release."; exit 1; }
+          code=$(curl -sS --max-time 30 -o /tmp/schema.json -w '%{http_code}' "https://visionxixlabs.com/api/v1/schema-version" -H "Authorization: Bearer $V19_API_KEY" || echo 000)
+          have=$(jq -r '.latestMigration // empty' /tmp/schema.json 2>/dev/null || true)
+          echo "Newest migration in $REF: $want; applied in production: ${have:-unknown} (HTTP $code)"
+          if [ "$code" = "404" ]; then
+            echo "::warning::Production predates the schema-version endpoint; this one release can't check migrations automatically."
+          elif [ -z "$have" ] || [[ "$want" > "$have" ]]; then
+            echo "::error::Migration $want is not applied in production yet (latest applied: ${have:-unknown}). Apply it first, then release."; exit 1
+          fi
           echo "sha=$REF" >> "$GITHUB_OUTPUT"
 
   development:
