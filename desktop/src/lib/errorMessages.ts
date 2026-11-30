@@ -19,6 +19,8 @@ const MESSAGES: Record<string, string> = {
   governance_enrolled_privilege_increase: "Governance is active for this workspace, so role increases wait for a reviewed admission.",
   branch_policy_unsigned_commit: "This branch policy needs a signed commit, and GitHub hasn't verified this commit's signature. Sign the commit (GPG or SSH) and add the key to GitHub, then deploy again.",
   branch_policy_commit_signature_unavailable: "GitHub couldn't confirm the commit's signature. Try again shortly.",
+  artifact_signature_required: "This workspace requires signed builds, and no verified signature was reported for this build. Report the build with its Sigstore attestation, then deploy again.",
+  self_approval_team_recently_changed: "You created this key, and the team changed in the last 24 hours, so another owner or admin must decide. Try again after 24 hours without team changes, or ask another admin.",
   artifact_digest_conflict: "CI reported more than one image digest for this commit. Build once and report one digest, then deploy again.",
   artifact_digest_unavailable: "Build results couldn't be read. Try again shortly.",
   service_targets_unavailable: "Service targets couldn't be read, so nothing was deployed. Try again shortly.",

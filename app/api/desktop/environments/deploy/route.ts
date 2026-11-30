@@ -182,7 +182,7 @@ export async function POST(request: NextRequest): Promise<Response> {
     if (!reference.ok) return NextResponse.json({ ok: false, error: reference.error }, { status: 409 });
     digestCommit = reference.data.commitSha;
     const digest = await buildOnceDigestFor(organizationId, digestCommit);
-    if (!digest.ok) return NextResponse.json({ ok: false, error: digest.error, commitSha: digestCommit }, { status: digest.error === "artifact_digest_unavailable" ? 503 : 409 });
+    if (!digest.ok) return digest.error === "artifact_digest_unavailable" ? NextResponse.json({ ok: false, error: digest.error, commitSha: digestCommit }, { status: 503 }) : gateRefusal(organizationId, environmentId, repositoryFullName, { error: digest.error, commitSha: digestCommit }, 409, String(session.userId));
     artifactDigest = digest.digest;
     if (!pinnedImage(imageTarget.imageRepository, artifactDigest)) return NextResponse.json({ ok: false, error: "artifact_digest_required", commitSha: digestCommit }, { status: 409 });
     const workflow = await verifyImageWorkflowAtCommit({ owner: repo.owner, repo: repo.repo, commitSha: digestCommit, installationToken: tokenResult.token });
@@ -218,8 +218,9 @@ export async function POST(request: NextRequest): Promise<Response> {
         ...(environment.tier === "prod" ? { requiredControlSet: "production" as const } : {}),
         installationToken: tokenResult.token,
       });
+  // Policy refusals (signed commits, PRs, tests, promotion) are audited and announced like other gates.
   if (!policy.ok) {
-    return NextResponse.json({ ok: false, error: policy.error, policyId: policy.policyId ?? null }, { status: 409 });
+    return gateRefusal(organizationId, environmentId, repositoryFullName, { error: policy.error, policyId: policy.policyId ?? null }, 409, String(session.userId));
   }
   // The branch can't have moved between finding the digest and checking policy.
   if (digestCommit && policy.sourceCommitSha !== digestCommit) return NextResponse.json({ ok: false, error: "source_ref_moved" }, { status: 409 });

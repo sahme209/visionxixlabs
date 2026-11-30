@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const db = vi.hoisted(() => ({ create: vi.fn(), findFirst: vi.fn(), findMany: vi.fn(), updateMany: vi.fn(), keyFind: vi.fn(), audit: vi.fn(), envs: vi.fn(async () => [] as unknown[]), admins: vi.fn(async () => 2), autopilot: vi.fn(async () => null as unknown) }));
-vi.mock("@/lib/db", () => ({ prisma: { agentGatewayRequest: { create: db.create, findFirst: db.findFirst, findMany: db.findMany, updateMany: db.updateMany }, apiKey: { findFirst: db.keyFind }, orgMembership: { count: db.admins }, environment: { findMany: db.envs }, workspaceReleaseAutopilot: { findUnique: db.autopilot } } }));
+const db = vi.hoisted(() => ({ create: vi.fn(), findFirst: vi.fn(), findMany: vi.fn(), updateMany: vi.fn(), keyFind: vi.fn(), audit: vi.fn(), envs: vi.fn(async () => [] as unknown[]), admins: vi.fn(async () => 2), changed: vi.fn(async () => 0), removed: vi.fn(async () => 0), autopilot: vi.fn(async () => null as unknown) }));
+vi.mock("@/lib/db", () => ({ prisma: { agentGatewayRequest: { create: db.create, findFirst: db.findFirst, findMany: db.findMany, updateMany: db.updateMany }, apiKey: { findFirst: db.keyFind }, orgMembership: { count: (args: { where: { updatedAt?: unknown } }) => (args.where.updatedAt ? db.changed() : db.admins()) }, secureAuditRecord: { count: db.removed }, environment: { findMany: db.envs }, workspaceReleaseAutopilot: { findUnique: db.autopilot } } }));
 vi.mock("@/lib/releaseops/auditEventResponder", () => ({ appendAuditEvent: db.audit }));
 const hooks = vi.hoisted(() => ({ dispatch: vi.fn() }));
 vi.mock("@/lib/webhooks/dispatchWebhookEvent", () => ({ dispatchWebhookEvent: hooks.dispatch }));
@@ -91,6 +91,15 @@ describe("agent gateway service", () => {
     expect(r).toMatchObject({ ok: true });
     expect(db.updateMany).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ decisionNote: expect.stringMatching(/^\[Decided by the key's creator, the workspace's only owner or admin\] ship it$/) }) }));
     expect(db.audit).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ summary: expect.stringContaining("only owner or admin") }));
+  });
+
+  it("refuses the sole-admin exception right after the team changed (demote, then self-approve)", async () => {
+    db.findFirst.mockResolvedValue(row()); db.keyFind.mockResolvedValue({ createdBy: "owner@acme.com" });
+    db.admins.mockResolvedValueOnce(1); db.changed.mockResolvedValueOnce(1);
+    expect(await decideGatewayRequest({ organizationId: "org", userId: "u", userEmail: "owner@acme.com", id: "r1", decision: "approve" }, NOW)).toMatchObject({ ok: false, error: "self_approval_team_recently_changed" });
+    db.admins.mockResolvedValueOnce(1); db.removed.mockResolvedValueOnce(1);
+    expect(await decideGatewayRequest({ organizationId: "org", userId: "u", userEmail: "owner@acme.com", id: "r1", decision: "approve" }, NOW)).toMatchObject({ ok: false, error: "self_approval_team_recently_changed" });
+    expect(db.audit).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ kind: "agent_gateway.self_approval_refused" }));
   });
 
   it("lets another admin approve a pending, unexpired request bound to its digest", async () => {

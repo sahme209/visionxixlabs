@@ -48,6 +48,7 @@ vi.mock("@/lib/db", () => ({
     deploymentIncident: { findMany: async () => [] },
     serviceDeploymentTarget: { findUnique: mocks.serviceTarget },
     deploymentCheckResult: { findMany: mocks.digestResult },
+    deploymentCheck: { findMany: async () => [] },
     deploymentExecution: { updateMany: mocks.updateExecution },
   },
 }));

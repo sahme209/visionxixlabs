@@ -168,6 +168,9 @@ export async function recordGatewayOutcome(caller: GatewayCaller, id: string, ra
   return { ok: true as const, request: publicRequest(fresh!) };
 }
 
+/** How long a workspace must have had no membership changes before its only admin may decide their own key's requests. */
+const SOLE_ADMIN_QUIET_MS = 24 * 60 * 60 * 1000;
+
 /** Human decision by a workspace admin. Separation of duties: the person who minted the agent's key cannot approve its requests. */
 export async function decideGatewayRequest(input: { organizationId: string; userId: string; userEmail: string | null; id: string; decision: unknown; note?: unknown }, now = new Date()) {
   if (input.decision !== "approve" && input.decision !== "reject") return { ok: false as const, error: "invalid_decision", status: 400 };
@@ -182,8 +185,18 @@ export async function decideGatewayRequest(input: { organizationId: string; user
   // A workspace with a single owner/admin has no one else, so the sole admin may decide; that is recorded.
   let soleAdminSelfDecision = false;
   if (key && key.createdBy.trim().toLowerCase() === input.userEmail.trim().toLowerCase()) {
-    const admins = await prisma.orgMembership.count({ where: { organizationId: input.organizationId, role: { in: ["owner", "admin"] }, acceptedAt: { not: null } } }).catch(() => -1);
-    if (admins !== 1) return { ok: false as const, error: "self_approval_forbidden", status: 403 };
+    // The sole-admin exception can't be manufactured: no membership may have changed (role change,
+    // join, removal) in the 24 hours before the decision or since the request was made.
+    const since = new Date(Math.min(now.getTime() - SOLE_ADMIN_QUIET_MS, row.createdAt.getTime()));
+    const [admins, changed, removed] = await Promise.all([
+      prisma.orgMembership.count({ where: { organizationId: input.organizationId, role: { in: ["owner", "admin"] }, acceptedAt: { not: null } } }),
+      prisma.orgMembership.count({ where: { organizationId: input.organizationId, updatedAt: { gte: since } } }),
+      prisma.secureAuditRecord.count({ where: { organizationId: input.organizationId, action: "members.remove", occurredAt: { gte: since } } }),
+    ]).catch(() => [-1, -1, -1]);
+    if (admins !== 1 || changed !== 0 || removed !== 0) {
+      await audit(input.organizationId, "agent_gateway.self_approval_refused", row.id, `refused a decision by the creator of the agent's key on ${row.agentName} ${row.actionKind}${admins === 1 ? " because the team changed in the last 24 hours" : ""}`, input.userId);
+      return { ok: false as const, error: admins === 1 ? "self_approval_team_recently_changed" : "self_approval_forbidden", status: 403 };
+    }
     soleAdminSelfDecision = true;
   }
   const status = input.decision === "approve" ? "approved" : "rejected";

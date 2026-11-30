@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 vi.mock("server-only", () => ({}));
-const db = vi.hoisted(() => ({ result: vi.fn(), execution: vi.fn() }));
-vi.mock("@/lib/db", () => ({ prisma: { deploymentCheckResult: { findFirst: db.result }, deploymentExecution: { findFirst: db.execution } } }));
+const db = vi.hoisted(() => ({ result: vi.fn(), execution: vi.fn(), checks: vi.fn(async () => [] as unknown[]) }));
+vi.mock("@/lib/db", () => ({ prisma: { deploymentCheckResult: { findMany: async (a: unknown) => { const r = await db.result(a); return r ? [r] : []; } }, deploymentExecution: { findFirst: db.execution }, deploymentCheck: { findMany: db.checks } } }));
 import { readSbomChange } from "../sbomDiffStore";
 
 const input = { organizationId: "o", environmentId: "e", repositoryFullName: "acme/web", candidateDigest: "sha256:new" };
@@ -18,5 +18,12 @@ describe("readSbomChange", () => {
     expect(await readSbomChange(input)).toEqual({ status: "not_reported" });
     db.result.mockRejectedValue(new Error("db down"));
     expect(await readSbomChange(input)).toEqual({ status: "unavailable" });
+  });
+  it("uses only signature-verified bills of materials when signing is required", async () => {
+    db.checks.mockResolvedValue([{ spec: { signerWorkflow: "https://github.com/a/b/.github/workflows/r.yml@refs/heads/main" } }]);
+    db.result.mockResolvedValue({ detail: { sbom: [{ name: "openssl", version: "1.0.1f", ecosystem: null }] } });
+    db.execution.mockResolvedValue({ artifactDigest: "sha256:old" });
+    expect(await readSbomChange(input)).toEqual({ status: "not_reported" });
+    db.checks.mockResolvedValue([]);
   });
 });

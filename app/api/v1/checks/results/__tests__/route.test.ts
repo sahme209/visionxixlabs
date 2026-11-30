@@ -68,7 +68,7 @@ describe("POST /api/v1/checks/results", () => {
     m.previous.mockResolvedValue({ artifactDigest: a });
     expect(await (await call({ ...report, environmentSlug: "production", artifactDigest: b, idempotencyKey: "123-1-web-image-prod" })).json()).toMatchObject({ recordedStatus: "failed", statusReason: "digest_changed" });
     // One reference per release across every digest check: a second check key can't introduce other bytes.
-    expect(m.previous.mock.calls.at(-1)?.[0].where).toEqual({ organizationId: "org1", releaseRef: sha.toLowerCase(), artifactDigest: { not: null } });
+    expect(m.previous.mock.calls.at(-1)?.[0].where).toEqual({ organizationId: "org1", releaseRef: sha.toLowerCase(), status: "passed", artifactDigest: { not: null } });
     expect((await call({ ...report, releaseRef: "main", idempotencyKey: "123-1-web-image-main" })).status).toBe(422);
   });
   it("build-once artifact with a required signer: V19 verifies the Sigstore attestation itself", async () => {
@@ -76,14 +76,20 @@ describe("POST /api/v1/checks/results", () => {
     const bundle = JSON.parse(readFileSync(new URL("../../../../../../lib/releaseops/ecsReleaseV2/__tests__/fixtures/reusable-workflow-attestation.sigstore.json", import.meta.url), "utf8"));
     const signerWorkflow = "https://github.com/github/artifact-attestations-workflows/.github/workflows/attest.yml@09b495c3f12c7881b3cc17209a327792065c1a1d";
     const digest = "sha256:49a3aa6075e0f49f82843e74b5baa614ad2a588e6675612bf108a0a008c5ac25";
-    m.findFirst.mockResolvedValue({ version: 1, stage: "validate", kind: "artifact_digest", spec: { image: "ghcr.io/acme/web", signerWorkflow } });
+    // The fixture was built by a shared workflow for malancas/attest-demo at commit 95baf27….
+    m.findFirst.mockResolvedValue({ version: 1, stage: "validate", kind: "artifact_digest", spec: { image: "ghcr.io/acme/web", signerWorkflow, sourceRepository: "https://github.com/malancas/attest-demo" } });
     m.previous.mockResolvedValue(null);
-    const report = { ...body, checkKey: "web-image", checkVersion: 1, stage: "validate", releaseRef: "a".repeat(40), artifactDigest: digest };
+    const report = { ...body, checkKey: "web-image", checkVersion: 1, stage: "validate", releaseRef: "95baf27389e83e6a5c48f42e190d48d7abcea19e", artifactDigest: digest };
     expect(await (await call({ ...report, idempotencyKey: "sig-missing-1" })).json()).toMatchObject({ recordedStatus: "failed", statusReason: "signature_missing" });
     expect(await (await call({ ...report, attestationBundle: bundle, idempotencyKey: "sig-good-1" })).json()).toMatchObject({ recordedStatus: "passed", statusReason: null });
     expect(await (await call({ ...report, artifactDigest: `sha256:${"0".repeat(64)}`, attestationBundle: bundle, idempotencyKey: "sig-other-1" })).json()).toMatchObject({ recordedStatus: "failed", statusReason: "signature_subject_mismatch" });
     // An unverified digest is not stored, so it can't become the release's reference digest.
     expect(m.create.mock.calls[0][0].data).toMatchObject({ status: "failed", artifactDigest: null });
+    // A genuine bundle replayed for another commit is refused.
+    expect(await (await call({ ...report, releaseRef: "a".repeat(40), attestationBundle: bundle, idempotencyKey: "sig-replay-1" })).json()).toMatchObject({ recordedStatus: "failed", statusReason: "signature_invalid" });
+    // A failed report with a digest doesn't keep the digest (no reference poisoning).
+    await call({ ...report, status: "failed", idempotencyKey: "sig-failed-1" });
+    expect(m.create.mock.calls.at(-1)![0].data).toMatchObject({ status: "failed", artifactDigest: null });
     // The bundle itself is never stored.
     expect(JSON.stringify(m.create.mock.calls.map((c) => c[0]))).not.toContain("dsseEnvelope");
   });

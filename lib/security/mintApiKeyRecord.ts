@@ -82,7 +82,7 @@ export async function mintApiKeyRecord(input: MintInput): Promise<MintResult> {
         env,
         scopes,
         createdBy: input.createdBy,
-        expiresAt: input.expiresAt ?? null,
+        expiresAt: input.expiresAt ? input.expiresAt.toISOString() : null,
         allowedCidrs: [...(input.allowedCidrs ?? [])],
       },
     });
@@ -101,7 +101,7 @@ export async function mintApiKeyRecord(input: MintInput): Promise<MintResult> {
         env,
         scopes,
         createdBy: input.createdBy,
-        expiresAt: input.expiresAt ?? null,
+        expiresAt: input.expiresAt ? input.expiresAt.toISOString() : null,
       },
       correlationId: input.correlationId,
     });
