@@ -1,3 +1,4 @@
+import { cockpitOrigin } from "../lib/cockpitOrigin";
 import { ReleaseClosureReceipt } from "../components/ReleaseClosureReceipt";
 import {changeDraftSourceSchema} from "../../../lib/tauri/ticketDirectoryContract";
 import { z } from "zod";
@@ -1458,7 +1459,8 @@ function RecordedWorkflowLogSummary({workflow}: {workflow: RecordedWorkflowEvide
   </section>;
 }
 
-const governanceUrl = "https://visionxixlabs.com/control/governance";
+/** The governance page on the V19 server this app is connected to. */
+const governanceUrl = () => `${cockpitOrigin()}/control/governance`;
 
 function OpenGovernance() {
   const [openFailed, setOpenFailed] = useState(false);
@@ -1466,7 +1468,7 @@ function OpenGovernance() {
   async function openInBrowser() {
     setOpenFailed(false);
     try {
-      await open(governanceUrl);
+      await open(governanceUrl());
     } catch {
       setOpenFailed(true);
     }
@@ -1477,7 +1479,7 @@ function OpenGovernance() {
       Open Agent Approval Center in browser
     </button>
     {openFailed && <p className="mt-2" role="alert">
-      Could not open the browser. Try again or open {governanceUrl}.
+      Could not open the browser. Try again or open {governanceUrl()}.
     </p>}
   </>;
 }

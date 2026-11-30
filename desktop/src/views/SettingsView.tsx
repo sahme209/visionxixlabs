@@ -1,3 +1,5 @@
+import { cockpitOrigin } from "../lib/cockpitOrigin";
+import { humanError } from "../lib/errorMessages";
 import { useDesktopUsage, type DesktopUsageRead } from "../lib/useDesktopUsage";
 import { DESKTOP_PRODUCT_NAME } from "../lib/desktopMetadata";
 import {GovernanceWorkspacePreview} from './GovernanceWorkspacePreview';
@@ -202,7 +204,7 @@ export function SettingsView({ identity, initialSection, onClose, onOpenReposito
   async function openAuditLog() {
     setAuditLogOpenFailed(false);
     try {
-      await open(`${WEB_BASE}/control/audit-security`);
+      await open(`${cockpitOrigin()}/control/audit-security`);
     } catch {
       if (settingsMounted.current) setAuditLogOpenFailed(true);
     }
@@ -506,7 +508,7 @@ async function openWorkspaceMemberCockpit(organizationId: string, expectedUserId
   }, now);
   if (!hint || !owns()) return false;
   // The browser rechecks authentication and the exact workspace and membership.
-  await open(`${WEB_BASE}${browserNavigationIntentPath(hint)}`);
+  await open(`${cockpitOrigin()}${browserNavigationIntentPath(hint)}`);
   return true;
 }
 
@@ -698,7 +700,7 @@ function PlanSection({ identity, read }: { identity: VerifiedDesktopIdentity; re
     setOpening(true); setError(null);
     try {
       const result = await desktopClient.desktopBillingPortal();
-      if (!result.ok) throw new Error(result.error);
+      if (!result.ok) throw new Error(humanError(result.error, "The billing portal could not be opened."));
       const destination = new URL(result.data.url);
       if (destination.protocol !== "https:" || !(destination.hostname === "stripe.com" || destination.hostname.endsWith(".stripe.com"))) throw new Error("The billing service returned an unexpected destination.");
       await open(destination.toString());
@@ -734,13 +736,13 @@ function PlanSection({ identity, read }: { identity: VerifiedDesktopIdentity; re
         <p className="text-sm text-zinc-200">{snapshot.plan.available?`${snapshot.plan.label} workspace plan`:"Billing verification unavailable"}</p>
         <p className="mt-1 text-xs leading-5 text-zinc-500">Billing records and verified credits are shared with the cockpit. A balance is not permission to run an Agent or bypass approvals.</p>
         <div className="mt-4 flex flex-wrap items-center gap-3">
-          <button data-help-id="settings.workspace.billing-cockpit-current" type="button" onClick={()=>void open(`${WEB_BASE}/control/usage-billing`).catch(()=>setError("The billing cockpit could not be opened."))} className="text-xs text-zinc-200 underline">View billing in cockpit</button>
+          <button data-help-id="settings.workspace.billing-cockpit-current" type="button" onClick={()=>void open(`${cockpitOrigin()}/control/usage-billing`).catch(()=>setError("The billing cockpit could not be opened."))} className="text-xs text-zinc-200 underline">View billing in cockpit</button>
           {snapshot.plan.available&&snapshot.plan.hasCustomer&&snapshot.canManageBilling&&(identity.role==="owner"||identity.role==="admin")&&<button data-help-id="settings.workspace.billing-portal-current" type="button" disabled={opening} onClick={()=>void openBillingPortal()} className="rounded-lg bg-white px-4 py-2 text-xs font-semibold text-black disabled:opacity-50">{opening?"Opening…":"Open billing"}</button>}
         </div>
         {error&&<p role="alert" className="mt-3 text-xs text-red-300">{error}</p>}
       </> : !legacy ? <div>
         <p className="text-sm text-zinc-200">{usageError?"Billing verification unavailable":"Verifying current plan and usage…"}</p>
-        <button data-help-id="settings.workspace.billing-cockpit-legacy" type="button" onClick={()=>void open(`${WEB_BASE}/control/usage-billing`).catch(()=>setError("The billing cockpit could not be opened."))} className="mt-3 text-xs text-zinc-200 underline">View billing in cockpit</button>
+        <button data-help-id="settings.workspace.billing-cockpit-legacy" type="button" onClick={()=>void open(`${cockpitOrigin()}/control/usage-billing`).catch(()=>setError("The billing cockpit could not be opened."))} className="mt-3 text-xs text-zinc-200 underline">View billing in cockpit</button>
         {error&&<p role="alert" className="mt-3 text-xs text-red-300">{error}</p>}
       </div> : isNoPlan ? (
         <div>
@@ -903,7 +905,8 @@ function PermissionsSection({ identity }: { identity: VerifiedDesktopIdentity })
       const result = await desktopClient.updateWorkspaceMemberRole(userId, role);
       if (activeScope.current !== scope || desktopClient.config !== context || desktopClient.getContextRevision() !== revision) return;
       setSaving(null);
-      if (!result.ok) { setRead({ scope, data: null, error: result.error }); return; }
+      // Keep the member list visible; show why the change was refused next to it.
+      if (!result.ok) { setRead((prev) => ({ scope, data: prev?.scope === scope ? prev.data : null, error: humanError(result.error, "Workspace role could not be updated. Refresh before trying again.") })); return; }
       load();
     } catch {
       if (activeScope.current === scope && desktopClient.config === context && desktopClient.getContextRevision() === revision) {
@@ -1173,7 +1176,7 @@ function CloneRepositoryPanel() {
     <Group label="Clone a repository locally">
       <div className="px-4 py-3.5 space-y-3">
         <LabeledInput label="Repository" placeholder="owner/repo" value={repositoryFullName} onChange={setRepositoryFullName} />
-        <LabeledInput label="Destination folder" placeholder="~/AxiomAgent/repos" value={destination} onChange={setDestination} />
+        <LabeledInput label="Destination folder" placeholder="~/V19/repos" value={destination} onChange={setDestination} />
         <div className="flex items-center gap-3">
           <button data-help-id="settings.workspace.repository-clone"
             type="button"
@@ -1731,6 +1734,22 @@ function DeploymentTargetPanel({ environment, environments, identity }: { enviro
                 ? "Connect the V19 GitHub App to this workspace (Settings → Integrations → GitHub) before deploying. Nothing was dispatched."
               : result.error === "deployment_target_not_configured"
                 ? "This environment has no deployment target yet. Add one under Settings → Environments. Nothing was dispatched."
+              : result.error === "production_bypass_forbidden"
+                ? "Only owners and admins can use the emergency production bypass. Nothing was dispatched."
+              : result.error === "production_bypass_reason_required"
+                ? "Enter a reason of at least 10 characters for the emergency bypass. Nothing was dispatched."
+              : result.error === "production_bypass_only"
+                ? "The emergency bypass is only for production environments. Nothing was dispatched."
+              : result.error === "production_bypass_audit_unavailable"
+                ? "The emergency bypass could not be recorded in the audit log, so nothing was dispatched. Try again shortly."
+              : result.error === "environment_not_found"
+                ? "This environment no longer exists. Refresh Settings → Environments. Nothing was dispatched."
+              : result.error === "dispatch_failed"
+                ? "GitHub didn't accept the deployment workflow run. Check the workflow file and the GitHub App's access to the repository, then try again."
+              : result.error === "branch_policy_promotion_artifact_unverified"
+                ? "This branch must be promoted from an earlier environment, and the build from that environment couldn't be verified. Deploy it there first. Nothing was dispatched."
+              : result.error === "invalid_payload" || result.error === "idempotency_key_required"
+                ? "The deployment request was incomplete. Update V19 to the latest version and try again. Nothing was dispatched."
               : result.error === "governance_execution_coverage_unavailable"
                 ? "V19 could not confirm the GitHub connection and workspace controls for this deployment, so nothing was dispatched. Check the GitHub App connection and try again."
                 : result.error);
@@ -1933,7 +1952,7 @@ function IdentitySection() {
 
   return (
     <div>
-      <SectionHeading title="Identity" detail="Company sign-in through your identity provider (OIDC) and SCIM provisioning. A connection signs no one in until its client is set, every domain is verified, a test sign-in passes and you activate it." />
+      <SectionHeading title="Identity" detail="Company sign-in through your identity provider (OIDC or SAML) and SCIM provisioning. A connection signs no one in until its client is set, every domain is verified, a test sign-in passes and you activate it." />
       {loadError && <p role="alert" className="mb-4 text-[12px] text-rose-300">{loadError}</p>}
       <Group label="Configured identity providers">
         {providers === null && loadError === null && <ActionRow title="Loading…" detail="Checking configured providers." action={null} />}
@@ -1965,7 +1984,7 @@ function OidcSetupPanel({ provider, onChanged }: { provider: IdentityProviderLis
     setBusy(step); setMessage(null);
     try {
       const r = await fn();
-      setMessage(r.ok ? done : (r.error ?? "That step did not complete."));
+      setMessage(r.ok ? done : humanError(r.error, "That step did not complete."));
       if (r.ok) onChanged();
     } finally { setBusy(null); }
   }
@@ -1978,11 +1997,11 @@ function OidcSetupPanel({ provider, onChanged }: { provider: IdentityProviderLis
         {provider.protocol === "saml" ? (
           <div className="space-y-1">
             <p className="text-zinc-200">1. Add V19 to your identity provider</p>
-            <p>Service provider metadata: <code className="select-all break-all text-zinc-200">{`${desktopClient.serverOrigin()}/api/sso/saml/${provider.id}/metadata`}</code></p>
-            <p>Entity ID is the same URL. Reply (ACS) URL: <code className="select-all text-zinc-200">{`${desktopClient.serverOrigin()}/api/sso/saml/acs`}</code>. Send the email as the NameID and sign the assertion.</p>
+            <p>Service provider metadata: <code className="select-all break-all text-zinc-200">{`${cockpitOrigin()}/api/sso/saml/${provider.id}/metadata`}</code></p>
+            <p>Entity ID is the same URL. Reply (ACS) URL: <code className="select-all text-zinc-200">{`${cockpitOrigin()}/api/sso/saml/acs`}</code>. Send the email as the NameID and sign the assertion.</p>
           </div>
         ) : <>
-        <p>Register this redirect URI with your identity provider: <code className="select-all text-zinc-200">{`${desktopClient.serverOrigin()}/api/sso/oidc/callback`}</code></p>
+        <p>Register this redirect URI with your identity provider: <code className="select-all text-zinc-200">{`${cockpitOrigin()}/api/sso/oidc/callback`}</code></p>
         <div className="space-y-2">
           <p className="text-zinc-200">1. Client {provider.clientSecretSet ? "(secret set)" : ""}</p>
           <input aria-label="OIDC client ID" className={inputClass} placeholder="Client ID" value={clientId} onChange={(e) => setClientId(e.target.value)} />
@@ -2731,8 +2750,14 @@ function IntegrationsSection({ identity }: { identity: VerifiedDesktopIdentity }
       if (destination.protocol !== "https:" || destination.username || destination.password || (destination.port && destination.port !== "443") || !allowedHosts[provider].includes(destination.hostname)) throw new Error("untrusted_consent_destination");
       await open(destination.toString());
       if (owned()) setConnectionNote("Secure consent opened in your browser. Return here after approval; status refreshes when this window regains focus.");
-    } catch {
-      if (owned()) setConnectionNote("The secure connection could not be started. Confirm this provider is configured for the workspace and try again.");
+    } catch (cause) {
+      const code = cause instanceof Error ? cause.message : "";
+      const message = code === "governance_enrolled_connection_increase"
+        ? humanError(code, "")
+        : /_not_configured$/.test(code)
+          ? "This integration isn't set up on the V19 service yet, so it can't be connected. Contact support."
+          : "The secure connection could not be started. Try again in a moment.";
+      if (owned()) setConnectionNote(message);
     } finally {
       if (owned()) setConnectingProvider(null);
     }
