@@ -10,7 +10,7 @@
  * copy of the latest sealHash (export, ticket, customer record) will expose.
  * This is tamper EVIDENCE, not tamper prevention.
  */
-import { createHash } from "node:crypto";
+import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 
 export const GENESIS_HASH = "0".repeat(64);
 const sha = (s: string) => createHash("sha256").update(s).digest("hex");
@@ -32,6 +32,8 @@ export interface SealRecord {
   organizationId: string; sequence: number; fromCreatedAt: Date; toCreatedAt: Date;
   eventCount: number; eventsRoot: string; prevSealHash: string; sealHash: string;
   version?: number | null; recordCount?: number | null; recordsRoot?: string | null;
+  /** HMAC-SHA256 of sealHash with a key held outside the database (AUDIT_SIGNING_KEY). */
+  signature?: string | null; signatureKeyId?: string | null;
 }
 
 /** Stable JSON: object keys sorted recursively, so equal data always hashes equally. */
@@ -81,7 +83,8 @@ export type SealVerdict =
   | { sequence: number; status: "events_changed"; expectedCount: number; actualCount: number }
   | { sequence: number; status: "records_changed"; expectedCount: number; actualCount: number }
   | { sequence: number; status: "seal_altered" }
-  | { sequence: number; status: "chain_broken" };
+  | { sequence: number; status: "chain_broken" }
+  | { sequence: number; status: "signature_invalid" };
 
 /**
  * Verifies seals in sequence order against the events now in each window.
@@ -109,3 +112,26 @@ export function verifySeals(seals: readonly SealRecord[], eventsFor: (s: SealRec
 
 /** Events newer than this are left for the next seal, so in-flight writes are not cut off. */
 export const SEAL_GRACE_MS = 2 * 60 * 1000;
+
+/**
+ * Signing a seal with a key the database never holds means someone who can rewrite the database
+ * can't rebuild a valid chain: they would also need the application's signing key.
+ */
+export function signingKeyId(key: string): string {
+  return sha(`axiom-audit-seal-key:${key}`).slice(0, 16);
+}
+
+export function signSeal(sealHash: string, key: string): { signature: string; signatureKeyId: string } {
+  return { signature: createHmac("sha256", key).update(`axiom-audit-seal-signature-v1:${sealHash}`).digest("hex"), signatureKeyId: signingKeyId(key) };
+}
+
+export type SignatureVerdict = "valid" | "invalid" | "unsigned" | "key_unavailable" | "other_key";
+
+export function checkSealSignature(seal: Pick<SealRecord, "sealHash" | "signature" | "signatureKeyId">, key: string | null | undefined): SignatureVerdict {
+  if (!seal.signature) return "unsigned";
+  if (!key) return "key_unavailable";
+  if (seal.signatureKeyId && seal.signatureKeyId !== signingKeyId(key)) return "other_key";
+  const expected = Buffer.from(signSeal(seal.sealHash, key).signature, "hex");
+  const actual = Buffer.from(seal.signature, "hex");
+  return expected.length === actual.length && timingSafeEqual(expected, actual) ? "valid" : "invalid";
+}

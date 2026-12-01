@@ -115,7 +115,12 @@ A simulated federal contractor (NIST 800-53 Moderate: AC-2, AC-5, AC-12, AU-3, A
 | Variable changes kept no old value | CM-3 | The record keeps the value before and after (variables never hold credentials) |
 | People's actions recorded no source address or browser | AU-3 | Every action by a person records source IP and user agent when it runs in a request |
 
-Still behind GitLab, GitHub and Harness for FedRAMP after this round: no SCIM Groups to map roles from the identity provider, no native MFA, SSO enforcement only for verified domains (owners exempt), no idle timeout, and seals are plain SHA-256 rather than KMS-signed. The application's database role can still disable triggers; keep the seal anchor outside V19.
+Closed right after the round:
+- **SCIM Groups.** Identity providers push groups; an owner maps a group to a role, and members who already belong get it (highest wins, never the owner, never adds people, can't raise roles while Governance holds increases).
+- **Idle timeout.** Owners can sign people out after 15, 30, 60 or 120 minutes with no clicks, typing or scrolling in the browser. The absolute session limit now applies to the desktop app too.
+- **Signed seals.** With `AUDIT_SIGNING_KEY` set, seals are HMAC-signed with a key that never sits in the database. A rebuilt chain, or a stripped signature after the first signed seal, fails verification.
+
+Still behind GitLab, GitHub and Harness for FedRAMP: no built-in MFA for password accounts (company SSO carries the identity provider's MFA), SSO enforcement only for verified domains with owners exempt, and seals signed by an application key rather than a cloud KMS key. The application's database role can still disable triggers, so keep the seal anchor outside V19.
 
 ## Evidence from the hardened reference pipeline
 

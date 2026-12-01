@@ -2,12 +2,14 @@ import "server-only";
 import { prisma } from "@/lib/db";
 import { appendAuditEvent, type AuditEventRepo } from "@/lib/releaseops/auditEventResponder";
 import { dispatchWebhookEvent } from "@/lib/webhooks/dispatchWebhookEvent";
-import { buildSeal, SEAL_GRACE_MS, verifySeals, type SealableEvent, type SealableRecord, type SealRecord } from "./sealKernel";
+import { buildSeal, checkSealSignature, SEAL_GRACE_MS, signSeal, verifySeals, type SealableEvent, type SealableRecord, type SealRecord } from "./sealKernel";
 
 /** IO boundary for audit seals (A11). Composes the pure seal kernel with Prisma. */
 const EVENT_SELECT = { id: true, kind: true, subjectKind: true, subjectId: true, outcome: true, summary: true, actorUserId: true, correlationId: true, detailJson: true, createdAt: true } as const;
 const MAX_EVENTS_PER_SEAL = 50_000;
 const GENESIS_FROM = new Date(0);
+/** Held only in the application's environment, never in the database. Seals are signed when it is set. */
+const signingKey = () => { const k = process.env.AUDIT_SIGNING_KEY?.trim(); return k && k.length >= 32 ? k : null; };
 
 const RECORD_SELECT = { id: true, actorUserId: true, actorKind: true, action: true, outcome: true, entityRef: true, correlationId: true, source: true, occurredAt: true, detail: true, errorCode: true, createdAt: true } as const;
 
@@ -39,6 +41,8 @@ export async function sealOrganizationAudit(organizationId: string, now = new Da
   if (events.length === 0 && records.length === 0) return { ok: true, sealed: null };
   const seal = buildSeal({ organizationId, previous, toCreatedAt: upTo, events, records, genesisFrom: GENESIS_FROM });
   try {
+    const key = signingKey();
+    if (key) Object.assign(seal, signSeal(seal.sealHash, key));
     await prisma.auditSeal.create({ data: { ...seal, version: seal.version ?? 1 } });
   } catch {
     // Unique (organizationId, sequence): another sealer won the race. Their seal stands.
@@ -57,7 +61,15 @@ export async function verifyOrganizationAudit(organizationId: string) {
     windows.set(s.sequence, await eventsIn(organizationId, s.fromCreatedAt, s.toCreatedAt));
     if (s.version === 2) recordWindows.set(s.sequence, await recordsIn(organizationId, s.fromCreatedAt, s.toCreatedAt));
   }
-  const result = verifySeals(seals, (s) => windows.get(s.sequence) ?? [], (s) => recordWindows.get(s.sequence) ?? []);
+  const chain = verifySeals(seals, (s) => windows.get(s.sequence) ?? [], (s) => recordWindows.get(s.sequence) ?? []);
+  // A signed seal whose signature no longer matches was rebuilt without the signing key.
+  const key = signingKey();
+  const signatures = seals.map((s) => ({ sequence: s.sequence, status: checkSealSignature(s, key) }));
+  // Once seals are signed, a later unsigned seal means a signature was stripped.
+  const firstSigned = signatures.findIndex((s) => s.status !== "unsigned");
+  const forged = signatures.filter((s, i) => s.status === "invalid" || (firstSigned >= 0 && i > firstSigned && s.status === "unsigned"));
+  const result = { ...chain, intact: chain.intact && forged.length === 0, verdicts: chain.verdicts.map((v) => forged.some((f) => f.sequence === v.sequence) && v.status === "intact" ? { sequence: v.sequence, status: "signature_invalid" as const } : v) };
+  const signedCount = signatures.filter((s) => s.status === "valid").length;
   if (!result.intact) {
     // Tampering evidence must reach people outside Axiom too. Best-effort.
     try { await dispatchWebhookEvent({ organizationId, eventKind: "audit.integrity_failed", data: { failedSeals: result.verdicts.filter((v) => v.status !== "intact").slice(0, 20), sealCount: seals.length }, fireImmediately: true }); } catch { /* best-effort */ }
@@ -67,5 +79,5 @@ export async function verifyOrganizationAudit(organizationId: string) {
   const lastSealedTo = seals.at(-1)?.toCreatedAt ?? GENESIS_FROM;
   const unsealedCount = await prisma.auditEvent.count({ where: { organizationId, createdAt: { gt: lastSealedTo }, NOT: { kind: "audit.sealed" } } });
   const unsealedRecordCount = await prisma.secureAuditRecord.count({ where: { organizationId, createdAt: { gt: lastSealedTo } } });
-  return { ...result, sealCount: seals.length, unsealedCount, unsealedRecordCount, allSealed: unsealedCount === 0 && unsealedRecordCount === 0, sealedThrough: seals.length ? lastSealedTo.toISOString() : null, checkedAt: new Date().toISOString() };
+  return { ...result, sealCount: seals.length, signedSealCount: signedCount, signingKeyConfigured: key !== null, unsealedCount, unsealedRecordCount, allSealed: unsealedCount === 0 && unsealedRecordCount === 0, sealedThrough: seals.length ? lastSealedTo.toISOString() : null, checkedAt: new Date().toISOString() };
 }

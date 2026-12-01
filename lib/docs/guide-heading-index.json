@@ -355,7 +355,7 @@
     {
       "href": "/docs/trust-tools",
       "source": "app/docs/trust-tools/page.tsx",
-      "sourceSha256": "fdeb052ce04daf194774c4057217cfe3ea25f44c6e521a2d095838040bd3323c",
+      "sourceSha256": "8e69f285d198fd647eb28e94f6b9410b45d1248d94ad3ab8625b16cb9b6bd94c",
       "fields": [
         "Prove, replay, preview.",
         "Three read-only tools on Control → Trust tools. Each states its limits.",
@@ -484,7 +484,7 @@
     {
       "href": "/docs/members",
       "source": "app/docs/members/page.tsx",
-      "sourceSha256": "a558351ccb4a07cbfa8bcafb5563959d5b320f9e725528766eb9f8be488554b1",
+      "sourceSha256": "b74435d61ed79ed1766c703c3bdb89590537155c16eb87ab6fed9558b951318a",
       "fields": [
         "Invite people and manage roles.",
         "Owners and admins manage members on Control → Members. Every change is recorded in the audit log.",

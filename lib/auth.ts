@@ -398,7 +398,7 @@ export const authOptions: NextAuthOptions = {
         && account.type === "credentials"
         && canonicalIdentity(user, "credentials") !== null;
     },
-    async jwt({ token, user, account }) {
+    async jwt({ token, user, account, trigger }) {
       if (user) {
         const provider = account?.provider ?? "credentials";
         const identity = canonicalIdentity(user, provider, provider === "credentials" ? undefined : account?.providerAccountId);
@@ -409,7 +409,11 @@ export const authOptions: NextAuthOptions = {
         token.identityVersion = 1;
         // When this sign-in happened; workspace session policies measure from here.
         token.authAt = Math.floor(Date.now() / 1000);
+        token.seenAt = token.authAt;
       }
+      // The browser reports activity (components/auth/ActivityHeartbeat) through a session update;
+      // workspace idle limits measure from here.
+      if (trigger === "update") token.seenAt = Math.floor(Date.now() / 1000);
       if (token.identityVersion !== 1 || typeof token.id !== "string" || !token.id) throw new Error("canonical_identity_required");
       return token;
     },
@@ -417,6 +421,7 @@ export const authOptions: NextAuthOptions = {
       if (token.identityVersion !== 1 || typeof token.id !== "string" || !token.id) throw new Error("canonical_identity_required");
       if (session.user) (session.user as { id?: string }).id = token.id;
       if (typeof token.authAt === "number") (session as { authAt?: number }).authAt = token.authAt;
+      if (typeof token.seenAt === "number") (session as { seenAt?: number }).seenAt = token.seenAt;
       return session;
     },
   },

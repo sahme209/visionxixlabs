@@ -2,10 +2,12 @@
 
 import { SessionProvider } from "next-auth/react";
 import { MotionConfig } from "framer-motion";
+import { ActivityHeartbeat } from "@/components/auth/ActivityHeartbeat";
 
 export function Providers({ children }: { children: React.ReactNode }) {
   return (
     <SessionProvider>
+      <ActivityHeartbeat />
       {/* reducedMotion="user" makes every motion.* / AnimatePresence
           component site-wide honor the OS-level prefers-reduced-motion
           setting automatically — components/motion/Reveal.tsx and
