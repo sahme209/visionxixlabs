@@ -11,7 +11,7 @@ import { z } from "zod";
 import { resolveRequestDesktopSession } from "@/lib/desktop/resolveRequestDesktopSession";
 import { prisma } from "@/lib/db";
 import { appendAuditEvent, type AuditEventRepo } from "@/lib/releaseops/auditEventResponder";
-import { normalizeTags } from "@/lib/releaseops/environmentTags";
+import { normalizeTags, tagLoosenings } from "@/lib/releaseops/environmentTags";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -30,18 +30,22 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
   const expected = normalizeTags(parsed.data.expectedTags);
   if (!expected.ok) return NextResponse.json({ ok: false, error: "invalid_payload" }, { status: 400 });
   const organizationId = String(session.organizationId);
-  let outcome: "updated" | "not_found" | "changed";
+  let outcome: "updated" | "not_found" | "changed" | "owner_required";
+  let loosened: string[] = [];
   let name = "";
   try {
     outcome = await withUnenrolledConfigurationMutation(prisma, { organizationId, userId: String(session.userId), sessionId: String(session.id) }, request.signal, async () => {
       const current = await resolveRequestDesktopSession(request, { requiredScope: "pipeline:read", allowApiKey: false, requiredCapability: "policy:manage", recordHeartbeat: false, route: "configuration mutation current authority" });
-      if (!current || current.credentialKind !== "desktop_session" || current.id !== session.id || current.userId !== session.userId || current.organizationId !== session.organizationId) throw Error("configuration_identity_changed");
+      if (!current || current.credentialKind !== "desktop_session" || current.id !== session.id || current.userId !== session.userId || current.organizationId !== session.organizationId || current.role !== session.role) throw Error("configuration_identity_changed");
     }, async (raw) => {
       const tx = raw as unknown as Tx;
       const env = await tx.environment.findFirst({ where: { id, organizationId }, select: { id: true, name: true, tags: true } });
       if (!env) return "not_found" as const;
       name = env.name;
       if ([...env.tags].sort().join(",") !== expected.tags.join(",")) return "changed" as const;
+      // Earlier ring, no ring, bigger batch or a removed tenant tag weakens a control: owners only.
+      loosened = tagLoosenings(env.tags, next.tags);
+      if (loosened.length && session.role !== "owner") return "owner_required" as const;
       const r = await tx.environment.updateMany({ where: { id, organizationId, tags: { equals: env.tags } }, data: { tags: next.tags } });
       return r.count === 1 ? "updated" as const : "changed" as const;
     });
@@ -50,8 +54,9 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
   }
   if (outcome === "not_found") return NextResponse.json({ ok: false, error: "environment_not_found" }, { status: 404 });
   if (outcome === "changed") return NextResponse.json({ ok: false, error: "tags_changed" }, { status: 409 });
+  if (outcome === "owner_required") return NextResponse.json({ ok: false, error: "workspace_owner_required_to_lower", message: `Only a workspace owner can make this change (${loosened.join("; ")}).` }, { status: 403 });
   try {
-    await appendAuditEvent(prisma as unknown as AuditEventRepo, { organizationId, kind: "environment.update", subjectKind: "environment", subjectId: id, summary: `Set tags on environment ${name}: ${next.tags.join(", ") || "none"}`, actorUserId: String(session.userId) });
+    await appendAuditEvent(prisma as unknown as AuditEventRepo, { organizationId, kind: "environment.update", subjectKind: "environment", subjectId: id, summary: `Set tags on environment ${name}: ${next.tags.join(", ") || "none"}`, actorUserId: String(session.userId), detailJson: { before: expected.tags, after: next.tags } });
   } catch { /* best-effort */ }
   return NextResponse.json({ ok: true, data: { id, tags: next.tags } });
 }

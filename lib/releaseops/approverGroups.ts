@@ -28,16 +28,18 @@ export function validateApproverGroup(raw: unknown): { ok: true; group: Approver
 
 /**
  * Removing members or deleting a group can make approvals easier to get, so only owners may do it.
- * Owners and admins may create groups and add members.
+ * Owners and admins may create groups and add members, except that once an environment relies on a
+ * group (a PCI CAB, say), adding people to it needs an owner too: new members are new approvers.
  */
-export function canEditGroup(input: { before: readonly string[] | null; after: readonly string[] | null; isOwner: boolean; isAdmin: boolean; actorId?: string }): boolean {
+export function canEditGroup(input: { before: readonly string[] | null; after: readonly string[] | null; isOwner: boolean; isAdmin: boolean; actorId?: string; inUse?: boolean }): boolean {
   if (!input.isOwner && !input.isAdmin) return false;
   if (input.isOwner) return true;
   if (input.after === null) return false; // delete
   // Separation of duties: an admin can't put themselves in a group of approvers; an owner must.
   if (input.actorId && input.after.includes(input.actorId) && !(input.before ?? []).includes(input.actorId)) return false;
   if (input.before === null) return true; // create
-  return input.before.every((u) => input.after!.includes(u));
+  if (!input.before.every((u) => input.after!.includes(u))) return false;
+  return !input.inUse || input.after.every((u) => input.before!.includes(u));
 }
 
 /** People who could approve a request: group members (or owners/admins) other than the requester. */

@@ -110,7 +110,9 @@ export async function PATCH(request: NextRequest): Promise<NextResponse> {
     // A later ring waits longer (tightens). Moving earlier or leaving rings skips waiting, so that needs
     // an owner, as does archiving.
     const loosens = ring !== tenant.ring && (ring === null || (tenant.ring !== null && ring < tenant.ring));
-    if ((loosens || body.archived === true) && !ctx.isOwner) return fail("workspace_owner_required", 403);
+    // Archiving and un-archiving both need an owner: un-archiving lets a held tenant deploy again.
+    const archiveChange = body.archived === true || (body.archived === false && tenant.archivedAt !== null);
+    if ((loosens || archiveChange) && !ctx.isOwner) return fail("workspace_owner_required", 403);
     if (!await workspaceUnenrolled(ctx.organizationId)) return fail("governance_configuration_mutation_unavailable", 409);
     await prisma.$transaction(async (tx) => {
       await tx.tenant.update({ where: { id: tenant.id }, data: {

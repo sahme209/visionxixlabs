@@ -59,7 +59,11 @@ async function write(request: NextRequest, mode: "create" | "replace"): Promise<
         return { row, before: null } as const;
       }
       if (!existing) return { error: "group_not_found", status: 404 } as const;
-      if (!canEditGroup({ before: existing.memberUserIds, after: memberUserIds, isOwner: ctx.isOwner, isAdmin: ctx.isAdmin, actorId: ctx.userId })) return { error: memberUserIds.includes(ctx.userId) && !existing.memberUserIds.includes(ctx.userId) ? "workspace_owner_required_to_add_yourself" : "workspace_owner_required_to_remove", status: 403 } as const;
+      const inUse = (await tx.environment.count({ where: { organizationId: ctx.organizationId, approverGroupId: existing.id } })) > 0;
+      if (!canEditGroup({ before: existing.memberUserIds, after: memberUserIds, isOwner: ctx.isOwner, isAdmin: ctx.isAdmin, actorId: ctx.userId, inUse })) {
+        const added = memberUserIds.some((u) => !existing.memberUserIds.includes(u));
+        return { error: memberUserIds.includes(ctx.userId) && !existing.memberUserIds.includes(ctx.userId) ? "workspace_owner_required_to_add_yourself" : added && inUse ? "workspace_owner_required_to_add_approvers" : "workspace_owner_required_to_remove", status: 403 } as const;
+      }
       const row = await tx.approverGroup.update({ where: { id: existing.id }, data: { name, memberUserIds } });
       return { row, before: existing.memberUserIds } as const;
     });

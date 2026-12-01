@@ -8,7 +8,7 @@ import { record as auditRecord } from "@/lib/audit/secureAudit";
 import type { CorrelationId, OrganizationId, UserId } from "@/lib/domain/ids";
 import { prisma } from "@/lib/db";
 import { MAX_FREEZE_HOURS, activeFreezes, upcomingFreezes } from "@/lib/releaseops/deploymentFreeze";
-import { applyDeploymentFreeze } from "@/lib/releaseops/deploymentFreezeStore";
+import { applyDeploymentFreeze, MAX_FREEZE_ENVIRONMENTS } from "@/lib/releaseops/deploymentFreezeStore";
 import { appendAuditEvent, type AuditEventRepo } from "@/lib/releaseops/auditEventResponder";
 
 export const dynamic = "force-dynamic";
@@ -19,7 +19,7 @@ const fail = (error: string, status: number, extra: Record<string, unknown> = {}
 async function member() {
   const c = await currentContext();
   if (!c.isAuthenticated || !c.organizationId || !c.userId || !c.roles.length) return null;
-  return { organizationId: String(c.organizationId), userId: String(c.userId), isAdmin: isAdminOrOwner({ email: c.email, roles: c.roles }) };
+  return { organizationId: String(c.organizationId), userId: String(c.userId), isAdmin: isAdminOrOwner({ email: c.email, roles: c.roles }), isOwner: c.roles.includes("owner") };
 }
 
 /** GET: active freezes across the workspace's environments. Members can read. */
@@ -27,7 +27,7 @@ export async function GET(): Promise<NextResponse> {
   const ctx = await member();
   if (!ctx) return fail("workspace_membership_required", 403);
   try {
-    const rows = await prisma.environment.findMany({ where: { organizationId: ctx.organizationId }, orderBy: [{ displayOrder: "asc" }, { name: "asc" }], take: 100, select: { id: true, name: true, tier: true, changeWindowRuleJson: true } }) as unknown as Array<{ id: string; name: string; tier: string; changeWindowRuleJson: unknown }>;
+    const rows = await prisma.environment.findMany({ where: { organizationId: ctx.organizationId }, orderBy: [{ displayOrder: "asc" }, { name: "asc" }], take: MAX_FREEZE_ENVIRONMENTS, select: { id: true, name: true, tier: true, changeWindowRuleJson: true } }) as unknown as Array<{ id: string; name: string; tier: string; changeWindowRuleJson: unknown }>;
     const { freezes, unreadable } = activeFreezes(rows, new Date());
     return NextResponse.json({ ok: true, data: { canEdit: ctx.isAdmin, environments: rows.map((r) => ({ id: r.id, name: r.name, tier: r.tier })), freezes, unreadable, calendar: upcomingFreezes(rows, new Date(), 30) } }, { headers: noStore });
   } catch {
@@ -54,8 +54,9 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
   if (!parsed.success) return fail("invalid_payload", 400);
   const body = parsed.data;
   try {
-    const out = await applyDeploymentFreeze(ctx.organizationId, body);
-    if (!out.ok) return fail(out.error, 409, out.skipped ? { skipped: out.skipped } : {});
+    // An admin can end a short (incident) freeze; ending a longer one, like a peak-season freeze, needs an owner.
+    const out = await applyDeploymentFreeze(ctx.organizationId, body.action === "end" ? { ...body, longFreezeEndAllowed: ctx.isOwner } : body);
+    if (!out.ok) return fail(out.error, out.error === "owner_required_to_end_long_freeze" ? 403 : 409, { ...(out.skipped ? { skipped: out.skipped } : {}), ...(out.error === "too_many_environments" ? { detail: "This workspace has more environments than one freeze can cover. Contact support." } : {}) });
     try {
       await auditRecord({ organizationId: ctx.organizationId as OrganizationId, actorUserId: ctx.userId as UserId, action: "governance.update", outcome: "success", entityRef: "deployment_freeze", correlationId: randomUUID() as CorrelationId, detail: { kind: body.action === "start" ? "deployment_freeze.start" : "deployment_freeze.end", reason: body.reason, environments: out.environments, ...(body.action === "start" ? { hours: body.hours, scope: body.scope } : {}) } });
     } catch { /* best-effort */ }

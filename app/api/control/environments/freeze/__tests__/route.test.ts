@@ -62,8 +62,12 @@ describe("/api/control/environments/freeze", () => {
   });
   it("refuses concurrent edits, bad input, enrolled workspaces, members and cross-origin calls", async () => {
     m.findMany.mockResolvedValue([{ id: "p1", name: "Prod", tier: "prod", changeWindowRuleJson: null, updatedAt: t }]);
+    // A lost race is retried; only one that keeps losing (five attempts) is refused.
     m.updateMany.mockResolvedValueOnce({ count: 0 });
+    expect((await post({ action: "start", scope: "all", hours: 2, reason: "Incident" })).status).toBe(200);
+    m.updateMany.mockResolvedValue({ count: 0 });
     expect((await post({ action: "start", scope: "all", hours: 2, reason: "Incident" })).status).toBe(409);
+    m.updateMany.mockResolvedValue({ count: 1 });
     expect((await post({ action: "start", scope: "all", hours: 999, reason: "Incident" })).status).toBe(400);
     m.unenrolled.mockResolvedValueOnce(false);
     expect((await post({ action: "start", scope: "all", hours: 2, reason: "Incident" })).status).toBe(409);
