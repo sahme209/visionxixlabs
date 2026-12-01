@@ -3,6 +3,7 @@ import type { FounderOperations } from "@/lib/founder/founderOperations";
 import { HEALTH_LABEL, attentionItems, type HealthBand } from "@/lib/founder/operations";
 import { workspaceLabel } from "@/lib/founder/business";
 import { checklistProgress } from "@/lib/founder/ownerChecklist";
+import { KIND_LABEL, describeWhen } from "@/lib/founder/billingFollowUps";
 import { AutoRefresh } from "./AutoRefresh";
 import { OwnerChecklist } from "./OwnerChecklist";
 import { ContactRequests } from "./ContactRequests";
@@ -36,7 +37,7 @@ const ago = (iso: string | null, now: Date) => { if (!iso) return "Never"; const
 
 /** The founder's operations page: what needs attention, money, platform health and the owner's own list. */
 export function RunTheBusiness({ data }: { data: FounderOperations }) {
-  const { money: m, platform: p, checklist, customers: cu, releases: rel, website, costs, leads } = data;
+  const { money: m, platform: p, checklist, customers: cu, releases: rel, website, costs, leads, billing } = data;
   const now = new Date(data.generatedAt);
   const progress = checklist ? checklistProgress(checklist.state, now) : null;
   const attention = attentionItems(m, p, progress, now, cu?.payingAtRisk ?? 0, leads?.waitingOverDay ?? 0);
@@ -92,6 +93,26 @@ export function RunTheBusiness({ data }: { data: FounderOperations }) {
           </>}
         </Section>
       </div>
+
+      <Section id="billing-follow-ups-heading" title="Billing follow-ups" intro="The invoices, failed card payments, trials and cancellations behind the money totals above, most urgent first. Each row says what is already happening automatically, and says so plainly when nothing is yet." unavailable={billing === null}>
+        {billing && (billing.length === 0 ? <p className="mt-3 text-sm text-emerald-300">Nothing in progress: no overdue invoices, failed cards, trials ending this week or cancellations.</p> : <>
+          <div className="mt-3 overflow-x-auto"><table className="w-full min-w-[640px] text-left text-xs">
+            <caption className="sr-only">Billing follow-ups, most urgent first</caption>
+            <thead className="text-zinc-500"><tr>{["What", "Workspace", "Amount", "When", "Handled automatically", ""].map((h, i) => <th key={i} scope="col" className={`pb-1.5 pr-3 font-normal ${i === 2 ? "text-right" : ""}`}>{h}</th>)}</tr></thead>
+            <tbody className="divide-y divide-white/[0.06]">{billing.map((f, i) => (
+              <tr key={`${f.kind}-${f.organizationId}-${i}`} className="align-top">
+                <td className={`py-1.5 pr-3 ${f.kind === "overdue_invoice" ? "text-rose-300" : f.kind === "failed_payment" || f.kind === "cancelling" ? "text-amber-200" : "text-zinc-200"}`}>{KIND_LABEL[f.kind]}</td>
+                <td className="py-1.5 pr-3 text-zinc-300">{workspaceLabel(f.organizationId)}</td>
+                <td className="py-1.5 pr-3 text-right tabular-nums text-zinc-200">{f.amountCents !== undefined ? usd(f.amountCents) : ""}</td>
+                <td className="py-1.5 pr-3 text-zinc-400">{describeWhen(f)}</td>
+                <td className={`py-1.5 pr-3 ${f.automatic ? "text-zinc-400" : "text-amber-200/80"}`}>{f.handled}</td>
+                <td className="py-1.5 text-right">{f.stripeUrl && <a href={f.stripeUrl} target="_blank" rel="noreferrer" className="whitespace-nowrap text-zinc-200 underline decoration-white/20 underline-offset-4 hover:decoration-white/60">Open in Stripe</a>}</td>
+              </tr>
+            ))}</tbody>
+          </table></div>
+          <p className="mt-2 text-[11px] text-zinc-500">Showing up to 50. Workspaces are shown by the end of their id; the customer&apos;s name and email are in Stripe.</p>
+        </>)}
+      </Section>
 
       <Section id="costs-heading" title="Monthly costs and margin" intro="What running the company costs each month against what it collects. Tools and paid time come from the operations map, where you enter them; AI provider cost and revenue are recorded." unavailable={costs === null}>
         {costs && (() => {
