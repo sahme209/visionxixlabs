@@ -38,7 +38,7 @@ export function ChangesPanel() {
           <div key={String(label)} className="rounded-xl border border-white/10 p-4"><dt className="text-xs text-zinc-500">{label}</dt><dd className="mt-2 text-2xl font-semibold">{value}</dd></div>
         ))}
       </dl>
-      {c.watchedEnvironments === 0 && <p className="text-sm text-zinc-400">No environment watches a cloud account yet. Tag an environment with the account it owns (for example <code>cloud:aws-123456789012</code>) and its deployment role (<code>deployer:v19-deploy</code>), then forward audit logs to <code>POST /api/v1/changes/observed</code>.</p>}
+      {c.watchedEnvironments === 0 && <p className="text-sm text-zinc-400">No environment watches a cloud account yet. Tag an environment with the account it owns (for example <code>cloud:aws-123456789012</code>) and its deployment role (<code>deployer:v19-deploy</code>), then send its audit log to V19. On AWS, deploy the <a href="/aws/v19-change-watch.yaml" className="underline underline-offset-4 hover:text-zinc-200">change watch CloudFormation template</a>; for Kubernetes, Azure and GCP, see <a href="/docs/audit-logs#changes-outside-v19" className="underline underline-offset-4 hover:text-zinc-200">Find production changes made outside V19</a>.</p>}
 
       <div>
         <h2 className="text-lg font-semibold">Seen in audit logs</h2>
