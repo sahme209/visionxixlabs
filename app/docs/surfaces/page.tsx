@@ -29,8 +29,8 @@ export default function SurfacesPage(){return <>
    <h3 id={`surface-${item.name.toLowerCase().replace(/[^a-z]+/g,'-')}`} className="font-semibold text-white">{item.name}</h3>
    <p>{item.purpose}</p><p><strong>Next:</strong> {item.next}</p>
    <figure className="mt-3">
-    <Image src={item.image} width={1600} height={1067} sizes="(min-width: 1024px) 760px, 100vw" className="h-auto w-full rounded-lg border border-white/10" alt={`${item.name} in the V19 desktop app, shown with synthetic example records`}/>
-    <figcaption className="mt-2 text-xs text-zinc-400">{item.name} with synthetic example records. Your workspace shows your own records and the controls your role allows.</figcaption>
+    <Image src={item.image} width={1600} height={1067} sizes="(min-width: 1024px) 760px, 100vw" className="h-auto w-full rounded-lg border border-white/10" alt={`${item.name} in the V19 desktop app, shown with sample data`}/>
+    <figcaption className="mt-2 text-xs text-zinc-400">{item.name} with sample data. Your workspace shows your own records and the controls your role allows.</figcaption>
    </figure>
   </section>)}</div>
  </DocSection>

@@ -83,7 +83,7 @@ export default function QuickstartChecklistPage() {
                 summary="Seven concrete steps for the downloadable application. Timing depends on your operating system, identity provider, connector permissions, and deployment scope."
             />
             <DocFigure src="/docs/website-download.webp" alt="The V19 download page listing installers by operating system" caption="Step 1 starts on the download page. Check the signing status shown for your installer before you open it." />
-            <DocFigure src="/docs/desktop/home.webp" alt="The V19 desktop Home screen after sign-in" caption="After you sign in, Home shows your requests, recent activity and next actions. Shown with synthetic example records." />
+            <DocFigure src="/docs/desktop/home.webp" alt="The V19 desktop Home screen after sign-in" caption="After you sign in, Home shows your requests, recent activity and next actions. Shown with sample data." />
 
             <Callout variant="safe" title="Use a non-production environment first">
                 This checklist does not authorize production changes. Use dedicated test accounts and least-privilege credentials. The website sandbox is isolated sample data; the installed app must display actual connection and operation results.

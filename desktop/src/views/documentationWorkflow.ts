@@ -87,7 +87,7 @@ const batchSteps: readonly Step[] = [
     detail: "Use the workspace's authorized connection. Airflow automation and access to release dependencies have separate prerequisites.",
     next: [{id: "inspect", when: "Airflow connected"}, {id: "other-providers", when: "Scoped read-only provider"}]},
   {id: "other-providers", title: "Inspect other batch providers", group: 0, row: 2, guide: `${docs}/batch-providers`, status: "Read only",
-    detail: "Prefect, Dagster and Argo Workflows have scoped read-only inspection. Live acceptance remains pending. These connections do not grant Airflow automation or release execution.",
+    detail: "Prefect, Dagster and Argo Workflows have scoped read-only inspection. They have not yet been tested against live systems. These connections do not grant Airflow automation or release execution.",
     next: []},
   {id: "inspect", title: "Inspect Airflow runs", group: 1, row: 0, guide: `${docs}/batch-providers`,
     detail: "Review the selected DAG and its recorded runs. Optional run watching refreshes the visible Airflow view after opt-in. It pauses when Home covers Batches or Release dependencies is selected.",

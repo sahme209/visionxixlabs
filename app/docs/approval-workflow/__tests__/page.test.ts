@@ -15,5 +15,5 @@ it('preserves independent approval while documenting that the requester executes
  expect(html).toContain('Medium risk:');expect(html).toContain('require approval');
  expect(html).not.toContain('scoped responder');
  expect(html).not.toContain('workspace administrator must approve');
- expect(html).toContain('Approval or dispatch acceptance does not verify ECS execution');
+ expect(html).toContain('An approval, or the provider accepting the dispatch, does not verify ECS execution');
 });

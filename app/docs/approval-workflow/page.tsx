@@ -31,7 +31,7 @@ export default function ApprovalWorkflowPage() {
         Medium- and high-risk tool calls do not execute inside the decision loop. An authorized independent human reviewer must approve the exact persisted proposal. Approval permission is distinct from execution permission.
       </Callout>
 
-      <DocFigure src="/docs/desktop/deployments.webp" alt="The Deployments view in the V19 desktop app with a release selected" caption="Deployments with a selected release and its recorded approvals, shown with synthetic example records." />
+      <DocFigure src="/docs/desktop/deployments.webp" alt="The Deployments view in the V19 desktop app with a release selected" caption="Deployments with a selected release and its recorded approvals, shown with sample data." />
       <DocSection id="risk" title="Risk classification" kicker="01">
         <ul className="ml-1 list-inside list-disc space-y-1.5 text-zinc-400">
           <li><strong>Low risk:</strong> read-only checks can execute inline and are still recorded.</li>
@@ -63,7 +63,7 @@ export default function ApprovalWorkflowPage() {
       </DocSection>
 
       <DocSection id="execution" title="Execution and recovery" kicker="03">
-        <p>In the separate-execution preview, approval records review only. The original requester must use a separate execution step for a supported action; current authorization, exact proposal and target checks still apply. An AWS ECS request depends on a separately configured tenant-owned workflow. Approval or dispatch acceptance does not verify ECS execution, service health or rollback; each requires independent outcome evidence. The website preview grants no execution authority.</p>
+        <p>In the separate-execution preview, approval records review only. The original requester must use a separate execution step for a supported action; current authorization, exact proposal and target checks still apply. An AWS ECS request depends on a separately configured tenant-owned workflow. An approval, or the provider accepting the dispatch, does not verify ECS execution, service health or rollback; each requires independent outcome evidence. The website preview grants no execution authority.</p>
       </DocSection>
 
       <DocSection id="audit" title="Audit evidence" kicker="04">
