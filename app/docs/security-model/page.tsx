@@ -62,7 +62,7 @@ export default function SecurityModelPage() {
         <p>For an environment without internet access, build the image where you have access, move it with <code>docker save</code> and <code>docker load</code>, and use the local AI profile so no model provider is contacted. Connectors to cloud services (GitHub, AWS and others) still need network access to those services. This is a preview: sign-in providers, email, billing and backups are yours to configure, and a deployment-specific security review is still needed.</p>
       </DocSection>
 
-      <DocFooterNav prev={{ href: "/docs/aws-setup", label: "AWS setup" }} next={{ href: "/docs/troubleshooting", label: "Troubleshooting" }} />
+      <DocFooterNav />
       <DocFeedback />
     </>
   );

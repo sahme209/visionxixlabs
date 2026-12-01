@@ -72,10 +72,7 @@ export default function AzureSetupPage() {
                 />
             </DocSection>
 
-            <DocFooterNav
-                prev={{ href: "/docs/aws-setup", label: "AWS setup" }}
-                next={{ href: "/docs/gcp-setup", label: "GCP setup" }}
-            />
+            <DocFooterNav />
             <DocFeedback />
         </>
     );

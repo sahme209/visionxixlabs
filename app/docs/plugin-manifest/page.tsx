@@ -21,6 +21,6 @@ export default function PluginManifestGuide() {
   <DocSection id="review" kicker="04" title="How plugins are trusted">
    <p>Every tool that writes goes through the agent gateway and needs a person&apos;s approval each time, and freezes, change windows and the agent firewall apply. Read-only tools are still limited to what the workspace enables. Publishing and enabling plugins for agents is being added in steps; until then, a manifest is for preparing and checking a plugin.</p>
   </DocSection>
-  <DocFooterNav prev={{href:"/docs/mcp-tools",label:"MCP documentation tools"}} next={{href:"/docs/workspaces",label:"Workspaces"}} />
+  <DocFooterNav />
  </>;
 }

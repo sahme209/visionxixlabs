@@ -3,7 +3,7 @@ import {createElement} from 'react';
 import {cleanup,render,screen} from '@testing-library/react';
 import {afterEach,expect,it,vi} from 'vitest';
 import SurfacesPage from '../page';
-vi.mock('next/navigation',()=>({redirect:vi.fn()}));
+vi.mock('next/navigation',()=>({usePathname:()=>'/docs/surfaces',redirect:vi.fn()}));
 afterEach(cleanup);
 it('answers the index destination with each registered desktop destination',()=>{
  render(createElement(SurfacesPage));

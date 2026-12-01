@@ -2,7 +2,7 @@
 import {afterEach,expect,it,vi} from 'vitest';
 import {cleanup,render,screen,within} from '@testing-library/react';
 import {createElement} from 'react';
-vi.mock('next/navigation',()=>({redirect:()=>{throw Error('source guide must render instead of redirecting')}}));
+vi.mock('next/navigation',()=>({usePathname:()=>'/docs/source-modes',redirect:()=>{throw Error('source guide must render instead of redirecting')}}));
 import Page from '../source-modes/page';
 afterEach(cleanup);
 it('renders its own source guide and distinguishes local, connected and preview evidence',()=>{

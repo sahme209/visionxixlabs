@@ -3,7 +3,7 @@ import Link from "next/link";
 import { DocHeader, DocSection, Callout, TrustGrid, DocFooterNav, DocFeedback, DocFigure } from "@/components/docs/DocPrimitives";
 
 export const metadata: Metadata = {
-  title: "Integration boundaries — ReleaseOps Documentation",
+  title: "CI/CD connectors — V19 Documentation",
   description: "The integrations V19 can currently govern, their minimum access boundaries, and the controls required before a connection is treated as active.",
 };
 
@@ -98,10 +98,7 @@ export default function ReleaseOpsConnectorsPage() {
         />
       </DocSection>
 
-      <DocFooterNav
-        prev={{ href: "/docs/releaseops", label: "ReleaseOps overview" }}
-        next={{ href: "/docs/releaseops/readiness", label: "Readiness scoring" }}
-      />
+      <DocFooterNav />
       <DocFeedback />
     </>
   );

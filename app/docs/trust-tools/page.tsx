@@ -24,6 +24,6 @@ export default function TrustToolsDocsPage() {
   <DocSection id="impact" kicker="03" title="Preview a change">
    <p>Paste the changed file paths. The preview lists the areas touched (migrations, CI, auth, infrastructure, dependencies, secrets, API, frontend, tests, docs), the blast radius, whether a rollback plan is needed, and what a reviewer should check. It reads file names only, never contents.</p>
   </DocSection>
-  <DocFooterNav prev={{href:"/docs/agent-gateway",label:"Agent gateway"}} next={{href:"/docs/api-keys",label:"API keys"}} />
+  <DocFooterNav />
  </>;
 }

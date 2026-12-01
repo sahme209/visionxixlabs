@@ -152,10 +152,7 @@ export default function GettingStartedPage() {
                 </ul>
             </DocSection>
 
-            <DocFooterNav
-                prev={{ href: "/docs", label: "Documentation overview" }}
-                next={{ href: "/docs/desktop-install", label: "Desktop installation" }}
-            />
+            <DocFooterNav />
             <DocFeedback />
         </>
     );

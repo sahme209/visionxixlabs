@@ -64,7 +64,7 @@ export default function PermissionsModelPage() {
         ]} />
       </DocSection>
 
-      <DocFooterNav prev={{ href: "/docs/security-model", label: "Security model" }} next={{ href: "/docs/approval-workflow", label: "Approval workflow" }} />
+      <DocFooterNav />
       <DocFeedback />
     </>
   );
