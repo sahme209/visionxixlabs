@@ -5,6 +5,7 @@ import { workspaceLabel } from "@/lib/founder/business";
 import { checklistProgress } from "@/lib/founder/ownerChecklist";
 import { AutoRefresh } from "./AutoRefresh";
 import { OwnerChecklist } from "./OwnerChecklist";
+import { ContactRequests } from "./ContactRequests";
 
 const usd = (cents: number) => new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: cents < 10_000 ? 2 : 0 }).format(cents / 100);
 const num = (n: number) => n.toLocaleString("en-US");
@@ -35,10 +36,10 @@ const ago = (iso: string | null, now: Date) => { if (!iso) return "Never"; const
 
 /** The founder's operations page: what needs attention, money, platform health and the owner's own list. */
 export function RunTheBusiness({ data }: { data: FounderOperations }) {
-  const { money: m, platform: p, checklist, customers: cu, releases: rel, website, costs } = data;
+  const { money: m, platform: p, checklist, customers: cu, releases: rel, website, costs, leads } = data;
   const now = new Date(data.generatedAt);
   const progress = checklist ? checklistProgress(checklist.state, now) : null;
-  const attention = attentionItems(m, p, progress, now, cu?.payingAtRisk ?? 0);
+  const attention = attentionItems(m, p, progress, now, cu?.payingAtRisk ?? 0, leads?.waitingOverDay ?? 0);
   return (
     <div className="space-y-5 pb-10">
       <div className="flex flex-wrap items-end justify-between gap-3">
@@ -153,6 +154,10 @@ export function RunTheBusiness({ data }: { data: FounderOperations }) {
           )}
           <p className="mt-2 text-[11px] text-zinc-500">Showing up to 25. Workspaces are shown by the end of their id, without names or emails.</p>
         </>}
+      </Section>
+
+      <Section id="contact-requests-heading" title="Contact requests" intro="People who asked to hear from V19 in the last 30 days, from the website, Cloud Studio and sponsorship forms. Reply from your own email, then mark the request answered." unavailable={leads === null}>
+        {leads && <ContactRequests initial={leads.rows} initialVersion={leads.version} now={data.generatedAt} />}
       </Section>
 
       <Section id="owner-checklist-heading" title="Your to-do list" intro="The few things only the owner can do: signatures, certificates, accounts and budgets. Agents handle the rest. Ticking an item saves it with the date." unavailable={checklist === null}>

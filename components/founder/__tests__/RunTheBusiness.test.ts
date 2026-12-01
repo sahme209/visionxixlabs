@@ -17,6 +17,10 @@ const data: FounderOperations = {
   releases: { latest: { version: "0.1.31", publishedAt: now, url: "https://example.test/r", downloads: 42, byPlatform: [{ platform: "Mac", downloads: 30 }, { platform: "Windows", downloads: 12 }] }, daysSinceLatest: 0, releases30: 3, downloadsAllTime: 120, recent: [{ version: "0.1.31", publishedAt: now, url: "https://example.test/r", downloads: 42, byPlatform: [{ platform: "Mac", downloads: 30 }, { platform: "Windows", downloads: 12 }] }] },
   website: { commit: "abc1234", ref: "main", deploymentId: "dpl_x" },
   costs: { mappedToolsCents: 4_000, mappedLaborCents: 0, mapSaved: true, aiProviderCost30Cents: 1_500, revenue30Cents: 3_000 },
+  leads: { version: 2, waitingOverDay: 1, rows: [
+    { id: "lead_old", name: "Dana Lee", email: "dana@example.test", company: "Acme Bank", message: "We need change approvals for 40 teams.", source: "website-request", createdAt: new Date(Date.now() - 30 * 3_600_000).toISOString(), answered: null, waitingHours: 30 },
+    { id: "lead_done", name: null, email: "sam@example.test", company: null, message: null, source: "cloud-studio", createdAt: now, answered: { at: now, by: "founder@example.test" }, waitingHours: 0 },
+  ] },
 };
 
 describe("RunTheBusiness", () => {
@@ -39,6 +43,19 @@ describe("RunTheBusiness", () => {
     expect(within(rel).getByText("Mac 30 · Windows 12")).toBeTruthy();
     expect(within(rel).getByText("abc1234")).toBeTruthy();
     expect(within(health).getByText(/4 healthy · 1 watch · 1 at risk · 2 new/)).toBeTruthy();
+  });
+  it("lists contact requests waiting first and marks one answered at the version read", async () => {
+    const fetchMock = vi.fn().mockResolvedValue({ ok: true, status: 200, json: async () => ({ ok: true, data: { version: 3, state: { answered: { lead_done: { at: now, by: "f" }, lead_old: { at: now, by: "f" } } } } }) });
+    vi.stubGlobal("fetch", fetchMock);
+    render(createElement(RunTheBusiness, { data }));
+    expect(within(screen.getByRole("region", { name: "Needs attention" })).getByText(/1 contact request waiting over a day/)).toBeTruthy();
+    const box = screen.getByRole("region", { name: "Contact requests" });
+    expect(within(box).getByText("1 waiting for a reply, oldest first.")).toBeTruthy();
+    expect(within(box).getByText(/waiting 30 hours/)).toBeTruthy();
+    expect(within(box).getByRole("link", { name: "Reply by email" }).getAttribute("href")).toBe("mailto:dana@example.test");
+    fireEvent.click(within(box).getByRole("button", { name: "Mark answered" }));
+    await waitFor(() => expect(within(box).getByText("Every request has been answered.")).toBeTruthy());
+    expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({ leadId: "lead_old", answered: true, expectedVersion: 2 });
   });
   it("ticks an owner item and saves it at the version read", async () => {
     const fetchMock = vi.fn().mockResolvedValue({ ok: true, status: 200, json: async () => ({ ok: true, data: { version: 5, state: { done: { w9: { at: now, by: "f" }, stripe_ach: { at: now, by: "f" } } } } }) });
