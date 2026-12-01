@@ -24,6 +24,11 @@ const SECRET_SHAPES: ReadonlyArray<[RegExp, string]> = [
   [/:\/\/[^\s:/@]+:[^\s@/]+@/, "URL with a password"],
 ];
 
+/** The kind of credential a value looks like, or null. Shared with deployment notes. */
+export function credentialShape(value: string): string | null {
+  return SECRET_SHAPES.find(([re]) => re.test(value))?.[1] ?? null;
+}
+
 export type OutputsResult =
   | { ok: true; outputs: Record<string, string> }
   | { ok: false; error: "outputs_invalid"; detail: string };
@@ -39,8 +44,8 @@ export function validateOutputs(input: unknown): OutputsResult {
     const v = typeof value === "number" || typeof value === "boolean" ? String(value) : value;
     if (typeof v !== "string") return { ok: false, error: "outputs_invalid", detail: `${key}: values are strings, numbers or booleans` };
     if (v.length > MAX_OUTPUT_VALUE) return { ok: false, error: "outputs_invalid", detail: `${key}: at most ${MAX_OUTPUT_VALUE} characters` };
-    const secret = SECRET_SHAPES.find(([re]) => re.test(v));
-    if (secret) return { ok: false, error: "outputs_invalid", detail: `${key} looks like a ${secret[1]}. Outputs are not secret storage; keep credentials in your secret manager.` };
+    const secret = credentialShape(v);
+    if (secret) return { ok: false, error: "outputs_invalid", detail: `${key} looks like a ${secret}. Outputs are not secret storage; keep credentials in your secret manager.` };
     outputs[key] = v;
   }
   return { ok: true, outputs };

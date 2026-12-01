@@ -153,6 +153,10 @@ export interface RegulatorControl { key: string; reference: string; requirement:
 export interface AuditStreamInput { name: string; kind: "splunk_hec" | "datadog" | "http"; url?: string; site?: string; token?: string; enabled?: boolean; backfillDays?: number }
 export interface AuditStream { name: string; kind: "splunk_hec" | "datadog" | "http"; url: string; site: string | null; enabled: boolean; hasToken: boolean; deliveredThrough: string; deliveredCount: number; consecutiveFailures: number; lastDeliveredAt: string | null; lastError: string | null; createdBy: string; updatedAt: string }
 export interface DeploymentOutputs { id: string; environmentId: string; outputs: Record<string, string>; promotedFrom: { id: string; environmentId: string; outputs: Record<string, string> } | null }
+export interface DeploymentNote { id: string; kind: "note" | "incident" | "verification" | "rollback_reason"; text: string; url: string | null; at: string; apiKeyId: string | null; userId: string | null }
+export interface DeploymentAnnotations { id: string; environmentId?: string; tags: string[]; notes: DeploymentNote[] }
+export interface DeploymentAnnotationChange { addTags?: string[]; removeTags?: string[]; note?: { text: string; kind?: DeploymentNote["kind"]; url?: string } }
+export interface TaggedDeployment { id: string; environmentId: string; repositoryFullName: string; sourceRef: string | null; sourceCommitSha: string | null; status: string; conclusion: string | null; tags: string[]; createdAt: string; completedAt: string | null }
 export interface CertificateInput { name: string; pem?: string; host?: string; port?: number; environment?: string | null; warnDays?: number }
 export interface Certificate { name: string; source: "uploaded" | "endpoint"; host: string | null; port: number | null; environment: string | null; warnDays: number; subject: string; issuer: string; sans: string[]; serialNumber: string; fingerprint256: string; notBefore: string; notAfter: string; chainLength: number; chainComplete: boolean; trusted: boolean | null; level: "ok" | "expiring" | "expired"; daysLeft: number; lastCheckedAt: string | null; lastError: string | null; archivedAt: string | null; createdBy: string; updatedAt: string }
 export interface ConfigContract { target: string; format: "json" | "lines" | "text"; maxBytes?: number | null; maxEntries?: number | null; fieldCount?: number | null; fieldDelimiter?: string; requiredKeys?: string[]; maxGrowthPercent?: number | null }
@@ -509,6 +513,28 @@ export class VisionXIXLabs {
   /** GET /api/v1/deployments/{id}/outputs — this deployment's outputs and those of the deployment it promotes from. Required scope: deploy:outputs. */
   getDeploymentOutputs(id: string): Promise<{ ok: true; data: DeploymentOutputs }> {
     return this.get<{ ok: true; data: DeploymentOutputs }>(`/api/v1/deployments/${encodeURIComponent(id)}/outputs`);
+  }
+
+  /**
+   * POST /api/v1/deployments/{id}/annotations — add or remove tags and append a note (incident, verification,
+   * rollback reason). Notes can't be edited or deleted; text that looks like a credential is refused.
+   * Required scope: deploy:annotate.
+   */
+  annotateDeployment(id: string, change: DeploymentAnnotationChange): Promise<{ ok: true; data: DeploymentAnnotations }> {
+    return this.execute("POST", `/api/v1/deployments/${encodeURIComponent(id)}/annotations`, JSON.stringify(change));
+  }
+
+  /** GET /api/v1/deployments/{id}/annotations — a deployment's tags and notes. Required scope: deploy:annotate. */
+  getDeploymentAnnotations(id: string): Promise<{ ok: true; data: DeploymentAnnotations }> {
+    return this.get<{ ok: true; data: DeploymentAnnotations }>(`/api/v1/deployments/${encodeURIComponent(id)}/annotations`);
+  }
+
+  /** GET /api/v1/deployments?tag= — the newest deployments carrying a tag (at most 100). Required scope: deploy:annotate. */
+  findDeploymentsByTag(tag: string, opts: { environment?: string; limit?: number } = {}): Promise<{ ok: true; data: TaggedDeployment[] }> {
+    const q = new URLSearchParams({ tag });
+    if (opts.environment) q.set("environment", opts.environment);
+    if (opts.limit !== undefined) q.set("limit", String(opts.limit));
+    return this.get<{ ok: true; data: TaggedDeployment[] }>(`/api/v1/deployments?${q.toString()}`);
   }
 
   /**

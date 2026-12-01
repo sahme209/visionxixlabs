@@ -433,6 +433,7 @@ export const CLOSED_UNIONS: ReadonlyArray<ClosedUnionSpec> = [
       { value: "audit:streams",     meaning: "Stream the audit log to Splunk HEC, Datadog Logs or an HTTPS endpoint (owner or admin key)." },
       { value: "cert:read",         meaning: "Read the certificate library: every tracked certificate and when it expires." },
       { value: "cert:manage",       meaning: "Add, refresh or archive certificates in the library (owner or admin key). Private keys are refused." },
+      { value: "deploy:annotate",   meaning: "Tag deployments, add append-only notes to them (incident, verification, rollback reason) and find deployments by tag." },
       { value: "deploy:outputs",    meaning: "Report a deployment's output values from its workflow and read them, with the outputs of the deployment it promotes from." },
       { value: "deploy:request",    meaning: "Start a governed deployment from CI or a script, as the key's owner. Every gate applies; no emergency bypass." },
       { value: "slo:report",        meaning: "Report hourly good and total request counts per service, so error budgets gate production deploys and flag a bad deploy fast." },

@@ -690,6 +690,94 @@ func (c *Client) GetDeploymentOutputs(ctx context.Context, id string) (*Deployme
 	return &out.Data, nil
 }
 
+// DeploymentNote is one append-only note on a deployment.
+type DeploymentNote struct {
+	ID       string  `json:"id"`
+	Kind     string  `json:"kind"`
+	Text     string  `json:"text"`
+	URL      *string `json:"url"`
+	At       string  `json:"at"`
+	APIKeyID *string `json:"apiKeyId"`
+	UserID   *string `json:"userId"`
+}
+
+// DeploymentAnnotations are a deployment's tags and notes.
+type DeploymentAnnotations struct {
+	ID    string           `json:"id"`
+	Tags  []string         `json:"tags"`
+	Notes []DeploymentNote `json:"notes"`
+}
+
+// DeploymentNoteInput is a note to append. Kind is note, incident, verification or rollback_reason.
+type DeploymentNoteInput struct {
+	Text string `json:"text"`
+	Kind string `json:"kind,omitempty"`
+	URL  string `json:"url,omitempty"`
+}
+
+// DeploymentAnnotationChange adds or removes tags and appends at most one note.
+type DeploymentAnnotationChange struct {
+	AddTags    []string             `json:"addTags,omitempty"`
+	RemoveTags []string             `json:"removeTags,omitempty"`
+	Note       *DeploymentNoteInput `json:"note,omitempty"`
+}
+
+// TaggedDeployment is a deployment found by tag.
+type TaggedDeployment struct {
+	ID                 string   `json:"id"`
+	EnvironmentID      string   `json:"environmentId"`
+	RepositoryFullName string   `json:"repositoryFullName"`
+	SourceRef          *string  `json:"sourceRef"`
+	SourceCommitSha    *string  `json:"sourceCommitSha"`
+	Status             string   `json:"status"`
+	Conclusion         *string  `json:"conclusion"`
+	Tags               []string `json:"tags"`
+	CreatedAt          string   `json:"createdAt"`
+	CompletedAt        *string  `json:"completedAt"`
+}
+
+// AnnotateDeployment adds or removes tags and appends a note. Notes are append-only; text that looks like
+// a credential is refused. Required scope: deploy:annotate.
+func (c *Client) AnnotateDeployment(ctx context.Context, id string, change DeploymentAnnotationChange) (*DeploymentAnnotations, error) {
+	var out struct {
+		Data DeploymentAnnotations `json:"data"`
+	}
+	if err := c.do(ctx, "POST", "/api/v1/deployments/"+url.PathEscape(id)+"/annotations", change, &out); err != nil {
+		return nil, err
+	}
+	return &out.Data, nil
+}
+
+// GetDeploymentAnnotations reads a deployment's tags and notes. Required scope: deploy:annotate.
+func (c *Client) GetDeploymentAnnotations(ctx context.Context, id string) (*DeploymentAnnotations, error) {
+	var out struct {
+		Data DeploymentAnnotations `json:"data"`
+	}
+	if err := c.do(ctx, "GET", "/api/v1/deployments/"+url.PathEscape(id)+"/annotations", nil, &out); err != nil {
+		return nil, err
+	}
+	return &out.Data, nil
+}
+
+// FindDeploymentsByTag lists the newest deployments carrying a tag (at most 100). Environment and limit
+// are optional (empty, 0). Required scope: deploy:annotate.
+func (c *Client) FindDeploymentsByTag(ctx context.Context, tag, environment string, limit int) ([]TaggedDeployment, error) {
+	q := url.Values{"tag": {tag}}
+	if environment != "" {
+		q.Set("environment", environment)
+	}
+	if limit > 0 {
+		q.Set("limit", strconv.Itoa(limit))
+	}
+	var out struct {
+		Data []TaggedDeployment `json:"data"`
+	}
+	if err := c.do(ctx, "GET", "/api/v1/deployments?"+q.Encode(), nil, &out); err != nil {
+		return nil, err
+	}
+	return out.Data, nil
+}
+
 // AuditStreamInput creates or updates an audit log stream. Kind is splunk_hec (URL, Token), datadog
 // (Site, Token) or http (URL, optional bearer Token).
 type AuditStreamInput struct {

@@ -124,8 +124,8 @@ Every row of `docs/product/parity/harness-features.md` (H-001 to H-311) was chec
 | H-103 | Public execution links (Pipelines) | N/A | Low buyer demand |
 | H-104 | Rerun with original definition/inputs (Pipelines) | PARTIAL | Redeploy a recorded commit (rollbackTarget.ts); inputs not replayed |
 | H-105 | Execution notes (Pipelines) | PARTIAL | Deploy reason/emergency bypass reason and incident updates; no free-form run notes |
-| H-106 | Execution tags (Pipelines) | MISSING | No execution tags |
-| H-107 | Harness annotations (Pipelines) | MISSING | No execution annotations |
+| H-106 | Execution tags (Pipelines) | HAS | Tags on each deployment, added by people or pipelines and searchable: app/api/v1/deployments/[id]/annotations/route.ts, GET /api/v1/deployments?tag= (lib/releaseops/deploymentAnnotations.ts) |
+| H-107 | Harness annotations (Pipelines) | HAS | Append-only notes per deployment (note, incident, verification, rollback reason, link): app/api/v1/deployments/[id]/annotations/route.ts |
 | H-108 | Workload identity (OIDC) (Pipelines) | USES | Templates use GitHub OIDC to AWS/GCP/Azure (lib/releaseops/awsEcsDeployWorkflowTemplate.ts, lib/releaseops/serverlessDeployTemplates.ts) |
 | H-109 | Cron/schedule trigger (Triggers) | PARTIAL | Desktop deploys at next window (lib/releaseops/scheduledDeploy.ts); no server-side schedule |
 | H-110 | Git event (webhook) trigger (Triggers) | USES | Customer CI triggers on push and calls app/api/v1/release-gate |
@@ -335,14 +335,14 @@ Every row of `docs/product/parity/harness-features.md` (H-001 to H-311) was chec
 
 | Status | Count |
 |---|---|
-| HAS | 62 |
+| HAS | 64 |
 | USES | 69 |
 | PARTIAL | 77 |
-| MISSING | 41 |
+| MISSING | 39 |
 | N/A | 62 |
 | **Total** | **311** |
 
-HAS + USES = 118 of 311 (38%). Leaving out N/A, 118 of 249 applicable rows (47%) are fully covered, 76 are partial and 55 are missing.
+HAS + USES = 133 of 311 (43%). Leaving out N/A, 133 of 249 applicable rows (53%) are fully covered, 77 are partial and 39 are missing.
 
 ## MISSING items ranked by buyer importance (top 30)
 
@@ -377,4 +377,4 @@ HAS + USES = 118 of 311 (38%). Leaving out N/A, 118 of 249 applicable rows (47%)
 29. **H-132 Template reconciliation.** Track the template version V19 generated in each repository and open PRs that upgrade outdated copies.
 30. **H-011 Kubernetes Delete step.** Add a governed delete runbook template scoped to one namespace and resource kind.
 
-Other MISSING rows, lower priority: H-021, H-023, H-030, H-031, H-033, H-044, H-072, H-075, H-077, H-106, H-107, H-113, H-117, H-128, H-130, H-133, H-153, H-191, H-194, H-246, H-270, H-271, H-279, H-297, H-299.
+Other MISSING rows, lower priority: H-021, H-023, H-030, H-031, H-033, H-044, H-072, H-075, H-077, H-113, H-117, H-128, H-130, H-133, H-153, H-191, H-194, H-246, H-270, H-271, H-279, H-297, H-299.

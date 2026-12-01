@@ -75,6 +75,8 @@ export type ApiKeyScope =
   | "deploy:request"
   // Deployment outputs: a deploy workflow reports values and reads the previous stage's
   | "deploy:outputs"
+  // Deployment tags and notes: label deployments, add append-only notes, find deployments by tag
+  | "deploy:annotate"
   | "deploy:*"
   // Service-level objectives: monitoring reports hourly good/total request counts per service
   | "slo:report"
@@ -101,7 +103,7 @@ const VALID_SCOPES: ReadonlySet<string> = new Set<ApiKeyScope>([
   "scim:provision", "scim:*",
   "audit:read", "audit:streams", "audit:*",
   "change:record", "change:submit", "change:observe", "change:contracts", "change:*",
-  "deploy:request", "deploy:outputs", "deploy:*",
+  "deploy:request", "deploy:outputs", "deploy:annotate", "deploy:*",
   "slo:report", "slo:*",
   "cert:read", "cert:manage", "cert:*",
   "*",
