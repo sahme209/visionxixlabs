@@ -1,0 +1,38 @@
+import Link from "next/link";
+import { findWorkspaces } from "@/lib/founder/founderWorkspace";
+import { parseLookupQuery } from "@/lib/founder/workspaceLookup";
+import { workspaceLabel } from "@/lib/founder/business";
+
+export const dynamic = "force-dynamic";
+
+/** Find a workspace by part of its id or a member's email. The layout has already checked the founder. */
+export default async function FounderWorkspacesPage({ searchParams }: { searchParams: Promise<{ q?: string }> }) {
+  const raw = (await searchParams).q ?? "";
+  const query = parseLookupQuery(raw);
+  const matches = query ? await findWorkspaces(query) : null;
+  return (
+    <div className="max-w-3xl space-y-4 pb-10">
+      <div>
+        <h1 className="text-2xl font-semibold tracking-tight">Find a workspace</h1>
+        <p className="mt-1 text-sm text-zinc-400">Search by the end of a workspace id (as shown on Run the business) or by a member&apos;s email. Then see its plan, people, invoices, activity and what V19 did for it automatically.</p>
+      </div>
+      <form method="get" role="search" className="flex gap-2">
+        <label htmlFor="q" className="sr-only">Workspace id or member email</label>
+        <input id="q" name="q" defaultValue={raw} maxLength={120} placeholder="abc123 or name@company.com" className="w-full rounded-lg border border-white/10 bg-black/30 px-3 py-2 text-sm text-zinc-100 placeholder:text-zinc-600" />
+        <button type="submit" className="rounded-lg border border-white/10 px-3 py-2 text-sm text-zinc-200 hover:bg-white/5">Search</button>
+      </form>
+      {raw && !query && <p role="status" className="text-sm text-amber-300">Enter at least 4 letters or digits of a workspace id, or part of an email address.</p>}
+      {query && matches === null && <p role="status" className="text-sm text-amber-300">The search could not run right now. Try again.</p>}
+      {matches && (matches.length === 0 ? <p role="status" className="text-sm text-zinc-400">No workspace matches.</p> : (
+        <ul className="space-y-1.5">{matches.map((m) => (
+          <li key={m.organizationId}>
+            <Link href={`/founder/workspaces/${m.organizationId}`} className="flex flex-wrap items-baseline justify-between gap-2 rounded-lg border border-white/8 bg-black/20 px-3 py-2 text-sm hover:bg-white/[0.04]">
+              <span className="text-zinc-100">{workspaceLabel(m.organizationId)}{m.matchedEmail && <span className="ml-2 text-xs text-zinc-400">{m.matchedEmail}</span>}</span>
+              <span className="text-xs text-zinc-500"><span className="capitalize">{m.tier ?? "free"}</span> · {m.members} member{m.members === 1 ? "" : "s"}</span>
+            </Link>
+          </li>
+        ))}</ul>
+      ))}
+    </div>
+  );
+}

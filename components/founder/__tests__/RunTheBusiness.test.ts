@@ -110,3 +110,11 @@ describe("RunTheBusiness security checks", () => {
     expect(screen.queryByRole("region", { name: "Security checks" })).toBeNull();
   });
 });
+
+describe("RunTheBusiness workspace links", () => {
+  it("links each workspace to its own page", () => {
+    render(createElement(RunTheBusiness, { data }));
+    const health = screen.getByRole("region", { name: "Customer health" });
+    expect(within(health).getByRole("link", { name: "Workspace …abc123" }).getAttribute("href")).toBe("/founder/workspaces/org_paying_abc123");
+  });
+});
