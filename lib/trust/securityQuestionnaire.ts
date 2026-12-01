@@ -21,7 +21,7 @@ export const QUESTIONNAIRE_LAST_REVIEWED = "2026-12-01";
 
 export const SECURITY_QUESTIONNAIRE: ReadonlyArray<QuestionnaireItem> = [
   // Company and assurance
-  { id: "GOV-01", domain: "Governance and assurance", question: "Do you hold a SOC 2 Type II report or ISO 27001 certificate?", answer: "No", detail: "No independent certification or active audit. Vision XIX Labs LLC is a small, founder-led company.", reference: "/trust#assurance" },
+  { id: "GOV-01", domain: "Governance and assurance", question: "Do you hold a SOC 2 Type II report or ISO 27001 certificate?", answer: "No", detail: "No independent certification or active audit. Vision XIX Labs LLC is a small, founder-led company. A self-assessment against the SOC 2 Trust Services Criteria, with known gaps, is published instead.", reference: "/trust#soc2-self-assessment" },
   { id: "GOV-02", domain: "Governance and assurance", question: "Has an independent penetration test been performed in the last 12 months?", answer: "No", detail: "No third-party penetration test report is available. Dependency audits run on every change and on a schedule.", reference: "/trust#security-review" },
   { id: "GOV-03", domain: "Governance and assurance", question: "Do you publish a way to report vulnerabilities?", answer: "Yes", detail: "Through the Security topic on the contact page, with a machine-readable security.txt.", reference: "/trust#report-vulnerability" },
   { id: "GOV-04", domain: "Governance and assurance", question: "Do you list the subprocessors that handle customer data?", answer: "Yes", detail: "Vercel, Neon, Stripe, Resend, AI model providers you choose, DeepInfra for starter AI actions, and GitHub for release downloads.", reference: "/trust#subprocessors" },

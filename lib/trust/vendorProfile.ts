@@ -29,7 +29,7 @@ export const VENDOR_PROFILE: ReadonlyArray<VendorItem> = [
   { label: "Privacy policy", status: "provided", detail: "How personal data is collected and used.", href: "/privacy" },
   { label: "Data processing agreement (DPA)", status: "on_request", detail: "No standard DPA is published. Send us yours or ask for one; the subprocessor list and data flow are on this page." },
   { label: "Security questionnaire", status: "provided", detail: "SIG Lite / CAIQ-style answers, downloadable as CSV.", href: "/trust#security-review" },
-  { label: "SOC 2 or ISO 27001 report", status: "missing", detail: "No independent certification or active audit." },
+  { label: "SOC 2 or ISO 27001 report", status: "missing", detail: "No independent certification or active audit. A self-assessment against the SOC 2 criteria is published, clearly marked as not audited.", href: "/trust#soc2-self-assessment" },
   { label: "Accessibility report (VPAT)", status: "missing", detail: "No VPAT or ACR has been produced." },
   { label: "IT deployment guide", status: "provided", detail: "Packages, silent install, MDM settings and file verification.", href: "/docs/enterprise-deployment" },
 ];

@@ -37,7 +37,7 @@ describe("security review pack", () => {
     const lines = (await res.text()).trimEnd().split("\r\n");
     expect(lines).toHaveLength(SECURITY_QUESTIONNAIRE.length + 1);
     expect(lines[0]).toBe('"ID","Domain","Question","Answer","Detail","Reference"');
-    expect(lines[1]).toContain('"https://visionxixlabs.com/trust#assurance"');
+    expect(lines[1]).toContain('"https://visionxixlabs.com/trust#soc2-self-assessment"');
   });
 
   it("neutralises cells that a spreadsheet would read as a formula", () => {
@@ -64,5 +64,20 @@ describe("vendor onboarding", () => {
     render(createElement(TrustClient));
     expect(screen.getByRole("heading", { name: "Vendor onboarding" })).toBeTruthy();
     expect(screen.getAllByText("Not available yet").length).toBeGreaterThanOrEqual(2);
+  });
+});
+
+describe("SOC 2 self-assessment", () => {
+  it("never reads as an audit and lists real gaps", async () => {
+    const { SOC2_SELF_ASSESSMENT, soc2SelfAssessmentCsv } = await import("@/lib/trust/soc2SelfAssessment");
+    expect(SOC2_SELF_ASSESSMENT.map((c) => c.id)).toEqual(["CC1", "CC2", "CC3", "CC4", "CC5", "CC6", "CC7", "CC8", "CC9", "A1", "C1"]);
+    expect(SOC2_SELF_ASSESSMENT.some((c) => c.status === "gap")).toBe(true);
+    for (const c of SOC2_SELF_ASSESSMENT) expect(c.gaps.length).toBeGreaterThan(0);
+    const csv = soc2SelfAssessmentCsv();
+    for (const line of csv.trimEnd().split("\r\n").slice(1)) expect(line).toContain("not audited");
+    expect(csv).not.toMatch(/SOC 2 (compliant|certified)|tested as SOC 2/i);
+    render(createElement(TrustClient));
+    expect(screen.getByText(/This is our own assessment, not a SOC 2 report/)).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Download self-assessment (CSV)" }).getAttribute("href")).toBe("/trust/soc2-self-assessment.csv");
   });
 });

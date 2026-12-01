@@ -6,6 +6,7 @@ import { PageHero } from "@/components/marketing/PageHero";
 import { TrustScreens } from "@/components/marketing/ProductBento";
 import { DataBoundaryDiagram } from "@/components/docs/DataBoundaryDiagram";
 import { SECURITY_QUESTIONNAIRE, QUESTIONNAIRE_LAST_REVIEWED } from "@/lib/trust/securityQuestionnaire";
+import { SOC2_SELF_ASSESSMENT, SOC2_SELF_ASSESSMENT_LAST_REVIEWED, soc2StatusLabel } from "@/lib/trust/soc2SelfAssessment";
 import { VENDOR_PROFILE, VENDOR_PROFILE_LAST_REVIEWED, vendorStatusText } from "@/lib/trust/vendorProfile";
 
 const CONTRACTS: ReadonlyArray<{ title: string; body: string; symbol: string }> = [
@@ -151,6 +152,20 @@ export function TrustClient() {
           <table className="w-full text-left text-[13px]" aria-label="Security questionnaire answers">
             <thead className="text-zinc-400"><tr><th scope="col" className="px-4 py-3 font-medium">Question</th><th scope="col" className="px-4 py-3 font-medium">Answer</th><th scope="col" className="px-4 py-3 font-medium">Detail</th></tr></thead>
             <tbody>{SECURITY_QUESTIONNAIRE.map((q) => <tr key={q.id} className="border-t border-white/6 align-top"><td className="px-4 py-3 text-zinc-100"><span className="block text-[11px] font-mono text-zinc-500">{q.id} · {q.domain}</span>{q.question}</td><td className="px-4 py-3 font-semibold text-zinc-100">{q.answer}</td><td className="px-4 py-3 text-zinc-400"><Link href={q.reference} className="hover:text-zinc-200">{q.detail}</Link></td></tr>)}</tbody>
+          </table>
+        </div>
+      </section>
+
+      <section className="relative z-10 mx-auto max-w-6xl px-6 md:px-10 py-12" aria-labelledby="soc2-self-assessment">
+        <h2 id="soc2-self-assessment" className="text-2xl md:text-3xl font-bold tracking-[-0.02em]">SOC 2 self-assessment</h2>
+        <p className="mt-2 max-w-3xl text-zinc-400 text-[14px]">How V19&apos;s controls line up with the SOC 2 Trust Services Criteria for security, availability and confidentiality. <strong className="text-zinc-200">This is our own assessment, not a SOC 2 report:</strong> no CPA firm has audited these controls, and the gaps are listed as they are. Last reviewed {SOC2_SELF_ASSESSMENT_LAST_REVIEWED}.</p>
+        <div className="mt-4 flex flex-wrap gap-3 text-[13px]">
+          <a href="/trust/soc2-self-assessment.csv" download className="inline-flex items-center rounded-full border border-white/10 px-4 py-2 text-zinc-200 hover:bg-white/6 transition">Download self-assessment (CSV)</a>
+        </div>
+        <div className="mt-6 overflow-x-auto rounded-2xl border border-white/8">
+          <table className="w-full text-left text-[13px]" aria-label="SOC 2 self-assessment">
+            <thead className="text-zinc-400"><tr><th scope="col" className="px-4 py-3 font-medium">Criterion</th><th scope="col" className="px-4 py-3 font-medium">Status</th><th scope="col" className="px-4 py-3 font-medium">In V19</th><th scope="col" className="px-4 py-3 font-medium">Known gaps</th></tr></thead>
+            <tbody>{SOC2_SELF_ASSESSMENT.map((c) => <tr key={c.id} className="border-t border-white/6 align-top"><td className="px-4 py-3 text-zinc-100"><span className="block text-[11px] font-mono text-zinc-500">{c.id}</span>{c.title}</td><td className={`px-4 py-3 font-semibold ${c.status === "in_place" ? "text-emerald-300" : c.status === "partial" ? "text-zinc-200" : "text-amber-300"}`}>{soc2StatusLabel(c.status)}</td><td className="px-4 py-3 text-zinc-400"><Link href={c.evidence} className="hover:text-zinc-200">{c.controls}</Link></td><td className="px-4 py-3 text-zinc-400">{c.gaps}</td></tr>)}</tbody>
           </table>
         </div>
       </section>
