@@ -1,0 +1,97 @@
+import Link from "next/link";
+import type { FounderOperations } from "@/lib/founder/founderOperations";
+import { attentionItems } from "@/lib/founder/operations";
+import { checklistProgress } from "@/lib/founder/ownerChecklist";
+import { AutoRefresh } from "./AutoRefresh";
+import { OwnerChecklist } from "./OwnerChecklist";
+
+const usd = (cents: number) => new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: cents < 10_000 ? 2 : 0 }).format(cents / 100);
+const num = (n: number) => n.toLocaleString("en-US");
+
+function Section({ id, title, intro, children, unavailable }: { id: string; title: string; intro: string; children: React.ReactNode; unavailable: boolean }) {
+  return (
+    <section aria-labelledby={id} id={id.replace(/-heading$/, "")} className="scroll-mt-4 rounded-2xl border border-white/8 bg-[#0f0f0f] p-5">
+      <h2 id={id} className="text-base font-medium text-zinc-50">{title}</h2>
+      <p className="mt-0.5 text-xs text-zinc-500">{intro}</p>
+      {unavailable ? <p role="status" className="mt-4 text-sm text-amber-300">These records could not be read right now. Nothing is shown rather than an estimate.</p> : children}
+    </section>
+  );
+}
+
+function Stat({ label, value, sub, tone }: { label: string; value: string; sub?: string; tone?: "failure" | "attention" | null }) {
+  return (
+    <div>
+      <dt className="text-xs text-zinc-500">{label}</dt>
+      <dd className={`tabular-nums ${tone === "failure" ? "text-rose-300" : tone === "attention" ? "text-amber-200" : "text-zinc-50"}`}>{value}</dd>
+      {sub && <dd className="text-[11px] text-zinc-500">{sub}</dd>}
+    </div>
+  );
+}
+
+const AREA_TEXT = { money: "Money", platform: "Platform", owner: "Your list" } as const;
+
+/** The founder's operations page: what needs attention, money, platform health and the owner's own list. */
+export function RunTheBusiness({ data }: { data: FounderOperations }) {
+  const { money: m, platform: p, checklist } = data;
+  const now = new Date(data.generatedAt);
+  const progress = checklist ? checklistProgress(checklist.state, now) : null;
+  const attention = attentionItems(m, p, progress, now);
+  return (
+    <div className="space-y-5 pb-10">
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div><h1 className="text-2xl font-semibold tracking-tight">Run the business</h1><p className="mt-1 text-sm text-zinc-400">Money coming in and at risk, how the platform is holding up, and the few things only you can do.</p></div>
+        <AutoRefresh generatedAt={data.generatedAt} />
+      </div>
+
+      <section aria-labelledby="attention-heading" className="rounded-2xl border border-amber-300/20 bg-amber-300/[0.03] p-5">
+        <h2 id="attention-heading" className="text-base font-medium text-zinc-50">Needs attention</h2>
+        {attention.length === 0 ? <p className="mt-2 text-sm text-emerald-300">Nothing needs you right now.</p> : (
+          <ul className="mt-2 space-y-1.5">{attention.map((a, i) => (
+            <li key={i} className="flex items-start gap-2 text-sm">
+              <span className={`mt-1.5 h-2 w-2 shrink-0 rounded-full ${a.tone === "failure" ? "bg-rose-400" : "bg-amber-300"}`} aria-hidden="true" />
+              <span><span className="mr-1.5 text-xs text-zinc-500">{AREA_TEXT[a.area]}</span>{a.href ? <a href={a.href} className="text-zinc-100 underline decoration-white/20 underline-offset-4 hover:decoration-white/60" {...(a.href.startsWith("http") ? { target: "_blank", rel: "noreferrer" } : {})}>{a.text}</a> : <span className="text-zinc-100">{a.text}</span>}</span>
+            </li>
+          ))}</ul>
+        )}
+      </section>
+
+      <div className="grid gap-5 xl:grid-cols-2">
+        <Section id="money-heading" title="Money operations" intro="From the billing records Stripe sends V19: invoices waiting to be paid, failed card payments, refunds and disputes." unavailable={m === null}>
+          {m && <>
+            <dl className="mt-3 grid grid-cols-2 gap-3 text-sm sm:grid-cols-3">
+              <Stat label="Open invoices" value={num(m.openInvoices)} sub={usd(m.openInvoiceCents)} />
+              <Stat label="Past due" value={num(m.overdueInvoices)} sub={usd(m.overdueInvoiceCents)} tone={m.overdueInvoices ? "failure" : null} />
+              <Stat label="Failed card payments" value={num(m.pastDuePlans)} sub="Workspaces past due" tone={m.pastDuePlans ? "attention" : null} />
+              <Stat label="Trials ending in 7 days" value={num(m.trialsEndingSoon)} />
+              <Stat label="Set to cancel" value={num(m.cancellingPlans)} tone={m.cancellingPlans ? "attention" : null} />
+              <Stat label="Refunds, 30 days" value={num(m.refunds30)} sub={usd(m.refunds30Cents)} />
+              <Stat label="Open card disputes" value={num(m.openDisputes)} sub={m.openDisputes ? usd(m.openDisputeCents) : undefined} tone={m.openDisputes ? "failure" : null} />
+              <Stat label="Disputes lost, all time" value={num(m.lostDisputes)} />
+              <Stat label="Stripe events, 7 days" value={num(m.stripeEvents7)} sub={m.lastStripeEventAt ? `Last ${new Date(m.lastStripeEventAt).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}` : "None received yet"} />
+            </dl>
+            {m.stripeEventTypes7.length > 0 && <p className="mt-3 text-[11px] text-zinc-500">This week: {m.stripeEventTypes7.map((t) => `${t.type} ${num(t.count)}`).join(" · ")}</p>}
+          </>}
+        </Section>
+
+        <Section id="platform-heading" title="Platform health" intro="Every customer workspace over the last 7 days: deployments, incidents, webhooks sent to customers and audit log streams." unavailable={p === null}>
+          {p && <>
+            <dl className="mt-3 grid grid-cols-2 gap-3 text-sm sm:grid-cols-3">
+              <Stat label="Deployments, 7 days" value={num(p.deployments7)} sub={p.deploymentFailurePct === null ? "None finished" : `${p.deploymentFailurePct}% failed`} tone={p.deploymentFailurePct !== null && p.deploymentFailurePct >= 20 ? "attention" : null} />
+              <Stat label="Open status incidents" value={num(p.openStatusIncidents)} tone={p.openStatusIncidents ? "failure" : null} />
+              <Stat label="Open deployment incidents" value={num(p.openDeploymentIncidents.reduce((t, x) => t + x.count, 0))} sub={p.openDeploymentIncidents.map((x) => `${num(x.count)} ${x.severity}`).join(" · ") || undefined} />
+              <Stat label="Webhooks delivered, 7 days" value={p.webhookAttempts7 ? `${num(p.webhookDelivered7)} of ${num(p.webhookAttempts7)}` : "None sent"} sub="Delivery attempts, counting retries" />
+              <Stat label="Webhooks given up" value={num(p.webhookGaveUp7)} tone={p.webhookGaveUp7 ? "attention" : null} />
+              <Stat label="Audit log streams" value={num(p.auditStreams)} sub={p.auditStreamsFailing ? `${num(p.auditStreamsFailing)} failing` : "All delivering"} tone={p.auditStreamsFailing ? "attention" : null} />
+            </dl>
+            {p.byConclusion7.length > 0 && <p className="mt-3 text-[11px] text-zinc-500">Deployment results: {p.byConclusion7.map((c) => `${c.conclusion.replaceAll("_", " ")} ${num(c.count)}`).join(" · ")}</p>}
+            <p className="mt-2 text-[11px] text-zinc-500">Uptime and incidents customers see are on the <Link href="/status" className="underline underline-offset-4">status page</Link>.</p>
+          </>}
+        </Section>
+      </div>
+
+      <Section id="owner-checklist-heading" title="Your to-do list" intro="The few things only the owner can do: signatures, certificates, accounts and budgets. Agents handle the rest. Ticking an item saves it with the date." unavailable={checklist === null}>
+        {checklist && <OwnerChecklist initial={checklist.state} initialVersion={checklist.version} />}
+      </Section>
+    </div>
+  );
+}

@@ -1,0 +1,43 @@
+// @vitest-environment jsdom
+import { createElement } from "react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
+import { RunTheBusiness } from "../RunTheBusiness";
+import type { FounderOperations } from "@/lib/founder/founderOperations";
+afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
+
+const now = new Date().toISOString();
+const data: FounderOperations = {
+  generatedAt: now,
+  money: { openInvoices: 2, openInvoiceCents: 120_000, overdueInvoices: 1, overdueInvoiceCents: 20_000, pastDuePlans: 0, trialsEndingSoon: 3, cancellingPlans: 1, refunds30: 1, refunds30Cents: 1_500, openDisputes: 0, openDisputeCents: 0, lostDisputes: 0, lastStripeEventAt: now, stripeEvents7: 12, stripeEventTypes7: [{ type: "invoice.paid", count: 9 }] },
+  platform: null,
+  checklist: { state: { done: { w9: { at: now, by: "founder@example.test" } } }, version: 4 },
+};
+
+describe("RunTheBusiness", () => {
+  it("leads with what needs attention and says when a part could not be read", () => {
+    render(createElement(RunTheBusiness, { data }));
+    const attention = screen.getByRole("region", { name: "Needs attention" });
+    expect(within(attention).getByText(/1 invoice past due \(\$200\)/)).toBeTruthy();
+    expect(within(attention).getByText(/1 workspace set to cancel/)).toBeTruthy();
+    expect(within(screen.getByRole("region", { name: "Platform health" })).getByRole("status").textContent).toMatch(/could not be read/);
+    expect(within(screen.getByRole("region", { name: "Money operations" })).getByText("$1,200")).toBeTruthy();
+  });
+  it("ticks an owner item and saves it at the version read", async () => {
+    const fetchMock = vi.fn().mockResolvedValue({ ok: true, status: 200, json: async () => ({ ok: true, data: { version: 5, state: { done: { w9: { at: now, by: "f" }, stripe_ach: { at: now, by: "f" } } } } }) });
+    vi.stubGlobal("fetch", fetchMock);
+    render(createElement(RunTheBusiness, { data }));
+    const box = screen.getByLabelText("Turn on bank transfer payments in Stripe") as HTMLInputElement;
+    expect(box.checked).toBe(false);
+    fireEvent.click(box);
+    await waitFor(() => expect((screen.getByLabelText("Turn on bank transfer payments in Stripe") as HTMLInputElement).checked).toBe(true));
+    expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({ key: "stripe_ach", done: true, expectedVersion: 4 });
+  });
+  it("explains a conflicting save instead of pretending it worked", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: false, status: 409, json: async () => ({ ok: false }) }));
+    render(createElement(RunTheBusiness, { data }));
+    fireEvent.click(screen.getByLabelText("Record the walkthrough videos"));
+    expect((await screen.findByRole("alert")).textContent).toMatch(/changed in another tab/);
+  });
+});
