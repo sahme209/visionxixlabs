@@ -6,6 +6,7 @@ import { hash } from "bcryptjs";
 import { prisma } from "@/lib/db";
 import { SIGNUP_LIMIT, allowAttempt } from "@/lib/security/durableRateLimit";
 import { ensurePersonalWorkspaceMembership } from "@/lib/auth/ensurePersonalWorkspaceMembership";
+import { decodeFirstTouch, FIRST_TOUCH_COOKIE, SIGNUP_SOURCE_AUDIT_ACTION } from "@/lib/growth/firstTouch";
 import { emailVerificationDeliverable, issueEmailVerificationToken, sendEmailVerification } from "@/lib/auth/emailVerification";
 
 export async function POST(req: NextRequest) {
@@ -87,6 +88,14 @@ export async function POST(req: NextRequest) {
       // real account creation into a 500 the operator can't recover from —
       // their very next sign-in self-heals the missing membership.
       console.error("[Signup] workspace bootstrap failed (best-effort):", err);
+    }
+    // Which channel brought this sign-up, when the visitor allowed measurement. Best-effort:
+    // attribution must never block account creation.
+    const touch = decodeFirstTouch(req.cookies.get(FIRST_TOUCH_COOKIE)?.value);
+    if (touch) {
+      try {
+        await prisma.auditLog.create({ data: { action: SIGNUP_SOURCE_AUDIT_ACTION, actor: "system", metadata: { userId: user.id, viaInvite, ...touch } } });
+      } catch { /* best-effort */ }
     }
     return NextResponse.json({ id: user.id, email: user.email, name: user.name, verificationRequired: true });
   } catch (e) {

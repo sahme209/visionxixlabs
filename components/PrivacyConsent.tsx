@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { Analytics, type BeforeSendEvent } from "@vercel/analytics/next";
+import { forgetFirstTouch, rememberFirstTouch } from "@/lib/growth/firstTouchBrowser";
 import { filterPrivacyEvent, persistPrivacyChoice, PRIVACY_CONSENT_KEY, readPrivacyChoice, type PrivacyChoice } from "@/lib/privacy/browserConsent";
 
 export function PrivacyConsent() {
@@ -26,6 +27,8 @@ export function PrivacyConsent() {
       if (cancelled) return;
       const stored = readPrivacyChoice();
       currentChoice.current = stored;
+      if (stored === "accepted") rememberFirstTouch();
+      else forgetFirstTouch();
       setConsent(stored);
       setOpen(stored === null);
       setSaveFailed(false);
@@ -61,6 +64,8 @@ export function PrivacyConsent() {
     // Apply withdrawal synchronously, before persistence or React re-rendering.
     currentChoice.current = value;
     setConsent(value);
+    if (value === "accepted") rememberFirstTouch();
+    else forgetFirstTouch();
     const saved = persistPrivacyChoice(value);
     setSaveFailed(!saved);
     if (saved) closeChoices();

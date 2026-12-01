@@ -9,6 +9,7 @@ const mocks = vi.hoisted(() => ({
   issueVerificationToken: vi.fn(),
   sendVerificationEmail: vi.fn(),
   upsertMembership: vi.fn(),
+  createAudit: vi.fn(),
   rateLimit: vi.fn(() => true),
   hash: vi.fn(async () => "hashed-password"),
 }));
@@ -19,6 +20,7 @@ vi.mock("@/lib/db", () => ({
     user: { findUnique: mocks.findUser, create: mocks.createUser },
     emailVerificationToken: { create: mocks.createVerificationToken },
     orgMembership: { upsert: mocks.upsertMembership },
+    auditLog: { create: mocks.createAudit },
   },
 }));
 vi.mock("@/lib/rateLimit", () => ({ checkRateLimit: mocks.rateLimit }));
@@ -29,10 +31,10 @@ vi.mock("@/lib/auth/emailVerification", () => ({
   emailVerificationDeliverable: () => Boolean(process.env.RESEND_API_KEY?.startsWith("re_")),
 }));
 
-function request(body: object) {
+function request(body: object, cookie?: string) {
   return new NextRequest("https://visionxixlabs.com/api/auth/signup", {
     method: "POST",
-    headers: { "content-type": "application/json", "x-forwarded-for": "203.0.113.8" },
+    headers: { "content-type": "application/json", "x-forwarded-for": "203.0.113.8", ...(cookie ? { cookie } : {}) },
     body: JSON.stringify(body),
   });
 }
@@ -134,5 +136,25 @@ describe("desktop-initiated signup", () => {
     expect(ok.status).toBe(200);
     expect(mocks.findPairing).not.toHaveBeenCalled();
     expect(mocks.sendVerificationEmail).toHaveBeenCalledWith(expect.objectContaining({ callbackUrl: `/accept-invite/${token}` }));
+  });
+
+  it("records the first-touch channel when the visitor allowed measurement", async () => {
+    const { encodeFirstTouch } = await import("@/lib/growth/firstTouch");
+    const cookie = `v19_first_touch=${encodeFirstTouch({ source: "news.ycombinator.com", medium: null, campaign: null, landing: "/change-safety", channel: "hacker_news", at: "2026-12-01" })}`;
+    const { POST } = await import("../../app/api/auth/signup/route");
+    const response = await POST(request(validBody, cookie));
+    expect(response.status).toBe(200);
+    expect(mocks.createAudit).toHaveBeenCalledWith({ data: { action: "signup.source", actor: "system", metadata: expect.objectContaining({ userId: "user-1", channel: "hacker_news", landing: "/change-safety" }) } });
+  });
+
+  it("records nothing without a valid first-touch cookie, and a failed record never blocks sign-up", async () => {
+    const { POST } = await import("../../app/api/auth/signup/route");
+    expect((await POST(request(validBody, "v19_first_touch=garbage"))).status).toBe(200);
+    expect(mocks.createAudit).not.toHaveBeenCalled();
+    const { encodeFirstTouch } = await import("@/lib/growth/firstTouch");
+    mocks.createAudit.mockRejectedValueOnce(new Error("db down"));
+    mocks.findUser.mockResolvedValue(null);
+    const cookie = `v19_first_touch=${encodeFirstTouch({ source: "direct", medium: null, campaign: null, landing: "/", channel: "direct", at: "2026-12-01" })}`;
+    expect((await POST(request(validBody, cookie))).status).toBe(200);
   });
 });
