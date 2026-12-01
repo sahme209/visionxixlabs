@@ -1,4 +1,5 @@
-import { NextRequest, NextResponse } from "next/server";
+import { NextRequest, NextResponse, after } from "next/server";
+import { processContactJobs } from "@/lib/supportAgent/jobs.server";
 import { prisma } from "@/lib/db";
 import { redactSecrets } from "@/lib/security/secretRedaction";
 import { checkRateLimit } from "@/lib/rateLimit";
@@ -17,23 +18,6 @@ const MAX_MESSAGE_LENGTH = 8_000;
 
 function normalized(value: unknown, maxLength = MAX_FIELD_LENGTH): string {
   return String(value ?? "").trim().slice(0, maxLength);
-}
-
-async function sendResend(apiKey: string, payload: object): Promise<boolean> {
-  try {
-    const response = await fetch("https://api.resend.com/emails", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${apiKey}`,
-      },
-      body: JSON.stringify(payload),
-    });
-    return response.ok;
-  } catch (error) {
-    console.warn("[Contact] Email delivery request failed:", error);
-    return false;
-  }
 }
 
 export async function POST(request: NextRequest) {
@@ -139,65 +123,12 @@ export async function POST(request: NextRequest) {
       return lead;
     });
 
-    const RESEND_API_KEY = process.env.RESEND_API_KEY;
-    const FROM_EMAIL = process.env.RESEND_FROM_EMAIL || "onboarding@resend.dev";
-    const TO_EMAIL = process.env.CONTACT_EMAIL || "support@visionxixlabs.com";
-
-    let delivery: "sent" | "failed" | "not_configured" = "not_configured";
-    if (RESEND_API_KEY) {
-      const emailSubject = safe.source === "free-review"
-        ? `[Free Review] ${safe.company} – ${safe.name}`
-        : safe.source === "cloud-health-snapshot"
-          ? `[Cloud Health Snapshot] ${safe.company || safe.name} – ${safe.email}`
-          : `Vision XIX Labs - Contact: ${safe.topic}`.slice(0, 255);
-
-      const emailContent = `
-New Contact Form Submission${safe.source === "free-review" ? " (Free Cloud & AI Review)" : ""}
-Contact follow-up queued.
-
-Name: ${safe.name}
-Email: ${safe.email}
-Company: ${safe.company}
-Topic: ${safe.topic}
-Company size: ${safe.companySize}
-Cloud provider: ${safe.cloudProvider}
-Main concern: ${safe.mainConcern}
-Current setup maturity: ${safe.setupMaturity}
-${safe.source === "free-review" ? `AI usage status: ${safe.aiUsageStatus}\n` : ""}
-
-Message:
-${safe.message}
-
----
-Lead ID: ${lead.id}
-      `.trim();
-
-      const fromHeader =
-        !FROM_EMAIL || FROM_EMAIL === "onboarding@resend.dev"
-          ? "onboarding@resend.dev"
-          : `Vision XIX Labs <${FROM_EMAIL}>`;
-
-      const internalSent = await sendResend(RESEND_API_KEY, {
-        from: fromHeader,
-        to: [TO_EMAIL],
-        reply_to: safe.email,
-        subject: emailSubject,
-        text: emailContent,
-      });
-      delivery = internalSent ? "sent" : "failed";
-
-      await sendResend(RESEND_API_KEY, {
-        from: fromHeader,
-        to: [safe.email],
-        subject: "Vision XIX Labs received your message",
-        text:
-          `Your message was recorded with reference ${lead.id}.\n\n` +
-          "This confirmation does not promise a response time or support entitlement. " +
-          "For download help, you can also email support@visionxixlabs.com.\n",
-      });
-    } else {
-      console.warn("[Contact] RESEND_API_KEY not configured; emails not sent");
-    }
+    // V19 Support (an AI assistant) answers the request by email right after this
+    // response; the every-5-minutes worker retries anything that did not finish.
+    const delivery: "queued" | "not_configured" = process.env.RESEND_API_KEY ? "queued" : "not_configured";
+    after(async () => {
+      try { await processContactJobs({ leadId: lead.id }); } catch { /* the cron worker retries */ }
+    });
 
     return NextResponse.json(
       {
@@ -205,7 +136,7 @@ Lead ID: ${lead.id}
         accepted: true,
         referenceId: lead.id,
         delivery,
-        message: "Your message was recorded.",
+        message: "Your message was recorded. V19 Support, our AI assistant, will reply by email.",
       },
       { status: 200 }
     );

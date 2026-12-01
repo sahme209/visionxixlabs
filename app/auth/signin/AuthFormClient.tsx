@@ -194,9 +194,12 @@ function SignInForm() {
             />
           </div>
           {emailExpanded && <div>
-            <label htmlFor="password" className="block text-sm font-medium text-zinc-300 mb-1.5">
-              Password
-            </label>
+            <div className="mb-1.5 flex items-center justify-between">
+              <label htmlFor="password" className="block text-sm font-medium text-zinc-300">
+                Password
+              </label>
+              <a href="/auth/reset-password" className="text-xs text-zinc-400 underline-offset-2 hover:text-zinc-200 hover:underline">Forgot password?</a>
+            </div>
             <div className="relative">
               <input
                 id="password"
