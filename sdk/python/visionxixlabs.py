@@ -274,6 +274,24 @@ class VisionXIXLabs:
         """DELETE /api/v1/audit/streams?name= — remove a stream. Scope: audit:streams. Audited."""
         return self._execute("DELETE", f"/api/v1/audit/streams?name={quote(name, safe='')}", None)
 
+    def list_certificates(self, environment: Optional[str] = None) -> Dict[str, Any]:
+        """GET /api/v1/certificates — tracked TLS certificates, soonest expiry first. Scope: cert:read."""
+        return self._get("/api/v1/certificates" + (f"?environment={quote(environment, safe='')}" if environment else ""))
+
+    def set_certificate(self, name: str, **options: Any) -> Dict[str, Any]:
+        """PUT /api/v1/certificates — add or refresh a certificate: a public ``pem`` chain (private keys are
+        refused) or a ``host`` (optional ``port``) V19 checks daily. Options: pem, host, port, environment,
+        warnDays. Scope: cert:manage on a key owned by an owner or admin. Audited."""
+        allowed = {"pem", "host", "port", "environment", "warnDays"}
+        unknown = set(options) - allowed
+        if unknown:
+            raise ValueError(f"unknown fields: {', '.join(sorted(unknown))}")
+        return self._execute("PUT", "/api/v1/certificates", {"name": name, **options})
+
+    def archive_certificate(self, name: str) -> Dict[str, Any]:
+        """DELETE /api/v1/certificates?name= — archive a certificate. Scope: cert:manage. Audited."""
+        return self._execute("DELETE", f"/api/v1/certificates?name={quote(name, safe='')}", None)
+
     def remove_config_contract(self, target: str) -> Dict[str, Any]:
         """DELETE /api/v1/config-contracts?target= — remove a contract. Scope: change:contracts. Audited."""
         return self._execute("DELETE", f"/api/v1/config-contracts?target={quote(target, safe='')}", None)

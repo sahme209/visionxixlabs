@@ -77,6 +77,10 @@ export type ApiKeyScope =
   // Service-level objectives: monitoring reports hourly good/total request counts per service
   | "slo:report"
   | "slo:*"
+  // Certificate library: read certificates and their expiry; manage them (owners and admins only)
+  | "cert:read"
+  | "cert:manage"
+  | "cert:*"
   // Catch-all (Enterprise only — admin route must verify before granting)
   | "*";
 
@@ -97,6 +101,7 @@ const VALID_SCOPES: ReadonlySet<string> = new Set<ApiKeyScope>([
   "change:record", "change:submit", "change:observe", "change:contracts", "change:*",
   "deploy:request", "deploy:*",
   "slo:report", "slo:*",
+  "cert:read", "cert:manage", "cert:*",
   "*",
 ]);
 

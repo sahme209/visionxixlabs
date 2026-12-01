@@ -709,6 +709,70 @@ func (c *Client) RemoveAuditStream(ctx context.Context, name string) error {
 	return c.do(ctx, "DELETE", "/api/v1/audit/streams?name="+url.QueryEscape(name), nil, nil)
 }
 
+// CertificateInput adds or refreshes a certificate: a public PEM chain, or a Host (and Port) V19 checks
+// daily. Private keys are refused.
+type CertificateInput struct {
+	Name        string  `json:"name"`
+	PEM         string  `json:"pem,omitempty"`
+	Host        string  `json:"host,omitempty"`
+	Port        int     `json:"port,omitempty"`
+	Environment *string `json:"environment,omitempty"`
+	WarnDays    int     `json:"warnDays,omitempty"`
+}
+
+// Certificate is a tracked certificate with its expiry level (ok, expiring, expired).
+type Certificate struct {
+	Name           string   `json:"name"`
+	Source         string   `json:"source"`
+	Host           *string  `json:"host"`
+	Port           *int     `json:"port"`
+	Environment    *string  `json:"environment"`
+	WarnDays       int      `json:"warnDays"`
+	Subject        string   `json:"subject"`
+	Issuer         string   `json:"issuer"`
+	SANs           []string `json:"sans"`
+	Fingerprint256 string   `json:"fingerprint256"`
+	NotAfter       string   `json:"notAfter"`
+	ChainComplete  bool     `json:"chainComplete"`
+	Trusted        *bool    `json:"trusted"`
+	Level          string   `json:"level"`
+	DaysLeft       int      `json:"daysLeft"`
+	LastError      *string  `json:"lastError"`
+}
+
+// ListCertificates lists tracked certificates, soonest expiry first; environment may be empty.
+// Required scope: cert:read.
+func (c *Client) ListCertificates(ctx context.Context, environment string) ([]Certificate, error) {
+	path := "/api/v1/certificates"
+	if environment != "" {
+		path += "?environment=" + url.QueryEscape(environment)
+	}
+	var out struct {
+		Data []Certificate `json:"data"`
+	}
+	if err := c.do(ctx, "GET", path, nil, &out); err != nil {
+		return nil, err
+	}
+	return out.Data, nil
+}
+
+// SetCertificate adds or refreshes a certificate. Required scope: cert:manage, on a key owned by an owner or
+// admin. Audited.
+func (c *Client) SetCertificate(ctx context.Context, cert CertificateInput) (*Certificate, error) {
+	var out struct {
+		Data Certificate `json:"data"`
+	}
+	if err := c.do(ctx, "PUT", "/api/v1/certificates", cert, &out); err != nil {
+		return nil, err
+	}
+	return &out.Data, nil
+}
+
+// ArchiveCertificate archives a certificate. Required scope: cert:manage. Audited.
+func (c *Client) ArchiveCertificate(ctx context.Context, name string) error {
+	return c.do(ctx, "DELETE", "/api/v1/certificates?name="+url.QueryEscape(name), nil, nil)
+}
+
 // ConfigContract states what a change target's content must look like.
 type ConfigContract struct {
 	Target           string   `json:"target"`

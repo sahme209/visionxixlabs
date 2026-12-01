@@ -431,6 +431,8 @@ export const CLOSED_UNIONS: ReadonlyArray<ClosedUnionSpec> = [
       { value: "change:observe",    meaning: "Deliver cloud and cluster audit-log records so V19 can flag production changes that bypassed it." },
       { value: "change:contracts",  meaning: "Set config contracts: the format, size, entry and field counts and growth a change target's content must keep (owner or admin key)." },
       { value: "audit:streams",     meaning: "Stream the audit log to Splunk HEC, Datadog Logs or an HTTPS endpoint (owner or admin key)." },
+      { value: "cert:read",         meaning: "Read the certificate library: every tracked certificate and when it expires." },
+      { value: "cert:manage",       meaning: "Add, refresh or archive certificates in the library (owner or admin key). Private keys are refused." },
       { value: "deploy:request",    meaning: "Start a governed deployment from CI or a script, as the key's owner. Every gate applies; no emergency bypass." },
       { value: "slo:report",        meaning: "Report hourly good and total request counts per service, so error budgets gate production deploys and flag a bad deploy fast." },
       { value: "release_gate:*",    meaning: "Same — gates aren't user-controllable." },

@@ -165,16 +165,16 @@ Architecture context: V19 has no execution agent or worker. Deploys dispatch the
 | O-155 | Databases: Ad-hoc data change scripts | PARTIAL | approved runbook runs (lib/releaseops/runbookRuns.ts) can run data scripts; no ad-hoc SQL governance UI |
 | O-156 | Databases: DB backups and rollbacks | PARTIAL | lib/releaseops/rollbackTarget.ts code rollback; no DB backup orchestration |
 | O-157 | Git: Commit to Git step | HAS | commitFiles in lib/connectors/github/githubWriteClient.ts; app/api/desktop/github/commit |
-| O-158 | Certificates: Certificate library | MISSING | no certificate library |
-| O-159 | Certificates: Add a certificate | MISSING | no certificate library |
-| O-160 | Certificates: Certificate chains | MISSING | no certificate library |
+| O-158 | Certificates: Certificate library | HAS | Certificate library (lib/certificates/certificateInventory.ts, app/api/v1/certificates/route.ts): uploaded chains or endpoints checked daily, expiry levels, `certificate.expiring`/`certificate.expired` webhooks, `cert-gate:on` deploy gate — added 1 Dec 2026 |
+| O-159 | Certificates: Add a certificate | HAS | PUT /api/v1/certificates with a public PEM chain or a host; private keys refused by design — added 1 Dec 2026 |
+| O-160 | Certificates: Certificate chains | HAS | chain parsed leaf first, each link checked for issuer and signature (`chainComplete`); endpoint chains also report public-CA trust — added 1 Dec 2026 |
 | O-161 | Certificates: Import certificate to Windows store step | N/A | agent-side cert store import |
 | O-162 | Certificates: Import certificates into Tomcat | N/A | agent-side cert store import |
 | O-163 | Certificates: Import certificates into WildFly/JBoss | N/A | agent-side cert store import |
-| O-164 | Certificates: Export certificate | MISSING | no certificate library |
+| O-164 | Certificates: Export certificate | PARTIAL | facts (subject, issuer, SANs, serial, fingerprint, validity) readable via GET /api/v1/certificates; V19 deliberately keeps no private keys or PEM to export |
 | O-165 | Certificates: Export to Java KeyStore | N/A | Java keystore agent-side |
-| O-166 | Certificates: Replace certificate | MISSING | no certificate library/expiry tracking |
-| O-167 | Certificates: Archive/delete certificates | MISSING | no certificate library/expiry tracking |
+| O-166 | Certificates: Replace certificate | HAS | PUT on the same name replaces it, keeping environment and warning window; endpoint certificates are replaced automatically by the daily check; audited with old and new fingerprints — added 1 Dec 2026 |
+| O-167 | Certificates: Archive/delete certificates | HAS | DELETE /api/v1/certificates?name= archives (kept for the record, untracked), audited — added 1 Dec 2026 |
 | O-168 | Certificates: Certificate variables | MISSING | no certificate library/expiry tracking |
 | O-169 | Packages: Packages | PARTIAL | deploys commits/image digests (lib/releaseops/buildOnceDigest.ts); no package model |
 | O-170 | Packages: Dynamic package selection | HAS | choose commit/branch/tag at deploy time (app/api/desktop/environments/deploy/route.ts sourceRef/sourceKind) |
@@ -482,7 +482,7 @@ Architecture context: V19 has no execution agent or worker. Deploys dispatch the
 | 13 | O-106, O-107 | No GitOps write step (image tag/manifest commit) | Reuse `commitFiles`/`createPullRequest` to bump image tags in the GitOps repo behind the same gates, then wait on Argo sync. |
 | 14 | O-118, O-119 | No CloudFormation deploy | Add a CloudFormation create/update/delete-stack workflow template using AWS OIDC, like the ECS template. |
 | 15 | O-124, O-132 | No Azure Web App deploy | Add an Azure Web App (with slot swap) workflow template and target type. |
-| 16 | O-158..160, O-164, O-166..168 | No certificate library | Certificate inventory (metadata only, no private keys) with expiry alerts and references from variables. |
+| 16 | O-168 | No certificate variables | Certificate library shipped 1 Dec 2026; remaining: reference a certificate from a deployment variable. |
 | 17 | O-058, O-244 | No output variables between stages | Capture declared workflow outputs into the DeploymentExecution record and expose them to the next environment's dispatch. |
 | 18 | O-090, O-091 | No applied-manifest record or diff | Have the K8s template upload rendered manifests as deployment evidence and diff them against the previous deploy. |
 | 19 | O-357..361 | No native feature flags | Start with governed write actions (toggle/rollout %) on the existing LaunchDarkly/Unleash connections, gated by approvals. |
@@ -504,10 +504,10 @@ Lower-importance MISSING items not in the top 30: O-087/088 (K8s Service/Ingress
 
 | Status | Count |
 |---|---|
-| HAS | 96 |
+| HAS | 107 |
 | USES | 45 |
-| PARTIAL | 108 |
-| MISSING | 73 |
+| PARTIAL | 107 |
+| MISSING | 63 |
 | N/A | 132 |
 | Total | 454 |
 

@@ -243,6 +243,35 @@ public struct VisionXIXLabs {
         return try await execute(req)
     }
 
+    /// GET /api/v1/certificates — tracked TLS certificates, soonest expiry first. Scope: `cert:read`.
+    public func listCertificates(environment: String? = nil) async throws -> CertificatesResponse {
+        guard let environment else { return try await get("/api/v1/certificates") }
+        return try await get("/api/v1/certificates", query: ["environment": environment])
+    }
+
+    /// PUT /api/v1/certificates — add or refresh a certificate: a public `pem` chain (private keys are refused) or a `host` (and `port`) checked daily. Scope: `cert:manage` (owner or admin key). Audited.
+    public func setCertificate(name: String, pem: String? = nil, host: String? = nil, port: Int? = nil, environment: String? = nil, warnDays: Int? = nil) async throws -> CertificateResponse {
+        var body: [String: Any] = ["name": name]
+        if let pem { body["pem"] = pem }
+        if let host { body["host"] = host }
+        if let port { body["port"] = port }
+        if let environment { body["environment"] = environment }
+        if let warnDays { body["warnDays"] = warnDays }
+        return try await post("/api/v1/certificates", body: body, method: "PUT")
+    }
+
+    /// DELETE /api/v1/certificates?name= — archive a certificate. Scope: `cert:manage`. Audited.
+    public func archiveCertificate(name: String) async throws -> CertificateArchivedResponse {
+        var components = URLComponents(url: baseUrl.appendingPathComponent("/api/v1/certificates"), resolvingAgainstBaseURL: false)
+        components?.queryItems = [URLQueryItem(name: "name", value: name)]
+        guard let url = components?.url else { throw URLError(.badURL) }
+        var req = URLRequest(url: url)
+        req.httpMethod = "DELETE"
+        req.setValue("Bearer \(apiKey)", forHTTPHeaderField: "Authorization")
+        req.setValue("VisionXIXLabs-Swift/1.0", forHTTPHeaderField: "User-Agent")
+        return try await execute(req)
+    }
+
     /// POST /api/v1/changes/{id}/outcome — "applied", "failed" or "rolled_back". Required scope: `change:submit`.
     /// `signals` keys: p95LatencyNowMs, p95LatencyBeforeMs, errorRateNow, errorRateBefore, saturationNow,
     /// saturationBefore, minutesSinceDeploy, anomalyDetected. A regression halts the change.
@@ -613,6 +642,24 @@ public struct AuditStreamResponse: Decodable {
 
 public struct AuditStreamRemovedResponse: Decodable {
     public struct Data: Decodable { public let removed: String }
+    public let ok: Bool
+    public let data: Data
+}
+
+public struct CertificatesResponse: Decodable {
+    public struct Certificate: Decodable { public let name: String; public let source: String; public let host: String?; public let port: Int?; public let environment: String?; public let warnDays: Int; public let subject: String; public let issuer: String; public let sans: [String]; public let fingerprint256: String; public let notAfter: String; public let chainComplete: Bool; public let trusted: Bool?; public let level: String; public let daysLeft: Int; public let lastError: String? }
+    public let ok: Bool
+    public let data: [Certificate]
+}
+
+public struct CertificateResponse: Decodable {
+    public struct Data: Decodable { public let name: String; public let source: String; public let notAfter: String; public let level: String; public let daysLeft: Int }
+    public let ok: Bool
+    public let data: Data
+}
+
+public struct CertificateArchivedResponse: Decodable {
+    public struct Data: Decodable { public let archived: String }
     public let ok: Bool
     public let data: Data
 }

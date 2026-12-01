@@ -224,6 +224,39 @@ At most five streams per workspace. Writes need `audit:streams` on a key owned b
 are audited; `GET` needs `audit:read`. SDKs: `listAuditStreams()` / `setAuditStream()` /
 `removeAuditStream()` (Python `set_audit_stream`, Go `SetAuditStream`, Swift `setAuditStream`).
 
+## Certificate library: `/api/v1/certificates`
+
+Track the TLS certificates your services depend on, so none expires unnoticed. Add a certificate by
+uploading its public chain, or by naming an endpoint that V19 then checks every day (a renewed
+certificate is picked up on its own).
+
+```bash
+curl -X PUT https://visionxixlabs.com/api/v1/certificates \
+  -H "Authorization: Bearer $V19_KEY" -H "Content-Type: application/json" \
+  -d '{ "name": "api", "host": "api.acme.com", "environment": "prod", "warnDays": 30 }'
+```
+
+- `pem`: the public certificate chain, leaf first. Input that contains a private key is refused and never
+  stored. V19 records the subject, issuer, names (SANs), serial, SHA-256 fingerprint, validity and whether
+  each certificate in the chain is issued and signed by the next.
+- `host` (and `port`, default 443): V19 resolves the name, refuses private addresses, and reads the chain
+  the endpoint presents. `trusted` reports whether the public CA store trusts it; an untrusted chain is
+  still tracked.
+- `environment`: the environment slug the certificate serves. `warnDays` (default 30) sets the warning
+  window.
+
+`GET` lists certificates soonest expiry first, each with `level` (`ok`, `expiring`, `expired`) and
+`daysLeft`; `?environment=prod` narrows the list. The daily check sends `certificate.expiring` when a
+certificate enters its window and `certificate.expired` when it expires, once each, and audits both.
+`DELETE ?name=` archives a certificate. At most 200 per workspace. Writes need `cert:manage` on a key
+owned by an owner or admin and are audited (`certificate.added`, `certificate.updated`,
+`certificate.archived`); `GET` needs `cert:read`. SDKs: `listCertificates()` / `setCertificate()` /
+`archiveCertificate()` (Python `set_certificate`, Go `SetCertificate`, Swift `setCertificate`).
+
+Tag an environment `cert-gate:on` and V19 refuses a deployment there while one of its certificates is
+expired or expires within seven days (`certificate_expiring`, with the certificates). Refusals are audited
+as `release.gate_refused` and send `deployment.blocked`.
+
 ## Downtime avoided: `/api/v1/insights/downtime-avoided`
 
 `GET /api/v1/insights/downtime-avoided?from=2026-09-01&to=2026-11-30&costPerHour=300000`
@@ -631,6 +664,7 @@ Every subcommand supports `--json` for piping into `jq`.
 | `POST /api/v1/deploy-credentials/token` | `deploy:request` | `getDeployCredentials()` / `get_deploy_credentials()` / `GetDeployCredentials(ctx)` / `vxl deploy-token` |
 | `GET/PUT/DELETE /api/v1/config-contracts` | `change:submit` (read), `change:contracts` (write) | `listConfigContracts()` / `setConfigContract()` / `removeConfigContract()` (and Python/Go/Swift equivalents) |
 | `GET/PUT/DELETE /api/v1/audit/streams` | `audit:read` (read), `audit:streams` (write) | `listAuditStreams()` / `setAuditStream()` / `removeAuditStream()` (and Python/Go/Swift equivalents) |
+| `GET/PUT/DELETE /api/v1/certificates` | `cert:read` (read), `cert:manage` (write) | `listCertificates()` / `setCertificate()` / `archiveCertificate()` (and Python/Go/Swift equivalents) |
 | `GET  /api/v1/insights/downtime-avoided` | `audit:read` | `getDowntimeAvoided()` / `get_downtime_avoided()` / `GetDowntimeAvoided(ctx)` |
 | `POST /api/v1/mcp`                | per tool (see below)  | MCP server: use your agent's MCP client, not the SDK |
 
@@ -714,7 +748,11 @@ deployment.freeze_started          deployment.freeze_ended     deployment.rolled
 change.blocked                     change.halted               change.bypass_detected
 deployment.cancelled               deployment.retried          deployment.error_budget_burn
 deployment.succeeded               deployment.failed
+certificate.expiring               certificate.expired
 ```
+
+`certificate.expiring` and `certificate.expired` fire from the daily certificate check, once per
+certificate and level: `{ name, environment, subject, source, host, notAfter, daysLeft }`.
 
 `deployment.cancelled` and `deployment.retried` fire when someone cancels a
 running deployment or re-runs a failed one's failed jobs: `{ deploymentExecutionId,
