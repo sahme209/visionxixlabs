@@ -32,7 +32,7 @@ export interface V19AiSlotFill {
 export const V19_AI_SLOT_DEFAULT: V19AiSlotFill = {
   modelId: V19_AI_MODEL_ID,
   source: "base_preview",
-  baseModel: "qwen3:4b",
+  baseModel: "qwen3.5:4b",
   licence: "Apache-2.0",
 };
 
