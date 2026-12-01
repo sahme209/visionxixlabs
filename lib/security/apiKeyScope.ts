@@ -80,6 +80,8 @@ export type ApiKeyScope =
   | "deploy:*"
   // Service-level objectives: monitoring reports hourly good/total request counts per service
   | "slo:report"
+  // Reset an environment's error budget with a reason (owners and admins only; audited)
+  | "slo:manage"
   | "slo:*"
   // Certificate library: read certificates and their expiry; manage them (owners and admins only)
   | "cert:read"
@@ -106,7 +108,7 @@ const VALID_SCOPES: ReadonlySet<string> = new Set<ApiKeyScope>([
   "audit:read", "audit:streams", "audit:*",
   "change:record", "change:submit", "change:observe", "change:contracts", "change:*",
   "deploy:request", "deploy:outputs", "deploy:annotate", "deploy:*",
-  "slo:report", "slo:*",
+  "slo:report", "slo:manage", "slo:*",
   "cert:read", "cert:manage", "cert:*",
   "badge:manage",
   "*",

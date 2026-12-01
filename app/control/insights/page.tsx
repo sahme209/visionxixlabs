@@ -13,7 +13,9 @@ import { DailyOutcomeBars } from "@/components/cockpit/DailyOutcomeBars";
 import { summarizeAiCostByTask } from "@/lib/billing/aiCostByTask";
 import { summarizeAgentActivity } from "@/lib/agentGateway/agentActivitySummary";
 import { readDeliveryByRepository } from "@/lib/releaseops/deliveryByRepositoryRead";
+import { readSloHealth } from "@/lib/slo/sloHealth";
 
+const SLO_VERDICT = { healthy: "Healthy", burning_fast: "Burning faster than the budget allows", exhausted: "Budget spent", no_data: "No samples yet", unavailable: "Samples could not be read" } as const;
 const usd = (cents: number) => `$${(cents / 100).toFixed(2)}`;
 export const dynamic = "force-dynamic";
 
@@ -87,12 +89,14 @@ export default async function InsightsPage() {
   })().catch(() => null);
   // Delivery per repository; optional, so a read failure hides only this section.
   const byRepo = await readDeliveryByRepository(organizationId, OUTCOME_WINDOW_DAYS, now).catch(() => null);
+  // Error budget health per SLO environment; optional, so a read failure hides only this section.
+  const slo = await readSloHealth(organizationId, now).catch(() => null);
   const perWeek = outcome ? (outcome.recorded / (OUTCOME_WINDOW_DAYS / 7)).toFixed(1) : null;
   const change = outcome && typeof outcome.previousRecorded === "number" && outcome.previousRecorded > 0 ? Math.round(((outcome.recorded - outcome.previousRecorded) / outcome.previousRecorded) * 100) : null;
   return (
     <div className="w-full min-w-0">
       <h1 className="text-3xl font-semibold tracking-[-0.045em]">Delivery insights</h1>
-      <p className="mt-3 max-w-2xl text-sm leading-6 text-zinc-400">How often this workspace ships and how quickly it recovers, from recorded workflow runs and incidents only. Unrecorded work, provider-side runs and live health are not counted.</p>
+      <p className="mt-3 max-w-2xl text-sm leading-6 text-zinc-400">How often this workspace ships and how quickly it recovers, from recorded workflow runs and incidents, and how much error budget each service has left, from the request counts your monitoring reports. Unrecorded work and provider-side runs are not counted.</p>
 
       <section aria-labelledby="insights-delivery" className="mt-8">
         <h2 id="insights-delivery" className="text-base font-medium">Delivery · last {OUTCOME_WINDOW_DAYS} days</h2>
@@ -133,6 +137,34 @@ export default async function InsightsPage() {
           <p className="mt-2 text-xs text-zinc-400">{byRepo.repositories.length > 25 ? `Top 25 of ${byRepo.repositories.length} repositories; the CSV has all of them. ` : ""}Failed is the share of finished runs that failed. Lead time is the median from commit to a successful deployment, counted only when V19 recorded the commit time of the exact deployed commit. Also available to BI tools at <code>/api/v1/insights/delivery</code> with a pipeline:read key.</p>
         </section>
       )}
+
+      <section aria-labelledby="insights-slo" className="mt-10">
+        <h2 id="insights-slo" className="text-base font-medium">Error budgets</h2>
+        {slo === null ? <p role="status" className="mt-3 text-sm text-zinc-400">Environments could not be read. Nothing is shown rather than an estimate.</p>
+          : slo.environments.length === 0 ? <p className="mt-3 max-w-2xl text-sm text-zinc-400">No environment has a service-level objective. Tag one <code className="text-zinc-300">slo:99.9</code> and have your monitoring send hourly request counts to <code className="text-zinc-300">POST /api/v1/slo/samples</code>; an exhausted budget then holds production deploys.</p>
+          : <div className="mt-4 space-y-4">{slo.environments.map((e) => (
+              <div key={e.environment} className="rounded-xl border border-white/8 bg-[#111111] p-4">
+                <div className="flex flex-wrap items-baseline justify-between gap-2">
+                  <p className="text-sm text-zinc-100">{e.environment} <span className="text-xs text-zinc-400">· {(e.target * 100).toFixed(3).replace(/\.?0+$/, "")}% over {e.windowDays} days{e.gate ? "" : " · report only"}</span></p>
+                  <p className={`text-xs ${e.verdict === "exhausted" || e.verdict === "unavailable" ? "text-red-300" : e.verdict === "burning_fast" ? "text-amber-200" : "text-zinc-300"}`}>{SLO_VERDICT[e.verdict]}{e.deploysBlocked ? " · production deploys held" : ""}</p>
+                </div>
+                {e.services.length > 0 && <table className="mt-3 w-full text-left text-[13px]">
+                  <thead className="text-zinc-400"><tr><th scope="col" className="py-1 pr-3 font-medium">Service</th><th scope="col" className="py-1 pr-3 font-medium">Availability</th><th scope="col" className="py-1 pr-3 font-medium">Budget left</th><th scope="col" className="py-1 pr-3 font-medium">Burn (window · last hour)</th><th scope="col" className="py-1 font-medium">Last reset</th></tr></thead>
+                  <tbody>{e.services.map((s) => (
+                    <tr key={s.service} className="border-t border-white/6">
+                      <td className="py-1.5 pr-3 text-zinc-100">{s.service}</td>
+                      <td className="py-1.5 pr-3 tabular-nums">{(s.availability * 100).toFixed(3)}%</td>
+                      <td className={`py-1.5 pr-3 tabular-nums ${s.remainingBudgetPercent !== null && s.remainingBudgetPercent < 0 ? "text-red-300" : ""}`}>{s.remainingBudgetPercent === null ? "—" : `${s.remainingBudgetPercent}%`}</td>
+                      <td className="py-1.5 pr-3 tabular-nums">{s.burnRate === null ? "—" : `${s.burnRate.toFixed(1)}x`} · {s.lastHourBurnRate === null ? "—" : `${s.lastHourBurnRate.toFixed(1)}x`}</td>
+                      <td className="py-1.5 text-zinc-400">{s.lastResetAt ? new Date(s.lastResetAt).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" }) : "—"}</td>
+                    </tr>))}</tbody>
+                </table>}
+                {e.resets.length > 0 && <p className="mt-2 text-xs text-zinc-400">Latest reset: {e.resets[0].service === "*" ? "every service" : e.resets[0].service}, {e.resets[0].reason}</p>}
+              </div>))}
+            {slo.truncated > 0 && <p className="text-xs text-zinc-400">{slo.truncated} more environments are not shown; GET /api/v1/slo lists them all.</p>}
+            <p className="max-w-2xl text-xs leading-5 text-zinc-400">A burn of 1x spends the budget exactly over the window; 14.4x in the hour after a deployment means roll it back. After fixing the cause, an owner or admin can reset a service with <code className="text-zinc-300">POST /api/v1/environments/&#123;slug&#125;/slo/reset</code> and a reason, at most once a day.</p>
+          </div>}
+      </section>
 
       <section aria-labelledby="insights-recovery" className="mt-10">
         <h2 id="insights-recovery" className="text-base font-medium">Recovery · incidents reported in the last {INCIDENT_WINDOW_DAYS} days</h2>

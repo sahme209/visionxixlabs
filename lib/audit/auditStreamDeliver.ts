@@ -8,6 +8,8 @@ import { appendAuditEvent, type AuditEventRepo } from "@/lib/releaseops/auditEve
 import { workflowEventExportRow, type AuditExportRow } from "./auditExport";
 import { afterCursorWhere, afterCursorWhereOn, mergeByCursorOrder, type AuditCursor } from "./auditLogCursor";
 import { AUDIT_STREAM_BATCH, AUDIT_STREAM_SETTLE_MS, buildStreamRequest, classifyStreamFailure, streamDue, type AuditStreamKind } from "./auditStream";
+import { OBJECT_STREAM_KINDS, validateObjectConfig, type ObjectStreamKind } from "./auditObjectSink";
+import { defaultObjectSinkDeps, sendAuditObject, type ObjectSinkDeps } from "./auditObjectSinkDeliver";
 
 const TIMEOUT_MS = 10_000;
 const MAX_BATCHES_PER_RUN = 4;
@@ -45,12 +47,13 @@ async function send(req: { url: string; headers: Record<string, string>; body: s
   } finally { clearTimeout(timer); }
 }
 
-interface StreamRow { id: string; organizationId: string; name: string; kind: string; url: string; tokenEncrypted: string | null; cursorAt: Date; cursorId: string; consecutiveFailures: number; lastAttemptAt: Date | null }
+interface StreamRow { id: string; organizationId: string; name: string; kind: string; url: string; tokenEncrypted: string | null; config?: unknown; cursorAt: Date; cursorId: string; consecutiveFailures: number; lastAttemptAt: Date | null }
+const isObjectKind = (kind: string): kind is ObjectStreamKind => (OBJECT_STREAM_KINDS as readonly string[]).includes(kind);
 
 export interface StreamRunResult { stream: string; delivered: number; outcome: "delivered" | "idle" | "failed" | "skipped"; error?: string }
 
 /** Deliver one stream: up to a few batches, advancing its cursor after each accepted batch. */
-export async function deliverAuditStream(s: StreamRow, now: Date, fetchImpl: typeof fetch = fetch): Promise<StreamRunResult> {
+export async function deliverAuditStream(s: StreamRow, now: Date, fetchImpl: typeof fetch = fetch, objectDeps?: ObjectSinkDeps): Promise<StreamRunResult> {
   // Claim the stream so two overlapping runs never send the same batch.
   const claimed = await prisma.auditStream.updateMany({ where: { id: s.id, enabled: true, OR: [{ lastAttemptAt: null }, { lastAttemptAt: { lt: new Date(now.getTime() - CLAIM_MS) } }, { lastAttemptAt: s.lastAttemptAt }] }, data: { lastAttemptAt: now } });
   if (claimed.count !== 1) return { stream: s.name, delivered: 0, outcome: "skipped" };
@@ -63,17 +66,27 @@ export async function deliverAuditStream(s: StreamRow, now: Date, fetchImpl: typ
     }
     return { stream: s.name, delivered, outcome: "failed", error };
   };
-  let token: string | null;
-  try { token = s.tokenEncrypted ? decryptField(s.tokenEncrypted) : null; } catch { return fail("token_unreadable"); }
-  const destination = await checkWebhookDestination(s.url);
-  if (!destination.ok) return fail(`destination_refused:${destination.reason}`);
+  // Object storage streams hold no token: each batch federates a fresh V19 identity into the cloud.
+  const objectStream = isObjectKind(s.kind) ? validateObjectConfig(s.kind, s.config) : null;
+  if (objectStream && !objectStream.ok) return fail("config_invalid");
+  let token: string | null = null;
+  if (!objectStream) {
+    try { token = s.tokenEncrypted ? decryptField(s.tokenEncrypted) : null; } catch { return fail("token_unreadable"); }
+    const destination = await checkWebhookDestination(s.url);
+    if (!destination.ok) return fail(`destination_refused:${destination.reason}`);
+  }
   let cursor: AuditCursor = { at: s.cursorAt, id: s.cursorId };
   const until = new Date(now.getTime() - AUDIT_STREAM_SETTLE_MS);
   for (let batch = 0; batch < MAX_BATCHES_PER_RUN; batch++) {
     const rows = await readAuditRowsAfter(s.organizationId, cursor, until, AUDIT_STREAM_BATCH);
     if (rows.length === 0) break;
-    const result = await send(buildStreamRequest({ kind: s.kind as AuditStreamKind, url: s.url, token, workspaceId: s.organizationId, rows }), fetchImpl);
-    if (result.status === null || result.status < 200 || result.status >= 300) return fail(classifyStreamFailure(result));
+    if (objectStream?.ok) {
+      const written = await sendAuditObject({ kind: s.kind as ObjectStreamKind, config: objectStream.config, workspaceId: s.organizationId, streamName: s.name, rows, now }, objectDeps ?? { ...defaultObjectSinkDeps, fetchImpl });
+      if (!written.ok) return fail(written.error);
+    } else {
+      const result = await send(buildStreamRequest({ kind: s.kind as AuditStreamKind, url: s.url, token, workspaceId: s.organizationId, rows }), fetchImpl);
+      if (result.status === null || result.status < 200 || result.status >= 300) return fail(classifyStreamFailure(result));
+    }
     const last = rows[rows.length - 1];
     cursor = { at: last.occurredAt, id: last.id };
     delivered += rows.length;
@@ -89,7 +102,7 @@ export async function deliverAuditStream(s: StreamRow, now: Date, fetchImpl: typ
 
 /** One cron pass over every enabled stream that is not backing off. */
 export async function deliverAuditStreams(now = new Date(), fetchImpl: typeof fetch = fetch): Promise<{ streams: number; delivered: number; failed: number; skipped: number }> {
-  const streams = await prisma.auditStream.findMany({ where: { enabled: true }, orderBy: { lastAttemptAt: { sort: "asc", nulls: "first" } }, take: MAX_STREAMS_PER_RUN, select: { id: true, organizationId: true, name: true, kind: true, url: true, tokenEncrypted: true, cursorAt: true, cursorId: true, consecutiveFailures: true, lastAttemptAt: true } });
+  const streams = await prisma.auditStream.findMany({ where: { enabled: true }, orderBy: { lastAttemptAt: { sort: "asc", nulls: "first" } }, take: MAX_STREAMS_PER_RUN, select: { id: true, organizationId: true, name: true, kind: true, url: true, tokenEncrypted: true, config: true, cursorAt: true, cursorId: true, consecutiveFailures: true, lastAttemptAt: true } });
   let delivered = 0, failed = 0, skipped = 0;
   for (const s of streams) {
     if (!streamDue(s, now)) { skipped++; continue; }

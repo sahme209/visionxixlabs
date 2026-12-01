@@ -10,10 +10,10 @@ Notes: evidence paths are the file where the behavior lives. 'Flag-gated' means 
 
 | Status | All | Part A | Part B |
 |---|---|---|---|
-| HAS | 84 | 73 | 11 |
+| HAS | 87 | 76 | 11 |
 | USES | 58 | 46 | 12 |
 | PARTIAL | 52 | 48 | 4 |
-| MISSING | 8 | 8 | 0 |
+| MISSING | 5 | 5 | 0 |
 | N/A | 169 | 116 | 53 |
 | Total | 371 | 291 | 80 |
 
@@ -265,10 +265,10 @@ Notes: evidence paths are the file where the behavior lives. 'Flag-gated' means 
 | G-242 | Audit log: Enterprise audit log | PARTIAL | EnterpriseAccount exists; no enterprise-wide audit view |
 | G-243 | Audit log: Organization audit log | HAS | AuditEvent + hash-chained seals: lib/audit/sealKernel.ts, auditStore.prisma.ts |
 | G-244 | Audit log: Audit log REST API | HAS | app/api/v1/audit/events, app/api/control/audit-security/export |
-| G-245 | Audit log: Stream to Amazon S3 | MISSING | No S3 sink yet; Splunk, Datadog and HTTPS sinks exist (/api/v1/audit/streams) |
-| G-246 | Audit log: Stream to Azure Blob / Event Hubs | MISSING | No audit streaming to Azure |
+| G-245 | Audit log: Stream to Amazon S3 | HAS | /api/v1/audit/streams kind s3: keyless OIDC role (AssumeRoleWithWebIdentity), one NDJSON object per batch, retry-safe object names (lib/audit/auditObjectSink.ts) — added 1 Dec 2026 |
+| G-246 | Audit log: Stream to Azure Blob / Event Hubs | HAS | kind azure_blob: Entra federated credential (no stored key), block blob per batch; Event Hubs not offered — added 1 Dec 2026 |
 | G-247 | Audit log: Stream to Datadog / Splunk | HAS | /api/v1/audit/streams: Splunk HEC and Datadog Logs sinks, in order, cursor-resumed, 5-minute cron (lib/audit/auditStreamDeliver.ts) — added 1 Dec 2026 |
-| G-248 | Audit log: Stream to Google Cloud Storage | MISSING | No audit streaming to GCS |
+| G-248 | Audit log: Stream to Google Cloud Storage | HAS | kind gcs: workload identity federation (optional service-account impersonation), object per batch — added 1 Dec 2026 |
 | G-249 | Audit log: Stream to Microsoft Purview | N/A | Microsoft Purview niche |
 | G-250 | Audit log: Stream Git events | N/A | V19 hosts no Git |
 | G-251 | Audit log: Stream API request events | PARTIAL | API key lastUsedAt/IP + agent gateway requests; no per-request API audit stream |
@@ -432,5 +432,5 @@ Top 30 gaps (MISSING plus the weakest PARTIAL rows a governance buyer would rais
 
 ## All rows marked MISSING
 
-G-169, G-223, G-245, G-246, G-248, G-264, G-268, G-291
+G-169, G-223, G-264, G-268, G-291
 

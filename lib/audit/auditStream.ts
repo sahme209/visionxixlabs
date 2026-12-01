@@ -1,13 +1,14 @@
 /**
  * Audit log streaming (pure). A workspace pushes its audit log to Splunk (HTTP Event Collector),
- * Datadog Logs or any HTTPS endpoint, in order, without polling. Each stream keeps a cursor at the last
+ * Datadog Logs, any HTTPS endpoint, or object storage (S3, Azure Blob, Cloud Storage; see
+ * auditObjectSink.ts), in order, without polling. Each stream keeps a cursor at the last
  * event the destination accepted, so a failed send is retried from the same place and nothing is
  * skipped or delivered twice by V19. Events are sent once they are a minute old, so an event committed
  * a little late with an earlier timestamp is not passed over.
  */
 import type { AuditExportRow } from "./auditExport";
 
-export const AUDIT_STREAM_KINDS = ["splunk_hec", "datadog", "http"] as const;
+export const AUDIT_STREAM_KINDS = ["splunk_hec", "datadog", "http", "s3", "azure_blob", "gcs"] as const;
 export type AuditStreamKind = (typeof AUDIT_STREAM_KINDS)[number];
 
 /** Datadog sites (https://docs.datadoghq.com/getting_started/site/). The intake host is derived, never typed. */

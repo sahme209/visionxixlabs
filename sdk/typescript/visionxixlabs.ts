@@ -149,11 +149,20 @@ export interface CreateDeploymentInput {
 
 export interface SloSample { service: string; /** ISO time on the hour. */ hourStart: string; good: number; total: number }
 export interface SloServiceBudget { service: string; availability: number; totalRequests: number; failures: number; budgetFailures: number; remainingBudget: number; burnRate: number | null; lastHourBurnRate: number | null; verdict: "healthy" | "burning_fast" | "exhausted" }
+export interface SloEnvironmentHealth {
+  environment: string; tier: string; target: number; windowDays: number; gate: boolean;
+  verdict: "healthy" | "burning_fast" | "exhausted" | "no_data" | "unavailable"; deploysBlocked: boolean;
+  services: Array<{ service: string; availability: number; remainingBudget: number; remainingBudgetPercent: number | null; burnRate: number | null; lastHourBurnRate: number | null; verdict: string; totalRequests: number; lastResetAt: string | null }>;
+  resets: Array<{ service: string; resetAt: string; reason: string }>;
+}
+export interface ErrorBudgetReset { environment: string; service: string; resetAt: string; wasExhausted: boolean; verdict: ErrorBudget["verdict"] | null; deploysBlocked: boolean | null }
 export interface ErrorBudget { environment: string; target: number; windowDays: number; gate: boolean; verdict: "healthy" | "burning_fast" | "exhausted" | "no_data"; deploysBlocked: boolean; exhausted: string[]; fastBurning: string[]; services: SloServiceBudget[] }
 
 export interface RegulatorControl { key: string; reference: string; requirement: string; evidence: string; covered: number; population: number; percent: number | null; exceptions: string[] }
-export interface AuditStreamInput { name: string; kind: "splunk_hec" | "datadog" | "http"; url?: string; site?: string; token?: string; enabled?: boolean; backfillDays?: number }
-export interface AuditStream { name: string; kind: "splunk_hec" | "datadog" | "http"; url: string; site: string | null; enabled: boolean; hasToken: boolean; deliveredThrough: string; deliveredCount: number; consecutiveFailures: number; lastDeliveredAt: string | null; lastError: string | null; createdBy: string; updatedAt: string }
+export type AuditStreamKind = "splunk_hec" | "datadog" | "http" | "s3" | "azure_blob" | "gcs";
+/** Object storage kinds (s3, azure_blob, gcs) take `config` and no url, site or token: V19 signs a short-lived token per batch. */
+export interface AuditStreamInput { name: string; kind: AuditStreamKind; url?: string; site?: string; token?: string; config?: Record<string, string>; enabled?: boolean; backfillDays?: number }
+export interface AuditStream { name: string; kind: AuditStreamKind; url: string; site: string | null; config: Record<string, string> | null; issuer?: string; subject?: string; enabled: boolean; hasToken: boolean; deliveredThrough: string; deliveredCount: number; consecutiveFailures: number; lastDeliveredAt: string | null; lastError: string | null; createdBy: string; updatedAt: string }
 export interface DeploymentOutputs { id: string; environmentId: string; outputs: Record<string, string>; promotedFrom: { id: string; environmentId: string; outputs: Record<string, string> } | null }
 export interface DeploymentNote { id: string; kind: "note" | "incident" | "verification" | "rollback_reason"; text: string; url: string | null; at: string; apiKeyId: string | null; userId: string | null }
 export interface DeploymentAnnotations { id: string; environmentId?: string; tags: string[]; notes: DeploymentNote[] }
@@ -499,6 +508,20 @@ export class VisionXIXLabs {
     return this.get<{ ok: true; data: ErrorBudget }>(`/api/v1/environments/${encodeURIComponent(environment)}/slo`);
   }
 
+  /** GET /api/v1/slo — error budget health for every environment with an SLO, worst first. Scope: slo:report. */
+  listErrorBudgets(): Promise<{ ok: true; data: { environments: SloEnvironmentHealth[]; truncated: number } }> {
+    return this.get<{ ok: true; data: { environments: SloEnvironmentHealth[]; truncated: number } }>("/api/v1/slo");
+  }
+
+  /**
+   * POST /api/v1/environments/{slug}/slo/reset — give a service ("*" for all) a fresh error budget after its
+   * cause is fixed. Needs a reason (10–500 characters); once a day per service; audited. Scope: slo:manage
+   * with an owner or admin key.
+   */
+  resetErrorBudget(environment: string, service: string, reason: string): Promise<{ ok: true; data: ErrorBudgetReset }> {
+    return this.post(`/api/v1/environments/${encodeURIComponent(environment)}/slo/reset`, { service, reason });
+  }
+
   /** GET /api/v1/deployments/{id} — current status; terminal when status is "completed". Required scope: deploy:request. */
   getDeployment(id: string): Promise<{ ok: true; data: DeploymentStatus }> {
     return this.get<{ ok: true; data: DeploymentStatus }>(`/api/v1/deployments/${encodeURIComponent(id)}`);
@@ -570,7 +593,8 @@ export class VisionXIXLabs {
 
   /**
    * PUT /api/v1/audit/streams — create or update a stream by name: Splunk HEC (`url` + HEC `token`), Datadog
-   * Logs (`site` + API key `token`) or an HTTPS endpoint (`url`, optional bearer `token`). Events arrive in
+   * Logs (`site` + API key `token`), an HTTPS endpoint (`url`, optional bearer `token`), or object storage
+   * (`s3`, `azure_blob`, `gcs` with `config`; trust the returned `issuer` and `subject`, no stored key). Events arrive in
    * order within about five minutes; a failed send is retried from the same event. Scope: audit:streams, on a
    * key owned by an owner or admin. Audited.
    */
