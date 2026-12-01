@@ -18,7 +18,8 @@ describe("canRollBackTo", () => {
     expect(canRollBackTo(run("d4", "2026-11-28T10:00:00Z", { environmentId: "other" }), [newer, older])).toBe(false);
     expect(canRollBackTo(run("e5", "2026-11-28T10:00:00Z", { sourceCommitSha: newer.sourceCommitSha }), [newer])).toBe(false);
   });
-  it("ignores a newer failed run when choosing what is current", () => {
-    expect(canRollBackTo(older, [run("f6", "2026-12-01T10:00:00Z", { conclusion: "failure" }), older])).toBe(false);
+  it("round 19: after a newer failed run, the last good release can be redeployed", () => {
+    expect(canRollBackTo(older, [run("f6", "2026-12-01T10:00:00Z", { conclusion: "failure" }), older])).toBe(true);
+    expect(canRollBackTo(older, [older])).toBe(false);
   });
 });

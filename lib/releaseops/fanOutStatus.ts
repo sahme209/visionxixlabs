@@ -65,5 +65,6 @@ export function fanOutStatus(input: {
     if (nextRing === "none" && environments.some((e) => e.state === "ready")) nextRing = r.ring;
     return { ring: r.ring, state, environments };
   });
-  return { ok: true, status: { rings, matched: planned.plan.matched, nextRing, complete: rings.every((r) => r.state === "done") } };
+  // A selector that matches nothing has not completed anything (a typo must not read as done).
+  return { ok: true, status: { rings, matched: planned.plan.matched, nextRing, complete: planned.plan.matched > 0 && rings.every((r) => r.state === "done") } };
 }

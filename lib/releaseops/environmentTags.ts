@@ -49,3 +49,20 @@ export function planFanOut(environments: readonly TaggedEnvironment[], selector:
     .map(([ring, envs]) => ({ ring, environments: envs.sort((x, y) => x.name.localeCompare(y.name)) }));
   return { ok: true, plan: { rings, matched: matches.length } };
 }
+
+/**
+ * Tag changes that weaken a control, so only an owner may make them: an earlier ring or no ring (skips
+ * waiting on the previous ring), a larger or removed batch limit, or a removed tenant tag (an archived
+ * tenant's environments would no longer be held).
+ */
+export function tagLoosenings(before: readonly string[], after: readonly string[]): string[] {
+  const out: string[] = [];
+  const rb = ringOf(before), ra = ringOf(after);
+  if (rb !== null && ra === null) out.push("ring tag removed, so the previous-ring gate no longer applies");
+  else if (rb !== null && ra !== null && ra < rb) out.push(`moved from ring ${rb} to an earlier ring ${ra}`);
+  const batch = (t: readonly string[]) => { const x = t.find((v) => v.startsWith("batch:")); const n = x ? Number(x.slice(6)) : NaN; return Number.isInteger(n) ? n : null; };
+  const bb = batch(before), ba = batch(after);
+  if (bb !== null && (ba === null || ba > bb)) out.push("batch limit raised or removed");
+  for (const t of before) if (t.startsWith("tenant:") && !after.includes(t)) out.push(`${t} tag removed`);
+  return out;
+}

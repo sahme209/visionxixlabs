@@ -43,7 +43,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
   if (!c.isAuthenticated || !c.organizationId || !c.userId || !c.roles.length) return fail("workspace_membership_required", 403);
   if (!isAdminOrOwner({ email: c.email, roles: c.roles })) return fail("workspace_admin_required", 403);
   const raw = await request.text();
-  if (raw.length > 256 * 1024) return fail("payload_too_large", 413);
+  if (raw.length > 1024 * 1024) return fail("payload_too_large", 413);
   let body: { text?: unknown; apply?: unknown; expectedDigest?: unknown };
   try { body = JSON.parse(raw); } catch { return fail("invalid_payload", 400); }
   if (!body || typeof body.text !== "string") return fail("invalid_payload", 400);

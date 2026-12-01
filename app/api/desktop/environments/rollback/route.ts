@@ -105,8 +105,17 @@ export async function POST(request: NextRequest): Promise<Response> {
     select: { id: true, sourceCommitSha: true, artifactDigest: true },
   }).catch(() => undefined);
   if (latest === undefined) return refuse("deployments_unavailable", 503);
-  if (!latest || latest.id === chosen.id) return refuse("rollback_target_is_current", 409);
-  if (latest.sourceCommitSha === commitSha && (latest.artifactDigest ?? null) === digest) return refuse("rollback_target_is_current", 409);
+  // After a failed or cancelled deployment, what runs may be broken or half-changed, so redeploying the
+  // last good release is a real recovery, not a no-op.
+  const newestAttempt = await prisma.deploymentExecution.findFirst({
+    where: { organizationId, environmentId, repositoryFullName, status: "completed" },
+    orderBy: { createdAt: "desc" },
+    select: { id: true, conclusion: true },
+  }).catch(() => undefined);
+  if (newestAttempt === undefined) return refuse("deployments_unavailable", 503);
+  const failedSinceLastGood = Boolean(newestAttempt && newestAttempt.conclusion !== "success" && latest && newestAttempt.id !== latest.id);
+  if (!latest || (latest.id === chosen.id && !failedSinceLastGood)) return refuse("rollback_target_is_current", 409);
+  if (!failedSinceLastGood && latest.sourceCommitSha === commitSha && (latest.artifactDigest ?? null) === digest) return refuse("rollback_target_is_current", 409);
 
   const environment = await prisma.environment.findUnique({ where: { id: environmentId } });
   if (!environment || environment.organizationId !== organizationId) return refuse("environment_not_found", 404);

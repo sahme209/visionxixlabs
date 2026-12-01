@@ -9,17 +9,42 @@ import { prisma } from "@/lib/db";
 import { workspaceUnenrolled } from "@/lib/governance/intelligence/enrolledRefusal";
 import { dispatchWebhookEvent } from "@/lib/webhooks/dispatchWebhookEvent";
 import { addFreeze, endFreezeEarly } from "./deploymentFreeze";
+import { parseChangeWindowRule } from "./environmentChangeWindow";
 
-const MAX_ENVIRONMENTS = 100;
+/** A freeze covers every matching environment or none: above this many it refuses instead of freezing some. */
+export const MAX_FREEZE_ENVIRONMENTS = 2000;
 type Row = { id: string; name: string; tier: string; changeWindowRuleJson: unknown; updatedAt: Date };
-export type FreezeRequest = { action: "start"; scope: "production" | "all"; hours: number; reason: string } | { action: "end"; reason: string };
+/**
+ * longFreezeEndAllowed: false means this caller may end only short freezes (24 hours or less, like an
+ * incident freeze); ending a longer one, such as a peak-season freeze, needs an owner.
+ */
+export type FreezeRequest = { action: "start"; scope: "production" | "all"; hours: number; reason: string } | { action: "end"; reason: string; longFreezeEndAllowed?: boolean };
+export const LONG_FREEZE_HOURS = 24;
 export type FreezeOutcome =
   | { ok: true; environments: string[]; skipped: string[]; endsAt: string | null }
-  | { ok: false; error: "governance_configuration_mutation_unavailable" | "no_environments_to_freeze" | "no_matching_freeze" | "environments_changed"; skipped?: string[] };
+  | { ok: false; error: "governance_configuration_mutation_unavailable" | "no_environments_to_freeze" | "no_matching_freeze" | "environments_changed" | "too_many_environments" | "owner_required_to_end_long_freeze"; skipped?: string[] };
 
 export async function applyDeploymentFreeze(organizationId: string, request: FreezeRequest, now = new Date()): Promise<FreezeOutcome> {
   if (!await workspaceUnenrolled(organizationId)) return { ok: false, error: "governance_configuration_mutation_unavailable" };
-  const rows = await prisma.environment.findMany({ where: { organizationId, ...(request.action === "start" && request.scope === "production" ? { tier: "prod" as never } : {}) }, take: MAX_ENVIRONMENTS, select: { id: true, name: true, tier: true, changeWindowRuleJson: true, updatedAt: true } }) as unknown as Row[];
+  // Concurrent freezes (an incident hook and a person at once) touch the same rows; retry on a lost race
+  // rather than dropping the second freeze.
+  for (let attempt = 0; ; attempt++) {
+    const out = await applyOnce(organizationId, request, now);
+    if (out.ok || out.error !== "environments_changed" || attempt >= 4) return out;
+  }
+}
+
+async function applyOnce(organizationId: string, request: FreezeRequest, now: Date): Promise<FreezeOutcome> {
+  const rows = await prisma.environment.findMany({ where: { organizationId, ...(request.action === "start" && request.scope === "production" ? { tier: "prod" as never } : {}) }, orderBy: { id: "asc" }, take: MAX_FREEZE_ENVIRONMENTS + 1, select: { id: true, name: true, tier: true, changeWindowRuleJson: true, updatedAt: true } }) as unknown as Row[];
+  if (rows.length > MAX_FREEZE_ENVIRONMENTS) return { ok: false, error: "too_many_environments" };
+  if (request.action === "end" && request.longFreezeEndAllowed === false) {
+    const t = now.getTime();
+    const long = rows.some((row) => {
+      const parsed = parseChangeWindowRule(row.changeWindowRuleJson);
+      return parsed.kind === "rule" && parsed.rule.freezes.some((f) => f.reason === request.reason && Date.parse(f.endUtc) > t && Date.parse(f.endUtc) - Date.parse(f.startUtc) > LONG_FREEZE_HOURS * 3_600_000);
+    });
+    if (long) return { ok: false, error: "owner_required_to_end_long_freeze" };
+  }
   const endsAt = request.action === "start" ? new Date(now.getTime() + request.hours * 3_600_000).toISOString() : null;
   const writes: Array<{ row: Row; rule: unknown }> = []; const skipped: string[] = [];
   for (const row of rows) {

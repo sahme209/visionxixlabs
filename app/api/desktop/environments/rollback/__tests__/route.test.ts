@@ -140,6 +140,14 @@ describe("POST /api/desktop/environments/rollback", () => {
     expect(m.dispatchWorkflow).not.toHaveBeenCalled();
   });
 
+  it("round 19: after a failed deployment, redeploys the last good release (it isn't 'current' any more)", async () => {
+    m.findLatest.mockImplementation(async (args: { where: { conclusion?: string } }) => args.where.conclusion === "success"
+      ? { id: "exec-old", sourceCommitSha: COMMIT_OLD, artifactDigest: DIGEST_OLD }
+      : { id: "exec-failed", conclusion: "failure" });
+    const { json } = await post();
+    expect(json.error).not.toBe("rollback_target_is_current");
+  });
+
   it("records the outcome of newer unfinished deployments before deciding what is running", async () => {
     m.findUnsettled.mockResolvedValueOnce([{ id: "exec-newer-unobserved" }]);
     m.findLatest.mockResolvedValue({ id: "exec-old", sourceCommitSha: COMMIT_OLD, artifactDigest: DIGEST_OLD });

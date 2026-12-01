@@ -162,7 +162,7 @@
     {
       "href": "/docs/rollback",
       "source": "app/docs/rollback/page.tsx",
-      "sourceSha256": "28226d40a202abfcaabde6011ee05368c8d7734553f9ca96f5056c4dad1aa053",
+      "sourceSha256": "db19431e811f3db8a98a3fa151109dbed360041787c5ce9405080cc1137aa4cd",
       "fields": [
         "Rollback is specific to the execution path.",
         "The released automatic rollback applies to the AWS ECS workflow. V19 does not claim a universal rollback engine for every provider or resource type.",
@@ -177,7 +177,7 @@
     {
       "href": "/docs/releaseops",
       "source": "app/docs/releaseops/page.tsx",
-      "sourceSha256": "bf640971861e0b4bd74e99c0022e92b90f01eafac95d7abd7f4942e6fc8f7611",
+      "sourceSha256": "b68a738a3012316bc98523ce96f68901f86b5ed05e2b7260460e44fb381d6a3e",
       "fields": [
         "ReleaseOps overview.",
         "ReleaseOps is the deployment-governance workflow inside V19 Agent. It records and coordinates work around existing source-control, CI/CD, infrastructure, change-management, and communication systems.",

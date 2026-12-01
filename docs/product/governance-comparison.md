@@ -124,6 +124,24 @@ Closed right after the round:
 
 Still behind GitLab, GitHub and Harness for FedRAMP: no WebAuthn/passkeys yet, SSO enforcement only for verified domains with owners exempt, and seals signed by an application key rather than a cloud KMS key. The application's database role can still disable triggers, so keep the seal anchor outside V19.
 
+## Customer round 19: a large retailer on Argo CD and Spinnaker
+
+A simulated retailer (300 services on Kubernetes, 40 squads, a seven-week peak freeze, PCI scope for checkout only) tested V19 on the local rig as a layer above Argo CD and Spinnaker. Fixed in the same round:
+
+| Found | Fix |
+|---|---|
+| A freeze silently stopped at 100 environments (the 101st stayed deployable); environments-as-code refused above 100 | A freeze covers every matching environment up to 2,000 or refuses entirely; environments files take up to 1,000; the freeze page and calendar show them all |
+| After a failed deploy, rollback refused the last good release as "current" | A later failed or cancelled deployment makes the last success eligible again, on the server and in the app |
+| An admin could move an environment to an earlier ring, raise its batch, drop its tenant tag (escaping an archived tenant) or un-archive a tenant | Those tag changes need an owner (desktop editor and environments file); un-archiving needs an owner; tag edits record before and after |
+| An admin could add a developer to the PCI approver group, who then approved checkout | Once an environment relies on a group, adding approvers needs an owner |
+| Any admin could agree to an emergency bypass on a PCI environment | Where the environment names an approver group, the second person must be in it (or be an owner) |
+| One admin could end a seven-week peak freeze for everyone | Admins end freezes of 24 hours or less; longer ones need an owner |
+| Two freezes at once could drop the broader one | A freeze that loses a race is retried |
+| The rollout view said "complete" for a selector that matched nothing | It isn't complete until something matched and finished |
+| The change report had no approvers or change ticket and couldn't be scoped to PCI environments | Rows carry the change ticket and the approvers; `environment=` limits the report |
+
+Still behind Argo Rollouts and Spinnaker for this buyer: no metric-gated canary analysis or automatic rollback from monitoring, no scheduled selector-wide freezes (a peak freeze is per-environment windows), no orchestrated "deploy ring N" or multi-environment rollback, and policy-as-code is rule metadata rather than executable OPA-style conditions. V19 sits above Argo CD (deploys run through the customer's GitHub Actions), not in place of it.
+
 ## Evidence from the hardened reference pipeline
 
 The sandbox repository `sahme209/v19-deploy-sandbox` runs `hardened-release.yml`:
