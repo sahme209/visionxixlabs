@@ -3,6 +3,7 @@ import {useEffect,useRef,useState,useSyncExternalStore} from 'react';
 import {z} from 'zod';
 import {desktopClient} from '../lib/desktopClient';
 import {executionPolicyActions,executionPolicyProposalSchema,type ExecutionPolicyMutation,type ExecutionPolicyPointer} from '../lib/governanceExecutionPolicy';
+import { plainError } from "../lib/errorMessages";
 interface Props {organizationId:string;currentUserId:string;scopes:Array<{repositoryId:string;resourceId:string;environment:'production'|'staging'|'development'|'qa'}>;onSaved:(id:string)=>void}
 const member=z.object({userId:z.string().min(1).max(256),role:z.enum(['owner','admin','operator','security_reviewer','finance_viewer','read_only']),email:z.string().min(1).max(320),displayName:z.string().max(256).optional(),acceptedAt:z.string().datetime().nullable(),updatedAt:z.string().datetime()}).strict();
 export function GovernanceExecutionPolicyProposal(props:Props){const rev=useSyncExternalStore(desktopClient.subscribeContext,desktopClient.getContextRevision,desktopClient.getContextRevision);return <Proposal key={rev+':'+props.organizationId+':'+props.currentUserId+':'+JSON.stringify(props.scopes)} {...props}/>}
@@ -26,10 +27,10 @@ function Proposal({organizationId,currentUserId,scopes,onSaved}:Props){
     if(!parsed.success||new Set(parsed.data.members.map(m=>m.userId)).size!==parsed.data.members.length){setMessage('Current workspace members could not be verified.');return}
     setMembers(parsed.data.members.filter(m=>m.acceptedAt&&Date.parse(m.acceptedAt)<=Date.now()&&['owner','admin','operator'].includes(m.role)));
    }else if(kind==='parent'){
-    setPointer(undefined);setChecked(false);const result=await desktopClient.governanceExecutionPolicies().active(scope,c.signal);if(!owns())return;if(result.ok)setPointer(result.data);else setMessage(result.error);
+    setPointer(undefined);setChecked(false);const result=await desktopClient.governanceExecutionPolicies().active(scope,c.signal);if(!owns())return;if(result.ok)setPointer(result.data);else setMessage(plainError(result.error));
    }else{
     const result=await desktopClient.governanceExecutionPolicies().lookup(pending!,c.signal);if(!owns())return;
-    if(!result.ok)setMessage(result.error);else if(!result.data.found)setMessage('No confirmed original proposal is visible. Keep this request; it will not be resent.');
+    if(!result.ok)setMessage(plainError(result.error));else if(!result.data.found)setMessage('No confirmed original proposal is visible. Keep this request; it will not be resent.');
     else if('policy' in result.data.result&&result.data.result.policy.organizationId===organizationId){recovery.acknowledgeRequest(pending!);setPending(undefined);setMessage('Original proposal found as historical evidence. Load its current revision before any decision.');onSaved(result.data.result.id)}
     else setMessage('The historical proposal does not match this workspace. Keep the original request.');
    }

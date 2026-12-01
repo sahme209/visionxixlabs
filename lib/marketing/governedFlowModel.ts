@@ -96,7 +96,7 @@ export const FLOW_STATIONS: readonly FlowStation[] = [
     ],
     dataIn: ["proposal", "reviewer"],
     dataOut: ["decision", "approved scope"],
-    systems: "Axiom review, with optional ServiceNow or Jira and Slack or Teams",
+    systems: "V19 review, with optional ServiceNow or Jira and Slack or Teams",
     guarantee: "The requester can never approve their own request; approval is not permission to execute.",
     onFailure: "Rejected or expired: the barrier stays closed and the request ends, fully recorded.",
     readout: ["REVIEWER r.patel", "SCOPE plan_91c", "DECISION approved", "TICKET CHG0042"],
@@ -185,7 +185,7 @@ export type FlowScenario = Readonly<{
 
 export const FLOW_SCENARIOS: readonly FlowScenario[] = [
   { id: "approved", label: "Approved release", stop: 7, tokens: 3420, settledCostUsd: 0.18, approval: "Approved", outcome: "100% healthy",
-    caption: "Approved release: evidence passes, an independent reviewer approves, your cloud deploys, and Axiom verifies and records it." },
+    caption: "Approved release: evidence passes, an independent reviewer approves, your cloud deploys, and V19 verifies and records it." },
   { id: "failed_scan", label: "Failed scan", stop: 2, blockedAt: 2, tokens: 3420, settledCostUsd: 0.18, approval: "Not requested", outcome: "Not started",
     caption: "Failed scan: the security result is stale for this commit, so the request stops before anyone is asked to approve." },
   { id: "rejected", label: "Rejected", stop: 3, blockedAt: 3, tokens: 3420, settledCostUsd: 0.18, approval: "Rejected", outcome: "Not started",

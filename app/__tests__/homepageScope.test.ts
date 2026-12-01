@@ -21,8 +21,8 @@ afterEach(cleanup);
 describe("homepage scope", () => {
   it("places availability and assessment links before the demo", async () => {
     render(await Home());
-    const availability = screen.getByText(/Actual actions depend on the installed version, current permissions, and enabled workflow/);
-    expect(availability.textContent).toContain("Complete Governance enforcement and activation are not established");
+    const availability = screen.getByText(/What you can do depends on your installed version and your workspace permissions/);
+    expect(availability.textContent).not.toContain("Governance enforcement and activation");
     for (const [name, href] of [["Assess security boundaries", "/security"], ["Read the approval workflow", "/docs/approval-workflow"]]) {
       const link = screen.getByRole("link", { name });
       expect(link.getAttribute("href")).toBe(href);

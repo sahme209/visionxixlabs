@@ -106,3 +106,14 @@ export function humanError(code: string | null | undefined, fallback: string): s
   // A raw snake_case code is never useful to a person; anything else is already a sentence.
   return /^[a-z][a-z0-9_.]*$/.test(code) ? fallback : code;
 }
+
+/** Generic sentence for a server refusal V19 has no specific wording for. */
+export const GENERIC_ERROR = "That didn't go through. Try again; if it keeps happening, contact support at visionxixlabs.com/contact.";
+
+/**
+ * Makes any error text safe to show: known codes become their plain message,
+ * unknown snake_case codes become a generic sentence, and sentences pass through.
+ */
+export function plainError(text: string | null | undefined, fallback: string = GENERIC_ERROR): string {
+  return humanError(text, fallback);
+}

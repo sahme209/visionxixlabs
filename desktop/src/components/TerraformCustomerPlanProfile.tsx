@@ -4,6 +4,7 @@ import {isCustomerPlanProfileView} from "../lib/terraformCustomerPlanContract";
 import type {DesktopAwsAccount} from "../lib/awsEnrollmentContract";
 import type {CustomerPlanConfigurationInput,CustomerPlanProfileView} from "../../../lib/terraform/customerPlanDto";
 import type {CustomerPlanProfile} from "../../../lib/terraform/customerPlanTypes";
+import { plainError } from "../lib/errorMessages";
 const unavailable="Customer plan storage or the reviewed producer is unavailable. Ask a workspace administrator to review storage, the protected CI profile and connected read access. Approval and apply remain unavailable.";
 const immutable="Create a new deployment request for a different environment. This profile's environment is immutable.";
 const labels={repositoryRemoteId:"Public GitHub repository ID",sourceRef:"Exact source ref",sourceSha:"Exact source commit SHA",workflowPath:"Reviewed workflow path",workflowDigest:"Reviewed workflow SHA-256",scriptPath:"Reviewed producer script path",scriptDigest:"Reviewed producer script SHA-256",trustProfileId:"Reviewed trust profile ID",toolchainProfileId:"Reviewed toolchain profile ID",planRoleArn:"Separate customer CI plan role ARN",root:"Canonical JSON configuration root",treeDigest:"Configuration tree digest",providerLockDigest:"Reviewed provider lock SHA-256",region:"AWS region",stateBucket:"Existing state bucket",stateKey:"Existing state key",lockTable:"Existing DynamoDB lock table",artifactBucket:"Existing private artifact bucket",artifactPrefix:"Fixed artifact prefix",kmsKeyArn:"Artifact encryption KMS key ARN"} as const;
@@ -56,7 +57,7 @@ export function TerraformCustomerPlanProfile({requestId,requestVersion,onEvidenc
   <h4 className="font-semibold text-white">Customer CI plan evidence</h4>
   <p className="mt-2">A separately authorized protected customer CI job creates the saved plan from reviewed canonical JSON configuration. V19 imports exact signed plan evidence; it does not start CI or Terraform here.</p>
   <button type="button" className="btn-secondary mt-3 disabled:opacity-50" disabled={current.busy} onClick={()=>void load()}>{current.busy?"Reviewing customer evidence…":"Read customer plan profile"}</button>
-  {current.error&&<p role="alert" className="mt-3 text-rose-300">{current.error}</p>}{current.notice&&<p role="status" className="mt-3">{current.notice}</p>}
+  {current.error&&<p role="alert" className="mt-3 text-rose-300">{plainError(current.error)}</p>}{current.notice&&<p role="status" className="mt-3">{current.notice}</p>}
   {view&&<>
    <p className="mt-3">Profile status: {view.status}. Current target is unavailable until a separate fresh observation. Approval and execution are unavailable.</p>
    {profile&&<p>Profile configuration remains bound to request version {profile.requestVersion} · revision {profile.revision}.</p>}

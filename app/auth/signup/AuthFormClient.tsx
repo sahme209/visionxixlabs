@@ -65,7 +65,7 @@ function SignUpForm() {
     setError("");
     try {
       const result = await signIn(provider, { callbackUrl: redirect, redirect: true });
-      if (result?.error) setError(`Could not start ${provider} sign-up: ${result.error}`);
+      if (result?.error) setError(`${provider === "google" ? "Google" : "GitHub"} sign-up couldn't start. Try again, or use email instead.`);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : `Could not start ${provider} sign-up.`);
     } finally {

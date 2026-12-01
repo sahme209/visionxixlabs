@@ -14,7 +14,7 @@ export default function ExecutionPlansPage() {
       summary="A plan records intended work. Review, current access, execution and outcome evidence are separate steps." />
 
     <Callout title="Guide scope">
-      Availability depends on the installed version and supported workflow. Exact plan content and controls vary. Some workflows described in these guides are local previews, not production-activated features. A saved plan is not execution authority; this reference does not establish complete Governance enforcement or activation.
+      What you see depends on your installed version and the workflow. Some workflows in these guides are previews. Saving a plan never runs it: a change still needs the approvals your workspace requires.
     </Callout>
 
     <DocFigure src="/docs/desktop/agent.webp" alt="The Agent view in the V19 desktop app with a saved release plan open" caption="The Agent view with a saved plan and its recorded review, shown with synthetic example records." />

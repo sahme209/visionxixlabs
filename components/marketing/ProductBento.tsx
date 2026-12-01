@@ -124,7 +124,7 @@ export const PLAN_TILES: readonly ScreenTile[] = [
   { src: "/docs/cockpit/settings.webp", title: "Workspace settings", body: "Budgets, providers and limits under your control.", href: "/docs/settings", wide: false, focus: "center 20%" },
 ];
 export function PlanScreens() {
-  return <ScreenGallery id="plan-screens-title" eyebrow="What you get" title="Every plan, on screen" lead="The same product on every plan; only AI credits are prepaid. Synthetic workspace data." tiles={PLAN_TILES} />;
+  return <ScreenGallery id="plan-screens-title" eyebrow="What you get" title="Everything included, on screen" lead="Every workspace gets the whole product. You prepay only for AI and, from July 2027, production services. Synthetic workspace data." tiles={PLAN_TILES} />;
 }
 
 export const FLOW_TILES: readonly ScreenTile[] = [

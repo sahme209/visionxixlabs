@@ -43,6 +43,13 @@ const TEAM: Record<string, BlogAuthor> = {
 // Posts
 // ---------------------------------------------------------------------------
 
+/**
+ * These posts were written in May 2026, when V19 was called Axiom and had a web dashboard.
+ * They are kept as an archive; this note sits above every post so nobody reads them as current.
+ */
+export const BLOG_ARCHIVE_NOTE =
+  "Archived post from May 2026, when V19 was called Axiom. Some details have changed since: the web dashboard became the desktop app and web cockpit, and Windows is now in the Microsoft Store. See What's new for the current product.";
+
 export const BLOG_POSTS: BlogPost[] = [
   {
     slug: "introducing-axiom-agent",

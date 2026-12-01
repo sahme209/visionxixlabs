@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { desktopClient } from "../lib/desktopClient";
 import type { ReleaseBatchWaitState } from "../lib/releaseBatchWaitContract";
 import { RecordedUtcTime } from "./RecordedReleaseWindow";
+import { plainError } from "../lib/errorMessages";
 
 const unconfirmedAction = "The monitoring action was unconfirmed.";
 
@@ -82,7 +83,7 @@ export function ReleaseBatchMonitor({ requestId, version, readOnly = false, rele
       <div><dt>Recorded deadline</dt><dd><RecordedUtcTime value={wait.deadlineAt}/></dd></div>
       <div><dt>Recorded next observation</dt><dd><RecordedUtcTime value={wait.nextObservationAt}/></dd></div>
     </dl>}
-    {current?.error && (!closed || current.error === unconfirmedAction) && <p role="alert" className="text-amber-300">{current.error}</p>}
+    {current?.error && (!closed || current.error === unconfirmedAction) && <p role="alert" className="text-amber-300">{plainError(current.error)}</p>}
     {!readOnly && data?.canStart && data.monitoringEnabled && <><label className="text-zinc-400">Watch for <select aria-label="Watch duration" value={minutes} disabled={current?.busy} onChange={event => setMinutes(Number(event.target.value))} className="ml-1 rounded-sm border border-white/10 bg-zinc-900 px-2 py-1"><option value={15}>15 minutes</option><option value={60}>1 hour</option><option value={240}>4 hours</option><option value={1440}>24 hours</option></select></label><button type="button" className="btn-secondary" disabled={current?.busy} onClick={() => void perform("start")}>Start watching</button></>}
     {!readOnly && data?.canCancel && wait && <button type="button" className="btn-secondary" disabled={current?.busy} onClick={() => void perform("cancel")}>Stop watching</button>}
   </section>;
