@@ -97,7 +97,7 @@ export async function rehearseAuthRecovery(connectionString) {
     assert.equal(await snapshot(ledgerSql), ledgerBefore, "schema-only SQL must not edit migration history");
     assert.equal(await snapshot(`SELECT to_jsonb(u) - 'emailVerifiedAt' AS row FROM "User" u WHERE id = 'fixture-user'`), userBefore);
     assert.equal(await snapshot(membershipSql), membershipBefore);
-    assert.equal((await client.user.findUnique({ where: { id: "fixture-user" } })).emailVerifiedAt, null);
+    assert.equal((await client.user.findUnique({ where: { id: "fixture-user" }, select: { emailVerifiedAt: true } })).emailVerifiedAt, null);
     await executeArtifact(artifact, false); // No silent rerun on partial/existing schema.
     const authChecksum = createHash("sha256").update(readFileSync(join(root, "prisma/migrations", authMigration, "migration.sql"))).digest("hex");
     cli(["migrate", "resolve", "--applied", authMigration]);
