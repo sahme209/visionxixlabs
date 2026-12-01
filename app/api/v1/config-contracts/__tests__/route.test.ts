@@ -33,10 +33,9 @@ it("refuses non-admin owners, misplaced wildcards and rules for the wrong format
   expect(m.upsert).not.toHaveBeenCalled();
 });
 
-it("removes a contract with an audit record and lists contracts", async () => {
-  m.existing.mockResolvedValueOnce({ target: "sensor/*", format: "lines", updatedAt: new Date() });
+it("round 21: an API key can't remove a contract or loosen one; it can still create and tighten, and list", async () => {
   const res = await DELETE(new NextRequest("http://localhost/api/v1/config-contracts?target=sensor/*", { method: "DELETE", headers: { authorization: "Bearer k" } }));
-  expect(res.status).toBe(200);
-  expect(m.audit).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ kind: "config_contract.removed" }));
+  expect(res.status).toBe(403);
+  expect(await res.json()).toMatchObject({ error: "contract_removal_needs_owner" });
   expect((await GET(new NextRequest("http://localhost/api/v1/config-contracts", { headers: { authorization: "Bearer k" } }))).status).toBe(200);
 });

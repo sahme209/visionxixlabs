@@ -5704,6 +5704,8 @@ model AgentGatewayRequest {
   /// Closed union, see lib/agentGateway/policyKernel.ts.
   actionKind        String
   /// development | staging | production | unknown
+  /// The workspace environment the agent named, when it named one (its approver group and approval level apply).
+  environmentId     String?
   environment       String
   /// Free-form target label (repo, service, resource). Untrusted.
   target            String
