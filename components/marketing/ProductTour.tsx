@@ -45,7 +45,7 @@ export function ProductTour({ heading = "See V19 in motion" }: { heading?: strin
       <div className="product-tour-head">
         <p>// Walkthroughs</p>
         <h2 id={`${id}-title`}>{heading}</h2>
-        <p className="product-tour-note">Recorded in a browser preview of the current desktop source with synthetic data. Some views arrive with the next desktop release; check your installed version.</p>
+        <p className="product-tour-note">Recorded in a browser preview of the current desktop source with sample data. Some views arrive with the next desktop release; check your installed version.</p>
       </div>
       <div role="tablist" aria-label="Walkthroughs" className="product-tour-tabs" onKeyDown={(e) => {
         if (e.key === "ArrowRight") { e.preventDefault(); select(index + 1); } else if (e.key === "ArrowLeft") { e.preventDefault(); select(index - 1); }

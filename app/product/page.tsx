@@ -101,7 +101,7 @@ export default function ProductPage() {
             ].map((f) => (
               <figure key={f.src} className="overflow-hidden rounded-xl border border-white/10 bg-[#111111]">
                 <Image src={f.src} alt={f.alt} width={1600} height={1000} sizes="(min-width: 768px) 520px, 100vw" className="h-auto w-full" />
-                <figcaption className="flex items-center justify-between gap-3 px-4 py-3 text-xs text-zinc-400"><span>{f.caption}. Synthetic data.</span><Link href={f.href} className="shrink-0 text-zinc-200 underline underline-offset-4">Read the guide</Link></figcaption>
+                <figcaption className="flex items-center justify-between gap-3 px-4 py-3 text-xs text-zinc-400"><span>{f.caption}. Sample data.</span><Link href={f.href} className="shrink-0 text-zinc-200 underline underline-offset-4">Read the guide</Link></figcaption>
               </figure>
             ))}
           </div>
@@ -112,7 +112,7 @@ export default function ProductPage() {
           <p className="mt-3 max-w-2xl text-sm leading-6 text-zinc-400">Attach smoke tests, health checks, migration dry runs, repository scripts and manual checklists to release stages. They run in your CI, never in V19, and report back as evidence tied to the exact commit. Before a deployment is dispatched, every blocking check for an earlier stage must have passed for that commit.</p>
           <figure className="mt-6 overflow-hidden rounded-xl border border-white/10 bg-[#111111]">
             <Image src="/docs/cockpit/checks.webp" alt="Deployment checks page with per-stage counts and checks at Validate, Deploy and Verify" width={1600} height={1000} sizes="(min-width: 1080px) 1040px, 100vw" className="h-auto w-full" />
-            <figcaption className="flex items-center justify-between gap-3 px-4 py-3 text-xs text-zinc-400"><span>Deployment checks per stage. Synthetic data.</span><Link href="/docs/releaseops#deployment-checks" className="shrink-0 text-zinc-200 underline underline-offset-4">Read the guide</Link></figcaption>
+            <figcaption className="flex items-center justify-between gap-3 px-4 py-3 text-xs text-zinc-400"><span>Deployment checks per stage. Sample data.</span><Link href="/docs/releaseops#deployment-checks" className="shrink-0 text-zinc-200 underline underline-offset-4">Read the guide</Link></figcaption>
           </figure>
           <CheckGateDemo />
         </section>

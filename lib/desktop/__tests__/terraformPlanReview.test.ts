@@ -27,7 +27,7 @@ it("reads metadata and explicitly inspects one sanitized artifact without execut
   fireEvent.click(screen.getByRole("button", { name: "Read saved plan metadata" }));
   fireEvent.click(await screen.findByRole("button", { name: /Inspect aaaaaaaaaaaa/ }));
   expect(await screen.findByText("1 create · 0 update · 0 delete · 0 replace")).not.toBeNull();
-  expect(screen.getByText(/Approval and current backend\/target authority are unavailable/)).not.toBeNull();
+  expect(screen.getByText(/Approval and access to the current backend and target aren't available here/)).not.toBeNull();
   expect(screen.queryByRole("button", { name: /apply|approve|upload|regenerate/i })).toBeNull();
 });
 it("refuses changed bytes behind the selected artifact ID and recovers with freshly listed metadata", async () => {

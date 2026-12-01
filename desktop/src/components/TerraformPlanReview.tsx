@@ -72,7 +72,7 @@ export function TerraformPlanReview({ requestId, requestVersion }: { requestId: 
 
   return <section aria-label="Terraform saved plan review" className="mt-4 rounded-xl border border-white/10 p-4 text-xs text-zinc-400">
     <h3 className="text-sm font-semibold text-white">Saved Terraform plan evidence</h3>
-    <p className="mt-2">Review only. Approval and current backend/target authority are unavailable. Terraform apply stays disabled.</p>
+    <p className="mt-2">Review only. Approval and access to the current backend and target aren't available here. Terraform apply stays disabled.</p>
     <p className="mt-1">Local test evidence doesn't verify a customer cloud account. Customer CI evidence requires a reviewed protected producer and its own immutable profile.</p>
     <button type="button" className="btn-secondary mt-3 disabled:opacity-50" disabled={current.loading} onClick={() => void read()}>{current.loading ? "Reading evidence…" : "Read saved plan metadata"}</button>
     {current.error && <p role="alert" className="mt-3 text-rose-300">{plainError(current.error)}</p>}

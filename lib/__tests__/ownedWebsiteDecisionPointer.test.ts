@@ -9,7 +9,7 @@ const click = source.slice(source.indexOf('  async function click(label) {'), so
 const invoke = compileFunction(`${helper}\n${click}\nreturn click(label);`, ['label', 'evaluate', 'send', 'pointerForControl', 'controlToken', 'currentInteraction', 'lastInteraction']);
 type PointerEvent = { method: string; type: string; x?: number; y?: number };
 
-for (const label of ['Reject sample', 'Simulate approval', 'Step 3: Review the bounded check.']) {
+for (const label of ['Reject sample', 'Simulate approval', 'Step 3: Review the check before it runs.']) {
   test(`${label} remeasures shifted layout before one real pointer click`, async () => {
     let reads = 0;
     const events: PointerEvent[] = [];

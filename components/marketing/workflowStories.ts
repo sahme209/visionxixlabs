@@ -23,8 +23,8 @@ export const WORKFLOW_STORIES: readonly WorkflowStory[] = [
     steps: [
       { title: "Choose the working context.", caption: "Select a sample repository and working branch. Keep the target visible throughout the change.", scene: "context" },
       { title: "Make a small, reviewable edit.", caption: "The repository workspace brings a scoped file explorer, editor and explicit save together. This example changes a timeout without changing the retry ceiling.", scene: "editor" },
-      { title: "Review the bounded check.", caption: "Project scripts need a human decision. Review the command and its limits before continuing this sample.", scene: "check", review: true },
-      { title: "Read the check output.", caption: "A bounded output panel keeps the command and result together. The text here is scripted sample output, not a check running on your machine.", scene: "output" },
+      { title: "Review the check before it runs.", caption: "Project scripts need a human decision. Review the command and its limits before continuing this sample.", scene: "check", review: true },
+      { title: "Read the check output.", caption: "A size-limited output panel keeps the command and result together. The text here is scripted sample output, not a check running on your machine.", scene: "output" },
       { title: "Review before publishing.", caption: "Publishing the working branch and opening a GitHub pull request is a separate, explicit action. This walkthrough stops at review.", scene: "github", review: true },
     ],
   },
@@ -47,8 +47,8 @@ export const WORKFLOW_STORIES: readonly WorkflowStory[] = [
     source: { scenario: "cloud_operations", step: "4" },
     steps: [
       { title: "Start with a configuration preview.", caption: "Read an illustrative Terraform change as a proposal for manual review. A configuration draft is not a trusted saved plan.", scene: "terraform" },
-      { title: "Inspect the evidence boundary.", caption: "The review surface separates stored artifact evidence from current authority. Local fixture evidence cannot verify a customer cloud account.", scene: "evidence" },
-      { title: "Keep the release on hold.", caption: "Missing authority stays visible. There is no apply action here, and a workflow trigger would not prove service health or recovery.", scene: "hold" },
+      { title: "Inspect the evidence boundary.", caption: "The review screen keeps saved evidence apart from what you are allowed to do right now. Local test evidence cannot verify a customer cloud account.", scene: "evidence" },
+      { title: "Keep the release on hold.", caption: "Missing permissions stay visible. There is no apply action here, and a workflow trigger would not prove service health or recovery.", scene: "hold" },
     ],
   },
 ];

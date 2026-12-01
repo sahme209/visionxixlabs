@@ -197,7 +197,7 @@ export const BUILD_TILES: readonly ScreenTile[] = [
   { src: "/docs/cockpit/lifecycles.webp", title: "State machines you can see", body: "Every release moves through named stages with checks on each.", href: "/docs/architecture", wide: true, focus: "center 20%" },
   { src: "/docs/cockpit/checks.webp", title: "Approval-gated deploys", body: "Nothing ships until the checks and a person say so.", href: "/docs/approval-workflow", wide: false, focus: "center 20%" },
   { src: "/docs/cockpit/audit-security.webp", title: "Audit as a feature", body: "The record is part of the product, not a log file.", href: "/docs/audit-logs", wide: false, focus: "center 20%" },
-  { src: "/docs/desktop/batches.webp", title: "Bounded batches", body: "Large changes are split and capped before they run.", href: "/docs/execution-plans", wide: false, focus: "center 15%" },
+  { src: "/docs/desktop/batches.webp", title: "Capped batches", body: "Large changes are split and capped before they run.", href: "/docs/execution-plans", wide: false, focus: "center 15%" },
   { src: "/docs/cockpit/webhooks.webp", title: "Signed events", body: "Every outbound event is signed and retried.", href: "/docs/integration-setup", wide: false, focus: "center 20%" },
 ];
 export function BuildScreens() {

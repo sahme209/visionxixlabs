@@ -49,7 +49,7 @@ export function WorkflowStoryScene({ scene, context, fraction, reducedMotion, de
         {decision === "approved" && onContinue && <button type="button" className={`${storyButton} mt-3`} onClick={onContinue}>{scene === "check" ? "Inspect sample check output →" : "Inspect outcome evidence →"}</button>}
       </div>}
       {scene === "output" && <div className="overflow-hidden rounded-xl border border-white/10 bg-[#0d0c0b]">
-        <div className="flex items-center gap-2 border-b border-white/10 px-4 py-3 text-xs text-zinc-300"><CommandLineIcon className="h-4 w-4 text-zinc-300" /> Bounded check output <span className="ml-auto text-[9px] uppercase text-zinc-200">Scripted</span></div>
+        <div className="flex items-center gap-2 border-b border-white/10 px-4 py-3 text-xs text-zinc-300"><CommandLineIcon className="h-4 w-4 text-zinc-300" /> Check output <span className="ml-auto text-[9px] uppercase text-zinc-200">Scripted</span></div>
         <pre className="min-h-[235px] whitespace-pre-wrap wrap-break-word p-4 font-mono text-xs leading-7 text-zinc-300"><Typed text={terminal} fraction={progress} /></pre>
         <p className="border-t border-white/10 p-3 text-[11px] leading-5 text-zinc-400">An approved project check, not a general-purpose terminal.</p>
         {onContinue && <div className="border-t border-white/10 p-3"><button type="button" className={storyButton} onClick={onContinue}>Review branch publication →</button></div>}

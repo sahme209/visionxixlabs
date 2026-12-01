@@ -28,7 +28,7 @@ export function CheckGateDemo() {
   return (
     <div className="mt-6 rounded-xl border border-white/10 bg-[#111111] p-5" aria-labelledby={`${id}-title`}>
       <p id={`${id}-title`} className="text-sm font-medium text-zinc-100">Try it: can this commit deploy?</p>
-      <p className="mt-1 text-xs leading-5 text-zinc-400">Synthetic example for commit <span className="font-mono">{COMMIT.slice(0, 7)}</span>. Set what CI and reviewers reported, and see the same rule V19 applies before dispatch.</p>
+      <p className="mt-1 text-xs leading-5 text-zinc-400">Example only, for commit <span className="font-mono">{COMMIT.slice(0, 7)}</span>. Set what CI and reviewers reported, and see the same rule V19 applies before dispatch.</p>
       <ul className="mt-4 space-y-3">
         {CHECKS.map((c) => (
           <li key={c.key} className="flex flex-wrap items-center justify-between gap-3">

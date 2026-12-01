@@ -11,7 +11,7 @@ const OPTIONS = [
     id:"team",label:"A team",alternative:"Your team",lead:"Compare responsibilities and evidence for the work you actually need done.",
     rows:[
       ["Cost","Check the current plan, model rates and actual usage. Purchases may be unavailable.","Use your own hiring, compensation, tooling and operating costs."],
-      ["Time to a useful proposal","Measure setup and review time on a representative repository.","Measure onboarding and delivery time for the same bounded task."],
+      ["Time to a useful proposal","Measure setup and review time on a representative repository.","Measure onboarding and delivery time for the same well-defined task."],
       ["Continuity","Inspect retained records, authorship and recovery when someone leaves.","Inspect your team's documentation, handoffs and ownership coverage."],
       ["Availability","Verify the supported workflow, service dependencies and failure behavior.","Check staffing, on-call commitments and escalation arrangements."],
       ["Domain depth","Test a specific problem with a qualified reviewer. AI output still needs review.","Assess the relevant expertise and who handles unusual cases."],

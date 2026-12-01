@@ -25,7 +25,7 @@ export function ConfigPromotionDemo() {
   return (
     <div className="mt-6 rounded-xl border border-white/10 bg-[#111111] p-5" aria-labelledby={`${id}-title`}>
       <p id={`${id}-title`} className="text-sm font-medium text-zinc-100">Try it: compare before promoting</p>
-      <p className="mt-1 text-xs leading-5 text-zinc-400">Synthetic example. Pick two environments to see what configuration a release would meet when it moves.</p>
+      <p className="mt-1 text-xs leading-5 text-zinc-400">Example only. Pick two environments to see what configuration a release would meet when it moves.</p>
       <div className="mt-4 flex flex-wrap items-end gap-3">{picker("From", from, setFrom)}<span aria-hidden="true" className="pb-2 text-zinc-500">→</span>{picker("To", to, setTo)}</div>
       <div aria-live="polite" className="mt-4 min-h-24 text-sm">
         {from === to ? <p className="text-zinc-400">Choose two different environments.</p> : (
