@@ -11,6 +11,7 @@ mod git;
 mod worktrees;
 mod repository_create;
 mod http;
+mod local_model;
 mod menu;
 mod secure;
 mod credential_backend;
@@ -73,6 +74,8 @@ fn main() {
             http::desktop_http_stream,
             http::desktop_http_stream_cancel,
             http::desktop_http_stream_ack,
+            local_model::local_model_status,
+            local_model::local_model_chat,
             secure::read_secure_value,
             secure::write_secure_value,
             secure::delete_secure_value,

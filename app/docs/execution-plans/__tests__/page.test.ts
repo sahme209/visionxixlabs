@@ -18,7 +18,7 @@ it("provides the promised saved-plan article with four distinct authority stages
 it("preserves expiry and unknown-outcome boundaries without offering an action", () => {
   const { container } = render(createElement(ExecutionPlansPage));
   const text = container.textContent ?? "";
-  for (const phrase of ["depends on the installed version and supported workflow", "not execution authority", "Do not reuse an expired review", "Do not resend an uncertain or consumed action", "A timeout does not prove that no write occurred", "does not prove application health or rollback"])
+  for (const phrase of ["depends on your installed version and the workflow", "Saving a plan never runs it", "Do not reuse an expired review", "Do not resend an uncertain or consumed action", "A timeout does not prove that no write occurred", "does not prove application health or rollback"])
     expect(text).toContain(phrase);
   expect(container.querySelector("form, input, button")).toBeNull();
 });

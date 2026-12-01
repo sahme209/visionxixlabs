@@ -64,7 +64,7 @@ it("an approval needs a reason, like a signature; a rejection doesn't", async ()
   expect(rej.status).toBe(200);
 });
 
-it("round 19: an emergency bypass on a PCI environment needs a CAB member (or an owner), not just any admin", async () => {
+it("round 19/21: an emergency bypass on a PCI or PHI environment needs a member of its change board, whatever their role", async () => {
   const bypass = { ...pending, kind: "bypass", requiredApprovals: 1 };
   m.row.mockResolvedValue(bypass);
   m.ctx.mockResolvedValue({ isAuthenticated: true, organizationId: "o", userId: "a1", roles: ["admin"] });
@@ -72,5 +72,5 @@ it("round 19: an emergency bypass on a PCI environment needs a CAB member (or an
   m.ctx.mockResolvedValue({ isAuthenticated: true, organizationId: "o", userId: "b1", roles: ["operator"] });
   expect((await decide()).status).toBe(200);
   m.ctx.mockResolvedValue({ isAuthenticated: true, organizationId: "o", userId: "own", roles: ["owner"] });
-  expect((await decide()).status).toBe(200);
+  expect(await (await decide()).json()).toMatchObject({ error: "not_in_approver_group" });
 });

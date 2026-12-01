@@ -49,7 +49,7 @@ it('keeps Home focused on the approved static hero, feature panels and one media
  render(await Home());
  const main=screen.getByRole('main'),first=main.querySelector<HTMLElement>(':scope > section')!;
  expect(within(first).getByRole('link',{name:'Explore V19'}).getAttribute('href')).toBe('/product');
- expect(within(first).getByText(/Complete Governance enforcement and activation are not established/)).toBeTruthy();
+ expect(within(first).getByText(/What you can do depends on your installed version and your workspace permissions/)).toBeTruthy();
  expect(within(first).getByRole('heading',{level:1,name:'Deploy with clarity.'})).toBeTruthy();
  expect(first.querySelector('canvas,video')).toBeNull();
  const media=screen.getByRole('heading',{level:2,name:'See the workflow in context.'}).closest('section')!;
@@ -78,7 +78,7 @@ it('keeps the compact hero object and essential limits visible while details ope
  const disclosure=screen.getByText('Read the selected record').closest('details')!;
  expect(disclosure.open).toBe(false);
  expect(screen.getByRole('img',{name:/Deployment constellation/})).toBeTruthy();
- expect(screen.getByText(/Governance Intelligence remains incomplete/).closest('details')).toBeNull();
+ expect(screen.getByText(/This illustration uses sample data; it is not your workspace/).closest('details')).toBeNull();
  expect(screen.getByText(/no actions are performed/).closest('details')).toBeNull();
  const stages=within(screen.getByRole('list',{name:'Conceptual workflow'})).getAllByRole('button');
  fireEvent.click(stages[2]);expect(disclosure.open).toBe(true);

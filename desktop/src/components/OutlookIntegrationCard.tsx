@@ -5,6 +5,7 @@ import {open} from '@tauri-apps/plugin-shell';
 import {desktopClient} from '../lib/desktopClient';
 import {outlookRequest} from '../lib/outlookTransport';
 import type {OutlookStatus,OutlookRead} from '../../../lib/desktop/outlookContract';
+import { plainError } from "../lib/errorMessages";
 const context = {getConfig: () => desktopClient.config, getRevision: desktopClient.getContextRevision, subscribe: desktopClient.subscribeContext};
 
 export function OutlookIntegrationCard({embedded = false}: {embedded?: boolean} = {}) {
@@ -64,7 +65,7 @@ function OutlookConnection({embedded, revision}: {embedded: boolean; revision: n
       const result = await outlookRequest(context, query, controller.signal);
       if (!ownsRequest(controller)) return;
       if (!result.ok) {
-        setError(result.error);
+        setError(plainError(result.error));
         if (read) setStatus({state: "needs_attention"});
       } else if ("mail" in result.data) {
         const observed = result.data.binding;

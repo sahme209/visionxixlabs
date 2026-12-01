@@ -30,7 +30,7 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ id: string
   if (body instanceof NextResponse) return body;
   const parsed = bodySchema.safeParse(body.value);
   if (!parsed.success) return NextResponse.json({ ok: false, error: "invalid_payload", issues: parsed.error.issues.map((i) => `${i.path.join(".")}: ${i.message}`) }, { status: 422, headers: noStore });
-  const result = await recordOutcome({ organizationId: auth.organizationId, changeId: id, outcome: parsed.data.outcome, ...(parsed.data.signals ? { signals: parsed.data.signals } : {}), now: new Date() });
+  const result = await recordOutcome({ organizationId: auth.organizationId, apiKeyId: auth.apiKeyId, changeId: id, outcome: parsed.data.outcome, ...(parsed.data.signals ? { signals: parsed.data.signals } : {}), now: new Date() });
   if (!result.ok) return NextResponse.json({ ok: false, error: result.error, ...(result.extra ?? {}) }, { status: result.status, headers: noStore });
   return NextResponse.json({ ok: true, data: result.change }, { headers: noStore });
 }

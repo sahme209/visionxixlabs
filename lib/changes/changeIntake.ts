@@ -13,7 +13,8 @@ import { dispatchWebhookEvent } from "@/lib/webhooks/dispatchWebhookEvent";
 import { decideAutoRollback, type RollbackSignals } from "@/lib/releaseops/autoRollbackDecider";
 import { decideStage, stagePolicyFor } from "./blastRadius";
 import { evaluateContract, matchContract, type ConfigContractRule, type ContentFacts } from "./configContract";
-import { approvalsForRisk, localClock, scoreChangeRisk, type ChangeKind, type RiskLevel } from "./changeRisk";
+import { approvalsForRisk, localClock, looksDestructive, scoreChangeRisk, type ChangeKind, type RiskLevel } from "./changeRisk";
+import { readErrorBudget } from "@/lib/slo/sloSampleStore";
 
 /**
  * Universal change intake (IO boundary). Every change that can take production down, not only code
@@ -72,7 +73,7 @@ async function runGates(input: { organizationId: string; environment: { id: stri
 }
 
 export type SubmitResult =
-  | { ok: true; status: 201 | 200; change: { id: string; decision: ChangeDecision; risk: RiskLevel; riskReasons: string[]; requiredApprovals: number; stage: string; reason?: string; detail?: string; approvalRequestId?: string | null } }
+  | { ok: true; status: 201 | 200; change: { id: string; decision: ChangeDecision; risk: RiskLevel; riskReasons: string[]; requiredApprovals: number; stage: string; reason?: string; detail?: string; approvalRequestId?: string | null; approvalSubject?: { repositoryFullName: string; commitSha: string; environmentId: string } } }
   | { ok: false; status: 404 | 409 | 422 | 503; error: string; detail?: string; extra?: Record<string, unknown> };
 
 type ContractCheck = { ok: true; facts: ContentFacts | null; violations: string[] } | { ok: false; status: 422 | 503; error: string; detail?: string };
@@ -117,7 +118,11 @@ export async function submitChange(s: ChangeSubmission): Promise<SubmitResult> {
   const openIncident = await prisma.deploymentIncident.count({ where: { organizationId: s.organizationId, status: "open", severity: { in: ["high", "critical"] } } }).then((n) => n > 0).catch(() => true);
   const tz = (environment.changeWindowRuleJson as { timeZone?: string } | null)?.timeZone ?? null;
   const clock = localClock(s.now, tz);
-  const risk = scoreChangeRisk({ kind: s.kind, tier: environment.tier, blastRadiusPercent: s.blastRadiusPercent, destructive: s.destructive, hasRollbackPlan: !!s.rollbackPlan, agentInitiated: !!s.agentId, stabilityElevated: stability?.level === "elevated", openIncident, localHour: clock.hour, localWeekday: clock.weekday, ...(s.declaredRisk ? { declaredRisk: s.declaredRisk } : {}) });
+  // The error budget and the content itself count, not only what the submitter declared.
+  const budget = await readErrorBudget(s.organizationId, environment, s.now).catch(() => null);
+  const errorBudgetBurning = !!budget && (budget.evaluation.verdict === "burning_fast" || budget.evaluation.verdict === "exhausted");
+  const destructive = s.destructive || looksDestructive(s.content);
+  const risk = scoreChangeRisk({ kind: s.kind, tier: environment.tier, blastRadiusPercent: s.blastRadiusPercent, destructive, errorBudgetBurning, hasRollbackPlan: !!s.rollbackPlan, agentInitiated: !!s.agentId, stabilityElevated: stability?.level === "elevated", openIncident, localHour: clock.hour, localWeekday: clock.weekday, ...(s.declaredRisk ? { declaredRisk: s.declaredRisk } : {}) });
 
   // Staged blast radius: an emergency is the only way past it, and needs a second person.
   const priorStages = await prisma.governedChange.findMany({ where: { organizationId: s.organizationId, environmentId: environment.id, target: s.target, contentHash: s.contentHash }, orderBy: { createdAt: "desc" }, take: 50, select: { blastRadiusPercent: true, status: true, appliedAt: true, outcomeAt: true } }).catch(() => undefined);
@@ -139,7 +144,7 @@ export async function submitChange(s: ChangeSubmission): Promise<SubmitResult> {
 
   const created = await prisma.governedChange.create({ data: {
     organizationId: s.organizationId, environmentId: environment.id, kind: s.kind, target: s.target, summary: s.summary, contentHash: s.contentHash,
-    blastRadiusPercent: s.blastRadiusPercent, risk: risk.level, riskReasons: risk.reasons, destructive: s.destructive, rollbackPlan: s.rollbackPlan,
+    blastRadiusPercent: s.blastRadiusPercent, risk: risk.level, riskReasons: risk.reasons, destructive, rollbackPlan: s.rollbackPlan,
     executorIdentity: s.executorIdentity, changeTicket: s.changeTicket, submittedByApiKeyId: s.apiKeyId, requestedBy, agentId: s.agentId, emergency: s.emergency,
     status: decision, blockedReason: reason ?? null, approvalRequestId: gates.ok ? gates.approvalId : null,
     contentBytes: contract.facts?.bytes ?? null, contentEntries: contract.facts?.entries ?? null,
@@ -159,7 +164,9 @@ export async function submitChange(s: ChangeSubmission): Promise<SubmitResult> {
   else {
     try { await appendAuditEvent(prisma as unknown as AuditEventRepo, { organizationId: s.organizationId, kind: "change.submitted", subjectKind: "environment", subjectId: environment.id, outcome: "ok", summary: `${s.kind.replace("_", " ")} change to ${s.target} submitted (${risk.level} risk, ${s.blastRadiusPercent}%): ${decision.replace("_", " ")}${s.emergency ? `. Emergency: ${s.emergencyReason ?? ""}` : ""}`, actorUserId: requestedBy, detailJson: { changeId: created.id, risk: risk.level, reasons: risk.reasons, stage: stage.ok ? stage.stage : null } }); } catch { /* best-effort */ }
   }
-  return { ok: true, status: 201, change: { id: created.id, decision, risk: risk.level, riskReasons: risk.reasons, requiredApprovals: gates.ok ? gates.requiredApprovals : 0, stage: stage.ok ? stage.stage : "refused", ...(reason ? { reason } : {}), ...(detail ? { detail } : {}), approvalRequestId } };
+  // An emergency waiting for a second person says what to ask them to agree to (the bypass subject).
+  const bypassSubject = s.emergency && reason === "bypass_second_person_required" ? approvalSubject(s.kind, s.target, s.contentHash) : null;
+  return { ok: true, status: 201, change: { id: created.id, decision, risk: risk.level, riskReasons: risk.reasons, requiredApprovals: gates.ok ? gates.requiredApprovals : 0, stage: stage.ok ? stage.stage : "refused", ...(reason ? { reason } : {}), ...(detail ? { detail } : {}), approvalRequestId, ...(bypassSubject ? { approvalSubject: { ...bypassSubject, environmentId: environment.id } } : {}) } };
 }
 
 export const OUTCOMES = ["applied", "failed", "rolled_back"] as const;
@@ -174,10 +181,12 @@ export type OutcomeResult =
  * and claims the approval. Health signals reported with it are judged at once: a regression halts the
  * change, blocks every later stage and tells subscribed endpoints to roll back.
  */
-export async function recordOutcome(input: { organizationId: string; changeId: string; outcome: ChangeOutcome; signals?: RollbackSignals; now: Date }): Promise<OutcomeResult> {
+export async function recordOutcome(input: { organizationId: string; changeId: string; outcome: ChangeOutcome; signals?: RollbackSignals; now: Date; apiKeyId?: string }): Promise<OutcomeResult> {
   const change = await prisma.governedChange.findFirst({ where: { id: input.changeId, organizationId: input.organizationId } }).catch(() => undefined);
   if (change === undefined) return { ok: false, status: 503, error: "changes_unavailable" };
   if (!change) return { ok: false, status: 404, error: "change_not_found" };
+  // Only the key that submitted a change reports what happened to it; another agent can't mark it rolled back or applied.
+  if (input.apiKeyId && change.submittedByApiKeyId !== input.apiKeyId) return { ok: false, status: 404, error: "change_not_found" };
   if (input.outcome === "applied") {
     if (change.status !== "allowed" && change.status !== "awaiting_approval") return { ok: false, status: 409, error: "change_not_allowed", extra: { status: change.status } };
     const environment = await prisma.environment.findFirst({ where: { id: change.environmentId, organizationId: input.organizationId }, select: { id: true, slug: true, tier: true, tags: true, changeWindowRuleJson: true, changeTicketRule: true } }).catch(() => null);
@@ -205,7 +214,7 @@ export async function recordOutcome(input: { organizationId: string; changeId: s
   const updated = await prisma.governedChange.updateMany({ where: { id: change.id, organizationId: input.organizationId, status: change.status }, data: { status, ...(input.outcome === "applied" ? { appliedAt: input.now } : {}), outcomeAt: input.now, ...(verification ? { verification } : {}) } }).catch(() => null);
   if (!updated) return { ok: false, status: 503, error: "changes_unavailable" };
   if (updated.count !== 1) return { ok: false, status: 409, error: "change_changed_concurrently" };
-  try { await appendAuditEvent(prisma as unknown as AuditEventRepo, { organizationId: input.organizationId, kind: status === "halted" ? "change.halted" : "change.outcome_recorded", subjectKind: "environment", subjectId: change.environmentId, outcome: status === "applied" || status === "rolled_back" ? "ok" : "error", summary: `Change ${change.id} to ${change.target}: ${status.replace("_", " ")}${verification ? ` (${verification.reasons.join("; ") || verification.verdict})` : ""}`, actorUserId: change.requestedBy, detailJson: { changeId: change.id, status, verification: verification ?? null } }); } catch { /* best-effort */ }
+  try { await appendAuditEvent(prisma as unknown as AuditEventRepo, { organizationId: input.organizationId, kind: status === "halted" ? "change.halted" : "change.outcome_recorded", subjectKind: "environment", subjectId: change.environmentId, outcome: status === "applied" || status === "rolled_back" ? "ok" : "error", summary: `Change ${change.id} to ${change.target}: ${status.replace("_", " ")}${verification ? ` (${verification.reasons.join("; ") || verification.verdict})` : ""}`, actorUserId: change.requestedBy, detailJson: { changeId: change.id, status, verification: verification ?? null, reportedByApiKeyId: input.apiKeyId ?? null } }); } catch { /* best-effort */ }
   if (status === "halted") {
     try { await dispatchWebhookEvent({ organizationId: input.organizationId, eventKind: "change.halted", data: { changeId: change.id, environmentId: change.environmentId, target: change.target, reasons: verification?.reasons ?? [], rollbackPlan: change.rollbackPlan }, fireImmediately: true }); } catch { /* best-effort */ }
   }

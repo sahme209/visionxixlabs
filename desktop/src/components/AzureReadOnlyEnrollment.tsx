@@ -3,6 +3,7 @@ import { useEffect, useRef, useState, type Dispatch, type SetStateAction } from 
 import { desktopClient, type DesktopClientConfig, type VerifiedDesktopIdentity } from "../lib/desktopClient";
 import { azureEnrollmentClient } from "../lib/azureEnrollmentClient";
 import type { DesktopAzureAccount, DesktopAzureInventory } from "../lib/azureEnrollmentContract";
+import { plainError } from "../lib/errorMessages";
 interface AzureRequestOwner {
     mounted: boolean;
     catalog: number;
@@ -27,7 +28,7 @@ function requestAzureCatalog(context: DesktopClientConfig, owner: AzureRequestOw
         if (!owner.mounted || desktopClient.config !== context || owner.catalog !== request)
             return;
         if (!result.ok) {
-            updates.setError(result.error);
+            updates.setError(plainError(result.error));
             updates.setCatalogStatus("error");
             return;
         }
@@ -127,7 +128,7 @@ function AzureEnrollmentWorkspace({ identity }: {
             return;
         setBusy(false);
         if (!result.ok) {
-            setError(result.error);
+            setError(plainError(result.error));
             return;
         }
         const account = result.data.account;
@@ -159,7 +160,7 @@ function AzureEnrollmentWorkspace({ identity }: {
         if (owner.current.pending.has(account.id) || !latest?.connected || latest.connectionVersion !== account.connectionVersion)
             return;
         if (!result.ok) {
-            setError(result.error);
+            setError(plainError(result.error));
             return;
         }
         if (result.data.accountId !== account.id || result.data.subscriptionId !== account.subscriptionId || result.data.connectionVersion !== account.connectionVersion) {
@@ -190,7 +191,7 @@ function AzureEnrollmentWorkspace({ identity }: {
         setBusy(false);
         owner.current.pending.delete(account.id);
         if (!result.ok) {
-            setError(result.error);
+            setError(plainError(result.error));
             return;
         }
         const before = owner.current.authoritative.find(row => row.id === account.id);

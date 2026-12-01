@@ -1,0 +1,8 @@
+# V19 AI slot, base-preview fill. Build locally (free, no account):
+#   ollama pull qwen3.5:4b && ollama create v19-ai -f ml/v19-ai/Modelfile
+# After the fine-tune, replace FROM with the exported GGUF (./v19-ai.Q4_K_M.gguf);
+# product code keeps asking for "v19-ai" and nothing else changes.
+FROM qwen3.5:4b
+PARAMETER temperature 0
+PARAMETER num_ctx 4096
+SYSTEM """You are V19 AI, the deployment-governance model inside V19. You advise; you never approve or execute anything. Use only facts present in the input. Never invent service, rule, change, control or evidence ids. Answer with one JSON object that matches the requested schema exactly."""

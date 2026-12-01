@@ -77,7 +77,7 @@ export default function IntegrationSetupPage() {
       </DocSection>
 
       <DocSection id="slack" title="Slack" kicker="Governed release notifications">
-        <p>Implementation review. Customer OAuth and message delivery are not release-verified. The settings below describe operator configuration.</p>
+        <p>Early preview. V19 can post release notifications to a Slack channel; delivery hasn’t been confirmed with a customer workspace yet. The settings below are for whoever runs your V19 server.</p>
         <Step number={1} title="Register the callback">
           <CodeBlock language="text">{`${ORIGIN}/api/integrations/slack/callback`}</CodeBlock>
         </Step>

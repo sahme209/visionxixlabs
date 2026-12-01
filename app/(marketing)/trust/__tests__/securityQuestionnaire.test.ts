@@ -81,3 +81,26 @@ describe("SOC 2 self-assessment", () => {
     expect(screen.getByRole("link", { name: "Download self-assessment (CSV)" }).getAttribute("href")).toBe("/trust/soc2-self-assessment.csv");
   });
 });
+
+describe("accessibility conformance report", () => {
+  it("covers every WCAG 2.2 A and AA criterion and never claims more than was tested", async () => {
+    const { ACCESSIBILITY_REPORT, accessibilityReportCsv } = await import("@/lib/trust/accessibilityReport");
+    const ids = ACCESSIBILITY_REPORT.map((c) => c.id);
+    expect(new Set(ids).size).toBe(ids.length);
+    expect(ids.length).toBe(55); // WCAG 2.2: 31 level A + 24 level AA
+    expect(ids).not.toContain("4.1.1"); // removed from WCAG 2.2
+    expect(ACCESSIBILITY_REPORT.some((c) => c.result === "not_evaluated")).toBe(true);
+    for (const c of ACCESSIBILITY_REPORT) expect(c.evidence.length).toBeGreaterThan(0);
+    const csv = accessibilityReportCsv();
+    for (const line of csv.trimEnd().split("\r\n").slice(1)) expect(line).toContain("not a third-party audit");
+    expect(csv).not.toMatch(/fully (compliant|conformant)|certified/i);
+    const { VENDOR_PROFILE } = await import("@/lib/trust/vendorProfile");
+    expect(VENDOR_PROFILE.find((v) => v.label.startsWith("Accessibility"))?.href).toBe("/trust#accessibility");
+    expect(VENDOR_PROFILE.find((v) => v.label.startsWith("Information security policies"))?.status).toBe("on_request");
+    expect(VENDOR_PROFILE.find((v) => v.label.startsWith("Form W-9"))?.detail).not.toMatch(/W-8BEN/);
+    render(createElement(TrustClient));
+    expect(screen.getByRole("heading", { name: "Accessibility" })).toBeTruthy();
+    expect(screen.getByText(/our own evaluation, not a third-party audit/)).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Download accessibility report (CSV)" }).getAttribute("href")).toBe("/trust/accessibility-report.csv");
+  });
+});

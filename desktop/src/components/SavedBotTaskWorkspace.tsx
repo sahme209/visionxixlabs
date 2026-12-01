@@ -21,6 +21,7 @@ import {BotTaskComposer} from "./BotTaskComposer";
 import {desktopClient} from "../lib/desktopClient";
 import type {SavedBotTaskDto,SavedBotTaskSummaryDto,SavedBotTaskContentDto,SavedBotTaskHistoryDto,SavedBotTaskLastRunDto,SavedBotTaskRunHistoryDto} from "../../../lib/axiom/bot/savedTaskContract";
 import {StatusBadge} from "./StatusBadge";
+import { plainError } from "../lib/errorMessages";
 interface PendingSave {content:SavedBotTaskContentDto;clientRequestId:string;taskId?:string;expectedVersion?:number}
 interface Props {headerActionsTarget?:HTMLDivElement|null;canManageActions?:boolean;recoveryIdentity?:ComputerInputRecoveryIdentity;observationIdentity?:{workspaceId:string;actorId:string};ownerKey:string;draft:AxiomBotDraft;onDraftChange:(draft:AxiomBotDraft)=>void;active?:boolean}
 /** Saved task editing, explicit tool-free Send, and the separate fixed readiness report. */
@@ -149,7 +150,7 @@ export function SavedBotTaskWorkspace({headerActionsTarget,recoveryIdentity,obse
   const controller=begin("list");if(!controller)return;setListState("loading");
   try{const result=await desktopClient.listSavedBotTasks(cursor,controller.signal);if(!current(controller))return;
    if(result.ok){setRows(previous=>cursor?[...previous,...result.data.tasks.filter(task=>!previous.some(existing=>existing.id===task.id))]:result.data.tasks);setNextCursor(result.data.nextCursor);setListState("ready");void loadLastRuns(result.data.tasks.map(task=>task.id))}
-   else{setError(result.error);setListState("error")}
+   else{setError(plainError(result.error));setListState("error")}
   }catch{if(current(controller)){setError("Saved tasks are unavailable. Your unsent text is retained.");setListState("error")}}finally{finish(controller)}
  }
  // Secondary read: the last recorded run per loaded task. Never blocks the list or editor; unavailable stays unknown.
@@ -175,7 +176,7 @@ export function SavedBotTaskWorkspace({headerActionsTarget,recoveryIdentity,obse
    return;
   }
   const controller=begin("open");if(!controller)return;
-  try{const result=await desktopClient.getSavedBotTask(id,controller.signal);if(!current(controller))return;if(result.ok)replaceEditor(result.data.task);else setError(result.error)}
+  try{const result=await desktopClient.getSavedBotTask(id,controller.signal);if(!current(controller))return;if(result.ok)replaceEditor(result.data.task);else setError(plainError(result.error))}
   catch{if(current(controller))setError("The saved draft could not be opened. Your current text is retained.")}finally{finish(controller)}
  }
  function startFromRunbook(id:string){
@@ -218,7 +219,7 @@ export function SavedBotTaskWorkspace({headerActionsTarget,recoveryIdentity,obse
    const result=snapshot.taskId?await desktopClient.updateSavedBotTask(snapshot.taskId,{...snapshot.content,expectedVersion:snapshot.expectedVersion!},controller.signal):await desktopClient.createSavedBotTask({...snapshot.content,clientRequestId:snapshot.clientRequestId},controller.signal);
    if(!current(controller))return;
    if(result.ok){if(verifyForSend&&(result.data.task.title!==snapshot.content.title.trim()||result.data.task.instruction!==snapshot.content.instruction||result.data.task.context!==snapshot.content.context)){setError("The saved version does not match the explicit instruction. Your editor text is retained; review the saved version before sending.");setSelected(result.data.task);setConflict(true);return}replaceEditor(result.data.task);setNote("Task draft saved. No execution started.");setListState("idle");return result.data.task}
-   else{setError(result.error);setPending(result.outcomeUnconfirmed?snapshot:undefined);setConflict(result.errorCode==="saved_task_conflict_reload_before_saving")}
+   else{setError(plainError(result.error));setPending(result.outcomeUnconfirmed?snapshot:undefined);setConflict(result.errorCode==="saved_task_conflict_reload_before_saving")}
   }catch{if(current(controller)){setError("The save outcome is unconfirmed. Retry the same save when the service is available.");setPending(snapshot)}}finally{finish(controller)}
  }
  async function send(value:AxiomBotDraft){
@@ -244,7 +245,7 @@ export function SavedBotTaskWorkspace({headerActionsTarget,recoveryIdentity,obse
     const page=result.data;
     if(page.nextBeforeVersion===null&&olderHistory.current&&document.activeElement===olderHistory.current)historyHeading.current?.focus({preventScroll:true});
     setHistory(previous=>beforeVersion!==undefined&&previous?{...page,events:[...previous.events,...page.events.filter(event=>!previous.events.some(existing=>existing.version===event.version))]}:page);
-   }else setHistoryError(result.error);
+   }else setHistoryError(plainError(result.error));
   }catch{if(current(controller))setHistoryError("Saved history is unavailable. Your editor text is retained.")}
   finally{finish(controller)}
  }
@@ -493,7 +494,7 @@ function SavedTaskRunHistory({taskId,version,loadSignal=0}:{taskId:string;versio
   <p>AI tasks, readiness runs and pull request evidence recorded for this task, newest first.</p>
   <button data-help-id="bot.workspace.runs-open" type="button" className="btn-secondary" aria-disabled={state.busy} onClick={()=>{if(!state.busy)void load()}}>{state.runs?"Refresh runs":state.error?"Retry runs":"Show runs"}</button>
   {state.busy&&<p role="status">Loading recorded runs…</p>}
-  {state.error&&<p role="alert">{state.error}</p>}
+  {state.error&&<p role="alert">{plainError(state.error)}</p>}
   {state.runs?.length===0&&<p role="status">No runs are recorded for this task.</p>}
   {state.runs&&state.runs.length>0&&<RunHealthStrip runs={state.runs}/>}
   {state.runs&&state.runs.length>0&&<ul className="studio-task-run-list">{state.runs.map((run,index)=>{const tone=lastRunTone(run);return <li key={`${run.family}:${run.recordedAt}:${index}`}>

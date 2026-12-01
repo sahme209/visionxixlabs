@@ -48,6 +48,6 @@ const request = {
       </div>
       <figcaption>Illustrated workspace · sample data. <Link href="/demo">Explore the scripted tour</Link></figcaption>
     </figure>
-    <p className="public-home-availability">Actual actions depend on the installed version, current permissions, and enabled workflow. Complete Governance enforcement and activation are not established. <Link href="/security">Assess security boundaries</Link>{" · "}<Link href="/docs/approval-workflow">Read the approval workflow</Link>.</p>
+    <p className="public-home-availability">What you can do depends on your installed version and your workspace permissions. <Link href="/security">Assess security boundaries</Link>{" · "}<Link href="/docs/approval-workflow">Read the approval workflow</Link>.</p>
   </section>;
 }

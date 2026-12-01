@@ -59,11 +59,13 @@ const MODELS: Record<AIProviderName, RegisteredModel[]> = {
     { id: "mistral",          label: "Mistral (local)",             tier: "fast",      family: "mistral",  freeNote: "Local" },
     { id: "phi3.5",           label: "Phi 3.5 (local)",             tier: "fast",      family: "phi",      freeNote: "Local" },
     { id: "gemma2",           label: "Gemma 2 (local)",             tier: "fast",      family: "gemma",    freeNote: "Local" },
+    { id: "v19-ai",           label: "V19 AI (local preview)",      tier: "balanced",  family: "other",    freeNote: "Local, built with ml/v19-ai/Modelfile" },
   ],
   lm_studio: [
     { id: "default",                          label: "LM Studio loaded model",      tier: "preferred", family: "other",   freeNote: "Whatever is currently loaded in LM Studio" },
     { id: "llama-3.2-3b-instruct",            label: "Llama 3.2 3B (LM Studio)",    tier: "balanced",  family: "llama",   freeNote: "Local" },
     { id: "qwen2.5-7b-instruct",              label: "Qwen 2.5 7B (LM Studio)",     tier: "balanced",  family: "qwen",    freeNote: "Local" },
+    { id: "v19-ai",                           label: "V19 AI (LM Studio preview)",  tier: "balanced",  family: "other",   freeNote: "Local, load the V19 AI weights" },
   ],
   groq: [
     { id: "llama-3.1-70b-versatile",          label: "Llama 3.1 70B (Groq)",        tier: "preferred", family: "llama",   freeNote: "Groq free tier" },

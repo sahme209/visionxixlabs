@@ -9,8 +9,8 @@ afterEach(cleanup);
 it("shows gated GitLab documentation without offering a public connection action", () => {
  render(createElement(IntegrationCatalogBrowser,{entries:publicCatalogEntries()}));
  const gitlab=screen.getByRole("article",{name:"GitLab integration"});
- expect(within(gitlab).getByText("Implementation review")).toBeDefined();
- expect(within(gitlab).getByRole("link", {name: "Read implementation notes for GitLab"}).getAttribute("href")).toBe("/docs/integration-setup#gitlab");
+ expect(within(gitlab).getByText("Early preview")).toBeDefined();
+ expect(within(gitlab).getByRole("link", {name: "Read preview scope for GitLab"}).getAttribute("href")).toBe("/docs/integration-setup#gitlab");
  for(const link of screen.getAllByRole("link"))expect(link.getAttribute("href")).not.toMatch(/^\/(?:api\/|account\/integrations)|^https?:/i);
  expect(screen.getByText(/not your account’s connection or permission status/i)).toBeDefined();
 });
@@ -60,8 +60,8 @@ it("lists GitLab under reviewed reads and excludes it from workflow changes",()=
  const models=within(gitlab).getByRole("group",{name:"Operation models"});
  expect(within(models).getByText("Read context")).toBeDefined();
  expect(within(models).queryByText("Change workflows")).toBeNull();
- expect(within(gitlab).getByText("Implementation review")).toBeDefined();
- expect(within(gitlab).getByRole("link", {name: "Read implementation notes for GitLab"}).getAttribute("href")).toBe("/docs/integration-setup#gitlab");
+ expect(within(gitlab).getByText("Early preview")).toBeDefined();
+ expect(within(gitlab).getByRole("link", {name: "Read preview scope for GitLab"}).getAttribute("href")).toBe("/docs/integration-setup#gitlab");
  expect(within(gitlab).queryByRole("button")).toBeNull();
  fireEvent.change(screen.getByLabelText("Search connectors"),{target:{value:"GitLab"}});
  fireEvent.change(screen.getByLabelText("Operation model"),{target:{value:"change"}});
@@ -111,7 +111,7 @@ it.each([
  ["Apache Airflow", "Read setup guide", "/docs/integration-setup#airflow"],
  ["Azure", "Read preview scope", "/docs/azure-setup"],
  ["GCP", "Read preview scope", "/docs/gcp-setup"],
- ["Slack", "Read implementation notes", "/docs/integration-setup#slack"],
+ ["Slack", "Read preview scope", "/docs/integration-setup#slack"],
 ])("routes %s to the relevant guide without starting a connection", (provider, label, href) => {
  render(createElement(IntegrationCatalogBrowser,{entries:publicCatalogEntries()}));
  const card = within(screen.getByRole("article",{name:`${provider} integration`}));

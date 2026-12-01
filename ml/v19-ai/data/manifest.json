@@ -1,0 +1,26 @@
+{
+  "contract": "2026-12-01.1",
+  "generator": "ml/v19-ai/generate-dataset.mjs",
+  "seeds": {
+    "train": 19001,
+    "val": 19002,
+    "test": 19003
+  },
+  "counts": {
+    "train": 0,
+    "val": 200,
+    "test": 400
+  },
+  "files": {
+    "val.jsonl": {
+      "examples": 200,
+      "bytes": 478452,
+      "sha256": "658f5c4ad9fbc25dcaccc5244cc4a9d520a49ad95478c563a5eca04fd75cd2df"
+    },
+    "test.jsonl": {
+      "examples": 400,
+      "bytes": 960206,
+      "sha256": "6b10b6576fcae8d0198c76ae1e0f6218a7f2a49767e698f57bc350f3b2ad6875"
+    }
+  }
+}

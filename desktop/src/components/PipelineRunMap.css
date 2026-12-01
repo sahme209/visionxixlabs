@@ -49,3 +49,6 @@
 .run-map-detail header h3 { font-size: .85rem; font-weight: 600; }
 .run-map-detail header button { margin-left: auto; }
 .run-map-detail ul { display: grid; gap: .35rem; }
+
+/* Light theme: the dark-theme muted grey falls below 4.5:1 on light surfaces. */
+html[data-theme="light"] .run-map-head p, html[data-theme="light"] .run-map-note, html[data-theme="light"] .run-map .sub, html[data-theme="light"] .run-map-stats dt, html[data-theme="light"] .run-map-legend, html[data-theme="light"] .run-map-node .time, html[data-theme="light"] .run-map-detail .time, html[data-theme="light"] .run-map-node .meta { color: #52525b; }
