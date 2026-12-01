@@ -135,7 +135,7 @@ function job(c: GeneratableCheck): string[] | { skip: string } {
         "          if [ -n \"$POLICY_NAMESPACE\" ]; then args+=(--namespace \"$POLICY_NAMESPACE\"); fi",
         `          "$RUNNER_TEMP/conftest" "\${args[@]}" -- "\${targets[@]}"`];
     case "artifact_digest":
-      return { skip: `reported by each environment's deploy job with the digest of ${String(s.image)} it deployed: POST /api/v1/checks/results with artifactDigest and environmentSlug` };
+      return { skip: `reported by each environment's deploy job with the digest of ${s.image ? String(s.image) : "the build"} it deployed: POST /api/v1/checks/results with artifactDigest and environmentSlug` };
     case "security_scan":
       return { skip: `reported by ${String(s.tool)} in your pipeline: report with POST /api/v1/checks/results and include findings { critical, high } so V19 applies the limits (at most ${String(s.maxCritical)} critical, ${String(s.maxHigh)} high)` };
   }
