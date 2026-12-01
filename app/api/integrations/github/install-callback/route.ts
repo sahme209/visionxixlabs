@@ -26,6 +26,7 @@ import {
   type TenantConnectionRepo,
 } from "@/lib/integrations/tenantConnectionRepo";
 import { matchesTrustedIntegrationCallbackUrl, trustedAxiomUrl } from "@/lib/integrations/trustedCallbackUrl";
+import { readGithubAppInstallation } from "@/lib/connectors/github/githubAppAuth";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -74,15 +75,41 @@ export async function GET(req: NextRequest): Promise<Response> {
 
   const organizationId = authorization.attempt.organizationId;
 
+  // installation_id is a query parameter anyone can edit. Confirm it is a real
+  // installation of this App (and read its true account), and never let one
+  // workspace attach an installation another workspace already holds: that
+  // would hand it the other customer's repositories and workflow dispatch.
+  let installation: Awaited<ReturnType<typeof readGithubAppInstallation>>;
+  try {
+    installation = await readGithubAppInstallation(installationId, AbortSignal.timeout(10_000));
+  } catch {
+    return returnToCompanion("installation_unverified");
+  }
+  if (installation.installationId !== installationId) return returnToCompanion("installation_unverified");
+  const heldElsewhere = await prisma.gitHubInstallation.findFirst({
+    where: { githubInstallationId: installationId, status: { in: ["active", "suspended"] }, organizationId: { not: organizationId } },
+    select: { id: true },
+  });
+  if (heldElsewhere) {
+    await appendAuditEvent(prisma as unknown as AuditEventRepo, {
+      organizationId,
+      kind: "github_installation.capture_refused",
+      subjectKind: "repository",
+      subjectId: `github-installation-${installationId}`,
+      summary: `GitHub installation #${installationId} is already connected to another workspace; not recorded`,
+      actorUserId: authorization.attempt.initiatedByUserId,
+    }).catch(() => {});
+    return returnToCompanion("installation_in_use");
+  }
+
   const r = await buildInstallationCaptureResponse(
     prisma as unknown as GitHubInstallationRepo,
     {
       organizationId,
       githubInstallationId: installationId,
-      // Synthesized until Phase 503 wires the GitHub API enrichment.
-      accountLogin: `gh-installation-${installationId}`,
-      accountType: "Organization",
-      repositorySelection: "selected",
+      accountLogin: installation.accountLogin,
+      accountType: installation.accountType,
+      repositorySelection: installation.repositorySelection,
       installedByUserId: authorization.attempt.initiatedByUserId,
       sourceFlow: setupAction,
       // State is a short-lived bearer secret. Never store it in callback metadata.
