@@ -3,7 +3,8 @@ Description: >-
   V19 change watch. Sends AWS API calls that change something (from CloudTrail, through EventBridge)
   to V19, so V19 can flag production changes that did not go through it. No forwarder or Lambda.
   Deploy once in every Region you use. IAM and other global services report in us-east-1, so include
-  us-east-1. The API key is kept by EventBridge in AWS Secrets Manager (a small monthly AWS charge).
+  us-east-1. Needs a CloudTrail trail that is logging management events (AWS sends
+  these events to EventBridge only then). The API key is kept by EventBridge in AWS Secrets Manager (a small monthly AWS charge).
 
 Parameters:
   V19ApiKey:
