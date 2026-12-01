@@ -484,7 +484,7 @@
     {
       "href": "/docs/workspaces",
       "source": "app/docs/workspaces/page.tsx",
-      "sourceSha256": "a32e2c5a2066a402c4b1a67226fb88f8115c9d87635d60f62bffe0f19cce8ad3",
+      "sourceSha256": "ebfed6caf2509440d3317cbdb0b1d285ddc7c81411698be65e040889e0e3d998",
       "fields": [
         "Choose the workspace before you act.",
         "The sidebar identifies the active workspace and your roles. Choosing a workspace selects existing access; it never creates membership or grants permissions.",

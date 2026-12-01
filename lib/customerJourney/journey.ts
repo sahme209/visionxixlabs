@@ -142,8 +142,8 @@ export function releaseJourney(o: ReleaseJourneyObservation): ReleaseJourney {
   }
 
   const recovery = execution?.recovery ?? (o.rollbackAvailability === "yes"
-    ? "A rollback path is declared, not a verified rollback. Review its exact scope, owner, evidence and separate authority."
-    : "A verified recovery path is not established. Record the responsible owner and inspect the supported recovery controls.");
+    ? "A rollback plan is written down but hasn't been tested. Check its scope and owner; running it needs its own approval."
+    : "No tested recovery plan yet. Name an owner and review the recovery options.");
   const review = noPrReview ? "PR not required for this request" : o.prStatus === "approved"
     ? "PR approval recorded" : "PR approval needs review";
   return {
@@ -151,7 +151,7 @@ export function releaseJourney(o: ReleaseJourneyObservation): ReleaseJourney {
     recovery,
     steps: [
       {id: "readiness", title: "Readiness", state: ready ? "verified" : "attention",
-        detail: ready ? "Recorded prerequisite signals are present; this does not authorize execution." : blockers || "Review required release details and current signals."},
+        detail: ready ? "The required checks are in. That alone doesn't approve running it." : blockers || "Review required release details and current signals."},
       {id: "review", title: "Human review", state: "attention",
         detail: `${review}. Exact merge, deployment and ticket actions require separate approvals.`},
       {id: "outcome", title: "Verified outcome", state: "unverified",
