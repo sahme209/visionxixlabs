@@ -13,7 +13,7 @@
  * about an account is revealed in the reply.
  */
 import {
-  asksForHuman, asksIfHuman, buildPolishPrompt, acceptPolish, classifySupportIntent, finalizeReply,
+  asksForHuman, asksIfHuman, buildPolishPrompt, acceptPolish, classifySupportIntent, finalizeReply, privacyRequestKind,
   type SupportChannel, type SupportIntent,
 } from "./kernel";
 import { autoRefundCapCents, autoRefundsEnabled, decideRefund, missingDmcaElements, type EscalationReason, type RefundFacts } from "./policy";
@@ -44,6 +44,8 @@ export interface SupportDeps {
   statusProblems(): Promise<{ overall: string; problems: string[] } | null>;
   docsAnswer(question: string): { answered: boolean; answer: string; sources: { title: string; href: string }[] };
   recordBug(input: { leadId: string; text: string }): Promise<void>;
+  /** Email a copy of the account's personal data to the address on the account (never anyone else). */
+  sendDataExport(account: SupportAccount): Promise<"sent" | "recently_sent" | "failed">;
   notifyFounder(input: { reason: EscalationReason; leadId: string; customerEmail: string; channel: SupportChannel; subject: string; text: string; detail?: string }): Promise<void>;
   polish?(prompt: { system: string; user: string }): Promise<string | null>;
 }
@@ -140,9 +142,22 @@ export async function runSupportTurn(input: SupportTurnInput, deps: SupportDeps)
       case "abuse_report":
         await escalate("abuse_report");
         return { kind: "escalated", reason: "abuse_report" };
-      case "privacy_request":
-        await escalate("privacy_request", account ? "sender matches a V19 account" : "sender has no V19 account");
-        return { kind: "escalated", reason: "privacy_request" };
+      case "privacy_request": {
+        if (privacyRequestKind(`${input.subject}\n${input.text}`) !== "export") {
+          await escalate("privacy_request", account ? "sender matches a V19 account" : "sender has no V19 account");
+          return { kind: "escalated", reason: "privacy_request" };
+        }
+        if (!account) { actions.push("No V19 account for the address; sent the neutral data-copy reply."); return { kind: "data_export_neutral" }; }
+        const sent = await deps.sendDataExport(account);
+        if (sent === "failed") {
+          await escalate("privacy_request", "automatic data copy could not be sent");
+          return { kind: "escalated", reason: "privacy_request" };
+        }
+        actions.push(sent === "sent" ? "Emailed a copy of the account's personal data to the account's address." : "A data copy was already sent in the last 24 hours; did not send another.");
+        // Anonymous chat shows the reply to whoever typed the address, so it gets the same neutral answer.
+        if (input.channel === "chat" && !verifiedSession) return { kind: "data_export_neutral" };
+        return sent === "sent" ? { kind: "data_export_sent" } : { kind: "data_export_recent" };
+      }
       case "mfa_lockout": {
         const noCodes = /\b(no|lost|don'?t have|without)\b.{0,30}\brecovery codes?\b/i.test(input.text);
         if (noCodes) { await escalate("account_security", "no recovery codes"); return { kind: "mfa_recovery_steps", escalated: true }; }

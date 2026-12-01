@@ -35,6 +35,9 @@ export type SupportOutcome =
   | { kind: "docs_answer"; answer: string; sources: { title: string; href: string }[] }
   | { kind: "needs_detail" }
   | { kind: "dmca_incomplete"; missing: string[] }
+  | { kind: "data_export_sent" }
+  | { kind: "data_export_recent" }
+  | { kind: "data_export_neutral" }
   | { kind: "escalated"; reason: EscalationReason }
   | { kind: "thanks" };
 
@@ -119,6 +122,12 @@ export function composeReply(o: SupportOutcome): ComposedReply {
       return r("A little more detail, please", "I want to get this right for you. Could you reply with: what you were trying to do, the screen or page you were on, and the exact message you saw (a screenshot works)? Please don't include passwords or keys.", []);
     case "dmca_incomplete":
       return r("Your copyright notice", ["Thank you for your notice. To act on it, a copyright notice needs to include:", ...o.missing.map((m) => `• ${m}`), "Please reply with those details. Our designated copyright agent is listed with the U.S. Copyright Office (DMCA-1087791)."].join("\n"), ["DMCA-1087791"]);
+    case "data_export_sent":
+      return r("A copy of your V19 data", "I've emailed a copy of the personal data V19 holds about your account to the email address on the account. It's a JSON file with your profile, sign-in methods, workspaces you belong to, your support conversations and your recent account activity, plus a checksum so you can tell it wasn't changed. Workspace content such as deployments and audit records belongs to the workspace, and a workspace owner can export it from the workspace settings.", []);
+    case "data_export_recent":
+      return r("A copy of your V19 data", "A copy of your personal data was already sent to the email address on your account in the last 24 hours, so I haven't sent another. Please check that inbox, including spam. If you still can't find it, reply here tomorrow and I'll send a fresh copy.", []);
+    case "data_export_neutral":
+      return r("A copy of your V19 data", "If there's a V19 account at this email address, a copy of its personal data is on its way to that address. For privacy, copies only ever go to the email address on the account. If you use V19 with a different address, write to us from that address.", []);
     case "escalated":
       return r(`Your message: ${ESCALATION_LABEL[o.reason].toLowerCase()}`, escalationText(o.reason), []);
     case "thanks":

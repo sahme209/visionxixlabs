@@ -30,6 +30,7 @@ function deps(over: Partial<SupportDeps> = {}): SupportDeps & { notifyFounder: R
     statusProblems: vi.fn(async () => ({ overall: "operational", problems: [] })),
     docsAnswer: vi.fn(() => ({ answered: false, answer: "", sources: [] })),
     recordBug: vi.fn(async () => {}),
+    sendDataExport: vi.fn(async () => "sent" as const),
     notifyFounder: vi.fn(async () => {}),
     ...over,
   } as never;
@@ -153,5 +154,49 @@ describe("runSupportTurn", () => {
     const r = await runSupportTurn(input({ text: "Where can I download the Mac app?" }), d);
     expect(r.aiReworded).toBe(false);
     expect(r.reply).not.toContain("evil.example");
+  });
+
+  describe("privacy requests", () => {
+    it("emails a data copy to the account's address on its own", async () => {
+      const d = deps();
+      const r = await runSupportTurn(input({ subject: "GDPR", text: "Please send me a copy of my personal data." }), d);
+      expect(r.intent).toBe("privacy_request");
+      expect(r.outcome).toBe("data_export_sent");
+      expect(d.sendDataExport).toHaveBeenCalledWith(owner);
+      expect(d.notifyFounder).not.toHaveBeenCalled();
+    });
+
+    it("never sends a copy for an address with no account, and the reply reveals nothing", async () => {
+      const d = deps();
+      const r = await runSupportTurn(input({ fromEmail: "stranger@evil.test", text: "Export all my data please (DSAR)." }), d);
+      expect(r.outcome).toBe("data_export_neutral");
+      expect(d.sendDataExport).not.toHaveBeenCalled();
+    });
+
+    it("gives anonymous chat the neutral answer even when the account exists", async () => {
+      const d = deps();
+      const r = await runSupportTurn(input({ channel: "chat", text: "I want to download my data, right of access" }), d);
+      expect(d.sendDataExport).toHaveBeenCalled();
+      expect(r.outcome).toBe("data_export_neutral");
+    });
+
+    it("does not send twice in a day", async () => {
+      const r = await runSupportTurn(input({ text: "Send me a copy of my data" }), deps({ sendDataExport: vi.fn(async () => "recently_sent" as const) }));
+      expect(r.outcome).toBe("data_export_recent");
+    });
+
+    it("hands deletion to a person, because it can't be undone", async () => {
+      const d = deps();
+      const r = await runSupportTurn(input({ text: "Please delete my account and export my data first" }), d);
+      expect(r.escalation).toBe("privacy_request");
+      expect(d.sendDataExport).not.toHaveBeenCalled();
+    });
+
+    it("hands it to a person when the copy can't be sent", async () => {
+      const d = deps({ sendDataExport: vi.fn(async () => "failed" as const) });
+      const r = await runSupportTurn(input({ text: "Send me a copy of my personal data" }), d);
+      expect(r.escalation).toBe("privacy_request");
+      expect(d.notifyFounder).toHaveBeenCalled();
+    });
   });
 });

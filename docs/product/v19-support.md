@@ -17,7 +17,7 @@ Code: `lib/supportAgent/` (pure kernel, policy, replies and tokens; `agent.ts` r
 - Logs bug reports; ignores unsolicited sales pitches.
 
 ## What goes to a person (founder email + audit)
-Legal matters, complete DMCA notices (incomplete ones get the missing elements listed), privacy/deletion requests, security reports, abuse reports, MFA lockouts without recovery codes, refunds outside the automatic policy (with a recommendation), a customer asking twice for a person, and questions still unresolved after two follow-ups.
+Legal matters, complete DMCA notices (incomplete ones get the missing elements listed), deletion and other privacy requests (a request for a copy of one's own data is answered automatically, see below), security reports, abuse reports, MFA lockouts without recovery codes, refunds outside the automatic policy (with a recommendation), a customer asking twice for a person, and questions still unresolved after two follow-ups.
 
 ## Guardrails
 Every reply is signed as an AI assistant; asked "are you human?", it says so first. Replies are blocked if they promise response times, uptime or an SLA, claim SOC 2/ISO/HIPAA compliance, ask for secrets, or claim to be human. The optional V19 AI rewording (`V19_SUPPORT_AI_URL`) may only reword: it must keep every fact and may add no numbers or links.
@@ -43,3 +43,7 @@ Inbound email setup: add a receiving domain in Resend (a subdomain such as `inbo
 | One onboarding nudge to a sign-up 2–14 days old with no workspace | `lib/onboarding/onboardingNudges.ts`, same daily cron | AuditLog `onboarding_nudge_sent`, metadata `{ userId, kind: "no_workspace" }` |
 
 Switches: `STATUS_INCIDENT_AUTOPILOT=off`, `BILLING_NOTICES=off`, `ONBOARDING_NUDGES=off`.
+
+## Personal data copies (automatic)
+
+A request for a copy of one's own personal data ("send me a copy of my data", "right of access", "DSAR") is answered without a person. V19 Support emails a JSON file to the address on the V19 account, never to anyone else. The file holds the profile, sign-in methods, workspace memberships, the person's support conversations and recent account activity, with a SHA-256 checksum. It never contains password hashes, two-step secrets, recovery codes, tokens or billing IDs. One copy per account per 24 hours. An address with no account, and anonymous chat, get a neutral reply that doesn't reveal whether an account exists. Any mention of deleting, erasing or closing goes to a person, because deletion can't be undone. Record: `support_data_export_sent` with metadata {userId, hash, counts}. Code: `lib/supportAgent/personalData.ts`.

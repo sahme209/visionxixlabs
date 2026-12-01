@@ -16,6 +16,8 @@ describe("classifySupportIntent", () => {
     ["We have a subpoena for records", "legal"],
     ["I found an XSS vulnerability", "security_report"],
     ["Please delete my account and all my data (GDPR)", "privacy_request"],
+    ["Can you send me a copy of my personal data?", "privacy_request"],
+    ["I want to download my data", "privacy_request"],
     ["Can we book a demo call with sales?", "sales_custom"],
     ["How much does the Pro plan cost?", "pricing"],
     ["The deploy page crashes", "bug_report"],
