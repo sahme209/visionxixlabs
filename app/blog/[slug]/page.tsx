@@ -68,9 +68,11 @@ export default async function BlogPostPage({ params }: Params) {
           <p className="text-lg text-zinc-400 leading-relaxed mb-8">
             {post.excerpt}
           </p>
-          <p role="note" className="mb-8 rounded-lg border border-white/10 bg-white/[0.03] px-4 py-3 text-sm leading-6 text-zinc-300">
-            {BLOG_ARCHIVE_NOTE} <Link href="/changelog" className="underline underline-offset-4 hover:text-white">What&rsquo;s new</Link>
-          </p>
+          {post.archived && (
+            <p role="note" className="mb-8 rounded-lg border border-white/10 bg-white/[0.03] px-4 py-3 text-sm leading-6 text-zinc-300">
+              {BLOG_ARCHIVE_NOTE} <Link href="/changelog" className="underline underline-offset-4 hover:text-white">What&rsquo;s new</Link>
+            </p>
+          )}
           <div className="flex items-center gap-3 pb-8 border-b border-white/6">
             <div className="w-10 h-10 rounded-full bg-white/10 flex items-center justify-center text-sm font-bold">
               {post.author.name.split(" ").map((s) => s[0]).join("").slice(0, 2)}
@@ -113,6 +115,21 @@ export default async function BlogPostPage({ params }: Params) {
               </p>
             );
           })}
+          {post.next && (
+            <p className="mt-10 text-[15.5px] leading-[1.75] text-zinc-300">
+              <Link href={post.next.href} className="text-white underline underline-offset-4 hover:text-zinc-200">{post.next.label}</Link>
+            </p>
+          )}
+          {post.sources && post.sources.length > 0 && (
+            <section aria-labelledby="post-sources" className="mt-12 border-t border-white/8 pt-6">
+              <h2 id="post-sources" className="text-sm font-medium text-zinc-300">Sources</h2>
+              <ul className="mt-3 space-y-2 text-sm text-zinc-400">
+                {post.sources.map((s) => (
+                  <li key={s.href}><a href={s.href} className="underline underline-offset-4 hover:text-zinc-200">{s.label}</a></li>
+                ))}
+              </ul>
+            </section>
+          )}
         </article>
 
         {/* Product CTA */}
