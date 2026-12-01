@@ -99,6 +99,27 @@ export function normalizeEvent(provider: ObservedProvider, raw: unknown, context
 }
 
 /** The environment whose `cloud:` tag owns the event, or null when no environment watches that account. */
+/**
+ * An Azure Event Grid event from an Azure subscription system topic (Microsoft.Resources.Resource*Success,
+ * Event Grid schema) as the Activity Log record shape the azure_activity normalizer reads. Other event
+ * types, including failures and cancels, return null. The caller comes from the token claims (UPN, then
+ * name), or the principal ID in the authorization evidence for service principals.
+ */
+export function eventGridToActivityRecord(raw: unknown): Record<string, unknown> | null {
+  const e = obj(raw);
+  const type = str(e.eventType);
+  if (!type || !/^Microsoft\.Resources\.Resource(Write|Delete|Action)Success$/.test(type)) return null;
+  const data = obj(e.data);
+  const claims = obj(data.claims);
+  const evidence = obj(obj(data.authorization).evidence);
+  const caller = str(claims["http://schemas.xmlsoap.org/ws/2005/05/identity/claims/upn"]) ?? str(claims["http://schemas.xmlsoap.org/ws/2005/05/identity/claims/name"]) ?? str(claims.appid) ?? str(evidence.principalId);
+  return {
+    eventDataId: str(e.id), eventTimestamp: str(e.eventTime), operationName: str(data.operationName),
+    resourceId: str(data.resourceUri) ?? str(e.subject), status: str(data.status) ?? "Succeeded",
+    subscriptionId: str(data.subscriptionId), ...(caller ? { caller } : {}),
+  };
+}
+
 export function environmentForScope(environments: ReadonlyArray<{ id: string; tags: readonly string[] }>, scope: string): string | null {
   const match = environments.find((e) => e.tags.includes(`cloud:${scope.toLowerCase()}`));
   return match?.id ?? null;

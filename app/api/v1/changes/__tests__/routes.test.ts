@@ -79,3 +79,28 @@ describe("POST /api/v1/changes/observed native Kubernetes batch", () => {
     expect((await observedPOST(req("/api/v1/changes/observed?provider=kubernetes_audit&cluster=x", { kind: "EventList", items: [] }))).status).toBe(422);
   });
 });
+
+describe("POST /api/v1/changes/observed Azure Event Grid", () => {
+  const eg = (type: string, body: unknown, auth = true) => new NextRequest("http://localhost/api/v1/changes/observed", { method: "POST", headers: { "aeg-event-type": type, ...(auth ? { authorization: "Bearer k" } : {}) }, body: JSON.stringify(body) });
+  it("answers the validation handshake with the code and nothing else, without a key", async () => {
+    m.auth.mockClear();
+    const res = await observedPOST(eg("SubscriptionValidation", [{ eventType: "Microsoft.EventGrid.SubscriptionValidationEvent", data: { validationCode: "512d38b6-c7b8-40c8-89fe-f46f9e9622b6" } }], false));
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ validationResponse: "512d38b6-c7b8-40c8-89fe-f46f9e9622b6" });
+    expect(m.auth).not.toHaveBeenCalled();
+    expect((await observedPOST(eg("SubscriptionValidation", [{ eventType: "Other", data: { validationCode: "x" } }], false))).status).toBe(400);
+    expect((await observedPOST(eg("SubscriptionValidation", [{ eventType: "Microsoft.EventGrid.SubscriptionValidationEvent", data: { validationCode: "<script>" } }], false))).status).toBe(400);
+  });
+  it("reads a notification batch as azure_activity records, behind the key", async () => {
+    m.auth.mockResolvedValue({ ok: true, organizationId: "org_1" });
+    m.ingest.mockResolvedValue({ ok: true, summary: { received: 1, changes: 1, ignored: 0, unwatched: 0, duplicates: 0, explained: 0, unexplained: 1, unexplainedIds: ["o1"] } });
+    const event = { id: "e1", eventType: "Microsoft.Resources.ResourceWriteSuccess", eventTime: "2026-12-01T10:00:00Z", subject: "/subscriptions/s1/resourceGroups/rg/providers/Microsoft.Network/networkSecurityGroups/nsg", data: { operationName: "Microsoft.Network/networkSecurityGroups/write", resourceUri: "/subscriptions/s1/resourceGroups/rg/providers/Microsoft.Network/networkSecurityGroups/nsg", status: "Succeeded", subscriptionId: "s1", claims: { "http://schemas.xmlsoap.org/ws/2005/05/identity/claims/upn": "alex@example.com" } } };
+    const res = await observedPOST(eg("Notification", [event, { ...event, id: "e2", eventType: "Microsoft.Resources.ResourceWriteFailure" }]));
+    expect(res.status).toBe(200);
+    expect(m.ingest).toHaveBeenLastCalledWith(expect.objectContaining({ provider: "azure_activity", records: [expect.objectContaining({ eventDataId: "e1", caller: "alex@example.com", operationName: "Microsoft.Network/networkSecurityGroups/write" })] }));
+  });
+  it("refuses a notification without a key", async () => {
+    m.auth.mockResolvedValue({ ok: false, reason: "missing_api_key", httpStatus: 401 });
+    expect((await observedPOST(eg("Notification", [], false))).status).toBe(401);
+  });
+});

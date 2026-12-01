@@ -535,7 +535,11 @@ SDKs: `reportObservedChanges()` / `report_observed_changes()` /
 `ReportObservedChanges(ctx)`.
 No forwarder is needed for AWS or Kubernetes: the CloudFormation template at
 `https://visionxixlabs.com/aws/v19-change-watch.yaml` sends CloudTrail write
-calls through an EventBridge API destination, and a Kubernetes audit webhook can
+calls through an EventBridge API destination, the ARM template at
+`https://visionxixlabs.com/azure/v19-change-watch.json` sends an Azure
+subscription's successful resource changes through Event Grid (the endpoint
+answers its validation handshake and reads `aeg-event-type: Notification`
+batches), and a Kubernetes audit webhook can
 post its native `EventList` batch to
 `/api/v1/changes/observed?provider=kubernetes_audit&cluster=<name>`.
 
