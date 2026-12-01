@@ -256,6 +256,13 @@ function SignInForm() {
           </button>
         </form>
 
+        {!switchingAccount && (
+          <p className="mt-4 text-center text-xs leading-5 text-zinc-400">
+            New to V19? {enabledProviders?.google ? "Continue with Google to create your account, or " : ""}
+            <a href="/download" className="text-zinc-200 underline underline-offset-2 hover:text-white">{enabledProviders?.google ? "download the app" : "Download the app"}</a> to sign up with email. It is free to start.
+          </p>
+        )}
+
         {enabledProviders && (
           <div role="group" aria-label="Other sign-in methods" className="absolute left-0 right-0 top-full mt-3 flex justify-center gap-3">
             <a href={`/auth/sso?callbackUrl=${encodeURIComponent(callbackUrl)}`} aria-label="Sign in with your company (SSO)" title="Company SSO" className={secondaryProviderClass}>
