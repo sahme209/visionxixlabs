@@ -118,6 +118,9 @@ export async function checkPolicyForCaller(caller: GatewayCaller, raw: unknown, 
   return { ok: true as const, policy: applyEnvironmentFreeze(withProd, parsed.value, await environmentFreezes(caller.organizationId, resolved, now)), impact };
 }
 
+/** Requests one agent key may have waiting for a person at once. */
+export const MAX_PENDING_PER_KEY = 20;
+
 export async function createGatewayRequest(caller: GatewayCaller, raw: unknown, now = new Date()) {
   const resolved = await resolveAgentEnvironment(caller.organizationId, raw);
   const parsed = parseGatewayAction(resolved.raw);
@@ -138,10 +141,19 @@ export async function createGatewayRequest(caller: GatewayCaller, raw: unknown, 
   const triage = triageRequest({ actionKind: action.actionKind, environment: action.environment, policy, impact });
   const passport = buildChangePassport({ origin: "external_agent", agent: agentName, model: agentModel, tools: agentTools, ownerUserId, createdAt: now });
   const status = policy.decision === "deny" ? "rejected" : policy.decision === "allow" ? "approved" : "pending";
+  const actionDigest = gatewayActionDigest(caller.organizationId, caller.apiKeyId, { ...action, changedFiles });
+  if (status === "pending") {
+    // Asking again for the same action returns the request already waiting, instead of paging approvers twice.
+    const same = await Promise.resolve().then(() => prisma.agentGatewayRequest.findFirst({ where: { organizationId: caller.organizationId, apiKeyId: caller.apiKeyId, actionDigest, status: "pending", expiresAt: { gt: now } }, orderBy: { createdAt: "desc" } })).catch(() => null);
+    if (same) return { ok: true as const, request: publicRequest(same, now), impact };
+    // An agent can't flood approvers into rubber-stamping: a key has at most MAX_PENDING_PER_KEY requests waiting.
+    const waiting = await Promise.resolve().then(() => prisma.agentGatewayRequest.count({ where: { organizationId: caller.organizationId, apiKeyId: caller.apiKeyId, status: "pending", expiresAt: { gt: now } } })).catch(() => MAX_PENDING_PER_KEY);
+    if (waiting >= MAX_PENDING_PER_KEY) return { ok: false as const, error: "too_many_pending_requests" };
+  }
   const row = await prisma.agentGatewayRequest.create({ data: {
     organizationId: caller.organizationId, apiKeyId: caller.apiKeyId, agentName, ...action, environmentId: resolved.named?.id ?? null,
     riskLevel: policy.riskLevel, policyDecision: policy.decision, policyReasons: policy.reasons,
-    actionDigest: gatewayActionDigest(caller.organizationId, caller.apiKeyId, { ...action, changedFiles }),
+    actionDigest,
     status, expiresAt: new Date(now.getTime() + APPROVAL_TTL_MS), passport: passport as unknown as Prisma.InputJsonValue,
     reviewTriage: triage as unknown as Prisma.InputJsonValue,
   } });

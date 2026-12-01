@@ -14,5 +14,5 @@ export async function POST(req: NextRequest) {
   const auth = await gatewayAuth(req, "governance:request", "POST /api/v1/governance/requests");
   if ("response" in auth) return auth.response;
   const result = await createGatewayRequest(auth.caller, await req.json().catch(() => null));
-  return result.ok ? NextResponse.json({ ok: true, request: result.request }, { status: 201, ...noStore }) : NextResponse.json(result, { status: 400 });
+  return result.ok ? NextResponse.json({ ok: true, request: result.request }, { status: 201, ...noStore }) : NextResponse.json(result, { status: result.error === "too_many_pending_requests" ? 429 : 400 });
 }
