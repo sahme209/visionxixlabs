@@ -267,6 +267,29 @@ export default async function InsightsPage() {
         </form>
       </section>
 
+      <section aria-labelledby="insights-downtime-avoided" className="mt-10">
+        <h2 id="insights-downtime-avoided" className="text-base font-medium">Downtime avoided</h2>
+        <p className="mt-2 max-w-2xl text-sm text-zinc-400">What the gates saved in a period, in your own numbers. Changes a gate stopped and that never shipped are valued at your change failure rate; a regression halted at a small stage is valued by the share of the fleet it never reached. Both use your recovery time and your cost of an hour of downtime. Recovery time and failure rate come from your own history unless you enter them. Refused deployments are counted, not valued, because they usually ship once the gate clears. An estimate, not a guarantee; the arithmetic is in the file.</p>
+        <form method="get" action="/api/control/insights/downtime-avoided" className="mt-4 flex max-w-2xl flex-wrap items-end gap-3">
+          <label className="text-xs text-zinc-400">Cost of an hour of downtime ($)
+            <input type="number" name="costPerHour" min="1" step="1" required placeholder="300000" className="mt-1 block w-36 rounded-lg border border-white/10 bg-black/30 px-3 py-2 text-sm text-zinc-200" />
+          </label>
+          <label className="text-xs text-zinc-400">From
+            <input type="date" name="from" required className="mt-1 block rounded-lg border border-white/10 bg-black/30 px-3 py-2 text-sm text-zinc-200" />
+          </label>
+          <label className="text-xs text-zinc-400">To
+            <input type="date" name="to" required className="mt-1 block rounded-lg border border-white/10 bg-black/30 px-3 py-2 text-sm text-zinc-200" />
+          </label>
+          <label className="text-xs text-zinc-400">Recovery hours (optional)
+            <input type="number" name="outageHours" min="0.1" max="720" step="0.1" placeholder="measured" className="mt-1 block w-28 rounded-lg border border-white/10 bg-black/30 px-3 py-2 text-sm text-zinc-200" />
+          </label>
+          <label className="text-xs text-zinc-400">Failure rate 0–1 (optional)
+            <input type="number" name="changeFailureRate" min="0" max="1" step="0.01" placeholder="measured" className="mt-1 block w-28 rounded-lg border border-white/10 bg-black/30 px-3 py-2 text-sm text-zinc-200" />
+          </label>
+          <button type="submit" className="inline-flex min-h-9 items-center rounded-full bg-[#f3f3f3] px-4 text-sm text-black hover:bg-white">Download estimate</button>
+        </form>
+      </section>
+
       <section aria-labelledby="insights-access-review" className="mt-10">
         <h2 id="insights-access-review" className="text-base font-medium">User access review</h2>
         <p className="mt-2 max-w-2xl text-sm text-zinc-400">Every member of this workspace with their role, when access was granted and their latest recorded activity, with a keep, revoke or investigate suggestion for the periodic access review auditors ask for. Activity means an action recorded in the audit log or a desktop app check-in; browsing in the web app is not recorded. Suggestions are for a person to decide; nothing is changed. Owners and admins only.</p>

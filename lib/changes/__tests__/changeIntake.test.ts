@@ -14,6 +14,7 @@ const m = vi.hoisted(() => ({
   webhook: vi.fn(async () => undefined),
   audit: vi.fn(async () => true),
   member: vi.fn(async (): Promise<{ userId: string; role: string } | null> => ({ userId: "user-owner", role: "operator" })),
+  contracts: [] as Array<Record<string, unknown>>,
 }));
 vi.mock("server-only", () => ({}));
 vi.mock("@/lib/db", () => ({ prisma: {
@@ -22,6 +23,7 @@ vi.mock("@/lib/db", () => ({ prisma: {
   user: { findFirst: vi.fn(async () => ({ id: "user-owner" })) },
   orgMembership: { findFirst: m.member },
   deploymentIncident: { count: vi.fn(async () => 0) },
+  configContract: { findMany: vi.fn(async () => m.contracts) },
   governedChange: {
     findMany: vi.fn(async () => m.prior),
     create: vi.fn(async ({ data }: { data: Record<string, unknown> }) => { const row = { id: `c${m.rows.size + 1}`, ...data }; m.rows.set(row.id, row); return row; }),
@@ -38,12 +40,13 @@ vi.mock("@/lib/releaseops/stabilityWarning", () => ({ readStabilityWarning: vi.f
 vi.mock("@/lib/webhooks/dispatchWebhookEvent", () => ({ dispatchWebhookEvent: m.webhook }));
 vi.mock("@/lib/releaseops/deployApprovals", () => ({ APPROVAL_VALID_HOURS: 24, approverGroupFor: vi.fn(async () => null), bypassAgreement: m.bypass, findUsableApproval: m.usable, markApprovalUsed: m.markUsed, requiredApprovalsFor: m.required }));
 
+import { createHash } from "node:crypto";
 import { approvalSubject, recordOutcome, submitChange } from "../changeIntake";
 
 const now = new Date("2026-12-01T10:00:00Z"); // Tuesday, working hours
 const submission = (over: Record<string, unknown> = {}) => ({ organizationId: "o", apiKeyId: "k", environmentSlug: "production", kind: "config" as const, target: "payments/limits.yaml", summary: "Raise card limit for premium tier", contentHash: "a".repeat(64), blastRadiusPercent: 5, destructive: false, rollbackPlan: "Revert to the previous file version", executorIdentity: "v19-config", changeTicket: null, agentId: null, emergency: false, emergencyReason: null, now, ...over });
 
-beforeEach(() => { vi.clearAllMocks(); m.prior = []; m.rows.clear(); m.env.tags = []; m.env.changeWindowRuleJson = null; m.required.mockResolvedValue(0); m.usable.mockResolvedValue(null); });
+beforeEach(() => { vi.clearAllMocks(); m.contracts = []; m.prior = []; m.rows.clear(); m.env.tags = []; m.env.changeWindowRuleJson = null; m.required.mockResolvedValue(0); m.usable.mockResolvedValue(null); });
 
 describe("submitChange", () => {
   it("records the key owner's user id as requester and refuses keys whose owner left the workspace", async () => {
@@ -110,5 +113,29 @@ describe("recordOutcome", () => {
     const s = await submitChange(submission({ blastRadiusPercent: 100 }));
     if (!s.ok) throw new Error("submit");
     expect(await recordOutcome({ organizationId: "o", changeId: s.change.id, outcome: "applied", now })).toMatchObject({ ok: false, error: "change_not_allowed" });
+  });
+});
+
+describe("config contracts", () => {
+  const sha = (c: string) => createHash("sha256").update(c).digest("hex");
+  const channel = (fields: number) => `${Array.from({ length: fields }, (_, i) => `v${i}`).join(",")}\n`;
+  const contract = { target: "sensor/*", format: "lines", maxBytes: null, maxEntries: null, fieldCount: 20, fieldDelimiter: ",", requiredKeys: [], maxGrowthPercent: null };
+
+  it("requires the exact content for a contracted target and binds it to contentHash", async () => {
+    m.contracts = [contract];
+    expect(await submitChange(submission({ target: "sensor/channel-291" }))).toMatchObject({ ok: false, status: 422, error: "contract_content_required" });
+    expect(await submitChange(submission({ target: "sensor/channel-291", content: channel(20) }))).toMatchObject({ ok: false, status: 422, error: "content_hash_mismatch" });
+  });
+
+  it("blocks content that breaks the contract, even in an emergency, and records its size", async () => {
+    m.contracts = [contract];
+    const bad = channel(21);
+    const r = await submitChange(submission({ target: "sensor/channel-291", content: bad, contentHash: sha(bad), emergency: true, emergencyReason: "Ship the new detection logic now" }));
+    expect(r).toMatchObject({ ok: true, change: { decision: "blocked", reason: "contract_violation", detail: "entry 1 has 21 fields, expected 20" } });
+    expect(m.webhook).toHaveBeenCalledWith(expect.objectContaining({ eventKind: "change.blocked", data: expect.objectContaining({ reason: "contract_violation" }) }));
+    const good = channel(20);
+    const ok = await submitChange(submission({ target: "sensor/channel-291", content: good, contentHash: sha(good) }));
+    expect(ok).toMatchObject({ ok: true, change: { decision: "allowed" } });
+    expect([...m.rows.values()].at(-1)).toMatchObject({ contentBytes: good.length, contentEntries: 1 });
   });
 });

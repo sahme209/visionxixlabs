@@ -12,6 +12,7 @@ import { readStabilityWarning, type StabilityRepo } from "@/lib/releaseops/stabi
 import { dispatchWebhookEvent } from "@/lib/webhooks/dispatchWebhookEvent";
 import { decideAutoRollback, type RollbackSignals } from "@/lib/releaseops/autoRollbackDecider";
 import { decideStage, stagePolicyFor } from "./blastRadius";
+import { evaluateContract, matchContract, type ConfigContractRule, type ContentFacts } from "./configContract";
 import { approvalsForRisk, localClock, scoreChangeRisk, type ChangeKind, type RiskLevel } from "./changeRisk";
 
 /**
@@ -26,6 +27,8 @@ export interface ChangeSubmission {
   kind: Exclude<ChangeKind, "deployment">; target: string; summary: string; contentHash: string;
   blastRadiusPercent: number; destructive: boolean; rollbackPlan: string | null; executorIdentity: string | null;
   changeTicket: string | null; declaredRisk?: RiskLevel; agentId: string | null; emergency: boolean; emergencyReason: string | null;
+  /** The exact content, when sent. Required for a target with a config contract; its sha256 must be contentHash. */
+  content?: string;
   now: Date;
 }
 
@@ -41,7 +44,7 @@ async function blocked(input: { organizationId: string; environmentId: string; c
   try {
     await appendAuditEvent(prisma as unknown as AuditEventRepo, { organizationId: input.organizationId, kind: "change.blocked", subjectKind: "environment", subjectId: input.environmentId, outcome: "rejected", summary: `Change ${input.changeId} to ${input.target} refused: ${input.reason}${input.detail ? ` (${input.detail})` : ""}`, actorUserId: input.requestedBy, detailJson: { changeId: input.changeId, reason: input.reason } });
   } catch { /* best-effort */ }
-  try { await dispatchWebhookEvent({ organizationId: input.organizationId, eventKind: "change.blocked", data: { changeId: input.changeId, environmentId: input.environmentId, target: input.target, reason: input.reason }, fireImmediately: true }); } catch { /* best-effort */ }
+  try { await dispatchWebhookEvent({ organizationId: input.organizationId, eventKind: "change.blocked", data: { changeId: input.changeId, environmentId: input.environmentId, target: input.target, reason: input.reason, ...(input.detail ? { detail: input.detail } : {}) }, fireImmediately: true }); } catch { /* best-effort */ }
 }
 
 type GateResult = { ok: true; requiredApprovals: number; approvalId: string | null } | { ok: false; reason: string; detail?: string; status: 409 | 503; extra?: Record<string, unknown> };
@@ -70,7 +73,31 @@ async function runGates(input: { organizationId: string; environment: { id: stri
 
 export type SubmitResult =
   | { ok: true; status: 201 | 200; change: { id: string; decision: ChangeDecision; risk: RiskLevel; riskReasons: string[]; requiredApprovals: number; stage: string; reason?: string; detail?: string; approvalRequestId?: string | null } }
-  | { ok: false; status: 404 | 409 | 503; error: string; detail?: string; extra?: Record<string, unknown> };
+  | { ok: false; status: 404 | 409 | 422 | 503; error: string; detail?: string; extra?: Record<string, unknown> };
+
+type ContractCheck = { ok: true; facts: ContentFacts | null; violations: string[] } | { ok: false; status: 422 | 503; error: string; detail?: string };
+
+/**
+ * Check the submitted content against the target's config contract. Content that is sent must hash to
+ * contentHash, so the approval and every later stage are bound to the bytes that were checked. An
+ * emergency doesn't excuse a broken file.
+ */
+async function checkContract(s: ChangeSubmission, environmentId: string): Promise<ContractCheck> {
+  const contracts = await prisma.configContract.findMany({ where: { organizationId: s.organizationId }, take: 500 }).catch(() => undefined);
+  if (contracts === undefined) return { ok: false, status: 503, error: "config_contracts_unavailable" };
+  const contract = matchContract(contracts as unknown as ConfigContractRule[], s.target);
+  if (s.content === undefined) return contract ? { ok: false, status: 422, error: "contract_content_required", detail: `${contract.target} has a config contract: send the exact content with the change.` } : { ok: true, facts: null, violations: [] };
+  if (createHash("sha256").update(s.content, "utf8").digest("hex") !== s.contentHash) return { ok: false, status: 422, error: "content_hash_mismatch", detail: "contentHash must be the sha256 of content." };
+  if (!contract) {
+    const bytes = Buffer.byteLength(s.content, "utf8");
+    return { ok: true, facts: { bytes, entries: s.content.split(/\r?\n/).filter((l) => l.trim() !== "").length }, violations: [] };
+  }
+  const last = await prisma.governedChange.findFirst({ where: { organizationId: s.organizationId, environmentId, target: s.target, status: "applied", contentBytes: { not: null } }, orderBy: { appliedAt: "desc" }, select: { contentBytes: true, contentEntries: true } }).catch(() => undefined);
+  if (last === undefined) return { ok: false, status: 503, error: "changes_unavailable" };
+  const previous = last && last.contentBytes !== null && last.contentEntries !== null ? { bytes: last.contentBytes, entries: last.contentEntries } : null;
+  const result = evaluateContract(contract as unknown as ConfigContractRule, s.content, previous);
+  return { ok: true, facts: result.facts, violations: result.violations };
+}
 
 export async function submitChange(s: ChangeSubmission): Promise<SubmitResult> {
   const environment = await prisma.environment.findFirst({ where: { organizationId: s.organizationId, slug: s.environmentSlug }, select: { id: true, slug: true, tier: true, tags: true, changeWindowRuleJson: true, changeTicketRule: true } }).catch(() => undefined);
@@ -97,11 +124,15 @@ export async function submitChange(s: ChangeSubmission): Promise<SubmitResult> {
   if (priorStages === undefined) return { ok: false, status: 503, error: "changes_unavailable" };
   const stage = s.emergency ? { ok: true as const, stage: "emergency", previousPercent: null } : decideStage({ policy: stagePolicyFor(environment.tier, environment.tags), blastRadiusPercent: s.blastRadiusPercent, priorStages, now: s.now });
 
+  const contract = await checkContract(s, environment.id);
+  if (!contract.ok) return { ok: false, status: contract.status, error: contract.error, ...(contract.detail ? { detail: contract.detail } : {}) };
+
   const gates = await runGates({ organizationId: s.organizationId, environment, risk: risk.level, kind: s.kind, target: s.target, contentHash: s.contentHash, changeTicket: s.changeTicket, requestedBy, emergency: s.emergency, now: s.now });
   if (!gates.ok && gates.status === 503) return { ok: false, status: 503, error: gates.reason };
 
   let decision: ChangeDecision; let reason: string | undefined; let detail: string | undefined;
-  if (!stage.ok) { decision = "blocked"; reason = stage.reason; detail = stage.detail; }
+  if (contract.violations.length) { decision = "blocked"; reason = "contract_violation"; detail = contract.violations.join("; "); }
+  else if (!stage.ok) { decision = "blocked"; reason = stage.reason; detail = stage.detail; }
   else if (!gates.ok) { decision = "blocked"; reason = gates.reason; detail = gates.detail; }
   else if (gates.requiredApprovals > 0 && !gates.approvalId) { decision = "awaiting_approval"; }
   else decision = "allowed";
@@ -111,6 +142,7 @@ export async function submitChange(s: ChangeSubmission): Promise<SubmitResult> {
     blastRadiusPercent: s.blastRadiusPercent, risk: risk.level, riskReasons: risk.reasons, destructive: s.destructive, rollbackPlan: s.rollbackPlan,
     executorIdentity: s.executorIdentity, changeTicket: s.changeTicket, submittedByApiKeyId: s.apiKeyId, requestedBy, agentId: s.agentId, emergency: s.emergency,
     status: decision, blockedReason: reason ?? null, approvalRequestId: gates.ok ? gates.approvalId : null,
+    contentBytes: contract.facts?.bytes ?? null, contentEntries: contract.facts?.entries ?? null,
   } }).catch(() => null);
   if (!created) return { ok: false, status: 503, error: "changes_unavailable" };
 
@@ -125,7 +157,7 @@ export async function submitChange(s: ChangeSubmission): Promise<SubmitResult> {
   }
   if (decision === "blocked") await blocked({ organizationId: s.organizationId, environmentId: environment.id, changeId: created.id, target: s.target, reason: reason!, ...(detail ? { detail } : {}), requestedBy });
   else {
-    try { await appendAuditEvent(prisma as unknown as AuditEventRepo, { organizationId: s.organizationId, kind: "change.submitted", subjectKind: "environment", subjectId: environment.id, outcome: "success", summary: `${s.kind.replace("_", " ")} change to ${s.target} submitted (${risk.level} risk, ${s.blastRadiusPercent}%): ${decision.replace("_", " ")}${s.emergency ? `. Emergency: ${s.emergencyReason ?? ""}` : ""}`, actorUserId: requestedBy, detailJson: { changeId: created.id, risk: risk.level, reasons: risk.reasons, stage: stage.ok ? stage.stage : null } }); } catch { /* best-effort */ }
+    try { await appendAuditEvent(prisma as unknown as AuditEventRepo, { organizationId: s.organizationId, kind: "change.submitted", subjectKind: "environment", subjectId: environment.id, outcome: "ok", summary: `${s.kind.replace("_", " ")} change to ${s.target} submitted (${risk.level} risk, ${s.blastRadiusPercent}%): ${decision.replace("_", " ")}${s.emergency ? `. Emergency: ${s.emergencyReason ?? ""}` : ""}`, actorUserId: requestedBy, detailJson: { changeId: created.id, risk: risk.level, reasons: risk.reasons, stage: stage.ok ? stage.stage : null } }); } catch { /* best-effort */ }
   }
   return { ok: true, status: 201, change: { id: created.id, decision, risk: risk.level, riskReasons: risk.reasons, requiredApprovals: gates.ok ? gates.requiredApprovals : 0, stage: stage.ok ? stage.stage : "refused", ...(reason ? { reason } : {}), ...(detail ? { detail } : {}), approvalRequestId } };
 }

@@ -150,6 +150,7 @@ export interface SloServiceBudget { service: string; availability: number; total
 export interface ErrorBudget { environment: string; target: number; windowDays: number; gate: boolean; verdict: "healthy" | "burning_fast" | "exhausted" | "no_data"; deploysBlocked: boolean; exhausted: string[]; fastBurning: string[]; services: SloServiceBudget[] }
 
 export interface RegulatorControl { key: string; reference: string; requirement: string; evidence: string; covered: number; population: number; percent: number | null; exceptions: string[] }
+export interface ConfigContract { target: string; format: "json" | "lines" | "text"; maxBytes?: number | null; maxEntries?: number | null; fieldCount?: number | null; fieldDelimiter?: string; requiredKeys?: string[]; maxGrowthPercent?: number | null }
 export interface DeployCredentialsInput { environment: string; audience?: string; deploymentId?: string; workflowRunId?: string }
 export interface DeployCredentials { token: string; expiresAt: string; subject: string; audience: string; issuer: string; deploymentId?: string }
 export interface RegulatorPack { kind: "v19.regulator_pack"; framework: string; frameworkName: string; from: string; to: string; population: Record<string, number>; controls: RegulatorControl[]; governedChanges: unknown[]; observedChanges: unknown[]; digest: string; changeReportDigest: string; truncated: boolean; disclaimer: string }
@@ -195,6 +196,8 @@ export interface SubmitChangeInput {
   agentId?: string;
   emergency?: boolean;
   emergencyReason?: string;
+  /** The exact content (up to 1 MiB). Required when the target has a config contract; its sha256 must be contentHash. */
+  content?: string;
 }
 
 export type SubmitChangeResponse = { ok: true; data: { id: string; decision: "allowed" | "awaiting_approval" | "blocked"; risk: ChangeRiskLevel; riskReasons: string[]; requiredApprovals: number; stage: string; reason?: string; detail?: string; approvalRequestId?: string | null } };
@@ -467,6 +470,18 @@ export class VisionXIXLabs {
     return this.post("/api/v1/deploy-credentials/token", input as unknown as Record<string, unknown>);
   }
 
+  /**
+   * GET /api/v1/insights/downtime-avoided — what the gates saved in a period, valued with your cost of an
+   * hour of downtime and your measured (or supplied) recovery time and change failure rate. Shows the
+   * arithmetic. Dates are YYYY-MM-DD. Required scope: audit:read.
+   */
+  getDowntimeAvoided(input: { from: string; to: string; costPerHour: number; outageHours?: number; changeFailureRate?: number }): Promise<{ ok: true; data: Record<string, unknown> & { total: number; disclaimer: string } }> {
+    const q = new URLSearchParams({ from: input.from, to: input.to, costPerHour: String(input.costPerHour) });
+    if (input.outageHours !== undefined) q.set("outageHours", String(input.outageHours));
+    if (input.changeFailureRate !== undefined) q.set("changeFailureRate", String(input.changeFailureRate));
+    return this.get(`/api/v1/insights/downtime-avoided?${q.toString()}`);
+  }
+
   /** GET /api/v1/environments/{slug}/slo — the environment's error budget and whether production deploys are blocked. Scope: slo:report. */
   getErrorBudget(environment: string): Promise<{ ok: true; data: ErrorBudget }> {
     return this.get<{ ok: true; data: ErrorBudget }>(`/api/v1/environments/${encodeURIComponent(environment)}/slo`);
@@ -484,6 +499,25 @@ export class VisionXIXLabs {
    */
   submitChange(input: SubmitChangeInput): Promise<SubmitChangeResponse> {
     return this.post<SubmitChangeResponse>("/api/v1/changes", input as unknown as Record<string, unknown>);
+  }
+
+  /** GET /api/v1/config-contracts — what each change target's content must look like. Scope: change:submit. */
+  listConfigContracts(): Promise<{ ok: true; data: Array<ConfigContract & { createdBy: string; updatedAt: string }> }> {
+    return this.get("/api/v1/config-contracts");
+  }
+
+  /**
+   * PUT /api/v1/config-contracts — create or replace a target's contract (an exact target or a `prefix/*`).
+   * A change to that target must then send its content and is blocked with `contract_violation` when the
+   * content breaks it. Scope: change:contracts, on a key owned by an owner or admin. Audited.
+   */
+  setConfigContract(contract: ConfigContract): Promise<{ ok: true; data: ConfigContract }> {
+    return this.execute("PUT", "/api/v1/config-contracts", JSON.stringify(contract));
+  }
+
+  /** DELETE /api/v1/config-contracts?target= — remove a contract. Scope: change:contracts (owner or admin key). Audited. */
+  removeConfigContract(target: string): Promise<{ ok: true; data: { removed: string } }> {
+    return this.execute("DELETE", `/api/v1/config-contracts?target=${encodeURIComponent(target)}`);
   }
 
   /**
@@ -593,7 +627,7 @@ export class VisionXIXLabs {
   }
 
   private async execute<T>(
-    method: "GET" | "POST",
+    method: "GET" | "POST" | "PUT" | "DELETE",
     path: string,
     body?: string,
     extraHeaders?: Record<string, string>,

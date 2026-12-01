@@ -402,6 +402,9 @@ type SubmitChangeInput struct {
 	AgentID            string `json:"agentId,omitempty"`
 	Emergency          bool   `json:"emergency,omitempty"`
 	EmergencyReason    string `json:"emergencyReason,omitempty"`
+	// Content is the exact content (up to 1 MiB). Required when the target has a config contract;
+	// its sha256 must be ContentHash.
+	Content string `json:"content,omitempty"`
 }
 
 // SubmitChangeResponse is the gate decision for a submitted change.
@@ -594,6 +597,47 @@ func (c *Client) GetDeployCredentials(ctx context.Context, in DeployCredentialsI
 	return &out.Data, nil
 }
 
+// DowntimeAvoided is what the gates saved in a period, valued with the workspace's own numbers.
+type DowntimeAvoided struct {
+	CostPerHour       float64 `json:"costPerHour"`
+	OutageHours       float64 `json:"outageHours"`
+	ChangeFailureRate float64 `json:"changeFailureRate"`
+	Stopped           struct {
+		Count   int     `json:"count"`
+		Value   float64 `json:"value"`
+		Formula string  `json:"formula"`
+	} `json:"stopped"`
+	Contained struct {
+		Count   int     `json:"count"`
+		Value   float64 `json:"value"`
+		Formula string  `json:"formula"`
+	} `json:"contained"`
+	RefusedDeployments struct {
+		Count int `json:"count"`
+	} `json:"refusedDeployments"`
+	Total      float64 `json:"total"`
+	Disclaimer string  `json:"disclaimer"`
+}
+
+// GetDowntimeAvoided values what the gates saved between two YYYY-MM-DD dates at costPerHour. Pass 0
+// for outageHours or a negative changeFailureRate to use the measured figures. Required scope: audit:read.
+func (c *Client) GetDowntimeAvoided(ctx context.Context, from, to string, costPerHour, outageHours, changeFailureRate float64) (*DowntimeAvoided, error) {
+	q := url.Values{"from": {from}, "to": {to}, "costPerHour": {strconv.FormatFloat(costPerHour, 'f', -1, 64)}}
+	if outageHours > 0 {
+		q.Set("outageHours", strconv.FormatFloat(outageHours, 'f', -1, 64))
+	}
+	if changeFailureRate >= 0 {
+		q.Set("changeFailureRate", strconv.FormatFloat(changeFailureRate, 'f', -1, 64))
+	}
+	var out struct {
+		Data DowntimeAvoided `json:"data"`
+	}
+	if err := c.do(ctx, "GET", "/api/v1/insights/downtime-avoided?"+q.Encode(), nil, &out); err != nil {
+		return nil, err
+	}
+	return &out.Data, nil
+}
+
 // GetErrorBudget reads an environment's error budget. Required scope: slo:report.
 func (c *Client) GetErrorBudget(ctx context.Context, environment string) (*ErrorBudget, error) {
 	var out struct {
@@ -614,6 +658,41 @@ func (c *Client) GetDeployment(ctx context.Context, id string) (*DeploymentStatu
 		return nil, err
 	}
 	return &out.Data, nil
+}
+
+// ConfigContract states what a change target's content must look like.
+type ConfigContract struct {
+	Target           string   `json:"target"`
+	Format           string   `json:"format"` // json | lines | text
+	MaxBytes         *int     `json:"maxBytes,omitempty"`
+	MaxEntries       *int     `json:"maxEntries,omitempty"`
+	FieldCount       *int     `json:"fieldCount,omitempty"`
+	FieldDelimiter   string   `json:"fieldDelimiter,omitempty"`
+	RequiredKeys     []string `json:"requiredKeys,omitempty"`
+	MaxGrowthPercent *int     `json:"maxGrowthPercent,omitempty"`
+}
+
+// ListConfigContracts lists config contracts. Required scope: change:submit.
+func (c *Client) ListConfigContracts(ctx context.Context) ([]ConfigContract, error) {
+	var out struct {
+		Data []ConfigContract `json:"data"`
+	}
+	if err := c.do(ctx, "GET", "/api/v1/config-contracts", nil, &out); err != nil {
+		return nil, err
+	}
+	return out.Data, nil
+}
+
+// SetConfigContract creates or replaces a target's contract. A change to that target must then send its
+// content and is blocked with contract_violation when the content breaks it. Required scope:
+// change:contracts, on a key owned by an owner or admin. Audited.
+func (c *Client) SetConfigContract(ctx context.Context, contract ConfigContract) error {
+	return c.do(ctx, "PUT", "/api/v1/config-contracts", contract, nil)
+}
+
+// RemoveConfigContract removes a contract. Required scope: change:contracts. Audited.
+func (c *Client) RemoveConfigContract(ctx context.Context, target string) error {
+	return c.do(ctx, "DELETE", "/api/v1/config-contracts?target="+url.QueryEscape(target), nil, nil)
 }
 
 // SubmitChange submits a change via /api/v1/changes. Required scope: change:submit.

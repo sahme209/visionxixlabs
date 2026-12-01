@@ -203,6 +203,17 @@ class VisionXIXLabs:
             body["workflowRunId"] = workflow_run_id
         return self._post("/api/v1/deploy-credentials/token", body)
 
+    def get_downtime_avoided(self, date_from: str, date_to: str, cost_per_hour: float, outage_hours: Optional[float] = None, change_failure_rate: Optional[float] = None) -> Dict[str, Any]:
+        """GET /api/v1/insights/downtime-avoided — what the gates saved, valued with your own numbers.
+
+        Recovery time and change failure rate are measured from your history unless supplied. Scope: audit:read."""
+        q = f"from={quote(date_from, safe='')}&to={quote(date_to, safe='')}&costPerHour={cost_per_hour}"
+        if outage_hours is not None:
+            q += f"&outageHours={outage_hours}"
+        if change_failure_rate is not None:
+            q += f"&changeFailureRate={change_failure_rate}"
+        return self._get(f"/api/v1/insights/downtime-avoided?{q}")
+
     def get_error_budget(self, environment: str) -> Dict[str, Any]:
         """GET /api/v1/environments/{slug}/slo — error budget per service and whether production deploys are blocked."""
         return self._get(f"/api/v1/environments/{quote(environment, safe='')}/slo")
@@ -219,15 +230,35 @@ class VisionXIXLabs:
 
         Required scope: change:submit. ``kind`` is config, feature_flag, policy, database, iam, network,
         infrastructure or other. Optional keyword options: destructive, rollbackPlan, executorIdentity,
-        changeTicket, declaredRisk, agentId, emergency, emergencyReason. Apply only when decision is "allowed".
+        changeTicket, declaredRisk, agentId, emergency, emergencyReason, content (the exact content; required
+        when the target has a config contract). Apply only when decision is "allowed".
         """
-        allowed = {"destructive", "rollbackPlan", "executorIdentity", "changeTicket", "declaredRisk", "agentId", "emergency", "emergencyReason"}
+        allowed = {"destructive", "rollbackPlan", "executorIdentity", "changeTicket", "declaredRisk", "agentId", "emergency", "emergencyReason", "content"}
         unknown = set(options) - allowed
         if unknown:
             raise ValueError(f"unknown fields: {', '.join(sorted(unknown))}")
         body: Dict[str, Any] = {"environment": environment, "kind": kind, "target": target, "summary": summary,
                                 "contentHash": content_hash, "blastRadiusPercent": blast_radius_percent, **options}
         return self._post("/api/v1/changes", body)
+
+    def list_config_contracts(self) -> Dict[str, Any]:
+        """GET /api/v1/config-contracts — what each change target's content must look like. Scope: change:submit."""
+        return self._get("/api/v1/config-contracts")
+
+    def set_config_contract(self, target: str, format: str, **rules: Any) -> Dict[str, Any]:
+        """PUT /api/v1/config-contracts — create or replace a target's contract (exact, or a ``prefix/*``).
+
+        ``format`` is json, lines or text. Rules: maxBytes, maxEntries, fieldCount, fieldDelimiter, requiredKeys,
+        maxGrowthPercent. Scope: change:contracts on a key owned by an owner or admin. Audited."""
+        allowed = {"maxBytes", "maxEntries", "fieldCount", "fieldDelimiter", "requiredKeys", "maxGrowthPercent"}
+        unknown = set(rules) - allowed
+        if unknown:
+            raise ValueError(f"unknown fields: {', '.join(sorted(unknown))}")
+        return self._execute("PUT", "/api/v1/config-contracts", {"target": target, "format": format, **rules})
+
+    def remove_config_contract(self, target: str) -> Dict[str, Any]:
+        """DELETE /api/v1/config-contracts?target= — remove a contract. Scope: change:contracts. Audited."""
+        return self._execute("DELETE", f"/api/v1/config-contracts?target={quote(target, safe='')}", None)
 
     def record_change_outcome(self, change_id: str, outcome: str, signals: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
         """POST /api/v1/changes/{id}/outcome — applied, failed or rolled_back. Required scope: change:submit.

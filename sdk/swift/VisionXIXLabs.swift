@@ -151,6 +151,14 @@ public struct VisionXIXLabs {
         return try await post("/api/v1/deploy-credentials/token", body: body)
     }
 
+    /// GET /api/v1/insights/downtime-avoided — what the gates saved, valued with your cost of an hour of downtime. Recovery time and failure rate are measured unless supplied. Scope: `audit:read`.
+    public func getDowntimeAvoided(from: String, to: String, costPerHour: Double, outageHours: Double? = nil, changeFailureRate: Double? = nil) async throws -> DowntimeAvoidedResponse {
+        var query = ["from": from, "to": to, "costPerHour": String(costPerHour)]
+        if let outageHours { query["outageHours"] = String(outageHours) }
+        if let changeFailureRate { query["changeFailureRate"] = String(changeFailureRate) }
+        return try await get("/api/v1/insights/downtime-avoided", query: query)
+    }
+
     /// GET /api/v1/environments/{slug}/slo — the error budget, and whether production deploys are blocked. Scope: `slo:report`.
     public func getErrorBudget(environment: String) async throws -> ErrorBudgetResponse {
         try await get("/api/v1/environments/\(environment.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? environment)/slo")
@@ -164,7 +172,7 @@ public struct VisionXIXLabs {
     /// POST /api/v1/changes — submit a non-code change (config, flag, policy, database, IAM, network,
     /// infrastructure) for the same gates as a deployment. Required scope: `change:submit`.
     /// Apply it only when `decision` is "allowed".
-    public func submitChange(environment: String, kind: String, target: String, summary: String, contentHash: String, blastRadiusPercent: Int, destructive: Bool? = nil, rollbackPlan: String? = nil, executorIdentity: String? = nil, changeTicket: String? = nil, declaredRisk: String? = nil, agentId: String? = nil, emergency: Bool? = nil, emergencyReason: String? = nil) async throws -> SubmitChangeResponse {
+    public func submitChange(environment: String, kind: String, target: String, summary: String, contentHash: String, blastRadiusPercent: Int, destructive: Bool? = nil, rollbackPlan: String? = nil, executorIdentity: String? = nil, changeTicket: String? = nil, declaredRisk: String? = nil, agentId: String? = nil, emergency: Bool? = nil, emergencyReason: String? = nil, content: String? = nil) async throws -> SubmitChangeResponse {
         var body: [String: Any] = ["environment": environment, "kind": kind, "target": target, "summary": summary, "contentHash": contentHash, "blastRadiusPercent": blastRadiusPercent]
         if let destructive { body["destructive"] = destructive }
         if let rollbackPlan { body["rollbackPlan"] = rollbackPlan }
@@ -174,7 +182,37 @@ public struct VisionXIXLabs {
         if let agentId { body["agentId"] = agentId }
         if let emergency { body["emergency"] = emergency }
         if let emergencyReason { body["emergencyReason"] = emergencyReason }
+        if let content { body["content"] = content }
         return try await post("/api/v1/changes", body: body)
+    }
+
+    /// GET /api/v1/config-contracts — what each change target's content must look like. Scope: `change:submit`.
+    public func listConfigContracts() async throws -> ConfigContractsResponse {
+        try await get("/api/v1/config-contracts")
+    }
+
+    /// PUT /api/v1/config-contracts — create or replace a target's contract (exact, or `prefix/*`); `format` is json, lines or text. Scope: `change:contracts` (owner or admin key). Audited.
+    public func setConfigContract(target: String, format: String, maxBytes: Int? = nil, maxEntries: Int? = nil, fieldCount: Int? = nil, fieldDelimiter: String? = nil, requiredKeys: [String]? = nil, maxGrowthPercent: Int? = nil) async throws -> ConfigContractResponse {
+        var body: [String: Any] = ["target": target, "format": format]
+        if let maxBytes { body["maxBytes"] = maxBytes }
+        if let maxEntries { body["maxEntries"] = maxEntries }
+        if let fieldCount { body["fieldCount"] = fieldCount }
+        if let fieldDelimiter { body["fieldDelimiter"] = fieldDelimiter }
+        if let requiredKeys { body["requiredKeys"] = requiredKeys }
+        if let maxGrowthPercent { body["maxGrowthPercent"] = maxGrowthPercent }
+        return try await post("/api/v1/config-contracts", body: body, method: "PUT")
+    }
+
+    /// DELETE /api/v1/config-contracts?target= — remove a contract. Scope: `change:contracts`. Audited.
+    public func removeConfigContract(target: String) async throws -> ConfigContractRemovedResponse {
+        var components = URLComponents(url: baseUrl.appendingPathComponent("/api/v1/config-contracts"), resolvingAgainstBaseURL: false)
+        components?.queryItems = [URLQueryItem(name: "target", value: target)]
+        guard let url = components?.url else { throw URLError(.badURL) }
+        var req = URLRequest(url: url)
+        req.httpMethod = "DELETE"
+        req.setValue("Bearer \(apiKey)", forHTTPHeaderField: "Authorization")
+        req.setValue("VisionXIXLabs-Swift/1.0", forHTTPHeaderField: "User-Agent")
+        return try await execute(req)
     }
 
     /// POST /api/v1/changes/{id}/outcome — "applied", "failed" or "rolled_back". Required scope: `change:submit`.
@@ -356,10 +394,11 @@ public struct VisionXIXLabs {
     private func post<T: Decodable>(
         _ path: String,
         body: [String: Any],
-        extraHeaders: [String: String] = [:]
+        extraHeaders: [String: String] = [:],
+        method: String = "POST"
     ) async throws -> T {
         var req = URLRequest(url: baseUrl.appendingPathComponent(path))
-        req.httpMethod = "POST"
+        req.httpMethod = method
         req.setValue("Bearer \(apiKey)", forHTTPHeaderField: "Authorization")
         req.setValue("application/json", forHTTPHeaderField: "Content-Type")
         req.setValue("VisionXIXLabs-Swift/1.0", forHTTPHeaderField: "User-Agent")
@@ -510,6 +549,31 @@ public struct DeploymentControlResponse: Decodable {
         public let action: String
         public let status: String
     }
+    public let ok: Bool
+    public let data: Data
+}
+
+public struct ConfigContractsResponse: Decodable {
+    public struct Contract: Decodable { public let target: String; public let format: String; public let maxBytes: Int?; public let maxEntries: Int?; public let fieldCount: Int?; public let fieldDelimiter: String; public let requiredKeys: [String]; public let maxGrowthPercent: Int?; public let updatedAt: String }
+    public let ok: Bool
+    public let data: [Contract]
+}
+
+public struct ConfigContractResponse: Decodable {
+    public struct Data: Decodable { public let target: String; public let format: String }
+    public let ok: Bool
+    public let data: Data
+}
+
+public struct ConfigContractRemovedResponse: Decodable {
+    public struct Data: Decodable { public let removed: String }
+    public let ok: Bool
+    public let data: Data
+}
+
+public struct DowntimeAvoidedResponse: Decodable {
+    public struct Part: Decodable { public let count: Int; public let value: Double; public let formula: String }
+    public struct Data: Decodable { public let costPerHour: Double; public let outageHours: Double; public let changeFailureRate: Double; public let stopped: Part; public let contained: Part; public let total: Double; public let disclaimer: String }
     public let ok: Bool
     public let data: Data
 }

@@ -6,7 +6,9 @@
  * decision is "allowed", then report it with POST /api/v1/changes/{id}/outcome.
  * Body: { environment, kind, target, summary, contentHash (sha256 hex), blastRadiusPercent (1..100),
  *         destructive?, rollbackPlan?, executorIdentity?, changeTicket?, declaredRisk?, agentId?,
- *         emergency?, emergencyReason? }
+ *         emergency?, emergencyReason?, content? (the exact content, up to 1 MiB; required when the target has
+ *         a config contract, and its sha256 must equal contentHash) }
+ * A change that breaks its target's config contract is blocked with reason "contract_violation".
  * Response 201: { id, decision: allowed | awaiting_approval | blocked, risk, riskReasons, requiredApprovals, stage, reason?, detail?, approvalRequestId? }
  *
  * GET /api/v1/changes?environment=&status=&limit= — recent changes, newest first.
@@ -38,12 +40,13 @@ const bodySchema = z.object({
   agentId: z.string().trim().min(1).max(200).optional(),
   emergency: z.boolean().optional(),
   emergencyReason: z.string().trim().min(20).max(1000).optional(),
+  content: z.string().max(1_048_576).optional(),
 }).strict().refine((b) => !b.emergency || !!b.emergencyReason, { message: "emergencyReason (20+ characters) is required with emergency", path: ["emergencyReason"] });
 
 export async function POST(req: NextRequest): Promise<NextResponse> {
   const auth = await changeApiAuth(req, "change:submit", "POST /api/v1/changes");
   if (auth instanceof NextResponse) return auth;
-  const body = await readJson(req, 16 * 1024);
+  const body = await readJson(req, 1_200_000);
   if (body instanceof NextResponse) return body;
   const parsed = bodySchema.safeParse(body.value);
   if (!parsed.success) return NextResponse.json({ ok: false, error: "invalid_payload", issues: parsed.error.issues.map((i) => `${i.path.join(".")}: ${i.message}`) }, { status: 422, headers: noStore });
@@ -52,7 +55,7 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
     organizationId: auth.organizationId, apiKeyId: auth.apiKeyId, environmentSlug: b.environment, kind: b.kind, target: b.target, summary: b.summary,
     contentHash: b.contentHash, blastRadiusPercent: b.blastRadiusPercent, destructive: b.destructive ?? false, rollbackPlan: b.rollbackPlan ?? null,
     executorIdentity: b.executorIdentity ?? null, changeTicket: b.changeTicket ?? null, ...(b.declaredRisk ? { declaredRisk: b.declaredRisk } : {}),
-    agentId: b.agentId ?? null, emergency: b.emergency ?? false, emergencyReason: b.emergencyReason ?? null, now: new Date(),
+    agentId: b.agentId ?? null, emergency: b.emergency ?? false, emergencyReason: b.emergencyReason ?? null, ...(b.content !== undefined ? { content: b.content } : {}), now: new Date(),
   });
   if (!result.ok) return NextResponse.json({ ok: false, error: result.error, ...(result.detail ? { detail: result.detail } : {}), ...(result.extra ?? {}) }, { status: result.status, headers: noStore });
   return NextResponse.json({ ok: true, data: result.change }, { status: result.status, headers: noStore });

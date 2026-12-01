@@ -103,6 +103,37 @@ reasons }`. Tag an environment `risk-gate:on` to require one approval for `high`
 risk and two for `critical`, on top of the environment's own rule; the refusal is
 `deploy_approval_required` with `risk`.
 
+## Config contracts: `/api/v1/config-contracts`
+
+The largest recent outages shipped a generated config or content file that deployed
+fine and broke its reader: a feature file that doubled past its 200-entry limit, a
+channel file with 21 fields where the reader expected 20. A config contract states
+what a change target's content must look like:
+
+```json
+PUT /api/v1/config-contracts
+{ "target": "bot-management/*", "format": "json", "maxEntries": 200,
+  "requiredKeys": ["name", "weight"], "maxGrowthPercent": 50 }
+```
+
+`format` is `json` (entries are array items or object keys; `requiredKeys` apply to
+each object), `lines` (non-empty, non-`#` lines; `fieldCount` with
+`fieldDelimiter`, default `,`) or `text`. `maxBytes`, `maxEntries` and
+`maxGrowthPercent` (against the target's last applied content) apply to every
+format. `target` is exact or a prefix ending in `*`; the most specific match wins.
+Writes need `change:contracts` on a key owned by an owner or admin and are audited
+(`config_contract.created`, `.updated`, `.removed`); `GET` lists contracts with
+`change:submit`.
+
+A change to a contracted target must send `content` (up to 1 MiB) with
+`POST /api/v1/changes`, and its sha256 must equal `contentHash`, so approvals and
+later stages are bound to the bytes that were checked. Content that breaks the
+contract is blocked with reason `contract_violation` and the exact problems in
+`detail` (for example `entry 2 has 21 fields, expected 20`), even in an emergency;
+`change.blocked` carries the same detail. SDKs: `setConfigContract()` /
+`set_config_contract()` / `SetConfigContract(ctx)`, plus list and remove, and a
+`content` option on change submission.
+
 ## Freeze-enforced cloud credentials: `/api/v1/deploy-credentials/token`
 
 V19 is an OpenID Connect issuer (`https://visionxixlabs.com/oidc`, keys at
@@ -140,6 +171,22 @@ your workload identity pool's audience on Google Cloud. SDKs:
 `getDeployCredentials(environment:)`. The issuer needs field encryption configured
 on the server (its signing key is stored encrypted); without it the route answers
 `credential_issuer_not_configured`.
+
+## Downtime avoided: `/api/v1/insights/downtime-avoided`
+
+`GET /api/v1/insights/downtime-avoided?from=2026-09-01&to=2026-11-30&costPerHour=300000`
+(scope `audit:read`) values what the gates saved in a period with your own numbers.
+Governed changes a gate stopped and whose exact content never shipped later are
+valued at your change failure rate; a regression halted at a stage that reached
+p% of the fleet is valued at (100 − p)% of one outage. Both are multiplied by your
+recovery time and `costPerHour`. Recovery time is the median of your last 180 days
+of incidents and the failure rate comes from your last 90 days of deployments
+(at least 10); pass `outageHours` or `changeFailureRate` (0–1) to use your own
+figures, and the response says which were measured (`422` asks for a figure it
+can't measure). Refused deployments are counted, not valued, because they usually
+ship once the gate clears. The response carries the formula for each part. Members
+can download it from Insights. SDKs: `getDowntimeAvoided()` /
+`get_downtime_avoided()` / `GetDowntimeAvoided(ctx)` / `getDowntimeAvoided(from:to:costPerHour:)`.
 
 ## Regulator evidence packs: `/api/v1/compliance/regulator-pack`
 
@@ -529,6 +576,9 @@ Every subcommand supports `--json` for piping into `jq`.
 | `POST /api/v1/governance/requests`| `governance:request`  | `requestAgentApproval()` / `request_agent_approval()` / `RequestAgentApproval()` |
 | `GET  /api/v1/governance/requests/{id}` | `governance:read` | `getAgentApproval(id)` / `get_agent_approval()` / `GetAgentApproval()` |
 | `POST /api/v1/governance/requests/{id}/outcome` | `governance:request` | `recordAgentOutcome()` / `record_agent_outcome()` / `RecordAgentOutcome()` |
+| `POST /api/v1/deploy-credentials/token` | `deploy:request` | `getDeployCredentials()` / `get_deploy_credentials()` / `GetDeployCredentials(ctx)` / `vxl deploy-token` |
+| `GET/PUT/DELETE /api/v1/config-contracts` | `change:submit` (read), `change:contracts` (write) | `listConfigContracts()` / `setConfigContract()` / `removeConfigContract()` (and Python/Go/Swift equivalents) |
+| `GET  /api/v1/insights/downtime-avoided` | `audit:read` | `getDowntimeAvoided()` / `get_downtime_avoided()` / `GetDowntimeAvoided(ctx)` |
 | `POST /api/v1/mcp`                | per tool (see below)  | MCP server: use your agent's MCP client, not the SDK |
 
 ### Agent governance gateway (MCP)

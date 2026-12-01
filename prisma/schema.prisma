@@ -6390,6 +6390,9 @@ model GovernedChange {
   blockedReason      String?
   approvalRequestId  String?
   verification       Json?
+  /// Size and entry count of the submitted content, when it was sent (config contracts compare growth).
+  contentBytes       Int?
+  contentEntries     Int?
   appliedAt          DateTime?
   outcomeAt          DateTime?
   createdAt          DateTime  @default(now())
@@ -6457,4 +6460,26 @@ model CredentialSigningKey {
   createdAt     DateTime @default(now())
 
   @@index([status])
+}
+
+/// What a change target's content must look like (format, size, entry and field counts, growth).
+/// A change to a matching target must send its exact content, and is blocked when it breaks the contract.
+model ConfigContract {
+  id               String   @id @default(cuid())
+  organizationId   String
+  /// Exact target, or a prefix ending in "*".
+  target           String
+  /// json | lines | text
+  format           String
+  maxBytes         Int?
+  maxEntries       Int?
+  fieldCount       Int?
+  fieldDelimiter   String   @default(",")
+  requiredKeys     String[] @default([])
+  maxGrowthPercent Int?
+  createdBy        String
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  @@unique([organizationId, target])
 }
