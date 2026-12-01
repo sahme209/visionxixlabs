@@ -85,3 +85,28 @@ describe("RunTheBusiness", () => {
     expect((await screen.findByRole("alert")).textContent).toMatch(/changed in another tab/);
   });
 });
+
+describe("RunTheBusiness security checks", () => {
+  it("shows the checks, adds failures to Needs attention and never shows key values", () => {
+    render(createElement(RunTheBusiness, { data, security: {
+      controls: [{ controlId: "cs.vault.encryption", title: "Credentials encrypted at rest", state: "fail", detail: "Key not set.", checkedAt: now }],
+      sealing: { state: "ok", lastSealAt: now, seals7: 150, unsigned7: 0, workspacesBehind: 0 },
+      keys: { fieldEncryption: true, auditSigning: false },
+    } }));
+    const section = screen.getByRole("region", { name: "Security checks" });
+    expect(within(section).getByText("Failing")).toBeTruthy();
+    expect(within(section).getByText("Not set")).toBeTruthy();
+    expect(section.textContent).toMatch(/not an outside audit or certification/);
+    expect(section.textContent).not.toMatch(/SOC 2/);
+    const attention = screen.getByRole("region", { name: "Needs attention" });
+    expect(within(attention).getByText("Security check failing: Credentials encrypted at rest.")).toBeTruthy();
+  });
+
+  it("says when security records could not be read and hides the section when not provided", () => {
+    render(createElement(RunTheBusiness, { data, security: null }));
+    expect(within(screen.getByRole("region", { name: "Security checks" })).getByRole("status").textContent).toMatch(/could not be read/);
+    cleanup();
+    render(createElement(RunTheBusiness, { data }));
+    expect(screen.queryByRole("region", { name: "Security checks" })).toBeNull();
+  });
+});
