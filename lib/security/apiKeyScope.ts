@@ -70,6 +70,9 @@ export type ApiKeyScope =
   // Governed deploys from CI or scripts, acting as the key's owner; every deployment gate still applies
   | "deploy:request"
   | "deploy:*"
+  // Service-level objectives: monitoring reports hourly good/total request counts per service
+  | "slo:report"
+  | "slo:*"
   // Catch-all (Enterprise only — admin route must verify before granting)
   | "*";
 
@@ -89,6 +92,7 @@ const VALID_SCOPES: ReadonlySet<string> = new Set<ApiKeyScope>([
   "audit:read", "audit:*",
   "change:record", "change:submit", "change:observe", "change:*",
   "deploy:request", "deploy:*",
+  "slo:report", "slo:*",
   "*",
 ]);
 

@@ -145,6 +145,10 @@ export interface CreateDeploymentInput {
   stabilityReason?: string;
 }
 
+export interface SloSample { service: string; /** ISO time on the hour. */ hourStart: string; good: number; total: number }
+export interface SloServiceBudget { service: string; availability: number; totalRequests: number; failures: number; budgetFailures: number; remainingBudget: number; burnRate: number | null; lastHourBurnRate: number | null; verdict: "healthy" | "burning_fast" | "exhausted" }
+export interface ErrorBudget { environment: string; target: number; windowDays: number; gate: boolean; verdict: "healthy" | "burning_fast" | "exhausted" | "no_data"; deploysBlocked: boolean; exhausted: string[]; fastBurning: string[]; services: SloServiceBudget[] }
+
 export interface DeploymentStatus {
   id: string;
   environmentId: string;
@@ -426,6 +430,20 @@ export class VisionXIXLabs {
   /** POST /api/v1/deployments/{id}/retry — re-run a failed deployment's failed jobs (same commit, within 24h). Scope: deploy:request. */
   retryDeployment(id: string): Promise<{ ok: true; data: { id: string; action: "retry"; status: string } }> {
     return this.post(`/api/v1/deployments/${encodeURIComponent(id)}/retry`, {});
+  }
+
+  /**
+   * POST /api/v1/slo/samples — report hourly good/total request counts per service (≤ 720; re-sending an
+   * hour replaces it). The environment needs an `slo:<percent>` tag. The response says when a fast burn
+   * right after a deployment means you should roll it back. Required scope: slo:report.
+   */
+  reportSloSamples(environment: string, samples: SloSample[]): Promise<{ ok: true; data: { recorded: number; rollbackRecommended: { deploymentExecutionId: string; services: string[] } | null } }> {
+    return this.post("/api/v1/slo/samples", { environment, samples } as unknown as Record<string, unknown>);
+  }
+
+  /** GET /api/v1/environments/{slug}/slo — the environment's error budget and whether production deploys are blocked. Scope: slo:report. */
+  getErrorBudget(environment: string): Promise<{ ok: true; data: ErrorBudget }> {
+    return this.get<{ ok: true; data: ErrorBudget }>(`/api/v1/environments/${encodeURIComponent(environment)}/slo`);
   }
 
   /** GET /api/v1/deployments/{id} — current status; terminal when status is "completed". Required scope: deploy:request. */

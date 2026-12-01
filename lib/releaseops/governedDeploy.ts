@@ -32,6 +32,7 @@ import type { DeploymentCheckGateRepo } from "@/lib/releaseops/deploymentCheckGa
 import type { RingGateRepo } from "@/lib/releaseops/ringGate";
 import { changeWindowGate, commitGates } from "@/lib/releaseops/releaseGates";
 import { readStabilityWarning, type StabilityRepo } from "@/lib/releaseops/stabilityWarning";
+import { readErrorBudget } from "@/lib/slo/sloSampleStore";
 import { dispatchWebhookEvent } from "@/lib/webhooks/dispatchWebhookEvent";
 import { bypassAgreement, findUsableApproval, markApprovalUsed, releaseApprovalClaim, requiredApprovalsFor } from "@/lib/releaseops/deployApprovals";
 import { buildOnceDigestFor } from "@/lib/releaseops/buildOnceDigest";
@@ -153,6 +154,17 @@ export async function runGovernedDeploy(request: NextRequest, session: GovernedD
     if (stability?.level === "elevated") {
       if (stabilityReason.length < 10) return gateRefusal(organizationId, environmentId, repositoryFullName, { error: "stability_warning_active", message: stability.message }, 409, String(session.userId));
       stabilityAcknowledged = true;
+    }
+  }
+  // Error budget (Google SRE policy): when any service has spent its whole budget for the window,
+  // production takes no more feature deployments until it recovers. An audited emergency bypass still
+  // works. Opt in with an `slo:<percent>` tag; `slo-gate:off` reports without blocking. Unreadable
+  // samples fail closed for an environment that opted in.
+  if (!emergencyBypass && environment.tier === "prod") {
+    const budget = await readErrorBudget(organizationId, environment, new Date());
+    if (budget === undefined) return NextResponse.json({ ok: false, error: "slo_storage_unavailable" }, { status: 503 });
+    if (budget && budget.policy.gate && budget.evaluation.verdict === "exhausted") {
+      return gateRefusal(organizationId, environmentId, repositoryFullName, { error: "error_budget_exhausted", services: budget.evaluation.exhausted, message: `${budget.evaluation.exhausted.join(", ")} spent the whole ${(budget.policy.target * 100).toFixed(3).replace(/\.?0+$/, "")}% error budget for the last ${budget.policy.windowDays} days. Ship reliability fixes through an emergency bypass, or wait for the budget to recover.` }, 409, String(session.userId));
     }
   }
 

@@ -35,6 +35,7 @@ const mocks = vi.hoisted(() => ({
   members: vi.fn(async (): Promise<unknown[]> => [{ userId: "user-1", role: "owner" }]),
   bypassRequests: vi.fn(async (): Promise<unknown[]> => []),
   approvalClaim: vi.fn(async () => ({ count: 1 })),
+  sloSamples: vi.fn(async (): Promise<unknown[]> => []),
 }));
 
 vi.mock("@/lib/releaseops/imageWorkflowVerification", () => ({ verifyImageWorkflowAtCommit: (...a: unknown[]) => mocks.verifyWorkflow(...a), workflowFileAtCommit: (...a: unknown[]) => mocks.workflowFile(...a) }));
@@ -61,6 +62,7 @@ vi.mock("@/lib/db", () => ({
     deployApprovalRequest: { findMany: mocks.bypassRequests, updateMany: mocks.approvalClaim },
     changeTicketRecord: { findMany: async () => { const r = await mocks.ticket(); return r ? [r] : []; } },
     apiKey: { findFirst: async () => ({ createdBy: "itsm-admin" }) },
+    sloSample: { findMany: mocks.sloSamples },
   },
 }));
 vi.mock("@/lib/connectors/github/resolveTenantScopedToken", async () => {
@@ -329,6 +331,29 @@ describe("POST /api/desktop/environments/deploy", () => {
     expect(await res.json()).toMatchObject({ error: "stability_warning_active", message: expect.stringContaining("3 of 3 releases") });
     expect(mocks.findTarget).not.toHaveBeenCalled();
     mocks.findReleases.mockResolvedValue([]);
+  });
+
+  it("refuses a production deploy while a service's error budget is exhausted, unless slo-gate:off", async () => {
+    const { POST } = await import("../route");
+    const hour = (h: number) => new Date(Math.floor(Date.now() / 3_600_000) * 3_600_000 - h * 3_600_000);
+    mocks.findEnvironment.mockResolvedValue({ id: "env_1", organizationId: "org-1", tier: "prod", tags: ["slo:99.9"], changeWindowRuleJson: null });
+    mocks.sloSamples.mockResolvedValue([{ service: "checkout", hourStart: hour(3), good: 9_900, total: 10_000 }, { service: "search", hourStart: hour(3), good: 10_000, total: 10_000 }]);
+    const res = await POST(request({ repositoryFullName: "acme/widgets", environmentId: "env_1" }));
+    expect(res.status).toBe(409);
+    expect(await res.json()).toMatchObject({ error: "error_budget_exhausted", services: ["checkout"], message: expect.stringContaining("99.9% error budget") });
+    expect(mocks.findTarget).not.toHaveBeenCalled();
+    expect(mocks.webhook).toHaveBeenCalledWith(expect.objectContaining({ eventKind: "deployment.blocked", data: expect.objectContaining({ reason: "error_budget_exhausted" }) }));
+
+    mocks.findEnvironment.mockResolvedValue({ id: "env_1", organizationId: "org-1", tier: "prod", tags: ["slo:99.9", "slo-gate:off"], changeWindowRuleJson: null });
+    const reportOnly = await POST(request({ repositoryFullName: "acme/widgets", environmentId: "env_1" }));
+    expect((await reportOnly.json()).error).not.toBe("error_budget_exhausted");
+
+    mocks.findEnvironment.mockResolvedValue({ id: "env_1", organizationId: "org-1", tier: "prod", tags: ["slo:99.9"], changeWindowRuleJson: null });
+    mocks.sloSamples.mockRejectedValueOnce(new Error("down"));
+    const unreadable = await POST(request({ repositoryFullName: "acme/widgets", environmentId: "env_1" }));
+    expect(unreadable.status).toBe(503);
+    expect(await unreadable.json()).toMatchObject({ error: "slo_storage_unavailable" });
+    mocks.sloSamples.mockResolvedValue([]);
   });
 
   it("refuses a later ring until the previous ring deployed this commit", async () => {

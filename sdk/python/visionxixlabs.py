@@ -175,6 +175,17 @@ class VisionXIXLabs:
         """POST /api/v1/deployments/{id}/retry — re-run a failed deployment's failed jobs (same commit, within 24h)."""
         return self._post(f"/api/v1/deployments/{quote(deployment_id, safe='')}/retry", {})
 
+    def report_slo_samples(self, environment: str, samples: List[Dict[str, Any]]) -> Dict[str, Any]:
+        """POST /api/v1/slo/samples — hourly {service, hourStart, good, total} counts (up to 720). Scope: slo:report.
+
+        The environment needs an ``slo:<percent>`` tag. ``data.rollbackRecommended`` names a deployment to
+        roll back when a service burns its error budget fast right after it."""
+        return self._post("/api/v1/slo/samples", {"environment": environment, "samples": samples})
+
+    def get_error_budget(self, environment: str) -> Dict[str, Any]:
+        """GET /api/v1/environments/{slug}/slo — error budget per service and whether production deploys are blocked."""
+        return self._get(f"/api/v1/environments/{quote(environment, safe='')}/slo")
+
     def get_deployment(self, deployment_id: str) -> Dict[str, Any]:
         """GET /api/v1/deployments/{id} — current status; terminal when status is "completed". Scope: deploy:request."""
         return self._get(f"/api/v1/deployments/{quote(deployment_id, safe='')}")

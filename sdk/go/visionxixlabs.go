@@ -481,6 +481,65 @@ func (c *Client) RetryDeployment(ctx context.Context, id string) error {
 	return c.do(ctx, "POST", "/api/v1/deployments/"+url.PathEscape(id)+"/retry", map[string]any{}, nil)
 }
 
+// SloSample is one hour of request counts for one service. HourStart is RFC 3339, on the hour.
+type SloSample struct {
+	Service   string `json:"service"`
+	HourStart string `json:"hourStart"`
+	Good      int64  `json:"good"`
+	Total     int64  `json:"total"`
+}
+
+// SloReportResult says how many samples were stored and, after a fast burn right after a deployment,
+// which deployment to roll back.
+type SloReportResult struct {
+	Recorded            int `json:"recorded"`
+	RollbackRecommended *struct {
+		DeploymentExecutionID string   `json:"deploymentExecutionId"`
+		Services              []string `json:"services"`
+	} `json:"rollbackRecommended"`
+}
+
+// ErrorBudget is an environment's error budget. Production deploys stop while DeploysBlocked is true.
+type ErrorBudget struct {
+	Environment    string   `json:"environment"`
+	Target         float64  `json:"target"`
+	WindowDays     int      `json:"windowDays"`
+	Gate           bool     `json:"gate"`
+	Verdict        string   `json:"verdict"`
+	DeploysBlocked bool     `json:"deploysBlocked"`
+	Exhausted      []string `json:"exhausted"`
+	FastBurning    []string `json:"fastBurning"`
+	Services       []struct {
+		Service          string   `json:"service"`
+		Availability     float64  `json:"availability"`
+		RemainingBudget  float64  `json:"remainingBudget"`
+		LastHourBurnRate *float64 `json:"lastHourBurnRate"`
+		Verdict          string   `json:"verdict"`
+	} `json:"services"`
+}
+
+// ReportSloSamples stores hourly request counts (up to 720). Required scope: slo:report.
+func (c *Client) ReportSloSamples(ctx context.Context, environment string, samples []SloSample) (*SloReportResult, error) {
+	var out struct {
+		Data SloReportResult `json:"data"`
+	}
+	if err := c.do(ctx, "POST", "/api/v1/slo/samples", map[string]any{"environment": environment, "samples": samples}, &out); err != nil {
+		return nil, err
+	}
+	return &out.Data, nil
+}
+
+// GetErrorBudget reads an environment's error budget. Required scope: slo:report.
+func (c *Client) GetErrorBudget(ctx context.Context, environment string) (*ErrorBudget, error) {
+	var out struct {
+		Data ErrorBudget `json:"data"`
+	}
+	if err := c.do(ctx, "GET", "/api/v1/environments/"+url.PathEscape(environment)+"/slo", nil, &out); err != nil {
+		return nil, err
+	}
+	return &out.Data, nil
+}
+
 // GetDeployment reads a deployment's current status. Required scope: deploy:request.
 func (c *Client) GetDeployment(ctx context.Context, id string) (*DeploymentStatus, error) {
 	var out struct {

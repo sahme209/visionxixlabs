@@ -62,6 +62,8 @@ export type WebhookEventKind =
   | "change.bypass_detected"
   | "deployment.cancelled"
   | "deployment.retried"
+  // A service started spending its error budget fast right after a deployment: roll it back
+  | "deployment.error_budget_burn"
   // A test delivery an admin sends from the Webhooks page; sent once, never retried
   | "webhook.ping";
 
@@ -101,6 +103,7 @@ export const WEBHOOK_EVENT_KINDS: ReadonlyArray<WebhookEventKind> = [
   "change.bypass_detected",
   "deployment.cancelled",
   "deployment.retried",
+  "deployment.error_budget_burn",
   "webhook.ping",
 ];
 const ALL_KINDS: ReadonlySet<string> = new Set<WebhookEventKind>(WEBHOOK_EVENT_KINDS);

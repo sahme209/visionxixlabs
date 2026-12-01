@@ -208,9 +208,9 @@ Every row of `docs/product/parity/harness-features.md` (H-001 to H-311) was chec
 | H-187 | Chaos change source in SRM (Chaos) | N/A | Chaos tooling, not governance |
 | H-188 | Service Reliability Management (SRM) | PARTIAL | Pure SLO kernels (lib/slo/sloErrorBudget.ts, burnForecaster.ts) not wired to any route/UI |
 | H-189 | Monitored services & health sources (SRM) | HAS | Signal providers Datadog/NewRelic/Prometheus/Dynatrace/Honeycomb/Sentry (lib/integrations/signals/signalProviders.ts) |
-| H-190 | SLO dashboard (SRM) | MISSING | No SLO/error budget dashboard |
+| H-190 | SLO dashboard (SRM) | PARTIAL | slo:<percent> tags, POST /api/v1/slo/samples, GET /api/v1/environments/{slug}/slo (per-service budget and burn); no cockpit chart yet — added 1 Dec 2026 |
 | H-191 | Reset error budget (SRM) | MISSING | No SLO objects to reset |
-| H-192 | Automated deployment rollback on SLO (SRM) | MISSING | autoRollbackDecider.ts recommends only, unwired; no SLO-burn rollback |
+| H-192 | Automated deployment rollback on SLO (SRM) | PARTIAL | exhausted budget blocks prod deploys (error_budget_exhausted); 14.4x burn within 2h of a deploy returns rollbackRecommended + deployment.error_budget_burn; the rollback itself is still a person or pipeline action — added 1 Dec 2026 |
 | H-193 | Change Impact Analysis (SRM) | PARTIAL | Observed vs governed changes (lib/changes/observedChange.ts) + release signals; no change-to-health correlation timeline |
 | H-194 | SLO health dashboards (SRM) | MISSING | No SLO health views |
 | H-195 | AI SRE / Incidents (SRM) | HAS | DeploymentIncident/IncidentRecord models, lib/incidents/*, lib/releaseops/incidentTriageEngine.ts, PagerDuty/Opsgenie/incident.io/Rootly |

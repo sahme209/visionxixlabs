@@ -430,6 +430,7 @@ export const CLOSED_UNIONS: ReadonlyArray<ClosedUnionSpec> = [
       { value: "change:submit",     meaning: "Submit a config, flag, policy, database or access change so it passes the same gates as a deployment." },
       { value: "change:observe",    meaning: "Deliver cloud and cluster audit-log records so V19 can flag production changes that bypassed it." },
       { value: "deploy:request",    meaning: "Start a governed deployment from CI or a script, as the key's owner. Every gate applies; no emergency bypass." },
+      { value: "slo:report",        meaning: "Report hourly good and total request counts per service, so error budgets gate production deploys and flag a bad deploy fast." },
       { value: "release_gate:*",    meaning: "Same — gates aren't user-controllable." },
       { value: "webhook:read",      meaning: "List endpoints + deliveries." },
       { value: "webhook:write",     meaning: "Create / update endpoints." },

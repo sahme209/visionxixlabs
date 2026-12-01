@@ -96,6 +96,30 @@ window and freeze) with `POST /api/v1/deployments/{id}/retry`.
 SDKs: `createDeployment()` / `create_deployment()` / `CreateDeployment(ctx)` and
 `getDeployment()` / `get_deployment()` / `GetDeployment(ctx)`.
 
+## Error budgets: `/api/v1/slo/samples`
+
+Tag an environment `slo:<percent>` (for example `slo:99.9`), optionally
+`slo-window:<days>` (1–90, default 30) and `slo-gate:off` to report without
+blocking. Your monitoring posts hourly request counts with an `slo:report` key:
+
+```json
+POST /api/v1/slo/samples
+{ "environment": "production",
+  "samples": [{ "service": "checkout", "hourStart": "2026-12-01T09:00:00Z", "good": 99812, "total": 100000 }] }
+```
+
+Up to 720 samples per call; re-sending an hour replaces it. While any service has
+spent its whole budget for the window, production deployments are refused with
+`error_budget_exhausted` (an audited two-person emergency bypass still works).
+When a service burns budget at least 14.4 times faster than allowed within two
+hours of a successful deployment, the response carries `rollbackRecommended` and
+V19 sends `deployment.error_budget_burn` once for that deployment.
+`GET /api/v1/environments/{slug}/slo` returns each service's availability,
+remaining budget, burn rates and whether deploys are blocked.
+
+SDKs: `reportSloSamples()` / `report_slo_samples()` / `ReportSloSamples(ctx)` and
+`getErrorBudget()` / `get_error_budget()` / `GetErrorBudget(ctx)`.
+
 ## Configuration as code (read)
 
 `GET /api/v1/config` returns the workspace's configuration in one document:
@@ -426,6 +450,8 @@ Every subcommand supports `--json` for piping into `jq`.
 | `GET /api/v1/deployments/{id}`    | `deploy:request`      | `getDeployment()` / `get_deployment()` / `GetDeployment(ctx)` |
 | `POST /api/v1/deployments/{id}/cancel` | `deploy:request` | `cancelDeployment()` / `cancel_deployment()` / `CancelDeployment(ctx)` |
 | `POST /api/v1/deployments/{id}/retry`  | `deploy:request` | `retryDeployment()` / `retry_deployment()` / `RetryDeployment(ctx)`; failed jobs only, same commit, within 24h, re-checks the change window |
+| `POST /api/v1/slo/samples`       | `slo:report`          | `reportSloSamples()` / `report_slo_samples()` / `ReportSloSamples(ctx)`; ≤ 720 hourly samples |
+| `GET /api/v1/environments/{slug}/slo` | `slo:report`      | `getErrorBudget()` / `get_error_budget()` / `GetErrorBudget(ctx)` |
 | `POST /api/v1/changes`            | `change:submit`       | `submitChange()` / `submit_change()` / `SubmitChange(ctx)`; `GET` lists recent changes |
 | `POST /api/v1/changes/{id}/outcome` | `change:submit`     | `recordChangeOutcome()` / `record_change_outcome()` / `RecordChangeOutcome(ctx)` |
 | `POST /api/v1/changes/observed`   | `change:observe`      | `reportObservedChanges()` / `report_observed_changes()` / `ReportObservedChanges(ctx)`; `GET ?unexplained=true` lists them |
@@ -524,12 +550,17 @@ agent_gateway.outcome_recorded     audit.integrity_failed
 workspace.access_requested         deployment.blocked          webhook.ping
 deployment.freeze_started          deployment.freeze_ended     deployment.rolled_back
 change.blocked                     change.halted               change.bypass_detected
-deployment.cancelled               deployment.retried
+deployment.cancelled               deployment.retried          deployment.error_budget_burn
 ```
 
 `deployment.cancelled` and `deployment.retried` fire when someone cancels a
 running deployment or re-runs a failed one's failed jobs: `{ deploymentExecutionId,
 environmentId, repositoryFullName, commitSha }`.
+
+`deployment.error_budget_burn` fires once per deployment when a service starts
+spending its error budget at least 14.4x too fast within two hours of it:
+`{ deploymentExecutionId, environmentId, environment, repositoryFullName,
+commitSha, services }`. Roll it back.
 
 `change.blocked` fires when a change submitted to `/api/v1/changes` is refused at
 a gate: `{ changeId, environmentId, target, reason }`. `change.halted` fires when

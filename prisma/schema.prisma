@@ -6426,3 +6426,19 @@ model ObservedChange {
   @@unique([organizationId, provider, eventId])
   @@index([organizationId, explained, occurredAt])
 }
+
+/// Hourly request counts a customer's monitoring reports per service, for error-budget gates.
+model SloSample {
+  id             String   @id @default(cuid())
+  organizationId String
+  environmentId  String
+  service        String
+  hourStart      DateTime
+  good           Int
+  total          Int
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  @@unique([organizationId, environmentId, service, hourStart])
+  @@index([organizationId, environmentId, hourStart])
+}

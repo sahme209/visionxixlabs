@@ -132,6 +132,16 @@ public struct VisionXIXLabs {
         return try await post("/api/v1/deployments/\(id)/retry", body: [:])
     }
 
+    /// POST /api/v1/slo/samples — hourly request counts per service (up to 720). `hourStart` is ISO 8601 on the hour. Scope: `slo:report`.
+    public func reportSloSamples(environment: String, samples: [(service: String, hourStart: String, good: Int, total: Int)]) async throws -> SloReportResponse {
+        return try await post("/api/v1/slo/samples", body: ["environment": environment, "samples": samples.map { ["service": $0.service, "hourStart": $0.hourStart, "good": $0.good, "total": $0.total] }])
+    }
+
+    /// GET /api/v1/environments/{slug}/slo — the error budget, and whether production deploys are blocked. Scope: `slo:report`.
+    public func getErrorBudget(environment: String) async throws -> ErrorBudgetResponse {
+        try await get("/api/v1/environments/\(environment.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? environment)/slo")
+    }
+
     /// GET /api/v1/deployments/{id} — current status; terminal when `status` is "completed". Scope: `deploy:request`.
     public func getDeployment(id: String) async throws -> DeploymentStatusResponse {
         return try await get("/api/v1/deployments/\(id)")
@@ -475,6 +485,20 @@ public struct DeploymentControlResponse: Decodable {
         public let action: String
         public let status: String
     }
+    public let ok: Bool
+    public let data: Data
+}
+
+public struct SloReportResponse: Decodable {
+    public struct Rollback: Decodable { public let deploymentExecutionId: String; public let services: [String] }
+    public struct Data: Decodable { public let recorded: Int; public let rollbackRecommended: Rollback? }
+    public let ok: Bool
+    public let data: Data
+}
+
+public struct ErrorBudgetResponse: Decodable {
+    public struct Service: Decodable { public let service: String; public let availability: Double; public let remainingBudget: Double; public let lastHourBurnRate: Double?; public let verdict: String }
+    public struct Data: Decodable { public let environment: String; public let target: Double; public let windowDays: Int; public let gate: Bool; public let verdict: String; public let deploysBlocked: Bool; public let exhausted: [String]; public let fastBurning: [String]; public let services: [Service] }
     public let ok: Bool
     public let data: Data
 }
