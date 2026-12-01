@@ -165,8 +165,8 @@ export default async function StatusPage() {
                 <span key={b.date} title={`${b.date}: ${DAY_LABEL[b.state]} · ${b.checkedHours}/24 hours checked${b.incidentCount ? ` · ${b.incidentCount} incident${b.incidentCount === 1 ? "" : "s"}` : ""}`} className={`flex-1 rounded-sm ${DAY_TONE[b.state]}`} />
               ))}
             </div>
-            <div className="mt-2 flex justify-between text-[11px] text-zinc-500"><span>90 days ago</span><span>Today</span></div>
-            <p className="mt-3 text-xs text-zinc-500">The status is checked every hour from inside the service. A grey day had no checks recorded.</p>
+            <div className="mt-2 flex justify-between text-[11px] text-zinc-400"><span>90 days ago</span><span>Today</span></div>
+            <p className="mt-3 text-xs text-zinc-400">The status is checked every hour from inside the service. A grey day had no checks recorded.</p>
           </>}
         </section>
 
