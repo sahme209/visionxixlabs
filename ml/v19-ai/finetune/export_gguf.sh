@@ -9,7 +9,7 @@ import sys
 from peft import AutoPeftModelForCausalLM
 from transformers import AutoTokenizer
 base, adapter, out = sys.argv[1:]
-model = AutoPeftModelForCausalLM.from_pretrained(adapter, torch_dtype="auto").merge_and_unload()
+model = AutoPeftModelForCausalLM.from_pretrained(adapter, dtype="auto").merge_and_unload()
 model.save_pretrained(out, safe_serialization=True)
 AutoTokenizer.from_pretrained(base).save_pretrained(out)
 PY

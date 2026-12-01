@@ -25,10 +25,11 @@ def load(path: str) -> Dataset:
     rows = []
     with open(path, encoding="utf-8") as fh:
         for line in fh:
-            ex = json.loads(line)
-            msgs = ex["messages"]
-            # Prompt/completion format: loss on the final assistant answer only. Works with any
-            # chat template (assistant_only_loss needs {% generation %} tags many templates lack).
+            msgs = json.loads(line)["messages"]
+            # Conversational prompt/completion: TRL computes loss on the
+            # completion only, without needing {% generation %} tags in the
+            # base model's chat template.
+            assert msgs[-1]["role"] == "assistant", "last turn must be the answer"
             rows.append({"prompt": msgs[:-1], "completion": msgs[-1:]})
     return Dataset.from_list(rows)
 
@@ -47,7 +48,7 @@ def main() -> None:
     a = p.parse_args()
 
     bf16 = torch.cuda.is_available() and torch.cuda.is_bf16_supported()
-    model_kwargs = {"torch_dtype": torch.bfloat16 if bf16 else torch.float16}
+    model_kwargs = {"dtype": torch.bfloat16 if bf16 else torch.float16}
     if a.qlora:
         from transformers import BitsAndBytesConfig
         model_kwargs["quantization_config"] = BitsAndBytesConfig(
@@ -63,13 +64,12 @@ def main() -> None:
         per_device_train_batch_size=a.batch,
         gradient_accumulation_steps=2,
         lr_scheduler_type="cosine",
-        warmup_ratio=0.03,
+        warmup_steps=20,
         bf16=bf16,
         fp16=not bf16,
         gradient_checkpointing=True,
         model_init_kwargs=model_kwargs,
         max_length=a.max_len,
-        completion_only_loss=True,
         eval_strategy="steps",
         eval_steps=200,
         save_steps=200,
