@@ -146,6 +146,14 @@
       "schedule": "*/5 * * * *"
     },
     {
+      "path": "/api/agents/run",
+      "schedule": "*/5 * * * *"
+    },
+    {
+      "path": "/api/cron/customer-notices",
+      "schedule": "0 15 * * *"
+    },
+    {
       "path": "/api/cron/certificate-check",
       "schedule": "20 6 * * *"
     }

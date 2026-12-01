@@ -1,0 +1,82 @@
+/**
+ * Incident autopilot for the public status page. Pure; no I/O.
+ *
+ * Runs after each hourly status sample. It opens, updates and resolves incidents on its own,
+ * so customers see an honest status page without anyone typing one:
+ *   - Open: a component that counts toward overall status is degraded or down in the current
+ *     sample AND the previous one (two readings, so one blip does not page the world).
+ *   - Update: an open automatic incident whose component got worse, or that recovered once
+ *     (moves to "monitoring").
+ *   - Resolve: every component of an automatic incident is operational in two readings.
+ * "unknown" readings never open or close anything: we only say what we measured.
+ * Incidents a person published are never touched, and no automatic incident is opened for a
+ * component a person's open incident already covers.
+ */
+import type { StatusComponent, StatusVerdict } from "./publicStatusBuilder";
+
+export const INCIDENT_AUTOPILOT_ACTOR = "v19-ops-autopilot";
+
+export interface OpenIncident {
+  id: string;
+  title: string;
+  impact: string;
+  status: string;
+  components: string[];
+  createdByUserId: string;
+}
+
+export type IncidentAction =
+  | { kind: "open"; componentId: string; title: string; impact: "minor" | "major"; body: string }
+  | { kind: "update"; incidentId: string; status: "investigating" | "monitoring"; impact?: "minor" | "major"; body: string }
+  | { kind: "resolve"; incidentId: string; body: string };
+
+const BAD: ReadonlySet<StatusVerdict> = new Set(["degraded", "down"]);
+const impactFor = (v: StatusVerdict): "minor" | "major" => (v === "down" ? "major" : "minor");
+
+export function planIncidentActions(input: {
+  current: readonly StatusComponent[];
+  /** Verdicts from the previous sample, by component id. */
+  previous: ReadonlyMap<string, StatusVerdict>;
+  open: readonly OpenIncident[];
+}): IncidentAction[] {
+  const actions: IncidentAction[] = [];
+  const counted = input.current.filter((c) => !c.informational);
+  const byId = new Map(counted.map((c) => [c.id, c]));
+  const auto = input.open.filter((i) => i.createdByUserId === INCIDENT_AUTOPILOT_ACTOR);
+  const covered = new Set(input.open.flatMap((i) => i.components));
+
+  for (const incident of auto) {
+    const comps = incident.components.map((id) => byId.get(id)).filter((c): c is StatusComponent => Boolean(c));
+    if (comps.length === 0) continue;
+    if (comps.some((c) => c.verdict === "unknown")) continue;
+    const worst = comps.some((c) => c.verdict === "down") ? "down" : comps.some((c) => c.verdict === "degraded") ? "degraded" : "operational";
+    const labels = comps.map((c) => c.label).join(", ");
+    if (worst === "operational") {
+      const steady = comps.every((c) => input.previous.get(c.id) === "operational");
+      if (steady) actions.push({ kind: "resolve", incidentId: incident.id, body: `${labels} has been working normally in two checks in a row. This incident is resolved.` });
+      else if (incident.status !== "monitoring") actions.push({ kind: "update", incidentId: incident.id, status: "monitoring", body: `${labels} is working normally again. We're watching it to confirm it stays that way.` });
+      continue;
+    }
+    const impact = impactFor(worst);
+    if (impact === "major" && incident.impact === "minor") {
+      actions.push({ kind: "update", incidentId: incident.id, status: "investigating", impact, body: `${labels} is now unavailable. Latest check: ${comps.map((c) => c.detail).join(" ")}`.slice(0, 4000) });
+    } else if (incident.status === "monitoring") {
+      actions.push({ kind: "update", incidentId: incident.id, status: "investigating", body: `${labels} is having problems again. Latest check: ${comps.map((c) => c.detail).join(" ")}`.slice(0, 4000) });
+    }
+  }
+
+  for (const c of counted) {
+    if (!BAD.has(c.verdict) || covered.has(c.id)) continue;
+    const prev = input.previous.get(c.id);
+    if (!prev || !BAD.has(prev)) continue;
+    const impact = impactFor(c.verdict);
+    actions.push({
+      kind: "open",
+      componentId: c.id,
+      impact,
+      title: `${c.label} ${c.verdict === "down" ? "unavailable" : "degraded"}`.slice(0, 140),
+      body: `Our automatic checks found ${c.label} ${c.verdict === "down" ? "unavailable" : "not working normally"} in two checks in a row. ${c.detail} We'll post updates here as it changes.`.slice(0, 4000),
+    });
+  }
+  return actions;
+}

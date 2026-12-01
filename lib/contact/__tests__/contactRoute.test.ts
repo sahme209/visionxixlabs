@@ -14,6 +14,8 @@ vi.mock("@/lib/db", () => ({
   },
 }));
 vi.mock("@/lib/rateLimit", () => ({ checkRateLimit: mocks.rateLimit }));
+vi.mock("@/lib/supportAgent/jobs.server", () => ({ processContactJobs: vi.fn() }));
+vi.mock("next/server", async (orig) => ({ ...(await orig<typeof import("next/server")>()), after: vi.fn() }));
 vi.mock("@/lib/security/secretRedaction", () => ({ redactSecrets: (value: string) => value.replace("secret", "[REDACTED]") }));
 
 function request(body: object) {
@@ -72,13 +74,11 @@ describe("contact route", () => {
     expect(notify).not.toHaveBeenCalled();
   });
 
-  it("does not claim email delivery when the provider rejects the request", async () => {
-    vi.stubEnv("RESEND_API_KEY", "test-key");
-    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response("rejected", { status: 422 })));
+  it("queues the V19 Support reply when email is configured", async () => {
+    vi.stubEnv("RESEND_API_KEY", "re_test");
     const { POST } = await import("../../../app/api/contact/route");
     const response = await POST(request({ name: "Operator", email: "operator@example.test", message: "Installer help" }));
-    expect((await response.json()).delivery).toBe("failed");
-    expect(fetch).toHaveBeenCalledTimes(2);
+    expect((await response.json()).delivery).toBe("queued");
   });
 
   it("neutralizes honeypot submissions without writing a lead", async () => {

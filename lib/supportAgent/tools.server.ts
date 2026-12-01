@@ -1,0 +1,134 @@
+/**
+ * V19 Support tools — the real implementations behind `SupportDeps`.
+ * Every write is narrow, logged with logAudit, and safe if the sender's address was forged:
+ * links go only to the address stored on the V19 account.
+ */
+import "server-only";
+import { Resend } from "resend";
+import { prisma } from "@/lib/db";
+import { logAudit } from "@/lib/security/auditLog";
+import { issueEmailVerificationToken, sendEmailVerification } from "@/lib/auth/emailVerification";
+import { buildPublicStatus } from "@/lib/status/publicStatusBuilder";
+import { answerQuestion, buildIndex, type AnswerIndex } from "@/lib/support/answerKernel";
+import { knowledgeEntries } from "@/lib/support/knowledgeBase";
+import { listAdminEmails } from "@/lib/auth/platformAdmin";
+import type { SupportAccount, SupportDeps, RefundCandidate } from "./agent";
+import { ESCALATION_LABEL } from "./policy";
+import { plainTextHtml } from "./email";
+import { issuePasswordResetToken, issueRefundConfirmToken, supportTokenSecret } from "./tokens";
+import { SITE, formatUsd } from "./replies";
+import { polishWithV19Ai } from "./polish.server";
+
+const FROM = () => {
+  const f = process.env.SUPPORT_FROM_EMAIL || process.env.RESEND_FROM_EMAIL || "support@visionxixlabs.com";
+  return f.includes("<") ? f : `V19 Support <${f}>`;
+};
+
+export async function sendSupportEmail(input: { to: string; subject: string; text: string; inReplyTo?: string | null }): Promise<boolean> {
+  const key = process.env.RESEND_API_KEY;
+  if (!key?.startsWith("re_")) return false;
+  try {
+    const headers: Record<string, string> = { "X-V19-Support": "ai-assistant" };
+    if (input.inReplyTo) { headers["In-Reply-To"] = input.inReplyTo; headers.References = input.inReplyTo; }
+    const result = await new Resend(key).emails.send({ from: FROM(), to: input.to, replyTo: process.env.SUPPORT_REPLY_TO || "support@visionxixlabs.com", subject: input.subject.slice(0, 200), text: input.text, html: plainTextHtml(input.text), headers });
+    return !result.error;
+  } catch {
+    return false;
+  }
+}
+
+let docsIndex: AnswerIndex | null = null;
+
+export function liveSupportDeps(): SupportDeps {
+  return {
+    now: () => new Date(),
+    async findAccount(email) {
+      const user = await prisma.user.findUnique({ where: { email: email.trim().toLowerCase() }, select: { id: true, email: true, name: true, passwordHash: true, emailVerifiedAt: true } });
+      if (!user) return null;
+      const memberships = await prisma.orgMembership.findMany({ where: { userId: user.id, acceptedAt: { not: null } }, select: { organizationId: true, role: true }, take: 50 });
+      return { userId: user.id, email: user.email, name: user.name, hasPassword: Boolean(user.passwordHash), emailVerified: Boolean(user.emailVerifiedAt), memberships: memberships.map((m) => ({ organizationId: m.organizationId, role: String(m.role) })) };
+    },
+    async sendPasswordReset(account) {
+      const secret = supportTokenSecret();
+      const user = await prisma.user.findUnique({ where: { id: account.userId }, select: { id: true, email: true, passwordHash: true } });
+      if (!secret || !user?.passwordHash) return false;
+      const ok = await sendPasswordResetEmail(user.email, issuePasswordResetToken(secret, { id: user.id, passwordHash: user.passwordHash }));
+      await logAudit({ action: "support_password_reset_sent", actor: "system", metadata: { userId: user.id, delivered: ok } });
+      return ok;
+    },
+    async resendVerification(account) {
+      const v = issueEmailVerificationToken();
+      await prisma.$transaction([
+        prisma.emailVerificationToken.deleteMany({ where: { userId: account.userId, usedAt: null } }),
+        prisma.emailVerificationToken.create({ data: { userId: account.userId, tokenHash: v.tokenHash, expiresAt: v.expiresAt } }),
+      ]);
+      const ok = await sendEmailVerification({ to: account.email, token: v.token });
+      await logAudit({ action: "support_verification_resent", actor: "system", metadata: { userId: account.userId, delivered: ok } });
+      return ok;
+    },
+    refundCandidate: (account) => findRefundCandidate(account),
+    async issueRefundConfirmation({ account, organizationId, purchaseId, amountCents, leadId, channel }) {
+      const secret = supportTokenSecret();
+      if (!secret) return null;
+      const token = issueRefundConfirmToken(secret, { leadId, purchaseId, organizationId, userId: account.userId, amountCents });
+      if (channel !== "chat") {
+        const url = `${SITE}/support/confirm-refund?token=${encodeURIComponent(token)}`;
+        const sent = await sendSupportEmail({ to: account.email, subject: "Confirm your V19 refund", text: `Hi,\n\nSomeone asked V19 Support for a refund of ${formatUsd(amountCents)} for unused AI credit on your workspace. If that was you, confirm it here (the link works for 24 hours):\n\n${url}\n\nIf it wasn't you, ignore this email; nothing will change.\n\nWarmly,\nV19 Support\nV19 Support is an AI assistant at Vision XIX Labs.` });
+        if (!sent) return null;
+      }
+      await logAudit({ leadId, action: "support_refund_offered", actor: "system", metadata: { purchaseId, organizationId, amountCents, channel } });
+      return { token };
+    },
+    async statusProblems() {
+      try {
+        const report = await buildPublicStatus();
+        const problems = report.components.filter((c) => !c.informational && (c.verdict === "down" || c.verdict === "degraded")).map((c) => `${c.label} is ${c.verdict === "down" ? "down" : "degraded"}`);
+        return { overall: report.overall, problems };
+      } catch { return null; }
+    },
+    docsAnswer(question) {
+      docsIndex ??= buildIndex(knowledgeEntries());
+      const a = answerQuestion(docsIndex, question);
+      return { answered: a.status === "answered", answer: a.answer, sources: a.sources.map((s) => ({ title: s.title, href: s.href })) };
+    },
+    async recordBug({ leadId, text }) {
+      await logAudit({ leadId, action: "support_bug_reported", actor: "system", metadata: { excerpt: text.slice(0, 500) } });
+    },
+    async notifyFounder({ reason, leadId, customerEmail, channel, subject, text, detail }) {
+      await logAudit({ leadId, action: "support_escalated", actor: "system", metadata: { reason, channel, detail: detail ?? null } });
+      const to = process.env.SUPPORT_ESCALATION_EMAIL?.trim() ? [process.env.SUPPORT_ESCALATION_EMAIL.trim()] : listAdminEmails();
+      if (to.length === 0) return;
+      await sendSupportEmail({
+        to: to[0],
+        subject: `[V19 Support → you] ${ESCALATION_LABEL[reason]}: ${subject || "(no subject)"}`.slice(0, 200),
+        text: `V19 Support passed this to you because it is outside what it may decide on its own.\n\nReason: ${ESCALATION_LABEL[reason]}${detail ? `\nDetail: ${detail}` : ""}\nCustomer: ${customerEmail}\nChannel: ${channel}\nReference: ${leadId}\nOpen: ${SITE}/founder/operations#contact-requests\n\n--- Customer message ---\n${text.slice(0, 6_000)}`,
+      });
+    },
+    polish: process.env.V19_SUPPORT_AI_URL ? polishWithV19Ai : undefined,
+  };
+}
+
+async function findRefundCandidate(account: SupportAccount): Promise<RefundCandidate | null> {
+  const orgIds = account.memberships.filter((m) => m.role === "owner" || m.role === "admin").map((m) => m.organizationId);
+  if (orgIds.length === 0) return null;
+  const purchase = await prisma.addOnPurchase.findFirst({
+    where: { organizationId: { in: orgIds }, parentPurchaseId: null, status: { in: ["paid", "partially_refunded", "refunded"] }, createdAt: { gte: new Date(Date.now() - 120 * 86_400_000) } },
+    orderBy: { createdAt: "desc" },
+    select: { id: true, organizationId: true, sku: true, status: true, pricePaidCents: true, refundedAmountCents: true, createdAt: true, stripePaymentIntentId: true, parentPurchaseId: true, appliedAt: true },
+  });
+  if (!purchase) return null;
+  const since = purchase.appliedAt ?? purchase.createdAt;
+  const used = await prisma.aIUsageReservation.count({ where: { organizationId: purchase.organizationId, createdAt: { gte: since } } });
+  return {
+    organizationId: purchase.organizationId,
+    facts: {
+      purchase: { id: purchase.id, sku: purchase.sku, status: purchase.status, pricePaidCents: purchase.pricePaidCents, refundedAmountCents: purchase.refundedAmountCents, createdAt: purchase.createdAt, stripePaymentIntentId: purchase.stripePaymentIntentId, parentPurchaseId: purchase.parentPurchaseId },
+      usedSincePurchase: used > 0,
+    },
+  };
+}
+
+export async function sendPasswordResetEmail(to: string, token: string): Promise<boolean> {
+  const url = `${SITE}/auth/reset-password?token=${encodeURIComponent(token)}`;
+  return sendSupportEmail({ to, subject: "Reset your V19 password", text: `Hi,\n\nUse this link to choose a new V19 password. It works once and expires in 1 hour:\n\n${url}\n\nIf you didn't ask for this, you can ignore this email; your password stays the same.\n\nV19 Support (an AI assistant at Vision XIX Labs)` });
+}

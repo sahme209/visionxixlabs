@@ -37,7 +37,8 @@ export type DemoScenarioId =
   | "internal_growth_automation"
   | "agent_governance_gateway"
   | "universal_change_safety"
-  | "trust_tools";
+  | "trust_tools"
+  | "v19_support";
 
 /** Audience visibility — controls which surfaces can show each scenario. */
 export type DemoAudience = "public" | "client" | "internal_only";
@@ -220,6 +221,24 @@ export const DEMO_SCENARIOS: Readonly<Record<DemoScenarioId, DemoScenario>> = {
       { id: "1c", title: "Ask V19 to seal or verify", description: "In Ask V19, type \"seal the audit log\" or \"verify the audit log\" and confirm the exact action.", route: "/control/trust-tools", approval: "self_approve", expectedResult: "The action runs only after confirmation, the server re-checks the role, and the run appears in the audit log." },
       { id: "2", title: "Replay a draft rule", description: "Pick \"Block every high-risk action\" and replay it over 30 days.", route: "/control/trust-tools", approval: "none", expectedResult: "Counts of actions newly blocked or auto-approved, with each changed action listed. Nothing is enabled." },
       { id: "3", title: "Preview a change", description: "Paste a PR's changed files.", route: "/control/trust-tools", approval: "none", expectedResult: "Areas touched, blast radius, rollback outlook and reviewer checks, labelled path-based." },
+    ],
+  },
+  v19_support: {
+    id: "v19_support",
+    title: "V19 Support answers and resolves",
+    pitch: "An AI support assistant answers email, chat and the contact form, and fixes common account and billing problems on its own.",
+    description: "V19 Support is an AI assistant and says so in every reply. It acts only through account tools with guardrails: links go to the address on the account, refunds follow the published policy and need the owner's confirmation, and legal, privacy, security and out-of-policy money questions go to a person. It never promises response times or an SLA.",
+    estimatedMinutes: 4,
+    audience: "public",
+    lastReviewed: "2026-12-01",
+    sourceFeatureVersion: "V19 Support agent: email inbound, chat, contact form, password reset, in-policy refunds",
+    steps: [
+      { id: "1", title: "Ask a how-to question in chat", description: "Open the chat bubble, choose Talk to V19 Support and ask how to pair the desktop app.", route: "/", approval: "none", expectedResult: "An answer from the V19 documentation with links, signed as an AI assistant." },
+      { id: "2", title: "Reset a forgotten password", description: "Email support@ or use Forgot password? on the sign-in page.", route: "/auth/signin", approval: "none", expectedResult: "A single-use reset link (valid one hour) goes only to the address stored on the account. The reply never reveals whether an account exists." },
+      { id: "3", title: "Refund an unused credit pack", description: "As a workspace owner, ask for a refund of a credit pack bought within 30 days and not used.", route: "/support/confirm-refund", approval: "self_approve", expectedResult: "V19 Support offers the exact amount; the owner confirms with one button or the emailed link. Stripe refunds the card and the credit is removed. Used, older or larger purchases go to a person with a recommendation." },
+      { id: "4", title: "Escalate what a person must decide", description: "Send a legal notice, a complete DMCA notice, a privacy request or a security report.", approval: "none", expectedResult: "The customer is told a person will review it, and the founder console shows the conversation with the reason it was passed on." },
+      { id: "4b", title: "Let operations run themselves", description: "Watch a status component fail two hourly checks, then recover; watch a trial approach its end.", route: "/status", approval: "none", expectedResult: "An incident opens, moves to monitoring and resolves on /status with no one typing it, and workspace owners get one trial-ending email. Every action is in the audit log." },
+      { id: "5", title: "Review conversations in the founder console", description: "Open Contact requests in the founder console.", route: "/founder", approval: "none", expectedResult: "Each conversation shows its channel, what V19 Support did, and an escalation badge when a person is needed. Every turn is in the audit log." },
     ],
   },
   security_finding: {
