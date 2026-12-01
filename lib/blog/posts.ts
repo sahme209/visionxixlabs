@@ -58,6 +58,32 @@ export const BLOG_ARCHIVE_NOTE =
 
 export const BLOG_POSTS: BlogPost[] = [
   {
+    slug: "the-server-that-was-missed-and-the-migration-that-moved-everyone",
+    title: "The server that was missed, and the migration that moved everyone",
+    excerpt: "Knight Capital lost $460 million in 45 minutes after new code reached seven of eight servers. TSB moved all of its customers to a new platform at once. What each release lacked, and what to check in your own.",
+    publishedAt: "2026-12-01",
+    category: "Industry Insights",
+    author: TEAM.samir,
+    readMinutes: 5,
+    body: [
+      "Not every expensive change skips the pipeline. Some go through a release process that has no check for the thing that went wrong. Here are two well-documented cases, both from finance, both described in a regulator's own findings.",
+      "## Knight Capital, August 2012: new code on seven of eight servers",
+      "Knight Capital deployed new code to the servers that routed its stock orders. According to the SEC, a technician did not copy the new code to one of the eight servers, and nobody else reviewed the deployment. The new code reused a flag that, on the missed server, switched on old code that should no longer have run. Over 45 minutes it sent millions of orders, and Knight lost more than $460 million. The SEC found that Knight had no written procedure requiring a second person to review a deployment.",
+      "**What it needed:** a check that every target actually runs the version that was released, before the change is switched on, and a second person on the release. A deploy that reports success on seven of eight servers has not succeeded.",
+      "## TSB, April 2018: one migration for every customer",
+      "TSB moved its customers to a new banking platform in a single migration. Many customers could not use their accounts properly for weeks. The UK regulators fined TSB £48.65 million, and TSB paid £32.7 million in redress to customers. The regulators' findings centre on how the change was governed and how the risk of the new platform was managed.",
+      "**What it needed:** a staged migration with a real way back. Move a small group first, check that they can bank normally, then widen. Keep the old path ready until the new one has proved itself on real customers.",
+      "## What to check in your own releases",
+      "Does a release confirm what version every target is running, or only that the deploy command finished? Does any production change need a second person, and is that recorded? Do big changes, including data migrations, reach a small group first? Is there a tested way back, and who decides to use it?",
+      "V19 can block a production deploy until checks you choose report back (for example a health check or the build digest), can require two approvals, sends every governed change to a small first group (in production, 10% or less by default) and halts and rolls back when the health check fails. It does this for the changes that go through it. Changes made elsewhere show up only when their audit logs reach V19.",
+    ],
+    sources: [
+      { label: "SEC press release 2013-222 (Knight Capital)", href: "https://www.sec.gov/news/press-release/2013-222" },
+      { label: "FCA, TSB fined £48.65m", href: "https://www.fca.org.uk/news/press-releases/tsb-fined-48m-operational-resilience-failings" },
+    ],
+    next: { label: "Estimate what change outages cost your company", href: "/change-safety#estimate" },
+  },
+  {
     slug: "three-outages-that-skipped-the-pipeline",
     title: "Three outages that skipped the pipeline",
     excerpt: "CrowdStrike, Google Cloud and Cloudflare each had careful code release processes. The changes that took them down were content, policy data and a database permission. Here is what each change needed and did not get.",
