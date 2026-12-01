@@ -1,0 +1,196 @@
+name: Enterprise packaging
+
+# Installs the published V19 release the way an IT team's MDM would, on clean GitHub runners:
+# silent MSI install and removal with Group Policy values (Intune / Configuration Manager),
+# and the signed disk image wrapped as a .pkg with managed preferences (Jamf / Kandji / Intune).
+# Also validates the ADMX templates, the sample configuration profile and the winget manifests.
+# Reads only the public release; no secrets.
+on:
+  pull_request:
+    paths:
+      - "public/enterprise/**"
+      - "scripts/winget-manifest.mjs"
+      - ".github/workflows/enterprise-packaging.yml"
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Desktop release to test, e.g. 0.1.30. Empty = latest."
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+
+concurrency:
+  group: enterprise-packaging-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  resolve:
+    name: Resolve release
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+    steps:
+      - id: v
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REQUESTED: ${{ inputs.version }}
+        run: |
+          if [ -n "$REQUESTED" ]; then v="$REQUESTED"; else
+            v=$(gh api repos/sahme209/axiom-releases/releases/latest --jq .tag_name | sed 's/^desktop-v//')
+          fi
+          echo "$v" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$' || { echo "bad version: $v"; exit 1; }
+          echo "version=$v" >> "$GITHUB_OUTPUT"
+
+  windows:
+    name: Windows silent MSI, Group Policy and winget manifest
+    needs: resolve
+    runs-on: windows-2022
+    timeout-minutes: 20
+    env:
+      VERSION: ${{ needs.resolve.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "24"
+      - name: Download and check the MSI against the release checksum
+        shell: pwsh
+        run: |
+          $base = "https://github.com/sahme209/axiom-releases/releases/download/desktop-v$env:VERSION"
+          $msi = "V19_${env:VERSION}_x64_en-US.msi"
+          Invoke-WebRequest "$base/$msi" -OutFile $msi
+          $manifest = Invoke-RestMethod "$base/Axiom-Agent-desktop-v$env:VERSION-candidate-manifest.json"
+          $actual = (Get-FileHash $msi -Algorithm SHA256).Hash.ToLower()
+          $expected = ($manifest.assets | Where-Object { $_.fileName -eq $msi }).sha256
+          if (-not $expected) { throw "$msi is not listed in the release manifest" }
+          if ($expected -ne $actual) { throw "MSI hash $actual does not match the release manifest ($expected)" }
+          "MSI_HASH=$actual" | Out-File -Append $env:GITHUB_ENV
+          "MSI=$msi" | Out-File -Append $env:GITHUB_ENV
+      - name: Validate ADMX and ADML
+        shell: pwsh
+        run: |
+          [xml]$admx = Get-Content public/enterprise/admx/V19.admx -Raw
+          [xml]$adml = Get-Content public/enterprise/admx/en-US/V19.adml -Raw
+          $ids = $adml.policyDefinitionResources.resources.stringTable.string.id + $adml.policyDefinitionResources.resources.presentationTable.presentation.id
+          $refs = [regex]::Matches((Get-Content public/enterprise/admx/V19.admx -Raw), '\$\((?:string|presentation)\.([A-Za-z0-9_]+)\)') | ForEach-Object { $_.Groups[1].Value }
+          $missing = $refs | Where-Object { $ids -notcontains $_ } | Sort-Object -Unique
+          if ($missing) { throw "ADML is missing: $($missing -join ', ')" }
+          "ADMX policies: $($admx.policyDefinitions.policies.policy.name -join ', ')"
+      - name: Silent install, as Intune or Configuration Manager runs it
+        shell: pwsh
+        run: |
+          $p = Start-Process msiexec.exe -ArgumentList "/i `"$env:MSI`" /qn /norestart /l*v `"$env:RUNNER_TEMP\install.log`"" -Wait -PassThru
+          if ($p.ExitCode -ne 0 -and $p.ExitCode -ne 3010) { Get-Content "$env:RUNNER_TEMP\install.log" -Tail 60; throw "msiexec exit $($p.ExitCode)" }
+          $entry = Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*' | Where-Object { $_.DisplayName -eq 'V19' }
+          if (-not $entry) { throw "V19 not registered in Apps & features" }
+          if ($entry.DisplayVersion -notlike "$env:VERSION*") { throw "installed version $($entry.DisplayVersion), expected $env:VERSION" }
+          $dir = if ($entry.InstallLocation) { $entry.InstallLocation } else { Join-Path $env:ProgramFiles 'V19' }
+          $exe = Get-ChildItem $dir -Filter *.exe -ErrorAction SilentlyContinue | Where-Object { $_.Name -notmatch 'uninstall' } | Select-Object -First 1
+          if (-not $exe) { Get-ChildItem $env:ProgramFiles | Format-Table Name; throw "no application executable under $dir" }
+          "Installed $($entry.DisplayName) $($entry.DisplayVersion) at $($exe.FullName)"
+          "PRODUCT_CODE=$($entry.PSChildName)" | Out-File -Append $env:GITHUB_ENV
+      - name: Apply the Group Policy values the ADMX defines
+        shell: pwsh
+        run: |
+          $key = 'HKLM:\SOFTWARE\Policies\VisionXIXLabs\V19'
+          New-Item -Path $key -Force | Out-Null
+          New-ItemProperty -Path $key -Name ManagedBy -Value 'Example Corp IT' -PropertyType String -Force | Out-Null
+          New-ItemProperty -Path $key -Name AllowedWorkspaceIds -Value @('ws_example_1') -PropertyType MultiString -Force | Out-Null
+          New-ItemProperty -Path $key -Name UpdateNotices -Value 0 -PropertyType DWord -Force | Out-Null
+          New-ItemProperty -Path $key -Name CompanySignIn -Value 1 -PropertyType DWord -Force | Out-Null
+          Get-ItemProperty $key | Format-List ManagedBy, AllowedWorkspaceIds, UpdateNotices, CompanySignIn
+      - name: Policy script writes a valid policy file
+        shell: pwsh
+        run: |
+          & ./public/enterprise/v19-policy-windows.ps1 -ManagedBy 'Example Corp IT' -AllowedWorkspaceIds 'ws_example_1' -CompanySignIn $true
+          $file = Join-Path $env:ProgramData 'VisionXIXLabs\V19\policy.json'
+          $json = Get-Content $file -Raw | ConvertFrom-Json
+          if ($json.companySignIn -ne $true -or $json.managedBy -ne 'Example Corp IT') { throw "unexpected policy: $(Get-Content $file -Raw)" }
+          Remove-Item $file
+      - name: Silent removal leaves nothing registered
+        shell: pwsh
+        run: |
+          $p = Start-Process msiexec.exe -ArgumentList "/x $env:PRODUCT_CODE /qn /norestart" -Wait -PassThru
+          if ($p.ExitCode -ne 0 -and $p.ExitCode -ne 3010) { throw "uninstall exit $($p.ExitCode)" }
+          if (Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*' | Where-Object { $_.DisplayName -eq 'V19' }) { throw "V19 still registered after removal" }
+          Remove-Item 'HKLM:\SOFTWARE\Policies\VisionXIXLabs' -Recurse -Force
+      - name: Generate and validate winget manifests
+        shell: pwsh
+        run: |
+          node scripts/winget-manifest.mjs $env:VERSION $env:MSI_HASH winget-out
+          if (Get-Command winget -ErrorAction SilentlyContinue) {
+            winget validate --manifest winget-out
+            if ($LASTEXITCODE -ne 0) { throw "winget validate failed" }
+          } else {
+            "::notice::winget is not on this runner image; manifests were generated and YAML-parsed only"
+            python -c "import sys,glob,yaml;[yaml.safe_load(open(f)) for f in glob.glob('winget-out/*.yaml')];print('yaml ok')"
+          }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: winget-manifests-${{ env.VERSION }}
+          path: winget-out
+
+  macos:
+    name: macOS signed DMG, .pkg wrap and managed preferences
+    needs: resolve
+    runs-on: macos-14
+    timeout-minutes: 20
+    env:
+      VERSION: ${{ needs.resolve.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Download, verify signature and notarization
+        run: |
+          set -euo pipefail
+          dmg="V19_${VERSION}_aarch64.dmg"
+          curl -fsSL -o "$dmg" "https://github.com/sahme209/axiom-releases/releases/download/desktop-v${VERSION}/$dmg"
+          codesign --verify --verbose=2 "$dmg"
+          xcrun stapler validate "$dmg"
+          hdiutil attach "$dmg" -nobrowse -readonly -mountpoint /tmp/v19
+          codesign --verify --deep --strict --verbose=2 /tmp/v19/V19.app
+          spctl --assess --type execute --verbose /tmp/v19/V19.app
+          codesign -dv /tmp/v19/V19.app 2>&1 | grep -E 'Authority=Developer ID Application: Vision XIX Labs LLC|TeamIdentifier=FG5N98FE6W'
+      - name: Wrap as a .pkg and install it silently, as Jamf or Kandji would
+        run: |
+          set -euo pipefail
+          mkdir -p root/Applications
+          ditto /tmp/v19/V19.app root/Applications/V19.app
+          pkgbuild --root root --identifier com.visionxixlabs.axiom.pkg --version "$VERSION" --install-location / V19.pkg
+          sudo installer -pkg V19.pkg -target /
+          codesign --verify --deep --strict /Applications/V19.app
+          defaults read /Applications/V19.app/Contents/Info CFBundleShortVersionString | grep -qx "$VERSION"
+          hdiutil detach /tmp/v19
+      - name: Configuration profile is valid and becomes managed preferences
+        run: |
+          set -euo pipefail
+          plutil -lint public/enterprise/v19-settings.mobileconfig
+          # MDM writes the payload's settings to Managed Preferences; do the same from the sample profile.
+          python3 - <<'PY'
+          import plistlib
+          with open("public/enterprise/v19-settings.mobileconfig", "rb") as f:
+              profile = plistlib.load(f)
+          payload = next(p for p in profile["PayloadContent"] if p["PayloadType"] == "com.visionxixlabs.axiom")
+          settings = {k: v for k, v in payload.items() if not k.startswith("Payload")}
+          with open("managed.plist", "wb") as f:
+              plistlib.dump(settings, f, fmt=plistlib.FMT_BINARY)
+          print(sorted(settings))
+          PY
+          sudo mkdir -p "/Library/Managed Preferences"
+          sudo cp managed.plist "/Library/Managed Preferences/com.visionxixlabs.axiom.plist"
+          plutil -p "/Library/Managed Preferences/com.visionxixlabs.axiom.plist" | grep -q '"companySignIn" => 1'
+      - name: Policy script runs as a Jamf policy would
+        run: |
+          set -euo pipefail
+          # Jamf passes: target volume, computer, user, then parameters 4 to 8.
+          sudo bash public/enterprise/v19-policy-macos.sh / "$(hostname)" root "Example Corp IT" ws_example_1 false "" true
+          f="/Library/Application Support/VisionXIXLabs/V19/policy.json"
+          sudo python3 -c "import json,sys; d=json.load(open(sys.argv[1])); assert d['companySignIn'] is True, d" "$f"
+      - name: Remove
+        run: sudo rm -rf /Applications/V19.app "/Library/Managed Preferences/com.visionxixlabs.axiom.plist" "/Library/Application Support/VisionXIXLabs"

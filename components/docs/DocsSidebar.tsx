@@ -100,6 +100,7 @@ export const DOC_SECTIONS: DocSection[] = [
     items: [
       { href: "/docs/workspaces", label: "Workspaces", icon: BookOpenIcon },
       { href: "/docs/members", label: "Members and roles", icon: BookOpenIcon },
+      { href: "/docs/sso-setup", label: "Set up company sign-in", icon: LockClosedIcon },
       { href: "/docs/governance-approvals", label: "Governance approvals", icon: BookOpenIcon },
       { href: "/docs/usage-billing", label: "Usage and billing", icon: BookOpenIcon },
       { href: "/docs/settings", label: "Settings and sessions", icon: BookOpenIcon },

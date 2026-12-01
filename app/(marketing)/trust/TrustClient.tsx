@@ -6,6 +6,7 @@ import { PageHero } from "@/components/marketing/PageHero";
 import { TrustScreens } from "@/components/marketing/ProductBento";
 import { DataBoundaryDiagram } from "@/components/docs/DataBoundaryDiagram";
 import { SECURITY_QUESTIONNAIRE, QUESTIONNAIRE_LAST_REVIEWED } from "@/lib/trust/securityQuestionnaire";
+import { VENDOR_PROFILE, VENDOR_PROFILE_LAST_REVIEWED, vendorStatusText } from "@/lib/trust/vendorProfile";
 
 const CONTRACTS: ReadonlyArray<{ title: string; body: string; symbol: string }> = [
   {
@@ -41,8 +42,8 @@ const CONTRACTS: ReadonlyArray<{ title: string; body: string; symbol: string }> 
 ];
 
 const ENTERPRISE: ReadonlyArray<{ title: string; body: string; href: string }> = [
-  { title: "Company single sign-on", body: "OIDC and SAML per workspace, set up in the desktop app. Each email domain must be proven with a DNS record and a test sign-in must pass before activation. Other sign-in methods stay available, so SSO is not yet enforced as the only way in. Test it with your IdP before relying on it.", href: "/docs/members#sso" },
-  { title: "SCIM provisioning", body: "Users from Entra ID, Okta and other SCIM 2.0 directories (groups are not synced). Deprovisioning signs the person out of every desktop session and suspends access at once; provisioning never grants a role, so people still join through an invite.", href: "/docs/members#scim" },
+  { title: "Company single sign-on", body: "OIDC and SAML per workspace, set up in the desktop app. Each email domain must be proven with a DNS record and a test sign-in must pass before activation. An owner can then require company sign-in for those domains; owners keep their usual sign-in so a broken IdP can't lock the workspace out.", href: "/docs/sso-setup" },
+  { title: "SCIM provisioning", body: "Users and groups from Entra ID, Okta and other SCIM 2.0 directories. Deprovisioning signs the person out of every desktop session and suspends access at once. Provisioning never grants a role by itself: people join through an invite, and a group gives a role only after an owner maps it.", href: "/docs/members#scim" },
   { title: "Audit log for your SIEM", body: "A read-only API for Splunk, Microsoft Sentinel, Datadog and others, with exactly-once paging and NDJSON. Detail payloads are never exported.", href: "/docs/audit-logs#siem" },
   { title: "Managed desktop rollout", body: "Microsoft Store and winget, silent MSI for Intune and Configuration Manager, and the macOS disk image for Intune, Jamf and Kandji. Group Policy templates or a configuration profile can lock the app to your workspaces or your own V19 server and send people to company sign-in.", href: "/docs/enterprise-deployment" },
   { title: "Session length and company sign-in", body: "An owner can require company sign-in for verified domains and choose how long a browser sign-in lasts (8 hours to 30 days) before people must sign in again.", href: "/docs/members#sso" },
@@ -152,6 +153,20 @@ export function TrustClient() {
             <tbody>{SECURITY_QUESTIONNAIRE.map((q) => <tr key={q.id} className="border-t border-white/6 align-top"><td className="px-4 py-3 text-zinc-100"><span className="block text-[11px] font-mono text-zinc-500">{q.id} · {q.domain}</span>{q.question}</td><td className="px-4 py-3 font-semibold text-zinc-100">{q.answer}</td><td className="px-4 py-3 text-zinc-400"><Link href={q.reference} className="hover:text-zinc-200">{q.detail}</Link></td></tr>)}</tbody>
           </table>
         </div>
+      </section>
+
+      <section className="relative z-10 mx-auto max-w-6xl px-6 md:px-10 py-12" aria-labelledby="vendor-onboarding">
+        <h2 id="vendor-onboarding" className="text-2xl md:text-3xl font-bold tracking-[-0.02em]">Vendor onboarding</h2>
+        <p className="mt-2 max-w-3xl text-zinc-400 text-[14px]">What your procurement and accounts payable teams need to add Vision XIX Labs as a supplier. Anything we can&apos;t hand over yet is marked plainly. Last reviewed {VENDOR_PROFILE_LAST_REVIEWED}.</p>
+        <dl className="mt-6 overflow-hidden rounded-2xl border border-white/8">
+          {VENDOR_PROFILE.map((v) => (
+            <div key={v.label} className="grid grid-cols-1 gap-1 border-t border-white/6 px-4 py-3 first:border-t-0 md:grid-cols-[14rem_9rem_1fr] md:gap-4">
+              <dt className="text-[13px] font-medium text-zinc-100">{v.label}</dt>
+              <dd className={`text-[11px] font-mono uppercase tracking-wider ${v.status === "provided" ? "text-emerald-300" : v.status === "on_request" ? "text-zinc-200" : "text-amber-300"}`}>{vendorStatusText(v.status)}</dd>
+              <dd className="text-[12.5px] leading-relaxed text-zinc-400">{v.href ? <Link href={v.href} className="hover:text-zinc-200">{v.detail}</Link> : v.detail}</dd>
+            </div>
+          ))}
+        </dl>
       </section>
 
       <section className="relative z-10 mx-auto max-w-6xl px-6 md:px-10 py-12" aria-labelledby="report-vulnerability">

@@ -47,6 +47,7 @@ export default function EnterpriseDeploymentPage() {
           ]}
         />
         <p>Every file is listed on the <Link href="/download">download page</Link> and the public <a href="https://github.com/sahme209/axiom-releases/releases" target="_blank" rel="noopener noreferrer">release page</a> with its size, SHA-256 checksum and detached GPG signature. The direct Windows installers are not yet Authenticode-signed, so SmartScreen can warn when someone opens them by hand; installs pushed by Intune or Configuration Manager are not affected, and the Store edition has no warning.</p>
+        <p>Each release is installed on clean Windows and macOS machines the way an MDM would install it: a silent MSI install with Group Policy values applied and then removed, and the notarized disk image wrapped as a package with managed preferences. The <a href="https://github.com/sahme209/visionxixlabs/actions/workflows/enterprise-packaging.yml" target="_blank" rel="noopener noreferrer">enterprise packaging runs</a> are public.</p>
       </DocSection>
 
       <DocSection id="windows" title="Windows: Intune, Configuration Manager, winget" kicker="02">
@@ -57,6 +58,7 @@ export default function EnterpriseDeploymentPage() {
         <p>The MSI installs for all users under Program Files and keeps the same upgrade code in every release (<code>{"{A3C7DA37-1792-51F2-8B3A-8848B1B33F88}"}</code>), so a newer MSI replaces the older one. Intune detects it by its product code; Configuration Manager can use the MSI product code or the upgrade code as the detection rule.</p>
         <CodeBlock language="cmd">{`msiexec /i V19_0.1.30_x64_en-US.msi /qn /norestart /l*v %TEMP%\\v19-install.log
 msiexec /x V19_0.1.30_x64_en-US.msi /qn /norestart`}</CodeBlock>
+        <p>The MSI is not listed in the community winget repository yet. Until it is, use the Store ID above with winget, or deploy the MSI directly.</p>
         <h3 className="mt-5 text-[15px] font-medium text-white">Per-user installer (.exe)</h3>
         <p>The <code>-setup.exe</code> installs for the current user without administrator rights. Silent install is <code>/S</code>; remove it with the uninstaller in the user&apos;s profile, also with <code>/S</code>.</p>
         <CodeBlock language="cmd">{`V19_0.1.30_x64-setup.exe /S`}</CodeBlock>
