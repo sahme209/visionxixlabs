@@ -2,6 +2,7 @@
 
 import { CompareScreens } from "@/components/marketing/ProductBento";
 import Link from "next/link";
+import { RIVAL_COMPARISONS } from "@/lib/marketing/rivalComparisons";
 import {useState} from "react";
 import {PageHero} from "@/components/marketing/PageHero";
 
@@ -57,6 +58,9 @@ export function CompareClient() {
       <PageHero eyebrow="V19 · Evaluation" title="Compare the evidence." muted="Choose for your workflow."
         lead="Use concrete questions to evaluate V19 alongside a team, an AI tool or your current stack."
         note="This is an evaluation checklist, not a measured benchmark or a claim of feature parity. Verify the current version and your configured permissions." />
+      <nav aria-label="Product comparisons" className="mx-auto mt-6 flex max-w-[1080px] flex-wrap gap-3 px-5 text-sm sm:px-8">
+        {RIVAL_COMPARISONS.map((c) => <Link key={c.slug} href={`/compare/${c.slug}`} className="inline-flex min-h-11 items-center rounded-full border border-white/15 px-4 text-zinc-200 hover:bg-white/5">V19 and {c.rival}</Link>)}
+      </nav>
     </section>
     <section className="pb-12">
       <div role="group" aria-label="Choose an alternative" className="flex flex-wrap gap-2">

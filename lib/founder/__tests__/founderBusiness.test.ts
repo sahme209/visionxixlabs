@@ -1,9 +1,9 @@
 // @vitest-environment node
 import { beforeEach, describe, expect, it, vi } from "vitest";
-const m = vi.hoisted(() => ({ addOns: vi.fn(), settle: vi.fn(), supporters: vi.fn(), plans: vi.fn(), members: vi.fn(), repoGroup: vi.fn(), deployGroup: vi.fn(), usageGroup: vi.fn(), pending: vi.fn(), feedback: vi.fn(), questions: vi.fn(), leadGroup: vi.fn() }));
+const m = vi.hoisted(() => ({ addOns: vi.fn(), settle: vi.fn(), supporters: vi.fn(), plans: vi.fn(), members: vi.fn(), repoGroup: vi.fn(), deployGroup: vi.fn(), usageGroup: vi.fn(), pending: vi.fn(), feedback: vi.fn(), questions: vi.fn(), leadGroup: vi.fn(), addOnGroup: vi.fn(), audits: vi.fn() }));
 vi.mock("server-only", () => ({}));
 vi.mock("@/lib/db", () => ({ prisma: {
-  addOnPurchase: { findMany: m.addOns }, aIUsageBillingSettlement: { findMany: m.settle }, foundingSupporterPurchase: { findMany: m.supporters }, tenantBillingPlan: { findMany: m.plans },
+  addOnPurchase: { findMany: m.addOns, groupBy: m.addOnGroup }, auditLog: { findMany: m.audits }, aIUsageBillingSettlement: { findMany: m.settle }, foundingSupporterPurchase: { findMany: m.supporters }, tenantBillingPlan: { findMany: m.plans },
   orgMembership: { findMany: m.members }, repository: { groupBy: m.repoGroup }, deploymentExecution: { groupBy: m.deployGroup }, usageEvent: { groupBy: m.usageGroup },
   agentGatewayRequest: { count: m.pending }, feedbackRecord: { findMany: m.feedback }, helpQueryRecord: { findMany: m.questions }, lead: { groupBy: m.leadGroup },
 } }));
@@ -39,9 +39,24 @@ describe("readBusinessOverview", () => {
     m.repoGroup.mockResolvedValue([{ organizationId: "a" }]);
     m.plans.mockResolvedValue([{ organizationId: "b", tier: "pro", status: "active", cancelAtPeriodEnd: false }, { organizationId: "a", tier: "pro", status: "past_due", cancelAtPeriodEnd: false }]);
     const o = await readBusinessOverview(NOW);
-    expect(o.customers!.funnel.steps.map((s) => s.count)).toEqual([2, 1, 0, 0]);
+    // b pays through an active paid plan, a through a paid credit pack; c is not a workspace here.
+    m.addOnGroup.mockResolvedValue([{ organizationId: "a" }, { organizationId: "c" }]);
+    const withPaid = await readBusinessOverview(NOW);
+    expect(withPaid.customers!.funnel.steps.map((s) => s.label)).toEqual(["Workspaces", "Connected a repository", "Ran a deployment", "Active in the last 7 days", "Paid"]);
+    expect(withPaid.customers!.funnel.steps.map((s) => s.count)).toEqual([2, 1, 0, 0, 2]);
+    expect(o.customers!.funnel.steps.map((s) => s.count)).toEqual([2, 1, 0, 0, 1]);
     expect(o.customers!.new30).toBe(1);
     expect(o.customers!.atRisk.map((x) => x.reason).sort()).toEqual(["Paid plan, no activity in 14 days", "Payment past due"]);
+  });
+  it("counts recorded sign-up channels from the last 90 days", async () => {
+    m.audits.mockResolvedValue([{ metadata: { channel: "search" } }, { metadata: { channel: "search" } }, { metadata: { channel: "referral" } }, { metadata: null }]);
+    const o = await readBusinessOverview(NOW);
+    expect(o.customers!.signupSources).toEqual([{ channel: "search", label: "Search", count: 2 }, { channel: "referral", label: "Referral codes", count: 1 }]);
+    expect(m.audits.mock.calls[0][0].where.action).toBe("signup.source");
+    m.audits.mockRejectedValue(new Error("db"));
+    const failed = await readBusinessOverview(NOW);
+    expect(failed.customers!.signupSources).toBeNull();
+    expect(failed.customers!.funnel.steps).toHaveLength(5);
   });
   it("reports a section it cannot read as unavailable", async () => {
     m.questions.mockRejectedValue(new Error("db"));

@@ -1,3 +1,4 @@
+import { RIVAL_COMPARISONS } from "@/lib/marketing/rivalComparisons";
 import { MetadataRoute } from "next";
 import { SITE_URL } from "@/lib/seo";
 import { getAllInsightSlugs } from "@/lib/insightsContent";
@@ -59,6 +60,7 @@ export default function sitemap(): MetadataRoute.Sitemap {
     page("/how-it-works", "weekly", 0.85),
     page("/capabilities", "weekly", 0.85),
     page("/compare", "monthly", 0.8),
+    ...RIVAL_COMPARISONS.map((c) => page(`/compare/${c.slug}`, "monthly", 0.8)),
     page("/demo", "monthly", 0.8),
     page("/docs", "weekly", 0.8),
     page("/contact", "monthly", 0.8),
