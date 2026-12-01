@@ -172,7 +172,9 @@ class VisionXIXLabs:
         return self._post(f"/api/v1/deployments/{quote(deployment_id, safe='')}/cancel", {})
 
     def retry_deployment(self, deployment_id: str) -> Dict[str, Any]:
-        """POST /api/v1/deployments/{id}/retry — re-run a failed deployment's failed jobs (same commit, within 24h)."""
+        """POST /api/v1/deployments/{id}/retry — re-run a failed deployment's failed jobs (same commit, within 24h).
+        Tag an environment ``auto-retry:1`` to ``auto-retry:3`` and V19 does this on its own first; the
+        deployment's ``autoRetries`` counts those re-runs."""
         return self._post(f"/api/v1/deployments/{quote(deployment_id, safe='')}/retry", {})
 
     def report_slo_samples(self, environment: str, samples: List[Dict[str, Any]]) -> Dict[str, Any]:

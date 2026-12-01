@@ -30,7 +30,7 @@ Architecture context: V19 has no execution agent or worker. Deploys dispatch the
 | O-020 | Deployment process: Machine-level run conditions | N/A | per-machine output vars; no machine model |
 | O-021 | Deployment process: Package acquisition timing | N/A | no package acquisition model |
 | O-022 | Deployment process: Required steps | HAS | lib/releaseops/deploymentCheckGate.ts blocking checks cannot be skipped |
-| O-023 | Deployment process: Step retries | MISSING | no automatic retry of failed deployments/steps |
+| O-023 | Deployment process: Step retries | HAS | Environment tag auto-retry:1–3 re-runs the failed jobs of a failed or timed-out deployment before announcing the failure; same commit, gates re-checked, requester must still be able to deploy, audited (lib/releaseops/autoRetry.ts, autoRetryDeployment.ts) — added 1 Dec 2026 |
 | O-024 | Deployment process: Execution timeouts | USES | timeout-minutes in lib/releaseops/kubernetesRolloutTemplates.ts |
 | O-025 | Deployment process: Max parallelism (rolling window) | HAS | lib/releaseops/ringGate.ts batch:K tag limits concurrent environments |
 | O-026 | Deployment process: Execution containers for workers | USES | GitHub Actions container jobs in customer workflow |
@@ -471,7 +471,7 @@ Architecture context: V19 has no execution agent or worker. Deploys dispatch the
 | 2 | O-222 | No automatic promotion when a phase/ring succeeds | After a successful deploy, auto-queue the next ring/environment through `ringGate.ts` + deploy route when the policy allows it (prod still needs approval). |
 | 3 | O-216 | Cannot cancel or fail a running deployment | Add GitHub "cancel workflow run" to `githubWriteClient.ts`, an audited cancel route, and a `cancelled` execution status. |
 | 4 | O-215 | No guided failure (retry/skip/abort) | On failed run, offer "re-run failed jobs" or abort from the deployment record, each audited and re-gated. |
-| 5 | O-023 | No automatic retries | Bounded automatic re-run of failed jobs (max 3, backoff) as an environment setting. |
+| 5 | O-023 | ~~No automatic retries~~ Done 1 Dec 2026 (round 38) | Bounded automatic re-run of failed jobs (max 3) as an environment tag. |
 | 6 | O-294, O-295 | No ephemeral/preview environments | PR-scoped Environment rows with TTL, a provision/teardown workflow template, and auto-cleanup on PR close. |
 | 7 | O-192, O-194, O-203..205 | No container registry integration | Read-only ECR/GHCR/ACR/GCR clients that list tags and digests so users pick a version and digests are verified against build-once. |
 | 8 | O-255 | No trigger on new image/package | Registry polling or webhook that creates a release (not a deploy) when a matching tag appears. |
@@ -504,10 +504,10 @@ Lower-importance MISSING items not in the top 30: O-087/088 (K8s Service/Ingress
 
 | Status | Count |
 |---|---|
-| HAS | 110 |
+| HAS | 111 |
 | USES | 45 |
 | PARTIAL | 108 |
-| MISSING | 59 |
+| MISSING | 58 |
 | N/A | 132 |
 | Total | 454 |
 
