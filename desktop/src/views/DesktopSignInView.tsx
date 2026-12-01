@@ -20,6 +20,7 @@ export function DesktopSignInView({
 }) {
   const [state, setState] = useState<"idle" | "opening" | "waiting" | "saving" | "retrying">("idle");
   const [error, setError] = useState<string | null>(initialError ?? null);
+  const [notice, setNotice] = useState<string | null>(null);
   const [retryAvailable, setRetryAvailable] = useState(canRetrySavedSignIn);
   const [apiKey, setApiKey] = useState("");
   const [checkingKey, setCheckingKey] = useState(false);
@@ -34,6 +35,7 @@ export function DesktopSignInView({
   async function continueInBrowser(intent: "sign_in" | "sign_up") {
     if (browserSignIn.current || checkingKey) return;
     setError(null);
+    setNotice(null);
     setState("opening");
     const controller = new AbortController();
     browserSignIn.current = controller;
@@ -42,7 +44,7 @@ export function DesktopSignInView({
       const isCurrent = () => browserSignIn.current === controller && !controller.signal.aborted;
       const identity = await signInWithBrowser(intent, () => { if (isCurrent()) setState("waiting"); }, controller.signal, () => {
         if (isCurrent()) { committing.current = true; setState("saving"); }
-      });
+      }, (next) => { if (isCurrent()) setNotice(next); });
       if (!isCurrent()) return;
       onSignedIn(identity);
     } catch (cause) {
@@ -51,7 +53,7 @@ export function DesktopSignInView({
       if (cause instanceof DOMException && cause.name === "AbortError") return;
       setError(cause instanceof Error ? cause.message : "Sign-in failed.");
     } finally {
-      if (browserSignIn.current === controller) { browserSignIn.current = null; committing.current = false; }
+      if (browserSignIn.current === controller) { browserSignIn.current = null; committing.current = false; setNotice(null); }
     }
   }
 
@@ -133,6 +135,9 @@ export function DesktopSignInView({
             Create account
           </button>
         </div>
+        {state === "waiting" && notice && (
+          <p role="status" className="mt-3 rounded-xl border border-amber-300/20 bg-amber-300/5 px-4 py-3 text-left text-xs leading-5 text-amber-100">{notice}</p>
+        )}
         {(state === "opening" || state === "waiting" || state === "retrying") && (
           <button type="button" onClick={cancelBrowserSignIn} className="mt-3 w-full rounded-xl px-5 py-2 text-sm font-medium text-zinc-500 transition-colors hover:bg-white/4 hover:text-white">
             Cancel

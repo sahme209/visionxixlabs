@@ -5,6 +5,7 @@ import { prisma } from "@/lib/db";
 import { createPrivateDesktopSessionService } from "@/lib/desktop/privateDesktopSession";
 import { createPrivatePrismaDesktopSessionStore } from "@/lib/desktop/privateDesktopSessionStore.prisma";
 import { evaluatePairingPolicy } from "@/lib/desktop/desktopAuthPolicy";
+import { SESSION_CAP_BLOCKED } from "@/lib/desktop/desktopPairingStatus";
 import { record as recordAudit } from "@/lib/audit/secureAudit";
 import { newCorrelationId } from "@/lib/domain/ids";
 
@@ -79,6 +80,14 @@ export async function POST(request: NextRequest) {
     } catch (err) {
       console.error(`[${correlationId}] desktop.pair denial audit failed (best-effort):`, err);
     }
+    if (decision.code === "desktop.auth.session_cap") {
+      // Let the waiting desktop say why it is stuck. The record stays claimable,
+      // so approving again after revoking a session completes this same sign-in.
+      await prisma.desktopPairingChallengeRecord.updateMany({
+        where: { id: auth.challenge, status: "pending", sessionId: null, consumedAt: null },
+        data: { status: SESSION_CAP_BLOCKED },
+      }).catch((err: unknown) => console.error(`[${correlationId}] desktop.pair session-cap notice failed (best-effort):`, err));
+    }
     return NextResponse.json({ error: decision.code, message: decision.reason, correlationId: String(correlationId) }, { status: 403 });
   }
 
@@ -92,7 +101,7 @@ export async function POST(request: NextRequest) {
         where: {
           id: auth.challenge,
           deviceFingerprint: auth.record.deviceFingerprint,
-          status: "pending",
+          status: { in: ["pending", SESSION_CAP_BLOCKED] },
           sessionId: null,
           consumedAt: null,
           expiresAt: { gt: claimedAt },

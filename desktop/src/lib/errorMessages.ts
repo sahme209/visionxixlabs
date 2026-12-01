@@ -66,6 +66,8 @@ const MESSAGES: Record<string, string> = {
   previous_ring_rolled_back: "An environment in the previous ring was rolled back from this version, so later rings wait. Fix it there and deploy it again first.",
   not_in_approver_group: "Only members of this environment's approver group can decide.",
   approver_rule_changed: "Who may approve changed after this was requested. Ask for approval again.",
+  github_not_connected: "Connect the V19 GitHub App to this workspace (Settings → Integrations → GitHub) before deploying. Nothing was dispatched.",
+  github_token_unavailable: "GitHub didn't issue a token for this repository. The V19 GitHub App may have been uninstalled or lost access to it; reconnect it under Settings → Integrations → GitHub. Nothing was dispatched.",
   workflow_file_invalid: "Enter the workflow file name from .github/workflows, such as deploy.yml.",
   workflow_file_missing: "That workflow file isn't in the commit you're deploying. Add it to .github/workflows, then deploy again.",
   workflow_file_unavailable: "GitHub couldn't confirm the workflow file. Try again shortly.",

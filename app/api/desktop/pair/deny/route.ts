@@ -9,6 +9,7 @@ import { currentContext } from "@/lib/auth/currentContext";
 import { isSameOriginRequest } from "@/lib/auth/requestOrigin";
 import { prisma } from "@/lib/db";
 import { record as recordAudit } from "@/lib/audit/secureAudit";
+import { SESSION_CAP_BLOCKED } from "@/lib/desktop/desktopPairingStatus";
 import { id as idFactory, newCorrelationId } from "@/lib/domain/ids";
 
 export const dynamic = "force-dynamic";
@@ -22,7 +23,7 @@ export async function POST(request: NextRequest) {
   if (!challenge || challenge.length > 200) return NextResponse.json({ ok: false, error: "challenge_required" }, { status: 400 });
   const now = new Date();
   const denied = await prisma.desktopPairingChallengeRecord.updateMany({
-    where: { id: challenge, status: "pending", consumedAt: null, sessionId: null, expiresAt: { gt: now } },
+    where: { id: challenge, status: { in: ["pending", SESSION_CAP_BLOCKED] }, consumedAt: null, sessionId: null, expiresAt: { gt: now } },
     data: { status: "denied", expiresAt: now },
   });
   if (denied.count === 1) {

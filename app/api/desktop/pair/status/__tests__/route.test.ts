@@ -88,6 +88,25 @@ describe("POST /api/desktop/pair/status", () => {
     });
   });
 
+  it("tells a waiting desktop why approval is blocked by the session cap, and keeps it pending", async () => {
+    mocks.findPairing.mockResolvedValue({ ...baseRecord, status: "blocked_session_cap", sessionId: null });
+    const { POST } = await import("../route");
+    const res = await POST(postRequest({ challenge: "challenge-1", deviceFingerprint: FP }));
+    const body = await res.json();
+    expect(res.status).toBe(202);
+    expect(body.status).toBe("pending");
+    expect(body.notice).toMatch(/maximum number of active desktop sessions/);
+    expect(mocks.updateManyPairing).not.toHaveBeenCalled();
+  });
+
+  it("keeps an ordinary pending poll free of notices", async () => {
+    mocks.findPairing.mockResolvedValue({ ...baseRecord, status: "pending", sessionId: null });
+    const { POST } = await import("../route");
+    const res = await POST(postRequest({ challenge: "challenge-1", deviceFingerprint: FP }));
+    expect(res.status).toBe(202);
+    expect(await res.json()).toEqual({ status: "pending" });
+  });
+
   it("rejects a device-fingerprint mismatch instead of serving the approval", async () => {
     mocks.findPairing.mockResolvedValue({ ...baseRecord });
     const { POST } = await import("../route");

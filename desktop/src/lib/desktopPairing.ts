@@ -95,7 +95,7 @@ async function jsonRequest<T>(origin: string, path: string, body: unknown, signa
 
 export type DesktopAuthIntent = "sign_in" | "sign_up";
 
-export async function signInWithBrowser(intent: DesktopAuthIntent, onWaiting: () => void, signal?: AbortSignal, onCommitting?: () => void): Promise<VerifiedDesktopIdentity> {
+export async function signInWithBrowser(intent: DesktopAuthIntent, onWaiting: () => void, signal?: AbortSignal, onCommitting?: () => void, onNotice?: (notice: string | null) => void): Promise<VerifiedDesktopIdentity> {
   throwIfCancelled(signal);
   const origin = trustedPairingOrigin();
   const fingerprint = await deviceFingerprint();
@@ -138,6 +138,7 @@ export async function signInWithBrowser(intent: DesktopAuthIntent, onWaiting: ()
     if (Date.now() >= deadline) break;
     const status = await jsonRequest<{
       status?: "pending" | "approved";
+      notice?: string;
       token?: string;
       session?: PairedSession;
       error?: string;
@@ -145,7 +146,12 @@ export async function signInWithBrowser(intent: DesktopAuthIntent, onWaiting: ()
       challenge: start.body.challenge,
       deviceFingerprint: fingerprint,
     }, signal);
-    if (status.response.status === 202) continue;
+    if (status.response.status === 202) {
+      // A still-pending request can carry a short reason it is stuck (such as the session cap).
+      const notice = typeof status.body.notice === "string" && status.body.notice.length <= 400 ? status.body.notice : null;
+      onNotice?.(notice);
+      continue;
+    }
     if (!status.response.ok) throw new Error(status.body.error || "Desktop sign-in failed.");
     if (status.body.status === "approved" && status.body.token && status.body.session) {
       throwIfCancelled(signal);
