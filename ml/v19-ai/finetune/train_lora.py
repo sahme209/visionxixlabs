@@ -26,10 +26,14 @@ def load(path: str) -> Dataset:
     with open(path, encoding="utf-8") as fh:
         for line in fh:
             ex = json.loads(line)
+<<<<<<< HEAD
             msgs = ex["messages"]
             # Prompt/completion format: loss on the final assistant answer only. Works with any
             # chat template (assistant_only_loss needs {% generation %} tags many templates lack).
             rows.append({"prompt": msgs[:-1], "completion": msgs[-1:]})
+=======
+            rows.append({"messages": ex["messages"]})
+>>>>>>> d68e73458b41952a0226b9d2c9f926c322b4a4f4
     return Dataset.from_list(rows)
 
 
@@ -69,7 +73,11 @@ def main() -> None:
         gradient_checkpointing=True,
         model_init_kwargs=model_kwargs,
         max_length=a.max_len,
+<<<<<<< HEAD
         completion_only_loss=True,
+=======
+        assistant_only_loss=True,
+>>>>>>> d68e73458b41952a0226b9d2c9f926c322b4a4f4
         eval_strategy="steps",
         eval_steps=200,
         save_steps=200,
