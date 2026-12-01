@@ -30,7 +30,11 @@ def load(path: str) -> Dataset:
             # completion only, without needing {% generation %} tags in the
             # base model's chat template.
             assert msgs[-1]["role"] == "assistant", "last turn must be the answer"
-            rows.append({"prompt": msgs[:-1], "completion": msgs[-1:]})
+            # enable_thinking=False renders the prompt alone with the same empty <think></think>
+            # block the full conversation gets (Qwen3 / Qwen3.5 templates), so the prompt is an
+            # exact prefix and training matches inference with thinking off (Ollama think=false).
+            # Templates without the switch ignore it.
+            rows.append({"prompt": msgs[:-1], "completion": msgs[-1:], "chat_template_kwargs": {"enable_thinking": False}})
     return Dataset.from_list(rows)
 
 
@@ -47,7 +51,18 @@ def main() -> None:
     p.add_argument("--qlora", action="store_true", help="Load the base in 4-bit (free 16 GB GPUs such as Kaggle T4)")
     a = p.parse_args()
 
-    bf16 = torch.cuda.is_available() and torch.cuda.is_bf16_supported()
+    # Real bf16 needs compute capability 8.0+ (Ampere). torch.cuda.is_bf16_supported() also
+    # says True on a T4 (7.5) through emulation, which then breaks fp32-accumulating matmuls.
+    bf16 = torch.cuda.is_available() and torch.cuda.get_device_capability()[0] >= 8
+    if torch.cuda.is_available() and not bf16:
+        # TRL's fused LM-head loss calls torch.addmm(..., out_dtype=float32), which pre-Ampere
+        # GPUs reject ("only supported for CUDA devices with compute capability 8.0+"). Its own
+        # fallback upcasts the chunk to fp32 first: same result, a little slower.
+        try:
+            import trl.kernels.chunked_logprob as chunked_logprob
+            chunked_logprob._MM_OUT_DTYPE = False
+        except ImportError:
+            pass
     model_kwargs = {"dtype": torch.bfloat16 if bf16 else torch.float16}
     if a.qlora:
         from transformers import BitsAndBytesConfig
