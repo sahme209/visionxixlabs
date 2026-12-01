@@ -96,6 +96,8 @@ describe("accessibility conformance report", () => {
     expect(csv).not.toMatch(/fully (compliant|conformant)|certified/i);
     const { VENDOR_PROFILE } = await import("@/lib/trust/vendorProfile");
     expect(VENDOR_PROFILE.find((v) => v.label.startsWith("Accessibility"))?.href).toBe("/trust#accessibility");
+    expect(VENDOR_PROFILE.find((v) => v.label.startsWith("Information security policies"))?.status).toBe("on_request");
+    expect(VENDOR_PROFILE.find((v) => v.label.startsWith("Form W-9"))?.detail).not.toMatch(/W-8BEN/);
     render(createElement(TrustClient));
     expect(screen.getByRole("heading", { name: "Accessibility" })).toBeTruthy();
     expect(screen.getByText(/our own evaluation, not a third-party audit/)).toBeTruthy();

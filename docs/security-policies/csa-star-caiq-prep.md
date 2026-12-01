@@ -5,7 +5,7 @@ Prepared 2026-12-01 for a free, self-attested STAR Level 1 listing on the Cloud 
 **How to use this.** The official CAIQ (v4) is a spreadsheet from CSA with about 260 questions. They are grouped under the 17 Cloud Controls Matrix (CCM) domains below. For each question, answer Yes / No / NA. Then fill in "CSP implementation description" with the matching text from this file. Where a control is provided by a vendor, mark it as shared or third-party owned: hosting on Vercel, the database on Neon (AWS us-east-1), payments on Stripe.
 
 **Rules for answering.**
-- Answer **No** when a policy exists only as a draft. Policies count once they are adopted in `README.md`; check that before submitting.
+- Answer **No** when a policy exists only as a draft. POL-01 to POL-07 were adopted on 2026-12-01 (version 1, see `README.md`), so questions asking whether a policy exists and is approved can be answered **Yes**. Questions about acknowledgments, testing or completed reviews still need evidence in `reviews/`.
 - Never answer Yes to a question about an independent audit, certification or penetration test.
 - Keep answers consistent with the trust page (`/trust`): the security questionnaire, the SOC 2 self-assessment and the subprocessors list.
 

@@ -17,7 +17,7 @@ These are internal policies. They are not a SOC 2 report and do not make Vision 
 ## Adoption record
 | Date | Adopted by | Version |
 |---|---|---|
-| _not yet adopted_ | | |
+| 2026-12-01 | Samir, owner, Vision XIX Labs LLC | 1 |
 
 ## Review log
 Access reviews, restore tests, vendor reviews and tabletop exercises are recorded in `reviews/`.
