@@ -1469,7 +1469,7 @@ export function EnvironmentApprovalsEditor({ environment, onSaved }: { environme
         </select>
       </label>
       {current && current.level === 0 && environment.tier === "prod" && <p className="mt-1 text-amber-300">Production releases deploy without anyone else approving them. Most teams require at least one approval here.</p>}
-      {current && current.approversShort > 0 && <p className="mt-1 text-amber-300">This rule needs {current.approversShort} more owner{current.approversShort === 1 ? "" : "s"} or admin{current.approversShort === 1 ? "" : "s"} in the workspace before anyone can deploy here. Invite them under Settings → Members.</p>}
+      {current && current.approversShort > 0 && <p className="mt-1 text-amber-300">This rule needs {current.approversShort} more owner{current.approversShort === 1 ? "" : "s"} or admin{current.approversShort === 1 ? "" : "s"} in the workspace before anyone can deploy here. Invite them from Settings → Permissions → Manage in cockpit.</p>}
       <p aria-live="polite" className={state.kind === "error" ? "mt-1 text-amber-300" : "mt-1 text-zinc-500"}>{state.kind === "saved" ? "Saved." : state.kind === "error" ? state.message : ""}</p>
     </div>);
 }
