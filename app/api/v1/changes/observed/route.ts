@@ -7,6 +7,10 @@
  * `cloud:k8s-<cluster>` tags, and name their deployment identities with `deployer:<name>` tags.
  * Reads and failed calls are ignored; re-delivery is safe.
  *
+ * A Kubernetes audit webhook can post straight here with no forwarder: point its kubeconfig server at
+ * `/api/v1/changes/observed?provider=kubernetes_audit&cluster=<name>` with the API key as the user token;
+ * the native `{ kind: "EventList", items: [...] }` batch is accepted as the records.
+ *
  * GET /api/v1/changes/observed?unexplained=true&limit= — observed changes, newest first, with counts.
  * Auth: Bearer API key with `change:observe`.
  */
@@ -25,12 +29,20 @@ const bodySchema = z.object({
   cluster: z.string().regex(/^[a-z0-9][a-z0-9._-]{0,59}$/).optional(),
 }).strict().refine((b) => b.provider !== "kubernetes_audit" || !!b.cluster, { message: "cluster is required for kubernetes_audit", path: ["cluster"] });
 
+/** A Kubernetes audit webhook batch (EventList) becomes the standard body when the URL names the provider and cluster. */
+function fromNativeBatch(value: unknown, params: URLSearchParams): unknown {
+  const v = value && typeof value === "object" && !Array.isArray(value) ? (value as Record<string, unknown>) : null;
+  if (!v || v.kind !== "EventList" || params.get("provider") !== "kubernetes_audit") return value;
+  const cluster = params.get("cluster");
+  return { provider: "kubernetes_audit", records: Array.isArray(v.items) ? v.items : [], ...(cluster ? { cluster } : {}) };
+}
+
 export async function POST(req: NextRequest): Promise<NextResponse> {
   const auth = await changeApiAuth(req, "change:observe", "POST /api/v1/changes/observed");
   if (auth instanceof NextResponse) return auth;
   const body = await readJson(req, 2 * 1024 * 1024);
   if (body instanceof NextResponse) return body;
-  const parsed = bodySchema.safeParse(body.value);
+  const parsed = bodySchema.safeParse(fromNativeBatch(body.value, new URL(req.url).searchParams));
   if (!parsed.success) return NextResponse.json({ ok: false, error: "invalid_payload", issues: parsed.error.issues.map((i) => `${i.path.join(".")}: ${i.message}`) }, { status: 422, headers: noStore });
   const result = await ingestObservedChanges({ organizationId: auth.organizationId, provider: parsed.data.provider, records: parsed.data.records, ...(parsed.data.cluster ? { cluster: parsed.data.cluster } : {}), now: new Date() });
   if (!result.ok) return NextResponse.json({ ok: false, error: result.error }, { status: 503, headers: noStore });

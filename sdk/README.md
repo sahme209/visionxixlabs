@@ -369,6 +369,11 @@ unexplained and sends `change.bypass_detected`. `GET
 /api/v1/changes/observed?unexplained=true` lists them with a 30-day count.
 SDKs: `reportObservedChanges()` / `report_observed_changes()` /
 `ReportObservedChanges(ctx)`.
+No forwarder is needed for AWS or Kubernetes: the CloudFormation template at
+`https://visionxixlabs.com/aws/v19-change-watch.yaml` sends CloudTrail write
+calls through an EventBridge API destination, and a Kubernetes audit webhook can
+post its native `EventList` batch to
+`/api/v1/changes/observed?provider=kubernetes_audit&cluster=<name>`.
 
 ## Environment configuration at deploy time
 
