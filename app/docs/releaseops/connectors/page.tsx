@@ -51,7 +51,7 @@ export default function ReleaseOpsConnectorsPage() {
         A browser return or stored credential never makes an integration look healthy by itself. V19 binds consent to a tenant, expires and consumes it once, encrypts service credentials, and requires a server-side validation before marking a connection active. Browser pages never receive provider credentials.
       </Callout>
 
-      <DocFigure src="/docs/cockpit/integrations.webp" alt="The Integrations page in the V19 cockpit" caption="Release connectors are connected from Integrations. Shown for a new synthetic workspace." width={1600} height={1000} />
+      <DocFigure src="/docs/cockpit/integrations.webp" alt="The Integrations page in the V19 cockpit" caption="Release connectors are connected from Integrations. Shown for a new sample workspace." width={1600} height={1000} />
 
       {CONNECTORS.map((c) => (
         <DocSection key={c.name} id={c.name.toLowerCase().replace(/\s+/g, "-")} title={c.name}>

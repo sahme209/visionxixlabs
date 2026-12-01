@@ -5,7 +5,7 @@ export const metadata: Metadata = { title: "Plugin manifest — V19 Documentatio
 export default function PluginManifestGuide() {
  return <>
   <DocHeader kicker="Workspace · Plugins" title="Describe a plugin in one file." summary="A V19 plugin is a hosted MCP server plus a manifest that says what it offers and what it asks for. A valid manifest grants nothing on its own." />
-  <DocFigure src="/docs/cockpit/plugins.webp" alt="The Plugins page in the V19 cockpit in a browser" caption="Plugins in the cockpit, shown for a synthetic workspace. A plugin is added from its manifest and its tools are approved one by one." width={1600} height={1000} />
+  <DocFigure src="/docs/cockpit/plugins.webp" alt="The Plugins page in the V19 cockpit in a browser" caption="Plugins in the cockpit, shown for a sample workspace. A plugin is added from its manifest and its tools are approved one by one." width={1600} height={1000} />
   <DocSection id="fields" kicker="01" title="What the manifest contains">
    <p>The manifest is JSON with <code>kind</code> set to <code>v19.plugin</code> and <code>version</code> set to 1. It names the plugin (<code>id</code>, <code>name</code>, <code>pluginVersion</code> in semantic versioning), the publisher (name, website and a security contact) and up to three categories.</p>
    <p><code>transport</code> is the public https address of the plugin&apos;s MCP server (streamable HTTP). Local addresses and plain http are refused.</p>

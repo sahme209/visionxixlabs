@@ -73,14 +73,14 @@ export function TerraformPlanReview({ requestId, requestVersion }: { requestId: 
   return <section aria-label="Terraform saved plan review" className="mt-4 rounded-xl border border-white/10 p-4 text-xs text-zinc-400">
     <h3 className="text-sm font-semibold text-white">Saved Terraform plan evidence</h3>
     <p className="mt-2">Review only. Approval and current backend/target authority are unavailable. Terraform apply stays disabled.</p>
-    <p className="mt-1">Local fixture evidence does not verify a customer cloud account. Customer CI evidence requires a reviewed protected producer and its own immutable profile.</p>
+    <p className="mt-1">Local test evidence doesn't verify a customer cloud account. Customer CI evidence requires a reviewed protected producer and its own immutable profile.</p>
     <button type="button" className="btn-secondary mt-3 disabled:opacity-50" disabled={current.loading} onClick={() => void read()}>{current.loading ? "Reading evidence…" : "Read saved plan metadata"}</button>
     {current.error && <p role="alert" className="mt-3 text-rose-300">{plainError(current.error)}</p>}
     {!current.loading && state.key === key && !current.error && current.plans.length === 0 && <p className="mt-3">No saved plan evidence loaded.</p>}
     <ul className="mt-3 space-y-2">{current.plans.map(plan => <li key={plan.id}><button type="button" className="btn-secondary disabled:opacity-50" disabled={current.loading} onClick={() => void read(plan)}>Inspect {plan.binaryDigest.slice(0, 12)}</button><span className="ml-2">Metadata only · expires {new Date(plan.expiresAt).toLocaleString()}</span></li>)}</ul>
     {current.truncated && <p className="mt-2">Showing the latest 20 artifact records. Earlier records are not covered by this list.</p>}
     {current.detail && <div className="mt-4" role="status">
-      {current.detail.evidenceScope==="owned_local_fixture"?<p>Artifact bytes checked · owned local fixture only</p>:<>
+      {current.detail.evidenceScope==="owned_local_fixture"?<p>Artifact bytes checked · local test files only</p>:<>
         <p>Customer producer bytes verified{current.detail.historical?" · historical evidence":""} · {"validity" in current.detail?current.detail.validity:"unavailable"}</p>
         <p>Profile {current.detail.profileId} revision {current.detail.profileRevision} · CI run {current.detail.runId} attempt {current.detail.runAttempt}</p>
         {current.detail.currentTarget==="observed_match"&&"observedAt" in current.detail?<p>Backend matched at {current.detail.observedAt}. Read-only lock observation; no lock is held.</p>:<p>Current backend match is unavailable. Stored producer evidence is not current target authority.</p>}

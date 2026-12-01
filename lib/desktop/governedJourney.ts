@@ -33,4 +33,4 @@ export function governedJourneyStageAnchor(stage: typeof GOVERNED_JOURNEY[number
 }
 export type GovernedJourneyDestination = typeof GOVERNED_JOURNEY[number]["destination"];
 export const GOVERNED_JOURNEY_AVAILABILITY =
-  "This guide explains the workflow. Available actions depend on the installed version, workspace policy, connected credentials and validated adapters. A guide is not proof of end-to-end acceptance.";
+  "This guide explains the workflow. Available actions depend on the installed version, workspace policy, connected credentials and validated adapters. A guide doesn't prove every step works in your setup.";

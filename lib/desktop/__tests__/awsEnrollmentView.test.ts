@@ -124,13 +124,13 @@ describe("bounded inventory is separate from role identity verification", () => 
   const inventory = { accountId: input.expectedAccountId, region: input.region, source: "live", complete: false, truncated: true, observedAt: "2026-10-15T00:00:00Z", instances: [{ instanceId: "i-one", state: "running", instanceType: "t3.micro", availabilityZone: "us-east-1a" }] };
   async function showAccount() {
     mock.client.desktopCloudAccounts.mockResolvedValue({ ok: true, data: { accounts: [account] } });
-    const view = render(createElement(AwsReadOnlyEnrollment, { identity })); await screen.findByRole("button", { name: "Read bounded EC2 inventory" });
+    const view = render(createElement(AwsReadOnlyEnrollment, { identity })); await screen.findByRole("button", { name: "Read a sample of EC2 instances" });
     return view;
   }
   it("requires a separate real-service inventory read and labels its bounded/truncated scope", async () => {
     mock.client.desktopAwsInventory.mockResolvedValue({ ok: true, data: inventory }); await showAccount();
     expect(mock.client.desktopAwsInventory).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole("button", { name: "Read bounded EC2 inventory" }));
+    fireEvent.click(screen.getByRole("button", { name: "Read a sample of EC2 instances" }));
     await screen.findByText(/i-one · running · t3.micro/);
     expect(mock.client.desktopAwsInventory).toHaveBeenCalledExactlyOnceWith("account-1");
     expect(screen.getByText(/Truncated result; more resources may exist/)).toBeTruthy();
@@ -138,18 +138,18 @@ describe("bounded inventory is separate from role identity verification", () => 
   });
   it("reports denied inventory separately without removing the verified account or substituting data", async () => {
     mock.client.desktopAwsInventory.mockResolvedValue({ ok: false, error: "AWS inventory permission denied." }); await showAccount();
-    fireEvent.click(screen.getByRole("button", { name: "Read bounded EC2 inventory" }));
+    fireEvent.click(screen.getByRole("button", { name: "Read a sample of EC2 instances" }));
     expect((await screen.findByRole("alert")).textContent).toContain("No sample data is substituted");
     expect(screen.getByText("123456789012")).toBeTruthy(); expect(screen.queryByText(/i-one/)).toBeNull();
   });
   it("does not display an inventory result for a different AWS account", async () => {
     mock.client.desktopAwsInventory.mockResolvedValue({ ok: true, data: { ...inventory, accountId: "999999999999" } }); await showAccount();
-    fireEvent.click(screen.getByRole("button", { name: "Read bounded EC2 inventory" }));
+    fireEvent.click(screen.getByRole("button", { name: "Read a sample of EC2 instances" }));
     expect((await screen.findByRole("alert")).textContent).toContain("did not match"); expect(screen.queryByText(/i-one/)).toBeNull();
   });
   it("ignores inventory returned after a credential-context change", async () => {
     const pending = deferred<unknown>(); mock.client.desktopAwsInventory.mockReturnValue(pending.promise); await showAccount();
-    fireEvent.click(screen.getByRole("button", { name: "Read bounded EC2 inventory" }));
+    fireEvent.click(screen.getByRole("button", { name: "Read a sample of EC2 instances" }));
     mock.client.config = { sessionToken: "axm.desk.replacement.signature" };
     pending.resolve({ ok: true, data: inventory });
     await new Promise(resolve => setTimeout(resolve, 0)); expect(screen.queryByText(/i-one/)).toBeNull();
@@ -157,27 +157,27 @@ describe("bounded inventory is separate from role identity verification", () => 
   it("hides an already displayed inventory immediately when the credential context changes", async () => {
     mock.client.desktopAwsInventory.mockResolvedValue({ ok: true, data: inventory });
     const view = await showAccount();
-    fireEvent.click(screen.getByRole("button", { name: "Read bounded EC2 inventory" }));
+    fireEvent.click(screen.getByRole("button", { name: "Read a sample of EC2 instances" }));
     await screen.findByText(/i-one · running · t3.micro/);
     mock.client.config = { sessionToken: "axm.desk.replacement.signature" };
     view.rerender(createElement(AwsReadOnlyEnrollment, { identity }));
     expect(screen.queryByText(/i-one · running/)).toBeNull();
-    await screen.findByRole("button", { name: "Read bounded EC2 inventory" });
+    await screen.findByRole("button", { name: "Read a sample of EC2 instances" });
     expect(screen.queryByText(/i-one · running/)).toBeNull();
   });
   it("hides an existing inventory when the same account is revalidated", async () => {
     mock.client.desktopAwsInventory.mockResolvedValue({ ok: true, data: inventory }); await showAccount();
-    fireEvent.click(screen.getByRole("button", { name: "Read bounded EC2 inventory" }));
+    fireEvent.click(screen.getByRole("button", { name: "Read a sample of EC2 instances" }));
     await screen.findByText(/i-one · running · t3.micro/);
     mock.client.desktopCloudAccounts.mockResolvedValue({ ok: true, data: { accounts: [{ ...account, lastValidatedAt: "2026-10-15T01:00:00Z" }] } });
     fireEvent.click(screen.getByRole("button", { name: "Refresh AWS account state" }));
     await screen.findByText("Last service validation: 2026-10-15T01:00:00Z");
     expect(screen.queryByText(/i-one · running/)).toBeNull();
-    expect((screen.getByRole("button", { name: "Read bounded EC2 inventory" }) as HTMLButtonElement).disabled).toBe(false);
+    expect((screen.getByRole("button", { name: "Read a sample of EC2 instances" }) as HTMLButtonElement).disabled).toBe(false);
   });
   it("hides existing inventory if recorded regions change without a validation timestamp change", async () => {
     mock.client.desktopAwsInventory.mockResolvedValue({ ok: true, data: inventory }); await showAccount();
-    fireEvent.click(screen.getByRole("button", { name: "Read bounded EC2 inventory" }));
+    fireEvent.click(screen.getByRole("button", { name: "Read a sample of EC2 instances" }));
     await screen.findByText(/i-one · running · t3.micro/);
     mock.client.desktopCloudAccounts.mockResolvedValue({ ok: true, data: { accounts: [{ ...account, regions: ["us-west-2"] }] } });
     fireEvent.click(screen.getByRole("button", { name: "Refresh AWS account state" }));
@@ -186,7 +186,7 @@ describe("bounded inventory is separate from role identity verification", () => 
   });
   it("does not describe an empty page as a complete empty AWS account", async () => {
     mock.client.desktopAwsInventory.mockResolvedValue({ ok: true, data: { ...inventory, instances: [], truncated: false } }); await showAccount();
-    fireEvent.click(screen.getByRole("button", { name: "Read bounded EC2 inventory" }));
+    fireEvent.click(screen.getByRole("button", { name: "Read a sample of EC2 instances" }));
     expect(await screen.findByText(/This is not proof that the AWS account is empty/)).toBeTruthy();
   });
 });
@@ -197,7 +197,7 @@ describe("AWS disconnect confirmation and stale outcome handling", () => {
   async function renderConnected(viewIdentity = identity) {
     mock.client.desktopCloudAccounts.mockResolvedValue({ ok: true, data: { accounts: [account] } });
     const view = render(createElement(AwsReadOnlyEnrollment, { identity: viewIdentity }));
-    await screen.findByRole("button", { name: "Read bounded EC2 inventory" }); return view;
+    await screen.findByRole("button", { name: "Read a sample of EC2 instances" }); return view;
   }
   function confirmDisconnect() {
     fireEvent.click(screen.getByRole("button", { name: "Disconnect from V19" }));
@@ -214,11 +214,11 @@ describe("AWS disconnect confirmation and stale outcome handling", () => {
   it("updates only after service confirmation and removes the old inventory display", async () => {
     mock.client.desktopAwsInventory.mockResolvedValue({ ok: true, data: inventory });
     mock.client.disconnectDesktopAwsAccount.mockResolvedValue({ ok: true, data: { account: disconnected } });
-    await renderConnected(); fireEvent.click(screen.getByRole("button", { name: "Read bounded EC2 inventory" })); await screen.findByText(/i-before/);
+    await renderConnected(); fireEvent.click(screen.getByRole("button", { name: "Read a sample of EC2 instances" })); await screen.findByText(/i-before/);
     confirmDisconnect();
     await screen.findByText(/V19 connection disconnected/);
     expect(mock.client.disconnectDesktopAwsAccount).toHaveBeenCalledExactlyOnceWith("account-1", 1);
-    expect(screen.queryByText(/i-before/)).toBeNull(); expect(screen.queryByRole("button", { name: "Read bounded EC2 inventory" })).toBeNull();
+    expect(screen.queryByText(/i-before/)).toBeNull(); expect(screen.queryByRole("button", { name: "Read a sample of EC2 instances" })).toBeNull();
     expect(screen.getByRole("button", { name: "Prepare a fresh reconnection" })).toBeTruthy();
   });
   it("does not reuse a stale enrollment challenge for reconnection", async () => {
@@ -235,9 +235,9 @@ describe("AWS disconnect confirmation and stale outcome handling", () => {
     await renderConnected(); confirmDisconnect();
     expect((await screen.findByRole("alert")).textContent).toContain("outcome is unconfirmed");
     expect(screen.queryByText(/V19 connection disconnected/)).toBeNull();
-    expect(screen.queryByRole("button", { name: "Read bounded EC2 inventory" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Read a sample of EC2 instances" })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Refresh AWS account state" }));
-    await screen.findByRole("button", { name: "Read bounded EC2 inventory" });
+    await screen.findByRole("button", { name: "Read a sample of EC2 instances" });
   });
   it("does not apply an old disconnect result after credentials change", async () => {
     const pending = deferred<unknown>(); mock.client.disconnectDesktopAwsAccount.mockReturnValue(pending.promise);
@@ -255,12 +255,12 @@ describe("AWS disconnect confirmation and stale outcome handling", () => {
     fireEvent.click(screen.getByRole("button", { name: "Refresh AWS account state" }));
     mock.client.disconnectDesktopAwsAccount.mockResolvedValue({ ok: true, data: { account: disconnected } }); confirmDisconnect();
     await screen.findByText(/V19 connection disconnected/); stale.resolve({ ok: true, data: { accounts: [account] } });
-    await new Promise(resolve => setTimeout(resolve, 0)); expect(screen.queryByRole("button", { name: "Read bounded EC2 inventory" })).toBeNull();
+    await new Promise(resolve => setTimeout(resolve, 0)); expect(screen.queryByRole("button", { name: "Read a sample of EC2 instances" })).toBeNull();
   });
   it("cannot display an inventory request that finishes after disconnect started", async () => {
     const inventoryRead = deferred<unknown>(); mock.client.desktopAwsInventory.mockReturnValue(inventoryRead.promise);
     const disconnect = deferred<unknown>(); mock.client.disconnectDesktopAwsAccount.mockReturnValue(disconnect.promise);
-    await renderConnected(); fireEvent.click(screen.getByRole("button", { name: "Read bounded EC2 inventory" }));
+    await renderConnected(); fireEvent.click(screen.getByRole("button", { name: "Read a sample of EC2 instances" }));
     confirmDisconnect(); inventoryRead.resolve({ ok: true, data: inventory });
     await new Promise(resolve => setTimeout(resolve, 0)); expect(screen.queryByText(/i-before/)).toBeNull();
   });
@@ -273,9 +273,9 @@ describe("AWS disconnect confirmation and stale outcome handling", () => {
     pending.resolve({ ok: true, data: { account: disconnected } });
     await new Promise(resolve => setTimeout(resolve, 0));
     expect(screen.queryByText(/V19 connection disconnected/)).toBeNull();
-    expect(screen.queryByRole("button", { name: "Read bounded EC2 inventory" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Read a sample of EC2 instances" })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Refresh AWS account state" }));
-    await screen.findByRole("button", { name: "Read bounded EC2 inventory" });
+    await screen.findByRole("button", { name: "Read a sample of EC2 instances" });
   });
   it("rejects stale disconnect state and notice when a newer list resolves in the same React batch", async () => {
     const command = deferred<unknown>(); mock.client.disconnectDesktopAwsAccount.mockReturnValue(command.promise);
@@ -292,10 +292,10 @@ describe("AWS disconnect confirmation and stale outcome handling", () => {
     });
     expect(screen.queryByText(/V19 connection disconnected/)).toBeNull();
     expect(screen.getByText("Last service validation: 2026-10-15T02:00:00Z")).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "Read bounded EC2 inventory" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Read a sample of EC2 instances" })).toBeNull();
     mock.client.desktopCloudAccounts.mockResolvedValue({ ok: true, data: { accounts: [{ ...account, connectionVersion: 3 }] } });
     fireEvent.click(screen.getByRole("button", { name: "Refresh AWS account state" }));
-    await screen.findByRole("button", { name: "Read bounded EC2 inventory" });
+    await screen.findByRole("button", { name: "Read a sample of EC2 instances" });
   });
   it("keeps inventory hidden when a newer list returns precommit state during disconnect", async () => {
     const pending = deferred<unknown>(); mock.client.disconnectDesktopAwsAccount.mockReturnValue(pending.promise);
@@ -303,11 +303,11 @@ describe("AWS disconnect confirmation and stale outcome handling", () => {
     fireEvent.click(screen.getByRole("button", { name: "Refresh AWS account state" }));
     await waitFor(() => expect(mock.client.desktopCloudAccounts).toHaveBeenCalledTimes(2));
     await waitFor(() => expect((screen.getByRole("button", { name: "Refresh AWS account state" }) as HTMLButtonElement).disabled).toBe(false));
-    expect(screen.queryByRole("button", { name: "Read bounded EC2 inventory" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Read a sample of EC2 instances" })).toBeNull();
     expect(screen.getByRole("button", { name: "Disconnecting V19 access…" })).toBeTruthy();
     pending.resolve({ ok: true, data: { account: disconnected } });
     await screen.findByText(/V19 connection disconnected/);
-    expect(screen.queryByRole("button", { name: "Read bounded EC2 inventory" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Read a sample of EC2 instances" })).toBeNull();
   });
   it("requires a post-settlement list instead of a delayed precommit list to release suspension", async () => {
     const command = deferred<unknown>(); mock.client.disconnectDesktopAwsAccount.mockReturnValue(command.promise);
@@ -318,13 +318,13 @@ describe("AWS disconnect confirmation and stale outcome handling", () => {
     await screen.findByRole("alert");
     precommit.resolve({ ok: true, data: { accounts: [account] } });
     await waitFor(() => expect((screen.getByRole("button", { name: "Refresh AWS account state" }) as HTMLButtonElement).disabled).toBe(false));
-    expect(screen.queryByRole("button", { name: "Read bounded EC2 inventory" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Read a sample of EC2 instances" })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Refresh AWS account state" }));
-    await screen.findByRole("button", { name: "Read bounded EC2 inventory" });
+    await screen.findByRole("button", { name: "Read a sample of EC2 instances" });
   });
   it("invalidates a displayed inventory when connection version changes with the same timestamp", async () => {
     mock.client.desktopAwsInventory.mockResolvedValue({ ok: true, data: inventory }); await renderConnected();
-    fireEvent.click(screen.getByRole("button", { name: "Read bounded EC2 inventory" })); await screen.findByText(/i-before/);
+    fireEvent.click(screen.getByRole("button", { name: "Read a sample of EC2 instances" })); await screen.findByText(/i-before/);
     mock.client.desktopCloudAccounts.mockResolvedValue({ ok: true, data: { accounts: [{ ...account, connectionVersion: 3 }] } });
     fireEvent.click(screen.getByRole("button", { name: "Refresh AWS account state" }));
     await waitFor(() => expect(screen.queryByText(/i-before/)).toBeNull());

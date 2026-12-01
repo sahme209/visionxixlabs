@@ -47,7 +47,7 @@ it("refuses changed bytes behind the selected artifact ID and recovers with fres
   expect(screen.queryByText(/Artifact bytes checked/)).toBeNull();
   fireEvent.click(screen.getByRole("button",{name:"Read saved plan metadata"}));
   fireEvent.click(await screen.findByRole("button",{name:/Inspect bbbbbbbbbbbb/}));
-  expect(await screen.findByText(/Artifact bytes checked.*owned local fixture/)).toBeTruthy();
+  expect(await screen.findByText(/Artifact bytes checked.*local test files only/)).toBeTruthy();
   expect(screen.getByText(/SHA-256 bbbbbbbbbbbb/)).toBeTruthy();
 });
 

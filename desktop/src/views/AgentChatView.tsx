@@ -1585,7 +1585,7 @@ function RepositoryEvidenceDetails({ action }: { action: Proposal }) {
         <pre tabIndex={0} className="max-h-60 overflow-auto whitespace-pre text-xs">{file.content.slice(0, 6000)}</pre>
         {(file.content.length > 6000 || file.truncated === true) && <p>Display limited; the complete file is not shown.</p>}
       </div>)}
-      <p>These files are a bounded subset of the repository, not a complete review.</p>
+      <p>These files are only part of the repository, not a complete review.</p>
       {result.inspectedFiles.length > files.length && <p>Additional or restricted files are omitted from this display.</p>}
       {Array.isArray(result.readErrors) && result.readErrors.length > 0 && <p>Some repository reads failed.</p>}
     </>;

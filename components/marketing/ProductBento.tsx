@@ -1,7 +1,7 @@
 import Link from "next/link";
 
 /**
- * Bento grids of real product screens (synthetic workspace data). Each tile links to the guide for that
+ * Bento grids of real product screens (sample workspace data). Each tile links to the guide for that
  * screen. Wide tiles span two columns; order tiles so each row of three fills.
  */
 export interface ScreenTile { src: string; title: string; body: string; href: string; wide: boolean; focus: string }
@@ -17,7 +17,7 @@ export function ScreenGallery({ id, eyebrow, title, lead, tiles }: { id: string;
           <li key={t.src} className={t.wide ? "sm:col-span-2" : ""}>
             <Link href={t.href} className="group flex h-full flex-col overflow-hidden rounded-2xl border border-white/8 bg-[#0f0f0f] transition hover:border-white/20 focus-visible:outline focus-visible:outline-2 focus-visible:outline-white/50">
               <div className="relative aspect-[16/9] overflow-hidden border-b border-white/6 bg-black">
-                <img src={t.src} alt={`${t.title}: V19 screen with synthetic data`} loading="lazy" decoding="async" className="h-full w-full object-cover transition duration-500 group-hover:scale-[1.03] motion-reduce:transition-none motion-reduce:group-hover:scale-100" style={{ objectPosition: t.focus }} />
+                <img src={t.src} alt={`${t.title}: V19 screen with sample data`} loading="lazy" decoding="async" className="h-full w-full object-cover transition duration-500 group-hover:scale-[1.03] motion-reduce:transition-none motion-reduce:group-hover:scale-100" style={{ objectPosition: t.focus }} />
               </div>
               <div className="flex flex-1 flex-col p-5">
                 <h3 className="text-[15px] font-medium text-white">{t.title}</h3>
@@ -43,7 +43,7 @@ export const HOME_TILES: readonly ScreenTile[] = [
 ];
 
 export function ProductBento() {
-  return <ScreenGallery id="inside-v19-title" eyebrow="Inside V19" title="The real screens, not mockups" lead="From the desktop app and the web cockpit, shown with a synthetic workspace." tiles={HOME_TILES} />;
+  return <ScreenGallery id="inside-v19-title" eyebrow="Inside V19" title="The real screens, not mockups" lead="From the desktop app and the web cockpit, shown with a sample workspace." tiles={HOME_TILES} />;
 }
 
 export const SECURITY_TILES: readonly ScreenTile[] = [
@@ -55,7 +55,7 @@ export const SECURITY_TILES: readonly ScreenTile[] = [
 ];
 
 export function SecurityScreens() {
-  return <ScreenGallery id="security-screens-title" eyebrow="In the product" title="The controls, on screen" lead="Where these boundaries show up in the cockpit. Synthetic workspace data." tiles={SECURITY_TILES} />;
+  return <ScreenGallery id="security-screens-title" eyebrow="In the product" title="The controls, on screen" lead="Where these boundaries show up in the cockpit. Sample workspace data." tiles={SECURITY_TILES} />;
 }
 
 export const CAPABILITY_TILES: readonly ScreenTile[] = [
@@ -67,7 +67,7 @@ export const CAPABILITY_TILES: readonly ScreenTile[] = [
 ];
 
 export function CapabilityScreens() {
-  return <ScreenGallery id="capability-screens-title" eyebrow="In the product" title="Each step, on screen" lead="The playbook above, as it appears in the desktop app and the cockpit. Synthetic workspace data." tiles={CAPABILITY_TILES} />;
+  return <ScreenGallery id="capability-screens-title" eyebrow="In the product" title="Each step, on screen" lead="The playbook above, as it appears in the desktop app and the cockpit. Sample workspace data." tiles={CAPABILITY_TILES} />;
 }
 
 export const OPERATE_TILES: readonly ScreenTile[] = [
@@ -80,7 +80,7 @@ export const OPERATE_TILES: readonly ScreenTile[] = [
   { src: "/docs/cockpit/delivery-health.webp", title: "Delivery health", body: "Which services ship smoothly and which keep getting stuck.", href: "/docs/workspaces", wide: false, focus: "center 20%" },
 ];
 export function OperateScreens() {
-  return <ScreenGallery id="operate-screens-title" eyebrow="Run releases at scale" title="The release desk, on screen" lead="Catalog, lifecycles, configuration, windows, runbooks and insights in the web cockpit. Synthetic workspace data." tiles={OPERATE_TILES} />;
+  return <ScreenGallery id="operate-screens-title" eyebrow="Run releases at scale" title="The release desk, on screen" lead="Catalog, lifecycles, configuration, windows, runbooks and insights in the web cockpit. Sample workspace data." tiles={OPERATE_TILES} />;
 }
 
 export const DESKTOP_TILES: readonly ScreenTile[] = [
@@ -91,7 +91,7 @@ export const DESKTOP_TILES: readonly ScreenTile[] = [
   { src: "/docs/desktop/tickets.webp", title: "Tickets", body: "Jira, ServiceNow and Linear kept in step with what shipped.", href: "/docs/integration-setup", wide: false, focus: "center 15%" },
 ];
 export function DesktopScreens() {
-  return <ScreenGallery id="desktop-screens-title" eyebrow="The desktop app" title="What you are installing" lead="The V19 desktop app on macOS, Windows and Linux, shown with a synthetic workspace." tiles={DESKTOP_TILES} />;
+  return <ScreenGallery id="desktop-screens-title" eyebrow="The desktop app" title="What you are installing" lead="The V19 desktop app on macOS, Windows and Linux, shown with a sample workspace." tiles={DESKTOP_TILES} />;
 }
 
 export const CONNECT_TILES: readonly ScreenTile[] = [
@@ -102,7 +102,7 @@ export const CONNECT_TILES: readonly ScreenTile[] = [
   { src: "/docs/cockpit/agent-gateway.webp", title: "Agent gateway", body: "Bring your own agents; every action they request goes through the same policy and approvals.", href: "/docs/agent-gateway", wide: false, focus: "center 20%" },
 ];
 export function ConnectScreens() {
-  return <ScreenGallery id="connect-screens-title" eyebrow="In the product" title="Connections, on screen" lead="How integrations, webhooks, MCP servers and plugins look in the cockpit. Synthetic workspace data." tiles={CONNECT_TILES} />;
+  return <ScreenGallery id="connect-screens-title" eyebrow="In the product" title="Connections, on screen" lead="How integrations, webhooks, MCP servers and plugins look in the cockpit. Sample workspace data." tiles={CONNECT_TILES} />;
 }
 
 export const TRUST_TILES: readonly ScreenTile[] = [
@@ -113,7 +113,7 @@ export const TRUST_TILES: readonly ScreenTile[] = [
   { src: "/docs/cockpit/custom-roles.webp", title: "Custom roles that only remove", body: "A custom role can never grant more than the built-in role it starts from.", href: "/docs/permissions-model", wide: false, focus: "center 20%" },
 ];
 export function TrustScreens() {
-  return <ScreenGallery id="trust-screens-title" eyebrow="In the product" title="Where these controls live" lead="The pages a security reviewer will want to see. Synthetic workspace data." tiles={TRUST_TILES} />;
+  return <ScreenGallery id="trust-screens-title" eyebrow="In the product" title="Where these controls live" lead="The pages a security reviewer will want to see. Sample workspace data." tiles={TRUST_TILES} />;
 }
 
 export const PLAN_TILES: readonly ScreenTile[] = [
@@ -124,7 +124,7 @@ export const PLAN_TILES: readonly ScreenTile[] = [
   { src: "/docs/cockpit/settings.webp", title: "Workspace settings", body: "Budgets, providers and limits under your control.", href: "/docs/settings", wide: false, focus: "center 20%" },
 ];
 export function PlanScreens() {
-  return <ScreenGallery id="plan-screens-title" eyebrow="What you get" title="Everything included, on screen" lead="Every workspace gets the whole product. You prepay only for AI and, from July 2027, production services. Synthetic workspace data." tiles={PLAN_TILES} />;
+  return <ScreenGallery id="plan-screens-title" eyebrow="What you get" title="Everything included, on screen" lead="Every workspace gets the whole product. You prepay only for AI and, from July 2027, production services. Sample workspace data." tiles={PLAN_TILES} />;
 }
 
 export const FLOW_TILES: readonly ScreenTile[] = [
@@ -135,7 +135,7 @@ export const FLOW_TILES: readonly ScreenTile[] = [
   { src: "/docs/desktop/apps-and-skills.webp", title: "Extend with skills", body: "Reviewed skills and apps the Agent can use.", href: "/docs/plugins", wide: false, focus: "center 15%" },
 ];
 export function FlowScreens() {
-  return <ScreenGallery id="flow-screens-title" eyebrow="In the desktop app" title="The council's work, on screen" lead="Where each step of the flow shows up in the V19 desktop app. Synthetic workspace data." tiles={FLOW_TILES} />;
+  return <ScreenGallery id="flow-screens-title" eyebrow="In the desktop app" title="The council's work, on screen" lead="Where each step of the flow shows up in the V19 desktop app. Sample workspace data." tiles={FLOW_TILES} />;
 }
 
 export const COMPARE_TILES: readonly ScreenTile[] = [
@@ -146,7 +146,7 @@ export const COMPARE_TILES: readonly ScreenTile[] = [
   { src: "/docs/cockpit/audit-security.webp", title: "Audit you can export", body: "Every decision and outcome, readable by your SIEM.", href: "/docs/audit-logs", wide: false, focus: "center 20%" },
 ];
 export function CompareScreens() {
-  return <ScreenGallery id="compare-screens-title" eyebrow="Evidence to inspect" title="What to look for, on screen" lead="The screens behind the questions above. Synthetic workspace data." tiles={COMPARE_TILES} />;
+  return <ScreenGallery id="compare-screens-title" eyebrow="Evidence to inspect" title="What to look for, on screen" lead="The screens behind the questions above. Sample workspace data." tiles={COMPARE_TILES} />;
 }
 
 export const ENTERPRISE_TILES: readonly ScreenTile[] = [
@@ -157,7 +157,7 @@ export const ENTERPRISE_TILES: readonly ScreenTile[] = [
   { src: "/docs/cockpit/trust-tools.webp", title: "Trust tools", body: "Verify the audit log and preview a rule before it applies.", href: "/docs/trust-tools", wide: false, focus: "center 20%" },
 ];
 export function EnterpriseScreens() {
-  return <ScreenGallery id="enterprise-screens-title" eyebrow="For your security review" title="The evidence, on screen" lead="Where each control lives in the cockpit, so you can inspect it yourself. Synthetic workspace data." tiles={ENTERPRISE_TILES} />;
+  return <ScreenGallery id="enterprise-screens-title" eyebrow="For your security review" title="The evidence, on screen" lead="Where each control lives in the cockpit, so you can inspect it yourself. Sample workspace data." tiles={ENTERPRISE_TILES} />;
 }
 
 export const GUIDE_TILES: readonly ScreenTile[] = [
@@ -168,7 +168,7 @@ export const GUIDE_TILES: readonly ScreenTile[] = [
   { src: "/docs/cockpit/variables.webp", title: "Roll back with confidence", body: "Configuration travels with the release, so recovery restores it too.", href: "/docs/rollback", wide: false, focus: "center 20%" },
 ];
 export function GuideScreens() {
-  return <ScreenGallery id="guide-screens-title" eyebrow="See it first" title="The guides, on screen" lead="What each guide walks you through, in the desktop app and the cockpit. Synthetic workspace data." tiles={GUIDE_TILES} />;
+  return <ScreenGallery id="guide-screens-title" eyebrow="See it first" title="The guides, on screen" lead="What each guide walks you through, in the desktop app and the cockpit. Sample workspace data." tiles={GUIDE_TILES} />;
 }
 
 export const BELIEF_TILES: readonly ScreenTile[] = [
@@ -179,7 +179,7 @@ export const BELIEF_TILES: readonly ScreenTile[] = [
   { src: "/docs/cockpit/audit-security.webp", title: "A record you can read", body: "Who acted, what was decided and what happened.", href: "/docs/audit-logs", wide: false, focus: "center 20%" },
 ];
 export function BeliefScreens() {
-  return <ScreenGallery id="belief-screens-title" eyebrow="In the product" title="What these beliefs look like" lead="Each belief above, as it shows up in V19. Synthetic workspace data." tiles={BELIEF_TILES} />;
+  return <ScreenGallery id="belief-screens-title" eyebrow="In the product" title="What these beliefs look like" lead="Each belief above, as it shows up in V19. Sample workspace data." tiles={BELIEF_TILES} />;
 }
 
 export const DESIGN_TILES: readonly ScreenTile[] = [
@@ -190,7 +190,7 @@ export const DESIGN_TILES: readonly ScreenTile[] = [
   { src: "/docs/cockpit/overview.webp", title: "Honesty", body: "Unknown states are shown as unknown, never as healthy.", href: "/docs/surfaces", wide: false, focus: "center 20%" },
 ];
 export function DesignScreens() {
-  return <ScreenGallery id="design-screens-title" eyebrow="Applied" title="The principles, on screen" lead="How these rules shape the desktop app and the cockpit. Synthetic workspace data." tiles={DESIGN_TILES} />;
+  return <ScreenGallery id="design-screens-title" eyebrow="Applied" title="The principles, on screen" lead="How these rules shape the desktop app and the cockpit. Sample workspace data." tiles={DESIGN_TILES} />;
 }
 
 export const BUILD_TILES: readonly ScreenTile[] = [
@@ -201,5 +201,5 @@ export const BUILD_TILES: readonly ScreenTile[] = [
   { src: "/docs/cockpit/webhooks.webp", title: "Signed events", body: "Every outbound event is signed and retried.", href: "/docs/integration-setup", wide: false, focus: "center 20%" },
 ];
 export function BuildScreens() {
-  return <ScreenGallery id="build-screens-title" eyebrow="Practice, shipped" title="The handbook, on screen" lead="Where these engineering practices show up in the product. Synthetic workspace data." tiles={BUILD_TILES} />;
+  return <ScreenGallery id="build-screens-title" eyebrow="Practice, shipped" title="The handbook, on screen" lead="Where these engineering practices show up in the product. Sample workspace data." tiles={BUILD_TILES} />;
 }
