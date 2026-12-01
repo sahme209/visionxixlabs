@@ -600,7 +600,7 @@
     {
       "href": "/docs/audit-logs",
       "source": "app/docs/audit-logs/page.tsx",
-      "sourceSha256": "49c14405fb6b03912832816242b5fc52fdb16fe64fa9d4ce4359358f377138c6",
+      "sourceSha256": "6847e94be890a25145b040e4933a630e4c8b54d9d1559206bbb4f2f1a8d20786",
       "fields": [
         "Read the evidence, not just the status.",
         "A saved decision, an attempted action and an observed external result answer different questions.",
