@@ -70,6 +70,9 @@ const resolverHref: Record<PlatformId, string> = {
   linux: "/api/desktop/download?platform=linux",
 };
 
+/** V19 Studio in the Microsoft Store (approved 1 Dec 2026). Store installs are signed and updated by Microsoft. */
+export const MICROSOFT_STORE_URL = "https://apps.microsoft.com/detail/9NT5CQGD24GL";
+
 const subscribe = () => () => undefined;
 
 function detectPlatform(): PlatformDetection {
@@ -313,6 +316,18 @@ function DownloadCard({
             const available = runtimeReady && Boolean(asset);
             return (
               <div key={id}>
+              {id === "windows" && <>
+                <a
+                  href={MICROSOFT_STORE_URL}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className={compact ? "inline-flex h-8 w-full items-center justify-center gap-2 rounded-lg bg-zinc-100 px-2 text-xs font-medium text-zinc-900 hover:bg-white" : "inline-flex w-full min-h-11 items-center justify-center gap-2 rounded-lg bg-[#efefea] px-4 text-sm font-medium text-[#11120f] transition hover:bg-white"}
+                >
+                  <ArrowDownTrayIcon className="h-4 w-4" />
+                  Get it from the Microsoft Store
+                </a>
+                <p className="mt-2 mb-3 text-[11px] leading-5 text-zinc-400">Installed and kept up to date by Microsoft, with no SmartScreen warning. Or download the installer directly:</p>
+              </>}
               <a
                 href={available && asset ? asset.downloadUrl : resolverHref[id]}
                 download={available && asset ? asset.fileName : undefined}
@@ -328,7 +343,7 @@ function DownloadCard({
                   : "Manifest reports signed")
                 : "Signing not confirmed"}</p> : null}
               {asset?.installFriction ? <p className="mt-1 text-[11px] leading-5 text-zinc-400">{asset.installFriction}</p> : null}
-              {id === "windows" && <p className="mt-3 text-xs leading-5 text-zinc-400">Windows trusted signing remains unresolved; SmartScreen warnings may appear. A manifest signing report does not establish Windows trust or reputation. Follow your organization’s software policy when deciding whether to install.</p>}
+              {id === "windows" && <p className="mt-3 text-xs leading-5 text-zinc-400">The direct installer isn&apos;t yet signed with a trusted Windows certificate, so SmartScreen may warn. The Microsoft Store version doesn&apos;t have this problem. Follow your organization’s software policy when deciding which to install.</p>}
               </div>
             );
           })}
