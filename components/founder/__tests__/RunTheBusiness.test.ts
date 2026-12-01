@@ -14,6 +14,8 @@ const data: FounderOperations = {
   platform: null,
   checklist: { state: { done: { w9: { at: now, by: "founder@example.test" } } }, version: 4 },
   customers: { rows: [{ organizationId: "org_paying_abc123", score: 30, band: "at_risk", reasons: ["Card payment failed", "No activity in 30 days"], paying: true, tier: "pro", lastActiveAt: null, deployments30: 0, aiCalls30: 0, members: 2 }], bands: { healthy: 4, watch: 1, at_risk: 1, new: 2 }, payingAtRisk: 1 },
+  releases: { latest: { version: "0.1.31", publishedAt: now, url: "https://example.test/r", downloads: 42, byPlatform: [{ platform: "Mac", downloads: 30 }, { platform: "Windows", downloads: 12 }] }, daysSinceLatest: 0, releases30: 3, downloadsAllTime: 120, recent: [{ version: "0.1.31", publishedAt: now, url: "https://example.test/r", downloads: 42, byPlatform: [{ platform: "Mac", downloads: 30 }, { platform: "Windows", downloads: 12 }] }] },
+  website: { commit: "abc1234", ref: "main", deploymentId: "dpl_x" },
 };
 
 describe("RunTheBusiness", () => {
@@ -28,6 +30,10 @@ describe("RunTheBusiness", () => {
     const health = screen.getByRole("region", { name: "Customer health" });
     expect(within(health).getByText("Workspace …abc123")).toBeTruthy();
     expect(within(health).getByText("Card payment failed · No activity in 30 days")).toBeTruthy();
+    const rel = screen.getByRole("region", { name: "V19 releases" });
+    expect(within(rel).getAllByText("0.1.31").length).toBe(2);
+    expect(within(rel).getByText("Mac 30 · Windows 12")).toBeTruthy();
+    expect(within(rel).getByText("abc1234")).toBeTruthy();
     expect(within(health).getByText(/4 healthy · 1 watch · 1 at risk · 2 new/)).toBeTruthy();
   });
   it("ticks an owner item and saves it at the version read", async () => {

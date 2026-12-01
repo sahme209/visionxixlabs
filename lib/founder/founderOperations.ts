@@ -7,6 +7,23 @@ import "server-only";
 import { prisma } from "@/lib/db";
 import { failurePct, rankHealth, workspaceHealth, type MoneyOps, type PlatformHealth, type WorkspaceHealth } from "./operations";
 import { readChecklistState, type ChecklistState } from "./ownerChecklist";
+import { summarizeReleases, type RawRelease, type ReleaseSummary } from "./releases";
+
+const RELEASE_REPO = `${process.env.AXIOM_DESKTOP_REPO_OWNER ?? "sahme209"}/${process.env.AXIOM_DESKTOP_REPO_NAME ?? "axiom-releases"}`;
+
+/** The live website build, from the hosting platform's own build variables. */
+function liveBuild(): { commit: string | null; ref: string | null; deploymentId: string | null } {
+  return { commit: process.env.VERCEL_GIT_COMMIT_SHA?.slice(0, 7) ?? null, ref: process.env.VERCEL_GIT_COMMIT_REF ?? null, deploymentId: process.env.VERCEL_DEPLOYMENT_ID ?? null };
+}
+
+async function readReleases(now: Date): Promise<ReleaseSummary> {
+  const res = await fetch(`https://api.github.com/repos/${RELEASE_REPO}/releases?per_page=30`, {
+    headers: { Accept: "application/vnd.github+json", "User-Agent": "v19-founder-console" },
+    cache: "no-store", signal: AbortSignal.timeout(5_000),
+  });
+  if (!res.ok) throw new Error(`releases_${res.status}`);
+  return summarizeReleases((await res.json()) as RawRelease[], now);
+}
 
 const DAY = 86_400_000;
 const safe = async <T>(read: () => Promise<T>): Promise<T | null> => { try { return await read(); } catch { return null; } };
@@ -19,11 +36,14 @@ export interface FounderOperations {
   checklist: { state: ChecklistState; version: number } | null;
   /** Workspaces most worth a look first, with counts per health band across all of them. */
   customers: { rows: WorkspaceHealth[]; bands: Record<WorkspaceHealth["band"], number>; payingAtRisk: number } | null;
+  /** Desktop releases customers download, from the public release repository. */
+  releases: ReleaseSummary | null;
+  website: { commit: string | null; ref: string | null; deploymentId: string | null };
 }
 
 export async function readFounderOperations(now = new Date()): Promise<FounderOperations> {
   const d7 = new Date(now.getTime() - 7 * DAY), d30 = new Date(now.getTime() - 30 * DAY), in7 = new Date(now.getTime() + 7 * DAY);
-  const [money, platform, checklist, customers] = await Promise.all([
+  const [money, platform, checklist, customers, releases] = await Promise.all([
     safe(async (): Promise<MoneyOps> => {
       const [invoices, pastDue, trials, cancelling, addOnRefunds, supporterRefunds, disputes, lost, lastEvent, events7] = await Promise.all([
         prisma.creditInvoice.findMany({ where: { status: "open", livemode: true }, select: { amountCents: true, dueAt: true }, take: 5_000 }),
@@ -108,6 +128,7 @@ export async function readFounderOperations(now = new Date()): Promise<FounderOp
       for (const h of all) bands[h.band] += 1;
       return { rows: rankHealth(all).slice(0, 25), bands, payingAtRisk: all.filter((h) => h.paying && h.band === "at_risk").length };
     }),
+    safe(() => readReleases(now)),
   ]);
-  return { generatedAt: now.toISOString(), money, platform, checklist, customers };
+  return { generatedAt: now.toISOString(), money, platform, checklist, customers, releases, website: liveBuild() };
 }

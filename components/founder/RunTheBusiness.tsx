@@ -35,7 +35,7 @@ const ago = (iso: string | null, now: Date) => { if (!iso) return "Never"; const
 
 /** The founder's operations page: what needs attention, money, platform health and the owner's own list. */
 export function RunTheBusiness({ data }: { data: FounderOperations }) {
-  const { money: m, platform: p, checklist, customers: cu } = data;
+  const { money: m, platform: p, checklist, customers: cu, releases: rel, website } = data;
   const now = new Date(data.generatedAt);
   const progress = checklist ? checklistProgress(checklist.state, now) : null;
   const attention = attentionItems(m, p, progress, now, cu?.payingAtRisk ?? 0);
@@ -91,6 +91,27 @@ export function RunTheBusiness({ data }: { data: FounderOperations }) {
           </>}
         </Section>
       </div>
+
+      <Section id="releases-heading" title="V19 releases" intro="What customers install and run: the website build that is live now, and the desktop releases on the public download page with how often each was downloaded." unavailable={false}>
+        <dl className="mt-3 grid grid-cols-2 gap-3 text-sm sm:grid-cols-4">
+          <Stat label="Live website build" value={website.commit ?? "Not reported"} sub={website.commit ? `From ${website.ref ?? "an unnamed branch"}` : "Only shown on the hosted site"} />
+          {rel ? <>
+            <Stat label="Latest desktop version" value={rel.latest ? rel.latest.version : "None published"} sub={rel.daysSinceLatest === null ? undefined : rel.daysSinceLatest === 0 ? "Published today" : `Published ${rel.daysSinceLatest} day${rel.daysSinceLatest === 1 ? "" : "s"} ago`} tone={rel.daysSinceLatest !== null && rel.daysSinceLatest > 30 ? "attention" : null} />
+            <Stat label="Desktop releases, 30 days" value={num(rel.releases30)} />
+            <Stat label="Installer downloads, all time" value={num(rel.downloadsAllTime)} sub="Direct downloads only; Microsoft Store installs are counted by Microsoft" />
+          </> : <div className="col-span-3"><dt className="text-xs text-zinc-500">Desktop releases</dt><dd role="status" className="text-sm text-amber-300">The public release list could not be read right now.</dd></div>}
+        </dl>
+        {rel && rel.recent.length > 0 && <div className="mt-3 overflow-x-auto"><table className="w-full min-w-[480px] text-left text-xs">
+          <caption className="sr-only">Recent desktop releases and installer downloads</caption>
+          <thead className="text-zinc-500"><tr><th scope="col" className="pb-1.5 pr-3 font-normal">Version</th><th scope="col" className="pb-1.5 pr-3 font-normal">Published</th><th scope="col" className="pb-1.5 pr-3 text-right font-normal">Downloads</th><th scope="col" className="pb-1.5 font-normal">By platform</th></tr></thead>
+          <tbody className="divide-y divide-white/[0.06]">{rel.recent.map((r) => <tr key={r.version}>
+            <th scope="row" className="py-1.5 pr-3 font-normal"><a href={r.url} target="_blank" rel="noreferrer" className="text-zinc-200 underline decoration-white/20 underline-offset-4">{r.version}</a></th>
+            <td className="py-1.5 pr-3 text-zinc-300">{new Date(r.publishedAt).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}</td>
+            <td className="py-1.5 pr-3 text-right tabular-nums text-zinc-300">{num(r.downloads)}</td>
+            <td className="py-1.5 text-zinc-400">{r.byPlatform.map((x) => `${x.platform} ${num(x.downloads)}`).join(" · ") || "—"}</td>
+          </tr>)}</tbody>
+        </table></div>}
+      </Section>
 
       <Section id="customer-health-heading" title="Customer health" intro="Every workspace scored from 100, losing points for failed payments, cancelling, going quiet, failing deployments, open incidents and frustrated feedback. Paying workspaces come first, lowest score on top." unavailable={cu === null}>
         {cu && <>
