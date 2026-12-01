@@ -32,6 +32,6 @@ A small open-weights model, fine-tuned on V19's own rules, that runs on the cust
 ## Next
 
 1. Read the CI benchmark, pick the base model, update `V19_AI_SLOT_DEFAULT` and the Modelfile together.
-2. Desktop: free starter AI on the local `v19-ai` slot (needs Ollama or a bundled runtime on the Mac/PC).
+2. Desktop: free starter AI on the local `v19-ai` slot. **Started:** Settings → Models shows local status, setup commands and a sample policy check (`desktop/src/lib/v19AiLocal.ts`, native bridge `desktop/src-tauri/src/local_model.rs`, loopback Ollama only, slot model only). Next: use it in deployment review (explain risk/policy/evidence) and bundle a runtime so customers need no Ollama install.
 3. One owner decision: GPU budget + base model for the fine-tune. Ship only if the fine-tune beats the base on the held-out test set with zero increase in invented ids.
 4. Grow the dataset: real (anonymised, opt-in) decisions, V19 docs, more frameworks and rules; add a human-reviewed gold set.
