@@ -65,6 +65,189 @@ curl -fsS -H "Authorization: Bearer $VXL_API_KEY" \
   | jq -e '.gate.passed' >/dev/null || exit 1
 ```
 
+## Governed deploys from CI: `/api/v1/deployments`
+
+Start a deployment from any CI system or script and get exactly the gates a person
+gets in the desktop app: archived tenant, change window and freeze, stability warning,
+branch policy, signed commits, build-once digest, ring order, deployment checks,
+change ticket, approvals for exactly this commit, idempotency and plan quota.
+
+The key acts as **its owner** (the person who created it), who must still be a
+workspace member whose role can deploy. The owner can never approve their own key's
+deployment, and there is no emergency bypass by API. The key needs an explicit
+`deploy:request` scope; the catch-all `*` is not enough.
+
+```bash
+curl -fsS -X POST https://visionxixlabs.com/api/v1/deployments \
+  -H "Authorization: Bearer $VXL_API_KEY" -H "Idempotency-Key: ci-$GITHUB_RUN_ID" \
+  -H "Content-Type: application/json" \
+  -d '{"repository":"acme/api","environment":"production","ref":"main"}'
+```
+
+A refusal is `409` with the gate's code. When the commit needs approval the response
+is `deploy_approval_required` with an `approvalRequestId`: people approve it in the
+cockpit, and the pipeline retries with the **same** `Idempotency-Key`. Wait for the
+result with `GET /api/v1/deployments/{id}` (terminal when `status` is `completed`).
+
+Stop a running deployment with `POST /api/v1/deployments/{id}/cancel`, or re-run a
+failed one's failed jobs (same commit, within 24 hours, after re-checking the change
+window and freeze) with `POST /api/v1/deployments/{id}/retry`.
+
+SDKs: `createDeployment()` / `create_deployment()` / `CreateDeployment(ctx)` and
+`getDeployment()` / `get_deployment()` / `GetDeployment(ctx)`.
+
+Every deployment is risk-scored from facts (environment tier, a good deployment to
+roll back to, failing recent releases, open incidents, a burning error budget, local
+time). The success response and the audit record carry `risk: { level, score,
+reasons }`. Tag an environment `risk-gate:on` to require one approval for `high`
+risk and two for `critical`, on top of the environment's own rule; the refusal is
+`deploy_approval_required` with `risk`.
+
+## Config contracts: `/api/v1/config-contracts`
+
+The largest recent outages shipped a generated config or content file that deployed
+fine and broke its reader: a feature file that doubled past its 200-entry limit, a
+channel file with 21 fields where the reader expected 20. A config contract states
+what a change target's content must look like:
+
+```json
+PUT /api/v1/config-contracts
+{ "target": "bot-management/*", "format": "json", "maxEntries": 200,
+  "requiredKeys": ["name", "weight"], "maxGrowthPercent": 50 }
+```
+
+`format` is `json` (entries are array items or object keys; `requiredKeys` apply to
+each object), `lines` (non-empty, non-`#` lines; `fieldCount` with
+`fieldDelimiter`, default `,`) or `text`. `maxBytes`, `maxEntries` and
+`maxGrowthPercent` (against the target's last applied content) apply to every
+format. `target` is exact or a prefix ending in `*`; the most specific match wins.
+Writes need `change:contracts` on a key owned by an owner or admin and are audited
+(`config_contract.created`, `.updated`, `.removed`); `GET` lists contracts with
+`change:submit`.
+
+A change to a contracted target must send `content` (up to 1 MiB) with
+`POST /api/v1/changes`, and its sha256 must equal `contentHash`, so approvals and
+later stages are bound to the bytes that were checked. Content that breaks the
+contract is blocked with reason `contract_violation` and the exact problems in
+`detail` (for example `entry 2 has 21 fields, expected 20`), even in an emergency;
+`change.blocked` carries the same detail. SDKs: `setConfigContract()` /
+`set_config_contract()` / `SetConfigContract(ctx)`, plus list and remove, and a
+`content` option on change submission.
+
+## Freeze-enforced cloud credentials: `/api/v1/deploy-credentials/token`
+
+V19 is an OpenID Connect issuer (`https://visionxixlabs.com/oidc`, keys at
+`/oidc/jwks`). Make your cloud's deploy role trust it, and the role can only be
+assumed with a 10-minute token V19 issued. `POST /api/v1/deploy-credentials/token`
+(explicit `deploy:request` scope) with `{ "environment": "production" }` returns
+`{ token, expiresAt, subject, audience, issuer }`, and is refused while the
+environment is frozen (`deployment_freeze_active`), outside its change window, for
+an archived tenant or while production's error budget is spent. A freeze then
+stops every script, person and AI agent that deploys through that role, not only
+V19's deploy button. Every issue and refusal is audited.
+
+Tag an environment `credentials:governed` to go further: tokens are issued only to
+a V19 deployment of that environment that is running now (pass `deploymentId` or
+`workflowRunId`), and the subject ends in `:governed`. Requiring that subject means
+nothing reaches production except through V19.
+
+```json
+{ "Effect": "Allow",
+  "Principal": { "Federated": "arn:aws:iam::<account>:oidc-provider/visionxixlabs.com/oidc" },
+  "Action": "sts:AssumeRoleWithWebIdentity",
+  "Condition": { "StringEquals": {
+    "visionxixlabs.com/oidc:aud": "sts.amazonaws.com",
+    "visionxixlabs.com/oidc:sub": "org:<workspace-id>:env:production:governed" } } }
+```
+
+```bash
+aws sts assume-role-with-web-identity --role-arn "$ROLE_ARN" --role-session-name v19 \
+  --web-identity-token "$(vxl deploy-token --env production)"
+```
+
+Use `audience` `api://AzureADTokenExchange` for an Azure federated credential, or
+your workload identity pool's audience on Google Cloud. SDKs:
+`getDeployCredentials()` / `get_deploy_credentials()` / `GetDeployCredentials(ctx)` /
+`getDeployCredentials(environment:)`. The issuer needs field encryption configured
+on the server (its signing key is stored encrypted); without it the route answers
+`credential_issuer_not_configured`.
+
+## GitHub-native deployment controls (environment tags)
+
+Two opt-in environment tags connect V19 deployments to the repository's own GitHub
+features. Both use the V19 GitHub App installation that already dispatches the run.
+
+- `github-deployments:mirror`: when a V19 deployment of that environment finishes,
+  V19 records it in the repository's GitHub Deployments tab against the exact commit
+  that was built, with the final state (`success`, `failure`, or `error` when the run
+  built a different commit) and a link to the workflow run. GitHub then sends its
+  `deployment` and `deployment_status` events, so workflows that listen for them run.
+  The mirror is best-effort and audited as `release.github_deployment_mirrored`; the
+  V19 record stays the source of truth.
+- `secret-scan-gate:on`: V19 refuses to deploy while the repository has open GitHub
+  secret-scanning alerts (`open_secret_alerts`, with the alert numbers). Revoke the
+  leaked credential and close the alert first. The gate fails closed: secret scanning
+  turned off answers `secret_scanning_disabled`, and a missing app permission answers
+  `secret_scanning_permission_missing`. Refusals are audited as `release.gate_refused`
+  and send the `deployment.blocked` webhook.
+
+The secret-scan gate needs the V19 GitHub App to have read access to secret scanning
+alerts. Apps installed before 1 December 2026 must approve that permission update once
+on GitHub (Settings → Integrations → GitHub Apps → V19 → Review request).
+
+## Downtime avoided: `/api/v1/insights/downtime-avoided`
+
+`GET /api/v1/insights/downtime-avoided?from=2026-09-01&to=2026-11-30&costPerHour=300000`
+(scope `audit:read`) values what the gates saved in a period with your own numbers.
+Governed changes a gate stopped and whose exact content never shipped later are
+valued at your change failure rate; a regression halted at a stage that reached
+p% of the fleet is valued at (100 − p)% of one outage. Both are multiplied by your
+recovery time and `costPerHour`. Recovery time is the median of your last 180 days
+of incidents and the failure rate comes from your last 90 days of deployments
+(at least 10); pass `outageHours` or `changeFailureRate` (0–1) to use your own
+figures, and the response says which were measured (`422` asks for a figure it
+can't measure). Refused deployments are counted, not valued, because they usually
+ship once the gate clears. The response carries the formula for each part. Members
+can download it from Insights. SDKs: `getDowntimeAvoided()` /
+`get_downtime_avoided()` / `GetDowntimeAvoided(ctx)` / `getDowntimeAvoided(from:to:costPerHour:)`.
+
+## Regulator evidence packs: `/api/v1/compliance/regulator-pack`
+
+`GET /api/v1/compliance/regulator-pack?framework=dora&from=2026-10-01&to=2026-12-31`
+(scope `audit:read`) maps a period's changes to one framework's change-management
+controls: DORA (Delegated Regulation 2024/1774, Art. 17), SOX ITGC program change,
+SOC 2 CC8.1, PCI DSS v4.0 6.5.1–6.5.2 or ISO 27001 A.8.32. Each control
+(recorded, authorized, tested, independently reviewed, emergency changes agreed, a
+way back, changes made outside V19) has `covered`, `population`, `percent` and the
+exact `exceptions` (`deployment:<id>`, `change:<id>`, `observed:<id>`). The pack
+covers code deployments, governed config/flag/database/access changes and
+unexplained audit-log changes, with a SHA-256 `digest`. Coverage is measured, not
+certified. Members can also download it from Insights in the cockpit.
+
+## Error budgets: `/api/v1/slo/samples`
+
+Tag an environment `slo:<percent>` (for example `slo:99.9`), optionally
+`slo-window:<days>` (1–90, default 30) and `slo-gate:off` to report without
+blocking. Your monitoring posts hourly request counts with an `slo:report` key:
+
+```json
+POST /api/v1/slo/samples
+{ "environment": "production",
+  "samples": [{ "service": "checkout", "hourStart": "2026-12-01T09:00:00Z", "good": 99812, "total": 100000 }] }
+```
+
+Up to 720 samples per call; re-sending an hour replaces it. While any service has
+spent its whole budget for the window, production deployments are refused with
+`error_budget_exhausted` (an audited two-person emergency bypass still works).
+When a service burns budget at least 14.4 times faster than allowed within two
+hours of a successful deployment, the response carries `rollbackRecommended` and
+V19 sends `deployment.error_budget_burn` once for that deployment.
+`GET /api/v1/environments/{slug}/slo` returns each service's availability,
+remaining budget, burn rates and whether deploys are blocked.
+
+SDKs: `reportSloSamples()` / `report_slo_samples()` / `ReportSloSamples(ctx)` and
+`getErrorBudget()` / `get_error_budget()` / `GetErrorBudget(ctx)`.
+
 ## Configuration as code (read)
 
 `GET /api/v1/config` returns the workspace's configuration in one document:
@@ -105,6 +288,58 @@ window, the person deploying didn't create the key that recorded the approval,
 and (unless the rule is reusable) the ticket hasn't already covered a deployment
 there. SDKs: `recordChangeTicket()` / `record_change_ticket()` /
 `RecordChangeTicket(ctx)` / `recordChangeTicket(provider:ticketKey:state:)`.
+
+### Any change, not only code: `/api/v1/changes`
+
+Most large outages start with a change that never went through the code
+pipeline: a config file, a content update, a firewall rule, an IAM policy, a
+feature flag. `POST /api/v1/changes` (scope `change:submit`) holds those changes
+to the same gates as a deployment. Body: `{ environment, kind: "config" |
+"feature_flag" | "policy" | "database" | "iam" | "network" | "infrastructure" |
+"other", target, summary, contentHash (sha256 hex), blastRadiusPercent (1..100),
+destructive?, rollbackPlan?, executorIdentity?, changeTicket?, declaredRisk?,
+agentId?, emergency?, emergencyReason? }`. The response says `decision:
+"allowed" | "awaiting_approval" | "blocked"` with the reason. Apply the change
+only when it is allowed.
+
+- **Risk** is computed from the facts (production, kind, destructive, reach,
+  rollback plan, AI agent, failing changes, open incident, Friday afternoon).
+  `declaredRisk` can raise it, never lower it. High risk needs one approval,
+  critical needs two, on top of the environment's own rule.
+- **Staged blast radius**: in production a first stage may reach at most 10% of
+  the fleet (`blast-first:N` tag), and a wider stage of the same `contentHash`
+  waits until the previous stage has run healthily for 15 minutes (`bake:M`).
+  A fleet-wide first push is refused unless a second owner or admin agrees to an
+  emergency within the hour.
+- Freezes, change windows, change tickets and archived tenants apply as for
+  deployments. Approvals are asked of the environment's approvers in the cockpit;
+  the key's owner can't approve their own key's change.
+
+Then report it: `POST /api/v1/changes/{id}/outcome` with `{ outcome: "applied" |
+"failed" | "rolled_back", signals? }`. "applied" re-checks every gate (a freeze
+that started after approval still wins). With health `signals` (p95 latency,
+error rate and saturation before and after), a regression **halts** the change:
+later stages are refused and `change.halted` tells your automation to roll back.
+SDKs: `submitChange()` / `submit_change()` / `SubmitChange(ctx)` /
+`submitChange(environment:kind:...)`, and `recordChangeOutcome()` /
+`record_change_outcome()` / `RecordChangeOutcome(ctx)`.
+
+### Bypass detection: `/api/v1/changes/observed`
+
+Forward your cloud audit logs and V19 flags production changes that no V19
+deployment or governed change explains. `POST /api/v1/changes/observed` (scope
+`change:observe`) takes `{ provider: "aws_cloudtrail" | "azure_activity" |
+"gcp_audit" | "kubernetes_audit", records: [up to 500 native records],
+cluster? }`. Tag the environment with the account it owns
+(`cloud:aws-<account>`, `cloud:azure-<subscription>`, `cloud:gcp-<project>`,
+`cloud:k8s-<cluster>`) and its deployment identities (`deployer:<role name>`).
+A change by a deployment identity while a V19 deployment ran, or by a governed
+change's `executorIdentity` while it was applied, is explained. Anything else,
+including the deployment role used outside a V19 deployment, is recorded as
+unexplained and sends `change.bypass_detected`. `GET
+/api/v1/changes/observed?unexplained=true` lists them with a 30-day count.
+SDKs: `reportObservedChanges()` / `report_observed_changes()` /
+`ReportObservedChanges(ctx)`.
 
 ## Environment configuration at deploy time
 
@@ -283,7 +518,10 @@ vxl runs get <runId>
 vxl listen --port 8080 --secret <endpoint-secret>
 vxl ask deploy --target acme/web --env production --summary "Ship v2" --wait 900   # exit 0 only when approved
 vxl outcome <requestId> succeeded --detail "deployed v2"
+vxl deploy --repo acme/api --env production --ref main --idempotency-key "ci-$RUN_ID" --wait   # governed deploy; exit 3 on a gate refusal
 ```
+
+`vxl deploy` runs the deployment through V19 itself (every gate, acting as the key's owner), instead of asking first and deploying from your script. A refusal exits 3 with the gate's code, for example `deploy_approval_required`; rerun with the same `--idempotency-key` after people approve.
 
 CI recipe: `vxl ask deploy --target acme/web --env production --summary "Ship $GIT_SHA" --file $(git diff --name-only origin/main) --wait 1800 && ./deploy.sh` waits for a workspace admin (not the key's creator) to approve. It exits 1 if the request is denied, rejected or still pending at the timeout.
 
@@ -336,6 +574,16 @@ Every subcommand supports `--json` for piping into `jq`.
 | `POST /api/v1/checks/results`     | `checks:report`       | `reportCheckResult()` |
 | `POST /api/v1/environments/freeze` | `freeze:start`       | `freezeDeployments()` / `freeze_deployments()` / `FreezeDeployments(ctx)` |
 | `POST /api/v1/change-tickets`     | `change:record`       | `recordChangeTicket()` / `record_change_ticket()` / `RecordChangeTicket(ctx)` |
+| `POST /api/v1/deployments`        | `deploy:request`      | `createDeployment()` / `create_deployment()` / `CreateDeployment(ctx)`; needs `Idempotency-Key` |
+| `GET /api/v1/deployments/{id}`    | `deploy:request`      | `getDeployment()` / `get_deployment()` / `GetDeployment(ctx)` |
+| `POST /api/v1/deployments/{id}/cancel` | `deploy:request` | `cancelDeployment()` / `cancel_deployment()` / `CancelDeployment(ctx)` |
+| `POST /api/v1/deployments/{id}/retry`  | `deploy:request` | `retryDeployment()` / `retry_deployment()` / `RetryDeployment(ctx)`; failed jobs only, same commit, within 24h, re-checks the change window |
+| `POST /api/v1/slo/samples`       | `slo:report`          | `reportSloSamples()` / `report_slo_samples()` / `ReportSloSamples(ctx)`; ≤ 720 hourly samples |
+| `GET /api/v1/environments/{slug}/slo` | `slo:report`      | `getErrorBudget()` / `get_error_budget()` / `GetErrorBudget(ctx)` |
+| `POST /api/v1/changes`            | `change:submit`       | `submitChange()` / `submit_change()` / `SubmitChange(ctx)`; `GET` lists recent changes |
+| `POST /api/v1/changes/{id}/outcome` | `change:submit`     | `recordChangeOutcome()` / `record_change_outcome()` / `RecordChangeOutcome(ctx)` |
+| `POST /api/v1/changes/observed`   | `change:observe`      | `reportObservedChanges()` / `report_observed_changes()` / `ReportObservedChanges(ctx)`; `GET ?unexplained=true` lists them |
+| `GET  /api/v1/compliance/regulator-pack` | `audit:read` | `getRegulatorPack()` / `get_regulator_pack()` / `GetRegulatorPack(ctx)`; `framework=dora\|sox\|soc2\|pci\|iso27001`, `from`, `to` |
 | `GET  /api/v1/audit/events`       | `audit:read`          | SIEM polling: oldest first, `cursor`/`nextCursor`, `since`, `limit` ≤ 1000; `Accept: application/x-ndjson` for NDJSON |
 | `GET  /api/v1/insights/delivery`  | `pipeline:read`       | Delivery metrics per repository for BI tools: `windowDays` 7–90 (default 30); `format=csv` or `Accept: text/csv` for CSV. Each repository has `medianLeadTimeSeconds` (commit to successful deployment) and `leadTimeSamples`; lead time counts only runs where V19 recorded the timestamp of the exact deployed commit, so older runs and unbound runs are left out (`leadTime: "exact_commit_only"`) |
 | `GET  /api/v1/compliance/change-report` | `audit:read` | Change-management report for GRC tools: every recorded deployment in `from`–`to` (YYYY-MM-DD, ≤ 366 days) with branch policy, review evidence, blocking checks, emergency bypass, outcome and exceptions; SHA-256 `digest`. `format=csv` for CSV |
@@ -351,6 +599,9 @@ Every subcommand supports `--json` for piping into `jq`.
 | `POST /api/v1/governance/requests`| `governance:request`  | `requestAgentApproval()` / `request_agent_approval()` / `RequestAgentApproval()` |
 | `GET  /api/v1/governance/requests/{id}` | `governance:read` | `getAgentApproval(id)` / `get_agent_approval()` / `GetAgentApproval()` |
 | `POST /api/v1/governance/requests/{id}/outcome` | `governance:request` | `recordAgentOutcome()` / `record_agent_outcome()` / `RecordAgentOutcome()` |
+| `POST /api/v1/deploy-credentials/token` | `deploy:request` | `getDeployCredentials()` / `get_deploy_credentials()` / `GetDeployCredentials(ctx)` / `vxl deploy-token` |
+| `GET/PUT/DELETE /api/v1/config-contracts` | `change:submit` (read), `change:contracts` (write) | `listConfigContracts()` / `setConfigContract()` / `removeConfigContract()` (and Python/Go/Swift equivalents) |
+| `GET  /api/v1/insights/downtime-avoided` | `audit:read` | `getDowntimeAvoided()` / `get_downtime_avoided()` / `GetDowntimeAvoided(ctx)` |
 | `POST /api/v1/mcp`                | per tool (see below)  | MCP server: use your agent's MCP client, not the SDK |
 
 ### Agent governance gateway (MCP)
@@ -430,7 +681,34 @@ agent_gateway.request_pending      agent_gateway.request_decided
 agent_gateway.outcome_recorded     audit.integrity_failed
 workspace.access_requested         deployment.blocked          webhook.ping
 deployment.freeze_started          deployment.freeze_ended     deployment.rolled_back
+change.blocked                     change.halted               change.bypass_detected
+deployment.cancelled               deployment.retried          deployment.error_budget_burn
+deployment.succeeded               deployment.failed
 ```
+
+`deployment.cancelled` and `deployment.retried` fire when someone cancels a
+running deployment or re-runs a failed one's failed jobs: `{ deploymentExecutionId,
+environmentId, repositoryFullName, commitSha }`.
+
+`deployment.succeeded` and `deployment.failed` fire once when a deployment
+finishes: `{ deploymentExecutionId, environmentId, repositoryFullName, commitSha,
+ref, conclusion, workflowUrl }`. A success adds `nextEnvironments`: the
+environments whose branch policy promotes from this one. To promote, call
+`POST /api/v1/deployments` for each with `promotedFromExecutionId` set to
+`deploymentExecutionId` (`vxl deploy --promoted-from <id>`); the next stage's gates (approvals, windows, checks, error
+budget, risk) all apply. V19 never promotes without that request.
+
+`deployment.error_budget_burn` fires once per deployment when a service starts
+spending its error budget at least 14.4x too fast within two hours of it:
+`{ deploymentExecutionId, environmentId, environment, repositoryFullName,
+commitSha, services }`. Roll it back.
+
+`change.blocked` fires when a change submitted to `/api/v1/changes` is refused at
+a gate: `{ changeId, environmentId, target, reason }`. `change.halted` fires when
+a change's health regressed after it was applied: `{ changeId, environmentId,
+target, reasons, rollbackPlan }`. `change.bypass_detected` fires for an
+unexplained production change in an audit log: `{ observedChangeId,
+environmentId, provider, actor, action, resource, occurredAt, reason }`.
 
 `deployment.freeze_started` fires when an owner or admin freezes deployments
 from the cockpit Overview. Payload: `{ reason, environments, scope, endsAt }`.

@@ -55,6 +55,18 @@ export type WebhookEventKind =
   | "deployment.freeze_ended"
   // Someone rolled an environment back to an earlier successful deployment
   | "deployment.rolled_back"
+  // Universal change intake: a change was refused at a gate, or halted by its health check
+  | "change.blocked"
+  | "change.halted"
+  // A production change seen in a cloud or cluster audit log that V19 can't explain
+  | "change.bypass_detected"
+  | "deployment.cancelled"
+  | "deployment.retried"
+  // A deployment finished: succeeded (with the environments that promote from it) or failed
+  | "deployment.succeeded"
+  | "deployment.failed"
+  // A service started spending its error budget fast right after a deployment: roll it back
+  | "deployment.error_budget_burn"
   // A test delivery an admin sends from the Webhooks page; sent once, never retried
   | "webhook.ping";
 
@@ -89,6 +101,14 @@ export const WEBHOOK_EVENT_KINDS: ReadonlyArray<WebhookEventKind> = [
   "deployment.freeze_started",
   "deployment.freeze_ended",
   "deployment.rolled_back",
+  "change.blocked",
+  "change.halted",
+  "change.bypass_detected",
+  "deployment.cancelled",
+  "deployment.retried",
+  "deployment.error_budget_burn",
+  "deployment.succeeded",
+  "deployment.failed",
   "webhook.ping",
 ];
 const ALL_KINDS: ReadonlySet<string> = new Set<WebhookEventKind>(WEBHOOK_EVENT_KINDS);

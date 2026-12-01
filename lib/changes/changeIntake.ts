@@ -1,0 +1,213 @@
+import "server-only";
+
+import { createHash } from "node:crypto";
+import { prisma } from "@/lib/db";
+import { resolveApiKeyOwner } from "@/lib/security/apiKeyOwner";
+import { appendAuditEvent, type AuditEventRepo } from "@/lib/releaseops/auditEventResponder";
+import { archivedTenantOf } from "@/lib/releaseops/archivedTenant";
+import { changeTicketGate } from "@/lib/releaseops/changeTicketStore";
+import { APPROVAL_VALID_HOURS, approverGroupFor, bypassAgreement, findUsableApproval, markApprovalUsed, requiredApprovalsFor } from "@/lib/releaseops/deployApprovals";
+import { changeWindowGate } from "@/lib/releaseops/releaseGates";
+import { readStabilityWarning, type StabilityRepo } from "@/lib/releaseops/stabilityWarning";
+import { dispatchWebhookEvent } from "@/lib/webhooks/dispatchWebhookEvent";
+import { decideAutoRollback, type RollbackSignals } from "@/lib/releaseops/autoRollbackDecider";
+import { decideStage, stagePolicyFor } from "./blastRadius";
+import { evaluateContract, matchContract, type ConfigContractRule, type ContentFacts } from "./configContract";
+import { approvalsForRisk, localClock, scoreChangeRisk, type ChangeKind, type RiskLevel } from "./changeRisk";
+
+/**
+ * Universal change intake (IO boundary). Every change that can take production down, not only code
+ * deployments, goes through the same gates: tenant, change window and freeze, change ticket, approvals
+ * (environment rule raised by risk), and a staged blast radius. Gates are checked again when the change
+ * is reported applied, so a change approved before a freeze can't be applied inside it.
+ */
+
+export interface ChangeSubmission {
+  organizationId: string; apiKeyId: string; environmentSlug: string;
+  kind: Exclude<ChangeKind, "deployment">; target: string; summary: string; contentHash: string;
+  blastRadiusPercent: number; destructive: boolean; rollbackPlan: string | null; executorIdentity: string | null;
+  changeTicket: string | null; declaredRisk?: RiskLevel; agentId: string | null; emergency: boolean; emergencyReason: string | null;
+  /** The exact content, when sent. Required for a target with a config contract; its sha256 must be contentHash. */
+  content?: string;
+  now: Date;
+}
+
+export type ChangeDecision = "allowed" | "awaiting_approval" | "blocked";
+
+/** Approvals reuse deploy approvals: this pseudo-repository and the first 40 hex of the content hash. */
+export function approvalSubject(kind: string, target: string, contentHash: string): { repositoryFullName: string; commitSha: string } {
+  const key = createHash("sha256").update(`${kind}\u0000${target}`).digest("hex").slice(0, 16);
+  return { repositoryFullName: `change:${kind}:${key}`, commitSha: contentHash.slice(0, 40) };
+}
+
+async function blocked(input: { organizationId: string; environmentId: string; changeId: string; target: string; reason: string; detail?: string; requestedBy: string }) {
+  try {
+    await appendAuditEvent(prisma as unknown as AuditEventRepo, { organizationId: input.organizationId, kind: "change.blocked", subjectKind: "environment", subjectId: input.environmentId, outcome: "rejected", summary: `Change ${input.changeId} to ${input.target} refused: ${input.reason}${input.detail ? ` (${input.detail})` : ""}`, actorUserId: input.requestedBy, detailJson: { changeId: input.changeId, reason: input.reason } });
+  } catch { /* best-effort */ }
+  try { await dispatchWebhookEvent({ organizationId: input.organizationId, eventKind: "change.blocked", data: { changeId: input.changeId, environmentId: input.environmentId, target: input.target, reason: input.reason, ...(input.detail ? { detail: input.detail } : {}) }, fireImmediately: true }); } catch { /* best-effort */ }
+}
+
+type GateResult = { ok: true; requiredApprovals: number; approvalId: string | null } | { ok: false; reason: string; detail?: string; status: 409 | 503; extra?: Record<string, unknown> };
+
+/** The gates every change passes, at submission and again when applied. */
+async function runGates(input: { organizationId: string; environment: { id: string; slug: string; tier: string; tags: string[]; changeWindowRuleJson: unknown; changeTicketRule: unknown }; risk: RiskLevel; kind: string; target: string; contentHash: string; changeTicket: string | null; requestedBy: string; emergency: boolean; now: Date }): Promise<GateResult> {
+  const subject = approvalSubject(input.kind, input.target, input.contentHash);
+  if (input.emergency) {
+    if (input.environment.tier !== "prod") return { ok: false, reason: "production_bypass_only", status: 409 };
+    const agreement = await bypassAgreement({ organizationId: input.organizationId, environmentId: input.environment.id, ...subject, deployerUserId: input.requestedBy, now: input.now }).catch(() => null);
+    if (!agreement) return { ok: false, reason: "deploy_approvals_unavailable", status: 503 };
+    if (!agreement.ok) return { ok: false, reason: agreement.error, status: 409, extra: { approvalSubject: subject } };
+    return { ok: true, requiredApprovals: 0, approvalId: agreement.approvalId };
+  }
+  const window = changeWindowGate(input.environment.changeWindowRuleJson, input.now);
+  if (!window.ok) return { ok: false, reason: window.error, status: 409, extra: { ...window } };
+  const ticket = await changeTicketGate({ organizationId: input.organizationId, changeTicketRule: input.environment.changeTicketRule, environmentSlug: input.environment.slug, ticketKey: input.changeTicket, commitSha: null, now: input.now, actorUserId: input.requestedBy });
+  if (!ticket.ok) return { ok: false, reason: ticket.error, status: ticket.error === "change_tickets_unavailable" ? 503 : 409 };
+  const envRule = await requiredApprovalsFor(input.organizationId, input.environment.id).catch(() => -1);
+  if (envRule < 0) return { ok: false, reason: "deploy_approvals_unavailable", status: 503 };
+  const required = Math.min(5, Math.max(envRule, approvalsForRisk(input.risk)));
+  if (required === 0) return { ok: true, requiredApprovals: 0, approvalId: null };
+  const usable = await findUsableApproval({ organizationId: input.organizationId, environmentId: input.environment.id, ...subject, now: input.now, deployerUserId: input.requestedBy, requiredApprovals: required }).catch(() => null);
+  return { ok: true, requiredApprovals: required, approvalId: usable?.id ?? null };
+}
+
+export type SubmitResult =
+  | { ok: true; status: 201 | 200; change: { id: string; decision: ChangeDecision; risk: RiskLevel; riskReasons: string[]; requiredApprovals: number; stage: string; reason?: string; detail?: string; approvalRequestId?: string | null } }
+  | { ok: false; status: 404 | 409 | 422 | 503; error: string; detail?: string; extra?: Record<string, unknown> };
+
+type ContractCheck = { ok: true; facts: ContentFacts | null; violations: string[] } | { ok: false; status: 422 | 503; error: string; detail?: string };
+
+/**
+ * Check the submitted content against the target's config contract. Content that is sent must hash to
+ * contentHash, so the approval and every later stage are bound to the bytes that were checked. An
+ * emergency doesn't excuse a broken file.
+ */
+async function checkContract(s: ChangeSubmission, environmentId: string): Promise<ContractCheck> {
+  const contracts = await prisma.configContract.findMany({ where: { organizationId: s.organizationId }, take: 500 }).catch(() => undefined);
+  if (contracts === undefined) return { ok: false, status: 503, error: "config_contracts_unavailable" };
+  const contract = matchContract(contracts as unknown as ConfigContractRule[], s.target);
+  if (s.content === undefined) return contract ? { ok: false, status: 422, error: "contract_content_required", detail: `${contract.target} has a config contract: send the exact content with the change.` } : { ok: true, facts: null, violations: [] };
+  if (createHash("sha256").update(s.content, "utf8").digest("hex") !== s.contentHash) return { ok: false, status: 422, error: "content_hash_mismatch", detail: "contentHash must be the sha256 of content." };
+  if (!contract) {
+    const bytes = Buffer.byteLength(s.content, "utf8");
+    return { ok: true, facts: { bytes, entries: s.content.split(/\r?\n/).filter((l) => l.trim() !== "").length }, violations: [] };
+  }
+  const last = await prisma.governedChange.findFirst({ where: { organizationId: s.organizationId, environmentId, target: s.target, status: "applied", contentBytes: { not: null } }, orderBy: { appliedAt: "desc" }, select: { contentBytes: true, contentEntries: true } }).catch(() => undefined);
+  if (last === undefined) return { ok: false, status: 503, error: "changes_unavailable" };
+  const previous = last && last.contentBytes !== null && last.contentEntries !== null ? { bytes: last.contentBytes, entries: last.contentEntries } : null;
+  const result = evaluateContract(contract as unknown as ConfigContractRule, s.content, previous);
+  return { ok: true, facts: result.facts, violations: result.violations };
+}
+
+export async function submitChange(s: ChangeSubmission): Promise<SubmitResult> {
+  const environment = await prisma.environment.findFirst({ where: { organizationId: s.organizationId, slug: s.environmentSlug }, select: { id: true, slug: true, tier: true, tags: true, changeWindowRuleJson: true, changeTicketRule: true } }).catch(() => undefined);
+  if (environment === undefined) return { ok: false, status: 503, error: "environments_unavailable" };
+  if (!environment) return { ok: false, status: 404, error: "environment_not_found" };
+  // The key's creator is the accountable requester (a user id, so they can never approve their own change).
+  const owner = await resolveApiKeyOwner(s.organizationId, s.apiKeyId);
+  if (owner === undefined) return { ok: false, status: 503, error: "api_key_owner_unavailable" };
+  if (!owner) return { ok: false, status: 409, error: "api_key_owner_not_member", detail: "The key must belong to a current member of this workspace." };
+  const requestedBy = owner.userId;
+  const archived = await archivedTenantOf(s.organizationId, environment.tags).catch(() => undefined);
+  if (archived === undefined) return { ok: false, status: 503, error: "tenants_unavailable" };
+  if (archived) return { ok: false, status: 409, error: "tenant_archived", extra: { tenant: archived } };
+
+  // Risk: from the facts, never lowered by the submitter.
+  const stability = await readStabilityWarning(prisma as unknown as StabilityRepo, s.organizationId, s.now).catch(() => null);
+  const openIncident = await prisma.deploymentIncident.count({ where: { organizationId: s.organizationId, status: "open", severity: { in: ["high", "critical"] } } }).then((n) => n > 0).catch(() => true);
+  const tz = (environment.changeWindowRuleJson as { timeZone?: string } | null)?.timeZone ?? null;
+  const clock = localClock(s.now, tz);
+  const risk = scoreChangeRisk({ kind: s.kind, tier: environment.tier, blastRadiusPercent: s.blastRadiusPercent, destructive: s.destructive, hasRollbackPlan: !!s.rollbackPlan, agentInitiated: !!s.agentId, stabilityElevated: stability?.level === "elevated", openIncident, localHour: clock.hour, localWeekday: clock.weekday, ...(s.declaredRisk ? { declaredRisk: s.declaredRisk } : {}) });
+
+  // Staged blast radius: an emergency is the only way past it, and needs a second person.
+  const priorStages = await prisma.governedChange.findMany({ where: { organizationId: s.organizationId, environmentId: environment.id, target: s.target, contentHash: s.contentHash }, orderBy: { createdAt: "desc" }, take: 50, select: { blastRadiusPercent: true, status: true, appliedAt: true, outcomeAt: true } }).catch(() => undefined);
+  if (priorStages === undefined) return { ok: false, status: 503, error: "changes_unavailable" };
+  const stage = s.emergency ? { ok: true as const, stage: "emergency", previousPercent: null } : decideStage({ policy: stagePolicyFor(environment.tier, environment.tags), blastRadiusPercent: s.blastRadiusPercent, priorStages, now: s.now });
+
+  const contract = await checkContract(s, environment.id);
+  if (!contract.ok) return { ok: false, status: contract.status, error: contract.error, ...(contract.detail ? { detail: contract.detail } : {}) };
+
+  const gates = await runGates({ organizationId: s.organizationId, environment, risk: risk.level, kind: s.kind, target: s.target, contentHash: s.contentHash, changeTicket: s.changeTicket, requestedBy, emergency: s.emergency, now: s.now });
+  if (!gates.ok && gates.status === 503) return { ok: false, status: 503, error: gates.reason };
+
+  let decision: ChangeDecision; let reason: string | undefined; let detail: string | undefined;
+  if (contract.violations.length) { decision = "blocked"; reason = "contract_violation"; detail = contract.violations.join("; "); }
+  else if (!stage.ok) { decision = "blocked"; reason = stage.reason; detail = stage.detail; }
+  else if (!gates.ok) { decision = "blocked"; reason = gates.reason; detail = gates.detail; }
+  else if (gates.requiredApprovals > 0 && !gates.approvalId) { decision = "awaiting_approval"; }
+  else decision = "allowed";
+
+  const created = await prisma.governedChange.create({ data: {
+    organizationId: s.organizationId, environmentId: environment.id, kind: s.kind, target: s.target, summary: s.summary, contentHash: s.contentHash,
+    blastRadiusPercent: s.blastRadiusPercent, risk: risk.level, riskReasons: risk.reasons, destructive: s.destructive, rollbackPlan: s.rollbackPlan,
+    executorIdentity: s.executorIdentity, changeTicket: s.changeTicket, submittedByApiKeyId: s.apiKeyId, requestedBy, agentId: s.agentId, emergency: s.emergency,
+    status: decision, blockedReason: reason ?? null, approvalRequestId: gates.ok ? gates.approvalId : null,
+    contentBytes: contract.facts?.bytes ?? null, contentEntries: contract.facts?.entries ?? null,
+  } }).catch(() => null);
+  if (!created) return { ok: false, status: 503, error: "changes_unavailable" };
+
+  let approvalRequestId: string | null = gates.ok ? gates.approvalId : null;
+  if (decision === "awaiting_approval" && gates.ok) {
+    // Ask the environment's approvers, as a deploy approval would. The requester is the key's owner.
+    const subject = approvalSubject(s.kind, s.target, s.contentHash);
+    const approverGroupId = await approverGroupFor(s.organizationId, environment.id).catch(() => null);
+    const request = await prisma.deployApprovalRequest.create({ data: { organizationId: s.organizationId, environmentId: environment.id, ...subject, reason: `${s.kind.replace("_", " ")} change to ${s.target} (${risk.level} risk, ${s.blastRadiusPercent}% of the fleet): ${s.summary}`.slice(0, 2000), requestedBy, requiredApprovals: gates.requiredApprovals, approverGroupId, expiresAt: new Date(s.now.getTime() + APPROVAL_VALID_HOURS * 3_600_000) } }).catch(() => null);
+    approvalRequestId = request?.id ?? null;
+    if (request) await prisma.governedChange.update({ where: { id: created.id }, data: { approvalRequestId: request.id } }).catch(() => undefined);
+  }
+  if (decision === "blocked") await blocked({ organizationId: s.organizationId, environmentId: environment.id, changeId: created.id, target: s.target, reason: reason!, ...(detail ? { detail } : {}), requestedBy });
+  else {
+    try { await appendAuditEvent(prisma as unknown as AuditEventRepo, { organizationId: s.organizationId, kind: "change.submitted", subjectKind: "environment", subjectId: environment.id, outcome: "ok", summary: `${s.kind.replace("_", " ")} change to ${s.target} submitted (${risk.level} risk, ${s.blastRadiusPercent}%): ${decision.replace("_", " ")}${s.emergency ? `. Emergency: ${s.emergencyReason ?? ""}` : ""}`, actorUserId: requestedBy, detailJson: { changeId: created.id, risk: risk.level, reasons: risk.reasons, stage: stage.ok ? stage.stage : null } }); } catch { /* best-effort */ }
+  }
+  return { ok: true, status: 201, change: { id: created.id, decision, risk: risk.level, riskReasons: risk.reasons, requiredApprovals: gates.ok ? gates.requiredApprovals : 0, stage: stage.ok ? stage.stage : "refused", ...(reason ? { reason } : {}), ...(detail ? { detail } : {}), approvalRequestId } };
+}
+
+export const OUTCOMES = ["applied", "failed", "rolled_back"] as const;
+export type ChangeOutcome = (typeof OUTCOMES)[number];
+
+export type OutcomeResult =
+  | { ok: true; change: { id: string; status: string; verification?: { verdict: string; reasons: string[] } } }
+  | { ok: false; status: 404 | 409 | 503; error: string; extra?: Record<string, unknown> };
+
+/**
+ * Record what happened. "applied" re-checks every gate first (a freeze that started after approval wins)
+ * and claims the approval. Health signals reported with it are judged at once: a regression halts the
+ * change, blocks every later stage and tells subscribed endpoints to roll back.
+ */
+export async function recordOutcome(input: { organizationId: string; changeId: string; outcome: ChangeOutcome; signals?: RollbackSignals; now: Date }): Promise<OutcomeResult> {
+  const change = await prisma.governedChange.findFirst({ where: { id: input.changeId, organizationId: input.organizationId } }).catch(() => undefined);
+  if (change === undefined) return { ok: false, status: 503, error: "changes_unavailable" };
+  if (!change) return { ok: false, status: 404, error: "change_not_found" };
+  if (input.outcome === "applied") {
+    if (change.status !== "allowed" && change.status !== "awaiting_approval") return { ok: false, status: 409, error: "change_not_allowed", extra: { status: change.status } };
+    const environment = await prisma.environment.findFirst({ where: { id: change.environmentId, organizationId: input.organizationId }, select: { id: true, slug: true, tier: true, tags: true, changeWindowRuleJson: true, changeTicketRule: true } }).catch(() => null);
+    if (!environment) return { ok: false, status: 503, error: "environments_unavailable" };
+    const gates = await runGates({ organizationId: input.organizationId, environment, risk: change.risk as RiskLevel, kind: change.kind, target: change.target, contentHash: change.contentHash, changeTicket: change.changeTicket, requestedBy: change.requestedBy, emergency: change.emergency, now: input.now });
+    if (!gates.ok) {
+      if (gates.status === 409) await blocked({ organizationId: input.organizationId, environmentId: change.environmentId, changeId: change.id, target: change.target, reason: gates.reason, requestedBy: change.requestedBy });
+      return { ok: false, status: gates.status, error: gates.reason, ...(gates.extra ? { extra: gates.extra } : {}) };
+    }
+    if (gates.requiredApprovals > 0) {
+      if (!gates.approvalId) return { ok: false, status: 409, error: "deploy_approval_required", extra: { requiredApprovals: gates.requiredApprovals, approvalRequestId: change.approvalRequestId } };
+      if (!(await markApprovalUsed(gates.approvalId, null).catch(() => false))) return { ok: false, status: 409, error: "approval_already_used" };
+    }
+  } else if (change.status !== "applied" && change.status !== "allowed") {
+    return { ok: false, status: 409, error: "change_not_applied", extra: { status: change.status } };
+  }
+
+  let status: string = input.outcome;
+  let verification: { verdict: string; reasons: string[] } | undefined;
+  if (input.signals && input.outcome === "applied") {
+    const rec = decideAutoRollback(input.signals);
+    verification = { verdict: rec.verdict, reasons: rec.reasons };
+    if (rec.verdict === "recommend_rollback") status = "halted";
+  }
+  const updated = await prisma.governedChange.updateMany({ where: { id: change.id, organizationId: input.organizationId, status: change.status }, data: { status, ...(input.outcome === "applied" ? { appliedAt: input.now } : {}), outcomeAt: input.now, ...(verification ? { verification } : {}) } }).catch(() => null);
+  if (!updated) return { ok: false, status: 503, error: "changes_unavailable" };
+  if (updated.count !== 1) return { ok: false, status: 409, error: "change_changed_concurrently" };
+  try { await appendAuditEvent(prisma as unknown as AuditEventRepo, { organizationId: input.organizationId, kind: status === "halted" ? "change.halted" : "change.outcome_recorded", subjectKind: "environment", subjectId: change.environmentId, outcome: status === "applied" || status === "rolled_back" ? "ok" : "error", summary: `Change ${change.id} to ${change.target}: ${status.replace("_", " ")}${verification ? ` (${verification.reasons.join("; ") || verification.verdict})` : ""}`, actorUserId: change.requestedBy, detailJson: { changeId: change.id, status, verification: verification ?? null } }); } catch { /* best-effort */ }
+  if (status === "halted") {
+    try { await dispatchWebhookEvent({ organizationId: input.organizationId, eventKind: "change.halted", data: { changeId: change.id, environmentId: change.environmentId, target: change.target, reasons: verification?.reasons ?? [], rollbackPlan: change.rollbackPlan }, fireImmediately: true }); } catch { /* best-effort */ }
+  }
+  return { ok: true, change: { id: change.id, status, ...(verification ? { verification } : {}) } };
+}

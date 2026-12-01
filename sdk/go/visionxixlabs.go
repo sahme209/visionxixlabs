@@ -68,11 +68,11 @@ func New(apiKey string) *Client {
 // ============================ response types ============================
 
 type WhoamiResponse struct {
-	OK           bool         `json:"ok"`
-	APIKey       APIKeyInfo   `json:"apiKey"`
-	Organization OrgInfo      `json:"organization"`
-	Quota        QuotaInfo    `json:"quota"`
-	ServerTimeSec int64       `json:"serverTimeSec"`
+	OK            bool       `json:"ok"`
+	APIKey        APIKeyInfo `json:"apiKey"`
+	Organization  OrgInfo    `json:"organization"`
+	Quota         QuotaInfo  `json:"quota"`
+	ServerTimeSec int64      `json:"serverTimeSec"`
 }
 
 type APIKeyInfo struct {
@@ -103,9 +103,9 @@ type EnvironmentVariablesResponse struct {
 	} `json:"environment"`
 	Variables map[string]string `json:"variables"`
 	// Sources is "workspace", "set" or "environment" per key.
-	Sources   map[string]string `json:"sources"`
-	Digest    string            `json:"digest"`
-	Count     int               `json:"count"`
+	Sources map[string]string `json:"sources"`
+	Digest  string            `json:"digest"`
+	Count   int               `json:"count"`
 	// Conflicts lists keys that matching variable sets define differently; empty when none.
 	Conflicts []struct {
 		Key  string   `json:"key"`
@@ -161,19 +161,19 @@ type CheckResultResponse struct {
 }
 
 type ReleaseGateResponse struct {
-	OK               bool        `json:"ok"`
-	HasRun           bool        `json:"hasRun"`
-	Gate             *Gate       `json:"gate"`
-	RegressionCount  *int        `json:"regressionCount"`
-	ImprovementCount *int        `json:"improvementCount"`
+	OK               bool  `json:"ok"`
+	HasRun           bool  `json:"hasRun"`
+	Gate             *Gate `json:"gate"`
+	RegressionCount  *int  `json:"regressionCount"`
+	ImprovementCount *int  `json:"improvementCount"`
 }
 
 type Gate struct {
-	Passed       bool       `json:"passed"`
-	PassRate     float64    `json:"passRate"`
-	AverageScore float64    `json:"averageScore"`
-	Summary      string     `json:"summary"`
-	Blockers     []Blocker  `json:"blockers"`
+	Passed       bool      `json:"passed"`
+	PassRate     float64   `json:"passRate"`
+	AverageScore float64   `json:"averageScore"`
+	Summary      string    `json:"summary"`
+	Blockers     []Blocker `json:"blockers"`
 }
 
 type Blocker struct {
@@ -214,9 +214,9 @@ type PipelineRun struct {
 }
 
 type DecideApprovalInput struct {
-	Decision        string // "approved" | "rejected"
-	Reason          string
-	ApproverUserID  string // optional override; defaults to api_key:<id>
+	Decision       string // "approved" | "rejected"
+	Reason         string
+	ApproverUserID string // optional override; defaults to api_key:<id>
 }
 
 type DecideApprovalResponse struct {
@@ -386,6 +386,395 @@ func (c *Client) RecordChangeTicket(ctx context.Context, in ChangeTicketInput) (
 	return &out, nil
 }
 
+// SubmitChangeInput is a non-code change submitted for the same gates as a deployment.
+type SubmitChangeInput struct {
+	Environment        string `json:"environment"`
+	Kind               string `json:"kind"` // config, feature_flag, policy, database, iam, network, infrastructure, other
+	Target             string `json:"target"`
+	Summary            string `json:"summary"`
+	ContentHash        string `json:"contentHash"` // sha256 hex of the exact change content
+	BlastRadiusPercent int    `json:"blastRadiusPercent"`
+	Destructive        bool   `json:"destructive,omitempty"`
+	RollbackPlan       string `json:"rollbackPlan,omitempty"`
+	ExecutorIdentity   string `json:"executorIdentity,omitempty"`
+	ChangeTicket       string `json:"changeTicket,omitempty"`
+	DeclaredRisk       string `json:"declaredRisk,omitempty"` // raises the computed risk, never lowers it
+	AgentID            string `json:"agentId,omitempty"`
+	Emergency          bool   `json:"emergency,omitempty"`
+	EmergencyReason    string `json:"emergencyReason,omitempty"`
+	// Content is the exact content (up to 1 MiB). Required when the target has a config contract;
+	// its sha256 must be ContentHash.
+	Content string `json:"content,omitempty"`
+}
+
+// SubmitChangeResponse is the gate decision for a submitted change.
+type SubmitChangeResponse struct {
+	OK   bool `json:"ok"`
+	Data struct {
+		ID                string   `json:"id"`
+		Decision          string   `json:"decision"` // allowed, awaiting_approval, blocked
+		Risk              string   `json:"risk"`
+		RiskReasons       []string `json:"riskReasons"`
+		RequiredApprovals int      `json:"requiredApprovals"`
+		Stage             string   `json:"stage"`
+		Reason            string   `json:"reason,omitempty"`
+		Detail            string   `json:"detail,omitempty"`
+		ApprovalRequestID string   `json:"approvalRequestId,omitempty"`
+	} `json:"data"`
+}
+
+// CreateDeploymentInput starts a governed deployment from CI.
+type CreateDeploymentInput struct {
+	Repository              string `json:"repository"`
+	Environment             string `json:"environment"`
+	Ref                     string `json:"ref,omitempty"`
+	RefKind                 string `json:"refKind,omitempty"`
+	PullRequestNumber       int    `json:"pullRequestNumber,omitempty"`
+	PromotedFromExecutionID string `json:"promotedFromExecutionId,omitempty"`
+	ChangeTicket            string `json:"changeTicket,omitempty"`
+	StabilityReason         string `json:"stabilityReason,omitempty"`
+}
+
+// DeploymentStatus is a deployment's observed state; terminal when Status is "completed".
+type DeploymentStatus struct {
+	ID                 string  `json:"id"`
+	EnvironmentID      string  `json:"environmentId"`
+	RepositoryFullName string  `json:"repositoryFullName"`
+	SourceRef          string  `json:"sourceRef"`
+	SourceCommitSha    string  `json:"sourceCommitSha"`
+	WorkflowURL        *string `json:"workflowUrl"`
+	Source             string  `json:"source"`
+	Status             string  `json:"status"`
+	Conclusion         *string `json:"conclusion"`
+	RollbackStatus     *string `json:"rollbackStatus"`
+	CompletedAt        *string `json:"completedAt"`
+	CreatedAt          string  `json:"createdAt"`
+}
+
+// CreateDeploymentResponse is returned by CreateDeployment.
+type CreateDeploymentResponse struct {
+	OK   bool `json:"ok"`
+	Data struct {
+		Dispatched        bool              `json:"dispatched"`
+		Execution         *DeploymentStatus `json:"execution"`
+		TrackingAvailable bool              `json:"trackingAvailable"`
+		GovernanceMode    string            `json:"governanceMode"`
+		Replayed          bool              `json:"replayed"`
+	} `json:"data"`
+}
+
+// CreateDeployment starts a governed deployment via /api/v1/deployments, acting as the key's owner.
+// Every deployment gate applies; reuse idempotencyKey to retry safely. Required scope: deploy:request.
+func (c *Client) CreateDeployment(ctx context.Context, in CreateDeploymentInput, idempotencyKey string) (*CreateDeploymentResponse, error) {
+	var out CreateDeploymentResponse
+	if err := c.doWithHeaders(ctx, "POST", "/api/v1/deployments", in, &out, map[string]string{"Idempotency-Key": idempotencyKey}); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// CancelDeployment stops a running deployment. Required scope: deploy:request.
+func (c *Client) CancelDeployment(ctx context.Context, id string) error {
+	return c.do(ctx, "POST", "/api/v1/deployments/"+url.PathEscape(id)+"/cancel", map[string]any{}, nil)
+}
+
+// RetryDeployment re-runs a failed deployment's failed jobs (same commit, within 24 hours).
+// Required scope: deploy:request.
+func (c *Client) RetryDeployment(ctx context.Context, id string) error {
+	return c.do(ctx, "POST", "/api/v1/deployments/"+url.PathEscape(id)+"/retry", map[string]any{}, nil)
+}
+
+// SloSample is one hour of request counts for one service. HourStart is RFC 3339, on the hour.
+type SloSample struct {
+	Service   string `json:"service"`
+	HourStart string `json:"hourStart"`
+	Good      int64  `json:"good"`
+	Total     int64  `json:"total"`
+}
+
+// SloReportResult says how many samples were stored and, after a fast burn right after a deployment,
+// which deployment to roll back.
+type SloReportResult struct {
+	Recorded            int `json:"recorded"`
+	RollbackRecommended *struct {
+		DeploymentExecutionID string   `json:"deploymentExecutionId"`
+		Services              []string `json:"services"`
+	} `json:"rollbackRecommended"`
+}
+
+// ErrorBudget is an environment's error budget. Production deploys stop while DeploysBlocked is true.
+type ErrorBudget struct {
+	Environment    string   `json:"environment"`
+	Target         float64  `json:"target"`
+	WindowDays     int      `json:"windowDays"`
+	Gate           bool     `json:"gate"`
+	Verdict        string   `json:"verdict"`
+	DeploysBlocked bool     `json:"deploysBlocked"`
+	Exhausted      []string `json:"exhausted"`
+	FastBurning    []string `json:"fastBurning"`
+	Services       []struct {
+		Service          string   `json:"service"`
+		Availability     float64  `json:"availability"`
+		RemainingBudget  float64  `json:"remainingBudget"`
+		LastHourBurnRate *float64 `json:"lastHourBurnRate"`
+		Verdict          string   `json:"verdict"`
+	} `json:"services"`
+}
+
+// ReportSloSamples stores hourly request counts (up to 720). Required scope: slo:report.
+func (c *Client) ReportSloSamples(ctx context.Context, environment string, samples []SloSample) (*SloReportResult, error) {
+	var out struct {
+		Data SloReportResult `json:"data"`
+	}
+	if err := c.do(ctx, "POST", "/api/v1/slo/samples", map[string]any{"environment": environment, "samples": samples}, &out); err != nil {
+		return nil, err
+	}
+	return &out.Data, nil
+}
+
+// RegulatorPack is change-management evidence mapped to one framework's controls.
+type RegulatorPack struct {
+	Framework     string `json:"framework"`
+	FrameworkName string `json:"frameworkName"`
+	From          string `json:"from"`
+	To            string `json:"to"`
+	Controls      []struct {
+		Key         string   `json:"key"`
+		Reference   string   `json:"reference"`
+		Requirement string   `json:"requirement"`
+		Covered     int      `json:"covered"`
+		Population  int      `json:"population"`
+		Percent     *float64 `json:"percent"`
+		Exceptions  []string `json:"exceptions"`
+	} `json:"controls"`
+	Digest     string `json:"digest"`
+	Truncated  bool   `json:"truncated"`
+	Disclaimer string `json:"disclaimer"`
+}
+
+// GetRegulatorPack reads evidence for framework (dora, sox, soc2, pci, iso27001) between two
+// YYYY-MM-DD dates, at most 366 days apart. Required scope: audit:read.
+func (c *Client) GetRegulatorPack(ctx context.Context, framework, from, to string) (*RegulatorPack, error) {
+	q := url.Values{"framework": {framework}, "from": {from}, "to": {to}}
+	var out struct {
+		Data RegulatorPack `json:"data"`
+	}
+	if err := c.do(ctx, "GET", "/api/v1/compliance/regulator-pack?"+q.Encode(), nil, &out); err != nil {
+		return nil, err
+	}
+	return &out.Data, nil
+}
+
+// DeployCredentialsInput asks for a deploy-credential token. DeploymentID or WorkflowRunID is
+// required in an environment tagged credentials:governed.
+type DeployCredentialsInput struct {
+	Environment   string `json:"environment"`
+	Audience      string `json:"audience,omitempty"`
+	DeploymentID  string `json:"deploymentId,omitempty"`
+	WorkflowRunID string `json:"workflowRunId,omitempty"`
+}
+
+// DeployCredentials is a short-lived OpenID Connect token for cloud credential exchange.
+type DeployCredentials struct {
+	Token        string `json:"token"`
+	ExpiresAt    string `json:"expiresAt"`
+	Subject      string `json:"subject"`
+	Audience     string `json:"audience"`
+	Issuer       string `json:"issuer"`
+	DeploymentID string `json:"deploymentId,omitempty"`
+}
+
+// GetDeployCredentials returns a 10-minute OIDC token to exchange for cloud credentials. Refused
+// during a freeze, outside the change window, for an archived tenant or (production) a spent error
+// budget. Required scope: deploy:request.
+func (c *Client) GetDeployCredentials(ctx context.Context, in DeployCredentialsInput) (*DeployCredentials, error) {
+	var out struct {
+		Data DeployCredentials `json:"data"`
+	}
+	if err := c.do(ctx, "POST", "/api/v1/deploy-credentials/token", in, &out); err != nil {
+		return nil, err
+	}
+	return &out.Data, nil
+}
+
+// DowntimeAvoided is what the gates saved in a period, valued with the workspace's own numbers.
+type DowntimeAvoided struct {
+	CostPerHour       float64 `json:"costPerHour"`
+	OutageHours       float64 `json:"outageHours"`
+	ChangeFailureRate float64 `json:"changeFailureRate"`
+	Stopped           struct {
+		Count   int     `json:"count"`
+		Value   float64 `json:"value"`
+		Formula string  `json:"formula"`
+	} `json:"stopped"`
+	Contained struct {
+		Count   int     `json:"count"`
+		Value   float64 `json:"value"`
+		Formula string  `json:"formula"`
+	} `json:"contained"`
+	RefusedDeployments struct {
+		Count int `json:"count"`
+	} `json:"refusedDeployments"`
+	Total      float64 `json:"total"`
+	Disclaimer string  `json:"disclaimer"`
+}
+
+// GetDowntimeAvoided values what the gates saved between two YYYY-MM-DD dates at costPerHour. Pass 0
+// for outageHours or a negative changeFailureRate to use the measured figures. Required scope: audit:read.
+func (c *Client) GetDowntimeAvoided(ctx context.Context, from, to string, costPerHour, outageHours, changeFailureRate float64) (*DowntimeAvoided, error) {
+	q := url.Values{"from": {from}, "to": {to}, "costPerHour": {strconv.FormatFloat(costPerHour, 'f', -1, 64)}}
+	if outageHours > 0 {
+		q.Set("outageHours", strconv.FormatFloat(outageHours, 'f', -1, 64))
+	}
+	if changeFailureRate >= 0 {
+		q.Set("changeFailureRate", strconv.FormatFloat(changeFailureRate, 'f', -1, 64))
+	}
+	var out struct {
+		Data DowntimeAvoided `json:"data"`
+	}
+	if err := c.do(ctx, "GET", "/api/v1/insights/downtime-avoided?"+q.Encode(), nil, &out); err != nil {
+		return nil, err
+	}
+	return &out.Data, nil
+}
+
+// GetErrorBudget reads an environment's error budget. Required scope: slo:report.
+func (c *Client) GetErrorBudget(ctx context.Context, environment string) (*ErrorBudget, error) {
+	var out struct {
+		Data ErrorBudget `json:"data"`
+	}
+	if err := c.do(ctx, "GET", "/api/v1/environments/"+url.PathEscape(environment)+"/slo", nil, &out); err != nil {
+		return nil, err
+	}
+	return &out.Data, nil
+}
+
+// GetDeployment reads a deployment's current status. Required scope: deploy:request.
+func (c *Client) GetDeployment(ctx context.Context, id string) (*DeploymentStatus, error) {
+	var out struct {
+		Data DeploymentStatus `json:"data"`
+	}
+	if err := c.do(ctx, "GET", "/api/v1/deployments/"+url.PathEscape(id), nil, &out); err != nil {
+		return nil, err
+	}
+	return &out.Data, nil
+}
+
+// ConfigContract states what a change target's content must look like.
+type ConfigContract struct {
+	Target           string   `json:"target"`
+	Format           string   `json:"format"` // json | lines | text
+	MaxBytes         *int     `json:"maxBytes,omitempty"`
+	MaxEntries       *int     `json:"maxEntries,omitempty"`
+	FieldCount       *int     `json:"fieldCount,omitempty"`
+	FieldDelimiter   string   `json:"fieldDelimiter,omitempty"`
+	RequiredKeys     []string `json:"requiredKeys,omitempty"`
+	MaxGrowthPercent *int     `json:"maxGrowthPercent,omitempty"`
+}
+
+// ListConfigContracts lists config contracts. Required scope: change:submit.
+func (c *Client) ListConfigContracts(ctx context.Context) ([]ConfigContract, error) {
+	var out struct {
+		Data []ConfigContract `json:"data"`
+	}
+	if err := c.do(ctx, "GET", "/api/v1/config-contracts", nil, &out); err != nil {
+		return nil, err
+	}
+	return out.Data, nil
+}
+
+// SetConfigContract creates or replaces a target's contract. A change to that target must then send its
+// content and is blocked with contract_violation when the content breaks it. Required scope:
+// change:contracts, on a key owned by an owner or admin. Audited.
+func (c *Client) SetConfigContract(ctx context.Context, contract ConfigContract) error {
+	return c.do(ctx, "PUT", "/api/v1/config-contracts", contract, nil)
+}
+
+// RemoveConfigContract removes a contract. Required scope: change:contracts. Audited.
+func (c *Client) RemoveConfigContract(ctx context.Context, target string) error {
+	return c.do(ctx, "DELETE", "/api/v1/config-contracts?target="+url.QueryEscape(target), nil, nil)
+}
+
+// SubmitChange submits a change via /api/v1/changes. Required scope: change:submit.
+// Apply the change only when Decision is "allowed".
+func (c *Client) SubmitChange(ctx context.Context, in SubmitChangeInput) (*SubmitChangeResponse, error) {
+	var out SubmitChangeResponse
+	if err := c.do(ctx, "POST", "/api/v1/changes", in, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// ChangeHealthSignals compares health now with before the change; a regression halts it.
+type ChangeHealthSignals struct {
+	P95LatencyNowMs    float64 `json:"p95LatencyNowMs"`
+	P95LatencyBeforeMs float64 `json:"p95LatencyBeforeMs"`
+	ErrorRateNow       float64 `json:"errorRateNow"`
+	ErrorRateBefore    float64 `json:"errorRateBefore"`
+	SaturationNow      float64 `json:"saturationNow"`
+	SaturationBefore   float64 `json:"saturationBefore"`
+	MinutesSinceDeploy float64 `json:"minutesSinceDeploy"`
+	AnomalyDetected    bool    `json:"anomalyDetected"`
+}
+
+// ChangeOutcomeResponse is the change's status after an outcome is recorded.
+type ChangeOutcomeResponse struct {
+	OK   bool `json:"ok"`
+	Data struct {
+		ID           string `json:"id"`
+		Status       string `json:"status"`
+		Verification *struct {
+			Verdict string   `json:"verdict"`
+			Reasons []string `json:"reasons"`
+		} `json:"verification,omitempty"`
+	} `json:"data"`
+}
+
+// RecordChangeOutcome reports applied, failed or rolled_back via /api/v1/changes/{id}/outcome.
+// Required scope: change:submit. Pass nil signals when you have none.
+func (c *Client) RecordChangeOutcome(ctx context.Context, id, outcome string, signals *ChangeHealthSignals) (*ChangeOutcomeResponse, error) {
+	body := map[string]any{"outcome": outcome}
+	if signals != nil {
+		body["signals"] = signals
+	}
+	var out ChangeOutcomeResponse
+	if err := c.do(ctx, "POST", "/api/v1/changes/"+url.PathEscape(id)+"/outcome", body, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// ObservedChangesInput delivers native audit-log records for bypass detection.
+type ObservedChangesInput struct {
+	Provider string `json:"provider"` // aws_cloudtrail, azure_activity, gcp_audit, kubernetes_audit
+	Records  []any  `json:"records"`
+	Cluster  string `json:"cluster,omitempty"` // kubernetes_audit only
+}
+
+// ObservedChangesResponse summarizes what V19 matched.
+type ObservedChangesResponse struct {
+	OK   bool `json:"ok"`
+	Data struct {
+		Received       int      `json:"received"`
+		Changes        int      `json:"changes"`
+		Ignored        int      `json:"ignored"`
+		Unwatched      int      `json:"unwatched"`
+		Duplicates     int      `json:"duplicates"`
+		Explained      int      `json:"explained"`
+		Unexplained    int      `json:"unexplained"`
+		UnexplainedIDs []string `json:"unexplainedIds"`
+	} `json:"data"`
+}
+
+// ReportObservedChanges delivers audit-log records via /api/v1/changes/observed. Required scope: change:observe.
+func (c *Client) ReportObservedChanges(ctx context.Context, in ObservedChangesInput) (*ObservedChangesResponse, error) {
+	var out ObservedChangesResponse
+	if err := c.do(ctx, "POST", "/api/v1/changes/observed", in, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
 // FreezeDeployments stops deployments now via /api/v1/environments/freeze. Required scope: freeze:start.
 // It only starts a freeze; ending one early stays with workspace owners and admins.
 func (c *Client) FreezeDeployments(ctx context.Context, in FreezeDeploymentsInput) (*FreezeDeploymentsResponse, error) {
@@ -542,6 +931,10 @@ func (c *Client) RecordAgentOutcome(ctx context.Context, id, outcome, detail str
 // ============================ internal HTTP ============================
 
 func (c *Client) do(ctx context.Context, method, path string, body any, out any) error {
+	return c.doWithHeaders(ctx, method, path, body, out, nil)
+}
+
+func (c *Client) doWithHeaders(ctx context.Context, method, path string, body any, out any, headers map[string]string) error {
 	url := strings.TrimSuffix(c.BaseURL, "/") + path
 	var reqBody io.Reader
 	if body != nil {
@@ -560,6 +953,9 @@ func (c *Client) do(ctx context.Context, method, path string, body any, out any)
 	req.Header.Set("User-Agent", "VisionXIXLabs-Go/1.0")
 	if body != nil {
 		req.Header.Set("Content-Type", "application/json")
+	}
+	for k, v := range headers {
+		req.Header.Set(k, v)
 	}
 
 	resp, err := c.HTTP.Do(req)

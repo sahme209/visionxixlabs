@@ -840,6 +840,7 @@ export function DeploymentRequestsView({ active = true, onIntakeOpenChange, save
                     </ExternalLink>
                   )}
                   {canRollBackTo(execution, executions) && <RollbackControl execution={execution} onDone={() => { void loadExecutions(); }} />}
+                  <RunControl execution={execution} onDone={() => { void loadExecutions(); }} />
                 </div>
               </div>
             ))}
@@ -2099,6 +2100,53 @@ const ROLLBACK_MESSAGES: Record<string, string> = {
   workflow_file_missing: "The deploy workflow no longer exists on that branch.",
   deployment_outcome_unknown: "GitHub may have accepted the rollback. Check the workflow run before trying again.",
 };
+
+const RUN_CONTROL_MESSAGES: Record<string, string> = {
+  deployment_already_finished: "This deployment already finished.",
+  deployment_did_not_fail: "Only a failed deployment can be retried.",
+  retry_window_passed: "Retries are for the last 24 hours. Deploy again instead.",
+  deployment_freeze_active: "The environment is frozen right now.",
+  outside_change_window: "The environment's change window is closed right now.",
+  tenant_archived: "This tenant is retired; it takes no new deployments.",
+  action_outcome_unknown: "GitHub may have accepted the request. Check the workflow run before trying again.",
+};
+
+/** Cancel a running deployment, or retry the failed jobs of a recent failed one. */
+function RunControl({ execution, onDone }: { execution: DeploymentExecution; onDone: () => void }) {
+  const [busy, setBusy] = useState(false);
+  const [confirming, setConfirming] = useState(false);
+  const [message, setMessage] = useState<string>();
+  const running = !!execution.workflowRunId && execution.status !== "completed";
+  const retryable = !!execution.workflowRunId && execution.status === "completed" && (execution.conclusion === "failure" || execution.conclusion === "timed_out") && Date.now() - new Date(execution.createdAt).getTime() < 24 * 3_600_000;
+  if (!running && !retryable) return null;
+  const action = running ? "cancel" : "retry";
+  const go = async () => {
+    setBusy(true);
+    setMessage(undefined);
+    const result = action === "cancel" ? await desktopClient.cancelDeployment(execution.id) : await desktopClient.retryDeployment(execution.id);
+    setBusy(false);
+    setConfirming(false);
+    if (result.ok) { setMessage(action === "cancel" ? "Cancelling. GitHub stops the remaining jobs." : "Retrying the failed jobs on the same commit."); onDone(); }
+    else setMessage(RUN_CONTROL_MESSAGES[result.error] ?? `Refused: ${result.error}`);
+  };
+  return (
+    <div className="flex flex-col items-end gap-1 text-right">
+      {confirming ? (
+        <span className="flex gap-1.5">
+          <button type="button" disabled={busy} onClick={() => void go()} className="rounded border border-white/15 px-2 py-0.5 text-[11px] font-medium text-white hover:bg-white/10 disabled:opacity-50">
+            {busy ? "Working…" : action === "cancel" ? "Stop this deployment" : "Retry failed jobs"}
+          </button>
+          <button type="button" onClick={() => setConfirming(false)} className="px-1.5 py-0.5 text-[11px] text-zinc-400 hover:text-white">Keep</button>
+        </span>
+      ) : (
+        <button type="button" onClick={() => setConfirming(true)} className="text-[11px] font-medium text-zinc-300 hover:text-white">
+          {action === "cancel" ? "Cancel deployment" : "Retry"}
+        </button>
+      )}
+      {message && <p role="status" className="max-w-56 text-[10px] text-zinc-400">{message}</p>}
+    </div>
+  );
+}
 
 function RollbackControl({ execution, onDone }: { execution: DeploymentExecution; onDone: () => void }) {
   const [stage, setStage] = useState<"idle" | "confirm" | "running">("idle");

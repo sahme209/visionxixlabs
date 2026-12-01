@@ -1456,6 +1456,16 @@ export class DesktopClient {
     return this.post("/api/desktop/environments/rollback", { executionId: input.executionId }, { "Idempotency-Key": input.idempotencyKey });
   }
 
+  /** Stop a running deployment (GitHub cancels its queued and running jobs). */
+  cancelDeployment(executionId: string): Promise<ApiResult<{ id: string; action: "cancel"; status: string }>> {
+    return this.post(`/api/desktop/environments/deployments/${encodeURIComponent(executionId)}/cancel`, {});
+  }
+
+  /** Re-run the failed jobs of a failed deployment: same commit, within 24 hours, change window re-checked. */
+  retryDeployment(executionId: string): Promise<ApiResult<{ id: string; action: "retry"; status: string }>> {
+    return this.post(`/api/desktop/environments/deployments/${encodeURIComponent(executionId)}/retry`, {});
+  }
+
   listDeployApprovalsToDecide(): Promise<ApiResult<{ requests: Array<{ id: string; environmentId: string; repositoryFullName: string; commitSha: string; status: string; requiredApprovals: number; approvals: number; createdAt: string; expiresAt: string; kind?: string; reason?: string; requestedBy?: string }> }>> {
     return this.get("/api/desktop/deploy-approvals?for=me");
   }
@@ -1468,7 +1478,7 @@ export class DesktopClient {
     return this.post("/api/desktop/deploy-approvals", input);
   }
 
-  preflightAwsDeploy(input: { repositoryFullName: string; environmentId: string; sourceRef: string; sourceKind: "branch" | "tag"; pullRequestNumber?: number; promotedFromExecutionId?: string; emergencyBypass?: boolean; bypassReason?: string; changeTicket?: string }): Promise<ApiResult<{ evidence?: DeploymentExecutionEvidence; ready: boolean; changeTicketRequired?: "jira" | "servicenow"; blockers?: Array<{ error: string; message?: string; requiredApprovals?: number }>; policyId: string | null; sourceCommitSha: string; pullRequestUrl: string | null; governanceMode: "policy_enforced" | "emergency_bypass"; databaseChanges?: DatabaseChangeEvidence; deployMode?: "image" | "restart" | "workflow"; workflowFile?: string; artifactDigest?: string; sbomChange?: SbomChange }>> {
+  preflightAwsDeploy(input: { repositoryFullName: string; environmentId: string; sourceRef: string; sourceKind: "branch" | "tag"; pullRequestNumber?: number; promotedFromExecutionId?: string; emergencyBypass?: boolean; bypassReason?: string; changeTicket?: string }): Promise<ApiResult<{ evidence?: DeploymentExecutionEvidence; ready: boolean; changeTicketRequired?: "jira" | "servicenow"; blockers?: Array<{ error: string; message?: string; requiredApprovals?: number }>; policyId: string | null; sourceCommitSha: string; pullRequestUrl: string | null; governanceMode: "policy_enforced" | "emergency_bypass"; databaseChanges?: DatabaseChangeEvidence; deployMode?: "image" | "restart" | "workflow"; workflowFile?: string; artifactDigest?: string; sbomChange?: SbomChange; risk?: { level: "low" | "medium" | "high" | "critical"; reasons: string[] } }>> {
     return this.post("/api/desktop/environments/deploy/preflight", input);
   }
 
