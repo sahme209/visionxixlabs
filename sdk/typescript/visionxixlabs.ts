@@ -152,6 +152,9 @@ export interface ErrorBudget { environment: string; target: number; windowDays: 
 export interface RegulatorControl { key: string; reference: string; requirement: string; evidence: string; covered: number; population: number; percent: number | null; exceptions: string[] }
 export interface AuditStreamInput { name: string; kind: "splunk_hec" | "datadog" | "http"; url?: string; site?: string; token?: string; enabled?: boolean; backfillDays?: number }
 export interface AuditStream { name: string; kind: "splunk_hec" | "datadog" | "http"; url: string; site: string | null; enabled: boolean; hasToken: boolean; deliveredThrough: string; deliveredCount: number; consecutiveFailures: number; lastDeliveredAt: string | null; lastError: string | null; createdBy: string; updatedAt: string }
+export interface DeploymentOutputs { id: string; environmentId: string; outputs: Record<string, string>; promotedFrom: { id: string; environmentId: string; outputs: Record<string, string> } | null }
+export interface CertificateInput { name: string; pem?: string; host?: string; port?: number; environment?: string | null; warnDays?: number }
+export interface Certificate { name: string; source: "uploaded" | "endpoint"; host: string | null; port: number | null; environment: string | null; warnDays: number; subject: string; issuer: string; sans: string[]; serialNumber: string; fingerprint256: string; notBefore: string; notAfter: string; chainLength: number; chainComplete: boolean; trusted: boolean | null; level: "ok" | "expiring" | "expired"; daysLeft: number; lastCheckedAt: string | null; lastError: string | null; archivedAt: string | null; createdBy: string; updatedAt: string }
 export interface ConfigContract { target: string; format: "json" | "lines" | "text"; maxBytes?: number | null; maxEntries?: number | null; fieldCount?: number | null; fieldDelimiter?: string; requiredKeys?: string[]; maxGrowthPercent?: number | null }
 export interface DeployCredentialsInput { environment: string; audience?: string; deploymentId?: string; workflowRunId?: string }
 export interface DeployCredentials { token: string; expiresAt: string; subject: string; audience: string; issuer: string; deploymentId?: string }
@@ -495,6 +498,20 @@ export class VisionXIXLabs {
   }
 
   /**
+   * POST /api/v1/deployments/{id}/outputs — report values the deploy workflow produced (`{ name: value }`),
+   * while it runs or up to 15 minutes after it completes. The same name again overwrites. Values that look
+   * like credentials are refused. Required scope: deploy:outputs.
+   */
+  recordDeploymentOutputs(id: string, outputs: Record<string, string | number | boolean>): Promise<{ ok: true; data: { id: string; outputs: Record<string, string> } }> {
+    return this.execute("POST", `/api/v1/deployments/${encodeURIComponent(id)}/outputs`, JSON.stringify({ outputs }));
+  }
+
+  /** GET /api/v1/deployments/{id}/outputs — this deployment's outputs and those of the deployment it promotes from. Required scope: deploy:outputs. */
+  getDeploymentOutputs(id: string): Promise<{ ok: true; data: DeploymentOutputs }> {
+    return this.get<{ ok: true; data: DeploymentOutputs }>(`/api/v1/deployments/${encodeURIComponent(id)}/outputs`);
+  }
+
+  /**
    * POST /api/v1/changes — submit a config, flag, policy, database, IAM, network or infrastructure
    * change for the same gates as a deployment, plus risk scoring and a staged blast radius.
    * Apply it only when `decision` is "allowed". Required scope: change:submit.
@@ -535,6 +552,26 @@ export class VisionXIXLabs {
   /** DELETE /api/v1/audit/streams?name= — remove a stream. Scope: audit:streams (owner or admin key). Audited. */
   removeAuditStream(name: string): Promise<{ ok: true; data: { removed: string } }> {
     return this.execute("DELETE", `/api/v1/audit/streams?name=${encodeURIComponent(name)}`);
+  }
+
+  /** GET /api/v1/certificates — tracked TLS certificates, soonest expiry first, optionally for one environment. Scope: cert:read. */
+  listCertificates(environment?: string): Promise<{ ok: true; data: Certificate[] }> {
+    return this.get(`/api/v1/certificates${environment ? `?environment=${encodeURIComponent(environment)}` : ""}`);
+  }
+
+  /**
+   * PUT /api/v1/certificates — add or refresh a certificate by name: a public PEM chain (`pem`, leaf first;
+   * private keys are refused) or an endpoint (`host`, optional `port`) that V19 then checks daily. Expiry is
+   * announced with `certificate.expiring` and `certificate.expired`, and `cert-gate:on` environments refuse
+   * deploys a week before. Scope: cert:manage, on a key owned by an owner or admin. Audited.
+   */
+  setCertificate(certificate: CertificateInput): Promise<{ ok: true; data: Certificate }> {
+    return this.execute("PUT", "/api/v1/certificates", JSON.stringify(certificate));
+  }
+
+  /** DELETE /api/v1/certificates?name= — archive a certificate. Scope: cert:manage (owner or admin key). Audited. */
+  archiveCertificate(name: string): Promise<{ ok: true; data: { archived: string } }> {
+    return this.execute("DELETE", `/api/v1/certificates?name=${encodeURIComponent(name)}`);
   }
 
   /** DELETE /api/v1/config-contracts?target= — remove a contract. Scope: change:contracts (owner or admin key). Audited. */

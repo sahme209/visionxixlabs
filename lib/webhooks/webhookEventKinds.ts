@@ -60,6 +60,9 @@ export type WebhookEventKind =
   | "change.halted"
   // A production change seen in a cloud or cluster audit log that V19 can't explain
   | "change.bypass_detected"
+  // A tracked TLS certificate entered its warning window, or expired (each announced once)
+  | "certificate.expiring"
+  | "certificate.expired"
   | "deployment.cancelled"
   | "deployment.retried"
   // A deployment finished: succeeded (with the environments that promote from it) or failed
@@ -104,6 +107,8 @@ export const WEBHOOK_EVENT_KINDS: ReadonlyArray<WebhookEventKind> = [
   "change.blocked",
   "change.halted",
   "change.bypass_detected",
+  "certificate.expiring",
+  "certificate.expired",
   "deployment.cancelled",
   "deployment.retried",
   "deployment.error_budget_burn",

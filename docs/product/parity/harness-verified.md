@@ -335,10 +335,10 @@ Every row of `docs/product/parity/harness-features.md` (H-001 to H-311) was chec
 
 | Status | Count |
 |---|---|
-| HAS | 49 |
+| HAS | 62 |
 | USES | 69 |
-| PARTIAL | 76 |
-| MISSING | 55 |
+| PARTIAL | 77 |
+| MISSING | 41 |
 | N/A | 62 |
 | **Total** | **311** |
 
