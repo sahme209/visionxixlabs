@@ -23,7 +23,9 @@ import { changeWindowGate, commitGates } from "@/lib/releaseops/releaseGates";
 import type { DeploymentCheckGateRepo } from "@/lib/releaseops/deploymentCheckGateStore";
 import type { RingGateRepo } from "@/lib/releaseops/ringGate";
 import { readStabilityWarning, type StabilityRepo } from "@/lib/releaseops/stabilityWarning";
-import { bypassAgreement, findUsableApproval, requiredApprovalsFor } from "@/lib/releaseops/deployApprovals";
+import { bypassAgreement, findUsableApproval } from "@/lib/releaseops/deployApprovals";
+import { assessDeployRisk, deployApprovalsRequired } from "@/lib/releaseops/deployRisk";
+import { readErrorBudget } from "@/lib/slo/sloSampleStore";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -177,7 +179,7 @@ export async function POST(request: NextRequest): Promise<Response> {
     if (!gates.ok) blockers.push({ error: gates.error, ...("message" in gates && typeof gates.message === "string" ? { message: gates.message } : {}) });
     const ticket = await changeTicketGate({ organizationId, changeTicketRule: environment.changeTicketRule, environmentSlug: environment.slug, ticketKey: changeTicket, commitSha: decision.sourceCommitSha, now: new Date(), actorUserId: String(session.userId), environmentId });
     if (!ticket.ok) blockers.push({ error: ticket.error, ...("state" in ticket && ticket.state ? { message: `The ticket is ${ticket.state}.` } : {}) });
-    const requiredApprovals = await requiredApprovalsFor(organizationId, environmentId).catch(() => -1);
+    const requiredApprovals = (await deployApprovalsRequired(organizationId, environment, new Date()).catch(() => ({ required: -1 }))).required;
     if (requiredApprovals < 0) blockers.push({ error: "deploy_approvals_unavailable" });
     else if (requiredApprovals > 0) {
       const approval = await findUsableApproval({ organizationId, environmentId, repositoryFullName, commitSha: decision.sourceCommitSha, now: new Date(), deployerUserId: String(session.userId), requiredApprovals }).catch(() => null);
@@ -186,6 +188,11 @@ export async function POST(request: NextRequest): Promise<Response> {
     if (environment.tier === "prod") {
       const stability = await readStabilityWarning(prisma as unknown as StabilityRepo, organizationId, new Date()).catch(() => null);
       if (stability?.level === "elevated") blockers.push({ error: "stability_reason_required", message: stability.message });
+    }
+    if (environment.tier === "prod") {
+      const budget = await readErrorBudget(organizationId, environment, new Date());
+      if (budget === undefined) blockers.push({ error: "slo_storage_unavailable" });
+      else if (budget && budget.policy.gate && budget.evaluation.verdict === "exhausted") blockers.push({ error: "error_budget_exhausted", message: `${budget.evaluation.exhausted.join(", ")} spent the whole error budget for the last ${budget.policy.windowDays} days.` });
     }
   }
 
@@ -202,9 +209,14 @@ export async function POST(request: NextRequest): Promise<Response> {
   // Advisory evidence only; it never changes readiness.
   const databaseChanges = await readDatabaseChangeEvidence(prisma as unknown as LastDeploymentRepo, { organizationId, environmentId, owner: parsed.owner, repo: parsed.repo, commitSha: decision.sourceCommitSha, installationToken: token.token });
 
+  // Advisory unless the environment enforces it (then it is already counted in the approvals above).
+  const assessed = await assessDeployRisk(organizationId, environment, new Date()).catch(() => null);
+  const risk = assessed?.complete ? assessed.risk : null;
+
   return NextResponse.json({
     ok: true,
     data: {
+      ...(risk ? { risk: { level: risk.level, reasons: risk.reasons } } : {}),
       ready: blockers.filter((b) => b.error !== "stability_reason_required").length === 0,
       blockers,
       databaseChanges,

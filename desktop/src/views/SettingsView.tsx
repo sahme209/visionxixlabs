@@ -1865,7 +1865,7 @@ function DeploymentTargetPanel({ environment, environments, identity }: { enviro
   const [rollbackPrepared, setRollbackPrepared] = useState(false);
   const [checkingReadiness, setCheckingReadiness] = useState(false);
   const [readinessError, setReadinessError] = useState<string | null>(null);
-  const [readiness, setReadiness] = useState<{ policyId: string | null; sourceCommitSha: string; pullRequestUrl: string | null; governanceMode: "policy_enforced" | "emergency_bypass"; databaseChanges?: DatabaseChangeEvidence; deployMode?: "image" | "restart" | "workflow"; workflowFile?: string; artifactDigest?: string; blockers?: Array<{ error: string; message?: string; requiredApprovals?: number }>; sbomChange?: SbomChange } | null>(null);
+  const [readiness, setReadiness] = useState<{ policyId: string | null; sourceCommitSha: string; pullRequestUrl: string | null; governanceMode: "policy_enforced" | "emergency_bypass"; databaseChanges?: DatabaseChangeEvidence; deployMode?: "image" | "restart" | "workflow"; workflowFile?: string; artifactDigest?: string; blockers?: Array<{ error: string; message?: string; requiredApprovals?: number }>; sbomChange?: SbomChange; risk?: { level: "low" | "medium" | "high" | "critical"; reasons: string[] } } | null>(null);
   const [deploying, setDeploying] = useState(false);
   /** A deployment held until the change window opens. Lives only while the app is open; every gate is checked again when it is sent. */
   const [scheduledDeploy, setScheduledDeploy] = useState<{ at: string; form: string } | null>(null);
@@ -2034,6 +2034,10 @@ function DeploymentTargetPanel({ environment, environments, identity }: { enviro
                 ? "This environment is in a later ring. Deploy this commit successfully to an environment in the previous ring first. Nothing was dispatched."
               : result.error === "stability_warning_active"
                 ? "Recent releases are failing far more often than usual, so production deployments need a reason. Enter it below and deploy again. Nothing was dispatched."
+              : result.error === "error_budget_exhausted"
+                ? "A production service has spent its whole error budget, so feature deployments are paused until it recovers. Ship the reliability fix through the audited emergency bypass, or wait. Nothing was dispatched."
+              : result.error === "slo_storage_unavailable"
+                ? "This environment's error budget could not be read, so nothing was dispatched. Try again shortly."
               : result.error === "outside_change_window"
                 ? "This environment's change window is closed right now. Its next opening is shown under the environment's change window. Nothing was dispatched."
               : result.error === "deployment_freeze_active"
@@ -2203,6 +2207,7 @@ function DeploymentTargetPanel({ environment, environments, identity }: { enviro
         {readiness?.databaseChanges && <DatabaseChangesNote evidence={readiness.databaseChanges} />}
         {readiness?.sbomChange && <SbomChangeNote change={readiness.sbomChange} />}
         {readinessError && <p role="alert" className="mt-2 text-[12px] text-rose-300">{readinessError}</p>}
+        {readiness?.risk && <p aria-label="Deployment risk" className={`mt-2 text-[12px] ${readiness.risk.level === "critical" || readiness.risk.level === "high" ? "text-amber-200" : "text-zinc-400"}`}>Risk: <span className="font-medium capitalize">{readiness.risk.level}</span>{readiness.risk.reasons.length > 0 ? ` (${readiness.risk.reasons.join("; ")})` : ""}</p>}
         {readiness?.blockers && readiness.blockers.length > 0 && (
           <ul aria-label="What still blocks this deployment" className="mt-2 space-y-1 rounded-lg border border-amber-500/20 bg-amber-500/6 px-3 py-2 text-[12px] text-amber-200">
             {readiness.blockers.map((b) => <li key={b.error}>{b.error === "deploy_approval_required" ? `Needs ${b.requiredApprovals ?? 1} approval${(b.requiredApprovals ?? 1) === 1 ? "" : "s"} from owners or admins other than you. Request approval below.` : b.error === "stability_reason_required" ? "Recent releases are failing more than usual; you'll be asked for a reason when you deploy." : b.message ?? humanError(b.error, b.error)}</li>)}

@@ -23,17 +23,18 @@ describe("variable sets", () => {
     expect(selectorMatches(["tenant:acme", "region:eu"], "tenant:* region:eu")).toBe(true);
     expect(selectorMatches(["region:eu"], "tenant:*")).toBe(false);
     expect(selectorMatches(["region:eu"], "not a selector")).toBe(false);
-    expect(matchingSets(["region:eu", "tenant:acme"], sets).map((s) => s.slug)).toEqual(["acme", "eu"]);
+    // The tenant set is most specific, so it is applied last and wins (round 20).
+    expect(matchingSets(["region:eu", "tenant:acme"], sets).map((s) => s.slug)).toEqual(["eu", "acme"]);
   });
   it("applies workspace < sets < environment and reports conflicts between sets", () => {
     const r = resolveWithSets(vars, { id: "e1", tags: ["region:eu", "tenant:acme"] }, sets);
-    expect(r.appliedSets).toEqual(["acme", "eu"]);
+    expect(r.appliedSets).toEqual(["eu", "acme"]);
     expect(r.resolved).toEqual([
-      { key: "CDN", value: "eu.cdn", source: "set", set: "eu" },
+      { key: "CDN", value: "acme.cdn", source: "set", set: "acme" },
       { key: "LOG_LEVEL", value: "debug", source: "environment" },
       { key: "REGION", value: "eu-west-1", source: "set", set: "eu" },
     ]);
-    expect(r.conflicts).toEqual([{ key: "CDN", sets: ["acme", "eu"] }]);
+    expect(r.conflicts).toEqual([{ key: "CDN", sets: ["eu", "acme"] }]);
   });
   it("matches the existing resolution and digest when no set applies", () => {
     const r = resolveWithSets(vars, { id: "e2", tags: [] }, sets);

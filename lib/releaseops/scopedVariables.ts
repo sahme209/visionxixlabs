@@ -12,7 +12,7 @@ export const WORKSPACE_SCOPE = "workspace" as const;
 export type VariableScope = typeof WORKSPACE_SCOPE | `env:${string}`;
 import { MAX_VARIABLE_VALUE } from "./scopedVariableMessages";
 export { MAX_VARIABLE_VALUE };
-export const MAX_VARIABLES_PER_WORKSPACE = 500;
+export const MAX_VARIABLES_PER_WORKSPACE = 10_000;
 
 export interface StoredVariable { key: string; value: string; scopeKey: string; description?: string | null }
 export interface ResolvedVariable { key: string; value: string; source: "workspace" | "set" | "environment"; /** Variable set slug when source is "set". */ set?: string }
@@ -22,11 +22,12 @@ export type { VariableInputError } from "./scopedVariableMessages";
 export { VARIABLE_ERROR_TEXT } from "./scopedVariableMessages";
 
 const KEY = /^[A-Z][A-Z0-9_]{0,63}$/;
-const SECRET_KEY_WORDS = new Set(["SECRET", "SECRETS", "TOKEN", "TOKENS", "PASSWORD", "PASSWD", "PASS", "PWD", "APIKEY", "CREDENTIAL", "CREDENTIALS", "PRIVATE"]);
+const SECRET_KEY_WORDS = new Set(["SECRET", "SECRETS", "TOKEN", "TOKENS", "PASSWORD", "PASSWD", "PASS", "PWD", "PW", "PASSPHRASE", "APIKEY", "CREDENTIAL", "CREDENTIALS", "PRIVATE", "AUTH", "HMAC", "SALT"]);
 const SECRET_KEY_PAIRS = ["API_KEY", "ACCESS_KEY", "SIGNING_KEY", "ENCRYPTION_KEY"];
 function looksLikeSecretKey(key: string): boolean {
   const words = key.split("_");
-  return words.some((w) => SECRET_KEY_WORDS.has(w)) || SECRET_KEY_PAIRS.some((pair) => `_${key}_`.includes(`_${pair}_`));
+  // A name ending in _KEY (SENDGRID_KEY, HMAC_KEY) is a key; _API at the end (OCTO_API) is usually an API key too.
+  return words.some((w) => SECRET_KEY_WORDS.has(w)) || SECRET_KEY_PAIRS.some((pair) => `_${key}_`.includes(`_${pair}_`)) || /_(KEY|API)$/.test(key);
 }
 const SECRET_VALUE_PATTERNS: RegExp[] = [
   /-----BEGIN [A-Z ]*PRIVATE KEY-----/,
@@ -34,11 +35,15 @@ const SECRET_VALUE_PATTERNS: RegExp[] = [
   /\bgh[pousr]_[A-Za-z0-9]{30,}\b/, // GitHub tokens
   /\bgithub_pat_[A-Za-z0-9_]{20,}\b/,
   /\b(sk|rk)_(live|test)_[A-Za-z0-9]{16,}\b/, // Stripe secret and restricted keys
+  /\bSG\.[A-Za-z0-9_-]{16,}\.[A-Za-z0-9_-]{16,}\b/, // SendGrid
+  /\bAPI-[A-Z0-9]{20,}\b/,              // Octopus Deploy API key
+  /^\s*[0-9a-fA-F]{40,}\s*$/,           // a long hex string on its own: a key or hash secret
+  /^\s*[A-Za-z0-9+/_-]{40,}={0,2}\s*$/, // a long random-looking token on its own
   /\bxox[abprs]-[A-Za-z0-9-]{10,}\b/,    // Slack
   /\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\b/, // JWT
   /:\/\/[^\s/:@]+:[^\s/@]+@/,             // credentials inside a URL
   // A password inside a connection string or key=value list: "Password=…", "Pwd=…", "secret: …".
-  /(^|[\s;,&?{"'])(password|passwd|pwd|pass|secret|client_secret|api_?key|access_?token|auth_?token|sharedaccesskey|accountkey)["']?\s*[=:]\s*(?!\s*($|[;,&}]))/i,
+  /(^|[\s;,&?{"'])(password|pass\s?word|passwd|pwd|pass|secret|client_secret|api_?key|access_?token|auth_?token|sharedaccesskey|accountkey)["']?\s*[=:]\s*(?!\s*($|[;,&}]))/i,
 ];
 
 /** True when a value looks like a credential. Shared by save-time validation and read-time withholding. */

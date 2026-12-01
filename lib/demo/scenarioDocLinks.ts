@@ -62,6 +62,7 @@ export const SCENARIO_PRIMARY_DOCS: Record<DemoScenarioId, DocRef> = {
   internal_growth_automation: DOCS.faq,
   agent_governance_gateway:   DOCS.approvalWorkflow,
   trust_tools:                DOCS.approvalWorkflow,
+  universal_change_safety:    DOCS.approvalWorkflow,
 };
 
 /**

@@ -56,7 +56,7 @@ async function applyOnce(organizationId: string, request: FreezeRequest, now: Da
   const writes: Array<{ row: Row; rule: unknown }> = []; const skipped: string[] = [];
   for (const row of rows) {
     if (request.action === "start") {
-      const r = addFreeze(row.changeWindowRuleJson, { startUtc: startsAt.toISOString(), endUtc: endsAt!, reason: request.reason }, now);
+      const r = addFreeze(row.changeWindowRuleJson, { startUtc: startsAt.toISOString(), endUtc: endsAt!, reason: request.reason, ...(request.scope === "selector" && request.selector ? { selector: request.selector } : {}) }, now);
       if (r.ok) writes.push({ row, rule: r.rule }); else skipped.push(`${row.name}: ${r.error === "rule_unreadable" ? "its change window cannot be read, so deployments there are already refused" : "it already has 50 active or upcoming freezes"}`);
     } else {
       const r = endFreezeEarly(row.changeWindowRuleJson, request.reason, now);

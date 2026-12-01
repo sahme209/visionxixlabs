@@ -6393,3 +6393,163 @@ model Tenant {
   @@unique([organizationId, slug])
   @@index([organizationId])
 }
+
+/// Any change that can take production down and does not go through a code deployment: config,
+/// feature flags, policy records, database, IAM, network or infrastructure. Submitted through
+/// POST /api/v1/changes and held to the same gates as deployments (freezes, windows, change tickets,
+/// approvals), plus risk scoring and a staged blast radius. Approvals reuse DeployApprovalRequest
+/// (repositoryFullName = "change:<kind>:<target>", commitSha = first 40 hex of contentHash).
+model GovernedChange {
+  id                 String    @id @default(cuid())
+  organizationId     String
+  environmentId      String
+  /// config | feature_flag | policy | database | iam | network | infrastructure | other
+  kind               String
+  /// What changes, e.g. "payments/limits.yaml" or "arn:aws:iam::123:role/app".
+  target             String
+  summary            String    @db.Text
+  /// sha256 of the exact change content (hex). The same content in a later stage keeps this hash.
+  contentHash        String
+  /// Share of the fleet/users this stage reaches, 1..100.
+  blastRadiusPercent Int
+  /// low | medium | high | critical. Computed; a declared risk can only raise it.
+  risk               String
+  riskReasons        Json      @default("[]")
+  destructive        Boolean   @default(false)
+  rollbackPlan       String?   @db.Text
+  /// Identity that will apply the change in the cloud (matches audit-log actors for bypass detection).
+  executorIdentity   String?
+  changeTicket       String?
+  submittedByApiKeyId String
+  /// The human who owns the submitting key (createdBy): the requester for approvals.
+  requestedBy        String
+  agentId            String?
+  emergency          Boolean   @default(false)
+  /// allowed | awaiting_approval | blocked | applied | failed | rolled_back | halted
+  status             String
+  blockedReason      String?
+  approvalRequestId  String?
+  verification       Json?
+  /// Size and entry count of the submitted content, when it was sent (config contracts compare growth).
+  contentBytes       Int?
+  contentEntries     Int?
+  appliedAt          DateTime?
+  outcomeAt          DateTime?
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
+
+  @@index([organizationId, createdAt])
+  @@index([organizationId, environmentId, target, contentHash])
+}
+
+/// A change seen in a cloud or cluster audit log (AWS CloudTrail, Azure Activity Log, GCP Audit Logs,
+/// Kubernetes audit). Each is matched against V19 deployments and governed changes; an unexplained
+/// one is a production change that bypassed V19.
+model ObservedChange {
+  id                String   @id @default(cuid())
+  organizationId    String
+  /// aws_cloudtrail | azure_activity | gcp_audit | kubernetes_audit
+  provider          String
+  eventId           String
+  environmentId     String
+  actor             String
+  action            String
+  resource          String
+  occurredAt        DateTime
+  explained         Boolean
+  /// deployment | governed_change | null when unexplained
+  explainedBy       String?
+  explainedById     String?
+  reason            String
+  acknowledgedBy    String?
+  acknowledgedNote  String?  @db.Text
+  acknowledgedAt    DateTime?
+  createdAt         DateTime @default(now())
+
+  @@unique([organizationId, provider, eventId])
+  @@index([organizationId, explained, occurredAt])
+}
+
+/// Hourly request counts a customer's monitoring reports per service, for error-budget gates.
+model SloSample {
+  id             String   @id @default(cuid())
+  organizationId String
+  environmentId  String
+  service        String
+  hourStart      DateTime
+  good           Int
+  total          Int
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  @@unique([organizationId, environmentId, service, hourStart])
+  @@index([organizationId, environmentId, hourStart])
+}
+
+/// RSA key V19 signs short-lived deployment credentials (OIDC ID tokens) with. Customers' clouds
+/// (AWS IAM, GCP workload identity, Azure federated credentials) trust V19's issuer, so deploy
+/// credentials exist only while V19's gates allow a deployment. The private key is stored encrypted
+/// (FIELD_ENCRYPTION_KEY); the public key is published at /oidc/jwks.
+model CredentialSigningKey {
+  id            String   @id @default(cuid())
+  kid           String   @unique
+  privateKeyEnc String   @db.Text
+  publicJwk     Json
+  /// active | retiring | revoked
+  status        String   @default("active")
+  createdAt     DateTime @default(now())
+
+  @@index([status])
+}
+
+/// What a change target's content must look like (format, size, entry and field counts, growth).
+/// A change to a matching target must send its exact content, and is blocked when it breaks the contract.
+model ConfigContract {
+  id               String   @id @default(cuid())
+  organizationId   String
+  /// Exact target, or a prefix ending in "*".
+  target           String
+  /// json | lines | text
+  format           String
+  maxBytes         Int?
+  maxEntries       Int?
+  fieldCount       Int?
+  fieldDelimiter   String   @default(",")
+  requiredKeys     String[] @default([])
+  maxGrowthPercent Int?
+  createdBy        String
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  @@unique([organizationId, target])
+}
+
+/// Audit log streaming: push the workspace audit log to Splunk HEC, Datadog Logs or an HTTPS endpoint.
+model AuditStream {
+  id                  String    @id @default(cuid())
+  organizationId      String
+  name                String
+  /// splunk_hec | datadog | http
+  kind                String
+  /// The resolved destination URL (Datadog: derived from the site).
+  url                 String
+  /// Datadog site when kind = datadog.
+  site                String?
+  /// Field-encrypted token (HEC token, Datadog API key or bearer token); never returned by the API.
+  tokenEncrypted      String?
+  enabled             Boolean   @default(true)
+  /// Last event the destination accepted, in (time, id) order.
+  cursorAt            DateTime
+  cursorId            String    @default("")
+  deliveredCount      Int       @default(0)
+  consecutiveFailures Int       @default(0)
+  lastAttemptAt       DateTime?
+  lastDeliveredAt     DateTime?
+  lastError           String?
+  createdBy           String
+  createdAt           DateTime  @default(now())
+  updatedAt           DateTime  @updatedAt
+
+  @@unique([organizationId, name])
+  @@index([enabled])
+}

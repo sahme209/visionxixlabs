@@ -15,6 +15,7 @@ import { archivedTenantSlugs } from "@/lib/releaseops/archivedTenant";
 import { parseRepositoryFullName, resolveTenantScopedToken } from "@/lib/connectors/github/resolveTenantScopedToken";
 import { resolveGitReference } from "@/lib/connectors/github/githubWriteClient";
 
+const MAX_FAN_OUT_ENVIRONMENTS = 20_000;
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
@@ -39,10 +40,12 @@ export async function GET(request: NextRequest): Promise<Response> {
     commit = resolved.data.commitSha;
   }
   try {
-    const environments = await prisma.environment.findMany({ where: { organizationId }, select: { id: true, name: true, tier: true, tags: true, changeWindowRuleJson: true }, take: 500 });
+    const environments = await prisma.environment.findMany({ where: { organizationId }, orderBy: { id: "asc" }, select: { id: true, name: true, tier: true, tags: true, changeWindowRuleJson: true }, take: MAX_FAN_OUT_ENVIRONMENTS + 1 });
+    // Every environment or none: a rollout view that silently drops environments would look complete when it isn't.
+    if (environments.length > MAX_FAN_OUT_ENVIRONMENTS) return NextResponse.json({ ok: false, error: "too_many_environments" }, { status: 409 });
     const executions = await prisma.deploymentExecution.findMany({
       where: { organizationId, repositoryFullName, environmentId: { in: environments.map((e) => e.id) } },
-      select: { id: true, environmentId: true, status: true, conclusion: true, createdAt: true, sourceCommitSha: true }, orderBy: { createdAt: "desc" }, take: 5000,
+      select: { id: true, environmentId: true, status: true, conclusion: true, createdAt: true, sourceCommitSha: true }, orderBy: { createdAt: "desc" }, take: 50_000,
     });
     // Archived tenants are retired: never part of a rollout.
     const archived = await archivedTenantSlugs(organizationId);

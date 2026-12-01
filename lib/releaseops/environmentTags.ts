@@ -52,6 +52,7 @@ export function planFanOut(environments: readonly TaggedEnvironment[], selector:
 
 /**
  * Tag changes that weaken a control, so only an owner may make them: an earlier ring or no ring (skips
+ * waiting on the previous ring), dropping rollout:all (waits for one previous-ring environment, not all), or
  * waiting on the previous ring), a larger or removed batch limit, or a removed tenant tag (an archived
  * tenant's environments would no longer be held).
  */
@@ -64,5 +65,6 @@ export function tagLoosenings(before: readonly string[], after: readonly string[
   const bb = batch(before), ba = batch(after);
   if (bb !== null && (ba === null || ba > bb)) out.push("batch limit raised or removed");
   for (const t of before) if (t.startsWith("tenant:") && !after.includes(t)) out.push(`${t} tag removed`);
+  if (before.includes("rollout:all") && !after.includes("rollout:all")) out.push("rollout:all removed, so it waits for one previous-ring environment instead of all");
   return out;
 }
