@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 const { create, deleteMany } = vi.hoisted(() => ({ create: vi.fn(async (_x: unknown) => ({})), deleteMany: vi.fn(async (_x: unknown) => ({ count: 0 })) }));
-vi.mock("@/lib/db", () => ({ prisma: { statusSample: { create, deleteMany } } }));
+vi.mock("@/lib/db", () => ({ prisma: { statusSample: { create, deleteMany, findFirst: vi.fn(async () => null) } } }));
+vi.mock("@/lib/status/incidentAutopilot.server", () => ({ runIncidentAutopilot: vi.fn(async () => []) }));
 vi.mock("@/lib/status/publicStatusBuilder", () => ({ buildPublicStatus: async () => ({ generatedAt: "", overall: "operational", components: [{ id: "a", label: "A", verdict: "operational", detail: "secret detail" }] }) }));
 import { GET } from "../route";
 

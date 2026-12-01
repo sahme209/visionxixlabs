@@ -34,3 +34,12 @@ Every reply is signed as an AI assistant; asked "are you human?", it says so fir
 | `V19_SUPPORT_AI_URL`, `V19_SUPPORT_AI_MODEL` | Optional OpenAI-compatible V19 AI endpoint for rewording |
 
 Inbound email setup: add a receiving domain in Resend (a subdomain such as `inbound.visionxixlabs.com` so the existing Microsoft 365 mailbox keeps working), create a webhook for `email.received` pointing at `https://visionxixlabs.com/api/support/inbound-email`, set its signing secret as `RESEND_INBOUND_WEBHOOK_SECRET`, and forward support@ to the receiving address.
+
+## Autonomous operations (no person needed)
+| What | Where | Record each action writes |
+|---|---|---|
+| Status incidents: opened after two bad hourly readings, moved to monitoring on recovery, resolved after two good readings; impact raised when a component goes down. "unknown" readings never open or close anything; incidents a person published are never touched. | `lib/status/incidentAutopilot.ts`, run by `/api/cron/status-sample` (hourly) | `StatusIncident`/`StatusIncidentUpdate` with `createdByUserId = "v19-ops-autopilot"`; AuditLog `status_incident_auto_opened` / `_updated` / `_resolved` |
+| Trial ending within 3 days (once per trial end), failed payment (up to 3 reminders, 3 days apart), scheduled cancellation (once per period end) — emailed to owners, admins and finance viewers | `lib/billing/billingNotices.ts`, run by `/api/cron/customer-notices` (daily 15:00 UTC) | AuditLog `billing_notice_sent`, metadata `{ organizationId, kind: "trial_ending" \| "payment_failed" \| "cancellation_scheduled", key, recipients }` |
+| One onboarding nudge to a sign-up 2–14 days old with no workspace | `lib/onboarding/onboardingNudges.ts`, same daily cron | AuditLog `onboarding_nudge_sent`, metadata `{ userId, kind: "no_workspace" }` |
+
+Switches: `STATUS_INCIDENT_AUTOPILOT=off`, `BILLING_NOTICES=off`, `ONBOARDING_NUDGES=off`.

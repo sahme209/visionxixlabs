@@ -1,0 +1,29 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+const { runBillingNotices, runOnboardingNudges } = vi.hoisted(() => ({
+  runBillingNotices: vi.fn(async () => [{ organizationId: "o", kind: "trial_ending", sent: true }]),
+  runOnboardingNudges: vi.fn(async () => 2),
+}));
+vi.mock("@/lib/billing/billingNotices.server", () => ({ runBillingNotices }));
+vi.mock("@/lib/onboarding/onboardingNudges.server", () => ({ runOnboardingNudges }));
+import { GET } from "../route";
+
+const req = (auth?: string) => new Request("https://x/api/cron/customer-notices", { headers: auth ? { authorization: auth } : {} }) as never;
+afterEach(() => { delete process.env.CRON_SECRET; vi.clearAllMocks(); });
+
+describe("customer notices cron", () => {
+  it("refuses without the cron secret", async () => {
+    expect((await GET(req("Bearer x"))).status).toBe(401);
+    expect(runBillingNotices).not.toHaveBeenCalled();
+  });
+  it("runs billing notices and onboarding nudges", async () => {
+    process.env.CRON_SECRET = "s";
+    const body = await (await GET(req("Bearer s"))).json();
+    expect(body).toEqual({ ok: true, billingSent: 1, onboardingSent: 2 });
+  });
+  it("keeps running onboarding when billing fails", async () => {
+    process.env.CRON_SECRET = "s";
+    runBillingNotices.mockRejectedValueOnce(new Error("db"));
+    const body = await (await GET(req("Bearer s"))).json();
+    expect(body).toMatchObject({ ok: false, billingSent: null, onboardingSent: 2 });
+  });
+});
