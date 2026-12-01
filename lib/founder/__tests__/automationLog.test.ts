@@ -1,0 +1,51 @@
+import { describe, expect, it } from "vitest";
+import { automationSummary } from "../automationLog";
+
+const now = new Date("2026-12-01T12:00:00.000Z");
+const ago = (days: number) => new Date(now.getTime() - days * 86_400_000).toISOString();
+
+describe("automation log", () => {
+  it("describes known records in plain words, newest first, without customer details", () => {
+    const s = automationSummary([
+      { action: "billing_notice_sent", createdAt: ago(1), metadata: { organizationId: "org_abcdef123456", kind: "trial_ending", key: "trial:2026-12-03", recipients: 2 } },
+      { action: "support_turn", createdAt: ago(0.5), metadata: { channel: "support_email", delivered: true, intent: "billing" } },
+      { action: "support_bug_reported", createdAt: ago(2), metadata: { excerpt: "my secret token is abc" } },
+      { action: "status_incident_auto_opened", createdAt: ago(3), metadata: { incidentId: "i1", componentId: "website", impact: "major" } },
+      { action: "onboarding_nudge_sent", createdAt: ago(4), metadata: { userId: "user_1", kind: "no_workspace" } },
+      { action: "support_refund_offered", createdAt: ago(5), metadata: { amountCents: 4_900, organizationId: "org_x" } },
+    ], now);
+    expect(s.entries.map((e) => e.text)).toEqual([
+      "Answered a customer by support email.",
+      "Emailed 2 owners of Workspace …123456 about the trial ending.",
+      "Logged a bug a customer reported.",
+      "Opened a status page incident for website (major impact).",
+      "Reminded a new sign-up who has not created a workspace yet.",
+      "Offered a refund of $49.00 within the refund policy.",
+    ]);
+    expect(JSON.stringify(s)).not.toMatch(/secret|user_1/);
+  });
+  it("counts per area for 7 and 30 days, flags failures and only counts unknown records", () => {
+    const s = automationSummary([
+      { action: "support_job_failed", createdAt: ago(1), metadata: { retry: false } },
+      { action: "support_password_reset_sent", createdAt: ago(2), metadata: { delivered: false } },
+      { action: "support_turn", createdAt: ago(10), metadata: {} },
+      { action: "support_turn", createdAt: ago(40), metadata: {} },
+      { action: "drift_detected", createdAt: ago(3), metadata: {} },
+      { action: "billing_notice_sent", createdAt: "not a date", metadata: {} },
+    ], now);
+    expect(s.byArea.support).toEqual({ last7: 2, last30: 3, failed7: 2 });
+    expect(s.byArea.billing).toEqual({ last7: 0, last30: 0, failed7: 0 });
+    expect(s.other30).toBe(1);
+    expect(s.entries[0]).toMatchObject({ failed: true, text: "A support reply failed after its retries." });
+  });
+  it("tolerates missing or odd metadata", () => {
+    const s = automationSummary([{ action: "billing_notice_sent", createdAt: ago(1), metadata: null }, { action: "status_incident_auto_updated", createdAt: ago(1), metadata: ["x"] }], now);
+    expect(s.entries.map((e) => e.text).sort()).toEqual(["Emailed the owners of a workspace about their billing.", "Updated a status page incident."]);
+  });
+  it("keeps at most the limit of entries but counts them all", () => {
+    const rows = Array.from({ length: 80 }, (_, i) => ({ action: "support_turn", createdAt: ago(i / 100), metadata: {} }));
+    const s = automationSummary(rows, now);
+    expect(s.entries).toHaveLength(60);
+    expect(s.byArea.support.last7).toBe(80);
+  });
+});
