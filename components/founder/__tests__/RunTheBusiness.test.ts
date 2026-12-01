@@ -17,6 +17,10 @@ const data: FounderOperations = {
   releases: { latest: { version: "0.1.31", publishedAt: now, url: "https://example.test/r", downloads: 42, byPlatform: [{ platform: "Mac", downloads: 30 }, { platform: "Windows", downloads: 12 }] }, daysSinceLatest: 0, releases30: 3, downloadsAllTime: 120, recent: [{ version: "0.1.31", publishedAt: now, url: "https://example.test/r", downloads: 42, byPlatform: [{ platform: "Mac", downloads: 30 }, { platform: "Windows", downloads: 12 }] }] },
   website: { commit: "abc1234", ref: "main", deploymentId: "dpl_x" },
   costs: { mappedToolsCents: 4_000, mappedLaborCents: 0, mapSaved: true, aiProviderCost30Cents: 1_500, revenue30Cents: 3_000 },
+  billing: [
+    { kind: "overdue_invoice", organizationId: "org_late_inv001", amountCents: 20_000, at: now, days: 16, action: "Call or email the customer; Stripe reminders have not worked.", stripeUrl: "https://dashboard.stripe.com/invoices/in_123" },
+    { kind: "trial_ending", organizationId: "org_trial_xyz789", at: now, days: 2, action: "Check they have set up a deployment; offer a short call before the trial ends.", stripeUrl: null },
+  ],
   leads: { version: 2, waitingOverDay: 1, rows: [
     { id: "lead_old", name: "Dana Lee", email: "dana@example.test", company: "Acme Bank", message: "We need change approvals for 40 teams.", source: "website-request", createdAt: new Date(Date.now() - 30 * 3_600_000).toISOString(), answered: null, waitingHours: 30 },
     { id: "lead_done", name: null, email: "sam@example.test", company: null, message: null, source: "cloud-studio", createdAt: now, answered: { at: now, by: "founder@example.test" }, waitingHours: 0 },
@@ -42,6 +46,12 @@ describe("RunTheBusiness", () => {
     expect(within(rel).getAllByText("0.1.31").length).toBe(2);
     expect(within(rel).getByText("Mac 30 · Windows 12")).toBeTruthy();
     expect(within(rel).getByText("abc1234")).toBeTruthy();
+    const bill = screen.getByRole("region", { name: "Billing follow-ups" });
+    expect(within(bill).getByText("16 days overdue")).toBeTruthy();
+    expect(within(bill).getByText("Ends in 2 days")).toBeTruthy();
+    expect(within(bill).getByText("Workspace …inv001")).toBeTruthy();
+    expect(within(bill).getAllByRole("link", { name: "Open in Stripe" }).map((a) => a.getAttribute("href"))).toEqual(["https://dashboard.stripe.com/invoices/in_123"]);
+    expect(within(attention).getByRole("link", { name: /1 invoice past due/ }).getAttribute("href")).toBe("#billing-follow-ups");
     expect(within(health).getByText(/4 healthy · 1 watch · 1 at risk · 2 new/)).toBeTruthy();
   });
   it("lists contact requests waiting first and marks one answered at the version read", async () => {

@@ -43,9 +43,9 @@ export function attentionItems(m: MoneyOps | null, p: PlatformHealth | null, c: 
   if (payingAtRisk > 0) out.push({ tone: "attention", area: "customers", text: `${plural(payingAtRisk, "paying workspace")} at risk. See the reasons under Customer health.`, href: "#customer-health" });
   if (m) {
     if (m.openDisputes > 0) out.push({ tone: "failure", area: "money", text: `${plural(m.openDisputes, "card dispute")} open (${usd(m.openDisputeCents)}). Answer it in Stripe before the deadline or the money is lost.`, href: "https://dashboard.stripe.com/disputes" });
-    if (m.overdueInvoices > 0) out.push({ tone: "failure", area: "money", text: `${plural(m.overdueInvoices, "invoice")} past due (${usd(m.overdueInvoiceCents)}). Open the invoice in Stripe and follow up with the customer.` });
-    if (m.pastDuePlans > 0) out.push({ tone: "attention", area: "money", text: `${plural(m.pastDuePlans, "paid workspace")} with a failed card payment. Stripe retries the card on its retry schedule.` });
-    if (m.cancellingPlans > 0) out.push({ tone: "attention", area: "money", text: `${plural(m.cancellingPlans, "workspace")} set to cancel at the end of the period. Worth a short note asking why.` });
+    if (m.overdueInvoices > 0) out.push({ tone: "failure", area: "money", text: `${plural(m.overdueInvoices, "invoice")} past due (${usd(m.overdueInvoiceCents)}). Open the invoice in Stripe and follow up with the customer.`, href: "#billing-follow-ups" });
+    if (m.pastDuePlans > 0) out.push({ tone: "attention", area: "money", text: `${plural(m.pastDuePlans, "paid workspace")} with a failed card payment. Stripe retries the card on its retry schedule.`, href: "#billing-follow-ups" });
+    if (m.cancellingPlans > 0) out.push({ tone: "attention", area: "money", text: `${plural(m.cancellingPlans, "workspace")} set to cancel at the end of the period. Worth a short note asking why.`, href: "#billing-follow-ups" });
     if (m.lastStripeEventAt && now.getTime() - Date.parse(m.lastStripeEventAt) > STRIPE_QUIET_DAYS * 86_400_000) out.push({ tone: "attention", area: "money", text: `No Stripe event received for over ${STRIPE_QUIET_DAYS} days. Check the webhook endpoint in Stripe is still enabled.`, href: "https://dashboard.stripe.com/webhooks" });
   }
   if (p) {
