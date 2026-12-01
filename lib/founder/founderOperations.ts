@@ -10,7 +10,7 @@ import { readChecklistState, type ChecklistState } from "./ownerChecklist";
 import { departmentCost, validateBlueprint } from "./blueprint";
 import { DEFAULT_BLUEPRINT } from "./defaultBlueprint";
 import { summarizeReleases, type RawRelease, type ReleaseSummary } from "./releases";
-import { followUps, leadDetails, readFollowUpState, type LeadFollowUp } from "./leadFollowUps";
+import { followUps, leadDetails, leadSupportState, readFollowUpState, type LeadFollowUp } from "./leadFollowUps";
 
 const RELEASE_REPO = `${process.env.AXIOM_DESKTOP_REPO_OWNER ?? "sahme209"}/${process.env.AXIOM_DESKTOP_REPO_NAME ?? "axiom-releases"}`;
 
@@ -160,7 +160,7 @@ export async function readFounderOperations(now = new Date()): Promise<FounderOp
         prisma.lead.findMany({ where: { createdAt: { gte: d30 } }, orderBy: { createdAt: "desc" }, take: 200, select: { id: true, name: true, email: true, source: true, createdAt: true, fullPayload: true } }),
         prisma.founderBlueprint.findUnique({ where: { id: "lead-followups" }, select: { document: true, version: true } }),
       ]);
-      const list = followUps(rows.map((r) => ({ id: r.id, name: r.name, email: r.email, source: r.source, createdAt: r.createdAt.toISOString(), ...leadDetails(r.fullPayload) })), readFollowUpState(doc?.document), now);
+      const list = followUps(rows.map((r) => ({ id: r.id, name: r.name, email: r.email, source: r.source, createdAt: r.createdAt.toISOString(), ...leadDetails(r.fullPayload), support: leadSupportState(r.fullPayload) })), readFollowUpState(doc?.document), now);
       return { rows: list, version: doc?.version ?? 0, waitingOverDay: list.filter((l) => !l.answered && l.waitingHours >= 24).length };
     }),
   ]);

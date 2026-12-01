@@ -1,0 +1,36 @@
+# V19 Support (AI support assistant)
+
+V19 Support answers customers on three channels and resolves common problems without a person:
+
+| Channel | Entry point | Reply |
+|---|---|---|
+| Contact form | `POST /api/contact` queues a `CONTACT_RESOLUTION` AgentJob; it runs right after the response and every 5 minutes via `/api/agents/run` | Email |
+| Email to support@ | Resend `email.received` webhook → `POST /api/support/inbound-email` (Svix-signed) | Email in the same thread |
+| In-app chat | Chat bubble → "Talk to V19 Support" → `POST /api/support/agent` | Chat |
+
+Code: `lib/supportAgent/` (pure kernel, policy, replies and tokens; `agent.ts` runs one turn through injected tools; `*.server.ts` holds the live tools). Conversations are `Lead` rows (`source` = `contact`, `support_email`, `support_chat`) with the transcript under `fullPayload.support`; every turn writes an `AuditLog` entry `support_turn`. The founder console's Contact requests list shows them with escalation badges.
+
+## What it does on its own
+- Answers how-to questions from the V19 docs index, live service status, pricing, downloads, vendor and security questionnaires (self-serve pack, honest self-assessment wording, no compliance claims).
+- Sends password reset links (single use, one hour) and fresh verification links — only to the address stored on the account.
+- Refunds unused prepaid credit packs within 30 days (Terms), up to `SUPPORT_AUTO_REFUND_MAX_CENTS` (default $500), when an owner or admin asks and confirms. The policy is re-checked at confirmation; Stripe's idempotency key makes a second click a no-op. `SUPPORT_AUTO_REFUNDS=off` pauses this.
+- Logs bug reports; ignores unsolicited sales pitches.
+
+## What goes to a person (founder email + audit)
+Legal matters, complete DMCA notices (incomplete ones get the missing elements listed), privacy/deletion requests, security reports, abuse reports, MFA lockouts without recovery codes, refunds outside the automatic policy (with a recommendation), a customer asking twice for a person, and questions still unresolved after two follow-ups.
+
+## Guardrails
+Every reply is signed as an AI assistant; asked "are you human?", it says so first. Replies are blocked if they promise response times, uptime or an SLA, claim SOC 2/ISO/HIPAA compliance, ask for secrets, or claim to be human. The optional V19 AI rewording (`V19_SUPPORT_AI_URL`) may only reword: it must keep every fact and may add no numbers or links.
+
+## Configuration
+| Variable | Purpose |
+|---|---|
+| `RESEND_API_KEY` | Sending replies and reading inbound mail |
+| `RESEND_INBOUND_WEBHOOK_SECRET` | Svix secret of the Resend inbound webhook (`whsec_…`) |
+| `SUPPORT_TOKEN_SECRET` | Signs reset/refund links (falls back to `NEXTAUTH_SECRET`) |
+| `SUPPORT_FROM_EMAIL`, `SUPPORT_REPLY_TO` | Sender and reply-to (default support@visionxixlabs.com) |
+| `SUPPORT_ESCALATION_EMAIL` | Where escalations go (default: first `ADMIN_EMAILS`) |
+| `SUPPORT_AUTO_REFUNDS`, `SUPPORT_AUTO_REFUND_MAX_CENTS` | Refund switch and cap |
+| `V19_SUPPORT_AI_URL`, `V19_SUPPORT_AI_MODEL` | Optional OpenAI-compatible V19 AI endpoint for rewording |
+
+Inbound email setup: add a receiving domain in Resend (a subdomain such as `inbound.visionxixlabs.com` so the existing Microsoft 365 mailbox keeps working), create a webhook for `email.received` pointing at `https://visionxixlabs.com/api/support/inbound-email`, set its signing secret as `RESEND_INBOUND_WEBHOOK_SECRET`, and forward support@ to the receiving address.

@@ -1,3 +1,7 @@
+## V19 Support — autonomous AI support across email, chat and contact form — December 1, 2026
+
+The owner requires backend operations and customer support to run without a person. `lib/supportAgent/` answers the contact form (queued job + 5-minute cron), inbound email (Resend webhook) and in-app chat, using real account tools: password reset, verification resend, live status, docs answers, vendor pack, bug logging, and in-policy refunds of unused credit packs confirmed by an owner/admin. Legal, DMCA, privacy, security, abuse, MFA-without-codes, out-of-policy money and repeated "human please" go to the founder with an audit entry. Every reply is signed as an AI assistant; SLA/uptime promises and compliance claims are blocked. Living-docs: keep `docs/product/v19-support.md`, the `v19_support` demo scenario and these guardrail tests in sync with any support change.
+
 ## Mandatory Docker journeys passed; focus-test synchronization corrected — November 16, 2026
 
 PR346 head4fc4e1a passed the actual required seven-case Docker/compiled-production journey gate (run43918294976/job133478340764), including both remote connection paths, real credentials/canonical session, synthetic Google linking, storage/download success and refusal, transaction semantics and confirmed cleanup. The recorded sourceSha is GitHub's synthetic merge commit, not a mislabeled PR head. The TCP-readiness correction is exercised successfully; no new local product build was needed.
