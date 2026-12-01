@@ -30,7 +30,7 @@ export const VENDOR_PROFILE: ReadonlyArray<VendorItem> = [
   { label: "Data processing agreement (DPA)", status: "on_request", detail: "No standard DPA is published. Send us yours or ask for one; the subprocessor list and data flow are on this page." },
   { label: "Security questionnaire", status: "provided", detail: "SIG Lite / CAIQ-style answers, downloadable as CSV.", href: "/trust#security-review" },
   { label: "SOC 2 or ISO 27001 report", status: "missing", detail: "No independent certification or active audit. A self-assessment against the SOC 2 criteria is published, clearly marked as not audited.", href: "/trust#soc2-self-assessment" },
-  { label: "Accessibility report (VPAT)", status: "missing", detail: "No VPAT or ACR has been produced." },
+  { label: "Accessibility report (VPAT)", status: "provided", detail: "Self-evaluated WCAG 2.2 AA conformance report for the public website, laid out like a VPAT. Not a third-party audit; the desktop app and signed-in dashboard are not evaluated yet.", href: "/trust#accessibility" },
   { label: "IT deployment guide", status: "provided", detail: "Packages, silent install, MDM settings and file verification.", href: "/docs/enterprise-deployment" },
 ];
 

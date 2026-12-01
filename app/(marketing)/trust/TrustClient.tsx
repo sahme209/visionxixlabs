@@ -7,6 +7,7 @@ import { TrustScreens } from "@/components/marketing/ProductBento";
 import { DataBoundaryDiagram } from "@/components/docs/DataBoundaryDiagram";
 import { SECURITY_QUESTIONNAIRE, QUESTIONNAIRE_LAST_REVIEWED } from "@/lib/trust/securityQuestionnaire";
 import { SOC2_SELF_ASSESSMENT, SOC2_SELF_ASSESSMENT_LAST_REVIEWED, soc2StatusLabel } from "@/lib/trust/soc2SelfAssessment";
+import { ACCESSIBILITY_REPORT, ACCESSIBILITY_REPORT_LAST_REVIEWED, ACCESSIBILITY_REPORT_METHOD, ACCESSIBILITY_REPORT_SCOPE, accessibilityReportCounts, accessibilityResultLabel } from "@/lib/trust/accessibilityReport";
 import { VENDOR_PROFILE, VENDOR_PROFILE_LAST_REVIEWED, vendorStatusText } from "@/lib/trust/vendorProfile";
 
 const CONTRACTS: ReadonlyArray<{ title: string; body: string; symbol: string }> = [
@@ -151,7 +152,7 @@ export function TrustClient() {
         <div className="mt-6 overflow-x-auto rounded-2xl border border-white/8">
           <table className="w-full text-left text-[13px]" aria-label="Security questionnaire answers">
             <thead className="text-zinc-400"><tr><th scope="col" className="px-4 py-3 font-medium">Question</th><th scope="col" className="px-4 py-3 font-medium">Answer</th><th scope="col" className="px-4 py-3 font-medium">Detail</th></tr></thead>
-            <tbody>{SECURITY_QUESTIONNAIRE.map((q) => <tr key={q.id} className="border-t border-white/6 align-top"><td className="px-4 py-3 text-zinc-100"><span className="block text-[11px] font-mono text-zinc-500">{q.id} · {q.domain}</span>{q.question}</td><td className="px-4 py-3 font-semibold text-zinc-100">{q.answer}</td><td className="px-4 py-3 text-zinc-400"><Link href={q.reference} className="hover:text-zinc-200">{q.detail}</Link></td></tr>)}</tbody>
+            <tbody>{SECURITY_QUESTIONNAIRE.map((q) => <tr key={q.id} className="border-t border-white/6 align-top"><td className="px-4 py-3 text-zinc-100"><span className="block text-[11px] font-mono text-zinc-400">{q.id} · {q.domain}</span>{q.question}</td><td className="px-4 py-3 font-semibold text-zinc-100">{q.answer}</td><td className="px-4 py-3 text-zinc-400"><Link href={q.reference} className="hover:text-zinc-200">{q.detail}</Link></td></tr>)}</tbody>
           </table>
         </div>
       </section>
@@ -165,9 +166,31 @@ export function TrustClient() {
         <div className="mt-6 overflow-x-auto rounded-2xl border border-white/8">
           <table className="w-full text-left text-[13px]" aria-label="SOC 2 self-assessment">
             <thead className="text-zinc-400"><tr><th scope="col" className="px-4 py-3 font-medium">Criterion</th><th scope="col" className="px-4 py-3 font-medium">Status</th><th scope="col" className="px-4 py-3 font-medium">In V19</th><th scope="col" className="px-4 py-3 font-medium">Known gaps</th></tr></thead>
-            <tbody>{SOC2_SELF_ASSESSMENT.map((c) => <tr key={c.id} className="border-t border-white/6 align-top"><td className="px-4 py-3 text-zinc-100"><span className="block text-[11px] font-mono text-zinc-500">{c.id}</span>{c.title}</td><td className={`px-4 py-3 font-semibold ${c.status === "in_place" ? "text-emerald-300" : c.status === "partial" ? "text-zinc-200" : "text-amber-300"}`}>{soc2StatusLabel(c.status)}</td><td className="px-4 py-3 text-zinc-400"><Link href={c.evidence} className="hover:text-zinc-200">{c.controls}</Link></td><td className="px-4 py-3 text-zinc-400">{c.gaps}</td></tr>)}</tbody>
+            <tbody>{SOC2_SELF_ASSESSMENT.map((c) => <tr key={c.id} className="border-t border-white/6 align-top"><td className="px-4 py-3 text-zinc-100"><span className="block text-[11px] font-mono text-zinc-400">{c.id}</span>{c.title}</td><td className={`px-4 py-3 font-semibold ${c.status === "in_place" ? "text-emerald-300" : c.status === "partial" ? "text-zinc-200" : "text-amber-300"}`}>{soc2StatusLabel(c.status)}</td><td className="px-4 py-3 text-zinc-400"><Link href={c.evidence} className="hover:text-zinc-200">{c.controls}</Link></td><td className="px-4 py-3 text-zinc-400">{c.gaps}</td></tr>)}</tbody>
           </table>
         </div>
+      </section>
+
+      <section className="relative z-10 mx-auto max-w-6xl px-6 md:px-10 py-12" aria-labelledby="accessibility">
+        <h2 id="accessibility" className="text-2xl md:text-3xl font-bold tracking-[-0.02em]">Accessibility</h2>
+        <p className="mt-2 max-w-3xl text-zinc-400 text-[14px]">Our accessibility conformance report against WCAG 2.2 level A and AA, laid out like the WCAG section of a VPAT. <strong className="text-zinc-200">It is our own evaluation, not a third-party audit,</strong> and criteria we have not tested yet are marked that way. Last reviewed {ACCESSIBILITY_REPORT_LAST_REVIEWED}.</p>
+        <dl className="mt-4 grid gap-3 max-w-3xl text-[13px]">
+          <div><dt className="text-zinc-200 font-medium">Scope</dt><dd className="text-zinc-400">{ACCESSIBILITY_REPORT_SCOPE}</dd></div>
+          <div><dt className="text-zinc-200 font-medium">Method</dt><dd className="text-zinc-400">{ACCESSIBILITY_REPORT_METHOD}</dd></div>
+          <div><dt className="text-zinc-200 font-medium">Summary</dt><dd className="text-zinc-400">{(() => { const n = accessibilityReportCounts(); return `${n.passed_checks} criteria passed our checks, ${n.not_evaluated} are not evaluated yet, ${n.not_applicable} do not apply.`; })()}</dd></div>
+        </dl>
+        <div className="mt-4 flex flex-wrap gap-3 text-[13px]">
+          <a href="/trust/accessibility-report.csv" download className="inline-flex items-center rounded-full border border-white/10 px-4 py-2 text-zinc-200 hover:bg-white/6 transition">Download accessibility report (CSV)</a>
+        </div>
+        <details className="mt-6 rounded-2xl border border-white/8">
+          <summary className="cursor-pointer px-4 py-3 text-[13px] text-zinc-200">Show all {ACCESSIBILITY_REPORT.length} criteria</summary>
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-[13px]" aria-label="Accessibility conformance report">
+              <thead className="text-zinc-400"><tr><th scope="col" className="px-4 py-3 font-medium">Criterion</th><th scope="col" className="px-4 py-3 font-medium">Level</th><th scope="col" className="px-4 py-3 font-medium">Result</th><th scope="col" className="px-4 py-3 font-medium">Evidence</th></tr></thead>
+              <tbody>{ACCESSIBILITY_REPORT.map((c) => <tr key={c.id} className="border-t border-white/6 align-top"><td className="px-4 py-3 text-zinc-100"><span className="block text-[11px] font-mono text-zinc-400">{c.id}</span>{c.name}</td><td className="px-4 py-3 text-zinc-400">{c.level}</td><td className={`px-4 py-3 font-semibold ${c.result === "passed_checks" ? "text-emerald-300" : "text-zinc-300"}`}>{accessibilityResultLabel(c.result)}</td><td className="px-4 py-3 text-zinc-400">{c.evidence}</td></tr>)}</tbody>
+            </table>
+          </div>
+        </details>
       </section>
 
       <section className="relative z-10 mx-auto max-w-6xl px-6 md:px-10 py-12" aria-labelledby="vendor-onboarding">

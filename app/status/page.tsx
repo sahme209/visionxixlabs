@@ -173,7 +173,7 @@ export default async function StatusPage() {
         <section aria-labelledby="status-past" className="mt-12 mb-12">
           <h2 id="status-past" className="text-xl font-medium mb-4">Past incidents</h2>
           {past.length ? <div className="space-y-3">{past.map((i) => <IncidentCard key={i.id} i={i} />)}</div> : <p className="text-sm text-zinc-400">No incidents were published in the last 90 days.</p>}
-          <p className="mt-4 text-xs text-zinc-500">Subscribe to incident updates with the <a href="/status/feed.xml" className="underline underline-offset-4 hover:text-white">Atom feed</a>.</p>
+          <p className="mt-4 text-xs text-zinc-400">Subscribe to incident updates with the <a href="/status/feed.xml" className="underline underline-offset-4 hover:text-white">Atom feed</a>.</p>
         </section>
 
         <div className="public-status-links">
