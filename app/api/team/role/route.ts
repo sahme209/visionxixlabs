@@ -8,6 +8,7 @@
  */
 
 import { publicUrl } from "@/lib/http/publicUrl";
+import { revokeApiKeysMadeBy, type RevokeKeysDb } from "@/lib/security/revokeMemberApiKeys";
 import { type BrowserNavigationIntent, BROWSER_NAVIGATION_FIELDS, browserNavigationIntentPath, matchesBrowserNavigationMembership, parseBrowserNavigationIntent } from "@/lib/desktop/browserNavigationIntent";
 import { NextResponse } from "next/server";
 import { requireContext } from "@/lib/auth/currentContext";
@@ -134,6 +135,10 @@ export async function POST(req: Request) {
     // Invite revocation (A7.21): any invite for this email issued before now is void.
     try {
       const removed = await prisma.user.findUnique({ where: { id: String(target.userId) }, select: { email: true } });
+      if (removed?.email) {
+        const keys = await revokeApiKeysMadeBy(prisma as unknown as RevokeKeysDb, { organizationId: org, email: removed.email, reason: "The person who made this key was removed from the workspace." });
+        if (keys > 0) await appendAuditEvent(prisma as unknown as AuditEventRepo, { organizationId: org, kind: "api_keys.revoked_on_removal", subjectKind: "membership", subjectId: removed.email.toLowerCase().trim(), summary: `Revoked ${keys} API key${keys === 1 ? "" : "s"} made by the removed member`, actorUserId: ctx.userId ? String(ctx.userId) : null, detailJson: { count: keys } });
+      }
       if (removed?.email) await appendAuditEvent(prisma as unknown as AuditEventRepo, { organizationId: org, kind: "member.removed", subjectKind: "membership", subjectId: removed.email.toLowerCase().trim(), summary: "Member removed; earlier invites for this email are void", actorUserId: ctx.userId ? String(ctx.userId) : null });
     } catch { /* best-effort; the membership is already removed */ }
     return teamResponse("/dashboard/team?notice=removed");

@@ -10,7 +10,9 @@ import { sealOrganizationAudit } from "@/lib/audit/sealService";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 300;
-const MAX_WORKSPACES_PER_RUN = 500;
+const PAGE = 500;
+/** Leave headroom under maxDuration; the next hourly run picks up any deferred workspaces. */
+const TIME_BUDGET_MS = 240_000;
 
 export const GET = (req: NextRequest) => handle(req);
 export const POST = (req: NextRequest) => handle(req);
@@ -19,14 +21,25 @@ async function handle(req: NextRequest) {
   const env = loadAppEnv();
   if (!env.cronSecret) return NextResponse.json({ ok: false, reason: "cron_not_configured" }, { status: 503 });
   if ((req.headers.get("authorization") ?? "") !== `Bearer ${env.cronSecret}`) return NextResponse.json({ ok: false, reason: "cron_unauthorized" }, { status: 401 });
-  // Workspaces with events in the last two days (an hourly run keeps up; a backlog seals in chunks).
-  const recent = await prisma.auditEvent.groupBy({ by: ["organizationId"], where: { createdAt: { gte: new Date(Date.now() - 2 * 86_400_000) } }, take: MAX_WORKSPACES_PER_RUN, orderBy: { organizationId: "asc" } });
-  let sealed = 0, unchanged = 0, failed = 0;
-  for (const { organizationId } of recent) {
+  // Every workspace with audit events or workforce records in the last two days (an hourly run keeps
+  // up; a backlog seals in chunks). Pages through all of them, stopping early only near the time limit.
+  const since = new Date(Date.now() - 2 * 86_400_000);
+  const startedAt = Date.now();
+  const orgs = new Set<string>();
+  for (const table of ["auditEvent", "secureAuditRecord"] as const) {
+    for (let skip = 0; ; skip += PAGE) {
+      const page = await (prisma[table] as unknown as { groupBy(a: unknown): Promise<Array<{ organizationId: string }>> }).groupBy({ by: ["organizationId"], where: { createdAt: { gte: since } }, take: PAGE, skip, orderBy: { organizationId: "asc" } });
+      for (const { organizationId } of page) orgs.add(organizationId);
+      if (page.length < PAGE) break;
+    }
+  }
+  let sealed = 0, unchanged = 0, failed = 0, deferred = 0;
+  for (const organizationId of [...orgs].sort()) {
+    if (Date.now() - startedAt > TIME_BUDGET_MS) { deferred++; continue; }
     try {
       const r = await sealOrganizationAudit(organizationId);
       if (!r.ok) failed++; else if (r.sealed) sealed++; else unchanged++;
     } catch { failed++; }
   }
-  return NextResponse.json({ ok: true, workspaces: recent.length, sealed, unchanged, failed, ranAt: new Date().toISOString() });
+  return NextResponse.json({ ok: true, workspaces: orgs.size, sealed, unchanged, failed, deferred, ranAt: new Date().toISOString() });
 }

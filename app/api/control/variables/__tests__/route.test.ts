@@ -6,7 +6,7 @@ import { Prisma } from "@/lib/prismaClient";
 const m = vi.hoisted(() => ({
   ctx: vi.fn(), sameOrigin: vi.fn(() => true), audit: vi.fn(),
   envFindMany: vi.fn(), envFindFirst: vi.fn(),
-  varFindMany: vi.fn(), setFindMany: vi.fn(async () => [] as unknown[]), setFindFirst: vi.fn(), execFindMany: vi.fn(async () => [] as unknown[]), varCount: vi.fn(), varCreate: vi.fn(), varUpdateMany: vi.fn(), varDeleteMany: vi.fn(),
+  varFindMany: vi.fn(), setFindMany: vi.fn(async () => [] as unknown[]), setFindFirst: vi.fn(), execFindMany: vi.fn(async () => [] as unknown[]), varCount: vi.fn(), varCreate: vi.fn(), varUpdateMany: vi.fn(), varDeleteMany: vi.fn(), varFindFirst: vi.fn(async () => ({ value: "eu" })),
 }));
 vi.mock("@/lib/auth/currentContext", () => ({ currentContext: m.ctx }));
 vi.mock("@/lib/auth/requestOrigin", () => ({ isSameOriginRequest: m.sameOrigin }));
@@ -15,7 +15,7 @@ vi.mock("@/lib/db", () => ({ prisma: {
   environment: { findMany: m.envFindMany, findFirst: m.envFindFirst },
   deploymentExecution: { findMany: m.execFindMany },
   variableSet: { findMany: m.setFindMany, findFirst: m.setFindFirst },
-  configVariable: { findMany: m.varFindMany, count: m.varCount, create: m.varCreate, updateMany: m.varUpdateMany, deleteMany: m.varDeleteMany },
+  configVariable: { findMany: m.varFindMany, findFirst: m.varFindFirst, count: m.varCount, create: m.varCreate, updateMany: m.varUpdateMany, deleteMany: m.varDeleteMany },
 } }));
 import { DELETE, GET, POST } from "../route";
 
@@ -62,7 +62,7 @@ describe("/api/control/variables", () => {
   it("creates once, reports an existing variable as a conflict, and refuses unknown environments", async () => {
     m.varCreate.mockResolvedValueOnce({ key: "REPLICAS", scopeKey: "env:prod", version: 1 });
     expect((await POST(req("POST", { key: "REPLICAS", value: "3", environmentId: "prod" }))).status).toBe(201);
-    expect(m.audit).toHaveBeenCalledWith(expect.objectContaining({ action: "governance.update", detail: { kind: "variable.create", key: "REPLICAS", scopeKey: "env:prod" } }));
+    expect(m.audit).toHaveBeenCalledWith(expect.objectContaining({ action: "governance.update", detail: { kind: "variable.create", key: "REPLICAS", scopeKey: "env:prod", before: null, after: "3", version: 1 } }));
     m.varCreate.mockRejectedValueOnce(new Prisma.PrismaClientKnownRequestError("dup", { code: "P2002", clientVersion: "x" }));
     expect((await POST(req("POST", { key: "REPLICAS", value: "3", environmentId: "prod" }))).status).toBe(409);
     m.envFindFirst.mockResolvedValueOnce(null);
@@ -75,10 +75,13 @@ describe("/api/control/variables", () => {
     expect(m.varUpdateMany).toHaveBeenCalledWith(expect.objectContaining({ where: { organizationId: "org1", scopeKey: "workspace", key: "REGION", version: 2 } }));
     m.varUpdateMany.mockResolvedValueOnce({ count: 1 });
     expect((await (await POST(req("POST", { key: "REGION", value: "us", environmentId: null, expectedVersion: 2 }))).json()).data.version).toBe(3);
+    // Round 18: the record keeps the value before and after, so a change can be traced and undone.
+    expect(m.audit).toHaveBeenLastCalledWith(expect.objectContaining({ detail: { kind: "variable.update", key: "REGION", scopeKey: "workspace", before: "eu", after: "us", version: 3 } }));
     m.varDeleteMany.mockResolvedValueOnce({ count: 0 });
     expect((await DELETE(req("DELETE", { key: "REGION", environmentId: null, expectedVersion: 1 }))).status).toBe(409);
     m.varDeleteMany.mockResolvedValueOnce({ count: 1 });
     expect((await DELETE(req("DELETE", { key: "REGION", environmentId: null, expectedVersion: 3 }))).status).toBe(200);
+    expect(m.audit).toHaveBeenLastCalledWith(expect.objectContaining({ detail: expect.objectContaining({ kind: "variable.delete", before: "eu", after: null }) }));
   });
   it("returns 503 without detail when storage fails", async () => {
     m.varUpdateMany.mockRejectedValueOnce(new Error("connection reset by 10.0.0.1"));

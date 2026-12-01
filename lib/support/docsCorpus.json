@@ -1285,23 +1285,23 @@
   {
    "href": "/docs/trust-tools#seal",
    "title": "Seal and verify the audit log",
-   "text": "Owners and admins can seal recent audit events at any time. Each seal fingerprints a window of events and links to the previous seal, forming a chain. Anyone in the workspace can verify: the result is intact, or names the seal whose events changed or whose link broke. Because someone who can rewrite the database could also rebuild the chain, download an anchor after sealing and keep it somewhere V19 cannot write, such as a ticket, a vault or an email to your auditors. The anchor holds the latest seal's fingerprint and no event content. Later, choose Check a kept anchor : V19 reports whether that seal still matches, is missing or was rewritten, and refuses an anchor file that was edited or belongs to another workspace. V19 also seals each workspace's new events every hour, so nobody has to remember to. The verify result says how many events are not sealed yet ( unsealedCount , allSealed , sealedThrough ): a seal only covers what existed when it was made. Audit events and seals are append-only in the database: an update or delete is refused. Someone with full control of the database could still remove the append-only rule; sealing makes any change visible. Store the latest seal fingerprint outside V19 so a rewritten chain is also detectable.",
+   "text": "Owners and admins can seal recent audit events at any time. Each seal fingerprints a window of events and links to the previous seal, forming a chain. Anyone in the workspace can verify: the result is intact, or names the seal whose events changed or whose link broke. Because someone who can rewrite the database could also rebuild the chain, download an anchor after sealing and keep it somewhere V19 cannot write, such as a ticket, a vault or an email to your auditors. The anchor holds the latest seal's fingerprint and no event content. Later, choose Check a kept anchor : V19 reports whether that seal still matches, is missing or was rewritten, and refuses an anchor file that was edited or belongs to another workspace. V19 also seals each workspace's new events every hour, so nobody has to remember to. The verify result says how many events are not sealed yet ( unsealedCount , allSealed , sealedThrough ): a seal only covers what existed when it was made. Each seal covers both audit stores: audit events and workforce records (sign-ins with keys, roles, invites, settings and variable changes). Audit events, workforce records, change-ticket records and seals are append-only in the database: an update, delete or truncate is refused. Someone with full control of the database could still remove the append-only rule; sealing makes any change visible. Store the latest seal fingerprint outside V19 so a rewritten chain is also detectable.",
    "source": "app/docs/trust-tools/page.tsx",
-   "sourceSha256": "14ccca356166349cdbfe28ec175de02290b3cbd460db1316e83944dc146f5568"
+   "sourceSha256": "fdeb052ce04daf194774c4057217cfe3ea25f44c6e521a2d095838040bd3323c"
   },
   {
    "href": "/docs/trust-tools#replay",
    "title": "Replay a draft rule",
    "text": "Pick a draft rule and replay it over up to 90 days of real approval history, through the same rule engine production uses. You see how many actions it would newly block or auto-approve, and each changed action. Nothing is enabled or saved. History does not store a finding category, so rules that match on category are skipped and named rather than guessed.",
    "source": "app/docs/trust-tools/page.tsx",
-   "sourceSha256": "14ccca356166349cdbfe28ec175de02290b3cbd460db1316e83944dc146f5568"
+   "sourceSha256": "fdeb052ce04daf194774c4057217cfe3ea25f44c6e521a2d095838040bd3323c"
   },
   {
    "href": "/docs/trust-tools#impact",
    "title": "Preview a change",
    "text": "Paste the changed file paths. The preview lists the areas touched (migrations, CI, auth, infrastructure, dependencies, secrets, API, frontend, tests, docs), the blast radius, whether a rollback plan is needed, and what a reviewer should check. It reads file names only, never contents.",
    "source": "app/docs/trust-tools/page.tsx",
-   "sourceSha256": "14ccca356166349cdbfe28ec175de02290b3cbd460db1316e83944dc146f5568"
+   "sourceSha256": "fdeb052ce04daf194774c4057217cfe3ea25f44c6e521a2d095838040bd3323c"
   },
   {
    "href": "/docs/usage-billing#overview",

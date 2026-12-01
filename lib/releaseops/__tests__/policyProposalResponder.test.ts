@@ -92,6 +92,7 @@ function makeRepo(): Stub {
       },
     },
     policyRule: {
+      async findFirst({ where }) { const r = stub._rules.find((x) => x.organizationId === where.organizationId && x.key === where.key); return r ? { id: r.id } : null; },
       async upsert({ where, create, update }) {
         const k = where.organizationId_key;
         const idx = stub._rules.findIndex((r) => r.organizationId === k.organizationId && r.key === k.key);
@@ -246,6 +247,16 @@ describe("buildProposalDecisionResponse", () => {
       ruleKeyOverride: "company_no_force_push",
     });
     expect(stub._rules[0].key).toBe("company_no_force_push");
+  });
+
+  it("round 18: accepting never rewrites a rule already in force (that needs a two-person policy request)", async () => {
+    const { stub, id } = await seeded();
+    stub._rules.push({ id: "r_existing", organizationId: "o", key: "release_requires_cab", severity: "high", blocking: true, description: "CAB first" } as never);
+    const r = await buildProposalDecisionResponse(stub, { organizationId: "o", actorUserId: "u", proposalId: id, action: "accept", ruleKeyOverride: "release_requires_cab" });
+    expect(r).toMatchObject({ status: 409, body: { error: "policy_rule_exists" } });
+    expect(stub._rules).toHaveLength(1);
+    expect(stub._rules[0]).toMatchObject({ blocking: true, description: "CAB first" });
+    expect(stub._proposals.find((p) => p.id === id)?.operatorDecision).not.toBe("accepted");
   });
 
   it("404 proposal_not_found", async () => {

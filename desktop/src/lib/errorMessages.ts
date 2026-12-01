@@ -41,7 +41,7 @@ const MESSAGES: Record<string, string> = {
   branch_policy_commit_signature_unavailable: "GitHub couldn't confirm the commit's signature. Try again shortly.",
   governance_configuration_mutation_unavailable: "This setting couldn't be changed. Only owners and admins can change it, and changes pause while Governance is active. Sign in again if your session is old, then retry.",
   environment_not_found: "That environment no longer exists. Refresh Settings → Environments.",
-  workspace_owner_required_to_lower: "Only a workspace owner can lower or remove an approval rule.",
+  workspace_owner_required_to_lower: "Only a workspace owner can loosen this: lower an approval rule, or allow more deploy times.",
   approvals_unavailable: "Approval rules couldn't be reached right now. Try again shortly.",
   self_approval_forbidden: "You asked for this approval, so someone else has to decide it.",
   request_not_pending: "This approval was already decided.",

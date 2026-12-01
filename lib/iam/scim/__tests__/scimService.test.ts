@@ -19,6 +19,11 @@ function memoryDb() {
     if (k === "NOT") return !match(r, v as Record<string, unknown>);
     return (r as unknown as Record<string, unknown>)[k] === v;
   });
+  const keys: { organizationId: string; createdBy: string; revokedAt: Date | null; revokedReason?: string }[] = [
+    { organizationId: "org_a", createdBy: "ALEX@example.com", revokedAt: null },
+    { organizationId: "org_b", createdBy: "alex@example.com", revokedAt: null },
+    { organizationId: "org_a", createdBy: "owner@example.com", revokedAt: null },
+  ];
   const db: ScimDb = {
     scimProvisionedIdentity: {
       async findFirst({ where }) { return rows.find((r) => match(r, where)) ?? null; },
@@ -43,8 +48,15 @@ function memoryDb() {
       },
     },
     secureAuditRecord: { async create({ data }) { audits.push(data); return data; } },
+    apiKey: {
+      async updateMany({ where, data }) {
+        const hit = keys.filter((k) => k.organizationId === where.organizationId && k.revokedAt === null && k.createdBy.toLowerCase() === (where.createdBy as { equals: string }).equals.toLowerCase());
+        hit.forEach((k) => Object.assign(k, data));
+        return { count: hit.length };
+      },
+    },
   };
-  return { db, rows, sessions, audits, memberships };
+  return { db, rows, sessions, audits, memberships, keys };
 }
 
 const ctx = { organizationId: "org_a", apiKeyId: "key_1", baseUrl: "https://visionxixlabs.com/api/scim/v2", now: new Date("2026-11-28T12:00:00Z") };
@@ -89,7 +101,7 @@ describe("SCIM provisioning", () => {
   });
 
   it("deprovisions on Entra's PATCH active False: keeps the record, revokes only this workspace's sessions, audits", async () => {
-    const { db, rows, sessions, audits, memberships } = memoryDb();
+    const { db, rows, sessions, audits, memberships, keys } = memoryDb();
     const id = ((await createUser(db, ctx, entraUser)).body as { id: string }).id;
     const r = await patchUser(db, ctx, id, { schemas: ["urn:ietf:params:scim:api:messages:2.0:PatchOp"], Operations: [{ op: "Replace", path: "active", value: "False" }] });
     expect(r.body).toMatchObject({ active: false });
@@ -97,7 +109,9 @@ describe("SCIM provisioning", () => {
     expect(sessions.find((s) => s.id === "s1")?.revokedAt).toEqual(ctx.now);
     expect(sessions.find((s) => s.id === "s2")?.revokedAt).toBeNull();
     expect(memberships.map((m) => m.acceptedAt === null)).toEqual([true, false]);
-    expect(audits.at(-1)).toMatchObject({ action: "identity.scim_deprovision", detail: { sessionsRevoked: 1, membershipSuspended: true, apiKeyId: "key_1" } });
+    expect(audits.at(-1)).toMatchObject({ action: "identity.scim_deprovision", detail: { sessionsRevoked: 1, membershipSuspended: true, keysRevoked: 1, apiKeyId: "key_1" } });
+    // Round 18: the API keys Alex made in this workspace stop working too; other workspaces' and other people's keys don't.
+    expect(keys.map((k) => k.revokedAt)).toEqual([ctx.now, null, null]);
   });
 
   it("accepts Okta's value-object PATCH and reactivation", async () => {

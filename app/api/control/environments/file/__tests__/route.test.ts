@@ -25,6 +25,21 @@ beforeEach(() => {
 });
 
 describe("/api/control/environments/file", () => {
+  it("round 18: an admin can't loosen a change window from a file; an owner can, with before and after recorded", async () => {
+    const rule = { weekdays: ["Mon", "Tue"], utcWindows: [{ start: "13:00", end: "21:00" }], freezes: [] };
+    m.findMany.mockResolvedValue([{ ...stored[0], tier: "prod", slug: "prod", name: "Prod", changeWindowRuleJson: rule }]);
+    const text = file([{ slug: "prod", name: "Prod", tier: "prod", displayOrder: 0, changeWindow: null }]);
+    const preview = await (await post({ text })).json();
+    expect(preview.data.plan.loosening).toEqual(["prod: change window removed, deployments allowed at any time"]);
+    m.ctx.mockResolvedValue({ isAuthenticated: true, organizationId: "org1", userId: "u2", email: "admin@x.test", roles: ["admin"] });
+    const refused = await post({ text, apply: true, expectedDigest: preview.data.digest });
+    expect(refused.status).toBe(403);
+    expect(await refused.json()).toMatchObject({ error: "workspace_owner_required_to_lower" });
+    expect(m.updateMany).not.toHaveBeenCalled();
+    m.ctx.mockResolvedValue({ isAuthenticated: true, organizationId: "org1", userId: "u1", email: "a@x.test", roles: ["owner"] });
+    expect((await post({ text, apply: true, expectedDigest: preview.data.digest })).status).toBe(200);
+    expect(m.audit).toHaveBeenCalledWith(expect.objectContaining({ detail: expect.objectContaining({ changes: [expect.objectContaining({ slug: "prod", before: expect.objectContaining({ changeWindow: rule }), after: expect.objectContaining({ changeWindow: null }) })] }) }));
+  });
   it("downloads the environments file for members", async () => {
     const res = await GET();
     expect(res.headers.get("Content-Disposition")).toContain("v19-environments.json");

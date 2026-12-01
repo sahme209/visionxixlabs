@@ -5,7 +5,7 @@
 
 import { NextResponse, type NextRequest } from "next/server";
 import { currentContext } from "@/lib/auth/currentContext";
-import { canDecideApprovals } from "@/lib/auth/platformAdmin";
+import { canDecideApprovals, isAdminOrOwner } from "@/lib/auth/platformAdmin";
 import { prisma } from "@/lib/db";
 import {
   buildProposalDecisionResponse,
@@ -31,6 +31,10 @@ export async function POST(req: NextRequest) {
   const proposalId = typeof body.proposalId === "string" ? body.proposalId : null;
   const action = typeof body.action === "string" ? body.action : null;
   const validAction = action && (PROPOSAL_TRANSITIONS as readonly string[]).includes(action);
+  // Operators may reject or dismiss a proposal; adding a policy rule needs an owner or admin.
+  if (action === "accept" && !isAdminOrOwner({ email: ctx.email, roles: ctx.roles })) {
+    return NextResponse.json({ ok: false, error: "workspace_admin_required", hint: "Only an owner or admin can accept a proposal into a policy rule." }, { status: 403 });
+  }
   if (!proposalId || !validAction) {
     return NextResponse.json(
       { ok: false, error: "invalid_payload", hint: "Body must contain { proposalId, action: 'accept'|'reject'|'dismiss', note?, ruleKeyOverride? }." },

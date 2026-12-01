@@ -60,8 +60,11 @@ export async function changeTicketGate(input: {
     const decided = latest ? evaluateChangeTicket({ rule, ticketKey, latest, environmentSlug: input.environmentSlug, commitSha: input.commitSha, now: input.now }) : live?.ok ? { ok: true as const, ticketKey } : evaluateChangeTicket({ rule, ticketKey, latest: null, environmentSlug: input.environmentSlug, commitSha: input.commitSha, now: input.now });
     if (!decided.ok) return decided;
     if (input.actorUserId && latest?.recordedByApiKeyId) {
+      // Keys record who made them by email, so compare against the deployer's email (and id, for keys made by the system on someone's behalf).
       const key = await prisma.apiKey.findFirst({ where: { id: latest.recordedByApiKeyId, organizationId: input.organizationId }, select: { createdBy: true } });
-      if (!key || key.createdBy === input.actorUserId) return { ok: false, error: "change_ticket_recorded_by_deployer", ticketKey };
+      const actor = await prisma.user.findUnique({ where: { id: input.actorUserId }, select: { email: true } });
+      const madeBy = key?.createdBy.trim().toLowerCase();
+      if (!key || !actor || madeBy === input.actorUserId.toLowerCase() || (actor.email && madeBy === actor.email.trim().toLowerCase())) return { ok: false, error: "change_ticket_recorded_by_deployer", ticketKey };
     }
     if (input.environmentId && !rule.reusable) {
       const used = await prisma.deploymentExecution.findFirst({

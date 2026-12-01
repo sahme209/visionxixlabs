@@ -14,12 +14,22 @@ const stored = { utcWindows: [{ start: "22:00", end: "02:00" }], weekdays: ["Tue
 const call = (body: unknown, id = "env_1") => PUT(new NextRequest(`http://localhost/api/desktop/environments/${id}/change-window`, { method: "PUT", body: JSON.stringify(body) }), { params: Promise.resolve({ id }) });
 beforeEach(() => {
   vi.clearAllMocks();
-  m.session.mockResolvedValue({ id: "s1", userId: "u1", organizationId: "org1", credentialKind: "desktop_session" });
+  m.session.mockResolvedValue({ id: "s1", userId: "u1", organizationId: "org1", role: "owner", credentialKind: "desktop_session" });
   m.governed.mockImplementation(async (_r: unknown, _s: unknown, _sig: unknown, assert: () => Promise<void>, mutate: (tx: unknown) => Promise<unknown>) => { await assert(); return mutate({ environment: { findFirst: m.findFirst, updateMany: m.updateMany } }); });
   m.findFirst.mockResolvedValue({ id: "env_1", name: "Prod", changeWindowRuleJson: stored, updatedAt });
   m.updateMany.mockResolvedValue({ count: 1 });
 });
 describe("PUT /api/desktop/environments/{id}/change-window", () => {
+  it("round 18: only an owner may loosen a change window; an admin may tighten it", async () => {
+    m.session.mockResolvedValue({ id: "s1", userId: "u1", organizationId: "org1", role: "admin", credentialKind: "desktop_session" });
+    const r = await call({ rule: null, expectedRule: stored });
+    expect(r.status).toBe(403);
+    expect(await r.json()).toMatchObject({ error: "workspace_owner_required_to_lower", message: expect.stringContaining("change window removed") });
+    expect((await call({ rule: { weekdays: ["Tue", "Wed"], utcWindows: [{ start: "22:00", end: "02:00" }] }, expectedRule: stored })).status).toBe(403);
+    expect(m.updateMany).not.toHaveBeenCalled();
+    // Narrower hours on the same day is tighter: an admin may save it.
+    expect((await call({ rule: { weekdays: ["Tue"], utcWindows: [{ start: "22:00", end: "02:00" }], freezes: [{ startUtc: "2026-12-20T00:00:00Z", endUtc: "2027-01-02T00:00:00Z", reason: "Holidays" }] }, expectedRule: stored })).status).toBe(200);
+  });
   it("saves a normalized rule with compare-and-set on the rule read and updatedAt, then audits", async () => {
     const rule = { weekdays: ["Mon", "Mon"], utcWindows: [{ start: "09:00", end: "17:00" }], freezes: [{ startUtc: "2026-12-20T00:00:00Z", endUtc: "2027-01-02T00:00:00Z", reason: " Holidays " }] };
     const r = await call({ rule, expectedRule: { weekdays: ["Tue"], utcWindows: [{ end: "02:00", start: "22:00" }] } });
