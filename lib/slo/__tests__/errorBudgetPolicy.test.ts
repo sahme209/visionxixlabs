@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { evaluateErrorBudget, sloPolicyFor } from "../errorBudgetPolicy";
+import { evaluateErrorBudget, resetFor, sloPolicyFor } from "../errorBudgetPolicy";
 
 const now = new Date("2026-12-01T12:30:00Z");
 const hour = (h: number) => new Date(Date.UTC(2026, 11, 1, 12) - h * 3_600_000);
@@ -39,5 +39,28 @@ describe("evaluateErrorBudget", () => {
   it("ignores samples outside the window or in the future", () => {
     const r = evaluateErrorBudget({ policy, samples: [{ service: "api", hourStart: hour(24 * 40), good: 0, total: 1_000 }, { service: "api", hourStart: hour(-3), good: 0, total: 1_000 }], now });
     expect(r.verdict).toBe("no_data");
+  });
+});
+
+describe("budget resets", () => {
+  const policy = { target: 0.999, windowDays: 30, gate: true };
+  const samples = [
+    { service: "api", hourStart: hour(10), good: 99_000, total: 100_000 },
+    { service: "api", hourStart: hour(1), good: 100_000, total: 100_000 },
+    { service: "web", hourStart: hour(10), good: 99_000, total: 100_000 },
+  ];
+  it("drops hours that started before a service's reset, and only for that service", () => {
+    const r = evaluateErrorBudget({ policy, samples, now, resets: [{ service: "api", resetAt: hour(2) }] });
+    expect(r.exhausted).toEqual(["web"]);
+    expect(r.services.find((s) => s.service === "api")!.report.totalRequests).toBe(100_000);
+  });
+  it("a * reset covers every service and the latest reset wins", () => {
+    expect(evaluateErrorBudget({ policy, samples, now, resets: [{ service: "*", resetAt: hour(2) }] }).verdict).toBe("healthy");
+    expect(resetFor("api", [{ service: "api", resetAt: hour(5) }, { service: "*", resetAt: hour(3) }, { service: "web", resetAt: hour(1) }])).toEqual(hour(3));
+    expect(resetFor("api", [])).toBeNull();
+  });
+  it("a reset in the middle of an hour also drops that hour", () => {
+    const mid = new Date(hour(10).getTime() + 1_800_000);
+    expect(evaluateErrorBudget({ policy, samples, now, resets: [{ service: "api", resetAt: mid }] }).exhausted).toEqual(["web"]);
   });
 });

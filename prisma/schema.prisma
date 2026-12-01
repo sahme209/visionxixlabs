@@ -3439,6 +3439,10 @@ model DeploymentExecution {
   configSnapshot     Json?
   /// Values the deploy workflow reported ({ name: value }), read by the deployment that promotes from this one.
   outputs            Json?
+  /// Labels people and pipelines add to find this deployment later ("release:2.4", "hotfix").
+  tags               String[]  @default([])
+  /// Append-only notes on what happened after the deployment: [{ id, kind, text, url, at, apiKeyId, userId }].
+  annotations        Json?
   lastObservedAt     DateTime?
   completedAt        DateTime?
   createdAt          DateTime  @default(now())
@@ -6528,13 +6532,15 @@ model ConfigContract {
   @@unique([organizationId, target])
 }
 
-/// Audit log streaming: push the workspace audit log to Splunk HEC, Datadog Logs or an HTTPS endpoint.
+/// Audit log streaming: push the workspace audit log to Splunk HEC, Datadog Logs, an HTTPS endpoint, or object storage (S3, Azure Blob, GCS).
 model AuditStream {
   id                  String    @id @default(cuid())
   organizationId      String
   name                String
-  /// splunk_hec | datadog | http
+  /// splunk_hec | datadog | http | s3 | azure_blob | gcs
   kind                String
+  /// Object storage streams: bucket, region/account and the identity V19 federates into. No secrets.
+  config              Json?
   /// The resolved destination URL (Datadog: derived from the site).
   url                 String
   /// Datadog site when kind = datadog.
@@ -6594,4 +6600,35 @@ model Certificate {
   @@unique([organizationId, name])
   @@index([organizationId, environment])
   @@index([archivedAt, notAfter])
+}
+
+/// A public status badge for one repository's deployments to one environment. The token is the only
+/// way to read it; revoking it stops the badge working. Shows version and result only.
+/// An error budget reset: the service's budget counts only samples from resetAt on. Written with a reason by an owner or admin; never edited.
+model SloBudgetReset {
+  id             String   @id @default(cuid())
+  organizationId String
+  environmentId  String
+  /// The service, or "*" for every service in the environment.
+  service        String
+  reason         String
+  resetAt        DateTime @default(now())
+  apiKeyId       String?
+  userId         String?
+
+  @@index([organizationId, environmentId, resetAt])
+}
+
+model DeploymentBadge {
+  id                 String    @id @default(cuid())
+  organizationId     String
+  environmentId      String
+  repositoryFullName String
+  label              String
+  token              String    @unique
+  createdBy          String
+  createdAt          DateTime  @default(now())
+  revokedAt          DateTime?
+
+  @@index([organizationId, environmentId, repositoryFullName])
 }

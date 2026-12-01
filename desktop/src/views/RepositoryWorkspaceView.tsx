@@ -505,7 +505,7 @@ function RepositoryWorkspaceSession({ compact, revision, active, onAskAgent, edi
     const consentRoot = status?.rootPath;
     setConfirmation({
       title: `Run ${check.label}?`,
-      description: `${check.command} will run inside this repository with a minimal process environment. Scripts are not sandboxed: they can access files and network resources available to your user, including stored credentials. Native timeout/output limits do not establish process-tree isolation. Run only repositories you trust. Stop check requests a bounded direct-child stop only; descendants may continue and their status is unverified. Closing or switching views does not cancel a running check.`,
+      description: `${check.command} will run inside this repository with a minimal process environment. Scripts are not sandboxed: they can access files and network resources available to your user, including stored credentials. Time and output limits don't isolate the processes it starts. Run only repositories you trust. Stop check requests a bounded direct-child stop only; descendants may continue and their status is unverified. Closing or switching views does not cancel a running check.`,
       confirmLabel: "Run check",
       onConfirm: async () => {
         if (activeBusy.current) return;

@@ -896,7 +896,7 @@ it('guides a ready, submitted release to review and withholds guidance during re
   expect((review as HTMLButtonElement).disabled).toBe(true);
   expect(within(nextStep).getByRole('heading', {name:'Refresh saved status'})).toBeTruthy();
   expect(within(nextStep).getByText('Current approval requirements and decisions are unavailable.')).toBeTruthy();
-  expect(within(nextStep).queryByText(/PR approval needs review|Recorded prerequisite signals are present/)).toBeNull();
+  expect(within(nextStep).queryByText(/PR approval needs review|The required checks are in/)).toBeNull();
   expect(screen.queryByRole('region', {name:'Merge review'})).toBeNull();
   expect(screen.getByText('Checking the release version before merge review…')).toBeTruthy();
   await act(async () => finish());

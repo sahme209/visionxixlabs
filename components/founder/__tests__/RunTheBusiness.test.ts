@@ -19,7 +19,7 @@ const data: FounderOperations = {
   costs: { mappedToolsCents: 4_000, mappedLaborCents: 0, mapSaved: true, aiProviderCost30Cents: 1_500, revenue30Cents: 3_000 },
   billing: [
     { kind: "overdue_invoice", organizationId: "org_late_inv001", amountCents: 20_000, at: now, days: 16, handled: "Stripe sent the invoice with its payment link; reminders follow the Stripe account's settings.", automatic: true, stripeUrl: "https://dashboard.stripe.com/invoices/in_123" },
-    { kind: "trial_ending", organizationId: "org_trial_xyz789", at: now, days: 2, handled: "No automatic message before the trial ends yet.", automatic: false, stripeUrl: null },
+    { kind: "trial_ending", organizationId: "org_trial_xyz789", at: now, days: 2, handled: "No automatic message about the trial ending recorded yet.", automatic: false, stripeUrl: null },
   ],
   leads: { version: 2, waitingOverDay: 1, rows: [
     { id: "lead_old", name: "Dana Lee", email: "dana@example.test", company: "Acme Bank", message: "We need change approvals for 40 teams.", source: "website-request", createdAt: new Date(Date.now() - 30 * 3_600_000).toISOString(), answered: null, waitingHours: 30 },
@@ -50,7 +50,7 @@ describe("RunTheBusiness", () => {
     expect(within(bill).getByText("16 days overdue")).toBeTruthy();
     expect(within(bill).getByText("Ends in 2 days")).toBeTruthy();
     expect(within(bill).getByText("Workspace …inv001")).toBeTruthy();
-    expect(within(bill).getByText("No automatic message before the trial ends yet.")).toBeTruthy();
+    expect(within(bill).getByText("No automatic message about the trial ending recorded yet.")).toBeTruthy();
     expect(within(bill).getAllByRole("link", { name: "Open in Stripe" }).map((a) => a.getAttribute("href"))).toEqual(["https://dashboard.stripe.com/invoices/in_123"]);
     expect(within(attention).getByRole("link", { name: /1 invoice past due/ }).getAttribute("href")).toBe("#billing-follow-ups");
     expect(within(health).getByText(/4 healthy · 1 watch · 1 at risk · 2 new/)).toBeTruthy();
@@ -83,5 +83,30 @@ describe("RunTheBusiness", () => {
     render(createElement(RunTheBusiness, { data }));
     fireEvent.click(screen.getByLabelText("Record the walkthrough videos"));
     expect((await screen.findByRole("alert")).textContent).toMatch(/changed in another tab/);
+  });
+});
+
+describe("RunTheBusiness security checks", () => {
+  it("shows the checks, adds failures to Needs attention and never shows key values", () => {
+    render(createElement(RunTheBusiness, { data, security: {
+      controls: [{ controlId: "cs.vault.encryption", title: "Credentials encrypted at rest", state: "fail", detail: "Key not set.", checkedAt: now }],
+      sealing: { state: "ok", lastSealAt: now, seals7: 150, unsigned7: 0, workspacesBehind: 0 },
+      keys: { fieldEncryption: true, auditSigning: false },
+    } }));
+    const section = screen.getByRole("region", { name: "Security checks" });
+    expect(within(section).getByText("Failing")).toBeTruthy();
+    expect(within(section).getByText("Not set")).toBeTruthy();
+    expect(section.textContent).toMatch(/not an outside audit or certification/);
+    expect(section.textContent).not.toMatch(/SOC 2/);
+    const attention = screen.getByRole("region", { name: "Needs attention" });
+    expect(within(attention).getByText("Security check failing: Credentials encrypted at rest.")).toBeTruthy();
+  });
+
+  it("says when security records could not be read and hides the section when not provided", () => {
+    render(createElement(RunTheBusiness, { data, security: null }));
+    expect(within(screen.getByRole("region", { name: "Security checks" })).getByRole("status").textContent).toMatch(/could not be read/);
+    cleanup();
+    render(createElement(RunTheBusiness, { data }));
+    expect(screen.queryByRole("region", { name: "Security checks" })).toBeNull();
   });
 });

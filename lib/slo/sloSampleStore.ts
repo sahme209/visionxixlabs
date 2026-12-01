@@ -13,14 +13,30 @@ export interface SloSampleInput { service: string; hourStart: Date; good: number
 type EnvironmentRow = { id: string; slug: string; tier: string; tags: string[] };
 
 /** Current error budget for an environment; null when it has no SLO, undefined when storage fails. */
-export async function readErrorBudget(organizationId: string, environment: { id: string; tags?: readonly string[] | null }, now: Date): Promise<{ policy: SloPolicy; evaluation: BudgetEvaluation } | null | undefined> {
+export async function readErrorBudget(organizationId: string, environment: { id: string; tags?: readonly string[] | null }, now: Date): Promise<{ policy: SloPolicy; evaluation: BudgetEvaluation; resets: SloResetRow[] } | null | undefined> {
   const policy = sloPolicyFor(environment.tags);
   if (!policy) return null;
+  const since = new Date(now.getTime() - policy.windowDays * 86_400_000);
   try {
-    const samples = await prisma.sloSample.findMany({ where: { organizationId, environmentId: environment.id, hourStart: { gte: new Date(now.getTime() - policy.windowDays * 86_400_000), lte: now } }, select: { service: true, hourStart: true, good: true, total: true }, take: 50_000 });
-    return { policy, evaluation: evaluateErrorBudget({ policy, samples, now }) };
+    const samples = await prisma.sloSample.findMany({ where: { organizationId, environmentId: environment.id, hourStart: { gte: since, lte: now } }, select: { service: true, hourStart: true, good: true, total: true }, take: 50_000 });
+    const resets = await readResets(organizationId, environment.id, since);
+    return { policy, evaluation: evaluateErrorBudget({ policy, samples, now, resets }), resets };
   } catch {
     return undefined;
+  }
+}
+
+export interface SloResetRow { service: string; resetAt: Date; reason: string; userId: string | null }
+
+/**
+ * Resets inside the window. If they can't be read the budget is computed without them, which is the
+ * stricter answer: a storage problem can only keep a gate closed, never open one.
+ */
+async function readResets(organizationId: string, environmentId: string, since: Date): Promise<SloResetRow[]> {
+  try {
+    return await prisma.sloBudgetReset.findMany({ where: { organizationId, environmentId, resetAt: { gte: since } }, orderBy: { resetAt: "desc" }, take: 500, select: { service: true, resetAt: true, reason: true, userId: true } });
+  } catch {
+    return [];
   }
 }
 

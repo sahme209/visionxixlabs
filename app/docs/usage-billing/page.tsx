@@ -9,7 +9,7 @@ export default function UsageBillingDocsPage() {
  return <>
   <DocHeader kicker="Workspace · Billing" title="See what you used and what it cost."
    summary="Control → Usage & billing has three tabs: Overview, Usage and Invoices. Missing records are shown as unavailable, never estimated." />
-  <DocFigure src="/docs/cockpit/usage-billing.webp" alt="The Usage & billing page in the V19 cockpit in a browser" caption="Usage & billing in the cockpit (browser), shown for a new synthetic workspace. Your workspace shows its own records and the controls your role allows." width={1600} height={1000} />
+  <DocFigure src="/docs/cockpit/usage-billing.webp" alt="The Usage & billing page in the V19 cockpit in a browser" caption="Usage & billing in the cockpit (browser), shown for a new sample workspace. Your workspace shows its own records and the controls your role allows." width={1600} height={1000} />
   <DocSection id="overview" kicker="01" title="Overview">
    <p>Shows your prepaid balance, counted deployments and gateway calls, plus AI usage for the current UTC month. AI cost is settled from the gateway&apos;s generation cost; calls still awaiting settlement are counted as pending, never as free. Credits increase only from payment records verified by Stripe.</p>
    <p><strong>Automatic top-up.</strong> Owners and admins can choose <strong>Set up automatic top-up</strong>: save a card once, pick a pack, the balance that triggers a top-up and a required monthly maximum. V19 then buys that pack automatically when the balance falls below the trigger, never more than the monthly maximum, and you can switch it off at any time. If a bank asks for extra verification, V19 asks you to confirm instead of retrying.</p>

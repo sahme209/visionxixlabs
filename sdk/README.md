@@ -128,6 +128,50 @@ only (`deployment.outputs_recorded`), and `deployment.succeeded` carries the fin
 `recordDeploymentOutputs()` / `getDeploymentOutputs()` (Python `record_deployment_outputs`, Go
 `RecordDeploymentOutputs`, Swift `recordDeploymentOutputs`).
 
+### Tags and notes on deployments: `/api/v1/deployments/{id}/annotations`
+
+Label deployments so you can find them later, and write down what happened after them. A key with
+`deploy:annotate` posts `{ addTags?, removeTags?, note? }`:
+
+```bash
+curl -fsS -X POST "https://visionxixlabs.com/api/v1/deployments/$DEPLOYMENT/annotations" \
+  -H "Authorization: Bearer $V19_KEY" -H "Content-Type: application/json" \
+  -d '{"addTags": ["release:2.4"], "note": {"kind": "incident", "text": "Error rate rose at 14:02", "url": "https://status.acme.com/inc/42"}}'
+```
+
+Tags are lower-cased, 1–64 characters of `a-z 0-9 _ . : / -`, at most 20 per deployment. A note is
+`note`, `incident`, `verification` or `rollback_reason`, up to 2,000 characters with an optional https
+link; at most 100 per deployment. Notes are append-only: nobody can edit or delete one, so the record
+of a deployment can't be rewritten after the fact. Text or links that look like a credential are
+refused. Works on any deployment, running or finished. `GET .../annotations` reads them, and
+`GET /api/v1/deployments?tag=release:2.4&environment=production&limit=20` finds the newest deployments
+carrying a tag (at most 100). `deployment.succeeded` and `deployment.failed` carry the `tags`. Each
+change is audited (`deployment.annotated`) with the tags and the note's kind, not its text. SDKs:
+`annotateDeployment()` / `getDeploymentAnnotations()` / `findDeploymentsByTag()` (Python
+`annotate_deployment`, Go `AnnotateDeployment`, Swift `annotateDeployment`).
+
+## Deployment status badges: `/api/v1/badges`
+
+Show what is deployed where in a README, wiki or status page. An owner or admin key with `badge:manage`
+publishes a badge for one repository and environment:
+
+```bash
+curl -fsS -X PUT https://visionxixlabs.com/api/v1/badges \
+  -H "Authorization: Bearer $V19_ADMIN_KEY" -H "Content-Type: application/json" \
+  -d '{"repository": "acme/api", "environment": "production"}'
+# → { "data": { "url": "https://visionxixlabs.com/api/badges/<token>.svg", "markdown": "![Production](...)" } }
+```
+
+The badge at `/api/badges/{token}.svg` needs no sign-in and shows only the label (the environment name
+unless you set `label`), the version of the latest deployment (its tag, else the short commit) and the
+result: green when it succeeded, red when it failed, blue while deploying, amber when cancelled, grey
+when nothing has deployed. It never shows the workspace, who deployed or anything else. It is cached for
+60 seconds. The token is the only way to read it: `rotate: true` issues a new URL and stops the old one,
+and `DELETE /api/v1/badges?repository=…&environment=…` revokes it. Unknown and revoked tokens get the
+same grey "badge not found" image. Publishing, relabelling, rotating and revoking are audited
+(`deployment_badge.*`). At most 200 badges per workspace. SDKs: `listBadges()` / `setBadge()` /
+`revokeBadge()` (Python `set_badge`, Go `SetBadge`, Swift `setBadge`).
+
 ## Config contracts: `/api/v1/config-contracts`
 
 The largest recent outages shipped a generated config or content file that deployed
@@ -216,6 +260,18 @@ features. Both use the V19 GitHub App installation that already dispatches the r
   `secret_scanning_permission_missing`. Refusals are audited as `release.gate_refused`
   and send the `deployment.blocked` webhook.
 
+- `repo-hardening:on`: V19 refuses to deploy from a repository whose GitHub settings
+  let code reach this environment without review (`repository_not_hardened`, with every
+  finding). It checks the deployed branch (the default branch for tag deploys) through
+  classic branch protection and rulesets. Blocking findings: `reviews_not_required` (no
+  approving review required, or zero approvals), `force_pushes_allowed`,
+  `all_actions_allowed` (Actions runs any third-party action) and `push_protection_off`
+  (secret-scanning push protection). Warnings, returned but not blocking:
+  `admins_can_bypass`, `branch_deletion_allowed`, `status_checks_not_required`,
+  `status_checks_not_strict`, `push_not_restricted`, `actions_not_sha_pinned`, and
+  `actions_policy_unknown` / `push_protection_unknown` when GitHub doesn't show them.
+  A missing app permission answers `repository_hardening_permission_missing`.
+
 The secret-scan gate needs the V19 GitHub App to have read access to secret scanning
 alerts. Apps installed before 1 December 2026 must approve that permission update once
 on GitHub (Settings → Integrations → GitHub Apps → V19 → Review request).
@@ -237,6 +293,28 @@ curl -X PUT https://visionxixlabs.com/api/v1/audit/streams \
 - `datadog`: `site` is your Datadog site (`datadoghq.com`, `datadoghq.eu`, `us3.datadoghq.com`, …);
   `token` is an API key. Logs arrive with `ddsource:v19`, `service:v19-audit`.
 - `http`: any HTTPS endpoint receives NDJSON, with `Authorization: Bearer <token>` when a token is set.
+- `s3`, `azure_blob`, `gcs`: an archive in your own object storage. These take a `config` and no url,
+  site or token. V19 stores no cloud key: for each batch it signs a ten-minute token from its OIDC issuer,
+  and your cloud trusts that issuer for the stream's subject `org:<workspace>:audit-stream:<name>`
+  (returned as `issuer` and `subject` when you list streams).
+  - `s3`: `{ "bucket", "region", "roleArn", "prefix"? }`. The role trusts the issuer with audience
+    `sts.amazonaws.com` and the subject above, and allows `s3:PutObject` on the prefix.
+  - `azure_blob`: `{ "account", "container", "tenantId", "clientId", "prefix"? }`. Add a federated
+    credential on the app registration (audience `api://AzureADTokenExchange`) and give it Storage Blob
+    Data Contributor on the container.
+  - `gcs`: `{ "bucket", "workloadIdentityProvider", "serviceAccount"?, "prefix"? }`. The provider is the
+    full `projects/…/locations/global/workloadIdentityPools/…/providers/…` name; grant the subject (or the
+    service account it impersonates) `roles/storage.objectCreator`.
+
+  Each batch is one NDJSON object at `{prefix}v19-audit/{workspace}/YYYY/MM/DD/{first event time}_{id}.ndjson`,
+  named after its first event, so a retried batch rewrites the same object instead of adding a duplicate.
+  Turn on object lock or a retention policy in the bucket for write-once storage.
+
+```bash
+curl -X PUT https://visionxixlabs.com/api/v1/audit/streams \
+  -H "Authorization: Bearer $V19_KEY" -H "Content-Type: application/json" \
+  -d '{ "name": "archive", "kind": "s3", "config": { "bucket": "acme-audit", "region": "us-east-1", "roleArn": "arn:aws:iam::123456789012:role/v19-audit" } }'
+```
 
 Each stream keeps a cursor at the last event the destination accepted. A failed send (non-2xx, timeout,
 redirect) is retried from the same event with backoff up to an hour, so nothing is skipped; the first
@@ -330,10 +408,30 @@ When a service burns budget at least 14.4 times faster than allowed within two
 hours of a successful deployment, the response carries `rollbackRecommended` and
 V19 sends `deployment.error_budget_burn` once for that deployment.
 `GET /api/v1/environments/{slug}/slo` returns each service's availability,
-remaining budget, burn rates and whether deploys are blocked.
+remaining budget, burn rates and whether deploys are blocked. `GET /api/v1/slo`
+returns the same for every SLO environment, worst first (an environment whose
+samples can't be read shows as `unavailable`, never as healthy), with each
+service's share of the budget left (`remainingBudgetPercent`) and its last reset.
+The Insights page in the cockpit shows the same view.
 
-SDKs: `reportSloSamples()` / `report_slo_samples()` / `ReportSloSamples(ctx)` and
-`getErrorBudget()` / `get_error_budget()` / `GetErrorBudget(ctx)`.
+After the cause of a burn is fixed, an owner or admin can give a service a fresh
+budget with an `slo:manage` key:
+
+```
+POST /api/v1/environments/production/slo/reset
+{ "service": "checkout-api", "reason": "Bad cache config rolled back in PR 812" }
+```
+
+From then on, hours that started before the reset no longer count for that
+service (`"service": "*"` resets every service), so an exhausted budget stops
+holding production deploys. The reason (10 to 500 characters, no credentials) is
+kept and audited, and V19 sends `slo.budget_reset`. One reset a day per service:
+a second one returns 429 `reset_too_soon` with `retryAfter`.
+
+SDKs: `reportSloSamples()` / `report_slo_samples()` / `ReportSloSamples(ctx)`,
+`getErrorBudget()` / `get_error_budget()` / `GetErrorBudget(ctx)`,
+`listErrorBudgets()` / `list_error_budgets()` / `ListErrorBudgets(ctx)` and
+`resetErrorBudget()` / `reset_error_budget()` / `ResetErrorBudget(ctx)`.
 
 ## Configuration as code (read)
 
@@ -487,6 +585,17 @@ required). V19 applies the check's own limits and records `failed` with
 `statusReason: "over_findings_limit"` when either is exceeded, whatever status CI
 sent. Without `findings`, the reported status stands. `findings` is refused for
 other check kinds.
+
+For a **code coverage** check, add `coverage` with the percentages your test
+runner measured: `{ "linePercent": 84.2, "branchPercent": 71 }` (line coverage
+is required). V19 applies the check's own rules and records `failed` with
+`statusReason: "below_minimum"` when line coverage is under `minLinePercent`, or
+`"coverage_dropped"` when it fell by more than `maxDropPercent` points against the
+latest passing result for a different release. A `passed` report without
+`coverage` is recorded as `failed` (`coverage_missing`); CI's own `failed` or
+`error` always stands. The response includes `recordedStatus`, `statusReason` and
+`coverageDropPercent` (negative when coverage rose; null on the first release).
+`coverage` is refused for other check kinds.
 
 For a **build-once artifact** check, each environment's deploy job reports the
 image digest it actually deployed: add `artifactDigest` (`sha256:` and 64 hex
@@ -671,8 +780,12 @@ Every subcommand supports `--json` for piping into `jq`.
 | `POST /api/v1/deployments/{id}/cancel` | `deploy:request` | `cancelDeployment()` / `cancel_deployment()` / `CancelDeployment(ctx)` |
 | `POST /api/v1/deployments/{id}/retry`  | `deploy:request` | `retryDeployment()` / `retry_deployment()` / `RetryDeployment(ctx)`; failed jobs only, same commit, within 24h, re-checks the change window |
 | `GET/POST /api/v1/deployments/{id}/outputs` | `deploy:outputs` | `getDeploymentOutputs()` / `recordDeploymentOutputs()` (and Python/Go/Swift equivalents) |
+| `GET/POST /api/v1/deployments/{id}/annotations` | `deploy:annotate` | `getDeploymentAnnotations()` / `annotateDeployment()` (and Python/Go/Swift equivalents) |
+| `GET /api/v1/deployments?tag=` | `deploy:annotate` | `findDeploymentsByTag()` (and Python/Go/Swift equivalents) |
 | `POST /api/v1/slo/samples`       | `slo:report`          | `reportSloSamples()` / `report_slo_samples()` / `ReportSloSamples(ctx)`; ≤ 720 hourly samples |
 | `GET /api/v1/environments/{slug}/slo` | `slo:report`      | `getErrorBudget()` / `get_error_budget()` / `GetErrorBudget(ctx)` |
+| `GET /api/v1/slo`                | `slo:report`          | `listErrorBudgets()` / `list_error_budgets()` / `ListErrorBudgets(ctx)`; every SLO environment, worst first |
+| `POST /api/v1/environments/{slug}/slo/reset` | `slo:manage` | `resetErrorBudget()` / `reset_error_budget()` / `ResetErrorBudget(ctx)`; owner or admin key, reason, once a day per service |
 | `POST /api/v1/changes`            | `change:submit`       | `submitChange()` / `submit_change()` / `SubmitChange(ctx)`; `GET` lists recent changes |
 | `POST /api/v1/changes/{id}/outcome` | `change:submit`     | `recordChangeOutcome()` / `record_change_outcome()` / `RecordChangeOutcome(ctx)` |
 | `POST /api/v1/changes/observed`   | `change:observe`      | `reportObservedChanges()` / `report_observed_changes()` / `ReportObservedChanges(ctx)`; `GET ?unexplained=true` lists them |
@@ -695,6 +808,8 @@ Every subcommand supports `--json` for piping into `jq`.
 | `POST /api/v1/deploy-credentials/token` | `deploy:request` | `getDeployCredentials()` / `get_deploy_credentials()` / `GetDeployCredentials(ctx)` / `vxl deploy-token` |
 | `GET/PUT/DELETE /api/v1/config-contracts` | `change:submit` (read), `change:contracts` (write) | `listConfigContracts()` / `setConfigContract()` / `removeConfigContract()` (and Python/Go/Swift equivalents) |
 | `GET/PUT/DELETE /api/v1/audit/streams` | `audit:read` (read), `audit:streams` (write) | `listAuditStreams()` / `setAuditStream()` / `removeAuditStream()` (and Python/Go/Swift equivalents) |
+| `GET/PUT/DELETE /api/v1/badges` | `badge:manage` (writes need an owner or admin key) | `listBadges()` / `setBadge()` / `revokeBadge()` (and Python/Go/Swift equivalents) |
+| `GET /api/badges/{token}.svg` | none (public, token-addressed) | Embed the URL in a README |
 | `GET/PUT/DELETE /api/v1/certificates` | `cert:read` (read), `cert:manage` (write) | `listCertificates()` / `setCertificate()` / `archiveCertificate()` (and Python/Go/Swift equivalents) |
 | `GET  /api/v1/insights/downtime-avoided` | `audit:read` | `getDowntimeAvoided()` / `get_downtime_avoided()` / `GetDowntimeAvoided(ctx)` |
 | `POST /api/v1/mcp`                | per tool (see below)  | MCP server: use your agent's MCP client, not the SDK |
@@ -779,7 +894,7 @@ deployment.freeze_started          deployment.freeze_ended     deployment.rolled
 change.blocked                     change.halted               change.bypass_detected
 deployment.cancelled               deployment.retried          deployment.error_budget_burn
 deployment.succeeded               deployment.failed
-certificate.expiring               certificate.expired
+certificate.expiring               certificate.expired         slo.budget_reset
 ```
 
 `certificate.expiring` and `certificate.expired` fire from the daily certificate check, once per
@@ -791,7 +906,7 @@ environmentId, repositoryFullName, commitSha }`.
 
 `deployment.succeeded` and `deployment.failed` fire once when a deployment
 finishes: `{ deploymentExecutionId, environmentId, repositoryFullName, commitSha,
-ref, conclusion, workflowUrl }`. A success adds `nextEnvironments`: the
+ref, conclusion, workflowUrl, tags }`. A success adds `nextEnvironments`: the
 environments whose branch policy promotes from this one, and `outputs`: the values
 the workflow reported. To promote, call
 `POST /api/v1/deployments` for each with `promotedFromExecutionId` set to
@@ -802,6 +917,10 @@ budget, risk) all apply. V19 never promotes without that request.
 spending its error budget at least 14.4x too fast within two hours of it:
 `{ deploymentExecutionId, environmentId, environment, repositoryFullName,
 commitSha, services }`. Roll it back.
+
+`slo.budget_reset` fires when an owner or admin resets an error budget:
+`{ environmentId, environment, service, reason, resetAt, wasExhausted }` (`service` is
+`"*"` when every service was reset).
 
 `change.blocked` fires when a change submitted to `/api/v1/changes` is refused at
 a gate: `{ changeId, environmentId, target, reason }`. `change.halted` fires when

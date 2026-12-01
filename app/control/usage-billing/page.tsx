@@ -142,11 +142,11 @@ export default async function ControlUsageBillingPage({ searchParams }: { search
       <h1 className="text-2xl font-medium">Usage & billing</h1>
       <p className="mt-3 max-w-2xl text-sm leading-6 text-zinc-400">V19 is free to explore, with no charge per user. AI usage, and from 1 July 2027 production services above your free ones, are paid from a prepaid balance. Review usage, credits and billing records here.</p>
 
-      {returnedFromCheckout && <p role="status" className="mt-6 rounded-xl border border-white/8 p-4 text-sm leading-6 text-zinc-400">Returned from checkout. The URL does not confirm payment or grant access. Review the authoritative subscription and usage records below; verified billing events may still be processing.</p>}
+      {returnedFromCheckout && <p role="status" className="mt-6 rounded-xl border border-white/8 p-4 text-sm leading-6 text-zinc-400">Back from checkout. A payment counts only once our payment processor confirms it, which can take a minute. Refresh if your credits haven't appeared below yet.</p>}
 
       {checkoutCancelled && <p role="status" className="mt-6 rounded-xl border border-white/8 p-4 text-sm leading-6 text-zinc-400">Checkout was cancelled. No payment was taken and no credits were added.</p>}
 
-      {anyUnavailable && <div role="alert" className="mt-8 border-y border-white/8 py-5 text-sm text-zinc-400">Some authoritative billing or usage records are unavailable. Missing values are not estimated.</div>}
+      {anyUnavailable && <div role="alert" className="mt-8 border-y border-white/8 py-5 text-sm text-zinc-400">Some billing or usage records couldn't load, so those values are left blank rather than guessed. Refresh to try again.</div>}
 
       <SectionTabs label="Usage and billing" items={[
         { id:"overview", label:"Overview", content:<>      <div className="mt-10 grid gap-5 lg:grid-cols-2">

@@ -22,7 +22,7 @@ export default function SecurityModelPage() {
 
       <ArchitectureMap />
 
-      <DocFigure src="/docs/cockpit/audit-security.webp" alt="The Audit and security page in the V19 cockpit" caption="Audit & security in the cockpit, shown for a new synthetic workspace." width={1600} height={1000} />
+      <DocFigure src="/docs/cockpit/audit-security.webp" alt="The Audit and security page in the V19 cockpit" caption="Audit & security in the cockpit, shown for a new sample workspace." width={1600} height={1000} />
       <DocSection id="authentication" title="Desktop authentication" kicker="01 · Identity">
         <p>The installed application uses a browser approval handoff and scoped application session. The website is not a customer sign-in product. A packaged PKCE, expiry, logout, replay, recovery, and OS-keychain journey still requires exact-build verification.</p>
       </DocSection>

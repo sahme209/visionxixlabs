@@ -62,3 +62,17 @@ it("waits out the backoff and records recovery", async () => {
   expect(r.outcome).toBe("idle");
   expect(m.audit).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ kind: "audit_stream.recovered" }));
 });
+
+it("object storage streams send through the cloud's federation, skip the token, and keep the cursor on failure", async () => {
+  const objectDeps = { fetchImpl: vi.fn(), sign: vi.fn(async () => "jwt"), s3Put: vi.fn(async () => undefined) };
+  objectDeps.fetchImpl.mockImplementation(async () => new Response("<Credentials><AccessKeyId>A</AccessKeyId><SecretAccessKey>B</SecretAccessKey><SessionToken>C</SessionToken></Credentials>", { status: 200 }));
+  const s3 = stream({ kind: "s3", url: "https://acme-audit.s3.us-east-1.amazonaws.com/", tokenEncrypted: null, config: { bucket: "acme-audit", region: "us-east-1", roleArn: "arn:aws:iam::123456789012:role/v19-audit" } });
+  m.events.mockResolvedValueOnce([ev("a", "2026-12-01T09:10:00.000Z")]);
+  expect(await deliverAuditStream(s3, now, fetch, objectDeps as never)).toMatchObject({ outcome: "delivered", delivered: 1 });
+  expect(m.dest).not.toHaveBeenCalled();
+  expect(objectDeps.s3Put).toHaveBeenCalledWith(expect.objectContaining({ key: "v19-audit/o/2026/12/01/20261201T091000000Z_a.ndjson" }));
+  m.events.mockResolvedValueOnce([ev("b", "2026-12-01T09:20:00.000Z")]);
+  objectDeps.s3Put.mockRejectedValueOnce(Object.assign(new Error("x"), { $metadata: { httpStatusCode: 403 } }));
+  expect(await deliverAuditStream(s3, now, fetch, objectDeps as never)).toMatchObject({ outcome: "failed", error: "s3_put_http_403" });
+  expect(await deliverAuditStream({ ...s3, config: { bucket: "x" } }, now, fetch, objectDeps as never)).toMatchObject({ outcome: "failed", error: "config_invalid" });
+});

@@ -11,14 +11,14 @@ export default function AuditLogsPage() {
   <DocHeader kicker="Workflow reference · Evidence" title="Read the evidence, not just the status."
    summary="A saved decision, an attempted action and an observed external result answer different questions." />
   <Callout title="Version and coverage">What gets recorded depends on your installed version and the workflow. The audit log is not a certification, and some linked workflows are previews.</Callout>
-  <DocFigure src="/docs/cockpit/audit-security.webp" alt="The Audit & security page in the V19 cockpit in a browser" caption="Audit & security in the cockpit (browser), shown for a new synthetic workspace. Your workspace shows its own records and the controls your role allows." width={1600} height={1000} />
+  <DocFigure src="/docs/cockpit/audit-security.webp" alt="The Audit & security page in the V19 cockpit in a browser" caption="Audit & security in the cockpit (browser), shown for a new sample workspace. Your workspace shows its own records and the controls your role allows." width={1600} height={1000} />
   <DocSection id="desktop-settings" kicker="Desktop" title="View the audit log from desktop Settings">
    <p>In desktop versions with this shortcut, open <strong>Settings → View audit log</strong>. V19 opens the website’s Audit &amp; Security page for the workspace selected in the browser. A current workspace owner or administrator can review organization audit evidence. Check the browser workspace before reviewing records. Desktop and browser sign-in are separate.</p>
    <p>If the shortcut is unavailable in your installed version, sign in to the website and open the <Link href="/control/audit-security">Audit &amp; Security</Link> directly. If the browser fails to open from Settings, retry from the same button or use the website.</p>
   </DocSection>
   <DocSection id="record" kicker="01" title="Review the original record">
    <p>Open the saved request or task using the history and details controls available in that workflow. Keep its original identifier and version. Compare the displayed source, target, proposed change, actor, review decision and timestamps where those fields are available.</p>
-   <p>Saved metadata is bounded product evidence, not complete provider history. A familiar target name, screenshot or status label alone cannot establish which exact change occurred. <Link href="/docs/execution-plans">Understand execution plans</Link> before interpreting their records.</p>
+   <p>Saved metadata is a limited record kept by V19, not the provider's complete history. A familiar target name, screenshot or status label alone cannot establish which exact change occurred. <Link href="/docs/execution-plans">Understand execution plans</Link> before interpreting their records.</p>
   </DocSection>
   <DocSection id="effects" kicker="02" title="Separate decisions from effects">
    <dl className="space-y-4">
@@ -31,7 +31,7 @@ export default function AuditLogsPage() {
   <DocSection id="uncertain" kicker="03" title="Handle an uncertain result">
    <Callout variant="warning" title="Preserve the original attempt">A timeout does not prove that nothing happened. Do not resend an uncertain or consumed action, edit its history or treat an expired review as current permission.</Callout>
    <p>Use supported read-only history or recovery controls first. Keep the difference between refusal before a write, known failure, confirmed result and unknown outcome. Do not infer absence from a blank field or missing response.</p>
-   <p>Recovery is workflow-specific. A readback may establish an external fact without restoring execution authority. Further consequential actions still need the supported current checks and genuine approvals.</p>
+   <p>Recovery is workflow-specific. Reading the result back from the provider can confirm what happened there, but it does not give you permission to act again. Any further action still needs the current checks and a real approval.</p>
    <p><Link href="/docs/troubleshooting">Troubleshoot an uncertain operation</Link> for the next safe inspection step.</p>
   </DocSection>
   <DocSection id="share" kicker="04" title="Share evidence safely">

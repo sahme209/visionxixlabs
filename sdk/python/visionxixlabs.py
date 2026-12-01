@@ -45,7 +45,7 @@ import json
 import time
 import urllib.error
 import urllib.request
-from urllib.parse import quote
+from urllib.parse import quote, urlencode
 from typing import Any, Dict, List, Optional
 
 
@@ -104,7 +104,7 @@ class VisionXIXLabs:
 
     def get_policy_request(self, request_id: str) -> Dict[str, Any]:
         """GET /api/v1/policy/requests/{id} — pending, applied, rejected or stale. Scope: policy:propose."""
-        from urllib.parse import quote
+        from urllib.parse import quote, urlencode
         return self._get(f"/api/v1/policy/requests/{quote(request_id, safe='')}")
 
     def workspace_config(self) -> Dict[str, Any]:
@@ -218,6 +218,17 @@ class VisionXIXLabs:
         """GET /api/v1/environments/{slug}/slo — error budget per service and whether production deploys are blocked."""
         return self._get(f"/api/v1/environments/{quote(environment, safe='')}/slo")
 
+    def list_error_budgets(self) -> Dict[str, Any]:
+        """GET /api/v1/slo — error budget health for every environment with an SLO, worst first. Scope: slo:report."""
+        return self._get("/api/v1/slo")
+
+    def reset_error_budget(self, environment: str, service: str, reason: str) -> Dict[str, Any]:
+        """POST /api/v1/environments/{slug}/slo/reset — fresh budget for a service ("*" for all) after its cause is fixed.
+
+        Needs a reason (10 to 500 characters); once a day per service; audited. Scope: slo:manage with an owner or admin key.
+        """
+        return self._post(f"/api/v1/environments/{quote(environment, safe='')}/slo/reset", {"service": service, "reason": reason})
+
     def get_deployment(self, deployment_id: str) -> Dict[str, Any]:
         """GET /api/v1/deployments/{id} — current status; terminal when status is "completed". Scope: deploy:request."""
         return self._get(f"/api/v1/deployments/{quote(deployment_id, safe='')}")
@@ -231,6 +242,34 @@ class VisionXIXLabs:
         """GET /api/v1/deployments/{id}/outputs — its outputs and those of the deployment it promotes from
         (``promotedFrom``). Scope: deploy:outputs."""
         return self._get(f"/api/v1/deployments/{quote(deployment_id, safe='')}/outputs")
+
+    def annotate_deployment(
+        self, deployment_id: str, add_tags: Optional[List[str]] = None, remove_tags: Optional[List[str]] = None,
+        note: Optional[str] = None, note_kind: str = "note", note_url: Optional[str] = None,
+    ) -> Dict[str, Any]:
+        """POST /api/v1/deployments/{id}/annotations — add or remove tags and append a note (``note_kind`` is
+        note, incident, verification or rollback_reason). Notes are append-only. Scope: deploy:annotate."""
+        body: Dict[str, Any] = {}
+        if add_tags:
+            body["addTags"] = add_tags
+        if remove_tags:
+            body["removeTags"] = remove_tags
+        if note is not None:
+            body["note"] = {"text": note, "kind": note_kind, **({"url": note_url} if note_url else {})}
+        return self._execute("POST", f"/api/v1/deployments/{quote(deployment_id, safe='')}/annotations", body)
+
+    def get_deployment_annotations(self, deployment_id: str) -> Dict[str, Any]:
+        """GET /api/v1/deployments/{id}/annotations — tags and notes. Scope: deploy:annotate."""
+        return self._get(f"/api/v1/deployments/{quote(deployment_id, safe='')}/annotations")
+
+    def find_deployments_by_tag(self, tag: str, environment: Optional[str] = None, limit: Optional[int] = None) -> Dict[str, Any]:
+        """GET /api/v1/deployments?tag= — newest deployments carrying a tag (at most 100). Scope: deploy:annotate."""
+        q: Dict[str, Any] = {"tag": tag}
+        if environment:
+            q["environment"] = environment
+        if limit is not None:
+            q["limit"] = limit
+        return self._get(f"/api/v1/deployments?{urlencode(q)}")
 
     def submit_change(
         self, environment: str, kind: str, target: str, summary: str, content_hash: str,
@@ -272,9 +311,10 @@ class VisionXIXLabs:
 
     def set_audit_stream(self, name: str, kind: str, **options: Any) -> Dict[str, Any]:
         """PUT /api/v1/audit/streams — create or update a stream: ``kind`` is splunk_hec (url, token), datadog
-        (site, token) or http (url, optional bearer token). Options: url, site, token, enabled, backfillDays.
+        (site, token), http (url, optional bearer token), or s3 / azure_blob / gcs (config only; the cloud
+        trusts V19's issuer for the returned subject). Options: url, site, token, config, enabled, backfillDays.
         Scope: audit:streams on a key owned by an owner or admin. Audited."""
-        allowed = {"url", "site", "token", "enabled", "backfillDays"}
+        allowed = {"url", "site", "token", "config", "enabled", "backfillDays"}
         unknown = set(options) - allowed
         if unknown:
             raise ValueError(f"unknown fields: {', '.join(sorted(unknown))}")
@@ -301,6 +341,25 @@ class VisionXIXLabs:
     def archive_certificate(self, name: str) -> Dict[str, Any]:
         """DELETE /api/v1/certificates?name= — archive a certificate. Scope: cert:manage. Audited."""
         return self._execute("DELETE", f"/api/v1/certificates?name={quote(name, safe='')}", None)
+
+    def list_badges(self) -> Dict[str, Any]:
+        """GET /api/v1/badges — active deployment status badges with their URLs. Scope: badge:manage."""
+        return self._get("/api/v1/badges")
+
+    def set_badge(self, repository: str, environment: str, label: Optional[str] = None, rotate: bool = False) -> Dict[str, Any]:
+        """PUT /api/v1/badges — publish a public status badge for a repository and environment (or relabel it;
+        ``rotate=True`` issues a new URL). Returns ``url`` and ``markdown``. Scope: badge:manage (owner or
+        admin key). Audited."""
+        body: Dict[str, Any] = {"repository": repository, "environment": environment}
+        if label is not None:
+            body["label"] = label
+        if rotate:
+            body["rotate"] = True
+        return self._execute("PUT", "/api/v1/badges", body)
+
+    def revoke_badge(self, repository: str, environment: str) -> Dict[str, Any]:
+        """DELETE /api/v1/badges — revoke a badge; its URL stops working. Scope: badge:manage. Audited."""
+        return self._execute("DELETE", f"/api/v1/badges?{urlencode({'repository': repository, 'environment': environment})}", None)
 
     def remove_config_contract(self, target: str) -> Dict[str, Any]:
         """DELETE /api/v1/config-contracts?target= — remove a contract. Scope: change:contracts. Audited."""
@@ -336,7 +395,9 @@ class VisionXIXLabs:
         (V19 then decides pass or fail against the check's limit and returns
         recordedStatus, statusReason and monthlyCostDeltaCents), and findings
         ({"critical": n, "high": n, "medium": n, "low": n}) for security scan checks
-        (V19 fails a result over the check's critical or high limit). Idempotent on idempotencyKey.
+        (V19 fails a result over the check's critical or high limit), and coverage
+        ({"linePercent": 84.2, "branchPercent": 71.0}) for code coverage checks (V19 fails a
+        result under the check's minimum or past its allowed drop). Idempotent on idempotencyKey.
         """
         return self._post("/api/v1/checks/results", result)
 

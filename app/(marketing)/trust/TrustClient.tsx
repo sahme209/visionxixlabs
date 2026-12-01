@@ -38,8 +38,8 @@ const CONTRACTS: ReadonlyArray<{ title: string; body: string; symbol: string }> 
   },
   {
     symbol: "◇",
-    title: "Bounded planning kernel",
-    body: "The orchestration kernel splits oversized resource groups and rejects steps outside configured limits. Enforcement against a released live cloud mutation path is not yet verified.",
+    title: "Size limits on every plan",
+    body: "The planner splits oversized groups of resources and rejects steps outside your configured limits. These limits have not yet been verified against live cloud changes in a released version.",
   },
 ];
 
@@ -64,9 +64,9 @@ const SUBPROCESSORS: ReadonlyArray<{ name: string; purpose: string; data: string
 ];
 
 const COMPLIANCE: ReadonlyArray<{ tag: string; status: "implemented" | "unverified" | "not_certified"; detail: string }> = [
-  { tag: "Approval traceability", status: "implemented", detail: "Actor, decision, and outcome models exist in supported workflows; end-to-end export coverage varies." },
-  { tag: "Secret redaction", status: "implemented", detail: "Application utilities redact supported secret patterns before selected storage and notification paths." },
-  { tag: "Tenant isolation", status: "unverified", detail: "Organization identifiers and access checks exist; every service and restore path still needs deployment-specific verification." },
+  { tag: "Approval traceability", status: "implemented", detail: "Each approval records who asked, who decided and what happened. The audit log and workspace export include these records." },
+  { tag: "Secret redaction", status: "implemented", detail: "Common secret formats (cloud keys, tokens, private keys) are masked before they are stored or sent in notifications." },
+  { tag: "Tenant isolation", status: "unverified", detail: "Every request is checked against your workspace, and records are stored per workspace. This has not yet been tested by an independent party." },
   { tag: "Export, retention + deletion", status: "unverified", detail: "Owners can download all workspace data as JSON from Audit & Security. Audit records are kept for the life of the workspace. Deleting a workspace is done on request through support; customer-configurable retention is not offered yet." },
   { tag: "SOC 2 / ISO 27001", status: "not_certified", detail: "No independent certification or active audit is claimed." },
   { tag: "Customer compliance", status: "not_certified", detail: "Product controls can support a customer program; they do not make a customer compliant automatically." },
@@ -238,7 +238,7 @@ export function TrustClient() {
                 <div className="flex items-center gap-2">
                   <span className="text-[13px] font-semibold">{c.tag}</span>
                   <span className="ml-auto text-[10px] font-mono uppercase tracking-wider opacity-80">
-                    {c.status.replace("_", " ")}
+                    {{ implemented: "In place", unverified: "Partly in place", not_certified: "Not certified" }[c.status]}
                   </span>
                 </div>
                 <p className="mt-1 text-[12.5px] opacity-90 leading-snug">{c.detail}</p>

@@ -107,7 +107,8 @@ it('removes an invitation when the fresh membership read refuses access and can 
  invite.focus();
  fireEvent.click(invite);
  const status = await screen.findByText(/invitation page could not be verified/);
- expect(document.activeElement).toBe(status);
+ // Focus moves in an effect after the alert renders; wait for it instead of reading it in the same tick.
+ await waitFor(() => expect(document.activeElement).toBe(status));
  expect(screen.queryByRole('button', {name: 'Invite member'})).toBeNull();
  expect(m.open).not.toHaveBeenCalled();
  fireEvent.click(screen.getByRole('button', {name: 'Refresh members'}));

@@ -219,6 +219,9 @@ Most large outages of recent years came from changes that never went through a c
 | Detect production changes that bypassed every gate, from AWS CloudTrail, Azure Activity Log, GCP audit logs and Kubernetes audit logs (`change.bypass_detected`) | Yes | No | No | No |
 | Track TLS certificate expiry (uploaded chains or endpoints checked daily) and refuse deploys onto an environment whose certificate expires within a week (`cert-gate:on`) | Yes | No | Library and expiry notifications, no deploy gate | No |
 | Pass values a deploy produced (endpoints, build numbers, Terraform outputs) to the next stage, refusing credential-shaped values | Yes | Yes (output variables, within a pipeline) | Yes (output variables, within a process) | Job outputs within one workflow run |
+| Refuse a deploy from a repository whose settings let code ship unreviewed: no required review, force pushes, every Actions action allowed, push protection off (`repo-hardening:on`) | Yes | No | No | Settings exist, nothing checks them at deploy |
+| Tag deployments and add notes that can't be edited later (incident, verification, rollback reason), find every deployment of a release by tag | Yes | Yes (execution tags, annotations) | Partial (release notes per release) | No |
+| Public status badge per repository and environment (version and result only), revocable, audited | Yes | No | Yes (release badges) | Workflow run badges only, not what is deployed |
 
 Full feature-by-feature matrices against current public documentation, each row checked against V19's code, are in `docs/product/parity/`. The remaining gaps there are the build queue for the next rounds.
 
@@ -278,3 +281,43 @@ Octopus has a certificate library and expiry notifications, but it stores privat
 A deploy workflow now reports what it produced to its V19 deployment (`POST /api/v1/deployments/{id}/outputs`, scope `deploy:outputs`): a database endpoint, a build number, a canary URL, `terraform output -json` values. The deployment that promotes from it reads them as `promotedFrom` (`GET .../outputs`), and `deployment.succeeded` carries the final outputs, so staging and production use exactly what dev produced instead of values copied by hand, a common source of wrong-environment outages. Harness and Octopus pass output variables between steps inside one pipeline or process; GitHub passes job outputs inside one workflow run. V19 passes them across separately governed, separately approved stages, and refuses values that look like credentials (private keys, cloud and GitHub tokens, JWTs, URLs with passwords) so outputs never become an unprotected secret store. Each report is audited with the names only.
 
 Parity: O-058 and O-244 move to HAS, and O-138 (Terraform outputs) to PARTIAL. Octopus now counts 109 HAS and 60 MISSING.
+
+## Round 32: a deploy checks the repository it came from (1 December 2026)
+
+Every gate before it trusts that what reached the branch was reviewed. `repo-hardening:on` checks that assumption at the moment of release. Through the GitHub App's existing read access, V19 reads the deployed branch's classic protection and active rulesets, the repository's Actions permissions and secret-scanning push protection. It refuses the deploy (`repository_not_hardened`) when the branch doesn't require an approving review (or requires zero), allows force pushes, when Actions will run any third-party action, or when push protection is off. Each finding comes with its fix. Admins bypassing protection, non-strict status checks, deletable branches, unrestricted pushers and unpinned actions are returned as warnings. One person pushing unreviewed code to production, a rewritten history, a hijacked third-party action and a pushed credential are each a path to the million-dollar incidents in million-dollar-problems.md. GitHub has every one of these settings but nothing that checks them before a production release, and Harness and Octopus don't read them at all.
+
+Parity: G-117 (allowed actions), G-178 (who can push), G-213 (push protection) and G-174 (strict status checks) move to HAS. The GitHub count table was recounted from the rows: 83 HAS and 9 MISSING.
+
+## Round 33: tags and notes on every deployment (1 December 2026)
+
+Harness lets a pipeline tag an execution and annotate it. V19 now does both on governed deployments (`POST /api/v1/deployments/{id}/annotations`, scope `deploy:annotate`). A pipeline or person tags a deployment (`release:2.4`, `hotfix`, `customer:acme`) and adds notes: an incident, a verification, the reason for a rollback, each with an optional https link. `GET /api/v1/deployments?tag=release:2.4` finds every deployment of a release across environments, and `deployment.succeeded` / `deployment.failed` carry the tags so subscribers can route by release. Unlike Harness annotations, V19 notes are append-only: nobody can edit or delete one, so the record of what happened after a production change can't be rewritten before an auditor reads it. Note text that looks like a credential is refused, and the audit record keeps the tags and the note's kind but not its text.
+
+Parity: H-106 (execution tags) and H-107 (annotations) move to HAS. Harness now counts 64 HAS and 39 MISSING.
+
+## Round 34: a badge that shows what is deployed (1 December 2026)
+
+Octopus projects can show a badge of the release in each environment. V19 now publishes the same kind of badge for any repository and environment (`PUT /api/v1/badges`, scope `badge:manage`, owner or admin key). The returned markdown goes into a README or wiki. The image at `/api/badges/{token}.svg` shows the version of the latest governed deployment (its tag, else the short commit) and whether it succeeded, failed, is deploying or was cancelled, refreshing within a minute. GitHub's own badges show whether a workflow run passed, not what is running in production. The badge is designed to be safe to put in a public repository: it is opt-in per repository and environment, addressed by an unguessable token, shows nothing about the workspace or who deployed, can be rotated to a new URL or revoked, and unknown and revoked tokens return the same grey image so a URL can't be used to probe for workspaces. Every publish, relabel, rotation and revocation is audited.
+
+Parity: O-006 (release badges) moves to HAS. Octopus now counts 110 HAS and 59 MISSING.
+
+## Round 35: a coverage gate CI can't talk its way past (1 December 2026)
+
+GitHub rulesets can restrict merges below a code coverage threshold (in preview). V19 now has a `code_coverage` deployment check: an owner or admin sets the minimum line coverage and, optionally, the most it may fall against the last passing release (the check library has a ready entry: at least 80%, at most 2 points lower). The test job sends `coverage { linePercent, branchPercent? }` to `POST /api/v1/checks/results`, and V19 applies both rules itself, so a pipeline that reports `passed` at 79%, or after coverage fell from 86% to 83%, is recorded `failed` (`below_minimum` or `coverage_dropped`) and a blocking check holds the deploy. The baseline is the latest passing result for a different release, so rerunning the same commit can't move it. A passing report with no number is recorded `failed` (`coverage_missing`), and CI's own `failed` or `error` always stands. Unlike GitHub's rule, the gate sits at the deployment, so it also covers releases that never went through a pull request.
+
+Parity: G-148 (restrict code coverage) moves to HAS. The GitHub count table was recounted from the rows: 84 HAS and 8 MISSING.
+
+## Round 36: every error budget on one screen, and an honest way to reset one (1 December 2026)
+
+Harness SRM shows SLO health dashboards and lets a team reset an error budget. V19 already gated production deploys on exhausted budgets; now the Insights page lists every environment with an SLO, worst first: its verdict, whether production deploys are held, and for each service the availability, the share of the budget left, the burn over the window and in the last hour, and the last reset. `GET /api/v1/slo` returns the same for any dashboard. An environment whose samples can't be read shows as "unavailable", never as healthy.
+
+After the cause of a burn is fixed, an owner or admin key with the new `slo:manage` scope can reset a service's budget (or every service's) with `POST /api/v1/environments/{slug}/slo/reset` and a written reason. From then on, hours that started before the reset no longer count, so the exhausted budget stops holding production deploys. Unlike a plain reset button, the reason is required (10 to 500 characters, credentials refused), kept, audited and sent as the `slo.budget_reset` webhook, and a service can be reset at most once a day, so a reset can't be used to keep a failing service shipping. If the reset history can't be read, the budget is computed without resets: a storage fault can keep a gate closed, never open one.
+
+Parity: H-190 (SLO dashboard), H-191 (reset error budget) and H-194 (SLO health dashboards) move to HAS. Harness now counts 67 HAS and 37 MISSING.
+
+## Round 37: the audit trail in your own bucket, with no cloud key stored (1 December 2026)
+
+GitHub Enterprise streams its audit log to Amazon S3, Azure Blob Storage and Google Cloud Storage. V19 already streamed to Splunk, Datadog and any HTTPS endpoint; audit streams now also take `s3`, `azure_blob` and `gcs`. V19 keeps no access key for them. For each batch it signs a ten-minute token from its own OIDC issuer, and the customer's cloud trusts that issuer for one subject, `org:<workspace>:audit-stream:<name>`, returned when the stream is listed. AWS exchanges it with AssumeRoleWithWebIdentity, Azure with a federated credential on an app registration, and Google with workload identity federation (optionally impersonating a service account).
+
+Each batch becomes one NDJSON object under `v19-audit/<workspace>/YYYY/MM/DD/`, named after its first event, so a batch retried after a timeout rewrites the same object rather than adding a duplicate. With object lock or a retention policy on the bucket, the archive is write-once and sits outside V19. The stream's cursor, backoff, health and audited failing/recovered events work as for the other sinks. Bucket names, regions, role ARNs and provider names are validated before anything is stored, and the request only ever goes to the cloud's own storage host.
+
+Parity: G-245 (S3), G-246 (Azure Blob) and G-248 (Google Cloud Storage) move to HAS. GitHub now counts 87 HAS and 5 MISSING. Azure Event Hubs is not offered; the HTTPS sink covers custom collectors.

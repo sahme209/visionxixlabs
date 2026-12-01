@@ -75,6 +75,11 @@ export const CHECK_LIBRARY: readonly LibraryEntry[] = [
     source: gh("ludeeus/action-shellcheck", "2.0.0"),
   },
   {
+    id: "code-coverage", category: "Code quality", summary: "Blocks a release when line coverage is under 80% or falls more than 2 points against the last passing release. Your test job reports the number; V19 applies the limits.",
+    check: { key: "code-coverage", name: "Code coverage", kind: "code_coverage", stage: "validate", mode: "blocking", spec: { tool: "Your test runner's coverage report", minLinePercent: 80, maxDropPercent: 2 } },
+    edit: ["tool", "minLinePercent"],
+  },
+  {
     id: "hadolint-dockerfile", category: "Containers", summary: "Lints the Dockerfile with Hadolint and fails on errors.",
     check: { key: "hadolint", name: "Dockerfile lint", kind: "marketplace_action", stage: "validate", mode: "advisory", spec: { action: "hadolint/hadolint-action", commit: "06be81baf89a55ffd0e24b8f04a4185738dd3387", inputs: ["dockerfile=Dockerfile", "failure-threshold=error"] } },
     source: gh("hadolint/hadolint-action", "v3.5.0"), edit: ["inputs"],

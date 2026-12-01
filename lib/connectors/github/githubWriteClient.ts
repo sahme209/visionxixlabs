@@ -15,6 +15,7 @@
 import "server-only";
 
 import { readBoundedGithubBody, withGithubAbort, type GithubReadBudget } from "./boundedGithubRead";
+import type { RepoHardeningFacts } from "@/lib/releaseops/repoHardeningGate";
 
 const GITHUB_API = "https://api.github.com";
 
@@ -876,6 +877,36 @@ export async function getOpenSecretScanningAlerts(input: { owner: string; repo: 
   if (!Array.isArray(r.data)) return { ok: false, error: "github_secret_scanning_response_invalid" };
   const alertNumbers = r.data.map((a) => a?.number).filter((n): n is number => typeof n === "number");
   return { ok: true, data: { open: r.data.length, alertNumbers } };
+}
+
+/**
+ * The repository settings the repo-hardening:on gate checks, for `branch` (or the default branch): classic
+ * branch protection (null when unprotected), active ruleset rules, Actions permissions (null when
+ * unreadable) and secret-scanning push protection (null when not visible). Needs administration: read.
+ */
+export async function getRepositoryHardeningFacts(input: { owner: string; repo: string; branch: string | null; installationToken: string }): Promise<GithubWriteResult<RepoHardeningFacts>> {
+  const base = `/repos/${encodeURIComponent(input.owner)}/${encodeURIComponent(input.repo)}`;
+  const repo = await gh<{ default_branch?: unknown; security_and_analysis?: { secret_scanning_push_protection?: { status?: unknown } } }>(base, input.installationToken);
+  if (!repo.ok) return repo;
+  const branch = input.branch ?? (typeof repo.data.default_branch === "string" ? repo.data.default_branch : null);
+  if (!branch) return { ok: false, error: "github_repository_response_invalid" };
+  const b = encodeURIComponent(branch);
+  const [protection, rules, actions] = await Promise.all([
+    gh<Record<string, unknown>>(`${base}/branches/${b}/protection`, input.installationToken),
+    gh<Array<{ type?: unknown; parameters?: unknown }>>(`${base}/rules/branches/${b}?per_page=100`, input.installationToken),
+    gh<{ enabled?: unknown; allowed_actions?: unknown; sha_pinning_required?: unknown }>(`${base}/actions/permissions`, input.installationToken),
+  ]);
+  // 404 is GitHub's answer for an unprotected branch; anything else is a failed read.
+  if (!protection.ok && !protection.error.startsWith("github_404")) return protection;
+  if (!rules.ok) return rules;
+  const status = repo.data.security_and_analysis?.secret_scanning_push_protection?.status;
+  return { ok: true, data: {
+    branch,
+    classic: protection.ok ? protection.data : null,
+    rules: Array.isArray(rules.data) ? rules.data : [],
+    actions: actions.ok ? actions.data : null,
+    pushProtection: status === "enabled" || status === "disabled" ? status : null,
+  } };
 }
 
 /** GitHub's own verification of a commit's signature (GPG, SSH or S/MIME). */

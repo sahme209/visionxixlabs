@@ -33,7 +33,7 @@ export function ConnectedActionsPanel({provider,onClose,canManage=false,sourceTa
     {!targets.canUpdate&&<p className="text-xs text-zinc-400">This connection cannot update or close issues. Existing create access does not imply those permissions.</p>}
    </>}
    {(provider==='teams'||kind!=='close')&&<label className="block text-xs">{provider==='teams'?'Message':'Description'}<textarea className="input mt-1 min-h-24 w-full" value={content} maxLength={provider==='teams'?4000:16000} disabled={busy||!canDraft} onChange={e=>setContent(e.target.value)}/></label>}
-   {targets.hasMore&&<p className="text-xs text-zinc-400">Only a bounded set of targets is shown. Additional targets have not been loaded.</p>}
+   {targets.hasMore&&<p className="text-xs text-zinc-400">Only some targets are shown. Additional targets have not been loaded.</p>}
    <button type="button" className="btn-secondary" disabled={busy||!canDraft||(provider==='teams'?!targets.canMessage||!target||!content.trim():kind==='close'?!targets.canUpdate||!target||!state:!targets.canCreate&&kind==='create'||!title.trim()||kind==='update'&&(!targets.canUpdate||!target))} onClick={request}>Save exact action for review</button>
   </div>}
   {data?.actions.filter(a=>!sourceTask||a.intent.sourceTask?.taskId===sourceTask.taskId).map(a=><article key={a.id} className="space-y-3 rounded-lg border border-white/10 p-4">

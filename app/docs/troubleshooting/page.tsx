@@ -43,7 +43,7 @@ export default function TroubleshootingPage() {
       </DocSection>
 
       <DocSection id="original-operation" title="The original operation is uncertain or consumed" kicker="04">
-        <p>Read the original saved operation and available outcome evidence using the controls supported by your installed version. Saved metadata is bounded evidence, not complete provider history. A consumed operation cannot be repeated through a replacement request, and waiting for a lease does not restore permission.</p>
+        <p>Read the original saved operation and available outcome evidence using the controls supported by your installed version. Saved metadata is a limited record, not the provider's complete history. A consumed operation cannot be repeated through a replacement request, and waiting for a lease does not restore permission.</p>
         <p>Any provider reconciliation must be read-only and authorized; no automatic reconciliation service is implied. If the result remains uncertain, seek help with a sanitized summary.</p>
         <p><Link href="/docs/approval-workflow#execution">Execution and recovery</Link> · <Link href="/docs/audit-logs">Audit evidence guide</Link></p>
       </DocSection>

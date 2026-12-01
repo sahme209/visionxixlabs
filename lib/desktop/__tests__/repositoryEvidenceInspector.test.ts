@@ -53,5 +53,5 @@ it("exposes bounded initial repository grounding files and partial-read status",
   expect(screen.queryByText("src/file-2.ts")).toBeNull();
   expect(screen.queryByText(/PRIVATE_SENTINEL|HIDDEN_TAIL/)).toBeNull();
   expect(screen.getByText(/Some repository reads failed/)).toBeTruthy();
-  expect(screen.getByText(/subset of the repository/)).toBeTruthy();
+  expect(screen.getByText(/only part of the repository/)).toBeTruthy();
 });

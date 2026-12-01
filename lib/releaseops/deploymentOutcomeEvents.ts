@@ -3,12 +3,14 @@ import "server-only";
 import { prisma } from "@/lib/db";
 import { dispatchWebhookEvent } from "@/lib/webhooks/dispatchWebhookEvent";
 import { readOutputs } from "./deploymentOutputs";
+import { readTags } from "./deploymentAnnotations";
 
 /**
  * Tell subscribers a deployment finished. A success names the environments whose branch policy
  * promotes from this one (`nextEnvironments`), so a pipeline can promote the same commit with
  * POST /api/v1/deployments and `promotedFromExecutionId`, through every gate of the next stage.
- * A success also carries the values the workflow reported (`outputs`), for the next stage.
+ * A success also carries the values the workflow reported (`outputs`), for the next stage. Both carry
+ * the deployment's `tags`, so subscribers can route by release or hotfix.
  * V19 never promotes on its own: each promotion is a governed deploy someone (or their key) asks for.
  * Best-effort; the recorded outcome is the source of truth.
  */
@@ -16,11 +18,13 @@ export async function announceDeploymentOutcome(execution: { id: string; organiz
   const succeeded = conclusion === "success";
   let nextEnvironments: Array<{ id: string; slug: string }> = [];
   let outputs: Record<string, string> = {};
+  let tags: string[] = [];
+  try {
+    const row = await prisma.deploymentExecution.findFirst({ where: { id: execution.id, organizationId: execution.organizationId }, select: { outputs: true, tags: true } });
+    outputs = readOutputs(row?.outputs);
+    tags = readTags(row?.tags);
+  } catch { /* announce without outputs or tags */ }
   if (succeeded) {
-    try {
-      const row = await prisma.deploymentExecution.findFirst({ where: { id: execution.id, organizationId: execution.organizationId }, select: { outputs: true } });
-      outputs = readOutputs(row?.outputs);
-    } catch { /* announce without outputs */ }
     try {
       const policies = await prisma.branchEnvironmentPolicy.findMany({ where: { organizationId: execution.organizationId, requirePromotionFromEnvironmentId: execution.environmentId }, select: { environmentId: true }, take: 20 });
       const ids = [...new Set(policies.map((p) => p.environmentId))];
@@ -33,7 +37,7 @@ export async function announceDeploymentOutcome(execution: { id: string; organiz
       eventKind: succeeded ? "deployment.succeeded" : "deployment.failed",
       data: {
         deploymentExecutionId: execution.id, environmentId: execution.environmentId, repositoryFullName: execution.repositoryFullName,
-        commitSha: execution.sourceCommitSha, ref: execution.sourceRef, conclusion, workflowUrl: execution.workflowUrl ?? null,
+        commitSha: execution.sourceCommitSha, ref: execution.sourceRef, conclusion, workflowUrl: execution.workflowUrl ?? null, tags,
         ...(succeeded ? { nextEnvironments, outputs } : {}),
       },
       fireImmediately: true,

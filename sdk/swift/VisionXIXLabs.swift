@@ -164,6 +164,17 @@ public struct VisionXIXLabs {
         try await get("/api/v1/environments/\(environment.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? environment)/slo")
     }
 
+    /// GET /api/v1/slo — error budget health for every environment with an SLO, worst first. Scope: `slo:report`.
+    public func listErrorBudgets() async throws -> SloHealthResponse {
+        try await get("/api/v1/slo")
+    }
+
+    /// POST /api/v1/environments/{slug}/slo/reset — a fresh budget for a service ("*" for all) after its cause is fixed.
+    /// The reason is 10 to 500 characters; once a day per service; audited. Scope: `slo:manage` with an owner or admin key.
+    public func resetErrorBudget(environment: String, service: String, reason: String) async throws -> ErrorBudgetResetResponse {
+        try await post("/api/v1/environments/\(environment.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? environment)/slo/reset", body: ["service": service, "reason": reason])
+    }
+
     /// GET /api/v1/deployments/{id} — current status; terminal when `status` is "completed". Scope: `deploy:request`.
     public func getDeployment(id: String) async throws -> DeploymentStatusResponse {
         return try await get("/api/v1/deployments/\(id)")
@@ -177,6 +188,32 @@ public struct VisionXIXLabs {
     /// GET /api/v1/deployments/{id}/outputs — its outputs and those of the deployment it promotes from (`promotedFrom`). Scope: `deploy:outputs`.
     public func getDeploymentOutputs(id: String) async throws -> DeploymentOutputsResponse {
         return try await get("/api/v1/deployments/\(id)/outputs")
+    }
+
+    /// POST /api/v1/deployments/{id}/annotations — add or remove tags and append a note (`noteKind`: note, incident, verification, rollback_reason). Notes are append-only. Scope: `deploy:annotate`.
+    public func annotateDeployment(id: String, addTags: [String] = [], removeTags: [String] = [], note: String? = nil, noteKind: String = "note", noteURL: String? = nil) async throws -> DeploymentAnnotationsResponse {
+        var body: [String: Any] = [:]
+        if !addTags.isEmpty { body["addTags"] = addTags }
+        if !removeTags.isEmpty { body["removeTags"] = removeTags }
+        if let note {
+            var n: [String: Any] = ["text": note, "kind": noteKind]
+            if let noteURL { n["url"] = noteURL }
+            body["note"] = n
+        }
+        return try await post("/api/v1/deployments/\(id)/annotations", body: body)
+    }
+
+    /// GET /api/v1/deployments/{id}/annotations — tags and notes. Scope: `deploy:annotate`.
+    public func getDeploymentAnnotations(id: String) async throws -> DeploymentAnnotationsResponse {
+        return try await get("/api/v1/deployments/\(id)/annotations")
+    }
+
+    /// GET /api/v1/deployments?tag= — the newest deployments carrying a tag (at most 100). Scope: `deploy:annotate`.
+    public func findDeploymentsByTag(_ tag: String, environment: String? = nil, limit: Int? = nil) async throws -> TaggedDeploymentsResponse {
+        var query = ["tag": tag]
+        if let environment { query["environment"] = environment }
+        if let limit { query["limit"] = String(limit) }
+        return try await get("/api/v1/deployments", query: query)
     }
 
     /// POST /api/v1/changes — submit a non-code change (config, flag, policy, database, IAM, network,
@@ -230,12 +267,13 @@ public struct VisionXIXLabs {
         try await get("/api/v1/audit/streams")
     }
 
-    /// PUT /api/v1/audit/streams — create or update a stream: `kind` splunk_hec (url, token), datadog (site, token) or http (url, optional bearer token). Scope: `audit:streams` (owner or admin key). Audited.
-    public func setAuditStream(name: String, kind: String, url: String? = nil, site: String? = nil, token: String? = nil, enabled: Bool? = nil, backfillDays: Int? = nil) async throws -> AuditStreamResponse {
+    /// PUT /api/v1/audit/streams — create or update a stream: `kind` splunk_hec (url, token), datadog (site, token), http (url, optional bearer token), or s3 / azure_blob / gcs (`config` only; the cloud trusts the returned issuer and subject). Scope: `audit:streams` (owner or admin key). Audited.
+    public func setAuditStream(name: String, kind: String, url: String? = nil, site: String? = nil, token: String? = nil, config: [String: String]? = nil, enabled: Bool? = nil, backfillDays: Int? = nil) async throws -> AuditStreamResponse {
         var body: [String: Any] = ["name": name, "kind": kind]
         if let url { body["url"] = url }
         if let site { body["site"] = site }
         if let token { body["token"] = token }
+        if let config { body["config"] = config }
         if let enabled { body["enabled"] = enabled }
         if let backfillDays { body["backfillDays"] = backfillDays }
         return try await post("/api/v1/audit/streams", body: body, method: "PUT")
@@ -282,6 +320,31 @@ public struct VisionXIXLabs {
         return try await execute(req)
     }
 
+    /// GET /api/v1/badges — active deployment status badges with their URLs. Scope: `badge:manage`.
+    public func listBadges() async throws -> BadgesResponse {
+        return try await get("/api/v1/badges")
+    }
+
+    /// PUT /api/v1/badges — publish a public status badge for a repository and environment (or relabel it; `rotate` issues a new URL). Scope: `badge:manage` (owner or admin key). Audited.
+    public func setBadge(repository: String, environment: String, label: String? = nil, rotate: Bool = false) async throws -> BadgeResponse {
+        var body: [String: Any] = ["repository": repository, "environment": environment]
+        if let label { body["label"] = label }
+        if rotate { body["rotate"] = true }
+        return try await post("/api/v1/badges", body: body, method: "PUT")
+    }
+
+    /// DELETE /api/v1/badges?repository=&environment= — revoke a badge; its URL stops working. Scope: `badge:manage`. Audited.
+    public func revokeBadge(repository: String, environment: String) async throws -> BadgeRevokedResponse {
+        var components = URLComponents(url: baseUrl.appendingPathComponent("/api/v1/badges"), resolvingAgainstBaseURL: false)
+        components?.queryItems = [URLQueryItem(name: "repository", value: repository), URLQueryItem(name: "environment", value: environment)]
+        guard let url = components?.url else { throw URLError(.badURL) }
+        var req = URLRequest(url: url)
+        req.httpMethod = "DELETE"
+        req.setValue("Bearer \(apiKey)", forHTTPHeaderField: "Authorization")
+        req.setValue("VisionXIXLabs-Swift/1.0", forHTTPHeaderField: "User-Agent")
+        return try await execute(req)
+    }
+
     /// POST /api/v1/changes/{id}/outcome — "applied", "failed" or "rolled_back". Required scope: `change:submit`.
     /// `signals` keys: p95LatencyNowMs, p95LatencyBeforeMs, errorRateNow, errorRateBefore, saturationNow,
     /// saturationBefore, minutesSinceDeploy, anomalyDetected. A regression halts the change.
@@ -315,12 +378,13 @@ public struct VisionXIXLabs {
 
     /// POST /api/v1/checks/results — report one deployment check run from CI as evidence.
     /// Required scope: `checks:report`. Idempotent on `idempotencyKey`.
-    public func reportCheckResult(checkKey: String, checkVersion: Int, stage: String, status: String, idempotencyKey: String, durationMs: Int? = nil, runUrl: String? = nil, monthlyCostUsd: Double? = nil, findings: (critical: Int, high: Int)? = nil) async throws -> CheckResultResponse {
+    public func reportCheckResult(checkKey: String, checkVersion: Int, stage: String, status: String, idempotencyKey: String, durationMs: Int? = nil, runUrl: String? = nil, monthlyCostUsd: Double? = nil, findings: (critical: Int, high: Int)? = nil, coverageLinePercent: Double? = nil) async throws -> CheckResultResponse {
         var body: [String: Any] = ["checkKey": checkKey, "checkVersion": checkVersion, "stage": stage, "status": status, "idempotencyKey": idempotencyKey]
         if let durationMs { body["durationMs"] = durationMs }
         if let runUrl { body["runUrl"] = runUrl }
         if let monthlyCostUsd { body["monthlyCostUsd"] = monthlyCostUsd }
         if let findings { body["findings"] = ["critical": findings.critical, "high": findings.high] }
+        if let coverageLinePercent { body["coverage"] = ["linePercent": coverageLinePercent] }
         return try await post("/api/v1/checks/results", body: body)
     }
 
@@ -639,13 +703,13 @@ public struct ConfigContractRemovedResponse: Decodable {
 }
 
 public struct AuditStreamsResponse: Decodable {
-    public struct Stream: Decodable { public let name: String; public let kind: String; public let url: String; public let site: String?; public let enabled: Bool; public let hasToken: Bool; public let deliveredThrough: String; public let deliveredCount: Int; public let consecutiveFailures: Int; public let lastDeliveredAt: String?; public let lastError: String? }
+    public struct Stream: Decodable { public let name: String; public let kind: String; public let url: String; public let site: String?; public let config: [String: String]?; public let issuer: String?; public let subject: String?; public let enabled: Bool; public let hasToken: Bool; public let deliveredThrough: String; public let deliveredCount: Int; public let consecutiveFailures: Int; public let lastDeliveredAt: String?; public let lastError: String? }
     public let ok: Bool
     public let data: [Stream]
 }
 
 public struct AuditStreamResponse: Decodable {
-    public struct Data: Decodable { public let name: String; public let kind: String; public let enabled: Bool; public let hasToken: Bool }
+    public struct Data: Decodable { public let name: String; public let kind: String; public let enabled: Bool; public let hasToken: Bool; public let subject: String? }
     public let ok: Bool
     public let data: Data
 }
@@ -663,6 +727,19 @@ public struct DeploymentOutputsResponse: Decodable {
     public let data: Data
 }
 
+public struct DeploymentAnnotationsResponse: Decodable {
+    public struct Note: Decodable { public let id: String; public let kind: String; public let text: String; public let url: String?; public let at: String; public let apiKeyId: String?; public let userId: String? }
+    public struct Data: Decodable { public let id: String; public let tags: [String]; public let notes: [Note] }
+    public let ok: Bool
+    public let data: Data
+}
+
+public struct TaggedDeploymentsResponse: Decodable {
+    public struct Deployment: Decodable { public let id: String; public let environmentId: String; public let repositoryFullName: String; public let sourceRef: String?; public let sourceCommitSha: String?; public let status: String; public let conclusion: String?; public let tags: [String]; public let createdAt: String; public let completedAt: String? }
+    public let ok: Bool
+    public let data: [Deployment]
+}
+
 public struct CertificatesResponse: Decodable {
     public struct Certificate: Decodable { public let name: String; public let source: String; public let host: String?; public let port: Int?; public let environment: String?; public let warnDays: Int; public let subject: String; public let issuer: String; public let sans: [String]; public let fingerprint256: String; public let notAfter: String; public let chainComplete: Bool; public let trusted: Bool?; public let level: String; public let daysLeft: Int; public let lastError: String? }
     public let ok: Bool
@@ -671,6 +748,24 @@ public struct CertificatesResponse: Decodable {
 
 public struct CertificateResponse: Decodable {
     public struct Data: Decodable { public let name: String; public let source: String; public let notAfter: String; public let level: String; public let daysLeft: Int }
+    public let ok: Bool
+    public let data: Data
+}
+
+public struct DeploymentBadgeInfo: Decodable { public let repository: String; public let environment: String; public let label: String; public let url: String; public let markdown: String; public let createdAt: String }
+
+public struct BadgesResponse: Decodable {
+    public let ok: Bool
+    public let data: [DeploymentBadgeInfo]
+}
+
+public struct BadgeResponse: Decodable {
+    public let ok: Bool
+    public let data: DeploymentBadgeInfo
+}
+
+public struct BadgeRevokedResponse: Decodable {
+    public struct Data: Decodable { public let revoked: String }
     public let ok: Bool
     public let data: Data
 }
@@ -711,6 +806,21 @@ public struct SloReportResponse: Decodable {
 public struct ErrorBudgetResponse: Decodable {
     public struct Service: Decodable { public let service: String; public let availability: Double; public let remainingBudget: Double; public let lastHourBurnRate: Double?; public let verdict: String }
     public struct Data: Decodable { public let environment: String; public let target: Double; public let windowDays: Int; public let gate: Bool; public let verdict: String; public let deploysBlocked: Bool; public let exhausted: [String]; public let fastBurning: [String]; public let services: [Service] }
+    public let ok: Bool
+    public let data: Data
+}
+
+public struct SloHealthResponse: Decodable {
+    public struct Service: Decodable { public let service: String; public let availability: Double; public let remainingBudgetPercent: Double?; public let burnRate: Double?; public let lastHourBurnRate: Double?; public let verdict: String; public let lastResetAt: String? }
+    public struct Reset: Decodable { public let service: String; public let resetAt: String; public let reason: String }
+    public struct Environment: Decodable { public let environment: String; public let tier: String; public let target: Double; public let windowDays: Int; public let gate: Bool; public let verdict: String; public let deploysBlocked: Bool; public let services: [Service]; public let resets: [Reset] }
+    public struct Data: Decodable { public let environments: [Environment]; public let truncated: Int }
+    public let ok: Bool
+    public let data: Data
+}
+
+public struct ErrorBudgetResetResponse: Decodable {
+    public struct Data: Decodable { public let environment: String; public let service: String; public let resetAt: String; public let wasExhausted: Bool; public let verdict: String?; public let deploysBlocked: Bool? }
     public let ok: Bool
     public let data: Data
 }

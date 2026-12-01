@@ -2130,7 +2130,7 @@ function DeploymentTargetPanel({ environment, environments, identity }: { enviro
     <div className="border-t border-white/4 bg-black/20 px-4 py-3.5 space-y-3">
       <div className="rounded-lg border border-white/[0.07] bg-white/2.5 px-3 py-2.5 text-[12px] text-zinc-400">
         <span className="font-medium text-zinc-200">{environment.name}</span> deploys only to <span className="font-mono text-zinc-300">{region || "region"} / {ecsCluster || "cluster"} / {ecsService || "service"}</span>.
-        {environment.tier === "prod" ? " Production is fail-closed until the full promotion evidence is valid." : " Changes remain isolated from production."}
+        {environment.tier === "prod" ? " Production stays blocked until the full promotion evidence is valid." : " Changes remain isolated from production."}
       </div>
       <div className="grid grid-cols-2 gap-3">
         <LabeledInput label="Role ARN" placeholder="arn:aws:iam::123456789012:role/axiom-deploy" value={roleArn} onChange={setRoleArn} />

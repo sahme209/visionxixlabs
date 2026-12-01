@@ -142,7 +142,7 @@ export default function ChangeSafetyPage() {
           <li><strong className="font-medium text-zinc-200">Free to start.</strong> Users, projects, environments and deployments are never charged.</li>
           <li><strong className="font-medium text-zinc-200">Coming from Harness or Octopus?</strong> <Link href="/switch" className="underline underline-offset-4 hover:text-zinc-200">Paste a pipeline</Link> and V19 creates your environments.</li>
           <li><strong className="font-medium text-zinc-200">Security review.</strong> Answers, data handling and retention are on the <Link href="/trust" className="underline underline-offset-4 hover:text-zinc-200">trust page</Link>.</li>
-          <li><strong className="font-medium text-zinc-200">Watch first.</strong> Turn on audit log delivery and see your unexplained production changes before you gate anything.</li>
+          <li><strong className="font-medium text-zinc-200">Watch first.</strong> Send your audit logs (one CloudFormation template on AWS, no code) and see your unexplained production changes before you gate anything. <Link href="/docs/audit-logs#changes-outside-v19" className="underline underline-offset-4 hover:text-zinc-200">How to set it up</Link>.</li>
         </ul>
       </section>
 

@@ -255,13 +255,13 @@ function AwsBoundedInventory({ account }: { account: DesktopAwsAccount }) {
   }
 
   return <div className="mt-2 border-t border-white/10 pt-2">
-    <p className="text-xs leading-5 text-zinc-500">Read one EC2 page in the enrolled region. This is a bounded live sample, not a complete inventory. Agent scans and deployment remain disabled.</p>
-    <button type="button" disabled={loading} onClick={() => void readInventory()} className="mt-2 rounded-lg border border-white/10 px-3 py-2 text-xs text-zinc-200 hover:bg-white/6 disabled:opacity-50">{loading ? "Reading bounded inventory…" : "Read bounded EC2 inventory"}</button>
+    <p className="text-xs leading-5 text-zinc-500">Read one EC2 page in the enrolled region. This is a small live sample, not a complete inventory. Agent scans and deployment remain disabled.</p>
+    <button type="button" disabled={loading} onClick={() => void readInventory()} className="mt-2 rounded-lg border border-white/10 px-3 py-2 text-xs text-zinc-200 hover:bg-white/6 disabled:opacity-50">{loading ? "Reading a sample of EC2 instances…" : "Read a sample of EC2 instances"}</button>
     {error && <p role="alert" className="mt-2 text-xs text-red-300">{error} No sample data is substituted.</p>}
     {inventory && <div className="mt-2 text-xs leading-5 text-zinc-400">
       <p>Live EC2 sample · {inventory.region} · observed {inventory.observedAt}</p>
       <p>{inventory.truncated ? "Truncated result; more resources may exist." : "Single-page sample; other regions and resource types are not included."} Complete account inventory: no.</p>
-      {inventory.instances.length === 0 ? <p>No instances returned in this bounded sample. This is not proof that the AWS account is empty.</p>
+      {inventory.instances.length === 0 ? <p>No instances returned in this sample. This is not proof that the AWS account is empty.</p>
         : <ul className="mt-1 space-y-1">{inventory.instances.map(instance => <li key={instance.instanceId} className="font-mono">{instance.instanceId} · {instance.state} · {instance.instanceType} · {instance.availabilityZone}</li>)}</ul>}
     </div>}
   </div>;
