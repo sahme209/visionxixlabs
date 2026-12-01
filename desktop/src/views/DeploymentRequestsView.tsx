@@ -40,6 +40,7 @@ import { StatusIconChip, runResultTone, type StatusShape, type StatusTone } from
 import { RunGrid } from "../components/RunGrid";
 import { PipelineRunMap } from "../components/PipelineRunMap";
 import { createReleaseClosureDrafts, type ReleaseClosureDraft } from "../lib/releaseClosureDrafts";
+import { plainError } from "../lib/errorMessages";
 
 interface GeneratedPlaybook {
   id: string;
@@ -433,7 +434,7 @@ export function DeploymentRequestsView({ active = true, onIntakeOpenChange, save
         setLastSuccessfulLoadAt(new Date());
         setLoadError(undefined);
       } else {
-        setLoadError(result.error);
+        setLoadError(plainError(result.error));
       }
     } catch {
       if (ownsLoad()) setLoadError("network_error");
@@ -1862,7 +1863,7 @@ function DeploymentIntakeForm({ onCreated, revision }: { onCreated: () => void; 
         : await desktopClient.createDeploymentRequest(payload, submissionId);
       if (!ownsIntake()) return;
       if (!result.ok) {
-        setError(result.error);
+        setError(plainError(result.error));
         return;
       }
       onCreated();
@@ -2127,7 +2128,7 @@ function RunControl({ execution, onDone }: { execution: DeploymentExecution; onD
     setBusy(false);
     setConfirming(false);
     if (result.ok) { setMessage(action === "cancel" ? "Cancelling. GitHub stops the remaining jobs." : "Retrying the failed jobs on the same commit."); onDone(); }
-    else setMessage(RUN_CONTROL_MESSAGES[result.error] ?? `Refused: ${result.error}`);
+    else setMessage(RUN_CONTROL_MESSAGES[result.error] ?? `Refused: ${plainError(result.error)}`);
   };
   return (
     <div className="flex flex-col items-end gap-1 text-right">
@@ -2161,7 +2162,7 @@ function RollbackControl({ execution, onDone }: { execution: DeploymentExecution
       setMessage("Rollback started. It runs the same commit and artifact as this deployment.");
       onDone();
     } else {
-      setMessage(ROLLBACK_MESSAGES[result.error] ?? `Rollback refused: ${result.error}`);
+      setMessage(ROLLBACK_MESSAGES[result.error] ?? `Rollback refused: ${plainError(result.error)}`);
     }
   };
   return (

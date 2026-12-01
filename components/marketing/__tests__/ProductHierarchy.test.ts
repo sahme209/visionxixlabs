@@ -31,7 +31,7 @@ it('keeps conceptual scope and incomplete Governance visible beside the first wo
  const first=screen.getByRole('main').querySelector('section')!;
  expect(within(first).getByText(/Conceptual illustration · local explanation only/)).toBeDefined();
  expect(within(first).getByText(/Check your installed version/)).toBeDefined();
- expect(within(first).getByText(/Governance Intelligence remains incomplete/)).toBeDefined();
+ expect(within(first).getByText(/This illustration uses sample data; it is not your workspace/)).toBeDefined();
  expect(screen.getByText(/This preview does not run provider actions/)).toBeDefined();
 });
 it('retains the detailed scenario controls and record inspection on Product behind native disclosures',()=>{

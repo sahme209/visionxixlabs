@@ -17,14 +17,14 @@ const CONNECTORS = [
   },
   {
     name: "Slack",
-    auth: "Browser OAuth, only when an V19-managed Slack app is configured",
+    auth: "Browser OAuth, only when a V19-managed Slack app is configured",
     reads: ["The minimum workspace context needed to validate the consent", "Only the scopes shown before consent"],
     notReads: ["Slack passwords", "Unrelated workspace data", "A connection status inferred only from a browser return"],
     notes: "Consent is tenant-bound, one-time, encrypted at rest, and starts as awaiting validation. Messaging is not represented as active until a live validation succeeds.",
   },
   {
     name: "Microsoft identity",
-    auth: "OAuth with PKCE, only when an V19-managed Microsoft app is configured",
+    auth: "OAuth with PKCE, only when a V19-managed Microsoft app is configured",
     reads: ["Basic identity needed to verify consent", "Only the consented scope shown in the Microsoft authorization flow"],
     notReads: ["Microsoft or Teams passwords", "Teams messages or files by default", "An active connection without server-side validation"],
     notes: "The PKCE verifier and returned credential are encrypted and bound to one tenant and one callback. Teams messaging is not yet a live V19 capability.",

@@ -78,3 +78,19 @@ export function evaluateContract(rule: ConfigContractRule, content: string, prev
   }
   return { ok: violations.length === 0, facts: { bytes, entries }, violations };
 }
+
+type ContractShape = { format: string; maxBytes: number | null; maxEntries: number | null; fieldCount: number | null; fieldDelimiter: string; requiredKeys: string[]; maxGrowthPercent: number | null };
+/** Ways a contract change accepts content the old contract refused. Empty when it only tightens. */
+export function contractLoosenings(before: ContractShape, after: ContractShape): string[] {
+  const out: string[] = [];
+  const looserLimit = (b: number | null, a: number | null) => b !== null && (a === null || a > b);
+  if (before.format !== after.format) out.push("format changed");
+  if (looserLimit(before.maxBytes, after.maxBytes)) out.push("larger or no size limit");
+  if (looserLimit(before.maxEntries, after.maxEntries)) out.push("more or unlimited entries");
+  if (looserLimit(before.maxGrowthPercent, after.maxGrowthPercent)) out.push("more growth allowed");
+  if (before.fieldCount !== null && after.fieldCount !== before.fieldCount) out.push("field count changed");
+  if (before.fieldDelimiter !== after.fieldDelimiter) out.push("field delimiter changed");
+  const dropped = before.requiredKeys.filter((k) => !after.requiredKeys.includes(k));
+  if (dropped.length) out.push(`required keys removed: ${dropped.join(", ")}`);
+  return out;
+}

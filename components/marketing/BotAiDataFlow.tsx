@@ -50,7 +50,7 @@ export function BotAiDataFlow() {
         <summary className="cursor-pointer py-1 text-zinc-300 focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-orange-300">What the prompt includes — and what this figure leaves out</summary>
         <div className="mt-3 max-w-4xl space-y-3 leading-6">
           <p>The prompt supplies fixed instructions and a response-format schema alongside JSON task data. Selected recorded evidence adds its observed time, release ID/version, repository, pull request number and recorded pull request fields. It is evidence-only data and may no longer reflect the provider.</p>
-          <p>This is not a complete egress inventory: request, metering and receipt metadata have their own transport and storage paths. The figure does not establish provider retention, model-training terms, automatic secret removal or an offline deployment. Review the actual context, provider and applicable policy before Send; never include credentials.</p>
+          <p>This is not a complete egress inventory: request, metering and receipt metadata have their own transport and storage paths. It says nothing about how long the AI provider keeps data or whether it trains on it, it doesn&apos;t remove secrets for you, and it isn&apos;t an offline setup. Review the actual context, provider and applicable policy before Send; never include credentials.</p>
         </div>
       </details>
     </figure>

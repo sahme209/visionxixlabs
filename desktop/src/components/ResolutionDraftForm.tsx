@@ -5,6 +5,7 @@ import {DesktopDialog} from "./DesktopDialog";
 import {savedReleaseLocatorSchema} from "../../../lib/tauri/deploymentRequestSummary";
 import type {ChangeDraftSource} from "../../../lib/tauri/ticketDirectoryContract";
 import type {SavedReleaseLink} from "../views/WelcomeView";
+import { plainError } from "../lib/errorMessages";
 
 /** Capture what the requester knows; execution prerequisites stay in the complete intake. */
 export function ResolutionDraftForm({ onSaved, onBack, active = true, source, dialog }: {
@@ -47,7 +48,7 @@ export function ResolutionDraftForm({ onSaved, onBack, active = true, source, di
       if (!ownsCompletion()) return;
       if (!result.ok) {
         setError(result.error === "source_ticket_unavailable" ? "The source ticket could not be verified. Your details are retained."
-          : `Draft was not confirmed saved: ${result.error}. Your details are retained.`);
+          : `Draft was not confirmed saved: ${plainError(result.error)}. Your details are retained.`);
         return;
       }
       if (source) {

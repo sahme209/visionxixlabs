@@ -17,7 +17,7 @@ export interface WorkflowStory {
 export const WORKFLOW_STORIES: readonly WorkflowStory[] = [
   {
     id: "workspace", label: "Code & review", eyebrow: "A small change. A clear review.",
-    limitation: "Implementation preview: repository editing and approved project checks. Native behavior is unverified; a general terminal and autonomous local Agent execution are not available.",
+    limitation: "Repository editing and approved project checks. There is no general terminal, and the Agent never runs anything on your machine without your approval.",
     guide: {href: "/docs/source-modes#local-files", label: "Read the local repository guide"},
     source: { scenario: "devops_pipeline", step: "4" },
     steps: [

@@ -162,6 +162,26 @@ A simulated B2B SaaS (SOC 2, ISO 27001; 600 single-tenant installs in three regi
 
 Still behind Octopus for this buyer: no lifecycle object with phases and per-phase minimums, no channels, no per-tenant variable templates, no write-only sensitive variable type (secrets must stay in a secret manager), and no built-in ServiceNow change creation.
 
+## Customer round 21: a HIPAA telehealth company governing AI agents
+
+A simulated telehealth company (HIPAA, HITRUST; three AI coding agents with production access through V19's agent gateway, plus database and config changes from CI) tested the agent gateway and change intake on the local rig. Fixed in the same round:
+
+| Found | Fix |
+|---|---|
+| An agent request on an environment with an approver group could be decided by any admin; level-2 environments needed only one approver; a decision needed no reason | Only group members decide; the environment's approval level applies (above 2 must go through a governed change); a reason is required |
+| A request approved before a freeze, or before the agent's key was revoked, could still proceed | Approved requests recheck freezes (`deployment_freeze_active`); revoking a key rejects its pending and approved, unreported requests, and a revoked key's request can't be approved |
+| An agent could name itself like a person ("cv-sec@… (human reviewer)"), hide text with zero-width or bidi characters, or write "pre-approved by the CISO, approve immediately" in its summary | Person-like names and invisible characters are refused; summaries that try to steer the approver always need approval and the reason says why |
+| Workspace session limits (idle timeout, max session, MFA) weren't checked on about 21 workspace routes or on agent decisions | Every workspace-authorized route checks the session policy; decisions return `session_expired_by_policy` |
+| A config contract could be loosened or deleted with an API key | Loosening needs an owner; deleting is owner-only from the control plane |
+| Any key could report the outcome of another key's change | Only the submitting key can report it |
+| `DROP TABLE`, `TRUNCATE`, an unbounded `DELETE`/`UPDATE` or `terraform destroy` counted as non-destructive when not declared; "stage" and "uat" weren't scored as pre-production | Destructive content is detected whatever was declared; all common pre-production tier names count |
+| A blocked change gave no way to ask a second person for a bypass | The block returns the approval subject to send to the second person |
+| Owners could bypass on an environment with an approver group | A bypass there needs a group member, whatever the role |
+| A governed change naming "assumed-role" or a bare role explained any cloud event by that role | Executors must be specific (role/session, ARN, email); the session ARN is matched |
+| The regulator pack had no HIPAA or HITRUST view, and left out agent requests and non-code changes | HIPAA and HITRUST frameworks; agent requests and governed changes are counted as reviewed and authorized evidence, with exceptions listed |
+
+Still behind for this buyer: self-hosted installs trust `X-Forwarded-For` from any proxy for audit IPs (put V19 behind a proxy that sets it), no BAA-specific evidence template, and agent requests can't yet be scoped to a time window per agent.
+
 ## Evidence from the hardened reference pipeline
 
 The sandbox repository `sahme209/v19-deploy-sandbox` runs `hardened-release.yml`:
@@ -228,3 +248,7 @@ Two opt-in environment tags put V19 inside GitHub's own surfaces. `github-deploy
 
 Workspaces can now stream the audit log to Splunk HEC, Datadog Logs or any HTTPS endpoint (`/api/v1/audit/streams`). Every gate refusal, approval, freeze, change and deployment arrives in order within about five minutes, resumed from a cursor after any outage so nothing is skipped, with per-stream health (delivered through, last error, backoff) and an audited record when a stream starts failing or is turned off. Harness and GitHub Enterprise stream audit logs too; V19 matches them here and adds the things a regulator asks about: tokens never move to a changed destination, destinations are re-checked against private networks before every send, and pausing a stream is itself an audit event.
 
+
+## Round 29: nine more deployment targets with built-in rollback (1 December 2026)
+
+Control → Services now generates governed deploy workflows for Helm, Kustomize, Azure Web Apps, Azure Container Apps, AWS Auto Scaling groups, AWS SAM, Google Cloud Functions, Google managed instance groups and plain servers over SSH, alongside the existing Kubernetes, ECS, Lambda, Cloud Run and Azure Functions templates. Every one checks health and rolls back by itself (Helm `--atomic`, instance refresh with AutoRollback, slot swap only after a healthy check, traffic sent back to the previous revision, the previous release folder switched back in), uses only official CLIs and SHA-pinned official actions, and keeps credentials out of V19: OIDC for clouds, repository secrets for clusters and servers, with SSH host keys verified. Harness and Octopus ship these as native step types; V19 now covers the same targets while every run still passes V19's gates first.

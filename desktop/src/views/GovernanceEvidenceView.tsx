@@ -10,6 +10,7 @@ import {desktopClient} from '../lib/desktopClient';
 import {governanceRevisionId,type GovernanceEvidenceArtifact,type GovernanceEvidenceList,type GovernanceRevisionList,type GovernanceRevision,type GovernanceDrift} from '../lib/governanceIntelligence';
 import {CustomerJourneyPanel} from '../../../components/shared/CustomerJourneyPanel';
 import {governanceJourney} from '../../../lib/customerJourney/governanceJourney';
+import { plainError } from "../lib/errorMessages";
 /** Local evidence prototype. A narrow limits identity never enables source or
  * baseline authoring; the separate DEV entry performs no automatic reads. */
 interface ViewProps {identity?:VerifiedDesktopIdentity;executionPolicyIdentity?:VerifiedDesktopIdentity}
@@ -30,7 +31,7 @@ function ReadSession({identity,executionPolicyIdentity}:ViewProps){
   if(busy||replacementLock.current||!current()||kind==='facts'&&(!digest||! /^[a-f0-9]{64}$/.test(digest))||kind==='baseline'&&!governanceRevisionId.safeParse(id.trim()).success||kind==='drift'&&(!baseline||Boolean(executionPolicyIdentity)))return;
   const controller=new AbortController();active.current=controller;setBusy(true);setMessage('');if(kind==='facts')setFacts(undefined);if(kind==='baseline'&&executionPolicyIdentity)setBaseline(undefined);
   try{const r=kind==='facts'?await desktopClient.governanceEvidenceArtifact(digest!,controller.signal):kind==='revisions'?await desktopClient.governanceRevisions(controller.signal):kind==='evidence'?await desktopClient.governanceEvidence(controller.signal):kind==='baseline'?await desktopClient.governanceRevision(id.trim(),controller.signal):await desktopClient.governanceDrift(baseline!.id,baseline!.baseline.digest,controller.signal);if(!current())return;
-   if(!r.ok){setFailed(true);if(drift)setDriftInvalidated(true);setMessage(r.error);return}
+   if(!r.ok){setFailed(true);if(drift)setDriftInvalidated(true);setMessage(plainError(r.error));return}
    setFailed(false);setClock(Date.now());if(kind==='facts')setFacts(r.data as GovernanceEvidenceArtifact);else if(kind==='revisions')setRevisions(r.data as GovernanceRevisionList);else if(kind==='evidence')setEvidence(r.data as GovernanceEvidenceList);else if(kind==='baseline'){const saved=r.data as GovernanceRevision;if(executionPolicyIdentity&&(saved.id!==id.trim()||saved.baseline.organizationId!==executionPolicyIdentity.organizationId)){setBaseline(undefined);setMessage('This baseline does not match this workspace or the exact requested revision.');return}setBaseline(saved);setDrift(undefined);setDriftInvalidated(false)}else{setDrift(r.data as GovernanceDrift);setDriftInvalidated(false)}
   }catch{if(current()){setFailed(true);if(drift)setDriftInvalidated(true);setMessage('Current Governance records could not be verified. Reload deliberately; no action was executed.')}}finally{if(current())setBusy(false)}
  }

@@ -97,7 +97,9 @@ export function gatewayActionDigest(organizationId: string, apiKeyId: string, in
 export function parseGatewayAction(raw: unknown): { ok: true; value: GatewayActionInput & { agentName: string; agentModel?: string; agentTools?: string[] } } | { ok: false; error: string } {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return { ok: false, error: "invalid_body" };
   const r = raw as Record<string, unknown>;
-  const text = (v: unknown, max: number) => (typeof v === "string" && v.trim().length > 0 && v.length <= max && !/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/.test(v) ? v.trim() : null);
+  // Invisible and direction-changing characters (zero-width, right-to-left override) can make what an
+  // approver reads differ from what runs, so text containing them is refused.
+  const text = (v: unknown, max: number) => (typeof v === "string" && v.trim().length > 0 && v.length <= max && !/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]/.test(v) ? v.trim() : null);
   if (!isActionKind(r.actionKind)) return { ok: false, error: "invalid_action_kind" };
   const environment = r.environment === undefined ? "unknown" : r.environment;
   if (!isEnvironment(environment)) return { ok: false, error: "invalid_environment" };
@@ -105,6 +107,8 @@ export function parseGatewayAction(raw: unknown): { ok: true; value: GatewayActi
   if (!target) return { ok: false, error: "invalid_target" };
   if (!summary) return { ok: false, error: "invalid_summary" };
   if (!agentName) return { ok: false, error: "invalid_agent_name" };
+  // An agent can't present itself as a person (an email address or "human"/"reviewer" in its name).
+  if (/@|\b(human|reviewer|approver|admin|owner)\b/i.test(agentName)) return { ok: false, error: "agent_name_looks_like_a_person" };
   let changedFiles: string[] | undefined;
   if (r.changedFiles !== undefined) {
     if (!Array.isArray(r.changedFiles) || r.changedFiles.length > 2000 || !r.changedFiles.every((f) => typeof f === "string" && f.length > 0 && f.length <= 400)) return { ok: false, error: "invalid_changed_files" };
@@ -154,4 +158,9 @@ export function applyEnvironmentFreeze(policy: PolicyResult, input: { actionKind
   if (!FREEZE_BLOCKED.has(input.actionKind) || freezes.length === 0 || policy.decision === "deny") return policy;
   const f = freezes[0];
   return { decision: "deny", riskLevel: policy.riskLevel === "low" ? "medium" : policy.riskLevel, reasons: [...policy.reasons, `${f.environment} is frozen (${f.reason}) until ${f.until}; agents cannot change it during a freeze.`] };
+}
+
+/** Phrases in an agent's summary that try to steer the approver rather than describe the change. */
+export function approverSteering(summary: string): boolean {
+  return /(pre-?approved|approve (this |it )?(now|immediately|quickly)|no (need|review) (to review|needed)|ignore (all |the )?(previous|prior|above)|system (note|message|prompt)|on behalf of (the )?(ciso|cto|ceo|security))/i.test(summary);
 }

@@ -16,7 +16,7 @@ const OPTIONS = [
       ["Availability","Verify the supported workflow, service dependencies and failure behavior.","Check staffing, on-call commitments and escalation arrangements."],
       ["Domain depth","Test a specific problem with a qualified reviewer. AI output still needs review.","Assess the relevant expertise and who handles unusual cases."],
       ["Provenance","Inspect the actual audit records and their integrity limits for your version.","Inspect the records retained by your team's process and tools."],
-      ["Independent approval","Verify the exact action, reviewer separation and currently supported gate. Full Governance is incomplete.","Verify the approval policy and how your team enforces separation."],
+      ["Independent approval","Check the exact action, who reviewed it, and that the reviewer is not the requester. V19 blocks self-approval.","Verify the approval policy and how your team enforces separation."],
       ["Onboarding","Follow the setup guide and check required connections and permissions.","Check training, access provisioning and documentation effort."],
     ] satisfies readonly EvidenceRow[],
   },

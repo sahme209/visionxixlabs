@@ -165,15 +165,15 @@ export default async function StatusPage() {
                 <span key={b.date} title={`${b.date}: ${DAY_LABEL[b.state]} · ${b.checkedHours}/24 hours checked${b.incidentCount ? ` · ${b.incidentCount} incident${b.incidentCount === 1 ? "" : "s"}` : ""}`} className={`flex-1 rounded-sm ${DAY_TONE[b.state]}`} />
               ))}
             </div>
-            <div className="mt-2 flex justify-between text-[11px] text-zinc-500"><span>90 days ago</span><span>Today</span></div>
-            <p className="mt-3 text-xs text-zinc-500">The status is checked every hour from inside the service. A grey day had no checks recorded.</p>
+            <div className="mt-2 flex justify-between text-[11px] text-zinc-400"><span>90 days ago</span><span>Today</span></div>
+            <p className="mt-3 text-xs text-zinc-400">The status is checked every hour from inside the service. A grey day had no checks recorded.</p>
           </>}
         </section>
 
         <section aria-labelledby="status-past" className="mt-12 mb-12">
           <h2 id="status-past" className="text-xl font-medium mb-4">Past incidents</h2>
           {past.length ? <div className="space-y-3">{past.map((i) => <IncidentCard key={i.id} i={i} />)}</div> : <p className="text-sm text-zinc-400">No incidents were published in the last 90 days.</p>}
-          <p className="mt-4 text-xs text-zinc-500">Subscribe to incident updates with the <a href="/status/feed.xml" className="underline underline-offset-4 hover:text-white">Atom feed</a>.</p>
+          <p className="mt-4 text-xs text-zinc-400">Subscribe to incident updates with the <a href="/status/feed.xml" className="underline underline-offset-4 hover:text-white">Atom feed</a>.</p>
         </section>
 
         <div className="public-status-links">

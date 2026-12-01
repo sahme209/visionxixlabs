@@ -32,7 +32,7 @@ export async function readFounderActivity(since?: Date, now = new Date()): Promi
     read("leads", async () => (await prisma.lead.findMany({ where: { createdAt: { gte: from } }, orderBy: { createdAt: "desc" }, take: PER_SOURCE, select: { id: true, createdAt: true, source: true } }))
       .map((l) => ev("lead_received", l.id, l.createdAt, "New lead", `From ${l.source.replaceAll("_", " ").slice(0, 40)}.`, "running"))),
     read("feedback", async () => (await prisma.feedbackRecord.findMany({ where: { createdAt: { gte: from } }, orderBy: { createdAt: "desc" }, take: PER_SOURCE, select: { id: true, createdAt: true, sentiment: true } }))
-      .map((f) => ev("feedback_received", f.id, f.createdAt, "Feedback received", `Sentiment: ${f.sentiment.slice(0, 20)}.`, f.sentiment === "negative" ? "attention" : "running"))),
+      .map((f) => ev("feedback_received", f.id, f.createdAt, "Feedback received", `Sentiment: ${f.sentiment.slice(0, 20)}.`, (f.sentiment === "frustrated" || f.sentiment === "negative") ? "attention" : "running"))),
     read("deployments", async () => {
       const rows = await prisma.deploymentExecution.findMany({ where: { OR: [{ createdAt: { gte: from } }, { completedAt: { gte: from } }] }, orderBy: { updatedAt: "desc" }, take: PER_SOURCE, select: { id: true, createdAt: true, completedAt: true, status: true, conclusion: true, source: true } });
       const out: ActivityEvent[] = [];

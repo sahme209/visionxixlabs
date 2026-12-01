@@ -11,7 +11,7 @@ export default function WorkspacesGuide() {
    <p>The server checks your signed-in account and accepted membership before saving the browser selection. Recheck the workspace name and role before preparing any action. Switching does not copy records, create a connection or carry an approval into another workspace.</p>
   </DocSection>
   <DocSection id="recover" kicker="02" title="Recover unavailable workspace access">
-   <p><a href="/control/workspaces">Workspaces</a> is a recovery destination that directs you to the sidebar. If the current selection is no longer available, choose another workspace offered to your account and select <em>Open workspace</em>. A pending invitation or workspace identifier alone does not establish accepted membership.</p>
+   <p><a href="/control/workspaces">Workspaces</a> is a recovery destination that directs you to the sidebar. If the current selection is no longer available, choose another workspace offered to your account and select <em>Open workspace</em>. A pending invitation or a workspace ID on its own doesn&apos;t make you a member; the invitation has to be accepted.</p>
    <p>If no valid workspace is offered, confirm the signed-in account and ask an owner or admin to review membership. Do not repeatedly submit a removed workspace or treat a cached page as current access. See <a href="/docs/members">Members and roles</a> for invitations and access requests.</p>
   </DocSection>
   <DocSection id="devices" kicker="03" title="Browser context and paired devices are separate">

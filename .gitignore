@@ -67,3 +67,4 @@ next-env.d.ts
 
 # Vitest 5's shared report/attachment output; never source or release evidence.
 /.vitest/
+__pycache__/

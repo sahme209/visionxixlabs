@@ -28,7 +28,7 @@ it('mounted capabilities describes a pure policy decision without claiming signe
 });
 it('mounted manifesto distinguishes design principles from universal runtime, audit and credential guarantees',()=>{
  render(createElement(ManifestoPage));
- expect(document.body.textContent).toMatch(/complete Governance coverage and activation remain unfinished/i);
+ expect(document.body.textContent).toMatch(/approval rules decide who can approve what/i);
  expect(document.body.textContent).toMatch(/external input, current permissions and actual outcomes still need validation/i);
  expect(document.body.textContent).toMatch(/not signatures on every action or tamper prevention/i);
  expect(document.body.textContent).toMatch(/some integrations retain encrypted, context-bound credentials/i);
@@ -37,9 +37,9 @@ it('mounted manifesto distinguishes design principles from universal runtime, au
 });
 it('mounted enterprise inventory separates source scope from verified delivery and installer availability',()=>{
  render(createElement(EnterpriseReadinessPage));
- expect(screen.getByRole('heading',{name:'Implementation and evidence'})).toBeDefined();
- expect(document.body.textContent).toMatch(/not proof of a released customer workflow or verified provider outcome/i);
- expect(document.body.textContent).toMatch(/live health and recovery acceptance remain unverified/i);
- expect(document.body.textContent).toMatch(/review installer availability and verification details/i);
+ expect(screen.getByRole('heading',{name:'In place today'})).toBeDefined();
+ expect(screen.getByRole('heading',{name:'Not offered yet'})).toBeDefined();
+ expect(document.body.textContent).toMatch(/No SOC 2 report or ISO 27001 certificate/i);
+ expect(document.body.textContent).toMatch(/direct Windows installers are not Authenticode-signed/i);
  expect(document.body.textContent).not.toMatch(/released governance boundary|install the current signed release/i);
 });

@@ -4,6 +4,7 @@ import {normalizeAiProviderStatus} from './aiProviderStatus';
 import {agentModelChoices,type AgentModelChoice} from './agentModelSelection';
 import {isBotAiEvidenceContext,type BotAiEvidenceContext,isBotAiModelId,isBotAiResultResponse,type BotAiRunDto,type BotAiResultResponseDto,type BotAiStartDto} from '../../../lib/axiom/bot/aiTaskDto';
 import type {SavedBotTaskDto} from '../../../lib/axiom/bot/savedTaskContract';
+import { plainError } from "./errorMessages";
 type UnknownRecord={taskId:string;runId:string};
 type Marker=BotAiStartDto|(Pick<BotAiStartDto,'taskId'|'expectedVersion'|'modelId'>&{runId:string});
 const terminal=(run:BotAiRunDto)=>['completed','needs_input','failed','canceled'].includes(run.status);
@@ -91,25 +92,25 @@ export function useBotAiTask(ownerKey:string){
    const response=await desktopClient.sendBotAiTask(input,controller.signal);
    if(!owns()||controller.signal.aborted)return;
    if(response.ok){if(apply(response.data.run))await check()}
-   else{setError(response.error);setUncertain(response.outcomeUnconfirmed);if(!response.outcomeUnconfirmed){marker.current=null;localStorage.removeItem(storageKey.current)}}
+   else{setError(plainError(response.error));setUncertain(response.outcomeUnconfirmed);if(!response.outcomeUnconfirmed){marker.current=null;localStorage.removeItem(storageKey.current)}}
   }catch{if(owns()){setError('The send outcome is unconfirmed. Check the same request; it will not be sent automatically again.');setUncertain(true)}}
   finally{if(sendOperation.current===controller){sendOperation.current=null;if(owns())setSending(false)}}
  }
  async function cancel(){
   if(!owns()||readOperation.current||checking||!latest.current||terminal(latest.current)||latest.current.status==='outcome_unknown')return;
   const row=latest.current,controller=new AbortController();readOperation.current=controller;setChecking(true);
-  try{const response=await desktopClient.cancelBotAiRun(row.id,row.revision,controller.signal);if(!owns()||controller.signal.aborted)return;if(response.ok){apply(response.data.run);setError(response.data.run.status==='cancel_requested'?'Cancellation requested. Dispatched usage may still be charged; check the same task.':undefined)}else setError(response.error)}catch{if(owns())setError('Cancellation is unconfirmed. Check this same task before another action.')}
+  try{const response=await desktopClient.cancelBotAiRun(row.id,row.revision,controller.signal);if(!owns()||controller.signal.aborted)return;if(response.ok){apply(response.data.run);setError(response.data.run.status==='cancel_requested'?'Cancellation requested. Dispatched usage may still be charged; check the same task.':undefined)}else setError(plainError(response.error))}catch{if(owns())setError('Cancellation is unconfirmed. Check this same task before another action.')}
   finally{if(readOperation.current===controller){readOperation.current=null;if(owns())setChecking(false)}}
  }
  async function loadRecent(taskId:string){
   if(!owns()||readOperation.current||sendOperation.current||uncertain)return;
   const controller=new AbortController();readOperation.current=controller;setChecking(true);setError(undefined);
-  try{const response=await desktopClient.botAiRunsForTask(taskId,controller.signal);if(!owns()||controller.signal.aborted)return;if(response.ok)setRecent(response.data.runs);else setError(response.error)}catch{if(owns())setError('Saved task activity is unavailable. Your editor is retained.')}finally{if(readOperation.current===controller){readOperation.current=null;if(owns())setChecking(false)}}
+  try{const response=await desktopClient.botAiRunsForTask(taskId,controller.signal);if(!owns()||controller.signal.aborted)return;if(response.ok)setRecent(response.data.runs);else setError(plainError(response.error))}catch{if(owns())setError('Saved task activity is unavailable. Your editor is retained.')}finally{if(readOperation.current===controller){readOperation.current=null;if(owns())setChecking(false)}}
  }
  async function openRecordedRun(item:BotAiRunDto){
   if(!owns()||readOperation.current||sendOperation.current||uncertain)return;
   const controller=new AbortController();readOperation.current=controller;setChecking(true);setError(undefined);
-  try{const response=await desktopClient.getBotAiRun(item.id,controller.signal);if(!owns()||controller.signal.aborted)return;if(response.ok){const stored:Marker={taskId:item.taskId,expectedVersion:item.taskVersion,modelId:item.modelId,runId:item.id};if(!storageKey.current)throw new Error('missing recovery scope');localStorage.setItem(storageKey.current,JSON.stringify(stored));marker.current=stored;apply(response.data.run,response.data.result,stored)}else setError(response.error)}catch{if(owns())setError('The saved response is unavailable. No task was sent.')}finally{if(readOperation.current===controller){readOperation.current=null;if(owns())setChecking(false)}}
+  try{const response=await desktopClient.getBotAiRun(item.id,controller.signal);if(!owns()||controller.signal.aborted)return;if(response.ok){const stored:Marker={taskId:item.taskId,expectedVersion:item.taskVersion,modelId:item.modelId,runId:item.id};if(!storageKey.current)throw new Error('missing recovery scope');localStorage.setItem(storageKey.current,JSON.stringify(stored));marker.current=stored;apply(response.data.run,response.data.result,stored)}else setError(plainError(response.error))}catch{if(owns())setError('The saved response is unavailable. No task was sent.')}finally{if(readOperation.current===controller){readOperation.current=null;if(owns())setChecking(false)}}
  }
  function acknowledgeUnknown(){
   if(!owns()||sending||checking||latest.current?.status!=='outcome_unknown'||!storageKey.current)return false;
