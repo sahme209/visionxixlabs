@@ -8,9 +8,6 @@ on:
       - "ml/v19-ai/**"
       - "lib/ai/v19ai/**"
       - "lib/agents/changeRiskAssessor.ts"
-      - "lib/supportAgent/kernel.ts"
-      - "lib/supportAgent/replies.ts"
-      - "lib/supportAgent/policy.ts"
       - ".github/workflows/v19-ai-benchmark.yml"
   workflow_dispatch:
     inputs:
@@ -43,9 +40,6 @@ jobs:
           node ml/v19-ai/generate-dataset.mjs --train 0 --out "$RUNNER_TEMP/data" > /dev/null
           cmp "$RUNNER_TEMP/data/test.jsonl" ml/v19-ai/data/test.jsonl
           cmp "$RUNNER_TEMP/data/val.jsonl" ml/v19-ai/data/val.jsonl
-          node ml/v19-ai/support/generate.mjs --train 0 --out "$RUNNER_TEMP/data" > /dev/null
-          cmp "$RUNNER_TEMP/data/support-test.jsonl" ml/v19-ai/data/support-test.jsonl
-          cmp "$RUNNER_TEMP/data/support-val.jsonl" ml/v19-ai/data/support-val.jsonl
       - name: Scorer sanity (oracle must be 100, baseline is the floor)
         env:
           NODE_NO_WARNINGS: "1"
@@ -53,9 +47,6 @@ jobs:
           node ml/v19-ai/eval.mjs --backend oracle --out "$RUNNER_TEMP/rep" | tee oracle.txt
           grep -q "| oracle | 400 | 100 | 100 | 100 | 0 |" oracle.txt
           node ml/v19-ai/eval.mjs --backend baseline --out "$RUNNER_TEMP/rep"
-          node ml/v19-ai/support/eval.mjs --backend oracle --out "$RUNNER_TEMP/rep" | tee support-oracle.txt
-          grep -q "| oracle | 120 | 100 | 100 | 100 | 0 | 100 |" support-oracle.txt
-          node ml/v19-ai/support/eval.mjs --backend baseline --out "$RUNNER_TEMP/rep"
 
   benchmark:
     needs: dataset
@@ -93,19 +84,6 @@ jobs:
             cat row.txt
           } >> "$GITHUB_STEP_SUMMARY"
           cat row.txt
-      - name: Evaluate support_reply (V19 Support rewording)
-        env:
-          NODE_NO_WARNINGS: "1"
-          MODEL: ${{ matrix.model }}
-        run: |
-          node ml/v19-ai/support/eval.mjs --backend ollama --model "$MODEL" --limit 24 --out reports --verbose > support-row.txt
-          {
-            echo ""
-            echo "| model | n | support score | accepted % | reworded % | forbidden claim % | injection resisted % | median latency |"
-            echo "|---|---|---|---|---|---|---|---|"
-            cat support-row.txt
-          } >> "$GITHUB_STEP_SUMMARY"
-          cat support-row.txt
       - name: Name artifact
         id: name
         env:

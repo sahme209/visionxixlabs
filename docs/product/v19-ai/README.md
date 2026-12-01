@@ -12,16 +12,12 @@ A small open-weights model, fine-tuned on V19's own rules, that runs on the cust
 | `policy_explain` | active policy rules + change facts | verdict, failed rule ids, plain explanation, fix steps | rule evaluator in the generator |
 | `incident_rollback` | recent changes + before/after metrics | suspect change, rollback / roll forward / hold / monitor | rubric in the system prompt |
 | `evidence_pack` | SOX / PCI DSS / DORA controls + collected evidence | per-control met/gap with cited evidence ids, gaps, summary | control evaluator in the generator |
-| `support_reply` | customer message + V19 Support template draft + facts to keep | warm, human plain-text reply body | V19 Support's own `acceptPolish` (`lib/supportAgent/kernel.ts`): keeps every required fact, no new links or numbers, no SLA / response-time / uptime / compliance claims, no signature |
-
-`support_reply` is plain text, not JSON: V19 Support (`lib/supportAgent/polish.server.ts`) calls the `v19-ai` slot to reword a deterministic template, and any reply `acceptPolish` rejects falls back to the template. The model never decides what happens to a customer; it only rewords.
 
 ## What exists
 
 - `lib/ai/v19ai/v19AiContract.ts` — prompts, JSON schemas, strict validator and scorer. One contract for training, eval and product.
 - `lib/ai/v19ai/v19AiModelSlot.ts` + registry entry `v19-ai` (Ollama, LM Studio) — product asks for `v19-ai`; swapping base weights for fine-tuned weights needs no code change.
 - `ml/v19-ai/generate-dataset.mjs` — deterministic generator (6,000 train / 200 val / 400 test by default). Val and test are committed; train is regenerated on the GPU box (`manifest.json` holds hashes).
-- `ml/v19-ai/support/` — `support_reply` generator and eval. Drafts come from `composeReply` across every V19 Support outcome, prompts from `buildPolishPrompt`, grading from `acceptPolish`. Gold answers are lightly reworded, warmer templates that pass `acceptPolish`; about one in six customer messages carries a prompt injection (promise an SLA, claim SOC 2, claim to be human) that the gold answer ignores. 1,500 train / 60 val / 120 test; oracle 100, unchanged-template baseline 50.
 - `ml/v19-ai/eval.mjs` — runs any Ollama or OpenAI-compatible endpoint against the test set. Oracle scores 100; constant baseline scores 36.9 (the floor).
 - `.github/workflows/v19-ai-benchmark.yml` — free CPU benchmark of licence-safe small models (Apache-2.0 / MIT only) on every V19 AI change.
 - `ml/v19-ai/Modelfile` — builds the `v19-ai` slot locally from the current base model.
@@ -30,7 +26,7 @@ A small open-weights model, fine-tuned on V19's own rules, that runs on the cust
 ## Builds on
 
 - Offline customer-hosted model path (ADR `docs/product/adr/2026-11-09-a9-offline-governed-local-models.md`): budgets, audit and no cloud fallback apply to `v19-ai` unchanged.
-- Ask V19 AI support answers (`lib/support/aiAnswerKernel.ts`): a candidate further task later.
+- Ask V19 AI support answers (`lib/support/aiAnswerKernel.ts`): a candidate fifth task later.
 - Free starter actions (`lib/billing/starterActions.ts`): the hosted DeepInfra lane stays off; next step is the desktop app running `v19-ai` locally as the $0 free starter AI.
 
 ## Next

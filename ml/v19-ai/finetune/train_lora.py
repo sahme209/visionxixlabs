@@ -13,7 +13,6 @@ the result; ship only if it beats the base model on the held-out test set.
 """
 import argparse
 import json
-import os
 
 import torch
 
@@ -33,17 +32,6 @@ def load(path: str) -> Dataset:
             assert msgs[-1]["role"] == "assistant", "last turn must be the answer"
             rows.append({"prompt": msgs[:-1], "completion": msgs[-1:]})
     return Dataset.from_list(rows)
-
-
-def load_split(data: str, split: str) -> Dataset:
-    """Core governance tasks plus V19 Support's support_reply task when its file exists."""
-    from datasets import concatenate_datasets
-    parts = [load(f"{data}/{split}.jsonl")]
-    if os.path.exists(f"{data}/support-{split}.jsonl"):
-        parts.append(load(f"{data}/support-{split}.jsonl"))
-    for name, ds in zip(("core", "support_reply"), parts):
-        print(f"{split}: {len(ds)} {name} examples")
-    return concatenate_datasets(parts).shuffle(seed=19)
 
 
 def main() -> None:
@@ -68,7 +56,7 @@ def main() -> None:
             bnb_4bit_compute_dtype=torch.bfloat16 if bf16 else torch.float16,
         )
 
-    train, val = load_split(a.data, "train"), load_split(a.data, "val")
+    train, val = load(f"{a.data}/train.jsonl"), load(f"{a.data}/val.jsonl")
     cfg = SFTConfig(
         output_dir=a.out,
         num_train_epochs=a.epochs,
