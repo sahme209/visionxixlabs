@@ -140,7 +140,9 @@ A simulated retailer (300 services on Kubernetes, 40 squads, a seven-week peak f
 | The rollout view said "complete" for a selector that matched nothing | It isn't complete until something matched and finished |
 | The change report had no approvers or change ticket and couldn't be scoped to PCI environments | Rows carry the change ticket and the approvers; `environment=` limits the report |
 
-Still behind Argo Rollouts and Spinnaker for this buyer: no metric-gated canary analysis or automatic rollback from monitoring, no scheduled selector-wide freezes (a peak freeze is per-environment windows), no orchestrated "deploy ring N" or multi-environment rollback, and policy-as-code is rule metadata rather than executable OPA-style conditions. V19 sits above Argo CD (deploys run through the customer's GitHub Actions), not in place of it.
+Closed right after the round: **scheduled freezes by selector**. A freeze can start up to 180 days ahead, last up to ten weeks (owners), and cover production, everything, or environments matching tags; scheduled freezes can be cancelled before they begin.
+
+Still behind Argo Rollouts and Spinnaker for this buyer: no metric-gated canary analysis or automatic rollback from monitoring, no orchestrated "deploy ring N" or multi-environment rollback, and policy-as-code is rule metadata rather than executable OPA-style conditions. V19 sits above Argo CD (deploys run through the customer's GitHub Actions), not in place of it.
 
 ## Evidence from the hardened reference pipeline
 
