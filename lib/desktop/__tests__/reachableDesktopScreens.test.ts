@@ -15,7 +15,7 @@ vi.mock('../../../desktop/src/lib/useNativeMenuActions',()=>({useNativeMenuActio
 import App from '../../../desktop/src/App';
 import {desktopClient,type VerifiedDesktopIdentity} from '../../../desktop/src/lib/desktopClient';
 
-const identity:VerifiedDesktopIdentity={kind:'desktop_session',userId:'synthetic-screen-reviewer',organizationId:'ws_internal_screen_coverage',role:'read_only',capabilities:['workspace:read','pipeline:read'],access:{allowed:true,code:'active',title:'Synthetic access',message:'Isolated component fixture only',planTier:'synthetic',billingStatus:'active',accessRequestPath:'/access',pricingPath:'/plans'}};
+const identity:VerifiedDesktopIdentity={kind:'desktop_session',userId:'synthetic-screen-reviewer',organizationId:'ws_internal_screen_coverage',role:'read_only',capabilities:['workspace:read','github:read'],access:{allowed:true,code:'active',title:'Synthetic access',message:'Isolated component fixture only',planTier:'synthetic',billingStatus:'active',accessRequestPath:'/access',pricingPath:'/plans'}};
 const originalScrollTo=Object.getOwnPropertyDescriptor(HTMLElement.prototype,'scrollTo');
 let accessAllowed=true;
 let requests:Array<{method:string;path:string}>;

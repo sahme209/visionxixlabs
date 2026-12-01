@@ -229,7 +229,7 @@ export function TicketsDirectoryView({identity, revision, onOpenReleases, onOpen
   const recordKey = record && key(record);
   const tab = detailSelection?.ticket === recordKey ? detailSelection?.tab ?? "Overview" : "Overview";
   const incident = record?.kind === "incident" ? record : undefined;
-  const canReadTriage = active && Boolean(incident) && identity.capabilities.includes("pipeline:read");
+  const canReadTriage = active && Boolean(incident) && identity.capabilities.includes("workspace:read");
   const triage = useIncidentInspection({
     incidentId: incident?.id ?? "", releaseId: incident?.releaseId ?? "", recordRevision: incident?.revision,
     identity, revision, active: canReadTriage,
@@ -272,7 +272,7 @@ export function TicketsDirectoryView({identity, revision, onOpenReleases, onOpen
 
   const showNoRows = data && !visible.length && Object.values(data.sources).some(source => source.state === "available");
 
-  const canReadLinkedReleases = identity.capabilities.includes("pipeline:read");
+  const canReadLinkedReleases = identity.capabilities.includes("workspace:read");
   const canReadSources = identity.capabilities.includes("github:read");
   const selectedSource = record?.kind === "change"
     ? changeDraftSourceSchema.safeParse({id: record.id, provider: record.provider, reference: record.reference}) : undefined;
