@@ -85,3 +85,15 @@ describe("bypass detection", () => {
     expect(explainEvent({ event: ok, deployerNames: [], activity: [{ kind: "governed_change", id: "c1", startedAt: new Date("2026-12-01T11:59:00Z"), endedAt: null, executorIdentity: "arn:aws:iam::123456789012:role/v19-deploy" }] })).toMatchObject({ explained: true });
   });
 });
+
+describe("customer round 22: LaunchDarkly audit log", () => {
+  it("attributes environment-scoped flag edits to the cloud:ld-<project>-<environment> scope", async () => {
+    const { normalizeEvent, explainEvent } = await import("../observedChange");
+    const e = normalizeEvent("launchdarkly_audit", { _id: "ld1", date: Date.parse("2026-12-01T12:00:00Z"), kind: "flag", name: "New checkout", member: { email: "dev@payco.test" }, accesses: [{ action: "updateOn", resource: "proj/default:env/production:flag/new-checkout" }], target: { resources: ["proj/default:env/production:flag/new-checkout"] } });
+    expect(e).toMatchObject({ eventId: "ld1", actor: "dev@payco.test", action: "launchdarkly:updateOn", resource: "flag/new-checkout", scope: "ld-default-production" });
+    expect(normalizeEvent("launchdarkly_audit", { _id: "ld2", date: 1, accesses: [{ action: "updateName" }], target: { resources: ["proj/default"] } })).toBeNull();
+    const t = normalizeEvent("launchdarkly_audit", { _id: "ld3", date: Date.parse("2026-12-01T12:00:00Z"), token: { name: "v19-deployer" }, accesses: [{ action: "updateFallthrough" }], target: { resources: ["proj/web;mobile:env/prod:flag/x"] } });
+    expect(t).toMatchObject({ actor: "token:v19-deployer", scope: "ld-web-prod" });
+    expect(explainEvent({ event: e!, deployerNames: [], activity: [] })).toMatchObject({ explained: false });
+  });
+});
