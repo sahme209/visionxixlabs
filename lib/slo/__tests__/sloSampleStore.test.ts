@@ -57,3 +57,26 @@ describe("recordSloSamples", () => {
     expect(m.webhook).not.toHaveBeenCalled();
   });
 });
+
+describe("customer round 25: SLO samples can't erase recorded failures", () => {
+  beforeEach(() => { vi.clearAllMocks(); m.env.mockResolvedValue({ id: "env_p", slug: "prod", tier: "prod", tags: ["slo:99.9"] }); });
+
+  it("refuses a re-delivery that rewrites a bad hour as good, keeps late data that only adds, and audits the refusal", async () => {
+    m.samples.mockResolvedValueOnce([{ service: "api", hourStart: h(2), good: 900, total: 1000 }, { service: "api", hourStart: h(1), good: 990, total: 1000 }]);
+    const r = await recordSloSamples({ organizationId: "o", environmentSlug: "prod", now, samples: [
+      { service: "api", hourStart: h(2), good: 1000, total: 1000 },
+      { service: "api", hourStart: h(1), good: 1490, total: 1500 },
+    ] });
+    expect(r).toMatchObject({ ok: true, data: { recorded: 1, refusedRewrites: 1 } });
+    expect(m.upsert).toHaveBeenCalledTimes(1);
+    expect(m.upsert).toHaveBeenCalledWith(expect.objectContaining({ update: { good: 1490, total: 1500 } }));
+    expect(m.audit).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ kind: "slo.sample_rewrite_refused", outcome: "rejected" }));
+  });
+
+  it("refuses a re-delivery that shrinks an hour's total", async () => {
+    m.samples.mockResolvedValueOnce([{ service: "api", hourStart: h(1), good: 100, total: 200 }]);
+    const r = await recordSloSamples({ organizationId: "o", environmentSlug: "prod", now, samples: [{ service: "api", hourStart: h(1), good: 0, total: 100 }] });
+    expect(r).toMatchObject({ ok: true, data: { recorded: 0, refusedRewrites: 1 } });
+    expect(m.upsert).not.toHaveBeenCalled();
+  });
+});
