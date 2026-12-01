@@ -25,6 +25,7 @@ const FIELDS: Record<CheckKind, Array<{ name: string; label: string; placeholder
   cost_estimate: [{ name: "tool", label: "Estimated with", placeholder: "infracost", options: ["infracost"] }, { name: "path", label: "Infrastructure code path", placeholder: "infra" }, { name: "maxMonthlyIncreaseUsd", label: "Max monthly increase (USD)", placeholder: "500", numeric: true }],
   artifact_digest: [{ name: "image", label: "Image (registry/repository, no tag; leave empty for a source or file digest)", placeholder: "ghcr.io/acme/web", optional: true }, { name: "signerWorkflow", label: "Require a Sigstore signature by this workflow (optional)", placeholder: "https://github.com/acme/web/.github/workflows/release.yml@refs/heads/main", optional: true }],
   migration_safety: [{ name: "path", label: "Migrations folder", placeholder: "prisma/migrations" }, { name: "dialect", label: "Database", placeholder: "postgresql", options: ["postgresql", "mysql"] }, { name: "blockLocking", label: "Also fail on statements that lock busy tables", placeholder: "no", options: ["no", "yes"], boolean: true }],
+  code_coverage: [{ name: "tool", label: "Measured with", placeholder: "Vitest, Jest, pytest-cov, JaCoCo…" }, { name: "minLinePercent", label: "Minimum line coverage (%)", placeholder: "80", numeric: true }, { name: "maxDropPercent", label: "Largest allowed drop against the last passing release (points, optional)", placeholder: "2", numeric: true, optional: true }],
   policy_conftest: [{ name: "policyPath", label: "Rego policy folder", placeholder: "policy" }, { name: "targets", label: "Files to check (one path per line)", placeholder: "k8s/deployment.yaml\nterraform/plan.json", multiline: true }, { name: "namespace", label: "Rego package (optional)", placeholder: "main", optional: true }],
 };
 const EMPTY: Draft = { key: "", name: "", kind: "smoke_test", stage: "verify", mode: "blocking", fields: {}, enabled: true };
@@ -64,6 +65,7 @@ function summary(c: Check): string {
     case "artifact_digest": return `Every environment must deploy the same ${s.image ? `${s.image} ` : "build "}digest for a release${s.signerWorkflow ? `, signed by ${String(s.signerWorkflow).replace(/^https:\/\/github\.com\//, "")}` : ""}`;
     case "migration_safety": return `New ${String(s.dialect)} migrations in ${String(s.path)} · fails on unmarked destructive SQL${s.blockLocking ? " and on table-locking statements" : ""}`;
     case "policy_conftest": return `OPA rules in ${String(s.policyPath)} against ${(s.targets as string[]).length} path${(s.targets as string[]).length === 1 ? "" : "s"}${s.namespace ? ` · package ${String(s.namespace)}` : ""} · fails on any deny`;
+    case "code_coverage": return `${s.tool} · at least ${s.minLinePercent}% of lines${s.maxDropPercent !== undefined ? ` · may fall at most ${s.maxDropPercent} points` : ""}`;
     case "cost_estimate": return `Infracost on ${s.path} · fails above +${formatUsd(Number(s.maxMonthlyIncreaseUsd))}/month`;
   }
 }

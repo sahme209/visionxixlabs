@@ -138,6 +138,8 @@ function job(c: GeneratableCheck): string[] | { skip: string } {
       return { skip: `reported by each environment's deploy job with the digest of ${s.image ? String(s.image) : "the build"} it deployed: POST /api/v1/checks/results with artifactDigest and environmentSlug` };
     case "security_scan":
       return { skip: `reported by ${String(s.tool)} in your pipeline: report with POST /api/v1/checks/results and include findings { critical, high } so V19 applies the limits (at most ${String(s.maxCritical)} critical, ${String(s.maxHigh)} high)` };
+    case "code_coverage":
+      return { skip: `reported by ${String(s.tool)} in your pipeline: report with POST /api/v1/checks/results and include coverage { linePercent } so V19 applies the minimum (${String(s.minLinePercent)}% of lines${s.maxDropPercent !== undefined ? `, at most ${String(s.maxDropPercent)} points lower than the last passing release` : ""})` };
   }
 }
 

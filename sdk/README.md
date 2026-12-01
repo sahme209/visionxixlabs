@@ -544,6 +544,17 @@ required). V19 applies the check's own limits and records `failed` with
 sent. Without `findings`, the reported status stands. `findings` is refused for
 other check kinds.
 
+For a **code coverage** check, add `coverage` with the percentages your test
+runner measured: `{ "linePercent": 84.2, "branchPercent": 71 }` (line coverage
+is required). V19 applies the check's own rules and records `failed` with
+`statusReason: "below_minimum"` when line coverage is under `minLinePercent`, or
+`"coverage_dropped"` when it fell by more than `maxDropPercent` points against the
+latest passing result for a different release. A `passed` report without
+`coverage` is recorded as `failed` (`coverage_missing`); CI's own `failed` or
+`error` always stands. The response includes `recordedStatus`, `statusReason` and
+`coverageDropPercent` (negative when coverage rose; null on the first release).
+`coverage` is refused for other check kinds.
+
 For a **build-once artifact** check, each environment's deploy job reports the
 image digest it actually deployed: add `artifactDigest` (`sha256:` and 64 hex
 characters), `releaseRef` (the commit) and `environmentSlug`. The first digest

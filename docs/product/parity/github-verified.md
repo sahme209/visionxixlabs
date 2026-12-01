@@ -10,10 +10,10 @@ Notes: evidence paths are the file where the behavior lives. 'Flag-gated' means 
 
 | Status | All | Part A | Part B |
 |---|---|---|---|
-| HAS | 83 | 72 | 11 |
+| HAS | 84 | 73 | 11 |
 | USES | 58 | 46 | 12 |
 | PARTIAL | 52 | 48 | 4 |
-| MISSING | 9 | 9 | 0 |
+| MISSING | 8 | 8 | 0 |
 | N/A | 169 | 116 | 53 |
 | Total | 371 | 291 | 80 |
 
@@ -168,7 +168,7 @@ Notes: evidence paths are the file where the behavior lives. 'Flag-gated' means 
 | G-145 | Rulesets: rules: Require code scanning results | HAS | security_scan checks with severity limits: lib/releaseops/securityScanResult.ts, checkLibrary.ts |
 | G-146 | Rulesets: rules: Require code quality results | PARTIAL | Lint checks (shellcheck/hadolint) in check library; no quality score gate |
 | G-147 | Rulesets: rules: Require license compliance results | PARTIAL | lib/compliance/licenseAuditor.ts exists but not wired into any gate |
-| G-148 | Rulesets: rules: Restrict code coverage | MISSING | No code-coverage threshold check kind |
+| G-148 | Rulesets: rules: Restrict code coverage | HAS | `code_coverage` check kind: CI reports line coverage to /api/v1/checks/results and V19 applies the minimum and the allowed drop against the last passing release itself (lib/releaseops/coverageResult.ts); a blocking check holds the deploy — added 1 Dec 2026 |
 | G-149 | Rulesets: rules: Push rule: restrict file paths | USES | file_path_restriction recognized: lib/tauri/releaseDirectMergeSupport.ts |
 | G-150 | Rulesets: rules: Push rule: restrict file path length | USES | max_file_path_length recognized: lib/tauri/releaseDirectMergeSupport.ts |
 | G-151 | Rulesets: rules: Push rule: restrict file extensions | USES | file_extension_restriction recognized: lib/tauri/releaseDirectMergeSupport.ts |
@@ -432,5 +432,5 @@ Top 30 gaps (MISSING plus the weakest PARTIAL rows a governance buyer would rais
 
 ## All rows marked MISSING
 
-G-148, G-169, G-223, G-245, G-246, G-248, G-264, G-268, G-291
+G-169, G-223, G-245, G-246, G-248, G-264, G-268, G-291
 
