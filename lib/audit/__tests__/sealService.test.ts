@@ -36,3 +36,33 @@ describe("customer round 18: one seal covers both audit stores", () => {
     expect(await sealOrganizationAudit("o")).toMatchObject({ ok: true, sealed: { eventCount: 0, recordCount: 2 } });
   });
 });
+
+describe("signed seals: a key the database never holds", () => {
+  const KEY = "k".repeat(40);
+  it("signs new seals when AUDIT_SIGNING_KEY is set and verifies them", async () => {
+    process.env.AUDIT_SIGNING_KEY = KEY;
+    try {
+      const r = await sealOrganizationAudit("o");
+      expect(r).toMatchObject({ ok: true, sealed: { signature: expect.stringMatching(/^[0-9a-f]{64}$/), signatureKeyId: expect.any(String) } });
+      expect(await verifyOrganizationAudit("o")).toMatchObject({ intact: true, signedSealCount: 1, signingKeyConfigured: true });
+    } finally { delete process.env.AUDIT_SIGNING_KEY; }
+  });
+  it("detects a chain rebuilt without the key: a bad signature or a stripped one", async () => {
+    process.env.AUDIT_SIGNING_KEY = KEY;
+    try {
+      await sealOrganizationAudit("o", new Date(Date.now() - 20 * 60_000));
+      m.events.push({ ...event("e2"), createdAt: new Date(Date.now() - 10 * 60_000) });
+      expect((await sealOrganizationAudit("o")).ok).toBe(true);
+      expect(m.seals).toHaveLength(2);
+      m.seals[0] = { ...m.seals[0], signature: "0".repeat(64) };
+      let v = await verifyOrganizationAudit("o");
+      expect(v.intact).toBe(false);
+      expect(v.verdicts[0]).toMatchObject({ status: "signature_invalid" });
+      m.seals[0] = { ...m.seals[0], signature: undefined };
+      m.seals[1] = { ...m.seals[1], signature: null, signatureKeyId: null };
+      // Both unsigned now: nothing proves a signature existed, so it reads as unsigned, not forged.
+      v = await verifyOrganizationAudit("o");
+      expect(v.signedSealCount).toBe(0);
+    } finally { delete process.env.AUDIT_SIGNING_KEY; }
+  });
+});

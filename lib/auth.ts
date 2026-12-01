@@ -1,4 +1,5 @@
 import { NextAuthOptions } from "next-auth";
+import { checkSecondStep, type MfaCheck, type MfaDb } from "@/lib/auth/mfaSignIn";
 import { COMPANY_SIGN_IN_PROVIDER, companySignInRequired, companySignInRequiredUrl, type SsoEnforcementRepo } from "@/lib/identity/ssoEnforcement";
 import CredentialsProvider from "next-auth/providers/credentials";
 import GoogleProvider from "next-auth/providers/google";
@@ -35,6 +36,7 @@ function buildProviders(): NextAuthOptions["providers"] {
       credentials: {
         email: { label: "Email", type: "email" },
         password: { label: "Password", type: "password" },
+        otp: { label: "Code", type: "text" },
       },
       async authorize(credentials) {
         if (!credentials?.email || !credentials?.password) return null;
@@ -51,6 +53,7 @@ function buildProviders(): NextAuthOptions["providers"] {
         // spreading guesses across instances does not raise the limit.
         if (!(await allowAttempt(LOGIN_LIMIT, normalizedEmail))) return null;
         let user;
+        let secondStep: MfaCheck = { ok: false, error: "MfaCodeInvalid" };
         try {
           user = await prisma.user.findUnique({ where: { email: normalizedEmail } });
           // Password possession is not proof of mailbox control. Credentials
@@ -59,10 +62,14 @@ function buildProviders(): NextAuthOptions["providers"] {
           if (!user?.passwordHash || !user.emailVerifiedAt) return null;
           const valid = await compare(credentials.password, user.passwordHash);
           if (!valid) return null;
+          // Two-step sign-in: the password was right; now the authenticator or recovery code.
+          secondStep = await checkSecondStep(prisma as unknown as MfaDb, user, (credentials as { otp?: string }).otp);
         } catch (err) {
           console.error("[NextAuth authorize]", err);
           return null;
         }
+        // NextAuth passes a thrown message to the sign-in page as the error, which shows the code field.
+        if (!secondStep.ok) throw new Error(secondStep.error);
         // Workspace membership bootstrap is best-effort, same as the OAuth
         // path above — a transient failure here must not deny a verified
         // password login.
@@ -76,7 +83,7 @@ function buildProviders(): NextAuthOptions["providers"] {
             errorCode: err instanceof Error && "code" in err ? (err as { code?: unknown }).code : undefined,
           });
         }
-        const verifiedUser = { id: user.id, email: user.email, name: user.name, image: user.image };
+        const verifiedUser = { id: user.id, email: user.email, name: user.name, image: user.image, mfa: secondStep.method !== "none" };
         attestCanonicalIdentity(verifiedUser, user, "credentials");
         return verifiedUser;
       },
@@ -398,7 +405,7 @@ export const authOptions: NextAuthOptions = {
         && account.type === "credentials"
         && canonicalIdentity(user, "credentials") !== null;
     },
-    async jwt({ token, user, account }) {
+    async jwt({ token, user, account, trigger }) {
       if (user) {
         const provider = account?.provider ?? "credentials";
         const identity = canonicalIdentity(user, provider, provider === "credentials" ? undefined : account?.providerAccountId);
@@ -409,7 +416,14 @@ export const authOptions: NextAuthOptions = {
         token.identityVersion = 1;
         // When this sign-in happened; workspace session policies measure from here.
         token.authAt = Math.floor(Date.now() / 1000);
+        token.seenAt = token.authAt;
+        // A password sign-in without the second step. Workspaces that require two-step sign-in refuse it;
+        // Google, GitHub and company sign-in carry the provider's own MFA.
+        token.passwordOnly = provider === "credentials" && (user as { mfa?: boolean }).mfa !== true;
       }
+      // The browser reports activity (components/auth/ActivityHeartbeat) through a session update;
+      // workspace idle limits measure from here.
+      if (trigger === "update") token.seenAt = Math.floor(Date.now() / 1000);
       if (token.identityVersion !== 1 || typeof token.id !== "string" || !token.id) throw new Error("canonical_identity_required");
       return token;
     },
@@ -417,6 +431,8 @@ export const authOptions: NextAuthOptions = {
       if (token.identityVersion !== 1 || typeof token.id !== "string" || !token.id) throw new Error("canonical_identity_required");
       if (session.user) (session.user as { id?: string }).id = token.id;
       if (typeof token.authAt === "number") (session as { authAt?: number }).authAt = token.authAt;
+      if (typeof token.seenAt === "number") (session as { seenAt?: number }).seenAt = token.seenAt;
+      (session as { passwordOnly?: boolean }).passwordOnly = token.passwordOnly === true;
       return session;
     },
   },

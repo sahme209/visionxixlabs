@@ -43,10 +43,12 @@ it.each([true, false])("retains Windows caveat, manifest facts and readiness rou
   const signing = await screen.findByText("Windows · Manifest reports signed");
   const card = signing.closest("article")!;
   expect(card.textContent).toContain(windowsAsset.installFriction);
-  expect(card.textContent).toContain("Windows trusted signing remains unresolved");
-  expect(card.textContent).toContain("SmartScreen warnings may appear");
-  expect(card.textContent).toContain("does not establish Windows trust or reputation");
+  expect(card.textContent).toContain("isn't yet signed with a trusted Windows certificate");
+  expect(card.textContent).toContain("SmartScreen may warn");
   expect(card.textContent).toContain("Follow your organization’s software policy");
+  // The Microsoft Store listing is the first choice on Windows.
+  const store = Array.from(card.querySelectorAll("a")).find((a) => a.textContent?.includes("Microsoft Store"))!;
+  expect(store.getAttribute("href")).toBe("https://apps.microsoft.com/detail/9NT5CQGD24GL");
   const action = ready ? "Download for Windows" : "Check Windows availability";
   expect(screen.queryByRole("link", { name: ready ? "Check Windows availability" : "Download for Windows" })).toBeNull();
   for (const link of screen.getAllByRole("link", { name: action })) {

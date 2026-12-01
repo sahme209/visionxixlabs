@@ -233,7 +233,7 @@
     {
       "href": "/docs/desktop-install",
       "source": "app/docs/desktop-install/page.tsx",
-      "sourceSha256": "3025440a576849cf93115a1a74ef4504434e2df6ae5230bd89f3b197261a1368",
+      "sourceSha256": "0ef5b023ab1a8ed9b427e20e137ac29586dc2687000ffc34feda7c2958ab2e8e",
       "fields": [
         "Install the desktop app.",
         "The website explains and distributes V19 Agent. Deployment intake, approvals, guided operations, validation, and evidence workflows live in the installed application.",
@@ -355,7 +355,7 @@
     {
       "href": "/docs/trust-tools",
       "source": "app/docs/trust-tools/page.tsx",
-      "sourceSha256": "fdeb052ce04daf194774c4057217cfe3ea25f44c6e521a2d095838040bd3323c",
+      "sourceSha256": "8e69f285d198fd647eb28e94f6b9410b45d1248d94ad3ab8625b16cb9b6bd94c",
       "fields": [
         "Prove, replay, preview.",
         "Three read-only tools on Control → Trust tools. Each states its limits.",
@@ -484,7 +484,7 @@
     {
       "href": "/docs/members",
       "source": "app/docs/members/page.tsx",
-      "sourceSha256": "a558351ccb4a07cbfa8bcafb5563959d5b320f9e725528766eb9f8be488554b1",
+      "sourceSha256": "00369e6573505c4493ef4c4bc4805c679941f2a4c734266a05773dce29df9004",
       "fields": [
         "Invite people and manage roles.",
         "Owners and admins manage members on Control → Members. Every change is recorded in the audit log.",

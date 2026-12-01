@@ -5,6 +5,7 @@ CREATE TABLE "User" (
  "id" TEXT PRIMARY KEY, "email" TEXT UNIQUE NOT NULL, "name" TEXT, "passwordHash" TEXT,
  "emailVerifiedAt" TIMESTAMP(3), "image" TEXT, "stripeCustomerId" TEXT UNIQUE,
  "stripeSubscriptionId" TEXT, "plan" TEXT, "planExpiresAt" TIMESTAMP(3), "modules" JSONB,
+ "mfaTotpSecret" TEXT, "mfaEnabledAt" TIMESTAMP(3), "mfaLastStep" INTEGER, "mfaRecoveryHashes" TEXT[] DEFAULT ARRAY[]::TEXT[],
  "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP, "updatedAt" TIMESTAMP(3) NOT NULL
 );
 CREATE TABLE "OrgMembership" (

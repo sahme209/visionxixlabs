@@ -221,6 +221,12 @@ model User {
   name                 String?
   passwordHash         String? // for credentials auth
   emailVerifiedAt      DateTime?
+  /// Two-step sign-in for password accounts: the authenticator secret (encrypted), when it was turned on,
+  /// the last code step used (so a code can't be replayed) and hashes of unused recovery codes.
+  mfaTotpSecret        String?
+  mfaEnabledAt         DateTime?
+  mfaLastStep          Int?
+  mfaRecoveryHashes    String[]  @default([])
   image                String?
   stripeCustomerId     String?   @unique
   stripeSubscriptionId String?
@@ -1673,6 +1679,25 @@ model SsoLoginAttempt {
 /// deprovisioned SCIM user is distinguishable in the audit trail from a
 /// manually-removed one, and so sync failures never silently delete a
 /// membership row outright.
+/// A group pushed by the organization's identity provider over SCIM. A workspace owner can map a
+/// group to a role; members of mapped groups who already belong to the workspace get that role.
+model ScimGroup {
+  id             String   @id @default(cuid())
+  organizationId String
+  externalId     String?
+  displayName    String
+  /// ScimProvisionedIdentity ids.
+  memberIds      String[] @default([])
+  /// Role given to members (admin, operator, security_reviewer, finance_viewer, read_only). Null = not mapped.
+  mappedRole     String?
+  mappedBy       String?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  @@unique([organizationId, displayName])
+  @@index([organizationId])
+}
+
 model ScimProvisionedIdentity {
   id               String    @id @default(cuid())
   organizationId   String
@@ -2599,7 +2624,12 @@ model WorkspaceIncidentWebhook {
 /// (enterprise session control). Absent = the default 30-day session.
 model WorkspaceSessionPolicy {
   organizationId  String   @id
-  maxSessionHours Int
+  /// Absolute limit: sign in again this many hours after signing in. Null = default (30 days).
+  maxSessionHours Int?
+  /// Idle limit: a browser session with no activity for this many minutes must sign in again. Null = none.
+  idleMinutes     Int?
+  /// When true, people signing in with a password must use two-step sign-in to open this workspace.
+  requireMfa      Boolean  @default(false)
   updatedBy       String
   createdAt       DateTime @default(now())
   updatedAt       DateTime @updatedAt
@@ -5650,6 +5680,9 @@ model AuditSeal {
   /// Version 2: workforce records in the window (by SecureAuditRecord.createdAt) and their rolling root.
   recordCount    Int?
   recordsRoot    String?
+  /// HMAC-SHA256 of sealHash with AUDIT_SIGNING_KEY (held outside the database), and that key's id.
+  signature      String?
+  signatureKeyId String?
   createdAt      DateTime @default(now())
 
   @@unique([organizationId, sequence])

@@ -68,6 +68,7 @@ export default function DesktopInstallPage() {
       </DocSection>
 
       <DocSection id="install-windows" title="Install — Windows x64" kicker="04">
+        <p>The simplest way on Windows is <a href="https://apps.microsoft.com/detail/9NT5CQGD24GL" className="underline underline-offset-2">V19 Studio in the Microsoft Store</a>. Microsoft signs and updates it, so there is no SmartScreen warning. To use the direct installer instead, follow these steps.</p>
         <Step number={1} title="Download MSI or EXE">
           <p>The generic Windows download prefers the MSI when it is present in the live manifest. The release page also exposes the NSIS <code>.exe</code>.</p>
         </Step>
