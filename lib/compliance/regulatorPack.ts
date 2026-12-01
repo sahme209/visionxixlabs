@@ -11,7 +11,7 @@
 import { createHash } from "node:crypto";
 import type { ChangeReport } from "./changeReport";
 
-export const REGULATOR_FRAMEWORKS = ["dora", "sox", "soc2", "pci", "iso27001"] as const;
+export const REGULATOR_FRAMEWORKS = ["dora", "sox", "soc2", "pci", "iso27001", "hipaa", "hitrust"] as const;
 export type RegulatorFramework = (typeof REGULATOR_FRAMEWORKS)[number];
 
 const FRAMEWORK_NAMES: Record<RegulatorFramework, string> = {
@@ -20,21 +20,25 @@ const FRAMEWORK_NAMES: Record<RegulatorFramework, string> = {
   soc2: "SOC 2 — CC8.1 change management",
   pci: "PCI DSS v4.0 — 6.5.1 and 6.5.2 change control",
   iso27001: "ISO/IEC 27001:2022 — A.8.32 change management",
+  hipaa: "HIPAA Security Rule — audit controls, activity review and change control for systems holding ePHI (45 CFR 164.308, 164.312)",
+  hitrust: "HITRUST CSF — change control and audit logging (10.k, 09.aa)",
 };
 
 type ControlKey = "recorded" | "authorized" | "tested" | "reviewed" | "emergency" | "rollback" | "unauthorized";
 
 const CONTROLS: Record<ControlKey, { requirement: string; refs: Partial<Record<RegulatorFramework, string>>; evidence: string }> = {
-  recorded: { requirement: "Every production change is recorded with who, what, when and where.", refs: { dora: "Art. 17(1)", sox: "PC-1", soc2: "CC8.1", pci: "6.5.1", iso27001: "A.8.32" }, evidence: "Deployment and governed-change records, each tied to an environment, a commit or content hash and the requesting person." },
-  authorized: { requirement: "Changes are authorized before they reach production.", refs: { dora: "Art. 17(1)(a)", sox: "PC-2", soc2: "CC8.1", pci: "6.5.1", iso27001: "A.8.32" }, evidence: "Branch policy enforced at dispatch, approvals bound to the exact commit, change tickets, or a two-person emergency bypass." },
-  tested: { requirement: "Changes are tested before production, and failures stop them.", refs: { dora: "Art. 17(1)(a)", sox: "PC-3", soc2: "CC8.1", pci: "6.5.1", iso27001: "A.8.32" }, evidence: "Blocking deployment checks reported by CI for the exact commit." },
-  reviewed: { requirement: "Someone other than the author reviews or approves the change (segregation of duties).", refs: { dora: "Art. 17(1)(c)", sox: "PC-4", soc2: "CC8.1", pci: "6.5.1", iso27001: "A.8.32" }, evidence: "A linked pull request, or an approval by a person other than the deployer." },
-  emergency: { requirement: "Emergency changes are documented and agreed by a second person.", refs: { dora: "Art. 17(1)(d)", sox: "PC-5", soc2: "CC8.1", pci: "6.5.1", iso27001: "A.8.32" }, evidence: "Emergency bypasses with reason, the person who used it and the second owner or admin who agreed." },
-  rollback: { requirement: "Changes have a way back (fallback or back-out procedure).", refs: { dora: "Art. 17(1)(e)", sox: "PC-6", soc2: "CC8.1", pci: "6.5.1", iso27001: "A.8.32" }, evidence: "Recorded rollback plans for non-code changes; rollback outcome for failed deployments." },
-  unauthorized: { requirement: "Changes made outside the process are detected and followed up.", refs: { dora: "Art. 17(1)", sox: "PC-7", soc2: "CC8.1", pci: "6.5.2", iso27001: "A.8.32" }, evidence: "Cloud and cluster audit-log changes that no V19 record explains, and whether someone acknowledged them." },
+  recorded: { requirement: "Every production change is recorded with who, what, when and where.", refs: { dora: "Art. 17(1)", sox: "PC-1", soc2: "CC8.1", pci: "6.5.1", iso27001: "A.8.32", hipaa: "164.312(b)", hitrust: "09.aa" }, evidence: "Deployment and governed-change records, each tied to an environment, a commit or content hash and the requesting person." },
+  authorized: { requirement: "Changes are authorized before they reach production.", refs: { dora: "Art. 17(1)(a)", sox: "PC-2", soc2: "CC8.1", pci: "6.5.1", iso27001: "A.8.32", hipaa: "164.308(a)(4)", hitrust: "10.k" }, evidence: "Branch policy enforced at dispatch, approvals bound to the exact commit, change tickets, or a two-person emergency bypass." },
+  tested: { requirement: "Changes are tested before production, and failures stop them.", refs: { dora: "Art. 17(1)(a)", sox: "PC-3", soc2: "CC8.1", pci: "6.5.1", iso27001: "A.8.32", hipaa: "164.308(a)(8)", hitrust: "10.k" }, evidence: "Blocking deployment checks reported by CI for the exact commit." },
+  reviewed: { requirement: "Someone other than the author reviews or approves the change (segregation of duties).", refs: { dora: "Art. 17(1)(c)", sox: "PC-4", soc2: "CC8.1", pci: "6.5.1", iso27001: "A.8.32", hipaa: "164.308(a)(1)(ii)(D)", hitrust: "10.k" }, evidence: "A linked pull request, or an approval by a person other than the deployer." },
+  emergency: { requirement: "Emergency changes are documented and agreed by a second person.", refs: { dora: "Art. 17(1)(d)", sox: "PC-5", soc2: "CC8.1", pci: "6.5.1", iso27001: "A.8.32", hipaa: "164.312(a)(2)(ii)", hitrust: "10.k" }, evidence: "Emergency bypasses with reason, the person who used it and the second owner or admin who agreed." },
+  rollback: { requirement: "Changes have a way back (fallback or back-out procedure).", refs: { dora: "Art. 17(1)(e)", sox: "PC-6", soc2: "CC8.1", pci: "6.5.1", iso27001: "A.8.32", hipaa: "164.308(a)(7)", hitrust: "10.k" }, evidence: "Recorded rollback plans for non-code changes; rollback outcome for failed deployments." },
+  unauthorized: { requirement: "Changes made outside the process are detected and followed up.", refs: { dora: "Art. 17(1)", sox: "PC-7", soc2: "CC8.1", pci: "6.5.2", iso27001: "A.8.32", hipaa: "164.308(a)(1)(ii)(D)", hitrust: "09.aa" }, evidence: "Cloud and cluster audit-log changes that no V19 record explains, and whether someone acknowledged them." },
 };
 
 export interface GovernedChangeRow { id: string; date: string; environment: string; production: boolean; kind: string; target: string; risk: string; status: string; emergency: boolean; approved: boolean; changeTicket: string | null; hasRollbackPlan: boolean; requestedBy: string }
+/** An AI agent's request through the agent gateway that acted on production (it reported an outcome, or was approved). */
+export interface AgentRequestRow { id: string; date: string; agentName: string; actionKind: string; target: string; status: string; policyDecision: string; decidedBy: string | null; outcome: string | null }
 export interface ObservedChangeRow { id: string; date: string; environment: string; actor: string; action: string; resource: string; explained: boolean; acknowledgedBy: string | null }
 
 export interface RegulatorControl { key: ControlKey; reference: string; requirement: string; evidence: string; covered: number; population: number; percent: number | null; exceptions: string[] }
@@ -43,7 +47,7 @@ export interface RegulatorPack {
   from: string; to: string; generatedAt: string;
   population: { deployments: number; productionDeployments: number; governedChanges: number; productionGovernedChanges: number; observedChanges: number; unexplainedChanges: number };
   controls: RegulatorControl[];
-  governedChanges: GovernedChangeRow[]; observedChanges: ObservedChangeRow[];
+  governedChanges: GovernedChangeRow[]; observedChanges: ObservedChangeRow[]; agentRequests: AgentRequestRow[];
   changeReportDigest: string; truncated: boolean; digest: string;
   disclaimer: string;
 }
@@ -58,6 +62,7 @@ function control(key: ControlKey, framework: RegulatorFramework, covered: number
 export function buildRegulatorPack(input: {
   framework: RegulatorFramework; report: ChangeReport; approvedExecutionIds: ReadonlySet<string>;
   governedChanges: readonly GovernedChangeRow[]; observedChanges: readonly ObservedChangeRow[]; generatedAt: Date; truncated?: boolean;
+  agentRequests?: readonly AgentRequestRow[];
 }): RegulatorPack {
   const f = input.framework;
   const prodDeploys = input.report.rows.filter((r) => r.production);
@@ -65,6 +70,13 @@ export function buildRegulatorPack(input: {
   const prodGoverned = governed.filter((g) => g.production && (APPLIED.has(g.status) || g.status === "allowed"));
   const observed = [...input.observedChanges].sort((a, b) => a.date.localeCompare(b.date) || a.id.localeCompare(b.id));
   const unexplained = observed.filter((o) => !o.explained);
+  // AI-agent actions on production are changes too: recorded, and authorized by a person or by policy.
+  const agents = [...(input.agentRequests ?? [])].sort((a, b) => a.date.localeCompare(b.date) || a.id.localeCompare(b.id));
+  const agentActed = agents.filter((a) => a.outcome !== null || a.status === "approved");
+  const agentUnauthorized = agentActed.filter((a) => a.policyDecision !== "allow" && !a.decidedBy).map((a) => `agent:${a.id}`);
+  const agentUnreviewed = agentActed.filter((a) => !a.decidedBy).map((a) => `agent:${a.id}`);
+  // A production governed change is reviewed when someone other than its requester approved it.
+  const governedUnreviewed = prodGoverned.filter((g) => !g.approved && !g.emergency).map((g) => `change:${g.id}`);
 
   const has = (r: (typeof prodDeploys)[number], x: string) => r.exceptions.includes(x as never);
   const notAuthorized = [
@@ -87,23 +99,27 @@ export function buildRegulatorPack(input: {
   ];
   const unhandled = unexplained.filter((o) => !o.acknowledgedBy).map((o) => `observed:${o.id}`);
 
-  const recordedPopulation = prodDeploys.length + prodGoverned.length + unexplained.length;
+  const recordedPopulation = prodDeploys.length + prodGoverned.length + agentActed.length + unexplained.length;
+  const authorizedPopulation = prodDeploys.length + prodGoverned.length + agentActed.length;
+  const reviewedPopulation = prodDeploys.length + prodGoverned.length + agentActed.length;
+  const allUnreviewed = [...unreviewed, ...governedUnreviewed, ...agentUnreviewed];
+  const allUnauthorized = [...notAuthorized, ...agentUnauthorized];
   const controls = [
-    control("recorded", f, prodDeploys.length + prodGoverned.length, recordedPopulation, unexplained.map((o) => `observed:${o.id}`)),
-    control("authorized", f, prodDeploys.length + prodGoverned.length - notAuthorized.length, prodDeploys.length + prodGoverned.length, notAuthorized),
+    control("recorded", f, prodDeploys.length + prodGoverned.length + agentActed.length, recordedPopulation, unexplained.map((o) => `observed:${o.id}`)),
+    control("authorized", f, authorizedPopulation - allUnauthorized.length, authorizedPopulation, allUnauthorized),
     control("tested", f, prodDeploys.length - untested.length, prodDeploys.length, untested),
-    control("reviewed", f, prodDeploys.length - unreviewed.length, prodDeploys.length, unreviewed),
+    control("reviewed", f, reviewedPopulation - allUnreviewed.length, reviewedPopulation, allUnreviewed),
     control("emergency", f, emergencies.length - undocumentedEmergencies.length, emergencies.length, undocumentedEmergencies),
     control("rollback", f, prodGoverned.length + failedDeploys.length - noWayBack.length, prodGoverned.length + failedDeploys.length, noWayBack),
     control("unauthorized", f, unexplained.length - unhandled.length, unexplained.length, unhandled),
   ];
-  const body = { framework: f, report: input.report.digest, controls, governed, observed };
+  const body = { framework: f, report: input.report.digest, controls, governed, observed, agents };
   const digest = createHash("sha256").update(JSON.stringify(body)).digest("hex");
   return {
     kind: "v19.regulator_pack", version: 1, framework: f, frameworkName: FRAMEWORK_NAMES[f], organizationId: input.report.organizationId,
     from: input.report.from, to: input.report.to, generatedAt: input.generatedAt.toISOString(),
     population: { deployments: input.report.rows.length, productionDeployments: prodDeploys.length, governedChanges: governed.length, productionGovernedChanges: prodGoverned.length, observedChanges: observed.length, unexplainedChanges: unexplained.length },
-    controls, governedChanges: governed, observedChanges: observed,
+    controls, governedChanges: governed, observedChanges: observed, agentRequests: agents,
     changeReportDigest: input.report.digest, truncated: input.report.truncated || Boolean(input.truncated), digest,
     disclaimer: "Recorded facts from V19, mapped to the framework by V19. Coverage is measured, not certified; your auditor decides whether each control is effective. Changes made outside V19 appear only when audit logs were delivered to /api/v1/changes/observed.",
   };

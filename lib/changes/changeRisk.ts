@@ -46,7 +46,7 @@ export function scoreChangeRisk(input: ChangeRiskInput): ChangeRisk {
   const reasons: string[] = [];
   let score = 0;
   const add = (points: number, reason: string) => { score += points; reasons.push(reason); };
-  if (input.tier === "prod") add(3, "production environment"); else if (input.tier === "staging") add(1, "staging environment");
+  if (input.tier === "prod") add(3, "production environment"); else if (["staging", "stage", "preprod", "uat"].includes(input.tier)) add(1, "pre-production environment");
   const kw = KIND_WEIGHT[input.kind];
   if (kw >= 2) add(kw, `${input.kind.replace("_", " ")} change`);
   if (input.destructive) add(3, "destructive (deletes or overwrites data or access)");
@@ -83,4 +83,18 @@ export function localClock(now: Date, timeZone: string | null | undefined): { ho
   } catch {
     return { hour: now.getUTCHours(), weekday: now.getUTCDay() };
   }
+}
+
+/**
+ * Content that deletes or overwrites data or access, whatever the submitter declared: SQL DROP/TRUNCATE,
+ * a DELETE or UPDATE without WHERE, and common destructive infrastructure verbs.
+ */
+export function looksDestructive(content: string | undefined | null): boolean {
+  if (!content) return false;
+  const sql = content.replace(/--[^\n]*/g, " ").replace(/\/\*[\s\S]*?\*\//g, " ");
+  if (/\b(drop\s+(table|database|schema|index|view|column)|truncate(\s+table)?\s+\w|alter\s+table\s+\S+\s+drop\b)/i.test(sql)) return true;
+  for (const stmt of sql.split(";")) {
+    if (/\b(delete\s+from|update)\s+\S+/i.test(stmt) && !/\bwhere\b/i.test(stmt)) return true;
+  }
+  return /\b(terraform\s+destroy|kubectl\s+delete|aws\s+\S+\s+delete-|gcloud\s+\S+.*\sdelete\b|rm\s+-rf)\b/i.test(content);
 }

@@ -177,7 +177,7 @@
     {
       "href": "/docs/releaseops",
       "source": "app/docs/releaseops/page.tsx",
-      "sourceSha256": "6563e825630878de37193a7e9935253d13cb745bae80f42a4f46a06ae16c7858",
+      "sourceSha256": "8afd0f0033c4b5123dc2da8029dd49a1c4d34df31e59fb38f94baea52cf1f827",
       "fields": [
         "ReleaseOps overview.",
         "ReleaseOps is the deployment-governance workflow inside V19 Agent. It records and coordinates work around existing source-control, CI/CD, infrastructure, change-management, and communication systems.",
@@ -339,7 +339,7 @@
     {
       "href": "/docs/agent-gateway",
       "source": "app/docs/agent-gateway/page.tsx",
-      "sourceSha256": "542e39d037baaed5c3f2ebd0b558fbc6f42ac2bfbd3215ba0ac3c74e7f18ef83",
+      "sourceSha256": "9c8bcc985fc70964d8e75d66772a2db0aca1379503e250a54ca1b01fbc8da666",
       "fields": [
         "Govern any AI agent.",
         "Agents ask V19 before a consequential action. A person approves the exact change, and the outcome is recorded.",

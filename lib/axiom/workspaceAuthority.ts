@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/db";
+import { sessionAllowedInWorkspace } from "@/lib/auth/sessionWithinPolicy";
 import { isWorkspaceAdminRole } from "@/lib/desktop/desktopAuthorization";
 
 /**
@@ -15,8 +16,17 @@ export async function authorizedForOrganization(userId: string, organizationId: 
       where: { userId_organizationId: { userId, organizationId } },
       select: { role: true, acceptedAt: true },
     });
-    return Boolean(membership?.acceptedAt && (!mutation || isWorkspaceAdminRole(membership.role)));
+    if (!(membership?.acceptedAt && (!mutation || isWorkspaceAdminRole(membership.role)))) return false;
   } catch {
     return false;
   }
+  // The workspace's session rules (two-step sign-in, session length, idle limit) apply to every route that
+  // checks access this way, not only to pages using currentContext. Outside a browser request there is no
+  // session to judge, so nothing more is checked.
+  const session = await (async () => {
+    const [{ getServerSession }, { authOptions }] = await Promise.all([import("next-auth"), import("@/lib/auth")]);
+    return getServerSession(authOptions);
+  })().catch(() => null);
+  if (session && !(await sessionAllowedInWorkspace(session, organizationId))) return false;
+  return true;
 }

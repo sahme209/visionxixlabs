@@ -36,7 +36,8 @@ describe("regulator evidence pack", () => {
     expect(c.recorded).toMatchObject({ covered: 5, population: 6, exceptions: ["observed:o_1"], reference: "Art. 17(1)" });
     expect(c.authorized!.exceptions).toEqual(["change:c_iam"]);
     expect(c.tested!.exceptions).toEqual(["deployment:d_fail"]);
-    expect(c.reviewed!.exceptions).toEqual(["deployment:d_nopr"]);
+    // Round 21: production governed changes need a second person's approval too.
+    expect(c.reviewed!.exceptions).toEqual(["change:c_flag", "deployment:d_nopr"]);
     expect(c.emergency).toMatchObject({ population: 1, exceptions: ["change:c_iam"] });
     expect(c.rollback!.exceptions).toEqual(["change:c_iam"]);
     expect(c.unauthorized).toMatchObject({ covered: 0, population: 1, exceptions: ["observed:o_1"] });
@@ -54,6 +55,25 @@ describe("regulator evidence pack", () => {
     expect(csv).toContain("key,reference,requirement,covered,population,percent,exceptions,evidence");
     expect(csv).toContain(`# sha256: ${pack("dora").digest}`);
     expect(isRegulatorFramework("pci")).toBe(true);
-    expect(isRegulatorFramework("hipaa")).toBe(false);
+    expect(isRegulatorFramework("hipaa")).toBe(true);
+    expect(isRegulatorFramework("hitrust")).toBe(true);
+    expect(isRegulatorFramework("fedramp")).toBe(false);
+  });
+
+  it("round 21: includes AI-agent actions on production; HIPAA references", () => {
+    const p = buildRegulatorPack({
+      framework: "hipaa", report, generatedAt: at("30"), approvedExecutionIds: new Set(["d_fail"]), governedChanges: [], observedChanges: [],
+      agentRequests: [
+        { id: "a_ok", date: at("09").toISOString(), agentName: "claude-code", actionKind: "flag_change", target: "flag:x", status: "completed", policyDecision: "require_approval", decidedBy: "sec@corvane.test", outcome: "succeeded" },
+        { id: "a_auto", date: at("10").toISOString(), agentName: "copilot", actionKind: "read", target: "logs", status: "completed", policyDecision: "allow", decidedBy: null, outcome: "succeeded" },
+        { id: "a_pending", date: at("11").toISOString(), agentName: "copilot", actionKind: "deploy", target: "api", status: "pending", policyDecision: "require_approval", decidedBy: null, outcome: null },
+      ],
+    });
+    const c = Object.fromEntries(p.controls.map((x) => [x.key, x]));
+    expect(p.agentRequests).toHaveLength(3);
+    expect(c.recorded).toMatchObject({ reference: "164.312(b)", covered: 5 });
+    expect(c.reviewed!.exceptions).toContain("agent:a_auto");
+    expect(c.reviewed!.exceptions).not.toContain("agent:a_ok");
+    expect(c.authorized!.exceptions).not.toContain("agent:a_auto");
   });
 });

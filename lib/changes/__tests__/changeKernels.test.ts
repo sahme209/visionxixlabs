@@ -71,7 +71,17 @@ describe("bypass detection", () => {
   });
   it("explains a governed change applied by its declared executor", () => {
     const event = normalizeEvent("aws_cloudtrail", trail)!;
-    const change = [{ kind: "governed_change" as const, id: "c1", startedAt: new Date("2026-12-01T11:59:00Z"), endedAt: null, executorIdentity: "v19-deploy" }];
+    const change = [{ kind: "governed_change" as const, id: "c1", startedAt: new Date("2026-12-01T11:59:00Z"), endedAt: null, executorIdentity: "assumed-role/v19-deploy/gha" }];
     expect(explainEvent({ event, deployerNames: [], activity: change })).toMatchObject({ explained: true, by: "governed_change", id: "c1" });
+  });
+  it("round 21: a vague executor (a bare word or role name) explains nothing, so a break-glass human isn't whitewashed", () => {
+    const event = normalizeEvent("aws_cloudtrail", { ...trail, userIdentity: { arn: "arn:aws:sts::123456789012:assumed-role/BreakGlassHuman/mallory@example.test" } })!;
+    for (const executorIdentity of ["assumed-role", "v19-deploy", "BreakGlassHuman", "assumed-role/v19-deploy/gha", "role/v19-deploy"]) {
+      const change = [{ kind: "governed_change" as const, id: "c1", startedAt: new Date("2026-12-01T11:59:00Z"), endedAt: null, executorIdentity }];
+      expect(explainEvent({ event, deployerNames: [], activity: change })).toMatchObject({ explained: false });
+    }
+    // The declared role covers that role's own sessions.
+    const ok = normalizeEvent("aws_cloudtrail", trail)!;
+    expect(explainEvent({ event: ok, deployerNames: [], activity: [{ kind: "governed_change", id: "c1", startedAt: new Date("2026-12-01T11:59:00Z"), endedAt: null, executorIdentity: "arn:aws:iam::123456789012:role/v19-deploy" }] })).toMatchObject({ explained: true });
   });
 });

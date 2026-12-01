@@ -39,7 +39,9 @@ export function normalizeEvent(provider: ObservedProvider, raw: unknown, context
     if (!eventId || !occurredAt || !action || !account) return null;
     if (r.readOnly === true || READ_VERB.test(action) || str(r.errorCode)) return null;
     const ui = obj(r.userIdentity);
-    const actor = str(obj(obj(ui.sessionContext).sessionIssuer).arn) ?? str(ui.arn) ?? str(ui.principalId) ?? "unknown";
+    // The session ARN (assumed-role/<Role>/<session>) names both the role and who is using it; the issuer
+    // role ARN alone would make every person who assumes the role look the same.
+    const actor = str(ui.arn) ?? str(obj(obj(ui.sessionContext).sessionIssuer).arn) ?? str(ui.principalId) ?? "unknown";
     const resources = Array.isArray(r.resources) ? r.resources.map((x) => str(obj(x).ARN)).filter(Boolean) : [];
     const resource = resources[0] ?? `${str(r.eventSource) ?? "aws"}:${action}`;
     return { provider, eventId, occurredAt, actor, action: `${str(r.eventSource) ?? "aws"}:${action}`, resource: resource!, scope: `aws-${account}` };
@@ -99,13 +101,34 @@ function actorMatches(actor: string, name: string): boolean {
   return a.split(/[/:@]/).includes(n);
 }
 
+/**
+ * A governed change explains an event only when it named the exact identity that acted: the whole
+ * principal (ARN, email, service account), or a role-and-session path ("assumed-role/Deployer/v19-42")
+ * that the actor ends with. A bare word such as "assumed-role" or a role name alone explains nothing,
+ * so a person who assumed some other role can't hide behind an approved change.
+ */
+export function executorMatches(actor: string, executor: string): boolean {
+  const a = actor.trim().toLowerCase(); const e = executor.trim().toLowerCase();
+  if (!isSpecificExecutor(e)) return false;
+  if (a === e || a.endsWith(`/${e}`) || a.endsWith(`:${e}`)) return true;
+  // "role/Deployer" (or its ARN) covers sessions of exactly that role: assumed-role/Deployer/<any session>.
+  const role = /(?:^|:)role\/([^/]+)$/.exec(e)?.[1];
+  return Boolean(role && a.includes(`:assumed-role/${role}/`));
+}
+
+/** At least two meaningful parts (role/session, user@domain, arn:…): a single word names nobody in particular. */
+export function isSpecificExecutor(executor: string): boolean {
+  const parts = executor.trim().split(/[/:@]/).filter((p) => p.length > 0);
+  return parts.length >= 2 && !/^(assumed-role|role|user|root|service-account|serviceaccount)$/i.test(parts[parts.length - 1]);
+}
+
 export type Explanation = { explained: true; by: "deployment" | "governed_change"; id: string; reason: string } | { explained: false; reason: string };
 
 export function explainEvent(input: { event: NormalizedChangeEvent; deployerNames: readonly string[]; activity: readonly V19Activity[] }): Explanation {
   const t = input.event.occurredAt.getTime();
   const inWindow = (a: V19Activity) => t >= a.startedAt.getTime() - EXPLAIN_BEFORE_MINUTES * 60_000 && t <= (a.endedAt ?? a.startedAt).getTime() + EXPLAIN_AFTER_MINUTES * 60_000;
   // A governed change that names this exact executor and was applied around this time explains it.
-  const change = input.activity.find((a) => a.kind === "governed_change" && a.executorIdentity && actorMatches(input.event.actor, a.executorIdentity) && inWindow(a));
+  const change = input.activity.find((a) => a.kind === "governed_change" && a.executorIdentity && executorMatches(input.event.actor, a.executorIdentity) && inWindow(a));
   if (change) return { explained: true, by: "governed_change", id: change.id, reason: `applied through V19 change ${change.id}` };
   const isDeployer = input.deployerNames.some((n) => actorMatches(input.event.actor, n));
   if (isDeployer) {
