@@ -198,7 +198,7 @@ export default async function ControlIntegrationsPage() {
         </div>
       </section>
 
-      <div className="mt-8 border-y border-white/8 py-5 text-xs leading-5 text-zinc-500">Consent is not health. A connection becomes active only after server-side validation. Airflow configuration remains in the desktop until its credential-entry migration passes parity and revocation tests.</div>
+      <div className="mt-8 border-y border-white/8 py-5 text-xs leading-5 text-zinc-500">Granting access isn't the same as a working connection: a connection shows as active only after V19 checks it. Airflow is still set up in the desktop app.</div>
     </div>
   );
 }

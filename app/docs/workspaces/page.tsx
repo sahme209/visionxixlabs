@@ -64,7 +64,7 @@ export default function WorkspacesGuide() {
     <li><strong>Integrations</strong>: Connected providers and their status. <Link href="/docs/integration-setup" className="underline underline-offset-4">Guide</Link></li>
     <li><strong>Apps &amp; skills</strong>: Plugins and skills available to the workspace. <Link href="/docs/plugins" className="underline underline-offset-4">Guide</Link></li>
     <li><strong>Members</strong>: People, roles and invitations. <Link href="/docs/members" className="underline underline-offset-4">Guide</Link></li>
-    <li><strong>Usage &amp; Billing</strong>: Plan, usage and invoices. <Link href="/docs/usage-billing" className="underline underline-offset-4">Guide</Link></li>
+    <li><strong>Usage &amp; billing</strong>: Plan, usage and invoices. <Link href="/docs/usage-billing" className="underline underline-offset-4">Guide</Link></li>
     <li><strong>Audit &amp; Security</strong>: Audit log and security settings. <Link href="/docs/audit-logs" className="underline underline-offset-4">Guide</Link></li>
     <li><strong>API keys</strong>: Keys for CI, SDKs and agents, with scopes. <Link href="/docs/api-keys" className="underline underline-offset-4">Guide</Link></li>
     <li><strong>Webhooks</strong>: Send chosen events to Slack, a pager or your own service. <Link href="#webhooks" className="underline underline-offset-4">Guide</Link></li>
