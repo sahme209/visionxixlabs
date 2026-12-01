@@ -17,6 +17,7 @@
  * owner can never approve their own key's change.
  */
 import { NextResponse, type NextRequest } from "next/server";
+import { isSpecificExecutor } from "@/lib/changes/observedChange";
 import { z } from "zod";
 import { prisma } from "@/lib/db";
 import { changeApiAuth, noStore, readJson } from "@/lib/changes/apiAuth";
@@ -34,7 +35,8 @@ const bodySchema = z.object({
   blastRadiusPercent: z.number().int().min(1).max(100),
   destructive: z.boolean().optional(),
   rollbackPlan: z.string().trim().min(10).max(2000).optional(),
-  executorIdentity: z.string().trim().min(1).max(300).optional(),
+  // The exact identity that will apply the change (an ARN, role/session, email or service account), not a bare word.
+  executorIdentity: z.string().trim().min(3).max(300).refine(isSpecificExecutor, "name the exact identity, such as assumed-role/Deployer/v19-session or an ARN").optional(),
   changeTicket: z.string().trim().min(3).max(40).optional(),
   declaredRisk: z.enum(RISK_LEVELS).optional(),
   agentId: z.string().trim().min(1).max(200).optional(),

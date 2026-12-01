@@ -7,8 +7,9 @@
  *                fieldCount?, fieldDelimiter?, requiredKeys?, maxGrowthPercent? }
  * DELETE /api/v1/config-contracts?target=…        — remove one.
  *
- * Writes need `change:contracts` and a key owned by a current owner or admin, and are audited: removing
- * or loosening a contract weakens a safety control, so it is attributable like one.
+ * Writes need `change:contracts` and a key owned by a current owner or admin, and are audited. A key can
+ * create or tighten a contract but never remove or loosen one: an agent must not be able to switch off the
+ * control that blocks it. A workspace owner does that, signed in, at /api/control/config-contracts.
  */
 import { NextResponse, type NextRequest } from "next/server";
 import { z } from "zod";
@@ -16,7 +17,7 @@ import { prisma } from "@/lib/db";
 import { changeApiAuth, noStore, readJson } from "@/lib/changes/apiAuth";
 import { resolveApiKeyOwner } from "@/lib/security/apiKeyOwner";
 import { appendAuditEvent, type AuditEventRepo } from "@/lib/releaseops/auditEventResponder";
-import { CONTRACT_FORMATS } from "@/lib/changes/configContract";
+import { CONTRACT_FORMATS, contractLoosenings } from "@/lib/changes/configContract";
 
 export const dynamic = "force-dynamic";
 
@@ -67,6 +68,8 @@ export async function PUT(req: NextRequest): Promise<NextResponse> {
   const data = { format: b.format, maxBytes: b.maxBytes ?? null, maxEntries: b.maxEntries ?? null, fieldCount: b.fieldCount ?? null, fieldDelimiter: b.fieldDelimiter ?? ",", requiredKeys: b.requiredKeys ?? [], maxGrowthPercent: b.maxGrowthPercent ?? null };
   try {
     const previous = await prisma.configContract.findUnique({ where: { organizationId_target: { organizationId: writer.organizationId, target: b.target } }, select: SELECT });
+    const loosening = previous ? contractLoosenings(previous as never, data) : [];
+    if (loosening.length) return NextResponse.json({ ok: false, error: "contract_loosening_needs_owner", detail: "An API key can't loosen a config contract. A workspace owner can, signed in to V19.", loosening }, { status: 403, headers: noStore });
     const row = await prisma.configContract.upsert({ where: { organizationId_target: { organizationId: writer.organizationId, target: b.target } }, create: { organizationId: writer.organizationId, target: b.target, createdBy: writer.userId, ...data }, update: data, select: SELECT });
     await audit(writer, previous ? "config_contract.updated" : "config_contract.created", `${previous ? "Updated" : "Created"} the config contract for ${b.target}`, { target: b.target, before: previous ? view(previous) : null, after: data });
     return NextResponse.json({ ok: true, data: view(row) }, { status: previous ? 200 : 201, headers: noStore });
@@ -78,15 +81,6 @@ export async function PUT(req: NextRequest): Promise<NextResponse> {
 export async function DELETE(req: NextRequest): Promise<NextResponse> {
   const writer = await adminWriter(req, "DELETE /api/v1/config-contracts");
   if (writer instanceof NextResponse) return writer;
-  const target = TARGET.safeParse(new URL(req.url).searchParams.get("target") ?? "");
-  if (!target.success) return NextResponse.json({ ok: false, error: "invalid_target" }, { status: 422, headers: noStore });
-  try {
-    const previous = await prisma.configContract.findUnique({ where: { organizationId_target: { organizationId: writer.organizationId, target: target.data } }, select: SELECT });
-    if (!previous) return NextResponse.json({ ok: false, error: "config_contract_not_found" }, { status: 404, headers: noStore });
-    await prisma.configContract.delete({ where: { organizationId_target: { organizationId: writer.organizationId, target: target.data } } });
-    await audit(writer, "config_contract.removed", `Removed the config contract for ${target.data}`, { target: target.data, before: view(previous) });
-    return NextResponse.json({ ok: true, data: { removed: target.data } }, { headers: noStore });
-  } catch {
-    return NextResponse.json({ ok: false, error: "config_contracts_unavailable" }, { status: 503, headers: noStore });
-  }
+  // Removing a contract switches off a safety control: never through an API key (customer round 21).
+  return NextResponse.json({ ok: false, error: "contract_removal_needs_owner", detail: "An API key can't remove a config contract. A workspace owner can, signed in to V19 (DELETE /api/control/config-contracts)." }, { status: 403, headers: noStore });
 }

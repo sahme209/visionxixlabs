@@ -17,6 +17,9 @@ export async function DELETE(req: NextRequest, ctx: { params: Promise<{ id: stri
   const { id } = await ctx.params;
   // Scoped to this workspace: another workspace's key id revokes nothing.
   const saved = await prisma.apiKey.updateMany({ where: { id, organizationId, revokedAt: null }, data: { revokedAt: new Date(), revokedReason: "revoked_by_workspace_admin" } });
+  // Revoking an agent's key also cancels what it asked for and hasn't started: pending requests are rejected
+  // and approved-but-unreported ones can no longer proceed.
+  if (saved.count === 1) await prisma.agentGatewayRequest.updateMany({ where: { organizationId, apiKeyId: id, status: { in: ["pending", "approved"] }, outcome: null }, data: { status: "rejected", decisionNote: "Cancelled: the agent's API key was revoked." } }).catch(() => undefined);
   if (saved.count !== 1) return NextResponse.json({ ok: false, error: "not_found" }, { status: 404 });
   try { await appendAuditEvent(prisma as unknown as AuditEventRepo, { organizationId, kind: "api_key.revoked", subjectKind: "api_key", subjectId: id, summary: "Workspace admin revoked an API key", actorUserId: String(c.sessionUserId) }); } catch { /* best-effort */ }
   return NextResponse.json({ ok: true, revoked: true });

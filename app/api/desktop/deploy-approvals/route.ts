@@ -52,7 +52,7 @@ export async function POST(request: NextRequest): Promise<Response> {
   const repositoryFullName = typeof body?.repositoryFullName === "string" ? body.repositoryFullName.trim() : "";
   const commitSha = typeof body?.commitSha === "string" ? body.commitSha.trim().toLowerCase() : "";
   const reason = typeof body?.reason === "string" ? body.reason.trim() : "";
-  if (!/^[A-Za-z0-9_-]{1,64}$/.test(environmentId) || !/^[\w.-]+\/[\w.-]+$/.test(repositoryFullName) || !COMMIT_SHA.test(commitSha)) return NextResponse.json({ ok: false, error: "invalid_payload" }, { status: 400 });
+  if (!/^[A-Za-z0-9_-]{1,64}$/.test(environmentId) || !(/^[\w.-]+\/[\w.-]+$/.test(repositoryFullName) || /^change:[a-z_]{2,20}:[0-9a-f]{16}$/.test(repositoryFullName)) || !COMMIT_SHA.test(commitSha)) return NextResponse.json({ ok: false, error: "invalid_payload" }, { status: 400 });
   if (reason.length < 10 || reason.length > 2000) return NextResponse.json({ ok: false, error: "reason_required" }, { status: 400 });
   if (kind === "bypass") {
     // Two-person emergency bypass: ask a second owner or admin to agree, for one hour.
