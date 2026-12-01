@@ -12,6 +12,7 @@
  * Everything is scoped to the organization of the API key that called it.
  */
 import { newAuditId } from "@/lib/audit/secureAudit";
+import { revokeApiKeysMadeBy, type RevokeKeysDb } from "@/lib/security/revokeMemberApiKeys";
 
 export const SCIM_USER_SCHEMA = "urn:ietf:params:scim:schemas:core:2.0:User";
 export const SCIM_LIST_SCHEMA = "urn:ietf:params:scim:api:messages:2.0:ListResponse";
@@ -34,6 +35,7 @@ export interface ScimDb {
   desktopSessionRecord: { updateMany(args: { where: Record<string, unknown>; data: Record<string, unknown> }): Promise<{ count: number }> };
   orgMembership: { updateMany(args: { where: Record<string, unknown>; data: Record<string, unknown> }): Promise<{ count: number }> };
   secureAuditRecord: { create(args: { data: Record<string, unknown> }): Promise<unknown> };
+  apiKey: RevokeKeysDb["apiKey"];
 }
 export interface ScimContext { organizationId: string; apiKeyId: string; baseUrl: string; now?: Date }
 export type ScimResult = { status: number; body: Record<string, unknown> | null };
@@ -106,9 +108,9 @@ async function audit(db: ScimDb, ctx: ScimContext, action: string, row: ScimRow,
  * workspace out. Reactivating in the identity provider does not restore access by itself: an
  * admin re-admits the person, because SCIM never grants access.
  */
-async function cutOff(db: ScimDb, ctx: ScimContext, email: string): Promise<{ sessionsRevoked: number; membershipSuspended: boolean }> {
+async function cutOff(db: ScimDb, ctx: ScimContext, email: string): Promise<{ sessionsRevoked: number; membershipSuspended: boolean; keysRevoked: number }> {
   const user = await db.user.findFirst({ where: { email: { equals: email, mode: "insensitive" } }, select: { id: true } });
-  if (!user) return { sessionsRevoked: 0, membershipSuspended: false };
+  if (!user) return { sessionsRevoked: 0, membershipSuspended: false, keysRevoked: 0 };
   const now = ctx.now ?? new Date();
   const m = await db.orgMembership.updateMany({
     where: { userId: user.id, organizationId: ctx.organizationId, acceptedAt: { not: null }, role: { not: "owner" } },
@@ -118,7 +120,9 @@ async function cutOff(db: ScimDb, ctx: ScimContext, email: string): Promise<{ se
     where: { userId: user.id, organizationId: ctx.organizationId, revokedAt: null, expiresAt: { gt: now } },
     data: { revokedAt: now, revokeReason: "Deprovisioned by the organization's identity provider (SCIM)." },
   });
-  return { sessionsRevoked: r.count, membershipSuspended: m.count > 0 };
+  // Keys the person made stop working too; a key must not outlive its maker's access.
+  const keysRevoked = await revokeApiKeysMadeBy(db, { organizationId: ctx.organizationId, email, reason: "The person who made this key was deprovisioned by the organization's identity provider (SCIM).", now });
+  return { sessionsRevoked: r.count, membershipSuspended: m.count > 0, keysRevoked };
 }
 
 async function setActive(db: ScimDb, ctx: ScimContext, row: ScimRow, active: boolean, email = row.email, externalId = row.externalId): Promise<ScimRow> {

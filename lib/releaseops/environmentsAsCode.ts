@@ -9,7 +9,7 @@
  */
 import { createHash } from "node:crypto";
 import { ALL_ENVIRONMENT_TIERS } from "./environmentCreateResponder";
-import { canonicalJson, parseChangeWindowRule, type ChangeWindowRule } from "./environmentChangeWindow";
+import { canonicalJson, changeWindowLoosenings, parseChangeWindowRule, type ChangeWindowRule } from "./environmentChangeWindow";
 import { normalizeTags } from "./environmentTags";
 
 export const ENVIRONMENTS_DOCUMENT_KIND = "v19.environments";
@@ -86,8 +86,7 @@ export function planEnvironments(stored: readonly StoredEnvironmentRow[], doc: E
     if (!fields.length) { unchanged += 1; continue; }
     ops.push({ op: "update", environment: e, id: s.id, expectedUpdatedAt: s.updatedAt.toISOString(), fields });
     if (fields.includes("changeWindow")) {
-      if (cur.changeWindow && !e.changeWindow) loosening.push(`${e.slug}: change window removed, deployments allowed at any time`);
-      else if (cur.changeWindow && e.changeWindow && e.changeWindow.freezes.length < cur.changeWindow.freezes.length) loosening.push(`${e.slug}: fewer freezes`);
+      for (const l of changeWindowLoosenings(cur.changeWindow as ChangeWindowRule | null, e.changeWindow as ChangeWindowRule | null)) loosening.push(`${e.slug}: ${l}`);
     }
     if (fields.includes("tags")) {
       const ring = (t: string[]) => t.find((x) => x.startsWith("ring:")) ?? null;

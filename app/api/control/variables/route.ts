@@ -85,12 +85,16 @@ async function environmentBelongs(organizationId: string, environmentId: string 
   return Boolean(await prisma.environment.findFirst({ where: { id: environmentId, organizationId }, select: { id: true } }));
 }
 
-async function audit(ctx: { organizationId: string; userId: string }, kind: string, key: string, scopeKey: string, outcome: "success" | "failure" = "success") {
+const clip = (v: string | null | undefined) => (v == null ? null : v.length > 1000 ? `${v.slice(0, 1000)}…` : v);
+
+async function audit(ctx: { organizationId: string; userId: string }, kind: string, key: string, scopeKey: string, values: { before?: string | null; after?: string | null; version?: number } = {}, outcome: "success" | "failure" = "success") {
   try {
     await auditRecord({
       organizationId: ctx.organizationId as OrganizationId, actorUserId: ctx.userId as UserId, action: "governance.update", outcome,
       entityRef: `config_variable:${scopeKey}:${key}`, correlationId: randomUUID() as CorrelationId,
-      detail: { kind, key, scopeKey }, // the value is configuration but is still not copied into the audit trail
+      // Variables never hold credentials (validateVariable refuses credential-like values), so the
+      // record keeps the value before and after: the audit trail is the variable's history.
+      detail: { kind, key, scopeKey, before: clip(values.before), after: clip(values.after), ...(values.version !== undefined ? { version: values.version } : {}) },
     });
   } catch { /* best-effort: audit outages never block a committed change */ }
 }
@@ -114,19 +118,20 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       if (count >= MAX_VARIABLES_PER_WORKSPACE) return fail("variable_limit_reached", 409);
       try {
         const row = await prisma.configVariable.create({ data: { organizationId: ctx.organizationId, scopeKey, environmentId, key, value, description, updatedByUserId: ctx.userId }, select: { key: true, scopeKey: true, version: true } });
-        await audit(ctx, "variable.create", key, scopeKey);
+        await audit(ctx, "variable.create", key, scopeKey, { before: null, after: value, version: row.version });
         return NextResponse.json({ ok: true, data: row }, { status: 201, headers: noStore });
       } catch (err) {
         if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === "P2002") return fail("variable_exists", 409);
         throw err;
       }
     }
+    const prior = await prisma.configVariable.findFirst({ where: { organizationId: ctx.organizationId, scopeKey, key, version: expectedVersion }, select: { value: true } });
     const result = await prisma.configVariable.updateMany({
       where: { organizationId: ctx.organizationId, scopeKey, key, version: expectedVersion },
       data: { value, description, updatedByUserId: ctx.userId, version: { increment: 1 } },
     });
     if (result.count !== 1) return fail("variable_changed", 409, { detail: "Someone changed or removed this variable after you loaded it. Reload and try again." });
-    await audit(ctx, "variable.update", key, scopeKey);
+    await audit(ctx, "variable.update", key, scopeKey, { before: prior?.value ?? null, after: value, version: expectedVersion + 1 });
     return NextResponse.json({ ok: true, data: { key, scopeKey, version: expectedVersion + 1 } }, { headers: noStore });
   } catch {
     return fail("variables_unavailable", 503);
@@ -143,9 +148,10 @@ export async function DELETE(request: NextRequest): Promise<NextResponse> {
     const scope = await scopeFor(gate.ctx.organizationId, environmentId, setSlug);
     if (!scope.ok) return scope.error;
     const { scopeKey } = scope;
+    const prior = await prisma.configVariable.findFirst({ where: { organizationId: gate.ctx.organizationId, scopeKey, key, version: expectedVersion }, select: { value: true } });
     const result = await prisma.configVariable.deleteMany({ where: { organizationId: gate.ctx.organizationId, scopeKey, key, version: expectedVersion } });
     if (result.count !== 1) return fail("variable_changed", 409, { detail: "This variable changed or was already removed. Reload to see its current value." });
-    await audit(gate.ctx, "variable.delete", key, scopeKey);
+    await audit(gate.ctx, "variable.delete", key, scopeKey, { before: prior?.value ?? null, after: null });
     return NextResponse.json({ ok: true }, { headers: noStore });
   } catch {
     return fail("variables_unavailable", 503);

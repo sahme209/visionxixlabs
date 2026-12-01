@@ -153,6 +153,7 @@ export interface PolicyProposalRepo {
    * We upsert on the (organizationId, key) compound unique.
    */
   policyRule: {
+    findFirst(args: { where: { organizationId: string; key: string }; select: { id: true } }): Promise<{ id: string } | null>;
     upsert(args: {
       where: { organizationId_key: { organizationId: string; key: string } };
       create: {
@@ -387,6 +388,7 @@ export interface DecisionInput {
 
 export type DecisionError =
   | "proposal_not_found"
+  | "policy_rule_exists"
   | "cross_org_proposal"
   | "unknown_current_decision"
   | "illegal_transition"
@@ -452,6 +454,11 @@ export async function buildProposalDecisionResponse(
     }
 
     const previous = { operatorDecision: existing.operatorDecision as ProposalDecision, decidedByUserId: existing.decidedByUserId, decidedAt: existing.decidedAt, decisionNote: existing.decisionNote };
+    // Accepting a proposal adds a new rule. It never rewrites an existing one: changing a rule in
+    // force goes through a policy-as-code request, which needs a second person.
+    if (rule && await repo.policyRule.findFirst({ where: { organizationId: input.organizationId, key: rule.key }, select: { id: true } })) {
+      return { status: 409, body: { ok: false, error: "policy_rule_exists", hint: "A rule with this key already exists. Change it with a policy-as-code request, which a second person approves." } };
+    }
     // Claim the transition first so concurrent decisions cannot both apply (e.g. one accept creating a
     // rule while a reject wins). Only the claimant writes the rule.
     const claimed = await repo.policyProposal.updateMany({

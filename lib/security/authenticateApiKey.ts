@@ -39,6 +39,8 @@ export const API_KEY_REQUESTS_PER_MINUTE = 120;
 /** Monthly API calls every workspace gets (CI check reports, freezes, release gates). */
 export const FREE_API_CALLS_PER_MONTH = 100_000;
 import { ipAllowed } from "./ipAllowlist";
+import { keyMakerIsPerson } from "./revokeMemberApiKeys";
+import { isPlatformAdmin } from "@/lib/auth/platformAdmin";
 import { computeApiQuota, currentMonthStartUtc } from "./computeApiQuota";
 import { readBillingPlan } from "@/lib/billing/tenantBillingStore";
 import { planForStripeTier } from "@/lib/billing/planRegistry";
@@ -161,6 +163,7 @@ export async function authenticateApiKey(input: AuthenticateInput): Promise<Auth
       expiresAt: true,
       revokedAt: true,
       allowedCidrs: true,
+      createdBy: true,
     },
   });
 
@@ -184,6 +187,19 @@ export async function authenticateApiKey(input: AuthenticateInput): Promise<Auth
   if (matched.expiresAt !== null && matched.expiresAt.getTime() < Date.now()) {
     await emitDeniedAudit("token_expired", input, matched.id, matched.organizationId);
     return { ok: false, reason: "token_expired", httpStatus: 401 };
+  }
+
+  // A key made by a person works only while that person is still an accepted member here. Removal
+  // and SCIM revoke the keys directly; this also covers anyone who left before that existed.
+  // Keys a V19 platform admin made for a workspace (support) are not tied to a membership.
+  if (keyMakerIsPerson(matched.createdBy) && !isPlatformAdmin(matched.createdBy)) {
+    const makerUser = await prisma.user.findFirst({ where: { email: { equals: matched.createdBy.trim(), mode: "insensitive" } }, select: { id: true } });
+    const maker = makerUser ? await prisma.orgMembership.findFirst({ where: { organizationId: matched.organizationId, userId: makerUser.id, acceptedAt: { not: null } }, select: { id: true } }) : null;
+    if (!maker) {
+      await prisma.apiKey.updateMany({ where: { id: matched.id, revokedAt: null }, data: { revokedAt: new Date(), revokedReason: "The person who made this key is no longer a member of the workspace." } }).catch(() => undefined);
+      await emitDeniedAudit("token_revoked", input, matched.id, matched.organizationId);
+      return { ok: false, reason: "token_revoked", httpStatus: 401 };
+    }
   }
 
   if (!ipAllowed(matched.allowedCidrs ?? [], input.sourceIp)) {

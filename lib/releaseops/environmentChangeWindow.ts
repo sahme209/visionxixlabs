@@ -253,3 +253,28 @@ export function formToRule(form: ChangeWindowForm): { ok: true; rule: ChangeWind
   if (parsed.kind === "unreadable") return { ok: false, error: parsed.error };
   return { ok: true, rule: parsed.kind === "rule" ? parsed.rule : null };
 }
+
+/**
+ * Ways a change from `before` to `after` allows deployments that `before` didn't: more days, longer
+ * or extra hours, a different time zone, or fewer freezes. Empty when it is no looser. Used so only an
+ * owner can loosen a change window, however it is edited.
+ */
+export function changeWindowLoosenings(before: ChangeWindowRule | null, after: ChangeWindowRule | null): string[] {
+  if (!before) return [];
+  if (!after) return ["change window removed, deployments allowed at any time"];
+  const out: string[] = [];
+  if (after.weekdays.some((d) => !before.weekdays.includes(d))) out.push("more days allowed");
+  if (before.utcWindows.length > 0) {
+    const inside = (w: { start: string; end: string }) => before.utcWindows.some((b) =>
+      b.start <= b.end && w.start <= w.end ? b.start <= w.start && w.end <= b.end : b.start === w.start && b.end === w.end);
+    if (after.utcWindows.length === 0 || after.utcWindows.some((w) => !inside(w))) out.push("longer or extra hours allowed");
+  }
+  if ((before.timeZone ?? "UTC") !== (after.timeZone ?? "UTC")) out.push("time zone changed");
+  const freezeKey = (f: { startUtc: string; endUtc: string }) => `${f.startUtc}|${f.endUtc}`;
+  const afterFreezes = new Set(after.freezes.map(freezeKey));
+  if (before.freezes.some((f) => !afterFreezes.has(freezeKey(f)))) out.push("a freeze removed or changed");
+  const recKey = (f: { weekdays: string[]; start: string; end: string }) => `${[...f.weekdays].sort().join(",")}|${f.start}|${f.end}`;
+  const afterRec = new Set((after.recurringFreezes ?? []).map(recKey));
+  if ((before.recurringFreezes ?? []).some((f) => !afterRec.has(recKey(f)))) out.push("a weekly freeze removed or changed");
+  return out;
+}

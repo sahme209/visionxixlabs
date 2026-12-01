@@ -98,6 +98,25 @@ A simulated bank (PCI DSS, SOX, FCA; London and New York) exercised the round-16
 
 Where Harness and Octopus stayed ahead after this round, now closed in round 17: ServiceNow polling (`verify: "servicenow"` reads the change from ServiceNow at deploy time and must agree with pushed states), first-class tenants (Tenants page: one-step onboarding, what each tenant runs now, owner-gated ring changes), and two-person emergency bypass (a second owner or admin agrees to the exact commit within an hour; sole-admin workspaces recorded as such).
 
+## Customer round 18: a FedRAMP Moderate contractor
+
+A simulated federal contractor (NIST 800-53 Moderate: AC-2, AC-5, AC-12, AU-3, AU-9, AU-10, CM-3, CM-5) tested V19 on the local rig. Fixed in the same round:
+
+| Found | Control | Fix |
+|---|---|---|
+| A removed admin's API keys kept working | AC-2 | Removing a member or a SCIM deprovision revokes every key that person made; a key also stops working the moment its maker is no longer an accepted member |
+| The round-16 check that stops a deployer approving their own change ticket compared an email to a user id, so it never matched | AC-5, CM-3 | The deployer is matched by email; a ticket recorded through a key the deployer made is refused |
+| An admin could remove a production change window by applying an environments file | CM-5 | Any looser window (removed, more days, longer hours, new time zone, fewer freezes) needs an owner, from the file and from the desktop editor alike; the record keeps before and after |
+| Half the audit trail (workforce records: keys, roles, invites, settings, variables) wasn't append-only or sealed; `TRUNCATE` wasn't blocked | AU-9, AU-10 | Workforce records and change-ticket records are append-only; `TRUNCATE` is refused on every audit table; seals (version 2) cover both audit stores |
+| Verify said "not all sealed" right after sealing | AU-9 | The seal's own note no longer counts as a gap; verify reports workforce records separately |
+| The hourly seal stopped at 500 workspaces | AU-9 | It pages through every workspace and defers only near the time limit |
+| One operator could accept a proposal that overwrote a blocking policy rule | AC-5, CM-3 | Accepting needs an owner or admin and only adds new rules; changing a rule in force goes through the two-person policy-as-code request |
+| The session length limit skipped audit verify and the desktop app | AC-12 | Both honor it; desktop sessions older than the limit must sign in again |
+| Variable changes kept no old value | CM-3 | The record keeps the value before and after (variables never hold credentials) |
+| People's actions recorded no source address or browser | AU-3 | Every action by a person records source IP and user agent when it runs in a request |
+
+Still behind GitLab, GitHub and Harness for FedRAMP after this round: no SCIM Groups to map roles from the identity provider, no native MFA, SSO enforcement only for verified domains (owners exempt), no idle timeout, and seals are plain SHA-256 rather than KMS-signed. The application's database role can still disable triggers; keep the seal anchor outside V19.
+
 ## Evidence from the hardened reference pipeline
 
 The sandbox repository `sahme209/v19-deploy-sandbox` runs `hardened-release.yml`:

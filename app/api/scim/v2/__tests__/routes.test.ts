@@ -11,7 +11,7 @@ vi.mock("@/lib/db", () => {
     create: vi.fn(async ({ data }: { data: Record<string, unknown> }) => { const r = { id: "scim_1", ...data }; store.rows.push(r); return r; }),
     update: vi.fn(),
   };
-  const tx = { scimProvisionedIdentity, user: { findFirst: vi.fn(async () => null) }, desktopSessionRecord: { updateMany: vi.fn() }, orgMembership: { updateMany: vi.fn() }, secureAuditRecord: { create: vi.fn() } };
+  const tx = { scimProvisionedIdentity, user: { findFirst: vi.fn(async () => null) }, desktopSessionRecord: { updateMany: vi.fn() }, orgMembership: { updateMany: vi.fn() }, secureAuditRecord: { create: vi.fn() }, apiKey: { updateMany: vi.fn(async () => ({ count: 0 })) } };
   return { prisma: { ...tx, $transaction: (fn: (t: typeof tx) => unknown) => fn(tx) } };
 });
 

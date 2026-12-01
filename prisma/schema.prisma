@@ -5643,6 +5643,11 @@ model AuditSeal {
   eventsRoot     String
   prevSealHash   String
   sealHash       String
+  /// 1 = audit events only; 2 = audit events and workforce records (SecureAuditRecord).
+  version        Int      @default(1)
+  /// Version 2: workforce records in the window (by SecureAuditRecord.createdAt) and their rolling root.
+  recordCount    Int?
+  recordsRoot    String?
   createdAt      DateTime @default(now())
 
   @@unique([organizationId, sequence])

@@ -289,11 +289,33 @@ export async function record(input: RecordInput): Promise<void> {
     }
     return;
   }
-  const rec = prepareAuditRecord(input);
+  const rec = prepareAuditRecord(await withRequestOrigin(input));
   try {
     await store.append(rec);
   } catch (err) {
     console.error("[secureAudit] append failed", { action: input.action, err });
+  }
+}
+
+/**
+ * Who-did-it evidence (NIST AU-3): a person's action also records the source address and browser
+ * or app that sent the request, when it runs inside a request. Outside one (jobs, scripts) nothing
+ * is added. Never overrides values the caller set.
+ */
+async function withRequestOrigin(input: RecordInput): Promise<RecordInput> {
+  if (!input.actorUserId) return input;
+  try {
+    const { headers } = await import("next/headers");
+    const h = await headers();
+    const ip = h.get("x-vercel-forwarded-for") ?? h.get("x-forwarded-for")?.split(",")[0]?.trim() ?? h.get("x-real-ip");
+    const agent = h.get("user-agent");
+    if (!ip && !agent) return input;
+    const detail = { ...(input.detail ?? {}) } as Record<string, unknown>;
+    if (ip && detail.sourceIp === undefined) detail.sourceIp = ip.slice(0, 64);
+    if (agent && detail.userAgent === undefined) detail.userAgent = agent.slice(0, 256);
+    return { ...input, detail };
+  } catch {
+    return input;
   }
 }
 
@@ -323,7 +345,7 @@ function sanitizeDetail(detail: Record<string, unknown>): Record<string, string 
   const out: Record<string, string | number | boolean> = {};
   for (const [k, v] of Object.entries(detail)) {
     if (typeof v === "string" || typeof v === "number" || typeof v === "boolean") out[k] = v;
-    else if (v !== null && v !== undefined) out[k] = JSON.stringify(v).slice(0, 512);
+    else if (v !== null && v !== undefined) out[k] = JSON.stringify(v).slice(0, 4096);
   }
   return out;
 }

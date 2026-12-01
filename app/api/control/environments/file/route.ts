@@ -59,6 +59,8 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     if (body.expectedDigest !== digest) return fail("environments_changed", 409, { detail: "Environments changed since you previewed this file. Preview it again." });
     if (plan.refused.length) return fail("environments_file_refused", 422, { issues: plan.refused });
     if (!plan.ops.length) return fail("environments_unchanged", 409);
+    // Same rule as approvals and change-ticket rules: only an owner may loosen a change window.
+    if (plan.loosening.length && !c.roles.includes("owner")) return fail("workspace_owner_required_to_lower", 403, { detail: `Only a workspace owner can apply a file that loosens controls (${plan.loosening.join("; ")}).`, loosening: plan.loosening });
     if (rows.length + plan.ops.filter((o) => o.op === "create").length > MAX_ENVIRONMENTS_IN_FILE) return fail("environment_limit_reached", 409);
     // Applying a file must not quietly lift a freeze that is in force; end it from the freeze controls.
     const now = new Date();
@@ -88,7 +90,9 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       throw err;
     }
     try {
-      await auditRecord({ organizationId: organizationId as OrganizationId, actorUserId: userId as UserId, action: "governance.update", outcome: "success", entityRef: "environments:file", correlationId: randomUUID() as CorrelationId, detail: { applied: plan.ops.map((o) => `${o.op}:${o.environment.slug}${o.op === "update" ? `(${o.fields.join(",")})` : ""}`), loosening: plan.loosening } });
+      await auditRecord({ organizationId: organizationId as OrganizationId, actorUserId: userId as UserId, action: "governance.update", outcome: "success", entityRef: "environments:file", correlationId: randomUUID() as CorrelationId, detail: { applied: plan.ops.map((o) => `${o.op}:${o.environment.slug}${o.op === "update" ? `(${o.fields.join(",")})` : ""}`), loosening: plan.loosening,
+        // Before and after, so the record shows exactly what changed.
+        changes: plan.ops.map((o) => { const before = o.op === "update" ? rows.find((r) => r.id === o.id) : undefined; return { slug: o.environment.slug, op: o.op, before: before ? { name: before.name, displayOrder: before.displayOrder, tags: before.tags, changeWindow: before.changeWindowRuleJson ?? null } : null, after: { name: o.environment.name, displayOrder: o.environment.displayOrder, tags: o.environment.tags, changeWindow: o.environment.changeWindow ?? null } }; }) } });
     } catch { /* best-effort */ }
     return NextResponse.json({ ok: true, data: { applied: plan.ops.length } }, { headers: noStore });
   } catch {

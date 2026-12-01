@@ -39,7 +39,7 @@ describe("environments as code", () => {
     expect(plan.refused).toEqual(["dev: tier is dev and cannot be changed from a file"]);
     expect(plan.loosening).toEqual(["prod: change window removed, deployments allowed at any time", "prod: ring tag removed, so the previous-ring gate no longer applies"]);
     const fewer = parse(JSON.stringify({ kind: "v19.environments", version: 1, environments: [{ slug: "prod", name: "Production", tier: "prod", displayOrder: 2, tags: ["ring:2"], changeWindow: { ...rule, freezes: [] } }] }));
-    expect(planEnvironments(rows, fewer).loosening).toEqual(["prod: fewer freezes"]);
+    expect(planEnvironments(rows, fewer).loosening).toEqual(["prod: a freeze removed or changed"]);
   });
   it("reports precise errors for bad files", () => {
     expect(parseEnvironmentsDocument("nope")).toEqual({ ok: false, errors: ["The file is not valid JSON."] });

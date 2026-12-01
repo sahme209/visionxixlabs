@@ -56,6 +56,8 @@ export interface SessionResolverDependencies {
  readDesktopCommercialAccess: (organizationId: string) => Promise<{ allowed: boolean }>;
  /** Capabilities a workspace custom role removes from the member's built-in role; "unavailable" refuses the request. */
  readCustomRoleRestriction?: (userId: string, organizationId: string) => Promise<{ removed: string[] } | "unavailable">;
+ /** The workspace's session length limit in hours (null = none). Desktop sessions older than it must sign in again. */
+ readSessionPolicyHours?: (organizationId: string) => Promise<number | null>;
 }
 export function createDesktopSessionResolverCore(deps: SessionResolverDependencies, authenticateApiKey: ApiAuthenticator | null, log: { info: (message: string, fields: any) => void; error: (message: string, fields: any) => void }) {
  const { tokenCodec: { verifyDesktopToken }, sessions: { resolveActiveSession, touchDesktopSession }, readActiveWorkspaceRole, readDesktopCommercialAccess } = deps;
@@ -116,6 +118,15 @@ export function createDesktopSessionResolverCore(deps: SessionResolverDependenci
             // serverless invocations), not an individual bad token.
             log.info("no active session for token", { route: options.route });
             return undefined;
+        }
+        // The workspace session length applies to the desktop app too, not only the browser.
+        if (deps.readSessionPolicyHours) {
+            const hours = await deps.readSessionPolicyHours(String(session.organizationId));
+            const issued = Date.parse(session.issuedAt);
+            if (hours && (!Number.isFinite(issued) || Date.now() - issued > hours * 3_600_000)) {
+                log.info("desktop session older than the workspace session limit", { route: options.route, organizationId: session.organizationId });
+                return undefined;
+            }
         }
         let role = await readActiveWorkspaceRole(String(session.userId), String(session.organizationId));
         if (options.requireWorkspaceMembership !== false && !role) {

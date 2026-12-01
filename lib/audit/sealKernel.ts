@@ -19,9 +19,19 @@ export interface SealableEvent {
   id: string; kind: string; subjectKind: string; subjectId: string; outcome: string; summary: string;
   actorUserId: string | null; correlationId: string | null; detailJson: unknown; createdAt: Date;
 }
+/** A workforce/security audit record (SecureAuditRecord): sign-ins, keys, roles, settings, variables. */
+export interface SealableRecord {
+  id: string; actorUserId: string | null; actorKind: string; action: string; outcome: string; entityRef: string | null;
+  correlationId: string; source: string; occurredAt: Date; detail: unknown; errorCode: string | null; createdAt: Date;
+}
+/**
+ * Version 1 seals cover audit events only. Version 2 (customer round 18) also covers the workforce
+ * audit records, so both halves of the trail are tamper-evident. Old seals keep verifying as version 1.
+ */
 export interface SealRecord {
   organizationId: string; sequence: number; fromCreatedAt: Date; toCreatedAt: Date;
   eventCount: number; eventsRoot: string; prevSealHash: string; sealHash: string;
+  version?: number | null; recordCount?: number | null; recordsRoot?: string | null;
 }
 
 /** Stable JSON: object keys sorted recursively, so equal data always hashes equally. */
@@ -43,19 +53,33 @@ export function eventsRoot(events: readonly SealableEvent[]): string {
   return ordered.reduce((acc, e) => sha(`${acc}:${eventDigest(e)}`), GENESIS_HASH);
 }
 
+export function recordDigest(r: SealableRecord): string {
+  return sha(canonicalJson([r.id, r.actorUserId, r.actorKind, r.action, r.outcome, r.entityRef, r.correlationId, r.source, r.occurredAt.toISOString(), r.detail ?? null, r.errorCode, r.createdAt.toISOString()]));
+}
+
+/** Rolling root over workforce records ordered by (createdAt, id). */
+export function recordsRoot(records: readonly SealableRecord[]): string {
+  const ordered = [...records].sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime() || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+  return ordered.reduce((acc, r) => sha(`${acc}:${recordDigest(r)}`), GENESIS_HASH);
+}
+
 export function sealHash(s: Omit<SealRecord, "sealHash">): string {
+  if (s.version === 2) return sha(canonicalJson(["axiom-audit-seal-v2", s.organizationId, s.sequence, s.fromCreatedAt.toISOString(), s.toCreatedAt.toISOString(), s.eventCount, s.eventsRoot, s.recordCount ?? 0, s.recordsRoot ?? GENESIS_HASH, s.prevSealHash]));
   return sha(canonicalJson(["axiom-audit-seal-v1", s.organizationId, s.sequence, s.fromCreatedAt.toISOString(), s.toCreatedAt.toISOString(), s.eventCount, s.eventsRoot, s.prevSealHash]));
 }
 
-export function buildSeal(input: { organizationId: string; previous: SealRecord | null; toCreatedAt: Date; events: readonly SealableEvent[]; genesisFrom: Date }): SealRecord {
+/** New seals are version 2 when `records` is given (covering both audit stores), version 1 otherwise. */
+export function buildSeal(input: { organizationId: string; previous: SealRecord | null; toCreatedAt: Date; events: readonly SealableEvent[]; records?: readonly SealableRecord[]; genesisFrom: Date }): SealRecord {
   const fromCreatedAt = input.previous ? input.previous.toCreatedAt : input.genesisFrom;
   const base = { organizationId: input.organizationId, sequence: (input.previous?.sequence ?? 0) + 1, fromCreatedAt, toCreatedAt: input.toCreatedAt, eventCount: input.events.length, eventsRoot: eventsRoot(input.events), prevSealHash: input.previous?.sealHash ?? GENESIS_HASH };
-  return { ...base, sealHash: sealHash(base) };
+  const full = input.records ? { ...base, version: 2, recordCount: input.records.length, recordsRoot: recordsRoot(input.records) } : base;
+  return { ...full, sealHash: sealHash(full) };
 }
 
 export type SealVerdict =
   | { sequence: number; status: "intact" }
   | { sequence: number; status: "events_changed"; expectedCount: number; actualCount: number }
+  | { sequence: number; status: "records_changed"; expectedCount: number; actualCount: number }
   | { sequence: number; status: "seal_altered" }
   | { sequence: number; status: "chain_broken" };
 
@@ -63,7 +87,7 @@ export type SealVerdict =
  * Verifies seals in sequence order against the events now in each window.
  * `eventsFor(seal)` must return events with fromCreatedAt < createdAt <= toCreatedAt.
  */
-export function verifySeals(seals: readonly SealRecord[], eventsFor: (s: SealRecord) => readonly SealableEvent[]): { intact: boolean; verdicts: SealVerdict[]; latestSealHash: string | null } {
+export function verifySeals(seals: readonly SealRecord[], eventsFor: (s: SealRecord) => readonly SealableEvent[], recordsFor: (s: SealRecord) => readonly SealableRecord[] = () => []): { intact: boolean; verdicts: SealVerdict[]; latestSealHash: string | null } {
   const ordered = [...seals].sort((a, b) => a.sequence - b.sequence);
   const verdicts: SealVerdict[] = [];
   let prev: SealRecord | null = null;
@@ -73,7 +97,9 @@ export function verifySeals(seals: readonly SealRecord[], eventsFor: (s: SealRec
     else if (sealHash(s) !== s.sealHash) verdicts.push({ sequence: s.sequence, status: "seal_altered" });
     else {
       const events = eventsFor(s);
+      const records = s.version === 2 ? recordsFor(s) : [];
       if (events.length !== s.eventCount || eventsRoot(events) !== s.eventsRoot) verdicts.push({ sequence: s.sequence, status: "events_changed", expectedCount: s.eventCount, actualCount: events.length });
+      else if (s.version === 2 && (records.length !== (s.recordCount ?? 0) || recordsRoot(records) !== s.recordsRoot)) verdicts.push({ sequence: s.sequence, status: "records_changed", expectedCount: s.recordCount ?? 0, actualCount: records.length });
       else verdicts.push({ sequence: s.sequence, status: "intact" });
     }
     prev = s;

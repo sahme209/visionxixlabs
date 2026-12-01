@@ -355,7 +355,7 @@
     {
       "href": "/docs/trust-tools",
       "source": "app/docs/trust-tools/page.tsx",
-      "sourceSha256": "14ccca356166349cdbfe28ec175de02290b3cbd460db1316e83944dc146f5568",
+      "sourceSha256": "fdeb052ce04daf194774c4057217cfe3ea25f44c6e521a2d095838040bd3323c",
       "fields": [
         "Prove, replay, preview.",
         "Three read-only tools on Control → Trust tools. Each states its limits.",
