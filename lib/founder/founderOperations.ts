@@ -7,6 +7,8 @@ import "server-only";
 import { prisma } from "@/lib/db";
 import { failurePct, rankHealth, workspaceHealth, type MoneyOps, type PlatformHealth, type WorkspaceHealth } from "./operations";
 import { readChecklistState, type ChecklistState } from "./ownerChecklist";
+import { departmentCost, validateBlueprint } from "./blueprint";
+import { DEFAULT_BLUEPRINT } from "./defaultBlueprint";
 import { summarizeReleases, type RawRelease, type ReleaseSummary } from "./releases";
 
 const RELEASE_REPO = `${process.env.AXIOM_DESKTOP_REPO_OWNER ?? "sahme209"}/${process.env.AXIOM_DESKTOP_REPO_NAME ?? "axiom-releases"}`;
@@ -39,11 +41,13 @@ export interface FounderOperations {
   /** Desktop releases customers download, from the public release repository. */
   releases: ReleaseSummary | null;
   website: { commit: string | null; ref: string | null; deploymentId: string | null };
+  /** Monthly costs: tools and paid time entered on the operations map, plus recorded AI provider cost and revenue. */
+  costs: { mappedToolsCents: number; mappedLaborCents: number; mapSaved: boolean; aiProviderCost30Cents: number; revenue30Cents: number } | null;
 }
 
 export async function readFounderOperations(now = new Date()): Promise<FounderOperations> {
   const d7 = new Date(now.getTime() - 7 * DAY), d30 = new Date(now.getTime() - 30 * DAY), in7 = new Date(now.getTime() + 7 * DAY);
-  const [money, platform, checklist, customers, releases] = await Promise.all([
+  const [money, platform, checklist, customers, releases, costs] = await Promise.all([
     safe(async (): Promise<MoneyOps> => {
       const [invoices, pastDue, trials, cancelling, addOnRefunds, supporterRefunds, disputes, lost, lastEvent, events7] = await Promise.all([
         prisma.creditInvoice.findMany({ where: { status: "open", livemode: true }, select: { amountCents: true, dueAt: true }, take: 5_000 }),
@@ -129,6 +133,25 @@ export async function readFounderOperations(now = new Date()): Promise<FounderOp
       return { rows: rankHealth(all).slice(0, 25), bands, payingAtRisk: all.filter((h) => h.paying && h.band === "at_risk").length };
     }),
     safe(() => readReleases(now)),
+    safe(async () => {
+      const [row, ai, addOns, settlements, supporters] = await Promise.all([
+        prisma.founderBlueprint.findUnique({ where: { id: "company" }, select: { document: true } }),
+        prisma.usageEvent.aggregate({ where: { createdAt: { gte: d30 } }, _sum: { costCents: true } }),
+        prisma.addOnPurchase.aggregate({ where: { status: { in: ["paid", "partially_refunded"] }, createdAt: { gte: d30 } }, _sum: { pricePaidCents: true, refundedAmountCents: true } }),
+        prisma.aIUsageBillingSettlement.aggregate({ where: { status: "submitted", createdAt: { gte: d30 } }, _sum: { amountCents: true } }),
+        prisma.foundingSupporterPurchase.aggregate({ where: { status: "paid", createdAt: { gte: d30 } }, _sum: { amountCents: true, refundedAmountCents: true } }),
+      ]);
+      const stored = row ? validateBlueprint(row.document) : null;
+      const map = stored?.ok ? stored.blueprint : DEFAULT_BLUEPRINT;
+      const totals = map.departments.map((d) => departmentCost(map, d.id));
+      return {
+        mappedToolsCents: Math.round(totals.reduce((t, d) => t + d.monthlyTools, 0) * 100),
+        mappedLaborCents: Math.round(totals.reduce((t, d) => t + d.monthlyLabor, 0) * 100),
+        mapSaved: Boolean(stored?.ok),
+        aiProviderCost30Cents: ai._sum.costCents ?? 0,
+        revenue30Cents: (addOns._sum.pricePaidCents ?? 0) - (addOns._sum.refundedAmountCents ?? 0) + (settlements._sum.amountCents ?? 0) + (supporters._sum.amountCents ?? 0) - (supporters._sum.refundedAmountCents ?? 0),
+      };
+    }),
   ]);
-  return { generatedAt: now.toISOString(), money, platform, checklist, customers, releases, website: liveBuild() };
+  return { generatedAt: now.toISOString(), money, platform, checklist, customers, releases, website: liveBuild(), costs };
 }

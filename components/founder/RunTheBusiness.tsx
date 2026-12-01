@@ -35,7 +35,7 @@ const ago = (iso: string | null, now: Date) => { if (!iso) return "Never"; const
 
 /** The founder's operations page: what needs attention, money, platform health and the owner's own list. */
 export function RunTheBusiness({ data }: { data: FounderOperations }) {
-  const { money: m, platform: p, checklist, customers: cu, releases: rel, website } = data;
+  const { money: m, platform: p, checklist, customers: cu, releases: rel, website, costs } = data;
   const now = new Date(data.generatedAt);
   const progress = checklist ? checklistProgress(checklist.state, now) : null;
   const attention = attentionItems(m, p, progress, now, cu?.payingAtRisk ?? 0);
@@ -91,6 +91,24 @@ export function RunTheBusiness({ data }: { data: FounderOperations }) {
           </>}
         </Section>
       </div>
+
+      <Section id="costs-heading" title="Monthly costs and margin" intro="What running the company costs each month against what it collects. Tools and paid time come from the operations map, where you enter them; AI provider cost and revenue are recorded." unavailable={costs === null}>
+        {costs && (() => {
+          const spend = costs.mappedToolsCents + costs.mappedLaborCents + costs.aiProviderCost30Cents;
+          const net = costs.revenue30Cents - spend;
+          return <>
+            <dl className="mt-3 grid grid-cols-2 gap-3 text-sm sm:grid-cols-5">
+              <Stat label="Revenue, 30 days" value={usd(costs.revenue30Cents)} />
+              <Stat label="Tools, per month" value={usd(costs.mappedToolsCents)} sub="From the operations map" />
+              <Stat label="Paid time, per month" value={usd(costs.mappedLaborCents)} sub="From the operations map" />
+              <Stat label="AI provider cost, 30 days" value={usd(costs.aiProviderCost30Cents)} sub="Recorded per call" />
+              <Stat label="Net, per month" value={`${net < 0 ? "−" : ""}${usd(Math.abs(net))}`} sub={net < 0 ? "Spending more than collected" : "Collecting more than spent"} tone={net < 0 ? "attention" : null} />
+            </dl>
+            {!costs.mapSaved && <p className="mt-2 text-[11px] text-amber-200">The operations map has not been saved yet, so tools and paid time show the starting draft. Add real costs on the <Link href="/founder/blueprint" className="underline underline-offset-4">operations map</Link>.</p>}
+            {costs.mapSaved && costs.mappedToolsCents === 0 && <p className="mt-2 text-[11px] text-zinc-500">No tool costs entered yet. Add hosting, database and other subscriptions on the <Link href="/founder/blueprint" className="underline underline-offset-4">operations map</Link>.</p>}
+          </>;
+        })()}
+      </Section>
 
       <Section id="releases-heading" title="V19 releases" intro="What customers install and run: the website build that is live now, and the desktop releases on the public download page with how often each was downloaded." unavailable={false}>
         <dl className="mt-3 grid grid-cols-2 gap-3 text-sm sm:grid-cols-4">
