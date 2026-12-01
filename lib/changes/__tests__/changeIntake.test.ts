@@ -13,11 +13,14 @@ const m = vi.hoisted(() => ({
   ticket: vi.fn(async () => ({ ok: true, ticketKey: null })),
   webhook: vi.fn(async () => undefined),
   audit: vi.fn(async () => true),
+  member: vi.fn(async (): Promise<{ userId: string; role: string } | null> => ({ userId: "user-owner", role: "operator" })),
 }));
 vi.mock("server-only", () => ({}));
 vi.mock("@/lib/db", () => ({ prisma: {
   environment: { findFirst: vi.fn(async () => m.env) },
-  apiKey: { findFirst: vi.fn(async () => ({ createdBy: "owner-of-key" })) },
+  apiKey: { findFirst: vi.fn(async () => ({ createdBy: "Owner@Example.test" })) },
+  user: { findFirst: vi.fn(async () => ({ id: "user-owner" })) },
+  orgMembership: { findFirst: m.member },
   deploymentIncident: { count: vi.fn(async () => 0) },
   governedChange: {
     findMany: vi.fn(async () => m.prior),
@@ -43,6 +46,15 @@ const submission = (over: Record<string, unknown> = {}) => ({ organizationId: "o
 beforeEach(() => { vi.clearAllMocks(); m.prior = []; m.rows.clear(); m.env.tags = []; m.env.changeWindowRuleJson = null; m.required.mockResolvedValue(0); m.usable.mockResolvedValue(null); });
 
 describe("submitChange", () => {
+  it("records the key owner's user id as requester and refuses keys whose owner left the workspace", async () => {
+    const ok = await submitChange(submission());
+    expect(ok.ok).toBe(true);
+    expect([...m.rows.values()][0]).toMatchObject({ requestedBy: "user-owner" });
+    m.member.mockResolvedValueOnce(null);
+    const refused = await submitChange(submission());
+    expect(refused).toMatchObject({ ok: false, status: 409, error: "api_key_owner_not_member" });
+  });
+
   it("allows a small, reversible production config change and records it", async () => {
     const r = await submitChange(submission());
     expect(r).toMatchObject({ ok: true, change: { decision: "allowed", risk: "medium", stage: "first" } });
@@ -58,7 +70,7 @@ describe("submitChange", () => {
   it("asks the environment's approvers when risk requires it, with the key's owner as requester", async () => {
     const r = await submitChange(submission({ kind: "iam", destructive: true, rollbackPlan: null }));
     expect(r).toMatchObject({ ok: true, change: { decision: "awaiting_approval", risk: "critical", requiredApprovals: 2, approvalRequestId: "apr1" } });
-    expect(m.approvalCreate).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ requestedBy: "owner-of-key", requiredApprovals: 2, ...approvalSubject("iam", "payments/limits.yaml", "a".repeat(64)) }) }));
+    expect(m.approvalCreate).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ requestedBy: "user-owner", requiredApprovals: 2, ...approvalSubject("iam", "payments/limits.yaml", "a".repeat(64)) }) }));
   });
 
   it("refuses inside a freeze and refuses an emergency without a second person", async () => {

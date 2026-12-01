@@ -2,6 +2,7 @@ import "server-only";
 
 import { createHash } from "node:crypto";
 import { prisma } from "@/lib/db";
+import { resolveApiKeyOwner } from "@/lib/security/apiKeyOwner";
 import { appendAuditEvent, type AuditEventRepo } from "@/lib/releaseops/auditEventResponder";
 import { archivedTenantOf } from "@/lib/releaseops/archivedTenant";
 import { changeTicketGate } from "@/lib/releaseops/changeTicketStore";
@@ -75,9 +76,11 @@ export async function submitChange(s: ChangeSubmission): Promise<SubmitResult> {
   const environment = await prisma.environment.findFirst({ where: { organizationId: s.organizationId, slug: s.environmentSlug }, select: { id: true, slug: true, tier: true, tags: true, changeWindowRuleJson: true, changeTicketRule: true } }).catch(() => undefined);
   if (environment === undefined) return { ok: false, status: 503, error: "environments_unavailable" };
   if (!environment) return { ok: false, status: 404, error: "environment_not_found" };
-  const key = await prisma.apiKey.findFirst({ where: { id: s.apiKeyId, organizationId: s.organizationId }, select: { createdBy: true } }).catch(() => null);
-  if (!key) return { ok: false, status: 503, error: "api_key_owner_unavailable" };
-  const requestedBy = key.createdBy;
+  // The key's creator is the accountable requester (a user id, so they can never approve their own change).
+  const owner = await resolveApiKeyOwner(s.organizationId, s.apiKeyId);
+  if (owner === undefined) return { ok: false, status: 503, error: "api_key_owner_unavailable" };
+  if (!owner) return { ok: false, status: 409, error: "api_key_owner_not_member", detail: "The key must belong to a current member of this workspace." };
+  const requestedBy = owner.userId;
   const archived = await archivedTenantOf(s.organizationId, environment.tags).catch(() => undefined);
   if (archived === undefined) return { ok: false, status: 503, error: "tenants_unavailable" };
   if (archived) return { ok: false, status: 409, error: "tenant_archived", extra: { tenant: archived } };
