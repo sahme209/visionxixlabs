@@ -13,6 +13,7 @@ const data: FounderOperations = {
   money: { openInvoices: 2, openInvoiceCents: 120_000, overdueInvoices: 1, overdueInvoiceCents: 20_000, pastDuePlans: 0, trialsEndingSoon: 3, cancellingPlans: 1, refunds30: 1, refunds30Cents: 1_500, openDisputes: 0, openDisputeCents: 0, lostDisputes: 0, lastStripeEventAt: now, stripeEvents7: 12, stripeEventTypes7: [{ type: "invoice.paid", count: 9 }] },
   platform: null,
   checklist: { state: { done: { w9: { at: now, by: "founder@example.test" } } }, version: 4 },
+  customers: { rows: [{ organizationId: "org_paying_abc123", score: 30, band: "at_risk", reasons: ["Card payment failed", "No activity in 30 days"], paying: true, tier: "pro", lastActiveAt: null, deployments30: 0, aiCalls30: 0, members: 2 }], bands: { healthy: 4, watch: 1, at_risk: 1, new: 2 }, payingAtRisk: 1 },
 };
 
 describe("RunTheBusiness", () => {
@@ -23,6 +24,11 @@ describe("RunTheBusiness", () => {
     expect(within(attention).getByText(/1 workspace set to cancel/)).toBeTruthy();
     expect(within(screen.getByRole("region", { name: "Platform health" })).getByRole("status").textContent).toMatch(/could not be read/);
     expect(within(screen.getByRole("region", { name: "Money operations" })).getByText("$1,200")).toBeTruthy();
+    expect(within(attention).getByText(/1 paying workspace at risk/)).toBeTruthy();
+    const health = screen.getByRole("region", { name: "Customer health" });
+    expect(within(health).getByText("Workspace …abc123")).toBeTruthy();
+    expect(within(health).getByText("Card payment failed · No activity in 30 days")).toBeTruthy();
+    expect(within(health).getByText(/4 healthy · 1 watch · 1 at risk · 2 new/)).toBeTruthy();
   });
   it("ticks an owner item and saves it at the version read", async () => {
     const fetchMock = vi.fn().mockResolvedValue({ ok: true, status: 200, json: async () => ({ ok: true, data: { version: 5, state: { done: { w9: { at: now, by: "f" }, stripe_ach: { at: now, by: "f" } } } } }) });

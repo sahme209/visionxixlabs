@@ -138,7 +138,7 @@ export function BusinessOverview({ data, autopilot }: { data: Overview; autopilo
             <p className="mt-3 text-sm text-zinc-300"><span className="tabular-nums text-zinc-50">{num(p.feedback30)}</span> reports · {p.bySentiment.map((x) => `${num(x.count)} ${x.sentiment}`).join(" · ") || "none yet"}</p>
             <Table caption="Pages with the most feedback" head={["Page", "Reports"]} rows={p.topPages.map((x) => [x.page, num(x.count)])} />
             <h3 className="mt-4 text-xs font-medium text-zinc-300">Latest</h3>
-            {p.latest.length === 0 ? <p className="mt-1 text-sm text-zinc-500">No feedback yet.</p> : <ul className="mt-1 space-y-1.5 text-xs">{p.latest.map((x, i) => <li key={i}><span className={x.sentiment === "negative" ? "text-rose-300" : x.sentiment === "positive" ? "text-emerald-300" : "text-zinc-400"}>{x.sentiment}</span> <span className="text-zinc-500">{x.page ?? ""}</span><span className="block text-zinc-300">{x.excerpt}</span></li>)}</ul>}
+            {p.latest.length === 0 ? <p className="mt-1 text-sm text-zinc-500">No feedback yet.</p> : <ul className="mt-1 space-y-1.5 text-xs">{p.latest.map((x, i) => <li key={i}><span className={x.sentiment === "frustrated" || x.sentiment === "negative" ? "text-rose-300" : x.sentiment === "happy" || x.sentiment === "positive" ? "text-emerald-300" : "text-zinc-400"}>{x.sentiment}</span> <span className="text-zinc-500">{x.page ?? ""}</span><span className="block text-zinc-300">{x.excerpt}</span></li>)}</ul>}
           </>}
         </Section>
 

@@ -5,7 +5,7 @@
  */
 import "server-only";
 import { prisma } from "@/lib/db";
-import { failurePct, type MoneyOps, type PlatformHealth } from "./operations";
+import { failurePct, rankHealth, workspaceHealth, type MoneyOps, type PlatformHealth, type WorkspaceHealth } from "./operations";
 import { readChecklistState, type ChecklistState } from "./ownerChecklist";
 
 const DAY = 86_400_000;
@@ -17,11 +17,13 @@ export interface FounderOperations {
   money: MoneyOps | null;
   platform: PlatformHealth | null;
   checklist: { state: ChecklistState; version: number } | null;
+  /** Workspaces most worth a look first, with counts per health band across all of them. */
+  customers: { rows: WorkspaceHealth[]; bands: Record<WorkspaceHealth["band"], number>; payingAtRisk: number } | null;
 }
 
 export async function readFounderOperations(now = new Date()): Promise<FounderOperations> {
   const d7 = new Date(now.getTime() - 7 * DAY), d30 = new Date(now.getTime() - 30 * DAY), in7 = new Date(now.getTime() + 7 * DAY);
-  const [money, platform, checklist] = await Promise.all([
+  const [money, platform, checklist, customers] = await Promise.all([
     safe(async (): Promise<MoneyOps> => {
       const [invoices, pastDue, trials, cancelling, addOnRefunds, supporterRefunds, disputes, lost, lastEvent, events7] = await Promise.all([
         prisma.creditInvoice.findMany({ where: { status: "open", livemode: true }, select: { amountCents: true, dueAt: true }, take: 5_000 }),
@@ -75,6 +77,37 @@ export async function readFounderOperations(now = new Date()): Promise<FounderOp
       const row = await prisma.founderBlueprint.findUnique({ where: { id: "owner-checklist" }, select: { document: true, version: true } });
       return { state: readChecklistState(row?.document), version: row?.version ?? 0 };
     }),
+    safe(async () => {
+      const [members, plans, lastUsage, lastDeploy, deploys30, ai30, incidents, frustrated] = await Promise.all([
+        prisma.orgMembership.groupBy({ by: ["organizationId"], _count: { _all: true }, _min: { createdAt: true } }),
+        prisma.tenantBillingPlan.findMany({ select: { organizationId: true, tier: true, status: true, cancelAtPeriodEnd: true, trialEndsAt: true }, take: 50_000 }),
+        prisma.usageEvent.groupBy({ by: ["organizationId"], _max: { createdAt: true } }),
+        prisma.deploymentExecution.groupBy({ by: ["organizationId"], _max: { createdAt: true } }),
+        prisma.deploymentExecution.groupBy({ by: ["organizationId", "conclusion"], where: { createdAt: { gte: d30 } }, _count: { _all: true } }),
+        prisma.usageEvent.groupBy({ by: ["organizationId"], where: { createdAt: { gte: d30 } }, _count: { _all: true } }),
+        prisma.deploymentIncident.groupBy({ by: ["organizationId"], where: { status: "open" }, _count: { _all: true } }),
+        prisma.feedbackRecord.groupBy({ by: ["organizationId"], where: { createdAt: { gte: d30 }, sentiment: { in: ["frustrated", "negative"] } }, _count: { _all: true } }),
+      ]);
+      const plan = new Map(plans.map((p) => [p.organizationId, p]));
+      const latest = new Map<string, Date>();
+      for (const r of [...lastUsage, ...lastDeploy]) { const at = r._max.createdAt; if (at && (!latest.get(r.organizationId) || at > latest.get(r.organizationId)!)) latest.set(r.organizationId, at); }
+      const dep = new Map<string, { total: number; failed: number }>();
+      for (const r of deploys30) { const d = dep.get(r.organizationId) ?? { total: 0, failed: 0 }; d.total += r._count._all; if (r.conclusion === "failure") d.failed += r._count._all; dep.set(r.organizationId, d); }
+      const count = (rows: Array<{ organizationId: string | null; _count: { _all: number } }>) => new Map(rows.filter((r) => r.organizationId).map((r) => [r.organizationId as string, r._count._all]));
+      const ai = count(ai30), inc = count(incidents), neg = count(frustrated);
+      const all = members.map((mb) => {
+        const p = plan.get(mb.organizationId);
+        return workspaceHealth({
+          organizationId: mb.organizationId, tier: p?.tier ?? null, planStatus: p?.status ?? null, cancelAtPeriodEnd: p?.cancelAtPeriodEnd ?? false, trialEndsAt: p?.trialEndsAt?.toISOString() ?? null,
+          members: mb._count._all, createdAt: (mb._min.createdAt ?? now).toISOString(), lastActiveAt: latest.get(mb.organizationId)?.toISOString() ?? null,
+          deployments30: dep.get(mb.organizationId)?.total ?? 0, failedDeployments30: dep.get(mb.organizationId)?.failed ?? 0, aiCalls30: ai.get(mb.organizationId) ?? 0,
+          openIncidents: inc.get(mb.organizationId) ?? 0, negativeFeedback30: neg.get(mb.organizationId) ?? 0,
+        }, now);
+      });
+      const bands = { healthy: 0, watch: 0, at_risk: 0, new: 0 };
+      for (const h of all) bands[h.band] += 1;
+      return { rows: rankHealth(all).slice(0, 25), bands, payingAtRisk: all.filter((h) => h.paying && h.band === "at_risk").length };
+    }),
   ]);
-  return { generatedAt: now.toISOString(), money, platform, checklist };
+  return { generatedAt: now.toISOString(), money, platform, checklist, customers };
 }

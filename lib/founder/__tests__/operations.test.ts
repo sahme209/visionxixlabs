@@ -32,3 +32,27 @@ describe("attentionItems", () => {
     expect(failurePct(0, 0)).toBeNull();
   });
 });
+
+import { rankHealth, workspaceHealth, type WorkspaceSignals } from "../operations";
+const ws = (o: Partial<WorkspaceSignals> = {}): WorkspaceSignals => ({ organizationId: "org_a", tier: "pro", planStatus: "active", cancelAtPeriodEnd: false, trialEndsAt: null, members: 3, createdAt: "2026-09-01T00:00:00Z", lastActiveAt: "2026-11-30T00:00:00Z", deployments30: 10, failedDeployments30: 1, aiCalls30: 50, openIncidents: 0, negativeFeedback30: 0, ...o });
+describe("workspaceHealth", () => {
+  it("scores an active paying workspace healthy with no reasons", () => {
+    expect(workspaceHealth(ws(), now)).toMatchObject({ score: 100, band: "healthy", reasons: [], paying: true });
+  });
+  it("explains every point lost", () => {
+    const h = workspaceHealth(ws({ planStatus: "past_due", cancelAtPeriodEnd: true, lastActiveAt: null, deployments30: 4, failedDeployments30: 2, negativeFeedback30: 5 }), now);
+    expect(h.band).toBe("at_risk");
+    expect(h.score).toBe(0);
+    expect(h.reasons).toEqual(["Card payment failed", "Set to cancel", "Never active", "Many failed deployments", "Negative feedback"]);
+  });
+  it("treats young workspaces as new and flags a quiet trial", () => {
+    expect(workspaceHealth(ws({ createdAt: "2026-11-25T00:00:00Z" }), now).band).toBe("new");
+    const trial = workspaceHealth(ws({ planStatus: "trialing", trialEndsAt: "2026-12-04T00:00:00Z", deployments30: 0, failedDeployments30: 0 }), now);
+    expect(trial.reasons).toContain("Trial ends soon with no deployment yet");
+    expect(trial.paying).toBe(false);
+  });
+  it("ranks paying workspaces first, then lowest score", () => {
+    const ranked = rankHealth([workspaceHealth(ws({ organizationId: "free_bad", tier: "free", lastActiveAt: null }), now), workspaceHealth(ws({ organizationId: "pay_ok" }), now), workspaceHealth(ws({ organizationId: "pay_bad", lastActiveAt: "2026-11-10T00:00:00Z" }), now)]);
+    expect(ranked.map((r) => r.organizationId)).toEqual(["pay_bad", "pay_ok", "free_bad"]);
+  });
+});

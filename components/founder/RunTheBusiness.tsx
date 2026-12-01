@@ -1,6 +1,7 @@
 import Link from "next/link";
 import type { FounderOperations } from "@/lib/founder/founderOperations";
-import { attentionItems } from "@/lib/founder/operations";
+import { HEALTH_LABEL, attentionItems, type HealthBand } from "@/lib/founder/operations";
+import { workspaceLabel } from "@/lib/founder/business";
 import { checklistProgress } from "@/lib/founder/ownerChecklist";
 import { AutoRefresh } from "./AutoRefresh";
 import { OwnerChecklist } from "./OwnerChecklist";
@@ -28,14 +29,16 @@ function Stat({ label, value, sub, tone }: { label: string; value: string; sub?:
   );
 }
 
-const AREA_TEXT = { money: "Money", platform: "Platform", owner: "Your list" } as const;
+const AREA_TEXT = { money: "Money", platform: "Platform", customers: "Customers", owner: "Your list" } as const;
+const BAND_TONE: Record<HealthBand, string> = { healthy: "bg-emerald-400/15 text-emerald-200", watch: "bg-amber-300/15 text-amber-100", at_risk: "bg-rose-400/15 text-rose-100", new: "bg-sky-400/15 text-sky-100" };
+const ago = (iso: string | null, now: Date) => { if (!iso) return "Never"; const d = Math.floor((now.getTime() - Date.parse(iso)) / 86_400_000); return d <= 0 ? "Today" : d === 1 ? "Yesterday" : `${d} days ago`; };
 
 /** The founder's operations page: what needs attention, money, platform health and the owner's own list. */
 export function RunTheBusiness({ data }: { data: FounderOperations }) {
-  const { money: m, platform: p, checklist } = data;
+  const { money: m, platform: p, checklist, customers: cu } = data;
   const now = new Date(data.generatedAt);
   const progress = checklist ? checklistProgress(checklist.state, now) : null;
-  const attention = attentionItems(m, p, progress, now);
+  const attention = attentionItems(m, p, progress, now, cu?.payingAtRisk ?? 0);
   return (
     <div className="space-y-5 pb-10">
       <div className="flex flex-wrap items-end justify-between gap-3">
@@ -88,6 +91,30 @@ export function RunTheBusiness({ data }: { data: FounderOperations }) {
           </>}
         </Section>
       </div>
+
+      <Section id="customer-health-heading" title="Customer health" intro="Every workspace scored from 100, losing points for failed payments, cancelling, going quiet, failing deployments, open incidents and frustrated feedback. Paying workspaces come first, lowest score on top." unavailable={cu === null}>
+        {cu && <>
+          <p className="mt-3 text-xs text-zinc-400">{(Object.keys(HEALTH_LABEL) as HealthBand[]).map((b) => `${num(cu.bands[b])} ${HEALTH_LABEL[b].toLowerCase()}`).join(" · ")}</p>
+          {cu.rows.length === 0 ? <p className="mt-3 text-sm text-zinc-500">No workspaces yet.</p> : (
+            <div className="mt-3 overflow-x-auto"><table className="w-full min-w-[640px] text-left text-xs">
+              <caption className="sr-only">Workspaces by health, paying first, lowest score first</caption>
+              <thead className="text-zinc-500"><tr>{["Workspace", "Plan", "Health", "Last active", "Deployments, 30 days", "AI calls, 30 days", "Why"].map((h, i) => <th key={h} scope="col" className={`pb-1.5 pr-3 font-normal ${i >= 4 && i <= 5 ? "text-right" : ""}`}>{h}</th>)}</tr></thead>
+              <tbody className="divide-y divide-white/[0.06]">{cu.rows.map((h) => (
+                <tr key={h.organizationId}>
+                  <th scope="row" className="py-1.5 pr-3 font-normal text-zinc-200">{workspaceLabel(h.organizationId)}<span className="block text-[11px] text-zinc-500">{num(h.members)} member{h.members === 1 ? "" : "s"}</span></th>
+                  <td className="py-1.5 pr-3 text-zinc-300">{h.tier ?? "No plan"}{h.paying && <span className="ml-1 text-[10px] text-emerald-300">paying</span>}</td>
+                  <td className="py-1.5 pr-3"><span className={`rounded px-1.5 py-0.5 text-[11px] ${BAND_TONE[h.band]}`}>{HEALTH_LABEL[h.band]}</span> <span className="tabular-nums text-zinc-400">{h.score}</span></td>
+                  <td className="py-1.5 pr-3 text-zinc-300">{ago(h.lastActiveAt, now)}</td>
+                  <td className="py-1.5 pr-3 text-right tabular-nums text-zinc-300">{num(h.deployments30)}</td>
+                  <td className="py-1.5 pr-3 text-right tabular-nums text-zinc-300">{num(h.aiCalls30)}</td>
+                  <td className="py-1.5 text-zinc-400">{h.reasons.join(" · ") || "—"}</td>
+                </tr>
+              ))}</tbody>
+            </table></div>
+          )}
+          <p className="mt-2 text-[11px] text-zinc-500">Showing up to 25. Workspaces are shown by the end of their id, without names or emails.</p>
+        </>}
+      </Section>
 
       <Section id="owner-checklist-heading" title="Your to-do list" intro="The few things only the owner can do: signatures, certificates, accounts and budgets. Agents handle the rest. Ticking an item saves it with the date." unavailable={checklist === null}>
         {checklist && <OwnerChecklist initial={checklist.state} initialVersion={checklist.version} />}
