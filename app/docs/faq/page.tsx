@@ -42,10 +42,7 @@ export default function FaqPage() {
         </p>
       </DocSection>
 
-      <DocFooterNav
-        prev={{ href: "/docs/troubleshooting", label: "Troubleshooting" }}
-        next={{ href: "/docs/glossary", label: "Glossary" }}
-      />
+      <DocFooterNav />
       <DocFeedback />
     </>
   );

@@ -55,6 +55,6 @@ export default function MembersDocsPage() {
    <p>Enterprise admins see a read-only summary of every linked workspace: its owner, how many members it has, whether company sign-in is set up, SCIM-provisioned and removed people, and deployments and failures in the last 30 days. They get no access to a workspace&apos;s records, credentials or actions. The enterprise owner can make other members of linked workspaces enterprise admins. A workspace&apos;s owner can leave at any time, and an enterprise admin can remove a workspace. Every change is recorded in the audit log.</p>
    <p>Enterprise admins also see each workspace&apos;s AI spend for the month against its budget, and can set or remove that workspace&apos;s monthly AI budget from the same screen. AI work in a workspace stops when it reaches its budget, and a warning shows at 80%. The change is the same budget a workspace owner can set in Usage &amp; billing and is recorded in that workspace&apos;s audit log. <strong>Copy chargeback CSV</strong> gives spend by workspace and by person (scheduled and automated runs show as Automated) for finance to bill each team. AI credits are prepaid and never expire.</p>
   </DocSection>
-  <DocFooterNav prev={{href:"/docs/workspaces",label:"Workspaces"}} next={{href:"/docs/sso-setup",label:"Set up company sign-in"}} />
+  <DocFooterNav />
  </>;
 }

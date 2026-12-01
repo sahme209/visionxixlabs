@@ -3,7 +3,7 @@ import Link from "next/link";
 import { Callout, CodeBlock, DocFeedback, DocFooterNav, DocHeader, DocSection, Step, DocFigure } from "@/components/docs/DocPrimitives";
 
 export const metadata: Metadata = {
-  title: "Release integration setup — V19 Documentation",
+  title: "Integration setup — V19 Documentation",
   description: "Review GitHub App and Airflow setup, connection states, and the implementation limits for Slack, Teams and Linear.",
 };
 
@@ -131,10 +131,7 @@ LINEAR_CLIENT_SECRET=<secret manager reference>`}</CodeBlock>
         </Callout>
       </DocSection>
 
-      <DocFooterNav
-        prev={{ href: "/docs/desktop-install", label: "Desktop installation" }}
-        next={{ href: "/docs/security-model", label: "Security model" }}
-      />
+      <DocFooterNav />
       <DocFeedback />
     </article>
   );

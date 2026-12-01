@@ -47,7 +47,7 @@ export default function AwsSetupPage() {
         ]} />
       </DocSection>
 
-      <DocFooterNav prev={{ href: "/docs/integration-setup", label: "Integration setup" }} next={{ href: "/docs/approval-workflow", label: "Approval workflow" }} />
+      <DocFooterNav />
       <DocFeedback />
     </>
   );

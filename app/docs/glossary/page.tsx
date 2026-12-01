@@ -42,9 +42,7 @@ export default function GlossaryPage() {
         ))}
       </dl>
 
-      <DocFooterNav
-        prev={{ href: "/docs/faq", label: "FAQ" }}
-      />
+      <DocFooterNav />
       <DocFeedback />
     </>
   );

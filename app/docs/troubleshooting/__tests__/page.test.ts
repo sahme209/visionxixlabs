@@ -5,7 +5,7 @@ import { afterEach, expect, it, vi } from "vitest";
 import TroubleshootingPage from "../page";
 
 // A redirect is deliberately rendered as an empty page, never accepted as article content.
-vi.mock("next/navigation", () => ({ redirect: vi.fn() }));
+vi.mock("next/navigation", () => ({usePathname:()=>'/docs/troubleshooting', redirect: vi.fn() }));
 afterEach(cleanup);
 
 it("renders a public article with five problem sections instead of redirecting", () => {

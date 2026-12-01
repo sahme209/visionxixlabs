@@ -81,7 +81,7 @@ export default function ApprovalWorkflowPage() {
         ]} />
       </DocSection>
 
-      <DocFooterNav prev={{ href: "/docs/releaseops", label: "ReleaseOps overview" }} next={{ href: "/docs/security-model", label: "Security model" }} />
+      <DocFooterNav />
       <DocFeedback />
     </>
   );

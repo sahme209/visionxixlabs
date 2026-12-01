@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { Callout, DocFigure, DocHeader, DocSection } from "@/components/docs/DocPrimitives";
+import { Callout, DocFigure, DocFooterNav, DocHeader, DocSection } from "@/components/docs/DocPrimitives";
 
 export const metadata: Metadata = {
   title: "Troubleshooting — V19 Documentation",
@@ -54,6 +54,7 @@ export default function TroubleshootingPage() {
         <p>Keep original operation IDs private and share them only through an approved support channel; do not put them in public posts or URLs. Review what you share yourself; this guide does not promise automatic redaction or a response time.</p>
         <p><Link href="/support">Founding Supporters</Link> funds development; it is separate from technical support.</p>
       </DocSection>
+      <DocFooterNav />
     </>
   );
 }

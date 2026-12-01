@@ -144,7 +144,7 @@ const REGISTRY: Record<HelpScreenId, HelpBundle> = {
     what: "Connectors across cloud, ReleaseOps, ticketing, messaging.",
     primary: { label: "Connectors guide", href: "/docs/getting-started" },
     secondary: [
-      { label: "AWS setup",       href: "/docs/aws-setup" },
+      { label: "AWS ECS setup",   href: "/docs/aws-setup" },
       { label: "Azure setup",     href: "/docs/azure-setup" },
       { label: "GCP setup",       href: "/docs/gcp-setup" },
       { label: "ReleaseOps",      href: "/docs/releaseops" },
@@ -226,7 +226,7 @@ const REGISTRY: Record<HelpScreenId, HelpBundle> = {
   },
   "operator.onboarding": {
     what: "Connect a cloud provider, validate credentials, run the first scan.",
-    primary: { label: "AWS setup", href: "/docs/aws-setup" },
+    primary: { label: "AWS ECS setup", href: "/docs/aws-setup" },
     secondary: [
       { label: "Azure setup", href: "/docs/azure-setup" },
       { label: "GCP setup",   href: "/docs/gcp-setup" },

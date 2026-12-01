@@ -48,6 +48,6 @@ export default function AgentGatewayDocsPage() {
    <p>A workspace can let agents deploy small, contained changes to development or staging without waiting for a person. Add an <code>autopilot</code> section to the policy file, for example <code>{`"autopilot": { "deploy": { "environments": ["staging"], "maxFiles": 10 } }`}</code>, and propose it from Governance → Policy as code. Turning autopilot on or widening it is marked as loosening governance, and a different owner or admin must approve it before it applies. A policy file without the section turns autopilot off.</p>
    <p>An agent deploy is then allowed only when all of these hold: the environment is one the rule names, the agent listed the changed files, there are no more than <code>maxFiles</code> of them, the blast radius is contained, and no file touches migrations, CI, auth, infrastructure or secrets. Otherwise it waits for review as before. Production is never covered: the policy file refuses it. If the rule cannot be read, deploys wait for review. Each request records the reason it was allowed, and agents still report the outcome.</p>
   </DocSection>
-  <DocFooterNav prev={{href:"/docs/approval-workflow",label:"Approval workflow"}} next={{href:"/docs/trust-tools",label:"Trust tools"}} />
+  <DocFooterNav />
  </>;
 }

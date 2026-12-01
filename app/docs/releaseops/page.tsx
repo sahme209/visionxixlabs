@@ -178,10 +178,7 @@ export default function ReleaseOpsDocOverviewPage() {
               <p><strong>Checked in ServiceNow.</strong> Choose <em>ServiceNow change, checked in ServiceNow</em> to have V19 also read the change from ServiceNow at deploy time, through the workspace&apos;s ServiceNow connection (read only). The change must be approved and scheduled or implementing there, and inside its planned start and end; if states were also pushed, both must agree. If ServiceNow can&apos;t be reached, nothing is deployed. What ServiceNow said is kept as evidence. Refusals are audited and sent as <code>deployment.blocked</code> webhooks, and rollbacks need a ticket too. The audited production emergency bypass skips this gate, as it skips the others.</p>
             </DocSection>
 
-            <DocFooterNav
-                prev={{ href: "/docs/rollback", label: "Rollback strategy" }}
-                next={{ href: "/docs/releaseops/connectors", label: "CI/CD connectors" }}
-            />
+            <DocFooterNav />
             <DocFeedback />
         </>
     );

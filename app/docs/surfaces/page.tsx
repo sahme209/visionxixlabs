@@ -111,5 +111,5 @@ export default function SurfacesPage(){return <>
   <Callout variant="warning" title="Keep uncertain work in its original history">Do not resend an uncertain or consumed action. Inspect the original saved record using the supported read-only history or recovery controls. A different destination is not a retry permission.</Callout>
   <p><Link href="/docs/troubleshooting">Troubleshoot the current state</Link> before preparing another action.</p>
  </DocSection>
- <DocFooterNav prev={{href:'/docs/execution-plans',label:'Execution plans'}} next={{href:'/docs/glossary',label:'Glossary'}} />
+ <DocFooterNav />
  </>}

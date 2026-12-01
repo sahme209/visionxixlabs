@@ -27,6 +27,6 @@ export default function McpToolsGuide() {
    <DocFigure src="/docs/cockpit/mcp-servers.webp" alt="This workspace's MCP servers with Microsoft Learn MCP connected and enabled, above the registry search" caption="A sample workspace with Microsoft Learn MCP added from the registry: connected, 3 tools listed, enabled, 1 tool approved for agents." width={1600} height={1000} />
    <p>After enabling a server, owners and admins approve the individual tools agents may call; nothing else on the server is available to agents. Agents see approved tools through <code>list_workspace_mcp_tools</code> and call them through <code>call_workspace_mcp_tool</code>. Each call goes only to the stored https address after its name resolves to public addresses, sends no credentials, accepts at most 4 KB of input and refuses anything that looks like a secret, waits at most 20 seconds, and returns only text (up to 8,000 characters) marked as untrusted third-party output. Adding, enabling, disabling, removing and approving tools are recorded in the audit log, and a failed connection check disables the server and drops approvals for tools it no longer lists.</p>
   </DocSection>
-  <DocFooterNav prev={{href:"/docs/plugins",label:"Apps and skills"}} next={{href:"/docs/workspaces",label:"Workspaces"}} />
+  <DocFooterNav />
  </>;
 }
