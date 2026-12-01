@@ -8,6 +8,9 @@
  * Every change is audited. Environments are never deleted here.
  */
 import { NextResponse, type NextRequest } from "next/server";
+import { inheritedSelectorFreezes } from "@/lib/releaseops/deploymentFreeze";
+import { selectorMatches } from "@/lib/releaseops/variableSets";
+import { WEEKDAYS } from "@/lib/releaseops/environmentChangeWindow";
 import { currentContext } from "@/lib/auth/currentContext";
 import { isSameOriginRequest } from "@/lib/auth/requestOrigin";
 import { prisma } from "@/lib/db";
@@ -34,8 +37,8 @@ export async function GET(): Promise<NextResponse> {
   if (!ctx) return fail("workspace_membership_required", 403);
   try {
     const [tenants, environments] = await Promise.all([
-      prisma.tenant.findMany({ where: { organizationId: ctx.organizationId }, orderBy: [{ ring: "asc" }, { slug: "asc" }], take: MAX_TENANTS }),
-      prisma.environment.findMany({ where: { organizationId: ctx.organizationId }, select: { id: true, slug: true, name: true, tier: true, tags: true }, take: 2000 }),
+      prisma.tenant.findMany({ where: { organizationId: ctx.organizationId }, orderBy: [{ ring: "asc" }, { slug: "asc" }], take: MAX_TENANTS * 2 }),
+      prisma.environment.findMany({ where: { organizationId: ctx.organizationId }, select: { id: true, slug: true, name: true, tier: true, tags: true }, take: MAX_TENANTS * 6 }),
     ]);
     const tenantEnvs = environments.filter((e) => e.tags.some((t) => t.startsWith("tenant:")));
     // What each tenant environment runs now: its latest successful deployment per repository.
@@ -76,13 +79,20 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
   try {
     if (!await workspaceUnenrolled(ctx.organizationId)) return fail("governance_configuration_mutation_unavailable", 409);
     const outcome = await prisma.$transaction(async (tx) => {
-      if ((await tx.tenant.count({ where: { organizationId: ctx.organizationId } })) >= MAX_TENANTS) return { error: "tenant_limit_reached" } as const;
+      // One onboarding at a time per workspace, so parallel requests can't pass the limit together.
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`v19:tenant_onboarding:${ctx.organizationId}`}, 0))`;
+      // Archived tenants don't count toward the limit.
+      if ((await tx.tenant.count({ where: { organizationId: ctx.organizationId, archivedAt: null } })) >= MAX_TENANTS) return { error: "tenant_limit_reached" } as const;
       const clash = await tx.environment.findMany({ where: { organizationId: ctx.organizationId, slug: { in: plan.environments.map((e) => e.slug) } }, select: { slug: true } });
       if (clash.length) return { error: "environment_exists", slugs: clash.map((c) => c.slug) } as const;
       const tenant = await tx.tenant.create({ data: { organizationId: ctx.organizationId, slug: plan.slug, name: plan.name, ring: plan.ring, contactEmail: plan.contactEmail, notes: plan.notes, createdBy: ctx.userId } });
       const order = await tx.environment.count({ where: { organizationId: ctx.organizationId } });
+      // Freezes started for matching tags (tenant:*, say) cover this new tenant too.
+      const rules = (await tx.environment.findMany({ where: { organizationId: ctx.organizationId }, select: { changeWindowRuleJson: true }, take: 20_000 })).map((r: { changeWindowRuleJson: unknown }) => r.changeWindowRuleJson);
       for (const [i, e] of plan.environments.entries()) {
-        await tx.environment.create({ data: { organizationId: ctx.organizationId, slug: e.slug, name: e.name, tier: e.tier as never, tags: e.tags, displayOrder: order + i } });
+        const inherited = inheritedSelectorFreezes(e.tags, rules, new Date(), selectorMatches);
+        const rule = inherited.length ? { weekdays: [...WEEKDAYS], utcWindows: [], freezes: inherited } : undefined;
+        await tx.environment.create({ data: { organizationId: ctx.organizationId, slug: e.slug, name: e.name, tier: e.tier as never, tags: e.tags, displayOrder: order + i, ...(rule ? { changeWindowRuleJson: rule } : {}) } });
       }
       return { tenant } as const;
     });
@@ -106,6 +116,8 @@ export async function PATCH(request: NextRequest): Promise<NextResponse> {
   try {
     const tenant = await prisma.tenant.findFirst({ where: { organizationId: ctx.organizationId, slug: body.slug } });
     if (!tenant) return fail("tenant_not_found", 404);
+    // Same check as onboarding: a contact address must look like an email address.
+    if (typeof body.contactEmail === "string" && body.contactEmail.trim() && !/^[^\s@]{1,64}@[^\s@]{1,253}\.[^\s@]{1,63}$/.test(body.contactEmail.trim())) return fail("tenant_invalid", 422, { issues: ["contact_email_invalid"] });
     const ring = body.ring === undefined ? tenant.ring : (body.ring as number | null);
     // A later ring waits longer (tightens). Moving earlier or leaving rings skips waiting, so that needs
     // an owner, as does archiving.

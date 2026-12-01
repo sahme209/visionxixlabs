@@ -8,7 +8,7 @@ vi.mock("@/lib/governance/intelligence/enrolledRefusal", () => ({ workspaceUnenr
 vi.mock("@/lib/releaseops/auditEventResponder", () => ({ appendAuditEvent: m.audit }));
 vi.mock("@/lib/prismaClient", () => ({ Prisma: { PrismaClientKnownRequestError: class extends Error { code = ""; } } }));
 vi.mock("@/lib/db", () => {
-  const tx = { tenant: { count: m.tCount, create: m.tCreate, update: m.tUpdate }, environment: { findMany: async (a: { where: { slug?: unknown; tags?: unknown } }) => (a.where.slug ? m.clash() : m.envs()), count: m.eCount, create: m.eCreate, update: m.eUpdate } };
+  const tx = { $executeRaw: async () => 0, tenant: { count: m.tCount, create: m.tCreate, update: m.tUpdate }, environment: { findMany: async (a: { where: { slug?: unknown; tags?: unknown } }) => (a.where.slug ? m.clash() : m.envs()), count: m.eCount, create: m.eCreate, update: m.eUpdate } };
   return { prisma: { tenant: { findMany: m.tenants, findFirst: m.tFind }, environment: { findMany: m.envs }, deploymentExecution: { findMany: m.runs }, $transaction: async (fn: (t: typeof tx) => Promise<unknown>) => fn(tx) } };
 });
 import { GET, PATCH, POST } from "../route";

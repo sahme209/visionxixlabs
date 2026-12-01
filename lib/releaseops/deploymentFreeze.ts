@@ -24,7 +24,7 @@ const toJson = (rule: ChangeWindowRule): ChangeWindowRule => ({
 });
 
 /** Adds a freeze to a stored rule (or to no rule). Expired freezes are dropped to make room, never active ones. */
-export function addFreeze(stored: unknown, freeze: { startUtc: string; endUtc: string; reason: string }, now: Date): { ok: true; rule: ChangeWindowRule } | { ok: false; error: FreezeEditError } {
+export function addFreeze(stored: unknown, freeze: { startUtc: string; endUtc: string; reason: string; selector?: string }, now: Date): { ok: true; rule: ChangeWindowRule } | { ok: false; error: FreezeEditError } {
   const parsed = parseChangeWindowRule(stored);
   if (parsed.kind === "unreadable") return { ok: false, error: "rule_unreadable" };
   const base: ChangeWindowRule = parsed.kind === "rule" ? toJson(parsed.rule) : { weekdays: [...WEEKDAYS], utcWindows: [], freezes: [] };
@@ -89,4 +89,22 @@ export function upcomingFreezes(envs: readonly FreezeEnvironment[], now: Date, d
     for (const f of freezesBetween(parsed.rule, now.getTime(), days)) out.push({ environment: e.name, reason: f.reason, startUtc: f.startUtc, endUtc: f.endUtc, weekly: !oneOff.has(`${f.startUtc}|${f.endUtc}`) });
   }
   return out.sort((a, b) => (a.startUtc < b.startUtc ? -1 : a.startUtc > b.startUtc ? 1 : a.environment < b.environment ? -1 : 1)).slice(0, 2000);
+}
+
+/**
+ * Freezes started by tag selector that a NEW environment with these tags should also get: every one that
+ * hasn't ended, from any environment's rule, once per reason and period. So a year-end freeze on
+ * "tenant:*" also covers a tenant onboarded after it was scheduled.
+ */
+export function inheritedSelectorFreezes(tags: readonly string[], rules: readonly unknown[], now: Date, matches: (tags: readonly string[], selector: string) => boolean): Array<{ startUtc: string; endUtc: string; reason: string; selector: string }> {
+  const out = new Map<string, { startUtc: string; endUtc: string; reason: string; selector: string }>();
+  for (const stored of rules) {
+    const parsed = parseChangeWindowRule(stored);
+    if (parsed.kind !== "rule") continue;
+    for (const f of parsed.rule.freezes) {
+      if (!f.selector || Date.parse(f.endUtc) <= now.getTime() || !matches(tags, f.selector)) continue;
+      out.set(`${f.reason}|${f.startUtc}|${f.endUtc}`, { startUtc: f.startUtc, endUtc: f.endUtc, reason: f.reason, selector: f.selector });
+    }
+  }
+  return [...out.values()];
 }

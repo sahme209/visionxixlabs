@@ -144,6 +144,24 @@ Closed right after the round: **scheduled freezes by selector**. A freeze can st
 
 Still behind Argo Rollouts and Spinnaker for this buyer: no metric-gated canary analysis or automatic rollback from monitoring, no orchestrated "deploy ring N" or multi-environment rollback, and policy-as-code is rule metadata rather than executable OPA-style conditions. V19 sits above Argo CD (deploys run through the customer's GitHub Actions), not in place of it.
 
+## Customer round 20: an Octopus Deploy customer with 600 tenants
+
+A simulated B2B SaaS (SOC 2, ISO 27001; 600 single-tenant installs in three regions) tested migrating from Octopus Deploy on the local rig. Fixed in the same round:
+
+| Found | Fix |
+|---|---|
+| An admin could remove a runbook's approvals or widen where it runs; the audit didn't show the steps | Loosening a runbook needs an owner; the record keeps the steps before and after |
+| A runbook run approved before its tenant was archived, or before its environment's approval rule was raised, still started | Both are checked again when the run starts (`tenant_archived`, `approval_rule_raised`) |
+| The Octopus import silently dropped freezes, runbooks, library variable sets, tenant variables and the CAB team on manual steps; production regions named "US-East" came in as dev; an existing environment silently kept fewer approvals than the export required; near-duplicate names produced a broken plan; Tentacle package steps were "manual" | Every skipped object is named; the lifecycle's last phase is production; existing environments with fewer approvals are listed; names that collapse to one slug are one environment; package steps map to a workflow step |
+| 500 tenants max (raceable, archived ones counted); rollout view and ring gate read only 500/1,000 environments | 5,000 live tenants, checked under a lock, archived ones excluded; rollout and ring reads cover up to 20,000 environments or refuse |
+| A tenant-tag freeze didn't cover tenants added later | New tenant environments inherit unexpired tag-scoped freezes |
+| An admin could drop `rollout:all` | Owner required |
+| Conflicting variable sets: alphabetical order won | The most specific set wins (tenant over other tags over wildcards) |
+| SendGrid, Octopus and long hex keys, `*_PW`, `*_KEY`, `*_AUTH` names got past the secret check | Caught and refused (use a secret reference) |
+| 500 variables and 50 variable sets max; tenant contact email not checked on edit | 10,000 variables, 500 sets; email checked |
+
+Still behind Octopus for this buyer: no lifecycle object with phases and per-phase minimums, no channels, no per-tenant variable templates, no write-only sensitive variable type (secrets must stay in a secret manager), and no built-in ServiceNow change creation.
+
 ## Evidence from the hardened reference pipeline
 
 The sandbox repository `sahme209/v19-deploy-sandbox` runs `hardened-release.yml`:

@@ -9,7 +9,8 @@
  */
 import { ALL_ENVIRONMENT_TIERS } from "./environmentCreateResponder";
 
-export const MAX_TENANTS = 500;
+/** Live (not archived) tenants per workspace. */
+export const MAX_TENANTS = 5000;
 export const MAX_TENANT_ENVIRONMENTS = 6;
 const SLUG = /^[a-z0-9][a-z0-9-]{0,20}$/;
 const SUFFIX = /^[a-z0-9][a-z0-9-]{0,9}$/;

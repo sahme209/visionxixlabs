@@ -39,7 +39,7 @@ describe("/api/control/variables/sets", () => {
   });
   it("refuses non-admins, cross-origin requests, invalid definitions and the set limit", async () => {
     expect((await POST(req("POST", { slug: "EU!", name: "", selector: "eu" }))).status).toBe(422);
-    m.count.mockResolvedValueOnce(50);
+    m.count.mockResolvedValueOnce(500);
     expect((await POST(req("POST", { slug: "eu", name: "EU", selector: "region:eu" }))).status).toBe(409);
     m.sameOrigin.mockReturnValueOnce(false);
     expect((await POST(req("POST", { slug: "eu", name: "EU", selector: "region:eu" }))).status).toBe(403);

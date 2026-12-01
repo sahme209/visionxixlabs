@@ -8,7 +8,7 @@ import { isSameOriginRequest } from "@/lib/auth/requestOrigin";
 import { record as auditRecord } from "@/lib/audit/secureAudit";
 import type { CorrelationId, OrganizationId, UserId } from "@/lib/domain/ids";
 import { prisma } from "@/lib/db";
-import { MAX_RUNBOOKS, runbookFromRow, validateRunbook } from "@/lib/releaseops/runbookLibrary";
+import { MAX_RUNBOOKS, diffRunbooks, runbookFromRow, validateRunbook, type RunbookSpec } from "@/lib/releaseops/runbookLibrary";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -19,7 +19,7 @@ const select = { key: true, title: true, trigger: true, steps: true, enabled: tr
 async function member() {
   const c = await currentContext();
   if (!c.isAuthenticated || !c.organizationId || !c.userId || !c.roles.length) return null;
-  return { organizationId: String(c.organizationId), userId: String(c.userId), isAdmin: isAdminOrOwner({ email: c.email, roles: c.roles }) };
+  return { organizationId: String(c.organizationId), userId: String(c.userId), isAdmin: isAdminOrOwner({ email: c.email, roles: c.roles }), isOwner: c.roles.includes("owner") };
 }
 
 /** GET: the workspace's runbooks. Members can read. */
@@ -57,17 +57,26 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
   };
   try {
     let version: number;
+    let before: RunbookSpec | null = null;
     if (env.data.expectedVersion === undefined) {
       if ((await prisma.workspaceRunbook.count({ where: { organizationId: ctx.organizationId } })) >= MAX_RUNBOOKS) return fail("runbook_limit_reached", 409);
       try { await prisma.workspaceRunbook.create({ data: { organizationId: ctx.organizationId, key: r.key, ...data } }); }
       catch (err) { if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === "P2002") return fail("runbook_exists", 409); throw err; }
       version = 1;
     } else {
+      // Fewer or weaker approvals, a different workflow, or more environments makes the runbook easier to
+      // run: like other loosening changes, that needs an owner.
+      const row = await prisma.workspaceRunbook.findFirst({ where: { organizationId: ctx.organizationId, key: r.key }, select: { key: true, title: true, trigger: true, steps: true, enabled: true, repositoryFullName: true, workflowFile: true, executionRef: true, environmentSlugs: true } });
+      if (!row) return fail("runbook_changed", 409);
+      const prior = validateRunbook(runbookFromRow(row));
+      before = prior.ok ? prior.runbook : null;
+      const loosening = prior.ok ? diffRunbooks([prior.runbook], [r]).loosening : [`${r.key}: the stored runbook can't be read`];
+      if (loosening.length && !ctx.isOwner) return fail("workspace_owner_required_to_lower", 403, { loosening });
       const res = await prisma.workspaceRunbook.updateMany({ where: { organizationId: ctx.organizationId, key: r.key, version: env.data.expectedVersion }, data: { ...data, version: { increment: 1 } } });
       if (res.count !== 1) return fail("runbook_changed", 409);
       version = env.data.expectedVersion + 1;
     }
-    try { await auditRecord({ organizationId: ctx.organizationId as OrganizationId, actorUserId: ctx.userId as UserId, action: "governance.update", outcome: "success", entityRef: `runbook:${r.key}`, correlationId: randomUUID() as CorrelationId, detail: { kind: version === 1 ? "runbook.create" : "runbook.update", key: r.key, version, execution: r.execution ?? null } }); } catch { /* best-effort */ }
+    try { await auditRecord({ organizationId: ctx.organizationId as OrganizationId, actorUserId: ctx.userId as UserId, action: "governance.update", outcome: "success", entityRef: `runbook:${r.key}`, correlationId: randomUUID() as CorrelationId, detail: { kind: version === 1 ? "runbook.create" : "runbook.update", key: r.key, version, execution: r.execution ?? null, steps: r.steps, ...(before ? { before: { steps: before.steps, execution: before.execution ?? null } } : {}) } }); } catch { /* best-effort */ }
     return NextResponse.json({ ok: true, data: { key: r.key, version } }, { status: version === 1 ? 201 : 200, headers: noStore });
   } catch {
     return fail("runbooks_unavailable", 503);
