@@ -1,0 +1,97 @@
+name: V19 AI benchmark
+
+# Free CPU benchmark of small open-weights models on the V19 AI eval suite.
+# Runs only when V19 AI files change, or by hand. No secrets, no paid services.
+on:
+  pull_request:
+    paths:
+      - "ml/v19-ai/**"
+      - "lib/ai/v19ai/**"
+      - "lib/agents/changeRiskAssessor.ts"
+      - ".github/workflows/v19-ai-benchmark.yml"
+  workflow_dispatch:
+    inputs:
+      limit:
+        description: "Examples per model (spread evenly across the 4 tasks)"
+        default: "40"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: v19-ai-benchmark-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  dataset:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "24"
+      - name: Regenerate eval data and check it is byte-identical
+        env:
+          NODE_NO_WARNINGS: "1"
+        run: |
+          node ml/v19-ai/generate-dataset.mjs --train 0 --out "$RUNNER_TEMP/data" > /dev/null
+          cmp "$RUNNER_TEMP/data/test.jsonl" ml/v19-ai/data/test.jsonl
+          cmp "$RUNNER_TEMP/data/val.jsonl" ml/v19-ai/data/val.jsonl
+      - name: Scorer sanity (oracle must be 100, baseline is the floor)
+        env:
+          NODE_NO_WARNINGS: "1"
+        run: |
+          node ml/v19-ai/eval.mjs --backend oracle --out "$RUNNER_TEMP/rep" | tee oracle.txt
+          grep -q "| oracle | 400 | 100 | 100 | 100 | 0 |" oracle.txt
+          node ml/v19-ai/eval.mjs --backend baseline --out "$RUNNER_TEMP/rep"
+
+  benchmark:
+    needs: dataset
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        # Apache-2.0 / MIT licensed only, small enough for a free CPU runner.
+        model: ["qwen3.5:2b", "qwen3.5:4b", "qwen3.5:9b", "qwen3:4b", "phi4-mini", "granite3.3:2b"]
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "24"
+      - name: Install Ollama
+        run: |
+          curl -fsSL https://ollama.com/install.sh | sh
+          (ollama serve > "$RUNNER_TEMP/ollama.log" 2>&1 &)
+          for i in $(seq 1 30); do curl -sf http://127.0.0.1:11434/api/version && break; sleep 2; done
+      - name: Pull ${{ matrix.model }}
+        run: ollama pull "${{ matrix.model }}"
+      - name: Evaluate
+        env:
+          NODE_NO_WARNINGS: "1"
+          MODEL: ${{ matrix.model }}
+          LIMIT: ${{ github.event.inputs.limit || '40' }}
+        run: |
+          node ml/v19-ai/eval.mjs --backend ollama --model "$MODEL" --limit "$LIMIT" --out reports --verbose > row.txt
+          {
+            echo "| model | n | score | pass % | valid JSON % | hallucination % | risk | policy | incident | evidence | median latency |"
+            echo "|---|---|---|---|---|---|---|---|---|---|---|"
+            cat row.txt
+          } >> "$GITHUB_STEP_SUMMARY"
+          cat row.txt
+      - name: Name artifact
+        id: name
+        env:
+          MODEL: ${{ matrix.model }}
+        run: echo "slug=$(echo "$MODEL" | tr ':/' '__')" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: v19-ai-report-${{ steps.name.outputs.slug }}
+          path: reports/
+          retention-days: 30
