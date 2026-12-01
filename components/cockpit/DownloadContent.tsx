@@ -73,6 +73,20 @@ const resolverHref: Record<PlatformId, string> = {
 /** V19 Studio in the Microsoft Store (approved 1 Dec 2026). Store installs are signed and updated by Microsoft. */
 export const MICROSOFT_STORE_URL = "https://apps.microsoft.com/detail/9NT5CQGD24GL";
 
+/** One plain line about how this exact file is signed, taken only from the release record. */
+export function signingStatus(id: PlatformId, asset: Pick<ManifestAsset, "signed" | "notarized" | "signatureUrl">): string {
+  if (id === "mac-arm" || id === "mac-intel") {
+    if (asset.signed === true && asset.notarized === true) return "Signed and notarized by Apple";
+    return asset.signed === true ? "Signed; notarization not confirmed" : "Signing not confirmed";
+  }
+  if (id === "windows") {
+    if (asset.signed === true) return "Code-signed";
+    return asset.signatureUrl ? "Direct installer: GPG-signed, not Authenticode-signed" : "Direct installer: not Authenticode-signed";
+  }
+  if (asset.signed === true) return "Signed with the Vision XIX Labs release key (GPG)";
+  return "Signing not confirmed";
+}
+
 const subscribe = () => () => undefined;
 
 function detectPlatform(): PlatformDetection {
@@ -337,13 +351,8 @@ function DownloadCard({
                 {installerActionLabel(id, available)}
               </a>
               {asset&&<p className="mt-2 break-all text-[11px] leading-5 text-zinc-400" title={Number.isSafeInteger(asset.sizeBytes)&&asset.sizeBytes>0?`${asset.sizeBytes.toLocaleString('en-US')} bytes`:undefined}>{formatDesktopInstallerSize(asset.sizeBytes)??'Size unavailable'} download · {asset.fileName}</p>}
-              {asset ? <p className="mt-2 text-[11px] leading-5 text-zinc-400">{platformLabel[id]} · {asset.signed === true
-                ? ((id === "mac-arm" || id === "mac-intel")
-                  ? (asset.notarized === true ? "Manifest reports signed and notarized" : "Manifest reports signed; notarization not confirmed")
-                  : "Manifest reports signed")
-                : "Signing not confirmed"}</p> : null}
+              {asset ? <p className="mt-2 text-[11px] leading-5 text-zinc-400">{platformLabel[id]} · {signingStatus(id, asset)}</p> : null}
               {asset?.installFriction ? <p className="mt-1 text-[11px] leading-5 text-zinc-400">{asset.installFriction}</p> : null}
-              {id === "windows" && <p className="mt-3 text-xs leading-5 text-zinc-400">The direct installer isn&apos;t yet signed with a trusted Windows certificate, so SmartScreen may warn. The Microsoft Store version doesn&apos;t have this problem. Follow your organization’s software policy when deciding which to install.</p>}
               </div>
             );
           })}

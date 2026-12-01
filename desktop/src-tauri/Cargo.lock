@@ -255,6 +255,7 @@ dependencies = [
  "keyring",
  "libc",
  "percent-encoding",
+ "plist",
  "reqwest",
  "serde",
  "serde_json",
@@ -268,6 +269,7 @@ dependencies = [
  "tauri-plugin-store",
  "tempfile",
  "tokio",
+ "windows-registry",
 ]
 
 [[package]]

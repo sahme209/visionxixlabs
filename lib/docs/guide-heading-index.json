@@ -1,7 +1,7 @@
 {
   "format": "axiom.public-guide-headings/1",
   "scope": "Literal summaries and headings only; no body, private knowledge or answers",
-  "navigationSha256": "13dce5f19d81b2955fe8b23b8cdc0e448fe84c198492c6b08440ae279ee953b4",
+  "navigationSha256": "e576460fa882aae6cc9001c8128676bd2e25915c3e412471cee8d7cd61b995fb",
   "guides": [
     {
       "href": "/docs",
@@ -233,7 +233,7 @@
     {
       "href": "/docs/desktop-install",
       "source": "app/docs/desktop-install/page.tsx",
-      "sourceSha256": "0ef5b023ab1a8ed9b427e20e137ac29586dc2687000ffc34feda7c2958ab2e8e",
+      "sourceSha256": "002d22eb2ace9d5ba296ab14fcdc877aaa6babcbdb804bb0ed53c595b3f41308",
       "fields": [
         "Install the desktop app.",
         "The website explains and distributes V19 Agent. Deployment intake, approvals, guided operations, validation, and evidence workflows live in the installed application.",
@@ -247,6 +247,24 @@
         "Desktop installer updates, website deployments and release notes",
         "Deploy V19 across your organization",
         "Trust questions"
+      ]
+    },
+    {
+      "href": "/docs/enterprise-deployment",
+      "source": "app/docs/enterprise-deployment/page.tsx",
+      "sourceSha256": "1be9a8ef37260cd9b67208b861fc84c330a8c55e3a178973754de8b4de87d807",
+      "fields": [
+        "Deploy V19 across your organization.",
+        "For IT and security teams: which V19 package to approve, how to push it silently with Intune, Configuration Manager, Jamf, Kandji or your Linux tooling, how to lock it to your company, and how to check every file before it enters your catalog.",
+        "Short version",
+        "Which package to approve",
+        "Windows: Intune, Configuration Manager, winget",
+        "macOS: Intune, Jamf, Kandji",
+        "Linux",
+        "Check every file before it enters your catalog",
+        "Organization settings",
+        "Network, proxies and certificates",
+        "Security review and vendor onboarding"
       ]
     },
     {

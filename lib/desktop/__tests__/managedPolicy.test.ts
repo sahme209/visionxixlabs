@@ -11,13 +11,13 @@ describe("managed policy", () => {
   });
   it("reads managedBy, allowed workspaces and update notices", () => {
     const s = parseManagedPolicy(found(JSON.stringify({ managedBy: " Example Health IT ", allowedWorkspaceIds: ["org_a", "org_a", "org_b"], updateNotices: false })));
-    expect(s).toEqual({ kind: "ok", path: "/etc/v19/policy.json", policy: { managedBy: "Example Health IT", allowedWorkspaceIds: ["org_a", "org_b"], updateNotices: false, serverUrl: null } });
+    expect(s).toEqual({ kind: "ok", path: "/etc/v19/policy.json", policy: { managedBy: "Example Health IT", allowedWorkspaceIds: ["org_a", "org_b"], updateNotices: false, serverUrl: null, companySignIn: false } });
     expect(workspaceAllowed(s, "org_b")).toBe("allowed");
     expect(workspaceAllowed(s, "org_x")).toBe("not_allowed");
   });
   it("defaults update notices on and allows any workspace when no list is set", () => {
     const s = parseManagedPolicy(found("{}"));
-    expect(s.kind === "ok" && s.policy).toEqual({ managedBy: null, allowedWorkspaceIds: null, updateNotices: true, serverUrl: null });
+    expect(s.kind === "ok" && s.policy).toEqual({ managedBy: null, allowedWorkspaceIds: null, updateNotices: true, serverUrl: null, companySignIn: false });
     expect(workspaceAllowed(s, "anything")).toBe("allowed");
   });
   it("fails closed on anything it does not understand", () => {
@@ -34,5 +34,15 @@ describe("managed policy", () => {
     for (const bad of ["http://v19.corp.example", "https://v19.corp.example/app", "https://u:p@v19.corp.example", "https://v19.corp.example?x", 5]) {
       expect(parseManagedPolicy(found(JSON.stringify({ serverUrl: bad })))).toMatchObject({ kind: "invalid", reason: "serverUrl" });
     }
+  });
+  it("routes browser sign-in to company sign-in only when IT turns it on with a real boolean", () => {
+    const on = parseManagedPolicy(found(JSON.stringify({ companySignIn: true })));
+    expect(on.kind === "ok" && on.policy.companySignIn).toBe(true);
+    for (const bad of ["true", 1, null]) {
+      expect(parseManagedPolicy(found(JSON.stringify({ companySignIn: bad })))).toMatchObject({ kind: "invalid", reason: "companySignIn" });
+    }
+  });
+  it("shows why two policy sources lock the app", () => {
+    expect(parseManagedPolicy({ status: "invalid", path: "/etc/v19/policy.json + HKLM", reason: "multiple_policy_sources" })).toMatchObject({ kind: "invalid", reason: "multiple_policy_sources" });
   });
 });

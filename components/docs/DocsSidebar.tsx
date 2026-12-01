@@ -68,6 +68,7 @@ export const DOC_SECTIONS: DocSection[] = [
     title: "Desktop",
     items: [
       { href: "/docs/desktop-install", label: "Install the desktop app", icon: CommandLineIcon },
+      { href: "/docs/enterprise-deployment", label: "Deploy across your company", icon: ShieldCheckIcon },
       { href: "/docs/integration-setup", label: "Integration setup", icon: PuzzlePieceIcon },
     ],
   },

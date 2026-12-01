@@ -121,13 +121,13 @@ function frictionFor(platform: DesktopPlatform, signed: boolean, notarized: bool
   switch (platform) {
     case "macos-arm":
     case "macos-intel":
-      if (signed && notarized) return "Signed + notarized. Double-click to install.";
+      if (signed && notarized) return "Signed with the Vision XIX Labs Apple Developer ID and notarized by Apple. Open the disk image and drag V19 to Applications.";
       if (signed)              return "Signed but not notarized — right-click → Open the first time.";
       // Missing attestation means "not confirmed", not "unsigned": never coach people around Gatekeeper for a build that may be notarized.
       return "Signing not yet confirmed in the release record. If macOS blocks the app, check the release notes and checksum before opening it.";
     case "windows-x64":
-      if (signed) return "Signed with EV certificate. Double-click to install.";
-      return "Unsigned developer build — SmartScreen will warn; click 'More info' → 'Run anyway'.";
+      if (signed) return "Code-signed for Windows. Double-click to install.";
+      return "The direct installer is not Authenticode-signed, so SmartScreen may warn when it is opened by hand. Installs pushed by Intune or Configuration Manager are not affected, and the Microsoft Store edition is signed by Microsoft.";
     case "linux-x64":
       return "Make the downloaded AppImage executable, then open it. Alternatively, install the .deb or .rpm package.";
   }

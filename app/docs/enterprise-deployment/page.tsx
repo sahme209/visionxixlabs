@@ -1,0 +1,145 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { DocHeader, DocSection, Callout, CodeBlock, DocFooterNav, DocFeedback } from "@/components/docs/DocPrimitives";
+
+export const metadata: Metadata = {
+  title: "Deploy V19 across your organization — V19 Documentation",
+  description: "IT admin guide: approved packages, silent install, Intune, Configuration Manager, Jamf, Kandji, winget, organization settings, verification and network requirements for the V19 desktop app.",
+};
+
+const cell = "border-b border-white/6 px-3 py-2 align-top text-[12.5px] text-zinc-300";
+const head = "border-b border-white/10 px-3 py-2 text-left text-[11px] font-medium uppercase tracking-wider text-zinc-400";
+
+function Table({ columns, rows, label }: { columns: string[]; rows: string[][]; label: string }) {
+  return (
+    <div className="my-4 overflow-x-auto rounded-lg border border-white/8" role="region" aria-label={label} tabIndex={0}>
+      <table className="w-full border-collapse">
+        <thead><tr>{columns.map((c) => <th key={c} scope="col" className={head}>{c}</th>)}</tr></thead>
+        <tbody>{rows.map((r) => <tr key={r[0]}>{r.map((v, i) => <td key={i} className={cell}>{v}</td>)}</tr>)}</tbody>
+      </table>
+    </div>
+  );
+}
+
+export default function EnterpriseDeploymentPage() {
+  return (
+    <>
+      <DocHeader
+        kicker="Desktop · IT deployment"
+        title="Deploy V19 across your organization."
+        summary="For IT and security teams: which V19 package to approve, how to push it silently with Intune, Configuration Manager, Jamf, Kandji or your Linux tooling, how to lock it to your company, and how to check every file before it enters your catalog."
+      />
+
+      <Callout variant="safe" title="Short version">
+        Windows: deploy <strong>V19 Studio from the Microsoft Store</strong> (ID <code>9NT5CQGD24GL</code>), which Microsoft signs and keeps up to date, or the MSI. macOS: deploy the Developer ID signed and Apple-notarized disk image. Linux: the <code>.deb</code> or <code>.rpm</code>. Then push organization settings with Group Policy, an Intune ADMX import, a macOS configuration profile or a small JSON file.
+      </Callout>
+
+      <DocSection id="packages" title="Which package to approve" kicker="01">
+        <Table
+          label="V19 packages by platform"
+          columns={["Platform", "Package", "Signed by", "Best for"]}
+          rows={[
+            ["Windows (recommended)", "Microsoft Store: V19 Studio, ID 9NT5CQGD24GL", "Microsoft (Store-signed MSIX)", "Intune “Microsoft Store app (new)”, winget, company portal"],
+            ["Windows", "V19_<version>_x64_en-US.msi", "GPG release key; not Authenticode-signed", "Configuration Manager, Intune line-of-business, Group Policy software install"],
+            ["Windows", "V19_<version>_x64-setup.exe (per-user)", "GPG release key; not Authenticode-signed", "People installing for themselves without admin rights"],
+            ["macOS (Apple Silicon / Intel)", "V19_<version>_aarch64.dmg / _x64.dmg", "Apple Developer ID (Vision XIX Labs LLC, team FG5N98FE6W) and notarized by Apple", "Intune macOS app (DMG), Jamf, Kandji, Mosyle"],
+            ["Linux x64", ".deb, .rpm, .AppImage", "GPG release key", "apt/dnf internal repositories, Ansible, Puppet"],
+          ]}
+        />
+        <p>Every file is listed on the <Link href="/download">download page</Link> and the public <a href="https://github.com/sahme209/axiom-releases/releases" target="_blank" rel="noopener noreferrer">release page</a> with its size, SHA-256 checksum and detached GPG signature. The direct Windows installers are not yet Authenticode-signed, so SmartScreen can warn when someone opens them by hand; installs pushed by Intune or Configuration Manager are not affected, and the Store edition has no warning.</p>
+      </DocSection>
+
+      <DocSection id="windows" title="Windows: Intune, Configuration Manager, winget" kicker="02">
+        <h3 className="mt-2 text-[15px] font-medium text-white">Microsoft Store (recommended)</h3>
+        <p>In Intune, add an app of type <strong>Microsoft Store app (new)</strong>, search for <strong>V19 Studio</strong> and assign it as required or available. Microsoft installs it for each user and updates it automatically. With winget, for example from a Configuration Manager script or a provisioning package:</p>
+        <CodeBlock language="powershell">{`winget install --id 9NT5CQGD24GL --source msstore --accept-package-agreements --accept-source-agreements --silent`}</CodeBlock>
+        <h3 className="mt-5 text-[15px] font-medium text-white">MSI</h3>
+        <p>The MSI installs for all users under Program Files and keeps the same upgrade code in every release (<code>{"{A3C7DA37-1792-51F2-8B3A-8848B1B33F88}"}</code>), so a newer MSI replaces the older one. Intune detects it by its product code; Configuration Manager can use the MSI product code or the upgrade code as the detection rule.</p>
+        <CodeBlock language="cmd">{`msiexec /i V19_0.1.30_x64_en-US.msi /qn /norestart /l*v %TEMP%\\v19-install.log
+msiexec /x V19_0.1.30_x64_en-US.msi /qn /norestart`}</CodeBlock>
+        <h3 className="mt-5 text-[15px] font-medium text-white">Per-user installer (.exe)</h3>
+        <p>The <code>-setup.exe</code> installs for the current user without administrator rights. Silent install is <code>/S</code>; remove it with the uninstaller in the user&apos;s profile, also with <code>/S</code>.</p>
+        <CodeBlock language="cmd">{`V19_0.1.30_x64-setup.exe /S`}</CodeBlock>
+      </DocSection>
+
+      <DocSection id="macos" title="macOS: Intune, Jamf, Kandji" kicker="03">
+        <p>The disk images are signed with the Vision XIX Labs Developer ID and notarized by Apple, with the ticket stapled, so Gatekeeper accepts them without an internet check. The bundle identifier is <code>com.visionxixlabs.axiom</code>; use it with <code>CFBundleShortVersionString</code> as the detection rule.</p>
+        <ul className="list-disc space-y-1 pl-5 text-zinc-400">
+          <li><strong>Intune:</strong> add a <strong>macOS app (DMG)</strong> and upload the disk image for your Macs&apos; chip.</li>
+          <li><strong>Jamf Pro / Kandji:</strong> upload the DMG as a custom app, or wrap the app in a package for your catalog:</li>
+        </ul>
+        <CodeBlock language="bash">{`hdiutil attach V19_0.1.30_aarch64.dmg -nobrowse -mountpoint /tmp/v19
+pkgbuild --component /tmp/v19/V19.app --install-location /Applications V19-0.1.30.pkg
+hdiutil detach /tmp/v19`}</CodeBlock>
+        <p>The app inside stays signed and notarized. Sign the wrapper with your own installer certificate if your tool requires a signed package (for example Intune&apos;s macOS LOB .pkg type).</p>
+      </DocSection>
+
+      <DocSection id="linux" title="Linux" kicker="04">
+        <p>Add the <code>.deb</code> or <code>.rpm</code> to your internal repository and install it with your configuration tooling:</p>
+        <CodeBlock language="bash">{`sudo apt install ./V19_0.1.30_amd64.deb
+sudo dnf install ./V19-0.1.30-1.x86_64.rpm`}</CodeBlock>
+      </DocSection>
+
+      <DocSection id="verify" title="Check every file before it enters your catalog" kicker="05">
+        <p>Download the release public key once from the <a href="https://github.com/sahme209/axiom-releases" target="_blank" rel="noopener noreferrer">release repository</a> (<code>axiom-public-key.asc</code>) and confirm its fingerprint is <code>857B 2A06 984C D231 559F 4BB4 7A96 19F5 9D35 D120</code>. Then:</p>
+        <CodeBlock language="bash">{`# Release-key signature on any file
+gpg --import axiom-public-key.asc
+gpg --verify V19_0.1.30_x64_en-US.msi.asc V19_0.1.30_x64_en-US.msi
+
+# Checksums for every file at once (releases after 0.1.30 include a signed SHA256SUMS)
+gpg --verify SHA256SUMS.asc SHA256SUMS && sha256sum -c SHA256SUMS --ignore-missing
+
+# Build provenance: proves the file was built by this repository's release workflow (releases after 0.1.30)
+gh attestation verify V19_0.1.31_aarch64.dmg --repo sahme209/visionxixlabs
+
+# macOS: Developer ID signature and stapled notarization
+codesign --verify --verbose=2 V19_0.1.30_aarch64.dmg
+xcrun stapler validate V19_0.1.30_aarch64.dmg
+spctl --assess --type open --context context:primary-signature --verbose V19_0.1.30_aarch64.dmg`}</CodeBlock>
+        <p>Each release also publishes a CycloneDX software bill of materials (<code>-sbom.cdx.json</code>) and a source-bound candidate manifest listing the source commit, build run and SHA-256 of every file.</p>
+      </DocSection>
+
+      <DocSection id="settings" title="Organization settings" kicker="06">
+        <p>Push settings with whichever tool you already use. Every setting is optional. Use <strong>one</strong> method per computer: if V19 finds two (for example a JSON file and a Group Policy), it stays locked and asks people to contact IT, so an old file can never quietly override what you pushed.</p>
+        <Table
+          label="Organization settings"
+          columns={["Setting", "Group Policy / registry value", "Effect"]}
+          rows={[
+            ["managedBy", "ManagedBy (text)", "Your organization's name, shown in Settings as “Managed by”."],
+            ["allowedWorkspaceIds", "AllowedWorkspaceIds (one per line)", "Limits V19 to your workspaces; any other workspace shows a locked screen with only Sign out."],
+            ["updateNotices", "UpdateNotices (1 or 0)", "0 hides the new-release notice because IT decides when to upgrade."],
+            ["companySignIn", "CompanySignIn (1 or 0)", "1 opens your company sign-in (SAML or OIDC) page when people sign in. Pair it with “Require company sign-in” in the cockpit to make SSO the only way in."],
+            ["serverUrl", "ServerUrl (text)", "Points V19 at your own V19 server (self-hosted preview). https://host or https://host:port only."],
+          ]}
+        />
+        <h3 className="mt-5 text-[15px] font-medium text-white">Windows: Group Policy or Intune (V19 0.1.31 and later)</h3>
+        <p>Download <a className="text-white underline underline-offset-2" href="/enterprise/admx/V19.admx" download>V19.admx</a> and <a className="text-white underline underline-offset-2" href="/enterprise/admx/en-US/V19.adml" download>en-US/V19.adml</a>. Copy them to your central store (<code>\\domain\SYSVOL\domain\Policies\PolicyDefinitions</code>), or import them in Intune under <strong>Devices → Configuration → Import ADMX</strong> and create a Templates profile. The settings appear under <strong>Vision XIX Labs → V19</strong> and are written to <code>HKLM\SOFTWARE\Policies\VisionXIXLabs\V19</code>.</p>
+        <h3 className="mt-5 text-[15px] font-medium text-white">macOS: configuration profile (V19 0.1.31 and later)</h3>
+        <p>Edit the sample <a className="text-white underline underline-offset-2" href="/enterprise/v19-settings.mobileconfig" download>v19-settings.mobileconfig</a> and upload it to Jamf, Kandji, Intune or your MDM as a custom profile, or enter the same keys for the preference domain <code>com.visionxixlabs.axiom</code> in Jamf&apos;s Application &amp; Custom Settings.</p>
+        <h3 className="mt-5 text-[15px] font-medium text-white">Any platform: settings file (V19 0.1.28 and later)</h3>
+        <p>A JSON file at <code>%ProgramData%\VisionXIXLabs\V19\policy.json</code>, <code>/Library/Application Support/VisionXIXLabs/V19/policy.json</code> or <code>/etc/v19/policy.json</code>. The ready-made scripts check every value and set admin-only permissions: <a className="text-white underline underline-offset-2" href="/enterprise/v19-policy-windows.ps1" download>Windows (PowerShell)</a>, <a className="text-white underline underline-offset-2" href="/enterprise/v19-policy-macos.sh" download>macOS (Jamf parameters 4 to 8)</a> and <a className="text-white underline underline-offset-2" href="/enterprise/v19-policy-linux.sh" download>Linux</a>.</p>
+        <CodeBlock language="json">{`{
+  "managedBy": "Example Health IT",
+  "allowedWorkspaceIds": ["org_your_workspace_id"],
+  "updateNotices": false,
+  "companySignIn": true
+}`}</CodeBlock>
+        <p>Find your workspace ID in the cockpit under Settings → Security. A setting V19 does not recognize, a wrong value type or an unreadable source keeps V19 locked until IT fixes it, so a broken policy never silently removes a restriction. Settings → General in the app shows which organization manages it.</p>
+      </DocSection>
+
+      <DocSection id="network" title="Network, proxies and certificates" kicker="07">
+        <p>V19 connects only to <code>visionxixlabs.com</code> over HTTPS (port 443), or to your own server when <code>serverUrl</code> is set. Sign-in opens the person&apos;s default browser and returns through the <code>axiom-agent://</code> link, which every installer registers. V19 uses the system proxy on Windows and macOS and <code>HTTPS_PROXY</code> on Linux, and trusts the operating system certificate store, so TLS-inspection certificates your company deploys work without extra setup. Connectors and AI model providers your team enables are reached from the V19 service, not from the desktop.</p>
+      </DocSection>
+
+      <DocSection id="security-review" title="Security review and vendor onboarding" kicker="08">
+        <p>The <Link href="/trust#security-review">Trust page</Link> has answers to common vendor security questionnaire topics (SIG Lite and CAIQ style), the data-flow diagram, the subprocessor list and current limits, including that V19 holds no SOC 2 or ISO 27001 certification yet. Download the answers as a spreadsheet for your vendor-risk tool, and report vulnerabilities through <a href="/.well-known/security.txt">security.txt</a>.</p>
+      </DocSection>
+
+      <DocFooterNav
+        prev={{ href: "/docs/desktop-install", label: "Install the desktop app" }}
+        next={{ href: "/docs/integration-setup", label: "Integration setup" }}
+      />
+      <DocFeedback />
+    </>
+  );
+}

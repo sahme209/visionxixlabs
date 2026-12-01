@@ -6,13 +6,17 @@
   script). Writes %ProgramData%\VisionXIXLabs\V19\policy.json as UTF-8 without a byte-order mark, and
   sets the folder so only Administrators and SYSTEM can change it while everyone else can read it.
 .EXAMPLE
-  .\v19-policy-windows.ps1 -ManagedBy "Example Health IT" -AllowedWorkspaceIds org_abc,org_def -UpdateNotices $false
+  .\v19-policy-windows.ps1 -ManagedBy "Example Health IT" -AllowedWorkspaceIds org_abc,org_def -UpdateNotices $false -CompanySignIn $true
+.NOTES
+  Use either this file or the Group Policy / Intune ADMX settings (V19.admx), not both: when both exist V19
+  locks and asks people to contact IT.
 #>
 param(
   [string]$ManagedBy = "",
   [string[]]$AllowedWorkspaceIds = @(),
   [Nullable[bool]]$UpdateNotices = $null,
   [string]$ServerUrl = "",
+  [Nullable[bool]]$CompanySignIn = $null,
   [string]$Path = (Join-Path $env:ProgramData "VisionXIXLabs\V19\policy.json")
 )
 $ErrorActionPreference = "Stop"
@@ -28,6 +32,7 @@ if ($ids.Count -gt 0) {
   $policy.allowedWorkspaceIds = $ids
 }
 if ($null -ne $UpdateNotices) { $policy.updateNotices = [bool]$UpdateNotices }
+if ($null -ne $CompanySignIn) { $policy.companySignIn = [bool]$CompanySignIn }
 if ($ServerUrl) {
   if ($ServerUrl -notmatch '^https://[A-Za-z0-9.-]+(:[0-9]{1,5})?/?$') { throw "ServerUrl must be https://host or https://host:port." }
   $policy.serverUrl = $ServerUrl.TrimEnd('/')

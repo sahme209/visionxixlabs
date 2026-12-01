@@ -111,12 +111,12 @@ sudo rpm -i ./V19-0.1.30-1.x86_64.rpm`}</pre>
       </DocSection>
 
       <DocSection id="enterprise" title="Deploy V19 across your organization" kicker="07">
-        <p>IT teams can push V19 from their own software catalog or company app store with Microsoft Intune, Configuration Manager (SCCM), Jamf or their Linux package tooling. Every installer is listed with its SHA-256 checksum and a detached GPG signature on the release page; verify them before you add a package to your catalog.</p>
+        <p>IT teams can push V19 from their own software catalog or company app store with Microsoft Intune, Configuration Manager (SCCM), Jamf or their Linux package tooling. Every installer is listed with its SHA-256 checksum and a detached GPG signature on the release page; verify them before you add a package to your catalog. The <Link href="/docs/enterprise-deployment" className="underline underline-offset-2">IT deployment guide</Link> covers every package, Group Policy and configuration-profile settings, and how to check signatures and build provenance.</p>
         <h3 className="mt-5 text-[15px] font-medium text-white">Windows (Intune, SCCM, other tools)</h3>
         <p>Use the <code>.msi</code>. It installs for all users under Program Files and keeps the same upgrade code in every release, so a newer MSI replaces the older one. In Intune, add it as a line-of-business app; Intune detects it by its product code. Silent install and removal:</p>
         <pre className="rounded-lg bg-black/40 border border-white/6 p-3 text-[12px] font-mono text-zinc-300 whitespace-pre-wrap wrap-anywhere">{`msiexec /i V19_0.1.30_x64_en-US.msi /qn /norestart
 msiexec /x V19_0.1.30_x64_en-US.msi /qn /norestart`}</pre>
-        <p>The installers are not yet Authenticode-signed, so SmartScreen can warn when people install by hand; managed installs are not affected. The Microsoft Store edition (V19 Studio), once listed, is signed by Microsoft and can be deployed from Intune as a Microsoft Store app.</p>
+        <p>The direct installers are not Authenticode-signed, so SmartScreen can warn when people install by hand; managed installs are not affected. The Microsoft Store edition (V19 Studio, ID 9NT5CQGD24GL) is signed by Microsoft and can be deployed from Intune as a Microsoft Store app or with winget.</p>
         <h3 className="mt-5 text-[15px] font-medium text-white">macOS (Jamf, Intune)</h3>
         <p>Check the download page for the release you deploy: current macOS disk images are signed and notarized, and Windows builds are not yet Authenticode-signed. Deploy the <code>.dmg</code> directly where your tool supports disk images, such as Intune&apos;s macOS app (DMG) type, or turn it into a package for Jamf:</p>
         <pre className="rounded-lg bg-black/40 border border-white/6 p-3 text-[12px] font-mono text-zinc-300 whitespace-pre-wrap wrap-anywhere">{`hdiutil attach V19_0.1.30_aarch64.dmg -nobrowse -mountpoint /tmp/v19
