@@ -9,6 +9,7 @@ import { openIncidentsByRepository, rankScorecards, scoreService, type ScoreGrad
 import { TONE_DOT, toneFor } from "@/lib/cockpit/statusTone";
 import { ROLLOUT_STRATEGIES } from "@/lib/releaseops/kubernetesRolloutTemplates";
 import { SERVERLESS_PLATFORMS } from "@/lib/releaseops/serverlessDeployTemplates";
+import { PLATFORM_TARGETS } from "@/lib/releaseops/platformDeployTemplates";
 
 export const dynamic = "force-dynamic";
 const OUTCOME: Record<string, { label: string; tone: string }> = {
@@ -176,6 +177,27 @@ export default async function ServicesPage({ searchParams }: { searchParams?: Pr
             <input name="observeMinutes" type="number" min={1} max={60} defaultValue={5} className="mt-1 block w-24 rounded-lg border border-white/10 bg-black/30 px-3 py-2 text-sm text-zinc-200" />
           </label>
           <button type="submit" className="inline-flex min-h-9 items-center rounded-full bg-[#f3f3f3] px-4 text-sm text-black hover:bg-white">Download serverless workflow</button>
+        </form>
+      </section>
+      </details>
+
+      <details className="group mt-3 rounded-xl border border-white/[0.07] px-4 py-3 open:pb-5">
+        <summary className="flex cursor-pointer list-none items-center justify-between gap-3 [&::-webkit-details-marker]:hidden"><h3 id="platform-templates-heading" className="text-sm font-medium">More deploy templates: Helm, Kustomize, Azure, AWS, Google Cloud, servers</h3><span aria-hidden className="text-xs text-zinc-500 group-open:rotate-90">›</span></summary>
+      <section aria-labelledby="platform-templates-heading">
+        <p className="mt-2 max-w-2xl text-sm text-zinc-400">Each workflow checks health and rolls back by itself. Cloud access uses short-lived sign-in (OIDC); cluster and server access stay in your repository secrets. Fill in only the fields the target needs.</p>
+        <ul className="mt-3 max-w-2xl space-y-1 text-xs text-zinc-400">{PLATFORM_TARGETS.map((p) => <li key={p.id}><span className="text-zinc-200">{p.label}:</span> {p.summary} <span className="text-zinc-500">Needs {p.needs}.</span></li>)}</ul>
+        <form method="get" action="/api/control/templates/platform" className="mt-4 flex max-w-3xl flex-wrap items-end gap-3">
+          <label className="text-xs text-zinc-400">Target
+            <select name="target" defaultValue="helm" className="mt-1 block rounded-lg border border-white/10 bg-black/30 px-3 py-2 text-sm text-zinc-200">{PLATFORM_TARGETS.map((p) => <option key={p.id} value={p.id}>{p.label}</option>)}</select>
+          </label>
+          {[["name", "Name", "checkout-api"], ["namespace", "Namespace", "Kubernetes only"], ["region", "Region", "us-east-1"], ["resourceGroup", "Azure resource group", "Azure only"], ["path", "Repository folder", "charts/api"], ["imageName", "Base image name", "Kustomize only"], ["runtime", "Runtime", "nodejs22"], ["host", "Server host", "SSH only"], ["user", "Server user", "deploy"], ["appDir", "App folder", "/srv/app"], ["service", "Service", "app.service"], ["port", "Server port", "8080"], ["healthPath", "Health path", "/health"]].map(([name, label, placeholder]) => (
+            <label key={name} className="text-xs text-zinc-400">{label}
+              <input name={name} maxLength={200} placeholder={placeholder} spellCheck={false} className="mt-1 block w-40 rounded-lg border border-white/10 bg-black/30 px-3 py-2 font-mono text-sm text-zinc-200" />
+            </label>))}
+          <label className="text-xs text-zinc-400">Watch minutes
+            <input name="observeMinutes" type="number" min={1} max={60} defaultValue={5} className="mt-1 block w-24 rounded-lg border border-white/10 bg-black/30 px-3 py-2 text-sm text-zinc-200" />
+          </label>
+          <button type="submit" className="inline-flex min-h-9 items-center rounded-full bg-[#f3f3f3] px-4 text-sm text-black hover:bg-white">Download workflow</button>
         </form>
       </section>
       </details>
