@@ -11,6 +11,6 @@ export function CloudOnboardingStatus({provider,identity}:{provider:'aws'|'azure
  },[context,scope]);
  if(identity.kind!=='desktop_session'||!identity.capabilities.includes('workspace:read'))return null;
  const owned=state?.context===context&&state.scope===scope;
- const text=!owned?'Checking local cloud setup prerequisites…':state.value?cloudOnboardingNotice(provider,state.value):'Local cloud setup status is unavailable. This does not establish whether a cloud connection exists or is usable.';
+ const text=!owned?'Checking local cloud setup prerequisites…':state.value?cloudOnboardingNotice(provider,state.value):'Local cloud setup status is unavailable. Your cloud connection may still be fine; try again in a moment.';
  return <p role="status" className="mt-2 text-xs leading-5 text-zinc-400">{text}</p>;
 }

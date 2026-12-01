@@ -28,8 +28,8 @@ describe("CinematicAxiomDemo — honesty contract", () => {
     expect(story.steps.every(step => !step.review)).toBe(true);
     expect(story.limitation).toContain("remain unavailable");
     const scenes = source("components/marketing/WorkflowStoryScene.tsx");
-    expect(scenes).toContain("AWS ECS health not observed");
-    expect(scenes).toContain("Terraform apply disabled");
+    expect(scenes).toContain("No live AWS health check");
+    expect(scenes).toContain("Terraform apply is off");
     expect(scenes).not.toContain("Automatic rollback");
   });
 

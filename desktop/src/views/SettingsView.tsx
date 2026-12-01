@@ -727,7 +727,7 @@ function PlanSection({ identity, read }: { identity: VerifiedDesktopIdentity; re
         <SummaryCard label="Desktop access" value={access.allowed?"Active":access.title} detail={access.message}/>
       </> : legacy ? <>
         <SummaryCard label="Access model" value={accessModel} detail={access.title} />
-        <SummaryCard label="Access state" value={isNoPlan ? "No plan" : isNoChargeAccess ? "Active" : access.billingStatus.replaceAll("_", " ")} detail={isNoPlan ? "Sign-in status does not establish a trial or paid subscription" : isNoChargeAccess ? "Provisioned for this workspace; no billing setup is required" : access.currentPeriodEndsAt ? `Period ends ${new Date(access.currentPeriodEndsAt).toLocaleDateString()}` : "Managed by your workspace agreement"} />
+        <SummaryCard label="Access state" value={isNoPlan ? "No plan" : isNoChargeAccess ? "Active" : access.billingStatus.replaceAll("_", " ")} detail={isNoPlan ? "Being signed in doesn't mean you have a trial or paid plan" : isNoChargeAccess ? "Provisioned for this workspace; no billing setup is required" : access.currentPeriodEndsAt ? `Period ends ${new Date(access.currentPeriodEndsAt).toLocaleDateString()}` : "Managed by your workspace agreement"} />
       </> : <>
         <SummaryCard label="Workspace plan" value={usageError?"Unavailable":"Verifying…"} detail="A current subscription is shown only after the billing service responds"/>
         <SummaryCard label="Desktop access" value={access.allowed?"Active":access.title} detail={access.message}/>
@@ -749,7 +749,7 @@ function PlanSection({ identity, read }: { identity: VerifiedDesktopIdentity; re
       </div> : isNoPlan ? (
         <div>
           <p className="text-sm text-zinc-200">No subscription is attached to this workspace</p>
-          <p className="mt-1 max-w-xl text-xs leading-5 text-zinc-500">{access.allowed ? "Identity sign-in is active." : "Check the service sign-in status."} This billing status does not establish approved trial, pilot, or paid access.</p>
+          <p className="mt-1 max-w-xl text-xs leading-5 text-zinc-500">{access.allowed ? "Identity sign-in is active." : "Check the service sign-in status."} This status alone doesn't confirm a trial, pilot or paid plan.</p>
         </div>
       ) : isNoChargeAccess ? (
         <div>

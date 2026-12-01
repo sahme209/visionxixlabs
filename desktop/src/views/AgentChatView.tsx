@@ -1598,7 +1598,7 @@ function RepositoryEvidenceDetails({ action }: { action: Proposal }) {
     evidence = <>
       {matches.map((match, index) => <div key={index}><p className="break-all font-mono">{match.path}:{match.line}</p><pre tabIndex={0} className="max-h-32 overflow-auto whitespace-pre text-xs">{match.text.slice(0, 1000)}</pre></div>)}
       {matches.length === 0 && <p>No displayable matches in this recorded result.</p>}
-      <p>Search coverage may be incomplete; absence of a match does not establish absence of code.</p>
+      <p>Search coverage may be incomplete; no match doesn't mean the code isn't there.</p>
       {(result.matches.length > matches.length || matches.some(match => match.text.length > 1000)) && <p>Display limited; additional or restricted evidence is omitted.</p>}
       {Array.isArray(result.readErrors) && result.readErrors.length > 0 && <p>Some repository reads failed.</p>}
     </>;

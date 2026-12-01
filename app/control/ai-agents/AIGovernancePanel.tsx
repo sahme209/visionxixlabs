@@ -64,7 +64,7 @@ export function AIGovernancePanel() {
     setSelectedLocalModel(payload.data.providerPolicy.modelSelections.customer_hosted ?? "");
   }, []);
 
-  useEffect(() => { void load().catch((cause) => setError(cause instanceof Error ? cause.message : "governance_unavailable")); }, [load]);
+  useEffect(() => { void load().catch(() => setError("AI policy could not load. Refresh the page to try again.")); }, [load]);
 
   async function save(section: string, body: Record<string, unknown>) {
     if (saving) return;
@@ -78,7 +78,7 @@ export function AIGovernancePanel() {
       const label = labels[section] ?? "Policy";
       setNotice(`${label} saved and reloaded.`);
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "policy_update_failed");
+      setError(cause instanceof Error && cause.message.includes(" ") ? cause.message : "The policy could not be saved. Try again.");
     } finally {
       setSaving("");
     }

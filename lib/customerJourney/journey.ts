@@ -157,7 +157,7 @@ export function releaseJourney(o: ReleaseJourneyObservation): ReleaseJourney {
       {id: "outcome", title: "Verified outcome", state: "unverified",
         detail: execution?.next.detail ?? (o.status === "closed"
           ? "The release request is closed. Inspect saved provider receipts to verify deployment and application health."
-          : "Read saved execution outcomes and successful-run evidence. This request summary does not establish provider effects or application health.")},
+          : "Read saved execution outcomes and successful-run evidence. This summary doesn't show what changed at the provider or whether the app is healthy.")},
       {id: "recovery", title: "Recovery", state: execution?.recovery ? "attention" : "unverified", detail: recovery},
     ],
   };

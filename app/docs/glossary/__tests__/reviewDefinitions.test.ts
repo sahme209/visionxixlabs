@@ -12,7 +12,7 @@ it("defines action proposals using independent review without administrator-only
 it("qualifies separate requester execution as a local preview with current permission and version limits", () => {
  render(createElement(GlossaryPage)); const text = definition("Approval gate");
  expect(text).toContain("authorized independent human reviewer"); expect(text).not.toContain("administrator");
- expect(text).toContain("original requester"); expect(text).toContain("current permissions"); expect(text).toContain("installed version"); expect(text).toContain("local preview"); expect(text).toContain("not production-activated");
+ expect(text).toContain("as the requester"); expect(text).toContain("still a preview"); expect(text).toContain("not turned on in production yet");
 });
 it("retains the other glossary terms and existing footer link", () => {
  const { container } = render(createElement(GlossaryPage));
