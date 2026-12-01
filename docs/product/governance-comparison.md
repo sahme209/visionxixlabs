@@ -203,6 +203,15 @@ A simulated multi-tenant SaaS (one AWS account per enterprise tenant, about 3,00
 | Bypass detection read only the first 1,000 environments, so changes in tenant accounts past that were counted as "unwatched" and never alerted | Each batch reads only the environments whose `cloud:` tags match the accounts in it, and only their deployments and governed changes |
 | Two forwarders delivering the same CloudTrail record at the same moment made one batch fail and stop part-way | The losing delivery is counted as a duplicate; the rest of the batch is processed |
 
+## Customer round 24: an agent that floods its approvers
+
+A simulated platform team let a misbehaving coding agent retry a production deploy request in a loop on the local rig, to see whether approvers would be worn down the way MFA-fatigue attacks wear people down. Fixed in the same round:
+
+| Found | Fix |
+|---|---|
+| Each retry created a new pending request and paged every approver again | Asking again for the same action returns the request already waiting |
+| An agent key could have unlimited requests waiting | At most 20 per key; the next is refused (`too_many_pending_requests`, HTTP 429), and if the count can't be read the request is refused rather than allowed |
+
 ## Evidence from the hardened reference pipeline
 
 The sandbox repository `sahme209/v19-deploy-sandbox` runs `hardened-release.yml`:
