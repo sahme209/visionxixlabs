@@ -891,6 +891,53 @@ func (c *Client) ArchiveCertificate(ctx context.Context, name string) error {
 	return c.do(ctx, "DELETE", "/api/v1/certificates?name="+url.QueryEscape(name), nil, nil)
 }
 
+// DeploymentBadge is a public status badge for one repository and environment.
+type DeploymentBadge struct {
+	Repository  string `json:"repository"`
+	Environment string `json:"environment"`
+	Label       string `json:"label"`
+	URL         string `json:"url"`
+	Markdown    string `json:"markdown"`
+	CreatedAt   string `json:"createdAt"`
+}
+
+// BadgeInput publishes or relabels a badge; Rotate issues a new URL and stops the old one.
+type BadgeInput struct {
+	Repository  string `json:"repository"`
+	Environment string `json:"environment"`
+	Label       string `json:"label,omitempty"`
+	Rotate      bool   `json:"rotate,omitempty"`
+}
+
+// ListBadges lists active deployment status badges. Required scope: badge:manage.
+func (c *Client) ListBadges(ctx context.Context) ([]DeploymentBadge, error) {
+	var out struct {
+		Data []DeploymentBadge `json:"data"`
+	}
+	if err := c.do(ctx, "GET", "/api/v1/badges", nil, &out); err != nil {
+		return nil, err
+	}
+	return out.Data, nil
+}
+
+// SetBadge publishes a public status badge (version and result only) and returns its URL and README
+// markdown. Required scope: badge:manage on an owner or admin key. Audited.
+func (c *Client) SetBadge(ctx context.Context, badge BadgeInput) (*DeploymentBadge, error) {
+	var out struct {
+		Data DeploymentBadge `json:"data"`
+	}
+	if err := c.do(ctx, "PUT", "/api/v1/badges", badge, &out); err != nil {
+		return nil, err
+	}
+	return &out.Data, nil
+}
+
+// RevokeBadge revokes a badge; its URL stops working. Required scope: badge:manage. Audited.
+func (c *Client) RevokeBadge(ctx context.Context, repository, environment string) error {
+	q := url.Values{"repository": {repository}, "environment": {environment}}
+	return c.do(ctx, "DELETE", "/api/v1/badges?"+q.Encode(), nil, nil)
+}
+
 // ConfigContract states what a change target's content must look like.
 type ConfigContract struct {
 	Target           string   `json:"target"`

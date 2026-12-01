@@ -13,7 +13,7 @@ Architecture context: V19 has no execution agent or worker. Deploys dispatch the
 | O-003 | Projects: Pipeline explorer | PARTIAL | lib/releaseops/promotionLifecycle.ts, lib/releaseops/fanOutStatus.ts; no single visual pipeline explorer |
 | O-004 | Projects: Project dashboard | HAS | desktop/src/components/EnvironmentBoard.tsx, lib/releaseops/serviceCatalog.ts |
 | O-005 | Projects: Environment status | HAS | desktop/src/components/EnvironmentBoard.tsx; app/api/desktop/environments/deployments/route.ts |
-| O-006 | Projects: Release badges | MISSING | no embeddable status badge endpoint |
+| O-006 | Projects: Release badges | HAS | Public SVG badge per repository and environment showing the deployed version and result, opt-in, token-addressed and revocable: app/api/badges/[token]/route.ts, app/api/v1/badges/route.ts |
 | O-007 | Projects: Project recommendations | PARTIAL | lib/releaseops/promotionLifecycle.ts gap flags, app/api/desktop/onboarding-checklist; no config recommendations engine |
 | O-008 | Projects: Export/import projects | PARTIAL | app/api/control/workspace-export/route.ts (JSON export), lib/import/importPlan.ts; no space-to-space import |
 | O-009 | Projects: Coordinating multiple projects | PARTIAL | Component dependency graph (prisma Component), release batch routes app/api/desktop/deployments/[id]/batch-*; no ordered multi-project deploy |
@@ -495,7 +495,7 @@ Architecture context: V19 has no execution agent or worker. Deploys dispatch the
 | 26 | O-427 | No LDAP sign-in | LDAP bind via a connector, or document SAML/OIDC federation through the customer's IdP. |
 | 27 | O-438, O-439 | No private connectivity | Private Link/PrivateLink endpoints for enterprise tier (follows self-hosted/connector work). |
 | 28 | O-002 | No project groups | Group applications/repositories with a simple label and filter. |
-| 29 | O-006 | No status badges | Public, unauthenticated SVG badge per repo+environment showing last deployed version and result. |
+| 29 | O-006 | ~~No status badges~~ Done 1 Dec 2026 (round 34) | Public, unauthenticated SVG badge per repo+environment showing last deployed version and result. |
 | 30 | O-419 | No FIPS mode | FIPS-validated crypto build of the runtime for government buyers (later). |
 
 Lower-importance MISSING items not in the top 30: O-087/088 (K8s Service/Ingress builders), O-095 (Helm chart tracking), O-097 (orphaned objects), O-116/117 (S3 steps), O-138 (Terraform outputs), O-214 (delete releases), O-220 (optional phases), O-227 (package version rules), O-231 (custom release fields), O-232 (channel tenant restriction), O-235/O-451 (ephemeral channel/CLI), O-241/242 (substitution syntax/filters), O-261 (branch editing in UI), O-365 (MCP OAuth), O-366 (local MCP).
@@ -504,10 +504,10 @@ Lower-importance MISSING items not in the top 30: O-087/088 (K8s Service/Ingress
 
 | Status | Count |
 |---|---|
-| HAS | 109 |
+| HAS | 110 |
 | USES | 45 |
 | PARTIAL | 108 |
-| MISSING | 60 |
+| MISSING | 59 |
 | N/A | 132 |
 | Total | 454 |
 

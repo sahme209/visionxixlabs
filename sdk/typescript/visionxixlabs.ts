@@ -157,6 +157,7 @@ export interface DeploymentNote { id: string; kind: "note" | "incident" | "verif
 export interface DeploymentAnnotations { id: string; environmentId?: string; tags: string[]; notes: DeploymentNote[] }
 export interface DeploymentAnnotationChange { addTags?: string[]; removeTags?: string[]; note?: { text: string; kind?: DeploymentNote["kind"]; url?: string } }
 export interface TaggedDeployment { id: string; environmentId: string; repositoryFullName: string; sourceRef: string | null; sourceCommitSha: string | null; status: string; conclusion: string | null; tags: string[]; createdAt: string; completedAt: string | null }
+export interface DeploymentBadge { repository: string; environment: string; label: string; url: string; markdown: string; createdAt: string }
 export interface CertificateInput { name: string; pem?: string; host?: string; port?: number; environment?: string | null; warnDays?: number }
 export interface Certificate { name: string; source: "uploaded" | "endpoint"; host: string | null; port: number | null; environment: string | null; warnDays: number; subject: string; issuer: string; sans: string[]; serialNumber: string; fingerprint256: string; notBefore: string; notAfter: string; chainLength: number; chainComplete: boolean; trusted: boolean | null; level: "ok" | "expiring" | "expired"; daysLeft: number; lastCheckedAt: string | null; lastError: string | null; archivedAt: string | null; createdBy: string; updatedAt: string }
 export interface ConfigContract { target: string; format: "json" | "lines" | "text"; maxBytes?: number | null; maxEntries?: number | null; fieldCount?: number | null; fieldDelimiter?: string; requiredKeys?: string[]; maxGrowthPercent?: number | null }
@@ -598,6 +599,25 @@ export class VisionXIXLabs {
   /** DELETE /api/v1/certificates?name= — archive a certificate. Scope: cert:manage (owner or admin key). Audited. */
   archiveCertificate(name: string): Promise<{ ok: true; data: { archived: string } }> {
     return this.execute("DELETE", `/api/v1/certificates?name=${encodeURIComponent(name)}`);
+  }
+
+  /** GET /api/v1/badges — active deployment status badges with their URLs. Scope: badge:manage. */
+  listBadges(): Promise<{ ok: true; data: DeploymentBadge[] }> {
+    return this.get("/api/v1/badges");
+  }
+
+  /**
+   * PUT /api/v1/badges — publish a public status badge for one repository and environment (or relabel it;
+   * `rotate: true` issues a new URL and stops the old one). Returns its URL and README markdown. The badge
+   * shows only the label, version and result. Scope: badge:manage (owner or admin key). Audited.
+   */
+  setBadge(badge: { repository: string; environment: string; label?: string; rotate?: boolean }): Promise<{ ok: true; data: DeploymentBadge }> {
+    return this.execute("PUT", "/api/v1/badges", JSON.stringify(badge));
+  }
+
+  /** DELETE /api/v1/badges?repository=&environment= — revoke a badge; its URL stops working. Scope: badge:manage (owner or admin key). Audited. */
+  revokeBadge(repository: string, environment: string): Promise<{ ok: true; data: { revoked: string } }> {
+    return this.execute("DELETE", `/api/v1/badges?repository=${encodeURIComponent(repository)}&environment=${encodeURIComponent(environment)}`);
   }
 
   /** DELETE /api/v1/config-contracts?target= — remove a contract. Scope: change:contracts (owner or admin key). Audited. */

@@ -221,6 +221,7 @@ Most large outages of recent years came from changes that never went through a c
 | Pass values a deploy produced (endpoints, build numbers, Terraform outputs) to the next stage, refusing credential-shaped values | Yes | Yes (output variables, within a pipeline) | Yes (output variables, within a process) | Job outputs within one workflow run |
 | Refuse a deploy from a repository whose settings let code ship unreviewed: no required review, force pushes, every Actions action allowed, push protection off (`repo-hardening:on`) | Yes | No | No | Settings exist, nothing checks them at deploy |
 | Tag deployments and add notes that can't be edited later (incident, verification, rollback reason), find every deployment of a release by tag | Yes | Yes (execution tags, annotations) | Partial (release notes per release) | No |
+| Public status badge per repository and environment (version and result only), revocable, audited | Yes | No | Yes (release badges) | Workflow run badges only, not what is deployed |
 
 Full feature-by-feature matrices against current public documentation, each row checked against V19's code, are in `docs/product/parity/`. The remaining gaps there are the build queue for the next rounds.
 
@@ -292,3 +293,9 @@ Parity: G-117 (allowed actions), G-178 (who can push), G-213 (push protection) a
 Harness lets a pipeline tag an execution and annotate it. V19 now does both on governed deployments (`POST /api/v1/deployments/{id}/annotations`, scope `deploy:annotate`). A pipeline or person tags a deployment (`release:2.4`, `hotfix`, `customer:acme`) and adds notes: an incident, a verification, the reason for a rollback, each with an optional https link. `GET /api/v1/deployments?tag=release:2.4` finds every deployment of a release across environments, and `deployment.succeeded` / `deployment.failed` carry the tags so subscribers can route by release. Unlike Harness annotations, V19 notes are append-only: nobody can edit or delete one, so the record of what happened after a production change can't be rewritten before an auditor reads it. Note text that looks like a credential is refused, and the audit record keeps the tags and the note's kind but not its text.
 
 Parity: H-106 (execution tags) and H-107 (annotations) move to HAS. Harness now counts 64 HAS and 39 MISSING.
+
+## Round 34: a badge that shows what is deployed (1 December 2026)
+
+Octopus projects can show a badge of the release in each environment. V19 now publishes the same kind of badge for any repository and environment (`PUT /api/v1/badges`, scope `badge:manage`, owner or admin key). The returned markdown goes into a README or wiki. The image at `/api/badges/{token}.svg` shows the version of the latest governed deployment (its tag, else the short commit) and whether it succeeded, failed, is deploying or was cancelled, refreshing within a minute. GitHub's own badges show whether a workflow run passed, not what is running in production. The badge is designed to be safe to put in a public repository: it is opt-in per repository and environment, addressed by an unguessable token, shows nothing about the workspace or who deployed, can be rotated to a new URL or revoked, and unknown and revoked tokens return the same grey image so a URL can't be used to probe for workspaces. Every publish, relabel, rotation and revocation is audited.
+
+Parity: O-006 (release badges) moves to HAS. Octopus now counts 110 HAS and 59 MISSING.
