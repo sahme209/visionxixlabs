@@ -356,7 +356,7 @@ try {
   await click('Inspect outcome evidence →');
   await waitFor(() => document.querySelector('#product-tour h2').textContent === 'Keep the outcome honest.');
   await waitFor(isWorkflowResponseFocused);
-  assert.ok(await evaluate(() => ['A sample decision is not proof of execution', 'GitHub write not performed', 'AWS ECS health not observed', 'Recovery evidence not verified'].every(text => document.querySelector('#product-tour').innerText.includes(text))));
+  assert.ok(await evaluate(() => ['Sample decision only; nothing ran', 'No GitHub change was made', 'No live AWS health check', 'No rollback was run'].every(text => document.querySelector('#product-tour').innerText.includes(text))));
   evidence.push('inline_agent_action_chain');
   await click('Step 3: Decide on the exact action.'); await click('Simulate approval'); await frame('agent-review-desktop');
   await click('Terraform & cloud');
