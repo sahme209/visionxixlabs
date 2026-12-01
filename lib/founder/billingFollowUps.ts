@@ -17,6 +17,24 @@ export interface BillingFollowUpInput {
   stripeCustomerId?: string | null;
   /** Whether the Stripe records are test-mode ones; falls back to the account's mode. */
   testMode?: boolean;
+  /** When V19's automatic billing emails went to this workspace for this kind, newest first. */
+  noticesSent?: string[];
+}
+
+/** The audit record kind V19's automatic billing email writes for each follow-up kind. */
+export const NOTICE_KIND: Partial<Record<FollowUpKind, string>> = { trial_ending: "trial_ending", failed_payment: "payment_failed", cancelling: "cancellation_scheduled" };
+
+/** Groups recorded billing-email sends by workspace and kind, newest first. Unreadable rows are skipped. */
+export function noticesByWorkspace(rows: ReadonlyArray<{ createdAt: string; metadata: unknown }>): Map<string, string[]> {
+  const out = new Map<string, string[]>();
+  for (const r of rows) {
+    const m = r.metadata && typeof r.metadata === "object" ? (r.metadata as Record<string, unknown>) : null;
+    if (!m || typeof m.organizationId !== "string" || typeof m.kind !== "string") continue;
+    const key = `${m.organizationId}:${m.kind}`;
+    out.set(key, [...(out.get(key) ?? []), r.createdAt]);
+  }
+  for (const list of out.values()) list.sort((a, b) => Date.parse(b) - Date.parse(a));
+  return out;
 }
 
 export interface BillingFollowUp extends BillingFollowUpInput { handled: string; automatic: boolean; stripeUrl: string | null; days: number | null }
@@ -41,13 +59,18 @@ export function stripeLink(input: Pick<BillingFollowUpInput, "stripeInvoiceId" |
   return customer ? `${base}/customers/${customer}` : null;
 }
 
-/** What already happens on its own. Only Stripe's own collection steps are claimed; nothing else is. */
-function handling(kind: FollowUpKind): { handled: string; automatic: boolean } {
+const shortDate = (iso: string) => new Date(iso).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
+
+/** What already happens on its own: Stripe's own collection steps and V19's recorded billing emails. Nothing else is claimed. */
+function handling(kind: FollowUpKind, sent: string[]): { handled: string; automatic: boolean } {
+  const last = sent[0] ? shortDate(sent[0]) : null;
   switch (kind) {
     case "overdue_invoice": return { handled: "Stripe sent the invoice with its payment link; reminders follow the Stripe account's settings.", automatic: true };
-    case "failed_payment": return { handled: "Stripe retries the card automatically.", automatic: true };
-    case "trial_ending": return { handled: "No automatic message before the trial ends yet.", automatic: false };
-    case "cancelling": return { handled: "No automatic message to a cancelling workspace yet.", automatic: false };
+    case "failed_payment": return last
+      ? { handled: `Stripe retries the card automatically. V19 emailed the workspace owners ${sent.length === 1 ? "once" : `${sent.length} times`}, last on ${last}.`, automatic: true }
+      : { handled: "Stripe retries the card automatically. No reminder email from V19 recorded yet.", automatic: true };
+    case "trial_ending": return last ? { handled: `V19 emailed the workspace owners on ${last} that the trial is ending.`, automatic: true } : { handled: "No automatic message about the trial ending recorded yet.", automatic: false };
+    case "cancelling": return last ? { handled: `V19 emailed the workspace owners on ${last} about the cancellation.`, automatic: true } : { handled: "No automatic message about the cancellation recorded yet.", automatic: false };
   }
 }
 
@@ -57,7 +80,7 @@ export function billingFollowUps(rows: BillingFollowUpInput[], now: Date, testMo
     .map((r) => {
       const t = r.at ? Date.parse(r.at) : NaN;
       const days = Number.isNaN(t) ? null : r.kind === "overdue_invoice" ? Math.floor((now.getTime() - t) / DAY) : Math.max(0, Math.ceil((t - now.getTime()) / DAY));
-      return { ...r, days, ...handling(r.kind), stripeUrl: stripeLink(r, r.testMode ?? testMode) };
+      return { ...r, days, ...handling(r.kind, r.noticesSent ?? []), stripeUrl: stripeLink(r, r.testMode ?? testMode) };
     })
     .sort((a, b) => ORDER[a.kind] - ORDER[b.kind] || (a.kind === "overdue_invoice" ? (b.days ?? 0) - (a.days ?? 0) : (a.days ?? Infinity) - (b.days ?? Infinity)))
     .slice(0, limit);

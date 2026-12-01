@@ -168,7 +168,7 @@ export default async function ControlOverviewPage() {
       {!overview ? (
         <div role="alert" className="mt-10 border-y border-white/8 py-6">
           <p className="text-sm font-medium">Organization status is temporarily unavailable.</p>
-          <p className="mt-2 text-sm text-zinc-500">No cached or simulated values are shown. Refresh after the service connection recovers.</p>
+          <p className="mt-2 text-sm text-zinc-500">We don't show old or made-up numbers. Refresh once the connection is back.</p>
         </div>
       ) : (
         <>

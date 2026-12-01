@@ -10,7 +10,7 @@ import { readChecklistState, type ChecklistState } from "./ownerChecklist";
 import { departmentCost, validateBlueprint } from "./blueprint";
 import { DEFAULT_BLUEPRINT } from "./defaultBlueprint";
 import { summarizeReleases, type RawRelease, type ReleaseSummary } from "./releases";
-import { billingFollowUps, type BillingFollowUp } from "./billingFollowUps";
+import { NOTICE_KIND, billingFollowUps, noticesByWorkspace, type BillingFollowUp } from "./billingFollowUps";
 import { followUps, leadDetails, leadSupportState, readFollowUpState, type LeadFollowUp } from "./leadFollowUps";
 
 const RELEASE_REPO = `${process.env.AXIOM_DESKTOP_REPO_OWNER ?? "sahme209"}/${process.env.AXIOM_DESKTOP_REPO_NAME ?? "axiom-releases"}`;
@@ -167,13 +167,15 @@ export async function readFounderOperations(now = new Date()): Promise<FounderOp
       return { rows: list, version: doc?.version ?? 0, waitingOverDay: list.filter((l) => !l.answered && l.waitingHours >= 24).length };
     }),
     safe(async () => {
-      const [overdue, plans] = await Promise.all([
+      const [overdue, plans, notices] = await Promise.all([
         prisma.creditInvoice.findMany({ where: { status: "open", livemode: true, dueAt: { lt: now } }, orderBy: { dueAt: "asc" }, take: 50, select: { organizationId: true, amountCents: true, dueAt: true, stripeInvoiceId: true, stripeCustomerId: true } }),
         prisma.tenantBillingPlan.findMany({
           where: { OR: [{ status: "past_due" }, { status: "trialing", trialEndsAt: { gte: now, lte: in7 } }, { cancelAtPeriodEnd: true, status: { in: ["active", "trialing", "past_due"] } }] },
           take: 200, select: { organizationId: true, status: true, trialEndsAt: true, currentPeriodEndsAt: true, cancelAtPeriodEnd: true, stripeCustomerId: true },
         }),
+        prisma.auditLog.findMany({ where: { action: "billing_notice_sent", createdAt: { gte: new Date(now.getTime() - 40 * DAY) } }, orderBy: { createdAt: "desc" }, take: 2_000, select: { createdAt: true, metadata: true } }),
       ]);
+      const sent = noticesByWorkspace(notices.map((n) => ({ createdAt: n.createdAt.toISOString(), metadata: n.metadata })));
       return billingFollowUps([
         ...overdue.map((i) => ({ kind: "overdue_invoice" as const, organizationId: i.organizationId, amountCents: i.amountCents, at: i.dueAt.toISOString(), stripeInvoiceId: i.stripeInvoiceId, stripeCustomerId: i.stripeCustomerId, testMode: false })),
         ...plans.map((p) => p.status === "past_due"
@@ -181,7 +183,7 @@ export async function readFounderOperations(now = new Date()): Promise<FounderOp
           : p.cancelAtPeriodEnd
             ? { kind: "cancelling" as const, organizationId: p.organizationId, at: p.currentPeriodEndsAt?.toISOString() ?? null, stripeCustomerId: p.stripeCustomerId }
             : { kind: "trial_ending" as const, organizationId: p.organizationId, at: p.trialEndsAt?.toISOString() ?? null, stripeCustomerId: p.stripeCustomerId }),
-      ], now, (process.env.STRIPE_SECRET_KEY ?? "").startsWith("sk_test_"));
+      ].map((f) => ({ ...f, noticesSent: NOTICE_KIND[f.kind] ? sent.get(`${f.organizationId}:${NOTICE_KIND[f.kind]}`) ?? [] : [] })), now, (process.env.STRIPE_SECRET_KEY ?? "").startsWith("sk_test_"));
     }),
   ]);
   return { generatedAt: now.toISOString(), money, platform, checklist, customers, releases, website: liveBuild(), costs, leads, billing };
