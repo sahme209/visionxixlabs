@@ -152,6 +152,7 @@ export interface ErrorBudget { environment: string; target: number; windowDays: 
 export interface RegulatorControl { key: string; reference: string; requirement: string; evidence: string; covered: number; population: number; percent: number | null; exceptions: string[] }
 export interface AuditStreamInput { name: string; kind: "splunk_hec" | "datadog" | "http"; url?: string; site?: string; token?: string; enabled?: boolean; backfillDays?: number }
 export interface AuditStream { name: string; kind: "splunk_hec" | "datadog" | "http"; url: string; site: string | null; enabled: boolean; hasToken: boolean; deliveredThrough: string; deliveredCount: number; consecutiveFailures: number; lastDeliveredAt: string | null; lastError: string | null; createdBy: string; updatedAt: string }
+export interface DeploymentOutputs { id: string; environmentId: string; outputs: Record<string, string>; promotedFrom: { id: string; environmentId: string; outputs: Record<string, string> } | null }
 export interface CertificateInput { name: string; pem?: string; host?: string; port?: number; environment?: string | null; warnDays?: number }
 export interface Certificate { name: string; source: "uploaded" | "endpoint"; host: string | null; port: number | null; environment: string | null; warnDays: number; subject: string; issuer: string; sans: string[]; serialNumber: string; fingerprint256: string; notBefore: string; notAfter: string; chainLength: number; chainComplete: boolean; trusted: boolean | null; level: "ok" | "expiring" | "expired"; daysLeft: number; lastCheckedAt: string | null; lastError: string | null; archivedAt: string | null; createdBy: string; updatedAt: string }
 export interface ConfigContract { target: string; format: "json" | "lines" | "text"; maxBytes?: number | null; maxEntries?: number | null; fieldCount?: number | null; fieldDelimiter?: string; requiredKeys?: string[]; maxGrowthPercent?: number | null }
@@ -494,6 +495,20 @@ export class VisionXIXLabs {
   /** GET /api/v1/deployments/{id} — current status; terminal when status is "completed". Required scope: deploy:request. */
   getDeployment(id: string): Promise<{ ok: true; data: DeploymentStatus }> {
     return this.get<{ ok: true; data: DeploymentStatus }>(`/api/v1/deployments/${encodeURIComponent(id)}`);
+  }
+
+  /**
+   * POST /api/v1/deployments/{id}/outputs — report values the deploy workflow produced (`{ name: value }`),
+   * while it runs or up to 15 minutes after it completes. The same name again overwrites. Values that look
+   * like credentials are refused. Required scope: deploy:outputs.
+   */
+  recordDeploymentOutputs(id: string, outputs: Record<string, string | number | boolean>): Promise<{ ok: true; data: { id: string; outputs: Record<string, string> } }> {
+    return this.execute("POST", `/api/v1/deployments/${encodeURIComponent(id)}/outputs`, JSON.stringify({ outputs }));
+  }
+
+  /** GET /api/v1/deployments/{id}/outputs — this deployment's outputs and those of the deployment it promotes from. Required scope: deploy:outputs. */
+  getDeploymentOutputs(id: string): Promise<{ ok: true; data: DeploymentOutputs }> {
+    return this.get<{ ok: true; data: DeploymentOutputs }>(`/api/v1/deployments/${encodeURIComponent(id)}/outputs`);
   }
 
   /**

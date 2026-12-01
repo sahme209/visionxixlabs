@@ -169,6 +169,16 @@ public struct VisionXIXLabs {
         return try await get("/api/v1/deployments/\(id)")
     }
 
+    /// POST /api/v1/deployments/{id}/outputs — report values the deploy workflow produced, while it runs or up to 15 minutes after it completes. Values that look like credentials are refused. Scope: `deploy:outputs`.
+    public func recordDeploymentOutputs(id: String, outputs: [String: String]) async throws -> DeploymentOutputsResponse {
+        return try await post("/api/v1/deployments/\(id)/outputs", body: ["outputs": outputs])
+    }
+
+    /// GET /api/v1/deployments/{id}/outputs — its outputs and those of the deployment it promotes from (`promotedFrom`). Scope: `deploy:outputs`.
+    public func getDeploymentOutputs(id: String) async throws -> DeploymentOutputsResponse {
+        return try await get("/api/v1/deployments/\(id)/outputs")
+    }
+
     /// POST /api/v1/changes — submit a non-code change (config, flag, policy, database, IAM, network,
     /// infrastructure) for the same gates as a deployment. Required scope: `change:submit`.
     /// Apply it only when `decision` is "allowed".
@@ -642,6 +652,13 @@ public struct AuditStreamResponse: Decodable {
 
 public struct AuditStreamRemovedResponse: Decodable {
     public struct Data: Decodable { public let removed: String }
+    public let ok: Bool
+    public let data: Data
+}
+
+public struct DeploymentOutputsResponse: Decodable {
+    public struct Previous: Decodable { public let id: String; public let environmentId: String; public let outputs: [String: String] }
+    public struct Data: Decodable { public let id: String; public let environmentId: String?; public let outputs: [String: String]; public let promotedFrom: Previous? }
     public let ok: Bool
     public let data: Data
 }

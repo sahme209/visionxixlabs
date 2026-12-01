@@ -2,18 +2,25 @@ import "server-only";
 
 import { prisma } from "@/lib/db";
 import { dispatchWebhookEvent } from "@/lib/webhooks/dispatchWebhookEvent";
+import { readOutputs } from "./deploymentOutputs";
 
 /**
  * Tell subscribers a deployment finished. A success names the environments whose branch policy
  * promotes from this one (`nextEnvironments`), so a pipeline can promote the same commit with
  * POST /api/v1/deployments and `promotedFromExecutionId`, through every gate of the next stage.
+ * A success also carries the values the workflow reported (`outputs`), for the next stage.
  * V19 never promotes on its own: each promotion is a governed deploy someone (or their key) asks for.
  * Best-effort; the recorded outcome is the source of truth.
  */
 export async function announceDeploymentOutcome(execution: { id: string; organizationId: string; environmentId: string; repositoryFullName: string; sourceCommitSha: string | null; sourceRef: string | null; workflowUrl?: string | null }, conclusion: string | null): Promise<void> {
   const succeeded = conclusion === "success";
   let nextEnvironments: Array<{ id: string; slug: string }> = [];
+  let outputs: Record<string, string> = {};
   if (succeeded) {
+    try {
+      const row = await prisma.deploymentExecution.findFirst({ where: { id: execution.id, organizationId: execution.organizationId }, select: { outputs: true } });
+      outputs = readOutputs(row?.outputs);
+    } catch { /* announce without outputs */ }
     try {
       const policies = await prisma.branchEnvironmentPolicy.findMany({ where: { organizationId: execution.organizationId, requirePromotionFromEnvironmentId: execution.environmentId }, select: { environmentId: true }, take: 20 });
       const ids = [...new Set(policies.map((p) => p.environmentId))];
@@ -27,7 +34,7 @@ export async function announceDeploymentOutcome(execution: { id: string; organiz
       data: {
         deploymentExecutionId: execution.id, environmentId: execution.environmentId, repositoryFullName: execution.repositoryFullName,
         commitSha: execution.sourceCommitSha, ref: execution.sourceRef, conclusion, workflowUrl: execution.workflowUrl ?? null,
-        ...(succeeded ? { nextEnvironments } : {}),
+        ...(succeeded ? { nextEnvironments, outputs } : {}),
       },
       fireImmediately: true,
     });

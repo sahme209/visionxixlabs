@@ -103,6 +103,31 @@ reasons }`. Tag an environment `risk-gate:on` to require one approval for `high`
 risk and two for `critical`, on top of the environment's own rule; the refusal is
 `deploy_approval_required` with `risk`.
 
+### Passing values between stages: `/api/v1/deployments/{id}/outputs`
+
+A deploy workflow reports values it produced (a database endpoint, a build number, a Terraform
+output, a canary URL), and the next stage reads them, so nothing is copied by hand between dev,
+staging and production. Workflows V19 dispatches receive the deployment id as the `v19_execution`
+input. Use a key with `deploy:outputs`, stored as a repository secret:
+
+```yaml
+- name: Report outputs to V19
+  run: |
+    curl -fsS -X POST "https://visionxixlabs.com/api/v1/deployments/${{ inputs.v19_execution }}/outputs" \
+      -H "Authorization: Bearer ${{ secrets.V19_OUTPUTS_KEY }}" -H "Content-Type: application/json" \
+      -d "{\"outputs\": {\"db_host\": \"$DB_HOST\", \"build\": \"$GITHUB_RUN_NUMBER\"}}"
+```
+
+`GET /api/v1/deployments/{id}/outputs` returns the deployment's own outputs and, when it promotes from
+an earlier deployment (`promotedFromExecutionId`), that deployment's outputs as `promotedFrom`. Outputs
+are taken while the deployment runs and up to 15 minutes after it completes; reporting a name again
+overwrites it. At most 50 names (letters, digits, `_ . -`), 4,096 characters each. Outputs are plain
+configuration readable by any `deploy:outputs` key: values that look like credentials (private keys,
+cloud and GitHub tokens, JWTs, URLs with a password) are refused. Each report is audited with the names
+only (`deployment.outputs_recorded`), and `deployment.succeeded` carries the final `outputs`. SDKs:
+`recordDeploymentOutputs()` / `getDeploymentOutputs()` (Python `record_deployment_outputs`, Go
+`RecordDeploymentOutputs`, Swift `recordDeploymentOutputs`).
+
 ## Config contracts: `/api/v1/config-contracts`
 
 The largest recent outages shipped a generated config or content file that deployed
@@ -640,6 +665,7 @@ Every subcommand supports `--json` for piping into `jq`.
 | `GET /api/v1/deployments/{id}`    | `deploy:request`      | `getDeployment()` / `get_deployment()` / `GetDeployment(ctx)` |
 | `POST /api/v1/deployments/{id}/cancel` | `deploy:request` | `cancelDeployment()` / `cancel_deployment()` / `CancelDeployment(ctx)` |
 | `POST /api/v1/deployments/{id}/retry`  | `deploy:request` | `retryDeployment()` / `retry_deployment()` / `RetryDeployment(ctx)`; failed jobs only, same commit, within 24h, re-checks the change window |
+| `GET/POST /api/v1/deployments/{id}/outputs` | `deploy:outputs` | `getDeploymentOutputs()` / `recordDeploymentOutputs()` (and Python/Go/Swift equivalents) |
 | `POST /api/v1/slo/samples`       | `slo:report`          | `reportSloSamples()` / `report_slo_samples()` / `ReportSloSamples(ctx)`; ≤ 720 hourly samples |
 | `GET /api/v1/environments/{slug}/slo` | `slo:report`      | `getErrorBudget()` / `get_error_budget()` / `GetErrorBudget(ctx)` |
 | `POST /api/v1/changes`            | `change:submit`       | `submitChange()` / `submit_change()` / `SubmitChange(ctx)`; `GET` lists recent changes |
@@ -761,7 +787,8 @@ environmentId, repositoryFullName, commitSha }`.
 `deployment.succeeded` and `deployment.failed` fire once when a deployment
 finishes: `{ deploymentExecutionId, environmentId, repositoryFullName, commitSha,
 ref, conclusion, workflowUrl }`. A success adds `nextEnvironments`: the
-environments whose branch policy promotes from this one. To promote, call
+environments whose branch policy promotes from this one, and `outputs`: the values
+the workflow reported. To promote, call
 `POST /api/v1/deployments` for each with `promotedFromExecutionId` set to
 `deploymentExecutionId` (`vxl deploy --promoted-from <id>`); the next stage's gates (approvals, windows, checks, error
 budget, risk) all apply. V19 never promotes without that request.

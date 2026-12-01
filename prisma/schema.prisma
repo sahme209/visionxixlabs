@@ -3437,6 +3437,8 @@ model DeploymentExecution {
   configDigest       String?
   /// Resolved variables at dispatch: [[key, value], ...] (plain configuration only).
   configSnapshot     Json?
+  /// Values the deploy workflow reported ({ name: value }), read by the deployment that promotes from this one.
+  outputs            Json?
   lastObservedAt     DateTime?
   completedAt        DateTime?
   createdAt          DateTime  @default(now())

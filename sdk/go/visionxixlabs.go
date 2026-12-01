@@ -660,6 +660,36 @@ func (c *Client) GetDeployment(ctx context.Context, id string) (*DeploymentStatu
 	return &out.Data, nil
 }
 
+// DeploymentOutputs are values a deploy workflow reported, with those of the deployment it promotes from.
+type DeploymentOutputs struct {
+	ID            string            `json:"id"`
+	EnvironmentID string            `json:"environmentId"`
+	Outputs       map[string]string `json:"outputs"`
+	PromotedFrom  *struct {
+		ID            string            `json:"id"`
+		EnvironmentID string            `json:"environmentId"`
+		Outputs       map[string]string `json:"outputs"`
+	} `json:"promotedFrom"`
+}
+
+// RecordDeploymentOutputs reports values the deploy workflow produced, while it runs or up to 15 minutes
+// after it completes. Values that look like credentials are refused. Required scope: deploy:outputs.
+func (c *Client) RecordDeploymentOutputs(ctx context.Context, id string, outputs map[string]string) error {
+	return c.do(ctx, "POST", "/api/v1/deployments/"+url.PathEscape(id)+"/outputs", map[string]any{"outputs": outputs}, nil)
+}
+
+// GetDeploymentOutputs reads a deployment's outputs and those of the deployment it promotes from.
+// Required scope: deploy:outputs.
+func (c *Client) GetDeploymentOutputs(ctx context.Context, id string) (*DeploymentOutputs, error) {
+	var out struct {
+		Data DeploymentOutputs `json:"data"`
+	}
+	if err := c.do(ctx, "GET", "/api/v1/deployments/"+url.PathEscape(id)+"/outputs", nil, &out); err != nil {
+		return nil, err
+	}
+	return &out.Data, nil
+}
+
 // AuditStreamInput creates or updates an audit log stream. Kind is splunk_hec (URL, Token), datadog
 // (Site, Token) or http (URL, optional bearer Token).
 type AuditStreamInput struct {

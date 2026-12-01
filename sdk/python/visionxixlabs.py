@@ -222,6 +222,16 @@ class VisionXIXLabs:
         """GET /api/v1/deployments/{id} — current status; terminal when status is "completed". Scope: deploy:request."""
         return self._get(f"/api/v1/deployments/{quote(deployment_id, safe='')}")
 
+    def record_deployment_outputs(self, deployment_id: str, outputs: Dict[str, Any]) -> Dict[str, Any]:
+        """POST /api/v1/deployments/{id}/outputs — report values the deploy workflow produced, while it runs or
+        up to 15 minutes after it completes. Values that look like credentials are refused. Scope: deploy:outputs."""
+        return self._execute("POST", f"/api/v1/deployments/{quote(deployment_id, safe='')}/outputs", {"outputs": outputs})
+
+    def get_deployment_outputs(self, deployment_id: str) -> Dict[str, Any]:
+        """GET /api/v1/deployments/{id}/outputs — its outputs and those of the deployment it promotes from
+        (``promotedFrom``). Scope: deploy:outputs."""
+        return self._get(f"/api/v1/deployments/{quote(deployment_id, safe='')}/outputs")
+
     def submit_change(
         self, environment: str, kind: str, target: str, summary: str, content_hash: str,
         blast_radius_percent: int, **options: Any

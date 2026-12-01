@@ -65,7 +65,7 @@ Architecture context: V19 has no execution agent or worker. Deploys dispatch the
 | O-055 | Scripts: Passing parameters to scripts | USES | workflow_dispatch inputs (lib/connectors/github/githubWriteClient.ts dispatchWorkflow) |
 | O-056 | Scripts: Logging messages from scripts | PARTIAL | V19 records workflow run/conclusion, not script log levels |
 | O-057 | Scripts: Script error handling | USES | GitHub Actions step failure semantics |
-| O-058 | Scripts: Script output variables | MISSING | no output variables between V19-tracked stages |
+| O-058 | Scripts: Script output variables | HAS | deploy workflow reports outputs to its V19 deployment (app/api/v1/deployments/[id]/outputs/route.ts, lib/releaseops/deploymentOutputs.ts); the promoting stage reads them as `promotedFrom` — added 1 Dec 2026 |
 | O-059 | Scripts: Raw scripting | N/A | raw SSH scripting; no targets |
 | O-060 | Scripts: Azure CLI and PowerShell scripts | USES | azure/login OIDC in lib/releaseops/serverlessDeployTemplates.ts |
 | O-061 | Scripts: AWS CLI and PowerShell scripts | USES | configure-aws-credentials OIDC in lib/releaseops/awsEcsDeployWorkflowTemplate.ts |
@@ -145,7 +145,7 @@ Architecture context: V19 has no execution agent or worker. Deploys dispatch the
 | O-135 | IaC: Terraform steps | PARTIAL | Terraform plan review desktop/src/components/TerraformPlanReview.tsx; plan/apply run in customer CI |
 | O-136 | IaC: Terraform plan | HAS | app/api/desktop/deployments/[id]/terraform-plans/import/route.ts + plan review |
 | O-137 | IaC: Terraform apply | PARTIAL | only generic workflow dispatch; no apply template |
-| O-138 | IaC: Terraform output variables | MISSING | Terraform outputs not captured as variables |
+| O-138 | IaC: Terraform output variables | PARTIAL | a workflow can post `terraform output -json` values to /api/v1/deployments/{id}/outputs; no built-in Terraform step does it automatically |
 | O-139 | IaC: Terraform plugin cache | N/A | runner cache concern |
 | O-140 | Platforms: Windows deployments | USES | generic customer workflow target app/api/desktop/environments/workflow-targets/route.ts |
 | O-141 | Platforms: IIS websites and app pools | N/A | Windows/IIS agent-side; agentless; customer CI executes |
@@ -251,7 +251,7 @@ Architecture context: V19 has no execution agent or worker. Deploys dispatch the
 | O-241 | Variables: Variable substitution syntax | MISSING | no variable substitution syntax |
 | O-242 | Variables: Variable filters | MISSING | no variable filters |
 | O-243 | Variables: System variables | PARTIAL | dispatch inputs (environment, commit) only |
-| O-244 | Variables: Output variables | MISSING | no output variables |
+| O-244 | Variables: Output variables | HAS | deployment outputs passed to the next stage and carried on `deployment.succeeded`; credential-shaped values refused — added 1 Dec 2026 |
 | O-245 | Variables: Prompted variables | PARTIAL | desktop/src/components/WorkflowInputsEditor.tsx for workflow inputs; not on direct deploy |
 | O-246 | Variables: Sensitive variables | PARTIAL | lib/releaseops/secretReferences.ts refs only; credential-like values refused |
 | O-247 | Variables: Worker pool variables | N/A | no worker pools |
@@ -483,7 +483,7 @@ Architecture context: V19 has no execution agent or worker. Deploys dispatch the
 | 14 | O-118, O-119 | No CloudFormation deploy | Add a CloudFormation create/update/delete-stack workflow template using AWS OIDC, like the ECS template. |
 | 15 | O-124, O-132 | No Azure Web App deploy | Add an Azure Web App (with slot swap) workflow template and target type. |
 | 16 | O-168 | No certificate variables | Certificate library shipped 1 Dec 2026; remaining: reference a certificate from a deployment variable. |
-| 17 | O-058, O-244 | No output variables between stages | Capture declared workflow outputs into the DeploymentExecution record and expose them to the next environment's dispatch. |
+| 17 | O-138 | Terraform outputs not captured automatically | Deployment outputs shipped 1 Dec 2026; remaining: a Terraform template step that posts `terraform output -json` for the workflow. |
 | 18 | O-090, O-091 | No applied-manifest record or diff | Have the K8s template upload rendered manifests as deployment evidence and diff them against the previous deploy. |
 | 19 | O-357..361 | No native feature flags | Start with governed write actions (toggle/rollout %) on the existing LaunchDarkly/Unleash connections, gated by approvals. |
 | 20 | O-349, O-350 | No reusable templates shared across workspaces | Enterprise-level template catalog (workflow templates, checks, policies) with versions pushed to linked workspaces. |
@@ -504,10 +504,10 @@ Lower-importance MISSING items not in the top 30: O-087/088 (K8s Service/Ingress
 
 | Status | Count |
 |---|---|
-| HAS | 107 |
+| HAS | 109 |
 | USES | 45 |
-| PARTIAL | 107 |
-| MISSING | 63 |
+| PARTIAL | 108 |
+| MISSING | 60 |
 | N/A | 132 |
 | Total | 454 |
 
