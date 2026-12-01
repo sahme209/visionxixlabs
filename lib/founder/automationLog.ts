@@ -32,6 +32,7 @@ export const AUTOMATION_ACTIONS: Record<string, Describer> = {
   support_refund_offered: { area: "support", describe: (m) => `Offered a refund${num(m.amountCents) !== null ? ` of ${usd(num(m.amountCents) as number)}` : ""} within the refund policy.` },
   support_password_reset_sent: { area: "support", describe: (m) => (m.delivered === false ? "Tried to send a password reset link; it could not be delivered." : "Sent a password reset link."), failed: (m) => m.delivered === false },
   support_verification_resent: { area: "support", describe: (m) => (m.delivered === false ? "Tried to resend an email verification link; it could not be delivered." : "Resent an email verification link."), failed: (m) => m.delivered === false },
+  support_data_export_sent: { area: "support", describe: () => "Emailed a customer a copy of their personal data, to their own account address." },
   support_bug_reported: { area: "support", describe: () => "Logged a bug a customer reported." },
   support_inbound_skipped: { area: "support", describe: (m) => (m.reason === "automated_sender" ? "Skipped an automated email sent to support." : "Skipped a support email it could not read the sender of.") },
   support_job_failed: { area: "support", describe: (m) => (m.retry === true ? "A support reply failed and will be retried." : "A support reply failed after its retries."), failed: () => true },

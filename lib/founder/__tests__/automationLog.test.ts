@@ -13,6 +13,7 @@ describe("automation log", () => {
       { action: "status_incident_auto_opened", createdAt: ago(3), metadata: { incidentId: "i1", componentId: "website", impact: "major" } },
       { action: "onboarding_nudge_sent", createdAt: ago(4), metadata: { userId: "user_1", kind: "no_workspace" } },
       { action: "support_refund_offered", createdAt: ago(5), metadata: { amountCents: 4_900, organizationId: "org_x" } },
+      { action: "support_data_export_sent", createdAt: ago(6), metadata: { userId: "user_2", hash: "h", counts: { workspaces: 1 } } },
     ], now);
     expect(s.entries.map((e) => e.text)).toEqual([
       "Answered a customer by support email.",
@@ -21,8 +22,9 @@ describe("automation log", () => {
       "Opened a status page incident for website (major impact).",
       "Reminded a new sign-up who has not created a workspace yet.",
       "Offered a refund of $49.00 within the refund policy.",
+      "Emailed a customer a copy of their personal data, to their own account address.",
     ]);
-    expect(JSON.stringify(s)).not.toMatch(/secret|user_1/);
+    expect(JSON.stringify(s)).not.toMatch(/secret|user_1|user_2/);
   });
   it("counts per area for 7 and 30 days, flags failures and only counts unknown records", () => {
     const s = automationSummary([
