@@ -24,7 +24,7 @@ export interface PlatformHealth {
   auditStreams: number; auditStreamsFailing: number;
 }
 
-export interface AttentionItem { tone: "failure" | "attention"; area: "money" | "platform" | "customers" | "owner"; text: string; href?: string }
+export interface AttentionItem { tone: "failure" | "attention"; area: "money" | "platform" | "customers" | "owner" | "security"; text: string; href?: string }
 
 const usd = (cents: number) => new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 }).format(cents / 100);
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;

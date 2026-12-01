@@ -7,6 +7,8 @@ import { KIND_LABEL, describeWhen } from "@/lib/founder/billingFollowUps";
 import { AutoRefresh } from "./AutoRefresh";
 import { OwnerChecklist } from "./OwnerChecklist";
 import { ContactRequests } from "./ContactRequests";
+import { SecurityChecks } from "./SecurityChecks";
+import { securityAttention, type SecurityPosture } from "@/lib/founder/securityPosture";
 
 const usd = (cents: number) => new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: cents < 10_000 ? 2 : 0 }).format(cents / 100);
 const num = (n: number) => n.toLocaleString("en-US");
@@ -31,16 +33,17 @@ function Stat({ label, value, sub, tone }: { label: string; value: string; sub?:
   );
 }
 
-const AREA_TEXT = { money: "Money", platform: "Platform", customers: "Customers", owner: "Your list" } as const;
+const AREA_TEXT = { money: "Money", platform: "Platform", customers: "Customers", owner: "Your list", security: "Security" } as const;
 const BAND_TONE: Record<HealthBand, string> = { healthy: "bg-emerald-400/15 text-emerald-200", watch: "bg-amber-300/15 text-amber-100", at_risk: "bg-rose-400/15 text-rose-100", new: "bg-sky-400/15 text-sky-100" };
 const ago = (iso: string | null, now: Date) => { if (!iso) return "Never"; const d = Math.floor((now.getTime() - Date.parse(iso)) / 86_400_000); return d <= 0 ? "Today" : d === 1 ? "Yesterday" : `${d} days ago`; };
 
 /** The founder's operations page: what needs attention, money, platform health and the owner's own list. */
-export function RunTheBusiness({ data }: { data: FounderOperations }) {
+export function RunTheBusiness({ data, security }: { data: FounderOperations; security?: SecurityPosture | null }) {
   const { money: m, platform: p, checklist, customers: cu, releases: rel, website, costs, leads, billing } = data;
   const now = new Date(data.generatedAt);
   const progress = checklist ? checklistProgress(checklist.state, now) : null;
-  const attention = attentionItems(m, p, progress, now, cu?.payingAtRisk ?? 0, leads?.waitingOverDay ?? 0);
+  const attention = [...attentionItems(m, p, progress, now, cu?.payingAtRisk ?? 0, leads?.waitingOverDay ?? 0), ...(security ? securityAttention(security) : [])]
+    .sort((a, b) => (a.tone === b.tone ? 0 : a.tone === "failure" ? -1 : 1));
   return (
     <div className="space-y-5 pb-10">
       <div className="flex flex-wrap items-end justify-between gap-3">
@@ -113,6 +116,12 @@ export function RunTheBusiness({ data }: { data: FounderOperations }) {
           <p className="mt-2 text-[11px] text-zinc-500">Showing up to 50. Workspaces are shown by the end of their id; the customer&apos;s name and email are in Stripe.</p>
         </>)}
       </Section>
+
+      {security !== undefined && (
+        <Section id="security-checks-heading" title="Security checks" intro="The checks V19 runs on itself automatically: daily configuration checks, hourly sealing of the audit trail, and whether the signing and encryption keys are set." unavailable={security === null}>
+          {security && <SecurityChecks data={security} />}
+        </Section>
+      )}
 
       <Section id="costs-heading" title="Monthly costs and margin" intro="What running the company costs each month against what it collects. Tools and paid time come from the operations map, where you enter them; AI provider cost and revenue are recorded." unavailable={costs === null}>
         {costs && (() => {
