@@ -532,3 +532,48 @@ describe("parseAzureDevOpsLocator", () => {
     })).toEqual({ org: "acme", project: "team-a/sub", repo: "api" });
   });
 });
+
+describe("buildRepositorySyncResponse — self-hosted Forgejo / Gitea", () => {
+  const FORGEJO_ROW: SyncRepositoryRow = { ...REPO_ROW, provider: "forgejo", remoteUrl: "https://git.example.test/acme/checkout" };
+  const sha = "c".repeat(40);
+  const fetcher = {
+    async listPullRequests(_repo: unknown, opts: { perPage?: number }) {
+      expect(opts.perPage).toBeLessThanOrEqual(50);
+      return [{
+        number: 7, title: "Change", state: "open" as const, head: { ref: "f", sha }, base: { ref: "main" },
+        html_url: "https://git.example.test/acme/checkout/pulls/7",
+      }];
+    },
+    async listReleases() { return [{ tag_name: "v2.0.0", commitSha: sha, published_at: "2026-12-01T00:00:00Z" }]; },
+    async listActionRuns() {
+      return [{
+        id: 55, path: ".forgejo/workflows/deploy.yml", name: "Deploy", head_sha: sha, status: "running" as const,
+        html_url: "https://git.example.test/acme/checkout/actions/runs/55",
+      }];
+    },
+  };
+
+  it("501 when no server is connected", async () => {
+    const r = await buildRepositorySyncResponse(makeRepoStub(FORGEJO_ROW), {}, {
+      organizationId: "o", repositoryId: FORGEJO_ROW.id, kind: "pull_requests",
+    });
+    expect(r.status).toBe(501);
+  });
+
+  it("syncs pull requests, releases and runs, capping the page at 50", async () => {
+    const repo = makeRepoStub(FORGEJO_ROW);
+    for (const kind of ["pull_requests", "releases", "workflow_runs"] as const) {
+      const r = await buildRepositorySyncResponse(repo, { forgejo: fetcher }, {
+        organizationId: "o", repositoryId: FORGEJO_ROW.id, kind, perPage: 100,
+      });
+      if (!r.body.ok) throw new Error(`expected ok for ${kind}`);
+      expect(r.body.data.upserted).toBe(1);
+    }
+    expect(repo._prs.get("repo_1#7")?.ciStatus).toBe("not_run");
+    expect(repo._tags.get("repo_1#v2.0.0")?.commitSha).toBe(sha);
+    const run = repo._runs.get("repo_1#55")!;
+    expect(run.status).toBe("in_progress");
+    expect(run.conclusion).toBeNull();
+    expect(run.runKind).toBe("deploy");
+  });
+});

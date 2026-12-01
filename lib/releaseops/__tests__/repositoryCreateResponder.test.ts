@@ -122,3 +122,26 @@ describe("buildRepositoryCreateResponse", () => {
     expect(r.body.error).toBe("migration_pending");
   });
 });
+
+describe("buildRepositoryCreateResponse — self-hosted Forgejo / Gitea", () => {
+  it("requires an explicit https:// URL", async () => {
+    for (const remoteUrl of [undefined, "", "http://git.example.test/acme/app"]) {
+      const r = await buildRepositoryCreateResponse(makeRepo(), {
+        organizationId: "o", provider: "forgejo", remoteOwner: "acme", remoteName: "app", remoteUrl,
+      });
+      expect(r.status).toBe(422);
+      if (r.body.ok) throw new Error("expected error");
+      expect(r.body.error).toBe("remote_url_invalid");
+    }
+  });
+
+  it("registers with the server URL", async () => {
+    const r = await buildRepositoryCreateResponse(makeRepo(), {
+      organizationId: "o", provider: "forgejo", remoteOwner: "acme", remoteName: "app",
+      remoteUrl: "https://git.example.test/acme/app",
+    });
+    expect(r.status).toBe(201);
+    if (!r.body.ok) throw new Error("expected ok");
+    expect(r.body.data.remoteUrl).toBe("https://git.example.test/acme/app");
+  });
+});

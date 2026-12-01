@@ -15,7 +15,7 @@ import { isMissingTable } from "./releaseListResponder";
 export interface RepositoryRow {
   id: string;
   organizationId: string;
-  provider: "github" | "gitlab" | "azuredevops" | "other";
+  provider: "github" | "gitlab" | "azuredevops" | "forgejo" | "other";
   remoteOwner: string;
   remoteName: string;
   remoteUrl: string;

@@ -25,6 +25,8 @@ import {
 } from "@/lib/releaseops/repositorySyncResponder";
 import { createStoredGitLabEvidenceSync, GitLabEvidencePersistenceUnconfirmed } from "@/lib/releaseops/gitlabScopedEvidence";
 import { createGitHubFetcher } from "@/lib/releaseops/githubFetcher";
+import { createForgejoFetcher } from "@/lib/releaseops/forgejoFetcher";
+import { loadForgejoCredentialForRepository } from "@/lib/integrations/forgejo/forgejoConnection";
 import { resolveGithubInstallationToken } from "@/lib/connectors/github/githubAppAuth";
 import { appendAuditEvent, type AuditEventRepo } from "@/lib/releaseops/auditEventResponder";
 
@@ -35,6 +37,7 @@ interface RepositoryForTokenScope {
   provider: string;
   remoteName: string;
   remoteOwner: string;
+  remoteUrl: string;
 }
 
 interface GitHubInstallationForTokenScope {
@@ -46,7 +49,7 @@ interface RepositorySyncTokenRepo {
   repository: {
     findUnique(args: {
       where: { id: string };
-      select: { organizationId: true; provider: true; remoteName: true; remoteOwner: true };
+      select: { organizationId: true; provider: true; remoteName: true; remoteOwner: true; remoteUrl: true };
     }): Promise<RepositoryForTokenScope | null>;
   };
   gitHubInstallation: {
@@ -90,7 +93,7 @@ export async function POST(req: NextRequest) {
   try {
     scopedRepository = await (prisma as unknown as RepositorySyncTokenRepo).repository.findUnique({
       where: { id: repositoryId },
-      select: { organizationId: true, provider: true, remoteName: true, remoteOwner: true },
+      select: { organizationId: true, provider: true, remoteName: true, remoteOwner: true, remoteUrl: true },
     });
   } catch {
     return NextResponse.json({ ok: false, error: "repository_sync_unavailable" }, { status: 503 });
@@ -114,6 +117,19 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ ok: false, error: "github_read_validation_unavailable" }, { status: 503 });
     }
     fetchers.github = createGitHubFetcher({ token: token.token });
+  }
+  if (scopedRepository?.organizationId === ctx.organizationId && scopedRepository.provider === "forgejo") {
+    const credential = await loadForgejoCredentialForRepository(ctx.organizationId, scopedRepository.remoteUrl).catch(() => null);
+    if (!credential) {
+      return NextResponse.json({ ok: false, error: "forgejo_connection_required",
+        hint: "Connect the self-hosted server this repository lives on, from the Repositories page." }, { status: 409 });
+    }
+    fetchers.forgejo = createForgejoFetcher({
+      baseUrl: credential.baseUrl,
+      token: credential.token,
+      repository: { owner: scopedRepository.remoteOwner, name: scopedRepository.remoteName },
+      signal,
+    });
   }
   const gitLabRepository = scopedRepository?.organizationId === ctx.organizationId && scopedRepository.provider === "gitlab"
     ? scopedRepository : null;

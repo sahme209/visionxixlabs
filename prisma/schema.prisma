@@ -2991,6 +2991,8 @@ enum GitProvider {
   github
   gitlab
   azuredevops
+  /// Self-hosted Forgejo or Gitea (same /api/v1 surface).
+  forgejo
   other
 }
 
