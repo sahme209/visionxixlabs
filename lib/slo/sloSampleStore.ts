@@ -41,11 +41,11 @@ async function readResets(organizationId: string, environmentId: string, since: 
 }
 
 export type RecordSloResult =
-  | { ok: true; data: { recorded: number; evaluation: BudgetEvaluation | null; rollbackRecommended: { deploymentExecutionId: string; services: string[] } | null } }
+  | { ok: true; data: { recorded: number; refusedRewrites?: number; evaluation: BudgetEvaluation | null; rollbackRecommended: { deploymentExecutionId: string; services: string[] } | null } }
   | { ok: false; status: 404 | 409 | 503; error: "environment_not_found" | "slo_not_configured" | "slo_storage_unavailable" };
 
 /**
- * Upsert hourly samples (re-delivery replaces the same hour), re-evaluate the budget, and when a
+ * Upsert hourly samples (re-delivery may add late data to an hour but never lower its failures or total), re-evaluate the budget, and when a
  * service is burning fast within two hours of a successful deployment, record it once per deployment
  * and tell subscribers to roll back. Alerts are best-effort; the samples are the source of truth.
  */
@@ -59,8 +59,27 @@ export async function recordSloSamples(input: { organizationId: string; environm
   }
   if (!environment) return { ok: false, status: 404, error: "environment_not_found" };
   if (!sloPolicyFor(environment.tags)) return { ok: false, status: 409, error: "slo_not_configured" };
+  // A re-delivery may add late data to an hour, never erase failures already recorded: rewriting a bad
+  // hour as good would lift an exhausted budget without the audited, admin-only reset.
+  let accepted: SloSampleInput[];
+  let refused: SloSampleInput[] = [];
   try {
-    await prisma.$transaction(input.samples.map((s) => prisma.sloSample.upsert({
+    const hours = [...new Set(input.samples.map((s) => s.hourStart.getTime()))].map((t) => new Date(t));
+    const existing = await prisma.sloSample.findMany({ where: { organizationId, environmentId: environment.id, service: { in: [...new Set(input.samples.map((s) => s.service))] }, hourStart: { in: hours } }, select: { service: true, hourStart: true, good: true, total: true } });
+    const prior = new Map((existing ?? []).map((r) => [`${r.service}\u0000${r.hourStart.getTime()}`, r]));
+    accepted = [];
+    for (const s of input.samples) {
+      const old = prior.get(`${s.service}\u0000${s.hourStart.getTime()}`);
+      if (old && (s.total < old.total || s.total - s.good < old.total - old.good)) refused.push(s); else accepted.push(s);
+    }
+  } catch {
+    return { ok: false, status: 503, error: "slo_storage_unavailable" };
+  }
+  if (refused.length) {
+    try { await appendAuditEvent(prisma as unknown as AuditEventRepo, { organizationId, kind: "slo.sample_rewrite_refused", subjectKind: "environment", subjectId: environment.id, outcome: "rejected", summary: `Refused ${refused.length} SLO sample${refused.length === 1 ? "" : "s"} for ${environment.slug} that would have lowered recorded failures (${refused.slice(0, 3).map((r) => `${r.service} ${r.hourStart.toISOString()}`).join(", ")})`, actorUserId: null }); } catch { /* best-effort */ }
+  }
+  try {
+    await prisma.$transaction(accepted.map((s) => prisma.sloSample.upsert({
       where: { organizationId_environmentId_service_hourStart: { organizationId, environmentId: environment!.id, service: s.service, hourStart: s.hourStart } },
       create: { organizationId, environmentId: environment!.id, service: s.service, hourStart: s.hourStart, good: s.good, total: s.total },
       update: { good: s.good, total: s.total },
@@ -85,5 +104,5 @@ export async function recordSloSamples(input: { organizationId: string; environm
       }
     } catch { /* best-effort: the alert never blocks recording samples */ }
   }
-  return { ok: true, data: { recorded: input.samples.length, evaluation, rollbackRecommended } };
+  return { ok: true, data: { recorded: accepted.length, ...(refused.length ? { refusedRewrites: refused.length } : {}), evaluation, rollbackRecommended } };
 }

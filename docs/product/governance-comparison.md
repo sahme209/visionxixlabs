@@ -212,6 +212,16 @@ A simulated platform team let a misbehaving coding agent retry a production depl
 | Each retry created a new pending request and paged every approver again | Asking again for the same action returns the request already waiting |
 | An agent key could have unlimited requests waiting | At most 20 per key; the next is refused (`too_many_pending_requests`, HTTP 429), and if the count can't be read the request is refused rather than allowed |
 
+## Customer round 25: a team whose error budget blocks its release
+
+A simulated platform team gated production on its error budget, then tried to get a blocked release out without an admin's audited reset, on the local rig. Fixed in the same round:
+
+| Found | Fix |
+|---|---|
+| Re-sending last night's bad hours from CI with every request marked good replaced them, lifting an exhausted budget with no reset, no reason and no admin | A re-delivered hour can add late data, never lower its recorded failures or its total; such samples are refused, counted (`refusedRewrites`) and audited (`slo.sample_rewrite_refused`) |
+
+Still open: V19 can't tell whether a new hour's traffic is real, so a key with `slo:report` that sends inflated good traffic for new hours can still dilute the budget. Keep that permission on the telemetry pipeline's key only.
+
 ## Evidence from the hardened reference pipeline
 
 The sandbox repository `sahme209/v19-deploy-sandbox` runs `hardened-release.yml`:
