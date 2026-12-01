@@ -418,6 +418,16 @@ export class VisionXIXLabs {
     return this.post<CreateDeploymentResponse>("/api/v1/deployments", input as unknown as Record<string, unknown>, { "Idempotency-Key": idempotencyKey });
   }
 
+  /** POST /api/v1/deployments/{id}/cancel — stop a running deployment. Required scope: deploy:request. */
+  cancelDeployment(id: string): Promise<{ ok: true; data: { id: string; action: "cancel"; status: string } }> {
+    return this.post(`/api/v1/deployments/${encodeURIComponent(id)}/cancel`, {});
+  }
+
+  /** POST /api/v1/deployments/{id}/retry — re-run a failed deployment's failed jobs (same commit, within 24h). Scope: deploy:request. */
+  retryDeployment(id: string): Promise<{ ok: true; data: { id: string; action: "retry"; status: string } }> {
+    return this.post(`/api/v1/deployments/${encodeURIComponent(id)}/retry`, {});
+  }
+
   /** GET /api/v1/deployments/{id} — current status; terminal when status is "completed". Required scope: deploy:request. */
   getDeployment(id: string): Promise<{ ok: true; data: DeploymentStatus }> {
     return this.get<{ ok: true; data: DeploymentStatus }>(`/api/v1/deployments/${encodeURIComponent(id)}`);

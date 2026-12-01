@@ -716,6 +716,27 @@ export async function dispatchWorkflow(input: DispatchWorkflowInput): Promise<Gi
   };
 }
 
+/**
+ * Cancel one exact workflow run (POST .../actions/runs/{id}/cancel). GitHub stops queued and running
+ * jobs; steps already done stay done. A 409 means the run already finished.
+ */
+export async function cancelWorkflowRun(input: { owner: string; repo: string; workflowRunId: string; installationToken: string; beforeWrite: () => Promise<void> }): Promise<GithubWriteResult<{ cancelled: true } | { cancelled: false; reason: "already_finished" }>> {
+  if (typeof input.beforeWrite !== "function") return { ok: false, error: "github_write_authority_unavailable" };
+  if (!/^\d+$/.test(input.workflowRunId)) return { ok: false, error: "invalid_workflow_run_id" };
+  const result = await gh<unknown>(`/repos/${encodeURIComponent(input.owner)}/${encodeURIComponent(input.repo)}/actions/runs/${input.workflowRunId}/cancel`, input.installationToken, { method: "POST", beforeWrite: input.beforeWrite });
+  if (result.ok) return { ok: true, data: { cancelled: true } };
+  if (result.error.startsWith("github_409")) return { ok: true, data: { cancelled: false, reason: "already_finished" } };
+  return result;
+}
+
+/** Re-run only the failed jobs of one exact workflow run (same commit, same inputs). */
+export async function rerunFailedJobs(input: { owner: string; repo: string; workflowRunId: string; installationToken: string; beforeWrite: () => Promise<void> }): Promise<GithubWriteResult<{ rerun: true }>> {
+  if (typeof input.beforeWrite !== "function") return { ok: false, error: "github_write_authority_unavailable" };
+  if (!/^\d+$/.test(input.workflowRunId)) return { ok: false, error: "invalid_workflow_run_id" };
+  const result = await gh<unknown>(`/repos/${encodeURIComponent(input.owner)}/${encodeURIComponent(input.repo)}/actions/runs/${input.workflowRunId}/rerun-failed-jobs`, input.installationToken, { method: "POST", beforeWrite: input.beforeWrite });
+  return result.ok ? { ok: true, data: { rerun: true } } : result;
+}
+
 export interface WorkflowRunObservation {
   workflowRunId: string;
   status: string;

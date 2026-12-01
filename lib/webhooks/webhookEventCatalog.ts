@@ -13,6 +13,8 @@ export const WEBHOOK_EVENT_CATALOG: readonly WebhookEventEntry[] = [
   { kind: "deployment.rolled_back", group: "Releases", description: "Someone rolled an environment back to an earlier successful deployment." },
   { kind: "change.blocked", group: "Releases", description: "A config, flag, policy, database or access change was refused at a gate (freeze, window, ticket, approvals or staged rollout)." },
   { kind: "change.halted", group: "Releases", description: "A change's health check regressed after it was applied; later stages are blocked. Roll it back." },
+  { kind: "deployment.cancelled", group: "Releases", description: "Someone cancelled a running deployment." },
+  { kind: "deployment.retried", group: "Releases", description: "The failed jobs of a failed deployment were run again (same commit)." },
   { kind: "change.bypass_detected", group: "Releases", description: "A production change in a cloud or cluster audit log that no V19 deployment or change explains." },
   { kind: "release_gate.passed", group: "Releases", description: "A release gate check passed." },
   { kind: "release_gate.blocked", group: "Releases", description: "A release gate check blocked a release." },

@@ -1456,6 +1456,16 @@ export class DesktopClient {
     return this.post("/api/desktop/environments/rollback", { executionId: input.executionId }, { "Idempotency-Key": input.idempotencyKey });
   }
 
+  /** Stop a running deployment (GitHub cancels its queued and running jobs). */
+  cancelDeployment(executionId: string): Promise<ApiResult<{ id: string; action: "cancel"; status: string }>> {
+    return this.post(`/api/desktop/environments/deployments/${encodeURIComponent(executionId)}/cancel`, {});
+  }
+
+  /** Re-run the failed jobs of a failed deployment: same commit, within 24 hours, change window re-checked. */
+  retryDeployment(executionId: string): Promise<ApiResult<{ id: string; action: "retry"; status: string }>> {
+    return this.post(`/api/desktop/environments/deployments/${encodeURIComponent(executionId)}/retry`, {});
+  }
+
   listDeployApprovalsToDecide(): Promise<ApiResult<{ requests: Array<{ id: string; environmentId: string; repositoryFullName: string; commitSha: string; status: string; requiredApprovals: number; approvals: number; createdAt: string; expiresAt: string; kind?: string; reason?: string; requestedBy?: string }> }>> {
     return this.get("/api/desktop/deploy-approvals?for=me");
   }

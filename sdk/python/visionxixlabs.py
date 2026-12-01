@@ -167,6 +167,14 @@ class VisionXIXLabs:
         body: Dict[str, Any] = {"repository": repository, "environment": environment, **options}
         return self._post("/api/v1/deployments", body, {"Idempotency-Key": idempotency_key})
 
+    def cancel_deployment(self, deployment_id: str) -> Dict[str, Any]:
+        """POST /api/v1/deployments/{id}/cancel — stop a running deployment. Scope: deploy:request."""
+        return self._post(f"/api/v1/deployments/{quote(deployment_id, safe='')}/cancel", {})
+
+    def retry_deployment(self, deployment_id: str) -> Dict[str, Any]:
+        """POST /api/v1/deployments/{id}/retry — re-run a failed deployment's failed jobs (same commit, within 24h)."""
+        return self._post(f"/api/v1/deployments/{quote(deployment_id, safe='')}/retry", {})
+
     def get_deployment(self, deployment_id: str) -> Dict[str, Any]:
         """GET /api/v1/deployments/{id} — current status; terminal when status is "completed". Scope: deploy:request."""
         return self._get(f"/api/v1/deployments/{quote(deployment_id, safe='')}")

@@ -60,6 +60,8 @@ export type WebhookEventKind =
   | "change.halted"
   // A production change seen in a cloud or cluster audit log that V19 can't explain
   | "change.bypass_detected"
+  | "deployment.cancelled"
+  | "deployment.retried"
   // A test delivery an admin sends from the Webhooks page; sent once, never retried
   | "webhook.ping";
 
@@ -97,6 +99,8 @@ export const WEBHOOK_EVENT_KINDS: ReadonlyArray<WebhookEventKind> = [
   "change.blocked",
   "change.halted",
   "change.bypass_detected",
+  "deployment.cancelled",
+  "deployment.retried",
   "webhook.ping",
 ];
 const ALL_KINDS: ReadonlySet<string> = new Set<WebhookEventKind>(WEBHOOK_EVENT_KINDS);

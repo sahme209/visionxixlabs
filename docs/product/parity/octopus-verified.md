@@ -222,8 +222,8 @@ Architecture context: V19 has no execution agent or worker. Deploys dispatch the
 | O-212 | Releases: Environment timeline | HAS | app/api/desktop/environments/deployments/route.ts; desktop/src/components/ReleaseActivityTimeline.tsx |
 | O-213 | Releases: Prevent release progression | PARTIAL | failed Verify check blocks redeploy (lib/releaseops/deploymentCheckGate.ts); no explicit do-not-promote flag |
 | O-214 | Releases: Deleting releases | MISSING | no release deletion |
-| O-215 | Releases: Guided failures | MISSING | no pause-on-failure retry/skip/ignore |
-| O-216 | Releases: Manually fail a task | MISSING | no cancel/fail of running deployment (no workflow cancel call) |
+| O-215 | Releases: Guided failures | PARTIAL | Retry the failed jobs of a failed deployment within 24h (same commit, window re-checked); no skip/ignore of a single step — added 1 Dec 2026 |
+| O-216 | Releases: Manually fail a task | HAS | Cancel a running deployment: desktop Deployments view and POST /api/v1/deployments/{id}/cancel (lib/releaseops/deploymentRunControl.ts) — added 1 Dec 2026 |
 | O-217 | Releases: Bulk deployment creation | PARTIAL | fan-out plan app/api/desktop/environments/fan-out/route.ts; each env deployed separately |
 | O-218 | Lifecycles: Lifecycles | PARTIAL | lib/releaseops/promotionLifecycle.ts derived from branch policies; enforced in lib/releaseops/deploymentPolicyGuard.ts |
 | O-219 | Lifecycles: Phases | PARTIAL | ring:N tags as waves (lib/releaseops/ringGate.ts) |

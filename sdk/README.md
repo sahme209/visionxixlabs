@@ -89,6 +89,10 @@ is `deploy_approval_required` with an `approvalRequestId`: people approve it in 
 cockpit, and the pipeline retries with the **same** `Idempotency-Key`. Wait for the
 result with `GET /api/v1/deployments/{id}` (terminal when `status` is `completed`).
 
+Stop a running deployment with `POST /api/v1/deployments/{id}/cancel`, or re-run a
+failed one's failed jobs (same commit, within 24 hours, after re-checking the change
+window and freeze) with `POST /api/v1/deployments/{id}/retry`.
+
 SDKs: `createDeployment()` / `create_deployment()` / `CreateDeployment(ctx)` and
 `getDeployment()` / `get_deployment()` / `GetDeployment(ctx)`.
 
@@ -420,6 +424,8 @@ Every subcommand supports `--json` for piping into `jq`.
 | `POST /api/v1/change-tickets`     | `change:record`       | `recordChangeTicket()` / `record_change_ticket()` / `RecordChangeTicket(ctx)` |
 | `POST /api/v1/deployments`        | `deploy:request`      | `createDeployment()` / `create_deployment()` / `CreateDeployment(ctx)`; needs `Idempotency-Key` |
 | `GET /api/v1/deployments/{id}`    | `deploy:request`      | `getDeployment()` / `get_deployment()` / `GetDeployment(ctx)` |
+| `POST /api/v1/deployments/{id}/cancel` | `deploy:request` | `cancelDeployment()` / `cancel_deployment()` / `CancelDeployment(ctx)` |
+| `POST /api/v1/deployments/{id}/retry`  | `deploy:request` | `retryDeployment()` / `retry_deployment()` / `RetryDeployment(ctx)`; failed jobs only, same commit, within 24h, re-checks the change window |
 | `POST /api/v1/changes`            | `change:submit`       | `submitChange()` / `submit_change()` / `SubmitChange(ctx)`; `GET` lists recent changes |
 | `POST /api/v1/changes/{id}/outcome` | `change:submit`     | `recordChangeOutcome()` / `record_change_outcome()` / `RecordChangeOutcome(ctx)` |
 | `POST /api/v1/changes/observed`   | `change:observe`      | `reportObservedChanges()` / `report_observed_changes()` / `ReportObservedChanges(ctx)`; `GET ?unexplained=true` lists them |
@@ -518,7 +524,12 @@ agent_gateway.outcome_recorded     audit.integrity_failed
 workspace.access_requested         deployment.blocked          webhook.ping
 deployment.freeze_started          deployment.freeze_ended     deployment.rolled_back
 change.blocked                     change.halted               change.bypass_detected
+deployment.cancelled               deployment.retried
 ```
+
+`deployment.cancelled` and `deployment.retried` fire when someone cancels a
+running deployment or re-runs a failed one's failed jobs: `{ deploymentExecutionId,
+environmentId, repositoryFullName, commitSha }`.
 
 `change.blocked` fires when a change submitted to `/api/v1/changes` is refused at
 a gate: `{ changeId, environmentId, target, reason }`. `change.halted` fires when

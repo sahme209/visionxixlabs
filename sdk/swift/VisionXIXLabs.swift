@@ -122,6 +122,16 @@ public struct VisionXIXLabs {
         return try await post("/api/v1/deployments", body: body, extraHeaders: ["Idempotency-Key": idempotencyKey])
     }
 
+    /// POST /api/v1/deployments/{id}/cancel — stop a running deployment. Scope: `deploy:request`.
+    public func cancelDeployment(id: String) async throws -> DeploymentControlResponse {
+        return try await post("/api/v1/deployments/\(id)/cancel", body: [:])
+    }
+
+    /// POST /api/v1/deployments/{id}/retry — re-run a failed deployment's failed jobs (same commit, within 24 hours).
+    public func retryDeployment(id: String) async throws -> DeploymentControlResponse {
+        return try await post("/api/v1/deployments/\(id)/retry", body: [:])
+    }
+
     /// GET /api/v1/deployments/{id} — current status; terminal when `status` is "completed". Scope: `deploy:request`.
     public func getDeployment(id: String) async throws -> DeploymentStatusResponse {
         return try await get("/api/v1/deployments/\(id)")
@@ -457,6 +467,16 @@ public struct DeploymentStatus: Decodable {
     public let rollbackStatus: String?
     public let completedAt: String?
     public let createdAt: String
+}
+
+public struct DeploymentControlResponse: Decodable {
+    public struct Data: Decodable {
+        public let id: String
+        public let action: String
+        public let status: String
+    }
+    public let ok: Bool
+    public let data: Data
 }
 
 public struct DeploymentStatusResponse: Decodable {

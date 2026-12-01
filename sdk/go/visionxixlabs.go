@@ -470,6 +470,17 @@ func (c *Client) CreateDeployment(ctx context.Context, in CreateDeploymentInput,
 	return &out, nil
 }
 
+// CancelDeployment stops a running deployment. Required scope: deploy:request.
+func (c *Client) CancelDeployment(ctx context.Context, id string) error {
+	return c.do(ctx, "POST", "/api/v1/deployments/"+url.PathEscape(id)+"/cancel", map[string]any{}, nil)
+}
+
+// RetryDeployment re-runs a failed deployment's failed jobs (same commit, within 24 hours).
+// Required scope: deploy:request.
+func (c *Client) RetryDeployment(ctx context.Context, id string) error {
+	return c.do(ctx, "POST", "/api/v1/deployments/"+url.PathEscape(id)+"/retry", map[string]any{}, nil)
+}
+
 // GetDeployment reads a deployment's current status. Required scope: deploy:request.
 func (c *Client) GetDeployment(ctx context.Context, id string) (*DeploymentStatus, error) {
 	var out struct {
