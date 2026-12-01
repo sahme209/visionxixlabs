@@ -42,6 +42,11 @@ export async function GET(req: NextRequest): Promise<Response> {
   const installationId = url.searchParams.get("installation_id");
   const setupAction = url.searchParams.get("setup_action") ?? "install";
   const state = url.searchParams.get("state") ?? "";
+  // Installed straight from GitHub (not from V19's Connect button): GitHub sends no state, so the
+  // install can't be tied to a workspace. Say so plainly instead of calling it an invalid link.
+  if (!state && installationId && (setupAction === "install" || setupAction === "update")) {
+    return returnToCompanion("installed_outside_v19");
+  }
   const authorization = await consumeTenantIntegrationAuthorization(
     prisma as unknown as TenantConnectionRepo,
     { state, provider: "github" },

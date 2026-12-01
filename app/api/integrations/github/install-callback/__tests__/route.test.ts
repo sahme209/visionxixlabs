@@ -147,4 +147,12 @@ describe("GET /api/integrations/github/install-callback", () => {
     expect(redirectStatus(res)).toBe("error");
     expect(mocks.appendAuditEvent).not.toHaveBeenCalled();
   });
+
+  it("explains an install started on GitHub (no state) without consuming state or recording anything", async () => {
+    const { GET } = await import("../route");
+    const res = await GET(request({ installation_id: "187726397", setup_action: "install" }));
+    expect(redirectStatus(res)).toBe("installed_outside_v19");
+    expect(mocks.consumeTenantIntegrationAuthorization).not.toHaveBeenCalled();
+    expect(mocks.buildInstallationCaptureResponse).not.toHaveBeenCalled();
+  });
 });

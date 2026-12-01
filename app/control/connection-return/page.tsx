@@ -10,6 +10,7 @@ const GITHUB_NOTICES: Record<string, { tone: "emerald" | "amber" | "rose"; title
   approval_requested: { tone: "amber", title: "GitHub approval requested", detail: "Your organization administrator must approve the requested installation before V19 can record it." },
   missing_installation: { tone: "rose", title: "GitHub did not return an installation", detail: "No connection was recorded. You can restart the setup from Integrations when ready." },
   invalid_state: { tone: "rose", title: "GitHub setup link is no longer valid", detail: "No connection was recorded. Start a new setup from Integrations instead of reusing a previous link." },
+  installed_outside_v19: { tone: "amber", title: "GitHub App installed, not yet linked to a workspace", detail: "The install was started on GitHub, so V19 can't tell which workspace it belongs to. In V19, open Settings → Integrations → GitHub and choose Connect; GitHub shows the existing installation and links it." },
   error: { tone: "rose", title: "GitHub setup could not be recorded", detail: "No connection was recorded. Try again from Integrations or contact the V19 team." },
 };
 

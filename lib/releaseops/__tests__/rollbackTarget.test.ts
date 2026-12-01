@@ -14,6 +14,10 @@ describe("rollback target", () => {
     const r = findRollbackTarget([d("a", "a", true, 20), d("b", "b", false, 22)], "prod", "acme/web");
     expect(r).toMatchObject({ kind: "target", from: { id: "b" }, to: { id: "a" } });
   });
+  it("after a failed attempt, returns to the version still running, not an older run of the failed commit", () => {
+    const r = findRollbackTarget([d("a", "b", true, 20), d("b", "a", true, 21), d("c", "b", false, 22)], "prod", "acme/web");
+    expect(r).toMatchObject({ kind: "target", from: { id: "c" }, to: { id: "b" } });
+  });
   it("warns that a branch may have moved and checks the resolved commit", () => {
     const r = findRollbackTarget([d("a", "a", true, 20, "branch", "release"), d("b", "b", true, 22)], "prod", "acme/web");
     expect(r).toMatchObject({ kind: "target", pinned: false });

@@ -18,8 +18,11 @@ export function findRollbackTarget(deployments: readonly RecordedDeployment[], e
   const mine = deployments.filter((d) => d.environmentId === environmentId && d.repositoryFullName === repositoryFullName).sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt));
   if (!mine.length) return { kind: "none", reason: "no_deployments" };
   const latest = mine[0];
-  const current = succeeded(latest) ? latest.sourceCommitSha : mine.find(succeeded)?.sourceCommitSha ?? null;
-  const to = mine.find((d) => succeeded(d) && d.sourceCommitSha !== current && d !== latest) ?? (succeeded(latest) ? undefined : mine.find(succeeded));
+  // After a failed attempt the last success is still what runs, so return to it, preferring one that
+  // isn't the commit that just failed. After a success, go to the previous good, different commit.
+  const to = succeeded(latest)
+    ? mine.find((d) => succeeded(d) && d.sourceCommitSha !== latest.sourceCommitSha && d !== latest)
+    : mine.find((d) => succeeded(d) && d.sourceCommitSha !== latest.sourceCommitSha) ?? mine.find(succeeded);
   if (!to) return { kind: "none", reason: "no_earlier_success" };
   const pinned = to.sourceKind === "tag";
   const short = to.sourceCommitSha!.slice(0, 7);

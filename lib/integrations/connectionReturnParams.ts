@@ -1,6 +1,6 @@
 /** Display-only callback values. Never forward OAuth codes, state or arbitrary URLs. */
 const statuses: Record<string, readonly string[]> = {
-  github: ["installation_recorded", "approval_requested", "missing_installation", "invalid_state", "error"],
+  github: ["installation_recorded", "approval_requested", "missing_installation", "invalid_state", "installed_outside_v19", "error"],
   slack: ["consent_recorded", "declined", "invalid_state", "unavailable", "exchange_failed", "scope_insufficient", "record_failed", "authorization_required", "exchange_outcome_unknown", "record_outcome_unknown", "connection_changed"],
   teams: ["consent_recorded", "declined", "invalid_state", "unavailable", "exchange_failed", "scope_insufficient", "record_failed", "authorization_required", "exchange_outcome_unknown", "record_outcome_unknown", "connection_changed"],
   linear: ["consent_recorded", "declined", "invalid_state", "unavailable", "exchange_failed", "scope_insufficient", "record_failed", "authorization_required", "exchange_outcome_unknown", "record_outcome_unknown", "connection_changed"],
