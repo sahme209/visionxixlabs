@@ -48,7 +48,7 @@ it("distinguishes each installer's reported signing and notarization", async () 
     "windows-x64": null, "linux-x64": null,
   } } }) }));
   render(createElement(DownloadPage));
-  expect(await screen.findByText("macOS for Apple Silicon · Manifest reports signed and notarized")).toBeDefined();
+  expect(await screen.findByText("macOS for Apple Silicon · Signed and notarized by Apple")).toBeDefined();
   const intel = screen.getByText("macOS for Intel · Signing not confirmed");
   expect(intel.parentElement?.textContent).toContain("Intel signing is not confirmed");
   expect(intel.parentElement?.textContent).not.toContain("Apple Silicon installation record");
@@ -64,8 +64,8 @@ it("does not turn a failed manifest request into verified installer availability
 });
 
 it.each([
-  [true, false, "Manifest reports signed; notarization not confirmed"],
-  [true, "true", "Manifest reports signed; notarization not confirmed"],
+  [true, false, "Signed; notarization not confirmed"],
+  [true, "true", "Signed; notarization not confirmed"],
   ["true", true, "Signing not confirmed"],
 ])("requires explicit signing/notarization evidence (%s, %s)", async (signed, notarized, status) => {
   vi.stubGlobal("fetch", async () => ({ ok: true, json: async () => ({ ok: true, data: { runtimeReady: false, hasAnyAsset: true, assets: {

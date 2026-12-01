@@ -24,11 +24,16 @@ tokio = { version = "1", features = ["full"] }
 reqwest = { version = "0.13", features = ["json"] }
 percent-encoding = "=2.3.2"
 chrono = { version = "0.4", features = ["serde"] }
+# Reads MDM configuration profiles (macOS managed preferences). Pure Rust; built on every platform so the
+# conversion is unit-tested in CI on Linux too.
+plist = "1"
 # keyring 3 has no default native backend: a bare dependency uses its mock store.
 [target.'cfg(target_os = "macos")'.dependencies]
 keyring = { version = "3", default-features = false, features = ["apple-native"] }
 
 [target.'cfg(target_os = "windows")'.dependencies]
+# Reads Group Policy / Intune ADMX settings from HKLM\SOFTWARE\Policies\VisionXIXLabs\V19.
+windows-registry = "0.6"
 keyring = { version = "3", default-features = false, features = ["windows-native"] }
 
 [target.'cfg(target_os = "linux")'.dependencies]

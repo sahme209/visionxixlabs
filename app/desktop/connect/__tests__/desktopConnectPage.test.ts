@@ -47,4 +47,9 @@ describe("/desktop/connect — signed-in, no-entitlement state", () => {
     expect(page.indexOf("</PairDesktopClient>")).toBeGreaterThan(bannerIndex);
     expect(page).toContain("accountEmail={context.email}");
   });
+  it("sends an unauthenticated visitor to company sign-in only when the desktop asked for it", () => {
+    expect(page).toContain('params.signin === "company"');
+    expect(page).toContain("/auth/sso?callbackUrl=");
+    expect(page).toMatch(/intent === "sign_up"\s*\?\s*`\/auth\/signup/);
+  });
 });

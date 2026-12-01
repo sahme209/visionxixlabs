@@ -336,10 +336,14 @@ jobs:
           signed=false
           notarized=false
           if [[ "${{ matrix.label }}" == macos-* ]]; then
-            signed=false
-            # Candidate packaging must pass the mounted-image verifier above.
-            # Public attestation stays withheld until candidate acceptance is complete.
-            notarized=false
+            # The downloadable disk image itself was notarized, stapled and verified above (app and
+            # mounted-image checks). Re-check the exact bytes being attested before saying so.
+            dmg_path=$(find "desktop/src-tauri/target/${{ matrix.target }}/release/bundle/dmg" -maxdepth 1 -name '*.dmg' -print -quit)
+            test -n "$dmg_path"
+            codesign --verify --verbose=2 "$dmg_path"
+            xcrun stapler validate "$dmg_path"
+            signed=true
+            notarized=true
           fi
           {
             echo "platform=${{ matrix.label }}"
@@ -437,6 +441,12 @@ jobs:
     needs: [validate-release, build, sbom]
     timeout-minutes: 5
     runs-on: ubuntu-latest
+    # Only for the signed build-provenance attestation of the verified bytes (Sigstore, public repository).
+    permissions:
+      actions: read
+      contents: read
+      id-token: write
+      attestations: write
     outputs:
       artifact_id: ${{ steps.review.outputs.artifact-id }}
     steps:
@@ -518,8 +528,10 @@ jobs:
               const entries = fs.readFileSync(attestations[0], 'utf8').trim().split(/\r?\n/);
               const lines = new Set(entries);
               if (entries.length !== 3 || lines.size !== 3) throw Error('Conflicting or duplicate signing attestation');
-              const expected = false;
-              if (!lines.has(`platform=${manifest.platform}`) || !lines.has(`artifact_signed=${expected}`) || !lines.has('artifact_notarized=false')) throw Error('Signing attestation mismatch');
+              // macOS disk images are Developer ID signed and notarized in the build job; Windows and Linux
+              // installers carry no platform signature here (Linux gets a GPG signature at publication).
+              const expected = manifest.platform.startsWith('macos-');
+              if (!lines.has(`platform=${manifest.platform}`) || !lines.has(`artifact_signed=${expected}`) || !lines.has(`artifact_notarized=${expected}`)) throw Error('Signing attestation mismatch');
             }
             if (manifest.platform === 'windows-x64') {
               const pin = manifest.windowsInstalledQa;
@@ -553,6 +565,13 @@ jobs:
           NODE
           sbom="flat/Axiom-Agent-${RELEASE_TAG}-sbom.cdx.json"
           jq -e '.bomFormat == "CycloneDX" and (.components | type == "array")' "$sbom" >/dev/null
+
+      - name: Attest build provenance for every verified file
+        # Anyone can check a downloaded installer with:
+        #   gh attestation verify <file> --repo sahme209/visionxixlabs
+        uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: 'flat/*'
 
       - name: Upload verified candidate for review
         id: review
@@ -646,6 +665,9 @@ jobs:
           verifier="$RUNNER_TEMP/axiom-public-signature-verifier"
           mkdir -m 700 "$verifier"
           gpg --homedir "$verifier" --batch --import "$published_key" >/dev/null 2>&1 || { echo 'Public verification key import failed.' >&2; exit 1; }
+          # One plain checksum list for IT teams (sha256sum -c / shasum -a 256 -c), signed with the same key.
+          ( cd flat && sha256sum -- * ) > "$RUNNER_TEMP/SHA256SUMS"
+          mv "$RUNNER_TEMP/SHA256SUMS" flat/SHA256SUMS
           for f in flat/*; do
             [ -e "$f" ] || continue
             gpg --batch --yes --local-user "$EXPECTED_GPG_FINGERPRINT" --output "${f}.asc" --armor --detach-sign "$f" >/dev/null 2>&1 || { echo 'Candidate detached signing failed.' >&2; exit 1; }
@@ -673,17 +695,19 @@ jobs:
           cat > release-notes.md <<NOTES
           # V19 $RELEASE_TAG
 
-          macOS candidate builds require signature, Gatekeeper and notarization checks on the build app and the app inside the disk image. Public artifact signing attestations remain withheld pending candidate acceptance; clean-host installation and credential persistence require separate acceptance. Windows installers remain unsigned by Authenticode; Linux packages have detached GPG signatures. GPG signatures and a source-bound candidate hash manifest accompany every installer and SBOM. Automatic in-app updates are not configured; use reviewed manual installation.
+          macOS disk images are signed with the Vision XIX Labs Developer ID and notarized by Apple, with the notarization ticket stapled; the release job verifies the signature, Gatekeeper acceptance and ticket on the exact files published here. On Windows, the Microsoft Store edition (V19 Studio, ID 9NT5CQGD24GL) is signed by Microsoft; the direct MSI and EXE installers here are not Authenticode-signed. Every installer and the SBOM have a detached GPG signature from the Vision XIX Labs release key and a SHA-256 entry in the source-bound candidate manifest. Automatic in-app updates are not configured; use reviewed manual installation.
 
           The public artifact-repository tag is not the private source commit. Source provenance:
           source-commit: $SOURCE_SHA
           candidate-run: $CANDIDATE_RUN_ID
-          macos-artifact-signed: false
-          macos-artifact-notarized: false
+          macos-artifact-signed: true
+          macos-artifact-notarized: true
           macos-build-app-signed: true
           macos-build-app-notarized: true
           windows-artifact-signed: false
-          linux-artifact-signed: false
+          windows-store-signed: true
+          linux-artifact-signed: true
+          linux-signature: gpg-detached
           NOTES
           # Atomically claim a previously absent public artifact tag. This
           # tag belongs to the artifact repo, not the private source history.
@@ -819,6 +843,9 @@ jobs:
           verifier="$RUNNER_TEMP/axiom-public-signature-verifier"
           mkdir -m 700 "$verifier"
           gpg --homedir "$verifier" --batch --import "$published_key" >/dev/null 2>&1 || { echo 'Public verification key import failed.' >&2; exit 1; }
+          # One plain checksum list for IT teams (sha256sum -c / shasum -a 256 -c), signed with the same key.
+          ( cd flat && sha256sum -- * ) > "$RUNNER_TEMP/SHA256SUMS"
+          mv "$RUNNER_TEMP/SHA256SUMS" flat/SHA256SUMS
           for f in flat/*; do
             [ -e "$f" ] || continue
             gpg --batch --yes --local-user "$EXPECTED_GPG_FINGERPRINT" --output "${f}.asc" --armor --detach-sign "$f" >/dev/null 2>&1 || { echo 'Candidate detached signing failed.' >&2; exit 1; }
@@ -846,17 +873,19 @@ jobs:
           cat > release-notes.md <<NOTES
           # V19 $RELEASE_TAG
 
-          macOS candidate builds require signature, Gatekeeper and notarization checks on the build app and the app inside the disk image. Public artifact signing attestations remain withheld pending candidate acceptance; clean-host installation and credential persistence require separate acceptance. Windows installers remain unsigned by Authenticode; Linux packages have detached GPG signatures. GPG signatures and a source-bound candidate hash manifest accompany every installer and SBOM. Automatic in-app updates are not configured; use reviewed manual installation.
+          macOS disk images are signed with the Vision XIX Labs Developer ID and notarized by Apple, with the notarization ticket stapled; the release job verifies the signature, Gatekeeper acceptance and ticket on the exact files published here. On Windows, the Microsoft Store edition (V19 Studio, ID 9NT5CQGD24GL) is signed by Microsoft; the direct MSI and EXE installers here are not Authenticode-signed. Every installer and the SBOM have a detached GPG signature from the Vision XIX Labs release key and a SHA-256 entry in the source-bound candidate manifest. Automatic in-app updates are not configured; use reviewed manual installation.
 
           The public artifact-repository tag is not the private source commit. Source provenance:
           source-commit: $SOURCE_SHA
           candidate-run: $CANDIDATE_RUN_ID
-          macos-artifact-signed: false
-          macos-artifact-notarized: false
+          macos-artifact-signed: true
+          macos-artifact-notarized: true
           macos-build-app-signed: true
           macos-build-app-notarized: true
           windows-artifact-signed: false
-          linux-artifact-signed: false
+          windows-store-signed: true
+          linux-artifact-signed: true
+          linux-signature: gpg-detached
           NOTES
           # Atomically claim a previously absent public artifact tag. This
           # tag belongs to the artifact repo, not the private source history.

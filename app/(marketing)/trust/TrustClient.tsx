@@ -5,6 +5,9 @@ import Link from "next/link";
 import { PageHero } from "@/components/marketing/PageHero";
 import { TrustScreens } from "@/components/marketing/ProductBento";
 import { DataBoundaryDiagram } from "@/components/docs/DataBoundaryDiagram";
+import { SECURITY_QUESTIONNAIRE, QUESTIONNAIRE_LAST_REVIEWED } from "@/lib/trust/securityQuestionnaire";
+import { SOC2_SELF_ASSESSMENT, SOC2_SELF_ASSESSMENT_LAST_REVIEWED, soc2StatusLabel } from "@/lib/trust/soc2SelfAssessment";
+import { VENDOR_PROFILE, VENDOR_PROFILE_LAST_REVIEWED, vendorStatusText } from "@/lib/trust/vendorProfile";
 
 const CONTRACTS: ReadonlyArray<{ title: string; body: string; symbol: string }> = [
   {
@@ -40,10 +43,10 @@ const CONTRACTS: ReadonlyArray<{ title: string; body: string; symbol: string }> 
 ];
 
 const ENTERPRISE: ReadonlyArray<{ title: string; body: string; href: string }> = [
-  { title: "Company single sign-on", body: "OIDC and SAML per workspace, set up in the desktop app. Each email domain must be proven with a DNS record and a test sign-in must pass before activation. Other sign-in methods stay available, so SSO is not yet enforced as the only way in. Test it with your IdP before relying on it.", href: "/docs/members#sso" },
-  { title: "SCIM provisioning", body: "Users from Entra ID, Okta and other SCIM 2.0 directories (groups are not synced). Deprovisioning signs the person out of every desktop session and suspends access at once; provisioning never grants a role, so people still join through an invite.", href: "/docs/members#scim" },
+  { title: "Company single sign-on", body: "OIDC and SAML per workspace, set up in the desktop app. Each email domain must be proven with a DNS record and a test sign-in must pass before activation. An owner can then require company sign-in for those domains; owners keep their usual sign-in so a broken IdP can't lock the workspace out.", href: "/docs/sso-setup" },
+  { title: "SCIM provisioning", body: "Users and groups from Entra ID, Okta and other SCIM 2.0 directories. Deprovisioning signs the person out of every desktop session and suspends access at once. Provisioning never grants a role by itself: people join through an invite, and a group gives a role only after an owner maps it.", href: "/docs/members#scim" },
   { title: "Audit log for your SIEM", body: "A read-only API for Splunk, Microsoft Sentinel, Datadog and others, with exactly-once paging and NDJSON. Detail payloads are never exported.", href: "/docs/audit-logs#siem" },
-  { title: "Managed desktop rollout", body: "Silent MSI and MSIX installs and a macOS package path for Intune, SCCM and Jamf. An IT policy file can lock the app to your workspaces or to a self-hosted V19 server (preview). Signing status is shown for each release on the download page; Windows builds are not yet code-signed.", href: "/docs/desktop-install#enterprise" },
+  { title: "Managed desktop rollout", body: "Microsoft Store and winget, silent MSI for Intune and Configuration Manager, and the macOS disk image for Intune, Jamf and Kandji. Group Policy templates or a configuration profile can lock the app to your workspaces or your own V19 server and send people to company sign-in.", href: "/docs/enterprise-deployment" },
   { title: "Session length and company sign-in", body: "An owner can require company sign-in for verified domains and choose how long a browser sign-in lasts (8 hours to 30 days) before people must sign in again.", href: "/docs/members#sso" },
   { title: "Scoped, expiring API keys", body: "Each key carries only the scopes it needs, expires within 90 days, and is recorded with every action it takes.", href: "/docs/api-keys" },
   { title: "Two-person policy changes", body: "Policy-as-code changes proposed from Terraform or CI apply only after a different admin approves them; the proposer cannot approve their own change.", href: "/docs/governance-approvals" },
@@ -120,7 +123,7 @@ export function TrustClient() {
         <h2 id="subprocessors" className="text-2xl md:text-3xl font-bold tracking-[-0.02em]">Subprocessors</h2>
         <p className="mt-2 text-zinc-400 text-[14px]">Services that process customer data for the hosted V19 service. A self-hosted V19 server uses only the services you connect.</p>
         <div className="mt-6 overflow-x-auto rounded-2xl border border-white/8">
-          <table className="w-full text-left text-[13px]">
+          <table className="w-full text-left text-[13px]" aria-label="Subprocessors">
             <thead className="text-zinc-400"><tr><th scope="col" className="px-4 py-3 font-medium">Service</th><th scope="col" className="px-4 py-3 font-medium">Purpose</th><th scope="col" className="px-4 py-3 font-medium">Data</th></tr></thead>
             <tbody>{SUBPROCESSORS.map((p) => <tr key={p.name} className="border-t border-white/6"><td className="px-4 py-3 text-zinc-100">{p.name}</td><td className="px-4 py-3 text-zinc-300">{p.purpose}</td><td className="px-4 py-3 text-zinc-400">{p.data}</td></tr>)}</tbody>
           </table>
@@ -136,6 +139,51 @@ export function TrustClient() {
         </dl>
       </section>
 
+      <section className="relative z-10 mx-auto max-w-6xl px-6 md:px-10 py-12" aria-labelledby="security-review">
+        <h2 id="security-review" className="text-2xl md:text-3xl font-bold tracking-[-0.02em]">Security review pack</h2>
+        <p className="mt-2 max-w-3xl text-zinc-400 text-[14px]">Answers to the questions a vendor review asks, drawn from SIG Lite and CAIQ. Download them as a spreadsheet to paste into your own questionnaire. &ldquo;No&rdquo; and &ldquo;Partial&rdquo; are real answers, not gaps we hide. Last reviewed {QUESTIONNAIRE_LAST_REVIEWED}.</p>
+        <div className="mt-4 flex flex-wrap gap-3 text-[13px]">
+          <a href="/trust/security-questionnaire.csv" download className="inline-flex items-center rounded-full bg-white px-4 py-2 font-medium text-zinc-950 hover:bg-zinc-200 transition">Download questionnaire (CSV)</a>
+          <Link href="/docs/enterprise-deployment" className="inline-flex items-center rounded-full border border-white/10 px-4 py-2 text-zinc-200 hover:bg-white/6 transition">IT deployment guide</Link>
+          <a href="#data-flow" className="inline-flex items-center rounded-full border border-white/10 px-4 py-2 text-zinc-200 hover:bg-white/6 transition">Data flow</a>
+          <a href="#subprocessors" className="inline-flex items-center rounded-full border border-white/10 px-4 py-2 text-zinc-200 hover:bg-white/6 transition">Subprocessors</a>
+        </div>
+        <div className="mt-6 overflow-x-auto rounded-2xl border border-white/8">
+          <table className="w-full text-left text-[13px]" aria-label="Security questionnaire answers">
+            <thead className="text-zinc-400"><tr><th scope="col" className="px-4 py-3 font-medium">Question</th><th scope="col" className="px-4 py-3 font-medium">Answer</th><th scope="col" className="px-4 py-3 font-medium">Detail</th></tr></thead>
+            <tbody>{SECURITY_QUESTIONNAIRE.map((q) => <tr key={q.id} className="border-t border-white/6 align-top"><td className="px-4 py-3 text-zinc-100"><span className="block text-[11px] font-mono text-zinc-500">{q.id} · {q.domain}</span>{q.question}</td><td className="px-4 py-3 font-semibold text-zinc-100">{q.answer}</td><td className="px-4 py-3 text-zinc-400"><Link href={q.reference} className="hover:text-zinc-200">{q.detail}</Link></td></tr>)}</tbody>
+          </table>
+        </div>
+      </section>
+
+      <section className="relative z-10 mx-auto max-w-6xl px-6 md:px-10 py-12" aria-labelledby="soc2-self-assessment">
+        <h2 id="soc2-self-assessment" className="text-2xl md:text-3xl font-bold tracking-[-0.02em]">SOC 2 self-assessment</h2>
+        <p className="mt-2 max-w-3xl text-zinc-400 text-[14px]">How V19&apos;s controls line up with the SOC 2 Trust Services Criteria for security, availability and confidentiality. <strong className="text-zinc-200">This is our own assessment, not a SOC 2 report:</strong> no CPA firm has audited these controls, and the gaps are listed as they are. Last reviewed {SOC2_SELF_ASSESSMENT_LAST_REVIEWED}.</p>
+        <div className="mt-4 flex flex-wrap gap-3 text-[13px]">
+          <a href="/trust/soc2-self-assessment.csv" download className="inline-flex items-center rounded-full border border-white/10 px-4 py-2 text-zinc-200 hover:bg-white/6 transition">Download self-assessment (CSV)</a>
+        </div>
+        <div className="mt-6 overflow-x-auto rounded-2xl border border-white/8">
+          <table className="w-full text-left text-[13px]" aria-label="SOC 2 self-assessment">
+            <thead className="text-zinc-400"><tr><th scope="col" className="px-4 py-3 font-medium">Criterion</th><th scope="col" className="px-4 py-3 font-medium">Status</th><th scope="col" className="px-4 py-3 font-medium">In V19</th><th scope="col" className="px-4 py-3 font-medium">Known gaps</th></tr></thead>
+            <tbody>{SOC2_SELF_ASSESSMENT.map((c) => <tr key={c.id} className="border-t border-white/6 align-top"><td className="px-4 py-3 text-zinc-100"><span className="block text-[11px] font-mono text-zinc-500">{c.id}</span>{c.title}</td><td className={`px-4 py-3 font-semibold ${c.status === "in_place" ? "text-emerald-300" : c.status === "partial" ? "text-zinc-200" : "text-amber-300"}`}>{soc2StatusLabel(c.status)}</td><td className="px-4 py-3 text-zinc-400"><Link href={c.evidence} className="hover:text-zinc-200">{c.controls}</Link></td><td className="px-4 py-3 text-zinc-400">{c.gaps}</td></tr>)}</tbody>
+          </table>
+        </div>
+      </section>
+
+      <section className="relative z-10 mx-auto max-w-6xl px-6 md:px-10 py-12" aria-labelledby="vendor-onboarding">
+        <h2 id="vendor-onboarding" className="text-2xl md:text-3xl font-bold tracking-[-0.02em]">Vendor onboarding</h2>
+        <p className="mt-2 max-w-3xl text-zinc-400 text-[14px]">What your procurement and accounts payable teams need to add Vision XIX Labs as a supplier. Anything we can&apos;t hand over yet is marked plainly. Last reviewed {VENDOR_PROFILE_LAST_REVIEWED}.</p>
+        <dl className="mt-6 overflow-hidden rounded-2xl border border-white/8">
+          {VENDOR_PROFILE.map((v) => (
+            <div key={v.label} className="grid grid-cols-1 gap-1 border-t border-white/6 px-4 py-3 first:border-t-0 md:grid-cols-[14rem_9rem_1fr] md:gap-4">
+              <dt className="text-[13px] font-medium text-zinc-100">{v.label}</dt>
+              <dd className={`text-[11px] font-mono uppercase tracking-wider ${v.status === "provided" ? "text-emerald-300" : v.status === "on_request" ? "text-zinc-200" : "text-amber-300"}`}>{vendorStatusText(v.status)}</dd>
+              <dd className="text-[12.5px] leading-relaxed text-zinc-400">{v.href ? <Link href={v.href} className="hover:text-zinc-200">{v.detail}</Link> : v.detail}</dd>
+            </div>
+          ))}
+        </dl>
+      </section>
+
       <section className="relative z-10 mx-auto max-w-6xl px-6 md:px-10 py-12" aria-labelledby="report-vulnerability">
         <h2 id="report-vulnerability" className="text-2xl md:text-3xl font-bold tracking-[-0.02em]">Report a vulnerability</h2>
         <p className="mt-2 max-w-3xl text-zinc-400 text-[14px]">Tell us through the <Link href="/contact?intent=security" className="underline underline-offset-2">contact page</Link> (the Security topic). Please include steps to reproduce and do not access other customers&apos; data. Our <a href="/.well-known/security.txt" className="underline underline-offset-2">security.txt</a> has the same details for automated tools.</p>
@@ -146,6 +194,7 @@ export function TrustClient() {
           initial={{ opacity: 0, y: 12 }}
           whileInView={{ opacity: 1, y: 0 }}
           viewport={{ once: true, amount: 0.3 }}
+          id="assurance"
           className="public-trust-reveal text-2xl md:text-3xl font-bold tracking-[-0.02em]"
         >
           Control and assurance status

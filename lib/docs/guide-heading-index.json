@@ -1,7 +1,7 @@
 {
   "format": "axiom.public-guide-headings/1",
   "scope": "Literal summaries and headings only; no body, private knowledge or answers",
-  "navigationSha256": "13dce5f19d81b2955fe8b23b8cdc0e448fe84c198492c6b08440ae279ee953b4",
+  "navigationSha256": "4e90e6ba055e725adca916be60a5d7d22482ec8203c906ce482ab5cfa4f1d7c6",
   "guides": [
     {
       "href": "/docs",
@@ -233,7 +233,7 @@
     {
       "href": "/docs/desktop-install",
       "source": "app/docs/desktop-install/page.tsx",
-      "sourceSha256": "0ef5b023ab1a8ed9b427e20e137ac29586dc2687000ffc34feda7c2958ab2e8e",
+      "sourceSha256": "002d22eb2ace9d5ba296ab14fcdc877aaa6babcbdb804bb0ed53c595b3f41308",
       "fields": [
         "Install the desktop app.",
         "The website explains and distributes V19 Agent. Deployment intake, approvals, guided operations, validation, and evidence workflows live in the installed application.",
@@ -247,6 +247,24 @@
         "Desktop installer updates, website deployments and release notes",
         "Deploy V19 across your organization",
         "Trust questions"
+      ]
+    },
+    {
+      "href": "/docs/enterprise-deployment",
+      "source": "app/docs/enterprise-deployment/page.tsx",
+      "sourceSha256": "a97716a60aba1e3d993c21ad1604eddfd2114d0de1670be8e0af1ec2cfb074ef",
+      "fields": [
+        "Deploy V19 across your organization.",
+        "For IT and security teams: which V19 package to approve, how to push it silently with Intune, Configuration Manager, Jamf, Kandji or your Linux tooling, how to lock it to your company, and how to check every file before it enters your catalog.",
+        "Short version",
+        "Which package to approve",
+        "Windows: Intune, Configuration Manager, winget",
+        "macOS: Intune, Jamf, Kandji",
+        "Linux",
+        "Check every file before it enters your catalog",
+        "Organization settings",
+        "Network, proxies and certificates",
+        "Security review and vendor onboarding"
       ]
     },
     {
@@ -484,7 +502,7 @@
     {
       "href": "/docs/members",
       "source": "app/docs/members/page.tsx",
-      "sourceSha256": "00369e6573505c4493ef4c4bc4805c679941f2a4c734266a05773dce29df9004",
+      "sourceSha256": "ae818dbb7429f07ff146386b4de2217ec65b68c4ed47cfc675bff80316b95b05",
       "fields": [
         "Invite people and manage roles.",
         "Owners and admins manage members on Control → Members. Every change is recorded in the audit log.",
@@ -499,9 +517,28 @@
       ]
     },
     {
+      "href": "/docs/sso-setup",
+      "source": "app/docs/sso-setup/page.tsx",
+      "sourceSha256": "89d1615736e06782ef1fd08e6bd8569157e8a0ccc5f61662a4ad71757e93cb26",
+      "fields": [
+        "Set up company sign-in.",
+        "Connect V19 to Okta, Microsoft Entra ID, Google Workspace or any other OIDC or SAML identity provider, decide which groups get which role, and keep your provider's MFA and offboarding in force.",
+        "Before you start",
+        "Values V19 gives your identity provider",
+        "Decide which groups get which role",
+        "Okta",
+        "Microsoft Entra ID",
+        "Google Workspace",
+        "Other identity providers",
+        "Verify, test and turn it on",
+        "SCIM provisioning",
+        "If sign-in is refused"
+      ]
+    },
+    {
       "href": "/docs/governance-approvals",
       "source": "app/docs/governance-approvals/page.tsx",
-      "sourceSha256": "354970cf76eaf8050335ad98303b56c00031bc3d0e6b68d164e7c2323f8fcdad",
+      "sourceSha256": "07f7dc71318cfbda2bf229a0c6ec66b64b4f5f9775a9e0d81bdeef5893c0837a",
       "fields": [
         "Decide pending Agent actions.",
         "Control → Governance lists Agent actions waiting for a decision, your workspace's roles and each environment's approval policy.",
