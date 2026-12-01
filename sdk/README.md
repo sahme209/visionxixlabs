@@ -172,6 +172,29 @@ your workload identity pool's audience on Google Cloud. SDKs:
 on the server (its signing key is stored encrypted); without it the route answers
 `credential_issuer_not_configured`.
 
+## GitHub-native deployment controls (environment tags)
+
+Two opt-in environment tags connect V19 deployments to the repository's own GitHub
+features. Both use the V19 GitHub App installation that already dispatches the run.
+
+- `github-deployments:mirror`: when a V19 deployment of that environment finishes,
+  V19 records it in the repository's GitHub Deployments tab against the exact commit
+  that was built, with the final state (`success`, `failure`, or `error` when the run
+  built a different commit) and a link to the workflow run. GitHub then sends its
+  `deployment` and `deployment_status` events, so workflows that listen for them run.
+  The mirror is best-effort and audited as `release.github_deployment_mirrored`; the
+  V19 record stays the source of truth.
+- `secret-scan-gate:on`: V19 refuses to deploy while the repository has open GitHub
+  secret-scanning alerts (`open_secret_alerts`, with the alert numbers). Revoke the
+  leaked credential and close the alert first. The gate fails closed: secret scanning
+  turned off answers `secret_scanning_disabled`, and a missing app permission answers
+  `secret_scanning_permission_missing`. Refusals are audited as `release.gate_refused`
+  and send the `deployment.blocked` webhook.
+
+The secret-scan gate needs the V19 GitHub App to have read access to secret scanning
+alerts. Apps installed before 1 December 2026 must approve that permission update once
+on GitHub (Settings → Integrations → GitHub Apps → V19 → Review request).
+
 ## Downtime avoided: `/api/v1/insights/downtime-avoided`
 
 `GET /api/v1/insights/downtime-avoided?from=2026-09-01&to=2026-11-30&costPerHour=300000`

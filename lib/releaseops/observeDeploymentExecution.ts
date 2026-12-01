@@ -6,6 +6,7 @@ import type { DeploymentExecutionRepo } from "@/lib/releaseops/deploymentExecuti
 import { appendAuditEvent, type AuditEventRepo } from "@/lib/releaseops/auditEventResponder";
 import { boundCommitTime } from "@/lib/releaseops/commitLeadTime";
 import { announceDeploymentOutcome } from "@/lib/releaseops/deploymentOutcomeEvents";
+import { mirrorDeploymentToGithub } from "@/lib/releaseops/githubDeploymentMirror";
 
 type Execution = NonNullable<Awaited<ReturnType<DeploymentExecutionRepo["deploymentExecution"]["findFirst"]>>>;
 export type ObserveResult = { ok: true; execution: Execution } | { ok: false; error: string; status: number };
@@ -102,6 +103,7 @@ export async function observeDeploymentExecution(input: { organizationId: string
     // Exactly once per finished deployment: this observation won the snapshot update above.
     if (observed.data.status === "completed" && execution.status !== "completed") {
       await announceDeploymentOutcome({ ...execution, workflowUrl: observed.data.htmlUrl }, observed.data.conclusion).catch(() => undefined);
+      await mirrorDeploymentToGithub({ execution: { ...execution, workflowUrl: observed.data.htmlUrl }, conclusion: observed.data.conclusion, owner: repository.owner, repo: repository.repo, installationToken: token.token }).catch(() => undefined);
     }
   }
   const refreshed: typeof execution = {

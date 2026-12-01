@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 
 const mocks = vi.hoisted(() => ({
+  secretAlerts: vi.fn(async (): Promise<unknown> => ({ ok: true, data: { open: 0, alertNumbers: [] } })),
   resolveRequestDesktopSession: vi.fn(),
   findEnvironment: vi.fn(),
   installation: vi.fn(),
@@ -75,6 +76,7 @@ vi.mock("@/lib/connectors/github/resolveTenantScopedToken", async () => {
 vi.mock("@/lib/connectors/github/githubWriteClient", () => ({
   dispatchWorkflow: mocks.dispatchWorkflow,
   resolveGitReference: mocks.resolveGitReference,
+  getOpenSecretScanningAlerts: mocks.secretAlerts,
 }));
 vi.mock("@/lib/releaseops/auditEventResponder", async () => {
   const actual = await vi.importActual<typeof import("@/lib/releaseops/auditEventResponder")>(
@@ -368,6 +370,20 @@ describe("POST /api/desktop/environments/deploy", () => {
     expect(await res.json()).toMatchObject({ error: "deploy_approval_required", requiredApprovals: 1, risk: { level: "high", reasons: expect.arrayContaining(["an incident is open", "no rollback plan"]) } });
     expect(mocks.dispatchWorkflow).not.toHaveBeenCalled();
     mocks.incidentCount.mockResolvedValue(0);
+  });
+
+  it("refuses while the repository has open secret-scanning alerts when the environment opts in", async () => {
+    const { POST } = await import("../route");
+    mocks.findEnvironment.mockResolvedValue({ id: "env_1", organizationId: "org-1", tier: "staging", tags: ["secret-scan-gate:on"], changeWindowRuleJson: null });
+    mocks.findTarget.mockResolvedValue(target);
+    mocks.resolveTenantScopedToken.mockResolvedValue({ ok: true, token: "installation-token" });
+    mocks.secretAlerts.mockResolvedValueOnce({ ok: true, data: { open: 2, alertNumbers: [7, 9] } });
+    const res = await POST(request({ repositoryFullName: "acme/widgets", environmentId: "env_1" }));
+    expect(res.status).toBe(409);
+    expect(await res.json()).toMatchObject({ error: "open_secret_alerts", open: 2, alertNumbers: [7, 9] });
+    expect(mocks.dispatchWorkflow).not.toHaveBeenCalled();
+    mocks.secretAlerts.mockResolvedValueOnce({ ok: false, error: "github_403: Resource not accessible by integration" });
+    expect(await (await POST(request({ repositoryFullName: "acme/widgets", environmentId: "env_1" }))).json()).toMatchObject({ error: "secret_scanning_permission_missing" });
   });
 
   it("refuses a later ring until the previous ring deployed this commit", async () => {

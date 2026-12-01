@@ -729,6 +729,23 @@ export async function cancelWorkflowRun(input: { owner: string; repo: string; wo
   return result;
 }
 
+/**
+ * Record a finished V19 deployment in GitHub's Deployments tab: POST .../deployments for the exact
+ * commit (no auto-merge, no required contexts), then its final status with the run as the log. GitHub
+ * sends a `deployment` event, so workflows triggered `on: deployment` will run; the caller opts in.
+ */
+export async function recordGithubDeployment(input: { owner: string; repo: string; commitSha: string; environment: string; production: boolean; state: "success" | "failure" | "error"; logUrl: string | null; description: string; v19DeploymentId: string; installationToken: string; beforeWrite: () => Promise<void> }): Promise<GithubWriteResult<{ githubDeploymentId: number }>> {
+  if (typeof input.beforeWrite !== "function") return { ok: false, error: "github_write_authority_unavailable" };
+  if (!/^[0-9a-f]{40}$/.test(input.commitSha)) return { ok: false, error: "invalid_commit_sha" };
+  const base = `/repos/${encodeURIComponent(input.owner)}/${encodeURIComponent(input.repo)}/deployments`;
+  const created = await gh<{ id?: unknown }>(base, input.installationToken, { method: "POST", beforeWrite: input.beforeWrite, body: { ref: input.commitSha, environment: input.environment, production_environment: input.production, auto_merge: false, required_contexts: [], task: "deploy:v19", description: input.description.slice(0, 140), payload: { v19DeploymentId: input.v19DeploymentId } } });
+  if (!created.ok) return created;
+  const id = created.data.id;
+  if (typeof id !== "number" || !Number.isSafeInteger(id)) return { ok: false, error: "github_deployment_response_invalid" };
+  const status = await gh<unknown>(`${base}/${id}/statuses`, input.installationToken, { method: "POST", beforeWrite: input.beforeWrite, body: { state: input.state, description: input.description.slice(0, 140), ...(input.logUrl && /^https:\/\/github\.com\//.test(input.logUrl) ? { log_url: input.logUrl } : {}), auto_inactive: true } });
+  return status.ok ? { ok: true, data: { githubDeploymentId: id } } : status;
+}
+
 /** Re-run only the failed jobs of one exact workflow run (same commit, same inputs). */
 export async function rerunFailedJobs(input: { owner: string; repo: string; workflowRunId: string; installationToken: string; beforeWrite: () => Promise<void> }): Promise<GithubWriteResult<{ rerun: true }>> {
   if (typeof input.beforeWrite !== "function") return { ok: false, error: "github_write_authority_unavailable" };
@@ -848,6 +865,19 @@ export interface CommitCiStatus {
  * gate deploys/promotions on the repo's own tests actually having passed,
  * not just existing.
  */
+/**
+ * Open secret-scanning alerts on a repository (GET .../secret-scanning/alerts?state=open). Returns how
+ * many are open on the first page (at most 100) and their numbers. GitHub answers 404 when secret
+ * scanning is off and 403 when this App lacks the secret_scanning_alerts permission.
+ */
+export async function getOpenSecretScanningAlerts(input: { owner: string; repo: string; installationToken: string }): Promise<GithubWriteResult<{ open: number; alertNumbers: number[] }>> {
+  const r = await gh<Array<{ number?: unknown }>>(`/repos/${encodeURIComponent(input.owner)}/${encodeURIComponent(input.repo)}/secret-scanning/alerts?state=open&per_page=100`, input.installationToken);
+  if (!r.ok) return r;
+  if (!Array.isArray(r.data)) return { ok: false, error: "github_secret_scanning_response_invalid" };
+  const alertNumbers = r.data.map((a) => a?.number).filter((n): n is number => typeof n === "number");
+  return { ok: true, data: { open: r.data.length, alertNumbers } };
+}
+
 /** GitHub's own verification of a commit's signature (GPG, SSH or S/MIME). */
 export async function getCommitSignature(input: { owner: string; repo: string; commitSha: string; installationToken: string }): Promise<GithubWriteResult<{ verified: boolean; reason: string }>> {
   const r = await gh<{ commit?: { verification?: { verified?: boolean; reason?: string } } }>(

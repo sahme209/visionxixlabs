@@ -39,6 +39,7 @@ import { bypassAgreement, findUsableApproval, markApprovalUsed, releaseApprovalC
 import { buildOnceDigestFor } from "@/lib/releaseops/buildOnceDigest";
 import { changeTicketGate } from "@/lib/releaseops/changeTicketStore";
 import { archivedTenantOf } from "@/lib/releaseops/archivedTenant";
+import { decideSecretScanGate, secretScanGateEnabled } from "@/lib/releaseops/secretScanGate";
 
 /** Refuse a deployment at a release gate and tell subscribed endpoints (best-effort; never changes the refusal). */
 async function gateRefusal(organizationId: string, environmentId: string, repositoryFullName: string, body: { error: string } & Record<string, unknown>, status: number, actorUserId?: string): Promise<NextResponse> {
@@ -50,7 +51,7 @@ async function gateRefusal(organizationId: string, environmentId: string, reposi
   } catch { /* best-effort */ }
   return NextResponse.json({ ok: false, ...body }, { status });
 }
-import { dispatchWorkflow, resolveGitReference } from "@/lib/connectors/github/githubWriteClient";
+import { dispatchWorkflow, getOpenSecretScanningAlerts, resolveGitReference } from "@/lib/connectors/github/githubWriteClient";
 import { isDefiniteWorkflowDispatchRejection } from "@/lib/connectors/github/workflowDispatchOutcome";
 import { AWS_ECS_IMAGE_DEPLOY_WORKFLOW_FILENAME } from "@/lib/releaseops/awsEcsImageDeployWorkflowTemplate";
 import { pinnedImage } from "@/lib/releaseops/serviceTargets";
@@ -293,6 +294,14 @@ export async function runGovernedDeploy(request: NextRequest, session: GovernedD
     if (!gates.ok) {
       if (gates.error === "deployment_checks_unavailable" || gates.error === "ring_gate_unavailable") return NextResponse.json(gates, { status: 503 });
       return gateRefusal(organizationId, environmentId, repositoryFullName, gates, 409, String(session.userId));
+    }
+    // Leaked credentials: with secret-scan-gate:on, open GitHub secret-scanning alerts block the deploy.
+    if (secretScanGateEnabled(environment.tags)) {
+      const secrets = decideSecretScanGate(repositoryFullName, await getOpenSecretScanningAlerts({ owner: repo.owner, repo: repo.repo, installationToken: tokenResult.token }).catch(() => ({ ok: false as const, error: "github_unavailable" })));
+      if (!secrets.ok) {
+        if (secrets.error === "secret_scanning_unavailable") return NextResponse.json(secrets, { status: 503 });
+        return gateRefusal(organizationId, environmentId, repositoryFullName, secrets, 409, String(session.userId));
+      }
     }
     // Change management: when the environment requires one, an approved Jira or ServiceNow ticket
     // recorded by the customer's ITSM automation, covering this environment and commit.

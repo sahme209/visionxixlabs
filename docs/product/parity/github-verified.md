@@ -32,8 +32,8 @@ Notes: evidence paths are the file where the behavior lives. 'Flag-gated' means 
 | G-009 | Actions: triggers: Event `workflow_run` | USES | Consumes `workflow_run` webhook: lib/releaseops/githubWebhookResponder.ts |
 | G-010 | Actions: triggers: Event `repository_dispatch` | N/A | V19 dispatches via workflow_dispatch instead |
 | G-011 | Actions: triggers: Event `schedule` | HAS | Own scheduled deploys: lib/releaseops/scheduledDeploy.ts (+ app/api/cron) |
-| G-012 | Actions: triggers: Event `deployment` | PARTIAL | V19 records its own deployments (DeploymentExecution); does not create GitHub Deployments |
-| G-013 | Actions: triggers: Event `deployment_status` | PARTIAL | V19 webhooks deployment.succeeded / deployment.failed (once per finished deploy); GitHub Deployments tab still not mirrored — added 1 Dec 2026 |
+| G-012 | Actions: triggers: Event `deployment` | HAS | Opt-in `github-deployments:mirror` records each finished V19 deployment in GitHub Deployments for the exact commit, so `deployment` workflows fire — added 1 Dec 2026 |
+| G-013 | Actions: triggers: Event `deployment_status` | HAS | Mirror posts the final status (success/failure/error, log URL, auto_inactive); plus V19 webhooks deployment.succeeded / deployment.failed — added 1 Dec 2026 |
 | G-014 | Actions: triggers: Event `check_run` | USES | Reads check runs for CI gating: lib/connectors/github/githubWriteClient.ts getCommitCiStatus (never posts its own) |
 | G-015 | Actions: triggers: Event `check_suite` | N/A | CI trigger semantics; delegated to GitHub Actions |
 | G-016 | Actions: triggers: Event `status` | USES | Reads combined commit status: lib/connectors/github/githubWriteClient.ts getCommitCiStatus |
@@ -164,7 +164,7 @@ Notes: evidence paths are the file where the behavior lives. 'Flag-gated' means 
 | G-141 | Rulesets: rules: Require a pull request before merging | HAS | requirePrLink policy: lib/releaseops/deploymentPolicyGuard.ts |
 | G-142 | Rulesets: rules: Require status checks to pass | HAS | requiredCheckNames + tests passing: lib/releaseops/deploymentPolicyGuard.ts |
 | G-143 | Rulesets: rules: Block force pushes | USES | non_fast_forward rule + allowsForcePushes read: lib/releaseops/branchProtectionResponder.ts |
-| G-144 | Rulesets: rules: Require secret scanning alerts resolved | MISSING | Secret scanning alerts never read; no gate on open secrets |
+| G-144 | Rulesets: rules: Require secret scanning alerts resolved | HAS | `secret-scan-gate:on` refuses deploys while open secret alerts exist, fails closed when scanning is off or permission missing (applied at deploy, not merge) — added 1 Dec 2026 |
 | G-145 | Rulesets: rules: Require code scanning results | HAS | security_scan checks with severity limits: lib/releaseops/securityScanResult.ts, checkLibrary.ts |
 | G-146 | Rulesets: rules: Require code quality results | PARTIAL | Lint checks (shellcheck/hadolint) in check library; no quality score gate |
 | G-147 | Rulesets: rules: Require license compliance results | PARTIAL | lib/compliance/licenseAuditor.ts exists but not wired into any gate |
@@ -231,7 +231,7 @@ Notes: evidence paths are the file where the behavior lives. 'Flag-gated' means 
 | G-208 | Advanced Security: Security policy / private reporting | N/A | Code-host community |
 | G-209 | Advanced Security: Secret scanning partner alerts | N/A | Secret partner program |
 | G-210 | Advanced Security: Push protection for users | N/A | Push-time control |
-| G-211 | Advanced Security: Secret scanning alerts (Secret Protection) | MISSING | Secret scanning alerts not read or gated |
+| G-211 | Advanced Security: Secret scanning alerts (Secret Protection) | PARTIAL | V19 reads open alerts and gates deploys on them; detection itself stays GitHub's — added 1 Dec 2026 |
 | G-212 | Advanced Security: AI-detected secrets | N/A | Detection engine |
 | G-213 | Advanced Security: Push protection (repo/org) | MISSING | Push-protection enablement not read into posture |
 | G-214 | Advanced Security: Delegated bypass for push protection | N/A | Push-time workflow |
@@ -248,7 +248,7 @@ Notes: evidence paths are the file where the behavior lives. 'Flag-gated' means 
 | G-225 | Advanced Security: Code scanning advanced setup | N/A | Analysis engine setup |
 | G-226 | Advanced Security: Third-party SARIF upload | PARTIAL | Check results API takes finding counts (app/api/v1/checks/results); no SARIF ingest |
 | G-227 | Advanced Security: CodeQL compiled-language builds | N/A | Analysis engine |
-| G-228 | Advanced Security: Secret scanning REST API | MISSING | Secret scanning API not consumed |
+| G-228 | Advanced Security: Secret scanning REST API | PARTIAL | Open-alert list consumed by the secret-scan gate; alert updates not written — added 1 Dec 2026 |
 | G-229 | Advanced Security: Secret validity checks | N/A | Detection engine |
 | G-230 | Advanced Security: Push protection bypass via API | N/A | Push-time workflow |
 | G-231 | Advanced Security: Delegated alert dismissal | HAS | Approved policy exceptions: lib/releaseops/policyExceptionResponder.ts |
