@@ -1,5 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { currentContext } from "@/lib/auth/currentContext";
+import { getServerSession } from "next-auth";
+import { authOptions } from "@/lib/auth";
 import { isSameOriginRequest } from "@/lib/auth/requestOrigin";
 import { record as recordAudit } from "@/lib/audit/secureAudit";
 import { id as idFactory, newCorrelationId } from "@/lib/domain/ids";
@@ -18,9 +20,9 @@ const noStore = { "Cache-Control": "private, no-store" };
 export async function GET(): Promise<NextResponse> {
   const c = await currentContext();
   if (!c.isAuthenticated || !c.organizationId || !c.roles.length) return NextResponse.json({ ok: false, error: "workspace_membership_required" }, { status: 403, headers: noStore });
-  const row = await prisma.workspaceSessionPolicy.findUnique({ where: { organizationId: String(c.organizationId) }, select: { maxSessionHours: true, idleMinutes: true } }).catch(() => undefined);
+  const row = await prisma.workspaceSessionPolicy.findUnique({ where: { organizationId: String(c.organizationId) }, select: { maxSessionHours: true, idleMinutes: true, requireMfa: true } }).catch(() => undefined);
   if (row === undefined) return NextResponse.json({ ok: false, error: "session_policy_unavailable" }, { status: 503, headers: noStore });
-  return NextResponse.json({ ok: true, data: { maxSessionHours: row?.maxSessionHours ?? null, idleMinutes: row?.idleMinutes ?? null, idleOptions: IDLE_POLICY_MINUTES, defaultHours: DEFAULT_SESSION_HOURS, canEdit: c.roles.includes("owner") } }, { headers: noStore });
+  return NextResponse.json({ ok: true, data: { maxSessionHours: row?.maxSessionHours ?? null, idleMinutes: row?.idleMinutes ?? null, requireMfa: row?.requireMfa ?? false, idleOptions: IDLE_POLICY_MINUTES, defaultHours: DEFAULT_SESSION_HOURS, canEdit: c.roles.includes("owner") } }, { headers: noStore });
 }
 
 export async function PUT(request: NextRequest): Promise<NextResponse> {
@@ -28,21 +30,28 @@ export async function PUT(request: NextRequest): Promise<NextResponse> {
   const c = await currentContext();
   if (!c.isAuthenticated || !c.organizationId || !c.userId) return NextResponse.json({ ok: false, error: "workspace_membership_required" }, { status: 403, headers: noStore });
   if (!c.roles.includes("owner")) return NextResponse.json({ ok: false, error: "workspace_owner_required" }, { status: 403, headers: noStore });
-  const body = await request.json().catch(() => null) as { maxSessionHours?: unknown; idleMinutes?: unknown } | null;
-  if (!body || typeof body !== "object" || (!("maxSessionHours" in body) && !("idleMinutes" in body))) return NextResponse.json({ ok: false, error: "invalid_payload" }, { status: 400, headers: noStore });
+  const body = await request.json().catch(() => null) as { maxSessionHours?: unknown; idleMinutes?: unknown; requireMfa?: unknown } | null;
+  if (!body || typeof body !== "object" || (!("maxSessionHours" in body) && !("idleMinutes" in body) && !("requireMfa" in body))) return NextResponse.json({ ok: false, error: "invalid_payload" }, { status: 400, headers: noStore });
   if ("maxSessionHours" in body && !(body.maxSessionHours === null || isSessionPolicyHours(body.maxSessionHours))) return NextResponse.json({ ok: false, error: "invalid_payload" }, { status: 400, headers: noStore });
   if ("idleMinutes" in body && !(body.idleMinutes === null || isIdlePolicyMinutes(body.idleMinutes))) return NextResponse.json({ ok: false, error: "invalid_payload" }, { status: 400, headers: noStore });
+  if ("requireMfa" in body && typeof body.requireMfa !== "boolean") return NextResponse.json({ ok: false, error: "invalid_payload" }, { status: 400, headers: noStore });
+  // Don't let an owner lock themselves out: they turn on two-step sign-in for themselves first.
+  if (body.requireMfa === true) {
+    const session = await getServerSession(authOptions).catch(() => null);
+    if ((session as { passwordOnly?: boolean } | null)?.passwordOnly === true) return NextResponse.json({ ok: false, error: "owner_mfa_required_first", detail: "Turn on two-step sign-in for your own account and sign in again with it, then require it for the workspace." }, { status: 409, headers: noStore });
+  }
   const organizationId = String(c.organizationId);
-  let next: { maxSessionHours: number | null; idleMinutes: number | null };
-  let before: { maxSessionHours: number | null; idleMinutes: number | null };
+  let next: { maxSessionHours: number | null; idleMinutes: number | null; requireMfa: boolean };
+  let before: { maxSessionHours: number | null; idleMinutes: number | null; requireMfa: boolean };
   try {
-    const current = await prisma.workspaceSessionPolicy.findUnique({ where: { organizationId }, select: { maxSessionHours: true, idleMinutes: true } });
-    before = { maxSessionHours: current?.maxSessionHours ?? null, idleMinutes: current?.idleMinutes ?? null };
+    const current = await prisma.workspaceSessionPolicy.findUnique({ where: { organizationId }, select: { maxSessionHours: true, idleMinutes: true, requireMfa: true } });
+    before = { maxSessionHours: current?.maxSessionHours ?? null, idleMinutes: current?.idleMinutes ?? null, requireMfa: current?.requireMfa ?? false };
     next = {
       maxSessionHours: "maxSessionHours" in body ? (body.maxSessionHours as number | null) : before.maxSessionHours,
       idleMinutes: "idleMinutes" in body ? (body.idleMinutes as number | null) : before.idleMinutes,
+      requireMfa: "requireMfa" in body ? (body.requireMfa as boolean) : before.requireMfa,
     };
-    if (next.maxSessionHours === null && next.idleMinutes === null) await prisma.workspaceSessionPolicy.deleteMany({ where: { organizationId } });
+    if (next.maxSessionHours === null && next.idleMinutes === null && !next.requireMfa) await prisma.workspaceSessionPolicy.deleteMany({ where: { organizationId } });
     else await prisma.workspaceSessionPolicy.upsert({ where: { organizationId }, create: { organizationId, ...next, updatedBy: String(c.userId) }, update: { ...next, updatedBy: String(c.userId) } });
   } catch {
     return NextResponse.json({ ok: false, error: "session_policy_unavailable" }, { status: 503, headers: noStore });

@@ -23,6 +23,8 @@ import { setCrossTenantSink } from "@/lib/security/tenantIsolation";
 export type AuditAction =
   // Auth / session
   | "auth.signin"
+  | "auth.mfa_enabled"
+  | "auth.mfa_disabled"
   | "auth.signout"
   | "auth.failed"
   // Tenant isolation

@@ -37,3 +37,13 @@ describe("idle limit (customer round 18 follow-up)", () => {
     expect(sessionEndedByPolicy({ authAt: at(60) }, null, now)).toBe(false);
   });
 });
+
+describe("require two-step sign-in", () => {
+  it("refuses a password-only sign-in, allows one with the second step or from another provider", async () => {
+    const { sessionEndedByPolicy } = await import("../sessionPolicy");
+    const now = Date.now(), at = Math.floor(now / 1000);
+    expect(sessionEndedByPolicy({ authAt: at, passwordOnly: true }, { requireMfa: true }, now)).toBe(true);
+    expect(sessionEndedByPolicy({ authAt: at, passwordOnly: false }, { requireMfa: true }, now)).toBe(false);
+    expect(sessionEndedByPolicy({ authAt: at, passwordOnly: true }, { requireMfa: false }, now)).toBe(false);
+  });
+});

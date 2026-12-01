@@ -65,7 +65,7 @@ export async function currentContext(): Promise<CurrentContext> {
   });
   // Workspace session policy: past the workspace's limit, the person must sign in again.
   if (roles.length) {
-    const policy = await Promise.resolve().then(() => prisma.workspaceSessionPolicy.findUnique({ where: { organizationId: String(orgId) }, select: { maxSessionHours: true, idleMinutes: true } })).catch(() => null);
+    const policy = await Promise.resolve().then(() => prisma.workspaceSessionPolicy.findUnique({ where: { organizationId: String(orgId) }, select: { maxSessionHours: true, idleMinutes: true, requireMfa: true } })).catch(() => null);
     if (policy && sessionEndedByPolicy(session as { authAt?: unknown; seenAt?: unknown }, policy, Date.now())) {
       return { isAuthenticated: false, roles: [], sessionExpiredByPolicy: true };
     }

@@ -14,6 +14,9 @@ const secondaryProviderClass = "inline-flex size-[30px] shrink-0 items-center ju
 function SignInForm() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  // Two-step sign-in: shown after the password is accepted for an account that has it on.
+  const [otp, setOtp] = useState("");
+  const [otpNeeded, setOtpNeeded] = useState(false);
   const [emailExpanded, setEmailExpanded] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState("");
@@ -64,8 +67,19 @@ function SignInForm() {
       const res = await signIn("credentials", {
         email: email.trim(),
         password,
+        ...(otpNeeded ? { otp: otp.trim() } : {}),
         redirect: false,
       });
+      if (res?.error === "MfaCodeRequired") {
+        setOtpNeeded(true);
+        setError("Enter the code from your authenticator app, or a recovery code.");
+        return;
+      }
+      if (res?.error === "MfaCodeInvalid") {
+        setOtpNeeded(true);
+        setError("That code didn't work. Use the newest code from your authenticator app, or an unused recovery code.");
+        return;
+      }
       if (res?.error === "CompanySignInRequired") {
         setError("Your company requires company sign-in for this email address. Choose Company sign-in (SSO) and use your work account.");
         return;
@@ -206,6 +220,24 @@ function SignInForm() {
                 {showPassword ? <EyeSlashIcon className="h-4 w-4" /> : <EyeIcon className="h-4 w-4" />}
               </button>
             </div>
+          </div>}
+          {otpNeeded && <div>
+            <label htmlFor="otp" className="block text-sm font-medium text-zinc-300 mb-1.5">
+              Authentication code
+            </label>
+            <input
+              id="otp"
+              name="otp"
+              type="text"
+              inputMode="text"
+              value={otp}
+              onChange={(e) => setOtp(e.target.value)}
+              required
+              autoComplete="one-time-code"
+              autoFocus
+              placeholder="123456"
+              className="block w-full rounded-lg border border-white/8 bg-white/4 px-3.5 py-2.5 text-sm [@media(pointer:coarse)]:text-base text-white placeholder:text-zinc-400 outline-hidden transition focus:border-white/30 focus:bg-white/6 focus:ring-2 focus:ring-white/15"
+            />
           </div>}
           {error && (
             <div role="alert" aria-live="assertive" className="rounded-lg border border-white/15 bg-white/5 px-3.5 py-2.5 text-sm text-zinc-200">

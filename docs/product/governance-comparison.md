@@ -120,7 +120,9 @@ Closed right after the round:
 - **Idle timeout.** Owners can sign people out after 15, 30, 60 or 120 minutes with no clicks, typing or scrolling in the browser. The absolute session limit now applies to the desktop app too.
 - **Signed seals.** With `AUDIT_SIGNING_KEY` set, seals are HMAC-signed with a key that never sits in the database. A rebuilt chain, or a stripped signature after the first signed seal, fails verification.
 
-Still behind GitLab, GitHub and Harness for FedRAMP: no built-in MFA for password accounts (company SSO carries the identity provider's MFA), SSO enforcement only for verified domains with owners exempt, and seals signed by an application key rather than a cloud KMS key. The application's database role can still disable triggers, so keep the seal anchor outside V19.
+- **Two-step sign-in.** Password accounts can turn on authenticator-app codes with single-use recovery codes, and owners can require it per workspace.
+
+Still behind GitLab, GitHub and Harness for FedRAMP: no WebAuthn/passkeys yet, SSO enforcement only for verified domains with owners exempt, and seals signed by an application key rather than a cloud KMS key. The application's database role can still disable triggers, so keep the seal anchor outside V19.
 
 ## Evidence from the hardened reference pipeline
 

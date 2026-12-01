@@ -41,7 +41,9 @@ export function sessionIdleByPolicy(seenAt: unknown, authAt: unknown, idleMinute
 }
 
 /** Both limits for one session: past the absolute limit, or idle too long. */
-export function sessionEndedByPolicy(session: { authAt?: unknown; seenAt?: unknown } | null | undefined, policy: { maxSessionHours?: number | null; idleMinutes?: number | null } | null | undefined, nowMs: number): boolean {
+export function sessionEndedByPolicy(session: { authAt?: unknown; seenAt?: unknown; passwordOnly?: unknown } | null | undefined, policy: { maxSessionHours?: number | null; idleMinutes?: number | null; requireMfa?: boolean | null } | null | undefined, nowMs: number): boolean {
   if (!policy) return false;
+  // Two-step sign-in required: a password sign-in without the second step doesn't open this workspace.
+  if (policy.requireMfa && session?.passwordOnly === true) return true;
   return sessionExpiredByPolicy(session?.authAt, policy.maxSessionHours, nowMs) || sessionIdleByPolicy(session?.seenAt, session?.authAt, policy.idleMinutes, nowMs);
 }

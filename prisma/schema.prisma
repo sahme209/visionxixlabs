@@ -221,6 +221,12 @@ model User {
   name                 String?
   passwordHash         String? // for credentials auth
   emailVerifiedAt      DateTime?
+  /// Two-step sign-in for password accounts: the authenticator secret (encrypted), when it was turned on,
+  /// the last code step used (so a code can't be replayed) and hashes of unused recovery codes.
+  mfaTotpSecret        String?
+  mfaEnabledAt         DateTime?
+  mfaLastStep          Int?
+  mfaRecoveryHashes    String[]  @default([])
   image                String?
   stripeCustomerId     String?   @unique
   stripeSubscriptionId String?
@@ -2622,6 +2628,8 @@ model WorkspaceSessionPolicy {
   maxSessionHours Int?
   /// Idle limit: a browser session with no activity for this many minutes must sign in again. Null = none.
   idleMinutes     Int?
+  /// When true, people signing in with a password must use two-step sign-in to open this workspace.
+  requireMfa      Boolean  @default(false)
   updatedBy       String
   createdAt       DateTime @default(now())
   updatedAt       DateTime @updatedAt
