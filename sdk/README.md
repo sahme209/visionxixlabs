@@ -216,6 +216,18 @@ features. Both use the V19 GitHub App installation that already dispatches the r
   `secret_scanning_permission_missing`. Refusals are audited as `release.gate_refused`
   and send the `deployment.blocked` webhook.
 
+- `repo-hardening:on`: V19 refuses to deploy from a repository whose GitHub settings
+  let code reach this environment without review (`repository_not_hardened`, with every
+  finding). It checks the deployed branch (the default branch for tag deploys) through
+  classic branch protection and rulesets. Blocking findings: `reviews_not_required` (no
+  approving review required, or zero approvals), `force_pushes_allowed`,
+  `all_actions_allowed` (Actions runs any third-party action) and `push_protection_off`
+  (secret-scanning push protection). Warnings, returned but not blocking:
+  `admins_can_bypass`, `branch_deletion_allowed`, `status_checks_not_required`,
+  `status_checks_not_strict`, `push_not_restricted`, `actions_not_sha_pinned`, and
+  `actions_policy_unknown` / `push_protection_unknown` when GitHub doesn't show them.
+  A missing app permission answers `repository_hardening_permission_missing`.
+
 The secret-scan gate needs the V19 GitHub App to have read access to secret scanning
 alerts. Apps installed before 1 December 2026 must approve that permission update once
 on GitHub (Settings → Integrations → GitHub Apps → V19 → Review request).

@@ -10,11 +10,11 @@ Notes: evidence paths are the file where the behavior lives. 'Flag-gated' means 
 
 | Status | All | Part A | Part B |
 |---|---|---|---|
-| HAS | 71 | 60 | 11 |
-| USES | 60 | 48 | 12 |
+| HAS | 83 | 72 | 11 |
+| USES | 58 | 46 | 12 |
 | PARTIAL | 52 | 48 | 4 |
-| MISSING | 18 | 18 | 0 |
-| N/A | 170 | 117 | 53 |
+| MISSING | 9 | 9 | 0 |
+| N/A | 169 | 116 | 53 |
 | Total | 371 | 291 | 80 |
 
 ## Row-by-row
@@ -137,7 +137,7 @@ Notes: evidence paths are the file where the behavior lives. 'Flag-gated' means 
 | G-114 | Actions: supply chain: Linked artifacts page | HAS | Build-once digest registry: lib/releaseops/buildOnceDigest.ts, artifactDigest.ts |
 | G-115 | Actions: supply chain: Immutable releases | USES | Reads tag rulesets before release: lib/tauri/releaseProtectedTagPolicy.ts |
 | G-116 | Actions: supply chain: Immutable releases/tags for actions | N/A | Action publishing |
-| G-117 | Actions: policy: Allowed actions policy | MISSING | Does not read allowed-actions policy into posture |
+| G-117 | Actions: policy: Allowed actions policy | HAS | `repo-hardening:on` reads actions/permissions and refuses deploys while every action is allowed; warns when SHA pinning is off (lib/releaseops/repoHardeningGate.ts) — added 1 Dec 2026 |
 | G-118 | Actions: policy: Allow GitHub-created actions | N/A | Sub-setting of G-117 |
 | G-119 | Actions: policy: Allow verified Marketplace creators | N/A | Sub-setting of G-117 |
 | G-120 | Actions: policy: Allow/block patterns | N/A | Sub-setting of G-117 |
@@ -194,11 +194,11 @@ Notes: evidence paths are the file where the behavior lives. 'Flag-gated' means 
 | G-171 | Branch protection: Dismiss stale approvals | USES | dismissStaleReviews read; V19 deploy approvals bound to exact commit SHA |
 | G-172 | Branch protection: Require code owner review | HAS | requireCodeowners enforced via PR evidence: lib/releaseops/deploymentPolicyGuard.ts |
 | G-173 | Branch protection: Require approval of most recent push | HAS | Deploy approvals bound to commitSha, expire 24h: lib/releaseops/deployApprovals.ts |
-| G-174 | Branch protection: Require branches up to date (strict) | PARTIAL | Strict up-to-date setting not projected in BranchProtectionSnapshot |
+| G-174 | Branch protection: Require branches up to date (strict) | HAS | strict status checks (classic or ruleset) read at deploy by `repo-hardening:on`, reported as a warning when off — added 1 Dec 2026 |
 | G-175 | Branch protection: Require conversation resolution | PARTIAL | Read only in flag-gated deep posture extractor: lib/connectors/github/githubDeepPostureExtractor.ts |
 | G-176 | Branch protection: Lock branch | HAS | Environment deployment freezes (equivalent lock): lib/releaseops/deploymentFreeze.ts, releaseFreeze.ts |
 | G-177 | Branch protection: Do not allow bypassing | USES | enforceAdmins read: lib/releaseops/branchProtectionResponder.ts |
-| G-178 | Branch protection: Restrict who can push | MISSING | Push restrictions (who can push) not read |
+| G-178 | Branch protection: Restrict who can push | HAS | push restrictions (classic `restrictions` or ruleset `update` rule) read at deploy by `repo-hardening:on`; unrestricted pushers reported as a warning — added 1 Dec 2026 |
 | G-179 | Branch protection: Allow force pushes (scoped) | USES | allowsForcePushes read: lib/releaseops/branchProtectionResponder.ts |
 | G-180 | Branch protection: Allow deletions | USES | allowsDeletions read: lib/releaseops/branchProtectionResponder.ts |
 | G-181 | Branch protection: Branch protection REST API | USES | branches/{b}/protection read: lib/connectors/github/githubLiveScanner.ts |
@@ -233,7 +233,7 @@ Notes: evidence paths are the file where the behavior lives. 'Flag-gated' means 
 | G-210 | Advanced Security: Push protection for users | N/A | Push-time control |
 | G-211 | Advanced Security: Secret scanning alerts (Secret Protection) | PARTIAL | V19 reads open alerts and gates deploys on them; detection itself stays GitHub's — added 1 Dec 2026 |
 | G-212 | Advanced Security: AI-detected secrets | N/A | Detection engine |
-| G-213 | Advanced Security: Push protection (repo/org) | MISSING | Push-protection enablement not read into posture |
+| G-213 | Advanced Security: Push protection (repo/org) | HAS | `repo-hardening:on` reads security_and_analysis push protection and refuses deploys while it is off — added 1 Dec 2026 |
 | G-214 | Advanced Security: Delegated bypass for push protection | N/A | Push-time workflow |
 | G-215 | Advanced Security: Custom secret patterns | N/A | Detection engine (lib/agents/secretsHygieneScanner.ts is diff-only) |
 | G-216 | Advanced Security: Security overview | PARTIAL | Security Center posture over V19 modules: lib/security/securityPosture.ts; no GH alert rollup |
@@ -432,5 +432,5 @@ Top 30 gaps (MISSING plus the weakest PARTIAL rows a governance buyer would rais
 
 ## All rows marked MISSING
 
-G-013, G-117, G-144, G-148, G-169, G-178, G-211, G-213, G-223, G-228, G-245, G-246, G-247, G-248, G-252, G-264, G-268, G-291
+G-148, G-169, G-223, G-245, G-246, G-248, G-264, G-268, G-291
 

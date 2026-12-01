@@ -39,6 +39,7 @@ const mocks = vi.hoisted(() => ({
   sloSamples: vi.fn(async (): Promise<unknown[]> => []),
   incidentCount: vi.fn(async (): Promise<number> => 0),
   certificates: vi.fn(async (): Promise<unknown[]> => []),
+  hardening: vi.fn(async (): Promise<unknown> => ({ ok: true, data: { branch: "main", classic: null, rules: [], actions: { allowed_actions: "all" }, pushProtection: "disabled" } })),
 }));
 
 vi.mock("@/lib/releaseops/imageWorkflowVerification", () => ({ verifyImageWorkflowAtCommit: (...a: unknown[]) => mocks.verifyWorkflow(...a), workflowFileAtCommit: (...a: unknown[]) => mocks.workflowFile(...a) }));
@@ -79,6 +80,7 @@ vi.mock("@/lib/connectors/github/githubWriteClient", () => ({
   dispatchWorkflow: mocks.dispatchWorkflow,
   resolveGitReference: mocks.resolveGitReference,
   getOpenSecretScanningAlerts: mocks.secretAlerts,
+  getRepositoryHardeningFacts: mocks.hardening,
 }));
 vi.mock("@/lib/releaseops/auditEventResponder", async () => {
   const actual = await vi.importActual<typeof import("@/lib/releaseops/auditEventResponder")>(
@@ -386,6 +388,22 @@ describe("POST /api/desktop/environments/deploy", () => {
     expect(mocks.dispatchWorkflow).not.toHaveBeenCalled();
     mocks.secretAlerts.mockResolvedValueOnce({ ok: false, error: "github_403: Resource not accessible by integration" });
     expect(await (await POST(request({ repositoryFullName: "acme/widgets", environmentId: "env_1" }))).json()).toMatchObject({ error: "secret_scanning_permission_missing" });
+  });
+
+  it("refuses a repository whose settings let code ship unreviewed when the environment opts in", async () => {
+    const { POST } = await import("../route");
+    mocks.findEnvironment.mockResolvedValue({ id: "env_1", organizationId: "org-1", slug: "prod", tier: "staging", tags: ["repo-hardening:on"], changeWindowRuleJson: null });
+    mocks.findTarget.mockResolvedValue(target);
+    mocks.resolveTenantScopedToken.mockResolvedValue({ ok: true, token: "installation-token" });
+    const res = await POST(request({ repositoryFullName: "acme/widgets", environmentId: "env_1" }));
+    expect(res.status).toBe(409);
+    expect(await res.json()).toMatchObject({ error: "repository_not_hardened", branch: "main", findings: expect.arrayContaining([expect.objectContaining({ code: "reviews_not_required", blocking: true })]) });
+    expect(mocks.hardening).toHaveBeenCalledWith(expect.objectContaining({ owner: "acme", repo: "widgets", branch: "main", installationToken: "installation-token" }));
+    expect(mocks.dispatchWorkflow).not.toHaveBeenCalled();
+    mocks.hardening.mockResolvedValueOnce({ ok: false, error: "github_403: Resource not accessible by integration" });
+    expect(await (await POST(request({ repositoryFullName: "acme/widgets", environmentId: "env_1" }))).json()).toMatchObject({ error: "repository_hardening_permission_missing" });
+    mocks.hardening.mockResolvedValueOnce({ ok: false, error: "github_502: bad gateway" });
+    expect((await POST(request({ repositoryFullName: "acme/widgets", environmentId: "env_1" }))).status).toBe(503);
   });
 
   it("refuses while an environment certificate expires within a week when the environment opts in", async () => {
