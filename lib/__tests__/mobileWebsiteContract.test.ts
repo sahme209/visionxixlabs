@@ -10,7 +10,7 @@ describe("mobile website contract", () => {
     const page = source("app/page.tsx");
 
     expect(page).toContain("<AxiomPublicHero />");
-    expect(source("components/marketing/AxiomPublicHero.tsx")).toContain("Deploy with clarity.");
+    expect(source("components/marketing/AxiomPublicHero.tsx")).toContain("Change safety for regulated teams.");
     expect(source("app/orbit-public.css")).toContain(".public-home-actions { display:flex; flex-wrap:wrap;");
     expect(page).toContain('<CinematicAxiomDemo variant="hero" />');
     expect(source("components/marketing/CinematicAxiomDemo.tsx")).toContain("lg:grid-cols-[230px_minmax(0,1fr)]");

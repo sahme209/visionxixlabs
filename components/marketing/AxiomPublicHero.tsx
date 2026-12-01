@@ -11,8 +11,8 @@ export function AxiomPublicHero() {
   const motion=usePreviewSequence(preview);
   return <section className="public-home-hero" aria-labelledby="public-home-title">
     <header className="public-home-intro">
-      <h1 id="public-home-title">Deploy with clarity.</h1>
-      <p>Your repositories, AI assistance and releases. Connected through clear review and recorded evidence.</p>
+      <h1 id="public-home-title">Change safety for regulated teams.</h1>
+      <p>Review, approve and record your production changes, with the evidence from before and after each one. Built for teams that answer to auditors. Free to start.</p>
       <div className="public-home-actions">
         <Link className="orbit-primary" href="/download">Download V19</Link>
         <Link className="orbit-secondary" href="/product">Explore V19</Link>
