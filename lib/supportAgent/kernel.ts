@@ -40,6 +40,19 @@ export const SUPPORT_INTENTS = [
 ] as const;
 export type SupportIntent = (typeof SUPPORT_INTENTS)[number];
 
+/**
+ * A privacy request is either a copy of the person's data (answered automatically,
+ * sent only to the address on the account) or anything else: deletion, erasure,
+ * closing an account, or unclear wording. Everything that isn't plainly a copy
+ * request goes to a person, because deletion can't be undone.
+ */
+export function privacyRequestKind(text: string): "export" | "other" {
+  const t = text.toLowerCase();
+  if (/\b(delet\w*|eras\w*|remove|forgotten|close|wipe|purge|destroy|stop processing|opt[- ]?out|do not sell)\b/.test(t)) return "other";
+  if (/\b(export|copy|download|send me|access|see)\b.{0,40}\b(my|our|all)?\s*(personal )?(data|information|info)\b|\bright (of|to) access\b|\bsubject access\b|\bdsar\b/.test(t)) return "export";
+  return "other";
+}
+
 export const isSupportIntent = (v: unknown): v is SupportIntent => typeof v === "string" && (SUPPORT_INTENTS as readonly string[]).includes(v);
 
 /** First match wins, so the order puts legal, safety and account security before everything else. */
@@ -49,7 +62,7 @@ const RULES: ReadonlyArray<{ intent: SupportIntent; test: RegExp }> = [
   { intent: "legal", test: /\b(subpoena|lawsuit|litigation|attorney|lawyer|legal action|court order|cease and desist|summons|law enforcement request|sue you|breach of contract|indemnif\w+ claim)\b/i },
   { intent: "security_report", test: /\b(vulnerabilit\w+|security (issue|bug|flaw|report|hole)|exploit|xss|csrf|sql injection|rce|responsible disclosure|bug bounty|pentest finding)\b/i },
   { intent: "abuse_report", test: /\b(abuse|phishing|malware|spamming (us|me|people)|fraudulent|scam|impersonat\w+|harass\w*)\b/i },
-  { intent: "privacy_request", test: /\b(delete (my|our) (account|data|workspace|personal data|information)|right to (be forgotten|erasure|access)|gdpr|ccpa|cpra|data subject|export (all )?(my|our) (personal )?data|close (my|our) (account|workspace))\b/i },
+  { intent: "privacy_request", test: /\b(delete (my|our) (account|data|workspace|personal data|information)|right to (be forgotten|erasure|access)|gdpr|ccpa|cpra|data subject|(export|download|access) (all )?(of )?(my|our) (personal )?data|copy of (all )?(my|our) (personal )?(data|information)|what (personal )?data do you (have|hold|store)|subject access|dsar|close (my|our) (account|workspace))\b/i },
   { intent: "mfa_lockout", test: /\b(lost|new|reset|broke|can'?t access|no access to)\b.{0,40}\b(authenticator|2fa|two[- ]?(step|factor)|mfa|recovery codes?|totp)\b|\b(2fa|mfa|two[- ]?(step|factor)|authenticator)\b.{0,40}\b(lost|locked|lockout|not working|reset)\b/i },
   { intent: "password_reset", test: /\b(forgot|forgotten|reset|change|lost|don'?t remember|can'?t remember)\b.{0,30}\bpassword\b|\bpassword\b.{0,30}\b(reset|not working|wrong|incorrect)\b|\b(can'?t|cannot|unable to) (log ?in|sign ?in)\b|\blocked out\b/i },
   { intent: "email_verification", test: /\b(verif\w+|confirmation)\b.{0,30}\b(email|link|code)\b.{0,40}\b(didn'?t|never|not|no)\b|\b(didn'?t|never|haven'?t) (get|got|receive\w*)\b.{0,40}\b(verif\w+|confirm\w*|activation)\b|\bverification (email|link) (expired|missing)\b/i },

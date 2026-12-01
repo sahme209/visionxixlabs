@@ -18,19 +18,20 @@ import { plainTextHtml } from "./email";
 import { issuePasswordResetToken, issueRefundConfirmToken, supportTokenSecret } from "./tokens";
 import { SITE, formatUsd } from "./replies";
 import { polishWithV19Ai } from "./polish.server";
+import { DATA_EXPORT_ACTION, buildPersonalDataExport, recentlyExported } from "./personalData";
 
 const FROM = () => {
   const f = process.env.SUPPORT_FROM_EMAIL || process.env.RESEND_FROM_EMAIL || "support@visionxixlabs.com";
   return f.includes("<") ? f : `V19 Support <${f}>`;
 };
 
-export async function sendSupportEmail(input: { to: string; subject: string; text: string; inReplyTo?: string | null }): Promise<boolean> {
+export async function sendSupportEmail(input: { to: string; subject: string; text: string; inReplyTo?: string | null; attachments?: { filename: string; content: string }[] }): Promise<boolean> {
   const key = process.env.RESEND_API_KEY;
   if (!key?.startsWith("re_")) return false;
   try {
     const headers: Record<string, string> = { "X-V19-Support": "ai-assistant" };
     if (input.inReplyTo) { headers["In-Reply-To"] = input.inReplyTo; headers.References = input.inReplyTo; }
-    const result = await new Resend(key).emails.send({ from: FROM(), to: input.to, replyTo: process.env.SUPPORT_REPLY_TO || "support@visionxixlabs.com", subject: input.subject.slice(0, 200), text: input.text, html: plainTextHtml(input.text), headers });
+    const result = await new Resend(key).emails.send({ from: FROM(), to: input.to, replyTo: process.env.SUPPORT_REPLY_TO || "support@visionxixlabs.com", subject: input.subject.slice(0, 200), text: input.text, html: plainTextHtml(input.text), headers, ...(input.attachments?.length ? { attachments: input.attachments.map((a) => ({ filename: a.filename, content: Buffer.from(a.content, "utf8") })) } : {}) });
     return !result.error;
   } catch {
     return false;
@@ -91,6 +92,40 @@ export function liveSupportDeps(): SupportDeps {
       const a = answerQuestion(docsIndex, question);
       return { answered: a.status === "answered", answer: a.answer, sources: a.sources.map((s) => ({ title: s.title, href: s.href })) };
     },
+    async sendDataExport(account) {
+      const now = new Date();
+      const last = await prisma.auditLog.findFirst({ where: { action: DATA_EXPORT_ACTION, metadata: { path: ["userId"], equals: account.userId } }, orderBy: { createdAt: "desc" }, select: { createdAt: true } });
+      if (recentlyExported(last?.createdAt ?? null, now)) return "recently_sent";
+      try {
+        const user = await prisma.user.findUnique({ where: { id: account.userId }, select: { id: true, email: true, name: true, createdAt: true, emailVerifiedAt: true, mfaEnabledAt: true, passwordHash: true } });
+        if (!user) return "failed";
+        const [identities, memberships, leads, activity] = await Promise.all([
+          prisma.oAuthIdentity.findMany({ where: { userId: user.id }, select: { provider: true, createdAt: true } }),
+          prisma.orgMembership.findMany({ where: { userId: user.id }, select: { organizationId: true, role: true, acceptedAt: true }, take: 200 }),
+          prisma.lead.findMany({ where: { OR: [{ email: user.email }, { userId: user.id }] }, select: { id: true, source: true, createdAt: true, fullPayload: true }, orderBy: { createdAt: "desc" }, take: 100 }),
+          prisma.auditLog.findMany({ where: { metadata: { path: ["userId"], equals: user.id } }, select: { createdAt: true, action: true }, orderBy: { createdAt: "desc" }, take: 500 }),
+        ]);
+        const doc = buildPersonalDataExport({
+          generatedAt: now.toISOString(),
+          profile: { userId: user.id, email: user.email, name: user.name, createdAt: user.createdAt.toISOString(), emailVerifiedAt: user.emailVerifiedAt?.toISOString() ?? null, twoStepEnabled: Boolean(user.mfaEnabledAt), signInWithPassword: Boolean(user.passwordHash) },
+          signInProviders: identities.map((i) => ({ provider: i.provider, linkedAt: i.createdAt.toISOString() })),
+          workspaces: memberships.map((m) => ({ organizationId: m.organizationId, role: String(m.role), joinedAt: m.acceptedAt?.toISOString() ?? null })),
+          supportConversations: leads.map((l) => ({ id: l.id, channel: l.source, createdAt: l.createdAt.toISOString(), subject: leadSubject(l.fullPayload), messages: leadMessages(l.fullPayload) })),
+          activity: activity.map((a) => ({ at: a.createdAt.toISOString(), action: a.action })),
+        });
+        const ok = await sendSupportEmail({
+          to: user.email,
+          subject: "Your V19 personal data",
+          text: `Hi${user.name ? ` ${user.name}` : ""},\n\nAs requested, attached is a copy of the personal data V19 holds about your account (${user.email}). It's a JSON file with a SHA-256 checksum (${doc.integrity.hash}) so you can tell it wasn't changed.\n\nWorkspace content such as deployments and audit records belongs to each workspace; a workspace owner can export it from the workspace settings.\n\nIf you didn't ask for this, you can ignore it: the copy only ever goes to the email address on the account.\n\nV19 Support (an AI assistant)`,
+          attachments: [{ filename: `v19-personal-data-${now.toISOString().slice(0, 10)}.json`, content: JSON.stringify(doc, null, 2) }],
+        });
+        if (!ok) return "failed";
+        await logAudit({ action: DATA_EXPORT_ACTION, actor: "system", metadata: { userId: user.id, hash: doc.integrity.hash, counts: doc.counts } });
+        return "sent";
+      } catch {
+        return "failed";
+      }
+    },
     async recordBug({ leadId, text }) {
       await logAudit({ leadId, action: "support_bug_reported", actor: "system", metadata: { excerpt: text.slice(0, 500) } });
     },
@@ -131,4 +166,20 @@ async function findRefundCandidate(account: SupportAccount): Promise<RefundCandi
 export async function sendPasswordResetEmail(to: string, token: string): Promise<boolean> {
   const url = `${SITE}/auth/reset-password?token=${encodeURIComponent(token)}`;
   return sendSupportEmail({ to, subject: "Reset your V19 password", text: `Hi,\n\nUse this link to choose a new V19 password. It works once and expires in 1 hour:\n\n${url}\n\nIf you didn't ask for this, you can ignore this email; your password stays the same.\n\nV19 Support (an AI assistant at Vision XIX Labs)` });
+}
+
+function leadSubject(raw: unknown): string | null {
+  const p = raw && typeof raw === "object" ? (raw as Record<string, unknown>) : {};
+  const v = p.subject ?? p.topic;
+  return typeof v === "string" ? v.slice(0, 200) : null;
+}
+
+function leadMessages(raw: unknown): { at: string; from: string; text: string }[] {
+  const s = raw && typeof raw === "object" ? (raw as { support?: { messages?: unknown } }).support : null;
+  const msgs = Array.isArray(s?.messages) ? s.messages : [];
+  return msgs.flatMap((m) => {
+    const r = m && typeof m === "object" ? (m as Record<string, unknown>) : null;
+    if (!r || typeof r.text !== "string") return [];
+    return [{ at: typeof r.at === "string" ? r.at : "", from: r.role === "v19_support" ? "V19 Support" : "you", text: r.text.slice(0, 4_000) }];
+  });
 }
