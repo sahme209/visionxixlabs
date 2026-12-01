@@ -65,6 +65,33 @@ curl -fsS -H "Authorization: Bearer $VXL_API_KEY" \
   | jq -e '.gate.passed' >/dev/null || exit 1
 ```
 
+## Governed deploys from CI: `/api/v1/deployments`
+
+Start a deployment from any CI system or script and get exactly the gates a person
+gets in the desktop app: archived tenant, change window and freeze, stability warning,
+branch policy, signed commits, build-once digest, ring order, deployment checks,
+change ticket, approvals for exactly this commit, idempotency and plan quota.
+
+The key acts as **its owner** (the person who created it), who must still be a
+workspace member whose role can deploy. The owner can never approve their own key's
+deployment, and there is no emergency bypass by API. The key needs an explicit
+`deploy:request` scope; the catch-all `*` is not enough.
+
+```bash
+curl -fsS -X POST https://visionxixlabs.com/api/v1/deployments \
+  -H "Authorization: Bearer $VXL_API_KEY" -H "Idempotency-Key: ci-$GITHUB_RUN_ID" \
+  -H "Content-Type: application/json" \
+  -d '{"repository":"acme/api","environment":"production","ref":"main"}'
+```
+
+A refusal is `409` with the gate's code. When the commit needs approval the response
+is `deploy_approval_required` with an `approvalRequestId`: people approve it in the
+cockpit, and the pipeline retries with the **same** `Idempotency-Key`. Wait for the
+result with `GET /api/v1/deployments/{id}` (terminal when `status` is `completed`).
+
+SDKs: `createDeployment()` / `create_deployment()` / `CreateDeployment(ctx)` and
+`getDeployment()` / `get_deployment()` / `GetDeployment(ctx)`.
+
 ## Configuration as code (read)
 
 `GET /api/v1/config` returns the workspace's configuration in one document:
@@ -335,7 +362,10 @@ vxl runs get <runId>
 vxl listen --port 8080 --secret <endpoint-secret>
 vxl ask deploy --target acme/web --env production --summary "Ship v2" --wait 900   # exit 0 only when approved
 vxl outcome <requestId> succeeded --detail "deployed v2"
+vxl deploy --repo acme/api --env production --ref main --idempotency-key "ci-$RUN_ID" --wait   # governed deploy; exit 3 on a gate refusal
 ```
+
+`vxl deploy` runs the deployment through V19 itself (every gate, acting as the key's owner), instead of asking first and deploying from your script. A refusal exits 3 with the gate's code, for example `deploy_approval_required`; rerun with the same `--idempotency-key` after people approve.
 
 CI recipe: `vxl ask deploy --target acme/web --env production --summary "Ship $GIT_SHA" --file $(git diff --name-only origin/main) --wait 1800 && ./deploy.sh` waits for a workspace admin (not the key's creator) to approve. It exits 1 if the request is denied, rejected or still pending at the timeout.
 
@@ -388,6 +418,8 @@ Every subcommand supports `--json` for piping into `jq`.
 | `POST /api/v1/checks/results`     | `checks:report`       | `reportCheckResult()` |
 | `POST /api/v1/environments/freeze` | `freeze:start`       | `freezeDeployments()` / `freeze_deployments()` / `FreezeDeployments(ctx)` |
 | `POST /api/v1/change-tickets`     | `change:record`       | `recordChangeTicket()` / `record_change_ticket()` / `RecordChangeTicket(ctx)` |
+| `POST /api/v1/deployments`        | `deploy:request`      | `createDeployment()` / `create_deployment()` / `CreateDeployment(ctx)`; needs `Idempotency-Key` |
+| `GET /api/v1/deployments/{id}`    | `deploy:request`      | `getDeployment()` / `get_deployment()` / `GetDeployment(ctx)` |
 | `POST /api/v1/changes`            | `change:submit`       | `submitChange()` / `submit_change()` / `SubmitChange(ctx)`; `GET` lists recent changes |
 | `POST /api/v1/changes/{id}/outcome` | `change:submit`     | `recordChangeOutcome()` / `record_change_outcome()` / `RecordChangeOutcome(ctx)` |
 | `POST /api/v1/changes/observed`   | `change:observe`      | `reportObservedChanges()` / `report_observed_changes()` / `ReportObservedChanges(ctx)`; `GET ?unexplained=true` lists them |

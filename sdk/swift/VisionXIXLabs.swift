@@ -109,6 +109,24 @@ public struct VisionXIXLabs {
         return try await post("/api/v1/environments/freeze", body: body)
     }
 
+    /// POST /api/v1/deployments — start a governed deployment from CI, acting as the key's owner. Every
+    /// deployment gate applies; reuse `idempotencyKey` to retry safely. Required scope: `deploy:request`.
+    public func createDeployment(repository: String, environment: String, idempotencyKey: String, ref: String? = nil, refKind: String? = nil, pullRequestNumber: Int? = nil, promotedFromExecutionId: String? = nil, changeTicket: String? = nil, stabilityReason: String? = nil) async throws -> CreateDeploymentResponse {
+        var body: [String: Any] = ["repository": repository, "environment": environment]
+        if let ref { body["ref"] = ref }
+        if let refKind { body["refKind"] = refKind }
+        if let pullRequestNumber { body["pullRequestNumber"] = pullRequestNumber }
+        if let promotedFromExecutionId { body["promotedFromExecutionId"] = promotedFromExecutionId }
+        if let changeTicket { body["changeTicket"] = changeTicket }
+        if let stabilityReason { body["stabilityReason"] = stabilityReason }
+        return try await post("/api/v1/deployments", body: body, extraHeaders: ["Idempotency-Key": idempotencyKey])
+    }
+
+    /// GET /api/v1/deployments/{id} — current status; terminal when `status` is "completed". Scope: `deploy:request`.
+    public func getDeployment(id: String) async throws -> DeploymentStatusResponse {
+        return try await get("/api/v1/deployments/\(id)")
+    }
+
     /// POST /api/v1/changes — submit a non-code change (config, flag, policy, database, IAM, network,
     /// infrastructure) for the same gates as a deployment. Required scope: `change:submit`.
     /// Apply it only when `decision` is "allowed".
@@ -424,6 +442,38 @@ public struct FreezeDeploymentsResponse: Decodable {
     public let skipped: [String]?
     public let endsAt: String?
     public let duplicate: Bool?
+}
+
+public struct DeploymentStatus: Decodable {
+    public let id: String
+    public let environmentId: String
+    public let repositoryFullName: String
+    public let sourceRef: String
+    public let sourceCommitSha: String
+    public let workflowUrl: String?
+    public let source: String
+    public let status: String
+    public let conclusion: String?
+    public let rollbackStatus: String?
+    public let completedAt: String?
+    public let createdAt: String
+}
+
+public struct DeploymentStatusResponse: Decodable {
+    public let ok: Bool
+    public let data: DeploymentStatus
+}
+
+public struct CreateDeploymentResponse: Decodable {
+    public struct Data: Decodable {
+        public let dispatched: Bool
+        public let execution: DeploymentStatus?
+        public let trackingAvailable: Bool
+        public let governanceMode: String
+        public let replayed: Bool?
+    }
+    public let ok: Bool
+    public let data: Data
 }
 
 public struct SubmitChangeResponse: Decodable {

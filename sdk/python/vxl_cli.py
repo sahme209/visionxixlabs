@@ -283,6 +283,40 @@ def cmd_freeze(args: argparse.Namespace) -> None:
     print("End it early from the cockpit Overview (owners and admins).")
 
 
+def cmd_deploy(args: argparse.Namespace) -> None:
+    """Start a governed deployment (POST /api/v1/deployments). Scope: deploy:request.
+
+    Exits 0 when dispatched (or, with --wait, when it completes successfully), 1 when it completed
+    unsuccessfully or --wait timed out, 3 when a gate refused it (the gate's code is printed, e.g.
+    deploy_approval_required; retry with the same --idempotency-key after people approve).
+    """
+    client = make_client(args.api_key, args.base_url)
+    options: Dict[str, Any] = {"ref": args.ref, "refKind": args.ref_kind}
+    if args.change_ticket:
+        options["changeTicket"] = args.change_ticket
+    data = handle_api_call(lambda: client.create_deployment(args.repo, args.env, args.idempotency_key, **options))
+    execution = (data.get("data") or {}).get("execution") or {}
+    if not args.wait or not execution.get("id"):
+        if args.json:
+            emit_json(data)
+        else:
+            print(color(f"Dispatched {args.repo}@{args.ref} to {args.env}", ANSI_BOLD) + (f" · {execution.get('id')}" if execution.get("id") else ""))
+        sys.exit(EXIT_OK)
+    deadline = time.time() + args.timeout
+    status: Dict[str, Any] = execution
+    while status.get("status") != "completed" and time.time() < deadline:
+        time.sleep(args.poll_seconds)
+        status = handle_api_call(lambda: client.get_deployment(execution["id"])).get("data") or {}
+    if args.json:
+        emit_json(status)
+    elif status.get("status") != "completed":
+        print(color(f"✗ Still {status.get('status')} after {args.timeout}s", ANSI_RED))
+    else:
+        ok = status.get("conclusion") == "success"
+        print(color(f"✓ Deployed ({status.get('conclusion')})", ANSI_GREEN) if ok else color(f"✗ Deployment {status.get('conclusion')}", ANSI_RED))
+    sys.exit(EXIT_OK if status.get("status") == "completed" and status.get("conclusion") == "success" else EXIT_COMMAND_FAILED)
+
+
 def cmd_config(args: argparse.Namespace) -> None:
     """Print the workspace configuration as code (GET /api/v1/config). Scope: config:read."""
     client = make_client(args.api_key, args.base_url)
@@ -684,6 +718,17 @@ def build_parser() -> argparse.ArgumentParser:
     p_config = sub.add_parser("config", help="Show the workspace configuration as code (needs config:read).")
     p_config.add_argument("--output", "-o", default=None, help="Write the configuration as sorted JSON to this file.")
 
+    p_deploy = sub.add_parser("deploy", help="Start a governed deployment from CI (needs deploy:request). Exits 3 when a gate refuses.")
+    p_deploy.add_argument("--repo", required=True, help="owner/repo on the connected GitHub App installation.")
+    p_deploy.add_argument("--env", required=True, help="Environment slug, e.g. production.")
+    p_deploy.add_argument("--ref", default="main", help="Branch or tag to deploy (default main).")
+    p_deploy.add_argument("--ref-kind", choices=["branch", "tag"], default="branch")
+    p_deploy.add_argument("--change-ticket", default=None, help="Approved Jira or ServiceNow ticket, when the environment requires one.")
+    p_deploy.add_argument("--idempotency-key", required=True, help="Stable per pipeline run, e.g. ci-$RUN_ID. Retry with the same key.")
+    p_deploy.add_argument("--wait", action="store_true", help="Wait for the deployment to finish.")
+    p_deploy.add_argument("--timeout", type=int, default=1800, help="Seconds to wait with --wait (default 1800).")
+    p_deploy.add_argument("--poll-seconds", type=int, default=10, help=argparse.SUPPRESS)
+
     p_freeze = sub.add_parser("freeze", help="Stop deployments now, e.g. from an incident (needs freeze:start).")
     p_freeze.add_argument("--scope", choices=["production", "all"], default="production", help="prod-tier environments (default) or all.")
     p_freeze.add_argument("--hours", type=int, default=4, help="1 to 24 hours from now (default 4).")
@@ -728,6 +773,8 @@ def dispatch(args: argparse.Namespace) -> None:
         return cmd_config(args)
     if args.cmd == "freeze":
         return cmd_freeze(args)
+    if args.cmd == "deploy":
+        return cmd_deploy(args)
     die(f"unknown command: {args.cmd}")
 
 

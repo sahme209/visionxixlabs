@@ -67,6 +67,9 @@ export type ApiKeyScope =
   // Bypass detection: deliver cloud and cluster audit-log records (CloudTrail, Azure, GCP, Kubernetes)
   | "change:observe"
   | "change:*"
+  // Governed deploys from CI or scripts, acting as the key's owner; every deployment gate still applies
+  | "deploy:request"
+  | "deploy:*"
   // Catch-all (Enterprise only — admin route must verify before granting)
   | "*";
 
@@ -85,6 +88,7 @@ const VALID_SCOPES: ReadonlySet<string> = new Set<ApiKeyScope>([
   "scim:provision", "scim:*",
   "audit:read", "audit:*",
   "change:record", "change:submit", "change:observe", "change:*",
+  "deploy:request", "deploy:*",
   "*",
 ]);
 

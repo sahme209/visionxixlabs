@@ -384,3 +384,37 @@ class FreezeCliTests(unittest.TestCase):
         self.assertIn("nothing changed", out.getvalue())
         self.assertEqual(client.calls[0][:2], ("all", 2))
 
+
+
+class _FakeDeployClient:
+    def __init__(self, statuses: List[Dict[str, Any]]) -> None:
+        self.statuses = statuses
+        self.calls: List[Any] = []
+
+    def create_deployment(self, repository: str, environment: str, idempotency_key: str, **options: Any) -> Dict[str, Any]:
+        self.calls.append((repository, environment, idempotency_key, options))
+        return {"ok": True, "data": {"dispatched": True, "execution": {"id": "x1", "status": "queued"}}}
+
+    def get_deployment(self, deployment_id: str) -> Dict[str, Any]:
+        return {"ok": True, "data": self.statuses.pop(0)}
+
+
+class DeployCliTests(unittest.TestCase):
+    def _run(self, argv: list, client: _FakeDeployClient) -> int:
+        args = vxl_cli.build_parser().parse_args(argv)
+        with patch.object(vxl_cli, "make_client", return_value=client), patch.object(vxl_cli.time, "sleep"), patch("sys.stdout", new_callable=StringIO):
+            with self.assertRaises(SystemExit) as cm:
+                vxl_cli.dispatch(args)
+        return int(cm.exception.code or 0)
+
+    def test_dispatches_with_idempotency_key(self) -> None:
+        client = _FakeDeployClient([])
+        code = self._run(["deploy", "--repo", "acme/api", "--env", "production", "--ref", "v1.2.3", "--ref-kind", "tag", "--idempotency-key", "ci-42"], client)
+        self.assertEqual(code, vxl_cli.EXIT_OK)
+        self.assertEqual(client.calls, [("acme/api", "production", "ci-42", {"ref": "v1.2.3", "refKind": "tag"})])
+
+    def test_wait_exits_one_on_failed_deploy_and_zero_on_success(self) -> None:
+        failed = _FakeDeployClient([{"status": "in_progress"}, {"status": "completed", "conclusion": "failure"}])
+        self.assertEqual(self._run(["deploy", "--repo", "acme/api", "--env", "production", "--idempotency-key", "ci-42", "--wait"], failed), vxl_cli.EXIT_COMMAND_FAILED)
+        ok = _FakeDeployClient([{"status": "completed", "conclusion": "success"}])
+        self.assertEqual(self._run(["deploy", "--repo", "acme/api", "--env", "production", "--idempotency-key", "ci-42", "--wait"], ok), vxl_cli.EXIT_OK)

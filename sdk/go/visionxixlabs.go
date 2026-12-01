@@ -420,6 +420,67 @@ type SubmitChangeResponse struct {
 	} `json:"data"`
 }
 
+// CreateDeploymentInput starts a governed deployment from CI.
+type CreateDeploymentInput struct {
+	Repository              string `json:"repository"`
+	Environment             string `json:"environment"`
+	Ref                     string `json:"ref,omitempty"`
+	RefKind                 string `json:"refKind,omitempty"`
+	PullRequestNumber       int    `json:"pullRequestNumber,omitempty"`
+	PromotedFromExecutionID string `json:"promotedFromExecutionId,omitempty"`
+	ChangeTicket            string `json:"changeTicket,omitempty"`
+	StabilityReason         string `json:"stabilityReason,omitempty"`
+}
+
+// DeploymentStatus is a deployment's observed state; terminal when Status is "completed".
+type DeploymentStatus struct {
+	ID                 string  `json:"id"`
+	EnvironmentID      string  `json:"environmentId"`
+	RepositoryFullName string  `json:"repositoryFullName"`
+	SourceRef          string  `json:"sourceRef"`
+	SourceCommitSha    string  `json:"sourceCommitSha"`
+	WorkflowURL        *string `json:"workflowUrl"`
+	Source             string  `json:"source"`
+	Status             string  `json:"status"`
+	Conclusion         *string `json:"conclusion"`
+	RollbackStatus     *string `json:"rollbackStatus"`
+	CompletedAt        *string `json:"completedAt"`
+	CreatedAt          string  `json:"createdAt"`
+}
+
+// CreateDeploymentResponse is returned by CreateDeployment.
+type CreateDeploymentResponse struct {
+	OK   bool `json:"ok"`
+	Data struct {
+		Dispatched        bool              `json:"dispatched"`
+		Execution         *DeploymentStatus `json:"execution"`
+		TrackingAvailable bool              `json:"trackingAvailable"`
+		GovernanceMode    string            `json:"governanceMode"`
+		Replayed          bool              `json:"replayed"`
+	} `json:"data"`
+}
+
+// CreateDeployment starts a governed deployment via /api/v1/deployments, acting as the key's owner.
+// Every deployment gate applies; reuse idempotencyKey to retry safely. Required scope: deploy:request.
+func (c *Client) CreateDeployment(ctx context.Context, in CreateDeploymentInput, idempotencyKey string) (*CreateDeploymentResponse, error) {
+	var out CreateDeploymentResponse
+	if err := c.doWithHeaders(ctx, "POST", "/api/v1/deployments", in, &out, map[string]string{"Idempotency-Key": idempotencyKey}); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// GetDeployment reads a deployment's current status. Required scope: deploy:request.
+func (c *Client) GetDeployment(ctx context.Context, id string) (*DeploymentStatus, error) {
+	var out struct {
+		Data DeploymentStatus `json:"data"`
+	}
+	if err := c.do(ctx, "GET", "/api/v1/deployments/"+url.PathEscape(id), nil, &out); err != nil {
+		return nil, err
+	}
+	return &out.Data, nil
+}
+
 // SubmitChange submits a change via /api/v1/changes. Required scope: change:submit.
 // Apply the change only when Decision is "allowed".
 func (c *Client) SubmitChange(ctx context.Context, in SubmitChangeInput) (*SubmitChangeResponse, error) {
@@ -656,6 +717,10 @@ func (c *Client) RecordAgentOutcome(ctx context.Context, id, outcome, detail str
 // ============================ internal HTTP ============================
 
 func (c *Client) do(ctx context.Context, method, path string, body any, out any) error {
+	return c.doWithHeaders(ctx, method, path, body, out, nil)
+}
+
+func (c *Client) doWithHeaders(ctx context.Context, method, path string, body any, out any, headers map[string]string) error {
 	url := strings.TrimSuffix(c.BaseURL, "/") + path
 	var reqBody io.Reader
 	if body != nil {
@@ -674,6 +739,9 @@ func (c *Client) do(ctx context.Context, method, path string, body any, out any)
 	req.Header.Set("User-Agent", "VisionXIXLabs-Go/1.0")
 	if body != nil {
 		req.Header.Set("Content-Type", "application/json")
+	}
+	for k, v := range headers {
+		req.Header.Set(k, v)
 	}
 
 	resp, err := c.HTTP.Do(req)

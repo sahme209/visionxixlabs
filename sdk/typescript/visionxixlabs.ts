@@ -131,6 +131,40 @@ export type ChangeTicketResponse = { ok: true; data: { id: string; recordedAt: s
 export type ChangeRiskLevel = "low" | "medium" | "high" | "critical";
 
 /** A non-code change submitted for the same gates as a deployment. */
+export interface CreateDeploymentInput {
+  /** "owner/repo" on the connected GitHub App installation. */
+  repository: string;
+  /** Environment slug, e.g. "production". */
+  environment: string;
+  ref?: string;
+  refKind?: "branch" | "tag";
+  pullRequestNumber?: number;
+  promotedFromExecutionId?: string;
+  changeTicket?: string;
+  /** Required while a stability warning is active (10+ characters). */
+  stabilityReason?: string;
+}
+
+export interface DeploymentStatus {
+  id: string;
+  environmentId: string;
+  repositoryFullName: string;
+  sourceRef: string;
+  sourceCommitSha: string;
+  workflowUrl: string | null;
+  source: string;
+  status: string;
+  conclusion: string | null;
+  rollbackStatus: string | null;
+  completedAt: string | null;
+  createdAt: string;
+}
+
+export interface CreateDeploymentResponse {
+  ok: true;
+  data: { dispatched: boolean; execution: DeploymentStatus | null; trackingAvailable: boolean; policyId: string | null; governanceMode: string; replayed?: boolean };
+}
+
 export interface SubmitChangeInput {
   /** Environment slug. */
   environment: string;
@@ -372,6 +406,21 @@ export class VisionXIXLabs {
    */
   recordChangeTicket(input: ChangeTicketInput): Promise<ChangeTicketResponse> {
     return this.post<ChangeTicketResponse>("/api/v1/change-tickets", input as unknown as Record<string, unknown>);
+  }
+
+  /**
+   * POST /api/v1/deployments — start a governed deployment from CI, acting as the key's owner. Every
+   * deployment gate applies; reuse the same idempotencyKey to retry safely (for example after people
+   * approve the commit). A refusal throws VXLApiError with the gate's code, e.g. deploy_approval_required.
+   * Required scope: deploy:request.
+   */
+  createDeployment(input: CreateDeploymentInput, idempotencyKey: string): Promise<CreateDeploymentResponse> {
+    return this.post<CreateDeploymentResponse>("/api/v1/deployments", input as unknown as Record<string, unknown>, { "Idempotency-Key": idempotencyKey });
+  }
+
+  /** GET /api/v1/deployments/{id} — current status; terminal when status is "completed". Required scope: deploy:request. */
+  getDeployment(id: string): Promise<{ ok: true; data: DeploymentStatus }> {
+    return this.get<{ ok: true; data: DeploymentStatus }>(`/api/v1/deployments/${encodeURIComponent(id)}`);
   }
 
   /**

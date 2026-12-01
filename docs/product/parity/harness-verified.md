@@ -132,8 +132,8 @@ Every row of `docs/product/parity/harness-features.md` (H-001 to H-311) was chec
 | H-111 | Tag push trigger (Triggers) | USES | Tag refs deployable (sourceKind tag); trigger is GitHub on:push tags |
 | H-112 | New artifact trigger (Triggers) | USES | GitHub registry_package events; no V19 artifact trigger |
 | H-113 | New Helm chart trigger (Triggers) | MISSING | No Helm chart trigger |
-| H-114 | Custom webhook trigger (Triggers) | MISSING | Deploy route refuses API keys (allowApiKey:false); no webhook-triggered deploy |
-| H-115 | Third-party CI trigger (Triggers) | MISSING | External CI can gate (v1/release-gate) but cannot trigger a governed deploy |
+| H-114 | Custom webhook trigger (Triggers) | HAS | app/api/v1/deployments (deploy:request, same gates as desktop, acts as key owner) — added 1 Dec 2026 |
+| H-115 | Third-party CI trigger (Triggers) | HAS | `vxl deploy` + SDK createDeployment from any CI — added 1 Dec 2026 |
 | H-116 | Terraform Cloud notification trigger (Triggers) | N/A | Terraform Cloud niche |
 | H-117 | EventRelay generic webhook trigger (Triggers) | MISSING | No generic event relay trigger |
 | H-118 | EventRelay Slack trigger (Triggers) | PARTIAL | Slack/Teams approvals (ChatApprovalChannel); no Slack-triggered runs |

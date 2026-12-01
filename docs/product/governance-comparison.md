@@ -123,3 +123,7 @@ Most large outages of recent years came from changes that never went through a c
 | Detect production changes that bypassed every gate, from AWS CloudTrail, Azure Activity Log, GCP audit logs and Kubernetes audit logs (`change.bypass_detected`) | Yes | No | No | No |
 
 Full feature-by-feature matrices against current public documentation, each row checked against V19's code, are in `docs/product/parity/`. The remaining gaps there are the build queue for the next rounds.
+
+## Round 19: governed deploys from any CI (1 December 2026)
+
+`POST /api/v1/deployments` (scope `deploy:request`) and `vxl deploy` start a deployment from Jenkins, GitLab CI, Azure Pipelines, Bitbucket or a script. It runs exactly the desktop app's gate path, shared in `lib/releaseops/governedDeploy.ts`, acting as the key's owner. Before every GitHub write V19 re-checks that the key is live and still has the deploy scope, that the owner is still a member who can deploy, the pinned installation and Governance enrollment. The owner can never approve their own key's deployment; no emergency bypass by API; `*` keys can't deploy. A commit that needs approval opens the approval request for the pipeline to wait on. Closes Harness H-114/H-115 (webhook and third-party CI triggers) and the "CLI can't deploy" gap.

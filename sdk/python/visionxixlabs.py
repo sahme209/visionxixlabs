@@ -153,6 +153,24 @@ class VisionXIXLabs:
         body: Dict[str, Any] = {"provider": provider, "ticketKey": ticket_key, "state": state, **scope}
         return self._post("/api/v1/change-tickets", body)
 
+    def create_deployment(self, repository: str, environment: str, idempotency_key: str, **options: Any) -> Dict[str, Any]:
+        """POST /api/v1/deployments — start a governed deployment from CI, acting as the key's owner.
+
+        Required scope: deploy:request. Every deployment gate applies. Reuse the same idempotency_key to
+        retry safely (for example after people approve the commit). Optional keyword options: ref, refKind,
+        pullRequestNumber, promotedFromExecutionId, changeTicket, stabilityReason.
+        """
+        allowed = {"ref", "refKind", "pullRequestNumber", "promotedFromExecutionId", "changeTicket", "stabilityReason"}
+        unknown = set(options) - allowed
+        if unknown:
+            raise ValueError(f"unknown fields: {', '.join(sorted(unknown))}")
+        body: Dict[str, Any] = {"repository": repository, "environment": environment, **options}
+        return self._post("/api/v1/deployments", body, {"Idempotency-Key": idempotency_key})
+
+    def get_deployment(self, deployment_id: str) -> Dict[str, Any]:
+        """GET /api/v1/deployments/{id} — current status; terminal when status is "completed". Scope: deploy:request."""
+        return self._get(f"/api/v1/deployments/{quote(deployment_id, safe='')}")
+
     def submit_change(
         self, environment: str, kind: str, target: str, summary: str, content_hash: str,
         blast_radius_percent: int, **options: Any
@@ -320,11 +338,11 @@ class VisionXIXLabs:
     def _get(self, path: str) -> Dict[str, Any]:
         return self._execute("GET", path, None)
 
-    def _post(self, path: str, body: Dict[str, Any]) -> Dict[str, Any]:
-        return self._execute("POST", path, body)
+    def _post(self, path: str, body: Dict[str, Any], extra_headers: Optional[Dict[str, str]] = None) -> Dict[str, Any]:
+        return self._execute("POST", path, body, extra_headers)
 
     def _execute(
-        self, method: str, path: str, body: Optional[Dict[str, Any]]
+        self, method: str, path: str, body: Optional[Dict[str, Any]], extra_headers: Optional[Dict[str, str]] = None
     ) -> Dict[str, Any]:
         url = f"{self.base_url}{path}"
         data: Optional[bytes] = None
@@ -335,6 +353,8 @@ class VisionXIXLabs:
         if body is not None:
             data = json.dumps(body).encode("utf-8")
             headers["Content-Type"] = "application/json"
+        if extra_headers:
+            headers.update(extra_headers)
 
         req = urllib.request.Request(url, data=data, method=method, headers=headers)
         try:
