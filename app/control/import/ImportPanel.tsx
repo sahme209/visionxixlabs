@@ -8,7 +8,7 @@ const LABEL: Record<Source, string> = { harness: "Harness", octopus: "Octopus De
 interface Env { slug: string; name: string; tier: string; requiresApproval: boolean; approvalsRequired?: number }
 interface Step { name: string; sourceType: string; v19: string; environments: string[] }
 interface Plan { source: Source; name: string; environments: Env[]; steps: Step[]; unsupported: string[] }
-interface Applied { plan: Plan; created: string[]; existing: string[]; failed: string[]; approvalsSet: string[]; approvalsFailed?: string[]; graceUntil: string | null }
+interface Applied { plan: Plan; created: string[]; existing: string[]; failed: string[]; approvalsSet: string[]; approvalsFailed?: string[]; approvalsNotApplied?: string[]; graceUntil: string | null }
 
 const HELP: Record<Source, string> = {
   jenkins: "Paste a declarative Jenkinsfile. Stages named like \"Deploy to staging\" become V19 environments, and input steps mark approvals. V19 reads the file; it never runs it.",
@@ -76,6 +76,7 @@ export function ImportPanel() {
             return slugs.length > 0 && ` ${slugs.join(", ")} now ${slugs.length === 1 ? "needs" : "need"} ${n > 1 ? `${n} approvals from different people` : "1 approval"} before a release.`;
           })}
           {(applied.approvalsFailed ?? []).length > 0 && <strong className="text-red-300"> Could not save the approval rule for {applied.approvalsFailed!.join(", ")}; they have no approval yet. Set it under <Link href="/control/governance" className="underline underline-offset-2">Governance</Link> before releasing.</strong>}
+          {(applied.approvalsNotApplied ?? []).length > 0 && <strong className="text-amber-300"> {applied.approvalsNotApplied!.join(", ")} already existed with fewer approvals than the source required. V19 didn&apos;t change them: raise their rules under <Link href="/control/governance" className="underline underline-offset-2">Governance</Link> before releasing.</strong>}
           {(() => {
             const missing = applied.plan.environments.filter((e) => e.requiresApproval && !applied.approvalsSet.includes(e.slug) && !(applied.approvalsFailed ?? []).includes(e.slug)).map((e) => e.name);
             return missing.length > 0 && <> Check the approval rules for {missing.join(", ")} under <Link href="/control/governance" className="underline underline-offset-2">Governance</Link>; existing environments keep their rules.</>;

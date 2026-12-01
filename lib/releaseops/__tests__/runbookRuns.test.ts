@@ -113,6 +113,13 @@ describe("customer round 16: every gate again when the run starts", () => {
     expect(await decideRunbookRun({ organizationId: "o", userId: "a2", roles: ["owner"], runId: "run1", decision: "approve" })).toMatchObject({ ok: true, data: { status: "dispatch_failed", error: "deployment_freeze_active" } });
     expect(m.dispatch).not.toHaveBeenCalled();
   });
+  it("round 20: re-checks a raised approval rule when the run starts", async () => {
+    m.runFind.mockResolvedValue(approvedRun);
+    m.env.mockResolvedValue({ id: "e1", slug: "production-dr", changeWindowRuleJson: null, changeTicketRule: null, approverGroupId: null });
+    m.envLevel.mockResolvedValue(5);
+    expect(await decideRunbookRun({ organizationId: "o", userId: "a2", roles: ["owner"], runId: "run1", decision: "approve" })).toMatchObject({ ok: true, data: { status: "dispatch_failed", error: "approval_rule_raised" } });
+    expect(m.dispatch).not.toHaveBeenCalled();
+  });
   it("uses the environment's approver group and approval level", async () => {
     m.runbook.mockResolvedValue(row("none"));
     m.envLevel.mockResolvedValue(3);

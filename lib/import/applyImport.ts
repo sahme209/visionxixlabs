@@ -3,6 +3,7 @@ import "server-only";
 import { prisma } from "@/lib/db";
 import { buildEnvironmentCreateResponse, type EnvironmentCreateRepo } from "@/lib/releaseops/environmentCreateResponder";
 import { setEnvironmentApprovals } from "@/lib/releaseops/setEnvironmentApprovals";
+import { requiredApprovalsFor } from "@/lib/releaseops/deployApprovals";
 import { importGraceUntil, planImport, planQualifiesForGrace, type ImportPlan, type ImportSource } from "./importPlan";
 
 export interface ApplyImportResult {
@@ -14,6 +15,8 @@ export interface ApplyImportResult {
   approvalsSet: string[];
   /** Created environments whose approval rule could not be saved: they have NO approval yet. */
   approvalsFailed: string[];
+  /** Existing environments the source gates behind an approval they don't have in V19. Not changed: set them yourself. */
+  approvalsNotApplied: string[];
   /** Production services are not charged before this date because of an import. */
   graceUntil: string | null;
 }
@@ -33,13 +36,21 @@ export async function readFirstImportAt(organizationId: string): Promise<Date | 
  */
 export async function applyImport(input: { organizationId: string; actorId: string; source: ImportSource; text: string }): Promise<ApplyImportResult> {
   const plan = planImport(input.source, input.text);
-  const created: string[] = [], existing: string[] = [], failed: string[] = [], approvalsSet: string[] = [], approvalsFailed: string[] = [];
+  const created: string[] = [], existing: string[] = [], failed: string[] = [], approvalsSet: string[] = [], approvalsFailed: string[] = [], approvalsNotApplied: string[] = [];
   for (const [i, env] of plan.environments.entries()) {
     const res = await buildEnvironmentCreateResponse(prisma as unknown as EnvironmentCreateRepo, {
       organizationId: input.organizationId, slug: env.slug, name: env.name, tier: env.tier, displayOrder: i,
     });
     if (!res.body.ok) { failed.push(env.slug); continue; }
-    if (!res.body.data.created) { existing.push(env.slug); continue; }
+    if (!res.body.data.created) {
+      existing.push(env.slug);
+      // An existing environment keeps its rules, but say so when it has fewer approvals than the source required.
+      if (env.requiresApproval) {
+        const have = await requiredApprovalsFor(input.organizationId, res.body.data.id).catch(() => 0);
+        if (have < Math.min(5, Math.max(1, env.approvalsRequired ?? 1))) approvalsNotApplied.push(env.slug);
+      }
+      continue;
+    }
     created.push(env.slug);
     // Carry an approval over only onto environments this import created; existing ones keep their rules.
     if (env.requiresApproval) {
@@ -56,5 +67,5 @@ export async function applyImport(input: { organizationId: string; actorId: stri
     },
   });
   const graceUntil = importGraceUntil(await readFirstImportAt(input.organizationId));
-  return { plan, created, existing, failed, approvalsSet, approvalsFailed, graceUntil: graceUntil?.toISOString() ?? null };
+  return { plan, created, existing, failed, approvalsSet, approvalsFailed, approvalsNotApplied, graceUntil: graceUntil?.toISOString() ?? null };
 }

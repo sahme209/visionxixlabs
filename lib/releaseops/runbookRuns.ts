@@ -111,7 +111,7 @@ export async function dispatchRunbookRun(organizationId: string, runId: string, 
   if (claimed.count !== 1) return no("run_not_dispatchable");
   const run = await prisma.runbookRun.findFirstOrThrow({ where: { id: runId, organizationId } });
   const runbook = await prisma.workspaceRunbook.findFirst({ where: { id: run.runbookId, organizationId } });
-  const environment = await prisma.environment.findFirst({ where: { id: run.environmentId, organizationId }, select: { slug: true, changeWindowRuleJson: true, changeTicketRule: true, approverGroupId: true } });
+  const environment = await prisma.environment.findFirst({ where: { id: run.environmentId, organizationId }, select: { slug: true, tags: true, changeWindowRuleJson: true, changeTicketRule: true, approverGroupId: true } });
   const repo = parseRepositoryFullName(run.repositoryFullName);
   const fail = async (status: string, error: string) => {
     await prisma.runbookRun.updateMany({ where: { id: runId, organizationId, status: "dispatching" }, data: { status } });
@@ -123,6 +123,11 @@ export async function dispatchRunbookRun(organizationId: string, runId: string, 
   // Every gate again, now: a freeze, a closed window, a ticket that was closed, or an approver who left.
   const window = changeWindowGate(environment.changeWindowRuleJson, new Date());
   if (!window.ok) return fail("dispatch_failed", window.error);
+  // A tenant archived since the request is held, like a deploy.
+  if (await archivedTenantOf(organizationId, environment.tags).catch(() => "unavailable")) return fail("dispatch_failed", "tenant_archived");
+  // The environment's approval rule raised since the request: the run needs that many approvals now.
+  const nowRequired = await requiredApprovalsFor(organizationId, run.environmentId).catch(() => Number.POSITIVE_INFINITY);
+  if (nowRequired > run.requiredApprovals) return fail("dispatch_failed", "approval_rule_raised");
   const ticket = await changeTicketGate({ organizationId, changeTicketRule: environment.changeTicketRule, environmentSlug: environment.slug, ticketKey: run.changeTicket, commitSha: null, now: new Date(), actorUserId: run.requestedBy });
   if (!ticket.ok) return fail("dispatch_failed", ticket.error);
   if (run.requiredApprovals > 0) {
