@@ -168,6 +168,8 @@ jobs:
     needs: [test]
     env:
       V19_API_KEY: ${{ secrets.V19_API_KEY }}
+      # The V19 check (kind build-once artifact, no required signer) that receives this digest.
+      V19_DIGEST_CHECK: ${{ vars.V19_DIGEST_CHECK }}
     steps:
       - name: Check out source
         uses: actions/checkout@v7
@@ -180,8 +182,11 @@ jobs:
           body=$(jq -n --arg sha "$GITHUB_SHA" --arg d "$digest" \
             --arg url "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" \
             --arg idem "run-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT-build-digest" \
-            '{checkKey:"build-digest", checkVersion:1, stage:"validate", status:"passed", releaseRef:$sha, artifactDigest:$d, runUrl:$url, idempotencyKey:$idem}')
+            --arg key "${V19_DIGEST_CHECK:-v19-source-digest}" \
+            '{checkKey:$key, checkVersion:1, stage:"validate", status:"passed", releaseRef:$sha, artifactDigest:$d, runUrl:$url, idempotencyKey:$idem}')
           code=$(curl -sS --max-time 30 -o /tmp/v19-report.json -w '%{http_code}' -X POST "https://visionxixlabs.com/api/v1/checks/results" \
             -H "Authorization: Bearer $V19_API_KEY" -H "Content-Type: application/json" -d "$body" || echo 000)
-          if [ "$code" = 200 ] || [ "$code" = 201 ]; then echo "Reported $digest for $GITHUB_SHA"
+          recorded=$(jq -r '"\(.recordedStatus // "unknown")\(if .statusReason then " (" + .statusReason + ")" else "" end)"' /tmp/v19-report.json 2>/dev/null || echo unknown)
+          if { [ "$code" = 200 ] || [ "$code" = 201 ]; } && [ "${recorded%% *}" = passed ]; then echo "Reported $digest for $GITHUB_SHA: $recorded"
+          elif [ "$code" = 200 ] || [ "$code" = 201 ]; then echo "::warning::V19 recorded the build digest as $recorded, so it can't be used for promotion"
           else echo "::warning::V19 did not record the build digest (HTTP $code): $(jq -r '.error // empty' /tmp/v19-report.json 2>/dev/null)"; fi
