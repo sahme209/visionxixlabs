@@ -16,10 +16,11 @@ import {
 import { PageIntro } from "@/components/dashboard/PageIntro";
 import { GitLabConnectionPanel } from "@/components/cockpit/GitLabConnectionPanel";
 import {RepositorySyncControls} from "@/components/cockpit/RepositorySyncControls";
+import { ForgejoConnectionPanel } from "@/components/cockpit/ForgejoConnectionPanel";
 
 interface ListRow {
   id: string;
-  provider: "github" | "gitlab" | "azuredevops" | "other";
+  provider: "github" | "gitlab" | "azuredevops" | "forgejo" | "other";
   displayName: string;
   remoteUrl: string;
   defaultBranch: string;
@@ -49,6 +50,7 @@ const PROVIDER_LABEL: Record<ListRow["provider"], string> = {
   github: "GitHub",
   gitlab: "GitLab",
   azuredevops: "Azure DevOps",
+  forgejo: "Forgejo / Gitea",
   other: "Other",
 };
 
@@ -90,9 +92,9 @@ export default function RepositoriesPage() {
       <PageIntro
         kicker={`ReleaseOps · repositories${data ? ` · ${data.summary.total} tracked` : ""}`}
         title={<>Every repo. <span className="text-zinc-500">One audit lens.</span></>}
-        description="Inventory of repositories the platform discovers via GitHub / GitLab / Azure DevOps adapters. Drives branch validation, release-tag diffs, evidence packs."
+        description="Inventory of repositories the platform discovers via GitHub / GitLab / Azure DevOps / self-hosted Forgejo and Gitea adapters. Drives branch validation, release-tag diffs, evidence packs."
         helps="See which repos have weak branch protection, which have open work, and which workflows last ran."
-        connectFirst="Connect a Git provider in Connectors. Where enabled, workspace managers can register and verify GitLab read access on a tracked repository."
+        connectFirst="Connect a Git provider in Connectors. Where enabled, workspace managers can register and verify GitLab read access on a tracked repository. For code on your own Forgejo or Gitea server, connect the server below and register each repository with its https:// URL."
         engineers={["DevOps", "Release Captain", "Security"]}
         requiresApproval="Configuration edits (protection settings, PR templates) belong on the provider side."
         actions={[
@@ -103,6 +105,7 @@ export default function RepositoriesPage() {
       />
 
       <NewRepositoryPanel onCreated={loadList} />
+      <ForgejoConnectionPanel />
 
       {loading && (
         <div className="rounded-2xl border border-white/6 bg-white/2 p-5 mb-6 text-[12px] text-zinc-400">
@@ -182,6 +185,7 @@ export default function RepositoriesPage() {
                     </div>
                   </div>
                   {(r.provider === "github" || r.provider === "azuredevops") && <RepositorySyncControls repositoryId={r.id} />}
+                  {r.provider === "forgejo" && <RepositorySyncControls repositoryId={r.id} />}
                   {r.provider === "gitlab" && <GitLabConnectionPanel repositoryId={r.id}>
                     <RepositorySyncControls repositoryId={r.id} />
                   </GitLabConnectionPanel>}
@@ -226,7 +230,7 @@ type NewRepoState =
 
 function NewRepositoryPanel({ onCreated }: { onCreated: () => void }) {
   const [state, setState] = useState<NewRepoState>({ kind: "closed" });
-  const [provider, setProvider] = useState<"github" | "gitlab" | "azuredevops" | "other">("github");
+  const [provider, setProvider] = useState<"github" | "gitlab" | "azuredevops" | "forgejo" | "other">("github");
   const [owner, setOwner] = useState("");
   const [name, setName] = useState("");
   const [url, setUrl] = useState("");
@@ -298,6 +302,7 @@ function NewRepositoryPanel({ onCreated }: { onCreated: () => void }) {
             <option value="github">GitHub</option>
             <option value="gitlab">GitLab</option>
             <option value="azuredevops">Azure DevOps</option>
+            <option value="forgejo">Forgejo / Gitea (self-hosted)</option>
             <option value="other">Other</option>
           </select>
         </label>

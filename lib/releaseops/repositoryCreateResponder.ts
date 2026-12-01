@@ -15,7 +15,7 @@ import { isMissingTable } from "./releaseListResponder";
    Closed-union provider.
    ────────────────────────────────────────────────────────────── */
 
-export const ALL_REGISTRABLE_PROVIDERS = ["github", "gitlab", "azuredevops", "other"] as const;
+export const ALL_REGISTRABLE_PROVIDERS = ["github", "gitlab", "azuredevops", "forgejo", "other"] as const;
 export type RegistrableProvider = (typeof ALL_REGISTRABLE_PROVIDERS)[number];
 
 /* ──────────────────────────────────────────────────────────────────
@@ -115,6 +115,10 @@ export async function buildRepositoryCreateResponse(
     return { status: 422, body: { ok: false, error: "name_invalid" } };
   }
 
+  // A self-hosted server has no default host, so its URL is required and must be HTTPS.
+  if (provider === "forgejo" && !input.remoteUrl?.trim().startsWith("https://")) {
+    return { status: 422, body: { ok: false, error: "remote_url_invalid", hint: "Self-hosted repositories need their https:// URL, e.g. https://git.example.com/acme/checkout." } };
+  }
   // Derive remoteUrl when not supplied; tolerant of explicit overrides.
   const remoteUrl = input.remoteUrl?.trim() || defaultRemoteUrl(provider, input.remoteOwner, input.remoteName);
   try {
@@ -201,5 +205,6 @@ export function defaultRemoteUrl(provider: RegistrableProvider, owner: string, n
   if (provider === "github") return `https://github.com/${owner}/${name}`;
   if (provider === "gitlab") return `https://gitlab.com/${owner}/${name}`;
   if (provider === "azuredevops") return `https://dev.azure.com/${owner}/${name}/_git/${name}`;
+  // forgejo never reaches here: registration requires an explicit URL.
   return `https://example.invalid/${owner}/${name}`;
 }

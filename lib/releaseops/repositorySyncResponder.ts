@@ -30,6 +30,14 @@ import {
   type GitlabPipelinePayload,
 } from "./providers/gitlabProjectors";
 import {
+  projectForgejoActionRun,
+  projectForgejoPullRequest,
+  projectForgejoRelease,
+  type ForgejoActionRunPayload,
+  type ForgejoPullRequestPayload,
+  type ForgejoReleasePayload,
+} from "./providers/forgejoProjectors";
+import {
   projectAdoPullRequest,
   projectAdoReleaseTag,
   projectAdoPipelineRun,
@@ -103,6 +111,21 @@ export interface GitLabFetcher {
   ): Promise<GitlabPipelinePayload[]>;
 }
 
+export interface ForgejoFetcher {
+  listPullRequests(
+    repo: { owner: string; name: string },
+    opts: { perPage?: number },
+  ): Promise<ForgejoPullRequestPayload[]>;
+  listReleases(
+    repo: { owner: string; name: string },
+    opts: { perPage?: number },
+  ): Promise<ForgejoReleasePayload[]>;
+  listActionRuns(
+    repo: { owner: string; name: string },
+    opts: { perPage?: number },
+  ): Promise<ForgejoActionRunPayload[]>;
+}
+
 export interface AzureDevOpsRepoLocator {
   org: string;
   project: string;
@@ -128,6 +151,7 @@ export interface ProviderFetchers {
   github?: GitHubFetcher;
   gitlab?: GitLabFetcher;
   azuredevops?: AzureDevOpsFetcher;
+  forgejo?: ForgejoFetcher;
 }
 
 /* ──────────────────────────────────────────────────────────────────
@@ -221,9 +245,24 @@ export async function buildRepositorySyncResponse(
           return await syncWorkflowRunsAdo(repo, fetchers.azuredevops, repoRow, locator, input, opts);
       }
     }
+    if (repoRow.provider === "forgejo") {
+      if (!fetchers.forgejo) {
+        return { status: 501, body: { ok: false, error: "fetcher_not_configured", hint: "Connect your Forgejo or Gitea server on the Repositories page first." } };
+      }
+      // Forgejo/Gitea cap page size at 50.
+      const perPage = Math.min(input.perPage ?? 50, 50);
+      switch (input.kind) {
+        case "pull_requests":
+          return await syncPullRequestsForgejo(repo, fetchers.forgejo, repoRow, { ...input, perPage }, opts);
+        case "releases":
+          return await syncReleasesForgejo(repo, fetchers.forgejo, repoRow, { ...input, perPage }, opts);
+        case "workflow_runs":
+          return await syncWorkflowRunsForgejo(repo, fetchers.forgejo, repoRow, { ...input, perPage }, opts);
+      }
+    }
     return {
       status: 400,
-      body: { ok: false, error: "unsupported_provider", hint: `Sync supports github, gitlab, and azuredevops; this repository is ${repoRow.provider}.` },
+      body: { ok: false, error: "unsupported_provider", hint: `Sync supports github, gitlab, azuredevops and forgejo; this repository is ${repoRow.provider}.` },
     };
   } catch (err) {
     if (isMissingTable(err)) {
@@ -362,6 +401,70 @@ async function syncWorkflowRunsGitlab(
     pipelines,
     (p) => `${repoRow.remoteOwner}/${repoRow.remoteName}:pipeline:${p.id}`,
     (p) => projectGitlabPipeline(p, { organizationId: input.organizationId, repositoryId: repoRow.id }),
+    (upsert) => upsertWorkflowRunRecord(repo, { ...upsert, observedAt: opts.now }),
+    { repositoryId: repoRow.id, kind: "workflow_runs", now: opts.now ?? new Date() },
+  );
+}
+
+/* ──────────────────────────────────────────────────────────────────
+   Forgejo / Gitea slices.
+   ────────────────────────────────────────────────────────────── */
+
+async function syncPullRequestsForgejo(
+  repo: RepositorySyncRepo,
+  fetcher: ForgejoFetcher,
+  repoRow: SyncRepositoryRow,
+  input: BuildRepositorySyncInput,
+  opts: { now?: Date },
+): Promise<ResponderResult> {
+  const prs = await fetcher.listPullRequests(
+    { owner: repoRow.remoteOwner, name: repoRow.remoteName },
+    { perPage: input.perPage },
+  );
+  return await projectAndUpsert(
+    prs,
+    (p) => `${repoRow.remoteOwner}/${repoRow.remoteName}#${p.number}`,
+    (p) => projectForgejoPullRequest(p, { organizationId: input.organizationId, repositoryId: repoRow.id }),
+    (upsert) => upsertPullRequestRecord(repo, { ...upsert, observedAt: opts.now }),
+    { repositoryId: repoRow.id, kind: "pull_requests", now: opts.now ?? new Date() },
+  );
+}
+
+async function syncReleasesForgejo(
+  repo: RepositorySyncRepo,
+  fetcher: ForgejoFetcher,
+  repoRow: SyncRepositoryRow,
+  input: BuildRepositorySyncInput,
+  opts: { now?: Date },
+): Promise<ResponderResult> {
+  const releases = await fetcher.listReleases(
+    { owner: repoRow.remoteOwner, name: repoRow.remoteName },
+    { perPage: input.perPage },
+  );
+  return await projectAndUpsert(
+    releases,
+    (r) => `${repoRow.remoteOwner}/${repoRow.remoteName}@${r.tag_name}`,
+    (r) => projectForgejoRelease(r, { organizationId: input.organizationId, repositoryId: repoRow.id }),
+    (upsert) => upsertReleaseTagRecord(repo, { ...upsert, observedAt: opts.now }),
+    { repositoryId: repoRow.id, kind: "releases", now: opts.now ?? new Date() },
+  );
+}
+
+async function syncWorkflowRunsForgejo(
+  repo: RepositorySyncRepo,
+  fetcher: ForgejoFetcher,
+  repoRow: SyncRepositoryRow,
+  input: BuildRepositorySyncInput,
+  opts: { now?: Date },
+): Promise<ResponderResult> {
+  const runs = await fetcher.listActionRuns(
+    { owner: repoRow.remoteOwner, name: repoRow.remoteName },
+    { perPage: input.perPage },
+  );
+  return await projectAndUpsert(
+    runs,
+    (r) => `${repoRow.remoteOwner}/${repoRow.remoteName}:run:${r.id}`,
+    (r) => projectForgejoActionRun(r, { organizationId: input.organizationId, repositoryId: repoRow.id }),
     (upsert) => upsertWorkflowRunRecord(repo, { ...upsert, observedAt: opts.now }),
     { repositoryId: repoRow.id, kind: "workflow_runs", now: opts.now ?? new Date() },
   );
