@@ -14,6 +14,8 @@ the result; ship only if it beats the base model on the held-out test set.
 import argparse
 import json
 
+import torch
+
 from datasets import Dataset
 from peft import LoraConfig
 from trl import SFTConfig, SFTTrainer
@@ -38,7 +40,17 @@ def main() -> None:
     p.add_argument("--rank", type=int, default=32)
     p.add_argument("--batch", type=int, default=8)
     p.add_argument("--max-len", type=int, default=3072)
+    p.add_argument("--qlora", action="store_true", help="Load the base in 4-bit (free 16 GB GPUs such as Kaggle T4)")
     a = p.parse_args()
+
+    bf16 = torch.cuda.is_available() and torch.cuda.is_bf16_supported()
+    model_kwargs = {"torch_dtype": torch.bfloat16 if bf16 else torch.float16}
+    if a.qlora:
+        from transformers import BitsAndBytesConfig
+        model_kwargs["quantization_config"] = BitsAndBytesConfig(
+            load_in_4bit=True, bnb_4bit_quant_type="nf4", bnb_4bit_use_double_quant=True,
+            bnb_4bit_compute_dtype=torch.bfloat16 if bf16 else torch.float16,
+        )
 
     train, val = load(f"{a.data}/train.jsonl"), load(f"{a.data}/val.jsonl")
     cfg = SFTConfig(
@@ -49,7 +61,10 @@ def main() -> None:
         gradient_accumulation_steps=2,
         lr_scheduler_type="cosine",
         warmup_ratio=0.03,
-        bf16=True,
+        bf16=bf16,
+        fp16=not bf16,
+        gradient_checkpointing=True,
+        model_init_kwargs=model_kwargs,
         max_length=a.max_len,
         assistant_only_loss=True,
         eval_strategy="steps",

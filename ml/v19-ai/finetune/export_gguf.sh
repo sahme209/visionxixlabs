@@ -16,6 +16,6 @@ PY
 [ -d llama.cpp ] || git clone --depth 1 https://github.com/ggml-org/llama.cpp
 pip install -r llama.cpp/requirements.txt
 python llama.cpp/convert_hf_to_gguf.py "$OUT/merged" --outtype f16 --outfile "$OUT/v19-ai.f16.gguf"
-cmake -S llama.cpp -B llama.cpp/build -DGGML_CUDA=ON >/dev/null && cmake --build llama.cpp/build --target llama-quantize -j >/dev/null
+cmake -S llama.cpp -B llama.cpp/build -DGGML_CUDA=OFF -DLLAMA_CURL=OFF >/dev/null && cmake --build llama.cpp/build --target llama-quantize -j >/dev/null
 llama.cpp/build/bin/llama-quantize "$OUT/v19-ai.f16.gguf" "$OUT/v19-ai.Q4_K_M.gguf" Q4_K_M
 sha256sum "$OUT/v19-ai.Q4_K_M.gguf"
