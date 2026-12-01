@@ -128,7 +128,9 @@ jobs:
             if ($LASTEXITCODE -ne 0) { throw "winget validate failed" }
           } else {
             "::notice::winget is not on this runner image; manifests were generated and YAML-parsed only"
-            python -c "import sys,glob,yaml;[yaml.safe_load(open(f)) for f in glob.glob('winget-out/*.yaml')];print('yaml ok')"
+            python -m pip install --quiet --disable-pip-version-check pyyaml==6.0.2
+            python -c "import glob,yaml;[yaml.safe_load(open(f)) for f in glob.glob('winget-out/*.yaml')];print('yaml ok')"
+            if ($LASTEXITCODE -ne 0) { throw "winget manifests are not valid YAML" }
           }
       - uses: actions/upload-artifact@v4
         with:
@@ -138,7 +140,7 @@ jobs:
   macos:
     name: macOS signed DMG, .pkg wrap and managed preferences
     needs: resolve
-    runs-on: macos-14
+    runs-on: macos-latest
     timeout-minutes: 20
     env:
       VERSION: ${{ needs.resolve.outputs.version }}
