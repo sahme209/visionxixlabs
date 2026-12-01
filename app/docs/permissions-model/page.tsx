@@ -18,7 +18,7 @@ export default function PermissionsModelPage() {
       />
 
       <Callout title="Preview workflow reference">
-        Separate requester execution is a local preview and is not production-activated. Your installed version may not include an Execute control. Check the controls and release guidance for your installed version; approval status alone does not prove that an action ran.
+        Running an approved action yourself, as the person who requested it, is still a preview and is not turned on in production yet, so your app may not show an Execute button. An approval on its own does not mean the action ran.
       </Callout>
 
       <Callout variant="safe" title="Fail closed">

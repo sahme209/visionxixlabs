@@ -19,12 +19,12 @@ it('mounted walkthrough separates prepared review from real supported execution 
  expect(metadata.description).toMatch(/review.*execution/i);
  expect(metadata.description).not.toMatch(/nothing is auto-applied/i);
 });
-it('mounted capabilities describes a pure policy decision without claiming signed approval or universal admission',()=>{
+it('mounted capabilities says the policy check never approves on its own and shows no source paths',()=>{
  render(createElement(CapabilitiesClient));
- expect(screen.getByText(/supplied rules and context/i)).toBeDefined();
- expect(screen.getByText(/not a signed approval or universal execution admission/i)).toBeDefined();
- expect(document.body.textContent).not.toMatch(/operator-signed scope|tenant charter to every proposal/i);
- expect(screen.getByText(/do not claim live cloud mutation/i)).toBeDefined();
+ expect(screen.getByText(/against your workspace rules/i)).toBeDefined();
+ expect(screen.getByText(/It never approves on its own/i)).toBeDefined();
+ expect(document.body.textContent).not.toMatch(/operator-signed scope|tenant charter to every proposal|lib\/agents\//i);
+ expect(screen.getByText(/not yet been tested against live changes/i)).toBeDefined();
 });
 it('mounted manifesto distinguishes design principles from universal runtime, audit and credential guarantees',()=>{
  render(createElement(ManifestoPage));

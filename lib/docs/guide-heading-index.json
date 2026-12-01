@@ -60,7 +60,7 @@
     {
       "href": "/docs/surfaces",
       "source": "app/docs/surfaces/page.tsx",
-      "sourceSha256": "85e10b23113a2c76cdafb600367387e3345eebe49c1dcc2db3726669dfea6afd",
+      "sourceSha256": "284ecffd6967773c160de467b3ef492cf69bddc6782f4a4b5b9721e915c778c5",
       "fields": [
         "Find the right place to work.",
         "Use the desktop for operational work and the website for public guidance. Start from the task you need to complete, then check its access and next decision.",
@@ -128,7 +128,7 @@
     {
       "href": "/docs/approval-workflow",
       "source": "app/docs/approval-workflow/page.tsx",
-      "sourceSha256": "05a79e401e0daf6d0a7831f635501aee714071591cb4947f85a9fc733a61e480",
+      "sourceSha256": "88237dc2f994137df22e952230a9dab1c651025ceff065643acc429239ad539b",
       "fields": [
         "A write starts as a proposal.",
         "For registered Agent tools, low-risk context can be inspected inline; medium- and high-risk changes become proposals that require explicit human approval.",
@@ -307,7 +307,7 @@
     {
       "href": "/docs/permissions-model",
       "source": "app/docs/permissions-model/page.tsx",
-      "sourceSha256": "2525b35a42bfbe7e2162b88685d6883aaaaa088bf4bad0756cf6aa6c81db42aa",
+      "sourceSha256": "c47df691ef72f04f404ade42ccc46c7dec3143c477de8047524c0a93e7971eae",
       "fields": [
         "Each capability has its own authority boundary.",
         "Signing in, reading a repository, proposing a write, approving it, and deploying are separate permissions. V19 does not treat one successful connection as authority for everything else.",
@@ -585,7 +585,7 @@
     {
       "href": "/docs/troubleshooting",
       "source": "app/docs/troubleshooting/page.tsx",
-      "sourceSha256": "557b1990798bac24823b355323812ad32b49b670300beabd0583dc45ac6cdb01",
+      "sourceSha256": "123f89b418ad164e8b4767ee2a8b610c24fb409eaf6b1f46417510c232098153",
       "fields": [
         "Troubleshooting",
         "Start with the visible problem. Installation, connection readiness, approval, and execution are separate checks.",
@@ -631,7 +631,7 @@
     {
       "href": "/docs/glossary",
       "source": "app/docs/glossary/page.tsx",
-      "sourceSha256": "25de0b4d608fcd833bca148fc5f9511ff1d5ad74e4428914d54cdb9fa7339d1b",
+      "sourceSha256": "848ffffd427eea81251b153efed2dd0cabdbfb91c1680372f3381047d569e9f6",
       "fields": [
         "Glossary.",
         "Definitions for vocabulary used across the V19 platform — operational, AI, cloud, and ReleaseOps terms."

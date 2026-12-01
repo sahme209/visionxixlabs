@@ -192,7 +192,7 @@ export function SavedBotTaskWorkspace({headerActionsTarget,recoveryIdentity,obse
   if(file.size>RUNBOOK_LIBRARY_MAX_BYTES){setLibraryNote("The file is larger than 64 KB.");return}
   let raw:string;try{raw=await file.text()}catch{setLibraryNote("The file could not be read.");return}
   const parsed=parseRunbookLibrary(raw);
-  if(!parsed.ok){setLibraryNote(parsed.error);return}
+  if(!parsed.ok){setLibraryNote(plainError(parsed.error));return}
   setLibraryRunbooks(parsed.runbooks);
   setLibraryNote(`Loaded ${parsed.runbooks.length} ${parsed.runbooks.length===1?"runbook":"runbooks"} from ${file.name.slice(0,80)} for this session. Nothing was saved or run.`);
  }
@@ -336,7 +336,7 @@ export function SavedBotTaskWorkspace({headerActionsTarget,recoveryIdentity,obse
      {confirmOpen&&<aside role="alert" ref={replacePrompt} tabIndex={-1} className="studio-task-replace-prompt rounded-lg border border-white/10 p-4 text-sm text-zinc-300"><p>{confirmOpen==="new"?"Starting a new draft clears unsaved text in this editor.":"Opening the saved version replaces unsaved text in this editor."} Your saved history is preserved.</p><div className="mt-3 flex flex-wrap gap-3"><button data-help-id="bot.workspace.replace-keep-editing" type="button" className="btn-secondary" onClick={cancelReplace}>Keep editing</button><button data-help-id="bot.workspace.replace-confirm" type="button" className="btn-secondary" onClick={()=>{const id=confirmOpen;replaceOpener.current=null;setConfirmOpen(undefined);void openSaved(id)}}>{confirmOpen==="new"?"Start new draft":"Open saved draft"}</button></div></aside>}
      {busy&&busy!=="history"&&<p role="status" className="text-sm text-zinc-400">{busy==="save"?"Saving task draft…":busy==="open"?"Opening saved draft…":"Loading saved tasks…"}</p>}
      {note&&<p role="status" className="text-sm text-zinc-300">{note}</p>}
-     {error&&<p role="alert" className="text-sm text-rose-300">{error}</p>}
+     {error&&<p role="alert" className="text-sm text-rose-300">{plainError(error)}</p>}
      {pending&&<div className="space-y-2 text-sm text-zinc-400"><p>The editor is retained while this save is unconfirmed. Retrying uses the same content and save identifier.</p><button data-help-id="bot.workspace.save-retry" type="button" className="btn-secondary" disabled={Boolean(busy)} onClick={()=>void save(undefined,pending)}>Retry same save</button></div>}
      {conflict&&selected&&<div className="flex flex-wrap gap-3"><button data-help-id="bot.workspace.conflict-review-saved" type="button" className="btn-secondary" disabled={historyLocked} onClick={event=>openVersionHistory(event.currentTarget)}>Review saved version</button><button type="button" className="btn-secondary" disabled={historyLocked} onClick={event=>requestOpen(selected.id,event.currentTarget)}>Open latest saved draft</button><button data-help-id="bot.workspace.conflict-keep-new" type="button" className="btn-secondary" disabled={Boolean(busy)} onClick={()=>{setSelected(null);setConflict(false);setHistory(undefined);setHistoryError(undefined);requestKey.current=crypto.randomUUID();setNote("Your edits are retained as a new unsaved draft. Saving will create a separate task draft.")}}>Keep edits as new draft</button></div>}
     </div>

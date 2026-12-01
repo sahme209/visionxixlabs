@@ -13,8 +13,8 @@ it('mounts a semantic source-scoped Bot response flow on the real Security page'
  const stages=within(figure).getByRole('list',{name:'Bot response stages'});
  expect(within(stages).getAllByRole('listitem')).toHaveLength(4);
  for(const title of ['Unsent local draft','Saved workspace draft','Explicit AI request','Recorded outcome'])expect(within(stages).getByRole('heading',{name:title})).toBeTruthy();
- expect(within(figure).getByText(/Source-inspected illustration/)).toBeTruthy();
- expect(within(figure).getByText(/not a recording or connection inspection/)).toBeTruthy();
+ expect(within(figure).getByText(/Illustration of how a V19 Bot request moves/)).toBeTruthy();
+ expect(within(figure).getByText(/not a recording/)).toBeTruthy();
 });
 it('explains save, exact prompt data and uncertain results without suggesting automatic tool use',()=>{
  render(createElement(SecurityPage));

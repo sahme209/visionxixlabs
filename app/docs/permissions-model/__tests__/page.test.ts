@@ -4,8 +4,8 @@ import PermissionsModelPage,{metadata} from '../page';
 it('labels separate execution as a local preview without implying production availability',()=>{
  const html=renderToStaticMarkup(PermissionsModelPage());
  expect(html).toContain('Preview workflow reference');
- expect(html).toContain('local preview and is not production-activated');
- expect(html).toContain('may not include an Execute control');
+ expect(html).toContain('still a preview and is not turned on in production yet');
+ expect(html).toContain('may not show an Execute button');
  expect(metadata.description).not.toContain('released');
 });
 it('distinguishes capability checks, independent review and requester execution without universal approval claims',()=>{
