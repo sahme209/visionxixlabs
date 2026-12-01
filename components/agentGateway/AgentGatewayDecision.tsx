@@ -11,7 +11,7 @@ export function AgentGatewayDecision({ organizationId, requestId }: { organizati
     try {
       const res = await fetch(`/api/agent-gateway/requests/${encodeURIComponent(requestId)}/decision`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ organizationId, decision, note: note || undefined }) });
       const body = await res.json().catch(() => ({}));
-      if (!res.ok || !body.ok) setError(body.error === "self_approval_forbidden" ? "You minted this agent's key, so another admin must decide." : body.error === "second_approver_must_differ" ? "You already approved this. A different admin must give the second approval." : `The ${decision === "approve" ? "approval" : "rejection"} couldn't be saved. Refresh and try again.`);
+      if (!res.ok || !body.ok) setError(body.error === "self_approval_forbidden" ? "You minted this agent's key, so another admin must decide." : body.error === "self_approval_team_recently_changed" ? "You minted this agent's key and the team changed in the last 24 hours (a new workspace counts), so you can decide it yourself only after a quiet day. Invite a second owner or admin to decide now." : body.error === "not_in_approver_group" ? "Only members of this environment's approver group can decide this." : body.error === "second_approver_must_differ" ? "You already approved this. A different admin must give the second approval." : `The ${decision === "approve" ? "approval" : "rejection"} couldn't be saved. Refresh and try again.`);
       else router.refresh();
     } finally { setBusy(false); }
   }
