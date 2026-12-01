@@ -50,7 +50,7 @@ it('keeps Home focused on the approved static hero, feature panels and one media
  const main=screen.getByRole('main'),first=main.querySelector<HTMLElement>(':scope > section')!;
  expect(within(first).getByRole('link',{name:'Explore V19'}).getAttribute('href')).toBe('/product');
  expect(within(first).getByText(/What you can do depends on your installed version and your workspace permissions/)).toBeTruthy();
- expect(within(first).getByRole('heading',{level:1,name:'Deploy with clarity.'})).toBeTruthy();
+ expect(within(first).getByRole('heading',{level:1,name:'Change safety for regulated teams.'})).toBeTruthy();
  expect(first.querySelector('canvas,video')).toBeNull();
  const media=screen.getByRole('heading',{level:2,name:'See the workflow in context.'}).closest('section')!;
  expect(within(media).getByText('Existing media fixture')).toBeTruthy();
