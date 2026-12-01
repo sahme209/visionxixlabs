@@ -15,6 +15,8 @@ export const WEBHOOK_EVENT_CATALOG: readonly WebhookEventEntry[] = [
   { kind: "change.halted", group: "Releases", description: "A change's health check regressed after it was applied; later stages are blocked. Roll it back." },
   { kind: "deployment.cancelled", group: "Releases", description: "Someone cancelled a running deployment." },
   { kind: "deployment.retried", group: "Releases", description: "The failed jobs of a failed deployment were run again (same commit)." },
+  { kind: "deployment.succeeded", group: "Releases", description: "A deployment finished successfully. Lists the environments that promote from it, so a pipeline can promote the same commit." },
+  { kind: "deployment.failed", group: "Releases", description: "A deployment finished without success (failed, cancelled, timed out or built the wrong commit)." },
   { kind: "deployment.error_budget_burn", group: "Releases", description: "A service began spending its error budget at least 14.4 times too fast within two hours of a deployment. Roll it back." },
   { kind: "change.bypass_detected", group: "Releases", description: "A production change in a cloud or cluster audit log that no V19 deployment or change explains." },
   { kind: "release_gate.passed", group: "Releases", description: "A release gate check passed." },

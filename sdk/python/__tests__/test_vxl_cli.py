@@ -413,6 +413,11 @@ class DeployCliTests(unittest.TestCase):
         self.assertEqual(code, vxl_cli.EXIT_OK)
         self.assertEqual(client.calls, [("acme/api", "production", "ci-42", {"ref": "v1.2.3", "refKind": "tag"})])
 
+    def test_promotes_from_an_earlier_deployment(self) -> None:
+        client = _FakeDeployClient([])
+        self._run(["deploy", "--repo", "acme/api", "--env", "production", "--idempotency-key", "ci-43", "--promoted-from", "dep_1"], client)
+        self.assertEqual(client.calls[0][3], {"ref": "main", "refKind": "branch", "promotedFromExecutionId": "dep_1"})
+
     def test_wait_exits_one_on_failed_deploy_and_zero_on_success(self) -> None:
         failed = _FakeDeployClient([{"status": "in_progress"}, {"status": "completed", "conclusion": "failure"}])
         self.assertEqual(self._run(["deploy", "--repo", "acme/api", "--env", "production", "--idempotency-key", "ci-42", "--wait"], failed), vxl_cli.EXIT_COMMAND_FAILED)

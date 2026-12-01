@@ -36,6 +36,7 @@ const mocks = vi.hoisted(() => ({
   bypassRequests: vi.fn(async (): Promise<unknown[]> => []),
   approvalClaim: vi.fn(async () => ({ count: 1 })),
   sloSamples: vi.fn(async (): Promise<unknown[]> => []),
+  incidentCount: vi.fn(async (): Promise<number> => 0),
 }));
 
 vi.mock("@/lib/releaseops/imageWorkflowVerification", () => ({ verifyImageWorkflowAtCommit: (...a: unknown[]) => mocks.verifyWorkflow(...a), workflowFileAtCommit: (...a: unknown[]) => mocks.workflowFile(...a) }));
@@ -52,7 +53,7 @@ vi.mock("@/lib/db", () => ({
     repository: { findMany: mocks.findRepositories },
     branchEnvironmentPolicy: { findMany: mocks.findBranchPolicies },
     release: { findMany: mocks.findReleases },
-    deploymentIncident: { findMany: async () => [] },
+    deploymentIncident: { findMany: async () => [], count: mocks.incidentCount },
     serviceDeploymentTarget: { findUnique: mocks.serviceTarget },
     workflowDeploymentTarget: { findUnique: mocks.workflowTarget },
     deploymentCheckResult: { findMany: mocks.digestResult },
@@ -354,6 +355,19 @@ describe("POST /api/desktop/environments/deploy", () => {
     expect(unreadable.status).toBe(503);
     expect(await unreadable.json()).toMatchObject({ error: "slo_storage_unavailable" });
     mocks.sloSamples.mockResolvedValue([]);
+  });
+
+  it("turns high deploy risk into approvals when the environment enforces risk", async () => {
+    const { POST } = await import("../route");
+    mocks.findEnvironment.mockResolvedValue({ id: "env_1", organizationId: "org-1", tier: "staging", tags: ["risk-gate:on"], changeWindowRuleJson: null });
+    mocks.findTarget.mockResolvedValue(target);
+    mocks.resolveTenantScopedToken.mockResolvedValue({ ok: true, token: "installation-token" });
+    mocks.incidentCount.mockResolvedValue(1);
+    const res = await POST(request({ repositoryFullName: "acme/widgets", environmentId: "env_1" }));
+    expect(res.status).toBe(409);
+    expect(await res.json()).toMatchObject({ error: "deploy_approval_required", requiredApprovals: 1, risk: { level: "high", reasons: expect.arrayContaining(["an incident is open", "no rollback plan"]) } });
+    expect(mocks.dispatchWorkflow).not.toHaveBeenCalled();
+    mocks.incidentCount.mockResolvedValue(0);
   });
 
   it("refuses a later ring until the previous ring deployed this commit", async () => {

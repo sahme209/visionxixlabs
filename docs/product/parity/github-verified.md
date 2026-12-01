@@ -33,7 +33,7 @@ Notes: evidence paths are the file where the behavior lives. 'Flag-gated' means 
 | G-010 | Actions: triggers: Event `repository_dispatch` | N/A | V19 dispatches via workflow_dispatch instead |
 | G-011 | Actions: triggers: Event `schedule` | HAS | Own scheduled deploys: lib/releaseops/scheduledDeploy.ts (+ app/api/cron) |
 | G-012 | Actions: triggers: Event `deployment` | PARTIAL | V19 records its own deployments (DeploymentExecution); does not create GitHub Deployments |
-| G-013 | Actions: triggers: Event `deployment_status` | MISSING | No GitHub deployment/deployment_status sync; GitHub Deployments tab blind to V19 |
+| G-013 | Actions: triggers: Event `deployment_status` | PARTIAL | V19 webhooks deployment.succeeded / deployment.failed (once per finished deploy); GitHub Deployments tab still not mirrored — added 1 Dec 2026 |
 | G-014 | Actions: triggers: Event `check_run` | USES | Reads check runs for CI gating: lib/connectors/github/githubWriteClient.ts getCommitCiStatus (never posts its own) |
 | G-015 | Actions: triggers: Event `check_suite` | N/A | CI trigger semantics; delegated to GitHub Actions |
 | G-016 | Actions: triggers: Event `status` | USES | Reads combined commit status: lib/connectors/github/githubWriteClient.ts getCommitCiStatus |

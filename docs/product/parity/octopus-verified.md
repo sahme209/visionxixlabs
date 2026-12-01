@@ -229,7 +229,7 @@ Architecture context: V19 has no execution agent or worker. Deploys dispatch the
 | O-219 | Lifecycles: Phases | PARTIAL | ring:N tags as waves (lib/releaseops/ringGate.ts) |
 | O-220 | Lifecycles: Optional phases | MISSING | no optional phases |
 | O-221 | Lifecycles: Minimum environments to progress | HAS | lib/releaseops/ringGate.ts (one vs rollout:all of previous ring) |
-| O-222 | Lifecycles: Automatic deployment on phase entry | MISSING | no auto-deploy on promotion (autopilot only for agents) |
+| O-222 | Lifecycles: Automatic deployment on phase entry | PARTIAL | deployment.succeeded lists nextEnvironments from promotion policies; a pipeline (or `vxl deploy --promoted-from`) promotes through the next stage's gates. V19 deliberately never deploys without a requester — added 1 Dec 2026 |
 | O-223 | Lifecycles: Priority phases | N/A | no own task queue |
 | O-224 | Lifecycles: Default lifecycle | PARTIAL | environment displayOrder/tier (prisma Environment) |
 | O-225 | Lifecycles: Lifecycle/phase retention | MISSING | no release retention policy |

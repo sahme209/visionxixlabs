@@ -294,6 +294,8 @@ def cmd_deploy(args: argparse.Namespace) -> None:
     options: Dict[str, Any] = {"ref": args.ref, "refKind": args.ref_kind}
     if args.change_ticket:
         options["changeTicket"] = args.change_ticket
+    if args.promoted_from:
+        options["promotedFromExecutionId"] = args.promoted_from
     data = handle_api_call(lambda: client.create_deployment(args.repo, args.env, args.idempotency_key, **options))
     execution = (data.get("data") or {}).get("execution") or {}
     if not args.wait or not execution.get("id"):
@@ -724,6 +726,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_deploy.add_argument("--ref", default="main", help="Branch or tag to deploy (default main).")
     p_deploy.add_argument("--ref-kind", choices=["branch", "tag"], default="branch")
     p_deploy.add_argument("--change-ticket", default=None, help="Approved Jira or ServiceNow ticket, when the environment requires one.")
+    p_deploy.add_argument("--promoted-from", default=None, help="Deployment id this promotes (from a deployment.succeeded event); the next stage's gates still apply.")
     p_deploy.add_argument("--idempotency-key", required=True, help="Stable per pipeline run, e.g. ci-$RUN_ID. Retry with the same key.")
     p_deploy.add_argument("--wait", action="store_true", help="Wait for the deployment to finish.")
     p_deploy.add_argument("--timeout", type=int, default=1800, help="Seconds to wait with --wait (default 1800).")

@@ -27,6 +27,8 @@ export interface ChangeRiskInput {
   stabilityElevated: boolean;
   /** An incident is open for this environment. */
   openIncident: boolean;
+  /** A service in this environment is burning or has spent its error budget. */
+  errorBudgetBurning?: boolean;
   /** Local hour (0-23) and weekday (0 = Sunday) where the environment's people work. */
   localHour: number;
   localWeekday: number;
@@ -55,6 +57,7 @@ export function scoreChangeRisk(input: ChangeRiskInput): ChangeRisk {
   if (input.agentInitiated) add(1, "made by an AI agent");
   if (input.stabilityElevated) add(2, "recent changes are failing more than usual");
   if (input.openIncident) add(2, "an incident is open");
+  if (input.errorBudgetBurning) add(2, "a service is burning its error budget");
   const weekend = input.localWeekday === 0 || input.localWeekday === 6;
   const lateFriday = input.localWeekday === 5 && input.localHour >= 15;
   const offHours = input.localHour < 7 || input.localHour >= 19;

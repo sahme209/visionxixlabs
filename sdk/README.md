@@ -96,6 +96,13 @@ window and freeze) with `POST /api/v1/deployments/{id}/retry`.
 SDKs: `createDeployment()` / `create_deployment()` / `CreateDeployment(ctx)` and
 `getDeployment()` / `get_deployment()` / `GetDeployment(ctx)`.
 
+Every deployment is risk-scored from facts (environment tier, a good deployment to
+roll back to, failing recent releases, open incidents, a burning error budget, local
+time). The success response and the audit record carry `risk: { level, score,
+reasons }`. Tag an environment `risk-gate:on` to require one approval for `high`
+risk and two for `critical`, on top of the environment's own rule; the refusal is
+`deploy_approval_required` with `risk`.
+
 ## Error budgets: `/api/v1/slo/samples`
 
 Tag an environment `slo:<percent>` (for example `slo:99.9`), optionally
@@ -551,11 +558,20 @@ workspace.access_requested         deployment.blocked          webhook.ping
 deployment.freeze_started          deployment.freeze_ended     deployment.rolled_back
 change.blocked                     change.halted               change.bypass_detected
 deployment.cancelled               deployment.retried          deployment.error_budget_burn
+deployment.succeeded               deployment.failed
 ```
 
 `deployment.cancelled` and `deployment.retried` fire when someone cancels a
 running deployment or re-runs a failed one's failed jobs: `{ deploymentExecutionId,
 environmentId, repositoryFullName, commitSha }`.
+
+`deployment.succeeded` and `deployment.failed` fire once when a deployment
+finishes: `{ deploymentExecutionId, environmentId, repositoryFullName, commitSha,
+ref, conclusion, workflowUrl }`. A success adds `nextEnvironments`: the
+environments whose branch policy promotes from this one. To promote, call
+`POST /api/v1/deployments` for each with `promotedFromExecutionId` set to
+`deploymentExecutionId` (`vxl deploy --promoted-from <id>`); the next stage's gates (approvals, windows, checks, error
+budget, risk) all apply. V19 never promotes without that request.
 
 `deployment.error_budget_burn` fires once per deployment when a service starts
 spending its error budget at least 14.4x too fast within two hours of it:

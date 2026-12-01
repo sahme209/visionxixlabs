@@ -33,8 +33,9 @@ import type { RingGateRepo } from "@/lib/releaseops/ringGate";
 import { changeWindowGate, commitGates } from "@/lib/releaseops/releaseGates";
 import { readStabilityWarning, type StabilityRepo } from "@/lib/releaseops/stabilityWarning";
 import { readErrorBudget } from "@/lib/slo/sloSampleStore";
+import { assessDeployRisk, deployApprovalsRequired, type DeployRiskAssessment } from "@/lib/releaseops/deployRisk";
 import { dispatchWebhookEvent } from "@/lib/webhooks/dispatchWebhookEvent";
-import { bypassAgreement, findUsableApproval, markApprovalUsed, releaseApprovalClaim, requiredApprovalsFor } from "@/lib/releaseops/deployApprovals";
+import { bypassAgreement, findUsableApproval, markApprovalUsed, releaseApprovalClaim } from "@/lib/releaseops/deployApprovals";
 import { buildOnceDigestFor } from "@/lib/releaseops/buildOnceDigest";
 import { changeTicketGate } from "@/lib/releaseops/changeTicketStore";
 import { archivedTenantOf } from "@/lib/releaseops/archivedTenant";
@@ -285,6 +286,7 @@ export async function runGovernedDeploy(request: NextRequest, session: GovernedD
   let usableApproval: { id: string } | null = null;
   // The change ticket this deploy is made under: only one the environment's rule checked is recorded.
   let acceptedTicket: string | null = null;
+  let riskAssessment: DeployRiskAssessment | null = null;
   if (!emergencyBypass) {
     // Ring N also waits for a successful deployment of this commit in ring N-1 (environment tags).
     const gates = await commitGates(prisma as unknown as DeploymentCheckGateRepo & RingGateRepo, { organizationId, environmentId, repositoryFullName, commitSha: policy.sourceCommitSha, now: new Date() });
@@ -300,13 +302,16 @@ export async function runGovernedDeploy(request: NextRequest, session: GovernedD
       return gateRefusal(organizationId, environmentId, repositoryFullName, { ...ticket }, 409, String(session.userId));
     }
     acceptedTicket = ticket.ticketKey;
-    // The environment's approval rule: an approved request for exactly this commit is required.
-    const requiredApprovals = await requiredApprovalsFor(organizationId, environmentId).catch(() => -1);
+    // The environment's approval rule, raised by deploy risk when the environment enforces it
+    // (risk-gate:on): an approved request for exactly this commit is required.
+    const approvalRule = await deployApprovalsRequired(organizationId, environment, new Date()).catch(() => ({ required: -1, assessment: null }));
+    riskAssessment = approvalRule.assessment;
+    const requiredApprovals = approvalRule.required;
     if (requiredApprovals < 0) return NextResponse.json({ ok: false, error: "deploy_approvals_unavailable" }, { status: 503 });
     if (requiredApprovals > 0) {
       usableApproval = await findUsableApproval({ organizationId, environmentId, repositoryFullName, commitSha: policy.sourceCommitSha, now: new Date(), deployerUserId: String(session.userId), requiredApprovals }).catch(() => null);
       if (!usableApproval) {
-        return gateRefusal(organizationId, environmentId, repositoryFullName, { error: "deploy_approval_required", requiredApprovals, commitSha: policy.sourceCommitSha }, 409, String(session.userId));
+        return gateRefusal(organizationId, environmentId, repositoryFullName, { error: "deploy_approval_required", requiredApprovals, commitSha: policy.sourceCommitSha, ...(riskAssessment && riskAssessment.riskApprovals >= requiredApprovals ? { risk: { level: riskAssessment.risk.level, reasons: riskAssessment.risk.reasons } } : {}) }, 409, String(session.userId));
       }
     }
   }
@@ -443,14 +448,19 @@ export async function runGovernedDeploy(request: NextRequest, session: GovernedD
     await prisma.deploymentExecution.updateMany({ where: { id: reservation.reservation.id, organizationId }, data: { deployMode: imageTarget ? "image" : "workflow", artifactDigest } }).catch(() => undefined);
   }
 
+  // Risk is shown and audited on every deployment, enforced or not.
+  const assessedRisk = riskAssessment ?? await assessDeployRisk(organizationId, environment, new Date()).catch(() => null);
+  // Shown only when every fact was read; a guess would mislead.
+  const deployRisk = assessedRisk?.complete ? assessedRisk.risk : null;
   try {
     await appendAuditEvent(prisma as unknown as AuditEventRepo, {
       organizationId,
       kind: "release.deploy_triggered",
       subjectKind: "environment",
       subjectId: environmentId,
-      summary: `Dispatched ${workflowTarget ? `.github/workflows/${workflowTarget.workflowFile}` : "AWS ECS deploy"} from ${session.via === "api_key" ? `API key ${session.apiKeyId}` : "desktop"} for ${repositoryFullName}@${sourceRef} → ${workflowTarget ? environment.slug : imageTarget ? `${imageTarget.ecsCluster}/${imageTarget.ecsService} (${imageTarget.region})` : `${target!.ecsCluster}/${target!.ecsService} (${target!.region})`}${policy.policyId ? ` under branch policy ${policy.policyId}` : ""}${execution ? " with live observation" : " without durable observation"}${stabilityAcknowledged ? `. Deployed during a stability warning. Reason: ${stabilityReason}` : ""}`,
+      summary: `Dispatched ${workflowTarget ? `.github/workflows/${workflowTarget.workflowFile}` : "AWS ECS deploy"} from ${session.via === "api_key" ? `API key ${session.apiKeyId}` : "desktop"} for ${repositoryFullName}@${sourceRef} → ${workflowTarget ? environment.slug : imageTarget ? `${imageTarget.ecsCluster}/${imageTarget.ecsService} (${imageTarget.region})` : `${target!.ecsCluster}/${target!.ecsService} (${target!.region})`}${policy.policyId ? ` under branch policy ${policy.policyId}` : ""}${execution ? " with live observation" : " without durable observation"}${stabilityAcknowledged ? `. Deployed during a stability warning. Reason: ${stabilityReason}` : ""}${deployRisk ? `. Risk ${deployRisk.level}${deployRisk.reasons.length ? ` (${deployRisk.reasons.join("; ")})` : ""}` : ""}`,
       actorUserId: String(session.userId),
+      ...(deployRisk ? { detailJson: { risk: { level: deployRisk.level, score: deployRisk.score, reasons: deployRisk.reasons } } } : {}),
     });
   } catch { /* best-effort */ }
 
@@ -478,6 +488,7 @@ export async function runGovernedDeploy(request: NextRequest, session: GovernedD
       sourceRef,
       sourceKind,
       governanceMode: emergencyBypass ? "emergency_bypass" : "policy_enforced",
+      ...(deployRisk ? { risk: { level: deployRisk.level, score: deployRisk.score, reasons: deployRisk.reasons } } : {}),
     },
   });
 }
