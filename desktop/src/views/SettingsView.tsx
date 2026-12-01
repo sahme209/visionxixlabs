@@ -1977,7 +1977,12 @@ function DeploymentTargetPanel({ environment, environments, identity }: { enviro
   /** Ask a second owner or admin to agree to this emergency bypass (valid for one hour, this commit only). */
   async function requestBypassAgreement() {
     setBypassNote(null);
-    const preflight = await desktopClient.preflightAwsDeploy({ repositoryFullName: deployRepo, environmentId, sourceRef, sourceKind, emergencyBypass: true, bypassReason });
+    const parsedPullRequestNumber = pullRequestNumber.trim() ? Number(pullRequestNumber) : undefined;
+    const preflight = await desktopClient.preflightAwsDeploy({
+      repositoryFullName: deployRepo, environmentId, sourceRef, sourceKind, emergencyBypass: true, bypassReason,
+      ...(parsedPullRequestNumber !== undefined ? { pullRequestNumber: parsedPullRequestNumber } : {}),
+      ...(changeTicket.trim() ? { changeTicket: changeTicket.trim() } : {}),
+    });
     if (!preflight.ok) { setBypassNote(humanError(preflight.error, "The commit couldn't be resolved. Check the branch or tag and try again.")); return; }
     const result = await desktopClient.requestDeployApproval({ environmentId, repositoryFullName: deployRepo, commitSha: preflight.data.sourceCommitSha, reason: bypassReason.trim(), kind: "bypass" });
     setBypassNote(result.ok
@@ -1987,7 +1992,15 @@ function DeploymentTargetPanel({ environment, environments, identity }: { enviro
 
   async function requestApproval() {
     setApprovalNote(null);
-    const preflight = await desktopClient.preflightAwsDeploy({ repositoryFullName: deployRepo, environmentId, sourceRef, sourceKind });
+    const parsedPullRequestNumber = pullRequestNumber.trim() ? Number(pullRequestNumber) : undefined;
+    // Check the same deployment the person chose (promotion, PR, ticket); a bare
+    // preflight is refused by production policies that only accept promotions.
+    const preflight = await desktopClient.preflightAwsDeploy({
+      repositoryFullName: deployRepo, environmentId, sourceRef, sourceKind,
+      ...(parsedPullRequestNumber !== undefined ? { pullRequestNumber: parsedPullRequestNumber } : {}),
+      ...(promotedFromExecutionId ? { promotedFromExecutionId } : {}),
+      ...(changeTicket.trim() ? { changeTicket: changeTicket.trim() } : {}),
+    });
     if (!preflight.ok) { setApprovalNote(humanError(preflight.error, "The commit to approve couldn't be resolved. Check the branch or tag and try again.")); return; }
     const result = await desktopClient.requestDeployApproval({ environmentId, repositoryFullName: deployRepo, commitSha: preflight.data.sourceCommitSha, reason: approvalReason.trim() });
     setApprovalNote(result.ok
