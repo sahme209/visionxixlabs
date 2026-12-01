@@ -103,6 +103,19 @@ reasons }`. Tag an environment `risk-gate:on` to require one approval for `high`
 risk and two for `critical`, on top of the environment's own rule; the refusal is
 `deploy_approval_required` with `risk`.
 
+## Regulator evidence packs: `/api/v1/compliance/regulator-pack`
+
+`GET /api/v1/compliance/regulator-pack?framework=dora&from=2026-10-01&to=2026-12-31`
+(scope `audit:read`) maps a period's changes to one framework's change-management
+controls: DORA (Delegated Regulation 2024/1774, Art. 17), SOX ITGC program change,
+SOC 2 CC8.1, PCI DSS v4.0 6.5.1–6.5.2 or ISO 27001 A.8.32. Each control
+(recorded, authorized, tested, independently reviewed, emergency changes agreed, a
+way back, changes made outside V19) has `covered`, `population`, `percent` and the
+exact `exceptions` (`deployment:<id>`, `change:<id>`, `observed:<id>`). The pack
+covers code deployments, governed config/flag/database/access changes and
+unexplained audit-log changes, with a SHA-256 `digest`. Coverage is measured, not
+certified. Members can also download it from Insights in the cockpit.
+
 ## Error budgets: `/api/v1/slo/samples`
 
 Tag an environment `slo:<percent>` (for example `slo:99.9`), optionally
@@ -462,6 +475,7 @@ Every subcommand supports `--json` for piping into `jq`.
 | `POST /api/v1/changes`            | `change:submit`       | `submitChange()` / `submit_change()` / `SubmitChange(ctx)`; `GET` lists recent changes |
 | `POST /api/v1/changes/{id}/outcome` | `change:submit`     | `recordChangeOutcome()` / `record_change_outcome()` / `RecordChangeOutcome(ctx)` |
 | `POST /api/v1/changes/observed`   | `change:observe`      | `reportObservedChanges()` / `report_observed_changes()` / `ReportObservedChanges(ctx)`; `GET ?unexplained=true` lists them |
+| `GET  /api/v1/compliance/regulator-pack` | `audit:read` | `getRegulatorPack()` / `get_regulator_pack()` / `GetRegulatorPack(ctx)`; `framework=dora\|sox\|soc2\|pci\|iso27001`, `from`, `to` |
 | `GET  /api/v1/audit/events`       | `audit:read`          | SIEM polling: oldest first, `cursor`/`nextCursor`, `since`, `limit` ≤ 1000; `Accept: application/x-ndjson` for NDJSON |
 | `GET  /api/v1/insights/delivery`  | `pipeline:read`       | Delivery metrics per repository for BI tools: `windowDays` 7–90 (default 30); `format=csv` or `Accept: text/csv` for CSV. Each repository has `medianLeadTimeSeconds` (commit to successful deployment) and `leadTimeSamples`; lead time counts only runs where V19 recorded the timestamp of the exact deployed commit, so older runs and unbound runs are left out (`leadTime: "exact_commit_only"`) |
 | `GET  /api/v1/compliance/change-report` | `audit:read` | Change-management report for GRC tools: every recorded deployment in `from`–`to` (YYYY-MM-DD, ≤ 366 days) with branch policy, review evidence, blocking checks, emergency bypass, outcome and exceptions; SHA-256 `digest`. `format=csv` for CSV |

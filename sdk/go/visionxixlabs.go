@@ -529,6 +529,39 @@ func (c *Client) ReportSloSamples(ctx context.Context, environment string, sampl
 	return &out.Data, nil
 }
 
+// RegulatorPack is change-management evidence mapped to one framework's controls.
+type RegulatorPack struct {
+	Framework     string `json:"framework"`
+	FrameworkName string `json:"frameworkName"`
+	From          string `json:"from"`
+	To            string `json:"to"`
+	Controls      []struct {
+		Key         string   `json:"key"`
+		Reference   string   `json:"reference"`
+		Requirement string   `json:"requirement"`
+		Covered     int      `json:"covered"`
+		Population  int      `json:"population"`
+		Percent     *float64 `json:"percent"`
+		Exceptions  []string `json:"exceptions"`
+	} `json:"controls"`
+	Digest     string `json:"digest"`
+	Truncated  bool   `json:"truncated"`
+	Disclaimer string `json:"disclaimer"`
+}
+
+// GetRegulatorPack reads evidence for framework (dora, sox, soc2, pci, iso27001) between two
+// YYYY-MM-DD dates, at most 366 days apart. Required scope: audit:read.
+func (c *Client) GetRegulatorPack(ctx context.Context, framework, from, to string) (*RegulatorPack, error) {
+	q := url.Values{"framework": {framework}, "from": {from}, "to": {to}}
+	var out struct {
+		Data RegulatorPack `json:"data"`
+	}
+	if err := c.do(ctx, "GET", "/api/v1/compliance/regulator-pack?"+q.Encode(), nil, &out); err != nil {
+		return nil, err
+	}
+	return &out.Data, nil
+}
+
 // GetErrorBudget reads an environment's error budget. Required scope: slo:report.
 func (c *Client) GetErrorBudget(ctx context.Context, environment string) (*ErrorBudget, error) {
 	var out struct {

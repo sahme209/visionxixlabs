@@ -149,6 +149,9 @@ export interface SloSample { service: string; /** ISO time on the hour. */ hourS
 export interface SloServiceBudget { service: string; availability: number; totalRequests: number; failures: number; budgetFailures: number; remainingBudget: number; burnRate: number | null; lastHourBurnRate: number | null; verdict: "healthy" | "burning_fast" | "exhausted" }
 export interface ErrorBudget { environment: string; target: number; windowDays: number; gate: boolean; verdict: "healthy" | "burning_fast" | "exhausted" | "no_data"; deploysBlocked: boolean; exhausted: string[]; fastBurning: string[]; services: SloServiceBudget[] }
 
+export interface RegulatorControl { key: string; reference: string; requirement: string; evidence: string; covered: number; population: number; percent: number | null; exceptions: string[] }
+export interface RegulatorPack { kind: "v19.regulator_pack"; framework: string; frameworkName: string; from: string; to: string; population: Record<string, number>; controls: RegulatorControl[]; governedChanges: unknown[]; observedChanges: unknown[]; digest: string; changeReportDigest: string; truncated: boolean; disclaimer: string }
+
 export interface DeploymentStatus {
   id: string;
   environmentId: string;
@@ -439,6 +442,16 @@ export class VisionXIXLabs {
    */
   reportSloSamples(environment: string, samples: SloSample[]): Promise<{ ok: true; data: { recorded: number; rollbackRecommended: { deploymentExecutionId: string; services: string[] } | null } }> {
     return this.post("/api/v1/slo/samples", { environment, samples } as unknown as Record<string, unknown>);
+  }
+
+  /**
+   * GET /api/v1/compliance/regulator-pack — change-management evidence mapped to one framework's
+   * controls (coverage and the exact exception rows), including non-code changes and changes made
+   * outside V19. Dates are YYYY-MM-DD, at most 366 days. Required scope: audit:read.
+   */
+  getRegulatorPack(framework: "dora" | "sox" | "soc2" | "pci" | "iso27001", from: string, to: string): Promise<{ ok: true; data: RegulatorPack }> {
+    const q = new URLSearchParams({ framework, from, to });
+    return this.get<{ ok: true; data: RegulatorPack }>(`/api/v1/compliance/regulator-pack?${q.toString()}`);
   }
 
   /** GET /api/v1/environments/{slug}/slo — the environment's error budget and whether production deploys are blocked. Scope: slo:report. */

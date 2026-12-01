@@ -137,6 +137,11 @@ public struct VisionXIXLabs {
         return try await post("/api/v1/slo/samples", body: ["environment": environment, "samples": samples.map { ["service": $0.service, "hourStart": $0.hourStart, "good": $0.good, "total": $0.total] }])
     }
 
+    /// GET /api/v1/compliance/regulator-pack — evidence mapped to `dora`, `sox`, `soc2`, `pci` or `iso27001` controls. Dates are YYYY-MM-DD. Scope: `audit:read`.
+    public func getRegulatorPack(framework: String, from: String, to: String) async throws -> RegulatorPackResponse {
+        try await get("/api/v1/compliance/regulator-pack", query: ["framework": framework, "from": from, "to": to])
+    }
+
     /// GET /api/v1/environments/{slug}/slo — the error budget, and whether production deploys are blocked. Scope: `slo:report`.
     public func getErrorBudget(environment: String) async throws -> ErrorBudgetResponse {
         try await get("/api/v1/environments/\(environment.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? environment)/slo")
@@ -328,6 +333,17 @@ public struct VisionXIXLabs {
         return try await execute(req)
     }
 
+    private func get<T: Decodable>(_ path: String, query: [String: String]) async throws -> T {
+        var components = URLComponents(url: baseUrl.appendingPathComponent(path), resolvingAgainstBaseURL: false)
+        components?.queryItems = query.sorted { $0.key < $1.key }.map { URLQueryItem(name: $0.key, value: $0.value) }
+        guard let url = components?.url else { throw URLError(.badURL) }
+        var req = URLRequest(url: url)
+        req.httpMethod = "GET"
+        req.setValue("Bearer \(apiKey)", forHTTPHeaderField: "Authorization")
+        req.setValue("VisionXIXLabs-Swift/1.0", forHTTPHeaderField: "User-Agent")
+        return try await execute(req)
+    }
+
     private func post<T: Decodable>(
         _ path: String,
         body: [String: Any],
@@ -485,6 +501,13 @@ public struct DeploymentControlResponse: Decodable {
         public let action: String
         public let status: String
     }
+    public let ok: Bool
+    public let data: Data
+}
+
+public struct RegulatorPackResponse: Decodable {
+    public struct Control: Decodable { public let key: String; public let reference: String; public let requirement: String; public let covered: Int; public let population: Int; public let percent: Double?; public let exceptions: [String] }
+    public struct Data: Decodable { public let framework: String; public let frameworkName: String; public let from: String; public let to: String; public let controls: [Control]; public let digest: String; public let truncated: Bool; public let disclaimer: String }
     public let ok: Bool
     public let data: Data
 }

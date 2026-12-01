@@ -182,6 +182,12 @@ class VisionXIXLabs:
         roll back when a service burns its error budget fast right after it."""
         return self._post("/api/v1/slo/samples", {"environment": environment, "samples": samples})
 
+    def get_regulator_pack(self, framework: str, date_from: str, date_to: str) -> Dict[str, Any]:
+        """GET /api/v1/compliance/regulator-pack — evidence mapped to dora | sox | soc2 | pci | iso27001 controls.
+
+        Dates are YYYY-MM-DD, at most 366 days apart. Scope: audit:read."""
+        return self._get(f"/api/v1/compliance/regulator-pack?framework={quote(framework, safe='')}&from={quote(date_from, safe='')}&to={quote(date_to, safe='')}")
+
     def get_error_budget(self, environment: str) -> Dict[str, Any]:
         """GET /api/v1/environments/{slug}/slo — error budget per service and whether production deploys are blocked."""
         return self._get(f"/api/v1/environments/{quote(environment, safe='')}/slo")
