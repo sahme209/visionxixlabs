@@ -1352,7 +1352,8 @@ function EnvironmentsSection({ identity }: { identity: VerifiedDesktopIdentity }
     }
   }
 
-  const missing = STANDARD_ENVIRONMENTS.filter((s) => !(environments ?? []).some((e) => e.slug === s.slug));
+  // A tier the workspace already covers under its own slug (bl-prod as prod) is not missing.
+  const missing = STANDARD_ENVIRONMENTS.filter((s) => !(environments ?? []).some((e) => e.slug === s.slug || e.tier === s.tier));
 
   return (
     <div>
@@ -2218,7 +2219,7 @@ function DeploymentTargetPanel({ environment, environments, identity }: { enviro
         {readiness && (
           <div className="mt-2 rounded-lg border border-emerald-500/20 bg-emerald-500/6 px-3 py-2 text-[12px] text-emerald-200">
             Workflow policy check passed for source <span className="font-mono">{readiness.sourceCommitSha.slice(0, 12)}</span>
-            {readiness.governanceMode === "emergency_bypass" ? " · emergency admin bypass will be audited" : readiness.policyId ? " · configured branch policy satisfied" : " · development target verified"}
+            {readiness.governanceMode === "emergency_bypass" ? " · emergency admin bypass will be audited" : readiness.policyId ? " · configured branch policy satisfied" : ` · ${environment.name} target verified`}
             {readiness.deployMode === "workflow" && <> · runs <span className="font-mono">{readiness.workflowFile}</span>{readiness.artifactDigest ? <> with build <span className="font-mono">{readiness.artifactDigest.slice(0, 19)}…</span></> : null}</>}
             {readiness.deployMode === "image" && readiness.artifactDigest && <> · deploys image <span className="font-mono">{readiness.artifactDigest.slice(0, 19)}…</span> built for this commit</>}
             {readiness.pullRequestUrl && <> · <button data-help-id="settings.workspace.deploy-verified-pr-link" type="button" onClick={() => void open(readiness.pullRequestUrl!)} className="underline underline-offset-2">verified pull request</button></>}
