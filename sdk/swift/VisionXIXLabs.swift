@@ -308,6 +308,31 @@ public struct VisionXIXLabs {
         return try await execute(req)
     }
 
+    /// GET /api/v1/badges — active deployment status badges with their URLs. Scope: `badge:manage`.
+    public func listBadges() async throws -> BadgesResponse {
+        return try await get("/api/v1/badges")
+    }
+
+    /// PUT /api/v1/badges — publish a public status badge for a repository and environment (or relabel it; `rotate` issues a new URL). Scope: `badge:manage` (owner or admin key). Audited.
+    public func setBadge(repository: String, environment: String, label: String? = nil, rotate: Bool = false) async throws -> BadgeResponse {
+        var body: [String: Any] = ["repository": repository, "environment": environment]
+        if let label { body["label"] = label }
+        if rotate { body["rotate"] = true }
+        return try await post("/api/v1/badges", body: body, method: "PUT")
+    }
+
+    /// DELETE /api/v1/badges?repository=&environment= — revoke a badge; its URL stops working. Scope: `badge:manage`. Audited.
+    public func revokeBadge(repository: String, environment: String) async throws -> BadgeRevokedResponse {
+        var components = URLComponents(url: baseUrl.appendingPathComponent("/api/v1/badges"), resolvingAgainstBaseURL: false)
+        components?.queryItems = [URLQueryItem(name: "repository", value: repository), URLQueryItem(name: "environment", value: environment)]
+        guard let url = components?.url else { throw URLError(.badURL) }
+        var req = URLRequest(url: url)
+        req.httpMethod = "DELETE"
+        req.setValue("Bearer \(apiKey)", forHTTPHeaderField: "Authorization")
+        req.setValue("VisionXIXLabs-Swift/1.0", forHTTPHeaderField: "User-Agent")
+        return try await execute(req)
+    }
+
     /// POST /api/v1/changes/{id}/outcome — "applied", "failed" or "rolled_back". Required scope: `change:submit`.
     /// `signals` keys: p95LatencyNowMs, p95LatencyBeforeMs, errorRateNow, errorRateBefore, saturationNow,
     /// saturationBefore, minutesSinceDeploy, anomalyDetected. A regression halts the change.
@@ -710,6 +735,24 @@ public struct CertificatesResponse: Decodable {
 
 public struct CertificateResponse: Decodable {
     public struct Data: Decodable { public let name: String; public let source: String; public let notAfter: String; public let level: String; public let daysLeft: Int }
+    public let ok: Bool
+    public let data: Data
+}
+
+public struct DeploymentBadgeInfo: Decodable { public let repository: String; public let environment: String; public let label: String; public let url: String; public let markdown: String; public let createdAt: String }
+
+public struct BadgesResponse: Decodable {
+    public let ok: Bool
+    public let data: [DeploymentBadgeInfo]
+}
+
+public struct BadgeResponse: Decodable {
+    public let ok: Bool
+    public let data: DeploymentBadgeInfo
+}
+
+public struct BadgeRevokedResponse: Decodable {
+    public struct Data: Decodable { public let revoked: String }
     public let ok: Bool
     public let data: Data
 }

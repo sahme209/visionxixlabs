@@ -85,6 +85,8 @@ export type ApiKeyScope =
   | "cert:read"
   | "cert:manage"
   | "cert:*"
+  // Deployment status badges: create, rotate or revoke public README badges (owners and admins only)
+  | "badge:manage"
   // Catch-all (Enterprise only — admin route must verify before granting)
   | "*";
 
@@ -106,6 +108,7 @@ const VALID_SCOPES: ReadonlySet<string> = new Set<ApiKeyScope>([
   "deploy:request", "deploy:outputs", "deploy:annotate", "deploy:*",
   "slo:report", "slo:*",
   "cert:read", "cert:manage", "cert:*",
+  "badge:manage",
   "*",
 ]);
 

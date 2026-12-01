@@ -150,6 +150,28 @@ change is audited (`deployment.annotated`) with the tags and the note's kind, no
 `annotateDeployment()` / `getDeploymentAnnotations()` / `findDeploymentsByTag()` (Python
 `annotate_deployment`, Go `AnnotateDeployment`, Swift `annotateDeployment`).
 
+## Deployment status badges: `/api/v1/badges`
+
+Show what is deployed where in a README, wiki or status page. An owner or admin key with `badge:manage`
+publishes a badge for one repository and environment:
+
+```bash
+curl -fsS -X PUT https://visionxixlabs.com/api/v1/badges \
+  -H "Authorization: Bearer $V19_ADMIN_KEY" -H "Content-Type: application/json" \
+  -d '{"repository": "acme/api", "environment": "production"}'
+# → { "data": { "url": "https://visionxixlabs.com/api/badges/<token>.svg", "markdown": "![Production](...)" } }
+```
+
+The badge at `/api/badges/{token}.svg` needs no sign-in and shows only the label (the environment name
+unless you set `label`), the version of the latest deployment (its tag, else the short commit) and the
+result: green when it succeeded, red when it failed, blue while deploying, amber when cancelled, grey
+when nothing has deployed. It never shows the workspace, who deployed or anything else. It is cached for
+60 seconds. The token is the only way to read it: `rotate: true` issues a new URL and stops the old one,
+and `DELETE /api/v1/badges?repository=…&environment=…` revokes it. Unknown and revoked tokens get the
+same grey "badge not found" image. Publishing, relabelling, rotating and revoking are audited
+(`deployment_badge.*`). At most 200 badges per workspace. SDKs: `listBadges()` / `setBadge()` /
+`revokeBadge()` (Python `set_badge`, Go `SetBadge`, Swift `setBadge`).
+
 ## Config contracts: `/api/v1/config-contracts`
 
 The largest recent outages shipped a generated config or content file that deployed
@@ -731,6 +753,8 @@ Every subcommand supports `--json` for piping into `jq`.
 | `POST /api/v1/deploy-credentials/token` | `deploy:request` | `getDeployCredentials()` / `get_deploy_credentials()` / `GetDeployCredentials(ctx)` / `vxl deploy-token` |
 | `GET/PUT/DELETE /api/v1/config-contracts` | `change:submit` (read), `change:contracts` (write) | `listConfigContracts()` / `setConfigContract()` / `removeConfigContract()` (and Python/Go/Swift equivalents) |
 | `GET/PUT/DELETE /api/v1/audit/streams` | `audit:read` (read), `audit:streams` (write) | `listAuditStreams()` / `setAuditStream()` / `removeAuditStream()` (and Python/Go/Swift equivalents) |
+| `GET/PUT/DELETE /api/v1/badges` | `badge:manage` (writes need an owner or admin key) | `listBadges()` / `setBadge()` / `revokeBadge()` (and Python/Go/Swift equivalents) |
+| `GET /api/badges/{token}.svg` | none (public, token-addressed) | Embed the URL in a README |
 | `GET/PUT/DELETE /api/v1/certificates` | `cert:read` (read), `cert:manage` (write) | `listCertificates()` / `setCertificate()` / `archiveCertificate()` (and Python/Go/Swift equivalents) |
 | `GET  /api/v1/insights/downtime-avoided` | `audit:read` | `getDowntimeAvoided()` / `get_downtime_avoided()` / `GetDowntimeAvoided(ctx)` |
 | `POST /api/v1/mcp`                | per tool (see below)  | MCP server: use your agent's MCP client, not the SDK |

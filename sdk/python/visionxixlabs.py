@@ -330,6 +330,25 @@ class VisionXIXLabs:
         """DELETE /api/v1/certificates?name= — archive a certificate. Scope: cert:manage. Audited."""
         return self._execute("DELETE", f"/api/v1/certificates?name={quote(name, safe='')}", None)
 
+    def list_badges(self) -> Dict[str, Any]:
+        """GET /api/v1/badges — active deployment status badges with their URLs. Scope: badge:manage."""
+        return self._get("/api/v1/badges")
+
+    def set_badge(self, repository: str, environment: str, label: Optional[str] = None, rotate: bool = False) -> Dict[str, Any]:
+        """PUT /api/v1/badges — publish a public status badge for a repository and environment (or relabel it;
+        ``rotate=True`` issues a new URL). Returns ``url`` and ``markdown``. Scope: badge:manage (owner or
+        admin key). Audited."""
+        body: Dict[str, Any] = {"repository": repository, "environment": environment}
+        if label is not None:
+            body["label"] = label
+        if rotate:
+            body["rotate"] = True
+        return self._execute("PUT", "/api/v1/badges", body)
+
+    def revoke_badge(self, repository: str, environment: str) -> Dict[str, Any]:
+        """DELETE /api/v1/badges — revoke a badge; its URL stops working. Scope: badge:manage. Audited."""
+        return self._execute("DELETE", f"/api/v1/badges?{urlencode({'repository': repository, 'environment': environment})}", None)
+
     def remove_config_contract(self, target: str) -> Dict[str, Any]:
         """DELETE /api/v1/config-contracts?target= — remove a contract. Scope: change:contracts. Audited."""
         return self._execute("DELETE", f"/api/v1/config-contracts?target={quote(target, safe='')}", None)

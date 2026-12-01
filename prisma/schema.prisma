@@ -6599,3 +6599,19 @@ model Certificate {
   @@index([organizationId, environment])
   @@index([archivedAt, notAfter])
 }
+
+/// A public status badge for one repository's deployments to one environment. The token is the only
+/// way to read it; revoking it stops the badge working. Shows version and result only.
+model DeploymentBadge {
+  id                 String    @id @default(cuid())
+  organizationId     String
+  environmentId      String
+  repositoryFullName String
+  label              String
+  token              String    @unique
+  createdBy          String
+  createdAt          DateTime  @default(now())
+  revokedAt          DateTime?
+
+  @@index([organizationId, environmentId, repositoryFullName])
+}
