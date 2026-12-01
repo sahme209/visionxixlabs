@@ -45,7 +45,7 @@ it("links the expanded public tour’s selected story to its exact guide section
 });
 
 it("describes check environment and output limits without promising credential isolation", () => {
-  mount(); fireEvent.click(screen.getByRole("button", { name: "Step 3: Review the bounded check." }));
+  mount(); fireEvent.click(screen.getByRole("button", { name: "Step 3: Review the check before it runs." }));
   expect(screen.getByText(/local files and stored credentials can still be read with your user permissions/)).toBeDefined();
   expect(screen.getByText(/5-minute timeout and separate 1 MB limits for standard output and error output/)).toBeDefined();
   expect(screen.queryByText(/removes credentials/)).toBeNull();
@@ -54,7 +54,7 @@ it("describes check environment and output limits without promising credential i
 
 it("keeps review deliberate and never contacts a service from a sample decision",()=>{
  const fetch=vi.fn();vi.stubGlobal("fetch",fetch);mount();
- fireEvent.click(screen.getByRole("button",{name:"Step 3: Review the bounded check."}));advance();
+ fireEvent.click(screen.getByRole("button",{name:"Step 3: Review the check before it runs."}));advance();
  expect(screen.queryByText("Sample decision recorded")).toBeNull();
  fireEvent.click(screen.getByRole("button",{name:"Simulate approval"}));
  expect(screen.getByText("Sample decision recorded")).toBeDefined();expect(fetch).not.toHaveBeenCalled();
@@ -76,7 +76,7 @@ it("supports direct keyboard steps without overriding dropdown keys",()=>{
  fireEvent.keyDown(steps,{key:"Home"});expect(screen.getByRole("heading",{name:"Choose the working context."})).toBeDefined();
 });
 it("keeps sample rejection separate from subsequent stories and final outcomes",()=>{
- mount();fireEvent.click(screen.getByRole("button",{name:/Step 3: Review the bounded check/}));
+ mount();fireEvent.click(screen.getByRole("button",{name:/Step 3: Review the check before it runs/}));
  fireEvent.click(screen.getByRole("button",{name:"Reject sample"}));
  expect(screen.getByText("Sample rejected · no action taken")).toBeDefined();
  fireEvent.click(screen.getByRole("button",{name:"Agent & approval"}));
@@ -85,7 +85,7 @@ it("keeps sample rejection separate from subsequent stories and final outcomes",
  expect(screen.getByRole("heading",{name:"Keep the outcome honest."})).toBeDefined();
 });
 it("invalidates sample approval when selected context changes", () => {
-  mount(); fireEvent.click(screen.getByRole("button", { name: "Step 3: Review the bounded check." }));
+  mount(); fireEvent.click(screen.getByRole("button", { name: "Step 3: Review the check before it runs." }));
   fireEvent.click(screen.getByRole("button", { name: "Simulate approval" }));
   fireEvent.change(screen.getByLabelText("Branch"), { target: { value: "review/retry-policy" } });
   expect(screen.queryByText("Sample decision recorded")).toBeNull();
@@ -140,7 +140,7 @@ it("follows app actions from request through diff, deliberate check decision and
  expect(screen.queryByRole('button',{name:'Inspect sample check output →'})).toBeNull();
  fireEvent.click(screen.getByRole('button',{name:'Simulate approval'}));
  fireEvent.click(screen.getByRole('button',{name:'Inspect sample check output →'}));
- expect(screen.getByText('Bounded check output')).toBeDefined();
+ expect(screen.getByText('Check output')).toBeDefined();
  fireEvent.click(screen.getByRole('button',{name:'Review branch publication →'}));
  expect(screen.getByRole('heading',{name:'Publish branch and open a pull request?'})).toBeDefined();
  expect(fetch).not.toHaveBeenCalled();
@@ -222,7 +222,7 @@ it("uses source-bound stills as part of the Demo story controls only", () => {
 
 it("updates a mounted live region for both sample decisions while retaining keyboard focus", () => {
   mount();
-  fireEvent.click(screen.getByRole("button", {name: "Step 3: Review the bounded check."}));
+  fireEvent.click(screen.getByRole("button", {name: "Step 3: Review the check before it runs."}));
   const response = within(screen.getByRole("region", {name: "Sample workflow response"}));
   const status = response.getByRole("status");
   const approve = response.getByRole("button", {name: "Simulate approval", pressed: false});

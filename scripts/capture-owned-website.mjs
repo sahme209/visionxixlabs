@@ -52,7 +52,7 @@ function readDocumentationClickProbe() {
   return descriptor && Object.hasOwn(descriptor, 'value') ? descriptor.value : null;
 }
 function controlToken(label) {
-  return ({ 'Inspect deployment scenarios and stages': 'product_disclosure', 'Unknown outcome': 'product_unknown', 'Code & review': 'workspace_story', 'Step 1: Choose the working context.': 'context_step', 'Step 2: Make a small, reviewable edit.': 'edit_step', 'Play story': 'play', 'Pause story': 'pause', 'Step 3: Review the bounded check.': 'review_step', 'Simulate approval': 'sample_approve', 'Reject sample': 'sample_reject', 'Replay story': 'replay_control', 'Agent & approval': 'agent_story', 'Step 3: Decide on the exact action.': 'agent_decide', 'Terraform & cloud': 'terraform_story', 'Step 3: Keep the release on hold.': 'terraform_hold', 'Next step': 'next_control', 'Read approval workflow': 'documentation_control', 'Essential only': 'essential_consent_control', 'Prepare sample change →': 'inline_prepare', 'Review project check →': 'inline_review_check', 'Inspect sample check output →': 'inline_check_output', 'Review branch publication →': 'inline_branch_review', 'Review proposed action →': 'inline_review_action', 'Inspect outcome evidence →': 'inline_outcome' })[label] ?? 'unclassified';
+  return ({ 'Inspect deployment scenarios and stages': 'product_disclosure', 'Unknown outcome': 'product_unknown', 'Code & review': 'workspace_story', 'Step 1: Choose the working context.': 'context_step', 'Step 2: Make a small, reviewable edit.': 'edit_step', 'Play story': 'play', 'Pause story': 'pause', 'Step 3: Review the check before it runs.': 'review_step', 'Simulate approval': 'sample_approve', 'Reject sample': 'sample_reject', 'Replay story': 'replay_control', 'Agent & approval': 'agent_story', 'Step 3: Decide on the exact action.': 'agent_decide', 'Terraform & cloud': 'terraform_story', 'Step 3: Keep the release on hold.': 'terraform_hold', 'Next step': 'next_control', 'Read approval workflow': 'documentation_control', 'Essential only': 'essential_consent_control', 'Prepare sample change →': 'inline_prepare', 'Review project check →': 'inline_review_check', 'Inspect sample check output →': 'inline_check_output', 'Review branch publication →': 'inline_branch_review', 'Review proposed action →': 'inline_review_action', 'Inspect outcome evidence →': 'inline_outcome' })[label] ?? 'unclassified';
 }
 // Manual workflow selection is distinct from the finite decorative typed prefix.
 function readWorkflowStoryState() {
@@ -285,7 +285,7 @@ try {
   await waitFor(() => document.querySelector('#product-tour h2').textContent === 'Make a small, reviewable edit.');
   await waitFor(isWorkflowResponseFocused);
   await click('Review project check →');
-  await waitFor(() => document.querySelector('#product-tour h2').textContent === 'Review the bounded check.');
+  await waitFor(() => document.querySelector('#product-tour h2').textContent === 'Review the check before it runs.');
   await waitFor(isWorkflowResponseFocused);
   currentInteraction = 'inline_action_check';
   assert.equal(await evaluate(() => [...document.querySelectorAll('#product-tour button')].some(button => button.textContent.trim() === 'Inspect sample check output →')), false);
@@ -313,10 +313,10 @@ try {
   await sleep(700); assert.deepEqual(await state(), selected); evidence.push('manual_idle_state_retained');
   currentInteraction = 'offscreen_check'; await evaluate(() => scrollTo({ top: document.body.scrollHeight, left: 0, behavior: 'instant' }));
   await sleep(200); const offscreen = await state(); const offscreenPaint = await paint(); assert.ok(offscreenPaint, 'website_story_paint_missing'); await sleep(5700); assert.deepEqual(await state(), offscreen); assert.deepEqual(await paint(), offscreenPaint); evidence.push('manual_offscreen_state_retained');
-  await click('Step 3: Review the bounded check.'); await click('Simulate approval');
+  await click('Step 3: Review the check before it runs.'); await click('Simulate approval');
   currentInteraction = 'sample_approval_check'; await waitFor(() => document.querySelector('#product-tour').innerText.includes('Sample decision recorded'));
   await click('Reject sample'); await waitFor(() => document.querySelector('#product-tour').innerText.includes('Sample rejected')); evidence.push('sample_approve_reject');
-  await click('Step 2: Make a small, reviewable edit.'); await click('Step 3: Review the bounded check.');
+  await click('Step 2: Make a small, reviewable edit.'); await click('Step 3: Review the check before it runs.');
   assert.equal(await evaluate(() => /Sample decision recorded|Sample rejected/.test(document.querySelector('#product-tour').innerText)), false); evidence.push('step_clears_sample_decision');
   await click('Simulate approval');
   currentInteraction = 'branch_keyboard'; const oldBranch = await evaluate(() => { const select = [...document.querySelectorAll('#product-tour select')][1]; select.focus(); return select.value; });
@@ -327,7 +327,7 @@ try {
   assert.equal(await evaluate(() => /Sample decision recorded|Sample rejected/.test(document.querySelector('#product-tour').innerText)), false);
   const changedBranch = await evaluate(() => [...document.querySelectorAll('#product-tour select')][1].value);
   evidence.push('native_branch_selector_resets_story', 'context_clears_sample_decision');
-  await click('Step 3: Review the bounded check.'); await click('Simulate approval'); await click('Code & review');
+  await click('Step 3: Review the check before it runs.'); await click('Simulate approval'); await click('Code & review');
   await waitFor(() => document.querySelector('#product-tour h2').textContent === 'Choose the working context.');
   assert.equal(await evaluate(() => /Sample decision recorded|Sample rejected/.test(document.querySelector('#product-tour').innerText)), false);
   assert.equal(await evaluate(() => [...document.querySelectorAll('#product-tour select')][1].value), changedBranch); evidence.push('current_story_resets_step_and_decision');
@@ -366,7 +366,7 @@ try {
   await viewport(360); await navigate('/'); await waitFor(isHomepageManualReady, undefined, 45000, 'homepage_manual');
   await click('Step 2: Make a small, reviewable edit.'); await waitFor(() => document.querySelector('#product-tour h2').textContent === 'Make a small, reviewable edit.');
   currentInteraction = 'mobile_overflow_check'; assert.ok(await evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'website_mobile_overflow'); evidence.push('mobile_360_no_horizontal_overflow');
-  await click('Step 3: Review the bounded check.'); currentInteraction = 'keyboard_manual_check';
+  await click('Step 3: Review the check before it runs.'); currentInteraction = 'keyboard_manual_check';
   await evaluate(() => document.querySelector('#product-tour [aria-label="Story steps"] [aria-current="step"]').focus());
   async function storyKey(key) { for (const type of ['keyDown', 'keyUp']) await send('Input.dispatchKeyEvent', { type, key, code: key }); }
   await storyKey('ArrowLeft'); await waitFor(() => document.querySelector('#product-tour h2').textContent === 'Make a small, reviewable edit.');

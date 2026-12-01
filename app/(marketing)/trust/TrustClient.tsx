@@ -38,8 +38,8 @@ const CONTRACTS: ReadonlyArray<{ title: string; body: string; symbol: string }> 
   },
   {
     symbol: "◇",
-    title: "Bounded planning kernel",
-    body: "The orchestration kernel splits oversized resource groups and rejects steps outside configured limits. Enforcement against a released live cloud mutation path is not yet verified.",
+    title: "Size limits on every plan",
+    body: "The planner splits oversized groups of resources and rejects steps outside your configured limits. These limits have not yet been verified against live cloud changes in a released version.",
   },
 ];
 

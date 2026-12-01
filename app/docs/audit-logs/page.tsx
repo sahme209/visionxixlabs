@@ -31,7 +31,7 @@ export default function AuditLogsPage() {
   <DocSection id="uncertain" kicker="03" title="Handle an uncertain result">
    <Callout variant="warning" title="Preserve the original attempt">A timeout does not prove that nothing happened. Do not resend an uncertain or consumed action, edit its history or treat an expired review as current permission.</Callout>
    <p>Use supported read-only history or recovery controls first. Keep the difference between refusal before a write, known failure, confirmed result and unknown outcome. Do not infer absence from a blank field or missing response.</p>
-   <p>Recovery is workflow-specific. A readback may establish an external fact without restoring execution authority. Further consequential actions still need the supported current checks and genuine approvals.</p>
+   <p>Recovery is workflow-specific. Reading the result back from the provider can confirm what happened there, but it does not give you permission to act again. Any further action still needs the current checks and a real approval.</p>
    <p><Link href="/docs/troubleshooting">Troubleshoot an uncertain operation</Link> for the next safe inspection step.</p>
   </DocSection>
   <DocSection id="share" kicker="04" title="Share evidence safely">
