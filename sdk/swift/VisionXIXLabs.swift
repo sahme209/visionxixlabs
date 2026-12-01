@@ -142,6 +142,15 @@ public struct VisionXIXLabs {
         try await get("/api/v1/compliance/regulator-pack", query: ["framework": framework, "from": from, "to": to])
     }
 
+    /// POST /api/v1/deploy-credentials/token — a 10-minute OIDC token to exchange for cloud credentials. Refused during a freeze, outside the change window, for an archived tenant or (production) a spent error budget. Scope: `deploy:request`.
+    public func getDeployCredentials(environment: String, audience: String? = nil, deploymentId: String? = nil, workflowRunId: String? = nil) async throws -> DeployCredentialsResponse {
+        var body: [String: Any] = ["environment": environment]
+        if let audience { body["audience"] = audience }
+        if let deploymentId { body["deploymentId"] = deploymentId }
+        if let workflowRunId { body["workflowRunId"] = workflowRunId }
+        return try await post("/api/v1/deploy-credentials/token", body: body)
+    }
+
     /// GET /api/v1/environments/{slug}/slo — the error budget, and whether production deploys are blocked. Scope: `slo:report`.
     public func getErrorBudget(environment: String) async throws -> ErrorBudgetResponse {
         try await get("/api/v1/environments/\(environment.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? environment)/slo")
@@ -501,6 +510,12 @@ public struct DeploymentControlResponse: Decodable {
         public let action: String
         public let status: String
     }
+    public let ok: Bool
+    public let data: Data
+}
+
+public struct DeployCredentialsResponse: Decodable {
+    public struct Data: Decodable { public let token: String; public let expiresAt: String; public let subject: String; public let audience: String; public let issuer: String; public let deploymentId: String? }
     public let ok: Bool
     public let data: Data
 }

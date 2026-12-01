@@ -102,14 +102,14 @@ Notes: evidence paths are the file where the behavior lives. 'Flag-gated' means 
 | G-079 | Deployments: API: Deployment statuses: log_url/environment_url | PARTIAL | workflowUrl stored; no environment_url per deployment |
 | G-080 | Deployments: API: Deployment statuses: auto_inactive | HAS | Current/previous deployment per env for rollback: lib/releaseops/rollbackTarget.ts |
 | G-081 | Deployments: API: Delivering deployments guide | N/A | Guide |
-| G-082 | Actions: OIDC: Token claims | USES | Templates request id-token for cloud OIDC: lib/releaseops/awsEcsDeployWorkflowTemplate.ts |
+| G-082 | Actions: OIDC: Token claims | HAS | V19 is itself an OIDC issuer for deploy credentials: iss/sub/aud plus environment, tier, repository, deployment_id, actor claims (app/api/v1/deploy-credentials/token) — added 1 Dec 2026 |
 | G-083 | Actions: OIDC: Custom subject claim templates | N/A | Customer configures trust policy in cloud |
-| G-084 | Actions: OIDC: Custom audience | N/A | Customer configures audience |
+| G-084 | Actions: OIDC: Custom audience | HAS | `audience` on /api/v1/deploy-credentials/token (default sts.amazonaws.com) — added 1 Dec 2026 |
 | G-085 | Actions: OIDC: Enterprise unique issuer | N/A | Enterprise OIDC issuer |
 | G-086 | Actions: OIDC: Repository custom property claims | N/A | Repo property claims |
 | G-087 | Actions: OIDC: Immutable subject claims | N/A | Claim format |
 | G-088 | Actions: OIDC: Reusable workflow claims | N/A | Claim format |
-| G-089 | Actions: OIDC: OIDC with AWS | USES | aws-actions/configure-aws-credentials role-to-assume: lib/releaseops/serverlessDeployTemplates.ts |
+| G-089 | Actions: OIDC: OIDC with AWS | HAS | V19 tokens assume AWS roles directly; issued only while no freeze/window/error-budget gate blocks (vxl deploy-token) — added 1 Dec 2026 |
 | G-090 | Actions: OIDC: OIDC with Azure | USES | azure/login OIDC: lib/releaseops/serverlessDeployTemplates.ts |
 | G-091 | Actions: OIDC: OIDC with Google Cloud | USES | google-github-actions/auth workload identity: lib/releaseops/serverlessDeployTemplates.ts |
 | G-092 | Actions: OIDC: OIDC with reusable workflows | N/A | Claim format |

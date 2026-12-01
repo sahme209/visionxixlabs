@@ -188,6 +188,21 @@ class VisionXIXLabs:
         Dates are YYYY-MM-DD, at most 366 days apart. Scope: audit:read."""
         return self._get(f"/api/v1/compliance/regulator-pack?framework={quote(framework, safe='')}&from={quote(date_from, safe='')}&to={quote(date_to, safe='')}")
 
+    def get_deploy_credentials(self, environment: str, audience: Optional[str] = None, deployment_id: Optional[str] = None, workflow_run_id: Optional[str] = None) -> Dict[str, Any]:
+        """POST /api/v1/deploy-credentials/token — a 10-minute OIDC token to exchange for cloud credentials.
+
+        Refused during a freeze, outside the change window, for an archived tenant or (production) a spent
+        error budget. A ``credentials:governed`` environment issues only for a V19 deployment running now.
+        Scope: deploy:request."""
+        body: Dict[str, Any] = {"environment": environment}
+        if audience:
+            body["audience"] = audience
+        if deployment_id:
+            body["deploymentId"] = deployment_id
+        if workflow_run_id:
+            body["workflowRunId"] = workflow_run_id
+        return self._post("/api/v1/deploy-credentials/token", body)
+
     def get_error_budget(self, environment: str) -> Dict[str, Any]:
         """GET /api/v1/environments/{slug}/slo — error budget per service and whether production deploys are blocked."""
         return self._get(f"/api/v1/environments/{quote(environment, safe='')}/slo")

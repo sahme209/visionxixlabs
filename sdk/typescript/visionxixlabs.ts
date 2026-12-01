@@ -150,6 +150,8 @@ export interface SloServiceBudget { service: string; availability: number; total
 export interface ErrorBudget { environment: string; target: number; windowDays: number; gate: boolean; verdict: "healthy" | "burning_fast" | "exhausted" | "no_data"; deploysBlocked: boolean; exhausted: string[]; fastBurning: string[]; services: SloServiceBudget[] }
 
 export interface RegulatorControl { key: string; reference: string; requirement: string; evidence: string; covered: number; population: number; percent: number | null; exceptions: string[] }
+export interface DeployCredentialsInput { environment: string; audience?: string; deploymentId?: string; workflowRunId?: string }
+export interface DeployCredentials { token: string; expiresAt: string; subject: string; audience: string; issuer: string; deploymentId?: string }
 export interface RegulatorPack { kind: "v19.regulator_pack"; framework: string; frameworkName: string; from: string; to: string; population: Record<string, number>; controls: RegulatorControl[]; governedChanges: unknown[]; observedChanges: unknown[]; digest: string; changeReportDigest: string; truncated: boolean; disclaimer: string }
 
 export interface DeploymentStatus {
@@ -452,6 +454,17 @@ export class VisionXIXLabs {
   getRegulatorPack(framework: "dora" | "sox" | "soc2" | "pci" | "iso27001", from: string, to: string): Promise<{ ok: true; data: RegulatorPack }> {
     const q = new URLSearchParams({ framework, from, to });
     return this.get<{ ok: true; data: RegulatorPack }>(`/api/v1/compliance/regulator-pack?${q.toString()}`);
+  }
+
+  /**
+   * POST /api/v1/deploy-credentials/token — a 10-minute OpenID Connect token to exchange for cloud
+   * credentials (AWS AssumeRoleWithWebIdentity, Azure or GCP workload identity). Refused during a
+   * freeze, outside the change window, for an archived tenant or (production) a spent error budget. In
+   * a `credentials:governed` environment, only for a V19 deployment running now (pass deploymentId or
+   * workflowRunId). Required scope: deploy:request.
+   */
+  getDeployCredentials(input: DeployCredentialsInput): Promise<{ ok: true; data: DeployCredentials }> {
+    return this.post("/api/v1/deploy-credentials/token", input as unknown as Record<string, unknown>);
   }
 
   /** GET /api/v1/environments/{slug}/slo — the environment's error budget and whether production deploys are blocked. Scope: slo:report. */

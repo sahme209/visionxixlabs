@@ -6442,3 +6442,19 @@ model SloSample {
   @@unique([organizationId, environmentId, service, hourStart])
   @@index([organizationId, environmentId, hourStart])
 }
+
+/// RSA key V19 signs short-lived deployment credentials (OIDC ID tokens) with. Customers' clouds
+/// (AWS IAM, GCP workload identity, Azure federated credentials) trust V19's issuer, so deploy
+/// credentials exist only while V19's gates allow a deployment. The private key is stored encrypted
+/// (FIELD_ENCRYPTION_KEY); the public key is published at /oidc/jwks.
+model CredentialSigningKey {
+  id            String   @id @default(cuid())
+  kid           String   @unique
+  privateKeyEnc String   @db.Text
+  publicJwk     Json
+  /// active | retiring | revoked
+  status        String   @default("active")
+  createdAt     DateTime @default(now())
+
+  @@index([status])
+}

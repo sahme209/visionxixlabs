@@ -418,6 +418,20 @@ class DeployCliTests(unittest.TestCase):
         self._run(["deploy", "--repo", "acme/api", "--env", "production", "--idempotency-key", "ci-43", "--promoted-from", "dep_1"], client)
         self.assertEqual(client.calls[0][3], {"ref": "main", "refKind": "branch", "promotedFromExecutionId": "dep_1"})
 
+    def test_deploy_token_prints_only_the_token(self) -> None:
+        class _TokenClient:
+            calls: list = []
+            def get_deploy_credentials(self, environment: str, **kw: Any) -> Dict[str, Any]:
+                self.calls.append((environment, kw))
+                return {"ok": True, "data": {"token": "h.p.s", "subject": "org:o:env:production"}}
+        client = _TokenClient()
+        args = vxl_cli.build_parser().parse_args(["deploy-token", "--env", "production", "--workflow-run-id", "77"])
+        with patch.object(vxl_cli, "make_client", return_value=client), patch("sys.stdout", new_callable=StringIO) as out:
+            with self.assertRaises(SystemExit):
+                vxl_cli.dispatch(args)
+        self.assertEqual(out.getvalue().strip(), "h.p.s")
+        self.assertEqual(client.calls, [("production", {"audience": None, "deployment_id": None, "workflow_run_id": "77"})])
+
     def test_wait_exits_one_on_failed_deploy_and_zero_on_success(self) -> None:
         failed = _FakeDeployClient([{"status": "in_progress"}, {"status": "completed", "conclusion": "failure"}])
         self.assertEqual(self._run(["deploy", "--repo", "acme/api", "--env", "production", "--idempotency-key", "ci-42", "--wait"], failed), vxl_cli.EXIT_COMMAND_FAILED)

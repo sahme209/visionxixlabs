@@ -319,6 +319,23 @@ def cmd_deploy(args: argparse.Namespace) -> None:
     sys.exit(EXIT_OK if status.get("status") == "completed" and status.get("conclusion") == "success" else EXIT_COMMAND_FAILED)
 
 
+def cmd_deploy_token(args: argparse.Namespace) -> None:
+    """Print a 10-minute OIDC token for cloud credential exchange (POST /api/v1/deploy-credentials/token).
+
+    Only the token goes to stdout, so it can be captured, e.g.
+    ``aws sts assume-role-with-web-identity --web-identity-token "$(vxl deploy-token --env production)" ...``.
+    V19 refuses (exit 2, the gate's code on stderr) during a freeze, outside the change window, for an
+    archived tenant or a spent production error budget. Scope: deploy:request.
+    """
+    client = make_client(args.api_key, args.base_url)
+    data = handle_api_call(lambda: client.get_deploy_credentials(args.env, audience=args.audience, deployment_id=args.deployment_id, workflow_run_id=args.workflow_run_id))
+    if args.json:
+        emit_json(data)
+    else:
+        print((data.get("data") or {}).get("token", ""))
+    sys.exit(EXIT_OK)
+
+
 def cmd_config(args: argparse.Namespace) -> None:
     """Print the workspace configuration as code (GET /api/v1/config). Scope: config:read."""
     client = make_client(args.api_key, args.base_url)
@@ -732,6 +749,12 @@ def build_parser() -> argparse.ArgumentParser:
     p_deploy.add_argument("--timeout", type=int, default=1800, help="Seconds to wait with --wait (default 1800).")
     p_deploy.add_argument("--poll-seconds", type=int, default=10, help=argparse.SUPPRESS)
 
+    p_token = sub.add_parser("deploy-token", help="Print a 10-minute OIDC token to exchange for cloud credentials; refused while deployments are frozen (needs deploy:request).")
+    p_token.add_argument("--env", required=True, help="Environment slug, e.g. production.")
+    p_token.add_argument("--audience", default=None, help="Token audience (default sts.amazonaws.com; api://AzureADTokenExchange for Azure).")
+    p_token.add_argument("--deployment-id", default=None, help="The running V19 deployment (required, or --workflow-run-id, in a credentials:governed environment).")
+    p_token.add_argument("--workflow-run-id", default=os.environ.get("GITHUB_RUN_ID"), help="The workflow run deploying (defaults to $GITHUB_RUN_ID).")
+
     p_freeze = sub.add_parser("freeze", help="Stop deployments now, e.g. from an incident (needs freeze:start).")
     p_freeze.add_argument("--scope", choices=["production", "all"], default="production", help="prod-tier environments (default) or all.")
     p_freeze.add_argument("--hours", type=int, default=4, help="1 to 24 hours from now (default 4).")
@@ -778,6 +801,8 @@ def dispatch(args: argparse.Namespace) -> None:
         return cmd_freeze(args)
     if args.cmd == "deploy":
         return cmd_deploy(args)
+    if args.cmd == "deploy-token":
+        return cmd_deploy_token(args)
     die(f"unknown command: {args.cmd}")
 
 

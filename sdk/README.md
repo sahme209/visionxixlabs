@@ -103,6 +103,44 @@ reasons }`. Tag an environment `risk-gate:on` to require one approval for `high`
 risk and two for `critical`, on top of the environment's own rule; the refusal is
 `deploy_approval_required` with `risk`.
 
+## Freeze-enforced cloud credentials: `/api/v1/deploy-credentials/token`
+
+V19 is an OpenID Connect issuer (`https://visionxixlabs.com/oidc`, keys at
+`/oidc/jwks`). Make your cloud's deploy role trust it, and the role can only be
+assumed with a 10-minute token V19 issued. `POST /api/v1/deploy-credentials/token`
+(explicit `deploy:request` scope) with `{ "environment": "production" }` returns
+`{ token, expiresAt, subject, audience, issuer }`, and is refused while the
+environment is frozen (`deployment_freeze_active`), outside its change window, for
+an archived tenant or while production's error budget is spent. A freeze then
+stops every script, person and AI agent that deploys through that role, not only
+V19's deploy button. Every issue and refusal is audited.
+
+Tag an environment `credentials:governed` to go further: tokens are issued only to
+a V19 deployment of that environment that is running now (pass `deploymentId` or
+`workflowRunId`), and the subject ends in `:governed`. Requiring that subject means
+nothing reaches production except through V19.
+
+```json
+{ "Effect": "Allow",
+  "Principal": { "Federated": "arn:aws:iam::<account>:oidc-provider/visionxixlabs.com/oidc" },
+  "Action": "sts:AssumeRoleWithWebIdentity",
+  "Condition": { "StringEquals": {
+    "visionxixlabs.com/oidc:aud": "sts.amazonaws.com",
+    "visionxixlabs.com/oidc:sub": "org:<workspace-id>:env:production:governed" } } }
+```
+
+```bash
+aws sts assume-role-with-web-identity --role-arn "$ROLE_ARN" --role-session-name v19 \
+  --web-identity-token "$(vxl deploy-token --env production)"
+```
+
+Use `audience` `api://AzureADTokenExchange` for an Azure federated credential, or
+your workload identity pool's audience on Google Cloud. SDKs:
+`getDeployCredentials()` / `get_deploy_credentials()` / `GetDeployCredentials(ctx)` /
+`getDeployCredentials(environment:)`. The issuer needs field encryption configured
+on the server (its signing key is stored encrypted); without it the route answers
+`credential_issuer_not_configured`.
+
 ## Regulator evidence packs: `/api/v1/compliance/regulator-pack`
 
 `GET /api/v1/compliance/regulator-pack?framework=dora&from=2026-10-01&to=2026-12-31`

@@ -562,6 +562,38 @@ func (c *Client) GetRegulatorPack(ctx context.Context, framework, from, to strin
 	return &out.Data, nil
 }
 
+// DeployCredentialsInput asks for a deploy-credential token. DeploymentID or WorkflowRunID is
+// required in an environment tagged credentials:governed.
+type DeployCredentialsInput struct {
+	Environment   string `json:"environment"`
+	Audience      string `json:"audience,omitempty"`
+	DeploymentID  string `json:"deploymentId,omitempty"`
+	WorkflowRunID string `json:"workflowRunId,omitempty"`
+}
+
+// DeployCredentials is a short-lived OpenID Connect token for cloud credential exchange.
+type DeployCredentials struct {
+	Token        string `json:"token"`
+	ExpiresAt    string `json:"expiresAt"`
+	Subject      string `json:"subject"`
+	Audience     string `json:"audience"`
+	Issuer       string `json:"issuer"`
+	DeploymentID string `json:"deploymentId,omitempty"`
+}
+
+// GetDeployCredentials returns a 10-minute OIDC token to exchange for cloud credentials. Refused
+// during a freeze, outside the change window, for an archived tenant or (production) a spent error
+// budget. Required scope: deploy:request.
+func (c *Client) GetDeployCredentials(ctx context.Context, in DeployCredentialsInput) (*DeployCredentials, error) {
+	var out struct {
+		Data DeployCredentials `json:"data"`
+	}
+	if err := c.do(ctx, "POST", "/api/v1/deploy-credentials/token", in, &out); err != nil {
+		return nil, err
+	}
+	return &out.Data, nil
+}
+
 // GetErrorBudget reads an environment's error budget. Required scope: slo:report.
 func (c *Client) GetErrorBudget(ctx context.Context, environment string) (*ErrorBudget, error) {
 	var out struct {
