@@ -419,7 +419,7 @@ Architecture context: V19 has no execution agent or worker. Deploys dispatch the
 | O-409 | Security: Service accounts | HAS | scoped ApiKey + WorkspaceAgentIdentity; app/api/control/api-keys |
 | O-410 | Security: External groups and roles | HAS | IdP role mapping lib/identity/enterpriseIdentityContract.ts |
 | O-411 | Security: Auditing | HAS | lib/audit/secureAudit.ts, sealed AuditSeal, app/api/v1/audit/events |
-| O-412 | Security: Audit stream | PARTIAL | CSV/NDJSON export app/api/control/audit-security/export + webhooks; no SIEM streaming |
+| O-412 | Security: Audit stream | HAS | Audit streams to Splunk HEC, Datadog Logs or HTTPS (/api/v1/audit/streams), cursor-resumed with health state — added 1 Dec 2026 |
 | O-413 | Security: Session timeouts/invalidation | HAS | WorkspaceSessionPolicy; app/api/control/settings/session-policy, audit-security/sessions |
 | O-414 | Security: Data encryption | HAS | lib/security/fieldEncryption.ts, lib/security/credentialVaultCrypto.ts |
 | O-415 | Security: Hardening Octopus | N/A | hosted SaaS hardening |

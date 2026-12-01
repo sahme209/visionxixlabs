@@ -256,6 +256,24 @@ class VisionXIXLabs:
             raise ValueError(f"unknown fields: {', '.join(sorted(unknown))}")
         return self._execute("PUT", "/api/v1/config-contracts", {"target": target, "format": format, **rules})
 
+    def list_audit_streams(self) -> Dict[str, Any]:
+        """GET /api/v1/audit/streams — audit log streams and how far each has delivered. Scope: audit:read."""
+        return self._get("/api/v1/audit/streams")
+
+    def set_audit_stream(self, name: str, kind: str, **options: Any) -> Dict[str, Any]:
+        """PUT /api/v1/audit/streams — create or update a stream: ``kind`` is splunk_hec (url, token), datadog
+        (site, token) or http (url, optional bearer token). Options: url, site, token, enabled, backfillDays.
+        Scope: audit:streams on a key owned by an owner or admin. Audited."""
+        allowed = {"url", "site", "token", "enabled", "backfillDays"}
+        unknown = set(options) - allowed
+        if unknown:
+            raise ValueError(f"unknown fields: {', '.join(sorted(unknown))}")
+        return self._execute("PUT", "/api/v1/audit/streams", {"name": name, "kind": kind, **options})
+
+    def remove_audit_stream(self, name: str) -> Dict[str, Any]:
+        """DELETE /api/v1/audit/streams?name= — remove a stream. Scope: audit:streams. Audited."""
+        return self._execute("DELETE", f"/api/v1/audit/streams?name={quote(name, safe='')}", None)
+
     def remove_config_contract(self, target: str) -> Dict[str, Any]:
         """DELETE /api/v1/config-contracts?target= — remove a contract. Scope: change:contracts. Audited."""
         return self._execute("DELETE", f"/api/v1/config-contracts?target={quote(target, safe='')}", None)

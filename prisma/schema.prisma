@@ -6523,3 +6523,33 @@ model ConfigContract {
 
   @@unique([organizationId, target])
 }
+
+/// Audit log streaming: push the workspace audit log to Splunk HEC, Datadog Logs or an HTTPS endpoint.
+model AuditStream {
+  id                  String    @id @default(cuid())
+  organizationId      String
+  name                String
+  /// splunk_hec | datadog | http
+  kind                String
+  /// The resolved destination URL (Datadog: derived from the site).
+  url                 String
+  /// Datadog site when kind = datadog.
+  site                String?
+  /// Field-encrypted token (HEC token, Datadog API key or bearer token); never returned by the API.
+  tokenEncrypted      String?
+  enabled             Boolean   @default(true)
+  /// Last event the destination accepted, in (time, id) order.
+  cursorAt            DateTime
+  cursorId            String    @default("")
+  deliveredCount      Int       @default(0)
+  consecutiveFailures Int       @default(0)
+  lastAttemptAt       DateTime?
+  lastDeliveredAt     DateTime?
+  lastError           String?
+  createdBy           String
+  createdAt           DateTime  @default(now())
+  updatedAt           DateTime  @updatedAt
+
+  @@unique([organizationId, name])
+  @@index([enabled])
+}

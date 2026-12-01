@@ -150,6 +150,8 @@ export interface SloServiceBudget { service: string; availability: number; total
 export interface ErrorBudget { environment: string; target: number; windowDays: number; gate: boolean; verdict: "healthy" | "burning_fast" | "exhausted" | "no_data"; deploysBlocked: boolean; exhausted: string[]; fastBurning: string[]; services: SloServiceBudget[] }
 
 export interface RegulatorControl { key: string; reference: string; requirement: string; evidence: string; covered: number; population: number; percent: number | null; exceptions: string[] }
+export interface AuditStreamInput { name: string; kind: "splunk_hec" | "datadog" | "http"; url?: string; site?: string; token?: string; enabled?: boolean; backfillDays?: number }
+export interface AuditStream { name: string; kind: "splunk_hec" | "datadog" | "http"; url: string; site: string | null; enabled: boolean; hasToken: boolean; deliveredThrough: string; deliveredCount: number; consecutiveFailures: number; lastDeliveredAt: string | null; lastError: string | null; createdBy: string; updatedAt: string }
 export interface ConfigContract { target: string; format: "json" | "lines" | "text"; maxBytes?: number | null; maxEntries?: number | null; fieldCount?: number | null; fieldDelimiter?: string; requiredKeys?: string[]; maxGrowthPercent?: number | null }
 export interface DeployCredentialsInput { environment: string; audience?: string; deploymentId?: string; workflowRunId?: string }
 export interface DeployCredentials { token: string; expiresAt: string; subject: string; audience: string; issuer: string; deploymentId?: string }
@@ -513,6 +515,26 @@ export class VisionXIXLabs {
    */
   setConfigContract(contract: ConfigContract): Promise<{ ok: true; data: ConfigContract }> {
     return this.execute("PUT", "/api/v1/config-contracts", JSON.stringify(contract));
+  }
+
+  /** GET /api/v1/audit/streams — audit log streams and how far each has delivered. Scope: audit:read. Tokens are never returned. */
+  listAuditStreams(): Promise<{ ok: true; data: AuditStream[] }> {
+    return this.get("/api/v1/audit/streams");
+  }
+
+  /**
+   * PUT /api/v1/audit/streams — create or update a stream by name: Splunk HEC (`url` + HEC `token`), Datadog
+   * Logs (`site` + API key `token`) or an HTTPS endpoint (`url`, optional bearer `token`). Events arrive in
+   * order within about five minutes; a failed send is retried from the same event. Scope: audit:streams, on a
+   * key owned by an owner or admin. Audited.
+   */
+  setAuditStream(stream: AuditStreamInput): Promise<{ ok: true; data: AuditStream }> {
+    return this.execute("PUT", "/api/v1/audit/streams", JSON.stringify(stream));
+  }
+
+  /** DELETE /api/v1/audit/streams?name= — remove a stream. Scope: audit:streams (owner or admin key). Audited. */
+  removeAuditStream(name: string): Promise<{ ok: true; data: { removed: string } }> {
+    return this.execute("DELETE", `/api/v1/audit/streams?name=${encodeURIComponent(name)}`);
   }
 
   /** DELETE /api/v1/config-contracts?target= — remove a contract. Scope: change:contracts (owner or admin key). Audited. */
