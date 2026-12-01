@@ -182,6 +182,18 @@ A simulated telehealth company (HIPAA, HITRUST; three AI coding agents with prod
 
 Still behind for this buyer: self-hosted installs trust `X-Forwarded-For` from any proxy for audit IPs (put V19 behind a proxy that sets it), no BAA-specific evidence template, and agent requests can't yet be scoped to a time window per agent.
 
+## Customer round 22: a payments company on LaunchDarkly under DORA
+
+A simulated EU payments company (DORA; feature flags in LaunchDarkly, config and database changes from CI) tested governed changes and bypass detection on the local rig. Fixed in the same round:
+
+| Found | Fix |
+|---|---|
+| During an incident freeze, turning a bad flag back off (or restoring the last good config) was refused like any new change, and had to restart at a 10% first stage | Returning to the content that ran before the current one is a revert: freezes and staging don't stop it, the environment's approval rule still applies, and the record says it returned to the previous content |
+| A change that was never applied could be reported rolled back, which then blocked its later stages | Only an applied change can be reported rolled back |
+| Flag edits made directly in LaunchDarkly, outside V19, weren't seen | The bypass detector reads LaunchDarkly audit-log entries (`launchdarkly_audit`); environments opt in with `cloud:ld-<project>-<environment>` |
+
+Still behind LaunchDarkly for this buyer: V19 governs flag changes but doesn't serve flags itself (no SDKs, targeting rules or experiments), and it can't yet write the approved change back to LaunchDarkly.
+
 ## Evidence from the hardened reference pipeline
 
 The sandbox repository `sahme209/v19-deploy-sandbox` runs `hardened-release.yml`:
