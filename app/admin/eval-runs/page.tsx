@@ -72,7 +72,7 @@ export default async function AdminEvalRunsPage() {
   return (
     <div className="relative max-w-6xl">
       <div className="mb-6">
-        <Link href="/admin" className="text-[11px] text-orange-300 hover:text-orange-200 inline-flex items-center gap-1">
+        <Link href="/admin/leads" className="text-[11px] text-orange-300 hover:text-orange-200 inline-flex items-center gap-1">
           <ArrowRightIcon className="h-3 w-3 rotate-180" />
           Back to admin
         </Link>

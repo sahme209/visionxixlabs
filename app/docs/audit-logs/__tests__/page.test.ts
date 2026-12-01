@@ -13,7 +13,7 @@ it("answers the audit guide promise with evidence stages rather than redirecting
 });
 it("preserves unknown histories and limits assurance claims", () => {
  const {container}=render(createElement(AuditLogsPage));
- for(const phrase of ["Coverage and available controls vary", "A timeout does not prove that nothing happened", "Do not resend", "not an independent attestation", "does not prove rollback", "Do not publish tokens"])
+ for(const phrase of ["What gets recorded depends on your installed version", "A timeout does not prove that nothing happened", "Do not resend", "not an independent attestation", "does not prove rollback", "Do not publish tokens"])
  expect(container.textContent).toContain(phrase);
  expect(container.querySelector("button,form,input")).toBeNull();
 });

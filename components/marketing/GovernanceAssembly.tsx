@@ -64,6 +64,6 @@ export function GovernanceAssembly({compact=false}:{compact?:boolean}){
    <p className={styles.outcomeHeading}>An outcome is a question of evidence.</p>
    <div><p><span>Confirmed evidence</span>Inspect the actual recorded result.</p><p><span>Refused</span>The action was declined.</p><p><span>Unknown</span>Keep the original record; inspect before acting.</p></div>
   </div>
-  <div className={styles.limits}><p>Check your installed version and enabled workflow for available controls.</p><p>Governance Intelligence remains incomplete; this illustration does not establish activation or action coverage.</p></div>
+  <div className={styles.limits}><p>Check your installed version and enabled workflow for available controls.</p><p>This illustration uses sample data; it is not your workspace.</p></div>
  </section>;
 }

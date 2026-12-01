@@ -18,7 +18,7 @@ function callbackRecoveryNotices(name:string):Record<string,{tone:'amber';title:
   authorization_required:{tone:'amber',title:`${name} setup needs workspace authorization`,detail:'Sign in to V19 with the same account and workspace that started setup, then review connection status in the app. Do not reuse this callback link.'},
   exchange_outcome_unknown:{tone:'amber',title:`${name} provider exchange could not be confirmed`,detail:'The provider may have accepted the authorization code. Return to the app and reload connection status before starting another setup. Do not reload or reuse this callback link.'},
   record_outcome_unknown:{tone:'amber',title:`${name} connection save could not be confirmed`,detail:'Consent may already be saved. Return to the app and reload connection status before taking another action. Do not repeat this callback.'},
-  connection_changed:{tone:'amber',title:`${name} connection changed during setup`,detail:'The saved connection no longer matches this setup. Return to the app and reload connection status. This result does not establish active provider access.'},
+  connection_changed:{tone:'amber',title:`${name} connection changed during setup`,detail:'The saved connection no longer matches this setup. Return to the app and reload connection status. Access is not confirmed until the app shows it as connected.'},
 }}
 
 const SLACK_NOTICES: Record<string, { tone: "emerald" | "amber" | "rose"; title: string; detail: string }> = {

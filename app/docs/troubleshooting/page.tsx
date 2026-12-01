@@ -25,13 +25,13 @@ export default function TroubleshootingPage() {
       <DocSection id="installation" title="Install or sign in" kicker="01">
         <DocFigure src="/docs/website-download.webp" alt="The V19 download page listing installers by operating system" caption="The download page shows each installer and its signing status. Choose the build for your operating system and architecture." />
         <p>Check the selected release and installer on the download page. Choose the package for your operating system and architecture, then follow the installation guide. Desktop sign-in uses browser-approved pairing; return to the installed app to continue.</p>
-        <p>Availability and verification depend on the selected release. This guide does not establish signing, platform acceptance, or a successful clean installation. Follow your organization’s software policy and platform protections.</p>
+        <p>Availability and verification depend on the selected release. Check the download page for each installer&apos;s signing status. Follow your organization’s software policy and platform protections.</p>
         <p><Link href="/download">Check downloads</Link> · <Link href="/docs/desktop-install">Install and sign in</Link></p>
       </DocSection>
 
       <DocSection id="connections" title="A connection is not ready" kicker="02">
         <p>Start from Connect in the installed app’s Integrations area, not a callback URL. Setup required needs the service operator; awaiting validation means consent alone is incomplete. Revalidate a failed or stale connection before relying on it for evidence, where that control is available in your installed version and surface.</p>
-        <p>Validated read access does not establish authority for every write. Installing the app does not make a connection ready, and workspace users cannot supply missing production registration or secrets in the desktop app.</p>
+        <p>Read access that validates doesn&apos;t mean V19 can make changes. Installing the app does not make a connection ready, and workspace users cannot supply missing production registration or secrets in the desktop app.</p>
         <p><Link href="/docs/integration-setup#states">Understand connection states</Link> · <Link href="/docs/integration-setup">Operator setup</Link></p>
       </DocSection>
 

@@ -28,7 +28,7 @@ export default function AwsSetupPage() {
         <p>Create an AWS role whose trust policy accepts the intended GitHub organization, repository, branch or environment. Grant only the ECS and task-definition permissions required by the workflow. Do not use a wildcard repository subject for convenience.</p>
       </DocSection>
 
-      <DocSection id="target" title="Map an V19 environment" kicker="03">
+      <DocSection id="target" title="Map a V19 environment" kicker="03">
         <p>In the desktop app, create or select an environment and configure its AWS region, ECS cluster, ECS service, and role ARN. The selected environment becomes the deployment target; production context is treated as high risk.</p>
       </DocSection>
 

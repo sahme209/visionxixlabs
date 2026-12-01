@@ -4,12 +4,13 @@ import type {SlackChannelsData} from '../../../lib/desktop/slackChannelsContract
 import {desktopClient} from '../lib/desktopClient';
 import {ConnectedActionsPanel} from './ConnectedActionsPanel';
 import {SlackNotificationPanel} from './SlackNotificationPanel';
+import { plainError } from "../lib/errorMessages";
 type ChannelSelection=Pick<SlackChannelsData,'workspaceId'|'connectionVersion'>&{channel:SlackChannelsData['channels'][number]};
 export function BotConnectedActionsPanel({provider,sourceTask,canManage,onClose}:{provider:'slack'|'teams'|'linear';sourceTask:BotActionTaskReference;canManage:boolean;onClose:()=>void}){
  const [channels,setChannels]=useState<SlackChannelsData>(),[selection,setSelection]=useState<ChannelSelection>(),[busy,setBusy]=useState(false),[error,setError]=useState('');
  const flight=useRef<AbortController|null>(null),alive=useRef(true);
  useEffect(()=>{alive.current=true;return()=>{alive.current=false;flight.current?.abort()}},[]);
- async function load(cursor?:string){if(flight.current)return;const c=new AbortController();flight.current=c;setBusy(true);setError('');try{const result=await desktopClient.listSlackChannels(cursor,c.signal);if(!alive.current||c.signal.aborted)return;if(result.ok){setChannels(result.data);setSelection(previous=>{if(!cursor||!previous||previous.workspaceId!==result.data.workspaceId||previous.connectionVersion!==result.data.connectionVersion)return undefined;const fresh=result.data.channels.find(channel=>channel.id===previous.channel.id);return fresh?fresh.isMember?{...previous,channel:fresh}:undefined:previous})}else setError(result.error)}finally{if(flight.current===c){flight.current=null;if(alive.current)setBusy(false)}}}
+ async function load(cursor?:string){if(flight.current)return;const c=new AbortController();flight.current=c;setBusy(true);setError('');try{const result=await desktopClient.listSlackChannels(cursor,c.signal);if(!alive.current||c.signal.aborted)return;if(result.ok){setChannels(result.data);setSelection(previous=>{if(!cursor||!previous||previous.workspaceId!==result.data.workspaceId||previous.connectionVersion!==result.data.connectionVersion)return undefined;const fresh=result.data.channels.find(channel=>channel.id===previous.channel.id);return fresh?fresh.isMember?{...previous,channel:fresh}:undefined:previous})}else setError(plainError(result.error))}finally{if(flight.current===c){flight.current=null;if(alive.current)setBusy(false)}}}
  if(provider!=='slack')return <ConnectedActionsPanel provider={provider} sourceTask={sourceTask} canManage={canManage} onClose={onClose}/>;
  // Retain at most one selected target beside the current bounded page, never
  // accumulated pages. Fresh duplicate membership/details override the old row.

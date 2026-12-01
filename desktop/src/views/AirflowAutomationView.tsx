@@ -258,7 +258,7 @@ function RunHistory({ runs, state, onRefresh, onInspect, watchRuns, onWatchChang
           </div>
           {onInspect && <button type="button" aria-label={`Investigate ${run.dagRunId} with Agent`} onClick={() => onInspect(run.dagRunId)} className={button}>Investigate</button>}
           <AirflowRunTasks key={`${run.dagId}:${run.dagRunId}`} dagId={run.dagId} runId={run.dagRunId}/>
-          <span className={`rounded-full border px-2 py-1 text-[10px] ${run.state === "success" ? "border-emerald-400/20 text-emerald-300" : run.state === "failed" ? "border-rose-400/20 text-rose-300" : "border-white/10 text-zinc-400"}`}>{run.state}</span>
+          <span className={`rounded-full border px-2 py-1 text-[10px] ${run.state === "success" ? "border-emerald-400/20 text-emerald-300" : run.state === "failed" ? "border-rose-400/20 text-rose-300" : "border-white/10 text-zinc-400"}`}>{run.state.replaceAll("_", " ")}</span>
         </div>) : <p className="py-8 text-center text-xs text-zinc-400">{hasSelection ? "No runs returned." : "Select a DAG to see recent runs."}</p>}
     </div>
   </div>;

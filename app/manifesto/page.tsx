@@ -29,7 +29,7 @@ const TENETS: readonly Tenet[] = [
   {
     num: "01",
     short: "Human authority stays explicit.",
-    long: "We design consequential changes around a reviewable proposal and explicit human authority. Check the controls available for your operation and version; complete Governance coverage and activation remain unfinished. Certainty is not authority.",
+    long: "We design consequential changes around a reviewable proposal and explicit human authority. Your workspace's approval rules decide who can approve what. Certainty is not authority.",
   },
   {
     num: "02",

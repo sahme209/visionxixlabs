@@ -33,24 +33,24 @@ Every row of `docs/product/parity/harness-features.md` (H-001 to H-311) was chec
 | H-012 | Kubernetes traffic shifting / traffic routing step (CD) | PARTIAL | Canary by replica ratio in lib/releaseops/kubernetesRolloutTemplates.ts; no service-mesh weights |
 | H-013 | Kubernetes blue-green stage scale down (CD) | PARTIAL | Blue/green keeps idle colour running; no automatic stage scale-down (lib/releaseops/kubernetesRolloutTemplates.ts) |
 | H-014 | Kubernetes rollback (CD) | USES | lib/releaseops/kubernetesRolloutTemplates.ts runs kubectl rollout undo on failed readiness |
-| H-015 | Helm chart deployments (Kubernetes) (CD) | MISSING | No Helm template; only mention in lib/releaseops/sopGenerator.ts |
-| H-016 | Native Helm deployments (CD) | MISSING | No native Helm install/upgrade/rollback template |
-| H-017 | Kustomize deployments (CD) | MISSING | No Kustomize template (only import parsing in lib/import/importPlan.ts) |
+| H-015 | Helm chart deployments (Kubernetes) (CD) | HAS | Helm template: upgrade --install --atomic --wait (automatic rollback), history recorded — platformDeployTemplates.ts on Control → Services, added 1 Dec 2026 |
+| H-016 | Native Helm deployments (CD) | HAS | Native helm upgrade/rollback via --atomic; release history printed into the run evidence — platformDeployTemplates.ts on Control → Services, added 1 Dec 2026 |
+| H-017 | Kustomize deployments (CD) | HAS | Kustomize template: edit set image, apply -k, rollout status, undo on failure — platformDeployTemplates.ts on Control → Services, added 1 Dec 2026 |
 | H-018 | AWS ECS deployments (CD) | PARTIAL | Rolling + digest deploy with stability rollback (lib/releaseops/awsEcsDeployWorkflowTemplate.ts, awsEcsImageDeployWorkflowTemplate.ts); no ECS canary/BG |
 | H-019 | AWS Lambda deployments (CD) | USES | lib/releaseops/serverlessDeployTemplates.ts aws_lambda (alias traffic shift, rollback) |
-| H-020 | AWS Auto Scaling Group deployments (CD) | MISSING | No ASG/instance-refresh template |
-| H-021 | AWS SAM deployments (CD) | MISSING | No SAM template; importer maps it only (lib/import/importPlan.ts) |
+| H-020 | AWS Auto Scaling Group deployments (CD) | HAS | ASG template: new launch template version + instance refresh with AutoRollback — platformDeployTemplates.ts on Control → Services, added 1 Dec 2026 |
+| H-021 | AWS SAM deployments (CD) | HAS | SAM template: sam build/deploy via change set; CloudFormation rolls back failed updates — platformDeployTemplates.ts on Control → Services, added 1 Dec 2026 |
 | H-022 | Spot Elastigroup deployments (CD) | N/A | Niche Spot.io platform |
 | H-023 | Serverless.com framework deployments (CD) | MISSING | No Serverless.com template; importer maps only |
-| H-024 | Azure Web Apps deployments (CD) | MISSING | No Azure App Service template (Functions only) |
+| H-024 | Azure Web Apps deployments (CD) | HAS | Azure Web Apps template: staging slot, health check, swap — platformDeployTemplates.ts on Control → Services, added 1 Dec 2026 |
 | H-025 | Azure Functions deployments (CD) | USES | lib/releaseops/serverlessDeployTemplates.ts azure_functions (staging slot swap) |
-| H-026 | Azure Container Apps deployments (CD) | MISSING | No Azure Container Apps template |
+| H-026 | Azure Container Apps deployments (CD) | HAS | Azure Container Apps template: new revision, traffic split, health, revert traffic — platformDeployTemplates.ts on Control → Services, added 1 Dec 2026 |
 | H-027 | Azure ACR to AKS deployments (CD) | USES | lib/releaseops/kubernetesRolloutTemplates.ts works against AKS; image from any registry |
 | H-028 | Google Cloud Run deployments (CD) | USES | lib/releaseops/serverlessDeployTemplates.ts gcp_cloud_run (revision traffic split) |
-| H-029 | Google Cloud Functions deployments (CD) | MISSING | No Google Cloud Functions template |
-| H-030 | Google Managed Instance Group deployments (CD) | MISSING | No GCP MIG template |
+| H-029 | Google Cloud Functions deployments (CD) | HAS | Cloud Functions (2nd gen) template: deploy, check ACTIVE, send traffic to previous revision on failure — platformDeployTemplates.ts on Control → Services, added 1 Dec 2026 |
+| H-030 | Google Managed Instance Group deployments (CD) | HAS | MIG template: rolling update max-unavailable 0, wait-until stable, roll back to previous template — platformDeployTemplates.ts on Control → Services, added 1 Dec 2026 |
 | H-031 | Tanzu Application Service deployments (CD) | MISSING | No TAS/Cloud Foundry template |
-| H-032 | SSH (VM) deployments (CD) | MISSING | No SSH/VM deploy template |
+| H-032 | SSH (VM) deployments (CD) | HAS | SSH template: release folder, atomic symlink switch, systemd restart, health check, switch back; host keys verified — platformDeployTemplates.ts on Control → Services, added 1 Dec 2026 |
 | H-033 | WinRM deployments (CD) | MISSING | No WinRM/IIS deploy template |
 | H-034 | Custom deployments (Deployment Templates) (CD) | USES | Any platform via customer workflow: WorkflowDeploymentTarget (prisma/schema.prisma) dispatched by app/api/desktop/environments/deploy/route.ts |
 | H-035 | Community Edition CD (CD) | N/A | No self-hosted edition; SaaS + desktop app |

@@ -43,7 +43,7 @@ export default function DesktopInstallPage() {
           <li><strong>macOS</strong> — Apple Silicon or Intel build matching your Mac; the release currently targets macOS 12 or later</li>
           <li><strong>Windows</strong> — Windows 10 or 11 on x64 with Microsoft Edge WebView2 available</li>
           <li><strong>Linux</strong> — x64 desktop with WebKitGTK 4.1 and GTK 3 runtime dependencies; use AppImage, Debian, or RPM packaging as appropriate</li>
-          <li><strong>Browser engine for Tailwind 4 source builds</strong> — Safari 16.4+, Chrome 111+, or Firefox 128+. Desktop webviews need compatible engine updates; the operating-system name alone does not establish compatibility. Qualification on the minimum supported macOS, Windows, and Linux versions remains required before publishing an updated installer.</li>
+          <li><strong>Browser engine for Tailwind 4 source builds</strong> — Safari 16.4+, Chrome 111+, or Firefox 128+. Desktop webviews need compatible engine updates; keep your operating system&apos;s web engine up to date.</li>
           <li><strong>Network</strong> — HTTPS access to the configured V19 API and any integrations you enable</li>
           <li><strong>External accounts</strong> — identity-provider and connector accounts remain your organization&apos;s responsibility; permissions vary by connector</li>
         </ul>
@@ -73,7 +73,7 @@ export default function DesktopInstallPage() {
           <p>The generic Windows download prefers the MSI when it is present in the live manifest. The release page also exposes the NSIS <code>.exe</code>.</p>
         </Step>
         <Step number={2} title="Verify before running">
-          <p>If the selected installer has a matching <code>.asc</code> signature and release public key, verify that signature before running it. Compare the published SHA-256 digest when available. A detached signature does not establish Windows Authenticode signing: use the download page&apos;s attestation state and your organization&apos;s installation policy.</p>
+          <p>If the selected installer has a matching <code>.asc</code> signature and release public key, verify that signature before running it. Compare the published SHA-256 digest when available. A .asc signature is not Windows Authenticode signing. For a Windows install signed by Microsoft, use the Microsoft Store version.</p>
         </Step>
         <Step number={3} title="Review SmartScreen">
           <p>Unsigned builds can trigger SmartScreen. Review the publisher state and your organization&apos;s policy before choosing <strong>More info</strong> → <strong>Run anyway</strong>.</p>

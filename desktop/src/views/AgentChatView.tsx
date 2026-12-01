@@ -29,6 +29,7 @@ import { Badge, riskToneFor } from "../components/Primitives";
 import { desktopClient, type AgentSkillCatalogItem, type DeploymentWindowNow, type VerifiedDesktopIdentity } from "../lib/desktopClient";
 import { normalizeAiProviderStatus } from "../lib/aiProviderStatus";
 import { FileDiff } from "../components/FileDiff";
+import { plainError } from "../lib/errorMessages";
 
 /**
  * The flagship surface: a plain-English request becomes a risk-checked,
@@ -879,7 +880,7 @@ function AgentChatSession({ onOpenSettings, identity, active, compact = false, d
     try {
       const result = await desktopClient.createAgentConversation();
       if (generation !== conversationEpoch.current || context !== desktopClient.config) return;
-      if (!result.ok) { activeConversation.current = conversationId; setError(result.error); return; }
+      if (!result.ok) { activeConversation.current = conversationId; setError(plainError(result.error)); return; }
       const summary: ConversationSummary = { ...result.data, turnCount: 0, updatedAt: result.data.createdAt };
       setConversations((current) => [summary, ...current]);
       activeConversation.current = result.data.id;
@@ -1004,7 +1005,7 @@ function AgentChatSession({ onOpenSettings, identity, active, compact = false, d
         return;
       }
       if (!result.ok) {
-        setError(result.error);
+        setError(plainError(result.error));
         return;
       }
       retainRequest(ownerConversation, "");
@@ -1061,7 +1062,7 @@ function AgentChatSession({ onOpenSettings, identity, active, compact = false, d
         : await desktopClient.rejectAgentAction(pendingProposal.id);
       if (generation !== decisionEpoch.current || context !== desktopClient.config || activeConversation.current !== ownerConversation) return;
       if (!result.ok) {
-        setError(result.error);
+        setError(plainError(result.error));
         return;
       }
       decisionSaved = true;

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { desktopClient } from "../lib/desktopClient";
 import type { AirflowRestartReviewDto } from "../../../lib/integrations/airflow/restartReviewDto";
+import { plainError } from "../lib/errorMessages";
 
 const button = "rounded-lg border border-white/10 px-3 py-2 text-xs text-zinc-200 hover:bg-white/6 disabled:opacity-40";
 const recovery: Record<string, string> = {
@@ -50,7 +51,7 @@ export function AirflowRestartReviewCard({ executionId, busy, onRun }: {
     <p>Restart the configured ECS service. This does not promote a source release, select a new image, verify cloud health, or recover an image.</p>
     <p>Dependencies use latest-run freshness, not an exact cross-DAG run correlation.</p>
     <button disabled={busy || current?.loading} className={button} onClick={() => void read()}>{current?.loading ? "Reading destination…" : "Review restart destination"}</button>
-    {current?.error && <p role="alert">{current.error}</p>}
+    {current?.error && <p role="alert">{plainError(current.error)}</p>}
     {review && <dl className="grid gap-2 break-all rounded-lg border border-white/10 p-3 sm:grid-cols-[auto_1fr]">
       <dt>Source DAG / run / state</dt><dd>{review.source.dagId} / {review.source.runId} / {review.source.state}</dd>
       <dt>Repository / ref context</dt><dd>{review.repositoryFullName ?? "None"} / {review.sourceRef ?? "None"}</dd>

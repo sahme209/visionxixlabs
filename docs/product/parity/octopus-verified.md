@@ -91,8 +91,8 @@ Architecture context: V19 has no execution agent or worker. Deploys dispatch the
 | O-081 | Kubernetes: OpenShift cluster target | USES | kubectl template works against any conformant cluster |
 | O-082 | Kubernetes: Rancher cluster target | USES | kubectl template works against any conformant cluster |
 | O-083 | Kubernetes: Deploy Kubernetes YAML step | USES | kubectl apply in lib/releaseops/kubernetesRolloutTemplates.ts |
-| O-084 | Kubernetes: Deploy a Helm chart step | PARTIAL | only generic workflow dispatch; no Helm template |
-| O-085 | Kubernetes: Deploy with Kustomize step | PARTIAL | only generic workflow dispatch; no Kustomize template |
+| O-084 | Kubernetes: Deploy a Helm chart step | HAS | Helm template: upgrade --install --atomic --wait with history — platformDeployTemplates.ts on Control → Services, added 1 Dec 2026 |
+| O-085 | Kubernetes: Deploy with Kustomize step | HAS | Kustomize template: set image, apply -k, undo on failure — platformDeployTemplates.ts on Control → Services, added 1 Dec 2026 |
 | O-086 | Kubernetes: Configure and apply Kubernetes resources step | PARTIAL | template takes deployment/image names (lib/releaseops/kubernetesRolloutTemplates.ts); no form-based resource builder |
 | O-087 | Kubernetes: Configure and apply Kubernetes Service step | MISSING | no Service/Ingress builder |
 | O-088 | Kubernetes: Configure and apply Kubernetes Ingress step | MISSING | no Service/Ingress builder |
@@ -131,7 +131,7 @@ Architecture context: V19 has no execution agent or worker. Deploys dispatch the
 | O-121 | Cloud: AWS: Update Amazon ECS service step | USES | lib/releaseops/awsEcsDeployWorkflowTemplate.ts (restart/update service) |
 | O-122 | Cloud: AWS: Amazon ECS cluster target | HAS | DeploymentTarget (ecsCluster/ecsService) prisma/schema.prisma; lib/releaseops/serviceTargets.ts |
 | O-123 | Cloud: Azure: Azure deployments | PARTIAL | Azure Functions only (lib/releaseops/serverlessDeployTemplates.ts) |
-| O-124 | Cloud: Azure: Azure Web App deploy | MISSING | no Azure Web App template |
+| O-124 | Cloud: Azure: Azure Web App deploy | HAS | Azure Web Apps template: staging slot, health check, swap — platformDeployTemplates.ts on Control → Services, added 1 Dec 2026 |
 | O-125 | Cloud: Azure: Azure WebJobs | N/A | WebJobs niche |
 | O-126 | Cloud: Azure: Azure deployment slots | PARTIAL | slot swap only for Azure Functions in lib/releaseops/serverlessDeployTemplates.ts |
 | O-127 | Cloud: Azure: Azure Service Fabric deploy | N/A | Service Fabric niche |

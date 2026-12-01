@@ -123,7 +123,7 @@ export default function ReleaseOpsDocOverviewPage() {
             </DocSection>
 
             <DocSection id="gitops" title="Argo CD and Flux" kicker="12">
-              <p>V19 includes read-only clients for Argo CD (applications in one project) and Flux (Kustomizations in one namespace through the Kubernetes API). They compare the commit the GitOps controller reports as applied with the commit V19 recorded for the environment, and explain whether they match, the controller is behind, it applied something V19 did not deploy, it is unhealthy, or reconciliation is suspended. V19 never syncs, reconciles, rolls back or suspends. Connect them under Release signals (see below); live acceptance with a real Argo CD instance or cluster is still pending.</p>
+              <p>V19 includes read-only clients for Argo CD (applications in one project) and Flux (Kustomizations in one namespace through the Kubernetes API). They compare the commit the GitOps controller reports as applied with the commit V19 recorded for the environment, and explain whether they match, the controller is behind, it applied something V19 did not deploy, it is unhealthy, or reconciliation is suspended. V19 never syncs, reconciles, rolls back or suspends. Connect them under Release signals (see below). They are in preview: not yet tested against a customer’s Argo CD instance or cluster.</p>
             </DocSection>
 
             <DocSection id="stability-warning" title="Stability early warning" kicker="13">
@@ -136,7 +136,7 @@ export default function ReleaseOpsDocOverviewPage() {
             </DocSection>
 
             <DocSection id="verification-signals" title="Verification signals from Sentry and Datadog" kicker="15">
-              <p>V19 includes read-only clients for Sentry (unresolved issues first seen in a release) and Datadog (monitor states for a service tag). A verification step combines them with Verify-stage check results into one verdict: healthy, investigate or unhealthy, with the reasons. Signals that are not connected are listed as missing, never assumed healthy. V19 never resolves, mutes or edits anything in those tools. Connect them under Release signals (see below); live acceptance with real accounts is still pending.</p>
+              <p>V19 includes read-only clients for Sentry (unresolved issues first seen in a release) and Datadog (monitor states for a service tag). A verification step combines them with Verify-stage check results into one verdict: healthy, investigate or unhealthy, with the reasons. Signals that are not connected are listed as missing, never assumed healthy. V19 never resolves, mutes or edits anything in those tools. Connect them under Release signals (see below). They are in preview: not yet tested against customer accounts.</p>
             </DocSection>
 
             <DocSection id="release-signals" title="Connect release signals" kicker="16">
@@ -155,7 +155,7 @@ export default function ReleaseOpsDocOverviewPage() {
               <p>When an environment requires promotion from an earlier one, an image deploy must use the same digest that succeeded there. A different build of the same commit is refused, and a restart can never stand in for an image promotion because a restart does not prove which bytes run. Approvals, branch policy, deployment checks, rings, change windows and freezes apply exactly as for every other deploy. If the branch moves while the deploy is being checked, V19 stops and asks you to check again.</p>
               <p>V19 only runs the published workflow for image deploys. Before every dispatch it reads <code>.github/workflows/{AWS_ECS_IMAGE_DEPLOY_WORKFLOW_FILENAME}</code> at the exact commit being deployed and refuses unless it matches the template below byte for byte. The workflow signs in with GitHub OIDC (no stored AWS keys), registers a task definition revision that changes only the named container&apos;s image, updates the service, waits for it to stabilize and, if it does not, redeploys the previous task definition and fails.</p>
               <pre tabIndex={0} role="region" aria-label="Deploy workflow template" className="mt-3 max-h-[28rem] overflow-auto rounded-lg border border-white/10 bg-black/40 p-4 text-[12px] leading-5 text-zinc-300"><code>{AWS_ECS_IMAGE_DEPLOY_WORKFLOW_TEMPLATE}</code></pre>
-              <p>The role needs <code>ecs:DescribeServices</code>, <code>ecs:DescribeTaskDefinition</code>, <code>ecs:RegisterTaskDefinition</code>, <code>ecs:UpdateService</code> and <code>iam:PassRole</code> for the task roles, and a trust policy limited to your repository. Live acceptance against a real AWS account is still pending.</p>
+              <p>The role needs <code>ecs:DescribeServices</code>, <code>ecs:DescribeTaskDefinition</code>, <code>ecs:RegisterTaskDefinition</code>, <code>ecs:UpdateService</code> and <code>iam:PassRole</code> for the task roles, and a trust policy limited to your repository. Try it against a non-production service first.</p>
             </DocSection>
 
             <DocSection id="workflow-targets" title="Workflow targets: deploy with your own pipeline" kicker="18">
