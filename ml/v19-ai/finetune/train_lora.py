@@ -50,6 +50,24 @@ def load_split(data: str, split: str) -> Dataset:
     return concatenate_datasets(parts).shuffle(seed=19)
 
 
+def fix_fp16_dtypes(model) -> None:
+    """fp16 mixed precision (pre-Ampere GPUs such as the Kaggle T4) needs fp32 trainable weights:
+    the AMP grad scaler cannot unscale bf16 or fp16 gradients ("..._unscale_cuda not implemented
+    for 'BFloat16'"). Some checkpoints keep bf16 tensors even when loaded with dtype=float16, so
+    upcast every trainable weight to fp32 and move any leftover frozen bf16 weight to fp16."""
+    moved = {"trainable_to_fp32": 0, "frozen_bf16_to_fp16": 0}
+    for param in model.parameters():
+        if param.requires_grad and param.dtype != torch.float32:
+            param.data = param.data.float()
+            moved["trainable_to_fp32"] += 1
+        elif not param.requires_grad and param.dtype == torch.bfloat16:
+            param.data = param.data.half()
+            moved["frozen_bf16_to_fp16"] += 1
+    bad = sorted({str(q.dtype) for q in model.parameters() if q.requires_grad and q.dtype != torch.float32})
+    assert not bad, f"trainable weights must be fp32 for fp16 training, found {bad}"
+    print(f"fp16 dtype fix: {moved}")
+
+
 def main() -> None:
     p = argparse.ArgumentParser()
     p.add_argument("--base", required=True, help="Hugging Face id of an Apache-2.0/MIT base model")
@@ -106,6 +124,8 @@ def main() -> None:
     )
     lora = LoraConfig(r=a.rank, lora_alpha=a.rank * 2, lora_dropout=0.05, target_modules="all-linear", task_type="CAUSAL_LM")
     trainer = SFTTrainer(model=a.base, args=cfg, train_dataset=train, eval_dataset=val, peft_config=lora)
+    if not bf16:
+        fix_fp16_dtypes(trainer.model)
     trainer.train()
     trainer.save_model(a.out)
 
