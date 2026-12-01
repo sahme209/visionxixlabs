@@ -16,8 +16,9 @@ describe("billing follow-ups", () => {
     ], now, false);
     expect(rows.map((r) => r.organizationId)).toEqual(["org_old", "org_new", "org_f", "org_t", "org_c2", "org_c"]);
     expect(rows[0].days).toBe(20);
-    expect(rows[0].action).toMatch(/Call or email/);
-    expect(rows[1].action).toMatch(/short reminder/);
+    expect(rows[0]).toMatchObject({ automatic: true, handled: expect.stringMatching(/payment link/) });
+    expect(rows[2]).toMatchObject({ automatic: true, handled: "Stripe retries the card automatically." });
+    expect(rows[3]).toMatchObject({ automatic: false, handled: expect.stringMatching(/No automatic message/) });
   });
   it("links to the invoice, else the customer, in the right Stripe mode, and refuses odd ids", () => {
     expect(stripeLink({ stripeInvoiceId: "in_1Abc", stripeCustomerId: "cus_9" }, false)).toBe("https://dashboard.stripe.com/invoices/in_1Abc");

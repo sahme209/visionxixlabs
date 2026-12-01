@@ -1,7 +1,8 @@
 /**
  * Billing follow-ups (pure): the individual invoices, card failures, trials and cancellations behind
- * the money totals, each with the one thing worth doing and where to do it in Stripe. Workspaces are
- * shown by the end of their id; names and emails stay in Stripe.
+ * the money totals, each with what is already being done about it automatically and a link to it in
+ * Stripe. This is a record, not a to-do list: it says plainly when nothing automatic is set up yet.
+ * Workspaces are shown by the end of their id; names and emails stay in Stripe.
  */
 export type FollowUpKind = "overdue_invoice" | "failed_payment" | "trial_ending" | "cancelling";
 
@@ -18,7 +19,7 @@ export interface BillingFollowUpInput {
   testMode?: boolean;
 }
 
-export interface BillingFollowUp extends BillingFollowUpInput { action: string; stripeUrl: string | null; days: number | null }
+export interface BillingFollowUp extends BillingFollowUpInput { handled: string; automatic: boolean; stripeUrl: string | null; days: number | null }
 
 const ORDER: Record<FollowUpKind, number> = { overdue_invoice: 0, failed_payment: 1, trial_ending: 2, cancelling: 3 };
 const DAY = 86_400_000;
@@ -40,12 +41,13 @@ export function stripeLink(input: Pick<BillingFollowUpInput, "stripeInvoiceId" |
   return customer ? `${base}/customers/${customer}` : null;
 }
 
-function action(kind: FollowUpKind, days: number | null): string {
+/** What already happens on its own. Only Stripe's own collection steps are claimed; nothing else is. */
+function handling(kind: FollowUpKind): { handled: string; automatic: boolean } {
   switch (kind) {
-    case "overdue_invoice": return days !== null && days >= 14 ? "Call or email the customer; Stripe reminders have not worked." : "Send the customer a short reminder with the payment link.";
-    case "failed_payment": return "Stripe retries the card. Ask the customer to update it if the retries keep failing.";
-    case "trial_ending": return "Check they have set up a deployment; offer a short call before the trial ends.";
-    case "cancelling": return "Ask why in one short note; it may be fixable before the period ends.";
+    case "overdue_invoice": return { handled: "Stripe sent the invoice with its payment link; reminders follow the Stripe account's settings.", automatic: true };
+    case "failed_payment": return { handled: "Stripe retries the card automatically.", automatic: true };
+    case "trial_ending": return { handled: "No automatic message before the trial ends yet.", automatic: false };
+    case "cancelling": return { handled: "No automatic message to a cancelling workspace yet.", automatic: false };
   }
 }
 
@@ -55,7 +57,7 @@ export function billingFollowUps(rows: BillingFollowUpInput[], now: Date, testMo
     .map((r) => {
       const t = r.at ? Date.parse(r.at) : NaN;
       const days = Number.isNaN(t) ? null : r.kind === "overdue_invoice" ? Math.floor((now.getTime() - t) / DAY) : Math.max(0, Math.ceil((t - now.getTime()) / DAY));
-      return { ...r, days, action: action(r.kind, days), stripeUrl: stripeLink(r, r.testMode ?? testMode) };
+      return { ...r, days, ...handling(r.kind), stripeUrl: stripeLink(r, r.testMode ?? testMode) };
     })
     .sort((a, b) => ORDER[a.kind] - ORDER[b.kind] || (a.kind === "overdue_invoice" ? (b.days ?? 0) - (a.days ?? 0) : (a.days ?? Infinity) - (b.days ?? Infinity)))
     .slice(0, limit);

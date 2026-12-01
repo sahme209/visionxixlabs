@@ -94,18 +94,18 @@ export function RunTheBusiness({ data }: { data: FounderOperations }) {
         </Section>
       </div>
 
-      <Section id="billing-follow-ups-heading" title="Billing follow-ups" intro="The invoices, failed card payments, trials and cancellations behind the money totals above, most urgent first, each with what to do and a link to it in Stripe." unavailable={billing === null}>
-        {billing && (billing.length === 0 ? <p className="mt-3 text-sm text-emerald-300">Nothing to follow up: no overdue invoices, failed cards, trials ending this week or cancellations.</p> : <>
+      <Section id="billing-follow-ups-heading" title="Billing follow-ups" intro="The invoices, failed card payments, trials and cancellations behind the money totals above, most urgent first. Each row says what is already happening automatically, and says so plainly when nothing is yet." unavailable={billing === null}>
+        {billing && (billing.length === 0 ? <p className="mt-3 text-sm text-emerald-300">Nothing in progress: no overdue invoices, failed cards, trials ending this week or cancellations.</p> : <>
           <div className="mt-3 overflow-x-auto"><table className="w-full min-w-[640px] text-left text-xs">
             <caption className="sr-only">Billing follow-ups, most urgent first</caption>
-            <thead className="text-zinc-500"><tr>{["What", "Workspace", "Amount", "When", "What to do", ""].map((h, i) => <th key={i} scope="col" className={`pb-1.5 pr-3 font-normal ${i === 2 ? "text-right" : ""}`}>{h}</th>)}</tr></thead>
+            <thead className="text-zinc-500"><tr>{["What", "Workspace", "Amount", "When", "Handled automatically", ""].map((h, i) => <th key={i} scope="col" className={`pb-1.5 pr-3 font-normal ${i === 2 ? "text-right" : ""}`}>{h}</th>)}</tr></thead>
             <tbody className="divide-y divide-white/[0.06]">{billing.map((f, i) => (
               <tr key={`${f.kind}-${f.organizationId}-${i}`} className="align-top">
                 <td className={`py-1.5 pr-3 ${f.kind === "overdue_invoice" ? "text-rose-300" : f.kind === "failed_payment" || f.kind === "cancelling" ? "text-amber-200" : "text-zinc-200"}`}>{KIND_LABEL[f.kind]}</td>
                 <td className="py-1.5 pr-3 text-zinc-300">{workspaceLabel(f.organizationId)}</td>
                 <td className="py-1.5 pr-3 text-right tabular-nums text-zinc-200">{f.amountCents !== undefined ? usd(f.amountCents) : ""}</td>
                 <td className="py-1.5 pr-3 text-zinc-400">{describeWhen(f)}</td>
-                <td className="py-1.5 pr-3 text-zinc-400">{f.action}</td>
+                <td className={`py-1.5 pr-3 ${f.automatic ? "text-zinc-400" : "text-amber-200/80"}`}>{f.handled}</td>
                 <td className="py-1.5 text-right">{f.stripeUrl && <a href={f.stripeUrl} target="_blank" rel="noreferrer" className="whitespace-nowrap text-zinc-200 underline decoration-white/20 underline-offset-4 hover:decoration-white/60">Open in Stripe</a>}</td>
               </tr>
             ))}</tbody>
