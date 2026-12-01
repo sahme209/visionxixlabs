@@ -3,8 +3,8 @@ import {renderToStaticMarkup} from 'react-dom/server';
 import ApprovalWorkflowPage from '../page';
 it('keeps separate requester execution explicitly local and unavailable in production',()=>{
  const html=renderToStaticMarkup(ApprovalWorkflowPage());
- expect(html).toContain('local preview and is not production-activated');
- expect(html).toContain('may not include an Execute control');
+ expect(html).toContain('still a preview and is not turned on in production yet');
+ expect(html).toContain('may not show an Execute button');
  expect(html).not.toContain('The released boundary');
 });
 it('preserves independent approval while documenting that the requester executes separately',()=>{

@@ -3437,6 +3437,8 @@ model DeploymentExecution {
   configDigest       String?
   /// Resolved variables at dispatch: [[key, value], ...] (plain configuration only).
   configSnapshot     Json?
+  /// Values the deploy workflow reported ({ name: value }), read by the deployment that promotes from this one.
+  outputs            Json?
   lastObservedAt     DateTime?
   completedAt        DateTime?
   createdAt          DateTime  @default(now())
@@ -6554,4 +6556,42 @@ model AuditStream {
 
   @@unique([organizationId, name])
   @@index([enabled])
+}
+
+/// A TLS certificate a workspace depends on: an uploaded public chain, or an endpoint V19 checks daily.
+/// Only public certificate facts are kept; private keys are refused.
+model Certificate {
+  id              String    @id @default(cuid())
+  organizationId  String
+  name            String
+  /// uploaded | endpoint
+  source          String
+  host            String?
+  port            Int?
+  /// Environment slug the certificate serves; the cert-gate:on deploy gate checks these.
+  environment     String?
+  warnDays        Int       @default(30)
+  subject         String
+  issuer          String
+  sans            String[]  @default([])
+  serialNumber    String
+  fingerprint256  String
+  notBefore       DateTime
+  notAfter        DateTime
+  chainLength     Int
+  chainComplete   Boolean
+  /// Endpoint only: the chain is trusted by the public CA store.
+  trusted         Boolean?
+  lastCheckedAt   DateTime?
+  lastError       String?
+  /// Last expiry level announced: ok | expiring | expired.
+  alertLevel      String    @default("ok")
+  archivedAt      DateTime?
+  createdBy       String
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  @@unique([organizationId, name])
+  @@index([organizationId, environment])
+  @@index([archivedAt, notAfter])
 }

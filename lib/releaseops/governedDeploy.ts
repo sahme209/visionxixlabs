@@ -40,6 +40,7 @@ import { buildOnceDigestFor } from "@/lib/releaseops/buildOnceDigest";
 import { changeTicketGate } from "@/lib/releaseops/changeTicketStore";
 import { archivedTenantOf } from "@/lib/releaseops/archivedTenant";
 import { decideSecretScanGate, secretScanGateEnabled } from "@/lib/releaseops/secretScanGate";
+import { certGateEnabled, decideCertificateGate } from "@/lib/certificates/certificateInventory";
 
 /** Refuse a deployment at a release gate and tell subscribed endpoints (best-effort; never changes the refusal). */
 async function gateRefusal(organizationId: string, environmentId: string, repositoryFullName: string, body: { error: string } & Record<string, unknown>, status: number, actorUserId?: string): Promise<NextResponse> {
@@ -302,6 +303,14 @@ export async function runGovernedDeploy(request: NextRequest, session: GovernedD
         if (secrets.error === "secret_scanning_unavailable") return NextResponse.json(secrets, { status: 503 });
         return gateRefusal(organizationId, environmentId, repositoryFullName, secrets, 409, String(session.userId));
       }
+    }
+    // Certificates: with cert-gate:on, no deploy while an environment certificate is expired or expires
+    // within a week (a deploy onto an expiring certificate is an outage waiting to happen).
+    if (certGateEnabled(environment.tags)) {
+      const certs = await prisma.certificate.findMany({ where: { organizationId, environment: environment.slug, archivedAt: null }, select: { name: true, notAfter: true } }).catch(() => undefined);
+      if (certs === undefined) return NextResponse.json({ ok: false, error: "certificates_unavailable" }, { status: 503 });
+      const certGate = decideCertificateGate(environment.slug, certs, new Date());
+      if (!certGate.ok) return gateRefusal(organizationId, environmentId, repositoryFullName, certGate, 409, String(session.userId));
     }
     // Change management: when the environment requires one, an approved Jira or ServiceNow ticket
     // recorded by the customer's ITSM automation, covering this environment and commit.

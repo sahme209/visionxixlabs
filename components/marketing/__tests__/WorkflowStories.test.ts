@@ -19,7 +19,7 @@ it("keeps the linked approval documentation distinct from verified ECS execution
   expect(container.textContent).not.toContain("automatic rollback applies to the released ECS workflow");
   expect(screen.getByText(/The Agent cannot approve its own request/)).toBeDefined();
   expect(screen.getByText(/An authorized independent human reviewer must approve the exact persisted proposal\. Approval permission is distinct from execution permission\./)).toBeDefined();
-  expect(screen.getByText(/Separate requester execution is a local preview and is not production-activated\./)).toBeDefined();
+  expect(screen.getByText(/still a preview and is not turned on in production yet/)).toBeDefined();
 });
 
 it("links every story to working approval documentation without promising a retired full walkthrough", () => {
@@ -95,9 +95,9 @@ it("invalidates sample approval when selected context changes", () => {
 it("keeps Terraform authority unavailable and never offers apply or fabricated cloud success", () => {
   mount(); fireEvent.click(screen.getByRole("button", { name: "Terraform & cloud" }));
   fireEvent.click(screen.getByRole("button", { name: "Step 3: Keep the release on hold." }));
-  expect(screen.getByText("Cloud end-to-end acceptance is unverified.")).toBeDefined();
+  expect(screen.getByText("This is a sample; nothing here touched a real cloud account.")).toBeDefined();
   expect(screen.queryByRole("button", { name: /apply|approve|Simulate approval/i })).toBeNull();
-  expect(screen.getByText("Current target authority unavailable")).toBeDefined();
+  expect(screen.getByText("No cloud account connected in this sample")).toBeDefined();
 });
 
 it("grounds the scripted frame in customer navigation without exposing operational controls", () => {

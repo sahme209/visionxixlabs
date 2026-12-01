@@ -660,6 +660,36 @@ func (c *Client) GetDeployment(ctx context.Context, id string) (*DeploymentStatu
 	return &out.Data, nil
 }
 
+// DeploymentOutputs are values a deploy workflow reported, with those of the deployment it promotes from.
+type DeploymentOutputs struct {
+	ID            string            `json:"id"`
+	EnvironmentID string            `json:"environmentId"`
+	Outputs       map[string]string `json:"outputs"`
+	PromotedFrom  *struct {
+		ID            string            `json:"id"`
+		EnvironmentID string            `json:"environmentId"`
+		Outputs       map[string]string `json:"outputs"`
+	} `json:"promotedFrom"`
+}
+
+// RecordDeploymentOutputs reports values the deploy workflow produced, while it runs or up to 15 minutes
+// after it completes. Values that look like credentials are refused. Required scope: deploy:outputs.
+func (c *Client) RecordDeploymentOutputs(ctx context.Context, id string, outputs map[string]string) error {
+	return c.do(ctx, "POST", "/api/v1/deployments/"+url.PathEscape(id)+"/outputs", map[string]any{"outputs": outputs}, nil)
+}
+
+// GetDeploymentOutputs reads a deployment's outputs and those of the deployment it promotes from.
+// Required scope: deploy:outputs.
+func (c *Client) GetDeploymentOutputs(ctx context.Context, id string) (*DeploymentOutputs, error) {
+	var out struct {
+		Data DeploymentOutputs `json:"data"`
+	}
+	if err := c.do(ctx, "GET", "/api/v1/deployments/"+url.PathEscape(id)+"/outputs", nil, &out); err != nil {
+		return nil, err
+	}
+	return &out.Data, nil
+}
+
 // AuditStreamInput creates or updates an audit log stream. Kind is splunk_hec (URL, Token), datadog
 // (Site, Token) or http (URL, optional bearer Token).
 type AuditStreamInput struct {
@@ -707,6 +737,70 @@ func (c *Client) SetAuditStream(ctx context.Context, stream AuditStreamInput) er
 // RemoveAuditStream removes a stream. Required scope: audit:streams. Audited.
 func (c *Client) RemoveAuditStream(ctx context.Context, name string) error {
 	return c.do(ctx, "DELETE", "/api/v1/audit/streams?name="+url.QueryEscape(name), nil, nil)
+}
+
+// CertificateInput adds or refreshes a certificate: a public PEM chain, or a Host (and Port) V19 checks
+// daily. Private keys are refused.
+type CertificateInput struct {
+	Name        string  `json:"name"`
+	PEM         string  `json:"pem,omitempty"`
+	Host        string  `json:"host,omitempty"`
+	Port        int     `json:"port,omitempty"`
+	Environment *string `json:"environment,omitempty"`
+	WarnDays    int     `json:"warnDays,omitempty"`
+}
+
+// Certificate is a tracked certificate with its expiry level (ok, expiring, expired).
+type Certificate struct {
+	Name           string   `json:"name"`
+	Source         string   `json:"source"`
+	Host           *string  `json:"host"`
+	Port           *int     `json:"port"`
+	Environment    *string  `json:"environment"`
+	WarnDays       int      `json:"warnDays"`
+	Subject        string   `json:"subject"`
+	Issuer         string   `json:"issuer"`
+	SANs           []string `json:"sans"`
+	Fingerprint256 string   `json:"fingerprint256"`
+	NotAfter       string   `json:"notAfter"`
+	ChainComplete  bool     `json:"chainComplete"`
+	Trusted        *bool    `json:"trusted"`
+	Level          string   `json:"level"`
+	DaysLeft       int      `json:"daysLeft"`
+	LastError      *string  `json:"lastError"`
+}
+
+// ListCertificates lists tracked certificates, soonest expiry first; environment may be empty.
+// Required scope: cert:read.
+func (c *Client) ListCertificates(ctx context.Context, environment string) ([]Certificate, error) {
+	path := "/api/v1/certificates"
+	if environment != "" {
+		path += "?environment=" + url.QueryEscape(environment)
+	}
+	var out struct {
+		Data []Certificate `json:"data"`
+	}
+	if err := c.do(ctx, "GET", path, nil, &out); err != nil {
+		return nil, err
+	}
+	return out.Data, nil
+}
+
+// SetCertificate adds or refreshes a certificate. Required scope: cert:manage, on a key owned by an owner or
+// admin. Audited.
+func (c *Client) SetCertificate(ctx context.Context, cert CertificateInput) (*Certificate, error) {
+	var out struct {
+		Data Certificate `json:"data"`
+	}
+	if err := c.do(ctx, "PUT", "/api/v1/certificates", cert, &out); err != nil {
+		return nil, err
+	}
+	return &out.Data, nil
+}
+
+// ArchiveCertificate archives a certificate. Required scope: cert:manage. Audited.
+func (c *Client) ArchiveCertificate(ctx context.Context, name string) error {
+	return c.do(ctx, "DELETE", "/api/v1/certificates?name="+url.QueryEscape(name), nil, nil)
 }
 
 // ConfigContract states what a change target's content must look like.

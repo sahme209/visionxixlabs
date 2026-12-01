@@ -38,7 +38,7 @@ export default function TroubleshootingPage() {
       <DocSection id="reviews" title="A review is stale, expired, or unavailable" kicker="03">
         <p>Check the current proposal, target, permissions, and installed-version guidance. Approval is a review record; it does not prove execution or success. An expired or changed review cannot be treated as current authority.</p>
         <p>Use the normal proposal and independent-review process for current details only after checking whether an original operation already exists. Do not reuse expired approval or work around disabled controls, missing authority, baseline restrictions, or unavailable evidence.</p>
-        <p>For the registered Agent proposal workflow described in the approval guide, separate requester execution remains a local preview and is not production-activated. Your installed version may not include an Execute control. Recovery controls depend on the installed version and surface; this article does not enable them or grant execution authority. Approval permission and execution permission remain separate.</p>
+        <p>Running an approved Agent proposal yourself, as the requester, is still a preview and not turned on in production yet, so your app may not show an Execute button. Recovery controls depend on the installed version and surface; this article does not enable them or grant execution authority. Approval permission and execution permission remain separate.</p>
         <p><Link href="/docs/approval-workflow">Approval and execution boundaries</Link> · <Link href="/docs/releaseops/readiness">Readiness guidance</Link></p>
       </DocSection>
 

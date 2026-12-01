@@ -182,6 +182,18 @@ A simulated telehealth company (HIPAA, HITRUST; three AI coding agents with prod
 
 Still behind for this buyer: self-hosted installs trust `X-Forwarded-For` from any proxy for audit IPs (put V19 behind a proxy that sets it), no BAA-specific evidence template, and agent requests can't yet be scoped to a time window per agent.
 
+## Customer round 22: a payments company on LaunchDarkly under DORA
+
+A simulated EU payments company (DORA; feature flags in LaunchDarkly, config and database changes from CI) tested governed changes and bypass detection on the local rig. Fixed in the same round:
+
+| Found | Fix |
+|---|---|
+| During an incident freeze, turning a bad flag back off (or restoring the last good config) was refused like any new change, and had to restart at a 10% first stage | Returning to the content that ran before the current one is a revert: freezes and staging don't stop it, the environment's approval rule still applies, and the record says it returned to the previous content |
+| A change that was never applied could be reported rolled back, which then blocked its later stages | Only an applied change can be reported rolled back |
+| Flag edits made directly in LaunchDarkly, outside V19, weren't seen | The bypass detector reads LaunchDarkly audit-log entries (`launchdarkly_audit`); environments opt in with `cloud:ld-<project>-<environment>` |
+
+Still behind LaunchDarkly for this buyer: V19 governs flag changes but doesn't serve flags itself (no SDKs, targeting rules or experiments), and it can't yet write the approved change back to LaunchDarkly.
+
 ## Evidence from the hardened reference pipeline
 
 The sandbox repository `sahme209/v19-deploy-sandbox` runs `hardened-release.yml`:
@@ -205,6 +217,8 @@ Most large outages of recent years came from changes that never went through a c
 | Mandatory staged blast radius in production (first stage ≤ 10%, 15-minute bake, widen only after a healthy stage; two-person emergency bypass) | Yes | Per-pipeline canary | Per-project phases | No |
 | A health regression halts the change and refuses later stages (`change.halted`) | Yes | Yes (verification) | No | No |
 | Detect production changes that bypassed every gate, from AWS CloudTrail, Azure Activity Log, GCP audit logs and Kubernetes audit logs (`change.bypass_detected`) | Yes | No | No | No |
+| Track TLS certificate expiry (uploaded chains or endpoints checked daily) and refuse deploys onto an environment whose certificate expires within a week (`cert-gate:on`) | Yes | No | Library and expiry notifications, no deploy gate | No |
+| Pass values a deploy produced (endpoints, build numbers, Terraform outputs) to the next stage, refusing credential-shaped values | Yes | Yes (output variables, within a pipeline) | Yes (output variables, within a process) | Job outputs within one workflow run |
 
 Full feature-by-feature matrices against current public documentation, each row checked against V19's code, are in `docs/product/parity/`. The remaining gaps there are the build queue for the next rounds.
 
@@ -252,3 +266,15 @@ Workspaces can now stream the audit log to Splunk HEC, Datadog Logs or any HTTPS
 ## Round 29: nine more deployment targets with built-in rollback (1 December 2026)
 
 Control → Services now generates governed deploy workflows for Helm, Kustomize, Azure Web Apps, Azure Container Apps, AWS Auto Scaling groups, AWS SAM, Google Cloud Functions, Google managed instance groups and plain servers over SSH, alongside the existing Kubernetes, ECS, Lambda, Cloud Run and Azure Functions templates. Every one checks health and rolls back by itself (Helm `--atomic`, instance refresh with AutoRollback, slot swap only after a healthy check, traffic sent back to the previous revision, the previous release folder switched back in), uses only official CLIs and SHA-pinned official actions, and keeps credentials out of V19: OIDC for clouds, repository secrets for clusters and servers, with SSH host keys verified. Harness and Octopus ship these as native step types; V19 now covers the same targets while every run still passes V19's gates first.
+
+## Round 30: certificate expiry can no longer take production down (1 December 2026)
+
+Expired certificates are a recurring, entirely avoidable outage class (Microsoft Teams in 2020, Spotify in 2020, Starlink in 2023, Epic Games in 2021): for a large firm, an outage that can cost over a million dollars an hour starts the second a certificate's notAfter passes. Workspaces now keep a certificate library (`/api/v1/certificates`): upload the public chain, or name an endpoint and V19 reads the chain it presents every day, so a renewed certificate is picked up without anyone uploading it. Each certificate records subject, issuer, names, fingerprint, validity, whether the chain links up, and for endpoints whether the public CA store trusts it. V19 sends `certificate.expiring` when the warning window opens (30 days by default) and `certificate.expired` at expiry, each once, and audits them. An environment tagged `cert-gate:on` refuses deployments while one of its certificates is expired or expires within a week, with the certificates named, so the next release can't land on a dying certificate. Private keys are refused outright: V19 tracks certificates without ever becoming a place they can leak from.
+
+Octopus has a certificate library and expiry notifications, but it stores private keys and doesn't stop a deployment onto an expiring certificate; Harness and GitHub track neither. Parity: O-158, O-159, O-160, O-166 and O-167 move to HAS, and O-164 to PARTIAL (V19 deliberately keeps no private key to export). The parity count tables were recounted from the rows: Octopus 107 HAS / 63 MISSING, Harness 62 HAS / 41 MISSING.
+
+## Round 31: values flow from one stage to the next (1 December 2026)
+
+A deploy workflow now reports what it produced to its V19 deployment (`POST /api/v1/deployments/{id}/outputs`, scope `deploy:outputs`): a database endpoint, a build number, a canary URL, `terraform output -json` values. The deployment that promotes from it reads them as `promotedFrom` (`GET .../outputs`), and `deployment.succeeded` carries the final outputs, so staging and production use exactly what dev produced instead of values copied by hand, a common source of wrong-environment outages. Harness and Octopus pass output variables between steps inside one pipeline or process; GitHub passes job outputs inside one workflow run. V19 passes them across separately governed, separately approved stages, and refuses values that look like credentials (private keys, cloud and GitHub tokens, JWTs, URLs with passwords) so outputs never become an unprotected secret store. Each report is audited with the names only.
+
+Parity: O-058 and O-244 move to HAS, and O-138 (Terraform outputs) to PARTIAL. Octopus now counts 109 HAS and 60 MISSING.

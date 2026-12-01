@@ -38,6 +38,7 @@ const mocks = vi.hoisted(() => ({
   approvalClaim: vi.fn(async () => ({ count: 1 })),
   sloSamples: vi.fn(async (): Promise<unknown[]> => []),
   incidentCount: vi.fn(async (): Promise<number> => 0),
+  certificates: vi.fn(async (): Promise<unknown[]> => []),
 }));
 
 vi.mock("@/lib/releaseops/imageWorkflowVerification", () => ({ verifyImageWorkflowAtCommit: (...a: unknown[]) => mocks.verifyWorkflow(...a), workflowFileAtCommit: (...a: unknown[]) => mocks.workflowFile(...a) }));
@@ -65,6 +66,7 @@ vi.mock("@/lib/db", () => ({
     changeTicketRecord: { findMany: async () => { const r = await mocks.ticket(); return r ? [r] : []; } },
     apiKey: { findFirst: async () => ({ createdBy: "itsm-admin" }) },
     sloSample: { findMany: mocks.sloSamples },
+    certificate: { findMany: mocks.certificates },
   },
 }));
 vi.mock("@/lib/connectors/github/resolveTenantScopedToken", async () => {
@@ -384,6 +386,21 @@ describe("POST /api/desktop/environments/deploy", () => {
     expect(mocks.dispatchWorkflow).not.toHaveBeenCalled();
     mocks.secretAlerts.mockResolvedValueOnce({ ok: false, error: "github_403: Resource not accessible by integration" });
     expect(await (await POST(request({ repositoryFullName: "acme/widgets", environmentId: "env_1" }))).json()).toMatchObject({ error: "secret_scanning_permission_missing" });
+  });
+
+  it("refuses while an environment certificate expires within a week when the environment opts in", async () => {
+    const { POST } = await import("../route");
+    mocks.findEnvironment.mockResolvedValue({ id: "env_1", organizationId: "org-1", slug: "prod", tier: "staging", tags: ["cert-gate:on"], changeWindowRuleJson: null });
+    mocks.findTarget.mockResolvedValue(target);
+    mocks.resolveTenantScopedToken.mockResolvedValue({ ok: true, token: "installation-token" });
+    mocks.certificates.mockResolvedValueOnce([{ name: "api", notAfter: new Date(Date.now() + 2 * 86_400_000) }]);
+    const res = await POST(request({ repositoryFullName: "acme/widgets", environmentId: "env_1" }));
+    expect(res.status).toBe(409);
+    expect(await res.json()).toMatchObject({ error: "certificate_expiring", certificates: [{ name: "api" }] });
+    expect(mocks.certificates).toHaveBeenCalledWith(expect.objectContaining({ where: { organizationId: "org-1", environment: "prod", archivedAt: null } }));
+    expect(mocks.dispatchWorkflow).not.toHaveBeenCalled();
+    mocks.certificates.mockRejectedValueOnce(new Error("db"));
+    expect((await POST(request({ repositoryFullName: "acme/widgets", environmentId: "env_1" }))).status).toBe(503);
   });
 
   it("refuses a later ring until the previous ring deployed this commit", async () => {

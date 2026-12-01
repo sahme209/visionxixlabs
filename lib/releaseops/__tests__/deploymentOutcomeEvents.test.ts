@@ -4,9 +4,10 @@ const m = vi.hoisted(() => ({
   policies: vi.fn(async (): Promise<unknown[]> => []),
   envs: vi.fn(async (): Promise<unknown[]> => []),
   webhook: vi.fn(async () => ({})),
+  execution: vi.fn(async (): Promise<unknown> => ({ outputs: { db_host: "db.stg.acme.com", build: "412", junk: 3 } })),
 }));
 vi.mock("server-only", () => ({}));
-vi.mock("@/lib/db", () => ({ prisma: { branchEnvironmentPolicy: { findMany: m.policies }, environment: { findMany: m.envs } } }));
+vi.mock("@/lib/db", () => ({ prisma: { branchEnvironmentPolicy: { findMany: m.policies }, environment: { findMany: m.envs }, deploymentExecution: { findFirst: m.execution } } }));
 vi.mock("@/lib/webhooks/dispatchWebhookEvent", () => ({ dispatchWebhookEvent: m.webhook }));
 
 import { announceDeploymentOutcome } from "../deploymentOutcomeEvents";
@@ -22,7 +23,7 @@ describe("announceDeploymentOutcome", () => {
     await announceDeploymentOutcome(ex, "success");
     expect(m.policies).toHaveBeenCalledWith(expect.objectContaining({ where: { organizationId: "o", requirePromotionFromEnvironmentId: "env_stg" } }));
     expect(m.envs).toHaveBeenCalledWith(expect.objectContaining({ where: { organizationId: "o", id: { in: ["env_prod"] } } }));
-    expect(m.webhook).toHaveBeenCalledWith(expect.objectContaining({ organizationId: "o", eventKind: "deployment.succeeded", data: expect.objectContaining({ deploymentExecutionId: "dep_1", nextEnvironments: [{ id: "env_prod", slug: "production" }] }) }));
+    expect(m.webhook).toHaveBeenCalledWith(expect.objectContaining({ organizationId: "o", eventKind: "deployment.succeeded", data: expect.objectContaining({ deploymentExecutionId: "dep_1", nextEnvironments: [{ id: "env_prod", slug: "production" }], outputs: { db_host: "db.stg.acme.com", build: "412" } }) }));
   });
 
   it("announces anything else as failed, without promotion hints", async () => {
@@ -33,7 +34,8 @@ describe("announceDeploymentOutcome", () => {
 
   it("still announces when the promotion lookup fails", async () => {
     m.policies.mockRejectedValue(new Error("down"));
+    m.execution.mockRejectedValueOnce(new Error("down"));
     await announceDeploymentOutcome(ex, "success");
-    expect(m.webhook).toHaveBeenCalledWith(expect.objectContaining({ eventKind: "deployment.succeeded", data: expect.objectContaining({ nextEnvironments: [] }) }));
+    expect(m.webhook).toHaveBeenCalledWith(expect.objectContaining({ eventKind: "deployment.succeeded", data: expect.objectContaining({ nextEnvironments: [], outputs: {} }) }));
   });
 });
