@@ -18,6 +18,7 @@ export const WEBHOOK_EVENT_CATALOG: readonly WebhookEventEntry[] = [
   { kind: "deployment.succeeded", group: "Releases", description: "A deployment finished successfully. Lists the environments that promote from it, so a pipeline can promote the same commit." },
   { kind: "deployment.failed", group: "Releases", description: "A deployment finished without success (failed, cancelled, timed out or built the wrong commit)." },
   { kind: "deployment.error_budget_burn", group: "Releases", description: "A service began spending its error budget at least 14.4 times too fast within two hours of a deployment. Roll it back." },
+  { kind: "slo.budget_reset", group: "Releases", description: "An owner or admin reset a service's error budget with a reason. Production deploys that the exhausted budget was blocking can go ahead." },
   { kind: "change.bypass_detected", group: "Releases", description: "A production change in a cloud or cluster audit log that no V19 deployment or change explains." },
   { kind: "certificate.expiring", group: "Releases", description: "A certificate in the library entered its warning window (30 days by default). Renew it before it expires." },
   { kind: "certificate.expired", group: "Releases", description: "A certificate in the library expired. Services using it are refusing connections; deploys to a cert-gate:on environment are blocked." },

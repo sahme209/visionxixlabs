@@ -2,11 +2,11 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { cleanup, render, screen } from "@testing-library/react";
 
-const io = vi.hoisted(() => ({ runs: vi.fn(), count: vi.fn(), incidents: vi.fn(), checks: vi.fn(), results: vi.fn(), releases: vi.fn(), audit: vi.fn(), agentReqs: vi.fn(), usage: vi.fn() }));
+const io = vi.hoisted(() => ({ runs: vi.fn(), count: vi.fn(), incidents: vi.fn(), checks: vi.fn(), results: vi.fn(), releases: vi.fn(), audit: vi.fn(), agentReqs: vi.fn(), usage: vi.fn(), envs: vi.fn(), samples: vi.fn(), resets: vi.fn() }));
 vi.mock("server-only", () => ({}));
 vi.mock("next/navigation", () => ({ redirect: vi.fn(() => { throw new Error("redirect"); }) }));
 vi.mock("@/lib/auth/currentContext", () => ({ currentContext: async () => ({ isAuthenticated: true, organizationId: "org_insights", email: "owner@example.test", roles: ["owner"] }) }));
-vi.mock("@/lib/db", () => ({ prisma: { deploymentExecution: { findMany: io.runs, count: io.count }, deploymentIncident: { findMany: io.incidents }, release: { findMany: io.releases }, deploymentCheck: { findMany: io.checks }, deploymentCheckResult: { findMany: io.results }, auditEvent: { findMany: io.audit }, agentGatewayRequest: { findMany: io.agentReqs }, usageEvent: { findMany: io.usage } } }));
+vi.mock("@/lib/db", () => ({ prisma: { deploymentExecution: { findMany: io.runs, count: io.count }, deploymentIncident: { findMany: io.incidents }, release: { findMany: io.releases }, deploymentCheck: { findMany: io.checks }, deploymentCheckResult: { findMany: io.results }, auditEvent: { findMany: io.audit }, agentGatewayRequest: { findMany: io.agentReqs }, usageEvent: { findMany: io.usage }, environment: { findMany: io.envs }, sloSample: { findMany: io.samples }, sloBudgetReset: { findMany: io.resets } } }));
 import Page from "../page";
 
 const value = (label: string) => screen.getByText(label, { selector: "dt" }).parentElement!.querySelector("dd")!.textContent!.trim();
@@ -25,6 +25,9 @@ beforeEach(() => {
   io.audit.mockResolvedValue([]);
   io.usage.mockResolvedValue([]);
   io.agentReqs.mockResolvedValue([]);
+  io.envs.mockResolvedValue([]);
+  io.samples.mockResolvedValue([]);
+  io.resets.mockResolvedValue([]);
   io.incidents.mockResolvedValue([{ status: "resolved", reportedAt: day(5), mitigatedAt: new Date(day(5).getTime() + 1_800_000), resolvedAt: new Date(day(5).getTime() + 7_200_000) }, { status: "open", reportedAt: day(1), mitigatedAt: null, resolvedAt: null }]);
 });
 afterEach(cleanup);
@@ -134,4 +137,22 @@ it("shows measured AI cost by task with settled and pending amounts", async () =
   expect(list.textContent).toContain("Agent and assistant replies");
   expect(list.textContent).toContain("$0.75 per call");
   expect(io.usage.mock.calls[0][0].where).toMatchObject({ organizationId: "org_insights" });
+});
+
+it("shows each SLO environment's error budget, worst first, and when production deploys are held", async () => {
+  const hour = new Date(Math.floor(Date.now() / 3_600_000) * 3_600_000 - 3 * 3_600_000);
+  io.envs.mockResolvedValue([{ id: "e1", slug: "production", tier: "prod", tags: ["slo:99.9"] }, { id: "e2", slug: "staging", tier: "staging", tags: ["slo:99"] }]);
+  io.samples.mockImplementation(async (a: { where: { environmentId: string } }) => (a.where.environmentId === "e1" ? [{ service: "checkout", hourStart: hour, good: 99_000, total: 100_000 }] : []));
+  io.resets.mockResolvedValue([]);
+  render(await Page());
+  expect(screen.getByText("Budget spent · production deploys held")).toBeTruthy();
+  expect(screen.getByText("checkout")).toBeTruthy();
+  expect(screen.getByText("-900%")).toBeTruthy();
+  expect(screen.getByText("No samples yet")).toBeTruthy();
+  expect(io.envs.mock.calls[0][0].where.organizationId).toBe("org_insights");
+});
+
+it("explains how to add an SLO when no environment has one", async () => {
+  render(await Page());
+  expect(screen.getByText(/No environment has a service-level objective/)).toBeTruthy();
 });

@@ -658,6 +658,67 @@ func (c *Client) GetErrorBudget(ctx context.Context, environment string) (*Error
 	return &out.Data, nil
 }
 
+// SloEnvironmentHealth is one environment's error budget health, from ListErrorBudgets.
+type SloEnvironmentHealth struct {
+	Environment    string  `json:"environment"`
+	Tier           string  `json:"tier"`
+	Target         float64 `json:"target"`
+	WindowDays     int     `json:"windowDays"`
+	Gate           bool    `json:"gate"`
+	Verdict        string  `json:"verdict"`
+	DeploysBlocked bool    `json:"deploysBlocked"`
+	Services       []struct {
+		Service                string   `json:"service"`
+		Availability           float64  `json:"availability"`
+		RemainingBudgetPercent *float64 `json:"remainingBudgetPercent"`
+		BurnRate               *float64 `json:"burnRate"`
+		LastHourBurnRate       *float64 `json:"lastHourBurnRate"`
+		Verdict                string   `json:"verdict"`
+		LastResetAt            *string  `json:"lastResetAt"`
+	} `json:"services"`
+	Resets []struct {
+		Service string `json:"service"`
+		ResetAt string `json:"resetAt"`
+		Reason  string `json:"reason"`
+	} `json:"resets"`
+}
+
+// ListErrorBudgets reads every SLO environment's error budget, worst first. Required scope: slo:report.
+func (c *Client) ListErrorBudgets(ctx context.Context) ([]SloEnvironmentHealth, error) {
+	var out struct {
+		Data struct {
+			Environments []SloEnvironmentHealth `json:"environments"`
+		} `json:"data"`
+	}
+	if err := c.do(ctx, "GET", "/api/v1/slo", nil, &out); err != nil {
+		return nil, err
+	}
+	return out.Data.Environments, nil
+}
+
+// ErrorBudgetReset is the result of ResetErrorBudget.
+type ErrorBudgetReset struct {
+	Environment    string  `json:"environment"`
+	Service        string  `json:"service"`
+	ResetAt        string  `json:"resetAt"`
+	WasExhausted   bool    `json:"wasExhausted"`
+	Verdict        *string `json:"verdict"`
+	DeploysBlocked *bool   `json:"deploysBlocked"`
+}
+
+// ResetErrorBudget gives a service ("*" for all) a fresh error budget after its cause is fixed. The reason is
+// 10 to 500 characters; once a day per service; audited. Required scope: slo:manage with an owner or admin key.
+func (c *Client) ResetErrorBudget(ctx context.Context, environment, service, reason string) (*ErrorBudgetReset, error) {
+	var out struct {
+		Data ErrorBudgetReset `json:"data"`
+	}
+	body := map[string]string{"service": service, "reason": reason}
+	if err := c.do(ctx, "POST", "/api/v1/environments/"+url.PathEscape(environment)+"/slo/reset", body, &out); err != nil {
+		return nil, err
+	}
+	return &out.Data, nil
+}
+
 // GetDeployment reads a deployment's current status. Required scope: deploy:request.
 func (c *Client) GetDeployment(ctx context.Context, id string) (*DeploymentStatus, error) {
 	var out struct {
@@ -788,30 +849,35 @@ func (c *Client) FindDeploymentsByTag(ctx context.Context, tag, environment stri
 }
 
 // AuditStreamInput creates or updates an audit log stream. Kind is splunk_hec (URL, Token), datadog
-// (Site, Token) or http (URL, optional bearer Token).
+// (Site, Token), http (URL, optional bearer Token), or object storage s3, azure_blob or gcs (Config only;
+// the cloud trusts V19's OIDC issuer for the returned Subject, so no key is stored).
 type AuditStreamInput struct {
-	Name         string `json:"name"`
-	Kind         string `json:"kind"`
-	URL          string `json:"url,omitempty"`
-	Site         string `json:"site,omitempty"`
-	Token        string `json:"token,omitempty"`
-	Enabled      *bool  `json:"enabled,omitempty"`
-	BackfillDays *int   `json:"backfillDays,omitempty"`
+	Name         string            `json:"name"`
+	Kind         string            `json:"kind"`
+	URL          string            `json:"url,omitempty"`
+	Site         string            `json:"site,omitempty"`
+	Token        string            `json:"token,omitempty"`
+	Config       map[string]string `json:"config,omitempty"`
+	Enabled      *bool             `json:"enabled,omitempty"`
+	BackfillDays *int              `json:"backfillDays,omitempty"`
 }
 
 // AuditStream is a stream as listed; its token is never returned.
 type AuditStream struct {
-	Name                string  `json:"name"`
-	Kind                string  `json:"kind"`
-	URL                 string  `json:"url"`
-	Site                *string `json:"site"`
-	Enabled             bool    `json:"enabled"`
-	HasToken            bool    `json:"hasToken"`
-	DeliveredThrough    string  `json:"deliveredThrough"`
-	DeliveredCount      int     `json:"deliveredCount"`
-	ConsecutiveFailures int     `json:"consecutiveFailures"`
-	LastDeliveredAt     *string `json:"lastDeliveredAt"`
-	LastError           *string `json:"lastError"`
+	Name                string            `json:"name"`
+	Kind                string            `json:"kind"`
+	URL                 string            `json:"url"`
+	Site                *string           `json:"site"`
+	Config              map[string]string `json:"config"`
+	Issuer              string            `json:"issuer,omitempty"`
+	Subject             string            `json:"subject,omitempty"`
+	Enabled             bool              `json:"enabled"`
+	HasToken            bool              `json:"hasToken"`
+	DeliveredThrough    string            `json:"deliveredThrough"`
+	DeliveredCount      int               `json:"deliveredCount"`
+	ConsecutiveFailures int               `json:"consecutiveFailures"`
+	LastDeliveredAt     *string           `json:"lastDeliveredAt"`
+	LastError           *string           `json:"lastError"`
 }
 
 // ListAuditStreams lists audit log streams. Required scope: audit:read.

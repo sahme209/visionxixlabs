@@ -218,6 +218,17 @@ class VisionXIXLabs:
         """GET /api/v1/environments/{slug}/slo — error budget per service and whether production deploys are blocked."""
         return self._get(f"/api/v1/environments/{quote(environment, safe='')}/slo")
 
+    def list_error_budgets(self) -> Dict[str, Any]:
+        """GET /api/v1/slo — error budget health for every environment with an SLO, worst first. Scope: slo:report."""
+        return self._get("/api/v1/slo")
+
+    def reset_error_budget(self, environment: str, service: str, reason: str) -> Dict[str, Any]:
+        """POST /api/v1/environments/{slug}/slo/reset — fresh budget for a service ("*" for all) after its cause is fixed.
+
+        Needs a reason (10 to 500 characters); once a day per service; audited. Scope: slo:manage with an owner or admin key.
+        """
+        return self._post(f"/api/v1/environments/{quote(environment, safe='')}/slo/reset", {"service": service, "reason": reason})
+
     def get_deployment(self, deployment_id: str) -> Dict[str, Any]:
         """GET /api/v1/deployments/{id} — current status; terminal when status is "completed". Scope: deploy:request."""
         return self._get(f"/api/v1/deployments/{quote(deployment_id, safe='')}")
@@ -300,9 +311,10 @@ class VisionXIXLabs:
 
     def set_audit_stream(self, name: str, kind: str, **options: Any) -> Dict[str, Any]:
         """PUT /api/v1/audit/streams — create or update a stream: ``kind`` is splunk_hec (url, token), datadog
-        (site, token) or http (url, optional bearer token). Options: url, site, token, enabled, backfillDays.
+        (site, token), http (url, optional bearer token), or s3 / azure_blob / gcs (config only; the cloud
+        trusts V19's issuer for the returned subject). Options: url, site, token, config, enabled, backfillDays.
         Scope: audit:streams on a key owned by an owner or admin. Audited."""
-        allowed = {"url", "site", "token", "enabled", "backfillDays"}
+        allowed = {"url", "site", "token", "config", "enabled", "backfillDays"}
         unknown = set(options) - allowed
         if unknown:
             raise ValueError(f"unknown fields: {', '.join(sorted(unknown))}")

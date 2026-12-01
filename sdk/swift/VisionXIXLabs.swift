@@ -164,6 +164,17 @@ public struct VisionXIXLabs {
         try await get("/api/v1/environments/\(environment.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? environment)/slo")
     }
 
+    /// GET /api/v1/slo — error budget health for every environment with an SLO, worst first. Scope: `slo:report`.
+    public func listErrorBudgets() async throws -> SloHealthResponse {
+        try await get("/api/v1/slo")
+    }
+
+    /// POST /api/v1/environments/{slug}/slo/reset — a fresh budget for a service ("*" for all) after its cause is fixed.
+    /// The reason is 10 to 500 characters; once a day per service; audited. Scope: `slo:manage` with an owner or admin key.
+    public func resetErrorBudget(environment: String, service: String, reason: String) async throws -> ErrorBudgetResetResponse {
+        try await post("/api/v1/environments/\(environment.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? environment)/slo/reset", body: ["service": service, "reason": reason])
+    }
+
     /// GET /api/v1/deployments/{id} — current status; terminal when `status` is "completed". Scope: `deploy:request`.
     public func getDeployment(id: String) async throws -> DeploymentStatusResponse {
         return try await get("/api/v1/deployments/\(id)")
@@ -256,12 +267,13 @@ public struct VisionXIXLabs {
         try await get("/api/v1/audit/streams")
     }
 
-    /// PUT /api/v1/audit/streams — create or update a stream: `kind` splunk_hec (url, token), datadog (site, token) or http (url, optional bearer token). Scope: `audit:streams` (owner or admin key). Audited.
-    public func setAuditStream(name: String, kind: String, url: String? = nil, site: String? = nil, token: String? = nil, enabled: Bool? = nil, backfillDays: Int? = nil) async throws -> AuditStreamResponse {
+    /// PUT /api/v1/audit/streams — create or update a stream: `kind` splunk_hec (url, token), datadog (site, token), http (url, optional bearer token), or s3 / azure_blob / gcs (`config` only; the cloud trusts the returned issuer and subject). Scope: `audit:streams` (owner or admin key). Audited.
+    public func setAuditStream(name: String, kind: String, url: String? = nil, site: String? = nil, token: String? = nil, config: [String: String]? = nil, enabled: Bool? = nil, backfillDays: Int? = nil) async throws -> AuditStreamResponse {
         var body: [String: Any] = ["name": name, "kind": kind]
         if let url { body["url"] = url }
         if let site { body["site"] = site }
         if let token { body["token"] = token }
+        if let config { body["config"] = config }
         if let enabled { body["enabled"] = enabled }
         if let backfillDays { body["backfillDays"] = backfillDays }
         return try await post("/api/v1/audit/streams", body: body, method: "PUT")
@@ -691,13 +703,13 @@ public struct ConfigContractRemovedResponse: Decodable {
 }
 
 public struct AuditStreamsResponse: Decodable {
-    public struct Stream: Decodable { public let name: String; public let kind: String; public let url: String; public let site: String?; public let enabled: Bool; public let hasToken: Bool; public let deliveredThrough: String; public let deliveredCount: Int; public let consecutiveFailures: Int; public let lastDeliveredAt: String?; public let lastError: String? }
+    public struct Stream: Decodable { public let name: String; public let kind: String; public let url: String; public let site: String?; public let config: [String: String]?; public let issuer: String?; public let subject: String?; public let enabled: Bool; public let hasToken: Bool; public let deliveredThrough: String; public let deliveredCount: Int; public let consecutiveFailures: Int; public let lastDeliveredAt: String?; public let lastError: String? }
     public let ok: Bool
     public let data: [Stream]
 }
 
 public struct AuditStreamResponse: Decodable {
-    public struct Data: Decodable { public let name: String; public let kind: String; public let enabled: Bool; public let hasToken: Bool }
+    public struct Data: Decodable { public let name: String; public let kind: String; public let enabled: Bool; public let hasToken: Bool; public let subject: String? }
     public let ok: Bool
     public let data: Data
 }
@@ -794,6 +806,21 @@ public struct SloReportResponse: Decodable {
 public struct ErrorBudgetResponse: Decodable {
     public struct Service: Decodable { public let service: String; public let availability: Double; public let remainingBudget: Double; public let lastHourBurnRate: Double?; public let verdict: String }
     public struct Data: Decodable { public let environment: String; public let target: Double; public let windowDays: Int; public let gate: Bool; public let verdict: String; public let deploysBlocked: Bool; public let exhausted: [String]; public let fastBurning: [String]; public let services: [Service] }
+    public let ok: Bool
+    public let data: Data
+}
+
+public struct SloHealthResponse: Decodable {
+    public struct Service: Decodable { public let service: String; public let availability: Double; public let remainingBudgetPercent: Double?; public let burnRate: Double?; public let lastHourBurnRate: Double?; public let verdict: String; public let lastResetAt: String? }
+    public struct Reset: Decodable { public let service: String; public let resetAt: String; public let reason: String }
+    public struct Environment: Decodable { public let environment: String; public let tier: String; public let target: Double; public let windowDays: Int; public let gate: Bool; public let verdict: String; public let deploysBlocked: Bool; public let services: [Service]; public let resets: [Reset] }
+    public struct Data: Decodable { public let environments: [Environment]; public let truncated: Int }
+    public let ok: Bool
+    public let data: Data
+}
+
+public struct ErrorBudgetResetResponse: Decodable {
+    public struct Data: Decodable { public let environment: String; public let service: String; public let resetAt: String; public let wasExhausted: Bool; public let verdict: String?; public let deploysBlocked: Bool? }
     public let ok: Bool
     public let data: Data
 }

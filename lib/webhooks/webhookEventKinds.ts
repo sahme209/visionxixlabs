@@ -70,6 +70,8 @@ export type WebhookEventKind =
   | "deployment.failed"
   // A service started spending its error budget fast right after a deployment: roll it back
   | "deployment.error_budget_burn"
+  // An owner or admin reset a service's error budget with a reason
+  | "slo.budget_reset"
   // A test delivery an admin sends from the Webhooks page; sent once, never retried
   | "webhook.ping";
 
@@ -114,6 +116,7 @@ export const WEBHOOK_EVENT_KINDS: ReadonlyArray<WebhookEventKind> = [
   "deployment.error_budget_burn",
   "deployment.succeeded",
   "deployment.failed",
+  "slo.budget_reset",
   "webhook.ping",
 ];
 const ALL_KINDS: ReadonlySet<string> = new Set<WebhookEventKind>(WEBHOOK_EVENT_KINDS);

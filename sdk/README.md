@@ -293,6 +293,28 @@ curl -X PUT https://visionxixlabs.com/api/v1/audit/streams \
 - `datadog`: `site` is your Datadog site (`datadoghq.com`, `datadoghq.eu`, `us3.datadoghq.com`, …);
   `token` is an API key. Logs arrive with `ddsource:v19`, `service:v19-audit`.
 - `http`: any HTTPS endpoint receives NDJSON, with `Authorization: Bearer <token>` when a token is set.
+- `s3`, `azure_blob`, `gcs`: an archive in your own object storage. These take a `config` and no url,
+  site or token. V19 stores no cloud key: for each batch it signs a ten-minute token from its OIDC issuer,
+  and your cloud trusts that issuer for the stream's subject `org:<workspace>:audit-stream:<name>`
+  (returned as `issuer` and `subject` when you list streams).
+  - `s3`: `{ "bucket", "region", "roleArn", "prefix"? }`. The role trusts the issuer with audience
+    `sts.amazonaws.com` and the subject above, and allows `s3:PutObject` on the prefix.
+  - `azure_blob`: `{ "account", "container", "tenantId", "clientId", "prefix"? }`. Add a federated
+    credential on the app registration (audience `api://AzureADTokenExchange`) and give it Storage Blob
+    Data Contributor on the container.
+  - `gcs`: `{ "bucket", "workloadIdentityProvider", "serviceAccount"?, "prefix"? }`. The provider is the
+    full `projects/…/locations/global/workloadIdentityPools/…/providers/…` name; grant the subject (or the
+    service account it impersonates) `roles/storage.objectCreator`.
+
+  Each batch is one NDJSON object at `{prefix}v19-audit/{workspace}/YYYY/MM/DD/{first event time}_{id}.ndjson`,
+  named after its first event, so a retried batch rewrites the same object instead of adding a duplicate.
+  Turn on object lock or a retention policy in the bucket for write-once storage.
+
+```bash
+curl -X PUT https://visionxixlabs.com/api/v1/audit/streams \
+  -H "Authorization: Bearer $V19_KEY" -H "Content-Type: application/json" \
+  -d '{ "name": "archive", "kind": "s3", "config": { "bucket": "acme-audit", "region": "us-east-1", "roleArn": "arn:aws:iam::123456789012:role/v19-audit" } }'
+```
 
 Each stream keeps a cursor at the last event the destination accepted. A failed send (non-2xx, timeout,
 redirect) is retried from the same event with backoff up to an hour, so nothing is skipped; the first
@@ -386,10 +408,30 @@ When a service burns budget at least 14.4 times faster than allowed within two
 hours of a successful deployment, the response carries `rollbackRecommended` and
 V19 sends `deployment.error_budget_burn` once for that deployment.
 `GET /api/v1/environments/{slug}/slo` returns each service's availability,
-remaining budget, burn rates and whether deploys are blocked.
+remaining budget, burn rates and whether deploys are blocked. `GET /api/v1/slo`
+returns the same for every SLO environment, worst first (an environment whose
+samples can't be read shows as `unavailable`, never as healthy), with each
+service's share of the budget left (`remainingBudgetPercent`) and its last reset.
+The Insights page in the cockpit shows the same view.
 
-SDKs: `reportSloSamples()` / `report_slo_samples()` / `ReportSloSamples(ctx)` and
-`getErrorBudget()` / `get_error_budget()` / `GetErrorBudget(ctx)`.
+After the cause of a burn is fixed, an owner or admin can give a service a fresh
+budget with an `slo:manage` key:
+
+```
+POST /api/v1/environments/production/slo/reset
+{ "service": "checkout-api", "reason": "Bad cache config rolled back in PR 812" }
+```
+
+From then on, hours that started before the reset no longer count for that
+service (`"service": "*"` resets every service), so an exhausted budget stops
+holding production deploys. The reason (10 to 500 characters, no credentials) is
+kept and audited, and V19 sends `slo.budget_reset`. One reset a day per service:
+a second one returns 429 `reset_too_soon` with `retryAfter`.
+
+SDKs: `reportSloSamples()` / `report_slo_samples()` / `ReportSloSamples(ctx)`,
+`getErrorBudget()` / `get_error_budget()` / `GetErrorBudget(ctx)`,
+`listErrorBudgets()` / `list_error_budgets()` / `ListErrorBudgets(ctx)` and
+`resetErrorBudget()` / `reset_error_budget()` / `ResetErrorBudget(ctx)`.
 
 ## Configuration as code (read)
 
@@ -742,6 +784,8 @@ Every subcommand supports `--json` for piping into `jq`.
 | `GET /api/v1/deployments?tag=` | `deploy:annotate` | `findDeploymentsByTag()` (and Python/Go/Swift equivalents) |
 | `POST /api/v1/slo/samples`       | `slo:report`          | `reportSloSamples()` / `report_slo_samples()` / `ReportSloSamples(ctx)`; ≤ 720 hourly samples |
 | `GET /api/v1/environments/{slug}/slo` | `slo:report`      | `getErrorBudget()` / `get_error_budget()` / `GetErrorBudget(ctx)` |
+| `GET /api/v1/slo`                | `slo:report`          | `listErrorBudgets()` / `list_error_budgets()` / `ListErrorBudgets(ctx)`; every SLO environment, worst first |
+| `POST /api/v1/environments/{slug}/slo/reset` | `slo:manage` | `resetErrorBudget()` / `reset_error_budget()` / `ResetErrorBudget(ctx)`; owner or admin key, reason, once a day per service |
 | `POST /api/v1/changes`            | `change:submit`       | `submitChange()` / `submit_change()` / `SubmitChange(ctx)`; `GET` lists recent changes |
 | `POST /api/v1/changes/{id}/outcome` | `change:submit`     | `recordChangeOutcome()` / `record_change_outcome()` / `RecordChangeOutcome(ctx)` |
 | `POST /api/v1/changes/observed`   | `change:observe`      | `reportObservedChanges()` / `report_observed_changes()` / `ReportObservedChanges(ctx)`; `GET ?unexplained=true` lists them |
@@ -850,7 +894,7 @@ deployment.freeze_started          deployment.freeze_ended     deployment.rolled
 change.blocked                     change.halted               change.bypass_detected
 deployment.cancelled               deployment.retried          deployment.error_budget_burn
 deployment.succeeded               deployment.failed
-certificate.expiring               certificate.expired
+certificate.expiring               certificate.expired         slo.budget_reset
 ```
 
 `certificate.expiring` and `certificate.expired` fire from the daily certificate check, once per
@@ -873,6 +917,10 @@ budget, risk) all apply. V19 never promotes without that request.
 spending its error budget at least 14.4x too fast within two hours of it:
 `{ deploymentExecutionId, environmentId, environment, repositoryFullName,
 commitSha, services }`. Roll it back.
+
+`slo.budget_reset` fires when an owner or admin resets an error budget:
+`{ environmentId, environment, service, reason, resetAt, wasExhausted }` (`service` is
+`"*"` when every service was reset).
 
 `change.blocked` fires when a change submitted to `/api/v1/changes` is refused at
 a gate: `{ changeId, environmentId, target, reason }`. `change.halted` fires when

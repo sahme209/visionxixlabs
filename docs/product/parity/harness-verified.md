@@ -13,7 +13,7 @@ Every row of `docs/product/parity/harness-features.md` (H-001 to H-311) was chec
 - V19 has no execution agent of its own. Deploys run in the customer's GitHub Actions. `app/api/desktop/environments/deploy/route.ts` dispatches one of three workflows: the ECS template, the ECS image template, or a customer workflow named in a `WorkflowDeploymentTarget`.
 - That route refuses API keys (`allowApiKey: false`). A governed deploy or rollback can only be started from a signed-in desktop session. CI can ask the gate (`/api/v1/release-gate`), but it cannot trigger a deploy.
 - V19 generates Kubernetes (rolling, blue/green, canary), Lambda, Cloud Run, Azure Functions and ECS templates. There are no Helm, Kustomize, VM/SSH, WinRM, ASG, App Service or Container Apps templates.
-- The SLO kernels (`lib/slo/*`) and `autoRollbackDecider.ts` are pure functions. They are used only by `lib/validation/platformValidationMatrix.ts` and by an AI narrator. No route or screen uses them.
+- The SLO error budget (`lib/slo/errorBudgetPolicy.ts`, `sloSampleStore.ts`) gates production deploys and feeds Insights, `/api/v1/slo` and resets. `autoRollbackDecider.ts` decides when an applied change halts (`lib/changes/changeIntake.ts`).
 - The Argo CD and Flux clients are read-only by design. They never sync, roll back or refresh.
 - `lib/flags` holds V19's own internal feature flags. Customer flags are shown read-only from LaunchDarkly or Unleash.
 
@@ -208,11 +208,11 @@ Every row of `docs/product/parity/harness-features.md` (H-001 to H-311) was chec
 | H-187 | Chaos change source in SRM (Chaos) | N/A | Chaos tooling, not governance |
 | H-188 | Service Reliability Management (SRM) | PARTIAL | Pure SLO kernels (lib/slo/sloErrorBudget.ts, burnForecaster.ts) not wired to any route/UI |
 | H-189 | Monitored services & health sources (SRM) | HAS | Signal providers Datadog/NewRelic/Prometheus/Dynatrace/Honeycomb/Sentry (lib/integrations/signals/signalProviders.ts) |
-| H-190 | SLO dashboard (SRM) | PARTIAL | slo:<percent> tags, POST /api/v1/slo/samples, GET /api/v1/environments/{slug}/slo (per-service budget and burn); no cockpit chart yet — added 1 Dec 2026 |
-| H-191 | Reset error budget (SRM) | MISSING | No SLO objects to reset |
+| H-190 | SLO dashboard (SRM) | HAS | slo:<percent> tags, POST /api/v1/slo/samples; Insights shows every SLO environment worst first with availability, budget left and burn per service (lib/slo/sloHealth.ts), GET /api/v1/slo for any dashboard — added 1 Dec 2026 |
+| H-191 | Reset error budget (SRM) | HAS | POST /api/v1/environments/{slug}/slo/reset (slo:manage, owner/admin key): fresh budget per service or all, with a required reason, once a day per service, audited and sent as slo.budget_reset (lib/slo/budgetReset.ts) — added 1 Dec 2026 |
 | H-192 | Automated deployment rollback on SLO (SRM) | PARTIAL | exhausted budget blocks prod deploys (error_budget_exhausted); 14.4x burn within 2h of a deploy returns rollbackRecommended + deployment.error_budget_burn; the rollback itself is still a person or pipeline action — added 1 Dec 2026 |
 | H-193 | Change Impact Analysis (SRM) | PARTIAL | Observed vs governed changes (lib/changes/observedChange.ts) + release signals; no change-to-health correlation timeline |
-| H-194 | SLO health dashboards (SRM) | MISSING | No SLO health views |
+| H-194 | SLO health dashboards (SRM) | HAS | Insights error budget section and GET /api/v1/slo: verdict, whether prod deploys are held, per-service availability, budget left %, window and last-hour burn, last reset; unreadable samples show as unavailable, never healthy — added 1 Dec 2026 |
 | H-195 | AI SRE / Incidents (SRM) | HAS | DeploymentIncident/IncidentRecord models, lib/incidents/*, lib/releaseops/incidentTriageEngine.ts, PagerDuty/Opsgenie/incident.io/Rootly |
 | H-196 | Internal Developer Portal (IDP) | PARTIAL | Service catalog + scorecards + Backstage catalog-info read (lib/releaseops/serviceCatalog.ts, serviceScorecard.ts, lib/integrations/backstage) |
 | H-197 | Self-service workflows (IDP) | PARTIAL | Approved runbook runs dispatch customer workflows (lib/releaseops/runbookRuns.ts); no golden-path scaffolding |
@@ -335,14 +335,14 @@ Every row of `docs/product/parity/harness-features.md` (H-001 to H-311) was chec
 
 | Status | Count |
 |---|---|
-| HAS | 64 |
+| HAS | 67 |
 | USES | 69 |
-| PARTIAL | 77 |
-| MISSING | 39 |
+| PARTIAL | 76 |
+| MISSING | 37 |
 | N/A | 62 |
 | **Total** | **311** |
 
-HAS + USES = 133 of 311 (43%). Leaving out N/A, 133 of 249 applicable rows (53%) are fully covered, 77 are partial and 39 are missing.
+HAS + USES = 136 of 311 (44%). Leaving out N/A, 136 of 249 applicable rows (55%) are fully covered, 76 are partial and 37 are missing.
 
 ## MISSING items ranked by buyer importance (top 30)
 
@@ -377,4 +377,4 @@ HAS + USES = 133 of 311 (43%). Leaving out N/A, 133 of 249 applicable rows (53%)
 29. **H-132 Template reconciliation.** Track the template version V19 generated in each repository and open PRs that upgrade outdated copies.
 30. **H-011 Kubernetes Delete step.** Add a governed delete runbook template scoped to one namespace and resource kind.
 
-Other MISSING rows, lower priority: H-021, H-023, H-030, H-031, H-033, H-044, H-072, H-075, H-077, H-113, H-117, H-128, H-130, H-133, H-153, H-191, H-194, H-246, H-270, H-271, H-279, H-297, H-299.
+Other MISSING rows, lower priority: H-021, H-023, H-030, H-031, H-033, H-044, H-072, H-075, H-077, H-113, H-117, H-128, H-130, H-133, H-153, H-246, H-270, H-271, H-279, H-297, H-299.
