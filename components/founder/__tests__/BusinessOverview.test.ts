@@ -23,6 +23,8 @@ describe("BusinessOverview", () => {
     expect(screen.getAllByText("$60.00").length).toBeGreaterThan(0);
     expect(screen.getByText("$87.00/mo")).toBeTruthy();
     expect(screen.getByText("46%")).toBeTruthy();
+    expect(screen.getByText("$3,000,000 – $8,000,000")).toBeTruthy();
+    expect(screen.getByText(/Reach \$1M a year in revenue/)).toBeTruthy();
     const agents = screen.getByRole("region", { name: "Agents running the company" });
     expect(within(agents).getByText('Answer: "How do I connect GitLab?"')).toBeTruthy();
     expect(within(agents).getByText("Follow up with Workspace …abc123")).toBeTruthy();
