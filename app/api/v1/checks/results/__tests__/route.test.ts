@@ -150,4 +150,24 @@ describe("POST /api/v1/checks/results", () => {
     expect((await call({ ...body, checkKey: "snyk", findings: { critical: -1, high: 0 } })).status).toBe(422);
     expect((await call({ ...body, checkKey: "snyk", findings: { critical: 0 } })).status).toBe(422);
   });
+  it("code coverage: V19 applies the minimum and the allowed drop against the last passing release", async () => {
+    m.findFirst.mockResolvedValue({ version: 1, stage: "validate", kind: "code_coverage", spec: { tool: "Vitest", minLinePercent: 80, maxDropPercent: 2 } });
+    const cov = { ...body, checkKey: "coverage", checkVersion: 1, stage: "validate", releaseRef: "abc" };
+    m.previous.mockResolvedValueOnce({ detail: { coverage: { linePercent: 86 } } });
+    const dropped = await call({ ...cov, coverage: { linePercent: 83 } });
+    expect(await dropped.json()).toMatchObject({ recordedStatus: "failed", statusReason: "coverage_dropped", coverageDropPercent: 3 });
+    expect(m.previous).toHaveBeenLastCalledWith(expect.objectContaining({ where: expect.objectContaining({ checkKey: "coverage", status: "passed", NOT: { releaseRef: "abc" } }) }));
+    expect(m.create).toHaveBeenLastCalledWith({ data: expect.objectContaining({ status: "failed", statusReason: "coverage_dropped", detail: { coverage: { linePercent: 83 }, previousLinePercent: 86 } }) });
+    m.previous.mockResolvedValueOnce(null);
+    expect(await (await call({ ...cov, idempotencyKey: "123-2-coverage", coverage: { linePercent: 79.9 } })).json()).toMatchObject({ recordedStatus: "failed", statusReason: "below_minimum" });
+    m.previous.mockResolvedValueOnce({ detail: { coverage: { linePercent: 85 } } });
+    expect(await (await call({ ...cov, idempotencyKey: "123-3-coverage", coverage: { linePercent: 84, branchPercent: 70 } })).json()).toMatchObject({ recordedStatus: "passed", statusReason: null, coverageDropPercent: 1 });
+    expect(await (await call({ ...cov, idempotencyKey: "123-4-coverage" })).json()).toMatchObject({ recordedStatus: "failed", statusReason: "coverage_missing" });
+  });
+  it("code coverage: refuses coverage on other kinds and out-of-range numbers", async () => {
+    expect((await call({ ...body, coverage: { linePercent: 90 } })).status).toBe(422);
+    m.findFirst.mockResolvedValue({ version: 1, stage: "validate", kind: "code_coverage", spec: { tool: "Vitest", minLinePercent: 80 } });
+    expect((await call({ ...body, checkKey: "coverage", coverage: { linePercent: 101 } })).status).toBe(422);
+    expect((await call({ ...body, checkKey: "coverage", coverage: { linePercent: 90, lines: 3 } })).status).toBe(422);
+  });
 });

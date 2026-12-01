@@ -21,6 +21,7 @@ import { CHECK_STAGES } from "@/lib/releaseops/deploymentChecks";
 import { evaluateCostResult, toCents } from "@/lib/releaseops/costEstimate";
 import { DIGEST_PATTERN, evaluateDigestResult } from "@/lib/releaseops/artifactDigest";
 import { evaluateSecurityScan } from "@/lib/releaseops/securityScanResult";
+import { evaluateCoverage } from "@/lib/releaseops/coverageResult";
 import { evaluateMigrationResult } from "@/lib/releaseops/migrationRisk";
 
 export const dynamic = "force-dynamic";
@@ -48,6 +49,8 @@ const resultSchema = z.object({
   migrationFiles: z.array(z.object({ path: z.string().min(1).max(300), sql: z.string().max(200_000) }).strict()).max(50).nullable().optional(),
   /** Security scan checks only: finding counts by severity. V19 applies the check's critical and high limits itself. */
   findings: z.object({ critical: z.number().int().min(0).max(1_000_000), high: z.number().int().min(0).max(1_000_000), medium: z.number().int().min(0).max(1_000_000).optional(), low: z.number().int().min(0).max(1_000_000).optional() }).strict().optional(),
+  /** Code coverage checks only: the coverage CI measured, in percent. V19 applies the check's minimum and allowed drop itself. */
+  coverage: z.object({ linePercent: z.number().finite().min(0).max(100), branchPercent: z.number().finite().min(0).max(100).optional() }).strict().optional(),
 }).strict();
 
 export async function POST(req: NextRequest): Promise<NextResponse> {
@@ -76,7 +79,7 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
       const env = await prisma.environment.findFirst({ where: { organizationId: auth.organizationId, slug: r.environmentSlug }, select: { id: true } });
       if (!env) return NextResponse.json({ ok: false, error: "environment_not_found" }, { status: 422, headers: noStore });
     }
-    const { monthlyCostUsd, artifactDigest, migrationFiles, findings, attestationBundle, sbom, ...reported } = r;
+    const { monthlyCostUsd, artifactDigest, migrationFiles, findings, coverage, attestationBundle, sbom, ...reported } = r;
     if (sbom !== undefined && check.kind !== "artifact_digest") return NextResponse.json({ ok: false, error: "invalid_payload", issues: ["sbom: only for build-once artifact checks"] }, { status: 422, headers: noStore });
     const sbomComponents = sbom === undefined ? null : normalizeSbom(sbom);
     if (sbom !== undefined && !sbomComponents) return NextResponse.json({ ok: false, error: "invalid_payload", issues: [`sbom: a list of { name, version, purl? }, an SPDX or a CycloneDX JSON document, at most ${MAX_SBOM_COMPONENTS} components`] }, { status: 422, headers: noStore });
@@ -90,6 +93,19 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
       const spec = check.spec as { maxCritical?: unknown; maxHigh?: unknown } | null;
       const decision = evaluateSecurityScan({ reportedStatus: r.status, findings: findings ?? null, maxCritical: Number(spec?.maxCritical ?? 0), maxHigh: Number(spec?.maxHigh ?? 0) });
       recorded = { status: decision.status, monthlyCostCents: null, statusReason: decision.reason, ...(findings ? { detail: { findings } as unknown as Prisma.InputJsonValue } : {}) };
+    }
+    let coverageDrop: number | null = null;
+    if (coverage !== undefined && check.kind !== "code_coverage") return NextResponse.json({ ok: false, error: "invalid_payload", issues: ["coverage: only for code coverage checks"] }, { status: 422, headers: noStore });
+    if (check.kind === "code_coverage") {
+      // The baseline is the latest passing coverage for this check on a different release, so a rerun of the same commit can't move it.
+      const spec = check.spec as { minLinePercent?: unknown; maxDropPercent?: unknown } | null;
+      const previous = coverage ? await prisma.deploymentCheckResult.findFirst({ where: { organizationId: auth.organizationId, checkKey: r.checkKey, status: "passed", NOT: { releaseRef: r.releaseRef ?? "" } }, orderBy: { reportedAt: "desc" }, select: { detail: true } }) : null;
+      const prior = Number((previous?.detail as { coverage?: { linePercent?: unknown } } | null)?.coverage?.linePercent);
+      const previousLinePercent = previous && Number.isFinite(prior) ? prior : null;
+      const maxDrop = Number(spec?.maxDropPercent);
+      const decision = evaluateCoverage({ reportedStatus: r.status, coverage: coverage ?? null, minLinePercent: Number(spec?.minLinePercent ?? 100), maxDropPercent: spec?.maxDropPercent === undefined || !Number.isFinite(maxDrop) ? null : maxDrop, previousLinePercent });
+      coverageDrop = decision.dropPercent;
+      recorded = { status: decision.status, monthlyCostCents: null, statusReason: decision.reason, ...(coverage ? { detail: { coverage, previousLinePercent } as unknown as Prisma.InputJsonValue } : {}) };
     }
     if (check.kind === "migration_safety") {
       const spec = check.spec as { dialect?: unknown; blockLocking?: unknown } | null;
@@ -145,7 +161,7 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
     }
     try {
       // The check's configured stage is authoritative; CI can't move a result into a different stage.
-      await prisma.deploymentCheckResult.create({ data: { organizationId: auth.organizationId, apiKeyId: auth.apiKeyId, ...reported, stage: check.stage, ...(check.kind === "cost_estimate" || check.kind === "artifact_digest" || check.kind === "migration_safety" || check.kind === "security_scan" ? recorded : {}) } });
+      await prisma.deploymentCheckResult.create({ data: { organizationId: auth.organizationId, apiKeyId: auth.apiKeyId, ...reported, stage: check.stage, ...(check.kind === "cost_estimate" || check.kind === "artifact_digest" || check.kind === "migration_safety" || check.kind === "security_scan" || check.kind === "code_coverage" ? recorded : {}) } });
     } catch (err) {
       if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === "P2002") {
         // Same idempotency key: a retry is fine, but a different result under the same key is a CI bug.
@@ -157,7 +173,7 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
       }
       throw err;
     }
-    return NextResponse.json({ ok: true, recorded: true, currentVersion: check.version, stale: r.checkVersion !== check.version, ...(check.kind === "cost_estimate" ? { recordedStatus: recorded.status, statusReason: recorded.statusReason, monthlyCostDeltaCents: deltaCents } : {}), ...(check.kind === "artifact_digest" ? { recordedStatus: recorded.status, statusReason: recorded.statusReason } : {}), ...(check.kind === "security_scan" ? { recordedStatus: recorded.status, statusReason: recorded.statusReason } : {}), ...(check.kind === "migration_safety" ? { recordedStatus: recorded.status, statusReason: recorded.statusReason, migrations: migrationSummary, findings: (recorded.detail as { findings: unknown[] }).findings } : {}) }, { status: 201, headers: noStore });
+    return NextResponse.json({ ok: true, recorded: true, currentVersion: check.version, stale: r.checkVersion !== check.version, ...(check.kind === "cost_estimate" ? { recordedStatus: recorded.status, statusReason: recorded.statusReason, monthlyCostDeltaCents: deltaCents } : {}), ...(check.kind === "artifact_digest" ? { recordedStatus: recorded.status, statusReason: recorded.statusReason } : {}), ...(check.kind === "security_scan" ? { recordedStatus: recorded.status, statusReason: recorded.statusReason } : {}), ...(check.kind === "code_coverage" ? { recordedStatus: recorded.status, statusReason: recorded.statusReason, coverageDropPercent: coverageDrop } : {}), ...(check.kind === "migration_safety" ? { recordedStatus: recorded.status, statusReason: recorded.statusReason, migrations: migrationSummary, findings: (recorded.detail as { findings: unknown[] }).findings } : {}) }, { status: 201, headers: noStore });
   } catch {
     return NextResponse.json({ ok: false, error: "results_unavailable" }, { status: 503, headers: noStore });
   }

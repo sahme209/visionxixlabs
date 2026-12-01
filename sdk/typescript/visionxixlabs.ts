@@ -93,6 +93,8 @@ export interface CheckResultInput {
   monthlyCostUsd?: number;
   /** Security scan checks only: finding counts. V19 fails the result when they are over the check's critical or high limit. */
   findings?: { critical: number; high: number; medium?: number; low?: number };
+  /** Code coverage checks only: coverage in percent. V19 fails the result under the check's minimum or past its allowed drop. */
+  coverage?: { linePercent: number; branchPercent?: number };
 }
 
 export interface FreezeDeploymentsInput {

@@ -136,6 +136,15 @@ type CheckResultInput struct {
 
 	// Findings is for security scan checks only; V19 fails a result over the check's critical or high limit.
 	Findings *FindingCounts `json:"findings,omitempty"`
+
+	// Coverage is for code coverage checks only; V19 fails a result under the check's minimum or past its allowed drop.
+	Coverage *CoverageReport `json:"coverage,omitempty"`
+}
+
+// CoverageReport is the coverage CI measured, in percent (0 to 100).
+type CoverageReport struct {
+	LinePercent   float64  `json:"linePercent"`
+	BranchPercent *float64 `json:"branchPercent,omitempty"`
 }
 
 // FindingCounts are a security scan's findings by severity.
