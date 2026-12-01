@@ -27,10 +27,10 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: "24"
       - name: Regenerate eval data and check it is byte-identical
@@ -58,10 +58,10 @@ jobs:
         # Apache-2.0 / MIT licensed only, small enough for a free CPU runner.
         model: ["qwen3.5:2b", "qwen3.5:4b", "qwen3.5:9b", "qwen3:4b", "phi4-mini", "granite3.3:2b"]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: "24"
       - name: Install Ollama
@@ -89,7 +89,7 @@ jobs:
         env:
           MODEL: ${{ matrix.model }}
         run: echo "slug=$(echo "$MODEL" | tr ':/' '__')" >> "$GITHUB_OUTPUT"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: v19-ai-report-${{ steps.name.outputs.slug }}
