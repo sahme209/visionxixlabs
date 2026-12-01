@@ -45,7 +45,7 @@ import json
 import time
 import urllib.error
 import urllib.request
-from urllib.parse import quote
+from urllib.parse import quote, urlencode
 from typing import Any, Dict, List, Optional
 
 
@@ -104,7 +104,7 @@ class VisionXIXLabs:
 
     def get_policy_request(self, request_id: str) -> Dict[str, Any]:
         """GET /api/v1/policy/requests/{id} — pending, applied, rejected or stale. Scope: policy:propose."""
-        from urllib.parse import quote
+        from urllib.parse import quote, urlencode
         return self._get(f"/api/v1/policy/requests/{quote(request_id, safe='')}")
 
     def workspace_config(self) -> Dict[str, Any]:
@@ -231,6 +231,34 @@ class VisionXIXLabs:
         """GET /api/v1/deployments/{id}/outputs — its outputs and those of the deployment it promotes from
         (``promotedFrom``). Scope: deploy:outputs."""
         return self._get(f"/api/v1/deployments/{quote(deployment_id, safe='')}/outputs")
+
+    def annotate_deployment(
+        self, deployment_id: str, add_tags: Optional[List[str]] = None, remove_tags: Optional[List[str]] = None,
+        note: Optional[str] = None, note_kind: str = "note", note_url: Optional[str] = None,
+    ) -> Dict[str, Any]:
+        """POST /api/v1/deployments/{id}/annotations — add or remove tags and append a note (``note_kind`` is
+        note, incident, verification or rollback_reason). Notes are append-only. Scope: deploy:annotate."""
+        body: Dict[str, Any] = {}
+        if add_tags:
+            body["addTags"] = add_tags
+        if remove_tags:
+            body["removeTags"] = remove_tags
+        if note is not None:
+            body["note"] = {"text": note, "kind": note_kind, **({"url": note_url} if note_url else {})}
+        return self._execute("POST", f"/api/v1/deployments/{quote(deployment_id, safe='')}/annotations", body)
+
+    def get_deployment_annotations(self, deployment_id: str) -> Dict[str, Any]:
+        """GET /api/v1/deployments/{id}/annotations — tags and notes. Scope: deploy:annotate."""
+        return self._get(f"/api/v1/deployments/{quote(deployment_id, safe='')}/annotations")
+
+    def find_deployments_by_tag(self, tag: str, environment: Optional[str] = None, limit: Optional[int] = None) -> Dict[str, Any]:
+        """GET /api/v1/deployments?tag= — newest deployments carrying a tag (at most 100). Scope: deploy:annotate."""
+        q: Dict[str, Any] = {"tag": tag}
+        if environment:
+            q["environment"] = environment
+        if limit is not None:
+            q["limit"] = limit
+        return self._get(f"/api/v1/deployments?{urlencode(q)}")
 
     def submit_change(
         self, environment: str, kind: str, target: str, summary: str, content_hash: str,

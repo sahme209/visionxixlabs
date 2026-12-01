@@ -3439,6 +3439,10 @@ model DeploymentExecution {
   configSnapshot     Json?
   /// Values the deploy workflow reported ({ name: value }), read by the deployment that promotes from this one.
   outputs            Json?
+  /// Labels people and pipelines add to find this deployment later ("release:2.4", "hotfix").
+  tags               String[]  @default([])
+  /// Append-only notes on what happened after the deployment: [{ id, kind, text, url, at, apiKeyId, userId }].
+  annotations        Json?
   lastObservedAt     DateTime?
   completedAt        DateTime?
   createdAt          DateTime  @default(now())

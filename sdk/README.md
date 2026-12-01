@@ -128,6 +128,28 @@ only (`deployment.outputs_recorded`), and `deployment.succeeded` carries the fin
 `recordDeploymentOutputs()` / `getDeploymentOutputs()` (Python `record_deployment_outputs`, Go
 `RecordDeploymentOutputs`, Swift `recordDeploymentOutputs`).
 
+### Tags and notes on deployments: `/api/v1/deployments/{id}/annotations`
+
+Label deployments so you can find them later, and write down what happened after them. A key with
+`deploy:annotate` posts `{ addTags?, removeTags?, note? }`:
+
+```bash
+curl -fsS -X POST "https://visionxixlabs.com/api/v1/deployments/$DEPLOYMENT/annotations" \
+  -H "Authorization: Bearer $V19_KEY" -H "Content-Type: application/json" \
+  -d '{"addTags": ["release:2.4"], "note": {"kind": "incident", "text": "Error rate rose at 14:02", "url": "https://status.acme.com/inc/42"}}'
+```
+
+Tags are lower-cased, 1–64 characters of `a-z 0-9 _ . : / -`, at most 20 per deployment. A note is
+`note`, `incident`, `verification` or `rollback_reason`, up to 2,000 characters with an optional https
+link; at most 100 per deployment. Notes are append-only: nobody can edit or delete one, so the record
+of a deployment can't be rewritten after the fact. Text or links that look like a credential are
+refused. Works on any deployment, running or finished. `GET .../annotations` reads them, and
+`GET /api/v1/deployments?tag=release:2.4&environment=production&limit=20` finds the newest deployments
+carrying a tag (at most 100). `deployment.succeeded` and `deployment.failed` carry the `tags`. Each
+change is audited (`deployment.annotated`) with the tags and the note's kind, not its text. SDKs:
+`annotateDeployment()` / `getDeploymentAnnotations()` / `findDeploymentsByTag()` (Python
+`annotate_deployment`, Go `AnnotateDeployment`, Swift `annotateDeployment`).
+
 ## Config contracts: `/api/v1/config-contracts`
 
 The largest recent outages shipped a generated config or content file that deployed
@@ -683,6 +705,8 @@ Every subcommand supports `--json` for piping into `jq`.
 | `POST /api/v1/deployments/{id}/cancel` | `deploy:request` | `cancelDeployment()` / `cancel_deployment()` / `CancelDeployment(ctx)` |
 | `POST /api/v1/deployments/{id}/retry`  | `deploy:request` | `retryDeployment()` / `retry_deployment()` / `RetryDeployment(ctx)`; failed jobs only, same commit, within 24h, re-checks the change window |
 | `GET/POST /api/v1/deployments/{id}/outputs` | `deploy:outputs` | `getDeploymentOutputs()` / `recordDeploymentOutputs()` (and Python/Go/Swift equivalents) |
+| `GET/POST /api/v1/deployments/{id}/annotations` | `deploy:annotate` | `getDeploymentAnnotations()` / `annotateDeployment()` (and Python/Go/Swift equivalents) |
+| `GET /api/v1/deployments?tag=` | `deploy:annotate` | `findDeploymentsByTag()` (and Python/Go/Swift equivalents) |
 | `POST /api/v1/slo/samples`       | `slo:report`          | `reportSloSamples()` / `report_slo_samples()` / `ReportSloSamples(ctx)`; ≤ 720 hourly samples |
 | `GET /api/v1/environments/{slug}/slo` | `slo:report`      | `getErrorBudget()` / `get_error_budget()` / `GetErrorBudget(ctx)` |
 | `POST /api/v1/changes`            | `change:submit`       | `submitChange()` / `submit_change()` / `SubmitChange(ctx)`; `GET` lists recent changes |
@@ -803,7 +827,7 @@ environmentId, repositoryFullName, commitSha }`.
 
 `deployment.succeeded` and `deployment.failed` fire once when a deployment
 finishes: `{ deploymentExecutionId, environmentId, repositoryFullName, commitSha,
-ref, conclusion, workflowUrl }`. A success adds `nextEnvironments`: the
+ref, conclusion, workflowUrl, tags }`. A success adds `nextEnvironments`: the
 environments whose branch policy promotes from this one, and `outputs`: the values
 the workflow reported. To promote, call
 `POST /api/v1/deployments` for each with `promotedFromExecutionId` set to

@@ -179,6 +179,32 @@ public struct VisionXIXLabs {
         return try await get("/api/v1/deployments/\(id)/outputs")
     }
 
+    /// POST /api/v1/deployments/{id}/annotations — add or remove tags and append a note (`noteKind`: note, incident, verification, rollback_reason). Notes are append-only. Scope: `deploy:annotate`.
+    public func annotateDeployment(id: String, addTags: [String] = [], removeTags: [String] = [], note: String? = nil, noteKind: String = "note", noteURL: String? = nil) async throws -> DeploymentAnnotationsResponse {
+        var body: [String: Any] = [:]
+        if !addTags.isEmpty { body["addTags"] = addTags }
+        if !removeTags.isEmpty { body["removeTags"] = removeTags }
+        if let note {
+            var n: [String: Any] = ["text": note, "kind": noteKind]
+            if let noteURL { n["url"] = noteURL }
+            body["note"] = n
+        }
+        return try await post("/api/v1/deployments/\(id)/annotations", body: body)
+    }
+
+    /// GET /api/v1/deployments/{id}/annotations — tags and notes. Scope: `deploy:annotate`.
+    public func getDeploymentAnnotations(id: String) async throws -> DeploymentAnnotationsResponse {
+        return try await get("/api/v1/deployments/\(id)/annotations")
+    }
+
+    /// GET /api/v1/deployments?tag= — the newest deployments carrying a tag (at most 100). Scope: `deploy:annotate`.
+    public func findDeploymentsByTag(_ tag: String, environment: String? = nil, limit: Int? = nil) async throws -> TaggedDeploymentsResponse {
+        var query = ["tag": tag]
+        if let environment { query["environment"] = environment }
+        if let limit { query["limit"] = String(limit) }
+        return try await get("/api/v1/deployments", query: query)
+    }
+
     /// POST /api/v1/changes — submit a non-code change (config, flag, policy, database, IAM, network,
     /// infrastructure) for the same gates as a deployment. Required scope: `change:submit`.
     /// Apply it only when `decision` is "allowed".
@@ -661,6 +687,19 @@ public struct DeploymentOutputsResponse: Decodable {
     public struct Data: Decodable { public let id: String; public let environmentId: String?; public let outputs: [String: String]; public let promotedFrom: Previous? }
     public let ok: Bool
     public let data: Data
+}
+
+public struct DeploymentAnnotationsResponse: Decodable {
+    public struct Note: Decodable { public let id: String; public let kind: String; public let text: String; public let url: String?; public let at: String; public let apiKeyId: String?; public let userId: String? }
+    public struct Data: Decodable { public let id: String; public let tags: [String]; public let notes: [Note] }
+    public let ok: Bool
+    public let data: Data
+}
+
+public struct TaggedDeploymentsResponse: Decodable {
+    public struct Deployment: Decodable { public let id: String; public let environmentId: String; public let repositoryFullName: String; public let sourceRef: String?; public let sourceCommitSha: String?; public let status: String; public let conclusion: String?; public let tags: [String]; public let createdAt: String; public let completedAt: String? }
+    public let ok: Bool
+    public let data: [Deployment]
 }
 
 public struct CertificatesResponse: Decodable {
