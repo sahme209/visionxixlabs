@@ -8,6 +8,7 @@ import { prisma } from "@/lib/db";
 import { appendAuditEvent, type AuditEventRepo } from "@/lib/releaseops/auditEventResponder";
 import { APPROVAL_VALID_HOURS, BYPASS_VALID_MINUTES, COMMIT_SHA, approverGroupFor, findUsableApproval } from "@/lib/releaseops/deployApprovals";
 import { deployApprovalsRequired } from "@/lib/releaseops/deployRisk";
+import { readMembership } from "@/lib/releaseops/approverGroupStore";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -26,9 +27,12 @@ export async function GET(request: NextRequest): Promise<Response> {
   // request's approver group, or owners and admins when it has none (the decision re-checks this).
   const forMe = request.nextUrl.searchParams.get("for") === "me";
   const organizationId = String(session.organizationId); const userId = String(session.userId);
+  // The workspace's only owner or admin decides their own requests too (as a recorded sole-admin decision).
+  const soleAdmin = forMe && (session.role === "owner" || session.role === "admin")
+    && await readMembership(organizationId).then((m) => m.ownersAndAdmins.length === 1 && m.ownersAndAdmins[0] === userId).catch(() => false);
   let rows = await prisma.deployApprovalRequest.findMany({
     where: forMe
-      ? { organizationId, status: "pending", requestedBy: { not: userId }, expiresAt: { gt: new Date() } }
+      ? { organizationId, status: "pending", ...(soleAdmin ? { kind: { not: "bypass" } } : { requestedBy: { not: userId } }), expiresAt: { gt: new Date() } }
       : { organizationId, requestedBy: userId },
     orderBy: { createdAt: "desc" }, take: forMe ? 50 : 20,
   });

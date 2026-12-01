@@ -60,3 +60,27 @@ it("an approval only serves the person who asked for it", async () => {
   await findUsableApproval({ organizationId: "o", environmentId: "e", repositoryFullName: "acme/app", commitSha: "c", now, deployerUserId: "someone-else", requiredApprovals: 1 });
   expect(findMany).toHaveBeenCalledWith(expect.objectContaining({ where: expect.objectContaining({ requestedBy: "someone-else" }) }));
 });
+
+it("lets a workspace's only owner or admin approve their own deploy, recorded as a sole-admin decision", () => {
+  const own = { ...base, requestedBy: "solo" };
+  expect(decide(own, { userId: "solo", decision: "approve", now })).toEqual({ ok: false, error: "self_approval_forbidden" });
+  const r = decide(own, { userId: "solo", decision: "approve", now, soleAdmin: true });
+  expect(r).toEqual({ ok: true, status: "approved", approvals: [{ userId: "solo", at: now.toISOString(), soleAdmin: true }] });
+});
+
+it("uses a sole-admin approval only while its approver is still the only owner or admin, and never with an approver group", async () => {
+  const input = { organizationId: "o", environmentId: "e", repositoryFullName: "acme/app", commitSha: "c", now, deployerUserId: "solo", requiredApprovals: 1 };
+  db.env.mockResolvedValue({ organizationId: "o", approverGroupId: null });
+  findMany.mockResolvedValue([{ id: "s1", requestedBy: "solo", approverGroupId: null, approvals: [{ userId: "solo", at: now.toISOString(), soleAdmin: true }] }]);
+  db.members.mockResolvedValue([{ userId: "solo", role: "owner" }, { userId: "m", role: "member" }]);
+  expect(await findUsableApproval(input)).toEqual({ id: "s1", requestedBy: "solo" });
+  // A second admin joined: the sole-admin decision no longer stands.
+  db.members.mockResolvedValue([{ userId: "solo", role: "owner" }, { userId: "a9", role: "admin" }]);
+  expect(await findUsableApproval(input)).toBeNull();
+  // An approver group always needs its own members.
+  db.members.mockResolvedValue([{ userId: "solo", role: "owner" }]);
+  db.env.mockResolvedValue({ organizationId: "o", approverGroupId: "cab" });
+  db.group.mockResolvedValue({ memberUserIds: ["b1"] });
+  findMany.mockResolvedValue([{ id: "s1", requestedBy: "solo", approverGroupId: "cab", approvals: [{ userId: "solo", at: now.toISOString(), soleAdmin: true }] }]);
+  expect(await findUsableApproval(input)).toBeNull();
+});

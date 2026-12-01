@@ -2,6 +2,7 @@ import "server-only";
 import { prisma } from "@/lib/db";
 import { appendAuditEvent, type AuditEventRepo } from "@/lib/releaseops/auditEventResponder";
 import { approvalsOf, decide } from "@/lib/releaseops/deployApprovals";
+import { readMembership } from "@/lib/releaseops/approverGroupStore";
 
 export type DecideDeployApprovalResult =
   | { ok: true; status: string; approvals: number; requiredApprovals: number; kind?: string }
@@ -18,7 +19,7 @@ export async function decideDeployApproval(input: { organizationId: string; user
   const body = { decision: input.decision, note: input.note };
   try {
     type Row = NonNullable<Awaited<ReturnType<typeof prisma.deployApprovalRequest.findFirst>>>;
-    type Outcome = { kind: "error"; status: number; error: string } | { kind: "ok"; row: Row; result: string; approvals: number };
+    type Outcome = { kind: "error"; status: number; error: string } | { kind: "ok"; row: Row; result: string; approvals: number; soleAdmin: boolean };
     const outcome: Outcome = await prisma.$transaction(async (tx): Promise<Outcome> => {
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`v19:deploy_approval:${id}`}, 0))`;
       const row = await tx.deployApprovalRequest.findFirst({ where: { id, organizationId } });
@@ -43,20 +44,23 @@ export async function decideDeployApproval(input: { organizationId: string; user
       const note = typeof body.note === "string" ? body.note.trim().slice(0, 2000) : "";
       if (body.decision === "approve" && note.length < 3) return { kind: "error", status: 400, error: "approval_reason_required" };
       const signer = await tx.user.findUnique({ where: { id: userId }, select: { email: true, name: true } });
-      const next = decide({ status: row.status, requestedBy: row.requestedBy, required: row.requiredApprovals, approvals: approvalsOf(row.approvals), expiresAt: row.expiresAt }, { userId, decision: body.decision, now: new Date() });
+      // Deploy approvals without an approver group, decided by the workspace's only owner or admin.
+      const soleAdmin = row.kind !== "bypass" && !row.approverGroupId && row.requestedBy === userId
+        && await readMembership(organizationId).then((m) => m.ownersAndAdmins.length === 1 && m.ownersAndAdmins[0] === userId);
+      const next = decide({ status: row.status, requestedBy: row.requestedBy, required: row.requiredApprovals, approvals: approvalsOf(row.approvals), expiresAt: row.expiresAt }, { userId, decision: body.decision, now: new Date(), soleAdmin });
       if (!next.ok) return { kind: "error", status: next.error === "self_approval_forbidden" ? 403 : 409, error: next.error };
       // Each approver's reason and identity are kept with their approval, so none overwrites another.
       const approvals = body.decision === "approve" ? next.approvals.map((a) => (a.userId === userId ? { ...a, note, ...(signer?.email ? { email: signer.email } : {}), ...(signer?.name ? { name: signer.name } : {}) } : a)) : next.approvals;
       await tx.deployApprovalRequest.update({ where: { id }, data: { status: next.status, approvals: approvals as unknown as object, ...(note && body.decision === "reject" ? { decidedNote: note } : {}) } });
-      return { kind: "ok", row, result: next.status, approvals: next.approvals.length };
+      return { kind: "ok", row, result: next.status, approvals: next.approvals.length, soleAdmin };
     });
     if (outcome.kind === "error") return { ok: false, httpStatus: outcome.status, error: outcome.error };
     const bypass = outcome.row.kind === "bypass";
     await appendAuditEvent(prisma as unknown as AuditEventRepo, { organizationId,
       kind: bypass ? (body.decision === "approve" ? "release.production_bypass_agreed" : "release.production_bypass_refused") : body.decision === "approve" ? "deploy_approval.approved" : "deploy_approval.rejected",
       subjectKind: "environment", subjectId: outcome.row.environmentId,
-      summary: bypass ? `${body.decision === "approve" ? "Agreed to" : "Refused"} an emergency bypass for ${outcome.row.repositoryFullName}@${outcome.row.commitSha.slice(0, 12)} requested by ${outcome.row.requestedBy}` : `${body.decision === "approve" ? "Approved" : "Rejected"} deploying ${outcome.row.repositoryFullName}@${outcome.row.commitSha.slice(0, 12)} (${outcome.approvals}/${outcome.row.requiredApprovals})`,
-      actorUserId: userId, detailJson: { requestId: outcome.row.id, kind: outcome.row.kind, note: typeof body.note === "string" ? body.note.trim().slice(0, 2000) : null } }).catch(() => undefined);
+      summary: bypass ? `${body.decision === "approve" ? "Agreed to" : "Refused"} an emergency bypass for ${outcome.row.repositoryFullName}@${outcome.row.commitSha.slice(0, 12)} requested by ${outcome.row.requestedBy}` : `${body.decision === "approve" ? "Approved" : "Rejected"} deploying ${outcome.row.repositoryFullName}@${outcome.row.commitSha.slice(0, 12)} (${outcome.approvals}/${outcome.row.requiredApprovals})${outcome.soleAdmin ? " as the workspace's only owner or admin" : ""}`,
+      actorUserId: userId, detailJson: { requestId: outcome.row.id, kind: outcome.row.kind, soleAdmin: outcome.soleAdmin, note: typeof body.note === "string" ? body.note.trim().slice(0, 2000) : null } }).catch(() => undefined);
     return { ok: true, status: outcome.result, approvals: outcome.approvals, requiredApprovals: outcome.row.requiredApprovals, kind: outcome.row.kind };
   } catch {
     return { ok: false, httpStatus: 503, error: "deploy_approvals_unavailable" };

@@ -34,5 +34,7 @@ export function canChangeApprovals(input: { from: number; to: ApprovalLevel; isO
  */
 export function approversShort(level: ApprovalLevel, ownersAndAdmins: number): number {
   if (level === 0) return 0;
+  // A sole owner or admin can approve their own deploys (recorded as a sole-admin decision).
+  if (ownersAndAdmins === 1) return 0;
   return Math.max(0, level + 1 - ownersAndAdmins);
 }

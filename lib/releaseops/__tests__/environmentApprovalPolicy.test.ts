@@ -16,7 +16,7 @@ describe("environment approval rules", () => {
   });
   it("counts the approvers missing when requesters cannot approve themselves", () => {
     expect(approversShort(0, 1)).toBe(0);
-    expect(approversShort(1, 1)).toBe(1);
+    expect(approversShort(1, 1)).toBe(0); // a sole owner or admin approves their own deploys
     expect(approversShort(1, 2)).toBe(0);
     expect(approversShort(2, 2)).toBe(1);
   });

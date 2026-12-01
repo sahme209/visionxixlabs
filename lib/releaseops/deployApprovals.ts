@@ -18,19 +18,23 @@ export const APPROVAL_VALID_HOURS = 24;
 export const BYPASS_VALID_MINUTES = 60;
 export const COMMIT_SHA = /^[0-9a-f]{40}$/;
 
-export interface Approval { userId: string; at: string; note?: string }
+/** soleAdmin: the workspace's only owner or admin approved their own request (there was no second person). */
+export interface Approval { userId: string; at: string; note?: string; soleAdmin?: boolean }
 
 export function approvalsOf(raw: unknown): Approval[] {
   return Array.isArray(raw) ? raw.filter((a): a is Approval => !!a && typeof a === "object" && typeof (a as Approval).userId === "string" && typeof (a as Approval).at === "string") : [];
 }
 
 /** Pure: apply one decision. Returns the new state or a refusal code. */
-export function decide(input: { status: string; requestedBy: string; required: number; approvals: Approval[]; expiresAt: Date }, decider: { userId: string; decision: "approve" | "reject"; now: Date }):
+export function decide(input: { status: string; requestedBy: string; required: number; approvals: Approval[]; expiresAt: Date }, decider: { userId: string; decision: "approve" | "reject"; now: Date; soleAdmin?: boolean }):
   { ok: true; status: "pending" | "approved" | "rejected"; approvals: Approval[] } | { ok: false; error: "request_not_pending" | "request_expired" | "self_approval_forbidden" | "already_approved_by_you" } {
   if (input.status !== "pending") return { ok: false, error: "request_not_pending" };
   if (input.expiresAt <= decider.now) return { ok: false, error: "request_expired" };
-  if (decider.userId === input.requestedBy) return { ok: false, error: "self_approval_forbidden" };
+  if (decider.userId === input.requestedBy && !decider.soleAdmin) return { ok: false, error: "self_approval_forbidden" };
   if (decider.decision === "reject") return { ok: true, status: "rejected", approvals: input.approvals };
+  // A workspace with a single owner or admin has no second person: that person's own approval is
+  // their recorded, audited decision and meets the rule on its own.
+  if (decider.userId === input.requestedBy) return { ok: true, status: "approved", approvals: [{ userId: decider.userId, at: decider.now.toISOString(), soleAdmin: true }] };
   if (input.approvals.some((a) => a.userId === decider.userId)) return { ok: false, error: "already_approved_by_you" };
   const approvals = [...input.approvals, { userId: decider.userId, at: decider.now.toISOString() }];
   return { ok: true, status: approvals.length >= input.required ? "approved" : "pending", approvals };
@@ -70,6 +74,12 @@ export async function findUsableApproval(input: { organizationId: string; enviro
   for (const c of candidates) {
     if ((c.approverGroupId ?? null) !== groupId) continue;
     const approvals = approvalsOf(c.approvals);
+    // The only owner or admin's own decision counts while they are still the only one; a second
+    // owner or admin joining voids it, and an approver group always needs its own members.
+    if (!groupId && approvals.length > 0 && approvals.every((a) => a.soleAdmin === true && a.userId === input.deployerUserId)) {
+      if (membership.ownersAndAdmins.length === 1 && membership.ownersAndAdmins[0] === input.deployerUserId) return { id: c.id, requestedBy: c.requestedBy };
+      continue;
+    }
     if (approvals.length < input.requiredApprovals) continue;
     if (approvals.some((a) => a.userId === input.deployerUserId)) continue;
     const eligible = eligibleApprovers({ groupMembers, ownersAndAdmins: membership.ownersAndAdmins, acceptedMembers: membership.accepted, requestedBy: c.requestedBy });

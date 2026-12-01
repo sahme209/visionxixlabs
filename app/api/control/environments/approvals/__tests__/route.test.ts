@@ -24,11 +24,11 @@ beforeEach(() => {
 });
 const put = (body: unknown) => new NextRequest("https://example.test/api/control/environments/approvals", { method: "PUT", body: JSON.stringify(body) });
 
-it("adds a 1-approval rule, audits it and warns a single-admin workspace", async () => {
+it("adds a 1-approval rule and audits it; a single-admin workspace can still approve as its sole owner or admin", async () => {
   const { PUT } = await import("../route");
   const res = await PUT(put({ environmentId: "env_prod", level: 1 }));
   expect(res.status).toBe(200);
-  expect((await res.json()).data).toEqual({ level: 1, approversShort: 1 });
+  expect((await res.json()).data).toEqual({ level: 1, approversShort: 0 });
   expect(m.policyCreate).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ organizationId: "org", requiredApprovals: 1, requiredRoles: ["owner", "admin"], enabled: true, blockAction: false }) }));
   expect(m.envUpdate).toHaveBeenCalledWith({ where: { id: "env_prod", organizationId: "org" }, data: { approvalPolicyId: "pol_1" } });
   expect(m.audit).toHaveBeenCalledWith(expect.objectContaining({ action: "environment.approvals_changed", detail: { environment: "production", from: 0, to: 1, approverGroupFrom: null, approverGroupTo: null } }));
