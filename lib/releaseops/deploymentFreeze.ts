@@ -9,6 +9,9 @@
 import { evaluateChangeWindow, freezesBetween, parseChangeWindowRule, WEEKDAYS, type ChangeWindowRule } from "./environmentChangeWindow";
 
 export const MAX_FREEZE_HOURS = 14 * 24;
+/** Owners can freeze longer, for a whole peak season (10 weeks), and schedule it up to 180 days ahead. */
+export const MAX_OWNER_FREEZE_HOURS = 70 * 24;
+export const MAX_FREEZE_LEAD_DAYS = 180;
 export const MAX_FREEZES_PER_RULE = 50;
 export type FreezeEditError = "rule_unreadable" | "too_many_freezes";
 
@@ -85,5 +88,5 @@ export function upcomingFreezes(envs: readonly FreezeEnvironment[], now: Date, d
     const oneOff = new Set(parsed.rule.freezes.map((f) => `${f.startUtc}|${f.endUtc}`));
     for (const f of freezesBetween(parsed.rule, now.getTime(), days)) out.push({ environment: e.name, reason: f.reason, startUtc: f.startUtc, endUtc: f.endUtc, weekly: !oneOff.has(`${f.startUtc}|${f.endUtc}`) });
   }
-  return out.sort((a, b) => (a.startUtc < b.startUtc ? -1 : a.startUtc > b.startUtc ? 1 : a.environment < b.environment ? -1 : 1)).slice(0, 500);
+  return out.sort((a, b) => (a.startUtc < b.startUtc ? -1 : a.startUtc > b.startUtc ? 1 : a.environment < b.environment ? -1 : 1)).slice(0, 2000);
 }

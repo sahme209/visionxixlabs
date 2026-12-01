@@ -13,6 +13,8 @@ export interface ChangeExecution {
   sourceRef: string | null; commit: string | null; triggeredBy: string; source: string;
   status: string; conclusion: string | null; rollbackStatus: string; branchPolicyId: string | null;
   pullRequestUrl: string | null; createdAt: Date; completedAt: Date | null;
+  /** Change ticket the deployment ran under, and who approved it in V19 (emails), when recorded. */
+  changeTicket?: string | null; approvedBy?: readonly string[];
 }
 /** actor = who used the bypass; agreedBy = the second owner or admin who agreed (empty if unknown). */
 export interface BypassEvent { environmentId: string; createdAt: Date; summary: string; actor: string; agreedBy?: string }
@@ -23,7 +25,7 @@ export interface ChangeRow {
   id: string; date: string; repository: string; environment: string; production: boolean;
   commit: string; ref: string; triggeredBy: string; source: string;
   branchPolicy: "enforced" | "none"; reviewEvidence: string; checks: "passed" | "failed" | "missing" | "none_required";
-  emergencyBypass: boolean; bypassUsedBy: string; bypassApprovedBy: string; outcome: string; rollback: string; exceptions: ChangeException[];
+  emergencyBypass: boolean; bypassUsedBy: string; bypassApprovedBy: string; changeTicket: string; approvedBy: string; outcome: string; rollback: string; exceptions: ChangeException[];
 }
 export interface ChangeReport {
   kind: "v19.change_report"; version: 1; organizationId: string; from: string; to: string; generatedAt: string;
@@ -74,6 +76,7 @@ export function buildChangeReport(input: {
       commit: e.commit ?? "", ref: e.sourceRef ?? "", triggeredBy: e.triggeredBy, source: e.source,
       branchPolicy: e.branchPolicyId ? "enforced" : "none", reviewEvidence: e.pullRequestUrl ?? "", checks,
       emergencyBypass: Boolean(bypass), bypassUsedBy: bypass?.actor ?? "", bypassApprovedBy: bypass?.agreedBy ?? "",
+      changeTicket: e.changeTicket ?? "", approvedBy: (e.approvedBy ?? []).join(" "),
       outcome: e.conclusion ?? e.status, rollback: e.rollbackStatus, exceptions,
     };
   });
@@ -86,7 +89,7 @@ export function buildChangeReport(input: {
   };
 }
 
-const CSV_COLUMNS: (keyof ChangeRow)[] = ["id", "date", "repository", "environment", "production", "commit", "ref", "triggeredBy", "source", "branchPolicy", "reviewEvidence", "checks", "emergencyBypass", "bypassUsedBy", "bypassApprovedBy", "outcome", "rollback", "exceptions"];
+const CSV_COLUMNS: (keyof ChangeRow)[] = ["id", "date", "repository", "environment", "production", "commit", "ref", "triggeredBy", "source", "branchPolicy", "reviewEvidence", "checks", "emergencyBypass", "bypassUsedBy", "bypassApprovedBy", "changeTicket", "approvedBy", "outcome", "rollback", "exceptions"];
 
 /** CSV of the rows; formula-like cells are prefixed with an apostrophe so spreadsheets do not run them. */
 export function changeReportCsv(r: ChangeReport): string {

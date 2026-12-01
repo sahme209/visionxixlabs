@@ -62,14 +62,34 @@ describe("/api/control/environments/freeze", () => {
   });
   it("refuses concurrent edits, bad input, enrolled workspaces, members and cross-origin calls", async () => {
     m.findMany.mockResolvedValue([{ id: "p1", name: "Prod", tier: "prod", changeWindowRuleJson: null, updatedAt: t }]);
+    // A lost race is retried; only one that keeps losing (five attempts) is refused.
     m.updateMany.mockResolvedValueOnce({ count: 0 });
+    expect((await post({ action: "start", scope: "all", hours: 2, reason: "Incident" })).status).toBe(200);
+    m.updateMany.mockResolvedValue({ count: 0 });
     expect((await post({ action: "start", scope: "all", hours: 2, reason: "Incident" })).status).toBe(409);
-    expect((await post({ action: "start", scope: "all", hours: 999, reason: "Incident" })).status).toBe(400);
+    m.updateMany.mockResolvedValue({ count: 1 });
+    expect((await post({ action: "start", scope: "all", hours: 9999, reason: "Incident" })).status).toBe(400);
     m.unenrolled.mockResolvedValueOnce(false);
     expect((await post({ action: "start", scope: "all", hours: 2, reason: "Incident" })).status).toBe(409);
     m.admin = false;
     expect((await post({ action: "start", scope: "all", hours: 2, reason: "Incident" })).status).toBe(403);
     m.admin = true; m.sameOrigin = false;
     expect((await post({ action: "start", scope: "all", hours: 2, reason: "Incident" })).status).toBe(403);
+  });
+  it("schedules a peak-season freeze ahead (owners only past two weeks) and freezes by tag selector", async () => {
+    m.findMany.mockResolvedValue([
+      { id: "p1", name: "Checkout", tier: "prod", tags: ["tenant:shop", "pci:yes"], changeWindowRuleJson: null, updatedAt: t },
+      { id: "p2", name: "Search", tier: "prod", tags: ["tenant:shop"], changeWindowRuleJson: null, updatedAt: t },
+    ]);
+    m.updateMany.mockResolvedValue({ count: 1 });
+    const startsAt = new Date(Date.now() + 14 * 86_400_000).toISOString();
+    const res = await post({ action: "start", scope: "selector", selector: "pci:yes", hours: 1176, reason: "Peak season 2026", startsAt });
+    expect(res.status).toBe(200);
+    expect((await res.json()).data).toMatchObject({ environments: ["Checkout"], startsAt });
+    expect(JSON.stringify(m.updateMany.mock.calls.at(-1))).toContain(startsAt.replace(".000Z", ""));
+    expect((await post({ action: "start", scope: "selector", selector: "not a selector", hours: 4, reason: "Incident" })).status).toBe(400);
+    expect((await post({ action: "start", scope: "all", hours: 4, reason: "Incident", startsAt: new Date(Date.now() + 400 * 86_400_000).toISOString() })).status).toBe(400);
+    m.ctx.mockResolvedValue({ isAuthenticated: true, organizationId: "o1", userId: "u2", email: "a@x.test", roles: ["admin"] });
+    expect((await post({ action: "start", scope: "all", hours: 1176, reason: "Peak season 2026" })).status).toBe(403);
   });
 });

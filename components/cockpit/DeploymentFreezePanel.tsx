@@ -2,14 +2,21 @@
 import { useCallback, useEffect, useState } from "react";
 import { IncidentWebhookConnect } from "./IncidentWebhookConnect";
 
-interface FreezeData { canEdit: boolean; environments: Array<{ id: string; name: string; tier: string }>; freezes: Array<{ reason: string; until: string; environments: string[] }>; unreadable: string[] }
+interface FreezeData { canEdit: boolean; environments: Array<{ id: string; name: string; tier: string }>; freezes: Array<{ reason: string; until: string; environments: string[] }>; unreadable: string[]; calendar?: Array<{ environment: string; reason: string; startUtc: string; endUtc: string; weekly: boolean }>; maxHours?: number }
 const ERRORS: Record<string, string> = {
   workspace_admin_required: "Only workspace owners and admins can freeze deployments.",
   no_environments_to_freeze: "There is no environment in that scope to freeze.",
   no_matching_freeze: "No active freeze has that reason any more.",
   environments_changed: "An environment changed while saving. Nothing was changed; try again.",
   governance_configuration_mutation_unavailable: "Governance enrollment is active, so environment changes are paused.",
+  owner_required_for_long_freeze: "Only a workspace owner can freeze for longer than two weeks.",
+  owner_required_to_end_long_freeze: "Only a workspace owner can end a freeze longer than 24 hours early.",
+  selector_invalid: "Use tags like tenant:* region:us.",
+  starts_at_invalid: "Start now or up to 180 days ahead.",
+  too_many_environments: "This workspace has more environments than one freeze can cover.",
 };
+const DURATIONS = [1, 4, 12, 24, 72, 168, 336, 672, 1176, 1680];
+const durationLabel = (h: number) => (h < 24 ? `${h} ${h === 1 ? "hour" : "hours"}` : h < 336 ? `${h / 24} ${h === 24 ? "day" : "days"}` : `${h / 168} weeks`);
 /** Opt-in: freeze production while a P1 incident is open (at most 12 hours). */
 function IncidentAutoFreezeToggle() {
   const [state, setState] = useState<{ enabled: boolean; canEdit: boolean; webhookConnected?: boolean } | null>(null);
@@ -50,7 +57,9 @@ const when = (iso: string) => new Date(iso).toLocaleString(undefined, { dateStyl
  */
 export function DeploymentFreezePanel() {
   const [data, setData] = useState<FreezeData | "error" | null>(null);
-  const [scope, setScope] = useState<"production" | "all">("production");
+  const [scope, setScope] = useState<"production" | "all" | "selector">("production");
+  const [selector, setSelector] = useState("");
+  const [startsAt, setStartsAt] = useState("");
   const [hours, setHours] = useState(4);
   const [reason, setReason] = useState("");
   const [message, setMessage] = useState<string | null>(null);
@@ -81,17 +90,40 @@ export function DeploymentFreezePanel() {
             <span>{f.environments.join(", ")} frozen: {f.reason}, until {when(f.until)}.</span>
             {data.canEdit && <button type="button" disabled={busy} onClick={() => void send({ action: "end", reason: f.reason }, (names) => `Freeze ended for ${names.join(", ")}. Deployments there follow their change windows again.`)} className="text-xs text-zinc-300 underline underline-offset-2">End freeze now</button>}
           </li>))}</ul>)}
+      {(() => {
+        // Scheduled (not yet started) one-off freezes, grouped by reason; cancelling uses the same end action.
+        const now = Date.now();
+        const upcoming = new Map<string, { startUtc: string; endUtc: string; environments: string[] }>();
+        for (const c of data.calendar ?? []) {
+          if (c.weekly || Date.parse(c.startUtc) <= now) continue;
+          const g = upcoming.get(c.reason) ?? { startUtc: c.startUtc, endUtc: c.endUtc, environments: [] };
+          if (!g.environments.includes(c.environment)) g.environments.push(c.environment);
+          upcoming.set(c.reason, g);
+        }
+        if (!upcoming.size) return null;
+        return <ul aria-label="Scheduled freezes" className="mt-3 space-y-2 text-sm">{[...upcoming].map(([r, g]) => (
+          <li key={r} className="flex flex-wrap items-center gap-3 text-zinc-300">
+            <span>Scheduled: {r}, {when(g.startUtc)} to {when(g.endUtc)} ({g.environments.length} environment{g.environments.length === 1 ? "" : "s"}).</span>
+            {data.canEdit && <button type="button" disabled={busy} onClick={() => void send({ action: "end", reason: r }, () => `Cancelled the scheduled freeze "${r}".`)} className="text-xs text-zinc-300 underline underline-offset-2">Cancel</button>}
+          </li>))}</ul>;
+      })()}
       {data.unreadable.length > 0 && <p className="mt-2 text-xs text-amber-300">Change window unreadable, so deployments are refused: {data.unreadable.join(", ")}.</p>}
       {data.canEdit && data.environments.length > 0 && (
-        <form className="mt-4 flex flex-wrap items-end gap-3" onSubmit={(e) => { e.preventDefault(); void send({ action: "start", scope, hours, reason: reason.trim() }, (names, skipped) => `Frozen: ${names.join(", ")}.${skipped.length ? ` Not changed: ${skipped.join("; ")}.` : ""}`); }}>
+        <form className="mt-4 flex flex-wrap items-end gap-3" onSubmit={(e) => { e.preventDefault(); void send({ action: "start", scope, hours, reason: reason.trim(), ...(scope === "selector" ? { selector: selector.trim() } : {}), ...(startsAt ? { startsAt: new Date(startsAt).toISOString() } : {}) }, (names, skipped) => `${startsAt ? "Scheduled" : "Frozen"}: ${names.join(", ")}.${skipped.length ? ` Not changed: ${skipped.join("; ")}.` : ""}`); }}>
           <label className="text-xs text-zinc-400">Environments
-            <select value={scope} onChange={(e) => setScope(e.target.value as "production" | "all")} className="mt-1 block rounded-lg border border-white/10 bg-black/30 px-2 py-1.5 text-sm text-zinc-100">
+            <select value={scope} onChange={(e) => setScope(e.target.value as "production" | "all" | "selector")} className="mt-1 block rounded-lg border border-white/10 bg-black/30 px-2 py-1.5 text-sm text-zinc-100">
               <option value="production" disabled={prodCount === 0}>Production ({prodCount})</option>
               <option value="all">All ({data.environments.length})</option>
+              <option value="selector">Matching tags</option>
             </select></label>
+          {scope === "selector" && <label className="text-xs text-zinc-400">Tags
+            <input required value={selector} onChange={(e) => setSelector(e.target.value)} placeholder="tenant:* region:us" className="mt-1 block w-44 rounded-lg border border-white/10 bg-black/30 px-3 py-1.5 text-sm text-zinc-100" /></label>}
+          <label className="text-xs text-zinc-400">Starts
+            <input type="datetime-local" value={startsAt} onChange={(e) => setStartsAt(e.target.value)} aria-describedby="freeze-starts-help" className="mt-1 block rounded-lg border border-white/10 bg-black/30 px-2 py-1 text-sm text-zinc-100" />
+            <span id="freeze-starts-help" className="sr-only">Leave empty to start now.</span></label>
           <label className="text-xs text-zinc-400">For
             <select value={hours} onChange={(e) => setHours(Number(e.target.value))} className="mt-1 block rounded-lg border border-white/10 bg-black/30 px-2 py-1.5 text-sm text-zinc-100">
-              {[1, 4, 12, 24, 72, 168].map((h) => <option key={h} value={h}>{h < 24 ? `${h} ${h === 1 ? "hour" : "hours"}` : `${h / 24} ${h === 24 ? "day" : "days"}`}</option>)}
+              {DURATIONS.filter((h) => h <= (data.maxHours ?? 336)).map((h) => <option key={h} value={h}>{durationLabel(h)}</option>)}
             </select></label>
           <label className="min-w-56 flex-1 text-xs text-zinc-400">Reason
             <input required minLength={3} maxLength={200} value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Incident 42: checkout errors" className="mt-1 block w-full rounded-lg border border-white/10 bg-black/30 px-3 py-1.5 text-sm text-zinc-100" /></label>

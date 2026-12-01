@@ -10,11 +10,11 @@
 import { createHash } from "node:crypto";
 import { ALL_ENVIRONMENT_TIERS } from "./environmentCreateResponder";
 import { canonicalJson, changeWindowLoosenings, parseChangeWindowRule, type ChangeWindowRule } from "./environmentChangeWindow";
-import { normalizeTags } from "./environmentTags";
+import { normalizeTags, tagLoosenings } from "./environmentTags";
 
 export const ENVIRONMENTS_DOCUMENT_KIND = "v19.environments";
 export const ENVIRONMENTS_DOCUMENT_VERSION = 1;
-export const MAX_ENVIRONMENTS_IN_FILE = 100;
+export const MAX_ENVIRONMENTS_IN_FILE = 1000;
 const SLUG_RE = /^[a-z0-9][a-z0-9-]{0,31}$/;
 
 export interface StoredEnvironmentRow { id: string; slug: string; name: string; tier: string; displayOrder: number; tags: string[]; changeWindowRuleJson: unknown; updatedAt: Date }
@@ -88,10 +88,7 @@ export function planEnvironments(stored: readonly StoredEnvironmentRow[], doc: E
     if (fields.includes("changeWindow")) {
       for (const l of changeWindowLoosenings(cur.changeWindow as ChangeWindowRule | null, e.changeWindow as ChangeWindowRule | null)) loosening.push(`${e.slug}: ${l}`);
     }
-    if (fields.includes("tags")) {
-      const ring = (t: string[]) => t.find((x) => x.startsWith("ring:")) ?? null;
-      if (ring(cur.tags) && !ring(e.tags)) loosening.push(`${e.slug}: ring tag removed, so the previous-ring gate no longer applies`);
-    }
+    if (fields.includes("tags")) for (const l of tagLoosenings(cur.tags, e.tags)) loosening.push(`${e.slug}: ${l}`);
   }
   const inFile = new Set(doc.environments.map((e) => e.slug));
   const keptOutOfFile = stored.filter((s) => !inFile.has(s.slug)).map((s) => s.slug).sort();
