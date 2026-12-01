@@ -63,6 +63,16 @@ export default function AuditLogsPage() {
   <DocSection id="signatures" kicker="09" title="Approvals recorded like signatures">
    <p>Approvals are recorded like signatures: who approved, when, and the reason they gave, which is required. An emergency bypass agreement is recorded as such (<code>release.production_bypass_agreed</code>), and the change-management report names both the person who used the bypass (<code>bypassUsedBy</code>) and the second person who agreed (<code>bypassApprovedBy</code>).</p>
   </DocSection>
+  <DocSection id="changes-outside-v19" kicker="10" title="Find production changes made outside V19">
+   <p>Many costly outages came from a change that never went through a pipeline: a console edit, a permission change or a pipeline run by hand. V19 can flag these when you send it your cloud or cluster audit log. It sees only the records you deliver; it cannot see changes in systems that do not send their logs.</p>
+   <p>First tag each production environment with the account it owns: <code>cloud:aws-ACCOUNT_ID</code>, <code>cloud:azure-SUBSCRIPTION_ID</code>, <code>cloud:gcp-PROJECT_ID</code> or <code>cloud:k8s-CLUSTER_NAME</code>. Then name the identities your deployments use with <code>deployer:ROLE_NAME</code> tags. Create an API key with the <code>change:observe</code> scope.</p>
+   <p>Point an AWS EventBridge rule, an Azure diagnostic setting, a GCP log sink or a Kubernetes audit webhook at a small forwarder that posts the native records, up to 500 per call, to <code>POST https://visionxixlabs.com/api/v1/changes/observed</code> with <code>provider</code> set to <code>aws_cloudtrail</code>, <code>azure_activity</code>, <code>gcp_audit</code> or <code>kubernetes_audit</code> (Kubernetes also needs <code>cluster</code>). Reads and failed calls are ignored, and sending the same records twice is safe.</p>
+   <pre className="rounded-lg bg-black/40 border border-white/6 p-3 text-[12px] font-mono text-zinc-300 whitespace-pre-wrap wrap-anywhere">{`curl -X POST -H "Authorization: Bearer $V19_OBSERVE_KEY" -H "Content-Type: application/json" \
+  -d '{"provider":"aws_cloudtrail","records":[ ...CloudTrail records... ]}' \
+  "https://visionxixlabs.com/api/v1/changes/observed"`}</pre>
+   <p>A change counts as explained when a V19 change names the identity that made it, or when a deployment identity made it while a V19 deployment was running (from 5 minutes before it started to 30 minutes after it ended). Anything else is listed as unexplained on the <Link href="/control/changes">Changes</Link> page with the reason, counted for the last 30 days, recorded in the audit log as <code>change.bypass_detected</code> and sent to your webhooks. Read the list with <code>GET /api/v1/changes/observed?unexplained=true</code>.</p>
+   <p>Start in this watching mode before you gate anything: the list shows which routes into production skip your pipeline today.</p>
+  </DocSection>
   <DocFooterNav prev={{href:"/docs/approval-workflow",label:"Approval workflow"}} next={{href:"/docs/troubleshooting",label:"Troubleshooting"}} />
  </>;
 }

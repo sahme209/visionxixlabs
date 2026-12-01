@@ -37,8 +37,9 @@ export function failurePct(failed: number, finished: number): number | null {
 const STRIPE_QUIET_DAYS = 14;
 
 /** What needs attention now, failures first. Each line says what happened and what to do. */
-export function attentionItems(m: MoneyOps | null, p: PlatformHealth | null, c: ChecklistProgress | null, now: Date, payingAtRisk = 0): AttentionItem[] {
+export function attentionItems(m: MoneyOps | null, p: PlatformHealth | null, c: ChecklistProgress | null, now: Date, payingAtRisk = 0, leadsWaitingOverDay = 0): AttentionItem[] {
   const out: AttentionItem[] = [];
+  if (leadsWaitingOverDay > 0) out.push({ tone: "attention", area: "customers", text: `${plural(leadsWaitingOverDay, "contact request")} waiting over a day for a reply.`, href: "#contact-requests" });
   if (payingAtRisk > 0) out.push({ tone: "attention", area: "customers", text: `${plural(payingAtRisk, "paying workspace")} at risk. See the reasons under Customer health.`, href: "#customer-health" });
   if (m) {
     if (m.openDisputes > 0) out.push({ tone: "failure", area: "money", text: `${plural(m.openDisputes, "card dispute")} open (${usd(m.openDisputeCents)}). Answer it in Stripe before the deadline or the money is lost.`, href: "https://dashboard.stripe.com/disputes" });

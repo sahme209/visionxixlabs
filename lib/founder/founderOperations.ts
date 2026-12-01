@@ -10,6 +10,7 @@ import { readChecklistState, type ChecklistState } from "./ownerChecklist";
 import { departmentCost, validateBlueprint } from "./blueprint";
 import { DEFAULT_BLUEPRINT } from "./defaultBlueprint";
 import { summarizeReleases, type RawRelease, type ReleaseSummary } from "./releases";
+import { followUps, leadDetails, readFollowUpState, type LeadFollowUp } from "./leadFollowUps";
 
 const RELEASE_REPO = `${process.env.AXIOM_DESKTOP_REPO_OWNER ?? "sahme209"}/${process.env.AXIOM_DESKTOP_REPO_NAME ?? "axiom-releases"}`;
 
@@ -43,11 +44,13 @@ export interface FounderOperations {
   website: { commit: string | null; ref: string | null; deploymentId: string | null };
   /** Monthly costs: tools and paid time entered on the operations map, plus recorded AI provider cost and revenue. */
   costs: { mappedToolsCents: number; mappedLaborCents: number; mapSaved: boolean; aiProviderCost30Cents: number; revenue30Cents: number } | null;
+  /** Contact requests from the last 30 days, waiting ones first, with the version of the answered list. */
+  leads: { rows: LeadFollowUp[]; version: number; waitingOverDay: number } | null;
 }
 
 export async function readFounderOperations(now = new Date()): Promise<FounderOperations> {
   const d7 = new Date(now.getTime() - 7 * DAY), d30 = new Date(now.getTime() - 30 * DAY), in7 = new Date(now.getTime() + 7 * DAY);
-  const [money, platform, checklist, customers, releases, costs] = await Promise.all([
+  const [money, platform, checklist, customers, releases, costs, leads] = await Promise.all([
     safe(async (): Promise<MoneyOps> => {
       const [invoices, pastDue, trials, cancelling, addOnRefunds, supporterRefunds, disputes, lost, lastEvent, events7] = await Promise.all([
         prisma.creditInvoice.findMany({ where: { status: "open", livemode: true }, select: { amountCents: true, dueAt: true }, take: 5_000 }),
@@ -152,6 +155,14 @@ export async function readFounderOperations(now = new Date()): Promise<FounderOp
         revenue30Cents: (addOns._sum.pricePaidCents ?? 0) - (addOns._sum.refundedAmountCents ?? 0) + (settlements._sum.amountCents ?? 0) + (supporters._sum.amountCents ?? 0) - (supporters._sum.refundedAmountCents ?? 0),
       };
     }),
+    safe(async () => {
+      const [rows, doc] = await Promise.all([
+        prisma.lead.findMany({ where: { createdAt: { gte: d30 } }, orderBy: { createdAt: "desc" }, take: 200, select: { id: true, name: true, email: true, source: true, createdAt: true, fullPayload: true } }),
+        prisma.founderBlueprint.findUnique({ where: { id: "lead-followups" }, select: { document: true, version: true } }),
+      ]);
+      const list = followUps(rows.map((r) => ({ id: r.id, name: r.name, email: r.email, source: r.source, createdAt: r.createdAt.toISOString(), ...leadDetails(r.fullPayload) })), readFollowUpState(doc?.document), now);
+      return { rows: list, version: doc?.version ?? 0, waitingOverDay: list.filter((l) => !l.answered && l.waitingHours >= 24).length };
+    }),
   ]);
-  return { generatedAt: now.toISOString(), money, platform, checklist, customers, releases, website: liveBuild(), costs };
+  return { generatedAt: now.toISOString(), money, platform, checklist, customers, releases, website: liveBuild(), costs, leads };
 }
