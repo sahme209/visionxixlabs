@@ -19,7 +19,7 @@ const data: FounderOperations = {
   costs: { mappedToolsCents: 4_000, mappedLaborCents: 0, mapSaved: true, aiProviderCost30Cents: 1_500, revenue30Cents: 3_000 },
   billing: [
     { kind: "overdue_invoice", organizationId: "org_late_inv001", amountCents: 20_000, at: now, days: 16, handled: "Stripe sent the invoice with its payment link; reminders follow the Stripe account's settings.", automatic: true, stripeUrl: "https://dashboard.stripe.com/invoices/in_123" },
-    { kind: "trial_ending", organizationId: "org_trial_xyz789", at: now, days: 2, handled: "No automatic message before the trial ends yet.", automatic: false, stripeUrl: null },
+    { kind: "trial_ending", organizationId: "org_trial_xyz789", at: now, days: 2, handled: "No automatic message about the trial ending recorded yet.", automatic: false, stripeUrl: null },
   ],
   leads: { version: 2, waitingOverDay: 1, rows: [
     { id: "lead_old", name: "Dana Lee", email: "dana@example.test", company: "Acme Bank", message: "We need change approvals for 40 teams.", source: "website-request", createdAt: new Date(Date.now() - 30 * 3_600_000).toISOString(), answered: null, waitingHours: 30 },
@@ -50,7 +50,7 @@ describe("RunTheBusiness", () => {
     expect(within(bill).getByText("16 days overdue")).toBeTruthy();
     expect(within(bill).getByText("Ends in 2 days")).toBeTruthy();
     expect(within(bill).getByText("Workspace …inv001")).toBeTruthy();
-    expect(within(bill).getByText("No automatic message before the trial ends yet.")).toBeTruthy();
+    expect(within(bill).getByText("No automatic message about the trial ending recorded yet.")).toBeTruthy();
     expect(within(bill).getAllByRole("link", { name: "Open in Stripe" }).map((a) => a.getAttribute("href"))).toEqual(["https://dashboard.stripe.com/invoices/in_123"]);
     expect(within(attention).getByRole("link", { name: /1 invoice past due/ }).getAttribute("href")).toBe("#billing-follow-ups");
     expect(within(health).getByText(/4 healthy · 1 watch · 1 at risk · 2 new/)).toBeTruthy();
