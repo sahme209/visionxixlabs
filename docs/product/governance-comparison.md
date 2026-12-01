@@ -194,6 +194,15 @@ A simulated EU payments company (DORA; feature flags in LaunchDarkly, config and
 
 Still behind LaunchDarkly for this buyer: V19 governs flag changes but doesn't serve flags itself (no SDKs, targeting rules or experiments), and it can't yet write the approved change back to LaunchDarkly.
 
+## Customer round 23: a SaaS with thousands of watched cloud accounts
+
+A simulated multi-tenant SaaS (one AWS account per enterprise tenant, about 3,000 environments, CloudTrail forwarded to V19 by two redundant forwarders) tested bypass detection at fleet scale on the local rig. Fixed in the same round:
+
+| Found | Fix |
+|---|---|
+| Bypass detection read only the first 1,000 environments, so changes in tenant accounts past that were counted as "unwatched" and never alerted | Each batch reads only the environments whose `cloud:` tags match the accounts in it, and only their deployments and governed changes |
+| Two forwarders delivering the same CloudTrail record at the same moment made one batch fail and stop part-way | The losing delivery is counted as a duplicate; the rest of the batch is processed |
+
 ## Evidence from the hardened reference pipeline
 
 The sandbox repository `sahme209/v19-deploy-sandbox` runs `hardened-release.yml`:
