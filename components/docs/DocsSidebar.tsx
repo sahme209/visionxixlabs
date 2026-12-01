@@ -68,6 +68,7 @@ export const DOC_SECTIONS: DocSection[] = [
     title: "Desktop",
     items: [
       { href: "/docs/desktop-install", label: "Install the desktop app", icon: CommandLineIcon },
+      { href: "/docs/enterprise-deployment", label: "Deploy across your company", icon: ShieldCheckIcon },
       { href: "/docs/integration-setup", label: "Integration setup", icon: PuzzlePieceIcon },
     ],
   },
@@ -99,6 +100,7 @@ export const DOC_SECTIONS: DocSection[] = [
     items: [
       { href: "/docs/workspaces", label: "Workspaces", icon: BookOpenIcon },
       { href: "/docs/members", label: "Members and roles", icon: BookOpenIcon },
+      { href: "/docs/sso-setup", label: "Set up company sign-in", icon: LockClosedIcon },
       { href: "/docs/governance-approvals", label: "Governance approvals", icon: BookOpenIcon },
       { href: "/docs/usage-billing", label: "Usage and billing", icon: BookOpenIcon },
       { href: "/docs/settings", label: "Settings and sessions", icon: BookOpenIcon },

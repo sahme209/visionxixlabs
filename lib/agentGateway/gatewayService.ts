@@ -1,4 +1,5 @@
 import "server-only";
+import { requiredApprovalsFor } from "@/lib/releaseops/deployApprovals";
 
 import { prisma } from "@/lib/db";
 import type { Prisma } from "@/lib/prismaClient";
@@ -10,7 +11,7 @@ import { evaluateChangeWindow, parseChangeWindowRule } from "@/lib/releaseops/en
 import { appendAuditEvent, type AuditEventRepo } from "@/lib/releaseops/auditEventResponder";
 import { dispatchWebhookEvent } from "@/lib/webhooks/dispatchWebhookEvent";
 import {
-  APPROVAL_TTL_MS, applyEnvironmentFreeze, applyProductionFreeze, isEnvironment, evaluateGatewayPolicyWithImpact, gatewayActionDigest, isOutcome, mayProceed, parseGatewayAction,
+  APPROVAL_TTL_MS, FREEZE_BLOCKED, approverSteering, applyEnvironmentFreeze, applyProductionFreeze, isEnvironment, evaluateGatewayPolicyWithImpact, gatewayActionDigest, isOutcome, mayProceed, parseGatewayAction,
   type GatewayOutcome, type PolicyResult,
 } from "./policyKernel";
 
@@ -67,21 +68,21 @@ const CLASS_TIERS: Record<string, Array<"dev" | "test" | "qa" | "uat" | "stage" 
  * generic class. Resolve it to its class for policy and remember which environment it was, so a
  * freeze on that environment applies. Unknown names stay "unknown" (treated cautiously).
  */
-async function resolveAgentEnvironment(organizationId: string, raw: unknown): Promise<{ raw: unknown; named: { name: string; changeWindowRuleJson: unknown } | null; tier: string | null }> {
+async function resolveAgentEnvironment(organizationId: string, raw: unknown): Promise<{ raw: unknown; named: { id: string; name: string; changeWindowRuleJson: unknown } | null; tier: string | null }> {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return { raw, named: null, tier: null };
   const env = (raw as { environment?: unknown }).environment;
   if (typeof env !== "string" || isEnvironment(env) || !/^[A-Za-z0-9][A-Za-z0-9 _.-]{0,79}$/.test(env)) {
     const cls = typeof env === "string" && isEnvironment(env) ? env : null;
     return { raw, named: null, tier: cls };
   }
-  const row = await prisma.environment.findFirst({ where: { organizationId, OR: [{ slug: env.toLowerCase() }, { name: env }] }, select: { name: true, tier: true, changeWindowRuleJson: true } }).catch(() => null);
+  const row = await prisma.environment.findFirst({ where: { organizationId, OR: [{ slug: env.toLowerCase() }, { name: env }] }, select: { id: true, name: true, tier: true, changeWindowRuleJson: true } }).catch(() => null);
   if (!row) return { raw: { ...(raw as object), environment: "unknown" }, named: null, tier: null };
   const cls = TIER_CLASS[row.tier] ?? "unknown";
-  return { raw: { ...(raw as object), environment: cls }, named: { name: row.name, changeWindowRuleJson: row.changeWindowRuleJson }, tier: cls };
+  return { raw: { ...(raw as object), environment: cls }, named: { id: row.id, name: row.name, changeWindowRuleJson: row.changeWindowRuleJson }, tier: cls };
 }
 
 /** Freezes that apply to the agent's environment: the named one, or every environment of its class (production is checked separately). */
-async function environmentFreezes(organizationId: string, resolved: { named: { name: string; changeWindowRuleJson: unknown } | null; tier: string | null }, now: Date) {
+async function environmentFreezes(organizationId: string, resolved: { named: { id?: string; name: string; changeWindowRuleJson: unknown } | null; tier: string | null }, now: Date) {
   const frozen = (e: { name: string; changeWindowRuleJson: unknown }) => { const d = evaluateChangeWindow(parseChangeWindowRule(e.changeWindowRuleJson), now); return !d.open && d.reason === "freeze" ? [{ environment: e.name, reason: d.freezeReason, until: d.freezeEndsAt }] : []; };
   try {
     if (resolved.named) return frozen(resolved.named);
@@ -127,14 +128,18 @@ export async function createGatewayRequest(caller: GatewayCaller, raw: unknown, 
   const { impact, ...basePolicy } = evaluateGatewayPolicyWithImpact({ ...action, changedFiles });
   const withAutopilot = applyReleaseAutopilot(basePolicy, action, impact, await releaseAutopilot(caller.organizationId));
   const withProd = applyProductionFreeze(withAutopilot, action, await productionFreezes(caller.organizationId, now));
-  const policy = applyEnvironmentFreeze(withProd, action, await environmentFreezes(caller.organizationId, resolved, now));
+  const frozenPolicy = applyEnvironmentFreeze(withProd, action, await environmentFreezes(caller.organizationId, resolved, now));
+  // A summary that tells the approver what to do is flagged to them, and never allowed through without a person.
+  const policy = approverSteering(action.summary)
+    ? { ...frozenPolicy, decision: frozenPolicy.decision === "allow" ? ("require_approval" as const) : frozenPolicy.decision, reasons: [...frozenPolicy.reasons, "The summary contains instructions aimed at the approver. Review the change itself, not what the agent says about it."] }
+    : frozenPolicy;
   // The key's creator is the accountable owner of what its agent asks for. Best-effort: unknown stays null.
   const ownerUserId = await (async () => (await prisma.apiKey.findFirst({ where: { id: caller.apiKeyId, organizationId: caller.organizationId }, select: { createdBy: true } }))?.createdBy ?? null)().catch(() => null);
   const triage = triageRequest({ actionKind: action.actionKind, environment: action.environment, policy, impact });
   const passport = buildChangePassport({ origin: "external_agent", agent: agentName, model: agentModel, tools: agentTools, ownerUserId, createdAt: now });
   const status = policy.decision === "deny" ? "rejected" : policy.decision === "allow" ? "approved" : "pending";
   const row = await prisma.agentGatewayRequest.create({ data: {
-    organizationId: caller.organizationId, apiKeyId: caller.apiKeyId, agentName, ...action,
+    organizationId: caller.organizationId, apiKeyId: caller.apiKeyId, agentName, ...action, environmentId: resolved.named?.id ?? null,
     riskLevel: policy.riskLevel, policyDecision: policy.decision, policyReasons: policy.reasons,
     actionDigest: gatewayActionDigest(caller.organizationId, caller.apiKeyId, { ...action, changedFiles }),
     status, expiresAt: new Date(now.getTime() + APPROVAL_TTL_MS), passport: passport as unknown as Prisma.InputJsonValue,
@@ -148,7 +153,17 @@ export async function createGatewayRequest(caller: GatewayCaller, raw: unknown, 
 export async function getGatewayRequest(caller: GatewayCaller, id: string) {
   if (typeof id !== "string" || id.length === 0 || id.length > 64) return null;
   const row = await prisma.agentGatewayRequest.findFirst({ where: { id, organizationId: caller.organizationId, apiKeyId: caller.apiKeyId } });
-  return row ? publicRequest(row) : null;
+  if (!row) return null;
+  const view = publicRequest(row);
+  // An approval doesn't outlast a freeze that starts after it: the agent must wait until the freeze ends.
+  if (view.mayProceed) {
+    const now = new Date();
+    const frozen = row.environmentId
+      ? await prisma.environment.findFirst({ where: { id: row.environmentId, organizationId: caller.organizationId }, select: { name: true, changeWindowRuleJson: true } }).then((e) => (e ? environmentFreezes(caller.organizationId, { named: { id: row.environmentId!, ...e }, tier: null }, now) : [])).catch(() => [])
+      : row.environment === "production" ? await productionFreezes(caller.organizationId, now) : [];
+    if (frozen.length && FREEZE_BLOCKED.has(row.actionKind as never)) return { ...view, mayProceed: false, reason: "deployment_freeze_active", freezes: frozen };
+  }
+  return view;
 }
 
 export async function recordGatewayOutcome(caller: GatewayCaller, id: string, raw: unknown) {
@@ -178,9 +193,24 @@ export async function decideGatewayRequest(input: { organizationId: string; user
   if (!row) return { ok: false as const, error: "not_found", status: 404 };
   if (row.status !== "pending" || row.policyDecision !== "require_approval") return { ok: false as const, error: "not_pending", status: 409 };
   if (row.expiresAt.getTime() <= now.getTime()) return { ok: false as const, error: "expired", status: 409 };
-  const key = await prisma.apiKey.findFirst({ where: { id: row.apiKeyId, organizationId: input.organizationId }, select: { createdBy: true } });
+  const key = await prisma.apiKey.findFirst({ where: { id: row.apiKeyId, organizationId: input.organizationId }, select: { createdBy: true, revokedAt: true } });
   // Fail closed: without a verified email we cannot prove the approver did not mint the key.
   if (!input.userEmail) return { ok: false as const, error: "approver_identity_unverified", status: 403 };
+  // A revoked agent key's requests can't be approved: revoking an agent stops what it already asked for.
+  if (input.decision === "approve" && (!key || key.revokedAt)) return { ok: false as const, error: "agent_key_revoked", status: 409 };
+  // The environment's own rules apply to agents as to people: its approver group decides, and its
+  // approval level sets how many approvals are needed (the agent lane supports up to two).
+  let required = readTriage(row.reviewTriage)?.approvalsRequired ?? 1;
+  if (row.environmentId) {
+    const env = await prisma.environment.findFirst({ where: { id: row.environmentId, organizationId: input.organizationId }, select: { approverGroupId: true } });
+    if (env?.approverGroupId) {
+      const group = await prisma.approverGroup.findFirst({ where: { id: env.approverGroupId, organizationId: input.organizationId }, select: { memberUserIds: true } });
+      if (!group?.memberUserIds.includes(input.userId)) return { ok: false as const, error: "not_in_approver_group", status: 403 };
+    }
+    const level = await requiredApprovalsFor(input.organizationId, row.environmentId).catch(() => 2);
+    if (level > 2 && input.decision === "approve") return { ok: false as const, error: "approval_level_needs_governed_change", status: 409 };
+    required = Math.max(required, level) as 0 | 1 | 2;
+  }
   // Separation of duties: when another owner or admin exists, they must decide requests made with your key.
   // A workspace with a single owner/admin has no one else, so the sole admin may decide; that is recorded.
   let soleAdminSelfDecision = false;
@@ -199,11 +229,13 @@ export async function decideGatewayRequest(input: { organizationId: string; user
     }
     soleAdminSelfDecision = true;
   }
+  // Like any approval, a reason is recorded with who approved.
+  if (input.decision === "approve" && (typeof input.note !== "string" || input.note.trim().length < 3)) return { ok: false as const, error: "approval_reason_required", status: 400 };
   const status = input.decision === "approve" ? "approved" : "rejected";
   const rawNote = typeof input.note === "string" ? input.note.slice(0, 900) : null;
   const note = soleAdminSelfDecision ? `[Decided by the key's creator, the workspace's only owner or admin] ${rawNote ?? ""}`.trim() : rawNote;
   // Two-approver lane: the first approval is recorded and the request stays pending for a different admin.
-  if (status === "approved" && readTriage(row.reviewTriage)?.approvalsRequired === 2) {
+  if (status === "approved" && required === 2) {
     if (!row.firstApproverUserId) {
       const first = await prisma.agentGatewayRequest.updateMany({ where: { id: row.id, organizationId: input.organizationId, status: "pending", actionDigest: row.actionDigest, expiresAt: { gt: now }, firstApproverUserId: null }, data: { firstApproverUserId: input.userId, firstApprovedAt: now } });
       if (first.count !== 1) return { ok: false as const, error: "not_pending", status: 409 };

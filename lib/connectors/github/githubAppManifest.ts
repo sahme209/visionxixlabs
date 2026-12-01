@@ -54,6 +54,8 @@ export const GITHUB_APP_MANIFEST_PERMISSIONS = {
   deployments: "write",
   // Branch protection evidence (githubLiveScanner branch-protection read).
   administration: "read",
+  // Open secret-scanning alerts for the secret-scan-gate:on deploy gate (lib/releaseops/secretScanGate.ts).
+  secret_scanning_alerts: "read",
 } as const;
 
 /** Webhook events the platform actually handles (lib/releaseops/githubWebhookResponder.ts). */

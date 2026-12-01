@@ -155,3 +155,38 @@ jobs:
           test "${{ needs.typecheck.result }}" = success
           test "${{ needs.vitest.result }}" = success
           test "${{ needs.build.result }}" = success
+
+  # Build-once provenance for V19's own releases: on main, report the digest of the exact source
+  # archive for this commit to V19, so V19 can promote the same build from staging to production
+  # (promotion through a workflow target requires a digest). Best-effort: it never fails the run,
+  # because a failing check here would block the release workflow's own preflight.
+  report-build-digest:
+    name: Report build-once digest to V19
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: [test]
+    env:
+      V19_API_KEY: ${{ secrets.V19_API_KEY }}
+      # The V19 check (kind build-once artifact, no required signer) that receives this digest.
+      V19_DIGEST_CHECK: ${{ vars.V19_DIGEST_CHECK }}
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v7
+        with: { persist-credentials: false }
+      - name: Report the source-archive digest
+        run: |
+          set -euo pipefail
+          [ -n "${V19_API_KEY:-}" ] || { echo "::warning::V19_API_KEY is not set; digest not reported"; exit 0; }
+          digest="sha256:$(git archive --format=tar "$GITHUB_SHA" | sha256sum | cut -d' ' -f1)"
+          body=$(jq -n --arg sha "$GITHUB_SHA" --arg d "$digest" \
+            --arg url "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" \
+            --arg idem "run-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT-build-digest" \
+            --arg key "${V19_DIGEST_CHECK:-v19-source-digest}" \
+            '{checkKey:$key, checkVersion:1, stage:"validate", status:"passed", releaseRef:$sha, artifactDigest:$d, runUrl:$url, idempotencyKey:$idem}')
+          code=$(curl -sS --max-time 30 -o /tmp/v19-report.json -w '%{http_code}' -X POST "https://visionxixlabs.com/api/v1/checks/results" \
+            -H "Authorization: Bearer $V19_API_KEY" -H "Content-Type: application/json" -d "$body" || echo 000)
+          recorded=$(jq -r '"\(.recordedStatus // "unknown")\(if .statusReason then " (" + .statusReason + ")" else "" end)"' /tmp/v19-report.json 2>/dev/null || echo unknown)
+          if { [ "$code" = 200 ] || [ "$code" = 201 ]; } && [ "${recorded%% *}" = passed ]; then echo "Reported $digest for $GITHUB_SHA: $recorded"
+          elif [ "$code" = 200 ] || [ "$code" = 201 ]; then echo "::warning::V19 recorded the build digest as $recorded, so it can't be used for promotion"
+          else echo "::warning::V19 did not record the build digest (HTTP $code): $(jq -r '.error // empty' /tmp/v19-report.json 2>/dev/null)"; fi

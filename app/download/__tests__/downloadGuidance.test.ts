@@ -28,24 +28,22 @@ it("provides public installation guidance with explicit account and authority co
   const help = screen.getByRole("region", { name: "Installation and help" });
   for (const [name, href] of [
     ["Desktop installation guide", "/docs/desktop-install"], ["Troubleshooting", "/docs/troubleshooting"],
-    ["Approval workflow", "/docs/approval-workflow"], ["Account help (account required)", "/account/help"],
-    ["Contact us", "/contact"], ["Founding Supporters", "/support"],
+    ["Approval workflow", "/docs/approval-workflow"], ["Account help", "/account/help"],
+    ["contact us", "/contact"], ["Founding Supporters", "/support"],
   ]) expect(within(help).getByRole("link", { name }).getAttribute("href")).toBe(href);
-  expect(help.textContent).toContain("Downloading does not connect a provider or authorize actions");
-  expect(help.textContent).toContain("installed version and current access");
-  await screen.findByText("Windows · Manifest reports signed");
+  expect(help.textContent).toContain("Installing V19 connects nothing and can’t run anything on its own");
+  expect(help.textContent).toContain("approval rules");
+  await screen.findByText("Windows · Code-signed");
 });
 
 it.each([true, false])("retains Windows caveat, manifest facts and readiness routing when runtimeReady=%s", async (ready) => {
   vi.spyOn(window.navigator, "userAgent", "get").mockReturnValue("Windows NT 10.0");
   const fetchMock = manifest(ready);
   render(createElement(DownloadContent));
-  const signing = await screen.findByText("Windows · Manifest reports signed");
+  const signing = await screen.findByText("Windows · Code-signed");
   const card = signing.closest("article")!;
   expect(card.textContent).toContain(windowsAsset.installFriction);
-  expect(card.textContent).toContain("isn't yet signed with a trusted Windows certificate");
-  expect(card.textContent).toContain("SmartScreen may warn");
-  expect(card.textContent).toContain("Follow your organization’s software policy");
+  expect(card.textContent).toContain("Installed and kept up to date by Microsoft");
   // The Microsoft Store listing is the first choice on Windows.
   const store = Array.from(card.querySelectorAll("a")).find((a) => a.textContent?.includes("Microsoft Store"))!;
   expect(store.getAttribute("href")).toBe("https://apps.microsoft.com/detail/9NT5CQGD24GL");
@@ -65,5 +63,5 @@ it("keeps public help content out of the compact cockpit and retains setup autho
   expect(screen.queryByRole("region", { name: "Installation and help" })).toBeNull();
   expect(screen.getByRole("region", { name: "Provider setup requirements" }).textContent).toContain("backend validation are required before a connection becomes active");
   expect(screen.getByRole("link", { name: /Back to integrations/ }).getAttribute("href")).toBe("/control/integrations");
-  await screen.findByText("Windows · Manifest reports signed");
+  await screen.findByText("Windows · Code-signed");
 });

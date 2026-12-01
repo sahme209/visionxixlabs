@@ -1,8 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const db = vi.hoisted(() => ({ create: vi.fn(), findFirst: vi.fn(), findMany: vi.fn(), updateMany: vi.fn(), keyFind: vi.fn(), audit: vi.fn(), envs: vi.fn(async () => [] as unknown[]), admins: vi.fn(async () => 2), changed: vi.fn(async () => 0), removed: vi.fn(async () => 0), autopilot: vi.fn(async () => null as unknown) }));
-vi.mock("@/lib/db", () => ({ prisma: { agentGatewayRequest: { create: db.create, findFirst: db.findFirst, findMany: db.findMany, updateMany: db.updateMany }, apiKey: { findFirst: db.keyFind }, orgMembership: { count: (args: { where: { updatedAt?: unknown } }) => (args.where.updatedAt ? db.changed() : db.admins()) }, secureAuditRecord: { count: db.removed }, environment: { findMany: db.envs }, workspaceReleaseAutopilot: { findUnique: db.autopilot } } }));
+const db = vi.hoisted(() => ({ create: vi.fn(), findFirst: vi.fn(), findMany: vi.fn(), updateMany: vi.fn(), keyFind: vi.fn(), audit: vi.fn(), envs: vi.fn(async () => [] as unknown[]), envFind: vi.fn(async () => null as unknown), group: vi.fn(async () => null as unknown), level: vi.fn(async () => 0), admins: vi.fn(async () => 2), changed: vi.fn(async () => 0), removed: vi.fn(async () => 0), autopilot: vi.fn(async () => null as unknown) }));
+vi.mock("@/lib/db", () => ({ prisma: { agentGatewayRequest: { create: db.create, findFirst: db.findFirst, findMany: db.findMany, updateMany: db.updateMany }, apiKey: { findFirst: db.keyFind }, orgMembership: { count: (args: { where: { updatedAt?: unknown } }) => (args.where.updatedAt ? db.changed() : db.admins()) }, secureAuditRecord: { count: db.removed }, environment: { findMany: db.envs, findFirst: db.envFind }, approverGroup: { findFirst: db.group }, workspaceReleaseAutopilot: { findUnique: db.autopilot } } }));
 vi.mock("@/lib/releaseops/auditEventResponder", () => ({ appendAuditEvent: db.audit }));
+vi.mock("@/lib/releaseops/deployApprovals", () => ({ requiredApprovalsFor: db.level }));
 const hooks = vi.hoisted(() => ({ dispatch: vi.fn() }));
 vi.mock("@/lib/webhooks/dispatchWebhookEvent", () => ({ dispatchWebhookEvent: hooks.dispatch }));
 import { createGatewayRequest, decideGatewayRequest, getGatewayRequest, recordGatewayOutcome } from "../gatewayService";
@@ -77,8 +78,8 @@ describe("agent gateway service", () => {
 
   it("forbids self-approval by the key's creator and fails closed without an email", async () => {
     db.findFirst.mockResolvedValue(row()); db.keyFind.mockResolvedValue({ createdBy: "Owner@Acme.com" });
-    expect(await decideGatewayRequest({ organizationId: "org", userId: "u", userEmail: "owner@acme.com", id: "r1", decision: "approve" }, NOW)).toMatchObject({ ok: false, error: "self_approval_forbidden" });
-    expect(await decideGatewayRequest({ organizationId: "org", userId: "u", userEmail: null, id: "r1", decision: "approve" }, NOW)).toMatchObject({ ok: false, error: "approver_identity_unverified" });
+    expect(await decideGatewayRequest({ organizationId: "org", userId: "u", userEmail: "owner@acme.com", id: "r1", decision: "approve", note: "Reviewed the change" }, NOW)).toMatchObject({ ok: false, error: "self_approval_forbidden" });
+    expect(await decideGatewayRequest({ organizationId: "org", userId: "u", userEmail: null, id: "r1", decision: "approve", note: "Reviewed the change" }, NOW)).toMatchObject({ ok: false, error: "approver_identity_unverified" });
     expect(db.updateMany).not.toHaveBeenCalled();
   });
 
@@ -96,16 +97,16 @@ describe("agent gateway service", () => {
   it("refuses the sole-admin exception right after the team changed (demote, then self-approve)", async () => {
     db.findFirst.mockResolvedValue(row()); db.keyFind.mockResolvedValue({ createdBy: "owner@acme.com" });
     db.admins.mockResolvedValueOnce(1); db.changed.mockResolvedValueOnce(1);
-    expect(await decideGatewayRequest({ organizationId: "org", userId: "u", userEmail: "owner@acme.com", id: "r1", decision: "approve" }, NOW)).toMatchObject({ ok: false, error: "self_approval_team_recently_changed" });
+    expect(await decideGatewayRequest({ organizationId: "org", userId: "u", userEmail: "owner@acme.com", id: "r1", decision: "approve", note: "Reviewed the change" }, NOW)).toMatchObject({ ok: false, error: "self_approval_team_recently_changed" });
     db.admins.mockResolvedValueOnce(1); db.removed.mockResolvedValueOnce(1);
-    expect(await decideGatewayRequest({ organizationId: "org", userId: "u", userEmail: "owner@acme.com", id: "r1", decision: "approve" }, NOW)).toMatchObject({ ok: false, error: "self_approval_team_recently_changed" });
+    expect(await decideGatewayRequest({ organizationId: "org", userId: "u", userEmail: "owner@acme.com", id: "r1", decision: "approve", note: "Reviewed the change" }, NOW)).toMatchObject({ ok: false, error: "self_approval_team_recently_changed" });
     expect(db.audit).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ kind: "agent_gateway.self_approval_refused" }));
   });
 
   it("lets another admin approve a pending, unexpired request bound to its digest", async () => {
     db.findFirst.mockResolvedValueOnce(row()).mockResolvedValueOnce(row({ status: "approved", decidedByUserId: "u2" }));
     db.keyFind.mockResolvedValue({ createdBy: "owner@acme.com" });
-    const r = await decideGatewayRequest({ organizationId: "org", userId: "u2", userEmail: "reviewer@acme.com", id: "r1", decision: "approve", note: "ok" }, NOW);
+    const r = await decideGatewayRequest({ organizationId: "org", userId: "u2", userEmail: "reviewer@acme.com", id: "r1", decision: "approve", note: "ok, reviewed" }, NOW);
     expect(r).toMatchObject({ ok: true, request: { status: "approved", mayProceed: true } });
     expect(db.updateMany).toHaveBeenCalledWith(expect.objectContaining({ where: { id: "r1", organizationId: "org", status: "pending", actionDigest: "d", expiresAt: { gt: NOW } } }));
   });
@@ -117,13 +118,13 @@ describe("agent gateway service", () => {
     const triage = { lane: "two_person", approvalsRequired: 2, reason: "x" };
     db.keyFind.mockResolvedValue({ createdBy: "owner@acme.com" });
     db.findFirst.mockResolvedValueOnce(row({ reviewTriage: triage, firstApproverUserId: null })).mockResolvedValueOnce(row({ reviewTriage: triage, firstApproverUserId: "u2" }));
-    const first = await decideGatewayRequest({ organizationId: "org", userId: "u2", userEmail: "a@acme.com", id: "r1", decision: "approve" }, NOW);
+    const first = await decideGatewayRequest({ organizationId: "org", userId: "u2", userEmail: "a@acme.com", id: "r1", decision: "approve", note: "Reviewed the change" }, NOW);
     expect(first).toMatchObject({ ok: true, request: { status: "pending", mayProceed: false, awaitingSecondApprover: true } });
     expect(db.updateMany).toHaveBeenLastCalledWith(expect.objectContaining({ data: { firstApproverUserId: "u2", firstApprovedAt: NOW } }));
     db.findFirst.mockResolvedValueOnce(row({ reviewTriage: triage, firstApproverUserId: "u2" }));
-    expect(await decideGatewayRequest({ organizationId: "org", userId: "u2", userEmail: "a@acme.com", id: "r1", decision: "approve" }, NOW)).toMatchObject({ ok: false, error: "second_approver_must_differ" });
+    expect(await decideGatewayRequest({ organizationId: "org", userId: "u2", userEmail: "a@acme.com", id: "r1", decision: "approve", note: "Reviewed the change" }, NOW)).toMatchObject({ ok: false, error: "second_approver_must_differ" });
     db.findFirst.mockResolvedValueOnce(row({ reviewTriage: triage, firstApproverUserId: "u2" })).mockResolvedValueOnce(row({ status: "approved", reviewTriage: triage, firstApproverUserId: "u2", decidedByUserId: "u3" }));
-    const second = await decideGatewayRequest({ organizationId: "org", userId: "u3", userEmail: "b@acme.com", id: "r1", decision: "approve" }, NOW);
+    const second = await decideGatewayRequest({ organizationId: "org", userId: "u3", userEmail: "b@acme.com", id: "r1", decision: "approve", note: "Reviewed the change" }, NOW);
     expect(second).toMatchObject({ ok: true, request: { status: "approved", mayProceed: true } });
     expect(db.updateMany).toHaveBeenLastCalledWith(expect.objectContaining({ where: expect.objectContaining({ firstApproverUserId: "u2" }), data: expect.objectContaining({ status: "approved", decidedByUserId: "u3" }) }));
   });
@@ -131,9 +132,9 @@ describe("agent gateway service", () => {
   it("refuses expired, settled or non-approval requests", async () => {
     db.keyFind.mockResolvedValue({ createdBy: "owner@acme.com" });
     db.findFirst.mockResolvedValueOnce(row({ expiresAt: new Date(NOW.getTime() - 1) }));
-    expect(await decideGatewayRequest({ organizationId: "org", userId: "u2", userEmail: "r@acme.com", id: "r1", decision: "approve" }, NOW)).toMatchObject({ error: "expired" });
+    expect(await decideGatewayRequest({ organizationId: "org", userId: "u2", userEmail: "r@acme.com", id: "r1", decision: "approve", note: "Reviewed the change" }, NOW)).toMatchObject({ error: "expired" });
     db.findFirst.mockResolvedValueOnce(row({ status: "approved" }));
-    expect(await decideGatewayRequest({ organizationId: "org", userId: "u2", userEmail: "r@acme.com", id: "r1", decision: "approve" }, NOW)).toMatchObject({ error: "not_pending" });
+    expect(await decideGatewayRequest({ organizationId: "org", userId: "u2", userEmail: "r@acme.com", id: "r1", decision: "approve", note: "Reviewed the change" }, NOW)).toMatchObject({ error: "not_pending" });
     expect(await decideGatewayRequest({ organizationId: "org", userId: "u2", userEmail: "r@acme.com", id: "r1", decision: "maybe" }, NOW)).toMatchObject({ error: "invalid_decision" });
   });
 });
@@ -148,5 +149,29 @@ describe("agent gateway webhooks", () => {
     hooks.dispatch.mockClear();
     await createGatewayRequest(caller, { actionKind: "read", environment: "development", target: "acme/web", summary: "Look" }, NOW);
     expect(hooks.dispatch).not.toHaveBeenCalled();
+  });
+
+  it("round 21: the named environment's approver group and level apply; a reason is required; a revoked key's request can't be approved", async () => {
+    db.keyFind.mockResolvedValue({ createdBy: "owner@acme.com", revokedAt: null });
+    db.envFind.mockResolvedValue({ approverGroupId: "phi-cab" });
+    db.group.mockResolvedValue({ memberUserIds: ["sec"] });
+    db.findFirst.mockResolvedValue(row({ environmentId: "prod-phi" }));
+    expect(await decideGatewayRequest({ organizationId: "org", userId: "owner2", userEmail: "o2@acme.com", id: "r1", decision: "approve", note: "Looks fine" }, NOW)).toMatchObject({ ok: false, error: "not_in_approver_group" });
+    expect(await decideGatewayRequest({ organizationId: "org", userId: "sec", userEmail: "sec@acme.com", id: "r1", decision: "approve" }, NOW)).toMatchObject({ ok: false, error: "approval_reason_required" });
+    db.level.mockResolvedValueOnce(3);
+    expect(await decideGatewayRequest({ organizationId: "org", userId: "sec", userEmail: "sec@acme.com", id: "r1", decision: "approve", note: "Looks fine" }, NOW)).toMatchObject({ ok: false, error: "approval_level_needs_governed_change" });
+    db.level.mockResolvedValueOnce(2);
+    expect(await decideGatewayRequest({ organizationId: "org", userId: "sec", userEmail: "sec@acme.com", id: "r1", decision: "approve", note: "Looks fine" }, NOW)).toMatchObject({ ok: true, request: { awaitingSecondApprover: false } });
+    expect(db.updateMany).toHaveBeenLastCalledWith(expect.objectContaining({ data: { firstApproverUserId: "sec", firstApprovedAt: NOW } }));
+    db.keyFind.mockResolvedValue({ createdBy: "owner@acme.com", revokedAt: NOW });
+    expect(await decideGatewayRequest({ organizationId: "org", userId: "sec", userEmail: "sec@acme.com", id: "r1", decision: "approve", note: "Looks fine" }, NOW)).toMatchObject({ ok: false, error: "agent_key_revoked" });
+    db.envFind.mockResolvedValue(null); db.group.mockResolvedValue(null); db.findFirst.mockReset();
+  });
+
+  it("round 21: an approval stops letting the agent proceed while a freeze is in force", async () => {
+    const t = Date.now();
+    db.findFirst.mockResolvedValueOnce(row({ status: "approved", environmentId: "prod-phi", actionKind: "flag_change", expiresAt: new Date(t + 3_600_000) }));
+    db.envFind.mockResolvedValueOnce({ name: "prod-phi", changeWindowRuleJson: { weekdays: ["Mon"], utcWindows: [], freezes: [{ startUtc: new Date(t - 60_000).toISOString(), endUtc: new Date(t + 3_600_000).toISOString(), reason: "Incident" }] } });
+    expect(await getGatewayRequest(caller, "r1")).toMatchObject({ mayProceed: false, reason: "deployment_freeze_active" });
   });
 });

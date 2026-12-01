@@ -34,7 +34,7 @@ const STEPS: readonly ChecklistItem[] = [
     {
         num: "02",
         title: "Install and launch V19",
-        body: "Follow the platform instructions. Do not bypass an unsigned-software warning where your organization forbids unsigned applications.",
+        body: "Follow the platform instructions. On Windows, the Microsoft Store edition is signed by Microsoft and updates itself; the direct installer can show a SmartScreen warning.",
         status: "platform-specific",
         link: { href: "/docs/desktop-install", label: "Installation guide" },
     },

@@ -1,0 +1,87 @@
+"use client";
+import { useCallback, useEffect, useState } from "react";
+
+interface Governed { id: string; environment: string; kind: string; target: string; summary: string; blastRadiusPercent: number; risk: string; riskReasons: unknown; status: string; blockedReason: string | null; emergency: boolean; agentId: string | null; createdAt: string }
+interface Observed { id: string; provider: string; environment: string; actor: string; action: string; resource: string; occurredAt: string; explained: boolean; explainedBy: string | null; reason: string; acknowledgedNote: string | null; acknowledgedAt: string | null }
+interface Data { canAcknowledge: boolean; counts: { unexplained30d: number; observed30d: number; halted30d: number; blocked30d: number; watchedEnvironments: number }; changes: Governed[]; observed: Observed[] }
+
+const PROVIDER: Record<string, string> = { aws_cloudtrail: "AWS CloudTrail", azure_activity: "Azure Activity Log", gcp_audit: "Google Cloud Audit Logs", kubernetes_audit: "Kubernetes audit" };
+const STATUS: Record<string, string> = { allowed: "Allowed", awaiting_approval: "Waiting for approval", blocked: "Refused", applied: "Applied", failed: "Failed", rolled_back: "Rolled back", halted: "Halted by health check" };
+const RISK_TONE: Record<string, string> = { low: "text-zinc-400", medium: "text-zinc-200", high: "text-amber-300", critical: "text-red-300" };
+
+export function ChangesPanel() {
+  const [data, setData] = useState<Data | null>(null);
+  const [error, setError] = useState<string>();
+  const [notes, setNotes] = useState<Record<string, string>>({});
+  const load = useCallback(async () => {
+    const res = await fetch("/api/control/changes", { cache: "no-store" }).catch(() => null);
+    const body = res ? await res.json().catch(() => null) as { ok?: boolean; data?: Data } | null : null;
+    if (body?.ok && body.data) { setData(body.data); setError(undefined); } else setError("Changes could not be read.");
+  }, []);
+  useEffect(() => { void load(); }, [load]);
+
+  async function acknowledge(id: string) {
+    const res = await fetch("/api/control/changes", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ observedChangeId: id, note: notes[id] ?? "" }) }).catch(() => null);
+    const body = res ? await res.json().catch(() => null) as { ok?: boolean; error?: string } | null : null;
+    setError(body?.ok ? undefined : body?.error === "note_required" ? "Say what you found (at least 10 characters)." : "The review could not be saved.");
+    await load();
+  }
+
+  if (error && !data) return <p className="mt-6 text-sm text-red-300">{error}</p>;
+  if (!data) return <p className="mt-6 text-sm text-zinc-500">Loading…</p>;
+  const c = data.counts;
+  return (
+    <section className="mt-8 space-y-10">
+      {error && <p className="text-sm text-red-300">{error}</p>}
+      <dl className="grid gap-3 sm:grid-cols-4">
+        {[["Unexplained production changes (30 days)", c.unexplained30d], ["Changes seen in audit logs (30 days)", c.observed30d], ["Changes refused at a gate (30 days)", c.blocked30d], ["Changes halted by a health check (30 days)", c.halted30d]].map(([label, value]) => (
+          <div key={String(label)} className="rounded-xl border border-white/10 p-4"><dt className="text-xs text-zinc-500">{label}</dt><dd className="mt-2 text-2xl font-semibold">{value}</dd></div>
+        ))}
+      </dl>
+      {c.watchedEnvironments === 0 && <p className="text-sm text-zinc-400">No environment watches a cloud account yet. Tag an environment with the account it owns (for example <code>cloud:aws-123456789012</code>) and its deployment role (<code>deployer:v19-deploy</code>), then forward audit logs to <code>POST /api/v1/changes/observed</code>.</p>}
+
+      <div>
+        <h2 className="text-lg font-semibold">Seen in audit logs</h2>
+        {data.observed.length === 0 ? <p className="mt-2 text-sm text-zinc-500">Nothing yet.</p> : (
+          <ul className="mt-3 space-y-2">
+            {data.observed.map((o) => (
+              <li key={o.id} className={`rounded-xl border p-4 text-sm ${o.explained ? "border-white/10" : o.acknowledgedAt ? "border-white/20" : "border-amber-400/40"}`}>
+                <div className="flex flex-wrap items-baseline justify-between gap-2">
+                  <span className="font-medium">{o.explained ? "Explained" : o.acknowledgedAt ? "Unexplained, reviewed" : "Unexplained"} · {o.environment}</span>
+                  <span className="text-xs text-zinc-500">{PROVIDER[o.provider] ?? o.provider} · {new Date(o.occurredAt).toLocaleString()}</span>
+                </div>
+                <p className="mt-1 break-all font-mono text-xs text-zinc-300">{o.actor} → {o.action} → {o.resource}</p>
+                <p className="mt-1 text-xs text-zinc-400">{o.reason}</p>
+                {o.acknowledgedNote && <p className="mt-1 text-xs text-zinc-400">Review: {o.acknowledgedNote}</p>}
+                {!o.explained && !o.acknowledgedAt && data.canAcknowledge && (
+                  <form onSubmit={(e) => { e.preventDefault(); void acknowledge(o.id); }} className="mt-3 flex gap-2">
+                    <input aria-label="What you found" value={notes[o.id] ?? ""} onChange={(e) => setNotes({ ...notes, [o.id]: e.target.value })} placeholder="What you found, e.g. approved hotfix INC-412" className="min-w-0 flex-1 rounded-lg border border-white/10 bg-black/30 px-3 py-2 text-xs text-zinc-100" />
+                    <button type="submit" className="rounded-full bg-[#f3f3f3] px-3 text-xs text-black">Mark reviewed</button>
+                  </form>
+                )}
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+
+      <div>
+        <h2 className="text-lg font-semibold">Governed changes</h2>
+        {data.changes.length === 0 ? <p className="mt-2 text-sm text-zinc-500">No changes submitted yet. Your automation submits them with <code>POST /api/v1/changes</code> before applying them.</p> : (
+          <ul className="mt-3 space-y-2">
+            {data.changes.map((g) => (
+              <li key={g.id} className="rounded-xl border border-white/10 p-4 text-sm">
+                <div className="flex flex-wrap items-baseline justify-between gap-2">
+                  <span className="font-medium">{g.kind.replace("_", " ")} · {g.target}</span>
+                  <span className="text-xs text-zinc-500">{g.environment} · {new Date(g.createdAt).toLocaleString()}</span>
+                </div>
+                <p className="mt-1 text-xs text-zinc-300">{g.summary}</p>
+                <p className="mt-1 text-xs"><span className={RISK_TONE[g.risk] ?? ""}>{g.risk} risk</span> · {g.blastRadiusPercent}% of the fleet · {STATUS[g.status] ?? g.status}{g.blockedReason ? ` (${g.blockedReason.replaceAll("_", " ")})` : ""}{g.emergency ? " · emergency" : ""}{g.agentId ? ` · AI agent ${g.agentId}` : ""}</p>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+    </section>
+  );
+}

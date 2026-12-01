@@ -1,11 +1,11 @@
 //! The one V19 service origin this app talks to.
 //!
 //! Default: https://visionxixlabs.com. A company running its own V19 server (self-hosted or
-//! air-gapped) sets `serverUrl` in the organization policy file (managed_policy.rs), which only
-//! administrators can write. Users cannot change it: there is no setting for it in the app.
+//! air-gapped) sets `serverUrl` in the organization policy (managed_policy.rs: a file, a macOS
+//! configuration profile or Group Policy), which only administrators can write. Users cannot change it: there is no setting for it in the app.
 //! Resolved once per launch. If the policy names a server URL that is not a plain HTTPS origin, the
 //! app talks to no server at all (and the frontend shows the locked screen for the invalid policy).
-use crate::managed_policy::{policy_path, read_policy_file, ManagedPolicyFile};
+use crate::managed_policy::{current_policy, ManagedPolicyFile};
 use std::sync::OnceLock;
 
 pub const DEFAULT_ORIGIN: &str = "https://visionxixlabs.com";
@@ -52,7 +52,7 @@ pub fn resolve(file: &ManagedPolicyFile) -> Option<String> {
 /// The origin for this launch, or an error if the organization policy names an unusable server.
 pub fn api_origin() -> Result<&'static str, String> {
     RESOLVED
-        .get_or_init(|| resolve(&read_policy_file(&policy_path())))
+        .get_or_init(|| resolve(&current_policy()))
         .as_deref()
         .ok_or_else(|| "Your organization's V19 server address is not valid. Contact your IT team.".to_string())
 }

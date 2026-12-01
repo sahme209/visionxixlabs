@@ -46,7 +46,7 @@ import time
 import urllib.error
 import urllib.request
 from urllib.parse import quote
-from typing import Any, Dict, Optional
+from typing import Any, Dict, List, Optional
 
 
 class VXLApiError(Exception):
@@ -152,6 +152,152 @@ class VisionXIXLabs:
             raise ValueError(f"unknown fields: {', '.join(sorted(unknown))}")
         body: Dict[str, Any] = {"provider": provider, "ticketKey": ticket_key, "state": state, **scope}
         return self._post("/api/v1/change-tickets", body)
+
+    def create_deployment(self, repository: str, environment: str, idempotency_key: str, **options: Any) -> Dict[str, Any]:
+        """POST /api/v1/deployments — start a governed deployment from CI, acting as the key's owner.
+
+        Required scope: deploy:request. Every deployment gate applies. Reuse the same idempotency_key to
+        retry safely (for example after people approve the commit). Optional keyword options: ref, refKind,
+        pullRequestNumber, promotedFromExecutionId, changeTicket, stabilityReason.
+        """
+        allowed = {"ref", "refKind", "pullRequestNumber", "promotedFromExecutionId", "changeTicket", "stabilityReason"}
+        unknown = set(options) - allowed
+        if unknown:
+            raise ValueError(f"unknown fields: {', '.join(sorted(unknown))}")
+        body: Dict[str, Any] = {"repository": repository, "environment": environment, **options}
+        return self._post("/api/v1/deployments", body, {"Idempotency-Key": idempotency_key})
+
+    def cancel_deployment(self, deployment_id: str) -> Dict[str, Any]:
+        """POST /api/v1/deployments/{id}/cancel — stop a running deployment. Scope: deploy:request."""
+        return self._post(f"/api/v1/deployments/{quote(deployment_id, safe='')}/cancel", {})
+
+    def retry_deployment(self, deployment_id: str) -> Dict[str, Any]:
+        """POST /api/v1/deployments/{id}/retry — re-run a failed deployment's failed jobs (same commit, within 24h)."""
+        return self._post(f"/api/v1/deployments/{quote(deployment_id, safe='')}/retry", {})
+
+    def report_slo_samples(self, environment: str, samples: List[Dict[str, Any]]) -> Dict[str, Any]:
+        """POST /api/v1/slo/samples — hourly {service, hourStart, good, total} counts (up to 720). Scope: slo:report.
+
+        The environment needs an ``slo:<percent>`` tag. ``data.rollbackRecommended`` names a deployment to
+        roll back when a service burns its error budget fast right after it."""
+        return self._post("/api/v1/slo/samples", {"environment": environment, "samples": samples})
+
+    def get_regulator_pack(self, framework: str, date_from: str, date_to: str) -> Dict[str, Any]:
+        """GET /api/v1/compliance/regulator-pack — evidence mapped to dora | sox | soc2 | pci | iso27001 controls.
+
+        Dates are YYYY-MM-DD, at most 366 days apart. Scope: audit:read."""
+        return self._get(f"/api/v1/compliance/regulator-pack?framework={quote(framework, safe='')}&from={quote(date_from, safe='')}&to={quote(date_to, safe='')}")
+
+    def get_deploy_credentials(self, environment: str, audience: Optional[str] = None, deployment_id: Optional[str] = None, workflow_run_id: Optional[str] = None) -> Dict[str, Any]:
+        """POST /api/v1/deploy-credentials/token — a 10-minute OIDC token to exchange for cloud credentials.
+
+        Refused during a freeze, outside the change window, for an archived tenant or (production) a spent
+        error budget. A ``credentials:governed`` environment issues only for a V19 deployment running now.
+        Scope: deploy:request."""
+        body: Dict[str, Any] = {"environment": environment}
+        if audience:
+            body["audience"] = audience
+        if deployment_id:
+            body["deploymentId"] = deployment_id
+        if workflow_run_id:
+            body["workflowRunId"] = workflow_run_id
+        return self._post("/api/v1/deploy-credentials/token", body)
+
+    def get_downtime_avoided(self, date_from: str, date_to: str, cost_per_hour: float, outage_hours: Optional[float] = None, change_failure_rate: Optional[float] = None) -> Dict[str, Any]:
+        """GET /api/v1/insights/downtime-avoided — what the gates saved, valued with your own numbers.
+
+        Recovery time and change failure rate are measured from your history unless supplied. Scope: audit:read."""
+        q = f"from={quote(date_from, safe='')}&to={quote(date_to, safe='')}&costPerHour={cost_per_hour}"
+        if outage_hours is not None:
+            q += f"&outageHours={outage_hours}"
+        if change_failure_rate is not None:
+            q += f"&changeFailureRate={change_failure_rate}"
+        return self._get(f"/api/v1/insights/downtime-avoided?{q}")
+
+    def get_error_budget(self, environment: str) -> Dict[str, Any]:
+        """GET /api/v1/environments/{slug}/slo — error budget per service and whether production deploys are blocked."""
+        return self._get(f"/api/v1/environments/{quote(environment, safe='')}/slo")
+
+    def get_deployment(self, deployment_id: str) -> Dict[str, Any]:
+        """GET /api/v1/deployments/{id} — current status; terminal when status is "completed". Scope: deploy:request."""
+        return self._get(f"/api/v1/deployments/{quote(deployment_id, safe='')}")
+
+    def submit_change(
+        self, environment: str, kind: str, target: str, summary: str, content_hash: str,
+        blast_radius_percent: int, **options: Any
+    ) -> Dict[str, Any]:
+        """POST /api/v1/changes — submit a non-code change for the same gates as a deployment.
+
+        Required scope: change:submit. ``kind`` is config, feature_flag, policy, database, iam, network,
+        infrastructure or other. Optional keyword options: destructive, rollbackPlan, executorIdentity,
+        changeTicket, declaredRisk, agentId, emergency, emergencyReason, content (the exact content; required
+        when the target has a config contract). Apply only when decision is "allowed".
+        """
+        allowed = {"destructive", "rollbackPlan", "executorIdentity", "changeTicket", "declaredRisk", "agentId", "emergency", "emergencyReason", "content"}
+        unknown = set(options) - allowed
+        if unknown:
+            raise ValueError(f"unknown fields: {', '.join(sorted(unknown))}")
+        body: Dict[str, Any] = {"environment": environment, "kind": kind, "target": target, "summary": summary,
+                                "contentHash": content_hash, "blastRadiusPercent": blast_radius_percent, **options}
+        return self._post("/api/v1/changes", body)
+
+    def list_config_contracts(self) -> Dict[str, Any]:
+        """GET /api/v1/config-contracts — what each change target's content must look like. Scope: change:submit."""
+        return self._get("/api/v1/config-contracts")
+
+    def set_config_contract(self, target: str, format: str, **rules: Any) -> Dict[str, Any]:
+        """PUT /api/v1/config-contracts — create or replace a target's contract (exact, or a ``prefix/*``).
+
+        ``format`` is json, lines or text. Rules: maxBytes, maxEntries, fieldCount, fieldDelimiter, requiredKeys,
+        maxGrowthPercent. Scope: change:contracts on a key owned by an owner or admin. Audited."""
+        allowed = {"maxBytes", "maxEntries", "fieldCount", "fieldDelimiter", "requiredKeys", "maxGrowthPercent"}
+        unknown = set(rules) - allowed
+        if unknown:
+            raise ValueError(f"unknown fields: {', '.join(sorted(unknown))}")
+        return self._execute("PUT", "/api/v1/config-contracts", {"target": target, "format": format, **rules})
+
+    def list_audit_streams(self) -> Dict[str, Any]:
+        """GET /api/v1/audit/streams — audit log streams and how far each has delivered. Scope: audit:read."""
+        return self._get("/api/v1/audit/streams")
+
+    def set_audit_stream(self, name: str, kind: str, **options: Any) -> Dict[str, Any]:
+        """PUT /api/v1/audit/streams — create or update a stream: ``kind`` is splunk_hec (url, token), datadog
+        (site, token) or http (url, optional bearer token). Options: url, site, token, enabled, backfillDays.
+        Scope: audit:streams on a key owned by an owner or admin. Audited."""
+        allowed = {"url", "site", "token", "enabled", "backfillDays"}
+        unknown = set(options) - allowed
+        if unknown:
+            raise ValueError(f"unknown fields: {', '.join(sorted(unknown))}")
+        return self._execute("PUT", "/api/v1/audit/streams", {"name": name, "kind": kind, **options})
+
+    def remove_audit_stream(self, name: str) -> Dict[str, Any]:
+        """DELETE /api/v1/audit/streams?name= — remove a stream. Scope: audit:streams. Audited."""
+        return self._execute("DELETE", f"/api/v1/audit/streams?name={quote(name, safe='')}", None)
+
+    def remove_config_contract(self, target: str) -> Dict[str, Any]:
+        """DELETE /api/v1/config-contracts?target= — remove a contract. Scope: change:contracts. Audited."""
+        return self._execute("DELETE", f"/api/v1/config-contracts?target={quote(target, safe='')}", None)
+
+    def record_change_outcome(self, change_id: str, outcome: str, signals: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+        """POST /api/v1/changes/{id}/outcome — applied, failed or rolled_back. Required scope: change:submit.
+
+        "applied" re-checks every gate. Health ``signals`` that regressed halt the change and block later stages.
+        """
+        body: Dict[str, Any] = {"outcome": outcome}
+        if signals is not None:
+            body["signals"] = signals
+        return self._post(f"/api/v1/changes/{change_id}/outcome", body)
+
+    def report_observed_changes(self, provider: str, records: List[Any], cluster: Optional[str] = None) -> Dict[str, Any]:
+        """POST /api/v1/changes/observed — deliver audit-log records for bypass detection.
+
+        Required scope: change:observe. ``provider`` is aws_cloudtrail, azure_activity, gcp_audit or
+        kubernetes_audit (which needs ``cluster``).
+        """
+        body: Dict[str, Any] = {"provider": provider, "records": records}
+        if cluster:
+            body["cluster"] = cluster
+        return self._post("/api/v1/changes/observed", body)
 
     def report_check_result(self, result: Dict[str, Any]) -> Dict[str, Any]:
         """POST /api/v1/checks/results — report one deployment check run from CI as evidence.
@@ -281,11 +427,11 @@ class VisionXIXLabs:
     def _get(self, path: str) -> Dict[str, Any]:
         return self._execute("GET", path, None)
 
-    def _post(self, path: str, body: Dict[str, Any]) -> Dict[str, Any]:
-        return self._execute("POST", path, body)
+    def _post(self, path: str, body: Dict[str, Any], extra_headers: Optional[Dict[str, str]] = None) -> Dict[str, Any]:
+        return self._execute("POST", path, body, extra_headers)
 
     def _execute(
-        self, method: str, path: str, body: Optional[Dict[str, Any]]
+        self, method: str, path: str, body: Optional[Dict[str, Any]], extra_headers: Optional[Dict[str, str]] = None
     ) -> Dict[str, Any]:
         url = f"{self.base_url}{path}"
         data: Optional[bytes] = None
@@ -296,6 +442,8 @@ class VisionXIXLabs:
         if body is not None:
             data = json.dumps(body).encode("utf-8")
             headers["Content-Type"] = "application/json"
+        if extra_headers:
+            headers.update(extra_headers)
 
         req = urllib.request.Request(url, data=data, method=method, headers=headers)
         try:

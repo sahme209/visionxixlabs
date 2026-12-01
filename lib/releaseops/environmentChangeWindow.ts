@@ -19,7 +19,8 @@ export interface ChangeWindowRule {
   weekdays: Weekday[];
   /** HH:MM windows, in `timeZone` when set, otherwise UTC (the name is kept for stored rules). */
   utcWindows: Array<{ start: string; end: string }>;
-  freezes: Array<{ startUtc: string; endUtc: string; reason: string }>;
+  /** selector: set when the freeze was started for environments matching tags; new matching environments get it too. */
+  freezes: Array<{ startUtc: string; endUtc: string; reason: string; selector?: string }>;
   /** IANA time zone for windows and recurring freezes. Absent means UTC. */
   timeZone?: string;
   /** Weekly freezes in `timeZone`, e.g. no deploys on Friday afternoons. */
@@ -73,7 +74,7 @@ export function parseChangeWindowRule(json: unknown): ParsedRule {
   return { kind: "rule", rule: {
     weekdays: [...new Set(weekdays as Weekday[])],
     utcWindows: (windows as Array<{ start: string; end: string }>).map((w) => ({ start: w.start, end: w.end })),
-    freezes: (freezes as Array<{ startUtc: string; endUtc: string; reason: string }>).map((f) => ({ startUtc: new Date(f.startUtc).toISOString(), endUtc: new Date(f.endUtc).toISOString(), reason: f.reason.trim() })),
+    freezes: (freezes as Array<{ startUtc: string; endUtc: string; reason: string; selector?: unknown }>).map((f) => ({ startUtc: new Date(f.startUtc).toISOString(), endUtc: new Date(f.endUtc).toISOString(), reason: f.reason.trim(), ...(typeof f.selector === "string" && f.selector.trim() && f.selector.length <= 200 ? { selector: f.selector.trim() } : {}) })),
     ...(timeZone && timeZone !== "UTC" ? { timeZone: timeZone as string } : {}),
     ...(lifted.length ? { liftedFreezes: (lifted as Array<{ occurrenceStartUtc: string; endedAtUtc: string; reason: string }>).map((l) => ({ occurrenceStartUtc: new Date(l.occurrenceStartUtc).toISOString(), endedAtUtc: new Date(l.endedAtUtc).toISOString(), reason: l.reason })) } : {}),
     ...(recurring.length ? { recurringFreezes: (recurring as Array<{ weekdays: Weekday[]; start: string; end: string; reason: string }>).map((f) => ({ weekdays: [...new Set(f.weekdays)], start: f.start, end: f.end, reason: f.reason.trim() })) } : {}),

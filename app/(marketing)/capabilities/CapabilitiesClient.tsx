@@ -184,7 +184,7 @@ export function CapabilitiesClient() {
             <article className="rounded-xl border border-white/20 bg-white/4 p-5">
               <h3 className="font-semibold text-zinc-100">Blast radius limits</h3>
               <p className="mt-2 text-sm leading-relaxed text-zinc-300">
-                The operation-planning kernel batches resources to the configured maximum, rejects an invalid oversized step, and records a boundary event. Example: a 12-resource plan with a five-resource limit becomes 5 + 5 + 2 planning batches. This is kernel enforcement; live cloud mutation enforcement is not release-verified.
+                The operation-planning kernel batches resources to the configured maximum, rejects an invalid oversized step, and records a boundary event. Example: a 12-resource plan with a five-resource limit becomes 5 + 5 + 2 planning batches. The planner enforces this limit; V19 has not yet verified it against live changes in a cloud account.
               </p>
             </article>
             <article className="rounded-xl border border-orange-500/20 bg-orange-500/4 p-5">

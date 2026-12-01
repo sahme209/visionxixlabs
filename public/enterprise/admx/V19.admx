@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- V19 desktop app policies for Group Policy and Microsoft Intune (Settings catalog > Import ADMX).
+     Values are written under HKLM\Software\Policies\VisionXIXLabs\V19 and read by V19 at start-up.
+     Use either these policies or the policy.json file, not both: with both, V19 locks and asks people to contact IT. -->
+<policyDefinitions xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" revision="1.0" schemaVersion="1.0" xmlns="http://schemas.microsoft.com/GroupPolicy/2006/07/PolicyDefinitions">
+  <policyNamespaces>
+    <target prefix="v19" namespace="VisionXIXLabs.Policies.V19" />
+  </policyNamespaces>
+  <resources minRequiredRevision="1.0" />
+  <supportedOn>
+    <definitions>
+      <definition name="SUPPORTED_V19_0_1_31" displayName="$(string.SUPPORTED_V19_0_1_31)" />
+    </definitions>
+  </supportedOn>
+  <categories>
+    <category name="VisionXIXLabs" displayName="$(string.VisionXIXLabs)" />
+    <category name="V19" displayName="$(string.V19)">
+      <parentCategory ref="VisionXIXLabs" />
+    </category>
+  </categories>
+  <policies>
+    <policy name="ManagedBy" class="Machine" displayName="$(string.ManagedBy)" explainText="$(string.ManagedBy_Explain)" presentation="$(presentation.ManagedBy)" key="Software\Policies\VisionXIXLabs\V19">
+      <parentCategory ref="V19" />
+      <supportedOn ref="SUPPORTED_V19_0_1_31" />
+      <elements>
+        <text id="ManagedByText" valueName="ManagedBy" required="true" maxLength="80" />
+      </elements>
+    </policy>
+    <policy name="AllowedWorkspaceIds" class="Machine" displayName="$(string.AllowedWorkspaceIds)" explainText="$(string.AllowedWorkspaceIds_Explain)" presentation="$(presentation.AllowedWorkspaceIds)" key="Software\Policies\VisionXIXLabs\V19">
+      <parentCategory ref="V19" />
+      <supportedOn ref="SUPPORTED_V19_0_1_31" />
+      <elements>
+        <multiText id="AllowedWorkspaceIdsList" valueName="AllowedWorkspaceIds" required="true" />
+      </elements>
+    </policy>
+    <policy name="UpdateNotices" class="Machine" displayName="$(string.UpdateNotices)" explainText="$(string.UpdateNotices_Explain)" key="Software\Policies\VisionXIXLabs\V19" valueName="UpdateNotices">
+      <parentCategory ref="V19" />
+      <supportedOn ref="SUPPORTED_V19_0_1_31" />
+      <enabledValue><decimal value="1" /></enabledValue>
+      <disabledValue><decimal value="0" /></disabledValue>
+    </policy>
+    <policy name="CompanySignIn" class="Machine" displayName="$(string.CompanySignIn)" explainText="$(string.CompanySignIn_Explain)" key="Software\Policies\VisionXIXLabs\V19" valueName="CompanySignIn">
+      <parentCategory ref="V19" />
+      <supportedOn ref="SUPPORTED_V19_0_1_31" />
+      <enabledValue><decimal value="1" /></enabledValue>
+      <disabledValue><decimal value="0" /></disabledValue>
+    </policy>
+    <policy name="ServerUrl" class="Machine" displayName="$(string.ServerUrl)" explainText="$(string.ServerUrl_Explain)" presentation="$(presentation.ServerUrl)" key="Software\Policies\VisionXIXLabs\V19">
+      <parentCategory ref="V19" />
+      <supportedOn ref="SUPPORTED_V19_0_1_31" />
+      <elements>
+        <text id="ServerUrlText" valueName="ServerUrl" required="true" maxLength="255" />
+      </elements>
+    </policy>
+  </policies>
+</policyDefinitions>

@@ -56,12 +56,17 @@ function v19ForType(type: string): ImportStep["v19"] {
 
 class EnvBook {
   private readonly byName = new Map<string, ImportEnvironment>();
+  /** Names that collapse to the same slug ("Production US" and "Production-US") are one environment, reported once. */
+  readonly merged: string[] = [];
   add(name: string): ImportEnvironment {
     const key = name.trim();
-    let env = this.byName.get(key.toLowerCase());
+    const slug = slugFor(key);
+    let env = this.byName.get(slug);
     if (!env) {
-      env = { slug: slugFor(key), name: key.slice(0, 80), tier: tierForName(key), requiresApproval: false };
-      this.byName.set(key.toLowerCase(), env);
+      env = { slug, name: key.slice(0, 80), tier: tierForName(key), requiresApproval: false };
+      this.byName.set(slug, env);
+    } else if (env.name.toLowerCase() !== key.slice(0, 80).toLowerCase() && !this.merged.includes(`${env.name} / ${key}`)) {
+      this.merged.push(`${env.name} / ${key}`);
     }
     return env;
   }
@@ -191,11 +196,15 @@ export function planFromOctopusProcess(text: string): ImportPlan {
   const names = new Map<string, string>();
   for (const e of arr(root?.Environments)) { const o = obj(e); const id = str(o?.Id), n = str(o?.Name); if (id && n) names.set(id, n); }
   const envName = (id: string) => names.get(id) ?? id;
-  const envs = new EnvBook(), steps: ImportStep[] = [], unsupported: string[] = [];
+  const envs = new EnvBook(), steps: ImportStep[] = [], unsupported: string[] = [], liftedToProd: string[] = [];
   const phases = arr(obj(root?.Lifecycle)?.Phases);
-  for (const phase of phases) {
+  for (const [pi, phase] of phases.entries()) {
     const p = obj(phase);
-    for (const id of [...arr(p?.AutomaticDeploymentTargets), ...arr(p?.OptionalDeploymentTargets)]) if (str(id)) envs.add(envName(str(id)!));
+    for (const id of [...arr(p?.AutomaticDeploymentTargets), ...arr(p?.OptionalDeploymentTargets)]) if (str(id)) {
+      const env = envs.add(envName(str(id)!));
+      // The lifecycle's last phase is production in Octopus, whatever the environment is called ("US-East").
+      if (phases.length > 1 && pi === phases.length - 1 && env.tier !== "prod") { env.tier = "prod"; liftedToProd.push(env.name); }
+    }
     if (Number(p?.MinimumEnvironmentsBeforePromotion) > 0) unsupported.push(`Lifecycle phase ${str(p?.Name) ?? "(unnamed)"}: minimum environments before promotion (use a V19 promotion rule)`);
   }
   if (phases.length > 1) unsupported.push(`Lifecycle phase order (${phases.map((p) => str(obj(p)?.Name) ?? "?").join(" → ")}): set "promote from" rules in V19 branch policy`);
@@ -218,8 +227,16 @@ export function planFromOctopusProcess(text: string): ImportPlan {
     const targets = (listed.length ? listed.map((id) => envs.add(envName(id))) : everywhere()).filter((e) => !excluded.has(e.name.toLowerCase()));
     if (arr(action.Channels).length) unsupported.push(`${name}: limited to channels (V19 has no channels; use branch policy)`);
     if (arr(action.TenantTags).length) unsupported.push(`${name}: limited to tenant tags (tag V19 environments tenant:<name> instead)`);
-    const v19 = v19ForType(type.replace(/^Octopus\./, ""));
-    if (v19 === "approval") for (const env of targets) env.requiresApproval = true;
+    // "Deploy a package" to Tentacles is Octopus's most common step: in V19 your workflow deploys the package.
+    const v19 = /TentaclePackage|DeployPackage|Package$/i.test(type) ? "script" : v19ForType(type.replace(/^Octopus\./, ""));
+    if (v19 === "script" && /TentaclePackage|DeployPackage|Package$/i.test(type)) unsupported.push(`${name} (${type}): deploys a package to Tentacles; deploy it from your workflow, which V19 runs`);
+    if (v19 === "approval") {
+      for (const env of targets) env.requiresApproval = true;
+      // Who may approve (the CAB team) doesn't carry over by itself: without an approver group any owner or admin can approve.
+      const props = obj(action.Properties);
+      const teams = str(props?.["Octopus.Action.Manual.ResponsibleTeamIds"]);
+      if (teams) unsupported.push(`${name}: only team(s) ${teams} could approve in Octopus. Create a V19 approver group with those people and set it on ${targets.map((e) => e.slug).join(", ")}`);
+    }
     if (v19 === "manual") unsupported.push(`${name} (${type})`);
     steps.push({ name, sourceType: type, v19, environments: targets.map((e) => e.slug) });
   }
@@ -232,6 +249,16 @@ export function planFromOctopusProcess(text: string): ImportPlan {
     const sensitive = variables.filter((v) => obj(v)?.IsSensitive === true || obj(v)?.Type === "Sensitive").length;
     unsupported.push(`Variables (${variables.length}${sensitive ? `, ${sensitive} sensitive` : ""}): not imported. Add plain values as V19 variables; keep sensitive values in your secret manager`);
   }
+  // Controls the export carries that this import doesn't create. Each is named, never dropped silently.
+  const counted: Array<[string, string]> = [
+    ["DeploymentFreezes", "Deployment freezes: recreate them in V19 (Deployment freeze; schedule ahead and scope by tags)"],
+    ["Runbooks", "Runbooks: recreate them as V19 runbooks, including their approvals"],
+    ["LibraryVariableSets", "Library variable sets: recreate plain values as V19 variable sets; keep sensitive values in your secret manager"],
+    ["TenantVariables", "Tenant variables: add them as V19 variables per tenant environment"],
+  ];
+  for (const [key, text] of counted) { const n = arr(root?.[key]).length; if (n) unsupported.push(`${text} (${n} in the export)`); }
+  if (liftedToProd.length) unsupported.push(`Treated as production because they are in the lifecycle's last phase: ${liftedToProd.join(", ")}`);
+  if (envs.merged.length) unsupported.push(`Environments whose names differ only in spacing or punctuation were merged into one: ${envs.merged.join("; ")}`);
   for (const key of ["ReleaseRetentionPolicy", "TentacleRetentionPolicy"]) {
     const r = obj(root?.[key]) ?? obj(obj(root?.Lifecycle)?.[key]);
     if (r && Number(r.QuantityToKeep) > 0) unsupported.push(`${key}: keep ${r.QuantityToKeep} ${str(r.Unit) ?? "items"} (set retention for V19 evidence exports by hand)`);

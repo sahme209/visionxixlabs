@@ -9,23 +9,27 @@ import { EnterpriseScreens } from "@/components/marketing/ProductBento";
 export const metadata: Metadata = {
   title: "Enterprise readiness — V19",
   description:
-    "Implementation scope, evidence to inspect, and the customer workflows still awaiting verification.",
+    "The controls V19 gives a security review today, where to check each one, and what is not offered yet.",
 };
 
-const implemented = [
-  "Repository-scoped GitHub App token paths for reads and selected writes; verify the configured scopes and exact operation",
-  "Stored proposals and admin-review paths; exact workflow support and reviewer separation require verification",
-  "AWS ECS workflow source for environment targets and GitHub Actions OIDC; provider permissions and actual outcomes need separate checks",
-  "ECS validation and task-definition recovery code; live health and recovery acceptance remain unverified",
-  "Airflow monitoring and governed automation paths; connection, action and provider acceptance remain deployment-specific",
+/** Kept in step with the Trust page and the security questionnaire (lib/trust/securityQuestionnaire.ts). */
+const implemented: ReadonlyArray<{ text: string; href: string }> = [
+  { text: "Company single sign-on with OIDC or SAML. Each email domain is proven with a DNS record, and an owner can require company sign-in for it.", href: "/docs/sso-setup" },
+  { text: "SCIM 2.0 provisioning from Entra ID, Okta and other directories. Removing someone signs them out of every desktop session at once.", href: "/docs/members" },
+  { text: "Two-step sign-in with an authenticator app and single-use recovery codes.", href: "/docs/members" },
+  { text: "Approval rules per environment. Nobody can approve their own deployment, and policy changes need a second admin.", href: "/docs/governance-approvals" },
+  { text: "An audit log of who did what and why, readable by your SIEM through a read-only API or streamed to Splunk, Datadog or any HTTPS endpoint.", href: "/docs/audit-logs" },
+  { text: "API keys that carry only the scopes you choose and expire within 90 days.", href: "/docs/api-keys" },
+  { text: "Managed rollout through the Microsoft Store, winget, a silent MSI, or the signed and notarized macOS disk image, with Group Policy and configuration profiles.", href: "/docs/enterprise-deployment" },
 ];
 
-const pending = [
-  "Complete Governance coverage and activation remain unfinished",
-  "Installed desktop, live provider outcomes and recovery require their own acceptance evidence",
-  "Enterprise OIDC or SAML sign-in requires verification of the actual provider path; saved configuration is not acceptance",
-  "Azure and Google Cloud are not presented as released production deployment targets",
-  "Self-service paid billing stays disabled until Stripe test-mode products, seats, quotas, and webhooks reconcile",
+const pending: ReadonlyArray<string> = [
+  "No SOC 2 report or ISO 27001 certificate. We publish our own SOC 2 self-assessment, gaps included, on the Trust page.",
+  "No independent penetration test yet.",
+  "Hosted in the United States only (Vercel US East and Neon on AWS us-east-1). There is no EU region; a self-hosted V19 server keeps data on your own infrastructure.",
+  "No customer-managed encryption keys.",
+  "No contractual uptime or support SLA. Live service health is on the status page.",
+  "The direct Windows installers are not Authenticode-signed. The Microsoft Store edition is signed by Microsoft.",
 ];
 
 export default function EnterpriseReadinessPage() {
@@ -38,7 +42,7 @@ export default function EnterpriseReadinessPage() {
             eyebrow="Enterprise readiness"
             title="Powerful controls."
             muted="No hidden claims."
-            lead="Separate implemented source from configuration and verified customer workflows. Inspect the evidence for your installed version, permissions and exact operation."
+            lead="What V19 gives your security review today, where to check each control, and what we don’t offer yet."
             actions={<>
               <Link href="/download" className="public-feature-action">Download V19</Link>
               <Link href="/docs/permissions-model" className="inline-flex min-h-11 items-center justify-center rounded-lg border border-white/12 px-5 text-sm font-medium text-zinc-200 hover:bg-white/5">Review the permission model</Link>
@@ -51,18 +55,17 @@ export default function EnterpriseReadinessPage() {
             <div>
               <ShieldCheckIcon className="h-7 w-7 text-zinc-400" aria-hidden />
               <h2 className="mt-5 text-3xl font-medium tracking-[-0.04em] sm:text-4xl">
-                Implementation and evidence
+                In place today
               </h2>
               <p className="mt-4 text-sm leading-6 text-zinc-400">
-                These entries describe code paths to inspect, not proof of a
-                released customer workflow or verified provider outcome.
+                Each control links to the guide that shows where it lives and how to set it up.
               </p>
             </div>
             <ul className="divide-y divide-white/8 border-y border-white/8">
               {implemented.map((item) => (
-                <li key={item} className="flex gap-4 py-5 text-sm leading-6 text-zinc-300">
+                <li key={item.text} className="flex gap-4 py-5 text-sm leading-6 text-zinc-300">
                   <CheckIcon className="mt-1 h-4 w-4 shrink-0 text-zinc-400" aria-hidden />
-                  {item}
+                  <span>{item.text} <Link href={item.href} className="whitespace-nowrap text-zinc-400 underline underline-offset-4 hover:text-white">Read the guide</Link></span>
                 </li>
               ))}
             </ul>
@@ -73,11 +76,11 @@ export default function EnterpriseReadinessPage() {
           <div>
             <ClockIcon className="h-7 w-7 text-zinc-400" aria-hidden />
             <h2 className="mt-5 text-3xl font-medium tracking-[-0.04em] sm:text-4xl">
-              Still gated
+              Not offered yet
             </h2>
             <p className="mt-4 text-sm leading-6 text-zinc-400">
-              Saved configuration and roadmap code do not become customer-facing
-              capability until the end-to-end path is verified.
+              Said plainly so your review doesn’t have to find it. The full answers are in the{" "}
+              <Link href="/trust" className="underline underline-offset-4 hover:text-white">security review pack</Link>.
             </p>
           </div>
           <ul className="divide-y divide-white/8 border-y border-white/8">
@@ -95,10 +98,10 @@ export default function EnterpriseReadinessPage() {
             <p className="text-xs font-medium uppercase tracking-[0.18em] text-zinc-400">Self-service path</p>
             <div className="mt-8 grid gap-px overflow-hidden rounded-xl border border-white/8 bg-white/8 md:grid-cols-4">
               {[
-                ["01", "Download", "Review installer availability and verification details on the download page."],
+                ["01", "Download", "Install from the Microsoft Store, the signed macOS disk image or the Linux packages, or push it with your MDM."],
                 ["02", "Connect", "Choose a repository and configure only the environment you intend to use."],
-                ["03", "Validate", "Run read-only checks and resolve any missing permission or target."],
-                ["04", "Approve", "Where supported, review the exact proposal and verify the required authorization before execution."],
+                ["03", "Validate", "Run the read-only checks V19 offers and fix any missing permission or target."],
+                ["04", "Approve", "Review the exact change. It runs only after the approvals your rules require."],
               ].map(([step, title, detail]) => (
                 <div key={step} className="bg-[var(--public-surface)] p-6">
                   <p className="font-mono text-xs text-zinc-400">{step}</p>

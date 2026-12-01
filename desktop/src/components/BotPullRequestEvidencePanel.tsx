@@ -5,6 +5,7 @@ import {isBotPrUuid,parseBotPrEvidence} from '../../../lib/axiom/bot/pullRequest
 import type {BotAiEvidenceContext} from '../../../lib/axiom/bot/aiTaskDto';
 import type {ReleaseMergeTargets} from '../lib/releaseMergeContract';
 import {desktopClient} from '../lib/desktopClient';
+import { plainError } from "../lib/errorMessages";
 export interface SelectedBotEvidence {taskId:string;taskVersion:number;observedAt:string;repositoryFullName:string;pullRequestNumber:number;evidenceContext:BotAiEvidenceContext}
 interface Props {onSelectEvidence?:(value:SelectedBotEvidence)=>void;selectionDisabled?:boolean;ownerKey:string;task:SavedBotTaskDto|null;dirty:boolean;active:boolean}
 const terminal=(run:BotPrRunDto)=>!['queued','running','cancel_requested'].includes(run.status);
@@ -32,7 +33,7 @@ export function BotPullRequestEvidencePanel({ownerKey,task,dirty,active,onSelect
   setRun(data.run);setEvidence(null);setSelection(null);setRuns(old=>[data.run,...old.filter(r=>r.id!==data.run.id)].slice(0,5));
   if(data.run.status==='completed'){
    const result=await desktopClient.getBotPrEvidence(data.run.id,controller.signal);if(!owns(controller))return;
-   if(!result.ok){setError(result.error);return}
+   if(!result.ok){setError(plainError(result.error));return}
    if(result.data.run.taskId!==task.id||(resolve&&data.run.taskVersion!==task.version)){setError('Evidence does not match this task.');return}
    setRun(result.data.run);setEvidence(result.data.evidence);setSelection(result.data.selection??null);
   }
@@ -44,10 +45,10 @@ export function BotPullRequestEvidencePanel({ownerKey,task,dirty,active,onSelect
   try{readPending()}catch{setUncertain(true);setError('Saved read recovery needs attention. Review recent reads before starting another.')}
   const list=await desktopClient.botPrRunsForTask(task.id,controller.signal);if(!owns(controller))return;
   if(list.ok){setListReady(true);setRuns(list.data.runs);setRun(previous=>previous?list.data.runs.find(item=>item.id===previous.id)??previous:previous);setTruncated(list.data.truncated)}else setError(list.error);
-  if(capability.data.canStart){const result=await desktopClient.botPrReleases(controller.signal);if(!owns(controller))return;if(result.ok)setReleases(result.data.filter(r=>r.status==='submitted'));else setError(result.error)}else{setReleases([]);setReleaseId('');setTargets(undefined);setPr('');setConfirmed(false)}
+  if(capability.data.canStart){const result=await desktopClient.botPrReleases(controller.signal);if(!owns(controller))return;if(result.ok)setReleases(result.data.filter(r=>r.status==='submitted'));else setError(plainError(result.error))}else{setReleases([]);setReleaseId('');setTargets(undefined);setPr('');setConfirmed(false)}
  }catch{if(owns(controller))setError('Evidence reads could not be loaded. Your saved task is retained.')}finally{if(owns(controller))setLoaded(true);finish(controller)}}
  useEffect(()=>{if(active&&task&&!loaded&&!op.current)void load()},[active,task?.id,loaded]);
- async function chooseRelease(id:string){setReleaseId(id);setTargets(undefined);setPr('');setConfirmed(false);const release=releases.find(r=>r.id===id);if(!release)return;const controller=begin();if(!controller)return;try{const result=await desktopClient.botPrTargets(id,release.version,controller.signal);if(!owns(controller))return;if(result.ok)setTargets(result.data);else setError(result.error)}finally{finish(controller)}}
+ async function chooseRelease(id:string){setReleaseId(id);setTargets(undefined);setPr('');setConfirmed(false);const release=releases.find(r=>r.id===id);if(!release)return;const controller=begin();if(!controller)return;try{const result=await desktopClient.botPrTargets(id,release.version,controller.signal);if(!owns(controller))return;if(result.ok)setTargets(result.data);else setError(plainError(result.error))}finally{finish(controller)}}
  async function start(){
   const release=releases.find(r=>r.id===releaseId),number=Number(pr);
   if(!task||dirty||!listReady||!cap?.canStart||!confirmed||blocked||pending.current||run&&!terminal(run)||!release||!targets||targets.requestId!==release.id||targets.requestVersion!==release.version||!targets.targets.some(t=>t.number===number))return;
@@ -55,16 +56,16 @@ export function BotPullRequestEvidencePanel({ownerKey,task,dirty,active,onSelect
    readPending();if(pending.current){setError('Check the saved read before starting another.');return}
    const key=recoveryKey();if(!key)throw new Error('no recovery key');const id=crypto.randomUUID();localStorage.setItem(key,id);pending.current=id;setUncertain(true);setEvidence(null);setSelection(null);setStarting(true);
    const result=await desktopClient.createBotPrEvidence({taskId:task.id,expectedVersion:task.version,releaseId:release.id,expectedReleaseVersion:release.version,pullRequestNumber:number,clientRequestId:id,confirmRead:true},controller.signal);
-   if(!owns(controller))return;if(result.ok){await apply(result.data,controller,true);setConfirmed(false)}else{setError(result.error);/* Never redispatch an uncertain identity automatically. */}
+   if(!owns(controller))return;if(result.ok){await apply(result.data,controller,true);setConfirmed(false)}else{setError(plainError(result.error));/* Never redispatch an uncertain identity automatically. */}
   }catch{if(owns(controller))setError('The read outcome is unconfirmed. Check the saved read before another action.')}finally{if(owns(controller))setStarting(false);finish(controller)}
  }
  async function check(id?:string,cancel=false){if(cancel&&starting&&op.current){op.current.abort();op.current=null;setStarting(false)}const controller=begin();if(!controller||!task)return;try{
   readPending();let current=run;let resolvingPending=false;
-  if(id){const result=await desktopClient.getBotPrEvidence(id,controller.signal);if(!owns(controller))return;if(!result.ok){setError(result.error);return}if(!cancel){await apply(result.data,controller);return}current=result.data.run}
+  if(id){const result=await desktopClient.getBotPrEvidence(id,controller.signal);if(!owns(controller))return;if(!result.ok){setError(plainError(result.error));return}if(!cancel){await apply(result.data,controller);return}current=result.data.run}
   else if(pending.current){const found=await desktopClient.findBotPrEvidence(pending.current,controller.signal);if(!owns(controller))return;if(!found.ok){setError(found.error);return}current=found.data.run;resolvingPending=true}
   if(!current||current.taskId!==task.id||(resolvingPending&&current.taskVersion!==task.version)){setError('No matching read is confirmed for this saved version. Review recent reads.');return}
   const result=cancel&&!terminal(current)?await desktopClient.cancelBotPrEvidence(current.id,current.revision,controller.signal):await desktopClient.getBotPrEvidence(current.id,controller.signal);
-  if(!owns(controller))return;if(result.ok)await apply(result.data,controller,resolvingPending);else setError(result.error);
+  if(!owns(controller))return;if(result.ok)await apply(result.data,controller,resolvingPending);else setError(plainError(result.error));
  }catch{if(owns(controller))setError('The existing read could not be checked. Your task is retained.')}finally{finish(controller)}}
  const card=evidence?parseBotPrEvidence(evidence.content):null;
  if(stale)return <p role="status" className="text-xs text-zinc-400">Workspace changed. Reopen this task to review evidence.</p>;

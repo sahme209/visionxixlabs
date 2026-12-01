@@ -35,3 +35,22 @@ describe("growthPlan", () => {
     expect(formatMonths(24)).toBe("2 years");
   });
 });
+
+import { valuationEstimate } from "../growth";
+describe("valuationEstimate", () => {
+  it("uses the pre-seed band before revenue and names the next step", () => {
+    expect(valuationEstimate(0, null, 0)).toMatchObject({ lowCents: 300_000_000, highCents: 800_000_000, stage: "Pre-revenue", multiples: null, nextStep: "Win the first paying customer" });
+    expect(valuationEstimate(0, null, 2).nextStep).toBe("Collect the first payment from a paying workspace");
+  });
+  it("never drops below the pre-revenue band with a little revenue", () => {
+    const v = valuationEstimate(1_000_000, 0.05, 1); // $10k a year
+    expect(v.lowCents).toBe(300_000_000);
+    expect(v.highCents).toBe(800_000_000);
+    expect(v.position).toBe("middle");
+  });
+  it("matches the rule-of-thumb points at $1M, $10M and $100M a year", () => {
+    expect(valuationEstimate(100_000_000, 0.2, 10)).toMatchObject({ lowCents: 1_500_000_000, highCents: 3_000_000_000, position: "upper", nextStep: "Reach $10M a year in revenue" });
+    expect(valuationEstimate(1_000_000_000, -0.1, 50)).toMatchObject({ lowCents: 12_500_000_000, highCents: 25_000_000_000, position: "lower" });
+    expect(valuationEstimate(10_000_000_000, null, 500)).toMatchObject({ lowCents: 100_000_000_000, highCents: 200_000_000_000, stage: "Scale" });
+  });
+});

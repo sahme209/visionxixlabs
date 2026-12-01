@@ -17,7 +17,7 @@ it('keeps five ordered concepts and deliberate selection connected to the explan
   expect(screen.getByRole('region',{name:names[index]})).toBeDefined();
   expect(screen.getByText(/Conceptual illustration · local explanation only/)).toBeDefined();
   expect(screen.getByText(/Check your installed version/)).toBeDefined();
-  expect(screen.getByText(/Governance Intelligence remains incomplete/)).toBeDefined();
+  expect(screen.getByText(/This illustration uses sample data; it is not your workspace/)).toBeDefined();
  });
  expect(screen.getByText(/Confirmed requires recorded evidence/)).toBeDefined();
  expect(screen.getByText(/a plan is not proof of recovery/)).toBeDefined();

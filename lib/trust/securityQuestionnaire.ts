@@ -1,0 +1,77 @@
+/**
+ * Pre-filled answers to the questions a vendor security review asks (the common ground of
+ * SIG Lite and CAIQ). One source for the trust page and the downloadable CSV, so the two can
+ * never disagree. Answers must stay true to the shipped product: "No" and "Partial" are
+ * answers, not gaps to paper over.
+ */
+
+export type QuestionnaireAnswer = "Yes" | "No" | "Partial";
+
+export interface QuestionnaireItem {
+  readonly id: string;
+  readonly domain: string;
+  readonly question: string;
+  readonly answer: QuestionnaireAnswer;
+  readonly detail: string;
+  /** Where a reviewer can check the answer. Site-relative. */
+  readonly reference: string;
+}
+
+export const QUESTIONNAIRE_LAST_REVIEWED = "2026-12-01";
+
+export const SECURITY_QUESTIONNAIRE: ReadonlyArray<QuestionnaireItem> = [
+  // Company and assurance
+  { id: "GOV-01", domain: "Governance and assurance", question: "Do you hold a SOC 2 Type II report or ISO 27001 certificate?", answer: "No", detail: "No independent certification or active audit. Vision XIX Labs LLC is a small, founder-led company. A self-assessment against the SOC 2 Trust Services Criteria, with known gaps, is published instead.", reference: "/trust#soc2-self-assessment" },
+  { id: "GOV-02", domain: "Governance and assurance", question: "Has an independent penetration test been performed in the last 12 months?", answer: "No", detail: "No third-party penetration test report is available. Dependency audits run on every change and on a schedule.", reference: "/trust#security-review" },
+  { id: "GOV-03", domain: "Governance and assurance", question: "Do you publish a way to report vulnerabilities?", answer: "Yes", detail: "Through the Security topic on the contact page, with a machine-readable security.txt.", reference: "/trust#report-vulnerability" },
+  { id: "GOV-04", domain: "Governance and assurance", question: "Do you list the subprocessors that handle customer data?", answer: "Yes", detail: "Vercel, Neon, Stripe, Resend, AI model providers you choose, DeepInfra for starter AI actions, and GitHub for release downloads.", reference: "/trust#subprocessors" },
+
+  // Identity and access
+  { id: "IAM-01", domain: "Identity and access", question: "Do you support single sign-on with our identity provider?", answer: "Yes", detail: "OIDC and SAML per workspace, after proving each email domain with a DNS record and passing a test sign-in. An owner can then require company sign-in for those domains, so people there can't use a password or social sign-in instead. Owners keep their usual sign-in as a break-glass path.", reference: "/docs/sso-setup" },
+  { id: "IAM-02", domain: "Identity and access", question: "Do you support multi-factor authentication?", answer: "Yes", detail: "Authenticator-app codes with single-use recovery codes for password sign-in. With SSO, a workspace can require your IdP to assert MFA.", reference: "/docs/members#sso" },
+  { id: "IAM-03", domain: "Identity and access", question: "Do you support automated user provisioning and deprovisioning (SCIM)?", answer: "Yes", detail: "SCIM 2.0 users and groups from Entra ID, Okta and others. Deprovisioning signs the person out of every desktop session at once. Provisioning never grants a role by itself; a group gives a role only after an owner maps it.", reference: "/docs/members#scim" },
+  { id: "IAM-04", domain: "Identity and access", question: "Is access role-based with least privilege?", answer: "Yes", detail: "Workspace roles, scoped API keys that expire within 90 days, and policy changes that need a second admin's approval.", reference: "/docs/api-keys" },
+  { id: "IAM-05", domain: "Identity and access", question: "How are passwords stored?", answer: "Yes", detail: "Hashed with bcrypt. Plain passwords are never stored or logged.", reference: "/trust#security-review" },
+
+  // Data protection
+  { id: "DAT-01", domain: "Data protection", question: "Is customer data encrypted in transit?", answer: "Yes", detail: "TLS for all traffic between the desktop app, the website and the V19 service.", reference: "/trust#hosting-and-health-data" },
+  { id: "DAT-02", domain: "Data protection", question: "Is customer data encrypted at rest?", answer: "Yes", detail: "The database is encrypted at rest by Neon. Connector credentials and your own AI provider keys are also encrypted with AES-256-GCM before they are stored.", reference: "/trust#hosting-and-health-data" },
+  { id: "DAT-03", domain: "Data protection", question: "Can we use our own encryption keys?", answer: "No", detail: "Customer-managed keys are not offered.", reference: "/trust#hosting-and-health-data" },
+  { id: "DAT-04", domain: "Data protection", question: "Where is customer data hosted? Is there an EU region?", answer: "Partial", detail: "United States only: Vercel US East and Neon PostgreSQL on AWS us-east-1. No EU or other regional option yet. A self-hosted V19 server keeps data on your own infrastructure.", reference: "/trust#hosting-and-health-data" },
+  { id: "DAT-05", domain: "Data protection", question: "Can we export and delete our data?", answer: "Partial", detail: "Owners download all workspace data as JSON from Audit & Security. Workspace deletion is done on request through support; customer-set retention periods are not offered yet.", reference: "/trust#assurance" },
+  { id: "DAT-06", domain: "Data protection", question: "Is customer data used to train AI models?", answer: "No", detail: "V19 does not train models on your data. Prompts go only to the AI provider your workspace selects, and owners can turn workspace AI off entirely.", reference: "/trust#data-flow" },
+  { id: "DAT-07", domain: "Data protection", question: "Is the service suitable for health data (PHI) or cardholder data?", answer: "No", detail: "V19 is built for deployment records. It is not designed to store PHI, and V19 does not sign business associate agreements.", reference: "/trust#hosting-and-health-data" },
+
+  // Logging and monitoring
+  { id: "LOG-01", domain: "Logging and monitoring", question: "Do you keep an audit log of user and administrator actions?", answer: "Yes", detail: "Actor, action, reason, time and outcome for supported workflows, kept for the life of the workspace.", reference: "/docs/audit-logs" },
+  { id: "LOG-02", domain: "Logging and monitoring", question: "Can audit logs be sent to our SIEM?", answer: "Yes", detail: "A read-only API for Splunk, Microsoft Sentinel, Datadog and others, with exactly-once paging and NDJSON.", reference: "/docs/audit-logs#siem" },
+
+  // Resilience
+  { id: "BCP-01", domain: "Business continuity", question: "Is customer data backed up?", answer: "Yes", detail: "The managed database keeps point-in-time restore history and snapshots. Restores have not been independently tested.", reference: "/trust#security-review" },
+  { id: "BCP-02", domain: "Business continuity", question: "Do you offer an uptime or support SLA?", answer: "No", detail: "No contractual uptime or response-time SLA. Live service health is on the public status page.", reference: "/status" },
+
+  // Software delivery
+  { id: "SDL-01", domain: "Secure development", question: "Are code changes reviewed and tested before release?", answer: "Yes", detail: "Every change goes through a pull request with type checks, automated tests and a production build before it can merge.", reference: "/trust#security-review" },
+  { id: "SDL-02", domain: "Secure development", question: "Do you scan dependencies for known vulnerabilities?", answer: "Yes", detail: "Dependency audits for the website, desktop app and Rust code run on each change and on a schedule, with automated update pull requests.", reference: "/trust#security-review" },
+  { id: "SDL-03", domain: "Secure development", question: "Do you provide a software bill of materials (SBOM)?", answer: "Yes", detail: "A CycloneDX SBOM is published with every desktop release.", reference: "/docs/enterprise-deployment#verify" },
+  { id: "SDL-04", domain: "Secure development", question: "Are installers signed, and can we verify where they were built?", answer: "Partial", detail: "macOS builds are signed with the Vision XIX Labs Apple Developer ID and notarized by Apple. The Microsoft Store edition is signed by Microsoft; the direct Windows installers are not Authenticode-signed. Every file has a GPG signature and is listed in SHA256SUMS. From version 0.1.31, every file also carries a GitHub build provenance attestation.", reference: "/docs/enterprise-deployment#verify" },
+
+  // Endpoint deployment
+  { id: "END-01", domain: "Endpoint deployment", question: "Can the desktop app be deployed silently through our MDM?", answer: "Yes", detail: "Microsoft Store and winget, MSI for Intune and Configuration Manager, and the macOS disk image for Intune, Jamf and Kandji, all with silent install options.", reference: "/docs/enterprise-deployment" },
+  { id: "END-02", domain: "Endpoint deployment", question: "Can we lock the app's settings centrally?", answer: "Yes", detail: "Group Policy templates (ADMX), a macOS configuration profile or a policy file can restrict the app to your workspaces or your own V19 server, send people to company sign-in and turn off update notices.", reference: "/docs/enterprise-deployment#settings" },
+];
+
+const CSV_HEADER = ["ID", "Domain", "Question", "Answer", "Detail", "Reference"] as const;
+
+function csvCell(value: string): string {
+  // Quote every cell. A leading = + - @ would be read as a formula by spreadsheet apps, so it gets an apostrophe.
+  const safe = /^[=+\-@\t\r]/.test(value) ? `'${value}` : value;
+  return `"${safe.replace(/"/g, '""')}"`;
+}
+
+export function questionnaireCsv(origin = "https://visionxixlabs.com"): string {
+  const rows = SECURITY_QUESTIONNAIRE.map((q) =>
+    [q.id, q.domain, q.question, q.answer, q.detail, `${origin}${q.reference}`].map(csvCell).join(","),
+  );
+  return [CSV_HEADER.map(csvCell).join(","), ...rows].join("\r\n") + "\r\n";
+}

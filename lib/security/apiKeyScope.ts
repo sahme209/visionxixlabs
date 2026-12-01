@@ -59,10 +59,24 @@ export type ApiKeyScope =
   | "scim:*"
   // Audit log read for SIEM tools (Splunk, Microsoft Sentinel, Datadog): read-only, no detail payloads.
   | "audit:read"
+  // Audit log streaming: send the audit log to Splunk, Datadog or an HTTPS endpoint (owners and admins only)
+  | "audit:streams"
   | "audit:*"
   // Change management: Jira or ServiceNow records a change ticket's state (approved, rejected, closed)
   | "change:record"
+  // Universal change intake: submit any non-code change (config, flag, policy, database, IAM) for gates
+  | "change:submit"
+  // Bypass detection: deliver cloud and cluster audit-log records (CloudTrail, Azure, GCP, Kubernetes)
+  | "change:observe"
+  // Config contracts: set what a change target's content must look like (owners and admins only)
+  | "change:contracts"
   | "change:*"
+  // Governed deploys from CI or scripts, acting as the key's owner; every deployment gate still applies
+  | "deploy:request"
+  | "deploy:*"
+  // Service-level objectives: monitoring reports hourly good/total request counts per service
+  | "slo:report"
+  | "slo:*"
   // Catch-all (Enterprise only — admin route must verify before granting)
   | "*";
 
@@ -79,8 +93,10 @@ const VALID_SCOPES: ReadonlySet<string> = new Set<ApiKeyScope>([
   "freeze:start", "freeze:*",
   "policy:propose", "policy:*",
   "scim:provision", "scim:*",
-  "audit:read", "audit:*",
-  "change:record", "change:*",
+  "audit:read", "audit:streams", "audit:*",
+  "change:record", "change:submit", "change:observe", "change:contracts", "change:*",
+  "deploy:request", "deploy:*",
+  "slo:report", "slo:*",
   "*",
 ]);
 

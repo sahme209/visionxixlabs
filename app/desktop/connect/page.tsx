@@ -8,7 +8,7 @@ import { readDesktopCommercialAccess } from "@/lib/desktop/desktopCommercialAcce
 
 export const dynamic = "force-dynamic";
 
-export default async function DesktopConnectPage({ searchParams }: { searchParams: Promise<{ challenge?: string; intent?: string }> }) {
+export default async function DesktopConnectPage({ searchParams }: { searchParams: Promise<{ challenge?: string; intent?: string; signin?: string }> }) {
   const params = await searchParams;
   const challenge = params.challenge ?? "";
   const intent = params.intent === "sign_up" ? "sign_up" : "sign_in";
@@ -25,9 +25,12 @@ export default async function DesktopConnectPage({ searchParams }: { searchParam
   const context = await currentContext();
   if (!context.isAuthenticated) {
     const callbackUrl = `/desktop/connect?challenge=${encodeURIComponent(challenge)}&intent=${intent}`;
+    // The company's IT policy on the desktop can ask for company sign-in (SSO) straight away.
     redirect(intent === "sign_up"
       ? `/auth/signup?redirect=${encodeURIComponent(callbackUrl)}`
-      : `/auth/signin?callbackUrl=${encodeURIComponent(callbackUrl)}`);
+      : params.signin === "company"
+        ? `/auth/sso?callbackUrl=${encodeURIComponent(callbackUrl)}`
+        : `/auth/signin?callbackUrl=${encodeURIComponent(callbackUrl)}`);
   }
   const access = await readDesktopCommercialAccess(context.organizationId!);
 

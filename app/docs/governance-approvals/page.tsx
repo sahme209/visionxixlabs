@@ -27,7 +27,7 @@ export default function GovernanceApprovalsDocsPage() {
   </DocSection>
   <DocSection id="scope" kicker="05" title="Workspace and platform approvals are different">
    <p>This inbox is for your workspace's Agent proposals. Release, ticket and connected-app reviews belong to their own exact workflows; a decision in one does not authorize an action in another.</p>
-   <p>A workspace owner or reviewer is not automatically an V19 platform administrator. V19's own deployment and issuer controls require separate platform authority. The prepared platform-control workflow remains local development work, not a control available from this inbox or proof of complete Governance enforcement.</p>
+   <p>A workspace owner or reviewer is not automatically a V19 platform administrator. V19's own deployment and issuer controls require separate platform authority. The prepared platform-control workflow remains local development work, not a control available from this inbox or proof of complete Governance enforcement.</p>
   </DocSection>
   <DocSection id="outcomes" kicker="06" title="Read the result before trying again">
    <p>Approval means a decision was recorded; it does not prove an action ran or succeeded. When execution is separate, the original requester must use the exact approved action and the service checks current permissions again.</p>
@@ -48,6 +48,6 @@ export default function GovernanceApprovalsDocsPage() {
    <p>Under <em>Promotion lifecycles</em>, Governance shows for each repository the order releases move through environments. The order comes from enabled branch policies that require promotion from an earlier environment; environments in the same box have no order between them.</p>
    <p>Warnings point out gaps: a production environment that can receive a release never deployed to an earlier environment, promotion from the same or a later stage, promotion from an environment that no longer exists, and environments that require promotion from each other. Deployment checks enforce the policies; this view does not change them.</p>
   </DocSection>
-  <DocFooterNav prev={{href:"/docs/members",label:"Members and roles"}} next={{href:"/docs/usage-billing",label:"Usage and billing"}} />
+  <DocFooterNav prev={{href:"/docs/sso-setup",label:"Set up company sign-in"}} next={{href:"/docs/usage-billing",label:"Usage and billing"}} />
  </>;
 }

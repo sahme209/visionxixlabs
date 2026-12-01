@@ -2,6 +2,7 @@ import { CloudOnboardingStatus } from "./CloudOnboardingStatus";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { desktopClient, type VerifiedDesktopIdentity } from "../lib/desktopClient";
 import { awsEnrollmentInputError, type AwsEnrollmentChallenge, type AwsEnrollmentInput, type DesktopAwsAccount, type DesktopAwsInventory } from "../lib/awsEnrollmentContract";
+import { plainError } from "../lib/errorMessages";
 
 const emptyInput: AwsEnrollmentInput = { expectedAccountId: "", roleArn: "", region: "us-east-1" };
 
@@ -62,7 +63,7 @@ function AwsEnrollmentWorkspace({ identity }: { identity: VerifiedDesktopIdentit
     if (!mounted.current || request !== accountRequest.current || desktopClient.config !== context) return;
     setRefreshing(false);
     if (result.ok) applyAccountList(result.data.accounts, pendingAtStart);
-    else setError(result.error);
+    else setError(plainError(result.error));
   }, [canRead, context, applyAccountList]);
 
   useEffect(() => {
@@ -77,7 +78,7 @@ function AwsEnrollmentWorkspace({ identity }: { identity: VerifiedDesktopIdentit
         if (!lifecycle.current || request !== activeAccountRequest.current || desktopClient.config !== context) return;
         setRefreshing(false);
         if (result.ok) applyAccountList(result.data.accounts, pendingAtStart);
-        else setError(result.error);
+        else setError(plainError(result.error));
       });
     }
     return () => { lifecycle.current = false; activeOperation.current++; activeAccountRequest.current++; };
@@ -105,7 +106,7 @@ function AwsEnrollmentWorkspace({ identity }: { identity: VerifiedDesktopIdentit
     const result = await desktopClient.startAwsReadOnlyEnrollment(submitted);
     if (!mounted.current || operation.current !== request || desktopClient.config !== context) return;
     setPhase("idle");
-    if (!result.ok) { setError(result.error); return; }
+    if (!result.ok) { setError(plainError(result.error)); return; }
     const value = result.data;
     if (value.expectedAccountId !== submitted.expectedAccountId || value.roleArn !== submitted.roleArn || value.region !== submitted.region || Date.parse(value.expiresAt) <= Date.now()) {
       setError("The enrollment challenge did not match this account and role, or has expired. Start again."); return;
@@ -122,7 +123,7 @@ function AwsEnrollmentWorkspace({ identity }: { identity: VerifiedDesktopIdentit
     const result = await desktopClient.completeAwsReadOnlyEnrollment(expected.attemptId, expected.externalId);
     if (!mounted.current || operation.current !== request || desktopClient.config !== context) return;
     setPhase("idle");
-    if (!result.ok) { setError(result.error); return; }
+    if (!result.ok) { setError(plainError(result.error)); return; }
     const account = result.data.account;
     if (!account.connected || account.status !== "connected" || account.accountId !== expected.expectedAccountId || !account.regions.includes(expected.region)) {
       setError("The service did not verify the expected AWS account and region. Existing connections are unchanged."); return;
@@ -293,7 +294,7 @@ function AwsDisconnectControls({ account, suspended, onStarted, onSettled, onDis
     onSettled();
     if (!mounted.current || generation !== request.current || desktopClient.config !== context) return;
     setBusy(false);
-    if (!result.ok) { setError(`${result.error} The outcome is unconfirmed; refresh account state before using this connection.`); return; }
+    if (!result.ok) { setError(`${plainError(result.error)} The outcome is unconfirmed; refresh account state before using this connection.`); return; }
     if (result.data.account.accountId !== account.accountId || result.data.account.connected || !result.data.account.revokedAt) {
       setError("The service did not confirm the intended account was disconnected. Refresh its state."); return;
     }

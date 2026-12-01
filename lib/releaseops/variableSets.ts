@@ -11,7 +11,7 @@
 import { parseSelector } from "./environmentTags";
 import { scopeKeyFor, WORKSPACE_SCOPE, type ResolvedVariable, type StoredVariable } from "./scopedVariables";
 
-export const MAX_VARIABLE_SETS = 50;
+export const MAX_VARIABLE_SETS = 500;
 export interface VariableSetDef { slug: string; name: string; selector: string }
 export interface SetConflict { key: string; sets: string[] }
 export type SetDefinitionError = "slug_invalid" | "name_invalid" | "selector_invalid";
@@ -39,9 +39,19 @@ export function selectorMatches(tags: readonly string[], selector: string): bool
   return parsed.terms.every((t) => tags.some((tag) => { const i = tag.indexOf(":"); return tag.slice(0, i) === t.key && (t.value === "*" || tag.slice(i + 1) === t.value); }));
 }
 
-/** Sets that apply to an environment with these tags, in slug order. */
+/**
+ * How specific a selector is: a tenant (tenant:acme) beats any other exact tag (ring:1), which beats a
+ * wildcard (tenant:*); more terms are more specific. As in Octopus, the most specific value wins.
+ */
+export function selectorSpecificity(selector: string): number {
+  const parsed = parseSelector(selector);
+  if (!parsed.ok) return 0;
+  return parsed.terms.reduce((n, t) => n + (t.value === "*" ? 1 : t.key === "tenant" ? 100 : 10), 0);
+}
+
+/** Sets that apply to an environment with these tags, least specific first (so the most specific wins), then by slug. */
 export function matchingSets(tags: readonly string[], sets: readonly VariableSetDef[]): VariableSetDef[] {
-  return sets.filter((s) => selectorMatches(tags, s.selector)).sort((a, b) => (a.slug < b.slug ? -1 : a.slug > b.slug ? 1 : 0));
+  return sets.filter((s) => selectorMatches(tags, s.selector)).sort((a, b) => selectorSpecificity(a.selector) - selectorSpecificity(b.selector) || (a.slug < b.slug ? -1 : a.slug > b.slug ? 1 : 0));
 }
 
 export function resolveWithSets(variables: readonly StoredVariable[], environment: { id: string; tags: readonly string[] }, sets: readonly VariableSetDef[]): { resolved: ResolvedVariable[]; conflicts: SetConflict[]; appliedSets: string[] } {

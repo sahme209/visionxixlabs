@@ -306,6 +306,11 @@ export const SCENARIO_DIAGRAMS: Record<DemoScenarioId, string> = {
    draft rule ──replay over 30 days──▶ newly blocked / auto-approved
    changed files ──classify──▶ areas · blast radius · rollback
   `.trimEnd(),
+
+  universal_change_safety: `
+   automation ──change──▶ V19 gates (window · ticket · risk · stage) ──allowed──▶ apply ──outcome──▶ halt?
+   CloudTrail / Azure / GCP / k8s audit ──records──▶ V19 ──unexplained──▶ change.bypass_detected
+  `.trimEnd(),
 };
 
 /**
@@ -358,5 +363,8 @@ export const SCENARIO_CLOSERS: Record<DemoScenarioId, string> = {
     "Axiom does not have to be the only agent. Any MCP agent can ask before it acts, and the decision is the same pure policy kernel, bound to an exact action digest and decided by someone other than the key's minter. Agents self-report, so this is a cooperative control point, not a sandbox.",
 
   trust_tools:
-    "Trust is shown, not claimed. A seal chain makes edits visible, a replay shows a rule's effect before it ships, and an impact preview names what a change touches. Each states its limits."
+    "Trust is shown, not claimed. A seal chain makes edits visible, a replay shows a rule's effect before it ships, and an impact preview names what a change touches. Each states its limits.",
+
+  universal_change_safety:
+    "Most large outages came from changes that never touched a code pipeline. V19 puts config, flag, policy, database, access and network changes through the same gates as deployments, computes risk from facts so it can't be talked down, forces a small first stage in production, and reads cloud audit logs to catch changes that went around it."
 };

@@ -109,6 +109,157 @@ public struct VisionXIXLabs {
         return try await post("/api/v1/environments/freeze", body: body)
     }
 
+    /// POST /api/v1/deployments — start a governed deployment from CI, acting as the key's owner. Every
+    /// deployment gate applies; reuse `idempotencyKey` to retry safely. Required scope: `deploy:request`.
+    public func createDeployment(repository: String, environment: String, idempotencyKey: String, ref: String? = nil, refKind: String? = nil, pullRequestNumber: Int? = nil, promotedFromExecutionId: String? = nil, changeTicket: String? = nil, stabilityReason: String? = nil) async throws -> CreateDeploymentResponse {
+        var body: [String: Any] = ["repository": repository, "environment": environment]
+        if let ref { body["ref"] = ref }
+        if let refKind { body["refKind"] = refKind }
+        if let pullRequestNumber { body["pullRequestNumber"] = pullRequestNumber }
+        if let promotedFromExecutionId { body["promotedFromExecutionId"] = promotedFromExecutionId }
+        if let changeTicket { body["changeTicket"] = changeTicket }
+        if let stabilityReason { body["stabilityReason"] = stabilityReason }
+        return try await post("/api/v1/deployments", body: body, extraHeaders: ["Idempotency-Key": idempotencyKey])
+    }
+
+    /// POST /api/v1/deployments/{id}/cancel — stop a running deployment. Scope: `deploy:request`.
+    public func cancelDeployment(id: String) async throws -> DeploymentControlResponse {
+        return try await post("/api/v1/deployments/\(id)/cancel", body: [:])
+    }
+
+    /// POST /api/v1/deployments/{id}/retry — re-run a failed deployment's failed jobs (same commit, within 24 hours).
+    public func retryDeployment(id: String) async throws -> DeploymentControlResponse {
+        return try await post("/api/v1/deployments/\(id)/retry", body: [:])
+    }
+
+    /// POST /api/v1/slo/samples — hourly request counts per service (up to 720). `hourStart` is ISO 8601 on the hour. Scope: `slo:report`.
+    public func reportSloSamples(environment: String, samples: [(service: String, hourStart: String, good: Int, total: Int)]) async throws -> SloReportResponse {
+        return try await post("/api/v1/slo/samples", body: ["environment": environment, "samples": samples.map { ["service": $0.service, "hourStart": $0.hourStart, "good": $0.good, "total": $0.total] }])
+    }
+
+    /// GET /api/v1/compliance/regulator-pack — evidence mapped to `dora`, `sox`, `soc2`, `pci` or `iso27001` controls. Dates are YYYY-MM-DD. Scope: `audit:read`.
+    public func getRegulatorPack(framework: String, from: String, to: String) async throws -> RegulatorPackResponse {
+        try await get("/api/v1/compliance/regulator-pack", query: ["framework": framework, "from": from, "to": to])
+    }
+
+    /// POST /api/v1/deploy-credentials/token — a 10-minute OIDC token to exchange for cloud credentials. Refused during a freeze, outside the change window, for an archived tenant or (production) a spent error budget. Scope: `deploy:request`.
+    public func getDeployCredentials(environment: String, audience: String? = nil, deploymentId: String? = nil, workflowRunId: String? = nil) async throws -> DeployCredentialsResponse {
+        var body: [String: Any] = ["environment": environment]
+        if let audience { body["audience"] = audience }
+        if let deploymentId { body["deploymentId"] = deploymentId }
+        if let workflowRunId { body["workflowRunId"] = workflowRunId }
+        return try await post("/api/v1/deploy-credentials/token", body: body)
+    }
+
+    /// GET /api/v1/insights/downtime-avoided — what the gates saved, valued with your cost of an hour of downtime. Recovery time and failure rate are measured unless supplied. Scope: `audit:read`.
+    public func getDowntimeAvoided(from: String, to: String, costPerHour: Double, outageHours: Double? = nil, changeFailureRate: Double? = nil) async throws -> DowntimeAvoidedResponse {
+        var query = ["from": from, "to": to, "costPerHour": String(costPerHour)]
+        if let outageHours { query["outageHours"] = String(outageHours) }
+        if let changeFailureRate { query["changeFailureRate"] = String(changeFailureRate) }
+        return try await get("/api/v1/insights/downtime-avoided", query: query)
+    }
+
+    /// GET /api/v1/environments/{slug}/slo — the error budget, and whether production deploys are blocked. Scope: `slo:report`.
+    public func getErrorBudget(environment: String) async throws -> ErrorBudgetResponse {
+        try await get("/api/v1/environments/\(environment.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? environment)/slo")
+    }
+
+    /// GET /api/v1/deployments/{id} — current status; terminal when `status` is "completed". Scope: `deploy:request`.
+    public func getDeployment(id: String) async throws -> DeploymentStatusResponse {
+        return try await get("/api/v1/deployments/\(id)")
+    }
+
+    /// POST /api/v1/changes — submit a non-code change (config, flag, policy, database, IAM, network,
+    /// infrastructure) for the same gates as a deployment. Required scope: `change:submit`.
+    /// Apply it only when `decision` is "allowed".
+    public func submitChange(environment: String, kind: String, target: String, summary: String, contentHash: String, blastRadiusPercent: Int, destructive: Bool? = nil, rollbackPlan: String? = nil, executorIdentity: String? = nil, changeTicket: String? = nil, declaredRisk: String? = nil, agentId: String? = nil, emergency: Bool? = nil, emergencyReason: String? = nil, content: String? = nil) async throws -> SubmitChangeResponse {
+        var body: [String: Any] = ["environment": environment, "kind": kind, "target": target, "summary": summary, "contentHash": contentHash, "blastRadiusPercent": blastRadiusPercent]
+        if let destructive { body["destructive"] = destructive }
+        if let rollbackPlan { body["rollbackPlan"] = rollbackPlan }
+        if let executorIdentity { body["executorIdentity"] = executorIdentity }
+        if let changeTicket { body["changeTicket"] = changeTicket }
+        if let declaredRisk { body["declaredRisk"] = declaredRisk }
+        if let agentId { body["agentId"] = agentId }
+        if let emergency { body["emergency"] = emergency }
+        if let emergencyReason { body["emergencyReason"] = emergencyReason }
+        if let content { body["content"] = content }
+        return try await post("/api/v1/changes", body: body)
+    }
+
+    /// GET /api/v1/config-contracts — what each change target's content must look like. Scope: `change:submit`.
+    public func listConfigContracts() async throws -> ConfigContractsResponse {
+        try await get("/api/v1/config-contracts")
+    }
+
+    /// PUT /api/v1/config-contracts — create or replace a target's contract (exact, or `prefix/*`); `format` is json, lines or text. Scope: `change:contracts` (owner or admin key). Audited.
+    public func setConfigContract(target: String, format: String, maxBytes: Int? = nil, maxEntries: Int? = nil, fieldCount: Int? = nil, fieldDelimiter: String? = nil, requiredKeys: [String]? = nil, maxGrowthPercent: Int? = nil) async throws -> ConfigContractResponse {
+        var body: [String: Any] = ["target": target, "format": format]
+        if let maxBytes { body["maxBytes"] = maxBytes }
+        if let maxEntries { body["maxEntries"] = maxEntries }
+        if let fieldCount { body["fieldCount"] = fieldCount }
+        if let fieldDelimiter { body["fieldDelimiter"] = fieldDelimiter }
+        if let requiredKeys { body["requiredKeys"] = requiredKeys }
+        if let maxGrowthPercent { body["maxGrowthPercent"] = maxGrowthPercent }
+        return try await post("/api/v1/config-contracts", body: body, method: "PUT")
+    }
+
+    /// DELETE /api/v1/config-contracts?target= — remove a contract. Scope: `change:contracts`. Audited.
+    public func removeConfigContract(target: String) async throws -> ConfigContractRemovedResponse {
+        var components = URLComponents(url: baseUrl.appendingPathComponent("/api/v1/config-contracts"), resolvingAgainstBaseURL: false)
+        components?.queryItems = [URLQueryItem(name: "target", value: target)]
+        guard let url = components?.url else { throw URLError(.badURL) }
+        var req = URLRequest(url: url)
+        req.httpMethod = "DELETE"
+        req.setValue("Bearer \(apiKey)", forHTTPHeaderField: "Authorization")
+        req.setValue("VisionXIXLabs-Swift/1.0", forHTTPHeaderField: "User-Agent")
+        return try await execute(req)
+    }
+
+    /// GET /api/v1/audit/streams — audit log streams and how far each has delivered. Scope: `audit:read`.
+    public func listAuditStreams() async throws -> AuditStreamsResponse {
+        try await get("/api/v1/audit/streams")
+    }
+
+    /// PUT /api/v1/audit/streams — create or update a stream: `kind` splunk_hec (url, token), datadog (site, token) or http (url, optional bearer token). Scope: `audit:streams` (owner or admin key). Audited.
+    public func setAuditStream(name: String, kind: String, url: String? = nil, site: String? = nil, token: String? = nil, enabled: Bool? = nil, backfillDays: Int? = nil) async throws -> AuditStreamResponse {
+        var body: [String: Any] = ["name": name, "kind": kind]
+        if let url { body["url"] = url }
+        if let site { body["site"] = site }
+        if let token { body["token"] = token }
+        if let enabled { body["enabled"] = enabled }
+        if let backfillDays { body["backfillDays"] = backfillDays }
+        return try await post("/api/v1/audit/streams", body: body, method: "PUT")
+    }
+
+    /// DELETE /api/v1/audit/streams?name= — remove a stream. Scope: `audit:streams`. Audited.
+    public func removeAuditStream(name: String) async throws -> AuditStreamRemovedResponse {
+        var components = URLComponents(url: baseUrl.appendingPathComponent("/api/v1/audit/streams"), resolvingAgainstBaseURL: false)
+        components?.queryItems = [URLQueryItem(name: "name", value: name)]
+        guard let url = components?.url else { throw URLError(.badURL) }
+        var req = URLRequest(url: url)
+        req.httpMethod = "DELETE"
+        req.setValue("Bearer \(apiKey)", forHTTPHeaderField: "Authorization")
+        req.setValue("VisionXIXLabs-Swift/1.0", forHTTPHeaderField: "User-Agent")
+        return try await execute(req)
+    }
+
+    /// POST /api/v1/changes/{id}/outcome — "applied", "failed" or "rolled_back". Required scope: `change:submit`.
+    /// `signals` keys: p95LatencyNowMs, p95LatencyBeforeMs, errorRateNow, errorRateBefore, saturationNow,
+    /// saturationBefore, minutesSinceDeploy, anomalyDetected. A regression halts the change.
+    public func recordChangeOutcome(id: String, outcome: String, signals: [String: Any]? = nil) async throws -> ChangeOutcomeResponse {
+        var body: [String: Any] = ["outcome": outcome]
+        if let signals { body["signals"] = signals }
+        let escaped = id.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? id
+        return try await post("/api/v1/changes/\(escaped)/outcome", body: body)
+    }
+
+    /// POST /api/v1/changes/observed — deliver audit-log records for bypass detection. Required scope: `change:observe`.
+    public func reportObservedChanges(provider: String, records: [[String: Any]], cluster: String? = nil) async throws -> ObservedChangesResponse {
+        var body: [String: Any] = ["provider": provider, "records": records]
+        if let cluster { body["cluster"] = cluster }
+        return try await post("/api/v1/changes/observed", body: body)
+    }
+
     /// POST /api/v1/change-tickets — record a Jira or ServiceNow change ticket's state.
     /// Required scope: `change:record`. Environments that require a change ticket deploy only under an approved one.
     public func recordChangeTicket(provider: String, ticketKey: String, state: String, environment: String? = nil, commit: String? = nil, windowStart: String? = nil, windowEnd: String? = nil, approvedBy: String? = nil, url: String? = nil, updatedAt: String? = nil) async throws -> ChangeTicketResponse {
@@ -257,13 +408,25 @@ public struct VisionXIXLabs {
         return try await execute(req)
     }
 
+    private func get<T: Decodable>(_ path: String, query: [String: String]) async throws -> T {
+        var components = URLComponents(url: baseUrl.appendingPathComponent(path), resolvingAgainstBaseURL: false)
+        components?.queryItems = query.sorted { $0.key < $1.key }.map { URLQueryItem(name: $0.key, value: $0.value) }
+        guard let url = components?.url else { throw URLError(.badURL) }
+        var req = URLRequest(url: url)
+        req.httpMethod = "GET"
+        req.setValue("Bearer \(apiKey)", forHTTPHeaderField: "Authorization")
+        req.setValue("VisionXIXLabs-Swift/1.0", forHTTPHeaderField: "User-Agent")
+        return try await execute(req)
+    }
+
     private func post<T: Decodable>(
         _ path: String,
         body: [String: Any],
-        extraHeaders: [String: String] = [:]
+        extraHeaders: [String: String] = [:],
+        method: String = "POST"
     ) async throws -> T {
         var req = URLRequest(url: baseUrl.appendingPathComponent(path))
-        req.httpMethod = "POST"
+        req.httpMethod = method
         req.setValue("Bearer \(apiKey)", forHTTPHeaderField: "Authorization")
         req.setValue("application/json", forHTTPHeaderField: "Content-Type")
         req.setValue("VisionXIXLabs-Swift/1.0", forHTTPHeaderField: "User-Agent")
@@ -391,6 +554,156 @@ public struct FreezeDeploymentsResponse: Decodable {
     public let skipped: [String]?
     public let endsAt: String?
     public let duplicate: Bool?
+}
+
+public struct DeploymentStatus: Decodable {
+    public let id: String
+    public let environmentId: String
+    public let repositoryFullName: String
+    public let sourceRef: String
+    public let sourceCommitSha: String
+    public let workflowUrl: String?
+    public let source: String
+    public let status: String
+    public let conclusion: String?
+    public let rollbackStatus: String?
+    public let completedAt: String?
+    public let createdAt: String
+}
+
+public struct DeploymentControlResponse: Decodable {
+    public struct Data: Decodable {
+        public let id: String
+        public let action: String
+        public let status: String
+    }
+    public let ok: Bool
+    public let data: Data
+}
+
+public struct ConfigContractsResponse: Decodable {
+    public struct Contract: Decodable { public let target: String; public let format: String; public let maxBytes: Int?; public let maxEntries: Int?; public let fieldCount: Int?; public let fieldDelimiter: String; public let requiredKeys: [String]; public let maxGrowthPercent: Int?; public let updatedAt: String }
+    public let ok: Bool
+    public let data: [Contract]
+}
+
+public struct ConfigContractResponse: Decodable {
+    public struct Data: Decodable { public let target: String; public let format: String }
+    public let ok: Bool
+    public let data: Data
+}
+
+public struct ConfigContractRemovedResponse: Decodable {
+    public struct Data: Decodable { public let removed: String }
+    public let ok: Bool
+    public let data: Data
+}
+
+public struct AuditStreamsResponse: Decodable {
+    public struct Stream: Decodable { public let name: String; public let kind: String; public let url: String; public let site: String?; public let enabled: Bool; public let hasToken: Bool; public let deliveredThrough: String; public let deliveredCount: Int; public let consecutiveFailures: Int; public let lastDeliveredAt: String?; public let lastError: String? }
+    public let ok: Bool
+    public let data: [Stream]
+}
+
+public struct AuditStreamResponse: Decodable {
+    public struct Data: Decodable { public let name: String; public let kind: String; public let enabled: Bool; public let hasToken: Bool }
+    public let ok: Bool
+    public let data: Data
+}
+
+public struct AuditStreamRemovedResponse: Decodable {
+    public struct Data: Decodable { public let removed: String }
+    public let ok: Bool
+    public let data: Data
+}
+
+public struct DowntimeAvoidedResponse: Decodable {
+    public struct Part: Decodable { public let count: Int; public let value: Double; public let formula: String }
+    public struct Data: Decodable { public let costPerHour: Double; public let outageHours: Double; public let changeFailureRate: Double; public let stopped: Part; public let contained: Part; public let total: Double; public let disclaimer: String }
+    public let ok: Bool
+    public let data: Data
+}
+
+public struct DeployCredentialsResponse: Decodable {
+    public struct Data: Decodable { public let token: String; public let expiresAt: String; public let subject: String; public let audience: String; public let issuer: String; public let deploymentId: String? }
+    public let ok: Bool
+    public let data: Data
+}
+
+public struct RegulatorPackResponse: Decodable {
+    public struct Control: Decodable { public let key: String; public let reference: String; public let requirement: String; public let covered: Int; public let population: Int; public let percent: Double?; public let exceptions: [String] }
+    public struct Data: Decodable { public let framework: String; public let frameworkName: String; public let from: String; public let to: String; public let controls: [Control]; public let digest: String; public let truncated: Bool; public let disclaimer: String }
+    public let ok: Bool
+    public let data: Data
+}
+
+public struct SloReportResponse: Decodable {
+    public struct Rollback: Decodable { public let deploymentExecutionId: String; public let services: [String] }
+    public struct Data: Decodable { public let recorded: Int; public let rollbackRecommended: Rollback? }
+    public let ok: Bool
+    public let data: Data
+}
+
+public struct ErrorBudgetResponse: Decodable {
+    public struct Service: Decodable { public let service: String; public let availability: Double; public let remainingBudget: Double; public let lastHourBurnRate: Double?; public let verdict: String }
+    public struct Data: Decodable { public let environment: String; public let target: Double; public let windowDays: Int; public let gate: Bool; public let verdict: String; public let deploysBlocked: Bool; public let exhausted: [String]; public let fastBurning: [String]; public let services: [Service] }
+    public let ok: Bool
+    public let data: Data
+}
+
+public struct DeploymentStatusResponse: Decodable {
+    public let ok: Bool
+    public let data: DeploymentStatus
+}
+
+public struct CreateDeploymentResponse: Decodable {
+    public struct Data: Decodable {
+        public let dispatched: Bool
+        public let execution: DeploymentStatus?
+        public let trackingAvailable: Bool
+        public let governanceMode: String
+        public let replayed: Bool?
+    }
+    public let ok: Bool
+    public let data: Data
+}
+
+public struct SubmitChangeResponse: Decodable {
+    public struct Decision: Decodable {
+        public let id: String
+        public let decision: String
+        public let risk: String
+        public let riskReasons: [String]
+        public let requiredApprovals: Int
+        public let stage: String
+        public let reason: String?
+        public let detail: String?
+        public let approvalRequestId: String?
+    }
+    public let ok: Bool
+    public let data: Decision?
+}
+
+public struct ChangeOutcomeResponse: Decodable {
+    public struct Verification: Decodable { public let verdict: String; public let reasons: [String] }
+    public struct Outcome: Decodable { public let id: String; public let status: String; public let verification: Verification? }
+    public let ok: Bool
+    public let data: Outcome?
+}
+
+public struct ObservedChangesResponse: Decodable {
+    public struct Summary: Decodable {
+        public let received: Int
+        public let changes: Int
+        public let ignored: Int
+        public let unwatched: Int
+        public let duplicates: Int
+        public let explained: Int
+        public let unexplained: Int
+        public let unexplainedIds: [String]
+    }
+    public let ok: Bool
+    public let data: Summary?
 }
 
 public struct ChangeTicketResponse: Decodable {

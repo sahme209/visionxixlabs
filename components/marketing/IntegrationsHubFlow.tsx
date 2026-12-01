@@ -52,7 +52,7 @@ export function IntegrationsHubFlow() {
           {OUTCOMES.map((o) => <li key={o} className="rounded-lg border border-emerald-300/15 bg-emerald-300/3 px-3 py-2.5 text-sm text-zinc-200">{o}</li>)}
         </ol>
       </div>
-      <p className="mt-5 text-[11px] text-zinc-600">Logos are trademarks of their owners and do not imply endorsement. &ldquo;Available&rdquo; means a released path exists; preview, review and planned items are not release-verified.</p>
+      <p className="mt-5 text-[11px] text-zinc-600">Logos are trademarks of their owners and do not imply endorsement. &ldquo;Available&rdquo; means you can set it up today. Preview items work but haven&rsquo;t been tested with customer accounts yet; planned items aren&rsquo;t available.</p>
     </section>
   );
 }

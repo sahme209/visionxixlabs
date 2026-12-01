@@ -95,7 +95,7 @@ describe("/api/control/variables", () => {
     m.setFindMany.mockResolvedValue([{ slug: "eu", name: "EU", selector: "region:eu", description: null, version: 1 }, { slug: "acme", name: "Acme", selector: "tenant:acme", description: null, version: 1 }]);
     const body = await (await GET()).json();
     expect(body.data.sets).toHaveLength(2);
-    expect(body.data.resolved[0]).toMatchObject({ appliedSets: ["acme", "eu"], conflicts: [{ key: "CDN", sets: ["acme", "eu"] }], variables: [{ key: "CDN", value: "eu.cdn", source: "set", set: "eu" }] });
+    expect(body.data.resolved[0]).toMatchObject({ appliedSets: ["eu", "acme"], conflicts: [{ key: "CDN", sets: ["eu", "acme"] }], variables: [{ key: "CDN", value: "acme.cdn", source: "set", set: "acme" }] });
     expect(body.data.resolved[1]).toMatchObject({ appliedSets: [], variables: [] });
     expect(body.data.gaps).toEqual([{ key: "CDN", missingIn: ["us1"] }]);
   });

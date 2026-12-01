@@ -6,7 +6,8 @@ import { NextResponse, type NextRequest } from "next/server";
 import { resolveRequestDesktopSession } from "@/lib/desktop/resolveRequestDesktopSession";
 import { prisma } from "@/lib/db";
 import { appendAuditEvent, type AuditEventRepo } from "@/lib/releaseops/auditEventResponder";
-import { APPROVAL_VALID_HOURS, BYPASS_VALID_MINUTES, COMMIT_SHA, approverGroupFor, findUsableApproval, requiredApprovalsFor } from "@/lib/releaseops/deployApprovals";
+import { APPROVAL_VALID_HOURS, BYPASS_VALID_MINUTES, COMMIT_SHA, approverGroupFor, findUsableApproval } from "@/lib/releaseops/deployApprovals";
+import { deployApprovalsRequired } from "@/lib/releaseops/deployRisk";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -51,7 +52,7 @@ export async function POST(request: NextRequest): Promise<Response> {
   const repositoryFullName = typeof body?.repositoryFullName === "string" ? body.repositoryFullName.trim() : "";
   const commitSha = typeof body?.commitSha === "string" ? body.commitSha.trim().toLowerCase() : "";
   const reason = typeof body?.reason === "string" ? body.reason.trim() : "";
-  if (!/^[A-Za-z0-9_-]{1,64}$/.test(environmentId) || !/^[\w.-]+\/[\w.-]+$/.test(repositoryFullName) || !COMMIT_SHA.test(commitSha)) return NextResponse.json({ ok: false, error: "invalid_payload" }, { status: 400 });
+  if (!/^[A-Za-z0-9_-]{1,64}$/.test(environmentId) || !(/^[\w.-]+\/[\w.-]+$/.test(repositoryFullName) || /^change:[a-z_]{2,20}:[0-9a-f]{16}$/.test(repositoryFullName)) || !COMMIT_SHA.test(commitSha)) return NextResponse.json({ ok: false, error: "invalid_payload" }, { status: 400 });
   if (reason.length < 10 || reason.length > 2000) return NextResponse.json({ ok: false, error: "reason_required" }, { status: 400 });
   if (kind === "bypass") {
     // Two-person emergency bypass: ask a second owner or admin to agree, for one hour.
@@ -71,7 +72,11 @@ export async function POST(request: NextRequest): Promise<Response> {
     }
   }
   try {
-    const required = await requiredApprovalsFor(organizationId, environmentId);
+    const environment = await prisma.environment.findFirst({ where: { id: environmentId, organizationId }, select: { id: true, tier: true, tags: true, changeWindowRuleJson: true } });
+    if (!environment) return NextResponse.json({ ok: false, error: "environment_not_found" }, { status: 404 });
+    // The environment's rule, raised by deploy risk when it enforces risk (risk-gate:on).
+    const { required } = await deployApprovalsRequired(organizationId, environment, new Date());
+    if (required < 0) return NextResponse.json({ ok: false, error: "deploy_approvals_unavailable" }, { status: 503 });
     if (required === 0) return NextResponse.json({ ok: false, error: "approval_not_required" }, { status: 409 });
     const approverGroupId = await approverGroupFor(organizationId, environmentId);
     const existing = await prisma.deployApprovalRequest.findFirst({ where: { organizationId, environmentId, repositoryFullName, commitSha, requestedBy: userId, kind: "deploy", status: { in: ["pending", "approved"] }, expiresAt: { gt: new Date() } } });

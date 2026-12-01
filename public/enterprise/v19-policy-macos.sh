@@ -4,9 +4,11 @@
 #                  $5 = allowed workspace IDs, comma-separated (optional)
 #                  $6 = update notices: "true" or "false" (optional, default true)
 #                  $7 = your own V19 server, https://host[:port] (optional; self-hosted or air-gapped)
-# Outside Jamf, pass the same four values as $1..$4. V19_POLICY_FILE overrides the target path (testing only).
+#                  $8 = company sign-in: "true" opens your SSO sign-in page when people sign in (optional)
+# Outside Jamf, pass the same five values as $1..$5. V19_POLICY_FILE overrides the target path (testing only).
 set -euo pipefail
-if [ -n "${4-}${5-}${6-}${7-}" ] && [ "$#" -ge 5 ]; then MANAGED_BY="${4-}"; WORKSPACES="${5-}"; NOTICES="${6-}"; SERVER="${7-}"; else MANAGED_BY="${1-}"; WORKSPACES="${2-}"; NOTICES="${3-}"; SERVER="${4-}"; fi
+# Jamf always passes the target volume "/" as $1, followed by the computer and user names.
+if [ "${1-}" = "/" ] && [ "$#" -ge 4 ]; then MANAGED_BY="${4-}"; WORKSPACES="${5-}"; NOTICES="${6-}"; SERVER="${7-}"; COMPANY="${8-}"; else MANAGED_BY="${1-}"; WORKSPACES="${2-}"; NOTICES="${3-}"; SERVER="${4-}"; COMPANY="${5-}"; fi
 TARGET="${V19_POLICY_FILE:-/Library/Application Support/VisionXIXLabs/V19/policy.json}"
 fail() { echo "V19 policy: $1" >&2; exit 1; }
 fields=()
@@ -29,6 +31,7 @@ if [ -n "$WORKSPACES" ]; then
   fields+=("\"allowedWorkspaceIds\": [$ids]")
 fi
 case "$NOTICES" in "") ;; true|false) fields+=("\"updateNotices\": $NOTICES");; *) fail "update notices must be true or false";; esac
+case "$COMPANY" in "") ;; true|false) fields+=("\"companySignIn\": $COMPANY");; *) fail "company sign-in must be true or false";; esac
 if [ -n "$SERVER" ]; then
   [[ "$SERVER" =~ ^https://[A-Za-z0-9.-]+(:[0-9]{1,5})?/?$ ]] || fail "server URL must be https://host or https://host:port"
   fields+=("\"serverUrl\": \"${SERVER%/}\"")

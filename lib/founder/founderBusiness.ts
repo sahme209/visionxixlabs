@@ -138,7 +138,7 @@ export async function readBusinessOverview(now = new Date()): Promise<BusinessOv
       const count = <K extends string>(vals: K[]) => { const m = new Map<K, number>(); for (const v of vals) m.set(v, (m.get(v) ?? 0) + 1); return [...m.entries()].sort((a, b) => b[1] - a[1]); };
       return {
         feedback30: rows.length,
-        negativeByPage: count(rows.filter((r) => r.sentiment === "negative").map((r) => r.pagePath ?? "(no page)")).slice(0, 6).map(([page, n]) => ({ page, count: n })),
+        negativeByPage: count(rows.filter((r) => r.sentiment === "frustrated" || r.sentiment === "negative").map((r) => r.pagePath ?? "(no page)")).slice(0, 6).map(([page, n]) => ({ page, count: n })),
         bySentiment: count(rows.map((r) => r.sentiment)).map(([sentiment, n]) => ({ sentiment, count: n })),
         topPages: count(rows.map((r) => r.pagePath ?? "(no page)")).slice(0, 6).map(([page, n]) => ({ page, count: n })),
         latest: rows.slice(0, 8).map((r) => ({ at: r.createdAt.toISOString(), sentiment: r.sentiment, page: r.pagePath, excerpt: r.message.replace(/\s+/g, " ").slice(0, 200) })),

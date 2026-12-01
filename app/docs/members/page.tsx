@@ -1,3 +1,4 @@
+import Link from "next/link";
 import type { Metadata } from "next";
 import { Callout, DocFooterNav, DocHeader, DocSection, DocFigure } from "@/components/docs/DocPrimitives";
 export const metadata: Metadata = {
@@ -30,13 +31,13 @@ export default function MembersDocsPage() {
    <ul className="list-disc space-y-1 pl-5 text-zinc-400">
     <li>Tenant or base URL: <code>https://visionxixlabs.com/api/scim/v2</code></li>
     <li>Secret token: the API key (sent as a bearer token)</li>
-    <li>Matching attribute: <code>userName</code> (the person&apos;s email). Users only; group provisioning is not used.</li>
+    <li>Matching attribute: <code>userName</code> (the person&apos;s email). Groups are optional; see below.</li>
    </ul>
    <p>When the directory adds someone, V19 records them as provisioned but grants nothing: they still join through an invite, and their role comes from the workspace. When the directory deactivates or removes someone, V19 signs them out of every desktop session in this workspace straight away and suspends their membership. The record and the audit trail are kept. The workspace owner is never suspended by SCIM, so a directory mistake cannot lock you out. Reactivating someone in the directory does not restore access by itself: an admin re-admits them. Every change appears in the audit log with the API key that made it. API keys expire after at most 90 days, so put a reminder in your directory to replace the token.</p>
    <p>Groups work too. Turn on group provisioning in your identity provider and V19 receives each group and its members. A group grants nothing until the workspace owner maps it to a role under Settings, Security, <em>Roles from your identity provider</em>. Then members of that group who already belong to the workspace get that role, and changes in the directory follow automatically. Someone in several mapped groups gets the highest of their roles. Mapping never adds anyone, never changes the owner, and while Governance enrollment is active it can lower roles but not raise them. When the directory removes someone, the API keys they made stop working too.</p>
   </DocSection>
   <DocSection id="sso" kicker="06" title="Company sign-in (single sign-on with OIDC or SAML)">
-   <p>People at your company can sign in to V19 through your own identity provider, such as Microsoft Entra ID, Okta or Google Workspace, using OpenID Connect. Set it up in four steps; until all four pass, nobody can sign in this way.</p>
+   <p>People at your company can sign in to V19 through your own identity provider, such as Microsoft Entra ID, Okta or Google Workspace, using OpenID Connect or SAML. For provider-by-provider steps, see <Link href="/docs/sso-setup" className="underline underline-offset-2">Set up company sign-in</Link>. Set it up in four steps; until all four pass, nobody can sign in this way.</p>
    <ol className="list-decimal space-y-1 pl-5 text-zinc-400">
     <li>In your identity provider, register a web application with the redirect URI <code>https://visionxixlabs.com/api/sso/oidc/callback</code>. Add the connection in V19 with your issuer URL, your email domains and a role rule for each group (no default role is ever given). Then enter the client ID and client secret. The secret is stored encrypted and never shown again.</li>
     <li>Prove you own each email domain: publish the TXT record V19 shows (at <code>_v19-verification.yourdomain.com</code>) and choose Verify domains. Public mail domains such as gmail.com can never be used.</li>
@@ -54,6 +55,6 @@ export default function MembersDocsPage() {
    <p>Enterprise admins see a read-only summary of every linked workspace: its owner, how many members it has, whether company sign-in is set up, SCIM-provisioned and removed people, and deployments and failures in the last 30 days. They get no access to a workspace&apos;s records, credentials or actions. The enterprise owner can make other members of linked workspaces enterprise admins. A workspace&apos;s owner can leave at any time, and an enterprise admin can remove a workspace. Every change is recorded in the audit log.</p>
    <p>Enterprise admins also see each workspace&apos;s AI spend for the month against its budget, and can set or remove that workspace&apos;s monthly AI budget from the same screen. AI work in a workspace stops when it reaches its budget, and a warning shows at 80%. The change is the same budget a workspace owner can set in Usage &amp; billing and is recorded in that workspace&apos;s audit log. <strong>Copy chargeback CSV</strong> gives spend by workspace and by person (scheduled and automated runs show as Automated) for finance to bill each team. AI credits are prepaid and never expire.</p>
   </DocSection>
-  <DocFooterNav prev={{href:"/docs/workspaces",label:"Workspaces"}} next={{href:"/docs/governance-approvals",label:"Governance approvals"}} />
+  <DocFooterNav prev={{href:"/docs/workspaces",label:"Workspaces"}} next={{href:"/docs/sso-setup",label:"Set up company sign-in"}} />
  </>;
 }

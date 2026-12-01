@@ -52,7 +52,7 @@ export default function GettingStartedPage() {
                 </Step>
                 <Step number={3} title="Install and launch">
                     <p>
-                        Follow the <Link href="/docs/desktop-install">desktop installation guide</Link> for macOS, Windows, or Linux. If the release is marked unsigned, expect the operating system to warn you; do not bypass that warning where policy forbids unsigned software.
+                        Follow the <Link href="/docs/desktop-install">desktop installation guide</Link> for macOS, Windows, or Linux. On Windows, the simplest route is <a href="https://apps.microsoft.com/detail/9NT5CQGD24GL" className="underline underline-offset-2">V19 Studio in the Microsoft Store</a>, which Microsoft signs and updates. The macOS builds are signed and notarized by Apple. If your operating system still warns you, follow your organization&apos;s policy before going further.
                     </p>
                 </Step>
             </DocSection>

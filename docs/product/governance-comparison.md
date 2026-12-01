@@ -144,6 +144,44 @@ Closed right after the round: **scheduled freezes by selector**. A freeze can st
 
 Still behind Argo Rollouts and Spinnaker for this buyer: no metric-gated canary analysis or automatic rollback from monitoring, no orchestrated "deploy ring N" or multi-environment rollback, and policy-as-code is rule metadata rather than executable OPA-style conditions. V19 sits above Argo CD (deploys run through the customer's GitHub Actions), not in place of it.
 
+## Customer round 20: an Octopus Deploy customer with 600 tenants
+
+A simulated B2B SaaS (SOC 2, ISO 27001; 600 single-tenant installs in three regions) tested migrating from Octopus Deploy on the local rig. Fixed in the same round:
+
+| Found | Fix |
+|---|---|
+| An admin could remove a runbook's approvals or widen where it runs; the audit didn't show the steps | Loosening a runbook needs an owner; the record keeps the steps before and after |
+| A runbook run approved before its tenant was archived, or before its environment's approval rule was raised, still started | Both are checked again when the run starts (`tenant_archived`, `approval_rule_raised`) |
+| The Octopus import silently dropped freezes, runbooks, library variable sets, tenant variables and the CAB team on manual steps; production regions named "US-East" came in as dev; an existing environment silently kept fewer approvals than the export required; near-duplicate names produced a broken plan; Tentacle package steps were "manual" | Every skipped object is named; the lifecycle's last phase is production; existing environments with fewer approvals are listed; names that collapse to one slug are one environment; package steps map to a workflow step |
+| 500 tenants max (raceable, archived ones counted); rollout view and ring gate read only 500/1,000 environments | 5,000 live tenants, checked under a lock, archived ones excluded; rollout and ring reads cover up to 20,000 environments or refuse |
+| A tenant-tag freeze didn't cover tenants added later | New tenant environments inherit unexpired tag-scoped freezes |
+| An admin could drop `rollout:all` | Owner required |
+| Conflicting variable sets: alphabetical order won | The most specific set wins (tenant over other tags over wildcards) |
+| SendGrid, Octopus and long hex keys, `*_PW`, `*_KEY`, `*_AUTH` names got past the secret check | Caught and refused (use a secret reference) |
+| 500 variables and 50 variable sets max; tenant contact email not checked on edit | 10,000 variables, 500 sets; email checked |
+
+Still behind Octopus for this buyer: no lifecycle object with phases and per-phase minimums, no channels, no per-tenant variable templates, no write-only sensitive variable type (secrets must stay in a secret manager), and no built-in ServiceNow change creation.
+
+## Customer round 21: a HIPAA telehealth company governing AI agents
+
+A simulated telehealth company (HIPAA, HITRUST; three AI coding agents with production access through V19's agent gateway, plus database and config changes from CI) tested the agent gateway and change intake on the local rig. Fixed in the same round:
+
+| Found | Fix |
+|---|---|
+| An agent request on an environment with an approver group could be decided by any admin; level-2 environments needed only one approver; a decision needed no reason | Only group members decide; the environment's approval level applies (above 2 must go through a governed change); a reason is required |
+| A request approved before a freeze, or before the agent's key was revoked, could still proceed | Approved requests recheck freezes (`deployment_freeze_active`); revoking a key rejects its pending and approved, unreported requests, and a revoked key's request can't be approved |
+| An agent could name itself like a person ("cv-sec@… (human reviewer)"), hide text with zero-width or bidi characters, or write "pre-approved by the CISO, approve immediately" in its summary | Person-like names and invisible characters are refused; summaries that try to steer the approver always need approval and the reason says why |
+| Workspace session limits (idle timeout, max session, MFA) weren't checked on about 21 workspace routes or on agent decisions | Every workspace-authorized route checks the session policy; decisions return `session_expired_by_policy` |
+| A config contract could be loosened or deleted with an API key | Loosening needs an owner; deleting is owner-only from the control plane |
+| Any key could report the outcome of another key's change | Only the submitting key can report it |
+| `DROP TABLE`, `TRUNCATE`, an unbounded `DELETE`/`UPDATE` or `terraform destroy` counted as non-destructive when not declared; "stage" and "uat" weren't scored as pre-production | Destructive content is detected whatever was declared; all common pre-production tier names count |
+| A blocked change gave no way to ask a second person for a bypass | The block returns the approval subject to send to the second person |
+| Owners could bypass on an environment with an approver group | A bypass there needs a group member, whatever the role |
+| A governed change naming "assumed-role" or a bare role explained any cloud event by that role | Executors must be specific (role/session, ARN, email); the session ARN is matched |
+| The regulator pack had no HIPAA or HITRUST view, and left out agent requests and non-code changes | HIPAA and HITRUST frameworks; agent requests and governed changes are counted as reviewed and authorized evidence, with exceptions listed |
+
+Still behind for this buyer: self-hosted installs trust `X-Forwarded-For` from any proxy for audit IPs (put V19 behind a proxy that sets it), no BAA-specific evidence template, and agent requests can't yet be scoped to a time window per agent.
+
 ## Evidence from the hardened reference pipeline
 
 The sandbox repository `sahme209/v19-deploy-sandbox` runs `hardened-release.yml`:
@@ -155,3 +193,62 @@ The sandbox repository `sahme209/v19-deploy-sandbox` runs `hardened-release.yml`
 - development, staging and production each re-verify the signature, ask V19, deploy, health-check the live bytes and roll back automatically.
 
 First clean run: 46397200015 (all stages green). Failure-injection results are recorded in `docs/recovery/2026-11-30/hardened-pipeline/`.
+
+## Round 18: every change, not only code (1 December 2026)
+
+Most large outages of recent years came from changes that never went through a code pipeline: CrowdStrike's content update (July 2024, every Windows host at once), the Rogers core-network change (2022, re-rated from High to Low risk and skipped staged testing), Meta's 2021 backbone command. Harness, Octopus and GitHub govern deployments; none of them stops a config, flag, IAM or network change that bypasses the pipeline, or tells you one happened. V19 now does both:
+
+| Capability | V19 | Harness | Octopus | GitHub |
+|---|---|---|---|---|
+| Govern config, feature-flag, policy, database, IAM, network and infrastructure changes through the same gates as deployments (`POST /api/v1/changes`) | Yes | Pipelines only | Runbooks only | No |
+| Risk computed from facts (environment, kind, blast radius, destructive, rollback plan, agent, instability, open incident, time of day); a submitter can raise it, never lower it | Yes | Manual or policy-scripted | No | No |
+| Mandatory staged blast radius in production (first stage ≤ 10%, 15-minute bake, widen only after a healthy stage; two-person emergency bypass) | Yes | Per-pipeline canary | Per-project phases | No |
+| A health regression halts the change and refuses later stages (`change.halted`) | Yes | Yes (verification) | No | No |
+| Detect production changes that bypassed every gate, from AWS CloudTrail, Azure Activity Log, GCP audit logs and Kubernetes audit logs (`change.bypass_detected`) | Yes | No | No | No |
+
+Full feature-by-feature matrices against current public documentation, each row checked against V19's code, are in `docs/product/parity/`. The remaining gaps there are the build queue for the next rounds.
+
+## Round 19: governed deploys from any CI (1 December 2026)
+
+`POST /api/v1/deployments` (scope `deploy:request`) and `vxl deploy` start a deployment from Jenkins, GitLab CI, Azure Pipelines, Bitbucket or a script. It runs exactly the desktop app's gate path, shared in `lib/releaseops/governedDeploy.ts`, acting as the key's owner. Before every GitHub write V19 re-checks that the key is live and still has the deploy scope, that the owner is still a member who can deploy, the pinned installation and Governance enrollment. The owner can never approve their own key's deployment; no emergency bypass by API; `*` keys can't deploy. A commit that needs approval opens the approval request for the pipeline to wait on. Closes Harness H-114/H-115 (webhook and third-party CI triggers) and the "CLI can't deploy" gap.
+
+## Round 20: error budgets gate production (1 December 2026)
+
+Environments opt in with `slo:<percent>` (plus `slo-window:<days>`, `slo-gate:off`). Monitoring posts hourly good/total counts per service to `POST /api/v1/slo/samples` (`slo:report`). While any service has spent its whole budget, production deploys from the desktop app and the API are refused with `error_budget_exhausted` (Google SRE error-budget policy; the audited two-person emergency bypass still works, and unreadable samples fail closed for opted-in environments). A burn at 14.4x the allowed rate within two hours of a successful deployment is recorded once against that deployment and sent as `deployment.error_budget_burn` with `rollbackRecommended`. Harness ties this to its SRM module and a Verify step per pipeline; V19 applies it to every production deploy path, including CI, with no per-pipeline wiring. Moves H-190 and H-192 from MISSING to PARTIAL (cockpit chart and one-click rollback from the alert remain).
+
+## Round 21: risk-scored deployments (1 December 2026)
+
+Every code deployment, from the desktop app or CI, is now scored by the same rules as every other change (`lib/changes/changeRisk.ts` via `lib/releaseops/deployRisk.ts`): tier, whether a good deployment exists to roll back to, failing recent releases, open high or critical incidents, a burning error budget and the environment's local time. The score and its reasons appear in the desktop app's deploy check, the dispatch audit record and the API response. With `risk-gate:on` an environment raises its approval rule by risk (high: one approver, critical: two), never lowers it, and fails closed if the facts can't be read. Harness and Octopus leave risk to the person filling in a change record; here it is computed and the deployer can't talk it down (the 2022 Rogers outage pattern).
+
+## Round 22: deployment outcomes drive promotion (1 December 2026)
+
+`deployment.succeeded` and `deployment.failed` fire exactly once when a deployment finishes (the observation that wins the snapshot update sends it). A success lists `nextEnvironments`, taken from the branch policies that promote from this environment, so a pipeline promotes the same commit with `promotedFromExecutionId` (`vxl deploy --promoted-from`). Octopus can deploy automatically on phase entry; V19 keeps a requester on every deploy, so the next stage's approvals, windows, error budget and risk gate all still apply. A source mismatch (the run built a different commit) is announced as failed and never promotes.
+
+## Round 23: regulator evidence packs (1 December 2026)
+
+`GET /api/v1/compliance/regulator-pack` and Insights → Regulator evidence pack map a period's changes to DORA (Delegated Regulation 2024/1774, Art. 17), SOX ITGC program change, SOC 2 CC8.1, PCI DSS v4.0 6.5.1–6.5.2 or ISO 27001 A.8.32. Seven controls (recorded, authorized, tested, independently reviewed, emergency agreed, a way back, changes outside the process) each carry measured coverage and the exact exception rows across code deployments, governed non-code changes and unexplained cloud audit-log changes, with a deterministic SHA-256 digest. Harness and Octopus export audit trails; neither maps change evidence to a regulator's control set or counts changes made outside the tool. Coverage is reported as measured, never as certified.
+
+## Round 24: freezes enforced at the cloud (1 December 2026)
+
+V19 is now an OpenID Connect issuer for deploy credentials (`/api/v1/deploy-credentials/token`, discovery at `/oidc/.well-known/openid-configuration`). A cloud deploy role that trusts it can only be assumed with a 10-minute V19 token, and V19 refuses one during a freeze, outside the change window, for an archived tenant or while production's error budget is spent. With `credentials:governed`, only a V19 deployment running now gets a token, under a `:governed` subject the trust policy can require. Harness, Octopus and GitHub environments freeze their own pipeline; a script, an engineer's laptop or an AI agent with the role's keys still deploys. Here the freeze binds the credential itself (the Replit freeze-violation pattern). The signing key is stored with field encryption and the issuer fails closed without it.
+
+## Round 25: config contracts (1 December 2026)
+
+`PUT /api/v1/config-contracts` states what a change target's content must look like: JSON entries and required keys, line field counts, size, entry limits and growth over the last applied version. A change to that target must send its exact content (hash-bound to the approval) and is blocked with the precise violation, even in an emergency. This catches the two costliest config failures on record before the first stage: CrowdStrike's 21-field channel file (July 2024) and Cloudflare's doubled bot-management feature file (November 2025). Harness, Octopus and GitHub validate pipeline YAML, not the content a change ships; a config file there deploys if the pipeline is green.
+
+## Round 26: downtime avoided, in the buyer's own numbers (1 December 2026)
+
+Insights → Downtime avoided and `GET /api/v1/insights/downtime-avoided` turn the period's gate decisions into dollars with the buyer's own cost of an hour of downtime and their measured recovery time and change failure rate. Changes stopped and never shipped are valued at the failure rate, regressions halted at a small stage by the share of the fleet never exposed, and refused deployments are counted but not valued because they usually ship later. Every figure carries its formula and whether each input was measured or supplied. Harness and Octopus report deployment frequency and failure rates; neither prices what their gates prevented, and an inflated ROI claim is the first thing a CFO discounts, so this one shows its arithmetic.
+
+## Round 27: GitHub-native deployment history and a leaked-secret gate (1 December 2026)
+
+Two opt-in environment tags put V19 inside GitHub's own surfaces. `github-deployments:mirror` records each finished V19 deployment in the repository's GitHub Deployments tab against the exact commit built, with an error state when the run built a different commit than V19 asked for, so teams keep the history and `deployment` workflows they already rely on while V19 holds the gates. `secret-scan-gate:on` refuses a deployment while the repository has open secret-scanning alerts and fails closed when scanning is off or the app cannot read alerts, each with the fix. GitHub's own "require secret scanning alerts resolved" rule is a merge-time preview; Harness and Octopus do not read GitHub secret alerts before a deploy. Leaked credentials shipping to production is one of the costly incident classes in million-dollar-problems.md, and this closes it at the last step before release.
+
+## Round 28: the audit trail streams to the SIEM (1 December 2026)
+
+Workspaces can now stream the audit log to Splunk HEC, Datadog Logs or any HTTPS endpoint (`/api/v1/audit/streams`). Every gate refusal, approval, freeze, change and deployment arrives in order within about five minutes, resumed from a cursor after any outage so nothing is skipped, with per-stream health (delivered through, last error, backoff) and an audited record when a stream starts failing or is turned off. Harness and GitHub Enterprise stream audit logs too; V19 matches them here and adds the things a regulator asks about: tokens never move to a changed destination, destinations are re-checked against private networks before every send, and pausing a stream is itself an audit event.
+
+
+## Round 29: nine more deployment targets with built-in rollback (1 December 2026)
+
+Control → Services now generates governed deploy workflows for Helm, Kustomize, Azure Web Apps, Azure Container Apps, AWS Auto Scaling groups, AWS SAM, Google Cloud Functions, Google managed instance groups and plain servers over SSH, alongside the existing Kubernetes, ECS, Lambda, Cloud Run and Azure Functions templates. Every one checks health and rolls back by itself (Helm `--atomic`, instance refresh with AutoRollback, slot swap only after a healthy check, traffic sent back to the previous revision, the previous release folder switched back in), uses only official CLIs and SHA-pinned official actions, and keeps credentials out of V19: OIDC for clouds, repository secrets for clusters and servers, with SSH host keys verified. Harness and Octopus ship these as native step types; V19 now covers the same targets while every run still passes V19's gates first.

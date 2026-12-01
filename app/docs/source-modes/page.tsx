@@ -14,7 +14,7 @@ export default function SourceModesPage() {
         summary="A file on your computer, a connected GitHub repository and a recorded result are different sources. Check the source and target before asking for an explanation or preparing a change." />
 
       <Callout title="Version and scope">
-        This guide describes registered repository controls in the current local preview. Your installed version may differ. It does not establish production readiness, current provider access or complete Governance enforcement. GitLab connector or GitLab sign-in availability is not established by this guide.
+        This guide covers the repository controls in the current desktop app; your installed version may differ. GitLab is an early preview and has to be turned on for your workspace.
       </Callout>
 
       <DocFigure src="/docs/desktop/repositories.webp" alt="The Repositories view in the V19 desktop app" caption="Repositories with the selected repository, branch and source, shown with synthetic example records." width={1600} height={1067} />

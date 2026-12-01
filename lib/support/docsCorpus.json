@@ -6,56 +6,56 @@
    "title": "Connect an agent",
    "text": "A workspace owner or admin creates a key on Control → API keys with governance:read and governance:request . Add https://visionxixlabs.com/api/v1/mcp to the agent as a remote MCP server with the header Authorization: Bearer vxlk_live_… . The agent then sees four tools: axiom_check_policy , axiom_request_approval , axiom_get_approval and axiom_record_outcome . The same operations exist as REST endpoints under /api/v1/governance and in the SDKs.",
    "source": "app/docs/agent-gateway/page.tsx",
-   "sourceSha256": "542e39d037baaed5c3f2ebd0b558fbc6f42ac2bfbd3215ba0ac3c74e7f18ef83"
+   "sourceSha256": "9c8bcc985fc70964d8e75d66772a2db0aca1379503e250a54ca1b01fbc8da666"
   },
   {
    "href": "/docs/agent-gateway#decisions",
    "title": "How requests are decided",
    "text": "Allowed Low-risk work such as reading code, editing a branch, opening a pull request or changing a feature flag in development or staging. Needs approval Production feature flag changes ( flag_change ), merges, dependency changes, infrastructure, deploys (unless release autopilot covers them), data migrations, commands and anything in production or an unknown environment. A change whose files touch migrations, CI, auth, infrastructure or secrets also needs approval. Denied Reading production secrets and deleting production resources. These are never approvable through the gateway. While a production environment is frozen, production deploys, merges, infrastructure changes, data migrations and feature flag changes are denied too, with the freeze's reason. The same applies to any other frozen environment the agent names. Environments An agent can name a generic class ( development , staging , production ) or one of your workspace's own environments by slug or name, such as prod-eu . V19 applies the rules for that environment's tier and its freezes. A name V19 doesn't recognize is treated as unknown, which raises the risk.",
    "source": "app/docs/agent-gateway/page.tsx",
-   "sourceSha256": "542e39d037baaed5c3f2ebd0b558fbc6f42ac2bfbd3215ba0ac3c74e7f18ef83"
+   "sourceSha256": "9c8bcc985fc70964d8e75d66772a2db0aca1379503e250a54ca1b01fbc8da666"
   },
   {
    "href": "/docs/agent-gateway#approve",
    "title": "Approve or reject",
-   "text": "Pending requests appear on Control → Agent gateway , with optional webhook alerts ( agent_gateway.request_pending ). An owner or admin who did not create the agent's key decides. Approval covers the exact action and file list, and expires after 24 hours. The agent proceeds only when mayProceed is true, then reports succeeded , failed or abandoned . Each agent gets a scorecard; its trust level is evidence only and never changes what policy allows.",
+   "text": "Pending requests appear on Control → Agent gateway , with optional webhook alerts ( agent_gateway.request_pending ). An owner or admin who did not create the agent's key decides, with a reason of at least a few words. If the environment has an approver group, only its members decide, and the environment's approval level applies: level 2 needs two people, and a level above 2 must go through a governed change. Approval covers the exact action and file list, and expires after 24 hours. Revoking the agent's key rejects its pending and approved, unreported requests. The agent proceeds only when mayProceed is true, then reports succeeded , failed or abandoned . An approved request is checked again each time the agent asks: if a freeze has started since, mayProceed is false with the reason deployment_freeze_active . Each agent gets a scorecard; its trust level is evidence only and never changes what policy allows.",
    "source": "app/docs/agent-gateway/page.tsx",
-   "sourceSha256": "542e39d037baaed5c3f2ebd0b558fbc6f42ac2bfbd3215ba0ac3c74e7f18ef83"
+   "sourceSha256": "9c8bcc985fc70964d8e75d66772a2db0aca1379503e250a54ca1b01fbc8da666"
   },
   {
    "href": "/docs/agent-gateway#ci",
    "title": "Gate a CI deploy",
    "text": "Without MCP, use the CLI: vxl ask deploy --target owner/repo --env production --summary \"Ship v2\" --wait 1800 && ./deploy.sh . It exits 0 only when the action is allowed or approved.",
    "source": "app/docs/agent-gateway/page.tsx",
-   "sourceSha256": "542e39d037baaed5c3f2ebd0b558fbc6f42ac2bfbd3215ba0ac3c74e7f18ef83"
+   "sourceSha256": "9c8bcc985fc70964d8e75d66772a2db0aca1379503e250a54ca1b01fbc8da666"
   },
   {
    "href": "/docs/agent-gateway#firewall",
    "title": "Agent firewall",
    "text": "The top of Control → Agent gateway lists the rules V19 always enforces for agents. Agents never receive provider credentials: their keys can only ask, and V19 runs an approved action with its own short-lived token. Writes and deployments run only after a person approves that exact action. An approved Agent deployment faces the same change window, freezes, deployment checks and rings as a person's, with no emergency bypass. Production secret reads and deletes are always refused. Below the rules, V19 lists anything in your workspace that weakens them, each with the fix: API keys that can start pipelines without the gateway, agent keys that never expire, production environments without an approval policy, and production environments without a change window.",
    "source": "app/docs/agent-gateway/page.tsx",
-   "sourceSha256": "542e39d037baaed5c3f2ebd0b558fbc6f42ac2bfbd3215ba0ac3c74e7f18ef83"
+   "sourceSha256": "9c8bcc985fc70964d8e75d66772a2db0aca1379503e250a54ca1b01fbc8da666"
   },
   {
    "href": "/docs/agent-gateway#passport",
    "title": "Change passport",
-   "text": "Who can decide. The person who created an agent's or pipeline's API key cannot decide its requests while the workspace has another owner or admin, so one person can't both ask and approve. In a workspace with a single owner or admin there is no one else; that person can decide, and the decision is marked in the request's note and the audit log. Add a second admin to restore full separation of duties. Every agent request carries a change passport, recorded when the request arrives: which agent made it, the model it reports (V19 never guesses one), the tools it used, and the person accountable for it. For an external agent, that person is whoever created its API key; for V19's own Agent, it is the person who asked. Agents can send model and tools with a request. The passport is shown on each request with who decided it, and a digest lets you check it later. These facts are not part of what is approved, so they never change an approval. When an Agent proposal deploys to an environment that is frozen, outside its change window or has an unreadable window rule, the desktop proposal card says so before you approve, with the freeze reason and the next opening. It is advisory: the gate is checked again when the deployment is dispatched.",
+   "text": "Who can decide. The person who created an agent's or pipeline's API key cannot decide its requests while the workspace has another owner or admin, so one person can't both ask and approve. In a workspace with a single owner or admin there is no one else; that person can decide, and the decision is marked in the request's note and the audit log. Add a second admin to restore full separation of duties. What agents can't do. An agent name that looks like a person (an email address, or words such as human, reviewer, approver, admin or owner) is refused, as is text with invisible or direction-changing characters. A summary that tries to steer the approver, such as pre-approved by the CISO, approve immediately , always needs a person's approval, and the request's reasons say why. A decision is refused with session_expired_by_policy when the approver's session is past the workspace's idle or session limit. Every agent request carries a change passport, recorded when the request arrives: which agent made it, the model it reports (V19 never guesses one), the tools it used, and the person accountable for it. For an external agent, that person is whoever created its API key; for V19's own Agent, it is the person who asked. Agents can send model and tools with a request. The passport is shown on each request with who decided it, and a digest lets you check it later. These facts are not part of what is approved, so they never change an approval. When an Agent proposal deploys to an enviro",
    "source": "app/docs/agent-gateway/page.tsx",
-   "sourceSha256": "542e39d037baaed5c3f2ebd0b558fbc6f42ac2bfbd3215ba0ac3c74e7f18ef83"
+   "sourceSha256": "9c8bcc985fc70964d8e75d66772a2db0aca1379503e250a54ca1b01fbc8da666"
   },
   {
    "href": "/docs/agent-gateway#triage",
    "title": "Review lanes by blast radius",
    "text": "Each request is sorted into a review lane the moment it arrives, with a one-line reason. Allowed by policy needs no review. Quick look is a contained change outside production. Careful review is a production change, a high-risk action or a moderate blast radius. Two approvers is a production change that touches many areas, touches migrations, auth, secrets, CI or infrastructure, or is a data migration, infrastructure change or delete. In that lane the first approval is recorded and the request stays pending until a different admin approves too. Lanes only ever add review; they never remove what policy requires.",
    "source": "app/docs/agent-gateway/page.tsx",
-   "sourceSha256": "542e39d037baaed5c3f2ebd0b558fbc6f42ac2bfbd3215ba0ac3c74e7f18ef83"
+   "sourceSha256": "9c8bcc985fc70964d8e75d66772a2db0aca1379503e250a54ca1b01fbc8da666"
   },
   {
    "href": "/docs/agent-gateway#release-autopilot",
    "title": "Release autopilot",
    "text": "A workspace can let agents deploy small, contained changes to development or staging without waiting for a person. Add an autopilot section to the policy file, for example {`\"autopilot\": { \"deploy\": }`} , and propose it from Governance → Policy as code. Turning autopilot on or widening it is marked as loosening governance, and a different owner or admin must approve it before it applies. A policy file without the section turns autopilot off. An agent deploy is then allowed only when all of these hold: the environment is one the rule names, the agent listed the changed files, there are no more than maxFiles of them, the blast radius is contained, and no file touches migrations, CI, auth, infrastructure or secrets. Otherwise it waits for review as before. Production is never covered: the policy file refuses it. If the rule cannot be read, deploys wait for review. Each request records the reason it was allowed, and agents still report the outcome.",
    "source": "app/docs/agent-gateway/page.tsx",
-   "sourceSha256": "542e39d037baaed5c3f2ebd0b558fbc6f42ac2bfbd3215ba0ac3c74e7f18ef83"
+   "sourceSha256": "9c8bcc985fc70964d8e75d66772a2db0aca1379503e250a54ca1b01fbc8da666"
   },
   {
    "href": "/docs/api-keys#create",
@@ -90,49 +90,49 @@
    "title": "Risk classification",
    "text": "Low risk: read-only checks can execute inline and are still recorded. Medium risk: reversible configuration or repository changes require approval. High risk: deployments and sensitive configuration require approval. Production context: risk can only escalate; it is never reduced for convenience.",
    "source": "app/docs/approval-workflow/page.tsx",
-   "sourceSha256": "f1800fb50d23e1e019beee5fa65e38be872f0941153b1db6a84c4eeb7e216b13"
+   "sourceSha256": "05a79e401e0daf6d0a7831f635501aee714071591cb4947f85a9fc733a61e480"
   },
   {
    "href": "/docs/approval-workflow#decision",
    "title": "Approve or reject",
    "text": "The proposal shows the requested tool, arguments, risk, workspace, and status. Approval and rejection use separate authenticated endpoints. The Agent cannot approve its own request.",
    "source": "app/docs/approval-workflow/page.tsx",
-   "sourceSha256": "f1800fb50d23e1e019beee5fa65e38be872f0941153b1db6a84c4eeb7e216b13"
+   "sourceSha256": "05a79e401e0daf6d0a7831f635501aee714071591cb4947f85a9fc733a61e480"
   },
   {
    "href": "/docs/approval-workflow#desktop-release-review",
    "title": "Execution requirements and View release review in desktop Deployments",
-   "text": "In desktop versions with this Overview, open Deployments and select the exact submitted release version. Below Readiness , the Execution requirements panel explains that exact approvals and verified evidence are required before execution. When View release review is available, it opens the merge review for that same release version. Find the button below the scrolling evidence in the wide inspector, or in the toolbar beneath the section tabs in a compact window. Use Tab to reach the button after the section tabs. Opening review records no approval and runs no operation. If View release review is unavailable while the release is refreshing or its version cannot be verified, wait for the refresh or use Refresh before opening review. A draft, closed release or release with no pull request required does not offer this merge review shortcut. A recorded readiness decision of Ready for human review means a reviewer can inspect the request. It does not establish approval, execution or application health.",
+   "text": "In desktop versions with this Overview, open Deployments and select the exact submitted release version. Below Readiness , the Execution requirements panel explains that exact approvals and verified evidence are required before execution. When View release review is available, it opens the merge review for that same release version. Find the button below the scrolling evidence in the wide inspector, or in the toolbar beneath the section tabs in a compact window. Use Tab to reach the button after the section tabs. Opening review records no approval and runs no operation. If View release review is unavailable while the release is refreshing or its version cannot be verified, wait for the refresh or use Refresh before opening review. A draft, closed release or release with no pull request required does not offer this merge review shortcut. A recorded readiness decision of Ready for human review means a reviewer can inspect the request. It is not an approval, it doesn't run anything, and it says nothing about application health.",
    "source": "app/docs/approval-workflow/page.tsx",
-   "sourceSha256": "f1800fb50d23e1e019beee5fa65e38be872f0941153b1db6a84c4eeb7e216b13"
+   "sourceSha256": "05a79e401e0daf6d0a7831f635501aee714071591cb4947f85a9fc733a61e480"
   },
   {
    "href": "/docs/approval-workflow#slack",
    "title": "Approve from Slack",
    "text": "Approvers can vote on approval requests from Slack. A workspace owner or admin connects Slack under Integrations and chooses a channel in Settings , under Approve from chat . New approval requests are then posted there with Approve , Reject and Open in V19 buttons. Each person links their own Slack account once: in Settings , under Approve from chat , select Create link code , then type the command it shows, such as /v19 link ABCDE-FGH23 , in Slack. The code works once and expires after ten minutes. /v19 unlink removes the link. Every press is checked again: the request must come from the Slack workspace connected to your V19 workspace, and your V19 account must still be an accepted member with an approver role (owner, admin, operator or security reviewer). The vote is recorded as your V19 account, so it counts once whether you vote in Slack or in V19, and it appears in the audit log. Coding changes are not approved from Slack; they must be reviewed in V19.",
    "source": "app/docs/approval-workflow/page.tsx",
-   "sourceSha256": "f1800fb50d23e1e019beee5fa65e38be872f0941153b1db6a84c4eeb7e216b13"
+   "sourceSha256": "05a79e401e0daf6d0a7831f635501aee714071591cb4947f85a9fc733a61e480"
   },
   {
    "href": "/docs/approval-workflow#teams",
    "title": "Approve from Microsoft Teams",
    "text": "Add the V19 bot to your team. In the desktop app, under Settings , Approve from chat , select Create Teams link code and send the command it shows, such as link ABCDE-FGH23 , to the V19 bot. The first person to link must be a V19 workspace owner or admin; their link sets which Microsoft tenant the workspace accepts, and later links must come from that tenant. To choose where approval requests appear, a linked owner or admin sends post approvals here to the V19 bot in that channel. Requests then arrive as cards with Approve , Reject and Open in V19 . The same checks as Slack apply on every press, and the vote counts once across Teams, Slack and V19. Send unlink to the bot to remove your link.",
    "source": "app/docs/approval-workflow/page.tsx",
-   "sourceSha256": "f1800fb50d23e1e019beee5fa65e38be872f0941153b1db6a84c4eeb7e216b13"
+   "sourceSha256": "05a79e401e0daf6d0a7831f635501aee714071591cb4947f85a9fc733a61e480"
   },
   {
    "href": "/docs/approval-workflow#execution",
    "title": "Execution and recovery",
    "text": "In the separate-execution preview, approval records review only. The original requester must use a separate execution step for a supported action; current authorization, exact proposal and target checks still apply. An AWS ECS request depends on a separately configured tenant-owned workflow. Approval or dispatch acceptance does not verify ECS execution, service health or rollback; each requires independent outcome evidence. The website preview grants no execution authority.",
    "source": "app/docs/approval-workflow/page.tsx",
-   "sourceSha256": "f1800fb50d23e1e019beee5fa65e38be872f0941153b1db6a84c4eeb7e216b13"
+   "sourceSha256": "05a79e401e0daf6d0a7831f635501aee714071591cb4947f85a9fc733a61e480"
   },
   {
    "href": "/docs/approval-workflow#audit",
    "title": "Audit evidence",
    "text": "Every tool call receives an action record, including low-risk reads. The record distinguishes proposed, approved, rejected, executed, and failed states so observation is as reviewable as mutation.",
    "source": "app/docs/approval-workflow/page.tsx",
-   "sourceSha256": "f1800fb50d23e1e019beee5fa65e38be872f0941153b1db6a84c4eeb7e216b13"
+   "sourceSha256": "05a79e401e0daf6d0a7831f635501aee714071591cb4947f85a9fc733a61e480"
   },
   {
    "href": "/docs/ask-v19#answers",
@@ -174,231 +174,287 @@
    "title": "View the audit log from desktop Settings",
    "text": "In desktop versions with this shortcut, open Settings → View audit log . V19 opens the website’s Audit & Security page for the workspace selected in the browser. A current workspace owner or administrator can review organization audit evidence. Check the browser workspace before reviewing records. Desktop and browser sign-in are separate. If the shortcut is unavailable in your installed version, sign in to the website and open the Audit & Security directly. If the browser fails to open from Settings, retry from the same button or use the website.",
    "source": "app/docs/audit-logs/page.tsx",
-   "sourceSha256": "67e34b1053865ef93947740fde331b251938205b4d7722ae1a4fe19845643e2b"
+   "sourceSha256": "b1fb9dd902c82d4ddaf3e4fb89d2866a70e1873052721422c32e54cdd1d085e1"
   },
   {
    "href": "/docs/audit-logs#record",
    "title": "Review the original record",
    "text": "Open the saved request or task using the history and details controls available in that workflow. Keep its original identifier and version. Compare the displayed source, target, proposed change, actor, review decision and timestamps where those fields are available. Saved metadata is bounded product evidence, not complete provider history. A familiar target name, screenshot or status label alone cannot establish which exact change occurred. Understand execution plans before interpreting their records.",
    "source": "app/docs/audit-logs/page.tsx",
-   "sourceSha256": "67e34b1053865ef93947740fde331b251938205b4d7722ae1a4fe19845643e2b"
+   "sourceSha256": "b1fb9dd902c82d4ddaf3e4fb89d2866a70e1873052721422c32e54cdd1d085e1"
   },
   {
    "href": "/docs/audit-logs#effects",
    "title": "Separate decisions from effects",
    "text": "Review evidence Who reviewed which exact saved proposal. Approval is not proof that execution was attempted or succeeded. Attempt evidence Whether the supported path recorded a claim or submission and its known result. A completed HTTP request is not by itself an external outcome. Outcome evidence The actual provider observation or readback, its target and observation time. A deployment dispatch does not prove rollback, service health or later availability. Record which evidence is missing. An audit entry is not an independent attestation that an organization is compliant. Hash or export utilities, where available, do not establish complete coverage or independent verification.",
    "source": "app/docs/audit-logs/page.tsx",
-   "sourceSha256": "67e34b1053865ef93947740fde331b251938205b4d7722ae1a4fe19845643e2b"
+   "sourceSha256": "b1fb9dd902c82d4ddaf3e4fb89d2866a70e1873052721422c32e54cdd1d085e1"
   },
   {
    "href": "/docs/audit-logs#uncertain",
    "title": "Handle an uncertain result",
    "text": "A timeout does not prove that nothing happened. Do not resend an uncertain or consumed action, edit its history or treat an expired review as current permission. Use supported read-only history or recovery controls first. Keep the difference between refusal before a write, known failure, confirmed result and unknown outcome. Do not infer absence from a blank field or missing response. Recovery is workflow-specific. A readback may establish an external fact without restoring execution authority. Further consequential actions still need the supported current checks and genuine approvals. Troubleshoot an uncertain operation for the next safe inspection step.",
    "source": "app/docs/audit-logs/page.tsx",
-   "sourceSha256": "67e34b1053865ef93947740fde331b251938205b4d7722ae1a4fe19845643e2b"
+   "sourceSha256": "b1fb9dd902c82d4ddaf3e4fb89d2866a70e1873052721422c32e54cdd1d085e1"
   },
   {
    "href": "/docs/audit-logs#share",
    "title": "Share evidence safely",
    "text": "Use only the approved support or export path available to your organization. Do not publish tokens, credentials, customer source, private operation identifiers or unredacted screenshots in public URLs or issue comments. Check the target audience and access before sharing. Account help (sign-in required) and the security model and limitations explain adjacent boundaries; neither grants an exception to a consumed attempt. Owners and admins can download the audit log from Export audit log on the Audit & Security page. Choose the last 24 hours, 7, 30 or 90 days and CSV (for spreadsheets) or NDJSON (for log and security tools). The file lists time, action, outcome, actor, subject, correlation ID and source, newest first, up to 10,000 records; it does not include record details. Spreadsheet formulas in a cell are neutralised with a leading apostrophe. Each export is itself recorded in the audit log.",
    "source": "app/docs/audit-logs/page.tsx",
-   "sourceSha256": "67e34b1053865ef93947740fde331b251938205b4d7722ae1a4fe19845643e2b"
+   "sourceSha256": "b1fb9dd902c82d4ddaf3e4fb89d2866a70e1873052721422c32e54cdd1d085e1"
   },
   {
    "href": "/docs/audit-logs#siem",
    "title": "Send the audit log to your SIEM",
    "text": "Splunk, Microsoft Sentinel, Datadog, Elastic and other SIEM tools can read the audit log continuously. Create an API key with the read-only audit:read scope under API keys, then point your tool's HTTP polling input at GET https://visionxixlabs.com/api/v1/audit/events with the key as a bearer token. Events come back oldest first, up to 1,000 per call ( limit ). Each response includes nextCursor : store it and send it back as cursor on the next poll, and you will get every event exactly once, even when many share a timestamp. For a first backfill, pass since with an ISO time. Send Accept: application/x-ndjson for one JSON event per line, which Splunk and Datadog ingest directly; the cursor is then in the X-Next-Cursor header and X-Has-More says whether to poll again straight away. The fields match the export on the Audit & Security page, and detail payloads are never included. The key reads only its own workspace and cannot change anything.",
    "source": "app/docs/audit-logs/page.tsx",
-   "sourceSha256": "67e34b1053865ef93947740fde331b251938205b4d7722ae1a4fe19845643e2b"
+   "sourceSha256": "b1fb9dd902c82d4ddaf3e4fb89d2866a70e1873052721422c32e54cdd1d085e1"
   },
   {
    "href": "/docs/audit-logs#change-report",
    "title": "Give auditors a change-management report",
    "text": "Auditors testing change controls (for example SOC 2 CC8.1) first ask for the full list of production changes in the period. In the web cockpit, open Insights and use Change-management report with a start and end date (up to 366 days). The CSV or JSON lists every recorded deployment with who triggered it, whether a branch policy was enforced, the pull request used as review evidence, the result of each blocking check, any emergency bypass and who authorized it, and the outcome. Missing evidence is listed as an exception rather than hidden: no_review_evidence , no_branch_policy , blocking_check_failed , blocking_check_missing , emergency_bypass and deployment_failed . Blocking checks are those configured when you download the report. The file carries a SHA-256 digest of its rows so the auditor can confirm it was not edited. GRC tools can pull the same report with an audit:read key: The report shows what V19 recorded. It does not certify that a control operated effectively; that is the auditor's judgement.",
    "source": "app/docs/audit-logs/page.tsx",
-   "sourceSha256": "67e34b1053865ef93947740fde331b251938205b4d7722ae1a4fe19845643e2b"
+   "sourceSha256": "b1fb9dd902c82d4ddaf3e4fb89d2866a70e1873052721422c32e54cdd1d085e1"
   },
   {
    "href": "/docs/audit-logs#access-review",
    "title": "Run a user access review",
    "text": "Periodic access reviews (for example SOC 2 CC6.2 and CC6.3) ask whether everyone still needs the access they hold. Workspace owners and admins open Insights and use User access review . The CSV or JSON lists every member with their role, any custom role, when access was granted, their latest recorded activity and a suggestion: keep , revoke (no activity for the chosen number of days, 30 to 365) or investigate (never active since access was granted that long ago). Activity means an action recorded in the audit log or a desktop app check-in for this workspace. Browsing in the web app is not recorded, so someone who only reads in the browser shows no activity. The suggestions change nothing: a person decides, then removes access on the Members page. Each download is itself recorded in the audit log.",
    "source": "app/docs/audit-logs/page.tsx",
-   "sourceSha256": "67e34b1053865ef93947740fde331b251938205b4d7722ae1a4fe19845643e2b"
+   "sourceSha256": "b1fb9dd902c82d4ddaf3e4fb89d2866a70e1873052721422c32e54cdd1d085e1"
   },
   {
    "href": "/docs/audit-logs#workspace-export",
    "title": "Download all workspace data",
    "text": "Workspace owners can download everything V19 holds for the workspace as one JSON file from Control → Audit & Security: members, environments, approval rules, deployment targets, repositories, checks and their results, deployments, agent requests, imports, purchases, invoices, webhooks, API keys and audit records, up to 5,000 rows per table (the file lists any table that reached that limit). Webhook signing secrets, API key hashes, connector credentials and AI provider keys are never included. The response carries the file's SHA-256 in X-V19-Export-SHA256 , and each download is recorded in the audit log. Audit records are kept for as long as the workspace exists. To delete a workspace and its data, contact support from the workspace owner's account.",
    "source": "app/docs/audit-logs/page.tsx",
-   "sourceSha256": "67e34b1053865ef93947740fde331b251938205b4d7722ae1a4fe19845643e2b"
+   "sourceSha256": "b1fb9dd902c82d4ddaf3e4fb89d2866a70e1873052721422c32e54cdd1d085e1"
   },
   {
    "href": "/docs/audit-logs#signatures",
    "title": "Approvals recorded like signatures",
    "text": "Approvals are recorded like signatures: who approved, when, and the reason they gave, which is required. An emergency bypass agreement is recorded as such ( release.production_bypass_agreed ), and the change-management report names both the person who used the bypass ( bypassUsedBy ) and the second person who agreed ( bypassApprovedBy ).",
    "source": "app/docs/audit-logs/page.tsx",
-   "sourceSha256": "67e34b1053865ef93947740fde331b251938205b4d7722ae1a4fe19845643e2b"
+   "sourceSha256": "b1fb9dd902c82d4ddaf3e4fb89d2866a70e1873052721422c32e54cdd1d085e1"
   },
   {
    "href": "/docs/aws-setup#prepare",
    "title": "Prepare the repository",
    "text": "Add the supported .github/workflows/axiom-deploy-aws-ecs.yml workflow to the repository selected in V19. Limit workflow_dispatch inputs and GitHub environment access to the values your team intends to permit.",
    "source": "app/docs/aws-setup/page.tsx",
-   "sourceSha256": "5ab3d5bd458bce10f5799718f3852405c9ea4fffe444b265848a351cdc252bb1"
+   "sourceSha256": "0c243844fa1c2b8ce1706fdde1ec4a2600eaedc55a3c62b68d4d1f4d034c1978"
   },
   {
    "href": "/docs/aws-setup#role",
    "title": "Create the OIDC trust boundary",
    "text": "Create an AWS role whose trust policy accepts the intended GitHub organization, repository, branch or environment. Grant only the ECS and task-definition permissions required by the workflow. Do not use a wildcard repository subject for convenience.",
    "source": "app/docs/aws-setup/page.tsx",
-   "sourceSha256": "5ab3d5bd458bce10f5799718f3852405c9ea4fffe444b265848a351cdc252bb1"
+   "sourceSha256": "0c243844fa1c2b8ce1706fdde1ec4a2600eaedc55a3c62b68d4d1f4d034c1978"
   },
   {
    "href": "/docs/aws-setup#target",
-   "title": "Map an V19 environment",
+   "title": "Map a V19 environment",
    "text": "In the desktop app, create or select an environment and configure its AWS region, ECS cluster, ECS service, and role ARN. The selected environment becomes the deployment target; production context is treated as high risk.",
    "source": "app/docs/aws-setup/page.tsx",
-   "sourceSha256": "5ab3d5bd458bce10f5799718f3852405c9ea4fffe444b265848a351cdc252bb1"
+   "sourceSha256": "0c243844fa1c2b8ce1706fdde1ec4a2600eaedc55a3c62b68d4d1f4d034c1978"
   },
   {
    "href": "/docs/aws-setup#validate",
    "title": "Validate before production",
    "text": "Run the workflow against a non-production ECS service first. Confirm repository scope, role trust, task-definition capture, steady-state validation, rollback behavior, and the resulting action record before enabling the production target.",
    "source": "app/docs/aws-setup/page.tsx",
-   "sourceSha256": "5ab3d5bd458bce10f5799718f3852405c9ea4fffe444b265848a351cdc252bb1"
+   "sourceSha256": "0c243844fa1c2b8ce1706fdde1ec4a2600eaedc55a3c62b68d4d1f4d034c1978"
   },
   {
    "href": "/docs/azure-setup#desktop-candidate",
    "title": "Desktop source candidate",
-   "text": "The source candidate adds paired-desktop enrollment for an existing service principal in Settings → Integrations. An accepted workspace owner/admin enters the tenant, subscription, client UUID and secret. The backend verifies the exact tenant/subscription read identity and stores the credential in the canonical tenant-bound encrypted vault. The secret clears after submission and is not persisted in desktop settings. Inventory is an explicit read of at most 100 resource groups from one first page, always labeled incomplete. Validation does not establish Reader-only permissions or VM, storage, security or cost coverage. Disconnect zeroizes V19's stored credential and advances its version; Azure service-principal grants and previously issued tokens are not revoked. Reconnect requires fresh provider validation. This implemented source candidate is not proof of live Azure authorization, production deployment or verified native release availability. Missing storage, configuration or current authority produces an unavailable state. Provider mutation and generic Agent scans remain disabled.",
+   "text": "The source candidate adds paired-desktop enrollment for an existing service principal in Settings → Integrations. An accepted workspace owner/admin enters the tenant, subscription, client UUID and secret. The backend verifies the exact tenant/subscription read identity and stores the credential in the canonical tenant-bound encrypted vault. The secret clears after submission and is not persisted in desktop settings. Inventory is an explicit read of at most 100 resource groups from one first page, always labeled incomplete. A successful validation doesn't prove the account is limited to Reader, and V19 doesn't yet cover VMs, storage, security or cost. Disconnect zeroizes V19's stored credential and advances its version; Azure service-principal grants and previously issued tokens are not revoked. Reconnect requires fresh provider validation. This implemented source candidate is not proof of live Azure authorization, production deployment or verified native release availability. Missing storage, configuration or current authority produces an unavailable state. Provider mutation and generic Agent scans remain disabled.",
    "source": "app/docs/azure-setup/page.tsx",
-   "sourceSha256": "de079651c255215515439f229e08e04e8794c869705457ed7eb6d7d89c5a723b"
+   "sourceSha256": "58f58e6fe4d37e608f1a0f806e62b356645cb361cc74cde29169d4509c47634a"
   },
   {
    "href": "/docs/azure-setup#available",
    "title": "What is available",
    "text": "Azure credential and configuration-shape validation Runtime mode and credential-presence reporting without exposing secrets Preview snapshots, findings, and recommendations that remain labeled preview An audited scan API that reports whether its source is preview or live Desktop UI states for unavailable, disconnected, and failed connectors",
    "source": "app/docs/azure-setup/page.tsx",
-   "sourceSha256": "de079651c255215515439f229e08e04e8794c869705457ed7eb6d7d89c5a723b"
+   "sourceSha256": "58f58e6fe4d37e608f1a0f806e62b356645cb361cc74cde29169d4509c47634a"
   },
   {
    "href": "/docs/azure-setup#not-available",
    "title": "What is not verified",
    "text": "Live VM, Storage, VNet, NSG, SQL, IAM, or cost inventory Production topology and drift claims derived from live Azure responses Azure action dispatch, retries, validation, or rollback Provider-side evidence proving a real operation occurred",
    "source": "app/docs/azure-setup/page.tsx",
-   "sourceSha256": "de079651c255215515439f229e08e04e8794c869705457ed7eb6d7d89c5a723b"
+   "sourceSha256": "58f58e6fe4d37e608f1a0f806e62b356645cb361cc74cde29169d4509c47634a"
   },
   {
    "href": "/docs/azure-setup#planned-setup",
    "title": "Configuration required for a future live path",
    "text": "Register an application in the organization's Microsoft Entra tenant. Create a service principal and prefer workload identity federation over a long-lived client secret. Grant only the read permissions needed at subscription or resource-group scope. Enter the Tenant ID, Subscription ID, and Application ID in the installed application. Run a connector test in a dedicated non-production subscription and require an actual ARM response before reporting connected. Download V19 from the release page . Do not create Azure credentials solely for the preview path unless your administrator has supplied an approved evaluation plan.",
    "source": "app/docs/azure-setup/page.tsx",
-   "sourceSha256": "de079651c255215515439f229e08e04e8794c869705457ed7eb6d7d89c5a723b"
+   "sourceSha256": "58f58e6fe4d37e608f1a0f806e62b356645cb361cc74cde29169d4509c47634a"
   },
   {
    "href": "/docs/batch-providers#connect",
    "title": "Connect a provider",
    "text": "In the desktop app open Batches → Connection . Under More batch providers , enter the API URL and a token. Argo Workflows also needs the one namespace to read. Choose Connect read-only . V19 validates the token with one small read, then stores it encrypted for your workspace. The token is never shown again or sent back to the app.",
    "source": "app/docs/batch-providers/page.tsx",
-   "sourceSha256": "7fba9f4a893d89fe227819689fd007f3af4c412a9ef4b56713912daf3fdfef94"
+   "sourceSha256": "e4ebc4c780669e467f8dac514f6229ebf7518a62c5db1ad16e3cd752bb28808e"
   },
   {
    "href": "/docs/batch-providers#urls",
    "title": "Accepted addresses",
    "text": "Prefect Prefect Cloud https://api.prefect.cloud/api/accounts/…/workspaces/… , or a self-hosted https://…/api . Dagster Dagster+ https://your-org.dagster.cloud/deployment , or a self-hosted root. Argo Workflows The Argo Server address (HTTPS) and one namespace. In-cluster and private addresses are refused.",
    "source": "app/docs/batch-providers/page.tsx",
-   "sourceSha256": "7fba9f4a893d89fe227819689fd007f3af4c412a9ef4b56713912daf3fdfef94"
+   "sourceSha256": "e4ebc4c780669e467f8dac514f6229ebf7518a62c5db1ad16e3cd752bb28808e"
   },
   {
    "href": "/docs/batch-providers#agent",
    "title": "What the Agent can read",
    "text": "The Automation Agent and the Batches diagnostics skill can list flows, jobs and templates and read recent runs and task runs, up to 20 entries from the first page. Results are observation only and labelled as incomplete coverage. Logs, parameters, artifacts and secrets are never read.",
    "source": "app/docs/batch-providers/page.tsx",
-   "sourceSha256": "7fba9f4a893d89fe227819689fd007f3af4c412a9ef4b56713912daf3fdfef94"
+   "sourceSha256": "e4ebc4c780669e467f8dac514f6229ebf7518a62c5db1ad16e3cd752bb28808e"
   },
   {
    "href": "/docs/desktop-install#installer-availability",
    "title": "Installer availability and download pauses",
    "text": "Check Windows availability and the corresponding macOS and Linux links ask the service to check the current release manifest for that platform. If the service confirms an installer, the link can continue to the matching file. Desktop downloads are temporarily paused means the required service storage checks are unavailable. Release status unavailable means the current installer status could not be verified. To recheck installer availability, choose Recheck release status on the download page . From the installer availability screen, choose Return to downloads . Check the release and platform details before installing.",
    "source": "app/docs/desktop-install/page.tsx",
-   "sourceSha256": "0ef5b023ab1a8ed9b427e20e137ac29586dc2687000ffc34feda7c2958ab2e8e"
+   "sourceSha256": "69c0ac98c6ea4737110c0ebe3354416b47d832c0557ed25431865b072f57ea14"
   },
   {
    "href": "/docs/desktop-install#current-state",
    "title": "What the current desktop build delivers",
    "text": "Installed workspace — desktop navigation for releases, approvals, connectors, validation, audit evidence, and related operational views Desktop authentication — browser-approved pairing returns control to the installed application Repository workspace — select, clone, inspect, edit, branch, commit, push, and open pull requests with repository-scoped access Native shell — tray and notification integrations are available for supported application events Explicit connection state — unavailable APIs, missing credentials, and connector failures remain visible Persisted app state — nonsecret preferences use the file-backed app store; session credentials use the configured native vault. Persistence, upgrade migration, and vault-denial recovery require acceptance on each supported operating system.",
    "source": "app/docs/desktop-install/page.tsx",
-   "sourceSha256": "0ef5b023ab1a8ed9b427e20e137ac29586dc2687000ffc34feda7c2958ab2e8e"
+   "sourceSha256": "69c0ac98c6ea4737110c0ebe3354416b47d832c0557ed25431865b072f57ea14"
   },
   {
    "href": "/docs/desktop-install#requirements",
    "title": "System requirements",
-   "text": "macOS — Apple Silicon or Intel build matching your Mac; the release currently targets macOS 12 or later Windows — Windows 10 or 11 on x64 with Microsoft Edge WebView2 available Linux — x64 desktop with WebKitGTK 4.1 and GTK 3 runtime dependencies; use AppImage, Debian, or RPM packaging as appropriate Browser engine for Tailwind 4 source builds — Safari 16.4+, Chrome 111+, or Firefox 128+. Desktop webviews need compatible engine updates; the operating-system name alone does not establish compatibility. Qualification on the minimum supported macOS, Windows, and Linux versions remains required before publishing an updated installer. Network — HTTPS access to the configured V19 API and any integrations you enable External accounts — identity-provider and connector accounts remain your organization's responsibility; permissions vary by connector",
+   "text": "macOS — Apple Silicon or Intel build matching your Mac; the release currently targets macOS 12 or later Windows — Windows 10 or 11 on x64 with Microsoft Edge WebView2 available Linux — x64 desktop with WebKitGTK 4.1 and GTK 3 runtime dependencies; use AppImage, Debian, or RPM packaging as appropriate Browser engine for Tailwind 4 source builds — Safari 16.4+, Chrome 111+, or Firefox 128+. Desktop webviews need compatible engine updates; keep your operating system's web engine up to date. Network — HTTPS access to the configured V19 API and any integrations you enable External accounts — identity-provider and connector accounts remain your organization's responsibility; permissions vary by connector",
    "source": "app/docs/desktop-install/page.tsx",
-   "sourceSha256": "0ef5b023ab1a8ed9b427e20e137ac29586dc2687000ffc34feda7c2958ab2e8e"
+   "sourceSha256": "69c0ac98c6ea4737110c0ebe3354416b47d832c0557ed25431865b072f57ea14"
   },
   {
    "href": "/docs/desktop-install#install-macos",
    "title": "Install — macOS (Apple Silicon + Intel)",
    "text": "Visit /download . Choose Apple Silicon or Intel. A verified download link points directly to the matching asset from the current desktop-v* release. Check the download page for the selected installer's verification details. If a matching detached .asc signature and a release public key are published, download both and run gpg --verify installer.dmg.asc installer.dmg using the actual filenames. Compare the SHA-256 digest when one is published. A missing signature or digest means that check is unavailable; if your organization requires it, wait for a release that provides it. Mount the disk image, drag V19 to /Applications , and eject the image. The download page states whether each macOS build is signed and notarized. If it reports an unsigned developer build, right-click the app, choose Open , and review the warning. Organizations that forbid unsigned software should not install that asset. Choose browser sign-in in the app. Your browser approves the pairing request and the installed application polls for the scoped desktop session. A browser redirect is part of desktop authentication, not a separate web product.",
    "source": "app/docs/desktop-install/page.tsx",
-   "sourceSha256": "0ef5b023ab1a8ed9b427e20e137ac29586dc2687000ffc34feda7c2958ab2e8e"
+   "sourceSha256": "69c0ac98c6ea4737110c0ebe3354416b47d832c0557ed25431865b072f57ea14"
   },
   {
    "href": "/docs/desktop-install#install-windows",
    "title": "Install — Windows x64",
-   "text": "The simplest way on Windows is V19 Studio in the Microsoft Store . Microsoft signs and updates it, so there is no SmartScreen warning. To use the direct installer instead, follow these steps. The generic Windows download prefers the MSI when it is present in the live manifest. The release page also exposes the NSIS .exe . If the selected installer has a matching .asc signature and release public key, verify that signature before running it. Compare the published SHA-256 digest when available. A detached signature does not establish Windows Authenticode signing: use the download page's attestation state and your organization's installation policy. Unsigned builds can trigger SmartScreen. Review the publisher state and your organization's policy before choosing More info → Run anyway . Complete the installer, launch V19, and approve the desktop pairing flow in your browser.",
+   "text": "The simplest way on Windows is V19 Studio in the Microsoft Store . Microsoft signs and updates it, so there is no SmartScreen warning. To use the direct installer instead, follow these steps. The generic Windows download prefers the MSI when it is present in the live manifest. The release page also exposes the NSIS .exe . If the selected installer has a matching .asc signature and release public key, verify that signature before running it. Compare the published SHA-256 digest when available. A .asc signature is not Windows Authenticode signing. For a Windows install signed by Microsoft, use the Microsoft Store version. Unsigned builds can trigger SmartScreen. Review the publisher state and your organization's policy before choosing More info → Run anyway . Complete the installer, launch V19, and approve the desktop pairing flow in your browser.",
    "source": "app/docs/desktop-install/page.tsx",
-   "sourceSha256": "0ef5b023ab1a8ed9b427e20e137ac29586dc2687000ffc34feda7c2958ab2e8e"
+   "sourceSha256": "69c0ac98c6ea4737110c0ebe3354416b47d832c0557ed25431865b072f57ea14"
   },
   {
    "href": "/docs/desktop-install#install-linux",
    "title": "Install — Linux x64",
    "text": "The generic Linux button prefers AppImage. The release page also provides .deb and .rpm assets when available. When a matching detached .asc signature and release public key are published, verify the selected package before installation. Compare its published SHA-256 digest when available. Do not assume every package includes a signature; if required verification is missing, wait for an appropriate release. Run the commands for the package you verified. These examples use v0.1.30. Substitute the exact filename for the version you downloaded. chmod +x ./V19_0.1.30_amd64.AppImage ./V19_0.1.30_amd64.AppImage sudo dpkg -i ./V19_0.1.30_amd64.deb sudo rpm -i ./V19-0.1.30-1.x86_64.rpm Open V19 from the desktop menu or AppImage and approve the pairing flow in your browser.",
    "source": "app/docs/desktop-install/page.tsx",
-   "sourceSha256": "0ef5b023ab1a8ed9b427e20e137ac29586dc2687000ffc34feda7c2958ab2e8e"
+   "sourceSha256": "69c0ac98c6ea4737110c0ebe3354416b47d832c0557ed25431865b072f57ea14"
   },
   {
    "href": "/docs/desktop-install#updates",
    "title": "Desktop installer updates, website deployments and release notes",
    "text": "A website deployment does not replace the application installed on your computer. Desktop changes arrive through a separately published installer. In releases that include About this app , open Settings → General and check Installed version . This value comes from the installed app. Unavailable means it could not be read, not that a newer version is installed. Older releases may not have this section. Review releases opens the download page in your browser. It does not download, install, or update the app. Compare the installed version with the selected public release and review that installer's verification details. The current desktop installer does not update automatically. Check the download page for a newer verified tag and install it manually. Review the public V19 release notes before upgrading.",
    "source": "app/docs/desktop-install/page.tsx",
-   "sourceSha256": "0ef5b023ab1a8ed9b427e20e137ac29586dc2687000ffc34feda7c2958ab2e8e"
+   "sourceSha256": "69c0ac98c6ea4737110c0ebe3354416b47d832c0557ed25431865b072f57ea14"
   },
   {
    "href": "/docs/desktop-install#enterprise",
    "title": "Deploy V19 across your organization",
-   "text": "IT teams can push V19 from their own software catalog or company app store with Microsoft Intune, Configuration Manager (SCCM), Jamf or their Linux package tooling. Every installer is listed with its SHA-256 checksum and a detached GPG signature on the release page; verify them before you add a package to your catalog. Windows (Intune, SCCM, other tools) Use the .msi . It installs for all users under Program Files and keeps the same upgrade code in every release, so a newer MSI replaces the older one. In Intune, add it as a line-of-business app; Intune detects it by its product code. Silent install and removal: msiexec /i V19_0.1.30_x64_en-US.msi /qn /norestart msiexec /x V19_0.1.30_x64_en-US.msi /qn /norestart The installers are not yet Authenticode-signed, so SmartScreen can warn when people install by hand; managed installs are not affected. The Microsoft Store edition (V19 Studio), once listed, is signed by Microsoft and can be deployed from Intune as a Microsoft Store app. macOS (Jamf, Intune) Check the download page for the release you deploy: current macOS disk images are signed and notarized, and Windows builds are not yet Authenticode-signed. Deploy the .dmg directly where your tool supports disk images, such as Intune's macOS app (DMG) type, or turn it into a package for Jamf: hdiutil attach V19_0.1.30_aarch64.dmg -nobrowse -mountpoint /tmp/v19 pkgbuild --component /tmp/v19/V19.app --install-location /Applications V19-0.1.30.pkg hdiutil detach /tmp/v19 Linux Add the",
+   "text": "IT teams can push V19 from their own software catalog or company app store with Microsoft Intune, Configuration Manager (SCCM), Jamf or their Linux package tooling. Every installer is listed with its SHA-256 checksum and a detached GPG signature on the release page; verify them before you add a package to your catalog. The IT deployment guide covers every package, Group Policy and configuration-profile settings, and how to check signatures and build provenance. Windows (Intune, SCCM, other tools) Use the .msi . It installs for all users under Program Files and keeps the same upgrade code in every release, so a newer MSI replaces the older one. In Intune, add it as a line-of-business app; Intune detects it by its product code. Silent install and removal: msiexec /i V19_0.1.30_x64_en-US.msi /qn /norestart msiexec /x V19_0.1.30_x64_en-US.msi /qn /norestart The direct installers are not Authenticode-signed, so SmartScreen can warn when people install by hand; managed installs are not affected. The Microsoft Store edition (V19 Studio, ID 9NT5CQGD24GL) is signed by Microsoft and can be deployed from Intune as a Microsoft Store app or with winget. macOS (Jamf, Intune) Check the download page for the release you deploy: current macOS disk images are signed and notarized, and Windows builds are not yet Authenticode-signed. Deploy the .dmg directly where your tool supports disk images, such as Intune's macOS app (DMG) type, or turn it into a package for Jamf: hdiutil attach V19_0.1.30_",
    "source": "app/docs/desktop-install/page.tsx",
-   "sourceSha256": "0ef5b023ab1a8ed9b427e20e137ac29586dc2687000ffc34feda7c2958ab2e8e"
+   "sourceSha256": "69c0ac98c6ea4737110c0ebe3354416b47d832c0557ed25431865b072f57ea14"
+  },
+  {
+   "href": "/docs/enterprise-deployment#packages",
+   "title": "Which package to approve",
+   "text": "Every file is listed on the download page and the public release page with its size, SHA-256 checksum and detached GPG signature. The direct Windows installers are not yet Authenticode-signed, so SmartScreen can warn when someone opens them by hand; installs pushed by Intune or Configuration Manager are not affected, and the Store edition has no warning. Each release is installed on clean Windows and macOS machines the way an MDM would install it: a silent MSI install with Group Policy values applied and then removed, and the notarized disk image wrapped as a package with managed preferences. The enterprise packaging runs are public.",
+   "source": "app/docs/enterprise-deployment/page.tsx",
+   "sourceSha256": "a97716a60aba1e3d993c21ad1604eddfd2114d0de1670be8e0af1ec2cfb074ef"
+  },
+  {
+   "href": "/docs/enterprise-deployment#windows",
+   "title": "Windows: Intune, Configuration Manager, winget",
+   "text": "Microsoft Store (recommended) In Intune, add an app of type Microsoft Store app (new) , search for V19 Studio and assign it as required or available. Microsoft installs it for each user and updates it automatically. With winget, for example from a Configuration Manager script or a provisioning package: winget install --id 9NT5CQGD24GL --source msstore --accept-package-agreements --accept-source-agreements --silent MSI The MSI installs for all users under Program Files and keeps the same upgrade code in every release ( {\" \"} ), so a newer MSI replaces the older one. Intune detects it by its product code; Configuration Manager can use the MSI product code or the upgrade code as the detection rule. msiexec /i V19_0.1.30_x64_en-US.msi /qn /norestart /l*v %TEMP%\\\\v19-install.log msiexec /x V19_0.1.30_x64_en-US.msi /qn /norestart The MSI is not listed in the community winget repository yet. Until it is, use the Store ID above with winget, or deploy the MSI directly. Per-user installer (.exe) The -setup.exe installs for the current user without administrator rights. Silent install is /S ; remove it with the uninstaller in the user's profile, also with /S . V19_0.1.30_x64-setup.exe /S",
+   "source": "app/docs/enterprise-deployment/page.tsx",
+   "sourceSha256": "a97716a60aba1e3d993c21ad1604eddfd2114d0de1670be8e0af1ec2cfb074ef"
+  },
+  {
+   "href": "/docs/enterprise-deployment#macos",
+   "title": "macOS: Intune, Jamf, Kandji",
+   "text": "The disk images are signed with the Vision XIX Labs Developer ID and notarized by Apple, with the ticket stapled, so Gatekeeper accepts them without an internet check. The bundle identifier is com.visionxixlabs.axiom ; use it with CFBundleShortVersionString as the detection rule. Intune: add a macOS app (DMG) and upload the disk image for your Macs' chip. Jamf Pro / Kandji: upload the DMG as a custom app, or wrap the app in a package for your catalog: hdiutil attach V19_0.1.30_aarch64.dmg -nobrowse -mountpoint /tmp/v19 pkgbuild --component /tmp/v19/V19.app --install-location /Applications V19-0.1.30.pkg hdiutil detach /tmp/v19 The app inside stays signed and notarized. Sign the wrapper with your own installer certificate if your tool requires a signed package (for example Intune's macOS LOB .pkg type).",
+   "source": "app/docs/enterprise-deployment/page.tsx",
+   "sourceSha256": "a97716a60aba1e3d993c21ad1604eddfd2114d0de1670be8e0af1ec2cfb074ef"
+  },
+  {
+   "href": "/docs/enterprise-deployment#linux",
+   "title": "Linux",
+   "text": "Add the .deb or .rpm to your internal repository and install it with your configuration tooling: sudo apt install ./V19_0.1.30_amd64.deb sudo dnf install ./V19-0.1.30-1.x86_64.rpm",
+   "source": "app/docs/enterprise-deployment/page.tsx",
+   "sourceSha256": "a97716a60aba1e3d993c21ad1604eddfd2114d0de1670be8e0af1ec2cfb074ef"
+  },
+  {
+   "href": "/docs/enterprise-deployment#verify",
+   "title": "Check every file before it enters your catalog",
+   "text": "Download the release public key once from the release repository ( axiom-public-key.asc ) and confirm its fingerprint is 857B 2A06 984C D231 559F 4BB4 7A96 19F5 9D35 D120 . Then: Each release also publishes a CycloneDX software bill of materials ( -sbom.cdx.json ) and a source-bound candidate manifest listing the source commit, build run and SHA-256 of every file.",
+   "source": "app/docs/enterprise-deployment/page.tsx",
+   "sourceSha256": "a97716a60aba1e3d993c21ad1604eddfd2114d0de1670be8e0af1ec2cfb074ef"
+  },
+  {
+   "href": "/docs/enterprise-deployment#settings",
+   "title": "Organization settings",
+   "text": "Push settings with whichever tool you already use. Every setting is optional. Use one method per computer: if V19 finds two (for example a JSON file and a Group Policy), it stays locked and asks people to contact IT, so an old file can never quietly override what you pushed. Windows: Group Policy or Intune (V19 0.1.31 and later) Download V19.admx and en-US/V19.adml . Copy them to your central store ( \\\\domain\\SYSVOL\\domain\\Policies\\PolicyDefinitions ), or import them in Intune under Devices → Configuration → Import ADMX and create a Templates profile. The settings appear under Vision XIX Labs → V19 and are written to HKLM\\SOFTWARE\\Policies\\VisionXIXLabs\\V19 . macOS: configuration profile (V19 0.1.31 and later) Edit the sample v19-settings.mobileconfig and upload it to Jamf, Kandji, Intune or your MDM as a custom profile, or enter the same keys for the preference domain com.visionxixlabs.axiom in Jamf's Application & Custom Settings. Any platform: settings file (V19 0.1.28 and later) A JSON file at %ProgramData%\\VisionXIXLabs\\V19\\policy.json , /Library/Application Support/VisionXIXLabs/V19/policy.json or /etc/v19/policy.json . The ready-made scripts check every value and set admin-only permissions: Windows (PowerShell) , macOS (Jamf parameters 4 to 8) and Linux . {` `} Find your workspace ID in the cockpit under Settings → Security. A setting V19 does not recognize, a wrong value type or an unreadable source keeps V19 locked until IT fixes it, so a broken policy never silently",
+   "source": "app/docs/enterprise-deployment/page.tsx",
+   "sourceSha256": "a97716a60aba1e3d993c21ad1604eddfd2114d0de1670be8e0af1ec2cfb074ef"
+  },
+  {
+   "href": "/docs/enterprise-deployment#network",
+   "title": "Network, proxies and certificates",
+   "text": "V19 connects only to visionxixlabs.com over HTTPS (port 443), or to your own server when serverUrl is set. Sign-in opens the person's default browser and returns through the axiom-agent:// link, which every installer registers. V19 uses the system proxy on Windows and macOS and HTTPS_PROXY on Linux, and trusts the operating system certificate store, so TLS-inspection certificates your company deploys work without extra setup. Connectors and AI model providers your team enables are reached from the V19 service, not from the desktop.",
+   "source": "app/docs/enterprise-deployment/page.tsx",
+   "sourceSha256": "a97716a60aba1e3d993c21ad1604eddfd2114d0de1670be8e0af1ec2cfb074ef"
+  },
+  {
+   "href": "/docs/enterprise-deployment#security-review",
+   "title": "Security review and vendor onboarding",
+   "text": "The Trust page has answers to common vendor security questionnaire topics (SIG Lite and CAIQ style), the data-flow diagram, the subprocessor list and current limits, including that V19 holds no SOC 2 or ISO 27001 certification yet. Download the answers as a spreadsheet for your vendor-risk tool, and report vulnerabilities through security.txt .",
+   "source": "app/docs/enterprise-deployment/page.tsx",
+   "sourceSha256": "a97716a60aba1e3d993c21ad1604eddfd2114d0de1670be8e0af1ec2cfb074ef"
   },
   {
    "href": "/docs/execution-plans#read",
    "title": "Read the proposed change",
    "text": "Before reviewing a plan, identify what it proposes and where its effects would occur. Field names vary by workflow; inspect the exact record rather than assuming every plan contains the same fields. Source The repository, branch, tag, commit or other source evidence shown for this request. Check which revision the review actually covers. Target The account, environment, service, ticket or connected-app destination. A familiar name alone is not proof that it is the intended target. Change The exact action and content proposed. Read the displayed payload and limitations before making a decision. Review and window Who must act, the saved revision, and any displayed expiry or execution window. A recorded date is not permission to extend it. Review and execution guidance explains the registered Agent workflow. Release readiness explains why a recorded request is not enough to establish readiness.",
    "source": "app/docs/execution-plans/page.tsx",
-   "sourceSha256": "55a284e55115bb546249efddc3863085aef72bd2404e55a8adc27720135e4679"
+   "sourceSha256": "4ea1162468af197358f09f6f2481dabe8de20bb387bd52b05021a46f37aed254"
   },
   {
    "href": "/docs/execution-plans#states",
    "title": "Keep four different states separate",
    "text": "These are concepts for reading a workflow, not a promise that every installed surface uses the same status names or controls. Saved plan The intended work is recorded. Saving does not grant permissions, record an independent decision or prove that a provider was contacted. Independent review An authorized reviewer records a decision about the exact version shown. That decision is not an execution receipt. Who may execute, and whether execution is separate, depends on the supported workflow and installed version. Execution attempt The supported execution path checks current authority and the exact action. An attempt may be refused, fail or remain uncertain. An acknowledgment or completed HTTP request is not proof of the intended external result. Verified outcome Use the workflow’s actual provider observation or readback. A deployment dispatch does not prove application health or rollback; those need their own evidence.",
    "source": "app/docs/execution-plans/page.tsx",
-   "sourceSha256": "55a284e55115bb546249efddc3863085aef72bd2404e55a8adc27720135e4679"
+   "sourceSha256": "4ea1162468af197358f09f6f2481dabe8de20bb387bd52b05021a46f37aed254"
   },
   {
    "href": "/docs/execution-plans#changes",
    "title": "When the plan or access changes",
    "text": "Compare the current source, target, proposed content and saved revision with the exact review. Do not reuse an expired review or assume an old approval covers changed work. Follow the workflow’s supported refresh or new-review path when it is available. Do not edit old history, extend a deadline yourself or assume a consumed attempt can be renewed. Renewal and recovery rules are workflow-specific; this guide grants no exception.",
    "source": "app/docs/execution-plans/page.tsx",
-   "sourceSha256": "55a284e55115bb546249efddc3863085aef72bd2404e55a8adc27720135e4679"
+   "sourceSha256": "4ea1162468af197358f09f6f2481dabe8de20bb387bd52b05021a46f37aed254"
   },
   {
    "href": "/docs/execution-plans#unknown",
    "title": "When the outcome is unknown",
    "text": "Do not resend an uncertain or consumed action. A timeout does not prove that no write occurred. Keep the original request and inspect its supported read-only history or recovery state. Inspect an uncertain operation before preparing any replacement. If further review is needed, involve the authorized requester and independent reviewer. Do not post private operation identifiers, tokens, source contents or customer data in public URLs. Account help (sign-in required) is separate from reading this public reference.",
    "source": "app/docs/execution-plans/page.tsx",
-   "sourceSha256": "55a284e55115bb546249efddc3863085aef72bd2404e55a8adc27720135e4679"
+   "sourceSha256": "4ea1162468af197358f09f6f2481dabe8de20bb387bd52b05021a46f37aed254"
   },
   {
    "href": "/docs/faq#more",
@@ -433,168 +489,168 @@
    "title": "Prerequisites",
    "text": "A supported macOS, Windows, or Linux system listed on the download page Permission to install software on the workstation HTTPS access to the configured V19 API and any integrations you enable An organization identity and connector accounts supplied by your administrator",
    "source": "app/docs/getting-started/page.tsx",
-   "sourceSha256": "a615ec0d87bf788ce30ff5aafc39bb874b984a49b3a7303080e7ab5d2145ba1e"
+   "sourceSha256": "cda57dee5badad9aeeca2f2f009e3d8bc5d4e617cd73ca21229b2d65b55998bc"
   },
   {
    "href": "/docs/getting-started#install",
    "title": "Step 1 — Download and install",
-   "text": "Open Download V19 . Choose the architecture that matches your device. When a verified installer is available, its download link opens the matching file. A check availability link asks the service to look up the current release for that platform. Confirm the displayed version and read the platform-specific signing or notarization status. Detached GPG signatures verify release origin, but they do not replace operating-system code signing. Follow your organization's software-installation policy. Follow the desktop installation guide for macOS, Windows, or Linux. If the release is marked unsigned, expect the operating system to warn you; do not bypass that warning where policy forbids unsigned software.",
+   "text": "Open Download V19 . Choose the architecture that matches your device. When a verified installer is available, its download link opens the matching file. A check availability link asks the service to look up the current release for that platform. Confirm the displayed version and read the platform-specific signing or notarization status. Detached GPG signatures verify release origin, but they do not replace operating-system code signing. Follow your organization's software-installation policy. Follow the desktop installation guide for macOS, Windows, or Linux. On Windows, the simplest route is V19 Studio in the Microsoft Store , which Microsoft signs and updates. The macOS builds are signed and notarized by Apple. If your operating system still warns you, follow your organization's policy before going further.",
    "source": "app/docs/getting-started/page.tsx",
-   "sourceSha256": "a615ec0d87bf788ce30ff5aafc39bb874b984a49b3a7303080e7ab5d2145ba1e"
+   "sourceSha256": "cda57dee5badad9aeeca2f2f009e3d8bc5d4e617cd73ca21229b2d65b55998bc"
   },
   {
    "href": "/docs/getting-started#authenticate",
    "title": "Step 2 — Authenticate the desktop",
    "text": "The app opens a short-lived pairing flow in your browser. Sign in with the organization identity your administrator configured, review the request, and approve it. V19 polls the pairing status and receives a scoped desktop session after approval. A failed, expired, or rejected request remains visible and must not be reported as connected.",
    "source": "app/docs/getting-started/page.tsx",
-   "sourceSha256": "a615ec0d87bf788ce30ff5aafc39bb874b984a49b3a7303080e7ab5d2145ba1e"
+   "sourceSha256": "cda57dee5badad9aeeca2f2f009e3d8bc5d4e617cd73ca21229b2d65b55998bc"
   },
   {
    "href": "/docs/getting-started#configure",
    "title": "Step 3 — Configure integrations",
    "text": "A fresh installation should show useful empty states. Add only the repositories, applications, environments, clients, and connectors required for the deployment workflow you intend to run. Begin with the GitHub App and select only the repositories required for your workflow. AWS ECS delivery additionally requires a configured environment target and OIDC role. Other integrations remain unavailable until their server registration and live validation succeed. Under Import in the web console, paste a Harness pipeline YAML, an Octopus deployment process (Config-as-Code OCL or API JSON), a GitHub Actions workflow, a .gitlab-ci.yml or a declarative Jenkinsfile. V19 previews the environments, approvals and steps it found and creates the environments for you. An approval carries over to every environment it held in the source, a production environment always gets at least one approval, and anything V19 doesn't import (lifecycles, channels, tenants, variables, retention) is listed under Set up by hand . Your first Harness or Octopus import that deploys somewhere makes production services free for 6 months once service charges apply. See Moving from Harness or Octopus . First check whether desktop enrollment is enabled for that provider and workspace. If the app labels setup blocked, it will not request provider secrets; an administrator must complete the scoped connector-management setup. A successful status must come from a real configured integration response—sample connectors and th",
    "source": "app/docs/getting-started/page.tsx",
-   "sourceSha256": "a615ec0d87bf788ce30ff5aafc39bb874b984a49b3a7303080e7ab5d2145ba1e"
+   "sourceSha256": "cda57dee5badad9aeeca2f2f009e3d8bc5d4e617cd73ca21229b2d65b55998bc"
   },
   {
    "href": "/docs/getting-started#workflow",
    "title": "Step 4 — Complete a deployment workflow",
    "text": "{GOVERNED_JOURNEY.map((stage, index) => ( ))} In desktop builds containing this guide, Documentation provides buttons to open each of these screens. Missing credentials, policy approval or provider validation remain blockers. Capture deployment intake and required operational context. Resolve readiness checks, missing permissions, and dependencies. Generate or select the versioned playbook. Collect required approvals and separation-of-duties decisions. Follow guided execution; unavailable or failed adapters remain explicit. Run validation or schedule deferred validation with an owner. Collect evidence, review audit history, and close only when exit criteria pass. For the released AWS ECS path, approval dispatches the tenant-owned GitHub Actions workflow. Treat any unavailable adapter as a blocker rather than a synthetic success.",
    "source": "app/docs/getting-started/page.tsx",
-   "sourceSha256": "a615ec0d87bf788ce30ff5aafc39bb874b984a49b3a7303080e7ab5d2145ba1e"
+   "sourceSha256": "cda57dee5badad9aeeca2f2f009e3d8bc5d4e617cd73ca21229b2d65b55998bc"
   },
   {
    "href": "/docs/getting-started#example-plan-metadata",
    "title": "Example plan metadata",
    "text": "This illustrative release intake excerpt records an application, environment, source branch, pending pull request approval, and rollback availability. A complete release request also needs its scoped inputs and evidence. Review all required approvals before execution.",
    "source": "app/docs/getting-started/page.tsx",
-   "sourceSha256": "a615ec0d87bf788ce30ff5aafc39bb874b984a49b3a7303080e7ab5d2145ba1e"
+   "sourceSha256": "cda57dee5badad9aeeca2f2f009e3d8bc5d4e617cd73ca21229b2d65b55998bc"
   },
   {
    "href": "/docs/getting-started#next",
    "title": "Next steps",
    "text": "→ Desktop installation details → AWS setup and permissions → Explore the isolated product sandbox",
    "source": "app/docs/getting-started/page.tsx",
-   "sourceSha256": "a615ec0d87bf788ce30ff5aafc39bb874b984a49b3a7303080e7ab5d2145ba1e"
+   "sourceSha256": "cda57dee5badad9aeeca2f2f009e3d8bc5d4e617cd73ca21229b2d65b55998bc"
   },
   {
    "href": "/docs/governance-approvals#who",
    "title": "Who can decide",
    "text": "Owners, admins, operators and security reviewers can record an approval. Nobody can approve their own proposal: another authorized reviewer must. The person who proposed an action can always cancel it.",
    "source": "app/docs/governance-approvals/page.tsx",
-   "sourceSha256": "354970cf76eaf8050335ad98303b56c00031bc3d0e6b68d164e7c2323f8fcdad"
+   "sourceSha256": "9f95b8b5ff31bdc5e3895b6fa8eccb752311b476a0026da768bcadfdb478ec04"
   },
   {
    "href": "/docs/governance-approvals#review",
    "title": "Review an action",
    "text": "Each pending action shows its tool, risk level and when it was created. Branch, file-commit and pull-request proposals include their exact changes, for example Review file changes or Review pull request . Read them before deciding. For reviewed branch, file, pull-request and AWS restart proposals, approving records your decision only. The requester runs the action separately, and the page says so.",
    "source": "app/docs/governance-approvals/page.tsx",
-   "sourceSha256": "354970cf76eaf8050335ad98303b56c00031bc3d0e6b68d164e7c2323f8fcdad"
+   "sourceSha256": "9f95b8b5ff31bdc5e3895b6fa8eccb752311b476a0026da768bcadfdb478ec04"
   },
   {
    "href": "/docs/governance-approvals#rules",
    "title": "Approval rules",
    "text": "An approval is bound to the exact action, expires after 24 hours and is used once before the action runs. An expired proposal, or one without an integrity binding, cannot be approved: ask for a fresh proposal, because an old approval cannot restore it. Reject means nothing was executed. Environment approval rules. Under Environment approvals , choose how many people (one to five, never the person deploying) must approve a deployment to each environment, and who may approve: owners and admins, or an approver group such as a change advisory board. Groups are managed under Approver groups : owners and admins create them and add people (any role); only owners remove people or delete a group, and only owners change which group an environment uses. An approval stops counting if any of its approvers leaves the group or the workspace, or if the environment switches to other approvers; asking again then starts a fresh request. An approval serves only the person who asked for it. Approving needs a reason, recorded with the approver's name, email and time like a signature; each approver's reason is kept with their approval, and an admin can't add themselves to an approver group (an owner can). Admins can add or raise a rule; only owners can lower or remove one. When someone deploys to that environment from the desktop app without an approval, V19 refuses and offers Request approval with a reason. The request covers one exact commit of one repository and appears under Deployments waiting",
    "source": "app/docs/governance-approvals/page.tsx",
-   "sourceSha256": "354970cf76eaf8050335ad98303b56c00031bc3d0e6b68d164e7c2323f8fcdad"
+   "sourceSha256": "9f95b8b5ff31bdc5e3895b6fa8eccb752311b476a0026da768bcadfdb478ec04"
   },
   {
    "href": "/docs/governance-approvals#limits",
    "title": "What this page shows",
    "text": "The inbox shows up to 20 pending actions. It is not a complete approval or outcome history; use the audit log for that.",
    "source": "app/docs/governance-approvals/page.tsx",
-   "sourceSha256": "354970cf76eaf8050335ad98303b56c00031bc3d0e6b68d164e7c2323f8fcdad"
+   "sourceSha256": "9f95b8b5ff31bdc5e3895b6fa8eccb752311b476a0026da768bcadfdb478ec04"
   },
   {
    "href": "/docs/governance-approvals#scope",
    "title": "Workspace and platform approvals are different",
-   "text": "This inbox is for your workspace's Agent proposals. Release, ticket and connected-app reviews belong to their own exact workflows; a decision in one does not authorize an action in another. A workspace owner or reviewer is not automatically an V19 platform administrator. V19's own deployment and issuer controls require separate platform authority. The prepared platform-control workflow remains local development work, not a control available from this inbox or proof of complete Governance enforcement.",
+   "text": "This inbox is for your workspace's Agent proposals. Release, ticket and connected-app reviews belong to their own exact workflows; a decision in one does not authorize an action in another. A workspace owner or reviewer is not automatically a V19 platform administrator. V19's own deployment and issuer controls require separate platform authority. The prepared platform-control workflow remains local development work, not a control available from this inbox or proof of complete Governance enforcement.",
    "source": "app/docs/governance-approvals/page.tsx",
-   "sourceSha256": "354970cf76eaf8050335ad98303b56c00031bc3d0e6b68d164e7c2323f8fcdad"
+   "sourceSha256": "9f95b8b5ff31bdc5e3895b6fa8eccb752311b476a0026da768bcadfdb478ec04"
   },
   {
    "href": "/docs/governance-approvals#outcomes",
    "title": "Read the result before trying again",
    "text": "Approval means a decision was recorded; it does not prove an action ran or succeeded. When execution is separate, the original requester must use the exact approved action and the service checks current permissions again. If the result is unknown or a response is lost, retain the original action or request reference and inspect its saved history. Do not automatically resend it, create a replacement, or assume that an expired review means nothing happened. A later observation can add evidence without erasing the original attempt. A provider accepting a command is not proof a deployment is healthy. A recorded issuer drain is not proof existing credentials were revoked or expired. Read the exact workflow's outcome and limitations; a historical record does not grant new permission.",
    "source": "app/docs/governance-approvals/page.tsx",
-   "sourceSha256": "354970cf76eaf8050335ad98303b56c00031bc3d0e6b68d164e7c2323f8fcdad"
+   "sourceSha256": "9f95b8b5ff31bdc5e3895b6fa8eccb752311b476a0026da768bcadfdb478ec04"
   },
   {
    "href": "/docs/governance-approvals#policy-as-code",
    "title": "Keep policy rules in Git",
    "text": "Owners and admins can choose Download policy file under Policy as code on the Governance page. The file lists this workspace's policy rules in a stable, sorted JSON format, so it can be reviewed and versioned like code. Paste a changed file and choose Preview changes to see added, changed and removed rules. Changes that weaken governance are listed under Loosens governance : a rule that no longer blocks releases, is disabled, newly allows exceptions, no longer requires evidence, or is removed. A preview never changes a rule. The preview also backtests the file. It replays the policy violations recorded on releases in the last 90 days, once under the current rules and once under the proposed file. It then shows how many releases were blocked before and would be blocked now, which releases would newly be blocked or no longer be blocked, and which rules cause the difference. A rule the file adds has no recorded history, so its effect is shown as unknown rather than zero. To apply a file, choose Request this change . The request records the diff and a fingerprint of the current rules, and appears under Change requests with what it adds, changes and disables. A different owner or admin must choose Approve and apply ; the person who requested it cannot. Approval applies the whole file in one step, and only if the rules still match the fingerprint; if anything changed since the request, it is marked stale and nothing is applied. Rules removed from the file are disabled rather than d",
    "source": "app/docs/governance-approvals/page.tsx",
-   "sourceSha256": "354970cf76eaf8050335ad98303b56c00031bc3d0e6b68d164e7c2323f8fcdad"
+   "sourceSha256": "9f95b8b5ff31bdc5e3895b6fa8eccb752311b476a0026da768bcadfdb478ec04"
   },
   {
    "href": "/docs/governance-approvals#lifecycles",
    "title": "Promotion lifecycles",
    "text": "Branch policies. In the desktop app under Settings, a branch policy for a repository and environment can require a merged pull request, passing repository tests, a release tag, CODEOWNERS approval, a change ticket, promotion from an earlier environment and a signed commit . With the signed-commit requirement, V19 asks GitHub before every deploy whether it verified the commit's signature (GPG, SSH or S/MIME, or a commit GitHub made itself) and refuses unsigned or unverified commits; if GitHub can't answer, the deploy is refused rather than allowed. Under Promotion lifecycles , Governance shows for each repository the order releases move through environments. The order comes from enabled branch policies that require promotion from an earlier environment; environments in the same box have no order between them. Warnings point out gaps: a production environment that can receive a release never deployed to an earlier environment, promotion from the same or a later stage, promotion from an environment that no longer exists, and environments that require promotion from each other. Deployment checks enforce the policies; this view does not change them.",
    "source": "app/docs/governance-approvals/page.tsx",
-   "sourceSha256": "354970cf76eaf8050335ad98303b56c00031bc3d0e6b68d164e7c2323f8fcdad"
+   "sourceSha256": "9f95b8b5ff31bdc5e3895b6fa8eccb752311b476a0026da768bcadfdb478ec04"
   },
   {
    "href": "/docs/integration-setup#shared",
    "title": "Before connecting a provider",
    "text": "Set the production V19 origin as NEXTAUTH_URL ; callback construction fails closed when the origin is not trusted. Register the exact HTTPS callback shown below. Wildcard callback domains are not supported. Store client secrets only in the hosting platform's encrypted secret manager—never in NEXT_PUBLIC_* , the desktop app, logs, or Git. Redeploy the service after adding credentials, then use Apps & skills or Settings → Integrations to start consent. Run the harmless validation step. V19 does not label a connection active from consent alone.",
    "source": "app/docs/integration-setup/page.tsx",
-   "sourceSha256": "50dd20457048d51cf0982af37aa6cc530f1b51837f20b9be5eaac4dc5536468c"
+   "sourceSha256": "90b5e4ba605e0d9a36bb00a97d849e4a101c994790332d20b613fb0f7c4b99c0"
   },
   {
    "href": "/docs/integration-setup#github",
    "title": "GitHub App",
    "text": "Use this setup to grant the app access to selected repositories. GitHub account sign-in uses a separate OAuth flow. {`$ /api/integrations/github/install-callback`} Set the App slug, App ID, installation-token signing key, and webhook secret using the deployment secret manager. Grant only the repository permissions required by the enabled V19 workflows. A workspace admin reviews GitHub's installation screen and selects repositories. V19 records the installation, then verifies scoped read access before showing it as validated.",
    "source": "app/docs/integration-setup/page.tsx",
-   "sourceSha256": "50dd20457048d51cf0982af37aa6cc530f1b51837f20b9be5eaac4dc5536468c"
+   "sourceSha256": "90b5e4ba605e0d9a36bb00a97d849e4a101c994790332d20b613fb0f7c4b99c0"
   },
   {
    "href": "/docs/integration-setup#gitlab",
    "title": "GitLab repository connection and account sign-in",
    "text": "Read-only GitLab repository setup is available only where the workspace feature is enabled. If you see Manage GitLab in Control → Integrations , open it as a workspace owner or admin and select a tracked GitLab repository. If the option is absent, setup is unavailable in that workspace. Use Register project credential to save the exact project ID, expiry date and approved read-only project credential. Pending registration alone does not enable sync. Use Verify read access with the separate verifier in the setup form. Keep tokens out of chat and support requests. Once the status is Read access validated , the bound repository can sync merge requests, releases and existing pipeline evidence. The connection cannot run GitLab CI or modify a repository. If setup is bound to another repository, select that repository to manage the existing binding. Revoke in V19 removes the stored credential and stops V19 sync for that project. Manage the original token separately in GitLab. GitLab account sign-in and linking are separate from repository consent. If your sign-in page offers GitLab, using it identifies your account. It does not connect repositories, grant GitLab CI access or authorize actions in a workspace.",
    "source": "app/docs/integration-setup/page.tsx",
-   "sourceSha256": "50dd20457048d51cf0982af37aa6cc530f1b51837f20b9be5eaac4dc5536468c"
+   "sourceSha256": "90b5e4ba605e0d9a36bb00a97d849e4a101c994790332d20b613fb0f7c4b99c0"
   },
   {
    "href": "/docs/integration-setup#gitlab-status-recovery",
    "title": "GitLab setup status and recovery",
    "text": "If GitLab setup says V19 could not confirm the update , first check the current connection for the same repository. Use Refresh status when the connection panel is visible, or Refresh GitLab status if the setup status is unavailable. After saving, Awaiting validation means you can validate the pending project credential. Read access validated means the current repository binding has a valid read check. Revoked in V19 means V19 stopped using the stored credential. A refresh reads the current status without resending your update. If the status remains unavailable, wait for a fresh result before deciding whether to retry.",
    "source": "app/docs/integration-setup/page.tsx",
-   "sourceSha256": "50dd20457048d51cf0982af37aa6cc530f1b51837f20b9be5eaac4dc5536468c"
+   "sourceSha256": "90b5e4ba605e0d9a36bb00a97d849e4a101c994790332d20b613fb0f7c4b99c0"
   },
   {
    "href": "/docs/integration-setup#airflow",
    "title": "Apache Airflow",
    "text": "In the desktop app, a workspace administrator opens Batches → Connection and uses the secure Airflow connection form. Use the HTTPS base address of your Airflow 3 deployment and choose username and password or an existing bearer token. Enter credentials only in the connection form. Select Validate & connect and wait for V19 to confirm the connection. Choose a DAG to inspect available runs. If validation fails or status is unavailable, check the endpoint and credentials and refresh before relying on the evidence. A validated connection gives no automatic permission to start, retry or schedule a run. For Prefect, Dagster and Argo Workflows, see the read-only batch provider guide .",
    "source": "app/docs/integration-setup/page.tsx",
-   "sourceSha256": "50dd20457048d51cf0982af37aa6cc530f1b51837f20b9be5eaac4dc5536468c"
+   "sourceSha256": "90b5e4ba605e0d9a36bb00a97d849e4a101c994790332d20b613fb0f7c4b99c0"
   },
   {
    "href": "/docs/integration-setup#slack",
    "title": "Slack",
-   "text": "Implementation review. Customer OAuth and message delivery are not release-verified. The settings below describe operator configuration. {`$ /api/integrations/slack/callback`} SLACK_CLIENT_ID= SLACK_CLIENT_SECRET= The current workflow requests channels:read and chat:write . It does not request direct messages, private-channel history, commands, or broad message history.",
+   "text": "Early preview. V19 can post release notifications to a Slack channel; delivery hasn’t been confirmed with a customer workspace yet. The settings below are for whoever runs your V19 server. {`$ /api/integrations/slack/callback`} SLACK_CLIENT_ID= SLACK_CLIENT_SECRET= The current workflow requests channels:read and chat:write . It does not request direct messages, private-channel history, commands, or broad message history.",
    "source": "app/docs/integration-setup/page.tsx",
-   "sourceSha256": "50dd20457048d51cf0982af37aa6cc530f1b51837f20b9be5eaac4dc5536468c"
+   "sourceSha256": "90b5e4ba605e0d9a36bb00a97d849e4a101c994790332d20b613fb0f7c4b99c0"
   },
   {
    "href": "/docs/integration-setup#teams",
    "title": "Microsoft tenant / Teams",
    "text": "The current scope verifies tenant identity. Check your installed version and workspace state before starting consent. {`$ /api/integrations/teams/callback`} MICROSOFT_CLIENT_ID= MICROSOFT_CLIENT_SECRET= MICROSOFT_TENANT_ID= The authorization-code flow uses PKCE and currently requests openid , offline_access , and User.Read . This verifies tenant identity; it does not grant Teams messaging authority.",
    "source": "app/docs/integration-setup/page.tsx",
-   "sourceSha256": "50dd20457048d51cf0982af37aa6cc530f1b51837f20b9be5eaac4dc5536468c"
+   "sourceSha256": "90b5e4ba605e0d9a36bb00a97d849e4a101c994790332d20b613fb0f7c4b99c0"
   },
   {
    "href": "/docs/integration-setup#linear",
    "title": "Linear",
    "text": "Planned. There is no verified customer activation path. The settings below describe operator configuration. {`$ /api/integrations/linear/callback`} LINEAR_CLIENT_ID= LINEAR_CLIENT_SECRET= Consent requests read and issues:create . Mutating Agent actions remain separately approval-gated and auditable after the connection is active.",
    "source": "app/docs/integration-setup/page.tsx",
-   "sourceSha256": "50dd20457048d51cf0982af37aa6cc530f1b51837f20b9be5eaac4dc5536468c"
+   "sourceSha256": "90b5e4ba605e0d9a36bb00a97d849e4a101c994790332d20b613fb0f7c4b99c0"
   },
   {
    "href": "/docs/integration-setup#states",
    "title": "Understand connection states",
    "text": "Setup required: the service is missing an OAuth registration, trusted callback origin, or production secret. A workspace user cannot fix this in the desktop app. Awaiting validation: provider consent returned successfully, but V19 has not yet completed a live server-side check. Active / validated read-only: the scoped provider token or GitHub installation passed live validation. Needs attention / validation overdue: validation failed or is stale. Revalidate before relying on the connection for release evidence. Never paste a client secret into Agent chat or a repository file. If a secret was exposed, revoke it at the provider, rotate it in the secret manager, and review the V19 audit trail before reconnecting.",
    "source": "app/docs/integration-setup/page.tsx",
-   "sourceSha256": "50dd20457048d51cf0982af37aa6cc530f1b51837f20b9be5eaac4dc5536468c"
+   "sourceSha256": "90b5e4ba605e0d9a36bb00a97d849e4a101c994790332d20b613fb0f7c4b99c0"
   },
   {
    "href": "/docs/mcp-tools#enable",
@@ -636,49 +692,49 @@
    "title": "Roles",
    "text": "Owner : full control, one per workspace; ownership moves only through an explicit handoff. Admin : manages members, billing, integrations and every engineer setting. Operator : runs scans, approves engineer actions and configures the workforce, but cannot manage billing or members. Security reviewer : reads findings, approvals and the audit trail, and can vote on approvals but not start engineer actions. Finance viewer : reads cost recommendations and panels, with no write access. Read-only : reads dashboards; no vote, run or manage.",
    "source": "app/docs/members/page.tsx",
-   "sourceSha256": "00369e6573505c4493ef4c4bc4805c679941f2a4c734266a05773dce29df9004"
+   "sourceSha256": "ae818dbb7429f07ff146386b4de2217ec65b68c4ed47cfc675bff80316b95b05"
   },
   {
    "href": "/docs/members#invite",
    "title": "Invite a teammate",
    "text": "Enter an email address, choose a role (Operator by default) and choose Create invitation link . V19 does not email the link: copy it and send it yourself. The owner role cannot be given by invitation. Starting in the paired app? See workspace access in desktop Settings for the account and workspace checks on the browser shortcut. Invitation links expire after 7 days. Removing a member also voids every earlier invitation for that email.",
    "source": "app/docs/members/page.tsx",
-   "sourceSha256": "00369e6573505c4493ef4c4bc4805c679941f2a4c734266a05773dce29df9004"
+   "sourceSha256": "ae818dbb7429f07ff146386b4de2217ec65b68c4ed47cfc675bff80316b95b05"
   },
   {
    "href": "/docs/members#change",
    "title": "Change a role or remove someone",
    "text": "Use Update or Remove on a member's row. You cannot change your own role or the owner's. If V19 cannot confirm the audit record for a change, it says so; check the member list before trying again, because the change may already have happened. If your workspace is enrolled in Governance, promotions and new invitations wait until membership changes have reviewed Governance coverage. Demoting and removing members always work, so you can reduce access at any time.",
    "source": "app/docs/members/page.tsx",
-   "sourceSha256": "00369e6573505c4493ef4c4bc4805c679941f2a4c734266a05773dce29df9004"
+   "sourceSha256": "ae818dbb7429f07ff146386b4de2217ec65b68c4ed47cfc675bff80316b95b05"
   },
   {
    "href": "/docs/members#requests",
    "title": "Access requests",
    "text": "Members can ask for a higher role through Ask V19. Owners and admins see requests from the last 30 days under Access requests , with the reason given. A request never changes anything by itself: if you agree, change the role in the member list.",
    "source": "app/docs/members/page.tsx",
-   "sourceSha256": "00369e6573505c4493ef4c4bc4805c679941f2a4c734266a05773dce29df9004"
+   "sourceSha256": "ae818dbb7429f07ff146386b4de2217ec65b68c4ed47cfc675bff80316b95b05"
   },
   {
    "href": "/docs/members#scim",
    "title": "Provision people from your identity provider (SCIM)",
-   "text": "Microsoft Entra ID, Okta and other SCIM 2.0 directories can keep your V19 workspace in step with your company directory. Create an API key with the scim:provision scope under API keys, then in your identity provider's provisioning settings enter: Tenant or base URL: https://visionxixlabs.com/api/scim/v2 Secret token: the API key (sent as a bearer token) Matching attribute: userName (the person's email). Users only; group provisioning is not used. When the directory adds someone, V19 records them as provisioned but grants nothing: they still join through an invite, and their role comes from the workspace. When the directory deactivates or removes someone, V19 signs them out of every desktop session in this workspace straight away and suspends their membership. The record and the audit trail are kept. The workspace owner is never suspended by SCIM, so a directory mistake cannot lock you out. Reactivating someone in the directory does not restore access by itself: an admin re-admits them. Every change appears in the audit log with the API key that made it. API keys expire after at most 90 days, so put a reminder in your directory to replace the token. Groups work too. Turn on group provisioning in your identity provider and V19 receives each group and its members. A group grants nothing until the workspace owner maps it to a role under Settings, Security, Roles from your identity provider . Then members of that group who already belong to the workspace get that role, and changes",
+   "text": "Microsoft Entra ID, Okta and other SCIM 2.0 directories can keep your V19 workspace in step with your company directory. Create an API key with the scim:provision scope under API keys, then in your identity provider's provisioning settings enter: Tenant or base URL: https://visionxixlabs.com/api/scim/v2 Secret token: the API key (sent as a bearer token) Matching attribute: userName (the person's email). Groups are optional; see below. When the directory adds someone, V19 records them as provisioned but grants nothing: they still join through an invite, and their role comes from the workspace. When the directory deactivates or removes someone, V19 signs them out of every desktop session in this workspace straight away and suspends their membership. The record and the audit trail are kept. The workspace owner is never suspended by SCIM, so a directory mistake cannot lock you out. Reactivating someone in the directory does not restore access by itself: an admin re-admits them. Every change appears in the audit log with the API key that made it. API keys expire after at most 90 days, so put a reminder in your directory to replace the token. Groups work too. Turn on group provisioning in your identity provider and V19 receives each group and its members. A group grants nothing until the workspace owner maps it to a role under Settings, Security, Roles from your identity provider . Then members of that group who already belong to the workspace get that role, and changes in the dire",
    "source": "app/docs/members/page.tsx",
-   "sourceSha256": "00369e6573505c4493ef4c4bc4805c679941f2a4c734266a05773dce29df9004"
+   "sourceSha256": "ae818dbb7429f07ff146386b4de2217ec65b68c4ed47cfc675bff80316b95b05"
   },
   {
    "href": "/docs/members#sso",
    "title": "Company sign-in (single sign-on with OIDC or SAML)",
-   "text": "People at your company can sign in to V19 through your own identity provider, such as Microsoft Entra ID, Okta or Google Workspace, using OpenID Connect. Set it up in four steps; until all four pass, nobody can sign in this way. In your identity provider, register a web application with the redirect URI https://visionxixlabs.com/api/sso/oidc/callback . Add the connection in V19 with your issuer URL, your email domains and a role rule for each group (no default role is ever given). Then enter the client ID and client secret. The secret is stored encrypted and never shown again. Prove you own each email domain: publish the TXT record V19 shows (at _v19-verification.yourdomain.com ) and choose Verify domains. Public mail domains such as gmail.com can never be used. Run a test sign-in with a work account. A test never signs anyone in; it only confirms the round trip works. Activate the connection within 24 hours of a passing test. Require company sign-in. Once a connection is active, a workspace owner can choose Require company sign-in . From then on, anyone whose email is on one of your verified domains can sign in only through your identity provider: password, Google, GitHub, GitLab and Cognito sign-in are refused, and the sign-in page tells them to use company sign-in. That keeps your identity provider's MFA and offboarding in force. Workspace owners can still use their usual sign-in so a broken identity provider can't lock you out. Each change is in the audit log. Session len",
+   "text": "People at your company can sign in to V19 through your own identity provider, such as Microsoft Entra ID, Okta or Google Workspace, using OpenID Connect or SAML. For provider-by-provider steps, see Set up company sign-in . Set it up in four steps; until all four pass, nobody can sign in this way. In your identity provider, register a web application with the redirect URI https://visionxixlabs.com/api/sso/oidc/callback . Add the connection in V19 with your issuer URL, your email domains and a role rule for each group (no default role is ever given). Then enter the client ID and client secret. The secret is stored encrypted and never shown again. Prove you own each email domain: publish the TXT record V19 shows (at _v19-verification.yourdomain.com ) and choose Verify domains. Public mail domains such as gmail.com can never be used. Run a test sign-in with a work account. A test never signs anyone in; it only confirms the round trip works. Activate the connection within 24 hours of a passing test. Require company sign-in. Once a connection is active, a workspace owner can choose Require company sign-in . From then on, anyone whose email is on one of your verified domains can sign in only through your identity provider: password, Google, GitHub, GitLab and Cognito sign-in are refused, and the sign-in page tells them to use company sign-in. That keeps your identity provider's MFA and offboarding in force. Workspace owners can still use their usual sign-in so a broken identity prov",
    "source": "app/docs/members/page.tsx",
-   "sourceSha256": "00369e6573505c4493ef4c4bc4805c679941f2a4c734266a05773dce29df9004"
+   "sourceSha256": "ae818dbb7429f07ff146386b4de2217ec65b68c4ed47cfc675bff80316b95b05"
   },
   {
    "href": "/docs/members#enterprise",
    "title": "Manage several workspaces as one enterprise",
    "text": "Large companies often run several V19 workspaces, one per business unit or team. An enterprise groups them under one set of enterprise admins. In the desktop app, under Settings → Identity → Enterprise, the owner of a workspace can create an enterprise and becomes its owner. To add another workspace, an enterprise admin creates a one-time link code (valid for 7 days, shown once) and the owner of the other workspace enters it there. Both sides have to agree, and a workspace can belong to only one enterprise. Enterprise admins see a read-only summary of every linked workspace: its owner, how many members it has, whether company sign-in is set up, SCIM-provisioned and removed people, and deployments and failures in the last 30 days. They get no access to a workspace's records, credentials or actions. The enterprise owner can make other members of linked workspaces enterprise admins. A workspace's owner can leave at any time, and an enterprise admin can remove a workspace. Every change is recorded in the audit log. Enterprise admins also see each workspace's AI spend for the month against its budget, and can set or remove that workspace's monthly AI budget from the same screen. AI work in a workspace stops when it reaches its budget, and a warning shows at 80%. The change is the same budget a workspace owner can set in Usage & billing and is recorded in that workspace's audit log. Copy chargeback CSV gives spend by workspace and by person (scheduled and automated runs show as Aut",
    "source": "app/docs/members/page.tsx",
-   "sourceSha256": "00369e6573505c4493ef4c4bc4805c679941f2a4c734266a05773dce29df9004"
+   "sourceSha256": "ae818dbb7429f07ff146386b4de2217ec65b68c4ed47cfc675bff80316b95b05"
   },
   {
    "href": "/docs/oauth-setup#overview",
@@ -727,42 +783,42 @@
    "title": "Offline AI operations and cloud fallback",
    "text": "The v1 model path supports structured Agent decisions through the OpenAI-compatible chat-completions APIs of vLLM, Ollama and LM Studio. V19 does not bundle, install or run a model server. Native server-specific APIs are outside v1. Agent decisions: locally implemented with current membership and policy checks, token reservation, one dispatch and recorded outcomes. Real server acceptance is still required. Bot AI, generic cloud text/coding calls and image generation: unavailable offline in this v1 path. Older local adapters cannot bypass token admission. Cloud fallback and Gateway discovery: refused offline. Online installations cannot select customer-hosted models. Tools and deployments: retain their own connections, permissions and approval gates. The offline AI setting does not make external tools local or certify that the entire application has no external network traffic.",
    "source": "app/docs/offline-ai/page.tsx",
-   "sourceSha256": "4d09b15622dd2817041ebda10150cdfac496fabc665c5a6af198ca7746c43f4f"
+   "sourceSha256": "47a3c6e422aba372e209b8ea0e8e82792b34caddf9facf1ecaaf8d75823c364d"
   },
   {
    "href": "/docs/offline-ai#budgets",
    "title": "Offline customer-hosted models and operator token budgets",
    "text": "The deployment operator sets each workspace's token cap and explicit start/end window. There is no automatic token allowance; a missing, unreadable, expired or not-yet-started budget blocks calls. A workspace role named Operator cannot edit the installation's cap. Before dispatch, V19 reserves the full accepted input limit plus output limit, not a guess based on text bytes. Concurrent requests share the durable workspace ledger. Verified usage settles the reservation. Pending, uncertain and overrun liabilities survive configuration and budget-window changes; changing a window does not erase them. Usage is marked customer_hosted_unpriced , not a zero-dollar Gateway bill. Hardware, model licensing and operation can still cost money. If a server misreports usage or violates its accepted limits, V19 records the failure or larger liability; this is not evidence of an inviolable token cap.",
    "source": "app/docs/offline-ai/page.tsx",
-   "sourceSha256": "4d09b15622dd2817041ebda10150cdfac496fabc665c5a6af198ca7746c43f4f"
+   "sourceSha256": "47a3c6e422aba372e209b8ea0e8e82792b34caddf9facf1ecaaf8d75823c364d"
   },
   {
    "href": "/docs/offline-ai#operator",
    "title": "What the deployment operator prepares",
-   "text": "The operator supplies AXIOM_LOCAL_MODEL_CONFIG : installation/revision, exact private server URL and host allowlist, approved model IDs, input/output bounds, input byte bound and explicit per-workspace budget windows. These are installation settings, never model output or workspace form fields. AXIOM_OFFLINE_MODE=true selects offline AI; malformed mode settings refuse instead of silently choosing online. Separate protected acceptance records bind the exact configuration and model to real isolated-test evidence, operator review, enforced input/output limits, verified usage and expiry. A hash or a JSON flag alone does not prove server behavior. Source tests use simulated records; no live eligible record is created automatically. The current protected-file reader has a conservative macOS root-owned, non-writable, no-ACL path profile. Other host profiles are not qualified and refuse. Actual provisioning and filesystem/platform qualification remain separate gates; do not weaken ownership or permissions to make setup pass. Offline sign-in, licensing and enterprise custody are separate on-prem requirements.",
+   "text": "The operator supplies AXIOM_LOCAL_MODEL_CONFIG : installation/revision, exact private server URL and host allowlist, approved model IDs, input/output bounds, input byte bound and explicit per-workspace budget windows. These are installation settings, never model output or workspace form fields. AXIOM_OFFLINE_MODE=true selects offline AI; malformed mode settings refuse instead of silently choosing online. Separate protected acceptance records bind the exact configuration and model to real isolated-test evidence, operator review, enforced input/output limits, verified usage and expiry. A hash or a JSON flag alone does not prove server behavior. Source tests use simulated records; no live eligible record is created automatically. The current protected-file reader has a conservative macOS root-owned, non-writable, no-ACL path profile. Other setups aren't supported yet and are refused. Don't loosen file ownership or permissions to make setup pass. Offline sign-in, licensing and enterprise custody are separate on-prem requirements.",
    "source": "app/docs/offline-ai/page.tsx",
-   "sourceSha256": "4d09b15622dd2817041ebda10150cdfac496fabc665c5a6af198ca7746c43f4f"
+   "sourceSha256": "47a3c6e422aba372e209b8ea0e8e82792b34caddf9facf1ecaaf8d75823c364d"
   },
   {
    "href": "/docs/offline-ai#select",
    "title": "Choose an accepted local model",
    "text": "Once an installation is separately qualified, an authorized workspace owner or admin can use AI & Agents → Configuration → Customer-hosted model . Choose an explicitly listed model, then Save model policy . No model is selected automatically. The server rechecks the current accepted model and Governance policy; an enrolled workspace cannot widen AI reach. Desktop Settings → Models offers the same accepted models. Enabling one local model replaces local selection without adding a cloud fallback. The Agent composer sends the exact selected model preference; a changed workspace policy is rechecked by the server. Endpoint and cap changes stay with the deployment operator. Offline · setup required means no accepted model can currently be offered. Ask the deployment operator to inspect the budget, configuration and acceptance expiry. Disable workspace AI remains available to authorized administrators even if no accepted model is listed.",
    "source": "app/docs/offline-ai/page.tsx",
-   "sourceSha256": "4d09b15622dd2817041ebda10150cdfac496fabc665c5a6af198ca7746c43f4f"
+   "sourceSha256": "47a3c6e422aba372e209b8ea0e8e82792b34caddf9facf1ecaaf8d75823c364d"
   },
   {
    "href": "/docs/offline-ai#network",
    "title": "Private transport and data boundaries",
    "text": "Prompts and schema text are redacted and byte-bounded before use. Host resolution must produce only allowed private addresses; HTTP is restricted to actual loopback, and HTTPS retains hostname/certificate verification. V19 pins the selected address, checks the actual peer and rechecks current admission before sending prompt bytes. One bounded request has a deadline and cancellation. Redirects, public or mixed DNS answers, unexpected models, tool-call responses, missing usage and oversized or malformed responses refuse. No automatic retry or alternate model is used. Your own model-server logging, retention and infrastructure security still need review.",
    "source": "app/docs/offline-ai/page.tsx",
-   "sourceSha256": "4d09b15622dd2817041ebda10150cdfac496fabc665c5a6af198ca7746c43f4f"
+   "sourceSha256": "47a3c6e422aba372e209b8ea0e8e82792b34caddf9facf1ecaaf8d75823c364d"
   },
   {
    "href": "/docs/offline-ai#recovery",
    "title": "Inspect outcomes before recovery",
    "text": "Token transitions and a content-free audit record identify the configured model, usage and outcome. Prompt content is not an accounting field. A response lost after dispatch remains uncertain and retains its allowance; a timeout is not proof that nothing happened. Do not repeatedly resend to clear an unknown result or edit a ledger row. Preserve the original history and have the deployment operator inspect server evidence and current policy. Live recovery, independently required approvals and production changes keep their separate review requirements.",
    "source": "app/docs/offline-ai/page.tsx",
-   "sourceSha256": "4d09b15622dd2817041ebda10150cdfac496fabc665c5a6af198ca7746c43f4f"
+   "sourceSha256": "47a3c6e422aba372e209b8ea0e8e82792b34caddf9facf1ecaaf8d75823c364d"
   },
   {
    "href": "/docs/permissions-model#roles",
@@ -804,182 +860,182 @@
    "title": "What the manifest contains",
    "text": "The manifest is JSON with kind set to v19.plugin and version set to 1. It names the plugin ( id , name , pluginVersion in semantic versioning), the publisher (name, website and a security contact) and up to three categories. transport is the public https address of the plugin's MCP server (streamable HTTP). Local addresses and plain http are refused. tools lists every tool the server offers, up to 50. Each tool says whether it only reads ( readOnly ). A tool that writes must describe its effect , which is shown to the person approving it. webhookEvents lists V19 events the plugin wants, and apiScopes lists API key scopes it asks for. Only the scopes a workspace owner can grant to any key are allowed; wildcard and admin scopes are refused.",
    "source": "app/docs/plugin-manifest/page.tsx",
-   "sourceSha256": "512f6ae571749d3ff3e056816b8470dbbc731cb04af3b58e847332babc1ed8fc"
+   "sourceSha256": "612693445d628d11b9a5ada84cbd1a53eb8854ab6888981115633c70fa56c1f1"
   },
   {
    "href": "/docs/plugin-manifest#check",
    "title": "Check a manifest",
    "text": "In the cockpit, Apps & skills → Build a plugin checks a pasted manifest and shows what a reviewer would see: the host, how many tools only read, each tool that writes with its effect, the scopes and the events. Checking runs in your browser and grants nothing.",
    "source": "app/docs/plugin-manifest/page.tsx",
-   "sourceSha256": "512f6ae571749d3ff3e056816b8470dbbc731cb04af3b58e847332babc1ed8fc"
+   "sourceSha256": "612693445d628d11b9a5ada84cbd1a53eb8854ab6888981115633c70fa56c1f1"
   },
   {
    "href": "/docs/plugin-manifest#review",
    "title": "How plugins are trusted",
    "text": "Every tool that writes goes through the agent gateway and needs a person's approval each time, and freezes, change windows and the agent firewall apply. Read-only tools are still limited to what the workspace enables. Publishing and enabling plugins for agents is being added in steps; until then, a manifest is for preparing and checking a plugin.",
    "source": "app/docs/plugin-manifest/page.tsx",
-   "sourceSha256": "512f6ae571749d3ff3e056816b8470dbbc731cb04af3b58e847332babc1ed8fc"
+   "sourceSha256": "612693445d628d11b9a5ada84cbd1a53eb8854ab6888981115633c70fa56c1f1"
   },
   {
    "href": "/docs/plugins#browse",
    "title": "Browse the Apps and skills catalog",
    "text": "Open Apps & skills . Choose Apps , Skills or Developer tools (MCP) , then search by name, description or listed tools. Select an entry's name to inspect its description, status and tools or scopes. Apps are built-in V19 workflows, grouped by provider. They have no separate installation to remove. Choose Manage access to review the provider in Integrations, then use an available governed workflow to prepare an action.",
    "source": "app/docs/plugins/page.tsx",
-   "sourceSha256": "28e16890488d39912da24e0c520a585d48173122be7bb5eca74272575f89b1b2"
+   "sourceSha256": "f8fcbee0346cf137f52cb734b0f62cad9f6f2a16047c8e5a44516f07eb258b7b"
   },
   {
    "href": "/docs/plugins#skills",
    "title": "Install, disable or remove a skill",
    "text": "Current workspace members can browse. Owners and admins with current workspace access can choose Install , Enable , Disable or Remove on supported optional entries, then confirm the named change. Installed guidance becomes available on the Agent's next message; it does not rewrite earlier conversations. Install adds a new skill. Enable reactivates a disabled skill. If the workspace state changed before confirmation, refresh the catalog and choose the action for the current state. In desktop Agent versions with these review skills, explicitly invoke /repository-code-review , /debugging-investigation or /terraform-review to inspect repository source. These invocations use Inspect mode and offer only the skill’s listed read tools, even if Deep Ops is selected. They require the current workspace tool permissions and the relevant GitHub connection. Terraform review reads source and cannot run plan or apply. Use Deployment history review in the desktop Agent to inspect the latest recorded workflow outcomes for a selected environment. Invoke /deployment-history-review and name the environment. This review can read workspace environments and up to 20 recorded executions. Service health, artifact provenance and rollback evidence require their own checks. Five more read-only review skills are available to install: Incident triage ( /incident-triage ) brings recent deployments, release health, CI, GitOps state and matching runbooks into one summary; Runbook guide ( /runbook-guide ) walk",
    "source": "app/docs/plugins/page.tsx",
-   "sourceSha256": "28e16890488d39912da24e0c520a585d48173122be7bb5eca74272575f89b1b2"
+   "sourceSha256": "f8fcbee0346cf137f52cb734b0f62cad9f6f2a16047c8e5a44516f07eb258b7b"
   },
   {
    "href": "/docs/plugins#aws-ec2-observation",
    "title": "Use AWS EC2 observation in Agent",
-   "text": "In V19 versions that include this skill, open Apps & skills , find AWS EC2 observation and install or enable it for the workspace. In the desktop Agent, send /aws-ec2-observation with one 12-digit AWS account number. Include the account number in the current request and keep tokens and credentials out of the conversation. The skill runs in Inspect mode. It resolves the selected account against the current workspace connections and reads inventory only if there is one connected, unrevoked match and current tool permissions allow it. If no account is selected or the choice is ambiguous, supply a single account number. If the connection is unavailable, review workspace AWS access in Integrations before trying again. The observation covers one page of at most five EC2 instances in one enrolled region at the recorded time. An empty page does not establish that the account has no instances. Costs, utilization, backups, other regions and other resource types remain unknown. Use separate release evidence to assess deployment readiness, service health or rollback.",
+   "text": "In V19 versions that include this skill, open Apps & skills , find AWS EC2 observation and install or enable it for the workspace. In the desktop Agent, send /aws-ec2-observation with one 12-digit AWS account number. Include the account number in the current request and keep tokens and credentials out of the conversation. The skill runs in Inspect mode. It resolves the selected account against the current workspace connections and reads inventory only if there is one connected, unrevoked match and current tool permissions allow it. If no account is selected or the choice is ambiguous, supply a single account number. If the connection is unavailable, review workspace AWS access in Integrations before trying again. The observation covers one page of at most five EC2 instances in one enrolled region at the recorded time. An empty result doesn't mean the account has no instances. Costs, utilization, backups, other regions and other resource types remain unknown. Use separate release evidence to assess deployment readiness, service health or rollback.",
    "source": "app/docs/plugins/page.tsx",
-   "sourceSha256": "28e16890488d39912da24e0c520a585d48173122be7bb5eca74272575f89b1b2"
+   "sourceSha256": "f8fcbee0346cf137f52cb734b0f62cad9f6f2a16047c8e5a44516f07eb258b7b"
   },
   {
    "href": "/docs/plugins#uncertain",
    "title": "When installation state is unknown",
    "text": "If installation storage is unavailable, V19 labels the state unknown and does not offer management controls. If an update is not confirmed, refresh the catalog and inspect the saved state before retrying: the change may have completed even if its audit or response failed. For Microsoft Learn, choose Open tools and follow the MCP documentation-search guide . Arbitrary packages and server URLs cannot be installed from this catalog.",
    "source": "app/docs/plugins/page.tsx",
-   "sourceSha256": "28e16890488d39912da24e0c520a585d48173122be7bb5eca74272575f89b1b2"
+   "sourceSha256": "f8fcbee0346cf137f52cb734b0f62cad9f6f2a16047c8e5a44516f07eb258b7b"
   },
   {
    "href": "/docs/releaseops#lifecycle",
    "title": "The deployment lifecycle",
    "text": "Capture deployment intake, ownership, scope, dependencies, and timing. Run readiness checks and surface missing permissions or evidence. Create or select a versioned playbook with validation and rollback expectations. Collect approval gates and enforce separation of duties. Guide execution through an available adapter or an explicitly manual step. Validate the observed result or assign deferred validation with an owner and deadline. Collect evidence, update audit history, communicate status, and close only when exit criteria pass.",
    "source": "app/docs/releaseops/page.tsx",
-   "sourceSha256": "4937a009fb7addc4ee67895bd6fb86430fd44f2149d571c8e7657b71929a269b"
+   "sourceSha256": "fff0c6c8d31e9321d6c9e669bc257460eec84195669cff24e21720a75b4fe19a"
   },
   {
    "href": "/docs/releaseops#catalogs",
    "title": "What users manage",
    "text": "Deployment requests and their version history Repositories, applications, clients, environments, and dependencies Playbooks, approval policies, schedules, retries, and rollback expectations Change records, knowledge-transfer sessions, and extracted evidence Validation results, deferred follow-ups, audit history, reports, and exports Connector configuration and actual availability state",
    "source": "app/docs/releaseops/page.tsx",
-   "sourceSha256": "4937a009fb7addc4ee67895bd6fb86430fd44f2149d571c8e7657b71929a269b"
+   "sourceSha256": "fff0c6c8d31e9321d6c9e669bc257460eec84195669cff24e21720a75b4fe19a"
   },
   {
    "href": "/docs/releaseops#availability",
    "title": "Availability rules",
    "text": "GitHub and AWS live paths require configured, scoped credentials and safe test accounts. Azure and GCP analysis remain preview until live inventory is implemented and verified. Terraform and CLI artifacts can be reviewed; local Terraform apply remains disabled by the desktop safety contract. Communication actions require configured adapters and must surface delivery failures. Every external operation needs resulting evidence before it is marked successful. Use the download page for the current installer and release status.",
    "source": "app/docs/releaseops/page.tsx",
-   "sourceSha256": "4937a009fb7addc4ee67895bd6fb86430fd44f2149d571c8e7657b71929a269b"
+   "sourceSha256": "fff0c6c8d31e9321d6c9e669bc257460eec84195669cff24e21720a75b4fe19a"
   },
   {
    "href": "/docs/releaseops#deployment-checks",
    "title": "Deployment checks per stage",
    "text": "In the cockpit, Checks lets owners and admins attach checks to each release stage (Plan, Validate, Approve, Deploy, Verify and Recover): smoke tests with an expected status and latency, health checks against a metric threshold, migration dry runs in a named workflow job, custom scripts in your repository, manual checklists, security scans (your scanner, with the most critical and high findings allowed) supply-chain evidence (an SBOM, SLSA provenance or both, verified by your tool) resilience experiments (for example a chaos test with AWS FIS or Chaos Mesh, run under your own safeguards) and GitHub Actions from the marketplace (any action, pinned to a full 40-character commit SHA, with plain name=value inputs; expressions such as secrets are refused). Owners and admins can also describe a check in plain language under Draft with AI ; the workspace's governed AI fills the form with a draft that passes the same validation, and nothing is saved until they add it. Start from the library offers reviewed starting checks, such as Trivy, Grype, Checkov, Hadolint, the OWASP ZAP baseline scan, Lighthouse, a health smoke test and a production change checklist. Each GitHub Action there is pinned to the commit of a published release, with a link to that release; picking one fills the form, and entries with example addresses say what to change first. Each check is blocking or advisory and keeps a version that increases with every edit, so a release can record exactly which checks applied. V",
    "source": "app/docs/releaseops/page.tsx",
-   "sourceSha256": "4937a009fb7addc4ee67895bd6fb86430fd44f2149d571c8e7657b71929a269b"
+   "sourceSha256": "fff0c6c8d31e9321d6c9e669bc257460eec84195669cff24e21720a75b4fe19a"
   },
   {
    "href": "/docs/releaseops#tenant-fan-out",
    "title": "Tenants, tags and fan-out",
    "text": "In the desktop app, under Settings → Environments, owners and admins can tag each environment with lowercase key:value labels such as tenant:acme , region:eu or ring:1 . Saving uses the same governed configuration path as creating an environment, and an edit is refused if someone changed the tags in the meantime. Tenants in the cockpit lists the customers you run dedicated environments for. Onboard a tenant creates the tenant and its environments in one step from a template (for example staging and production, named mercy-stg and mercy-prod ), tagged tenant:mercy and its ring, so every control applies to them. Each tenant shows what its environments run now, per repository. Moving a tenant to a later ring retags its environments; moving it earlier, taking it out of rings or archiving it needs an owner. Archiving never deletes environments; an archived tenant's environments take no new deployments, rollbacks or runbook runs ( tenant_archived ) and are left out of fan-out. In the desktop app, Tenant fan-out takes a selector (all terms must match, and key:* matches any value) and lists the matching environments in ring order, with untagged rings last. Enter a repository and a tag (or branch) and choose Check rollout to see, for that exact commit, which environments have it, which failed or are running, and which are ready or waiting for an earlier ring (with the reason). Deploy ring N deploys every ready environment in the next ring. Each one is its own deployment with its own p",
    "source": "app/docs/releaseops/page.tsx",
-   "sourceSha256": "4937a009fb7addc4ee67895bd6fb86430fd44f2149d571c8e7657b71929a269b"
+   "sourceSha256": "fff0c6c8d31e9321d6c9e669bc257460eec84195669cff24e21720a75b4fe19a"
   },
   {
    "href": "/docs/releaseops#database-changes",
    "title": "Database changes in a deployment",
    "text": "When you check readiness for a deployment in the desktop app, V19 compares the commit with the last successful deployment of the same repository to the same environment and lists any changed migration files (for example Prisma, Rails, Alembic, Flyway, Liquibase, Supabase or Drizzle migrations). Review the migration and its rollback before dispatching. This is advisory evidence: custom layouts may not be recognised, a comparison lists at most 300 files, and the first deployment to an environment cannot be compared. To make a migration review mandatory, attach a blocking migration dry run check.",
    "source": "app/docs/releaseops/page.tsx",
-   "sourceSha256": "4937a009fb7addc4ee67895bd6fb86430fd44f2149d571c8e7657b71929a269b"
+   "sourceSha256": "fff0c6c8d31e9321d6c9e669bc257460eec84195669cff24e21720a75b4fe19a"
   },
   {
    "href": "/docs/releaseops#change-windows",
    "title": "Change windows and freezes",
    "text": "In the desktop app, under Settings → Environments, owners and admins can give an environment a change window: a time zone (for example America/New_York ; UTC if left empty), the days it opens on and one or more times in that zone (for example 22:00-02:00 , which crosses midnight from the day it starts), freezes written as 2026-12-20 to 2027-01-02: Holiday freeze , and weekly freezes written as Fri 16:00-23:59: No Friday deploys (several days: Sat,Sun 00:00-23:59: reason ). Times follow the zone's daylight-saving changes, and the weekday is the local one. The editor shows whether deployments are allowed right now and when the window next opens. Saving uses the governed configuration path, and an edit is refused if someone changed the window in the meantime. The desktop app refuses to dispatch outside the window or during a freeze, before any GitHub work starts. A freeze always wins over a window. A rule that cannot be read refuses deployments until it is fixed, rather than silently allowing them. The audited production emergency bypass still works. When a deployment is refused because the window is closed or a freeze is active, the desktop app offers Deploy when the window opens with the next opening time. Keep the app open and signed in: it sends the same deployment a few seconds after the window opens, and every gate (policy, checks, rings, window and approvals) is checked again then. Changing the deployment details cancels it, and nothing is sent if the app is closed; V19 d",
    "source": "app/docs/releaseops/page.tsx",
-   "sourceSha256": "4937a009fb7addc4ee67895bd6fb86430fd44f2149d571c8e7657b71929a269b"
+   "sourceSha256": "fff0c6c8d31e9321d6c9e669bc257460eec84195669cff24e21720a75b4fe19a"
   },
   {
    "href": "/docs/releaseops#kubernetes-templates",
    "title": "Kubernetes rolling, blue/green and canary",
    "text": "Services also shows Delivery health for each environment over the last 30 days: runs, the share that succeeded, the median run time, and runs that look stuck (queued over 30 minutes or running over 2 hours) or lost tracking. An environment is failing when its last three finished runs failed or fewer than half of at least four finished runs succeeded, and degraded when anything else needs a look. It is built from recorded runs, not from the live state of your systems. Scorecards grade each service on six checks: an owning team is recorded, CODEOWNERS is present, the default branch is protected, it was delivered in the last 30 days, at least 80% of its recent finished runs succeeded, and no incident linked to its releases is open or mitigated. A check without enough data shows as unknown and never counts as a pass. Weakest services come first, and each card names the next step for its first failing check. To fill in owners from your repositories, choose Read ownership files on Services . V19 reads each connected GitHub repository's Backstage catalog-info.yaml (owner, system and lifecycle) and checks for a CODEOWNERS file in .github/ , the root or docs/ , on the default branch. It only reads; nothing is written to GitHub. A repository that cannot be read keeps its previous values. Owners, admins and operators can run it. In the cockpit, Services generates a GitHub Actions workflow for a Kubernetes rolling update, a blue/green switch or a canary. Commit it to your repository and ",
    "source": "app/docs/releaseops/page.tsx",
-   "sourceSha256": "4937a009fb7addc4ee67895bd6fb86430fd44f2149d571c8e7657b71929a269b"
+   "sourceSha256": "fff0c6c8d31e9321d6c9e669bc257460eec84195669cff24e21720a75b4fe19a"
   },
   {
    "href": "/docs/releaseops#runbooks",
    "title": "Runbooks",
    "text": "The cockpit's Runbooks page keeps your team's procedures for failed deploys, incidents, freezes and routine work. Each runbook has a key, when it applies, and steps. Each step says what to do and the approval it needs: none, one admin, or two different admins. Start from a template (a failed deploy, freezing production during an incident, rotating a leaked API key) or write your own. Owners and admins edit runbooks; every edit increases the version, and an edit is refused if someone changed the runbook in the meantime. Steps that contain destructive commands, such as rm -rf / , DROP TABLE or terraform destroy , are refused. Choose Download runbooks file to keep them in Git. The desktop Agent can read enabled runbooks to suggest the right one. Run a runbook. A runbook can name a GitHub Actions workflow that does its steps: the repository, the workflow file, the branch and the environments it may run in. Owners, admins and operators choose Run , pick an environment and say why. If any step needs approval, the run waits for one or two owners or admins other than the person who asked (as the strongest step says), for up to 24 hours; a step that names admins can only be approved by owners or admins, even when the environment has an approver group. If the run then can't start, the approval still stands and the run shows why it didn't start. Then V19 checks the workflow file is on the branch, records that commit and starts the workflow with the inputs runbook , environment , v19_run",
    "source": "app/docs/releaseops/page.tsx",
-   "sourceSha256": "4937a009fb7addc4ee67895bd6fb86430fd44f2149d571c8e7657b71929a269b"
+   "sourceSha256": "fff0c6c8d31e9321d6c9e669bc257460eec84195669cff24e21720a75b4fe19a"
   },
   {
    "href": "/docs/releaseops#evidence-pack",
    "title": "Release evidence pack",
-   "text": "In the cockpit, Insights → Export release evidence downloads one JSON file for a repository commit: every recorded deployment of it (environment, who, when, policy, reviewed pull request, change ticket, configuration fingerprint and outcome), every check result CI reported for it, every deploy approval request (who asked, who approved, notes, and which deployment used it), the recorded state history of the change tickets those deployments named, and audit events on those deployments. Configuration values are not included, only their fingerprints. Missing evidence is listed under gaps rather than invented. The file carries a SHA-256 digest of its canonical JSON (sorted keys, without the export time), so exporting the same records again gives the same digest and an auditor can recompute it. Every export is recorded in the audit log.",
+   "text": "In the cockpit, Insights → Export release evidence downloads one JSON file for a repository commit: every recorded deployment of it (environment, who, when, policy, reviewed pull request, change ticket, configuration fingerprint and outcome), every check result CI reported for it, every deploy approval request (who asked, who approved, notes, and which deployment used it), the recorded state history of the change tickets those deployments named, and audit events on those deployments. Configuration values are not included, only their fingerprints. Missing evidence is listed under gaps rather than invented. The file carries a SHA-256 digest of its canonical JSON (sorted keys, without the export time), so exporting the same records again gives the same digest and an auditor can recompute it. Every export is recorded in the audit log. Insights → Regulator evidence pack maps a period's production changes to one framework's change-management controls: DORA, SOX ITGC, SOC 2 CC8.1, PCI DSS 6.5, ISO 27001 A.8.32, the HIPAA Security Rule or HITRUST CSF. It covers deployments, governed config, flag, database and access changes, and AI agent requests, and lists each exception (for example an agent request no person decided). Coverage is measured, not certified; your auditor decides.",
    "source": "app/docs/releaseops/page.tsx",
-   "sourceSha256": "4937a009fb7addc4ee67895bd6fb86430fd44f2149d571c8e7657b71929a269b"
+   "sourceSha256": "fff0c6c8d31e9321d6c9e669bc257460eec84195669cff24e21720a75b4fe19a"
   },
   {
    "href": "/docs/releaseops#gitops",
    "title": "Argo CD and Flux",
-   "text": "V19 includes read-only clients for Argo CD (applications in one project) and Flux (Kustomizations in one namespace through the Kubernetes API). They compare the commit the GitOps controller reports as applied with the commit V19 recorded for the environment, and explain whether they match, the controller is behind, it applied something V19 did not deploy, it is unhealthy, or reconciliation is suspended. V19 never syncs, reconciles, rolls back or suspends. Connect them under Release signals (see below); live acceptance with a real Argo CD instance or cluster is still pending.",
+   "text": "V19 includes read-only clients for Argo CD (applications in one project) and Flux (Kustomizations in one namespace through the Kubernetes API). They compare the commit the GitOps controller reports as applied with the commit V19 recorded for the environment, and explain whether they match, the controller is behind, it applied something V19 did not deploy, it is unhealthy, or reconciliation is suspended. V19 never syncs, reconciles, rolls back or suspends. Connect them under Release signals (see below). They are in preview: not yet tested against a customer’s Argo CD instance or cluster.",
    "source": "app/docs/releaseops/page.tsx",
-   "sourceSha256": "4937a009fb7addc4ee67895bd6fb86430fd44f2149d571c8e7657b71929a269b"
+   "sourceSha256": "fff0c6c8d31e9321d6c9e669bc257460eec84195669cff24e21720a75b4fe19a"
   },
   {
    "href": "/docs/releaseops#stability-warning",
    "title": "Stability early warning",
    "text": "V19 compares the change failure rate of releases finished in the last 7 days with the 90 days before. When at least three recent releases failed, rolled back or had an incident reported against them, and the recent rate is at least 20% and well above the earlier rate, Overview and Insights show a stability warning. While it is active, the desktop app asks for a reason before a production deployment and records that reason in the audit log. If release records cannot be read, nothing is blocked.",
    "source": "app/docs/releaseops/page.tsx",
-   "sourceSha256": "4937a009fb7addc4ee67895bd6fb86430fd44f2149d571c8e7657b71929a269b"
+   "sourceSha256": "fff0c6c8d31e9321d6c9e669bc257460eec84195669cff24e21720a75b4fe19a"
   },
   {
    "href": "/docs/releaseops#serverless-templates",
    "title": "Lambda, Cloud Run and Azure Functions",
    "text": "In the cockpit, Services also generates serverless deploy workflows. For AWS Lambda, it publishes a new version, sends it a share of traffic on an alias named live , and moves all traffic back if that version reports errors. For Google Cloud Run, it deploys a revision with no traffic, sends it a share, watches readiness, then moves all traffic to it. For Azure Functions, it deploys to a staging slot, checks a health path, and swaps it into production. Each workflow signs in to your cloud with short-lived OIDC federation that you configure in your account. The workflow reads the role, service account or client IDs from repository variables, so no cloud keys are stored in GitHub or V19. The official sign-in actions are pinned to exact commits. As with every template, V19 dispatches the workflow only after the environment's gates pass.",
    "source": "app/docs/releaseops/page.tsx",
-   "sourceSha256": "4937a009fb7addc4ee67895bd6fb86430fd44f2149d571c8e7657b71929a269b"
+   "sourceSha256": "fff0c6c8d31e9321d6c9e669bc257460eec84195669cff24e21720a75b4fe19a"
   },
   {
    "href": "/docs/releaseops#verification-signals",
    "title": "Verification signals from Sentry and Datadog",
-   "text": "V19 includes read-only clients for Sentry (unresolved issues first seen in a release) and Datadog (monitor states for a service tag). A verification step combines them with Verify-stage check results into one verdict: healthy, investigate or unhealthy, with the reasons. Signals that are not connected are listed as missing, never assumed healthy. V19 never resolves, mutes or edits anything in those tools. Connect them under Release signals (see below); live acceptance with real accounts is still pending.",
+   "text": "V19 includes read-only clients for Sentry (unresolved issues first seen in a release) and Datadog (monitor states for a service tag). A verification step combines them with Verify-stage check results into one verdict: healthy, investigate or unhealthy, with the reasons. Signals that are not connected are listed as missing, never assumed healthy. V19 never resolves, mutes or edits anything in those tools. Connect them under Release signals (see below). They are in preview: not yet tested against customer accounts.",
    "source": "app/docs/releaseops/page.tsx",
-   "sourceSha256": "4937a009fb7addc4ee67895bd6fb86430fd44f2149d571c8e7657b71929a269b"
+   "sourceSha256": "fff0c6c8d31e9321d6c9e669bc257460eec84195669cff24e21720a75b4fe19a"
   },
   {
    "href": "/docs/releaseops#release-signals",
    "title": "Connect release signals",
    "text": "In the desktop app, under Settings, Release signals connects Argo CD, Flux, PagerDuty, Opsgenie, incident.io, Rootly, Sentry, Datadog, Dynatrace, New Relic, Honeycomb, LaunchDarkly, Unleash, Jenkins and Prometheus-compatible alerting (Prometheus, Grafana Cloud or Mimir, Thanos and VictoriaMetrics). Each card asks only for what that tool needs, for example the Datadog site, a monitor tag and read-only keys. When you connect, V19 checks the credential with one small read before saving it, then stores it encrypted for this workspace. Secret fields are cleared after every attempt and are never shown again. Every connection is read-only. Use the least access each tool offers: a read-only token, a reader role, or a scope such as monitors_read . V19 never syncs, pages, acknowledges, resolves, mutes or toggles anything. You can replace or disconnect a connection at any time. After a deployment, the desktop deploy form offers Check release health . Enter the release name your tools use (it starts as the deployed tag or branch). V19 then reads every connected signal at once: open PagerDuty and Opsgenie incidents, new Sentry issues first seen in that release, alerting Datadog monitors, LaunchDarkly temporary flags still on after 30 days or Unleash flags marked stale but still on, and Verify-stage check results for the commit. It shows one verdict with the reasons. A tool that is not connected, or does not answer, is listed as not available and never counted as healthy. The Agent can rea",
    "source": "app/docs/releaseops/page.tsx",
-   "sourceSha256": "4937a009fb7addc4ee67895bd6fb86430fd44f2149d571c8e7657b71929a269b"
+   "sourceSha256": "fff0c6c8d31e9321d6c9e669bc257460eec84195669cff24e21720a75b4fe19a"
   },
   {
    "href": "/docs/releaseops#service-targets",
    "title": "Service targets and image promotion",
    "text": "An environment has one default deploy target, which restarts its ECS service. To deploy several services to one environment, add a service target per repository in the desktop app under Settings → Environments: the IAM role, region, cluster, service, the container to update and the image repository (without a tag). A repository with a service target is deployed by image; every other repository keeps using the default target. An image deploy builds once and deploys the same bytes everywhere. CI reports a passing check result with the image digest for the commit (see deployment checks above). When you deploy, V19 resolves the branch or tag to a commit, takes the digest reported for that commit and dispatches with the image pinned as repository@sha256:… . If no digest was reported, the deploy is refused; V19 never deploys a tag such as latest . Signed builds only. A build-once check can name the workflow that must sign every build, for example https://github.com/acme/web/.github/workflows/release.yml@refs/heads/main . CI then sends the Sigstore bundle with the result ( attestationBundle : the bundle from actions/attest-build-provenance or cosign attest-blob ). V19 verifies it itself before recording a pass: the certificate chains to Sigstore's public certificate authority, the signature is in the public transparency log, the signer is exactly that workflow on GitHub Actions, the certificate says the build ran on the expected repository (the signer's own repository, or the check'",
    "source": "app/docs/releaseops/page.tsx",
-   "sourceSha256": "4937a009fb7addc4ee67895bd6fb86430fd44f2149d571c8e7657b71929a269b"
+   "sourceSha256": "fff0c6c8d31e9321d6c9e669bc257460eec84195669cff24e21720a75b4fe19a"
   },
   {
    "href": "/docs/releaseops#workflow-targets",
    "title": "Workflow targets: deploy with your own pipeline",
    "text": "For a platform V19 has no template for, add a workflow target per repository in the desktop app under Settings → Environments: the name of a GitHub Actions workflow in .github/workflows/ . Every V19 gate still applies first: change windows and freezes, branch policy (including signed commits), deployment checks, rings, approvals and the stability warning. V19 then confirms the workflow file exists at the exact commit and starts it with four inputs, which the workflow must declare: environment : the V19 environment slug. commit : the exact commit V19 checked. digest : the build-once digest CI reported for that commit, or empty. v19_execution : V19's deployment record. V19 follows the run like any other deploy. A run that built a different commit is recorded as a source mismatch, never a success. When a digest was reported, promotion to the next environment requires that same digest; when none was, promotion by workflow isn't allowed, because nothing shows which bytes ran. Deploy inputs.commit , not the workflow's own commit. For a normal deploy the two are the same. For a rollback, V19 starts your workflow from the current head of the branch (so your latest, verified workflow runs) and passes the earlier commit and its digest as inputs. Check out inputs.commit , rebuild or fetch the bytes for inputs.digest , and don't refuse when github.sha differs from inputs.commit ; V19 itself records a run that started from an unexpected head as a source mismatch. One way in per environmen",
    "source": "app/docs/releaseops/page.tsx",
-   "sourceSha256": "4937a009fb7addc4ee67895bd6fb86430fd44f2149d571c8e7657b71929a269b"
+   "sourceSha256": "fff0c6c8d31e9321d6c9e669bc257460eec84195669cff24e21720a75b4fe19a"
   },
   {
    "href": "/docs/releaseops#change-tickets",
    "title": "Change tickets from Jira or ServiceNow",
    "text": "Under Governance → Environment approvals , an owner or admin can require an approved change ticket for every deployment to an environment: a Jira issue or a ServiceNow change. Admins can add or tighten the rule; only owners can remove it, switch it to another system, or loosen it. The person deploying enters the ticket in the desktop app (readiness shows when one is needed). V19 never takes the deployer's word that a ticket is approved. Your change system tells V19: a Jira Automation rule or a ServiceNow business rule calls POST /api/v1/change-tickets with an API key that has the change:record permission whenever the ticket's state changes (approved, rejected, cancelled or closed), optionally with the environment and commit it covers and its implementation window. A deployment goes ahead only when the ticket's state is approved (the record that changed most recently in the source system decides, using its updatedAt , and a closed or cancelled ticket stays closed, so a late or replayed approved can't reopen it), the ticket covers this environment and commit if it names them, now is inside its window, and the person deploying didn't create the API key that recorded the approval. A ticket covers one deployment per environment unless the rule is set as reusable; a failed deployment doesn't use it up. Records are never edited, so the history is evidence; the evidence pack names the key that recorded each one. Checked in ServiceNow. Choose ServiceNow change, checked in ServiceNow t",
    "source": "app/docs/releaseops/page.tsx",
-   "sourceSha256": "4937a009fb7addc4ee67895bd6fb86430fd44f2149d571c8e7657b71929a269b"
+   "sourceSha256": "fff0c6c8d31e9321d6c9e669bc257460eec84195669cff24e21720a75b4fe19a"
   },
   {
    "href": "/docs/releaseops/connectors#rotation",
    "title": "Revocation and revalidation",
    "text": "Workspace owners can revoke V19's recorded use of a connection from the governed connection record. Provider-side removal remains the source of truth: remove the GitHub App or revoke the OAuth grant in the provider when access must end there too. Validation timestamps distinguish a recorded consent from an active, reachable integration. Do not treat a webhook, browser success screen, or cached status as proof of a live connection.",
    "source": "app/docs/releaseops/connectors/page.tsx",
-   "sourceSha256": "502d64cde49c0055a749c50796f98284d74d28f25e1453a00251534c75c16c9b"
+   "sourceSha256": "de58db605790ddc9323db00e3fe674ae491869982b89cbd8fcea73082d88a427"
   },
   {
    "href": "/docs/releaseops/readiness#dimensions",
@@ -1098,63 +1154,119 @@
    "title": "Change your display name",
    "text": "Open Settings & sessions → Profile . Edit Display name , then choose Save profile . Names must contain 1–80 characters; the server trims surrounding whitespace and normalizes repeated spaces. This changes your own account name, not the workspace name. The profile form cannot change your sign-in email or workspace permissions. If saving is not confirmed, refresh to inspect the saved name before trying again; a failed response does not prove that the change was rolled back.",
    "source": "app/docs/settings/page.tsx",
-   "sourceSha256": "b1a9a8a4b8fea77d80e94d8a201ce0916ee72cba3e50a102ee41da83641121aa"
+   "sourceSha256": "694debbf4abf8158e942d6ed065c2487127cebf962c7e5cd75d460c2d21b854d"
   },
   {
    "href": "/docs/settings#security",
    "title": "Understand the Security tab",
    "text": "Security shows the sign-in email and browser-session status. It is not a password, MFA or role-management form. Use Members and roles for workspace access. Signing out ends the browser session; paired desktop sessions remain independent.",
    "source": "app/docs/settings/page.tsx",
-   "sourceSha256": "b1a9a8a4b8fea77d80e94d8a201ce0916ee72cba3e50a102ee41da83641121aa"
+   "sourceSha256": "694debbf4abf8158e942d6ed065c2487127cebf962c7e5cd75d460c2d21b854d"
   },
   {
    "href": "/docs/settings#sessions",
    "title": "Review and revoke a paired device",
    "text": "Open Sessions . V19 lists active pairings belonging to your account in the current workspace, with device label, platform, app version when available and last-seen time. It does not show bearer tokens or provider credentials. An unavailable list is not proof that no devices exist. Choose Revoke device , check the named device in the confirmation and confirm. The selected pairing loses access to protected APIs; this does not sign out your browser or revoke other devices. If the result is unconfirmed, refresh the session list before retrying. This revokes the pairing. It does not uninstall the app, erase local files, revoke an independent provider credential or prove that earlier work was cancelled.",
    "source": "app/docs/settings/page.tsx",
-   "sourceSha256": "b1a9a8a4b8fea77d80e94d8a201ce0916ee72cba3e50a102ee41da83641121aa"
+   "sourceSha256": "694debbf4abf8158e942d6ed065c2487127cebf962c7e5cd75d460c2d21b854d"
   },
   {
    "href": "/docs/settings#desktop",
    "title": "Desktop settings have a different scope",
    "text": "This guide describes browser account settings. The desktop Agent has its own settings and saved session. Use the desktop installation guide for installation and pairing, and confirm the active account and workspace in the app before acting. For the desktop Settings shortcut and browser workspace scope, see View the audit log from desktop Settings .",
    "source": "app/docs/settings/page.tsx",
-   "sourceSha256": "b1a9a8a4b8fea77d80e94d8a201ce0916ee72cba3e50a102ee41da83641121aa"
+   "sourceSha256": "694debbf4abf8158e942d6ed065c2487127cebf962c7e5cd75d460c2d21b854d"
   },
   {
    "href": "/docs/settings#desktop-workspace-access",
    "title": "Find the workspace owner and members in desktop Settings",
-   "text": "In paired versions that show the owner, open Settings → General and look below the workspace ID and device time zone. The Owner row uses accepted owner records from that workspace. Access & roles previews up to three accepted members. Choose View permissions to open the member and role view. If workspace members are unavailable, use Refresh members . An unavailable read does not establish that the workspace has no owner or members. Check that the app is paired to the intended workspace before relying on the result. Invite member , when available, opens Control → Members in the browser. The desktop rechecks your permission and the browser requires the same account and workspace with a current membership. If the browser asks you to return to desktop Permissions, verify the browser account and workspace, then re-open the shortcut from desktop.",
+   "text": "In paired versions that show the owner, open Settings → General and look below the workspace ID and device time zone. The Owner row uses accepted owner records from that workspace. Access & roles previews up to three accepted members. Choose View permissions to open the member and role view. If workspace members are unavailable, use Refresh members . If the list can't load, that doesn't mean the workspace has no owner or members. Check that the app is paired to the intended workspace before relying on the result. Invite member , when available, opens Control → Members in the browser. The desktop rechecks your permission and the browser requires the same account and workspace with a current membership. If the browser asks you to return to desktop Permissions, verify the browser account and workspace, then re-open the shortcut from desktop.",
    "source": "app/docs/settings/page.tsx",
-   "sourceSha256": "b1a9a8a4b8fea77d80e94d8a201ce0916ee72cba3e50a102ee41da83641121aa"
+   "sourceSha256": "694debbf4abf8158e942d6ed065c2487127cebf962c7e5cd75d460c2d21b854d"
   },
   {
    "href": "/docs/source-modes#local-files",
    "title": "Local files on your computer",
    "text": "In Repositories, the Local strip identifies the selected checkout and its branch. Open Clone or refresh repositories to inspect the source controls. The Local repositories folder lists the local checkouts V19 can discover there; choose the intended repository before opening a file. The editor can contain unsaved changes. A local selection is not a verified GitHub snapshot, and a saved folder selection is navigation metadata, not permission to access a different repository or execute a command. Check the folder, checkout, branch and changed-file count. Use Refresh after changing the folder. If the expected checkout is missing, inspect the folder rather than assuming the selected remote repository is already cloned. Review an edit before Save. Saving a local file does not commit, push, open a pull request or deploy. A check receipt describes that check's recorded result; changed files can make it stale. Inspect the current file and result before relying on it.",
    "source": "app/docs/source-modes/page.tsx",
-   "sourceSha256": "65d7c17aaac2f0ffb2c8f4d2ee8646cb54a2ef31d15e72197ada46f84306a5ac"
+   "sourceSha256": "ad411d1f368cdc426fdf885bc1db746b9c953ca7f2cb7fa2c32fa010ce683498"
   },
   {
    "href": "/docs/source-modes#connected-github",
    "title": "Connected GitHub repository",
    "text": "Clone source · GitHub selects a repository from the workspace's GitHub App access. Refresh connected repositories updates that catalog. Entering another owner/repository does not grant access to it; the provider and server still decide whether that repository is authorized. Local repositories folder is the destination parent folder for Clone. Clone requests a local checkout; selecting a connected repository does not synchronize an existing checkout automatically. Check the local branch and working tree separately before editing or publishing. A connected installation or a repository name is not proof that the current branch, file bytes, pull request or deployment evidence has been verified. Supported actions perform their own checks. Repository reads and provider changes have separate authority boundaries. If the app reports GitHub access is unavailable, Existing local files remain usable. Open Settings → Integrations to review the recorded connection and supported validation controls before cloning or syncing. See integration setup and the permissions model .",
    "source": "app/docs/source-modes/page.tsx",
-   "sourceSha256": "65d7c17aaac2f0ffb2c8f4d2ee8646cb54a2ef31d15e72197ada46f84306a5ac"
+   "sourceSha256": "ad411d1f368cdc426fdf885bc1db746b9c953ca7f2cb7fa2c32fa010ce683498"
   },
   {
    "href": "/docs/source-modes#ai-context",
    "title": "Preparing context is not sending it",
    "text": "Ask Agent prepares an explicitly confirmed selection as an unsent Agent draft. Preparing that draft does not save a file, run a check or send code to a model. Choosing Send later shares the prompt with the approved provider; review it for credentials and private data first. The local selection control limits excerpts and refuses recognized sensitive paths. These controls do not guarantee that an otherwise permitted excerpt contains no secrets. Confirm what is in the draft, which provider is selected and whether sending is enabled for the workspace. AI context does not approve a repository change.",
    "source": "app/docs/source-modes/page.tsx",
-   "sourceSha256": "65d7c17aaac2f0ffb2c8f4d2ee8646cb54a2ef31d15e72197ada46f84306a5ac"
+   "sourceSha256": "ad411d1f368cdc426fdf885bc1db746b9c953ca7f2cb7fa2c32fa010ce683498"
   },
   {
    "href": "/docs/source-modes#evidence-labels",
    "title": "Preview, live and recorded evidence",
    "text": "Preview can be illustrative data. It is not evidence that a provider action ran. Live or connected describes the data or connection state shown by that view. It does not certify every integration, the current repository revision or deployment success. Recorded results describe an observation at its recorded time and scope. Local files, remote branches and permissions may have changed since then. Do not resend an uncertain or consumed action. Inspect the saved operation and use its supported read-only recovery path. A refresh, old check or previously successful connection cannot supply missing execution evidence. Once the source and intended target are clear, follow the approval workflow . Approval, execution and verified outcome remain separate steps.",
    "source": "app/docs/source-modes/page.tsx",
-   "sourceSha256": "65d7c17aaac2f0ffb2c8f4d2ee8646cb54a2ef31d15e72197ada46f84306a5ac"
+   "sourceSha256": "ad411d1f368cdc426fdf885bc1db746b9c953ca7f2cb7fa2c32fa010ce683498"
+  },
+  {
+   "href": "/docs/sso-setup#values",
+   "title": "Values V19 gives your identity provider",
+   "text": "Your users choose the company sign-in (SSO) button on the sign-in page and enter their work email. V19 picks the connection from the email domain, so a user never chooses an identity provider and one company's provider can never speak for another company's users.",
+   "source": "app/docs/sso-setup/page.tsx",
+   "sourceSha256": "89d1615736e06782ef1fd08e6bd8569157e8a0ccc5f61662a4ad71757e93cb26"
+  },
+  {
+   "href": "/docs/sso-setup#roles",
+   "title": "Decide which groups get which role",
+   "text": "Every connection needs at least one role rule. A rule says: when this claim contains this value, give this role. Rules are checked in order and the first match wins. Someone who matches no rule is refused; V19 never gives a default role. Roles you can give: admin , operator , security_reviewer , finance_viewer and read_only . The owner role can never come from single sign-on. {`[ , , ]`} The claim name must match exactly what your provider sends. The provider sections below give the usual names.",
+   "source": "app/docs/sso-setup/page.tsx",
+   "sourceSha256": "89d1615736e06782ef1fd08e6bd8569157e8a0ccc5f61662a4ad71757e93cb26"
+  },
+  {
+   "href": "/docs/sso-setup#okta",
+   "title": "Okta",
+   "text": "OIDC (recommended). In the Okta Admin Console, go to Applications → Create App Integration , choose OIDC - OpenID Connect and Web Application . Set the sign-in redirect URI to https://visionxixlabs.com/api/sso/oidc/callback . Leave the sign-out redirect empty. Assign the groups that should use V19. On the app's Sign On tab, edit OpenID Connect ID Token : set the groups claim type to Filter , name it groups , and match the groups V19 should see (for example, starts with v19- ). In V19, add an OIDC connection. The issuer is your Okta org URL, such as https://yourcompany.okta.com (or your custom authorization server's issuer). Paste the client ID and client secret. Okta sends amr values that show MFA, so you can leave Require an MFA claim on. SAML. Create a SAML 2.0 app with the single sign-on URL https://visionxixlabs.com/api/sso/saml/acs , the audience set to V19's entity ID from Settings, the name ID format EmailAddress and the username set to Email . Add a group attribute statement named groups . Download the IdP metadata XML and paste it into V19. Provisioning. In the app's Provisioning tab, enable SCIM. See SCIM provisioning below.",
+   "source": "app/docs/sso-setup/page.tsx",
+   "sourceSha256": "89d1615736e06782ef1fd08e6bd8569157e8a0ccc5f61662a4ad71757e93cb26"
+  },
+  {
+   "href": "/docs/sso-setup#entra",
+   "title": "Microsoft Entra ID",
+   "text": "OIDC. In the Entra admin center, go to App registrations → New registration . Choose single tenant. Add a Web redirect URI https://visionxixlabs.com/api/sso/oidc/callback . Under Certificates & secrets , create a client secret. Note when it expires: changing the secret in V19 pauses the connection until a new test passes. Under Token configuration , choose Add groups claim , select Security groups and the ID token. Entra sends group object IDs by default, so use those IDs as the claimValue in your V19 rules with claimKey set to groups . Also add the optional email claim to the ID token. In V19, add an OIDC connection with the issuer https://login.microsoftonline.com/TENANT-ID/v2.0 , the application (client) ID and the secret. Entra does not send an MFA claim by default. If you enforce MFA with Conditional Access, turn off Require an MFA claim on the V19 connection. SAML. Under Enterprise applications → New application → Create your own application , choose a non-gallery app and set up SAML. The identifier is V19's entity ID from Settings and the reply URL is https://visionxixlabs.com/api/sso/saml/acs . Set the unique user identifier to user.mail with the email name ID format. Add a group claim; it arrives as http://schemas.microsoft.com/ws/2008/06/identity/claims/groups , so use that as the claimKey . Download the federation metadata XML for V19. Provisioning. In the enterprise application, open Provisioning , set the mode to Automatic and enter the SCIM values below.",
+   "source": "app/docs/sso-setup/page.tsx",
+   "sourceSha256": "89d1615736e06782ef1fd08e6bd8569157e8a0ccc5f61662a4ad71757e93cb26"
+  },
+  {
+   "href": "/docs/sso-setup#google",
+   "title": "Google Workspace",
+   "text": "Use SAML. Google's OIDC sign-in does not include group membership, so role rules could only match everyone the same way. In the Google Admin console, go to Apps → Web and mobile apps → Add app → Add custom SAML app . Download the IdP metadata from the Google Identity Provider details page. For service provider details, use the ACS URL https://visionxixlabs.com/api/sso/saml/acs and V19's entity ID from Settings. Set the name ID format to EMAIL and the name ID to Basic Information → Primary email . Check Signed response . Under Group membership , add the groups V19 should see and set the app attribute to groups . Turn the app on for the right organizational units, then paste the metadata into V19. Turn off Require an MFA claim and enforce 2-Step Verification in Google Workspace. Google Workspace does not offer SCIM to custom apps, so add people with invites and remove them in V19 when they leave.",
+   "source": "app/docs/sso-setup/page.tsx",
+   "sourceSha256": "89d1615736e06782ef1fd08e6bd8569157e8a0ccc5f61662a4ad71757e93cb26"
+  },
+  {
+   "href": "/docs/sso-setup#other",
+   "title": "Other identity providers",
+   "text": "OneLogin, JumpCloud, Ping, Keycloak, Auth0 and others work the same way. Prefer OIDC when your provider can put group membership in the ID token; otherwise use SAML. Check four things: The email claim (OIDC) or email-format name ID (SAML) is the person's work email on a domain you verified. The SAML assertion is signed. Group or role membership arrives in a claim, and its name matches your V19 rules exactly. If your provider sends amr with mfa , otp or hwk , or an acr that mentions MFA, you can keep Require an MFA claim on. Otherwise turn it off and enforce MFA in the provider.",
+   "source": "app/docs/sso-setup/page.tsx",
+   "sourceSha256": "89d1615736e06782ef1fd08e6bd8569157e8a0ccc5f61662a4ad71757e93cb26"
+  },
+  {
+   "href": "/docs/sso-setup#finish",
+   "title": "Verify, test and turn it on",
+   "text": "Verify domains. Publish the TXT record V19 shows at _v19-verification.yourdomain.com and choose Verify domains . Public mail domains such as gmail.com are refused. Test. Enter a work email and choose Test in browser , then finish the sign-in there. A test never signs anyone in; it confirms the round trip works. It does not check your role rules, so have one person sign in for real after you activate. Activate within 24 hours of a passing test. Optional: Require company sign-in so people on your verified domains can only use your provider. Workspace owners keep their usual sign-in, so a broken provider can't lock you out. Optional: push the desktop app setting companySignIn so the app opens company sign-in directly. See organization settings .",
+   "source": "app/docs/sso-setup/page.tsx",
+   "sourceSha256": "89d1615736e06782ef1fd08e6bd8569157e8a0ccc5f61662a4ad71757e93cb26"
+  },
+  {
+   "href": "/docs/sso-setup#scim",
+   "title": "SCIM provisioning",
+   "text": "Create an API key with the scim:provision scope under API keys, then enter these in your provider's provisioning settings: Deactivating someone in your directory signs them out of every desktop session at once and suspends their membership. See Members: SCIM for the full behavior.",
+   "source": "app/docs/sso-setup/page.tsx",
+   "sourceSha256": "89d1615736e06782ef1fd08e6bd8569157e8a0ccc5f61662a4ad71757e93cb26"
   },
   {
    "href": "/docs/surfaces#desktop",
@@ -1250,37 +1362,37 @@
   {
    "href": "/docs/troubleshooting#installation",
    "title": "Install or sign in",
-   "text": "Check the selected release and installer on the download page. Choose the package for your operating system and architecture, then follow the installation guide. Desktop sign-in uses browser-approved pairing; return to the installed app to continue. Availability and verification depend on the selected release. This guide does not establish signing, platform acceptance, or a successful clean installation. Follow your organization’s software policy and platform protections. Check downloads · Install and sign in",
+   "text": "Check the selected release and installer on the download page. Choose the package for your operating system and architecture, then follow the installation guide. Desktop sign-in uses browser-approved pairing; return to the installed app to continue. Availability and verification depend on the selected release. Check the download page for each installer's signing status. Follow your organization’s software policy and platform protections. Check downloads · Install and sign in",
    "source": "app/docs/troubleshooting/page.tsx",
-   "sourceSha256": "628ee02bb87da9c127b61b7ff05f3a9e48646e626ccf49d0e685487aea25e436"
+   "sourceSha256": "557b1990798bac24823b355323812ad32b49b670300beabd0583dc45ac6cdb01"
   },
   {
    "href": "/docs/troubleshooting#connections",
    "title": "A connection is not ready",
-   "text": "Start from Connect in the installed app’s Integrations area, not a callback URL. Setup required needs the service operator; awaiting validation means consent alone is incomplete. Revalidate a failed or stale connection before relying on it for evidence, where that control is available in your installed version and surface. Validated read access does not establish authority for every write. Installing the app does not make a connection ready, and workspace users cannot supply missing production registration or secrets in the desktop app. Understand connection states · Operator setup",
+   "text": "Start from Connect in the installed app’s Integrations area, not a callback URL. Setup required needs the service operator; awaiting validation means consent alone is incomplete. Revalidate a failed or stale connection before relying on it for evidence, where that control is available in your installed version and surface. Read access that validates doesn't mean V19 can make changes. Installing the app does not make a connection ready, and workspace users cannot supply missing production registration or secrets in the desktop app. Understand connection states · Operator setup",
    "source": "app/docs/troubleshooting/page.tsx",
-   "sourceSha256": "628ee02bb87da9c127b61b7ff05f3a9e48646e626ccf49d0e685487aea25e436"
+   "sourceSha256": "557b1990798bac24823b355323812ad32b49b670300beabd0583dc45ac6cdb01"
   },
   {
    "href": "/docs/troubleshooting#reviews",
    "title": "A review is stale, expired, or unavailable",
    "text": "Check the current proposal, target, permissions, and installed-version guidance. Approval is a review record; it does not prove execution or success. An expired or changed review cannot be treated as current authority. Use the normal proposal and independent-review process for current details only after checking whether an original operation already exists. Do not reuse expired approval or work around disabled controls, missing authority, baseline restrictions, or unavailable evidence. For the registered Agent proposal workflow described in the approval guide, separate requester execution remains a local preview and is not production-activated. Your installed version may not include an Execute control. Recovery controls depend on the installed version and surface; this article does not enable them or grant execution authority. Approval permission and execution permission remain separate. Approval and execution boundaries · Readiness guidance",
    "source": "app/docs/troubleshooting/page.tsx",
-   "sourceSha256": "628ee02bb87da9c127b61b7ff05f3a9e48646e626ccf49d0e685487aea25e436"
+   "sourceSha256": "557b1990798bac24823b355323812ad32b49b670300beabd0583dc45ac6cdb01"
   },
   {
    "href": "/docs/troubleshooting#original-operation",
    "title": "The original operation is uncertain or consumed",
    "text": "Read the original saved operation and available outcome evidence using the controls supported by your installed version. Saved metadata is bounded evidence, not complete provider history. A consumed operation cannot be repeated through a replacement request, and waiting for a lease does not restore permission. Any provider reconciliation must be read-only and authorized; no automatic reconciliation service is implied. If the result remains uncertain, seek help with a sanitized summary. Execution and recovery · Audit evidence guide",
    "source": "app/docs/troubleshooting/page.tsx",
-   "sourceSha256": "628ee02bb87da9c127b61b7ff05f3a9e48646e626ccf49d0e685487aea25e436"
+   "sourceSha256": "557b1990798bac24823b355323812ad32b49b670300beabd0583dc45ac6cdb01"
   },
   {
    "href": "/docs/troubleshooting#safe-help",
    "title": "Get help safely",
    "text": "Account help (sign-in required) · Service status · Contact Share your app version, operating system, affected task, approximate time, visible status, and a sanitized error summary. Omit passwords, tokens, client secrets, authorization codes, callback state, tenant secrets, and sensitive repository or customer content. Keep original operation IDs private and share them only through an approved support channel; do not put them in public posts or URLs. Review what you share yourself; this guide does not promise automatic redaction or a response time. Founding Supporters funds development; it is separate from technical support.",
    "source": "app/docs/troubleshooting/page.tsx",
-   "sourceSha256": "628ee02bb87da9c127b61b7ff05f3a9e48646e626ccf49d0e685487aea25e436"
+   "sourceSha256": "557b1990798bac24823b355323812ad32b49b670300beabd0583dc45ac6cdb01"
   },
   {
    "href": "/docs/trust-tools#seal",
@@ -1357,56 +1469,56 @@
    "title": "Choose an active workspace",
    "text": "When more than one workspace is available, use the sidebar's Active workspace selector, choose the intended workspace and select Open workspace . The browser opens Control in that workspace. With one current workspace, the sidebar may show its name without a selector. The server checks your signed-in account and accepted membership before saving the browser selection. Recheck the workspace name and role before preparing any action. Switching does not copy records, create a connection or carry an approval into another workspace.",
    "source": "app/docs/workspaces/page.tsx",
-   "sourceSha256": "f8a7fdec6c7ee54033386be4dce48b85c50e66a911df7662366c99620efde133"
+   "sourceSha256": "a32e2c5a2066a402c4b1a67226fb88f8115c9d87635d60f62bffe0f19cce8ad3"
   },
   {
    "href": "/docs/workspaces#recover",
    "title": "Recover unavailable workspace access",
-   "text": "Workspaces is a recovery destination that directs you to the sidebar. If the current selection is no longer available, choose another workspace offered to your account and select Open workspace . A pending invitation or workspace identifier alone does not establish accepted membership. If no valid workspace is offered, confirm the signed-in account and ask an owner or admin to review membership. Do not repeatedly submit a removed workspace or treat a cached page as current access. See Members and roles for invitations and access requests.",
+   "text": "Workspaces is a recovery destination that directs you to the sidebar. If the current selection is no longer available, choose another workspace offered to your account and select Open workspace . A pending invitation or a workspace ID on its own doesn't make you a member; the invitation has to be accepted. If no valid workspace is offered, confirm the signed-in account and ask an owner or admin to review membership. Do not repeatedly submit a removed workspace or treat a cached page as current access. See Members and roles for invitations and access requests.",
    "source": "app/docs/workspaces/page.tsx",
-   "sourceSha256": "f8a7fdec6c7ee54033386be4dce48b85c50e66a911df7662366c99620efde133"
+   "sourceSha256": "a32e2c5a2066a402c4b1a67226fb88f8115c9d87635d60f62bffe0f19cce8ad3"
   },
   {
    "href": "/docs/workspaces#devices",
    "title": "Browser context and paired devices are separate",
    "text": "Browser workspace selection does not switch or re-pair the desktop Agent. Check the account and workspace in each surface before continuing. Use Settings and sessions to inspect your paired devices for the current workspace. Every protected operation still needs its own current role, provider access, policy and approval checks. Opening a workspace is not permission to deploy or approve someone else's request.",
    "source": "app/docs/workspaces/page.tsx",
-   "sourceSha256": "f8a7fdec6c7ee54033386be4dce48b85c50e66a911df7662366c99620efde133"
+   "sourceSha256": "a32e2c5a2066a402c4b1a67226fb88f8115c9d87635d60f62bffe0f19cce8ad3"
   },
   {
    "href": "/docs/workspaces#insights",
    "title": "Delivery insights for the workspace",
    "text": "In the cockpit, Insights shows how often the workspace ships and how quickly it recovers: workflow runs and runs per week, run success rate and median time to complete over the last 30 days, and open incidents with median time to mitigate and resolve over the last 90 days. Figures come only from recorded workflow runs and incidents. The by-repository table adds lead time: the median from commit to a successful deployment, counted only for runs where V19 recorded the timestamp of the exact deployed commit (runs from before this was recorded are left out). A workflow failure is not always a failed change, so treat these as operating signals rather than DORA certification. When blocking deployment checks exist, Insights also counts how many recorded deployments in the window had passing evidence for every one of them, how many had a failed check, and how many had no evidence (for example runs before a check was added, or emergency bypasses). It uses today's blocking checks and matches results by commit. Insights also summarizes AI agent requests over the last 30 days: how many there were and from how many agents, how many were approved or allowed, rejected or refused, or are still waiting, and how they were sorted into review lanes. Insights also counts deployments refused by a release gate in the last 30 days, by reason: outside the change window, during a freeze, a stability warning without a reason, blocking checks not passed, or the previous ring not deployed. A rising count",
    "source": "app/docs/workspaces/page.tsx",
-   "sourceSha256": "f8a7fdec6c7ee54033386be4dce48b85c50e66a911df7662366c99620efde133"
+   "sourceSha256": "a32e2c5a2066a402c4b1a67226fb88f8115c9d87635d60f62bffe0f19cce8ad3"
   },
   {
    "href": "/docs/workspaces#variables",
    "title": "Configuration variables per environment",
    "text": "In the cockpit, Variables holds plain configuration such as a base URL, log level or feature switch. Set a workspace default, then override it for an environment that needs a different value; environments without an override inherit the default. A notice lists names that are set for some environments but have no default, so a missing value is visible before a release. Each environment shows a short fingerprint of what it resolves to, which changes whenever any value it sees changes. Owners and admins can add, edit and remove variables. Edits carry the version you loaded, so a change made by someone else in the meantime is reported instead of overwritten. Names and values that look like credentials are refused: keep secrets in scoped credentials. Passing variables into deployment workflows is not connected yet, so this page does not change any running service. When the desktop app dispatches a deployment to an environment, V19 records that environment's fingerprint and resolved values with the deployment. Each fingerprint card then says whether the configuration still matches the last recorded deployment or has changed since. Feature switches shows every variable named FEATURE_… as on, off or its value in each environment, so staged exposure is visible at a glance. Compare before promoting lists the values that differ between two environments, and names that exist in only one of them. If the snapshot cannot be recorded, the deployment still runs and the card says no fingerprin",
    "source": "app/docs/workspaces/page.tsx",
-   "sourceSha256": "f8a7fdec6c7ee54033386be4dce48b85c50e66a911df7662366c99620efde133"
+   "sourceSha256": "a32e2c5a2066a402c4b1a67226fb88f8115c9d87635d60f62bffe0f19cce8ad3"
   },
   {
    "href": "/docs/workspaces#services",
    "title": "Service catalog",
    "text": "In the cockpit, Services lists every connected repository with its components and owning teams, its guardrails (whether a CODEOWNERS file exists and whether the default branch is protected, from the repository's last scan), the latest recorded run in each environment over the last 90 days, and how many recent finished runs failed. It is built from recorded data only and is not the live state of your systems; owners appear once components are recorded in V19.",
    "source": "app/docs/workspaces/page.tsx",
-   "sourceSha256": "f8a7fdec6c7ee54033386be4dce48b85c50e66a911df7662366c99620efde133"
+   "sourceSha256": "a32e2c5a2066a402c4b1a67226fb88f8115c9d87635d60f62bffe0f19cce8ad3"
   },
   {
    "href": "/docs/workspaces#webhooks",
    "title": "Webhooks",
    "text": "In the cockpit, Webhooks sends V19 events to an address you choose, for example a Slack or pager bridge. Owners and admins add a webhook with a name, a public https:// address and the events it should receive, such as deployment.blocked or agent_gateway.request_pending . Each event in the list says when it fires. When you add a webhook, V19 shows its signing secret once. Copy it into your receiver and check the signature on every delivery. Private and internal addresses are refused, and a webhook that keeps failing is switched off automatically. Revoke a webhook at any time; members can see the list but cannot change it. Choose Show recent deliveries under a webhook to see its last 25 attempts: the event, the attempt number, whether it was delivered, will retry or was given up, and the HTTP status your receiver returned. Event contents and your receiver's replies are not shown there. Owners and admins can choose Send test to send one signed webhook.ping delivery and see the HTTP status your receiver returned. A test is sent once, is never retried and does not count toward switching the webhook off; one test per webhook per minute is allowed.",
    "source": "app/docs/workspaces/page.tsx",
-   "sourceSha256": "f8a7fdec6c7ee54033386be4dce48b85c50e66a911df7662366c99620efde133"
+   "sourceSha256": "a32e2c5a2066a402c4b1a67226fb88f8115c9d87635d60f62bffe0f19cce8ad3"
   },
   {
    "href": "/docs/workspaces#cockpit-pages",
    "title": "Every cockpit page",
    "text": "The cockpit sidebar, in order, with what each page is for: Overview : Workspace summary, release governance, deployment freeze, the five most recent deployments with their outcome, and next steps. Governance : Pending Agent approvals, roles, environment policy, promotion lifecycles and policy as code. Guide Insights : Delivery and recovery figures, deployment check evidence and the release evidence pack. Guide Services : Repositories with owners, guardrails, the latest run per environment, and Kubernetes rollout templates. Guide Variables : Configuration per environment, variable sets, feature switches and comparisons. Guide Checks : Deployment checks per release stage, results and the generated CI workflow. Guide AI & Agents : AI settings and Agent activity. Guide Agent gateway : Governance keys and requests from external agents. Guide Trust tools : Read-only tools that inspect your connected systems. Guide Airflow : Airflow connection and automations. Guide Integrations : Connected providers and their status. Guide Apps & skills : Plugins and skills available to the workspace. Guide Members : People, roles and invitations. Guide Usage & Billing : Plan, usage and invoices. Guide Audit & Security : Audit log and security settings. Guide API keys : Keys for CI, SDKs and agents, with scopes. Guide Webhooks : Send chosen events to Slack, a pager or your own service. Guide Settings & sessions : Your profile and signed-in devices. Guide",
    "source": "app/docs/workspaces/page.tsx",
-   "sourceSha256": "f8a7fdec6c7ee54033386be4dce48b85c50e66a911df7662366c99620efde133"
+   "sourceSha256": "a32e2c5a2066a402c4b1a67226fb88f8115c9d87635d60f62bffe0f19cce8ad3"
   }
  ]
 }

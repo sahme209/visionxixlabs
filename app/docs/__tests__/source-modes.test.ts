@@ -9,7 +9,7 @@ it('renders its own source guide and distinguishes local, connected and preview 
  render(createElement(Page));
  expect(screen.getByRole('heading',{level:1,name:'Know which source you are using.'})).toBeTruthy();
  for(const title of ['Local files on your computer','Connected GitHub repository','Preview, live and recorded evidence'])expect(screen.getByRole('heading',{name:title})).toBeTruthy();
- expect(screen.getByText(/current local preview/)).toBeTruthy();
+ expect(screen.getByText(/repository controls in the current desktop app/)).toBeTruthy();
 });
 it('explains exact repository controls and the separate AI send boundary',()=>{
  render(createElement(Page));
@@ -22,7 +22,7 @@ it('gives the next safe action for unavailable access and avoids readiness or pr
  render(createElement(Page));
  expect(screen.getByText(/Existing local files remain usable/)).toBeTruthy();
  expect(screen.getByText(/Do not resend an uncertain or consumed action/)).toBeTruthy();
- expect(screen.getByText(/GitLab connector or GitLab sign-in/)).toBeTruthy();
+ expect(screen.getByText(/GitLab is an early preview/)).toBeTruthy();
  for(const href of ['/docs/integration-setup','/docs/permissions-model','/docs/approval-workflow'])expect(screen.getAllByRole('link').some(link=>link.getAttribute('href')===href)).toBe(true);
  expect(document.body.textContent).not.toContain('all source modes are production-ready');
 });

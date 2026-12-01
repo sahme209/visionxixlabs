@@ -73,6 +73,20 @@ const resolverHref: Record<PlatformId, string> = {
 /** V19 Studio in the Microsoft Store (approved 1 Dec 2026). Store installs are signed and updated by Microsoft. */
 export const MICROSOFT_STORE_URL = "https://apps.microsoft.com/detail/9NT5CQGD24GL";
 
+/** One plain line about how this exact file is signed, taken only from the release record. */
+export function signingStatus(id: PlatformId, asset: Pick<ManifestAsset, "signed" | "notarized" | "signatureUrl">): string {
+  if (id === "mac-arm" || id === "mac-intel") {
+    if (asset.signed === true && asset.notarized === true) return "Signed and notarized by Apple";
+    return asset.signed === true ? "Signed; notarization not confirmed" : "Signing not confirmed";
+  }
+  if (id === "windows") {
+    if (asset.signed === true) return "Code-signed";
+    return asset.signatureUrl ? "Direct installer: GPG-signed, not Authenticode-signed" : "Direct installer: not Authenticode-signed";
+  }
+  if (asset.signed === true) return "Signed with the Vision XIX Labs release key (GPG)";
+  return "Signing not confirmed";
+}
+
 const subscribe = () => () => undefined;
 
 function detectPlatform(): PlatformDetection {
@@ -230,13 +244,13 @@ export function DownloadContent({ cockpit = false }: { cockpit?: boolean }) {
         {!cockpit && <section aria-labelledby="installation-help" className="mx-auto max-w-[1280px] px-5 pb-12 sm:px-8 lg:px-10">
           <div className="rounded-xl border border-white/8 bg-white/1.5 p-5 sm:p-8">
             <h2 id="installation-help" className="text-2xl font-medium tracking-[-0.035em] text-white">Installation and help</h2>
-            <p className="mt-3 max-w-3xl text-sm leading-6 text-zinc-400">Downloading does not connect a provider or authorize actions. Supported capabilities and support options vary by installed version and current access. Review the installation guide, then follow the supported authorization and approval workflow for your workspace.</p>
+            <p className="mt-3 max-w-3xl text-sm leading-6 text-zinc-400">Installing V19 connects nothing and can’t run anything on its own. After you sign in, you connect the tools you choose, and changes follow your workspace’s approval rules.</p>
             <div className="mt-5 flex flex-col gap-3 text-sm sm:flex-row sm:flex-wrap sm:gap-x-6">
               <Link href="/docs/desktop-install" className="text-zinc-200 underline underline-offset-4 hover:text-white">Desktop installation guide</Link>
               <Link href="/docs/troubleshooting" className="text-zinc-200 underline underline-offset-4 hover:text-white">Troubleshooting</Link>
               <Link href="/docs/approval-workflow" className="text-zinc-200 underline underline-offset-4 hover:text-white">Approval workflow</Link>
             </div>
-            <p className="mt-5 text-sm leading-6 text-zinc-400">Need more help? <Link href="/account/help" className="text-zinc-200 underline underline-offset-4 hover:text-white">Account help (account required)</Link> provides an account-context support entry. You can also <Link href="/contact" className="text-zinc-200 underline underline-offset-4 hover:text-white">Contact us</Link> through the public contact page.</p>
+            <p className="mt-5 text-sm leading-6 text-zinc-400">Need more help? <Link href="/account/help" className="text-zinc-200 underline underline-offset-4 hover:text-white">Account help</Link> if you’re signed in, or <Link href="/contact" className="text-zinc-200 underline underline-offset-4 hover:text-white">contact us</Link>.</p>
             <p className="mt-3 text-xs leading-5 text-zinc-400"><Link href="/support" className="text-zinc-300 underline underline-offset-4 hover:text-white">Founding Supporters</Link> is a separate way to support V19’s development.</p>
           </div>
         </section>}
@@ -337,13 +351,8 @@ function DownloadCard({
                 {installerActionLabel(id, available)}
               </a>
               {asset&&<p className="mt-2 break-all text-[11px] leading-5 text-zinc-400" title={Number.isSafeInteger(asset.sizeBytes)&&asset.sizeBytes>0?`${asset.sizeBytes.toLocaleString('en-US')} bytes`:undefined}>{formatDesktopInstallerSize(asset.sizeBytes)??'Size unavailable'} download · {asset.fileName}</p>}
-              {asset ? <p className="mt-2 text-[11px] leading-5 text-zinc-400">{platformLabel[id]} · {asset.signed === true
-                ? ((id === "mac-arm" || id === "mac-intel")
-                  ? (asset.notarized === true ? "Manifest reports signed and notarized" : "Manifest reports signed; notarization not confirmed")
-                  : "Manifest reports signed")
-                : "Signing not confirmed"}</p> : null}
+              {asset ? <p className="mt-2 text-[11px] leading-5 text-zinc-400">{platformLabel[id]} · {signingStatus(id, asset)}</p> : null}
               {asset?.installFriction ? <p className="mt-1 text-[11px] leading-5 text-zinc-400">{asset.installFriction}</p> : null}
-              {id === "windows" && <p className="mt-3 text-xs leading-5 text-zinc-400">The direct installer isn&apos;t yet signed with a trusted Windows certificate, so SmartScreen may warn. The Microsoft Store version doesn&apos;t have this problem. Follow your organization’s software policy when deciding which to install.</p>}
               </div>
             );
           })}

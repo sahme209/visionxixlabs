@@ -11,7 +11,7 @@ const GLOSSARY: { term: string; def: string }[] = [
   { term: "Approval gate", def: "The server-side boundary requiring approval from an authorized independent human reviewer for a proposed write. Separate execution by the original requester is a local preview, not production-activated, and requires current permissions and support in the installed version." },
   { term: "Audit record", def: "The stored record of a tool call, including the requested action, risk, status, actor, and outcome. Audit evidence is not an independent compliance certification." },
   { term: "Conversation", def: "A workspace-scoped Agent thread whose messages preserve the context for a sequence of governed requests." },
-  { term: "Deployment target", def: "The configuration that maps an V19 environment to an AWS region, ECS cluster, ECS service, and OIDC role." },
+  { term: "Deployment target", def: "The configuration that maps a V19 environment to an AWS region, ECS cluster, ECS service, and OIDC role." },
   { term: "Environment", def: "A named workspace tier such as development, test, or production. Targeting production raises the risk of write actions; it never lowers it." },
   { term: "GitHub App installation", def: "The GitHub authorization boundary used to discover repositories and mint a short-lived token scoped to one selected repository." },
   { term: "Governed AI call", def: "An AI request allowed only after the workspace passes both the AI-credit check and provider-policy check. Both checks fail closed." },

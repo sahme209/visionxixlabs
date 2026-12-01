@@ -128,6 +128,102 @@ export interface ChangeTicketInput {
 
 export type ChangeTicketResponse = { ok: true; data: { id: string; recordedAt: string } };
 
+export type ChangeRiskLevel = "low" | "medium" | "high" | "critical";
+
+/** A non-code change submitted for the same gates as a deployment. */
+export interface CreateDeploymentInput {
+  /** "owner/repo" on the connected GitHub App installation. */
+  repository: string;
+  /** Environment slug, e.g. "production". */
+  environment: string;
+  ref?: string;
+  refKind?: "branch" | "tag";
+  pullRequestNumber?: number;
+  promotedFromExecutionId?: string;
+  changeTicket?: string;
+  /** Required while a stability warning is active (10+ characters). */
+  stabilityReason?: string;
+}
+
+export interface SloSample { service: string; /** ISO time on the hour. */ hourStart: string; good: number; total: number }
+export interface SloServiceBudget { service: string; availability: number; totalRequests: number; failures: number; budgetFailures: number; remainingBudget: number; burnRate: number | null; lastHourBurnRate: number | null; verdict: "healthy" | "burning_fast" | "exhausted" }
+export interface ErrorBudget { environment: string; target: number; windowDays: number; gate: boolean; verdict: "healthy" | "burning_fast" | "exhausted" | "no_data"; deploysBlocked: boolean; exhausted: string[]; fastBurning: string[]; services: SloServiceBudget[] }
+
+export interface RegulatorControl { key: string; reference: string; requirement: string; evidence: string; covered: number; population: number; percent: number | null; exceptions: string[] }
+export interface AuditStreamInput { name: string; kind: "splunk_hec" | "datadog" | "http"; url?: string; site?: string; token?: string; enabled?: boolean; backfillDays?: number }
+export interface AuditStream { name: string; kind: "splunk_hec" | "datadog" | "http"; url: string; site: string | null; enabled: boolean; hasToken: boolean; deliveredThrough: string; deliveredCount: number; consecutiveFailures: number; lastDeliveredAt: string | null; lastError: string | null; createdBy: string; updatedAt: string }
+export interface ConfigContract { target: string; format: "json" | "lines" | "text"; maxBytes?: number | null; maxEntries?: number | null; fieldCount?: number | null; fieldDelimiter?: string; requiredKeys?: string[]; maxGrowthPercent?: number | null }
+export interface DeployCredentialsInput { environment: string; audience?: string; deploymentId?: string; workflowRunId?: string }
+export interface DeployCredentials { token: string; expiresAt: string; subject: string; audience: string; issuer: string; deploymentId?: string }
+export interface RegulatorPack { kind: "v19.regulator_pack"; framework: string; frameworkName: string; from: string; to: string; population: Record<string, number>; controls: RegulatorControl[]; governedChanges: unknown[]; observedChanges: unknown[]; digest: string; changeReportDigest: string; truncated: boolean; disclaimer: string }
+
+export interface DeploymentStatus {
+  id: string;
+  environmentId: string;
+  repositoryFullName: string;
+  sourceRef: string;
+  sourceCommitSha: string;
+  workflowUrl: string | null;
+  source: string;
+  status: string;
+  conclusion: string | null;
+  rollbackStatus: string | null;
+  completedAt: string | null;
+  createdAt: string;
+}
+
+export interface CreateDeploymentResponse {
+  ok: true;
+  data: { dispatched: boolean; execution: DeploymentStatus | null; trackingAvailable: boolean; policyId: string | null; governanceMode: string; replayed?: boolean };
+}
+
+export interface SubmitChangeInput {
+  /** Environment slug. */
+  environment: string;
+  kind: "config" | "feature_flag" | "policy" | "database" | "iam" | "network" | "infrastructure" | "other";
+  /** What changes, e.g. "payments/limits.yaml" or an IAM role ARN. */
+  target: string;
+  summary: string;
+  /** sha256 (hex) of the exact change content; keep it for every stage of the same change. */
+  contentHash: string;
+  /** Share of the fleet or users this stage reaches, 1..100. Production starts small and widens. */
+  blastRadiusPercent: number;
+  destructive?: boolean;
+  rollbackPlan?: string;
+  /** Identity that applies the change in the cloud (used to explain audit-log events). */
+  executorIdentity?: string;
+  changeTicket?: string;
+  /** Raises the computed risk; can never lower it. */
+  declaredRisk?: ChangeRiskLevel;
+  agentId?: string;
+  emergency?: boolean;
+  emergencyReason?: string;
+  /** The exact content (up to 1 MiB). Required when the target has a config contract; its sha256 must be contentHash. */
+  content?: string;
+}
+
+export type SubmitChangeResponse = { ok: true; data: { id: string; decision: "allowed" | "awaiting_approval" | "blocked"; risk: ChangeRiskLevel; riskReasons: string[]; requiredApprovals: number; stage: string; reason?: string; detail?: string; approvalRequestId?: string | null } };
+
+/** Health compared with before the change; a regression halts it. */
+export interface ChangeHealthSignals {
+  p95LatencyNowMs: number; p95LatencyBeforeMs: number;
+  errorRateNow: number; errorRateBefore: number;
+  saturationNow: number; saturationBefore: number;
+  minutesSinceDeploy: number; anomalyDetected: boolean;
+}
+
+export type ChangeOutcomeResponse = { ok: true; data: { id: string; status: string; verification?: { verdict: string; reasons: string[] } } };
+
+export interface ObservedChangesInput {
+  provider: "aws_cloudtrail" | "azure_activity" | "gcp_audit" | "kubernetes_audit";
+  /** Native audit-log records, up to 500. */
+  records: unknown[];
+  /** Kubernetes only: the cluster name used in the environment's `cloud:k8s-<cluster>` tag. */
+  cluster?: string;
+}
+
+export type ObservedChangesResponse = { ok: true; data: { received: number; changes: number; ignored: number; unwatched: number; duplicates: number; explained: number; unexplained: number; unexplainedIds: string[] } };
+
 export type CheckResultResponse =
   | { ok: true; recorded: true; currentVersion: number; stale: boolean; recordedStatus?: "passed" | "failed" | "error"; statusReason?: "over_cost_limit" | "cost_missing" | null; monthlyCostDeltaCents?: number | null }
   | { ok: true; recorded: false; duplicate: true };
@@ -327,6 +423,142 @@ export class VisionXIXLabs {
   }
 
   /**
+   * POST /api/v1/deployments — start a governed deployment from CI, acting as the key's owner. Every
+   * deployment gate applies; reuse the same idempotencyKey to retry safely (for example after people
+   * approve the commit). A refusal throws VXLApiError with the gate's code, e.g. deploy_approval_required.
+   * Required scope: deploy:request.
+   */
+  createDeployment(input: CreateDeploymentInput, idempotencyKey: string): Promise<CreateDeploymentResponse> {
+    return this.post<CreateDeploymentResponse>("/api/v1/deployments", input as unknown as Record<string, unknown>, { "Idempotency-Key": idempotencyKey });
+  }
+
+  /** POST /api/v1/deployments/{id}/cancel — stop a running deployment. Required scope: deploy:request. */
+  cancelDeployment(id: string): Promise<{ ok: true; data: { id: string; action: "cancel"; status: string } }> {
+    return this.post(`/api/v1/deployments/${encodeURIComponent(id)}/cancel`, {});
+  }
+
+  /** POST /api/v1/deployments/{id}/retry — re-run a failed deployment's failed jobs (same commit, within 24h). Scope: deploy:request. */
+  retryDeployment(id: string): Promise<{ ok: true; data: { id: string; action: "retry"; status: string } }> {
+    return this.post(`/api/v1/deployments/${encodeURIComponent(id)}/retry`, {});
+  }
+
+  /**
+   * POST /api/v1/slo/samples — report hourly good/total request counts per service (≤ 720; re-sending an
+   * hour replaces it). The environment needs an `slo:<percent>` tag. The response says when a fast burn
+   * right after a deployment means you should roll it back. Required scope: slo:report.
+   */
+  reportSloSamples(environment: string, samples: SloSample[]): Promise<{ ok: true; data: { recorded: number; rollbackRecommended: { deploymentExecutionId: string; services: string[] } | null } }> {
+    return this.post("/api/v1/slo/samples", { environment, samples } as unknown as Record<string, unknown>);
+  }
+
+  /**
+   * GET /api/v1/compliance/regulator-pack — change-management evidence mapped to one framework's
+   * controls (coverage and the exact exception rows), including non-code changes and changes made
+   * outside V19. Dates are YYYY-MM-DD, at most 366 days. Required scope: audit:read.
+   */
+  getRegulatorPack(framework: "dora" | "sox" | "soc2" | "pci" | "iso27001", from: string, to: string): Promise<{ ok: true; data: RegulatorPack }> {
+    const q = new URLSearchParams({ framework, from, to });
+    return this.get<{ ok: true; data: RegulatorPack }>(`/api/v1/compliance/regulator-pack?${q.toString()}`);
+  }
+
+  /**
+   * POST /api/v1/deploy-credentials/token — a 10-minute OpenID Connect token to exchange for cloud
+   * credentials (AWS AssumeRoleWithWebIdentity, Azure or GCP workload identity). Refused during a
+   * freeze, outside the change window, for an archived tenant or (production) a spent error budget. In
+   * a `credentials:governed` environment, only for a V19 deployment running now (pass deploymentId or
+   * workflowRunId). Required scope: deploy:request.
+   */
+  getDeployCredentials(input: DeployCredentialsInput): Promise<{ ok: true; data: DeployCredentials }> {
+    return this.post("/api/v1/deploy-credentials/token", input as unknown as Record<string, unknown>);
+  }
+
+  /**
+   * GET /api/v1/insights/downtime-avoided — what the gates saved in a period, valued with your cost of an
+   * hour of downtime and your measured (or supplied) recovery time and change failure rate. Shows the
+   * arithmetic. Dates are YYYY-MM-DD. Required scope: audit:read.
+   */
+  getDowntimeAvoided(input: { from: string; to: string; costPerHour: number; outageHours?: number; changeFailureRate?: number }): Promise<{ ok: true; data: Record<string, unknown> & { total: number; disclaimer: string } }> {
+    const q = new URLSearchParams({ from: input.from, to: input.to, costPerHour: String(input.costPerHour) });
+    if (input.outageHours !== undefined) q.set("outageHours", String(input.outageHours));
+    if (input.changeFailureRate !== undefined) q.set("changeFailureRate", String(input.changeFailureRate));
+    return this.get(`/api/v1/insights/downtime-avoided?${q.toString()}`);
+  }
+
+  /** GET /api/v1/environments/{slug}/slo — the environment's error budget and whether production deploys are blocked. Scope: slo:report. */
+  getErrorBudget(environment: string): Promise<{ ok: true; data: ErrorBudget }> {
+    return this.get<{ ok: true; data: ErrorBudget }>(`/api/v1/environments/${encodeURIComponent(environment)}/slo`);
+  }
+
+  /** GET /api/v1/deployments/{id} — current status; terminal when status is "completed". Required scope: deploy:request. */
+  getDeployment(id: string): Promise<{ ok: true; data: DeploymentStatus }> {
+    return this.get<{ ok: true; data: DeploymentStatus }>(`/api/v1/deployments/${encodeURIComponent(id)}`);
+  }
+
+  /**
+   * POST /api/v1/changes — submit a config, flag, policy, database, IAM, network or infrastructure
+   * change for the same gates as a deployment, plus risk scoring and a staged blast radius.
+   * Apply it only when `decision` is "allowed". Required scope: change:submit.
+   */
+  submitChange(input: SubmitChangeInput): Promise<SubmitChangeResponse> {
+    return this.post<SubmitChangeResponse>("/api/v1/changes", input as unknown as Record<string, unknown>);
+  }
+
+  /** GET /api/v1/config-contracts — what each change target's content must look like. Scope: change:submit. */
+  listConfigContracts(): Promise<{ ok: true; data: Array<ConfigContract & { createdBy: string; updatedAt: string }> }> {
+    return this.get("/api/v1/config-contracts");
+  }
+
+  /**
+   * PUT /api/v1/config-contracts — create or replace a target's contract (an exact target or a `prefix/*`).
+   * A change to that target must then send its content and is blocked with `contract_violation` when the
+   * content breaks it. Scope: change:contracts, on a key owned by an owner or admin. Audited.
+   */
+  setConfigContract(contract: ConfigContract): Promise<{ ok: true; data: ConfigContract }> {
+    return this.execute("PUT", "/api/v1/config-contracts", JSON.stringify(contract));
+  }
+
+  /** GET /api/v1/audit/streams — audit log streams and how far each has delivered. Scope: audit:read. Tokens are never returned. */
+  listAuditStreams(): Promise<{ ok: true; data: AuditStream[] }> {
+    return this.get("/api/v1/audit/streams");
+  }
+
+  /**
+   * PUT /api/v1/audit/streams — create or update a stream by name: Splunk HEC (`url` + HEC `token`), Datadog
+   * Logs (`site` + API key `token`) or an HTTPS endpoint (`url`, optional bearer `token`). Events arrive in
+   * order within about five minutes; a failed send is retried from the same event. Scope: audit:streams, on a
+   * key owned by an owner or admin. Audited.
+   */
+  setAuditStream(stream: AuditStreamInput): Promise<{ ok: true; data: AuditStream }> {
+    return this.execute("PUT", "/api/v1/audit/streams", JSON.stringify(stream));
+  }
+
+  /** DELETE /api/v1/audit/streams?name= — remove a stream. Scope: audit:streams (owner or admin key). Audited. */
+  removeAuditStream(name: string): Promise<{ ok: true; data: { removed: string } }> {
+    return this.execute("DELETE", `/api/v1/audit/streams?name=${encodeURIComponent(name)}`);
+  }
+
+  /** DELETE /api/v1/config-contracts?target= — remove a contract. Scope: change:contracts (owner or admin key). Audited. */
+  removeConfigContract(target: string): Promise<{ ok: true; data: { removed: string } }> {
+    return this.execute("DELETE", `/api/v1/config-contracts?target=${encodeURIComponent(target)}`);
+  }
+
+  /**
+   * POST /api/v1/changes/{id}/outcome — report a change applied, failed or rolled back. "applied"
+   * re-checks every gate; health signals that regressed halt the change. Required scope: change:submit.
+   */
+  recordChangeOutcome(id: string, outcome: "applied" | "failed" | "rolled_back", signals?: ChangeHealthSignals): Promise<ChangeOutcomeResponse> {
+    return this.post<ChangeOutcomeResponse>(`/api/v1/changes/${encodeURIComponent(id)}/outcome`, { outcome, ...(signals ? { signals } : {}) } as Record<string, unknown>);
+  }
+
+  /**
+   * POST /api/v1/changes/observed — deliver cloud or cluster audit-log records; V19 flags production
+   * changes no deployment or governed change explains. Required scope: change:observe.
+   */
+  reportObservedChanges(input: ObservedChangesInput): Promise<ObservedChangesResponse> {
+    return this.post<ObservedChangesResponse>("/api/v1/changes/observed", input as unknown as Record<string, unknown>);
+  }
+
+  /**
    * POST /api/v1/checks/results — report one deployment check run from your CI as evidence.
    * Required scope: checks:report. Idempotent on `idempotencyKey`.
    */
@@ -417,7 +649,7 @@ export class VisionXIXLabs {
   }
 
   private async execute<T>(
-    method: "GET" | "POST",
+    method: "GET" | "POST" | "PUT" | "DELETE",
     path: string,
     body?: string,
     extraHeaders?: Record<string, string>,

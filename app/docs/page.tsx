@@ -40,7 +40,7 @@ export default function DocsIndexPage() {
     <DocHeader number="01" kicker="V19 documentation" title="Find your next step."
       summary="Set up, follow a task, check a control or investigate an outcome. Pick the guide for the work in front of you." />
     <Callout variant="info" title="Version and scope">
-      Guides describe different surfaces and stages of availability. Check the installed version, current access and each guide’s preview or supported-scope notes. A guide’s presence does not establish that every operation is available or production-activated.
+      Some guides cover features in preview and say so. What you can do also depends on your installed version and your role in the workspace.
     </Callout>
     <div className="public-doc-paths my-12">
       {PATHS.map((group,index)=><section key={group.title} aria-labelledby={`docs-path-${index}`} className="grid gap-6 py-8 xl:grid-cols-[minmax(0,0.75fr)_minmax(0,1.25fr)] xl:gap-10">

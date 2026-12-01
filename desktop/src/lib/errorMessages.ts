@@ -69,6 +69,7 @@ const MESSAGES: Record<string, string> = {
   previous_ring_rolled_back: "An environment in the previous ring was rolled back from this version, so later rings wait. Fix it there and deploy it again first.",
   not_in_approver_group: "Only members of this environment's approver group can decide.",
   approver_rule_changed: "Who may approve changed after this was requested. Ask for approval again.",
+  branch_policy_promotion_artifact_unverified: "This repository deploys through a workflow, and CI hasn't reported a build-once digest for this commit, so V19 can't prove the earlier environment ran the same build. Report a digest from CI (a check of kind build-once artifact), or deploy without choosing an earlier deployment.",
   github_not_connected: "Connect the V19 GitHub App to this workspace (Settings → Integrations → GitHub) before deploying. Nothing was dispatched.",
   github_token_unavailable: "GitHub didn't issue a token for this repository. The V19 GitHub App may have been uninstalled or lost access to it; reconnect it under Settings → Integrations → GitHub. Nothing was dispatched.",
   workflow_file_invalid: "Enter the workflow file name from .github/workflows, such as deploy.yml.",
@@ -105,4 +106,15 @@ export function humanError(code: string | null | undefined, fallback: string): s
   if (MESSAGES[code]) return MESSAGES[code];
   // A raw snake_case code is never useful to a person; anything else is already a sentence.
   return /^[a-z][a-z0-9_.]*$/.test(code) ? fallback : code;
+}
+
+/** Generic sentence for a server refusal V19 has no specific wording for. */
+export const GENERIC_ERROR = "That didn't go through. Try again; if it keeps happening, contact support at visionxixlabs.com/contact.";
+
+/**
+ * Makes any error text safe to show: known codes become their plain message,
+ * unknown snake_case codes become a generic sentence, and sentences pass through.
+ */
+export function plainError(text: string | null | undefined, fallback: string = GENERIC_ERROR): string {
+  return humanError(text, fallback);
 }

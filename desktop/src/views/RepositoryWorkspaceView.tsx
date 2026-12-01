@@ -10,6 +10,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, use
 import { invoke } from "@tauri-apps/api/core";
 import { ExternalLink } from "../components/Primitives";
 import { desktopClient } from "../lib/desktopClient";
+import { plainError } from "../lib/errorMessages";
 
 interface RepositoryStatus {
   rootPath: string;
@@ -236,7 +237,7 @@ function RepositoryWorkspaceSession({ compact, revision, active, onAskAgent, edi
     try {
       const result = await desktopClient.listGithubRepositories();
       if (!current()) return;
-      if (!result.ok) { setRepositoryCatalogError(result.error); return; }
+      if (!result.ok) { setRepositoryCatalogError(plainError(result.error)); return; }
       setRemoteRepositories(result.data.repositories);
       // Repository preference is optional, never an availability or authorization gate.
       let preferred: string | null = null;

@@ -33,7 +33,7 @@ export interface ExecutionRow { environmentId: string; status: string; conclusio
 export interface RingGateRepo {
   environment: {
     findFirst(args: { where: { id: string; organizationId: string }; select: { tags: true } }): Promise<{ tags: string[] } | null>;
-    findMany(args: { where: { organizationId: string }; select: { id: true; tags: true }; take: number }): Promise<Array<{ id: string; tags?: string[] }>>;
+    findMany(args: { where: { organizationId: string }; orderBy?: { id: "asc" }; select: { id: true; tags: true }; take: number }): Promise<Array<{ id: string; tags?: string[] }>>;
   };
   deploymentExecution: {
     findMany(args: { where: { organizationId: string; environmentId: { in: string[] }; repositoryFullName: string }; orderBy: { createdAt: "desc" }; select: { environmentId: true; status: true; conclusion: true; createdAt: true; sourceCommitSha: true }; take: number }): Promise<ExecutionRow[]>;
@@ -92,11 +92,13 @@ export async function readRingGate(repo: RingGateRepo, input: { organizationId: 
     const ring = ringOf(tags);
     if (ring === null) return { ok: true, ring };
     // Ring membership uses the same parser as fan-out, over every environment in the workspace.
-    const all = await repo.environment.findMany({ where: { organizationId: input.organizationId }, select: { id: true, tags: true }, take: 1000 });
+    const all = await repo.environment.findMany({ where: { organizationId: input.organizationId }, orderBy: { id: "asc" }, select: { id: true, tags: true }, take: 20_001 });
+    // Ring membership must be complete; past the limit, refuse rather than judge from part of the ring.
+    if (all.length > 20_000) return "unavailable";
     const previousRing = ring > 0 ? all.filter((e) => ringOf(e.tags ?? []) === ring - 1) : [];
     const sameRing = all.filter((e) => ringOf(e.tags ?? []) === ring);
     const ids = [...previousRing, ...sameRing].map((e) => e.id);
-    const executions = ids.length ? await repo.deploymentExecution.findMany({ where: { organizationId: input.organizationId, environmentId: { in: ids }, repositoryFullName: input.repositoryFullName }, orderBy: { createdAt: "desc" }, select: { environmentId: true, status: true, conclusion: true, createdAt: true, sourceCommitSha: true }, take: 5000 }) : [];
+    const executions = ids.length ? await repo.deploymentExecution.findMany({ where: { organizationId: input.organizationId, environmentId: { in: ids }, repositoryFullName: input.repositoryFullName }, orderBy: { createdAt: "desc" }, select: { environmentId: true, status: true, conclusion: true, createdAt: true, sourceCommitSha: true }, take: 50_000 }) : [];
     return decideRingGate({ environmentId: input.environmentId, tags, previousRing, sameRing, executions, commitSha: input.commitSha });
   } catch {
     return "unavailable";

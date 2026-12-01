@@ -4,6 +4,7 @@ import {ProviderLogo} from './CatalogIcon';
 import {desktopClient,type VerifiedDesktopIdentity} from '../lib/desktopClient';
 import {gcpGuidedConnectionClient as client} from '../lib/gcpGuidedConnectionClient';
 import type {GcpGuidedState} from '../lib/gcpGuidedConnectionContract';
+import { plainError } from "../lib/errorMessages";
 export function GcpGuidedConnection({identity}:{identity:VerifiedDesktopIdentity}){
  const config=desktopClient.config,key=[identity.organizationId,identity.userId,identity.kind,identity.capabilities.join('|')].join(':');
  const [binding,setBinding]=useState(()=>({config,key,revision:0}));const changed=binding.config!==config||binding.key!==key;
@@ -17,18 +18,18 @@ function GcpConnectionWorkspace({identity}:{identity:VerifiedDesktopIdentity}){
  const owns=()=>owner.current.mounted&&desktopClient.config===context&&!owner.current.controller.signal.aborted;
  const hold=(value:boolean)=>{owner.current.held=value;setHeld(value)};
  async function refresh(){const o=owner.current;if(!owns()||!canRead||o.mutating||o.reading)return;o.reading=true;const revision=o.revision;
-  try{const result=await client.status(o.state.attemptId,o.controller.signal);if(!owns()||revision!==o.revision)return;if(result.ok){setState(result.data);setError(null);hold(['working','outcome_unknown'].includes(result.data.status))}else{setError(result.error);hold(true)}}finally{o.reading=false;if(owns()&&revision===o.revision)setBusy(null)}
+  try{const result=await client.status(o.state.attemptId,o.controller.signal);if(!owns()||revision!==o.revision)return;if(result.ok){setState(result.data);setError(null);hold(['working','outcome_unknown'].includes(result.data.status))}else{setError(plainError(result.error));hold(true)}}finally{o.reading=false;if(owns()&&revision===o.revision)setBusy(null)}
  }
  useEffect(()=>{owner.current.mounted=true;if(canRead)void refresh();else setBusy(null);const focus=()=>{void refresh()};window.addEventListener('focus',focus);return()=>{owner.current.mounted=false;owner.current.controller.abort();window.removeEventListener('focus',focus)}},[]);
  useEffect(()=>{if(!['awaiting_consent','working'].includes(state.status)||!state.expiresAt||Date.parse(state.expiresAt)<=Date.now())return;const timer=window.setInterval(()=>{if(Date.parse(state.expiresAt!)<=Date.now())window.clearInterval(timer);void refresh()},4000);return()=>window.clearInterval(timer)},[state.status,state.attemptId,state.expiresAt]);
  async function start(){const o=owner.current;if(!owns()||!canManage||o.mutating||o.held||busy)return;o.mutating=true;const revision=++o.revision;setBusy('start');hold(true);setError(null);
-  try{const result=await client.start(o.controller.signal);if(!owns()||revision!==o.revision)return;if(!result.ok){setError(result.error);return}setState({status:'awaiting_consent',attemptId:result.data.attemptId,expiresAt:result.data.expiresAt});try{await open(result.data.authorizationUrl)}catch{if(owns())setError('Google sign-in did not open. Cancel this attempt and connect again.')}if(owns())hold(false)}finally{o.mutating=false;if(owns()&&revision===o.revision)setBusy(null)}
+  try{const result=await client.start(o.controller.signal);if(!owns()||revision!==o.revision)return;if(!result.ok){setError(plainError(result.error));return}setState({status:'awaiting_consent',attemptId:result.data.attemptId,expiresAt:result.data.expiresAt});try{await open(result.data.authorizationUrl)}catch{if(owns())setError('Google sign-in did not open. Cancel this attempt and connect again.')}if(owns())hold(false)}finally{o.mutating=false;if(owns()&&revision===o.revision)setBusy(null)}
  }
  async function select(resourceId:string){const o=owner.current;if(!owns()||!canManage||o.mutating||o.held||!state.attemptId)return;o.mutating=true;const revision=++o.revision;setBusy('complete');hold(true);setError(null);
-  try{const result=await client.complete(state.attemptId,resourceId,o.controller.signal);if(!owns()||revision!==o.revision)return;if(result.ok){setState(result.data);hold(result.data.status==='outcome_unknown'||result.data.status==='working')}else setError(result.error)}finally{o.mutating=false;if(owns()&&revision===o.revision)setBusy(null)}
+  try{const result=await client.complete(state.attemptId,resourceId,o.controller.signal);if(!owns()||revision!==o.revision)return;if(result.ok){setState(result.data);hold(result.data.status==='outcome_unknown'||result.data.status==='working')}else setError(plainError(result.error))}finally{o.mutating=false;if(owns()&&revision===o.revision)setBusy(null)}
  }
  async function cancel(){const o=owner.current;if(!owns()||!canManage||o.mutating||!state.attemptId)return;o.mutating=true;const revision=++o.revision;setBusy('cancel');setError(null);
-  try{const result=await client.cancel(state.attemptId,o.controller.signal);if(!owns()||revision!==o.revision)return;if(result.ok){setState(result.data);hold(result.data.status==='outcome_unknown'||result.data.status==='working')}else{setError(result.error);hold(true)}}finally{o.mutating=false;if(owns()&&revision===o.revision)setBusy(null)}
+  try{const result=await client.cancel(state.attemptId,o.controller.signal);if(!owns()||revision!==o.revision)return;if(result.ok){setState(result.data);hold(result.data.status==='outcome_unknown'||result.data.status==='working')}else{setError(plainError(result.error));hold(true)}}finally{o.mutating=false;if(owns()&&revision===o.revision)setBusy(null)}
  }
  const idle=['not_connected','expired','cancelled'].includes(state.status);
  return <section aria-label="Google Cloud connection" className="rounded-xl border border-white/10 bg-white/1.5 p-4">

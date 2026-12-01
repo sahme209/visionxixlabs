@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<policyDefinitionResources xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" revision="1.0" schemaVersion="1.0" xmlns="http://schemas.microsoft.com/GroupPolicy/2006/07/PolicyDefinitions">
+  <displayName>V19 desktop app</displayName>
+  <description>Organization settings for the V19 desktop app by Vision XIX Labs.</description>
+  <resources>
+    <stringTable>
+      <string id="VisionXIXLabs">Vision XIX Labs</string>
+      <string id="V19">V19</string>
+      <string id="SUPPORTED_V19_0_1_31">V19 desktop app 0.1.31 or later</string>
+      <string id="ManagedBy">Organization name shown in V19</string>
+      <string id="ManagedBy_Explain">Shows your organization's name in V19 Settings as "Managed by". Up to 80 characters, on one line.</string>
+      <string id="AllowedWorkspaceIds">Limit V19 to your workspaces</string>
+      <string id="AllowedWorkspaceIds_Explain">Enter one V19 workspace ID per line (for example org_abc123; up to 50). Signing in to any other workspace shows a locked screen with only Sign out. Find your workspace ID in the V19 cockpit under Settings > Security.</string>
+      <string id="UpdateNotices">Show new-release notices</string>
+      <string id="UpdateNotices_Explain">Enabled or not configured: V19 tells people when a newer desktop release is published. Disabled: the notice is hidden because IT decides when to upgrade.</string>
+      <string id="CompanySignIn">Use company sign-in (SSO)</string>
+      <string id="CompanySignIn_Explain">Enabled: when someone signs in to V19, the browser opens your company sign-in page (SAML or OIDC) instead of the general sign-in page. To make company sign-in the only way in, also turn on "Require company sign-in" for your verified domains in the V19 cockpit.</string>
+      <string id="ServerUrl">Your own V19 server</string>
+      <string id="ServerUrl_Explain">Points V19 at your organization's own V19 server (self-hosted preview) instead of visionxixlabs.com. Enter https://host or https://host:port only. Any other value locks V19 until it is corrected.</string>
+    </stringTable>
+    <presentationTable>
+      <presentation id="ManagedBy"><textBox refId="ManagedByText"><label>Organization name:</label></textBox></presentation>
+      <presentation id="AllowedWorkspaceIds"><multiTextBox refId="AllowedWorkspaceIdsList">Workspace IDs (one per line):</multiTextBox></presentation>
+      <presentation id="ServerUrl"><textBox refId="ServerUrlText"><label>Server address (https://):</label></textBox></presentation>
+    </presentationTable>
+  </resources>
+</policyDefinitionResources>

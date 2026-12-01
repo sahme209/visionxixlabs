@@ -12,10 +12,10 @@ describe("trust center", () => {
   it("shows enterprise controls with their docs, subprocessors and how to report a vulnerability", () => {
     render(createElement(TrustClient));
     expect(screen.getByRole("heading", { name: "Enterprise controls" })).toBeTruthy();
-    for (const [name, href] of [["Company single sign-on", "/docs/members#sso"], ["SCIM provisioning", "/docs/members#scim"], ["Audit log for your SIEM", "/docs/audit-logs#siem"]]) {
+    for (const [name, href] of [["Company single sign-on", "/docs/sso-setup"], ["SCIM provisioning", "/docs/members#scim"], ["Audit log for your SIEM", "/docs/audit-logs#siem"]]) {
       expect(screen.getByText(name).closest("a")?.getAttribute("href")).toBe(href);
     }
-    const table = screen.getByRole("table");
+    const table = screen.getByRole("table", { name: "Subprocessors" });
     for (const vendor of ["Vercel", "Neon", "Stripe", "Resend"]) expect(table.textContent).toContain(vendor);
     expect(screen.getByRole("heading", { name: "Report a vulnerability" })).toBeTruthy();
     expect(screen.getByText("SOC 2 / ISO 27001")).toBeTruthy();

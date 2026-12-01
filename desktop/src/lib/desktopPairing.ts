@@ -1,4 +1,5 @@
 import { DESKTOP_PRODUCT_NAME } from "./desktopMetadata";
+import { loadManagedPolicy } from "./managedPolicyStore";
 import { open } from "@tauri-apps/plugin-shell";
 import { invoke } from "@tauri-apps/api/core";
 import { type PairedSession } from "./authSession";
@@ -25,6 +26,15 @@ function trustedVerificationUrl(value: string, origin: string, challenge: string
     url.searchParams.get("challenge") !== challenge || url.searchParams.get("intent") !== intent) {
     throw new Error("The service returned an unexpected desktop sign-in link. No browser was opened.");
   }
+  return url.toString();
+}
+/** IT can set companySignIn in the managed policy: browser sign-in then opens the company (SSO) page directly. */
+export async function withCompanySignIn(verificationUrl: string, intent: DesktopAuthIntent): Promise<string> {
+  if (intent !== "sign_in") return verificationUrl;
+  const policy = await loadManagedPolicy();
+  if (policy.kind !== "ok" || !policy.policy.companySignIn) return verificationUrl;
+  const url = new URL(verificationUrl);
+  url.searchParams.set("signin", "company");
   return url.toString();
 }
 const FINGERPRINT_KEY = "desktop.device.fingerprint";
@@ -126,7 +136,7 @@ export async function signInWithBrowser(intent: DesktopAuthIntent, onWaiting: ()
   const deadline = startedAt + Math.min(lifetime, MAX_PAIRING_SECONDS) * 1000;
   throwIfCancelled(signal);
   if (Date.now() >= deadline) throw new Error(PAIRING_EXPIRED);
-  const verificationUrl = trustedVerificationUrl(start.body.verificationUrl, origin, start.body.challenge, intent);
+  const verificationUrl = await withCompanySignIn(trustedVerificationUrl(start.body.verificationUrl, origin, start.body.challenge, intent), intent);
   if (trustedPairingOrigin() !== origin) throw new Error("The sign-in service changed. Start sign-in again.");
   await open(verificationUrl);
   throwIfCancelled(signal);

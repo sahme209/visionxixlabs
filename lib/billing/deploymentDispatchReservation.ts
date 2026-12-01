@@ -17,7 +17,7 @@ export interface DeploymentReservationInput {
   branchPolicyId: string | null;
   promotedFromExecutionId: string | null;
   pullRequestUrl: string | null;
-  source: "desktop" | "agent" | "dashboard";
+  source: "desktop" | "agent" | "dashboard" | "api";
   triggeredByUserId: string;
 }
 

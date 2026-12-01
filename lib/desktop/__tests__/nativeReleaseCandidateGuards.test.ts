@@ -44,7 +44,8 @@ function rawCandidate() {
       windowsInstalledQa = windowsQaBinding(cwd, assets);
     }
     json(cwd, `artifacts/${platform}/candidate-${platform}.json`, { schema: 1, sourceSha: expected.SOURCE_SHA, releaseTag: expected.RELEASE_TAG, version: expected.VERSION, runId: expected.CANDIDATE_RUN_ID, platform, target, assets, ...(windowsInstalledQa ? { windowsInstalledQa } : {}) });
-    if (platform !== "sbom") put(cwd, `artifacts/${platform}/release-attestation-${platform}.env`, `platform=${platform}\nartifact_signed=false\nartifact_notarized=false\n`);
+    const attested = platform.startsWith("macos-");
+    if (platform !== "sbom") put(cwd, `artifacts/${platform}/release-attestation-${platform}.env`, `platform=${platform}\nartifact_signed=${attested}\nartifact_notarized=${attested}\n`);
   }
   json(cwd, "candidate-artifacts.json", { total_count: 6, artifacts: ["axiom-macos-arm", "axiom-macos-intel", "axiom-windows-x64", "axiom-linux-x64", "axiom-sbom", "axiom-sbom-provenance"].map((name, i) => ({ id: i + 1, name, expired: false, digest: `sha256:${"b".repeat(64)}`, workflow_run: { id: Number(expected.CANDIDATE_RUN_ID), head_sha: expected.SOURCE_SHA } })) });
   return cwd;
@@ -114,11 +115,22 @@ describe("actual native workflow publication eligibility", () => {
 });
 
 describe("actual candidate artifact verification boundary", () => {
-  it("does not promote build-app notarization into downloadable artifact approval", () => {
-    const cwd = rawCandidate();
-    put(cwd, "artifacts/macos-arm/release-attestation-macos-arm.env", "platform=macos-arm\nartifact_signed=true\nartifact_notarized=true\n");
+  it("requires the notarized disk-image attestation for macOS and refuses a signing claim anywhere else", () => {
+    let cwd = rawCandidate();
+    put(cwd, "artifacts/macos-arm/release-attestation-macos-arm.env", "platform=macos-arm\nartifact_signed=false\nartifact_notarized=false\n");
     expect(flatten(cwd).status).not.toBe(0);
-    expect(step("publish", "Create new public release without replacing existing assets").run).toContain("macos-artifact-notarized: false");
+    cwd = rawCandidate();
+    put(cwd, "artifacts/windows-x64/release-attestation-windows-x64.env", "platform=windows-x64\nartifact_signed=true\nartifact_notarized=false\n");
+    expect(flatten(cwd).status).not.toBe(0);
+    const record = step("build", "Record platform release attestation").run!;
+    expect(record.indexOf("xcrun stapler validate")).toBeGreaterThan(-1);
+    expect(record.indexOf("xcrun stapler validate")).toBeLessThan(record.indexOf("notarized=true"));
+    const notes = step("publish", "Create new public release without replacing existing assets").run!;
+    expect(notes).toContain("macos-artifact-notarized: true");
+    expect(notes).toContain("windows-artifact-signed: false");
+    // Linux is attested only because the same job signs and verifies a detached GPG signature for every file first.
+    const publish = workflow.jobs.publish.steps.map(item => item.name);
+    expect(publish.indexOf("Import GPG key and verify detached signatures")).toBeLessThan(publish.indexOf("Create new public release without replacing existing assets"));
   });
   it("binds all targets and raw artifact IDs to unchanged source/run/installer/SBOM bytes", () => {
     const cwd = validCandidate(); const manifest = JSON.parse(readFileSync(join(cwd, `flat/Axiom-Agent-${expected.RELEASE_TAG}-candidate-manifest.json`), "utf8"));
@@ -208,17 +220,18 @@ it.each(["Axiom/Agent_0.1.21.msi", "Axiom\tAgent_0.1.21.msi", "Axiom$(command)_0
 });
 
 describe("website consumer of actual publication notes", () => {
-  it("keeps build-only notarization evidence out of downloadable artifact trust", async () => {
+  it("shows the published macOS disk images as signed and notarized, and Windows direct installers as not code-signed", async () => {
     vi.resetModules();
     const notes = step("publish", "Create new public release without replacing existing assets").run!;
-    const body = notes.match(/cat > release-notes.md <<NOTES\n([\s\S]*?)\nNOTES/)![1];
-    const names = ["Axiom.Agent_0.1.21_aarch64.dmg", "Axiom.Agent_0.1.21_x64.dmg"];
+    const body = notes.match(/cat > release-notes.md <<NOTES\n([\s\S]*?)\nNOTES/)![1].replace(/^ {10}/gm, "");
+    const names = ["Axiom.Agent_0.1.21_aarch64.dmg", "Axiom.Agent_0.1.21_x64.dmg", "V19_0.1.21_x64_en-US.msi", "V19_0.1.21_amd64.AppImage"];
     const release = { tag_name: expected.RELEASE_TAG, html_url: "https://example.invalid/release", published_at: "2026-10-15T00:00:00Z", prerelease: false, draft: false, body, assets: names.map(name => ({ name, browser_download_url: `https://example.invalid/${name}`, size: 20, digest: "sha256:abc123" })) };
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(JSON.stringify([release]), { status: 200 })));
     const { getDesktopReleaseManifest } = await import("../releaseManifest");
     const manifest = await getDesktopReleaseManifest();
-    expect(manifest.assets["macos-arm"]?.notarized).toBe(false);
-    expect(manifest.assets["macos-arm"]?.installFriction).not.toContain("Signed + notarized");
+    expect(manifest.assets["macos-arm"]).toMatchObject({ signed: true, notarized: true });
+    expect(manifest.assets["windows-x64"]?.signed).toBe(false);
+    expect(manifest.assets["linux-x64"]?.signed).toBe(true);
     expect(manifest.allSignedAndNotarized).toBe(false);
   });
 });
@@ -258,7 +271,11 @@ function signCandidate(cwd: string, override: Record<string, string> = {}) {
 describe("actual intended-public-key verification and immutable publication shell", {timeout: 45_000}, () => {
   it("signs unchanged candidate bytes and verifies with the published intended public key", () => {
     const cwd = validCandidate(); const result = signCandidate(cwd); expect(result.stderr).toBe(""); expect(result.status).toBe(0);
-    expect(readdirSync(join(cwd, "flat")).filter(name => name.endsWith(".asc"))).toHaveLength(7);
+    expect(readdirSync(join(cwd, "flat")).filter(name => name.endsWith(".asc"))).toHaveLength(8);
+    // A signed SHA256SUMS list covers every published file except itself and the signatures.
+    const sums = readFileSync(join(cwd, "flat/SHA256SUMS"), "utf8").trim().split("\n");
+    expect(sums).toHaveLength(7);
+    expect(spawnSync("sha256sum", ["-c", "SHA256SUMS"], { cwd: join(cwd, "flat"), encoding: "utf8" }).status).toBe(0);
   });
   it("refuses a different configured public fingerprint before creating signatures", () => {
     const cwd = validCandidate(); expect(signCandidate(cwd, { EXPECTED_GPG_FINGERPRINT: "0".repeat(40) }).status).not.toBe(0);
