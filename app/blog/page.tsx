@@ -45,7 +45,7 @@ export default function BlogIndex() {
           eyebrow="Blog"
           title="Product and engineering"
           muted="notes from V19."
-          lead="Archived product and engineering notes from May 2026, when V19 was called Axiom. For current changes, see What’s new."
+          lead="Writing on change safety, plus archived notes from May 2026, when V19 was called Axiom. For current product changes, see What’s new."
           actions={<Link href="/changelog" className="public-feature-action">What&rsquo;s new</Link>}
         />
         <div className="h-12 sm:h-16" aria-hidden="true" />
