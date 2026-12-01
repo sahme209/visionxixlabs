@@ -48,6 +48,6 @@ export default function GovernanceApprovalsDocsPage() {
    <p>Under <em>Promotion lifecycles</em>, Governance shows for each repository the order releases move through environments. The order comes from enabled branch policies that require promotion from an earlier environment; environments in the same box have no order between them.</p>
    <p>Warnings point out gaps: a production environment that can receive a release never deployed to an earlier environment, promotion from the same or a later stage, promotion from an environment that no longer exists, and environments that require promotion from each other. Deployment checks enforce the policies; this view does not change them.</p>
   </DocSection>
-  <DocFooterNav prev={{href:"/docs/sso-setup",label:"Set up company sign-in"}} next={{href:"/docs/usage-billing",label:"Usage and billing"}} />
+  <DocFooterNav />
  </>;
 }

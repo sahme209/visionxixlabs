@@ -50,6 +50,6 @@ export default function ExecutionPlansPage() {
       <p><Link href="/account/help">Account help (sign-in required)</Link> is separate from reading this public reference.</p>
     </DocSection>
 
-    <DocFooterNav prev={{ href: "/docs/permissions-model", label: "Permissions model" }} next={{ href: "/docs/approval-workflow", label: "Approval workflow" }} />
+    <DocFooterNav />
   </>;
 }

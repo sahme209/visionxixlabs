@@ -5,7 +5,7 @@ import { afterEach, expect, it, vi } from "vitest";
 import ExecutionPlansPage from "../page";
 
 // A redirect cannot satisfy the documentation index's promised plan reference.
-vi.mock("next/navigation", () => ({ redirect: vi.fn() }));
+vi.mock("next/navigation", () => ({usePathname:()=>'/docs/execution-plans', redirect: vi.fn() }));
 afterEach(cleanup);
 
 it("provides the promised saved-plan article with four distinct authority stages", () => {

@@ -76,6 +76,6 @@ export default function AuditLogsPage() {
    <p>A change counts as explained when a V19 change names the identity that made it, or when a deployment identity made it while a V19 deployment was running (from 5 minutes before it started to 30 minutes after it ended). Anything else is listed as unexplained on the <Link href="/control/changes">Changes</Link> page with the reason, counted for the last 30 days, recorded in the audit log as <code>change.bypass_detected</code> and sent to your webhooks. Read the list with <code>GET /api/v1/changes/observed?unexplained=true</code>.</p>
    <p>Start in this watching mode before you gate anything: the list shows which routes into production skip your pipeline today.</p>
   </DocSection>
-  <DocFooterNav prev={{href:"/docs/approval-workflow",label:"Approval workflow"}} next={{href:"/docs/troubleshooting",label:"Troubleshooting"}} />
+  <DocFooterNav />
  </>;
 }

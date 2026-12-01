@@ -105,7 +105,7 @@ export function RunTheBusiness({ data, security }: { data: FounderOperations; se
             <tbody className="divide-y divide-white/[0.06]">{billing.map((f, i) => (
               <tr key={`${f.kind}-${f.organizationId}-${i}`} className="align-top">
                 <td className={`py-1.5 pr-3 ${f.kind === "overdue_invoice" ? "text-rose-300" : f.kind === "failed_payment" || f.kind === "cancelling" ? "text-amber-200" : "text-zinc-200"}`}>{KIND_LABEL[f.kind]}</td>
-                <td className="py-1.5 pr-3 text-zinc-300">{workspaceLabel(f.organizationId)}</td>
+                <td className="py-1.5 pr-3 text-zinc-300"><Link href={`/founder/workspaces/${f.organizationId}`} className="hover:text-white hover:underline">{workspaceLabel(f.organizationId)}</Link></td>
                 <td className="py-1.5 pr-3 text-right tabular-nums text-zinc-200">{f.amountCents !== undefined ? usd(f.amountCents) : ""}</td>
                 <td className="py-1.5 pr-3 text-zinc-400">{describeWhen(f)}</td>
                 <td className={`py-1.5 pr-3 ${f.automatic ? "text-zinc-400" : "text-amber-200/80"}`}>{f.handled}</td>
@@ -113,7 +113,7 @@ export function RunTheBusiness({ data, security }: { data: FounderOperations; se
               </tr>
             ))}</tbody>
           </table></div>
-          <p className="mt-2 text-[11px] text-zinc-500">Showing up to 50. Workspaces are shown by the end of their id; the customer&apos;s name and email are in Stripe.</p>
+          <p className="mt-2 text-[11px] text-zinc-500">Showing up to 50. Workspaces are shown by the end of their id; open one to see its people, invoices and activity.</p>
         </>)}
       </Section>
 
@@ -171,7 +171,7 @@ export function RunTheBusiness({ data, security }: { data: FounderOperations; se
               <thead className="text-zinc-500"><tr>{["Workspace", "Plan", "Health", "Last active", "Deployments, 30 days", "AI calls, 30 days", "Why"].map((h, i) => <th key={h} scope="col" className={`pb-1.5 pr-3 font-normal ${i >= 4 && i <= 5 ? "text-right" : ""}`}>{h}</th>)}</tr></thead>
               <tbody className="divide-y divide-white/[0.06]">{cu.rows.map((h) => (
                 <tr key={h.organizationId}>
-                  <th scope="row" className="py-1.5 pr-3 font-normal text-zinc-200">{workspaceLabel(h.organizationId)}<span className="block text-[11px] text-zinc-500">{num(h.members)} member{h.members === 1 ? "" : "s"}</span></th>
+                  <th scope="row" className="py-1.5 pr-3 font-normal text-zinc-200"><Link href={`/founder/workspaces/${h.organizationId}`} className="hover:text-white hover:underline">{workspaceLabel(h.organizationId)}</Link><span className="block text-[11px] text-zinc-500">{num(h.members)} member{h.members === 1 ? "" : "s"}</span></th>
                   <td className="py-1.5 pr-3 text-zinc-300">{h.tier ?? "No plan"}{h.paying && <span className="ml-1 text-[10px] text-emerald-300">paying</span>}</td>
                   <td className="py-1.5 pr-3"><span className={`rounded px-1.5 py-0.5 text-[11px] ${BAND_TONE[h.band]}`}>{HEALTH_LABEL[h.band]}</span> <span className="tabular-nums text-zinc-400">{h.score}</span></td>
                   <td className="py-1.5 pr-3 text-zinc-300">{ago(h.lastActiveAt, now)}</td>

@@ -71,6 +71,6 @@ export default function WorkspacesGuide() {
     <li><strong>Settings &amp; sessions</strong>: Your profile and signed-in devices. <Link href="/docs/settings" className="underline underline-offset-4">Guide</Link></li>
    </ul>
   </DocSection>
-  <DocFooterNav prev={{href:"/docs/mcp-tools",label:"MCP tools"}} next={{href:"/docs/members",label:"Members and roles"}} />
+  <DocFooterNav />
  </>;
 }

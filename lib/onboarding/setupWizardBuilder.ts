@@ -87,7 +87,7 @@ export async function buildSetupWizard(input: BuildSetupWizardInput): Promise<Se
         ? `AWS provider mode: ${aws.mode}. ${aws.headline}`
         : "AWS provider not yet declared.",
       route: { label: "Open AWS", href: "/dashboard/aws" },
-      docsLink: { label: "AWS setup", href: "/docs/aws-setup" },
+      docsLink: { label: "AWS ECS setup", href: "/docs/aws-setup" },
       blocker: aws?.missingRequirements[0],
       limitations: aws?.missingRequirements ?? [],
       evidenceRef: "axiomOS:providers[aws]",

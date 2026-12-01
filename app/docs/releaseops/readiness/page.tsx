@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { Callout, DocFeedback, DocFooterNav, DocHeader, DocSection, TrustGrid, DocFigure } from "@/components/docs/DocPrimitives";
 
 export const metadata: Metadata = {
-    title: "Readiness checks — ReleaseOps Documentation",
+    title: "Readiness checks — V19 Documentation",
     description: "How V19 records deployment readiness signals, uncertainty, evidence, and approval gates.",
 };
 
@@ -78,10 +78,7 @@ export default function ReadinessScoringPage() {
                 />
             </DocSection>
 
-            <DocFooterNav
-                prev={{ href: "/docs/releaseops/connectors", label: "CI/CD connectors" }}
-                next={{ href: "/docs/desktop-install", label: "Install the desktop app" }}
-            />
+            <DocFooterNav />
             <DocFeedback />
         </>
     );

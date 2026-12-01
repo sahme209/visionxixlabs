@@ -163,10 +163,7 @@ sudo bash v19-policy-macos.sh "Example Health IT" "org_your_workspace_id" false`
         />
       </DocSection>
 
-      <DocFooterNav
-        prev={{ href: "/docs/releaseops/readiness", label: "Readiness scoring" }}
-        next={{ href: "/docs/releaseops", label: "ReleaseOps overview" }}
-      />
+      <DocFooterNav />
       <DocFeedback />
     </>
   );

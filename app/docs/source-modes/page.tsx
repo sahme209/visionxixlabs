@@ -53,7 +53,7 @@ export default function SourceModesPage() {
         <p>Once the source and intended target are clear, follow the <Link href="/docs/approval-workflow">approval workflow</Link>. Approval, execution and verified outcome remain separate steps.</p>
       </DocSection>
 
-      <DocFooterNav prev={{ href: "/docs/getting-started", label: "Getting started" }} next={{ href: "/docs/permissions-model", label: "Permissions model" }} />
+      <DocFooterNav />
       <DocFeedback />
     </>
   );

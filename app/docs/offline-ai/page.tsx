@@ -34,5 +34,5 @@ export default function OfflineAIGuide(){return <>
   <p>Token transitions and a content-free audit record identify the configured model, usage and outcome. Prompt content is not an accounting field. A response lost after dispatch remains uncertain and retains its allowance; a timeout is not proof that nothing happened.</p>
   <p>Do not repeatedly resend to clear an unknown result or edit a ledger row. Preserve the original history and have the deployment operator inspect server evidence and current policy. Live recovery, independently required approvals and production changes keep their separate review requirements.</p>
  </DocSection>
- <DocFooterNav prev={{href:'/docs/agent-gateway',label:'Agent gateway'}} next={{href:'/docs/governance-approvals',label:'Governance approvals'}} />
+ <DocFooterNav />
  </>}

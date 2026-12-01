@@ -137,10 +137,7 @@ spctl --assess --type open --context context:primary-signature --verbose V19_0.1
         <p>The <Link href="/trust#security-review">Trust page</Link> has answers to common vendor security questionnaire topics (SIG Lite and CAIQ style), the data-flow diagram, the subprocessor list and current limits, including that V19 holds no SOC 2 or ISO 27001 certification yet. Download the answers as a spreadsheet for your vendor-risk tool, and report vulnerabilities through <a href="/.well-known/security.txt">security.txt</a>.</p>
       </DocSection>
 
-      <DocFooterNav
-        prev={{ href: "/docs/desktop-install", label: "Install the desktop app" }}
-        next={{ href: "/docs/integration-setup", label: "Integration setup" }}
-      />
+      <DocFooterNav />
       <DocFeedback />
     </>
   );

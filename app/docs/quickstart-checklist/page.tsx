@@ -8,10 +8,10 @@ import {
     CpuChipIcon,
     ShieldCheckIcon,
 } from "@heroicons/react/24/outline";
-import { Callout, DocFeedback, DocFigure, DocHeader } from "@/components/docs/DocPrimitives";
+import { Callout, DocFeedback, DocFigure, DocFooterNav, DocHeader } from "@/components/docs/DocPrimitives";
 
 export const metadata: Metadata = {
-    title: "Quickstart Checklist — V19",
+    title: "Quickstart checklist — V19 Documentation",
     description: "A verified checklist for installing V19 and completing a first non-production deployment workflow.",
 };
 
@@ -152,6 +152,7 @@ export default function QuickstartChecklistPage() {
                 </div>
             </section>
 
+            <DocFooterNav />
             <DocFeedback />
         </>
     );

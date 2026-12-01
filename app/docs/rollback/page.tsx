@@ -57,7 +57,7 @@ export default function RollbackPage() {
         ]} />
       </DocSection>
 
-      <DocFooterNav prev={{ href: "/docs/approval-workflow", label: "Approval workflow" }} next={{ href: "/docs/releaseops", label: "ReleaseOps overview" }} />
+      <DocFooterNav />
       <DocFeedback />
     </>
   );

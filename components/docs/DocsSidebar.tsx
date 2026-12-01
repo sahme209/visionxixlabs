@@ -43,7 +43,7 @@ export const DOC_SECTIONS: DocSection[] = [
   {
     title: "Configure delivery",
     items: [
-      { href: "/docs/aws-setup", label: "AWS setup", icon: CloudIcon },
+      { href: "/docs/aws-setup", label: "AWS ECS setup", icon: CloudIcon },
       { href: "/docs/azure-setup", label: "Azure setup", icon: CloudIcon },
       { href: "/docs/gcp-setup", label: "GCP setup", icon: CloudIcon },
     ],
@@ -61,7 +61,7 @@ export const DOC_SECTIONS: DocSection[] = [
     items: [
       { href: "/docs/releaseops", label: "ReleaseOps overview", icon: ShieldCheckIcon },
       { href: "/docs/releaseops/connectors", label: "CI/CD connectors", icon: PuzzlePieceIcon },
-      { href: "/docs/releaseops/readiness", label: "Readiness scoring", icon: ShieldCheckIcon },
+      { href: "/docs/releaseops/readiness", label: "Readiness checks", icon: ShieldCheckIcon },
     ],
   },
   {

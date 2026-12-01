@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 import { createElement } from "react";
 import { cleanup, render, screen } from "@testing-library/react";
-import { afterEach, expect, it } from "vitest";
+import { afterEach, expect, it, vi } from "vitest";
+vi.mock("next/navigation", () => ({ usePathname: () => "/docs/glossary" }));
 import GlossaryPage from "../page";
 afterEach(cleanup);
 function definition(term: string) { return screen.getByText(term, { selector: "dt" }).nextElementSibling!.textContent!; }

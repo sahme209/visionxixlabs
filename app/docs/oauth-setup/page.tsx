@@ -145,10 +145,7 @@ GITHUB_CLIENT_SECRET=ghp_xxxxxxxxxxxxxxxxxxxxxxxx`}</CodeBlock>
         </div>
       </DocSection>
 
-      <DocFooterNav
-        prev={{ href: "/docs/security-model", label: "Security model" }}
-        next={{ href: "/docs/permissions-model", label: "Permissions model" }}
-      />
+      <DocFooterNav />
       <DocFeedback />
       <p className="mt-6 text-[11px] text-zinc-400">
         Need help? <Link href="/contact?topic=security" className="text-orange-300 hover:text-orange-200">Open a security review request</Link>.

@@ -1,7 +1,7 @@
 {
   "format": "axiom.public-guide-headings/1",
   "scope": "Literal summaries and headings only; no body, private knowledge or answers",
-  "navigationSha256": "4e90e6ba055e725adca916be60a5d7d22482ec8203c906ce482ab5cfa4f1d7c6",
+  "navigationSha256": "064dd675a4315e4762c2c39c4192c82eec53d93e78d28b2e5ae1112a83943b38",
   "guides": [
     {
       "href": "/docs",
@@ -17,7 +17,7 @@
     {
       "href": "/docs/quickstart-checklist",
       "source": "app/docs/quickstart-checklist/page.tsx",
-      "sourceSha256": "8ded7f1213f059b1131006e98a91a00ddcdd2d96d14e56d930a4f174b2c7f774",
+      "sourceSha256": "8f65320e59f3790b2c91ac8648ccb23e4c2a4390d195d0f9c1a9b0dafaf3364d",
       "fields": [
         "Install, configure, and verify your first workflow.",
         "Seven concrete steps for the downloadable application. Timing depends on your operating system, identity provider, connector permissions, and deployment scope.",
@@ -27,7 +27,7 @@
     {
       "href": "/docs/getting-started",
       "source": "app/docs/getting-started/page.tsx",
-      "sourceSha256": "613b0ae3c7e039c6647ebe9620d594091e343477254c7debede291a266448b3a",
+      "sourceSha256": "026b3c841b5283b22f5afa6cb282a2bd26f5beb78e32d985135b3384df08c096",
       "fields": [
         "Getting started with V19 Agent.",
         "Download the desktop application, verify the installer, complete browser-assisted desktop authentication, and configure only the integrations your workflow needs.",
@@ -45,7 +45,7 @@
     {
       "href": "/docs/source-modes",
       "source": "app/docs/source-modes/page.tsx",
-      "sourceSha256": "5949e1ef1000a759535732e175cd9b4b759e0648ef9243619497bb50beca861b",
+      "sourceSha256": "bc6889b482ccbf1af744a58638c05daac9a2ea82c64c27e2ba1f808b2ddc031e",
       "fields": [
         "Know which source you are using.",
         "A file on your computer, a connected GitHub repository and a recorded result are different sources. Check the source and target before asking for an explanation or preparing a change.",
@@ -60,7 +60,7 @@
     {
       "href": "/docs/surfaces",
       "source": "app/docs/surfaces/page.tsx",
-      "sourceSha256": "0b9ea41450e1b4f89070f22158f9a0286db314df215f4238fe5bb7b0c0084f1c",
+      "sourceSha256": "7e23c2d83acb862668f792048e0911903134979f997b009209cbeb21c9029ce3",
       "fields": [
         "Find the right place to work.",
         "Use the desktop for operational work and the website for public guidance. Start from the task you need to complete, then check its access and next decision.",
@@ -84,7 +84,7 @@
     {
       "href": "/docs/aws-setup",
       "source": "app/docs/aws-setup/page.tsx",
-      "sourceSha256": "ca3fbd95076bab7e16f784c9f4b24893aea4793dec989ad78dbcfebc405b43e5",
+      "sourceSha256": "eb1b7ba4c19aa329902ac29e96b4e4a16321157e413bd719b1e0ad4a124cb942",
       "fields": [
         "Deploy through your workflow and your AWS role.",
         "V19 dispatches a workflow in the selected GitHub repository. GitHub Actions uses OIDC to assume the AWS role configured for the selected environment.",
@@ -99,7 +99,7 @@
     {
       "href": "/docs/azure-setup",
       "source": "app/docs/azure-setup/page.tsx",
-      "sourceSha256": "083f5e5defa9b61752d9d668af2f1826a9ab5cc176e35cd813e0d7766a075538",
+      "sourceSha256": "cf3d636264e5ce60331796a8e9af4e17205ec89fd2bccd2b50270d85367c1ca5",
       "fields": [
         "Azure setup.",
         "V19 currently provides Azure configuration validation and preview-derived analysis. Live Azure inventory and write execution are not enabled by the verified release.",
@@ -114,7 +114,7 @@
     {
       "href": "/docs/gcp-setup",
       "source": "app/docs/gcp-setup/page.tsx",
-      "sourceSha256": "1ec456d89c18622ffdd2f3ba6630f72ef5d9c7450e891764f9b974db6188ddfa",
+      "sourceSha256": "af8c5a30ae41a11f6735a0d2db5243d57412da31f31eae0742c81b326b07051e",
       "fields": [
         "GCP setup.",
         "V19 currently provides GCP configuration validation and preview-derived analysis. Live Google Cloud inventory and write execution are not enabled by the verified release.",
@@ -128,7 +128,7 @@
     {
       "href": "/docs/approval-workflow",
       "source": "app/docs/approval-workflow/page.tsx",
-      "sourceSha256": "0f1b923c95b2a88d543bde254143339f5a2a0a6b2874552ed2fe3ced6bce306a",
+      "sourceSha256": "2a91af923140803bbd65635f2ce27629432d4519cdbfbc73009061a170cdee89",
       "fields": [
         "A write starts as a proposal.",
         "For registered Agent tools, low-risk context can be inspected inline; medium- and high-risk changes become proposals that require explicit human approval.",
@@ -147,7 +147,7 @@
     {
       "href": "/docs/execution-plans",
       "source": "app/docs/execution-plans/page.tsx",
-      "sourceSha256": "a5ef12817c5f5419b1e1ba1c25d82c2d172cfb1ccebf760a3af03000196a04a0",
+      "sourceSha256": "3fda71c2729281fd0087f68278d3eb28e58a689ac510b1b3eb936e957010f5cf",
       "fields": [
         "Understand a saved plan.",
         "A plan records intended work. Review, current access, execution and outcome evidence are separate steps.",
@@ -162,7 +162,7 @@
     {
       "href": "/docs/rollback",
       "source": "app/docs/rollback/page.tsx",
-      "sourceSha256": "ece749c9244e60827e1c87c63b3e7f1e0cb68c8b44ad98b82a06be193637c70d",
+      "sourceSha256": "2648766b4469e651e35dd81945a89a57218c9d2b8ef6150c689183c208bbed01",
       "fields": [
         "Rollback is specific to the execution path.",
         "The released automatic rollback applies to the AWS ECS workflow. V19 does not claim a universal rollback engine for every provider or resource type.",
@@ -177,7 +177,7 @@
     {
       "href": "/docs/releaseops",
       "source": "app/docs/releaseops/page.tsx",
-      "sourceSha256": "be2bfa046a25166459f68bd5e29024a83a52c52d81d07df1934bb685926c2a96",
+      "sourceSha256": "ba262f259e740cdcb9398ffbe19a1f3b6a144813eb6f03eedd5633a533b66615",
       "fields": [
         "ReleaseOps overview.",
         "ReleaseOps is the deployment-governance workflow inside V19 Agent. It records and coordinates work around existing source-control, CI/CD, infrastructure, change-management, and communication systems.",
@@ -206,7 +206,7 @@
     {
       "href": "/docs/releaseops/connectors",
       "source": "app/docs/releaseops/connectors/page.tsx",
-      "sourceSha256": "2e70acbcbfe854d1ee2358ecce03c32c0f46d5b80e4404267b923aa965cc88f9",
+      "sourceSha256": "3aac6f8c988c59664d16350b75f05f2619158b2f27fbee0647c10ad2215f9d1c",
       "fields": [
         "Integration boundaries.",
         "What V19 can currently connect, what each connection is allowed to see, and the checks required before it is treated as active.",
@@ -218,7 +218,7 @@
     {
       "href": "/docs/releaseops/readiness",
       "source": "app/docs/releaseops/readiness/page.tsx",
-      "sourceSha256": "b823704daa40b0a6c6116509b943d94ff2d0df9fb401740684b2db7767022fc9",
+      "sourceSha256": "502d543d2787d2af4a1d194a016de4ec25bfc3dd19b21f43d857216936e34269",
       "fields": [
         "Deployment readiness.",
         "V19 assembles evidence-backed readiness checks before approval and execution. It must distinguish verified signals, missing data, preview inputs, and human judgments.",
@@ -233,7 +233,7 @@
     {
       "href": "/docs/desktop-install",
       "source": "app/docs/desktop-install/page.tsx",
-      "sourceSha256": "69c0ac98c6ea4737110c0ebe3354416b47d832c0557ed25431865b072f57ea14",
+      "sourceSha256": "6d2ba77743d1dc656b1bd0ccd6db28d14b42c08098ac57cb7c4e75bb1e1871a8",
       "fields": [
         "Install the desktop app.",
         "The website explains and distributes V19 Agent. Deployment intake, approvals, guided operations, validation, and evidence workflows live in the installed application.",
@@ -252,7 +252,7 @@
     {
       "href": "/docs/enterprise-deployment",
       "source": "app/docs/enterprise-deployment/page.tsx",
-      "sourceSha256": "a97716a60aba1e3d993c21ad1604eddfd2114d0de1670be8e0af1ec2cfb074ef",
+      "sourceSha256": "e4aa477eaa4760a62d2feae8642e6175a18763721c62d061bf30d0337dc4c8bf",
       "fields": [
         "Deploy V19 across your organization.",
         "For IT and security teams: which V19 package to approve, how to push it silently with Intune, Configuration Manager, Jamf, Kandji or your Linux tooling, how to lock it to your company, and how to check every file before it enters your catalog.",
@@ -270,7 +270,7 @@
     {
       "href": "/docs/integration-setup",
       "source": "app/docs/integration-setup/page.tsx",
-      "sourceSha256": "a3bedc17b90c3aae3f4463ad02644c9072209ffdbfb989571bcb52fb7cd57807",
+      "sourceSha256": "5ec1c8a191459ae628dc90b535652e7959254ddf590a8f21f342a11ff69da71a",
       "fields": [
         "Operator integration configuration",
         "Use the setup for your provider and installed version. OAuth registration, workspace consent and connection validation are separate steps.",
@@ -289,7 +289,7 @@
     {
       "href": "/docs/security-model",
       "source": "app/docs/security-model/page.tsx",
-      "sourceSha256": "48e04366a0b99d0ac7714fd2561f4db35c83748eefbaed069914abd7717bea04",
+      "sourceSha256": "a3ecb8deca9ffc60eb275b0f886d5214acd227df08ab98dfd5f8b4707d4bcdee",
       "fields": [
         "The current V19 security model.",
         "Implemented product controls are described separately from configuration requirements, unverified deployment behavior, independent certification, and customer obligations.",
@@ -307,7 +307,7 @@
     {
       "href": "/docs/permissions-model",
       "source": "app/docs/permissions-model/page.tsx",
-      "sourceSha256": "a4686349228932dee8cbd7dc92b3705d4ff160ff4a70d955c7c9682b48ddfa68",
+      "sourceSha256": "e1a038391fe6d0efcc51f245c3f393695a0edd7178c97dcb899eeb8b730be5f5",
       "fields": [
         "Each capability has its own authority boundary.",
         "Signing in, reading a repository, proposing a write, approving it, and deploying are separate permissions. V19 does not treat one successful connection as authority for everything else.",
@@ -324,7 +324,7 @@
     {
       "href": "/docs/oauth-setup",
       "source": "app/docs/oauth-setup/page.tsx",
-      "sourceSha256": "7c1c7a3e9f1f24975e850cd20dc4479d58cd636d24a506d57b262c0a5b7c5ed5",
+      "sourceSha256": "d6a3d86b45db0665ddae60cb48b53460cbec3e1a5de84d5d1399d6d72ad62050",
       "fields": [
         "Enable Google + GitHub sign-in",
         "V19 uses NextAuth. Google and GitHub sign-in options appear when the browser confirms that the host registered those providers.",
@@ -339,7 +339,7 @@
     {
       "href": "/docs/agent-gateway",
       "source": "app/docs/agent-gateway/page.tsx",
-      "sourceSha256": "f6016d2a0dcbc88dcf5890c362b50b58de35a046997919ab679a73857ed762ee",
+      "sourceSha256": "bc271cb5a1eb66f450f33f3c88b920b2ba09b8d263005b80b5cef24d4f436aaa",
       "fields": [
         "Govern any AI agent.",
         "Agents ask V19 before a consequential action. A person approves the exact change, and the outcome is recorded.",
@@ -357,7 +357,7 @@
     {
       "href": "/docs/offline-ai",
       "source": "app/docs/offline-ai/page.tsx",
-      "sourceSha256": "6cd36ce84142cb970482115745e58c8e7d69e7740dc36b2c895e015b4ab3a4e0",
+      "sourceSha256": "b17fabc35a4bec35b2c982a6b1db8899c45bf38024567a21076f20a51011e7cd",
       "fields": [
         "Keep model calls inside your private environment.",
         "Offline customer-hosted AI uses an operator-configured model and a workspace token budget. It is a separate path, with no automatic cloud fallback.",
@@ -373,7 +373,7 @@
     {
       "href": "/docs/trust-tools",
       "source": "app/docs/trust-tools/page.tsx",
-      "sourceSha256": "619cef6b84a62d4d8045b73d50aeabdf7072e301137285ee4387b6a709870bed",
+      "sourceSha256": "73ea7a517de1718933482772ecd09e31d963b4cda551080a6ddafd315f74f8a1",
       "fields": [
         "Prove, replay, preview.",
         "Three read-only tools on Control → Trust tools. Each states its limits.",
@@ -386,7 +386,7 @@
     {
       "href": "/docs/api-keys",
       "source": "app/docs/api-keys/page.tsx",
-      "sourceSha256": "aa33ea16388546fecfa276352065ca523a5eb141961898ad93369c7afbaaedcb",
+      "sourceSha256": "e9b89ff4845029290b7d2c2e4311478ad7b52a66073a05e9c7717da5f273d279",
       "fields": [
         "Create a scoped, expiring key.",
         "Owners and admins manage keys on Control → API keys. Keys get only the scopes you tick: governance, read, check reporting and starting a freeze.",
@@ -400,7 +400,7 @@
     {
       "href": "/docs/webhooks",
       "source": "app/docs/webhooks/page.tsx",
-      "sourceSha256": "674f104507a885f60332611cdadb0e78a2770d5e73140c73a57f433b35289f55",
+      "sourceSha256": "9828a88d87912f4a92483c5834a85f6995d78ebb8fd4edf811f53417790cd119",
       "fields": [
         "Receive signed events.",
         "Owners and admins add endpoints on Control → Webhooks. V19 posts a JSON event for each subscribed kind, signs it with the endpoint's secret, and retries failures.",
@@ -414,7 +414,7 @@
     {
       "href": "/docs/batch-providers",
       "source": "app/docs/batch-providers/page.tsx",
-      "sourceSha256": "9bd1db4b41f303167793676d731413006ef44b0fdf03a2c99acefec6be814da4",
+      "sourceSha256": "320cf0d93c7ca5efd883106b3e625ca216c3c5b553e637cb52030a2f64043e28",
       "fields": [
         "Prefect, Dagster and Argo, read-only.",
         "Connect a batch orchestrator so the Agent can explain flows, jobs and runs. It cannot start, retry or cancel anything.",
@@ -427,7 +427,7 @@
     {
       "href": "/docs/ask-v19",
       "source": "app/docs/ask-v19/page.tsx",
-      "sourceSha256": "068553f20b647dc13fa9f6485d2c6c5bda6358b9f2b9e94f5fb32d28314c7445",
+      "sourceSha256": "249b20b667f4c7ad4058a53eee6763eaa4f1f7c285f22610d45aceacf2e69a0a",
       "fields": [
         "Ask V19.",
         "The support chat answers from V19's public docs with sources, and can help with your own workspace when you are signed in.",
@@ -442,7 +442,7 @@
     {
       "href": "/docs/plugins",
       "source": "app/docs/plugins/page.tsx",
-      "sourceSha256": "c16746b81a1fb72f8ef41a3989b11de1c7d6533a17579ec356fca7da6ce9c6e7",
+      "sourceSha256": "d002234e267e35d97b7ac67a1f8ce87854612dafa0b99872d3da5ccaf6589b69",
       "fields": [
         "Find a workflow. Add guidance deliberately.",
         "Control → Apps & skills separates built-in Apps, optional Skills and Developer tools (MCP). A catalog entry does not mean provider access is ready.",
@@ -456,7 +456,7 @@
     {
       "href": "/docs/mcp-tools",
       "source": "app/docs/mcp-tools/page.tsx",
-      "sourceSha256": "c36fd56e61cf6c57b7cf68761f1752d1a40f6e475ac9bba15b381812e6e7ec84",
+      "sourceSha256": "91b03d9b9a934609cff9c73adc3da03860b14560cbfd3b18203122a4e9689404",
       "fields": [
         "Search official documentation, within a fixed boundary.",
         "Control → MCP tools offers Microsoft Learn documentation search. It does not inspect your Azure account or connect arbitrary MCP servers.",
@@ -471,7 +471,7 @@
     {
       "href": "/docs/plugin-manifest",
       "source": "app/docs/plugin-manifest/page.tsx",
-      "sourceSha256": "a91973138a9be202782bf8e76eebdb86d2aa901c4a93e63840a1a7685815b778",
+      "sourceSha256": "18aaa822b038a00d9088eae8c4edf8030fc9b9c16516e74195e75a8eae8b36d1",
       "fields": [
         "Describe a plugin in one file.",
         "A V19 plugin is a hosted MCP server plus a manifest that says what it offers and what it asks for. A valid manifest grants nothing on its own.",
@@ -484,7 +484,7 @@
     {
       "href": "/docs/workspaces",
       "source": "app/docs/workspaces/page.tsx",
-      "sourceSha256": "44c0bfd493c22d00bcb6bc684ddf74128fa86c67ce359d0bda4125cd2edd90ee",
+      "sourceSha256": "dfda65aa00590166d93bb02c974c8b4714cf4516f85e03ed934d68394ae9b281",
       "fields": [
         "Choose the workspace before you act.",
         "The sidebar identifies the active workspace and your roles. Choosing a workspace selects existing access; it never creates membership or grants permissions.",
@@ -502,7 +502,7 @@
     {
       "href": "/docs/members",
       "source": "app/docs/members/page.tsx",
-      "sourceSha256": "b746363a96b1ef24669a3f2fbd6eb17acb729a40b20ae89a0e9151240b302984",
+      "sourceSha256": "82e2cc6b22016fc04731aa6aa3bd5c8dd1f197e59a8e1076a1154b9a09b8ffac",
       "fields": [
         "Invite people and manage roles.",
         "Owners and admins manage members on Control → Members. Every change is recorded in the audit log.",
@@ -519,7 +519,7 @@
     {
       "href": "/docs/sso-setup",
       "source": "app/docs/sso-setup/page.tsx",
-      "sourceSha256": "89d1615736e06782ef1fd08e6bd8569157e8a0ccc5f61662a4ad71757e93cb26",
+      "sourceSha256": "1557648c7d23dbf6e025d233b3ac6b88648b92c84813faffd5074b40d1347e76",
       "fields": [
         "Set up company sign-in.",
         "Connect V19 to Okta, Microsoft Entra ID, Google Workspace or any other OIDC or SAML identity provider, decide which groups get which role, and keep your provider's MFA and offboarding in force.",
@@ -538,7 +538,7 @@
     {
       "href": "/docs/governance-approvals",
       "source": "app/docs/governance-approvals/page.tsx",
-      "sourceSha256": "d388c625d67e576a9de5b6a43498175193edcd589acfcc89a3cdf72cdd13285b",
+      "sourceSha256": "5a788c5470711a42b0a4035f442b7b2f6eee5fb18bb62c74d57599e36ac0cff6",
       "fields": [
         "Decide pending Agent actions.",
         "Control → Governance lists Agent actions waiting for a decision, your workspace's roles and each environment's approval policy.",
@@ -557,7 +557,7 @@
     {
       "href": "/docs/usage-billing",
       "source": "app/docs/usage-billing/page.tsx",
-      "sourceSha256": "3df3b8be5bcac7a9964c3f351e83463f83408a8e80ab93b4673efc969522a569",
+      "sourceSha256": "a8b5e4a7a2734072e782f7b87042f27a7555dfbeb60c49faf82c7e3f62de1be8",
       "fields": [
         "See what you used and what it cost.",
         "Control → Usage & billing has three tabs: Overview, Usage and Invoices. Missing records are shown as unavailable, never estimated.",
@@ -570,7 +570,7 @@
     {
       "href": "/docs/settings",
       "source": "app/docs/settings/page.tsx",
-      "sourceSha256": "0916eda331baafc588ece26016ab1e6594903d5215abe561682b068dac996159",
+      "sourceSha256": "8eff06e4c0410d50dc0d71dee52c4fbc43c4b8e928ee1f2b3e4e214024cc7ec1",
       "fields": [
         "Keep your profile and devices under control.",
         "Control → Settings & sessions contains Profile, Security and Sessions. Browser sign-in, workspace membership and paired desktop access are distinct.",
@@ -585,7 +585,7 @@
     {
       "href": "/docs/troubleshooting",
       "source": "app/docs/troubleshooting/page.tsx",
-      "sourceSha256": "28bc96f3917ef4d4b591d4417237cecf6dcc1be5af03d4bb609f23d3f34c6bee",
+      "sourceSha256": "dc4f0ab98412b1bf46f581a9a5f902b8000fcc0ea7ce2f90ee69af0e105cf9d2",
       "fields": [
         "Troubleshooting",
         "Start with the visible problem. Installation, connection readiness, approval, and execution are separate checks.",
@@ -600,7 +600,7 @@
     {
       "href": "/docs/audit-logs",
       "source": "app/docs/audit-logs/page.tsx",
-      "sourceSha256": "0e861b8a8e34f5a7f1df91d404e4ef3c34ac8f549b3cb7c44f71143bf8916f6e",
+      "sourceSha256": "33b2b73a0d6f883925106e9c9145ab8397c0409238ddd2bb4617f4d75a33be18",
       "fields": [
         "Read the evidence, not just the status.",
         "A saved decision, an attempted action and an observed external result answer different questions.",
@@ -622,7 +622,7 @@
     {
       "href": "/docs/faq",
       "source": "app/docs/faq/page.tsx",
-      "sourceSha256": "104f22032a42a5efc4cadb4dd5b4e2b01d95549960644a92dd9f5276a486cd1e",
+      "sourceSha256": "2275eb9e77f1c7de492820485d6141c7c5441599dc23d46e07f3a3d2dba99c90",
       "fields": [
         "Frequently asked questions.",
         "The questions we see most often, grouped by topic. If something isn't answered here, the troubleshooting guide or product documentation usually has the answer.",
@@ -632,7 +632,7 @@
     {
       "href": "/docs/glossary",
       "source": "app/docs/glossary/page.tsx",
-      "sourceSha256": "848ffffd427eea81251b153efed2dd0cabdbfb91c1680372f3381047d569e9f6",
+      "sourceSha256": "279f2167dfc403f28eb19ecd05e1457a1327b3aa1425404f55b67d2c5224c6ce",
       "fields": [
         "Glossary.",
         "Definitions for vocabulary used across the V19 platform — operational, AI, cloud, and ReleaseOps terms."

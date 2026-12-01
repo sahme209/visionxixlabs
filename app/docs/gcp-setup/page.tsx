@@ -66,10 +66,7 @@ export default function GcpSetupPage() {
                 />
             </DocSection>
 
-            <DocFooterNav
-                prev={{ href: "/docs/azure-setup", label: "Azure setup" }}
-                next={{ href: "/docs/security-model", label: "Security model" }}
-            />
+            <DocFooterNav />
             <DocFeedback />
         </>
     );

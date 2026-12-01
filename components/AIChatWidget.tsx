@@ -18,6 +18,7 @@ import { appendTranscript } from "@/lib/dictation/dictation";
 import { containsSupportSecret, SUPPORT_SECRET_NOTICE } from "@/lib/support/secretQuestion";
 import { stageSupportContactDraft, SUPPORT_CONTACT_HREF } from "@/lib/support/contactDraft";
 import { classifySupportAction, SUPPORT_ACTION_INFO, type SupportAction } from "@/lib/support/supportActions";
+import { ConfirmAction } from "@/components/support/ConfirmAction";
 
 interface Message {
   id: string;
@@ -28,7 +29,9 @@ interface Message {
   sources?: { title: string; href: string }[];
   /** The question this answer responds to (lets the person ask for an AI answer). */
   question?: string;
-  mode?: "grounded" | "ai";
+  mode?: "grounded" | "ai" | "support";
+  /** V19 Support offered an in-policy refund the signed-in owner can confirm. */
+  refundConfirm?: { token: string; amount: string };
   /** No confident docs answer: offer a hand-off to support. */
   unsure?: boolean;
   /** Signed-in member asked for more access: show the request form. */
@@ -102,6 +105,10 @@ export default function AIChatWidget() {
   const [input, setInput] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // "Talk to V19 Support": messages go to the AI support agent, which can act on the account within policy.
+  const [supportMode, setSupportMode] = useState(false);
+  const [conversationId, setConversationId] = useState<string | null>(null);
+  const [supportEmail, setSupportEmail] = useState("");
   const scrollRef = useRef<HTMLDivElement>(null);
   const launcherRef = useRef<HTMLButtonElement>(null);
   const titleRef = useRef<HTMLHeadingElement>(null);
@@ -177,6 +184,17 @@ export default function AIChatWidget() {
     }
     setMessages((prev) => [...prev, userMsg]);
     setLoading(true);
+
+    if (supportMode) {
+      try {
+        const res = await fetch("/api/support/agent", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ message: text, ...(conversationId ? { conversationId } : {}), ...(sessionStatus !== "authenticated" && supportEmail ? { email: supportEmail.trim() } : {}) }) });
+        const data = await res.json().catch(() => null);
+        if (!data?.ok) { setError(data?.error === "email_required" ? "Add your email address so V19 Support can follow up." : data?.error === "rate_limited" ? "Too many messages. Please wait a minute." : "V19 Support is unavailable right now. Please try again."); return; }
+        if (data.conversationId) setConversationId(String(data.conversationId));
+        if (data.reply) setMessages((prev) => [...prev, { id: crypto.randomUUID(), role: "assistant", content: String(data.reply), timestamp: new Date(), mode: "support", ...(data.refundConfirm ? { refundConfirm: { token: String(data.refundConfirm.token), amount: String(data.refundConfirm.amount) } } : {}) }]);
+      } catch { setError("Network error. Please check your connection."); } finally { setLoading(false); }
+      return;
+    }
 
     try {
       // Grounded support answers: public docs only, always cited, no AI model call.
@@ -342,7 +360,7 @@ export default function AIChatWidget() {
                     >
                       {m.role === "assistant" && (
                         <div className="mb-1 flex items-center justify-between gap-2">
-                          <span className="text-[10px] font-medium text-slate-500">{m.mode === "ai" ? "Ask V19 · AI answer from the cited docs" : "Ask V19 · from the docs"}</span>
+                          <span className="text-[10px] font-medium text-slate-500">{m.mode === "support" ? "V19 Support · AI assistant" : m.mode === "ai" ? "Ask V19 · AI answer from the cited docs" : "Ask V19 · from the docs"}</span>
                           <button
                             onClick={() => copyResponse(m.content)}
                             aria-label="Copy"
@@ -354,6 +372,7 @@ export default function AIChatWidget() {
                       )}
                       <p className="whitespace-pre-wrap leading-relaxed">{m.content}</p>
                       {m.role === "assistant" && m.accessForm && <AccessRequestForm />}
+                      {m.role === "assistant" && m.refundConfirm && <ConfirmAction endpoint="/api/support/confirm-refund" body={{ token: m.refundConfirm.token, source: "chat" }} label={`Confirm refund of ${m.refundConfirm.amount}`} doneText="Done. The refund is on its way to your card." />}
                       {m.role === "assistant" && m.supportAction && <SupportActionCard action={m.supportAction} />}
                       {m.role === "assistant" && m.mode === "grounded" && m.question && m.unsure && (
                         <Link href={SUPPORT_CONTACT_HREF} onNavigate={() => {
@@ -386,13 +405,19 @@ export default function AIChatWidget() {
           </div>
 
           <div className="border-t border-white/6 px-4 py-2">
-            <a
-              href={`mailto:${SUPPORT_EMAIL}`}
+            <button
+              type="button"
+              onClick={() => setSupportMode((v) => !v)}
+              aria-pressed={supportMode}
               className="flex items-center gap-2 text-xs text-zinc-400 hover:text-zinc-200"
             >
               <ChatBubbleBottomCenterTextIcon className="h-4 w-4" />
-              Talk to support
-            </a>
+              {supportMode ? "Back to docs answers" : "Talk to V19 Support (AI assistant that can fix account and billing issues)"}
+            </button>
+            {supportMode && sessionStatus !== "authenticated" && (
+              <input type="email" value={supportEmail} onChange={(e) => setSupportEmail(e.target.value)} placeholder="Your email, so we can follow up" aria-label="Your email" autoComplete="email" className="mt-2 w-full rounded-lg border border-white/6 bg-white/3 px-2.5 py-1.5 text-xs text-white placeholder:text-slate-400" />
+            )}
+            {supportMode && <p className="mt-1 text-[10px] text-zinc-500">V19 Support is an AI assistant. Money outside our refund policy, legal and irreversible matters go to a person. You can also email {SUPPORT_EMAIL}.</p>}
           </div>
 
           <div className="border-t border-white/6 p-3">

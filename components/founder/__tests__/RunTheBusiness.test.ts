@@ -61,11 +61,11 @@ describe("RunTheBusiness", () => {
     render(createElement(RunTheBusiness, { data }));
     expect(within(screen.getByRole("region", { name: "Needs attention" })).getByText(/1 contact request waiting over a day/)).toBeTruthy();
     const box = screen.getByRole("region", { name: "Contact requests" });
-    expect(within(box).getByText("1 waiting for a reply, oldest first.")).toBeTruthy();
+    expect(within(box).getByText("1 waiting for you, oldest first. V19 Support answered the rest on its own.")).toBeTruthy();
     expect(within(box).getByText(/waiting 30 hours/)).toBeTruthy();
     expect(within(box).getByRole("link", { name: "Reply by email" }).getAttribute("href")).toBe("mailto:dana@example.test");
     fireEvent.click(within(box).getByRole("button", { name: "Mark answered" }));
-    await waitFor(() => expect(within(box).getByText("Every request has been answered.")).toBeTruthy());
+    await waitFor(() => expect(within(box).getByText(/^Every request has been answered\./)).toBeTruthy());
     expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({ leadId: "lead_old", answered: true, expectedVersion: 2 });
   });
   it("ticks an owner item and saves it at the version read", async () => {
@@ -108,5 +108,13 @@ describe("RunTheBusiness security checks", () => {
     cleanup();
     render(createElement(RunTheBusiness, { data }));
     expect(screen.queryByRole("region", { name: "Security checks" })).toBeNull();
+  });
+});
+
+describe("RunTheBusiness workspace links", () => {
+  it("links each workspace to its own page", () => {
+    render(createElement(RunTheBusiness, { data }));
+    const health = screen.getByRole("region", { name: "Customer health" });
+    expect(within(health).getByRole("link", { name: "Workspace …abc123" }).getAttribute("href")).toBe("/founder/workspaces/org_paying_abc123");
   });
 });

@@ -311,6 +311,11 @@ export const SCENARIO_DIAGRAMS: Record<DemoScenarioId, string> = {
    automation ──change──▶ V19 gates (window · ticket · risk · stage) ──allowed──▶ apply ──outcome──▶ halt?
    CloudTrail / Azure / GCP / k8s audit ──records──▶ V19 ──unexplained──▶ change.bypass_detected
   `.trimEnd(),
+
+  v19_support: `
+   email · chat · contact form ──▶ V19 Support (AI) ──classify──▶ one allowed action ──▶ reply (signed as AI)
+                                          └── legal · privacy · security · money outside policy ──▶ founder
+  `.trimEnd(),
 };
 
 /**
@@ -366,5 +371,8 @@ export const SCENARIO_CLOSERS: Record<DemoScenarioId, string> = {
     "Trust is shown, not claimed. A seal chain makes edits visible, a replay shows a rule's effect before it ships, and an impact preview names what a change touches. Each states its limits.",
 
   universal_change_safety:
-    "Most large outages came from changes that never touched a code pipeline. V19 puts config, flag, policy, database, access and network changes through the same gates as deployments, computes risk from facts so it can't be talked down, forces a small first stage in production, and reads cloud audit logs to catch changes that went around it."
+    "Most large outages came from changes that never touched a code pipeline. V19 puts config, flag, policy, database, access and network changes through the same gates as deployments, computes risk from facts so it can't be talked down, forces a small first stage in production, and reads cloud audit logs to catch changes that went around it.",
+
+  v19_support:
+    "Support can be automatic without being reckless. The model only rewords; every action comes from a fixed policy, links go to the address on the account, refunds need the owner's confirmation and are re-checked at that moment, and anything legal, private or outside the money policy goes to a person."
 };
