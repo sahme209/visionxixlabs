@@ -6353,3 +6353,76 @@ model Tenant {
   @@unique([organizationId, slug])
   @@index([organizationId])
 }
+
+/// Any change that can take production down and does not go through a code deployment: config,
+/// feature flags, policy records, database, IAM, network or infrastructure. Submitted through
+/// POST /api/v1/changes and held to the same gates as deployments (freezes, windows, change tickets,
+/// approvals), plus risk scoring and a staged blast radius. Approvals reuse DeployApprovalRequest
+/// (repositoryFullName = "change:<kind>:<target>", commitSha = first 40 hex of contentHash).
+model GovernedChange {
+  id                 String    @id @default(cuid())
+  organizationId     String
+  environmentId      String
+  /// config | feature_flag | policy | database | iam | network | infrastructure | other
+  kind               String
+  /// What changes, e.g. "payments/limits.yaml" or "arn:aws:iam::123:role/app".
+  target             String
+  summary            String    @db.Text
+  /// sha256 of the exact change content (hex). The same content in a later stage keeps this hash.
+  contentHash        String
+  /// Share of the fleet/users this stage reaches, 1..100.
+  blastRadiusPercent Int
+  /// low | medium | high | critical. Computed; a declared risk can only raise it.
+  risk               String
+  riskReasons        Json      @default("[]")
+  destructive        Boolean   @default(false)
+  rollbackPlan       String?   @db.Text
+  /// Identity that will apply the change in the cloud (matches audit-log actors for bypass detection).
+  executorIdentity   String?
+  changeTicket       String?
+  submittedByApiKeyId String
+  /// The human who owns the submitting key (createdBy): the requester for approvals.
+  requestedBy        String
+  agentId            String?
+  emergency          Boolean   @default(false)
+  /// allowed | awaiting_approval | blocked | applied | failed | rolled_back | halted
+  status             String
+  blockedReason      String?
+  approvalRequestId  String?
+  verification       Json?
+  appliedAt          DateTime?
+  outcomeAt          DateTime?
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
+
+  @@index([organizationId, createdAt])
+  @@index([organizationId, environmentId, target, contentHash])
+}
+
+/// A change seen in a cloud or cluster audit log (AWS CloudTrail, Azure Activity Log, GCP Audit Logs,
+/// Kubernetes audit). Each is matched against V19 deployments and governed changes; an unexplained
+/// one is a production change that bypassed V19.
+model ObservedChange {
+  id                String   @id @default(cuid())
+  organizationId    String
+  /// aws_cloudtrail | azure_activity | gcp_audit | kubernetes_audit
+  provider          String
+  eventId           String
+  environmentId     String
+  actor             String
+  action            String
+  resource          String
+  occurredAt        DateTime
+  explained         Boolean
+  /// deployment | governed_change | null when unexplained
+  explainedBy       String?
+  explainedById     String?
+  reason            String
+  acknowledgedBy    String?
+  acknowledgedNote  String?  @db.Text
+  acknowledgedAt    DateTime?
+  createdAt         DateTime @default(now())
+
+  @@unique([organizationId, provider, eventId])
+  @@index([organizationId, explained, occurredAt])
+}

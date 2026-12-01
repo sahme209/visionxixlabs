@@ -109,6 +109,39 @@ public struct VisionXIXLabs {
         return try await post("/api/v1/environments/freeze", body: body)
     }
 
+    /// POST /api/v1/changes — submit a non-code change (config, flag, policy, database, IAM, network,
+    /// infrastructure) for the same gates as a deployment. Required scope: `change:submit`.
+    /// Apply it only when `decision` is "allowed".
+    public func submitChange(environment: String, kind: String, target: String, summary: String, contentHash: String, blastRadiusPercent: Int, destructive: Bool? = nil, rollbackPlan: String? = nil, executorIdentity: String? = nil, changeTicket: String? = nil, declaredRisk: String? = nil, agentId: String? = nil, emergency: Bool? = nil, emergencyReason: String? = nil) async throws -> SubmitChangeResponse {
+        var body: [String: Any] = ["environment": environment, "kind": kind, "target": target, "summary": summary, "contentHash": contentHash, "blastRadiusPercent": blastRadiusPercent]
+        if let destructive { body["destructive"] = destructive }
+        if let rollbackPlan { body["rollbackPlan"] = rollbackPlan }
+        if let executorIdentity { body["executorIdentity"] = executorIdentity }
+        if let changeTicket { body["changeTicket"] = changeTicket }
+        if let declaredRisk { body["declaredRisk"] = declaredRisk }
+        if let agentId { body["agentId"] = agentId }
+        if let emergency { body["emergency"] = emergency }
+        if let emergencyReason { body["emergencyReason"] = emergencyReason }
+        return try await post("/api/v1/changes", body: body)
+    }
+
+    /// POST /api/v1/changes/{id}/outcome — "applied", "failed" or "rolled_back". Required scope: `change:submit`.
+    /// `signals` keys: p95LatencyNowMs, p95LatencyBeforeMs, errorRateNow, errorRateBefore, saturationNow,
+    /// saturationBefore, minutesSinceDeploy, anomalyDetected. A regression halts the change.
+    public func recordChangeOutcome(id: String, outcome: String, signals: [String: Any]? = nil) async throws -> ChangeOutcomeResponse {
+        var body: [String: Any] = ["outcome": outcome]
+        if let signals { body["signals"] = signals }
+        let escaped = id.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? id
+        return try await post("/api/v1/changes/\(escaped)/outcome", body: body)
+    }
+
+    /// POST /api/v1/changes/observed — deliver audit-log records for bypass detection. Required scope: `change:observe`.
+    public func reportObservedChanges(provider: String, records: [[String: Any]], cluster: String? = nil) async throws -> ObservedChangesResponse {
+        var body: [String: Any] = ["provider": provider, "records": records]
+        if let cluster { body["cluster"] = cluster }
+        return try await post("/api/v1/changes/observed", body: body)
+    }
+
     /// POST /api/v1/change-tickets — record a Jira or ServiceNow change ticket's state.
     /// Required scope: `change:record`. Environments that require a change ticket deploy only under an approved one.
     public func recordChangeTicket(provider: String, ticketKey: String, state: String, environment: String? = nil, commit: String? = nil, windowStart: String? = nil, windowEnd: String? = nil, approvedBy: String? = nil, url: String? = nil, updatedAt: String? = nil) async throws -> ChangeTicketResponse {
@@ -391,6 +424,44 @@ public struct FreezeDeploymentsResponse: Decodable {
     public let skipped: [String]?
     public let endsAt: String?
     public let duplicate: Bool?
+}
+
+public struct SubmitChangeResponse: Decodable {
+    public struct Decision: Decodable {
+        public let id: String
+        public let decision: String
+        public let risk: String
+        public let riskReasons: [String]
+        public let requiredApprovals: Int
+        public let stage: String
+        public let reason: String?
+        public let detail: String?
+        public let approvalRequestId: String?
+    }
+    public let ok: Bool
+    public let data: Decision?
+}
+
+public struct ChangeOutcomeResponse: Decodable {
+    public struct Verification: Decodable { public let verdict: String; public let reasons: [String] }
+    public struct Outcome: Decodable { public let id: String; public let status: String; public let verification: Verification? }
+    public let ok: Bool
+    public let data: Outcome?
+}
+
+public struct ObservedChangesResponse: Decodable {
+    public struct Summary: Decodable {
+        public let received: Int
+        public let changes: Int
+        public let ignored: Int
+        public let unwatched: Int
+        public let duplicates: Int
+        public let explained: Int
+        public let unexplained: Int
+        public let unexplainedIds: [String]
+    }
+    public let ok: Bool
+    public let data: Summary?
 }
 
 public struct ChangeTicketResponse: Decodable {

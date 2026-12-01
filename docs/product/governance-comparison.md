@@ -109,3 +109,17 @@ The sandbox repository `sahme209/v19-deploy-sandbox` runs `hardened-release.yml`
 - development, staging and production each re-verify the signature, ask V19, deploy, health-check the live bytes and roll back automatically.
 
 First clean run: 46397200015 (all stages green). Failure-injection results are recorded in `docs/recovery/2026-11-30/hardened-pipeline/`.
+
+## Round 18: every change, not only code (1 December 2026)
+
+Most large outages of recent years came from changes that never went through a code pipeline: CrowdStrike's content update (July 2024, every Windows host at once), the Rogers core-network change (2022, re-rated from High to Low risk and skipped staged testing), Meta's 2021 backbone command. Harness, Octopus and GitHub govern deployments; none of them stops a config, flag, IAM or network change that bypasses the pipeline, or tells you one happened. V19 now does both:
+
+| Capability | V19 | Harness | Octopus | GitHub |
+|---|---|---|---|---|
+| Govern config, feature-flag, policy, database, IAM, network and infrastructure changes through the same gates as deployments (`POST /api/v1/changes`) | Yes | Pipelines only | Runbooks only | No |
+| Risk computed from facts (environment, kind, blast radius, destructive, rollback plan, agent, instability, open incident, time of day); a submitter can raise it, never lower it | Yes | Manual or policy-scripted | No | No |
+| Mandatory staged blast radius in production (first stage ≤ 10%, 15-minute bake, widen only after a healthy stage; two-person emergency bypass) | Yes | Per-pipeline canary | Per-project phases | No |
+| A health regression halts the change and refuses later stages (`change.halted`) | Yes | Yes (verification) | No | No |
+| Detect production changes that bypassed every gate, from AWS CloudTrail, Azure Activity Log, GCP audit logs and Kubernetes audit logs (`change.bypass_detected`) | Yes | No | No | No |
+
+Full feature-by-feature matrices against current public documentation, each row checked against V19's code, are in `docs/product/parity/`. The remaining gaps there are the build queue for the next rounds.

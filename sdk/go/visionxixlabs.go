@@ -68,11 +68,11 @@ func New(apiKey string) *Client {
 // ============================ response types ============================
 
 type WhoamiResponse struct {
-	OK           bool         `json:"ok"`
-	APIKey       APIKeyInfo   `json:"apiKey"`
-	Organization OrgInfo      `json:"organization"`
-	Quota        QuotaInfo    `json:"quota"`
-	ServerTimeSec int64       `json:"serverTimeSec"`
+	OK            bool       `json:"ok"`
+	APIKey        APIKeyInfo `json:"apiKey"`
+	Organization  OrgInfo    `json:"organization"`
+	Quota         QuotaInfo  `json:"quota"`
+	ServerTimeSec int64      `json:"serverTimeSec"`
 }
 
 type APIKeyInfo struct {
@@ -103,9 +103,9 @@ type EnvironmentVariablesResponse struct {
 	} `json:"environment"`
 	Variables map[string]string `json:"variables"`
 	// Sources is "workspace", "set" or "environment" per key.
-	Sources   map[string]string `json:"sources"`
-	Digest    string            `json:"digest"`
-	Count     int               `json:"count"`
+	Sources map[string]string `json:"sources"`
+	Digest  string            `json:"digest"`
+	Count   int               `json:"count"`
 	// Conflicts lists keys that matching variable sets define differently; empty when none.
 	Conflicts []struct {
 		Key  string   `json:"key"`
@@ -161,19 +161,19 @@ type CheckResultResponse struct {
 }
 
 type ReleaseGateResponse struct {
-	OK               bool        `json:"ok"`
-	HasRun           bool        `json:"hasRun"`
-	Gate             *Gate       `json:"gate"`
-	RegressionCount  *int        `json:"regressionCount"`
-	ImprovementCount *int        `json:"improvementCount"`
+	OK               bool  `json:"ok"`
+	HasRun           bool  `json:"hasRun"`
+	Gate             *Gate `json:"gate"`
+	RegressionCount  *int  `json:"regressionCount"`
+	ImprovementCount *int  `json:"improvementCount"`
 }
 
 type Gate struct {
-	Passed       bool       `json:"passed"`
-	PassRate     float64    `json:"passRate"`
-	AverageScore float64    `json:"averageScore"`
-	Summary      string     `json:"summary"`
-	Blockers     []Blocker  `json:"blockers"`
+	Passed       bool      `json:"passed"`
+	PassRate     float64   `json:"passRate"`
+	AverageScore float64   `json:"averageScore"`
+	Summary      string    `json:"summary"`
+	Blockers     []Blocker `json:"blockers"`
 }
 
 type Blocker struct {
@@ -214,9 +214,9 @@ type PipelineRun struct {
 }
 
 type DecideApprovalInput struct {
-	Decision        string // "approved" | "rejected"
-	Reason          string
-	ApproverUserID  string // optional override; defaults to api_key:<id>
+	Decision       string // "approved" | "rejected"
+	Reason         string
+	ApproverUserID string // optional override; defaults to api_key:<id>
 }
 
 type DecideApprovalResponse struct {
@@ -381,6 +381,120 @@ type ChangeTicketResponse struct {
 func (c *Client) RecordChangeTicket(ctx context.Context, in ChangeTicketInput) (*ChangeTicketResponse, error) {
 	var out ChangeTicketResponse
 	if err := c.do(ctx, "POST", "/api/v1/change-tickets", in, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// SubmitChangeInput is a non-code change submitted for the same gates as a deployment.
+type SubmitChangeInput struct {
+	Environment        string `json:"environment"`
+	Kind               string `json:"kind"` // config, feature_flag, policy, database, iam, network, infrastructure, other
+	Target             string `json:"target"`
+	Summary            string `json:"summary"`
+	ContentHash        string `json:"contentHash"` // sha256 hex of the exact change content
+	BlastRadiusPercent int    `json:"blastRadiusPercent"`
+	Destructive        bool   `json:"destructive,omitempty"`
+	RollbackPlan       string `json:"rollbackPlan,omitempty"`
+	ExecutorIdentity   string `json:"executorIdentity,omitempty"`
+	ChangeTicket       string `json:"changeTicket,omitempty"`
+	DeclaredRisk       string `json:"declaredRisk,omitempty"` // raises the computed risk, never lowers it
+	AgentID            string `json:"agentId,omitempty"`
+	Emergency          bool   `json:"emergency,omitempty"`
+	EmergencyReason    string `json:"emergencyReason,omitempty"`
+}
+
+// SubmitChangeResponse is the gate decision for a submitted change.
+type SubmitChangeResponse struct {
+	OK   bool `json:"ok"`
+	Data struct {
+		ID                string   `json:"id"`
+		Decision          string   `json:"decision"` // allowed, awaiting_approval, blocked
+		Risk              string   `json:"risk"`
+		RiskReasons       []string `json:"riskReasons"`
+		RequiredApprovals int      `json:"requiredApprovals"`
+		Stage             string   `json:"stage"`
+		Reason            string   `json:"reason,omitempty"`
+		Detail            string   `json:"detail,omitempty"`
+		ApprovalRequestID string   `json:"approvalRequestId,omitempty"`
+	} `json:"data"`
+}
+
+// SubmitChange submits a change via /api/v1/changes. Required scope: change:submit.
+// Apply the change only when Decision is "allowed".
+func (c *Client) SubmitChange(ctx context.Context, in SubmitChangeInput) (*SubmitChangeResponse, error) {
+	var out SubmitChangeResponse
+	if err := c.do(ctx, "POST", "/api/v1/changes", in, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// ChangeHealthSignals compares health now with before the change; a regression halts it.
+type ChangeHealthSignals struct {
+	P95LatencyNowMs    float64 `json:"p95LatencyNowMs"`
+	P95LatencyBeforeMs float64 `json:"p95LatencyBeforeMs"`
+	ErrorRateNow       float64 `json:"errorRateNow"`
+	ErrorRateBefore    float64 `json:"errorRateBefore"`
+	SaturationNow      float64 `json:"saturationNow"`
+	SaturationBefore   float64 `json:"saturationBefore"`
+	MinutesSinceDeploy float64 `json:"minutesSinceDeploy"`
+	AnomalyDetected    bool    `json:"anomalyDetected"`
+}
+
+// ChangeOutcomeResponse is the change's status after an outcome is recorded.
+type ChangeOutcomeResponse struct {
+	OK   bool `json:"ok"`
+	Data struct {
+		ID           string `json:"id"`
+		Status       string `json:"status"`
+		Verification *struct {
+			Verdict string   `json:"verdict"`
+			Reasons []string `json:"reasons"`
+		} `json:"verification,omitempty"`
+	} `json:"data"`
+}
+
+// RecordChangeOutcome reports applied, failed or rolled_back via /api/v1/changes/{id}/outcome.
+// Required scope: change:submit. Pass nil signals when you have none.
+func (c *Client) RecordChangeOutcome(ctx context.Context, id, outcome string, signals *ChangeHealthSignals) (*ChangeOutcomeResponse, error) {
+	body := map[string]any{"outcome": outcome}
+	if signals != nil {
+		body["signals"] = signals
+	}
+	var out ChangeOutcomeResponse
+	if err := c.do(ctx, "POST", "/api/v1/changes/"+url.PathEscape(id)+"/outcome", body, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// ObservedChangesInput delivers native audit-log records for bypass detection.
+type ObservedChangesInput struct {
+	Provider string `json:"provider"` // aws_cloudtrail, azure_activity, gcp_audit, kubernetes_audit
+	Records  []any  `json:"records"`
+	Cluster  string `json:"cluster,omitempty"` // kubernetes_audit only
+}
+
+// ObservedChangesResponse summarizes what V19 matched.
+type ObservedChangesResponse struct {
+	OK   bool `json:"ok"`
+	Data struct {
+		Received       int      `json:"received"`
+		Changes        int      `json:"changes"`
+		Ignored        int      `json:"ignored"`
+		Unwatched      int      `json:"unwatched"`
+		Duplicates     int      `json:"duplicates"`
+		Explained      int      `json:"explained"`
+		Unexplained    int      `json:"unexplained"`
+		UnexplainedIDs []string `json:"unexplainedIds"`
+	} `json:"data"`
+}
+
+// ReportObservedChanges delivers audit-log records via /api/v1/changes/observed. Required scope: change:observe.
+func (c *Client) ReportObservedChanges(ctx context.Context, in ObservedChangesInput) (*ObservedChangesResponse, error) {
+	var out ObservedChangesResponse
+	if err := c.do(ctx, "POST", "/api/v1/changes/observed", in, &out); err != nil {
 		return nil, err
 	}
 	return &out, nil

@@ -128,6 +128,54 @@ export interface ChangeTicketInput {
 
 export type ChangeTicketResponse = { ok: true; data: { id: string; recordedAt: string } };
 
+export type ChangeRiskLevel = "low" | "medium" | "high" | "critical";
+
+/** A non-code change submitted for the same gates as a deployment. */
+export interface SubmitChangeInput {
+  /** Environment slug. */
+  environment: string;
+  kind: "config" | "feature_flag" | "policy" | "database" | "iam" | "network" | "infrastructure" | "other";
+  /** What changes, e.g. "payments/limits.yaml" or an IAM role ARN. */
+  target: string;
+  summary: string;
+  /** sha256 (hex) of the exact change content; keep it for every stage of the same change. */
+  contentHash: string;
+  /** Share of the fleet or users this stage reaches, 1..100. Production starts small and widens. */
+  blastRadiusPercent: number;
+  destructive?: boolean;
+  rollbackPlan?: string;
+  /** Identity that applies the change in the cloud (used to explain audit-log events). */
+  executorIdentity?: string;
+  changeTicket?: string;
+  /** Raises the computed risk; can never lower it. */
+  declaredRisk?: ChangeRiskLevel;
+  agentId?: string;
+  emergency?: boolean;
+  emergencyReason?: string;
+}
+
+export type SubmitChangeResponse = { ok: true; data: { id: string; decision: "allowed" | "awaiting_approval" | "blocked"; risk: ChangeRiskLevel; riskReasons: string[]; requiredApprovals: number; stage: string; reason?: string; detail?: string; approvalRequestId?: string | null } };
+
+/** Health compared with before the change; a regression halts it. */
+export interface ChangeHealthSignals {
+  p95LatencyNowMs: number; p95LatencyBeforeMs: number;
+  errorRateNow: number; errorRateBefore: number;
+  saturationNow: number; saturationBefore: number;
+  minutesSinceDeploy: number; anomalyDetected: boolean;
+}
+
+export type ChangeOutcomeResponse = { ok: true; data: { id: string; status: string; verification?: { verdict: string; reasons: string[] } } };
+
+export interface ObservedChangesInput {
+  provider: "aws_cloudtrail" | "azure_activity" | "gcp_audit" | "kubernetes_audit";
+  /** Native audit-log records, up to 500. */
+  records: unknown[];
+  /** Kubernetes only: the cluster name used in the environment's `cloud:k8s-<cluster>` tag. */
+  cluster?: string;
+}
+
+export type ObservedChangesResponse = { ok: true; data: { received: number; changes: number; ignored: number; unwatched: number; duplicates: number; explained: number; unexplained: number; unexplainedIds: string[] } };
+
 export type CheckResultResponse =
   | { ok: true; recorded: true; currentVersion: number; stale: boolean; recordedStatus?: "passed" | "failed" | "error"; statusReason?: "over_cost_limit" | "cost_missing" | null; monthlyCostDeltaCents?: number | null }
   | { ok: true; recorded: false; duplicate: true };
@@ -324,6 +372,31 @@ export class VisionXIXLabs {
    */
   recordChangeTicket(input: ChangeTicketInput): Promise<ChangeTicketResponse> {
     return this.post<ChangeTicketResponse>("/api/v1/change-tickets", input as unknown as Record<string, unknown>);
+  }
+
+  /**
+   * POST /api/v1/changes — submit a config, flag, policy, database, IAM, network or infrastructure
+   * change for the same gates as a deployment, plus risk scoring and a staged blast radius.
+   * Apply it only when `decision` is "allowed". Required scope: change:submit.
+   */
+  submitChange(input: SubmitChangeInput): Promise<SubmitChangeResponse> {
+    return this.post<SubmitChangeResponse>("/api/v1/changes", input as unknown as Record<string, unknown>);
+  }
+
+  /**
+   * POST /api/v1/changes/{id}/outcome — report a change applied, failed or rolled back. "applied"
+   * re-checks every gate; health signals that regressed halt the change. Required scope: change:submit.
+   */
+  recordChangeOutcome(id: string, outcome: "applied" | "failed" | "rolled_back", signals?: ChangeHealthSignals): Promise<ChangeOutcomeResponse> {
+    return this.post<ChangeOutcomeResponse>(`/api/v1/changes/${encodeURIComponent(id)}/outcome`, { outcome, ...(signals ? { signals } : {}) } as Record<string, unknown>);
+  }
+
+  /**
+   * POST /api/v1/changes/observed — deliver cloud or cluster audit-log records; V19 flags production
+   * changes no deployment or governed change explains. Required scope: change:observe.
+   */
+  reportObservedChanges(input: ObservedChangesInput): Promise<ObservedChangesResponse> {
+    return this.post<ObservedChangesResponse>("/api/v1/changes/observed", input as unknown as Record<string, unknown>);
   }
 
   /**

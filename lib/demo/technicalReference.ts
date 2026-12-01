@@ -427,6 +427,8 @@ export const CLOSED_UNIONS: ReadonlyArray<ClosedUnionSpec> = [
       { value: "release_gate:read", meaning: "Read release-gate verdicts." },
       { value: "checks:report",     meaning: "Report deployment check results from CI (evidence only)." },
       { value: "change:record",     meaning: "Record a Jira or ServiceNow change ticket's state so deploys can require an approved ticket." },
+      { value: "change:submit",     meaning: "Submit a config, flag, policy, database or access change so it passes the same gates as a deployment." },
+      { value: "change:observe",    meaning: "Deliver cloud and cluster audit-log records so V19 can flag production changes that bypassed it." },
       { value: "release_gate:*",    meaning: "Same — gates aren't user-controllable." },
       { value: "webhook:read",      meaning: "List endpoints + deliveries." },
       { value: "webhook:write",     meaning: "Create / update endpoints." },

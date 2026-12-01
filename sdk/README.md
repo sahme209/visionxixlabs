@@ -106,6 +106,58 @@ and (unless the rule is reusable) the ticket hasn't already covered a deployment
 there. SDKs: `recordChangeTicket()` / `record_change_ticket()` /
 `RecordChangeTicket(ctx)` / `recordChangeTicket(provider:ticketKey:state:)`.
 
+### Any change, not only code: `/api/v1/changes`
+
+Most large outages start with a change that never went through the code
+pipeline: a config file, a content update, a firewall rule, an IAM policy, a
+feature flag. `POST /api/v1/changes` (scope `change:submit`) holds those changes
+to the same gates as a deployment. Body: `{ environment, kind: "config" |
+"feature_flag" | "policy" | "database" | "iam" | "network" | "infrastructure" |
+"other", target, summary, contentHash (sha256 hex), blastRadiusPercent (1..100),
+destructive?, rollbackPlan?, executorIdentity?, changeTicket?, declaredRisk?,
+agentId?, emergency?, emergencyReason? }`. The response says `decision:
+"allowed" | "awaiting_approval" | "blocked"` with the reason. Apply the change
+only when it is allowed.
+
+- **Risk** is computed from the facts (production, kind, destructive, reach,
+  rollback plan, AI agent, failing changes, open incident, Friday afternoon).
+  `declaredRisk` can raise it, never lower it. High risk needs one approval,
+  critical needs two, on top of the environment's own rule.
+- **Staged blast radius**: in production a first stage may reach at most 10% of
+  the fleet (`blast-first:N` tag), and a wider stage of the same `contentHash`
+  waits until the previous stage has run healthily for 15 minutes (`bake:M`).
+  A fleet-wide first push is refused unless a second owner or admin agrees to an
+  emergency within the hour.
+- Freezes, change windows, change tickets and archived tenants apply as for
+  deployments. Approvals are asked of the environment's approvers in the cockpit;
+  the key's owner can't approve their own key's change.
+
+Then report it: `POST /api/v1/changes/{id}/outcome` with `{ outcome: "applied" |
+"failed" | "rolled_back", signals? }`. "applied" re-checks every gate (a freeze
+that started after approval still wins). With health `signals` (p95 latency,
+error rate and saturation before and after), a regression **halts** the change:
+later stages are refused and `change.halted` tells your automation to roll back.
+SDKs: `submitChange()` / `submit_change()` / `SubmitChange(ctx)` /
+`submitChange(environment:kind:...)`, and `recordChangeOutcome()` /
+`record_change_outcome()` / `RecordChangeOutcome(ctx)`.
+
+### Bypass detection: `/api/v1/changes/observed`
+
+Forward your cloud audit logs and V19 flags production changes that no V19
+deployment or governed change explains. `POST /api/v1/changes/observed` (scope
+`change:observe`) takes `{ provider: "aws_cloudtrail" | "azure_activity" |
+"gcp_audit" | "kubernetes_audit", records: [up to 500 native records],
+cluster? }`. Tag the environment with the account it owns
+(`cloud:aws-<account>`, `cloud:azure-<subscription>`, `cloud:gcp-<project>`,
+`cloud:k8s-<cluster>`) and its deployment identities (`deployer:<role name>`).
+A change by a deployment identity while a V19 deployment ran, or by a governed
+change's `executorIdentity` while it was applied, is explained. Anything else,
+including the deployment role used outside a V19 deployment, is recorded as
+unexplained and sends `change.bypass_detected`. `GET
+/api/v1/changes/observed?unexplained=true` lists them with a 30-day count.
+SDKs: `reportObservedChanges()` / `report_observed_changes()` /
+`ReportObservedChanges(ctx)`.
+
 ## Environment configuration at deploy time
 
 Load an environment's resolved variables (workspace defaults, then variable
@@ -336,6 +388,9 @@ Every subcommand supports `--json` for piping into `jq`.
 | `POST /api/v1/checks/results`     | `checks:report`       | `reportCheckResult()` |
 | `POST /api/v1/environments/freeze` | `freeze:start`       | `freezeDeployments()` / `freeze_deployments()` / `FreezeDeployments(ctx)` |
 | `POST /api/v1/change-tickets`     | `change:record`       | `recordChangeTicket()` / `record_change_ticket()` / `RecordChangeTicket(ctx)` |
+| `POST /api/v1/changes`            | `change:submit`       | `submitChange()` / `submit_change()` / `SubmitChange(ctx)`; `GET` lists recent changes |
+| `POST /api/v1/changes/{id}/outcome` | `change:submit`     | `recordChangeOutcome()` / `record_change_outcome()` / `RecordChangeOutcome(ctx)` |
+| `POST /api/v1/changes/observed`   | `change:observe`      | `reportObservedChanges()` / `report_observed_changes()` / `ReportObservedChanges(ctx)`; `GET ?unexplained=true` lists them |
 | `GET  /api/v1/audit/events`       | `audit:read`          | SIEM polling: oldest first, `cursor`/`nextCursor`, `since`, `limit` ≤ 1000; `Accept: application/x-ndjson` for NDJSON |
 | `GET  /api/v1/insights/delivery`  | `pipeline:read`       | Delivery metrics per repository for BI tools: `windowDays` 7–90 (default 30); `format=csv` or `Accept: text/csv` for CSV. Each repository has `medianLeadTimeSeconds` (commit to successful deployment) and `leadTimeSamples`; lead time counts only runs where V19 recorded the timestamp of the exact deployed commit, so older runs and unbound runs are left out (`leadTime: "exact_commit_only"`) |
 | `GET  /api/v1/compliance/change-report` | `audit:read` | Change-management report for GRC tools: every recorded deployment in `from`–`to` (YYYY-MM-DD, ≤ 366 days) with branch policy, review evidence, blocking checks, emergency bypass, outcome and exceptions; SHA-256 `digest`. `format=csv` for CSV |
@@ -430,7 +485,15 @@ agent_gateway.request_pending      agent_gateway.request_decided
 agent_gateway.outcome_recorded     audit.integrity_failed
 workspace.access_requested         deployment.blocked          webhook.ping
 deployment.freeze_started          deployment.freeze_ended     deployment.rolled_back
+change.blocked                     change.halted               change.bypass_detected
 ```
+
+`change.blocked` fires when a change submitted to `/api/v1/changes` is refused at
+a gate: `{ changeId, environmentId, target, reason }`. `change.halted` fires when
+a change's health regressed after it was applied: `{ changeId, environmentId,
+target, reasons, rollbackPlan }`. `change.bypass_detected` fires for an
+unexplained production change in an audit log: `{ observedChangeId,
+environmentId, provider, actor, action, resource, occurredAt, reason }`.
 
 `deployment.freeze_started` fires when an owner or admin freezes deployments
 from the cockpit Overview. Payload: `{ reason, environments, scope, endsAt }`.

@@ -1,0 +1,117 @@
+/**
+ * Bypass detection (pure). Normalizes change events from cloud and cluster audit logs and decides
+ * whether V19 explains each one. Most large outages of the last years (CrowdStrike, Rogers, Meta 2021,
+ * several cloud-provider incidents) came from changes that never went through the code pipeline; an
+ * unexplained production change is the earliest signal that a change bypassed every gate.
+ *
+ * Environments opt in with a `cloud:` tag naming the account they own:
+ *   cloud:aws-<account id>   cloud:azure-<subscription id>   cloud:gcp-<project id>   cloud:k8s-<cluster name>
+ * and name their deployment identities with `deployer:<role or principal name>` tags.
+ */
+
+export const OBSERVED_PROVIDERS = ["aws_cloudtrail", "azure_activity", "gcp_audit", "kubernetes_audit"] as const;
+export type ObservedProvider = (typeof OBSERVED_PROVIDERS)[number];
+
+export interface NormalizedChangeEvent {
+  provider: ObservedProvider;
+  eventId: string;
+  occurredAt: Date;
+  actor: string;
+  action: string;
+  resource: string;
+  /** The `cloud:` tag value that owns the event, e.g. "aws-123456789012". */
+  scope: string;
+}
+
+const str = (v: unknown): string | null => (typeof v === "string" && v.trim() ? v.trim() : null);
+const obj = (v: unknown): Record<string, unknown> => (v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : {});
+const date = (v: unknown): Date | null => { const s = str(v); if (!s) return null; const d = new Date(s); return Number.isNaN(d.getTime()) ? null : d; };
+const READ_VERB = /^(get|list|describe|head|lookup|search|batchget|select|scan|query|watch)/i;
+
+/**
+ * One event from a provider's native log record, or null when it isn't a change (reads, failures,
+ * dry runs) or can't be attributed. `cluster` names the Kubernetes cluster (audit events don't).
+ */
+export function normalizeEvent(provider: ObservedProvider, raw: unknown, context: { cluster?: string } = {}): NormalizedChangeEvent | null {
+  const r = obj(raw);
+  if (provider === "aws_cloudtrail") {
+    const eventId = str(r.eventID); const occurredAt = date(r.eventTime); const action = str(r.eventName); const account = str(r.recipientAccountId);
+    if (!eventId || !occurredAt || !action || !account) return null;
+    if (r.readOnly === true || READ_VERB.test(action) || str(r.errorCode)) return null;
+    const ui = obj(r.userIdentity);
+    const actor = str(obj(obj(ui.sessionContext).sessionIssuer).arn) ?? str(ui.arn) ?? str(ui.principalId) ?? "unknown";
+    const resources = Array.isArray(r.resources) ? r.resources.map((x) => str(obj(x).ARN)).filter(Boolean) : [];
+    const resource = resources[0] ?? `${str(r.eventSource) ?? "aws"}:${action}`;
+    return { provider, eventId, occurredAt, actor, action: `${str(r.eventSource) ?? "aws"}:${action}`, resource: resource!, scope: `aws-${account}` };
+  }
+  if (provider === "azure_activity") {
+    const eventId = str(r.eventDataId) ?? str(r.id); const occurredAt = date(r.eventTimestamp) ?? date(r.time);
+    const op = str(obj(r.operationName).value) ?? str(r.operationName);
+    const resourceId = str(r.resourceId);
+    if (!eventId || !occurredAt || !op || !resourceId) return null;
+    if (/\/read$/i.test(op) || /\/action$/i.test(op) && /list/i.test(op)) return null;
+    const status = str(obj(r.status).value) ?? str(r.status);
+    if (status && !/^(succeeded|accepted|started)$/i.test(status)) return null;
+    const sub = str(r.subscriptionId) ?? /\/subscriptions\/([^/]+)/i.exec(resourceId)?.[1] ?? null;
+    if (!sub) return null;
+    return { provider, eventId, occurredAt, actor: str(r.caller) ?? "unknown", action: op, resource: resourceId, scope: `azure-${sub.toLowerCase()}` };
+  }
+  if (provider === "gcp_audit") {
+    const p = obj(r.protoPayload);
+    const eventId = str(r.insertId); const occurredAt = date(r.timestamp); const action = str(p.methodName);
+    const project = str(obj(obj(r.resource).labels).project_id) ?? /projects\/([^/]+)/.exec(str(r.logName) ?? "")?.[1] ?? null;
+    if (!eventId || !occurredAt || !action || !project) return null;
+    if (/data_access/.test(str(r.logName) ?? "") || READ_VERB.test(action.split(".").pop() ?? "")) return null;
+    if (obj(p.status).code !== undefined && obj(p.status).code !== 0) return null;
+    return { provider, eventId, occurredAt, actor: str(obj(p.authenticationInfo).principalEmail) ?? "unknown", action, resource: str(p.resourceName) ?? action, scope: `gcp-${project.toLowerCase()}` };
+  }
+  // kubernetes_audit
+  const eventId = str(r.auditID); const occurredAt = date(r.stageTimestamp) ?? date(r.requestReceivedTimestamp); const verb = str(r.verb);
+  const cluster = context.cluster?.trim().toLowerCase();
+  if (!eventId || !occurredAt || !verb || !cluster) return null;
+  if (!/^(create|update|patch|delete|deletecollection)$/i.test(verb)) return null;
+  if (r.stage && r.stage !== "ResponseComplete") return null;
+  const code = obj(r.responseStatus).code;
+  if (typeof code === "number" && code >= 400) return null;
+  const ref = obj(r.objectRef);
+  const resource = [str(ref.namespace), str(ref.resource), str(ref.name)].filter(Boolean).join("/") || "cluster";
+  return { provider, eventId, occurredAt, actor: str(obj(r.user).username) ?? "unknown", action: `${verb.toLowerCase()} ${str(ref.resource) ?? ""}`.trim(), resource, scope: `k8s-${cluster}` };
+}
+
+/** The environment whose `cloud:` tag owns the event, or null when no environment watches that account. */
+export function environmentForScope(environments: ReadonlyArray<{ id: string; tags: readonly string[] }>, scope: string): string | null {
+  const match = environments.find((e) => e.tags.includes(`cloud:${scope.toLowerCase()}`));
+  return match?.id ?? null;
+}
+
+/** V19 activity around the event: deployments and governed changes in the environment. */
+export interface V19Activity { kind: "deployment" | "governed_change"; id: string; startedAt: Date; endedAt: Date | null; executorIdentity?: string | null }
+
+/** Window around a V19 deployment or change in which its cloud effects are expected. */
+export const EXPLAIN_BEFORE_MINUTES = 5;
+export const EXPLAIN_AFTER_MINUTES = 30;
+
+function actorMatches(actor: string, name: string): boolean {
+  const a = actor.toLowerCase(); const n = name.toLowerCase();
+  if (!n) return false;
+  if (a === n) return true;
+  // Role/principal name as a path or email segment: .../assumed-role/<name>/..., <name>@project.iam...
+  return a.split(/[/:@]/).includes(n);
+}
+
+export type Explanation = { explained: true; by: "deployment" | "governed_change"; id: string; reason: string } | { explained: false; reason: string };
+
+export function explainEvent(input: { event: NormalizedChangeEvent; deployerNames: readonly string[]; activity: readonly V19Activity[] }): Explanation {
+  const t = input.event.occurredAt.getTime();
+  const inWindow = (a: V19Activity) => t >= a.startedAt.getTime() - EXPLAIN_BEFORE_MINUTES * 60_000 && t <= (a.endedAt ?? a.startedAt).getTime() + EXPLAIN_AFTER_MINUTES * 60_000;
+  // A governed change that names this exact executor and was applied around this time explains it.
+  const change = input.activity.find((a) => a.kind === "governed_change" && a.executorIdentity && actorMatches(input.event.actor, a.executorIdentity) && inWindow(a));
+  if (change) return { explained: true, by: "governed_change", id: change.id, reason: `applied through V19 change ${change.id}` };
+  const isDeployer = input.deployerNames.some((n) => actorMatches(input.event.actor, n));
+  if (isDeployer) {
+    const deployment = input.activity.find((a) => a.kind === "deployment" && inWindow(a));
+    if (deployment) return { explained: true, by: "deployment", id: deployment.id, reason: `made by the deployment identity during V19 deployment ${deployment.id}` };
+    return { explained: false, reason: "the deployment identity changed production with no V19 deployment running (a pipeline was run outside V19, or its credentials were used by hand)" };
+  }
+  return { explained: false, reason: "made by an identity that is not a V19 deployment identity, with no matching V19 change" };
+}

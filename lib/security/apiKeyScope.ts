@@ -62,6 +62,10 @@ export type ApiKeyScope =
   | "audit:*"
   // Change management: Jira or ServiceNow records a change ticket's state (approved, rejected, closed)
   | "change:record"
+  // Universal change intake: submit any non-code change (config, flag, policy, database, IAM) for gates
+  | "change:submit"
+  // Bypass detection: deliver cloud and cluster audit-log records (CloudTrail, Azure, GCP, Kubernetes)
+  | "change:observe"
   | "change:*"
   // Catch-all (Enterprise only — admin route must verify before granting)
   | "*";
@@ -80,7 +84,7 @@ const VALID_SCOPES: ReadonlySet<string> = new Set<ApiKeyScope>([
   "policy:propose", "policy:*",
   "scim:provision", "scim:*",
   "audit:read", "audit:*",
-  "change:record", "change:*",
+  "change:record", "change:submit", "change:observe", "change:*",
   "*",
 ]);
 

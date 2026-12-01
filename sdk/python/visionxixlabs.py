@@ -46,7 +46,7 @@ import time
 import urllib.error
 import urllib.request
 from urllib.parse import quote
-from typing import Any, Dict, Optional
+from typing import Any, Dict, List, Optional
 
 
 class VXLApiError(Exception):
@@ -152,6 +152,45 @@ class VisionXIXLabs:
             raise ValueError(f"unknown fields: {', '.join(sorted(unknown))}")
         body: Dict[str, Any] = {"provider": provider, "ticketKey": ticket_key, "state": state, **scope}
         return self._post("/api/v1/change-tickets", body)
+
+    def submit_change(
+        self, environment: str, kind: str, target: str, summary: str, content_hash: str,
+        blast_radius_percent: int, **options: Any
+    ) -> Dict[str, Any]:
+        """POST /api/v1/changes — submit a non-code change for the same gates as a deployment.
+
+        Required scope: change:submit. ``kind`` is config, feature_flag, policy, database, iam, network,
+        infrastructure or other. Optional keyword options: destructive, rollbackPlan, executorIdentity,
+        changeTicket, declaredRisk, agentId, emergency, emergencyReason. Apply only when decision is "allowed".
+        """
+        allowed = {"destructive", "rollbackPlan", "executorIdentity", "changeTicket", "declaredRisk", "agentId", "emergency", "emergencyReason"}
+        unknown = set(options) - allowed
+        if unknown:
+            raise ValueError(f"unknown fields: {', '.join(sorted(unknown))}")
+        body: Dict[str, Any] = {"environment": environment, "kind": kind, "target": target, "summary": summary,
+                                "contentHash": content_hash, "blastRadiusPercent": blast_radius_percent, **options}
+        return self._post("/api/v1/changes", body)
+
+    def record_change_outcome(self, change_id: str, outcome: str, signals: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+        """POST /api/v1/changes/{id}/outcome — applied, failed or rolled_back. Required scope: change:submit.
+
+        "applied" re-checks every gate. Health ``signals`` that regressed halt the change and block later stages.
+        """
+        body: Dict[str, Any] = {"outcome": outcome}
+        if signals is not None:
+            body["signals"] = signals
+        return self._post(f"/api/v1/changes/{change_id}/outcome", body)
+
+    def report_observed_changes(self, provider: str, records: List[Any], cluster: Optional[str] = None) -> Dict[str, Any]:
+        """POST /api/v1/changes/observed — deliver audit-log records for bypass detection.
+
+        Required scope: change:observe. ``provider`` is aws_cloudtrail, azure_activity, gcp_audit or
+        kubernetes_audit (which needs ``cluster``).
+        """
+        body: Dict[str, Any] = {"provider": provider, "records": records}
+        if cluster:
+            body["cluster"] = cluster
+        return self._post("/api/v1/changes/observed", body)
 
     def report_check_result(self, result: Dict[str, Any]) -> Dict[str, Any]:
         """POST /api/v1/checks/results — report one deployment check run from CI as evidence.

@@ -36,6 +36,7 @@ export type DemoScenarioId =
   | "pricing_and_usage"
   | "internal_growth_automation"
   | "agent_governance_gateway"
+  | "universal_change_safety"
   | "trust_tools";
 
 /** Audience visibility — controls which surfaces can show each scenario. */
@@ -164,6 +165,25 @@ export const DEMO_SCENARIOS: Readonly<Record<DemoScenarioId, DemoScenario>> = {
       { id: "3", title: "Agent asks before deploying", description: "The agent calls axiom_request_approval for a production deploy.", approval: "none", relatedAgent: "External agent", expectedResult: "Policy: require_approval, high risk. The agent waits; mayProceed is false." },
       { id: "4", title: "A different admin approves", description: "A workspace admin who did not mint the key approves the exact action, bound by its digest.", route: "/control/agent-gateway", approval: "two_person", expectedResult: "mayProceed becomes true; approval expires after 24 hours." },
       { id: "5", title: "Outcome recorded", description: "The agent reports succeeded, failed or abandoned.", approval: "none", expectedResult: "Request completes, with an audit event for each step." },
+    ],
+  },
+  universal_change_safety: {
+    id: "universal_change_safety",
+    title: "Govern Every Change, Not Only Code",
+    pitch: "Config files, feature flags, firewall and access rules pass the same gates as a deployment, start small, stop on a bad health check, and changes made around V19 are caught from your cloud audit logs.",
+    description: "Most large outages came from changes that skipped the code pipeline. Your automation submits a change to V19 before applying it; V19 scores its risk from the facts (never lowered by the submitter), applies freezes, change tickets and approvals, limits a production first stage to a small share of the fleet, and halts the change when its health regresses. Separately, cloud and cluster audit logs show any production change that no V19 deployment or change explains.",
+    estimatedMinutes: 6,
+    audience: "public",
+    lastReviewed: "2026-12-01",
+    sourceFeatureVersion: "Universal change intake and bypass detection (December 2026)",
+    steps: [
+      { id: "1", title: "Create a change key", description: "An owner or admin creates an API key with change:submit for the automation that applies config, flag, policy, database or access changes.", route: "/control/api-keys", approval: "none", expectedResult: "The key's creator is recorded and can never approve that key's changes." },
+      { id: "2", title: "Submit a fleet-wide config change", description: "The automation posts a production config change reaching 100% of the fleet to /api/v1/changes.", approval: "none", expectedResult: "Refused: first_stage_too_wide. A production first stage may reach at most 10% (blast-first tag)." },
+      { id: "3", title: "Submit a 5% first stage", description: "The same change, content hash unchanged, at 5%.", approval: "none", expectedResult: "Allowed, with its risk and the reasons. A high-risk change waits for one approver, a critical one for two." },
+      { id: "4", title: "Approve in the cockpit", description: "When approval is needed, an eligible approver who did not create the key approves it alongside deploy approvals.", route: "/control/governance", approval: "two_person", expectedResult: "The approval is bound to this exact content and used once." },
+      { id: "5", title: "Report it applied with health signals", description: "The automation reports applied with p95 latency, error rate and saturation before and after.", approval: "none", expectedResult: "Gates are re-checked at apply time. A regression halts the change and sends change.halted; the 50% stage is refused." },
+      { id: "6", title: "Catch a change made around V19", description: "Tag the production environment cloud:aws-<account> and deployer:<role>, then forward CloudTrail records to /api/v1/changes/observed.", route: "/control/changes", approval: "none", relatedConnector: "AWS", expectedResult: "A security-group change by a person, or by the deployment role while no V19 deployment ran, is listed as unexplained, counted for 30 days and sent as change.bypass_detected." },
+      { id: "7", title: "Review the unexplained change", description: "An owner or admin records what they found.", route: "/control/changes", approval: "self_approve", expectedResult: "The change stays unexplained in the record and the count, with who reviewed it and why." },
     ],
   },
   trust_tools: {
