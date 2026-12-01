@@ -4,7 +4,7 @@
 |---|---|
 | Policy ID | POL-01 |
 | Owner | Founder, Vision XIX Labs LLC (security owner) |
-| Status | **Draft, 2026-12-01. Not yet adopted.** Becomes effective when the owner signs the adoption record in `README.md`. |
+| Status | **Adopted 2026-12-01, version 1.** Effective from the adoption date recorded in `README.md`. |
 | Review | At least once a year, and after any security incident or major change |
 | Applies to | Everyone with access to V19 production systems, source code or customer data, including contractors and AI agents acting for the company |
 
