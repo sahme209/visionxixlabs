@@ -293,7 +293,7 @@ Every row of `docs/product/parity/harness-features.md` (H-001 to H-311) was chec
 | H-272 | Secret log sanitization (Platform) | HAS | lib/security/redaction.ts; scopedVariables.ts refuses credential-like values |
 | H-273 | SSH / WinRM credentials (Platform) | N/A | No SSH/WinRM execution |
 | H-274 | Audit trail (Platform) | HAS | AuditEvent/AuditLog/AuditSeal models, lib/audit/sealService.ts, app/api/v1/audit/events |
-| H-275 | Audit streaming (Platform) | PARTIAL | CSV/NDJSON export (lib/audit/auditExport.ts) + webhooks/SSE (app/api/v1/events/stream); no native SIEM stream |
+| H-275 | Audit streaming (Platform) | HAS | Audit streams to Splunk HEC, Datadog Logs or HTTPS (/api/v1/audit/streams), plus CSV/NDJSON export and SSE — added 1 Dec 2026 |
 | H-276 | Policy as Code (OPA) (Platform) | HAS | Own policy engine (lib/releaseops/policyEngine.ts, policyAsCode.ts); OPA via policy_conftest check |
 | H-277 | Policy step (Platform) | HAS | app/api/v1/release-gate, app/api/v1/governance/check |
 | H-278 | Policies on connectors/secrets/templates/services/envs/overrides (Platform) | PARTIAL | Policies on releases/deploys; environments-as-code refuses tier lowering; not on all entities |

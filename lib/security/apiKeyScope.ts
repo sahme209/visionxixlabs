@@ -59,6 +59,8 @@ export type ApiKeyScope =
   | "scim:*"
   // Audit log read for SIEM tools (Splunk, Microsoft Sentinel, Datadog): read-only, no detail payloads.
   | "audit:read"
+  // Audit log streaming: send the audit log to Splunk, Datadog or an HTTPS endpoint (owners and admins only)
+  | "audit:streams"
   | "audit:*"
   // Change management: Jira or ServiceNow records a change ticket's state (approved, rejected, closed)
   | "change:record"
@@ -91,7 +93,7 @@ const VALID_SCOPES: ReadonlySet<string> = new Set<ApiKeyScope>([
   "freeze:start", "freeze:*",
   "policy:propose", "policy:*",
   "scim:provision", "scim:*",
-  "audit:read", "audit:*",
+  "audit:read", "audit:streams", "audit:*",
   "change:record", "change:submit", "change:observe", "change:contracts", "change:*",
   "deploy:request", "deploy:*",
   "slo:report", "slo:*",

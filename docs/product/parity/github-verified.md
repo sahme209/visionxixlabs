@@ -265,14 +265,14 @@ Notes: evidence paths are the file where the behavior lives. 'Flag-gated' means 
 | G-242 | Audit log: Enterprise audit log | PARTIAL | EnterpriseAccount exists; no enterprise-wide audit view |
 | G-243 | Audit log: Organization audit log | HAS | AuditEvent + hash-chained seals: lib/audit/sealKernel.ts, auditStore.prisma.ts |
 | G-244 | Audit log: Audit log REST API | HAS | app/api/v1/audit/events, app/api/control/audit-security/export |
-| G-245 | Audit log: Stream to Amazon S3 | MISSING | No audit streaming to S3 (pull CSV/NDJSON export only) |
+| G-245 | Audit log: Stream to Amazon S3 | MISSING | No S3 sink yet; Splunk, Datadog and HTTPS sinks exist (/api/v1/audit/streams) |
 | G-246 | Audit log: Stream to Azure Blob / Event Hubs | MISSING | No audit streaming to Azure |
-| G-247 | Audit log: Stream to Datadog / Splunk | MISSING | No audit streaming to Datadog/Splunk |
+| G-247 | Audit log: Stream to Datadog / Splunk | HAS | /api/v1/audit/streams: Splunk HEC and Datadog Logs sinks, in order, cursor-resumed, 5-minute cron (lib/audit/auditStreamDeliver.ts) — added 1 Dec 2026 |
 | G-248 | Audit log: Stream to Google Cloud Storage | MISSING | No audit streaming to GCS |
 | G-249 | Audit log: Stream to Microsoft Purview | N/A | Microsoft Purview niche |
 | G-250 | Audit log: Stream Git events | N/A | V19 hosts no Git |
 | G-251 | Audit log: Stream API request events | PARTIAL | API key lastUsedAt/IP + agent gateway requests; no per-request API audit stream |
-| G-252 | Audit log: Stream health checks / pause | MISSING | No stream health/pause (no streaming) |
+| G-252 | Audit log: Stream health checks / pause | HAS | Per-stream deliveredThrough, lastError, consecutive failures with backoff, enabled on/off, audited failing/recovered — added 1 Dec 2026 |
 | G-253 | Audit log: Copilot audit logs | HAS | AI call log + agent gateway request records: prisma AiCallLog, AgentGatewayRequest |
 | G-254 | Identity & access: Enterprise Managed Users | PARTIAL | SSO-enforced workspaces (TenantIdentityProvider.enforceSso); no fully IdP-owned accounts |
 | G-255 | Identity & access: EMU SAML or OIDC auth | HAS | SAML + OIDC SSO: lib/identity/saml/tenantSaml.ts, lib/identity/oidc |
