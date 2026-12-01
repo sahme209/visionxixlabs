@@ -670,6 +670,8 @@ public struct DeploymentStatus: Decodable {
     public let status: String
     public let conclusion: String?
     public let rollbackStatus: String?
+    /// Failed-job re-runs V19 started on its own (environment tag `auto-retry:N`).
+    public let autoRetries: Int?
     public let completedAt: String?
     public let createdAt: String
 }

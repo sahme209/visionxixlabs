@@ -3443,6 +3443,8 @@ model DeploymentExecution {
   tags               String[]  @default([])
   /// Append-only notes on what happened after the deployment: [{ id, kind, text, url, at, apiKeyId, userId }].
   annotations        Json?
+  /// Failed-job re-runs V19 started on its own because the environment is tagged auto-retry:N (0 to 3).
+  autoRetryCount     Int       @default(0)
   lastObservedAt     DateTime?
   completedAt        DateTime?
   createdAt          DateTime  @default(now())

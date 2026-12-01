@@ -93,6 +93,14 @@ Stop a running deployment with `POST /api/v1/deployments/{id}/cancel`, or re-run
 failed one's failed jobs (same commit, within 24 hours, after re-checking the change
 window and freeze) with `POST /api/v1/deployments/{id}/retry`.
 
+To have V19 do that on its own, tag the environment `auto-retry:1`, `auto-retry:2` or `auto-retry:3`.
+When a deployment there fails or times out, V19 re-runs the failed jobs of the same run, up to that many
+times, before it sends `deployment.failed`. Each automatic retry is the same commit and inputs inside the
+24-hour window, re-checks the change window, freeze and archived tenant, and runs only while the person
+who asked for the deployment can still deploy; it is audited (`release.deploy_auto_retried`) and sent as
+`deployment.retried` with `automatic: true`. A run that built the wrong commit, or that someone cancelled,
+is never retried, and the deployment's `autoRetries` shows how many re-runs V19 started.
+
 SDKs: `createDeployment()` / `create_deployment()` / `CreateDeployment(ctx)` and
 `getDeployment()` / `get_deployment()` / `GetDeployment(ctx)`.
 
@@ -902,7 +910,8 @@ certificate and level: `{ name, environment, subject, source, host, notAfter, da
 
 `deployment.cancelled` and `deployment.retried` fire when someone cancels a
 running deployment or re-runs a failed one's failed jobs: `{ deploymentExecutionId,
-environmentId, repositoryFullName, commitSha }`.
+environmentId, repositoryFullName, commitSha }`. An automatic retry (environment tag `auto-retry:N`)
+adds `automatic: true`, `attempt` and `failedConclusion`.
 
 `deployment.succeeded` and `deployment.failed` fire once when a deployment
 finishes: `{ deploymentExecutionId, environmentId, repositoryFullName, commitSha,

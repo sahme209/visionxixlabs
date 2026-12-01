@@ -456,6 +456,7 @@ type DeploymentStatus struct {
 	Status             string  `json:"status"`
 	Conclusion         *string `json:"conclusion"`
 	RollbackStatus     *string `json:"rollbackStatus"`
+	AutoRetries        int     `json:"autoRetries"` // re-runs V19 started on its own (auto-retry:N tag)
 	CompletedAt        *string `json:"completedAt"`
 	CreatedAt          string  `json:"createdAt"`
 }

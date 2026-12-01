@@ -100,9 +100,9 @@ Every row of `docs/product/parity/harness-features.md` (H-001 to H-311) was chec
 | H-079 | Custom pipeline run form (Pipelines) | PARTIAL | Run form derived from workflow_dispatch inputs; not customizable |
 | H-080 | Expressions and variables (Pipelines) | USES | GitHub Actions expressions in customer workflows |
 | H-081 | Branch-scoped build numbers (Pipelines) | USES | GitHub run_number |
-| H-082 | Failure strategies (Pipelines) | USES | GitHub Actions continue-on-error/if; templates auto-rollback on failure |
+| H-082 | Failure strategies (Pipelines) | HAS | Retry (environment tag auto-retry:1–3, plus manual /retry), auto-rollback templates, cancel; continue-on-error stays in GitHub Actions — retry added 1 Dec 2026 |
 | H-083 | Pipeline rollback (Pipelines) | HAS | Governed rollback as ordinary deployment (lib/releaseops/rollbackTarget.ts, rollback route) |
-| H-084 | Retry from any stage (Pipelines) | USES | GitHub re-run failed jobs; V19 has no rerun API |
+| H-084 | Retry from any stage (Pipelines) | USES | GitHub re-run failed jobs, driven by V19 (POST /api/v1/deployments/{id}/retry and auto-retry:N); no restart from an arbitrary earlier stage |
 | H-085 | Mark pipeline/stage/step as failed (Pipelines) | N/A | Executions owned by GitHub |
 | H-086 | Abort pipeline/stage/step (Pipelines) | USES | GitHub cancel; V19 has no abort call (githubWriteClient.ts) |
 | H-087 | Timeouts (Pipelines) | USES | timeout-minutes in generated templates |
@@ -335,8 +335,8 @@ Every row of `docs/product/parity/harness-features.md` (H-001 to H-311) was chec
 
 | Status | Count |
 |---|---|
-| HAS | 67 |
-| USES | 69 |
+| HAS | 68 |
+| USES | 68 |
 | PARTIAL | 76 |
 | MISSING | 37 |
 | N/A | 62 |

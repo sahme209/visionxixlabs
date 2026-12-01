@@ -187,6 +187,8 @@ export interface DeploymentStatus {
   status: string;
   conclusion: string | null;
   rollbackStatus: string | null;
+  /** Failed-job re-runs V19 started on its own because the environment is tagged `auto-retry:N`. */
+  autoRetries?: number;
   completedAt: string | null;
   createdAt: string;
 }
