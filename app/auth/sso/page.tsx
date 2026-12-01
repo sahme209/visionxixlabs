@@ -46,7 +46,7 @@ export default async function CompanySignInPage({ searchParams }: { searchParams
           {error && <div role="alert" className="rounded-lg border border-white/15 bg-white/5 px-3 py-2 text-xs text-zinc-200">{error}</div>}
           <button type="submit" className="inline-flex min-h-[30px] items-center justify-center rounded-lg bg-white px-3 text-xs font-medium text-black hover:bg-zinc-200">Continue</button>
         </form>
-        <p className="mt-4 text-center text-xs text-zinc-500"><Link href={`/auth/signin?callbackUrl=${encodeURIComponent(callbackUrl)}`} className="underline underline-offset-2 hover:text-zinc-300">Other sign-in methods</Link></p>
+        <p className="mt-4 text-center text-xs text-zinc-400"><Link href={`/auth/signin?callbackUrl=${encodeURIComponent(callbackUrl)}`} className="underline underline-offset-2 hover:text-zinc-300">Other sign-in methods</Link></p>
       </div>
     </main>
   );

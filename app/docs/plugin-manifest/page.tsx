@@ -16,7 +16,7 @@ export default function PluginManifestGuide() {
    <p>In the cockpit, <strong>Apps &amp; skills → Build a plugin</strong> checks a pasted manifest and shows what a reviewer would see: the host, how many tools only read, each tool that writes with its effect, the scopes and the events. Checking runs in your browser and grants nothing.</p>
   </DocSection>
   <DocSection id="example" kicker="03" title="Example">
-   <pre className="overflow-x-auto rounded-lg border border-white/10 bg-black/30 p-4 text-xs leading-5 text-zinc-200"><code>{JSON.stringify(EXAMPLE_PLUGIN_MANIFEST, null, 2)}</code></pre>
+   <pre tabIndex={0} role="region" aria-label="Example plugin manifest" className="overflow-x-auto rounded-lg border border-white/10 bg-black/30 p-4 text-xs leading-5 text-zinc-200"><code>{JSON.stringify(EXAMPLE_PLUGIN_MANIFEST, null, 2)}</code></pre>
   </DocSection>
   <DocSection id="review" kicker="04" title="How plugins are trusted">
    <p>Every tool that writes goes through the agent gateway and needs a person&apos;s approval each time, and freezes, change windows and the agent firewall apply. Read-only tools are still limited to what the workspace enables. Publishing and enabling plugins for agents is being added in steps; until then, a manifest is for preparing and checking a plugin.</p>

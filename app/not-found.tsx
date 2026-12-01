@@ -132,7 +132,7 @@ export default function NotFound() {
         <div className="mt-20 pt-10 border-t border-white/6">
           <Link
             href="/"
-            className="inline-flex items-center gap-2 text-[12px] font-mono uppercase tracking-[0.22em] text-zinc-500 hover:text-brand-coral transition-colors"
+            className="inline-flex items-center gap-2 text-[12px] font-mono uppercase tracking-[0.22em] text-zinc-400 hover:text-brand-coral transition-colors"
           >
             <ArrowLeftIcon className="h-3 w-3" />
             Back to visionxixlabs.com

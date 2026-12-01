@@ -22,7 +22,7 @@ export default function ChangelogPage() {
                 <article key={e.title} className="overflow-hidden rounded-2xl border border-white/8 bg-[#0f0f0f]">
                   {e.image ? <div className="aspect-[16/7] overflow-hidden border-b border-white/8 bg-black"><img src={e.image} alt="" loading="lazy" decoding="async" className="h-full w-full object-cover object-top" /></div> : null}
                   <div className="p-6">
-                  <p className="text-[11px] font-medium uppercase tracking-[0.18em] text-zinc-500">{e.area}</p>
+                  <p className="text-[11px] font-medium uppercase tracking-[0.18em] text-zinc-400">{e.area}</p>
                   <h2 className="mt-2 text-xl font-medium tracking-tight">{e.title}</h2>
                   <p className="mt-2 text-sm leading-6 text-zinc-300">{e.summary}</p>
                   <ul className="mt-3 list-disc space-y-1 pl-5 text-sm leading-6 text-zinc-400">{e.items.map((i) => <li key={i}>{i}</li>)}</ul>

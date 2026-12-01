@@ -177,7 +177,7 @@
     {
       "href": "/docs/releaseops",
       "source": "app/docs/releaseops/page.tsx",
-      "sourceSha256": "8afd0f0033c4b5123dc2da8029dd49a1c4d34df31e59fb38f94baea52cf1f827",
+      "sourceSha256": "fff0c6c8d31e9321d6c9e669bc257460eec84195669cff24e21720a75b4fe19a",
       "fields": [
         "ReleaseOps overview.",
         "ReleaseOps is the deployment-governance workflow inside V19 Agent. It records and coordinates work around existing source-control, CI/CD, infrastructure, change-management, and communication systems.",
@@ -471,7 +471,7 @@
     {
       "href": "/docs/plugin-manifest",
       "source": "app/docs/plugin-manifest/page.tsx",
-      "sourceSha256": "512f6ae571749d3ff3e056816b8470dbbc731cb04af3b58e847332babc1ed8fc",
+      "sourceSha256": "612693445d628d11b9a5ada84cbd1a53eb8854ab6888981115633c70fa56c1f1",
       "fields": [
         "Describe a plugin in one file.",
         "A V19 plugin is a hosted MCP server plus a manifest that says what it offers and what it asks for. A valid manifest grants nothing on its own.",

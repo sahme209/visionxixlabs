@@ -21,7 +21,7 @@ export function PolicyChangeDemo() {
       <p id={`${id}-title`} className="text-sm font-medium text-zinc-100">Try it: a governed policy change</p>
       <p className="mt-1 text-xs leading-5 text-zinc-400">Synthetic example. Alex wants production releases to stop being blocked outside the change window.</p>
       <div className="mt-4 rounded-lg border border-white/10 bg-black/40 p-3 font-mono text-xs text-zinc-300">
-        <span className="text-zinc-500">{BEFORE.key}</span> blocking: <span className="text-red-300 line-through">{String(BEFORE.blocking)}</span> → <span className="text-amber-200">false</span>
+        <span className="text-zinc-400">{BEFORE.key}</span> blocking: <span className="text-red-300 line-through">{String(BEFORE.blocking)}</span> → <span className="text-amber-200">false</span>
       </div>
       <div className="mt-4 flex flex-wrap gap-2 text-xs">
         <button type="button" disabled={step !== "draft"} onClick={() => setStep("requested")} className="inline-flex min-h-9 items-center rounded-lg border border-white/12 px-3 text-zinc-200 disabled:opacity-40">Alex: request this change</button>
