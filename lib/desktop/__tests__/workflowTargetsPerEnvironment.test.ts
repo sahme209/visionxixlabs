@@ -41,3 +41,9 @@ describe("deploy readiness reasons", () => {
     expect(humanError("github_token_unavailable", "fallback")).toMatch(/uninstalled or lost access/);
   });
 });
+
+describe("readiness blockers", () => {
+  it("explains blocking deployment checks in plain words", () => {
+    expect(humanError("deployment_checks_blocking", "fallback")).toMatch(/Blocking deployment checks haven't passed/);
+  });
+});
