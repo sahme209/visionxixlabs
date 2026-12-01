@@ -660,6 +660,55 @@ func (c *Client) GetDeployment(ctx context.Context, id string) (*DeploymentStatu
 	return &out.Data, nil
 }
 
+// AuditStreamInput creates or updates an audit log stream. Kind is splunk_hec (URL, Token), datadog
+// (Site, Token) or http (URL, optional bearer Token).
+type AuditStreamInput struct {
+	Name         string `json:"name"`
+	Kind         string `json:"kind"`
+	URL          string `json:"url,omitempty"`
+	Site         string `json:"site,omitempty"`
+	Token        string `json:"token,omitempty"`
+	Enabled      *bool  `json:"enabled,omitempty"`
+	BackfillDays *int   `json:"backfillDays,omitempty"`
+}
+
+// AuditStream is a stream as listed; its token is never returned.
+type AuditStream struct {
+	Name                string  `json:"name"`
+	Kind                string  `json:"kind"`
+	URL                 string  `json:"url"`
+	Site                *string `json:"site"`
+	Enabled             bool    `json:"enabled"`
+	HasToken            bool    `json:"hasToken"`
+	DeliveredThrough    string  `json:"deliveredThrough"`
+	DeliveredCount      int     `json:"deliveredCount"`
+	ConsecutiveFailures int     `json:"consecutiveFailures"`
+	LastDeliveredAt     *string `json:"lastDeliveredAt"`
+	LastError           *string `json:"lastError"`
+}
+
+// ListAuditStreams lists audit log streams. Required scope: audit:read.
+func (c *Client) ListAuditStreams(ctx context.Context) ([]AuditStream, error) {
+	var out struct {
+		Data []AuditStream `json:"data"`
+	}
+	if err := c.do(ctx, "GET", "/api/v1/audit/streams", nil, &out); err != nil {
+		return nil, err
+	}
+	return out.Data, nil
+}
+
+// SetAuditStream creates or updates a stream. Required scope: audit:streams, on a key owned by an owner or
+// admin. Audited.
+func (c *Client) SetAuditStream(ctx context.Context, stream AuditStreamInput) error {
+	return c.do(ctx, "PUT", "/api/v1/audit/streams", stream, nil)
+}
+
+// RemoveAuditStream removes a stream. Required scope: audit:streams. Audited.
+func (c *Client) RemoveAuditStream(ctx context.Context, name string) error {
+	return c.do(ctx, "DELETE", "/api/v1/audit/streams?name="+url.QueryEscape(name), nil, nil)
+}
+
 // ConfigContract states what a change target's content must look like.
 type ConfigContract struct {
 	Target           string   `json:"target"`

@@ -215,6 +215,34 @@ public struct VisionXIXLabs {
         return try await execute(req)
     }
 
+    /// GET /api/v1/audit/streams — audit log streams and how far each has delivered. Scope: `audit:read`.
+    public func listAuditStreams() async throws -> AuditStreamsResponse {
+        try await get("/api/v1/audit/streams")
+    }
+
+    /// PUT /api/v1/audit/streams — create or update a stream: `kind` splunk_hec (url, token), datadog (site, token) or http (url, optional bearer token). Scope: `audit:streams` (owner or admin key). Audited.
+    public func setAuditStream(name: String, kind: String, url: String? = nil, site: String? = nil, token: String? = nil, enabled: Bool? = nil, backfillDays: Int? = nil) async throws -> AuditStreamResponse {
+        var body: [String: Any] = ["name": name, "kind": kind]
+        if let url { body["url"] = url }
+        if let site { body["site"] = site }
+        if let token { body["token"] = token }
+        if let enabled { body["enabled"] = enabled }
+        if let backfillDays { body["backfillDays"] = backfillDays }
+        return try await post("/api/v1/audit/streams", body: body, method: "PUT")
+    }
+
+    /// DELETE /api/v1/audit/streams?name= — remove a stream. Scope: `audit:streams`. Audited.
+    public func removeAuditStream(name: String) async throws -> AuditStreamRemovedResponse {
+        var components = URLComponents(url: baseUrl.appendingPathComponent("/api/v1/audit/streams"), resolvingAgainstBaseURL: false)
+        components?.queryItems = [URLQueryItem(name: "name", value: name)]
+        guard let url = components?.url else { throw URLError(.badURL) }
+        var req = URLRequest(url: url)
+        req.httpMethod = "DELETE"
+        req.setValue("Bearer \(apiKey)", forHTTPHeaderField: "Authorization")
+        req.setValue("VisionXIXLabs-Swift/1.0", forHTTPHeaderField: "User-Agent")
+        return try await execute(req)
+    }
+
     /// POST /api/v1/changes/{id}/outcome — "applied", "failed" or "rolled_back". Required scope: `change:submit`.
     /// `signals` keys: p95LatencyNowMs, p95LatencyBeforeMs, errorRateNow, errorRateBefore, saturationNow,
     /// saturationBefore, minutesSinceDeploy, anomalyDetected. A regression halts the change.
@@ -566,6 +594,24 @@ public struct ConfigContractResponse: Decodable {
 }
 
 public struct ConfigContractRemovedResponse: Decodable {
+    public struct Data: Decodable { public let removed: String }
+    public let ok: Bool
+    public let data: Data
+}
+
+public struct AuditStreamsResponse: Decodable {
+    public struct Stream: Decodable { public let name: String; public let kind: String; public let url: String; public let site: String?; public let enabled: Bool; public let hasToken: Bool; public let deliveredThrough: String; public let deliveredCount: Int; public let consecutiveFailures: Int; public let lastDeliveredAt: String?; public let lastError: String? }
+    public let ok: Bool
+    public let data: [Stream]
+}
+
+public struct AuditStreamResponse: Decodable {
+    public struct Data: Decodable { public let name: String; public let kind: String; public let enabled: Bool; public let hasToken: Bool }
+    public let ok: Bool
+    public let data: Data
+}
+
+public struct AuditStreamRemovedResponse: Decodable {
     public struct Data: Decodable { public let removed: String }
     public let ok: Bool
     public let data: Data

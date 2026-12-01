@@ -195,6 +195,35 @@ The secret-scan gate needs the V19 GitHub App to have read access to secret scan
 alerts. Apps installed before 1 December 2026 must approve that permission update once
 on GitHub (Settings → Integrations → GitHub Apps → V19 → Review request).
 
+## Audit log streaming: `/api/v1/audit/streams`
+
+Push the workspace audit log to your SIEM instead of polling `/api/v1/audit/events`. A stream sends
+every new security record and workflow event (deployments, gate refusals, approvals, freezes, changes)
+in order, within about five minutes, with the same fields as the audit export and no detail payloads.
+
+```bash
+curl -X PUT https://visionxixlabs.com/api/v1/audit/streams \
+  -H "Authorization: Bearer $V19_KEY" -H "Content-Type: application/json" \
+  -d '{ "name": "splunk", "kind": "splunk_hec", "url": "https://splunk.acme.com:8088", "token": "<HEC token>", "backfillDays": 7 }'
+```
+
+- `splunk_hec`: `url` is the collector's address (V19 sends to `/services/collector/event`, sourcetype
+  `v19:audit`); `token` is the HEC token.
+- `datadog`: `site` is your Datadog site (`datadoghq.com`, `datadoghq.eu`, `us3.datadoghq.com`, …);
+  `token` is an API key. Logs arrive with `ddsource:v19`, `service:v19-audit`.
+- `http`: any HTTPS endpoint receives NDJSON, with `Authorization: Bearer <token>` when a token is set.
+
+Each stream keeps a cursor at the last event the destination accepted. A failed send (non-2xx, timeout,
+redirect) is retried from the same event with backoff up to an hour, so nothing is skipped; the first
+failure and the recovery are audited (`audit_stream.failing`, `audit_stream.recovered`). Events are sent
+once they are a minute old, so one committed slightly late is not passed over. Destinations must be
+public HTTPS addresses and are re-checked before every send; redirects are never followed. Tokens are
+stored encrypted, never returned (`hasToken`), and never carried to a changed destination. Set
+`"enabled": false` to pause. `backfillDays` (0–30, on creation) starts the stream that many days back.
+At most five streams per workspace. Writes need `audit:streams` on a key owned by an owner or admin and
+are audited; `GET` needs `audit:read`. SDKs: `listAuditStreams()` / `setAuditStream()` /
+`removeAuditStream()` (Python `set_audit_stream`, Go `SetAuditStream`, Swift `setAuditStream`).
+
 ## Downtime avoided: `/api/v1/insights/downtime-avoided`
 
 `GET /api/v1/insights/downtime-avoided?from=2026-09-01&to=2026-11-30&costPerHour=300000`
@@ -601,6 +630,7 @@ Every subcommand supports `--json` for piping into `jq`.
 | `POST /api/v1/governance/requests/{id}/outcome` | `governance:request` | `recordAgentOutcome()` / `record_agent_outcome()` / `RecordAgentOutcome()` |
 | `POST /api/v1/deploy-credentials/token` | `deploy:request` | `getDeployCredentials()` / `get_deploy_credentials()` / `GetDeployCredentials(ctx)` / `vxl deploy-token` |
 | `GET/PUT/DELETE /api/v1/config-contracts` | `change:submit` (read), `change:contracts` (write) | `listConfigContracts()` / `setConfigContract()` / `removeConfigContract()` (and Python/Go/Swift equivalents) |
+| `GET/PUT/DELETE /api/v1/audit/streams` | `audit:read` (read), `audit:streams` (write) | `listAuditStreams()` / `setAuditStream()` / `removeAuditStream()` (and Python/Go/Swift equivalents) |
 | `GET  /api/v1/insights/downtime-avoided` | `audit:read` | `getDowntimeAvoided()` / `get_downtime_avoided()` / `GetDowntimeAvoided(ctx)` |
 | `POST /api/v1/mcp`                | per tool (see below)  | MCP server: use your agent's MCP client, not the SDK |
 
