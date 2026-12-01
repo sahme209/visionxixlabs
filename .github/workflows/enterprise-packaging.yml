@@ -186,7 +186,7 @@ jobs:
           PY
           sudo mkdir -p "/Library/Managed Preferences"
           sudo cp managed.plist "/Library/Managed Preferences/com.visionxixlabs.axiom.plist"
-          plutil -p "/Library/Managed Preferences/com.visionxixlabs.axiom.plist" | grep -q '"companySignIn" => 1'
+          plutil -p "/Library/Managed Preferences/com.visionxixlabs.axiom.plist" | grep -q '"companySignIn" => true'
       - name: Policy script runs as a Jamf policy would
         run: |
           set -euo pipefail
