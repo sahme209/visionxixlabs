@@ -4,6 +4,7 @@ import { retrySavedDesktopSignIn } from "../lib/activeDesktopCredential";
 import { signInWithBrowser } from "../lib/desktopPairing";
 import { verifyAndSaveApiKey } from "../lib/apiKeyStore";
 import { desktopClient, type VerifiedDesktopIdentity } from "../lib/desktopClient";
+import { plainError } from "../lib/errorMessages";
 
 function serviceHost(): string {
   try { return new URL(desktopClient.config.apiBase).host; } catch { return "visionxixlabs.com"; }
@@ -67,7 +68,7 @@ export function DesktopSignInView({
       if (browserSignIn.current !== controller || controller.signal.aborted) return;
       if (result.ok) { onSignedIn(result.data); return; }
       setRetryAvailable(result.failureKind === "unavailable");
-      if (result.failureKind !== "canceled") setError(result.error);
+      if (result.failureKind !== "canceled") setError(plainError(result.error));
     } finally {
       if (browserSignIn.current === controller) { browserSignIn.current = null; setState("idle"); }
     }

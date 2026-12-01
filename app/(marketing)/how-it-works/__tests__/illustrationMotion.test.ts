@@ -29,5 +29,5 @@ it('shows every agent responsibility without a timer under reduced motion',()=>{
  const rows=within(screen.getByRole('list',{name:'Agent responsibilities'})).getAllByRole('listitem');
  expect(rows).toHaveLength(10);
  expect(rows.every(row=>!row.className.includes('opacity-50'))).toBe(true);
- expect(screen.getByText(/Conceptual communication diagram, not live deployment activity/)).toBeDefined();
+ expect(screen.getByText(/Conceptual diagram, not live deployment activity/)).toBeDefined();
 });

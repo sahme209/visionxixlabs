@@ -116,7 +116,7 @@ describe("AWS EC2 observation support", () => {
   it.each([
     ["How do I select an AWS account for the AWS EC2 observation skill?", "12-digit AWS account number"],
     ["How many instances can AWS EC2 observation read?", "at most five EC2 instances"],
-    ["What does an empty AWS EC2 observation mean?", "does not establish that the account has no instances"],
+    ["What does an empty AWS EC2 observation mean?", "doesn't mean the account has no instances"],
   ])("cites the observation guide for %s", (question, expected) => {
     const answer = answerQuestion(index, question);
     expect({status: answer.status, href: answer.sources[0]?.href}).toEqual({status: "answered", href: "/docs/plugins#aws-ec2-observation"});

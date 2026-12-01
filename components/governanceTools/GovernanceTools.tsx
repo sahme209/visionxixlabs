@@ -37,14 +37,14 @@ function AuditPanel({ organizationId, canSeal }: { organizationId: string; canSe
   async function verify() {
     setBusy(true);
     const r = await call(`/api/audit/verify?organizationId=${encodeURIComponent(organizationId)}`);
-    setOut(r.ok ? (r.sealCount === 0 ? "No seals yet. Seal the log to start the chain." : r.intact ? `Intact: ${r.sealCount} seals verified. Latest ${String(r.latestSealHash).slice(0, 16)}…` : `Problem found: ${(r.verdicts as Json[]).filter((v) => v.status !== "intact").map((v) => `seal #${v.sequence} ${String(v.status).replace("_", " ")}`).join(", ")}`) : `Could not verify (${r.error}).`);
+    setOut(r.ok ? (r.sealCount === 0 ? "No seals yet. Seal the log to start the chain." : r.intact ? `Intact: ${r.sealCount} seals verified. Latest ${String(r.latestSealHash).slice(0, 16)}…` : `Problem found: ${(r.verdicts as Json[]).filter((v) => v.status !== "intact").map((v) => `seal #${v.sequence} ${String(v.status).replace("_", " ")}`).join(", ")}`) : "The audit seals couldn't be checked right now. Try again shortly.");
     setBusy(false);
   }
   async function seal() {
     setBusy(true);
     const r = await call("/api/audit/seal", { method: "POST", body: JSON.stringify({ organizationId }) });
     const s = r.sealed as Json | null;
-    setOut(r.ok ? (s ? `Sealed ${s.eventCount} events as seal #${s.sequence}. Keep this fingerprint somewhere outside V19: ${s.sealHash}` : "Nothing new to seal.") : `Could not seal (${r.error}).`);
+    setOut(r.ok ? (s ? `Sealed ${s.eventCount} events as seal #${s.sequence}. Keep this fingerprint somewhere outside V19: ${s.sealHash}` : "Nothing new to seal.") : "The audit log couldn't be sealed right now. Try again shortly.");
     setBusy(false);
   }
   async function checkAnchor(file: File | undefined) {
@@ -55,7 +55,7 @@ function AuditPanel({ organizationId, canSeal }: { organizationId: string; canSe
     try { anchor = JSON.parse(await file.text()); } catch { /* reported below */ }
     const r = anchor === null ? { ok: false, error: "not_json" } : await call("/api/audit/anchor", { method: "POST", body: JSON.stringify({ organizationId, anchor }) });
     const res = r.result as Json | undefined;
-    setOut(!r.ok ? `Could not check the anchor (${r.error}).` : ANCHOR_MESSAGES[String(res?.status)]?.(res!) ?? "Unexpected result.");
+    setOut(!r.ok ? "The anchor couldn't be checked right now. Try again shortly." : ANCHOR_MESSAGES[String(res?.status)]?.(res!) ?? "Unexpected result.");
     setBusy(false);
   }
   return (
@@ -82,7 +82,7 @@ const ANCHOR_MESSAGES: Record<string, (r: Json) => string> = {
   hash_mismatch: (r) => `Seal #${r.sequence} no longer matches this anchor. The chain was rewritten after the anchor was saved.`,
   seal_missing: (r) => `Seal #${r.sequence} is missing from the chain. The chain was rewritten or truncated after the anchor was saved.`,
   other_workspace: () => "This anchor belongs to a different workspace.",
-  invalid_anchor: (r) => (r.reason === "digest" ? "This anchor file was edited, so it cannot be trusted." : r.reason === "schema" ? "This is not an V19 audit anchor this version understands." : "This is not a valid V19 audit anchor."),
+  invalid_anchor: (r) => (r.reason === "digest" ? "This anchor file was edited, so it cannot be trusted." : r.reason === "schema" ? "This is not a V19 audit anchor this version understands." : "This is not a valid V19 audit anchor."),
 };
 
 function ReplayPanel({ organizationId }: { organizationId: string }) {

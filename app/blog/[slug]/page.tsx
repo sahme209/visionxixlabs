@@ -7,7 +7,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Navigation } from "@/components/Navigation";
 import { Footer } from "@/components/Footer";
-import { getPostBySlug, getAllPosts } from "@/lib/blog/posts";
+import { BLOG_ARCHIVE_NOTE, getPostBySlug, getAllPosts } from "@/lib/blog/posts";
 
 interface Params { params: Promise<{ slug: string }> }
 
@@ -67,6 +67,9 @@ export default async function BlogPostPage({ params }: Params) {
           </h1>
           <p className="text-lg text-zinc-400 leading-relaxed mb-8">
             {post.excerpt}
+          </p>
+          <p role="note" className="mb-8 rounded-lg border border-white/10 bg-white/[0.03] px-4 py-3 text-sm leading-6 text-zinc-300">
+            {BLOG_ARCHIVE_NOTE} <Link href="/changelog" className="underline underline-offset-4 hover:text-white">What&rsquo;s new</Link>
           </p>
           <div className="flex items-center gap-3 pb-8 border-b border-white/6">
             <div className="w-10 h-10 rounded-full bg-white/10 flex items-center justify-center text-sm font-bold">

@@ -244,13 +244,13 @@ export function DownloadContent({ cockpit = false }: { cockpit?: boolean }) {
         {!cockpit && <section aria-labelledby="installation-help" className="mx-auto max-w-[1280px] px-5 pb-12 sm:px-8 lg:px-10">
           <div className="rounded-xl border border-white/8 bg-white/1.5 p-5 sm:p-8">
             <h2 id="installation-help" className="text-2xl font-medium tracking-[-0.035em] text-white">Installation and help</h2>
-            <p className="mt-3 max-w-3xl text-sm leading-6 text-zinc-400">Downloading does not connect a provider or authorize actions. Supported capabilities and support options vary by installed version and current access. Review the installation guide, then follow the supported authorization and approval workflow for your workspace.</p>
+            <p className="mt-3 max-w-3xl text-sm leading-6 text-zinc-400">Installing V19 connects nothing and can’t run anything on its own. After you sign in, you connect the tools you choose, and changes follow your workspace’s approval rules.</p>
             <div className="mt-5 flex flex-col gap-3 text-sm sm:flex-row sm:flex-wrap sm:gap-x-6">
               <Link href="/docs/desktop-install" className="text-zinc-200 underline underline-offset-4 hover:text-white">Desktop installation guide</Link>
               <Link href="/docs/troubleshooting" className="text-zinc-200 underline underline-offset-4 hover:text-white">Troubleshooting</Link>
               <Link href="/docs/approval-workflow" className="text-zinc-200 underline underline-offset-4 hover:text-white">Approval workflow</Link>
             </div>
-            <p className="mt-5 text-sm leading-6 text-zinc-400">Need more help? <Link href="/account/help" className="text-zinc-200 underline underline-offset-4 hover:text-white">Account help (account required)</Link> provides an account-context support entry. You can also <Link href="/contact" className="text-zinc-200 underline underline-offset-4 hover:text-white">Contact us</Link> through the public contact page.</p>
+            <p className="mt-5 text-sm leading-6 text-zinc-400">Need more help? <Link href="/account/help" className="text-zinc-200 underline underline-offset-4 hover:text-white">Account help</Link> if you’re signed in, or <Link href="/contact" className="text-zinc-200 underline underline-offset-4 hover:text-white">contact us</Link>.</p>
             <p className="mt-3 text-xs leading-5 text-zinc-400"><Link href="/support" className="text-zinc-300 underline underline-offset-4 hover:text-white">Founding Supporters</Link> is a separate way to support V19’s development.</p>
           </div>
         </section>}

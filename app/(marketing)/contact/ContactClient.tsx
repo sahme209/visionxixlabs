@@ -259,7 +259,7 @@ export function ContactClient({ intent }: { intent?: ContactIntent }) {
                   {submitting ? "Sending…" : "Send →"}
                 </button>
                 <span className="text-[11px] font-mono uppercase tracking-widest text-zinc-400">
-                  sent through the contact endpoint
+                  We reply by email
                 </span>
               </div>
             </motion.form>

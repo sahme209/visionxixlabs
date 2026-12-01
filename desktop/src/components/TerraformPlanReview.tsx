@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } fr
 import { TerraformCustomerPlanProfile } from "./TerraformCustomerPlanProfile";
 import { desktopClient } from "../lib/desktopClient";
 import type { TerraformPlanMetadata,TerraformPlanProjection,TerraformPlanReadData,CustomerSavedPlanProjection } from "../../../lib/terraform/customerPlanDto";
+import { plainError } from "../lib/errorMessages";
 
 const unavailable = "Saved plan evidence is unavailable. Ask your workspace administrator to review artifact storage and the trusted plan producer.";
 const actionKinds = ["create", "update", "delete", "replace", "read", "no-op"] as const;
@@ -74,7 +75,7 @@ export function TerraformPlanReview({ requestId, requestVersion }: { requestId: 
     <p className="mt-2">Review only. Approval and current backend/target authority are unavailable. Terraform apply stays disabled.</p>
     <p className="mt-1">Local fixture evidence does not verify a customer cloud account. Customer CI evidence requires a reviewed protected producer and its own immutable profile.</p>
     <button type="button" className="btn-secondary mt-3 disabled:opacity-50" disabled={current.loading} onClick={() => void read()}>{current.loading ? "Reading evidence…" : "Read saved plan metadata"}</button>
-    {current.error && <p role="alert" className="mt-3 text-rose-300">{current.error}</p>}
+    {current.error && <p role="alert" className="mt-3 text-rose-300">{plainError(current.error)}</p>}
     {!current.loading && state.key === key && !current.error && current.plans.length === 0 && <p className="mt-3">No saved plan evidence loaded.</p>}
     <ul className="mt-3 space-y-2">{current.plans.map(plan => <li key={plan.id}><button type="button" className="btn-secondary disabled:opacity-50" disabled={current.loading} onClick={() => void read(plan)}>Inspect {plan.binaryDigest.slice(0, 12)}</button><span className="ml-2">Metadata only · expires {new Date(plan.expiresAt).toLocaleString()}</span></li>)}</ul>
     {current.truncated && <p className="mt-2">Showing the latest 20 artifact records. Earlier records are not covered by this list.</p>}

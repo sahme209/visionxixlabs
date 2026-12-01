@@ -17,7 +17,7 @@ it('presents product context and real destinations without mounting removed deco
  for(const [name,href] of [['Download V19','/download'],['Explore V19','/product'],['Explore the scripted tour','/demo']])expect(screen.getByRole('link',{name}).getAttribute('href')).toBe(href);
  expect(view.container.querySelector('canvas,video')).toBeNull();
  expect(screen.getByText(/sample data/)).toBeDefined();
- expect(screen.getByText(/Complete Governance enforcement and activation are not established/)).toBeDefined();
+ expect(screen.getByText(/What you can do depends on your installed version and your workspace permissions/)).toBeDefined();
  expect(screen.queryByRole('button')).toBeNull();
 });
 it('server renders complete readable sample content without an account or client effects',()=>{

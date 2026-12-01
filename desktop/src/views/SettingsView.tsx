@@ -1,5 +1,5 @@
 import { cockpitOrigin } from "../lib/cockpitOrigin";
-import { humanError } from "../lib/errorMessages";
+import { humanError, plainError } from "../lib/errorMessages";
 import { useDesktopUsage, type DesktopUsageRead } from "../lib/useDesktopUsage";
 import { DESKTOP_PRODUCT_NAME } from "../lib/desktopMetadata";
 import {GovernanceWorkspacePreview} from './GovernanceWorkspacePreview';
@@ -1328,7 +1328,7 @@ function EnvironmentsSection({ identity }: { identity: VerifiedDesktopIdentity }
   const load = useCallback(() => {
     void desktopClient.listEnvironments().then((result) => {
       if (result.ok) { setEnvironments(result.data.environments); setLoadError(null); }
-      else setLoadError(result.error);
+      else setLoadError(plainError(result.error));
     });
   }, []);
 
@@ -1342,7 +1342,7 @@ function EnvironmentsSection({ identity }: { identity: VerifiedDesktopIdentity }
       for (const env of STANDARD_ENVIRONMENTS) {
         if (existingSlugs.has(env.slug)) continue;
         const result = await desktopClient.createEnvironment(env);
-        if (!result.ok) { setCreateError(`${env.name}: ${result.error}`); return; }
+        if (!result.ok) { setCreateError(`${env.name}: ${plainError(result.error)}`); return; }
       }
       load();
     } finally {
@@ -1555,7 +1555,7 @@ export function EnvironmentChangeWindowEditor({ environment, onSaved, now = new 
       <label className="mt-2 block text-zinc-400">Weekly freezes (one per line: days start-end: reason, in that time zone)
         <textarea data-help-id="settings.workspace.change-window-weekly-freezes" value={form.recurringText ?? ""} onChange={(e) => update({ recurringText: e.target.value })} rows={2} placeholder="Fri 16:00-23:59: No Friday deploys" spellCheck={false} className="mt-1 w-full rounded-md border border-white/10 bg-black/30 px-2 py-1.5 font-mono text-[12px] text-zinc-200" />
       </label>
-      {!candidate.ok && <p className="mt-1 text-amber-300">{candidate.error}</p>}
+      {!candidate.ok && <p className="mt-1 text-amber-300">{plainError(candidate.error)}</p>}
       <div className="mt-2 flex items-center gap-3">
         <button data-help-id="settings.workspace.change-window-save" type="button" disabled={!candidate.ok || state.kind === "busy"} onClick={() => void save()} className="rounded-md border border-white/10 px-2.5 py-1 text-[11px] text-zinc-200 hover:bg-white/6 disabled:opacity-50">{state.kind === "busy" ? "Saving…" : "Save change window"}</button>
         <span aria-live="polite" className={state.kind === "error" ? "text-amber-300" : "text-zinc-400"}>{state.kind === "saved" ? "Saved." : state.kind === "error" ? state.message : ""}</span>
@@ -1645,7 +1645,7 @@ function NewEnvironmentForm({ onCreated }: { onCreated: () => void }) {
     setBusy(true); setError(null); setOk(false);
     try {
       const result = await desktopClient.createEnvironment({ slug, name, tier });
-      if (!result.ok) { setError(result.error); return; }
+      if (!result.ok) { setError(plainError(result.error)); return; }
       setOk(true);
       setSlug(""); setName("");
       onCreated();
@@ -1910,7 +1910,7 @@ function DeploymentTargetPanel({ environment, environments, identity }: { enviro
           setEcsService(result.data.target.ecsService);
         }
       } else {
-        setLoadError(result.error);
+        setLoadError(plainError(result.error));
       }
       if (executions.ok) {
         setExecution(executions.data.executions.find((item) => item.environmentId === environmentId) ?? null);
@@ -1960,7 +1960,7 @@ function DeploymentTargetPanel({ environment, environments, identity }: { enviro
     setSaving(true); setSaveError(null); setSaveOk(false);
     try {
       const result = await desktopClient.saveDeploymentTarget({ environmentId, roleArn, region, ecsCluster, ecsService });
-      if (!result.ok) { setSaveError(result.error); return; }
+      if (!result.ok) { setSaveError(plainError(result.error)); return; }
       // A readiness result is only valid for the deployment target that was checked.
       setReadiness(null);
       setSaveOk(true);
@@ -2210,7 +2210,7 @@ function DeploymentTargetPanel({ environment, environments, identity }: { enviro
         {readiness?.risk && <p aria-label="Deployment risk" className={`mt-2 text-[12px] ${readiness.risk.level === "critical" || readiness.risk.level === "high" ? "text-amber-200" : "text-zinc-400"}`}>Risk: <span className="font-medium capitalize">{readiness.risk.level}</span>{readiness.risk.reasons.length > 0 ? ` (${readiness.risk.reasons.join("; ")})` : ""}</p>}
         {readiness?.blockers && readiness.blockers.length > 0 && (
           <ul aria-label="What still blocks this deployment" className="mt-2 space-y-1 rounded-lg border border-amber-500/20 bg-amber-500/6 px-3 py-2 text-[12px] text-amber-200">
-            {readiness.blockers.map((b) => <li key={b.error}>{b.error === "deploy_approval_required" ? `Needs ${b.requiredApprovals ?? 1} approval${(b.requiredApprovals ?? 1) === 1 ? "" : "s"} from owners or admins other than you. Request approval below.` : b.error === "stability_reason_required" ? "Recent releases are failing more than usual; you'll be asked for a reason when you deploy." : b.message ?? humanError(b.error, b.error)}</li>)}
+            {readiness.blockers.map((b) => <li key={b.error}>{b.error === "deploy_approval_required" ? `Needs ${b.requiredApprovals ?? 1} approval${(b.requiredApprovals ?? 1) === 1 ? "" : "s"} from owners or admins other than you. Request approval below.` : b.error === "stability_reason_required" ? "Recent releases are failing more than usual; you'll be asked for a reason when you deploy." : b.message ?? humanError(b.error, "This deployment is blocked by a workspace rule.")}</li>)}
           </ul>
         )}
         {readiness && (
@@ -2296,7 +2296,7 @@ function IdentitySection() {
   const load = useCallback(() => {
     void desktopClient.listIdentityProviders().then((result) => {
       if (result.ok) { setProviders(result.data.providers); setLoadError(null); }
-      else setLoadError(result.error);
+      else setLoadError(plainError(result.error));
     });
   }, []);
 
@@ -2573,7 +2573,7 @@ function RevokeProviderButton({ id, onRevoked }: { id: string; onRevoked: () => 
     setBusy(true); setError(null);
     try {
       const result = await desktopClient.revokeIdentityProvider(id);
-      if (!result.ok) { setError(result.error); return; }
+      if (!result.ok) { setError(plainError(result.error)); return; }
       onRevoked();
     } finally {
       setBusy(false);
@@ -2611,7 +2611,7 @@ function NewIdentityProviderForm({ onCreated }: { onCreated: () => void }) {
         roleMapping: [{ claimKey, claimValue, role }],
         requireMfaClaim,
       });
-      if (!result.ok) { setError(result.error); return; }
+      if (!result.ok) { setError(plainError(result.error)); return; }
       setOk(true);
       setIssuer(""); setMetadataDocument(""); setDomains(""); setClaimValue("");
       onCreated();
@@ -2683,7 +2683,7 @@ function ScimPreviewPanel() {
         return;
       }
       const result = await desktopClient.previewScimLifecycle({ employees, currentGrants });
-      if (!result.ok) { setError(result.error); return; }
+      if (!result.ok) { setError(plainError(result.error)); return; }
       setPlan(result.data);
     } finally {
       setBusy(false);
@@ -2710,7 +2710,7 @@ function ScimPreviewPanel() {
               <ul className="space-y-1">
                 {plan.actions.map((a, i) => (
                   <li key={i} className="text-[12px] text-zinc-300">
-                    <span className="text-zinc-500">{a.kind}</span> — {a.userId}{a.role ? ` (${a.role})` : ""}: <span className="text-zinc-500">{a.reason}</span>
+                    <span className="text-zinc-500">{({ grant_role: "Grant role", revoke_role: "Remove role", swap_role: "Change role", deactivate_user: "Deactivate" } as Record<string, string>)[a.kind] ?? a.kind.replaceAll("_", " ")}</span> — {a.userId}{a.role ? ` (${a.role})` : ""}: <span className="text-zinc-500">{a.reason}</span>
                   </li>
                 ))}
               </ul>
@@ -2744,7 +2744,7 @@ function RepositoriesPanel() {
   const load = useCallback(() => {
     void desktopClient.listRepositories().then((result) => {
       if (result.ok) { setRepositories(result.data.repositories); setLoadError(null); }
-      else setLoadError(result.error);
+      else setLoadError(plainError(result.error));
     });
   }, []);
 
@@ -2754,7 +2754,7 @@ function RepositoriesPanel() {
     setBusy(true); setError(null);
     try {
       const result = await desktopClient.registerRepository({ provider, remoteOwner, remoteName });
-      if (!result.ok) { setError(result.error); return; }
+      if (!result.ok) { setError(plainError(result.error)); return; }
       setRemoteOwner(""); setRemoteName("");
       load();
     } finally {

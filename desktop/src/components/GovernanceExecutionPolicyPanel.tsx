@@ -4,6 +4,7 @@ import {GovernanceExecutionPolicyProposal} from './GovernanceExecutionPolicyProp
 import {useEffect,useRef,useState,useSyncExternalStore} from 'react';
 import {desktopClient} from '../lib/desktopClient';
 import {executionPolicyId,type ExecutionPolicyRevision,type ExecutionPolicyMutation,type ExecutionPolicyPointer,type ExecutionPolicyDirectory,type ExecutionPolicyRequests} from '../lib/governanceExecutionPolicy';
+import { plainError } from "../lib/errorMessages";
 interface Props {organizationId:string;currentUserId:string;canManage:boolean;canApprove:boolean;scopes:Array<{repositoryId:string;resourceId:string;environment:'production'|'staging'|'development'|'qa'}>}
 /** Local prototype. Capabilities affect presentation only; paired server services
  * independently enforce current authority, exact scope and human independence. */
@@ -23,21 +24,21 @@ function PolicySession({organizationId,currentUserId,canManage,canApprove,scopes
   if(running.current||!owns()||kind==='policy'&&!executionPolicyId.safeParse(id).success||kind==='pointer'&&!policy||kind==='outcome'&&!pending)return;
   running.current=true;setBusy(true);setMessage('');const c=new AbortController();active.current=c;
   try{
-   if(kind==='saved'){const result=await client().list(c.signal);if(!owns())return;if(!result.ok)setMessage(result.error);else setDirectory(result.data);
-   }else if(kind==='requests'){const result=await client().requests(c.signal);if(!owns())return;if(!result.ok)setMessage(result.error);else setRequests(result.data);
+   if(kind==='saved'){const result=await client().list(c.signal);if(!owns())return;if(!result.ok)setMessage(plainError(result.error));else setDirectory(result.data);
+   }else if(kind==='requests'){const result=await client().requests(c.signal);if(!owns())return;if(!result.ok)setMessage(plainError(result.error));else setRequests(result.data);
    }else if(kind==='policy'){
     const result=await client().read(id,c.signal);if(!owns())return;
     setChecked(false);setPointer(undefined);setPolicy(undefined);
-    if(!result.ok){setMessage(result.error);return}
+    if(!result.ok){setMessage(plainError(result.error));return}
     if(result.data.policy.organizationId!==organizationId){setMessage('This policy does not belong to this workspace.');return}
     if(scopes.length&&!scopes.some(scope=>scope.repositoryId===result.data.policy.scope.repositoryId&&scope.resourceId===result.data.policy.scope.resourceId&&scope.environment===result.data.policy.scope.environment)){setMessage('This policy is outside the loaded baseline scopes.');return}
     setPolicy(result.data);setClock(Date.now());if(!pending)setHeld(false);
    }else if(kind==='pointer'){
     setPointer(undefined);setChecked(false);const result=await client().active(policy!.policy.scope,c.signal);if(!owns())return;
-    if(!result.ok)setMessage(result.error);else setPointer(result.data);
+    if(!result.ok)setMessage(plainError(result.error));else setPointer(result.data);
    }else{
     const result=await client().lookup(pending!,c.signal);if(!owns())return;
-    if(!result.ok)setMessage(result.error);
+    if(!result.ok)setMessage(plainError(result.error));
     else if(!result.data.found)setMessage('No confirmed original result is visible. Keep this request; it will not be sent again.');
     else{recovery.acknowledgeRequest(pending!);setPending(undefined);setPolicy(undefined);setPointer(undefined);setChecked(false);setMessage('Original result found as historical evidence. Load the exact policy and current pointer again; this receipt grants no current authority.');}
    }

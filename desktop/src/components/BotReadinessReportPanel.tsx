@@ -4,6 +4,7 @@ import {isReadinessReportResponse} from '../../../lib/axiom/bot/readinessRunDto'
 import {desktopClient} from '../lib/desktopClient';
 import type {SavedBotTaskDto} from '../../../lib/axiom/bot/savedTaskContract';
 import type {ReadinessCapabilitiesDto,ReadinessRunDto,ReadinessRunResponseDto,ReadinessReportResponseDto} from '../../../lib/axiom/bot/readinessRunDto';
+import { plainError } from "../lib/errorMessages";
 interface Props {task:SavedBotTaskDto|null;dirty:boolean;active:boolean}
 const terminal=(run:ReadinessRunDto)=>!['queued','running','cancel_requested'].includes(run.status);
 const labels:Record<ReadinessRunDto['status'],string>={queued:'Queued',running:'Reading recorded metadata',completed:'Report saved',failed:'Report could not finish',canceled:'Canceled',cancel_requested:'Stop requested',needs_attention:'Start deadline expired',outcome_unknown:'Interrupted — outcome unconfirmed'};
@@ -55,7 +56,7 @@ export function BotReadinessReportPanel({task,dirty,active}:Props){
    recoverReference();if(!requestId.current){const id=crypto.randomUUID();if(!recoveryKey)throw new Error('recovery unavailable');localStorage.setItem(recoveryKey,JSON.stringify({clientRequestId:id}));requestId.current=id}
    setUnconfirmed(true);
    const result=await desktopClient.createReadinessReport({taskId:task.id,expectedVersion:task.version,adapter:'workspace_readiness_v1',clientRequestId:requestId.current,confirmRecordedMetadata:true},controller.signal);if(!owns(controller))return;
-   if(result.ok){await apply(result.data,controller,true);setConfirmed(false)}else{setError(result.error);/* Keep the original identity until its stored outcome is confirmed. */}
+   if(result.ok){await apply(result.data,controller,true);setConfirmed(false)}else{setError(plainError(result.error));/* Keep the original identity until its stored outcome is confirmed. */}
   }catch{if(owns(controller))setError('The report outcome is unconfirmed. Check the same report before another attempt.')}
   finally{finish(controller)}
  }
@@ -63,11 +64,11 @@ export function BotReadinessReportPanel({task,dirty,active}:Props){
   const controller=begin(cancel?'cancel':'check');if(!controller)return;
   try{
    let current=run;
-   if(id){if(report?.id!=='botartifact_'+id.slice(7))setReport(null);const result=await desktopClient.getReadinessReport(id,controller.signal);if(!owns(controller))return;if(!result.ok){setError(result.error);return}await apply(result.data,controller);return}
+   if(id){if(report?.id!=='botartifact_'+id.slice(7))setReport(null);const result=await desktopClient.getReadinessReport(id,controller.signal);if(!owns(controller))return;if(!result.ok){setError(plainError(result.error));return}await apply(result.data,controller);return}
    if(requestId.current){const found=await desktopClient.findReadinessReport(requestId.current,controller.signal);if(!owns(controller))return;if(!found.ok){setError(found.error);return}current=found.data.run}
    if(!current){setError('No confirmed report was found. Retry the same report request.');return}
-   if(cancel&&!terminal(current)){const result=await desktopClient.cancelReadinessReport(current.id,current.revision,controller.signal);if(!owns(controller))return;if(!result.ok){setError(result.error);return}await apply(result.data,controller,true)}
-   else{const result=await desktopClient.getReadinessReport(current.id,controller.signal);if(!owns(controller))return;if(result.ok)await apply(result.data,controller,true);else setError(result.error)}
+   if(cancel&&!terminal(current)){const result=await desktopClient.cancelReadinessReport(current.id,current.revision,controller.signal);if(!owns(controller))return;if(!result.ok){setError(plainError(result.error));return}await apply(result.data,controller,true)}
+   else{const result=await desktopClient.getReadinessReport(current.id,controller.signal);if(!owns(controller))return;if(result.ok)await apply(result.data,controller,true);else setError(plainError(result.error))}
   }catch{if(owns(controller))setError('The current report could not be checked. Your saved task is retained.')}
   finally{finish(controller)}
  }

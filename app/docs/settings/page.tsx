@@ -23,7 +23,7 @@ export default function SettingsGuide() {
   </DocSection>
   <DocSection id="desktop-workspace-access" kicker="05" title="Find the workspace owner and members in desktop Settings">
    <p>In paired versions that show the owner, open <strong>Settings → General</strong> and look below the workspace ID and device time zone. The <em>Owner</em> row uses accepted owner records from that workspace. <em>Access &amp; roles</em> previews up to three accepted members. Choose <em>View permissions</em> to open the member and role view.</p>
-   <p>If workspace members are unavailable, use <em>Refresh members</em>. An unavailable read does not establish that the workspace has no owner or members. Check that the app is paired to the intended workspace before relying on the result.</p>
+   <p>If workspace members are unavailable, use <em>Refresh members</em>. If the list can&apos;t load, that doesn&apos;t mean the workspace has no owner or members. Check that the app is paired to the intended workspace before relying on the result.</p>
    <p><em>Invite member</em>, when available, opens <a href="/docs/members#invite">Control → Members</a> in the browser. The desktop rechecks your permission and the browser requires the same account and workspace with a current membership. If the browser asks you to return to desktop Permissions, verify the browser account and workspace, then re-open the shortcut from desktop.</p>
   </DocSection>
   <DocFooterNav prev={{href:"/docs/usage-billing",label:"Usage and billing"}} next={{href:"/docs/troubleshooting",label:"Troubleshooting"}} />
