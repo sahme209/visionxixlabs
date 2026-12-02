@@ -371,3 +371,11 @@ Parity: O-275 (webhook runbook triggers) moves to HAS. Octopus now counts 112 HA
 Octopus ships CLI commands for runbooks. V19's `vxl` CLI now has `vxl runbook run --key <runbook> --env <environment> --reason "..." [--change-ticket <key>] [--source pagerduty:INC-42]` and `vxl runbook list`, over the round 39 API with a `runbook:request` key. The request is the same governed request: it exits 0 once recorded and waiting for a person other than the key's owner to approve, and exits 3 with the gate's code when a freeze, change window, change ticket or the runbook's allowed environments refuse it. `vxl runbook list` shows each run's status and approvals. Promotion from the command line already existed as `vxl deploy --promoted-from`.
 
 Parity: O-449 (CLI runbook commands) moves to HAS. Octopus now counts 113 HAS and 56 MISSING.
+
+## Round 41: a governed Kubernetes delete (2 December 2026)
+
+Harness has a Kubernetes Delete step. In V19, deleting a resource is now a runbook: on Services, **Kubernetes delete runbook** generates a GitHub Actions workflow that deletes one named resource (a Deployment, StatefulSet, DaemonSet, Service, Ingress, ConfigMap, Job, CronJob, autoscaler or disruption budget) in one namespace. Commit it and make it a runbook's execution workflow. It runs only as an approved runbook run, so the run's approvals and the freeze, change window and change ticket checks all apply before anything is removed, including when an alert asked for it (round 39).
+
+The workflow refuses to start without a V19 runbook run id, checks that the resource exists, does a server-side dry run, writes the run id, the resource and the approved reason to the job summary, deletes with foreground cascade and confirms the resource is gone. Cluster access stays in the customer's CI (a KUBE_CONFIG secret). By design it can't delete namespaces, Secrets, volume claims, system namespaces or anything chosen by label, so an approval can't remove data or a whole namespace by mistake.
+
+Parity: H-011 (Kubernetes Delete step) moves to PARTIAL: V19 deletes by name, not by manifest path or release. Harness now counts 77 PARTIAL and 36 MISSING.

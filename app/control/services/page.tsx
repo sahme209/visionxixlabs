@@ -8,6 +8,7 @@ import { StatusDot } from "@/components/cockpit/StatusDot";
 import { openIncidentsByRepository, rankScorecards, scoreService, type ScoreGrade, type ScoreState } from "@/lib/releaseops/serviceScorecard";
 import { TONE_DOT, toneFor } from "@/lib/cockpit/statusTone";
 import { ROLLOUT_STRATEGIES } from "@/lib/releaseops/kubernetesRolloutTemplates";
+import { DELETABLE_KINDS } from "@/lib/releaseops/kubernetesDeleteRunbookTemplate";
 import { SERVERLESS_PLATFORMS } from "@/lib/releaseops/serverlessDeployTemplates";
 import { PLATFORM_TARGETS } from "@/lib/releaseops/platformDeployTemplates";
 
@@ -151,6 +152,25 @@ export default async function ServicesPage({ searchParams }: { searchParams?: Pr
           </label>
           <label className="text-xs text-zinc-400">Watch minutes
             <input name="observeMinutes" type="number" min={1} max={60} defaultValue={5} className="mt-1 block w-24 rounded-lg border border-white/10 bg-black/30 px-3 py-2 text-sm text-zinc-200" />
+          </label>
+          <button type="submit" className="inline-flex min-h-9 items-center rounded-full bg-[#f3f3f3] px-4 text-sm text-black hover:bg-white">Download workflow</button>
+        </form>
+      </section>
+      </details>
+
+      <details className="group mt-3 rounded-xl border border-white/[0.07] px-4 py-3 open:pb-5">
+        <summary className="flex cursor-pointer list-none items-center justify-between gap-3 [&::-webkit-details-marker]:hidden"><h3 id="k8s-delete-heading" className="text-sm font-medium">Kubernetes delete runbook</h3><span aria-hidden className="text-xs text-zinc-500 group-open:rotate-90">›</span></summary>
+      <section aria-labelledby="k8s-delete-heading">
+        <p className="mt-2 max-w-2xl text-sm text-zinc-400">Generate a workflow that deletes one named resource, then make it a runbook&apos;s execution workflow under <a href="/control/runbooks" className="underline">Runbooks</a>. It runs only as an approved runbook run, after the freeze, change window and change ticket checks pass again. It dry-runs first and records what it removed. Namespaces, Secrets and volume claims can&apos;t be deleted this way.</p>
+        <form method="get" action="/api/control/templates/kubernetes-delete" className="mt-4 flex max-w-3xl flex-wrap items-end gap-3">
+          <label className="text-xs text-zinc-400">Kind
+            <select name="kind" defaultValue="deployment" className="mt-1 block rounded-lg border border-white/10 bg-black/30 px-3 py-2 text-sm text-zinc-200">{DELETABLE_KINDS.map((k) => <option key={k} value={k}>{k}</option>)}</select>
+          </label>
+          <label className="text-xs text-zinc-400">Namespace
+            <input name="namespace" required pattern="[a-z0-9]([\-a-z0-9]*[a-z0-9])?" maxLength={63} placeholder="shop" spellCheck={false} className="mt-1 block w-36 rounded-lg border border-white/10 bg-black/30 px-3 py-2 font-mono text-sm text-zinc-200" />
+          </label>
+          <label className="text-xs text-zinc-400">Name
+            <input name="name" required pattern="[a-z0-9]([\-a-z0-9.]*[a-z0-9])?" maxLength={200} placeholder="old-checkout" spellCheck={false} className="mt-1 block w-44 rounded-lg border border-white/10 bg-black/30 px-3 py-2 font-mono text-sm text-zinc-200" />
           </label>
           <button type="submit" className="inline-flex min-h-9 items-center rounded-full bg-[#f3f3f3] px-4 text-sm text-black hover:bg-white">Download workflow</button>
         </form>
