@@ -17,13 +17,13 @@ it("filters existing guide titles with trimmed case-insensitive text and retains
   expect(screen.getByText(/Filters guide titles, section names, summaries and headings/)).toBeDefined();
   fireEvent.change(field, { target: { value: "  pErMiSsIoNs  " } });
   const nav = screen.getByRole("navigation", { name: "Documentation navigation" });
-  expect(within(nav).getAllByRole("link").map(link=>link.getAttribute("href"))).toEqual(["/docs/quickstart-checklist", "/docs/security-model", "/docs/permissions-model", "/docs/workspaces"]);
+  expect(within(nav).getAllByRole("link").map(link=>link.getAttribute("href"))).toEqual(["/docs/quickstart-checklist", "/docs/security-model", "/docs/permissions-model", "/docs/api-keys", "/docs/workspaces"]);
   const link = within(nav).getByRole("link", { name: "Permissions model", current: "page" });
   expect(link.getAttribute("href")).toBe("/docs/permissions-model");
   expect(link.className).toContain("bg-orange-500/10");
   expect(screen.getByText("Trust & security")).toBeDefined();
   expect(screen.queryByText("Configure delivery")).toBeNull();
-  expect(screen.getByRole("status").textContent).toBe("4 guides shown");
+  expect(screen.getByRole("status").textContent).toBe("5 guides shown");
 });
 it("matches existing section names while keeping their guide groups", () => {
   render(createElement(DocsSidebar));
