@@ -134,6 +134,7 @@ export const ADD_ON_CATALOG: ReadonlyArray<AddOnPackageDef> = [
   AI_CREDITS_BONUS,
   { ...AI_CREDITS_BONUS, sku: "switch_credit", displayName: "AI credits · switch credit", tagline: "Granted automatically for running 5 or more production services in a month. Expires after 12 months." },
   { ...AI_CREDITS_BONUS, sku: "referral_credit", displayName: "AI credits · referral", tagline: "Granted for inviting another workspace, or for joining through an invite. Expires after 12 months." },
+  { ...AI_CREDITS_BONUS, sku: "evaluation_credit", displayName: "AI credits · company evaluation", tagline: "Free AI credit for a company evaluation, started by an owner or admin. Expires after 60 days." },
   { ...AI_CREDITS_BONUS, sku: "invoice_credit", displayName: "AI credits · invoice", tagline: "AI credit billed on a net-30 invoice. Never expires; removed if the invoice is voided." },
   SEAT_ADDON,
   CONNECTOR_ADDON,
@@ -149,8 +150,11 @@ export function findAddOn(sku: string): AddOnPackageDef | null {
  * readable (findAddOn, applyAddOnsToEntitlements); they are never offered or
  * sold again.
  */
+/** Ledger rows granted by V19 or billed by invoice: readable, never sold. */
+const GRANT_ONLY_SKUS: ReadonlySet<string> = new Set([BONUS_CREDIT_SKU, "switch_credit", "referral_credit", "evaluation_credit", "invoice_credit"]);
+
 export function isOfferedAddOn(addOn: AddOnPackageDef): boolean {
-  return addOn.category === "ai_credits" && addOn.sku !== BONUS_CREDIT_SKU && addOn.sku !== "switch_credit" && addOn.sku !== "referral_credit" && addOn.sku !== "invoice_credit";
+  return addOn.category === "ai_credits" && !GRANT_ONLY_SKUS.has(addOn.sku);
 }
 
 /** Add-ons the given plan can purchase today: AI credit packs only. */
