@@ -39,8 +39,12 @@ export interface RunView { id: string; runbookKey: string; runbookTitle: string;
 const audit = (organizationId: string, kind: string, subjectId: string, summary: string, actorUserId: string | null, detailJson: Record<string, unknown>) =>
   appendAuditEvent(prisma as unknown as AuditEventRepo, { organizationId, kind, subjectKind: "runbook_run", subjectId, summary, actorUserId, detailJson }).catch(() => undefined);
 
-/** Ask to run a runbook in one environment. Dispatches at once when no step needs approval. */
-export async function startRunbookRun(input: { organizationId: string; userId: string; roles: string[]; key: string; environment: string; reason: string; changeTicket?: string | null }): Promise<Outcome<{ id: string; status: string }>> {
+/**
+ * Ask to run a runbook in one environment. Dispatches at once when no step needs approval, except a
+ * request made with an API key (`via`, for example from a monitoring alert): that always waits for at
+ * least one person other than the key's owner to approve, so an alert can never run a runbook alone.
+ */
+export async function startRunbookRun(input: { organizationId: string; userId: string; roles: string[]; key: string; environment: string; reason: string; changeTicket?: string | null; via?: { apiKeyId: string; source: string | null } }): Promise<Outcome<{ id: string; status: string; requiredApprovals: number }>> {
   if (!input.roles.some((r) => RUNNER_ROLES.includes(r))) return no("runbook_runner_role_required", 403);
   const reason = input.reason.trim();
   if (reason.length < 10 || reason.length > 500) return no("reason_required", 400);
@@ -60,7 +64,7 @@ export async function startRunbookRun(input: { organizationId: string; userId: s
   const ticket = await changeTicketGate({ organizationId: input.organizationId, changeTicketRule: environment.changeTicketRule, environmentSlug: environment.slug, ticketKey: input.changeTicket ?? null, commitSha: null, now: new Date(), actorUserId: input.userId });
   if (!ticket.ok) return no(ticket.error, ticket.error === "change_tickets_unavailable" ? 503 : 409);
   const environmentApprovals = await requiredApprovalsFor(input.organizationId, environment.id);
-  const required = Math.max(runApprovalsRequired(valid.runbook), environmentApprovals);
+  const required = Math.max(runApprovalsRequired(valid.runbook), environmentApprovals, input.via ? 1 : 0);
   const run = await prisma.runbookRun.create({
     data: {
       organizationId: input.organizationId, runbookId: row.id, runbookVersion: row.version, environmentId: environment.id,
@@ -68,9 +72,12 @@ export async function startRunbookRun(input: { organizationId: string; userId: s
       requiredApprovals: required, approverGroupId: environment.approverGroupId ?? null, changeTicket: ticket.ticketKey, status: "awaiting_approval", expiresAt: new Date(Date.now() + RUN_VALID_HOURS * 3_600_000),
     },
   });
-  await audit(input.organizationId, "runbook.run_requested", run.id, `Asked to run ${valid.runbook.title} in ${environment.slug}: ${reason.slice(0, 200)}`, input.userId, { runbook: row.key, version: row.version, environment: environment.slug, requiredApprovals: required });
-  if (required === 0) return dispatchRunbookRun(input.organizationId, run.id, input.userId);
-  return { ok: true, data: { id: run.id, status: "awaiting_approval" } };
+  await audit(input.organizationId, "runbook.run_requested", run.id, `Asked to run ${valid.runbook.title} in ${environment.slug}${input.via ? ` with an API key${input.via.source ? ` (${input.via.source})` : ""}` : ""}: ${reason.slice(0, 200)}`, input.userId, { runbook: row.key, version: row.version, environment: environment.slug, requiredApprovals: required, ...(input.via ? { viaApiKey: input.via.apiKeyId, source: input.via.source } : {}) });
+  if (required === 0) {
+    const dispatched = await dispatchRunbookRun(input.organizationId, run.id, input.userId);
+    return dispatched.ok ? { ok: true, data: { ...dispatched.data, requiredApprovals: 0 } } : dispatched;
+  }
+  return { ok: true, data: { id: run.id, status: "awaiting_approval", requiredApprovals: required } };
 }
 
 /** One of the environment's approvers, other than the requester, approves or rejects. The last approval dispatches. */

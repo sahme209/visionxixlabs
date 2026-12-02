@@ -344,6 +344,22 @@ class VisionXIXLabs:
         """DELETE /api/v1/certificates?name= — archive a certificate. Scope: cert:manage. Audited."""
         return self._execute("DELETE", f"/api/v1/certificates?name={quote(name, safe='')}", None)
 
+    def request_runbook_run(self, key: str, environment: str, reason: str, change_ticket: Optional[str] = None, source: Optional[str] = None) -> Dict[str, Any]:
+        """POST /api/v1/runbooks/runs — ask to run an executable runbook from an alert, ITSM or a script, as
+        the key's owner. Every runbook gate applies and the run always waits for at least one approval from
+        someone other than the key's owner. ``source`` (for example "pagerduty:INC-42") is audited.
+        Scope: runbook:request."""
+        body: Dict[str, Any] = {"key": key, "environment": environment, "reason": reason}
+        if change_ticket is not None:
+            body["changeTicket"] = change_ticket
+        if source is not None:
+            body["source"] = source
+        return self._execute("POST", "/api/v1/runbooks/runs", body)
+
+    def list_runbook_runs(self) -> Dict[str, Any]:
+        """GET /api/v1/runbooks/runs — the latest 50 runbook runs and their state. Scope: runbook:request."""
+        return self._get("/api/v1/runbooks/runs")
+
     def list_badges(self) -> Dict[str, Any]:
         """GET /api/v1/badges — active deployment status badges with their URLs. Scope: badge:manage."""
         return self._get("/api/v1/badges")

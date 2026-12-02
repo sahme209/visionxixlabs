@@ -320,6 +320,19 @@ public struct VisionXIXLabs {
         return try await execute(req)
     }
 
+    /// POST /api/v1/runbooks/runs — ask to run an executable runbook from an alert, ITSM or a script, as the key's owner. Every runbook gate applies and the run always waits for at least one approval from someone other than the key's owner. `source` (for example "pagerduty:INC-42") is audited. Scope: `runbook:request`.
+    public func requestRunbookRun(key: String, environment: String, reason: String, changeTicket: String? = nil, source: String? = nil) async throws -> RunbookRunStartedResponse {
+        var body: [String: Any] = ["key": key, "environment": environment, "reason": reason]
+        if let changeTicket { body["changeTicket"] = changeTicket }
+        if let source { body["source"] = source }
+        return try await post("/api/v1/runbooks/runs", body: body)
+    }
+
+    /// GET /api/v1/runbooks/runs — the latest 50 runbook runs and their state. Scope: `runbook:request`.
+    public func listRunbookRuns() async throws -> RunbookRunsResponse {
+        return try await get("/api/v1/runbooks/runs")
+    }
+
     /// GET /api/v1/badges — active deployment status badges with their URLs. Scope: `badge:manage`.
     public func listBadges() async throws -> BadgesResponse {
         return try await get("/api/v1/badges")
@@ -752,6 +765,18 @@ public struct CertificateResponse: Decodable {
     public struct Data: Decodable { public let name: String; public let source: String; public let notAfter: String; public let level: String; public let daysLeft: Int }
     public let ok: Bool
     public let data: Data
+}
+
+public struct RunbookRunStartedResponse: Decodable {
+    public struct Data: Decodable { public let id: String; public let status: String; public let requiredApprovals: Int }
+    public let ok: Bool
+    public let data: Data
+}
+
+public struct RunbookRunsResponse: Decodable {
+    public struct Run: Decodable { public let id: String; public let runbookKey: String; public let runbookTitle: String; public let environment: String; public let reason: String; public let requestedBy: String; public let requiredApprovals: Int; public let approvals: Int; public let status: String; public let conclusion: String?; public let workflowUrl: String?; public let createdAt: String; public let expiresAt: String }
+    public let ok: Bool
+    public let data: [Run]
 }
 
 public struct DeploymentBadgeInfo: Decodable { public let repository: String; public let environment: String; public let label: String; public let url: String; public let markdown: String; public let createdAt: String }

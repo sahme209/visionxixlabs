@@ -89,6 +89,9 @@ export type ApiKeyScope =
   | "cert:*"
   // Deployment status badges: create, rotate or revoke public README badges (owners and admins only)
   | "badge:manage"
+  // Runbook run requests from monitoring or ITSM: always wait for a person's approval
+  | "runbook:request"
+  | "runbook:*"
   // Catch-all (Enterprise only — admin route must verify before granting)
   | "*";
 
@@ -111,6 +114,7 @@ const VALID_SCOPES: ReadonlySet<string> = new Set<ApiKeyScope>([
   "slo:report", "slo:manage", "slo:*",
   "cert:read", "cert:manage", "cert:*",
   "badge:manage",
+  "runbook:request", "runbook:*",
   "*",
 ]);
 

@@ -35,7 +35,7 @@ export interface RivalComparison {
 const COMMON_ROWS: readonly ComparisonRow[] = [
   {
     topic: "Who can start a production deploy",
-    v19: "Only a signed-in person in the V19 desktop app. API keys and CI can ask the release gate, but cannot start a governed deploy or rollback.",
+    v19: "A signed-in person in the V19 desktop app, or CI with a deploy:request key acting as that key's owner. Every gate applies either way, a key has no emergency bypass, and nobody approves their own deploy.",
     rival: "",
   },
   {
@@ -118,7 +118,7 @@ export const RIVAL_COMPARISONS: readonly RivalComparison[] = [
         { topic: "Moving over", v19: "Paste an Octopus deployment process (Config-as-Code OCL or API JSON); V19 creates the environments. Production services are free for 6 months after your first import.", rival: "" },
       ],
     ),
-    audit: { path: "docs/product/parity/octopus-verified.md", summary: "We checked 454 Octopus features against V19's code on 1 December 2026: 156 fully covered, 108 partly, 58 missing and 132 outside V19's agentless design." },
+    audit: { path: "docs/product/parity/octopus-verified.md", summary: "We checked 454 Octopus features against V19's code on 2 December 2026: 157 fully covered, 108 partly, 57 missing and 132 outside V19's agentless design." },
     next: { label: "Import an Octopus process", href: "/switch" },
   },
   {
