@@ -9,5 +9,5 @@ export default async function FounderSupportConversationPage({ params }: { param
   const { id } = await params;
   const r = await readSupportConversation(id);
   if (r.kind === "not_found") notFound();
-  return <SupportTranscript conversation={r.kind === "found" ? r.conversation : null} />;
+  return <SupportTranscript conversation={r.kind === "found" ? r.conversation : null} workspaces={r.kind === "found" ? r.workspaces : []} />;
 }

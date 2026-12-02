@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { workspaceLabel } from "@/lib/founder/business";
 import { STATUS_TEXT, type Conversation, type ConversationStatus, type CountRow, type SupportOverview } from "@/lib/founder/supportOverview";
 
 const STATUS_TONE: Record<ConversationStatus, string> = {
@@ -89,7 +90,7 @@ export function SupportOverviewView({ overview: o }: { overview: SupportOverview
 }
 
 /** One conversation, word for word, with what V19 Support did last. */
-export function SupportTranscript({ conversation: c }: { conversation: Conversation | null }) {
+export function SupportTranscript({ conversation: c, workspaces = [] }: { conversation: Conversation | null; workspaces?: string[] }) {
   return (
     <div className="max-w-3xl space-y-5 pb-10">
       <Link href="/founder/support" className="text-xs text-zinc-400 hover:text-white">← V19 Support</Link>
@@ -100,6 +101,7 @@ export function SupportTranscript({ conversation: c }: { conversation: Conversat
           <div>
             <h1 className="text-2xl font-semibold tracking-tight">{c.name ?? c.email}</h1>
             <p className="mt-1 text-sm text-zinc-400">{c.email} · {c.topic ?? "Not classified"} · started {when(c.createdAt)}</p>
+            <p className="mt-1 text-sm text-zinc-400">{workspaces.length ? <>Workspace{workspaces.length > 1 ? "s" : ""}: {workspaces.map((w, i) => <span key={w}>{i ? ", " : ""}<Link href={`/founder/workspaces/${w}`} className={link}>{workspaceLabel(w)}</Link></span>)}</> : "No V19 account with this email."}</p>
             <p className="mt-2 flex flex-wrap items-center gap-2 text-sm">
               <span className={`rounded px-2 py-0.5 text-xs ${STATUS_TONE[c.status]}`}>{STATUS_TEXT[c.status]}</span>
               {c.escalation && <span className="text-amber-100">{c.escalation}</span>}

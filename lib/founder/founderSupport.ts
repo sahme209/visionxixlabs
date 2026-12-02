@@ -32,14 +32,17 @@ export async function readSupportOverview(now = new Date()): Promise<SupportOver
   }
 }
 
-export type ConversationResult = { kind: "found"; conversation: Conversation } | { kind: "not_found" } | { kind: "unavailable" };
+export type ConversationResult = { kind: "found"; conversation: Conversation; workspaces: string[] } | { kind: "not_found" } | { kind: "unavailable" };
 
 export async function readSupportConversation(id: string): Promise<ConversationResult> {
   if (!isLeadId(id)) return { kind: "not_found" };
   try {
     const [row, answered] = await Promise.all([prisma.lead.findUnique({ where: { id }, select: SELECT }), answeredMarks()]);
     const conversation = row ? readConversation({ ...row, ...iso(row) }, answered) : null;
-    return conversation ? { kind: "found", conversation } : { kind: "not_found" };
+    if (!conversation) return { kind: "not_found" };
+    const user = await prisma.user.findFirst({ where: { email: { equals: conversation.email, mode: "insensitive" } }, select: { id: true } });
+    const ms = user ? await prisma.orgMembership.findMany({ where: { userId: user.id }, select: { organizationId: true }, take: 10 }) : [];
+    return { kind: "found", conversation, workspaces: [...new Set(ms.map((m) => m.organizationId))] };
   } catch {
     return { kind: "unavailable" };
   }

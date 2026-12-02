@@ -5,6 +5,8 @@
 import "server-only";
 import { prisma } from "@/lib/db";
 import { isWorkspaceId, workspaceProfile, type LookupQuery, type WorkspaceProfile } from "./workspaceLookup";
+import { readFollowUpState } from "./leadFollowUps";
+import { readConversation, SUPPORT_SOURCES } from "./supportOverview";
 
 const DAY = 86_400_000;
 
@@ -30,6 +32,14 @@ export async function readWorkspaceProfile(organizationId: string, now = new Dat
     ]);
     if (!plan && memberships.length === 0) return { kind: "not_found" };
     const users = await prisma.user.findMany({ where: { id: { in: memberships.map((m) => m.userId) } }, select: { id: true, email: true, name: true } });
+    const emails = users.map((u) => u.email.toLowerCase());
+    const [addOns, settlements, leads, followUps] = await Promise.all([
+      prisma.addOnPurchase.findMany({ where: { organizationId, status: { in: ["paid", "partially_refunded", "refunded"] } }, select: { pricePaidCents: true, refundedAmountCents: true, createdAt: true }, orderBy: { createdAt: "desc" }, take: 200 }),
+      prisma.aIUsageBillingSettlement.findMany({ where: { organizationId, status: "submitted" }, select: { amountCents: true, submittedAt: true, createdAt: true }, orderBy: { createdAt: "desc" }, take: 200 }),
+      emails.length ? prisma.lead.findMany({ where: { source: { in: Object.keys(SUPPORT_SOURCES) }, email: { in: emails, mode: "insensitive" }, updatedAt: { gte: new Date(now.getTime() - 90 * DAY) } }, select: { id: true, name: true, email: true, source: true, createdAt: true, updatedAt: true, fullPayload: true }, orderBy: { updatedAt: "desc" }, take: 20 }) : [],
+      prisma.founderBlueprint.findUnique({ where: { id: "lead-followups" }, select: { document: true } }),
+    ]);
+    const answered = readFollowUpState(followUps?.document).answered;
     const user = new Map(users.map((u) => [u.id, u]));
     const lastActive = [lastDeploy?.createdAt, lastUsage?.createdAt].filter((d): d is Date => Boolean(d)).sort((a, b) => b.getTime() - a.getTime())[0];
     const profile = workspaceProfile({
@@ -46,6 +56,11 @@ export async function readWorkspaceProfile(organizationId: string, now = new Dat
       negativeFeedback30: negative,
       automatic: automatic.map((a) => ({ action: a.action, createdAt: a.createdAt.toISOString(), metadata: a.metadata })),
       testMode: (process.env.STRIPE_SECRET_KEY ?? "").startsWith("sk_test_"),
+      payments: [
+        ...addOns.map((a) => ({ source: "credits" as const, at: a.createdAt.toISOString(), cents: a.pricePaidCents, refundedCents: a.refundedAmountCents })),
+        ...settlements.map((x) => ({ source: "usage" as const, at: (x.submittedAt ?? x.createdAt).toISOString(), cents: x.amountCents, refundedCents: 0 })),
+      ],
+      support: leads.flatMap((l) => readConversation({ ...l, createdAt: l.createdAt.toISOString(), updatedAt: l.updatedAt.toISOString() }, answered) ?? []),
     }, now);
     return { kind: "found", profile };
   } catch {

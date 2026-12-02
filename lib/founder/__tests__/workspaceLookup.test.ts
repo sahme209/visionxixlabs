@@ -54,10 +54,25 @@ describe("workspaceProfile", () => {
     expect(p.automatic).toHaveLength(1);
     expect(p.automatic[0].text).toMatch(/Emailed 1 owner/);
   });
+  it("totals the last 12 months of payments and lists support conversations newest first", () => {
+    const conv = (id: string, status: "resolved" | "escalated", lastAt: string) => ({ id, name: null, email: "owner@acme.test", channel: "email" as const, createdAt: lastAt, lastAt, status, topic: "Refund", escalation: null, lastActions: [], messages: [], customerMessages: 1, replies: 1, aiReworded: 0, waitingOnYou: status === "escalated", answeredAt: null });
+    const p = workspaceProfile({ ...base,
+      payments: [
+        { source: "credits", at: daysAgo(10), cents: 10_000, refundedCents: 2_500 },
+        { source: "usage", at: daysAgo(3), cents: 4_000, refundedCents: 0 },
+        { source: "credits", at: daysAgo(400), cents: 99_000, refundedCents: 0 },
+      ],
+      support: [conv("old", "resolved", daysAgo(9)), conv("new", "escalated", daysAgo(1))],
+    }, now);
+    expect(p.paid12mCents).toBe(11_500);
+    expect(p.payments.map((x) => x.what)).toEqual(["Usage billing", "AI credits and add-ons", "AI credits and add-ons"]);
+    expect(p.support.map((c) => [c.id, c.status, c.waitingOnYou])).toEqual([["new", "Passed to you", true], ["old", "Answered by V19 Support", false]]);
+  });
   it("handles a free workspace with no plan", () => {
     const p = workspaceProfile({ ...base, plan: null, invoices: [] }, now);
     expect(p.plan).toBeNull();
     expect(p.health.paying).toBe(false);
     expect(p.owedCents).toBe(0);
+    expect(p).toMatchObject({ paid12mCents: 0, payments: [], support: [] });
   });
 });

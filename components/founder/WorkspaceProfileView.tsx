@@ -87,6 +87,28 @@ export function WorkspaceProfileView({ p }: { p: WorkspaceProfile }) {
           )}
         </Card>
 
+        <Card id="payments-heading" title="Payments">
+          <p className="mt-2 text-sm text-zinc-300">Net paid in the last 12 months: <span className="font-medium text-zinc-50">{usd(p.paid12mCents)}</span></p>
+          {p.payments.length === 0 ? <p className="mt-3 text-sm text-zinc-400">No payments on record.</p> : (
+            <ul className="mt-3 space-y-1 text-xs">{p.payments.map((x, i) => (
+              <li key={i} className="flex justify-between gap-3"><span className="text-zinc-300">{x.what}</span><span className="shrink-0 text-zinc-400">{usd(x.cents)}{x.refundedCents ? <span className="text-amber-100"> · {usd(x.refundedCents)} refunded</span> : null} · {date(x.at)}</span></li>
+            ))}</ul>
+          )}
+          <p className="mt-3 text-[11px] text-zinc-500">AI credit and add-on purchases, and usage billing sent to Stripe. All workspaces by month: <Link href="/founder/money" className={link}>Money by month</Link>.</p>
+        </Card>
+
+        <Card id="support-heading" title="Support conversations">
+          {p.support.length === 0 ? <p className="mt-3 text-sm text-zinc-400">No member wrote to V19 Support in the last 90 days.</p> : (
+            <ul className="mt-3 space-y-1.5 text-xs">{p.support.map((c) => (
+              <li key={c.id} className="flex flex-wrap justify-between gap-x-3 gap-y-0.5">
+                <span className="min-w-0 truncate"><Link href={`/founder/support/${c.id}`} className={link}>{c.topic ?? "Not classified"}</Link> <span className="text-zinc-500">from {c.email}</span></span>
+                <span className={`shrink-0 ${c.waitingOnYou ? "text-amber-100" : "text-zinc-400"}`}>{c.status} · {date(c.lastAt)}</span>
+              </li>
+            ))}</ul>
+          )}
+          <p className="mt-3 text-[11px] text-zinc-500">Conversations from this workspace&apos;s members in the last 90 days, matched by email address.</p>
+        </Card>
+
         <Card id="automatic-heading" title="Done automatically for this workspace">
           {p.automatic.length === 0 ? <p className="mt-3 text-sm text-zinc-400">Nothing recorded in the last 30 days.</p> : (
             <ul className="mt-3 space-y-1.5 text-xs">{p.automatic.map((a, i) => (
