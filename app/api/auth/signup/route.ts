@@ -7,6 +7,8 @@ import { prisma } from "@/lib/db";
 import { SIGNUP_LIMIT, allowAttempt } from "@/lib/security/durableRateLimit";
 import { ensurePersonalWorkspaceMembership } from "@/lib/auth/ensurePersonalWorkspaceMembership";
 import { decodeFirstTouch, FIRST_TOUCH_COOKIE, SIGNUP_SOURCE_AUDIT_ACTION } from "@/lib/growth/firstTouch";
+import { REFERRAL } from "@/lib/growth/referral";
+import { recordReferralAcceptance, type ReferralDb } from "@/lib/growth/referralStore";
 import { emailVerificationDeliverable, issueEmailVerificationToken, sendEmailVerification } from "@/lib/auth/emailVerification";
 
 export async function POST(req: NextRequest) {
@@ -97,6 +99,8 @@ export async function POST(req: NextRequest) {
         await prisma.auditLog.create({ data: { action: SIGNUP_SOURCE_AUDIT_ACTION, actor: "system", metadata: { userId: user.id, viaInvite, ...touch } } });
       } catch { /* best-effort */ }
     }
+    // Which workspace invited this account, when the visitor accepted an invite link.
+    await recordReferralAcceptance(prisma as unknown as ReferralDb, { userId: user.id, email: user.email, cookieValue: req.cookies.get(REFERRAL.cookie)?.value });
     return NextResponse.json({ id: user.id, email: user.email, name: user.name, verificationRequired: true });
   } catch (e) {
     const err = e as Error & { code?: string };

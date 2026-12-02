@@ -17,6 +17,9 @@ import { SectionTabs } from "@/components/cockpit/SectionTabs";
 import { AccountBillingPanel } from "@/components/auth/AccountBillingPanel";
 import { automaticTopUpSetupPath, automaticTopUpSetupPublishableKey } from "@/lib/billing/automaticTopUpSetupPage";
 import { WorkspaceAIUsageBudgetPanel } from "@/components/billing/WorkspaceAIUsageBudgetPanel";
+import { ReferralInvite } from "@/components/billing/ReferralInvite";
+import { REFERRAL, REFERRAL_TERMS, referralUsd } from "@/lib/growth/referral";
+import { referralCodeFor, type ReferralDb } from "@/lib/growth/referralStore";
 import { currentContext } from "@/lib/auth/currentContext";
 import { isAdminOrOwner, isTenantAdmin } from "@/lib/auth/platformAdmin";
 import { checkDeploymentQuota } from "@/lib/billing/deploymentQuota";
@@ -101,6 +104,14 @@ export default async function ControlUsageBillingPage({ searchParams }: { search
   const services = isolated ? null : await readProductionServiceUsage(organizationId, period.key).catch(() => null);
   const starter = isolated || !starterLaneConfigured() ? null : await readStarterBalance(organizationId).catch(() => null);
   const deployment = isolated ? { allowed: false, reason: "deployment_quota_unavailable", planId: null, used: null, limit: null, remaining: 0 } as const : await checkDeploymentQuota(prisma, organizationId);
+  // The invite card is optional: if its records can't be read, the rest of the page still shows.
+  const invite = isolated ? null : await (async () => {
+    const [code, earned] = await Promise.all([
+      referralCodeFor(prisma as unknown as ReferralDb, organizationId),
+      prisma.addOnPurchase.count({ where: { organizationId, sku: REFERRAL.sku, NOT: { idempotencyKey: "referral_joined" } } }),
+    ]);
+    return { link: `https://visionxixlabs.com/r/${code}`, earned };
+  })().catch(() => null);
   const allowance = await withIsolatedWorkspaceScope(context, "read", () => readCurrentAIAllowance(prisma, organizationId, now));
   try {
     const [memberCount, usageAggregate, settledAggregate, pendingCalls, recentTransactions] = await Promise.all([
@@ -183,6 +194,7 @@ export default async function ControlUsageBillingPage({ searchParams }: { search
 <CreditPacks organizationId={organizationId} canManage={canManage} open={creditSalesOpen} />
 <CommitmentOffers organizationId={organizationId} canManage={canManage} open={creditSalesOpen} activeUntil={commitmentUntil?.toISOString() ?? null} />
 {!isolated && canManage && <PayByInvoice />}
+{invite && <ReferralInvite link={invite.link} terms={REFERRAL_TERMS} rewardLabel={referralUsd(REFERRAL.rewardCents)} earned={invite.earned} maxRewards={REFERRAL.maxRewardsPerReferrer} />}
 {usageSection}{transactionSection}</> },
         { id:"usage", label:"Usage", content:<>{usageSection}<UsageRecords/>{transactionSection}</> },
         { id:"invoices", label:"Invoices", content:<section className="rounded-xl border border-white/8 bg-[#171717] p-6"><h2 className="text-base font-medium">Invoices & payment details</h2><p className="mb-5 mt-3 max-w-2xl text-sm leading-6 text-zinc-400">Review verified provider invoices. Manage payment methods and subscription details in the secure billing portal.</p><InvoicePanel canRead={context.roles.some(role=>role==="owner"||role==="admin")}/><div className="mt-7 border-t border-white/10 pt-5"><h3 className="mb-3 text-sm font-medium">Secure billing portal</h3></div>{planAvailable ? <AccountBillingPanel planLabel={publicPlan.name} status={billing.status} billingEnabled={isSelfServiceBillingEnabled() || Boolean(billing.publicPlanId)} canManage={canManage} hasStripeCustomer={Boolean(billing.stripeCustomerId)}/> : <p role="status" className="text-sm text-zinc-400">Billing records are unavailable. Refresh to verify your workspace before opening invoices.</p>}{planAvailable && !billing.stripeCustomerId && <p className="mt-4 text-xs text-zinc-400">No billing customer is linked to this workspace. A workspace owner can review plans; no payment method or invoice is inferred.</p>}</section> },
