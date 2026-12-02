@@ -456,7 +456,7 @@ Architecture context: V19 has no execution agent or worker. Deploys dispatch the
 | O-446 | API & tooling: Octopus CLI | HAS | sdk/python/vxl_cli.py |
 | O-447 | API & tooling: CLI raw API | PARTIAL | whoami/config/get only; no raw API command |
 | O-448 | API & tooling: CLI release commands | PARTIAL | vxl gate/trigger(ai_coding) only; no deploy/promote command |
-| O-449 | API & tooling: CLI runbook commands | MISSING | no runbook CLI |
+| O-449 | API & tooling: CLI runbook commands | HAS | `vxl runbook run` / `vxl runbook list` over /api/v1/runbooks/runs; a person always approves (sdk/python/vxl_cli.py) — added 2 Dec 2026 |
 | O-450 | API & tooling: CLI build-information | PARTIAL | results API app/api/v1/checks/results accepts digests; no CLI command |
 | O-451 | API & tooling: CLI ephemeral environments | MISSING | no ephemeral environments |
 | O-452 | API & tooling: REST API | HAS | app/api/v1/* + SDKs sdk/typescript, sdk/go, sdk/swift, sdk/python |
@@ -490,7 +490,7 @@ Architecture context: V19 has no execution agent or worker. Deploys dispatch the
 | 21 | O-351, O-352 | No project templates | Repository onboarding blueprint: environments, checks, policies and workflow file applied in one step. |
 | 22 | O-225, O-277 | No release/run retention policies | Configurable retention for executions, runbook runs and evidence, keeping sealed audit records. |
 | 23 | O-275 | ~~No webhook/API runbook trigger~~ Done 2 Dec 2026 (round 39) | API-key scope `runbook:request` that creates a run request (still approval-gated) from alerts. |
-| 24 | O-449 | No runbook CLI (and no deploy/promote CLI) | Add `vxl deploy`, `vxl promote`, `vxl runbook run` to `sdk/python/vxl_cli.py` over existing routes. |
+| 24 | O-449 | ~~No runbook CLI~~ Done 2 Dec 2026 (round 40; `vxl deploy --promoted-from` already promotes) | Add `vxl deploy`, `vxl promote`, `vxl runbook run` to `sdk/python/vxl_cli.py` over existing routes. |
 | 25 | O-010 | No cross-project release orchestration | "Release train": ordered list of repo+commit deploys using the Component dependency graph, each individually gated. |
 | 26 | O-427 | No LDAP sign-in | LDAP bind via a connector, or document SAML/OIDC federation through the customer's IdP. |
 | 27 | O-438, O-439 | No private connectivity | Private Link/PrivateLink endpoints for enterprise tier (follows self-hosted/connector work). |
@@ -504,10 +504,10 @@ Lower-importance MISSING items not in the top 30: O-087/088 (K8s Service/Ingress
 
 | Status | Count |
 |---|---|
-| HAS | 112 |
+| HAS | 113 |
 | USES | 45 |
 | PARTIAL | 108 |
-| MISSING | 57 |
+| MISSING | 56 |
 | N/A | 132 |
 | Total | 454 |
 

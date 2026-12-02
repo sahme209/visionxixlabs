@@ -365,3 +365,9 @@ Octopus can start a runbook from a webhook, so a PagerDuty or Opsgenie alert can
 The request is governed like any other. The key acts as its owner, who must still be an owner, admin or operator. The runbook must allow that environment, and an archived tenant, a freeze, a closed change window or a missing change ticket refuses it. Unlike a webhook trigger that runs straight away, a request made with a key always waits for at least one approval from one of the environment's approvers other than the key's owner, even when the runbook's own steps need none, and expires after 24 hours. Every gate is checked again when the run starts. The audit log records `runbook.run_requested` with the key and the source. `GET /api/v1/runbooks/runs` shows the latest runs. SDKs: `requestRunbookRun()` / `request_runbook_run()` / `RequestRunbookRun(ctx)` / `requestRunbookRun(key:environment:reason:)`.
 
 Parity: O-275 (webhook runbook triggers) moves to HAS. Octopus now counts 112 HAS and 57 MISSING.
+
+## Round 40: runbooks from the command line (2 December 2026)
+
+Octopus ships CLI commands for runbooks. V19's `vxl` CLI now has `vxl runbook run --key <runbook> --env <environment> --reason "..." [--change-ticket <key>] [--source pagerduty:INC-42]` and `vxl runbook list`, over the round 39 API with a `runbook:request` key. The request is the same governed request: it exits 0 once recorded and waiting for a person other than the key's owner to approve, and exits 3 with the gate's code when a freeze, change window, change ticket or the runbook's allowed environments refuse it. `vxl runbook list` shows each run's status and approvals. Promotion from the command line already existed as `vxl deploy --promoted-from`.
+
+Parity: O-449 (CLI runbook commands) moves to HAS. Octopus now counts 113 HAS and 56 MISSING.
