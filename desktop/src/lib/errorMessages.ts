@@ -103,9 +103,14 @@ const MESSAGES: Record<string, string> = {
   governance_enrolled_connection_increase: "Governance is active for this workspace, so new connections wait for a reviewed admission.",
 };
 
+/** Transport failures from fetch (Chromium, WebKit, Firefox) and the native HTTP client. */
+const OFFLINE = /^(Failed to fetch|Load failed|NetworkError when attempting to fetch resource\.?|The network connection was lost\.?|error sending request.*|The Internet connection appears to be offline\.?)$/i;
+export const OFFLINE_MESSAGE = "V19 couldn't reach its service. Check your connection and try again. Nothing was changed.";
+
 export function humanError(code: string | null | undefined, fallback: string): string {
   if (!code) return fallback;
   if (MESSAGES[code]) return MESSAGES[code];
+  if (OFFLINE.test(code.trim())) return OFFLINE_MESSAGE;
   // A raw snake_case code is never useful to a person; anything else is already a sentence.
   return /^[a-z][a-z0-9_.]*$/.test(code) ? fallback : code;
 }
