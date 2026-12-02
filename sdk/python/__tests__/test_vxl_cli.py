@@ -18,7 +18,7 @@ import sys
 import time
 import unittest
 from io import StringIO
-from typing import Any, Dict, List
+from typing import Any, Dict, List, Optional
 from unittest.mock import patch
 
 # Make the sibling modules importable.
@@ -384,6 +384,40 @@ class FreezeCliTests(unittest.TestCase):
         self.assertIn("nothing changed", out.getvalue())
         self.assertEqual(client.calls[0][:2], ("all", 2))
 
+
+
+class _FakeRunbookClient:
+    def __init__(self) -> None:
+        self.calls: List[Any] = []
+
+    def request_runbook_run(self, key: str, environment: str, reason: str, change_ticket: Optional[str] = None, source: Optional[str] = None) -> Dict[str, Any]:
+        self.calls.append((key, environment, reason, change_ticket, source))
+        return {"ok": True, "data": {"id": "run1", "status": "awaiting_approval", "requiredApprovals": 1}}
+
+    def list_runbook_runs(self) -> Dict[str, Any]:
+        return {"ok": True, "data": [{"id": "run1", "runbookKey": "db-failover", "environment": "production", "status": "awaiting_approval", "approvals": 0, "requiredApprovals": 1, "conclusion": None}]}
+
+
+class TestRunbookCommand(unittest.TestCase):
+    def test_asks_to_run_a_runbook_with_its_source(self) -> None:
+        client = _FakeRunbookClient()
+        args = vxl_cli.build_parser().parse_args(["runbook", "run", "--key", "db-failover", "--env", "production", "--reason", "Primary database unreachable", "--source", "pagerduty:INC-42"])
+        out = StringIO()
+        with patch.object(vxl_cli, "make_client", return_value=client), patch("sys.stdout", out):
+            vxl_cli.dispatch(args)
+        self.assertEqual(client.calls, [("db-failover", "production", "Primary database unreachable", None, "pagerduty:INC-42")])
+        self.assertIn("needs 1 approval(s) from someone other than this key's owner", out.getvalue())
+
+    def test_lists_runs(self) -> None:
+        args = vxl_cli.build_parser().parse_args(["runbook", "list"])
+        out = StringIO()
+        with patch.object(vxl_cli, "make_client", return_value=_FakeRunbookClient()), patch("sys.stdout", out):
+            vxl_cli.dispatch(args)
+        self.assertIn("db-failover → production  awaiting_approval  0/1 approvals", out.getvalue())
+
+    def test_needs_a_subcommand(self) -> None:
+        with patch("sys.stderr", StringIO()), self.assertRaises(SystemExit):
+            vxl_cli.build_parser().parse_args(["runbook"])
 
 
 class _FakeDeployClient:

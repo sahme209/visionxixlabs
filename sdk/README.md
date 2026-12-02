@@ -499,7 +499,8 @@ steps need none, and expires after 24 hours: an alert can ask, a person decides.
 The answer is `{ id, status: "awaiting_approval", requiredApprovals }`; approve
 it under Runbooks in the cockpit. `GET /api/v1/runbooks/runs` lists the latest
 50 runs and their state. SDKs: `requestRunbookRun()` / `request_runbook_run()` /
-`RequestRunbookRun(ctx)` / `requestRunbookRun(key:environment:reason:)`.
+`RequestRunbookRun(ctx)` / `requestRunbookRun(key:environment:reason:)`. CLI: `vxl runbook run --key db-failover
+--env production --reason "..." --source pagerduty:INC-42` and `vxl runbook list`.
 
 ### Any change, not only code: `/api/v1/changes`
 
@@ -751,6 +752,8 @@ vxl listen --port 8080 --secret <endpoint-secret>
 vxl ask deploy --target acme/web --env production --summary "Ship v2" --wait 900   # exit 0 only when approved
 vxl outcome <requestId> succeeded --detail "deployed v2"
 vxl deploy --repo acme/api --env production --ref main --idempotency-key "ci-$RUN_ID" --wait   # governed deploy; exit 3 on a gate refusal
+vxl runbook run --key db-failover --env production --reason "Primary DB unreachable" --source pagerduty:INC-42   # waits for a person's approval
+vxl runbook list                           # latest runbook runs and their approvals
 ```
 
 `vxl deploy` runs the deployment through V19 itself (every gate, acting as the key's owner), instead of asking first and deploying from your script. A refusal exits 3 with the gate's code, for example `deploy_approval_required`; rerun with the same `--idempotency-key` after people approve.
