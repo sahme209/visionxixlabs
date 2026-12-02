@@ -904,6 +904,7 @@ agent_gateway.outcome_recorded     audit.integrity_failed
 workspace.access_requested         deployment.blocked          webhook.ping
 deployment.freeze_started          deployment.freeze_ended     deployment.rolled_back
 change.blocked                     change.halted               change.bypass_detected
+change.watch_silent
 deployment.cancelled               deployment.retried          deployment.error_budget_burn
 deployment.succeeded               deployment.failed
 certificate.expiring               certificate.expired         slo.budget_reset
@@ -941,6 +942,10 @@ a change's health regressed after it was applied: `{ changeId, environmentId,
 target, reasons, rollbackPlan }`. `change.bypass_detected` fires for an
 unexplained production change in an audit log: `{ observedChangeId,
 environmentId, provider, actor, action, resource, occurredAt, reason }`.
+`change.watch_silent` fires from a daily check when a watched account (an
+environment tagged `cloud:`) has sent no audit-log change for 7 days, or none a
+day after it was set up, once per silence with a reminder every 30 days:
+`{ environmentId, environment, accounts, state: "quiet" | "never", lastSeenAt }`.
 
 `deployment.freeze_started` fires when an owner or admin freezes deployments
 from the cockpit Overview. Payload: `{ reason, environments, scope, endsAt }`.
