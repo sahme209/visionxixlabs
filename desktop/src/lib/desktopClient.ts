@@ -1385,6 +1385,11 @@ export class DesktopClient {
   }
 
   /** Replace an environment's change window rule (null clears it); refused if it changed since `expectedRule` was read. */
+  /** End an active freeze early. `why` is recorded with who ended it in the audit log. Owners and admins. */
+  endDeploymentFreeze(freezeReason: string, why: string): Promise<ApiResult<{ environments: string[]; auditRecorded: boolean }>> {
+    return this.post("/api/desktop/environments/freeze/end", { freezeReason, why });
+  }
+
   setEnvironmentChangeWindow(environmentId: string, rule: unknown, expectedRule: unknown): Promise<ApiResult<{ id: string; changeWindowRule: unknown }>> {
     return this.put(`/api/desktop/environments/${encodeURIComponent(environmentId)}/change-window`, { rule, expectedRule: expectedRule ?? null });
   }
