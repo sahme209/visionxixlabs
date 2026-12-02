@@ -1521,7 +1521,7 @@ function windowStatusText(stored: unknown, now: Date): string {
   const parsed = parseChangeWindowRule(stored);
   if (parsed.kind === "unreadable") return "The saved rule cannot be read, so deployments here are refused until it is fixed.";
   const d = evaluateChangeWindow(parsed, now);
-  const when = (iso: string | null) => (iso ? new Date(iso).toUTCString().replace(":00 GMT", " UTC") : "");
+  const when = (iso: string | null) => (iso ? new Date(iso).toUTCString().replace(/:\d\d GMT$/, " UTC") : "");
   if (d.open) return d.reason === "no_rule" ? "No window set: deployments are allowed at any time." : `Open now${d.closesAt ? ` until ${when(d.closesAt)}` : ""}.`;
   if (d.reason === "freeze") return `Frozen: ${d.freezeReason}, until ${when(d.freezeEndsAt)}.${d.nextOpen ? ` Next opening ${when(d.nextOpen.startUtc)}.` : ""}`;
   return `Closed now.${d.nextOpen ? ` Next opening ${when(d.nextOpen.startUtc)}.` : " No opening in the next 31 days."}`;
@@ -1543,12 +1543,34 @@ export function EnvironmentChangeWindowEditor({ environment, onSaved, now: fixed
     setState({ kind: "busy" });
     const r = await desktopClient.setEnvironmentChangeWindow(environment.id, candidate.rule, environment.changeWindowRule ?? null).catch(() => ({ ok: false as const, error: "unavailable" }));
     if (r.ok) { setState({ kind: "saved" }); onSaved(); return; }
-    setState({ kind: "error", message: r.error === "change_window_changed" ? "Someone changed this window. Reload the list and try again." : r.error === "desktop_session_required" ? "Only owners and admins can change change windows." : r.error === "active_freeze_removal_refused" ? "A freeze that is in force can't be removed here. End it early from the freeze controls on the web cockpit's Overview page, which records who ended it and why. Nothing was changed." : humanError(r.error, "The change window could not be saved. Try again.") });
+    setState({ kind: "error", message: r.error === "change_window_changed" ? "Someone changed this window. Reload the list and try again." : r.error === "desktop_session_required" ? "Only owners and admins can change change windows." : r.error === "active_freeze_removal_refused" ? "A freeze that is in force can't be removed by editing the window. Use End freeze early below, which records who ended it and why. Nothing was changed." : humanError(r.error, "The change window could not be saved. Try again.") });
+  }
+  const storedRule = parseChangeWindowRule(environment.changeWindowRule ?? null);
+  const activeFreezeReasons = storedRule.kind === "rule" ? [...new Set(storedRule.rule.freezes.filter((f) => Date.parse(f.startUtc) <= now.getTime() && Date.parse(f.endUtc) > now.getTime()).map((f) => f.reason))] : [];
+  const [endWhy, setEndWhy] = useState("");
+  const [endState, setEndState] = useState<{ kind: "idle" | "busy" } | { kind: "done" | "error"; message: string }>({ kind: "idle" });
+  async function endFreeze(freezeReason: string) {
+    setEndState({ kind: "busy" });
+    const r = await desktopClient.endDeploymentFreeze(freezeReason, endWhy.trim()).catch(() => ({ ok: false as const, error: "unavailable" }));
+    if (r.ok) { setEndState({ kind: "done", message: `Freeze "${freezeReason}" ended for ${r.data.environments.join(", ")}.${r.data.auditRecorded ? " Your reason is in the audit log." : " The audit record couldn't be written; note this in your incident record."}` }); setEndWhy(""); setTick(Date.now() + 2_000); onSaved(); return; }
+    setEndState({ kind: "error", message: r.error === "owner_required_to_end_long_freeze" ? "This freeze lasts more than a day, so only a workspace owner can end it early." : r.error === "no_matching_freeze" ? "That freeze has already ended or changed. Reload the list." : r.error === "desktop_session_required" ? "Only owners and admins can end a freeze." : humanError(r.error, "The freeze couldn't be ended. Try again.") });
   }
   return (
     <div className="mx-4 mb-3 rounded-lg border border-white/8 bg-white/[0.02] p-3 text-[12px]">
       <p className="text-zinc-300">Change window</p>
       <p className="mt-1 text-zinc-400" aria-live="polite">{windowStatusText(environment.changeWindowRule ?? null, now)}</p>
+      {activeFreezeReasons.length > 0 && (
+        <div className="mt-2 rounded-md border border-amber-500/20 bg-amber-500/5 p-2">
+          <label className="block text-zinc-300">Why end this freeze early? (at least 10 characters, recorded in the audit log)
+            <input data-help-id="settings.workspace.freeze-end-reason" value={endWhy} onChange={(e) => { setEndWhy(e.target.value); setEndState({ kind: "idle" }); }} maxLength={500} className="mt-1 w-full rounded-lg border border-white/10 bg-black/25 px-3 py-2 text-xs text-zinc-200" />
+          </label>
+          <div className="mt-2 flex flex-wrap gap-2">
+            {activeFreezeReasons.map((reason) => <button key={reason} data-help-id="settings.workspace.freeze-end" type="button" disabled={endState.kind === "busy" || endWhy.trim().length < 10} onClick={() => void endFreeze(reason)} className="rounded-md border border-white/10 px-2.5 py-1 text-[11px] text-zinc-200 hover:bg-white/6 disabled:opacity-50">{activeFreezeReasons.length > 1 ? `End freeze "${reason}" early` : "End freeze early"}</button>)}
+          </div>
+          <p className="mt-1 text-[11px] text-zinc-500">Ends this freeze on every environment it covers. A freeze longer than a day needs an owner.</p>
+          {(endState.kind === "done" || endState.kind === "error") && <p aria-live="polite" className={`mt-1 ${endState.kind === "error" ? "text-amber-300" : "text-zinc-300"}`}>{endState.message}</p>}
+        </div>
+      )}
       <fieldset className="mt-2"><legend className="text-zinc-400">Days the window starts on ({form.timeZone || "UTC"})</legend>
         <div className="mt-1 flex flex-wrap gap-2">{WEEKDAYS.map((day) => <label key={day} className="inline-flex items-center gap-1 text-zinc-300"><input type="checkbox" checked={form.weekdays.includes(day)} onChange={() => toggleDay(day)} />{day}</label>)}</div>
       </fieldset>

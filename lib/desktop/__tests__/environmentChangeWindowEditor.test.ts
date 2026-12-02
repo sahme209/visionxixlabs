@@ -2,12 +2,12 @@
 import { createElement } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-const m = vi.hoisted(() => ({ setWindow: vi.fn() }));
+const m = vi.hoisted(() => ({ setWindow: vi.fn(), endFreeze: vi.fn() }));
 vi.mock("@tauri-apps/plugin-shell", () => ({ open: vi.fn() }));
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 vi.mock("../../../desktop/src/lib/desktopClient", async (orig) => {
   const actual = await orig<typeof import("../../../desktop/src/lib/desktopClient")>();
-  return { ...actual, desktopClient: Object.assign(Object.create(Object.getPrototypeOf(actual.desktopClient)), actual.desktopClient, { setEnvironmentChangeWindow: m.setWindow }) };
+  return { ...actual, desktopClient: Object.assign(Object.create(Object.getPrototypeOf(actual.desktopClient)), actual.desktopClient, { setEnvironmentChangeWindow: m.setWindow, endDeploymentFreeze: m.endFreeze }) };
 });
 import { EnvironmentChangeWindowEditor } from "../../../desktop/src/views/SettingsView";
 
@@ -36,7 +36,24 @@ describe("EnvironmentChangeWindowEditor", () => {
     render(createElement(EnvironmentChangeWindowEditor, { environment: env(frozen), onSaved: vi.fn(), now }));
     fireEvent.change(screen.getByLabelText(/Freezes/), { target: { value: "" } });
     fireEvent.click(screen.getByRole("button", { name: "Save change window" }));
-    expect(await screen.findByText(/End it early from the freeze controls on the web cockpit's Overview page/)).toBeTruthy();
+    expect(await screen.findByText(/Use End freeze early below, which records who ended it and why/)).toBeTruthy();
+  });
+  it("ends an active freeze early only with a reason, and reports it", async () => {
+    const frozen = { freezes: [{ startUtc: "2026-11-26T00:00:00Z", endUtc: "2026-11-27T00:00:00Z", reason: "Incident drill" }] };
+    m.endFreeze.mockResolvedValue({ ok: true, data: { environments: ["Prod"], auditRecorded: true } });
+    const onSaved = vi.fn();
+    render(createElement(EnvironmentChangeWindowEditor, { environment: env(frozen), onSaved, now }));
+    const button = screen.getByRole("button", { name: "End freeze early" }) as HTMLButtonElement;
+    expect(button.disabled).toBe(true);
+    fireEvent.change(screen.getByLabelText(/Why end this freeze early/), { target: { value: "Drill finished, all clear" } });
+    fireEvent.click(button);
+    expect(await screen.findByText(/Freeze "Incident drill" ended for Prod\. Your reason is in the audit log\./)).toBeTruthy();
+    expect(m.endFreeze).toHaveBeenCalledWith("Incident drill", "Drill finished, all clear");
+    expect(onSaved).toHaveBeenCalled();
+  });
+  it("offers no End freeze button when nothing is frozen", () => {
+    render(createElement(EnvironmentChangeWindowEditor, { environment: env(null), onSaved: vi.fn(), now }));
+    expect(screen.queryByRole("button", { name: /End freeze/ })).toBeNull();
   });
   it("clears the Frozen line once the freeze ends, without a reload", async () => {
     vi.useFakeTimers({ now: new Date("2026-11-27T23:59:30Z") });
