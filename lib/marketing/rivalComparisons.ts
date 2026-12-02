@@ -85,7 +85,7 @@ export const RIVAL_COMPARISONS: readonly RivalComparison[] = [
         { topic: "Moving over", v19: "Paste Harness NextGen pipeline YAML; V19 creates the environments and maps the steps. Production services are free for 6 months after your first import.", rival: "" },
       ],
     ),
-    audit: { path: "docs/product/parity/harness-verified.md", summary: "We checked 311 Harness features against V19's code on 1 December 2026: 136 fully covered, 76 partly, 37 missing and 62 outside V19's scope." },
+    audit: { path: "docs/product/parity/harness-verified.md", summary: "We checked 311 Harness features against V19's code on 2 December 2026: 136 fully covered, 77 partly, 36 missing and 62 outside V19's scope." },
     next: { label: "Import a Harness pipeline", href: "/switch" },
   },
   {

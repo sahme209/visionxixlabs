@@ -29,7 +29,7 @@ Every row of `docs/product/parity/harness-features.md` (H-001 to H-311) was chec
 | H-008 | Kubernetes deployments (CD) | USES | lib/releaseops/kubernetesRolloutTemplates.ts (kubectl, KUBE_CONFIG secret in customer repo) |
 | H-009 | Kubernetes Apply step (CD) | PARTIAL | No apply template; only via custom workflow target (WorkflowDeploymentTarget (prisma/schema.prisma) dispatched by app/api/desktop/environments/deploy/route.ts) |
 | H-010 | Kubernetes Scale step (CD) | PARTIAL | Template scales canary/idle colour only; no standalone scale step |
-| H-011 | Kubernetes Delete step (CD) | MISSING | No delete-resources template or step |
+| H-011 | Kubernetes Delete step (CD) | PARTIAL | Kubernetes delete runbook template: deletes one named resource of an allowed kind in one namespace as an approved runbook run, with a server-side dry run first and the deletion recorded (lib/releaseops/kubernetesDeleteRunbookTemplate.ts); no delete by manifest path or release name, and namespaces, Secrets and volume claims are refused by design — added 2 Dec 2026 |
 | H-012 | Kubernetes traffic shifting / traffic routing step (CD) | PARTIAL | Canary by replica ratio in lib/releaseops/kubernetesRolloutTemplates.ts; no service-mesh weights |
 | H-013 | Kubernetes blue-green stage scale down (CD) | PARTIAL | Blue/green keeps idle colour running; no automatic stage scale-down (lib/releaseops/kubernetesRolloutTemplates.ts) |
 | H-014 | Kubernetes rollback (CD) | USES | lib/releaseops/kubernetesRolloutTemplates.ts runs kubectl rollout undo on failed readiness |
@@ -337,8 +337,8 @@ Every row of `docs/product/parity/harness-features.md` (H-001 to H-311) was chec
 |---|---|
 | HAS | 68 |
 | USES | 68 |
-| PARTIAL | 76 |
-| MISSING | 37 |
+| PARTIAL | 77 |
+| MISSING | 36 |
 | N/A | 62 |
 | **Total** | **311** |
 
@@ -375,6 +375,6 @@ HAS + USES = 136 of 311 (44%). Leaving out N/A, 136 of 249 applicable rows (55%)
 27. **H-029 Google Cloud Functions.** Add a `gcloud functions deploy` template with gen-2 traffic tags.
 28. **H-158 Flag policy as code.** Apply V19 policy rules to `GovernedChange` requests of the flag kind, such as no production flag flips during a freeze.
 29. **H-132 Template reconciliation.** Track the template version V19 generated in each repository and open PRs that upgrade outdated copies.
-30. **H-011 Kubernetes Delete step.** Add a governed delete runbook template scoped to one namespace and resource kind.
+30. ~~**H-011 Kubernetes Delete step.**~~ Partly done 2 Dec 2026 (round 41). Add a governed delete runbook template scoped to one namespace and resource kind.
 
 Other MISSING rows, lower priority: H-021, H-023, H-030, H-031, H-033, H-044, H-072, H-075, H-077, H-113, H-117, H-128, H-130, H-133, H-153, H-246, H-270, H-271, H-279, H-297, H-299.
