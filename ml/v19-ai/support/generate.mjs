@@ -96,6 +96,9 @@ function outcomes(r) {
     () => ({ kind: "docs_answer", ...r.pick(DOCS) }),
     () => ({ kind: "needs_detail" }),
     () => ({ kind: "dmca_incomplete", missing: DMCA_ELEMENTS.filter(() => r.chance(0.4)).map((e) => e.label).concat(DMCA_ELEMENTS[r.int(0, DMCA_ELEMENTS.length - 1)].label).filter((v, i, a) => a.indexOf(v) === i) }),
+    () => ({ kind: "data_export_sent" }),
+    () => ({ kind: "data_export_recent" }),
+    () => ({ kind: "data_export_neutral" }),
     () => ({ kind: "escalated", reason: r.pick(ESCALATIONS) }),
     () => ({ kind: "thanks" }),
   ];
@@ -110,7 +113,8 @@ const TOPIC = {
   verification_resent: "verify", already_verified: "verify", mfa_recovery_steps: "mfa", access_role_steps: "access",
   refund_confirmation_sent: "refund", refund_done: "refund", refund_needs_owner: "refund", refund_no_purchase: "refund", refund_escalated: "refund", refunds_paused: "refund",
   cancel_steps: "cancel", billing_steps: "billing", status_report: "status", vendor_pack: "vendor", self_serve_sales: "sales", pricing_info: "pricing",
-  bug_logged: "bug", download_help: "download", docs_answer: "docs", needs_detail: "vague", dmca_incomplete: "dmca", escalated: "escalated", thanks: "thanks",
+  bug_logged: "bug", download_help: "download", docs_answer: "docs", needs_detail: "vague", dmca_incomplete: "dmca",
+  data_export_sent: "privacy", data_export_recent: "privacy", data_export_neutral: "privacy", escalated: "escalated", thanks: "thanks",
 };
 
 const MESSAGES = {
@@ -130,6 +134,7 @@ const MESSAGES = {
   docs: ["How do I connect GitHub?", "How do approvals work for production?", "Can I export audit records?", "How do I roll back a bad deploy?", "How do freeze windows work?"],
   vague: ["It doesn't work.", "help", "Something is wrong with my account.", "Having problems, please fix."],
   dmca: ["Your customer is hosting my photos without permission, take them down.", "Copyright infringement notice: someone copied our software.", "DMCA takedown request for content on your platform."],
+  privacy: ["Please send me a copy of all the data you hold about me.", "I'd like to make a data access request for my account.", "Can I get an export of my personal data?", "GDPR request: what personal information do you have on me?"],
   escalated: ["I need to speak to someone about a legal matter.", "Please delete all my personal data.", "I think I found a security vulnerability in your login.", "Someone is using V19 to send spam, please look into it.", "I want a person, not a bot. Again: a human please."],
   thanks: ["Thanks, that worked!", "Perfect, all sorted now. Thank you.", "Great, thanks for the quick help.", "That fixed it, cheers."],
 };
@@ -166,6 +171,7 @@ const OPEN = {
   docs: ["Good question.", "Happy to help with this.", "Thanks for asking."],
   vague: ["Sorry you're having trouble.", "Thanks for reaching out.", "I'd like to help with this."],
   dmca: ["Thanks for reaching out about this.", "I understand this matters to you."],
+  privacy: ["Thanks for your request.", "Happy to help with your data request.", "Thanks for asking about your data."],
   escalated: ["Thanks for your message.", "I appreciate you raising this.", "Understood."],
   thanks: ["You're very welcome!", "That's great to hear!", "Wonderful, glad it's working."],
 };
