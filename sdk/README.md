@@ -559,8 +559,13 @@ calls through an EventBridge API destination, the ARM template at
 `https://visionxixlabs.com/azure/v19-change-watch.json` sends an Azure
 subscription's successful resource changes through Event Grid (the endpoint
 answers its validation handshake and reads `aeg-event-type: Notification`
-batches), and a Kubernetes audit webhook can
-post its native `EventList` batch to
+batches), the Cloud Shell script at
+`https://visionxixlabs.com/gcp/v19-change-watch.sh` sends a project's Admin
+Activity audit log through a Logging sink and Pub/Sub push subscription to
+`/api/v1/changes/observed/gcp` (no API key: the push carries a Google OIDC token
+with audience `v19-change-watch:<workspace id>` for a service account in that
+project, and only that project's changes are accepted), and a Kubernetes audit
+webhook can post its native `EventList` batch to
 `/api/v1/changes/observed?provider=kubernetes_audit&cluster=<name>`.
 
 ## Environment configuration at deploy time
