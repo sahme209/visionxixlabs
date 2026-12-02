@@ -26,6 +26,7 @@ vi.mock("@/lib/db", () => ({
     workflowDeploymentTarget: { findUnique: async () => null },
     repository: { findMany: mocks.findRepositories },
     branchEnvironmentPolicy: { findMany: mocks.findPolicies },
+    certificate: { findMany: async () => [{ name: "pay-edge", notAfter: new Date(Date.now() + 2 * 86_400_000) }] },
   },
 }));
 vi.mock("@/lib/connectors/github/resolveTenantScopedToken", async () => {
@@ -99,6 +100,15 @@ describe("POST /api/desktop/environments/deploy/preflight", () => {
     const body = await (await POST(request(validBody))).json();
     expect(body.data).toMatchObject({ ready: false, sourceCommitSha: "abc123", blockers: [{ error: "deployment_checks_failed", message: "Unit tests failed" }, { error: "deploy_approval_required", requiredApprovals: 2 }] });
     expect(mocks.findApproval).toHaveBeenCalledWith(expect.objectContaining({ deployerUserId: expect.any(String), requiredApprovals: 2 }));
+  });
+
+  it("reports an expiring certificate as a blocker when the environment has cert-gate:on", async () => {
+    mocks.findEnvironment.mockResolvedValueOnce({ id: "env_1", organizationId: "org-1", tier: "stage", slug: "staging", tags: ["cert-gate:on"] });
+    const { POST } = await import("../route");
+    const body = await (await POST(request(validBody))).json();
+    if (!body.data) throw new Error(JSON.stringify(body));
+    expect(body.data.ready).toBe(false);
+    expect(body.data.blockers).toEqual(expect.arrayContaining([expect.objectContaining({ error: "certificate_expiring", message: expect.stringContaining("pay-edge") })]));
   });
 
   it("refuses during a freeze before any GitHub call, like the deploy", async () => {

@@ -14,6 +14,18 @@ const SCOPES = [
   { id: "policy:propose", label: "Propose policy changes (Terraform; a different admin approves in Governance)" },
   { id: "scim:provision", label: "Provision users from your identity provider (SCIM: Entra ID, Okta)" },
   { id: "audit:read", label: "Read the audit log (Splunk, Microsoft Sentinel, Datadog and other SIEM tools)" },
+  { id: "audit:streams", label: "Stream the audit log to Splunk, Datadog or an HTTPS endpoint (owners and admins)" },
+  { id: "change:submit", label: "Submit non-code changes (config, flags, policy, database, IAM) through the gates" },
+  { id: "change:observe", label: "Deliver cloud and cluster audit records for bypass detection (CloudTrail, Azure, GCP, Kubernetes)" },
+  { id: "change:contracts", label: "Set config contracts for change targets (owners and admins)" },
+  { id: "deploy:request", label: "Request governed deployments from CI or scripts (every gate still applies)" },
+  { id: "deploy:outputs", label: "Report deployment outputs and read the previous stage's" },
+  { id: "deploy:annotate", label: "Tag deployments and add notes" },
+  { id: "slo:report", label: "Report SLO request counts from monitoring" },
+  { id: "slo:manage", label: "Reset an environment's error budget with a reason (owners and admins)" },
+  { id: "cert:read", label: "Read certificates and their expiry" },
+  { id: "cert:manage", label: "Add and archive tracked certificates for the expiry gate (owners and admins)" },
+  { id: "badge:manage", label: "Create, rotate or revoke deployment status badges (owners and admins)" },
 ] as const;
 type Key = { id: string; name: string; prefix: string; env: string; scopes: string[]; createdBy: string; lastUsedAt: string | null; expiresAt: string | null; revokedAt: string | null; createdAt: string; allowedCidrs?: string[] };
 
