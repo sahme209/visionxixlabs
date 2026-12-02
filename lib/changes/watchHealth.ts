@@ -27,3 +27,31 @@ export function watchHealth(environments: readonly WatchedEnvironmentInput[], la
     })
     .sort((a, b) => order[a.state] - order[b.state] || a.environment.localeCompare(b.environment));
 }
+
+/** A silent watch is announced again after this many days if it stays silent. */
+export const SILENT_REMIND_DAYS = 30;
+/** A newly set up (or retagged) environment gets this long to receive its first change before it is announced. */
+export const NEVER_GRACE_HOURS = 24;
+
+/**
+ * Which silent watches to announce now (`change.watch_silent`). Once per silence: a watch is announced when it
+ * first goes quiet (or never receives anything after the grace period), again only if it resumes and then goes
+ * quiet again, or as a reminder every SILENT_REMIND_DAYS while it stays silent.
+ */
+export function silentWatchesToAnnounce(
+  watches: readonly WatchHealth[],
+  ctx: { updatedAt: ReadonlyMap<string, Date>; lastAnnouncedAt: ReadonlyMap<string, Date> },
+  now: Date,
+): WatchHealth[] {
+  return watches.filter((w) => {
+    if (w.state === "receiving") return false;
+    if (w.state === "never") {
+      const updated = ctx.updatedAt.get(w.environmentId);
+      if (updated && now.getTime() - updated.getTime() < NEVER_GRACE_HOURS * 3_600_000) return false;
+    }
+    const last = ctx.lastAnnouncedAt.get(w.environmentId);
+    if (!last) return true;
+    if (w.lastSeenAt && last.getTime() < Date.parse(w.lastSeenAt)) return true;
+    return now.getTime() - last.getTime() >= SILENT_REMIND_DAYS * 86_400_000;
+  });
+}
