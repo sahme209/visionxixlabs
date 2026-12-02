@@ -44,6 +44,7 @@ export async function GET(): Promise<NextResponse> {
     const watched = watches.length;
     return NextResponse.json({ ok: true, data: {
       canAcknowledge: ctx.isAdmin,
+      workspaceId: ctx.organizationId,
       counts: { unexplained30d, observed30d, halted30d, blocked30d, watchedEnvironments: watched },
       watches,
       changes: changes.map((c) => ({ ...c, environment: envName.get(c.environmentId) ?? "Removed environment", createdAt: c.createdAt.toISOString(), appliedAt: c.appliedAt?.toISOString() ?? null })),
