@@ -1359,7 +1359,7 @@ it("retains each Home planning intent and prepares an unsent Agent request", asy
 
 it("carries only explicitly selected workspace context into the unsent Home draft", async () => {
   m.client.hasAuth.mockReturnValue(true);
-  m.client.verifyCurrentCredential.mockResolvedValue({ok: true, data: {kind: "desktop_session", organizationId: "fixture-workspace", role: "owner", capabilities: ["pipeline:read", "github:read"], access: {allowed: true}}});
+  m.client.verifyCurrentCredential.mockResolvedValue({ok: true, data: {kind: "desktop_session", organizationId: "fixture-workspace", role: "owner", capabilities: ["workspace:read", "github:read"], access: {allowed: true}}});
   m.client.deploymentRequests.mockResolvedValue({ok: true, data: []});
   m.client.listEnvironments.mockResolvedValue({ok: true, data: {environments: [{id: "env-1", name: "Development", slug: "development", tier: "dev"}]}});
   render(createElement(App));
@@ -1401,7 +1401,7 @@ it("carries only explicitly selected workspace context into the unsent Home draf
 
 it("loads the Home environment catalog without GitHub authority", async () => {
   m.client.hasAuth.mockReturnValue(true);
-  m.client.verifyCurrentCredential.mockResolvedValue({ok: true, data: {kind: "desktop_session", organizationId: "fixture-workspace", role: "operator", capabilities: ["pipeline:read"], access: {allowed: true}}});
+  m.client.verifyCurrentCredential.mockResolvedValue({ok: true, data: {kind: "desktop_session", organizationId: "fixture-workspace", role: "operator", capabilities: ["workspace:read"], access: {allowed: true}}});
   m.client.deploymentRequests.mockResolvedValue({ok: true, data: []});
   m.client.listEnvironments.mockRejectedValue(new Error("fixture_outage"));
   render(createElement(App));

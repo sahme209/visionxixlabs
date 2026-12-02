@@ -5,8 +5,9 @@ import Link from "next/link";
 import { signOut } from "next-auth/react";
 import { verificationDesktopCallback } from "@/lib/auth/verificationCallback";
 
-export function PairDesktopClient({ challenge, deviceLabel, accountEmail, children }: {
+export function PairDesktopClient({ challenge, deviceLabel, accountEmail, intent = "sign_in", children }: {
   challenge: string;
+  intent?: "sign_in" | "sign_up";
   deviceLabel: string;
   accountEmail?: string;
   children: ReactNode;
@@ -15,7 +16,7 @@ export function PairDesktopClient({ challenge, deviceLabel, accountEmail, childr
   const [error, setError] = useState("");
   const action = useRef<"approve" | "switch" | "decline" | null>(null);
   const recovery = useRef<HTMLParagraphElement>(null);
-  const callback = verificationDesktopCallback(`/desktop/connect?challenge=${encodeURIComponent(challenge)}&intent=sign_in`, challenge);
+  const callback = verificationDesktopCallback(`/desktop/connect?challenge=${encodeURIComponent(challenge)}&intent=${intent}`, challenge);
 
   useEffect(() => {
     if (state === "unavailable" || state === "signed_out") recovery.current?.focus();
@@ -78,7 +79,10 @@ export function PairDesktopClient({ challenge, deviceLabel, accountEmail, childr
     try {
       // NextAuth ends only the browser session and navigates to explicit login.
       // No pairing approval, desktop revocation, or identity selection occurs.
-      await signOut({ callbackUrl: `/auth/signin?callbackUrl=${encodeURIComponent(callback)}&switchAccount=1` });
+      // Someone who chose Create account in V19 must land where they can create one.
+      await signOut({ callbackUrl: intent === "sign_up"
+        ? `/auth/signup?redirect=${encodeURIComponent(callback)}`
+        : `/auth/signin?callbackUrl=${encodeURIComponent(callback)}&switchAccount=1` });
     } catch {
       action.current = null;
       setState("idle");

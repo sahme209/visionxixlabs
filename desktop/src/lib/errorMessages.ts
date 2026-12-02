@@ -18,9 +18,11 @@ const MESSAGES: Record<string, string> = {
   member_not_found: "That person is no longer a member. Refresh the list.",
   governance_enrolled_privilege_increase: "Governance is active for this workspace, so role increases wait for a reviewed admission.",
   production_policy_controls_required: "A production policy must require a merged pull request, passing tests and promotion from an earlier environment.",
-  branch_policy_production_policy_required: "Production needs a branch policy for this repository first. Add one in Settings → Branch policies (production requires a merged pull request, passing tests and promotion from an earlier environment). Nothing was dispatched.",
-  branch_policy_production_controls_required: "This repository's production branch policy must require a merged pull request, passing tests and promotion from an earlier environment. Update it in Settings → Branch policies. Nothing was dispatched.",
-  branch_policy_no_matching_ref: "No branch policy for this environment matches that branch or tag. Deploy a matching ref, or add a policy for it in Settings → Branch policies. Nothing was dispatched.",
+  branch_policy_production_policy_required: "Production needs a branch policy for this repository first. Add one in Settings → Git & PRs → Branch policies (production requires a merged pull request, passing tests and promotion from an earlier environment). Nothing was dispatched.",
+  branch_policy_production_controls_required: "This repository's production branch policy must require a merged pull request, passing tests and promotion from an earlier environment. Update it in Settings → Git & PRs → Branch policies. Nothing was dispatched.",
+  branch_policy_no_matching_ref: "No branch policy for this environment matches that branch or tag. Deploy a matching ref, or add a policy for it in Settings → Git & PRs → Branch policies. Nothing was dispatched.",
+  deployment_freeze_active: "This environment is in a deployment freeze. Its change window (above) shows the reason and when it ends. Nothing was dispatched.",
+  outside_change_window: "This environment is outside its change window. Its change window (above) shows the next opening. Nothing was dispatched.",
   branch_policy_lookup_failed: "Branch policies couldn't be read, so nothing was dispatched. Try again shortly.",
   branch_policy_release_tag_required: "This environment only deploys release tags. Choose Tag and enter a release tag. Nothing was dispatched.",
   branch_policy_tests_required_no_checks: "This environment requires passing tests, and GitHub has no test results for this commit. Run your CI on it first. Nothing was dispatched.",
@@ -101,9 +103,14 @@ const MESSAGES: Record<string, string> = {
   governance_enrolled_connection_increase: "Governance is active for this workspace, so new connections wait for a reviewed admission.",
 };
 
+/** Transport failures from fetch (Chromium, WebKit, Firefox) and the native HTTP client. */
+const OFFLINE = /^(Failed to fetch|Load failed|NetworkError when attempting to fetch resource\.?|The network connection was lost\.?|error sending request.*|The Internet connection appears to be offline\.?)$/i;
+export const OFFLINE_MESSAGE = "V19 couldn't reach its service. Check your connection and try again. Nothing was changed.";
+
 export function humanError(code: string | null | undefined, fallback: string): string {
   if (!code) return fallback;
   if (MESSAGES[code]) return MESSAGES[code];
+  if (OFFLINE.test(code.trim())) return OFFLINE_MESSAGE;
   // A raw snake_case code is never useful to a person; anything else is already a sentence.
   return /^[a-z][a-z0-9_.]*$/.test(code) ? fallback : code;
 }

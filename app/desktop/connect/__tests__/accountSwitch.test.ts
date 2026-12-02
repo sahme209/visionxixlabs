@@ -17,6 +17,12 @@ it("switches only the browser account and preserves the pending challenge for ex
   expect(screen.getByText(/Existing paired desktop sessions remain signed in/)).not.toBeNull();
   expect(screen.queryByRole("link", { name: "Open V19" })).toBeNull();
 });
+it("sends someone creating an account to sign-up, keeping the pending challenge", async () => {
+  vi.stubGlobal("fetch", vi.fn());
+  render(createElement(PairDesktopClient, { challenge: "pair_example-123", deviceLabel: "My Mac", accountEmail: "fixture@example.test", intent: "sign_up", children: null }));
+  fireEvent.click(screen.getByRole("button", { name: "Use another account" }));
+  await waitFor(() => expect(mocks.signOut).toHaveBeenCalledWith({ callbackUrl: `/auth/signup?redirect=${encodeURIComponent("/desktop/connect?challenge=pair_example-123&intent=sign_up")}` }));
+});
 it("prevents duplicate switching and an overlapping approval", async () => {
   mocks.signOut.mockReturnValue(new Promise(() => {}));
   const fetcher = vi.fn(); vi.stubGlobal("fetch", fetcher);

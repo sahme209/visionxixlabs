@@ -5,13 +5,14 @@ const mocks = vi.hoisted(() => ({
   cookie: vi.fn(),
   findMembership: vi.fn(),
   upsertMembership: vi.fn(),
+  findUser: vi.fn(),
 }));
 
 vi.mock("next/headers", () => ({ cookies: async () => ({ get: mocks.cookie }) }));
 vi.mock("next-auth", () => ({ getServerSession: mocks.getServerSession }));
 vi.mock("@/lib/auth", () => ({ authOptions: {} }));
 vi.mock("@/lib/db", () => ({
-  prisma: { orgMembership: { findUnique: mocks.findMembership, upsert: mocks.upsertMembership } },
+  prisma: { orgMembership: { findUnique: mocks.findMembership, upsert: mocks.upsertMembership }, user: { findUnique: mocks.findUser } },
 }));
 
 import { currentContext } from "@/lib/auth/currentContext";
@@ -27,6 +28,23 @@ describe("current workspace authority contract", () => {
     // default — individual tests override findMembership's second
     // call to simulate a membership appearing after the retry.
     mocks.upsertMembership.mockResolvedValue(undefined);
+    mocks.findUser.mockResolvedValue({ email: "operator@example.test" });
+  });
+
+  it("does not recreate ownership for a session whose account no longer exists", async () => {
+    mocks.findMembership.mockResolvedValue(null);
+    mocks.findUser.mockResolvedValue(null);
+
+    await expect(currentContext()).resolves.toMatchObject({ isAuthenticated: true, roles: [] });
+    expect(mocks.upsertMembership).not.toHaveBeenCalled();
+  });
+
+  it("does not recreate ownership when the session email no longer matches the account", async () => {
+    mocks.findMembership.mockResolvedValue(null);
+    mocks.findUser.mockResolvedValue({ email: "someone-else@example.test" });
+
+    await expect(currentContext()).resolves.toMatchObject({ isAuthenticated: true, roles: [] });
+    expect(mocks.upsertMembership).not.toHaveBeenCalled();
   });
 
   it("does not recover workspace authority from a stale login-session role, even after the bootstrap retry finds nothing", async () => {

@@ -26,6 +26,7 @@ import { readStabilityWarning, type StabilityRepo } from "@/lib/releaseops/stabi
 import { bypassAgreement, findUsableApproval } from "@/lib/releaseops/deployApprovals";
 import { assessDeployRisk, deployApprovalsRequired } from "@/lib/releaseops/deployRisk";
 import { readErrorBudget } from "@/lib/slo/sloSampleStore";
+import { certGateEnabled, decideCertificateGate } from "@/lib/certificates/certificateInventory";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -184,6 +185,16 @@ export async function POST(request: NextRequest): Promise<Response> {
     else if (requiredApprovals > 0) {
       const approval = await findUsableApproval({ organizationId, environmentId, repositoryFullName, commitSha: decision.sourceCommitSha, now: new Date(), deployerUserId: String(session.userId), requiredApprovals }).catch(() => null);
       if (!approval) blockers.push({ error: "deploy_approval_required", requiredApprovals });
+    }
+    // Same certificate gate the deploy applies (cert-gate:on), so readiness doesn't promise a deploy
+    // that will be refused after an approval was spent on it.
+    if (certGateEnabled(environment.tags)) {
+      const certs = await prisma.certificate.findMany({ where: { organizationId, environment: environment.slug, archivedAt: null }, select: { name: true, notAfter: true } }).catch(() => undefined);
+      if (certs === undefined) blockers.push({ error: "certificates_unavailable" });
+      else {
+        const certGate = decideCertificateGate(environment.slug, certs, new Date());
+        if (!certGate.ok) blockers.push({ error: certGate.error, message: certGate.message });
+      }
     }
     if (environment.tier === "prod") {
       const stability = await readStabilityWarning(prisma as unknown as StabilityRepo, organizationId, new Date()).catch(() => null);

@@ -201,7 +201,7 @@ it("moves through exact visible case rows, enters details, and returns without a
   expect(m.read).toHaveBeenCalledOnce();
 });
 
-const scopedIdentity = {...identity, capabilities: ["workspace:read", "pipeline:read"]};
+const scopedIdentity = {...identity, capabilities: ["workspace:read"]};
 const linkedRecord = {workspaceId:identity.organizationId,actorId:identity.userId,incidentId:"same-id",incidentStatus:"open",
   release:{id:"release-1",tag:"v1.2.0",commit:"a".repeat(40),status:"failed"}};
 
@@ -219,12 +219,7 @@ it("reads canonical release facts for the selected incident under pipeline read 
   expect(document.activeElement).toBe(button);
 });
 
-it("keeps an incident readable when the linked release is unavailable or pipeline read is absent", async () => {
-  const view = show();
-  await screen.findByRole("heading", {name: "Fixture incident"});
-  expect(screen.queryByRole("button", {name: "View linked release"})).toBeNull();
-  expect(m.releases).not.toHaveBeenCalled();
-  view.unmount();
+it("keeps an incident readable when the linked release is unavailable", async () => {
   m.releases.mockResolvedValue({...linkedRecord,actorId:"foreign"});
   show(scopedIdentity);
   fireEvent.click(await screen.findByRole("button", {name: "View linked release"}));
@@ -246,7 +241,7 @@ it("discards a linked release result after selecting another ticket", async () =
 it.each(["Overview", "Evidence", "Linked items"])("shows confirmed browser release links only after a change ticket lookup in %s", async tab => {
   m.links.mockResolvedValueOnce({workspaceId: identity.organizationId, actorId: identity.userId,
     ticketId: "same-id", incomplete: true, releases: [{id: "release-1", tag: "v2.14.0"}]});
-  show({...identity, capabilities: ["workspace:read", "pipeline:read"]});
+  show({...identity, capabilities: ["workspace:read"]});
   await screen.findByRole("heading", {name: "Fixture incident"});
   fireEvent.click(screen.getByRole("button", {name: "Changes"}));
   if (tab !== "Overview") fireEvent.click(screen.getByRole("tab", {name: tab}));
@@ -703,7 +698,7 @@ it("requires explicit status confirmation and retries only the original paired a
   const record = {...data.records[0],revision:instant};
   m.read.mockResolvedValueOnce({...data, records:[record]}).mockResolvedValue({...data,records:[{...record,status:"resolved"}]});
   m.transition.mockResolvedValueOnce(undefined).mockImplementationOnce(async (_base,_token,_signal,request) => ({...request,status:"resolved"}));
-  show({...identity,role:"operator",capabilities:["workspace:read","pipeline:read"]});
+  show({...identity,role:"operator",capabilities:["workspace:read"]});
   fireEvent.click(await screen.findByRole("button",{name:"Incident status actions"}));
   fireEvent.click(screen.getByRole("button",{name:"Resolve incident"}));
   expect(m.transition).not.toHaveBeenCalled();
@@ -729,7 +724,7 @@ it("opens only the recorded repository run and release commit comparison", async
       runs:[{runId:"17",name:"Validate staging",status:"completed",conclusion:"failure",observedAt:instant}],
       comparison:{baselineCommit:baseline,baselineTag:"v1.9.2"}},
   });
-  show({...identity,capabilities:["workspace:read","pipeline:read","github:read"]});
+  show({...identity,capabilities:["workspace:read","github:read"]});
   fireEvent.click(await screen.findByRole("button",{name:"View release evidence"}));
   const review = screen.getByRole("button",{name:"Review linked release evidence"});
   review.focus();
@@ -752,7 +747,7 @@ it("records only a current remediation decision for the selected incident revisi
   m.remediationReview.mockResolvedValueOnce({...scope,proposal})
     .mockResolvedValueOnce({...scope,proposal:{...proposal,binding:"current"}})
     .mockResolvedValueOnce({...scope,incidentRevision:"2026-11-21T12:00:00.000Z",proposal:{...proposal,binding:"current"}});
-  show({...identity,capabilities:["workspace:read","pipeline:read"]});
+  show({...identity,capabilities:["workspace:read"]});
   const review = await screen.findByRole("button",{name:"Review remediation plan"});
   review.focus();
   fireEvent.click(review);
@@ -781,7 +776,7 @@ it.each([true,false])("recovers the exact collection attempt and reloads the che
       comparison:{baselineCommit:baseline,baselineTag:"v1.9.2"}},
   });
   m.saveCollection.mockResolvedValueOnce(undefined).mockResolvedValueOnce({});
-  show({...identity,role:"operator",capabilities:["workspace:read","pipeline:read","github:read"]});
+  show({...identity,role:"operator",capabilities:["workspace:read","github:read"]});
   fireEvent.click(await screen.findByRole("button",{name:"View release evidence"}));
   fireEvent.click(screen.getByRole("button",{name:"Review linked release evidence"}));
   const submit = await screen.findByRole("button",{name:"Record evidence collection"});
@@ -822,7 +817,7 @@ it("assigns an eligible owner on explicit save and uses saved ownership for My w
   m.read.mockResolvedValueOnce(response).mockResolvedValue({...response,records:[{...row,owner:{state:"assigned",...target}},other]});
   m.readAssignment.mockResolvedValue({...scope,candidates:[target],assignmentRevision:null,limited:false});
   m.saveAssignment.mockResolvedValue({});
-  show({...identity,role:"operator",capabilities:["workspace:read","pipeline:read"]});
+  show({...identity,role:"operator",capabilities:["workspace:read"]});
   fireEvent.click(await screen.findByRole("button",{name:"Assign owner"}));
   const choice = await screen.findByRole("combobox",{name:/Assign to/});
   fireEvent.change(choice,{target:{value:`user:${identity.userId}`}});
@@ -910,14 +905,6 @@ it("shows the recorded linked release beside the timeline and opens it only on r
   fireEvent.click(within(panel).getByRole("button", {name: "Open linked release"}));
   expect(await within(panel).findByRole("link", {name: "Open release record in browser"})).toBeTruthy();
   expect(m.releases).toHaveBeenCalledOnce();
-});
-
-it("keeps the linked release reference visible without an open action when pipeline read is absent", async () => {
-  show();
-  const panel = await screen.findByRole("region", {name: "Linked release"});
-  expect(within(panel).queryByRole("button", {name: "Open linked release"})).toBeNull();
-  expect(within(panel).getByText("Your role cannot open linked releases.")).toBeTruthy();
-  expect(m.releases).not.toHaveBeenCalled();
 });
 
 it("toggles the severity filter from the loaded incident mix without a new read", async () => {
