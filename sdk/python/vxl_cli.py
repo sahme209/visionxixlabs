@@ -260,7 +260,9 @@ def cmd_ask(args: argparse.Namespace) -> None:
         emit_json({**data, "request": request})
     else:
         ok = bool(request.get("mayProceed"))
-        badge = color("PROCEED", ANSI_GREEN) if ok else color("HOLD", ANSI_RED)
+        # HOLD means a person can still approve it; DENIED means policy refuses it and waiting won't help.
+        denied = request.get("reason") in ("denied_by_policy", "rejected") or request.get("status") in ("rejected", "denied")
+        badge = color("PROCEED", ANSI_GREEN) if ok else color("DENIED", ANSI_RED) if denied else color("HOLD", ANSI_RED)
         print(f"{badge}  {request.get('id', '?')}  {request.get('reason', '?')}  ({request.get('riskLevel', '?')} risk)")
         for reason in (request.get("policyReasons") or [])[:6]:
             print(color(f"  · {reason}", ANSI_DIM))
@@ -811,6 +813,16 @@ def build_parser() -> argparse.ArgumentParser:
     p_listen.add_argument("--secret", required=True, help="Endpoint secret (minted with the endpoint).")
     p_listen.add_argument("--verbose", "-v", action="store_true", help="Print body of every delivery.")
 
+    # The docs promise that every subcommand accepts --json (vxl config --json). Accept it after the
+    # subcommand as well as before it; SUPPRESS keeps the global value when it isn't repeated.
+    def accept_json(p: argparse.ArgumentParser) -> None:
+        for action in p._actions:
+            if isinstance(action, argparse._SubParsersAction):
+                for child in action.choices.values():
+                    if not any("--json" in a.option_strings for a in child._actions):
+                        child.add_argument("--json", action="store_true", default=argparse.SUPPRESS, help="Emit machine-readable JSON.")
+                    accept_json(child)
+    accept_json(parser)
     return parser
 
 
