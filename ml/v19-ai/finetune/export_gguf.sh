@@ -4,6 +4,8 @@
 set -euo pipefail
 BASE="$1"; ADAPTER="$2"; OUT="$3"
 mkdir -p "$OUT"
+# An old torchao (Kaggle ships 0.10) makes transformers refuse to load; the merge does not need it.
+pip uninstall -y -q torchao 2>/dev/null || true
 python - "$BASE" "$ADAPTER" "$OUT/merged" <<'PY'
 import sys
 from peft import AutoPeftModelForCausalLM
