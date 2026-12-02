@@ -27,6 +27,9 @@ const SCOPES = [
   { id: "cert:manage", label: "Add and archive tracked certificates for the expiry gate (owners and admins)" },
   { id: "badge:manage", label: "Create, rotate or revoke deployment status badges (owners and admins)" },
 ] as const;
+
+/** A release agent ships through the same gates as a person, as its owner, with no pairing click. */
+const RELEASE_AGENT = { name: "release-agent", scopes: ["deploy:request", "deploy:annotate"], days: 90 };
 type Key = { id: string; name: string; prefix: string; env: string; scopes: string[]; createdBy: string; lastUsedAt: string | null; expiresAt: string | null; revokedAt: string | null; createdAt: string; allowedCidrs?: string[] };
 
 /** Create and revoke this workspace's API keys. The secret is shown exactly once. */
@@ -56,6 +59,8 @@ export function ApiKeysManager() {
     <div className="mt-6 grid gap-6 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
       <section aria-label="Create an API key" className="rounded-xl border border-white/8 p-5">
         <h2 className="text-sm font-medium text-zinc-100">Create a key</h2>
+        <button type="button" onClick={() => { setName(RELEASE_AGENT.name); setScopes([...RELEASE_AGENT.scopes]); setDays(RELEASE_AGENT.days); }} className="mt-3 rounded-md border border-white/10 px-3 py-1.5 text-xs text-zinc-200">Release agent preset</button>
+        <p className="mt-1 text-xs text-zinc-500">For releasing without the desktop app: deploys as you through every gate (merged pull request, tests, signed build, promotion order, approvals), and you can never approve its deployments yourself. Revoke it here at any time.</p>
         <label htmlFor="key-name" className="mt-4 block text-xs text-zinc-400">Name</label>
         <input id="key-name" value={name} onChange={(e) => setName(e.target.value)} maxLength={80} placeholder="cursor-ci" className="mt-1 w-full rounded-md border border-white/10 bg-black/30 px-3 py-2 text-sm" />
         <fieldset className="mt-4"><legend className="text-xs text-zinc-400">Permissions</legend>
