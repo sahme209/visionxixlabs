@@ -106,10 +106,8 @@ export default async function ControlUsageBillingPage({ searchParams }: { search
   const deployment = isolated ? { allowed: false, reason: "deployment_quota_unavailable", planId: null, used: null, limit: null, remaining: 0 } as const : await checkDeploymentQuota(prisma, organizationId);
   // The invite card is optional: if its records can't be read, the rest of the page still shows.
   const invite = isolated ? null : await (async () => {
-    const [code, earned] = await Promise.all([
-      referralCodeFor(prisma as unknown as ReferralDb, organizationId),
-      prisma.addOnPurchase.count({ where: { organizationId, sku: REFERRAL.sku, NOT: { idempotencyKey: "referral_joined" } } }),
-    ]);
+    const code = await referralCodeFor(prisma as unknown as ReferralDb, organizationId);
+    const earned = await prisma.addOnPurchase.count({ where: { organizationId, sku: REFERRAL.sku, NOT: { idempotencyKey: "referral_joined" } } });
     return { link: `https://visionxixlabs.com/r/${code}`, earned };
   })().catch(() => null);
   const allowance = await withIsolatedWorkspaceScope(context, "read", () => readCurrentAIAllowance(prisma, organizationId, now));
