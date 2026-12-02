@@ -30,6 +30,24 @@ describe("EnvironmentChangeWindowEditor", () => {
     await waitFor(() => expect(onSaved).toHaveBeenCalled());
     expect(m.setWindow).toHaveBeenCalledWith("e1", { weekdays: ["Mon", "Thu"], utcWindows: [{ start: "09:00", end: "17:00" }], freezes: [{ startUtc: "2026-12-20T00:00:00.000Z", endUtc: "2027-01-02T00:00:00.000Z", reason: "Holiday freeze" }] }, stored);
   });
+  it("says where to end a freeze that is in force when the service refuses to drop it", async () => {
+    const frozen = { freezes: [{ startUtc: "2026-11-26T00:00:00Z", endUtc: "2026-11-28T00:00:00Z", reason: "Drill" }] };
+    m.setWindow.mockResolvedValue({ ok: false, error: "active_freeze_removal_refused" });
+    render(createElement(EnvironmentChangeWindowEditor, { environment: env(frozen), onSaved: vi.fn(), now }));
+    fireEvent.change(screen.getByLabelText(/Freezes/), { target: { value: "" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save change window" }));
+    expect(await screen.findByText(/End it early from the freeze controls on the web cockpit's Overview page/)).toBeTruthy();
+  });
+  it("clears the Frozen line once the freeze ends, without a reload", async () => {
+    vi.useFakeTimers({ now: new Date("2026-11-27T23:59:30Z") });
+    try {
+      render(createElement(EnvironmentChangeWindowEditor, { environment: env({ freezes: [{ startUtc: "2026-11-26T00:00:00Z", endUtc: "2026-11-28T00:00:00Z", reason: "Peak sale" }] }), onSaved: vi.fn() }));
+      expect(screen.getByText(/Frozen: Peak sale/)).toBeTruthy();
+      const { act } = await import("@testing-library/react");
+      await act(async () => { vi.advanceTimersByTime(61_000); });
+      expect(screen.queryByText(/Frozen: Peak sale/)).toBeNull();
+    } finally { vi.useRealTimers(); }
+  });
   it("explains no rule, a freeze, an unreadable rule and a concurrent change", async () => {
     render(createElement(EnvironmentChangeWindowEditor, { environment: env(null), onSaved: vi.fn(), now }));
     expect(screen.getByText(/No window set/)).toBeTruthy();

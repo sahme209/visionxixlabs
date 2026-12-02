@@ -1335,6 +1335,8 @@ function EnvironmentsSection({ identity }: { identity: VerifiedDesktopIdentity }
   }, []);
 
   useEffect(() => { load(); }, [load]);
+  // Changes made in the web cockpit (ending a freeze, editing approvals) show up when you come back.
+  useEffect(() => { const onFocus = () => load(); window.addEventListener("focus", onFocus); return () => window.removeEventListener("focus", onFocus); }, [load]);
 
   async function createStandardSet() {
     setCreating(true);
@@ -1502,7 +1504,7 @@ export function EnvironmentTagsEditor({ environment, onSaved }: { environment: E
 
 /** Roll back to the last good version: fills the form with it; dispatch still goes through every gate. */
 export function RollbackCard({ target, resolvedCommit, active, onPrepare }: { target: RollbackTarget; resolvedCommit: string | null; active: boolean; onPrepare: (ref: string, kind: "branch" | "tag") => void }) {
-  if (target.kind === "none") return target.reason === "no_earlier_success" ? <p className="mt-3 text-[11px] text-zinc-500">No earlier successful version of this repository is recorded here, so there is nothing to roll back to.</p> : null;
+  if (target.kind === "none") return target.reason === "no_earlier_success" ? <p className="mt-3 text-[11px] text-zinc-500">No older successful version of this repository is recorded here (only the one deployed now), so there is nothing to roll back to.</p> : null;
   const matches = active ? rollbackCommitMatches(target, resolvedCommit) : null;
   const when = new Date(target.to.createdAt).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
   return (
@@ -1526,7 +1528,11 @@ function windowStatusText(stored: unknown, now: Date): string {
 }
 
 /** Change windows and freezes for one environment. Deployments outside them are refused, except an audited production emergency bypass. */
-export function EnvironmentChangeWindowEditor({ environment, onSaved, now = new Date() }: { environment: EnvironmentListItem; onSaved: () => void; now?: Date }) {
+export function EnvironmentChangeWindowEditor({ environment, onSaved, now: fixedNow }: { environment: EnvironmentListItem; onSaved: () => void; now?: Date }) {
+  // Re-evaluate every minute so "Frozen" or "Closed" clears when the freeze or window ends.
+  const [tick, setTick] = useState(() => Date.now());
+  useEffect(() => { if (fixedNow) return; const t = setInterval(() => setTick(Date.now()), 60_000); return () => clearInterval(t); }, [fixedNow]);
+  const now = fixedNow ?? new Date(tick);
   const [form, setForm] = useState(() => ruleToForm(environment.changeWindowRule ?? null));
   const [state, setState] = useState<{ kind: "idle" | "busy" | "saved" } | { kind: "error"; message: string }>({ kind: "idle" });
   const candidate = formToRule(form);
@@ -1537,7 +1543,7 @@ export function EnvironmentChangeWindowEditor({ environment, onSaved, now = new 
     setState({ kind: "busy" });
     const r = await desktopClient.setEnvironmentChangeWindow(environment.id, candidate.rule, environment.changeWindowRule ?? null).catch(() => ({ ok: false as const, error: "unavailable" }));
     if (r.ok) { setState({ kind: "saved" }); onSaved(); return; }
-    setState({ kind: "error", message: r.error === "change_window_changed" ? "Someone changed this window. Reload the list and try again." : r.error === "desktop_session_required" ? "Only owners and admins can change change windows." : "The change window could not be saved. Try again." });
+    setState({ kind: "error", message: r.error === "change_window_changed" ? "Someone changed this window. Reload the list and try again." : r.error === "desktop_session_required" ? "Only owners and admins can change change windows." : r.error === "active_freeze_removal_refused" ? "A freeze that is in force can't be removed here. End it early from the freeze controls on the web cockpit's Overview page, which records who ended it and why. Nothing was changed." : humanError(r.error, "The change window could not be saved. Try again.") });
   }
   return (
     <div className="mx-4 mb-3 rounded-lg border border-white/8 bg-white/[0.02] p-3 text-[12px]">
@@ -1585,6 +1591,20 @@ export function FanOutPreview({ environments }: { environments: EnvironmentListI
     const r = await desktopClient.fanOutStatus({ selector, repositoryFullName: repository.trim(), ref: ref.trim(), refKind });
     if (r.ok) setRollout(r.data); else { setRollout(null); setRolloutError(humanError(r.error, "The rollout couldn't be read. Check the repository and version.")); }
   }
+  // While rings are running, ask GitHub about each running deployment and re-read the rollout, so
+  // finished rings don't keep showing "running" until someone presses Check.
+  const runningIds = rollout?.rings.flatMap((r) => r.environments.filter((e) => e.state === "running" && e.executionId).map((e) => e.executionId!)) ?? [];
+  const runningKey = runningIds.join(",");
+  useEffect(() => {
+    if (!runningKey) return;
+    let cancelled = false;
+    const timer = window.setInterval(() => {
+      void Promise.allSettled(runningKey.split(",").map((id) => desktopClient.observeDeploymentExecution(id))).then(() => { if (!cancelled) void check(); });
+    }, 10_000);
+    return () => { cancelled = true; window.clearInterval(timer); };
+    // check() reads the current selector, repository and version.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [runningKey]);
   /** Deploy every ready environment in the next ring. Each one is its own deployment with all of its gates. */
   async function deployNextRing() {
     if (!rollout || rollout.nextRing === "none") return;
@@ -2109,7 +2129,8 @@ function DeploymentTargetPanel({ environment, environments, identity }: { enviro
   }, [scheduledDeploy, deployFormKey]);
 
   async function checkReadiness() {
-    setCheckingReadiness(true); setReadinessError(null); setReadiness(null);
+    // A fresh check replaces the last refusal (for example a certificate that has since been fixed).
+    setCheckingReadiness(true); setReadinessError(null); setReadiness(null); setDeployError(null);
     try {
       const parsedPullRequestNumber = pullRequestNumber.trim() ? Number(pullRequestNumber) : undefined;
       if (parsedPullRequestNumber !== undefined && (!Number.isInteger(parsedPullRequestNumber) || parsedPullRequestNumber <= 0)) {
