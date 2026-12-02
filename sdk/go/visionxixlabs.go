@@ -967,6 +967,63 @@ func (c *Client) ArchiveCertificate(ctx context.Context, name string) error {
 	return c.do(ctx, "DELETE", "/api/v1/certificates?name="+url.QueryEscape(name), nil, nil)
 }
 
+// RunbookRunRequest asks to run an executable runbook in one environment.
+type RunbookRunRequest struct {
+	Key          string `json:"key"`
+	Environment  string `json:"environment"`
+	Reason       string `json:"reason"`
+	ChangeTicket string `json:"changeTicket,omitempty"`
+	Source       string `json:"source,omitempty"` // what asked, e.g. "pagerduty:INC-42"; audited
+}
+
+// RunbookRunStarted is the run a request created.
+type RunbookRunStarted struct {
+	ID                string `json:"id"`
+	Status            string `json:"status"`
+	RequiredApprovals int    `json:"requiredApprovals"`
+}
+
+// RunbookRun is one runbook run and its state.
+type RunbookRun struct {
+	ID                string  `json:"id"`
+	RunbookKey        string  `json:"runbookKey"`
+	RunbookTitle      string  `json:"runbookTitle"`
+	Environment       string  `json:"environment"`
+	Reason            string  `json:"reason"`
+	RequestedBy       string  `json:"requestedBy"`
+	RequiredApprovals int     `json:"requiredApprovals"`
+	Approvals         int     `json:"approvals"`
+	Status            string  `json:"status"`
+	Conclusion        *string `json:"conclusion"`
+	WorkflowURL       *string `json:"workflowUrl"`
+	CreatedAt         string  `json:"createdAt"`
+	ExpiresAt         string  `json:"expiresAt"`
+}
+
+// RequestRunbookRun asks to run an executable runbook from an alert, ITSM or a script, as the key's
+// owner. Every runbook gate applies and the run always waits for at least one approval from someone
+// other than the key's owner. Required scope: runbook:request.
+func (c *Client) RequestRunbookRun(ctx context.Context, req RunbookRunRequest) (*RunbookRunStarted, error) {
+	var out struct {
+		Data RunbookRunStarted `json:"data"`
+	}
+	if err := c.do(ctx, "POST", "/api/v1/runbooks/runs", req, &out); err != nil {
+		return nil, err
+	}
+	return &out.Data, nil
+}
+
+// ListRunbookRuns lists the latest 50 runbook runs. Required scope: runbook:request.
+func (c *Client) ListRunbookRuns(ctx context.Context) ([]RunbookRun, error) {
+	var out struct {
+		Data []RunbookRun `json:"data"`
+	}
+	if err := c.do(ctx, "GET", "/api/v1/runbooks/runs", nil, &out); err != nil {
+		return nil, err
+	}
+	return out.Data, nil
+}
+
 // DeploymentBadge is a public status badge for one repository and environment.
 type DeploymentBadge struct {
 	Repository  string `json:"repository"`

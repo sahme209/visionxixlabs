@@ -282,7 +282,7 @@ Architecture context: V19 has no execution agent or worker. Deploys dispatch the
 | O-272 | Runbooks: Runbook variables | PARTIAL | fixed run inputs; env variables via variables API |
 | O-273 | Runbooks: Runbook publishing / snapshots | PARTIAL | runbook version numbers (WorkspaceRunbook.version); no snapshots |
 | O-274 | Runbooks: Scheduled runbook triggers | PARTIAL | 'scheduled' trigger label only; no scheduler cron |
-| O-275 | Runbooks: Webhook runbook triggers | MISSING | no webhook/API-key runbook trigger |
+| O-275 | Runbooks: Webhook runbook triggers | HAS | POST /api/v1/runbooks/runs with a `runbook:request` key: monitoring or ITSM asks to run a runbook as the key owner; every runbook gate applies and a person other than the owner always approves, source audited (app/api/v1/runbooks/runs/route.ts) — added 2 Dec 2026 |
 | O-276 | Runbooks: Runbook examples library | HAS | default runbooks in lib/releaseops/runbookLibrary.ts |
 | O-277 | Runbooks: Runbook retention | MISSING | no runbook run retention policy |
 | O-278 | Approvals & ITSM: Approvals overview | HAS | lib/releaseops/deployApprovals.ts, lib/releaseops/environmentApprovalPolicy.ts |
@@ -489,7 +489,7 @@ Architecture context: V19 has no execution agent or worker. Deploys dispatch the
 | 20 | O-349, O-350 | No reusable templates shared across workspaces | Enterprise-level template catalog (workflow templates, checks, policies) with versions pushed to linked workspaces. |
 | 21 | O-351, O-352 | No project templates | Repository onboarding blueprint: environments, checks, policies and workflow file applied in one step. |
 | 22 | O-225, O-277 | No release/run retention policies | Configurable retention for executions, runbook runs and evidence, keeping sealed audit records. |
-| 23 | O-275 | No webhook/API runbook trigger | API-key scope `runbook:request` that creates a run request (still approval-gated) from alerts. |
+| 23 | O-275 | ~~No webhook/API runbook trigger~~ Done 2 Dec 2026 (round 39) | API-key scope `runbook:request` that creates a run request (still approval-gated) from alerts. |
 | 24 | O-449 | No runbook CLI (and no deploy/promote CLI) | Add `vxl deploy`, `vxl promote`, `vxl runbook run` to `sdk/python/vxl_cli.py` over existing routes. |
 | 25 | O-010 | No cross-project release orchestration | "Release train": ordered list of repo+commit deploys using the Component dependency graph, each individually gated. |
 | 26 | O-427 | No LDAP sign-in | LDAP bind via a connector, or document SAML/OIDC federation through the customer's IdP. |
@@ -504,10 +504,10 @@ Lower-importance MISSING items not in the top 30: O-087/088 (K8s Service/Ingress
 
 | Status | Count |
 |---|---|
-| HAS | 111 |
+| HAS | 112 |
 | USES | 45 |
 | PARTIAL | 108 |
-| MISSING | 58 |
+| MISSING | 57 |
 | N/A | 132 |
 | Total | 454 |
 

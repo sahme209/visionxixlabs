@@ -21,7 +21,7 @@ describe("V19 vs rival pages", () => {
     expect(html).toContain("Pick V19 if");
     expect(html).toContain(`Stay with ${c.rival} if`);
     expect(c.pickRival.length).toBeGreaterThan(0);
-    expect(html).toContain("1 December 2026");
+    expect(html).toMatch(/\d{1,2} December 2026/);
     expect(html).toContain(`href="${c.next.href}"`);
   });
 

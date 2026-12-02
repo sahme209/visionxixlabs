@@ -168,6 +168,8 @@ export interface DeploymentNote { id: string; kind: "note" | "incident" | "verif
 export interface DeploymentAnnotations { id: string; environmentId?: string; tags: string[]; notes: DeploymentNote[] }
 export interface DeploymentAnnotationChange { addTags?: string[]; removeTags?: string[]; note?: { text: string; kind?: DeploymentNote["kind"]; url?: string } }
 export interface TaggedDeployment { id: string; environmentId: string; repositoryFullName: string; sourceRef: string | null; sourceCommitSha: string | null; status: string; conclusion: string | null; tags: string[]; createdAt: string; completedAt: string | null }
+export interface RunbookRunRequest { key: string; environment: string; reason: string; changeTicket?: string; source?: string }
+export interface RunbookRun { id: string; runbookKey: string; runbookTitle: string; environment: string; reason: string; requestedBy: string; requiredApprovals: number; approvals: number; status: string; conclusion: string | null; workflowUrl: string | null; createdAt: string; expiresAt: string }
 export interface DeploymentBadge { repository: string; environment: string; label: string; url: string; markdown: string; createdAt: string }
 export interface CertificateInput { name: string; pem?: string; host?: string; port?: number; environment?: string | null; warnDays?: number }
 export interface Certificate { name: string; source: "uploaded" | "endpoint"; host: string | null; port: number | null; environment: string | null; warnDays: number; subject: string; issuer: string; sans: string[]; serialNumber: string; fingerprint256: string; notBefore: string; notAfter: string; chainLength: number; chainComplete: boolean; trusted: boolean | null; level: "ok" | "expiring" | "expired"; daysLeft: number; lastCheckedAt: string | null; lastError: string | null; archivedAt: string | null; createdBy: string; updatedAt: string }
@@ -627,6 +629,21 @@ export class VisionXIXLabs {
   /** DELETE /api/v1/certificates?name= — archive a certificate. Scope: cert:manage (owner or admin key). Audited. */
   archiveCertificate(name: string): Promise<{ ok: true; data: { archived: string } }> {
     return this.execute("DELETE", `/api/v1/certificates?name=${encodeURIComponent(name)}`);
+  }
+
+  /**
+   * POST /api/v1/runbooks/runs — ask to run an executable runbook from an alert, ITSM or a script, as the
+   * key's owner. Every runbook gate applies, and the run always waits for at least one approval from
+   * someone other than the key's owner. `source` (for example "pagerduty:INC-42") is audited.
+   * Scope: runbook:request.
+   */
+  requestRunbookRun(request: RunbookRunRequest): Promise<{ ok: true; data: { id: string; status: string; requiredApprovals: number } }> {
+    return this.execute("POST", "/api/v1/runbooks/runs", JSON.stringify(request));
+  }
+
+  /** GET /api/v1/runbooks/runs — the latest 50 runbook runs and their state. Scope: runbook:request. */
+  listRunbookRuns(): Promise<{ ok: true; data: RunbookRun[] }> {
+    return this.get("/api/v1/runbooks/runs");
   }
 
   /** GET /api/v1/badges — active deployment status badges with their URLs. Scope: badge:manage. */

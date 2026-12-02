@@ -482,6 +482,25 @@ and (unless the rule is reusable) the ticket hasn't already covered a deployment
 there. SDKs: `recordChangeTicket()` / `record_change_ticket()` /
 `RecordChangeTicket(ctx)` / `recordChangeTicket(provider:ticketKey:state:)`.
 
+### Start a runbook from an alert: `/api/v1/runbooks/runs`
+
+`POST /api/v1/runbooks/runs` asks to run an executable runbook (for example a
+failover or a cache flush) in one environment, from a PagerDuty, Opsgenie,
+Datadog or ServiceNow workflow or a script. Use an API key with the
+`runbook:request` scope; it acts as its owner, who must still be an owner,
+admin or operator. Body: `{ key, environment, reason, changeTicket?, source? }`.
+`source` names what asked (letters, digits, space and `_ . : # / @ -`, for
+example `pagerduty:INC-42`) and is written to the audit log. Every runbook gate
+applies: the runbook must allow that environment, and an archived tenant, a
+freeze or closed change window, or a missing change ticket refuses the request.
+A request made with a key **always waits for at least one approval** from one of
+the environment's approvers other than the key's owner, even when the runbook's
+steps need none, and expires after 24 hours: an alert can ask, a person decides.
+The answer is `{ id, status: "awaiting_approval", requiredApprovals }`; approve
+it under Runbooks in the cockpit. `GET /api/v1/runbooks/runs` lists the latest
+50 runs and their state. SDKs: `requestRunbookRun()` / `request_runbook_run()` /
+`RequestRunbookRun(ctx)` / `requestRunbookRun(key:environment:reason:)`.
+
 ### Any change, not only code: `/api/v1/changes`
 
 Most large outages start with a change that never went through the code
@@ -820,6 +839,7 @@ Every subcommand supports `--json` for piping into `jq`.
 | `POST /api/v1/deploy-credentials/token` | `deploy:request` | `getDeployCredentials()` / `get_deploy_credentials()` / `GetDeployCredentials(ctx)` / `vxl deploy-token` |
 | `GET/PUT/DELETE /api/v1/config-contracts` | `change:submit` (read), `change:contracts` (write) | `listConfigContracts()` / `setConfigContract()` / `removeConfigContract()` (and Python/Go/Swift equivalents) |
 | `GET/PUT/DELETE /api/v1/audit/streams` | `audit:read` (read), `audit:streams` (write) | `listAuditStreams()` / `setAuditStream()` / `removeAuditStream()` (and Python/Go/Swift equivalents) |
+| `GET/POST /api/v1/runbooks/runs` | `runbook:request` | `listRunbookRuns()` / `requestRunbookRun()` (and Python/Go/Swift equivalents); always waits for a person's approval |
 | `GET/PUT/DELETE /api/v1/badges` | `badge:manage` (writes need an owner or admin key) | `listBadges()` / `setBadge()` / `revokeBadge()` (and Python/Go/Swift equivalents) |
 | `GET /api/badges/{token}.svg` | none (public, token-addressed) | Embed the URL in a README |
 | `GET/PUT/DELETE /api/v1/certificates` | `cert:read` (read), `cert:manage` (write) | `listCertificates()` / `setCertificate()` / `archiveCertificate()` (and Python/Go/Swift equivalents) |

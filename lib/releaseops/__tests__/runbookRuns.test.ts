@@ -47,7 +47,7 @@ beforeEach(() => {
 
 describe("executable runbooks", () => {
   it("waits for two admins when a step needs them, then starts the workflow exactly once", async () => {
-    expect(await start()).toEqual({ ok: true, data: { id: "run1", status: "awaiting_approval" } });
+    expect(await start()).toEqual({ ok: true, data: { id: "run1", status: "awaiting_approval", requiredApprovals: 2 } });
     expect(m.create.mock.calls[0][0]).toMatchObject({ data: { requiredApprovals: 2, runbookVersion: 3 } });
     expect(m.dispatch).not.toHaveBeenCalled();
     expect(await decideRunbookRun({ organizationId: "o", userId: "op", roles: ["admin"], runId: "run1", decision: "approve" })).toMatchObject({ ok: false, error: "self_approval_forbidden" });
@@ -65,7 +65,24 @@ describe("executable runbooks", () => {
     m.runbook.mockResolvedValue(row("none"));
     m.create.mockResolvedValue({ ...run, requiredApprovals: 0 });
     m.runFindThrow.mockResolvedValue({ ...run, requiredApprovals: 0 });
-    expect(await start()).toMatchObject({ ok: true, data: { status: "queued" } });
+    expect(await start()).toMatchObject({ ok: true, data: { status: "queued", requiredApprovals: 0 } });
+  });
+
+  it("makes a request made with an API key wait for a person, even when no step needs approval", async () => {
+    m.runbook.mockResolvedValue(row("none"));
+    const r = await start({ via: { apiKeyId: "key1", source: "pagerduty:INC-42" } });
+    expect(r).toEqual({ ok: true, data: { id: "run1", status: "awaiting_approval", requiredApprovals: 1 } });
+    expect(m.create.mock.calls[0][0]).toMatchObject({ data: { requiredApprovals: 1, requestedBy: "op" } });
+    expect(m.dispatch).not.toHaveBeenCalled();
+    expect(m.audit).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ kind: "runbook.run_requested", actorUserId: "op", summary: expect.stringContaining("with an API key (pagerduty:INC-42)"), detailJson: expect.objectContaining({ viaApiKey: "key1", source: "pagerduty:INC-42", requiredApprovals: 1 }) }));
+    // The key's owner can never approve the run the key asked for.
+    m.runFind.mockResolvedValue({ ...run, requiredApprovals: 1 });
+    expect(await decideRunbookRun({ organizationId: "o", userId: "op", roles: ["admin"], runId: "run1", decision: "approve" })).toMatchObject({ ok: false, error: "self_approval_forbidden" });
+  });
+
+  it("keeps the stronger step requirement for a request made with an API key", async () => {
+    await start({ via: { apiKeyId: "key1", source: null } });
+    expect(m.create.mock.calls[0][0]).toMatchObject({ data: { requiredApprovals: 2 } });
   });
 
   it.each([

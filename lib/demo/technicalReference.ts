@@ -438,6 +438,7 @@ export const CLOSED_UNIONS: ReadonlyArray<ClosedUnionSpec> = [
       { value: "deploy:outputs",    meaning: "Report a deployment's output values from its workflow and read them, with the outputs of the deployment it promotes from." },
       { value: "deploy:request",    meaning: "Start a governed deployment from CI or a script, as the key's owner. Every gate applies; no emergency bypass." },
       { value: "slo:report",        meaning: "Report hourly good and total request counts per service, so error budgets gate production deploys and flag a bad deploy fast." },
+      { value: "runbook:request",   meaning: "Ask to run an executable runbook from an alert, ITSM or a script, as the key's owner. Every runbook gate applies and a person other than the owner always approves." },
       { value: "slo:manage",        meaning: "Reset a service's error budget with a written reason after the cause is fixed (owner or admin key, at most once a day per service, audited)." },
       { value: "release_gate:*",    meaning: "Same — gates aren't user-controllable." },
       { value: "webhook:read",      meaning: "List endpoints + deliveries." },
