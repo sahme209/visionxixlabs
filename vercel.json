@@ -134,6 +134,10 @@
       "schedule": "20 6 1 * *"
     },
     {
+      "path": "/api/cron/referral-credit",
+      "schedule": "40 6 * * *"
+    },
+    {
       "path": "/api/cron/automatic-top-up",
       "schedule": "*/30 * * * *"
     },

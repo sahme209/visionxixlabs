@@ -23,7 +23,8 @@ import { attestCanonicalIdentity, canonicalIdentity } from "./auth/canonicalIden
 import { googleLinkContext } from "./auth/googleLinkContext";
 import { resolveGoogleIdentity } from "./auth/googleIdentity";
 import { GITLAB_ISSUER } from "./auth/googleIdentityClaims";
-import { readFirstTouchCookie, recordOAuthSignupSource, type SignupSourceDb } from "./growth/recordSignupSource";
+import { recordNewOAuthAccountOrigins, type SignupSourceDb } from "./growth/recordSignupSource";
+import type { ReferralDb } from "./growth/referralStore";
 
 const log = createLogger("auth.membershipBootstrap");
 
@@ -247,7 +248,7 @@ export const authOptions: NextAuthOptions = {
           attestCanonicalIdentity(user, result.user, provider, result.subject);
           try { await ensurePersonalWorkspaceMembership({ userId: result.user.id, email: result.user.email }); }
           catch { console.error("[NextAuth OIDC] membership_bootstrap_unavailable"); }
-          await recordOAuthSignupSource(prisma as unknown as SignupSourceDb, { userId: result.user.id, cookieValue: await readFirstTouchCookie(), provider });
+          await recordNewOAuthAccountOrigins(prisma as unknown as SignupSourceDb & ReferralDb, { userId: result.user.id, email: result.user.email, provider });
           return true;
         } catch { console.error("[NextAuth OIDC] identity_unavailable"); return `${recoveryPath}?reason=unavailable`; }
       }
@@ -399,7 +400,7 @@ export const authOptions: NextAuthOptions = {
           });
         }
         if (account.provider === "github") {
-          await recordOAuthSignupSource(prisma as unknown as SignupSourceDb, { userId: dbUser.id, cookieValue: await readFirstTouchCookie(), provider: "github" });
+          await recordNewOAuthAccountOrigins(prisma as unknown as SignupSourceDb & ReferralDb, { userId: dbUser.id, email: dbUser.email, provider: "github" });
         }
         return true;
       }
