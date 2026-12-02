@@ -8,15 +8,25 @@ export const metadata: Metadata = {
 export default function ApiKeysDocsPage() {
  return <>
   <DocHeader kicker="Workspace · Security" title="Create a scoped, expiring key."
-   summary="Owners and admins manage keys on Control → API keys. Keys get only the scopes you tick: governance, read, check reporting and starting a freeze." />
+   summary="Owners and admins manage keys on Control → API keys. Keys get only the permissions you tick, from reading status to requesting governed deployments." />
   <DocFigure src="/docs/cockpit/api-keys.webp" alt="The API keys page in the V19 cockpit in a browser" caption="API keys in the cockpit (browser), shown for a new sample workspace. Your workspace shows its own records and the controls your role allows." width={1600} height={1000} />
   <DocSection id="create" kicker="01" title="Create a key">
-   <p>Name the key, choose its permissions and choose when it expires (7 to 90 days). Available permissions: request approvals and report outcomes, check policy and read approval status, read pipeline runs, read the release gate, read webhook endpoints, report deployment check results, read configuration as code, start a deployment freeze (an incident tool can stop deployments; only owners and admins can end a freeze early). Wildcard, trigger and admin permissions are not available here.</p>
+   <p>Name the key, choose its permissions and choose when it expires (7 to 90 days). Permissions are grouped by job:</p>
+   <ul>
+    <li><strong>Approvals and policy:</strong> request approvals and report outcomes, check policy and read approval status, propose policy changes (a different admin approves them in Governance).</li>
+    <li><strong>Read:</strong> pipeline runs and environment variables, the release gate, webhook endpoints, configuration as code, certificates and their expiry, and the audit log.</li>
+    <li><strong>CI and deployments:</strong> report deployment check results, request governed deployments (every gate still applies), report deployment outputs and read the previous stage&apos;s, tag deployments and add notes.</li>
+    <li><strong>Changes outside code:</strong> record change ticket approvals, submit config, flag, policy, database and IAM changes through the gates, and deliver cloud and cluster audit records for bypass detection.</li>
+    <li><strong>Operations:</strong> start a deployment freeze (only owners and admins can end one early) and report SLO request counts.</li>
+    <li><strong>Owners and admins only:</strong> stream the audit log, set config contracts, reset an error budget with a reason, manage tracked certificates, manage deployment status badges, and provision users with SCIM.</li>
+   </ul>
+   <p>Wildcard, trigger and admin permissions are not available here.</p>
+   <p>To release without the desktop app, choose <strong>Release agent preset</strong>. It fills in a 90-day key that can request deployments and add notes. Its deployments run as you through every gate, and you can&apos;t approve them yourself.</p>
    <p>Optionally limit where the key can be used: enter up to 20 IP addresses or CIDR ranges (for example <code>203.0.113.0/24</code> or <code>2001:db8::/48</code>) under <strong>Allowed IP ranges</strong>. A request from any other address is refused with <code>ip_not_allowed</code> and recorded in the audit log. Leave it empty to allow any address. Ranges broader than /8 (IPv4) or /16 (IPv6) are not accepted.</p>
    <Callout variant="warning" title="Copy it once">The full key is shown once. V19 stores only a hash and a short prefix, so it cannot show the key again.</Callout>
   </DocSection>
   <DocSection id="duties" kicker="02" title="Separation of duties">
-   <p>The person who creates a key is recorded and cannot approve agent gateway requests made with that key. Another owner or admin must decide them.</p>
+   <p>The person who creates a key is recorded. Its creator can&apos;t approve deployments requested with that key. Agent gateway requests made with the key must be decided by another owner or admin. The one exception is a workspace with a single owner or admin whose team hasn&apos;t changed in the last 24 hours: that person may decide, and the audit log marks the decision as theirs.</p>
   </DocSection>
   <DocSection id="revoke" kicker="03" title="Revoke a key">
    <p>Revoke a key from the list as soon as it may have been exposed or is no longer needed. Revocation takes effect immediately and is recorded in the audit log. A workspace can hold up to 20 active keys.</p>
