@@ -30,8 +30,14 @@ describe("SupportOverviewView", () => {
 });
 
 describe("SupportTranscript", () => {
+  it("says when no account uses the email", () => {
+    render(createElement(SupportTranscript, { conversation: readConversation(solved) }));
+    expect(screen.getByText("No V19 account with this email.")).toBeTruthy();
+  });
+
   it("shows the conversation word for word with who said what", () => {
-    render(createElement(SupportTranscript, { conversation: readConversation(legal) }));
+    render(createElement(SupportTranscript, { conversation: readConversation(legal), workspaces: ["org_acme_abc123"] }));
+    expect(screen.getByRole("link", { name: "Workspace …abc123" }).getAttribute("href")).toBe("/founder/workspaces/org_acme_abc123");
     expect(screen.getByRole("heading", { level: 1, name: "Dana" })).toBeTruthy();
     expect(screen.getByText("I have a legal question.")).toBeTruthy();
     expect(screen.getByText(/^V19 Support \(AI\)/)).toBeTruthy();

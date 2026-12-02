@@ -5,6 +5,8 @@
 import { stripeLink } from "./billingFollowUps";
 import { workspaceHealth, type WorkspaceHealth } from "./operations";
 import { automationSummary, type AuditRow, type AutomationEntry } from "./automationLog";
+import { SOURCE_TEXT, type MoneySource } from "./monthlyMoney";
+import { STATUS_TEXT, type Conversation } from "./supportOverview";
 
 export type LookupQuery = { kind: "email"; value: string } | { kind: "id"; value: string };
 
@@ -32,6 +34,10 @@ export interface ProfileInput {
   /** System audit rows that name this workspace; described with the same wording as the Done automatically page. */
   automatic: AuditRow[];
   testMode: boolean;
+  /** Payments from this workspace, any order; refunds already known on each. Optional for older callers. */
+  payments?: Array<{ source: MoneySource; at: string; cents: number; refundedCents: number }>;
+  /** V19 Support conversations started by this workspace's members. */
+  support?: Conversation[];
 }
 
 export interface WorkspaceProfile {
@@ -44,6 +50,10 @@ export interface WorkspaceProfile {
   deployments: ProfileInput["deployments"];
   openIncidents: ProfileInput["openIncidents"];
   automatic: AutomationEntry[];
+  /** Net paid over the last 12 months, and the latest payments, newest first. */
+  paid12mCents: number;
+  payments: Array<{ what: string; at: string; cents: number; refundedCents: number }>;
+  support: Array<{ id: string; email: string; topic: string | null; status: string; lastAt: string; waitingOnYou: boolean }>;
 }
 
 const ROLE_ORDER = ["owner", "admin", "operator", "security_reviewer", "finance_viewer", "read_only"];
@@ -71,5 +81,8 @@ export function workspaceProfile(i: ProfileInput, now: Date): WorkspaceProfile {
     deployments: i.deployments,
     openIncidents: i.openIncidents,
     automatic: automationSummary(i.automatic, now, 20).entries,
+    paid12mCents: (i.payments ?? []).filter((x) => Date.parse(x.at) >= now.getTime() - 365 * 86_400_000).reduce((t, x) => t + x.cents - Math.min(x.refundedCents, x.cents), 0),
+    payments: [...(i.payments ?? [])].sort((a, b) => b.at.localeCompare(a.at)).slice(0, 10).map((x) => ({ what: SOURCE_TEXT[x.source], at: x.at, cents: x.cents, refundedCents: Math.min(x.refundedCents, x.cents) })),
+    support: [...(i.support ?? [])].sort((a, b) => b.lastAt.localeCompare(a.lastAt)).slice(0, 10).map((c) => ({ id: c.id, email: c.email, topic: c.topic, status: c.status === "escalated" && !c.waitingOnYou ? "Passed to you · answered" : STATUS_TEXT[c.status], lastAt: c.lastAt, waitingOnYou: c.waitingOnYou })),
   };
 }

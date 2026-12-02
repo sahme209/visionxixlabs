@@ -16,6 +16,8 @@ const profile = workspaceProfile({
   deployments30: 1, failedDeployments30: 1, aiCalls30: 3, lastActiveAt: now.toISOString(),
   openIncidents: [{ title: "Checkout errors", severity: "high", at: now.toISOString() }], negativeFeedback30: 0,
   automatic: [], testMode: false,
+  payments: [{ source: "credits", at: now.toISOString(), cents: 5_000, refundedCents: 1_000 }],
+  support: [{ id: "lead_1", name: null, email: "owner@acme.test", channel: "email", createdAt: now.toISOString(), lastAt: now.toISOString(), status: "escalated", topic: "Refund", escalation: "Refund outside the automatic policy", lastActions: [], messages: [], customerMessages: 1, replies: 1, aiReworded: 0, waitingOnYou: true, answeredAt: null }],
 }, now);
 
 describe("WorkspaceProfileView", () => {
@@ -29,5 +31,11 @@ describe("WorkspaceProfileView", () => {
     expect(within(screen.getByRole("region", { name: "People (1)" })).getByRole("link", { name: "owner@acme.test" }).getAttribute("href")).toBe("mailto:owner@acme.test");
     expect(within(screen.getByRole("region", { name: "Activity, last 30 days" })).getByText("Checkout errors")).toBeTruthy();
     expect(within(screen.getByRole("region", { name: "Done automatically for this workspace" })).getByText(/Nothing recorded/)).toBeTruthy();
+    const payments = screen.getByRole("region", { name: "Payments" });
+    expect(within(payments).getByText(/\$10\.00 refunded/)).toBeTruthy();
+    expect(within(payments).getByText("$40.00")).toBeTruthy();
+    const support = screen.getByRole("region", { name: "Support conversations" });
+    expect(within(support).getByRole("link", { name: "Refund" }).getAttribute("href")).toBe("/founder/support/lead_1");
+    expect(within(support).getByText(/Passed to you/)).toBeTruthy();
   });
 });
