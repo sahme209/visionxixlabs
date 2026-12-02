@@ -17,7 +17,7 @@ export default function ApiKeysDocsPage() {
     <li><strong>Read:</strong> pipeline runs and environment variables, the release gate, webhook endpoints, configuration as code, certificates and their expiry, and the audit log.</li>
     <li><strong>CI and deployments:</strong> report deployment check results, request governed deployments (every gate still applies), report deployment outputs and read the previous stage&apos;s, tag deployments and add notes.</li>
     <li><strong>Changes outside code:</strong> record change ticket approvals, submit config, flag, policy, database and IAM changes through the gates, and deliver cloud and cluster audit records for bypass detection.</li>
-    <li><strong>Operations:</strong> start a deployment freeze (only owners and admins can end one early) and report SLO request counts.</li>
+    <li><strong>Operations:</strong> start a deployment freeze (only owners and admins can end one early), report SLO request counts, and ask to run a runbook from an alert or script (a person always approves the run).</li>
     <li><strong>Owners and admins only:</strong> stream the audit log, set config contracts, reset an error budget with a reason, manage tracked certificates, manage deployment status badges, and provision users with SCIM.</li>
    </ul>
    <p>Wildcard, trigger and admin permissions are not available here.</p>

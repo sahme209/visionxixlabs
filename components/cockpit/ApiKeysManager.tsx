@@ -10,7 +10,7 @@ const SCOPES = [
   { id: "checks:report", label: "Report deployment check results (CI)" },
   { id: "config:read", label: "Read configuration as code (environments and checks)" },
   { id: "change:record", label: "Record change ticket approvals (Jira or ServiceNow automation)" },
-  { id: "freeze:start", label: "Start a deployment freeze (incident tools; ending one stays in the cockpit)" },
+  { id: "freeze:start", label: "Start a deployment freeze (incident tools; only an owner or admin can end one)" },
   { id: "policy:propose", label: "Propose policy changes (Terraform; a different admin approves in Governance)" },
   { id: "scim:provision", label: "Provision users from your identity provider (SCIM: Entra ID, Okta)" },
   { id: "audit:read", label: "Read the audit log (Splunk, Microsoft Sentinel, Datadog and other SIEM tools)" },

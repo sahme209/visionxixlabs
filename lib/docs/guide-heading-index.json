@@ -177,7 +177,7 @@
     {
       "href": "/docs/releaseops",
       "source": "app/docs/releaseops/page.tsx",
-      "sourceSha256": "ba262f259e740cdcb9398ffbe19a1f3b6a144813eb6f03eedd5633a533b66615",
+      "sourceSha256": "3eb5b18179b2f030aa6dbcb86a3511075a295120dc6b17372ccaf06607f616d9",
       "fields": [
         "ReleaseOps overview.",
         "ReleaseOps is the deployment-governance workflow inside V19 Agent. It records and coordinates work around existing source-control, CI/CD, infrastructure, change-management, and communication systems.",
@@ -386,7 +386,7 @@
     {
       "href": "/docs/api-keys",
       "source": "app/docs/api-keys/page.tsx",
-      "sourceSha256": "8f8303fbc17e28fbc40a2ca3a86374d6235a6de765f3b2e358d151628d080949",
+      "sourceSha256": "db5557971c630acc2688ada01b4e40c45ea521b9895a2af7f6931b34e9230c92",
       "fields": [
         "Create a scoped, expiring key.",
         "Owners and admins manage keys on Control → API keys. Keys get only the permissions you tick, from reading status to requesting governed deployments.",
@@ -557,7 +557,7 @@
     {
       "href": "/docs/usage-billing",
       "source": "app/docs/usage-billing/page.tsx",
-      "sourceSha256": "a8b5e4a7a2734072e782f7b87042f27a7555dfbeb60c49faf82c7e3f62de1be8",
+      "sourceSha256": "c6fa03539b43d778d5c151313eef5e6e286a02e75b3fb83da0f61445f1fe4918",
       "fields": [
         "See what you used and what it cost.",
         "Control → Usage & billing has three tabs: Overview, Usage and Invoices. Missing records are shown as unavailable, never estimated.",
