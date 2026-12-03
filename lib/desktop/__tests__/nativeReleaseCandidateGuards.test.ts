@@ -9,7 +9,7 @@ import { parse } from "yaml";
 
 vi.mock("server-only", () => ({}));
 
-interface Step { uses?: string; name?: string; run?: string; with?: Record<string, unknown> }
+interface Step { uses?: string; name?: string; run?: string; if?: string; with?: Record<string, unknown> }
 interface Job { if?: string; environment?: string; steps: Step[]; outputs?: Record<string, string> }
 const workflow = parse(readFileSync(join(process.cwd(), ".github/workflows/desktop-release.yml"), "utf8")) as { permissions: Record<string, string>; on: { workflow_dispatch: { inputs: { publish: { default: boolean } } } }; jobs: Record<string, Job> };
 function step(job: string, name: string): Step { const found = workflow.jobs[job].steps.find(item => item.name === name); if (!found?.run) throw Error(`Missing actual workflow step: ${name}`); return found; }
@@ -109,7 +109,13 @@ describe("actual native workflow publication eligibility", () => {
     for (const [event, publish, ready, allowed] of [["push", true, "true", false], ["workflow_dispatch", undefined, "true", false], ["workflow_dispatch", true, undefined, false], ["workflow_dispatch", true, "false", false], ["workflow_dispatch", true, "true", true]]) {
       expect(runInNewContext(expression, { github: { event_name: event }, inputs: { publish }, vars: { AXIOM_DESKTOP_PUBLICATION_READY: ready } })).toBe(allowed);
     }
-    expect(workflow.jobs.publish.environment).toBe("desktop-release"); // actual reviewer configuration remains unverified
+    // Manual runs keep the desktop-release environment (actual reviewer configuration remains unverified);
+    // only the V19 caller sets v19_gate, and then the V19 approval step is the gate.
+    const environment = workflow.jobs.publish.environment!.replace(/^\$\{\{\s*|\s*\}\}$/g, "").replace(/==/g, "===").replace(/'/g, '"');
+    expect(runInNewContext(environment, { inputs: {} })).toBe("desktop-release");
+    expect(runInNewContext(environment, { inputs: { v19_gate: false } })).toBe("desktop-release");
+    expect(runInNewContext(environment, { inputs: { v19_gate: true } })).toBe("desktop-release-v19");
+    expect(workflow.jobs.publish.steps.find(item => item.run?.includes("gate.sh request"))?.if).toBe("inputs.v19_gate == true");
     expect(workflow.jobs.publish.steps.find(item => item.with?.["artifact-ids"] !== undefined)?.with?.["artifact-ids"]).toBe("${{ needs.verify-candidate.outputs.artifact_id }}");
   });
 });
