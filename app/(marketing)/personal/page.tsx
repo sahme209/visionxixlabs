@@ -13,10 +13,10 @@ export const metadata: Metadata = {
 
 /** What a one-person workspace gets, each an existing V19 capability. */
 const INCLUDED = [
-  "Approval before production, a receipt for every deployment, and one-step rollback",
+  "Readiness checks and a receipt for every deployment, and one-step rollback",
   "The agent gateway for Cursor, Claude Code, Codex or your own agent",
   "Cloud access for your agent without a stored key: after you approve, it gets one 10-minute token for that action",
-  "Change watch for an AWS or Azure account, set up from one template",
+  "Change watch for an AWS, Azure or Google Cloud account, set up without code",
   "Unlimited projects, environments and deployments through your own runner",
   `${SERVICE_PRICING.freeServices} production services free for good (${SERVICE_PRICING.earlySignupFreeServices} if you sign up before ${new Date(`${SERVICE_PRICING.chargingStarts}T00:00:00Z`).toLocaleDateString("en-US", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" })})`,
   "Help from V19's AI support and the full documentation",
@@ -41,8 +41,9 @@ export default function PersonalPage() {
           Nothing reaches production until you say so.
         </h1>
         <p className="mt-6 max-w-2xl text-base leading-7 text-zinc-400">
-          The same change safety V19 gives banks and insurers, for your own side projects. Hold every production change,
-          whether you or your AI coding agent made it, approve the exact action, and put it back in one step if it goes wrong.
+          The same change safety V19 gives banks and insurers, for your own side projects. Your AI coding agent asks before
+          a production change and you approve the exact action. Your own deployments get readiness checks and a receipt, and
+          any of them goes back in one step if it goes wrong.
         </p>
         <div className="mt-8 flex flex-wrap gap-3">
           <Link href="/download" className="inline-flex min-h-11 items-center rounded-full bg-zinc-100 px-5 text-sm font-semibold text-zinc-950 hover:bg-white">Download V19, free</Link>
@@ -66,7 +67,8 @@ export default function PersonalPage() {
           <p className="mt-6 max-w-3xl text-xs leading-5 text-zinc-500">
             The agent gateway is a control point for agents that ask it first, not a sandbox: it cannot stop an agent that
             ignores it, so keep your cloud keys least-privilege too. In a one-person workspace you approve your own agent&apos;s
-            requests, and V19 marks each of those decisions in the request and the audit log.
+            requests, and V19 marks each of those decisions in the request and the audit log. Requiring approval for your own
+            deployments needs a second owner or admin, because nobody approves their own deployment.
           </p>
         </div>
       </section>

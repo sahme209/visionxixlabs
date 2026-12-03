@@ -26,6 +26,6 @@ export const showFirstDeploySteps = (steps: readonly FirstDeployStep[]) => steps
 export interface StartingPoint { id: "agent" | "approve" | "watch"; title: string; detail: string; href: string }
 export const STARTING_POINTS: readonly StartingPoint[] = [
   { id: "agent", title: "Guard my AI coding agent", detail: "Cursor, Claude Code, Codex or your own agent asks V19 before a production change, and you approve the exact action.", href: "/docs/agent-gateway#connect" },
-  { id: "approve", title: "Approve before production", detail: "Hold every production deployment until someone approves it, with a receipt and a one-click way back.", href: "/docs/approval-workflow#approval-flow" },
-  { id: "watch", title: "Watch my cloud account", detail: "One template on AWS or Azure, no code. See production changes that were made outside your pipeline.", href: "/docs/audit-logs#changes-outside-v19" },
+  { id: "approve", title: "Approve before production", detail: "Hold every production deployment until someone other than the person deploying approves it, with a receipt and a one-click way back.", href: "/docs/governance-approvals#rules" },
+  { id: "watch", title: "Watch my cloud account", detail: "No code on AWS, Azure or Google Cloud. See production changes that were made outside your pipeline.", href: "/docs/audit-logs#changes-outside-v19" },
 ];
