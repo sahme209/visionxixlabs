@@ -34,7 +34,7 @@ export async function assessDeployRisk(organizationId: string, environment: Env,
   const clock = localClock(now, tz);
   const risk = scoreChangeRisk({
     kind: "deployment", tier: environment.tier, blastRadiusPercent: 100, destructive: false,
-    hasRollbackPlan: previousSuccess, agentInitiated: false, stabilityElevated: stability?.level === "elevated", openIncident,
+    hasRollbackPlan: previousSuccess, noRollbackReason: "no earlier successful deploy here to roll back to", agentInitiated: false, stabilityElevated: stability?.level === "elevated", openIncident,
     errorBudgetBurning: !!budget && (budget.evaluation.verdict === "burning_fast" || budget.evaluation.verdict === "exhausted"),
     localHour: clock.hour, localWeekday: clock.weekday,
   });

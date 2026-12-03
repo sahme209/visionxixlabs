@@ -251,7 +251,7 @@ const KNOWN_LOAD_ERRORS: Record<string, string> = {
 
 /** Never surface a raw API error code (e.g. "desktop_session_required") directly to the user. */
 function friendlyLoadError(code: string): string {
-  return KNOWN_LOAD_ERRORS[code] ?? "Something went wrong loading your requests. Please try again.";
+  return KNOWN_LOAD_ERRORS[code] ?? plainError(code, "Deployment requests couldn't be loaded. Try again shortly.");
 }
 
 export function DeploymentRequestsView({ active = true, onIntakeOpenChange, savedRelease, savedReleaseSection, resumeIntake, onReviewAgentPlans, onRecoverSavedRelease, activityWorkspace, onInspectReleaseBatches, pendingPlaybookAttempts, releaseClosureDrafts }: {
@@ -434,7 +434,7 @@ export function DeploymentRequestsView({ active = true, onIntakeOpenChange, save
         setLastSuccessfulLoadAt(new Date());
         setLoadError(undefined);
       } else {
-        setLoadError(plainError(result.error));
+        setLoadError(result.error);
       }
     } catch {
       if (ownsLoad()) setLoadError("network_error");

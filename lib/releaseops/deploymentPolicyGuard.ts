@@ -89,7 +89,7 @@ export interface DeploymentPolicyInput {
 
 export type DeploymentPolicyDecision =
   | { ok: true; policyId: string | null; sourceCommitSha: string; pullRequestUrl: string | null }
-  | { ok: false; error: string; policyId?: string };
+  | { ok: false; error: string; policyId?: string; message?: string };
 
 function validSourceRef(value: string): boolean {
   return value.length > 0
@@ -188,7 +188,7 @@ export async function evaluateDeploymentPolicy(
     });
     if (!ci.ok) return { ok: false, error: ci.error, policyId: policy.id };
     if (ci.data.state === "no_checks") return { ok: false, error: "branch_policy_tests_required_no_checks", policyId: policy.id };
-    if (ci.data.state === "required_missing") return { ok: false, error: "branch_policy_required_check_missing", policyId: policy.id };
+    if (ci.data.state === "required_missing") return { ok: false, error: "branch_policy_required_check_missing", policyId: policy.id, message: missingCheckMessage(ci.data.missingCheck, ci.data.reportedChecks) };
     if (ci.data.state === "pending") return { ok: false, error: "branch_policy_tests_pending", policyId: policy.id };
     if (ci.data.state === "failure") return { ok: false, error: "branch_policy_tests_failed", policyId: policy.id };
   }
@@ -311,4 +311,13 @@ export async function checkLegacyEcsPromotionRequirement(
   } catch {
     return { ok: false, error: "branch_policy_lookup_failed" };
   }
+}
+
+/** Names the check the policy expected and what GitHub reported, with a hint when only the letter case differs. */
+export function missingCheckMessage(expected: string | undefined, reported: string[] | undefined): string {
+  const want = expected ? `"${expected}"` : "a required check";
+  const seen = reported?.length ? ` GitHub reported: ${reported.join(", ")}.` : " GitHub reported no checks for this commit.";
+  const nearly = expected ? reported?.find((name) => name.toLowerCase() === expected.toLowerCase()) : undefined;
+  const hint = nearly ? ` Check names are case-sensitive: change the policy's check name to "${nearly}" in Settings → Git & PRs → Branch policies.` : " Run that check in CI, or fix the check name in Settings → Git & PRs → Branch policies.";
+  return `The branch policy requires a check named ${want}, but it hasn't reported on this commit.${seen}${hint} Nothing was dispatched.`;
 }

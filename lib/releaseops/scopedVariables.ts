@@ -60,7 +60,8 @@ export function scopeKeyFor(environmentId: string | null): VariableScope {
 export function validateVariable(input: { key: string; value: string; scopeKey: string; description?: string | null }): VariableInputError[] {
   const errors: VariableInputError[] = [];
   if (!KEY.test(input.key)) errors.push("key_invalid");
-  else if (looksLikeSecretKey(input.key)) errors.push("looks_like_secret_key");
+  // A secret-sounding name is fine when its value is a reference to a secret manager, not the secret.
+  else if (looksLikeSecretKey(input.key) && !parseSecretReference(input.value)) errors.push("looks_like_secret_key");
   if (input.value.length > MAX_VARIABLE_VALUE) errors.push("value_too_long");
   // eslint-disable-next-line no-control-regex
   if (/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/.test(input.value)) errors.push("value_has_control_characters");

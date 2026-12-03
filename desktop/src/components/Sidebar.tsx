@@ -66,8 +66,9 @@ export function Sidebar({ activeView, onNavigate, onOpenWelcome, homeVisible = f
       </div>
       {!compact && identity && (
         <details className="studio-rail-workspace" ref={workspaceDetails.ref} onKeyDown={workspaceDetails.onKeyDown} onBlur={workspaceDetails.onBlur}>
-          <summary aria-label="Current workspace"><Layers aria-hidden="true" size={16} /><span>Workspace</span><ChevronDown aria-hidden="true" size={13} /></summary>
+          <summary aria-label="Current workspace"><Layers aria-hidden="true" size={16} /><span className="truncate">{identity.workspaceName ?? "Workspace"}</span><ChevronDown aria-hidden="true" size={13} /></summary>
           <div className="studio-rail-workspace-context">
+            {identity.workspaceName && <p className="mb-2 text-sm text-white">{identity.workspaceName}</p>}
             <p className="text-xs text-zinc-400">Workspace ID</p>
             <p className="mt-1 break-all text-xs">{identity.organizationId}</p>
             <p className="mt-3 text-xs text-zinc-400">{identity.access.allowed ? "Access verified" : "Access needs attention"}</p>

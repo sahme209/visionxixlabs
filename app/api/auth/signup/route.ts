@@ -53,8 +53,11 @@ export async function POST(req: NextRequest) {
     }
     const normalizedEmail = email.trim().toLowerCase();
     const normalizedName = typeof name === "string" ? name.trim() : "";
-    if (normalizedEmail.length > 254 || normalizedName.length > 100) {
-      return NextResponse.json({ error: "The email or name is too long." }, { status: 400 });
+    if (normalizedEmail.length > 254) {
+      return NextResponse.json({ error: "The email address is too long. Use one with at most 254 characters." }, { status: 400 });
+    }
+    if (normalizedName.length > 100) {
+      return NextResponse.json({ error: "The name is too long. Use at most 100 characters." }, { status: 400 });
     }
     if (!viaInvite) {
       const pairing = await prisma.desktopPairingChallengeRecord.findUnique({ where: { id: String(desktopChallenge).trim() } });

@@ -61,6 +61,11 @@ export function platformFromSystemInfo(platform: string, arch: string): DesktopP
   return "unknown";
 }
 
+/** A plain device description for the pairing page; never the browser's legacy "MacIntel" string. */
+export function deviceKindLabel(value: DesktopPlatform): string {
+  return value === "macos-arm" ? "Mac (Apple silicon)" : value === "macos-intel" ? "Mac (Intel)" : value === "windows" ? "Windows PC" : value === "linux" ? "Linux computer" : "Desktop";
+}
+
 async function platform(): Promise<DesktopPlatform> {
   try {
     const info = await invoke<{ platform: string; arch: string }>("get_system_info");
@@ -116,7 +121,7 @@ export async function signInWithBrowser(intent: DesktopAuthIntent, onWaiting: ()
     origin, "/api/desktop/pair/start",
     {
       deviceFingerprint: fingerprint,
-      deviceLabel: `${navigator.platform || "Desktop"} · ${DESKTOP_PRODUCT_NAME}`,
+      deviceLabel: `${deviceKindLabel(devicePlatform)} · ${DESKTOP_PRODUCT_NAME}`,
       platform: devicePlatform,
       desktopVersion: DESKTOP_VERSION,
       intent,

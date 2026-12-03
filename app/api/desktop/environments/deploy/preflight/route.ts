@@ -38,7 +38,11 @@ export async function POST(request: NextRequest): Promise<Response> {
     allowApiKey: false,
     requiredCapability: "deploy:execute",
   });
-  if (!session) return NextResponse.json({ ok: false, error: "desktop_session_required" }, { status: 401 });
+  if (!session) {
+    // Signed in but without deploy rights (read-only, finance viewer, custom role): say so instead of a bare sign-in error.
+    const signedIn = await resolveRequestDesktopSession(request, { requiredScope: "pipeline:read", route: "POST /api/desktop/environments/deploy/preflight", allowApiKey: false, recordHeartbeat: false });
+    return signedIn ? NextResponse.json({ ok: false, error: "deploy_permission_required" }, { status: 403 }) : NextResponse.json({ ok: false, error: "desktop_session_required" }, { status: 401 });
+  }
 
   const body = (await request.json().catch(() => null)) as {
     repositoryFullName?: unknown;
@@ -169,7 +173,7 @@ export async function POST(request: NextRequest): Promise<Response> {
         installationToken: token.token,
       });
   if (!decision.ok) {
-    return NextResponse.json({ ok: false, error: decision.error, policyId: decision.policyId ?? null }, { status: 409 });
+    return NextResponse.json({ ok: false, error: decision.error, policyId: decision.policyId ?? null, ...("message" in decision && decision.message ? { message: decision.message } : {}) }, { status: 409 });
   }
 
   // What else the deploy will check, reported here so "ready" means the deploy would go ahead.
@@ -213,10 +217,12 @@ export async function POST(request: NextRequest): Promise<Response> {
   }
 
   const ticketRule = parseChangeTicketRule(environment.changeTicketRule);
+  let bypassAgreed: { soleAdmin: boolean; expiresAt?: string | null } | null = null;
   if (emergencyBypass) {
     const agreement = await bypassAgreement({ organizationId, environmentId, repositoryFullName, commitSha: decision.sourceCommitSha, deployerUserId: String(session.userId), now: new Date() }).catch(() => null);
     if (!agreement) blockers.push({ error: "deploy_approvals_unavailable" });
     else if (!agreement.ok) blockers.push({ error: agreement.error });
+    else bypassAgreed = agreement.soleAdmin ? { soleAdmin: true } : { soleAdmin: false, expiresAt: agreement.expiresAt ?? null };
   }
 
   // Advisory: what changes in the software bill of materials versus the image running now.
@@ -235,6 +241,7 @@ export async function POST(request: NextRequest): Promise<Response> {
       ...(risk ? { risk: { level: risk.level, reasons: risk.reasons } } : {}),
       ready: blockers.filter((b) => b.error !== "stability_reason_required").length === 0,
       blockers,
+      ...(bypassAgreed ? { bypassAgreed } : {}),
       databaseChanges,
       deployMode: imageTarget ? "image" : workflowTarget ? "workflow" : "restart",
       ...(ticketRule && ticketRule !== "unreadable" ? { changeTicketRequired: ticketRule.provider } : {}),

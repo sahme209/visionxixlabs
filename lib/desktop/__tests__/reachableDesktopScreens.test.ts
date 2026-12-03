@@ -74,7 +74,7 @@ it('keeps all ten customer screens navigable when data services are unavailable,
   // Body landmarks and settled failure states cannot be satisfied by TopBar.
   if(label==='Agent')await screen.findByRole('button',{name:'Retry models'});
   if(label==='Saved Tasks')await screen.findByRole('region',{name:'V19 Bot workspace'});
-  if(label==='Deployments')await screen.findByText('Something went wrong loading your requests. Please try again.');
+  if(label==='Deployments')await screen.findByText("Deployment requests couldn't be loaded. Try again shortly.");
   if(label==='Tickets')await screen.findByText('Ticket records could not be verified. Refresh to try again.');
   if(label==='Repositories'){
    await screen.findByText('Repository directory is unavailable. Refresh to try again.');

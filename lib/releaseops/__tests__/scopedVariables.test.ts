@@ -14,6 +14,8 @@ describe("scoped variables", () => {
   it("refuses secret-looking names and values so credentials stay scoped and encrypted", () => {
     expect(ok("DB_PASSWORD")).toContain("looks_like_secret_key");
     expect(ok("STRIPE_API_KEY")).toContain("looks_like_secret_key");
+    // A secret-sounding name may hold a reference to a secret manager (never the secret itself).
+    expect(validateVariable({ key: "DB_PASSWORD", value: "secret://aws-sm/prod/db#password", scopeKey: "workspace" })).toEqual([]);
     for (const v of ["AKIAABCDEFGHIJKLMNOP", "ghp_" + "a".repeat(36), "-----BEGIN RSA PRIVATE KEY-----", "postgres://u:p@host/db", "sk_live_" + "a".repeat(24)])
       expect(ok("CONFIG", v)).toContain("looks_like_secret_value");
     expect(ok("GITHUB_TOKEN")).toContain("looks_like_secret_key");

@@ -14,12 +14,14 @@ import { isVerifiedIntegrationStatus } from "../lib/integrationStatusPresentatio
 import {type DesktopUsageSummary} from "../../../lib/desktop/desktopBillingSummary";
 import { AGENT_PROFILES } from "../../../lib/axiom/agentRuntime/agentProfiles";
 import { DeploymentWorkflowEvidence } from "../components/DeploymentWorkflowEvidence";
+import { EnvironmentConfigurationPanel } from "../components/EnvironmentConfigurationPanel";
+import { RolloutStrategyHelper } from "../components/RolloutStrategyHelper";
 import {AzureGuidedConnection} from "../components/AzureGuidedConnection";
 import {AwsGuidedConnection} from "../components/AwsGuidedConnection";
 import {GcpGuidedConnection} from "../components/GcpGuidedConnection";
 import { AwsReadOnlyEnrollment } from "../components/AwsReadOnlyEnrollment";
 import { AzureReadOnlyEnrollment } from "../components/AzureReadOnlyEnrollment";
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { open } from "@tauri-apps/plugin-shell";
 import { invoke } from "@tauri-apps/api/core";
 import {
@@ -46,7 +48,7 @@ import {
   Trees,
 } from "lucide-react";
 import { normalizeTags, planFanOut } from "../../../lib/releaseops/environmentTags";
-import { evaluateChangeWindow, formToRule, parseChangeWindowRule, ruleToForm, WEEKDAYS, type Weekday } from "../../../lib/releaseops/environmentChangeWindow";
+import { evaluateChangeWindow, formatInRuleZone, formToRule, parseChangeWindowRule, ruleToForm, WEEKDAYS, type Weekday } from "../../../lib/releaseops/environmentChangeWindow";
 import { findRollbackTarget, rollbackCommitMatches, type RollbackTarget } from "../../../lib/releaseops/rollbackTarget";
 import { desktopClient, type FanOutStatusDto, type DatabaseChangeEvidence, type DeploymentExecution, type ServiceDeploymentTarget, type SbomChange, type EnterpriseAiUsageView, type VerifiedDesktopIdentity, type WorkspaceMember } from "../lib/desktopClient";
 import { StatusIconChip } from "../components/StatusBadge";
@@ -263,6 +265,7 @@ export function SettingsView({ identity, initialSection, onClose, onOpenReposito
           ))}</div>})}
           <div className="mt-6 border-t border-white/6 pl-3 pt-5">
             <p className="text-[10px] uppercase tracking-[0.16em] text-zinc-400">Current workspace</p>
+            {identity.workspaceName && <p className="mt-2 truncate text-xs text-white">{identity.workspaceName}</p>}
             <p className="mt-2 truncate text-xs text-zinc-400" title={identity.organizationId}>{identity.organizationId}</p>
             <p className="mt-1 text-[11px] text-zinc-400">{identity.kind === "desktop_session" ? "Paired desktop session" : "Enterprise recovery credential"}</p>
           </div>
@@ -293,7 +296,7 @@ export function SettingsView({ identity, initialSection, onClose, onOpenReposito
           {active === "permissions" && <PermissionsSection identity={identity} />}
             {active === "git" && <GitSection />}
           {active === "environments" && <EnvironmentsSection identity={identity} />}
-          {active === "identity" && <><IdentitySection /><ChatApprovalsSection /><EnterpriseSection /></>}
+          {active === "identity" && <><IdentitySection identity={identity} /><ChatApprovalsSection /><EnterpriseSection /></>}
           {active === "worktrees" && <WorktreesSection onOpenRepository={onOpenRepository} />}
           {active === "integrations" && <IntegrationsSection identity={identity} />}
           </fieldset>
@@ -355,6 +358,7 @@ function GeneralSection({ identity, onOpenSection, prefs, preferenceReadFailed, 
     <div className="studio-settings-overview-column">
     <h2 className="studio-settings-general-title">General</h2>
     <dl className="studio-settings-facts">
+      <WorkspaceNameFact key={`name-${identity.organizationId}`} name={identity.workspaceName} canRename={identity.kind === "desktop_session" && (identity.role === "owner" || identity.role === "admin")} />
       <WorkspaceIdFact key={identity.organizationId} id={identity.organizationId} />
       <div><dt>Device time zone</dt><dd>{localZone || "Unavailable"}</dd></div>
       {identity.kind === "desktop_session" && <div className="studio-settings-owner-fact">
@@ -442,7 +446,7 @@ function NotificationPreference({prefs, onSave, preferencesLocked}: PreferenceSe
     }
   }
   return <div className="studio-settings-notification">
-    <ToggleRow title="System notifications" detail="Notify when an approval or deployment needs attention."
+    <ToggleRow title="System notifications" detail={`${enabled ? "On" : "Off"}: V19 ${enabled ? "notifies" : "won't notify"} you when an approval or deployment needs attention. Your operating system also has to allow V19 to show notifications; Test checks both.`}
       enabled={enabled} disabled={preferencesLocked || !prefs || testing}
       onToggle={() => {
         setResult(undefined);
@@ -451,10 +455,47 @@ function NotificationPreference({prefs, onSave, preferencesLocked}: PreferenceSe
       action={<button data-help-id="settings.workspace.notification-test" type="button"
         className="btn-secondary" disabled={preferencesLocked || !enabled} aria-disabled={testing}
         onClick={() => void testNotification()}>Test</button>}/>
+    {!enabled && <p className="studio-settings-notification-status">Turn notifications on to send a test.</p>}
     {enabled && <p className="studio-settings-notification-status" role="status">
       {testing ? "Requesting a test notification…" : result ? notificationTestStatus[result] : ""}
     </p>}
   </div>;
+}
+
+/** What a production branch policy still lacks, or null when it has a prior environment, a merged PR and passing tests. */
+export function productionPolicyGaps(priorEnvironmentId: string, requirePrLink: boolean, requireTestsPassing: boolean): string | null {
+  const missing = [!priorEnvironmentId && "a prior environment", !requirePrLink && "a merged pull request", !requireTestsPassing && "passing tests"].filter(Boolean) as string[];
+  if (!missing.length) return null;
+  return `Production also needs ${missing.length === 1 ? missing[0] : `${missing.slice(0, -1).join(", ")} and ${missing[missing.length - 1]}`}.`;
+}
+
+export function WorkspaceNameFact({name, canRename}: {name?: string; canRename: boolean}) {
+  const [current, setCurrent] = useState(name ?? "");
+  const [draft, setDraft] = useState(name ?? "");
+  const [editing, setEditing] = useState(false);
+  const [status, setStatus] = useState<{tone: "ok" | "error"; text: string}>();
+  const [saving, setSaving] = useState(false);
+  async function save() {
+    const value = draft.replace(/\s+/g, " ").trim();
+    if (value.length < 2 || value.length > 80) { setStatus({tone: "error", text: "Use 2 to 80 characters for the workspace name."}); return; }
+    setSaving(true); setStatus(undefined);
+    const result = await desktopClient.renameWorkspace(value);
+    setSaving(false);
+    if (!result.ok) { setStatus({tone: "error", text: humanError(result.error, "The workspace name could not be saved. Try again.")}); return; }
+    setCurrent(result.data.name); setDraft(result.data.name); setEditing(false);
+    setStatus({tone: "ok", text: "Workspace renamed. Members see the new name the next time their app checks access."});
+  }
+  return <div><dt>Workspace name</dt><dd>
+    {editing ? <span className="flex flex-wrap items-center gap-2">
+      <input aria-label="Workspace name" value={draft} maxLength={80} onChange={event => setDraft(event.target.value)} className="rounded border border-white/10 bg-transparent px-2 py-1 text-sm" />
+      <button type="button" disabled={saving} onClick={() => void save()} className="rounded border border-white/15 px-2 py-1 text-xs">{saving ? "Saving…" : "Save name"}</button>
+      <button type="button" disabled={saving} onClick={() => { setEditing(false); setDraft(current); setStatus(undefined); }} className="px-2 py-1 text-xs text-zinc-400">Cancel</button>
+    </span> : <span className="flex flex-wrap items-center gap-2">
+      <span>{current || "Not named yet"}</span>
+      {canRename && <button type="button" onClick={() => setEditing(true)} className="rounded border border-white/15 px-2 py-1 text-xs">{current ? "Rename" : "Name this workspace"}</button>}
+    </span>}
+    {status && <span role={status.tone === "error" ? "alert" : "status"} className={`mt-1 block text-xs ${status.tone === "error" ? "text-red-300" : "text-zinc-400"}`}>{status.text}</span>}
+  </dd></div>;
 }
 
 function WorkspaceIdFact({id}: {id: string}) {
@@ -833,7 +874,7 @@ const ROLE_OPTIONS: Array<{ value: Exclude<WorkspaceMember["role"], "owner">; la
 const ROLE_SUMMARIES: Record<WorkspaceMember["role"], string> = {
   owner: "All controls, including admins and emergency production bypass.",
   admin: "Manage policy, integrations, members, GitHub changes, and deployments.",
-  operator: "Create branches, commit through governed flows, open PRs, and run approved deployments.",
+  operator: "Runs deployments that are already approved, opens branches and pull requests, and runs scans. Approves deploys only when named in an approver group; cannot manage billing or members.",
   security_reviewer: "Read evidence and approve or reject Agent actions; cannot deploy or change code.",
   finance_viewer: "Read workspace access and usage only.",
   read_only: "Read workspace and repository context; no changes or execution.",
@@ -900,7 +941,10 @@ function PermissionsSection({ identity }: { identity: VerifiedDesktopIdentity })
     }
   }
 
+  const [pendingRole, setPendingRole] = useState<{ userId: string; role: Exclude<WorkspaceMember["role"], "owner"> } | null>(null);
+  const [roleSaved, setRoleSaved] = useState<string | null>(null);
   async function changeRole(userId: string, role: Exclude<WorkspaceMember["role"], "owner">) {
+    setPendingRole(null); setRoleSaved(null);
     if (!canManage || savingUserId || desktopClient.config !== context || desktopClient.getContextRevision() !== revision) return;
     setSaving({ scope, userId });
     try {
@@ -909,6 +953,8 @@ function PermissionsSection({ identity }: { identity: VerifiedDesktopIdentity })
       setSaving(null);
       // Keep the member list visible; show why the change was refused next to it.
       if (!result.ok) { setRead((prev) => ({ scope, data: prev?.scope === scope ? prev.data : null, error: humanError(result.error, "Workspace role could not be updated. Refresh before trying again.") })); return; }
+      const who = members?.find((m) => m.userId === userId);
+      setRoleSaved(`Saved: ${who?.displayName || who?.email || "the member"} is now ${role.replaceAll("_", " ")}.`);
       load();
     } catch {
       if (activeScope.current === scope && desktopClient.config === context && desktopClient.getContextRevision() === revision) {
@@ -936,15 +982,25 @@ function PermissionsSection({ identity }: { identity: VerifiedDesktopIdentity })
             ? <span className="rounded-full border border-white/10 px-2.5 py-1 text-[10px] uppercase tracking-wider text-zinc-400">Owner</span>
             : <select data-help-id="settings.workspace.member-role"
                 aria-label={`Role for ${member.email}`}
-                value={member.role}
+                value={pendingRole?.userId === member.userId ? pendingRole.role : member.role}
                 disabled={locked}
-                onChange={(event) => void changeRole(member.userId, event.target.value as Exclude<WorkspaceMember["role"], "owner">)}
+                onChange={(event) => { setRoleSaved(null); setPendingRole({ userId: member.userId, role: event.target.value as Exclude<WorkspaceMember["role"], "owner"> }); }}
                 className="rounded-lg border border-white/10 bg-black/30 px-3 py-2 text-xs text-zinc-200 disabled:opacity-50"
               >
                 {ROLE_OPTIONS.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
               </select>}
         />;
       })}
+      {pendingRole && (() => {
+        const who = members?.find((m) => m.userId === pendingRole.userId);
+        if (!who) return null;
+        return <div role="group" aria-label="Confirm role change" className="flex flex-wrap items-center gap-2 px-4 py-3 text-[12px] text-zinc-200">
+          <span>Change {who.displayName || who.email} from {who.role.replaceAll("_", " ")} to {pendingRole.role.replaceAll("_", " ")}? This takes effect on their next action.</span>
+          <button type="button" onClick={() => void changeRole(pendingRole.userId, pendingRole.role)} disabled={Boolean(savingUserId)} className="rounded-md border border-white/15 px-2.5 py-1 text-[11px]">Change role</button>
+          <button type="button" onClick={() => setPendingRole(null)} className="px-2.5 py-1 text-[11px] text-zinc-400">Cancel</button>
+        </div>;
+      })()}
+      {roleSaved && <p role="status" className="px-4 py-2 text-[12px] text-zinc-300">{roleSaved}</p>}
     </Group>
     <Group label="Authority model">
       <ActionRow title="Read" detail="Workspace and repository context without changes." action={<span className="text-xs text-zinc-500">All accepted roles</span>} />
@@ -1322,7 +1378,22 @@ interface EnvironmentListItem {
   archivedTenant?: string | null;
 }
 
+/** What this person's current role lets them do in the environment and deploy screens. The server still decides. */
+const WorkspaceAuthority = createContext<{ canAdminister: boolean; canDeploy: boolean; role?: string }>({ canAdminister: true, canDeploy: true });
+export function authorityFor(identity: VerifiedDesktopIdentity) {
+  const canAdminister = identity.kind === "api_key" || identity.role === "owner" || identity.role === "admin";
+  return { canAdminister, canDeploy: canAdminister || identity.capabilities.includes("deploy:execute"), role: identity.role };
+}
+const ADMIN_ONLY = "Only workspace owners and admins can change this.";
+function RoleLimitsNotice({ identity }: { identity: VerifiedDesktopIdentity }) {
+  const a = authorityFor(identity);
+  if (a.canAdminister) return null;
+  const role = (identity.role ?? "member").replaceAll("_", " ");
+  return <p role="note" className="mb-4 rounded-md border border-white/10 px-3 py-2 text-[12px] text-zinc-300">You're signed in as {role}. You can see environments{a.canDeploy ? " and deploy to them" : ""}. Only owners and admins can change environments, approvals, tags or change windows{a.canDeploy ? "" : ", and your role can't deploy"}.</p>;
+}
+
 function EnvironmentsSection({ identity }: { identity: VerifiedDesktopIdentity }) {
+  const authority = authorityFor(identity);
   const [environments, setEnvironments] = useState<EnvironmentListItem[] | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [expandedId, setExpandedId] = useState<string | null>(null);
@@ -1360,7 +1431,9 @@ function EnvironmentsSection({ identity }: { identity: VerifiedDesktopIdentity }
   const missing = STANDARD_ENVIRONMENTS.filter((s) => !(environments ?? []).some((e) => e.slug === s.slug || e.tier === s.tier));
 
   return (
+    <WorkspaceAuthority.Provider value={authorityFor(identity)}>
     <div>
+      <RoleLimitsNotice identity={identity} />
       <SectionHeading title="Environments" detail="Choose where a verified commit runs. Development, testing, and production each map to their own cloud target; production additionally requires PR evidence, passing tests, and promotion of the exact commit." />
       <Notice title="A safe path by default" detail="Code moves through branch → pull request → verified development deploy → test → production. Selecting an environment never changes another environment's target." />
       {loadError && <p role="alert" className="mb-4 text-[12px] text-rose-300">{loadError}</p>}
@@ -1372,7 +1445,7 @@ function EnvironmentsSection({ identity }: { identity: VerifiedDesktopIdentity }
             title="No environments yet"
             detail="Create the standard development, staging and production set, or add one manually below."
             action={
-              <button data-help-id="settings.workspace.environments-create-standard-empty" type="button" onClick={() => void createStandardSet()} disabled={creating} className="rounded-md border border-white/10 bg-white/4 px-2.5 py-1 text-[11px] text-zinc-200 hover:bg-white/8 disabled:opacity-50">
+              <button data-help-id="settings.workspace.environments-create-standard-empty" type="button" onClick={() => void createStandardSet()} disabled={creating || !authority.canAdminister} title={authority.canAdminister ? undefined : ADMIN_ONLY} className="rounded-md border border-white/10 bg-white/4 px-2.5 py-1 text-[11px] text-zinc-200 hover:bg-white/8 disabled:opacity-50">
                 {creating ? "Creating…" : "Create development, staging, production"}
               </button>
             }
@@ -1383,7 +1456,7 @@ function EnvironmentsSection({ identity }: { identity: VerifiedDesktopIdentity }
             title="Missing standard environments"
             detail={`Not yet configured: ${missing.map((s) => s.slug).join(", ")}`}
             action={
-              <button data-help-id="settings.workspace.environments-create-standard-missing" type="button" onClick={() => void createStandardSet()} disabled={creating} className="rounded-md border border-white/10 bg-white/4 px-2.5 py-1 text-[11px] text-zinc-200 hover:bg-white/8 disabled:opacity-50">
+              <button data-help-id="settings.workspace.environments-create-standard-missing" type="button" onClick={() => void createStandardSet()} disabled={creating || !authority.canAdminister} title={authority.canAdminister ? undefined : ADMIN_ONLY} className="rounded-md border border-white/10 bg-white/4 px-2.5 py-1 text-[11px] text-zinc-200 hover:bg-white/8 disabled:opacity-50">
                 {creating ? "Creating…" : "Add missing"}
               </button>
             }
@@ -1403,14 +1476,16 @@ function EnvironmentsSection({ identity }: { identity: VerifiedDesktopIdentity }
             />
             {expandedId === env.id && <EnvironmentApprovalsEditor environment={env} onSaved={load} />}
             {expandedId === env.id && <EnvironmentTagsEditor environment={env} onSaved={load} />}
+            {expandedId === env.id && <EnvironmentConfigurationPanel environmentId={env.id} />}
             {expandedId === env.id && <EnvironmentChangeWindowEditor environment={env} onSaved={load} />}
             {expandedId === env.id && <DeploymentTargetPanel environment={env} environments={environments ?? []} identity={identity} />}
           </div>
         ))}
       </Group>
       {(environments ?? []).some((e) => e.tags?.some((t) => /^(tenant|ring|region|batch):/.test(t))) && <FanOutPreview environments={environments ?? []} />}
-      <NewEnvironmentForm onCreated={load} />
+      <NewEnvironmentForm onCreated={load} environmentCount={environments?.length ?? 0} />
     </div>
+    </WorkspaceAuthority.Provider>
   );
 }
 
@@ -1450,6 +1525,7 @@ export function DeployApprovalsInbox({ environments }: { environments: Environme
 
 /** How many owners or admins other than the deployer must approve releases to this environment. */
 export function EnvironmentApprovalsEditor({ environment, onSaved }: { environment: EnvironmentListItem; onSaved: () => void }) {
+  const authority = useContext(WorkspaceAuthority);
   const [current, setCurrent] = useState<{ level: number; approversShort: number } | null>(null);
   const [state, setState] = useState<{ kind: "idle" | "busy" | "saved" } | { kind: "error"; message: string }>({ kind: "idle" });
   useEffect(() => {
@@ -1466,7 +1542,7 @@ export function EnvironmentApprovalsEditor({ environment, onSaved }: { environme
   return (
     <div className="mx-4 mb-3 rounded-lg border border-white/8 bg-white/[0.02] p-3 text-[12px]">
       <label className="block text-zinc-400">Approvals before a release deploys here
-        <select data-help-id="settings.workspace.environment-approvals" value={current?.level ?? 0} disabled={current === null || state.kind === "busy"} onChange={(e) => void save(Number(e.target.value) as 0 | 1 | 2)} className="mt-1 w-full rounded-md border border-white/10 bg-black/25 px-2 py-1.5 text-zinc-200">
+        <select data-help-id="settings.workspace.environment-approvals" value={current?.level ?? 0} disabled={current === null || state.kind === "busy" || !authority.canAdminister} title={authority.canAdminister ? undefined : ADMIN_ONLY} onChange={(e) => void save(Number(e.target.value) as 0 | 1 | 2)} className="mt-1 w-full rounded-md border border-white/10 bg-black/25 px-2 py-1.5 text-zinc-200">
           <option value={0}>None</option>
           <option value={1}>1 owner or admin other than the deployer</option>
           <option value={2}>2 owners or admins other than the deployer</option>
@@ -1480,6 +1556,7 @@ export function EnvironmentApprovalsEditor({ environment, onSaved }: { environme
 
 /** Edit key:value tags (tenant:acme, region:eu, ring:1). Saved with a compare-and-set on the tags shown. */
 export function EnvironmentTagsEditor({ environment, onSaved }: { environment: EnvironmentListItem; onSaved: () => void }) {
+  const authority = useContext(WorkspaceAuthority);
   const [text, setText] = useState((environment.tags ?? []).join(" "));
   const [state, setState] = useState<{ kind: "idle" | "busy" | "saved" } | { kind: "error"; message: string }>({ kind: "idle" });
   const proposed = text.split(/[\s,]+/).filter(Boolean);
@@ -1496,9 +1573,9 @@ export function EnvironmentTagsEditor({ environment, onSaved }: { environment: E
       <label className="block text-zinc-400">Tags (key:value, space separated)
         <input data-help-id="settings.workspace.environment-tags" value={text} onChange={(e) => { setText(e.target.value); setState({ kind: "idle" }); }} placeholder="tenant:acme region:eu ring:1" spellCheck={false} className="mt-1 w-full rounded-md border border-white/10 bg-black/30 px-2 py-1.5 font-mono text-[12px] text-zinc-200" />
       </label>
-      {!normalized.ok && <p className="mt-1 text-amber-300">Use lowercase key:value tags, for example tenant:acme. Not valid: {normalized.invalid.join(", ")}</p>}
+      {!normalized.ok && <p className="mt-1 text-amber-300">{normalized.reasons.join(" ")} Not valid: {normalized.invalid.join(", ")}. Example: tenant:acme ring:1</p>}
       <div className="mt-2 flex items-center gap-3">
-        <button data-help-id="settings.workspace.environment-tags-save" type="button" disabled={!normalized.ok || state.kind === "busy"} onClick={() => void save()} className="rounded-md border border-white/10 px-2.5 py-1 text-[11px] text-zinc-200 hover:bg-white/6 disabled:opacity-50">{state.kind === "busy" ? "Saving…" : "Save tags"}</button>
+        <button data-help-id="settings.workspace.environment-tags-save" type="button" disabled={!normalized.ok || state.kind === "busy" || !authority.canAdminister} title={authority.canAdminister ? undefined : ADMIN_ONLY} onClick={() => void save()} className="rounded-md border border-white/10 px-2.5 py-1 text-[11px] text-zinc-200 hover:bg-white/6 disabled:opacity-50">{state.kind === "busy" ? "Saving…" : "Save tags"}</button>
         <span aria-live="polite" className={state.kind === "error" ? "text-amber-300" : "text-zinc-400"}>{state.kind === "saved" ? "Saved." : state.kind === "error" ? state.message : ""}</span>
       </div>
     </div>);
@@ -1506,14 +1583,25 @@ export function EnvironmentTagsEditor({ environment, onSaved }: { environment: E
 
 /** Roll back to the last good version: fills the form with it; dispatch still goes through every gate. */
 export function RollbackCard({ target, resolvedCommit, active, onPrepare }: { target: RollbackTarget; resolvedCommit: string | null; active: boolean; onPrepare: (ref: string, kind: "branch" | "tag") => void }) {
+  const [exact, setExact] = useState<{ kind: "idle" | "confirm" | "running" } | { kind: "done" | "error"; message: string }>({ kind: "idle" });
+  const [exactKey] = useState(() => crypto.randomUUID());
+  async function rollBackExactly(executionId: string) {
+    setExact({ kind: "running" });
+    const result = await desktopClient.rollbackDeployment({ executionId, idempotencyKey: exactKey }).catch(() => ({ ok: false as const, error: "unavailable" }));
+    setExact(result.ok ? { kind: "done", message: "Rollback started with the same commit and artifact as that deployment. Follow it under Deployments." } : { kind: "error", message: humanError(result.error, "The rollback couldn't start. Try again, or use Deployments → Roll back to this.") });
+  }
   if (target.kind === "none") return target.reason === "no_earlier_success" ? <p className="mt-3 text-[11px] text-zinc-500">No older successful version of this repository is recorded here (only the one deployed now), so there is nothing to roll back to.</p> : null;
   const matches = active ? rollbackCommitMatches(target, resolvedCommit) : null;
   const when = new Date(target.to.createdAt).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
   return (
     <div className="mt-3 rounded-lg border border-white/10 bg-white/[0.02] px-3 py-2 text-[12px]">
-      <p className="text-zinc-300">Last good version here: <span className="font-mono">{target.to.sourceCommitSha!.slice(0, 12)}</span> from {target.to.sourceKind} <span className="font-mono">{target.to.sourceRef}</span>, deployed {when}.</p>
-      <p className="mt-1 text-zinc-500">{target.note} Rolling back is an ordinary deployment: policy, checks, rings, change window and approvals still apply.</p>
+      <p className="text-zinc-300">Version to roll back to: <span className="font-mono">{target.to.sourceCommitSha!.slice(0, 12)}</span> from {target.to.sourceKind} <span className="font-mono">{target.to.sourceRef}</span>, deployed {when}. It is the last good version before the one deployed now{target.from.sourceCommitSha ? <> (<span className="font-mono">{target.from.sourceCommitSha.slice(0, 7)}</span>)</> : null}.</p>
+      <p className="mt-1 text-zinc-500">{target.note} Rolling back is an ordinary deployment: policy, checks, rings, change window and approvals still apply.{target.to.sourceKind === "branch" ? " Prepare rollback fills the form with the branch as it is now; Roll back to this exact commit redeploys the recorded commit and artifact, like Deployments → Roll back to this." : ""}</p>
       <button data-help-id="settings.workspace.deploy-rollback" type="button" onClick={() => onPrepare(target.to.sourceRef!, target.to.sourceKind === "tag" ? "tag" : "branch")} className="mt-2 rounded-md border border-white/10 px-2.5 py-1 text-[11px] text-zinc-200 hover:bg-white/6">Prepare rollback to this version</button>
+      {target.to.sourceKind === "branch" && (exact.kind === "confirm"
+        ? <span className="ml-2 inline-flex gap-1.5"><button type="button" onClick={() => void rollBackExactly(target.to.id)} className="mt-2 rounded-md border border-white/15 px-2.5 py-1 text-[11px] text-white">Redeploy {target.to.sourceCommitSha!.slice(0, 7)}</button><button type="button" onClick={() => setExact({ kind: "idle" })} className="mt-2 px-2 py-1 text-[11px] text-zinc-400">Cancel</button></span>
+        : <button type="button" disabled={exact.kind === "running"} onClick={() => setExact({ kind: "confirm" })} className="ml-2 mt-2 rounded-md border border-white/10 px-2.5 py-1 text-[11px] text-zinc-200 hover:bg-white/6 disabled:opacity-50">{exact.kind === "running" ? "Rolling back…" : "Roll back to this exact commit"}</button>)}
+      {(exact.kind === "done" || exact.kind === "error") && <p role="status" className={`mt-2 ${exact.kind === "error" ? "text-amber-300" : "text-zinc-300"}`}>{exact.message}</p>}
       {active && <p aria-live="polite" className={`mt-2 ${matches === false ? "text-amber-300" : "text-zinc-400"}`}>{matches === null ? "Rollback prepared. Check readiness to confirm the commit before dispatching." : matches ? "Readiness resolved the same commit, so dispatching redeploys the last good version." : `Readiness resolved ${resolvedCommit!.slice(0, 12)}, not the last good commit: the branch has moved. Use a tag for that commit instead.`}</p>}
     </div>);
 }
@@ -1523,7 +1611,8 @@ function windowStatusText(stored: unknown, now: Date): string {
   const parsed = parseChangeWindowRule(stored);
   if (parsed.kind === "unreadable") return "The saved rule cannot be read, so deployments here are refused until it is fixed.";
   const d = evaluateChangeWindow(parsed, now);
-  const when = (iso: string | null) => (iso ? new Date(iso).toUTCString().replace(/:\d\d GMT$/, " UTC") : "");
+  const zone = parsed.kind === "rule" ? parsed.rule.timeZone : undefined;
+  const when = (iso: string | null) => formatInRuleZone(iso, zone);
   if (d.open) return d.reason === "no_rule" ? "No window set: deployments are allowed at any time." : `Open now${d.closesAt ? ` until ${when(d.closesAt)}` : ""}.`;
   if (d.reason === "freeze") return `Frozen: ${d.freezeReason}, until ${when(d.freezeEndsAt)}.${d.nextOpen ? ` Next opening ${when(d.nextOpen.startUtc)}.` : ""}`;
   return `Closed now.${d.nextOpen ? ` Next opening ${when(d.nextOpen.startUtc)}.` : " No opening in the next 31 days."}`;
@@ -1531,6 +1620,7 @@ function windowStatusText(stored: unknown, now: Date): string {
 
 /** Change windows and freezes for one environment. Deployments outside them are refused, except an audited production emergency bypass. */
 export function EnvironmentChangeWindowEditor({ environment, onSaved, now: fixedNow }: { environment: EnvironmentListItem; onSaved: () => void; now?: Date }) {
+  const authority = useContext(WorkspaceAuthority);
   // Re-evaluate every minute so "Frozen" or "Closed" clears when the freeze or window ends.
   const [tick, setTick] = useState(() => Date.now());
   useEffect(() => { if (fixedNow) return; const t = setInterval(() => setTick(Date.now()), 60_000); return () => clearInterval(t); }, [fixedNow]);
@@ -1548,7 +1638,10 @@ export function EnvironmentChangeWindowEditor({ environment, onSaved, now: fixed
     setState({ kind: "error", message: r.error === "change_window_changed" ? "Someone changed this window. Reload the list and try again." : r.error === "desktop_session_required" ? "Only owners and admins can change change windows." : r.error === "active_freeze_removal_refused" ? "A freeze that is in force can't be removed by editing the window. Use End freeze early below, which records who ended it and why. Nothing was changed." : humanError(r.error, "The change window could not be saved. Try again.") });
   }
   const storedRule = parseChangeWindowRule(environment.changeWindowRule ?? null);
-  const activeFreezeReasons = storedRule.kind === "rule" ? [...new Set(storedRule.rule.freezes.filter((f) => Date.parse(f.startUtc) <= now.getTime() && Date.parse(f.endUtc) > now.getTime()).map((f) => f.reason))] : [];
+  const liftedFreezes = storedRule.kind === "rule" ? storedRule.rule.liftedFreezes ?? [] : [];
+  const endedEarly = (f: { startUtc: string; reason: string }) => liftedFreezes.some((l) => Date.parse(l.occurrenceStartUtc) === Date.parse(f.startUtc) && l.reason === f.reason && Date.parse(l.endedAtUtc) <= now.getTime());
+  const activeFreezeReasons = storedRule.kind === "rule" ? [...new Set(storedRule.rule.freezes.filter((f) => Date.parse(f.startUtc) <= now.getTime() && Date.parse(f.endUtc) > now.getTime() && !endedEarly(f)).map((f) => f.reason))] : [];
+  const zone = storedRule.kind === "rule" ? storedRule.rule.timeZone : undefined;
   const [endWhy, setEndWhy] = useState("");
   const [endState, setEndState] = useState<{ kind: "idle" | "busy" } | { kind: "done" | "error"; message: string }>({ kind: "idle" });
   async function endFreeze(freezeReason: string) {
@@ -1585,12 +1678,13 @@ export function EnvironmentChangeWindowEditor({ environment, onSaved, now: fixed
       <label className="mt-2 block text-zinc-400">Freezes (one per line: start to end: reason)
         <textarea data-help-id="settings.workspace.change-window-freezes" value={form.freezesText} onChange={(e) => update({ freezesText: e.target.value })} rows={2} placeholder="2026-12-20 to 2027-01-02: Holiday freeze" spellCheck={false} className="mt-1 w-full rounded-md border border-white/10 bg-black/30 px-2 py-1.5 font-mono text-[12px] text-zinc-200" />
       </label>
+      {liftedFreezes.length > 0 && <ul className="mt-1 space-y-0.5 text-[11px] text-zinc-400">{liftedFreezes.map((l) => <li key={`${l.occurrenceStartUtc}|${l.reason}`}>Ended early: "{l.reason}" (from {formatInRuleZone(l.occurrenceStartUtc, zone)}) ended at {formatInRuleZone(l.endedAtUtc, zone)}.</li>)}</ul>}
       <label className="mt-2 block text-zinc-400">Weekly freezes (one per line: days start-end: reason, in that time zone)
         <textarea data-help-id="settings.workspace.change-window-weekly-freezes" value={form.recurringText ?? ""} onChange={(e) => update({ recurringText: e.target.value })} rows={2} placeholder="Fri 16:00-23:59: No Friday deploys" spellCheck={false} className="mt-1 w-full rounded-md border border-white/10 bg-black/30 px-2 py-1.5 font-mono text-[12px] text-zinc-200" />
       </label>
       {!candidate.ok && <p className="mt-1 text-amber-300">{plainError(candidate.error)}</p>}
       <div className="mt-2 flex items-center gap-3">
-        <button data-help-id="settings.workspace.change-window-save" type="button" disabled={!candidate.ok || state.kind === "busy"} onClick={() => void save()} className="rounded-md border border-white/10 px-2.5 py-1 text-[11px] text-zinc-200 hover:bg-white/6 disabled:opacity-50">{state.kind === "busy" ? "Saving…" : "Save change window"}</button>
+        <button data-help-id="settings.workspace.change-window-save" type="button" disabled={!candidate.ok || state.kind === "busy" || !authority.canAdminister} title={authority.canAdminister ? undefined : ADMIN_ONLY} onClick={() => void save()} className="rounded-md border border-white/10 px-2.5 py-1 text-[11px] text-zinc-200 hover:bg-white/6 disabled:opacity-50">{state.kind === "busy" ? "Saving…" : "Save change window"}</button>
         <span aria-live="polite" className={state.kind === "error" ? "text-amber-300" : "text-zinc-400"}>{state.kind === "saved" ? "Saved." : state.kind === "error" ? state.message : ""}</span>
       </div>
       <p className="mt-2 text-[11px] text-zinc-500">Deployments to this environment are refused outside the window and during a freeze. A production emergency bypass, which is audited, still works.</p>
@@ -1671,7 +1765,7 @@ export function FanOutPreview({ environments }: { environments: EnvironmentListI
             : <ol className="space-y-2">{rollout.rings.map((r) => (
                 <li key={String(r.ring)}>
                   <span className="text-zinc-400">{r.ring === null ? "No ring" : `Ring ${r.ring}`} · {r.state.replace("_", " ")}:</span>{" "}
-                  <span className="text-zinc-200">{r.environments.map((e) => `${e.name} (${STATE[e.state]})`).join(", ")}</span>
+                  <span className="text-zinc-200">{r.environments.map((e) => { const refused = e.state === "ready" && ringResults.some((x) => !x.ok && x.name === e.name); return `${e.name} (${refused ? "refused, see below" : STATE[e.state]})`; }).join(", ")}</span>
                   {r.environments.filter((e) => e.state === "waiting" && (e.detail || e.waitingFor)).slice(0, 1).map((e) => <span key={e.id} className="block text-[11px] text-zinc-500">{e.detail ?? WAITING_FOR[e.waitingFor ?? ""] ?? "Waiting for an earlier gate."}</span>)}
                 </li>))}</ol>}
         </div>
@@ -1682,7 +1776,7 @@ export function FanOutPreview({ environments }: { environments: EnvironmentListI
         </div>
         <div className="mt-2 flex flex-wrap items-center gap-2">
           <button type="button" disabled={!canCheck} onClick={() => void check()} className="rounded-md border border-white/10 px-2.5 py-1 text-[11px] text-zinc-200 hover:bg-white/6 disabled:opacity-50">Check rollout</button>
-          {rollout && rollout.nextRing !== "none" && <button type="button" disabled={deploying} onClick={() => void deployNextRing()} className="rounded-md bg-zinc-100 px-2.5 py-1 text-[11px] font-medium text-zinc-950 disabled:opacity-50">{deploying ? "Deploying…" : `Deploy ${rollout.nextRing === null ? "untagged environments" : `ring ${rollout.nextRing}`}`}</button>}
+          {rollout && rollout.nextRing !== "none" && <button type="button" disabled={deploying} onClick={() => void deployNextRing()} className="rounded-md bg-zinc-100 px-2.5 py-1 text-[11px] font-medium text-zinc-950 disabled:opacity-50">{deploying ? "Deploying…" : `${ringResults.some((x) => !x.ok) ? "Try again: " : ""}Deploy ${rollout.nextRing === null ? "untagged environments" : `ring ${rollout.nextRing}`}`}</button>}
           {rollout?.complete && <span className="text-[11px] text-zinc-300">Every environment has {rollout.commit.slice(0, 12)}.</span>}
         </div>
         {rolloutError && <p className="mt-2 text-amber-300">{rolloutError}</p>}
@@ -1692,13 +1786,16 @@ export function FanOutPreview({ environments }: { environments: EnvironmentListI
     </Group>);
 }
 
-function NewEnvironmentForm({ onCreated }: { onCreated: () => void }) {
+function NewEnvironmentForm({ onCreated, environmentCount = 0 }: { onCreated: () => void; environmentCount?: number }) {
+  const authority = useContext(WorkspaceAuthority);
   const [slug, setSlug] = useState("");
   const [name, setName] = useState("");
   const [tier, setTier] = useState("dev");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [ok, setOk] = useState(false);
+  // An old failure no longer applies once environments change elsewhere (for example the one-click setup).
+  useEffect(() => { setError(null); }, [environmentCount]);
 
   const slugProblem = slug && !ENVIRONMENT_SLUG.test(slug.trim().toLowerCase()) ? SLUG_RULE : null;
   async function submit() {
@@ -1731,7 +1828,7 @@ function NewEnvironmentForm({ onCreated }: { onCreated: () => void }) {
           </label>
         </div>
         <div className="flex items-center gap-3">
-          <button data-help-id="settings.workspace.environment-create" type="button" onClick={() => void submit()} disabled={busy || !slug || !name || Boolean(slugProblem)} className="inline-flex items-center gap-2 rounded-lg border border-white/10 bg-white/4 px-3 py-2 text-xs text-zinc-200 hover:bg-white/8 disabled:opacity-50">
+          <button data-help-id="settings.workspace.environment-create" type="button" onClick={() => void submit()} disabled={!authority.canAdminister || busy || !slug || !name || Boolean(slugProblem)} className="inline-flex items-center gap-2 rounded-lg border border-white/10 bg-white/4 px-3 py-2 text-xs text-zinc-200 hover:bg-white/8 disabled:opacity-50">
             {busy ? "Creating…" : "Create environment"}
           </button>
           {ok && <span className="text-[12px] text-emerald-300">Created</span>}
@@ -1881,6 +1978,7 @@ export function WorkflowTargetsEditor({ environmentId, repositories, onChanged, 
         </label>
         <label className="block"><span className="mb-1 block text-[11px] text-zinc-500">Workflow file</span><input value={workflowFile} onChange={(e) => setWorkflowFile(e.target.value)} placeholder="deploy.yml" className={input} /></label>
       </div>
+      <RolloutStrategyHelper onUseWorkflow={(filename) => setWorkflowFile(filename)} />
       {otherEnvironments.length > 0 && (
         <fieldset className="space-y-1">
           <legend className="mb-1 text-[11px] text-zinc-500">Also use this workflow in</legend>
@@ -1900,7 +1998,9 @@ export function WorkflowTargetsEditor({ environmentId, repositories, onChanged, 
   );
 }
 
+const deployFormMemory = new Map<string, { repo: string; sourceRef: string; sourceKind: "branch" | "tag"; promotedFrom: string }>();
 function DeploymentTargetPanel({ environment, environments, identity }: { environment: EnvironmentListItem; environments: EnvironmentListItem[]; identity: VerifiedDesktopIdentity }) {
+  const deployAuthority = authorityFor(identity);
   const environmentId = environment.id;
   const [roleArn, setRoleArn] = useState("");
   const [region, setRegion] = useState("");
@@ -1912,13 +2012,16 @@ function DeploymentTargetPanel({ environment, environments, identity }: { enviro
   const [saveError, setSaveError] = useState<string | null>(null);
   const [saveOk, setSaveOk] = useState(false);
 
-  const [deployRepo, setDeployRepo] = useState("");
+  const remembered = deployFormMemory.get(environmentId);
+  const [deployRepo, setDeployRepo] = useState(remembered?.repo ?? "");
   const deployOperationRef = useRef<{ fingerprint: string; key: string } | null>(null);
   const [deployRepositories, setDeployRepositories] = useState<Array<{ id: string; displayName: string; provider: string }>>([]);
-  const [sourceRef, setSourceRef] = useState("main");
-  const [sourceKind, setSourceKind] = useState<"branch" | "tag">("branch");
+  const [sourceRef, setSourceRef] = useState(remembered?.sourceRef ?? "main");
+  const [sourceKind, setSourceKind] = useState<"branch" | "tag">(remembered?.sourceKind ?? "branch");
   const [pullRequestNumber, setPullRequestNumber] = useState("");
-  const [promotedFromExecutionId, setPromotedFromExecutionId] = useState("");
+  const [promotedFromExecutionId, setPromotedFromExecutionId] = useState(remembered?.promotedFrom ?? "");
+  // Reopening this section keeps what you picked (for this app session), instead of resetting to the first repository.
+  useEffect(() => { deployFormMemory.set(environmentId, { repo: deployRepo, sourceRef, sourceKind, promotedFrom: promotedFromExecutionId }); }, [environmentId, deployRepo, sourceRef, sourceKind, promotedFromExecutionId]);
   const [successfulExecutions, setSuccessfulExecutions] = useState<DeploymentExecution[]>([]);
   const [emergencyBypass, setEmergencyBypass] = useState(false);
   const [bypassReason, setBypassReason] = useState("");
@@ -1931,7 +2034,7 @@ function DeploymentTargetPanel({ environment, environments, identity }: { enviro
   const [rollbackPrepared, setRollbackPrepared] = useState(false);
   const [checkingReadiness, setCheckingReadiness] = useState(false);
   const [readinessError, setReadinessError] = useState<string | null>(null);
-  const [readiness, setReadiness] = useState<{ policyId: string | null; sourceCommitSha: string; pullRequestUrl: string | null; governanceMode: "policy_enforced" | "emergency_bypass"; databaseChanges?: DatabaseChangeEvidence; deployMode?: "image" | "restart" | "workflow"; workflowFile?: string; artifactDigest?: string; blockers?: Array<{ error: string; message?: string; requiredApprovals?: number }>; sbomChange?: SbomChange; risk?: { level: "low" | "medium" | "high" | "critical"; reasons: string[] } } | null>(null);
+  const [readiness, setReadiness] = useState<{ bypassAgreed?: { soleAdmin: boolean; expiresAt?: string | null }; policyId: string | null; sourceCommitSha: string; pullRequestUrl: string | null; governanceMode: "policy_enforced" | "emergency_bypass"; databaseChanges?: DatabaseChangeEvidence; deployMode?: "image" | "restart" | "workflow"; workflowFile?: string; artifactDigest?: string; blockers?: Array<{ error: string; message?: string; requiredApprovals?: number }>; sbomChange?: SbomChange; risk?: { level: "low" | "medium" | "high" | "critical"; reasons: string[] } } | null>(null);
   const [deploying, setDeploying] = useState(false);
   /** A deployment held until the change window opens. Lives only while the app is open; every gate is checked again when it is sent. */
   const [scheduledDeploy, setScheduledDeploy] = useState<{ at: string; form: string } | null>(null);
@@ -2192,6 +2295,8 @@ function DeploymentTargetPanel({ environment, environments, identity }: { enviro
       });
       if (!result.ok) { setReadinessError(humanError(result.error, "This deployment isn't ready, and V19 couldn't say why. Try again shortly.")); return; }
       setReadiness(result.data);
+      // Readiness is the latest word on the bypass agreement: show the request only while it's still missing.
+      if (emergencyBypass) setBypassAgreementNeeded((result.data.blockers ?? []).some((b) => b.error === "bypass_second_person_required"));
       setTicketRequired(result.data.changeTicketRequired ?? null);
       if (result.data.blockers?.some((b) => b.error === "deploy_approval_required")) setApprovalNeeded(true);
     } finally {
@@ -2248,10 +2353,10 @@ function DeploymentTargetPanel({ environment, environments, identity }: { enviro
             </select>
           </label>
           <LabeledInput label="PR number (found automatically if one merged PR made this commit)" placeholder="optional" value={pullRequestNumber} onChange={(value) => { setPullRequestNumber(value); setReadiness(null); }} />
-          <button data-help-id="settings.workspace.deploy-readiness" type="button" onClick={() => void checkReadiness()} disabled={checkingReadiness || deploying || !deployRepo || !sourceRef.trim()} className="inline-flex items-center justify-center gap-2 rounded-lg border border-white/10 bg-white/4 px-3 py-2 text-xs text-zinc-200 hover:bg-white/8 disabled:opacity-50 shrink-0">
+          <button data-help-id="settings.workspace.deploy-readiness" type="button" onClick={() => void checkReadiness()} disabled={!deployAuthority.canDeploy || checkingReadiness || deploying || !deployRepo || !sourceRef.trim()} className="inline-flex items-center justify-center gap-2 rounded-lg border border-white/10 bg-white/4 px-3 py-2 text-xs text-zinc-200 hover:bg-white/8 disabled:opacity-50 shrink-0">
             {checkingReadiness ? "Checking…" : "Check readiness"}
           </button>
-          <button data-help-id="settings.workspace.deploy-dispatch" type="button" onClick={() => void triggerDeploy()} disabled={deploying || !deployRepo.includes("/") || !sourceRef.trim() || !readiness || (emergencyBypass && bypassReason.trim().length < 20)} title={readiness ? "Dispatch the policy-checked workflow; artifact release remains unverified" : "Check workflow policy before dispatch"} className="inline-flex items-center justify-center gap-2 rounded-lg border border-emerald-500/30 bg-emerald-500/8 px-3 py-2 text-xs text-emerald-200 hover:bg-emerald-500/[0.14] disabled:opacity-50 shrink-0">
+          <button data-help-id="settings.workspace.deploy-dispatch" type="button" onClick={() => void triggerDeploy()} disabled={!deployAuthority.canDeploy || deploying || !deployRepo.includes("/") || !sourceRef.trim() || !readiness || (emergencyBypass && bypassReason.trim().length < 20)} title={readiness ? "Dispatch the policy-checked workflow; artifact release remains unverified" : "Check workflow policy before dispatch"} className="inline-flex items-center justify-center gap-2 rounded-lg border border-emerald-500/30 bg-emerald-500/8 px-3 py-2 text-xs text-emerald-200 hover:bg-emerald-500/[0.14] disabled:opacity-50 shrink-0">
             {deploying ? "Dispatching…" : "Dispatch workflow"}
           </button>
         </div>
@@ -2314,6 +2419,11 @@ function DeploymentTargetPanel({ environment, environments, identity }: { enviro
             {approvalNote && <p role="status" className="text-[12px] text-zinc-300">{approvalNote}</p>}
           </div>
         )}
+        {emergencyBypass && readiness?.bypassAgreed && !bypassAgreementNeeded && (
+          <p role="status" className="text-[12px] text-zinc-300">{readiness.bypassAgreed.soleAdmin
+            ? "You are the only owner or admin, so this bypass doesn't need a second person. It is still recorded with your reason."
+            : `A second owner or admin agreed to this bypass for this commit${readiness.bypassAgreed.expiresAt ? `; the agreement can be used until ${new Date(readiness.bypassAgreed.expiresAt).toLocaleString()}` : ""}. Deploy to use it.`}</p>
+        )}
         {bypassAgreementNeeded && (
           <div className="space-y-2 rounded-md border border-amber-500/20 p-3">
             <p className="text-[12px] text-zinc-300">An emergency bypass needs a second owner or admin to agree. Your reason above goes with the request.</p>
@@ -2369,7 +2479,8 @@ interface IdentityProviderListItem {
   domainVerification?: Array<{ domain: string; record: string; value: string; verified: boolean }>;
 }
 
-function IdentitySection() {
+function IdentitySection({ identity }: { identity?: VerifiedDesktopIdentity }) {
+  const canAdminister = identity ? authorityFor(identity).canAdminister : true;
   const [providers, setProviders] = useState<IdentityProviderListItem[] | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
 
@@ -2398,9 +2509,12 @@ function IdentitySection() {
           />
         ))}
       </Group>
+      {!canAdminister && <p role="note" className="mb-3 text-[12px] text-zinc-400">You can see this workspace's company sign-in setup. Only owners and admins can change it.</p>}
+      <fieldset disabled={!canAdminister} className="contents">
       {(providers ?? []).filter((p) => (p.protocol === "oidc" || p.protocol === "saml") && !p.revokedAt && p.status !== "revoked").map((p) => <OidcSetupPanel key={p.id} provider={p} onChanged={load} />)}
       <NewIdentityProviderForm onCreated={load} />
       <ScimPreviewPanel />
+      </fieldset>
     </div>
   );
 }
@@ -3014,7 +3128,7 @@ function BranchPoliciesPanel() {
             <option value="">No prior environment required</option>
             {environments.filter((candidate) => candidate.id !== environmentId).map((candidate) => <option key={candidate.id} value={candidate.id}>{candidate.name} · {candidate.tier}</option>)}
           </select>
-          {isProductionPolicy && <span className="mt-1 block text-[11px] text-amber-300">Production requires a prior environment, a merged PR, and passing tests.</span>}
+          {isProductionPolicy && productionPolicyGaps(requirePromotionFromEnvironmentId, requirePrLink, requireTestsPassing) && <span className="mt-1 block text-[11px] text-amber-300">{productionPolicyGaps(requirePromotionFromEnvironmentId, requirePrLink, requireTestsPassing)}</span>}
         </label>
         <div className="flex items-center gap-3">
           <button data-help-id="settings.workspace.branch-policy-create" type="button" onClick={() => void create()} disabled={busy || !repositoryId || !environmentId || !branchPattern || (isProductionPolicy && !requirePromotionFromEnvironmentId)} className="inline-flex items-center gap-2 rounded-lg border border-white/10 bg-white/4 px-3 py-2 text-xs text-zinc-200 hover:bg-white/8 disabled:opacity-50">

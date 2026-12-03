@@ -54,3 +54,12 @@ describe("change window form", () => {
     expect(canonicalJson(undefined)).toBe("null");
   });
 });
+
+import { formatInRuleZone } from "../environmentChangeWindow";
+describe("formatInRuleZone", () => {
+  it("shows times in the window's own time zone", () => {
+    expect(formatInRuleZone("2026-12-07T14:00:00Z", "America/New_York")).toBe("Mon, Dec 7, 09:00 EST");
+    expect(formatInRuleZone("2026-12-07T14:00:00Z", null)).toBe("Mon, Dec 7, 14:00 UTC");
+    expect(formatInRuleZone(null)).toBe("");
+  });
+});

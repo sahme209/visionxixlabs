@@ -47,7 +47,7 @@ describe("VariablesBoard", () => {
     render(createElement(VariablesBoard));
     fireEvent.change(await screen.findByLabelText("Name"), { target: { value: "github_token" } });
     fireEvent.click(screen.getByRole("button", { name: "Add variable" }));
-    await waitFor(() => expect(screen.getByText(/Store secrets as scoped credentials/)).toBeTruthy());
+    await waitFor(() => expect(screen.getByText(/V19 doesn't store secrets/)).toBeTruthy());
   });
 });
 

@@ -155,7 +155,7 @@ export const ROLE_LABEL: Record<InviteRole, { label: string; description: string
   },
   operator: {
     label: "Operator",
-    description: "Runs scans, approves engineer actions, configures workforce. Cannot manage billing or members.",
+    description: "Runs deployments that are already approved, opens branches and pull requests, and runs scans. Approves deploys only when named in an approver group; cannot manage billing or members.",
   },
   security_reviewer: {
     label: "Security Reviewer",

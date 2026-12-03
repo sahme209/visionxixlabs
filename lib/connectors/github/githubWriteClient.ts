@@ -857,6 +857,8 @@ export interface CommitCiStatus {
   detailsUrl: string | null;
   /** With required checks: the first required name that has no result on the commit. */
   missingCheck?: string;
+  /** With a missing required check: the check names that did report on the commit (up to 10). */
+  reportedChecks?: string[];
 }
 
 /**
@@ -934,7 +936,10 @@ export function requiredChecksState(
   for (const name of required) {
     const runs = checkRuns.filter((r) => r.name === name);
     const contexts = statuses.filter((s) => s.context === name);
-    if (runs.length === 0 && contexts.length === 0) return { state: "required_missing", detailsUrl: null, missingCheck: name };
+    if (runs.length === 0 && contexts.length === 0) {
+      const reported = [...new Set([...checkRuns.map((r) => r.name), ...statuses.map((s) => s.context)].filter((n): n is string => typeof n === "string" && n.length > 0))].slice(0, 10);
+      return { state: "required_missing", detailsUrl: null, missingCheck: name, reportedChecks: reported };
+    }
     firstUrl ??= runs[0]?.html_url ?? contexts[0]?.target_url ?? null;
     if (runs.some((r) => r.status === "completed" && !["success", "neutral", "skipped"].includes(r.conclusion ?? "")) || contexts.some((s) => s.state === "failure" || s.state === "error")) {
       return { state: "failure", detailsUrl: firstUrl };

@@ -12,6 +12,8 @@
  */
 
 import { publicUrl } from "@/lib/http/publicUrl";
+import { sendWorkspaceInvite } from "@/lib/auth/emailVerification";
+import { readWorkspaceNames } from "@/lib/workspace/workspaceNames";
 import { INVITE_FLASH_COOKIE } from "@/lib/members/pendingInvites";
 import { NextResponse } from "next/server";
 import { requireContext } from "@/lib/auth/currentContext";
@@ -124,7 +126,9 @@ export async function POST(req: Request) {
 
   // The link travels in a short-lived, HTTP-only cookie rather than the address bar, so it doesn't
   // end up in browser history, analytics or server logs. Members shows it once.
-  const response = NextResponse.redirect(publicUrl("/dashboard/team?notice=invite_sent", req), 303);
+  const workspaceName = (await readWorkspaceNames([String(org)])).get(String(org)) ?? "a V19 workspace";
+  const emailed = await sendWorkspaceInvite({ to: email, url: inviteUrl, workspaceName, role }).catch(() => false);
+  const response = NextResponse.redirect(publicUrl(`/dashboard/team?notice=${emailed ? "invite_emailed" : "invite_sent"}`, req), 303);
   response.cookies.set(INVITE_FLASH_COOKIE, inviteUrl, { httpOnly: true, secure: publicUrl("/", req).protocol === "https:", sameSite: "strict", path: "/", maxAge: 120 });
   return response;
 }

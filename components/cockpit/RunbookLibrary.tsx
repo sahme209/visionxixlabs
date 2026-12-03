@@ -3,7 +3,7 @@ import { useCallback, useEffect, useState } from "react";
 import { APPROVAL_LABEL, RUNBOOK_TEMPLATES, RUNBOOK_TRIGGERS, STEP_APPROVALS, TRIGGER_LABEL, approvalSummary, type RunbookSpec, type RunbookTrigger, type StepApproval } from "@/lib/releaseops/runbookLibrary";
 
 interface Stored extends RunbookSpec { version: number; updatedAt: string }
-interface Run { id: string; runbookKey: string; runbookTitle: string; environment: string; reason: string; requestedBy: string; requiredApprovals: number; approvals: number; status: string; conclusion: string | null; workflowUrl: string | null; createdAt: string }
+interface Run { id: string; runbookKey: string; runbookTitle: string; environment: string; reason: string; requestedBy: string; requiredApprovals: number; approvals: number; approverIds?: string[]; status: string; conclusion: string | null; workflowUrl: string | null; createdAt: string }
 const RUN_ERRORS: Record<string, string> = {
   runbook_runner_role_required: "Only owners, admins and operators can run runbooks.",
   not_enough_approvers: "This run needs more approvers than this workspace has besides you (owners and admins, or the environment's approver group). Add an admin or a group member, or lower the step's approval. Nothing was started.",
@@ -13,6 +13,7 @@ const RUN_ERRORS: Record<string, string> = {
   self_approval_forbidden: "You asked for this run; someone else must approve it.",
   already_approved_by_you: "You already approved this run.",
   workflow_file_missing: "The runbook's workflow file isn't on its branch.",
+  runbook_workflow_inputs_missing: "The runbook's workflow doesn't declare the inputs V19 sends (runbook, environment, v19_runbook_run and reason) under workflow_dispatch. Add them to the workflow, or point the runbook at a workflow made for runbooks.",
   runbook_changed_since_request: "The runbook changed after this run was requested. Ask again.",
   outside_change_window: "The environment's change window is closed.",
   deployment_freeze_active: "Deployments to this environment are frozen.",
@@ -188,7 +189,8 @@ export function RunbookLibrary() {
               <span className="flex items-center gap-2">
                 {run.workflowUrl && <a href={run.workflowUrl} target="_blank" rel="noreferrer" className="text-zinc-300 underline underline-offset-2">Workflow run</a>}
                 {run.workflowUrl && run.status !== "completed" && <button type="button" onClick={() => void refreshRun(run.id)} className="rounded-full border border-white/10 px-2.5 py-1 text-zinc-200">Refresh</button>}
-                {run.status === "awaiting_approval" && runs.canDecide && run.requestedBy !== runs.userId && <>
+                {run.status === "awaiting_approval" && runs.canDecide && run.requestedBy !== runs.userId && run.approverIds?.includes(runs.userId ?? "") && <span className="text-zinc-400">You approved · waiting for {run.requiredApprovals - run.approvals} more</span>}
+                {run.status === "awaiting_approval" && runs.canDecide && run.requestedBy !== runs.userId && !run.approverIds?.includes(runs.userId ?? "") && <>
                   <button type="button" onClick={() => void decideRun(run.id, "approve")} className="rounded-full bg-zinc-100 px-2.5 py-1 text-zinc-950">Approve</button>
                   <button type="button" onClick={() => void decideRun(run.id, "reject")} className="rounded-full border border-white/12 px-2.5 py-1 text-zinc-200">Reject</button>
                 </>}

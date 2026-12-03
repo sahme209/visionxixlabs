@@ -73,6 +73,14 @@ describe("POST /api/desktop/environments/deploy/preflight", () => {
     expect((await POST(request(validBody))).status).toBe(401);
   });
 
+  it("tells a signed-in member without deploy rights that their role is the reason", async () => {
+    mocks.resolveSession.mockImplementation(async (_req: unknown, opts: { requiredCapability?: string }) => opts.requiredCapability ? undefined : { id: "session", userId: "viewer", organizationId: "org-1" });
+    const { POST } = await import("../route");
+    const response = await POST(request(validBody));
+    expect(response.status).toBe(403);
+    expect(await response.json()).toMatchObject({ error: "deploy_permission_required" });
+  });
+
   it("fails closed when no deployment target is configured", async () => {
     mocks.findTarget.mockResolvedValue(null);
     const { POST } = await import("../route");

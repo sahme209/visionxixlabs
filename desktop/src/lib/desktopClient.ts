@@ -103,9 +103,21 @@ export interface VerifiedDesktopIdentity {
   organizationId: string;
   email?: string;
   displayName?: string;
+  /** The name owners/admins gave this workspace, when set. */
+  workspaceName?: string;
   role?: "owner" | "admin" | "operator" | "security_reviewer" | "finance_viewer" | "read_only";
   capabilities: string[];
   access: DesktopCommercialAccess;
+}
+
+export interface EnvironmentVariablesView {
+  variables: Array<{ key: string; value: string; source: "workspace" | "set" | "environment"; set?: string; secretReference: { provider: string; providerName: string; path: string; field: string | null; resolveCommand: string } | null }>;
+  own: Array<{ key: string; version: number }>;
+  digest: string;
+  appliedSets: string[];
+  conflicts: Array<{ key: string; sets: string[] }>;
+  lastDeployment: "unavailable" | null | { digest: string; at: string; changedSince: boolean };
+  canEdit: boolean;
 }
 
 export interface WorkspaceMember {
@@ -1483,7 +1495,7 @@ export class DesktopClient {
     return this.post("/api/desktop/deploy-approvals", input);
   }
 
-  preflightAwsDeploy(input: { repositoryFullName: string; environmentId: string; sourceRef: string; sourceKind: "branch" | "tag"; pullRequestNumber?: number; promotedFromExecutionId?: string; emergencyBypass?: boolean; bypassReason?: string; changeTicket?: string }): Promise<ApiResult<{ evidence?: DeploymentExecutionEvidence; ready: boolean; changeTicketRequired?: "jira" | "servicenow"; blockers?: Array<{ error: string; message?: string; requiredApprovals?: number }>; policyId: string | null; sourceCommitSha: string; pullRequestUrl: string | null; governanceMode: "policy_enforced" | "emergency_bypass"; databaseChanges?: DatabaseChangeEvidence; deployMode?: "image" | "restart" | "workflow"; workflowFile?: string; artifactDigest?: string; sbomChange?: SbomChange; risk?: { level: "low" | "medium" | "high" | "critical"; reasons: string[] } }>> {
+  preflightAwsDeploy(input: { repositoryFullName: string; environmentId: string; sourceRef: string; sourceKind: "branch" | "tag"; pullRequestNumber?: number; promotedFromExecutionId?: string; emergencyBypass?: boolean; bypassReason?: string; changeTicket?: string }): Promise<ApiResult<{ evidence?: DeploymentExecutionEvidence; ready: boolean; bypassAgreed?: { soleAdmin: boolean; expiresAt?: string | null }; changeTicketRequired?: "jira" | "servicenow"; blockers?: Array<{ error: string; message?: string; requiredApprovals?: number }>; policyId: string | null; sourceCommitSha: string; pullRequestUrl: string | null; governanceMode: "policy_enforced" | "emergency_bypass"; databaseChanges?: DatabaseChangeEvidence; deployMode?: "image" | "restart" | "workflow"; workflowFile?: string; artifactDigest?: string; sbomChange?: SbomChange; risk?: { level: "low" | "medium" | "high" | "critical"; reasons: string[] } }>> {
     return this.post("/api/desktop/environments/deploy/preflight", input);
   }
 
@@ -1607,6 +1619,22 @@ export class DesktopClient {
 
   rejectAgentAction(actionId: string): Promise<ApiResult<{ id: string; status: string }>> {
     return this.post(`/api/desktop/agent/actions/${encodeURIComponent(actionId)}/reject`, {});
+  }
+
+  environmentVariables(environmentId: string): Promise<ApiResult<EnvironmentVariablesView>> {
+    return this.get(`/api/desktop/environments/${encodeURIComponent(environmentId)}/variables`);
+  }
+
+  setEnvironmentVariable(environmentId: string, input: { key: string; value: string; expectedVersion?: number }): Promise<ApiResult<{ key: string; version: number }>> {
+    return this.put(`/api/desktop/environments/${encodeURIComponent(environmentId)}/variables`, input);
+  }
+
+  removeEnvironmentVariable(environmentId: string, input: { key: string; expectedVersion: number }): Promise<ApiResult<{ removed: true }>> {
+    return this.deleteWithBody(`/api/desktop/environments/${encodeURIComponent(environmentId)}/variables`, input);
+  }
+
+  renameWorkspace(name: string): Promise<ApiResult<{ name: string }>> {
+    return this.put("/api/desktop/workspace/name", { name });
   }
 
   listRepositories(): Promise<ApiResult<{ generatedAt: string; repositories: Array<{ id: string; provider: "github" | "gitlab" | "azuredevops" | "other"; displayName: string; remoteUrl: string; defaultBranch: string; protectionStrength: "strong" | "weak" | "none"; flavorBadge: string | null; openPrCount: number; recentTagCount: number; lastWorkflow: { name: string; state: "queued" | "in_progress" | "completed"; conclusion: string | null; startedAtIso: string | null; commitSha?: string | null; syncedAtIso?: string | null } | null }>; summary: { total: number; byProvider: Record<string, number>; weakProtection: number } }>> {
@@ -2540,6 +2568,15 @@ export class DesktopClient {
       const res = await fetch(`${this.config.apiBase}${path}`, { method: "DELETE", headers: this.headers(), credentials: "include" });
       const json = (await res.json().catch(() => ({}))) as LegacyApiErrorBody & { ok?: boolean; data?: unknown };
       // A delete often answers just { ok: true }: that is success, not "HTTP 200".
+      if (json.ok && (json.data !== undefined || res.ok)) return { ok: true, data: (json.data ?? null) as T };
+      return { ok: false, error: legacyApiError(json, res.status) };
+    } catch (err) { return { ok: false, error: err instanceof Error ? err.message : String(err) }; }
+  }
+
+  private async deleteWithBody<T>(path: string, body: unknown): Promise<ApiResult<T>> {
+    try {
+      const res = await fetch(`${this.config.apiBase}${path}`, { method: "DELETE", headers: { ...this.headers(), "Content-Type": "application/json" }, credentials: "include", body: JSON.stringify(body) });
+      const json = (await res.json().catch(() => ({}))) as LegacyApiErrorBody & { ok?: boolean; data?: unknown };
       if (json.ok && (json.data !== undefined || res.ok)) return { ok: true, data: (json.data ?? null) as T };
       return { ok: false, error: legacyApiError(json, res.status) };
     } catch (err) { return { ok: false, error: err instanceof Error ? err.message : String(err) }; }

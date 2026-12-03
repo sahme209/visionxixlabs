@@ -12,10 +12,23 @@ describe("requiredChecksState", () => {
   });
   it("is pending while a required check runs, and missing when it never reported", () => {
     expect(requiredChecksState(["unit-tests"], [], [run("unit-tests", null, "in_progress")]).state).toBe("pending");
-    expect(requiredChecksState(["unit-tests", "scan"], [], [run("unit-tests", "success")])).toEqual({ state: "required_missing", detailsUrl: null, missingCheck: "scan" });
+    expect(requiredChecksState(["unit-tests", "scan"], [], [run("unit-tests", "success")])).toEqual({ state: "required_missing", detailsUrl: null, missingCheck: "scan", reportedChecks: ["unit-tests"] });
   });
   it("accepts legacy commit status contexts", () => {
     expect(requiredChecksState(["ci/jenkins"], [{ state: "success", context: "ci/jenkins", target_url: null }], []).state).toBe("success");
     expect(requiredChecksState(["ci/jenkins"], [{ state: "error", context: "ci/jenkins", target_url: null }], []).state).toBe("failure");
+  });
+});
+
+import { missingCheckMessage } from "@/lib/releaseops/deploymentPolicyGuard";
+describe("missingCheckMessage", () => {
+  it("names the expected check, what GitHub reported, and the case mismatch", () => {
+    const text = missingCheckMessage("test", ["Test", "lint"]);
+    expect(text).toContain('"test"');
+    expect(text).toContain("GitHub reported: Test, lint.");
+    expect(text).toContain('change the policy\'s check name to "Test"');
+  });
+  it("says when nothing reported", () => {
+    expect(missingCheckMessage("scan", [])).toContain("GitHub reported no checks for this commit.");
   });
 });
