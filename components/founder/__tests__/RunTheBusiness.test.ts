@@ -3,7 +3,7 @@ import { createElement } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
-import { RunTheBusiness } from "../RunTheBusiness";
+import { RunTheBusiness, rolloutText } from "../RunTheBusiness";
 import type { FounderOperations } from "@/lib/founder/founderOperations";
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
@@ -15,6 +15,7 @@ const data: FounderOperations = {
   checklist: { state: { done: { w9: { at: now, by: "founder@example.test" } } }, version: 4 },
   customers: { rows: [{ organizationId: "org_paying_abc123", score: 30, band: "at_risk", reasons: ["Card payment failed", "No activity in 30 days"], paying: true, tier: "pro", lastActiveAt: null, deployments30: 0, aiCalls30: 0, members: 2 }], bands: { healthy: 4, watch: 1, at_risk: 1, new: 2 }, payingAtRisk: 1 },
   releases: { latest: { version: "0.1.31", publishedAt: now, url: "https://example.test/r", downloads: 42, byPlatform: [{ platform: "Mac", downloads: 30 }, { platform: "Windows", downloads: 12 }] }, daysSinceLatest: 0, releases30: 3, downloadsAllTime: 120, recent: [{ version: "0.1.31", publishedAt: now, url: "https://example.test/r", downloads: 42, byPlatform: [{ platform: "Mac", downloads: 30 }, { platform: "Windows", downloads: 12 }] }] },
+  updateRollout: {},
   website: { commit: "abc1234", ref: "main", deploymentId: "dpl_x" },
   costs: { mappedToolsCents: 4_000, mappedLaborCents: 0, mapSaved: true, aiProviderCost30Cents: 1_500, revenue30Cents: 3_000 },
   billing: [
@@ -47,6 +48,8 @@ describe("RunTheBusiness", () => {
     expect(within(rel).getAllByText("0.1.31").length).toBe(2);
     expect(within(rel).getByText("Mac 30 · Windows 12")).toBeTruthy();
     expect(within(rel).getByText("abc1234")).toBeTruthy();
+    expect(within(rel).getByText("Download only")).toBeTruthy();
+    expect(within(rel).getByRole("link", { name: "Desktop update rollout" }).getAttribute("href")).toContain("desktop-update-rollout.yml");
     const bill = screen.getByRole("region", { name: "Billing follow-ups" });
     expect(within(bill).getByText("16 days overdue")).toBeTruthy();
     expect(within(bill).getByText("Ends in 2 days")).toBeTruthy();
@@ -117,5 +120,17 @@ describe("RunTheBusiness workspace links", () => {
     render(createElement(RunTheBusiness, { data }));
     const health = screen.getByRole("region", { name: "Customer health" });
     expect(within(health).getByRole("link", { name: "Workspace …abc123" }).getAttribute("href")).toBe("/founder/workspaces/org_paying_abc123");
+  });
+});
+
+describe("in-app update rollout line", () => {
+  const base = { mode: "schedule" as const, nextStepAt: null, nextStepPercent: null, reason: null };
+  it("says how far a self-updating release has reached and why one was stopped", () => {
+    expect(rolloutText(null, "0.1.34")).toBe("Not available right now");
+    expect(rolloutText({}, "0.1.31")).toBe("Download only");
+    expect(rolloutText({ "0.1.34": { ...base, status: "live", percent: 100 } }, "0.1.34")).toBe("Everyone");
+    expect(rolloutText({ "0.1.34": { ...base, status: "live", percent: 10, nextStepAt: "2026-12-05T12:00:00Z", nextStepPercent: 50 } }, "0.1.34")).toBe("10% of installs, 50% from Dec 5");
+    expect(rolloutText({ "0.1.34": { ...base, status: "paused", percent: 0, reason: "crash on launch" } }, "0.1.34")).toBe("Paused: crash on launch");
+    expect(rolloutText({ "0.1.34": { ...base, status: "pulled", percent: 0 } }, "0.1.34")).toBe("Withdrawn");
   });
 });

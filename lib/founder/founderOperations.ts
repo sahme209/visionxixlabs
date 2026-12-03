@@ -12,6 +12,11 @@ import { DEFAULT_BLUEPRINT } from "./defaultBlueprint";
 import { summarizeReleases, type RawRelease, type ReleaseSummary } from "./releases";
 import { NOTICE_KIND, billingFollowUps, noticesByWorkspace, type BillingFollowUp } from "./billingFollowUps";
 import { followUps, leadDetails, leadSupportState, readFollowUpState, type LeadFollowUp } from "./leadFollowUps";
+import { compareVersions, rolloutState, type RolloutState } from "@/lib/desktop/updateRollout";
+import { readRolloutFile } from "@/lib/desktop/updateFeed";
+
+/** First desktop release whose installs update themselves; earlier releases are download-only. */
+export const FIRST_SELF_UPDATING_VERSION = "0.1.34";
 
 const RELEASE_REPO = `${process.env.AXIOM_DESKTOP_REPO_OWNER ?? "sahme209"}/${process.env.AXIOM_DESKTOP_REPO_NAME ?? "axiom-releases"}`;
 
@@ -42,6 +47,8 @@ export interface FounderOperations {
   customers: { rows: WorkspaceHealth[]; bands: Record<WorkspaceHealth["band"], number>; payingAtRisk: number } | null;
   /** Desktop releases customers download, from the public release repository. */
   releases: ReleaseSummary | null;
+  /** In-app update rollout per recent version (self-updating versions only), from the rollout file. */
+  updateRollout: Record<string, RolloutState> | null;
   website: { commit: string | null; ref: string | null; deploymentId: string | null };
   /** Monthly costs: tools and paid time entered on the operations map, plus recorded AI provider cost and revenue. */
   costs: { mappedToolsCents: number; mappedLaborCents: number; mapSaved: boolean; aiProviderCost30Cents: number; revenue30Cents: number } | null;
@@ -186,5 +193,11 @@ export async function readFounderOperations(now = new Date()): Promise<FounderOp
       ].map((f) => ({ ...f, noticesSent: NOTICE_KIND[f.kind] ? sent.get(`${f.organizationId}:${NOTICE_KIND[f.kind]}`) ?? [] : [] })), now, (process.env.STRIPE_SECRET_KEY ?? "").startsWith("sk_test_"));
     }),
   ]);
-  return { generatedAt: now.toISOString(), money, platform, checklist, customers, releases, website: liveBuild(), costs, leads, billing };
+  const updateRollout = releases ? await safe(async () => {
+    const file = await readRolloutFile(now.getTime());
+    const states: Record<string, RolloutState> = {};
+    for (const r of releases.recent) if (compareVersions(r.version, FIRST_SELF_UPDATING_VERSION) >= 0) states[r.version] = rolloutState(r, file.releases, now);
+    return states;
+  }) : null;
+  return { generatedAt: now.toISOString(), money, platform, checklist, customers, releases, updateRollout, website: liveBuild(), costs, leads, billing };
 }

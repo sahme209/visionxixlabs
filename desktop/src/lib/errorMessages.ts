@@ -28,6 +28,7 @@ const MESSAGES: Record<string, string> = {
   workspace_name_invalid: "Use 2 to 80 characters for the workspace name.",
   workspace_name_unavailable: "The workspace name could not be saved right now. Try again in a moment.",
   workspace_admin_required: "Only workspace owners and admins can change this.",
+  audit_reader_required: "Your role can't read the audit log. Owners, admins, security reviewers and read-only members can.",
   tier_invalid: "Choose one of the listed tiers.",
   repository_not_accessible: "V19's GitHub App can't read that repository. Check the owner and name, or add the repository to the V19 App installation on GitHub, then register it again.",
   repository_name_invalid: "Enter the repository as owner and name, for example acme/web.",

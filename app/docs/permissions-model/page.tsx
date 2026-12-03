@@ -36,6 +36,17 @@ export default function PermissionsModelPage() {
         <p>Workspace membership establishes the tenant boundary. Each supported action checks its required capability at the server; approval authority is distinct from permission to execute.</p>
       </DocSection>
 
+      <DocSection id="role-templates" title="Role templates" kicker="01b">
+        <p>On <strong>Members</strong> (and under <strong>Settings → Permissions</strong> in the desktop app) four templates describe the jobs people do in a release process. Each one is a built-in role, so a template never adds power the server doesn&apos;t already check, and every role is free.</p>
+        <ul className="list-disc space-y-1 pl-5">
+          <li><strong>Auditor</strong> uses the Read-Only role: sees environments, releases, checks and history, reads repositories, reads and downloads the audit log, and downloads the regulator evidence pack and change report. It cannot approve, deploy, or change code, policy, members or connections.</li>
+          <li><strong>Approver</strong> uses the Security Reviewer role: approves or rejects agent actions, approves deployments for environments whose approver group includes them, and reads and downloads the audit log. It cannot start deployments or change code. Add approvers to each environment&apos;s approver group under Governance.</li>
+          <li><strong>Operator</strong> uses the Operator role: starts deployments that pass the environment&apos;s gates, creates branches and opens pull requests, and approves deployments only when named in an approver group. It cannot use the emergency production bypass or change policy, members, connections or billing.</li>
+          <li><strong>Admin</strong> uses the Admin role: everything an operator can do, plus policy, environments, approval rules, members, connections, billing and the audited emergency production bypass. Only the owner can transfer ownership.</li>
+        </ul>
+        <p>Choose <strong>Invite as</strong> on a template to open the invite form with its role selected. The member list shows each role with its template, for example Read-Only (Auditor). To narrow a role further, use a custom role.</p>
+      </DocSection>
+
       <DocSection id="github" title="GitHub repository scope" kicker="02">
         <p>The GitHub App installation determines which repositories are available. For a repository action, the service mints a short-lived token scoped to the selected repository rather than reusing a broad user token.</p>
       </DocSection>
