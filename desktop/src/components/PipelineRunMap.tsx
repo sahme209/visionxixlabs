@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ExternalLink } from "./Primitives";
-import { desktopClient, type PipelineGate, type PipelineJob, type PipelineJobLog, type PipelineNode, type PipelineNodeStatus, type PipelineRunAction, type PipelineRunGraph, type PipelineRunList } from "../lib/desktopClient";
+import { desktopClient, type PipelineGate, type PipelineJob, type PipelineJobLog, type PipelineNode, type PipelineEvidence, type PipelineEvidenceKind, type PipelineNodeStatus, type PipelineRunAction, type PipelineRunGraph, type PipelineRunList } from "../lib/desktopClient";
 import "./PipelineRunMap.css";
 
 /**
@@ -10,11 +10,14 @@ import "./PipelineRunMap.css";
  * The server lays out the map and compares durations with recent green runs; this only renders it.
  */
 
-const COL_W = 268;
-const NODE_W = 228;
-const ROW_H = 88;
-const NODE_H = 64;
-const PAD = 16;
+const COL_W = 288;
+const NODE_W = 240;
+const NODE_H = 52;
+const TAB_H = 20;
+const GAP_Y = 22;
+const PAD = 22;
+const JOB_ROW_H = 26;
+const EVIDENCE_H = 22;
 const POLL_MS = 5000;
 
 const LABEL: Record<PipelineNodeStatus, string> = { pending: "Not started", queued: "Queued", running: "Running", waiting: "Waiting for approval", success: "Succeeded", failed: "Failed", cancelled: "Cancelled", skipped: "Skipped" };
@@ -45,6 +48,26 @@ const ACTION_LABEL: Record<PipelineRunAction, { idle: string; confirm: string; b
   rerun: { idle: "Re-run all jobs", confirm: "Confirm re-run of all jobs", busy: "Starting…", done: "Every job is running again." },
   cancel: { idle: "Cancel run", confirm: "Confirm cancel", busy: "Cancelling…", done: "Cancel requested. GitHub stops the run in a few seconds." },
 };
+
+const EVIDENCE_LABEL: Record<PipelineEvidenceKind, string> = { tests: "Tests", scan: "Scan", sbom: "SBOM", signature: "Signed", provenance: "Provenance" };
+const EVIDENCE_WORD: Record<PipelineEvidence["state"], string> = { passed: "passed", failed: "failed", running: "running", pending: "not run yet" };
+const GATE_WORD: Record<PipelineGate["state"], string> = { pending: "waiting", approved: "approved", rejected: "rejected", expired: "expired", other: "" };
+
+function EvidenceChips({ items }: { items: PipelineEvidence[] }) {
+  return (
+    <span className="run-map-evidence">
+      {items.map(e => <span key={e.kind} data-state={e.state} title={`${EVIDENCE_LABEL[e.kind]} ${EVIDENCE_WORD[e.state]} (${e.source})`}>{e.state === "passed" ? "✓" : e.state === "failed" ? "✕" : "•"} {EVIDENCE_LABEL[e.kind]}</span>)}
+    </span>
+  );
+}
+
+function formatBytes(n: number | null): string {
+  if (n === null) return "";
+  if (n < 1024) return `${n} B`;
+  if (n < 1024 ** 2) return `${(n / 1024).toFixed(1)} KB`;
+  if (n < 1024 ** 3) return `${(n / 1024 ** 2).toFixed(1)} MB`;
+  return `${(n / 1024 ** 3).toFixed(2)} GB`;
+}
 
 export function formatRunDuration(ms: number | null | undefined): string {
   if (ms === null || ms === undefined) return "–";
@@ -164,15 +187,19 @@ function RunView({ graph, repository, selected, onSelect, onDecided, onRunChange
         <div><dt>Waiting on people</dt><dd>{formatRunDuration(graph.insights.approvalWaitMs || null)}</dd><dd className="sub">{graph.insights.pendingGates ? `${graph.insights.pendingGates} open` : "No open gates"}</dd></div>
         <div><dt>Artifacts</dt><dd>{run.artifacts ?? "–"}</dd>{run.url ? <dd className="sub"><ExternalLink href={run.url}>Open on GitHub</ExternalLink></dd> : null}</div>
       </dl>
+      {run.evidence?.length ? <p className="run-map-evidence-row"><span className="sub">Evidence from this run</span><EvidenceChips items={run.evidence} /></p> : null}
       {regressions.length > 0 && (
         <p className="run-map-slower">
           Slower than usual: {regressions.slice(0, 3).map((r, i) => <span key={r.nodeId}>{i ? "; " : ""}<button type="button" className="link" onClick={() => onSelect(r.nodeId)}>{titleOf(r.nodeId)}</button> took {formatRunDuration(r.durationMs)}, usually {formatRunDuration(r.baselineMs)}</span>)}.
         </p>
       )}
       {pending.map(({ gate, stage }) => <GateCard key={`${gate.kind}:${gate.requestId ?? gate.environment}`} gate={gate} stage={stage} runId={run.id} repository={repository} onDecided={onDecided} />)}
+      <div className="run-map-split">
+      <JobList graph={graph} selected={selected} onSelect={onSelect} />
       <div className="run-map-canvas-wrap">
         <p className="run-map-legend">
-          <code>{run.workflowPath ?? run.workflowName}</code>
+          <code>{run.workflowPath?.split("/").pop() ?? run.workflowName}</code>
+          {run.event && <span>on: {run.event}</span>}
           {graph.insights.criticalPath.length > 1 && <span><span className="run-map-critical-key" aria-hidden="true" />Critical path</span>}
           {!graph.layoutFromWorkflow && <span>Workflow file unavailable; stages shown in start order.</span>}
           {LIVE.has(run.status) && <span className="live">Live · updates every 5s</span>}
@@ -180,51 +207,112 @@ function RunView({ graph, repository, selected, onSelect, onDecided, onRunChange
             {(["map", "timeline"] as const).map(m => <button key={m} type="button" aria-pressed={mode === m} onClick={() => setMode(m)}>{m === "map" ? "Stage map" : "Timeline"}</button>)}
           </span>
         </p>
-        {mode === "map" ? <Canvas graph={graph} selected={selected} onSelect={onSelect} /> : <Timeline graph={graph} selected={selected} onSelect={onSelect} />}
+        {mode === "map" ? <Canvas graph={graph} selected={selected} onSelect={onSelect} /> : <div className="run-map-scroll"><Timeline graph={graph} selected={selected} onSelect={onSelect} /></div>}
+      </div>
       </div>
       {node && <NodeDetail node={node} runId={run.id} repository={repository} onClose={() => onSelect(null)} />}
+      {run.artifactList?.length ? (
+        <section className="run-map-detail" aria-label="Artifacts">
+          <header><h3>Artifacts</h3><span className="sub">Produced during this run</span>{run.url ? <ExternalLink href={`${run.url}#artifacts`}>Download on GitHub</ExternalLink> : null}</header>
+          <ul>{run.artifactList.map(a => <li key={a.name}><span className="title mono" data-expired={a.expired ? "true" : undefined}>{a.name}</span>{a.expired && <span className="sub">expired</span>}<span className="time">{formatBytes(a.sizeBytes)}</span></li>)}</ul>
+        </section>
+      ) : null}
     </div>
   );
 }
 
-function Canvas({ graph, selected, onSelect }: { graph: PipelineRunGraph; selected: string | null; onSelect: (id: string | null) => void }) {
+type Placed = { x: number; y: number; h: number };
+
+/** Positions per column with each stage's own height, so an expanded matrix pushes only its column down. */
+function placeNodes(graph: PipelineRunGraph, expanded: Set<string>) {
+  const pos = new Map<string, Placed>();
+  const byColumn = new Map<number, PipelineNode[]>();
+  for (const n of graph.nodes) byColumn.set(n.column, [...(byColumn.get(n.column) ?? []), n]);
+  let height = 0;
+  for (const [column, nodes] of byColumn) {
+    let y = PAD + TAB_H;
+    for (const n of [...nodes].sort((a, b) => a.row - b.row)) {
+      const h = NODE_H + (n.evidence?.length ? EVIDENCE_H : 0) + (expanded.has(n.id) ? n.jobs.length * JOB_ROW_H + 8 : 0);
+      pos.set(n.id, { x: PAD + column * COL_W, y, h });
+      y += h + GAP_Y + TAB_H;
+      height = Math.max(height, y);
+    }
+  }
   const cols = Math.max(1, ...graph.nodes.map(n => n.column + 1));
-  const rows = Math.max(1, ...graph.nodes.map(n => n.row + 1));
-  const width = PAD * 2 + (cols - 1) * COL_W + NODE_W;
-  const height = PAD * 2 + (rows - 1) * ROW_H + NODE_H;
-  const pos = useMemo(() => new Map(graph.nodes.map(n => [n.id, { x: PAD + n.column * COL_W, y: PAD + n.row * ROW_H }])), [graph.nodes]);
+  return { pos, width: PAD * 2 + (cols - 1) * COL_W + NODE_W, height: Math.max(height - GAP_Y - TAB_H + PAD + 36, 140) };
+}
+
+function Canvas({ graph, selected, onSelect }: { graph: PipelineRunGraph; selected: string | null; onSelect: (id: string | null) => void }) {
+  const [expanded, setExpanded] = useState<Set<string>>(() => new Set());
+  const [zoom, setZoom] = useState(1);
+  const frame = useRef<HTMLDivElement>(null);
+  const { pos, width, height } = useMemo(() => placeNodes(graph, expanded), [graph, expanded]);
   const critical = useMemo(() => { const p = graph.insights.criticalPath; return new Set(p.slice(1).map((id, i) => `${p[i]}>${id}`)); }, [graph.insights.criticalPath]);
+  const toggle = (id: string) => setExpanded(cur => { const next = new Set(cur); if (next.has(id)) next.delete(id); else next.add(id); return next; });
+  const fit = () => { const w = frame.current?.clientWidth ?? width; setZoom(Math.max(0.4, Math.min(1, (w - 8) / width))); };
+  const zoomBy = (d: number) => setZoom(z => Math.round(Math.max(0.4, Math.min(1.6, z + d)) * 10) / 10);
   return (
-    <div className="run-map-canvas" style={{ width, height }}>
-      <svg aria-hidden="true" width={width} height={height}>
-        {graph.edges.map(e => {
-          const a = pos.get(e.from), b = pos.get(e.to);
-          if (!a || !b) return null;
-          const x1 = a.x + NODE_W, y1 = a.y + NODE_H / 2, x2 = b.x, y2 = b.y + NODE_H / 2, mid = (x1 + x2) / 2;
-          return <path key={`${e.from}>${e.to}`} data-critical={critical.has(`${e.from}>${e.to}`) ? "true" : undefined} d={`M${x1} ${y1} C${mid} ${y1} ${mid} ${y2} ${x2} ${y2}`} />;
-        })}
-      </svg>
-      {graph.nodes.map(n => {
-        const p = pos.get(n.id)!;
-        const gate = n.gates.find(g => g.state === "pending");
-        const done = n.jobs.filter(j => j.status === "success" || j.status === "skipped").length;
-        const slower = graph.insights.regressions?.find(r => r.nodeId === n.id);
-        return (
-          <button key={n.id} type="button" className="run-map-node" data-status={n.status} data-gated={gate ? "true" : undefined} aria-pressed={selected === n.id}
-            aria-label={`${n.title}: ${LABEL[n.status]}${n.durationMs ? `, ${formatRunDuration(n.durationMs)}` : ""}${slower ? `, ${formatRunDuration(slower.deltaMs)} slower than usual` : ""}${gate ? ", waiting for approval" : ""}`}
-            style={{ left: p.x, top: p.y, width: NODE_W, height: NODE_H }} onClick={() => onSelect(selected === n.id ? null : n.id)}>
-            <span className="row"><Icon status={n.status} /><span className="title" title={n.title}>{n.title}</span><span className={`time${slower ? " slower" : ""}`} title={n.baselineMs ? `Usually ${formatRunDuration(n.baselineMs)}` : undefined}>{formatRunDuration(n.durationMs)}</span></span>
-            <span className={`meta${gate ? " gate" : n.failedStep ? " failed" : slower ? " slower" : ""}`}>
-              {gate ? (gate.kind === "v19_approval" ? `V19 approval · ${gate.environment}` : `Environment · ${gate.environment}`)
-                : n.failedStep ? `Failed at: ${n.failedStep}`
-                : slower ? `+${formatRunDuration(slower.deltaMs)} vs usual ${formatRunDuration(slower.baselineMs)}`
-                : n.matrix ? `${n.jobs.length} jobs · ${done} done`
-                : n.environment ? `Environment · ${n.environment}` : LABEL[n.status]}
-            </span>
-          </button>
-        );
-      })}
+    <div className="run-map-canvas-frame">
+      <div ref={frame} className="run-map-scroll">
+        <div style={{ width: width * zoom, height: height * zoom }}>
+          <div className="run-map-canvas" style={{ width, height, transform: zoom === 1 ? undefined : `scale(${zoom})` }}>
+            <svg aria-hidden="true" width={width} height={height}>
+              {graph.edges.map(e => {
+                const a = pos.get(e.from), b = pos.get(e.to);
+                if (!a || !b) return null;
+                const x1 = a.x + NODE_W, y1 = a.y + NODE_H / 2, x2 = b.x, y2 = b.y + NODE_H / 2, mid = (x1 + x2) / 2;
+                const hot = critical.has(`${e.from}>${e.to}`) ? "true" : undefined;
+                return <g key={`${e.from}>${e.to}`} data-critical={hot}><path d={`M${x1} ${y1} C${mid} ${y1} ${mid} ${y2} ${x2} ${y2}`} /><circle cx={x1} cy={y1} r={3} /><circle cx={x2} cy={y2} r={3} /></g>;
+              })}
+            </svg>
+            {graph.nodes.map(n => <StageNode key={n.id} node={n} at={pos.get(n.id)!} graph={graph} selected={selected === n.id} expanded={expanded.has(n.id)} onSelect={onSelect} onToggle={() => toggle(n.id)} />)}
+          </div>
+        </div>
+      </div>
+      <div role="group" aria-label="Zoom" className="run-map-zoom">
+        <button type="button" aria-label="Fit to view" title="Fit to view" onClick={fit}>⤢</button>
+        <button type="button" aria-label="Zoom out" title="Zoom out" onClick={() => zoomBy(-0.1)}>−</button>
+        <button type="button" aria-label="Zoom in" title="Zoom in" onClick={() => zoomBy(0.1)}>+</button>
+      </div>
     </div>
+  );
+}
+
+function StageNode({ node: n, at, graph, selected, expanded, onSelect, onToggle }: { node: PipelineNode; at: Placed; graph: PipelineRunGraph; selected: boolean; expanded: boolean; onSelect: (id: string | null) => void; onToggle: () => void }) {
+  const done = n.jobs.filter(j => j.status === "success" || j.status === "skipped" || j.status === "failed" || j.status === "cancelled").length;
+  const gate = n.gates.find(g => g.state === "pending") ?? n.gates[n.gates.length - 1];
+  const slower = graph.insights.regressions?.find(r => r.nodeId === n.id);
+  const pendingGate = gate?.state === "pending";
+  const group = n.jobs.length > 1;
+  return (
+    <div className="run-map-node" data-status={n.status} data-gated={pendingGate ? "true" : undefined} data-selected={selected ? "true" : undefined} style={{ left: at.x, top: at.y, width: NODE_W, height: at.h }}>
+      {gate ? <span className="run-map-tab" data-gate={gate.state}>{gate.kind === "v19_approval" ? "V19 approval" : "Environment"} · {gate.environment}{GATE_WORD[gate.state] ? ` · ${GATE_WORD[gate.state]}` : ""}</span>
+        : group ? <span className="run-map-tab">Matrix: {n.title}</span> : null}
+      <button type="button" className="head" aria-pressed={selected} style={{ height: NODE_H }} onClick={() => onSelect(selected ? null : n.id)}
+        aria-label={`${n.title}: ${LABEL[n.status]}${n.durationMs ? `, ${formatRunDuration(n.durationMs)}` : ""}${slower ? `, ${formatRunDuration(slower.deltaMs)} slower than usual` : ""}${pendingGate ? ", waiting for approval" : ""}`}>
+        <span className="row"><Icon status={n.status} /><span className="title" title={n.title}>{group ? `${done}/${n.jobs.length} jobs completed` : n.title}</span><span className={`time${slower ? " slower" : ""}`} title={n.baselineMs ? `Usually ${formatRunDuration(n.baselineMs)}` : undefined}>{formatRunDuration(n.durationMs)}</span></span>
+        <span className={`meta${n.failedStep ? " failed" : slower ? " slower" : ""}${group ? " grouped" : ""}`}>
+          {n.failedStep ? `Failed at: ${n.failedStep}`
+            : slower ? `+${formatRunDuration(slower.deltaMs)} vs usual ${formatRunDuration(slower.baselineMs)}`
+            : group ? n.title
+            : n.environment ? `Environment · ${n.environment}` : LABEL[n.status]}
+        </span>
+      </button>
+      {group && <button type="button" className="run-map-expand" aria-expanded={expanded} onClick={onToggle}>{expanded ? "Hide jobs" : "Show all jobs"}</button>}
+      {n.evidence?.length ? <div className="run-map-node-evidence" style={{ height: EVIDENCE_H }}><EvidenceChips items={n.evidence} /></div> : null}
+      {expanded && <ul className="run-map-node-jobs">{n.jobs.map(j => <li key={j.id} style={{ height: JOB_ROW_H }}><Icon status={j.status} /><span className="title">{j.name}</span><span className="time">{formatRunDuration(j.durationMs)}</span></li>)}</ul>}
+    </div>
+  );
+}
+
+/** Every job of the run, like a table of contents: picks its stage on the map. */
+function JobList({ graph, selected, onSelect }: { graph: PipelineRunGraph; selected: string | null; onSelect: (id: string | null) => void }) {
+  const rows = graph.nodes.flatMap(n => (n.jobs.length ? n.jobs.map(j => ({ node: n, key: `j${j.id}`, name: j.name, status: j.status })) : [{ node: n, key: `n${n.id}`, name: n.title, status: n.status }]));
+  return (
+    <nav aria-label="All jobs" className="run-map-jobs">
+      <p className="sub">All jobs</p>
+      <ul>{rows.map(r => <li key={r.key}><button type="button" aria-current={selected === r.node.id ? "true" : undefined} onClick={() => onSelect(selected === r.node.id ? null : r.node.id)}><Icon status={r.status} /><span className="title">{r.name}</span></button></li>)}</ul>
+    </nav>
   );
 }
 

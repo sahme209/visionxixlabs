@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { StatusDot } from "./StatusDot";
 import type { StatusTone } from "@/lib/cockpit/statusTone";
-import type { RunAction, RunGate, RunGraph, RunJob, RunListItem, RunNode, RunNodeStatus } from "@/lib/pipelineRuns/runGraph";
+import type { EvidenceKind, RunAction, RunEvidence, RunGate, RunGraph, RunJob, RunListItem, RunNode, RunNodeStatus } from "@/lib/pipelineRuns/runGraph";
 import type { JobLog } from "@/lib/pipelineRuns/logTail";
 
 /**
@@ -13,11 +13,14 @@ import type { JobLog } from "@/lib/pipelineRuns/logTail";
  * compared with recent successful runs, and a failing step's log is one click away.
  */
 
-const COL_W = 276;
-const NODE_W = 236;
-const ROW_H = 92;
-const NODE_H = 68;
-const PAD = 20;
+const COL_W = 300;
+const NODE_W = 248;
+const NODE_H = 52;
+const TAB_H = 20;
+const GAP_Y = 22;
+const PAD = 24;
+const JOB_ROW_H = 26;
+const EVIDENCE_H = 22;
 const POLL_MS = 5000;
 
 const TONE: Record<RunNodeStatus, StatusTone> = { pending: "idle", queued: "attention", running: "running", waiting: "attention", success: "success", failed: "failed", cancelled: "idle", skipped: "idle" };
@@ -50,6 +53,35 @@ const ACTION_LABEL: Record<RunAction, { idle: string; confirm: string; busy: str
   rerun: { idle: "Re-run all jobs", confirm: "Confirm re-run of all jobs", busy: "Starting…", done: "Every job is running again." },
   cancel: { idle: "Cancel run", confirm: "Confirm cancel", busy: "Cancelling…", done: "Cancel requested. GitHub stops the run in a few seconds." },
 };
+
+const EVIDENCE_LABEL: Record<EvidenceKind, string> = { tests: "Tests", scan: "Scan", sbom: "SBOM", signature: "Signed", provenance: "Provenance" };
+const EVIDENCE_TONE: Record<RunEvidence["state"], string> = {
+  passed: "border-emerald-400/25 text-emerald-200",
+  failed: "border-rose-400/35 text-rose-200",
+  running: "border-sky-400/30 text-sky-200",
+  pending: "border-white/10 text-zinc-400",
+};
+const EVIDENCE_WORD: Record<RunEvidence["state"], string> = { passed: "passed", failed: "failed", running: "running", pending: "not run yet" };
+
+function EvidenceChips({ items, compact = false }: { items: RunEvidence[]; compact?: boolean }) {
+  return (
+    <span className="flex flex-wrap gap-1">
+      {items.map((e) => (
+        <span key={e.kind} title={`${EVIDENCE_LABEL[e.kind]} ${EVIDENCE_WORD[e.state]} (${e.source})`} className={`inline-flex items-center gap-1 rounded border px-1.5 ${compact ? "text-[10px] leading-4" : "text-[11px] leading-5"} ${EVIDENCE_TONE[e.state]}`}>
+          {e.state === "passed" ? "✓" : e.state === "failed" ? "✕" : "•"} {EVIDENCE_LABEL[e.kind]}
+        </span>
+      ))}
+    </span>
+  );
+}
+
+function formatBytes(n: number | null): string {
+  if (n === null) return "";
+  if (n < 1024) return `${n} B`;
+  if (n < 1024 ** 2) return `${(n / 1024).toFixed(1)} KB`;
+  if (n < 1024 ** 3) return `${(n / 1024 ** 2).toFixed(1)} MB`;
+  return `${(n / 1024 ** 3).toFixed(2)} GB`;
+}
 
 export function formatDuration(ms: number | null | undefined): string {
   if (ms === null || ms === undefined) return "–";
@@ -195,6 +227,9 @@ function RunView({ graph, repository, canDecide, selected, onSelect, onDecided, 
         <Stat label="Waiting on people" value={formatDuration(graph.insights.approvalWaitMs || null)} sub={graph.insights.pendingGates ? `${graph.insights.pendingGates} gate${graph.insights.pendingGates === 1 ? "" : "s"} open` : "No open gates"} />
         <Stat label="Artifacts" value={run.artifacts ?? "–"} sub={run.url ? <a className="underline decoration-white/20 hover:decoration-white" href={run.url} target="_blank" rel="noreferrer">Open on GitHub</a> : ""} />
       </div>
+      {run.evidence.length > 0 && (
+        <p className="flex flex-wrap items-center gap-2 text-[11px] text-zinc-500"><span>Evidence from this run</span><EvidenceChips items={run.evidence} /></p>
+      )}
 
       {graph.insights.regressions.length > 0 && (
         <p className="rounded-lg border border-amber-300/20 bg-amber-300/[0.03] px-4 py-2.5 text-[12px] leading-5 text-amber-100/90">
@@ -204,20 +239,34 @@ function RunView({ graph, repository, canDecide, selected, onSelect, onDecided, 
 
       {pending.map(({ gate, node: n }) => <GateCard key={`${gate.kind}:${gate.requestId ?? gate.environment}`} gate={gate} stage={n?.title ?? null} runId={run.id} repository={repository} canDecide={canDecide} onDecided={onDecided} />)}
 
-      <div className="relative overflow-x-auto rounded-xl border border-white/10 bg-[#0b0b0b]">
-        <p className="flex flex-wrap items-center gap-x-4 gap-y-1 border-b border-white/8 px-4 py-2.5 text-[11px] text-zinc-500">
-          <span className="font-mono text-zinc-300">{run.workflowPath ?? run.workflowName}</span>
-          {graph.insights.criticalPath.length > 1 && <span><span aria-hidden className="mr-1.5 inline-block h-0.5 w-4 translate-y-[-2px] bg-sky-400" />Critical path</span>}
-          {!graph.layoutFromWorkflow && <span>Workflow file unavailable; stages shown in start order.</span>}
-          {LIVE.has(run.status) && <span className="text-sky-300">Live · updates every 5s</span>}
-          <span role="group" aria-label="View" className="ml-auto inline-flex overflow-hidden rounded-md border border-white/10">
-            {(["map", "timeline"] as const).map((m) => <button key={m} type="button" aria-pressed={mode === m} onClick={() => setMode(m)} className={`px-2.5 py-1 text-[11px] ${mode === m ? "bg-white/10 text-zinc-100" : "text-zinc-400 hover:text-zinc-200"}`}>{m === "map" ? "Stage map" : "Timeline"}</button>)}
-          </span>
-        </p>
-        {mode === "map" ? <Canvas graph={graph} selected={selected} onSelect={onSelect} /> : <Timeline graph={graph} selected={selected} onSelect={onSelect} />}
+      <div className="grid gap-4 lg:grid-cols-[220px_minmax(0,1fr)]">
+        <JobList graph={graph} selected={selected} onSelect={onSelect} />
+        <div className="relative min-w-0 overflow-hidden rounded-xl border border-white/10 bg-[#0b0b0b]">
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1 border-b border-white/8 px-4 py-2.5 text-[11px] text-zinc-500">
+            <span className="font-mono text-zinc-200">{run.workflowPath?.split("/").pop() ?? run.workflowName}</span>
+            {run.event && <span>on: {run.event}</span>}
+            {graph.insights.criticalPath.length > 1 && <span><span aria-hidden className="mr-1.5 inline-block h-0.5 w-4 translate-y-[-2px] bg-sky-400" />Critical path</span>}
+            {!graph.layoutFromWorkflow && <span>Workflow file unavailable; stages shown in start order.</span>}
+            {LIVE.has(run.status) && <span className="text-sky-300">Live · updates every 5s</span>}
+            <span role="group" aria-label="View" className="ml-auto inline-flex overflow-hidden rounded-md border border-white/10">
+              {(["map", "timeline"] as const).map((m) => <button key={m} type="button" aria-pressed={mode === m} onClick={() => setMode(m)} className={`px-2.5 py-1 text-[11px] ${mode === m ? "bg-white/10 text-zinc-100" : "text-zinc-400 hover:text-zinc-200"}`}>{m === "map" ? "Stage map" : "Timeline"}</button>)}
+            </span>
+          </div>
+          {mode === "map" ? <Canvas graph={graph} selected={selected} onSelect={onSelect} /> : <div className="overflow-x-auto"><Timeline graph={graph} selected={selected} onSelect={onSelect} /></div>}
+        </div>
       </div>
 
       {node && <NodeDetail node={node} runId={run.id} repository={repository} onClose={() => onSelect(null)} />}
+
+      {run.artifactList.length > 0 && (
+        <section aria-label="Artifacts" className="rounded-xl border border-white/10 bg-[#0e0e0e] p-4">
+          <h2 className="text-sm font-medium text-zinc-100">Artifacts</h2>
+          <p className="text-[11px] text-zinc-500">Produced during this run{run.url ? <> · download on <a className="underline decoration-white/20 hover:decoration-white" href={`${run.url}#artifacts`} target="_blank" rel="noreferrer">GitHub</a></> : null}</p>
+          <ul className="mt-2 divide-y divide-white/5">
+            {run.artifactList.map((a) => <li key={a.name} className="flex items-center gap-3 py-1.5 text-[13px]"><span className={`min-w-0 flex-1 truncate font-mono ${a.expired ? "text-zinc-500 line-through" : "text-zinc-200"}`}>{a.name}</span>{a.expired && <span className="text-[11px] text-zinc-500">expired</span>}<span className="font-mono text-[11px] text-zinc-500">{formatBytes(a.sizeBytes)}</span></li>)}
+          </ul>
+        </section>
+      )}
     </section>
   );
 }
@@ -226,53 +275,140 @@ function Stat({ label, value, sub }: { label: string; value: React.ReactNode; su
   return <div className="min-w-0 bg-[#0e0e0e] px-4 py-3"><p className="text-[11px] text-zinc-500">{label}</p><p className="mt-1 truncate text-[15px] font-medium text-zinc-100">{value}</p>{sub ? <p className="mt-0.5 truncate text-[11px] text-zinc-500">{sub}</p> : null}</div>;
 }
 
-function Canvas({ graph, selected, onSelect }: { graph: RunGraph; selected: string | null; onSelect: (id: string | null) => void }) {
+type Placed = { x: number; y: number; h: number };
+
+/** Positions per column with each stage's own height, so an expanded matrix pushes only its column down. */
+function placeNodes(graph: RunGraph, expanded: Set<string>): { pos: Map<string, Placed>; width: number; height: number } {
+  const pos = new Map<string, Placed>();
+  const byColumn = new Map<number, RunNode[]>();
+  for (const n of graph.nodes) byColumn.set(n.column, [...(byColumn.get(n.column) ?? []), n]);
+  let height = 0;
+  for (const [column, nodes] of byColumn) {
+    let y = PAD + TAB_H;
+    for (const n of [...nodes].sort((a, b) => a.row - b.row)) {
+      const h = NODE_H + (n.evidence.length ? EVIDENCE_H : 0) + (expanded.has(n.id) ? n.jobs.length * JOB_ROW_H + 8 : 0);
+      pos.set(n.id, { x: PAD + column * COL_W, y, h });
+      y += h + GAP_Y + TAB_H;
+      height = Math.max(height, y);
+    }
+  }
   const cols = Math.max(1, ...graph.nodes.map((n) => n.column + 1));
-  const rows = Math.max(1, ...graph.nodes.map((n) => n.row + 1));
-  const width = PAD * 2 + (cols - 1) * COL_W + NODE_W;
-  const height = PAD * 2 + (rows - 1) * ROW_H + NODE_H;
-  const pos = useMemo(() => new Map(graph.nodes.map((n) => [n.id, { x: PAD + n.column * COL_W, y: PAD + n.row * ROW_H }])), [graph.nodes]);
+  return { pos, width: PAD * 2 + (cols - 1) * COL_W + NODE_W, height: Math.max(height - GAP_Y - TAB_H + PAD + 36, 140) };
+}
+
+const GATE_TAB: Record<RunGate["state"], string> = { pending: "border-amber-300/50 bg-amber-300/10 text-amber-100", approved: "border-emerald-400/40 bg-emerald-400/10 text-emerald-100", rejected: "border-rose-400/45 bg-rose-400/10 text-rose-100", expired: "border-white/15 bg-white/5 text-zinc-300", other: "border-white/15 bg-white/5 text-zinc-300" };
+const GATE_WORD: Record<RunGate["state"], string> = { pending: "waiting", approved: "approved", rejected: "rejected", expired: "expired", other: "" };
+
+function Canvas({ graph, selected, onSelect }: { graph: RunGraph; selected: string | null; onSelect: (id: string | null) => void }) {
+  const [expanded, setExpanded] = useState<Set<string>>(() => new Set());
+  const [zoom, setZoom] = useState(1);
+  const frame = useRef<HTMLDivElement>(null);
+  const { pos, width, height } = useMemo(() => placeNodes(graph, expanded), [graph, expanded]);
   const critical = useMemo(() => {
     const path = graph.insights.criticalPath;
     return new Set(path.slice(1).map((id, i) => `${path[i]}>${id}`));
   }, [graph.insights.criticalPath]);
+  const toggle = (id: string) => setExpanded((cur) => { const next = new Set(cur); if (next.has(id)) next.delete(id); else next.add(id); return next; });
+  const fit = () => { const w = frame.current?.clientWidth ?? width; setZoom(Math.max(0.4, Math.min(1, (w - 8) / width))); };
+  const zoomBy = (d: number) => setZoom((z) => Math.round(Math.max(0.4, Math.min(1.6, z + d)) * 10) / 10);
   return (
-    <div className="relative" style={{ width, height }}>
-      <svg aria-hidden className="absolute inset-0" width={width} height={height}>
-        {graph.edges.map((e) => {
-          const a = pos.get(e.from); const b = pos.get(e.to);
-          if (!a || !b) return null;
-          const x1 = a.x + NODE_W, y1 = a.y + NODE_H / 2, x2 = b.x, y2 = b.y + NODE_H / 2, mid = (x1 + x2) / 2;
-          const hot = critical.has(`${e.from}>${e.to}`);
-          return <path key={`${e.from}>${e.to}`} d={`M${x1} ${y1} C${mid} ${y1} ${mid} ${y2} ${x2} ${y2}`} fill="none" stroke={hot ? "#38bdf8" : "rgba(255,255,255,.16)"} strokeWidth={hot ? 1.75 : 1.25} />;
-        })}
-      </svg>
-      {graph.nodes.map((n) => {
-        const p = pos.get(n.id)!;
-        const done = n.jobs.filter((j) => j.status === "success" || j.status === "skipped").length;
-        const gate = n.gates.find((g) => g.state === "pending");
-        const slower = graph.insights.regressions.find((r) => r.nodeId === n.id);
-        return (
-          <button key={n.id} type="button" onClick={() => onSelect(selected === n.id ? null : n.id)} aria-pressed={selected === n.id}
-            aria-label={`${n.title}: ${LABEL[n.status]}${n.durationMs ? `, ${formatDuration(n.durationMs)}` : ""}${slower ? `, ${formatDuration(slower.deltaMs)} slower than usual` : ""}${gate ? ", waiting for approval" : ""}`}
-            className={`absolute flex flex-col justify-center rounded-lg border bg-[#141414] px-3 text-left transition hover:border-white/30 focus-visible:outline focus-visible:outline-2 focus-visible:outline-sky-400 ${selected === n.id ? "border-white/40" : gate ? "border-amber-300/50" : n.status === "failed" ? "border-rose-400/40" : "border-white/10"} ${n.status === "skipped" || n.status === "pending" ? "opacity-70" : ""}`}
-            style={{ left: p.x, top: p.y, width: NODE_W, height: NODE_H }}>
-            <span className="flex w-full items-center gap-2">
-              <StatusIcon status={n.status} />
-              <span className="min-w-0 flex-1 truncate text-[13px] text-zinc-100" title={n.title}>{n.title}</span>
-              <span className={`shrink-0 font-mono text-[11px] ${slower ? "text-amber-200" : "text-zinc-500"}`} title={n.baselineMs ? `Usually ${formatDuration(n.baselineMs)}` : undefined}>{formatDuration(n.durationMs)}</span>
-            </span>
-            <span className="mt-1 truncate pl-6 text-[11px] text-zinc-500">
-              {gate ? <span className="text-amber-200">{gate.kind === "v19_approval" ? `V19 approval · ${gate.environment}` : `Environment · ${gate.environment}`}</span>
-                : n.failedStep ? <span className="text-rose-200">Failed at: {n.failedStep}</span>
-                : slower ? <span className="text-amber-200">+{formatDuration(slower.deltaMs)} vs usual {formatDuration(slower.baselineMs)}</span>
-                : n.matrix ? `${n.jobs.length} jobs · ${done} done`
-                : n.environment ? `Environment · ${n.environment}` : LABEL[n.status]}
-            </span>
-          </button>
-        );
-      })}
+    <div className="relative">
+      <div ref={frame} className="overflow-auto" style={{ maxHeight: 620 }}>
+        <div style={{ width: width * zoom, height: height * zoom }}>
+          <div className="relative origin-top-left" style={{ width, height, transform: zoom === 1 ? undefined : `scale(${zoom})` }}>
+            <svg aria-hidden className="absolute inset-0" width={width} height={height}>
+              {graph.edges.map((e) => {
+                const a = pos.get(e.from); const b = pos.get(e.to);
+                if (!a || !b) return null;
+                const x1 = a.x + NODE_W, y1 = a.y + NODE_H / 2, x2 = b.x, y2 = b.y + NODE_H / 2, mid = (x1 + x2) / 2;
+                const hot = critical.has(`${e.from}>${e.to}`);
+                return (
+                  <g key={`${e.from}>${e.to}`}>
+                    <path d={`M${x1} ${y1} C${mid} ${y1} ${mid} ${y2} ${x2} ${y2}`} fill="none" stroke={hot ? "#38bdf8" : "rgba(255,255,255,.18)"} strokeWidth={hot ? 1.75 : 1.25} />
+                    <circle cx={x1} cy={y1} r={3} fill="#0b0b0b" stroke={hot ? "#38bdf8" : "rgba(255,255,255,.35)"} />
+                    <circle cx={x2} cy={y2} r={3} fill="#0b0b0b" stroke={hot ? "#38bdf8" : "rgba(255,255,255,.35)"} />
+                  </g>
+                );
+              })}
+            </svg>
+            {graph.nodes.map((n) => <StageNode key={n.id} node={n} at={pos.get(n.id)!} graph={graph} selected={selected === n.id} expanded={expanded.has(n.id)} onSelect={onSelect} onToggle={() => toggle(n.id)} />)}
+          </div>
+        </div>
+      </div>
+      <div role="group" aria-label="Zoom" className="absolute bottom-3 right-3 flex overflow-hidden rounded-md border border-white/10 bg-[#141414] text-zinc-300">
+        <button type="button" aria-label="Fit to view" title="Fit to view" onClick={fit} className="px-2 py-1 text-[12px] hover:bg-white/5">⤢</button>
+        <button type="button" aria-label="Zoom out" title="Zoom out" onClick={() => zoomBy(-0.1)} className="border-l border-white/10 px-2 py-1 text-[12px] hover:bg-white/5">−</button>
+        <button type="button" aria-label="Zoom in" title="Zoom in" onClick={() => zoomBy(0.1)} className="border-l border-white/10 px-2 py-1 text-[12px] hover:bg-white/5">+</button>
+      </div>
     </div>
+  );
+}
+
+function StageNode({ node: n, at, graph, selected, expanded, onSelect, onToggle }: { node: RunNode; at: Placed; graph: RunGraph; selected: boolean; expanded: boolean; onSelect: (id: string | null) => void; onToggle: () => void }) {
+  const done = n.jobs.filter((j) => j.status === "success" || j.status === "skipped" || j.status === "failed" || j.status === "cancelled").length;
+  const gate = n.gates.find((g) => g.state === "pending") ?? n.gates[n.gates.length - 1];
+  const slower = graph.insights.regressions.find((r) => r.nodeId === n.id);
+  const pendingGate = gate?.state === "pending";
+  const group = n.jobs.length > 1;
+  return (
+    <div className={`absolute rounded-lg border bg-[#141414] transition ${selected ? "border-white/45" : pendingGate ? "border-amber-300/55" : n.status === "failed" ? "border-rose-400/45" : "border-white/10 hover:border-white/25"} ${n.status === "skipped" || n.status === "pending" ? "opacity-70" : ""}`} style={{ left: at.x, top: at.y, width: NODE_W, height: at.h }}>
+      {gate ? (
+        <span className={`absolute -top-[20px] left-2 flex h-5 max-w-[92%] items-center gap-1 truncate rounded-t-md border border-b-0 px-2 text-[10px] font-medium ${GATE_TAB[gate.state]}`}>
+          <svg aria-hidden viewBox="0 0 16 16" className="h-3 w-3 shrink-0"><path d="M8 1l5.5 2v4.2c0 3.4-2.3 6.3-5.5 7.3-3.2-1-5.5-3.9-5.5-7.3V3z" fill="none" stroke="currentColor" strokeWidth="1.5" /></svg>
+          {gate.kind === "v19_approval" ? "V19 approval" : "Environment"} · {gate.environment}{GATE_WORD[gate.state] ? ` · ${GATE_WORD[gate.state]}` : ""}
+        </span>
+      ) : group ? (
+        <span className="absolute -top-[20px] left-2 flex h-5 items-center rounded-t-md border border-b-0 border-white/10 bg-[#141414] px-2 text-[10px] font-medium text-zinc-300">Matrix: {n.title}</span>
+      ) : null}
+      <button type="button" onClick={() => onSelect(selected ? null : n.id)} aria-pressed={selected}
+        aria-label={`${n.title}: ${LABEL[n.status]}${n.durationMs ? `, ${formatDuration(n.durationMs)}` : ""}${slower ? `, ${formatDuration(slower.deltaMs)} slower than usual` : ""}${pendingGate ? ", waiting for approval" : ""}`}
+        className="flex w-full flex-col justify-center rounded-lg px-3 text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-sky-400" style={{ height: NODE_H }}>
+        <span className="flex w-full items-center gap-2">
+          <StatusIcon status={n.status} />
+          <span className="min-w-0 flex-1 truncate text-[13px] font-medium text-zinc-100" title={n.title}>{group ? `${done}/${n.jobs.length} jobs completed` : n.title}</span>
+          <span className={`shrink-0 font-mono text-[11px] ${slower ? "text-amber-200" : "text-zinc-500"}`} title={n.baselineMs ? `Usually ${formatDuration(n.baselineMs)}` : undefined}>{formatDuration(n.durationMs)}</span>
+        </span>
+        <span className={`mt-0.5 truncate pl-6 text-[11px] text-zinc-500 ${group ? "pr-20" : ""}`}>
+          {n.failedStep ? <span className="text-rose-200">Failed at: {n.failedStep}</span>
+            : slower ? <span className="text-amber-200">+{formatDuration(slower.deltaMs)} vs usual {formatDuration(slower.baselineMs)}</span>
+            : group ? n.title
+            : n.environment ? `Environment · ${n.environment}` : LABEL[n.status]}
+        </span>
+      </button>
+      {group && (
+        <button type="button" aria-expanded={expanded} onClick={onToggle} className="absolute right-2 top-[30px] rounded px-1 text-[10px] text-zinc-400 hover:text-zinc-100">{expanded ? "Hide jobs" : "Show all jobs"}</button>
+      )}
+      {n.evidence.length > 0 && <div className="px-3 pl-9" style={{ height: EVIDENCE_H }}><EvidenceChips items={n.evidence} compact /></div>}
+      {expanded && (
+        <ul className="border-t border-white/5 px-3 py-1">
+          {n.jobs.map((j) => (
+            <li key={j.id} className="flex items-center gap-2 text-[12px] text-zinc-300" style={{ height: JOB_ROW_H }}>
+              <StatusIcon status={j.status} /><span className="min-w-0 flex-1 truncate">{j.name}</span><span className="font-mono text-[10px] text-zinc-500">{formatDuration(j.durationMs)}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+/** Every job of the run, like a table of contents: picks its stage on the map. */
+function JobList({ graph, selected, onSelect }: { graph: RunGraph; selected: string | null; onSelect: (id: string | null) => void }) {
+  const rows = graph.nodes.flatMap((n) => (n.jobs.length ? n.jobs.map((j) => ({ node: n, key: `j${j.id}`, name: j.name, status: j.status })) : [{ node: n, key: `n${n.id}`, name: n.title, status: n.status }]));
+  return (
+    <nav aria-label="All jobs" className="min-w-0 rounded-xl border border-white/10 bg-[#0e0e0e] p-2 lg:max-h-[680px] lg:overflow-auto">
+      <p className="px-2 pb-1 pt-1 text-[11px] text-zinc-500">All jobs</p>
+      <ul>
+        {rows.map((r) => (
+          <li key={r.key}>
+            <button type="button" onClick={() => onSelect(selected === r.node.id ? null : r.node.id)} aria-current={selected === r.node.id ? "true" : undefined}
+              className={`flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-[12px] hover:bg-white/[0.04] ${selected === r.node.id ? "bg-white/[0.06] text-white" : "text-zinc-300"}`}>
+              <StatusIcon status={r.status} /><span className="min-w-0 flex-1 truncate">{r.name}</span>
+            </button>
+          </li>
+        ))}
+      </ul>
+    </nav>
   );
 }
 

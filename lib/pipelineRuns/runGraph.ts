@@ -134,7 +134,16 @@ export interface RunNode {
   endOffsetMs: number | null;
   /** Median duration of this stage over recent successful runs of the same workflow and branch. */
   baselineMs: number | null;
+  /** Checks this stage ran (tests, scans, SBOM, signing, provenance), worst state per kind. */
+  evidence: RunEvidence[];
 }
+
+/** A supply-chain or quality check the run produced, read from job, step and artifact names. */
+export type EvidenceKind = "tests" | "scan" | "sbom" | "signature" | "provenance";
+export type EvidenceState = "passed" | "failed" | "running" | "pending";
+export interface RunEvidence { kind: EvidenceKind; state: EvidenceState; source: string }
+
+export interface RunArtifact { name: string; sizeBytes: number | null; expired: boolean }
 
 /** A stage that took clearly longer than it usually does. */
 export interface RunRegression {
@@ -167,6 +176,10 @@ export interface RunSummary {
   baselineMs: number | null;
   /** What an owner or admin may do to this run right now. */
   actions: RunAction[];
+  /** Artifacts the run uploaded (first 100). */
+  artifactList: RunArtifact[];
+  /** Run-wide evidence: every stage's checks plus what the artifact names show. */
+  evidence: RunEvidence[];
 }
 
 export interface RunInsights {
@@ -372,6 +385,8 @@ export interface BuildRunGraphInput {
   pendingDeployments: ProviderPendingDeployment[];
   gatewayRequests: GatewayRequestForRun[];
   artifacts: number | null;
+  /** Artifact names and sizes, when read. */
+  artifactItems?: Array<{ name?: string; size_in_bytes?: number; expired?: boolean }>;
   now: Date;
   /** Earlier successful runs of the same workflow and branch, for "slower than usual". */
   history?: RunHistorySample[];
@@ -380,6 +395,50 @@ export interface BuildRunGraphInput {
 export interface RunHistorySample {
   run: ProviderRun;
   jobs: ProviderJob[];
+}
+
+const EVIDENCE_PATTERNS: Array<[EvidenceKind, RegExp]> = [
+  ["sbom", /\bsbom\b|cyclonedx|\bspdx\b|\bsyft\b/i],
+  ["provenance", /provenance|attest|\bslsa\b|in-toto|intoto/i],
+  ["signature", /\bsign(s|ed|ing|ature)?\b(?!\s*(in|up|out|off)\b)|cosign|notari[sz]|codesign/i],
+  ["scan", /\bscan|trivy|grype|codeql|snyk|\baudit\b|gitleaks/i],
+  ["tests", /\btests?\b|vitest|jest|pytest|playwright|\be2e\b/i],
+];
+const STATE_RANK: Record<EvidenceState, number> = { failed: 3, running: 2, pending: 1, passed: 0 };
+export const EVIDENCE_ORDER: EvidenceKind[] = ["tests", "scan", "sbom", "signature", "provenance"];
+
+/** Kinds of evidence a job, step or artifact name points at (a name can match several). */
+export function evidenceKinds(name: string): EvidenceKind[] {
+  return EVIDENCE_PATTERNS.filter(([, re]) => re.test(name)).map(([kind]) => kind);
+}
+
+function evidenceState(status: RunNodeStatus): EvidenceState | null {
+  if (status === "success") return "passed";
+  if (status === "failed" || status === "cancelled") return "failed";
+  if (status === "running") return "running";
+  if (status === "queued" || status === "waiting" || status === "pending") return "pending";
+  return null; // skipped: no evidence either way
+}
+
+/** Keeps the worst state per kind, in a fixed order. */
+export function mergeEvidence(items: RunEvidence[]): RunEvidence[] {
+  const best = new Map<EvidenceKind, RunEvidence>();
+  for (const item of items) {
+    const cur = best.get(item.kind);
+    if (!cur || STATE_RANK[item.state] > STATE_RANK[cur.state]) best.set(item.kind, item);
+  }
+  return EVIDENCE_ORDER.flatMap((k) => (best.has(k) ? [best.get(k)!] : []));
+}
+
+function jobEvidence(job: ProviderJob): RunEvidence[] {
+  const out: RunEvidence[] = [];
+  const jobState = evidenceState(jobStatus(job.status, job.conclusion));
+  if (jobState) for (const kind of evidenceKinds(job.name)) out.push({ kind, state: jobState, source: job.name });
+  for (const step of job.steps ?? []) {
+    const state = evidenceState(jobStatus(step.status, step.conclusion ?? null));
+    if (state) for (const kind of evidenceKinds(step.name)) out.push({ kind, state, source: step.name });
+  }
+  return out;
 }
 
 /** Regression threshold: clearly slower, not noise. */
@@ -443,6 +502,7 @@ export function buildRunGraph(input: BuildRunGraphInput): RunGraph {
       startOffsetMs: nodeStart !== null && runStartMs !== null ? Math.max(0, nodeStart - runStartMs) : null,
       endOffsetMs: nodeEnd !== null && runStartMs !== null ? Math.max(0, nodeEnd - runStartMs) : null,
       baselineMs: null,
+      evidence: mergeEvidence(jobs.flatMap(jobEvidence)),
     };
   };
 
@@ -563,6 +623,10 @@ export function buildRunGraph(input: BuildRunGraphInput): RunGraph {
       return start !== null && end !== null ? sum + Math.max(0, end - start) : sum;
     }, 0);
 
+  const artifactList: RunArtifact[] = (input.artifactItems ?? [])
+    .filter((a) => typeof a.name === "string" && a.name.length > 0)
+    .slice(0, 100)
+    .map((a) => ({ name: a.name!.slice(0, 200), sizeBytes: typeof a.size_in_bytes === "number" ? a.size_in_bytes : null, expired: a.expired === true }));
   const run = input.run;
   const runStart = ms(run.run_started_at) ?? ms(run.created_at);
   const runStatus = jobStatus(run.status, run.conclusion);
@@ -589,6 +653,11 @@ export function buildRunGraph(input: BuildRunGraphInput): RunGraph {
       artifacts: input.artifacts,
       baselineMs: median(runTotals),
       actions: allowedRunActions(run.status, run.conclusion),
+      artifactList,
+      evidence: mergeEvidence([
+        ...nodes.flatMap((n) => n.evidence),
+        ...artifactList.filter((a) => !a.expired).flatMap((a) => evidenceKinds(a.name).filter((k) => k === "sbom" || k === "provenance" || k === "signature").map((kind) => ({ kind, state: "passed" as const, source: `artifact ${a.name}` }))),
+      ]),
     },
     nodes,
     edges,

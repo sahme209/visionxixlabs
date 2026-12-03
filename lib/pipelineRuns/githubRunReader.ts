@@ -145,7 +145,7 @@ export async function readRunGraph(organizationId: string, repository: string, r
 
   const [jobs, artifacts, pending, gateway, workflowYaml, history] = await Promise.all([
     getJson<{ jobs?: ProviderJob[] }>(`${base}/jobs?per_page=100&filter=latest`, token.token),
-    getJson<{ total_count?: number }>(`${base}/artifacts?per_page=1`, token.token),
+    getJson<{ total_count?: number; artifacts?: Array<{ name?: string; size_in_bytes?: number; expired?: boolean }> }>(`${base}/artifacts?per_page=100`, token.token),
     getJson<ProviderPendingDeployment[]>(`${base}/pending_deployments`, token.token),
     gatewayRequestsForRun(organizationId, repository, runId),
     run.body.path && run.body.head_sha && /^\.github\/workflows\/[A-Za-z0-9._/-]+\.ya?ml$/.test(run.body.path)
@@ -165,6 +165,7 @@ export async function readRunGraph(organizationId: string, repository: string, r
       pendingDeployments: pending.ok && Array.isArray(pending.body) ? pending.body : [],
       gatewayRequests: gateway,
       artifacts: artifacts.ok && typeof artifacts.body.total_count === "number" ? artifacts.body.total_count : null,
+      artifactItems: artifacts.ok && Array.isArray(artifacts.body.artifacts) ? artifacts.body.artifacts : [],
       now,
       history,
     }),

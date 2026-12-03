@@ -258,3 +258,23 @@ describe("failure log tail", () => {
     expect(cleanLogLine("x".repeat(500))).toHaveLength(401);
   });
 });
+
+describe("supply-chain evidence", () => {
+  it("reads SBOM, signing, tests and scans from job and step names, worst state per kind", () => {
+    const g = graph([
+      job(1, "Validate release identity", "completed", "success", 0, 1, { steps: [{ name: "Run vitest", status: "completed", conclusion: "success" }, { name: "npm audit", status: "completed", conclusion: "failure" }] }),
+      job(7, "Generate release SBOM", "completed", "success", 1, 2),
+      job(9, "Publish approved immutable candidate", "in_progress", null, 3, undefined, { steps: [{ name: "Sign in to Azure", status: "completed", conclusion: "success" }, { name: "Cosign the image", status: "in_progress", conclusion: null }] }),
+    ]);
+    expect(g.nodes.find((n) => n.id === "validate")!.evidence.map((e) => `${e.kind}:${e.state}`)).toEqual(["tests:passed", "scan:failed"]);
+    expect(g.nodes.find((n) => n.id === "sbom")!.evidence).toEqual([{ kind: "sbom", state: "passed", source: "Generate release SBOM" }]);
+    expect(g.nodes.find((n) => n.id === "publish")!.evidence).toEqual([{ kind: "signature", state: "running", source: "Cosign the image" }]);
+    expect(g.run.evidence.map((e) => e.kind)).toEqual(["tests", "scan", "sbom", "signature"]);
+  });
+
+  it("lists artifacts and counts provenance or SBOM files that have not expired", () => {
+    const g = graph([], { artifactItems: [{ name: "release.intoto.jsonl", size_in_bytes: 2048, expired: false }, { name: "old-sbom.spdx.json", size_in_bytes: 10, expired: true }, { name: "" }] });
+    expect(g.run.artifactList).toEqual([{ name: "release.intoto.jsonl", sizeBytes: 2048, expired: false }, { name: "old-sbom.spdx.json", sizeBytes: 10, expired: true }]);
+    expect(g.run.evidence).toEqual([{ kind: "provenance", state: "passed", source: "artifact release.intoto.jsonl" }]);
+  });
+});
