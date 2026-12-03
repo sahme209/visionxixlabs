@@ -27,7 +27,7 @@
     {
       "href": "/docs/getting-started",
       "source": "app/docs/getting-started/page.tsx",
-      "sourceSha256": "026b3c841b5283b22f5afa6cb282a2bd26f5beb78e32d985135b3384df08c096",
+      "sourceSha256": "3d2b6416fd62413fafa52642ee767ccece3a886725d127417be396fc699d0ef1",
       "fields": [
         "Getting started with V19 Agent.",
         "Download the desktop application, verify the installer, complete browser-assisted desktop authentication, and configure only the integrations your workflow needs.",
@@ -486,7 +486,7 @@
     {
       "href": "/docs/workspaces",
       "source": "app/docs/workspaces/page.tsx",
-      "sourceSha256": "a5187cb734c7240322988a64f537f5ef69bf5c98904e1ec6706cadd866831f4e",
+      "sourceSha256": "e3f1ba430c572dce5f2ba15b91704224b3ce6efc0effa50ba0cde71ae3106b47",
       "fields": [
         "Choose the workspace before you act.",
         "The sidebar identifies the active workspace and your roles. Choosing a workspace selects existing access; it never creates membership or grants permissions.",
