@@ -53,10 +53,17 @@ export function serviceCharge(input: { month: string; services: number; workspac
   return { month: input.month, services, freeServices, standardServices, volumeServices, listCents, chargedCents: reason === "charged" ? listCents : 0, reason };
 }
 
+/**
+ * The early sign-up rule in one customer-facing sentence. /plans and /personal render this
+ * constant; /docs/usage-billing repeats it literally (the support corpus reads literal text),
+ * and a test keeps the three in step.
+ */
+export const EARLY_SIGNUP_RULE = "Workspaces created before 1 July 2027 keep 25 production services free for life." as const;
+
 /** Public price list lines, for the plans page and docs. */
 export const SERVICE_PRICE_LIST = [
   { what: "Users, projects, targets, tenants, environments and deployments", price: "Free, unlimited" },
-  { what: "Production services, first 10", price: "Free forever (25 for companies that sign up before 1 July 2027)" },
+  { what: "Production services, first 10", price: "Free forever (25 for workspaces created before 1 July 2027)" },
   { what: "Production services 11 to 100", price: "$15 per service per month, from your prepaid balance" },
   { what: "Production services above 100", price: "$10 per service per month" },
 ] as const;

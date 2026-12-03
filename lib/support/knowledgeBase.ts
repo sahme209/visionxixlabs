@@ -14,7 +14,7 @@ import headingIndex from "@/lib/docs/guide-heading-index.json";
 import docsCorpus from "./docsCorpus.json";
 import { FAQ_GROUPS } from "./faqData";
 
-export const KNOWLEDGE_VERSION = "ask-axiom-kb-2026-11-24.r6";
+export const KNOWLEDGE_VERSION = "ask-axiom-kb-2026-12-03.r1";
 
 
 export interface KnowledgeEntry {
@@ -32,7 +32,10 @@ export interface KnowledgeEntry {
 const FACTS: readonly KnowledgeEntry[] = [
   { id: "fact-agent-gateway", kind: "fact", topic: "Agents", href: "/product#govern-any-agent", title: "Can V19 govern Cursor, Claude Code or other AI agents?",
     body: "Yes. Add V19 as an MCP server (/api/v1/mcp) with an API key that has governance scopes. Before a consequential action the agent asks V19; deploys, merges, infrastructure, migrations and secrets wait for a workspace admin who did not create the key; production secret reads and deletes are refused. Agents report their own actions, so this is a cooperative control point, not a sandbox.",
-    keywords: ["mcp", "cursor", "claude", "codex", "copilot", "agent", "agents", "gateway", "govern", "approval"] },
+    keywords: ["mcp", "cursor", "claude", "codex", "agent", "agents", "gateway", "govern", "approval"] },
+  { id: "fact-copilot-guard", kind: "fact", topic: "Agents", href: "/docs/agent-gateway#guard-hook", title: "Does V19 guard GitHub Copilot?",
+    body: "Yes, for Copilot CLI and Copilot agent sessions in VS Code on macOS and Linux. Install the vxl tool, set VXL_API_KEY to a key with governance:read and governance:request, run `vxl guard config --for copilot` and save the output as .github/hooks/v19-guard.json in the repository or ~/.copilot/hooks/v19-guard.json for every project, then start a new session. Risky commands such as deploys, infrastructure changes, migrations and deletes then wait for an approval in V19. It does not cover the Copilot cloud agent on github.com, which runs in GitHub's sandbox, and it does not run on Windows yet.",
+    keywords: ["copilot", "github copilot", "vs code", "vscode", "guard", "hook", "hooks", "cli"] },
   { id: "fact-ci-gate", kind: "fact", topic: "Agents", href: "/docs/approval-workflow", title: "How do I gate a CI deploy on an approval?",
     body: "Use the vxl CLI: `vxl ask deploy --target owner/repo --env production --summary \"Ship v2\" --wait 1800 && ./deploy.sh`. It exits 0 only when policy allows the action or a person approves it, and exits 1 when it is denied, rejected or still waiting at the timeout. The vxl ask check is cooperative: it does not deploy or change GitHub or AWS permissions. The workflow's own deploy.sh runs only if that check succeeds.",
     keywords: ["ci", "pipeline", "github actions", "deploy", "cli", "vxl", "gate"] },
@@ -45,6 +48,12 @@ const FACTS: readonly KnowledgeEntry[] = [
   { id: "fact-prepaid-ai", kind: "fact", topic: "Pricing", href: "/plans", title: "How does AI pricing work?",
     body: "V19 is free to explore with unlimited users. AI usage is prepaid, and from 1 July 2027 production services above the free 10 (25 for workspaces created before then) cost $15 a month each ($10 above 100), also from the prepaid balance. For AI you see the estimated cost before each action, a hold is placed, and you pay only the final price, never more than you prepaid. Workspace owners and admins buy credit packs ($10 to $10,000, with token estimates; the $500, $2,000 and $10,000 packs add 5%, 10% and 15% bonus credit that expires after 12 months) under Control → Usage & billing; paid credits never expire.",
     keywords: ["price", "pricing", "cost", "credits", "billing", "pay", "money", "plan", "plans", "free"] },
+  { id: "fact-no-uptime-terms", kind: "fact", topic: "Support", href: "/trust#security-review", title: "Is there a contractual uptime or response-time agreement?",
+    body: "No. V19 does not offer contractual uptime or support response-time terms. For a vendor or security review, the Trust page lists what V19 can share, and the status page shows current service health.",
+    keywords: ["sla", "slas", "uptime", "availability", "response time", "support hours", "contract"] },
+  { id: "fact-personal-free", kind: "fact", topic: "Pricing", href: "/personal", title: "Is V19 free for personal projects?",
+    body: "Yes. V19 is free for your own projects: no card and no personal subscription, with 10 production services free forever (workspaces created before 1 July 2027 keep 25 production services free for life). You pay only if you buy AI credits or deploy more production services than your free ones. For AI at no cost, run the free V19 AI model on your own computer.",
+    keywords: ["personal", "hobby", "side project", "side projects", "individual", "free", "solo", "own projects"] },
   { id: "fact-support-contact", kind: "fact", topic: "Support", href: "/contact", title: "How do I reach a person?",
     body: "Use the contact page for questions about downloads, accounts, integrations or security. Signed-in customers can open account help from their workspace. Never paste passwords, API keys or tokens into chat or email.",
     keywords: ["contact", "human", "person", "email", "help", "support", "talk"] },

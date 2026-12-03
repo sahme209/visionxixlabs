@@ -12,7 +12,7 @@ const STAGES = [
   {
     boundary: 'Configured gateway → selected model',
     title: 'Explicit AI request',
-    detail: 'This Bot path prepares title, instruction and context for the selected model, plus recorded GitHub evidence only when you explicitly select it. Current model, access and budget checks still apply.',
+    detail: 'This V19 AI path prepares title, instruction and context for the selected model, plus recorded GitHub evidence only when you explicitly select it. Current model, access and budget checks still apply.',
   },
   {
     boundary: 'Runbook activity',
@@ -30,7 +30,7 @@ export function BotAiDataFlow() {
         <h3 className="mt-2 text-xl font-medium tracking-tight text-zinc-100">Know what crosses each boundary.</h3>
         <p className="mt-2 max-w-3xl text-xs leading-6 text-zinc-400">Illustration of how a V19 request moves, not a recording. What you see depends on your installed version and whether workspace AI is on.</p>
       </figcaption>
-      <ol aria-label="Bot response stages" className="grid gap-3 p-4 sm:grid-cols-2 sm:p-5 xl:grid-cols-4">
+      <ol aria-label="V19 AI response stages" className="grid gap-3 p-4 sm:grid-cols-2 sm:p-5 xl:grid-cols-4">
         {STAGES.map((stage, index) => (
           <li key={stage.title} className={`min-w-0 rounded-xl border p-4 ${index === 2 ? 'border-orange-300/20 bg-orange-300/2.5' : 'border-white/8 bg-black/10'}`}>
             <div className="flex items-start justify-between gap-3">

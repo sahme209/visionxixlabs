@@ -36,7 +36,9 @@ describe("Get started page (/plans)", () => {
     expect(row.textContent).toContain("$3.00 / 1M tokens");
     expect(row.textContent).toContain("$0.15 / 1M tokens");
     expect(row.textContent).toContain("$15.00 / 1M tokens");
-    expect(screen.getByText(AI_RATE_CARD.version)).toBeTruthy();
+    expect(screen.getByText(AI_RATE_CARD.label)).toBeTruthy();
+    expect(document.body.textContent).toContain("AI rate card, effective 8 Nov 2026.");
+    expect(document.body.textContent).not.toContain(AI_RATE_CARD.version);
     expect(document.body.textContent).toContain("Customer price is 1.5× the provider's published token cost.");
     expect(document.body.textContent).toContain("cost $0.09 at provider rates, so you pay $0.14");
   });

@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { SERVICE_PRICING } from "@/lib/billing/servicePricing";
+import { EARLY_SIGNUP_RULE, SERVICE_PRICING } from "@/lib/billing/servicePricing";
 import { STARTER, STARTER_LABEL, starterLaneConfigured } from "@/lib/billing/starterActions";
 import { STARTING_POINTS } from "@/lib/onboarding/firstDeploySteps";
 
@@ -19,7 +19,7 @@ const INCLUDED = [
   "Cloud access for your agent without a stored key: after you approve, it gets one 10-minute token for that action",
   "Change watch for an AWS, Azure or Google Cloud account, set up without code",
   "Unlimited projects, environments and deployments through your own runner",
-  `${SERVICE_PRICING.freeServices} production services free for good (${SERVICE_PRICING.earlySignupFreeServices} if you sign up before ${new Date(`${SERVICE_PRICING.chargingStarts}T00:00:00Z`).toLocaleDateString("en-US", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" })})`,
+  `${SERVICE_PRICING.freeServices} production services free forever. ${EARLY_SIGNUP_RULE}`,
   "Help from V19's AI support and the full documentation",
 ];
 
@@ -82,7 +82,7 @@ export default function PersonalPage() {
             {starter && <li>{STARTER.bankActions} free AI actions to start, plus {STARTER.monthlyActions} a month, on {STARTER_LABEL}, while this offer lasts</li>}
           </ul>
           <p className="mt-4 text-xs leading-5 text-zinc-500">
-            For AI at no cost from V19, run a model on your own computer (<Link href="/docs/offline-ai#select" className="underline underline-offset-4">local models</Link>).
+            For AI at no cost, run the free V19 AI model on your own computer (<Link href="/docs/offline-ai#free-local-model" className="underline underline-offset-4">Free starter AI on this device</Link>).
             V19's hosted AI is prepaid, from $10, and the cost is shown before each action. Your CI and cloud providers bill you
             for their own services. There is no personal subscription and no uptime promise.
           </p>
