@@ -110,7 +110,7 @@ it("preserves explicit manual repository recovery without claiming connected cat
 });
 
 const scopedIdentity = { organizationId: "ws_brightline", kind: "desktop_session", userId: "priya", capabilities: [], access: { allowed: true } } as unknown as import("../../../desktop/src/lib/desktopClient").VerifiedDesktopIdentity;
-const scopedKeys = () => agentContextStorageKeys(m.client.config?.apiBase, scopedIdentity);
+const scopedKeys = () => agentContextStorageKeys((m.client.config as { apiBase?: string } | undefined)?.apiBase, scopedIdentity);
 
 it("restores saved preferences only when returned by current catalogs and preserves the saved environment", async () => {
   const keys = scopedKeys();
@@ -126,7 +126,7 @@ it("restores saved preferences only when returned by current catalogs and preser
 
 it("does not carry another account's or the old device-wide repository into this workspace", async () => {
   window.localStorage.setItem("axiom.workspace.repository.v1", repo2.fullName);
-  window.localStorage.setItem(agentContextStorageKeys(m.client.config?.apiBase, { ...scopedIdentity, userId: "previous-user" }).repositoryKey!, repo2.fullName);
+  window.localStorage.setItem(agentContextStorageKeys((m.client.config as { apiBase?: string } | undefined)?.apiBase, { ...scopedIdentity, userId: "previous-user" }).repositoryKey!, repo2.fullName);
   const repoA = { ...repo2, id: "repo-a", fullName: "fixture/a-first" };
   m.client.listGithubRepositories.mockResolvedValue({ ok: true, data: { repositories: [repoA, repo2], truncated: false } });
   render(createElement(AgentChatView, { identity: scopedIdentity })); await openWorkspaceContext();
