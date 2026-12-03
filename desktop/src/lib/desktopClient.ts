@@ -116,6 +116,8 @@ export interface AuditIntegrityView {
   sealCount: number;
   unsealedCount: number;
   unsealedRecordCount?: number;
+  /** Of the unsealed events, those from the last two minutes, which a seal always leaves for the next run. */
+  recentUnsealedCount?: number;
   allSealed: boolean;
   signingKeyConfigured: boolean;
   canSeal: boolean;

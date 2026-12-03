@@ -87,6 +87,16 @@ describe("GET /api/desktop/access", () => {
     expect(body.data.identity.userId).toBe("user-1");
   });
 
+  it("derives a display name from the email when the account has no name", async () => {
+    mocks.findUser.mockResolvedValue({ email: "rosa@quarrypay.test", name: null });
+    mocks.findMembership.mockResolvedValue({ acceptedAt: new Date(), role: "owner" });
+    mocks.readDesktopCommercialAccess.mockResolvedValue({ allowed: true });
+    const { GET } = await import("../route");
+    const body = await (await GET(request("axm.desk.sess-1.sig"))).json();
+    expect(body.data.identity.displayName).toBe("Rosa");
+    expect(body.data.identity.email).toBe("rosa@quarrypay.test");
+  });
+
   it("reports a restricted (unentitled) state for a valid, member-bound session with no commercial entitlement", async () => {
     mocks.findMembership.mockResolvedValue({ acceptedAt: new Date(), role: "owner" });
     mocks.readDesktopCommercialAccess.mockResolvedValue({ allowed: false, code: "production_access_required" });
