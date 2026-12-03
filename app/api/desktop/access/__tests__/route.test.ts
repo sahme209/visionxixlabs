@@ -136,3 +136,11 @@ describe("GET /api/desktop/access", () => {
 });
 
 it('does not expose an API-key pseudo-user as a paired recovery identity',async()=>{mocks.bearerFromHeader.mockReturnValue('vxlk_test');mocks.authenticateApiKey.mockResolvedValue({ok:true,apiKeyId:'key-1',organizationId:'org-1'});mocks.readDesktopCommercialAccess.mockResolvedValue({allowed:true,code:'active'});const {GET}=await import('../route');const res=await GET(request('vxlk_test'));const body=await res.json();expect(res.status).toBe(200);expect(body.data.identity.kind).toBe('api_key');expect(body.data.identity).not.toHaveProperty('userId')});
+it('tells a recovery-key user which permission their key is missing', async () => {
+  mocks.bearerFromHeader.mockReturnValue('vxlk_live_abc');
+  mocks.authenticateApiKey.mockResolvedValue({ ok: false, reason: 'missing_scope', httpStatus: 403, requiredScope: 'release_gate:read' });
+  const { GET } = await import('../route');
+  const res = await GET(request('vxlk_live_abc'));
+  expect(res.status).toBe(401);
+  expect((await res.json()).error.userMessage).toMatch(/^This key can't be used to sign in: it needs the release_gate:read permission/);
+});

@@ -110,6 +110,17 @@ export interface VerifiedDesktopIdentity {
   access: DesktopCommercialAccess;
 }
 
+export interface AuditIntegrityView {
+  intact: boolean;
+  verdicts: Array<{ sequence: number; status: string }>;
+  sealCount: number;
+  unsealedCount: number;
+  unsealedRecordCount?: number;
+  allSealed: boolean;
+  signingKeyConfigured: boolean;
+  canSeal: boolean;
+}
+
 export interface EnvironmentVariablesView {
   variables: Array<{ key: string; value: string; source: "workspace" | "set" | "environment"; set?: string; secretReference: { provider: string; providerName: string; path: string; field: string | null; resolveCommand: string } | null }>;
   own: Array<{ key: string; version: number }>;
@@ -739,8 +750,16 @@ export class DesktopClient {
           });
           if (this.config !== config) return failure("canceled");
           if (controller.signal.aborted) return failure(signal?.aborted ? "canceled" : "unavailable");
-          if (!response.ok) return failure(response.status === 401 || response.status === 403 ? "rejected"
-            : response.status >= 500 || response.status === 408 || response.status === 429 ? "unavailable" : "invalid");
+          if (!response.ok) {
+            const rejected = failure(response.status === 401 || response.status === 403 ? "rejected"
+              : response.status >= 500 || response.status === 408 || response.status === 429 ? "unavailable" : "invalid");
+            // A recovery key gets the service's own reason (a fixed sentence about the key), never other service text.
+            if (token.startsWith("vxlk_") && !rejected.ok && rejected.failureKind === "rejected") {
+              const reason = (await response.json().catch(() => null) as { error?: { userMessage?: unknown } } | null)?.error?.userMessage;
+              if (typeof reason === "string" && reason.length <= 300 && /^This key /.test(reason) && !/[\u0000-\u001f]/.test(reason)) return { ...rejected, error: reason };
+            }
+            return rejected;
+          }
           const body = await response.json().catch(() => null);
           if (this.config !== config) return failure("canceled");
           if (controller.signal.aborted) return failure(signal?.aborted ? "canceled" : "unavailable");
@@ -1495,7 +1514,7 @@ export class DesktopClient {
     return this.post("/api/desktop/deploy-approvals", input);
   }
 
-  preflightAwsDeploy(input: { repositoryFullName: string; environmentId: string; sourceRef: string; sourceKind: "branch" | "tag"; pullRequestNumber?: number; promotedFromExecutionId?: string; emergencyBypass?: boolean; bypassReason?: string; changeTicket?: string }): Promise<ApiResult<{ evidence?: DeploymentExecutionEvidence; ready: boolean; bypassAgreed?: { soleAdmin: boolean; expiresAt?: string | null }; changeTicketRequired?: "jira" | "servicenow"; blockers?: Array<{ error: string; message?: string; requiredApprovals?: number }>; policyId: string | null; sourceCommitSha: string; pullRequestUrl: string | null; governanceMode: "policy_enforced" | "emergency_bypass"; databaseChanges?: DatabaseChangeEvidence; deployMode?: "image" | "restart" | "workflow"; workflowFile?: string; artifactDigest?: string; sbomChange?: SbomChange; risk?: { level: "low" | "medium" | "high" | "critical"; reasons: string[] } }>> {
+  preflightAwsDeploy(input: { repositoryFullName: string; environmentId: string; sourceRef: string; sourceKind: "branch" | "tag"; pullRequestNumber?: number; promotedFromExecutionId?: string; emergencyBypass?: boolean; bypassReason?: string; changeTicket?: string }): Promise<ApiResult<{ evidence?: DeploymentExecutionEvidence; ready: boolean; provenance?: { signer: string; sourceRepository: string; sourceCommit: string; predicateType: string; slsa: boolean }; bypassAgreed?: { soleAdmin: boolean; expiresAt?: string | null }; changeTicketRequired?: "jira" | "servicenow"; blockers?: Array<{ error: string; message?: string; requiredApprovals?: number }>; policyId: string | null; sourceCommitSha: string; pullRequestUrl: string | null; governanceMode: "policy_enforced" | "emergency_bypass"; databaseChanges?: DatabaseChangeEvidence; deployMode?: "image" | "restart" | "workflow"; workflowFile?: string; artifactDigest?: string; sbomChange?: SbomChange; risk?: { level: "low" | "medium" | "high" | "critical"; reasons: string[] } }>> {
     return this.post("/api/desktop/environments/deploy/preflight", input);
   }
 
@@ -1619,6 +1638,14 @@ export class DesktopClient {
 
   rejectAgentAction(actionId: string): Promise<ApiResult<{ id: string; status: string }>> {
     return this.post(`/api/desktop/agent/actions/${encodeURIComponent(actionId)}/reject`, {});
+  }
+
+  verifyAuditIntegrity(): Promise<ApiResult<AuditIntegrityView>> {
+    return this.get("/api/desktop/audit/integrity");
+  }
+
+  sealAudit(): Promise<ApiResult<{ sealed: { sequence: number; eventCount: number; sealHash: string; toCreatedAt: string } | null }>> {
+    return this.post("/api/desktop/audit/integrity", {});
   }
 
   environmentVariables(environmentId: string): Promise<ApiResult<EnvironmentVariablesView>> {

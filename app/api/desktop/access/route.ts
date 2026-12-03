@@ -5,6 +5,8 @@ import { apiSuccess } from "@/lib/api/dtoMappers";
 import { readDesktopCommercialAccess } from "@/lib/desktop/desktopCommercialAccess";
 import { resolveRequestDesktopSession } from "@/lib/desktop/resolveRequestDesktopSession";
 import { prisma } from "@/lib/db";
+import { authenticateApiKey } from "@/lib/security/authenticateApiKey";
+import { clientIp } from "@/lib/http/clientIp";
 
 export const dynamic = "force-dynamic";
 
@@ -30,7 +32,7 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
   });
   if (!principal) {
     return NextResponse.json(
-      { ok: false, error: { userMessage: "Your saved desktop sign-in is invalid or has expired." } },
+      { ok: false, error: { userMessage: await recoveryKeyRefusal(request) ?? "Your saved desktop sign-in is invalid or has expired." } },
       { status: 401 },
     );
   }
@@ -55,4 +57,20 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
     },
     access,
   }));
+}
+
+/** For an administrator API key (recovery sign-in), say why it was refused instead of "invalid or expired". */
+async function recoveryKeyRefusal(request: NextRequest): Promise<string | null> {
+  const header = request.headers.get("authorization") ?? "";
+  if (!/^Bearer\s+vxlk_/i.test(header)) return null;
+  const auth = await authenticateApiKey({ authorizationHeader: header, sourceIp: clientIp(request) ?? null, requiredScope: "release_gate:read", correlationId: `desktop_access_${Date.now().toString(36)}`, route: "/api/desktop/access" }).catch(() => null);
+  if (!auth || auth.ok) return null;
+  switch (auth.reason) {
+    case "missing_scope": return "This key can't be used to sign in: it needs the release_gate:read permission. Create a key with release_gate:read and pipeline:read (and governance:read for approvals) in the web console under API keys.";
+    case "token_expired": return "This key has expired. Create a new one in the web console under API keys.";
+    case "token_revoked": return "This key was revoked. Create a new one in the web console under API keys.";
+    case "ip_not_allowed": return "This key only works from its allowed network addresses, and this device isn't on one.";
+    case "unknown_token": return "This key isn't recognised by this V19 service. Check you copied the whole key and are signing in to the right service.";
+    default: return null;
+  }
 }

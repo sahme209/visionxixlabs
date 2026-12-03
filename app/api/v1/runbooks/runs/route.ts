@@ -11,6 +11,7 @@
  * ticket), and a request made with a key ALWAYS waits for at least one approval from someone other than
  * the key's owner, even when the runbook's steps need none: an alert can ask, a person decides.
  */
+import { RUN_ERRORS } from "@/lib/releaseops/runbookRunMessages";
 import { NextResponse, type NextRequest } from "next/server";
 import { z } from "zod";
 import { changeApiAuth, noStore, readJson } from "@/lib/changes/apiAuth";
@@ -29,7 +30,7 @@ const bodySchema = z.object({
   source: z.string().trim().min(1).max(120).regex(/^[A-Za-z0-9 _.:#/@-]+$/, "letters, digits, space and _ . : # / @ -").optional(),
 }).strict();
 
-const fail = (error: string, status: number, detail?: string) => NextResponse.json({ ok: false, error, ...(detail ? { detail } : {}) }, { status, headers: noStore });
+const fail = (error: string, status: number, detail?: string) => NextResponse.json({ ok: false, error, ...(RUN_ERRORS[error] ? { message: RUN_ERRORS[error] } : {}), ...(detail ? { detail } : {}) }, { status, headers: noStore });
 
 export async function GET(req: NextRequest): Promise<NextResponse> {
   const auth = await changeApiAuth(req, "runbook:request", "GET /api/v1/runbooks/runs");
