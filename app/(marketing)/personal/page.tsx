@@ -78,7 +78,8 @@ export default function PersonalPage() {
             {starter && <li>{STARTER.bankActions} free AI actions to start, plus {STARTER.monthlyActions} a month, on {STARTER_LABEL}, while this offer lasts</li>}
           </ul>
           <p className="mt-4 text-xs leading-5 text-zinc-500">
-            AI beyond that is prepaid, from $10, and the cost is shown before each action. Your CI and cloud providers bill you
+            For AI at no cost from V19, run a model on your own computer (<Link href="/docs/offline-ai#select" className="underline underline-offset-4">local models</Link>).
+            V19's hosted AI is prepaid, from $10, and the cost is shown before each action. Your CI and cloud providers bill you
             for their own services. There is no personal subscription and no uptime promise.
           </p>
         </div>

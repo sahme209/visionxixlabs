@@ -31,4 +31,9 @@ describe("/personal", () => {
     expect(html).toContain('href="/download"');
     expect(metadata.alternates?.canonical).toBe("/personal");
   });
+
+  it("offers no hosted free AI unless the starter lane is funded, and points to local models", () => {
+    expect(html).not.toMatch(/free AI actions/);
+    expect(html).toContain('href="/docs/offline-ai#select"');
+  });
 });
