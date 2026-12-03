@@ -55,12 +55,15 @@ it("keeps each approver's note with their approval", async () => {
   expect(data.approvals).toEqual([expect.objectContaining({ userId: "b1", note: "CAB London" }), expect.objectContaining({ userId: "b2", note: "CAB NY", email: "b2@pharma.test" })]);
 });
 
-it("an approval needs a reason, like a signature; a rejection doesn't", async () => {
+it("an approval needs a reason, like a signature, and so does a rejection (the requester sees it)", async () => {
   m.ctx.mockResolvedValue({ isAuthenticated: true, organizationId: "o", userId: "b1", roles: ["member"] });
   const res = await POST(new NextRequest("http://localhost/api/control/deploy-approvals/r1/decide", { method: "POST", body: JSON.stringify({ decision: "approve" }) }), { params: Promise.resolve({ id: "r1" }) });
   expect(res.status).toBe(400);
   expect(await res.json()).toMatchObject({ error: "approval_reason_required" });
-  const rej = await POST(new NextRequest("http://localhost/api/control/deploy-approvals/r1/decide", { method: "POST", body: JSON.stringify({ decision: "reject" }) }), { params: Promise.resolve({ id: "r1" }) });
+  const bare = await POST(new NextRequest("http://localhost/api/control/deploy-approvals/r1/decide", { method: "POST", body: JSON.stringify({ decision: "reject" }) }), { params: Promise.resolve({ id: "r1" }) });
+  expect(bare.status).toBe(400);
+  expect(await bare.json()).toMatchObject({ error: "rejection_reason_required" });
+  const rej = await POST(new NextRequest("http://localhost/api/control/deploy-approvals/r1/decide", { method: "POST", body: JSON.stringify({ decision: "reject", note: "Wrong commit, ship 2.4.1" }) }), { params: Promise.resolve({ id: "r1" }) });
   expect(rej.status).toBe(200);
 });
 

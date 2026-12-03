@@ -15,7 +15,7 @@ const mocks = vi.hoisted(() => ({
   findApproval: vi.fn(async (): Promise<unknown> => null),
 }));
 vi.mock("@/lib/releaseops/releaseGates", async (orig) => ({ ...(await orig<typeof import("@/lib/releaseops/releaseGates")>()), commitGates: mocks.commitGates }));
-vi.mock("@/lib/releaseops/deployApprovals", () => ({ requiredApprovalsFor: mocks.requiredApprovals, findUsableApproval: mocks.findApproval }));
+vi.mock("@/lib/releaseops/deployApprovals", () => ({ requiredApprovalsFor: mocks.requiredApprovals, findUsableApproval: mocks.findApproval, approvalRequestStatus: async () => "Your approval request for this commit was rejected: “Wrong build” Address it, then request approval again." }));
 
 vi.mock("@/lib/desktop/resolveRequestDesktopSession", () => ({ resolveRequestDesktopSession: mocks.resolveSession }));
 vi.mock("@/lib/db", () => ({
@@ -98,7 +98,7 @@ describe("POST /api/desktop/environments/deploy/preflight", () => {
     mocks.findApproval.mockResolvedValueOnce(null);
     const { POST } = await import("../route");
     const body = await (await POST(request(validBody))).json();
-    expect(body.data).toMatchObject({ ready: false, sourceCommitSha: "abc123", blockers: [{ error: "deployment_checks_failed", message: "Unit tests failed" }, { error: "deploy_approval_required", requiredApprovals: 2 }] });
+    expect(body.data).toMatchObject({ ready: false, sourceCommitSha: "abc123", blockers: [{ error: "deployment_checks_failed", message: "Unit tests failed" }, { error: "deploy_approval_required", requiredApprovals: 2, message: expect.stringContaining("was rejected: “Wrong build”") }] });
     expect(mocks.findApproval).toHaveBeenCalledWith(expect.objectContaining({ deployerUserId: expect.any(String), requiredApprovals: 2 }));
   });
 

@@ -23,7 +23,7 @@ import { changeWindowGate, commitGates } from "@/lib/releaseops/releaseGates";
 import type { DeploymentCheckGateRepo } from "@/lib/releaseops/deploymentCheckGateStore";
 import type { RingGateRepo } from "@/lib/releaseops/ringGate";
 import { readStabilityWarning, type StabilityRepo } from "@/lib/releaseops/stabilityWarning";
-import { bypassAgreement, findUsableApproval } from "@/lib/releaseops/deployApprovals";
+import { approvalRequestStatus, bypassAgreement, findUsableApproval } from "@/lib/releaseops/deployApprovals";
 import { assessDeployRisk, deployApprovalsRequired } from "@/lib/releaseops/deployRisk";
 import { readErrorBudget } from "@/lib/slo/sloSampleStore";
 import { certGateEnabled, decideCertificateGate } from "@/lib/certificates/certificateInventory";
@@ -184,7 +184,7 @@ export async function POST(request: NextRequest): Promise<Response> {
     if (requiredApprovals < 0) blockers.push({ error: "deploy_approvals_unavailable" });
     else if (requiredApprovals > 0) {
       const approval = await findUsableApproval({ organizationId, environmentId, repositoryFullName, commitSha: decision.sourceCommitSha, now: new Date(), deployerUserId: String(session.userId), requiredApprovals }).catch(() => null);
-      if (!approval) blockers.push({ error: "deploy_approval_required", requiredApprovals });
+      if (!approval) blockers.push({ error: "deploy_approval_required", requiredApprovals, message: await approvalRequestStatus({ organizationId, environmentId, repositoryFullName, commitSha: decision.sourceCommitSha, deployerUserId: String(session.userId), requiredApprovals, now: new Date() }).catch(() => undefined) });
     }
     // Same certificate gate the deploy applies (cert-gate:on), so readiness doesn't promise a deploy
     // that will be refused after an approval was spent on it.
