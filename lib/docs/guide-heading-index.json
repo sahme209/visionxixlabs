@@ -60,7 +60,7 @@
     {
       "href": "/docs/surfaces",
       "source": "app/docs/surfaces/page.tsx",
-      "sourceSha256": "7a3656436a3c9d741e0ac54acd44f4fcbe5d208bb0a08bcc6f5497c29e04974c",
+      "sourceSha256": "b413c6c7da03773885f13d1db5d97b32125e19be3dac6acdb9be26963145bd93",
       "fields": [
         "Find the right place to work.",
         "Use the desktop for operational work and the website for public guidance. Start from the task you need to complete, then check its access and next decision.",
@@ -234,7 +234,7 @@
     {
       "href": "/docs/desktop-install",
       "source": "app/docs/desktop-install/page.tsx",
-      "sourceSha256": "791844055369995610478b69d825e4ea5e67a526421c8c252bd40af73796d8d6",
+      "sourceSha256": "484b990988ac25c23018a4bc529c296a94eb394bdb1e03c81ab938299c0f3e1f",
       "fields": [
         "Install the desktop app.",
         "The website explains and distributes V19 Agent. Deployment intake, approvals, guided operations, validation, and evidence workflows live in the installed application.",
@@ -245,7 +245,7 @@
         "Install — macOS (Apple Silicon + Intel)",
         "Install — Windows x64",
         "Install — Linux x64",
-        "Desktop installer updates, website deployments and release notes",
+        "Desktop updates, going back, and website deployments",
         "Deploy V19 across your organization",
         "Trust questions"
       ]
@@ -253,7 +253,7 @@
     {
       "href": "/docs/enterprise-deployment",
       "source": "app/docs/enterprise-deployment/page.tsx",
-      "sourceSha256": "039776ce87bf317265d2ea53c5b73936773d80b3197abc6a23a7497f71be7abb",
+      "sourceSha256": "67c2ccb6b1e9d122463477739ab9a20112f8bc4f128f98de3d1d8b152b433a2a",
       "fields": [
         "Deploy V19 across your organization.",
         "For IT and security teams: which V19 package to approve, how to push it silently with Intune, Configuration Manager, Jamf, Kandji or your Linux tooling, how to lock it to your company, and how to check every file before it enters your catalog.",
@@ -308,13 +308,14 @@
     {
       "href": "/docs/permissions-model",
       "source": "app/docs/permissions-model/page.tsx",
-      "sourceSha256": "d7c1c1cdc806d1c5289374ee3750f3b4391230cc613219535bddb4cf5c4b73de",
+      "sourceSha256": "15ffcbcb552976ddc8e9671359624c95b8e631d378f7613293faf368207703e0",
       "fields": [
         "Each capability has its own authority boundary.",
         "Signing in, reading a repository, proposing a write, approving it, and deploying are separate permissions. V19 does not treat one successful connection as authority for everything else.",
         "Preview workflow reference",
         "Fail closed",
         "Workspace roles",
+        "Role templates",
         "GitHub repository scope",
         "Agent authority",
         "AWS ECS authority",
@@ -492,7 +493,7 @@
     {
       "href": "/docs/workspaces",
       "source": "app/docs/workspaces/page.tsx",
-      "sourceSha256": "cc7ac3925abde32f6c5a5e08bfcbc4b4b9ed71a74169caa500ec88ee42d74a51",
+      "sourceSha256": "a84f96f7988e404e32a492bb8ec0fd1b9877aff963db20c934c3ea9470d52a01",
       "fields": [
         "Choose the workspace before you act.",
         "The sidebar identifies the active workspace and your roles. Choosing a workspace selects existing access; it never creates membership or grants permissions.",
@@ -566,7 +567,7 @@
     {
       "href": "/docs/usage-billing",
       "source": "app/docs/usage-billing/page.tsx",
-      "sourceSha256": "fb68f998917258172eca6ed45e6d50910c6451311a29709b3e3cd539927b5a73",
+      "sourceSha256": "f3c177a62b6f6cb4e0d08f1a97910367a82c492f7467abd22020a12967ea9361",
       "fields": [
         "See what you used and what it cost.",
         "Control → Usage & billing has three tabs: Overview, Usage and Invoices. Missing records are shown as unavailable, never estimated.",
@@ -610,7 +611,7 @@
     {
       "href": "/docs/audit-logs",
       "source": "app/docs/audit-logs/page.tsx",
-      "sourceSha256": "ed2a7a03c40528c4dacb31ef5768a8fd9abf04631d85968a589915e8a5208a96",
+      "sourceSha256": "df285db18a414b5709392e98de2f12e4acd9ad91e791334d33944ce3dfaf913d",
       "fields": [
         "Read the evidence, not just the status.",
         "A saved decision, an attempted action and an observed external result answer different questions.",
@@ -626,7 +627,8 @@
         "Run a user access review",
         "Download all workspace data",
         "Approvals recorded like signatures",
-        "Find production changes made outside V19"
+        "Find production changes made outside V19",
+        "Map changes to a regulation"
       ]
     },
     {

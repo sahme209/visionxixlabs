@@ -1,6 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { currentContext } from "@/lib/auth/currentContext";
-import { isAdminOrOwner } from "@/lib/auth/platformAdmin";
+import { canReadAuditEvidence } from "@/lib/auth/platformAdmin";
 import { buildWorkspaceAuditExport, parseAuditExportQuery } from "@/lib/audit/workspaceAuditExport";
 
 export const dynamic = "force-dynamic";
@@ -10,13 +10,13 @@ const fail = (error: string, status: number) => NextResponse.json({ ok: false, e
 
 /**
  * GET /api/control/audit-security/export?days=30&format=csv|ndjson
- * Owners and admins download this workspace's audit records for the last 1, 7, 30 or 90 days, newest
+ * Owners, admins, security reviewers and read-only members (the Auditor template) download this workspace's audit records for the last 1, 7, 30 or 90 days, newest
  * first, up to 10,000 rows (the X-V19-Truncated header says when more exist). The export is itself audited.
  */
 export async function GET(request: NextRequest): Promise<NextResponse> {
   const c = await currentContext();
   if (!c.isAuthenticated || !c.organizationId || !c.userId || !c.roles.length) return fail("workspace_membership_required", 403);
-  if (!isAdminOrOwner({ email: c.email, roles: c.roles })) return fail("workspace_admin_required", 403);
+  if (!canReadAuditEvidence({ email: c.email, roles: c.roles })) return fail("audit_reader_required", 403);
   const query = parseAuditExportQuery(request.nextUrl.searchParams);
   if (!query) return fail("invalid_query", 400);
   const out = await buildWorkspaceAuditExport(String(c.organizationId), String(c.userId), query.days, query.format, "cockpit");

@@ -81,3 +81,16 @@ export function canDecideApprovals(opts: { email: string | undefined; roles: str
 export function canManageIncidents(opts: { email: string | undefined; roles: string[] | undefined }): boolean {
   return isPlatformAdmin(opts.email) || isApproverRole(opts.roles);
 }
+
+/**
+ * Audit-evidence read guard: who may read and download the workspace audit log. Owners and admins,
+ * plus the two roles whose job is review: security reviewers (the Approver template) and read-only
+ * members (the Auditor template). Operators and finance viewers may not. Revoking sessions and the
+ * owner-only full workspace download keep their own, stricter checks. Fails closed on empty roles.
+ */
+export function canReadAuditEvidence(opts: { email: string | undefined; roles: string[] | undefined }): boolean {
+  if (isPlatformAdmin(opts.email)) return true;
+  if (!Array.isArray(opts.roles) || opts.roles.length === 0) return false;
+  const set = new Set(opts.roles.map((r) => r.toLowerCase()));
+  return set.has("owner") || set.has("admin") || set.has("security_reviewer") || set.has("read_only");
+}

@@ -1,7 +1,7 @@
 import { redirect } from "next/navigation";
 
 import { currentContext } from "@/lib/auth/currentContext";
-import { isAdminOrOwner } from "@/lib/auth/platformAdmin";
+import { canReadAuditEvidence, isAdminOrOwner } from "@/lib/auth/platformAdmin";
 import { prisma } from "@/lib/db";
 import { OrganizationSessionsPanel } from "./OrganizationSessionsPanel";
 import { AuditEvidencePanel } from "@/components/cockpit/AuditEvidencePanel";
@@ -13,13 +13,14 @@ export default async function AuditSecurityPage() {
   if (context.isAuthenticated && !context.organizationId) redirect("/control/workspaces");
   if (!context.isAuthenticated || !context.organizationId) redirect("/auth/signin?callbackUrl=/control/audit-security");
   const canManage = isAdminOrOwner({ email: context.email, roles: context.roles });
+  const canRead = canReadAuditEvidence({ email: context.email, roles: context.roles });
 
-  if (!canManage) {
+  if (!canRead) {
     return (
       <div className="w-full min-w-0">
 
-        <h1 className="mt-3 text-3xl font-semibold tracking-[-0.045em]">Administrative access required.</h1>
-        <p className="mt-4 max-w-2xl text-sm leading-6 text-zinc-400">Organization audit evidence and device revocation are available only to a current owner or administrator. Authority is rechecked by the backend on every request.</p>
+        <h1 className="mt-3 text-3xl font-semibold tracking-[-0.045em]">Audit access required.</h1>
+        <p className="mt-4 max-w-2xl text-sm leading-6 text-zinc-400">The audit log is available to owners, admins, security reviewers and read-only members (the Auditor template). Ask a workspace admin to change your role under Members. Authority is rechecked by the backend on every request.</p>
       </div>
     );
   }
@@ -43,7 +44,7 @@ export default async function AuditSecurityPage() {
     <div className="w-full min-w-0">
 
       <h1 className="text-2xl font-medium">Audit &amp; security</h1>
-      <p className="mt-4 max-w-2xl text-sm leading-6 text-zinc-400">Review organization activity, policy decisions, and active desktop sessions.</p>
+      <p className="mt-4 max-w-2xl text-sm leading-6 text-zinc-400">{canManage ? "Review organization activity, policy decisions, and active desktop sessions." : "Review organization activity and policy decisions, and download the audit log. Your role can read this evidence but not change anything; desktop sessions are managed by owners and admins."}</p>
 
       <dl className="mt-6 grid gap-px overflow-hidden rounded-xl border border-white/8 bg-white/8 sm:grid-cols-3">
         {[["Active desktop sessions", activeSessions], ["Blocked · last 24h", blockedLastDay], ["Failures · last 24h", failuresLastDay]].map(([label, value]) => (
@@ -85,7 +86,7 @@ export default async function AuditSecurityPage() {
         </div>
       </section>
 
-      <OrganizationSessionsPanel />
+      {canManage && <OrganizationSessionsPanel />}
 
       <AuditEvidencePanel records={records.map(record => ({ ...record, occurredAt: record.occurredAt.toISOString() }))} />
     </div>

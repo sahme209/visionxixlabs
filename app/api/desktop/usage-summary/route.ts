@@ -13,7 +13,8 @@ import { prisma } from "@/lib/db";
 import { buildUsageSummaryResponse, type UsageSummaryRepo } from "@/lib/billing/usageSummaryResponder";
 import { readBillingPlanWithAvailability } from "@/lib/billing/tenantBillingStore";
 import { readCurrentAIAllowance } from "@/lib/billing/currentAIAllowance";
-import type { DesktopBillingSnapshot } from "@/lib/desktop/desktopBillingSummary";
+import type { DesktopBillingSnapshot, DesktopServiceUsage } from "@/lib/desktop/desktopBillingSummary";
+import { readProductionServiceUsage } from "@/lib/billing/productionServiceUsage";
 
 import { workspaceAIUsageBudgetsEnabled } from "@/lib/billing/workspaceAIUsageBudget";
 import { readWorkspaceBudgetSettings } from "@/lib/billing/workspaceAIUsageBudgetSettings";
@@ -48,12 +49,20 @@ export async function GET(request: NextRequest): Promise<Response> {
       { isolationLevel: "Serializable" },
     ).catch(() => null)
     : undefined;
-  const [usage, billing, allowance, budgetResult] = await Promise.all([
+  const now = new Date();
+  const month = `${now.getUTCFullYear()}-${String(now.getUTCMonth() + 1).padStart(2, "0")}`;
+  const [usage, billing, allowance, budgetResult, services, members] = await Promise.all([
     buildUsageSummaryResponse(prisma as unknown as UsageSummaryRepo, organizationId),
     readBillingPlanWithAvailability(organizationId).catch(() => null),
     readCurrentAIAllowance(prisma, organizationId).catch(() => ({ available: false } as const)),
     budgetRead,
+    // Same reads as the cockpit's Usage & billing page; a failed read is "unavailable", never zero.
+    Promise.resolve().then(() => readProductionServiceUsage(organizationId, month)).catch(() => null),
+    Promise.resolve().then(() => prisma.orgMembership.count({ where: { organizationId, acceptedAt: { not: null } } })).catch(() => null),
   ]);
+  const productionServices: DesktopServiceUsage = services
+    ? { available: true, services: services.services, freeServices: services.freeServices, listCents: services.listCents, chargedCents: services.chargedCents, reason: services.reason }
+    : { available: false };
   const headers = { "cache-control": "no-store" };
   if (!usage.body.ok) return NextResponse.json(usage.body, { status: usage.status, headers });
   const plan = billing?.plan;
@@ -76,7 +85,7 @@ export async function GET(request: NextRequest): Promise<Response> {
     } : { available: false },
     allowance,
   };
-  return NextResponse.json({ ok: true, data: { ...usage.body.data, billingSnapshot } }, {
+  return NextResponse.json({ ok: true, data: { ...usage.body.data, members, productionServices, billingSnapshot } }, {
     status: usage.status, headers,
   });
 }

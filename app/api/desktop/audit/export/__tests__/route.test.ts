@@ -8,14 +8,26 @@ const req = (q: string) => new NextRequest(`https://app.test/api/desktop/audit/e
 
 describe("GET /api/desktop/audit/export", () => {
   beforeEach(() => { vi.clearAllMocks(); m.resolve.mockResolvedValue({ userId: "u", organizationId: "org-1", role: "admin", capabilities: [] }); });
-  it("is for owners and admins only and validates the query", async () => {
+  it("is for audit readers only and validates the query", async () => {
     const { GET } = await import("../route");
     m.resolve.mockResolvedValueOnce(undefined);
     expect((await GET(req("?days=30&format=csv"))).status).toBe(403);
-    expect(m.resolve).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ requireWorkspaceAdmin: true, allowApiKey: false }));
+    expect(m.resolve).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ allowApiKey: false }));
+    for (const role of ["operator", "finance_viewer"]) {
+      m.resolve.mockResolvedValueOnce({ userId: "u", organizationId: "org-1", role, capabilities: [] });
+      expect((await GET(req("?days=30&format=csv"))).status).toBe(403);
+    }
     expect((await GET(req("?days=5&format=csv"))).status).toBe(400);
     expect((await GET(req("?days=30&format=xml"))).status).toBe(400);
     expect(m.build).not.toHaveBeenCalled();
+  });
+  it("lets the Auditor and Approver templates export", async () => {
+    const { GET } = await import("../route");
+    m.build.mockResolvedValue({ ok: true, body: "", contentType: "text/csv", filename: "f.csv", truncated: false });
+    for (const role of ["read_only", "security_reviewer"]) {
+      m.resolve.mockResolvedValueOnce({ userId: "u", organizationId: "org-1", role, capabilities: [] });
+      expect((await GET(req("?days=30&format=csv"))).status).toBe(200);
+    }
   });
   it("returns the same export the cockpit builds, as JSON the app can save", async () => {
     const { GET } = await import("../route");

@@ -30,6 +30,13 @@ function windowsQaBinding(cwd: string, assets: Array<{fileName: string; sizeByte
   const bytes = JSON.stringify(receipt); put(cwd, "artifacts/windows-x64/windows-installed-release-qa.json", bytes);
   return { fileName: "windows-installed-release-qa.json", sha256: hash(bytes) };
 }
+/** Signed in-app update packages: a .app.tar.gz with its signature on macOS, a signature beside each installer elsewhere. */
+function updaterFixture(cwd: string, platform: string, assets: Array<{fileName: string}>) {
+  const names = platform.startsWith("macos-")
+    ? [`V19_${expected.VERSION}_${platform === "macos-arm" ? "aarch64" : "x64"}.app.tar.gz`, `V19_${expected.VERSION}_${platform === "macos-arm" ? "aarch64" : "x64"}.app.tar.gz.sig`]
+    : assets.map(asset => `${asset.fileName}.sig`);
+  return names.map(fileName => { const bytes = `synthetic update ${fileName}`; put(cwd, `artifacts/${platform}/${fileName}`, bytes); return { fileName, sizeBytes: Buffer.byteLength(bytes), sha256: hash(bytes) }; });
+}
 function rawCandidate() {
   const cwd = directory(); mkdirSync(join(cwd, "runner"));
   for (const [platform, target] of Object.entries(platforms)) {
@@ -43,7 +50,8 @@ function rawCandidate() {
       put(cwd, `artifacts/${platform}/${fileName}`, bytes); assets.push({ fileName, sizeBytes: Buffer.byteLength(bytes), sha256: hash(bytes) });
       windowsInstalledQa = windowsQaBinding(cwd, assets);
     }
-    json(cwd, `artifacts/${platform}/candidate-${platform}.json`, { schema: 1, sourceSha: expected.SOURCE_SHA, releaseTag: expected.RELEASE_TAG, version: expected.VERSION, runId: expected.CANDIDATE_RUN_ID, platform, target, assets, ...(windowsInstalledQa ? { windowsInstalledQa } : {}) });
+    const updater = platform === "sbom" ? undefined : updaterFixture(cwd, platform, assets);
+    json(cwd, `artifacts/${platform}/candidate-${platform}.json`, { schema: 1, sourceSha: expected.SOURCE_SHA, releaseTag: expected.RELEASE_TAG, version: expected.VERSION, runId: expected.CANDIDATE_RUN_ID, platform, target, assets, ...(updater ? { updater } : {}), ...(windowsInstalledQa ? { windowsInstalledQa } : {}) });
     const attested = platform.startsWith("macos-");
     if (platform !== "sbom") put(cwd, `artifacts/${platform}/release-attestation-${platform}.env`, `platform=${platform}\nartifact_signed=${attested}\nartifact_notarized=${attested}\n`);
   }
@@ -140,7 +148,7 @@ describe("actual candidate artifact verification boundary", () => {
   });
   it("binds all targets and raw artifact IDs to unchanged source/run/installer/SBOM bytes", () => {
     const cwd = validCandidate(); const manifest = JSON.parse(readFileSync(join(cwd, `flat/Axiom-Agent-${expected.RELEASE_TAG}-candidate-manifest.json`), "utf8"));
-    expect(manifest.sourceSha).toBe(expected.SOURCE_SHA); expect(manifest.rawArtifacts).toHaveLength(6); expect(manifest.assets).toHaveLength(6);
+    expect(manifest.sourceSha).toBe(expected.SOURCE_SHA); expect(manifest.rawArtifacts).toHaveLength(6); expect(manifest.assets).toHaveLength(13); // 6 installers+SBOM, 7 signed update files
     expect(new Set(manifest.assets.map((asset: { platform: string }) => asset.platform))).toEqual(new Set(Object.keys(platforms)));
   });
   it.each(["sourceSha", "runId", "target"])("rejects mismatched platform provenance %s", field => {
@@ -182,6 +190,7 @@ describe("actual candidate artifact verification boundary", () => {
     expect(spawnSync("git", ["-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid", "commit", "--allow-empty", "-qm", "synthetic source"], { cwd }).status).toBe(0);
     const sha = spawnSync("git", ["rev-parse", "HEAD"], { cwd, encoding: "utf8" }).stdout.trim();
     put(cwd, `desktop/src-tauri/target/${platforms["linux-x64"]}/release/bundle/appimage/Axiom_${expected.VERSION}.AppImage`, "synthetic");
+    put(cwd, `desktop/updater/Axiom_${expected.VERSION}.AppImage.sig`, "synthetic update signature");
     const block = nodeBlock("build", "Record platform candidate provenance");
     expect(nodeRun(block, cwd, { PLATFORM: "linux-x64", TARGET: platforms["linux-x64"] }).status).not.toBe(0);
     expect(nodeRun(block, cwd, { SOURCE_SHA: sha, PLATFORM: "linux-x64", TARGET: platforms["linux-x64"] }).status).toBe(0);
@@ -215,6 +224,8 @@ it("accepts actual Axiom installer names with interior spaces at both verificati
   const asset = manifest.assets[0];
   const actualName = `Axiom_${expected.VERSION}_x64_en-US.msi`;
   renameSync(join(cwd, "artifacts/windows-x64", asset.fileName), join(cwd, "artifacts/windows-x64", actualName));
+  const oldSignature = manifest.updater.find((entry: {fileName: string}) => entry.fileName === `${asset.fileName}.sig`);
+  renameSync(join(cwd, "artifacts/windows-x64", oldSignature.fileName), join(cwd, "artifacts/windows-x64", `${actualName}.sig`)); oldSignature.fileName = `${actualName}.sig`;
   asset.fileName = actualName; manifest.windowsInstalledQa = windowsQaBinding(cwd, manifest.assets); json(cwd, manifestPath, manifest);
   expect(flatten(cwd).status).toBe(0);
   expect(nodeRun(nodeBlock("publish", "Validate candidate again before signing or upload"), cwd).status).toBe(0);
@@ -277,10 +288,10 @@ function signCandidate(cwd: string, override: Record<string, string> = {}) {
 describe("actual intended-public-key verification and immutable publication shell", {timeout: 45_000}, () => {
   it("signs unchanged candidate bytes and verifies with the published intended public key", () => {
     const cwd = validCandidate(); const result = signCandidate(cwd); expect(result.stderr).toBe(""); expect(result.status).toBe(0);
-    expect(readdirSync(join(cwd, "flat")).filter(name => name.endsWith(".asc"))).toHaveLength(8);
+    expect(readdirSync(join(cwd, "flat")).filter(name => name.endsWith(".asc"))).toHaveLength(15);
     // A signed SHA256SUMS list covers every published file except itself and the signatures.
     const sums = readFileSync(join(cwd, "flat/SHA256SUMS"), "utf8").trim().split("\n");
-    expect(sums).toHaveLength(7);
+    expect(sums).toHaveLength(14);
     expect(spawnSync("sha256sum", ["-c", "SHA256SUMS"], { cwd: join(cwd, "flat"), encoding: "utf8" }).status).toBe(0);
   });
   it("refuses a different configured public fingerprint before creating signatures", () => {

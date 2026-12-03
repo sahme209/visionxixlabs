@@ -101,3 +101,85 @@ export async function validateForgejoCredential(
     throw new Error("forgejo_api_failed");
   }
 }
+
+/** One pull mirror on the connected server, as the server reports it. */
+export interface ForgejoMirrorRepository {
+  fullName: string;
+  htmlUrl: string;
+  /** Where the server copies from, e.g. https://github.com/acme/app. Credentials stripped. */
+  originalUrl: string | null;
+  mirrorInterval: string | null;
+  mirrorUpdatedAt: string | null;
+}
+
+const MAX_MIRRORS = 50;
+const mirrorSchema = z.object({
+  full_name: z.string().min(1).max(512),
+  html_url: z.string().url().max(2048),
+  mirror: z.boolean(),
+  original_url: z.string().max(2048).nullish(),
+  mirror_interval: z.string().max(64).nullish(),
+  mirror_updated: z.string().max(64).nullish(),
+}).passthrough();
+const mirrorSearchSchema = z.object({ data: z.array(mirrorSchema).max(MAX_MIRRORS) }).passthrough();
+
+/** Keeps only an https origin + path; drops any user:token@ the server echoed back. */
+function safeOriginalUrl(value: string | null | undefined): string | null {
+  if (!value) return null;
+  try {
+    const url = new URL(value);
+    if (url.protocol !== "https:") return null;
+    return `${url.origin}${url.pathname}`.replace(/\.git$/, "");
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Lists up to 50 pull mirrors ("standby copies") the token can see, via
+ * /api/v1/repos/search?mode=mirror. Read-only; one bounded request.
+ */
+export async function listForgejoMirrors(
+  credential: ForgejoCredential,
+  opts: { fetchImpl?: typeof fetch; signal?: AbortSignal } = {},
+): Promise<ForgejoMirrorRepository[]> {
+  const fetchImpl = opts.fetchImpl ?? globalThis.fetch;
+  const deadline = AbortSignal.timeout(10_000);
+  const signal = opts.signal ? AbortSignal.any([opts.signal, deadline]) : deadline;
+  const url = new URL("/api/v1/repos/search", credential.baseUrl);
+  url.search = new URLSearchParams({ mode: "mirror", limit: String(MAX_MIRRORS), sort: "alpha" }).toString();
+  try {
+    const response = await withGithubAbort(fetchImpl(url, {
+      method: "GET",
+      headers: { Accept: "application/json", Authorization: `token ${credential.token}` },
+      credentials: "omit",
+      cache: "no-store",
+      redirect: "error",
+      signal,
+    }), signal);
+    if (response.status === 401 || response.status === 403) {
+      void response.body?.cancel().catch(() => {});
+      throw new Error("forgejo_auth_failed");
+    }
+    if (response.status !== 200
+      || response.headers.get("content-type")?.split(";")[0]?.toLowerCase() !== "application/json") {
+      void response.body?.cancel().catch(() => {});
+      throw new Error("forgejo_api_failed");
+    }
+    const bytes = await readBoundedGithubBody(response, signal, 1024 * 1024);
+    const parsed = mirrorSearchSchema.parse(JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes)));
+    const origin = new URL(credential.baseUrl).origin;
+    return parsed.data
+      .filter((repo) => repo.mirror && new URL(repo.html_url).origin === origin)
+      .map((repo) => ({
+        fullName: repo.full_name,
+        htmlUrl: repo.html_url,
+        originalUrl: safeOriginalUrl(repo.original_url),
+        mirrorInterval: repo.mirror_interval ?? null,
+        mirrorUpdatedAt: repo.mirror_updated ?? null,
+      }));
+  } catch (error) {
+    if (error instanceof Error && error.message === "forgejo_auth_failed") throw error;
+    throw new Error("forgejo_api_failed");
+  }
+}

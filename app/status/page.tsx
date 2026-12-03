@@ -12,7 +12,7 @@ import { Navigation } from "@/components/Navigation";
 import { Footer } from "@/components/Footer";
 import { buildPublicStatus, statusHeadline, type StatusVerdict } from "@/lib/status/publicStatusBuilder";
 import { prisma } from "@/lib/db";
-import { dailyBars, sampleOverall, uptimeSummary, type DayBar, type DayState, type Verdict } from "@/lib/status/statusHistory";
+import { componentDailyBars, dailyBars, incidentDuration, sampleOverall, uptimeSummary, windowUptime, type ComponentSample, type DayBar, type DayState, type Verdict } from "@/lib/status/statusHistory";
 import {
   CheckCircleIcon,
   ExclamationTriangleIcon,
@@ -50,16 +50,16 @@ const DAY_TONE: Record<DayState, string> = {
 };
 const DAY_LABEL: Record<DayState, string> = { operational: "Operational", partial: "Partly checked", degraded: "Degraded", down: "Outage", no_data: "Not checked" };
 
-interface IncidentView { id: string; title: string; impact: string; status: string; startedAt: Date; resolvedAt: Date | null; updates: { id: string; status: string; body: string; createdAt: Date }[] }
+interface IncidentView { id: string; title: string; impact: string; status: string; components: unknown; startedAt: Date; resolvedAt: Date | null; updates: { id: string; status: string; body: string; createdAt: Date }[] }
 
-async function loadHistory(now: Date): Promise<{ bars: DayBar[]; incidents: IncidentView[] } | null> {
+async function loadHistory(now: Date): Promise<{ bars: DayBar[]; samples: ComponentSample[]; incidents: IncidentView[] } | null> {
   try {
     const since = new Date(now.getTime() - 90 * 86_400_000);
     const [samples, incidents] = await Promise.all([
       prisma.statusSample.findMany({ where: { takenAt: { gte: since } }, select: { takenAt: true, overall: true, componentsJson: true }, orderBy: { takenAt: "asc" }, take: 2400 }),
-      prisma.statusIncident.findMany({ where: { OR: [{ startedAt: { gte: since } }, { resolvedAt: null }] }, orderBy: { startedAt: "desc" }, take: 50, select: { id: true, title: true, impact: true, status: true, startedAt: true, resolvedAt: true, updates: { orderBy: { createdAt: "desc" }, select: { id: true, status: true, body: true, createdAt: true } } } }),
+      prisma.statusIncident.findMany({ where: { OR: [{ startedAt: { gte: since } }, { resolvedAt: null }] }, orderBy: { startedAt: "desc" }, take: 50, select: { id: true, title: true, impact: true, status: true, components: true, startedAt: true, resolvedAt: true, updates: { orderBy: { createdAt: "desc" }, select: { id: true, status: true, body: true, createdAt: true } } } }),
     ]);
-    return { bars: dailyBars(samples.map((s) => ({ takenAt: s.takenAt, overall: sampleOverall(s.overall as Verdict, s.componentsJson) })), incidents, now), incidents };
+    return { bars: dailyBars(samples.map((s) => ({ takenAt: s.takenAt, overall: sampleOverall(s.overall as Verdict, s.componentsJson) })), incidents, now), samples, incidents };
   } catch {
     return null;
   }
@@ -67,21 +67,37 @@ async function loadHistory(now: Date): Promise<{ bars: DayBar[]; incidents: Inci
 
 const utc = (d: Date) => `${d.toISOString().slice(0, 16).replace("T", " ")} UTC`;
 
-function IncidentCard({ i }: { i: IncidentView }) {
+function IncidentCard({ i, labels, now }: { i: IncidentView; labels: ReadonlyMap<string, string>; now: Date }) {
+  const affected = Array.isArray(i.components) ? i.components.filter((c): c is string => typeof c === "string").map((c) => labels.get(c) ?? c) : [];
   return (
     <article id={`incident-${i.id}`} className="rounded-2xl border border-white/8 bg-white/2 p-5">
       <div className="flex flex-wrap items-center gap-2">
-        <h3 className="text-[15px] font-medium text-white">{i.title}</h3>
+        <h3 className="text-[15px] font-medium text-white"><Link href={`/status/incidents/${encodeURIComponent(i.id)}`} className="hover:underline underline-offset-4">{i.title}</Link></h3>
         <span className="rounded-md border border-white/15 px-2 py-0.5 text-[11px] text-zinc-300">{i.impact} impact</span>
         <span className="rounded-md border border-white/15 px-2 py-0.5 text-[11px] text-zinc-300">{i.status}</span>
       </div>
-      <p className="mt-1 text-xs text-zinc-400">Started {utc(i.startedAt)}{i.resolvedAt ? ` · resolved ${utc(i.resolvedAt)}` : ""}</p>
+      <p className="mt-1 text-xs text-zinc-400">
+        Started {utc(i.startedAt)}{i.resolvedAt ? ` · resolved ${utc(i.resolvedAt)}` : ""} · {i.resolvedAt ? "lasted" : "ongoing for"} {incidentDuration(i.startedAt, i.resolvedAt, now)}
+        {affected.length ? ` · affected: ${affected.join(", ")}` : ""}
+      </p>
       <ol className="mt-3 space-y-2">
         {i.updates.map((u) => <li key={u.id} className="text-sm leading-6 text-zinc-300"><span className="text-zinc-400">{utc(u.createdAt)} · {u.status}:</span> {u.body}</li>)}
       </ol>
     </article>
   );
 }
+
+function Bars({ bars, label, height = "h-9" }: { bars: readonly DayBar[]; label: string; height?: string }) {
+  return (
+    <div className={`flex ${height} items-stretch gap-[2px]`} role="img" aria-label={label}>
+      {bars.map((b) => (
+        <span key={b.date} title={`${b.date}: ${DAY_LABEL[b.state]} · ${b.checkedHours}/24 hours checked${b.incidentCount ? ` · ${b.incidentCount} incident${b.incidentCount === 1 ? "" : "s"}` : ""}`} className={`flex-1 rounded-sm ${DAY_TONE[b.state]}`} />
+      ))}
+    </div>
+  );
+}
+
+const pct = (p: number | null) => (p === null ? "no data" : `${p}%`);
 
 export default async function StatusPage() {
   const report = await buildPublicStatus();
@@ -92,6 +108,7 @@ export default async function StatusPage() {
   const past = history?.incidents.filter((i) => i.status === "resolved") ?? [];
   const OverallIcon = ICON[report.overall];
   const headline = statusHeadline(report);
+  const labels = new Map(report.components.map((c) => [c.id, c.label] as const));
 
   return (
     <div className="axiom-canvas public-status-page min-h-screen text-zinc-200">
@@ -136,6 +153,16 @@ export default async function StatusPage() {
                   </div>
                   <p className="text-sm text-zinc-400 leading-7">{c.detail}</p>
                   {c.informational && <p className="text-xs text-zinc-500">Shown for transparency; not counted toward overall status.</p>}
+                  {history && !c.informational ? (() => {
+                    const cb = componentDailyBars(history.samples, history.incidents, c.id, now);
+                    const cs = uptimeSummary(cb, now);
+                    return cs.operationalPercent === null ? null : (
+                      <div className="mt-3">
+                        <Bars bars={cb} height="h-5" label={`${c.label}: daily status for the last ${cb.length} days`} />
+                        <p className="mt-1 text-[11px] text-zinc-400">90 days · checked and operational {pct(cs.operationalPercent)} of hours</p>
+                      </div>
+                    );
+                  })() : null}
                 </div>
               </article>
             );
@@ -146,7 +173,7 @@ export default async function StatusPage() {
         {open.length > 0 && (
           <section aria-labelledby="status-open" className="mt-12">
             <h2 id="status-open" className="text-xl font-medium mb-4">Open incidents</h2>
-            <div className="space-y-3">{open.map((i) => <IncidentCard key={i.id} i={i} />)}</div>
+            <div className="space-y-3">{open.map((i) => <IncidentCard key={i.id} i={i} labels={labels} now={now} />)}</div>
           </section>
         )}
 
@@ -156,11 +183,15 @@ export default async function StatusPage() {
             <p className="text-sm text-zinc-400">
               {summary.operationalPercent === null ? "No hourly checks have been recorded yet." : <>Checked and operational for <span className="text-white tabular-nums">{summary.operationalPercent}%</span> of hours. {summary.uncheckedHours > 0 && <>{summary.uncheckedHours} hours were not checked and are not counted as up.</>}</>}
             </p>
-            <div className="mt-4 flex h-9 items-stretch gap-[2px]" role="img" aria-label={`Daily status for the last ${history.bars.length} days`}>
-              {history.bars.map((b) => (
-                <span key={b.date} title={`${b.date}: ${DAY_LABEL[b.state]} · ${b.checkedHours}/24 hours checked${b.incidentCount ? ` · ${b.incidentCount} incident${b.incidentCount === 1 ? "" : "s"}` : ""}`} className={`flex-1 rounded-sm ${DAY_TONE[b.state]}`} />
+            <dl className="mt-4 grid grid-cols-3 gap-3 text-sm sm:max-w-md">
+              {[7, 30, 90].map((d) => (
+                <div key={d} className="rounded-xl border border-white/8 px-3 py-2">
+                  <dt className="text-[11px] text-zinc-400">Last {d} days</dt>
+                  <dd className="tabular-nums text-white">{pct(windowUptime(history.bars, now, d).operationalPercent)}</dd>
+                </div>
               ))}
-            </div>
+            </dl>
+            <div className="mt-4"><Bars bars={history.bars} label={`Daily status for the last ${history.bars.length} days`} /></div>
             <div className="mt-2 flex justify-between text-[11px] text-zinc-400"><span>90 days ago</span><span>Today</span></div>
             <p className="mt-3 text-xs text-zinc-400">The status is checked every hour from inside the service. A grey day had no checks recorded.</p>
           </>}
@@ -168,8 +199,8 @@ export default async function StatusPage() {
 
         <section aria-labelledby="status-past" className="mt-12 mb-12">
           <h2 id="status-past" className="text-xl font-medium mb-4">Past incidents</h2>
-          {past.length ? <div className="space-y-3">{past.map((i) => <IncidentCard key={i.id} i={i} />)}</div> : <p className="text-sm text-zinc-400">No incidents were published in the last 90 days.</p>}
-          <p className="mt-4 text-xs text-zinc-400">Subscribe to incident updates with the <a href="/status/feed.xml" className="underline underline-offset-4 hover:text-white">Atom feed</a>.</p>
+          {past.length ? <div className="space-y-3">{past.map((i) => <IncidentCard key={i.id} i={i} labels={labels} now={now} />)}</div> : <p className="text-sm text-zinc-400">No incidents were published in the last 90 days.</p>}
+          <p className="mt-4 text-xs text-zinc-400">Subscribe to incident updates with the <a href="/status/feed.xml" className="underline underline-offset-4 hover:text-white">Atom feed</a> in any feed reader or chat tool that reads feeds. Each incident has its own page with the full timeline.</p>
         </section>
 
         <div className="public-status-links">
@@ -180,7 +211,7 @@ export default async function StatusPage() {
           <div className="flex items-center gap-4">
             <Link href="/docs/surfaces" className="hover:text-white transition-colors">Docs</Link>
             <Link href="/plans" className="hover:text-white transition-colors">Pricing</Link>
-            <a href="https://github.com/sahme209/visionxixlabs/releases" className="hover:text-white transition-colors">Release notes</a>
+            <Link href="/changelog" className="hover:text-white transition-colors">What&apos;s new</Link>
           </div>
         </div>
       </main>

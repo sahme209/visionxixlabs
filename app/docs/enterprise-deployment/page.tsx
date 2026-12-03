@@ -119,7 +119,7 @@ spctl --assess --type open --context context:primary-signature --verbose V19_0.1
           rows={[
             ["managedBy", "ManagedBy (text)", "Your organization's name, shown in Settings as “Managed by”."],
             ["allowedWorkspaceIds", "AllowedWorkspaceIds (one per line)", "Limits V19 to your workspaces; any other workspace shows a locked screen with only Sign out."],
-            ["updateNotices", "UpdateNotices (1 or 0)", "0 hides the new-release notice because IT decides when to upgrade."],
+            ["updateNotices", "UpdateNotices (1 or 0)", "0 hides the new-release notice and turns off in-app updates (from 0.1.34), because IT decides when to upgrade."],
             ["companySignIn", "CompanySignIn (1 or 0)", "1 opens your company sign-in (SAML or OIDC) page when people sign in. Pair it with “Require company sign-in” in the cockpit to make SSO the only way in."],
             ["serverUrl", "ServerUrl (text)", "Points V19 at your own V19 server (self-hosted preview). https://host or https://host:port only."],
           ]}

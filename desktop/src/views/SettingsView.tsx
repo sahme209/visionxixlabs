@@ -16,6 +16,7 @@ import { Disclosure } from "../components/Disclosure";
 import { connectionStatusLabel, isVerifiedIntegrationStatus } from "../lib/integrationStatusPresentation";
 import {type DesktopUsageSummary} from "../../../lib/desktop/desktopBillingSummary";
 import { AGENT_PROFILES } from "../../../lib/axiom/agentRuntime/agentProfiles";
+import { ROLE_TEMPLATES } from "../../../lib/members/roleTemplates";
 import { checkFreezeEndJustification, FREEZE_END_WHY_MAX_LENGTH, FREEZE_END_WHY_MIN_LENGTH } from "../../../lib/releaseops/freezeEndJustification";
 import { EnvironmentConfigurationPanel } from "../components/EnvironmentConfigurationPanel";
 import { RolloutStrategyHelper } from "../components/RolloutStrategyHelper";
@@ -60,6 +61,7 @@ import { StatusIconChip } from "../components/StatusBadge";
 import { desktopUpdateState } from "../../../lib/desktop/desktopVersionCompare";
 import { DESKTOP_DISTRIBUTION } from "../lib/distribution";
 import { useManagedPolicy } from "../lib/managedPolicyStore";
+import { AppUpdateSettings } from "../components/AppUpdates";
 import { useSearchShortcut } from "../lib/useSearchShortcut";
 import { signOutDesktopCredentials } from "../lib/activeDesktopCredential";
 import { AuditLogExport } from "../components/AuditLogExport";
@@ -317,9 +319,9 @@ export function SettingsView({ identity, initialSection, onClose, onOpenReposito
               <button type="button" className="btn-secondary" aria-describedby="settings-audit-scope" onClick={() => void openAuditLog()}>
                 <FileText size={15} strokeWidth={1.75} aria-hidden="true" />View audit log
               </button>
-              <AuditLogExport canExport={identity.role === "owner" || identity.role === "admin"} />
+              <AuditLogExport canExport={identity.role === "owner" || identity.role === "admin" || identity.role === "security_reviewer" || identity.role === "read_only"} />
             </div>
-            <span id="settings-audit-scope" className="sr-only">Opens Audit &amp; Security for the workspace selected in your browser. Access requires a workspace owner or administrator.</span>
+            <span id="settings-audit-scope" className="sr-only">Opens Audit &amp; Security for the workspace selected in your browser. Access requires a workspace owner, administrator, security reviewer or read-only member.</span>
             {auditLogOpenFailed && <div className="studio-settings-audit-error" role="alert">The audit log could not be opened. Try again.</div>}
             <AuditIntegrityPanel />
           </section>}
@@ -348,6 +350,18 @@ export function SettingsView({ identity, initialSection, onClose, onOpenReposito
     </div>
   );
 }
+
+/** Web cockpit pages with no desktop screen, so both apps reach every feature. */
+export const COCKPIT_ONLY_PAGES = [
+  {path: "/control/insights", title: "Insights", detail: "Delivery metrics, change-management and access-review reports, and regulator evidence packs."},
+  {path: "/control/changes", title: "Changes", detail: "Config, flag, firewall and database changes, and changes made around V19."},
+  {path: "/control/services", title: "Services", detail: "Built-in secrets, automatic promotion and per-service settings."},
+  {path: "/control/variables", title: "Variables", detail: "Plain configuration per environment, with workspace defaults."},
+  {path: "/control/import", title: "Import", detail: "Bring pipelines over from Harness, Octopus, GitHub Actions, GitLab or Jenkins."},
+  {path: "/control/agent-gateway", title: "Agent gateway", detail: "The agent firewall and the requests AI coding agents send for a person's decision."},
+  {path: "/control/webhooks", title: "Webhooks", detail: "Send V19 events to your own endpoints, Slack, Discord or Google Chat."},
+  {path: "/control/trust-tools", title: "Trust tools", detail: "Seal and verify the audit log, replay a draft rule against past deploys, and preview a change."},
+] as const;
 
 function GeneralSection({ identity, onOpenSection, prefs, preferenceReadFailed, preferencesLocked, onSave, onOpenGovernance, onOpenExecutionLimits }: PreferenceSectionProps & {
   identity: VerifiedDesktopIdentity;
@@ -427,6 +441,10 @@ function GeneralSection({ identity, onOpenSection, prefs, preferenceReadFailed, 
       <h2>Approval policy</h2>
       <ActionRow title="Organization governance" detail="Policy proposals and independent approvals are reviewed in the browser. Roles, custom roles, removals and pending invitations are managed here under Permissions." action={<WebButton href="/control/governance" label="Open governance" />} />
     </section>
+    <section className="studio-settings-overview-links" aria-label="More in the web cockpit">
+      <h2>More in the web cockpit</h2>
+      {COCKPIT_ONLY_PAGES.map(page => <ActionRow key={page.path} title={page.title} detail={page.detail} action={<WebButton href={page.path} label="Open" />} />)}
+    </section>
     <section className="studio-settings-overview-links" aria-label="Notifications">
       <h2>Notifications</h2>
       {preferenceReadFailed && <p role="alert" className="studio-settings-preference-issue">{preferenceReadIssue}</p>}
@@ -444,7 +462,8 @@ function GeneralSection({ identity, onOpenSection, prefs, preferenceReadFailed, 
         : <><LatestReleaseRow installedVersion={installedVersion} />
       {DESKTOP_DISTRIBUTION === "microsoft_store"
         ? <InfoRow label="Desktop updates" value="Installed from the Microsoft Store, which installs updates" />
-        : <ActionRow title="Desktop updates" detail="Website deployments do not replace this installed app. Review a verified desktop release before upgrading." action={<button data-help-id="settings.workspace.desktop-release-review" type="button" onClick={() => void reviewReleases()} className="inline-flex items-center gap-1.5 rounded-lg border border-white/10 px-3 py-2 text-xs text-zinc-300 hover:bg-white/6">Review releases<ChevronRight className="h-3.5 w-3.5" /></button>} />}</>}
+        : <><AppUpdateSettings />
+          <ActionRow title="Release notes and installers" detail="Website deployments do not replace this installed app. Every desktop release, with its signatures and checksums, is on the download page." action={<button data-help-id="settings.workspace.desktop-release-review" type="button" onClick={() => void reviewReleases()} className="inline-flex items-center gap-1.5 rounded-lg border border-white/10 px-3 py-2 text-xs text-zinc-300 hover:bg-white/6">Review releases<ChevronRight className="h-3.5 w-3.5" /></button>} /></>}</>}
     </section>
     {releasePageError && <p role="alert" className="mt-2 text-xs leading-5 text-zinc-400">The download page could not be opened. Visit visionxixlabs.com/download in your browser.</p>}
     </div>
@@ -844,6 +863,15 @@ function PlanSection({ identity, read }: { identity: VerifiedDesktopIdentity; re
   </div>;
 }
 
+/** One line on what this month's production services cost, matching the cockpit's Usage & billing page. */
+function serviceDetail(s: Extract<NonNullable<DesktopUsageSummary["productionServices"]>, { available: true }>, money: (cents: number) => string): string {
+  const free = `${s.freeServices} free${s.freeServices > 10 ? " for life (early sign-up)" : ""}.`;
+  if (s.reason === "within_free") return `${free} Nothing to pay.`;
+  if (s.reason === "before_charging_starts") return `${free} ${money(s.listCents)} at list price; charging starts 1 July 2027, so nothing is charged now.`;
+  if (s.reason === "import_grace") return `${free} ${money(s.listCents)} at list price, waived during your import period.`;
+  return `${free} ${money(s.chargedCents)} from your prepaid balance.`;
+}
+
 function UsageSummaryCard({usage,error}:{usage:DesktopUsageSummary|null;error:string|null}) {
   const allowance=usage?.billingSnapshot?.allowance;
   const budget = usage?.billingSnapshot?.budget;
@@ -867,6 +895,12 @@ function UsageSummaryCard({usage,error}:{usage:DesktopUsageSummary|null;error:st
         />
         {limit?.warningReached && <p className="studio-billing-warning mt-2 text-xs">Budget warning threshold reached.</p>}
       </div>}
+      {usage && (usage.productionServices || usage.members !== undefined) && (
+        <div className="mb-4 grid gap-4 sm:grid-cols-2">
+          {usage.productionServices && <SummaryCard label="Production services this month" value={usage.productionServices.available ? String(usage.productionServices.services) : "Unavailable"} detail={!usage.productionServices.available ? "No count is inferred when the deployment records can't be read" : serviceDetail(usage.productionServices, money)} />}
+          {usage.members !== undefined && <SummaryCard label="Members" value={usage.members === null ? "Unavailable" : String(usage.members)} detail="No per-member charge. Every role is free." />}
+        </div>
+      )}
       {usage && (
         <div className="grid gap-4 sm:grid-cols-3">
           <SummaryCard label="AI invocations" value={usage.aiInvocationCount.toLocaleString()} detail="Agent + automation calls this billing period" />
@@ -902,18 +936,18 @@ function AgentsSection({ prefs, onSave, preferencesLocked }: PreferenceSectionPr
 const ROLE_OPTIONS: Array<{ value: Exclude<WorkspaceMember["role"], "owner">; label: string }> = [
   { value: "admin", label: "Admin" },
   { value: "operator", label: "Operator" },
-  { value: "security_reviewer", label: "Security reviewer" },
+  { value: "security_reviewer", label: "Security reviewer (Approver)" },
   { value: "finance_viewer", label: "Finance viewer" },
-  { value: "read_only", label: "Read only" },
+  { value: "read_only", label: "Read only (Auditor)" },
 ];
 
 const ROLE_SUMMARIES: Record<WorkspaceMember["role"], string> = {
   owner: "All controls, including admins and emergency production bypass.",
   admin: "Manage policy, integrations, members, GitHub changes, and deployments.",
   operator: "Runs deployments that are already approved, opens branches and pull requests, and runs scans. Approves deploys only when named in an approver group; cannot manage billing or members.",
-  security_reviewer: "Read evidence and approve or reject Agent actions; cannot deploy or change code.",
+  security_reviewer: "Read evidence and the audit log, and approve or reject Agent actions; cannot deploy or change code.",
   finance_viewer: "Read workspace access and usage only.",
-  read_only: "Read workspace and repository context; no changes or execution.",
+  read_only: "Read workspace and repository context and the audit log; no changes or execution.",
 };
 
 function PermissionsSection({ identity }: { identity: VerifiedDesktopIdentity }) {
@@ -1100,6 +1134,12 @@ function PermissionsSection({ identity }: { identity: VerifiedDesktopIdentity })
       {roleSaved && <p role="status" className="px-4 py-2 text-[12px] text-zinc-300">{roleSaved}</p>}
       {memberNote && <p role="status" className="px-4 py-2 text-[12px] text-zinc-300">{memberNote}</p>}
       {canManage && <p className="px-4 py-2 text-[11px] text-zinc-500">Owners can't be removed or changed here, and you can't remove yourself, so a workspace always keeps its owner.</p>}
+    </Group>
+    <Group label="Role templates">
+      {ROLE_TEMPLATES.map((t) => <ActionRow key={t.id} title={`${t.label} · ${t.roleLabel} role`}
+        detail={`${t.summary} Can: ${t.can.join("; ")}. Cannot: ${t.cannot.join("; ")}.${t.nextStep ? ` ${t.nextStep}` : ""}`}
+        action={null} />)}
+      <p className="px-4 py-2 text-[11px] text-zinc-500">A template picks a built-in role and adds no extra power. Choose the role in a member's row above, or invite people in the browser with the template preselected. Every role is free.</p>
     </Group>
     {canManage && <Group label="Pending invitations">
       {pendingInvites === null && <ActionRow title="Invitations couldn't be read" detail="Refresh members to try again." action={null} />}
