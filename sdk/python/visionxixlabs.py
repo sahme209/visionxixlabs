@@ -396,8 +396,8 @@ class VisionXIXLabs:
     def report_observed_changes(self, provider: str, records: List[Any], cluster: Optional[str] = None) -> Dict[str, Any]:
         """POST /api/v1/changes/observed — deliver audit-log records for bypass detection.
 
-        Required scope: change:observe. ``provider`` is aws_cloudtrail, azure_activity, gcp_audit or
-        kubernetes_audit (which needs ``cluster``).
+        Required scope: change:observe. ``provider`` is aws_cloudtrail, azure_activity, gcp_audit,
+        launchdarkly_audit, cloudflare_audit or kubernetes_audit (which needs ``cluster``).
         """
         body: Dict[str, Any] = {"provider": provider, "records": records}
         if cluster:

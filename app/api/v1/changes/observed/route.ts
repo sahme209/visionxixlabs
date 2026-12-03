@@ -16,9 +16,15 @@
  * (`aeg-event-type: SubscriptionValidation`) is answered with the code it sent and nothing else; event
  * batches (`aeg-event-type: Notification`) are read as azure_activity records.
  *
+ * A Cloudflare Logpush job (audit_logs_v2 or audit_logs dataset, HTTP destination) can also post straight here:
+ * `/api/v1/changes/observed?provider=cloudflare_audit&account=<account id>&header_Authorization=Bearer%20<key>`.
+ * Its gzipped NDJSON batches are read as cloudflare_audit records, records for another account are refused,
+ * and the validation upload Cloudflare sends when the job is created (`{"content":"tests"}`) is accepted.
+ *
  * GET /api/v1/changes/observed?unexplained=true&limit= — observed changes, newest first, with counts.
  * Auth: Bearer API key with `change:observe`.
  */
+import { gunzipSync } from "node:zlib";
 import { NextResponse, type NextRequest } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/db";
@@ -55,7 +61,56 @@ async function eventGridValidation(req: NextRequest): Promise<NextResponse> {
   return NextResponse.json({ validationResponse: code }, { headers: noStore });
 }
 
+/** Largest Cloudflare batch accepted, compressed and after decompression. */
+const CLOUDFLARE_MAX_COMPRESSED = 8 * 1024 * 1024;
+const CLOUDFLARE_MAX_DECOMPRESSED = 32 * 1024 * 1024;
+const INGEST_CHUNK = 500;
+
+/** A Cloudflare Logpush HTTP delivery: gzipped (or plain) NDJSON audit log records for one account. */
+async function cloudflareLogpush(req: NextRequest, organizationId: string, account: string | null): Promise<NextResponse> {
+  if (!account || !/^[0-9a-f]{32}$/i.test(account)) return NextResponse.json({ ok: false, error: "invalid_payload", issues: ["account: the Cloudflare account id (32 hex characters) is required"] }, { status: 422, headers: noStore });
+  const raw = Buffer.from(await req.arrayBuffer());
+  if (raw.length > CLOUDFLARE_MAX_COMPRESSED) return NextResponse.json({ ok: false, error: "payload_too_large" }, { status: 413, headers: noStore });
+  let text: string;
+  try {
+    text = (raw[0] === 0x1f && raw[1] === 0x8b ? gunzipSync(raw, { maxOutputLength: CLOUDFLARE_MAX_DECOMPRESSED }) : raw).toString("utf8");
+  } catch {
+    return NextResponse.json({ ok: false, error: "invalid_payload", issues: ["body: not gzip or larger than the limit once decompressed"] }, { status: 400, headers: noStore });
+  }
+  if (text.length > CLOUDFLARE_MAX_DECOMPRESSED) return NextResponse.json({ ok: false, error: "payload_too_large" }, { status: 413, headers: noStore });
+  const lines = text.split("\n").map((l) => l.trim()).filter(Boolean);
+  const records: Record<string, unknown>[] = [];
+  let invalid = 0;
+  for (const line of lines) {
+    try {
+      const v = JSON.parse(line) as unknown;
+      if (v && typeof v === "object" && !Array.isArray(v)) records.push(v as Record<string, unknown>); else invalid += 1;
+    } catch { invalid += 1; }
+  }
+  // The upload Cloudflare sends to check the destination when a job is created.
+  if (records.length === 1 && records[0].content === "tests" && Object.keys(records[0]).length === 1) return NextResponse.json({ ok: true, data: { validation: true } }, { headers: noStore });
+  if (records.length === 0) return NextResponse.json({ ok: false, error: "invalid_payload", issues: ["body: no NDJSON records"] }, { status: 400, headers: noStore });
+  const own = account.toLowerCase();
+  // The older audit_logs dataset has no account id: the URL names it. A record for another account is refused.
+  const mine = records.map((r) => (typeof r.AccountID === "string" && r.AccountID ? r : { ...r, AccountID: own })).filter((r) => String(r.AccountID).toLowerCase() === own);
+  const summary = { received: records.length, otherAccount: records.length - mine.length, unreadable: invalid, changes: 0, ignored: 0, unwatched: 0, duplicates: 0, explained: 0, unexplained: 0, unexplainedIds: [] as string[] };
+  for (let i = 0; i < mine.length; i += INGEST_CHUNK) {
+    const result = await ingestObservedChanges({ organizationId, provider: "cloudflare_audit", records: mine.slice(i, i + INGEST_CHUNK), now: new Date() });
+    if (!result.ok) return NextResponse.json({ ok: false, error: result.error }, { status: 503, headers: noStore });
+    const r = result.summary;
+    summary.changes += r.changes; summary.ignored += r.ignored; summary.unwatched += r.unwatched; summary.duplicates += r.duplicates;
+    summary.explained += r.explained; summary.unexplained += r.unexplained; summary.unexplainedIds.push(...r.unexplainedIds);
+  }
+  return NextResponse.json({ ok: true, data: summary }, { headers: noStore });
+}
+
 export async function POST(req: NextRequest): Promise<NextResponse> {
+  const params = new URL(req.url).searchParams;
+  if (params.get("provider") === "cloudflare_audit") {
+    const cfAuth = await changeApiAuth(req, "change:observe", "POST /api/v1/changes/observed");
+    if (cfAuth instanceof NextResponse) return cfAuth;
+    return cloudflareLogpush(req, cfAuth.organizationId, params.get("account"));
+  }
   const eventGridType = req.headers.get("aeg-event-type")?.toLowerCase();
   if (eventGridType === "subscriptionvalidation") return eventGridValidation(req);
   const auth = await changeApiAuth(req, "change:observe", "POST /api/v1/changes/observed");
@@ -64,7 +119,7 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
   if (body instanceof NextResponse) return body;
   const native = eventGridType === "notification" && Array.isArray(body.value)
     ? { provider: "azure_activity", records: body.value.map(eventGridToActivityRecord).filter((r): r is Record<string, unknown> => r !== null) }
-    : fromNativeBatch(body.value, new URL(req.url).searchParams);
+    : fromNativeBatch(body.value, params);
   if (eventGridType === "notification" && Array.isArray(body.value) && (native as { records: unknown[] }).records.length === 0) {
     // A batch of only failures or cancels: nothing changed, and Event Grid must not retry it.
     return NextResponse.json({ ok: true, data: { received: body.value.length, changes: 0 } }, { headers: noStore });
