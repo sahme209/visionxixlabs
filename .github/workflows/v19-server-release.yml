@@ -1,0 +1,173 @@
+# V19 releases its website to our own server (deploy/server), started from the V19 desktop app.
+#
+# Same pattern as the desktop release (v19-desktop-release.yml) and the Vercel self release:
+# V19 applies the environment's rules, then starts this workflow with the four inputs it sends every
+# workflow target: environment, commit, digest, v19_execution.
+#
+#   server-image       build the commit's image (Arm + x86) and publish it; deploys nothing.
+#   server-staging     build the image if it isn't published yet, then run it as staging on the server.
+#   server-production  run the image staging already ran, on the server's production slot. It is never
+#                      rebuilt: production refuses a commit staging is not running, and an image whose
+#                      digest differs from the one V19 sent. Until the DNS cutover this is the hidden copy
+#                      (next.visionxixlabs.com); visitors still reach Vercel.
+#
+# Build machines: GitHub's free runners today. The repository variables V19_RUNNER_ARM64 and
+# V19_RUNNER_AMD64 move the builds to our own self-hosted runners with no workflow change.
+# The server is reached over SSH with repository secrets V19_SERVER_HOST, V19_SERVER_SSH_KEY and
+# V19_SERVER_KNOWN_HOSTS (user: variable V19_SERVER_USER, default deploy). Without them the deploy
+# environments refuse; server-image still works.
+name: V19 server release
+on:
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: V19 environment (server-image, server-staging or server-production; sent by V19)
+        required: true
+        type: string
+      commit:
+        description: Commit SHA on main to release (sent by V19)
+        required: true
+        type: string
+      digest:
+        description: Image digest V19 checked (sha256:...; production refuses any other image)
+        required: false
+        type: string
+        default: ""
+      v19_execution:
+        description: V19 deployment record (sent by V19)
+        required: false
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+
+concurrency:
+  group: v19-server-release-${{ inputs.environment }}
+  cancel-in-progress: false
+
+env:
+  IMAGE: ghcr.io/sahme209/visionxixlabs
+  STAGE: ${{ inputs.environment }}
+  COMMIT: ${{ inputs.commit }}
+  DIGEST: ${{ inputs.digest }}
+
+jobs:
+  preflight:
+    name: Check what V19 sent
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    outputs:
+      slot: ${{ steps.inputs.outputs.slot }}
+      published: ${{ steps.image.outputs.published }}
+      digest: ${{ steps.image.outputs.digest }}
+    steps:
+      - name: Inputs
+        id: inputs
+        env:
+          EXECUTION: ${{ inputs.v19_execution }}
+          HAS_SERVER: ${{ secrets.V19_SERVER_HOST != '' && secrets.V19_SERVER_SSH_KEY != '' && secrets.V19_SERVER_KNOWN_HOSTS != '' }}
+        run: |
+          set -euo pipefail
+          case "$STAGE" in
+            server-image) slot="" ;;
+            server-staging) slot=staging ;;
+            server-production) slot=production ;;
+            *) echo "::error::environment must be server-image, server-staging or server-production (got '$STAGE')"; exit 1 ;;
+          esac
+          [[ "$COMMIT" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::commit must be a full SHA"; exit 1; }
+          [ -z "$DIGEST" ] || [[ "$DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]] || { echo "::error::digest must be sha256:<64 hex>"; exit 1; }
+          [ -z "$EXECUTION" ] || [[ "$EXECUTION" =~ ^[A-Za-z0-9_-]{1,64}$ ]] || { echo "::error::v19_execution is not a V19 deployment record"; exit 1; }
+          if [ -n "$slot" ] && [ "$HAS_SERVER" != true ]; then
+            echo "::error::The server is not connected yet (secrets V19_SERVER_HOST, V19_SERVER_SSH_KEY, V19_SERVER_KNOWN_HOSTS). Nothing was deployed."; exit 1
+          fi
+          echo "slot=$slot" >> "$GITHUB_OUTPUT"
+          echo "Releasing $COMMIT to $STAGE${EXECUTION:+ for V19 deployment $EXECUTION}."
+      - name: The commit is on main and CI on it passed
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          status=$(gh api "repos/$GITHUB_REPOSITORY/compare/$COMMIT...main" -q .status)
+          case "$status" in identical|ahead) ;; *) echo "::error::$COMMIT is not on main ($status)"; exit 1;; esac
+          deadline=$(( $(date +%s) + 2400 ))
+          while :; do
+            runs=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs?head_sha=$COMMIT&event=push&per_page=100" --jq '[.workflow_runs[] | {name, status, conclusion}]')
+            total=$(jq length <<<"$runs")
+            failing=$(jq '[.[] | select(.status == "completed" and (.conclusion | IN("success","skipped","neutral") | not))] | length' <<<"$runs")
+            pending=$(jq '[.[] | select(.status != "completed")] | length' <<<"$runs")
+            [ "$total" -gt 0 ] || { echo "::error::No CI ran on $COMMIT on main."; exit 1; }
+            [ "$failing" = 0 ] || { echo "::error::$failing CI run(s) on $COMMIT did not pass."; exit 1; }
+            [ "$pending" = 0 ] && break
+            [ "$(date +%s)" -lt "$deadline" ] || { echo "::error::CI on $COMMIT is still running after 40 minutes."; exit 1; }
+            echo "Waiting for $pending CI run(s) on $COMMIT..."; sleep 30
+          done
+          echo "CI on $COMMIT passed."
+      - name: Is the image already published?
+        id: image
+        run: |
+          set -euo pipefail
+          echo "${{ github.token }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin >/dev/null
+          if digest=$(docker buildx imagetools inspect "$IMAGE:$COMMIT" --format '{{json .Manifest}}' 2>/dev/null | jq -r .digest) && [[ "$digest" =~ ^sha256: ]]; then
+            echo "published=true" >> "$GITHUB_OUTPUT"; echo "digest=$digest" >> "$GITHUB_OUTPUT"
+            echo "$IMAGE:$COMMIT is published ($digest)."
+          else
+            echo "published=false" >> "$GITHUB_OUTPUT"
+            [ "$STAGE" != server-production ] || { echo "::error::$COMMIT has no published image. Release it to server-staging first; production never builds."; exit 1; }
+            echo "$IMAGE:$COMMIT is not published yet; building it."
+          fi
+
+  image:
+    name: Build image
+    needs: preflight
+    if: needs.preflight.outputs.published != 'true'
+    permissions:
+      contents: read
+      packages: write
+    uses: ./.github/workflows/v19-server-image.yml
+    with:
+      commit: ${{ inputs.commit }}
+    secrets: inherit
+
+  deploy:
+    name: Run on the server (${{ needs.preflight.outputs.slot }})
+    needs: [preflight, image]
+    if: always() && needs.preflight.result == 'success' && needs.preflight.outputs.slot != '' && (needs.image.result == 'success' || needs.image.result == 'skipped')
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      SLOT: ${{ needs.preflight.outputs.slot }}
+      BUILT: ${{ needs.image.outputs.digest || needs.preflight.outputs.digest }}
+      HOST: ${{ secrets.V19_SERVER_HOST }}
+      USER_NAME: ${{ vars.V19_SERVER_USER || 'deploy' }}
+    steps:
+      - name: The image is the one V19 checked
+        run: |
+          set -euo pipefail
+          [[ "$BUILT" =~ ^sha256:[0-9a-f]{64}$ ]] || { echo "::error::No image digest for $COMMIT."; exit 1; }
+          if [ -n "$DIGEST" ] && [ "$DIGEST" != "$BUILT" ]; then
+            echo "::error::V19 checked $DIGEST but $IMAGE:$COMMIT is $BUILT. Nothing was deployed."; exit 1
+          fi
+          echo "Deploying $IMAGE:$COMMIT@$BUILT to $SLOT."
+      - name: Connect to the server
+        env:
+          KEY: ${{ secrets.V19_SERVER_SSH_KEY }}
+          KNOWN: ${{ secrets.V19_SERVER_KNOWN_HOSTS }}
+        run: |
+          set -euo pipefail
+          install -d -m 700 ~/.ssh
+          printf '%s\n' "$KEY" > ~/.ssh/v19_server && chmod 600 ~/.ssh/v19_server
+          printf '%s\n' "$KNOWN" > ~/.ssh/known_hosts
+          printf 'Host v19-server\n  HostName %s\n  User %s\n  IdentityFile ~/.ssh/v19_server\n  IdentitiesOnly yes\n  StrictHostKeyChecking yes\n  ConnectTimeout 20\n' "$HOST" "$USER_NAME" > ~/.ssh/config
+          ssh v19-server true
+      - name: Production runs only what staging ran
+        if: needs.preflight.outputs.slot == 'production'
+        run: |
+          set -euo pipefail
+          staged=$(ssh v19-server /opt/v19/deploy.sh current staging)
+          [ "$staged" = "$COMMIT" ] || { echo "::error::Staging on the server runs '${staged:-nothing}', not $COMMIT. Release $COMMIT to server-staging first."; exit 1; }
+      - name: Deploy (waits for health; on failure the server goes back to the previous image)
+        run: ssh v19-server /opt/v19/deploy.sh "$SLOT" "$COMMIT" "$BUILT"
+      - name: Status
+        if: always()
+        run: ssh v19-server /opt/v19/deploy.sh status || true

@@ -3,6 +3,10 @@ name: V19 server image
 # Builds the V19 image for our own server (deploy/server) and publishes it to GitHub's container
 # registry as ghcr.io/sahme209/visionxixlabs:<commit>, for both Arm (Oracle Ampere) and x86 servers.
 # Each architecture builds natively on GitHub's free runners; nothing is deployed here.
+# V19 starts it through v19-server-release.yml (environments server-image and server-staging);
+# starting it by hand here stays the fallback.
+# Build machines: the repository variables V19_RUNNER_ARM64 / V19_RUNNER_AMD64 switch each
+# architecture to our own self-hosted runner label later, with no workflow change. Unset = GitHub's.
 # Public browser settings (NEXT_PUBLIC_*) are read from Vercel's production settings during the
 # move, so both hosts serve the same values; no secret is passed into the image.
 on:
@@ -12,6 +16,15 @@ on:
         description: Commit SHA on main to build (40 characters)
         required: true
         type: string
+  workflow_call:
+    inputs:
+      commit:
+        required: true
+        type: string
+    outputs:
+      digest:
+        description: Registry digest of the multi-architecture image
+        value: ${{ jobs.manifest.outputs.digest }}
 
 permissions:
   contents: read
@@ -32,9 +45,9 @@ jobs:
       fail-fast: true
       matrix:
         include:
-          - { arch: arm64, runner: ubuntu-24.04-arm }
-          - { arch: amd64, runner: ubuntu-24.04 }
-    runs-on: ${{ matrix.runner }}
+          - { arch: arm64 }
+          - { arch: amd64 }
+    runs-on: ${{ matrix.arch == 'arm64' && (vars.V19_RUNNER_ARM64 || 'ubuntu-24.04-arm') || (vars.V19_RUNNER_AMD64 || 'ubuntu-24.04') }}
     timeout-minutes: 60
     steps:
       - name: Inputs
@@ -85,10 +98,17 @@ jobs:
     needs: build
     runs-on: ubuntu-24.04
     timeout-minutes: 10
+    outputs:
+      digest: ${{ steps.publish.outputs.digest }}
     steps:
       - name: One tag for both architectures
+        id: publish
         run: |
           set -euo pipefail
           echo "${{ github.token }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
           docker buildx imagetools create -t "$IMAGE:$COMMIT" "$IMAGE:$COMMIT-arm64" "$IMAGE:$COMMIT-amd64"
           docker buildx imagetools inspect "$IMAGE:$COMMIT"
+          digest=$(docker buildx imagetools inspect "$IMAGE:$COMMIT" --format '{{json .Manifest}}' | jq -r .digest)
+          [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]] || { echo "::error::no image digest"; exit 1; }
+          echo "digest=$digest" >> "$GITHUB_OUTPUT"
+          echo "Published $IMAGE:$COMMIT@$digest"
