@@ -623,7 +623,7 @@ class GuardClassificationTests(unittest.TestCase):
             "aws iam attach-role-policy --role-name x --policy-arn y": "infra_change",
             "gcloud run deploy api --region us-central1": "deploy",
             "az group delete -n rg-prod": "delete_resource",
-            "git push --force origin main": "run_command",
+            "git push --force origin main": "delete_resource",
             "git push origin main": "merge",
             "npm publish": "deploy",
             "docker push ghcr.io/acme/web:1": "deploy",
@@ -694,6 +694,22 @@ class GuardHookTests(unittest.TestCase):
                 Fake.reads.append(request_id)
                 return {"request": request}
         return Fake()
+
+    def test_requests_name_the_agent_that_sent_them(self) -> None:
+        waiting = {"id": "req_n", "status": "pending", "mayProceed": False, "reason": "awaiting_approval", "riskLevel": "high"}
+        for target, name, payload in [
+            ("claude-code", "Claude Code", {"tool_name": "Bash", "tool_input": {"command": "terraform apply"}, "cwd": "/w/infra"}),
+            ("cursor", "Cursor", {"hook_event_name": "beforeShellExecution", "command": "terraform apply", "cwd": "/w/infra-c"}),
+            ("copilot", "GitHub Copilot", {"toolName": "bash", "toolArgs": {"command": "terraform apply"}, "cwd": "/w/infra-p"}),
+        ]:
+            client = self.fake(waiting)
+            type(client).calls = []
+            self.run_guard(payload, ["guard", "--for", target], client=client, env={"VXL_API_KEY": "vxlk_live_test"})
+            self.assertEqual(type(client).calls[-1]["agent_name"], name)
+        client = self.fake(waiting)
+        type(client).calls = []
+        self.run_guard({"tool_name": "Bash", "tool_input": {"command": "terraform apply"}, "cwd": "/w/bot"}, ["guard", "--agent", "infra-bot"], client=client, env={"VXL_API_KEY": "vxlk_live_test"})
+        self.assertEqual(type(client).calls[-1]["agent_name"], "infra-bot")
 
     def test_the_approved_request_is_read_back_and_used_once(self) -> None:
         payload = {"tool_name": "Bash", "tool_input": {"command": "terraform apply"}, "cwd": "/w/infra"}
@@ -775,3 +791,191 @@ class GuardHookTests(unittest.TestCase):
         # Hook timeouts let the command through, so the guard's own deadline must be shorter.
         self.assertLess(vxl_cli.GUARD_DEADLINE_SECONDS, vxl_cli.guard_hook_config("copilot", "closed", program="vxl")["hooks"]["preToolUse"][0]["timeoutSec"])
         self.assertLessEqual(2 * vxl_cli.GUARD_REQUEST_TIMEOUT_SECONDS, vxl_cli.GUARD_DEADLINE_SECONDS)
+
+
+# ============================ guard failure handling (AG07, AG04, EN03, AG01) ============================
+
+
+class _Raises:
+    """A fake V19 client whose every call raises the given error."""
+
+    def __init__(self, error: BaseException) -> None:
+        self.error = error
+
+    def request_agent_approval(self, **_: Any) -> Dict[str, Any]:
+        raise self.error
+
+    def get_agent_approval(self, _request_id: str) -> Dict[str, Any]:
+        raise self.error
+
+
+class _FakeResponse:
+    def __init__(self, body: bytes, status: int = 200) -> None:
+        self.body, self.status = body, status
+
+    def read(self) -> bytes:
+        return self.body
+
+    def __enter__(self) -> "_FakeResponse":
+        return self
+
+    def __exit__(self, *_: Any) -> None:
+        return None
+
+
+class SdkResponseTests(unittest.TestCase):
+    def client(self) -> Any:
+        import visionxixlabs
+        return visionxixlabs.VisionXIXLabs(api_key="k", base_url="https://v19.invalid")
+
+    def test_non_json_200_raises_api_error(self) -> None:
+        # AG07: a captive portal or proxy page answering 200 must not crash with JSONDecodeError.
+        with patch("urllib.request.urlopen", return_value=_FakeResponse(b"<html>Sign in to Wi-Fi</html>")):
+            with self.assertRaises(VXLApiError) as ctx:
+                self.client().whoami()
+        self.assertEqual(ctx.exception.status, 200)
+        self.assertEqual(ctx.exception.code, "invalid_response")
+
+    def test_json_error_keeps_the_server_message(self) -> None:
+        import io
+        import urllib.error
+        from email.message import Message
+        body = b'{"ok":false,"error":"malformed_token","message":"The API key is not valid."}'
+        err = urllib.error.HTTPError("https://v19.invalid/x", 401, "Unauthorized", Message(), io.BytesIO(body))
+        with patch("urllib.request.urlopen", side_effect=err):
+            with self.assertRaises(VXLApiError) as ctx:
+                self.client().whoami()
+        self.assertEqual(ctx.exception.code, "malformed_token")
+        self.assertEqual(ctx.exception.server_message, "The API key is not valid.")
+
+
+class GuardFailureTests(unittest.TestCase):
+    setUp = GuardHookTests.setUp
+    tearDown = GuardHookTests.tearDown
+    run_guard = GuardHookTests.run_guard
+    payload = {"tool_name": "Bash", "tool_input": {"command": "terraform destroy"}}
+
+    def reason(self, client: Any, argv: Optional[List[str]] = None) -> Optional[str]:
+        reply = self.run_guard(self.payload, argv or ["guard"], client, {"VXL_API_KEY": "k"})
+        if not reply:
+            return None
+        output = reply["hookSpecificOutput"]
+        self.assertEqual(output["permissionDecision"], "deny")
+        return str(output["permissionDecisionReason"])
+
+    def assert_plain(self, text: str) -> None:
+        for leak in ("malformed_token", "invalid_response", "Errno", "<urlopen", "Traceback", "<html", "Fix the connection"):
+            self.assertNotIn(leak, text)
+
+    def test_non_json_answer_blocks_instead_of_crashing(self) -> None:
+        # AG07: exit 0 with a deny, not exit 1 with a traceback. Uses the real SDK client.
+        import json as _json
+        out = StringIO()
+        with patch("urllib.request.urlopen", return_value=_FakeResponse(b"<html>captive portal</html>")), \
+             patch.object(sys, "stdin", StringIO(_json.dumps(self.payload))), patch.object(sys, "stdout", out), \
+             patch.object(sys, "stderr", StringIO()), \
+             patch.dict(os.environ, {"VXL_GUARD_STATE": self.state_path, "VXL_API_KEY": "k"}, clear=True):
+            with self.assertRaises(SystemExit) as ctx:
+                vxl_cli.main(["guard"])
+        self.assertEqual(ctx.exception.code, 0)
+        reason = _json.loads(out.getvalue())["hookSpecificOutput"]["permissionDecisionReason"]
+        self.assertEqual(reason, vxl_cli.GUARD_UNREACHABLE)
+
+    def test_unexpected_error_fails_closed_unless_open(self) -> None:
+        self.assertEqual(self.reason(_Raises(ValueError("boom"))), vxl_cli.GUARD_UNEXPECTED)
+        self.assertIsNone(self.reason(_Raises(ValueError("boom")), ["guard", "--on-error", "open"]))
+
+    def test_refused_key_blocks_even_with_on_error_open(self) -> None:
+        # AG04: a bad or revoked key is not "unreachable".
+        for status in (401, 403):
+            error = VXLApiError(status, "malformed_token", '{"ok":false,"error":"malformed_token"}')
+            for argv in (["guard"], ["guard", "--on-error", "open"]):
+                reason = self.reason(_Raises(error), argv) or ""
+                self.assertIn("V19 refused the API key (it may be revoked or mistyped). Check VXL_API_KEY", reason)
+                self.assert_plain(reason)
+
+    def test_other_client_errors_block_even_with_on_error_open(self) -> None:
+        reason = self.reason(_Raises(VXLApiError(429, "quota_exhausted", "x")), ["guard", "--on-error", "open"]) or ""
+        self.assertIn("HTTP 429", reason)
+        self.assert_plain(reason)
+
+    def test_unreachable_is_plain_and_open_lets_it_through(self) -> None:
+        # EN03: no Python reprs or codes in the reason.
+        for error in (OSError("<urlopen error [Errno 61] Connection refused>"), VXLApiError(503, "unavailable", "down")):
+            self.assertEqual(self.reason(_Raises(error)), vxl_cli.GUARD_UNREACHABLE)
+            self.assertIsNone(self.reason(_Raises(error), ["guard", "--on-error", "open"]))
+
+    def test_missing_key_message_is_plain(self) -> None:
+        reply = self.run_guard(self.payload, ["guard"])
+        self.assertEqual(reply["hookSpecificOutput"]["permissionDecisionReason"], vxl_cli.GUARD_NO_KEY)
+
+
+class GuardForcePushTests(unittest.TestCase):
+    def kind(self, command: str) -> Optional[str]:
+        result = vxl_cli.classify_shell_command(command)
+        return result["actionKind"] if result else None
+
+    def test_force_push_to_a_default_branch_is_the_riskiest_kind(self) -> None:
+        # AG01: was run_command, the lowest risk.
+        for command in ("git push --force origin main", "git push -f origin master", "git push origin +main",
+                        "git push --force-with-lease origin HEAD:refs/heads/main", "git push origin --delete main",
+                        "git push origin :production"):
+            self.assertEqual(self.kind(command), "delete_resource", command)
+        self.assertEqual(vxl_cli._RISK_ORDER[0], "delete_resource")
+
+    def test_other_pushes_keep_their_kinds(self) -> None:
+        self.assertEqual(self.kind("git push --force origin feature/x"), "run_command")
+        self.assertEqual(self.kind("git push origin main"), "merge")
+        self.assertEqual(self.kind("git push origin HEAD:refs/heads/main"), "merge")
+        self.assertIsNone(self.kind("git push origin feature/x"))
+
+
+class ApiErrorMessageTests(unittest.TestCase):
+    def stderr_for(self, error: BaseException) -> str:
+        def boom() -> Dict[str, Any]:
+            raise error
+        err = StringIO()
+        with patch("sys.stderr", err), self.assertRaises(SystemExit):
+            vxl_cli.handle_api_call(boom)
+        return err.getvalue()
+
+    def test_html_body_is_never_printed(self) -> None:
+        html = "<!DOCTYPE html><html>" + "x" * 95000 + "</html>"
+        text = self.stderr_for(VXLApiError(404, "http_error", html))
+        self.assertNotIn("<html", text)
+        self.assertLess(len(text), 200)
+        self.assertIn("HTTP 404", text)
+
+    def test_401_is_a_plain_sentence(self) -> None:
+        text = self.stderr_for(VXLApiError(401, "malformed_token", '{"ok":false,"error":"malformed_token"}'))
+        self.assertIn(vxl_cli.API_KEY_REFUSED, text)
+        self.assertNotIn("malformed_token", text)
+        self.assertNotIn('{"ok"', text)
+
+    def test_json_message_is_a_short_snippet(self) -> None:
+        text = self.stderr_for(VXLApiError(400, "bad", "m", server_message="Environment must be one of production, staging. " * 10))
+        self.assertIn("V19 said: Environment must be", text)
+        self.assertLess(len(text), 300)
+
+    def test_network_error_has_no_python_repr(self) -> None:
+        text = self.stderr_for(OSError("<urlopen error [Errno 61] Connection refused>"))
+        self.assertNotIn("Errno", text)
+        self.assertIn("could not be reached", text)
+
+
+class GuardConfigExecutableTests(unittest.TestCase):
+    def run_config(self, executable: bool) -> str:
+        err = StringIO()
+        with patch.object(sys, "stdout", StringIO()), patch.object(sys, "stderr", err), \
+             patch.object(vxl_cli.os, "access", lambda *_: executable), self.assertRaises(SystemExit):
+            vxl_cli.main(["guard", "config", "--for", "claude-code"])
+        return err.getvalue()
+
+    def test_warns_with_the_chmod_command_when_not_executable(self) -> None:
+        text = self.run_config(False)
+        self.assertIn("chmod +x", text)
+        self.assertEqual(len(text.strip().splitlines()), 1)
+        self.assertEqual(self.run_config(True), "")
+
+    def test_script_is_executable_in_the_checkout(self) -> None:
+        self.assertTrue(os.access(os.path.join(_HERE, "..", "vxl_cli.py"), os.X_OK))
