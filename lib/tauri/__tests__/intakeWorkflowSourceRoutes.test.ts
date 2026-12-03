@@ -300,8 +300,18 @@ it("projects the accepted requester's display name for an opted-in, authorized e
         select: {userId: true},
     });
     expect(mocks.users).toHaveBeenCalledExactlyOnceWith({
-        where: {id: {in: [olderRelease.requesterUserId]}, name: {not: null}}, select: {id: true, name: true},
+        where: {id: {in: [olderRelease.requesterUserId]}}, select: {id: true, name: true, email: true},
     });
+});
+
+it("falls back to the requester's email when the account has no display name", async () => {
+    mocks.session.mockResolvedValue({organizationId: "tenant", credentialKind: "desktop_session", capabilities: ["workspace:read"]});
+    mocks.read.mockResolvedValue(olderRelease);
+    mocks.members.mockResolvedValue([{userId: olderRelease.requesterUserId}]);
+    mocks.users.mockResolvedValue([{id: olderRelease.requesterUserId, name: null, email: " requester@example.test "}]);
+    const response = await GET(exactRequest("savedReleaseId=older-release&savedReleaseVersion=4&includeRequester=1"));
+    const {data} = await response.json();
+    expect(data[0].requesterName).toBe("requester@example.test");
 });
 
 it.each([

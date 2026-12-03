@@ -41,6 +41,7 @@ import { RunGrid } from "../components/RunGrid";
 import { PipelineRunMap } from "../components/PipelineRunMap";
 import { createReleaseClosureDrafts, type ReleaseClosureDraft } from "../lib/releaseClosureDrafts";
 import { plainError } from "../lib/errorMessages";
+import { defaultIntakeWindow, intakeServerIssue, isV19ManagedWorkflowInput, pullRequestUrlIssue, repositoryUrlIssue, windowIssue } from "../lib/releaseIntakeValidation";
 
 interface GeneratedPlaybook {
   id: string;
@@ -201,19 +202,38 @@ function draftFromIntake(intake: Record<string, unknown>): IntakeDraft {
   };
 }
 
-function validateStep(step: number, draft: IntakeDraft): string | undefined {
+/** Typed workflow inputs, without the ones V19 fills at dispatch; undefined when the JSON is unusable. */
+function typedWorkflowInputs(value: string): Record<string, string> | undefined {
+  try {
+    const parsed = JSON.parse(value) as unknown;
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed) || Object.values(parsed).some((item) => typeof item !== "string")) return undefined;
+    return Object.fromEntries(Object.entries(parsed as Record<string, string>).filter(([name]) => !isV19ManagedWorkflowInput(name)));
+  } catch { return undefined; }
+}
+
+function validateStep(step: number, draft: IntakeDraft, context: { workflowRead?: boolean } = {}): string | undefined {
   const missing = (pairs: Array<[string, string]>) => pairs.find(([, value]) => !value.trim())?.[0];
   let field: string | undefined;
   if (step === 0) {
     field = missing([["request title", draft.title], ["window start", draft.windowStart], ["window end", draft.windowEnd]]);
+    if (!field) { const issue = windowIssue(draft.windowStart, draft.windowEnd); if (issue) return issue; }
     if (!field && (draft.requestClass === "ad_hoc" || draft.requestClass === "emergency")) {
       field = missing([["reason", draft.adHocReason], ["priority", draft.adHocPriority], ["business impact", draft.businessImpact], ["schedule exception", draft.scheduleExceptionReason]]);
     }
   } else if (step === 1) {
     field = missing([["applications", draft.applications], ["clients", draft.clients], ["deployment owner", draft.deploymentContact], ["application owner", draft.applicationContact], ["escalation owner", draft.escalationContact], ["repository URLs", draft.repositoryUrls], ["source branch", draft.sourceBranch], ["target branch", draft.targetBranch]]);
+    if (!field) { const issue = repositoryUrlIssue(splitLines(draft.repositoryUrls)); if (issue) return issue; }
     if (!field && !draft.noPrRequired) field = missing([["production PR URLs", draft.productionPrUrls]]);
+    if (!field && !draft.noPrRequired) { const issue = pullRequestUrlIssue(splitLines(draft.productionPrUrls)); if (issue) return issue; }
   } else if (step === 2) {
-    field = missing([["deployment method", draft.deploymentMethod], ["workflow name or trigger", draft.workflowName], ["target environment", draft.targetEnvironment], ["workflow inputs", draft.workflowInputs]]);
+    field = missing([["deployment method", draft.deploymentMethod], ["workflow name or trigger", draft.workflowName], ["target environment", draft.targetEnvironment]]);
+    if (!field) {
+      const inputs = typedWorkflowInputs(draft.workflowInputs);
+      if (!inputs) return "Fix the workflow inputs: each input needs a name and a text value.";
+      if (!context.workflowRead && Object.keys(inputs).length === 0) {
+        return "Select Read workflow fields so V19 can check this workflow's inputs, or add the inputs it needs.";
+      }
+    }
     if (!field && draft.manualInstruction.trim()) field = missing([["manual-step owner", draft.manualOwner], ["manual-step validation", draft.manualValidationInstruction]]);
   } else if (step === 3) {
     field = missing([["tested lower environments", draft.lowerEnvironments], ["technical validation", draft.validationInstruction], ["expected production result", draft.expectedProductionResult]]);
@@ -1695,8 +1715,8 @@ function GitHubEvidenceCard({ evidence }: { evidence: GitHubReleaseEvidence }) {
   );
 }
 
-function DeploymentIntakeForm({ onCreated, revision }: { onCreated: () => void; revision?: RevisionSeed }) {
-  const [draft, setDraft] = useState(() => revision ? draftFromIntake(revision.intake) : initialDraft);
+export function DeploymentIntakeForm({ onCreated, revision }: { onCreated: () => void; revision?: RevisionSeed }) {
+  const [draft, setDraft] = useState(() => revision ? draftFromIntake(revision.intake) : { ...initialDraft, ...defaultIntakeWindow() });
   const [workflowRef, setWorkflowRef] = useState(() => restoredWorkflowRef(revision?.intake.workflowSource, singleGithubRepository(draft.repositoryUrls), workflowFilePath(draft.workflowName)));
   const effectiveWorkflowRef = workflowRef.trim() || draft.sourceBranch.trim();
   const contextRevision = useSyncExternalStore(desktopClient.subscribeContext, desktopClient.getContextRevision, desktopClient.getContextRevision);
@@ -1741,7 +1761,7 @@ function DeploymentIntakeForm({ onCreated, revision }: { onCreated: () => void; 
     if (workflowInputIssue || batchIssue) { setStep(2); setError(workflowInputIssue ?? batchIssue); return; }
 
     for (let candidate = 0; candidate < INTAKE_STEPS.length; candidate += 1) {
-      const issue = validateStep(candidate, draft);
+      const issue = validateStep(candidate, draft, { workflowRead: Boolean(workflowSource) });
       if (issue) {
         setStep(candidate);
         setError(issue);
@@ -1749,16 +1769,11 @@ function DeploymentIntakeForm({ onCreated, revision }: { onCreated: () => void; 
       }
     }
 
-    let workflowInputs: Record<string, string>;
-    try {
-      const parsed = JSON.parse(draft.workflowInputs) as unknown;
-      if (!parsed || typeof parsed !== "object" || Array.isArray(parsed) ||
-          Object.values(parsed).some((value) => typeof value !== "string")) {
-        throw new Error("Workflow inputs must be a JSON object containing string values.");
-      }
-      workflowInputs = parsed as Record<string, string>;
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Workflow inputs are invalid.");
+    // V19 sends environment, commit, digest and v19_execution itself when it starts the workflow.
+    const workflowInputs = typedWorkflowInputs(draft.workflowInputs);
+    if (!workflowInputs) {
+      setStep(2);
+      setError("Fix the workflow inputs: each input needs a name and a text value.");
       return;
     }
 
@@ -1872,7 +1887,9 @@ function DeploymentIntakeForm({ onCreated, revision }: { onCreated: () => void; 
         : await desktopClient.createDeploymentRequest(payload, submissionId);
       if (!ownsIntake()) return;
       if (!result.ok) {
-        setError(plainError(result.error));
+        const issue = intakeServerIssue(result.error);
+        if (issue) { setStep(issue.step); setError(issue.message); return; }
+        setError(plainError(result.error, "The request couldn't be saved. Check each step and try again."));
         return;
       }
       onCreated();
@@ -1950,7 +1967,7 @@ function DeploymentIntakeForm({ onCreated, revision }: { onCreated: () => void; 
       <div hidden={step !== 2}><Section title="Production trigger and exact execution">
         <Field label="Deployment method" value={draft.deploymentMethod} onChange={(value) => update("deploymentMethod", value)} required />
         <Field label="Workflow name / trigger" value={draft.workflowName} onChange={(value) => update("workflowName", value)} required />
-        <Field label="Target environment" value={draft.targetEnvironment} onChange={(value) => update("targetEnvironment", value)} required />
+        <TargetEnvironmentField value={draft.targetEnvironment} onChange={(value) => update("targetEnvironment", value)} />
         <Field label="Workflow source ref (branch or tag)" value={workflowRef} onChange={setWorkflowRef} />
         <p className="text-xs text-zinc-400">Leave blank to use the source branch. For a protected-tag deployment, enter the exact tag and read its workflow fields again. This does not change the PR source branch.</p>
         <WorkflowCatalogue repositoryFullName={singleGithubRepository(draft.repositoryUrls)} refName={effectiveWorkflowRef} workflowPath={workflowFilePath(draft.workflowName)} onSelect={(path) => update("workflowName", path)} />
@@ -2018,7 +2035,7 @@ function DeploymentIntakeForm({ onCreated, revision }: { onCreated: () => void; 
         {step < INTAKE_STEPS.length - 1 ? (
           <button data-help-id="releases.workspace.intake-continue" key="continue-step" type="button" className="btn-primary" onClick={(event) => {
             event.preventDefault();
-            const issue = (step === 2 ? workflowInputIssue ?? batchIssue : undefined) ?? validateStep(step, draft);
+            const issue = (step === 2 ? workflowInputIssue ?? batchIssue : undefined) ?? validateStep(step, draft, { workflowRead: Boolean(workflowSource) });
             if (issue) { setError(issue); return; }
             setError(undefined);
             setStep((current) => Math.min(INTAKE_STEPS.length - 1, current + 1));
@@ -2031,6 +2048,42 @@ function DeploymentIntakeForm({ onCreated, revision }: { onCreated: () => void; 
       </div>
       </fieldset>
     </form>
+  );
+}
+
+type WorkspaceEnvironment = { slug: string; name: string };
+
+/** Picks one of the workspace's configured environments; falls back to typing only when they can't be read. */
+function TargetEnvironmentField({ value, onChange }: { value: string; onChange: (value: string) => void }) {
+  const [state, setState] = useState<{ status: "loading" } | { status: "ready"; environments: WorkspaceEnvironment[] } | { status: "unavailable" }>({ status: "loading" });
+  useEffect(() => {
+    let live = true;
+    Promise.resolve().then(() => desktopClient.listEnvironments()).then((result) => {
+      if (!live) return;
+      if (result.ok && Array.isArray(result.data?.environments)) {
+        setState({ status: "ready", environments: [...result.data.environments].sort((a, b) => a.displayOrder - b.displayOrder).map(({ slug, name }) => ({ slug, name })) });
+      } else setState({ status: "unavailable" });
+    }).catch(() => { if (live) setState({ status: "unavailable" }); });
+    return () => { live = false; };
+  }, []);
+  if (state.status === "unavailable" || (state.status === "ready" && state.environments.length === 0)) {
+    return <div className="space-y-1">
+      <Field label="Target environment" value={value} onChange={onChange} required />
+      <p className="text-[11px] text-zinc-500">{state.status === "ready" ? "This workspace has no environments set up yet. Add them in Environments, or type the exact name." : "Workspace environments couldn't be loaded. Type the exact environment name."}</p>
+    </div>;
+  }
+  const environments = state.status === "ready" ? state.environments : [];
+  const recorded = value && !environments.some((environment) => environment.slug === value);
+  return (
+    <label className="text-xs text-zinc-400 space-y-1">
+      <span>Target environment</span>
+      <select data-help-id="releases.workspace.select-field" aria-label="Target environment" className="w-full rounded-lg bg-zinc-950 border border-white/10 px-3 py-2 text-sm text-white"
+        value={value} disabled={state.status === "loading"} required onChange={(event) => onChange(event.target.value)}>
+        <option value="">{state.status === "loading" ? "Loading environments…" : "Choose an environment"}</option>
+        {recorded && <option value={value}>{value} (recorded earlier)</option>}
+        {environments.map((environment) => <option key={environment.slug} value={environment.slug}>{environment.name === environment.slug ? environment.name : `${environment.name} (${environment.slug})`}</option>)}
+      </select>
+    </label>
   );
 }
 
