@@ -176,7 +176,7 @@
     {
       "href": "/docs/releaseops",
       "source": "app/docs/releaseops/page.tsx",
-      "sourceSha256": "877dcd6ff2c89d6be97b4c07aca763ca5b45af5dc938ab51c1493e1c2e7f01fb",
+      "sourceSha256": "5fa8dddaf527b0919b0c35166acb00164e32770ba24c78a6c123a264026f1bcc",
       "fields": [
         "ReleaseOps overview.",
         "ReleaseOps is the deployment-governance workflow inside V19 Agent. It records and coordinates work around existing source-control, CI/CD, infrastructure, change-management, and communication systems.",
@@ -201,7 +201,8 @@
         "Workflow targets: deploy with your own pipeline",
         "Change tickets from Jira or ServiceNow",
         "Cloud alarms with no stored keys",
-        "CI results from CircleCI, Buildkite and Azure Pipelines"
+        "CI results from CircleCI, Buildkite and Azure Pipelines",
+        "V19 Hosting: run apps on your own rented servers"
       ]
     },
     {

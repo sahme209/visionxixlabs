@@ -36,6 +36,7 @@ import { findUsableApproval, markApprovalUsed, releaseApprovalClaim, requiredApp
 import { appendAuditEvent, type AuditEventRepo } from "@/lib/releaseops/auditEventResponder";
 import { serializeDeploymentExecution } from "@/lib/releaseops/deploymentExecutionResponder";
 import { deploymentEvidence } from "@/lib/releaseops/deploymentEvidence";
+import { hostingTargetFor, startHostedRollout } from "@/lib/hosting/hostingStore";
 import { dispatchWebhookEvent } from "@/lib/webhooks/dispatchWebhookEvent";
 import { encodeWorkflowVariables, recordDeploymentConfigSnapshot, resolveDeploymentVariables, snapshotVariables, workflowVariablesEnabled, type ConfigSnapshotRepo } from "@/lib/releaseops/deploymentConfigSnapshot";
 import type { ResolvedVariable } from "@/lib/releaseops/scopedVariables";
@@ -80,14 +81,14 @@ export async function POST(request: NextRequest): Promise<Response> {
   if (chosen === undefined) return refuse("deployments_unavailable", 503);
   if (!chosen || chosen.organizationId !== organizationId) return refuse("rollback_target_not_found", 404);
   if (chosen.status !== "completed" || chosen.conclusion !== "success") return refuse("rollback_target_not_successful", 409);
-  if (chosen.deployMode !== "image" && chosen.deployMode !== "workflow") return refuse("rollback_target_not_pinned", 409);
+  if (chosen.deployMode !== "image" && chosen.deployMode !== "workflow" && chosen.deployMode !== "hosted") return refuse("rollback_target_not_pinned", 409);
   const commitSha = chosen.sourceCommitSha ?? "";
   const digest = chosen.artifactDigest ?? null;
   const sourceRef = chosen.sourceRef ?? "";
   const sourceKind = chosen.sourceKind === "tag" ? "tag" : chosen.sourceKind === "branch" ? "branch" : null;
   if (!COMMIT_RE.test(commitSha) || !sourceRef || !sourceKind) return refuse("rollback_target_not_pinned", 409);
   if (digest !== null && !DIGEST_RE.test(digest)) return refuse("rollback_target_not_pinned", 409);
-  if (chosen.deployMode === "image" && !digest) return refuse("rollback_target_not_pinned", 409);
+  if ((chosen.deployMode === "image" || chosen.deployMode === "hosted") && !digest) return refuse("rollback_target_not_pinned", 409);
 
   const { environmentId, repositoryFullName } = chosen;
   // Rolling back to a commit that has since been blocked would redeploy known-bad code.
@@ -136,11 +137,15 @@ export async function POST(request: NextRequest): Promise<Response> {
     ok: true as const,
     image: chosen.deployMode === "image" ? await prisma.serviceDeploymentTarget.findUnique({ where: key }) : null,
     workflow: chosen.deployMode === "workflow" ? await prisma.workflowDeploymentTarget.findUnique({ where: key }) : null,
+    hosted: chosen.deployMode === "hosted" ? await hostingTargetFor(organizationId, environmentId, repositoryFullName) : null,
   })).catch(() => ({ ok: false as const }));
   if (!lookup.ok) return refuse("deployment_targets_unavailable", 503);
   const imageTarget = lookup.image && lookup.image.organizationId === organizationId ? lookup.image : null;
   const workflowTarget = lookup.workflow && lookup.workflow.organizationId === organizationId ? lookup.workflow : null;
-  if (!imageTarget && !workflowTarget) return refuse("deployment_target_not_configured", 409);
+  const hostedTarget = lookup.hosted ?? null;
+  if (!imageTarget && !workflowTarget && !hostedTarget) return refuse("deployment_target_not_configured", 409);
+  if (hostedTarget && hostedTarget.serverStatus !== "active") return refuse("hosting_server_not_connected", 409);
+  if (hostedTarget && !pinnedImage(hostedTarget.imageRepository, digest ?? "")) return refuse("artifact_digest_required", 409);
   if (imageTarget && !pinnedImage(imageTarget.imageRepository, digest ?? "")) return refuse("artifact_digest_required", 409);
 
   const installation = await prisma.gitHubInstallation.findFirst({ where: { organizationId, status: "active", revokedAt: null, suspendedAt: null }, select: { id: true } }).catch(() => null);
@@ -177,7 +182,7 @@ export async function POST(request: NextRequest): Promise<Response> {
   // workflow-variables:on: a rollback restores the configuration the chosen deployment ran with, when it
   // was recorded, so code and variables go back together; otherwise today's variables are passed.
   let workflowVariables: { resolved: ResolvedVariable[]; json: string } | null = null;
-  if (workflowTarget && workflowVariablesEnabled(environment.tags)) {
+  if ((workflowTarget && workflowVariablesEnabled(environment.tags)) || hostedTarget) {
     const recorded = snapshotVariables(chosen.configSnapshot);
     const resolved = recorded ?? await resolveDeploymentVariables(prisma as unknown as ConfigSnapshotRepo, { organizationId, environmentId }).catch(() => null);
     if (!resolved) return refuse("workflow_variables_unavailable", 503);
@@ -196,7 +201,7 @@ export async function POST(request: NextRequest): Promise<Response> {
     const status = reservation.error === "deployment_already_in_progress" || reservation.error === "idempotency_key_conflict" ? 409 : 503;
     return refuse(reservation.error, status);
   }
-  const evidence = deploymentEvidence(imageTarget ? "image_deploy" : "workflow_deploy", digest);
+  const evidence = deploymentEvidence(imageTarget ? "image_deploy" : hostedTarget ? "hosted_deploy" : "workflow_deploy", digest);
   if (reservation.reused) {
     return NextResponse.json({ ok: true, data: { dispatched: true, rollback: true, rolledBackTo: chosen.id, evidence, execution: serializeDeploymentExecution(reservation.reservation), replayed: true } });
   }
@@ -212,6 +217,22 @@ export async function POST(request: NextRequest): Promise<Response> {
     return refuse("deploy_approval_already_used", 409);
   }
   await recordDeploymentConfigSnapshot(prisma as unknown as ConfigSnapshotRepo, { organizationId, environmentId, executionId: reservation.reservation.id, ...(workflowVariables ? { resolved: workflowVariables.resolved } : {}) });
+
+  if (hostedTarget) {
+    // The hosting server's agent runs the earlier image again; no workflow is involved.
+    const started = await startHostedRollout({ organizationId, executionId: reservation.reservation.id, target: hostedTarget, image: pinnedImage(hostedTarget.imageRepository, digest!)!, digest: digest!, commitSha, config: workflowVariables ? workflowVariables.resolved.map((v) => [v.key, v.value] as [string, string]) : null });
+    if (!started) {
+      await releaseDeploymentDispatch(reservationRepo, organizationId, reservation.reservation.id);
+      if (usableApproval) await releaseApprovalClaim(usableApproval.id, reservation.reservation.id).catch(() => undefined);
+      return refuse("hosting_unavailable", 503);
+    }
+    const summary = `Rolled ${repositoryFullName} in ${environment.slug} back to deployment ${chosen.id} (${commitSha}, ${digest}) on hosting slot ${hostedTarget.slot}, replacing ${latest.id}.`;
+    try { await appendAuditEvent(prisma as unknown as AuditEventRepo, { organizationId, kind: "release.rollback_triggered", subjectKind: "environment", subjectId: environmentId, summary, actorUserId, detailJson: { rollbackExecutionId: reservation.reservation.id, rolledBackTo: chosen.id, replaced: latest.id, commitSha, digest, repositoryFullName, hosted: true } }); } catch { /* best-effort */ }
+    try { await dispatchWebhookEvent({ organizationId, eventKind: "deployment.rolled_back", data: { environmentId, repositoryFullName, executionId: reservation.reservation.id, rolledBackTo: chosen.id, replaced: latest.id, commitSha, digest }, fireImmediately: true }); } catch { /* best-effort */ }
+    let execution = null;
+    try { execution = serializeDeploymentExecution({ ...reservation.reservation, status: "queued", deployMode: "hosted", artifactDigest: digest, updatedAt: new Date() }); } catch { /* recorded; shown on the next read */ }
+    return NextResponse.json({ ok: true, data: { dispatched: true, rollback: true, rolledBackTo: chosen.id, replaced: latest.id, evidence, execution, trackingAvailable: true } });
+  }
 
   const dispatchResult = await dispatchWorkflow({
     owner: repo.owner,

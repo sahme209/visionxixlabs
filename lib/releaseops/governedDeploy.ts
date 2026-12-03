@@ -1,5 +1,6 @@
 import "server-only";
 import { deploymentEvidence } from "@/lib/releaseops/deploymentEvidence";
+import { hostingTargetFor, startHostedRollout } from "@/lib/hosting/hostingStore";
 /**
  * Governed deploy, shared by POST /api/desktop/environments/deploy (desktop session) and
  * POST /api/v1/deployments (API key, acting as the key's owner).
@@ -204,8 +205,13 @@ export async function runGovernedDeploy(request: NextRequest, session: GovernedD
   const workflowLookup = imageTarget ? { ok: true as const, row: null } : await Promise.resolve().then(() => prisma.workflowDeploymentTarget.findUnique({ where: { environmentId_repositoryFullName: { environmentId, repositoryFullName: repositoryFullName.toLowerCase() } } })).then((row) => ({ ok: true as const, row }), () => ({ ok: false as const }));
   if (!workflowLookup.ok) return NextResponse.json({ ok: false, error: "workflow_targets_unavailable" }, { status: 503 });
   const workflowTarget = workflowLookup.row && workflowLookup.row.organizationId === organizationId ? workflowLookup.row : null;
-  const defaultTarget = imageTarget || workflowTarget ? null : await prisma.deploymentTarget.findUnique({ where: { environmentId } });
-  if (!imageTarget && !workflowTarget && (!defaultTarget || defaultTarget.organizationId !== organizationId)) {
+  // Otherwise a hosting target runs the exact image on a V19 hosting server (the server's agent pulls it).
+  const hostingLookup = imageTarget || workflowTarget ? { ok: true as const, row: null } : await hostingTargetFor(organizationId, environmentId, repositoryFullName).then((row) => ({ ok: true as const, row }), () => ({ ok: false as const }));
+  if (!hostingLookup.ok) return NextResponse.json({ ok: false, error: "hosting_targets_unavailable" }, { status: 503 });
+  const hostedTarget = hostingLookup.row;
+  if (hostedTarget && hostedTarget.serverStatus !== "active") return NextResponse.json({ ok: false, error: "hosting_server_not_connected", message: "This environment's hosting server has no connected agent. Install the agent on the server, or reconnect it, before deploying." }, { status: 409 });
+  const defaultTarget = imageTarget || workflowTarget || hostedTarget ? null : await prisma.deploymentTarget.findUnique({ where: { environmentId } });
+  if (!imageTarget && !workflowTarget && !hostedTarget && (!defaultTarget || defaultTarget.organizationId !== organizationId)) {
     return NextResponse.json({ ok: false, error: "deployment_target_not_configured" }, { status: 409 });
   }
   const target = defaultTarget;
@@ -229,7 +235,7 @@ export async function runGovernedDeploy(request: NextRequest, session: GovernedD
   }
 
   // Restarts can't prove which bytes run, so only image deploys can promote a verified artifact.
-  if (promotedFromExecutionId && !imageTarget && !workflowTarget) return NextResponse.json({ ok: false, error: "branch_policy_promotion_artifact_unverified" }, { status: 409 });
+  if (promotedFromExecutionId && !imageTarget && !workflowTarget && !hostedTarget) return NextResponse.json({ ok: false, error: "branch_policy_promotion_artifact_unverified" }, { status: 409 });
   // Promoting means "the same release that succeeded there": never from a failed or unrelated deployment.
   let promotionSource: { sourceCommitSha: string | null; artifactDigest: string | null } | null = null;
   if (promotedFromExecutionId) {
@@ -267,6 +273,15 @@ export async function runGovernedDeploy(request: NextRequest, session: GovernedD
     if (digest.ok) { artifactDigest = digest.digest; artifactSigned = digest.signed; }
     else if (digest.error === "artifact_digest_unavailable") return NextResponse.json({ ok: false, error: digest.error, commitSha: digestCommit }, { status: 503 });
     else if (digest.error !== "artifact_digest_required") return gateRefusal(organizationId, environmentId, repositoryFullName, { error: digest.error, commitSha: digestCommit }, 409, String(session.userId));
+  } else if (hostedTarget) {
+    // Hosted deploys always run pinned bytes: the build-once digest CI reported for this commit.
+    const reference = await resolveGitReference({ owner: repo.owner, repo: repo.repo, ref: sourceRef, kind: sourceKind, installationToken: tokenResult.token });
+    if (!reference.ok) return NextResponse.json({ ok: false, error: reference.error }, { status: 409 });
+    digestCommit = reference.data.commitSha;
+    const digest = await buildOnceDigestFor(organizationId, digestCommit);
+    if (!digest.ok) return digest.error === "artifact_digest_unavailable" ? NextResponse.json({ ok: false, error: digest.error, commitSha: digestCommit }, { status: 503 }) : gateRefusal(organizationId, environmentId, repositoryFullName, { error: digest.error, commitSha: digestCommit }, 409, String(session.userId));
+    artifactDigest = digest.digest; artifactSigned = digest.signed;
+    if (!pinnedImage(hostedTarget.imageRepository, artifactDigest)) return NextResponse.json({ ok: false, error: "artifact_digest_required", commitSha: digestCommit }, { status: 409 });
   }
 
   // Promoting means the same commit (and, when both recorded one, the same digest) that succeeded
@@ -295,7 +310,7 @@ export async function runGovernedDeploy(request: NextRequest, session: GovernedD
     : await evaluateDeploymentPolicy(prisma as unknown as DeploymentPolicyRepo, {
       // Digest-pinned deploys (image targets, or workflow targets with a build-once digest) can promote
       // a verified artifact; anything else can't prove which bytes run.
-      requestedCapability: imageTarget || (workflowTarget && artifactDigest) ? "ecs_image_deploy" : "legacy_ecs_restart",
+      requestedCapability: imageTarget || hostedTarget || (workflowTarget && artifactDigest) ? "ecs_image_deploy" : "legacy_ecs_restart",
         ...(artifactDigest ? { artifactDigest } : {}),
         organizationId,
         environmentId,
@@ -410,7 +425,8 @@ export async function runGovernedDeploy(request: NextRequest, session: GovernedD
   // workflow-variables:on hands the environment's resolved variables to the workflow as one JSON input,
   // v19_variables. Resolved before reserving, so a failure leaves nothing to release.
   let workflowVariables: { resolved: ResolvedVariable[]; json: string } | null = null;
-  if (workflowTarget && workflowVariablesEnabled(environment.tags)) {
+  // Hosted apps always receive the environment's plain variables as their container settings.
+  if ((workflowTarget && workflowVariablesEnabled(environment.tags)) || hostedTarget) {
     const resolved = await resolveDeploymentVariables(prisma as unknown as ConfigSnapshotRepo, { organizationId, environmentId }).catch(() => null);
     if (!resolved) return NextResponse.json({ ok: false, error: "workflow_variables_unavailable" }, { status: 503 });
     const json = encodeWorkflowVariables(resolved);
@@ -442,7 +458,7 @@ export async function runGovernedDeploy(request: NextRequest, session: GovernedD
       ok: true,
       data: {
         dispatched: true,
-          evidence: imageTarget ? deploymentEvidence("image_deploy", artifactDigest, artifactSigned) : workflowTarget ? deploymentEvidence("workflow_deploy", artifactDigest, artifactSigned) : deploymentEvidence("service_restart"),
+          evidence: imageTarget ? deploymentEvidence("image_deploy", artifactDigest, artifactSigned) : workflowTarget ? deploymentEvidence("workflow_deploy", artifactDigest, artifactSigned) : hostedTarget ? deploymentEvidence("hosted_deploy", artifactDigest, artifactSigned) : deploymentEvidence("service_restart"),
         execution: serializeDeploymentExecution(reservation.reservation),
         trackingAvailable: Boolean(reservation.reservation.workflowRunId),
         policyId: reservation.reservation.branchPolicyId,
@@ -476,6 +492,48 @@ export async function runGovernedDeploy(request: NextRequest, session: GovernedD
   // Evidence only: which configuration this environment resolved to at dispatch (exactly what the workflow
   // received, when it receives variables). Never blocks the deployment.
   await recordDeploymentConfigSnapshot(prisma as unknown as ConfigSnapshotRepo, { organizationId, environmentId, executionId: reservation.reservation.id, ...(workflowVariables ? { resolved: workflowVariables.resolved } : {}) });
+
+  if (hostedTarget && artifactDigest) {
+    // Gates passed and the deploy is reserved: hand the exact image to the hosting server's agent.
+    const started = await startHostedRollout({
+      organizationId, executionId: reservation.reservation.id, target: hostedTarget,
+      image: pinnedImage(hostedTarget.imageRepository, artifactDigest)!, digest: artifactDigest, commitSha: policy.sourceCommitSha,
+      config: workflowVariables ? workflowVariables.resolved.map((v) => [v.key, v.value] as [string, string]) : null,
+    });
+    if (!started) {
+      await releaseDeploymentDispatch(reservationRepo, organizationId, reservation.reservation.id);
+      if (usableApproval) await releaseApprovalClaim(usableApproval.id, reservation.reservation.id).catch(() => undefined);
+      if (bypassApprovalId) await releaseApprovalClaim(bypassApprovalId, reservation.reservation.id).catch(() => undefined);
+      return NextResponse.json({ ok: false, error: "hosting_unavailable" }, { status: 503 });
+    }
+    try {
+      await appendAuditEvent(prisma as unknown as AuditEventRepo, {
+        organizationId, kind: "release.deploy_triggered", subjectKind: "environment", subjectId: environmentId,
+        summary: `Sent ${repositoryFullName}@${sourceRef} (${artifactDigest}) to hosting slot ${hostedTarget.slot} for ${environment.slug} from ${session.via === "api_key" ? `API key ${session.apiKeyId}` : "desktop"}${policy.policyId ? ` under branch policy ${policy.policyId}` : ""}${releaseRequestId ? `. Carries out release request ${releaseRequestId}` : ""}`,
+        actorUserId: String(session.userId),
+      });
+    } catch { /* best-effort */ }
+    if (emergencyBypass) {
+      try {
+        await appendAuditEvent(prisma as unknown as AuditEventRepo, { organizationId, kind: "release.production_bypass_used", subjectKind: "environment", subjectId: environmentId, summary: `Emergency production bypass for ${repositoryFullName}@${sourceRef} (${policy.sourceCommitSha}). Reason: ${bypassReason}`, actorUserId: String(session.userId) });
+      } catch { /* best-effort */ }
+    }
+    let hostedExecution = null;
+    try { hostedExecution = serializeDeploymentExecution({ ...reservation.reservation, status: "queued", deployMode: "hosted", artifactDigest, updatedAt: new Date() }); } catch { /* recorded; shown on the next read */ }
+    return NextResponse.json({
+      ok: true,
+      data: {
+        dispatched: true,
+        evidence: deploymentEvidence("hosted_deploy", artifactDigest, artifactSigned),
+        execution: hostedExecution,
+        trackingAvailable: true,
+        policyId: policy.policyId,
+        sourceRef,
+        sourceKind,
+        governanceMode: emergencyBypass ? "emergency_bypass" : "policy_enforced",
+      },
+    });
+  }
 
   const dispatchResult = await dispatchWorkflow({
     owner: repo.owner,

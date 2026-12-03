@@ -3558,6 +3558,86 @@ model WorkflowDeploymentTarget {
   @@index([organizationId])
 }
 
+/// V19 Hosting (working name "Homeport"): a rented cloud server that runs apps for this workspace.
+/// The server's agent pulls what should run; V19 never logs in to it and stores only token hashes.
+model HostingServer {
+  id                  String    @id @default(cuid())
+  organizationId      String
+  name                String
+  /// pending (waiting for the agent) | active | revoked
+  status              String    @default("pending")
+  /// SHA-256 of the one-time enrollment token; cleared once the agent enrolls.
+  enrollmentTokenHash String?   @unique
+  enrollmentExpiresAt DateTime?
+  /// SHA-256 of the agent's own credential.
+  credentialHash      String?   @unique
+  /// Facts the agent reports (closed shape, see lib/hosting/hostingKernel.ts).
+  facts               Json?
+  lastSeenAt          DateTime?
+  createdByUserId     String
+  revokedAt           DateTime?
+  createdAt           DateTime  @default(now())
+  updatedAt           DateTime  @updatedAt
+
+  @@unique([organizationId, name])
+  @@index([organizationId])
+}
+
+/// Where one repository runs in one environment when it is hosted by V19: a slot on a hosting server.
+model HostingTarget {
+  id                 String   @id @default(cuid())
+  organizationId     String
+  environmentId      String
+  repositoryFullName String
+  serverId           String
+  /// Unique per server; names the app's containers and its settings file on the server.
+  slot               String
+  /// Image repository without tag or digest, e.g. ghcr.io/acme/web
+  imageRepository    String
+  port               Int
+  healthPath         String
+  domains            String[] @default([])
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  @@unique([environmentId, repositoryFullName])
+  @@unique([serverId, slot])
+  @@index([organizationId])
+}
+
+/// One exact image a hosting server must run in a slot, written by a governed deploy or rollback.
+model HostingRollout {
+  id                 String    @id @default(cuid())
+  organizationId     String
+  targetId           String
+  serverId           String
+  environmentId      String
+  repositoryFullName String
+  slot               String
+  /// The DeploymentExecution this rollout carries out.
+  executionId        String    @unique
+  /// Digest-pinned image reference: repository@sha256:...
+  image              String
+  commitSha          String
+  port               Int
+  healthPath         String
+  domains            String[]  @default([])
+  /// Plain configuration variables at dispatch: [[key, value], ...]. Never secrets.
+  config             Json?
+  /// pending | pulling | starting | healthy | failed | superseded
+  status             String    @default("pending")
+  reason             String?
+  /// Last log lines the agent reported (bounded, secret-looking values removed).
+  logTail            String?
+  startedAt          DateTime?
+  finishedAt         DateTime?
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
+
+  @@index([serverId, slot, createdAt])
+  @@index([organizationId, targetId, createdAt])
+}
+
 /// Credential-free observation record for a real deployment dispatched
 /// through the tenant's GitHub Actions workflow. The exact run ID prevents
 /// one repository's concurrent workflow runs from being confused.

@@ -31,6 +31,8 @@ const mocks = vi.hoisted(() => ({
   ringGate: vi.fn(async (): Promise<unknown> => ({ ok: true, ring: null })),
   serviceTarget: vi.fn(async (): Promise<unknown> => null),
   workflowTarget: vi.fn(async (): Promise<unknown> => null),
+  hostingTarget: vi.fn(async (..._a: unknown[]): Promise<unknown> => null),
+  startHosted: vi.fn(async (..._a: unknown[]): Promise<boolean> => true),
   workflowFile: vi.fn(async (..._a: unknown[]): Promise<unknown> => "present"),
   digestResult: vi.fn(async (): Promise<unknown> => null),
   updateExecution: vi.fn(async () => ({ count: 1 })),
@@ -47,6 +49,7 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock("@/lib/releaseops/imageWorkflowVerification", () => ({ verifyImageWorkflowAtCommit: (...a: unknown[]) => mocks.verifyWorkflow(...a), workflowFileAtCommit: (...a: unknown[]) => mocks.workflowFile(...a) }));
+vi.mock("@/lib/hosting/hostingStore", () => ({ hostingTargetFor: (...a: unknown[]) => mocks.hostingTarget(...a), startHostedRollout: (...a: unknown[]) => mocks.startHosted(...a) }));
 vi.mock("@/lib/desktop/resolveRequestDesktopSession", () => ({
   resolveRequestDesktopSession: mocks.resolveRequestDesktopSession,
 }));
@@ -228,6 +231,35 @@ describe("POST /api/desktop/environments/deploy", () => {
     expect(mocks.findTarget).not.toHaveBeenCalled();
     expect(mocks.dispatchWorkflow).toHaveBeenCalledWith(expect.objectContaining({ workflowFile: "deploy.yml", inputs: expect.objectContaining({ environment: "staging", digest, v19_execution: expect.any(String), commit: expect.any(String) }) }));
     expect(mocks.updateExecution).toHaveBeenCalledWith(expect.objectContaining({ data: { deployMode: "workflow", artifactDigest: digest } }));
+  });
+
+  it("hands a hosted app's exact image and plain variables to its hosting server instead of starting a workflow", async () => {
+    const digest = "sha256:" + "e".repeat(64);
+    const hosted = { id: "ht1", organizationId: "org-1", environmentId: "env_1", repositoryFullName: "acme/widgets", serverId: "srv1", slot: "widgets-staging", imageRepository: "ghcr.io/acme/widgets", port: 3000, healthPath: "/health", domains: ["staging.example.com"], serverStatus: "active" };
+    mocks.findEnvironment.mockResolvedValue({ id: "env_1", organizationId: "org-1", slug: "staging", tier: "stage", tags: [] });
+    mocks.hostingTarget.mockResolvedValueOnce(hosted);
+    mocks.digestResult.mockResolvedValueOnce([{ artifactDigest: digest, status: "passed" }]);
+    mocks.resolveTenantScopedToken.mockResolvedValue({ ok: true, token: "installation-token" });
+    mocks.resolveVariables.mockResolvedValueOnce([{ key: "API_URL", value: "https://api.example", source: "environment" }]);
+    const { POST } = await import("../route");
+    const res = await POST(request({ repositoryFullName: "acme/widgets", environmentId: "env_1" }));
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body.data.evidence).toMatchObject({ requestedOperation: "hosted_deploy", requestedArtifactDigest: digest, statusScope: "hosting_agent" });
+    expect(mocks.dispatchWorkflow).not.toHaveBeenCalled();
+    expect(mocks.startHosted).toHaveBeenCalledWith(expect.objectContaining({ executionId: "exec-1", target: hosted, image: `ghcr.io/acme/widgets@${digest}`, digest, config: [["API_URL", "https://api.example"]] }));
+    // A server without a connected agent refuses before anything is reserved; no digest refuses too.
+    mocks.reserveDeploymentDispatch.mockClear(); mocks.startHosted.mockClear();
+    mocks.hostingTarget.mockResolvedValueOnce({ ...hosted, serverStatus: "pending" });
+    const offline = await POST(request({ repositoryFullName: "acme/widgets", environmentId: "env_1" }));
+    expect(offline.status).toBe(409);
+    expect((await offline.json()).error).toBe("hosting_server_not_connected");
+    mocks.hostingTarget.mockResolvedValueOnce(hosted);
+    mocks.digestResult.mockResolvedValueOnce([]);
+    const unpinned = await POST(request({ repositoryFullName: "acme/widgets", environmentId: "env_1" }));
+    expect(unpinned.status).toBe(409);
+    expect(mocks.reserveDeploymentDispatch).not.toHaveBeenCalled();
+    expect(mocks.startHosted).not.toHaveBeenCalled();
   });
 
   it("passes the environment's resolved variables as v19_variables with workflow-variables:on, and records exactly those", async () => {
