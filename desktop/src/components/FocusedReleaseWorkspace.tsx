@@ -2,6 +2,7 @@ import { AlertTriangle, ArrowLeft, ArrowRight, Box, Search, X } from "lucide-rea
 import { StatusBadge, releaseRequestTone } from "./StatusBadge";
 import { useEffectEvent, useId, useImperativeHandle, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode, type Ref } from "react";
 import { useSearchShortcut } from "../lib/useSearchShortcut";
+import { orderActionFirst, releaseRequestStage } from "../../../lib/ui/actionFirst";
 
 export interface ReleaseWorkspaceItem {
   id: string;
@@ -108,12 +109,13 @@ export function FocusedReleaseWorkspace({ items, children, directoryContext, req
 
   const query = search.trim().toLowerCase();
   const environments = [...new Set(items.flatMap(item => item.environment ? [item.environment] : []))].sort((left, right) => left.localeCompare(right));
-  const matching = items.flatMap((item, index) => {
+  // Releases that need someone (blocked or waiting on review) come first, then drafts, then closed ones.
+  const matching = orderActionFirst(items.flatMap((item, index) => {
     if (status !== "all" && item.status !== status) return [];
     if (environment && item.environment !== environment) return [];
     if (query && ![item.title, item.id, item.environment].some(value => value?.toLowerCase().includes(query))) return [];
     return [{ item, index }];
-  });
+  }), ({ item }) => releaseRequestStage(item));
   const selectedRow = selected && items.find(item => item.id === selected.id);
   const selectionUnverified = selected !== undefined && (!selectedRow || selectedRow.version !== selected.version);
   const selection = selectionUnverified ? undefined

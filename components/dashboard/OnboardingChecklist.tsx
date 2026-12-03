@@ -10,6 +10,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import { orderActionFirst } from "@/lib/ui/actionFirst";
 import {
   CheckCircleIcon,
   ArrowRightCircleIcon,
@@ -80,7 +81,8 @@ export function OnboardingChecklist({ compact = false, alwaysShow = false }: Pro
       </div>
 
       <ol className={compact ? "space-y-1.5" : "space-y-2"}>
-        {c.items.map((item, idx) => {
+        {/* Open steps first (keeping their original step numbers); finished ones move to the bottom. */}
+        {orderActionFirst(c.items.map((item, idx) => ({ item, idx })), ({ item }) => item.done ? "done" : "needs_action").map(({ item, idx }) => {
           const Icon = item.done ? CheckCircleIcon : (item.blockedByPredecessor ? LockClosedIcon : ArrowRightCircleIcon);
           const iconCls = item.done
             ? "text-emerald-300"

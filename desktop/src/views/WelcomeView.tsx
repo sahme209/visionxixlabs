@@ -23,6 +23,7 @@ import { changeWindowState, formatCountdown } from "../../../lib/releaseops/chan
 import { humanizeDeploymentActivity } from "../../../lib/releaseops/deploymentActivityWording";
 import { personDisplayName } from "../../../lib/identity/personDisplayName";
 import { releaseJourney } from "../../../lib/customerJourney/journey";
+import { orderActionFirst, releaseRequestStage } from "../../../lib/ui/actionFirst";
 
 export interface SavedReleaseLink {
   id: string;
@@ -275,7 +276,8 @@ function StudioWelcomeView({ active = true, workspace, onOpenSetup, askWorkspace
             const currentRelease = unique.get(returnActivity.id);
             if (currentRelease && currentRelease.version > returnActivity.version) newerVersion = currentRelease.version;
           }
-          releases = rows.slice(0, 4);
+          // Open releases (waiting on review, then drafts) come before closed ones; newest first within each.
+          releases = orderActionFirst(rows, releaseRequestStage).slice(0, 4);
           loadedRows = rows;
           nextActions = rows.filter(row => row.nextAction).slice(0, 3);
         }
