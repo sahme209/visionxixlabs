@@ -29,9 +29,11 @@ on:
       - '.github/workflows/desktop-release.yml'
       - '.github/workflows/desktop-ci.yml'
 
+# A newer push to the same PR cancels the older run. Each main commit gets its own group, so a
+# later merge never cancels it: desktop releases require every CI run on the tagged commit to pass.
 concurrency:
-  group: desktop-ci-${{ github.ref }}
-  cancel-in-progress: true
+  group: desktop-ci-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
