@@ -7,7 +7,8 @@ import type { JenkinsJob, JenkinsResult } from "../jenkins/jenkinsReadClient";
  * Buildkite read-only client: the newest build of each pipeline in one organization, optionally on one
  * branch. GET https://api.buildkite.com/v2/organizations/{org}/builds?per_page=100 with an API access token
  * that has read_builds. Only the newest 100 builds are read, so a pipeline with no build among them is not
- * listed. GET only: never creates, rebuilds or cancels builds. Live acceptance is pending.
+ * listed. GET only: never creates, rebuilds or cancels builds. Tokens may be the older plain form or the
+ * current dotted bkua_<id>.<secret> form (seen on a real account on 2026-12-03). Live API read is pending.
  */
 const STATE: Record<string, JenkinsResult> = { passed: "SUCCESS", failed: "FAILURE", failing: "FAILURE", running: "IN_PROGRESS", scheduled: "IN_PROGRESS", creating: "IN_PROGRESS", blocked: "IN_PROGRESS", canceled: "ABORTED", canceling: "ABORTED", skipped: "NOT_BUILT", not_run: "NOT_BUILT" };
 export const validBuildkiteOrg = (v: string) => /^[a-z0-9][a-z0-9-]{0,99}$/.test(v);
@@ -26,7 +27,7 @@ export function parseBuildkiteBuilds(body: unknown): JenkinsJob[] {
 
 export class BuildkiteReadClient {
   constructor(private readonly token: string, private readonly org: string, private readonly branch: string | null) {
-    if (!/^(bkua_)?[A-Za-z0-9]{20,100}$/.test(token)) throw new Error("buildkite_token_invalid");
+    if (token.length < 20 || token.length > 100 || !/^(bkua_)?[A-Za-z0-9]+(\.[A-Za-z0-9]+)?$/.test(token)) throw new Error("buildkite_token_invalid");
     if (!validBuildkiteOrg(org)) throw new Error("buildkite_org_invalid");
     if (branch !== null && !/^[A-Za-z0-9._/-]{1,200}$/.test(branch)) throw new Error("buildkite_branch_invalid");
   }
