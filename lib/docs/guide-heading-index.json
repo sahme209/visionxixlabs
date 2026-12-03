@@ -177,7 +177,7 @@
     {
       "href": "/docs/releaseops",
       "source": "app/docs/releaseops/page.tsx",
-      "sourceSha256": "008a97d482bc24b92d89a56c7ccecdca95ab7735ef51d562594e6e8ef66d8fd2",
+      "sourceSha256": "54097566330dffaf48ebdf702fec71081c16fabf935a332db7e8925682150c8a",
       "fields": [
         "ReleaseOps overview.",
         "ReleaseOps is the deployment-governance workflow inside V19 Agent. It records and coordinates work around existing source-control, CI/CD, infrastructure, change-management, and communication systems.",
@@ -309,7 +309,7 @@
     {
       "href": "/docs/permissions-model",
       "source": "app/docs/permissions-model/page.tsx",
-      "sourceSha256": "e1a038391fe6d0efcc51f245c3f393695a0edd7178c97dcb899eeb8b730be5f5",
+      "sourceSha256": "d7c1c1cdc806d1c5289374ee3750f3b4391230cc613219535bddb4cf5c4b73de",
       "fields": [
         "Each capability has its own authority boundary.",
         "Signing in, reading a repository, proposing a write, approving it, and deploying are separate permissions. V19 does not treat one successful connection as authority for everything else.",

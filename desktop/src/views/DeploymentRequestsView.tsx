@@ -276,7 +276,7 @@ function friendlyLoadError(code: string): string {
   return KNOWN_LOAD_ERRORS[code] ?? plainError(code, "Deployment requests couldn't be loaded. Try again shortly.");
 }
 
-export function DeploymentRequestsView({ active = true, ownerEmail, onConnectGithub, onIntakeOpenChange, savedRelease, savedReleaseSection, resumeIntake, onReviewAgentPlans, onRecoverSavedRelease, activityWorkspace, onInspectReleaseBatches, pendingPlaybookAttempts, releaseClosureDrafts, deployArea }: {
+export function DeploymentRequestsView({ active = true, ownerEmail, onConnectGithub, onIntakeOpenChange, savedRelease, savedReleaseSection, resumeIntake, onReviewAgentPlans, onRecoverSavedRelease, activityWorkspace, onInspectReleaseBatches, pendingPlaybookAttempts, releaseClosureDrafts, deployArea, planBlockedReason, deployBlockedReason }: {
   /** Opens the GitHub connection (Settings → Integrations). */
   onConnectGithub?: () => void;
   active?: boolean;
@@ -294,6 +294,10 @@ export function DeploymentRequestsView({ active = true, ownerEmail, onConnectGit
   onInspectReleaseBatches?: (release: SavedReleaseLink) => void;
   /** The Deploy area (start, follow, roll back, approve): every deployment starts on this tab. */
   deployArea?: React.ReactNode;
+  /** Set for a viewer: Plan a release and Start from ticket stay disabled with this reason. */
+  planBlockedReason?: string;
+  /** Set for a role that can't deploy: the Deploy shortcut stays disabled with this reason. */
+  deployBlockedReason?: string;
 }) {
   const [closedReleases, setClosedReleases] = useState<ReadonlySet<string>>(() => new Set());
   const [requests, setRequests] = useState<DeploymentRequestSummary[]>([]);
@@ -802,14 +806,15 @@ export function DeploymentRequestsView({ active = true, ownerEmail, onConnectGit
           }} className="btn-secondary">
             Refresh
           </button>
-          <button data-help-id="releases.workspace.ticket-draft-toggle" type="button" onClick={event => { if (!showResolutionDraft) intakeOpener.current = event.currentTarget; invalidateRevisionRead(); setShowForm(false); setRevision(undefined); setResolutionDraftStarted(true); setShowResolutionDraft(value => !value); }} className="btn-secondary">{showResolutionDraft ? "Cancel draft" : "Start from ticket"}</button>
-          <button data-help-id="releases.workspace.intake-toggle" type="button" ref={newRelease} title="For a release that needs a change window, named owners, validation steps and a rollback plan" onClick={event => { if (!showForm) intakeOpener.current = event.currentTarget; invalidateRevisionRead(); setShowResolutionDraft(false); setRevision(undefined); setShowForm((value) => !value); }} className={deployArea ? "btn-secondary" : "btn-primary"}>
+          <button data-help-id="releases.workspace.ticket-draft-toggle" type="button" disabled={Boolean(planBlockedReason) && !showResolutionDraft} aria-describedby={planBlockedReason ? "release-plan-blocked" : undefined} onClick={event => { if (!showResolutionDraft) intakeOpener.current = event.currentTarget; invalidateRevisionRead(); setShowForm(false); setRevision(undefined); setResolutionDraftStarted(true); setShowResolutionDraft(value => !value); }} className="btn-secondary">{showResolutionDraft ? "Cancel draft" : "Start from ticket"}</button>
+          <button data-help-id="releases.workspace.intake-toggle" type="button" ref={newRelease} disabled={Boolean(planBlockedReason) && !showForm} aria-describedby={planBlockedReason ? "release-plan-blocked" : undefined} title="For a release that needs a change window, named owners, validation steps and a rollback plan" onClick={event => { if (!showForm) intakeOpener.current = event.currentTarget; invalidateRevisionRead(); setShowResolutionDraft(false); setRevision(undefined); setShowForm((value) => !value); }} className={deployArea ? "btn-secondary" : "btn-primary"}>
             {!showForm && !deployArea && <Plus size={15} aria-hidden="true" />}
             {showForm ? "Cancel plan" : "Plan a release"}
           </button>
-          {deployArea && <button data-help-id="releases.workspace.deploy-jump" type="button" onClick={() => { const region = deployRegion.current; region?.scrollIntoView({ block: "start", behavior: "smooth" }); region?.focus({ preventScroll: true }); }} disabled={showForm || showResolutionDraft} title={showForm || showResolutionDraft ? "Finish or cancel the release plan first" : "Go to Deploy below"} className="btn-primary">
+          {deployArea && <button data-help-id="releases.workspace.deploy-jump" type="button" onClick={() => { const region = deployRegion.current; region?.scrollIntoView({ block: "start", behavior: "smooth" }); region?.focus({ preventScroll: true }); }} disabled={showForm || showResolutionDraft || Boolean(deployBlockedReason)} aria-describedby={deployBlockedReason ? "release-deploy-blocked" : undefined} title={showForm || showResolutionDraft ? "Finish or cancel the release plan first" : "Go to Deploy below"} className="btn-primary">
             Deploy
           </button>}
+          {(planBlockedReason || deployBlockedReason) && <p role="note" className="basis-full text-right text-xs text-zinc-400">{planBlockedReason && <span id="release-plan-blocked">{planBlockedReason}</span>}{planBlockedReason && deployBlockedReason && " "}{deployBlockedReason && <span id="release-deploy-blocked">{deployBlockedReason}</span>}</p>}
         </div>
       </div>
 

@@ -15,6 +15,7 @@ import { isScheduledDeployDue, nextOpeningAfterRefusal } from "../../../../lib/r
 import { ReleaseHealthPanel } from "../ReleaseHealthPanel";
 import { DeploymentWorkflowEvidence } from "../DeploymentWorkflowEvidence";
 import { RollbackControl, RunControl } from "./RunControls";
+import { viewerRestriction } from "../../lib/viewerAccess";
 import { BYPASS_REASON_MIN_LENGTH, BlockingChecksNote, DatabaseChangesNote, SbomChangeNote, authorityFor, deployRefusalMessage, windowStatusText, type EnvironmentListItem } from "./deployShared";
 
 type Readiness = Extract<Awaited<ReturnType<typeof desktopClient.preflightAwsDeploy>>, { ok: true }>["data"];
@@ -50,7 +51,7 @@ export function RollbackCard({ target, resolvedCommit, active, onPrepare, onRoll
 }
 
 /** The latest deployment recorded for one environment, with Refresh status, Retry/Cancel and exact-commit rollback. */
-export function EnvironmentDeployStatus({ environmentId, executions, onChanged }: { environmentId: string; executions: DeploymentExecution[]; onChanged: () => void }) {
+export function EnvironmentDeployStatus({ environmentId, executions, onChanged, canDeploy = true }: { environmentId: string; executions: DeploymentExecution[]; onChanged: () => void; /** False for a role that can't deploy: retry, cancel and roll back are hidden (the server refuses them too). */ canDeploy?: boolean }) {
   const mine = executions.filter((e) => e.environmentId === environmentId).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   const [latest, setLatest] = useState<DeploymentExecution | null>(mine[0] ?? null);
   const [refreshing, setRefreshing] = useState(false);
@@ -89,8 +90,8 @@ export function EnvironmentDeployStatus({ environmentId, executions, onChanged }
         <div className="flex shrink-0 flex-col items-end gap-1.5">
           <button data-help-id="deployments.deploy.status-refresh" type="button" onClick={() => void refresh()} disabled={refreshing} className="rounded-md border border-white/10 px-2.5 py-1 text-[11px] text-zinc-300 hover:bg-white/6 disabled:opacity-50">{refreshing ? "Refreshing…" : "Refresh status"}</button>
           {latest.workflowUrl && <button type="button" onClick={() => void open(latest.workflowUrl!)} className="text-[11px] text-zinc-300 hover:text-white">View evidence ↗</button>}
-          <RunControl execution={latest} onDone={onChanged} />
-          {rollbackTo && <RollbackControl execution={rollbackTo} onDone={onChanged} label={`Roll back to this exact commit (${rollbackTo.sourceCommitSha?.slice(0, 7)})`} />}
+          {canDeploy && <RunControl execution={latest} onDone={onChanged} />}
+          {canDeploy && rollbackTo && <RollbackControl execution={rollbackTo} onDone={onChanged} label={`Roll back to this exact commit (${rollbackTo.sourceCommitSha?.slice(0, 7)})`} />}
         </div>
       </div>
     </div>);
@@ -257,7 +258,7 @@ export function EnvironmentDeployPanel({ environment, environments, identity, ex
   const field = "w-full rounded-lg border border-white/10 bg-black/25 px-3 py-2 text-xs text-zinc-200 outline-hidden focus:border-white/25";
   return (
     <div className="space-y-3 px-4 py-3.5" aria-label={`Deploy to ${environment.name}`}>
-      {!deployAuthority.canDeploy && <p role="note" className="rounded-md border border-white/10 px-3 py-2 text-[12px] text-zinc-300">Your role can't start deployments. An owner, admin or someone with deploy rights can.</p>}
+      {!deployAuthority.canDeploy && <p id={`deploy-blocked-${environment.id}`} role="note" className="rounded-md border border-white/10 px-3 py-2 text-[12px] text-zinc-300">{viewerRestriction(identity.role, "deploy") ?? "Your role can't start deployments. An owner, admin or someone with deploy rights can."}</p>}
       <p className="text-[11px] text-zinc-500">V19 checks every gate, then starts this environment's deploy for the repository: your own workflow if one is set for it, an image target if one is set, otherwise the bundled AWS ECS workflow. Check readiness shows which one will run. Targets, policies and approvals are set in Settings → Environments.</p>
       <div className="grid grid-cols-2 items-end gap-3 xl:grid-cols-[1.4fr_1fr_0.65fr_0.65fr]">
         <label className="block">
@@ -318,14 +319,14 @@ export function EnvironmentDeployPanel({ environment, environments, identity, ex
       </label>}
       {stabilityRequired && <textarea aria-label="Reason to deploy during the stability warning" value={stabilityReason} onChange={(event) => setStabilityReason(event.target.value)} placeholder="Why this production deployment should go out now (at least 10 characters). It is recorded in the audit log." className="min-h-16 w-full rounded-lg border border-amber-500/20 bg-black/30 px-3 py-2 text-xs text-zinc-200 outline-hidden" />}
       <div className="flex flex-wrap gap-2">
-        <button data-help-id="deployments.deploy.readiness" type="button" onClick={() => void checkReadiness()} disabled={!deployAuthority.canDeploy || checkingReadiness || deploying || !deployRepo || !sourceRef.trim() || bypassReasonShort} className="inline-flex items-center justify-center gap-2 rounded-lg border border-white/10 bg-white/4 px-3 py-2 text-xs text-zinc-200 hover:bg-white/8 disabled:opacity-50">
+        <button data-help-id="deployments.deploy.readiness" type="button" aria-describedby={deployAuthority.canDeploy ? undefined : `deploy-blocked-${environment.id}`} onClick={() => void checkReadiness()} disabled={!deployAuthority.canDeploy || checkingReadiness || deploying || !deployRepo || !sourceRef.trim() || bypassReasonShort} className="inline-flex items-center justify-center gap-2 rounded-lg border border-white/10 bg-white/4 px-3 py-2 text-xs text-zinc-200 hover:bg-white/8 disabled:opacity-50">
           {checkingReadiness ? "Checking…" : "Check readiness"}
         </button>
-        <button data-help-id="deployments.deploy.dispatch" type="button" onClick={() => void triggerDeploy()} disabled={!deployAuthority.canDeploy || deploying || !deployRepo.includes("/") || !sourceRef.trim() || !readiness || bypassReasonShort} title={readiness ? "Dispatch the policy-checked workflow" : "Check readiness before dispatch"} className="inline-flex items-center justify-center gap-2 rounded-lg border border-emerald-500/30 bg-emerald-500/8 px-3 py-2 text-xs text-emerald-200 hover:bg-emerald-500/[0.14] disabled:opacity-50">
+        <button data-help-id="deployments.deploy.dispatch" type="button" aria-describedby={deployAuthority.canDeploy ? undefined : `deploy-blocked-${environment.id}`} onClick={() => void triggerDeploy()} disabled={!deployAuthority.canDeploy || deploying || !deployRepo.includes("/") || !sourceRef.trim() || !readiness || bypassReasonShort} title={readiness ? "Dispatch the policy-checked workflow" : "Check readiness before dispatch"} className="inline-flex items-center justify-center gap-2 rounded-lg border border-emerald-500/30 bg-emerald-500/8 px-3 py-2 text-xs text-emerald-200 hover:bg-emerald-500/[0.14] disabled:opacity-50">
           {deploying ? "Dispatching…" : "Dispatch workflow"}
         </button>
       </div>
-      {deployRepo && rollbackTarget && <RollbackCard target={rollbackTarget} resolvedCommit={readiness?.sourceCommitSha ?? null} active={rollbackPrepared} onPrepare={prepareRollback} onRolledBack={onDeployed} />}
+      {deployAuthority.canDeploy && deployRepo && rollbackTarget && <RollbackCard target={rollbackTarget} resolvedCommit={readiness?.sourceCommitSha ?? null} active={rollbackPrepared} onPrepare={prepareRollback} onRolledBack={onDeployed} />}
       <BlockingChecksNote checks={blockingChecks} commit={readiness?.sourceCommitSha ?? null} bypass={emergencyBypass} />
       {readiness?.databaseChanges && <DatabaseChangesNote evidence={readiness.databaseChanges} />}
       {readiness?.provenance && <p className="text-[12px] text-zinc-300">Provenance: {readiness.provenance.slsa ? "SLSA build provenance" : "signed attestation"} verified with Sigstore. Built by <span className="font-mono">{readiness.provenance.signer.replace(/^https:\/\/github\.com\//, "")}</span> from <span className="font-mono">{readiness.provenance.sourceRepository.replace(/^https:\/\/github\.com\//, "")}</span> at <span className="font-mono">{readiness.provenance.sourceCommit.slice(0, 7)}</span>.</p>}
@@ -371,7 +372,7 @@ export function EnvironmentDeployPanel({ environment, environments, identity, ex
           {bypassNote && <p role="status" className="text-[12px] text-zinc-300">{bypassNote}</p>}
         </div>
       )}
-      {!scheduledDeploy && nextWindowOpen && !deploying && <button type="button" onClick={() => { setScheduledDeploy({ at: nextWindowOpen, form: deployFormKey }); setDeployError(null); }} className="self-start rounded-lg border border-white/15 px-3 py-1.5 text-[12px] text-zinc-200 hover:bg-white/5">Deploy when the window opens ({new Date(nextWindowOpen).toUTCString().replace(":00 GMT", " UTC")})</button>}
+      {!scheduledDeploy && nextWindowOpen && !deploying && deployAuthority.canDeploy && <button type="button" onClick={() => { setScheduledDeploy({ at: nextWindowOpen, form: deployFormKey }); setDeployError(null); }} className="self-start rounded-lg border border-white/15 px-3 py-1.5 text-[12px] text-zinc-200 hover:bg-white/5">Deploy when the window opens ({new Date(nextWindowOpen).toUTCString().replace(":00 GMT", " UTC")})</button>}
       {scheduledDeploy && <p role="status" className="text-[12px] text-zinc-300">Scheduled for {new Date(scheduledDeploy.at).toUTCString().replace(":00 GMT", " UTC")}. Keep V19 open and signed in: it sends this deployment then, and every gate (policy, checks, rings, window, approvals) is checked again. <button type="button" onClick={() => setScheduledDeploy(null)} className="underline underline-offset-2">Cancel</button></p>}
     </div>
   );

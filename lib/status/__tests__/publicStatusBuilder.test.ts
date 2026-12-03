@@ -16,7 +16,7 @@ vi.mock("@/lib/ai/AIProviderManager", () => ({
   getAIProviderManager: () => ({ status: () => [{ configured: true, provider: "vercel_gateway", defaultModel: "synthetic" }] }),
 }));
 
-import { buildPublicStatus } from "../publicStatusBuilder";
+import { buildPublicStatus, statusHeadline, type StatusComponent } from "../publicStatusBuilder";
 
 describe("autonomy status evidence", () => {
   beforeEach(() => {
@@ -59,5 +59,26 @@ describe("autonomy status evidence", () => {
       detail: "Could not query rationale store.",
     });
     expect(JSON.stringify(report)).not.toContain("private storage detail");
+  });
+});
+
+describe("status headline", () => {
+  const ok = (id: string): StatusComponent => ({ id, label: id, verdict: "operational", detail: "" });
+  it("says all systems operational only when every component on the page reads operational", () => {
+    expect(statusHeadline({ overall: "operational", components: [ok("a"), ok("b")] })).toEqual({ title: "All systems operational" });
+  });
+  it("doesn't claim everything is fine when an informational component reads unknown", () => {
+    const h = statusHeadline({ overall: "operational", components: [ok("a"), { id: "autonomy_loop", label: "Agent decision records", verdict: "unknown", detail: "", informational: true }] });
+    expect(h.title).toBe("Services operational");
+    expect(h.title).not.toMatch(/All systems/);
+    expect(h.note).toMatch(/Agent decision records has no recent data/);
+  });
+  it("names unknown checks when the overall status can't be confirmed", () => {
+    const h = statusHeadline({ overall: "unknown", components: [ok("a"), { id: "billing_plane", label: "Billing", verdict: "unknown", detail: "" }] });
+    expect(h).toEqual({ title: "Status unknown", note: "1 check could not be completed, so V19 can't confirm every service is up." });
+  });
+  it("keeps degraded and down headlines", () => {
+    expect(statusHeadline({ overall: "down", components: [] }).title).toBe("Major outage");
+    expect(statusHeadline({ overall: "degraded", components: [] }).title).toBe("Partial degradation");
   });
 });

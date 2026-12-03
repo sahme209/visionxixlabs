@@ -4,7 +4,8 @@
  *
  * freezeReason names the freeze (the reason it was started with, as shown in its change window);
  * every environment frozen with exactly that reason is released. `why` is the person's explanation for
- * ending it early and is required. Same authority as the cockpit: owners and admins (policy:manage);
+ * ending it early and is required: at least 10 characters and not a repeat of the freeze's reason
+ * (lib/releaseops/freezeEndJustification, the same rule as the cockpit). Same authority as the cockpit: owners and admins (policy:manage);
  * a freeze longer than 24 hours (for example a peak-season freeze) needs an owner. Who ended it and why
  * are written to both audit logs.
  */
@@ -17,12 +18,13 @@ import type { CorrelationId, OrganizationId, UserId } from "@/lib/domain/ids";
 import { prisma } from "@/lib/db";
 import { applyDeploymentFreeze } from "@/lib/releaseops/deploymentFreezeStore";
 import { appendAuditEvent, type AuditEventRepo } from "@/lib/releaseops/auditEventResponder";
+import { checkFreezeEndJustification } from "@/lib/releaseops/freezeEndJustification";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 const noStore = { "Cache-Control": "private, no-store" };
 const fail = (error: string, status: number, extra: Record<string, unknown> = {}) => NextResponse.json({ ok: false, error, ...extra }, { status, headers: noStore });
-const bodySchema = z.object({ freezeReason: z.string().trim().min(1).max(200), why: z.string().trim().min(10).max(500) }).strict();
+const bodySchema = z.object({ freezeReason: z.string().trim().min(1).max(200), why: z.string().max(4_000) }).strict();
 
 export async function POST(request: NextRequest): Promise<Response> {
   const session = await resolveRequestDesktopSession(request, { requiredScope: "pipeline:read", route: "POST /api/desktop/environments/freeze/end", allowApiKey: false, requiredCapability: "policy:manage", requireWorkspaceAdmin: true });
@@ -33,7 +35,11 @@ export async function POST(request: NextRequest): Promise<Response> {
   try { json = JSON.parse(raw); } catch { /* invalid below */ }
   const parsed = bodySchema.safeParse(json);
   if (!parsed.success) return fail("invalid_payload", 400);
-  const { freezeReason, why } = parsed.data;
+  const { freezeReason } = parsed.data;
+  // Same rule as the cockpit: a fresh reason of at least 10 characters, not the freeze's own reason.
+  const justification = checkFreezeEndJustification(parsed.data.why, freezeReason);
+  if (!justification.ok) return fail(justification.error, 400, { message: justification.message });
+  const why = justification.why;
   const organizationId = String(session.organizationId);
   const userId = String(session.userId);
   let out: Awaited<ReturnType<typeof applyDeploymentFreeze>>;
