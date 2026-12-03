@@ -10,7 +10,7 @@ export const dynamic = "force-dynamic";
 const workflowGuides = [
   {
     title: "Prepare a repository change",
-    detail: "Check the guide for your installed version. The local preview separates independent review from the original requester’s execution; this tour does not establish production activation.",
+    detail: "Independent review stays separate from the original requester’s execution. This tour uses sample data and changes nothing.",
     href: "/docs/approval-workflow",
     meta: "GitHub · Version-specific guide",
   },
@@ -58,7 +58,7 @@ export default function DemoLanding() {
             <div>
               <p className="public-feature-eyebrow">Guides behind the stories</p>
               <h2 className="mt-4 text-2xl font-medium tracking-[-0.035em] text-zinc-100 sm:text-3xl">Check the real workflow and its limits.</h2>
-              <p className="mt-4 max-w-md text-sm leading-6 text-zinc-400">These guides cover behavior by version and operation. A scripted scene is not evidence of a released feature, provider confirmation or complete Governance coverage.</p>
+              <p className="mt-4 max-w-md text-sm leading-6 text-zinc-400">Each guide explains the real feature step by step. The scenes here use sample data.</p>
             </div>
             <div className="divide-y divide-white/8 border-y border-white/8">
               {workflowGuides.map((outcome, index) => (
