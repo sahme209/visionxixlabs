@@ -963,13 +963,23 @@ export async function getCommitCiStatus(input: {
       `${path}/status`,
       input.installationToken,
     ),
-    gh<{ check_runs: Array<{ name?: string; status: string; conclusion: string | null; html_url: string | null }> }>(
+    gh<{ check_runs: Array<{ name?: string; status: string; conclusion: string | null; html_url: string | null; check_suite?: { id?: number } | null }> }>(
       `${path}/check-runs?per_page=100&filter=latest`,
       input.installationToken,
     ),
   ]);
   if (!status.ok) return { ok: false, error: `commit_status_unavailable: ${status.error}` };
   if (!checkRuns.ok) return { ok: false, error: `commit_check_runs_unavailable: ${checkRuns.error}` };
+  // Deployment runs (workflow_dispatch, which is how V19 starts a deploy) are not tests: a failed deploy of this
+  // commit must not count as a failed test and block every later environment. If the lookup fails, keep all runs.
+  const dispatched = await gh<{ workflow_runs: Array<{ check_suite_id?: number }> }>(
+    `/repos/${encodeURIComponent(input.owner)}/${encodeURIComponent(input.repo)}/actions/runs?head_sha=${encodeURIComponent(input.commitSha)}&event=workflow_dispatch&per_page=100`,
+    input.installationToken,
+  );
+  if (dispatched.ok) {
+    const deploySuites = new Set(dispatched.data.workflow_runs.map((run) => run.check_suite_id).filter((id): id is number => typeof id === "number"));
+    if (deploySuites.size > 0) checkRuns.data.check_runs = checkRuns.data.check_runs.filter((run) => !(run.check_suite?.id && deploySuites.has(run.check_suite.id)));
+  }
 
   const required = (input.requiredChecks ?? []).filter(Boolean);
   if (required.length > 0) return { ok: true, data: requiredChecksState(required, status.data.statuses, checkRuns.data.check_runs) };

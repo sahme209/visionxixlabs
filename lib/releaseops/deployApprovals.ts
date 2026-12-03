@@ -95,7 +95,7 @@ export async function approvalRequestStatus(input: { organizationId: string; env
   if (latest?.status === "rejected") return `Your approval request for this commit was rejected${latest.decidedNote ? `: “${latest.decidedNote}”` : "."} Address it, then request approval again.`;
   if (latest?.status === "pending" && latest.expiresAt > input.now) {
     const have = approvalsOf(latest.approvals).length;
-    return `Approval requested: ${have} of ${n} recorded. Waiting for ${who} to decide in the web cockpit under Governance.`;
+    return `Approval requested: ${have} of ${n} recorded. Waiting for ${who} to decide in the app under Deployments → Approvals (or in the web cockpit).`;
   }
   if (!group) {
     // A one-person workspace can't meet the rule: say so instead of offering a request nobody can approve.

@@ -286,7 +286,7 @@ describe("desktop first-run contract", () => {
   it("guides intake through validated stages without removing governance controls", () => {
     const intake = readFileSync(join(root, "desktop/src/views/DeploymentRequestsView.tsx"), "utf8");
     expect(intake).toContain('["Window", "Scope", "Execution", "Validation", "Recovery"]');
-    expect(intake).toContain("validateStep(step, draft)");
+    expect(intake).toContain("validateStep(step, draft, { workflowRead: Boolean(workflowSource) })");
     expect(intake).toContain("Complete ${field} before continuing.");
     expect(intake).toContain("Exact technical production validation");
     expect(intake).toContain("Exact rollback instruction");

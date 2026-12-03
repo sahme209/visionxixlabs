@@ -62,3 +62,15 @@ it("reports a deployment's observed status", async () => {
   m.observe.mockResolvedValueOnce({ ok: false, error: "deployment_execution_not_found", status: 404 });
   expect((await GET(new NextRequest("http://localhost/api/v1/deployments/zz", { headers: { authorization: "Bearer k" } }), { params: Promise.resolve({ id: "zz" }) })).status).toBe(404);
 });
+
+it("tells a missing Idempotency-Key apart from one that breaks the 8-200 character rule", async () => {
+  let res = await post(valid, {});
+  expect(res.status).toBe(400);
+  expect(await res.json()).toMatchObject({ error: "idempotency_key_required" });
+  res = await post(valid, { "idempotency-key": "ci-1" });
+  expect(res.status).toBe(400);
+  expect(await res.json()).toMatchObject({ error: "idempotency_key_invalid", minLength: 8, maxLength: 200 });
+  res = await post(valid, { "idempotency-key": "x".repeat(201) });
+  expect(await res.json()).toMatchObject({ error: "idempotency_key_invalid" });
+  expect(m.run).not.toHaveBeenCalled();
+});

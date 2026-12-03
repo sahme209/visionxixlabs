@@ -445,3 +445,14 @@ it("counts only unique recent runs for the selected DAG and clears the count on 
   expect(screen.queryByText("foreign-run")).toBeNull();
   expect(mock.trigger).not.toHaveBeenCalled();
 });
+it("shows 'Use an https:// Airflow URL' under the field for a non-HTTPS address", async () => {
+  render(createElement(AirflowAutomationView, {}));
+  fireEvent.click(await screen.findByRole("button", { name: "Open connection setup" }));
+  const field = screen.getByLabelText(/Airflow HTTPS deployment URL/);
+  fireEvent.change(field, { target: { value: "http://airflow.example.com" } });
+  expect(screen.getByText("Use an https:// Airflow URL.")).toBeTruthy();
+  expect(field.getAttribute("aria-describedby")).toBe("airflow-url-problem");
+  expect((screen.getByRole("button", { name: "Validate & connect" }) as HTMLButtonElement).disabled).toBe(true);
+  fireEvent.change(field, { target: { value: "https://airflow.example.com" } });
+  expect(screen.queryByText("Use an https:// Airflow URL.")).toBeNull();
+});

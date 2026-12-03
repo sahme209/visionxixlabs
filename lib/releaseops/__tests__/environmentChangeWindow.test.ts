@@ -63,3 +63,34 @@ describe("formatInRuleZone", () => {
     expect(formatInRuleZone(null)).toBe("");
   });
 });
+
+describe("weekly freeze day ranges and end of day (SE06)", () => {
+  it("expands day names, lists and ranges, and refuses anything else", async () => {
+    const { expandWeekdays } = await import("../environmentChangeWindow");
+    expect(expandWeekdays(["Sat-Sun"])).toEqual(["Sat", "Sun"]);
+    expect(expandWeekdays(["Mon-Fri"])).toEqual(["Mon", "Tue", "Wed", "Thu", "Fri"]);
+    expect(expandWeekdays(["Fri-Mon"])).toEqual(["Fri", "Sat", "Sun", "Mon"]);
+    expect(expandWeekdays(["Sat,Sun"])).toEqual(["Sat", "Sun"]);
+    expect(expandWeekdays(["sat", "SUN"])).toEqual(["Sat", "Sun"]);
+    expect(expandWeekdays(["Funday"])).toBeNull();
+    expect(expandWeekdays(["Sat-Funday"])).toBeNull();
+    expect(expandWeekdays([])).toBeNull();
+  });
+  it("accepts a day range in the weekly freeze text and stores 23:59 as end of day", async () => {
+    const { formToRule } = await import("../environmentChangeWindow");
+    const r = formToRule({ weekdays: ["Mon"], windowsText: "", freezesText: "", recurringText: "Sat-Sun 00:00-23:59: Weekend freeze" });
+    expect(r).toEqual({ ok: true, rule: expect.objectContaining({ recurringFreezes: [{ weekdays: ["Sat", "Sun"], start: "00:00", end: "24:00", reason: "Weekend freeze" }] }) });
+    expect(formToRule({ weekdays: ["Mon"], windowsText: "", freezesText: "", recurringText: "Mon-Fri 18:00-24:00: Evenings" })).toMatchObject({ ok: true });
+    const bad = formToRule({ weekdays: ["Mon"], windowsText: "", freezesText: "", recurringText: "Sat-Funday 00:00-24:00: x" });
+    expect(bad.ok).toBe(false);
+    if (!bad.ok) expect(bad.error).toMatch(/Mon-Fri/);
+  });
+  it("leaves no open minute at midnight for a stored 23:59 weekly freeze, and the server parser accepts ranges", () => {
+    const rule = parseChangeWindowRule({ recurringFreezes: [{ weekdays: ["Sat-Sun"], start: "00:00", end: "23:59", reason: "Weekend" }] });
+    expect(rule).toMatchObject({ kind: "rule", rule: { recurringFreezes: [{ weekdays: ["Sat", "Sun"] }] } });
+    // 2026-11-28 is a Saturday: 23:59:30 is still frozen, and so is Sunday 00:00.
+    expect(evaluateChangeWindow(rule, at("2026-11-28T23:59:30Z"))).toMatchObject({ open: false, reason: "freeze" });
+    expect(evaluateChangeWindow(rule, at("2026-11-29T00:00:00Z"))).toMatchObject({ open: false, reason: "freeze", freezeEndsAt: "2026-11-30T00:00:00.000Z" });
+    expect(evaluateChangeWindow(rule, at("2026-11-30T00:00:00Z"))).toMatchObject({ open: true });
+  });
+});

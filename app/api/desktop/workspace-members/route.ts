@@ -5,6 +5,7 @@ import { resolveRequestDesktopSession } from "@/lib/desktop/resolveRequestDeskto
 import { appendAuditEvent, type AuditEventRepo } from "@/lib/releaseops/auditEventResponder";
 import { workspaceUnenrolled } from "@/lib/governance/intelligence/enrolledRefusal";
 import { isPrivilegeIncrease } from "@/lib/governance/intelligence/enrolledRefusalPolicy";
+import { INVITE_LIFETIME_DAYS, pendingInvites } from "@/lib/members/pendingInvites";
 
 export const dynamic = "force-dynamic";
 
@@ -22,7 +23,7 @@ export async function GET(request: NextRequest): Promise<Response> {
 
   const memberships = await prisma.orgMembership.findMany({
     where: { organizationId: principal.organizationId, acceptedAt: { not: null } },
-    select: { userId: true, role: true, acceptedAt: true, updatedAt: true },
+    select: { userId: true, role: true, acceptedAt: true, updatedAt: true, customRoleId: true },
     orderBy: [{ role: "asc" }, { createdAt: "asc" }],
   });
   const users = await prisma.user.findMany({
@@ -30,6 +31,17 @@ export async function GET(request: NextRequest): Promise<Response> {
     select: { id: true, email: true, name: true },
   });
   const userById = new Map(users.map((user) => [user.id, user]));
+  const organizationId = principal.organizationId;
+  // Custom roles (the cockpit's Custom roles page): any member can see them; owners and admins assign them.
+  const customRoles = await Promise.resolve().then(() => prisma.workspaceCustomRole.findMany({ where: { organizationId }, orderBy: { name: "asc" }, take: 25, select: { id: true, name: true, description: true } })).catch(() => null);
+  // Invites make no membership row until accepted, so pending ones come from the invite audit records (as on the web).
+  const canManage = principal.capabilities.includes("members:manage");
+  const since = new Date(Date.now() - INVITE_LIFETIME_DAYS * 86_400_000);
+  const invites = canManage ? await Promise.resolve().then(async () => pendingInvites(
+    await prisma.secureAuditRecord.findMany({ where: { organizationId, action: "members.invite", outcome: "success", occurredAt: { gte: since } }, orderBy: { occurredAt: "desc" }, take: 200, select: { occurredAt: true, detail: true } }),
+    users.map((user) => user.email).filter((email): email is string => Boolean(email)), new Date(),
+    new Map((await prisma.auditEvent.findMany({ where: { organizationId, kind: { in: ["member.removed", "invite.revoked"] }, createdAt: { gte: since } }, orderBy: { createdAt: "asc" }, take: 200, select: { subjectId: true, createdAt: true } })).map((e) => [e.subjectId, e.createdAt])),
+  )).catch(() => null) : [];
 
   return NextResponse.json({
     ok: true,
@@ -44,7 +56,11 @@ export async function GET(request: NextRequest): Promise<Response> {
         displayName: userById.get(membership.userId)?.name ?? undefined,
         acceptedAt: membership.acceptedAt?.toISOString() ?? null,
         updatedAt: membership.updatedAt.toISOString(),
+        customRoleId: membership.customRoleId ?? null,
       })),
+      customRoles: customRoles ?? [],
+      customRolesAvailable: customRoles !== null,
+      pendingInvites: invites === null ? null : invites.map((invite) => ({ email: invite.email, role: invite.role, sentAt: invite.sentAt.toISOString(), expiresAt: invite.expiresAt.toISOString() })),
     },
   });
 }

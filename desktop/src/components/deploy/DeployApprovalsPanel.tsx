@@ -1,0 +1,84 @@
+/**
+ * Deployments → Approvals. Approvers decide the deploy approvals and emergency-bypass agreements
+ * waiting for them; requesters follow their own requests ("1 of 2 approvals"). Someone who already
+ * approved sees that instead of a second Approve button (the server refuses a second vote too).
+ */
+import { useCallback, useEffect, useState } from "react";
+import { desktopClient, type DeployApprovalRequestView } from "../../lib/desktopClient";
+import { humanError } from "../../lib/errorMessages";
+import { DeployGroup, type EnvironmentListItem } from "./deployShared";
+
+const when = (iso: string) => new Date(iso).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
+const progress = (q: Pick<DeployApprovalRequestView, "approvals" | "requiredApprovals">) => `${q.approvals} of ${q.requiredApprovals} approval${q.requiredApprovals === 1 ? "" : "s"}`;
+const STATUS: Record<string, string> = { pending: "Waiting", approved: "Approved: you can deploy this commit", rejected: "Rejected", used: "Used by a deployment", voided: "Closed: approvers changed", expired: "Expired" };
+
+export function DeployApprovalsPanel({ environments, refreshKey = 0 }: { environments: EnvironmentListItem[]; refreshKey?: number }) {
+  const [toDecide, setToDecide] = useState<DeployApprovalRequestView[]>([]);
+  const [mine, setMine] = useState<DeployApprovalRequestView[]>([]);
+  const [busy, setBusy] = useState<string | null>(null);
+  const [notes, setNotes] = useState<Record<string, string>>({});
+  const [messages, setMessages] = useState<Record<string, { text: string; error: boolean }>>({});
+  const load = useCallback(() => {
+    void Promise.resolve().then(() => desktopClient.listDeployApprovalsToDecide()).then((r) => { if (r.ok) setToDecide(r.data.requests); }, () => undefined);
+    void Promise.resolve().then(() => desktopClient.listMyDeployApprovals()).then((r) => { if (r.ok) setMine(r.data.requests); }, () => undefined);
+  }, []);
+  useEffect(() => { load(); }, [load, refreshKey]);
+  useEffect(() => { const onFocus = () => load(); window.addEventListener("focus", onFocus); return () => window.removeEventListener("focus", onFocus); }, [load]);
+  const envName = (id: string) => environments.find((e) => e.id === id)?.name ?? "environment";
+
+  async function decide(q: DeployApprovalRequestView, decision: "approve" | "reject") {
+    setBusy(q.id);
+    try {
+      const r = await desktopClient.decideDeployApproval(q.id, decision, notes[q.id]?.trim() || undefined).catch(() => ({ ok: false as const, error: "deploy_approvals_unavailable" }));
+      const bypass = q.kind === "bypass";
+      const text = r.ok
+        ? decision === "approve"
+          ? r.data.status === "approved" ? (bypass ? "Agreed. The requester can make this one emergency deployment within the hour." : "Approved. The requester can deploy now.") : `You approved (${progress(r.data)}). Waiting for the other approvers.`
+          : "Rejected. The requester sees your reason."
+        : humanError(r.error, "The decision couldn't be saved. Try again.");
+      setMessages((m) => ({ ...m, [q.id]: { text, error: !r.ok } }));
+      // Mark it as voted right away; the reload confirms it from the server.
+      if (r.ok && decision === "approve") setToDecide((list) => list.map((x) => (x.id === q.id ? { ...x, youApproved: true, approvals: r.data.approvals } : x)));
+      if (!r.ok && r.error === "already_approved_by_you") setToDecide((list) => list.map((x) => (x.id === q.id ? { ...x, youApproved: true } : x)));
+      load();
+    } finally { setBusy(null); }
+  }
+
+  const waiting = toDecide.filter((q) => !q.youApproved || messages[q.id]);
+  const voted = toDecide.filter((q) => q.youApproved && !messages[q.id]);
+  const recentMine = mine.filter((q) => q.status === "pending" || Date.now() - Date.parse(q.createdAt) < 7 * 86_400_000).slice(0, 10);
+  return (
+    <div id="deploy-approvals" aria-label="Approvals">
+      <DeployGroup label="Deploy approvals waiting for you">
+        {waiting.length === 0 && voted.length === 0 && <p className="px-4 py-3 text-[12px] text-zinc-500">Nothing is waiting for your decision.</p>}
+        {waiting.map((q) => {
+          const done = q.youApproved === true;
+          const message = messages[q.id];
+          return (
+            <div key={q.id} className="flex flex-wrap items-center gap-3 border-b border-white/4.5 px-4 py-3 last:border-b-0">
+              <div className="min-w-0 flex-1">
+                <p className="text-sm text-zinc-200">{q.kind === "bypass" ? "Emergency bypass: " : ""}{q.repositoryFullName} @ <span className="font-mono">{q.commitSha.slice(0, 12)}</span> → {envName(q.environmentId)}</p>
+                <p className="mt-1 text-xs leading-5 text-zinc-500">{q.kind === "bypass" ? "Skips policy, checks, rings, windows and change tickets. " : ""}{q.reason ? `"${q.reason}" · ` : ""}{progress(q)} · expires {when(q.expiresAt)}</p>
+                {message && <p aria-live="polite" className={`mt-1 text-[12px] ${message.error ? "text-amber-300" : "text-zinc-300"}`}>{message.text}</p>}
+              </div>
+              {done
+                ? <span className="text-[11px] text-zinc-400">You approved this</span>
+                : <span className="flex flex-wrap gap-2">
+                  <input aria-label="Reason for your decision" value={notes[q.id] ?? ""} onChange={(e) => setNotes({ ...notes, [q.id]: e.target.value })} placeholder="Why" className="w-36 rounded-md border border-white/10 bg-black/30 px-2 py-1 text-[11px] text-zinc-100" />
+                  <button data-help-id="deployments.approvals.approve" type="button" disabled={busy !== null || (notes[q.id] ?? "").trim().length < 3} onClick={() => void decide(q, "approve")} className="rounded-md border border-emerald-500/30 px-2.5 py-1 text-[11px] text-emerald-200 hover:bg-emerald-500/10 disabled:opacity-50">{q.kind === "bypass" ? "Agree to bypass" : "Approve"}</button>
+                  <button data-help-id="deployments.approvals.reject" type="button" disabled={busy !== null || (notes[q.id] ?? "").trim().length < 3} title="Say why first; the requester sees your reason" onClick={() => void decide(q, "reject")} className="rounded-md border border-white/10 px-2.5 py-1 text-[11px] text-zinc-300 hover:bg-white/6 disabled:opacity-50">Reject</button>
+                </span>}
+            </div>);
+        })}
+        {voted.length > 0 && <p className="px-4 py-2 text-[11px] text-zinc-500">You approved {voted.length === 1 ? "one more request" : `${voted.length} more requests`} still waiting for other approvers: {voted.map((q) => `${q.repositoryFullName} → ${envName(q.environmentId)} (${progress(q)})`).join("; ")}.</p>}
+      </DeployGroup>
+      <DeployGroup label="Your approval requests">
+        {recentMine.length === 0 && <p className="px-4 py-3 text-[12px] text-zinc-500">You haven't asked for an approval recently. When a deployment needs one, Request approval appears in the Deploy area.</p>}
+        {recentMine.map((q) => (
+          <div key={q.id} className="border-b border-white/4.5 px-4 py-3 last:border-b-0">
+            <p className="text-sm text-zinc-200">{q.kind === "bypass" ? "Emergency bypass: " : ""}{q.repositoryFullName} @ <span className="font-mono">{q.commitSha.slice(0, 12)}</span> → {envName(q.environmentId)}</p>
+            <p className="mt-1 text-xs text-zinc-500"><span className={q.status === "approved" ? "text-emerald-300" : q.status === "rejected" ? "text-amber-300" : "text-zinc-300"}>{q.status === "pending" ? `${progress(q)}` : STATUS[q.status] ?? q.status}</span>{q.status === "pending" ? ` · expires ${when(q.expiresAt)}` : ""}{q.decidedNote ? ` · "${q.decidedNote}"` : ""}</p>
+          </div>))}
+      </DeployGroup>
+    </div>);
+}
