@@ -71,6 +71,12 @@ function validIntake(): DeploymentIntake {
 }
 
 describe("validateIntake", () => {
+  it("accepts empty typed inputs only when the workflow source was read and verified", () => {
+    const typedNothing = { ...validIntake(), workflowInputs: {} };
+    expect(validateIntake(typedNothing).map((issue) => issue.code)).toContain("workflow_required");
+    const read = { ...typedNothing, workflowSource: { repositoryFullName: "acme/app", ref: "main", path: ".github/workflows/deploy.yml", blobSha: "a".repeat(40) } };
+    expect(validateIntake(read).map((issue) => issue.code)).not.toContain("workflow_required");
+  });
   it("accepts a complete planned request", () => {
     expect(validateIntake(validIntake())).toEqual([]);
   });

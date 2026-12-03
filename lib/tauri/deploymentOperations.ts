@@ -156,8 +156,11 @@ export function validateIntake(intake: DeploymentIntake): IntakeIssue[] {
   if (!intake.sourceBranch.trim() || !intake.targetBranch.trim()) {
     add("source_control_required", "sourceBranch", "Source and target branches are required.");
   }
+  // A workflow read from its source may declare only inputs V19 fills at dispatch
+  // (environment, commit, digest, v19_execution), so a verified source proves the
+  // exact input contract even when nothing was typed. Without one, inputs are required.
   if (!intake.deploymentMethod.trim() || !intake.workflowName.trim() ||
-      !intake.targetEnvironment.trim() || !Object.keys(intake.workflowInputs).length) {
+      !intake.targetEnvironment.trim() || (!intake.workflowSource && !Object.keys(intake.workflowInputs).length)) {
     add("workflow_required", "workflowName", "Method, workflow, environment, and exact inputs are required.");
   }
   if (!intake.developmentReady || !intake.productionReady ||

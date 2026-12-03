@@ -10,3 +10,14 @@ describe("Airflow native connect form",()=>{
   expect(source).toContain('Airflow HTTPS deployment URL');
  });
 });
+
+import { airflowUrlProblem } from "../../../desktop/src/lib/airflowConnectionUrl";
+describe("BT01: says why Validate & connect is disabled", () => {
+ it("asks for https and explains other URL problems", () => {
+  expect(airflowUrlProblem("")).toBeNull();
+  expect(airflowUrlProblem("https://airflow.example.com")).toBeNull();
+  expect(airflowUrlProblem("http://airflow.example.com")).toBe("Use an https:// Airflow URL.");
+  expect(airflowUrlProblem("airflow.example.com")).toBe("Use an https:// Airflow URL.");
+  expect(airflowUrlProblem("https://airflow.example.com/api/v2")).toMatch(/base URL/);
+ });
+});

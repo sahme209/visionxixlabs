@@ -41,7 +41,11 @@ export interface ExecutionRow { environmentId: string; status: string; conclusio
 export interface RingGateRepo {
   environment: {
     findFirst(args: { where: { id: string; organizationId: string }; select: { tags: true } }): Promise<{ tags: string[] } | null>;
-    findMany(args: { where: { organizationId: string }; orderBy?: { id: "asc" }; select: { id: true; tags: true }; take: number }): Promise<Array<{ id: string; tags?: string[] }>>;
+    findMany(args: { where: { organizationId: string }; orderBy?: { id: "asc" }; select: { id: true; name: true; tags: true }; take: number }): Promise<Array<{ id: string; name?: string; tags?: string[] }>>;
+  };
+  /** Archived tenants take no deployments, so their environments are not part of any ring (as in fan-out). */
+  tenant?: {
+    findMany(args: { where: { organizationId: string; archivedAt: { not: null } }; select: { slug: true }; take: number }): Promise<Array<{ slug: string }>>;
   };
   deploymentExecution: {
     findMany(args: { where: { organizationId: string; environmentId: { in: string[] }; repositoryFullName: string }; orderBy: { createdAt: "desc" }; select: { environmentId: true; status: true; conclusion: true; createdAt: true; sourceCommitSha: true }; take: number }): Promise<ExecutionRow[]>;
@@ -72,7 +76,7 @@ function environmentState(rows: readonly ExecutionRow[], commitSha: string | und
 }
 
 /** Pure decision from the environments and their executions (this commit, and what each runs now). */
-export function decideRingGate(input: { environmentId: string; tags: readonly string[]; previousRing: ReadonlyArray<{ id: string }>; previousRingNumber?: number | null; sameRing: ReadonlyArray<{ id: string; tags?: readonly string[] }>; executions: readonly ExecutionRow[]; commitSha?: string }): RingGate {
+export function decideRingGate(input: { environmentId: string; tags: readonly string[]; previousRing: ReadonlyArray<{ id: string; name?: string }>; previousRingNumber?: number | null; sameRing: ReadonlyArray<{ id: string; tags?: readonly string[] }>; executions: readonly ExecutionRow[]; commitSha?: string }): RingGate {
   const ring = ringOf(input.tags);
   const state = environmentState(input.executions, input.commitSha);
   const batch = [input.tags, ...input.sameRing.map((e) => e.tags ?? [])].map(batchOf).filter((n): n is number => n !== null).reduce<number | null>((m, n) => (m === null ? n : Math.min(m, n)), null);
@@ -92,7 +96,13 @@ export function decideRingGate(input: { environmentId: string; tags: readonly st
   if (failed.length) return { ok: false, ring, previousRing: p, reason: "previous_ring_failed", detail: `${failed.length} ring ${p} environment(s) failed this commit` };
   const all = input.tags.includes("rollout:all");
   const done = prev.filter(state.succeeded).length;
-  if (all ? done < prev.length : done === 0) return { ok: false, ring, previousRing: p, reason: "previous_ring_not_deployed", detail: `${done} of ${prev.length} ring ${p} environment(s) run this commit${all ? "; this environment waits for all of them" : ""}` };
+  if (all ? done < prev.length : done === 0) {
+    // Name the environments still missing the commit, so the count can be checked against the ring.
+    const missing = input.previousRing.filter((e) => !state.succeeded(e.id)).map((e) => e.name).filter((n): n is string => Boolean(n));
+    const noun = prev.length === 1 ? "environment" : "environments";
+    const waitingOn = missing.length ? ` (waiting on ${missing.slice(0, 5).join(", ")}${missing.length > 5 ? ` and ${missing.length - 5} more` : ""})` : "";
+    return { ok: false, ring, previousRing: p, reason: "previous_ring_not_deployed", detail: `${done} of ${prev.length} ring ${p} ${noun} ${done === 1 && prev.length === 1 ? "runs" : "run"} this commit${waitingOn}${all ? "; this environment waits for all of them" : ""}` };
+  }
   return { ok: true, ring };
 }
 
@@ -103,9 +113,12 @@ export async function readRingGate(repo: RingGateRepo, input: { organizationId: 
     const ring = ringOf(tags);
     if (ring === null) return { ok: true, ring };
     // Ring membership uses the same parser as fan-out, over every environment in the workspace.
-    const all = await repo.environment.findMany({ where: { organizationId: input.organizationId }, orderBy: { id: "asc" }, select: { id: true, tags: true }, take: 20_001 });
+    const listed = await repo.environment.findMany({ where: { organizationId: input.organizationId }, orderBy: { id: "asc" }, select: { id: true, name: true, tags: true }, take: 20_001 });
     // Ring membership must be complete; past the limit, refuse rather than judge from part of the ring.
-    if (all.length > 20_000) return "unavailable";
+    if (listed.length > 20_000) return "unavailable";
+    // Same membership as fan-out: an archived tenant's environments never deploy, so they can't hold a ring back.
+    const archived = repo.tenant ? new Set((await repo.tenant.findMany({ where: { organizationId: input.organizationId, archivedAt: { not: null } }, select: { slug: true }, take: 1000 })).map((t) => t.slug)) : new Set<string>();
+    const all = listed.filter((e) => !(e.tags ?? []).some((t) => t.startsWith("tenant:") && archived.has(t.slice(7))));
     const prevNumber = ring > 0 ? previousRingNumber(ring, all) : null;
     const previousRing = prevNumber === null ? [] : all.filter((e) => ringOf(e.tags ?? []) === prevNumber);
     const sameRing = all.filter((e) => ringOf(e.tags ?? []) === ring);

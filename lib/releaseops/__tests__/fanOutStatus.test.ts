@@ -36,6 +36,11 @@ describe("tenant fan-out status", () => {
     const r = fanOutStatus({ environments: more, selector: "tenant:*", executions: [ex("e1", "c", "completed", "success"), ex("e2", "a", "completed", "failure", 1), ex("e3", "b", "completed", "success", 2)] });
     expect(r.ok && r.status.rings[2].environments[0]).toMatchObject({ state: "waiting", waitingFor: "previous_ring_failed" });
   });
+  it("keeps a later ring waiting while an earlier ring still has a deployment running", () => {
+    const more = [...envs, { id: "d", name: "Regional", tier: "prod", tags: ["tenant:regional", "ring:2"] }];
+    const r = fanOutStatus({ environments: more, selector: "tenant:*", executions: [ex("e1", "c", "completed", "success"), ex("e2", "a", "completed", "success", 1), ex("e3", "b", "in_progress", null, 2)] });
+    expect(r.ok && r.status.rings[2].environments[0]).toMatchObject({ state: "waiting", waitingFor: "previous_ring_not_deployed" });
+  });
   it("refuses a bad selector", () => {
     expect(fanOutStatus({ environments: envs, selector: "tenant", executions: [] })).toEqual({ ok: false, error: "selector_invalid" });
   });

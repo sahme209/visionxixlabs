@@ -15,7 +15,7 @@ describe("shared release gates", () => {
   it("applies change windows and freezes", () => {
     expect(changeWindowGate(null, input.now)).toEqual({ ok: true });
     expect(changeWindowGate({ utcWindows: "x" }, input.now)).toMatchObject({ ok: false, error: "change_window_unreadable" });
-    expect(changeWindowGate({ freezes: [{ startUtc: "2026-11-26T00:00:00Z", endUtc: "2026-11-27T00:00:00Z", reason: "Peak" }] }, input.now)).toMatchObject({ ok: false, error: "deployment_freeze_active", freezeReason: "Peak" });
+    expect(changeWindowGate({ freezes: [{ startUtc: "2026-11-26T00:00:00Z", endUtc: "2026-11-27T00:00:00Z", reason: "Peak" }] }, input.now)).toMatchObject({ ok: false, error: "deployment_freeze_active", freezeReason: "Peak", detail: 'Deployments to this environment are frozen ("Peak") until 2026-11-27 00:00 UTC. Nothing was dispatched.' });
     expect(changeWindowGate({ weekdays: ["Mon"], utcWindows: [{ start: "01:00", end: "02:00" }] }, input.now)).toMatchObject({ ok: false, error: "outside_change_window", nextOpen: { startUtc: "2026-11-30T01:00:00.000Z" } });
   });
   it("passes with no checks and no ring, and fails closed when stores are unreadable", async () => {
