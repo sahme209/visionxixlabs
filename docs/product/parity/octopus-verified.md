@@ -123,10 +123,10 @@ Architecture context: V19 has no execution agent or worker. Deploys dispatch the
 | O-113 | Argo CD: Argo CD live object status | PARTIAL | sync/health state only (argoCdClient.ts) |
 | O-114 | Argo CD: Git drift detection | PARTIAL | lib/releaseops/gitopsObservation.ts compares recorded vs applied commit; lib/releaseops/driftDetector.ts |
 | O-115 | Cloud: AWS: AWS deployments | USES | lib/releaseops/awsEcsDeployWorkflowTemplate.ts, lib/releaseops/serverlessDeployTemplates.ts (Lambda) |
-| O-116 | Cloud: AWS: Create S3 bucket step | MISSING | no S3 bucket/upload template |
-| O-117 | Cloud: AWS: Upload to S3 step | MISSING | no S3 bucket/upload template |
-| O-118 | Cloud: AWS: Deploy CloudFormation template step | MISSING | no CloudFormation template |
-| O-119 | Cloud: AWS: Delete CloudFormation stack step | MISSING | no CloudFormation template |
+| O-116 | Cloud: AWS: Create S3 bucket step | PARTIAL | A bucket can be created as a resource in the CloudFormation stack template (lib/releaseops/platformDeployTemplates.ts, aws_cloudformation); no dedicated create-bucket step — updated 3 Dec 2026 |
+| O-117 | Cloud: AWS: Upload to S3 step | HAS | S3 static files template: syncs a build folder from the dispatched commit to a bucket with delete, records the live commit in .v19/release.json and verifies it (lib/releaseops/platformDeployTemplates.ts, aws_s3) — added 3 Dec 2026 |
+| O-118 | Cloud: AWS: Deploy CloudFormation template step | HAS | CloudFormation template: change-set deploy of a template file from the dispatched commit with per-environment parameter files, v19-commit tag, automatic rollback on failure and stack outputs reported to the deployment (lib/releaseops/platformDeployTemplates.ts, aws_cloudformation) — added 3 Dec 2026 |
+| O-119 | Cloud: AWS: Delete CloudFormation stack step | HAS | CloudFormation stack delete runbook: one named stack, approved runbook run only, termination protection respected, waits for delete-complete (lib/releaseops/cloudFormationDeleteRunbookTemplate.ts) — added 3 Dec 2026 |
 | O-120 | Cloud: AWS: Deploy Amazon ECS service step | USES | lib/releaseops/awsEcsImageDeployWorkflowTemplate.ts |
 | O-121 | Cloud: AWS: Update Amazon ECS service step | USES | lib/releaseops/awsEcsDeployWorkflowTemplate.ts (restart/update service) |
 | O-122 | Cloud: AWS: Amazon ECS cluster target | HAS | DeploymentTarget (ecsCluster/ecsService) prisma/schema.prisma; lib/releaseops/serviceTargets.ts |
@@ -480,7 +480,7 @@ Architecture context: V19 has no execution agent or worker. Deploys dispatch the
 | 11 | O-435 | No static egress IPs | Route outbound ITSM/Git/Argo calls through a fixed-IP egress proxy and publish the IP list. |
 | 12 | O-344 | No tenant-scoped access control | Scope memberships/approvals to `tenant:` tag selectors and enforce them in deploy, runbook and variable routes. |
 | 13 | O-106, O-107 | No GitOps write step (image tag/manifest commit) | Reuse `commitFiles`/`createPullRequest` to bump image tags in the GitOps repo behind the same gates, then wait on Argo sync. |
-| 14 | O-118, O-119 | No CloudFormation deploy | Add a CloudFormation create/update/delete-stack workflow template using AWS OIDC, like the ECS template. |
+| 14 | O-118, O-119 | ~~No CloudFormation deploy~~ Done 3 Dec 2026 | CloudFormation deploy template and stack delete runbook shipped. |
 | 15 | O-124, O-132 | No Azure Web App deploy | Add an Azure Web App (with slot swap) workflow template and target type. |
 | 16 | O-168 | No certificate variables | Certificate library shipped 1 Dec 2026; remaining: reference a certificate from a deployment variable. |
 | 17 | O-138 | Terraform outputs not captured automatically | Deployment outputs shipped 1 Dec 2026; remaining: a Terraform template step that posts `terraform output -json` for the workflow. |
@@ -498,16 +498,16 @@ Architecture context: V19 has no execution agent or worker. Deploys dispatch the
 | 29 | O-006 | ~~No status badges~~ Done 1 Dec 2026 (round 34) | Public, unauthenticated SVG badge per repo+environment showing last deployed version and result. |
 | 30 | O-419 | No FIPS mode | FIPS-validated crypto build of the runtime for government buyers (later). |
 
-Lower-importance MISSING items not in the top 30: O-087/088 (K8s Service/Ingress builders), O-095 (Helm chart tracking), O-097 (orphaned objects), O-116/117 (S3 steps), O-138 (Terraform outputs), O-214 (delete releases), O-220 (optional phases), O-227 (package version rules), O-231 (custom release fields), O-232 (channel tenant restriction), O-235/O-451 (ephemeral channel/CLI), O-241/242 (substitution syntax/filters), O-261 (branch editing in UI), O-365 (MCP OAuth), O-366 (local MCP).
+Lower-importance MISSING items not in the top 30: O-087/088 (K8s Service/Ingress builders), O-095 (Helm chart tracking), O-097 (orphaned objects), O-116 (dedicated create-bucket step), O-138 (Terraform outputs), O-214 (delete releases), O-220 (optional phases), O-227 (package version rules), O-231 (custom release fields), O-232 (channel tenant restriction), O-235/O-451 (ephemeral channel/CLI), O-241/242 (substitution syntax/filters), O-261 (branch editing in UI), O-365 (MCP OAuth), O-366 (local MCP).
 
 ## Counts per status
 
 | Status | Count |
 |---|---|
-| HAS | 113 |
+| HAS | 116 |
 | USES | 45 |
-| PARTIAL | 108 |
-| MISSING | 56 |
+| PARTIAL | 109 |
+| MISSING | 52 |
 | N/A | 132 |
 | Total | 454 |
 

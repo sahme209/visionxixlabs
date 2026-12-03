@@ -70,6 +70,7 @@ export function v19ResolveSteps(artifact: DispatchArtifact | null, beforeLookup 
           [ -z "$INPUT_ENVIRONMENT" ] || [[ "$INPUT_ENVIRONMENT" =~ ^[a-z0-9][a-z0-9-]{0,62}$ ]] || { echo "environment is not a V19 environment name."; exit 1; }
           [ -z "$INPUT_EXECUTION" ] || [[ "$INPUT_EXECUTION" =~ ^[A-Za-z0-9_-]{1,64}$ ]] || { echo "v19_execution is not a V19 deployment record."; exit 1; }
           echo "DEPLOY_COMMIT=\${INPUT_COMMIT:-$GITHUB_SHA}" >> "$GITHUB_ENV"
+          echo "DEPLOY_ENVIRONMENT=$INPUT_ENVIRONMENT" >> "$GITHUB_ENV"
           echo "Deploying commit \${INPUT_COMMIT:-$GITHUB_SHA}\${INPUT_ENVIRONMENT:+ to $INPUT_ENVIRONMENT}\${INPUT_EXECUTION:+ (V19 deployment $INPUT_EXECUTION)}."
 `;
   if (!artifact) return commit + beforeLookup;

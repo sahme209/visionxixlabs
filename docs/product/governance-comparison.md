@@ -387,3 +387,15 @@ A parity audit found that the 15 deploy workflows V19 generates (Kubernetes roll
 Every template now declares the four inputs (all optional, so a person can still start one by hand), checks them before anything runs and deploys `inputs.commit`. A container image is `V19_IMAGE_REPOSITORY@<digest V19 checked>`; a hand-given image that isn't that digest is refused. An AMI or Google instance template is the newest one the build tagged or labelled `v19-commit` with the commit, looked up after cloud sign-in. A new test reads the input names straight from the deploy code, so the templates and the dispatch can't drift apart again, and it runs the generated bash for valid and hostile inputs.
 
 Parity: no rows change. This makes existing PARTIAL and HAS rows (H-009, H-127 and the template rows in all three files) work as described.
+
+## Round 43: CloudFormation and S3 deploys (3 December 2026)
+
+Octopus has steps to deploy and delete CloudFormation stacks and to upload to S3. V19 now has all three, built on round 42's dispatch contract so V19 can start them after its gates pass.
+
+- **CloudFormation deploy** (Services → More deploy templates → AWS CloudFormation): a change-set deploy of a template file in the commit V19 checked, tagged `v19-commit`. A `<template>.<environment>.json` file (parameter name to value) supplies that environment's parameters. A failed update rolls back by itself and the job fails unless the stack ends in a clean complete state. With a `V19_OUTPUTS_KEY` secret (an API key with `deploy:outputs`), the stack's outputs are reported to the V19 deployment, so staging reads what dev produced, the same way as round 14's deployment outputs.
+- **S3 static files**: syncs a build folder from the deployed commit to a bucket, deletes files the release no longer has, writes the live commit to `.v19/release.json` and reads it back to confirm. A V19 rollback syncs the earlier commit's files.
+- **CloudFormation stack delete runbook**: deletes one named stack as an approved runbook run only (freeze, change window and change ticket checked again), records the stack, its resource count and the approved reason, waits until AWS confirms deletion and shows the failed resources if it doesn't. It never turns off termination protection.
+
+AWS access is short-lived OIDC through the `V19_AWS_DEPLOY_ROLE_ARN` repository variable; V19 holds no AWS keys.
+
+Parity: O-117, O-118 and O-119 move to HAS; O-116 (create an S3 bucket) moves to PARTIAL, since a bucket can be created in the stack template but there's no dedicated step. Octopus now counts 116 HAS, 109 PARTIAL and 52 MISSING.

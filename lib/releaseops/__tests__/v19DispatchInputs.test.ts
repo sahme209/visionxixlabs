@@ -15,6 +15,8 @@ const platform: PlatformTemplateInput[] = [
   { target: "azure_container_apps", name: "api", resourceGroup: "rg-shop" },
   { target: "aws_asg", name: "web-asg", region: "us-east-1" },
   { target: "aws_sam", name: "orders", region: "us-east-1" },
+  { target: "aws_cloudformation", name: "orders-stack", region: "us-east-1", path: "infra/stack.yaml" },
+  { target: "aws_s3", name: "www.acme-site.com", region: "us-east-1", path: "dist" },
   { target: "gcp_functions", name: "fn", region: "europe-west1", runtime: "nodejs22" },
   { target: "gcp_mig", name: "web-mig", region: "europe-west1" },
   { target: "ssh_vm", host: "app1.example.com", user: "deploy", appDir: "/srv/app", service: "app" },
@@ -75,9 +77,9 @@ describe("generated templates accept V19's workflow-target dispatch", () => {
     const [, yaml] = all[0];
     const sent = runStep(yaml, "Check what V19 sent", { INPUT_COMMIT: COMMIT, INPUT_DIGEST: DIGEST, INPUT_ENVIRONMENT: "prod", INPUT_EXECUTION: "cmabc123" });
     expect(sent.ok).toBe(true);
-    expect(sent.githubEnv).toBe(`DEPLOY_COMMIT=${COMMIT}\n`);
+    expect(sent.githubEnv).toBe(`DEPLOY_COMMIT=${COMMIT}\nDEPLOY_ENVIRONMENT=prod\n`);
     expect(sent.out).toContain("to prod (V19 deployment cmabc123)");
-    expect(runStep(yaml, "Check what V19 sent", {}).githubEnv).toBe(`DEPLOY_COMMIT=${"c".repeat(40)}\n`);
+    expect(runStep(yaml, "Check what V19 sent", {}).githubEnv).toBe(`DEPLOY_COMMIT=${"c".repeat(40)}\nDEPLOY_ENVIRONMENT=\n`);
     const refusals: Array<Record<string, string>> = [{ INPUT_COMMIT: "main" }, { INPUT_DIGEST: "sha256:short" }, { INPUT_ENVIRONMENT: "Prod; rm -rf /" }, { INPUT_EXECUTION: "$(id)" }];
     for (const bad of refusals) {
       expect(runStep(yaml, "Check what V19 sent", bad).ok, JSON.stringify(bad)).toBe(false);
