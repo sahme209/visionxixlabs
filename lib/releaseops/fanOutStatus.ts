@@ -70,8 +70,13 @@ export function fanOutStatus(input: {
     return { ...base, state: "ready" };
   };
   let nextRing: number | null | "none" = "none";
+  // A ring never shows "ready" while an earlier ring still has a deployment running: it waits for it to finish.
+  let earlierRunning = false;
   const rings: RolloutRing[] = planned.plan.rings.map((r) => {
-    const environments = r.environments.map(envState);
+    const environments = r.environments.map(envState).map((e) => earlierRunning && e.state === "ready"
+      ? { ...e, state: "waiting" as const, waitingFor: "previous_ring_not_deployed" as const, detail: "Waiting for the previous ring to finish deploying." }
+      : e);
+    if (environments.some((e) => e.state === "running")) earlierRunning = true;
     const state: RingState = environments.every((e) => e.state === "deployed") ? "done"
       : environments.some((e) => e.state === "running" || e.state === "deployed" || e.state === "failed" || e.state === "rolled_back") ? "in_progress"
       : environments.some((e) => e.state === "ready") ? "ready" : "waiting";

@@ -5,7 +5,7 @@
  * tenant rings; and decide or follow deploy approvals. Environments, variables, approvals, change
  * windows and targets are configured in Settings → Environments.
  */
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { desktopClient, type DeploymentExecution, type VerifiedDesktopIdentity } from "../../lib/desktopClient";
 import { plainError } from "../../lib/errorMessages";
 import { activeFreezeLabel, DeployGroup, type EnvironmentListItem } from "./deployShared";
@@ -13,7 +13,7 @@ import { EnvironmentDeployPanel, EnvironmentDeployStatus } from "./EnvironmentDe
 import { FanOutPanel } from "./FanOutPanel";
 import { DeployApprovalsPanel } from "./DeployApprovalsPanel";
 
-export function DeployLauncher({ identity, now: fixedNow }: { identity: VerifiedDesktopIdentity; now?: Date }) {
+export function DeployLauncher({ identity, now: fixedNow, active = true }: { identity: VerifiedDesktopIdentity; now?: Date; active?: boolean }) {
   const [environments, setEnvironments] = useState<EnvironmentListItem[] | null>(null);
   const [executions, setExecutions] = useState<DeploymentExecution[]>([]);
   const [error, setError] = useState<string | null>(null);
@@ -30,6 +30,9 @@ export function DeployLauncher({ identity, now: fixedNow }: { identity: Verified
   // A freeze or rule changed in the CLI or on the web shows up when you come back to the app.
   useEffect(() => { const onFocus = () => load(); window.addEventListener("focus", onFocus); return () => window.removeEventListener("focus", onFocus); }, [load]);
   const changed = () => { load(); setRefreshKey((k) => k + 1); };
+  // Home is an overlay, so the Deployments tab stays mounted: reload approvals and status each time it is shown again.
+  const wasActive = useRef(active);
+  useEffect(() => { if (active && !wasActive.current) { load(); setRefreshKey((k) => k + 1); } wasActive.current = active; }, [active, load]);
 
   if (identity.kind !== "desktop_session") return null;
   const now = fixedNow ?? new Date();
