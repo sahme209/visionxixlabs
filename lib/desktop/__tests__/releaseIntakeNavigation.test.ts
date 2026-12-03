@@ -166,7 +166,7 @@ afterEach(()=>{cleanup();desktopClient.setSession(undefined);vi.unstubAllGlobals
 
 async function openIntake() {
   render(createElement(App));
-  fireEvent.click(await screen.findByRole('button', {name: 'Deployments'}));
+  fireEvent.click(await screen.findByRole('button', {name: 'Deployments'})); fireEvent.click(await screen.findByRole("tab", {name: /Planned releases/}));
   fireEvent.click(await screen.findByRole('button', {name: 'Plan a release'}));
   const title = screen.getByRole<HTMLInputElement>('textbox', {name: 'Request title'});
   fireEvent.change(title, {target: {value: 'Synthetic unsaved draft'}});
@@ -290,7 +290,7 @@ it('rejects a pending discard after same-token config replacement', async () => 
 
 it('offers ticket-first drafts from Tickets, not Deployments', async () => {
   render(createElement(App));
-  fireEvent.click(await screen.findByRole('button', {name: 'Deployments'}));
+  fireEvent.click(await screen.findByRole('button', {name: 'Deployments'})); fireEvent.click(await screen.findByRole("tab", {name: /Planned releases/}));
   await screen.findByRole('button', {name: 'Plan a release'});
   expect(screen.queryByRole('button', {name: 'Start from ticket'})).toBeNull();
 });
@@ -438,7 +438,7 @@ it.each([false,true])("preserves only the exact Batches selection hidden by sear
 it.each(["current", "advanced", "outside directory", "unavailable"] as const)("opens the selected release dependency from Deployments (%s)", async scenario => {
   batchAccess = true;
   render(createElement(App));
-  fireEvent.click(await screen.findByRole("button", {name: "Deployments"}));
+  fireEvent.click(await screen.findByRole("button", {name: "Deployments"})); fireEvent.click(await screen.findByRole("tab", {name: /Planned releases/}));
   const directory = await screen.findByRole("navigation", {name: "Select a release"});
   fireEvent.click(within(directory).getByRole("button", {name: /Payments staging/}));
   const inspect = await screen.findByRole("button", {name: "Inspect release dependencies"});
@@ -751,7 +751,7 @@ it('shows only the selected request’s recorded lifecycle stages without trigge
 
 it('summarizes only loaded release requests and retains totals through directory filters',async()=>{
   render(createElement(App));
-  fireEvent.click(await screen.findByRole('button',{name:'Deployments'}));
+  fireEvent.click(await screen.findByRole('button',{name:'Deployments'})); fireEvent.click(await screen.findByRole("tab", {name: /Planned releases/}));
   const summary=await screen.findByLabelText('Release request and recorded run summary');
   const counts=()=>Array.from(summary.querySelectorAll('dd'),count=>count.textContent);
   expect(counts().slice(0,2)).toEqual(['2','0']);
@@ -1227,7 +1227,7 @@ it("requires a new selection when a manually opened release advances on refresh"
 it("keeps the implicitly shown release version bound through a fast refresh", async () => {
   canReviewRelease = true;
   render(createElement(App));
-  fireEvent.click(await screen.findByRole("button", {name: "Deployments"}));
+  fireEvent.click(await screen.findByRole("button", {name: "Deployments"})); fireEvent.click(await screen.findByRole("tab", {name: /Planned releases/}));
   const directory = within(await screen.findByRole("navigation", {name: "Select a release"}));
   fireEvent.change(screen.getByRole("searchbox", {name: "Search loaded releases"}), {target: {value: "Payments"}});
   const displayed = directory.getByRole("button", {name: /Payments staging Version 3/});

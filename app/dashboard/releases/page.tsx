@@ -21,6 +21,7 @@ import {
 import { ReleaseWorkflowButton } from "@/components/releases/ReleaseWorkflowButton";
 import { PageIntro } from "@/components/dashboard/PageIntro";
 import { OnboardingChecklist } from "@/components/dashboard/OnboardingChecklist";
+import { cockpitReleaseStage, orderActionFirst } from "@/lib/ui/actionFirst";
 
 type SidebarTone = "emerald" | "amber" | "rose" | "blue" | "zinc";
 type RiskBadge = "low" | "medium" | "high" | "critical" | "unscored";
@@ -174,7 +175,7 @@ export default function ReleasesPage() {
             </div>
           ) : (
             <div className="space-y-3 mb-8">
-              {data.releases.map((r) => (
+              {orderActionFirst(data.releases, r => cockpitReleaseStage({ status: r.status, blockerCount: r.latestReadiness?.blockerCount })).map((r) => (
                 <ReleaseRow key={r.id} r={r} now={now} />
               ))}
             </div>

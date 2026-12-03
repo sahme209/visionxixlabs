@@ -9,12 +9,12 @@ afterEach(() => { cleanup(); });
 
 const state = (partial: Partial<SetupState>): SetupState => ({ github: false, environments: false, deploy: false, approver: false, ...partial });
 
-it("shows the four first-run steps in order and points the primary action at the next unfinished step", async () => {
+it("lists unfinished steps first, in order, moves finished ones to the bottom and points the primary action at the next unfinished step", async () => {
   const onOpen = vi.fn();
   render(createElement(SetupChecklist, { workspace: "ws_one", onOpen, read: async () => state({ github: true }) }));
   await screen.findByRole("heading", { name: "Get set up" });
   expect(screen.getByText(/1 of 4 done/)).toBeTruthy();
-  expect(screen.getAllByRole("heading", { level: 3 }).map(h => h.textContent)).toEqual(["See it work first: a sample deploy in 2 minutes", "Connect GitHub (done)", "Create environments", "Deploy once", "Add an approver"]);
+  expect(screen.getAllByRole("heading", { level: 3 }).map(h => h.textContent)).toEqual(["See it work first: a sample deploy in 2 minutes", "Create environments", "Deploy once", "Add an approver", "Connect GitHub (done)"]);
   expect(screen.queryByRole("button", { name: "Connect GitHub" })).toBeNull();
   const next = screen.getByRole("button", { name: "Create environments" });
   expect(next.className).toBe("studio-home-setup-primary");

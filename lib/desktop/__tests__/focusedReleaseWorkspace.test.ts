@@ -240,3 +240,11 @@ it("shows recent age at the directory snapshot and preserves the exact timestamp
   }));
   expect(screen.queryByText("10 minutes ago")).toBeNull();
 });
+it('lists releases that need someone first, then drafts, with closed releases last, and selects the top one',()=>{
+ const base={nextStep:'Next',attention:false,busy:false};
+ const rows:ReleaseWorkspaceItem[]=[{...base,id:'c1',title:'Closed newest',status:'closed'},{...base,id:'d1',title:'Draft newest',status:'draft'},{...base,id:'s1',title:'Submitted older',status:'submitted'},{...base,id:'c2',title:'Closed older',status:'closed'},{...base,id:'d2',title:'Draft blocked',status:'draft',attention:true}];
+ render(h(FocusedReleaseWorkspace,{items:rows,children:item=>h('p',null,item.title)}));
+ const order=within(screen.getByRole('navigation',{name:'Select a release'})).getAllByRole('button').map(button=>button.querySelector('.release-focus-item-title span')?.firstChild?.textContent);
+ expect(order).toEqual(['Submitted older','Draft blocked','Draft newest','Closed newest','Closed older']);
+ expect(screen.getByRole('button',{name:/Submitted older/}).getAttribute('aria-current')).toBe('true');
+});

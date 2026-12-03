@@ -3,7 +3,7 @@ import {SlackNotificationPanel} from '../components/SlackNotificationPanel';
 import {ConnectedActionsPanel} from '../components/ConnectedActionsPanel';
 import {SlackConnectionManager} from "../components/SlackConnectionManager";
 import type {GithubReconnectChallenge} from "../../../lib/desktop/githubInstallationReconnectContract";
-import { useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { Fragment, useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { open } from "@tauri-apps/plugin-shell";
 import { AlertTriangle, Check, CircleCheck, XCircle, LockKeyhole, RefreshCw, Search, Settings, X } from "lucide-react";
 import { connectionStatusLabel } from "../lib/integrationStatusPresentation";
@@ -383,7 +383,7 @@ function PluginsSkillsSession({ initialFilter="all",onReturnToBot,onOpenSettings
           <h2 className="sr-only">App connections</h2>
           <div className="studio-capabilities-table studio-app-connections" role="region" aria-label="App connection rows" tabIndex={0}><table>
             <thead><tr><th scope="col">App</th><th scope="col">Connection</th><th scope="col">Repository access</th><th scope="col">Supported use</th><th scope="col">Recorded check</th><th scope="col">Actions</th></tr></thead>
-            <tbody>{visibleProviders.map((provider) => {
+            <tbody>{visibleProviders.map((provider, providerIndex) => {
           const state = providerState(provider.id); const connected = state === "active" || state === "validated_read_only" || (["aws", "azure", "gcp", "airflow"].includes(provider.id) && state === "connected");
           const cloudReadOnly = ["aws", "azure", "gcp"].includes(provider.id) && state === "read_only_connected";
           const needsValidation = ["installation_recorded", "validation_overdue", "awaiting_validation", "needs_attention"].includes(state);
@@ -402,7 +402,8 @@ function PluginsSkillsSession({ initialFilter="all",onReturnToBot,onOpenSettings
           if(provider.id==='slack'&&connected)action=<div className="flex flex-wrap gap-2">{action}<button type="button" className="btn-secondary" onClick={()=>setSlackReviews(v=>!v)}>{slackReviews?'Close reviews':'Notification reviews'}</button></div>;
           if(provider.id==='github'&&state==='revoked'&&canManage)action=<div className="max-w-sm space-y-2 text-xs text-zinc-400">{githubHold?<button type="button" className="btn-secondary" disabled={working!==null} onClick={()=>void reloadGitHub()}>Reload GitHub status</button>:githubChallenge?<><p>Verified account: {githubChallenge.accountLogin} ({githubChallenge.accountType})</p><p>Repository access: {githubChallenge.repositorySelection==='all'?'All repositories':'Selected repositories'}</p><p>Review this existing installation before reconnecting. No new permissions are requested.</p><button type="button" className="btn-secondary" disabled={working!==null||Date.parse(githubChallenge.expiresAt)<=Date.now()} onClick={()=>void reconnectGitHub(true)}>Reconnect verified installation</button><button type="button" className="underline" disabled={working!==null} onClick={()=>setGithubChallenge(undefined)}>Dismiss review</button></>:<><button type="button" className="btn-secondary" disabled={working!==null||!integrations||!!integrationIssue} onClick={()=>void reconnectGitHub()}>{working==='provider:github'?'Connecting…':'Connect'}</button><details><summary className="cursor-pointer text-zinc-500">Other connection options</summary><button type="button" className="mt-2 underline" disabled={working!==null||!configured} onClick={()=>void connectProvider('github')}>Connect in browser ↗</button></details></>}</div>;
           if(validationRecovery.split(',').includes(provider.id))action=<div className="flex flex-wrap gap-2"><button type="button" disabled={working!==null} className="btn-secondary" onClick={()=>void load()} aria-label={`Reload ${provider.name==='Microsoft Teams'?'Teams':provider.name} status`}>Reload status</button><button type="button" className="btn-secondary" onClick={onOpenSettings}>Review consent</button></div>;
-          return <tr key={provider.id} data-inspected={inspectedProvider?.id === provider.id}>
+          const startsGroup = visibleProviders[providerIndex - 1]?.category !== provider.category;
+          return <Fragment key={provider.id}>{startsGroup && <tr className="studio-catalog-group-row"><th colSpan={6} scope="colgroup">{provider.category}</th></tr>}<tr data-inspected={inspectedProvider?.id === provider.id}>
             <th scope="row"><div className="studio-capability-name"><ProviderLogo provider={provider.id} /><div>{provider.name}<small>{provider.category}</small></div></div></th>
             <td>{(() => {
               const isConnected = configured && (connected || cloudReadOnly) && (state !== "validated_read_only" || provider.id !== "github" || readVerified);
@@ -418,7 +419,7 @@ function PluginsSkillsSession({ initialFilter="all",onReturnToBot,onOpenSettings
             <td>{cloudReadOnly && provider.id !== "aws" ? `${provider.name} read-only access is connected. Agent scans and deployments remain unavailable.` : provider.detail}</td>
             <td>{evidence.recordedCheck ?? <><span aria-hidden="true">—</span><span className="sr-only">Unavailable</span></>}</td>
             <td><div className="studio-capability-actions">{action}<button type="button" className="btn-secondary" aria-label={`Inspect ${provider.name}`} aria-haspopup="dialog" onClick={event => inspect("app", provider.id, event.currentTarget)}>Inspect</button></div></td>
-          </tr>;
+          </tr></Fragment>;
         })}</tbody></table></div></section>}
 
         {showOutlook&&<section aria-label="Outlook app" className="mt-6 rounded-2xl border border-white/[0.07] bg-white/[0.018] p-5"><div className="flex items-center justify-between gap-4"><div className="flex items-center gap-3"><ProviderLogo provider="outlook"/><div><h2 className="text-sm font-medium text-zinc-100">Outlook</h2><p className="mt-1 text-xs text-zinc-500">Your existing mailbox and calendar connection. Reads and separately governed actions keep their current access checks.</p></div></div><button type="button" className="btn-secondary shrink-0 whitespace-nowrap" aria-expanded={outlookManager} onClick={()=>setOutlookManager(v=>!v)}>{outlookManager?'Close Outlook':'Open Outlook'}</button></div>{outlookManager&&<div className="mt-4"><OutlookIntegrationCard embedded/></div>}</section>}

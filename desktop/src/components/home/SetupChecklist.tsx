@@ -2,6 +2,7 @@ import { CheckCircle2, Circle } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { desktopClient } from "../../lib/desktopClient";
 import { SampleFirstDeploy } from "../../../../components/shared/SampleFirstDeploy";
+import { orderActionFirst } from "../../../../lib/ui/actionFirst";
 
 export type SetupStepId = "github" | "environments" | "deploy" | "approver";
 export type SetupDestination = "integrations" | "environments" | "deployments" | "permissions";
@@ -38,7 +39,8 @@ export async function readSetupState(): Promise<SetupState> {
 
 /**
  * First-run path on Home: connect GitHub, create environments, deploy once, add an approver.
- * Hidden once every step is done, or when the person hides it for this workspace.
+ * Open steps are listed first and finished ones last. Hidden once every step is done, or when the
+ * person hides it for this workspace.
  */
 export function SetupChecklist({ workspace, active = true, onOpen, read = readSetupState }: {
   workspace: string;
@@ -83,7 +85,8 @@ export function SetupChecklist({ workspace, active = true, onOpen, read = readSe
       </div>} />
     </div>}
     <ol>
-      {STEPS.map(step => {
+      {/* Steps still to do come first, in order; finished ones drop to the bottom as one-line ticks. */}
+      {orderActionFirst(STEPS, step => state[step.id] === true ? "done" : "needs_action").map(step => {
         const done = state[step.id] === true;
         return <li key={step.id} data-done={done ? "true" : "false"}>
           {done ? <CheckCircle2 aria-hidden size={18} className="text-emerald-400" /> : <Circle aria-hidden size={18} className="text-zinc-500" />}

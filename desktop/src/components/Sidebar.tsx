@@ -1,4 +1,4 @@
-import { Bookmark, BookOpen, ChevronDown, Command, GitBranch, House, Layers, LayoutGrid, LifeBuoy, LogOut, MoreHorizontal, Settings, Sparkles, UserRound, Zap, Ticket } from "lucide-react";
+import { Bookmark, PanelLeftClose, PanelLeftOpen, BookOpen, ChevronDown, Command, GitBranch, House, Layers, LayoutGrid, LifeBuoy, LogOut, MoreHorizontal, Settings, Sparkles, UserRound, Zap, Ticket } from "lucide-react";
 import { workspaceLabel } from "../lib/workspaceLabel";
 import { useEffect, useState, type ComponentType, type SVGProps } from "react";
 import { useDismissibleDetails } from "../lib/useDismissibleDetails";
@@ -32,7 +32,7 @@ export const CUSTOMER_NAV_GROUPS: NavGroup[] = CUSTOMER_NAVIGATION.map(group => 
 
 const creditAmount = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" });
 
-export function Sidebar({ activeView, onNavigate, onOpenWelcome, homeVisible = false, compact = false, identity, usage, onOpenUsage, onOpenCommands, onSignOut }: { activeView: CustomerView; onNavigate: (view: CustomerView) => void; onOpenWelcome?: () => void; homeVisible?: boolean; compact?: boolean; identity?: VerifiedDesktopIdentity; usage?: DesktopUsageRead; onOpenUsage?: (button: HTMLButtonElement) => void; onOpenCommands?: () => void; onSignOut?: () => void }) {
+export function Sidebar({ activeView, onNavigate, onOpenWelcome, homeVisible = false, compact = false, onToggleCompact, identity, usage, onOpenUsage, onOpenCommands, onSignOut }: { activeView: CustomerView; onNavigate: (view: CustomerView) => void; onOpenWelcome?: () => void; homeVisible?: boolean; compact?: boolean; onToggleCompact?: () => void; identity?: VerifiedDesktopIdentity; usage?: DesktopUsageRead; onOpenUsage?: (button: HTMLButtonElement) => void; onOpenCommands?: () => void; onSignOut?: () => void }) {
   const [openGroups, setOpenGroups] = useState<Record<string, boolean>>(() =>
     Object.fromEntries(CUSTOMER_NAV_GROUPS.map((group) => [
       group.kind,
@@ -66,7 +66,11 @@ export function Sidebar({ activeView, onNavigate, onOpenWelcome, homeVisible = f
           <img src="/brand/v19-mark.svg" alt="" className="h-[29px] w-8 shrink-0 object-contain" />
           {!compact && <span className="studio-brand-name">V19</span>}
         </button>
+        {onToggleCompact && !compact && <button type="button" onClick={onToggleCompact} aria-label="Collapse sidebar" title="Collapse sidebar"
+          className="studio-rail-toggle no-drag ml-auto"><PanelLeftClose aria-hidden="true" size={16} /></button>}
       </div>
+      {onToggleCompact && compact && <button type="button" onClick={onToggleCompact} aria-label="Expand sidebar" title="Expand sidebar"
+        className="studio-rail-toggle no-drag mx-auto mt-2"><PanelLeftOpen aria-hidden="true" size={16} /></button>}
       {!compact && identity && (
         <details className="studio-rail-workspace" ref={workspaceDetails.ref} onKeyDown={workspaceDetails.onKeyDown} onBlur={workspaceDetails.onBlur}>
           <summary aria-label="Current workspace"><Layers aria-hidden="true" size={16} /><span className="truncate">{workspaceLabel(identity)}</span><ChevronDown aria-hidden="true" size={13} /></summary>

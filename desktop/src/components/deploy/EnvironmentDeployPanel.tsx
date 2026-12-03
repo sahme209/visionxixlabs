@@ -6,6 +6,7 @@
  * enforced by the server.
  */
 import { useEffect, useRef, useState } from "react";
+import { announceDeploymentStarted } from "../../lib/deploymentEvents";
 import { open } from "@tauri-apps/plugin-shell";
 import { desktopClient, type DeploymentExecution, type VerifiedDesktopIdentity } from "../../lib/desktopClient";
 import { humanError } from "../../lib/errorMessages";
@@ -218,6 +219,7 @@ export function EnvironmentDeployPanel({ environment, environments, identity, ex
       deployOperationRef.current = null;
       setDispatched({ tracked: Boolean(result.data.execution) });
       onDeployed();
+      announceDeploymentStarted();
     } finally {
       setDeploying(false);
     }

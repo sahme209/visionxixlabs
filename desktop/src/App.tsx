@@ -213,6 +213,13 @@ function AuthenticatedWorkspace({ identity, verifiedConfig, onSignOut }: {
   verifiedConfig: typeof desktopClient.config;
   onSignOut: () => Promise<void>;
 }) {
+  // The main navigation can collapse to icons on every screen; the choice is remembered per device.
+  const [railCollapsed, setRailCollapsed] = useState(() => { try { return localStorage.getItem("v19.sidebar.collapsed") === "1"; } catch { return false; } });
+  const toggleRail = () => setRailCollapsed(current => {
+    const next = !current;
+    try { localStorage.setItem("v19.sidebar.collapsed", next ? "1" : "0"); } catch { /* per-device convenience only */ }
+    return next;
+  });
   const content = useRef<HTMLElement>(null);
   const agentConversation = useRef<HTMLDivElement>(null);
   const releaseDialogReturn = useRef<"intake" | "workspace" | undefined>(undefined);
@@ -466,7 +473,7 @@ function AuthenticatedWorkspace({ identity, verifiedConfig, onSignOut }: {
       <Sidebar identity={identity} onOpenCommands={() => setCommandsOpen(true)} onSignOut={() => void onSignOut()} usage={canReadUsage ? desktopUsage : undefined} onOpenUsage={button => {
         if (!desktopUsage.loading && !desktopUsage.usage?.billingSnapshot?.allowance.available) desktopUsage.refresh();
         navigate("settings", undefined, undefined, button);
-      }} compact={false} activeView={activeView} onNavigate={navigate} homeVisible={welcomeVisible} onOpenWelcome={() => {setReleaseEntry(undefined);setReturnActivity(undefined);setBotAppsReturn(null);setWelcomeVisible(true)}} />
+      }} compact={railCollapsed} onToggleCompact={toggleRail} activeView={activeView} onNavigate={navigate} homeVisible={welcomeVisible} onOpenWelcome={() => {setReleaseEntry(undefined);setReturnActivity(undefined);setBotAppsReturn(null);setWelcomeVisible(true)}} />
       <div className="flex-1 flex flex-col min-w-0 min-h-0">
         <TopBar onOpenHelp={() => navigate("docs")} welcome={welcomeVisible} splitActive={splitVisible} onToggleSplit={workspaceVisible ? () => {setRepositoryVisited(true); setLocalEditorVisited(true); setSplitWorkspace(value => !value);} : undefined} activeView={activeView} identity={identity} onOpenCommands={() => setCommandsOpen(true)} />
         <OfflineBanner />

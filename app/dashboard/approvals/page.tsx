@@ -18,6 +18,7 @@ import { prisma } from "@/lib/db";
 import { currentContext } from "@/lib/auth/currentContext";
 import { ArrowRightIcon } from "@heroicons/react/24/outline";
 import { BulkProvider, BulkRowCheckbox, BulkActionBar, BulkSelectAll } from "./BulkActions";
+import { approvalItemStage, orderActionFirst } from "@/lib/ui/actionFirst";
 
 export const dynamic = "force-dynamic";
 
@@ -90,6 +91,8 @@ export default async function ApprovalsPage() {
       throw err;
     }
   }
+  // What needs a decision or a retry (pending, failed) comes first; applied, rejected and expired items last.
+  items = orderActionFirst(items, approvalItemStage);
 
   // Resolve approval → source finding via planItemId → recommendationId
   // → findingId. One bulk join keeps the cost flat regardless of the

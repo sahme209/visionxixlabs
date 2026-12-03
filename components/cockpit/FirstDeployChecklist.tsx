@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { STARTING_POINTS, type FirstDeployStep } from "@/lib/onboarding/firstDeploySteps";
+import { orderActionFirst } from "@/lib/ui/actionFirst";
 
 /** Getting-started steps on Overview, each marked done only from real workspace records. */
 /** sampleDone: true or false from the workspace audit record, null when it could not be read (shown as not done). */
@@ -19,7 +20,8 @@ export function FirstDeployChecklist({ steps, sampleDone = null }: { steps: read
         <Link href="/control/first-deploy" className="inline-flex min-h-8 shrink-0 items-center rounded-full bg-zinc-100 px-3.5 text-[13px] font-medium text-zinc-950 hover:bg-white">{sampleDone === true ? "Run it again" : "Try the sample deploy"}</Link>
       </div>
       <ol className="mt-4 grid gap-3 md:grid-cols-2">
-        {steps.map((s, i) => (
+        {/* Open steps first, keeping their step numbers; finished ones move to the bottom. */}
+        {orderActionFirst(steps.map((s, i) => ({ s, i })), ({ s }) => s.done ? "done" : "needs_action").map(({ s, i }) => (
           <li key={s.id} className="flex gap-3 rounded-xl bg-white/[0.03] p-4">
             <span aria-hidden="true" className={`mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[11px] ${s.done ? "bg-zinc-200 text-zinc-900" : "border border-white/20 text-zinc-400"}`}>{s.done ? "✓" : i + 1}</span>
             <div className="min-w-0">

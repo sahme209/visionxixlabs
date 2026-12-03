@@ -9,7 +9,8 @@ function auditOutcomeTone(outcome: string): {tone: StatusTone; shape: StatusShap
   return null;
 }
 import { ArrowRight, Box, ChevronRight, FileText, GitBranch, History, Layers, ListChecks, Play, ShieldCheck, Sparkles, SquareStack, Users } from "lucide-react";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import { PageTabPanel, PageTabs } from "../components/PageTabs";
 import { z } from "zod";
 import { HOME_DRAFT_MAX_LENGTH, type HomePlanningContext, type HomePlanningIntent } from "../lib/agentDraftRequest";
 import { desktopClient, type DeploymentOutcomeSummaryDto } from "../lib/desktopClient";
@@ -23,6 +24,7 @@ import { changeWindowState, formatCountdown } from "../../../lib/releaseops/chan
 import { humanizeDeploymentActivity } from "../../../lib/releaseops/deploymentActivityWording";
 import { personDisplayName } from "../../../lib/identity/personDisplayName";
 import { releaseJourney } from "../../../lib/customerJourney/journey";
+import { orderActionFirst, releaseRequestStage } from "../../../lib/ui/actionFirst";
 
 export interface SavedReleaseLink {
   id: string;
@@ -275,7 +277,8 @@ function StudioWelcomeView({ active = true, workspace, onOpenSetup, askWorkspace
             const currentRelease = unique.get(returnActivity.id);
             if (currentRelease && currentRelease.version > returnActivity.version) newerVersion = currentRelease.version;
           }
-          releases = rows.slice(0, 4);
+          // Open releases (waiting on review, then drafts) come before closed ones; newest first within each.
+          releases = orderActionFirst(rows, releaseRequestStage).slice(0, 4);
           loadedRows = rows;
           nextActions = rows.filter(row => row.nextAction).slice(0, 3);
         }
@@ -296,6 +299,8 @@ function StudioWelcomeView({ active = true, workspace, onOpenSetup, askWorkspace
     const nextAction = nextActionOrigin.current === returnActivity ? actionRows.current.get(returnActivity.id) : undefined;
     (nextAction ?? activityRows.current.get(returnActivity.id) ?? activityHeading.current)?.focus();
   }, [active, recent, returnActivity]);
+  const homeTabsId = useId();
+  const [homeTab, setHomeTab] = useState<"overview" | "pipeline">("overview");
   const ownedActivity = recent?.owner === releaseOwner && recent.config === releaseConfig &&
     recent.returnActivity === returnActivity ? recent : undefined;
   // Optional activity filter over the already-loaded rows; it never issues another request.
@@ -367,6 +372,11 @@ function StudioWelcomeView({ active = true, workspace, onOpenSetup, askWorkspace
         <button type="submit" className="studio-home-plan-submit" disabled={!draft.trim() || Boolean(planBlocked)} aria-describedby={planBlocked ? "studio-home-planner-note" : undefined}><ArrowRight size={15} aria-hidden />{mode.action}</button>
       </div>
     </form>}
+    <PageTabs idPrefix={homeTabsId} label="Home sections" current={homeTab} onChange={setHomeTab} tabs={[
+      {id: "overview", label: "Overview", count: ownedActivity?.nextActions.length || undefined, hint: "Next actions, recent deployment activity and change windows"},
+      {id: "pipeline", label: "Release pipeline", hint: "The five steps every release follows"},
+    ]}/>
+    <PageTabPanel tabsPrefix={homeTabsId} id="overview" current={homeTab}>
     <dl aria-label="Loaded release summary" aria-busy={releases === undefined} className="studio-home-summary">
       {releaseSummary.map(({key, label}) => <div key={key}>
         <dt>{label}</dt>
@@ -450,7 +460,10 @@ function StudioWelcomeView({ active = true, workspace, onOpenSetup, askWorkspace
     </nav>
     </div>
     </div>
-    <ReleasePipeline onOpen={onDeploy}/>
+    </PageTabPanel>
+    <PageTabPanel tabsPrefix={homeTabsId} id="pipeline" current={homeTab}>
+      <ReleasePipeline onOpen={onDeploy}/>
+    </PageTabPanel>
   </section>;
 }
 

@@ -9,6 +9,7 @@ import { useCallback, useEffect, useState } from "react";
 import { desktopClient, type DeployApprovalRequestView, type GatewayApprovalRequestView } from "../../lib/desktopClient";
 import { humanError } from "../../lib/errorMessages";
 import { DeployGroup, type EnvironmentListItem } from "./deployShared";
+import { deployApprovalStage, orderActionFirst } from "../../../../lib/ui/actionFirst";
 
 const when = (iso: string) => new Date(iso).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
 const progress = (q: Pick<DeployApprovalRequestView, "approvals" | "requiredApprovals">) => `${q.approvals} of ${q.requiredApprovals} approval${q.requiredApprovals === 1 ? "" : "s"}`;
@@ -63,7 +64,8 @@ export function DeployApprovalsPanel({ environments, refreshKey = 0 }: { environ
 
   const waiting = toDecide.filter((q) => !q.youApproved || messages[q.id]);
   const voted = toDecide.filter((q) => q.youApproved && !messages[q.id]);
-  const recentMine = mine.filter((q) => q.status === "pending" || Date.now() - Date.parse(q.createdAt) < 7 * 86_400_000).slice(0, 10);
+  // Approved requests you can deploy now come first, then ones still waiting, then decided or lapsed ones.
+  const recentMine = orderActionFirst(mine.filter((q) => q.status === "pending" || Date.now() - Date.parse(q.createdAt) < 7 * 86_400_000), deployApprovalStage).slice(0, 10);
   return (
     <div id="deploy-approvals" aria-label="Approvals">
       <DeployGroup label="Deploy approvals waiting for you">
