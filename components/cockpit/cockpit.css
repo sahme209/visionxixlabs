@@ -6,6 +6,10 @@
 .cockpit-content h2 { letter-spacing: -.02em; }
 .cockpit-content :is(.text-zinc-500, .text-zinc-600) { color: #a1a1aa; }
 .cockpit-content :is(button, input, select, summary, a):focus-visible { outline: 2px solid #fb923c; outline-offset: 3px; }
+/* WCAG 2.4.7: every interactive control in the shell, menus and dialogs shows focus. */
+.cockpit-shell :is(button, input, select, textarea, summary, a, [tabindex]:not([tabindex="-1"])):focus-visible { outline: 2px solid #fb923c; outline-offset: 2px; }
+/* WCAG 1.4.3: small muted text in the sidebar and dialogs stays at 4.5:1 or better. */
+.cockpit-shell :is(.cockpit-sidebar, [role="dialog"], header) :is(.text-zinc-500, .text-zinc-600) { color: #a1a1aa; }
 .cockpit-content :is(button, input, select) { scroll-margin-block: 5rem; }
 .cockpit-content .rounded-3xl { border-radius: 16px; }
 .cockpit-content :is(.mt-10, .mt-12) { margin-top: 28px; }
