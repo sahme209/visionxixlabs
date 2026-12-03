@@ -1,0 +1,95 @@
+import "server-only";
+
+import { prisma } from "@/lib/db";
+import { loadAppEnv } from "@/lib/config/env";
+import { appendAuditEvent, type AuditEventRepo } from "@/lib/releaseops/auditEventResponder";
+import { loadForgejoCredential, recordForgejoCheck } from "./forgejoConnection";
+import { createForgejoMergeCheckClient, runMergeChecks, type MergeCheckOutcome } from "./forgejoMergeCheckClient";
+import type { MergeCheckRule } from "./mergeCheck";
+
+/**
+ * Runs the V19 merge check for every repository the workspace registered on
+ * its connected Forgejo / Gitea server. Used by the cockpit's "Check now"
+ * button and the 5-minute cron.
+ */
+
+export type RepositoryMergeCheckResult =
+  | { repository: string; ok: true; outcomes: MergeCheckOutcome[] }
+  | { repository: string; ok: false; error: "forgejo_auth_failed" | "forgejo_status_write_denied" | "forgejo_api_failed" };
+
+export interface MergeCheckRunSummary {
+  connected: boolean;
+  repositories: RepositoryMergeCheckResult[];
+}
+
+const KNOWN_ERRORS = new Set(["forgejo_auth_failed", "forgejo_status_write_denied", "forgejo_api_failed"]);
+
+export async function runForgejoMergeChecksForOrganization(
+  organizationId: string,
+  opts: { actorUserId?: string; signal?: AbortSignal; fetchImpl?: typeof fetch } = {},
+): Promise<MergeCheckRunSummary> {
+  const credential = await loadForgejoCredential(organizationId);
+  if (!credential) return { connected: false, repositories: [] };
+
+  const repositories = (await prisma.repository.findMany({
+    where: { organizationId, provider: "forgejo" },
+    orderBy: [{ remoteOwner: "asc" }, { remoteName: "asc" }],
+    select: { id: true, remoteOwner: true, remoteName: true, remoteUrl: true },
+    take: 25,
+  })).filter((repository) => {
+    try { return new URL(repository.remoteUrl).origin === credential.baseUrl; } catch { return false; }
+  });
+
+  const targetUrl = new URL("/control/integrations/forgejo", loadAppEnv().appUrl).toString();
+  const results: RepositoryMergeCheckResult[] = [];
+  let sawAuthFailure = false;
+  let sawSuccess = false;
+
+  for (const repository of repositories) {
+    const name = `${repository.remoteOwner}/${repository.remoteName}`;
+    const policies = await prisma.branchEnvironmentPolicy.findMany({
+      where: { organizationId, repositoryId: repository.id, enabled: true },
+      select: {
+        branchPattern: true, requireChangeTicket: true, requireTestsPassing: true, requiredCheckNames: true,
+        environment: { select: { name: true } },
+      },
+    });
+    const rules: MergeCheckRule[] = policies.map((policy) => ({
+      branchPattern: policy.branchPattern,
+      environmentName: policy.environment.name,
+      requireChangeTicket: policy.requireChangeTicket,
+      requireTestsPassing: policy.requireTestsPassing,
+      requiredCheckNames: policy.requiredCheckNames,
+    }));
+    try {
+      const client = createForgejoMergeCheckClient(credential, { owner: repository.remoteOwner, name: repository.remoteName }, opts);
+      const outcomes = await runMergeChecks(client, rules, targetUrl);
+      sawSuccess = true;
+      results.push({ repository: name, ok: true, outcomes });
+      for (const outcome of outcomes.filter((item) => item.result === "posted")) {
+        await appendAuditEvent(prisma as unknown as AuditEventRepo, {
+          organizationId,
+          kind: "forgejo.merge_check.posted",
+          subjectKind: "repository",
+          subjectId: repository.id,
+          outcome: outcome.verdict.state === "success" ? "ok" : "blocked",
+          summary: `V19 merge check on ${name}#${outcome.number}: ${outcome.verdict.state} (${outcome.verdict.description})`,
+          actorUserId: opts.actorUserId ?? null,
+          detailJson: { number: outcome.number, headSha: outcome.headSha, state: outcome.verdict.state, reasons: outcome.verdict.reasons, environments: outcome.verdict.environments },
+        });
+      }
+    } catch (error) {
+      const code = error instanceof Error && KNOWN_ERRORS.has(error.message)
+        ? error.message as "forgejo_auth_failed" | "forgejo_status_write_denied" | "forgejo_api_failed"
+        : "forgejo_api_failed";
+      if (code === "forgejo_auth_failed") sawAuthFailure = true;
+      // Reads succeeded before a refused write, so the token itself is fine.
+      if (code === "forgejo_status_write_denied") sawSuccess = true;
+      results.push({ repository: name, ok: false, error: code });
+    }
+  }
+
+  if (sawAuthFailure) await recordForgejoCheck(organizationId, "auth_failed");
+  else if (sawSuccess) await recordForgejoCheck(organizationId, "ok");
+  return { connected: true, repositories: results };
+}

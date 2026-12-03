@@ -65,6 +65,8 @@ import { AppUpdateSettings } from "../components/AppUpdates";
 import { useSearchShortcut } from "../lib/useSearchShortcut";
 import { signOutDesktopCredentials } from "../lib/activeDesktopCredential";
 import { AuditLogExport } from "../components/AuditLogExport";
+import { AuditStreamsPanel } from "../components/AuditStreamsPanel";
+import { EvidencePackForm } from "../components/EvidencePackDownload";
 import { branchPolicyBlockers, deployTargetProblems, identityProviderProblems, planSummary } from "../lib/settingsForms";
 import { normalizeAiProviderStatus, toggleApprovedModel, setApprovedGatewayDefault, removeUnavailableGatewayApprovals, isModelApproved, isConcreteGatewayModelId, type ModelPolicy, type ProviderModels } from "../lib/aiProviderStatus";
 import { markNotificationPrefDirty, notifyResult, openExternal, type NotificationRequestResult } from "../lib/notifications";
@@ -314,7 +316,7 @@ export function SettingsView({ identity, initialSection, onClose, onOpenReposito
           {active === "environments" && <EnvironmentsSection identity={identity} onOpenDeployments={onOpenDeployments} />}
           {active === "identity" && <><IdentitySection identity={identity} /><ChatApprovalsSection /><EnterpriseSection /></>}
           {active === "audit" && <section aria-label="Audit" className="space-y-5">
-            <SectionHeading title="Audit" detail="Every deploy, approval, rollback and settings change is recorded. Review it in the browser or export it for an auditor." />
+            <SectionHeading title="Audit" detail="Every deploy, approval, rollback and settings change is recorded. Review it in the browser, export it for an auditor, download a signed evidence pack per release, or stream it to your SIEM." />
             <div className="flex flex-wrap items-start gap-3">
               <button type="button" className="btn-secondary" aria-describedby="settings-audit-scope" onClick={() => void openAuditLog()}>
                 <FileText size={15} strokeWidth={1.75} aria-hidden="true" />View audit log
@@ -324,6 +326,8 @@ export function SettingsView({ identity, initialSection, onClose, onOpenReposito
             <span id="settings-audit-scope" className="sr-only">Opens Audit &amp; Security for the workspace selected in your browser. Access requires a workspace owner, administrator, security reviewer or read-only member.</span>
             {auditLogOpenFailed && <div className="studio-settings-audit-error" role="alert">The audit log could not be opened. Try again.</div>}
             <AuditIntegrityPanel />
+            <EvidencePackForm />
+            <AuditStreamsPanel canManage={identity.role === "owner" || identity.role === "admin"} />
           </section>}
           {active === "worktrees" && <WorktreesSection onOpenRepository={onOpenRepository} />}
           {active === "integrations" && <IntegrationsSection identity={identity} />}
@@ -2012,9 +2016,11 @@ function OidcSetupPanel({ provider, onChanged }: { provider: IdentityProviderLis
             <p className="text-zinc-200">1. Add V19 to your identity provider</p>
             <p>Service provider metadata: <code className="select-all break-all text-zinc-200">{`${cockpitOrigin()}/api/sso/saml/${provider.id}/metadata`}</code></p>
             <p>Entity ID is the same URL. Reply (ACS) URL: <code className="select-all text-zinc-200">{`${cockpitOrigin()}/api/sso/saml/acs`}</code>. Send the email as the NameID and sign the assertion.</p>
+            <p>People can also start from V19&apos;s tile in your identity provider&apos;s app portal; V19 then starts a normal sign-in with this connection.</p>
           </div>
         ) : <>
         <p>Register this redirect URI with your identity provider: <code className="select-all text-zinc-200">{`${cockpitOrigin()}/api/sso/oidc/callback`}</code></p>
+        <p>For an app tile in your identity provider&apos;s portal, set its initiate login URI to <code className="select-all break-all text-zinc-200">{`${cockpitOrigin()}/api/sso/oidc/initiate?iss=${encodeURIComponent(provider.issuerOrEntityId)}`}</code></p>
         <div className="space-y-2">
           <p className="text-zinc-200">1. Client {provider.clientSecretSet ? "(secret set)" : ""}</p>
           <input aria-label="OIDC client ID" className={inputClass} placeholder="Client ID" value={clientId} onChange={(e) => setClientId(e.target.value)} />
@@ -2043,8 +2049,8 @@ function OidcSetupPanel({ provider, onChanged }: { provider: IdentityProviderLis
         {provider.status === "active" && (
           <div className="space-y-2">
             <p className="text-zinc-200">5. Require company sign-in {provider.enforceSso ? "(on)" : "(off)"}</p>
-            <p>When on, people with an email on a verified domain can only sign in through your identity provider; password, Google, GitHub and GitLab sign-in are refused for them. Workspace owners can still use their usual sign-in, so a broken identity provider can&apos;t lock you out. Only owners can change this.</p>
-            <button type="button" className={button} disabled={busy !== null} onClick={() => void run("enforce", () => desktopClient.setIdentityProviderEnforcement(provider.id, !provider.enforceSso), provider.enforceSso ? "Other sign-in methods are allowed again." : "Company sign-in is now required for your verified domains.")}>{busy === "enforce" ? "Saving…" : provider.enforceSso ? "Stop requiring company sign-in" : "Require company sign-in"}</button>
+            <p>When on, people with an email on a verified domain can only sign in through your identity provider; password, Google, GitHub and GitLab sign-in are refused for them. Turning it on also signs out the desktop apps of members on those domains, and browser sessions that used another method stop working; they sign in again with company sign-in. Workspace owners can still use their usual sign-in, so a broken identity provider can&apos;t lock you out. Only owners can change this.</p>
+            <button type="button" className={button} disabled={busy !== null} onClick={() => void run("enforce", () => desktopClient.setIdentityProviderEnforcement(provider.id, !provider.enforceSso), provider.enforceSso ? "Other sign-in methods are allowed again." : "Company sign-in is now required for your verified domains. Members on those domains sign in again with it.")}>{busy === "enforce" ? "Saving…" : provider.enforceSso ? "Stop requiring company sign-in" : "Require company sign-in"}</button>
           </div>
         )}
         {message && <p role="status" className="text-zinc-300">{message}</p>}
@@ -2404,8 +2410,11 @@ function RepositoriesPanel() {
   const [provider, setProvider] = useState("github");
   const [remoteOwner, setRemoteOwner] = useState("");
   const [remoteName, setRemoteName] = useState("");
+  const [remoteUrl, setRemoteUrl] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // A self-hosted server has no default host, so its https:// address is required.
+  const needsUrl = provider === "forgejo";
 
   const load = useCallback(() => {
     void desktopClient.listRepositories().then((result) => {
@@ -2419,9 +2428,10 @@ function RepositoriesPanel() {
   async function register() {
     setBusy(true); setError(null);
     try {
-      const result = await desktopClient.registerRepository({ provider, remoteOwner, remoteName });
-      if (!result.ok) { setError(plainError(result.error)); return; }
-      setRemoteOwner(""); setRemoteName("");
+      const result = await desktopClient.registerRepository({ provider, remoteOwner, remoteName, ...(needsUrl ? { remoteUrl: remoteUrl.trim() } : {}) });
+      // The server's owner/name codes are shared with other forms; say it in repository terms here.
+      if (!result.ok) { setError(plainError(result.error === "owner_invalid" || result.error === "name_invalid" ? "repository_name_invalid" : result.error)); return; }
+      setRemoteOwner(""); setRemoteName(""); setRemoteUrl("");
       load();
       // Other settings (branch policies) list repositories too; tell them to reload.
       window.dispatchEvent(new Event(REPOSITORIES_CHANGED));
@@ -2445,14 +2455,16 @@ function RepositoriesPanel() {
               <option value="github">GitHub</option>
               <option value="gitlab">GitLab</option>
               <option value="azuredevops">Azure DevOps</option>
+              <option value="forgejo">V19 Code (Forgejo / Gitea)</option>
               <option value="other">Other</option>
             </select>
           </label>
           <LabeledInput label="Owner / org" placeholder="acme" value={remoteOwner} onChange={setRemoteOwner} />
           <LabeledInput label="Repo name" placeholder="widgets" value={remoteName} onChange={setRemoteName} />
         </div>
+        {needsUrl && <LabeledInput label="Repository address" placeholder="https://code.example.com/acme/widgets" value={remoteUrl} onChange={setRemoteUrl} />}
         <div className="flex items-center gap-3">
-          <button data-help-id="settings.workspace.repository-register" type="button" onClick={() => void register()} disabled={busy || !remoteOwner || !remoteName} className="inline-flex items-center gap-2 rounded-lg border border-white/10 bg-white/4 px-3 py-2 text-xs text-zinc-200 hover:bg-white/8 disabled:opacity-50">
+          <button data-help-id="settings.workspace.repository-register" type="button" onClick={() => void register()} disabled={busy || !remoteOwner || !remoteName || (needsUrl && !remoteUrl.trim().startsWith("https://"))} className="inline-flex items-center gap-2 rounded-lg border border-white/10 bg-white/4 px-3 py-2 text-xs text-zinc-200 hover:bg-white/8 disabled:opacity-50">
             {busy ? "Registering…" : "Register repository"}
           </button>
         </div>

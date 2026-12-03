@@ -4,10 +4,10 @@ import {withUnenrolledConfigurationMutation} from '@/lib/desktop/configurationMu
  * POST /api/desktop/identity-providers
  * Body (POST): { protocol, issuerOrEntityId, metadataDocument, managedDomains, roleMapping, requireMfaClaim }
  *
- * Config management only — see docs/ENTERPRISE_IDENTITY_DESIGN.md. No
- * sign-in path reads this table yet; a created provider starts and stays
- * "pending" until a real metadata exchange ships. Admin/owner-only —
- * this is tenant-wide security configuration.
+ * Config management — see docs/ENTERPRISE_IDENTITY_DESIGN.md. A created
+ * provider starts "pending" and signs no one in until its client or metadata
+ * is set, its domains are verified, a test sign-in passes and an admin
+ * activates it. Admin/owner-only — tenant-wide security configuration.
  */
 
 import { NextResponse, type NextRequest } from "next/server";

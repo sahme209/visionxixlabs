@@ -176,7 +176,7 @@
     {
       "href": "/docs/releaseops",
       "source": "app/docs/releaseops/page.tsx",
-      "sourceSha256": "22f9bd45ed6bb418224456085543d8a2c753e3ef694e382f694030b49d7f576f",
+      "sourceSha256": "877dcd6ff2c89d6be97b4c07aca763ca5b45af5dc938ab51c1493e1c2e7f01fb",
       "fields": [
         "ReleaseOps overview.",
         "ReleaseOps is the deployment-governance workflow inside V19 Agent. It records and coordinates work around existing source-control, CI/CD, infrastructure, change-management, and communication systems.",
@@ -513,7 +513,7 @@
     {
       "href": "/docs/members",
       "source": "app/docs/members/page.tsx",
-      "sourceSha256": "01b6bab44c88316730457659afb18a2b83451d59acd575a26e8b081c5d420735",
+      "sourceSha256": "873ace2112136670566740baddd56e74021a723757d3596ea1b42dc70e7e1049",
       "fields": [
         "Invite people and manage roles.",
         "Owners and admins manage members on Control → Members. Every change is recorded in the audit log.",
@@ -530,7 +530,7 @@
     {
       "href": "/docs/sso-setup",
       "source": "app/docs/sso-setup/page.tsx",
-      "sourceSha256": "1557648c7d23dbf6e025d233b3ac6b88648b92c84813faffd5074b40d1347e76",
+      "sourceSha256": "d69aeaa1ae7844f874c4af99a1e776db630814fd8c2f3469e7b0fab13c2dced2",
       "fields": [
         "Set up company sign-in.",
         "Connect V19 to Okta, Microsoft Entra ID, Google Workspace or any other OIDC or SAML identity provider, decide which groups get which role, and keep your provider's MFA and offboarding in force.",
@@ -612,7 +612,7 @@
     {
       "href": "/docs/audit-logs",
       "source": "app/docs/audit-logs/page.tsx",
-      "sourceSha256": "df285db18a414b5709392e98de2f12e4acd9ad91e791334d33944ce3dfaf913d",
+      "sourceSha256": "be80340b8907546c88abe84b5d3d1b9a907a4cdb310338205a54b5d1e07f48a8",
       "fields": [
         "Read the evidence, not just the status.",
         "A saved decision, an attempted action and an observed external result answer different questions.",

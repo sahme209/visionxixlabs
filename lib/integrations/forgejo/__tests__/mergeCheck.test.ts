@@ -1,0 +1,103 @@
+import { describe, expect, it } from "vitest";
+import { decideMergeCheck, hasChangeTicket, MERGE_CHECK_CONTEXT, type MergeCheckInput } from "../mergeCheck";
+
+const HEAD = "a".repeat(40);
+const OLD = "b".repeat(40);
+const prodRule = { branchPattern: "main", environmentName: "Production", requireChangeTicket: false, requireTestsPassing: false, requiredCheckNames: [] };
+
+function input(overrides: Partial<MergeCheckInput> = {}): MergeCheckInput {
+  return {
+    targetBranch: "main",
+    headSha: HEAD,
+    authorLogin: "dana",
+    title: "Fix checkout",
+    body: "",
+    labels: [],
+    reviews: [{ reviewerLogin: "lee", state: "APPROVED", commitId: HEAD, dismissed: false }],
+    statuses: [],
+    rules: [prodRule],
+    ...overrides,
+  };
+}
+
+describe("decideMergeCheck", () => {
+  it("passes a branch no deploy rule covers", () => {
+    const verdict = decideMergeCheck(input({ targetBranch: "feature/x", reviews: [] }));
+    expect(verdict.state).toBe("success");
+    expect(verdict.description).toMatch(/No V19 deploy rule covers feature\/x/);
+  });
+
+  it("passes with an approval on the head commit from someone else", () => {
+    const verdict = decideMergeCheck(input());
+    expect(verdict).toMatchObject({ state: "success", reasons: [], environments: ["Production"] });
+    expect(verdict.description).toBe("Meets V19 rules for Production.");
+  });
+
+  it("does not count the author's own approval, a stale approval or a dismissed one", () => {
+    for (const review of [
+      { reviewerLogin: "Dana", state: "APPROVED", commitId: HEAD, dismissed: false },
+      { reviewerLogin: "lee", state: "APPROVED", commitId: OLD, dismissed: false },
+      { reviewerLogin: "lee", state: "APPROVED", commitId: HEAD, dismissed: true },
+    ]) {
+      const verdict = decideMergeCheck(input({ reviews: [review] }));
+      expect(verdict.state).toBe("pending");
+      expect(verdict.reasons).toEqual(["approval_missing"]);
+    }
+  });
+
+  it("blocks when the latest review from a reviewer asks for changes", () => {
+    const verdict = decideMergeCheck(input({ reviews: [
+      { reviewerLogin: "lee", state: "APPROVED", commitId: HEAD, dismissed: false },
+      { reviewerLogin: "sam", state: "REQUEST_CHANGES", commitId: HEAD, dismissed: false },
+    ] }));
+    expect(verdict.state).toBe("failure");
+    expect(verdict.reasons).toContain("changes_requested");
+  });
+
+  it("uses each reviewer's latest review only", () => {
+    const verdict = decideMergeCheck(input({ reviews: [
+      { reviewerLogin: "lee", state: "REQUEST_CHANGES", commitId: HEAD, dismissed: false },
+      { reviewerLogin: "lee", state: "COMMENT", commitId: HEAD, dismissed: false },
+      { reviewerLogin: "lee", state: "APPROVED", commitId: HEAD, dismissed: false },
+    ] }));
+    expect(verdict.state).toBe("success");
+  });
+
+  it("requires a change ticket when any matching rule asks for one", () => {
+    const rules = [prodRule, { ...prodRule, branchPattern: "ma*", environmentName: "Staging", requireChangeTicket: true }];
+    expect(decideMergeCheck(input({ rules })).reasons).toEqual(["change_ticket_missing"]);
+    expect(decideMergeCheck(input({ rules, title: "CHG0012345 fix checkout" })).state).toBe("success");
+    expect(decideMergeCheck(input({ rules, labels: ["INC0001234"] })).state).toBe("success");
+    expect(decideMergeCheck(input({ rules })).environments).toEqual(["Production", "Staging"]);
+  });
+
+  it("checks tests, ignoring V19's own status", () => {
+    const rules = [{ ...prodRule, requireTestsPassing: true }];
+    expect(decideMergeCheck(input({ rules, statuses: [{ context: MERGE_CHECK_CONTEXT, state: "success" }] })).reasons).toEqual(["tests_missing"]);
+    expect(decideMergeCheck(input({ rules, statuses: [{ context: "ci/test", state: "pending" }] })).reasons).toEqual(["tests_pending"]);
+    expect(decideMergeCheck(input({ rules, statuses: [{ context: "ci/test", state: "failure" }] })).state).toBe("failure");
+    expect(decideMergeCheck(input({ rules, statuses: [{ context: "ci/test", state: "success" }] })).state).toBe("success");
+  });
+
+  it("waits for every named required check", () => {
+    const rules = [{ ...prodRule, requireTestsPassing: true, requiredCheckNames: ["ci/test", "ci/lint"] }];
+    expect(decideMergeCheck(input({ rules, statuses: [{ context: "ci/test", state: "success" }] })).reasons).toEqual(["tests_pending"]);
+    expect(decideMergeCheck(input({ rules, statuses: [{ context: "ci/test", state: "success" }, { context: "ci/lint", state: "success" }, { context: "other", state: "failure" }] })).state).toBe("success");
+  });
+
+  it("keeps the description within Forgejo's 140 characters", () => {
+    const rules = [{ ...prodRule, requireChangeTicket: true, requireTestsPassing: true }];
+    const verdict = decideMergeCheck(input({ rules, reviews: [] }));
+    expect(verdict.description.length).toBeLessThanOrEqual(140);
+    expect(verdict.reasons).toEqual(["change_ticket_missing", "approval_missing", "tests_missing"]);
+    expect(verdict.state).toBe("failure");
+  });
+});
+
+describe("hasChangeTicket", () => {
+  it("finds CHG, INC and REQ numbers and ignores short ones", () => {
+    expect(hasChangeTicket("", "Refs CHG0042", [])).toBe(true);
+    expect(hasChangeTicket("REQ12345", "", [])).toBe(true);
+    expect(hasChangeTicket("CHG12", "", ["chg0001234"])).toBe(false);
+  });
+});

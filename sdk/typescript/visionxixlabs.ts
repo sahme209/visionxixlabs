@@ -159,10 +159,10 @@ export interface ErrorBudgetReset { environment: string; service: string; resetA
 export interface ErrorBudget { environment: string; target: number; windowDays: number; gate: boolean; verdict: "healthy" | "burning_fast" | "exhausted" | "no_data"; deploysBlocked: boolean; exhausted: string[]; fastBurning: string[]; services: SloServiceBudget[] }
 
 export interface RegulatorControl { key: string; reference: string; requirement: string; evidence: string; covered: number; population: number; percent: number | null; exceptions: string[] }
-export type AuditStreamKind = "splunk_hec" | "datadog" | "http" | "s3" | "azure_blob" | "gcs";
+export type AuditStreamKind = "splunk_hec" | "datadog" | "elastic" | "syslog" | "http" | "s3" | "azure_blob" | "gcs";
 /** Object storage kinds (s3, azure_blob, gcs) take `config` and no url, site or token: V19 signs a short-lived token per batch. */
 export interface AuditStreamInput { name: string; kind: AuditStreamKind; url?: string; site?: string; token?: string; config?: Record<string, string>; enabled?: boolean; backfillDays?: number }
-export interface AuditStream { name: string; kind: AuditStreamKind; url: string; site: string | null; config: Record<string, string> | null; issuer?: string; subject?: string; enabled: boolean; hasToken: boolean; deliveredThrough: string; deliveredCount: number; consecutiveFailures: number; lastDeliveredAt: string | null; lastError: string | null; createdBy: string; updatedAt: string }
+export interface AuditStream { name: string; kind: AuditStreamKind; url: string; site: string | null; config: Record<string, string> | null; issuer?: string; subject?: string; label: string; verification: "standard" | "preview"; enabled: boolean; hasToken: boolean; deliveredThrough: string; deliveredCount: number; consecutiveFailures: number; lastDeliveredAt: string | null; lastError: string | null; createdBy: string; updatedAt: string }
 export interface DeploymentOutputs { id: string; environmentId: string; outputs: Record<string, string>; promotedFrom: { id: string; environmentId: string; outputs: Record<string, string> } | null }
 export interface DeploymentNote { id: string; kind: "note" | "incident" | "verification" | "rollback_reason"; text: string; url: string | null; at: string; apiKeyId: string | null; userId: string | null }
 export interface DeploymentAnnotations { id: string; environmentId?: string; tags: string[]; notes: DeploymentNote[] }
@@ -597,13 +597,19 @@ export class VisionXIXLabs {
 
   /**
    * PUT /api/v1/audit/streams — create or update a stream by name: Splunk HEC (`url` + HEC `token`), Datadog
-   * Logs (`site` + API key `token`), an HTTPS endpoint (`url`, optional bearer `token`), or object storage
+   * Logs (`site` + API key `token`), Elasticsearch (`url` + API key `token`), syslog over TLS as CEF
+   * (`url` tls://host:port, no token), an HTTPS endpoint (`url`, optional bearer `token`), or object storage
    * (`s3`, `azure_blob`, `gcs` with `config`; trust the returned `issuer` and `subject`, no stored key). Events arrive in
    * order within about five minutes; a failed send is retried from the same event. Scope: audit:streams, on a
    * key owned by an owner or admin. Audited.
    */
   setAuditStream(stream: AuditStreamInput): Promise<{ ok: true; data: AuditStream }> {
     return this.execute("PUT", "/api/v1/audit/streams", JSON.stringify(stream));
+  }
+
+  /** POST /api/v1/audit/streams?action=test&name= — send one labelled test event now; the delivery cursor does not move. Scope: audit:streams (owner or admin key). Audited. */
+  testAuditStream(name: string): Promise<{ ok: true; data: { accepted: true; eventId: string } }> {
+    return this.execute("POST", `/api/v1/audit/streams?action=test&name=${encodeURIComponent(name)}`);
   }
 
   /** DELETE /api/v1/audit/streams?name= — remove a stream. Scope: audit:streams (owner or admin key). Audited. */

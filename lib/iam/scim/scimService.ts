@@ -8,6 +8,8 @@
  *   deprovisionedAt, revokes that person's live desktop sessions in this workspace and suspends
  *   their membership (never the owner's). Memberships are never deleted, so the audit trail
  *   shows the deprovision. Reactivation does not restore access; an admin re-admits the person.
+ * - DELETE also sets deletedAt: SCIM then answers 404 for that user (RFC 7644 §3.6), and a later
+ *   create with the same userName or externalId reuses the row instead of failing.
  * - Every change writes a secure audit record. A request that fails changes nothing.
  * Everything is scoped to the organization of the API key that called it.
  */
@@ -20,7 +22,10 @@ export const SCIM_ERROR_SCHEMA = "urn:ietf:params:scim:api:messages:2.0:Error";
 export const SCIM_PATCH_SCHEMA = "urn:ietf:params:scim:api:messages:2.0:PatchOp";
 export const SCIM_CONTENT_TYPE = "application/scim+json";
 
-export interface ScimRow { id: string; organizationId: string; externalId: string; email: string; scimActive: boolean; lastSyncedAt: Date; deprovisionedAt: Date | null }
+export interface ScimRow {
+  id: string; organizationId: string; externalId: string; email: string; scimActive: boolean; lastSyncedAt: Date; deprovisionedAt: Date | null;
+  displayName?: string | null; givenName?: string | null; familyName?: string | null; deletedAt?: Date | null;
+}
 
 /** The database operations SCIM needs (a Prisma client or transaction satisfies it). */
 export interface ScimDb {
@@ -47,18 +52,32 @@ const EMAIL = /^[^\s@]{1,64}@[^\s@]{1,253}\.[^\s@]{1,63}$/;
 const EXTERNAL_ID = /^[\x21-\x7e]{1,256}$/;
 
 export function toScimUser(row: ScimRow, baseUrl: string) {
+  const name = row.givenName || row.familyName
+    ? { ...(row.givenName ? { givenName: row.givenName } : {}), ...(row.familyName ? { familyName: row.familyName } : {}), formatted: [row.givenName, row.familyName].filter(Boolean).join(" ") }
+    : undefined;
   return {
     schemas: [SCIM_USER_SCHEMA],
     id: row.id,
     externalId: row.externalId,
     userName: row.email,
+    ...(name ? { name } : {}),
+    ...(row.displayName ? { displayName: row.displayName } : {}),
     emails: [{ value: row.email, type: "work", primary: true }],
     active: row.scimActive,
     meta: { resourceType: "User", created: row.lastSyncedAt.toISOString(), lastModified: row.lastSyncedAt.toISOString(), location: `${baseUrl}/Users/${row.id}` },
   };
 }
 
-interface ParsedUser { email: string; externalId: string; active: boolean }
+interface Names { displayName: string | null; givenName: string | null; familyName: string | null }
+interface ParsedUser extends Names { email: string; externalId: string; active: boolean }
+
+/** A name field: trimmed text up to 256 characters, or null when absent or blank. Anything else is invalid. */
+function nameField(v: unknown): string | null | "invalid" {
+  if (v === undefined || v === null) return null;
+  if (typeof v !== "string") return "invalid";
+  const t = v.trim();
+  return t ? t.slice(0, 256) : null;
+}
 
 /** Reads a SCIM User body. userName must be an email; externalId falls back to userName (Okta may omit it). */
 export function parseUser(body: unknown): ParsedUser | ScimResult {
@@ -72,7 +91,10 @@ export function parseUser(body: unknown): ParsedUser | ScimResult {
   if (!EXTERNAL_ID.test(externalId)) return err(400, "externalId must be 1 to 256 printable characters.", "invalidValue");
   const active = parseActive(b.active);
   if (active === "invalid") return err(400, "active must be true or false.", "invalidValue");
-  return { email, externalId, active: active ?? true };
+  const name = b.name && typeof b.name === "object" ? (b.name as Record<string, unknown>) : {};
+  const displayName = nameField(b.displayName), givenName = nameField(name.givenName), familyName = nameField(name.familyName);
+  if (displayName === "invalid" || givenName === "invalid" || familyName === "invalid") return err(400, "displayName and name parts must be text.", "invalidValue");
+  return { email, externalId, active: active ?? true, displayName, givenName, familyName };
 }
 
 function parseActive(v: unknown): boolean | null | "invalid" {
@@ -125,12 +147,12 @@ async function cutOff(db: ScimDb, ctx: ScimContext, email: string): Promise<{ se
   return { sessionsRevoked: r.count, membershipSuspended: m.count > 0, keysRevoked };
 }
 
-async function setActive(db: ScimDb, ctx: ScimContext, row: ScimRow, active: boolean, email = row.email, externalId = row.externalId): Promise<ScimRow> {
+async function setActive(db: ScimDb, ctx: ScimContext, row: ScimRow, active: boolean, email = row.email, externalId = row.externalId, names?: Names, deleted = false): Promise<ScimRow> {
   const now = ctx.now ?? new Date();
   const wasActive = row.scimActive, deactivating = wasActive && !active, previousEmail = row.email, previousDeprovisionedAt = row.deprovisionedAt;
   const updated = await db.scimProvisionedIdentity.update({
     where: { id: row.id },
-    data: { email, externalId, scimActive: active, lastSyncedAt: now, deprovisionedAt: active ? null : previousDeprovisionedAt ?? now },
+    data: { email, externalId, scimActive: active, lastSyncedAt: now, deprovisionedAt: active ? null : previousDeprovisionedAt ?? now, ...(names ?? {}), ...(deleted ? { deletedAt: now } : {}) },
   });
   if (deactivating) {
     await audit(db, ctx, "identity.scim_deprovision", updated, await cutOff(db, ctx, previousEmail));
@@ -142,7 +164,7 @@ async function setActive(db: ScimDb, ctx: ScimContext, row: ScimRow, active: boo
 
 async function load(db: ScimDb, ctx: ScimContext, id: string) {
   if (!/^[A-Za-z0-9_-]{1,64}$/.test(id)) return null;
-  return db.scimProvisionedIdentity.findFirst({ where: { id, organizationId: ctx.organizationId } });
+  return db.scimProvisionedIdentity.findFirst({ where: { id, organizationId: ctx.organizationId, deletedAt: null } });
 }
 
 export async function listUsers(db: ScimDb, ctx: ScimContext, q: { filter: string | null; startIndex: string | null; count: string | null }): Promise<ScimResult> {
@@ -150,7 +172,7 @@ export async function listUsers(db: ScimDb, ctx: ScimContext, q: { filter: strin
   if (f === "unsupported") return err(400, 'Only userName eq "..." and externalId eq "..." filters are supported.', "invalidFilter");
   const start = Math.max(1, Number.parseInt(q.startIndex ?? "1", 10) || 1);
   const count = Math.min(100, Math.max(0, Number.parseInt(q.count ?? "100", 10) || 0));
-  const where: Record<string, unknown> = { organizationId: ctx.organizationId, ...(f ? { [f.field]: f.value } : {}) };
+  const where: Record<string, unknown> = { organizationId: ctx.organizationId, deletedAt: null, ...(f ? { [f.field]: f.value } : {}) };
   const [total, rows] = await Promise.all([
     db.scimProvisionedIdentity.count({ where }),
     count === 0 ? Promise.resolve([] as ScimRow[]) : db.scimProvisionedIdentity.findMany({ where, orderBy: { id: "asc" }, skip: start - 1, take: count }),
@@ -166,10 +188,24 @@ export async function getUser(db: ScimDb, ctx: ScimContext, id: string): Promise
 export async function createUser(db: ScimDb, ctx: ScimContext, body: unknown): Promise<ScimResult> {
   const p = parseUser(body);
   if ("status" in p) return p;
-  const clash = await db.scimProvisionedIdentity.findFirst({ where: { organizationId: ctx.organizationId, OR: [{ externalId: p.externalId }, { email: p.email }] } });
+  const names: Names = { displayName: p.displayName, givenName: p.givenName, familyName: p.familyName };
+  const clash = await db.scimProvisionedIdentity.findFirst({ where: { organizationId: ctx.organizationId, deletedAt: null, OR: [{ externalId: p.externalId }, { email: p.email }] } });
   if (clash) return err(409, "A user with this userName or externalId is already provisioned.", "uniqueness");
+  const now = ctx.now ?? new Date();
+  // A user deleted earlier comes back on the same row, so the audit trail stays in one place.
+  const deleted = await db.scimProvisionedIdentity.findFirst({ where: { organizationId: ctx.organizationId, deletedAt: { not: null }, OR: [{ externalId: p.externalId }, { email: p.email }] } });
+  if (deleted) {
+    const others = await db.scimProvisionedIdentity.findFirst({ where: { organizationId: ctx.organizationId, NOT: { id: deleted.id }, OR: [{ externalId: p.externalId }, { email: p.email }] } });
+    if (others) return err(409, "A user with this userName or externalId is already provisioned.", "uniqueness");
+    const row = await db.scimProvisionedIdentity.update({
+      where: { id: deleted.id },
+      data: { externalId: p.externalId, email: p.email, scimActive: p.active, lastSyncedAt: now, deprovisionedAt: p.active ? null : deleted.deprovisionedAt ?? now, deletedAt: null, ...names },
+    });
+    await audit(db, ctx, "identity.scim_provision", row, { active: p.active, restoredAfterDelete: true });
+    return { status: 201, body: toScimUser(row, ctx.baseUrl) };
+  }
   const row = await db.scimProvisionedIdentity.create({
-    data: { organizationId: ctx.organizationId, externalId: p.externalId, email: p.email, scimActive: p.active, lastSyncedAt: ctx.now ?? new Date(), deprovisionedAt: p.active ? null : ctx.now ?? new Date() },
+    data: { organizationId: ctx.organizationId, externalId: p.externalId, email: p.email, scimActive: p.active, lastSyncedAt: now, deprovisionedAt: p.active ? null : now, ...names },
   });
   await audit(db, ctx, "identity.scim_provision", row, { active: p.active });
   return { status: 201, body: toScimUser(row, ctx.baseUrl) };
@@ -182,7 +218,7 @@ export async function replaceUser(db: ScimDb, ctx: ScimContext, id: string, body
   if ("status" in p) return p;
   const clash = await db.scimProvisionedIdentity.findFirst({ where: { organizationId: ctx.organizationId, NOT: { id: row.id }, OR: [{ externalId: p.externalId }, { email: p.email }] } });
   if (clash) return err(409, "Another provisioned user already has this userName or externalId.", "uniqueness");
-  return { status: 200, body: toScimUser(await setActive(db, ctx, row, p.active, p.email, p.externalId), ctx.baseUrl) };
+  return { status: 200, body: toScimUser(await setActive(db, ctx, row, p.active, p.email, p.externalId, { displayName: p.displayName, givenName: p.givenName, familyName: p.familyName }), ctx.baseUrl) };
 }
 
 /** PATCH: supports the active flag (the operation identity providers use to deprovision) and userName/email changes. */
@@ -192,23 +228,53 @@ export async function patchUser(db: ScimDb, ctx: ScimContext, id: string, body: 
   const ops = body && typeof body === "object" ? (body as { Operations?: unknown }).Operations : undefined;
   if (!Array.isArray(ops) || ops.length === 0 || ops.length > 20) return err(400, "Operations must be a non-empty list.", "invalidSyntax");
   let active = row.scimActive, email = row.email;
+  const names: Names = { displayName: row.displayName ?? null, givenName: row.givenName ?? null, familyName: row.familyName ?? null };
   for (const raw of ops) {
     const op = raw && typeof raw === "object" ? (raw as Record<string, unknown>) : {};
     const kind = typeof op.op === "string" ? op.op.toLowerCase() : "";
-    if (kind !== "replace" && kind !== "add") return err(400, `Unsupported PATCH operation "${String(op.op)}".`, "invalidSyntax");
     const path = typeof op.path === "string" ? op.path.trim() : "";
-    const values: Array<[string, unknown]> = path ? [[path, op.value]] : op.value && typeof op.value === "object" ? Object.entries(op.value as Record<string, unknown>) : [];
+    if (kind === "remove") {
+      // Entra and Okta clear optional attributes with remove. Only name and profile fields can be removed.
+      const k = path.toLowerCase();
+      if (k === "displayname") names.displayName = null;
+      else if (k === "name.givenname") names.givenName = null;
+      else if (k === "name.familyname") names.familyName = null;
+      else if (k === "name") { names.givenName = null; names.familyName = null; }
+      else if (!(["name.formatted", "title", "department", "nickname", "preferredlanguage", "locale", "timezone", "phonenumbers", "addresses"].includes(k) || k.startsWith("urn:ietf:params:scim:schemas:extension:enterprise") || /^(phonenumbers|addresses)\[/.test(k))) {
+        return err(400, `Removing "${path || "(none)"}" is not supported.`, "noTarget");
+      }
+      continue;
+    }
+    if (kind !== "replace" && kind !== "add") return err(400, `Unsupported PATCH operation "${String(op.op)}".`, "invalidSyntax");
+    const flat: Array<[string, unknown]> = [];
+    for (const [key, value] of path ? [[path, op.value] as [string, unknown]] : op.value && typeof op.value === "object" ? Object.entries(op.value as Record<string, unknown>) : []) {
+      // A value object may nest name parts: { name: { givenName } }.
+      if (key.toLowerCase() === "name" && value && typeof value === "object" && !Array.isArray(value)) for (const [k2, v2] of Object.entries(value as Record<string, unknown>)) flat.push([`name.${k2}`, v2]);
+      else flat.push([key, value]);
+    }
+    const values = flat;
     if (values.length === 0) return err(400, "Each operation needs a path or a value object.", "invalidSyntax");
     for (const [key, value] of values) {
       const k = key.toLowerCase();
-      if (k === "active") {
+      if (k === "displayname" || k === "name.givenname" || k === "name.familyname") {
+        const v = nameField(value);
+        if (v === "invalid") return err(400, `${key} must be text.`, "invalidValue");
+        if (k === "displayname") names.displayName = v; else if (k === "name.givenname") names.givenName = v; else names.familyName = v;
+      } else if (k === "active") {
         const a = parseActive(value);
         if (a === null || a === "invalid") return err(400, "active must be true or false.", "invalidValue");
         active = a;
       } else if (k === "username" || k === 'emails[type eq "work"].value' || k === "emails[primary eq true].value") {
         if (typeof value !== "string" || !EMAIL.test(value.trim())) return err(400, "userName must be an email address.", "invalidValue");
         email = value.trim().toLowerCase();
-      } else if (["displayname", "name.givenname", "name.familyname", "name.formatted", "title", "department", "externalid"].includes(k) || k.startsWith("urn:ietf:params:scim:schemas:extension:enterprise")) {
+      } else if (k === "emails" && Array.isArray(value)) {
+        const list = value as Array<Record<string, unknown>>;
+        const pick = list.find((e) => e && e.primary === true) ?? list.find((e) => e && e.type === "work") ?? list[0];
+        if (pick && typeof pick.value === "string") {
+          if (!EMAIL.test(pick.value.trim())) return err(400, "emails must hold an email address.", "invalidValue");
+          email = pick.value.trim().toLowerCase();
+        }
+      } else if (["name.formatted", "name.middlename", "name.honorificprefix", "name.honorificsuffix", "title", "department", "externalid", "nickname", "preferredlanguage", "locale", "timezone", "phonenumbers", "addresses", "usertype"].includes(k) || k.startsWith("urn:ietf:params:scim:schemas:extension:enterprise") || /^(phonenumbers|addresses)\[/.test(k)) {
         // Accepted and ignored: V19 stores only the email and status. externalId stays the id the user was created with.
       } else {
         return err(400, `Unsupported attribute "${key}".`, "invalidPath");
@@ -219,14 +285,14 @@ export async function patchUser(db: ScimDb, ctx: ScimContext, id: string, body: 
     const clash = await db.scimProvisionedIdentity.findFirst({ where: { organizationId: ctx.organizationId, NOT: { id: row.id }, email } });
     if (clash) return err(409, "Another provisioned user already has this userName.", "uniqueness");
   }
-  return { status: 200, body: toScimUser(await setActive(db, ctx, row, active, email), ctx.baseUrl) };
+  return { status: 200, body: toScimUser(await setActive(db, ctx, row, active, email, row.externalId, names), ctx.baseUrl) };
 }
 
-/** DELETE deprovisions; the record stays for the audit trail. Repeating it is harmless. */
+/** DELETE deprovisions and hides the user from SCIM (later requests get 404); the record stays for the audit trail. */
 export async function deleteUser(db: ScimDb, ctx: ScimContext, id: string): Promise<ScimResult> {
   const row = await load(db, ctx, id);
   if (!row) return err(404, "User not found.");
-  if (row.scimActive) await setActive(db, ctx, row, false);
+  await setActive(db, ctx, row, false, row.email, row.externalId, undefined, true);
   return { status: 204, body: null };
 }
 
@@ -249,4 +315,35 @@ export function resourceTypes(baseUrl: string) {
       { schemas: ["urn:ietf:params:scim:schemas:core:2.0:ResourceType"], id: "Group", name: "Group", endpoint: "/Groups", schema: "urn:ietf:params:scim:schemas:core:2.0:Group", meta: { resourceType: "ResourceType", location: `${baseUrl}/ResourceTypes/Group` } },
     ],
   };
+}
+
+const attr = (name: string, o: { type?: string; required?: boolean; multiValued?: boolean; mutability?: string; uniqueness?: string; subAttributes?: unknown[] } = {}) => ({
+  name, type: o.type ?? "string", multiValued: o.multiValued ?? false, required: o.required ?? false, caseExact: false,
+  mutability: o.mutability ?? "readWrite", returned: "default", uniqueness: o.uniqueness ?? "none", ...(o.subAttributes ? { subAttributes: o.subAttributes } : {}),
+});
+
+/** GET /Schemas (RFC 7643 §7): the User and Group attributes V19 stores and returns. */
+export function schemas(baseUrl: string) {
+  const user = {
+    schemas: ["urn:ietf:params:scim:schemas:core:2.0:Schema"], id: SCIM_USER_SCHEMA, name: "User", description: "A person your identity provider provisions. V19 stores the email, names and status; provisioning grants no access by itself.",
+    attributes: [
+      attr("userName", { required: true, uniqueness: "server" }),
+      attr("name", { type: "complex", subAttributes: [attr("givenName"), attr("familyName"), attr("formatted", { mutability: "readOnly" })] }),
+      attr("displayName"),
+      attr("emails", { type: "complex", multiValued: true, subAttributes: [attr("value"), attr("type"), attr("primary", { type: "boolean" })] }),
+      attr("active", { type: "boolean" }),
+      attr("externalId"),
+    ],
+    meta: { resourceType: "Schema", location: `${baseUrl}/Schemas/${SCIM_USER_SCHEMA}` },
+  };
+  const group = {
+    schemas: ["urn:ietf:params:scim:schemas:core:2.0:Schema"], id: "urn:ietf:params:scim:schemas:core:2.0:Group", name: "Group", description: "A group your identity provider pushes. It grants nothing until a workspace owner maps it to a role.",
+    attributes: [
+      attr("displayName", { required: true, uniqueness: "server" }),
+      attr("members", { type: "complex", multiValued: true, subAttributes: [attr("value", { mutability: "immutable" }), attr("$ref", { type: "reference", mutability: "immutable" })] }),
+      attr("externalId"),
+    ],
+    meta: { resourceType: "Schema", location: `${baseUrl}/Schemas/urn:ietf:params:scim:schemas:core:2.0:Group` },
+  };
+  return { schemas: [SCIM_LIST_SCHEMA], totalResults: 2, startIndex: 1, itemsPerPage: 2, Resources: [user, group] };
 }

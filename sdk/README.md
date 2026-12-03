@@ -322,6 +322,14 @@ curl -X PUT https://visionxixlabs.com/api/v1/audit/streams \
   `v19:audit`); `token` is the HEC token.
 - `datadog`: `site` is your Datadog site (`datadoghq.com`, `datadoghq.eu`, `us3.datadoghq.com`, …);
   `token` is an API key. Logs arrive with `ddsource:v19`, `service:v19-audit`.
+- `elastic`: `url` is your Elasticsearch address, optionally with one data stream or index
+  (`https://es.acme.com:9243/logs-v19.audit-default`, the default); `token` is an API key (the encoded
+  value). V19 sends `_bulk` `create` actions with ECS fields and the event id as `_id`, so a retried batch
+  never duplicates an event.
+- `syslog`: `url` is `tls://host:port` (port 6514 by default). Each event is an RFC 5424 message over TLS
+  with octet-counting framing, carrying a CEF record (`CEF:0|Vision XIX Labs|V19|1.0|<action>|…`) for
+  QRadar, ArcSight, Sentinel, Splunk or any syslog collector. Plain UDP/TCP syslog is refused; the
+  collector's certificate must be valid. No token.
 - `http`: any HTTPS endpoint receives NDJSON, with `Authorization: Bearer <token>` when a token is set.
 - `s3`, `azure_blob`, `gcs`: an archive in your own object storage. These take a `config` and no url,
   site or token. V19 stores no cloud key: for each batch it signs a ten-minute token from its OIDC issuer,
@@ -353,9 +361,19 @@ once they are a minute old, so one committed slightly late is not passed over. D
 public HTTPS addresses and are re-checked before every send; redirects are never followed. Tokens are
 stored encrypted, never returned (`hasToken`), and never carried to a changed destination. Set
 `"enabled": false` to pause. `backfillDays` (0–30, on creation) starts the stream that many days back.
-At most five streams per workspace. Writes need `audit:streams` on a key owned by an owner or admin and
+At most five streams per workspace. `POST /api/v1/audit/streams?action=test&name=<stream>` sends one event
+labelled `audit_stream.test` right away (the cursor does not move) and answers `502 test_not_accepted` with
+the destination's reason if it refuses; the attempt is audited (`audit_stream.tested`).
+
+Each listed stream carries `label` and `verification`. `standard` means V19 has checked that destination
+type end to end; `preview` means it is built to the vendor's published API but has not yet been checked
+against a live account of that product, so send a test event and confirm it arrives before you rely on it.
+Today only `http` is `standard`; Splunk HEC, Datadog, Elastic, syslog/CEF and the object stores are
+`preview`. The same streams can be managed in the cockpit (Audit & Security) and in the desktop app
+(Settings → Audit) by an owner or admin. Writes need `audit:streams` on a key owned by an owner or admin and
 are audited; `GET` needs `audit:read`. SDKs: `listAuditStreams()` / `setAuditStream()` /
-`removeAuditStream()` (Python `set_audit_stream`, Go `SetAuditStream`, Swift `setAuditStream`).
+`testAuditStream()` / `removeAuditStream()` (Python `set_audit_stream` / `test_audit_stream`, Go
+`SetAuditStream` / `TestAuditStream`, Swift `setAuditStream` / `testAuditStream`).
 
 ## Certificate library: `/api/v1/certificates`
 
@@ -877,7 +895,7 @@ Every subcommand supports `--json` for piping into `jq`.
 | `POST /api/v1/governance/requests/{id}/credentials` | `governance:request` | `getAgentCredentials()` / `get_agent_credentials()` / `GetAgentCredentials()`: one short-lived OpenID Connect token (subject `org:<workspace>:env:<slug>:agent`, 10 minutes) for a person-approved `deploy`, `infra_change`, `data_migration` or `run_command` in a named environment, once per request, subject to freezes, change window and error budget |
 | `POST /api/v1/deploy-credentials/token` | `deploy:request` | `getDeployCredentials()` / `get_deploy_credentials()` / `GetDeployCredentials(ctx)` / `vxl deploy-token` |
 | `GET/PUT/DELETE /api/v1/config-contracts` | `change:submit` (read), `change:contracts` (write) | `listConfigContracts()` / `setConfigContract()` / `removeConfigContract()` (and Python/Go/Swift equivalents) |
-| `GET/PUT/DELETE /api/v1/audit/streams` | `audit:read` (read), `audit:streams` (write) | `listAuditStreams()` / `setAuditStream()` / `removeAuditStream()` (and Python/Go/Swift equivalents) |
+| `GET/PUT/POST/DELETE /api/v1/audit/streams` | `audit:read` (read), `audit:streams` (write, test) | `listAuditStreams()` / `setAuditStream()` / `testAuditStream()` / `removeAuditStream()` (and Python/Go/Swift equivalents) |
 | `GET/POST /api/v1/runbooks/runs` | `runbook:request` | `listRunbookRuns()` / `requestRunbookRun()` (and Python/Go/Swift equivalents); always waits for a person's approval |
 | `GET/PUT/DELETE /api/v1/badges` | `badge:manage` (writes need an owner or admin key) | `listBadges()` / `setBadge()` / `revokeBadge()` (and Python/Go/Swift equivalents) |
 | `GET /api/badges/{token}.svg` | none (public, token-addressed) | Embed the URL in a README |

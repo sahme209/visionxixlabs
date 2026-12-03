@@ -85,7 +85,7 @@ it("reports change failure rate from finished releases and their incidents", asy
 
 it("offers a release evidence download through a plain GET form", async () => {
   render(await Page());
-  const form = screen.getByRole("button", { name: "Download evidence" }).closest("form")!;
+  const form = screen.getByRole("button", { name: "Download evidence pack" }).closest("form")!;
   expect(form.getAttribute("action")).toBe("/api/control/releases/evidence-pack");
   expect(form.getAttribute("method")).toBe("get");
   expect((screen.getByLabelText(/Full commit SHA/) as HTMLInputElement).pattern).toBe("[0-9a-fA-F]{40}");

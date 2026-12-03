@@ -37,6 +37,7 @@ import { ExternalLink, ViewShell } from "../components/Primitives";
 import { desktopClient, type DeploymentExecution, type DeploymentOutcomeSummaryDto } from "../lib/desktopClient";
 import { canRollBackTo } from "../lib/rollbackEligibility";
 import { RollbackControl, RunControl } from "../components/deploy/RunControls";
+import { EvidencePackButton } from "../components/EvidencePackDownload";
 import { StatusIconChip, runResultTone, type StatusShape, type StatusTone } from "../components/StatusBadge";
 import { RunGrid } from "../components/RunGrid";
 import { PipelineRunMap } from "../components/PipelineRunMap";
@@ -883,6 +884,7 @@ export function DeploymentRequestsView({ active = true, ownerEmail, onConnectGit
                   )}
                   {canRollBackTo(execution, executions) && <RollbackControl execution={execution} onDone={() => { void loadExecutions(); }} />}
                   <RunControl execution={execution} onDone={() => { void loadExecutions(); }} />
+                  <EvidencePackButton repository={execution.repositoryFullName} commit={execution.sourceCommitSha} />
                 </div>
               </div>
             ))}

@@ -1,6 +1,7 @@
 import { isSameOriginRequest } from "@/lib/auth/requestOrigin";
 import { NextResponse, type NextRequest } from "next/server";
 import { currentContext } from "@/lib/auth/currentContext";
+import { sessionNeedsCompanySignIn } from "@/lib/identity/companySignInSession";
 import { prisma } from "@/lib/db";
 import { createPrivateDesktopSessionService } from "@/lib/desktop/privateDesktopSession";
 import { createPrivatePrismaDesktopSessionStore } from "@/lib/desktop/privateDesktopSessionStore.prisma";
@@ -15,6 +16,9 @@ class PairingExpiredDuringApproval extends Error {}
 
 async function authorizedRequest(request: NextRequest, challengeInput?: string, chosenOrganizationId?: string) {
   let ctx = await currentContext();
+  if (ctx.companySignInRequired) {
+    return { response: NextResponse.json({ error: "company_sign_in_required", message: "This workspace requires company sign-in. Sign in with your company account, then approve again." }, { status: 403 }) } as const;
+  }
   if (!ctx.isAuthenticated || !ctx.userId || !ctx.organizationId) {
     return { response: NextResponse.json({ error: "auth_required" }, { status: 401 }) } as const;
   }
@@ -25,6 +29,10 @@ async function authorizedRequest(request: NextRequest, challengeInput?: string, 
     const membership = await prisma.orgMembership.findUnique({ where: { userId_organizationId: { userId: String(ctx.sessionUserId ?? userId), organizationId: chosenOrganizationId } }, select: { role: true, acceptedAt: true } }).catch(() => null);
     if (!membership?.acceptedAt || !membership.role) return { response: NextResponse.json({ error: "workspace_membership_required", message: "You aren't a member of that workspace." }, { status: 403 }) } as const;
     ctx = { ...ctx, organizationId: chosenOrganizationId as typeof ctx.organizationId, roles: [membership.role] };
+    // The chosen workspace may require company sign-in even when the current one doesn't.
+    if (ctx.email && await sessionNeedsCompanySignIn({ signInMethod: ctx.signInMethod }, { organizationId: chosenOrganizationId, email: ctx.email, role: membership.role })) {
+      return { response: NextResponse.json({ error: "company_sign_in_required", message: "This workspace requires company sign-in. Sign in with your company account, then approve again." }, { status: 403 }) } as const;
+    }
   }
   const organizationId = ctx.organizationId!;
   const challenge = (challengeInput ?? request.nextUrl.searchParams.get("challenge"))?.trim();

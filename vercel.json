@@ -176,6 +176,10 @@
     {
       "path": "/api/cron/preview-expiry-tick",
       "schedule": "25 * * * *"
+    },
+    {
+      "path": "/api/cron/forgejo-merge-checks",
+      "schedule": "*/5 * * * *"
     }
   ]
 }

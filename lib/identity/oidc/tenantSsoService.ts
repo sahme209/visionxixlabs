@@ -12,7 +12,7 @@
  * Only active providers whose every managed domain was DNS-verified can sign people in.
  */
 import { createHash, randomBytes } from "node:crypto";
-import { authorizationRequest, discover, exchangeCode, OidcError, stateKey, verifyIdToken, type OidcDiscovery } from "./tenantOidc";
+import { authorizationRequest, discover, exchangeCode, OidcError, sameIssuer, stateKey, verifyIdToken, type OidcDiscovery } from "./tenantOidc";
 import { evaluateSsoSignIn, type SsoSignInRepo } from "../ssoSignInGate";
 import { ALL_ORG_ROLES } from "../identityProviderResponder";
 import { parseIdpMetadata, samlAuthorize, samlValidate, SamlError, spEndpoints } from "../saml/tenantSaml";
@@ -99,6 +99,33 @@ export async function startSignIn(deps: SsoDeps, input: { email: unknown; callba
     if (rows.length !== 1) return { ok: false, reason: rows.length ? "sso.ambiguous_provider" : "sso.no_provider_for_domain" };
     provider = rows[0];
   }
+  return beginWithProvider(deps, provider, { email, callbackUrl: input.callbackUrl, redirectUri: input.redirectUri, origin: input.origin, mode: input.mode });
+}
+
+/**
+ * Sign-in started from the identity provider (an app tile in Okta, Entra My Apps, Google or another
+ * portal). V19 never accepts the IdP's unsolicited answer; it starts its own bound sign-in with the
+ * one active connection named by `providerId` (SAML, read from V19's own entity ID) or by `issuer`
+ * (OIDC third-party-initiated login). The IdP already has a session, so the person sees no prompt.
+ */
+export async function startFromIdentityProvider(deps: SsoDeps, input: { providerId?: string; issuer?: string; samlIssuer?: string; callbackUrl: unknown; redirectUri: string; origin?: string }): Promise<StartResult> {
+  let rows: ProviderRow[] = [];
+  if (input.providerId && /^[A-Za-z0-9_-]{1,64}$/.test(input.providerId)) {
+    const p = await deps.db.tenantIdentityProvider.findFirst({ where: { id: input.providerId, protocol: "saml", status: "active" } });
+    // The response must at least claim to come from this connection's IdP; it is still never trusted.
+    let idpEntity = "";
+    try { idpEntity = parseIdpMetadata(p?.metadataDocument ?? "").entityId; } catch { /* incomplete */ }
+    rows = p && idpEntity && idpEntity === input.samlIssuer ? [p] : [];
+  } else if (typeof input.issuer === "string" && input.issuer.length <= 2048 && /^https:\/\//.test(input.issuer)) {
+    rows = (await deps.db.tenantIdentityProvider.findMany({ where: { protocol: "oidc", status: "active" } })).filter((p) => sameIssuer(p.issuerOrEntityId, input.issuer as string));
+  }
+  rows = rows.filter(signInReady);
+  if (rows.length !== 1) return { ok: false, reason: rows.length ? "sso.ambiguous_provider" : "sso.no_provider_for_domain" };
+  return beginWithProvider(deps, rows[0], { email: "", callbackUrl: input.callbackUrl, redirectUri: input.redirectUri, origin: input.origin, mode: "signin" });
+}
+
+async function beginWithProvider(deps: SsoDeps, provider: ProviderRow, input: { email: string; callbackUrl: unknown; redirectUri: string; origin?: string; mode: "signin" | "test" }): Promise<StartResult> {
+  const email = input.email;
   if (!protocolConfigured(provider)) return { ok: false, reason: "sso.provider_incomplete" };
   const now = deps.now?.() ?? new Date();
   const store = async (id: string, secrets: Record<string, string>) => deps.db.ssoLoginAttempt.create({
@@ -215,7 +242,7 @@ async function finishSignIn(deps: SsoDeps, c: Extract<Claimed, { ok: true }>, id
 }
 
 /** Exchanges a ticket exactly once for the signed-in user. Used only by the NextAuth "sso-ticket" provider. */
-export async function redeemTicket(deps: Pick<SsoDeps, "db" | "now">, ticket: unknown): Promise<{ id: string; email: string; name: string | null; image: string | null } | null> {
+export async function redeemTicket(deps: Pick<SsoDeps, "db" | "now">, ticket: unknown): Promise<{ id: string; email: string; name: string | null; image: string | null; organizationId: string } | null> {
   if (typeof ticket !== "string" || ticket.length < 20 || ticket.length > 100) return null;
   const hash = ticketHash(ticket), now = deps.now?.() ?? new Date();
   const row = await deps.db.ssoLoginAttempt.findUnique({ where: { ticketHash: hash } });
@@ -223,7 +250,8 @@ export async function redeemTicket(deps: Pick<SsoDeps, "db" | "now">, ticket: un
   const won = await deps.db.ssoLoginAttempt.updateMany({ where: { ticketHash: hash, ticketConsumedAt: null, ticketExpiresAt: { gt: now } }, data: { ticketConsumedAt: now } });
   if (won.count !== 1) return null;
   const user = await deps.db.user.findUnique({ where: { id: row.userId }, select: { id: true, email: true, name: true, image: true } });
-  return user ? { id: user.id, email: user.email, name: user.name ?? null, image: user.image ?? null } : null;
+  // organizationId is the company workspace the person just signed in to; the browser opens it.
+  return user ? { id: user.id, email: user.email, name: user.name ?? null, image: user.image ?? null, organizationId: row.organizationId } : null;
 }
 
 export { secretContext as tenantClientSecretContext };

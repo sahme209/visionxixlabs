@@ -27,10 +27,11 @@ export default async function DesktopConnectPage({ searchParams }: { searchParam
   const context = await currentContext();
   if (!context.isAuthenticated) {
     const callbackUrl = `/desktop/connect?challenge=${encodeURIComponent(challenge)}&intent=${intent}`;
-    // The company's IT policy on the desktop can ask for company sign-in (SSO) straight away.
+    // The company's IT policy on the desktop can ask for company sign-in (SSO) straight away, and a
+    // workspace that requires company sign-in sends an older password or Google session there too.
     redirect(intent === "sign_up"
       ? `/auth/signup?redirect=${encodeURIComponent(callbackUrl)}`
-      : params.signin === "company"
+      : params.signin === "company" || context.companySignInRequired
         ? `/auth/sso?callbackUrl=${encodeURIComponent(callbackUrl)}`
         : `/auth/signin?callbackUrl=${encodeURIComponent(callbackUrl)}`);
   }

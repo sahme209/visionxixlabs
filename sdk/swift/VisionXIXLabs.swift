@@ -267,7 +267,7 @@ public struct VisionXIXLabs {
         try await get("/api/v1/audit/streams")
     }
 
-    /// PUT /api/v1/audit/streams — create or update a stream: `kind` splunk_hec (url, token), datadog (site, token), http (url, optional bearer token), or s3 / azure_blob / gcs (`config` only; the cloud trusts the returned issuer and subject). Scope: `audit:streams` (owner or admin key). Audited.
+    /// PUT /api/v1/audit/streams — create or update a stream: `kind` splunk_hec (url, token), datadog (site, token), elastic (url, API key token), syslog (url tls://host:port, CEF, no token), http (url, optional bearer token), or s3 / azure_blob / gcs (`config` only; the cloud trusts the returned issuer and subject). Scope: `audit:streams` (owner or admin key). Audited.
     public func setAuditStream(name: String, kind: String, url: String? = nil, site: String? = nil, token: String? = nil, config: [String: String]? = nil, enabled: Bool? = nil, backfillDays: Int? = nil) async throws -> AuditStreamResponse {
         var body: [String: Any] = ["name": name, "kind": kind]
         if let url { body["url"] = url }
@@ -277,6 +277,18 @@ public struct VisionXIXLabs {
         if let enabled { body["enabled"] = enabled }
         if let backfillDays { body["backfillDays"] = backfillDays }
         return try await post("/api/v1/audit/streams", body: body, method: "PUT")
+    }
+
+    /// POST /api/v1/audit/streams?action=test&name= — send one labelled test event now; the delivery cursor does not move. Scope: `audit:streams` (owner or admin key). Audited.
+    public func testAuditStream(name: String) async throws -> AuditStreamTestResponse {
+        var components = URLComponents(url: baseUrl.appendingPathComponent("/api/v1/audit/streams"), resolvingAgainstBaseURL: false)
+        components?.queryItems = [URLQueryItem(name: "action", value: "test"), URLQueryItem(name: "name", value: name)]
+        guard let url = components?.url else { throw URLError(.badURL) }
+        var req = URLRequest(url: url)
+        req.httpMethod = "POST"
+        req.setValue("Bearer \(apiKey)", forHTTPHeaderField: "Authorization")
+        req.setValue("VisionXIXLabs-Swift/1.0", forHTTPHeaderField: "User-Agent")
+        return try await execute(req)
     }
 
     /// DELETE /api/v1/audit/streams?name= — remove a stream. Scope: `audit:streams`. Audited.
@@ -727,13 +739,19 @@ public struct ConfigContractRemovedResponse: Decodable {
 }
 
 public struct AuditStreamsResponse: Decodable {
-    public struct Stream: Decodable { public let name: String; public let kind: String; public let url: String; public let site: String?; public let config: [String: String]?; public let issuer: String?; public let subject: String?; public let enabled: Bool; public let hasToken: Bool; public let deliveredThrough: String; public let deliveredCount: Int; public let consecutiveFailures: Int; public let lastDeliveredAt: String?; public let lastError: String? }
+    public struct Stream: Decodable { public let name: String; public let kind: String; public let url: String; public let site: String?; public let config: [String: String]?; public let issuer: String?; public let subject: String?; public let label: String?; public let verification: String?; public let enabled: Bool; public let hasToken: Bool; public let deliveredThrough: String; public let deliveredCount: Int; public let consecutiveFailures: Int; public let lastDeliveredAt: String?; public let lastError: String? }
     public let ok: Bool
     public let data: [Stream]
 }
 
 public struct AuditStreamResponse: Decodable {
     public struct Data: Decodable { public let name: String; public let kind: String; public let enabled: Bool; public let hasToken: Bool; public let subject: String? }
+    public let ok: Bool
+    public let data: Data
+}
+
+public struct AuditStreamTestResponse: Decodable {
+    public struct Data: Decodable { public let accepted: Bool; public let eventId: String }
     public let ok: Bool
     public let data: Data
 }

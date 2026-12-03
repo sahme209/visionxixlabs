@@ -38,10 +38,10 @@ export interface ScimGroupDb {
 const err = (status: number, detail: string, scimType?: string): ScimResult =>
   ({ status, body: { schemas: [SCIM_ERROR_SCHEMA], status: String(status), ...(scimType ? { scimType } : {}), detail } });
 
-export function toScimGroup(row: ScimGroupRow, baseUrl: string) {
+export function toScimGroup(row: ScimGroupRow, baseUrl: string, opts: { excludeMembers?: boolean } = {}) {
   return {
     schemas: [SCIM_GROUP_SCHEMA], id: row.id, ...(row.externalId ? { externalId: row.externalId } : {}), displayName: row.displayName,
-    members: row.memberIds.map((id) => ({ value: id, $ref: `${baseUrl}/Users/${id}` })),
+    ...(opts.excludeMembers ? {} : { members: row.memberIds.map((id) => ({ value: id, $ref: `${baseUrl}/Users/${id}` })) }),
     meta: { resourceType: "Group", location: `${baseUrl}/Groups/${row.id}` },
   };
 }
@@ -78,7 +78,7 @@ async function load(db: ScimGroupDb, ctx: ScimContext, id: string) {
 async function knownMembers(db: ScimGroupDb, ctx: ScimContext, ids: string[]): Promise<string[]> {
   const unique = [...new Set(ids)].slice(0, MAX_MEMBERS);
   if (!unique.length) return [];
-  const rows = await db.scimProvisionedIdentity.findMany({ where: { organizationId: ctx.organizationId, id: { in: unique } }, select: { id: true, email: true, scimActive: true } });
+  const rows = await db.scimProvisionedIdentity.findMany({ where: { organizationId: ctx.organizationId, id: { in: unique }, deletedAt: null }, select: { id: true, email: true, scimActive: true } });
   const known = new Set(rows.map((r) => r.id));
   return unique.filter((id) => known.has(id));
 }
@@ -121,7 +121,10 @@ export async function applyGroupRoles(db: ScimGroupDb, ctx: ScimContext, identit
   return changes;
 }
 
-export async function listGroups(db: ScimGroupDb, ctx: ScimContext, q: { filter: string | null; startIndex: string | null; count: string | null }): Promise<ScimResult> {
+/** True when the request's excludedAttributes asks to leave out members (Entra does, to keep lists small). */
+export const excludesMembers = (excludedAttributes: string | null) => !!excludedAttributes && excludedAttributes.split(",").some((a) => a.trim().toLowerCase() === "members");
+
+export async function listGroups(db: ScimGroupDb, ctx: ScimContext, q: { filter: string | null; startIndex: string | null; count: string | null; excludedAttributes?: string | null }): Promise<ScimResult> {
   let where: Record<string, unknown> = { organizationId: ctx.organizationId };
   if (q.filter) {
     const m = /^\s*(displayName|externalId)\s+eq\s+"((?:[^"\\]|\\.)*)"\s*$/i.exec(q.filter);
@@ -131,12 +134,12 @@ export async function listGroups(db: ScimGroupDb, ctx: ScimContext, q: { filter:
   const start = Math.max(1, Number.parseInt(q.startIndex ?? "1", 10) || 1);
   const count = Math.min(100, Math.max(0, Number.parseInt(q.count ?? "100", 10) || 0));
   const [total, rows] = await Promise.all([db.scimGroup.count({ where }), count === 0 ? Promise.resolve([]) : db.scimGroup.findMany({ where, orderBy: { id: "asc" }, skip: start - 1, take: count })]);
-  return { status: 200, body: { schemas: [SCIM_LIST_SCHEMA], totalResults: total, startIndex: start, itemsPerPage: rows.length, Resources: rows.map((r) => toScimGroup(r, ctx.baseUrl)) } };
+  return { status: 200, body: { schemas: [SCIM_LIST_SCHEMA], totalResults: total, startIndex: start, itemsPerPage: rows.length, Resources: rows.map((r) => toScimGroup(r, ctx.baseUrl, { excludeMembers: excludesMembers(q.excludedAttributes ?? null) })) } };
 }
 
-export async function getGroup(db: ScimGroupDb, ctx: ScimContext, id: string): Promise<ScimResult> {
+export async function getGroup(db: ScimGroupDb, ctx: ScimContext, id: string, excludedAttributes: string | null = null): Promise<ScimResult> {
   const row = await load(db, ctx, id);
-  return row ? { status: 200, body: toScimGroup(row, ctx.baseUrl) } : err(404, "Group not found.");
+  return row ? { status: 200, body: toScimGroup(row, ctx.baseUrl, { excludeMembers: excludesMembers(excludedAttributes) }) } : err(404, "Group not found.");
 }
 
 export async function createGroup(db: ScimGroupDb, ctx: ScimContext, body: unknown, opts: { privilegeIncreaseAllowed: boolean }): Promise<ScimResult> {
