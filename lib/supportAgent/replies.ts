@@ -105,8 +105,10 @@ export function composeReply(o: SupportOutcome): ComposedReply {
         `• Security and trust overview: ${link("/trust")}`,
         `• Completed security questionnaire (CSV): ${link("/trust/security-questionnaire.csv")}`,
         `• SOC 2 self-assessment (our own assessment, not an audit report): ${link("/trust/soc2-self-assessment.csv")}`,
+        `• Security policies (version 1, adopted December 1, 2026): ${link("/trust/policies/all")}`,
+        `• Data processing agreement template and subprocessor list: ${link("/trust/dpa")} and ${link("/trust#subprocessors")}`,
         `• Terms of service and privacy policy: ${link("/terms")} and ${link("/privacy")}`,
-        "We haven't had a third-party SOC 2 audit, so there's no SOC 2 report to share. If your form asks something these don't cover, reply with the specific questions and I'll answer them from our documentation.",
+        "We haven't had a third-party SOC 2 audit, so there's no SOC 2 report to share. If you need the DPA signed, reply \"please sign the DPA\" with your company name and signer, and our founder countersigns it. If your form asks something these don't cover, reply with the specific questions and I'll answer them from our documentation.",
       ].join("\n"), [link("/trust"), link("/trust/security-questionnaire.csv")]);
     case "self_serve_sales":
       return r("Buying V19 for your team", `V19 is fully self-serve, so there's no sales call or custom contract to wait for. Plans, prices and what each includes are at ${link("/plans")}, and an owner can start or change a plan at ${link("/account")}. If you have a specific question about fit or limits, reply with it and I'll answer it directly.`, [link("/plans")]);

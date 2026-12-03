@@ -290,7 +290,7 @@
     {
       "href": "/docs/security-model",
       "source": "app/docs/security-model/page.tsx",
-      "sourceSha256": "f462fd1e3c80c8f712659c88be9da839e6735a2564ff32231d3745196fc04058",
+      "sourceSha256": "d7642bea8c2f0e20fb06d9953b2762d9a42645c3726cf2d567b160672957fb77",
       "fields": [
         "The current V19 security model.",
         "How sign-in, connectors, secrets, workspace isolation and the audit log work today, and what has not been independently tested yet.",

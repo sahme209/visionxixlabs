@@ -16,7 +16,7 @@ describe("security review pack", () => {
     expect(new Set(ids).size).toBe(ids.length);
     for (const q of SECURITY_QUESTIONNAIRE) {
       const path = q.reference.split("#")[0];
-      const page = path === "/trust" ? "app/(marketing)/trust/page.tsx" : path === "/status" ? null : `app${path}/page.tsx`;
+      const page = path.startsWith("/trust") ? `app/(marketing)${path}/page.tsx` : path === "/status" ? null : `app${path}/page.tsx`;
       if (page) expect(existsSync(page), `${q.id} → ${q.reference}`).toBe(true);
     }
   });
@@ -96,7 +96,7 @@ describe("accessibility conformance report", () => {
     expect(csv).not.toMatch(/fully (compliant|conformant)|certified/i);
     const { VENDOR_PROFILE } = await import("@/lib/trust/vendorProfile");
     expect(VENDOR_PROFILE.find((v) => v.label.startsWith("Accessibility"))?.href).toBe("/trust#accessibility");
-    expect(VENDOR_PROFILE.find((v) => v.label.startsWith("Information security policies"))?.status).toBe("on_request");
+    expect(VENDOR_PROFILE.find((v) => v.label.startsWith("Information security policies"))?.status).toBe("provided");
     expect(VENDOR_PROFILE.find((v) => v.label.startsWith("Form W-9"))?.detail).not.toMatch(/W-8BEN/);
     render(createElement(TrustClient));
     expect(screen.getByRole("heading", { name: "Accessibility" })).toBeTruthy();
