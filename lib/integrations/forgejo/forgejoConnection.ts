@@ -157,3 +157,18 @@ export async function loadForgejoCredentialForRepository(
   try { repoOrigin = new URL(repositoryRemoteUrl).origin; } catch { return null; }
   return repoOrigin === credential.baseUrl ? credential : null;
 }
+
+/**
+ * Records the result of a live call to the connected server, so the
+ * connection's "last checked" time stays truthful. A rejected token marks the
+ * connection as needing attention; anything else (timeouts, server errors)
+ * leaves the stored state alone. Best-effort: never throws.
+ */
+export async function recordForgejoCheck(organizationId: string, outcome: "ok" | "auth_failed"): Promise<void> {
+  try {
+    await prisma.tenantIntegrationConnection.updateMany({
+      where: { organizationId, provider: PROVIDER, status: "active", revokedAt: null },
+      data: outcome === "ok" ? { lastValidatedAt: new Date() } : { status: "needs_attention" },
+    });
+  } catch { /* best-effort */ }
+}

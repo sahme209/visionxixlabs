@@ -31,6 +31,7 @@ const MESSAGES: Record<string, string> = {
   tier_invalid: "Choose one of the listed tiers.",
   repository_not_accessible: "V19's GitHub App can't read that repository. Check the owner and name, or add the repository to the V19 App installation on GitHub, then register it again.",
   repository_name_invalid: "Enter the repository as owner and name, for example acme/web.",
+  remote_url_invalid: "Enter the repository's https:// address on your own Git server, for example https://code.example.com/acme/web.",
   branch_policy_lookup_failed: "Branch policies couldn't be read, so nothing was dispatched. Try again shortly.",
   branch_policy_release_tag_required: "This environment only deploys release tags. Choose Tag and enter a release tag. Nothing was dispatched.",
   branch_policy_tests_required_no_checks: "This environment requires passing tests, and GitHub has no test results for this commit. Run your CI on it first. Nothing was dispatched.",

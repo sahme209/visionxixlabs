@@ -2361,8 +2361,11 @@ function RepositoriesPanel() {
   const [provider, setProvider] = useState("github");
   const [remoteOwner, setRemoteOwner] = useState("");
   const [remoteName, setRemoteName] = useState("");
+  const [remoteUrl, setRemoteUrl] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // A self-hosted server has no default host, so its https:// address is required.
+  const needsUrl = provider === "forgejo";
 
   const load = useCallback(() => {
     void desktopClient.listRepositories().then((result) => {
@@ -2376,9 +2379,10 @@ function RepositoriesPanel() {
   async function register() {
     setBusy(true); setError(null);
     try {
-      const result = await desktopClient.registerRepository({ provider, remoteOwner, remoteName });
-      if (!result.ok) { setError(plainError(result.error)); return; }
-      setRemoteOwner(""); setRemoteName("");
+      const result = await desktopClient.registerRepository({ provider, remoteOwner, remoteName, ...(needsUrl ? { remoteUrl: remoteUrl.trim() } : {}) });
+      // The server's owner/name codes are shared with other forms; say it in repository terms here.
+      if (!result.ok) { setError(plainError(result.error === "owner_invalid" || result.error === "name_invalid" ? "repository_name_invalid" : result.error)); return; }
+      setRemoteOwner(""); setRemoteName(""); setRemoteUrl("");
       load();
       // Other settings (branch policies) list repositories too; tell them to reload.
       window.dispatchEvent(new Event(REPOSITORIES_CHANGED));
@@ -2402,14 +2406,16 @@ function RepositoriesPanel() {
               <option value="github">GitHub</option>
               <option value="gitlab">GitLab</option>
               <option value="azuredevops">Azure DevOps</option>
+              <option value="forgejo">V19 Code (Forgejo / Gitea)</option>
               <option value="other">Other</option>
             </select>
           </label>
           <LabeledInput label="Owner / org" placeholder="acme" value={remoteOwner} onChange={setRemoteOwner} />
           <LabeledInput label="Repo name" placeholder="widgets" value={remoteName} onChange={setRemoteName} />
         </div>
+        {needsUrl && <LabeledInput label="Repository address" placeholder="https://code.example.com/acme/widgets" value={remoteUrl} onChange={setRemoteUrl} />}
         <div className="flex items-center gap-3">
-          <button data-help-id="settings.workspace.repository-register" type="button" onClick={() => void register()} disabled={busy || !remoteOwner || !remoteName} className="inline-flex items-center gap-2 rounded-lg border border-white/10 bg-white/4 px-3 py-2 text-xs text-zinc-200 hover:bg-white/8 disabled:opacity-50">
+          <button data-help-id="settings.workspace.repository-register" type="button" onClick={() => void register()} disabled={busy || !remoteOwner || !remoteName || (needsUrl && !remoteUrl.trim().startsWith("https://"))} className="inline-flex items-center gap-2 rounded-lg border border-white/10 bg-white/4 px-3 py-2 text-xs text-zinc-200 hover:bg-white/8 disabled:opacity-50">
             {busy ? "Registering…" : "Register repository"}
           </button>
         </div>

@@ -101,7 +101,7 @@ export default async function ControlIntegrationsPage() {
   try {
     [github, connections, cloud] = await Promise.all([
       prisma.gitHubInstallation.findFirst({ where: { organizationId, status: { in: ["active", "suspended", "revoked"] } }, orderBy: { installedAt: "desc" }, select: { id: true, status: true, repositorySelection: true, lastSeenAt: true } }),
-      prisma.tenantIntegrationConnection.findMany({ where: { organizationId, provider: { in: [...COLLABORATION_PROVIDERS, "airflow", ...SIGNAL_PROVIDERS] } }, select: { provider: true, status: true, scopesJson: true, lastValidatedAt: true } }),
+      prisma.tenantIntegrationConnection.findMany({ where: { organizationId, provider: { in: [...COLLABORATION_PROVIDERS, "airflow", "forgejo", ...SIGNAL_PROVIDERS] } }, select: { provider: true, status: true, scopesJson: true, lastValidatedAt: true } }),
       prisma.connectorSetupSession.findMany({ where: { organizationId, provider: { in: [...CLOUD_PROVIDERS] } }, select: { provider: true, status: true, lastTransitionAt: true } }),
     ]);
   } catch {
@@ -122,6 +122,8 @@ export default async function ControlIntegrationsPage() {
     };
   });
   const airflow = connections.find((connection) => connection.provider === "airflow");
+  const forgejo = connections.find((connection) => connection.provider === "forgejo");
+  const forgejoStatus = forgejo ? visibleTenantConnectionStatus({ status: forgejo.status, lastValidatedAt: forgejo.lastValidatedAt }) : "not_connected";
   const airflowMetadata = airflow?.scopesJson && typeof airflow.scopesJson === "object" && !Array.isArray(airflow.scopesJson)
     ? airflow.scopesJson as Record<string, unknown>
     : {};
@@ -133,7 +135,7 @@ export default async function ControlIntegrationsPage() {
         ? "installation_recorded"
         : new Date().getTime() - github.lastSeenAt.getTime() <= GITHUB_VALIDATION_FRESH_FOR_MS ? "validated_read_only" : "validation_overdue";
 
-  const tracked = [githubStatus, ...collaboration.map((c) => c.visibleStatus), airflow?.status ?? "not_connected", ...CLOUD_PROVIDERS.map((p) => cloud.find((c) => c.provider === p)?.status ?? "not_connected")].map((v) => connectionState(v).tone);
+  const tracked = [githubStatus, forgejoStatus, ...collaboration.map((c) => c.visibleStatus), airflow?.status ?? "not_connected", ...CLOUD_PROVIDERS.map((p) => cloud.find((c) => c.provider === p)?.status ?? "not_connected")].map((v) => connectionState(v).tone);
   const tally = { success: tracked.filter((t) => t === "success").length, attention: tracked.filter((t) => t === "attention" || t === "running").length, failed: tracked.filter((t) => t === "failed").length, idle: tracked.filter((t) => t === "idle").length };
 
   return (
@@ -157,6 +159,7 @@ export default async function ControlIntegrationsPage() {
         <h2 id="source-control-heading" className="mb-3 text-[13px] font-medium text-zinc-100">Source control</h2>
         <div className="grid gap-x-6 gap-y-1 md:grid-cols-2 2xl:grid-cols-3">
           <IntegrationRow icon={ICONS.github} name="GitHub" status={githubStatus} description="Repository context, reviewed code changes, and release workflows." details={github ? `${titleCase(github.repositorySelection)} repository access · Last read-only validation: ${formatTime(github.lastSeenAt)}` : "No GitHub App installation recorded."} action={canManage ? <IntegrationConnectionAction provider="github" label="GitHub" connected={Boolean(github && github.status !== "revoked")} suspended={github?.status === "suspended"} installationRowId={github?.id} /> : undefined} />
+          <IntegrationRow icon={<GitBranch className="h-5 w-5" />} name="V19 Code (Forgejo)" status={forgejoStatus} description="Your own Git server: merge checks against your deploy rules, and standby copies of your GitHub repositories so work continues if GitHub is down." details={forgejo ? `Last check: ${formatTime(forgejo.lastValidatedAt)}` : "No Forgejo or Gitea server connected."} action={canManage ? <Link prefetch={false} href="/control/integrations/forgejo" className="inline-flex min-h-8 items-center rounded-full bg-white/5 px-3.5 text-xs text-zinc-200 hover:bg-white/10">{forgejo ? "Manage V19 Code" : "Connect V19 Code"}</Link> : undefined} />
           {process.env.GITLAB_WORKSPACE_SETUP_ENABLED === "true" && context.sessionUserId &&
             context.roles.some(role => role === "owner" || role === "admin") && (
               <IntegrationRow icon={<GitBranch className="h-5 w-5" />} name="GitLab"
@@ -213,7 +216,7 @@ export default async function ControlIntegrationsPage() {
         </div>
       </section>
 
-      <div className="mt-8 border-y border-white/8 py-5 text-xs leading-5 text-zinc-500">Granting access isn't the same as a working connection: a connection shows as active only after V19 checks it. Airflow is still set up in the desktop app.</div>
+      <div className="mt-8 border-y border-white/8 py-5 text-xs leading-5 text-zinc-500">Granting access isn&apos;t the same as a working connection: a connection shows as active only after V19 checks it. Airflow is still set up in the desktop app.</div>
     </div>
   );
 }
