@@ -55,3 +55,10 @@ test("a refusal stops the release without retrying", async () => {
   const fetchImpl = async () => ({ ok: false, status: 422, json: async () => ({ ok: false, error: "branch_policy_tests_failed" }) });
   await assert.rejects(release(opts, "k", { fetchImpl, log: () => {}, pollMs: 0 }), /development: V19 refused the deploy \(422 branch_policy_tests_failed\)/);
 });
+
+test("release tags deploy as tags", () => {
+  const tagged = parseArgs(["--repo", "acme/app", "--ref", "desktop-v0.1.32", "--envs", "desktop-candidate"]);
+  assert.equal(stageBody(tagged, "desktop-candidate", null).refKind, "tag");
+  assert.equal(stageBody(opts, "development", null).refKind, "branch");
+  assert.throws(() => parseArgs(["--repo", "acme/app", "--ref", "x", "--ref-kind", "sha"]));
+});
