@@ -190,6 +190,7 @@ export const DEMO_SCENARIOS: Readonly<Record<DemoScenarioId, DemoScenario>> = {
       { id: "4", title: "A different admin approves", description: "A workspace admin who did not mint the key approves the exact action, bound by its digest.", route: "/control/agent-gateway", approval: "two_person", expectedResult: "mayProceed becomes true; approval expires after 24 hours." },
       { id: "5", title: "Cloud access without a stored key", description: "For an approved infrastructure change in a named environment, the agent calls axiom_get_credentials and exchanges the token with its cloud on a role that trusts only the agent subject.", approval: "none", relatedAgent: "External agent", expectedResult: "One 10-minute token with subject org:<workspace>:env:<slug>:agent; a second call is refused, and the issue is in the audit log with the approver." },
       { id: "6", title: "Outcome recorded", description: "The agent reports succeeded, failed or abandoned.", approval: "none", expectedResult: "Request completes, with an audit event for each step." },
+      { id: "7", title: "Check the computer for stored keys", description: "In the desktop app, open Settings → Agents and choose Check this computer.", approval: "none", expectedResult: "Long-lived AWS keys, Azure client secrets, Google Cloud service account keys and database passwords an agent could read are listed by location with what to use instead. The keys themselves are never shown or sent to V19." },
     ],
   },
   universal_change_safety: {
