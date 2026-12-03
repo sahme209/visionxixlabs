@@ -24,6 +24,21 @@ class ReleaseAcceptance(unittest.TestCase):
   r=load('windows_release_acceptance');env,event=binding_fixture();self.assertEqual(r.release_source_binding(env,event,'0.1.23')['releaseTag'],'desktop-v0.1.23')
   for key,value in [('GITHUB_EVENT_NAME','push'),('GITHUB_RUN_ATTEMPT','2'),('GITHUB_REPOSITORY','foreign/repo'),('GITHUB_REF','refs/heads/main'),('SOURCE_SHA','b'*40),('CANDIDATE_RUN_ID','999'),('RELEASE_TAG','desktop-v0.1.22'),('GITHUB_ACTOR','foreign')]:
    with self.subTest(key=key),self.assertRaises(RuntimeError):r.release_source_binding({**env,key:value},event,'0.1.23')
+ def test_v19_started_release_binds_v19_workflow_actor_and_commit(self):
+  r=load('windows_release_acceptance');env,event=binding_fixture()
+  env={**env,'GITHUB_ACTOR':'v19-change-safety[bot]','GITHUB_WORKFLOW_REF':'sahme209/visionxixlabs/.github/workflows/v19-desktop-release.yml@refs/tags/desktop-v0.1.23'}
+  event={**event,'inputs':{'environment':'desktop-candidate','commit':'a'*40,'digest':'','v19_execution':'dep_1'}}
+  self.assertEqual(r.release_source_binding(env,event,'0.1.23')['sourceSha'],'a'*40)
+  self.assertEqual(r.release_source_binding({**env,'GITHUB_ACTOR':'sahme209'},event,'0.1.23')['releaseTag'],'desktop-v0.1.23')
+  for change in [{'GITHUB_ACTOR':'foreign[bot]'},{'GITHUB_WORKFLOW_REF':'sahme209/visionxixlabs/.github/workflows/v19-desktop-release.yml@refs/tags/desktop-v0.1.22'},{'GITHUB_WORKFLOW_REF':'sahme209/visionxixlabs/.github/workflows/desktop-release.yml@refs/tags/desktop-v0.1.23'},{'GITHUB_RUN_ATTEMPT':'2'}]:
+   with self.subTest(change=change),self.assertRaises(RuntimeError):r.release_source_binding({**env,**change},event,'0.1.23')
+  for inputs in [{'environment':'production','commit':'a'*40},{'environment':'desktop-release','commit':'b'*40},{}]:
+   with self.subTest(inputs=inputs),self.assertRaises(RuntimeError):r.release_source_binding(env,{**event,'inputs':inputs},'0.1.23')
+ def test_manual_release_still_requires_owner_and_release_tag_input(self):
+  r=load('windows_release_acceptance');env,event=binding_fixture()
+  for change in [{'GITHUB_ACTOR':'v19-change-safety[bot]'}]:
+   with self.assertRaises(RuntimeError):r.release_source_binding({**env,**change},event,'0.1.23')
+  with self.assertRaises(RuntimeError):r.release_source_binding(env,{**event,'inputs':{'release_tag':'desktop-v0.1.22'}},'0.1.23')
  def test_prebuilt_fixed_paths_and_no_arbitrary_artifact_selector(self):
   r=load('windows_release_acceptance')
   with tempfile.TemporaryDirectory() as d:
