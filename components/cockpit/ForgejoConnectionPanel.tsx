@@ -22,6 +22,72 @@ interface Status {
   lastValidatedAt: string | null;
 }
 
+interface StandbyCopy {
+  fullName: string;
+  htmlUrl: string;
+  originalUrl: string | null;
+  state: "fresh" | "late" | "stale" | "refresh_off" | "never_synced";
+  summary: string;
+}
+
+const STATE_TONE: Record<StandbyCopy["state"], string> = {
+  fresh: "text-emerald-300",
+  late: "text-amber-300",
+  stale: "text-rose-300",
+  refresh_off: "text-amber-300",
+  never_synced: "text-zinc-400",
+};
+
+/**
+ * Pull mirrors on the connected server. A standby copy is a full copy of a
+ * repository that lives elsewhere (usually GitHub), kept so work can continue
+ * if that host is down or the account is locked.
+ */
+function StandbyCopies() {
+  const [copies, setCopies] = useState<StandbyCopy[] | null>(null);
+  const [failed, setFailed] = useState(false);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    fetch(`${endpoint}/standby-copies`, { cache: "no-store", signal: controller.signal })
+      .then(async (r) => {
+        const j = await r.json();
+        if (j?.ok) setCopies(j.data.copies as StandbyCopy[]);
+        else setFailed(true);
+      })
+      .catch(() => { if (!controller.signal.aborted) setFailed(true); });
+    return () => controller.abort();
+  }, []);
+
+  return (
+    <div className="mt-3 border-t border-white/6 pt-3">
+      <h3 className="text-[12px] font-semibold text-zinc-100">Standby copies</h3>
+      <p className="text-[11.5px] text-zinc-400">
+        Pull mirrors on this server. Each is a full copy of a repository hosted elsewhere, so work can continue if that host is down.
+        The original stays the main copy.
+      </p>
+      {failed && <p className="mt-1 text-[11.5px] text-zinc-300">V19 couldn&apos;t read the mirrors on this server. Check the token can list repositories.</p>}
+      {!failed && copies === null && <p className="mt-1 text-[11.5px] text-zinc-400">Checking…</p>}
+      {copies?.length === 0 && (
+        <p className="mt-1 text-[11.5px] text-zinc-400">
+          No pull mirrors yet. In Forgejo choose New migration, tick &quot;This repository will be a mirror&quot;, and it shows up here.
+        </p>
+      )}
+      {copies && copies.length > 0 && (
+        <ul className="mt-2 space-y-1.5">
+          {copies.map((copy) => (
+            <li key={copy.fullName} className="text-[11.5px]">
+              <a href={copy.htmlUrl} target="_blank" rel="noreferrer" className="font-medium text-zinc-100 underline-offset-2 hover:underline">{copy.fullName}</a>
+              {copy.originalUrl && <span className="text-zinc-400"> · copy of {copy.originalUrl}</span>}
+              <span className={`block ${STATE_TONE[copy.state]}`}>{copy.summary}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
 const ERROR_TEXT: Record<string, string> = {
   forgejo_url_invalid: "That isn't a valid URL.",
   forgejo_https_url_required: "Use the server's https:// address.",
@@ -150,6 +216,7 @@ export function ForgejoConnectionPanel() {
           </div>
         </form>
       )}
+      {status?.connected && !open && <StandbyCopies />}
       <p role="status" aria-live="polite" className="mt-2 text-[11.5px] text-zinc-300">{message}</p>
     </section>
   );

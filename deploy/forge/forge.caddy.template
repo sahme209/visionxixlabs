@@ -1,0 +1,6 @@
+# Written by deploy/forge/enable-on-server.sh into /opt/v19/sites/forge.caddy. Remove that file and
+# reload Caddy to switch the forge site off; the website is not affected either way.
+__FORGE_HOST__ {
+	encode zstd gzip
+	reverse_proxy forgejo:3000
+}

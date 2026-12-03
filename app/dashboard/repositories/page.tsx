@@ -93,8 +93,8 @@ export default function RepositoriesPage() {
         kicker={`ReleaseOps · repositories${data ? ` · ${data.summary.total} tracked` : ""}`}
         title={<>Every repo. <span className="text-zinc-500">One audit lens.</span></>}
         description="Inventory of repositories the platform discovers via GitHub / GitLab / Azure DevOps / self-hosted Forgejo and Gitea adapters. Drives branch validation, release-tag diffs, evidence packs."
-        helps="See which repos have weak branch protection, which have open work, and which workflows last ran."
-        connectFirst="Connect a Git provider in Connectors. Where enabled, workspace managers can register and verify GitLab read access on a tracked repository. For code on your own Forgejo or Gitea server, connect the server below and register each repository with its https:// URL."
+        helps="See which repos have weak branch protection, which have open work, which workflows last ran, and whether the standby copies on your own Git server are up to date."
+        connectFirst="Connect a Git provider in Connectors. Where enabled, workspace managers can register and verify GitLab read access on a tracked repository. For code on your own Forgejo or Gitea server, connect the server below and register each repository with its https:// URL. Pull mirrors on that server show up as standby copies."
         engineers={["DevOps", "Release Captain", "Security"]}
         requiresApproval="Configuration edits (protection settings, PR templates) belong on the provider side."
         actions={[

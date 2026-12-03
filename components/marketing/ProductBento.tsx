@@ -39,7 +39,7 @@ export const HOME_TILES: readonly ScreenTile[] = [
   { src: "/docs/cockpit/delivery-health.webp", title: "Delivery health", body: "Success rate, run time and stuck runs per environment.", href: "/docs/releaseops", wide: false, focus: "center 22%" },
   { src: "/docs/cockpit/custom-roles.webp", title: "Custom roles", body: "Start from a built-in role and remove what a member should not do.", href: "/docs/permissions-model", wide: false, focus: "center 20%" },
   { src: "/docs/cockpit/mcp-servers.webp", title: "Thousands of MCP tools, approved one by one", body: "Add servers from the public registry; agents use only the tools you approve.", href: "/docs/mcp-tools", wide: true, focus: "center 18%" },
-  { src: "/docs/desktop/tickets.webp", title: "Tickets linked to releases", body: "Jira, ServiceNow and Linear stay in step with what shipped.", href: "/docs/releaseops", wide: false, focus: "center 30%" },
+  { src: "/docs/desktop/tickets.webp", title: "Tickets linked to releases", body: "Jira and ServiceNow tickets linked to what shipped. Start a release straight from a ticket.", href: "/docs/releaseops", wide: false, focus: "center 30%" },
 ];
 
 export function ProductBento() {
@@ -88,7 +88,7 @@ export const DESKTOP_TILES: readonly ScreenTile[] = [
   { src: "/docs/desktop/agent.webp", title: "Agent", body: "Plans and explains before it acts; every write waits for a person.", href: "/docs/agent-gateway", wide: false, focus: "center 15%" },
   { src: "/docs/desktop/deployments.webp", title: "Deployments", body: "Every gate in view before anything ships.", href: "/docs/releaseops", wide: false, focus: "center 15%" },
   { src: "/docs/desktop/repositories.webp", title: "Repositories", body: "Your local and connected repositories, reviewed in place.", href: "/docs/source-modes", wide: false, focus: "center 15%" },
-  { src: "/docs/desktop/tickets.webp", title: "Tickets", body: "Jira, ServiceNow and Linear kept in step with what shipped.", href: "/docs/integration-setup", wide: false, focus: "center 15%" },
+  { src: "/docs/desktop/tickets.webp", title: "Tickets", body: "Jira and ServiceNow tickets kept in step with what shipped.", href: "/docs/integration-setup", wide: false, focus: "center 15%" },
 ];
 export function DesktopScreens() {
   return <ScreenGallery id="desktop-screens-title" eyebrow="The desktop app" title="What you are installing" lead="The V19 desktop app on macOS, Windows and Linux, shown with a sample workspace." tiles={DESKTOP_TILES} />;

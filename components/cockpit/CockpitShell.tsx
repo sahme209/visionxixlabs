@@ -5,13 +5,14 @@ import Link from "next/link";
 import Image from "next/image";
 import { usePathname } from "next/navigation";
 import { signOut } from "next-auth/react";
-import { Home, ShieldCheck, Bot, Plug, CreditCard, Users, Settings, ScrollText, BookOpen, LayoutGrid, Workflow, LogOut, LineChart, SlidersHorizontal, ListChecks, Boxes, Webhook, Import, Activity, Building2, GitCompareArrows } from "lucide-react";
+import { Home, ShieldCheck, Bot, Plug, CreditCard, Users, Settings, ScrollText, BookOpen, LayoutGrid, Workflow, LogOut, LineChart, SlidersHorizontal, ListChecks, Boxes, Webhook, Import, Activity, Building2, GitCompareArrows, Ticket } from "lucide-react";
 
 const groups = [
   { label: "Workspace", items: [
     { href: "/control", label: "Overview", icon: Home },
     { href: "/control/governance", label: "Governance", icon: ShieldCheck },
     { href: "/control/runs", label: "Runs", icon: Activity },
+    { href: "/control/tickets", label: "Tickets", icon: Ticket },
     { href: "/control/changes", label: "Changes", icon: GitCompareArrows },
     { href: "/control/insights", label: "Insights", icon: LineChart },
     { href: "/control/services", label: "Services", icon: Boxes },
@@ -23,9 +24,9 @@ const groups = [
     { href: "/control/ai-agents", label: "AI & Agents", icon: Bot },
     { href: "/control/agent-gateway", label: "Agent gateway", icon: Bot },
     { href: "/control/trust-tools", label: "Trust tools", icon: ShieldCheck },
-    { href: "/control/airflow", label: "Airflow", icon: Workflow },
+    { href: "/control/airflow", label: "Batches", icon: Workflow },
     { href: "/control/integrations", label: "Integrations", icon: Plug },
-    { href: "/control/plugins", label: "Apps & skills", icon: LayoutGrid },
+    { href: "/control/plugins", label: "Apps & Skills", icon: LayoutGrid },
   ] },
   { label: "Organization", items: [
     { href: "/control/members", label: "Members", icon: Users },
@@ -55,7 +56,7 @@ export function CockpitShell({ children, email, workspace, roles = [], workspace
           {workspaceOptions.map(option => <option key={option.id} value={option.id}>{option.label} · {option.role}</option>)}
         </select>
         <button type="submit" className="rounded-sm border border-white/10 px-2 py-1 text-[11px] text-zinc-300 hover:bg-white/5">Open workspace</button>
-      </form> : <p className="truncate text-xs font-medium">{workspace || "Your workspace"}</p>}<p className="mt-1 text-[11px] text-zinc-400">{roles.length ? roles.join(", ") : "Role unavailable"}</p></div>
+      </form> : <p className="truncate text-xs font-medium">{workspace || "Workspace"}</p>}<p className="mt-1 text-[11px] text-zinc-400">{roles.length ? roles.join(", ") : "Role unavailable"}</p></div>
       <nav aria-label="V19 cockpit" className="flex gap-1 overflow-x-auto px-3 pb-3 lg:mt-4 lg:block lg:flex-1 lg:space-y-4 lg:overflow-y-auto">
         {groups.map(group => <div key={group.label} className="flex shrink-0 gap-1 lg:block"><p className="mb-2 hidden px-3 text-[10px] font-medium uppercase tracking-[0.12em] text-zinc-400 lg:block">{group.label}</p>{group.items.map(({href,label,icon:Icon}) => <Link key={href} href={href} aria-current={active(href) ? "page" : undefined} className={`flex min-h-[34px] items-center gap-2.5 whitespace-nowrap rounded-md px-3 py-2 text-[13px] transition focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-orange-400 ${active(href) ? "bg-white/8 text-white" : "text-zinc-400 hover:bg-white/4 hover:text-zinc-100"}`}><Icon aria-hidden size={15} strokeWidth={1.6} />{label}</Link>)}</div>)}
       </nav>

@@ -15,16 +15,16 @@ it('offers actionable next steps to setup, review, integrations, demo and downlo
   expect(screen.getAllByRole('link').some(link=>link.getAttribute('href')===href)).toBe(true);
  }
 });
-// The ordered 'conceptual workflow' section was intentionally removed in 4bf9082a; its assertions were retired.
-// The no-overclaim disclaimer it also checked is still on the page and stays enforced here.
-it('keeps the explicit not-complete Governance disclaimer',()=>{
+// Governance is a live cockpit page now; the page must still claim no certification.
+it('claims no certification or real-account connection in its previews',()=>{
  render(createElement(Page));
- expect(screen.getByText(/full Governance.*coverage and activation are not complete/i)).toBeDefined();
+ expect(document.body.textContent).not.toMatch(/SOC 2 (certified|compliant|tested)|certified by/i);
+ expect(screen.getByText(/Nothing in this preview connects to a real account/)).toBeDefined();
 });
 it('labels the scripted preview before interaction and separates it from release evidence',()=>{
  render(createElement(Page));
  const label=screen.getByRole('heading',{name:/scripted interactive preview/i});
  expect(label.compareDocumentPosition(screen.getByRole('button',{name:'Sample playback'}))&Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
- expect(screen.getByText(/local previews.*shipped release/i)).toBeDefined();
+ expect(screen.getByText(/Sample data illustrates the workflow/)).toBeDefined();
  expect(document.body.textContent).not.toMatch(/never executes a write by itself|two members and ten|included at every tier/i);
 });

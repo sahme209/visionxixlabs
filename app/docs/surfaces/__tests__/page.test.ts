@@ -13,7 +13,7 @@ it('answers the index destination with each registered desktop destination',()=>
 });
 it('separates browsing, review and provider effects without creating action controls',()=>{
  const {container}=render(createElement(SurfacesPage));
- for(const text of ['installed version','does not authorize a provider action','Airflow','not a registered customer destination','Do not resend an uncertain or consumed action','authorized requester and independent reviewer'])
+ for(const text of ['installed version','does not authorize a provider action','Airflow','each connection still needs to be set up','Do not resend an uncertain or consumed action','authorized requester and independent reviewer'])
   expect(container.textContent).toContain(text);
  expect(container.querySelector('form,input,button')).toBeNull();
 });

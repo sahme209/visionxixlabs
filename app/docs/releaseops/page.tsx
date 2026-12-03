@@ -47,11 +47,11 @@ export default function ReleaseOpsDocOverviewPage() {
 
             <DocSection id="availability" title="Availability rules" kicker="03">
                 <ul className="list-disc list-inside space-y-1.5 text-zinc-400">
-                    <li>GitHub and AWS live paths require configured, scoped credentials and safe test accounts.</li>
-                    <li>Azure and GCP analysis remain preview until live inventory is implemented and verified.</li>
-                    <li>Terraform and CLI artifacts can be reviewed; local Terraform apply remains disabled by the desktop safety contract.</li>
-                    <li>Communication actions require configured adapters and must surface delivery failures.</li>
-                    <li>Every external operation needs resulting evidence before it is marked successful.</li>
+                    <li>GitHub and cloud deployments need a configured, scoped GitHub App installation and an OIDC role you create in your cloud.</li>
+                    <li>Deploying to Azure and Google Cloud is available through workflows in your repository; their account connections for inventory are in preview.</li>
+                    <li>Terraform runs in your CI, never in V19 or on a laptop; V19 verifies the saved plan before apply.</li>
+                    <li>Notifications need a configured connection (Slack, Teams or a webhook), and failed deliveries are shown.</li>
+                    <li>An external operation is marked successful only when its result is recorded.</li>
                 </ul>
                 <p>Use the <Link href="/download">download page</Link> for the current installer and release status.</p>
             </DocSection>

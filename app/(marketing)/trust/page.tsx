@@ -3,7 +3,7 @@ import { TrustClient } from "./TrustClient";
 
 export const metadata: Metadata = {
   title: "Trust — V19",
-  description: "Approval-only-no-execution. Free AI providers with deterministic fallback. Closed-union safety contracts end-to-end.",
+  description: "The controls V19 enforces today, its known limits, subprocessors, security questionnaire and SOC 2 self-assessment. No certification is claimed.",
 };
 
 export default function TrustPage() {

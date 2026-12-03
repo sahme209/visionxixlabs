@@ -32,7 +32,7 @@ it('keeps conceptual scope and incomplete Governance visible beside the first wo
  expect(within(first).getByText(/Conceptual illustration · local explanation only/)).toBeDefined();
  expect(within(first).getByText(/Check your installed version/)).toBeDefined();
  expect(within(first).getByText(/This illustration uses sample data; it is not your workspace/)).toBeDefined();
- expect(screen.getByText(/This preview does not run provider actions/)).toBeDefined();
+ expect(screen.getByText(/Nothing in this preview connects to a real account/)).toBeDefined();
 });
 it('retains the detailed scenario controls and record inspection on Product behind native disclosures',()=>{
  render(createElement(ProductPage));

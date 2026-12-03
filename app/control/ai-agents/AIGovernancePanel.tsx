@@ -165,12 +165,12 @@ export function AIGovernancePanel() {
               <p className="mt-4 text-[11px] leading-5 text-zinc-500">The deployment operator manages the server and token cap. Missing or expired verification blocks calls. No cloud fallback.</p>
             </> : <>
             <div className="flex flex-wrap items-center justify-between gap-2"><h2 id="agent-model-heading" className="text-sm font-medium">Approved model routing</h2><span className={`text-[11px] ${data.gatewayCatalogLive ? "text-emerald-300" : "text-amber-300"}`}>{data.gatewayCatalogLive ? "Live catalog verified" : "Catalog unavailable"}</span></div>
-            <p className="mt-2 text-xs leading-5 text-zinc-500">Choose a service-approved model for this workspace.</p>
-            <label className="mt-4 block text-xs text-zinc-400">Gateway model<select id="gateway-model" defaultValue={selectedModel} disabled={!data.canManage || Boolean(saving) || !data.gatewayCatalogLive} className={fieldClass}>
-              <option value="service-default">Service-managed default</option>{data.gatewayModels?.map(model => <option key={model.id} value={model.id}>{model.label}</option>)}
+            <p className="mt-2 text-xs leading-5 text-zinc-500">Choose a model for this workspace. Models run through the V19 model gateway, the same as in the desktop app.</p>
+            <label className="mt-4 block text-xs text-zinc-400">Model (via V19 model gateway)<select id="gateway-model" defaultValue={selectedModel} disabled={!data.canManage || Boolean(saving) || !data.gatewayCatalogLive} className={fieldClass}>
+              <option value="service-default">V19 default</option>{data.gatewayModels?.map(model => <option key={model.id} value={model.id}>{model.label}</option>)}
             </select></label>
             <div className="mt-4 flex justify-end"><button type="button" disabled={!data.canManage || Boolean(saving) || !data.gatewayCatalogLive} onClick={() => void save("provider_policy", { enabled: true, allowedProviders: ["vercel_gateway"], modelSelections: { vercel_gateway: (document.getElementById("gateway-model") as HTMLSelectElement).value }, fallbackOrder: ["vercel_gateway"] })} className={buttonClass}>Save model policy</button></div>
-            <p className="mt-4 text-[11px] leading-5 text-zinc-500">{data.gatewayCatalogLive ? "Routing and credentials remain managed by the service." : "Model changes require a verified catalog. Your saved policy remains unchanged."}</p>
+            <p className="mt-4 text-[11px] leading-5 text-zinc-500">{data.gatewayCatalogLive ? "V19 manages routing and provider credentials; you never paste a provider key here." : "Model changes require a verified catalog. Your saved policy remains unchanged."}</p>
             </>}
           </section>
 

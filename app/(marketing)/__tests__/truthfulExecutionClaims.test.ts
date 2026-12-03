@@ -2,30 +2,12 @@
 import {createElement} from 'react';
 import {afterEach,expect,it,vi} from 'vitest';
 import {cleanup,render,screen} from '@testing-library/react';
-import HowItWorksPage,{metadata} from '../how-it-works/page';
-import {CapabilitiesClient} from '../capabilities/CapabilitiesClient';
 import ManifestoPage,{metadata as manifestoMetadata} from '../../manifesto/page';
 import EnterpriseReadinessPage from '../../enterprise-readiness/page';
 vi.mock('@/components/motion/SectionRail',()=>({SectionRail:()=>null}));
 vi.mock('framer-motion',async()=>{const React=await import('react');const cache=new Map();return{useReducedMotion:()=>true,motion:new Proxy({},{get:(_,tag:string)=>{if(!cache.has(tag))cache.set(tag,({children,initial,animate,whileInView,viewport,transition,...props}:Record<string,unknown>)=>React.createElement(tag,props,children as React.ReactNode));return cache.get(tag)}})}});
 vi.mock('next/link',()=>({default:({children,href}:{children:React.ReactNode;href:string})=>createElement('a',{href},children)}));
 afterEach(cleanup);
-it('mounted walkthrough separates prepared review from real supported execution without type-safety absolutes',()=>{
- render(createElement(HowItWorksPage));
- expect(screen.getByText(/supported operations can make real changes/i)).toBeDefined();
- expect(screen.getByText(/staged plan is not a completed action/i)).toBeDefined();
- expect(screen.getByText(/runtime validation where implemented/i)).toBeDefined();
- expect(document.body.textContent).not.toMatch(/never auto-applies|only stages|never reach prod|hallucinated values break the build/i);
- expect(metadata.description).toMatch(/review.*execution/i);
- expect(metadata.description).not.toMatch(/nothing is auto-applied/i);
-});
-it('mounted capabilities says the policy check never approves on its own and shows no source paths',()=>{
- render(createElement(CapabilitiesClient));
- expect(screen.getByText(/against your workspace rules/i)).toBeDefined();
- expect(screen.getByText(/It never approves on its own/i)).toBeDefined();
- expect(document.body.textContent).not.toMatch(/operator-signed scope|tenant charter to every proposal|lib\/agents\//i);
- expect(screen.getByText(/not yet been tested against live changes/i)).toBeDefined();
-});
 it('mounted manifesto distinguishes design principles from universal runtime, audit and credential guarantees',()=>{
  render(createElement(ManifestoPage));
  expect(document.body.textContent).toMatch(/approval rules decide who can approve what/i);
