@@ -220,7 +220,7 @@ Architecture context: V19 has no execution agent or worker. Deploys dispatch the
 | O-210 | Releases: Release notes | HAS | lib/releaseops/releaseNotesResponder.ts, lib/releaseops/aiReleaseNoteGenerator.ts |
 | O-211 | Releases: Deployment changes | HAS | lib/releaseops/releaseTagDiffResponder.ts, lib/releaseops/prTicketLinker.ts, compareCommitFiles |
 | O-212 | Releases: Environment timeline | HAS | app/api/desktop/environments/deployments/route.ts; desktop/src/components/ReleaseActivityTimeline.tsx |
-| O-213 | Releases: Prevent release progression | PARTIAL | failed Verify check blocks redeploy (lib/releaseops/deploymentCheckGate.ts); no explicit do-not-promote flag |
+| O-213 | Releases: Prevent release progression | HAS | Blocked releases: an owner or admin blocks a commit with a reason and every deploy path refuses it, including emergency bypass, rollback and automatic deploys (lib/releaseops/blockedReleases.ts) — added 3 Dec 2026 (round 54) |
 | O-214 | Releases: Deleting releases | MISSING | no release deletion |
 | O-215 | Releases: Guided failures | PARTIAL | Retry the failed jobs of a failed deployment within 24h (same commit, window re-checked); no skip/ignore of a single step — added 1 Dec 2026 |
 | O-216 | Releases: Manually fail a task | HAS | Cancel a running deployment: desktop Deployments view and POST /api/v1/deployments/{id}/cancel (lib/releaseops/deploymentRunControl.ts) — added 1 Dec 2026 |
@@ -234,7 +234,7 @@ Architecture context: V19 has no execution agent or worker. Deploys dispatch the
 | O-224 | Lifecycles: Default lifecycle | PARTIAL | environment displayOrder/tier (prisma Environment) |
 | O-225 | Lifecycles: Lifecycle/phase retention | MISSING | no release retention policy |
 | O-226 | Channels: Channels | PARTIAL | BranchEnvironmentPolicy per branch pattern (prisma); no named channels |
-| O-227 | Channels: Package version rules | MISSING | no package version rules |
+| O-227 | Channels: Package version rules | HAS | version-rule:<range> environment tag accepts only Git tags whose version satisfies a semver-style range, with a stable option against pre-releases (lib/releaseops/versionRule.ts) — added 3 Dec 2026 (round 54) |
 | O-228 | Channels: Pre-release tag filtering | PARTIAL | branchPattern + requireReleaseTag in BranchEnvironmentPolicy |
 | O-229 | Channels: Most-recently-published ordering | N/A | package ordering |
 | O-230 | Channels: Git protection rules | HAS | BranchEnvironmentPolicy branchPattern/signed commits/codeowners (prisma); lib/releaseops/deploymentPolicyGuard.ts |
@@ -504,10 +504,10 @@ Lower-importance MISSING items not in the top 30: O-095 (Helm chart tracking), O
 
 | Status | Count |
 |---|---|
-| HAS | 133 |
+| HAS | 135 |
 | USES | 45 |
-| PARTIAL | 109 |
-| MISSING | 35 |
+| PARTIAL | 108 |
+| MISSING | 34 |
 | N/A | 132 |
 | Total | 454 |
 

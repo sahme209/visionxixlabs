@@ -7,6 +7,7 @@ const DIGEST_OLD = `sha256:${"1".repeat(64)}`;
 const DIGEST_NEW = `sha256:${"2".repeat(64)}`;
 
 const m = vi.hoisted(() => ({
+  blockedRelease: vi.fn(async (): Promise<unknown> => null),
   session: vi.fn(),
   findExecution: vi.fn(),
   findLatest: vi.fn(),
@@ -40,6 +41,7 @@ vi.mock("@/lib/desktop/currentGithubWriteAuthority", () => ({
 }));
 vi.mock("@/lib/db", () => ({
   prisma: {
+    blockedRelease: { findUnique: m.blockedRelease },
     deploymentExecution: { findUnique: m.findExecution, findFirst: m.findLatest, findMany: m.findUnsettled, updateMany: m.updateExecution },
     environment: { findUnique: m.environment },
     serviceDeploymentTarget: { findUnique: m.serviceTarget },
@@ -130,6 +132,14 @@ describe("POST /api/desktop/environments/rollback", () => {
     const { status, json } = await post();
     expect(status).toBe(404);
     expect(json.error).toBe("rollback_target_not_found");
+  });
+
+  it("refuses to roll back to a commit that has since been blocked", async () => {
+    m.blockedRelease.mockResolvedValueOnce({ reason: "Leaks session tokens (SEC-88)", createdAt: new Date(), unblockedAt: null });
+    const { status, json } = await post();
+    expect(status).toBe(409);
+    expect(json.error).toBe("release_blocked");
+    expect(m.dispatchWorkflow).not.toHaveBeenCalled();
   });
 
   it("refuses when the chosen deployment is what is already running", async () => {

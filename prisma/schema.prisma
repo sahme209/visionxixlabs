@@ -3422,6 +3422,23 @@ model AutoPromotionRule {
   @@index([lastCheckedAt])
 }
 
+/// A blocked release (Octopus "prevent release progression"): one commit of a repository that must not be
+/// deployed anywhere, for example after a bug or vulnerability is found in it. Unblocking keeps the row.
+model BlockedRelease {
+  id                 String    @id @default(cuid())
+  organizationId     String
+  /// Lowercase owner/name.
+  repositoryFullName String
+  commitSha          String
+  reason             String
+  blockedByUserId    String
+  createdAt          DateTime  @default(now())
+  unblockedAt        DateTime?
+  unblockedByUserId  String?
+
+  @@unique([organizationId, repositoryFullName, commitSha], map: "BlockedRelease_commit_key")
+}
+
 /// Preview environment rule: give each same-repository pull request its own short-lived dev environment,
 /// deployed by the repository's own workflow through a chosen API key as that key's owner.
 model PreviewEnvironmentRule {

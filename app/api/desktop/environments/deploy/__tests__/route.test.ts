@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 
 const mocks = vi.hoisted(() => ({
+  blockedRelease: vi.fn(async (): Promise<unknown> => null),
   secretAlerts: vi.fn(async (): Promise<unknown> => ({ ok: true, data: { open: 0, alertNumbers: [] } })),
   resolveRequestDesktopSession: vi.fn(),
   findEnvironment: vi.fn(),
@@ -49,6 +50,7 @@ vi.mock("@/lib/desktop/resolveRequestDesktopSession", () => ({
 }));
 vi.mock("@/lib/db", () => ({
   prisma: {
+    blockedRelease: { findUnique: mocks.blockedRelease },
     $queryRaw: mocks.snapshot,
     gitHubInstallation: {findFirst:mocks.installation},
     environment: { findUnique: mocks.findEnvironment },
@@ -354,6 +356,37 @@ describe("POST /api/desktop/environments/deploy", () => {
     expect(await res.json()).toMatchObject({ error: "stability_warning_active", message: expect.stringContaining("3 of 3 releases") });
     expect(mocks.findTarget).not.toHaveBeenCalled();
     mocks.findReleases.mockResolvedValue([]);
+  });
+
+  it("refuses a branch, or a tag outside the range, on an environment with a version rule", async () => {
+    const { POST } = await import("../route");
+    mocks.findEnvironment.mockResolvedValue({ id: "env_1", organizationId: "org-1", tier: "prod", tags: ["version-rule:>=2.0.0 <3.0.0"], changeWindowRuleJson: null });
+    const branch = await POST(request({ repositoryFullName: "acme/widgets", environmentId: "env_1" }));
+    expect(branch.status).toBe(409);
+    expect(await branch.json()).toMatchObject({ error: "version_rule_requires_tag" });
+    const tag = await POST(request({ repositoryFullName: "acme/widgets", environmentId: "env_1", sourceRef: "v3.1.0", sourceKind: "tag" }));
+    expect(await tag.json()).toMatchObject({ error: "version_rule_not_met", rule: ">=2.0.0 <3.0.0" });
+    expect(mocks.findTarget).not.toHaveBeenCalled();
+  });
+
+  it("refuses to deploy a blocked commit and says why, and fails closed when blocks can't be read", async () => {
+    mocks.findEnvironment.mockResolvedValue({ id: "env_1", organizationId: "org-1" });
+    mocks.findTarget.mockResolvedValue(target);
+    mocks.resolveTenantScopedToken.mockResolvedValue({ ok: true, token: "installation-token" });
+    mocks.blockedRelease.mockResolvedValueOnce({ reason: "Data loss bug (INC-412)", createdAt: new Date(), unblockedAt: null });
+    const { POST } = await import("../route");
+    const res = await POST(request({ repositoryFullName: "acme/widgets", environmentId: "env_1" }));
+    expect(res.status).toBe(409);
+    expect(await res.json()).toMatchObject({ error: "release_blocked", message: expect.stringContaining("INC-412") });
+    expect(mocks.blockedRelease).toHaveBeenCalledWith(expect.objectContaining({ where: { organizationId_repositoryFullName_commitSha: { organizationId: "org-1", repositoryFullName: "acme/widgets", commitSha: "sha-main" } } }));
+    expect(mocks.dispatchWorkflow).not.toHaveBeenCalled();
+    mocks.blockedRelease.mockRejectedValueOnce(new Error("db"));
+    const down = await POST(request({ repositoryFullName: "acme/widgets", environmentId: "env_1" }));
+    expect(down.status).toBe(503);
+    expect(mocks.dispatchWorkflow).not.toHaveBeenCalled();
+    mocks.blockedRelease.mockResolvedValueOnce({ reason: "old", createdAt: new Date(), unblockedAt: new Date() });
+    mocks.dispatchWorkflow.mockResolvedValue({ ok: true, data: { workflowRunId: "123", runUrl: "https://api.github.test/runs/123", htmlUrl: "https://github.test/runs/123" } });
+    expect((await POST(request({ repositoryFullName: "acme/widgets", environmentId: "env_1" }))).status).toBe(200);
   });
 
   it("refuses any deploy to a closed preview environment", async () => {

@@ -479,3 +479,11 @@ Octopus has ephemeral environments and Harness offers self-service preview envir
 The safety choices are deliberate. A fork's pull request never deploys, because its code is untrusted. Only deliveries from the workspace's own GitHub App installation are read, and each commit deploys at most once. Creating the environment is a configuration change in the rule creator's name, so it needs them to still be an owner or admin and pauses while Governance is enrolled. When the pull request closes, or nothing is deployed for the time to live, the preview closes: it keeps its history and every later deploy is refused with `preview_environment_closed`. Teardown of the running resources stays in the customer's own workflow, and every create, deploy and close is written to the audit log.
 
 Parity: O-294 and O-295 (ephemeral environments) move from MISSING to HAS and O-235 (ephemeral environment channel) to PARTIAL; Octopus counts 133 HAS, 109 PARTIAL, 35 MISSING. H-200 (ephemeral environments) moves from MISSING to HAS; Harness counts 74 HAS, 66 USES, 78 PARTIAL, 31 MISSING.
+
+## Round 54: blocked releases and version rules (3 December 2026)
+
+Octopus can prevent a release from progressing, and its channels restrict which package versions may deploy. V19 now has both. On Services, an owner or admin blocks a commit with a reason. Every deploy path then refuses that exact commit with `release_blocked`: ordinary deploys, Git, feed and preview triggers, automatic promotions, emergency bypasses and rollbacks to it. Readiness reports the block in advance. A block that cannot be read refuses rather than guesses, and blocking and unblocking go to the audit log.
+
+An environment tagged `version-rule:<range>` only accepts Git tags whose version satisfies a semver-style range, such as `>=2.0.0 <3.0.0`, `^2.4` or `~2.4.1 || 3.x`. A `stable` keyword keeps pre-releases out. Branch deploys there are refused, as are rules V19 cannot parse, so a typo can never open the environment up.
+
+Parity: O-213 (prevent release progression) moves from PARTIAL to HAS and O-227 (package version rules) from MISSING to HAS; Octopus counts 135 HAS, 108 PARTIAL, 34 MISSING. Harness counts are unchanged.
