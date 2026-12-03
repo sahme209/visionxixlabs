@@ -27,7 +27,8 @@ import { observeDeploymentExecution } from "@/lib/releaseops/observeDeploymentEx
 import { NextResponse, type NextRequest } from "next/server";
 import { prisma } from "@/lib/db";
 import { parseRepositoryFullName } from "@/lib/connectors/github/resolveTenantScopedToken";
-import { recordDeploymentConfigSnapshot, type ConfigSnapshotRepo } from "@/lib/releaseops/deploymentConfigSnapshot";
+import { encodeWorkflowVariables, recordDeploymentConfigSnapshot, resolveDeploymentVariables, workflowVariablesEnabled, type ConfigSnapshotRepo } from "@/lib/releaseops/deploymentConfigSnapshot";
+import type { ResolvedVariable } from "@/lib/releaseops/scopedVariables";
 import type { DeploymentCheckGateRepo } from "@/lib/releaseops/deploymentCheckGateStore";
 import type { RingGateRepo } from "@/lib/releaseops/ringGate";
 import { changeWindowGate, commitGates } from "@/lib/releaseops/releaseGates";
@@ -395,6 +396,17 @@ export async function runGovernedDeploy(request: NextRequest, session: GovernedD
     }
   }
 
+  // workflow-variables:on hands the environment's resolved variables to the workflow as one JSON input,
+  // v19_variables. Resolved before reserving, so a failure leaves nothing to release.
+  let workflowVariables: { resolved: ResolvedVariable[]; json: string } | null = null;
+  if (workflowTarget && workflowVariablesEnabled(environment.tags)) {
+    const resolved = await resolveDeploymentVariables(prisma as unknown as ConfigSnapshotRepo, { organizationId, environmentId }).catch(() => null);
+    if (!resolved) return NextResponse.json({ ok: false, error: "workflow_variables_unavailable" }, { status: 503 });
+    const json = encodeWorkflowVariables(resolved);
+    if (json === null) return NextResponse.json({ ok: false, error: "workflow_variables_too_large", message: "This environment's variables are too large to pass to the workflow (over 60,000 characters)." }, { status: 409 });
+    workflowVariables = { resolved, json };
+  }
+
   const reservationRepo = prisma as unknown as DeploymentReservationRepo;
   const reservation = await reserveDeploymentDispatch(reservationRepo, {
     organizationId,
@@ -442,8 +454,9 @@ export async function runGovernedDeploy(request: NextRequest, session: GovernedD
   }
 
   if (acceptedTicket) await prisma.deploymentExecution.updateMany({ where: { id: reservation.reservation.id, organizationId }, data: { changeTicket: acceptedTicket } }).catch(() => undefined);
-  // Evidence only: which configuration this environment resolved to at dispatch. Never blocks the deployment.
-  await recordDeploymentConfigSnapshot(prisma as unknown as ConfigSnapshotRepo, { organizationId, environmentId, executionId: reservation.reservation.id });
+  // Evidence only: which configuration this environment resolved to at dispatch (exactly what the workflow
+  // received, when it receives variables). Never blocks the deployment.
+  await recordDeploymentConfigSnapshot(prisma as unknown as ConfigSnapshotRepo, { organizationId, environmentId, executionId: reservation.reservation.id, ...(workflowVariables ? { resolved: workflowVariables.resolved } : {}) });
 
   const dispatchResult = await dispatchWorkflow({
     owner: repo.owner,
@@ -455,6 +468,7 @@ export async function runGovernedDeploy(request: NextRequest, session: GovernedD
       commit: policy.sourceCommitSha,
       digest: artifactDigest ?? "",
       v19_execution: reservation.reservation.id,
+      ...(workflowVariables ? { v19_variables: workflowVariables.json } : {}),
     } : imageTarget && artifactDigest ? {
       role_arn: imageTarget.roleArn,
       region: imageTarget.region,

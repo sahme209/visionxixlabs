@@ -487,3 +487,9 @@ Octopus can prevent a release from progressing, and its channels restrict which 
 An environment tagged `version-rule:<range>` only accepts Git tags whose version satisfies a semver-style range, such as `>=2.0.0 <3.0.0`, `^2.4` or `~2.4.1 || 3.x`. A `stable` keyword keeps pre-releases out. Branch deploys there are refused, as are rules V19 cannot parse, so a typo can never open the environment up.
 
 Parity: O-213 (prevent release progression) moves from PARTIAL to HAS and O-227 (package version rules) from MISSING to HAS; Octopus counts 135 HAS, 108 PARTIAL, 34 MISSING. Harness counts are unchanged.
+
+## Round 55: variables in the deploy workflow (3 December 2026)
+
+Octopus substitutes its variables into every step, while a GitHub Actions workflow only sees what is passed to it. V19 now passes them. An environment tagged `workflow-variables:on` sends its resolved variables (workspace, matching sets, environment overrides) to the deploy workflow as a single `v19_variables` input, and every template V19 generates loads them as environment variables before any other step. Reserved runner names are skipped, and each value is written with a random delimiter, so a value with a line break can't inject a variable of its own. The configuration snapshot records exactly what the workflow received, and a rollback replays the variables the chosen deployment ran with, so "roll back" restores configuration as well as code. If the variables can't be read the deploy is refused rather than run without them.
+
+Parity: O-054 (using variables in scripts) moves from USES to HAS; Octopus counts 136 HAS, 44 USES, 108 PARTIAL, 34 MISSING. Harness counts are unchanged.

@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 
 const mocks = vi.hoisted(() => ({
+  resolveVariables: vi.fn(async (): Promise<unknown> => []),
   blockedRelease: vi.fn(async (): Promise<unknown> => null),
   secretAlerts: vi.fn(async (): Promise<unknown> => ({ ok: true, data: { open: 0, alertNumbers: [] } })),
   resolveRequestDesktopSession: vi.fn(),
@@ -91,7 +92,7 @@ vi.mock("@/lib/releaseops/auditEventResponder", async () => {
   );
   return { ...actual, appendAuditEvent: mocks.recordAudit };
 });
-vi.mock("@/lib/releaseops/deploymentConfigSnapshot", () => ({ recordDeploymentConfigSnapshot: mocks.configSnapshot }));
+vi.mock("@/lib/releaseops/deploymentConfigSnapshot", async (orig) => ({ ...(await orig<typeof import("@/lib/releaseops/deploymentConfigSnapshot")>()), recordDeploymentConfigSnapshot: mocks.configSnapshot, resolveDeploymentVariables: mocks.resolveVariables }));
 vi.mock("@/lib/releaseops/deploymentCheckGateStore", () => ({ readDeploymentCheckGate: mocks.checkGate }));
 vi.mock("@/lib/releaseops/ringGate", () => ({ readRingGate: mocks.ringGate }));
 vi.mock("@/lib/webhooks/dispatchWebhookEvent", () => ({ dispatchWebhookEvent: mocks.webhook }));
@@ -225,6 +226,32 @@ describe("POST /api/desktop/environments/deploy", () => {
     expect(mocks.findTarget).not.toHaveBeenCalled();
     expect(mocks.dispatchWorkflow).toHaveBeenCalledWith(expect.objectContaining({ workflowFile: "deploy.yml", inputs: expect.objectContaining({ environment: "staging", digest, v19_execution: expect.any(String), commit: expect.any(String) }) }));
     expect(mocks.updateExecution).toHaveBeenCalledWith(expect.objectContaining({ data: { deployMode: "workflow", artifactDigest: digest } }));
+  });
+
+  it("passes the environment's resolved variables as v19_variables with workflow-variables:on, and records exactly those", async () => {
+    mocks.findEnvironment.mockResolvedValue({ id: "env_1", organizationId: "org-1", slug: "staging", tier: "stage", tags: ["workflow-variables:on"] });
+    mocks.workflowTarget.mockResolvedValue({ organizationId: "org-1", workflowFile: "deploy.yml" });
+    mocks.digestResult.mockResolvedValue([]);
+    mocks.resolveTenantScopedToken.mockResolvedValue({ ok: true, token: "installation-token" });
+    mocks.dispatchWorkflow.mockResolvedValue({ ok: true, data: { workflowRunId: "126", runUrl: null, htmlUrl: "https://github.test/runs/126" } });
+    const resolved = [{ key: "API_URL", value: "https://api.staging.example", source: "environment" }, { key: "DB_PASSWORD", value: "secret://aws-sm/prod/db", source: "workspace" }];
+    mocks.resolveVariables.mockResolvedValueOnce(resolved);
+    const { POST } = await import("../route");
+    const res = await POST(request({ repositoryFullName: "acme/widgets", environmentId: "env_1" }));
+    expect(res.status).toBe(200);
+    expect(mocks.dispatchWorkflow).toHaveBeenCalledWith(expect.objectContaining({ inputs: expect.objectContaining({ v19_variables: JSON.stringify({ API_URL: "https://api.staging.example", DB_PASSWORD: "secret://aws-sm/prod/db" }) }) }));
+    expect(mocks.configSnapshot).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ resolved }));
+    // Unreadable variables refuse before anything is reserved; without the tag the input is never sent.
+    mocks.dispatchWorkflow.mockClear(); mocks.reserveDeploymentDispatch.mockClear();
+    mocks.resolveVariables.mockRejectedValueOnce(new Error("db"));
+    const down = await POST(request({ repositoryFullName: "acme/widgets", environmentId: "env_1" }));
+    expect(down.status).toBe(503);
+    expect((await down.json()).error).toBe("workflow_variables_unavailable");
+    expect(mocks.reserveDeploymentDispatch).not.toHaveBeenCalled();
+    mocks.findEnvironment.mockResolvedValue({ id: "env_1", organizationId: "org-1", slug: "staging", tier: "stage", tags: [] });
+    expect((await POST(request({ repositoryFullName: "acme/widgets", environmentId: "env_1" }))).status).toBe(200);
+    expect(mocks.dispatchWorkflow.mock.calls.at(-1)?.[0].inputs).not.toHaveProperty("v19_variables");
+    mocks.workflowTarget.mockReset().mockResolvedValue(null);
   });
 
   it("refuses a promotion when the ref no longer points at the commit that succeeded", async () => {

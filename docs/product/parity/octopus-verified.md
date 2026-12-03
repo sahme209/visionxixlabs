@@ -61,7 +61,7 @@ Architecture context: V19 has no execution agent or worker. Deploys dispatch the
 | O-051 | Scripts: Run a Script step | USES | customer workflow run: steps |
 | O-052 | Scripts: Scripts in packages | USES | scripts in customer repo |
 | O-053 | Scripts: Reference files within a package | USES | checked-out repo files in workflow |
-| O-054 | Scripts: Using variables in scripts | USES | variables API app/api/v1/environments/[slug]/variables/route.ts read by CI |
+| O-054 | Scripts: Using variables in scripts | HAS | an environment tagged `workflow-variables:on` hands its resolved variables to the deploy workflow as `v19_variables`; the generated templates load them as environment variables (lib/releaseops/v19DispatchInputs.ts LOAD_VARIABLES_STEP), and a rollback replays the recorded snapshot — added 3 Dec 2026 |
 | O-055 | Scripts: Passing parameters to scripts | USES | workflow_dispatch inputs (lib/connectors/github/githubWriteClient.ts dispatchWorkflow) |
 | O-056 | Scripts: Logging messages from scripts | PARTIAL | V19 records workflow run/conclusion, not script log levels |
 | O-057 | Scripts: Script error handling | USES | GitHub Actions step failure semantics |
@@ -250,7 +250,7 @@ Architecture context: V19 has no execution agent or worker. Deploys dispatch the
 | O-240 | Variables: Project variables | HAS | ConfigVariable + lib/releaseops/scopedVariables.ts; app/api/control/variables |
 | O-241 | Variables: Variable substitution syntax | MISSING | no variable substitution syntax |
 | O-242 | Variables: Variable filters | MISSING | no variable filters |
-| O-243 | Variables: System variables | PARTIAL | dispatch inputs (environment, commit) only |
+| O-243 | Variables: System variables | PARTIAL | dispatch inputs (environment, commit, digest, v19_execution) plus resolved variables via `v19_variables`; no Octopus-style built-in system variable catalogue |
 | O-244 | Variables: Output variables | HAS | deployment outputs passed to the next stage and carried on `deployment.succeeded`; credential-shaped values refused — added 1 Dec 2026 |
 | O-245 | Variables: Prompted variables | PARTIAL | desktop/src/components/WorkflowInputsEditor.tsx for workflow inputs; not on direct deploy |
 | O-246 | Variables: Sensitive variables | PARTIAL | lib/releaseops/secretReferences.ts refs only; credential-like values refused |

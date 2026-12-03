@@ -110,15 +110,28 @@ describe("generated templates accept V19's workflow-target dispatch", () => {
 
   it("finds the AMI or instance template the build tagged with the commit, after signing in", () => {
     const asg = parse(all.find(([n]) => n === "aws_asg")![1]).jobs.deploy.steps.map((s: { name: string }) => s.name);
-    expect(asg.slice(0, 3)).toEqual(["Check what V19 sent", "Assume the deploy role (OIDC)", "Resolve what to deploy"]);
+    expect(asg.slice(0, 4)).toEqual(["Check what V19 sent", "Load V19 variables", "Assume the deploy role (OIDC)", "Resolve what to deploy"]);
     expect(all.find(([n]) => n === "aws_asg")![1]).toContain("Name=tag:v19-commit,Values=$DEPLOY_COMMIT");
     const mig = parse(all.find(([n]) => n === "gcp_mig")![1]).jobs.deploy.steps.map((s: { name: string }) => s.name);
-    expect(mig.slice(0, 3)).toEqual(["Check what V19 sent", "Authenticate (Workload Identity Federation)", "Resolve what to deploy"]);
+    expect(mig.slice(0, 4)).toEqual(["Check what V19 sent", "Load V19 variables", "Authenticate (Workload Identity Federation)", "Resolve what to deploy"]);
     expect(all.find(([n]) => n === "gcp_mig")![1]).toContain("properties.labels.v19-commit=$DEPLOY_COMMIT");
     // A hand-given AMI still works and is still checked.
     const yaml = all.find(([n]) => n === "aws_asg")![1];
     expect(runStep(yaml, "Resolve what to deploy", { INPUT_VALUE: "ami-0123456789abcdef0", INPUT_DIGEST: "" }).githubEnv).toBe("ARTIFACT=ami-0123456789abcdef0\n");
     expect(runStep(yaml, "Resolve what to deploy", { INPUT_VALUE: "ami-nope", INPUT_DIGEST: "" }).ok).toBe(false);
+  });
+
+  it("loads v19_variables into the job, refusing reserved names and newline smuggling", () => {
+    const yaml = all.find(([n]) => n === "aws_asg")![1];
+    const vars = JSON.stringify({ API_URL: "https://api.example.test", PATH: "/evil", "bad-name": "x", MULTI: "line1\nFAKE=injected" });
+    const r = runStep(yaml, "Load V19 variables", { INPUT_VARIABLES: vars });
+    expect(r.ok).toBe(true);
+    const lines = r.githubEnv.split("\n");
+    expect(lines).toContain("https://api.example.test");
+    expect(lines.filter((l) => /^[A-Z_]+<</.test(l)).map((l) => l.split("<<")[0])).toEqual(["API_URL", "MULTI"]);
+    expect(r.githubEnv).not.toContain("/evil");
+    expect(lines).not.toContain("FAKE=injected<<");
+    expect(runStep(yaml, "Load V19 variables", { INPUT_VARIABLES: "[1]" }).ok).toBe(false);
   });
 
   it("every generated run script is valid bash", () => {
