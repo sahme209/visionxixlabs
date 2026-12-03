@@ -108,6 +108,12 @@ describe("GET /api/desktop/usage-summary", () => {
     expect(mocks.readBudget).not.toHaveBeenCalled();
   });
 
+  it("shows one clear label for a workspace on the free trial instead of '14-Day Trial / no plan'", async () => {
+    mocks.readBilling.mockResolvedValue({available:true,plan:{tier:"trial",pricingPlanAvailable:true,pricingPlan:{displayName:"14-Day Trial"},spec:{label:"14-day trial"},status:"no_plan",stripeCustomerId:null}});
+    const { GET } = await import("../route");
+    const plan = (await (await GET(request())).json()).data.billingSnapshot.plan;
+    expect(plan).toMatchObject({available:true,label:"14-day trial",status:"trialing"});
+  });
   it("keeps unavailable plan and allowance distinct from a Free plan or zero credit",async()=>{
     mocks.readBilling.mockRejectedValue(new Error("private storage detail"));
     mocks.readAllowance.mockRejectedValue(new Error("private storage detail"));

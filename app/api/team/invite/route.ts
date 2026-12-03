@@ -14,7 +14,7 @@
 import { publicUrl } from "@/lib/http/publicUrl";
 import { sendWorkspaceInvite } from "@/lib/auth/emailVerification";
 import { readWorkspaceNames } from "@/lib/workspace/workspaceNames";
-import { INVITE_FLASH_COOKIE } from "@/lib/members/pendingInvites";
+import { INVITE_FLASH_COOKIE, INVITE_PENDING_COOKIE, INVITE_LIFETIME_DAYS, pendingInvites } from "@/lib/members/pendingInvites";
 import { NextResponse } from "next/server";
 import { requireContext } from "@/lib/auth/currentContext";
 import { prisma } from "@/lib/db";
@@ -90,6 +90,24 @@ export async function POST(req: Request) {
       }
     }
   } catch { /* the invite stays safe to accept either way; continue */ }
+
+  // An email with a live invite already: say so and offer resend/cancel instead of silently minting
+  // a second link. The form's "Resend" button posts resend=1 to issue a fresh link on purpose.
+  if (s(f.get("resend")) !== "1") {
+    try {
+      const since = new Date(Date.now() - INVITE_LIFETIME_DAYS * 86_400_000);
+      const [rows, voids] = await Promise.all([
+        prisma.secureAuditRecord.findMany({ where: { organizationId: org, action: "members.invite", outcome: "success", occurredAt: { gte: since } }, orderBy: { occurredAt: "desc" }, take: 200, select: { occurredAt: true, detail: true } }),
+        prisma.auditEvent.findMany({ where: { organizationId: org, kind: { in: ["member.removed", "invite.revoked"] }, subjectId: email, createdAt: { gte: since } }, orderBy: { createdAt: "asc" }, take: 50, select: { subjectId: true, createdAt: true } }),
+      ]);
+      const pending = pendingInvites(rows, [], new Date(), new Map(voids.map((v) => [v.subjectId, v.createdAt] as const))).find((i) => i.email === email);
+      if (pending) {
+        const res = NextResponse.redirect(publicUrl("/dashboard/team?error=invite_pending", req), 303);
+        res.cookies.set(INVITE_PENDING_COOKIE, JSON.stringify({ email, role }), { httpOnly: true, secure: publicUrl("/", req).protocol === "https:", sameSite: "strict", path: "/", maxAge: 120 });
+        return res;
+      }
+    } catch { /* pending lookup unavailable; fall through and issue the invite */ }
+  }
 
   // Governance M01: a new invitation adds privilege, so it waits while enrolled.
   if (!await workspaceUnenrolled(org)) {

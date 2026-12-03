@@ -17,7 +17,7 @@ describe("rolling rollout across rings", () => {
     expect(previousRingNumber(4, fleet)).toBe(2);
     // Ring 1 is the first ring here: it was waiting forever for a ring 0 that never existed.
     expect(decideRingGate({ environmentId: "me", tags: ["ring:1"], previousRing: [], previousRingNumber: null, sameRing: [{ id: "me", tags: ["ring:1"] }], executions: [] })).toEqual({ ok: true, ring: 1 });
-    expect(decideRingGate({ environmentId: "me", tags: ["ring:4"], previousRing: [{ id: "g" }], previousRingNumber: 2, sameRing: [{ id: "me", tags: ["ring:4"] }], executions: [] })).toMatchObject({ ok: false, previousRing: 2, reason: "previous_ring_not_deployed", detail: "0 of 1 ring 2 environment(s) run this commit" });
+    expect(decideRingGate({ environmentId: "me", tags: ["ring:4"], previousRing: [{ id: "g" }], previousRingNumber: 2, sameRing: [{ id: "me", tags: ["ring:4"] }], executions: [] })).toMatchObject({ ok: false, previousRing: 2, reason: "previous_ring_not_deployed", detail: "0 of 1 ring 2 environment run this commit" });
   });
   it("parses ring tags", () => { expect(ringOf(["tenant:x", "ring:2"])).toBe(2); expect(ringOf(["ring:x"])).toBeNull(); expect(ringOf([])).toBeNull(); });
   it("does not gate untagged environments or ring 0", () => {
@@ -54,6 +54,16 @@ describe("ring gate reads", () => {
     const r = repo(["ring:1"], [{ id: "a", tags: ["ring:00"] }, { id: "me", tags: ["ring:1"] }, { id: "z", tags: ["ring:2"] }], [{ ...ok("a"), sourceCommitSha: "abc" }]);
     expect(await readRingGate(r, input)).toEqual({ ok: true, ring: 1 });
     expect(r.deploymentExecution.findMany).toHaveBeenCalledWith(expect.objectContaining({ where: { organizationId: "o", environmentId: { in: ["a", "me"] }, repositoryFullName: "acme/app" } }));
+  });
+  it("leaves archived tenants out of ring membership, as fan-out does (customer DP08d)", async () => {
+    const r = { ...repo(["ring:1"], [{ id: "a", tags: ["tenant:acme", "ring:0"] }, { id: "old", tags: ["tenant:retired", "ring:0"] }, { id: "me", tags: ["ring:1"] }], []), tenant: { findMany: vi.fn(async () => [{ slug: "retired" }]) } };
+    const gate = await readRingGate(r, input);
+    expect(gate).toMatchObject({ ok: false, reason: "previous_ring_not_deployed", detail: "0 of 1 ring 0 environment run this commit" });
+    expect(r.deploymentExecution.findMany).toHaveBeenCalledWith(expect.objectContaining({ where: expect.objectContaining({ environmentId: { in: ["a", "me"] } }) }));
+  });
+  it("names the previous-ring environments that don't run the commit yet", () => {
+    const g = decideRingGate({ environmentId: "me", tags: ["ring:1"], previousRing: [{ id: "a", name: "Canary" }, { id: "b", name: "Staging" }], sameRing: [{ id: "me", tags: ["ring:1"] }], executions: [] });
+    expect(g).toMatchObject({ ok: false, detail: "0 of 2 ring 0 environments run this commit (waiting on Canary, Staging)" });
   });
   it("fails closed when reads fail", async () => {
     const r = repo(["ring:1"], [], []); r.environment.findMany.mockRejectedValueOnce(new Error("down"));

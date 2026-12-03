@@ -56,8 +56,8 @@ describe("RolloutStrategyHelper", () => {
     const onUse = vi.fn();
     render(createElement(RolloutStrategyHelper, { onUseWorkflow: onUse }));
     fireEvent.click(screen.getByLabelText(/Canary/));
-    fireEvent.change(screen.getByLabelText("Deployment"), { target: { value: "web" } });
-    fireEvent.change(screen.getByLabelText("Container"), { target: { value: "web" } });
+    fireEvent.change(screen.getByLabelText("Kubernetes deployment name"), { target: { value: "web" } });
+    fireEvent.change(screen.getByLabelText("Kubernetes container name"), { target: { value: "web" } });
     const file = screen.getByText(/Workflow file:/).textContent ?? "";
     expect(file).toMatch(/\.github\/workflows\/.+\.ya?ml/);
     expect(screen.getByText(/Canary/, { selector: "code" })).toBeTruthy();
@@ -67,8 +67,8 @@ describe("RolloutStrategyHelper", () => {
 
   it("explains invalid Kubernetes names instead of generating", () => {
     render(createElement(RolloutStrategyHelper, {}));
-    fireEvent.change(screen.getByLabelText("Deployment"), { target: { value: "Web_App" } });
-    fireEvent.change(screen.getByLabelText("Container"), { target: { value: "web" } });
+    fireEvent.change(screen.getByLabelText("Kubernetes deployment name"), { target: { value: "Web_App" } });
+    fireEvent.change(screen.getByLabelText("Kubernetes container name"), { target: { value: "web" } });
     expect(screen.getByRole("alert").textContent).toMatch(/Kubernetes name/);
   });
 });

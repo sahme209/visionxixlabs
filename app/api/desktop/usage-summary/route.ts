@@ -19,6 +19,16 @@ import { workspaceAIUsageBudgetsEnabled } from "@/lib/billing/workspaceAIUsageBu
 import { readWorkspaceBudgetSettings } from "@/lib/billing/workspaceAIUsageBudgetSettings";
 
 export const dynamic = "force-dynamic";
+
+/**
+ * One clear plan label. A workspace on the free trial has no subscription yet, which the billing store
+ * records as status "no_plan"; Plan & usage showed that as "14-Day Trial / no plan". Report it as
+ * trialing with the catalog's "14-day trial" label instead.
+ */
+function desktopPlanLabel(plan: { tier: string; status: string; spec: { label: string }; pricingPlan?: { displayName: string } | null }): { label: string; status: string } {
+  if (plan.tier === "trial" && (plan.status === "no_plan" || plan.status === "trialing")) return { label: plan.spec.label, status: "trialing" };
+  return { label: plan.pricingPlan?.displayName ?? plan.spec.label, status: plan.status };
+}
 export const runtime = "nodejs";
 
 export async function GET(request: NextRequest): Promise<Response> {
@@ -60,8 +70,7 @@ export async function GET(request: NextRequest): Promise<Response> {
       : { available: false } }),
     plan: billing?.available && plan && plan.pricingPlanAvailable !== false ? {
       available: true,
-      label: plan.pricingPlan?.displayName ?? plan.spec.label,
-      status: plan.status,
+      ...desktopPlanLabel(plan),
       hasCustomer: Boolean(plan.stripeCustomerId),
       ...(plan.publicPlanId ? { publicPlanId: plan.publicPlanId } : {}),
     } : { available: false },

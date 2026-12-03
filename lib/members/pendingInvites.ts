@@ -8,6 +8,8 @@
 export const INVITE_LIFETIME_DAYS = 7;
 /** Carries a just-created invite link from the invite form to Members, once, outside the URL. */
 export const INVITE_FLASH_COOKIE = "v19_invite_link";
+/** Carries the email (and role) of an invite that was refused because one is already pending. */
+export const INVITE_PENDING_COOKIE = "v19_invite_pending";
 
 export interface InviteAuditRow { occurredAt: Date; detail: unknown }
 export interface PendingInvite { email: string; role: string; sentAt: Date; expiresAt: Date }

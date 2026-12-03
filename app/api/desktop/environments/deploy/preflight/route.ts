@@ -27,6 +27,7 @@ import { approvalRequestStatus, bypassAgreement, findUsableApproval } from "@/li
 import { assessDeployRisk, deployApprovalsRequired } from "@/lib/releaseops/deployRisk";
 import { readErrorBudget } from "@/lib/slo/sloSampleStore";
 import { certGateEnabled, decideCertificateGate } from "@/lib/certificates/certificateInventory";
+import { BYPASS_REASON_MIN_LENGTH } from "@/lib/releaseops/bypassReason";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -101,7 +102,7 @@ export async function POST(request: NextRequest): Promise<Response> {
     if (!session.capabilities.includes("deploy:production_bypass")) {
       return NextResponse.json({ ok: false, error: "production_bypass_forbidden" }, { status: 403 });
     }
-    if (bypassReason.length < 20) {
+    if (bypassReason.length < BYPASS_REASON_MIN_LENGTH) {
       return NextResponse.json({ ok: false, error: "production_bypass_reason_required" }, { status: 400 });
     }
   }

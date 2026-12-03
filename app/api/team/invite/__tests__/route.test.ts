@@ -15,12 +15,14 @@ const mocks = vi.hoisted(() => ({
   enrollment: vi.fn(),
   findUser: vi.fn(),
   sendInvite: vi.fn(),
+  inviteRecords: vi.fn(),
+  auditEvents: vi.fn(),
 }));
 vi.mock("@/lib/auth/emailVerification", () => ({ sendWorkspaceInvite: mocks.sendInvite }));
 vi.mock("@/lib/workspace/workspaceNames", () => ({ readWorkspaceNames: async () => new Map([["org-1", "Brightline Payments"]]) }));
 
 vi.mock("@/lib/auth/currentContext", () => ({ requireContext: mocks.requireContext }));
-vi.mock("@/lib/db", () => ({ prisma: { user: { findUnique: mocks.findUser }, orgMembership: { findUnique: mocks.findMembership }, durableAgentWorkflow: { findMany: mocks.enrollment } } }));
+vi.mock("@/lib/db", () => ({ prisma: { user: { findUnique: mocks.findUser }, orgMembership: { findUnique: mocks.findMembership }, durableAgentWorkflow: { findMany: mocks.enrollment }, secureAuditRecord: { findMany: mocks.inviteRecords }, auditEvent: { findMany: mocks.auditEvents } } }));
 vi.mock("@/lib/workforce/domains/inviteLinks", () => ({
   createInviteToken: mocks.createInviteToken,
   ASSIGNABLE_ROLES: ["admin", "operator", "security_reviewer", "finance_viewer", "read_only"],
@@ -48,6 +50,30 @@ describe("POST /api/team/invite — organization membership lifecycle", () => {
     mocks.sendInvite.mockResolvedValue(false);
     mocks.enrollment.mockResolvedValue([]);
     mocks.findUser.mockResolvedValue(null);
+    mocks.inviteRecords.mockResolvedValue([]);
+    mocks.auditEvents.mockResolvedValue([]);
+  });
+
+  it("tells the inviter an invite is already pending instead of minting a second link", async () => {
+    mocks.findMembership.mockResolvedValue({ role: "owner", acceptedAt: new Date() });
+    mocks.inviteRecords.mockResolvedValue([{ occurredAt: new Date(Date.now() - 3_600_000), detail: { email: "rosa@acme.test", role: "admin" } }]);
+    const { POST } = await import("../route");
+    const res = await POST(formRequest({ email: "Rosa@acme.test", role: "admin" }) as never);
+    expect(locationOf(res).searchParams.get("error")).toBe("invite_pending");
+    expect(res.headers.get("set-cookie")).toContain("v19_invite_pending=");
+    expect(mocks.createInviteToken).not.toHaveBeenCalled();
+  });
+
+  it("issues a fresh link when the inviter chooses Resend, and ignores cancelled invites", async () => {
+    mocks.findMembership.mockResolvedValue({ role: "owner", acceptedAt: new Date() });
+    mocks.inviteRecords.mockResolvedValue([{ occurredAt: new Date(Date.now() - 3_600_000), detail: { email: "rosa@acme.test", role: "admin" } }]);
+    const { POST } = await import("../route");
+    let res = await POST(formRequest({ email: "rosa@acme.test", role: "admin", resend: "1" }) as never);
+    expect(locationOf(res).searchParams.get("notice")).toBe("invite_sent");
+    mocks.auditEvents.mockResolvedValue([{ subjectId: "rosa@acme.test", createdAt: new Date() }]);
+    res = await POST(formRequest({ email: "rosa@acme.test", role: "admin" }) as never);
+    expect(locationOf(res).searchParams.get("notice")).toBe("invite_sent");
+    expect(mocks.createInviteToken).toHaveBeenCalledTimes(2);
   });
 
   it("refuses inviting yourself or someone already in the workspace — never mints a token", async () => {
