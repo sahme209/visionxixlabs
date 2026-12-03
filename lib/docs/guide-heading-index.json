@@ -27,7 +27,7 @@
     {
       "href": "/docs/getting-started",
       "source": "app/docs/getting-started/page.tsx",
-      "sourceSha256": "9a241a27853617ad12b9eb3a0e18e71842001ef270cc356d8697f2fe5f1e0f41",
+      "sourceSha256": "e8d8a59ba21f4c8c22af21d3927490c3bd54fa35010a5c3ceb73d9f8492405ad",
       "fields": [
         "Getting started with V19",
         "Download the desktop application, verify the installer, complete browser-assisted desktop authentication, and configure only the integrations your workflow needs.",
@@ -162,7 +162,7 @@
     {
       "href": "/docs/rollback",
       "source": "app/docs/rollback/page.tsx",
-      "sourceSha256": "2648766b4469e651e35dd81945a89a57218c9d2b8ef6150c689183c208bbed01",
+      "sourceSha256": "387cb49ddeb1852c95a7b12ecb9a0758a705165cedc336e57334d2b873970f20",
       "fields": [
         "Rollback is specific to the execution path.",
         "The released automatic rollback applies to the AWS ECS workflow. V19 does not claim a universal rollback engine for every provider or resource type.",
@@ -551,7 +551,7 @@
     {
       "href": "/docs/governance-approvals",
       "source": "app/docs/governance-approvals/page.tsx",
-      "sourceSha256": "5a788c5470711a42b0a4035f442b7b2f6eee5fb18bb62c74d57599e36ac0cff6",
+      "sourceSha256": "7a0732c90e29594a1085b6128bf36e0733aa043cc483d7bcbbc7b80b165fdd1d",
       "fields": [
         "Decide pending Agent actions.",
         "Control → Governance lists Agent actions waiting for a decision, your workspace's roles and each environment's approval policy.",
