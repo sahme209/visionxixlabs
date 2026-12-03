@@ -8,7 +8,8 @@ import { prisma } from "@/lib/db";
 import { dailyBars, uptimeSummary, type Verdict } from "@/lib/status/statusHistory";
 import { PUBLIC_PLAN_CATALOG } from "@/lib/billing/publicPlanCatalog";
 import { countChannels, SIGNUP_SOURCE_AUDIT_ACTION } from "@/lib/growth/firstTouch";
-import { changePct, cohortRetention, dailySeries, funnel, marginPct, rankTopics, weeklyCounts, workspaceLabel, type CohortRow, type Funnel } from "./business";
+import { workspaceAudience } from "@/lib/growth/workspaceAudience";
+import { audienceFunnels, changePct, cohortRetention, dailySeries, funnel, marginPct, rankTopics, weeklyCounts, workspaceLabel, type CohortRow, type Funnel } from "./business";
 
 const DAY = 86_400_000;
 const safe = async <T>(read: () => Promise<T>): Promise<T | null> => { try { return await read(); } catch { return null; } };
@@ -27,6 +28,8 @@ export interface BusinessOverview {
     retention: CohortRow[] | null;
     /** Sign-up channels in the last 90 days, recorded only for visitors who allowed measurement; null when unreadable. */
     signupSources: Array<{ channel: string; label: string; count: number }> | null;
+    /** The funnel split by who owns the workspace (personal vs company email), plus personal sign-ups in 30 days; null when unreadable. */
+    audiences: null | { personal: Funnel; company: Funnel; unknown: number; personalNew30: number; companyNew30: number };
   };
   ai: null | {
     calls30: number; costCents: number; billedCents: number; marginPct: number | null;
@@ -87,7 +90,7 @@ export async function readBusinessOverview(now = new Date()): Promise<BusinessOv
     }),
     safe(async () => {
       const [owners, repoOrgs, deployOrgs, active7Deploy, active7Usage, plans, recentUsageOrgs, recentDeployOrgs, paidOrgs] = await Promise.all([
-        prisma.orgMembership.findMany({ where: { role: "owner" }, select: { organizationId: true, createdAt: true }, take: 50_000 }),
+        prisma.orgMembership.findMany({ where: { role: "owner" }, select: { organizationId: true, userId: true, createdAt: true }, take: 50_000 }),
         prisma.repository.groupBy({ by: ["organizationId"] }),
         prisma.deploymentExecution.groupBy({ by: ["organizationId"] }),
         prisma.deploymentExecution.groupBy({ by: ["organizationId"], where: { createdAt: { gte: d7 } } }),
@@ -97,7 +100,8 @@ export async function readBusinessOverview(now = new Date()): Promise<BusinessOv
         prisma.deploymentExecution.groupBy({ by: ["organizationId"], where: { createdAt: { gte: d14 } } }),
         prisma.addOnPurchase.groupBy({ by: ["organizationId"], where: { status: { in: ["paid", "partially_refunded"] } } }),
       ]);
-      const firstOwner = new Map<string, Date>(); for (const o of owners) { const c = firstOwner.get(o.organizationId); if (!c || o.createdAt < c) firstOwner.set(o.organizationId, o.createdAt); }
+      const firstOwner = new Map<string, Date>(); const firstOwnerUser = new Map<string, string>();
+      for (const o of owners) { const c = firstOwner.get(o.organizationId); if (!c || o.createdAt < c) { firstOwner.set(o.organizationId, o.createdAt); firstOwnerUser.set(o.organizationId, o.userId); } }
       const orgs = new Set(firstOwner.keys());
       const inOrgs = (rows: Array<{ organizationId: string }>) => new Set(rows.map((r) => r.organizationId).filter((id) => orgs.has(id)));
       const repo = inOrgs(repoOrgs), deployed = inOrgs(deployOrgs), active = new Set([...inOrgs(active7Deploy), ...inOrgs(active7Usage)]);
@@ -118,9 +122,25 @@ export async function readBusinessOverview(now = new Date()): Promise<BusinessOv
         const rows = await prisma.auditLog.findMany({ where: { action: SIGNUP_SOURCE_AUDIT_ACTION, createdAt: { gte: new Date(now.getTime() - 90 * DAY) } }, select: { metadata: true }, take: 20_000 });
         return countChannels(rows.map((r) => ({ channel: (r.metadata as { channel?: unknown } | null)?.channel })));
       });
+      const audiences = await safe(async () => {
+        const [users, memberCounts] = await Promise.all([
+          prisma.user.findMany({ where: { id: { in: [...new Set(firstOwnerUser.values())] } }, select: { id: true, email: true }, take: 50_000 }),
+          prisma.orgMembership.groupBy({ by: ["organizationId"], where: { acceptedAt: { not: null } }, _count: { _all: true } }),
+        ]);
+        const email = new Map(users.map((u) => [u.id, u.email]));
+        const audienceOf = (org: string) => workspaceAudience(email.get(firstOwnerUser.get(org) ?? "") ?? null);
+        const invited = new Set(memberCounts.filter((m) => m._count._all > 1).map((m) => m.organizationId));
+        const split = audienceFunnels(orgs, audienceOf, [
+          { label: "Workspaces", reached: null }, { label: "Connected a repository", reached: repo }, { label: "Ran a deployment", reached: deployed },
+          { label: "Active in the last 7 days", reached: active }, { label: "Invited a teammate", reached: invited }, { label: "Paid", reached: paying },
+        ]);
+        const new30 = [...firstOwner.entries()].filter(([, d]) => d >= d30).map(([org]) => audienceOf(org));
+        return { ...split, personalNew30: new30.filter((a) => a === "personal").length, companyNew30: new30.filter((a) => a === "company").length };
+      });
       return {
         retention,
         signupSources,
+        audiences,
         workspaces: orgs.size, new30: [...firstOwner.values()].filter((d) => d >= d30).length,
         signupsWeekly: weeklyCounts([...firstOwner.values()].filter((d) => d >= d84), 12, now),
         funnel: funnel([{ label: "Workspaces", count: orgs.size }, { label: "Connected a repository", count: repo.size }, { label: "Ran a deployment", count: deployed.size }, { label: "Active in the last 7 days", count: active.size }, { label: "Paid", count: paying.size }]),

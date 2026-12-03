@@ -1,5 +1,5 @@
 import Link from "next/link";
-import type { FirstDeployStep } from "@/lib/onboarding/firstDeploySteps";
+import { STARTING_POINTS, type FirstDeployStep } from "@/lib/onboarding/firstDeploySteps";
 
 /** Getting-started steps on Overview, each marked done only from real workspace records. */
 export function FirstDeployChecklist({ steps }: { steps: readonly FirstDeployStep[] }) {
@@ -22,6 +22,15 @@ export function FirstDeployChecklist({ steps }: { steps: readonly FirstDeploySte
           </li>
         ))}
       </ol>
+      <h3 className="mt-5 text-xs font-normal text-zinc-400">Or start with what matters most to you</h3>
+      <ul aria-label="Starting points" className="mt-2 grid gap-3 md:grid-cols-3">
+        {STARTING_POINTS.map((p) => (
+          <li key={p.id} className="rounded-xl bg-white/[0.03] p-4">
+            <Link href={p.href} className="text-[13px] text-zinc-100 underline-offset-4 hover:underline">{p.title}</Link>
+            <p className="mt-1 text-xs leading-5 text-zinc-400">{p.detail}</p>
+          </li>
+        ))}
+      </ul>
     </section>
   );
 }

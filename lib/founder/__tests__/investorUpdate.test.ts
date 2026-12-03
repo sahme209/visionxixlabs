@@ -8,7 +8,7 @@ const now = new Date("2026-12-15T00:00:00Z");
 const overview: BusinessOverview = {
   generatedAt: now.toISOString(),
   revenue: { last30Cents: 50_000, previous30Cents: 40_000, changePct: 25, monthToDateCents: 20_000, mrrListCents: 100_000, paidWorkspaces: 3, bySource: [], daily: [], topWorkspaces: [] },
-  customers: { workspaces: 40, new30: 12, signupsWeekly: [], funnel: { steps: [{ label: "Workspaces", count: 40, pct: 100 }, { label: "Repo", count: 20, pct: 50 }, { label: "Deploy", count: 10, pct: 25 }, { label: "Active", count: 8, pct: 20 }] }, atRisk: [], retention: [{ cohortWeek: "2026-11-01", size: 3, retained: [100, 50, 20] }, { cohortWeek: "2026-11-08", size: 1, retained: [100, 100, null] }, { cohortWeek: "2026-12-08", size: 5, retained: [100, null, null] }], signupSources: [] },
+  customers: { workspaces: 40, new30: 12, signupsWeekly: [], funnel: { steps: [{ label: "Workspaces", count: 40, pct: 100 }, { label: "Repo", count: 20, pct: 50 }, { label: "Deploy", count: 10, pct: 25 }, { label: "Active", count: 8, pct: 20 }] }, atRisk: [], retention: [{ cohortWeek: "2026-11-01", size: 3, retained: [100, 50, 20] }, { cohortWeek: "2026-11-08", size: 1, retained: [100, 100, null] }, { cohortWeek: "2026-12-08", size: 5, retained: [100, null, null] }], signupSources: [], audiences: null },
   ai: { calls30: 900, costCents: 100, billedCents: 300, marginPct: 67, byModel: [], byKind: [], topWorkspaces: [], pendingAgentRequests: 0 },
   product: null, support: { unanswered30: 7, unansweredDaily: [], topUnanswered: [], leads30: 2, leadsBySource: [] },
   enterprise: { uptime30Percent: 99.9, uncheckedHours30: 0, openStatusIncidents: 0, ssoWorkspaces: 0, scimWorkspaces: 0, enterpriseAccounts: 0, enterpriseWorkspaces: 0, chatApprovers: 0, chatChannels: 0 },

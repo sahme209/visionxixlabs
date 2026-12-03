@@ -110,6 +110,20 @@ export function BusinessOverview({ data, autopilot }: { data: Overview; autopilo
             <Bars label="Signups per week, last 12 weeks" data={c.signupsWeekly.map((w) => ({ key: w.week.slice(5), value: w.count }))} format={num} />
             <h3 className="mt-4 text-xs font-medium text-zinc-300">Activation</h3>
             <ol className="mt-2 space-y-1.5">{c.funnel.steps.map((st) => <li key={st.label} className="text-xs"><div className="flex justify-between text-zinc-300"><span>{st.label}</span><span className="tabular-nums">{num(st.count)}{st.pct !== null ? ` · ${st.pct}%` : ""}</span></div><div className="mt-0.5 h-1.5 rounded-full bg-white/5"><div className="h-1.5 rounded-full bg-sky-400/70" style={{ width: `${st.pct ?? 0}%` }} /></div></li>)}</ol>
+            <h3 className="mt-4 text-xs font-medium text-zinc-300">Personal and company workspaces</h3>
+            {c.audiences === null ? <p className="mt-1 text-sm text-amber-300">Workspace owners could not be read.</p> : (
+              <>
+                <p className="mt-1 text-[11px] leading-4 text-zinc-500">Personal means the workspace owner signed up with a personal email (Gmail, Outlook and similar). Personal workspaces are judged by how many invite a teammate and become company accounts, not by how many pay. New in 30 days: {num(c.audiences.personalNew30)} personal, {num(c.audiences.companyNew30)} company{c.audiences.unknown > 0 ? `; ${num(c.audiences.unknown)} without a usable owner email are left out` : ""}.</p>
+                <div className="mt-2 grid gap-4 sm:grid-cols-2">
+                  {([["Personal", c.audiences.personal], ["Company", c.audiences.company]] as const).map(([name, f]) => (
+                    <div key={name}>
+                      <h4 className="text-[11px] uppercase tracking-[0.12em] text-zinc-400">{name}</h4>
+                      <ol aria-label={`${name} workspace funnel`} className="mt-1.5 space-y-1.5">{f.steps.map((st) => <li key={st.label} className="text-xs"><div className="flex justify-between text-zinc-300"><span>{st.label}</span><span className="tabular-nums">{num(st.count)}{st.pct !== null ? ` · ${st.pct}%` : ""}</span></div><div className="mt-0.5 h-1.5 rounded-full bg-white/5"><div className="h-1.5 rounded-full bg-sky-400/70" style={{ width: `${st.pct ?? 0}%` }} /></div></li>)}</ol>
+                    </div>
+                  ))}
+                </div>
+              </>
+            )}
             <h3 className="mt-4 text-xs font-medium text-zinc-300">Where sign-ups came from, last 90 days</h3>
             {c.signupSources === null ? <p className="mt-1 text-sm text-amber-300">Sign-up sources could not be read.</p> : c.signupSources.length === 0 ? <p className="mt-1 text-sm text-zinc-500">No recorded sources yet. A source is recorded only when the visitor allowed site measurement.</p> : (
               <ul className="mt-2 space-y-1 text-xs">{c.signupSources.map((src) => <li key={src.channel} className="flex justify-between gap-3 text-zinc-300"><span>{src.label}</span><span className="tabular-nums">{num(src.count)}</span></li>)}</ul>

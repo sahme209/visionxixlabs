@@ -10,7 +10,7 @@ afterEach(cleanup);
 const data: Data = {
   generatedAt: new Date().toISOString(),
   revenue: { last30Cents: 6000, previous30Cents: 0, changePct: null, monthToDateCents: 6000, mrrListCents: 8700, paidWorkspaces: 1, bySource: [{ source: "AI credits and add-ons", cents: 6000 }], daily: [{ day: "2026-11-26", value: 1000 }, { day: "2026-11-27", value: 5000 }], topWorkspaces: [{ label: "Workspace …11b630", cents: 6000 }] },
-  customers: { workspaces: 2, new30: 2, signupsWeekly: [{ week: "2026-11-20", count: 2 }], funnel: { steps: [{ label: "Workspaces", count: 2, pct: 100 }, { label: "Connected a repository", count: 1, pct: 50 }, { label: "Ran a deployment", count: 1, pct: 50 }, { label: "Active in the last 7 days", count: 1, pct: 50 }] }, atRisk: [{ label: "Workspace …abc123", reason: "Payment past due" }], retention: [{ cohortWeek: "2026-11-20", size: 2, retained: [100, 50, null] }], signupSources: [{ channel: "hacker_news", label: "Hacker News", count: 2 }] },
+  customers: { workspaces: 2, new30: 2, signupsWeekly: [{ week: "2026-11-20", count: 2 }], funnel: { steps: [{ label: "Workspaces", count: 2, pct: 100 }, { label: "Connected a repository", count: 1, pct: 50 }, { label: "Ran a deployment", count: 1, pct: 50 }, { label: "Active in the last 7 days", count: 1, pct: 50 }] }, atRisk: [{ label: "Workspace …abc123", reason: "Payment past due" }], retention: [{ cohortWeek: "2026-11-20", size: 2, retained: [100, 50, null] }], signupSources: [{ channel: "hacker_news", label: "Hacker News", count: 2 }], audiences: { personal: { steps: [{ label: "Workspaces", count: 1, pct: 100 }, { label: "Invited a teammate", count: 0, pct: 0 }] }, company: { steps: [{ label: "Workspaces", count: 1, pct: 100 }, { label: "Invited a teammate", count: 1, pct: 100 }] }, unknown: 0, personalNew30: 1, companyNew30: 1 } },
   ai: { calls30: 40, costCents: 140, billedCents: 260, marginPct: 46, byModel: [{ model: "anthropic/claude-sonnet-5.5", calls: 20, costCents: 60, billedCents: 122, marginPct: 51 }], byKind: [{ kind: "ai_invocation", calls: 26 }], topWorkspaces: [{ label: "Workspace …a1", calls: 12, billedCents: 150, costCents: 100, marginPct: 33 }], pendingAgentRequests: 2 },
   product: null,
   support: { unanswered30: 4, unansweredDaily: [{ day: "2026-11-27", value: 1 }], topUnanswered: [{ topic: "connect gitlab", example: "How do I connect GitLab?", count: 3 }], leads30: 0, leadsBySource: [] },
@@ -35,6 +35,9 @@ describe("BusinessOverview", () => {
     const retention = screen.getByRole("table", { name: "Share of each weekly signup cohort active in each following week" });
     expect(retention.textContent).toContain("11-20");
     expect(retention.textContent).toContain("50%");
+    expect(screen.getByRole("list", { name: "Personal workspace funnel" }).textContent).toContain("Invited a teammate");
+    expect(screen.getByRole("list", { name: "Company workspace funnel" }).textContent).toContain("100%");
+    expect(screen.getByText(/New in 30 days: 1 personal, 1 company\./)).toBeTruthy();
   });
   it("shows the path to the $2B goal from recorded revenue", () => {
     render(createElement(BusinessOverview, { data, autopilot: { paused: false, runs: [] } }));
