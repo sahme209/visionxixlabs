@@ -14,6 +14,8 @@ import { isVerifiedIntegrationStatus } from "../lib/integrationStatusPresentatio
 import {type DesktopUsageSummary} from "../../../lib/desktop/desktopBillingSummary";
 import { AGENT_PROFILES } from "../../../lib/axiom/agentRuntime/agentProfiles";
 import { DeploymentWorkflowEvidence } from "../components/DeploymentWorkflowEvidence";
+import { EnvironmentConfigurationPanel } from "../components/EnvironmentConfigurationPanel";
+import { RolloutStrategyHelper } from "../components/RolloutStrategyHelper";
 import {AzureGuidedConnection} from "../components/AzureGuidedConnection";
 import {AwsGuidedConnection} from "../components/AwsGuidedConnection";
 import {GcpGuidedConnection} from "../components/GcpGuidedConnection";
@@ -1474,6 +1476,7 @@ function EnvironmentsSection({ identity }: { identity: VerifiedDesktopIdentity }
             />
             {expandedId === env.id && <EnvironmentApprovalsEditor environment={env} onSaved={load} />}
             {expandedId === env.id && <EnvironmentTagsEditor environment={env} onSaved={load} />}
+            {expandedId === env.id && <EnvironmentConfigurationPanel environmentId={env.id} />}
             {expandedId === env.id && <EnvironmentChangeWindowEditor environment={env} onSaved={load} />}
             {expandedId === env.id && <DeploymentTargetPanel environment={env} environments={environments ?? []} identity={identity} />}
           </div>
@@ -1975,6 +1978,7 @@ export function WorkflowTargetsEditor({ environmentId, repositories, onChanged, 
         </label>
         <label className="block"><span className="mb-1 block text-[11px] text-zinc-500">Workflow file</span><input value={workflowFile} onChange={(e) => setWorkflowFile(e.target.value)} placeholder="deploy.yml" className={input} /></label>
       </div>
+      <RolloutStrategyHelper onUseWorkflow={(filename) => setWorkflowFile(filename)} />
       {otherEnvironments.length > 0 && (
         <fieldset className="space-y-1">
           <legend className="mb-1 text-[11px] text-zinc-500">Also use this workflow in</legend>

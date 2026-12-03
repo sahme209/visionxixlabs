@@ -110,6 +110,16 @@ export interface VerifiedDesktopIdentity {
   access: DesktopCommercialAccess;
 }
 
+export interface EnvironmentVariablesView {
+  variables: Array<{ key: string; value: string; source: "workspace" | "set" | "environment"; set?: string; secretReference: { provider: string; providerName: string; path: string; field: string | null; resolveCommand: string } | null }>;
+  own: Array<{ key: string; version: number }>;
+  digest: string;
+  appliedSets: string[];
+  conflicts: Array<{ key: string; sets: string[] }>;
+  lastDeployment: "unavailable" | null | { digest: string; at: string; changedSince: boolean };
+  canEdit: boolean;
+}
+
 export interface WorkspaceMember {
   userId: string;
   role: "owner" | "admin" | "operator" | "security_reviewer" | "finance_viewer" | "read_only";
@@ -1611,6 +1621,18 @@ export class DesktopClient {
     return this.post(`/api/desktop/agent/actions/${encodeURIComponent(actionId)}/reject`, {});
   }
 
+  environmentVariables(environmentId: string): Promise<ApiResult<EnvironmentVariablesView>> {
+    return this.get(`/api/desktop/environments/${encodeURIComponent(environmentId)}/variables`);
+  }
+
+  setEnvironmentVariable(environmentId: string, input: { key: string; value: string; expectedVersion?: number }): Promise<ApiResult<{ key: string; version: number }>> {
+    return this.put(`/api/desktop/environments/${encodeURIComponent(environmentId)}/variables`, input);
+  }
+
+  removeEnvironmentVariable(environmentId: string, input: { key: string; expectedVersion: number }): Promise<ApiResult<{ removed: true }>> {
+    return this.deleteWithBody(`/api/desktop/environments/${encodeURIComponent(environmentId)}/variables`, input);
+  }
+
   renameWorkspace(name: string): Promise<ApiResult<{ name: string }>> {
     return this.put("/api/desktop/workspace/name", { name });
   }
@@ -2546,6 +2568,15 @@ export class DesktopClient {
       const res = await fetch(`${this.config.apiBase}${path}`, { method: "DELETE", headers: this.headers(), credentials: "include" });
       const json = (await res.json().catch(() => ({}))) as LegacyApiErrorBody & { ok?: boolean; data?: unknown };
       // A delete often answers just { ok: true }: that is success, not "HTTP 200".
+      if (json.ok && (json.data !== undefined || res.ok)) return { ok: true, data: (json.data ?? null) as T };
+      return { ok: false, error: legacyApiError(json, res.status) };
+    } catch (err) { return { ok: false, error: err instanceof Error ? err.message : String(err) }; }
+  }
+
+  private async deleteWithBody<T>(path: string, body: unknown): Promise<ApiResult<T>> {
+    try {
+      const res = await fetch(`${this.config.apiBase}${path}`, { method: "DELETE", headers: { ...this.headers(), "Content-Type": "application/json" }, credentials: "include", body: JSON.stringify(body) });
+      const json = (await res.json().catch(() => ({}))) as LegacyApiErrorBody & { ok?: boolean; data?: unknown };
       if (json.ok && (json.data !== undefined || res.ok)) return { ok: true, data: (json.data ?? null) as T };
       return { ok: false, error: legacyApiError(json, res.status) };
     } catch (err) { return { ok: false, error: err instanceof Error ? err.message : String(err) }; }

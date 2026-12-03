@@ -97,6 +97,11 @@ const MESSAGES: Record<string, string> = {
   branch_policy_promotion_digest_mismatch: "This image isn't the one that succeeded in the earlier environment. Promote the same build.",
   image_workflow_missing: "Add .github/workflows/v19-deploy-aws-ecs-image.yml (V19's image deploy template) to this repository, then deploy again.",
   image_workflow_modified: "The repository's v19-deploy-aws-ecs-image.yml differs from V19's template. Restore the template exactly; V19 only runs the published workflow for image deploys.",
+  // Configuration variables
+  variable_changed: "Someone changed or removed this value after you loaded it. Reload and try again.",
+  variable_exists: "This environment already has its own value for that name. Edit it instead.",
+  variable_limit_reached: "This workspace has reached its limit of configuration variables.",
+  variables_unavailable: "Configuration couldn't be reached. Try again shortly.",
   // Deploys and readiness
   deploy_permission_required: "Your role can't start deployments in this workspace. Ask an owner, admin or operator to deploy, or ask an owner to change your role.",
   desktop_session_required: "This app's sign-in no longer allows this. Sign in again from Settings, or ask an owner or admin about your access.",

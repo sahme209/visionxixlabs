@@ -484,7 +484,7 @@
     {
       "href": "/docs/workspaces",
       "source": "app/docs/workspaces/page.tsx",
-      "sourceSha256": "15a3d797a45a4e29706c87cac4ae2504c553ab5f7587a6513a57c164b9b4aee9",
+      "sourceSha256": "a5187cb734c7240322988a64f537f5ef69bf5c98904e1ec6706cadd866831f4e",
       "fields": [
         "Choose the workspace before you act.",
         "The sidebar identifies the active workspace and your roles. Choosing a workspace selects existing access; it never creates membership or grants permissions.",
@@ -502,7 +502,7 @@
     {
       "href": "/docs/members",
       "source": "app/docs/members/page.tsx",
-      "sourceSha256": "82e2cc6b22016fc04731aa6aa3bd5c8dd1f197e59a8e1076a1154b9a09b8ffac",
+      "sourceSha256": "01b6bab44c88316730457659afb18a2b83451d59acd575a26e8b081c5d420735",
       "fields": [
         "Invite people and manage roles.",
         "Owners and admins manage members on Control → Members. Every change is recorded in the audit log.",
