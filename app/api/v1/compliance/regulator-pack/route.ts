@@ -1,5 +1,5 @@
 /**
- * GET /api/v1/compliance/regulator-pack?framework=dora|sox|soc2|pci|iso27001&from=&to=
+ * GET /api/v1/compliance/regulator-pack?framework=dora|sox|soc2|pci|iso27001|hipaa|hitrust&from=&to=
  * Change-management evidence mapped to one framework's controls: coverage per control, the exact
  * exception rows, governed (non-code) changes and changes seen outside V19, with a SHA-256 digest.
  * Scope: audit:read. from/to are YYYY-MM-DD, at most 366 days (default the last 90 days).

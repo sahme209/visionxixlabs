@@ -611,7 +611,7 @@
     {
       "href": "/docs/audit-logs",
       "source": "app/docs/audit-logs/page.tsx",
-      "sourceSha256": "ed2a7a03c40528c4dacb31ef5768a8fd9abf04631d85968a589915e8a5208a96",
+      "sourceSha256": "c91f2122675d614b5f14008b9ceb04d793af768b295df57bd0e524284abbada7",
       "fields": [
         "Read the evidence, not just the status.",
         "A saved decision, an attempted action and an observed external result answer different questions.",
@@ -627,7 +627,8 @@
         "Run a user access review",
         "Download all workspace data",
         "Approvals recorded like signatures",
-        "Find production changes made outside V19"
+        "Find production changes made outside V19",
+        "Map changes to a regulation"
       ]
     },
     {
