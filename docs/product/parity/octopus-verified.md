@@ -144,8 +144,8 @@ Architecture context: V19 has no execution agent or worker. Deploys dispatch the
 | O-134 | Cloud: GCP: Google Cloud deployments | USES | Cloud Run template lib/releaseops/serverlessDeployTemplates.ts |
 | O-135 | IaC: Terraform steps | PARTIAL | Terraform plan review desktop/src/components/TerraformPlanReview.tsx; plan/apply run in customer CI |
 | O-136 | IaC: Terraform plan | HAS | app/api/desktop/deployments/[id]/terraform-plans/import/route.ts + plan review |
-| O-137 | IaC: Terraform apply | PARTIAL | only generic workflow dispatch; no apply template |
-| O-138 | IaC: Terraform output variables | PARTIAL | a workflow can post `terraform output -json` values to /api/v1/deployments/{id}/outputs; no built-in Terraform step does it automatically |
+| O-137 | IaC: Terraform apply | HAS | Terraform template: signature-checked install, per-environment .tfbackend/.tfvars, plan to job summary, applies exactly the saved plan (lib/releaseops/platformDeployTemplates.ts, terraform) — added 3 Dec 2026 |
+| O-138 | IaC: Terraform output variables | HAS | the Terraform template posts non-sensitive `terraform output -json` values to /api/v1/deployments/{id}/outputs; the next stage reads them under promotedFrom — added 3 Dec 2026 |
 | O-139 | IaC: Terraform plugin cache | N/A | runner cache concern |
 | O-140 | Platforms: Windows deployments | USES | generic customer workflow target app/api/desktop/environments/workflow-targets/route.ts |
 | O-141 | Platforms: IIS websites and app pools | N/A | Windows/IIS agent-side; agentless; customer CI executes |
@@ -483,7 +483,7 @@ Architecture context: V19 has no execution agent or worker. Deploys dispatch the
 | 14 | O-118, O-119 | ~~No CloudFormation deploy~~ Done 3 Dec 2026 | CloudFormation deploy template and stack delete runbook shipped. |
 | 15 | O-124, O-132 | No Azure Web App deploy | Add an Azure Web App (with slot swap) workflow template and target type. |
 | 16 | O-168 | No certificate variables | Certificate library shipped 1 Dec 2026; remaining: reference a certificate from a deployment variable. |
-| 17 | O-138 | Terraform outputs not captured automatically | Deployment outputs shipped 1 Dec 2026; remaining: a Terraform template step that posts `terraform output -json` for the workflow. |
+| 17 | O-138 | ~~Terraform outputs not captured automatically~~ Done 3 Dec 2026 | The Terraform template reports non-sensitive outputs. |
 | 18 | O-090, O-091 | No applied-manifest record or diff | Have the K8s template upload rendered manifests as deployment evidence and diff them against the previous deploy. |
 | 19 | O-357..361 | No native feature flags | Start with governed write actions (toggle/rollout %) on the existing LaunchDarkly/Unleash connections, gated by approvals. |
 | 20 | O-349, O-350 | No reusable templates shared across workspaces | Enterprise-level template catalog (workflow templates, checks, policies) with versions pushed to linked workspaces. |
@@ -498,15 +498,15 @@ Architecture context: V19 has no execution agent or worker. Deploys dispatch the
 | 29 | O-006 | ~~No status badges~~ Done 1 Dec 2026 (round 34) | Public, unauthenticated SVG badge per repo+environment showing last deployed version and result. |
 | 30 | O-419 | No FIPS mode | FIPS-validated crypto build of the runtime for government buyers (later). |
 
-Lower-importance MISSING items not in the top 30: O-087/088 (K8s Service/Ingress builders), O-095 (Helm chart tracking), O-097 (orphaned objects), O-116 (dedicated create-bucket step), O-138 (Terraform outputs), O-214 (delete releases), O-220 (optional phases), O-227 (package version rules), O-231 (custom release fields), O-232 (channel tenant restriction), O-235/O-451 (ephemeral channel/CLI), O-241/242 (substitution syntax/filters), O-261 (branch editing in UI), O-365 (MCP OAuth), O-366 (local MCP).
+Lower-importance MISSING items not in the top 30: O-087/088 (K8s Service/Ingress builders), O-095 (Helm chart tracking), O-097 (orphaned objects), O-116 (dedicated create-bucket step), O-214 (delete releases), O-220 (optional phases), O-227 (package version rules), O-231 (custom release fields), O-232 (channel tenant restriction), O-235/O-451 (ephemeral channel/CLI), O-241/242 (substitution syntax/filters), O-261 (branch editing in UI), O-365 (MCP OAuth), O-366 (local MCP).
 
 ## Counts per status
 
 | Status | Count |
 |---|---|
-| HAS | 116 |
+| HAS | 118 |
 | USES | 45 |
-| PARTIAL | 109 |
+| PARTIAL | 107 |
 | MISSING | 52 |
 | N/A | 132 |
 | Total | 454 |

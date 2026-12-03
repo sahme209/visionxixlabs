@@ -17,6 +17,7 @@ const platform: PlatformTemplateInput[] = [
   { target: "aws_sam", name: "orders", region: "us-east-1" },
   { target: "aws_cloudformation", name: "orders-stack", region: "us-east-1", path: "infra/stack.yaml" },
   { target: "aws_s3", name: "www.acme-site.com", region: "us-east-1", path: "dist" },
+  { target: "terraform", name: "network", path: "infra/network", cloud: "aws", region: "us-east-1" },
   { target: "gcp_functions", name: "fn", region: "europe-west1", runtime: "nodejs22" },
   { target: "gcp_mig", name: "web-mig", region: "europe-west1" },
   { target: "ssh_vm", host: "app1.example.com", user: "deploy", appDir: "/srv/app", service: "app" },
