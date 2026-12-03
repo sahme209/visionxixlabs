@@ -12,13 +12,13 @@ import "server-only";
 import { prisma } from "@/lib/db";
 import { resolveTenantScopedToken, parseRepositoryFullName } from "@/lib/connectors/github/resolveTenantScopedToken";
 import {
-  buildRunGraph, gatewayRequestRunId, toRunListItem,
-  type GatewayRequestForRun, type ProviderJob, type ProviderPendingDeployment, type ProviderRun, type RunGraph, type RunHistorySample, type RunListItem,
+  buildRunGraph, gatewayRequestRunId, localWorkflowPath, parseWorkflowJobs, toRunListItem,
+  type GatewayRequestForRun, type ProviderAnnotation, type ProviderJob, type ProviderPendingDeployment, type ProviderRun, type RunGraph, type RunHistorySample, type RunListItem,
 } from "./runGraph";
-import { extractLogTail, type JobLog } from "./logTail";
+import { extractLogTail, sliceLogByTime, type JobLog } from "./logTail";
 export type { JobLog } from "./logTail";
 
-export type RunReadError = "invalid_repository" | "repository_not_in_workspace" | "github_not_connected" | "github_token_unavailable" | "run_not_found" | "job_not_in_run" | "log_unavailable" | "github_unavailable";
+export type RunReadError = "invalid_repository" | "repository_not_in_workspace" | "github_not_connected" | "github_token_unavailable" | "run_not_found" | "job_not_in_run" | "step_not_in_job" | "step_not_started" | "log_unavailable" | "github_unavailable";
 
 const GITHUB_TIMEOUT_MS = 10_000;
 
@@ -135,6 +135,42 @@ async function recentSuccessfulRuns(organizationId: string, repoPath: string, to
   return samples;
 }
 
+/* ─────────────── annotations (cached: a finished job's annotations never change) ─────────────── */
+
+const ANNOTATION_JOBS = 30;
+const annotationCache = new Map<string, ProviderAnnotation[]>();
+
+/**
+ * Errors and warnings GitHub attached to each finished job. A job's check run has
+ * the job's id. If the V19 App has no Checks permission GitHub answers 403; the
+ * map then simply shows none (the job log still shows ##[error] lines).
+ */
+async function annotationsFor(repoPath: string, token: string, jobs: ProviderJob[]): Promise<Record<number, ProviderAnnotation[]>> {
+  const finished = jobs.filter((j) => j.status === "completed" && j.conclusion !== "skipped").slice(0, ANNOTATION_JOBS);
+  const entries = await Promise.all(finished.map(async (job): Promise<[number, ProviderAnnotation[]]> => {
+    const key = `${repoPath}#${job.id}`.toLowerCase();
+    const cached = annotationCache.get(key);
+    if (cached) return [job.id, cached];
+    const res = await getJson<ProviderAnnotation[]>(`/repos/${repoPath}/check-runs/${job.id}/annotations?per_page=50`, token);
+    const list = res.ok && Array.isArray(res.body) ? res.body : [];
+    // Only remember answers GitHub actually gave; a timeout is tried again next poll.
+    if (res.ok || res.status === 403 || res.status === 404) {
+      if (annotationCache.size > 2000) annotationCache.delete(annotationCache.keys().next().value as string);
+      annotationCache.set(key, list);
+    }
+    return [job.id, list];
+  }));
+  return Object.fromEntries(entries);
+}
+
+/** Reusable workflows in this repository that the run's workflow calls, read at the run's commit (at most 8). */
+async function reusableWorkflowsFor(repoPath: string, token: string, workflowYaml: string | null, sha: string | undefined): Promise<Record<string, string | null>> {
+  if (!workflowYaml || !sha) return {};
+  const paths = [...new Set((parseWorkflowJobs(workflowYaml) ?? []).map((spec) => localWorkflowPath(spec.uses)).filter((p): p is string => Boolean(p)))].slice(0, 8);
+  const texts = await Promise.all(paths.map((path) => getRaw(`/repos/${repoPath}/contents/${path.split("/").map(encodeURIComponent).join("/")}?ref=${encodeURIComponent(sha)}`, token)));
+  return Object.fromEntries(paths.map((path, i) => [path, texts[i]]));
+}
+
 export async function readRunGraph(organizationId: string, repository: string, runId: number, now = new Date()): Promise<{ ok: true; graph: RunGraph } | { ok: false; error: RunReadError }> {
   if (!Number.isSafeInteger(runId) || runId <= 0) return { ok: false, error: "run_not_found" };
   const token = await scopedToken(organizationId, repository);
@@ -154,14 +190,21 @@ export async function readRunGraph(organizationId: string, repository: string, r
     recentSuccessfulRuns(organizationId, token.path, token.token, run.body),
   ]);
   if (!jobs.ok) return { ok: false, error: "github_unavailable" };
+  const jobList = jobs.body.jobs ?? [];
+  const [reusableWorkflows, annotations] = await Promise.all([
+    reusableWorkflowsFor(token.path, token.token, workflowYaml, run.body.head_sha),
+    annotationsFor(token.path, token.token, jobList),
+  ]);
 
   return {
     ok: true,
     graph: buildRunGraph({
       repository,
       run: run.body,
-      jobs: jobs.body.jobs ?? [],
+      jobs: jobList,
       workflowYaml,
+      reusableWorkflows,
+      annotations,
       pendingDeployments: pending.ok && Array.isArray(pending.body) ? pending.body : [],
       gatewayRequests: gateway,
       artifacts: artifacts.ok && typeof artifacts.body.total_count === "number" ? artifacts.body.total_count : null,
@@ -175,9 +218,11 @@ export async function readRunGraph(organizationId: string, repository: string, r
 /* ─────────────────────────── failure log ─────────────────────────── */
 
 const LOG_KEEP_BYTES = 256 * 1024;
+const STEP_LOG_KEEP_BYTES = 2 * 1024 * 1024;
+const STEP_LOG_LINES = 400;
 
-/** Reads at most the last 256 KB of a response body, so a huge log never fills memory. */
-async function tailOf(res: Response): Promise<string> {
+/** Reads at most the last `keepBytes` of a response body, so a huge log never fills memory. */
+async function tailOf(res: Response, keepBytes = LOG_KEEP_BYTES): Promise<string> {
   if (!res.body) return "";
   const reader = res.body.getReader();
   const chunks: Uint8Array[] = [];
@@ -187,33 +232,47 @@ async function tailOf(res: Response): Promise<string> {
     if (done) break;
     chunks.push(value);
     kept += value.byteLength;
-    while (chunks.length > 1 && kept - chunks[0].byteLength >= LOG_KEEP_BYTES) kept -= chunks.shift()!.byteLength;
+    while (chunks.length > 1 && kept - chunks[0].byteLength >= keepBytes) kept -= chunks.shift()!.byteLength;
   }
   const merged = new Uint8Array(kept);
   let offset = 0;
   for (const c of chunks) { merged.set(c, offset); offset += c.byteLength; }
-  const start = Math.max(0, merged.byteLength - LOG_KEEP_BYTES);
+  const start = Math.max(0, merged.byteLength - keepBytes);
   return new TextDecoder("utf-8", { fatal: false }).decode(merged.subarray(start));
 }
 
 
-/** The end of one job's log, for a job that belongs to the given run. */
-export async function readJobLog(organizationId: string, repository: string, runId: number, jobId: number): Promise<{ ok: true; log: JobLog } | { ok: false; error: RunReadError }> {
+/**
+ * The end of one job's log, for a job that belongs to the given run. With `step`,
+ * only the lines written while that step ran. GitHub serves a job's log once the
+ * job has started writing it; while a job runs, each read returns what is there so far.
+ */
+export async function readJobLog(organizationId: string, repository: string, runId: number, jobId: number, step: number | null = null): Promise<{ ok: true; log: JobLog } | { ok: false; error: RunReadError }> {
+  if (step !== null && (!Number.isSafeInteger(step) || step <= 0)) return { ok: false, error: "step_not_in_job" };
   if (!Number.isSafeInteger(runId) || runId <= 0 || !Number.isSafeInteger(jobId) || jobId <= 0) return { ok: false, error: "job_not_in_run" };
   const token = await scopedToken(organizationId, repository);
   if (!token.ok) return token;
   const job = await getJson<ProviderJob & { run_id?: number }>(`/repos/${token.path}/actions/jobs/${jobId}`, token.token);
   if (!job.ok) return { ok: false, error: job.status === 404 ? "job_not_in_run" : "github_unavailable" };
   if (job.body.run_id !== runId) return { ok: false, error: "job_not_in_run" };
+  const stepInfo = step === null ? null : job.body.steps?.find((s) => s.number === step) ?? null;
+  if (step !== null && !stepInfo) return { ok: false, error: "step_not_in_job" };
+  if (stepInfo && !stepInfo.started_at) return { ok: false, error: "step_not_started" };
   let text: string;
   try {
     // GitHub answers with a short-lived redirect to the log file; fetch drops our token on that cross-origin hop.
     const res = await fetch(`https://api.github.com/repos/${token.path}/actions/jobs/${jobId}/logs`, { headers: headers(token.token), cache: "no-store", redirect: "follow", signal: AbortSignal.timeout(20_000) });
     if (!res.ok) return { ok: false, error: res.status === 404 || res.status === 410 ? "log_unavailable" : "github_unavailable" };
-    text = await tailOf(res);
+    text = await tailOf(res, stepInfo ? STEP_LOG_KEEP_BYTES : LOG_KEEP_BYTES);
   } catch {
     return { ok: false, error: "github_unavailable" };
   }
   const failed = job.body.steps?.find((s) => s.conclusion === "failure" || s.conclusion === "timed_out");
-  return { ok: true, log: { jobId, jobName: job.body.name, failedStep: failed?.name ?? null, url: job.body.html_url ?? null, ...extractLogTail(text) } };
+  const live = job.body.status !== "completed";
+  const base = { jobId, jobName: job.body.name, failedStep: failed?.name ?? null, url: job.body.html_url ?? null, live };
+  if (!stepInfo) return { ok: true, log: { ...base, step: null, ...extractLogTail(text) } };
+  const slice = sliceLogByTime(text, stepInfo.started_at!, stepInfo.completed_at ?? null);
+  const tail = extractLogTail(slice.text, STEP_LOG_LINES);
+  // When the kept window starts after the step began, earlier lines of the step were cut.
+  return { ok: true, log: { ...base, step: { number: stepInfo.number ?? step!, name: stepInfo.name }, ...tail, truncated: tail.truncated || !slice.reachedStart } };
 }

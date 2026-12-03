@@ -13,5 +13,5 @@ export async function GET(request: NextRequest, context: { params: Promise<{ run
   const session = await resolveRequestDesktopSession(request, { requiredScope: "pipeline:read", requiredCapability: "github:read", route: "GET /api/desktop/pipeline-runs/:runId/jobs/:jobId/log" });
   if (!session) return fail("desktop_session_required", 401);
   const { runId, jobId } = await context.params;
-  return handleJobLog(String(session.organizationId), request.nextUrl.searchParams.get("repository"), runId, jobId);
+  return handleJobLog(String(session.organizationId), request.nextUrl.searchParams.get("repository"), runId, jobId, request.nextUrl.searchParams.get("step"));
 }

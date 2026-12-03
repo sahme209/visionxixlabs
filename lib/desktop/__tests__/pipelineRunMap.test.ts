@@ -4,8 +4,8 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { buildRunGraph } from "../../pipelineRuns/runGraph";
 
-const m = vi.hoisted(() => ({ list: vi.fn(), run: vi.fn(), decide: vi.fn(), log: vi.fn(), control: vi.fn() }));
-vi.mock("../../../desktop/src/lib/desktopClient", () => ({ desktopClient: { pipelineRuns: m.list, pipelineRun: m.run, decidePipelineGate: m.decide, pipelineJobLog: m.log, controlPipelineRun: m.control } }));
+const m = vi.hoisted(() => ({ list: vi.fn(), run: vi.fn(), decide: vi.fn(), log: vi.fn(), control: vi.fn(), rerunJob: vi.fn() }));
+vi.mock("../../../desktop/src/lib/desktopClient", () => ({ desktopClient: { pipelineRuns: m.list, pipelineRun: m.run, decidePipelineGate: m.decide, pipelineJobLog: m.log, controlPipelineRun: m.control, rerunPipelineJob: m.rerunJob } }));
 import { PipelineRunMap } from "../../../desktop/src/components/PipelineRunMap";
 
 const WORKFLOW = "jobs:\n  build:\n    name: Build\n    runs-on: x\n  deploy:\n    name: Deploy production\n    needs: build\n    environment: production\n    runs-on: x\n";
@@ -14,7 +14,10 @@ const graph = buildRunGraph({
   repository: "acme/web",
   run: { id: 77, name: "Release", run_number: 9, status: "in_progress", conclusion: null, head_sha: "abcdef1234", head_branch: "main", path: ".github/workflows/release.yml", created_at: at(0), run_started_at: at(0) },
   jobs: [
-    { id: 1, name: "Build", status: "completed", conclusion: "success", started_at: at(0), completed_at: at(4) },
+    { id: 1, name: "Build", status: "completed", conclusion: "success", started_at: at(0), completed_at: at(4), labels: ["ubuntu-latest"], steps: [
+      { name: "Set up job", number: 1, status: "completed", conclusion: "success", started_at: at(0), completed_at: at(1) },
+      { name: "Run build", number: 2, status: "completed", conclusion: "success", started_at: at(1), completed_at: at(4) },
+    ] },
     { id: 2, name: "Deploy production", status: "in_progress", conclusion: null, started_at: at(5) },
   ],
   workflowYaml: WORKFLOW,
@@ -31,6 +34,7 @@ beforeEach(() => {
   m.decide.mockResolvedValue({ ok: true, data: { state: "approved" } });
   m.log.mockResolvedValue({ ok: true, data: { jobId: 1, jobName: "Build", failedStep: null, url: null, lines: ["npm run build", "error: Process completed with exit code 1."], errors: ["Process completed with exit code 1."], truncated: false } });
   m.control.mockResolvedValue({ ok: true, data: { action: "cancel" } });
+  m.rerunJob.mockResolvedValue({ ok: true, data: { action: "rerun_job" } });
 });
 afterEach(cleanup);
 
@@ -68,13 +72,53 @@ it("cancels a live run only after a second click", async () => {
   expect(await screen.findByText(/Cancel requested/)).toBeTruthy();
 });
 
-it("shows the end of a finished job's log and its errors", async () => {
+it("lists a job's steps and reads one step's own log", async () => {
   render(createElement(PipelineRunMap));
   fireEvent.click(await screen.findByRole("button", { name: /Build: Succeeded/ }));
-  fireEvent.click(screen.getByRole("button", { name: "Log" }));
-  await waitFor(() => expect(m.log).toHaveBeenCalledWith("acme/web", 77, 1));
-  expect((await screen.findByLabelText("Last lines of Build")).textContent).toMatch(/exit code 1/);
+  const steps = screen.getByRole("list", { name: "Steps of Build" });
+  expect(within(steps).getAllByRole("button").map(b => b.textContent)).toEqual([expect.stringContaining("Set up job"), expect.stringContaining("Run build")]);
+  expect(screen.getByText(/Runs on ubuntu-latest/)).toBeTruthy();
+  fireEvent.click(within(steps).getByRole("button", { name: /Run build/ }));
+  await waitFor(() => expect(m.log).toHaveBeenCalledWith("acme/web", 77, 1, 2));
+  expect((await screen.findByLabelText("Log of step Run build")).textContent).toMatch(/exit code 1/);
   expect(screen.getByLabelText("Errors").textContent).toMatch(/Process completed/);
+});
+
+it("says why a queued job is waiting instead of calling it slow", async () => {
+  const queued = buildRunGraph({
+    repository: "acme/web",
+    run: { id: 78, name: "Desktop release", run_number: 4, status: "in_progress", conclusion: null, head_sha: "abcdef1234", head_branch: "main", path: ".github/workflows/release.yml", created_at: at(0), run_started_at: at(0) },
+    jobs: [{ id: 5, name: "Build", status: "queued", conclusion: null, created_at: at(0), labels: ["macos-latest"] }],
+    workflowYaml: "jobs:\n  build:\n    name: Build\n    runs-on: macos-latest\n",
+    pendingDeployments: [], gatewayRequests: [], artifacts: null, now: new Date(at(10)),
+  });
+  m.run.mockResolvedValue({ ok: true, data: queued });
+  render(createElement(PipelineRunMap));
+  const node = await screen.findByRole("button", { name: /Build: Queued, Waiting for a GitHub macOS machine \(macos-latest\)/ });
+  fireEvent.click(node);
+  expect(screen.getAllByText(/Waiting for a GitHub macOS machine/).length).toBeGreaterThan(0);
+  expect(screen.getByText("Steps appear once a machine picks the job up.")).toBeTruthy();
+});
+
+it("re-runs one job of a finished run only after a second click", async () => {
+  const done = buildRunGraph({
+    repository: "acme/web",
+    run: { id: 79, name: "Release", run_number: 10, status: "completed", conclusion: "failure", head_sha: "abcdef1234", head_branch: "main", path: ".github/workflows/release.yml", created_at: at(0), run_started_at: at(0) },
+    jobs: [{ id: 6, name: "Build", status: "completed", conclusion: "failure", started_at: at(0), completed_at: at(2) }],
+    workflowYaml: "jobs:\n  build:\n    name: Build\n    runs-on: x\n",
+    pendingDeployments: [], gatewayRequests: [], artifacts: null, now: new Date(at(10)),
+  });
+  m.run.mockResolvedValue({ ok: true, data: done });
+  m.list.mockResolvedValue({ ok: true, data: { repositories: ["acme/web"], repository: "acme/web", runs: [{ id: 79, title: "Release", workflowName: "Release", runNumber: 10, status: "failed", branch: "main", event: "push", createdAt: at(0), url: null }] } });
+  render(createElement(PipelineRunMap));
+  fireEvent.click(await screen.findByRole("button", { name: /Build: Failed/ }));
+  const rerun = screen.getByRole("button", { name: "Re-run job Build" });
+  fireEvent.click(rerun);
+  expect(m.rerunJob).not.toHaveBeenCalled();
+  expect(rerun.textContent).toBe("Confirm re-run");
+  fireEvent.click(rerun);
+  await waitFor(() => expect(m.rerunJob).toHaveBeenCalledWith(79, { repository: "acme/web", jobId: 6 }));
+  expect(await screen.findByText("Running again.")).toBeTruthy();
 });
 
 it("switches to a timeline of when each stage ran", async () => {

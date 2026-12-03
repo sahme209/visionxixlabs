@@ -1,6 +1,6 @@
 /**
  * POST /api/desktop/pipeline-runs/:runId/actions
- * Body: { repository, action: "rerun_failed" | "rerun" | "cancel" }
+ * Body: { repository, action: "rerun_failed" | "rerun" | "cancel" } or { repository, action: "rerun_job", jobId }
  * A workspace owner or admin on a paired desktop session re-runs or cancels a run. Every action is audited.
  */
 import type { NextRequest } from "next/server";

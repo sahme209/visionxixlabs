@@ -1,5 +1,5 @@
 /**
- * POST /api/control/pipeline-runs/:runId/actions — re-run failed jobs, re-run all, or cancel a run from the cockpit.
+ * POST /api/control/pipeline-runs/:runId/actions — re-run failed jobs, re-run all, re-run one job, or cancel a run from the cockpit.
  * Owners and admins only; every action is audited.
  */
 import type { NextRequest } from "next/server";
