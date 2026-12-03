@@ -850,7 +850,7 @@ func (c *Client) FindDeploymentsByTag(ctx context.Context, tag, environment stri
 }
 
 // AuditStreamInput creates or updates an audit log stream. Kind is splunk_hec (URL, Token), datadog
-// (Site, Token), http (URL, optional bearer Token), or object storage s3, azure_blob or gcs (Config only;
+// (Site, Token), elastic (URL, API key Token), syslog (URL tls://host:port, CEF, no Token), http (URL, optional bearer Token), or object storage s3, azure_blob or gcs (Config only;
 // the cloud trusts V19's OIDC issuer for the returned Subject, so no key is stored).
 type AuditStreamInput struct {
 	Name         string            `json:"name"`
@@ -872,6 +872,8 @@ type AuditStream struct {
 	Config              map[string]string `json:"config"`
 	Issuer              string            `json:"issuer,omitempty"`
 	Subject             string            `json:"subject,omitempty"`
+	Label               string            `json:"label"`
+	Verification        string            `json:"verification"`
 	Enabled             bool              `json:"enabled"`
 	HasToken            bool              `json:"hasToken"`
 	DeliveredThrough    string            `json:"deliveredThrough"`
@@ -896,6 +898,12 @@ func (c *Client) ListAuditStreams(ctx context.Context) ([]AuditStream, error) {
 // admin. Audited.
 func (c *Client) SetAuditStream(ctx context.Context, stream AuditStreamInput) error {
 	return c.do(ctx, "PUT", "/api/v1/audit/streams", stream, nil)
+}
+
+// TestAuditStream sends one labelled test event to a stream now; the delivery cursor does not move.
+// Required scope: audit:streams. Audited.
+func (c *Client) TestAuditStream(ctx context.Context, name string) error {
+	return c.do(ctx, "POST", "/api/v1/audit/streams?action=test&name="+url.QueryEscape(name), nil, nil)
 }
 
 // RemoveAuditStream removes a stream. Required scope: audit:streams. Audited.

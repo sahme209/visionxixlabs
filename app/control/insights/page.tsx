@@ -250,7 +250,7 @@ export default async function InsightsPage() {
 
       <section aria-labelledby="insights-evidence-pack" className="mt-10">
         <h2 id="insights-evidence-pack" className="text-base font-medium">Export release evidence</h2>
-        <p className="mt-2 max-w-2xl text-sm text-zinc-400">Download one JSON file with every recorded deployment of a commit, the check results CI reported for it and the audit events on those deployments, with a SHA-256 digest an auditor can recompute. Configuration values are not included, only their fingerprints. Missing evidence is listed as a gap.</p>
+        <p className="mt-2 max-w-2xl text-sm text-zinc-400">Download the evidence pack for one commit: who requested and approved each deployment, the check results CI reported (including SBOM, provenance, signing and scan checks), artifact digests, change tickets, the audit events, one combined timeline and the audit seal that covers them. The pack carries a SHA-256 digest and V19&apos;s signature, which an auditor can check against V19&apos;s public keys with the verifier included in the zip. Configuration values are not included, only their fingerprints. Missing evidence is listed as a gap, never filled in.</p>
         <form method="get" action="/api/control/releases/evidence-pack" className="mt-4 flex max-w-2xl flex-wrap items-end gap-3">
           <label className="text-xs text-zinc-400">Repository
             <input name="repository" required pattern="[A-Za-z0-9_.\-]+/[A-Za-z0-9_.\-]+" placeholder="owner/name" spellCheck={false} className="mt-1 block w-48 rounded-lg border border-white/10 bg-black/30 px-3 py-2 font-mono text-sm text-zinc-200 focus-visible:outline-2 focus-visible:outline-zinc-300" />
@@ -258,7 +258,10 @@ export default async function InsightsPage() {
           <label className="max-w-full text-xs text-zinc-400">Full commit SHA
             <input name="commit" required pattern="[0-9a-fA-F]{40}" placeholder="40 hexadecimal characters" spellCheck={false} className="mt-1 block w-80 max-w-full rounded-lg border border-white/10 bg-black/30 px-3 py-2 font-mono text-sm text-zinc-200 focus-visible:outline-2 focus-visible:outline-zinc-300" />
           </label>
-          <button type="submit" className="inline-flex min-h-9 items-center rounded-full bg-[#f3f3f3] px-4 text-sm text-black hover:bg-white">Download evidence</button>
+          <label className="text-xs text-zinc-400">Format
+            <select name="format" defaultValue="zip" className="mt-1 block rounded-lg border border-white/10 bg-black/30 px-3 py-2 text-sm text-zinc-200"><option value="zip">Zip for auditors</option><option value="json">JSON only</option></select>
+          </label>
+          <button type="submit" className="inline-flex min-h-9 items-center rounded-full bg-[#f3f3f3] px-4 text-sm text-black hover:bg-white">Download evidence pack</button>
         </form>
       </section>
 

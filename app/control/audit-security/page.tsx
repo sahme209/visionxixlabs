@@ -5,6 +5,7 @@ import { canReadAuditEvidence, isAdminOrOwner } from "@/lib/auth/platformAdmin";
 import { prisma } from "@/lib/db";
 import { OrganizationSessionsPanel } from "./OrganizationSessionsPanel";
 import { AuditEvidencePanel } from "@/components/cockpit/AuditEvidencePanel";
+import { AuditStreamsPanel } from "@/components/cockpit/AuditStreamsPanel";
 
 export const dynamic = "force-dynamic";
 
@@ -67,6 +68,8 @@ export default async function AuditSecurityPage() {
           <button type="submit" className="inline-flex min-h-9 items-center rounded-lg border border-white/12 px-3 text-sm text-zinc-200 hover:bg-white/5">Download audit log</button>
         </div>
       </form>
+
+      {(context.roles.includes("owner") || context.roles.includes("admin")) && <AuditStreamsPanel />}
 
       {context.roles.includes("owner") && (
         <section aria-labelledby="workspace-export-heading" className="mt-6 rounded-xl border border-white/8 bg-[#111111] p-4">

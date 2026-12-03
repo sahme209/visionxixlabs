@@ -332,7 +332,7 @@ class VisionXIXLabs:
 
     def set_audit_stream(self, name: str, kind: str, **options: Any) -> Dict[str, Any]:
         """PUT /api/v1/audit/streams — create or update a stream: ``kind`` is splunk_hec (url, token), datadog
-        (site, token), http (url, optional bearer token), or s3 / azure_blob / gcs (config only; the cloud
+        (site, token), elastic (url, API key token), syslog (url tls://host:port, CEF, no token), http (url, optional bearer token), or s3 / azure_blob / gcs (config only; the cloud
         trusts V19's issuer for the returned subject). Options: url, site, token, config, enabled, backfillDays.
         Scope: audit:streams on a key owned by an owner or admin. Audited."""
         allowed = {"url", "site", "token", "config", "enabled", "backfillDays"}
@@ -340,6 +340,11 @@ class VisionXIXLabs:
         if unknown:
             raise ValueError(f"unknown fields: {', '.join(sorted(unknown))}")
         return self._execute("PUT", "/api/v1/audit/streams", {"name": name, "kind": kind, **options})
+
+    def test_audit_stream(self, name: str) -> Dict[str, Any]:
+        """POST /api/v1/audit/streams?action=test&name= — send one labelled test event now; the cursor does
+        not move. Scope: audit:streams. Audited."""
+        return self._execute("POST", f"/api/v1/audit/streams?action=test&name={quote(name, safe='')}", None)
 
     def remove_audit_stream(self, name: str) -> Dict[str, Any]:
         """DELETE /api/v1/audit/streams?name= — remove a stream. Scope: audit:streams. Audited."""
