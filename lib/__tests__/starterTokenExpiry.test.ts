@@ -36,6 +36,9 @@ describe("starter token expiry", () => {
   it("rejects a tampered signature", async () => {
     const { createStarterToken, verifyStarterToken } = await load();
     const token = createStarterToken("lead_1");
-    expect(verifyStarterToken(token.slice(0, -2) + "xx")).toEqual({ error: "invalid" });
+    // Change the second-to-last signature character to a different one (a fixed "xx" suffix matched
+    // the real signature about once in a thousand runs and made this test flaky).
+    const swap = token.at(-2) === "A" ? "B" : "A";
+    expect(verifyStarterToken(token.slice(0, -2) + swap + token.at(-1))).toEqual({ error: "invalid" });
   });
 });
