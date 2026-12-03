@@ -15,12 +15,15 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { SIGNAL_DESCRIPTORS, type SignalProvider } from "@/lib/integrations/signals/signalProviders";
 import { readReleaseSignals } from "@/lib/integrations/signals/releaseSignals";
+import { CI_JOB_READERS, CI_PROVIDERS } from "@/lib/axiom/agentRuntime/ciJobsObservation";
 it.skipIf(!process.env.LIVE_PROVIDER)("live", async () => {
   const p = process.env.LIVE_PROVIDER as SignalProvider;
   const d = SIGNAL_DESCRIPTORS[p];
   const { settings, secret } = await d.parse(JSON.parse(process.env.LIVE_INPUT!));
   const n = await d.probe(settings, secret, { organizationId: "live-test", now: new Date() });
   const signals = await readReleaseSignals(async (q) => { if (q !== p) throw new Error("not_connected"); return { settings: settings as Record<string, string>, secret, organizationId: "live-test" }; }, { release: "live", verifyChecks: null, now: new Date() });
-  writeFileSync(process.env.LIVE_OUT ?? join(tmpdir(), "v19-live-signal.json"), JSON.stringify({ provider: p, probe: n, signals: { incidents: signals.incidents, monitors: signals.monitors, newIssues: signals.newIssues, verdict: signals.verification } }, null, 1));
+  // CI providers are read as job results rather than release signals; record those too.
+  const ciJobs = (CI_PROVIDERS as readonly string[]).includes(p) ? await CI_JOB_READERS[p as (typeof CI_PROVIDERS)[number]]({ settings: settings as Record<string, string>, secret }) : undefined;
+  writeFileSync(process.env.LIVE_OUT ?? join(tmpdir(), "v19-live-signal.json"), JSON.stringify({ provider: p, probe: n, ciJobs, signals: { incidents: signals.incidents, monitors: signals.monitors, newIssues: signals.newIssues, verdict: signals.verification } }, null, 1));
   expect(typeof n).toBe("number");
 }, 60000);

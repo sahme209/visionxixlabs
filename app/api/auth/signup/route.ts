@@ -9,6 +9,9 @@ import { ensurePersonalWorkspaceMembership } from "@/lib/auth/ensurePersonalWork
 import { decodeFirstTouch, FIRST_TOUCH_COOKIE, SIGNUP_SOURCE_AUDIT_ACTION } from "@/lib/growth/firstTouch";
 import { REFERRAL } from "@/lib/growth/referral";
 import { recordReferralAcceptance, type ReferralDb } from "@/lib/growth/referralStore";
+import { nameWorkspaceAtSignup } from "@/lib/workspace/workspaceNames";
+import { workspaceNameForUse } from "@/lib/workspace/workspaceUse";
+import { deriveWorkspaceIdFromEmail } from "@/lib/auth/workspaceId";
 import { emailVerificationDeliverable, issueEmailVerificationToken, sendEmailVerification } from "@/lib/auth/emailVerification";
 
 export async function POST(req: NextRequest) {
@@ -25,7 +28,7 @@ export async function POST(req: NextRequest) {
   }
   try {
     const sourceIp = clientIp(req) ?? "unknown";
-    const { email, password, name, desktopChallenge, inviteToken, acceptedTerms, callbackUrl } = await req.json();
+    const { email, password, name, desktopChallenge, inviteToken, acceptedTerms, callbackUrl, workspaceUse, companyName } = await req.json();
     if (!email || typeof email !== "string" || !password || typeof password !== "string") {
       return NextResponse.json({ error: "Email and password required" }, { status: 400 });
     }
@@ -47,6 +50,11 @@ export async function POST(req: NextRequest) {
     }
     if (acceptedTerms !== true) {
       return NextResponse.json({ error: "Accept the Terms and Privacy Policy to create an account." }, { status: 400 });
+    }
+    // Someone joining by invitation joins that workspace; everyone else says who their own workspace is for.
+    const workspaceChoice = viaInvite ? null : workspaceNameForUse(workspaceUse, companyName);
+    if (workspaceChoice && !workspaceChoice.ok) {
+      return NextResponse.json({ error: workspaceChoice.error }, { status: 400 });
     }
     if (password.length < 12 || password.length > 128) {
       return NextResponse.json({ error: "Use a password between 12 and 128 characters." }, { status: 400 });
@@ -93,6 +101,9 @@ export async function POST(req: NextRequest) {
       // real account creation into a 500 the operator can't recover from —
       // their very next sign-in self-heals the missing membership.
       console.error("[Signup] workspace bootstrap failed (best-effort):", err);
+    }
+    if (workspaceChoice?.ok) {
+      await nameWorkspaceAtSignup({ organizationId: String(deriveWorkspaceIdFromEmail(user.email)), userId: user.id, name: workspaceChoice.name });
     }
     // Which channel brought this sign-up, when the visitor allowed measurement. Best-effort:
     // attribution must never block account creation.

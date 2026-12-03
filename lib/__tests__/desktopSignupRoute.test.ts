@@ -12,6 +12,8 @@ const mocks = vi.hoisted(() => ({
   createAudit: vi.fn(),
   rateLimit: vi.fn(() => true),
   hash: vi.fn(async () => "hashed-password"),
+  findProfile: vi.fn(async () => null),
+  createProfile: vi.fn(async () => ({})),
 }));
 
 vi.mock("@/lib/db", () => ({
@@ -21,8 +23,10 @@ vi.mock("@/lib/db", () => ({
     emailVerificationToken: { create: mocks.createVerificationToken },
     orgMembership: { upsert: mocks.upsertMembership },
     auditLog: { create: mocks.createAudit },
+    workspaceProfile: { findUnique: mocks.findProfile, create: mocks.createProfile },
   },
 }));
+vi.mock("@/lib/releaseops/auditEventResponder", () => ({ appendAuditEvent: vi.fn(async () => ({})) }));
 vi.mock("@/lib/rateLimit", () => ({ checkRateLimit: mocks.rateLimit }));
 vi.mock("bcryptjs", () => ({ hash: mocks.hash }));
 vi.mock("@/lib/auth/emailVerification", () => ({
@@ -45,6 +49,7 @@ const validBody = {
   name: "New Operator",
   desktopChallenge: "pairing-123",
   acceptedTerms: true,
+  workspaceUse: "personal",
 };
 
 describe("desktop-initiated signup", () => {
@@ -156,5 +161,31 @@ describe("desktop-initiated signup", () => {
     mocks.findUser.mockResolvedValue(null);
     const cookie = `v19_first_touch=${encodeFirstTouch({ source: "direct", medium: null, campaign: null, landing: "/", channel: "direct", at: "2026-12-01" })}`;
     expect((await POST(request(validBody, cookie))).status).toBe(200);
+  });
+
+  it("asks who the account is for and refuses a company without a usable name", async () => {
+    const { POST } = await import("@/app/api/auth/signup/route");
+    const missing = await POST(request({ ...validBody, workspaceUse: undefined }));
+    expect(missing.status).toBe(400);
+    expect((await missing.json()).error).toMatch(/company or for personal use/);
+    const unnamed = await POST(request({ ...validBody, workspaceUse: "company", companyName: " " }));
+    expect(unnamed.status).toBe(400);
+    expect((await unnamed.json()).error).toMatch(/company name/);
+    expect(mocks.createUser).not.toHaveBeenCalled();
+  });
+
+  it("names a company workspace after the company, and a personal one \"Personal workspace\"", async () => {
+    const { POST } = await import("@/app/api/auth/signup/route");
+    expect((await POST(request({ ...validBody, workspaceUse: "company", companyName: "  Quarry   Pay  " }))).status).toBe(200);
+    expect(mocks.createProfile).toHaveBeenLastCalledWith({ data: expect.objectContaining({ name: "Quarry Pay", updatedBy: "user-1" }) });
+    expect((await POST(request(validBody))).status).toBe(200);
+    expect(mocks.createProfile).toHaveBeenLastCalledWith({ data: expect.objectContaining({ name: "Personal workspace" }) });
+  });
+
+  it("never overwrites a name the workspace already has", async () => {
+    mocks.findProfile.mockResolvedValueOnce({ name: "Existing Co" } as never);
+    const { POST } = await import("@/app/api/auth/signup/route");
+    expect((await POST(request({ ...validBody, workspaceUse: "company", companyName: "Other" }))).status).toBe(200);
+    expect(mocks.createProfile).not.toHaveBeenCalled();
   });
 });

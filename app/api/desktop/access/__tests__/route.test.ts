@@ -27,12 +27,14 @@ const mocks = vi.hoisted(() => ({
   readDesktopCommercialAccess: vi.fn(),
   findUser: vi.fn(),
   authenticateApiKey: vi.fn(),
+  findProfiles: vi.fn(async (): Promise<Array<{ organizationId: string; name: string }>> => { throw new Error("no profile store in this fixture"); }),
 }));
 
 vi.mock("@/lib/db", () => ({
   prisma: {
     orgMembership: { findUnique: mocks.findMembership },
     user: { findUnique: mocks.findUser },
+    workspaceProfile: { findMany: mocks.findProfiles },
   },
 }));
 vi.mock("@/lib/security/authenticateApiKey", () => ({ authenticateApiKey: mocks.authenticateApiKey }));
@@ -95,6 +97,19 @@ describe("GET /api/desktop/access", () => {
     const body = await (await GET(request("axm.desk.sess-1.sig"))).json();
     expect(body.data.identity.displayName).toBe("Rosa");
     expect(body.data.identity.email).toBe("rosa@quarrypay.test");
+  });
+
+  it("says whether the workspace has been named, and claims nothing when the name lookup fails", async () => {
+    mocks.findMembership.mockResolvedValue({ acceptedAt: new Date(), role: "owner" });
+    mocks.readDesktopCommercialAccess.mockResolvedValue({ allowed: true });
+    const { GET } = await import("../route");
+    mocks.findProfiles.mockResolvedValueOnce([]);
+    expect((await (await GET(request("axm.desk.sess-1.sig"))).json()).data.identity.workspaceNamed).toBe(false);
+    mocks.findProfiles.mockResolvedValueOnce([{ organizationId: "org-1", name: "Quarry Pay" }]);
+    const named = (await (await GET(request("axm.desk.sess-1.sig"))).json()).data.identity;
+    expect(named).toMatchObject({ workspaceNamed: true, workspaceName: "Quarry Pay" });
+    const unknown = (await (await GET(request("axm.desk.sess-1.sig"))).json()).data.identity;
+    expect(unknown).not.toHaveProperty("workspaceNamed");
   });
 
   it("reports a restricted (unentitled) state for a valid, member-bound session with no commercial entitlement", async () => {
