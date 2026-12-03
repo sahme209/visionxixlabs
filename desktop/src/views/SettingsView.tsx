@@ -50,7 +50,7 @@ import {
   Trees,
   ScrollText,
 } from "lucide-react";
-import { normalizeTags } from "../../../lib/releaseops/environmentTags";
+import { normalizeTags, splitTagText } from "../../../lib/releaseops/environmentTags";
 import { formatInRuleZone, formToRule, parseChangeWindowRule, ruleToForm, WEEKDAYS, type Weekday } from "../../../lib/releaseops/environmentChangeWindow";
 import { ApiKeysSection, DeploymentChecksSection, RolloutsSection, TenantsSection } from "../components/WorkspaceAdminSections";
 import { desktopClient, type ServiceDeploymentTarget, type EnterpriseAiUsageView, type VerifiedDesktopIdentity, type WorkspaceMember, type WorkspaceCustomRole, type PendingWorkspaceInvite } from "../lib/desktopClient";
@@ -1471,7 +1471,7 @@ export function EnvironmentTagsEditor({ environment, onSaved }: { environment: E
   const authority = useContext(WorkspaceAuthority);
   const [text, setText] = useState((environment.tags ?? []).join(" "));
   const [state, setState] = useState<{ kind: "idle" | "busy" | "saved" } | { kind: "error"; message: string }>({ kind: "idle" });
-  const proposed = text.split(/[\s,]+/).filter(Boolean);
+  const proposed = splitTagText(text);
   const normalized = normalizeTags(proposed);
   async function save() {
     if (!normalized.ok) return;

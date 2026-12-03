@@ -5,17 +5,36 @@
  * planned environment still gets its own deployment with its own gates and record.
  */
 import { ringOf } from "./ringGate";
+import { parseVersionRange, VERSION_RULE_PREFIX } from "./versionRule";
 
 export const MAX_TAGS_PER_ENVIRONMENT = 20;
 const TAG = /^[a-z][a-z0-9-]{0,31}:[a-z0-9][a-z0-9._-]{0,63}$/;
+/** A version rule's value is a version range, which may hold spaces and >=, <, ^, ~, ||. */
+const isVersionRuleTag = (t: string) => t.startsWith(VERSION_RULE_PREFIX) && t.length <= 200 && parseVersionRange(t.slice(VERSION_RULE_PREFIX.length).trim()) !== null;
+
+/**
+ * Splits typed tags on spaces and commas, keeping a version rule whole: the words after
+ * `version-rule:` that aren't key:value tags belong to its range (`version-rule:>=2.0.0 <3.0.0`).
+ */
+export function splitTagText(text: string): string[] {
+  const out: string[] = [];
+  for (const word of text.split(/[\s,]+/).filter(Boolean)) {
+    const last = out[out.length - 1];
+    if (last?.toLowerCase().startsWith(VERSION_RULE_PREFIX) && !word.includes(":")) out[out.length - 1] = `${last} ${word}`;
+    else out.push(word);
+  }
+  return out;
+}
 
 export function normalizeTags(raw: readonly string[]): { ok: true; tags: string[] } | { ok: false; invalid: string[]; reasons: string[] } {
-  const tags = [...new Set(raw.map((t) => t.trim().toLowerCase()).filter(Boolean))].sort();
+  const tags = [...new Set(raw.map((t) => t.trim().replace(/\s+/g, " ").toLowerCase()).filter(Boolean))].sort();
   // Report what the person typed, not the lowercased form, so "Ring:1" doesn't look valid.
   const typed = (t: string) => raw.find((r) => r.trim().toLowerCase() === t)?.trim() ?? t;
   const reasons: string[] = [];
-  const invalid: string[] = tags.filter((t) => !TAG.test(t));
-  if (invalid.length) reasons.push("Tags are key:value, start with a letter, and use lowercase letters, digits, dots, dashes or underscores.");
+  const invalid: string[] = tags.filter((t) => (t.startsWith(VERSION_RULE_PREFIX) ? !isVersionRuleTag(t) : !TAG.test(t)));
+  if (invalid.some((t) => !t.startsWith(VERSION_RULE_PREFIX))) reasons.push("Tags are key:value, start with a letter, and use lowercase letters, digits, dots, dashes or underscores.");
+  if (invalid.some((t) => t.startsWith(VERSION_RULE_PREFIX))) reasons.push("A version rule needs a version range, such as version-rule:>=2.0.0 <3.0.0, version-rule:^2.4 or version-rule:stable.");
+  if (tags.filter((t) => t.startsWith(VERSION_RULE_PREFIX)).length > 1) { invalid.push(...tags.filter((t) => t.startsWith(VERSION_RULE_PREFIX)).slice(1)); reasons.push("An environment can have only one version rule."); }
   // Rings must be unambiguous: one ring tag, written ring:0, ring:1, ... (no leading zeros).
   const rings = tags.filter((t) => t.startsWith("ring:"));
   const badRings = rings.filter((t) => !/^ring:(0|[1-9]\d{0,3})$/.test(t));
