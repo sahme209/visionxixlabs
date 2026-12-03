@@ -177,7 +177,7 @@
     {
       "href": "/docs/releaseops",
       "source": "app/docs/releaseops/page.tsx",
-      "sourceSha256": "7f2450fa54251cf1f1d659ec5c2c2c04a4e512d7fb8588fe99fd785ce73b59ad",
+      "sourceSha256": "a7136dcd718b016f36fd0d7ddf1b7e595552f414d8b82c8d3840d011ff446c0e",
       "fields": [
         "ReleaseOps overview.",
         "ReleaseOps is the deployment-governance workflow inside V19 Agent. It records and coordinates work around existing source-control, CI/CD, infrastructure, change-management, and communication systems.",
@@ -235,7 +235,7 @@
     {
       "href": "/docs/desktop-install",
       "source": "app/docs/desktop-install/page.tsx",
-      "sourceSha256": "6d2ba77743d1dc656b1bd0ccd6db28d14b42c08098ac57cb7c4e75bb1e1871a8",
+      "sourceSha256": "d1dd3a4129f97b06734c712803c26e363ad5407b6ae6754749abe3e4deaa4267",
       "fields": [
         "Install the desktop app.",
         "The website explains and distributes V19 Agent. Deployment intake, approvals, guided operations, validation, and evidence workflows live in the installed application.",

@@ -10,7 +10,8 @@ import { boundedText, getJson, isRecord } from "../readOnlyHttp";
  * GET {kibana}/api/alerting/rules/_find?per_page=100 with an API key ("Authorization: ApiKey …"), optionally
  * only rules with one tag. An enabled rule whose execution status is active counts as alerting, warning as
  * warning, error/unknown as no data. Only the first 100 rules are read. Never creates, mutes, snoozes or
- * disables rules. Public HTTPS hosts only. Live acceptance with a real deployment is pending.
+ * disables rules. Public HTTPS hosts only. Rule-state responses were checked against a real Elastic Serverless
+ * project (2026-12-03); the API-key request itself has not yet been run against a real deployment.
  */
 export interface ElasticRule { id: string; name: string; enabled: boolean; status: string }
 
