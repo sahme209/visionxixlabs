@@ -11,3 +11,7 @@
 	header X-Robots-Tag "noindex, nofollow"
 	reverse_proxy staging:3000
 }
+
+# Optional extra sites, one file each (e.g. forge.caddy from deploy/forge/enable-on-server.sh).
+# The folder is empty by default; an empty folder adds nothing and website deploys work as before.
+import /etc/caddy/sites/*.caddy

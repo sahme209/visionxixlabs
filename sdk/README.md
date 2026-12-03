@@ -411,7 +411,8 @@ can download it from Insights. SDKs: `getDowntimeAvoided()` /
 `GET /api/v1/compliance/regulator-pack?framework=dora&from=2026-10-01&to=2026-12-31`
 (scope `audit:read`) maps a period's changes to one framework's change-management
 controls: DORA (Delegated Regulation 2024/1774, Art. 17), SOX ITGC program change,
-SOC 2 CC8.1, PCI DSS v4.0 6.5.1–6.5.2 or ISO 27001 A.8.32. Each control
+SOC 2 CC8.1, PCI DSS v4.0.1 6.5.1 and 6.5.4, ISO 27001 A.8.32, HIPAA Security Rule
+(`hipaa`) or HITRUST CSF (`hitrust`). Each control
 (recorded, authorized, tested, independently reviewed, emergency changes agreed, a
 way back, changes made outside V19) has `covered`, `population`, `percent` and the
 exact `exceptions` (`deployment:<id>`, `change:<id>`, `observed:<id>`). The pack

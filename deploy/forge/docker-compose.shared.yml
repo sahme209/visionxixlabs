@@ -1,0 +1,10 @@
+# Beside deploy/server on the same machine: put Forgejo on that stack's network so its Caddy can
+# reach it as forgejo:3000. A separate compose project, so website deploys (deploy.sh) never stop or
+# remove it, and it never needs the website running. Used by enable-on-server.sh.
+services:
+  forgejo:
+    networks: [default, v19]
+networks:
+  v19:
+    name: v19_default
+    external: true
