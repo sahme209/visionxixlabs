@@ -1269,7 +1269,7 @@ function ModelsSection() {
 
 function GitSection() {
   return <div>
-    <SectionHeading title="Git & PRs" detail="Repositories from GitLab or Azure DevOps. Clone a repository from Repositories; the Agent opens pull requests for you." />
+    <SectionHeading title="Git & PRs" detail="Register the repositories that deploy rules apply to. Clone a repository from Repositories; the Agent opens pull requests for you." />
     <RepositoriesPanel />
     <p className="text-[12px] text-zinc-400">Deploy rules (which branches may deploy and what they need first) now live with each environment: Settings → Environments → Configure.</p>
   </div>;
@@ -2355,7 +2355,7 @@ function RepositoriesPanel() {
   return (
     <Group label="Repositories">
       {loadError && <div className="px-4 py-2 text-[12px] text-rose-300">{loadError}</div>}
-      {repositories !== null && repositories.length === 0 && <ActionRow title="No repositories registered" detail="Register one below to configure branch policies for it." action={null} />}
+      {repositories !== null && repositories.length === 0 && <ActionRow title="No repositories registered" detail="Register one below, then add its deploy rules under Environments → Configure." action={null} />}
       {(repositories ?? []).map((r) => (
         <ActionRow key={r.id} title={r.displayName} detail={`${r.provider} · default branch: ${r.defaultBranch}`} action={null} />
       ))}

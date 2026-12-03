@@ -5,12 +5,12 @@ import type { View } from "../App";
 import type { VerifiedDesktopIdentity } from "../lib/desktopClient";
 
 const VIEW_TITLES: Partial<Record<View, { title: string; subtitle: string }>> = {
-  "axiom-bot": { title: "Runbooks", subtitle: "Runbooks, AI responses and reviewed app actions" },
+  "axiom-bot": { title: "Runbooks", subtitle: "Reusable instructions saved in your workspace" },
   agent: { title: "Agent", subtitle: "Work with code, local files and research" },
   "deployment-requests": { title: "Deployments", subtitle: "Scope, evidence and approvals for delivery" },
   tickets: { title: "Tickets", subtitle: "Recorded incidents and changes" },
   "airflow-automation": { title: "Batches", subtitle: "Monitor Airflow workflows and review batch operations" },
-  "repository-workspace": { title: "Repositories", subtitle: "Browse local files, review changes and manage repository sync" },
+  "repository-workspace": { title: "Repositories", subtitle: "Connect and govern the source behind every release" },
   "plugins-skills": { title: "Apps & Skills", subtitle: "Connected apps and reusable skills" },
   docs: { title: "Documentation", subtitle: "Guides, how-tos and reference" },
   settings: { title: "Settings", subtitle: "Workspace, team, security and your preferences" },

@@ -7,7 +7,7 @@ export const CUSTOMER_NAVIGATION = [
       { id: "deployment-requests", label: "Deployments", title: "Plan releases and review their exact actions and evidence" },
       { id: "tickets", label: "Tickets", title: "Review recorded deployment incidents and change tickets" },
       { id: "agent", label: "Agent", title: "Work with code, local files and research" },
-      { id: "axiom-bot", label: "Runbooks", title: "Runbooks, AI responses and reviewed app actions" },
+      { id: "axiom-bot", label: "Runbooks", title: "Reusable instructions saved in your workspace" },
     ],
   },
   {
