@@ -114,7 +114,7 @@ export function FanOutPanel({ environments, onDeployed, blockedReason }: { envir
   const blocked = nextRingEnvironments(rollout).filter((e) => readiness[e.id] && !readiness[e.id]!.ok);
   const ringName = rollout && rollout.nextRing !== "none" ? (rollout.nextRing === null ? "untagged environments" : `ring ${rollout.nextRing}`) : "";
   return (
-    <DeployGroup label="Tenant and ring rollout" id="deploy-rollout">
+    <DeployGroup label="Tenant and ring rollout" id="deploy-rollout" collapsible hint="Roll one release across tagged environments, ring by ring">
       <div className="px-4 py-3 text-[12px]">
         {!tagged && <p className="mb-2 text-zinc-500">Tag environments with tenant:, ring:, region: or batch: in Settings → Environments to roll a release out across them ring by ring.</p>}
         <label className="block text-zinc-400">Tag selector (all terms must match; key:* matches any value)
@@ -145,7 +145,7 @@ export function FanOutPanel({ environments, onDeployed, blockedReason }: { envir
         {rolloutError && <p className="mt-2 text-amber-300">{rolloutError}</p>}
         {blocked.length > 0 && <ul aria-label="Why these environments can't deploy yet" className="mt-2 space-y-0.5 text-amber-300">{blocked.map((e) => <li key={e.id}>{e.name}: {(readiness[e.id] as { message: string }).message}</li>)}</ul>}
         {ringResults.length > 0 && <ul className="mt-2 space-y-0.5">{ringResults.map((r) => <li key={r.name} className={r.ok ? "text-zinc-300" : "text-amber-300"}>{r.name}: {r.message}</li>)}</ul>}
-        <p className="mt-3 text-[11px] text-zinc-500">Each environment deploys on its own, with its own policy, checks, change tickets and approvals; Check rollout runs that same readiness check for the next ring. A ring above 0 waits for the previous ring (add rollout:all to wait for all of it), the rollout halts if the previous ring failed the commit, and batch:K limits how many environments in a ring deploy at once. Environments that only accept promotions are promoted from their source environment's successful deployment of the same commit. Use a tag so every ring gets the same commit.</p>
+        <details className="mt-3 text-[11px] text-zinc-500"><summary className="cursor-pointer text-zinc-400">How rings work</summary><p className="mt-1">Each environment deploys on its own, with its own policy, checks, change tickets and approvals; Check rollout runs that same readiness check for the next ring. A ring above 0 waits for the previous ring (add rollout:all to wait for all of it), the rollout halts if the previous ring failed the commit, and batch:K limits how many environments in a ring deploy at once. Environments that only accept promotions are promoted from their source environment's successful deployment of the same commit. Use a tag so every ring gets the same commit.</p></details>
       </div>
     </DeployGroup>);
 }

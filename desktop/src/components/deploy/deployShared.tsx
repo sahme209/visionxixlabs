@@ -83,7 +83,8 @@ export function deployRefusalMessage(error: string, changeWindowRule?: unknown, 
 }
 
 /** A labelled card, matching Settings' grouped rows. */
-export function DeployGroup({ label, children, id }: { label: string; children: ReactNode; id?: string }) {
+export function DeployGroup({ label, children, id, collapsible, hint }: { label: string; children: ReactNode; id?: string; /** Closed by default: rarely used tools stay one line until opened. */ collapsible?: boolean; hint?: string }) {
+  if (collapsible) return <section id={id} aria-label={label} className="mb-4"><details className="deploy-group-collapsible overflow-hidden rounded-lg border border-white/5 bg-white/1.5"><summary className="cursor-pointer px-4 py-2.5 text-xs text-zinc-300">{label}{hint && <span className="ml-2 text-zinc-500">{hint}</span>}</summary><div className="border-t border-white/5">{children}</div></details></section>;
   return <section id={id} aria-label={label} className="mb-4"><p className="mb-2 text-xs text-zinc-500">{label}</p><div className="overflow-hidden rounded-lg border border-white/5 bg-white/1.5">{children}</div></section>;
 }
 

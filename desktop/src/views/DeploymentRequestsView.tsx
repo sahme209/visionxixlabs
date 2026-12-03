@@ -856,7 +856,7 @@ export function DeploymentRequestsView({ active = true, ownerEmail, onConnectGit
           <div className="flex items-center justify-between gap-3">
             <div>
               <p className="text-sm font-semibold text-white">Workflow execution evidence</p>
-              <p className="mt-0.5 text-[11px] text-zinc-500">Recorded workflow observations. These runs are not verified as evidence for a particular release; artifact delivery, application health and recovery remain unverified.</p>
+              <p className="mt-0.5 text-[11px] text-zinc-500" title="These runs are not verified as evidence for a particular release; artifact delivery, application health and recovery remain unverified.">What GitHub reported for recent runs. Not proof that a release is healthy.</p>
             </div>
             <span className="text-[10px] font-mono uppercase tracking-wider text-zinc-500">Latest {Math.min(executions.length, 5)}</span>
           </div>
@@ -960,18 +960,18 @@ export function DeploymentRequestsView({ active = true, ownerEmail, onConnectGit
               <div className="studio-release-inspector-toolbar">
                 {closeButton}
                 <header className="studio-release-detail-header">
-                  <details className="text-[11px] text-zinc-400">
+                  <h3 className="release-focus-detail-title">{request.title}</h3>
+                  <div className="studio-release-detail-metadata">
+                    <span className="studio-release-detail-version">Version {request.version}</span>
+                    <span className="capitalize">{request.status.replaceAll("_", " ")}</span>
+                  </div>
+                  <details className="mt-2 text-[11px] text-zinc-400">
                     <summary data-help-id="releases.workspace.request-identifiers" className="cursor-pointer hover:text-zinc-300">Request identifiers</summary>
                     <p className="mt-2 break-all font-mono">Request {request.id}</p>
                     <p className="mt-1 break-all font-mono">Correlation {request.correlationId}</p>
                     <p className="mt-1">Updated <time dateTime={request.updatedAt}>{new Date(request.updatedAt).toLocaleString()}</time></p>
                     <CopyReleaseRecord request={request} />
                   </details>
-                  <h3 className="release-focus-detail-title">{request.title}</h3>
-                  <div className="studio-release-detail-metadata">
-                    <span className="studio-release-detail-version">Version {request.version}</span>
-                    <span className="capitalize">{request.status.replaceAll("_", " ")}</span>
-                  </div>
                 </header>
                 <ReleaseDetailNavigation key={evidenceKey} navigate={isOpen ? detailNavigation : null} entry={targetedSection && !preserveDirectoryContext ? savedRelease : undefined} section={targetedSection} />
                 {canOpenReleaseReview && (

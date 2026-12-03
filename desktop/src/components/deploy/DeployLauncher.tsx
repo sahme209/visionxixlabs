@@ -45,9 +45,11 @@ export function DeployLauncher({ identity, now: fixedNow, active = true, onOpenE
     <section aria-label="Deploy" className="space-y-4">
       <div>
         <h2 className="text-lg font-semibold tracking-tight text-white">Deploy</h2>
-        <p className="mt-0.5 text-sm text-zinc-500">Start a deployment, follow it, roll back, or roll a release out ring by ring. Environments, approvals, change windows and targets are set in Settings → Environments.</p>
+        <p className="mt-0.5 text-sm text-zinc-500">Start, follow or roll back a deployment. Environments, approvals and change windows are set in Settings → Environments.</p>
       </div>
       {error && <p role="alert" className="text-[12px] text-rose-300">{error}</p>}
+      {/* Decisions waiting on you come first: they block someone else's release. */}
+      <DeployApprovalsPanel environments={environments ?? []} refreshKey={refreshKey} />
       <DeployGroup label="Environments">
         {environments === null && !error && <p className="px-4 py-3 text-[12px] text-zinc-500">Loading environments…</p>}
         {environments !== null && live.length === 0 && <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3"><p className="text-[12px] text-zinc-500">No environments yet. Create development, staging and production first, then deploy here.</p>{onOpenEnvironments && <button type="button" className="btn-secondary" onClick={onOpenEnvironments}>Create environments</button>}</div>}
@@ -71,7 +73,6 @@ export function DeployLauncher({ identity, now: fixedNow, active = true, onOpenE
         </DeployGroup>
       )}
       {live.length > 0 && <FanOutPanel environments={environments ?? []} onDeployed={changed} blockedReason={blockedReason} />}
-      <DeployApprovalsPanel environments={environments ?? []} refreshKey={refreshKey} />
     </section>
   );
 }

@@ -795,7 +795,7 @@ function StandalonePlanSection({ identity }: { identity: VerifiedDesktopIdentity
 }
 
 function PlanSection({ identity, read }: { identity: VerifiedDesktopIdentity; read: DesktopUsageRead }) {
-  const { usage, verifiedAt, error: usageError, loading, refresh } = read;
+  const { usage, verifiedAt, error: usageError, loading, refreshing, refresh } = read;
   const snapshot = usage?.billingSnapshot;
   const legacy = Boolean(usage && !snapshot);
   const [opening, setOpening] = useState(false);
@@ -822,7 +822,7 @@ function PlanSection({ identity, read }: { identity: VerifiedDesktopIdentity; re
     : access.planTier;
   return <div>
     <SectionHeading title="Access & usage" detail="Current plan and AI allowance come from the same billing service as the web cockpit." />
-    <div className="mb-4 flex items-center justify-between gap-4 text-xs text-zinc-500"><span>Changes made in the cockpit refresh when this window regains focus.</span><button data-help-id="settings.workspace.usage-refresh" type="button" disabled={loading} onClick={refresh} className="shrink-0 text-zinc-200 underline disabled:opacity-40">Refresh plan and usage</button></div>
+    <div className="mb-4 flex items-center justify-between gap-4 text-xs text-zinc-500"><span>Changes made in the cockpit refresh when this window regains focus.</span><button data-help-id="settings.workspace.usage-refresh" type="button" disabled={refreshing ?? loading} onClick={refresh} className="shrink-0 text-zinc-200 underline disabled:opacity-40">Refresh plan and usage</button></div>
     {verifiedAt !== undefined && <p className="mb-4 text-xs text-zinc-400">Last checked <time dateTime={new Date(verifiedAt).toISOString()}>{new Date(verifiedAt).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}</time></p>}
     <div className="grid gap-4 sm:grid-cols-2">
       {snapshot ? <>

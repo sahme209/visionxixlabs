@@ -89,7 +89,8 @@ export function SetupChecklist({ workspace, active = true, onOpen, read = readSe
           {done ? <CheckCircle2 aria-hidden size={18} className="text-emerald-400" /> : <Circle aria-hidden size={18} className="text-zinc-500" />}
           <div>
             <h3>{step.title}{done && <span className="sr-only"> (done)</span>}</h3>
-            <p>{step.detail}</p>
+            {/* A finished step keeps its title; its explanation is only needed while it is still to do. */}
+            {!done && <p>{step.detail}</p>}
           </div>
           {!done && <button type="button" className={step.id === next?.id ? "studio-home-setup-primary" : "studio-home-setup-secondary"} onClick={() => onOpen(step.destination)}>{step.action}</button>}
         </li>;
