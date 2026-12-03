@@ -259,12 +259,12 @@ Architecture context: V19 has no execution agent or worker. Deploys dispatch the
 | O-249 | Variables: Tenant variables (variable type) | PARTIAL | variable sets by tenant:* tag (lib/releaseops/variableSets.ts) |
 | O-250 | Variables: Variable sets (library) | HAS | lib/releaseops/variableSets.ts; app/api/control/variables/sets |
 | O-251 | Variables: Security and unscoped variables | PARTIAL | variables:manage permission; no per-variable scoping permissions |
-| O-252 | Triggers: Project triggers | PARTIAL | lib/agentGateway/releaseAutopilot.ts (agent deploys only); no push triggers |
+| O-252 | Triggers: Project triggers | HAS | Git triggers per repository, branch and environment (push or workflow success) on Services, plus agent releases (lib/agentGateway/releaseAutopilot.ts) — added 3 Dec 2026 |
 | O-253 | Triggers: Deployment target triggers | N/A | no target registration |
 | O-254 | Triggers: Scheduled deployment triggers | PARTIAL | lib/releaseops/scheduledDeploy.ts re-sends at window open only while desktop app is open |
 | O-255 | Triggers: External feed triggers | MISSING | no feed triggers |
 | O-256 | Triggers: Built-in package repository triggers | N/A | no built-in feed |
-| O-257 | Triggers: Git repository triggers | MISSING | no auto release/deploy on commit |
+| O-257 | Triggers: Git repository triggers | HAS | Git triggers on Services: deploy a branch to an environment on push, or when a named workflow succeeds, through a deploy-scoped API key as its owner with every gate; once per commit, own installation only (lib/releaseops/gitDeployTriggers.ts, app/api/webhooks/github) — added 3 Dec 2026 |
 | O-258 | Config as Code: Configuration as Code | PARTIAL | lib/releaseops/environmentsAsCode.ts, lib/releaseops/checksAsCode.ts, lib/releaseops/policyAsCode.ts, app/api/v1/config; file export/apply, not Git-synced |
 | O-259 | Config as Code: Converting projects to Git | PARTIAL | export to canonical files (same as-code modules) |
 | O-260 | Config as Code: Migrating variables to Git | PARTIAL | variables not in as-code export set |
@@ -504,10 +504,10 @@ Lower-importance MISSING items not in the top 30: O-095 (Helm chart tracking), O
 
 | Status | Count |
 |---|---|
-| HAS | 122 |
+| HAS | 124 |
 | USES | 45 |
-| PARTIAL | 110 |
-| MISSING | 45 |
+| PARTIAL | 109 |
+| MISSING | 44 |
 | N/A | 132 |
 | Total | 454 |
 

@@ -1,10 +1,10 @@
 /** @vitest-environment jsdom */
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { cleanup, render, screen, within } from "@testing-library/react";
-const io = vi.hoisted(() => ({ repos: vi.fn(), comps: vi.fn(), runs: vi.fn(), envs: vi.fn(), incidents: vi.fn(), releases: vi.fn() }));
+const io = vi.hoisted(() => ({ repos: vi.fn(), comps: vi.fn(), runs: vi.fn(), envs: vi.fn(), incidents: vi.fn(), releases: vi.fn(), triggers: vi.fn(), keys: vi.fn(), roles: ["viewer"] as string[] }));
 vi.mock("next/navigation", () => ({ redirect: vi.fn(() => { throw new Error("redirect"); }) }));
-vi.mock("@/lib/auth/currentContext", () => ({ currentContext: async () => ({ isAuthenticated: true, organizationId: "org_s", roles: ["viewer"] }) }));
-vi.mock("@/lib/db", () => ({ prisma: { repository: { findMany: io.repos }, component: { findMany: io.comps }, deploymentExecution: { findMany: io.runs }, environment: { findMany: io.envs }, deploymentIncident: { findMany: io.incidents }, release: { findMany: io.releases } } }));
+vi.mock("@/lib/auth/currentContext", () => ({ currentContext: async () => ({ isAuthenticated: true, organizationId: "org_s", roles: io.roles }) }));
+vi.mock("@/lib/db", () => ({ prisma: { repository: { findMany: io.repos }, component: { findMany: io.comps }, deploymentExecution: { findMany: io.runs }, environment: { findMany: io.envs }, deploymentIncident: { findMany: io.incidents }, release: { findMany: io.releases }, pushDeployTrigger: { findMany: io.triggers }, apiKey: { findMany: io.keys } } }));
 import Page from "../page";
 
 beforeEach(() => {
@@ -15,6 +15,9 @@ beforeEach(() => {
   io.envs.mockResolvedValue([{ id: "stg", name: "Staging", displayOrder: 1 }]);
   io.incidents.mockResolvedValue([]);
   io.releases.mockResolvedValue([]);
+  io.triggers.mockResolvedValue([]);
+  io.keys.mockResolvedValue([]);
+  io.roles = ["viewer"];
 });
 afterEach(cleanup);
 
@@ -84,4 +87,35 @@ it("groups services by their Backstage system and filters to one system", async 
 it("shows no system filter when no repository names a system", async () => {
   render(await Page({}));
   expect(screen.queryByRole("navigation", { name: "Filter services by system" })).toBeNull();
+});
+
+it("lists Git triggers with their last outcome, and only owners and admins can add or remove them", async () => {
+  io.triggers.mockResolvedValue([{ id: "t1", repositoryFullName: "acme/api", branch: "main", environmentId: "stg", event: "workflow_success", workflowName: "CI", apiKeyId: "k1", lastFiredAt: new Date("2026-12-03T10:00:00Z"), lastOutcome: "deploy_approval_required", lastCommitSha: "abcdef1234" }]);
+  io.keys.mockResolvedValue([{ id: "k1", name: "Pipeline", prefix: "vxlk_live_abcd", scopes: ["deploy:request"], expiresAt: null }, { id: "k2", name: "Read only", prefix: "vxlk_live_efgh", scopes: ["*"], expiresAt: null }]);
+  render(await Page({}));
+  const section = within(screen.getByRole("region", { name: "Git triggers" }));
+  expect(section.getByText("acme/api@main")).toBeTruthy();
+  expect(section.getByText(/When workflow “CI” succeeds · as Pipeline/)).toBeTruthy();
+  expect(section.getByText(/Waiting for approval of this commit/)).toBeTruthy();
+  expect(section.queryByRole("button", { name: "Add Git trigger" })).toBeNull();
+  expect(section.queryByRole("button", { name: "Remove" })).toBeNull();
+  expect(io.triggers.mock.calls[0][0].where.organizationId).toBe("org_s");
+
+  cleanup();
+  io.roles = ["admin"];
+  render(await Page({ searchParams: Promise.resolve({ trigger: "created" }) }));
+  const admin = within(screen.getByRole("region", { name: "Git triggers" }));
+  expect(admin.getByRole("button", { name: "Add Git trigger" })).toBeTruthy();
+  expect(admin.getByRole("button", { name: "Remove" })).toBeTruthy();
+  expect(admin.getByRole("status").textContent).toContain("Git trigger saved");
+  const keys = admin.getByRole("combobox", { name: "Deploy as API key" }).querySelectorAll("option");
+  expect([...keys].map((o) => o.textContent)).toEqual(["Pipeline (vxlk_live_abcd…)"]);
+});
+it("asks for a deploy-scoped API key before offering a Git trigger", async () => {
+  io.roles = ["owner"];
+  io.keys.mockResolvedValue([{ id: "k2", name: "Read only", prefix: "vxlk_live_efgh", scopes: ["*"], expiresAt: null }]);
+  render(await Page({}));
+  const section = within(screen.getByRole("region", { name: "Git triggers" }));
+  expect(section.getByText(/Create an API key with the/)).toBeTruthy();
+  expect(section.queryByRole("button", { name: "Add Git trigger" })).toBeNull();
 });

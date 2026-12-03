@@ -128,7 +128,7 @@ Every row of `docs/product/parity/harness-features.md` (H-001 to H-311) was chec
 | H-107 | Harness annotations (Pipelines) | HAS | Append-only notes per deployment (note, incident, verification, rollback reason, link): app/api/v1/deployments/[id]/annotations/route.ts |
 | H-108 | Workload identity (OIDC) (Pipelines) | USES | Templates use GitHub OIDC to AWS/GCP/Azure (lib/releaseops/awsEcsDeployWorkflowTemplate.ts, lib/releaseops/serverlessDeployTemplates.ts) |
 | H-109 | Cron/schedule trigger (Triggers) | PARTIAL | Desktop deploys at next window (lib/releaseops/scheduledDeploy.ts); no server-side schedule |
-| H-110 | Git event (webhook) trigger (Triggers) | USES | Customer CI triggers on push and calls app/api/v1/release-gate |
+| H-110 | Git event (webhook) trigger (Triggers) | HAS | Git triggers on Services: push or workflow-success events from the workspace's own GitHub App deploy through every gate as a deploy-scoped API key's owner (lib/releaseops/gitDeployTriggers.ts) — added 3 Dec 2026 |
 | H-111 | Tag push trigger (Triggers) | USES | Tag refs deployable (sourceKind tag); trigger is GitHub on:push tags |
 | H-112 | New artifact trigger (Triggers) | USES | GitHub registry_package events; no V19 artifact trigger |
 | H-113 | New Helm chart trigger (Triggers) | MISSING | No Helm chart trigger |
@@ -335,8 +335,8 @@ Every row of `docs/product/parity/harness-features.md` (H-001 to H-311) was chec
 
 | Status | Count |
 |---|---|
-| HAS | 70 |
-| USES | 68 |
+| HAS | 71 |
+| USES | 67 |
 | PARTIAL | 79 |
 | MISSING | 32 |
 | N/A | 62 |
