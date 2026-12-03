@@ -59,6 +59,13 @@ class ExitCodeStabilityTests(unittest.TestCase):
 
 
 class ParserTests(unittest.TestCase):
+    def test_json_is_accepted_before_or_after_the_subcommand(self) -> None:
+        parser = vxl_cli.build_parser()
+        self.assertTrue(parser.parse_args(["--json", "config"]).json)
+        self.assertTrue(parser.parse_args(["config", "--json"]).json)
+        self.assertTrue(parser.parse_args(["runs", "list", "--json"]).json)
+        self.assertFalse(parser.parse_args(["config"]).json)
+
     def test_parser_requires_subcommand(self) -> None:
         parser = vxl_cli.build_parser()
         with self.assertRaises(SystemExit):
