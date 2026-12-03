@@ -23,6 +23,7 @@ import { classifyDeliveryOutcome } from "./classifyDeliveryOutcome";
 import { computeWebhookRetry } from "./computeWebhookRetry";
 import { buildWebhookHeaders, serializeEnvelope, type WebhookEnvelope } from "./buildWebhookPayload";
 import { checkWebhookDestination } from "./selectDeliveriesForEvent";
+import { chatDestination, chatMessageBody } from "./chatWebhookFormat";
 import { isWebhookEventKind } from "./webhookEventKinds";
 import { mayDeliverTenantWebhook } from "@/lib/governance/intelligence/enrolledRefusal";
 
@@ -150,7 +151,10 @@ export async function deliverWebhookDelivery(deliveryId: string): Promise<Delive
   } else if (endpoint.revokedAt !== null) {
     outcomeInput = { httpStatus: null, endpointDisabled: true };
   } else {
-    const body = serializeEnvelope(envelope);
+    // Discord, Google Chat and Slack incoming-webhook addresses get a readable message in their
+    // own format; every other address gets the canonical signed envelope.
+    const chat = chatDestination(endpoint.url);
+    const body = chat ? chatMessageBody(chat, envelope) : serializeEnvelope(envelope);
     const signatureHex = signWebhookPayload(endpoint.secret, body, envelope.timestampSec);
     const headers = buildWebhookHeaders({
       signatureHex,
