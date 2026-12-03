@@ -182,7 +182,7 @@ export function RunTheBusiness({ data, security }: { data: FounderOperations; se
               ))}</tbody>
             </table></div>
           )}
-          <p className="mt-2 text-[11px] text-zinc-500">Showing up to 25. Workspaces are shown by the end of their id, without names or emails.</p>
+          <p className="mt-2 text-[11px] text-zinc-500">Showing up to 25. Workspaces are shown by the end of their id, without names or emails. <Link href="/founder/workspaces" className="text-zinc-300 underline decoration-white/20 underline-offset-4 hover:text-white">See every workspace</Link>{cu.bands.at_risk > 0 && <> · <Link href="/founder/workspaces?filter=at_risk" className="text-zinc-300 underline decoration-white/20 underline-offset-4 hover:text-white">Only the {num(cu.bands.at_risk)} at risk</Link></>}</p>
         </>}
       </Section>
 

@@ -40,3 +40,20 @@ export function customerList(all: CustomerRow[], filter: CustomerFilter, sort: C
   const rows = sorted.slice(0, limit);
   return { rows, total: all.length, shown: rows.length, counts, filter, sort };
 }
+
+const cell = (v: string | number | null) => {
+  const s = v === null ? "" : String(v);
+  const safe = /^[=+\-@\t\r]/.test(s) ? `'${s}` : s;
+  return /[",\r\n]/.test(safe) ? `"${safe.replaceAll('"', '""')}"` : safe;
+};
+const csvHealth: Record<HealthBand, string> = { healthy: "Healthy", watch: "Watch", at_risk: "At risk", new: "New" };
+
+/** The same list as the page (same filter, sort and limit), one line per workspace, money in US dollars. */
+export function customerListCsv(list: CustomerList): string {
+  const head = ["Workspace id", "Health", "Score", "Why", "Plan", "Plan status", "Paying", "Members", "Paid, 12 months (USD)", "Deployments, 30 days", "AI calls, 30 days", "Last active", "Joined"];
+  const lines = list.rows.map((r) => [
+    r.organizationId, csvHealth[r.band], r.band === "new" ? null : r.score, r.reasons.join("; "), r.tier ?? "free", r.planStatus, r.paying ? "yes" : "no",
+    r.members, (r.paid12mCents / 100).toFixed(2), r.deployments30, r.aiCalls30, r.lastActiveAt?.slice(0, 10) ?? "never", r.createdAt.slice(0, 10),
+  ].map(cell).join(","));
+  return [head.map(cell).join(","), ...lines].join("\r\n") + "\r\n";
+}
