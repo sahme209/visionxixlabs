@@ -63,6 +63,8 @@ import { useManagedPolicy } from "../lib/managedPolicyStore";
 import { useSearchShortcut } from "../lib/useSearchShortcut";
 import { signOutDesktopCredentials } from "../lib/activeDesktopCredential";
 import { AuditLogExport } from "../components/AuditLogExport";
+import { AuditStreamsPanel } from "../components/AuditStreamsPanel";
+import { EvidencePackForm } from "../components/EvidencePackDownload";
 import { branchPolicyBlockers, deployTargetProblems, identityProviderProblems, planSummary } from "../lib/settingsForms";
 import { normalizeAiProviderStatus, toggleApprovedModel, setApprovedGatewayDefault, removeUnavailableGatewayApprovals, isModelApproved, isConcreteGatewayModelId, type ModelPolicy, type ProviderModels } from "../lib/aiProviderStatus";
 import { markNotificationPrefDirty, notifyResult, openExternal, type NotificationRequestResult } from "../lib/notifications";
@@ -312,7 +314,7 @@ export function SettingsView({ identity, initialSection, onClose, onOpenReposito
           {active === "environments" && <EnvironmentsSection identity={identity} onOpenDeployments={onOpenDeployments} />}
           {active === "identity" && <><IdentitySection identity={identity} /><ChatApprovalsSection /><EnterpriseSection /></>}
           {active === "audit" && <section aria-label="Audit" className="space-y-5">
-            <SectionHeading title="Audit" detail="Every deploy, approval, rollback and settings change is recorded. Review it in the browser or export it for an auditor." />
+            <SectionHeading title="Audit" detail="Every deploy, approval, rollback and settings change is recorded. Review it in the browser, export it for an auditor, download a signed evidence pack per release, or stream it to your SIEM." />
             <div className="flex flex-wrap items-start gap-3">
               <button type="button" className="btn-secondary" aria-describedby="settings-audit-scope" onClick={() => void openAuditLog()}>
                 <FileText size={15} strokeWidth={1.75} aria-hidden="true" />View audit log
@@ -322,6 +324,8 @@ export function SettingsView({ identity, initialSection, onClose, onOpenReposito
             <span id="settings-audit-scope" className="sr-only">Opens Audit &amp; Security for the workspace selected in your browser. Access requires a workspace owner or administrator.</span>
             {auditLogOpenFailed && <div className="studio-settings-audit-error" role="alert">The audit log could not be opened. Try again.</div>}
             <AuditIntegrityPanel />
+            <EvidencePackForm />
+            <AuditStreamsPanel canManage={identity.role === "owner" || identity.role === "admin"} />
           </section>}
           {active === "worktrees" && <WorktreesSection onOpenRepository={onOpenRepository} />}
           {active === "integrations" && <IntegrationsSection identity={identity} />}

@@ -9,7 +9,7 @@ vi.mock("../../../desktop/src/lib/preferences", () => ({ readDesktopPreferences:
 vi.mock("../../../desktop/src/lib/desktopClient", () => ({ desktopClient: {
   get config() { return m.context; }, getContextRevision: () => 1, subscribeContext: () => () => {},
   listWorkspaceMembers: () => m.readingOverview ? Promise.resolve({ ok: true, data: { currentUserId: "owner", members: [] } }) : m.list(),
-  updateWorkspaceMemberRole: m.update, removeWorkspaceMember: m.remove, cancelWorkspaceInvite: m.cancel, assignWorkspaceCustomRole: m.assign, exportAuditLog: m.exportLog, verifyAuditIntegrity: vi.fn(async () => ({ ok: false, error: "fixture_unavailable" })),
+  updateWorkspaceMemberRole: m.update, removeWorkspaceMember: m.remove, cancelWorkspaceInvite: m.cancel, assignWorkspaceCustomRole: m.assign, exportAuditLog: m.exportLog, verifyAuditIntegrity: vi.fn(async () => ({ ok: false, error: "fixture_unavailable" })), listAuditStreams: vi.fn(async () => ({ ok: false, error: "fixture_unavailable" })), releaseEvidencePack: vi.fn(),
 } }));
 import { SettingsView } from "../../../desktop/src/views/SettingsView";
 

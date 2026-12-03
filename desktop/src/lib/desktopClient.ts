@@ -248,6 +248,13 @@ export interface FanOutStatusDto {
   rings: Array<{ ring: number | null; state: "done" | "in_progress" | "ready" | "waiting"; environments: Array<{ id: string; name: string; tier: string; state: "deployed" | "rolled_back" | "failed" | "running" | "ready" | "waiting"; executionId: string | null; waitingFor?: string; detail?: string; promotion?: { fromEnvironmentId: string; fromEnvironmentName: string; executionId: string | null } }> }>;
 }
 
+/** An audit stream as the API lists it; tokens are never returned. */
+export interface AuditStreamView {
+  name: string; kind: string; url: string; site: string | null; config: unknown; enabled: boolean; hasToken: boolean;
+  label?: string; verification?: "standard" | "preview"; issuer?: string; subject?: string;
+  deliveredThrough: string; deliveredCount: number; consecutiveFailures: number; lastDeliveredAt: string | null; lastError: string | null; updatedAt: string;
+}
+
 export interface DeploymentExecution {
   evidence?: DeploymentExecutionEvidence;
   id: string;
@@ -1809,6 +1816,30 @@ export class DesktopClient {
   /** Give a member a workspace custom role, or clear it with null (owners and admins). */
   assignWorkspaceCustomRole(userId: string, customRoleId: string | null): Promise<ApiResult<{ userId: string; customRoleId: string | null }>> {
     return this.post("/api/desktop/workspace-members/custom-role", { userId, customRoleId });
+  }
+
+  /** SIEM audit streams with their health and the destination kinds V19 offers (owners and admins). */
+  listAuditStreams(): Promise<ApiResult<{ streams: AuditStreamView[]; kinds: Record<string, { label: string; status: "standard" | "preview"; note: string }>; datadogSites: string[]; issuer: string }>> {
+    return this.get("/api/desktop/audit/streams");
+  }
+
+  /** Create or update an audit stream by name (owners and admins); same body as PUT /api/v1/audit/streams. */
+  saveAuditStream(body: Record<string, unknown>): Promise<ApiResult<AuditStreamView>> {
+    return this.put("/api/desktop/audit/streams", body);
+  }
+
+  /** Send one labelled test event to a stream now; the stream's position does not move. */
+  testAuditStream(name: string): Promise<ApiResult<{ accepted: true; eventId: string }>> {
+    return this.post("/api/desktop/audit/streams", { action: "test", name });
+  }
+
+  removeAuditStream(name: string): Promise<ApiResult<{ removed: string }>> {
+    return this.delete(`/api/desktop/audit/streams?name=${encodeURIComponent(name)}`);
+  }
+
+  /** The signed release evidence pack for one commit, as a zip (base64) the app saves for an auditor. */
+  releaseEvidencePack(repository: string, commit: string): Promise<ApiResult<{ filename: string; contentType: string; base64: string; digest: string; signed: boolean; gaps: string[] }>> {
+    return this.get(`/api/desktop/releases/evidence-pack?repository=${encodeURIComponent(repository)}&commit=${encodeURIComponent(commit)}`);
   }
 
   /** The workspace audit log as CSV or NDJSON (owners and admins), the same export as the cockpit. */

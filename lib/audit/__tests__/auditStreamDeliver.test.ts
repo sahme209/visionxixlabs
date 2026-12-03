@@ -17,7 +17,7 @@ vi.mock("@/lib/security/fieldEncryption", () => ({ decryptField: (v: string) => 
 vi.mock("@/lib/webhooks/selectDeliveriesForEvent", () => ({ checkWebhookDestination: m.dest }));
 vi.mock("@/lib/governance/intelligence/enrolledRefusal", () => ({ mayDeliverTenantWebhook: m.enrolled }));
 vi.mock("@/lib/releaseops/auditEventResponder", () => ({ appendAuditEvent: m.audit }));
-import { deliverAuditStream, deliverAuditStreams } from "../auditStreamDeliver";
+import { deliverAuditStream, deliverAuditStreams, sendAuditStreamTest } from "../auditStreamDeliver";
 
 const now = new Date("2026-12-01T10:00:00.000Z");
 const stream = (over: Record<string, unknown> = {}) => ({ id: "s1", organizationId: "o", name: "splunk", kind: "splunk_hec", url: "https://splunk.acme.com/services/collector/event", tokenEncrypted: "enc:hec", cursorAt: new Date("2026-12-01T09:00:00.000Z"), cursorId: "", consecutiveFailures: 0, lastAttemptAt: null, ...over });
@@ -75,4 +75,42 @@ it("object storage streams send through the cloud's federation, skip the token, 
   objectDeps.s3Put.mockRejectedValueOnce(Object.assign(new Error("x"), { $metadata: { httpStatusCode: 403 } }));
   expect(await deliverAuditStream(s3, now, fetch, objectDeps as never)).toMatchObject({ outcome: "failed", error: "s3_put_http_403" });
   expect(await deliverAuditStream({ ...s3, config: { bucket: "x" } }, now, fetch, objectDeps as never)).toMatchObject({ outcome: "failed", error: "config_invalid" });
+});
+
+it("treats an Elastic bulk response with item errors as a failed send and keeps the cursor", async () => {
+  m.events.mockResolvedValueOnce([ev("a", "2026-12-01T09:10:00.000Z")]);
+  const fetchImpl = vi.fn(async () => new Response(JSON.stringify({ errors: true, items: [{ create: { status: 403, error: { type: "security_exception" } } }] }), { status: 200 }));
+  const r = await deliverAuditStream(stream({ kind: "elastic", url: "https://es.acme.com/logs-v19.audit-default/_bulk", tokenEncrypted: "enc:key" }), now, fetchImpl as unknown as typeof fetch);
+  expect(r).toMatchObject({ outcome: "failed", error: "elastic_item_403_security_exception" });
+  const [, init] = fetchImpl.mock.calls[0] as unknown as [string, RequestInit];
+  expect((init.headers as Record<string, string>).Authorization).toBe("ApiKey key");
+  expect(m.update).not.toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ cursorId: "a" }) }));
+});
+
+it("sends syslog streams over TLS, not HTTP, and advances the cursor once written", async () => {
+  m.events.mockResolvedValueOnce([ev("a", "2026-12-01T09:10:00.000Z")]);
+  const fetchImpl = vi.fn();
+  const written: string[] = [];
+  const syslogDeps = { lookup: async () => [{ address: "93.184.216.34" }], timeoutMs: 1000, connect: (() => {
+    const handlers: Record<string, () => void> = {};
+    const socket = { once: (e: string, f: () => void) => { handlers[e] = f; return socket; }, end: (body: string, cb: () => void) => { written.push(body); cb(); }, destroy: () => {}, unref: () => {} };
+    setTimeout(() => handlers.secureConnect?.(), 0);
+    return socket;
+  }) as never };
+  const r = await deliverAuditStream(stream({ kind: "syslog", url: "tls://siem.acme.com:6514", tokenEncrypted: null }), now, fetchImpl as unknown as typeof fetch, undefined, syslogDeps);
+  expect(r).toMatchObject({ outcome: "delivered", delivered: 1 });
+  expect(fetchImpl).not.toHaveBeenCalled();
+  expect(m.dest).not.toHaveBeenCalled();
+  expect(written[0]).toMatch(/^\d+ <\d+>1 .* CEF:0\|Vision XIX Labs\|V19\|/);
+});
+
+it("sends one labelled test event without touching the cursor", async () => {
+  const fetchImpl = vi.fn(async () => new Response("ok", { status: 200 }));
+  const r = await sendAuditStreamTest({ organizationId: "o", name: "siem", kind: "http", url: "https://siem.acme.com/in", tokenEncrypted: null, config: null }, "u1", now, { fetchImpl: fetchImpl as unknown as typeof fetch });
+  expect(r).toEqual({ ok: true, eventId: `v19-test-${now.getTime()}` });
+  const [, init] = fetchImpl.mock.calls[0] as unknown as [string, RequestInit];
+  expect(JSON.parse(String(init.body).trim())).toMatchObject({ action: "audit_stream.test", actorUserId: "u1", entityRef: "audit_stream:siem", source: "test" });
+  expect(m.update).not.toHaveBeenCalled();
+  const refused = vi.fn(async () => new Response("no", { status: 401 }));
+  expect(await sendAuditStreamTest({ organizationId: "o", name: "siem", kind: "http", url: "https://siem.acme.com/in", tokenEncrypted: null, config: null }, "u1", now, { fetchImpl: refused as unknown as typeof fetch })).toEqual({ ok: false, error: "http_401" });
 });

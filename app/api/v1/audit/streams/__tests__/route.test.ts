@@ -11,6 +11,7 @@ const m = vi.hoisted(() => ({
   del: vi.fn(async () => ({})),
   audit: vi.fn(async () => true),
   dest: vi.fn(async (): Promise<unknown> => ({ ok: true })),
+  test: vi.fn(async (): Promise<unknown> => ({ ok: true, eventId: "v19-test-1" })),
 }));
 vi.mock("@/lib/security/authenticateApiKey", () => ({ authenticateApiKey: m.auth }));
 vi.mock("@/lib/security/apiKeyOwner", () => ({ resolveApiKeyOwner: m.owner }));
@@ -18,7 +19,8 @@ vi.mock("@/lib/releaseops/auditEventResponder", () => ({ appendAuditEvent: m.aud
 vi.mock("@/lib/security/fieldEncryption", () => ({ encryptField: (v: string) => `enc:${v}`, isEncryptionConfigured: () => true }));
 vi.mock("@/lib/webhooks/selectDeliveriesForEvent", () => ({ checkWebhookDestination: m.dest }));
 vi.mock("@/lib/db", () => ({ prisma: { auditStream: { findUnique: m.existing, create: m.create, update: m.update, count: m.count, delete: m.del, findMany: vi.fn(async () => []) } } }));
-import { DELETE, GET, PUT } from "../route";
+vi.mock("@/lib/audit/auditStreamDeliver", () => ({ sendAuditStreamTest: m.test }));
+import { DELETE, GET, POST, PUT } from "../route";
 
 const put = (body: unknown) => PUT(new NextRequest("http://localhost/api/v1/audit/streams", { method: "PUT", headers: { authorization: "Bearer k" }, body: JSON.stringify(body) }));
 beforeEach(() => { vi.clearAllMocks(); m.auth.mockResolvedValue({ ok: true, organizationId: "o", apiKeyId: "key1", scopes: ["audit:streams"] }); });
@@ -84,4 +86,32 @@ it("refuses a token, a url or bad settings on object storage, and a config on ot
   expect((await bad.json()).error).toBe("config_invalid");
   expect((await put({ name: "h", kind: "http", url: "https://siem.acme.com/in", config: cfg })).status).toBe(422);
   expect(m.create).not.toHaveBeenCalled();
+});
+
+it("creates Elastic and syslog streams with the right destination rules, labelled as previews", async () => {
+  const es = await put({ name: "elastic", kind: "elastic", url: "https://es.acme.com", token: "aWQ6a2V5" });
+  expect(es.status).toBe(201);
+  expect((m.create.mock.calls[0] as unknown as [{ data: Record<string, unknown> }])[0].data).toMatchObject({ url: "https://es.acme.com/logs-v19.audit-default/_bulk", tokenEncrypted: "enc:aWQ6a2V5" });
+  expect((await es.json()).data).toMatchObject({ label: "Elasticsearch / Elastic Cloud", verification: "preview", hasToken: true });
+  expect(await (await put({ name: "elastic2", kind: "elastic", url: "https://es.acme.com" })).json()).toMatchObject({ error: "token_required" });
+  const sys = await put({ name: "qradar", kind: "syslog", url: "tls://siem.acme.com" });
+  expect(sys.status).toBe(201);
+  expect((m.create.mock.calls[1] as unknown as [{ data: Record<string, unknown> }])[0].data).toMatchObject({ url: "tls://siem.acme.com:6514", tokenEncrypted: null });
+  expect(m.dest).toHaveBeenLastCalledWith("https://siem.acme.com:6514/", { requireResolvable: true });
+  expect((await put({ name: "plain", kind: "syslog", url: "udp://siem.acme.com:514" })).status).toBe(422);
+  expect((await put({ name: "tok", kind: "syslog", url: "tls://siem.acme.com", token: "x" })).status).toBe(422);
+});
+
+it("sends a test event on request and audits the outcome", async () => {
+  m.existing.mockResolvedValueOnce({ organizationId: "o", name: "siem", kind: "http", url: "https://siem.acme.com", tokenEncrypted: null, config: null });
+  const ok = await POST(new NextRequest("http://localhost/api/v1/audit/streams?action=test&name=siem", { method: "POST", headers: { authorization: "Bearer k" } }));
+  expect(ok.status).toBe(200);
+  expect(await ok.json()).toMatchObject({ data: { accepted: true, eventId: "v19-test-1" } });
+  expect(m.audit).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ kind: "audit_stream.tested", outcome: "ok", actorUserId: "u1" }));
+  m.existing.mockResolvedValueOnce({ organizationId: "o", name: "siem", kind: "http", url: "https://siem.acme.com", tokenEncrypted: null, config: null });
+  m.test.mockResolvedValueOnce({ ok: false, error: "http_401" });
+  const refused = await POST(new NextRequest("http://localhost/api/v1/audit/streams?action=test&name=siem", { method: "POST", headers: { authorization: "Bearer k" } }));
+  expect(refused.status).toBe(502);
+  expect(await refused.json()).toMatchObject({ error: "test_not_accepted", detail: "http_401" });
+  expect((await POST(new NextRequest("http://localhost/api/v1/audit/streams?action=nope&name=siem", { method: "POST", headers: { authorization: "Bearer k" } }))).status).toBe(400);
 });

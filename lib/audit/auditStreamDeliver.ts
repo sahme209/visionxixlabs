@@ -7,7 +7,8 @@ import { mayDeliverTenantWebhook } from "@/lib/governance/intelligence/enrolledR
 import { appendAuditEvent, type AuditEventRepo } from "@/lib/releaseops/auditEventResponder";
 import { workflowEventExportRow, type AuditExportRow } from "./auditExport";
 import { afterCursorWhere, afterCursorWhereOn, mergeByCursorOrder, type AuditCursor } from "./auditLogCursor";
-import { AUDIT_STREAM_BATCH, AUDIT_STREAM_SETTLE_MS, buildStreamRequest, classifyStreamFailure, streamDue, type AuditStreamKind } from "./auditStream";
+import { AUDIT_STREAM_BATCH, AUDIT_STREAM_SETTLE_MS, buildStreamRequest, buildSyslogBatch, classifyStreamFailure, elasticBulkAccepted, streamDue, syslogCheckUrl, type AuditStreamKind } from "./auditStream";
+import { defaultSyslogDeps, sendSyslog, type SyslogDeps } from "./auditSyslogSend";
 import { OBJECT_STREAM_KINDS, validateObjectConfig, type ObjectStreamKind } from "./auditObjectSink";
 import { defaultObjectSinkDeps, sendAuditObject, type ObjectSinkDeps } from "./auditObjectSinkDeliver";
 
@@ -40,11 +41,31 @@ async function send(req: { url: string; headers: Record<string, string>; body: s
   try {
     // Never follow redirects: a public endpoint could bounce the token to an internal address.
     const res = await fetchImpl(req.url, { method: "POST", headers: req.headers, body: req.body, redirect: "manual", signal: controller.signal });
-    await res.text().catch(() => "");
-    return { status: res.status, timedOut: false, networkError: false };
+    const text = await res.text().catch(() => "");
+    return { status: res.status, timedOut: false, networkError: false, text: text.slice(0, 2_000_000) };
   } catch (err) {
-    return { status: null, timedOut: err instanceof Error && err.name === "AbortError", networkError: true };
+    return { status: null, timedOut: err instanceof Error && err.name === "AbortError", networkError: true, text: "" };
   } finally { clearTimeout(timer); }
+}
+
+/** The address a stream's private-network check vets (syslog's tls:// host is checked as https://). */
+export function destinationCheckUrl(kind: string, url: string): string | null {
+  return kind === "syslog" ? syslogCheckUrl(url) : url;
+}
+
+export interface DeliveryDeps { fetchImpl: typeof fetch; objectDeps?: ObjectSinkDeps; syslogDeps?: SyslogDeps }
+
+/** Sends one batch to a stream's destination. Accepted means every event in it reached the destination. */
+export async function sendRows(s: Pick<StreamRow, "organizationId" | "name" | "kind" | "url">, token: string | null, objectConfig: ReturnType<typeof validateObjectConfig> | null, rows: readonly AuditExportRow[], now: Date, deps: DeliveryDeps): Promise<{ ok: true } | { ok: false; error: string }> {
+  if (objectConfig?.ok) {
+    const written = await sendAuditObject({ kind: s.kind as ObjectStreamKind, config: objectConfig.config, workspaceId: s.organizationId, streamName: s.name, rows, now }, deps.objectDeps ?? { ...defaultObjectSinkDeps, fetchImpl: deps.fetchImpl });
+    return written.ok ? { ok: true } : { ok: false, error: written.error };
+  }
+  if (s.kind === "syslog") return sendSyslog(s.url, buildSyslogBatch(s.organizationId, rows), deps.syslogDeps ?? defaultSyslogDeps);
+  const result = await send(buildStreamRequest({ kind: s.kind as AuditStreamKind, url: s.url, token, workspaceId: s.organizationId, rows }), deps.fetchImpl);
+  if (result.status === null || result.status < 200 || result.status >= 300) return { ok: false, error: classifyStreamFailure(result) };
+  if (s.kind === "elastic") return elasticBulkAccepted(result.text);
+  return { ok: true };
 }
 
 interface StreamRow { id: string; organizationId: string; name: string; kind: string; url: string; tokenEncrypted: string | null; config?: unknown; cursorAt: Date; cursorId: string; consecutiveFailures: number; lastAttemptAt: Date | null }
@@ -53,7 +74,7 @@ const isObjectKind = (kind: string): kind is ObjectStreamKind => (OBJECT_STREAM_
 export interface StreamRunResult { stream: string; delivered: number; outcome: "delivered" | "idle" | "failed" | "skipped"; error?: string }
 
 /** Deliver one stream: up to a few batches, advancing its cursor after each accepted batch. */
-export async function deliverAuditStream(s: StreamRow, now: Date, fetchImpl: typeof fetch = fetch, objectDeps?: ObjectSinkDeps): Promise<StreamRunResult> {
+export async function deliverAuditStream(s: StreamRow, now: Date, fetchImpl: typeof fetch = fetch, objectDeps?: ObjectSinkDeps, syslogDeps?: SyslogDeps): Promise<StreamRunResult> {
   // Claim the stream so two overlapping runs never send the same batch.
   const claimed = await prisma.auditStream.updateMany({ where: { id: s.id, enabled: true, OR: [{ lastAttemptAt: null }, { lastAttemptAt: { lt: new Date(now.getTime() - CLAIM_MS) } }, { lastAttemptAt: s.lastAttemptAt }] }, data: { lastAttemptAt: now } });
   if (claimed.count !== 1) return { stream: s.name, delivered: 0, outcome: "skipped" };
@@ -72,21 +93,21 @@ export async function deliverAuditStream(s: StreamRow, now: Date, fetchImpl: typ
   let token: string | null = null;
   if (!objectStream) {
     try { token = s.tokenEncrypted ? decryptField(s.tokenEncrypted) : null; } catch { return fail("token_unreadable"); }
-    const destination = await checkWebhookDestination(s.url);
-    if (!destination.ok) return fail(`destination_refused:${destination.reason}`);
+    const checkUrl = destinationCheckUrl(s.kind, s.url);
+    if (!checkUrl) return fail("config_invalid");
+    // Syslog connects to the address it vetted itself (sendSyslog), so only HTTP kinds are checked here.
+    if (s.kind !== "syslog") {
+      const destination = await checkWebhookDestination(checkUrl);
+      if (!destination.ok) return fail(`destination_refused:${destination.reason}`);
+    }
   }
   let cursor: AuditCursor = { at: s.cursorAt, id: s.cursorId };
   const until = new Date(now.getTime() - AUDIT_STREAM_SETTLE_MS);
   for (let batch = 0; batch < MAX_BATCHES_PER_RUN; batch++) {
     const rows = await readAuditRowsAfter(s.organizationId, cursor, until, AUDIT_STREAM_BATCH);
     if (rows.length === 0) break;
-    if (objectStream?.ok) {
-      const written = await sendAuditObject({ kind: s.kind as ObjectStreamKind, config: objectStream.config, workspaceId: s.organizationId, streamName: s.name, rows, now }, objectDeps ?? { ...defaultObjectSinkDeps, fetchImpl });
-      if (!written.ok) return fail(written.error);
-    } else {
-      const result = await send(buildStreamRequest({ kind: s.kind as AuditStreamKind, url: s.url, token, workspaceId: s.organizationId, rows }), fetchImpl);
-      if (result.status === null || result.status < 200 || result.status >= 300) return fail(classifyStreamFailure(result));
-    }
+    const sent = await sendRows(s, token, objectStream, rows, now, { fetchImpl, objectDeps, syslogDeps });
+    if (!sent.ok) return fail(sent.error);
     const last = rows[rows.length - 1];
     cursor = { at: last.occurredAt, id: last.id };
     delivered += rows.length;
@@ -113,4 +134,28 @@ export async function deliverAuditStreams(now = new Date(), fetchImpl: typeof fe
     } catch { failed++; }
   }
   return { streams: streams.length, delivered, failed, skipped };
+}
+
+/**
+ * Sends one clearly labelled test event to a stream's destination now, without moving its cursor, so an
+ * admin can confirm the SIEM receives V19's events before relying on the stream. The result is the
+ * destination's answer; nothing is retried.
+ */
+export async function sendAuditStreamTest(s: Pick<StreamRow, "organizationId" | "name" | "kind" | "url" | "tokenEncrypted" | "config">, actorUserId: string, now = new Date(), deps: DeliveryDeps = { fetchImpl: fetch }): Promise<{ ok: true; eventId: string } | { ok: false; error: string }> {
+  const objectStream = isObjectKind(s.kind) ? validateObjectConfig(s.kind, s.config) : null;
+  if (objectStream && !objectStream.ok) return { ok: false, error: "config_invalid" };
+  let token: string | null = null;
+  if (!objectStream) {
+    try { token = s.tokenEncrypted ? decryptField(s.tokenEncrypted) : null; } catch { return { ok: false, error: "token_unreadable" }; }
+    const checkUrl = destinationCheckUrl(s.kind, s.url);
+    if (!checkUrl) return { ok: false, error: "config_invalid" };
+    if (s.kind !== "syslog") {
+      const destination = await checkWebhookDestination(checkUrl);
+      if (!destination.ok) return { ok: false, error: `destination_refused:${destination.reason}` };
+    }
+  }
+  const eventId = `v19-test-${now.getTime()}`;
+  const row: AuditExportRow = { id: eventId, occurredAt: now, action: "audit_stream.test", outcome: "success", actorKind: "user", actorUserId, entityRef: `audit_stream:${s.name}`, correlationId: null, source: "test", errorCode: null };
+  const sent = await sendRows(s, token, objectStream, [row], now, deps);
+  return sent.ok ? { ok: true, eventId } : sent;
 }
