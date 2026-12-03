@@ -177,7 +177,7 @@
     {
       "href": "/docs/releaseops",
       "source": "app/docs/releaseops/page.tsx",
-      "sourceSha256": "be9af09a2118b6d0395c75062559c2b5bc6bc000a5e9285c842963c77a6c1291",
+      "sourceSha256": "a6bc3ec3782184907a10faf9f09ddb408200d7138324041f1c51e1ddffe58bb5",
       "fields": [
         "ReleaseOps overview.",
         "ReleaseOps is the deployment-governance workflow inside V19 Agent. It records and coordinates work around existing source-control, CI/CD, infrastructure, change-management, and communication systems.",
@@ -341,7 +341,7 @@
     {
       "href": "/docs/agent-gateway",
       "source": "app/docs/agent-gateway/page.tsx",
-      "sourceSha256": "ab66ded5888031eb434137836da6ba9f85403cad6fe08e7e84a1b392398f9202",
+      "sourceSha256": "147353b4b352e55b3df1307ba1d369f3c7a0a577b9bbee3dcb409767700cb094",
       "fields": [
         "Govern any AI agent.",
         "Agents ask V19 before a consequential action. A person approves the exact change, and the outcome is recorded.",
@@ -355,7 +355,8 @@
         "Review lanes by blast radius",
         "Release autopilot",
         "Cloud access without stored keys",
-        "What this does and doesn&apos;t do"
+        "What this does and doesn&apos;t do",
+        "Key check on your computer"
       ]
     },
     {
@@ -562,7 +563,7 @@
     {
       "href": "/docs/usage-billing",
       "source": "app/docs/usage-billing/page.tsx",
-      "sourceSha256": "f166db56a31b8a6338651d7f70e0ef33d46595709d98c7d908812f6d7c18ae87",
+      "sourceSha256": "747ce2cc46d326828cd780b4da4280b54cf92d51e482f1e5b9c01afa8caffe8b",
       "fields": [
         "See what you used and what it cost.",
         "Control → Usage & billing has three tabs: Overview, Usage and Invoices. Missing records are shown as unavailable, never estimated.",

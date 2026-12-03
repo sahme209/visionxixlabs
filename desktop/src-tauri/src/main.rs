@@ -3,6 +3,7 @@
 mod managed_policy;
 mod server_origin;
 mod cloud;
+mod key_check;
 mod computer_observation;
 mod application_focus;
 mod computer_input;
@@ -84,6 +85,7 @@ fn main() {
             cloud::validate_gcp_credentials,
             cloud::get_connector_status,
             cloud::run_cloud_scan,
+            key_check::run_key_check,
             worktrees::list_repository_worktrees,
             worktrees::create_repository_worktree,
             worktrees::remove_repository_worktree,

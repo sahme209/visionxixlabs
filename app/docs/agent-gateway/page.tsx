@@ -55,8 +55,25 @@ export default function AgentGatewayDocsPage() {
     <li>Create a role for agents with only the permissions they need. Its trust policy requires the subject <code>org:WORKSPACE_ID:env:ENVIRONMENT_SLUG:agent</code>, with your workspace ID and the environment&apos;s slug. Your workspace ID is in Control → Settings → Security.</li>
     <li>The agent requests approval naming that environment, for example <code>prod-eu</code>. After a person approves, it calls <code>axiom_get_credentials</code> (or <code>POST /api/v1/governance/requests/REQUEST_ID/credentials</code>) and exchanges the token with <code>aws sts assume-role-with-web-identity</code>.</li>
    </ol>
+   <p>Azure and Google Cloud accept the same token. Pass the audience your cloud expects when you ask for it.</p>
+   <ul className="list-disc space-y-2 pl-5">
+    <li>Azure: on the agent&apos;s app registration in Microsoft Entra, add a federated credential with issuer <code>https://visionxixlabs.com/oidc</code>, the same <code>:agent</code> subject and audience <code>api://AzureADTokenExchange</code>. Ask V19 for a token with that audience, then sign in with <code>az login --service-principal -u CLIENT_ID --tenant TENANT_ID --federated-token TOKEN</code>.</li>
+    <li>Google Cloud: create a workload identity pool with an OpenID Connect provider for that issuer, map <code>google.subject</code> to <code>assertion.sub</code>, and let the <code>:agent</code> subject use a narrow service account. Ask V19 for a token with the provider&apos;s audience (<code>//iam.googleapis.com/projects/PROJECT_NUMBER/locations/global/workloadIdentityPools/POOL/providers/PROVIDER</code>) and exchange it with a credential configuration file from <code>gcloud iam workload-identity-pools create-cred-config</code>.</li>
+    <li>Databases: let V19 run schema and data changes as an approved data migration, or use your cloud&apos;s IAM database sign-in (Amazon RDS, Cloud SQL or Azure Database) through the role above, so no database password sits on the machine.</li>
+   </ul>
    <p>V19 issues the token only for a deploy, infrastructure change, data migration or command that a person approved in a named workspace environment, once per request, and only while the environment&apos;s freezes, change window and production error budget allow it. The token is valid for 10 minutes and the issue is recorded in the audit log with who approved it. The subject ends in <code>:agent</code>, so it can&apos;t assume a deploy role that trusts V19&apos;s <code>:governed</code> deployments.</p>
    <Callout title="What this does and doesn&apos;t do">The agent gets temporary credentials for one approved action instead of a key it keeps. The token itself lasts 10 minutes, but AWS credentials from it last from 15 minutes up to the role&apos;s maximum session (one hour unless you raise it), and within that time the agent can act more than once. Keep the agent role narrow and its maximum session at one hour. It protects you only if the agent has no other keys: remove long-lived cloud and database keys from the machine and the agent&apos;s environment.</Callout>
+  </DocSection>
+  <DocSection id="key-check" kicker="10" title="Key check on your computer">
+   <p>Short-lived access only helps if the agent has no other way in. In the desktop app, open Settings → Agents and choose <strong>Check this computer</strong>. The key check looks for long-lived keys an agent running there could read:</p>
+   <ul className="list-disc space-y-2 pl-5">
+    <li>AWS access keys that start with <code>AKIA</code> in <code>~/.aws/credentials</code> or the environment. Temporary keys are skipped.</li>
+    <li>Azure client secrets saved by the Azure CLI or set as <code>AZURE_CLIENT_SECRET</code>.</li>
+    <li>Google Cloud service account key files.</li>
+    <li>Database URLs with a password and PostgreSQL password files.</li>
+    <li>The same keys in <code>.env</code> files of repositories in V19&apos;s repository folder.</li>
+   </ul>
+   <p>For each one it shows where it is and what to use instead. It only reads: it never shows the key, changes a file or sends anything to V19. Keys kept elsewhere, such as in a shell profile or another folder, aren&apos;t found, so treat an empty result as a check of those places only.</p>
   </DocSection>
   <DocFooterNav />
  </>;
