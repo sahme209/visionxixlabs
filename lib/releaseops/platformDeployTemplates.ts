@@ -13,7 +13,7 @@
 
 import { CHECKOUT_DISPATCHED_COMMIT, v19DispatchInputsYaml, v19ResolveSteps, type DispatchArtifact } from "./v19DispatchInputs";
 
-export type PlatformTarget = "helm" | "kustomize" | "azure_web_app" | "azure_container_apps" | "aws_asg" | "aws_sam" | "aws_cloudformation" | "aws_s3" | "gcp_functions" | "gcp_mig" | "ssh_vm";
+export type PlatformTarget = "helm" | "kustomize" | "azure_web_app" | "azure_container_apps" | "aws_asg" | "aws_sam" | "aws_cloudformation" | "aws_s3" | "terraform" | "gcp_functions" | "gcp_mig" | "ssh_vm";
 export const PLATFORM_TARGETS: ReadonlyArray<{ id: PlatformTarget; label: string; summary: string; needs: string }> = [
   { id: "helm", label: "Helm chart", summary: "helm upgrade --install with --atomic and --wait: a release that does not become ready is rolled back to the previous revision automatically, and the release history is printed for the evidence.", needs: "name (release), namespace, path (chart folder in the repository)" },
   { id: "kustomize", label: "Kustomize", summary: "Set the image in a Kustomize overlay, apply it, wait for the Deployment, and undo the rollout if it does not become ready.", needs: "name (Deployment), namespace, path (overlay folder), imageName (image name in the base manifests)" },
@@ -23,6 +23,7 @@ export const PLATFORM_TARGETS: ReadonlyArray<{ id: PlatformTarget; label: string
   { id: "aws_sam", label: "AWS SAM", summary: "Build and deploy the SAM application from the dispatched commit through a CloudFormation change set; a failed stack update rolls back automatically.", needs: "name (stack), region, path (template folder)" },
   { id: "aws_cloudformation", label: "AWS CloudFormation", summary: "Create or update a stack from a template in the dispatched commit through a change set, with per-environment parameters from <template>.<environment>.json (a JSON object of name to value) when present; a failed update rolls back by itself. The stack's outputs are reported to the V19 deployment for the next stage.", needs: "name (stack), region, path (template file)" },
   { id: "aws_s3", label: "AWS S3 static files", summary: "Sync a build folder from the dispatched commit to a bucket (deleting files the release no longer has) and record which commit is live; a V19 rollback syncs the earlier commit's files.", needs: "name (bucket), region, path (build output folder)" },
+  { id: "terraform", label: "Terraform", summary: "Install a signature-checked Terraform, plan the folder from the dispatched commit with that environment's <environment>.tfvars and <environment>.tfbackend when present, write the plan to the job summary and apply exactly that plan. A V19 rollback applies the earlier commit's configuration. Non-sensitive outputs are reported to the V19 deployment.", needs: "name (stack label), path (Terraform folder), runtime (Terraform version, for example 1.9.8), cloud (aws, azure, gcp or none) and region for aws" },
   { id: "gcp_functions", label: "Google Cloud Functions", summary: "Deploy a 2nd gen function from the dispatched commit, check it is active, and send traffic back to the previous revision if it is not.", needs: "name, region, runtime, path (source folder)" },
   { id: "gcp_mig", label: "Google managed instance group", summary: "Roll the group to a new instance template one instance at a time with no capacity lost, wait until it is stable, and roll back to the previous template if it is not.", needs: "name (instance group), region" },
   { id: "ssh_vm", label: "Virtual machine (SSH)", summary: "Copy the release to a new folder on the server, switch the current link, restart the service and check its health; switch back and restart if the check fails. Host keys are verified.", needs: "host, user, appDir, service, port, healthPath, path (build output folder)" },
@@ -30,7 +31,7 @@ export const PLATFORM_TARGETS: ReadonlyArray<{ id: PlatformTarget; label: string
 
 export interface PlatformTemplateInput {
   target: PlatformTarget; name?: string; namespace?: string; region?: string; resourceGroup?: string; path?: string; imageName?: string; valuesKey?: string;
-  runtime?: string; host?: string; user?: string; appDir?: string; service?: string; port?: number; healthPath?: string; canaryPercent?: number; observeMinutes?: number;
+  runtime?: string; cloud?: "aws" | "azure" | "gcp" | "none"; host?: string; user?: string; appDir?: string; service?: string; port?: number; healthPath?: string; canaryPercent?: number; observeMinutes?: number;
 }
 export type PlatformTemplateResult = { ok: true; filename: string; yaml: string } | { ok: false; error: string };
 
@@ -55,6 +56,9 @@ const IMAGE_NAME = /^[a-z0-9]([a-z0-9._/:-]{0,200})$/;
 const RUNTIME = /^[a-z]+[0-9]{1,4}$/;
 const STACK = /^[A-Za-z][A-Za-z0-9-]{0,127}$/;
 const BUCKET = /^(?!xn--)(?!.*\.\.)[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$/;
+const TF_VERSION = /^1\.\d{1,2}\.\d{1,2}$/;
+// HashiCorp's release signing key (https://www.hashicorp.com/security). The workflow refuses any other key.
+const HASHICORP_KEY_FINGERPRINT = "C874011F0AB405110D02105534365D9472D7468F";
 const TEMPLATE_FILE = /\.(ya?ml|json|template)$/;
 
 const IMAGE_CHECK = `[[ "$ARTIFACT" =~ ^[a-z0-9]([a-z0-9._/:-]{0,250})(@sha256:[0-9a-f]{64})?$ ]] || { echo "Image reference is not allowed."; exit 1; }`;
@@ -71,10 +75,32 @@ const ARTIFACT: Record<PlatformTarget, DispatchArtifact | null> = {
   aws_sam: null,
   aws_cloudformation: null,
   aws_s3: null,
+  terraform: null,
   gcp_functions: null,
   gcp_mig: { input: "artifact", variable: "ARTIFACT", description: "Instance template to roll out (V19 finds the template labelled v19-commit with the commit)", source: "instance_template", check: TEMPLATE_CHECK },
   ssh_vm: null,
 };
+
+/**
+ * Reports named outputs to the V19 deployment so the next stage can read them (deploy:outputs key in a
+ * V19_OUTPUTS_KEY secret). Skipped, not failed, when the run has no V19 deployment or the repository has
+ * no key. `collect` is a shell pipeline that prints {"outputs": {name: value}}.
+ */
+function reportOutputs(what: string, collect: string): string {
+  return `      - name: Report ${what} outputs to V19
+        env:
+          EXECUTION: \${{ inputs.v19_execution }}
+          V19_OUTPUTS_KEY: \${{ secrets.V19_OUTPUTS_KEY }}
+          V19_URL: \${{ vars.V19_URL || 'https://visionxixlabs.com' }}
+        run: |
+          if [ -z "$EXECUTION" ] || [ -z "$V19_OUTPUTS_KEY" ]; then echo "Not reporting outputs: needs a V19 deployment and a V19_OUTPUTS_KEY secret (an API key with deploy:outputs)."; exit 0; fi
+          [[ "$EXECUTION" =~ ^[A-Za-z0-9_-]{1,64}$ ]] || { echo "v19_execution is not a V19 deployment record."; exit 1; }
+          ${collect} > "$RUNNER_TEMP/v19-outputs.json"
+          if [ "$(jq '.outputs | length' "$RUNNER_TEMP/v19-outputs.json")" -eq 0 ]; then echo "There are no outputs to report."; exit 0; fi
+          curl -fsS --max-time 20 -X POST -H "Authorization: Bearer $V19_OUTPUTS_KEY" -H 'Content-Type: application/json' --data @"$RUNNER_TEMP/v19-outputs.json" "$V19_URL/api/v1/deployments/$EXECUTION/outputs" > /dev/null
+          echo "Reported $(jq '.outputs | length' "$RUNNER_TEMP/v19-outputs.json") output(s) to V19."
+`;
+}
 
 const clamp = (v: number | undefined, d: number, lo: number, hi: number) => Math.min(Math.max(Math.trunc(Number.isFinite(v) ? (v as number) : d), lo), hi);
 
@@ -88,22 +114,24 @@ export function platformDeployWorkflow(input: PlatformTemplateInput): PlatformTe
   const nameOk = k8s ? DNS_LABEL.test(name) : input.target === "ssh_vm" ? true : input.target === "aws_cloudformation" ? STACK.test(name) : input.target === "aws_s3" ? BUCKET.test(name) : NAME.test(name);
   if (!nameOk) return { ok: false, error: k8s ? "The name must be a Kubernetes name: lowercase letters, digits and hyphens." : input.target === "aws_cloudformation" ? "The stack name starts with a letter and uses letters, digits and hyphens." : input.target === "aws_s3" ? "Enter the bucket name: lowercase letters, digits, dots and hyphens." : "The name may use letters, digits, hyphens and underscores." };
   if (k8s && !DNS_LABEL.test(input.namespace ?? "")) return { ok: false, error: "Enter the Kubernetes namespace." };
-  if (["aws_asg", "aws_sam", "aws_cloudformation", "aws_s3", "gcp_functions", "gcp_mig"].includes(input.target) && !REGION.test(input.region ?? "")) return { ok: false, error: "Enter a region such as us-east-1 or europe-west1." };
+  if ((["aws_asg", "aws_sam", "aws_cloudformation", "aws_s3", "gcp_functions", "gcp_mig"].includes(input.target) || (input.target === "terraform" && input.cloud === "aws")) && !REGION.test(input.region ?? "")) return { ok: false, error: "Enter a region such as us-east-1 or europe-west1." };
   if (input.target.startsWith("azure_") && !RG.test(input.resourceGroup ?? "")) return { ok: false, error: "Enter the Azure resource group." };
-  const needsPath = ["helm", "kustomize", "aws_sam", "aws_cloudformation", "aws_s3", "gcp_functions", "ssh_vm"].includes(input.target);
-  const path = input.path ?? (input.target === "aws_sam" || input.target === "gcp_functions" || input.target === "ssh_vm" ? "." : "");
+  const needsPath = ["helm", "kustomize", "aws_sam", "aws_cloudformation", "aws_s3", "terraform", "gcp_functions", "ssh_vm"].includes(input.target);
+  const path = input.path ?? (input.target === "aws_sam" || input.target === "gcp_functions" || input.target === "ssh_vm" || input.target === "terraform" ? "." : "");
   if (input.target === "aws_cloudformation" && !(REPO_PATH.test(path) && TEMPLATE_FILE.test(path))) return { ok: false, error: "The path is the template file in the repository, such as infra/stack.yaml." };
   if (needsPath && path !== "." && !REPO_PATH.test(path)) return { ok: false, error: "The path is a folder in the repository, such as charts/api, without .. or a leading /." };
   const health = input.healthPath ?? "/health";
   if (!HEALTH.test(health)) return { ok: false, error: "The health path must start with / and use only letters, digits and / _ . -" };
 
   const artifact = ARTIFACT[input.target];
-  const cloud = !k8s && input.target !== "ssh_vm";
+  const tfCloud = input.target === "terraform" ? (input.cloud ?? "none") : null;
+  if (tfCloud && !["aws", "azure", "gcp", "none"].includes(tfCloud)) return { ok: false, error: "Choose the cloud Terraform signs in to: aws, azure, gcp or none." };
+  const cloud = !k8s && input.target !== "ssh_vm" && tfCloud !== "none";
   const label = input.target === "ssh_vm" ? `${input.host ?? ""}` : input.namespace ? `${input.namespace}/${name}` : name;
   const header = `name: V19 ${target.label} deploy (${label})
 
 # Generated by V19. Dispatched by V19 after its policy, checks and approvals pass.
-# ${cloud ? "Cloud access uses short-lived OIDC federation set up in your cloud account; no keys are stored." : input.target === "ssh_vm" ? "Server access stays here: add SSH_PRIVATE_KEY and SSH_KNOWN_HOSTS repository secrets." : `Cluster access stays here: add a KUBE_CONFIG repository secret scoped to namespace ${input.namespace}.`}
+# ${cloud ? "Cloud access uses short-lived OIDC federation set up in your cloud account; no keys are stored." : tfCloud === "none" ? "Provider credentials come from your Terraform backend and providers' own configuration; V19 holds none." : input.target === "ssh_vm" ? "Server access stays here: add SSH_PRIVATE_KEY and SSH_KNOWN_HOSTS repository secrets." : `Cluster access stays here: add a KUBE_CONFIG repository secret scoped to namespace ${input.namespace}.`}
 on:
   workflow_dispatch:${v19DispatchInputsYaml(artifact)}
 
@@ -312,21 +340,8 @@ ${CHECKOUT_DISPATCHED_COMMIT}
             echo "### Stack $NAME at commit $DEPLOY_COMMIT: $STATUS"
             aws cloudformation describe-stacks --stack-name "$NAME" --region "$REGION" --query 'Stacks[0].Outputs[].[OutputKey,OutputValue]' --output text | sed 's/^/    /'
           } >> "$GITHUB_STEP_SUMMARY"
-      - name: Report the stack outputs to V19
-        env:
-          REGION: ${input.region}
-          EXECUTION: \${{ inputs.v19_execution }}
-          V19_OUTPUTS_KEY: \${{ secrets.V19_OUTPUTS_KEY }}
-          V19_URL: \${{ vars.V19_URL || 'https://visionxixlabs.com' }}
-        run: |
-          if [ -z "$EXECUTION" ] || [ -z "$V19_OUTPUTS_KEY" ]; then echo "Not reporting outputs: needs a V19 deployment and a V19_OUTPUTS_KEY secret (an API key with deploy:outputs)."; exit 0; fi
-          [[ "$EXECUTION" =~ ^[A-Za-z0-9_-]{1,64}$ ]] || { echo "v19_execution is not a V19 deployment record."; exit 1; }
-          aws cloudformation describe-stacks --stack-name "$NAME" --region "$REGION" --query 'Stacks[0].Outputs' --output json \\
-            | jq -c '{outputs: ((. // []) | map({key: .OutputKey, value: .OutputValue}) | from_entries)}' > "$RUNNER_TEMP/v19-outputs.json"
-          if [ "$(jq '.outputs | length' "$RUNNER_TEMP/v19-outputs.json")" -eq 0 ]; then echo "The stack has no outputs."; exit 0; fi
-          curl -fsS --max-time 20 -X POST -H "Authorization: Bearer $V19_OUTPUTS_KEY" -H 'Content-Type: application/json' --data @"$RUNNER_TEMP/v19-outputs.json" "$V19_URL/api/v1/deployments/$EXECUTION/outputs" > /dev/null
-          echo "Reported $(jq '.outputs | length' "$RUNNER_TEMP/v19-outputs.json") output(s) to V19."
-`, `aws-cloudformation-${name}`);
+${reportOutputs("the stack", `aws cloudformation describe-stacks --stack-name "$NAME" --region "${input.region}" --query 'Stacks[0].Outputs' --output json \\
+            | jq -c '{outputs: ((. // []) | map({key: .OutputKey, value: .OutputValue}) | from_entries)}'`)}`, `aws-cloudformation-${name}`);
     case "aws_s3":
       return ok(checkout + aws + `      - name: Sync the release to the bucket
         env:
@@ -341,6 +356,52 @@ ${CHECKOUT_DISPATCHED_COMMIT}
           [ "$LIVE" = "$DEPLOY_COMMIT" ] || { echo "The bucket reports commit $LIVE, not $DEPLOY_COMMIT."; exit 1; }
           echo "### s3://$NAME now serves commit $DEPLOY_COMMIT" >> "$GITHUB_STEP_SUMMARY"
 `, `aws-s3-${name}`);
+    case "terraform": {
+      const version = input.runtime ?? "1.9.8";
+      if (!TF_VERSION.test(version)) return { ok: false, error: "Enter a Terraform version such as 1.9.8." };
+      const signIn = tfCloud === "aws" ? aws : tfCloud === "azure" ? azure : tfCloud === "gcp" ? gcp : "";
+      return ok(checkout + signIn + `      - name: Install Terraform ${version} (signature checked)
+        env:
+          TF_VERSION: ${version}
+        run: |
+          cd "$RUNNER_TEMP"
+          BASE="https://releases.hashicorp.com/terraform/$TF_VERSION"
+          curl -fsSL -O "$BASE/terraform_\${TF_VERSION}_linux_amd64.zip" -O "$BASE/terraform_\${TF_VERSION}_SHA256SUMS" -O "$BASE/terraform_\${TF_VERSION}_SHA256SUMS.sig"
+          curl -fsSL https://www.hashicorp.com/.well-known/pgp-key.txt -o hashicorp.asc
+          export GNUPGHOME="$RUNNER_TEMP/gnupg"; mkdir -m 700 -p "$GNUPGHOME"
+          gpg --batch --quiet --import hashicorp.asc
+          gpg --batch --with-colons --fingerprint | grep -q '^fpr:::::::::${HASHICORP_KEY_FINGERPRINT}:' || { echo "The HashiCorp signing key did not match."; exit 1; }
+          gpg --batch --verify "terraform_\${TF_VERSION}_SHA256SUMS.sig" "terraform_\${TF_VERSION}_SHA256SUMS"
+          grep " terraform_\${TF_VERSION}_linux_amd64.zip$" "terraform_\${TF_VERSION}_SHA256SUMS" | sha256sum -c -
+          mkdir -p "$RUNNER_TEMP/bin" && unzip -o -q "terraform_\${TF_VERSION}_linux_amd64.zip" -d "$RUNNER_TEMP/bin"
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+      - name: Plan and apply exactly that plan
+        env:
+          DIR: ${path}
+          TF_IN_AUTOMATION: "1"
+          TF_INPUT: "0"
+        run: |
+          cd "$DIR"
+          BACKEND=(); VARS=()
+          if [ -n "$DEPLOY_ENVIRONMENT" ] && [ -f "$DEPLOY_ENVIRONMENT.tfbackend" ]; then BACKEND=(-backend-config="$DEPLOY_ENVIRONMENT.tfbackend"); fi
+          if [ -n "$DEPLOY_ENVIRONMENT" ] && [ -f "$DEPLOY_ENVIRONMENT.tfvars" ]; then VARS=(-var-file="$DEPLOY_ENVIRONMENT.tfvars"); fi
+          terraform init -input=false "\${BACKEND[@]}"
+          set +e
+          terraform plan -input=false -lock-timeout=5m -detailed-exitcode -out=v19.tfplan "\${VARS[@]}"
+          CODE=$?
+          set -e
+          [ "$CODE" -ne 1 ] || { echo "terraform plan failed."; exit 1; }
+          {
+            echo "### Terraform plan for $NAME at commit $DEPLOY_COMMIT\${DEPLOY_ENVIRONMENT:+ ($DEPLOY_ENVIRONMENT)}"
+            echo '\`\`\`'
+            terraform show -no-color v19.tfplan | tail -n 300
+            echo '\`\`\`'
+          } >> "$GITHUB_STEP_SUMMARY"
+          if [ "$CODE" -eq 0 ]; then echo "No changes."; exit 0; fi
+          terraform apply -input=false -lock-timeout=5m v19.tfplan
+${reportOutputs("Terraform", `(cd "${path}" && terraform output -json) \\
+            | jq -c '{outputs: (with_entries(select(.value.sensitive != true)) | map_values(.value | if type == "string" then . else tojson end))}'`)}`, `terraform-${name}`);
+    }
     case "gcp_functions": {
       const runtime = input.runtime ?? "";
       if (!RUNTIME.test(runtime)) return { ok: false, error: "Enter the function runtime, such as nodejs22 or python312." };

@@ -399,3 +399,11 @@ Octopus has steps to deploy and delete CloudFormation stacks and to upload to S3
 AWS access is short-lived OIDC through the `V19_AWS_DEPLOY_ROLE_ARN` repository variable; V19 holds no AWS keys.
 
 Parity: O-117, O-118 and O-119 move to HAS; O-116 (create an S3 bucket) moves to PARTIAL, since a bucket can be created in the stack template but there's no dedicated step. Octopus now counts 116 HAS, 109 PARTIAL and 52 MISSING.
+
+## Round 44: a governed Terraform apply with outputs and rollback (3 December 2026)
+
+Octopus has Terraform apply and Terraform output variables; Harness has a Terraform rollback step. Services → More deploy templates now includes **Terraform**, on the same dispatch contract as the other templates, so it runs only after V19's gates pass.
+
+The workflow installs the chosen Terraform version only after checking HashiCorp's release signature against HashiCorp's published key fingerprint and the zip's checksum. It plans the folder in the commit V19 checked, using `<environment>.tfbackend` and `<environment>.tfvars` when they exist, puts the plan in the job summary and applies exactly that saved plan; a plan with no changes applies nothing and a failed plan fails the run. Cloud sign-in is optional OIDC for AWS, Azure or Google Cloud. With a `V19_OUTPUTS_KEY` secret it reports the non-sensitive outputs to the V19 deployment (sensitive ones are never sent), so staging reads what dev produced. A V19 rollback dispatches it with the earlier commit, which plans and applies that commit's configuration.
+
+Parity: O-137 (Terraform apply) and O-138 (Terraform output variables) move to HAS. H-061 (Terraform rollback) moves to PARTIAL: it re-applies the earlier configuration but doesn't restore a state snapshot or deleted data. Octopus counts 118 HAS, 107 PARTIAL, 52 MISSING; Harness 78 PARTIAL, 35 MISSING.

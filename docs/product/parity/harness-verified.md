@@ -79,7 +79,7 @@ Every row of `docs/product/parity/harness-features.md` (H-001 to H-311) was chec
 | H-058 | HTTP step (CD) | USES | smoke_test check kind reported by CI (lib/releaseops/deploymentChecks.ts, checkLibrary.ts health-smoke) |
 | H-059 | Jenkins build step in CD (CD) | PARTIAL | Jenkins read-only signals (lib/integrations/jenkins/jenkinsReadClient.ts); cannot run jobs |
 | H-060 | Terraform provisioning (plan/apply/destroy) (CD) | USES | Terraform runs in customer CI; V19 verifies saved plans (lib/terraform/customerPlanService.ts, deployments/[id]/terraform-plans) |
-| H-061 | Terraform rollback step (CD) | MISSING | No Terraform rollback |
+| H-061 | Terraform rollback step (CD) | PARTIAL | A V19 rollback dispatches the Terraform template with the earlier commit, which plans and applies that commit's configuration (lib/releaseops/platformDeployTemplates.ts, terraform); no state snapshot restore — updated 3 Dec 2026 |
 | H-062 | Dynamic infrastructure provisioning (CD) | MISSING | No provision-then-deploy infrastructure flow |
 | H-063 | Terraform Cloud provisioning (CD) | PARTIAL | Plan evidence only; no TFC workspace runs (lib/terraform/customerPlanContract.ts) |
 | H-064 | CloudFormation provisioning (CD) | PARTIAL | CFN used only for V19 onboarding role (lib/cloud/aws/quickDeploy.ts) |
@@ -337,8 +337,8 @@ Every row of `docs/product/parity/harness-features.md` (H-001 to H-311) was chec
 |---|---|
 | HAS | 68 |
 | USES | 68 |
-| PARTIAL | 77 |
-| MISSING | 36 |
+| PARTIAL | 78 |
+| MISSING | 35 |
 | N/A | 62 |
 | **Total** | **311** |
 

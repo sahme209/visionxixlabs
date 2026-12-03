@@ -15,6 +15,7 @@ const valid: Record<string, PlatformTemplateInput> = {
   aws_sam: { target: "aws_sam", name: "orders", region: "us-east-1", path: "services/orders" },
   aws_cloudformation: { target: "aws_cloudformation", name: "orders-stack", region: "us-east-1", path: "infra/stack.yaml" },
   aws_s3: { target: "aws_s3", name: "www.acme-site.com", region: "us-east-1", path: "dist" },
+  terraform: { target: "terraform", name: "network", path: "infra/network", cloud: "aws", region: "us-east-1", runtime: "1.9.8" },
   gcp_functions: { target: "gcp_functions", name: "resize", region: "europe-west1", runtime: "nodejs22", path: "functions/resize" },
   gcp_mig: { target: "gcp_mig", name: "web-mig", region: "europe-west1" },
   ssh_vm: { target: "ssh_vm", host: "app1.acme.com", user: "deploy", appDir: "/srv/app", service: "app.service", port: 3000, path: "dist" },
@@ -70,6 +71,11 @@ describe("platform deploy workflow templates", () => {
     expect(platformDeployWorkflow({ ...valid.aws_cloudformation, name: "orders_stack" }).ok).toBe(false);
     expect(platformDeployWorkflow({ ...valid.aws_s3, name: "Acme" }).ok).toBe(false);
     expect(platformDeployWorkflow({ ...valid.aws_s3, name: "a..b" }).ok).toBe(false);
+    expect(platformDeployWorkflow({ ...valid.terraform, runtime: "latest" }).ok).toBe(false);
+    expect(platformDeployWorkflow({ ...valid.terraform, runtime: "1.9.8; curl evil" }).ok).toBe(false);
+    expect(platformDeployWorkflow({ ...valid.terraform, cloud: "oracle" as never }).ok).toBe(false);
+    expect(platformDeployWorkflow({ ...valid.terraform, region: undefined }).ok).toBe(false);
+    expect(platformDeployWorkflow({ ...valid.terraform, path: "../infra" }).ok).toBe(false);
     expect(platformDeployWorkflow({ target: "nope" as never }).ok).toBe(false);
   });
 
@@ -105,6 +111,50 @@ esac
       execFileSync("bash", ["-e", "-c", step("Report the stack outputs")], { env: { ...env, EXECUTION: "cmexec1", V19_OUTPUTS_KEY: "k", V19_URL: "https://v19.test" }, stdio: "ignore" });
       expect(readFileSync(join(dir, "curl.log"), "utf8")).toContain("https://v19.test/api/v1/deployments/cmexec1/outputs");
       expect(JSON.parse(readFileSync(join(dir, "body.json"), "utf8"))).toEqual({ outputs: { DbHost: "db.internal", QueueUrl: "https://sqs/q" } });
+    } finally { rmSync(dir, { recursive: true, force: true }); }
+  });
+
+  it("Terraform: signature-checked install, per-environment files, applies exactly the reviewed plan and reports only non-sensitive outputs", () => {
+    const none = platformDeployWorkflow({ target: "terraform", name: "network", path: "infra/network" });
+    if (!none.ok) throw new Error(none.error);
+    expect(parse(none.yaml).permissions).toEqual({ contents: "read" }); // no cloud sign-in unless asked
+    for (const [cloud, signIn] of [["aws", "Assume the deploy role (OIDC)"], ["azure", "Sign in to Azure (OIDC)"], ["gcp", "Authenticate (Workload Identity Federation)"]] as const) {
+      const r = platformDeployWorkflow({ target: "terraform", name: "network", path: "infra/network", cloud, region: "us-east-1" });
+      expect(r.ok && parse(r.yaml).jobs.deploy.steps.map((x: { name: string }) => x.name)).toContain(signIn);
+    }
+    expect(none.yaml).toContain("C874011F0AB405110D02105534365D9472D7468F");
+    expect(none.yaml).toMatch(/gpg --batch --verify[\s\S]*sha256sum -c -/);
+    const steps = parse(none.yaml).jobs.deploy.steps as Array<{ name: string; run?: string }>;
+    const step = (n: string) => steps.find((x) => x.name.startsWith(n))!.run!;
+    const dir = mkdtempSync(join(tmpdir(), "v19-tf-"));
+    try {
+      mkdirSync(join(dir, "bin")); mkdirSync(join(dir, "repo", "infra", "network"), { recursive: true });
+      writeFileSync(join(dir, "repo", "infra", "network", "prod.tfvars"), "size = 3\n");
+      writeFileSync(join(dir, "repo", "infra", "network", "prod.tfbackend"), "key = \"prod\"\n");
+      // Fake terraform: records calls; plan exits with $PLAN_CODE; output -json has a sensitive value.
+      writeFileSync(join(dir, "bin", "terraform"), `#!/bin/bash
+echo "$*" >> "${dir}/tf.log"
+case "$1" in
+  plan) exit "\${PLAN_CODE:-2}";;
+  show) echo "+ aws_vpc.main";;
+  output) echo '{"vpc_id":{"sensitive":false,"type":"string","value":"vpc-123"},"subnets":{"sensitive":false,"value":["a","b"]},"db_password":{"sensitive":true,"value":"hunter2"}}';;
+esac
+`, { mode: 0o755 });
+      writeFileSync(join(dir, "bin", "curl"), `#!/bin/bash\nfor a in "$@"; do case "$a" in @*) cat "\${a#@}" > "${dir}/body.json";; esac; done\n`, { mode: 0o755 });
+      const env = (extra: Record<string, string>) => ({ PATH: `${join(dir, "bin")}:${process.env.PATH}`, NAME: "network", DIR: "infra/network", DEPLOY_COMMIT: "b".repeat(40), DEPLOY_ENVIRONMENT: "prod", GITHUB_STEP_SUMMARY: join(dir, "summary"), RUNNER_TEMP: dir, ...extra }) as unknown as NodeJS.ProcessEnv;
+      const run = (extra: Record<string, string>) => execFileSync("bash", ["-e", "-c", step("Plan and apply")], { cwd: join(dir, "repo"), env: env(extra), stdio: "ignore" });
+      const log = () => readFileSync(join(dir, "tf.log"), "utf8");
+      run({ PLAN_CODE: "2" });
+      expect(log()).toContain("init -input=false -backend-config=prod.tfbackend");
+      expect(log()).toMatch(/plan .*-out=v19\.tfplan -var-file=prod\.tfvars/);
+      expect(log()).toContain("apply -input=false -lock-timeout=5m v19.tfplan");
+      expect(readFileSync(join(dir, "summary"), "utf8")).toContain("+ aws_vpc.main");
+      rmSync(join(dir, "tf.log"));
+      run({ PLAN_CODE: "0" });
+      expect(log()).not.toContain("apply");
+      expect(() => run({ PLAN_CODE: "1" })).toThrow();
+      execFileSync("bash", ["-e", "-c", step("Report Terraform outputs")], { cwd: join(dir, "repo"), env: env({ EXECUTION: "cmexec1", V19_OUTPUTS_KEY: "k" }), stdio: "ignore" });
+      expect(JSON.parse(readFileSync(join(dir, "body.json"), "utf8"))).toEqual({ outputs: { vpc_id: "vpc-123", subnets: "[\"a\",\"b\"]" } });
     } finally { rmSync(dir, { recursive: true, force: true }); }
   });
 });

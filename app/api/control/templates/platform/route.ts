@@ -1,6 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { currentContext } from "@/lib/auth/currentContext";
-import { platformDeployWorkflow, type PlatformTarget } from "@/lib/releaseops/platformDeployTemplates";
+import { platformDeployWorkflow, type PlatformTarget, type PlatformTemplateInput } from "@/lib/releaseops/platformDeployTemplates";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -9,7 +9,7 @@ const noStore = { "Cache-Control": "private, no-store" };
 /**
  * GET /api/control/templates/platform?target=&name=&…
  * Downloads a generated deploy workflow (Helm, Kustomize, Azure Web Apps, Azure Container Apps, AWS Auto
- * Scaling group, AWS SAM, Google Cloud Functions, Google managed instance group, SSH) for the team's own
+ * Scaling group, AWS SAM, AWS CloudFormation, S3, Terraform, Google Cloud Functions, Google managed instance group, SSH) for the team's own
  * repository. Members only. Generating text changes nothing; the workflow runs only when V19 dispatches it
  * after its gates pass.
  */
@@ -21,7 +21,7 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
   const text = (k: string) => q.get(k) || undefined;
   const r = platformDeployWorkflow({
     target: (q.get("target") ?? "") as PlatformTarget, name: text("name"), namespace: text("namespace"), region: text("region"), resourceGroup: text("resourceGroup"), path: text("path"),
-    imageName: text("imageName"), valuesKey: text("valuesKey"), runtime: text("runtime"), host: text("host"), user: text("user"), appDir: text("appDir"), service: text("service"),
+    imageName: text("imageName"), valuesKey: text("valuesKey"), runtime: text("runtime"), cloud: text("cloud") as PlatformTemplateInput["cloud"], host: text("host"), user: text("user"), appDir: text("appDir"), service: text("service"),
     port: num("port"), healthPath: text("healthPath"), canaryPercent: num("canaryPercent"), observeMinutes: num("observeMinutes"),
   });
   if (!r.ok) return NextResponse.json({ ok: false, error: "template_input_invalid", detail: r.error }, { status: 400, headers: noStore });
