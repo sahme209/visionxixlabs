@@ -2031,7 +2031,7 @@ export function DeployPanel({ identity, onOpenEnvironments }: { identity: Verifi
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div>
             <h2 id="deploy-panel-heading" className="text-sm font-semibold text-white">Deploy</h2>
-            <p className="mt-1 text-[12px] text-zinc-400">Pick an environment and a branch or tag. V19 checks every gate first: approvals, change windows, tests and promotion from a lower environment.</p>
+            <p className="mt-1 text-[12px] text-zinc-400">Pick an environment and a branch or tag. V19 checks every gate first: approvals, change windows, tests and promotion from a lower environment. A production approval has to come from an owner or admin other than the person deploying.</p>
           </div>
           {environments && environments.length > 0 && <label className="block min-w-48">
             <span className="mb-1 block text-[11px] text-zinc-500">Environment</span>
