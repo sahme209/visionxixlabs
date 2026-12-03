@@ -75,6 +75,15 @@ export default function AgentGatewayDocsPage() {
    </ul>
    <p>For each one it shows where it is and what to use instead. It only reads: it never shows the key, changes a file or sends anything to V19. Keys kept elsewhere, such as in a shell profile or another folder, aren&apos;t found, so treat an empty result as a check of those places only.</p>
   </DocSection>
+  <DocSection id="guard-hook" kicker="11" title="Guard Claude Code and Cursor">
+   <p>A coding agent on your laptop runs shell commands with your access. The V19 guard is a hook that checks each command before it runs. Install the <code>vxl</code> command-line tool, set <code>VXL_API_KEY</code> to a key with <code>governance:read</code> and <code>governance:request</code>, then print the settings for your agent:</p>
+   <ul className="list-disc space-y-2 pl-5">
+    <li>Claude Code: <code>vxl guard config --for claude-code</code>, and add the printed <code>hooks</code> block to <code>.claude/settings.json</code> in the repository or <code>~/.claude/settings.json</code> for every project.</li>
+    <li>Cursor: <code>vxl guard config --for cursor</code>, saved as <code>.cursor/hooks.json</code> in the repository or <code>~/.cursor/hooks.json</code>.</li>
+   </ul>
+   <p>Ordinary commands such as builds, tests, <code>git status</code> or <code>terraform plan</code> go straight to the agent&apos;s own permission rules. Commands that apply infrastructure, deploy, publish a package, push to a main branch or force-push, run a database migration or write SQL, read a secret or delete a resource are sent to the gateway first, as a request with the command shown (passwords and tokens hidden). If V19 allows it, the agent&apos;s own rules decide as usual. If it needs approval, the command is stopped and the agent is told the request ID; once a person approves it on <strong>Control → Agent gateway</strong>, the same command goes through the next time the agent runs it, once, within 24 hours. A rejected or refused command stays stopped. The guard keeps the request IDs it is waiting on in <code>~/.cache/v19/guard-requests.json</code> (request IDs and hashes only, no commands or keys).</p>
+   <Callout title="When V19 can&apos;t be reached">By default the guard blocks risky commands when it can&apos;t reach V19 or has no key, and the printed settings tell the agent to block if the hook itself fails to start. Add <code>--on-error open</code> to let them through instead. The guard only ever adds a refusal: it never approves a command your agent&apos;s own rules would stop. It recognizes common cloud, Kubernetes, Terraform, package and database tools; a command it doesn&apos;t recognize is left to the agent&apos;s rules, so keep risky permissions narrow there too.</Callout>
+  </DocSection>
   <DocFooterNav />
  </>;
 }

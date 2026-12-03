@@ -1,5 +1,6 @@
 import { cockpitOrigin } from "../lib/cockpitOrigin";
 import { LocalV19AiPanel } from "../components/LocalV19AiPanel";
+import { AgentGuardSetup } from "../components/AgentGuardSetup";
 import { AgentKeyCheck } from "../components/AgentKeyCheck";
 import { humanError, plainError } from "../lib/errorMessages";
 import { useDesktopUsage, type DesktopUsageRead } from "../lib/useDesktopUsage";
@@ -101,7 +102,7 @@ const sectionKeywords: Record<Section, string> = {
   profile: "name email session sign out logout",
   appearance: "theme density motion contrast accessibility",
   plan: "billing subscription tokens cost usage",
-  agents: "chat keyboard enter conversation queue interrupt approvals key check credentials secrets cloud keys",
+  agents: "chat keyboard enter conversation queue interrupt approvals key check credentials secrets cloud keys claude code cursor hook guard connect agent",
   models: "AI providers gateway approved models",
   permissions: "roles members organization access governance",
   git: "source control branches attribution pull requests",
@@ -850,6 +851,7 @@ function UsageSummaryCard({usage,error}:{usage:DesktopUsageSummary|null;error:st
 function AgentsSection({ prefs, onSave, preferencesLocked }: PreferenceSectionProps) {
   return <div>
     <SectionHeading title="Agents" detail="Conversation behavior is local. Authorization and production safety remain service enforced." />
+    <AgentGuardSetup />
     <AgentKeyCheck />
     <Group label="Conversation">
       <ToggleRow title="Submit with ⌘ / Ctrl + Enter" detail="Use Command–Enter on Mac or Ctrl–Enter on Windows/Linux to send. Enter adds a new line; Shift–Enter always adds a new line." enabled={prefs?.submit_with_command_enter ?? false} disabled={preferencesLocked || !prefs} onToggle={() => prefs && void onSave({ ...prefs, submit_with_command_enter: !prefs.submit_with_command_enter })} />

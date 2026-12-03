@@ -813,6 +813,349 @@ def cmd_listen(args: argparse.Namespace) -> None:
         sys.exit(EXIT_OK)
 
 
+
+# ============================ agent guard hook ============================
+#
+# `vxl guard` runs as a Claude Code PreToolUse hook or a Cursor beforeShellExecution hook.
+# Harmless commands pass straight through to the agent's own permission rules. Commands that
+# change infrastructure, deploy, migrate data, read secrets or delete resources are sent to the
+# V19 agent gateway first: they run only when V19 allows them or a person has approved that
+# exact command. V19 can only add refusals here; it never approves a command the agent's own
+# rules would block.
+
+import re as _re
+import shlex as _shlex
+
+_SEGMENT_SPLIT = _re.compile(r"\s*(?:&&|\|\||;|\||\n)\s*")
+_ENV_WORDS = (
+    ("production", _re.compile(r"(?<![a-z0-9])(prod|production|prd|live)(?![a-z0-9])", _re.I)),
+    ("staging", _re.compile(r"(?<![a-z0-9])(staging|stage|stg|uat|preprod)(?![a-z0-9])", _re.I)),
+    ("development", _re.compile(r"(?<![a-z0-9])(dev|development|sandbox|local)(?![a-z0-9])", _re.I)),
+)
+_SQL_WRITE = _re.compile(r"\b(drop|truncate|delete\s+from|alter\s+table|update\s+\w+\s+set|insert\s+into|grant|revoke)\b", _re.I)
+_REDACTIONS = (
+    (_re.compile(r"(://[^:/\s@]+:)[^@\s]+@"), r"\1***@"),
+    (_re.compile(r"((?:password|passwd|pwd|token|secret|api[_-]?key)\s*[=:]\s*)\S+", _re.I), r"\1***"),
+    (_re.compile(r"(--(?:password|token|secret|api-key)[= ])\S+", _re.I), r"\1***"),
+    (_re.compile(r"\b(AKIA|ASIA)[A-Z0-9]{16}\b"), "***"),
+    (_re.compile(r"\b(vxlk_live_|ghp_|github_pat_|sk-)[A-Za-z0-9_\-]{8,}"), "***"),
+)
+
+
+def redact_command(command: str) -> str:
+    """Hide passwords, tokens and keys before a command is shown to approvers."""
+    for pattern, replacement in _REDACTIONS:
+        command = pattern.sub(replacement, command)
+    return command
+
+
+def guess_environment(command: str) -> str:
+    for name, pattern in _ENV_WORDS:
+        if pattern.search(command):
+            return name
+    return "unknown"
+
+
+def _words(segment: str) -> list:
+    try:
+        words = _shlex.split(segment)
+    except ValueError:
+        words = segment.split()
+    # Skip leading VAR=value assignments and wrappers such as sudo, env or time.
+    while words and (_re.match(r"^[A-Za-z_][A-Za-z0-9_]*=", words[0]) or words[0] in ("sudo", "env", "time", "nohup", "exec", "command")):
+        words = words[1:]
+    if words:
+        words[0] = words[0].rsplit("/", 1)[-1]
+    return words
+
+
+_KUBECTL_SUBCOMMANDS = frozenset("get describe logs explain top diff exec port-forward proxy cp auth api-resources api-versions config version cluster-info events wait apply create replace patch scale rollout set edit drain cordon uncordon label annotate autoscale delete expose run debug attach taint certificate kustomize".split())
+_HELM_SUBCOMMANDS = frozenset("install upgrade rollback uninstall delete list ls status get history template lint show search repo dependency pull push package test version env plugin registry diff".split())
+
+
+def _classify_segment(segment: str) -> Optional[str]:
+    w = _words(segment)
+    if not w:
+        return None
+    tool, rest = w[0], w[1:]
+    verbs = [x for x in rest if not x.startswith("-")]
+    first = verbs[0] if verbs else ""
+    lowered = segment.lower()
+
+    if tool in ("terraform", "tofu", "terragrunt"):
+        if first == "destroy" or ("apply" in verbs and "-destroy" in rest):
+            return "delete_resource"
+        if first in ("apply", "import", "taint", "untaint") or verbs[:2] in (["state", "rm"], ["state", "mv"], ["state", "push"]):
+            return "infra_change"
+        return None
+    if tool == "pulumi":
+        return "delete_resource" if first == "destroy" else "infra_change" if first in ("up", "update", "import", "refresh") else None
+    if tool in ("kubectl", "oc", "helm"):
+        # Flag values such as --context prod-eu come before the subcommand; skip to the first real one.
+        known = _KUBECTL_SUBCOMMANDS if tool != "helm" else _HELM_SUBCOMMANDS
+        sub = [v for v in verbs if v in known]
+        if sub:
+            verbs = verbs[verbs.index(sub[0]):]
+            first = sub[0]
+    if tool in ("kubectl", "oc"):
+        if first == "delete":
+            return "delete_resource"
+        if first in ("apply", "create", "replace", "patch", "scale", "rollout", "set", "edit", "drain", "cordon", "label", "annotate", "autoscale"):
+            return "deploy"
+        if first == "get" and len(verbs) > 1 and verbs[1].startswith("secret") and ("-o" in rest or any(x.startswith("-o") or x.startswith("--output") for x in rest)):
+            return "secret_access"
+        return None
+    if tool == "helm":
+        return "delete_resource" if first in ("uninstall", "delete") else "deploy" if first in ("install", "upgrade", "rollback") else None
+    if tool == "aws" and len(verbs) >= 2:
+        service, op = verbs[0], verbs[1]
+        if (service == "secretsmanager" and op == "get-secret-value") or (service == "ssm" and op.startswith("get-parameter") and "--with-decryption" in rest):
+            return "secret_access"
+        if op.startswith(("delete-", "terminate-", "remove-", "deregister-", "purge-")) or (service == "s3" and op in ("rm", "rb")):
+            return "delete_resource"
+        if service == "s3" and op in ("cp", "mv", "sync") and len(verbs) > 3 and verbs[-1].startswith("s3://"):
+            return "deploy"
+        if service in ("cloudformation", "ecs", "lambda", "elasticbeanstalk") and op.startswith(("deploy", "update-", "create-", "execute-change-set")):
+            return "deploy"
+        if op.startswith(("create-", "put-", "update-", "modify-", "attach-", "detach-", "run-", "start-", "stop-", "reboot-", "set-", "associate-", "disassociate-", "authorize-", "revoke-", "replace-", "restore-", "import-", "add-")) or op == "deploy":
+            return "infra_change"
+        return None
+    if tool == "gcloud":
+        if "secrets" in verbs and "access" in verbs:
+            return "secret_access"
+        if "delete" in verbs:
+            return "delete_resource"
+        if "deploy" in verbs:
+            return "deploy"
+        if any(v in verbs for v in ("create", "update", "set-iam-policy", "add-iam-policy-binding", "remove-iam-policy-binding", "resize", "patch")):
+            return "infra_change"
+        return None
+    if tool == "az":
+        if "secret" in verbs and "show" in verbs:
+            return "secret_access"
+        if "delete" in verbs:
+            return "delete_resource"
+        if any(v in verbs for v in ("create", "update", "set", "deploy", "restart", "start", "stop", "scale", "swap")):
+            return "deploy" if "deploy" in verbs or "swap" in verbs else "infra_change"
+        return None
+    if tool == "git" and first == "push":
+        forced = any(x in ("-f", "--force", "--force-with-lease", "--mirror", "--delete", "-d") or x.startswith("--force") for x in rest) or any(x.startswith("+") or x.startswith(":") for x in verbs[1:])
+        default_branch = any(x.split(":")[-1].lstrip("+") in ("main", "master", "production", "prod", "release") for x in verbs[1:])
+        if forced:
+            return "run_command"
+        return "merge" if default_branch else None
+    if tool in ("npm", "pnpm", "yarn", "bun") and first == "publish":
+        return "deploy"
+    if (tool in ("twine",) and first == "upload") or (tool == "cargo" and first == "publish") or (tool == "gem" and first == "push") or (tool in ("docker", "podman") and first == "push"):
+        return "deploy"
+    if tool == "gh" and verbs[:2] in (["pr", "merge"], ["release", "create"], ["workflow", "run"], ["repo", "delete"]):
+        return "delete_resource" if verbs[:2] == ["repo", "delete"] else "merge" if verbs[:2] == ["pr", "merge"] else "deploy"
+    if tool in ("vercel", "netlify", "flyctl", "fly", "railway", "wrangler", "firebase", "serverless", "sls", "cdk", "sam", "eb", "heroku", "ansible-playbook"):
+        if tool == "vercel" and (not verbs or first in ("deploy", "promote", "rollback", "alias")) and ("--prod" in rest or first in ("promote", "rollback", "alias")):
+            return "deploy"
+        if tool in ("cdk",) and first == "destroy":
+            return "delete_resource"
+        if first in ("deploy", "up", "publish", "release", "promote", "rollback") or tool == "ansible-playbook" or (tool == "heroku" and first.startswith(("releases:", "config:set", "ps:scale"))):
+            return "deploy"
+        return None
+    if (tool in ("prisma",) or (tool in ("npx", "pnpx", "bunx") and first == "prisma")) and ("migrate" in verbs and any(v in verbs for v in ("deploy", "reset", "resolve")) or verbs[-2:] == ["db", "push"] or ("db" in verbs and "push" in verbs)):
+        return "data_migration"
+    if tool in ("flyway", "liquibase") and first in ("migrate", "update", "clean", "repair", "rollback"):
+        return "data_migration"
+    if tool == "alembic" and first in ("upgrade", "downgrade"):
+        return "data_migration"
+    if tool in ("rails", "rake", "bin/rails") and any(v.startswith("db:") and v not in ("db:version",) for v in verbs):
+        return "data_migration"
+    if tool in ("psql", "mysql", "mariadb", "sqlcmd", "sqlite3", "mongosh", "cqlsh", "clickhouse-client") and _SQL_WRITE.search(lowered):
+        return "data_migration"
+    if tool in ("dropdb", "dropuser"):
+        return "delete_resource"
+    return None
+
+
+_RISK_ORDER = ("delete_resource", "secret_access", "data_migration", "infra_change", "deploy", "merge", "run_command")
+
+
+def classify_shell_command(command: str) -> Optional[Dict[str, str]]:
+    """Return the gateway action for a risky shell command, or None for a harmless one.
+
+    A compound command (a && b; c | d) takes its riskiest part. Pure: no I/O.
+    """
+    if not command or not command.strip():
+        return None
+    kinds = [k for k in (_classify_segment(s) for s in _SEGMENT_SPLIT.split(command) if s.strip()) if k]
+    if not kinds:
+        return None
+    kind = min(kinds, key=_RISK_ORDER.index)
+    return {"actionKind": kind, "environment": guess_environment(command)}
+
+
+def _read_hook_input() -> Dict[str, Any]:
+    raw = sys.stdin.read()
+    try:
+        data = json.loads(raw) if raw.strip() else {}
+    except ValueError:
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+def _hook_command(data: Dict[str, Any]) -> str:
+    tool_input = data.get("tool_input")
+    if isinstance(tool_input, dict) and isinstance(tool_input.get("command"), str):
+        return tool_input["command"]
+    return data["command"] if isinstance(data.get("command"), str) else ""
+
+
+def _guard_reply(target: str, decision: str, message: str = "") -> None:
+    """decision: pass (let the agent's own rules decide) or deny."""
+    if target == "cursor":
+        if decision == "deny":
+            print(json.dumps({"continue": True, "permission": "deny", "userMessage": message, "agentMessage": message, "user_message": message, "agent_message": message}))
+        else:
+            print(json.dumps({"continue": True}))
+        return
+    if decision == "deny":
+        print(json.dumps({"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny", "permissionDecisionReason": message}}))
+
+
+class _GuardState:
+    """Remembers which gateway request belongs to which exact command, on this computer only.
+
+    Stored in VXL_GUARD_STATE or ~/.cache/v19/guard-requests.json. Holds request IDs and hashes, never
+    commands or keys. Entries older than a day are dropped, matching the gateway's approval lifetime.
+    """
+
+    def __init__(self) -> None:
+        self.path = os.environ.get("VXL_GUARD_STATE") or os.path.join(os.path.expanduser("~"), ".cache", "v19", "guard-requests.json")
+        try:
+            with open(self.path, "r", encoding="utf-8") as fh:
+                data = json.load(fh)
+            self.entries = {k: v for k, v in data.items() if isinstance(v, dict) and time.time() - float(v.get("at", 0)) < 86400} if isinstance(data, dict) else {}
+        except (OSError, ValueError, TypeError):
+            self.entries = {}
+
+    def get(self, key: str) -> Optional[str]:
+        entry = self.entries.get(key)
+        return str(entry["id"]) if entry and entry.get("id") else None
+
+    def remember(self, key: str, request_id: str) -> None:
+        self.entries[key] = {"id": request_id, "at": time.time()}
+        self._save()
+
+    def forget(self, key: str) -> None:
+        if self.entries.pop(key, None) is not None:
+            self._save()
+
+    def _save(self) -> None:
+        try:
+            os.makedirs(os.path.dirname(self.path), exist_ok=True)
+            tmp = self.path + ".tmp"
+            with open(tmp, "w", encoding="utf-8") as fh:
+                json.dump(self.entries, fh)
+            os.replace(tmp, self.path)
+        except OSError:
+            pass  # Best-effort: without the file the guard just asks again.
+
+
+def _guard_key(api_key: str, action: Dict[str, str], target: str, summary: str) -> str:
+    material = "\x00".join([hashlib.sha256(api_key.encode()).hexdigest(), action["actionKind"], action["environment"], target, summary])
+    return hashlib.sha256(material.encode()).hexdigest()
+
+
+def cmd_guard(args: argparse.Namespace) -> None:
+    """Hook entry point: always exits 0 and answers in the hook's own JSON."""
+    target = args.target
+    data = _read_hook_input()
+    command = _hook_command(data)
+    if target == "claude-code" and data.get("tool_name") not in (None, "Bash"):
+        sys.exit(EXIT_OK)
+    action = classify_shell_command(command)
+    if action is None:
+        _guard_reply(target, "pass")
+        sys.exit(EXIT_OK)
+
+    def unreachable(why: str) -> NoReturn:
+        if args.on_error == "open":
+            sys.stderr.write(f"vxl guard: {why}; letting the command through because --on-error open is set.\n")
+            _guard_reply(target, "pass")
+        else:
+            _guard_reply(target, "deny", f"V19 could not check this command ({why}), so it was blocked. Fix the connection to V19 and try again.")
+        sys.exit(EXIT_OK)
+
+    api_key = args.api_key or os.environ.get("VXL_API_KEY")
+    if not api_key:
+        unreachable("no V19 API key: set VXL_API_KEY to a key with governance:read and governance:request")
+    cwd = data.get("cwd") if isinstance(data.get("cwd"), str) else os.getcwd()
+    target_name = args.repo or os.path.basename(os.path.normpath(cwd)) or "local"
+    shown = redact_command(command.strip())
+    summary = f"Shell command: {shown[:400]}"
+    state = _GuardState()
+    key = _guard_key(api_key, action, target_name, summary)
+    try:
+        client = VisionXIXLabs(api_key=api_key, base_url=args.base_url or os.environ.get("VXL_API_BASE", "https://visionxixlabs.com"))
+        # The gateway returns a waiting request when asked again, but not an approved one, so the guard
+        # remembers its own request for this exact command and reads that one back.
+        known = state.get(key)
+        request: Any = None
+        if known:
+            try:
+                request = (client.get_agent_approval(known) or {}).get("request")
+            except VXLApiError as e:
+                if e.status != 404:
+                    raise
+                state.forget(key)
+        if isinstance(request, dict) and request.get("status") == "rejected":
+            state.forget(key)
+            _guard_reply(target, "deny", f"A person rejected request {request.get('id', '?')} for this command in V19. It won't run; ask them before trying another way.")
+            sys.exit(EXIT_OK)
+        if not (isinstance(request, dict) and (request.get("mayProceed") is True or request.get("reason") in ("awaiting_approval", "deployment_freeze_active"))):
+            state.forget(key)
+            result = client.request_agent_approval(action_kind=action["actionKind"], target=target_name, summary=summary, environment=action["environment"], agent_name=args.agent)
+            request = result.get("request") if isinstance(result, dict) else None
+    except VXLApiError as e:
+        unreachable(f"V19 answered {e.status} {e.code}")
+    except OSError as e:
+        unreachable(f"network error: {e}")
+    if not isinstance(request, dict):
+        unreachable("unexpected answer from V19")
+    if request.get("mayProceed") is True:
+        # One approval lets this exact command through once; running it again asks again.
+        state.forget(key)
+        _guard_reply(target, "pass")
+        sys.exit(EXIT_OK)
+    if request.get("reason") in ("awaiting_approval", "deployment_freeze_active") and request.get("id"):
+        state.remember(key, str(request["id"]))
+    reasons = "; ".join(str(r) for r in (request.get("policyReasons") or [])[:3])
+    rid = request.get("id", "?")
+    if request.get("reason") == "awaiting_approval":
+        message = (f"V19 needs a person to approve this {action['actionKind'].replace('_', ' ')} ({request.get('riskLevel', '?')} risk). "
+                   f"Request {rid} is waiting in Control → Agent gateway. Run the same command again after it is approved; the approval lets this exact command run once, within 24 hours.")
+    elif request.get("reason") == "deployment_freeze_active":
+        message = f"Request {rid} is approved, but a deployment freeze is active in V19. Run the same command again after the freeze ends."
+    else:
+        message = f"V19 policy refuses this command (request {rid}: {request.get('reason', 'denied')})."
+    if reasons:
+        message += f" Why: {reasons}."
+    _guard_reply(target, "deny", message)
+    sys.exit(EXIT_OK)
+
+
+def guard_hook_config(target: str, on_error: str, program: Optional[str] = None) -> Dict[str, Any]:
+    # The full path to this script, so the hook works even when the agent's shell has a different PATH.
+    program = program or _shlex.quote(os.path.realpath(__file__))
+    command = program + " guard --for " + target + ("" if on_error == "closed" else " --on-error open")
+    closed = on_error == "closed"
+    if target == "cursor":
+        return {"version": 1, "hooks": {"beforeShellExecution": [{"command": command, "timeout": 30000, **({"failClosed": True} if closed else {})}]}}
+    # onFailure "block" also blocks the command if the hook itself can't start (vxl missing, crash).
+    return {"hooks": {"PreToolUse": [{"matcher": "Bash", "hooks": [{"type": "command", "command": command, "timeout": 30, **({"onFailure": "block"} if closed else {})}]}]}}
+
+
+def cmd_guard_config(args: argparse.Namespace) -> None:
+    print(json.dumps(guard_hook_config(args.target, args.on_error), indent=2))
+    sys.exit(EXIT_OK)
+
+
 # ============================ argparse wiring ============================
 
 
@@ -875,6 +1218,16 @@ def build_parser() -> argparse.ArgumentParser:
     p_ask.add_argument("--file", action="append", help="Changed file path (repeatable); sensitive or wide changes need approval.")
     p_ask.add_argument("--wait", type=int, default=0, help="Seconds to wait for a human approval (default 0).")
     p_ask.add_argument("--poll", type=int, default=5, help="Seconds between status checks while waiting.")
+
+    p_guard = sub.add_parser("guard", help="Agent hook: send risky shell commands to V19 before they run (Claude Code, Cursor).")
+    p_guard.add_argument("--for", dest="target", choices=["claude-code", "cursor"], default="claude-code", help="Which agent calls the hook.")
+    p_guard.add_argument("--on-error", choices=["closed", "open"], default="closed", help="When V19 can't be reached: block risky commands (closed, default) or let them through (open).")
+    p_guard.add_argument("--agent", default="coding-agent", help="Agent name shown to approvers.")
+    p_guard.add_argument("--repo", help="Target shown to approvers (default: the working folder's name).")
+    p_guard_sub = p_guard.add_subparsers(dest="guard_cmd")
+    p_guard_cfg = p_guard_sub.add_parser("config", help="Print the hook settings to paste into the agent's config.")
+    p_guard_cfg.add_argument("--for", dest="target", choices=["claude-code", "cursor"], default="claude-code")
+    p_guard_cfg.add_argument("--on-error", choices=["closed", "open"], default="closed")
 
     p_outcome = sub.add_parser("outcome", help="Report the outcome of an approved action.")
     p_outcome.add_argument("request_id")
@@ -984,6 +1337,8 @@ def dispatch(args: argparse.Namespace) -> None:
             return cmd_audit_export(args)
     if args.cmd == "verify":
         return cmd_verify(args)
+    if args.cmd == "guard":
+        return cmd_guard_config(args) if getattr(args, "guard_cmd", None) == "config" else cmd_guard(args)
     if args.cmd == "deploy-token":
         return cmd_deploy_token(args)
     if args.cmd == "runbook":
@@ -1003,6 +1358,9 @@ def main(argv: Optional[list] = None) -> None:
 # Internal helpers for the test suite to import without invoking argparse.
 __all__ = [
     "build_parser",
+    "classify_shell_command",
+    "redact_command",
+    "guard_hook_config",
     "dispatch",
     "resolve_api_key",
     "color",

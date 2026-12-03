@@ -595,3 +595,149 @@ class VerifyTests(unittest.TestCase):
         code, _, err = self._run(["verify", "--env", "production", "--commit", "abc123"], _FakeEvidenceClient(_GOOD))
         self.assertEqual(code, vxl_cli.EXIT_BAD_INVOCATION)
         self.assertIn("40-character", err)
+
+
+
+# ============================ agent guard hook ============================
+
+
+class GuardClassificationTests(unittest.TestCase):
+    def kind(self, command: str) -> Optional[str]:
+        result = vxl_cli.classify_shell_command(command)
+        return result["actionKind"] if result else None
+
+    def test_harmless_commands_pass(self) -> None:
+        for command in ["ls -la", "git status", "npm test", "terraform plan", "kubectl get pods -n prod",
+                        "aws s3 ls", "aws ec2 describe-instances", "git push origin feature/x", "helm list", "psql -c 'select 1'", ""]:
+            self.assertIsNone(vxl_cli.classify_shell_command(command), command)
+
+    def test_risky_commands_are_classified(self) -> None:
+        cases = {
+            "terraform apply -auto-approve": "infra_change",
+            "terraform destroy": "delete_resource",
+            "kubectl apply -f deploy.yaml": "deploy",
+            "kubectl delete ns payments": "delete_resource",
+            "helm upgrade web ./chart": "deploy",
+            "aws ec2 terminate-instances --instance-ids i-1": "delete_resource",
+            "aws secretsmanager " + "get-secret-value --secret-id db": "secret_access",
+            "aws iam attach-role-policy --role-name x --policy-arn y": "infra_change",
+            "gcloud run deploy api --region us-central1": "deploy",
+            "az group delete -n rg-prod": "delete_resource",
+            "git push --force origin main": "run_command",
+            "git push origin main": "merge",
+            "npm publish": "deploy",
+            "docker push ghcr.io/acme/web:1": "deploy",
+            "npx prisma migrate deploy": "data_migration",
+            "psql $DATABASE_URL -c 'DROP TABLE users'": "data_migration",
+            "vercel --prod": "deploy",
+            "sudo AWS_PROFILE=prod /usr/local/bin/terraform apply": "infra_change",
+        }
+        for command, expected in cases.items():
+            self.assertEqual(self.kind(command), expected, command)
+
+    def test_compound_command_takes_the_riskiest_part(self) -> None:
+        self.assertEqual(self.kind("npm run build && kubectl delete deploy web && echo done"), "delete_resource")
+
+    def test_environment_is_guessed_from_the_command(self) -> None:
+        self.assertEqual(vxl_cli.classify_shell_command("kubectl --context prod-eu apply -f x.yaml")["environment"], "production")
+        self.assertEqual(vxl_cli.classify_shell_command("helm upgrade web ./chart -n staging")["environment"], "staging")
+        self.assertEqual(vxl_cli.classify_shell_command("terraform apply")["environment"], "unknown")
+
+    def test_secrets_are_redacted_before_they_are_shown(self) -> None:
+        shown = vxl_cli.redact_command("psql postgres://app:hunter2@db/prod -c 'DROP TABLE x' PGPASSWORD=abc --token ghp_abcdefghijklmnop AKIAABCDEFGHIJKLMNOP")
+        for secret in ("hunter2", "=abc", "ghp_abcdefghijklmnop", "AKIAABCDEFGHIJKLMNOP"):
+            self.assertNotIn(secret, shown)
+
+    def test_hook_config_shapes(self) -> None:
+        claude = vxl_cli.guard_hook_config("claude-code", "closed", program="vxl")
+        self.assertEqual(claude["hooks"]["PreToolUse"][0]["matcher"], "Bash")
+        self.assertEqual(claude["hooks"]["PreToolUse"][0]["hooks"][0]["command"], "vxl guard --for claude-code")
+        cursor = vxl_cli.guard_hook_config("cursor", "open", program="vxl")
+        self.assertEqual(cursor["hooks"]["beforeShellExecution"][0]["command"], "vxl guard --for cursor --on-error open")
+        self.assertNotIn("failClosed", cursor["hooks"]["beforeShellExecution"][0])
+        self.assertEqual(claude["hooks"]["PreToolUse"][0]["hooks"][0]["onFailure"], "block")
+        self.assertTrue(vxl_cli.guard_hook_config("claude-code", "closed")["hooks"]["PreToolUse"][0]["hooks"][0]["command"].endswith("vxl_cli.py guard --for claude-code"))
+
+
+class GuardHookTests(unittest.TestCase):
+    def setUp(self) -> None:
+        import tempfile
+        self.tmp = tempfile.TemporaryDirectory()
+        self.state_path = os.path.join(self.tmp.name, "guard.json")
+
+    def tearDown(self) -> None:
+        self.tmp.cleanup()
+
+    def run_guard(self, payload: Dict[str, Any], argv: List[str], client: Any = None, env: Optional[Dict[str, str]] = None) -> Dict[str, Any]:
+        import json
+        out = StringIO()
+        with patch.object(sys, "stdin", StringIO(json.dumps(payload))), patch.object(sys, "stdout", out), \
+             patch.object(sys, "stderr", StringIO()), patch.dict(os.environ, {"VXL_GUARD_STATE": self.state_path, **(env or {})}, clear=True), \
+             patch.object(vxl_cli, "VisionXIXLabs", lambda **_: client):
+            with self.assertRaises(SystemExit) as exit_info:
+                vxl_cli.main(argv)
+        self.assertEqual(exit_info.exception.code, 0)
+        text = out.getvalue().strip()
+        return json.loads(text) if text else {}
+
+    def fake(self, request: Dict[str, Any]) -> Any:
+        class Fake:
+            calls: List[Dict[str, Any]] = []
+
+            reads: List[str] = []
+
+            def request_agent_approval(self, **kwargs: Any) -> Dict[str, Any]:
+                Fake.calls.append(kwargs)
+                return {"request": request}
+
+            def get_agent_approval(self, request_id: str) -> Dict[str, Any]:
+                Fake.reads.append(request_id)
+                return {"request": request}
+        return Fake()
+
+    def test_the_approved_request_is_read_back_and_used_once(self) -> None:
+        payload = {"tool_name": "Bash", "tool_input": {"command": "terraform apply"}, "cwd": "/w/infra"}
+        waiting = {"id": "req_9", "status": "pending", "mayProceed": False, "reason": "awaiting_approval", "riskLevel": "high"}
+        client = self.fake(waiting)
+        self.assertEqual(self.run_guard(payload, ["guard"], client, {"VXL_API_KEY": "k"})["hookSpecificOutput"]["permissionDecision"], "deny")
+        waiting.update(status="approved", mayProceed=True, reason="approved")
+        self.assertEqual(self.run_guard(payload, ["guard"], client, {"VXL_API_KEY": "k"}), {})
+        self.assertEqual(type(client).reads, ["req_9"])
+        self.assertEqual(len(type(client).calls), 1)
+        # Used once: the next run asks V19 again instead of reusing the approval.
+        self.run_guard(payload, ["guard"], client, {"VXL_API_KEY": "k"})
+        self.assertEqual(len(type(client).calls), 2)
+
+    def test_harmless_command_passes_without_calling_v19(self) -> None:
+        self.assertEqual(self.run_guard({"tool_name": "Bash", "tool_input": {"command": "ls"}}, ["guard"]), {})
+
+    def test_waiting_approval_denies_with_the_request_id(self) -> None:
+        client = self.fake({"id": "req_1", "mayProceed": False, "reason": "awaiting_approval", "riskLevel": "high"})
+        reply = self.run_guard({"tool_name": "Bash", "tool_input": {"command": "terraform apply"}, "cwd": "/w/infra"}, ["guard"], client, {"VXL_API_KEY": "k"})
+        output = reply["hookSpecificOutput"]
+        self.assertEqual(output["permissionDecision"], "deny")
+        self.assertIn("req_1", output["permissionDecisionReason"])
+        self.assertEqual(type(client).calls[-1]["target"], "infra")
+
+    def test_approved_command_passes(self) -> None:
+        client = self.fake({"id": "req_1", "mayProceed": True, "reason": "approved"})
+        self.assertEqual(self.run_guard({"tool_name": "Bash", "tool_input": {"command": "terraform apply"}}, ["guard"], client, {"VXL_API_KEY": "k"}), {})
+
+    def test_missing_key_fails_closed_by_default_and_open_when_asked(self) -> None:
+        closed = self.run_guard({"tool_name": "Bash", "tool_input": {"command": "kubectl delete ns x"}}, ["guard"])
+        self.assertEqual(closed["hookSpecificOutput"]["permissionDecision"], "deny")
+        self.assertEqual(self.run_guard({"tool_name": "Bash", "tool_input": {"command": "kubectl delete ns x"}}, ["guard", "--on-error", "open"]), {})
+
+    def test_network_error_fails_closed(self) -> None:
+        class Down:
+            def request_agent_approval(self, **_: Any) -> Dict[str, Any]:
+                raise OSError("connection refused")
+        reply = self.run_guard({"tool_name": "Bash", "tool_input": {"command": "helm upgrade web ."}}, ["guard"], Down(), {"VXL_API_KEY": "k"})
+        self.assertEqual(reply["hookSpecificOutput"]["permissionDecision"], "deny")
+
+    def test_cursor_answers_in_its_own_format(self) -> None:
+        client = self.fake({"id": "req_2", "mayProceed": False, "reason": "denied_by_policy", "policyReasons": ["Deleting production resources is never approvable"]})
+        reply = self.run_guard({"command": "kubectl delete ns payments --context prod", "cwd": "/w/app"}, ["guard", "--for", "cursor"], client, {"VXL_API_KEY": "k"})
+        self.assertEqual(reply["permission"], "deny")
+        self.assertIn("never approvable", reply["agentMessage"])
+        self.assertEqual(self.run_guard({"command": "ls"}, ["guard", "--for", "cursor"]), {"continue": True})

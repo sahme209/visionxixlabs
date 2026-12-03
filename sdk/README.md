@@ -65,6 +65,23 @@ curl -fsS -H "Authorization: Bearer $VXL_API_KEY" \
   | jq -e '.gate.passed' >/dev/null || exit 1
 ```
 
+## Guard Claude Code and Cursor: `vxl guard`
+
+`vxl guard` is a hook for coding agents. Harmless shell commands go to the
+agent's own permission rules. Commands that apply infrastructure, deploy,
+publish, push to a main branch or force-push, migrate a database, read a secret
+or delete a resource become an agent gateway request first (`/api/v1/governance/requests`,
+scopes `governance:read` + `governance:request`), with passwords and tokens hidden.
+The command runs only when V19 allows it or a person approved that exact command
+(once, within 24 hours). By default the guard blocks risky commands when V19 can't
+be reached; `--on-error open` lets them through.
+
+```bash
+export VXL_API_KEY="vxlk_live_…"
+vxl guard config --for claude-code   # add to .claude/settings.json
+vxl guard config --for cursor        # save as .cursor/hooks.json
+```
+
 ## Governed deploys from CI: `/api/v1/deployments`
 
 Start a deployment from any CI system or script and get exactly the gates a person
