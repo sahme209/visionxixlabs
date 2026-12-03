@@ -529,6 +529,13 @@ class VisionXIXLabs:
             body["detail"] = detail
         return self._post(f"/api/v1/governance/requests/{quote(request_id, safe='')}/outcome", body)
 
+    def get_agent_credentials(self, request_id: str, audience: Optional[str] = None) -> Dict[str, Any]:
+        """POST /api/v1/governance/requests/{id}/credentials — one short-lived OpenID Connect token for a
+        person-approved deploy, infra_change, data_migration or run_command in a named environment.
+        Subject: org:<workspace>:env:<slug>:agent. Scope: governance:request."""
+        body: Dict[str, Any] = {"audience": audience} if audience else {}
+        return self._post(f"/api/v1/governance/requests/{quote(request_id, safe='')}/credentials", body)
+
     # ------------------------------- internals
 
     def _get(self, path: str) -> Dict[str, Any]:

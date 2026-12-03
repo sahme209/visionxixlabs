@@ -30,6 +30,7 @@ export const MCP_TOOLS = [
   { name: "axiom_request_approval", scope: "governance:request" as GatewayScope, description: "Request approval for one exact action. Low-risk actions are allowed at once; others wait for a workspace admin. Do not proceed until axiom_get_approval returns mayProceed=true.", inputSchema: actionSchema },
   { name: "axiom_get_approval", scope: "governance:read" as GatewayScope, description: "Get the status of an approval request. Proceed only when mayProceed is true.", inputSchema: { type: "object", properties: { requestId: { type: "string" } }, required: ["requestId"] } },
   { name: "axiom_record_outcome", scope: "governance:request" as GatewayScope, description: "After acting on an allowed or approved request, report what happened so Axiom keeps an audit record.", inputSchema: { type: "object", properties: { requestId: { type: "string" }, outcome: { type: "string", enum: [...OUTCOMES] }, detail: { type: "string" } }, required: ["requestId", "outcome"] } },
+  { name: "axiom_get_credentials", scope: "governance:request" as GatewayScope, description: "After a person approves a deploy, infra_change, data_migration or run_command in a named environment, get one short-lived OpenID Connect token for that environment instead of using a stored cloud key. Exchange it with your cloud (for AWS: AssumeRoleWithWebIdentity on the role the workspace set up for agents). One token per approved request.", inputSchema: { type: "object", properties: { requestId: { type: "string" }, audience: { type: "string", description: "Optional token audience; defaults to sts.amazonaws.com." } }, required: ["requestId"] } },
 ] as const;
 export type McpToolName = (typeof MCP_TOOLS)[number]["name"];
 
@@ -38,6 +39,7 @@ export interface GatewayOps {
   request(args: unknown): Promise<unknown>;
   get(requestId: string): Promise<unknown>;
   outcome(requestId: string, args: unknown): Promise<unknown>;
+  credentials(requestId: string, args: unknown): Promise<unknown>;
 }
 
 type JsonRpcId = string | number | null;
@@ -72,7 +74,7 @@ export async function dispatchMcp(rpc: Rpc, ops: GatewayOps): Promise<McpReply> 
   switch (rpc.method) {
     case "initialize":
       return ok(id, { protocolVersion: MCP_PROTOCOL_VERSION, capabilities: { tools: { listChanged: false } }, serverInfo: { name: "axiom-governance-gateway", version: "1.0.0" },
-        instructions: "Axiom governs consequential actions. Before deploying, merging, changing infrastructure, migrating data or touching secrets, call axiom_request_approval and wait for mayProceed=true. Report the outcome afterwards." });
+        instructions: "Axiom governs consequential actions. Before deploying, merging, changing infrastructure, migrating data or touching secrets, call axiom_request_approval and wait for mayProceed=true. If the action needs cloud access, call axiom_get_credentials for a short-lived token instead of using a stored key. Report the outcome afterwards." });
     case "ping": return ok(id, {});
     case "tools/list": return ok(id, { tools: MCP_TOOLS.map(({ name, description, inputSchema }) => ({ name, description, inputSchema })) });
     case "tools/call": {
@@ -88,6 +90,10 @@ export async function dispatchMcp(rpc: Rpc, ops: GatewayOps): Promise<McpReply> 
         if (name === "axiom_record_outcome") {
           if (typeof args.requestId !== "string") return toolText(id, { ok: false, error: "invalid_request_id" }, true);
           const r = await ops.outcome(args.requestId, args); return toolText(id, r, !(r as { ok?: boolean }).ok);
+        }
+        if (name === "axiom_get_credentials") {
+          if (typeof args.requestId !== "string") return toolText(id, { ok: false, error: "invalid_request_id" }, true);
+          const r = await ops.credentials(args.requestId, args); return toolText(id, r, !(r as { ok?: boolean }).ok);
         }
         return err(id, -32602, "unknown tool");
       } catch { return toolText(id, { ok: false, error: "gateway_unavailable" }, true); }

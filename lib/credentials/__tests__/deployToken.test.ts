@@ -32,3 +32,31 @@ describe("deploy token", () => {
     expect(matchRunningDeployment({ deployments: [dep({ workflowRunId: null, createdAt: new Date(now.getTime() - 20 * 60_000) })], deploymentId: "d1", now })).toEqual({ ok: false, error: "workflow_run_mismatch" });
   });
 });
+
+describe("agent credentials", () => {
+  const approved = { status: "approved", policyDecision: "require_approval", decidedByUserId: "u1", outcome: null, actionKind: "infra_change", environmentId: "env1", expiresAt: new Date(now.getTime() + 60_000) };
+
+  it("issues only for a person's approval of an eligible action in a named environment", async () => {
+    const { agentCredentialEligibility } = await import("../deployToken");
+    expect(agentCredentialEligibility(approved, now)).toEqual({ ok: true });
+    expect(agentCredentialEligibility({ ...approved, policyDecision: "allow" }, now)).toEqual({ ok: false, error: "not_approved_by_a_person" });
+    expect(agentCredentialEligibility({ ...approved, status: "pending" }, now)).toEqual({ ok: false, error: "not_approved_by_a_person" });
+    expect(agentCredentialEligibility({ ...approved, decidedByUserId: null }, now)).toEqual({ ok: false, error: "not_approved_by_a_person" });
+    expect(agentCredentialEligibility({ ...approved, status: "completed", outcome: "succeeded" }, now)).toEqual({ ok: false, error: "already_settled" });
+    expect(agentCredentialEligibility({ ...approved, expiresAt: now }, now)).toEqual({ ok: false, error: "expired" });
+    expect(agentCredentialEligibility({ ...approved, actionKind: "secret_access" }, now)).toEqual({ ok: false, error: "action_not_eligible" });
+    expect(agentCredentialEligibility({ ...approved, actionKind: "merge" }, now)).toEqual({ ok: false, error: "action_not_eligible" });
+    expect(agentCredentialEligibility({ ...approved, environmentId: null }, now)).toEqual({ ok: false, error: "environment_not_named" });
+  });
+
+  it("gives agent tokens their own subject, never the governed deploy subject", async () => {
+    const { agentSubjectFor } = await import("../deployToken");
+    const c = buildClaims({ organizationId: "o1", environmentSlug: "prod", tier: "prod", governed: true, audience: "sts.amazonaws.com", actorUserId: "u1", agent: { requestId: "r1", actionKind: "infra_change" }, now, jti: "j" });
+    expect(c.sub).toBe("org:o1:env:prod:agent");
+    expect(c.sub).toBe(agentSubjectFor("o1", "prod"));
+    expect(c.sub.endsWith(":governed")).toBe(false);
+    expect(c).toMatchObject({ agent_request: "r1", agent_action: "infra_change", actor: "u1" });
+    expect(c.exp - c.iat).toBe(TOKEN_TTL_SECONDS);
+    expect(buildClaims({ organizationId: "o1", environmentSlug: "prod", tier: "prod", governed: true, audience: "a", actorUserId: "u1", now, jti: "j" })).not.toHaveProperty("agent_request");
+  });
+});

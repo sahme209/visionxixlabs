@@ -341,7 +341,7 @@
     {
       "href": "/docs/agent-gateway",
       "source": "app/docs/agent-gateway/page.tsx",
-      "sourceSha256": "665400ba674767b992f357ff050275679d360b47b2f794c799daa2d08620653d",
+      "sourceSha256": "ab66ded5888031eb434137836da6ba9f85403cad6fe08e7e84a1b392398f9202",
       "fields": [
         "Govern any AI agent.",
         "Agents ask V19 before a consequential action. A person approves the exact change, and the outcome is recorded.",
@@ -353,7 +353,9 @@
         "Agent firewall",
         "Change passport",
         "Review lanes by blast radius",
-        "Release autopilot"
+        "Release autopilot",
+        "Cloud access without stored keys",
+        "What this does and doesn&apos;t do"
       ]
     },
     {

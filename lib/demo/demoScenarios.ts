@@ -182,10 +182,11 @@ export const DEMO_SCENARIOS: Readonly<Record<DemoScenarioId, DemoScenario>> = {
     sourceFeatureVersion: "A10 agent governance gateway",
     steps: [
       { id: "1", title: "Create a governance key", description: "A workspace owner or admin creates a key on Control → API keys with governance:read and governance:request scopes. Keys always expire (at most 90 days).", route: "/control/api-keys", approval: "none", expectedResult: "A vxlk_ key shown once; the creator is recorded and cannot approve that key's requests." },
-      { id: "2", title: "Add V19 to the agent", description: "Register https://visionxixlabs.com/api/v1/mcp as a remote MCP server with the key as a Bearer token.", approval: "none", expectedResult: "The agent lists axiom_check_policy, axiom_request_approval, axiom_get_approval and axiom_record_outcome." },
+      { id: "2", title: "Add V19 to the agent", description: "Register https://visionxixlabs.com/api/v1/mcp as a remote MCP server with the key as a Bearer token.", approval: "none", expectedResult: "The agent lists axiom_check_policy, axiom_request_approval, axiom_get_approval, axiom_record_outcome and axiom_get_credentials." },
       { id: "3", title: "Agent asks before deploying", description: "The agent calls axiom_request_approval for a production deploy.", approval: "none", relatedAgent: "External agent", expectedResult: "Policy: require_approval, high risk. The agent waits; mayProceed is false." },
       { id: "4", title: "A different admin approves", description: "A workspace admin who did not mint the key approves the exact action, bound by its digest.", route: "/control/agent-gateway", approval: "two_person", expectedResult: "mayProceed becomes true; approval expires after 24 hours." },
-      { id: "5", title: "Outcome recorded", description: "The agent reports succeeded, failed or abandoned.", approval: "none", expectedResult: "Request completes, with an audit event for each step." },
+      { id: "5", title: "Cloud access without a stored key", description: "For an approved infrastructure change in a named environment, the agent calls axiom_get_credentials and exchanges the token with its cloud on a role that trusts only the agent subject.", approval: "none", relatedAgent: "External agent", expectedResult: "One 10-minute token with subject org:<workspace>:env:<slug>:agent; a second call is refused, and the issue is in the audit log with the approver." },
+      { id: "6", title: "Outcome recorded", description: "The agent reports succeeded, failed or abandoned.", approval: "none", expectedResult: "Request completes, with an audit event for each step." },
     ],
   },
   universal_change_safety: {
