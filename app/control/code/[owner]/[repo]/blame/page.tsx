@@ -55,6 +55,11 @@ export default async function CodeBlamePage({ params, searchParams }: { params: 
               <span>{authors} author{authors === 1 ? "" : "s"}</span>
               <span className="ml-auto flex items-center gap-1.5"><span aria-hidden className="h-2 w-6 rounded-full bg-gradient-to-r from-amber-200/15 to-amber-300" />older → newer</span>
             </div>
+            {blame.renames.length > 0 && (
+              <p className="border-b border-white/10 bg-white/[0.02] px-4 py-2 text-[12px] text-zinc-400">
+                Followed {blame.renames.length === 1 ? "a rename" : `${blame.renames.length} renames`}: {blame.renames.map((rename) => <span key={rename.commit.sha} className="mr-2 inline-block"><code className="font-mono text-zinc-300">{rename.from}</code> → <code className="font-mono text-zinc-300">{rename.to}</code> in <a href={`${meta.htmlUrl}/commit/${rename.commit.sha}`} target="_blank" rel="noreferrer noopener" className="font-mono text-sky-200 hover:underline">{rename.commit.sha.slice(0, 7)}</a></span>)}
+              </p>
+            )}
             {blame.truncated && (
               <p className="border-b border-white/10 bg-white/[0.02] px-4 py-2 text-[12px] text-zinc-400">
                 Some lines are older than the last {BLAME_HISTORY} changes to this file, so V19 shows them as older rather than guessing. <a href={`${meta.htmlUrl}/blame/branch/${ref.split("/").map(encodeURIComponent).join("/")}/${parts.map(encodeURIComponent).join("/")}`} target="_blank" rel="noreferrer noopener" className="inline-flex items-center gap-1 text-sky-200 hover:underline">Full blame on the server<ExternalLink aria-hidden className="h-3 w-3" /></a>

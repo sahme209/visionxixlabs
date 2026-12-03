@@ -91,3 +91,48 @@ describe("createForgejoCodeClient", () => {
     expect((init.headers as Record<string, string>).Authorization).toBe("token tok");
   });
 });
+
+describe("templates, renames and labels", () => {
+  const client = (routes: Record<string, () => Response>) => {
+    const s = server(routes);
+    return { s, client: createForgejoCodeClient(credential, { owner: "acme", name: "api" }, { fetchImpl: s.fetchImpl }) };
+  };
+
+  it("maps issue templates and issue forms, skipping unknown field types", async () => {
+    const { client: c } = client({ "/api/v1/repos/acme/api/issue_templates": () => json([
+      { name: "Bug", about: "Broke", title: "[Bug] ", labels: ["bug", 3], file_name: ".gitea/ISSUE_TEMPLATE/bug.yaml", body: [
+        { type: "textarea", id: "what", attributes: { label: "What happened?" }, validations: { required: true } },
+        { type: "dropdown", id: "os", attributes: { label: "OS", options: ["iOS", "Android"], multiple: true } },
+        { type: "checkboxes", id: "ok", attributes: { label: "Checks", options: [{ label: "Searched", required: true }] } },
+        { type: "secret-widget", id: "x", attributes: {} },
+      ] },
+      { name: "Idea", content: "## Idea\n" },
+    ]) });
+    const [bug, idea] = await c.listIssueTemplates();
+    expect(bug).toMatchObject({ name: "Bug", title: "[Bug] ", labels: ["bug"], fileName: ".gitea/ISSUE_TEMPLATE/bug.yaml" });
+    expect(bug.fields.map((field) => [field.type, field.id, field.required])).toEqual([["textarea", "what", true], ["dropdown", "os", false], ["checkboxes", "ok", false]]);
+    expect(bug.fields[1]).toMatchObject({ multiple: true, options: [{ label: "iOS", required: false }, { label: "Android", required: false }] });
+    expect(bug.fields[2].options).toEqual([{ label: "Searched", required: true }]);
+    expect(idea).toMatchObject({ content: "## Idea\n", fields: [] });
+  });
+
+  it("reads no templates as an empty list", async () => {
+    expect(await client({ "/api/v1/repos/acme/api/issue_templates": () => json(null) }).client.listIssueTemplates()).toEqual([]);
+    expect(await client({}).client.listIssueTemplates()).toEqual([]);
+  });
+
+  it("finds a file's blob sha from its folder listing", async () => {
+    const { client: c } = client({ "/api/v1/repos/acme/api/contents/src": () => json([{ type: "file", name: "a.ts", path: "src/a.ts", sha: "c".repeat(40) }, { type: "dir", name: "b", path: "src/b", sha: "d".repeat(40) }]) });
+    expect(await c.fileSha("main", "src/a.ts")).toBe("c".repeat(40));
+    expect(await c.fileSha("main", "src/b")).toBeNull();
+    expect(await c.fileSha("main", "../a")).toBeNull();
+  });
+
+  it("sends from_path for a rename and normalizes label colors", async () => {
+    const { s, client: c } = client({ "POST /api/v1/repos/acme/api/contents": () => json({ commit: { sha: "e".repeat(40) } }, 201), "POST /api/v1/repos/acme/api/labels": () => json({ id: 7 }, 201) });
+    await c.changeFiles({ branch: "main", message: "m", changes: [{ operation: "update", path: "b.ts", fromPath: "a.ts", sha: "c".repeat(40), text: "x" }] });
+    expect((s.writes[0].body as { files: unknown[] }).files[0]).toMatchObject({ operation: "update", path: "b.ts", from_path: "a.ts" });
+    expect(await c.createLabel({ name: "status/to-do", color: "6b7280" })).toEqual({ id: 7 });
+    expect(s.writes[1].body).toMatchObject({ name: "status/to-do", color: "#6b7280" });
+  });
+});

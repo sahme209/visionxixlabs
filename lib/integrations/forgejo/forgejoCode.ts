@@ -17,7 +17,7 @@ import { assessPullRisk, type PullRiskResult } from "./pullRisk";
 import { mergePlanFor, type MergePlan } from "./mergeRequirements";
 import type { DiffFile } from "./unifiedDiff";
 import { groupLineThreads, type LineThread, type ThreadMark } from "./lineThreads";
-import { applySuggestionToText, lineOf, parseSuggestion } from "./suggestions";
+import { applySuggestionToText, linesOf, MAX_RANGE_LINES, parseSuggestion, rangeMarker, suggestionTarget } from "./suggestions";
 
 /**
  * Server side of the cockpit's V19 Code pages: which repositories the
@@ -315,9 +315,11 @@ export async function lineCommentFromV19(input: {
   path: string;
   side: "new" | "old";
   line: number;
+  /** First line of a range on the new side (up to {@link MAX_RANGE_LINES} lines ending at `line`). */
+  startLine?: number;
   body: string;
   fetchImpl?: typeof fetch;
-}): Promise<{ ok: true; reviewId: number | null } | { ok: false; error: "forgejo_not_connected" | "repository_not_registered" | "pull_request_not_found" | "pull_request_closed" | "head_changed" | ForgejoApiError }> {
+}): Promise<{ ok: true; reviewId: number | null } | { ok: false; error: "forgejo_not_connected" | "repository_not_registered" | "pull_request_not_found" | "pull_request_closed" | "head_changed" | "range_invalid" | ForgejoApiError }> {
   const [owner, name] = input.repository.split("/");
   const opened = await openCodeRepository(input.organizationId, owner ?? "", name ?? "", input.fetchImpl);
   if (!opened.ok) return opened;
@@ -327,21 +329,32 @@ export async function lineCommentFromV19(input: {
     if (pull.state !== "open") return { ok: false, error: "pull_request_closed" };
     // Line numbers belong to one commit: refuse rather than land a comment on the wrong line.
     if (pull.headSha !== input.headSha) return { ok: false, error: "head_changed" };
+    // A range is anchored on its last line (the server has one line per comment); V19 keeps the
+    // first line and a fingerprint of the lines in a hidden note, so it knows when they change.
+    let marker = "";
+    const startLine = input.startLine !== undefined && input.startLine < input.line ? input.startLine : null;
+    if (startLine !== null) {
+      if (input.side !== "new" || input.line - startLine + 1 > MAX_RANGE_LINES) return { ok: false, error: "range_invalid" };
+      const file = await opened.client.readFile(pull.headSha, input.path);
+      const lines = file?.kind === "text" ? linesOf(file.text, startLine, input.line) : null;
+      if (!lines) return { ok: false, error: "range_invalid" };
+      marker = rangeMarker(startLine, input.line, lines);
+    }
     const result = await opened.client.addLineComment(input.number, {
       path: input.path,
       side: input.side,
       line: input.line,
       commitId: pull.headSha,
-      body: `**${input.userName}** (via V19):\n\n${input.body}`,
+      body: `**${input.userName}** (via V19):\n\n${marker}${input.body}`,
     });
     await appendAuditEvent(prisma as unknown as AuditEventRepo, {
       organizationId: input.organizationId,
       kind: "forgejo.pull_line_commented",
       subjectKind: "repository",
       subjectId: opened.registered.id,
-      summary: `Commented on ${input.path}:${input.line} in ${opened.registered.owner}/${opened.registered.name}#${pull.number}`,
+      summary: `Commented on ${input.path}:${startLine !== null ? `${startLine}-` : ""}${input.line} in ${opened.registered.owner}/${opened.registered.name}#${pull.number}`,
       actorUserId: input.userId,
-      detailJson: { number: pull.number, path: input.path, side: input.side, line: input.line, headSha: pull.headSha, reviewId: result.reviewId },
+      detailJson: { number: pull.number, path: input.path, side: input.side, line: input.line, startLine, headSha: pull.headSha, reviewId: result.reviewId },
     }).catch(() => undefined);
     return { ok: true, reviewId: result.reviewId };
   } catch (error) {
@@ -582,10 +595,10 @@ export async function applySuggestionFromV19(input: {
     if (comment.side !== "new") return { ok: false, error: "suggestion_outdated" };
     const file = await client.readFileForEdit(pull.headRef, comment.path);
     if (!file) return { ok: false, error: "file_not_editable" };
-    // Apply only to the very line the reviewer saw: same number, same text today.
-    const current = lineOf(file.text, comment.line);
-    if (current === null || (comment.lineText !== null ? current !== comment.lineText : comment.commitId !== pull.headSha)) return { ok: false, error: "suggestion_outdated" };
-    const text = applySuggestionToText(file.text, comment.line, suggestion.lines);
+    // Apply only to the very lines the reviewer saw: same numbers, same text today.
+    const target = suggestionTarget(file.text, comment.body, comment.line, comment.lineText, comment.commitId === pull.headSha);
+    if (!target) return { ok: false, error: "suggestion_outdated" };
+    const text = applySuggestionToText(file.text, target.end, suggestion.lines, target.start);
     if (text === null) return { ok: false, error: "suggestion_outdated" };
     if (text === file.text) return { ok: false, error: "nothing_to_change" };
     const via = /^\*\*(.{1,120}?)\*\* \(via V19\):\n\n/.exec(comment.body);
@@ -596,7 +609,7 @@ export async function applySuggestionFromV19(input: {
       path: comment.path,
       sha: file.sha,
       text,
-      message: `Apply suggestion from ${suggestedBy} to ${comment.path}\n\nSuggested in #${pull.number}, line ${comment.line}. Applied in V19 by ${input.userName}.`,
+      message: `Apply suggestion from ${suggestedBy} to ${comment.path}\n\nSuggested in #${pull.number}, ${target.start === target.end ? `line ${target.end}` : `lines ${target.start}-${target.end}`}. Applied in V19 by ${input.userName}.`,
     });
     await appendAuditEvent(prisma as unknown as AuditEventRepo, {
       organizationId: input.organizationId,

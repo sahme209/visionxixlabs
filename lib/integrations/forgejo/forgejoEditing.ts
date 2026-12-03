@@ -7,7 +7,8 @@ import { markThread, openCodeRepository, type RegisteredCodeRepository } from ".
 import { cleanRef, type CodeCommit, type CodeFileChange, type ForgejoCodeClient } from "./forgejoCodeClient";
 import { computeBlame, matchLines, splitLines, type BlameResult } from "./blame";
 import { assessPullRisk } from "./pullRisk";
-import { applySuggestionToText, lineOf, parseSuggestion } from "./suggestions";
+import { applySuggestionToText, parseRange, parseSuggestion, suggestionTarget, viaBody } from "./suggestions";
+import { parseUnifiedDiff } from "./unifiedDiff";
 
 /**
  * Changing code from V19: editing or adding a file in the browser,
@@ -60,7 +61,7 @@ export type EditFileError =
   | ForgejoApiError;
 
 /**
- * Commits an edited (or new) file. `mode: "commit"` writes to `branch`
+ * Commits an edited, new, renamed (`newPath`) or deleted (`remove`) file. `mode: "commit"` writes to `branch`
  * directly, refused on a protected branch; `mode: "pull"` writes to a new
  * branch and opens a pull request into `branch`, so the change goes
  * through review and V19's merge check. Refused when the file changed
@@ -77,6 +78,10 @@ export async function editFileFromV19(input: {
   /** Blob sha the editor was opened on; null when adding a new file. */
   sha: string | null;
   text: string;
+  /** Saves the file under this path instead (a rename); same as `path` otherwise. */
+  newPath?: string;
+  /** Deletes the file (any kind of file; `sha` must be its current blob). */
+  remove?: boolean;
   message: string;
   mode: "commit" | "pull";
   newBranch?: string;
@@ -95,35 +100,54 @@ export async function editFileFromV19(input: {
     if (input.mode === "pull" && (!newBranch || newBranch === input.branch)) return { ok: false, error: "branch_not_found" };
     if (newBranch && branches.some((branch) => branch.name === newBranch)) return { ok: false, error: "branch_exists" };
 
-    const existing = await client.readFileForEdit(input.branch, input.path);
+    const newPath = input.newPath && input.newPath !== input.path ? input.newPath : null;
+    let existing: { text: string; sha: string } | null = null;
     let change: CodeFileChange;
-    if (input.sha === null) {
-      if (existing || (await client.readFile(input.branch, input.path))) return { ok: false, error: "file_exists" };
-      change = { operation: "create", path: input.path, text: input.text };
+    let verb: "Add" | "Update" | "Rename" | "Delete";
+    if (input.remove) {
+      if (input.sha === null) return { ok: false, error: "file_not_editable" };
+      const sha = await client.fileSha(input.branch, input.path);
+      if (!sha) return { ok: false, error: "file_not_editable" };
+      if (sha !== input.sha) return { ok: false, error: "file_changed" };
+      change = { operation: "delete", path: input.path, sha };
+      verb = "Delete";
     } else {
-      if (!existing) return { ok: false, error: "file_not_editable" };
-      if (existing.sha !== input.sha) return { ok: false, error: "file_changed" };
-      if (existing.text === input.text) return { ok: false, error: "nothing_to_change" };
-      change = { operation: "update", path: input.path, sha: existing.sha, text: input.text };
+      existing = await client.readFileForEdit(input.branch, input.path);
+      if (newPath && (input.sha === null || (await client.fileSha(input.branch, newPath)) || (await client.readFile(input.branch, newPath)))) return { ok: false, error: "file_exists" };
+      if (input.sha === null) {
+        if (existing || (await client.readFile(input.branch, input.path))) return { ok: false, error: "file_exists" };
+        change = { operation: "create", path: input.path, text: input.text };
+        verb = "Add";
+      } else {
+        if (!existing) return { ok: false, error: "file_not_editable" };
+        if (existing.sha !== input.sha) return { ok: false, error: "file_changed" };
+        if (existing.text === input.text && !newPath) return { ok: false, error: "nothing_to_change" };
+        change = newPath
+          ? { operation: "update", path: newPath, fromPath: input.path, sha: existing.sha, text: input.text }
+          : { operation: "update", path: input.path, sha: existing.sha, text: input.text };
+        verb = newPath ? "Rename" : "Update";
+      }
+      const secrets = secretsIn(newPath ?? input.path, existing?.text ?? "", input.text);
+      if (secrets.length) return { ok: false, error: "secret_in_change", where: secrets };
     }
-    const secrets = secretsIn(input.path, existing?.text ?? "", input.text);
-    if (secrets.length) return { ok: false, error: "secret_in_change", where: secrets };
 
-    const title = (input.message.trim() || `${input.sha === null ? "Add" : "Update"} ${input.path}`).split("\n")[0].slice(0, 200);
-    const message = `${input.message.trim() || title}\n\n${input.sha === null ? "Added" : "Edited"} in V19 by ${input.userName}.`;
+    const what = verb === "Rename" ? `${input.path} to ${newPath}` : input.path;
+    const title = (input.message.trim() || `${verb} ${what}`).split("\n")[0].slice(0, 200);
+    const done = { Add: "Added", Update: "Edited", Rename: "Renamed", Delete: "Deleted" }[verb];
+    const message = `${input.message.trim() || title}\n\n${done} in V19 by ${input.userName}.`;
     const author = input.userEmail ? { name: input.userName, email: input.userEmail } : undefined;
     const result = await client.changeFiles({ branch: input.branch, newBranch: newBranch ?? undefined, changes: [change], message, author });
     let number: number | null = null;
     if (newBranch) {
-      const body = `Changes \`${input.path}\`.\n\n_Opened in V19 by **${input.userName}**._`;
+      const body = `${verb === "Delete" ? "Deletes" : verb === "Rename" ? "Renames" : verb === "Add" ? "Adds" : "Changes"} \`${input.path}\`${newPath ? ` to \`${newPath}\`` : ""}.\n\n_Opened in V19 by **${input.userName}**._`;
       number = (await client.createPull({ base: input.branch, head: newBranch, title, body })).number;
     }
     await audit({
       ...input,
       registered,
-      kind: input.sha === null ? "forgejo.file_added" : "forgejo.file_edited",
-      summary: `${input.sha === null ? "Added" : "Edited"} ${input.path} on ${registered.owner}/${registered.name}${newBranch ? ` (branch ${newBranch}, pull request #${number})` : ` (${input.branch})`}`,
-      detail: { path: input.path, branch: newBranch ?? input.branch, base: newBranch ? input.branch : null, number, commitSha: result.commitSha },
+      kind: `forgejo.file_${{ Add: "added", Update: "edited", Rename: "renamed", Delete: "deleted" }[verb]}`,
+      summary: `${done} ${what} on ${registered.owner}/${registered.name}${newBranch ? ` (branch ${newBranch}, pull request #${number})` : ` (${input.branch})`}`,
+      detail: { path: input.path, ...(newPath ? { newPath } : {}), branch: newBranch ?? input.branch, base: newBranch ? input.branch : null, number, commitSha: result.commitSha },
     });
     return { ok: true, commitSha: result.commitSha, branch: newBranch ?? input.branch, number };
   } catch (error) {
@@ -177,7 +201,7 @@ export async function applySuggestionsFromV19(input: {
     const comments = await client.listLineComments(input.number, [...new Set(input.items.map((item) => item.reviewId))]);
     const botLogin = await client.tokenLogin();
 
-    type Planned = { commentId: number; rootId: number; path: string; line: number; lines: string[]; by: string; lineText: string | null; commitId: string | null };
+    type Planned = { commentId: number; rootId: number; path: string; line: number; lines: string[]; by: string; lineText: string | null; commitId: string | null; body: string; start: number };
     const planned: Planned[] = [];
     for (const item of input.items) {
       const comment = comments.find((row) => row.id === item.commentId);
@@ -185,10 +209,11 @@ export async function applySuggestionsFromV19(input: {
       const suggestion = parseSuggestion(comment.body);
       if (!suggestion) return { ok: false, error: "no_suggestion", commentId: comment.id };
       if (comment.side !== "new") return { ok: false, error: "suggestion_outdated", commentId: comment.id };
-      if (planned.some((row) => row.path === comment.path && row.line === comment.line)) return { ok: false, error: "suggestions_overlap", commentId: comment.id };
+      const start = parseRange(viaBody(comment.body)).range?.start ?? comment.line;
+      if (planned.some((row) => row.path === comment.path && row.start <= comment.line && start <= row.line)) return { ok: false, error: "suggestions_overlap", commentId: comment.id };
       const via = /^\*\*(.{1,120}?)\*\* \(via V19\):\n\n/.exec(comment.body);
       const by = via && botLogin && comment.login.toLowerCase() === botLogin ? via[1] : comment.login;
-      planned.push({ commentId: comment.id, rootId: item.rootId ?? comment.id, path: comment.path, line: comment.line, lines: suggestion.lines, by, lineText: comment.lineText, commitId: comment.commitId });
+      planned.push({ commentId: comment.id, rootId: item.rootId ?? comment.id, path: comment.path, line: comment.line, lines: suggestion.lines, by, lineText: comment.lineText, commitId: comment.commitId, body: comment.body, start });
     }
 
     const changes: CodeFileChange[] = [];
@@ -198,11 +223,11 @@ export async function applySuggestionsFromV19(input: {
       let text = file.text;
       // Bottom to top, so earlier line numbers stay valid as lines are replaced.
       for (const row of planned.filter((entry) => entry.path === path).sort((a, b) => b.line - a.line)) {
-        const current = lineOf(file.text, row.line);
-        if (current === null || (row.lineText !== null ? current !== row.lineText : row.commitId !== pull.headSha)) return { ok: false, error: "suggestion_outdated", commentId: row.commentId };
-        const next = applySuggestionToText(text, row.line, row.lines);
+        const target = suggestionTarget(file.text, row.body, row.line, row.lineText, row.commitId === pull.headSha);
+        if (!target) return { ok: false, error: "suggestion_outdated", commentId: row.commentId };
+        const next = applySuggestionToText(text, target.end, row.lines, target.start);
         if (next === null) return { ok: false, error: "suggestion_outdated", commentId: row.commentId };
-        if (row.lines.join("\n") === current) return { ok: false, error: "nothing_to_change", commentId: row.commentId };
+        if (row.lines.join("\n") === target.current.join("\n")) return { ok: false, error: "nothing_to_change", commentId: row.commentId };
         text = next;
       }
       if (text !== file.text) changes.push({ operation: "update", path, sha: file.sha, text });
@@ -210,7 +235,7 @@ export async function applySuggestionsFromV19(input: {
     if (changes.length === 0) return { ok: false, error: "nothing_to_change" };
 
     const people = [...new Set(planned.map((row) => row.by))];
-    const message = `Apply ${planned.length} suggestions from code review\n\n${planned.map((row) => `- ${row.path}:${row.line} (from ${row.by})`).join("\n")}\n\nSuggested in #${pull.number} by ${people.join(", ")}. Applied in V19 by ${input.userName}.`;
+    const message = `Apply ${planned.length} suggestions from code review\n\n${planned.map((row) => `- ${row.path}:${row.start === row.line ? row.line : `${row.start}-${row.line}`} (from ${row.by})`).join("\n")}\n\nSuggested in #${pull.number} by ${people.join(", ")}. Applied in V19 by ${input.userName}.`;
     const author = input.userEmail ? { name: input.userName, email: input.userEmail } : undefined;
     const result = await client.changeFiles({ branch: pull.headRef, changes, message, author });
     await audit({
@@ -229,33 +254,71 @@ export async function applySuggestionsFromV19(input: {
   }
 }
 
-/** Versions read for blame: the file's last this-many commits. */
+/** Versions read for blame: the file's last this-many commits, across renames. */
 export const BLAME_HISTORY = 30;
+/** Renames followed back before blame stops. */
+export const BLAME_RENAMES = 5;
 
 export interface BlameData extends BlameResult<CodeCommit> {
   commits: number;
   /** "too_large" / "binary" when the file can't be blamed line by line. */
   unavailable: "too_large" | "binary" | null;
+  /** Renames followed, newest first: the file was called `from` before `commit`. */
+  renames: Array<{ from: string; to: string; commit: CodeCommit }>;
+}
+
+/** The path a file had before `commit`, when that commit renamed it to `path`; null otherwise. */
+export async function renamedFrom(client: ForgejoCodeClient, commit: CodeCommit, path: string): Promise<string | null> {
+  const diff = await client.getCommitDiff(commit.sha).catch(() => null);
+  if (!diff) return null;
+  const file = parseUnifiedDiff(diff).files.find((row) => row.path === path && row.status === "renamed" && row.previousPath);
+  return file?.previousPath ?? null;
 }
 
 /**
  * Blame for `path` at `ref`, computed from the file's last {@link BLAME_HISTORY}
- * versions. Follows the file at this path only (not renames); lines older
- * than the versions read are reported as such rather than guessed.
+ * versions. When the file's history at this path starts with a rename,
+ * blame carries on under the old name (up to {@link BLAME_RENAMES} times).
+ * Lines older than the versions read are reported as such rather than guessed.
  */
 export async function loadBlame(client: ForgejoCodeClient, ref: string, path: string): Promise<BlameData | null> {
   const head = await client.readFile(ref, path);
   if (!head) return null;
-  if (head.kind !== "text") return { lines: [], truncated: false, commits: 0, unavailable: head.kind === "binary" ? "binary" : "too_large" };
-  const history = await client.listCommits(ref, BLAME_HISTORY, path);
-  if (history.length === 0) return { lines: splitLines(head.text).map((text, index) => ({ line: index + 1, text, commit: null })), truncated: true, commits: 0, unavailable: null };
-  const texts: Array<string | null> = [];
-  for (let i = 0; i < history.length; i += 6) {
-    const batch = await Promise.all(history.slice(i, i + 6).map((commit) => client.readFile(commit.sha, path).then((file) => (file && file.kind === "text" ? file.text : null), () => null)));
-    texts.push(...batch);
+  if (head.kind !== "text") return { lines: [], truncated: false, commits: 0, unavailable: head.kind === "binary" ? "binary" : "too_large", renames: [] };
+  const versions: Array<{ commit: CodeCommit; text: string | null }> = [];
+  const renames: BlameData["renames"] = [];
+  let currentPath = path;
+  let currentRef = ref;
+  let complete = false;
+  for (let segment = 0; segment <= BLAME_RENAMES; segment += 1) {
+    const remaining = BLAME_HISTORY - versions.length;
+    if (remaining <= 0) break;
+    const history = (await client.listCommits(currentRef, remaining, currentPath)).filter((commit) => !versions.some((row) => row.commit.sha === commit.sha));
+    if (history.length === 0) { complete = versions.length > 0; break; }
+    const texts: Array<string | null> = [];
+    for (let i = 0; i < history.length; i += 6) {
+      const batch = await Promise.all(history.slice(i, i + 6).map((commit, k) => (segment === 0 && i + k === 0
+        ? Promise.resolve(head.text)
+        : client.readFile(commit.sha, currentPath).then((file) => (file && file.kind === "text" ? file.text : null), () => null))));
+      texts.push(...batch);
+    }
+    history.forEach((commit, index) => versions.push({ commit, text: texts[index] }));
+    if (history.length < remaining) {
+      // This path's history ends here: either the file was added, or renamed from another path.
+      const oldest = history[history.length - 1];
+      const from = segment < BLAME_RENAMES ? await renamedFrom(client, oldest, currentPath) : null;
+      const parent = oldest.parents?.[0];
+      if (from && parent) {
+        renames.push({ from, to: currentPath, commit: oldest });
+        currentPath = from;
+        currentRef = parent;
+        continue;
+      }
+      complete = true;
+    }
+    break;
   }
-  // Newest first; the tip is the version at `ref` itself.
-  const versions = history.map((commit, index) => ({ commit, text: index === 0 ? head.text : texts[index] }));
-  const result = computeBlame(versions, history.length < BLAME_HISTORY);
-  return { ...result, commits: history.length, unavailable: null };
+  if (versions.length === 0) return { lines: splitLines(head.text).map((text, index) => ({ line: index + 1, text, commit: null })), truncated: true, commits: 0, unavailable: null, renames };
+  const result = computeBlame(versions, complete);
+  return { ...result, commits: versions.length, unavailable: null, renames };
 }

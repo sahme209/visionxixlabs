@@ -66,6 +66,7 @@ const commitSchema = z.object({
     author: z.object({ name: z.string().max(255).nullish(), date: z.string().max(64).nullish() }).passthrough().nullish(),
   }).passthrough(),
   author: userSchema.nullish(),
+  parents: z.array(z.object({ sha: z.string().max(64) }).passthrough()).max(64).nullish(),
 }).passthrough();
 
 const labelSchema = z.object({ name: z.string().max(255), color: z.string().max(16).nullish() }).passthrough();
@@ -189,6 +190,21 @@ const editableFileSchema = z.object({
   content: z.string().max(Math.ceil(MAX_FILE_BYTES * 1.4) + 1024).nullish(),
 }).passthrough();
 
+const issueTemplateSchema = z.object({
+  name: z.string().max(255),
+  title: z.string().max(255).nullish(),
+  about: z.string().max(2000).nullish(),
+  labels: z.array(z.unknown()).max(50).nullish(),
+  file_name: z.string().max(1024).nullish(),
+  content: z.string().max(65_536).nullish(),
+  body: z.array(z.object({
+    type: z.string().max(40),
+    id: z.string().max(200).nullish(),
+    attributes: z.record(z.string(), z.unknown()).nullish(),
+    validations: z.record(z.string(), z.unknown()).nullish(),
+  }).passthrough()).max(100).nullish(),
+}).passthrough();
+
 const createdPullSchema = z.object({ number: z.number().int().positive(), html_url: z.string().max(2048) }).passthrough();
 
 export const MAX_LINE_COMMENT_REVIEWS = 30;
@@ -228,7 +244,16 @@ export type CodeFile =
   | { kind: "text"; path: string; size: number; text: string }
   | { kind: "binary"; path: string; size: number }
   | { kind: "too_large"; path: string; size: number };
-export interface CodeCommit { sha: string; title: string; message: string; authorName: string; authorLogin: string | null; date: string | null }
+export interface CodeCommit {
+  sha: string;
+  title: string;
+  message: string;
+  authorName: string;
+  authorLogin: string | null;
+  date: string | null;
+  /** Parent commits, when the server listed them. */
+  parents?: string[];
+}
 export interface CodePull {
   number: number;
   title: string;
@@ -290,10 +315,33 @@ export interface CodeIssue {
   milestone: { id: number; title: string } | null;
 }
 export interface CodeMilestone { id: number; title: string; description: string; state: "open" | "closed"; openIssues: number; closedIssues: number; dueOn: string | null }
+export interface CodeIssueFormField {
+  type: "markdown" | "textarea" | "input" | "dropdown" | "checkboxes";
+  id: string;
+  label: string;
+  description: string;
+  placeholder: string;
+  /** Markdown text for `markdown`; the starting value for `textarea` and `input`. */
+  value: string;
+  options: Array<{ label: string; required: boolean }>;
+  multiple: boolean;
+  required: boolean;
+}
+export interface CodeIssueTemplate {
+  name: string;
+  about: string;
+  title: string;
+  labels: string[];
+  fileName: string;
+  /** The body of a Markdown template. */
+  content: string;
+  /** The fields of a YAML issue form (empty for Markdown templates). */
+  fields: CodeIssueFormField[];
+}
 /** One file change in a multi-file commit. `sha` is the blob the change was made against (required to update or delete). */
 export type CodeFileChange =
   | { operation: "create"; path: string; text: string }
-  | { operation: "update"; path: string; sha: string; text: string }
+  | { operation: "update"; path: string; sha: string; text: string; /** Set to rename: the file's current path. */ fromPath?: string }
   | { operation: "delete"; path: string; sha: string };
 export type CodeIssueEvent =
   | { kind: "comment"; id: number; login: string; body: string; at: string | null }
@@ -388,6 +436,7 @@ export function createForgejoCodeClient(credential: ForgejoCredential, repositor
       authorName: row.commit.author?.name ?? row.author?.login ?? "Unknown",
       authorLogin: row.author?.login ?? null,
       date: row.commit.author?.date ?? null,
+      ...(row.parents ? { parents: row.parents.map((parent) => parent.sha).filter((sha) => COMMIT_SHA.test(sha)) } : {}),
     };
   }
 
@@ -767,6 +816,60 @@ export function createForgejoCodeClient(credential: ForgejoCredential, repositor
       await api.write("PATCH", `${repoPath}/issues/${number}`, { milestone: milestoneId });
     },
 
+    /** The blob sha of any file (text, binary or large) on `ref`, for deleting it; null when it isn't a file. */
+    async fileSha(ref: string, path: string): Promise<string | null> {
+      const clean = cleanRepoPath(path);
+      const safeRef = cleanRef(ref);
+      if (!clean || !safeRef) return null;
+      const parent = clean.includes("/") ? clean.slice(0, clean.lastIndexOf("/")) : "";
+      const target = parent ? `${repoPath}/contents/${encodePath(parent)}` : `${repoPath}/contents`;
+      const rows = await api.getJson(target, { ref: safeRef }, z.union([z.array(entrySchema).max(5000), entrySchema]), { allowMissing: true });
+      if (!rows || !Array.isArray(rows)) return null;
+      const row = rows.find((entry) => entry.path === clean && entry.type === "file");
+      return row?.sha && /^[0-9a-f]{40,64}$/i.test(row.sha) ? row.sha : null;
+    },
+
+    /** Issue templates on the default branch (`.forgejo`, `.gitea` or `.github` ISSUE_TEMPLATE folders). */
+    async listIssueTemplates(): Promise<CodeIssueTemplate[]> {
+      const rows = await api.getJson(`${repoPath}/issue_templates`, {}, z.array(issueTemplateSchema).max(50).nullable(), { allowMissing: true });
+      return (rows ?? []).map((row) => ({
+        name: row.name,
+        about: row.about ?? "",
+        title: row.title ?? "",
+        labels: (row.labels ?? []).filter((label) => typeof label === "string").slice(0, 20),
+        fileName: row.file_name ?? "",
+        content: row.content ?? "",
+        fields: (row.body ?? []).flatMap((field): CodeIssueFormField[] => {
+          const type = field.type;
+          if (type !== "markdown" && type !== "textarea" && type !== "input" && type !== "dropdown" && type !== "checkboxes") return [];
+          const attributes = (field.attributes ?? {}) as Record<string, unknown>;
+          const text = (key: string) => (typeof attributes[key] === "string" ? (attributes[key] as string).slice(0, 4000) : "");
+          const options = Array.isArray(attributes.options)
+            ? (attributes.options as unknown[]).slice(0, 50).flatMap((option) => (typeof option === "string" ? [{ label: option.slice(0, 500), required: false }] : option && typeof option === "object" && typeof (option as { label?: unknown }).label === "string" ? [{ label: String((option as { label: string }).label).slice(0, 500), required: (option as { required?: unknown }).required === true }] : []))
+            : [];
+          return [{
+            type,
+            id: typeof field.id === "string" ? field.id.slice(0, 100) : "",
+            label: text("label"),
+            description: text("description"),
+            placeholder: text("placeholder"),
+            value: text("value"),
+            options,
+            multiple: attributes.multiple === true,
+            required: (field.validations as { required?: unknown } | null | undefined)?.required === true,
+          }];
+        }),
+      }));
+    },
+
+    async createLabel(input: { name: string; color: string; description?: string }): Promise<{ id: number }> {
+      const color = /^#?[0-9a-f]{6}$/i.test(input.color) ? (input.color.startsWith("#") ? input.color : `#${input.color}`) : "#6b7280";
+      const result = await api.write("POST", `${repoPath}/labels`, { name: input.name.slice(0, 50), color, description: (input.description ?? "").slice(0, 200) });
+      const id = result && typeof result === "object" && typeof (result as { id?: unknown }).id === "number" ? (result as { id: number }).id : null;
+      if (id === null) throw new Error("forgejo_api_failed");
+      return { id };
+    },
+
     /** A text file on `branch` with the blob sha the server needs to change it; null when it isn't an editable text file. */
     async readFileForEdit(branch: string, path: string): Promise<{ text: string; sha: string } | null> {
       const clean = cleanRepoPath(path);
@@ -811,7 +914,9 @@ export function createForgejoCodeClient(credential: ForgejoCredential, repositor
         if (!path || (change.operation !== "create" && !/^[0-9a-f]{40,64}$/i.test(change.sha))) throw new Error("forgejo_conflict");
         if (change.operation === "delete") return { operation: "delete", path, sha: change.sha };
         if (change.operation === "create") return { operation: "create", path, content: base64Text(change.text) };
-        return { operation: "update", path, sha: change.sha, content: base64Text(change.text) };
+        const fromPath = change.fromPath ? cleanRepoPath(change.fromPath) : null;
+        if (change.fromPath && !fromPath) throw new Error("forgejo_conflict");
+        return { operation: "update", path, sha: change.sha, content: base64Text(change.text), ...(fromPath && fromPath !== path ? { from_path: fromPath } : {}) };
       });
       const author = input.author && input.author.name.trim() && /^[^\s@<>]{1,200}@[^\s@<>]{1,200}$/.test(input.author.email) ? { name: input.author.name.trim().slice(0, 120), email: input.author.email } : undefined;
       const result = await api.write("POST", `${repoPath}/contents`, {

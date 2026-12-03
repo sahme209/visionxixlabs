@@ -1,10 +1,11 @@
 /**
  * POST /api/dashboard/forgejo-code/edit
- *   { repository, branch, path, sha, text, message, mode: "commit" | "pull", newBranch? }
+ *   { repository, branch, path, sha, text, message, mode: "commit" | "pull", newBranch?, newPath?, remove? }
  *
  * Commits an edited file from the browser (sha null adds a new file).
  * "pull" puts the change on a new branch and opens a pull request, for any
- * member; "commit" writes straight to the branch and needs a role that can
+ * member; `newPath` renames the file, `remove: true` deletes it (sha
+ * required, no text); "commit" writes straight to the branch and needs a role that can
  * apply changes, and is refused on protected branches. Refused when the
  * file changed since it was opened or the new lines look like a secret.
  */
@@ -25,10 +26,13 @@ export async function POST(req: NextRequest) {
   const branch = typeof body.branch === "string" ? cleanRef(body.branch) : null;
   const path = typeof body.path === "string" ? cleanRepoPath(body.path) : null;
   const sha = body.sha === null ? null : typeof body.sha === "string" && /^[0-9a-f]{40,64}$/i.test(body.sha) ? body.sha : undefined;
-  const text = typeof body.text === "string" ? body.text : null;
+  const remove = body.remove === true;
+  const text = remove ? "" : typeof body.text === "string" ? body.text : null;
+  const newPath = body.newPath === undefined || body.newPath === null ? null : typeof body.newPath === "string" ? cleanRepoPath(body.newPath) || undefined : undefined;
   const message = typeof body.message === "string" ? body.message.slice(0, 5000) : "";
   const mode = body.mode === "commit" || body.mode === "pull" ? body.mode : null;
   const newBranch = mode === "pull" && typeof body.newBranch === "string" ? cleanRef(body.newBranch.trim()) : null;
+  if (newPath === undefined || (newPath && (remove || sha === null)) || (remove && sha === null)) return reply(400, { ok: false, error: "invalid_payload" });
   if (!branch || !path || sha === undefined || text === null || new TextEncoder().encode(text).length > MAX_FILE_BYTES || !mode || (mode === "pull" && !newBranch)) return reply(400, { ok: false, error: "invalid_payload" });
   if (mode === "commit" && !canApply) return reply(403, { ok: false, error: "forbidden_role" });
   try {
@@ -42,6 +46,8 @@ export async function POST(req: NextRequest) {
       path,
       sha,
       text,
+      ...(newPath && newPath !== path ? { newPath } : {}),
+      ...(remove ? { remove } : {}),
       message,
       mode,
       ...(newBranch ? { newBranch } : {}),

@@ -3,6 +3,8 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { CheckCheck, CircleDot, CircleCheck, FilePen, Flag, RotateCcw, Tag, Users } from "lucide-react";
+import type { CodeIssueFormField } from "@/lib/integrations/forgejo/forgejoCodeClient";
+import { fieldKey, initialAnswers, issueFormBody, missingAnswers, type IssueFormAnswer } from "@/lib/integrations/forgejo/issueTemplates";
 
 /**
  * Interactive parts of V19 Code review conversations and issues. They talk
@@ -151,17 +153,74 @@ const ISSUE_ERROR: Record<string, string> = {
 };
 
 /** The "New issue" form. */
-export function NewIssueForm({ repository, labels, issueHrefPrefix, assignable = [], milestones = [] }: { repository: string; labels: LabelOption[]; issueHrefPrefix: string; assignable?: string[]; milestones?: MilestoneOption[] }) {
+export interface IssueTemplateOption { name: string; title: string; labels: string[]; content: string; fields: CodeIssueFormField[] }
+
+/** The fields of an issue form (YAML template): text, long text, dropdowns and checkboxes. */
+function IssueFormFields({ fields, answers, onChange }: { fields: CodeIssueFormField[]; answers: Record<string, IssueFormAnswer>; onChange: (key: string, value: IssueFormAnswer) => void }) {
+  return (
+    <div className="space-y-4">
+      {fields.map((field, index) => {
+        const key = fieldKey(field, index);
+        const id = `issue-field-${index}`;
+        const answer = answers[key];
+        const label = <label htmlFor={id} className="text-xs font-medium text-zinc-300">{field.label}{field.required && <span className="text-rose-300" aria-label="required"> *</span>}</label>;
+        const help = field.description ? <p className="mt-0.5 text-[11px] text-zinc-500">{field.description}</p> : null;
+        if (field.type === "markdown") return <div key={key} className="text-[13px] text-zinc-300"><CodeMarkdownLite source={field.value} /></div>;
+        if (field.type === "input" || field.type === "textarea") {
+          const common = { id, value: typeof answer === "string" ? answer : "", placeholder: field.placeholder, required: field.required, onChange: (event: { target: { value: string } }) => onChange(key, event.target.value), className: "mt-1.5 w-full rounded-lg border border-white/10 bg-black/30 px-2.5 py-1.5 text-[13px] text-zinc-100 placeholder:text-zinc-600" };
+          return <div key={key}>{label}{help}{field.type === "input" ? <input {...common} maxLength={1000} /> : <textarea {...common} rows={5} maxLength={20000} />}</div>;
+        }
+        const chosen = Array.isArray(answer) ? answer : [];
+        if (field.type === "dropdown") {
+          return (
+            <div key={key}>
+              {label}{help}
+              <select id={id} multiple={field.multiple} value={field.multiple ? chosen.map(String) : String(chosen[0] ?? "")} onChange={(event) => onChange(key, Array.from(event.target.selectedOptions).map((option) => Number(option.value)).filter((value) => value >= 0))} className="mt-1.5 w-full rounded-lg border border-white/10 bg-black/30 px-2 py-1.5 text-[13px] text-zinc-100">
+                {!field.multiple && <option value="-1">Choose one</option>}
+                {field.options.map((option, k) => <option key={k} value={k}>{option.label}</option>)}
+              </select>
+            </div>
+          );
+        }
+        return (
+          <fieldset key={key}>
+            <legend className="text-xs font-medium text-zinc-300">{field.label}</legend>
+            {help}
+            <div className="mt-1.5 space-y-1">
+              {field.options.map((option, k) => (
+                <label key={k} className="flex items-start gap-2 text-[13px] text-zinc-200">
+                  <input type="checkbox" className="mt-1" checked={chosen.includes(k)} onChange={() => onChange(key, chosen.includes(k) ? chosen.filter((value) => value !== k) : [...chosen, k])} />
+                  <span>{option.label}{option.required && <span className="text-rose-300" aria-label="required"> *</span>}</span>
+                </label>
+              ))}
+            </div>
+          </fieldset>
+        );
+      })}
+    </div>
+  );
+}
+
+/** Markdown in a form's text block, shown as plain paragraphs (headings and emphasis markers removed). */
+function CodeMarkdownLite({ source }: { source: string }) {
+  return <>{source.split(/\n{2,}/).map((paragraph, index) => <p key={index} className="mb-2 whitespace-pre-wrap">{paragraph.replace(/^#+\s*/gm, "").replace(/\*\*|__/g, "")}</p>)}</>;
+}
+
+export function NewIssueForm({ repository, labels, issueHrefPrefix, assignable = [], milestones = [], template = null }: { repository: string; labels: LabelOption[]; issueHrefPrefix: string; assignable?: string[]; milestones?: MilestoneOption[]; template?: IssueTemplateOption | null }) {
   const router = useRouter();
-  const [title, setTitle] = useState("");
-  const [body, setBody] = useState("");
-  const [chosen, setChosen] = useState<Set<string>>(new Set());
+  const form = template && template.fields.length > 0 ? template.fields : null;
+  const [title, setTitle] = useState(template?.title ?? "");
+  const [body, setBody] = useState(template && !form ? template.content : "");
+  const [answers, setAnswers] = useState<Record<string, IssueFormAnswer>>(() => (form ? initialAnswers(form) : {}));
+  const missing = form ? missingAnswers(form, answers) : [];
+  const [chosen, setChosen] = useState<Set<string>>(new Set((template?.labels ?? []).filter((name) => labels.some((label) => label.name === name))));
   const [people, setPeople] = useState<Set<string>>(new Set());
   const [milestoneId, setMilestoneId] = useState(0);
   const [state, setState] = useState<Busy>({ kind: "idle" });
   async function open() {
     setState({ kind: "busy" });
-    const result = await post("/api/dashboard/forgejo-code/issues", { action: "open", repository, title: title.trim(), body, labels: [...chosen], assignees: [...people], milestoneId });
+    const text = form ? issueFormBody(form, answers) : body;
+    const result = await post("/api/dashboard/forgejo-code/issues", { action: "open", repository, title: title.trim(), body: text, labels: [...chosen], assignees: [...people], milestoneId });
     if (result.ok && typeof result.data?.number === "number") { router.push(`${issueHrefPrefix}${result.data.number}`); return; }
     setState({ kind: "error", text: ISSUE_ERROR[result.error ?? ""] ?? "The issue wasn't opened. Try again." });
   }
@@ -173,12 +232,17 @@ export function NewIssueForm({ repository, labels, issueHrefPrefix, assignable =
           <label htmlFor="issue-title" className="text-xs font-medium text-zinc-300">Title</label>
           <input id="issue-title" autoFocus value={title} onChange={(event) => setTitle(event.target.value)} maxLength={255} placeholder="What's wrong, or what's needed" className="mt-1.5 w-full rounded-lg border border-white/10 bg-black/30 px-2.5 py-1.5 text-[14px] text-zinc-100 placeholder:text-zinc-600" />
         </div>
-        <div>
-          <label htmlFor="issue-body" className="text-xs font-medium text-zinc-300">Description</label>
-          <textarea id="issue-body" value={body} onChange={(event) => setBody(event.target.value)} rows={9} maxLength={60000} placeholder="Steps to reproduce, what you expected, what happened. Markdown works." className="mt-1.5 w-full resize-y rounded-lg border border-white/10 bg-black/30 p-2.5 text-[13px] text-zinc-100 placeholder:text-zinc-600" />
-        </div>
+        {form ? (
+          <IssueFormFields fields={form} answers={answers} onChange={(key, value) => setAnswers((current) => ({ ...current, [key]: value }))} />
+        ) : (
+          <div>
+            <label htmlFor="issue-body" className="text-xs font-medium text-zinc-300">Description</label>
+            <textarea id="issue-body" value={body} onChange={(event) => setBody(event.target.value)} rows={template ? 14 : 9} maxLength={60000} placeholder="Steps to reproduce, what you expected, what happened. Markdown works." className="mt-1.5 w-full resize-y rounded-lg border border-white/10 bg-black/30 p-2.5 text-[13px] text-zinc-100 placeholder:text-zinc-600" />
+          </div>
+        )}
+        {missing.length > 0 && <p className="text-[11px] text-zinc-500">Still needed: {missing.join(", ")}.</p>}
         <div className="flex flex-wrap items-center gap-3">
-          <button type="button" disabled={state.kind === "busy" || !title.trim()} onClick={() => void open()} className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-500 px-3.5 py-1.5 text-[13px] font-medium text-white hover:bg-emerald-400 disabled:opacity-50"><CircleDot aria-hidden className="h-4 w-4" />{state.kind === "busy" ? "Opening…" : "Open issue"}</button>
+          <button type="button" disabled={state.kind === "busy" || !title.trim() || missing.length > 0} onClick={() => void open()} className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-500 px-3.5 py-1.5 text-[13px] font-medium text-white hover:bg-emerald-400 disabled:opacity-50"><CircleDot aria-hidden className="h-4 w-4" />{state.kind === "busy" ? "Opening…" : "Open issue"}</button>
           <span className="text-[11px] text-zinc-500">Opened by V19 with your name in the description, and recorded in the audit trail.</span>
         </div>
         {state.kind === "error" && <p role="alert" className="text-xs text-amber-200">{state.text}</p>}
@@ -355,7 +419,7 @@ export function IssueMilestoneEditor({ repository, number, milestones, current }
   );
 }
 
-export interface BatchSuggestion { reviewId: number; commentId: number; rootId: number; path: string; line: number; by: string; preview: string }
+export interface BatchSuggestion { reviewId: number; commentId: number; rootId: number; path: string; line: number; /** First line, for a suggestion on a range. */ startLine?: number; by: string; preview: string }
 
 /**
  * Pick several suggestions and commit them together, like GitHub's
@@ -385,7 +449,7 @@ export function SuggestionBatch({ repository, number, headSha, headRef, suggesti
           <li key={row.commentId}>
             <label htmlFor={`batch-${row.commentId}`} className="flex cursor-pointer items-start gap-2 rounded-md px-1.5 py-1 text-[12px] hover:bg-white/5">
               <input id={`batch-${row.commentId}`} type="checkbox" className="mt-0.5" checked={chosen.has(row.commentId)} onChange={() => setChosen((set) => { const next = new Set(set); if (next.has(row.commentId)) next.delete(row.commentId); else next.add(row.commentId); return next; })} />
-              <span className="min-w-0"><span className="font-mono text-zinc-200">{row.path}:{row.line}</span> <span className="text-zinc-500">from {row.by}</span><span className="block truncate font-mono text-[11px] text-emerald-200/80">{row.preview}</span></span>
+              <span className="min-w-0"><span className="font-mono text-zinc-200">{row.path}:{row.startLine ? `${row.startLine}–${row.line}` : row.line}</span> <span className="text-zinc-500">from {row.by}</span><span className="block truncate font-mono text-[11px] text-emerald-200/80">{row.preview}</span></span>
             </label>
           </li>
         ))}

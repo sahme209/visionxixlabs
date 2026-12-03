@@ -20,7 +20,9 @@ vi.mock("../forgejoConnection", () => ({ loadForgejoCredential: vi.fn(async () =
 vi.mock("../forgejoMergeApprovals", () => ({ MERGE_APPROVAL_KIND: "merge", mergeApprovalSubject: (o: string, n: string) => `forgejo:${o}/${n}`, v19ApprovedEnvironmentsFor: vi.fn(async () => []) }));
 vi.mock("@/lib/releaseops/auditEventResponder", () => ({ appendAuditEvent: m.audit }));
 
-import { applySuggestionsFromV19, editFileFromV19, secretsIn } from "../forgejoEditing";
+import { applySuggestionsFromV19, editFileFromV19, loadBlame, secretsIn } from "../forgejoEditing";
+import type { ForgejoCodeClient } from "../forgejoCodeClient";
+import { rangeMarker } from "../suggestions";
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
 const b64 = (text: string) => Buffer.from(text, "utf-8").toString("base64");
@@ -40,6 +42,7 @@ function server(opts: { comments?: Array<Record<string, unknown>> } = {}) {
     if (path === "/api/v1/user") return json({ login: "v19-bot" });
     if (path === "/api/v1/repos/acme/api") return json({ name: "api", full_name: "acme/api", html_url: "https://code.example.com/acme/api", default_branch: "main" });
     if (path === "/api/v1/repos/acme/api/branches") return json([{ name: "main", protected: true }, { name: "feature/retry", protected: false }, { name: "taken", protected: false }]);
+    if (path === "/api/v1/repos/acme/api/contents/src") return json([{ type: "file", name: "retry.ts", path: "src/retry.ts", sha: BLOB }, { type: "file", name: "taken.ts", path: "src/taken.ts", sha: "f".repeat(40) }]);
     if (path === "/api/v1/repos/acme/api/contents/src/retry.ts") return json({ type: "file", name: "retry.ts", path: "src/retry.ts", sha: BLOB, size: FILE.length, encoding: "base64", content: b64(FILE) });
     if (path === "/api/v1/repos/acme/api/pulls/3") return json({ number: 3, title: "Retry", body: "", state: "open", merged: false, mergeable: true, html_url: "https://code.example.com/acme/api/pulls/3", user: { login: "dana" }, head: { ref: "feature/retry", sha: HEAD, repo: { full_name: "acme/api" } }, base: { ref: "main" } });
     if (path === "/api/v1/repos/acme/api/pulls/3/reviews/11/comments") return json(opts.comments ?? [
@@ -116,6 +119,67 @@ describe("editFileFromV19", () => {
   });
 });
 
+describe("editFileFromV19 renames and deletes", () => {
+  const base = { ...who, branch: "feature/retry", path: "src/retry.ts", sha: BLOB, text: FILE, message: "", mode: "commit" as const };
+
+  it("renames a file in one commit, keeping its history", async () => {
+    const s = server();
+    const r = await editFileFromV19({ ...base, newPath: "src/backoff.ts", fetchImpl: s.fetchImpl });
+    expect(r).toMatchObject({ ok: true, branch: "feature/retry" });
+    const post = s.writes.find((write) => write.path.endsWith("/contents"));
+    expect(post?.body.files).toEqual([expect.objectContaining({ operation: "update", path: "src/backoff.ts", from_path: "src/retry.ts", sha: BLOB })]);
+    expect(String(post?.body.message)).toMatch(/^Rename src\/retry\.ts to src\/backoff\.ts\n\nRenamed in V19 by Sam\./);
+    expect((m.audit.mock.calls[0] as unknown[])[1]).toMatchObject({ kind: "forgejo.file_renamed", detailJson: expect.objectContaining({ newPath: "src/backoff.ts" }) });
+  });
+
+  it("refuses to rename onto a file that already exists", async () => {
+    const s = server();
+    expect(await editFileFromV19({ ...base, newPath: "src/taken.ts", fetchImpl: s.fetchImpl })).toEqual({ ok: false, error: "file_exists" });
+    expect(s.writes).toEqual([]);
+  });
+
+  it("deletes a file, as a pull request when asked", async () => {
+    const s = server();
+    const r = await editFileFromV19({ ...base, branch: "main", remove: true, text: "", mode: "pull", newBranch: "remove-retry", fetchImpl: s.fetchImpl });
+    expect(r).toEqual({ ok: true, commitSha: "d".repeat(40), branch: "remove-retry", number: 12 });
+    expect(s.writes.find((write) => write.path.endsWith("/contents"))?.body.files).toEqual([{ operation: "delete", path: "src/retry.ts", sha: BLOB }]);
+    expect(String(s.writes.find((write) => write.path.endsWith("/pulls"))?.body.body)).toMatch(/^Deletes `src\/retry\.ts`\./);
+    expect((m.audit.mock.calls[0] as unknown[])[1]).toMatchObject({ kind: "forgejo.file_deleted" });
+  });
+
+  it("refuses a delete when the file changed or is gone", async () => {
+    for (const [change, error] of [[{ sha: "e".repeat(40) }, "file_changed"], [{ path: "src/gone.ts" }, "file_not_editable"], [{ sha: null }, "file_not_editable"]] as const) {
+      const s = server();
+      expect(await editFileFromV19({ ...base, ...change, remove: true, fetchImpl: s.fetchImpl })).toEqual({ ok: false, error });
+      expect(s.writes).toEqual([]);
+    }
+  });
+});
+
+describe("loadBlame across renames", () => {
+  const commit = (sha: string, parents: string[] = []) => ({ sha: sha.repeat(40), title: sha, message: sha, authorName: sha, authorLogin: sha, date: null, parents: parents.map((p) => p.repeat(40)) });
+  const files: Record<string, string> = {
+    [`${"c".repeat(40)}:new.md`]: "one\nTWO\nthree\n",
+    [`${"b".repeat(40)}:new.md`]: "one\ntwo\n",
+    [`${"a".repeat(40)}:old.md`]: "one\ntwo\n",
+  };
+  const client = {
+    readFile: vi.fn(async (ref: string, path: string) => {
+      const text = ref === "main" ? files[`${"c".repeat(40)}:${path}`] : files[`${ref}:${path}`];
+      return text === undefined ? null : { kind: "text", text };
+    }),
+    listCommits: vi.fn(async (ref: string, _limit: number, path: string) => path === "new.md" ? [commit("c", ["b"]), commit("b", ["a"])] : ref === "a".repeat(40) ? [commit("a")] : []),
+    getCommitDiff: vi.fn(async (sha: string) => sha === "b".repeat(40) ? "diff --git a/old.md b/new.md\nsimilarity index 100%\nrename from old.md\nrename to new.md\n" : "diff --git a/x b/x\n"),
+  } as unknown as ForgejoCodeClient;
+
+  it("follows the rename and blames older lines on the commit that wrote them", async () => {
+    const blame = await loadBlame(client, "main", "new.md");
+    expect(blame?.renames).toEqual([{ from: "old.md", to: "new.md", commit: expect.objectContaining({ sha: "b".repeat(40) }) }]);
+    expect(blame?.lines.map((line) => line.commit?.title)).toEqual(["a", "c", "c"]);
+    expect(blame?.truncated).toBe(false);
+  });
+});
+
 describe("applySuggestionsFromV19", () => {
   const batch = { ...who, number: 3, headSha: HEAD, items: [{ reviewId: 11, commentId: 21 }, { reviewId: 11, commentId: 22 }] };
 
@@ -147,6 +211,23 @@ describe("applySuggestionsFromV19", () => {
       { id: 22, pull_request_review_id: 11, user: { login: "lee" }, body: suggestion("y"), path: "src/retry.ts", commit_id: HEAD, position: 2, original_position: 0 },
     ] });
     expect(await applySuggestionsFromV19({ ...batch, fetchImpl: s.fetchImpl })).toEqual({ ok: false, error: "suggestion_outdated", commentId: 21 });
+    expect(s.writes).toEqual([]);
+  });
+
+  it("applies a suggestion that spans several lines, and treats a single line inside it as overlapping", async () => {
+    const lines = ["export const retries = 3;", "export const delay = 100;"];
+    const range = `**Lee** (via V19):\n\n${rangeMarker(1, 2, lines)}\`\`\`suggestion\nexport const settings = { retries: 3, delay: 100 };\n\`\`\``;
+    let s = server({ comments: [{ id: 21, pull_request_review_id: 11, user: { login: "v19-bot" }, body: range, path: "src/retry.ts", commit_id: HEAD, position: 2, original_position: 0 }] });
+    const r = await applySuggestionsFromV19({ ...batch, items: [{ reviewId: 11, commentId: 21 }], fetchImpl: s.fetchImpl });
+    expect(r).toMatchObject({ ok: true, applied: 1 });
+    const post = s.writes.find((write) => write.path.endsWith("/contents"));
+    expect(decoded(post)).toBe("export const settings = { retries: 3, delay: 100 };\n");
+    expect(String(post?.body.message)).toContain("src/retry.ts:1-2");
+    s = server({ comments: [
+      { id: 21, pull_request_review_id: 11, user: { login: "v19-bot" }, body: range, path: "src/retry.ts", commit_id: HEAD, position: 2, original_position: 0 },
+      { id: 22, pull_request_review_id: 11, user: { login: "lee" }, body: suggestion("export const retries = 9;"), path: "src/retry.ts", commit_id: HEAD, position: 1, original_position: 0 },
+    ] });
+    expect(await applySuggestionsFromV19({ ...batch, fetchImpl: s.fetchImpl })).toMatchObject({ ok: false, error: "suggestions_overlap" });
     expect(s.writes).toEqual([]);
   });
 });
