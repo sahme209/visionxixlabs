@@ -13,6 +13,7 @@ import {
   type GithubWebhookRepo,
 } from "@/lib/releaseops/githubWebhookResponder";
 import { fireGitDeployTriggersForDelivery } from "@/lib/releaseops/gitDeployTriggersServer";
+import { handlePreviewDeliveryNow } from "@/lib/releaseops/previewEnvironmentsServer";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -62,6 +63,16 @@ export async function POST(req: NextRequest): Promise<Response> {
       });
     } catch (err) {
       console.error("[GitHub Webhook] Git triggers could not be scheduled:", err instanceof Error ? err.name : "unknown");
+    }
+  }
+  // Preview environments react to pull requests the same way: after the answer, first delivery only.
+  if (r.body.ok && r.body.data && !r.body.data.idempotent && r.body.data.outcome === "accepted" && eventKind === "pull_request") {
+    try {
+      after(async () => {
+        try { await handlePreviewDeliveryNow(eventKind, payload); } catch { /* recorded per preview */ }
+      });
+    } catch (err) {
+      console.error("[GitHub Webhook] preview environments could not be scheduled:", err instanceof Error ? err.name : "unknown");
     }
   }
   return NextResponse.json(r.body, { status: r.status });

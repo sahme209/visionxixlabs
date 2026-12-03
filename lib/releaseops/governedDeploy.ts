@@ -39,6 +39,7 @@ import { bypassAgreement, findUsableApproval, markApprovalUsed, releaseApprovalC
 import { buildOnceDigestFor } from "@/lib/releaseops/buildOnceDigest";
 import { changeTicketGate } from "@/lib/releaseops/changeTicketStore";
 import { archivedTenantOf } from "@/lib/releaseops/archivedTenant";
+import { PREVIEW_CLOSED_TAG } from "@/lib/releaseops/previewEnvironments";
 import { decideSecretScanGate, secretScanGateEnabled } from "@/lib/releaseops/secretScanGate";
 import { certGateEnabled, decideCertificateGate } from "@/lib/certificates/certificateInventory";
 import { decideRepoHardeningGate, repoHardeningEnabled } from "@/lib/releaseops/repoHardeningGate";
@@ -132,6 +133,8 @@ export async function runGovernedDeploy(request: NextRequest, session: GovernedD
   const archived = await archivedTenantOf(organizationId, environment.tags).catch(() => undefined);
   if (archived === undefined) return NextResponse.json({ ok: false, error: "tenants_unavailable" }, { status: 503 });
   if (archived) return NextResponse.json({ ok: false, error: "tenant_archived", tenant: archived }, { status: 409 });
+  // A closed preview environment (its pull request closed, or it expired) keeps its history but takes no new deployments.
+  if (environment.tags?.includes(PREVIEW_CLOSED_TAG)) return NextResponse.json({ ok: false, error: "preview_environment_closed" }, { status: 409 });
   if (emergencyBypass) {
     if (environment.tier !== "prod") {
       return NextResponse.json({ ok: false, error: "production_bypass_only" }, { status: 400 });
