@@ -1,0 +1,96 @@
+/**
+ * The workflow_dispatch contract every generated deploy template shares with V19. Pure.
+ *
+ * V19 starts a workflow target with exactly four inputs: environment, commit, digest and v19_execution
+ * (see governedDeploy.ts and the "workflow targets" docs). GitHub refuses a dispatch that sends an input
+ * the workflow does not declare, or leaves out one it marks required, so every generated template
+ * declares all four, and its own artifact input is optional: when V19 dispatches, the template derives
+ * what to deploy from the commit V19 checked (the image by digest, or the AMI or instance template the
+ * build tagged with that commit). A person can still start the workflow by hand with the artifact.
+ *
+ * Deploys `inputs.commit`, not the workflow's own commit: for a rollback V19 starts the workflow from the
+ * branch head and passes the earlier commit and digest.
+ */
+
+export type ArtifactSource = "image" | "ami" | "instance_template";
+
+export interface DispatchArtifact {
+  /** Workflow input a person can fill in when starting the workflow by hand. */
+  input: "image" | "artifact";
+  /** Environment variable the rest of the workflow reads. */
+  variable: "IMAGE" | "ARTIFACT";
+  description: string;
+  source: ArtifactSource;
+  /** Bash check run on the resolved value before anything uses it. */
+  check: string;
+}
+
+/** The `inputs:` block, indented to sit under `workflow_dispatch:`. */
+export function v19DispatchInputsYaml(artifact: DispatchArtifact | null): string {
+  const field = (name: string, description: string) => `
+      ${name}:
+        description: ${description}
+        required: false
+        type: string`;
+  return `
+    inputs:${field("environment", "V19 environment (sent by V19)")}${field("commit", "Commit to deploy (sent by V19; defaults to this run's commit)")}${field("digest", "Build digest V19 checked for that commit (sent by V19)")}${field("v19_execution", "V19 deployment record (sent by V19)")}${artifact ? field(artifact.input, `${artifact.description}. Leave empty when V19 starts this workflow`) : ""}`;
+}
+
+const DERIVE: Record<ArtifactSource, string> = {
+  image: `if [ -n "$INPUT_DIGEST" ]; then
+            [ -n "$IMAGE_REPOSITORY" ] || { echo "Set the V19_IMAGE_REPOSITORY repository variable (for example ghcr.io/acme/api) so the image can be found by digest."; exit 1; }
+            VALUE="$IMAGE_REPOSITORY@$INPUT_DIGEST"
+          fi`,
+  ami: `VALUE=$(aws ec2 describe-images --owners self --filters "Name=tag:v19-commit,Values=$DEPLOY_COMMIT" --query 'sort_by(Images,&CreationDate)[-1].ImageId' --output text)
+          [ "$VALUE" != "None" ] || VALUE=""`,
+  instance_template: `VALUE=$(gcloud compute instance-templates list --filter="properties.labels.v19-commit=$DEPLOY_COMMIT" --sort-by=~creationTimestamp --limit=1 --format='value(name)')`,
+};
+
+const WHERE: Record<ArtifactSource, string> = {
+  image: "no image was given and V19 sent no digest",
+  ami: "no AMI is tagged v19-commit=$DEPLOY_COMMIT; tag the AMI your build makes with the commit",
+  instance_template: "no instance template is labelled v19-commit=$DEPLOY_COMMIT; label the template your build makes with the commit",
+};
+
+/**
+ * First step(s) of the job: validate what V19 sent, settle the commit to deploy (DEPLOY_COMMIT) and, for
+ * templates with an artifact, the artifact itself. AMI and instance-template lookups need cloud access,
+ * so `beforeLookup` (the sign-in step) runs between the commit check and the artifact lookup.
+ */
+export function v19ResolveSteps(artifact: DispatchArtifact | null, beforeLookup = ""): string {
+  const commit = `      - name: Check what V19 sent
+        env:
+          INPUT_COMMIT: \${{ inputs.commit }}
+          INPUT_DIGEST: \${{ inputs.digest }}
+          INPUT_ENVIRONMENT: \${{ inputs.environment }}
+          INPUT_EXECUTION: \${{ inputs.v19_execution }}
+        run: |
+          [ -z "$INPUT_COMMIT" ] || [[ "$INPUT_COMMIT" =~ ^[0-9a-f]{40}$ ]] || { echo "commit must be a full 40-character commit SHA."; exit 1; }
+          [ -z "$INPUT_DIGEST" ] || [[ "$INPUT_DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]] || { echo "digest must look like sha256:<64 hex characters>."; exit 1; }
+          [ -z "$INPUT_ENVIRONMENT" ] || [[ "$INPUT_ENVIRONMENT" =~ ^[a-z0-9][a-z0-9-]{0,62}$ ]] || { echo "environment is not a V19 environment name."; exit 1; }
+          [ -z "$INPUT_EXECUTION" ] || [[ "$INPUT_EXECUTION" =~ ^[A-Za-z0-9_-]{1,64}$ ]] || { echo "v19_execution is not a V19 deployment record."; exit 1; }
+          echo "DEPLOY_COMMIT=\${INPUT_COMMIT:-$GITHUB_SHA}" >> "$GITHUB_ENV"
+          echo "Deploying commit \${INPUT_COMMIT:-$GITHUB_SHA}\${INPUT_ENVIRONMENT:+ to $INPUT_ENVIRONMENT}\${INPUT_EXECUTION:+ (V19 deployment $INPUT_EXECUTION)}."
+`;
+  if (!artifact) return commit + beforeLookup;
+  const v = artifact.variable;
+  return commit + beforeLookup + `      - name: Resolve what to deploy
+        env:
+          INPUT_VALUE: \${{ inputs.${artifact.input} }}
+          INPUT_DIGEST: \${{ inputs.digest }}${artifact.source === "image" ? "\n          IMAGE_REPOSITORY: ${{ vars.V19_IMAGE_REPOSITORY }}" : ""}
+        run: |
+          VALUE="$INPUT_VALUE"
+          if [ -z "$VALUE" ]; then
+          ${DERIVE[artifact.source]}
+          fi
+          [ -n "$VALUE" ] || { echo "Nothing to deploy: ${WHERE[artifact.source]}."; exit 1; }${artifact.source === "image" ? `
+          if [ -n "$INPUT_DIGEST" ] && [[ "$VALUE" != *"@$INPUT_DIGEST" ]]; then echo "The image is not the digest V19 checked ($INPUT_DIGEST)."; exit 1; fi` : ""}
+          ${v}="$VALUE"
+          ${artifact.check}
+          echo "${v}=$VALUE" >> "$GITHUB_ENV"
+          echo "Deploying ${artifact.input} $VALUE."
+`;
+}
+
+/** `with:` lines for actions/checkout so the dispatched commit (not the branch head) is what gets deployed. */
+export const CHECKOUT_DISPATCHED_COMMIT = `          ref: \${{ inputs.commit || github.sha }}`;

@@ -9,7 +9,7 @@ describe("Kubernetes rollout workflow templates", () => {
     expect(r.ok).toBe(true);
     if (!r.ok) return;
     const doc = parse(r.yaml);
-    expect(doc.on.workflow_dispatch.inputs.image.required).toBe(true);
+    expect(doc.on.workflow_dispatch.inputs.image.required).toBe(false); // V19 sends a digest instead
     expect(doc.permissions).toEqual({ contents: "read" });
     expect(doc.concurrency.group).toBe("v19-k8s-shop-checkout");
     expect(doc.jobs.deploy.env).toMatchObject({ NS: "shop", DEPLOY: "checkout", CONTAINER: "web" });

@@ -28,7 +28,7 @@ describe("platform deploy workflow templates", () => {
     expect(secrets.every((s) => ["secrets.KUBE_CONFIG", "secrets.SSH_PRIVATE_KEY", "secrets.SSH_KNOWN_HOSTS"].includes(s))).toBe(true);
     if (["helm", "kustomize", "ssh_vm"].includes(target)) expect(doc.permissions["id-token"]).toBeUndefined();
     else expect(doc.permissions["id-token"]).toBe("write");
-    if (doc.on.workflow_dispatch?.inputs) expect(r.yaml).toContain('[[ "$ARTIFACT" =~');
+    if (doc.on.workflow_dispatch.inputs.artifact) expect(r.yaml).toContain('[[ "$ARTIFACT" =~');
   });
 
   it("encodes each target's automatic rollback", () => {

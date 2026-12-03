@@ -10,7 +10,7 @@ describe("serverless deploy workflow templates", () => {
     if (!r.ok) return;
     const doc = parse(r.yaml);
     expect(doc.permissions).toEqual({ contents: "read", "id-token": "write" });
-    expect(doc.on.workflow_dispatch.inputs.image.required).toBe(true);
+    expect(doc.on.workflow_dispatch.inputs.image.required).toBe(false); // V19 sends a digest instead
     expect(doc.concurrency.group).toBe(`v19-serverless-${platform}-checkout-api`);
     expect(r.yaml).not.toMatch(/secrets\./); // no stored cloud keys
     for (const uses of r.yaml.match(/uses: \S+/g) ?? []) expect(uses).toMatch(/@[0-9a-f]{40}$/); // actions pinned by SHA

@@ -133,7 +133,7 @@ export default async function ServicesPage({ searchParams }: { searchParams?: Pr
             </table>
           </div>)}
       <h2 className="mt-10 text-base font-medium">Deploy templates</h2>
-      <p className="mt-1 max-w-2xl text-sm text-zinc-400">Download a GitHub Actions workflow for a rollout strategy. Open one to fill it in.</p>
+      <p className="mt-1 max-w-2xl text-sm text-zinc-400">Download a GitHub Actions workflow for a rollout strategy. Open one to fill it in. Commit it to <code>.github/workflows/</code> and add its file name as a workflow target in the desktop app (Settings → Environments). Each workflow deploys the commit V19 checked and finds the image by the digest CI reported, using a <code>V19_IMAGE_REPOSITORY</code> repository variable; AMI and instance-template workflows find the one your build tagged <code>v19-commit</code> with the commit.</p>
       <details className="group mt-4 rounded-xl border border-white/[0.07] px-4 py-3 open:pb-5">
         <summary className="flex cursor-pointer list-none items-center justify-between gap-3 [&::-webkit-details-marker]:hidden"><h3 id="k8s-templates-heading" className="text-sm font-medium">Kubernetes rollout templates</h3><span aria-hidden className="text-xs text-zinc-500 group-open:rotate-90">›</span></summary>
       <section aria-labelledby="k8s-templates-heading">
