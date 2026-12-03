@@ -19,7 +19,6 @@ import { ReleaseMergeReview } from "../components/ReleaseMergeReview";
 import { RecordedReleaseWindow } from "../components/RecordedReleaseWindow";
 import { ReleaseBatchMonitor } from "../components/ReleaseBatchMonitor";
 import { ReleaseBatchReadiness } from "../components/ReleaseBatchReadiness";
-import { ResolutionDraftForm } from "../components/ResolutionDraftForm";
 import { ReleaseBatchSelection } from "../components/ReleaseBatchSelection";
 import { releaseAirflowDependencySchema } from "../../../lib/integrations/airflow/releaseDependencySchema";
 import { WorkflowCatalogue } from "../components/WorkflowCatalogue";
@@ -321,17 +320,14 @@ export function DeploymentRequestsView({ active = true, ownerEmail, onConnectGit
     setShowFormState(next);
   }
   const deployRegion = useRef<HTMLDivElement>(null);
-  const [showResolutionDraft, setShowResolutionDraft] = useState(false);
-  const [resolutionDraftStarted, setResolutionDraftStarted] = useState(false);
   const intakeOpener = useRef<HTMLButtonElement | null>(null);
   const newRelease = useRef<HTMLButtonElement>(null);
   const intakeRegion = useRef<HTMLDivElement>(null);
-  const ticketRegion = useRef<HTMLDivElement>(null);
   const intakeWasVisible = useRef(false);
   useLayoutEffect(() => {
-    onIntakeOpenChange?.(showForm || resolutionDraftStarted);
+    onIntakeOpenChange?.(showForm);
     return () => onIntakeOpenChange?.(false);
-  }, [onIntakeOpenChange, showForm, resolutionDraftStarted]);
+  }, [onIntakeOpenChange, showForm]);
   const draftContext = useSyncExternalStore(desktopClient.subscribeContext, desktopClient.getContextRevision, desktopClient.getContextRevision);
   const draftConfig = useSyncExternalStore(desktopClient.subscribeContext, () => desktopClient.config, () => desktopClient.config);
   const draftIdentity = useRef({ config: draftConfig, context: draftContext, key: 0 });
@@ -339,12 +335,8 @@ export function DeploymentRequestsView({ active = true, ownerEmail, onConnectGit
     draftIdentity.current = { config: draftConfig, context: draftContext, key: draftIdentity.current.key + 1 };
   }
   useEffect(() => {
-    setShowResolutionDraft(false); setResolutionDraftStarted(false);
     setShowForm(false); setRevision(undefined); invalidateRevisionRead();
   }, [draftContext, draftConfig]);
-  useEffect(() => {
-    if (resumeIntake && resolutionDraftStarted) setShowResolutionDraft(true);
-  }, [resumeIntake, resolutionDraftStarted]);
   const intakeEpoch = useRef(0);
   const mounted = useRef(false);
   const viewOwner = useRef({ config: desktopClient.config, revision: desktopClient.getContextRevision() }).current;
@@ -353,7 +345,7 @@ export function DeploymentRequestsView({ active = true, ownerEmail, onConnectGit
   function invalidateRevisionRead() { intakeEpoch.current++; setLoadingRevisionId(undefined); }
   const [revision, setRevision] = useState<RevisionSeed>();
   useLayoutEffect(() => {
-    const region = showForm ? intakeRegion.current : showResolutionDraft ? ticketRegion.current : null;
+    const region = showForm ? intakeRegion.current : null;
     if (region) {
       intakeWasVisible.current = true;
       region.querySelector<HTMLElement>("[data-release-intake-focus]")?.focus();
@@ -365,7 +357,7 @@ export function DeploymentRequestsView({ active = true, ownerEmail, onConnectGit
       if (!opener || document.activeElement !== opener) fallback?.focus();
       intakeOpener.current = null;
     }
-  }, [showForm, showResolutionDraft, revision?.id]);
+  }, [showForm, revision?.id]);
   const [loadingRevisionId, setLoadingRevisionId] = useState<string>();
   const [revisionReadError, setRevisionReadError] = useState<(SavedReleaseLink & {message: string})>();
   const closureFocus = useRef<(SavedReleaseLink & {target: "reference" | "opener" | "receipt"}) | null>(null);
@@ -411,6 +403,17 @@ export function DeploymentRequestsView({ active = true, ownerEmail, onConnectGit
   const [deploymentEvents, setDeploymentEvents] = useState<Record<string, RecordedDeploymentEvent | undefined>>({});
   const [recordedChanges, setRecordedChanges] = useState<Record<string, string | undefined>>({});
   const [executions, setExecutions] = useState<DeploymentExecution[]>([]);
+  /** The run opened from the run squares or the environment board: its evidence row is shown, scrolled to and focused. */
+  const [openedRunId, setOpenedRunId] = useState<string>();
+  const [runEvidenceOpen, setRunEvidenceOpen] = useState(false);
+  const [runFocusRequest, setRunFocusRequest] = useState(0);
+  const openRun = useCallback((executionId: string) => { setOpenedRunId(executionId); setRunEvidenceOpen(true); setRunFocusRequest(n => n + 1); }, []);
+  useEffect(() => {
+    if (!runFocusRequest || !openedRunId) return;
+    const row = document.getElementById(`workflow-run-${openedRunId}`);
+    row?.scrollIntoView?.({ block: "center", behavior: "smooth" });
+    row?.focus({ preventScroll: true });
+  }, [runFocusRequest]); // eslint-disable-line react-hooks/exhaustive-deps
   const [terraformReviewKey, setTerraformReviewKey] = useState<string>();
 
   const loadExecutions = useCallback(async () => {
@@ -611,7 +614,6 @@ export function DeploymentRequestsView({ active = true, ownerEmail, onConnectGit
         setRevisionReadError({id, version, message});
         return;
       }
-      setShowResolutionDraft(false);
       intakeOpener.current = opener;
       setRevision(seed);
       setShowForm(true);
@@ -798,7 +800,7 @@ export function DeploymentRequestsView({ active = true, ownerEmail, onConnectGit
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
-          {exactAvailable && !loading && !showForm && !showResolutionDraft && onRecoverSavedRelease?.returnWhenAvailable && <button type="button" className="btn-secondary"
+          {exactAvailable && !loading && !showForm && onRecoverSavedRelease?.returnWhenAvailable && <button type="button" className="btn-secondary"
             onClick={onRecoverSavedRelease.run}>{onRecoverSavedRelease.label}</button>}
           <button data-help-id="releases.workspace.refresh" ref={refreshButton} type="button" onClick={() => {
             focusWhenRefreshStarted.current = document.activeElement;
@@ -806,21 +808,20 @@ export function DeploymentRequestsView({ active = true, ownerEmail, onConnectGit
           }} className="btn-secondary">
             Refresh
           </button>
-          <button data-help-id="releases.workspace.ticket-draft-toggle" type="button" disabled={Boolean(planBlockedReason) && !showResolutionDraft} aria-describedby={planBlockedReason ? "release-plan-blocked" : undefined} onClick={event => { if (!showResolutionDraft) intakeOpener.current = event.currentTarget; invalidateRevisionRead(); setShowForm(false); setRevision(undefined); setResolutionDraftStarted(true); setShowResolutionDraft(value => !value); }} className="btn-secondary">{showResolutionDraft ? "Cancel draft" : "Start from ticket"}</button>
-          <button data-help-id="releases.workspace.intake-toggle" type="button" ref={newRelease} disabled={Boolean(planBlockedReason) && !showForm} aria-describedby={planBlockedReason ? "release-plan-blocked" : undefined} title="For a release that needs a change window, named owners, validation steps and a rollback plan" onClick={event => { if (!showForm) intakeOpener.current = event.currentTarget; invalidateRevisionRead(); setShowResolutionDraft(false); setRevision(undefined); setShowForm((value) => !value); }} className={deployArea ? "btn-secondary" : "btn-primary"}>
+          <button data-help-id="releases.workspace.intake-toggle" type="button" ref={newRelease} disabled={Boolean(planBlockedReason) && !showForm} aria-describedby={planBlockedReason ? "release-plan-blocked" : undefined} title="For a release that needs a change window, named owners, validation steps and a rollback plan" onClick={event => { if (!showForm) intakeOpener.current = event.currentTarget; invalidateRevisionRead(); setRevision(undefined); setShowForm((value) => !value); }} className={deployArea ? "btn-secondary" : "btn-primary"}>
             {!showForm && !deployArea && <Plus size={15} aria-hidden="true" />}
             {showForm ? "Cancel plan" : "Plan a release"}
           </button>
-          {deployArea && <button data-help-id="releases.workspace.deploy-jump" type="button" onClick={() => { const region = deployRegion.current; region?.scrollIntoView({ block: "start", behavior: "smooth" }); region?.focus({ preventScroll: true }); }} disabled={showForm || showResolutionDraft || Boolean(deployBlockedReason)} aria-describedby={deployBlockedReason ? "release-deploy-blocked" : undefined} title={showForm || showResolutionDraft ? "Finish or cancel the release plan first" : "Go to Deploy below"} className="btn-primary">
+          {deployArea && <button data-help-id="releases.workspace.deploy-jump" type="button" onClick={() => { const region = deployRegion.current; region?.scrollIntoView({ block: "start", behavior: "smooth" }); region?.focus({ preventScroll: true }); }} disabled={showForm || Boolean(deployBlockedReason)} aria-describedby={deployBlockedReason ? "release-deploy-blocked" : undefined} title={showForm ? "Finish or cancel the release plan first" : "Go to Deploy below"} className="btn-primary">
             Deploy
           </button>}
           {(planBlockedReason || deployBlockedReason) && <p role="note" className="basis-full text-right text-xs text-zinc-400">{planBlockedReason && <span id="release-plan-blocked">{planBlockedReason}</span>}{planBlockedReason && deployBlockedReason && " "}{deployBlockedReason && <span id="release-deploy-blocked">{deployBlockedReason}</span>}</p>}
         </div>
       </div>
 
-      {!loading && !loadError && !showForm && !showResolutionDraft && <LoadedReleaseSummary requests={requests} runs={executions} />}
-      {!showForm && !showResolutionDraft && <PipelineRunMap onConnectGithub={onConnectGithub} />}
-      {!showForm && !showResolutionDraft && deployArea && <div ref={deployRegion} tabIndex={-1} className="outline-hidden">{deployArea}</div>}
+      {!loading && !loadError && !showForm && <LoadedReleaseSummary requests={requests} runs={executions} onOpenRun={openRun} />}
+      {!showForm && <PipelineRunMap onConnectGithub={onConnectGithub} />}
+      {!showForm && deployArea && <div ref={deployRegion} tabIndex={-1} className="outline-hidden">{deployArea}</div>}
 
       {resumeIntake && <p role="status" className="glass-card p-3 text-sm text-zinc-300">Your release plan is still in progress. Finish or leave it before opening another saved release.</p>}
       {savedRelease && !entryResolved && <StateCard>Checking the saved release version…</StateCard>}
@@ -831,10 +832,9 @@ export function DeploymentRequestsView({ active = true, ownerEmail, onConnectGit
             : exactLookupFailed
               ? "Refresh to retry this version, or choose a current release."
               : "Choose a current release explicitly to continue."}</p>
-          {!showForm && !showResolutionDraft && onRecoverSavedRelease && <button data-help-id="releases.workspace.saved-release-recovery" type="button" className="btn-secondary mt-3" onClick={onRecoverSavedRelease.run}>{onRecoverSavedRelease.label}</button>}
+          {!showForm && onRecoverSavedRelease && <button data-help-id="releases.workspace.saved-release-recovery" type="button" className="btn-secondary mt-3" onClick={onRecoverSavedRelease.run}>{onRecoverSavedRelease.label}</button>}
         </StateCard>
       </div>}
-      {resolutionDraftStarted && <div ref={ticketRegion} hidden={!showResolutionDraft}><ResolutionDraftForm key={draftIdentity.current.key} active={showResolutionDraft} onBack={() => setShowResolutionDraft(false)} onSaved={() => { setShowResolutionDraft(false); setResolutionDraftStarted(false); void load(); }} /></div>}
 
       {showForm && intakeFormOwner.current.config === draftConfig && intakeFormOwner.current.revision === draftContext && (
         <div ref={intakeRegion}><DeploymentIntakeForm
@@ -849,7 +849,7 @@ export function DeploymentRequestsView({ active = true, ownerEmail, onConnectGit
         /></div>
       )}
 
-      <EnvironmentBoard executions={executions} />
+      <EnvironmentBoard executions={executions} onSelectRun={openRun} />
       {executions.length > 0 && (
         <section className="glass-card p-4" aria-label="Workflow execution evidence">
           <div className="flex items-center justify-between gap-3">
@@ -859,9 +859,9 @@ export function DeploymentRequestsView({ active = true, ownerEmail, onConnectGit
             </div>
             <span className="text-[10px] font-mono uppercase tracking-wider text-zinc-500">Latest {Math.min(executions.length, 5)}</span>
           </div>
-          <details className="mt-3"><summary data-help-id="releases.workspace.workflow-runs" className="cursor-pointer py-1 text-xs text-zinc-400">Browse recorded workflow runs</summary><div className="mt-3 space-y-2">
-            {executions.slice(0, 5).map((execution) => (
-              <div key={execution.id} className="flex items-center justify-between gap-3 rounded-lg border border-white/6 bg-black/15 px-3 py-2.5">
+          <details className="mt-3" open={runEvidenceOpen} onToggle={event => setRunEvidenceOpen(event.currentTarget.open)}><summary data-help-id="releases.workspace.workflow-runs" className="cursor-pointer py-1 text-xs text-zinc-400">Browse recorded workflow runs</summary><div className="mt-3 space-y-2">
+            {[...executions.slice(0, 5), ...executions.slice(5).filter(execution => execution.id === openedRunId)].map((execution) => (
+              <div key={execution.id} id={`workflow-run-${execution.id}`} tabIndex={-1} aria-current={execution.id === openedRunId ? "true" : undefined} className={`flex items-center justify-between gap-3 rounded-lg border px-3 py-2.5 outline-hidden ${execution.id === openedRunId ? "border-white/30 bg-white/6" : "border-white/6 bg-black/15"}`}>
                 <div className="min-w-0">
                   <p className="truncate text-xs font-medium text-zinc-200">
                     {execution.repositoryFullName}{execution.sourceRef ? `@${execution.sourceRef}` : ""}
@@ -908,7 +908,7 @@ export function DeploymentRequestsView({ active = true, ownerEmail, onConnectGit
         <FocusedReleaseWorkspace key={draftIdentity.current.key} retainDisplayedRelease={retainDisplayedRelease}
           directoryContext={directoryFreshness}
           observedAt={lastSuccessfulLoadAt}
-          searchShortcutActive={active && !showForm && !showResolutionDraft}
+          searchShortcutActive={active && !showForm}
           requestedRelease={savedRelease}
           renderSelectedActivity={ownsView() && !loading && !loadError ? item => {
             const request = requests.find(row => row.id === item.id && row.version === item.version);
@@ -1195,7 +1195,7 @@ export function DeploymentRequestsView({ active = true, ownerEmail, onConnectGit
                   releaseClosed={closureObserved} onConfirmedClosed={noteClosure} />
                 <ReleaseBatchMonitor requestId={request.id} version={request.version}
                   releaseClosed={closureObserved} onConfirmedClosed={noteClosure} />
-                {onInspectReleaseBatches && active && !showForm && !showResolutionDraft &&
+                {onInspectReleaseBatches && active && !showForm &&
                   <button type="button" className="btn-secondary mt-3" onClick={() => {
                     if (ownsView()) onInspectReleaseBatches({id: request.id, version: request.version});
                   }}>Inspect release dependencies</button>}
@@ -1333,7 +1333,7 @@ export function formatOutcomeDuration(seconds: number): string {
   return minutes > 0 ? `${minutes}m ${rest}s` : `${rest}s`;
 }
 
-function LoadedReleaseSummary({requests, runs}: {requests: DeploymentRequestSummary[]; runs: DeploymentExecution[]}) {
+function LoadedReleaseSummary({requests, runs, onOpenRun}: {requests: DeploymentRequestSummary[]; runs: DeploymentExecution[]; onOpenRun?: (executionId: string) => void}) {
   // Recorded workflow outcomes over a stated window; unavailable stays unavailable, never zero.
   const [outcomes, setOutcomes] = useState<DeploymentOutcomeSummaryDto | null | undefined>();
   const [outcomesRead, setOutcomesRead] = useState(0);
@@ -1368,7 +1368,7 @@ function LoadedReleaseSummary({requests, runs}: {requests: DeploymentRequestSumm
   const gridItems = runs.slice(0, 30).reverse().map(run => {
     const look = runResultTone(run.status, run.conclusion);
     const stateLabel = run.conclusion ?? run.status.replaceAll("_", " ");
-    return {key: run.id, label: `${run.repositoryFullName}${run.sourceRef ? `@${run.sourceRef}` : ""}`, tone: look.tone, stateLabel: stateLabel.charAt(0).toUpperCase() + stateLabel.slice(1)};
+    return {key: run.id, label: `${run.repositoryFullName}${run.sourceRef ? `@${run.sourceRef}` : ""}`, tone: look.tone, stateLabel: stateLabel.charAt(0).toUpperCase() + stateLabel.slice(1), ...(onOpenRun ? {onSelect: () => onOpenRun(run.id)} : {})};
   });
   return <><dl aria-label="Release request and recorded run summary" className="studio-release-summary">
     {metrics.map(({label, value, window, title, tone, shape}) => <div key={label} title={title} data-metric={label === "Run success rate" ? "rate" : undefined}>
@@ -1382,7 +1382,7 @@ function LoadedReleaseSummary({requests, runs}: {requests: DeploymentRequestSumm
       </dd>}
     </div>)}
   </dl>
-  {gridItems.length > 0 && <RunGrid label="Last 30 recorded deployment runs, oldest first" title="Recent deployment runs, oldest first" items={gridItems}/>}</>;
+  {gridItems.length > 0 && <RunGrid label="Last 30 recorded deployment runs, oldest first" title={onOpenRun ? "Recent deployment runs, oldest first · select one to open it" : "Recent deployment runs, oldest first"} items={gridItems}/>}</>;
 }
 
 function SelectedReleaseLifecycle({request, workflow, deploymentEvent, providerDecision, onReviewPlans}: {

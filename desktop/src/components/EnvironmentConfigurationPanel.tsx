@@ -50,7 +50,7 @@ export function EnvironmentConfigurationPanel({ environmentId }: { environmentId
   return (
     <div className="mx-4 mb-3 rounded-lg border border-white/8 bg-white/[0.02] p-3 text-[12px]" aria-label="Environment configuration" role="group">
       <p className="text-zinc-300">Configuration</p>
-      <p className="mt-0.5 text-[11px] text-zinc-500">Values your deploy workflow reads (GET /api/v1/environments/&lt;slug&gt;/variables with a pipeline:read key). Each deployment records the fingerprint it used. V19 doesn&apos;t store secrets: add a reference such as secret://aws-sm/prod/db#password and your CI resolves it.</p>
+      <p className="mt-0.5 text-[11px] text-zinc-500">Values your deploy workflow reads (GET /api/v1/environments/&lt;slug&gt;/variables with a pipeline:read key). Each deployment records the fingerprint it used. Don&apos;t paste secret values here. Point a variable at a secret instead: secret://v19/&lt;name&gt; for one saved in V19&apos;s built-in store (cockpit Services → Secrets), or a reference to your own manager such as secret://aws-sm/prod/db#password.</p>
       {error && <p role="alert" className="mt-2 text-amber-300">{error}</p>}
       {view && (
         <>

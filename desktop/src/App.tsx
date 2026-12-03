@@ -458,7 +458,7 @@ function AuthenticatedWorkspace({ identity, verifiedConfig, onSignOut }: {
         event.preventDefault();
         content.current.focus();
       }}>Skip to workspace content</a>
-      <Sidebar identity={identity} usage={canReadUsage ? desktopUsage : undefined} onOpenUsage={button => {
+      <Sidebar identity={identity} onOpenCommands={() => setCommandsOpen(true)} onSignOut={() => void onSignOut()} usage={canReadUsage ? desktopUsage : undefined} onOpenUsage={button => {
         if (!desktopUsage.loading && !desktopUsage.usage?.billingSnapshot?.allowance.available) desktopUsage.refresh();
         navigate("settings", undefined, undefined, button);
       }} compact={false} activeView={activeView} onNavigate={navigate} homeVisible={welcomeVisible} onOpenWelcome={() => {setReleaseEntry(undefined);setReturnActivity(undefined);setBotAppsReturn(null);setWelcomeVisible(true)}} />
@@ -493,7 +493,9 @@ function AuthenticatedWorkspace({ identity, verifiedConfig, onSignOut }: {
                 canRead={identity.kind === "desktop_session" && identity.capabilities.includes("github:read")}
                 onOpenLocal={openLocalEditor}
                 onConnect={identity.kind === "desktop_session" && (identity.role === "owner" || identity.role === "admin") && identity.capabilities.includes("connections:manage")
-                  ? () => { navigate("settings"); setSettingsDestination("integrations"); } : undefined}/>
+                  ? () => { navigate("settings"); setSettingsDestination("integrations"); } : undefined}
+                onRegister={identity.kind === "desktop_session" && (identity.role === "owner" || identity.role === "admin")
+                  ? () => { navigate("settings"); setSettingsDestination("git"); } : undefined}/>
             </div>
             <div hidden={!localEditorVisible} className={localEditorVisible ? "flex min-h-0 flex-1 flex-col" : "hidden"}>
               {!splitVisible && <div className="shrink-0 px-4 py-2"><button type="button" className="btn-secondary" onClick={() => {setLocalEditorOwner(undefined);setEditRequest(undefined);}}>Back to repository directory</button></div>}

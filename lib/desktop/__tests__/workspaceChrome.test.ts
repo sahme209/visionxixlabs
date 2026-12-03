@@ -39,7 +39,7 @@ it('shows the current destination and verified initials and routes help only on 
  render(h(TopBar,{activeView:'agent',identity:{...identity,displayName:'Samir Ahmed'},welcome:true,onOpenHelp:help}));
  expect(screen.getByRole('heading',{name:'Home'})).toBeTruthy();
  expect(screen.getByLabelText('Workspace access: active').textContent).toBe('SA');
- expect(screen.getByRole('button',{name:'Notifications unavailable'})).toHaveProperty('disabled',true);
+ expect(screen.queryByRole('button',{name:'Notifications unavailable'})).toBeNull();
  expect(help).not.toHaveBeenCalled();
  fireEvent.click(screen.getByRole('button',{name:'Documentation help'}));
  expect(help).toHaveBeenCalledOnce();

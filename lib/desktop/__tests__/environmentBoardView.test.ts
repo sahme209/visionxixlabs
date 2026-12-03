@@ -28,3 +28,18 @@ it("stays hidden when environments cannot be read", async () => {
   await new Promise((r) => setTimeout(r, 0));
   expect(container.firstChild).toBeNull();
 });
+
+it("shows a promotion flow and opens the exact run from a flow node or board cell", async () => {
+  vi.spyOn(desktopClient, "listEnvironments").mockResolvedValue({ ok: true, data: { environments: [
+    { id: "s", slug: "stg", name: "Staging", tier: "staging", displayOrder: 1, hasApprovalPolicy: false, createdAtIso: "2026-01-01T00:00:00Z" },
+    { id: "p", slug: "prod", name: "Production", tier: "production", displayOrder: 2, hasApprovalPolicy: true, createdAtIso: "2026-01-01T00:00:00Z" },
+  ] } });
+  const onSelectRun = vi.fn();
+  render(createElement(EnvironmentBoard, { executions: [exec("run-s", "s", "success"), exec("run-p", "p", "failure")], onSelectRun }));
+  const flow = await screen.findByRole("list", { name: /Promotion flow/ });
+  expect(within(flow).getAllByRole("listitem").map(item => item.textContent?.split("org/api")[0].replace("→", ""))).toEqual(["Staging", "Production"]);
+  within(flow).getByRole("button", { name: "Production: org/api, failure. Open this run" }).click();
+  expect(onSelectRun).toHaveBeenLastCalledWith("run-p");
+  screen.getByRole("button", { name: "Open org/api run in Staging: success" }).click();
+  expect(onSelectRun).toHaveBeenLastCalledWith("run-s");
+});

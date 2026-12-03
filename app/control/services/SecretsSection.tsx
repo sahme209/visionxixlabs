@@ -2,11 +2,11 @@ import { prisma } from "@/lib/db";
 import { MAX_RELEASE_SECRETS, MAX_SECRET_VALUE_BYTES } from "@/lib/releaseops/releaseSecrets";
 
 const RESULT: Record<string, string> = {
-  saved: "Secret saved. Point a variable at it as secret://v19/<name>.",
+  saved: "Secret saved. Point a variable at it as secret://v19/<name>, with the name in lowercase as listed below.",
   replaced: "Secret replaced. Deployments from now on read the new value.",
   deleted: "Secret deleted. Deployments whose variables point at it will report it as missing.",
   limit: `This workspace has the most secrets allowed (${MAX_RELEASE_SECRETS}). Delete one first.`,
-  invalid_name: "Use a name of lowercase letters, digits, dots, dashes and underscores, starting with a letter or digit (up to 63 characters).",
+  invalid_name: "Use a name of letters, digits, dots, dashes and underscores, starting with a letter or digit (up to 63 characters).",
   invalid_value: "Enter a value.",
   value_too_large: `A secret can be at most ${MAX_SECRET_VALUE_BYTES / 1024} KB.`,
   invalid: "That request couldn't be read. Nothing was changed.",
@@ -26,7 +26,7 @@ export async function SecretsSection({ organizationId, canManage, result }: { or
   return (
     <section id="secrets" aria-labelledby="secrets-heading" className="mt-10 rounded-xl border border-white/8 p-4">
       <h2 id="secrets-heading" className="text-base font-medium">Secrets</h2>
-      <p className="mt-1 max-w-2xl text-sm text-zinc-400">Keep deployment secrets in V19 when you don&apos;t have your own secret manager. Values are encrypted and never shown again. Point a variable at one as <code>secret://v19/&lt;name&gt;</code>; a running deployment reads only the secrets its variables point at, with an API key that has the <code>secrets:read</code> permission, and every read is in the audit log. A secret for one environment takes the place of the same name for every environment.</p>
+      <p className="mt-1 max-w-2xl text-sm text-zinc-400">Keep deployment secrets in V19 when you don&apos;t have your own secret manager. Values are encrypted and never shown again. Point a variable at one as <code>secret://v19/&lt;name&gt;</code>; a running deployment reads only the secrets its variables point at, with an API key that has the <code>secrets:read</code> permission, and every read is in the audit log. A secret for one environment takes the place of the same name for every environment. Names are saved in lowercase, so DB_PASSWORD is saved as <code>db_password</code> and referenced as <code>secret://v19/db_password</code>.</p>
       {message && <p role="status" className="mt-2 text-sm text-zinc-300">{message}</p>}
       {rows === null ? <p role="status" className="mt-3 text-sm text-zinc-400">Secrets could not be read.</p> : rows.length === 0 ? <p className="mt-3 text-sm text-zinc-400">No secrets saved.</p> : (
         <ul className="mt-3 divide-y divide-white/[0.07] rounded-lg border border-white/8 text-sm">
@@ -42,7 +42,7 @@ export async function SecretsSection({ organizationId, canManage, result }: { or
       {canManage && (
         <form method="post" action="/api/control/services/secrets" autoComplete="off" className="mt-4 grid max-w-2xl gap-3 sm:grid-cols-2">
           <input type="hidden" name="action" value="set" />
-          <label className="text-xs text-zinc-400">Name<input name="name" required maxLength={63} pattern="[a-z0-9][a-z0-9._\-]{0,62}" placeholder="db-password" className={`${input} font-mono`} /></label>
+          <label className="text-xs text-zinc-400">Name<input name="name" required maxLength={63} pattern="[A-Za-z0-9][A-Za-z0-9._\-]{0,62}" placeholder="db_password" title="Saved in lowercase: DB_PASSWORD becomes db_password" className={`${input} font-mono`} /></label>
           <label className="text-xs text-zinc-400">Environment<select name="environmentId" className={input}><option value="">Every environment</option>{environments.map((e) => <option key={e.id} value={e.id}>{e.name}</option>)}</select></label>
           <label className="text-xs text-zinc-400 sm:col-span-2">Value (saving the same name and environment replaces it)<textarea name="value" required spellCheck={false} autoComplete="off" className={`${input} min-h-16 font-mono`} /></label>
           <div className="sm:col-span-2"><button type="submit" className="inline-flex min-h-9 items-center rounded-full bg-[#f3f3f3] px-4 text-sm text-black hover:bg-white">Save secret</button></div>

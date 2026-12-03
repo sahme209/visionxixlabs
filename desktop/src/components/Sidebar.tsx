@@ -1,4 +1,5 @@
-import { Bookmark, BookOpen, ChevronDown, GitBranch, House, Layers, LayoutGrid, MoreHorizontal, Settings, Sparkles, UserRound, Zap, Ticket } from "lucide-react";
+import { Bookmark, BookOpen, ChevronDown, Command, GitBranch, House, Layers, LayoutGrid, LifeBuoy, LogOut, MoreHorizontal, Settings, Sparkles, UserRound, Zap, Ticket } from "lucide-react";
+import { workspaceLabel } from "../lib/workspaceLabel";
 import { useEffect, useState, type ComponentType, type SVGProps } from "react";
 import { useDismissibleDetails } from "../lib/useDismissibleDetails";
 import type { VerifiedDesktopIdentity } from "../lib/desktopClient";
@@ -31,7 +32,7 @@ export const CUSTOMER_NAV_GROUPS: NavGroup[] = CUSTOMER_NAVIGATION.map(group => 
 
 const creditAmount = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" });
 
-export function Sidebar({ activeView, onNavigate, onOpenWelcome, homeVisible = false, compact = false, identity, usage, onOpenUsage }: { activeView: CustomerView; onNavigate: (view: CustomerView) => void; onOpenWelcome?: () => void; homeVisible?: boolean; compact?: boolean; identity?: VerifiedDesktopIdentity; usage?: DesktopUsageRead; onOpenUsage?: (button: HTMLButtonElement) => void }) {
+export function Sidebar({ activeView, onNavigate, onOpenWelcome, homeVisible = false, compact = false, identity, usage, onOpenUsage, onOpenCommands, onSignOut }: { activeView: CustomerView; onNavigate: (view: CustomerView) => void; onOpenWelcome?: () => void; homeVisible?: boolean; compact?: boolean; identity?: VerifiedDesktopIdentity; usage?: DesktopUsageRead; onOpenUsage?: (button: HTMLButtonElement) => void; onOpenCommands?: () => void; onSignOut?: () => void }) {
   const [openGroups, setOpenGroups] = useState<Record<string, boolean>>(() =>
     Object.fromEntries(CUSTOMER_NAV_GROUPS.map((group) => [
       group.kind,
@@ -45,6 +46,8 @@ export function Sidebar({ activeView, onNavigate, onOpenWelcome, homeVisible = f
   }, [activeView, homeVisible]);
 
   const workspaceDetails = useDismissibleDetails();
+  const accountDetails = useDismissibleDetails();
+  const closeAccountMenu = () => accountDetails.ref.current?.removeAttribute("open");
   const account = identity?.displayName?.trim() || "Current account";
   const workspaceRole = identity?.role === "owner" ? "Workspace owner" : identity?.role === "admin" ? "Administrator" : "Account settings";
   const allowance = usage?.usage?.billingSnapshot?.allowance;
@@ -66,7 +69,7 @@ export function Sidebar({ activeView, onNavigate, onOpenWelcome, homeVisible = f
       </div>
       {!compact && identity && (
         <details className="studio-rail-workspace" ref={workspaceDetails.ref} onKeyDown={workspaceDetails.onKeyDown} onBlur={workspaceDetails.onBlur}>
-          <summary aria-label="Current workspace"><Layers aria-hidden="true" size={16} /><span className="truncate">{identity.workspaceName ?? "Workspace"}</span><ChevronDown aria-hidden="true" size={13} /></summary>
+          <summary aria-label="Current workspace"><Layers aria-hidden="true" size={16} /><span className="truncate">{workspaceLabel(identity)}</span><ChevronDown aria-hidden="true" size={13} /></summary>
           <div className="studio-rail-workspace-context">
             {identity.workspaceName && <p className="mb-2 text-sm text-white">{identity.workspaceName}</p>}
             <p className="text-xs text-zinc-400">Workspace ID</p>
@@ -135,10 +138,18 @@ export function Sidebar({ activeView, onNavigate, onOpenWelcome, homeVisible = f
           </button>
         )}
         {identity ? (
-          <button type="button" className="studio-rail-account" aria-label="Account settings" onClick={() => onNavigate("settings")}>
-            <UserRound aria-hidden="true" size={16} />
-            {!compact && <><span><strong>{account}</strong><small>{workspaceRole}</small></span><MoreHorizontal aria-hidden="true" size={16} /></>}
-          </button>
+          <details className="studio-rail-account-menu" ref={accountDetails.ref} onKeyDown={accountDetails.onKeyDown} onBlur={accountDetails.onBlur}>
+            <summary className="studio-rail-account" aria-label={`Account menu for ${account}`}>
+              <UserRound aria-hidden="true" size={16} />
+              {!compact && <><span><strong>{account}</strong><small>{workspaceRole}</small></span><MoreHorizontal aria-hidden="true" size={16} /></>}
+            </summary>
+            <div className="studio-rail-account-popover" role="group" aria-label="Account">
+              <button type="button" aria-label="Account settings" onClick={() => { closeAccountMenu(); onNavigate("settings"); }}><Settings aria-hidden="true" size={14} />Account and workspace settings</button>
+              <button type="button" onClick={() => { closeAccountMenu(); onNavigate("docs"); }}><LifeBuoy aria-hidden="true" size={14} />Help and docs</button>
+              {onOpenCommands && <button type="button" onClick={() => { closeAccountMenu(); onOpenCommands(); }}><Command aria-hidden="true" size={14} />Command menu</button>}
+              {onSignOut && <button type="button" onClick={() => { closeAccountMenu(); onSignOut(); }}><LogOut aria-hidden="true" size={14} />Sign out</button>}
+            </div>
+          </details>
         ) : null}
       </div>
     </aside>
