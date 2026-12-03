@@ -399,6 +399,9 @@ export const authOptions: NextAuthOptions = {
             errorCode: err instanceof Error && "code" in err ? (err as { code?: unknown }).code : undefined,
           });
         }
+        // The "company or personal" choice made on the sign-up page before a Google or GitHub
+        // redirect. Names the user's own workspace only if it has no name yet. Best-effort.
+        await applySignupWorkspaceChoice({ userId: dbUser.id, email: dbUser.email });
         if (account.provider === "github") {
           await recordNewOAuthAccountOrigins(prisma as unknown as SignupSourceDb & ReferralDb, { userId: dbUser.id, email: dbUser.email, provider: "github" });
         }
@@ -472,3 +475,16 @@ export const authOptions: NextAuthOptions = {
     },
   },
 };
+
+async function applySignupWorkspaceChoice(input: { userId: string; email: string }): Promise<void> {
+  try {
+    const { cookies } = await import("next/headers");
+    const { SIGNUP_WORKSPACE_COOKIE, decodeSignupWorkspaceCookie } = await import("./workspace/workspaceUse");
+    const jar = await cookies();
+    const choice = decodeSignupWorkspaceCookie(jar.get(SIGNUP_WORKSPACE_COOKIE)?.value);
+    if (!choice?.ok) return;
+    const { nameWorkspaceAtSignup } = await import("./workspace/workspaceNames");
+    await nameWorkspaceAtSignup({ organizationId: String(deriveWorkspaceIdFromEmail(input.email)), userId: input.userId, name: choice.name });
+    try { jar.delete(SIGNUP_WORKSPACE_COOKIE); } catch { /* read-only outside a route handler */ }
+  } catch { /* best-effort: the desktop app asks again on first run */ }
+}

@@ -11,6 +11,7 @@ beforeEach(() => { vi.clearAllMocks(); });
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 async function prepare() {
   render(createElement(SignUpPage));
+  fireEvent.click(screen.getByRole("radio", { name: /Just me/ }));
   fireEvent.change(screen.getByLabelText("Work email"), { target: { value: "person@example.test" } });
   fireEvent.change(screen.getByLabelText("Password"), { target: { value: "synthetic-long-password" } });
   fireEvent.click(screen.getByRole("checkbox"));

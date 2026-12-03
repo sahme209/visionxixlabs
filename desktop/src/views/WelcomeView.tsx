@@ -14,6 +14,7 @@ import { z } from "zod";
 import { HOME_DRAFT_MAX_LENGTH, type HomePlanningContext, type HomePlanningIntent } from "../lib/agentDraftRequest";
 import { desktopClient, type DeploymentOutcomeSummaryDto } from "../lib/desktopClient";
 import { SetupChecklist, type SetupDestination } from "../components/home/SetupChecklist";
+import { WorkspaceUseCard } from "../components/home/WorkspaceUseCard";
 import { AnimatedNumber } from "../components/motion/AnimatedNumber";
 import { TrendSparkline } from "../components/motion/TrendSparkline";
 import { motion } from "framer-motion";
@@ -62,6 +63,8 @@ interface WelcomeViewProps {
   /** Workspace id; keys the first-run checklist. */
   workspace?: string;
   onOpenSetup?: (destination: SetupDestination) => void;
+  /** Ask once whether this workspace is for a company or personal use (owners/admins, no name yet). */
+  askWorkspaceUse?: boolean;
 }
 
 const plannerModes = [
@@ -169,7 +172,7 @@ function LaunchWelcomeView({ onBuild, onBot, onAutomate, onDeploy }: WelcomeActi
   </section>;
 }
 
-function StudioWelcomeView({ active = true, workspace, onOpenSetup, returnActivity, onBuild, onBot, onAutomate, onDeploy, onOpenSavedRelease, releaseOwner, releaseConfig, displayName, plannerDrafts, onEditPlannerDraft, onReviewPlan, contextAccess }: WelcomeViewProps) {
+function StudioWelcomeView({ active = true, workspace, onOpenSetup, askWorkspaceUse, returnActivity, onBuild, onBot, onAutomate, onDeploy, onOpenSavedRelease, releaseOwner, releaseConfig, displayName, plannerDrafts, onEditPlannerDraft, onReviewPlan, contextAccess }: WelcomeViewProps) {
   const [plannerIndex, setPlannerIndex] = useState(0);
   const mode = plannerModes[plannerIndex];
   const draft = plannerDrafts?.[mode.intent] ?? "";
@@ -308,6 +311,7 @@ function StudioWelcomeView({ active = true, workspace, onOpenSetup, returnActivi
       </div>
       <time dateTime={today.toISOString()}>{today.toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "long" })}</time>
     </header>
+    {askWorkspaceUse && onOpenSetup && <WorkspaceUseCard/>}
     {workspace && onOpenSetup && <SetupChecklist workspace={workspace} active={active} onOpen={onOpenSetup}/>}
     {onEditPlannerDraft && onReviewPlan && <form className="studio-home-planner" aria-label="Workspace planner" onSubmit={event => {
       event.preventDefault();

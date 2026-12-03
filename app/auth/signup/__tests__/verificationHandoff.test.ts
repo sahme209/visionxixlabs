@@ -11,6 +11,7 @@ beforeEach(() => { vi.clearAllMocks(); mocks.redirect = "/desktop/connect?challe
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 async function submit() {
   render(createElement(SignUpPage));
+  fireEvent.click(screen.getByRole("radio", { name: /Just me/ }));
   fireEvent.change(screen.getByLabelText("Work email"), { target: { value: "person@example.com" } });
   fireEvent.change(screen.getByLabelText("Password"), { target: { value: "a-long-password-for-test" } });
   fireEvent.click(screen.getByRole("checkbox"));

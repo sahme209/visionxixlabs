@@ -1,7 +1,7 @@
 import { personDisplayName } from "@/lib/identity/personDisplayName";
 import { deriveWorkspaceIdFromEmail } from "@/lib/auth/workspaceId";
 import type { NextRequest } from "next/server";
-import { readWorkspaceNames, workspaceDisplayLabel } from "@/lib/workspace/workspaceNames";
+import { readWorkspaceNamesChecked, workspaceDisplayLabel } from "@/lib/workspace/workspaceNames";
 import { NextResponse } from "next/server";
 import { apiSuccess } from "@/lib/api/dtoMappers";
 import { readDesktopCommercialAccess } from "@/lib/desktop/desktopCommercialAccess";
@@ -46,6 +46,7 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
         select: { email: true, name: true },
       }).catch(() => null)
     : null;
+  const workspaceNames = await readWorkspaceNamesChecked([String(principal.organizationId)]);
   return NextResponse.json(apiSuccess({
     identity: {
       kind: principal.credentialKind,
@@ -56,7 +57,10 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
       role: principal.role ?? undefined,
       capabilities: principal.capabilities,
       // The same label the pairing page and cockpit show: the name, else "Personal workspace" or a short fallback.
-      workspaceName: workspaceDisplayLabel(String(principal.organizationId), await readWorkspaceNames([String(principal.organizationId)]), user?.email ? String(deriveWorkspaceIdFromEmail(user.email)) : undefined),
+      workspaceName: workspaceDisplayLabel(String(principal.organizationId), workspaceNames.names, user?.email ? String(deriveWorkspaceIdFromEmail(user.email)) : undefined),
+      // Lets the app ask once whether this workspace is for a company or personal use. Only claimed
+      // when the name lookup itself worked, so a store outage never shows the question again.
+      ...(workspaceNames.ok ? { workspaceNamed: workspaceNames.names.has(String(principal.organizationId)) } : {}),
     },
     access,
   }));
