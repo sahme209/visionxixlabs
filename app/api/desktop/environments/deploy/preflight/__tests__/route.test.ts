@@ -111,6 +111,13 @@ describe("POST /api/desktop/environments/deploy/preflight", () => {
     expect(body.data.blockers).toEqual(expect.arrayContaining([expect.objectContaining({ error: "certificate_expiring", message: expect.stringContaining("pay-edge") })]));
   });
 
+  it("names the blocking checks and what to do", async () => {
+    mocks.commitGates.mockResolvedValueOnce({ ok: false, error: "deployment_checks_blocking", blocked: [{ key: "signed-build", name: "Signed release build", stage: "validate", reason: "failed" }] });
+    const { POST } = await import("../route");
+    const body = await (await POST(request(validBody))).json();
+    expect(body.data.blockers[0]).toEqual({ error: "deployment_checks_blocking", message: expect.stringContaining("Signed release build (validate): failed") });
+  });
+
   it("refuses during a freeze before any GitHub call, like the deploy", async () => {
     mocks.findEnvironment.mockResolvedValueOnce({ id: "env_1", organizationId: "org-1", tier: "stage", changeWindowRuleJson: { freezes: [{ startUtc: "2020-01-01T00:00:00Z", endUtc: "2099-01-01T00:00:00Z", reason: "Peak sale" }] } });
     const { POST } = await import("../route");

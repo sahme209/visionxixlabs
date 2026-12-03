@@ -19,7 +19,7 @@ import { checkLegacyEcsPromotionRequirement, evaluateDeploymentPolicy, type Depl
 import { resolveGitReference } from "@/lib/connectors/github/githubWriteClient";
 import { buildOnceDigestFor } from "@/lib/releaseops/buildOnceDigest";
 import { readSbomChange } from "@/lib/supplyChain/sbomDiffStore";
-import { changeWindowGate, commitGates } from "@/lib/releaseops/releaseGates";
+import { changeWindowGate, commitGates, describeBlockedChecks } from "@/lib/releaseops/releaseGates";
 import type { DeploymentCheckGateRepo } from "@/lib/releaseops/deploymentCheckGateStore";
 import type { RingGateRepo } from "@/lib/releaseops/ringGate";
 import { readStabilityWarning, type StabilityRepo } from "@/lib/releaseops/stabilityWarning";
@@ -177,7 +177,12 @@ export async function POST(request: NextRequest): Promise<Response> {
   const blockers: Array<{ error: string; message?: string; requiredApprovals?: number }> = [];
   if (!emergencyBypass) {
     const gates = await commitGates(prisma as unknown as DeploymentCheckGateRepo & RingGateRepo, { organizationId, environmentId, repositoryFullName, commitSha: decision.sourceCommitSha, now: new Date() });
-    if (!gates.ok) blockers.push({ error: gates.error, ...("message" in gates && typeof gates.message === "string" ? { message: gates.message } : {}) });
+    if (!gates.ok) {
+      const message = "message" in gates && typeof gates.message === "string" ? gates.message
+        : gates.error === "deployment_checks_blocking" ? describeBlockedChecks(gates.blocked)
+        : gates.error === "previous_ring_not_deployed" ? gates.detail : undefined;
+      blockers.push({ error: gates.error, ...(message ? { message } : {}) });
+    }
     const ticket = await changeTicketGate({ organizationId, changeTicketRule: environment.changeTicketRule, environmentSlug: environment.slug, ticketKey: changeTicket, commitSha: decision.sourceCommitSha, now: new Date(), actorUserId: String(session.userId), environmentId });
     if (!ticket.ok) blockers.push({ error: ticket.error, ...("state" in ticket && ticket.state ? { message: `The ticket is ${ticket.state}.` } : {}) });
     const requiredApprovals = (await deployApprovalsRequired(organizationId, environment, new Date()).catch(() => ({ required: -1 }))).required;
