@@ -2,7 +2,8 @@
 
 import { useRouter } from "next/navigation";
 import { useState, type ReactNode } from "react";
-import { GitBranch, GitMerge, Sparkles, Check } from "lucide-react";
+import { GitBranch, GitMerge, GitPullRequest, Sparkles, Check, Plus } from "lucide-react";
+import { hasChangeTicket } from "@/lib/integrations/forgejo/mergeCheck";
 
 /**
  * Interactive parts of the V19 Code pages. They talk to
@@ -184,6 +185,121 @@ export function CommentForm({ repository, number }: { repository: string; number
         <button type="button" disabled={state.kind === "busy" || text.trim().length === 0} onClick={() => void send()} className="rounded-lg bg-zinc-100 px-3 py-1 text-xs font-medium text-zinc-950 disabled:opacity-50">{state.kind === "busy" ? "Posting…" : "Comment"}</button>
       </div>
       {state.kind === "error" && <p role="alert" className="mt-2 text-xs text-amber-200">{state.text}</p>}
+    </div>
+  );
+}
+
+export interface LineCommentTarget { repository: string; number: number; headSha: string }
+
+const LINE_COMMENT_ERROR: Record<string, string> = {
+  head_changed: "Someone pushed after this page loaded, so line numbers may have moved. Reload and comment again.",
+  pull_request_closed: "This pull request is closed.",
+  forgejo_write_denied: "V19's token can't comment here. Give it write access.",
+};
+
+/**
+ * One diff line. With a target, hovering shows a "+" that opens a comment
+ * box right under the line, like a code review on GitHub.
+ */
+export function CommentableRow({ target, path, side, line, oldNumber, newNumber, className, children }: {
+  target: LineCommentTarget | null;
+  path: string;
+  side: "new" | "old";
+  line: number | null;
+  oldNumber: number | null;
+  newNumber: number | null;
+  className: string;
+  children: ReactNode;
+}) {
+  const router = useRouter();
+  const [open, setOpen] = useState(false);
+  const [text, setText] = useState("");
+  const [state, setState] = useState<{ kind: "idle" | "busy" } | { kind: "error"; text: string }>({ kind: "idle" });
+  const canComment = target !== null && line !== null;
+  async function send() {
+    if (!target || line === null) return;
+    setState({ kind: "busy" });
+    const response = await fetch("/api/dashboard/forgejo-code/line-comment", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...target, path, side, line, body: text }) }).catch(() => null);
+    const body = response ? await response.json().catch(() => null) : null;
+    if (response?.ok && body?.ok) { setText(""); setOpen(false); setState({ kind: "idle" }); router.refresh(); return; }
+    setState({ kind: "error", text: LINE_COMMENT_ERROR[body?.error] ?? "The comment wasn't posted. Try again." });
+  }
+  const label = `${side === "old" ? "old" : "new"} line ${line ?? ""} of ${path}`;
+  return (
+    <>
+      <tr className={`group/line ${className}`}>
+        <td className="relative w-10 select-none px-2 text-right align-top text-zinc-600">
+          {canComment && (
+            <button type="button" onClick={() => setOpen(true)} aria-label={`Comment on ${label}`} title="Comment on this line" className="absolute left-0.5 top-0.5 hidden h-4 w-4 items-center justify-center rounded bg-sky-500 text-white focus:flex group-hover/line:flex">
+              <Plus aria-hidden className="h-3 w-3" />
+            </button>
+          )}
+          {oldNumber ?? ""}
+        </td>
+        <td className="w-10 select-none px-2 text-right align-top text-zinc-600">{newNumber ?? ""}</td>
+        {children}
+      </tr>
+      {open && (
+        <tr>
+          <td colSpan={3} className="border-y border-white/10 bg-black/30 px-3 py-3 font-sans">
+            <label htmlFor={`lc-${path}-${side}-${line}`} className="text-xs text-zinc-400">Comment on {label}</label>
+            <textarea id={`lc-${path}-${side}-${line}`} autoFocus value={text} onChange={(event) => setText(event.target.value)} rows={3} maxLength={20000} placeholder="Leave a comment. Markdown works." className="mt-1.5 w-full max-w-3xl resize-y rounded-lg border border-white/10 bg-black/40 p-2 text-[13px] text-zinc-100 placeholder:text-zinc-600" onKeyDown={(event) => { if (event.key === "Escape") setOpen(false); if (event.key === "Enter" && (event.metaKey || event.ctrlKey) && text.trim()) void send(); }} />
+            <div className="mt-2 flex items-center gap-2">
+              <button type="button" disabled={state.kind === "busy" || text.trim().length === 0} onClick={() => void send()} className="rounded-lg bg-zinc-100 px-3 py-1 text-xs font-medium text-zinc-950 disabled:opacity-50">{state.kind === "busy" ? "Posting…" : "Comment"}</button>
+              <button type="button" onClick={() => { setOpen(false); setState({ kind: "idle" }); }} className="rounded-lg border border-white/12 px-3 py-1 text-xs text-zinc-300 hover:bg-white/5">Cancel</button>
+              <span className="text-[11px] text-zinc-500">Posted by V19 with your name, on commit {target?.headSha.slice(0, 7)}.</span>
+            </div>
+            {state.kind === "error" && <p role="alert" className="mt-2 text-xs text-amber-200">{state.text}</p>}
+          </td>
+        </tr>
+      )}
+    </>
+  );
+}
+
+const OPEN_ERROR: Record<string, string> = {
+  already_open: "A pull request for these branches is already open.",
+  nothing_to_compare: "This branch has no commits that aren't already on the target branch.",
+  forgejo_write_denied: "V19's token can't open pull requests here. Give it write access.",
+  forgejo_conflict: "The server refused: the branches may have changed. Reload and try again.",
+};
+
+/** The "Open pull request" form on the compare page. Shows live whether the change-ticket rule will pass. */
+export function OpenPullForm({ repository, base, head, defaultTitle, needsTicket, pullHrefPrefix }: { repository: string; base: string; head: string; defaultTitle: string; needsTicket: boolean; pullHrefPrefix: string }) {
+  const router = useRouter();
+  const [title, setTitle] = useState(defaultTitle);
+  const [body, setBody] = useState("");
+  const [state, setState] = useState<{ kind: "idle" | "busy" } | { kind: "error"; text: string; number?: number }>({ kind: "idle" });
+  const ticket = hasChangeTicket(title, body, []);
+  async function open() {
+    setState({ kind: "busy" });
+    const response = await fetch("/api/dashboard/forgejo-code/open", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ repository, base, head, title: title.trim(), body }) }).catch(() => null);
+    const data = response ? await response.json().catch(() => null) : null;
+    if (response?.ok && data?.ok && typeof data.data?.number === "number") { router.push(`${pullHrefPrefix}${data.data.number}`); return; }
+    setState({ kind: "error", text: OPEN_ERROR[data?.error] ?? "The pull request wasn't opened. Try again.", ...(typeof data?.number === "number" ? { number: data.number } : {}) });
+  }
+  return (
+    <div className="space-y-3 rounded-xl border border-white/10 bg-white/[0.02] p-4">
+      <div>
+        <label htmlFor="open-title" className="text-xs font-medium text-zinc-300">Title</label>
+        <input id="open-title" value={title} onChange={(event) => setTitle(event.target.value)} maxLength={255} className="mt-1.5 w-full rounded-lg border border-white/10 bg-black/30 px-2.5 py-1.5 text-[14px] text-zinc-100" />
+      </div>
+      <div>
+        <label htmlFor="open-body" className="text-xs font-medium text-zinc-300">Description</label>
+        <textarea id="open-body" value={body} onChange={(event) => setBody(event.target.value)} rows={7} maxLength={60000} placeholder="What changes, why, and how you tested it. Markdown works." className="mt-1.5 w-full resize-y rounded-lg border border-white/10 bg-black/30 p-2.5 text-[13px] text-zinc-100 placeholder:text-zinc-600" />
+      </div>
+      {needsTicket && (
+        <p className={`text-[12px] ${ticket ? "text-emerald-300" : "text-amber-200"}`}>
+          {ticket ? "Change ticket found. The change-ticket rule will pass." : `${base} needs a change ticket (CHG, INC or REQ number) in the title or description before it can merge. You can add it later too.`}
+        </p>
+      )}
+      <div className="flex flex-wrap items-center gap-3">
+        <button type="button" disabled={state.kind === "busy" || title.trim().length === 0} onClick={() => void open()} className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-500 px-3.5 py-1.5 text-[13px] font-medium text-white hover:bg-emerald-400 disabled:opacity-50">
+          <GitPullRequest aria-hidden className="h-4 w-4" />{state.kind === "busy" ? "Opening…" : "Open pull request"}
+        </button>
+        <span className="text-[11px] text-zinc-500">Opened by V19 with your name in the description, and recorded in the audit trail.</span>
+      </div>
+      {state.kind === "error" && <p role="alert" className="text-xs text-amber-200">{state.text}{state.number ? <> <a href={`${pullHrefPrefix}${state.number}`} className="underline">Open #{state.number}</a></> : null}</p>}
     </div>
   );
 }

@@ -118,6 +118,29 @@ const commentSchema = z.object({
   created_at: z.string().max(64).nullish(),
 }).passthrough();
 
+const reviewCommentSchema = z.object({
+  id: z.number().int(),
+  body: z.string().max(65_536),
+  user: userSchema.nullish(),
+  resolver: userSchema.nullish(),
+  pull_request_review_id: z.number().int().nullish(),
+  path: z.string().max(4096),
+  commit_id: z.string().max(64).nullish(),
+  position: z.number().int().nullish(),
+  original_position: z.number().int().nullish(),
+  created_at: z.string().max(64).nullish(),
+}).passthrough();
+
+const compareSchema = z.object({
+  total_commits: z.number().int().nullish(),
+  commits: z.array(commitSchema).max(500).nullish(),
+}).passthrough();
+
+const createdPullSchema = z.object({ number: z.number().int().positive(), html_url: z.string().max(2048) }).passthrough();
+
+export const MAX_LINE_COMMENT_REVIEWS = 30;
+export const MAX_COMPARE_COMMITS = 250;
+
 const combinedSchema = z.object({
   state: z.string().max(40).nullish(),
   statuses: z.array(z.object({
@@ -179,6 +202,8 @@ export interface CodePull {
 export interface CodePullFile { path: string; previousPath: string | null; status: "added" | "deleted" | "modified" | "renamed"; additions: number; deletions: number }
 export interface CodeReview { id: number; login: string; state: string; body: string; commitId: string | null; submittedAt: string | null; stale: boolean }
 export interface CodeComment { id: number; login: string; body: string; createdAt: string | null }
+export interface CodeLineComment { id: number; reviewId: number; login: string; body: string; path: string; side: "new" | "old"; line: number; commitId: string | null; createdAt: string | null; resolved: boolean }
+export interface CodeCompare { totalCommits: number; commits: CodeCommit[] }
 export interface CodeStatus { context: string; state: string; description: string; targetUrl: string | null }
 
 export type MergeStyle = "merge" | "squash" | "rebase";
@@ -252,6 +277,17 @@ export function createForgejoCodeClient(credential: ForgejoCredential, repositor
       headRef: row.head.ref,
       headSha: row.head.sha,
       baseRef: row.base.ref,
+    };
+  }
+
+  function toCommit(row: z.infer<typeof commitSchema>): CodeCommit {
+    return {
+      sha: row.sha,
+      title: row.commit.message.split("\n")[0].slice(0, 300),
+      message: row.commit.message.slice(0, 4000),
+      authorName: row.commit.author?.name ?? row.author?.login ?? "Unknown",
+      authorLogin: row.author?.login ?? null,
+      date: row.commit.author?.date ?? null,
     };
   }
 
@@ -334,14 +370,7 @@ export function createForgejoCodeClient(credential: ForgejoCredential, repositor
       const cleanPath = path ? cleanRepoPath(path) : "";
       if (cleanPath) query.path = cleanPath;
       const rows = await api.getJson(`${repoPath}/commits`, query, z.array(commitSchema).max(100), { allowMissing: true });
-      return (rows ?? []).map((row) => ({
-        sha: row.sha,
-        title: row.commit.message.split("\n")[0].slice(0, 300),
-        message: row.commit.message.slice(0, 4000),
-        authorName: row.commit.author?.name ?? row.author?.login ?? "Unknown",
-        authorLogin: row.author?.login ?? null,
-        date: row.commit.author?.date ?? null,
-      }));
+      return (rows ?? []).map(toCommit);
     },
 
     async listPulls(state: "open" | "closed" | "all", page = 1): Promise<CodePull[]> {
@@ -378,14 +407,7 @@ export function createForgejoCodeClient(credential: ForgejoCredential, repositor
     async listPullCommits(number: number): Promise<CodeCommit[]> {
       checkNumber(number);
       const rows = await api.getJson(`${repoPath}/pulls/${number}/commits`, { limit: "50", page: "1", stat: "false", verification: "false", files: "false" }, z.array(commitSchema).max(100));
-      return (rows ?? []).map((row) => ({
-        sha: row.sha,
-        title: row.commit.message.split("\n")[0].slice(0, 300),
-        message: row.commit.message.slice(0, 4000),
-        authorName: row.commit.author?.name ?? row.author?.login ?? "Unknown",
-        authorLogin: row.author?.login ?? null,
-        date: row.commit.author?.date ?? null,
-      }));
+      return (rows ?? []).map(toCommit);
     },
 
     async listReviews(number: number): Promise<CodeReview[]> {
@@ -429,6 +451,83 @@ export function createForgejoCodeClient(credential: ForgejoCredential, repositor
       const result = await api.write("POST", `/api/v1/repos/${encodeURIComponent(repository.owner)}/${encodeURIComponent(repository.name)}/issues/${number}/comments`, { body });
       const id = result && typeof result === "object" && typeof (result as { id?: unknown }).id === "number" ? (result as { id: number }).id : null;
       return { id };
+    },
+
+    /**
+     * Comments left on diff lines, from the given reviews (newest reviews
+     * first, at most MAX_LINE_COMMENT_REVIEWS). `line` is the file's line
+     * number on the side the comment was left on.
+     */
+    async listLineComments(number: number, reviewIds: number[]): Promise<CodeLineComment[]> {
+      checkNumber(number);
+      const ids = [...new Set(reviewIds.filter((id) => Number.isInteger(id) && id > 0))].sort((a, b) => b - a).slice(0, MAX_LINE_COMMENT_REVIEWS);
+      const batches = await Promise.all(ids.map((id) => api.getJson(`${repoPath}/pulls/${number}/reviews/${id}/comments`, {}, z.array(reviewCommentSchema).max(500), { allowMissing: true })));
+      const out: CodeLineComment[] = [];
+      batches.forEach((rows, index) => {
+        for (const row of rows ?? []) {
+          const path = cleanRepoPath(row.path);
+          if (!path) continue;
+          const newLine = row.position ?? 0;
+          const oldLine = row.original_position ?? 0;
+          if (newLine <= 0 && oldLine <= 0) continue;
+          out.push({
+            id: row.id,
+            reviewId: row.pull_request_review_id ?? ids[index],
+            login: row.user?.login ?? "unknown",
+            body: row.body,
+            path,
+            side: newLine > 0 ? "new" : "old",
+            line: newLine > 0 ? newLine : oldLine,
+            commitId: row.commit_id ?? null,
+            createdAt: row.created_at ?? null,
+            resolved: Boolean(row.resolver),
+          });
+        }
+      });
+      return out.sort((a, b) => (a.createdAt ?? "").localeCompare(b.createdAt ?? "") || a.id - b.id);
+    },
+
+    /** Leaves one comment on a diff line, as a single-comment review on `commitId`. */
+    async addLineComment(number: number, input: { path: string; side: "new" | "old"; line: number; body: string; commitId: string }): Promise<{ reviewId: number | null }> {
+      checkNumber(number);
+      const path = cleanRepoPath(input.path);
+      if (!path || !Number.isInteger(input.line) || input.line < 1 || input.line > 1_000_000 || !COMMIT_SHA.test(input.commitId)) throw new Error("forgejo_not_found");
+      const result = await api.write("POST", `${repoPath}/pulls/${number}/reviews`, {
+        event: "COMMENT",
+        body: "",
+        commit_id: input.commitId,
+        comments: [{ path, body: input.body, ...(input.side === "new" ? { new_position: input.line } : { old_position: input.line }) }],
+      });
+      const id = result && typeof result === "object" && typeof (result as { id?: unknown }).id === "number" ? (result as { id: number }).id : null;
+      return { reviewId: id };
+    },
+
+    /** Commits on `head` that aren't on `base`, oldest first. Null when either branch is missing. */
+    async compare(base: string, head: string): Promise<CodeCompare | null> {
+      const safeBase = cleanRef(base);
+      const safeHead = cleanRef(head);
+      if (!safeBase || !safeHead) return null;
+      const row = await api.getJson(`${repoPath}/compare/${encodePath(safeBase)}...${encodePath(safeHead)}`, {}, compareSchema, { allowMissing: true, limit: 8 * 1024 * 1024 });
+      if (!row) return null;
+      // The server lists them newest first, like `git log`; V19 shows them in the order they were made.
+      const commits = (row.commits ?? []).slice(0, MAX_COMPARE_COMMITS).map(toCommit).reverse();
+      return { totalCommits: row.total_commits ?? commits.length, commits };
+    },
+
+    /** One commit's unified diff, or null when it's larger than V19 shows. */
+    async getCommitDiff(sha: string): Promise<string | null> {
+      if (!COMMIT_SHA.test(sha)) throw new Error("forgejo_not_found");
+      return api.getText(`${repoPath}/git/commits/${sha}.diff`, {}, MAX_DIFF_BYTES);
+    },
+
+    async createPull(input: { base: string; head: string; title: string; body: string }): Promise<{ number: number; htmlUrl: string }> {
+      const base = cleanRef(input.base);
+      const head = cleanRef(input.head);
+      if (!base || !head || base === head) throw new Error("forgejo_conflict");
+      const result = await api.write("POST", `${repoPath}/pulls`, { base, head, title: input.title.slice(0, 255), body: input.body.slice(0, 65_536) });
+      const parsed = createdPullSchema.safeParse(result);
+      if (!parsed.success) throw new Error("forgejo_api_failed");
+      return { number: parsed.data.number, htmlUrl: parsed.data.html_url };
     },
 
     /**

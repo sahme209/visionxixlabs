@@ -20,6 +20,8 @@ export const ERROR_STATUS: Record<string, number> = {
   head_changed: 409,
   merge_check_not_passing: 409,
   has_conflicts: 409,
+  already_open: 409,
+  nothing_to_compare: 409,
   forgejo_conflict: 409,
   forgejo_write_denied: 403,
   forgejo_auth_failed: 502,
@@ -28,15 +30,15 @@ export const ERROR_STATUS: Record<string, number> = {
 
 export type ActionContext = { ctx: CurrentContext & { organizationId: string; userId: string }; userName: string; repository: string; number: number; body: Record<string, unknown> };
 
-export async function readAction(req: NextRequest, needs: "member" | "apply"): Promise<{ ok: true; value: ActionContext } | { ok: false; response: NextResponse }> {
+export async function readAction(req: NextRequest, needs: "member" | "apply", withNumber = true): Promise<{ ok: true; value: ActionContext } | { ok: false; response: NextResponse }> {
   const ctx = await currentContext();
   if (!ctx.isAuthenticated || !ctx.organizationId || !ctx.userId || ctx.roles.length === 0) return { ok: false, response: reply(401, { ok: false, error: "auth_required" }) };
   if (!isSameOriginRequest(req)) return { ok: false, response: reply(403, { ok: false, error: "invalid_request_origin" }) };
   if (needs === "apply" && !ctx.roles.some((role) => hasPermission(role as OrgRole, "actions:apply"))) return { ok: false, response: reply(403, { ok: false, error: "forbidden_role" }) };
   const body = await req.json().catch(() => null) as Record<string, unknown> | null;
   const repository = typeof body?.repository === "string" ? body.repository.trim() : "";
-  const number = typeof body?.number === "number" ? body.number : NaN;
-  if (!body || !REPOSITORY.test(repository) || !Number.isInteger(number) || number < 1) return { ok: false, response: reply(400, { ok: false, error: "invalid_payload" }) };
+  const number = !withNumber ? 0 : typeof body?.number === "number" ? body.number : NaN;
+  if (!body || !REPOSITORY.test(repository) || (withNumber && (!Number.isInteger(number) || number < 1))) return { ok: false, response: reply(400, { ok: false, error: "invalid_payload" }) };
   const userName = (ctx.displayName || ctx.email || "A V19 user").slice(0, 120);
   return { ok: true, value: { ctx: ctx as ActionContext["ctx"], userName, repository, number, body } };
 }

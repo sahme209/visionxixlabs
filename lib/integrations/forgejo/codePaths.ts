@@ -25,3 +25,11 @@ export function codePullPath(owner: string, name: string, number: number, tab?: 
 export function hostingDeployPath(owner: string, name: string, ref: string): string {
   return `/control/hosting/new?${new URLSearchParams({ repo: `${owner}/${name}`, ref }).toString()}`;
 }
+
+export function codeComparePath(owner: string, name: string, base?: string, head?: string): string {
+  const query = new URLSearchParams();
+  if (base) query.set("base", base);
+  if (head) query.set("head", head);
+  const text = query.toString();
+  return `${codeRepoPath(owner, name)}/compare${text ? `?${text}` : ""}`;
+}

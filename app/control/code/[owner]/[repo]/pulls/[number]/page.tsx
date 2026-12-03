@@ -6,7 +6,7 @@ import { DeployApprovalButtons } from "@/components/cockpit/DeployApprovalButton
 import { AiSummaryPanel, AskApprovalButton, CommentForm, MergeBox } from "@/components/cockpit/code/CodeClientBits";
 import { CodeRepoHeader, CodeUnavailable, FORGEJO_ERROR_TEXT, Pill } from "@/components/cockpit/code/CodeChrome";
 import { CodeMarkdown } from "@/components/cockpit/code/CodeMarkdown";
-import { DiffFileCard, fileAnchor } from "@/components/cockpit/code/CodeViews";
+import { commentAuthor, DiffFileCard, fileAnchor } from "@/components/cockpit/code/CodeViews";
 import { relativeTime, shortSha } from "@/components/cockpit/code/codeFormat";
 import { codeBlobPath, codePullPath, codePullsPath, hostingDeployPath } from "@/lib/integrations/forgejo/codePaths";
 import { loadPullReview } from "@/lib/integrations/forgejo/forgejoCode";
@@ -16,8 +16,6 @@ import { fallbackSummary } from "@/lib/integrations/forgejo/forgejoPullSummary";
 import { codePageContext, SEGMENT } from "../../../../codeAccess";
 
 export const dynamic = "force-dynamic";
-
-const VIA_V19 = /^\*\*(.{1,120}?)\*\* \(via V19\):\n\n/;
 
 function StateIcon({ state }: { state: Requirement["state"] }) {
   if (state === "ok") return <CheckCircle2 aria-label="Done" className="mt-0.5 h-4 w-4 shrink-0 text-emerald-300" />;
@@ -52,10 +50,12 @@ export default async function CodePullPage({ params, searchParams }: { params: P
   const ownersByFile = new Map((data.codeOwners?.files ?? []).map((file) => [file.path, [...file.owners]]));
   const waiting = new Set(verdict?.filesWaitingForOwners ?? []);
   const blockedText = !verdict || verdict.state === "success" ? "" : "Merging unlocks once every item above is ticked.";
+  const lineTarget = pull.state === "open" ? { repository, number: pull.number, headSha: pull.headSha } : null;
   const ready = pull.state === "open" && verdict?.state === "success" && pull.mergeable !== false;
   const timeline = [
     ...data.reviews.filter((review) => review.state === "APPROVED" || review.state === "REQUEST_CHANGES" || review.body.trim()).map((review) => ({ kind: "review" as const, at: review.submittedAt ?? "", review })),
     ...data.comments.map((comment) => ({ kind: "comment" as const, at: comment.createdAt ?? "", comment })),
+    ...data.lineComments.map((line) => ({ kind: "line" as const, at: line.createdAt ?? "", line })),
   ].sort((a, b) => a.at.localeCompare(b.at));
   const stateBadge = pull.state === "merged" ? <Pill tone="violet"><GitMerge aria-hidden className="h-3 w-3" />Merged</Pill>
     : pull.state === "closed" ? <Pill tone="rose"><GitPullRequestClosed aria-hidden className="h-3 w-3" />Closed</Pill>
@@ -103,9 +103,10 @@ export default async function CodePullPage({ params, searchParams }: { params: P
             </div>
           </nav>
           <div className="min-w-0 space-y-3">
+            {lineTarget && <p className="text-[12px] text-zinc-500">Hover a line and press <span className="rounded bg-sky-500 px-1 text-white">+</span> to comment on it. Comments land on commit <code className="font-mono">{shortSha(pull.headSha)}</code>.</p>}
             {data.diffTooLarge && <p className="rounded-xl border border-amber-300/30 bg-amber-300/[0.06] px-4 py-3 text-[13px] text-amber-100">This diff is too large to show here in full. The file list and risk check still cover every file; open the pull request on the server for the full diff.</p>}
             {(data.diff?.files ?? []).map((file) => (
-              <DiffFileCard key={file.path} file={file} owners={ownersByFile.get(file.path) ?? []} flags={risk.fileFlags[file.path] ?? []} waitingForOwner={waiting.has(file.path)} viewHref={file.status === "deleted" ? undefined : codeBlobPath(owner, repo, pull.headRef, file.path)} />
+              <DiffFileCard key={file.path} file={file} owners={ownersByFile.get(file.path) ?? []} flags={risk.fileFlags[file.path] ?? []} waitingForOwner={waiting.has(file.path)} viewHref={file.status === "deleted" ? undefined : codeBlobPath(owner, repo, pull.headRef, file.path)} lineComments={data.lineComments.filter((line) => line.path === file.path)} target={lineTarget} botLogin={data.botLogin} />
             ))}
             {data.diff?.truncated && <p className="text-xs text-zinc-500">More files changed than V19 shows inline.</p>}
           </div>
@@ -152,10 +153,29 @@ export default async function CodePullPage({ params, searchParams }: { params: P
                     </li>
                   );
                 }
+                if (item.kind === "line") {
+                  const line = item.line;
+                  const shown = commentAuthor(line.login, line.body, data.botLogin);
+                  const outdated = line.commitId !== null && line.commitId !== pull.headSha;
+                  return (
+                    <li key={`l${line.id}`} className="relative">
+                      <span aria-hidden className="absolute -left-[1.4rem] top-3 h-2.5 w-2.5 rounded-full bg-sky-500/70" />
+                      <article className="overflow-hidden rounded-xl border border-white/10">
+                        <header className="flex flex-wrap items-center gap-2 border-b border-white/10 bg-white/[0.03] px-4 py-2 text-[12px] text-zinc-400">
+                          <span className="font-medium text-zinc-200">{shown.author}</span>{shown.viaV19 && <Pill tone="sky">via V19</Pill>}
+                          <span>commented on</span>
+                          <Link href={`${codePullPath(owner, repo, number, "files")}#${fileAnchor(line.path)}`} className="font-mono text-[12px] text-sky-200 hover:underline">{line.path}{line.side === "old" ? " (old)" : ""} line {line.line}</Link>
+                          {outdated && <Pill tone="amber">Outdated</Pill>}
+                          {line.resolved && <Pill tone="emerald">Resolved</Pill>}
+                          <span>{relativeTime(line.createdAt)}</span>
+                        </header>
+                        <div className="px-4 py-3"><CodeMarkdown source={shown.body} /></div>
+                      </article>
+                    </li>
+                  );
+                }
                 const comment = item.comment;
-                const via = data.botLogin && comment.login.toLowerCase() === data.botLogin ? VIA_V19.exec(comment.body) : null;
-                const author = via ? via[1] : comment.login;
-                const body = via ? comment.body.slice(via[0].length) : comment.body;
+                const { author, body, viaV19: via } = commentAuthor(comment.login, comment.body, data.botLogin);
                 return (
                   <li key={`c${comment.id}`} className="relative">
                     <span aria-hidden className="absolute -left-[1.4rem] top-3 h-2.5 w-2.5 rounded-full bg-zinc-600" />

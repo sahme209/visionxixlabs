@@ -1,5 +1,6 @@
 /** The merge-check checklist shown on a V19 Code pull request. Pure. */
 
+import { matchesPattern } from "@/lib/releaseops/branchValidationEvaluator";
 import { REASON_TEXT, type MergeCheckReason, type MergeCheckRule, type MergeCheckVerdict } from "./mergeCheck";
 
 export type Requirement = { label: string; state: "ok" | "waiting" | "failed"; detail: string };
@@ -34,3 +35,25 @@ export function requirementsFor(data: { rules: readonly MergeCheckRule[]; verdic
   return items;
 }
 
+
+/** What merging into `targetBranch` will need, before a pull request exists. */
+export interface MergePlan {
+  environments: string[];
+  review: boolean;
+  codeOwners: boolean;
+  changeTicket: boolean;
+  tests: boolean;
+  checkNames: string[];
+}
+
+export function mergePlanFor(rules: readonly MergeCheckRule[], targetBranch: string): MergePlan {
+  const applying = rules.filter((rule) => matchesPattern(targetBranch, rule.branchPattern));
+  return {
+    environments: [...new Set(applying.map((rule) => rule.environmentName))].sort(),
+    review: applying.length > 0,
+    codeOwners: applying.some((rule) => Boolean(rule.requireCodeOwners)),
+    changeTicket: applying.some((rule) => rule.requireChangeTicket),
+    tests: applying.some((rule) => rule.requireTestsPassing),
+    checkNames: [...new Set(applying.filter((rule) => rule.requireTestsPassing).flatMap((rule) => rule.requiredCheckNames))].sort(),
+  };
+}
