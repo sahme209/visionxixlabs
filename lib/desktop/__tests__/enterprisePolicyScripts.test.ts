@@ -51,7 +51,8 @@ describe.skipIf(!hasPwsh)("v19-policy-windows.ps1", () => {
     execFileSync("pwsh", ["-NoProfile", "-File", "public/enterprise/v19-policy-windows.ps1", "-ManagedBy", "Example Health IT", "-AllowedWorkspaceIds", "org_abc", "-UpdateNotices:$false", "-Path", file]);
     expect(readFileSync(file)[0]).toBe(0x7b);
     expect(parse(file)).toMatchObject({ kind: "ok", policy: { managedBy: "Example Health IT", allowedWorkspaceIds: ["org_abc"], updateNotices: false } });
-  });
+    // A cold PowerShell start alone can take several seconds on a busy CI runner, past the 5s default.
+  }, 30_000);
 });
 
 describe("MDM templates match what the app accepts", () => {
