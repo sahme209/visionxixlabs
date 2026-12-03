@@ -56,7 +56,7 @@ function Table({ caption, head, rows }: { caption: string; head: string[]; rows:
 }
 
 /** The founder's back office: how the business is doing right now, across every workspace. */
-export function BusinessOverview({ data, autopilot }: { data: Overview; autopilot: { paused: boolean; runs: Array<{ version: number; summary: string; createdAt: string }> } | null }) {
+export function BusinessOverview({ data, autopilot, lead }: { data: Overview; autopilot: { paused: boolean; runs: Array<{ version: number; summary: string; createdAt: string }> } | null; lead?: React.ReactNode }) {
   const { revenue: r, customers: c, ai, product: p, support: s } = data;
   const e = data.enterprise ?? null;
   const roadmap = roadmapCandidates({ topUnanswered: s?.topUnanswered ?? [], negativeByPage: p?.negativeByPage ?? [], atRisk: c?.atRisk ?? [] });
@@ -66,6 +66,8 @@ export function BusinessOverview({ data, autopilot }: { data: Overview; autopilo
         <div><h1 className="text-2xl font-semibold tracking-tight">Company today</h1><p className="mt-1 text-sm text-zinc-400">Revenue, customers, agents, product and support across every workspace. Only you can see this.</p></div>
         <AutoRefresh generatedAt={data.generatedAt} />
       </div>
+
+      {lead}
 
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <Kpi label="Revenue, last 30 days" value={r ? usd(r.last30Cents) : "Unavailable"} sub={r ? (r.changePct === null ? "No revenue in the 30 days before" : `${r.changePct >= 0 ? "+" : ""}${r.changePct}% on the 30 days before`) : undefined} tone={r?.changePct == null ? null : r.changePct >= 0 ? "good" : "bad"} />

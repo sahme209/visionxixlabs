@@ -1,0 +1,59 @@
+import { describe, expect, it } from "vitest";
+import { channelAdvice, nextMoves, type MovesInput } from "../nextMoves";
+import { channelQuality } from "../channelQuality";
+import { funnelReport, workspaceTrends, type WorkspaceFacts } from "../funnelStages";
+
+const NOW = new Date("2026-12-03T12:00:00Z");
+const ago = (d: number) => new Date(NOW.getTime() - d * 86_400_000).toISOString();
+const ws = (id: string, o: Partial<WorkspaceFacts> = {}): WorkspaceFacts => ({ organizationId: `org_${id}xxxxxx`, createdAt: ago(10), firstRepoAt: null, firstDeployAt: null, lastActiveAt: null, paying: false, firstPaidAt: null, channel: null, nudges: [], ...o });
+const base = (o: Partial<MovesInput> = {}): MovesInput => ({ funnel: null, channels: null, revenue: null, aiMarginPct: null, atRisk: [], topUnanswered: [], negativeByPage: [], openIncidents: 0, trends: null, remindersOn: true, ...o });
+
+describe("nextMoves", () => {
+  const facts = [ws("a", { createdAt: ago(5) }), ws("b", { firstRepoAt: ago(6) }), ws("c", { firstRepoAt: ago(9), firstDeployAt: ago(8), lastActiveAt: ago(1) }), ws("d", { firstRepoAt: ago(40), firstDeployAt: ago(39), lastActiveAt: ago(30) })];
+  it("puts stalled setups with V19 and the upgrade, quiet and first-customer moves with the founder", () => {
+    const m = nextMoves(base({ funnel: funnelReport(facts, NOW), revenue: { last30Cents: 0, previous30Cents: 0, changePct: null, paidWorkspaces: 0 } }));
+    expect(m.v19.map((x) => x.id)).toEqual(["activation-reminders"]);
+    expect(m.v19[0].title).toBe("Reminding 2 stalled workspaces to finish setup");
+    expect(m.you.map((x) => x.id)).toEqual(expect.arrayContaining(["upgrade-prospects", "gone-quiet", "first-customer"]));
+    expect(m.you.find((x) => x.id === "upgrade-prospects")?.priority).toBe(1);
+    expect(m.you.map((x) => x.priority)).toEqual([...m.you.map((x) => x.priority)].sort());
+  });
+  it("hands stalled setups to the founder when reminders are off", () => {
+    const m = nextMoves(base({ funnel: funnelReport(facts, NOW, { remindersOn: false }), remindersOn: false }));
+    expect(m.v19).toEqual([]);
+    expect(m.you[0].id).toBe("reminders-off");
+  });
+  it("splits at-risk accounts between automatic billing notices and personal outreach", () => {
+    const m = nextMoves(base({ atRisk: [{ label: "W1", reason: "Payment past due" }, { label: "W2", reason: "Paid plan, no activity in 14 days" }] }));
+    expect(m.v19.map((x) => x.id)).toEqual(["billing-notices"]);
+    expect(m.you.find((x) => x.id === "idle-paying")?.href).toBe("/founder/workspaces?filter=at_risk");
+  });
+  it("flags falling revenue, AI sold below cost, open incidents, repeated questions, bad pages and slowing sign-ups", () => {
+    const old = Array.from({ length: 10 }, (_, i) => ws(`o${i}`, { createdAt: ago(35 + i) }));
+    const m = nextMoves(base({
+      revenue: { last30Cents: 500, previous30Cents: 1_000, changePct: -50, paidWorkspaces: 1 }, aiMarginPct: -12, openIncidents: 1,
+      topUnanswered: [{ topic: "sso", example: "How do I set up SSO?", count: 4 }], negativeByPage: [{ page: "/control/deploy", count: 3 }],
+      trends: workspaceTrends(old, NOW),
+    }));
+    expect(m.you.map((x) => x.id)).toEqual(expect.arrayContaining(["revenue-down", "ai-margin", "answer-gap", "fix-page", "signups-slowing"]));
+    expect(m.v19.map((x) => x.id)).toEqual(["incidents"]);
+  });
+});
+
+describe("channelAdvice", () => {
+  const rec = (u: string, channel: "search" | "hacker_news") => ({ userId: u, at: ago(5), channel, landing: "/", campaign: null });
+  it("asks for tagged links when no source is recorded", () => {
+    expect(channelAdvice(channelQuality([], new Map(), 180))[0].id).toBe("tag-links");
+  });
+  it("waits for enough sign-ups before comparing channels", () => {
+    expect(channelAdvice(channelQuality([rec("u1", "search")], new Map(), 180))[0].id).toBe("more-data");
+  });
+  it("recommends the channel whose sign-ups deploy, and links to the weaker channel's accounts", () => {
+    const records = [...Array.from({ length: 5 }, (_, i) => rec(`s${i}`, "search")), ...Array.from({ length: 6 }, (_, i) => rec(`h${i}`, "hacker_news"))];
+    const outcomes = new Map(Array.from({ length: 4 }, (_, i) => [`s${i}`, { workspace: true, deployed: true, paying: false, paidCents: 0 }] as const));
+    const [m] = channelAdvice(channelQuality(records, outcomes, 180));
+    expect(m.title).toBe("Put more effort into Search, less into Hacker News");
+    expect(m.detail).toContain("80% of Search sign-ups ran a deployment");
+    expect(m.href).toBe("/founder/funnel?channel=hacker_news");
+  });
+});
