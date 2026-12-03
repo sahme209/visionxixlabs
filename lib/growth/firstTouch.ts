@@ -128,6 +128,11 @@ export function decodeFirstTouch(raw: string | null | undefined): FirstTouch | n
   }
 }
 
+/** A recorded channel value if it is one V19 knows, else null. */
+export function decodeChannel(v: unknown): SignupChannel | null {
+  return typeof v === "string" && CHANNELS.has(v) ? (v as SignupChannel) : null;
+}
+
 export const CHANNEL_LABEL: Record<SignupChannel, string> = {
   search: "Search",
   hacker_news: "Hacker News",
