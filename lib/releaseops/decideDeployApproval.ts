@@ -57,7 +57,7 @@ export async function decideDeployApproval(input: { organizationId: string; user
     await appendAuditEvent(prisma as unknown as AuditEventRepo, { organizationId,
       kind: bypass ? (body.decision === "approve" ? "release.production_bypass_agreed" : "release.production_bypass_refused") : body.decision === "approve" ? "deploy_approval.approved" : "deploy_approval.rejected",
       subjectKind: "environment", subjectId: outcome.row.environmentId,
-      summary: bypass ? `${body.decision === "approve" ? "Agreed to" : "Refused"} an emergency bypass for ${outcome.row.repositoryFullName}@${outcome.row.commitSha.slice(0, 12)} requested by ${outcome.row.requestedBy}` : `${body.decision === "approve" ? "Approved" : "Rejected"} deploying ${outcome.row.repositoryFullName}@${outcome.row.commitSha.slice(0, 12)} (${outcome.approvals}/${outcome.row.requiredApprovals})`,
+      summary: bypass ? `${body.decision === "approve" ? "Agreed to" : "Refused"} an emergency bypass for ${outcome.row.repositoryFullName}@${outcome.row.commitSha.slice(0, 12)} requested by ${outcome.row.requestedBy}` : `${body.decision === "approve" ? "Approved" : "Rejected"} ${outcome.row.kind === "merge" ? "merging" : "deploying"} ${outcome.row.repositoryFullName}@${outcome.row.commitSha.slice(0, 12)} (${outcome.approvals}/${outcome.row.requiredApprovals})`,
       actorUserId: userId, detailJson: { requestId: outcome.row.id, kind: outcome.row.kind, note: typeof body.note === "string" ? body.note.trim().slice(0, 2000) : null } }).catch(() => undefined);
     return { ok: true, status: outcome.result, approvals: outcome.approvals, requiredApprovals: outcome.row.requiredApprovals, kind: outcome.row.kind };
   } catch {

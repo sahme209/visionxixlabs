@@ -29,6 +29,18 @@ export interface MergeCheckRule {
   requireTestsPassing: boolean;
   /** With requireTestsPassing: only these status contexts count, each must pass. */
   requiredCheckNames: readonly string[];
+  /** Every changed file that CODEOWNERS assigns needs an approval from one of its owners. */
+  requireCodeOwners?: boolean;
+}
+
+/** What the client read for code owners. Only needed when a matching rule requires them. */
+export interface CodeOwnersEvidence {
+  /** A CODEOWNERS file exists on the target branch. */
+  fileFound: boolean;
+  /** False when V19 could not read every changed file or resolve every team; then nothing is assumed. */
+  complete: boolean;
+  /** Changed files with their owners, already resolved to user logins (teams expanded), lower case. */
+  files: ReadonlyArray<{ path: string; owners: readonly string[] }>;
 }
 
 export interface MergeCheckReview {
@@ -58,6 +70,12 @@ export interface MergeCheckInput {
   statuses: readonly MergeCheckStatus[];
   /** Enabled deploy rules for this repository. Only those matching the target branch apply. */
   rules: readonly MergeCheckRule[];
+  codeOwners?: CodeOwnersEvidence | null;
+  /**
+   * Environments whose merge approval was given inside V19 for this exact head
+   * commit, by someone other than the requester and the pull request's author.
+   */
+  v19ApprovedEnvironments?: readonly string[];
 }
 
 export type MergeCheckReason =
@@ -66,7 +84,10 @@ export type MergeCheckReason =
   | "change_ticket_missing"
   | "tests_missing"
   | "tests_pending"
-  | "tests_failed";
+  | "tests_failed"
+  | "code_owner_approval_missing"
+  | "code_owners_file_missing"
+  | "code_owners_unverifiable";
 
 export interface MergeCheckVerdict {
   state: MergeCheckState;
@@ -75,6 +96,10 @@ export interface MergeCheckVerdict {
   reasons: MergeCheckReason[];
   /** Environments whose deploy rules applied, for the audit trail. */
   environments: string[];
+  /** Where the approval came from, when there is one. */
+  approvedIn?: "server" | "v19";
+  /** Changed files still waiting for a code owner (at most 20), for the cockpit and the audit trail. */
+  filesWaitingForOwners?: string[];
 }
 
 const TICKET_PATTERN = /\b(?:CHG|INC|REQ)\d{4,}\b/;
@@ -89,7 +114,7 @@ function clip(text: string): string {
 }
 
 /** Latest review per reviewer on the head commit, ignoring the author and dismissed reviews. */
-function currentReviewStates(input: MergeCheckInput): string[] {
+function currentReviewStates(input: MergeCheckInput): Map<string, string> {
   const latest = new Map<string, string>();
   for (const review of input.reviews) {
     if (review.dismissed || review.commitId !== input.headSha) continue;
@@ -98,7 +123,7 @@ function currentReviewStates(input: MergeCheckInput): string[] {
     if (state !== "APPROVED" && state !== "REQUEST_CHANGES") continue;
     latest.set(review.reviewerLogin.toLowerCase(), state);
   }
-  return [...latest.values()];
+  return latest;
 }
 
 function testsVerdict(statuses: readonly MergeCheckStatus[], required: readonly string[]): "passed" | "pending" | "failed" | "missing" {
@@ -126,9 +151,32 @@ export function decideMergeCheck(input: MergeCheckInput): MergeCheckVerdict {
   const failures: MergeCheckReason[] = [];
   const waiting: MergeCheckReason[] = [];
 
-  const reviews = currentReviewStates(input);
+  const latest = currentReviewStates(input);
+  const reviews = [...latest.values()];
+  const approvers = new Set([...latest].filter(([, state]) => state === "APPROVED").map(([login]) => login));
+  const approvedInV19 = environments.length > 0
+    && environments.every((environment) => (input.v19ApprovedEnvironments ?? []).includes(environment));
+  let approvedIn: "server" | "v19" | undefined;
   if (reviews.includes("REQUEST_CHANGES")) failures.push("changes_requested");
-  else if (!reviews.includes("APPROVED")) waiting.push("approval_missing");
+  else if (approvers.size > 0) approvedIn = "server";
+  else if (approvedInV19) approvedIn = "v19";
+  else waiting.push("approval_missing");
+
+  let filesWaitingForOwners: string[] | undefined;
+  if (rules.some((rule) => rule.requireCodeOwners)) {
+    const owners = input.codeOwners;
+    if (!owners || !owners.complete) failures.push("code_owners_unverifiable");
+    else if (!owners.fileFound) failures.push("code_owners_file_missing");
+    else {
+      const waitingFiles = owners.files
+        .filter((file) => file.owners.length > 0 && !file.owners.some((owner) => approvers.has(owner.toLowerCase())))
+        .map((file) => file.path);
+      if (waitingFiles.length > 0) {
+        waiting.push("code_owner_approval_missing");
+        filesWaitingForOwners = waitingFiles.slice(0, 20);
+      }
+    }
+  }
 
   if (rules.some((rule) => rule.requireChangeTicket) && !hasChangeTicket(input.title, input.body, input.labels)) {
     failures.push("change_ticket_missing");
@@ -146,7 +194,7 @@ export function decideMergeCheck(input: MergeCheckInput): MergeCheckVerdict {
   const reasons = [...failures, ...waiting];
   const scope = environments.join(", ");
   if (reasons.length === 0) {
-    return { state: "success", description: clip(`Meets V19 rules for ${scope}.`), reasons, environments };
+    return { state: "success", description: clip(`Meets V19 rules for ${scope}.`), reasons, environments, ...(approvedIn ? { approvedIn } : {}) };
   }
   const text = reasons.map((reason) => REASON_TEXT[reason]).join("; ");
   return {
@@ -154,6 +202,8 @@ export function decideMergeCheck(input: MergeCheckInput): MergeCheckVerdict {
     description: clip(`${scope}: ${text}.`),
     reasons,
     environments,
+    ...(approvedIn ? { approvedIn } : {}),
+    ...(filesWaitingForOwners ? { filesWaitingForOwners } : {}),
   };
 }
 
@@ -164,4 +214,7 @@ export const REASON_TEXT: Record<MergeCheckReason, string> = {
   tests_missing: "no test results on the latest commit yet",
   tests_pending: "tests are still running",
   tests_failed: "tests failed",
+  code_owner_approval_missing: "changed files need an approval from their code owners",
+  code_owners_file_missing: "the rule needs code owners but the target branch has no CODEOWNERS file",
+  code_owners_unverifiable: "V19 couldn't check every changed file against CODEOWNERS",
 };
