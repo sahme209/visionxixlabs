@@ -19,13 +19,13 @@ vi.mock('../../desktop/src/views/DesktopSignInView',()=>({DesktopSignInView:()=>
 vi.mock('../../desktop/src/views/DesktopAccessRequiredView',()=>({DesktopAccessRequiredView:()=>null}));
 import App from '../../desktop/src/App';
 afterEach(cleanup);
-it('opens Saved Tasks next to Agent and retains both local drafts without reinitializing Chat',async()=>{
+it('opens Runbooks next to Agent and retains both local drafts without reinitializing Chat',async()=>{
  render(createElement(App));fireEvent.click(await screen.findByRole('button',{name:'Agent'}));await screen.findByLabelText('Chat draft');fireEvent.change(screen.getByLabelText('Chat draft'),{target:{value:'Retained Agent draft'}});
- const agent=screen.getByRole('button',{name:'Agent'}),bot=screen.getByRole('button',{name:'Saved Tasks'});
+ const agent=screen.getByRole('button',{name:'Agent'}),bot=screen.getByRole('button',{name:'Runbooks'});
  expect(agent.compareDocumentPosition(bot)&Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
- fireEvent.click(bot);await screen.findByLabelText('What should V19 Bot help with?');expect(screen.getByTestId('chat-active').textContent).toBe('false');expect(screen.queryByRole('textbox',{name:'Chat draft'})).toBeNull();
- fireEvent.change(screen.getByLabelText('What should V19 Bot help with?'),{target:{value:'Retained task draft'}});fireEvent.click(agent);expect(screen.getByTestId('chat-active').textContent).toBe('true');expect((screen.getByLabelText('Chat draft') as HTMLInputElement).value).toBe('Retained Agent draft');
- fireEvent.click(bot);expect((screen.getByLabelText('What should V19 Bot help with?') as HTMLTextAreaElement).value).toBe('Retained task draft');expect(screen.queryByRole('navigation',{name:'Agent capability'})).toBeNull();
+ fireEvent.click(bot);await screen.findByLabelText('What should V19 help with?');expect(screen.getByTestId('chat-active').textContent).toBe('false');expect(screen.queryByRole('textbox',{name:'Chat draft'})).toBeNull();
+ fireEvent.change(screen.getByLabelText('What should V19 help with?'),{target:{value:'Retained task draft'}});fireEvent.click(agent);expect(screen.getByTestId('chat-active').textContent).toBe('true');expect((screen.getByLabelText('Chat draft') as HTMLInputElement).value).toBe('Retained Agent draft');
+ fireEvent.click(bot);expect((screen.getByLabelText('What should V19 help with?') as HTMLTextAreaElement).value).toBe('Retained task draft');expect(screen.queryByRole('navigation',{name:'Agent capability'})).toBeNull();
 });
 
 it('opens connection management from the catalogue and returns to the same workspace',async()=>{

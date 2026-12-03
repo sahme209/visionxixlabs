@@ -1740,7 +1740,7 @@ html[data-theme="light"] {
 .recorded-release-event-duration > span { display: block; height: 100%; border-radius: 999px; background: var(--status-blue); opacity: .7; transform-origin: left center; }
 .recorded-release-events li { flex-wrap: wrap; }
 
-/* Saved Tasks recorded-run strip. */
+/* Runbooks recorded-run strip. */
 .studio-task-run-strip { margin-top: 12px; }
 .studio-task-run-strip-cells { display: flex; gap: 3px; }
 .studio-task-run-strip-cells span { flex: 1 1 0; max-width: 18px; height: 18px; border-radius: 4px; background: var(--status-neutral-surface); border: 1px solid rgb(var(--axiom-border)); animation: studio-run-cell-in .35s cubic-bezier(.22,1,.36,1) both; transition: transform .15s; }

@@ -1,7 +1,7 @@
 import {beforeEach,it,expect,vi} from "vitest";
 import {createSavedBotTask,updateSavedBotTask,getSavedBotTask,listSavedBotTasks,listSavedBotTaskHistory,SavedBotTaskConflictError,SavedBotTaskNotFoundError,type SavedBotTaskRepo} from "../savedTaskRepo";
 const scope={organizationId:"org-a",userId:"user-a"};
-const body={clientRequestId:"d276a5da-20c9-48d6-ad1b-88d3124766a7",title:"Saved task",instruction:"Read public context",context:"Example"};
+const body={clientRequestId:"d276a5da-20c9-48d6-ad1b-88d3124766a7",title:"Runbook",instruction:"Read public context",context:"Example"};
 const task={findFirst:vi.fn(),create:vi.fn(),updateMany:vi.fn(),findMany:vi.fn()};const event={create:vi.fn(),findMany:vi.fn()};
 const tx={botTaskDraft:task,botTaskDraftEvent:event};const transaction=vi.fn(async(fn:(t:typeof tx)=>unknown)=>fn(tx));const repo={...tx,$transaction:transaction} as unknown as SavedBotTaskRepo;
 let row:any;

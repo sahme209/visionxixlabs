@@ -13,7 +13,7 @@ Choose a button to open its destination:
 | Home control | Destination | Purpose shown on Home |
 | --- | --- | --- |
 | Work with the Agent | Agent (`agent`) | Research, develop and work with code |
-| Run a saved task | Axiom Bot (`axiom-bot`) | Saved tasks and AI responses; app changes require exact review |
+| Run a runbook | Axiom Bot (`axiom-bot`) | Runbooks and AI responses; app changes require exact review |
 | Deploy a change | Releases (`deployment-requests`) | Scope a release, review actions and follow delivery evidence |
 | Airflow batches | Batches (`airflow-automation`) | Monitor batches and prepare operations; copy says an Airflow connection is required |
 

@@ -14,7 +14,7 @@ import {BatchesWorkspaceView} from "../../../desktop/src/views/BatchesWorkspaceV
 
 const release = {id: "fixture-release", version: 3, title: "Fixture rollout", status: "submitted",
   releaseContext: {scope: {targetEnvironment: "Staging"}, batches: {selectedRunCount: 2}}};
-const load = () => fireEvent.click(screen.getByRole("button", {name: "Release dependencies"}));
+const load = () => fireEvent.click(screen.getByRole("button", {name: "Batches by release"}));
 const show = (canRead = true, onOpenRelease = vi.fn(), canCheckReadiness = true) => render(createElement(BatchesWorkspaceView, {
   canRead, canCheckReadiness, ownerConfig: m.config, revision: m.revision, onOpenRelease, onInspect: vi.fn(),
 }));

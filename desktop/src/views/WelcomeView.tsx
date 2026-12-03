@@ -160,7 +160,7 @@ function LaunchWelcomeView({ onBuild, onBot, onAutomate, onDeploy }: WelcomeActi
       </div>
       <div className="home-destination-heading"><h2>Start with what matters.</h2><p>One workspace. Different ways forward.</p></div>
       <div className="home-destinations">
-        <button type="button" onClick={onBot} className="home-destination"><span className="home-destination-top"><span aria-hidden="true">01</span><span aria-hidden="true">↗</span></span><span className="home-destination-title">Delegate a task</span><span className="home-destination-description">Give V19 Bot a task; its saved answers live in Saved Tasks. App changes are reviewed before they run.</span></button>
+        <button type="button" onClick={onBot} className="home-destination"><span className="home-destination-top"><span aria-hidden="true">01</span><span aria-hidden="true">↗</span></span><span className="home-destination-title">Delegate a task</span><span className="home-destination-description">Give V19 a task; its saved answers live in Runbooks. App changes are reviewed before they run.</span></button>
         <button type="button" onClick={onDeploy} className="home-destination"><span className="home-destination-top"><span aria-hidden="true">02</span><span aria-hidden="true">↗</span></span><span className="home-destination-title">Plan a release</span><span className="home-destination-description">Bring scope, proposed actions and delivery evidence into one review.</span></button>
         <button type="button" onClick={onAutomate} className="home-destination"><span className="home-destination-top"><span aria-hidden="true">03</span><span aria-hidden="true">↗</span></span><span className="home-destination-title">Review operations</span><span className="home-destination-description">Monitor batches and prepare operations. Requires an Airflow connection.</span></button>
       </div>
@@ -438,7 +438,7 @@ function StudioWelcomeView({ active = true, workspace, onOpenSetup, returnActivi
       <div className="studio-home-activity-heading"><h2>Go to</h2></div>
       <button type="button" onClick={onDeploy}><Layers aria-hidden size={16} />Deploy a change</button>
       <button type="button" onClick={onBuild}><Sparkles aria-hidden size={16} />Work with the Agent</button>
-      <button type="button" onClick={onBot}><ArrowRight aria-hidden size={16} />Run a saved task</button>
+      <button type="button" onClick={onBot}><ArrowRight aria-hidden size={16} />Run a runbook</button>
       <button type="button" onClick={onAutomate}><SquareStack aria-hidden size={16} />Airflow batches</button>
     </nav>
     </div>

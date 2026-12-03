@@ -183,7 +183,7 @@ it("publishes Airflow readiness while the independent integration inventory is p
   const inventory = deferred(); m.client.integrationStatus.mockReturnValueOnce(inventory.promise);
   m.client.airflowConnection.mockResolvedValue(ok({status: "connected"}));
   show();
-  await waitFor(() => expect(within(screen.getByText("Apache Airflow").closest("tr")!).getByText("connected")).toBeTruthy());
+  await waitFor(() => expect(within(screen.getByText("Apache Airflow").closest("tr")!).getByText("Connected")).toBeTruthy());
   await act(async () => {inventory.resolve(ok({configuration: {}, github: {status: "not_connected"}, cloud: [], collaboration: []}));});
 });
 it("shows Airflow's recorded validation alongside the row and clears it when access is revoked", async () => {
@@ -200,7 +200,7 @@ it("shows Airflow's recorded validation alongside the row and clears it when acc
   fireEvent.click(within(detail).getByRole("button",{name:"Close details"}));
   expect(document.activeElement).toBe(inspect);
   fireEvent.click(screen.getByRole("button",{name:"Refresh capabilities"}));
-  await within(row).findByText("revoked");
+  await within(row).findByText("Needs attention");
   expect(row.querySelector("time")).toBeNull();
   fireEvent.click(inspect);
   expect(screen.getByRole("dialog").querySelector("time")).toBeNull();
@@ -213,8 +213,8 @@ it("shows existing Azure and GCP inventory and opens settings without starting p
   render(createElement(PluginsSkillsView, {onOpenSettings, onOpenAirflow() {}, canManage: false}));
   const azure = await screen.findByText("Microsoft Azure");
   const gcp = screen.getByText("Google Cloud");
-  await waitFor(() => expect(within(azure.closest("tr")!).getByText("connected")).toBeTruthy());
-  expect(within(gcp.closest("tr")!).getByText("not connected")).toBeTruthy();
+  await waitFor(() => expect(within(azure.closest("tr")!).getByText("Connected")).toBeTruthy());
+  expect(within(gcp.closest("tr")!).getByText("Not connected")).toBeTruthy();
   const card = azure.closest("tr")!;
   fireEvent.click(within(card).getByRole("button", {name: "Manage"}));
   expect(onOpenSettings).toHaveBeenCalledTimes(1);
@@ -283,13 +283,13 @@ it('labels canonical Azure access read-only and manages it without enabling exec
  m.client.integrationStatus.mockResolvedValue(ok({github:{status:'not_connected'},cloud:[{provider:'azure',status:'read_only_connected',lastTransitionAt:null}],collaboration:[]}));
  const settings=vi.fn();render(createElement(PluginsSkillsView,{onOpenSettings:settings,onOpenAirflow(){},canManage:true}));
  const azure=await screen.findByText('Microsoft Azure');const row=azure.closest('.min-h-\\[78px\\]') ?? azure.closest("tr")!;
- expect(within(row as HTMLElement).getByText('Read-only connected')).toBeTruthy();
+ expect(within(row as HTMLElement).getByText('Connected (read only)')).toBeTruthy();
  expect(within(row as HTMLElement).getByText(/Agent scans and deployments remain unavailable/)).toBeTruthy();
  fireEvent.click(within(row as HTMLElement).getByRole('button',{name:'Manage'}));expect(settings).toHaveBeenCalledOnce();expect(m.client.startIntegrationConnection).not.toHaveBeenCalled();
 });
 it.each([['read_only_connected','Manage'],['not_connected','Connect']])('keeps AWS %s access and ECS deployment setup distinct',async(status,label)=>{
  m.client.integrationStatus.mockResolvedValue(ok({github:{status:'not_connected'},cloud:[{provider:'aws',status,lastTransitionAt:null}],collaboration:[]}));const settings=vi.fn();render(createElement(PluginsSkillsView,{onOpenSettings:settings,onOpenAirflow(){},canManage:true}));const title=await screen.findByText('AWS ECS');const row=title.closest("tr")!;
- expect(within(row).getByText(/Read-only AWS account access and EC2 metadata/)).toBeTruthy();expect(within(row).getByText(/ECS deployment requires a separately configured workflow/)).toBeTruthy();expect(within(row).queryByText(/OIDC-backed ECS deployments/)).toBeNull();if(status==='read_only_connected')expect(within(row).getByText('Read-only connected')).toBeTruthy();fireEvent.click(within(row).getByRole('button',{name:label==='Connect'?'Connect AWS':label}));expect(settings).toHaveBeenCalledOnce();expect(m.client.startIntegrationConnection).not.toHaveBeenCalled();
+ expect(within(row).getByText(/Read-only AWS account access and EC2 metadata/)).toBeTruthy();expect(within(row).getByText(/ECS deployment requires a separately configured workflow/)).toBeTruthy();expect(within(row).queryByText(/OIDC-backed ECS deployments/)).toBeNull();if(status==='read_only_connected')expect(within(row).getByText('Connected (read only)')).toBeTruthy();fireEvent.click(within(row).getByRole('button',{name:label==='Connect'?'Connect AWS':label}));expect(settings).toHaveBeenCalledOnce();expect(m.client.startIntegrationConnection).not.toHaveBeenCalled();
 });
 
 it('finds existing Outlook controls from Apps without opening consent or showing a false empty result',async()=>{show();await screen.findByText('Safe change');expect(screen.queryByText('Existing Outlook connection controls')).toBeNull();fireEvent.change(screen.getByPlaceholderText('Search apps and skills'),{target:{value:'outlook'}});expect(screen.getByRole('button',{name:'Open Outlook'})).toBeTruthy();expect(screen.queryByText('No matching capabilities')).toBeNull();fireEvent.click(screen.getByRole('button',{name:'Open Outlook'}));expect(screen.getByText('Existing Outlook connection controls')).toBeTruthy();expect(m.open).not.toHaveBeenCalled();expect(m.client.startIntegrationConnection).not.toHaveBeenCalled()});
@@ -414,12 +414,12 @@ it("keeps catalogue and inspector status consistent and exposes only recorded ti
   await screen.findByText("Safe change");
   fireEvent.click(screen.getByRole("button", {name: "Inspect Slack"}));
   const connector = screen.getByRole("dialog");
-  expect(within(connector).getByText("Reported status").nextElementSibling?.textContent).toBe("active");
+  expect(within(connector).getByText("Reported status").nextElementSibling?.textContent).toBe("Connected");
   expect(connector.querySelector("time")?.dateTime).toBe(validated);
   fireEvent.click(within(connector).getByRole("button", {name: "Close details"}));
   fireEvent.click(screen.getByRole("button", {name: "Inspect AWS ECS"}));
   const aws = screen.getByRole("dialog");
-  expect(within(aws).getByText("Reported status").nextElementSibling?.textContent).toBe("Read-only connected");
+  expect(within(aws).getByText("Reported status").nextElementSibling?.textContent).toBe("Connected (read only)");
   expect(within(aws).getByText("Recorded validation").nextElementSibling?.querySelector("time")?.dateTime).toBe(validated);
   fireEvent.click(within(aws).getByRole("button", {name: "Close details"}));
   fireEvent.click(screen.getByRole("button", {name: "Inspect Google Cloud"}));
@@ -616,7 +616,7 @@ it("summarizes active access from the viewer role and recorded provider states o
   const access = await screen.findByLabelText("Active access");
   await waitFor(() => expect(access.textContent).toContain("GitHub: read access verified"));
   expect(access.textContent).toContain("Role: Security reviewer · inspection only");
-  expect(access.textContent).toContain("Microsoft Azure: read-only connected");
+  expect(access.textContent).toContain("Microsoft Azure: connected (read only)");
   expect(access.textContent).not.toMatch(/least privilege|V19-Deploy/i);
 });
 

@@ -295,7 +295,7 @@ it.each([
   batchAccess = true;
   render(createElement(App));
   fireEvent.click(await screen.findByRole("button", {name:"Batches"}));
-  fireEvent.click(screen.getByRole("button", {name:"Release dependencies"}));
+  fireEvent.click(screen.getByRole("button", {name:"Batches by release"}));
   const gate = within(await screen.findByRole("region", {name:"Approval gate"}));
   expect(gate.getByText("Recorded PR state").nextElementSibling?.textContent).toBe("PR not required");
   expect(screen.queryByRole("button", {name:"Review approvals"})).toBeNull();
@@ -319,7 +319,7 @@ it.each([
   canReviewRelease = section === "logs";
   render(createElement(App));
   fireEvent.click(await screen.findByRole("button", {name: "Batches"}));
-  fireEvent.click(screen.getByRole("button", {name: "Release dependencies"}));
+  fireEvent.click(screen.getByRole("button", {name: "Batches by release"}));
   await screen.findByRole("heading", {name: "Payments staging"});
   if (section === "logs") {
     const nav = screen.getByRole("navigation", {name: "Release dependency sections"});
@@ -387,7 +387,7 @@ it.each([false,true])("preserves only the exact Batches selection hidden by sear
   batchAccess = true;
   render(createElement(App));
   fireEvent.click(await screen.findByRole("button", {name:"Batches"}));
-  fireEvent.click(screen.getByRole("button", {name:"Release dependencies"}));
+  fireEvent.click(screen.getByRole("button", {name:"Batches by release"}));
   const directory = await screen.findByRole("navigation", {name:"Select a release dependency"});
   fireEvent.click(within(directory).getByRole("button", {name:/Payments staging/}));
   const inspector = await screen.findByRole("article", {name:"Selected release dependency"});
@@ -440,7 +440,7 @@ it.each(["current", "advanced", "outside directory", "unavailable"] as const)("o
   inspect.focus();
   fireEvent.click(inspect);
 
-  expect((await screen.findByRole("button", {name: "Release dependencies"})).getAttribute("aria-pressed")).toBe("true");
+  expect((await screen.findByRole("button", {name: "Batches by release"})).getAttribute("aria-pressed")).toBe("true");
   if (scenario === "advanced") {
     const notice = await screen.findByText(/The selected release version is unavailable/);
     expect(document.activeElement).toBe(notice);
@@ -679,6 +679,7 @@ it('opens the existing browser audit log from Settings and shows a retryable lau
   ports.open.mockRejectedValueOnce(new Error('fixture_external_open_forbidden')).mockResolvedValueOnce(undefined);
   render(createElement(App));
   fireEvent.click(await screen.findByRole('button', {name: /^Settings$/}));
+  fireEvent.click(screen.getByRole('button', {name: /^Audit$/}));
   const audit = screen.getByRole('button', {name: 'View audit log'});
   expect(audit.getAttribute('aria-describedby')).toBe('settings-audit-scope');
   audit.focus();

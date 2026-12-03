@@ -47,3 +47,7 @@ There is **no clone Cancel button or documented clone deadline** in this top-lev
 ## Explicit remaining documentation and qualification work
 
 Nested editor/file filtering/search/replace/undo/save, Agent draft loading and local creation, worktree management, checks/cancellation/output, branch/pull/push/commit, publish-PR confirmation and diff controls remain **outside this article and unfinished B4 coverage**. They require their own exact source/effect/recovery guides. This is not a complete903line-screen audit or control-by-control binding. Current native visual/keyboard/accessibility testing, genuine editorial review, safe screenshots/demo, actual supported release mapping and approved retrieval entry are still required before customer use. Do not promote this draft or infer current provider/credential health from historical tests.
+
+## Clone to this computer (repository directory)
+
+The Repositories directory header has **Clone to this computer** for members who can read repositories. It opens a dialog with **Repository** (owner/repo), **Destination folder** (defaults to the app's repos folder) and **Clone repository**. V19 asks the service for a short-lived GitHub clone token, then clones into a folder named after the repository. The result shows **Cloned to** and the path, or the error. This replaced the clone panel that used to sit in Settings → Git & PRs.

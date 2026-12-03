@@ -12,11 +12,11 @@ const COMMANDS: Array<{view: CustomerView; label: string; keywords: string}> = [
   {view: "airflow-automation", label: "Open Batches", keywords: "airflow automation batch dags workflows"},
   {view: "plugins-skills", label: "Open Apps & Skills", keywords: "apps plugins skills connectors integrations outlook capabilities customization MCP"},
   {view: "docs", label: "Open documentation", keywords: "help guidance"},
-  {view: "axiom-bot", label: "Open Saved Tasks", keywords: "v19 bot axiom bot task draft automation"},
+  {view: "axiom-bot", label: "Open Runbooks", keywords: "runbook saved task v19 bot axiom bot draft automation"},
   {view: "settings", label: "Open settings", keywords: "preferences appearance account billing models permissions"},
 ];
 const DESCRIPTIONS:Record<CustomerView,string>={
- agent:"Research, code and review", "axiom-bot":"Saved tasks and reviewed app actions",
+ agent:"Research, code and review", "axiom-bot":"Runbooks and reviewed app actions",
  "repository-workspace":"Files, diffs and repository sync", "deployment-requests":"Scope, approvals and delivery evidence",
  tickets:"Recorded deployment incidents and change tickets", "airflow-automation":"Airflow runs and batch operations", "plugins-skills":"Connections and reusable skills",
  docs:"Guides and operating references", settings:"Account, models and preferences",

@@ -5,7 +5,7 @@ import type { View } from "../App";
 import type { VerifiedDesktopIdentity } from "../lib/desktopClient";
 
 const VIEW_TITLES: Partial<Record<View, { title: string; subtitle: string }>> = {
-  "axiom-bot": { title: "Saved Tasks", subtitle: "Saved tasks, AI responses and reviewed app actions" },
+  "axiom-bot": { title: "Runbooks", subtitle: "Runbooks, AI responses and reviewed app actions" },
   agent: { title: "Agent", subtitle: "Work with code, local files and research" },
   "deployment-requests": { title: "Deployments", subtitle: "Scope, evidence and approvals for delivery" },
   tickets: { title: "Tickets", subtitle: "Recorded incidents and changes" },

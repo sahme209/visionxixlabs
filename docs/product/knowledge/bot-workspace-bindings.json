@@ -36,7 +36,7 @@
       "tag": "button",
       "sourceFunction": "SavedBotTaskWorkspace",
       "guideSection": "Write and save",
-      "anchor": "<button type=\"button\" className=\"text-xs text-zinc-400 underline\" disabled={Boolean(busy)} onClick={()=>void loadList()}>Refresh saved tasks</button>",
+      "anchor": "<button type=\"button\" className=\"text-xs text-zinc-400 underline\" disabled={Boolean(busy)} onClick={()=>void loadList()}>Refresh runbooks</button>",
       "nodeSha256": "b88b66529e256d03d27ba85db1684efdca30e4307666d56054fb750fa5bd2e0d"
     },
     {
@@ -63,7 +63,7 @@
       "tag": "button",
       "sourceFunction": "SavedBotTaskWorkspace",
       "guideSection": "Write and save",
-      "anchor": "<button type=\"button\" aria-label={`Open saved task ${task.title}`} aria-current={selected?.id===task.id?\"true\":undefined} className={`w-full rounded-lg p-3 text-left text-sm text-zinc-200 disabled:opa",
+      "anchor": "<button type=\"button\" aria-label={`Open runbook ${task.title}`} aria-current={selected?.id===task.id?\"true\":undefined} className={`w-full rounded-lg p-3 text-left text-sm text-zinc-200 disabled:opa",
       "nodeSha256": "b2b17b65bae8c0df12e1018ad45b6b077509b4f262d6125916f97693d8895961"
     },
     {
@@ -72,7 +72,7 @@
       "tag": "button",
       "sourceFunction": "SavedBotTaskWorkspace",
       "guideSection": "Write and save",
-      "anchor": "<button type=\"button\" className=\"btn-secondary mt-3\" disabled={Boolean(busy)} onClick={()=>void loadList(nextCursor)}>More saved tasks</button>",
+      "anchor": "<button type=\"button\" className=\"btn-secondary mt-3\" disabled={Boolean(busy)} onClick={()=>void loadList(nextCursor)}>More runbooks</button>",
       "nodeSha256": "17c38b727cfa3b4c791dcfc8606999098fc685c4a0cb0955ae41c8abf47b98b8"
     },
     {

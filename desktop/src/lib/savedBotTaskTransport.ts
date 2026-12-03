@@ -3,14 +3,14 @@ interface Context {getConfig:()=>{apiBase:string;sessionToken?:string};getRevisi
 const messages:Record<string,string>={
  saved_task_conflict_reload_before_saving:"This task has a newer saved version. Review it before saving your changes.",
  desktop_session_required:"A current browser-paired workspace session is required. Your unsent text is retained.",
- saved_task_not_found:"This saved task is unavailable in the current workspace.",
+ saved_task_not_found:"This runbook is unavailable in the current workspace.",
  saved_task_input_invalid:"Review the task title, instructions and size limits before saving.",
  saved_task_rate_limited:"Too many saved-task requests. Wait briefly, then retry.",
 };
 /** Dedicated paired transport: no cookie fallback, complete-body deadline or stale-context success. */
 export async function savedBotTaskRequest<T>(context:Context,method:"GET"|"POST"|"PUT",path:string,body:unknown,validate:(value:unknown)=>value is T,signal?:AbortSignal):Promise<SavedBotTaskResult<T>> {
  const config=context.getConfig(),revision=context.getRevision(),base=config.apiBase,token=config.sessionToken;
- const failure=(errorCode:string,outcomeUnconfirmed=false):SavedBotTaskResult<T>=>({ok:false,errorCode,outcomeUnconfirmed,error:messages[errorCode]??(outcomeUnconfirmed?"The save outcome is unconfirmed. Your text is retained; check saved history or retry the same save.":"Saved tasks are unavailable. Your unsent text is retained; retry when the service is available.")});
+ const failure=(errorCode:string,outcomeUnconfirmed=false):SavedBotTaskResult<T>=>({ok:false,errorCode,outcomeUnconfirmed,error:messages[errorCode]??(outcomeUnconfirmed?"The save outcome is unconfirmed. Your text is retained; check saved history or retry the same save.":"Runbooks are unavailable. Your unsent text is retained; retry when the service is available.")});
  if(!token?.startsWith("axm.desk."))return failure("desktop_session_required");
  if(!/^\/api\/desktop\/bot\/tasks(?:\/bot_[a-f0-9]{64}(?:\/history)?)?(?:\?(?:cursor=bot_[a-f0-9]{64}|beforeVersion=\d{1,10}))?$/.test(path)
   &&!(method==="GET"&&/^\/api\/desktop\/bot\/tasks\/last-runs\?ids=bot_[a-f0-9]{64}(?:,bot_[a-f0-9]{64}){0,24}$/.test(path))

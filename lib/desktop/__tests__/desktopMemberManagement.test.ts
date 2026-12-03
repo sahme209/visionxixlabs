@@ -108,6 +108,7 @@ it("exports the audit log as CSV through a download", async () => {
   Object.assign(URL, { createObjectURL, revokeObjectURL: revoke });
   const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
   show();
+  fireEvent.click(screen.getByRole("button", { name: "Audit" }));
   fireEvent.click(screen.getByRole("button", { name: "Export CSV" }));
   await waitFor(() => expect(m.exportLog).toHaveBeenCalledWith("csv", 30));
   await screen.findByText(/Saved v19-audit-30d-2026-12-03\.csv/);

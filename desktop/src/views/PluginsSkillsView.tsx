@@ -6,6 +6,7 @@ import type {GithubReconnectChallenge} from "../../../lib/desktop/githubInstalla
 import { useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { open } from "@tauri-apps/plugin-shell";
 import { AlertTriangle, Check, CircleCheck, XCircle, LockKeyhole, RefreshCw, Search, Settings, X } from "lucide-react";
+import { connectionStatusLabel } from "../lib/integrationStatusPresentation";
 import { z } from "zod";
 import { ProviderLogo, SkillIcon } from "../components/CatalogIcon";
 import { DesktopMcpTools } from "../components/DesktopMcpTools";
@@ -248,7 +249,7 @@ function PluginsSkillsSession({ initialFilter="all",onReturnToBot,onOpenSettings
   const providerStatusLabel = (id: ProviderId, state: string) => state === "unavailable" ? "Status unavailable"
     : !isConfigured(id) ? "Not available yet"
     : id === "github" && state === "validated_read_only" ? (hasVerifiedGitHubRead(id, state) ? "Read access verified" : "Read check unconfirmed")
-    : state === "read_only_connected" ? "Read-only connected" : state.replaceAll("_", " ");
+    : connectionStatusLabel(state);
   const observedProviderStates = PROVIDERS.map(provider => providerState(provider.id));
   const connectionCount = observedProviderStates.some(state => state === "checking" || state === "unavailable")
     ? null
@@ -329,7 +330,7 @@ function PluginsSkillsSession({ initialFilter="all",onReturnToBot,onOpenSettings
   return (
     <ViewShell wide className="studio-capabilities">
       <div className="studio-catalog w-full pb-12" data-inspecting={Boolean(inspectedName)}>
-        {onReturnToBot&&<button type="button" className="mb-4 text-sm text-zinc-300 underline" onClick={()=>{if(owns())onReturnToBot()}}>Back to V19 Bot</button>}
+        {onReturnToBot&&<button type="button" className="mb-4 text-sm text-zinc-300 underline" onClick={()=>{if(owns())onReturnToBot()}}>Back to Runbooks</button>}
         <div className="studio-catalog-heading flex flex-wrap items-center justify-between gap-6">
           <div><h1>Apps &amp; Skills</h1><p className="mt-1.5 max-w-2xl text-sm leading-6 text-zinc-500">Connect systems and give V19 precisely scoped capabilities.</p></div>
           <button type="button" onClick={onOpenSettings} className="btn-secondary">Manage connections</button>

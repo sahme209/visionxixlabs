@@ -58,7 +58,7 @@ export function computerInputRecoveryMessage(error:string|undefined){
  if(error==='owner_service_refused')return 'The computer verification service refused this request. Review workspace access and service readiness before checking again. No input was enabled.';
  if(error==='owner_service_unavailable')return 'The computer verification service could not be reached or did not respond in time. Check the connection and service readiness, then check again. No input was enabled.';
  if(error==='owner_proof_time_invalid')return 'The short-lived computer verification has an invalid or expired validity window. Review service time and sign-in before checking again. No input was enabled.';
- if(error==='owner_proof_binding_invalid')return 'The computer verification response did not match the requested saved task and session. Review the sign-in and service setup before checking again. No input was enabled.';
+ if(error==='owner_proof_binding_invalid')return 'The computer verification response did not match the requested runbook and session. Review the sign-in and service setup before checking again. No input was enabled.';
  if(error==='owner_proof_native_rejected')return 'The native Mac bridge rejected the verified computer response. Review the app and service compatibility before checking again. No input was enabled.';
  if(error==='owner_proof_invalid')return 'The computer verification response could not be validated. Review the sign-in and service setup before checking again. No input was enabled.';
  if(error==='owner_authority_unavailable'||error==='native_input_owner_authority_unavailable')return 'Computer actions are not enabled for this workspace. Observation remains available.';

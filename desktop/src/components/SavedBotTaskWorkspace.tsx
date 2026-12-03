@@ -24,7 +24,7 @@ import {StatusBadge} from "./StatusBadge";
 import { plainError } from "../lib/errorMessages";
 interface PendingSave {content:SavedBotTaskContentDto;clientRequestId:string;taskId?:string;expectedVersion?:number}
 interface Props {headerActionsTarget?:HTMLDivElement|null;canManageActions?:boolean;recoveryIdentity?:ComputerInputRecoveryIdentity;observationIdentity?:{workspaceId:string;actorId:string};ownerKey:string;draft:AxiomBotDraft;onDraftChange:(draft:AxiomBotDraft)=>void;active?:boolean}
-/** Saved task editing, explicit tool-free Send, and the separate fixed readiness report. */
+/** Runbook editing, explicit tool-free Send, and the separate fixed readiness report. */
 const runFamilyLabel:Record<SavedBotTaskLastRunDto["family"],string>={ai_task:"AI task",readiness_run:"Readiness run",pull_request_evidence:"Pull request evidence"};
 /** Recorded facts only: run family, stored status and when it was last recorded. */
 /** Colour follows the stored status only: completed green, failed red, in progress blue; anything else stays neutral. */
@@ -151,7 +151,7 @@ export function SavedBotTaskWorkspace({headerActionsTarget,recoveryIdentity,obse
   try{const result=await desktopClient.listSavedBotTasks(cursor,controller.signal);if(!current(controller))return;
    if(result.ok){setRows(previous=>cursor?[...previous,...result.data.tasks.filter(task=>!previous.some(existing=>existing.id===task.id))]:result.data.tasks);setNextCursor(result.data.nextCursor);setListState("ready");void loadLastRuns(result.data.tasks.map(task=>task.id))}
    else{setError(plainError(result.error));setListState("error")}
-  }catch{if(current(controller)){setError("Saved tasks are unavailable. Your unsent text is retained.");setListState("error")}}finally{finish(controller)}
+  }catch{if(current(controller)){setError("Runbooks are unavailable. Your unsent text is retained.");setListState("error")}}finally{finish(controller)}
  }
  // Secondary read: the last recorded run per loaded task. Never blocks the list or editor; unavailable stays unknown.
  async function loadLastRuns(ids:string[]){
@@ -249,7 +249,7 @@ export function SavedBotTaskWorkspace({headerActionsTarget,recoveryIdentity,obse
   }catch{if(current(controller))setHistoryError("Saved history is unavailable. Your editor text is retained.")}
   finally{finish(controller)}
  }
- if(!owns())return <p role="status" className="p-6 text-sm text-zinc-400">Workspace changed. Reopen V19 Bot in the current workspace.</p>;
+ if(!owns())return <p role="status" className="p-6 text-sm text-zinc-400">Workspace changed. Reopen Runbooks in the current workspace.</p>;
  const aiLocked=preparingSend||ai.sending||ai.uncertain;
  const locked=aiLocked||busy==="save"||busy==="open"||Boolean(pending);
  const historyLocked=Boolean(busy)||Boolean(pending)||aiLocked;
@@ -300,13 +300,13 @@ export function SavedBotTaskWorkspace({headerActionsTarget,recoveryIdentity,obse
     <button data-help-id="bot.workspace.runbook-library" type="button" className="text-xs text-zinc-300 underline" disabled={Boolean(busy)||Boolean(pending)} onClick={()=>libraryInput.current?.click()}>Import team library file</button>
     <span role="status" className="mt-1 block">{libraryNote??"A reviewed v19.runbooks/v1 JSON file from your repository, such as .v19/runbooks.json."}</span>
    </div>
-   <div className="studio-task-list-heading flex items-center justify-between gap-2"><h2 className="text-sm font-semibold text-white">Tasks</h2><button data-help-id="bot.workspace.tasks-refresh" type="button" className="text-xs text-zinc-400 underline" disabled={Boolean(busy)} onClick={()=>void loadList()}>Refresh saved tasks</button></div>
+   <div className="studio-task-list-heading flex items-center justify-between gap-2"><h2 className="text-sm font-semibold text-white">Tasks</h2><button data-help-id="bot.workspace.tasks-refresh" type="button" className="text-xs text-zinc-400 underline" disabled={Boolean(busy)} onClick={()=>void loadList()}>Refresh runbooks</button></div>
    <div className="studio-task-list-results min-h-0 flex-1 overflow-y-auto">
-    {listState==="ready"&&rows.length===0&&<p className="text-xs leading-5 text-zinc-500">No saved task drafts yet. Save a draft when you are ready.</p>}
+    {listState==="ready"&&rows.length===0&&<p className="text-xs leading-5 text-zinc-500">No runbook drafts yet. Save a draft when you are ready.</p>}
     {listState==="ready"&&rows.length>0&&visibleRows.length===0&&<p className="text-xs text-zinc-500">No loaded tasks match.</p>}
-    {listState==="error"&&<p className="text-xs leading-5 text-zinc-500">Saved tasks could not be loaded. Refresh to retry; the editor is retained.</p>}
-    <ul className="studio-task-rows">{visibleRows.map(task=><li key={task.id}><button data-help-id="bot.workspace.task-row" type="button" aria-label={`Open saved task ${task.title}`} aria-current={selected?.id===task.id?"true":undefined} className={`w-full rounded-lg p-3 text-left text-sm text-zinc-200 disabled:opacity-40 ${selected?.id===task.id?'bg-white/5':'hover:bg-white/5'}`} disabled={Boolean(busy)||Boolean(pending)||aiLocked} onClick={event=>requestOpen(task.id,event.currentTarget)}><FileText aria-hidden="true" size={17}/><span className="min-w-0"><span className="block wrap-break-word">{task.title}</span><span className="mt-1 block text-[11px] text-zinc-400">Draft · version {task.version}</span>{task.id in lastRuns&&<span data-help-id="bot.workspace.task-last-run" className="mt-0.5 block text-[11px] text-zinc-400 status-text" data-tone={lastRunTone(lastRuns[task.id])}>{lastRunLabel(lastRuns[task.id],task.version)}</span>}</span></button></li>)}</ul>
-    {nextCursor&&<button data-help-id="bot.workspace.tasks-more" type="button" className="btn-secondary mt-3" disabled={Boolean(busy)} onClick={()=>void loadList(nextCursor)}>More saved tasks</button>}
+    {listState==="error"&&<p className="text-xs leading-5 text-zinc-500">Runbooks could not be loaded. Refresh to retry; the editor is retained.</p>}
+    <ul className="studio-task-rows">{visibleRows.map(task=><li key={task.id}><button data-help-id="bot.workspace.task-row" type="button" aria-label={`Open runbook ${task.title}`} aria-current={selected?.id===task.id?"true":undefined} className={`w-full rounded-lg p-3 text-left text-sm text-zinc-200 disabled:opacity-40 ${selected?.id===task.id?'bg-white/5':'hover:bg-white/5'}`} disabled={Boolean(busy)||Boolean(pending)||aiLocked} onClick={event=>requestOpen(task.id,event.currentTarget)}><FileText aria-hidden="true" size={17}/><span className="min-w-0"><span className="block wrap-break-word">{task.title}</span><span className="mt-1 block text-[11px] text-zinc-400">Draft · version {task.version}</span>{task.id in lastRuns&&<span data-help-id="bot.workspace.task-last-run" className="mt-0.5 block text-[11px] text-zinc-400 status-text" data-tone={lastRunTone(lastRuns[task.id])}>{lastRunLabel(lastRuns[task.id],task.version)}</span>}</span></button></li>)}</ul>
+    {nextCursor&&<button data-help-id="bot.workspace.tasks-more" type="button" className="btn-secondary mt-3" disabled={Boolean(busy)} onClick={()=>void loadList(nextCursor)}>More runbooks</button>}
    </div>
   </section>
   <div ref={editor} className="studio-task-editor flex min-h-0 min-w-0 flex-1 flex-col">
@@ -315,11 +315,11 @@ export function SavedBotTaskWorkspace({headerActionsTarget,recoveryIdentity,obse
     <div className="flex flex-wrap gap-2"><button data-help-id="bot.workspace.actions-toggle" type="button" className="btn-secondary" aria-expanded={actionsOpen} onClick={()=>setActionsOpen(!actionsOpen)}>App actions</button>{!headerActionsTarget&&newTaskButton}<button data-help-id="bot.workspace.details-toggle" type="button" ref={detailsTrigger} className="btn-secondary" aria-controls={`bot-task-inspector-${ownerKey}`} aria-expanded={inspectorOpen} onClick={event=>{if(inspectorOpen){closeInspector();return}inspectorOpener.current=event.currentTarget;setInspectorOpen(true);setTasksOpen(false)}}>Task details</button></div>
    </header>
    <div className="studio-task-ai-setup flex flex-wrap items-center gap-3"><span className="text-xs text-zinc-500">{ai.loading?"Checking AI setup…":ai.enabled?"AI response only":"Drafts available · AI sending unavailable"}</span><button data-help-id="bot.workspace.ai-setup-refresh" type="button" className="text-xs text-zinc-400 underline" disabled={ai.loading||preparingSend||ai.sending} onClick={()=>void ai.refresh()}>Refresh AI setup</button>{ai.enabled&&<AgentModelSelector label="Bot" options={ai.models} value={ai.modelKey} onChange={ai.chooseModel} disabled={locked||ai.loading} loading={ai.loading}/>}</div>
-   <nav className="studio-task-editor-navigation" aria-label="Saved task sections" inert={inspectorOpen}>
+   <nav className="studio-task-editor-navigation" aria-label="Runbook sections" inert={inspectorOpen}>
     <button type="button" aria-current="location" disabled={locked} onClick={focusInstruction}>Editor</button>
     <button type="button" disabled={locked} aria-controls={`bot-task-inspector-${ownerKey}`}
      onClick={event=>openDraftContext(event.currentTarget)}>Context</button>
-    {selected&&<button type="button" aria-label="Open saved task history" disabled={historyLocked}
+    {selected&&<button type="button" aria-label="Open runbook history" disabled={historyLocked}
      aria-controls={`bot-task-inspector-${ownerKey}`} onClick={event=>openVersionHistory(event.currentTarget)}>History</button>}
    </nav>
    <footer className="shrink-0 bot-task-footer px-5 py-3 lg:px-8"><div className="mx-auto max-w-3xl">{selectedEvidence&&<section aria-label="Selected AI evidence" className="mb-3 rounded-lg border border-white/10 p-3 text-xs text-zinc-400"><div className="flex items-start justify-between gap-3"><span>{selectedEvidence.repositoryFullName} #{selectedEvidence.pullRequestNumber} · recorded {new Date(selectedEvidence.observedAt).toLocaleString()}</span><button data-help-id="bot.workspace.evidence-clear" type="button" className="underline" disabled={locked} onClick={()=>setSelectedEvidence(null)}>Clear selected evidence</button></div><p className="mt-2">Recorded snapshot; source may have changed. Send shares this evidence with your approved AI provider. No tools or changes.</p></section>}<BotTaskComposer key={`${ownerKey}:${editorGeneration}`} ownerKey={ownerKey} draft={draft} onDraftChange={onDraftChange} onSave={value=>void save(value)} onSend={value=>void send(value)} sendDisabled={!ai.canSend||Boolean(selected&&(ai.blockedTaskIds?.includes(selected.id)||ai.blockedTaskId===selected.id))||Boolean(busy)||conflict||preparingSend} statusText={ai.sending?"Sending…":preparingSend?"Saving exact instruction…":ai.enabled?"Instruction ready":"Draft · AI sending unavailable"} editingDisabled={locked} saveDisabled={Boolean(busy)||conflict} onCandidateChange={setCandidate} detailsTarget={detailsTarget}/></div></footer>
@@ -334,7 +334,7 @@ export function SavedBotTaskWorkspace({headerActionsTarget,recoveryIdentity,obse
      <BotAiTaskActivity ai={ai} taskId={selected?.id} onOpenTask={requestOpen} onNewTask={opener=>requestOpen("new",opener)}/>
      {selected&&<section aria-label="Saved AI task activity" className="space-y-2"><button data-help-id="bot.workspace.activity-recent" type="button" className="text-xs text-zinc-400 underline" disabled={ai.checking||ai.sending||ai.uncertain||preparingSend} onClick={()=>void ai.loadRecent(selected.id)}>Recent AI task activity</button>{ai.recent?.filter(item=>item.taskId===selected.id).map(item=><button data-help-id="bot.workspace.activity-row" key={item.id} type="button" className="block text-left text-xs text-zinc-400 underline" disabled={ai.checking||ai.sending||ai.uncertain} onClick={()=>void ai.openRecordedRun(item)}>Version {item.taskVersion} · {item.status.replaceAll("_"," ")} · {new Date(item.createdAt).toLocaleString()}</button>)}</section>}
      {confirmOpen&&<aside role="alert" ref={replacePrompt} tabIndex={-1} className="studio-task-replace-prompt rounded-lg border border-white/10 p-4 text-sm text-zinc-300"><p>{confirmOpen==="new"?"Starting a new draft clears unsaved text in this editor.":"Opening the saved version replaces unsaved text in this editor."} Your saved history is preserved.</p><div className="mt-3 flex flex-wrap gap-3"><button data-help-id="bot.workspace.replace-keep-editing" type="button" className="btn-secondary" onClick={cancelReplace}>Keep editing</button><button data-help-id="bot.workspace.replace-confirm" type="button" className="btn-secondary" onClick={()=>{const id=confirmOpen;replaceOpener.current=null;setConfirmOpen(undefined);void openSaved(id)}}>{confirmOpen==="new"?"Start new draft":"Open saved draft"}</button></div></aside>}
-     {busy&&busy!=="history"&&<p role="status" className="text-sm text-zinc-400">{busy==="save"?"Saving task draft…":busy==="open"?"Opening saved draft…":"Loading saved tasks…"}</p>}
+     {busy&&busy!=="history"&&<p role="status" className="text-sm text-zinc-400">{busy==="save"?"Saving task draft…":busy==="open"?"Opening saved draft…":"Loading runbooks…"}</p>}
      {note&&<p role="status" className="text-sm text-zinc-300">{note}</p>}
      {error&&<p role="alert" className="text-sm text-rose-300">{plainError(error)}</p>}
      {pending&&<div className="space-y-2 text-sm text-zinc-400"><p>The editor is retained while this save is unconfirmed. Retrying uses the same content and save identifier.</p><button data-help-id="bot.workspace.save-retry" type="button" className="btn-secondary" disabled={Boolean(busy)} onClick={()=>void save(undefined,pending)}>Retry same save</button></div>}
@@ -386,7 +386,7 @@ export function SavedBotTaskWorkspace({headerActionsTarget,recoveryIdentity,obse
     </button>)}
    </section>}
   </section>
-  <section ref={inspector} id={`bot-task-inspector-${ownerKey}`} aria-label="Saved task details" className={`${inspectorOpen?'block':'hidden'} absolute inset-y-0 right-0 z-20 w-72 shrink-0 overflow-y-auto border-l border-white/10 bg-zinc-950 p-5 shadow-2xl`}>
+  <section ref={inspector} id={`bot-task-inspector-${ownerKey}`} aria-label="Runbook details" className={`${inspectorOpen?'block':'hidden'} absolute inset-y-0 right-0 z-20 w-72 shrink-0 overflow-y-auto border-l border-white/10 bg-zinc-950 p-5 shadow-2xl`}>
    <div role="tablist" aria-label="Bot task inspector" className="flex gap-1 border-b border-white/10 pb-4">{(["Details","Library","Computer"] as const).map(tab=><button data-help-id="bot.workspace.inspector-tab" key={tab} type="button" role="tab" id={`bot-tab-${ownerKey}-${tab}`} aria-selected={inspectorTab===tab} tabIndex={inspectorTab===tab?0:-1} onKeyDown={event=>{if(event.nativeEvent.isComposing||event.nativeEvent.keyCode===229)return;const tabs=["Details","Library","Computer"] as const;const index=tabs.indexOf(tab);const next=event.key==="ArrowRight"?tabs[(index+1)%3]:event.key==="ArrowLeft"?tabs[(index+2)%3]:event.key==="Home"?tabs[0]:event.key==="End"?tabs[2]:undefined;if(next){event.preventDefault();setInspectorTab(next);const sibling=event.currentTarget.parentElement?.querySelector<HTMLButtonElement>(`[id="bot-tab-${ownerKey}-${next}"]`);sibling?.focus()}}} aria-controls={`bot-panel-${ownerKey}-${tab}`} className={`rounded-lg px-3 py-2 text-xs ${inspectorTab===tab?'bg-white/5 text-zinc-200':'text-zinc-500'}`} onClick={()=>setInspectorTab(tab)}>{tab==='Library'?'Workspace report':tab}</button>)}</div>
    <button data-help-id="bot.workspace.details-close" type="button" className="mt-3 text-xs text-zinc-400 underline" onClick={closeInspector}>Close task details</button>
    <div role="tabpanel" id={`bot-panel-${ownerKey}-Details`} aria-labelledby={`bot-tab-${ownerKey}-Details`} hidden={inspectorTab!=="Details"} className="space-y-5 pt-5">
@@ -464,7 +464,7 @@ function DraftVersionComparison({saved,version,draft,candidate}:{
  </details>;
 }
 
-/** Recorded runs for the selected saved task (read-only). Loads only on request; unavailable stays unknown. */
+/** Recorded runs for the selected runbook (read-only). Loads only on request; unavailable stays unknown. */
 /** Oldest-to-newest strip of recorded run results; colour pairs with the counted labels beside it. */
 function RunHealthStrip({runs}:{runs:SavedBotTaskRunHistoryDto["runs"]}){
  const ordered=[...runs].reverse();

@@ -2,6 +2,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import { ArrowLeft, ArrowRight, ChevronDown, CircleCheck, Clock, Columns3, GitBranch, LayoutGrid, List, RefreshCw, Search, ShieldCheck, TriangleAlert } from "lucide-react";
 import { z } from "zod";
 import { DesktopDialog } from "../components/DesktopDialog";
+import { CloneRepositoryPanel } from "../components/CloneRepositoryPanel";
 import { desktopClient } from "../lib/desktopClient";
 import { useSearchShortcut } from "../lib/useSearchShortcut";
 import "./RepositoryDirectoryView.css";
@@ -180,6 +181,7 @@ export function RepositoryDirectoryView({active, canRead, onOpenLocal, onConnect
   const start = safePage * pageSize;
   const visible = matching.slice(start, start + pageSize);
   const inspected = rows.find(row => row.id === inspectedId);
+  const [cloneOpen, setCloneOpen] = useState(false);
 
   return <section aria-label="Repository directory" className="studio-repository-directory">
     <header className="studio-repository-heading">
@@ -190,9 +192,16 @@ export function RepositoryDirectoryView({active, canRead, onOpenLocal, onConnect
           <RefreshCw size={15} aria-hidden="true"/>Refresh directory
         </button>}
         {onConnect && <button type="button" className={rows.length ? "btn-secondary" : "btn-primary"} onClick={onConnect}>{rows.length ? "GitHub connection" : "Connect GitHub"}</button>}
+        {canRead && <button type="button" className="btn-secondary" onClick={() => setCloneOpen(true)}>Clone to this computer</button>}
         <button ref={localEditorButton} type="button" className="btn-secondary" onClick={() => {restoreLocalFocus.current = true; onOpenLocal();}}>Open local editor</button>
       </div>
     </header>
+    {active && cloneOpen && <DesktopDialog label="Clone a repository to this computer" role="dialog" onClose={() => setCloneOpen(false)}>
+      <h2 className="text-lg font-medium">Clone to this computer</h2>
+      <p className="mb-4 mt-1 text-[13px] text-zinc-400">Copies a repository V19 can read into a folder on this computer, using a short-lived token.</p>
+      <CloneRepositoryPanel />
+      <div className="mt-4 flex justify-end"><button type="button" className="btn-secondary" onClick={() => setCloneOpen(false)}>Close</button></div>
+    </DesktopDialog>}
     {canRead ? <>
       {directory.state === "ready" && <>
         <dl className="studio-repository-count" aria-label="Loaded repository summary">

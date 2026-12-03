@@ -46,7 +46,7 @@ export function BotPullRequestEvidencePanel({ownerKey,task,dirty,active,onSelect
   const list=await desktopClient.botPrRunsForTask(task.id,controller.signal);if(!owns(controller))return;
   if(list.ok){setListReady(true);setRuns(list.data.runs);setRun(previous=>previous?list.data.runs.find(item=>item.id===previous.id)??previous:previous);setTruncated(list.data.truncated)}else setError(list.error);
   if(capability.data.canStart){const result=await desktopClient.botPrReleases(controller.signal);if(!owns(controller))return;if(result.ok)setReleases(result.data.filter(r=>r.status==='submitted'));else setError(plainError(result.error))}else{setReleases([]);setReleaseId('');setTargets(undefined);setPr('');setConfirmed(false)}
- }catch{if(owns(controller))setError('Evidence reads could not be loaded. Your saved task is retained.')}finally{if(owns(controller))setLoaded(true);finish(controller)}}
+ }catch{if(owns(controller))setError('Evidence reads could not be loaded. Your runbook is retained.')}finally{if(owns(controller))setLoaded(true);finish(controller)}}
  useEffect(()=>{if(active&&task&&!loaded&&!op.current)void load()},[active,task?.id,loaded]);
  async function chooseRelease(id:string){setReleaseId(id);setTargets(undefined);setPr('');setConfirmed(false);const release=releases.find(r=>r.id===id);if(!release)return;const controller=begin();if(!controller)return;try{const result=await desktopClient.botPrTargets(id,release.version,controller.signal);if(!owns(controller))return;if(result.ok)setTargets(result.data);else setError(plainError(result.error))}finally{finish(controller)}}
  async function start(){
