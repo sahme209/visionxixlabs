@@ -71,6 +71,7 @@ const COMMANDS: readonly CommandItem[] = [
   { id: "press",      label: "Press & Media",     href: "/press",                  category: "Company",   icon: DocumentTextIcon },
   { id: "contact",    label: "Contact",           href: "/contact",                category: "Company",   icon: DocumentTextIcon,  hint: "One operator, one form" },
   { id: "status",     label: "System status",     href: "/status",                 category: "Company",   icon: ShieldCheckIcon,   hint: "Live uptime" },
+  { id: "accessibility", label: "Accessibility",  href: "/accessibility",          category: "Company",   icon: DocumentTextIcon,  hint: "Conformance summary and keyboard shortcuts", keywords: ["a11y", "wcag", "vpat", "screen reader", "keyboard", "shortcuts"] },
 
   // External
   { id: "linkedin",   label: "LinkedIn",          href: "https://www.linkedin.com/company/vision-xix-labs/", category: "External", icon: ArrowUpRightIcon, external: true },
@@ -111,6 +112,8 @@ export function CommandPalette() {
   const [query, setQuery] = useState("");
   const [activeIdx, setActiveIdx] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
+  const dialogRef = useRef<HTMLDivElement>(null);
+  const returnFocus = useRef<HTMLElement | null>(null);
 
   // Global ⌘K / Ctrl+K listener
   useEffect(() => {
@@ -120,6 +123,7 @@ export function CommandPalette() {
       const cmdKey = isMac ? e.metaKey : e.ctrlKey;
       if (cmdKey && e.key.toLowerCase() === "k") {
         e.preventDefault();
+        if (document.activeElement instanceof HTMLElement && !dialogRef.current?.contains(document.activeElement)) returnFocus.current = document.activeElement;
         setOpen((prev) => !prev);
         return;
       }
@@ -140,6 +144,10 @@ export function CommandPalette() {
     } else {
       setQuery("");
       setActiveIdx(0);
+      // WCAG 2.4.3: return focus to where the person was before opening.
+      const previous = returnFocus.current;
+      returnFocus.current = null;
+      if (previous?.isConnected) previous.focus();
     }
   }, [open]);
 
@@ -191,6 +199,12 @@ export function CommandPalette() {
     } else if (e.key === "ArrowUp") {
       e.preventDefault();
       setActiveIdx((i) => Math.max(0, i - 1));
+    } else if (e.key === "Home" && results.length) {
+      e.preventDefault();
+      setActiveIdx(0);
+    } else if (e.key === "End" && results.length) {
+      e.preventDefault();
+      setActiveIdx(results.length - 1);
     } else if (e.key === "Enter") {
       e.preventDefault();
       const target = results[activeIdx]?.cmd;
@@ -206,11 +220,19 @@ export function CommandPalette() {
       aria-modal="true"
       aria-label="Command palette"
       className="fixed inset-0 z-200 flex items-start justify-center pt-[12vh] px-4"
+      ref={dialogRef}
+      onKeyDown={(e) => {
+        // Keep Tab inside the open dialog (WCAG 2.4.3 focus order).
+        if (e.key !== "Tab") return;
+        e.preventDefault();
+        inputRef.current?.focus();
+      }}
     >
       {/* Backdrop */}
       <button
         type="button"
         aria-label="Close command palette"
+        tabIndex={-1}
         onClick={() => setOpen(false)}
         className="absolute inset-0 bg-black/55 backdrop-blur-sm"
       />
@@ -219,10 +241,16 @@ export function CommandPalette() {
       <div className="surface-frost relative w-full max-w-xl rounded-2xl overflow-hidden shadow-[0_40px_100px_-30px_rgba(0,0,0,0.6)]">
         {/* Search row */}
         <div className="flex items-center gap-3 px-4 py-3 border-b border-white/6">
-          <MagnifyingGlassIcon className="h-4 w-4 text-brand-coral/85" />
+          <MagnifyingGlassIcon aria-hidden="true" className="h-4 w-4 text-brand-coral/85" />
           <input
             ref={inputRef}
             type="text"
+            role="combobox"
+            aria-label="Search the site"
+            aria-expanded="true"
+            aria-controls="site-command-results"
+            aria-autocomplete="list"
+            aria-activedescendant={results[activeIdx] ? `site-command-${results[activeIdx].cmd.id}` : undefined}
             value={query}
             onChange={(e) => { setQuery(e.target.value); setActiveIdx(0); }}
             onKeyDown={onKeyDown}
@@ -231,18 +259,19 @@ export function CommandPalette() {
             autoComplete="off"
             spellCheck={false}
           />
-          <span className="text-[10px] font-mono uppercase tracking-[0.18em] text-zinc-500 border border-white/10 rounded-sm px-1.5 py-0.5 tabular-nums">
-            {results.length} / {COMMANDS.length}
+          <span role="status" aria-live="polite" className="text-[10px] font-mono uppercase tracking-[0.18em] text-zinc-400 border border-white/10 rounded-sm px-1.5 py-0.5 tabular-nums">
+            <span className="sr-only">{results.length} {results.length === 1 ? "result" : "results"}</span>
+            <span aria-hidden="true">{results.length} / {COMMANDS.length}</span>
           </span>
-          <kbd className="text-[10px] font-mono text-zinc-500 border border-white/10 rounded-sm px-1.5 py-0.5">ESC</kbd>
+          <kbd aria-hidden="true" className="text-[10px] font-mono text-zinc-400 border border-white/10 rounded-sm px-1.5 py-0.5">ESC</kbd>
         </div>
 
         {/* Results */}
-        <div className="max-h-[55vh] overflow-y-auto py-2">
+        <div id="site-command-results" role={results.length ? "listbox" : undefined} aria-label={results.length ? "Site destinations" : undefined} className="max-h-[55vh] overflow-y-auto py-2">
           {results.length === 0 ? (
-            <div className="px-4 py-10 text-center">
-              <p className="text-[13px] text-zinc-500 mb-2">No matches.</p>
-              <p className="text-[11.5px] text-zinc-600">Try “demo”, “pricing”, “handbook”, or “status”.</p>
+            <div role="status" className="px-4 py-10 text-center">
+              <p className="text-[13px] text-zinc-400 mb-2">No matches.</p>
+              <p className="text-[11.5px] text-zinc-400">Try “demo”, “pricing”, “handbook”, or “status”.</p>
             </div>
           ) : grouped ? (
             // No query — grouped Spotlight-style
@@ -250,8 +279,8 @@ export function CommandPalette() {
               const items = grouped[cat];
               if (!items || items.length === 0) return null;
               return (
-                <div key={cat} className="mb-2">
-                  <p className="mono-label px-4 py-1.5 text-[9.5px] text-zinc-500">{cat}</p>
+                <div key={cat} role="group" aria-labelledby={`site-command-group-${cat}`} className="mb-2">
+                  <p id={`site-command-group-${cat}`} className="mono-label px-4 py-1.5 text-[9.5px] text-zinc-400">{cat}</p>
                   {items.map((cmd) => {
                     const idx = results.findIndex((r) => r.cmd.id === cmd.id);
                     const active = idx === activeIdx;
@@ -275,7 +304,7 @@ export function CommandPalette() {
         </div>
 
         {/* Footer — keyboard hints */}
-        <div className="flex items-center justify-between gap-3 px-4 py-2 border-t border-white/6 text-[10px] font-mono text-zinc-500">
+        <div aria-hidden="true" className="flex items-center justify-between gap-3 px-4 py-2 border-t border-white/6 text-[10px] font-mono text-zinc-400">
           <div className="flex items-center gap-2">
             <kbd className="border border-white/10 rounded-sm px-1.5 py-0.5">↑</kbd>
             <kbd className="border border-white/10 rounded-sm px-1.5 py-0.5">↓</kbd>
@@ -284,7 +313,7 @@ export function CommandPalette() {
             <span>open</span>
           </div>
           <span>
-            ⌘K from anywhere
+            ⌘K / Ctrl+K from anywhere
           </span>
         </div>
       </div>
@@ -304,6 +333,10 @@ function Row({
   return (
     <button
       type="button"
+      role="option"
+      id={`site-command-${cmd.id}`}
+      aria-selected={active}
+      tabIndex={-1}
       onMouseEnter={onHover}
       onClick={() => onSelect(cmd)}
       className={`w-full flex items-center gap-3 px-4 py-2.5 text-left transition-colors ${
@@ -312,17 +345,18 @@ function Row({
           : "text-zinc-300 hover:bg-white/3"
       }`}
     >
-      <Icon className={`h-4 w-4 shrink-0 ${active ? "text-brand-coral" : "text-zinc-400"}`} />
+      <Icon aria-hidden="true" className={`h-4 w-4 shrink-0 ${active ? "text-brand-coral" : "text-zinc-400"}`} />
       <div className="flex-1 min-w-0">
         <p className={`text-[13.5px] font-medium truncate ${active ? "text-white" : "text-zinc-100"}`}>
           {cmd.label}
         </p>
-        {cmd.hint && <p className="text-[11.5px] text-zinc-500 truncate">{cmd.hint}</p>}
+        {cmd.hint && <p className="text-[11.5px] text-zinc-400 truncate">{cmd.hint}</p>}
+        {cmd.external && <span className="sr-only"> (opens in a new tab)</span>}
       </div>
       {cmd.external ? (
-        <ArrowUpRightIcon className={`h-3.5 w-3.5 shrink-0 ${active ? "text-brand-coral" : "text-zinc-600"}`} />
+        <ArrowUpRightIcon aria-hidden="true" className={`h-3.5 w-3.5 shrink-0 ${active ? "text-brand-coral" : "text-zinc-600"}`} />
       ) : (
-        <ArrowRightIcon className={`h-3.5 w-3.5 shrink-0 ${active ? "text-brand-coral" : "text-zinc-600"}`} />
+        <ArrowRightIcon aria-hidden="true" className={`h-3.5 w-3.5 shrink-0 ${active ? "text-brand-coral" : "text-zinc-600"}`} />
       )}
     </button>
   );

@@ -5,6 +5,8 @@ const { runBillingNotices, runOnboardingNudges } = vi.hoisted(() => ({
 }));
 vi.mock("@/lib/billing/billingNotices.server", () => ({ runBillingNotices }));
 vi.mock("@/lib/onboarding/onboardingNudges.server", () => ({ runOnboardingNudges }));
+const { logAudit } = vi.hoisted(() => ({ logAudit: vi.fn(async () => {}) }));
+vi.mock("@/lib/security/auditLog", () => ({ logAudit }));
 import { GET } from "../route";
 
 const req = (auth?: string) => new Request("https://x/api/cron/customer-notices", { headers: auth ? { authorization: auth } : {} }) as never;
@@ -19,11 +21,13 @@ describe("customer notices cron", () => {
     process.env.CRON_SECRET = "s";
     const body = await (await GET(req("Bearer s"))).json();
     expect(body).toEqual({ ok: true, billingSent: 1, onboardingSent: 2 });
+    expect(logAudit).toHaveBeenCalledWith(expect.objectContaining({ action: "customer_notices_ran", metadata: expect.objectContaining({ trigger: "cron" }) }));
   });
   it("keeps running onboarding when billing fails", async () => {
     process.env.CRON_SECRET = "s";
     runBillingNotices.mockRejectedValueOnce(new Error("db"));
     const body = await (await GET(req("Bearer s"))).json();
     expect(body).toMatchObject({ ok: false, billingSent: null, onboardingSent: 2 });
+    expect(logAudit).not.toHaveBeenCalled();
   });
 });

@@ -177,7 +177,7 @@
   --bg-elevated: #20211d;
   --text-primary: #f2f2ed;
   --text-secondary: #a2a39c;
-  --text-tertiary: #70716b;
+  --text-tertiary: #8b8c85; /* 4.5:1+ on every dark canvas (WCAG 1.4.3) */
   --accent: #f05a24;
   --accent-hover: #ff7540;
   --accent-amber: #ff783d;
@@ -232,6 +232,20 @@ body {
   overflow-x: hidden;
   font-size: 16px;
   text-rendering: optimizeLegibility;
+}
+
+/* ── Accessibility: WCAG 2.2 AA text contrast (SC 1.4.3) ─────────────
+   Every web surface here (public site, sign-in, cockpit) is a dark canvas.
+   Tailwind's stock zinc-500/600 sit at 2.2–4.3:1 on these backgrounds, so
+   muted text is lifted to ≥4.5:1. Light surfaces keep the stock values,
+   which already pass on white. Guarded by lib/a11y/__tests__. */
+body {
+  --color-zinc-500: #8b8b95;
+  --color-zinc-600: #82828c;
+}
+body :is(.bg-white, .bg-zinc-50, .bg-zinc-100, .bg-zinc-200, [data-surface="light"]) {
+  --color-zinc-500: oklch(55.2% 0.016 285.938);
+  --color-zinc-600: oklch(44.2% 0.017 285.786);
 }
 
 /* The public site, browser handoff, and installed-app authorization pages

@@ -13,7 +13,7 @@ export interface VendorItem {
   readonly href?: string;
 }
 
-export const VENDOR_PROFILE_LAST_REVIEWED = "2026-12-01";
+export const VENDOR_PROFILE_LAST_REVIEWED = "2026-12-03";
 
 export const VENDOR_PROFILE: ReadonlyArray<VendorItem> = [
   { label: "Legal name", status: "provided", detail: "Vision XIX Labs LLC" },
@@ -27,9 +27,10 @@ export const VENDOR_PROFILE: ReadonlyArray<VendorItem> = [
   { label: "Payment methods", status: "provided", detail: "Card through Stripe. After 3 paid months, owners can add credit and pay a net-30 Stripe invoice by bank transfer or card.", href: "/docs/usage-billing" },
   { label: "Customer agreement", status: "provided", detail: "Terms of Service: a software subscription agreement governed by Georgia law.", href: "/terms" },
   { label: "Privacy policy", status: "provided", detail: "How personal data is collected and used.", href: "/privacy" },
-  { label: "Data processing agreement (DPA)", status: "on_request", detail: "No standard DPA is published. Send us yours or ask for one; the subprocessor list and data flow are on this page." },
+  { label: "Data processing agreement (DPA)", status: "provided", detail: "A DPA template with EU Standard Contractual Clauses and the UK addendum is published; it binds once both parties sign. We can also review your own DPA.", href: "/trust/dpa" },
   { label: "Security questionnaire", status: "provided", detail: "SIG Lite / CAIQ-style answers, downloadable as CSV.", href: "/trust#security-review" },
-  { label: "Information security policies", status: "on_request", detail: "Seven written policies (information security, access control, change management, incident response, risk assessment, vendor management, business continuity), version 1 adopted on 2026-12-01. Copies are sent on request; policy adoption is not an audit." },
+  { label: "Information security policies", status: "provided", detail: "Seven written policies (information security, access control, change management, incident response, risk assessment, vendor management, business continuity), version 1 adopted on 2026-12-01, free to download. Policy adoption is not an audit.", href: "/trust#policies" },
+  { label: "CSA STAR Level 1 (CAIQ v4.1)", status: "provided", detail: "Self-assessment answers to all 283 CAIQ v4.1 questions, submitted to the CSA STAR registry on 2026-12-03. Level 1 is self-attested, not audited; the registry listing appears after CSA's review.", href: "/trust#csa-star" },
   { label: "SOC 2 or ISO 27001 report", status: "missing", detail: "No independent certification or active audit. A self-assessment against the SOC 2 criteria is published, clearly marked as not audited.", href: "/trust#soc2-self-assessment" },
   { label: "Accessibility report (VPAT)", status: "provided", detail: "Self-evaluated WCAG 2.2 AA conformance report covering the website, signed-in web app and desktop app screens, laid out like a VPAT. Not a third-party audit; untested criteria are listed as such.", href: "/trust#accessibility" },
   { label: "IT deployment guide", status: "provided", detail: "Packages, silent install, MDM settings and file verification.", href: "/docs/enterprise-deployment" },

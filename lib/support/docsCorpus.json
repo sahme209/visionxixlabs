@@ -1161,56 +1161,56 @@
    "title": "Sign-in and sessions",
    "text": "You sign in to the web cockpit with email and password, Google, GitHub or your company's single sign-on (OIDC or SAML), with multi-factor authentication available. The desktop app signs in through your browser: you approve a one-time, expiring request there, and the app receives a scoped session that it keeps in the operating system's keychain. Owners can require company sign-in for verified domains and choose how long a browser sign-in lasts.",
    "source": "app/docs/security-model/page.tsx",
-   "sourceSha256": "f462fd1e3c80c8f712659c88be9da839e6735a2564ff32231d3745196fc04058"
+   "sourceSha256": "d7642bea8c2f0e20fb06d9953b2762d9a42645c3726cf2d567b160672957fb77"
   },
   {
    "href": "/docs/security-model#connectors",
    "title": "Connector permissions",
    "text": "Each connector shows whether it is live or in preview on the integrations page . GitHub access goes through the V19 GitHub App and is scoped to the repositories you choose. Monitoring, incident and CI connectors are read-only. Cloud deployments sign in through OIDC roles you create; the Azure and Google Cloud account connections used for inventory are in preview. Repository visibility, pull-request approval, merge authority, workflow dispatch, environment approval, release publication, and change management are distinct permissions. Each server-side action must enforce its own authorization.",
    "source": "app/docs/security-model/page.tsx",
-   "sourceSha256": "f462fd1e3c80c8f712659c88be9da839e6735a2564ff32231d3745196fc04058"
+   "sourceSha256": "d7642bea8c2f0e20fb06d9953b2762d9a42645c3726cf2d567b160672957fb77"
   },
   {
    "href": "/docs/security-model#secrets",
    "title": "Secret handling",
    "text": "Connector credentials and your own AI provider keys are encrypted with AES-256-GCM before they are stored. Common secret formats (cloud keys, tokens, private keys) are masked before they are stored or sent in notifications. Configuration variables can hold a reference such as secret://vault/path#field instead of a value, so your CI reads the secret at run time from your own secrets manager. Masking catches common formats, not every possible secret, so avoid pasting secrets into free-text fields.",
    "source": "app/docs/security-model/page.tsx",
-   "sourceSha256": "f462fd1e3c80c8f712659c88be9da839e6735a2564ff32231d3745196fc04058"
+   "sourceSha256": "d7642bea8c2f0e20fb06d9953b2762d9a42645c3726cf2d567b160672957fb77"
   },
   {
    "href": "/docs/security-model#tenants",
    "title": "Tenant boundaries",
    "text": "Every request is checked against your workspace, and records are stored per workspace. This has not yet been tested by an independent party.",
    "source": "app/docs/security-model/page.tsx",
-   "sourceSha256": "f462fd1e3c80c8f712659c88be9da839e6735a2564ff32231d3745196fc04058"
+   "sourceSha256": "d7642bea8c2f0e20fb06d9953b2762d9a42645c3726cf2d567b160672957fb77"
   },
   {
    "href": "/docs/security-model#audit",
    "title": "Audit and evidence",
    "text": "Governed actions record who acted, what was decided, why, when and what happened. Owners can verify the audit log's integrity in Trust tools, export it, or stream it to a SIEM through the read-only audit API. An audit record is evidence for your own program; it is not an independent auditor's attestation.",
    "source": "app/docs/security-model/page.tsx",
-   "sourceSha256": "f462fd1e3c80c8f712659c88be9da839e6735a2564ff32231d3745196fc04058"
+   "sourceSha256": "d7642bea8c2f0e20fb06d9953b2762d9a42645c3726cf2d567b160672957fb77"
   },
   {
    "href": "/docs/security-model#retention",
    "title": "Retention, deletion, and recovery",
    "text": "Audit records are kept for the life of the workspace, and the database is backed up by our hosting provider. Owners can download all workspace data as JSON from Audit & Security. Deleting a workspace is done on request through support; customer-configurable retention is not offered yet.",
    "source": "app/docs/security-model/page.tsx",
-   "sourceSha256": "f462fd1e3c80c8f712659c88be9da839e6735a2564ff32231d3745196fc04058"
+   "sourceSha256": "d7642bea8c2f0e20fb06d9953b2762d9a42645c3726cf2d567b160672957fb77"
   },
   {
    "href": "/docs/security-model#compliance",
    "title": "Compliance posture",
-   "text": "No SOC 2, ISO 27001, HIPAA, or other independent certification is currently claimed. Control-mapping code is a product feature, not a certification or active audit. No BAA or data-residency commitment is offered. V19 is not suitable for health data (PHI) or cardholder data. Customers remain responsible for their own legal, risk, and compliance decisions.",
+   "text": "No SOC 2, ISO 27001, HIPAA, or other independent certification is currently claimed. Control-mapping code is a product feature, not a certification or active audit. A DPA template is published and binds once both parties sign. No BAA or data-residency commitment is offered. V19 is not suitable for health data (PHI) or cardholder data. Written security policies, a SOC 2 self-assessment and a CSA STAR Level 1 self-assessment are on the Trust Center ; none of them is an independent audit. Customers remain responsible for their own legal, risk, and compliance decisions.",
    "source": "app/docs/security-model/page.tsx",
-   "sourceSha256": "f462fd1e3c80c8f712659c88be9da839e6735a2564ff32231d3745196fc04058"
+   "sourceSha256": "d7642bea8c2f0e20fb06d9953b2762d9a42645c3726cf2d567b160672957fb77"
   },
   {
    "href": "/docs/security-model#self-hosted",
    "title": "Run V19 on your own servers (preview)",
    "text": "The repository includes a self-hosted kit in deploy/self-hosted : a container image for the web app and API, PostgreSQL, a one-time database migration step and an optional local AI service (Ollama). Copy .env.example to .env , set a database password, the public address and two long random secrets, then run docker compose up -d --build . The app listens on port 3000 on the host; put your own TLS reverse proxy in front of it. Use the cockpit and the Agent service through the browser; the desktop app currently connects only to visionxixlabs.com. For an environment without internet access, build the image where you have access, move it with docker save and docker load , and use the local AI profile so no model provider is contacted. Connectors to cloud services (GitHub, AWS and others) still need network access to those services. This is a preview: sign-in providers, email, billing and backups are yours to configure, and a deployment-specific security review is still needed.",
    "source": "app/docs/security-model/page.tsx",
-   "sourceSha256": "f462fd1e3c80c8f712659c88be9da839e6735a2564ff32231d3745196fc04058"
+   "sourceSha256": "d7642bea8c2f0e20fb06d9953b2762d9a42645c3726cf2d567b160672957fb77"
   },
   {
    "href": "/docs/settings#profile",

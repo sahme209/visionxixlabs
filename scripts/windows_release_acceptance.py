@@ -3,17 +3,28 @@ from pathlib import Path
 import hashlib,json,os,re,sys
 sys.dont_write_bytecode=True
 import windows_installed_acceptance as qa
+V19_WORKFLOW='sahme209/visionxixlabs/.github/workflows/v19-desktop-release.yml'
+V19_APP_ACTOR='v19-change-safety[bot]'
 CYCLES=('msi-major-upgrade','nsis-silent-upgrade','nsis-update','nsis-collision-legacy','nsis-collision-current')
 
 def release_source_binding(env,event,version):
     qa.need(env.get('GITHUB_EVENT_NAME')=='workflow_dispatch' and env.get('GITHUB_RUN_ATTEMPT')==env.get('CANDIDATE_RUN_ATTEMPT')=='1','release_manual_first_attempt_required')
-    qa.need(env.get('GITHUB_REPOSITORY')==qa.REPOSITORY and env.get('GITHUB_ACTOR')==qa.EXPECTED_ACTOR,'release_actor_or_repository_changed')
+    qa.need(env.get('GITHUB_REPOSITORY')==qa.REPOSITORY,'release_actor_or_repository_changed')
     repo=event.get('repository',{})
     qa.need(repo.get('id')==1130181785 and repo.get('full_name')==qa.REPOSITORY and repo.get('private') is False,'release_public_repository_required')
     qa.need(isinstance(version,str) and re.fullmatch(r'[0-9]+\.[0-9]+\.[0-9]+',version) and env.get('VERSION')==version,'release_version_changed')
     tag='desktop-v'+version
-    qa.need(env.get('RELEASE_TAG')==tag and event.get('inputs',{}).get('release_tag')==tag and env.get('GITHUB_REF')=='refs/tags/'+tag,'release_tag_changed')
     sha=env.get('SOURCE_SHA','');run=env.get('CANDIDATE_RUN_ID','')
+    inputs=event.get('inputs',{})
+    if env.get('GITHUB_WORKFLOW_REF')==V19_WORKFLOW+'@refs/tags/'+tag:
+        # Started from V19 (.github/workflows/v19-desktop-release.yml): V19's GitHub App or the owner may start it,
+        # and the dispatch carries V19's environment and the exact commit instead of release_tag.
+        qa.need(env.get('GITHUB_ACTOR') in (qa.EXPECTED_ACTOR,V19_APP_ACTOR),'release_actor_or_repository_changed')
+        qa.need(inputs.get('environment') in ('desktop-candidate','desktop-release') and inputs.get('commit')==sha,'release_v19_inputs_changed')
+    else:
+        qa.need(env.get('GITHUB_ACTOR')==qa.EXPECTED_ACTOR,'release_actor_or_repository_changed')
+        qa.need(inputs.get('release_tag')==tag,'release_tag_changed')
+    qa.need(env.get('RELEASE_TAG')==tag and env.get('GITHUB_REF')=='refs/tags/'+tag,'release_tag_changed')
     qa.need(re.fullmatch(r'[a-f0-9]{40}',sha) and sha==env.get('GITHUB_SHA') and re.fullmatch(r'[1-9][0-9]*',run) and run==env.get('GITHUB_RUN_ID') and env.get('TARGET')==qa.TARGET,'release_source_run_or_target_changed')
     return {'sha':sha,'sourceSha':sha,'releaseTag':tag,'version':version,'runId':run,'runAttempt':'1','target':qa.TARGET,'sourceAuthority':'ordinary-owner-release-CI','externalHumanApprovalProof':False}
 

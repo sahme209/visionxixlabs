@@ -28,3 +28,24 @@ export const CUSTOMER_NAVIGATION = [
     ],
   },
 ] as const;
+
+/**
+ * Native View-menu shortcuts (CmdOrCtrl+key), declared in
+ * desktop/src-tauri/src/menu.rs. The command menu shows them next to each
+ * destination; a test keeps both lists identical.
+ */
+export const DESKTOP_VIEW_SHORTCUTS = {
+  agent: "1",
+  "deployment-requests": "2",
+  "repository-workspace": "3",
+  docs: "4",
+  "axiom-bot": "5",
+  "airflow-automation": "6",
+  "plugins-skills": "7",
+  tickets: "8",
+  settings: ",",
+} as const;
+
+export function shortcutLabel(key: string, mac = typeof navigator !== "undefined" && /mac/i.test(navigator.platform || navigator.userAgent)): string {
+  return mac ? `⌘${key}` : `Ctrl+${key}`;
+}

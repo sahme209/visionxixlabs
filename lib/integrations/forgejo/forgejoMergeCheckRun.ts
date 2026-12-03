@@ -6,6 +6,7 @@ import { appendAuditEvent, type AuditEventRepo } from "@/lib/releaseops/auditEve
 import { loadForgejoCredential, recordForgejoCheck } from "./forgejoConnection";
 import { createForgejoMergeCheckClient, runMergeChecks, type MergeCheckOutcome } from "./forgejoMergeCheckClient";
 import type { MergeCheckRule } from "./mergeCheck";
+import { v19ApprovedEnvironmentsFor } from "./forgejoMergeApprovals";
 
 /**
  * Runs the V19 merge check for every repository the workspace registered on
@@ -50,7 +51,7 @@ export async function runForgejoMergeChecksForOrganization(
     const policies = await prisma.branchEnvironmentPolicy.findMany({
       where: { organizationId, repositoryId: repository.id, enabled: true },
       select: {
-        branchPattern: true, requireChangeTicket: true, requireTestsPassing: true, requiredCheckNames: true,
+        branchPattern: true, requireChangeTicket: true, requireTestsPassing: true, requiredCheckNames: true, requireCodeowners: true,
         environment: { select: { name: true } },
       },
     });
@@ -60,10 +61,13 @@ export async function runForgejoMergeChecksForOrganization(
       requireChangeTicket: policy.requireChangeTicket,
       requireTestsPassing: policy.requireTestsPassing,
       requiredCheckNames: policy.requiredCheckNames,
+      requireCodeOwners: policy.requireCodeowners,
     }));
     try {
       const client = createForgejoMergeCheckClient(credential, { owner: repository.remoteOwner, name: repository.remoteName }, opts);
-      const outcomes = await runMergeChecks(client, rules, targetUrl);
+      const outcomes = await runMergeChecks(client, rules, targetUrl, {
+        v19ApprovedEnvironments: (pull) => v19ApprovedEnvironmentsFor(organizationId, repository.remoteOwner, repository.remoteName, pull).catch(() => []),
+      });
       sawSuccess = true;
       results.push({ repository: name, ok: true, outcomes });
       for (const outcome of outcomes.filter((item) => item.result === "posted")) {
@@ -75,7 +79,7 @@ export async function runForgejoMergeChecksForOrganization(
           outcome: outcome.verdict.state === "success" ? "ok" : "blocked",
           summary: `V19 merge check on ${name}#${outcome.number}: ${outcome.verdict.state} (${outcome.verdict.description})`,
           actorUserId: opts.actorUserId ?? null,
-          detailJson: { number: outcome.number, headSha: outcome.headSha, state: outcome.verdict.state, reasons: outcome.verdict.reasons, environments: outcome.verdict.environments },
+          detailJson: { number: outcome.number, headSha: outcome.headSha, state: outcome.verdict.state, reasons: outcome.verdict.reasons, environments: outcome.verdict.environments, approvedIn: outcome.verdict.approvedIn ?? null, filesWaitingForOwners: outcome.verdict.filesWaitingForOwners ?? [] },
         });
       }
     } catch (error) {

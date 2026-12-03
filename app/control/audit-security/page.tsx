@@ -79,6 +79,16 @@ export default async function AuditSecurityPage() {
         </section>
       )}
 
+      <section aria-labelledby="vendor-review-heading" className="mt-6 rounded-xl border border-white/8 bg-[#111111] p-4">
+        <h2 id="vendor-review-heading" className="text-sm font-medium">Vendor review documents</h2>
+        <p className="mt-1 max-w-2xl text-xs leading-5 text-zinc-400">For your security or procurement team: the security questionnaire, subprocessors, V19&apos;s security policies, the DPA template and our self-assessments. None of them is an independent audit.</p>
+        <div className="mt-3 flex flex-wrap gap-2">
+          <a href="/trust" className="inline-flex min-h-9 items-center rounded-lg border border-white/12 px-3 text-sm text-zinc-200 hover:bg-white/5">Open the Trust Center</a>
+          <a href="/trust/dpa" className="inline-flex min-h-9 items-center rounded-lg border border-white/12 px-3 text-sm text-zinc-200 hover:bg-white/5">DPA template</a>
+          <a href="/trust/policies/all" download className="inline-flex min-h-9 items-center rounded-lg border border-white/12 px-3 text-sm text-zinc-200 hover:bg-white/5">Download security policies</a>
+        </div>
+      </section>
+
       {canManage && <OrganizationSessionsPanel />}
 
       <AuditEvidencePanel records={records.map(record => ({ ...record, occurredAt: record.occurredAt.toISOString() }))} />

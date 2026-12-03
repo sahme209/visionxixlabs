@@ -17,7 +17,7 @@ export interface QuestionnaireItem {
   readonly reference: string;
 }
 
-export const QUESTIONNAIRE_LAST_REVIEWED = "2026-12-01";
+export const QUESTIONNAIRE_LAST_REVIEWED = "2026-12-03";
 
 export const SECURITY_QUESTIONNAIRE: ReadonlyArray<QuestionnaireItem> = [
   // Company and assurance
@@ -25,8 +25,10 @@ export const SECURITY_QUESTIONNAIRE: ReadonlyArray<QuestionnaireItem> = [
   { id: "GOV-02", domain: "Governance and assurance", question: "Has an independent penetration test been performed in the last 12 months?", answer: "No", detail: "No third-party penetration test report is available. Dependency audits run on every change and on a schedule.", reference: "/trust#security-review" },
   { id: "GOV-03", domain: "Governance and assurance", question: "Do you publish a way to report vulnerabilities?", answer: "Yes", detail: "Through the Security topic on the contact page, with a machine-readable security.txt.", reference: "/trust#report-vulnerability" },
   { id: "GOV-04", domain: "Governance and assurance", question: "Do you list the subprocessors that handle customer data?", answer: "Yes", detail: "Vercel, Neon, Stripe, Resend, AI model providers you choose, DeepInfra for starter AI actions, and GitHub for release downloads.", reference: "/trust#subprocessors" },
-  { id: "GOV-05", domain: "Governance and assurance", question: "Do you have written information security policies?", answer: "Yes", detail: "Seven policies (information security, access control, change management, incident response, risk assessment, vendor management, business continuity), version 1 adopted on 2026-12-01. Copies on request. Adoption is not an audit, and no policy acknowledgments have been collected yet.", reference: "/trust#security-review" },
+  { id: "GOV-05", domain: "Governance and assurance", question: "Do you have written information security policies?", answer: "Yes", detail: "Seven policies (information security, access control, change management, incident response, risk assessment, vendor management, business continuity), version 1 adopted on 2026-12-01, downloadable from the Trust Center. Adoption is not an audit, and no policy acknowledgments have been collected yet.", reference: "/trust#policies" },
   { id: "GOV-06", domain: "Governance and assurance", question: "Do you provide an accessibility conformance report (VPAT or ACR)?", answer: "Partial", detail: "A self-evaluated WCAG 2.2 AA report, laid out like a VPAT, covers the website, web app and desktop app. It is not a third-party audit, and untested criteria are marked as not evaluated.", reference: "/trust#accessibility" },
+  { id: "GOV-07", domain: "Governance and assurance", question: "Will you sign a data processing agreement?", answer: "Yes", detail: "A DPA template is published, with processor terms, security measures, 14 days' notice of new subprocessors, breach notice within 72 hours of confirmation, and EU Standard Contractual Clauses and the UK addendum. It binds once both parties sign; we can also review your own DPA.", reference: "/trust/dpa" },
+  { id: "GOV-08", domain: "Governance and assurance", question: "Have you completed the CSA CAIQ or a STAR assessment?", answer: "Partial", detail: "All 283 CAIQ v4.1 questions answered and submitted to the CSA STAR registry for Level 1 on 2026-12-03. Level 1 is a self-assessment; there is no STAR Level 2 certification or attestation.", reference: "/trust#csa-star" },
 
   // Identity and access
   { id: "IAM-01", domain: "Identity and access", question: "Do you support single sign-on with our identity provider?", answer: "Yes", detail: "OIDC and SAML per workspace, after proving each email domain with a DNS record and passing a test sign-in. An owner can then require company sign-in for those domains, so people there can't use a password or social sign-in instead; existing desktop and browser sessions that didn't use it must sign in again. Sign-in can start from V19 or from your IdP's portal. Owners keep their usual sign-in as a break-glass path.", reference: "/docs/sso-setup" },

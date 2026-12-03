@@ -1,0 +1,181 @@
+"use client";
+
+/**
+ * Keyboard-first navigation for the V19 cockpit.
+ *
+ * - ⌘K / Ctrl+K opens a searchable command menu (combobox + listbox).
+ * - "?" opens the keyboard shortcuts sheet.
+ * - "g" followed by a letter jumps to a destination (Linear/GitHub style).
+ *
+ * Single-character shortcuts ("?" and "g then letter") can be turned off from the shortcuts sheet
+ * (WCAG 2.2 SC 2.1.4) and never fire while the person is typing.
+ */
+
+import { useCallback, useEffect, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
+import { COCKPIT_NAV_ITEMS, type CockpitNavItem } from "./cockpitNavigation";
+
+export const SINGLE_KEY_STORAGE_KEY = "v19.cockpit.singleKeyShortcuts";
+const GO_WINDOW_MS = 1500;
+
+type Command =
+  | { kind: "navigate"; key: string; label: string; description: string; item: CockpitNavItem }
+  | { kind: "action"; key: string; label: string; description: string; run: "shortcuts" | "signout" };
+
+export function isTypingTarget(target: EventTarget | null): boolean {
+  if (!(target instanceof HTMLElement)) return false;
+  if (target.isContentEditable) return true;
+  const tag = target.tagName;
+  if (tag === "TEXTAREA" || tag === "SELECT") return true;
+  if (tag === "INPUT") {
+    const type = (target as HTMLInputElement).type;
+    return !["button", "checkbox", "radio", "submit", "reset", "range", "color", "file"].includes(type);
+  }
+  return Boolean(target.closest('[role="combobox"], [role="textbox"]'));
+}
+
+export function readSingleKeyShortcuts(): boolean {
+  try { return window.localStorage.getItem(SINGLE_KEY_STORAGE_KEY) !== "off"; } catch { return true; }
+}
+
+export function cockpitCommands(): Command[] {
+  return [
+    ...COCKPIT_NAV_ITEMS.map(item => ({ kind: "navigate" as const, key: item.href, label: `Go to ${item.label}`, description: item.goKey ? `Shortcut: g then ${item.goKey}` : item.href, item })),
+    { kind: "action", key: "shortcuts", label: "Show keyboard shortcuts", description: "Shortcut: ?", run: "shortcuts" },
+    { kind: "action", key: "signout", label: "Sign out of this browser", description: "Paired desktop sessions stay signed in", run: "signout" },
+  ];
+}
+
+function matches(command: Command, needle: string) {
+  if (!needle) return true;
+  const haystack = `${command.label} ${command.description} ${command.kind === "navigate" ? command.item.keywords ?? "" : ""}`.toLowerCase();
+  return needle.split(/\s+/).every(word => haystack.includes(word));
+}
+
+function trapTab(event: React.KeyboardEvent, container: HTMLElement | null) {
+  if (event.key !== "Tab" || !container) return;
+  const focusable = Array.from(container.querySelectorAll<HTMLElement>('input, button:not([tabindex="-1"]), [href], select, textarea')).filter(el => !el.hasAttribute("disabled"));
+  if (!focusable.length) return;
+  const first = focusable[0], last = focusable[focusable.length - 1];
+  if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus(); }
+  else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
+}
+
+export function CockpitCommandMenu({ onSignOut, openRequest = 0 }: { onSignOut: () => void; openRequest?: number }) {
+  const router = useRouter();
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [sheetOpen, setSheetOpen] = useState(false);
+  const [singleKey, setSingleKey] = useState(true);
+  const [query, setQuery] = useState("");
+  const [selected, setSelected] = useState(0);
+  const field = useRef<HTMLInputElement>(null);
+  const menu = useRef<HTMLDivElement>(null);
+  const sheet = useRef<HTMLDivElement>(null);
+  const returnFocus = useRef<HTMLElement | null>(null);
+  const goPending = useRef<number | null>(null);
+
+  useEffect(() => { setSingleKey(readSingleKeyShortcuts()); }, []);
+
+  const remember = () => { if (document.activeElement instanceof HTMLElement && !document.activeElement.closest('[aria-modal="true"]')) returnFocus.current = document.activeElement; };
+  const restore = () => { const previous = returnFocus.current; returnFocus.current = null; if (previous?.isConnected) previous.focus(); };
+  const openMenu = useCallback(() => { remember(); setSheetOpen(false); setQuery(""); setSelected(0); setMenuOpen(true); }, []);
+  const closeMenu = useCallback(() => { setMenuOpen(false); restore(); }, []);
+  const openSheet = useCallback(() => { if (!document.activeElement?.closest('[aria-modal="true"]')) remember(); setMenuOpen(false); setSheetOpen(true); }, []);
+  const closeSheet = useCallback(() => { setSheetOpen(false); restore(); }, []);
+
+  useEffect(() => { if (openRequest > 0) openMenu(); }, [openRequest, openMenu]);
+  useEffect(() => { if (menuOpen) field.current?.focus(); }, [menuOpen]);
+  useEffect(() => { if (sheetOpen) sheet.current?.querySelector<HTMLElement>("button, input")?.focus(); }, [sheetOpen]);
+
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.isComposing || event.keyCode === 229) return;
+      const key = event.key.toLowerCase();
+      if ((event.metaKey || event.ctrlKey) && !event.altKey && !event.shiftKey && key === "k") {
+        event.preventDefault();
+        if (menuOpen) closeMenu(); else openMenu();
+        return;
+      }
+      if (event.metaKey || event.ctrlKey || event.altKey || menuOpen || sheetOpen) return;
+      if (isTypingTarget(event.target) || document.activeElement?.closest('[aria-modal="true"]')) return;
+      if (!singleKey) return;
+      if (event.key === "?") { event.preventDefault(); openSheet(); return; }
+      if (goPending.current !== null && Date.now() - goPending.current <= GO_WINDOW_MS) {
+        goPending.current = null;
+        const target = COCKPIT_NAV_ITEMS.find(item => item.goKey === key);
+        if (target) { event.preventDefault(); router.push(target.href); }
+        return;
+      }
+      goPending.current = key === "g" && !event.shiftKey ? Date.now() : null;
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [menuOpen, sheetOpen, singleKey, openMenu, closeMenu, openSheet, router]);
+
+  const needle = query.trim().toLowerCase();
+  const results = cockpitCommands().filter(command => matches(command, needle));
+  const active = results[Math.min(selected, Math.max(0, results.length - 1))];
+
+  function choose(command: Command | undefined) {
+    if (!command) return;
+    if (command.kind === "navigate") { setMenuOpen(false); returnFocus.current = null; router.push(command.item.href); return; }
+    if (command.run === "shortcuts") { setMenuOpen(false); setSheetOpen(true); return; }
+    setMenuOpen(false); onSignOut();
+  }
+
+  function toggleSingleKey(next: boolean) {
+    setSingleKey(next);
+    try { window.localStorage.setItem(SINGLE_KEY_STORAGE_KEY, next ? "on" : "off"); } catch { /* preference stays for this page only */ }
+  }
+
+  return <>
+    {menuOpen && <div className="fixed inset-0 z-50 flex items-start justify-center bg-black/60 px-4 pt-[12vh]" onMouseDown={event => { if (event.target === event.currentTarget) closeMenu(); }}>
+      <div ref={menu} role="dialog" aria-modal="true" aria-label="Cockpit commands" className="w-full max-w-xl overflow-hidden rounded-xl border border-white/15 bg-[#151517] shadow-2xl" onKeyDown={event => {
+        if (event.nativeEvent.isComposing) return;
+        if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); closeMenu(); }
+        else if (event.key === "ArrowDown" || event.key === "ArrowUp") { event.preventDefault(); setSelected(index => results.length ? (Math.min(index, results.length - 1) + (event.key === "ArrowDown" ? 1 : -1) + results.length) % results.length : 0); }
+        else if (event.key === "Home" && event.target === field.current && !query) { event.preventDefault(); setSelected(0); }
+        else if (event.key === "End" && event.target === field.current && !query) { event.preventDefault(); setSelected(Math.max(0, results.length - 1)); }
+        else if (event.key === "Enter" && event.target === field.current) { event.preventDefault(); choose(active); }
+        else trapTab(event, menu.current);
+      }}>
+        <div className="flex items-center gap-3 border-b border-white/10 px-4 py-3">
+          <input ref={field} role="combobox" aria-label="Search cockpit commands" aria-expanded="true" aria-controls="cockpit-command-results" aria-autocomplete="list" aria-activedescendant={active ? `cockpit-command-${active.key}` : undefined} value={query} onChange={event => { setQuery(event.target.value); setSelected(0); }} placeholder="Go to a page or run a command" className="min-w-0 flex-1 bg-transparent text-sm text-zinc-100 outline-hidden placeholder:text-zinc-400" autoComplete="off" spellCheck={false} />
+          <button type="button" onClick={closeMenu} aria-label="Close commands" className="rounded-sm border border-white/15 px-1.5 py-0.5 text-[11px] text-zinc-300 hover:bg-white/5">Esc</button>
+        </div>
+        {results.length ? <div id="cockpit-command-results" role="listbox" aria-label="Cockpit destinations and actions" className="max-h-80 overflow-y-auto p-2">
+          {results.map(command => <button key={command.key} id={`cockpit-command-${command.key}`} type="button" role="option" aria-selected={command === active} tabIndex={-1} onMouseMove={() => setSelected(results.indexOf(command))} onClick={() => choose(command)} className={`flex w-full items-center justify-between gap-3 rounded-md px-3 py-2 text-left text-sm ${command === active ? "bg-white/10 text-white" : "text-zinc-300"}`}>
+            <span className="truncate">{command.label}</span>
+            <span className="shrink-0 text-xs text-zinc-400">{command.description}</span>
+          </button>)}
+        </div> : <p id="cockpit-command-results" role="status" className="px-5 py-6 text-sm text-zinc-400">No matching commands.</p>}
+        <p aria-hidden="true" className="border-t border-white/10 px-4 py-2 text-[11px] text-zinc-400">↑ ↓ move · Enter open · Esc close · ? all shortcuts</p>
+      </div>
+    </div>}
+    {sheetOpen && <div className="fixed inset-0 z-50 flex items-start justify-center bg-black/60 px-4 pt-[10vh]" onMouseDown={event => { if (event.target === event.currentTarget) closeSheet(); }}>
+      <div ref={sheet} role="dialog" aria-modal="true" aria-labelledby="cockpit-shortcuts-title" className="w-full max-w-lg rounded-xl border border-white/15 bg-[#151517] p-5 shadow-2xl" onKeyDown={event => {
+        if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); closeSheet(); }
+        else trapTab(event, sheet.current);
+      }}>
+        <div className="flex items-center justify-between gap-3">
+          <h2 id="cockpit-shortcuts-title" className="text-base font-medium text-white">Keyboard shortcuts</h2>
+          <button type="button" onClick={closeSheet} className="rounded-sm border border-white/15 px-2 py-1 text-xs text-zinc-300 hover:bg-white/5">Close</button>
+        </div>
+        <table className="mt-4 w-full text-sm">
+          <caption className="sr-only">Cockpit keyboard shortcuts</caption>
+          <thead><tr><th scope="col" className="pb-2 text-left text-xs font-medium text-zinc-400">Keys</th><th scope="col" className="pb-2 text-left text-xs font-medium text-zinc-400">Action</th></tr></thead>
+          <tbody className="text-zinc-200">
+            <tr><td className="py-1 pr-4"><kbd>⌘K</kbd> / <kbd>Ctrl+K</kbd></td><td>Open the command menu</td></tr>
+            <tr className={singleKey ? undefined : "text-zinc-400"}><td className="py-1 pr-4"><kbd>?</kbd></td><td>Show this list</td></tr>
+            <tr><td className="py-1 pr-4"><kbd>Tab</kbd> on load</td><td>Skip to content</td></tr>
+            {COCKPIT_NAV_ITEMS.filter(item => item.goKey).map(item => <tr key={item.href} className={singleKey ? undefined : "text-zinc-400"}><td className="py-1 pr-4"><kbd>g</kbd> then <kbd>{item.goKey}</kbd></td><td>Go to {item.label}</td></tr>)}
+          </tbody>
+        </table>
+        <label className="mt-4 flex items-start gap-2 text-sm text-zinc-200">
+          <input type="checkbox" checked={singleKey} onChange={event => toggleSingleKey(event.target.checked)} className="mt-1" />
+          <span>Use single-key shortcuts (? and g then a letter)<span className="block text-xs text-zinc-400">Turn this off if you use speech input or a switch device. ⌘K / Ctrl+K keeps working, and “Show keyboard shortcuts” in that menu reopens this list.</span></span>
+        </label>
+      </div>
+    </div>}
+  </>;
+}
