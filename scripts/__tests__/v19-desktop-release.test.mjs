@@ -113,6 +113,9 @@ test("waits for a person's approval in V19, naming the exact candidate", async (
     assert.match(ask.body.target, /desktop-v1\.2\.3/);
     assert.match(ask.body.summary, /manifest sha256 [0-9a-f]{64}/);
     assert.match(ask.body.summary, /6 verified files/);
+    // The run map finds this gate by "(run <id>)" in the summary and "<repository>@" in the target.
+    assert.match(ask.body.summary, /\(run 9\)$/);
+    assert.ok(ask.body.target.startsWith("o/r@"));
     // The outcome is reported against the same request afterwards.
     const done = await gate(api, ["outcome", "succeeded", "Published"], { RUNNER_TEMP: r.dir });
     assert.equal(done.status, 0);
@@ -132,6 +135,24 @@ test("a rejection, or an approval by policy without a person, stops the publicat
     assert.equal(r.status, 1);
     assert.match(r.text, /always needs a person/);
   });
+});
+
+test("a refused read of the decision stops instead of waiting for hours", async () => {
+  const server = createServer((req, res) => {
+    req.resume();
+    req.on("end", () => {
+      if (req.method === "POST") { res.writeHead(201, { "Content-Type": "application/json" }); res.end(JSON.stringify({ ok: true, request: { id: "req_1", status: "pending", policyDecision: "require_approval", mayProceed: false } })); return; }
+      res.writeHead(403, { "Content-Type": "application/json" }); res.end(JSON.stringify({ ok: false, error: "missing_scope", requiredScope: "governance:read" }));
+    });
+  });
+  await new Promise((r) => server.listen(0, "127.0.0.1", r));
+  try {
+    const r = await gate(`http://127.0.0.1:${server.address().port}`, ["request"], { V19_GATE_WAIT_SECONDS: "60" });
+    assert.equal(r.status, 1);
+    assert.match(r.text, /refused to show the decision.*missing_scope/);
+  } finally {
+    server.close();
+  }
 });
 
 test("without an API key nothing is published", async () => {

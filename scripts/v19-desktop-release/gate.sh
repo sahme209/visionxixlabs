@@ -31,7 +31,7 @@ case "${1:-}" in
     manifest_sha=$(sha256sum "$MANIFEST" | cut -d' ' -f1)
     assets=$(jq -r '.assets | length' "$MANIFEST")
     run_url="${GITHUB_SERVER_URL:-https://github.com}/${GITHUB_REPOSITORY:-}/actions/runs/${GITHUB_RUN_ID:-}"
-    summary="Publish desktop $TAG to customers: $assets verified files (macOS signed and notarized, Windows, Linux, SBOM), built from commit ${SHA:0:12}. Candidate manifest sha256 $manifest_sha. Build run: $run_url"
+    summary="Publish desktop $TAG to customers: $assets verified files (macOS signed and notarized, Windows, Linux, SBOM), built from commit ${SHA:0:12}. Candidate manifest sha256 $manifest_sha. Build run: $run_url (run ${GITHUB_RUN_ID:-0})"
     body=$(jq -n --arg target "${GITHUB_REPOSITORY:-sahme209/visionxixlabs}@$TAG ($SHA)" --arg summary "$summary" \
       '{agentName:"v19-desktop-release", actionKind:"deploy", environment:"production", target:$target, summary:$summary}')
     resp=$(api POST /api/v1/governance/requests "$body") || { echo "::error::V19 did not accept the approval request: $(jq -r '.error // empty' <<<"$resp" 2>/dev/null)"; exit 1; }
@@ -54,7 +54,14 @@ case "${1:-}" in
       esac
       [ "$(date +%s)" -lt "$deadline" ] || { echo "::error::No decision in V19 before this job's time limit. Nothing was published; re-run the publish job to ask again."; exit 1; }
       sleep "${V19_GATE_POLL_SECONDS:-20}"
-      resp=$(api GET "/api/v1/governance/requests/$id" 2>/dev/null || true)
+      if resp=$(api GET "/api/v1/governance/requests/$id" 2>/dev/null); then poll_errors=0; else
+        # A refused read (wrong key, missing scope) never turns into an approval: stop instead of waiting hours.
+        err=$(jq -r '.error // empty' <<<"$resp" 2>/dev/null || true)
+        case "$err" in missing_scope|unknown_token|token_expired|token_revoked|ip_not_allowed|commercial_access_required|not_found) echo "::error::V19 refused to show the decision on request $id ($err). The key needs governance:read or governance:request. Nothing was published."; exit 1;; esac
+        poll_errors=$(( ${poll_errors:-0} + 1 ))
+        [ "$poll_errors" -lt 15 ] || { echo "::error::V19 could not be reached for 15 checks in a row. Nothing was published."; exit 1; }
+        echo "::warning::Could not read request $id from V19 (${err:-no response}); trying again."
+      fi
     done
     ;;
   outcome)
