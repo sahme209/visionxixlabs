@@ -18,6 +18,7 @@ import { TrendSparkline } from "../components/motion/TrendSparkline";
 import { motion } from "framer-motion";
 import { useAllowMotion } from "../components/motion/useAllowMotion";
 import { changeWindowState, formatCountdown } from "../../../lib/releaseops/changeWindowState";
+import { humanizeDeploymentActivity } from "../../../lib/releaseops/deploymentActivityWording";
 import { releaseJourney } from "../../../lib/customerJourney/journey";
 
 export interface SavedReleaseLink {
@@ -118,7 +119,7 @@ function HomeReleaseAudit({config, active}: {config: typeof desktopClient.config
         : fullTimestamp;
       return <li key={event.id}>
         {(() => { const t = auditOutcomeTone(event.outcome); return t ? <StatusIconChip tone={t.tone} shape={t.shape} size={12}/> : <History aria-hidden size={15}/>; })()}
-        <div><p>{event.summary}</p><small>{event.outcome === "unknown" ? "Outcome unavailable" : `Outcome: ${event.outcome}`}</small></div>
+        <div><p>{humanizeDeploymentActivity(event.summary)}</p><small>{event.outcome === "unknown" ? "Outcome unavailable" : `Outcome: ${event.outcome}`}</small></div>
         <ReadableTime dateTime={event.createdAtIso} fullText={fullTimestamp} displayText={timestamp}/>
       </li>;
     })}</ul> : <p className="studio-home-audit-caption" role="status">{

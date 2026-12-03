@@ -1660,9 +1660,21 @@ export class DesktopClient {
     return this.deleteWithBody(`/api/desktop/environments/${encodeURIComponent(environmentId)}/variables`, input);
   }
 
-  renameWorkspace(name: string): Promise<ApiResult<{ name: string }>> {
-    return this.put("/api/desktop/workspace/name", { name });
+  async renameWorkspace(name: string): Promise<ApiResult<{ name: string }>> {
+    const result = await this.put<{ name: string }>("/api/desktop/workspace/name", { name });
+    if (result.ok) {
+      const renamed = typeof result.data?.name === "string" && result.data.name.trim() ? result.data.name : name.trim();
+      for (const listener of this.workspaceRenameListeners) { try { listener(renamed); } catch { /* one listener must not block the rest */ } }
+    }
+    return result;
   }
+
+  private readonly workspaceRenameListeners = new Set<(name: string) => void>();
+  /** Called with the new name right after this app renames the workspace, so cached identity can refresh at once. */
+  subscribeWorkspaceRename = (listener: (name: string) => void): (() => void) => {
+    this.workspaceRenameListeners.add(listener);
+    return () => { this.workspaceRenameListeners.delete(listener); };
+  };
 
   listRepositories(): Promise<ApiResult<{ generatedAt: string; repositories: Array<{ id: string; provider: "github" | "gitlab" | "azuredevops" | "other"; displayName: string; remoteUrl: string; defaultBranch: string; protectionStrength: "strong" | "weak" | "none"; flavorBadge: string | null; openPrCount: number; recentTagCount: number; lastWorkflow: { name: string; state: "queued" | "in_progress" | "completed"; conclusion: string | null; startedAtIso: string | null; commitSha?: string | null; syncedAtIso?: string | null } | null }>; summary: { total: number; byProvider: Record<string, number>; weakProtection: number } }>> {
     return this.get("/api/desktop/repositories");

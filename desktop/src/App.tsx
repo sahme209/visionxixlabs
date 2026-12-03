@@ -65,6 +65,12 @@ export default function App() {
   const credentialVerification = useRef<CredentialVerificationCoordinator | null>(null);
   const managedPolicy = useManagedPolicy();
 
+  // Renaming the workspace here should show at once in the sidebar switcher, not after the next access check.
+  // Optional call: some test doubles of the client omit this subscription.
+  useEffect(() => desktopClient.subscribeWorkspaceRename?.((workspaceName) => {
+    setIdentity((current) => current ? { ...current, workspaceName } : current);
+  }), []);
+
   useEffect(() => {
     appMounted.current = true;
     void readDesktopPreferences().catch(() => undefined);

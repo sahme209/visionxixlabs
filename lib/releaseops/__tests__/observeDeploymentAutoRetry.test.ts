@@ -11,6 +11,7 @@ const m = vi.hoisted(() => {
     retry: vi.fn(async (): Promise<{ retried: true; attempt: number } | { retried: false; reason: string }> => ({ retried: true, attempt: 1 })),
     announce: vi.fn(async () => undefined),
     mirror: vi.fn(async () => undefined),
+    incident: vi.fn(async () => "depinc_x"),
   };
 });
 vi.mock("server-only", () => ({}));
@@ -22,6 +23,7 @@ vi.mock("@/lib/releaseops/commitLeadTime", () => ({ boundCommitTime: () => null 
 vi.mock("@/lib/releaseops/deploymentOutcomeEvents", () => ({ announceDeploymentOutcome: m.announce }));
 vi.mock("@/lib/releaseops/githubDeploymentMirror", () => ({ mirrorDeploymentToGithub: m.mirror }));
 vi.mock("@/lib/releaseops/autoRetryDeployment", () => ({ autoRetryFailedDeployment: m.retry }));
+vi.mock("@/lib/releaseops/failedDeploymentIncident", () => ({ recordFailedDeploymentIncident: m.incident }));
 
 import { observeDeploymentExecution } from "../observeDeploymentExecution";
 
@@ -35,6 +37,7 @@ describe("observeDeploymentExecution with automatic retry", () => {
     expect(m.retry).toHaveBeenCalledWith(expect.objectContaining({ conclusion: "failure", owner: "acme", repo: "api", installationToken: "t" }));
     expect(m.announce).not.toHaveBeenCalled();
     expect(m.mirror).not.toHaveBeenCalled();
+    expect(m.incident).not.toHaveBeenCalled();
     expect(result.ok).toBe(true);
   });
 
@@ -43,6 +46,7 @@ describe("observeDeploymentExecution with automatic retry", () => {
     await observe();
     expect(m.announce).toHaveBeenCalledWith(expect.anything(), "failure");
     expect(m.mirror).toHaveBeenCalled();
+    expect(m.incident).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ conclusion: "failure", rollback: "not_started", workflowUrl: "https://github.com/acme/api/actions/runs/99", execution: expect.objectContaining({ id: "x1", environmentId: "env1" }) }));
   });
 
   it("never considers a retry for a success or a wrong-commit run", async () => {
