@@ -62,3 +62,26 @@ it("leaves incidents unknown rather than passing when they cannot be read", asyn
   expect(section.textContent).toContain("Unknown: No open incidents");
   expect(section.textContent).toContain("4/5");
 });
+it("groups services by their Backstage system and filters to one system", async () => {
+  io.repos.mockResolvedValue([
+    { id: "r1", remoteOwner: "acme", remoteName: "api", defaultBranch: "main", codeownersPresent: true, protectedBranches: [], catalogSystem: "checkout" },
+    { id: "r2", remoteOwner: "acme", remoteName: "search", defaultBranch: "main", codeownersPresent: true, protectedBranches: [], catalogSystem: "catalog" },
+    { id: "r3", remoteOwner: "acme", remoteName: "tools", defaultBranch: "main", codeownersPresent: true, protectedBranches: [] },
+  ]);
+  io.runs.mockResolvedValue([{ repositoryFullName: "acme/api", environmentId: "stg", sourceCommitSha: "abcdef1234", status: "completed", conclusion: "failure", createdAt: new Date() }]);
+  render(await Page({}));
+  const nav = within(screen.getByRole("navigation", { name: "Filter services by system" }));
+  expect(nav.getAllByRole("link").map((l) => [l.textContent, l.getAttribute("href")])).toEqual([["All", "/control/services"], ["catalog", "/control/services?system=catalog"], ["checkout", "/control/services?system=checkout"], ["Not in a system", "/control/services?system="]]);
+  const groups = screen.getAllByRole("rowheader").filter((h) => h.getAttribute("scope") === "rowgroup").map((h) => h.textContent);
+  expect(groups).toEqual(["System catalog · 1 service", expect.stringMatching(/^System checkout · 1 service · 1 failing environment · last deployed /), "Not in a system · 1 service"]);
+  cleanup();
+  render(await Page({ searchParams: Promise.resolve({ system: "checkout" }) }));
+  const table = within(screen.getByRole("table"));
+  expect(table.getByText("acme/api")).toBeTruthy();
+  expect(table.queryByText("acme/search")).toBeNull();
+  expect(screen.getByRole("link", { name: "checkout" }).getAttribute("aria-current")).toBe("page");
+});
+it("shows no system filter when no repository names a system", async () => {
+  render(await Page({}));
+  expect(screen.queryByRole("navigation", { name: "Filter services by system" })).toBeNull();
+});

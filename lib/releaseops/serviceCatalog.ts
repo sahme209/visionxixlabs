@@ -47,3 +47,34 @@ export function buildServiceCatalog(repos: readonly CatalogRepository[], compone
   }).sort((a, b) => a.repository.localeCompare(b.repository));
   return { environments: envs, rows };
 }
+
+export interface ServiceGroup {
+  /** Backstage system the services belong to; null for services whose catalog-info.yaml names none. */
+  system: string | null;
+  rows: CatalogRow[];
+  /** Environments whose latest recorded run failed, summed over the group's services. */
+  failingNow: number;
+  lastDeployedAt: string | null;
+}
+
+/**
+ * Groups catalog rows by their Backstage system (project groups). Groups come from each repository's own
+ * catalog-info.yaml, so they live in Git with the code. Named systems first, alphabetically; services in
+ * no system last. `only` narrows to one system ("" for services in none).
+ */
+export function groupServiceCatalog(rows: readonly CatalogRow[], only?: string | null): ServiceGroup[] {
+  const by = new Map<string | null, CatalogRow[]>();
+  for (const r of rows) {
+    const key = r.system?.trim() || null;
+    if (only !== undefined && only !== null && (key ?? "") !== only) continue;
+    by.set(key, [...(by.get(key) ?? []), r]);
+  }
+  return [...by.entries()]
+    .sort(([a], [b]) => (a === null ? 1 : b === null ? -1 : a.localeCompare(b)))
+    .map(([system, list]) => ({
+      system,
+      rows: list,
+      failingNow: list.reduce((n, r) => n + r.environments.filter((c) => c?.outcome === "failed").length, 0),
+      lastDeployedAt: list.reduce<string | null>((m, r) => (r.lastDeployedAt && (!m || r.lastDeployedAt > m) ? r.lastDeployedAt : m), null),
+    }));
+}

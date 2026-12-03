@@ -9,7 +9,7 @@ Architecture context: V19 has no execution agent or worker. Deploys dispatch the
 | ID | Feature | V19 status | Evidence (path) or gap note |
 |---|---|---|---|
 | O-001 | Projects: Projects | PARTIAL | Application + Repository models (prisma/schema.prisma); unit of deploy is repo+environment, no project-owned process/variables |
-| O-002 | Projects: Project groups | MISSING | no grouping of applications/repositories |
+| O-002 | Projects: Project groups | HAS | Services grouped by Backstage system from each repository's catalog-info.yaml, with per-group service count, failing environments and last deploy, and a filter per system (lib/releaseops/serviceCatalog.ts groupServiceCatalog, app/control/services) — Round 48 |
 | O-003 | Projects: Pipeline explorer | PARTIAL | lib/releaseops/promotionLifecycle.ts, lib/releaseops/fanOutStatus.ts; no single visual pipeline explorer |
 | O-004 | Projects: Project dashboard | HAS | desktop/src/components/EnvironmentBoard.tsx, lib/releaseops/serviceCatalog.ts |
 | O-005 | Projects: Environment status | HAS | desktop/src/components/EnvironmentBoard.tsx; app/api/desktop/environments/deployments/route.ts |
@@ -494,7 +494,7 @@ Architecture context: V19 has no execution agent or worker. Deploys dispatch the
 | 25 | O-010 | No cross-project release orchestration | "Release train": ordered list of repo+commit deploys using the Component dependency graph, each individually gated. |
 | 26 | O-427 | No LDAP sign-in | LDAP bind via a connector, or document SAML/OIDC federation through the customer's IdP. |
 | 27 | O-438, O-439 | No private connectivity | Private Link/PrivateLink endpoints for enterprise tier (follows self-hosted/connector work). |
-| 28 | O-002 | No project groups | Group applications/repositories with a simple label and filter. |
+| 28 | O-002 | ~~No project groups~~ Done 3 Dec 2026 | Group applications/repositories with a simple label and filter. |
 | 29 | O-006 | ~~No status badges~~ Done 1 Dec 2026 (round 34) | Public, unauthenticated SVG badge per repo+environment showing last deployed version and result. |
 | 30 | O-419 | No FIPS mode | FIPS-validated crypto build of the runtime for government buyers (later). |
 
@@ -504,10 +504,10 @@ Lower-importance MISSING items not in the top 30: O-095 (Helm chart tracking), O
 
 | Status | Count |
 |---|---|
-| HAS | 121 |
+| HAS | 122 |
 | USES | 45 |
 | PARTIAL | 110 |
-| MISSING | 46 |
+| MISSING | 45 |
 | N/A | 132 |
 | Total | 454 |
 
