@@ -356,6 +356,15 @@ describe("POST /api/desktop/environments/deploy", () => {
     mocks.findReleases.mockResolvedValue([]);
   });
 
+  it("refuses any deploy to a closed preview environment", async () => {
+    const { POST } = await import("../route");
+    mocks.findEnvironment.mockResolvedValue({ id: "env_1", organizationId: "org-1", tier: "dev", tags: ["preview", "preview:pr-7", "preview:closed"], changeWindowRuleJson: null });
+    const res = await POST(request({ repositoryFullName: "acme/widgets", environmentId: "env_1" }));
+    expect(res.status).toBe(409);
+    expect(await res.json()).toMatchObject({ error: "preview_environment_closed" });
+    expect(mocks.findTarget).not.toHaveBeenCalled();
+  });
+
   it("refuses a production deploy while a service's error budget is exhausted, unless slo-gate:off", async () => {
     const { POST } = await import("../route");
     const hour = (h: number) => new Date(Math.floor(Date.now() / 3_600_000) * 3_600_000 - h * 3_600_000);

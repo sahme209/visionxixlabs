@@ -16,7 +16,7 @@ describe("check library", () => {
     for (const e of CHECK_LIBRARY.filter((x) => x.check.kind === "marketplace_action")) {
       expect(e.check.spec.commit).toMatch(/^[0-9a-f]{40}$/);
       expect(e.source?.url).toMatch(/^https:\/\/github\.com\/[^/]+\/[^/]+\/releases\/tag\//);
-      expect(e.source?.url).toContain(String(e.check.spec.action));
+      expect(e.source?.url).toContain(String(e.check.spec.action).split("/").slice(0, 2).join("/") + "/releases/");
     }
   });
 

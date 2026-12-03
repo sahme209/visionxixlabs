@@ -242,7 +242,7 @@ Architecture context: V19 has no execution agent or worker. Deploys dispatch the
 | O-232 | Channels: Channel tenant restriction | MISSING | no channel-to-tenant restriction |
 | O-233 | Channels: Ignore channel rules setting | HAS | owner/admin emergency bypass with reason (app/api/desktop/environments/deploy/route.ts bypassReason) |
 | O-234 | Channels: Discrete channel releases | N/A | no channel model |
-| O-235 | Channels: Ephemeral environment channel | MISSING | no ephemeral environments |
+| O-235 | Channels: Ephemeral environment channel | PARTIAL | lib/releaseops/previewEnvironments.ts deploys each pull request to its own preview environment per repository rule; no separate channel object |
 | O-236 | Issue trackers: Issue tracker integration | HAS | lib/releaseops/prTicketLinker.ts, lib/releaseops/changeTickets.ts |
 | O-237 | Issue trackers: Jira issue tracking | HAS | lib/releaseops/jiraFetcher.ts, jira-actions routes app/api/desktop/deployments/[id]/jira-actions |
 | O-238 | Issue trackers: GitHub issue tracking | PARTIAL | GitHub PR evidence; GitHub Issues not linked |
@@ -301,8 +301,8 @@ Architecture context: V19 has no execution agent or worker. Deploys dispatch the
 | O-291 | Environments: Environments | HAS | Environment model; app/api/desktop/environments |
 | O-292 | Environments: Environment recommendations | PARTIAL | lib/releaseops/promotionLifecycle.ts gaps |
 | O-293 | Environments: Environment state | HAS | desktop/src/components/EnvironmentBoard.tsx |
-| O-294 | Environments: Ephemeral environments | MISSING | no ephemeral/preview environments |
-| O-295 | Environments: Ephemeral environments (projects) | MISSING | no ephemeral/preview environments |
+| O-294 | Environments: Ephemeral environments | HAS | lib/releaseops/previewEnvironments.ts creates a dev environment per same-repository pull request, deploys it through the governed path and closes it on PR close or TTL (round 53) |
+| O-295 | Environments: Ephemeral environments (projects) | HAS | per-repository preview rules on Services with workflow, label filter, TTL and open-preview limit (round 53) |
 | O-296 | Infrastructure: Deployment targets | HAS | DeploymentTarget/ServiceDeploymentTarget/WorkflowDeploymentTarget (prisma) |
 | O-297 | Infrastructure: Target tags (roles) | PARTIAL | lib/releaseops/environmentTags.ts tags environments, not targets |
 | O-298 | Infrastructure: Target counting | N/A | licensing model |
@@ -472,7 +472,7 @@ Architecture context: V19 has no execution agent or worker. Deploys dispatch the
 | 3 | O-216 | Cannot cancel or fail a running deployment | Add GitHub "cancel workflow run" to `githubWriteClient.ts`, an audited cancel route, and a `cancelled` execution status. |
 | 4 | O-215 | No guided failure (retry/skip/abort) | On failed run, offer "re-run failed jobs" or abort from the deployment record, each audited and re-gated. |
 | 5 | O-023 | ~~No automatic retries~~ Done 1 Dec 2026 (round 38) | Bounded automatic re-run of failed jobs (max 3) as an environment tag. |
-| 6 | O-294, O-295 | No ephemeral/preview environments | PR-scoped Environment rows with TTL, a provision/teardown workflow template, and auto-cleanup on PR close. |
+| 6 | O-294, O-295 | ~~No ephemeral/preview environments~~ Done 3 Dec 2026 (round 53) | PR-scoped Environment rows with TTL, a provision/teardown workflow template, and auto-cleanup on PR close. |
 | 7 | O-192, O-194, O-203..205 | ~~No container registry integration~~ Done 3 Dec 2026 (round 50) | Read-only ECR/GHCR/ACR/GCR clients that list tags and digests so users pick a version and digests are verified against build-once. |
 | 8 | O-255 | ~~No trigger on new image/package~~ Done 3 Dec 2026 (round 51) | Registry polling or webhook that creates a release (not a deploy) when a matching tag appears. |
 | 9 | O-445 | No self-hosted install | Helm chart/Docker Compose packaging of the app + Postgres for regulated and air-gapped buyers. |
@@ -504,10 +504,10 @@ Lower-importance MISSING items not in the top 30: O-095 (Helm chart tracking), O
 
 | Status | Count |
 |---|---|
-| HAS | 131 |
+| HAS | 133 |
 | USES | 45 |
-| PARTIAL | 108 |
-| MISSING | 38 |
+| PARTIAL | 109 |
+| MISSING | 35 |
 | N/A | 132 |
 | Total | 454 |
 
