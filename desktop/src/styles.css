@@ -1955,3 +1955,49 @@ button.environment-board-cell:focus-visible { outline: 2px solid var(--app-focus
 .release-risk-radar-disclosure[open] > summary header::after { content: "Hide chart"; }
 .release-risk-radar-disclosure[open] > summary { margin-bottom: 12px; }
 .deploy-run-details > summary { list-style-position: inside; }
+
+/* Page tabs: a long page reads one stage at a time (Deployments, Home, Apps & Skills). */
+.studio-page-tabs { display: flex; flex-wrap: wrap; gap: 4px 20px; border-bottom: 1px solid rgb(var(--neutral-white) / .1); }
+.studio-page-tabs > button { position: relative; padding: 8px 0 10px; font-size: 13px; color: rgb(var(--neutral-zinc-400)); display: inline-flex; align-items: center; gap: 6px; }
+.studio-page-tabs > button:hover { color: rgb(var(--neutral-white)); }
+.studio-page-tabs > button[aria-selected="true"] { color: rgb(var(--neutral-white)); }
+.studio-page-tabs > button[aria-selected="true"]::after { content: ""; position: absolute; inset-inline: 0; bottom: -1px; height: 2px; border-radius: 2px; background: rgb(var(--neutral-white)); }
+.studio-page-tabs > button:focus-visible { outline: 2px solid rgb(var(--neutral-white) / .6); outline-offset: 2px; border-radius: 4px; }
+.studio-page-tab-count { border-radius: 999px; background: rgb(var(--neutral-white) / .08); padding: 0 6px; font-size: 11px; line-height: 18px; color: rgb(var(--neutral-zinc-300)); }
+.studio-page-tab-panel { display: grid; gap: 24px; min-width: 0; align-content: start; }
+.studio-page-tab-panel[hidden] { display: none; }
+
+/* Sidebar collapse control: available on every screen, keeps the rail to icons only. */
+.studio-rail-toggle {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 28px; height: 28px; border-radius: 6px; color: rgb(161 161 170);
+}
+.studio-rail-toggle:hover { color: #fff; background: rgb(255 255 255 / 0.06); }
+.studio-rail-toggle:focus-visible { outline: 2px solid rgb(161 161 170); outline-offset: 1px; }
+
+/* Settings sections live in a compact bar across the top instead of a second side column,
+   so the section content gets the full width next to the main navigation. */
+.studio-settings .studio-settings-grid { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
+.studio-settings nav[aria-label="Settings sections"] {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 6px 18px; overflow: visible;
+  padding: 0 0 12px; margin-bottom: 18px; border-right: 0; border-bottom: 1px solid rgb(255 255 255 / 0.06);
+}
+.studio-settings nav[aria-label="Settings sections"] > .studio-settings-nav-label,
+.studio-settings nav[aria-label="Settings sections"] > div.mt-6 { display: none; }
+.studio-settings nav[aria-label="Settings sections"] > label { order: -1; width: 220px; margin: 0; flex: none; }
+.studio-settings nav[aria-label="Settings sections"] > [role="group"] { display: flex; flex-wrap: wrap; align-items: center; gap: 2px; margin: 0; }
+.studio-settings nav[aria-label="Settings sections"] > [role="group"] > p { margin: 0 4px 0 0; padding: 0; }
+.studio-settings nav[aria-label="Settings sections"] > [role="group"] > button { width: auto; gap: 6px; padding: 5px 10px; }
+.studio-settings nav[aria-label="Settings sections"] > [role="group"] > button > span[aria-hidden] { display: none; }
+.studio-settings nav[aria-label="Settings sections"] > button { margin: 0 0 0 auto; }
+.studio-settings .studio-settings-content { padding-left: 0; }
+
+/* Apps & Skills: connections are grouped under their category so the list scans in sections. */
+.studio-catalog-group-row th {
+  padding: 18px 12px 6px; text-align: left; font-size: 10px; font-weight: 500;
+  letter-spacing: .12em; text-transform: uppercase; color: rgb(161 161 170); background: transparent;
+}
+
+/* Documentation guide list can be hidden for a wider article (remembered per device). */
+.studio-docs-layout[data-guides-hidden] { grid-template-columns: minmax(0, 1fr) minmax(150px, 16.5%); grid-template-areas: "article outline" "article details"; }
+.studio-docs-layout[data-guides-hidden] > .studio-docs-nav { display: none; }

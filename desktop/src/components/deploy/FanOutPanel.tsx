@@ -6,6 +6,7 @@
  * successful deployment of the same commit, which the server finds (DP08c).
  */
 import { useEffect, useState } from "react";
+import { announceDeploymentStarted } from "../../lib/deploymentEvents";
 import { desktopClient, type FanOutStatusDto } from "../../lib/desktopClient";
 import { humanError } from "../../lib/errorMessages";
 import { planFanOut } from "../../../../lib/releaseops/environmentTags";
@@ -99,6 +100,7 @@ export function FanOutPanel({ environments, onDeployed, blockedReason }: { envir
     }
     setDeploying(false);
     onDeployed?.();
+    if (results.some((x) => x.ok)) announceDeploymentStarted();
     const failures = results.filter((x) => !x.ok);
     await check();
     // Keep the refusals of this ring deploy visible after the refreshed check.

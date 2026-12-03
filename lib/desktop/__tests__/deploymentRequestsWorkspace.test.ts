@@ -728,15 +728,22 @@ it("shows the recorded closure time as machine-readable UTC", async () => {
 
 it('makes Deploy the main action and explains when to plan a release instead', async () => {
   render(createElement(DeploymentRequestsWorkspace, {deployArea: createElement('section', {'aria-label': 'Deploy fixture'}), ownerEmail: 'owner@example.test'}));
+  // Deploy is the first tab; planned releases live on their own tab.
+  expect(screen.getByRole('tab', {name: 'Deploy'}).getAttribute('aria-selected')).toBe('true');
+  expect(screen.getByRole('region', {name: 'Deploy fixture'})).toBeTruthy();
+  fireEvent.click(screen.getByRole('tab', {name: /Planned releases/}));
   await screen.findByRole('button', {name: /Release A/});
+  expect(screen.queryByRole('region', {name: 'Deploy fixture'})).toBeNull();
   const deploy = screen.getByRole('button', {name: 'Deploy'});
   const plan = screen.getByRole('button', {name: 'Plan a release'});
   expect(deploy.className).toContain('btn-primary');
   expect(plan.className).toContain('btn-secondary');
   const scrolled = vi.fn();
-  const region = screen.getByRole('region', {name: 'Deploy fixture'}).parentElement!;
+  const region = screen.getByRole('region', {name: 'Deploy fixture', hidden: true}).parentElement!;
   region.scrollIntoView = scrolled;
   fireEvent.click(deploy);
+  expect(screen.getByRole('tab', {name: 'Deploy'}).getAttribute('aria-selected')).toBe('true');
+  await act(async () => { await new Promise(resolve => requestAnimationFrame(() => resolve(undefined))); });
   expect(scrolled).toHaveBeenCalled();
   expect(document.activeElement).toBe(region);
   fireEvent.click(plan);
@@ -744,4 +751,14 @@ it('makes Deploy the main action and explains when to plan a release instead', a
   expect(screen.getByRole<HTMLButtonElement>('button', {name: 'Deploy'}).disabled).toBe(true);
   expect(screen.getByRole('heading', {name: 'Plan a release'})).toBeTruthy();
   expect(screen.getByText(/needs a change window, named owners, validation steps and a rollback plan. To ship a change now, use Deploy/)).toBeTruthy();
+});
+
+it('opens the Runs tab when a deployment starts, and the person can switch back', async () => {
+  render(createElement(DeploymentRequestsWorkspace, {deployArea: createElement('section', {'aria-label': 'Deploy fixture'}), ownerEmail: 'owner@example.test'}));
+  expect(screen.getByRole('tab', {name: 'Deploy'}).getAttribute('aria-selected')).toBe('true');
+  await act(async () => { window.dispatchEvent(new Event('v19:deployment-started')); });
+  expect(screen.getByRole('tab', {name: /Runs/}).getAttribute('aria-selected')).toBe('true');
+  expect(screen.queryByRole('region', {name: 'Deploy fixture'})).toBeNull();
+  fireEvent.click(screen.getByRole('tab', {name: 'Deploy'}));
+  expect(screen.getByRole('region', {name: 'Deploy fixture'})).toBeTruthy();
 });
