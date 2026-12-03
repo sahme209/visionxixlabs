@@ -59,6 +59,7 @@ function job(c: GeneratableCheck): string[] | { skip: string } {
         `      - name: Run script`,
         `        run: bash "$SCRIPT_PATH"`];
     case "marketplace_action": {
+      const secrets = Array.isArray(s.secrets) ? (s.secrets as string[]).filter((n) => /^[A-Z][A-Z0-9_]{0,63}$/.test(n)) : [];
       const inputs = (s.inputs as string[]).map((line) => { const i = line.indexOf("="); return `          ${line.slice(0, i)}: ${q(line.slice(i + 1))}`; });
       return [...head,
         `    steps:`,
@@ -67,7 +68,8 @@ function job(c: GeneratableCheck): string[] | { skip: string } {
         `          persist-credentials: false`,
         `      - name: ${q(`Run ${String(s.action)}`)}`,
         `        uses: ${String(s.action)}@${String(s.commit)}`,
-        ...(inputs.length ? [`        with:`, ...inputs] : [])];
+        ...(inputs.length ? [`        with:`, ...inputs] : []),
+        ...(secrets.length ? [`        env:`, ...secrets.map((n) => `          ${n}: \${{ secrets.${n} }}`)] : [])];
     }
     case "cost_estimate":
       return [...head, `      COST_PATH: ${q(s.path)}`,

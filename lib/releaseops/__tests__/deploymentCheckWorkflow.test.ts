@@ -73,4 +73,14 @@ describe("generateCheckWorkflow", () => {
     expect(run).toContain("migrationFiles:$migrations[0]");
     expect(run).toContain('test -f "$RUNNER_TEMP/migrations.json" || echo null');
   });
+  it("passes only named repository secrets to a marketplace action as environment variables", () => {
+    const snyk = c({ key: "snyk-deps", name: "Snyk", kind: "marketplace_action", stage: "validate", spec: { action: "snyk/actions/node", commit: "9adf32b1121593767fc3c057af55b55db032dc04", inputs: ["command=test"], secrets: ["SNYK_TOKEN"] } });
+    expect(validateCheck({ key: snyk.key, name: snyk.name, kind: snyk.kind, stage: snyk.stage, mode: snyk.mode, spec: snyk.spec }).ok).toBe(true);
+    expect(validateCheck({ ...snyk, spec: { ...snyk.spec, secrets: ["GITHUB_TOKEN"] } }).ok).toBe(false);
+    expect(validateCheck({ ...snyk, spec: { ...snyk.spec, secrets: ["token value"] } }).ok).toBe(false);
+    const out = generateCheckWorkflow([snyk]);
+    const doc = parseDocument(out.yaml); expect(doc.errors).toEqual([]);
+    const steps = (doc.toJS() as { jobs: Record<string, { steps: Array<{ uses?: string; env?: Record<string, string> }> }> }).jobs.check_snyk_deps.steps;
+    expect(steps.find((s) => s.uses?.startsWith("snyk/actions/node@"))?.env).toEqual({ SNYK_TOKEN: "${{ secrets.SNYK_TOKEN }}" });
+  });
 });
