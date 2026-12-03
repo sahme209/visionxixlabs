@@ -38,6 +38,11 @@ export default function ApiKeysDocsPage() {
    <pre className="overflow-x-auto rounded-lg border border-white/10 bg-black/30 p-3 text-xs"><code>{`export VXL_API_KEY="$V19_API_KEY"
 vxl ask deploy --env production --target acme/web@main --summary "Release 2.4" --wait 900
 vxl deploy --repo acme/web --env production --ref main --idempotency-key "$GITHUB_RUN_ID" --wait`}</code></pre>
+   <p>In GitHub Actions, the <em>V19 governed deploy</em> action does the same in one step: it requests the deployment, waits while people approve it in V19, follows it to the result and fails the job unless it succeeded. Re-running the job returns the same deployment instead of starting a second one.</p>
+   <pre className="overflow-x-auto rounded-lg border border-white/10 bg-black/30 p-3 text-xs"><code>{`- uses: visionxixlabs/v19-deploy-action@v1
+  with:
+    api-key: \${{ secrets.V19_API_KEY }}
+    environment: production`}</code></pre>
    <p>On Windows runners, call the same API from PowerShell:</p>
    <pre className="overflow-x-auto rounded-lg border border-white/10 bg-black/30 p-3 text-xs"><code>{`$H = @{ Authorization = "Bearer $env:V19_API_KEY"; "Idempotency-Key" = "$env:GITHUB_RUN_ID" }
 $Body = @{ repository = "acme/web"; environment = "production"; ref = "main" } | ConvertTo-Json

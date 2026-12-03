@@ -133,6 +133,14 @@ reasons }`. Tag an environment `risk-gate:on` to require one approval for `high`
 risk and two for `critical`, on top of the environment's own rule; the refusal is
 `deploy_approval_required` with `risk`.
 
+### GitHub Actions: the V19 governed deploy action
+
+`integrations/github-action` is a composite action (bash, curl and jq) over this endpoint. It sends
+the request with a run-stable Idempotency-Key, waits on `deploy_approval_required` by asking again
+with the same key, follows `GET /api/v1/deployments/{id}` until `status` is `completed`, and fails
+the job unless `conclusion` is `success`. See its README for inputs and outputs, and PUBLISHING.md
+for the Marketplace listing steps.
+
 ### Passing values between stages: `/api/v1/deployments/{id}/outputs`
 
 A deploy workflow reports values it produced (a database endpoint, a build number, a Terraform
@@ -492,6 +500,10 @@ the cockpit, where edits are governed and compare-and-set. Every SDK exposes
 `workspaceConfig()` / `workspace_config()` / `WorkspaceConfig(ctx)`. From a terminal, `vxl config` prints a summary and
 `vxl config -o v19-config.json` writes it as sorted JSON, ready to commit and
 diff in a pull request.
+
+The Terraform provider in `terraform-provider-v19` reads the same document (`data "v19_config"`) and
+proposes the policy file (`resource "v19_policy"`), which a different owner or admin approves. It is
+ready for the Terraform Registry; see its PUBLISHING.md.
 
 ## Stop deployments from an incident (deployment freeze)
 
