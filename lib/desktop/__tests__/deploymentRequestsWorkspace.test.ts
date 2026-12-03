@@ -392,7 +392,7 @@ it.each(['config','revision'] as const)('refuses retained refresh and closure ha
 
 it('leaves the target and workflow inputs unset when starting a release', async () => {
   await mountA();
-  fireEvent.click(screen.getByRole('button', {name: 'New release'}));
+  fireEvent.click(screen.getByRole('button', {name: 'Plan a release'}));
 
   const target = screen.getByLabelText<HTMLInputElement>('Target environment');
   expect(target.value).toBe('');
@@ -724,4 +724,20 @@ it("shows the recorded closure time as machine-readable UTC", async () => {
   render(createElement(DeploymentRequestsWorkspace));
   const note = await screen.findByText(/Closure recorded/);
   expect(note.querySelector('time[datetime="2026-11-24T10:15:00.000Z"]')?.textContent).toMatch(/10:15:00.*UTC/);
+});
+
+it('makes Deploy the main action and explains when to plan a release instead', async () => {
+  render(createElement(DeploymentRequestsWorkspace, {renderDeploy: () => createElement('section', {'aria-label': 'Deploy fixture'}), ownerEmail: 'owner@example.test'}));
+  await screen.findByRole('button', {name: /Release A/});
+  const deploy = screen.getByRole('button', {name: 'Deploy'});
+  const plan = screen.getByRole('button', {name: 'Plan a release'});
+  expect(deploy.className).toContain('btn-primary');
+  expect(plan.className).toContain('btn-secondary');
+  fireEvent.click(deploy);
+  expect(screen.getByRole('region', {name: 'Deploy fixture'})).toBeTruthy();
+  fireEvent.click(plan);
+  expect(screen.queryByRole('region', {name: 'Deploy fixture'})).toBeNull();
+  expect(screen.getByRole<HTMLButtonElement>('button', {name: 'Deploy'}).disabled).toBe(true);
+  expect(screen.getByRole('heading', {name: 'Plan a release'})).toBeTruthy();
+  expect(screen.getByText(/needs a change window, named owners, validation steps and a rollback plan. To ship a change now, use Deploy/)).toBeTruthy();
 });

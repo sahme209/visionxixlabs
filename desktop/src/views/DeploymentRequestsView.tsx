@@ -32,7 +32,7 @@ import { EnvironmentBoard } from "../components/EnvironmentBoard";
 import { CopyReleaseRecord } from "../components/CopyReleaseRecord";
 import { AnimatedNumber } from "../components/motion/AnimatedNumber";
 import { TerraformPlanReview } from "../components/TerraformPlanReview";
-import { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, useSyncExternalStore, type FormEvent, type Ref } from "react";
+import { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, useSyncExternalStore, type FormEvent, type ReactNode, type Ref } from "react";
 import { ExternalLink, ViewShell } from "../components/Primitives";
 import { desktopClient, type DeploymentExecution, type DeploymentOutcomeSummaryDto } from "../lib/desktopClient";
 import { canRollBackTo } from "../lib/rollbackEligibility";
@@ -254,8 +254,12 @@ function friendlyLoadError(code: string): string {
   return KNOWN_LOAD_ERRORS[code] ?? plainError(code, "Deployment requests couldn't be loaded. Try again shortly.");
 }
 
-export function DeploymentRequestsView({ active = true, onIntakeOpenChange, savedRelease, savedReleaseSection, resumeIntake, onReviewAgentPlans, onRecoverSavedRelease, activityWorkspace, onInspectReleaseBatches, pendingPlaybookAttempts, releaseClosureDrafts }: {
+export function DeploymentRequestsView({ active = true, renderDeploy, ownerEmail, onIntakeOpenChange, savedRelease, savedReleaseSection, resumeIntake, onReviewAgentPlans, onRecoverSavedRelease, activityWorkspace, onInspectReleaseBatches, pendingPlaybookAttempts, releaseClosureDrafts }: {
   active?: boolean;
+  /** The everyday Deploy panel. Shown first; the planned-release form below is the secondary path. */
+  renderDeploy?: () => ReactNode;
+  /** The signed-in person's email, used to prefill the deployment owner on a new release plan. */
+  ownerEmail?: string;
   onIntakeOpenChange?: (open: boolean) => void;
   savedRelease?: SavedReleaseLink;
   savedReleaseSection?: "evidence" | "logs" | "review";
@@ -288,6 +292,7 @@ export function DeploymentRequestsView({ active = true, onIntakeOpenChange, save
     intakeFormOwner.current = { config: desktopClient.config, revision: desktopClient.getContextRevision() };
     setShowFormState(next);
   }
+  const [showDeploy, setShowDeploy] = useState(false);
   const [showResolutionDraft, setShowResolutionDraft] = useState(false);
   const [resolutionDraftStarted, setResolutionDraftStarted] = useState(false);
   const intakeOpener = useRef<HTMLButtonElement | null>(null);
@@ -759,7 +764,9 @@ export function DeploymentRequestsView({ active = true, onIntakeOpenChange, save
         <div>
           <h1 className="text-2xl font-semibold tracking-tight">Deployments</h1>
           <p className="text-sm text-zinc-500 mt-0.5">
-            Plan, approve, release, and verify changes.
+            {renderDeploy
+              ? "Deploy a change now, or plan a release that needs a change window, named owners and a rollback plan."
+              : "Plan, approve, release, and verify changes."}
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
@@ -771,18 +778,23 @@ export function DeploymentRequestsView({ active = true, onIntakeOpenChange, save
           }} className="btn-secondary">
             Refresh
           </button>
-          <button data-help-id="releases.workspace.ticket-draft-toggle" type="button" onClick={event => { if (!showResolutionDraft) intakeOpener.current = event.currentTarget; invalidateRevisionRead(); setShowForm(false); setRevision(undefined); setResolutionDraftStarted(true); setShowResolutionDraft(value => !value); }} className="btn-secondary">{showResolutionDraft ? "Cancel draft" : "Start from ticket"}</button>
-          <button data-help-id="releases.workspace.intake-toggle" type="button" ref={newRelease} onClick={event => { if (!showForm) intakeOpener.current = event.currentTarget; invalidateRevisionRead(); setShowResolutionDraft(false); setRevision(undefined); setShowForm((value) => !value); }} className="btn-primary">
-            {!showForm && <Plus size={15} aria-hidden="true" />}
-            {showForm ? "Cancel intake" : "New release"}
+          <button data-help-id="releases.workspace.ticket-draft-toggle" type="button" onClick={event => { if (!showResolutionDraft) intakeOpener.current = event.currentTarget; invalidateRevisionRead(); setShowDeploy(false); setShowForm(false); setRevision(undefined); setResolutionDraftStarted(true); setShowResolutionDraft(value => !value); }} className="btn-secondary">{showResolutionDraft ? "Cancel draft" : "Start from ticket"}</button>
+          <button data-help-id="releases.workspace.intake-toggle" type="button" ref={newRelease} title="For a release that needs a change window, named owners, validation steps and a rollback plan" onClick={event => { if (!showForm) intakeOpener.current = event.currentTarget; invalidateRevisionRead(); setShowDeploy(false); setShowResolutionDraft(false); setRevision(undefined); setShowForm((value) => !value); }} className={renderDeploy ? "btn-secondary" : "btn-primary"}>
+            {!showForm && !renderDeploy && <Plus size={15} aria-hidden="true" />}
+            {showForm ? "Cancel plan" : "Plan a release"}
           </button>
+          {renderDeploy && <button data-help-id="releases.workspace.deploy-toggle" type="button" aria-expanded={showDeploy} onClick={() => { setShowDeploy((value) => !value); }} disabled={showForm || showResolutionDraft} title={showForm || showResolutionDraft ? "Finish or cancel the release plan first" : undefined} className="btn-primary">
+            {!showDeploy && <Plus size={15} aria-hidden="true" />}
+            {showDeploy ? "Close deploy" : "Deploy"}
+          </button>}
         </div>
       </div>
 
+      {showDeploy && renderDeploy && !showForm && !showResolutionDraft && renderDeploy()}
       {!loading && !loadError && !showForm && !showResolutionDraft && <LoadedReleaseSummary requests={requests} runs={executions} />}
       {!showForm && !showResolutionDraft && <PipelineRunMap />}
 
-      {resumeIntake && <p role="status" className="glass-card p-3 text-sm text-zinc-300">Your release intake is still in progress. Finish or leave it before opening another saved release.</p>}
+      {resumeIntake && <p role="status" className="glass-card p-3 text-sm text-zinc-300">Your release plan is still in progress. Finish or leave it before opening another saved release.</p>}
       {savedRelease && !entryResolved && <StateCard>Checking the saved release version…</StateCard>}
       {exactUnavailable && <div ref={unavailableEntry} tabIndex={-1} role="region" aria-label="Saved release unavailable">
         <StateCard>
@@ -800,6 +812,7 @@ export function DeploymentRequestsView({ active = true, onIntakeOpenChange, save
         <div ref={intakeRegion}><DeploymentIntakeForm
           key={`${draftIdentity.current.key}:${revision?.id ?? "new"}`}
           revision={revision}
+          ownerEmail={ownerEmail}
           onCreated={() => {
             setShowForm(false);
             setRevision(undefined);
@@ -1695,8 +1708,9 @@ function GitHubEvidenceCard({ evidence }: { evidence: GitHubReleaseEvidence }) {
   );
 }
 
-function DeploymentIntakeForm({ onCreated, revision }: { onCreated: () => void; revision?: RevisionSeed }) {
-  const [draft, setDraft] = useState(() => revision ? draftFromIntake(revision.intake) : initialDraft);
+function DeploymentIntakeForm({ onCreated, revision, ownerEmail }: { onCreated: () => void; revision?: RevisionSeed; ownerEmail?: string }) {
+  // A new plan starts with you as the deployment owner; every other owner is named on purpose.
+  const [draft, setDraft] = useState(() => revision ? draftFromIntake(revision.intake) : { ...initialDraft, deploymentContact: ownerEmail ?? "" });
   const [workflowRef, setWorkflowRef] = useState(() => restoredWorkflowRef(revision?.intake.workflowSource, singleGithubRepository(draft.repositoryUrls), workflowFilePath(draft.workflowName)));
   const effectiveWorkflowRef = workflowRef.trim() || draft.sourceBranch.trim();
   const contextRevision = useSyncExternalStore(desktopClient.subscribeContext, desktopClient.getContextRevision, desktopClient.getContextRevision);
@@ -1894,7 +1908,8 @@ function DeploymentIntakeForm({ onCreated, revision }: { onCreated: () => void; 
       <div>
         <div className="flex items-center justify-between gap-3">
           <div>
-            <h2 data-release-intake-focus tabIndex={-1} className="text-sm font-semibold text-white">{completingResolutionDraft ? "Complete release details for submission" : revision ? `Revise release request · v${revision.version} → v${revision.version + 1}` : "New release request"}</h2>
+            <h2 data-release-intake-focus tabIndex={-1} className="text-sm font-semibold text-white">{completingResolutionDraft ? "Complete release details for submission" : revision ? `Revise release request · v${revision.version} → v${revision.version + 1}` : "Plan a release"}</h2>
+            {!revision && <p className="mt-1 text-xs text-zinc-400">For a release that needs a change window, named owners, validation steps and a rollback plan. To ship a change now, use Deploy instead.</p>}
             <p ref={stepHeading} tabIndex={-1} className="mt-1 text-xs text-zinc-500">Step {step + 1} of {INTAKE_STEPS.length} · {INTAKE_STEPS[step]}</p>
           </div>
           <span className="text-[10px] font-mono uppercase tracking-wider text-zinc-500">Complete each step before submitting</span>

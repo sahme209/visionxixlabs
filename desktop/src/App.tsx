@@ -14,7 +14,7 @@ import { WelcomeView, type SavedReleaseLink } from "./views/WelcomeView";
 import { AxiomBotView } from "./views/AxiomBotView";
 import { DeploymentRequestsWorkspace as DeploymentRequestsView } from "./views/DeploymentRequestsWorkspace";
 import { DocsView } from "./views/DocsView";
-import { SettingsView } from "./views/SettingsView";
+import { DeployPanel, SettingsView } from "./views/SettingsView";
 import { PluginsSkillsView } from "./views/PluginsSkillsView";
 import { AgentPlanContextView } from "./views/AgentPlanContextView";
 import { TicketsDirectoryView } from "./views/TicketsDirectoryView";
@@ -535,7 +535,7 @@ function AuthenticatedWorkspace({ identity, verifiedConfig, onSignOut }: {
           </WorkspaceViewBoundary>
         </div>}
         {activeView !== "agent" && activeView !== "repository-workspace" && activeView !== "axiom-bot" && activeView !== "docs" && activeView !== "tickets" && activeView !== "airflow-automation" && <div hidden={welcomeVisible} style={{display: welcomeVisible ? "none" : "flex"}} className="flex min-h-0 flex-1 flex-col"><WorkspaceViewBoundary key={activeView} onReturnToAgent={() => navigate("agent")}>
-          {activeView === "deployment-requests" && <DeploymentRequestsView key={identityKey} pendingPlaybookAttempts={playbookAttempts} releaseClosureDrafts={releaseClosureDrafts} active={!welcomeVisible && !ownsReleaseNavigation} onIntakeOpenChange={setReleaseIntakeOpen} onInspectReleaseBatches={canReadReleaseBatches ? inspectReleaseBatches : undefined} savedRelease={activeReleaseEntry?.release} savedReleaseSection={activeReleaseEntry?.section} onRecoverSavedRelease={activeReleaseEntry?.origin ? {
+          {activeView === "deployment-requests" && <DeploymentRequestsView key={identityKey} ownerEmail={identity.email} renderDeploy={() => <DeployPanel identity={identity} onOpenEnvironments={() => { navigate("settings"); setSettingsDestination("environments"); }} />} pendingPlaybookAttempts={playbookAttempts} releaseClosureDrafts={releaseClosureDrafts} active={!welcomeVisible && !ownsReleaseNavigation} onIntakeOpenChange={setReleaseIntakeOpen} onInspectReleaseBatches={canReadReleaseBatches ? inspectReleaseBatches : undefined} savedRelease={activeReleaseEntry?.release} savedReleaseSection={activeReleaseEntry?.section} onRecoverSavedRelease={activeReleaseEntry?.origin ? {
             label: {home: "Return to Home activity", agent: "Return to Agent", "airflow-automation": "Return to Batches", tickets: "Return to source ticket"}[activeReleaseEntry.origin],
             run: returnToReleaseOrigin,
             returnWhenAvailable: true,
@@ -554,7 +554,7 @@ function AuthenticatedWorkspace({ identity, verifiedConfig, onSignOut }: {
         </main>
       </div>
       {ownsReleaseNavigation ? (
-        <DesktopDialog label="Leave this release intake?" onClose={stayInIntake} restoreFocus={() => {
+        <DesktopDialog label="Leave this release plan?" onClose={stayInIntake} restoreFocus={() => {
           const destination = releaseDialogReturn.current;
           releaseDialogReturn.current = undefined;
           if (!destination || !content.current) return false;
@@ -563,10 +563,10 @@ function AuthenticatedWorkspace({ identity, verifiedConfig, onSignOut }: {
           (intake ?? content.current).focus();
           return true;
         }}>
-          <h2 className="text-base font-medium">Leave this release intake?</h2>
-          <p className="mt-3 text-sm leading-6 text-zinc-400">Leaving discards unsaved intake fields. An action you already requested may still finish.</p>
+          <h2 className="text-base font-medium">Leave this release plan?</h2>
+          <p className="mt-3 text-sm leading-6 text-zinc-400">Leaving discards the unsaved plan. An action you already requested may still finish.</p>
           <div className="mt-5 flex flex-wrap justify-end gap-2">
-            <button type="button" className="btn-secondary" onClick={stayInIntake}>Stay in intake</button>
+            <button type="button" className="btn-secondary" onClick={stayInIntake}>Keep planning</button>
             <button type="button" className="btn-primary" onClick={() => {
               if (pendingReleaseNavigation.config !== desktopClient.config
                 || pendingReleaseNavigation.revision !== desktopClient.getContextRevision()

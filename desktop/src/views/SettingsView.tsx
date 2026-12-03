@@ -129,7 +129,7 @@ const sections: Array<{ id: Section; label: string; icon: typeof CircleUserRound
   { id: "integrations", group: "Development & connections", label: "Integrations", icon: Link2 },
 ];
 
-export function SettingsView({ identity, initialSection, onClose, onOpenRepository, onSignOut, desktopUsage, usageRequest }: { onSignOut?: () => Promise<void>; identity: VerifiedDesktopIdentity; initialSection?: "models" | "agents" | "plan" | "integrations"; desktopUsage?: DesktopUsageRead; usageRequest?: number; onOpenRepository?: () => void; onClose?: () => void }) {
+export function SettingsView({ identity, initialSection, onClose, onOpenRepository, onSignOut, desktopUsage, usageRequest }: { onSignOut?: () => Promise<void>; identity: VerifiedDesktopIdentity; initialSection?: "models" | "agents" | "plan" | "integrations" | "environments"; desktopUsage?: DesktopUsageRead; usageRequest?: number; onOpenRepository?: () => void; onClose?: () => void }) {
   const [governancePreview, setGovernancePreview] = useState<"records" | "limits">();
   const [search, setSearch] = useState("");
   const [active, setActive] = useState<Section>(initialSection ?? "general");
@@ -2002,7 +2002,56 @@ export function WorkflowTargetsEditor({ environmentId, repositories, onChanged, 
 }
 
 const deployFormMemory = new Map<string, { repo: string; sourceRef: string; sourceKind: "branch" | "tag"; promotedFrom: string }>();
-function DeploymentTargetPanel({ environment, environments, identity }: { environment: EnvironmentListItem; environments: EnvironmentListItem[]; identity: VerifiedDesktopIdentity }) {
+/**
+ * Deployments → Deploy: the everyday way to ship. Pick an environment and run the same
+ * policy-checked deploy that Settings → Environments offers, without the target setup around it.
+ */
+export function DeployPanel({ identity, onOpenEnvironments }: { identity: VerifiedDesktopIdentity; onOpenEnvironments?: () => void }) {
+  const [environments, setEnvironments] = useState<EnvironmentListItem[] | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [environmentId, setEnvironmentId] = useState("");
+  useEffect(() => {
+    let live = true;
+    void desktopClient.listEnvironments().then((result) => {
+      if (!live) return;
+      if (!result.ok) { setLoadError(plainError(result.error)); return; }
+      const usable = (result.data.environments as EnvironmentListItem[]).filter((e) => !e.archivedTenant);
+      setEnvironments(usable);
+      // Start with the lowest-risk environment, so the first click never lands on production.
+      const first = usable.find((e) => e.tier !== "prod") ?? usable[0];
+      setEnvironmentId((current) => current || first?.id || "");
+    }, () => { if (live) setLoadError("Environments could not be loaded. Try again."); });
+    return () => { live = false; };
+  }, []);
+  const environment = environments?.find((e) => e.id === environmentId);
+  const setupLink = onOpenEnvironments ? <button data-help-id="releases.workspace.deploy-open-environments" type="button" onClick={onOpenEnvironments} className="underline underline-offset-2 hover:text-white">Settings → Environments</button> : <span>Settings → Environments</span>;
+  return (
+    <WorkspaceAuthority.Provider value={authorityFor(identity)}>
+      <section aria-labelledby="deploy-panel-heading" className="glass-card p-4">
+        <div className="flex flex-wrap items-end justify-between gap-3">
+          <div>
+            <h2 id="deploy-panel-heading" className="text-sm font-semibold text-white">Deploy</h2>
+            <p className="mt-1 text-[12px] text-zinc-400">Pick an environment and a branch or tag. V19 checks every gate first: approvals, change windows, tests and promotion from a lower environment.</p>
+          </div>
+          {environments && environments.length > 0 && <label className="block min-w-48">
+            <span className="mb-1 block text-[11px] text-zinc-500">Environment</span>
+            <select data-help-id="releases.workspace.deploy-environment" value={environmentId} onChange={(event) => setEnvironmentId(event.target.value)} className="w-full rounded-lg border border-white/10 bg-black/25 px-3 py-2 text-xs text-zinc-200 outline-hidden focus:border-white/25">
+              {environments.map((e) => <option key={e.id} value={e.id}>{e.name} ({e.tier})</option>)}
+            </select>
+          </label>}
+        </div>
+        {loadError && <p role="alert" className="mt-3 text-[12px] text-rose-300">{loadError}</p>}
+        {!loadError && environments === null && <p className="mt-3 text-[12px] text-zinc-500">Loading environments…</p>}
+        {environments && environments.length === 0 && <p className="mt-3 text-[12px] text-zinc-300">No environments yet. Create them in {setupLink}, then deploy here.</p>}
+        {environment && <div className="mt-3 overflow-hidden rounded-lg border border-white/[0.07]">
+          <DeploymentTargetPanel key={environment.id} environment={environment} environments={environments ?? []} identity={identity} mode="deploy" setupLink={setupLink} />
+        </div>}
+      </section>
+    </WorkspaceAuthority.Provider>
+  );
+}
+
+function DeploymentTargetPanel({ environment, environments, identity, mode = "configure", setupLink }: { environment: EnvironmentListItem; environments: EnvironmentListItem[]; identity: VerifiedDesktopIdentity; mode?: "configure" | "deploy"; setupLink?: ReactNode }) {
   const deployAuthority = authorityFor(identity);
   const environmentId = environment.id;
   const [roleArn, setRoleArn] = useState("");
@@ -2314,6 +2363,7 @@ function DeploymentTargetPanel({ environment, environments, identity }: { enviro
   const prepareRollback = (ref: string, kind: "branch" | "tag") => { setSourceRef(ref); setSourceKind(kind); setPullRequestNumber(""); setPromotedFromExecutionId(""); setReadiness(null); setRollbackPrepared(true); };
   return (
     <div className="border-t border-white/4 bg-black/20 px-4 py-3.5 space-y-3">
+      {mode === "configure" && <>
       <div className="rounded-lg border border-white/[0.07] bg-white/2.5 px-3 py-2.5 text-[12px] text-zinc-400">
         <span className="font-medium text-zinc-200">{environment.name}</span> deploys only to <span className="font-mono text-zinc-300">{region || "region"} / {ecsCluster || "cluster"} / {ecsService || "service"}</span>.
         {environment.tier === "prod" ? " Production stays blocked until the full promotion evidence is valid." : " Changes remain isolated from production."}
@@ -2334,10 +2384,13 @@ function DeploymentTargetPanel({ environment, environments, identity }: { enviro
 
       <ServiceTargetsEditor environmentId={environmentId} repositories={deployRepositories.map((r) => r.displayName)} onChanged={() => setReadiness(null)} />
       <WorkflowTargetsEditor environmentId={environmentId} repositories={deployRepositories.map((r) => r.displayName)} otherEnvironments={environments.filter((e) => e.id !== environmentId && !e.archivedTenant).map((e) => ({ id: e.id, name: e.name }))} onChanged={() => setReadiness(null)} onRepositoryRegistered={(repository) => { setDeployRepositories((current) => current.some((r) => r.id === repository.id) ? current : [...current, repository]); setDeployRepo((current) => current || repository.displayName); }} />
+      </>}
 
-      <div className="mt-2 border-t border-white/4 pt-3">
+      <div className={mode === "configure" ? "mt-2 border-t border-white/4 pt-3" : undefined}>
         <p className="mb-2 text-[11px] text-zinc-500">
-          V19 checks every gate, then starts this environment's deploy for the repository: your own workflow if you added a workflow target above, an image target if you set one, otherwise the bundled AWS ECS workflow (.github/workflows/axiom-deploy-aws-ecs.yml, which only restarts the ECS service). Check readiness shows which one will run.
+          {mode === "configure"
+            ? "V19 checks every gate, then starts this environment's deploy for the repository: your own workflow if you added a workflow target above, an image target if you set one, otherwise the bundled AWS ECS workflow (.github/workflows/axiom-deploy-aws-ecs.yml, which only restarts the ECS service). Check readiness shows which one will run."
+            : <>V19 runs this environment's deploy for the repository: your own workflow, an image target, or the bundled AWS ECS restart. Check readiness shows which one will run. Where each environment deploys is set in {setupLink ?? "Settings → Environments"}.</>}
         </p>
         <div className="grid grid-cols-2 items-end gap-3 xl:grid-cols-[1.4fr_1fr_0.65fr_0.65fr_auto_auto]">
           <label className="block">
