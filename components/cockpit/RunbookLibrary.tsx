@@ -6,6 +6,7 @@ interface Stored extends RunbookSpec { version: number; updatedAt: string }
 interface Run { id: string; runbookKey: string; runbookTitle: string; environment: string; reason: string; requestedBy: string; requiredApprovals: number; approvals: number; status: string; conclusion: string | null; workflowUrl: string | null; createdAt: string }
 const RUN_ERRORS: Record<string, string> = {
   runbook_runner_role_required: "Only owners, admins and operators can run runbooks.",
+  not_enough_approvers: "This run needs more approvers than this workspace has besides you (owners and admins, or the environment's approver group). Add an admin or a group member, or lower the step's approval. Nothing was started.",
   runbook_environment_not_allowed: "This runbook isn't allowed to run in that environment.",
   runbook_not_executable: "This runbook has no workflow to run.",
   reason_required: "Say why you're running it (at least 10 characters).",
