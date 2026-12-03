@@ -204,7 +204,7 @@ export default function ReleaseOpsDocOverviewPage() {
             </DocSection>
 
             <DocSection id="ci-systems" title="CI results from CircleCI, Buildkite and Azure Pipelines" kicker="21">
-              <p>CircleCI reads the workflows of the newest pipeline on one branch of one project (personal API token). Buildkite reads the newest build per pipeline among an organization&apos;s latest 100 builds (API token with <code>read_builds</code>). Azure Pipelines reads the newest build per pipeline among a project&apos;s latest 100 builds (personal access token with Build: Read; Azure DevOps Server is not supported). None of them can start, retry or cancel anything.</p>
+              <p>CircleCI reads the workflows of the newest pipeline on one branch of one project (personal API token). Buildkite reads the newest build per pipeline among an organization&apos;s latest 100 builds (API token with <code>read_builds</code>). Azure Pipelines reads the newest build per pipeline among a project&apos;s latest 100 builds (personal access token with Build: Read; Azure DevOps Server is not supported). None of them can start, retry or cancel anything. Buildkite and CircleCI have been tested against real accounts, each with one passing and one failing run; Azure Pipelines is in preview.</p>
             </DocSection>
 
             <DocFooterNav />
