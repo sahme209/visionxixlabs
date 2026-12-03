@@ -17,15 +17,19 @@ it("walks through key, install, config and settings file for each agent", () => 
   fireEvent.click(screen.getByRole("button", { name: "Cursor" }));
   expect(screen.getByText(/guard config --for cursor/)).toBeTruthy();
   expect(screen.getByText(/\.cursor\/hooks\.json/)).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "GitHub Copilot" }));
+  expect(screen.getByText(/guard config --for copilot/)).toBeTruthy();
+  expect(screen.getByText(/\.github\/hooks\/v19-guard\.json/)).toBeTruthy();
+  expect(screen.getByText(/not Copilot cloud agent/)).toBeTruthy();
 });
 
 it("the config command it shows is one the CLI accepts", () => {
-  for (const agent of ["claude-code", "cursor"] as const) {
+  for (const agent of ["claude-code", "cursor", "copilot"] as const) {
     const command = guardSetupSteps(agent)[2].command!;
     const args = command.split(" ").slice(1);
     const out = execFileSync("python3", ["sdk/python/vxl_cli.py", ...args], { encoding: "utf8" });
     const config = JSON.parse(out);
-    const entry = agent === "cursor" ? config.hooks.beforeShellExecution[0] : config.hooks.PreToolUse[0].hooks[0];
-    expect(entry.command).toMatch(new RegExp(`vxl_cli\\.py guard --for ${agent}$`));
+    const entry = agent === "cursor" ? config.hooks.beforeShellExecution[0] : agent === "copilot" ? config.hooks.preToolUse[0] : config.hooks.PreToolUse[0].hooks[0];
+    expect(entry.command ?? entry.bash).toMatch(new RegExp(`vxl_cli\\.py guard --for ${agent}$`));
   }
 });

@@ -1,11 +1,11 @@
 import { useState } from "react";
 import { open } from "@tauri-apps/plugin-shell";
-import { GUARD_DOCS_PATH, guardSetupSteps, type GuardAgent } from "../lib/agentGuard";
+import { GUARD_AGENTS, GUARD_DOCS_PATH, guardSetupSteps, type GuardAgent } from "../lib/agentGuard";
 
 const WEB_BASE = "https://visionxixlabs.com";
 
 /**
- * Settings → Agents: connect a coding agent on this computer (Claude Code or Cursor) to V19 with the
+ * Settings → Agents: connect a coding agent on this computer (Claude Code, Cursor or GitHub Copilot) to V19 with the
  * `vxl guard` hook, so risky shell commands wait for the agent gateway. Shows commands only; it runs
  * nothing and changes no file.
  */
@@ -22,10 +22,10 @@ export function AgentGuardSetup() {
     <div className="flex flex-wrap items-start justify-between gap-3">
       <div>
         <h3 id="agent-guard-heading" className="text-sm text-zinc-200">Connect your coding agent</h3>
-        <p className="mt-1 max-w-xl text-[11px] leading-5 text-zinc-400">The V19 guard is a hook for Claude Code or Cursor. Ordinary commands run as usual. Commands that deploy, change infrastructure, migrate a database, read a secret or delete something wait for V19 first, and run once a person approves that exact command.</p>
+        <p className="mt-1 max-w-xl text-[11px] leading-5 text-zinc-400">The V19 guard is a hook for Claude Code, Cursor or GitHub Copilot. Ordinary commands run as usual. Commands that deploy, change infrastructure, migrate a database, read a secret or delete something wait for V19 first, and run once a person approves that exact command.</p>
       </div>
       <div role="group" aria-label="Agent" className="flex shrink-0 rounded-lg border border-white/10 p-0.5 text-[11px]">
-        {(["claude-code", "cursor"] as const).map(id => <button key={id} data-help-id="settings.agents.guard-agent" type="button" aria-pressed={agent === id} onClick={() => { setAgent(id); setCopied(null); }} className={`rounded-md px-2.5 py-1 ${agent === id ? "bg-white/10 text-zinc-100" : "text-zinc-400 hover:text-zinc-200"}`}>{id === "claude-code" ? "Claude Code" : "Cursor"}</button>)}
+        {GUARD_AGENTS.map(({ id, label }) => <button key={id} data-help-id="settings.agents.guard-agent" type="button" aria-pressed={agent === id} onClick={() => { setAgent(id); setCopied(null); }} className={`rounded-md px-2.5 py-1 ${agent === id ? "bg-white/10 text-zinc-100" : "text-zinc-400 hover:text-zinc-200"}`}>{label}</button>)}
       </div>
     </div>
     <ol className="mt-4 space-y-3">

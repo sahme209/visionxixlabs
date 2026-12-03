@@ -816,7 +816,8 @@ def cmd_listen(args: argparse.Namespace) -> None:
 
 # ============================ agent guard hook ============================
 #
-# `vxl guard` runs as a Claude Code PreToolUse hook or a Cursor beforeShellExecution hook.
+# `vxl guard` runs as a Claude Code PreToolUse hook, a Cursor beforeShellExecution hook or a GitHub
+# Copilot preToolUse hook (Copilot CLI, and Copilot agent sessions in VS Code, which share its runtime).
 # Harmless commands pass straight through to the agent's own permission rules. Commands that
 # change infrastructure, deploy, migrate data, read secrets or delete resources are sent to the
 # V19 agent gateway first: they run only when V19 allows them or a person has approved that
@@ -1000,10 +1001,25 @@ def _read_hook_input() -> Dict[str, Any]:
 
 
 def _hook_command(data: Dict[str, Any]) -> str:
-    tool_input = data.get("tool_input")
-    if isinstance(tool_input, dict) and isinstance(tool_input.get("command"), str):
-        return tool_input["command"]
+    """The shell command from a hook payload: Claude Code `tool_input`, Copilot `toolArgs` or Cursor `command`."""
+    for field in ("tool_input", "toolArgs"):
+        args = data.get(field)
+        if isinstance(args, str):
+            # Copilot may pass the tool arguments as a JSON string; a plain string is the command itself.
+            try:
+                parsed = json.loads(args)
+            except ValueError:
+                return args
+            args = parsed if isinstance(parsed, dict) else args
+        if isinstance(args, dict) and isinstance(args.get("command"), str):
+            return args["command"]
     return data["command"] if isinstance(data.get("command"), str) else ""
+
+
+# Copilot and Claude Code let a command through when a hook times out, so the guard answers itself
+# before the hook's 30-second limit: each call to V19 has 10 seconds, the whole check 20.
+GUARD_REQUEST_TIMEOUT_SECONDS = 10.0
+GUARD_DEADLINE_SECONDS = 20
 
 
 def _guard_reply(target: str, decision: str, message: str = "") -> None:
@@ -1013,6 +1029,11 @@ def _guard_reply(target: str, decision: str, message: str = "") -> None:
             print(json.dumps({"continue": True, "permission": "deny", "userMessage": message, "agentMessage": message, "user_message": message, "agent_message": message}))
         else:
             print(json.dumps({"continue": True}))
+        return
+    if target == "copilot":
+        # Copilot reads one JSON object; no output means "no decision", so its own permission rules apply.
+        if decision == "deny":
+            print(json.dumps({"permissionDecision": "deny", "permissionDecisionReason": message}))
         return
     if decision == "deny":
         print(json.dumps({"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny", "permissionDecisionReason": message}}))
@@ -1062,12 +1083,41 @@ def _guard_key(api_key: str, action: Dict[str, str], target: str, summary: str) 
     return hashlib.sha256(material.encode()).hexdigest()
 
 
+def _arm_guard_deadline(target: str, on_error: str) -> None:
+    """Answer before the agent's hook timeout, which would otherwise let the command through."""
+    import signal
+    if not hasattr(signal, "SIGALRM"):
+        return  # Windows: no alarm; each request still has its own timeout.
+
+    def expired(_signum: int, _frame: Any) -> None:
+        if on_error == "open":
+            _guard_reply(target, "pass")
+        else:
+            _guard_reply(target, "deny", f"V19 did not answer within {GUARD_DEADLINE_SECONDS} seconds, so this command was blocked. Try again in a moment.")
+        sys.stdout.flush()
+        os._exit(EXIT_OK)
+
+    signal.signal(signal.SIGALRM, expired)
+    signal.alarm(GUARD_DEADLINE_SECONDS)
+
+
 def cmd_guard(args: argparse.Namespace) -> None:
     """Hook entry point: always exits 0 and answers in the hook's own JSON."""
+    try:
+        _run_guard(args)
+    finally:
+        import signal
+        if hasattr(signal, "SIGALRM"):
+            signal.alarm(0)
+
+
+def _run_guard(args: argparse.Namespace) -> None:
     target = args.target
     data = _read_hook_input()
     command = _hook_command(data)
     if target == "claude-code" and data.get("tool_name") not in (None, "Bash"):
+        sys.exit(EXIT_OK)
+    if target == "copilot" and (data.get("toolName") or data.get("tool_name")) not in (None, "bash", "powershell", "Bash"):
         sys.exit(EXIT_OK)
     action = classify_shell_command(command)
     if action is None:
@@ -1082,6 +1132,7 @@ def cmd_guard(args: argparse.Namespace) -> None:
             _guard_reply(target, "deny", f"V19 could not check this command ({why}), so it was blocked. Fix the connection to V19 and try again.")
         sys.exit(EXIT_OK)
 
+    _arm_guard_deadline(target, args.on_error)
     api_key = args.api_key or os.environ.get("VXL_API_KEY")
     if not api_key:
         unreachable("no V19 API key: set VXL_API_KEY to a key with governance:read and governance:request")
@@ -1092,7 +1143,7 @@ def cmd_guard(args: argparse.Namespace) -> None:
     state = _GuardState()
     key = _guard_key(api_key, action, target_name, summary)
     try:
-        client = VisionXIXLabs(api_key=api_key, base_url=args.base_url or os.environ.get("VXL_API_BASE", "https://visionxixlabs.com"))
+        client = VisionXIXLabs(api_key=api_key, base_url=args.base_url or os.environ.get("VXL_API_BASE", "https://visionxixlabs.com"), timeout_seconds=GUARD_REQUEST_TIMEOUT_SECONDS)
         # The gateway returns a waiting request when asked again, but not an approved one, so the guard
         # remembers its own request for this exact command and reads that one back.
         known = state.get(key)
@@ -1140,6 +1191,9 @@ def cmd_guard(args: argparse.Namespace) -> None:
     sys.exit(EXIT_OK)
 
 
+GUARD_TARGETS = ["claude-code", "cursor", "copilot"]
+
+
 def guard_hook_config(target: str, on_error: str, program: Optional[str] = None) -> Dict[str, Any]:
     # The full path to this script, so the hook works even when the agent's shell has a different PATH.
     program = program or _shlex.quote(os.path.realpath(__file__))
@@ -1147,6 +1201,10 @@ def guard_hook_config(target: str, on_error: str, program: Optional[str] = None)
     closed = on_error == "closed"
     if target == "cursor":
         return {"version": 1, "hooks": {"beforeShellExecution": [{"command": command, "timeout": 30000, **({"failClosed": True} if closed else {})}]}}
+    if target == "copilot":
+        # Copilot blocks the tool call when a preToolUse command hook crashes or exits non-zero, so a
+        # missing vxl fails closed on its own. Only the `bash` field: the guard runs on macOS and Linux.
+        return {"version": 1, "hooks": {"preToolUse": [{"type": "command", "matcher": "bash", "bash": command, "timeoutSec": 30}]}}
     # onFailure "block" also blocks the command if the hook itself can't start (vxl missing, crash).
     return {"hooks": {"PreToolUse": [{"matcher": "Bash", "hooks": [{"type": "command", "command": command, "timeout": 30, **({"onFailure": "block"} if closed else {})}]}]}}
 
@@ -1219,14 +1277,14 @@ def build_parser() -> argparse.ArgumentParser:
     p_ask.add_argument("--wait", type=int, default=0, help="Seconds to wait for a human approval (default 0).")
     p_ask.add_argument("--poll", type=int, default=5, help="Seconds between status checks while waiting.")
 
-    p_guard = sub.add_parser("guard", help="Agent hook: send risky shell commands to V19 before they run (Claude Code, Cursor).")
-    p_guard.add_argument("--for", dest="target", choices=["claude-code", "cursor"], default="claude-code", help="Which agent calls the hook.")
+    p_guard = sub.add_parser("guard", help="Agent hook: send risky shell commands to V19 before they run (Claude Code, Cursor, GitHub Copilot).")
+    p_guard.add_argument("--for", dest="target", choices=GUARD_TARGETS, default="claude-code", help="Which agent calls the hook.")
     p_guard.add_argument("--on-error", choices=["closed", "open"], default="closed", help="When V19 can't be reached: block risky commands (closed, default) or let them through (open).")
     p_guard.add_argument("--agent", default="coding-agent", help="Agent name shown to approvers.")
     p_guard.add_argument("--repo", help="Target shown to approvers (default: the working folder's name).")
     p_guard_sub = p_guard.add_subparsers(dest="guard_cmd")
     p_guard_cfg = p_guard_sub.add_parser("config", help="Print the hook settings to paste into the agent's config.")
-    p_guard_cfg.add_argument("--for", dest="target", choices=["claude-code", "cursor"], default="claude-code")
+    p_guard_cfg.add_argument("--for", dest="target", choices=GUARD_TARGETS, default="claude-code")
     p_guard_cfg.add_argument("--on-error", choices=["closed", "open"], default="closed")
 
     p_outcome = sub.add_parser("outcome", help="Report the outcome of an approved action.")

@@ -49,7 +49,7 @@ export default async function AgentGatewayPage() {
   const nameOf = (id: string) => { const u = users.find((x) => x.id === id); return u ? u.name || u.email || null : null; };
   return (
     <div className="w-full min-w-0">
-      <CockpitPageHeader title="Agent gateway" description="AI agents such as Cursor, Claude Code or your own ask V19 before consequential actions. Review and decide them here." howItWorks={<>
+      <CockpitPageHeader title="Agent gateway" description="AI agents such as Cursor, Claude Code, GitHub Copilot or your own ask V19 before consequential actions. Review and decide them here." howItWorks={<>
         <p>Connect an agent with an API key that has the governance:read and governance:request permissions, or add the V19 MCP server (/api/v1/mcp) to it. Every action it asks to take appears here with its outcome.</p>
         <p>Deploys, merges, infrastructure, data migrations, secrets and deletes need an owner or admin who did not create the agent&apos;s key. Production secret reads and deletes are always refused. Agents report their own actions: this is a cooperative control point, not a sandbox.</p>
       </>} />

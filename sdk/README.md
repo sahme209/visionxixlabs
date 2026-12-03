@@ -65,7 +65,7 @@ curl -fsS -H "Authorization: Bearer $VXL_API_KEY" \
   | jq -e '.gate.passed' >/dev/null || exit 1
 ```
 
-## Guard Claude Code and Cursor: `vxl guard`
+## Guard Claude Code, Cursor and GitHub Copilot: `vxl guard`
 
 `vxl guard` is a hook for coding agents. Harmless shell commands go to the
 agent's own permission rules. Commands that apply infrastructure, deploy,
@@ -74,12 +74,15 @@ or delete a resource become an agent gateway request first (`/api/v1/governance/
 scopes `governance:read` + `governance:request`), with passwords and tokens hidden.
 The command runs only when V19 allows it or a person approved that exact command
 (once, within 24 hours). By default the guard blocks risky commands when V19 can't
-be reached; `--on-error open` lets them through.
+be reached or doesn't answer within 20 seconds; `--on-error open` lets them through.
+For GitHub Copilot the hook covers Copilot CLI and Copilot agent sessions in VS Code
+(macOS and Linux), not Copilot cloud agent on github.com.
 
 ```bash
 export VXL_API_KEY="vxlk_live_…"
 vxl guard config --for claude-code   # add to .claude/settings.json
 vxl guard config --for cursor        # save as .cursor/hooks.json
+vxl guard config --for copilot       # save as .github/hooks/v19-guard.json or ~/.copilot/hooks/v19-guard.json
 ```
 
 ## Governed deploys from CI: `/api/v1/deployments`
