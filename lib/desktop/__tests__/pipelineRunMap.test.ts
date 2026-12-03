@@ -1,6 +1,6 @@
 /** @vitest-environment jsdom */
 import { createElement } from "react";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { buildRunGraph } from "../../pipelineRuns/runGraph";
 
@@ -83,4 +83,22 @@ it("switches to a timeline of when each stage ran", async () => {
   fireEvent.click(screen.getByRole("button", { name: "Timeline" }));
   expect(screen.getByRole("button", { name: /Build: started 0s in, took 4m 0s/ })).toBeTruthy();
   expect(screen.getByRole("button", { name: /Deploy production: started 5m 0s in/ })).toBeTruthy();
+});
+
+it("tabs the gated stage with its approval and lists every job on the side", async () => {
+  render(createElement(PipelineRunMap));
+  await screen.findByRole("button", { name: /Build: Succeeded/ });
+  expect(screen.getByText("V19 approval · production · waiting")).toBeTruthy();
+  const nav = screen.getByRole("navigation", { name: "All jobs" });
+  fireEvent.click(within(nav).getByRole("button", { name: "Deploy production" }));
+  expect(screen.getByRole("region", { name: "Deploy production jobs" })).toBeTruthy();
+});
+
+it("zooms the map without losing it", async () => {
+  render(createElement(PipelineRunMap));
+  await screen.findByRole("button", { name: /Build: Succeeded/ });
+  fireEvent.click(screen.getByRole("button", { name: "Zoom out" }));
+  expect((document.querySelector(".run-map-canvas") as HTMLElement).style.transform).toBe("scale(0.9)");
+  fireEvent.click(screen.getByRole("button", { name: "Zoom in" }));
+  expect((document.querySelector(".run-map-canvas") as HTMLElement).style.transform).toBe("");
 });
