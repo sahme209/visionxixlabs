@@ -1,0 +1,109 @@
+/**
+ * Next moves (pure): turns the company's numbers into a short, ranked list of what to do, split into
+ * what V19 is already doing on its own and what needs the founder. Every move says why, with the
+ * numbers behind it, and links to the accounts or page where it is acted on. Moves that spend money or
+ * contact people personally are always the founder's; V19 only takes the automatic steps it already
+ * runs (activation reminders, billing notices, status incidents).
+ */
+import type { ChannelQuality } from "./channelQuality";
+import type { FunnelReport } from "./funnelStages";
+import type { TrendSeries } from "./trends";
+
+export type MoveArea = "activation" | "revenue" | "retention" | "growth" | "product" | "reliability";
+export interface Move {
+  id: string;
+  who: "v19" | "you";
+  /** 1 = do first, 2 = this week, 3 = when there is time. */
+  priority: 1 | 2 | 3;
+  area: MoveArea;
+  title: string;
+  detail: string;
+  href?: string;
+  hrefLabel?: string;
+}
+export interface MovesInput {
+  funnel: FunnelReport | null;
+  channels: ChannelQuality | null;
+  revenue: { last30Cents: number; previous30Cents: number; changePct: number | null; paidWorkspaces: number } | null;
+  aiMarginPct: number | null;
+  atRisk: ReadonlyArray<{ label: string; reason: string }>;
+  topUnanswered: ReadonlyArray<{ topic: string; example?: string; count: number }>;
+  negativeByPage: ReadonlyArray<{ page: string; count: number }>;
+  openIncidents: number;
+  trends: readonly TrendSeries[] | null;
+  remindersOn: boolean;
+}
+export interface Moves { you: Move[]; v19: Move[] }
+
+export const AREA_LABEL: Record<MoveArea, string> = { activation: "Activation", revenue: "Revenue", retention: "Retention", growth: "Growth", product: "Product", reliability: "Reliability" };
+const plural = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString("en-US")} ${n === 1 ? one : many}`;
+const funnelHref = (q: string) => `/founder/funnel?${q}`;
+const MIN_CHANNEL_SIGNUPS = 5;
+
+/** Which channel to put more effort into, and which to question, from channels with enough sign-ups. */
+export function channelAdvice(c: ChannelQuality | null): Move[] {
+  if (!c) return [];
+  if (c.signups === 0) return [{ id: "tag-links", who: "you", priority: 3, area: "growth", title: "Tag the links you share", detail: "No sign-up has a recorded source yet. Add utm_source and utm_campaign to every link you post, so this page can tell you which channel brings customers.", href: "/founder/channels", hrefLabel: "Where customers come from" }];
+  const eligible = c.channels.filter((x) => x.signups >= MIN_CHANNEL_SIGNUPS && x.deployedPct !== null);
+  if (eligible.length < 2) return [{ id: "more-data", who: "you", priority: 3, area: "growth", title: "Not enough sign-ups per channel to compare yet", detail: `Channels are compared once two of them have ${MIN_CHANNEL_SIGNUPS}+ sign-ups. ${c.best ? `So far ${c.best.label} has brought the most paying customers (${c.best.paying}).` : "No channel has brought a paying customer yet."}`, href: "/founder/channels", hrefLabel: "Where customers come from" }];
+  // Paying share decides when anyone pays; otherwise deployment share, the earliest sign of a real user.
+  const anyPaying = eligible.some((x) => x.paying > 0);
+  const score = (x: (typeof eligible)[number]) => (anyPaying ? (x.payingPct ?? 0) * 1000 + (x.deployedPct ?? 0) : (x.deployedPct ?? 0));
+  const ranked = [...eligible].sort((a, b) => score(b) - score(a) || b.signups - a.signups);
+  const best = ranked[0], worst = ranked[ranked.length - 1];
+  if (score(best) === score(worst)) return [];
+  const metric = anyPaying ? "became paying customers" : "ran a deployment";
+  const share = (x: typeof best) => (anyPaying ? x.payingPct : x.deployedPct) ?? 0;
+  return [{
+    id: `shift-${best.channel}-${worst.channel}`, who: "you", priority: 2, area: "growth",
+    title: `Put more effort into ${best.label}, less into ${worst.label}`,
+    detail: `${share(best)}% of ${best.label} sign-ups ${metric} (${best.signups} sign-ups), against ${share(worst)}% from ${worst.label} (${worst.signups}). Shift posting time or any spend toward ${best.label}; any spending stays your call.`,
+    href: funnelHref(`channel=${worst.channel}`), hrefLabel: `See ${worst.label} accounts`,
+  }];
+}
+
+export function nextMoves(i: MovesInput): Moves {
+  const you: Move[] = [], v19: Move[] = [];
+  const f = i.funnel;
+  if (f) {
+    const st = (s: string) => f.stages.find((x) => x.stage === s)?.count ?? 0;
+    const noRepo = st("no_repository"), noDeploy = st("no_deployment"), quiet = st("quiet"), active = st("active");
+    const r = f.reminders;
+    if (noRepo + noDeploy > 0) {
+      if (i.remindersOn) {
+        v19.push({ id: "activation-reminders", who: "v19", priority: 1, area: "activation", title: `Reminding ${plural(noRepo + noDeploy, "stalled workspace")} to finish setup`, detail: `${plural(noRepo, "workspace")} without a repository, ${plural(noDeploy, "workspace")} with a repository but no deployment. ${plural(r.sent30, "reminder")} sent in 30 days; ${plural(r.advanced, "workspace")} moved forward after one. ${r.due > 0 ? `${plural(r.due, "more")} go out on the next daily run.` : "None waiting for the next run."}`, href: funnelHref("stage=no_repository"), hrefLabel: "See stalled accounts" });
+      } else {
+        you.push({ id: "reminders-off", who: "you", priority: 1, area: "activation", title: "Automatic setup reminders are switched off", detail: `${plural(noRepo + noDeploy, "workspace")} stalled before their first deployment get no reminder while ACTIVATION_NUDGES is off.`, href: funnelHref("stage=no_repository"), hrefLabel: "See stalled accounts" });
+      }
+    }
+    if (r.past > 0) you.push({ id: "past-window", who: "you", priority: 2, area: "activation", title: `Write to ${plural(r.past, "workspace")} stalled past the automatic reminder`, detail: "They were set up weeks ago and never deployed. A short personal note from the founder asking what got in the way recovers more of these than another automatic email.", href: funnelHref("stage=no_deployment"), hrefLabel: "See them" });
+    if (f.biggestLeak) {
+      const l = f.biggestLeak;
+      you.push({ id: "biggest-leak", who: "you", priority: 1, area: "activation", title: `Biggest leak: ${l.from.toLowerCase()} → ${l.to.toLowerCase()}`, detail: `Only ${l.pct}% make this step (${l.converted} of ${l.reached}). Improving this one step moves every number after it, so it is the best place to spend product time this week.`, href: "/founder/funnel", hrefLabel: "Open the funnel" });
+    }
+    if (active > 0) you.push({ id: "upgrade-prospects", who: "you", priority: i.revenue && i.revenue.paidWorkspaces === 0 ? 1 : 2, area: "revenue", title: `${plural(active, "active workspace")} ${active === 1 ? "is" : "are"} not paying yet`, detail: "They deploy with V19 every week, so they already get value. They are your best upgrade prospects: show them what a paid plan adds for their team.", href: funnelHref("stage=active"), hrefLabel: "See prospects" });
+    if (quiet > 0) you.push({ id: "gone-quiet", who: "you", priority: 2, area: "retention", title: `${plural(quiet, "workspace")} deployed, then went quiet`, detail: `No deployment or AI use for more than 14 days. Ask what changed; each one recovered is a customer you already paid to acquire.`, href: funnelHref("stage=quiet"), hrefLabel: "See them" });
+  }
+  if (i.revenue) {
+    const rv = i.revenue;
+    if (rv.paidWorkspaces === 0 && rv.last30Cents === 0) you.push({ id: "first-customer", who: "you", priority: 1, area: "revenue", title: "Win the first paying customer", detail: "Nothing has been collected yet. Every valuation step from here depends on revenue, so the first payment matters more than any other number on this page.", href: funnelHref("stage=active"), hrefLabel: "Best prospects" });
+    else if (rv.changePct !== null && rv.changePct < 0) you.push({ id: "revenue-down", who: "you", priority: 1, area: "revenue", title: `Revenue fell ${Math.abs(rv.changePct)}% on the month before`, detail: "Check which workspaces paid less: a cancelled plan, a failed payment or lower AI use. The money page breaks it down by month and source.", href: "/founder/money", hrefLabel: "Money by month" });
+  }
+  if (i.atRisk.length > 0) {
+    const billing = i.atRisk.filter((a) => a.reason === "Payment past due" || a.reason === "Cancels at the end of the period").length;
+    if (billing > 0) v19.push({ id: "billing-notices", who: "v19", priority: 1, area: "retention", title: `Emailing ${plural(billing, "workspace")} about a payment or cancellation`, detail: "Failed-payment and scheduled-cancellation notices go out automatically every day, each recorded in the audit log.", href: "/founder/automation", hrefLabel: "Done automatically" });
+    const idle = i.atRisk.length - billing;
+    if (idle > 0) you.push({ id: "idle-paying", who: "you", priority: 1, area: "retention", title: `${plural(idle, "paying workspace")} with no activity in 14 days`, detail: "They pay but stopped using V19, the strongest early sign of a cancellation. Reach out before the next invoice.", href: "/founder/workspaces?filter=at_risk", hrefLabel: "See at-risk accounts" });
+  }
+  if (i.aiMarginPct !== null && i.aiMarginPct < 0) you.push({ id: "ai-margin", who: "you", priority: 1, area: "revenue", title: `AI is sold below cost (${i.aiMarginPct}% margin)`, detail: "Each AI call loses money at current prices. Review the model mix or the credit price before usage grows.", href: "/founder/money", hrefLabel: "Money by month" });
+  if (i.openIncidents > 0) v19.push({ id: "incidents", who: "v19", priority: 1, area: "reliability", title: `Handling ${plural(i.openIncidents, "open status incident")}`, detail: "The hourly status check opened it and will post updates and resolve it once checks pass again.", href: "/status", hrefLabel: "Status page" });
+  const gap = i.topUnanswered.find((t) => t.count >= 3);
+  if (gap) you.push({ id: "answer-gap", who: "you", priority: 2, area: "product", title: `Customers keep asking about "${gap.topic}"`, detail: `${plural(gap.count, "question")} in 30 days that Ask V19 could not answer${gap.example ? `, for example "${gap.example.slice(0, 90)}"` : ""}. A docs page or a product fix closes it for everyone.`, href: "/founder/support", hrefLabel: "Support" });
+  const page = i.negativeByPage.find((p) => p.count >= 3);
+  if (page) you.push({ id: "fix-page", who: "you", priority: 2, area: "product", title: `Fix ${page.page}`, detail: `${plural(page.count, "frustrated or negative report")} about this page in 30 days.`, href: "/founder/week", hrefLabel: "This week" });
+  const signups = i.trends?.find((t) => t.key === "workspaces");
+  if (signups && signups.changePct !== null && signups.changePct <= -20) you.push({ id: "signups-slowing", who: "you", priority: 2, area: "growth", title: `New workspaces down ${Math.abs(signups.changePct)}% in 4 weeks`, detail: `${signups.last4} in the last 4 weeks against ${signups.prev4} before. Post where your best channel lives this week.`, href: "/founder/channels", hrefLabel: "Where customers come from" });
+  you.push(...channelAdvice(i.channels));
+  const order = (a: Move, b: Move) => a.priority - b.priority;
+  return { you: you.sort(order).slice(0, 8), v19: v19.sort(order).slice(0, 6) };
+}
