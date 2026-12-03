@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 
 const mocks = vi.hoisted(() => ({
+  blockedRelease: vi.fn(async (): Promise<unknown> => null),
   resolveSession: vi.fn(),
   findEnvironment: vi.fn(),
   findTarget: vi.fn(),
@@ -20,6 +21,7 @@ vi.mock("@/lib/releaseops/deployApprovals", () => ({ requiredApprovalsFor: mocks
 vi.mock("@/lib/desktop/resolveRequestDesktopSession", () => ({ resolveRequestDesktopSession: mocks.resolveSession }));
 vi.mock("@/lib/db", () => ({
   prisma: {
+    blockedRelease: { findUnique: mocks.blockedRelease },
     environment: { findUnique: mocks.findEnvironment },
     deploymentTarget: { findUnique: mocks.findTarget },
     serviceDeploymentTarget: { findUnique: async () => null },

@@ -38,6 +38,7 @@ import { serializeDeploymentExecution } from "@/lib/releaseops/deploymentExecuti
 import { deploymentEvidence } from "@/lib/releaseops/deploymentEvidence";
 import { dispatchWebhookEvent } from "@/lib/webhooks/dispatchWebhookEvent";
 import { recordDeploymentConfigSnapshot, type ConfigSnapshotRepo } from "@/lib/releaseops/deploymentConfigSnapshot";
+import { blockedReleaseFor, blockedReleaseRefusal } from "@/lib/releaseops/blockedReleases";
 import {
   releaseDeploymentDispatch,
   reserveDeploymentDispatch,
@@ -88,6 +89,10 @@ export async function POST(request: NextRequest): Promise<Response> {
   if (chosen.deployMode === "image" && !digest) return refuse("rollback_target_not_pinned", 409);
 
   const { environmentId, repositoryFullName } = chosen;
+  // Rolling back to a commit that has since been blocked would redeploy known-bad code.
+  const block = await blockedReleaseFor(organizationId, repositoryFullName, commitSha);
+  if (block === undefined) return refuse("blocked_releases_unavailable", 503);
+  if (block) return refuse("release_blocked", 409, { commitSha, message: blockedReleaseRefusal(commitSha, block).message });
   const repo = parseRepositoryFullName(repositoryFullName);
   if (!repo) return refuse("invalid_repository_full_name", 409);
 

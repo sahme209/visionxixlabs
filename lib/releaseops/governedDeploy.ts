@@ -40,6 +40,8 @@ import { buildOnceDigestFor } from "@/lib/releaseops/buildOnceDigest";
 import { changeTicketGate } from "@/lib/releaseops/changeTicketStore";
 import { archivedTenantOf } from "@/lib/releaseops/archivedTenant";
 import { PREVIEW_CLOSED_TAG } from "@/lib/releaseops/previewEnvironments";
+import { decideVersionRule } from "@/lib/releaseops/versionRule";
+import { blockedReleaseFor, blockedReleaseRefusal } from "@/lib/releaseops/blockedReleases";
 import { decideSecretScanGate, secretScanGateEnabled } from "@/lib/releaseops/secretScanGate";
 import { certGateEnabled, decideCertificateGate } from "@/lib/certificates/certificateInventory";
 import { decideRepoHardeningGate, repoHardeningEnabled } from "@/lib/releaseops/repoHardeningGate";
@@ -134,6 +136,9 @@ export async function runGovernedDeploy(request: NextRequest, session: GovernedD
   if (archived) return NextResponse.json({ ok: false, error: "tenant_archived", tenant: archived }, { status: 409 });
   // A closed preview environment (its pull request closed, or it expired) keeps its history but takes no new deployments.
   if (environment.tags?.includes(PREVIEW_CLOSED_TAG)) return NextResponse.json({ ok: false, error: "preview_environment_closed" }, { status: 409 });
+  // A version rule (version-rule:<range>) only lets matching Git tags through, even on an emergency bypass.
+  const versionRule = decideVersionRule(environment.tags, sourceKind, sourceRef);
+  if (!versionRule.ok) return NextResponse.json(versionRule, { status: 409 });
   if (emergencyBypass) {
     if (environment.tier !== "prod") {
       return NextResponse.json({ ok: false, error: "production_bypass_only" }, { status: 400 });
@@ -296,6 +301,10 @@ export async function runGovernedDeploy(request: NextRequest, session: GovernedD
   }
   // The branch can't have moved between finding the digest and checking policy.
   if (digestCommit && policy.sourceCommitSha !== digestCommit) return NextResponse.json({ ok: false, error: "source_ref_moved" }, { status: 409 });
+  // A blocked release never deploys, not even on an emergency bypass.
+  const block = await blockedReleaseFor(organizationId, repositoryFullName, policy.sourceCommitSha);
+  if (block === undefined) return NextResponse.json({ ok: false, error: "blocked_releases_unavailable" }, { status: 503 });
+  if (block) return gateRefusal(organizationId, environmentId, repositoryFullName, blockedReleaseRefusal(policy.sourceCommitSha, block), 409, String(session.userId));
 
   // Blocking deployment checks for earlier stages must have passed in CI for this exact commit.
   // An audited emergency bypass skips them, as it skips branch policy.

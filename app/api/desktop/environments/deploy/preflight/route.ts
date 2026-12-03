@@ -26,6 +26,8 @@ import { readStabilityWarning, type StabilityRepo } from "@/lib/releaseops/stabi
 import { approvalRequestStatus, bypassAgreement, findUsableApproval } from "@/lib/releaseops/deployApprovals";
 import { assessDeployRisk, deployApprovalsRequired } from "@/lib/releaseops/deployRisk";
 import { readErrorBudget } from "@/lib/slo/sloSampleStore";
+import { decideVersionRule } from "@/lib/releaseops/versionRule";
+import { blockedReleaseFor, blockedReleaseRefusal } from "@/lib/releaseops/blockedReleases";
 import { certGateEnabled, decideCertificateGate } from "@/lib/certificates/certificateInventory";
 
 export const dynamic = "force-dynamic";
@@ -180,6 +182,12 @@ export async function POST(request: NextRequest): Promise<Response> {
   // What else the deploy will check, reported here so "ready" means the deploy would go ahead.
   // The commit is still returned when blocked, so an approval can be requested for it.
   const blockers: Array<{ error: string; message?: string; requiredApprovals?: number }> = [];
+  // Same version rule and blocked-release checks the deploy applies, bypass or not.
+  const versionRule = decideVersionRule(environment.tags, sourceKind, sourceRef);
+  if (!versionRule.ok) blockers.push({ error: versionRule.error, message: versionRule.message });
+  const block = await blockedReleaseFor(organizationId, repositoryFullName, decision.sourceCommitSha);
+  if (block === undefined) blockers.push({ error: "blocked_releases_unavailable" });
+  else if (block) blockers.push({ error: "release_blocked", message: blockedReleaseRefusal(decision.sourceCommitSha, block).message });
   if (!emergencyBypass) {
     const gates = await commitGates(prisma as unknown as DeploymentCheckGateRepo & RingGateRepo, { organizationId, environmentId, repositoryFullName, commitSha: decision.sourceCommitSha, now: new Date() });
     if (!gates.ok) {
