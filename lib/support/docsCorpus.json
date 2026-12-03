@@ -496,49 +496,49 @@
    "title": "Prerequisites",
    "text": "A supported macOS, Windows, or Linux system listed on the download page Permission to install software on the workstation HTTPS access to the configured V19 API and any integrations you enable An organization identity and connector accounts supplied by your administrator",
    "source": "app/docs/getting-started/page.tsx",
-   "sourceSha256": "026b3c841b5283b22f5afa6cb282a2bd26f5beb78e32d985135b3384df08c096"
+   "sourceSha256": "3d2b6416fd62413fafa52642ee767ccece3a886725d127417be396fc699d0ef1"
   },
   {
    "href": "/docs/getting-started#install",
    "title": "Step 1 — Download and install",
    "text": "Open Download V19 . Choose the architecture that matches your device. When a verified installer is available, its download link opens the matching file. A check availability link asks the service to look up the current release for that platform. Confirm the displayed version and read the platform-specific signing or notarization status. Detached GPG signatures verify release origin, but they do not replace operating-system code signing. Follow your organization's software-installation policy. Follow the desktop installation guide for macOS, Windows, or Linux. On Windows, the simplest route is V19 Studio in the Microsoft Store , which Microsoft signs and updates. The macOS builds are signed and notarized by Apple. If your operating system still warns you, follow your organization's policy before going further.",
    "source": "app/docs/getting-started/page.tsx",
-   "sourceSha256": "026b3c841b5283b22f5afa6cb282a2bd26f5beb78e32d985135b3384df08c096"
+   "sourceSha256": "3d2b6416fd62413fafa52642ee767ccece3a886725d127417be396fc699d0ef1"
   },
   {
    "href": "/docs/getting-started#authenticate",
    "title": "Step 2 — Authenticate the desktop",
    "text": "The app opens a short-lived pairing flow in your browser. Sign in with the organization identity your administrator configured, review the request, and approve it. V19 polls the pairing status and receives a scoped desktop session after approval. A failed, expired, or rejected request remains visible and must not be reported as connected.",
    "source": "app/docs/getting-started/page.tsx",
-   "sourceSha256": "026b3c841b5283b22f5afa6cb282a2bd26f5beb78e32d985135b3384df08c096"
+   "sourceSha256": "3d2b6416fd62413fafa52642ee767ccece3a886725d127417be396fc699d0ef1"
   },
   {
    "href": "/docs/getting-started#configure",
    "title": "Step 3 — Configure integrations",
-   "text": "A fresh installation should show useful empty states. Add only the repositories, applications, environments, clients, and connectors required for the deployment workflow you intend to run. Begin with the GitHub App and select only the repositories required for your workflow. AWS ECS delivery additionally requires a configured environment target and OIDC role. Other integrations remain unavailable until their server registration and live validation succeed. Under Import in the web console, paste a Harness pipeline YAML, an Octopus deployment process (Config-as-Code OCL or API JSON), a GitHub Actions workflow, a .gitlab-ci.yml or a declarative Jenkinsfile. V19 previews the environments, approvals and steps it found and creates the environments for you. An approval carries over to every environment it held in the source, a production environment always gets at least one approval, and anything V19 doesn't import (lifecycles, channels, tenants, variables, retention) is listed under Set up by hand . Your first Harness or Octopus import that deploys somewhere makes production services free for 6 months once service charges apply. See Moving from Harness or Octopus . First check whether desktop enrollment is enabled for that provider and workspace. If the app labels setup blocked, it will not request provider secrets; an administrator must complete the scoped connector-management setup. A successful status must come from a real configured integration response—sample connectors and th",
+   "text": "A fresh installation should show useful empty states. Add only the repositories, applications, environments, clients, and connectors required for the deployment workflow you intend to run. Begin with the GitHub App and select only the repositories required for your workflow. AWS ECS delivery additionally requires a configured environment target and OIDC role. Other integrations remain unavailable until their server registration and live validation succeed. Under Import in the cockpit, paste a Harness pipeline YAML, an Octopus deployment process (Config-as-Code OCL or API JSON), a GitHub Actions workflow, a .gitlab-ci.yml or a declarative Jenkinsfile. V19 previews the environments, approvals and steps it found and creates the environments for you. An approval carries over to every environment it held in the source, a production environment always gets at least one approval, and anything V19 doesn't import (lifecycles, channels, tenants, variables, retention) is listed under Set up by hand . Your first Harness or Octopus import that deploys somewhere makes production services free for 6 months once service charges apply. See Moving from Harness or Octopus . First check whether desktop enrollment is enabled for that provider and workspace. If the app labels setup blocked, it will not request provider secrets; an administrator must complete the scoped connector-management setup. A successful status must come from a real configured integration response—sample connectors and the we",
    "source": "app/docs/getting-started/page.tsx",
-   "sourceSha256": "026b3c841b5283b22f5afa6cb282a2bd26f5beb78e32d985135b3384df08c096"
+   "sourceSha256": "3d2b6416fd62413fafa52642ee767ccece3a886725d127417be396fc699d0ef1"
   },
   {
    "href": "/docs/getting-started#workflow",
    "title": "Step 4 — Complete a deployment workflow",
    "text": "{GOVERNED_JOURNEY.map((stage, index) => ( ))} In desktop builds containing this guide, Documentation provides buttons to open each of these screens. Missing credentials, policy approval or provider validation remain blockers. Capture deployment intake and required operational context. Resolve readiness checks, missing permissions, and dependencies. Generate or select the versioned playbook. Collect required approvals and separation-of-duties decisions. Follow guided execution; unavailable or failed adapters remain explicit. Run validation or schedule deferred validation with an owner. Collect evidence, review audit history, and close only when exit criteria pass. For the released AWS ECS path, approval dispatches the tenant-owned GitHub Actions workflow. Treat any unavailable adapter as a blocker rather than a made-up success.",
    "source": "app/docs/getting-started/page.tsx",
-   "sourceSha256": "026b3c841b5283b22f5afa6cb282a2bd26f5beb78e32d985135b3384df08c096"
+   "sourceSha256": "3d2b6416fd62413fafa52642ee767ccece3a886725d127417be396fc699d0ef1"
   },
   {
    "href": "/docs/getting-started#example-plan-metadata",
    "title": "Example plan metadata",
    "text": "This illustrative release intake excerpt records an application, environment, source branch, pending pull request approval, and rollback availability. A complete release request also needs its scoped inputs and evidence. Review all required approvals before execution.",
    "source": "app/docs/getting-started/page.tsx",
-   "sourceSha256": "026b3c841b5283b22f5afa6cb282a2bd26f5beb78e32d985135b3384df08c096"
+   "sourceSha256": "3d2b6416fd62413fafa52642ee767ccece3a886725d127417be396fc699d0ef1"
   },
   {
    "href": "/docs/getting-started#next",
    "title": "Next steps",
    "text": "→ Desktop installation details → AWS setup and permissions → Explore the isolated product sandbox",
    "source": "app/docs/getting-started/page.tsx",
-   "sourceSha256": "026b3c841b5283b22f5afa6cb282a2bd26f5beb78e32d985135b3384df08c096"
+   "sourceSha256": "3d2b6416fd62413fafa52642ee767ccece3a886725d127417be396fc699d0ef1"
   },
   {
    "href": "/docs/governance-approvals#who",
@@ -1490,56 +1490,56 @@
    "title": "Choose an active workspace",
    "text": "When more than one workspace is available, use the sidebar's Active workspace selector, choose the intended workspace and select Open workspace . The browser opens Control in that workspace. With one current workspace, the sidebar may show its name without a selector. The server checks your signed-in account and accepted membership before saving the browser selection. Recheck the workspace name and role before preparing any action. Switching does not copy records, create a connection or carry an approval into another workspace.",
    "source": "app/docs/workspaces/page.tsx",
-   "sourceSha256": "a5187cb734c7240322988a64f537f5ef69bf5c98904e1ec6706cadd866831f4e"
+   "sourceSha256": "e3f1ba430c572dce5f2ba15b91704224b3ce6efc0effa50ba0cde71ae3106b47"
   },
   {
    "href": "/docs/workspaces#recover",
    "title": "Recover unavailable workspace access",
    "text": "Workspaces is a recovery destination that directs you to the sidebar. If the current selection is no longer available, choose another workspace offered to your account and select Open workspace . A pending invitation or a workspace ID on its own doesn't make you a member; the invitation has to be accepted. If no valid workspace is offered, confirm the signed-in account and ask an owner or admin to review membership. Do not repeatedly submit a removed workspace or treat a cached page as current access. See Members and roles for invitations and access requests.",
    "source": "app/docs/workspaces/page.tsx",
-   "sourceSha256": "a5187cb734c7240322988a64f537f5ef69bf5c98904e1ec6706cadd866831f4e"
+   "sourceSha256": "e3f1ba430c572dce5f2ba15b91704224b3ce6efc0effa50ba0cde71ae3106b47"
   },
   {
    "href": "/docs/workspaces#devices",
    "title": "Browser context and paired devices are separate",
    "text": "Browser workspace selection does not switch or re-pair the desktop Agent. Check the account and workspace in each surface before continuing. Use Settings and sessions to inspect your paired devices for the current workspace. Every protected operation still needs its own current role, provider access, policy and approval checks. Opening a workspace is not permission to deploy or approve someone else's request.",
    "source": "app/docs/workspaces/page.tsx",
-   "sourceSha256": "a5187cb734c7240322988a64f537f5ef69bf5c98904e1ec6706cadd866831f4e"
+   "sourceSha256": "e3f1ba430c572dce5f2ba15b91704224b3ce6efc0effa50ba0cde71ae3106b47"
   },
   {
    "href": "/docs/workspaces#insights",
    "title": "Delivery insights for the workspace",
    "text": "In the cockpit, Insights shows how often the workspace ships and how quickly it recovers: workflow runs and runs per week, run success rate and median time to complete over the last 30 days, and open incidents with median time to mitigate and resolve over the last 90 days. Figures come only from recorded workflow runs and incidents. The by-repository table adds lead time: the median from commit to a successful deployment, counted only for runs where V19 recorded the timestamp of the exact deployed commit (runs from before this was recorded are left out). A workflow failure is not always a failed change, so treat these as operating signals rather than DORA certification. When blocking deployment checks exist, Insights also counts how many recorded deployments in the window had passing evidence for every one of them, how many had a failed check, and how many had no evidence (for example runs before a check was added, or emergency bypasses). It uses today's blocking checks and matches results by commit. Insights also summarizes AI agent requests over the last 30 days: how many there were and from how many agents, how many were approved or allowed, rejected or refused, or are still waiting, and how they were sorted into review lanes. Insights also counts deployments refused by a release gate in the last 30 days, by reason: outside the change window, during a freeze, a stability warning without a reason, blocking checks not passed, or the previous ring not deployed. A rising count",
    "source": "app/docs/workspaces/page.tsx",
-   "sourceSha256": "a5187cb734c7240322988a64f537f5ef69bf5c98904e1ec6706cadd866831f4e"
+   "sourceSha256": "e3f1ba430c572dce5f2ba15b91704224b3ce6efc0effa50ba0cde71ae3106b47"
   },
   {
    "href": "/docs/workspaces#variables",
    "title": "Configuration variables per environment",
-   "text": "In the cockpit, Variables holds plain configuration such as a base URL, log level or feature switch. Set a workspace default, then override it for an environment that needs a different value; environments without an override inherit the default. A notice lists names that are set for some environments but have no default, so a missing value is visible before a release. Each environment shows a short fingerprint of what it resolves to, which changes whenever any value it sees changes. Owners and admins can add, edit and remove variables. Edits carry the version you loaded, so a change made by someone else in the meantime is reported instead of overwritten. Names and values that look like credentials are refused: keep secrets in scoped credentials. Passing variables into deployment workflows is not connected yet, so this page does not change any running service. When the desktop app dispatches a deployment to an environment, V19 records that environment's fingerprint and resolved values with the deployment. Each fingerprint card then says whether the configuration still matches the last recorded deployment or has changed since. Feature switches shows every variable named FEATURE_… as on, off or its value in each environment, so staged exposure is visible at a glance. Compare before promoting lists the values that differ between two environments, and names that exist in only one of them. If the snapshot cannot be recorded, the deployment still runs and the card says no fingerprin",
+   "text": "In the cockpit, Variables holds plain configuration such as a base URL, log level or feature switch. Set a workspace default, then override it for an environment that needs a different value; environments without an override inherit the default. A notice lists names that are set for some environments but have no default, so a missing value is visible before a release. Each environment shows a short fingerprint of what it resolves to, which changes whenever any value it sees changes. Owners and admins can add, edit and remove variables. Edits carry the version you loaded, so a change made by someone else in the meantime is reported instead of overwritten. Names and values that look like credentials are refused unless the value is a secret reference (below): keep secrets in your secret manager or in scoped credentials. V19 doesn't inject variables into deployment workflows itself; your CI loads them with the API described below, so editing this page doesn't change a running service until its next deployment. When the desktop app dispatches a deployment to an environment, V19 records that environment's fingerprint and resolved values with the deployment. Each fingerprint card then says whether the configuration still matches the last recorded deployment or has changed since. Feature switches shows every variable named FEATURE_… as on, off or its value in each environment, so staged exposure is visible at a glance. Compare before promoting lists the values that differ between two",
    "source": "app/docs/workspaces/page.tsx",
-   "sourceSha256": "a5187cb734c7240322988a64f537f5ef69bf5c98904e1ec6706cadd866831f4e"
+   "sourceSha256": "e3f1ba430c572dce5f2ba15b91704224b3ce6efc0effa50ba0cde71ae3106b47"
   },
   {
    "href": "/docs/workspaces#services",
    "title": "Service catalog",
    "text": "In the cockpit, Services lists every connected repository with its components and owning teams, its guardrails (whether a CODEOWNERS file exists and whether the default branch is protected, from the repository's last scan), the latest recorded run in each environment over the last 90 days, and how many recent finished runs failed. It is built from recorded data only and is not the live state of your systems; owners appear once components are recorded in V19.",
    "source": "app/docs/workspaces/page.tsx",
-   "sourceSha256": "a5187cb734c7240322988a64f537f5ef69bf5c98904e1ec6706cadd866831f4e"
+   "sourceSha256": "e3f1ba430c572dce5f2ba15b91704224b3ce6efc0effa50ba0cde71ae3106b47"
   },
   {
    "href": "/docs/workspaces#webhooks",
    "title": "Webhooks",
    "text": "In the cockpit, Webhooks sends V19 events to an address you choose, for example a Slack or pager bridge. Owners and admins add a webhook with a name, a public https:// address and the events it should receive, such as deployment.blocked or agent_gateway.request_pending . Each event in the list says when it fires. When you add a webhook, V19 shows its signing secret once. Copy it into your receiver and check the signature on every delivery. Private and internal addresses are refused, and a webhook that keeps failing is switched off automatically. Revoke a webhook at any time; members can see the list but cannot change it. Choose Show recent deliveries under a webhook to see its last 25 attempts: the event, the attempt number, whether it was delivered, will retry or was given up, and the HTTP status your receiver returned. Event contents and your receiver's replies are not shown there. Owners and admins can choose Send test to send one signed webhook.ping delivery and see the HTTP status your receiver returned. A test is sent once, is never retried and does not count toward switching the webhook off; one test per webhook per minute is allowed.",
    "source": "app/docs/workspaces/page.tsx",
-   "sourceSha256": "a5187cb734c7240322988a64f537f5ef69bf5c98904e1ec6706cadd866831f4e"
+   "sourceSha256": "e3f1ba430c572dce5f2ba15b91704224b3ce6efc0effa50ba0cde71ae3106b47"
   },
   {
    "href": "/docs/workspaces#cockpit-pages",
    "title": "Every cockpit page",
    "text": "The cockpit sidebar, in order, with what each page is for: Overview : Workspace summary, release governance, deployment freeze, the five most recent deployments with their outcome, and next steps. Governance : Pending Agent approvals, roles, environment policy, promotion lifecycles and policy as code. Guide Insights : Delivery and recovery figures, deployment check evidence and the release evidence pack. Guide Services : Repositories with owners, guardrails, the latest run per environment, deploy templates (Kubernetes rollouts, serverless, Helm, Terraform, CloudFormation, S3 and more) and delete runbook templates for a Kubernetes resource or a CloudFormation stack. Guide Variables : Configuration per environment, variable sets, feature switches and comparisons. Guide Checks : Deployment checks per release stage, results and the generated CI workflow. Guide AI & Agents : AI settings and Agent activity. Guide Agent gateway : Governance keys and requests from external agents. Guide Trust tools : Read-only tools that inspect your connected systems. Guide Airflow : Airflow connection and automations. Guide Integrations : Connected providers and their status. Guide Apps & skills : Plugins and skills available to the workspace. Guide Members : People, roles and invitations. Guide Usage & billing : Plan, usage and invoices. Guide Audit & Security : Audit log and security settings. Guide API keys : Keys for CI, SDKs and agents, with scopes. Guide Webhooks : Send chosen events to Slack",
    "source": "app/docs/workspaces/page.tsx",
-   "sourceSha256": "a5187cb734c7240322988a64f537f5ef69bf5c98904e1ec6706cadd866831f4e"
+   "sourceSha256": "e3f1ba430c572dce5f2ba15b91704224b3ce6efc0effa50ba0cde71ae3106b47"
   }
  ]
 }
