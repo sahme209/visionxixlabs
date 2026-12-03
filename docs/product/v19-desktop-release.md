@@ -34,7 +34,7 @@ When the candidate is verified, the publish job asks V19 (`POST /api/v1/governan
 - Separation of duties applies: when the workspace has another owner or admin, the person whose API key made the request cannot approve it.
 - The job fails closed: no key, an API error, a rejection, an expiry, an active production freeze, or a policy decision that would allow it without a person all stop the release before anything is signed or uploaded.
 - The publish job waits up to about 5 hours 45 minutes (GitHub's 6-hour job limit). With no decision by then the job stops; re-run the publish job to ask again. The GitHub environment reviewer it replaces could wait up to 30 days.
-- The key is the `V19_DESKTOP_RELEASE_API_KEY` repository secret when set, otherwise `V19_API_KEY`. It needs the `governance:request` scope.
+- The key is the `V19_DESKTOP_RELEASE_API_KEY` repository secret when set, otherwise `V19_API_KEY`. It needs the `governance:request` scope, which also lets it read the decision on the requests it made. If V19 refuses that read, the gate stops at once instead of waiting until the job times out.
 
 The V19-started publish job runs in the GitHub environment `desktop-release-v19`, which has no GitHub reviewer: V19 is the gate. Starting **Desktop release** by hand on GitHub still runs in `desktop-release` and still waits for its GitHub reviewer. Both paths still require `AXIOM_DESKTOP_PUBLICATION_READY`.
 

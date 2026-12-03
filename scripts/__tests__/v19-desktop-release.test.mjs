@@ -137,6 +137,24 @@ test("a rejection, or an approval by policy without a person, stops the publicat
   });
 });
 
+test("a refused read of the decision stops instead of waiting for hours", async () => {
+  const server = createServer((req, res) => {
+    req.resume();
+    req.on("end", () => {
+      if (req.method === "POST") { res.writeHead(201, { "Content-Type": "application/json" }); res.end(JSON.stringify({ ok: true, request: { id: "req_1", status: "pending", policyDecision: "require_approval", mayProceed: false } })); return; }
+      res.writeHead(403, { "Content-Type": "application/json" }); res.end(JSON.stringify({ ok: false, error: "missing_scope", requiredScope: "governance:read" }));
+    });
+  });
+  await new Promise((r) => server.listen(0, "127.0.0.1", r));
+  try {
+    const r = await gate(`http://127.0.0.1:${server.address().port}`, ["request"], { V19_GATE_WAIT_SECONDS: "60" });
+    assert.equal(r.status, 1);
+    assert.match(r.text, /refused to show the decision.*missing_scope/);
+  } finally {
+    server.close();
+  }
+});
+
 test("without an API key nothing is published", async () => {
   const r = await gate("http://127.0.0.1:9", ["request"], { V19_API_KEY: "" });
   assert.equal(r.status, 1);
