@@ -97,6 +97,11 @@ export async function approvalRequestStatus(input: { organizationId: string; env
     const have = approvalsOf(latest.approvals).length;
     return `Approval requested: ${have} of ${n} recorded. Waiting for ${who} to decide in the web cockpit under Governance.`;
   }
+  if (!group) {
+    // A one-person workspace can't meet the rule: say so instead of offering a request nobody can approve.
+    const others = await readMembership(input.organizationId).then((m) => m.ownersAndAdmins.filter((u) => u !== input.deployerUserId).length).catch(() => null);
+    if (others !== null && others < n) return `Needs ${n} approval${n === 1 ? "" : "s"} from ${who}, and this workspace has ${others === 0 ? "no other owner or admin" : `only ${others} other owner${others === 1 ? "" : "s"} or admin${others === 1 ? "" : "s"}`}. Invite one under Members in the cockpit, or an owner can lower the rule under Governance → Environment approvals.`;
+  }
   return `Needs ${n} approval${n === 1 ? "" : "s"} from ${who}. Request approval below.`;
 }
 
