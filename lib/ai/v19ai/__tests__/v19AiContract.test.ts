@@ -59,6 +59,7 @@ describe("V19 AI model slot", () => {
     expect(isV19AiModelId("v19-ai:latest")).toBe(true);
     expect(isV19AiModelId("qwen3:4b")).toBe(false);
     expect(["Apache-2.0", "MIT"]).toContain(V19_AI_SLOT_DEFAULT.licence);
+    expect(V19_AI_SLOT_DEFAULT).toMatchObject({ source: "fine_tuned", baseModel: expect.stringMatching(/^hf\.co\/[\w.-]+\/[\w.-]+:Q4_K_M$/) });
     expect(isKnownModel("ollama", V19_AI_MODEL_ID)).toBe(true);
     expect(isKnownModel("lm_studio", V19_AI_MODEL_ID)).toBe(true);
     expect(isKnownModel("openai", V19_AI_MODEL_ID)).toBe(false);
