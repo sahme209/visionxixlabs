@@ -16,9 +16,9 @@ import type { CloudObservationContext } from "./cloudObservation";
 type Result = { ok: true; result: Record<string, unknown> } | { ok: false; error: string };
 const roles: readonly DesktopWorkspaceRole[] = ["owner", "admin", "operator", "security_reviewer", "finance_viewer", "read_only"];
 const MAX = 20;
-const CI_PROVIDERS = ["jenkins", "circleci", "buildkite", "azure_pipelines"] as const;
+export const CI_PROVIDERS = ["jenkins", "circleci", "buildkite", "azure_pipelines"] as const;
 type Conn = { settings: Record<string, string>; secret: Record<string, string> };
-const READERS: Record<(typeof CI_PROVIDERS)[number], (c: Conn) => Promise<JenkinsJob[]>> = {
+export const CI_JOB_READERS: Record<(typeof CI_PROVIDERS)[number], (c: Conn) => Promise<JenkinsJob[]>> = {
   jenkins: (c) => new JenkinsReadClient(c.settings.baseUrl, c.settings.user, c.secret.token).listJobs(),
   circleci: (c) => new CircleCiReadClient(c.secret.token, c.settings.project, c.settings.branch).listJobs(),
   buildkite: (c) => new BuildkiteReadClient(c.secret.token, c.settings.org, c.settings.branch ?? null).listJobs(),
@@ -43,7 +43,7 @@ export async function executeCiJobsTool(organizationId: string, args: Record<str
     const reads = await Promise.all(CI_PROVIDERS.map(async (provider) => {
       const connection = await loadSignalConnection(organizationId, provider).catch(() => null);
       if (!connection) return { provider, connected: false as const, jobs: [] as JenkinsJob[] };
-      const jobs = await READERS[provider](connection).catch(() => null);
+      const jobs = await CI_JOB_READERS[provider](connection).catch(() => null);
       return jobs === null ? { provider, connected: true as const, failed: true, jobs: [] as JenkinsJob[] } : { provider, connected: true as const, jobs };
     }));
     if (!reads.some((r) => r.connected)) return { ok: false, error: "ci_not_connected" };
