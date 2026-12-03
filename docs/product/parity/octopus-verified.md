@@ -37,7 +37,7 @@ Architecture context: V19 has no execution agent or worker. Deploys dispatch the
 | O-027 | Deployment process: Artifacts | PARTIAL | terraform plan artifacts app/api/desktop/deployments/[id]/terraform-plans; no generic artifact attach |
 | O-028 | Deployment process: Deployment performance tuning | N/A | execution performance belongs to CI runner |
 | O-029 | Step templates: Built-in step templates | PARTIAL | lib/releaseops/checkLibrary.ts + K8s/serverless/ECS workflow templates; small library |
-| O-030 | Step templates: Email notification step | PARTIAL | lib/notifications/outboundNotificationLane.ts event notifications; not a process step |
+| O-030 | Step templates: Email notification step | PARTIAL | members subscribe to deploy succeeded/failed and approval-requested emails per environment (lib/releaseops/releaseEmailNotifications.ts, releaseEmailNotificationsServer.ts, added 3 Dec 2026); not an ad hoc step inside the process |
 | O-031 | Step templates: Manual intervention and approval step | HAS | lib/releaseops/deployApprovals.ts, lib/releaseops/approverGroups.ts, manual checklists in lib/releaseops/deploymentCheckGate.ts |
 | O-032 | Step templates: Send a Slack message step | HAS | lib/releaseops/slackNotificationEngine.ts, lib/desktop/slackNotificationsHttp.ts |
 | O-033 | Step templates: Send a Microsoft Teams message step | HAS | lib/integrations/teams, lib/notifications/outboundNotificationLane.ts (Teams webhook) |

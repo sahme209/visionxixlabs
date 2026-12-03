@@ -309,7 +309,7 @@ Every row of `docs/product/parity/harness-features.md` (H-001 to H-311) was chec
 | H-288 | Signed commits via Git Experience (Platform) | N/A | V19 commits rarely |
 | H-289 | Entity autocreation from Git (Platform) | MISSING | No auto-create on Git push |
 | H-290 | Git Experience monitoring (Platform) | PARTIAL | GitHub installation coverage + webhook delivery views (lib/releaseops/githubInstallationCoverage.ts) |
-| H-291 | Notifications (email/Slack/Teams/PagerDuty/webhook) (Platform) | HAS | Slack/Teams/email/webhooks (lib/releaseops/slackNotificationEngine.ts, lib/notifications/*, lib/webhooks/*) |
+| H-291 | Notifications (email/Slack/Teams/PagerDuty/webhook) (Platform) | HAS | Slack/Teams/webhooks (lib/releaseops/slackNotificationEngine.ts, lib/notifications/*, lib/webhooks/*); deploy outcome and approval emails per member and environment (lib/releaseops/releaseEmailNotificationsServer.ts, 3 Dec 2026) |
 | H-292 | Centralised notifications (Platform) | PARTIAL | Per-workspace Slack config + webhook subscriptions; no rule engine |
 | H-293 | Platform alerts (Platform) | HAS | Integration health + alert digests (lib/integrations/integrationHealthMonitor.ts, app/api/v1/alerts/digest) |
 | H-294 | Banners (Platform) | N/A | Low buyer value |

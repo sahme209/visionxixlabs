@@ -4,6 +4,7 @@ import { prisma } from "@/lib/db";
 import { dispatchWebhookEvent } from "@/lib/webhooks/dispatchWebhookEvent";
 import { readOutputs } from "./deploymentOutputs";
 import { readTags } from "./deploymentAnnotations";
+import { emailDeploymentOutcome } from "./releaseEmailNotificationsServer";
 
 /**
  * Tell subscribers a deployment finished. A success names the environments whose branch policy
@@ -44,4 +45,6 @@ export async function announceDeploymentOutcome(execution: { id: string; organiz
       fireImmediately: true,
     });
   } catch { /* best-effort */ }
+  // Email the members who subscribed to this outcome; never blocks or fails the announcement.
+  await emailDeploymentOutcome(execution, conclusion).catch(() => undefined);
 }

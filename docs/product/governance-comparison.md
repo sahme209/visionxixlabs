@@ -499,3 +499,9 @@ Parity: O-054 (using variables in scripts) moves from USES to HAS; Octopus count
 Octopus ties every deployment to a release, and Harness ties every run to its pipeline execution, so "which deploy shipped this change?" always has an answer. In V19 a release request in Deployments and the environment deploy that ships it were separate records. Now a deploy can name the request it carries out. V19 checks that the request is submitted, still open and covers the deploy's repository before anything is dispatched. It records the link on the deployment and in the audit log, and the request's Evidence lists every deploy that named it, with its outcome. If the link can't be saved, the deploy is not dispatched, so the record is never missing a deploy.
 
 Parity counts are unchanged: this closes a gap the desktop rerun found rather than a listed Octopus or Harness row.
+
+## Round 57: release email notifications (3 December 2026)
+
+Octopus and Harness both email people about deployments and approvals; V19 only reached Slack, Teams and webhooks. Now any member can subscribe their own verified address to deploy successes, failures and approval requests, for every environment or a single one. V19 never mails an address someone typed in, so a subscription can't be used to spam outsiders. Each email goes out once even if an outcome is announced twice, and approval emails reach only people who can approve that environment, never the person who asked. Delivery is best-effort and never holds up a deployment.
+
+Parity counts are unchanged: O-030 stays PARTIAL because Octopus also offers email as a step inside the deployment process, and H-291 was already counted.

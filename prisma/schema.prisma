@@ -6808,3 +6808,34 @@ model DeploymentBadge {
 
   @@index([organizationId, environmentId, repositoryFullName])
 }
+
+/// A member's own subscription to release emails, for every environment ("") or one.
+model ReleaseEmailSubscription {
+  id             String   @id @default(cuid())
+  organizationId String
+  userId         String
+  /// "" = every environment.
+  environmentId  String   @default("")
+  /// deploy_succeeded | deploy_failed | approval_requested
+  events         String[] @default([])
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  @@unique([organizationId, userId, environmentId], map: "ReleaseEmailSubscription_scope_key")
+  @@index([organizationId], map: "ReleaseEmailSubscription_org_idx")
+}
+
+/// One release email to one person; the unique key stops a repeated announcement sending twice.
+model ReleaseEmailDelivery {
+  id             String   @id @default(cuid())
+  organizationId String
+  userId         String
+  deliveryKey    String
+  event          String
+  /// sending | sent | failed
+  status         String
+  createdAt      DateTime @default(now())
+
+  @@unique([organizationId, userId, deliveryKey], map: "ReleaseEmailDelivery_key")
+  @@index([organizationId, createdAt], map: "ReleaseEmailDelivery_org_idx")
+}
