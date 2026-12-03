@@ -8,6 +8,8 @@ import { boundCommitTime } from "@/lib/releaseops/commitLeadTime";
 import { announceDeploymentOutcome } from "@/lib/releaseops/deploymentOutcomeEvents";
 import { mirrorDeploymentToGithub } from "@/lib/releaseops/githubDeploymentMirror";
 import { autoRetryFailedDeployment } from "@/lib/releaseops/autoRetryDeployment";
+import { deploymentObservationSummary } from "@/lib/releaseops/deploymentActivityWording";
+import { recordFailedDeploymentIncident, type FailedDeploymentIncidentRepo } from "@/lib/releaseops/failedDeploymentIncident";
 
 type Execution = NonNullable<Awaited<ReturnType<DeploymentExecutionRepo["deploymentExecution"]["findFirst"]>>>;
 export type ObserveResult = { ok: true; execution: Execution } | { ok: false; error: string; status: number };
@@ -88,9 +90,7 @@ export async function observeDeploymentExecution(input: { organizationId: string
         outcome: observed.data.conclusion === "success" ? "ok" : observed.data.conclusion ? "error" : "ok",
         summary: sourceMismatch
           ? `The workflow ran commit ${String(observed.data.headSha).slice(0, 12)}, not the checked commit ${String(execution.sourceCommitSha).slice(0, 12)}; it is not counted as a successful deployment.`
-          : observed.data.status === "completed"
-          ? `Workflow ${observed.data.conclusion ?? "completed"}; rollback step ${observed.data.rollback}; artifact, application health and image recovery unverified.`
-          : `Workflow is ${observed.data.status}; rollback step ${observed.data.rollback}; artifact, application health and image recovery unverified.`,
+          : deploymentObservationSummary(observed.data.status, observed.data.conclusion, observed.data.rollback),
         actorUserId: input.actorUserId,
         correlationId: input.correlationId ?? null,
         detailJson: {
@@ -114,6 +114,8 @@ export async function observeDeploymentExecution(input: { organizationId: string
       } else {
         await announceDeploymentOutcome({ ...execution, workflowUrl: observed.data.htmlUrl }, observed.data.conclusion).catch(() => undefined);
         await mirrorDeploymentToGithub({ execution: { ...execution, workflowUrl: observed.data.htmlUrl }, conclusion: observed.data.conclusion, owner: repository.owner, repo: repository.repo, installationToken: token.token }).catch(() => undefined);
+        // A failed run (or one whose rollback step ran) opens a deployment incident so it shows on Tickets.
+        await recordFailedDeploymentIncident(prisma as unknown as FailedDeploymentIncidentRepo, { execution, conclusion: observed.data.conclusion, rollback: observed.data.rollback, workflowUrl: observed.data.htmlUrl }).catch(() => undefined);
       }
     }
   }

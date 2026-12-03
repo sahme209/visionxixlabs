@@ -5,6 +5,7 @@ import { BookOpen, ChevronRight, Copy, FileText, Folder, Link2, Search, ShieldCh
 import { DocumentationWorkflowMap } from "./DocumentationWorkflowMap";
 import { ExternalLink, ViewShell } from "../components/Primitives";
 import { releaseIntakeExample } from "../../../lib/docs/releaseIntakeExample";
+import { searchDocs } from "../../../lib/desktop/docsSearch";
 import { GOVERNED_JOURNEY, GOVERNED_JOURNEY_AVAILABILITY, governedJourneyStageAnchor, type GovernedJourneyDestination } from "../../../lib/desktop/governedJourney";
 
 interface DocLink {
@@ -135,6 +136,9 @@ export function DocsView({ onNavigate, onAskAboutPage, active = true }: {
     currentGuide: group.currentGuide && (guideMatches || readerMatches.length > 0),
     links: group.links.filter(link => [link.title, link.body, group.section].some(text => text.toLowerCase().includes(query))),
   })).filter(group => group.currentGuide || group.links.length);
+  // Titles, headings and body text of every public guide, so core words like "freeze" find their guide.
+  const shownHrefs = new Set(groups.flatMap(group => group.links.map(link => link.href)));
+  const guideTextMatches = query ? searchDocs(query).filter(match => !shownHrefs.has(`https://visionxixlabs.com${match.href}`)) : [];
 
   function focusLocation(id: string) {
     const location = document.getElementById(id);
@@ -219,7 +223,17 @@ export function DocsView({ onNavigate, onAskAboutPage, active = true }: {
             </li>)}
           </ul>
         </div>)}
-        {!groups.length && <p className="studio-docs-status" role="status">No matching guides.</p>}
+        {guideTextMatches.length > 0 && <div className="studio-docs-guide-group">
+          <h2><Search size={15} aria-hidden />Matching sections</h2>
+          <ul>
+            {guideTextMatches.map(match => <li key={match.href}>
+              <ExternalLink href={`https://visionxixlabs.com${match.href}`} className="studio-docs-guide" aria-description={match.snippet}>
+                <FileText size={15} aria-hidden />{match.title}
+              </ExternalLink>
+            </li>)}
+          </ul>
+        </div>}
+        {!groups.length && !guideTextMatches.length && <p className="studio-docs-status" role="status">No matching guides.</p>}
       </nav>
       <nav className="studio-docs-outline-nav" aria-label="On this page">
         <h2>On this page</h2>

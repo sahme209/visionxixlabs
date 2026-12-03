@@ -24,6 +24,8 @@ Usage:
     vxl runs list --status running --limit 5
     vxl runs get <runId>
     vxl listen --port 8080 --secret <endpoint-secret>
+    vxl audit export --format csv --since 2026-11-01 --out audit.csv
+    vxl verify --env production [--commit <sha>]
 
 Every subcommand accepts `--json` to emit machine-readable output for
 piping into jq / scripts. Exit codes are stable:
@@ -51,9 +53,11 @@ import hmac
 import http.server
 import json
 import os
+import re
 import sys
 import time
 import uuid
+from datetime import datetime
 from typing import Any, Dict, NoReturn, Optional
 
 # The sibling SDK file is part of this package; import it relative to
@@ -70,6 +74,10 @@ EXIT_BAD_INVOCATION = 2
 EXIT_API_ERROR = 3
 EXIT_NETWORK_ERROR = 4
 EXIT_SIGNATURE_FAILED = 5
+
+# The server accepts Idempotency-Key values of 8 to 200 characters.
+IDEMPOTENCY_KEY_MIN = 8
+IDEMPOTENCY_KEY_MAX = 200
 
 # ============================ helpers ============================
 
@@ -285,6 +293,107 @@ def cmd_freeze(args: argparse.Namespace) -> None:
     print("Owners and admins can end it early from the desktop app (Settings → Environments) or the cockpit Overview.")
 
 
+AUDIT_EXPORT_COLUMNS = ["occurredAt", "action", "outcome", "actorKind", "actorUserId", "entityRef", "correlationId", "source", "errorCode", "id"]
+AUDIT_EXPORT_MAX_PAGES = 200  # 200 pages x 1000 events
+
+
+def _csv_cell(value: Any) -> str:
+    """Same rules as the web export: formula-like cells get a leading apostrophe; quote when needed."""
+    if value is None:
+        return ""
+    text = str(value)
+    if text[:1] in ("=", "+", "-", "@", "\t", "\r"):
+        text = "'" + text
+    if any(c in text for c in (",", '"', "\n", "\r")):
+        text = '"' + text.replace('"', '""') + '"'
+    return text
+
+
+def format_audit_events(events: list, fmt: str) -> str:
+    if fmt == "ndjson":
+        return "".join(json.dumps({c: e.get(c) for c in AUDIT_EXPORT_COLUMNS}, separators=(",", ":")) + "\n" for e in events)
+    lines = [",".join(AUDIT_EXPORT_COLUMNS)]
+    lines.extend(",".join(_csv_cell(e.get(c)) for c in AUDIT_EXPORT_COLUMNS) for e in events)
+    return "\r\n".join(lines) + "\r\n"
+
+
+def cmd_audit_export(args: argparse.Namespace) -> None:
+    """Export the audit log (GET /api/v1/audit/events, scope audit:read) as CSV or NDJSON, oldest first."""
+    since = args.since
+    if since:
+        try:
+            datetime.fromisoformat(since.replace("Z", "+00:00"))
+        except ValueError:
+            die("--since must be an ISO 8601 date or time, e.g. 2026-11-01 or 2026-11-01T00:00:00Z.")
+    client = make_client(args.api_key, args.base_url)
+    events: list = []
+    cursor: Optional[str] = None
+    for _ in range(AUDIT_EXPORT_MAX_PAGES):
+        page = handle_api_call(lambda: client.list_audit_events(cursor=cursor, since=since if cursor is None else None))
+        events.extend(page.get("events") or [])
+        cursor = page.get("nextCursor")
+        if not page.get("hasMore") or not cursor:
+            break
+    else:
+        sys.stderr.write(color(f"vxl: stopped after {len(events)} events; narrow --since to export the rest.\n", ANSI_AMBER))
+    text = format_audit_events(events, args.format)
+    if args.out:
+        with open(args.out, "w", encoding="utf-8", newline="") as f:
+            f.write(text)
+        sys.stderr.write(f"Wrote {len(events)} audit events to {args.out} ({args.format}).\n")
+    else:
+        sys.stdout.write(text)
+    sys.exit(EXIT_OK)
+
+
+def verify_problems(evidence: Dict[str, Any]) -> list:
+    problems = []
+    if (evidence.get("buildOnce") or {}).get("status") == "missing":
+        problems.append("no build-once image digest is recorded for this commit")
+    if (evidence.get("provenance") or {}).get("status") == "failed":
+        problems.append("provenance check failed (" + str((evidence.get("provenance") or {}).get("reason") or "attestation does not match") + ")")
+    return problems
+
+
+def cmd_verify(args: argparse.Namespace) -> None:
+    """Print the release evidence V19 recorded for an environment's deployment (scope audit:read).
+
+    Exits 0 when the build-once digest is recorded and provenance did not fail, 1 otherwise.
+    """
+    if args.commit and not re.fullmatch(r"[0-9a-fA-F]{40}", args.commit):
+        die("--commit must be the full 40-character commit SHA.")
+    client = make_client(args.api_key, args.base_url)
+    evidence = handle_api_call(lambda: client.get_release_evidence(args.env, args.commit.lower() if args.commit else None)).get("data") or {}
+    problems = verify_problems(evidence)
+    if args.json:
+        emit_json({**evidence, "verified": not problems, "problems": problems})
+        sys.exit(EXIT_COMMAND_FAILED if problems else EXIT_OK)
+    deployment = evidence.get("deployment") or {}
+    build = evidence.get("buildOnce") or {}
+    sbom = evidence.get("sbom") or {}
+    prov = evidence.get("provenance") or {}
+    policy = evidence.get("branchPolicy") or {}
+    print(color(f"Release evidence · {evidence.get('environment', args.env)} · {str(evidence.get('commit', ''))[:12]}", ANSI_BOLD))
+    if deployment:
+        print(f"  Deployment:     {deployment.get('repository')}@{deployment.get('ref')} · {deployment.get('status')}{' (' + str(deployment.get('conclusion')) + ')' if deployment.get('conclusion') else ''}")
+    print(f"  Build-once:     {build.get('digest') or 'missing'}" + (" (signed)" if build.get("signed") else ""))
+    if sbom.get("status") == "ready":
+        print(f"  SBOM:           {sbom.get('added', 0)} added, {sbom.get('removed', 0)} removed, {sbom.get('changed', 0)} changed vs running image")
+    else:
+        print(f"  SBOM:           {str(sbom.get('status', 'not_reported')).replace('_', ' ')}")
+    prov_line = str(prov.get("status", "unknown")).replace("_", " ")
+    if prov.get("signer"):
+        prov_line += f" · signer {prov.get('signer')}" + (" · SLSA" if prov.get("slsa") else "")
+    print(f"  Provenance:     {prov_line}")
+    print(f"  Branch policy:  {policy.get('status', 'unknown')}")
+    if problems:
+        for p in problems:
+            print(color(f"✗ {p}", ANSI_RED))
+        sys.exit(EXIT_COMMAND_FAILED)
+    print(color("✓ Evidence recorded", ANSI_GREEN))
+    sys.exit(EXIT_OK)
+
+
 def cmd_deploy(args: argparse.Namespace) -> None:
     """Start a governed deployment (POST /api/v1/deployments). Scope: deploy:request.
 
@@ -292,6 +401,10 @@ def cmd_deploy(args: argparse.Namespace) -> None:
     unsuccessfully or --wait timed out, 3 when a gate refused it (the gate's code is printed, e.g.
     deploy_approval_required; retry with the same --idempotency-key after people approve).
     """
+    key = (args.idempotency_key or "").strip()
+    if not IDEMPOTENCY_KEY_MIN <= len(key) <= IDEMPOTENCY_KEY_MAX:
+        die(f"--idempotency-key must be {IDEMPOTENCY_KEY_MIN} to {IDEMPOTENCY_KEY_MAX} characters (got {len(key)}). Use a value that is stable per pipeline run, e.g. ci-$GITHUB_RUN_ID.")
+    args.idempotency_key = key
     client = make_client(args.api_key, args.base_url)
     options: Dict[str, Any] = {"ref": args.ref, "refKind": args.ref_kind}
     if args.change_ticket:
@@ -783,6 +896,17 @@ def build_parser() -> argparse.ArgumentParser:
     p_deploy.add_argument("--timeout", type=int, default=1800, help="Seconds to wait with --wait (default 1800).")
     p_deploy.add_argument("--poll-seconds", type=int, default=10, help=argparse.SUPPRESS)
 
+    p_audit = sub.add_parser("audit", help="Audit log commands (needs audit:read).")
+    p_audit_sub = p_audit.add_subparsers(dest="audit_cmd", required=True)
+    p_audit_export = p_audit_sub.add_parser("export", help="Export the audit log as CSV or NDJSON, oldest first.")
+    p_audit_export.add_argument("--format", choices=["csv", "ndjson"], default="csv")
+    p_audit_export.add_argument("--since", default=None, help="Only events at or after this ISO 8601 date/time.")
+    p_audit_export.add_argument("--out", default=None, help="Write to this file instead of stdout.")
+
+    p_verify = sub.add_parser("verify", help="Print the release evidence V19 recorded for an environment (needs audit:read). Exits 1 if the digest is missing or provenance failed.")
+    p_verify.add_argument("--env", required=True, help="Environment slug, e.g. production.")
+    p_verify.add_argument("--commit", default=None, help="Full commit SHA (default: the latest deployment).")
+
     p_token = sub.add_parser("deploy-token", help="Print a 10-minute OIDC token to exchange for cloud credentials; refused while deployments are frozen (needs deploy:request).")
     p_token.add_argument("--env", required=True, help="Environment slug, e.g. production.")
     p_token.add_argument("--audience", default=None, help="Token audience (default sts.amazonaws.com; api://AzureADTokenExchange for Azure).")
@@ -855,6 +979,11 @@ def dispatch(args: argparse.Namespace) -> None:
         return cmd_freeze(args)
     if args.cmd == "deploy":
         return cmd_deploy(args)
+    if args.cmd == "audit":
+        if args.audit_cmd == "export":
+            return cmd_audit_export(args)
+    if args.cmd == "verify":
+        return cmd_verify(args)
     if args.cmd == "deploy-token":
         return cmd_deploy_token(args)
     if args.cmd == "runbook":

@@ -17,7 +17,7 @@ import { redirect } from "next/navigation";
 import { currentContext } from "@/lib/auth/currentContext";
 import { prisma } from "@/lib/db";
 import { secondAdminPrompt } from "@/lib/members/secondAdmin";
-import { INVITE_FLASH_COOKIE, INVITE_LIFETIME_DAYS, pendingAdminInvites, pendingInvites } from "@/lib/members/pendingInvites";
+import { INVITE_FLASH_COOKIE, INVITE_PENDING_COOKIE, INVITE_LIFETIME_DAYS, pendingAdminInvites, pendingInvites } from "@/lib/members/pendingInvites";
 import { cookies } from "next/headers";
 import { ROLE_LABEL, ASSIGNABLE_ROLES, type InviteRole } from "@/lib/workforce/domains/inviteLinks";
 import { BROWSER_NAVIGATION_FIELDS, matchesBrowserNavigationMembership, parseBrowserNavigationArrival, parseBrowserNavigationIntent } from "@/lib/desktop/browserNavigationIntent";
@@ -95,6 +95,7 @@ export default async function TeamPage({
   const flashed = await Promise.resolve().then(() => cookies()).then((c) => c.get(INVITE_FLASH_COOKIE)?.value).catch(() => undefined);
   const candidate = flashed ?? (typeof sp.inviteUrl === "string" ? sp.inviteUrl : "");
   const inviteUrlRaw = candidate && isOwnInviteUrl(candidate) ? candidate : "";
+  const pendingRefusal = errorRaw === "invite_pending" ? parsePendingRefusal(await Promise.resolve().then(() => cookies()).then((c) => c.get(INVITE_PENDING_COOKIE)?.value).catch(() => undefined)) : null;
 
   // Current user's role determines what they can do on this page.
   let currentRole: string | null = null;
@@ -199,7 +200,18 @@ export default async function TeamPage({
           <p className="text-[12.5px] text-zinc-300 ">Member removed from workspace.</p>
         </section>
       )}
-      {errorRaw && (
+      {errorRaw === "invite_pending" && (
+        <section role="alert" aria-live="assertive" className="mb-6 rounded-md border border-amber-400/30 bg-amber-400/6 p-4">
+          <p className="text-[12.5px] text-amber-100">{pendingRefusal ? <>An invitation to <span className="break-all font-medium">{pendingRefusal.email}</span> is already pending. No second link was created.</> : "An invitation to that email is already pending. No second link was created."} Resend to issue a fresh link, or cancel the pending invite.</p>
+          {pendingRefusal && (
+            <div className="mt-3 flex flex-wrap gap-2">
+              <form action="/api/team/invite" method="POST"><input type="hidden" name="email" value={pendingRefusal.email} /><input type="hidden" name="role" value={pendingRefusal.role} /><input type="hidden" name="resend" value="1" /><button type="submit" className="h-8 rounded-lg border border-white/10 px-3 text-xs text-zinc-100 hover:bg-white/6">Resend invite</button></form>
+              <form action="/api/team/invite/revoke" method="POST"><input type="hidden" name="email" value={pendingRefusal.email} /><button type="submit" className="h-8 rounded-lg border border-rose-400/30 px-3 text-xs text-rose-200 hover:bg-rose-500/10">Cancel invite</button></form>
+            </div>
+          )}
+        </section>
+      )}
+      {errorRaw && errorRaw !== "invite_pending" && (
         <section role="alert" aria-live="assertive" className="mb-6 rounded-md border border-rose-500/30 bg-rose-500/6 p-4">
           <p className="text-[12.5px] text-rose-200 ">{errorRaw === "audit_unconfirmed" ? "The request may already have completed, but its audit record was not confirmed. Review current workspace state before retrying. Invitation links are shown only after audit confirmation." : errorRaw === "governance_enrolled_privilege_increase" ? "This workspace is enrolled in Governance, so promotions and new invitations wait until membership changes have reviewed Governance coverage. Demoting or removing members still works. Nothing was changed." : INVITE_ERRORS[errorRaw] ?? "The invitation couldn't be created. Try again; if it keeps happening, contact support."}</p>
         </section>
@@ -225,11 +237,12 @@ export default async function TeamPage({
               <li key={invite.email} className="flex flex-wrap items-baseline justify-between gap-2 px-4 py-3 text-sm">
                 <span className="break-all text-zinc-200">{invite.email} <span className="text-xs capitalize text-zinc-500">· {invite.role.replaceAll("_", " ")}</span></span>
                 <span className="flex items-center gap-3 text-xs text-zinc-500">Sent {invite.sentAt.toISOString().slice(0, 10)} · link expires {invite.expiresAt.toISOString().slice(0, 10)}
+                  <form action="/api/team/invite" method="POST"><input type="hidden" name="email" value={invite.email} /><input type="hidden" name="role" value={invite.role} /><input type="hidden" name="resend" value="1" /><button type="submit" className="text-zinc-200 underline underline-offset-2">Resend</button></form>
                   <form action="/api/team/invite/revoke" method="POST"><input type="hidden" name="email" value={invite.email} /><button type="submit" className="text-rose-300 underline underline-offset-2">Cancel invite</button></form>
                 </span>
               </li>))}
           </ul>
-          <p className="mt-2 text-xs text-zinc-500">Links are shown only once, when created. To send a fresh link, cancel the invite and invite the same email again.</p>
+          <p className="mt-2 text-xs text-zinc-500">Links are shown only once, when created. Resend issues a fresh link for the same email.</p>
         </section>
       )}
 
@@ -321,7 +334,7 @@ export default async function TeamPage({
         </ul>
       </section>
 
-      {!membersUnavailable && !navigation && (
+      {!membersUnavailable && (
         <section aria-labelledby="custom-roles-heading" className="mb-6 rounded-xl border border-white/8 bg-white/1.5 p-5">
           <h2 id="custom-roles-heading" className="text-sm font-medium text-zinc-100">Custom roles</h2>
           <div className="mt-3"><CustomRolesPanel members={members.filter((m) => m.acceptedAt).map((m) => ({ userId: m.userId, email: m.email, role: m.role }))} /></div>
@@ -329,7 +342,7 @@ export default async function TeamPage({
       )}
 
       {/* Invite */}
-      {canManage && !navigation && (
+      {canManage && (
         <section className="mb-6 rounded-xl border border-white/8 bg-white/1.5 p-5">
           <h2 id="invite-heading" className="text-sm font-medium text-zinc-100">Invite a teammate</h2>
           <p className="mb-4 mt-1 text-xs leading-5 text-zinc-500">Create an invitation link with the appropriate workspace role.</p>
@@ -381,6 +394,15 @@ export default async function TeamPage({
       </details>
     </div>
   );
+}
+
+function parsePendingRefusal(raw: string | undefined): { email: string; role: string } | null {
+  if (!raw) return null;
+  try {
+    const v = JSON.parse(raw) as { email?: unknown; role?: unknown };
+    if (typeof v.email !== "string" || typeof v.role !== "string" || !ASSIGNABLE_ROLES.includes(v.role as InviteRole)) return null;
+    return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v.email) && v.email.length <= 200 ? { email: v.email, role: v.role } : null;
+  } catch { return null; }
 }
 
 function isOwnInviteUrl(raw: string): boolean {

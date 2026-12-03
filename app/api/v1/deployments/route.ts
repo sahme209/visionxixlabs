@@ -80,6 +80,10 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
   const parsed = bodySchema.safeParse(body.value);
   if (!parsed.success) return NextResponse.json({ ok: false, error: "invalid_payload", issues: parsed.error.issues.map((i) => `${i.path.join(".")}: ${i.message}`) }, { status: 422, headers: noStore });
   const b = parsed.data;
+  // Say which rule a key breaks instead of reporting a present-but-short key as missing.
+  const idempotencyKey = req.headers.get("idempotency-key")?.trim() ?? "";
+  if (!idempotencyKey) return NextResponse.json({ ok: false, error: "idempotency_key_required", message: "Send an Idempotency-Key header (8 to 200 characters), stable per pipeline run." }, { status: 400, headers: noStore });
+  if (idempotencyKey.length < 8 || idempotencyKey.length > 200) return NextResponse.json({ ok: false, error: "idempotency_key_invalid", message: `Idempotency-Key must be 8 to 200 characters; this one is ${idempotencyKey.length}.`, minLength: 8, maxLength: 200 }, { status: 400, headers: noStore });
 
   const actor = await resolveApiKeyDeployActor(auth.organizationId, auth.apiKeyId);
   if (!actor.ok) return NextResponse.json({ ok: false, error: actor.error }, { status: actor.status, headers: noStore });

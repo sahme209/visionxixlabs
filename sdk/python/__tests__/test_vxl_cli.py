@@ -450,13 +450,13 @@ class DeployCliTests(unittest.TestCase):
 
     def test_dispatches_with_idempotency_key(self) -> None:
         client = _FakeDeployClient([])
-        code = self._run(["deploy", "--repo", "acme/api", "--env", "production", "--ref", "v1.2.3", "--ref-kind", "tag", "--idempotency-key", "ci-42"], client)
+        code = self._run(["deploy", "--repo", "acme/api", "--env", "production", "--ref", "v1.2.3", "--ref-kind", "tag", "--idempotency-key", "ci-run-42"], client)
         self.assertEqual(code, vxl_cli.EXIT_OK)
-        self.assertEqual(client.calls, [("acme/api", "production", "ci-42", {"ref": "v1.2.3", "refKind": "tag"})])
+        self.assertEqual(client.calls, [("acme/api", "production", "ci-run-42", {"ref": "v1.2.3", "refKind": "tag"})])
 
     def test_promotes_from_an_earlier_deployment(self) -> None:
         client = _FakeDeployClient([])
-        self._run(["deploy", "--repo", "acme/api", "--env", "production", "--idempotency-key", "ci-43", "--promoted-from", "dep_1"], client)
+        self._run(["deploy", "--repo", "acme/api", "--env", "production", "--idempotency-key", "ci-run-43", "--promoted-from", "dep_1"], client)
         self.assertEqual(client.calls[0][3], {"ref": "main", "refKind": "branch", "promotedFromExecutionId": "dep_1"})
 
     def test_deploy_token_prints_only_the_token(self) -> None:
@@ -475,6 +475,123 @@ class DeployCliTests(unittest.TestCase):
 
     def test_wait_exits_one_on_failed_deploy_and_zero_on_success(self) -> None:
         failed = _FakeDeployClient([{"status": "in_progress"}, {"status": "completed", "conclusion": "failure"}])
-        self.assertEqual(self._run(["deploy", "--repo", "acme/api", "--env", "production", "--idempotency-key", "ci-42", "--wait"], failed), vxl_cli.EXIT_COMMAND_FAILED)
+        self.assertEqual(self._run(["deploy", "--repo", "acme/api", "--env", "production", "--idempotency-key", "ci-run-42", "--wait"], failed), vxl_cli.EXIT_COMMAND_FAILED)
         ok = _FakeDeployClient([{"status": "completed", "conclusion": "success"}])
-        self.assertEqual(self._run(["deploy", "--repo", "acme/api", "--env", "production", "--idempotency-key", "ci-42", "--wait"], ok), vxl_cli.EXIT_OK)
+        self.assertEqual(self._run(["deploy", "--repo", "acme/api", "--env", "production", "--idempotency-key", "ci-run-42", "--wait"], ok), vxl_cli.EXIT_OK)
+
+
+# ============================ RS04 / SC03 ============================
+
+
+class DeployIdempotencyKeyTests(unittest.TestCase):
+    def test_short_key_is_refused_locally_with_a_clear_message(self) -> None:
+        client = _FakeDeployClient([])
+        args = vxl_cli.build_parser().parse_args(["deploy", "--repo", "acme/api", "--env", "production", "--idempotency-key", "ci-1"])
+        with patch.object(vxl_cli, "make_client", return_value=client), patch("sys.stderr", new_callable=StringIO) as err:
+            with self.assertRaises(SystemExit) as cm:
+                vxl_cli.dispatch(args)
+        self.assertEqual(cm.exception.code, vxl_cli.EXIT_BAD_INVOCATION)
+        self.assertIn("8 to 200 characters (got 4)", err.getvalue())
+        self.assertEqual(client.calls, [])
+
+
+class _FakeAuditClient:
+    def __init__(self, pages: List[Dict[str, Any]]) -> None:
+        self.pages = pages
+        self.calls: List[Any] = []
+
+    def list_audit_events(self, cursor: Optional[str] = None, since: Optional[str] = None, limit: int = 1000) -> Dict[str, Any]:
+        self.calls.append((cursor, since))
+        return self.pages.pop(0)
+
+
+_EVENT = {"id": "e1", "occurredAt": "2026-11-02T10:00:00.000Z", "action": "members.invite", "outcome": "success", "actorKind": "user", "actorUserId": "u1", "entityRef": "=cmd|' /C calc'!A0", "correlationId": "c1", "source": "live", "errorCode": None}
+
+
+class AuditExportTests(unittest.TestCase):
+    def _run(self, argv: list, client: Any) -> tuple:
+        args = vxl_cli.build_parser().parse_args(argv)
+        with patch.object(vxl_cli, "make_client", return_value=client), patch("sys.stdout", new_callable=StringIO) as out, patch("sys.stderr", new_callable=StringIO) as err:
+            with self.assertRaises(SystemExit) as cm:
+                vxl_cli.dispatch(args)
+        return int(cm.exception.code or 0), out.getvalue(), err.getvalue()
+
+    def test_pages_through_the_cursor_and_writes_csv_with_formula_cells_escaped(self) -> None:
+        client = _FakeAuditClient([
+            {"ok": True, "events": [_EVENT], "nextCursor": "cur1", "hasMore": True},
+            {"ok": True, "events": [{**_EVENT, "id": "e2", "entityRef": "release:r1"}], "nextCursor": "cur2", "hasMore": False},
+        ])
+        code, out, _ = self._run(["audit", "export", "--format", "csv", "--since", "2026-11-01"], client)
+        self.assertEqual(code, vxl_cli.EXIT_OK)
+        self.assertEqual(client.calls, [(None, "2026-11-01"), ("cur1", None)])
+        lines = out.split("\r\n")
+        self.assertEqual(lines[0], ",".join(vxl_cli.AUDIT_EXPORT_COLUMNS))
+        self.assertIn("'=cmd|' /C calc'!A0", lines[1])
+        self.assertTrue(lines[2].endswith(",e2"))
+
+    def test_ndjson_to_a_file(self) -> None:
+        import json as _json
+        import tempfile
+        client = _FakeAuditClient([{"ok": True, "events": [_EVENT], "nextCursor": "c", "hasMore": False}])
+        with tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, "audit.ndjson")
+            code, out, err = self._run(["audit", "export", "--format", "ndjson", "--out", path], client)
+            with open(path, encoding="utf-8") as f:
+                rows = [_json.loads(line) for line in f if line.strip()]
+        self.assertEqual(code, vxl_cli.EXIT_OK)
+        self.assertEqual(out, "")
+        self.assertIn("Wrote 1 audit events", err)
+        self.assertEqual(rows[0]["action"], "members.invite")
+        self.assertEqual(list(rows[0].keys()), vxl_cli.AUDIT_EXPORT_COLUMNS)
+
+    def test_rejects_a_bad_since(self) -> None:
+        code, _, err = self._run(["audit", "export", "--since", "last tuesday"], _FakeAuditClient([]))
+        self.assertEqual(code, vxl_cli.EXIT_BAD_INVOCATION)
+        self.assertIn("ISO 8601", err)
+
+
+class _FakeEvidenceClient:
+    def __init__(self, data: Dict[str, Any]) -> None:
+        self.data = data
+        self.calls: List[Any] = []
+
+    def get_release_evidence(self, environment: str, commit: Optional[str] = None) -> Dict[str, Any]:
+        self.calls.append((environment, commit))
+        return {"ok": True, "data": self.data}
+
+
+_GOOD = {
+    "environment": "production", "commit": "a" * 40,
+    "deployment": {"repository": "acme/api", "ref": "main", "status": "completed", "conclusion": "success"},
+    "buildOnce": {"status": "recorded", "digest": "sha256:" + "b" * 64, "signed": True},
+    "sbom": {"status": "ready", "added": 2, "removed": 1, "changed": 0},
+    "provenance": {"status": "verified", "signer": "acme/api/.github/workflows/build.yml", "slsa": True},
+    "branchPolicy": {"status": "enforced"},
+}
+
+
+class VerifyTests(unittest.TestCase):
+    _run = AuditExportTests._run
+
+    def test_prints_evidence_and_exits_zero_when_recorded(self) -> None:
+        client = _FakeEvidenceClient(_GOOD)
+        code, out, _ = self._run(["verify", "--env", "production", "--commit", "A" * 40], client)
+        self.assertEqual(code, vxl_cli.EXIT_OK)
+        self.assertEqual(client.calls, [("production", "a" * 40)])
+        for text in ("sha256:" + "b" * 64, "2 added, 1 removed", "verified", "SLSA", "Branch policy:  enforced"):
+            self.assertIn(text, out)
+
+    def test_exits_one_when_digest_missing_or_provenance_failed(self) -> None:
+        missing = {**_GOOD, "buildOnce": {"status": "missing", "digest": None}}
+        code, out, _ = self._run(["verify", "--env", "production"], _FakeEvidenceClient(missing))
+        self.assertEqual(code, vxl_cli.EXIT_COMMAND_FAILED)
+        self.assertIn("no build-once image digest", out)
+        failed = {**_GOOD, "provenance": {"status": "failed", "reason": "artifact_signature_required"}}
+        code, out, _ = self._run(["--json", "verify", "--env", "production"], _FakeEvidenceClient(failed))
+        self.assertEqual(code, vxl_cli.EXIT_COMMAND_FAILED)
+        self.assertIn('"verified": false', out)
+
+    def test_rejects_a_short_commit(self) -> None:
+        code, _, err = self._run(["verify", "--env", "production", "--commit", "abc123"], _FakeEvidenceClient(_GOOD))
+        self.assertEqual(code, vxl_cli.EXIT_BAD_INVOCATION)
+        self.assertIn("40-character", err)
