@@ -57,6 +57,43 @@ on:
         required: false
         default: false
         type: boolean
+  # V19 starts releases through .github/workflows/v19-desktop-release.yml, which calls this workflow
+  # at the same tag after its own checks. Every job below runs unchanged; the only difference is the
+  # publication approval: a person approves the verified candidate in V19 instead of on GitHub.
+  workflow_call:
+    inputs:
+      release_tag:
+        required: true
+        type: string
+      publish:
+        required: false
+        default: false
+        type: boolean
+      v19_gate:
+        description: 'Publication approval comes from a person in V19 (set only by the V19 caller)'
+        required: false
+        default: false
+        type: boolean
+      repair_fixed_draft:
+        description: 'Always false when V19 calls; declared so every job condition reads a defined value'
+        required: false
+        default: false
+        type: boolean
+      export_fixed_candidate:
+        description: 'Always false when V19 calls; declared so every job condition reads a defined value'
+        required: false
+        default: false
+        type: boolean
+      auth_only:
+        description: 'Always false when V19 calls; declared so every job condition reads a defined value'
+        required: false
+        default: false
+        type: boolean
+      export_draft:
+        description: 'Always false when V19 calls; declared so every job condition reads a defined value'
+        required: false
+        default: false
+        type: boolean
 
 # Serialize releases without canceling an active candidate/publication.
 concurrency:
@@ -765,15 +802,26 @@ jobs:
     if: github.event_name == 'workflow_dispatch' && inputs.auth_only != true && inputs.export_fixed_candidate != true && inputs.repair_fixed_draft != true && inputs.publish == true && vars.AXIOM_DESKTOP_PUBLICATION_READY == 'true'
     # This flag is an operator readiness attestation, not proof that reviewers
     # exist. Never enable it until actual environment protection is verified.
-    environment: desktop-release
+    # Manual GitHub runs wait for the desktop-release environment's reviewer. When V19 started the
+    # release, the V19 approval step below is the gate instead (fail closed, audited in V19).
+    environment: ${{ inputs.v19_gate == true && 'desktop-release-v19' || 'desktop-release' }}
     needs: [validate-release, verify-candidate]
     runs-on: ubuntu-latest
+    timeout-minutes: 360
     env:
       RELEASE_TAG: ${{ needs.validate-release.outputs.release_tag }}
       VERSION: ${{ needs.validate-release.outputs.version }}
       SOURCE_SHA: ${{ github.sha }}
       CANDIDATE_RUN_ID: ${{ github.run_id }}
     steps:
+      # Only the approval script, into its own folder; the candidate files stay alone in flat/.
+      - uses: actions/checkout@v7
+        if: inputs.v19_gate == true
+        with:
+          path: v19-gate-source
+          persist-credentials: false
+          sparse-checkout: scripts/v19-desktop-release
+
       - uses: actions/download-artifact@v8
         with:
           artifact-ids: ${{ needs.verify-candidate.outputs.artifact_id }}
@@ -820,6 +868,13 @@ jobs:
           }
           if (fs.readdirSync('flat').length !== names.size + 1) throw Error('Unexpected candidate payload');
           NODE
+
+      - name: Ask V19 to approve this exact candidate
+        if: inputs.v19_gate == true
+        env:
+          V19_API_KEY: ${{ secrets.V19_API_KEY }}
+          V19_DESKTOP_RELEASE_API_KEY: ${{ secrets.V19_DESKTOP_RELEASE_API_KEY }}
+        run: bash v19-gate-source/scripts/v19-desktop-release/gate.sh request "$RELEASE_TAG" "$SOURCE_SHA" "flat/Axiom-Agent-${RELEASE_TAG}-candidate-manifest.json"
 
       - name: Install GPG
         run: |
@@ -927,6 +982,19 @@ jobs:
           fs.writeFileSync(path.join(RUNNER_TEMP, 'publication-verification.json'), JSON.stringify({ releaseId: RELEASE_ID, releaseTag: RELEASE_TAG, sourceSha: SOURCE_SHA, runId: CANDIDATE_RUN_ID, assets: verified }, null, 2));
           NODE
           gh api --method PATCH "repos/sahme209/axiom-releases/releases/$release_id" -F draft=false >/dev/null
+
+      - name: Tell V19 how the publication went
+        if: always() && inputs.v19_gate == true
+        env:
+          V19_API_KEY: ${{ secrets.V19_API_KEY }}
+          V19_DESKTOP_RELEASE_API_KEY: ${{ secrets.V19_DESKTOP_RELEASE_API_KEY }}
+          JOB_STATUS: ${{ job.status }}
+        run: |
+          if [ "$JOB_STATUS" = success ]; then
+            bash v19-gate-source/scripts/v19-desktop-release/gate.sh outcome succeeded "Published $RELEASE_TAG to sahme209/axiom-releases from run $CANDIDATE_RUN_ID; uploaded digests verified."
+          else
+            bash v19-gate-source/scripts/v19-desktop-release/gate.sh outcome failed "Publication of $RELEASE_TAG stopped in run $CANDIDATE_RUN_ID ($JOB_STATUS)."
+          fi
 
       - name: Preserve sanitized uploaded digest evidence
         if: always()

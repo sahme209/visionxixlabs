@@ -3,7 +3,7 @@
  * V19 release agent: release one ref through V19's governed deploy path with no pairing click.
  *
  *   node scripts/v19-release-agent/release.mjs --repo owner/repo --ref release/x --pr 540 \
- *     [--envs development,staging,production] [--from <earlier deployment id to promote>] [--api https://visionxixlabs.com]
+ *     [--envs development,staging,production] [--from <earlier deployment id to promote>] [--ref-kind branch|tag] [--api https://visionxixlabs.com]
  *
  * The credential is a workspace API key with the `deploy:request` scope, created by an owner under
  * Control → API keys ("Release agent" preset; at most 90 days, revocable there at any time). It is read
@@ -29,10 +29,13 @@ export function parseArgs(argv) {
     else if (k === "--envs") out.envs = v.split(",").map((s) => s.trim()).filter(Boolean);
     else if (k === "--api") out.api = v.replace(/\/+$/, "");
     else if (k === "--from") out.from = v;
+    else if (k === "--ref-kind") out.refKind = v;
     else throw new Error(`unknown option ${k}`);
   }
   if (!/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(out.repo ?? "")) throw new Error("--repo owner/repo is required");
   if (!out.ref) throw new Error("--ref is required");
+  out.refKind ??= /^desktop-v|^v\d/.test(out.ref) ? "tag" : "branch";
+  if (out.refKind !== "branch" && out.refKind !== "tag") throw new Error("--ref-kind must be branch or tag");
   if (out.pr !== undefined && !(Number.isInteger(out.pr) && out.pr > 0)) throw new Error("--pr must be a pull request number");
   if (out.envs.length === 0 || !out.envs.every((e) => /^[a-z0-9][a-z0-9-]{0,62}$/.test(e))) throw new Error("--envs must be environment slugs");
   if (!/^https:\/\//.test(out.api) && !/^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(out.api)) throw new Error("--api must be https");
@@ -42,7 +45,7 @@ export function parseArgs(argv) {
 /** The request body for one stage: later stages promote the earlier stage's deployment. */
 export function stageBody(opts, environment, promotedFromExecutionId) {
   return {
-    repository: opts.repo, environment, ref: opts.ref, refKind: "branch",
+    repository: opts.repo, environment, ref: opts.ref, refKind: opts.refKind ?? "branch",
     ...(opts.pr ? { pullRequestNumber: opts.pr } : {}),
     ...(promotedFromExecutionId ? { promotedFromExecutionId } : {}),
   };

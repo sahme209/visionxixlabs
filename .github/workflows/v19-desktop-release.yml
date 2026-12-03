@@ -1,0 +1,110 @@
+# V19 releases its own desktop app (dogfood, step 1 of moving releases off GitHub orchestration).
+#
+# V19 starts this workflow from its Deploy button, at the release tag (for example desktop-v0.1.32),
+# with the four inputs it sends every workflow target: environment, commit, digest, v19_execution.
+#
+#   desktop-candidate  builds, signs, notarizes and verifies every installer and the SBOM; publishes nothing.
+#   desktop-release    the same, then asks a person in V19 to approve the exact verified candidate and,
+#                      once approved, signs with the release key and publishes to sahme209/axiom-releases.
+#
+# The release itself is .github/workflows/desktop-release.yml, called unchanged: identity check, SBOM,
+# four platform builds, candidate verification, immutable-identity checks, GPG signing and verified upload.
+# This file only adds checks in front of it (the tag is on main, CI on that commit passed) and moves the
+# publication approval into V19. GitHub still provides the build machines. Starting desktop-release.yml by
+# hand on GitHub remains the fallback and still waits for its GitHub environment reviewer.
+name: V19 desktop release
+on:
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: V19 environment (desktop-candidate or desktop-release; sent by V19)
+        required: true
+        type: string
+      commit:
+        description: Commit the release tag points at (sent by V19)
+        required: true
+        type: string
+      digest:
+        description: Build digest V19 checked (unused; installers are built and verified here)
+        required: false
+        type: string
+        default: ""
+      v19_execution:
+        description: V19 deployment record (sent by V19)
+        required: false
+        type: string
+        default: ""
+
+# No workflow-level concurrency here: desktop-release.yml serializes every desktop release itself, and
+# repeating its group here would deadlock the call.
+permissions:
+  actions: read
+  contents: read
+
+jobs:
+  preflight:
+    name: Check what V19 sent
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    outputs:
+      release_tag: ${{ steps.inputs.outputs.release_tag }}
+      publish: ${{ steps.inputs.outputs.publish }}
+    steps:
+      - name: Inputs, tag and commit
+        id: inputs
+        env:
+          STAGE: ${{ inputs.environment }}
+          COMMIT: ${{ inputs.commit }}
+          EXECUTION: ${{ inputs.v19_execution }}
+        run: |
+          set -euo pipefail
+          case "$STAGE" in
+            desktop-candidate) publish=false ;;
+            desktop-release) publish=true ;;
+            *) echo "::error::environment must be desktop-candidate or desktop-release (got '$STAGE')"; exit 1 ;;
+          esac
+          [[ "$GITHUB_REF" =~ ^refs/tags/desktop-v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::Start this from V19 at a desktop release tag (desktop-vX.Y.Z), not $GITHUB_REF."; exit 1; }
+          [[ "$COMMIT" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::commit must be a full SHA"; exit 1; }
+          [ "$COMMIT" = "$GITHUB_SHA" ] || { echo "::error::V19 checked $COMMIT but the tag points at $GITHUB_SHA."; exit 1; }
+          [ -z "$EXECUTION" ] || [[ "$EXECUTION" =~ ^[A-Za-z0-9_-]{1,64}$ ]] || { echo "::error::v19_execution is not a V19 deployment record"; exit 1; }
+          echo "release_tag=$GITHUB_REF_NAME" >> "$GITHUB_OUTPUT"
+          echo "publish=$publish" >> "$GITHUB_OUTPUT"
+          echo "Releasing $GITHUB_REF_NAME ($COMMIT) to $STAGE${EXECUTION:+ for V19 deployment $EXECUTION}; publish=$publish."
+      - name: The tag is on main and CI on it passed
+        env:
+          GH_TOKEN: ${{ github.token }}
+          COMMIT: ${{ inputs.commit }}
+        run: |
+          set -euo pipefail
+          status=$(gh api "repos/$GITHUB_REPOSITORY/compare/$COMMIT...main" -q .status)
+          case "$status" in identical|ahead) ;; *) echo "::error::$COMMIT is not on main ($status)"; exit 1;; esac
+          # The runs main started for this commit (push events). Release runs are excluded by event.
+          deadline=$(( $(date +%s) + 2400 ))
+          while :; do
+            runs=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs?head_sha=$COMMIT&event=push&per_page=100" --jq '[.workflow_runs[] | {name, status, conclusion}]')
+            total=$(jq length <<<"$runs")
+            failing=$(jq '[.[] | select(.status == "completed" and (.conclusion | IN("success","skipped","neutral") | not))] | length' <<<"$runs")
+            pending=$(jq '[.[] | select(.status != "completed")] | length' <<<"$runs")
+            jq -r '.[] | "  \(.name): \(.status) \(.conclusion // "")"' <<<"$runs"
+            [ "$total" -gt 0 ] || { echo "::error::No CI ran on $COMMIT on main."; exit 1; }
+            [ "$failing" = 0 ] || { echo "::error::$failing CI run(s) on $COMMIT did not pass."; exit 1; }
+            [ "$pending" = 0 ] && break
+            [ "$(date +%s)" -lt "$deadline" ] || { echo "::error::CI on $COMMIT is still running after 40 minutes."; exit 1; }
+            echo "Waiting for $pending CI run(s) on $COMMIT..."; sleep 30
+          done
+          echo "CI on $COMMIT passed."
+
+  release:
+    name: Desktop release
+    needs: preflight
+    permissions:
+      actions: read
+      contents: read
+      id-token: write
+      attestations: write
+    uses: ./.github/workflows/desktop-release.yml
+    with:
+      release_tag: ${{ needs.preflight.outputs.release_tag }}
+      publish: ${{ needs.preflight.outputs.publish == 'true' }}
+      v19_gate: true
+    secrets: inherit
