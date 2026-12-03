@@ -1318,6 +1318,8 @@ const STANDARD_ENVIRONMENTS = [
 
 interface EnvironmentListItem {
   id: string; slug: string; name: string; tier: string; displayOrder: number; hasApprovalPolicy: boolean; tags?: string[]; changeWindowRule?: unknown;
+  /** Set when the environment belongs to an archived tenant: it takes no new deployments. */
+  archivedTenant?: string | null;
 }
 
 function EnvironmentsSection({ identity }: { identity: VerifiedDesktopIdentity }) {
@@ -1392,7 +1394,7 @@ function EnvironmentsSection({ identity }: { identity: VerifiedDesktopIdentity }
           <div key={env.id} className="border-b border-white/4.5 last:border-b-0">
             <ActionRow
               title={`${env.name} (${env.tier})`}
-              detail={`slug: ${env.slug}${env.hasApprovalPolicy ? " · approval policy attached" : ""}${env.tags?.length ? ` · ${env.tags.join(" ")}` : ""}`}
+              detail={`slug: ${env.slug}${env.archivedTenant ? ` · archived tenant ${env.archivedTenant}: no new deployments` : ""}${env.hasApprovalPolicy ? " · approval policy attached" : ""}${env.tags?.length ? ` · ${env.tags.join(" ")}` : ""}`}
               action={
                 <button data-help-id="settings.workspace.environment-target-toggle" type="button" onClick={() => setExpandedId(expandedId === env.id ? null : env.id)} className="rounded-md border border-white/10 px-2.5 py-1 text-[11px] text-zinc-300 hover:bg-white/6">
                   {expandedId === env.id ? "Hide" : "Configure"}
@@ -1406,7 +1408,7 @@ function EnvironmentsSection({ identity }: { identity: VerifiedDesktopIdentity }
           </div>
         ))}
       </Group>
-      {(environments ?? []).some((e) => e.tags?.length) && <FanOutPreview environments={environments ?? []} />}
+      {(environments ?? []).some((e) => e.tags?.some((t) => /^(tenant|ring|region|batch):/.test(t))) && <FanOutPreview environments={environments ?? []} />}
       <NewEnvironmentForm onCreated={load} />
     </div>
   );
@@ -1596,6 +1598,17 @@ export function EnvironmentChangeWindowEditor({ environment, onSaved, now: fixed
 }
 
 /** Preview which environments a tag selector would reach, in ring order. Planning only; nothing is deployed. */
+/** Why a ring environment is waiting, when the service gave a reason code but no detail. */
+const WAITING_FOR: Record<string, string> = {
+  no_previous_ring_environment: "Waiting: the ring before this one has no environments.",
+  previous_ring_not_deployed: "Waiting for the previous ring to run this commit.",
+  previous_ring_failed: "Stopped: an environment in the previous ring failed this commit.",
+  previous_ring_rolled_back: "Stopped: an environment in the previous ring was rolled back from this commit.",
+  ring_batch_full: "Waiting for a free slot in this ring's batch.",
+  outside_change_window: "Waiting for this environment's change window to open.",
+  deployment_freeze_active: "Waiting: this environment is in a deployment freeze.",
+};
+
 export function FanOutPreview({ environments }: { environments: EnvironmentListItem[] }) {
   const [selector, setSelector] = useState("tenant:*");
   const [repository, setRepository] = useState("");
@@ -1605,7 +1618,8 @@ export function FanOutPreview({ environments }: { environments: EnvironmentListI
   const [rolloutError, setRolloutError] = useState<string | null>(null);
   const [deploying, setDeploying] = useState(false);
   const [ringResults, setRingResults] = useState<Array<{ name: string; ok: boolean; message: string }>>([]);
-  const plan = planFanOut(environments.map((e) => ({ id: e.id, name: e.name, tier: e.tier, tags: e.tags ?? [] })), selector);
+  // Archived tenants take no new deployments, so they never appear in a rollout plan.
+  const plan = planFanOut(environments.filter((e) => !e.archivedTenant).map((e) => ({ id: e.id, name: e.name, tier: e.tier, tags: e.tags ?? [] })), selector);
   const canCheck = plan.ok && /^[\w.-]+\/[\w.-]+$/.test(repository.trim()) && ref.trim().length > 0;
 
   async function check() {
@@ -1658,7 +1672,7 @@ export function FanOutPreview({ environments }: { environments: EnvironmentListI
                 <li key={String(r.ring)}>
                   <span className="text-zinc-400">{r.ring === null ? "No ring" : `Ring ${r.ring}`} · {r.state.replace("_", " ")}:</span>{" "}
                   <span className="text-zinc-200">{r.environments.map((e) => `${e.name} (${STATE[e.state]})`).join(", ")}</span>
-                  {r.environments.filter((e) => e.state === "waiting" && e.detail).slice(0, 1).map((e) => <span key={e.id} className="block text-[11px] text-zinc-500">{e.detail}</span>)}
+                  {r.environments.filter((e) => e.state === "waiting" && (e.detail || e.waitingFor)).slice(0, 1).map((e) => <span key={e.id} className="block text-[11px] text-zinc-500">{e.detail ?? WAITING_FOR[e.waitingFor ?? ""] ?? "Waiting for an earlier gate."}</span>)}
                 </li>))}</ol>}
         </div>
         <div className="mt-3 grid gap-2 sm:grid-cols-3">
@@ -1686,11 +1700,14 @@ function NewEnvironmentForm({ onCreated }: { onCreated: () => void }) {
   const [error, setError] = useState<string | null>(null);
   const [ok, setOk] = useState(false);
 
+  const slugProblem = slug && !ENVIRONMENT_SLUG.test(slug.trim().toLowerCase()) ? SLUG_RULE : null;
   async function submit() {
     setBusy(true); setError(null); setOk(false);
     try {
       const result = await desktopClient.createEnvironment({ slug, name, tier });
       if (!result.ok) { setError(plainError(result.error)); return; }
+      // The service answers an existing slug with the existing environment instead of an error.
+      if (!result.data.created) { setError(`An environment with the slug ${result.data.slug} already exists (${result.data.name}). Nothing was changed; choose another slug.`); return; }
       setOk(true);
       setSlug(""); setName("");
       onCreated();
@@ -1704,8 +1721,8 @@ function NewEnvironmentForm({ onCreated }: { onCreated: () => void }) {
     <Group label="New environment">
       <div className="px-4 py-3.5 space-y-3">
         <div className="grid grid-cols-3 gap-3">
-          <LabeledInput label="Slug" placeholder="staging" value={slug} onChange={setSlug} />
-          <LabeledInput label="Display name" placeholder="Staging" value={name} onChange={setName} />
+          <LabeledInput label="Slug" placeholder="staging" value={slug} onChange={(v) => { setSlug(v); setError(null); }} />
+          <LabeledInput label="Display name" placeholder="Staging" value={name} onChange={(v) => { setName(v); setError(null); }} />
           <label className="block">
             <span className="mb-1 block text-[11px] text-zinc-500">Tier</span>
             <select data-help-id="settings.workspace.environment-tier" value={tier} onChange={(event) => setTier(event.target.value)} className="w-full rounded-lg border border-white/10 bg-black/25 px-3 py-2 text-xs text-zinc-200 outline-hidden focus:border-white/25">
@@ -1714,16 +1731,20 @@ function NewEnvironmentForm({ onCreated }: { onCreated: () => void }) {
           </label>
         </div>
         <div className="flex items-center gap-3">
-          <button data-help-id="settings.workspace.environment-create" type="button" onClick={() => void submit()} disabled={busy || !slug || !name} className="inline-flex items-center gap-2 rounded-lg border border-white/10 bg-white/4 px-3 py-2 text-xs text-zinc-200 hover:bg-white/8 disabled:opacity-50">
+          <button data-help-id="settings.workspace.environment-create" type="button" onClick={() => void submit()} disabled={busy || !slug || !name || Boolean(slugProblem)} className="inline-flex items-center gap-2 rounded-lg border border-white/10 bg-white/4 px-3 py-2 text-xs text-zinc-200 hover:bg-white/8 disabled:opacity-50">
             {busy ? "Creating…" : "Create environment"}
           </button>
           {ok && <span className="text-[12px] text-emerald-300">Created</span>}
         </div>
+        {slugProblem && !error && <p className="text-[12px] text-amber-300">{slugProblem}</p>}
         {error && <p role="alert" className="text-[12px] text-rose-300">{error}</p>}
       </div>
     </Group>
   );
 }
+
+const ENVIRONMENT_SLUG = /^[a-z0-9][a-z0-9-]{0,31}$/;
+const SLUG_RULE = "Slugs use lowercase letters, digits and hyphens, start with a letter or digit, and have at most 32 characters (for example prod-eu).";
 
 /**
  * Per-service targets: when a repository has one here, deploying it rolls out the exact image digest
@@ -2204,7 +2225,7 @@ function DeploymentTargetPanel({ environment, environments, identity }: { enviro
       {saveError && <p role="alert" className="text-[12px] text-rose-300">{saveError}</p>}
 
       <ServiceTargetsEditor environmentId={environmentId} repositories={deployRepositories.map((r) => r.displayName)} onChanged={() => setReadiness(null)} />
-      <WorkflowTargetsEditor environmentId={environmentId} repositories={deployRepositories.map((r) => r.displayName)} otherEnvironments={environments.filter((e) => e.id !== environmentId).map((e) => ({ id: e.id, name: e.name }))} onChanged={() => setReadiness(null)} onRepositoryRegistered={(repository) => { setDeployRepositories((current) => current.some((r) => r.id === repository.id) ? current : [...current, repository]); setDeployRepo((current) => current || repository.displayName); }} />
+      <WorkflowTargetsEditor environmentId={environmentId} repositories={deployRepositories.map((r) => r.displayName)} otherEnvironments={environments.filter((e) => e.id !== environmentId && !e.archivedTenant).map((e) => ({ id: e.id, name: e.name }))} onChanged={() => setReadiness(null)} onRepositoryRegistered={(repository) => { setDeployRepositories((current) => current.some((r) => r.id === repository.id) ? current : [...current, repository]); setDeployRepo((current) => current || repository.displayName); }} />
 
       <div className="mt-2 border-t border-white/4 pt-3">
         <p className="mb-2 text-[11px] text-zinc-500">
@@ -2269,7 +2290,7 @@ function DeploymentTargetPanel({ environment, environments, identity }: { enviro
         {readiness?.risk && <p aria-label="Deployment risk" className={`mt-2 text-[12px] ${readiness.risk.level === "critical" || readiness.risk.level === "high" ? "text-amber-200" : "text-zinc-400"}`}>Risk: <span className="font-medium capitalize">{readiness.risk.level}</span>{readiness.risk.reasons.length > 0 ? ` (${readiness.risk.reasons.join("; ")})` : ""}</p>}
         {readiness?.blockers && readiness.blockers.length > 0 && (
           <ul aria-label="What still blocks this deployment" className="mt-2 space-y-1 rounded-lg border border-amber-500/20 bg-amber-500/6 px-3 py-2 text-[12px] text-amber-200">
-            {readiness.blockers.map((b) => <li key={b.error}>{b.error === "deploy_approval_required" ? `Needs ${b.requiredApprovals ?? 1} approval${(b.requiredApprovals ?? 1) === 1 ? "" : "s"} from owners or admins other than you. Request approval below.` : b.error === "stability_reason_required" ? "Recent releases are failing more than usual; you'll be asked for a reason when you deploy." : b.message ?? humanError(b.error, "This deployment is blocked by a workspace rule.")}</li>)}
+            {readiness.blockers.map((b) => <li key={b.error}>{b.error === "deploy_approval_required" ? (b.message ?? `Needs ${b.requiredApprovals ?? 1} approval${(b.requiredApprovals ?? 1) === 1 ? "" : "s"} from owners or admins other than you. Request approval below.`) : b.error === "stability_reason_required" ? "Recent releases are failing more than usual; you'll be asked for a reason when you deploy." : b.message ?? humanError(b.error, "This deployment is blocked by a workspace rule.")}</li>)}
           </ul>
         )}
         {readiness && (
@@ -2790,6 +2811,7 @@ function ScimPreviewPanel() {
  * connections before a real sign-in path exists.
  */
 interface RepositoryListItem { id: string; displayName: string; provider: string; defaultBranch: string }
+const REPOSITORIES_CHANGED = "v19:repositories-changed";
 
 function RepositoriesPanel() {
   const [repositories, setRepositories] = useState<RepositoryListItem[] | null>(null);
@@ -2816,6 +2838,8 @@ function RepositoriesPanel() {
       if (!result.ok) { setError(plainError(result.error)); return; }
       setRemoteOwner(""); setRemoteName("");
       load();
+      // Other settings (branch policies) list repositories too; tell them to reload.
+      window.dispatchEvent(new Event(REPOSITORIES_CHANGED));
     } finally {
       setBusy(false);
     }
@@ -2890,6 +2914,7 @@ function BranchPoliciesPanel() {
   }, []);
 
   useEffect(() => { load(); }, [load]);
+  useEffect(() => { window.addEventListener(REPOSITORIES_CHANGED, load); return () => window.removeEventListener(REPOSITORIES_CHANGED, load); }, [load]);
 
   const selectedEnvironment = environments.find((environment) => environment.id === environmentId);
   const isProductionPolicy = selectedEnvironment?.tier === "prod";

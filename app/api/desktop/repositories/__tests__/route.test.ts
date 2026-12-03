@@ -6,6 +6,7 @@ const mocks = vi.hoisted(() => ({
   findMany: vi.fn(),
   findUnique: vi.fn(),
   create: vi.fn(),
+  token: vi.fn(),
   recordAudit: vi.fn(async (
     _repo: import("@/lib/releaseops/auditEventResponder").AuditEventRepo,
     _input: import("@/lib/releaseops/auditEventResponder").AppendAuditEventInput,
@@ -21,6 +22,10 @@ vi.mock("@/lib/db", () => ({
     workflowRunRecord: { findFirst: vi.fn(async () => null) },
   },
 }));
+vi.mock("@/lib/connectors/github/resolveTenantScopedToken", async () => {
+  const actual = await vi.importActual<typeof import("@/lib/connectors/github/repositoryFullName")>("@/lib/connectors/github/repositoryFullName");
+  return { parseRepositoryFullName: actual.parseRepositoryFullName, resolveTenantScopedToken: mocks.token };
+});
 vi.mock("@/lib/releaseops/auditEventResponder", async () => {
   const actual = await vi.importActual<typeof import("@/lib/releaseops/auditEventResponder")>("@/lib/releaseops/auditEventResponder");
   return { ...actual, appendAuditEvent: mocks.recordAudit };
@@ -57,6 +62,25 @@ describe("POST /api/desktop/repositories", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mocks.resolveRequestDesktopSession.mockResolvedValue(session);
+    mocks.token.mockResolvedValue({ ok: true, token: "scoped" });
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ default_branch: "trunk" }), { status: 200 })));
+  });
+
+  it("refuses a GitHub repository the workspace's installation can't read", async () => {
+    mocks.token.mockResolvedValue({ ok: false, error: "github_token_unavailable" });
+    const { POST } = await import("../route");
+    const res = await POST(postRequest({ provider: "github", remoteOwner: "torvalds", remoteName: "linux" }));
+    expect(res.status).toBe(422);
+    expect((await res.json()).error).toBe("repository_not_accessible");
+    expect(mocks.create).not.toHaveBeenCalled();
+  });
+
+  it("records GitHub's real default branch", async () => {
+    mocks.findUnique.mockResolvedValue(null);
+    mocks.create.mockImplementation(async ({ data }: { data: Record<string, unknown> }) => ({ id: "repo_2", remoteUrl: "https://github.com/acme/widgets", ...data }));
+    const { POST } = await import("../route");
+    await POST(postRequest({ provider: "github", remoteOwner: "acme", remoteName: "widgets" }));
+    expect(mocks.create).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ defaultBranch: "trunk" }) }));
   });
 
   it("requires a desktop session", async () => {

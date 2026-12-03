@@ -42,6 +42,8 @@ export async function decideDeployApproval(input: { organizationId: string; user
       // Like a signature: an approval records who signed, when and why. The reason is required.
       const note = typeof body.note === "string" ? body.note.trim().slice(0, 2000) : "";
       if (body.decision === "approve" && note.length < 3) return { kind: "error", status: 400, error: "approval_reason_required" };
+      // A rejection is shown to the requester, so it needs a reason too.
+      if (body.decision === "reject" && note.length < 3) return { kind: "error", status: 400, error: "rejection_reason_required" };
       const signer = await tx.user.findUnique({ where: { id: userId }, select: { email: true, name: true } });
       const next = decide({ status: row.status, requestedBy: row.requestedBy, required: row.requiredApprovals, approvals: approvalsOf(row.approvals), expiresAt: row.expiresAt }, { userId, decision: body.decision, now: new Date() });
       if (!next.ok) return { kind: "error", status: next.error === "self_approval_forbidden" ? 403 : 409, error: next.error };

@@ -141,6 +141,8 @@ describe("customer round 16: every gate again when the run starts", () => {
     m.runbook.mockResolvedValue(row("none"));
     m.envLevel.mockResolvedValue(3);
     m.env.mockResolvedValue({ id: "e1", slug: "production-dr", changeWindowRuleJson: null, changeTicketRule: null, approverGroupId: "cab" });
+    m.membership.mockResolvedValue({ accepted: ["op", "a1", "a2", "b1", "b2", "b3"], ownersAndAdmins: ["a1", "a2"] });
+    m.group.mockResolvedValue({ memberUserIds: ["b1", "b2", "b3"] });
     await start();
     expect(m.create.mock.calls[0][0]).toMatchObject({ data: { requiredApprovals: 3, approverGroupId: "cab" } });
     m.runFind.mockResolvedValue({ ...run, requiredApprovals: 3, approverGroupId: "cab" });
@@ -148,7 +150,17 @@ describe("customer round 16: every gate again when the run starts", () => {
     expect(await decideRunbookRun({ organizationId: "o", userId: "a1", roles: ["admin"], runId: "run1", decision: "approve" })).toMatchObject({ ok: false, error: "not_in_approver_group" });
     expect(await decideRunbookRun({ organizationId: "o", userId: "b1", roles: ["operator"], runId: "run1", decision: "approve" })).toMatchObject({ ok: true });
   });
+  it("refuses a run that needs more approvers than the workspace has, instead of waiting forever", async () => {
+    m.runbook.mockResolvedValue(row("two_admins"));
+    m.envLevel.mockResolvedValue(0);
+    m.env.mockResolvedValue({ id: "e1", slug: "production-dr", changeWindowRuleJson: null, changeTicketRule: null, approverGroupId: null });
+    m.membership.mockResolvedValue({ accepted: ["op", "a1"], ownersAndAdmins: ["a1"] });
+    expect(await start()).toMatchObject({ ok: false, error: "not_enough_approvers" });
+    expect(m.create).not.toHaveBeenCalled();
+    m.membership.mockResolvedValue({ accepted: ["op", "a1", "a2", "b1"], ownersAndAdmins: ["a1", "a2"] });
+  });
   it("needs an approved change ticket where the environment requires one", async () => {
+    m.envLevel.mockResolvedValue(0);
     m.env.mockResolvedValue({ id: "e1", slug: "production-dr", changeWindowRuleJson: null, changeTicketRule: { provider: "servicenow" }, approverGroupId: null });
     expect(await start()).toMatchObject({ ok: false, error: "change_ticket_required" });
     m.ticket.mockResolvedValue({ provider: "servicenow", ticketKey: "CHG0012345", state: "approved", environmentSlug: "production-dr", commitSha: null, windowStart: null, windowEnd: null, createdAt: new Date() });

@@ -79,6 +79,27 @@ export async function findUsableApproval(input: { organizationId: string; enviro
   return null;
 }
 
+/**
+ * What the requester should be told while an approval is still missing: the latest unused request for
+ * this commit (pending with how many approvals, or rejected with the reason) and who decides.
+ */
+export async function approvalRequestStatus(input: { organizationId: string; environmentId: string; repositoryFullName: string; commitSha: string; deployerUserId: string; requiredApprovals: number; now: Date }): Promise<string> {
+  const groupId = await approverGroupFor(input.organizationId, input.environmentId).catch(() => null);
+  const group = groupId ? await prisma.approverGroup.findFirst({ where: { id: groupId, organizationId: input.organizationId }, select: { name: true } }).catch(() => null) : null;
+  const who = group ? `members of ${group.name}` : "owners or admins other than you";
+  const n = input.requiredApprovals;
+  const latest = await prisma.deployApprovalRequest.findFirst({
+    where: { organizationId: input.organizationId, environmentId: input.environmentId, repositoryFullName: input.repositoryFullName, commitSha: input.commitSha, requestedBy: input.deployerUserId, kind: "deploy", usedAt: null, createdAt: { gt: new Date(input.now.getTime() - APPROVAL_VALID_HOURS * 3_600_000) } },
+    orderBy: { createdAt: "desc" }, select: { status: true, approvals: true, decidedNote: true, expiresAt: true },
+  }).catch(() => null);
+  if (latest?.status === "rejected") return `Your approval request for this commit was rejected${latest.decidedNote ? `: “${latest.decidedNote}”` : "."} Address it, then request approval again.`;
+  if (latest?.status === "pending" && latest.expiresAt > input.now) {
+    const have = approvalsOf(latest.approvals).length;
+    return `Approval requested: ${have} of ${n} recorded. Waiting for ${who} to decide in the web cockpit under Governance.`;
+  }
+  return `Needs ${n} approval${n === 1 ? "" : "s"} from ${who}. Request approval below.`;
+}
+
 /** Claim an approval for one deployment before dispatch. False if someone else used it first. */
 export async function markApprovalUsed(id: string, executionId: string | null): Promise<boolean> {
   const r = await prisma.deployApprovalRequest.updateMany({ where: { id, status: "approved", usedAt: null }, data: { status: "used", usedAt: new Date(), usedByExecutionId: executionId } });

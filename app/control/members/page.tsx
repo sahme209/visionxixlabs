@@ -54,6 +54,15 @@ interface MemberRow {
   providerScopes: string[];
 }
 
+const INVITE_ERRORS: Record<string, string> = {
+  invalid_email: "Enter a valid email address.",
+  invalid_role: "Choose one of the listed roles.",
+  insufficient_permission: "Only owners and admins can invite members.",
+  already_member: "That person is already a member of this workspace. Change their role in the list below instead.",
+  invite_self: "You're already a member of this workspace, so you can't invite yourself.",
+  secret_misconfigured: "Invitations aren't available on this service right now. Contact support.",
+};
+
 export default async function TeamPage({
   searchParams,
 }: {
@@ -192,7 +201,7 @@ export default async function TeamPage({
       )}
       {errorRaw && (
         <section role="alert" aria-live="assertive" className="mb-6 rounded-md border border-rose-500/30 bg-rose-500/6 p-4">
-          <p className="text-[12.5px] text-rose-200 ">{errorRaw === "audit_unconfirmed" ? "The request may already have completed, but its audit record was not confirmed. Review current workspace state before retrying. Invitation links are shown only after audit confirmation." : errorRaw === "governance_enrolled_privilege_increase" ? "This workspace is enrolled in Governance, so promotions and new invitations wait until membership changes have reviewed Governance coverage. Demoting or removing members still works. Nothing was changed." : `Error: ${errorRaw}`}</p>
+          <p className="text-[12.5px] text-rose-200 ">{errorRaw === "audit_unconfirmed" ? "The request may already have completed, but its audit record was not confirmed. Review current workspace state before retrying. Invitation links are shown only after audit confirmation." : errorRaw === "governance_enrolled_privilege_increase" ? "This workspace is enrolled in Governance, so promotions and new invitations wait until membership changes have reviewed Governance coverage. Demoting or removing members still works. Nothing was changed." : INVITE_ERRORS[errorRaw] ?? "The invitation couldn't be created. Try again; if it keeps happening, contact support."}</p>
         </section>
       )}
 

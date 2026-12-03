@@ -5,13 +5,17 @@ import Link from "next/link";
 import { signOut } from "next-auth/react";
 import { verificationDesktopCallback } from "@/lib/auth/verificationCallback";
 
-export function PairDesktopClient({ challenge, deviceLabel, accountEmail, intent = "sign_in", children }: {
+export function PairDesktopClient({ challenge, deviceLabel, accountEmail, intent = "sign_in", workspaces = [], defaultWorkspaceId, children }: {
   challenge: string;
+  /** The account's workspaces; the desktop signs in to the one chosen here. */
+  workspaces?: Array<{ id: string; label: string; role: string }>;
+  defaultWorkspaceId?: string;
   intent?: "sign_in" | "sign_up";
   deviceLabel: string;
   accountEmail?: string;
   children: ReactNode;
 }) {
+  const [workspaceId, setWorkspaceId] = useState(defaultWorkspaceId ?? workspaces[0]?.id ?? "");
   const [state, setState] = useState<"idle" | "loading" | "switching" | "done" | "unavailable" | "signed_out">("idle");
   const [error, setError] = useState("");
   const action = useRef<"approve" | "switch" | "decline" | null>(null);
@@ -31,7 +35,7 @@ export function PairDesktopClient({ challenge, deviceLabel, accountEmail, intent
       const response = await fetch("/api/desktop/pair/approve", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ challenge }),
+        body: JSON.stringify({ challenge, ...(workspaceId ? { organizationId: workspaceId } : {}) }),
       });
       const body = await response.json().catch(() => null);
       if (response.status === 404 || response.status === 410 || body?.status === "consumed") {
@@ -96,6 +100,13 @@ export function PairDesktopClient({ challenge, deviceLabel, accountEmail, intent
         {accountEmail && <>Signed in as <span className="text-zinc-200">{accountEmail}</span>. </>}
         Approve only if this is your desktop.
       </p>
+      {workspaces.length > 1 ? (
+        <label className="mb-5 block text-sm text-zinc-300">Workspace for this desktop
+          <select value={workspaceId} onChange={(e) => setWorkspaceId(e.target.value)} disabled={state !== "idle"} className="mt-1.5 w-full rounded-xl border border-white/10 bg-black/30 px-3 py-2 text-sm text-zinc-100">
+            {workspaces.map((w) => <option key={w.id} value={w.id}>{w.label} · {w.role.replace("_", " ")}</option>)}
+          </select>
+        </label>
+      ) : workspaces.length === 1 ? <p className="mb-5 text-sm text-zinc-400">Workspace: <span className="text-zinc-200">{workspaces[0].label}</span></p> : null}
       {children}
     </>
   );

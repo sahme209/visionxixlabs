@@ -77,6 +77,18 @@ export async function POST(req: Request) {
     return NextResponse.redirect(publicUrl("/dashboard/team?error=insufficient_permission", req), 303);
   }
 
+  // Inviting someone who is already in the workspace (including yourself) issues a link that can only
+  // say "already a member"; refuse it here and point to role changes instead.
+  try {
+    const invitee = await prisma.user.findUnique({ where: { email }, select: { id: true } });
+    if (invitee) {
+      const existing = await prisma.orgMembership.findUnique({ where: { userId_organizationId: { userId: invitee.id, organizationId: org } }, select: { acceptedAt: true } });
+      if (existing?.acceptedAt) {
+        return NextResponse.redirect(publicUrl(`/dashboard/team?error=${invitee.id === String(ctx.userId) ? "invite_self" : "already_member"}`, req), 303);
+      }
+    }
+  } catch { /* the invite stays safe to accept either way; continue */ }
+
   // Governance M01: a new invitation adds privilege, so it waits while enrolled.
   if (!await workspaceUnenrolled(org)) {
     return NextResponse.redirect(publicUrl("/dashboard/team?error=governance_enrolled_privilege_increase", req), 303);

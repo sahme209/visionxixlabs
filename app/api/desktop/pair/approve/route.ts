@@ -13,13 +13,20 @@ export const dynamic = "force-dynamic";
 
 class PairingExpiredDuringApproval extends Error {}
 
-async function authorizedRequest(request: NextRequest, challengeInput?: string) {
-  const ctx = await currentContext();
+async function authorizedRequest(request: NextRequest, challengeInput?: string, chosenOrganizationId?: string) {
+  let ctx = await currentContext();
   if (!ctx.isAuthenticated || !ctx.userId || !ctx.organizationId) {
     return { response: NextResponse.json({ error: "auth_required" }, { status: 401 }) } as const;
   }
   const userId = ctx.userId;
-  const organizationId = ctx.organizationId;
+  // The person may choose another of their workspaces for this desktop; only an accepted membership counts.
+  if (chosenOrganizationId && chosenOrganizationId !== String(ctx.organizationId)) {
+    if (!/^[A-Za-z0-9_-]{1,200}$/.test(chosenOrganizationId)) return { response: NextResponse.json({ error: "workspace_invalid" }, { status: 400 }) } as const;
+    const membership = await prisma.orgMembership.findUnique({ where: { userId_organizationId: { userId: String(ctx.sessionUserId ?? userId), organizationId: chosenOrganizationId } }, select: { role: true, acceptedAt: true } }).catch(() => null);
+    if (!membership?.acceptedAt || !membership.role) return { response: NextResponse.json({ error: "workspace_membership_required", message: "You aren't a member of that workspace." }, { status: 403 }) } as const;
+    ctx = { ...ctx, organizationId: chosenOrganizationId as typeof ctx.organizationId, roles: [membership.role] };
+  }
+  const organizationId = ctx.organizationId!;
   const challenge = (challengeInput ?? request.nextUrl.searchParams.get("challenge"))?.trim();
   if (!challenge) return { response: NextResponse.json({ error: "challenge_required" }, { status: 400 }) } as const;
   const record = await prisma.desktopPairingChallengeRecord.findUnique({ where: { id: challenge } });
@@ -49,9 +56,9 @@ export async function GET(request: NextRequest) {
 export async function POST(request: NextRequest) {
   if (!isSameOriginRequest(request)) return NextResponse.json({ ok: false, error: "cross_origin_refused" }, { status: 403 });
   const correlationId = newCorrelationId();
-  const body = await request.json().catch(() => ({})) as { challenge?: unknown };
+  const body = await request.json().catch(() => ({})) as { challenge?: unknown; organizationId?: unknown };
   const challenge = typeof body.challenge === "string" ? body.challenge : undefined;
-  const auth = await authorizedRequest(request, challenge);
+  const auth = await authorizedRequest(request, challenge, typeof body.organizationId === "string" ? body.organizationId : undefined);
   if ("response" in auth) return auth.response;
   if (auth.record.sessionId || auth.record.status === "approved" || auth.record.status === "consumed") {
     return NextResponse.json({ ok: true, status: auth.record.status });

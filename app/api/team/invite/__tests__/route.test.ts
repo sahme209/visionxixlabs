@@ -13,10 +13,11 @@ const mocks = vi.hoisted(() => ({
   createInviteToken: vi.fn(),
   recordAudit: vi.fn(),
   enrollment: vi.fn(),
+  findUser: vi.fn(),
 }));
 
 vi.mock("@/lib/auth/currentContext", () => ({ requireContext: mocks.requireContext }));
-vi.mock("@/lib/db", () => ({ prisma: { orgMembership: { findUnique: mocks.findMembership }, durableAgentWorkflow: { findMany: mocks.enrollment } } }));
+vi.mock("@/lib/db", () => ({ prisma: { user: { findUnique: mocks.findUser }, orgMembership: { findUnique: mocks.findMembership }, durableAgentWorkflow: { findMany: mocks.enrollment } } }));
 vi.mock("@/lib/workforce/domains/inviteLinks", () => ({
   createInviteToken: mocks.createInviteToken,
   ASSIGNABLE_ROLES: ["admin", "operator", "security_reviewer", "finance_viewer", "read_only"],
@@ -42,6 +43,19 @@ describe("POST /api/team/invite — organization membership lifecycle", () => {
     mocks.requireContext.mockResolvedValue({ userId: "user-1", organizationId: "org-1", email: "owner@acme.test" });
     mocks.createInviteToken.mockReturnValue("fake-invite-token");
     mocks.enrollment.mockResolvedValue([]);
+    mocks.findUser.mockResolvedValue(null);
+  });
+
+  it("refuses inviting yourself or someone already in the workspace — never mints a token", async () => {
+    mocks.findMembership.mockResolvedValue({ role: "owner", acceptedAt: new Date() });
+    mocks.findUser.mockResolvedValueOnce({ id: "user-1" });
+    const { POST } = await import("../route");
+    let res = await POST(formRequest({ email: "owner@acme.test", role: "admin" }) as never);
+    expect(locationOf(res).searchParams.get("error")).toBe("invite_self");
+    mocks.findUser.mockResolvedValueOnce({ id: "user-2" });
+    res = await POST(formRequest({ email: "ben@acme.test", role: "admin" }) as never);
+    expect(locationOf(res).searchParams.get("error")).toBe("already_member");
+    expect(mocks.createInviteToken).not.toHaveBeenCalled();
   });
 
   it("refuses a new invitation while the workspace is enrolled in Governance — never mints a token", async () => {

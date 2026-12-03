@@ -25,7 +25,7 @@ const m = vi.hoisted(() => {
 vi.mock("../../../desktop/src/lib/desktopClient", () => ({ desktopClient: m.client }));
 vi.mock("../../../desktop/src/lib/useNativeMenuActions", () => ({ useNativeMenuActions: vi.fn() }));
 vi.mock("../../../desktop/src/lib/preferences", () => ({ readDesktopPreferences: async () => null, writeDesktopPreferences: vi.fn() }));
-import { AgentChatView } from "../../../desktop/src/views/AgentChatView";
+import { agentContextStorageKeys, AgentChatView } from "../../../desktop/src/views/AgentChatView";
 const ready = { ok: true, data: { providers: [{ provider: "vercel_gateway", models: [{ id: "fixture/model", label: "Fixture model", tier: "standard" }] }], policy: { enabled: true, allowedProviders: ["vercel_gateway"], modelSelections: { vercel_gateway: "fixture/model" }, fallbackOrder: ["vercel_gateway"] } } };
 function deferred<T>() { let resolve!: (value: T) => void; const promise = new Promise<T>(done => { resolve = done; }); return { promise, resolve }; }
 const summary = { id: "conversation-1", title: "Saved chat", createdAt: "2026-10-16T00:00:00Z", updatedAt: "2026-10-16T00:00:00Z", turnCount: 0 };
@@ -109,24 +109,41 @@ it("preserves explicit manual repository recovery without claiming connected cat
   await waitFor(() => expect(m.client.sendAgentMessage).toHaveBeenCalledWith("conversation-1", "Inspect manually entered repository", "vercel_gateway", expect.objectContaining({ repositoryFullName: "explicit/recovery" }), "fixture/model", expect.objectContaining({ signal: expect.anything(), onDraft: expect.any(Function) })));
 });
 
+const scopedIdentity = { organizationId: "ws_brightline", kind: "desktop_session", userId: "priya", capabilities: [], access: { allowed: true } } as unknown as import("../../../desktop/src/lib/desktopClient").VerifiedDesktopIdentity;
+const scopedKeys = () => agentContextStorageKeys((m.client.config as { apiBase?: string } | undefined)?.apiBase, scopedIdentity);
+
 it("restores saved preferences only when returned by current catalogs and preserves the saved environment", async () => {
-  window.localStorage.setItem("axiom.workspace.repository.v1", repo2.fullName);
-  window.localStorage.setItem("axiom.workspace.environment.v1", "env-1");
+  const keys = scopedKeys();
+  window.localStorage.setItem(keys.repositoryKey!, repo2.fullName);
+  window.localStorage.setItem(keys.environmentKey!, "env-1");
   m.client.listGithubRepositories.mockResolvedValue({ ok: true, data: { repositories: [repo2], truncated: true } });
-  render(createElement(AgentChatView)); await openWorkspaceContext();
+  render(createElement(AgentChatView, { identity: scopedIdentity })); await openWorkspaceContext();
   await waitFor(() => expect((screen.getByLabelText("Active deployment environment") as HTMLSelectElement).value).toBe("env-1"));
   expect((screen.getByLabelText("Active GitHub repository") as HTMLSelectElement).value).toBe(repo2.fullName);
-  expect(window.localStorage.getItem("axiom.workspace.environment.v1")).toBe("env-1");
+  expect(window.localStorage.getItem(keys.environmentKey!)).toBe("env-1");
   expect(screen.getByText(/Search filters the loaded connected repositories only/)).toBeTruthy();
 });
 
+it("does not carry another account's or the old device-wide repository into this workspace", async () => {
+  window.localStorage.setItem("axiom.workspace.repository.v1", repo2.fullName);
+  window.localStorage.setItem(agentContextStorageKeys((m.client.config as { apiBase?: string } | undefined)?.apiBase, { ...scopedIdentity, userId: "previous-user" }).repositoryKey!, repo2.fullName);
+  const repoA = { ...repo2, id: "repo-a", fullName: "fixture/a-first" };
+  m.client.listGithubRepositories.mockResolvedValue({ ok: true, data: { repositories: [repoA, repo2], truncated: false } });
+  render(createElement(AgentChatView, { identity: scopedIdentity })); await openWorkspaceContext();
+  await waitFor(() => expect((screen.getByLabelText("Active GitHub repository") as HTMLSelectElement).disabled).toBe(false));
+  // Without its own saved choice this account gets the catalog default, not someone else's repository.
+  expect((screen.getByLabelText("Active GitHub repository") as HTMLSelectElement).value).toBe(repoA.fullName);
+  expect(window.localStorage.getItem("axiom.workspace.repository.v1")).toBeNull();
+});
+
 it("preserves an explicit no-environment choice on catalog retry", async () => {
-  window.localStorage.setItem("axiom.workspace.environment.v1", "env-1");
+  const keys = scopedKeys();
+  window.localStorage.setItem(keys.environmentKey!, "env-1");
   m.client.listGithubRepositories.mockResolvedValueOnce({ ok: false, error: "Unavailable" });
-  render(createElement(AgentChatView)); await openWorkspaceContext();
+  render(createElement(AgentChatView, { identity: scopedIdentity })); await openWorkspaceContext();
   await waitFor(() => expect((screen.getByLabelText("Active deployment environment") as HTMLSelectElement).value).toBe("env-1"));
   fireEvent.change(screen.getByLabelText("Active deployment environment"), { target: { value: "" } });
-  expect(window.localStorage.getItem("axiom.workspace.environment.v1")).toBeNull();
+  expect(window.localStorage.getItem(keys.environmentKey!)).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: "Retry repository and environment catalogs" }));
   await waitFor(() => expect((screen.getByLabelText("Active GitHub repository") as HTMLSelectElement).disabled).toBe(false));
   expect((screen.getByLabelText("Active deployment environment") as HTMLSelectElement).value).toBe("");

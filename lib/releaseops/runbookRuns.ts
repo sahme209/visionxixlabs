@@ -65,6 +65,12 @@ export async function startRunbookRun(input: { organizationId: string; userId: s
   if (!ticket.ok) return no(ticket.error, ticket.error === "change_tickets_unavailable" ? 503 : 409);
   const environmentApprovals = await requiredApprovalsFor(input.organizationId, environment.id);
   const required = Math.max(runApprovalsRequired(valid.runbook), environmentApprovals, input.via ? 1 : 0);
+  // A run that needs more approvers than exist (other than the requester) would wait forever; refuse it now.
+  if (required > 0) {
+    const membership = await readMembership(input.organizationId);
+    const eligible = eligibleApprovers({ groupMembers: await readGroupMembers(input.organizationId, environment.approverGroupId ?? null).catch(() => []), ownersAndAdmins: membership.ownersAndAdmins, acceptedMembers: membership.accepted, requestedBy: input.userId });
+    if (eligible.length < required) return no("not_enough_approvers", 409);
+  }
   const run = await prisma.runbookRun.create({
     data: {
       organizationId: input.organizationId, runbookId: row.id, runbookVersion: row.version, environmentId: environment.id,

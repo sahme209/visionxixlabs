@@ -2539,7 +2539,8 @@ export class DesktopClient {
     try {
       const res = await fetch(`${this.config.apiBase}${path}`, { method: "DELETE", headers: this.headers(), credentials: "include" });
       const json = (await res.json().catch(() => ({}))) as LegacyApiErrorBody & { ok?: boolean; data?: unknown };
-      if (json.ok && json.data !== undefined) return { ok: true, data: json.data as T };
+      // A delete often answers just { ok: true }: that is success, not "HTTP 200".
+      if (json.ok && (json.data !== undefined || res.ok)) return { ok: true, data: (json.data ?? null) as T };
       return { ok: false, error: legacyApiError(json, res.status) };
     } catch (err) { return { ok: false, error: err instanceof Error ? err.message : String(err) }; }
   }
