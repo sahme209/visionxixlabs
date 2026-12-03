@@ -353,6 +353,18 @@ export function SettingsView({ identity, initialSection, onClose, onOpenReposito
   );
 }
 
+/** Web cockpit pages with no desktop screen, so both apps reach every feature. */
+export const COCKPIT_ONLY_PAGES = [
+  {path: "/control/insights", title: "Insights", detail: "Delivery metrics, change-management and access-review reports, and regulator evidence packs."},
+  {path: "/control/changes", title: "Changes", detail: "Config, flag, firewall and database changes, and changes made around V19."},
+  {path: "/control/services", title: "Services", detail: "Built-in secrets, automatic promotion and per-service settings."},
+  {path: "/control/variables", title: "Variables", detail: "Plain configuration per environment, with workspace defaults."},
+  {path: "/control/import", title: "Import", detail: "Bring pipelines over from Harness, Octopus, GitHub Actions, GitLab or Jenkins."},
+  {path: "/control/agent-gateway", title: "Agent gateway", detail: "The agent firewall and the requests AI coding agents send for a person's decision."},
+  {path: "/control/webhooks", title: "Webhooks", detail: "Send V19 events to your own endpoints, Slack, Discord or Google Chat."},
+  {path: "/control/trust-tools", title: "Trust tools", detail: "Seal and verify the audit log, replay a draft rule against past deploys, and preview a change."},
+] as const;
+
 function GeneralSection({ identity, onOpenSection, prefs, preferenceReadFailed, preferencesLocked, onSave, onOpenGovernance, onOpenExecutionLimits }: PreferenceSectionProps & {
   identity: VerifiedDesktopIdentity;
   onOpenSection: (section: Section) => void;
@@ -430,6 +442,10 @@ function GeneralSection({ identity, onOpenSection, prefs, preferenceReadFailed, 
     <section className="studio-settings-overview-links" aria-label="Approval policy">
       <h2>Approval policy</h2>
       <ActionRow title="Organization governance" detail="Policy proposals and independent approvals are reviewed in the browser. Roles, custom roles, removals and pending invitations are managed here under Permissions." action={<WebButton href="/control/governance" label="Open governance" />} />
+    </section>
+    <section className="studio-settings-overview-links" aria-label="More in the web cockpit">
+      <h2>More in the web cockpit</h2>
+      {COCKPIT_ONLY_PAGES.map(page => <ActionRow key={page.path} title={page.title} detail={page.detail} action={<WebButton href={page.path} label="Open" />} />)}
     </section>
     <section className="studio-settings-overview-links" aria-label="Notifications">
       <h2>Notifications</h2>

@@ -1,11 +1,6 @@
-import type { Metadata } from "next";
-import { CapabilitiesClient } from "./CapabilitiesClient";
+import { permanentRedirect } from "next/navigation";
 
-export const metadata: Metadata = {
-  title: "Capabilities — governed deployment operations | V19",
-  description: "See how V19 helps teams understand a change, prepare a governed playbook, require authority, and preserve evidence without overstating live automation.",
-};
-
-export default function CapabilitiesPage() {
-  return <CapabilitiesClient />;
+/** Retired page: its agent-inventory story no longer matches the product. The product page explains V19 today. */
+export default function RetiredPage() {
+  permanentRedirect("/product");
 }

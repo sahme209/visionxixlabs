@@ -86,6 +86,11 @@ export default function AuditLogsPage() {
    <p>A change counts as explained when a V19 change names the identity that made it, or when a deployment identity made it while a V19 deployment was running (from 5 minutes before it started to 30 minutes after it ended). Anything else is listed as unexplained on the <Link href="/control/changes">Changes</Link> page with the reason, counted for the last 30 days, recorded in the audit log as <code>change.bypass_detected</code> and sent to your webhooks. Read the list with <code>GET /api/v1/changes/observed?unexplained=true</code>.</p>
    <p>Start in this watching mode before you gate anything: the list shows which routes into production skip your pipeline today.</p>
   </DocSection>
+  <DocSection id="regulator-pack" kicker="11" title="Map changes to a regulation">
+   <p>The regulator evidence pack takes the same period and maps it to one framework&apos;s change-management controls: recorded, authorized, tested, reviewed by someone else, emergency changes agreed, a way back, and changes made outside V19. It covers deployments, governed non-code changes, AI agent requests and unexplained cloud changes. Each control shows its coverage and the exact changes that are exceptions, and the file carries a SHA-256 digest.</p>
+   <p>In the web cockpit open <strong>Insights</strong>, use <strong>Regulator evidence pack</strong>, and choose DORA, SOX, SOC 2, PCI DSS, ISO 27001, HIPAA or HITRUST with a date range of up to 366 days. GRC tools can call <code>GET /api/v1/compliance/regulator-pack?framework=dora&amp;from=2026-10-01&amp;to=2026-12-31</code> with an <code>audit:read</code> key. How each control maps is explained per regulation: <Link href="/change-safety/sox">SOX</Link>, <Link href="/change-safety/pci-dss">PCI DSS</Link>, <Link href="/change-safety/hipaa">HIPAA</Link>, <Link href="/change-safety/dora">DORA</Link> and <Link href="/change-safety/soc-2">SOC 2</Link>.</p>
+   <p>Coverage is measured, not certified. The mapping is V19&apos;s reading of each framework, and your auditor decides whether each control is effective.</p>
+  </DocSection>
   <DocFooterNav />
  </>;
 }

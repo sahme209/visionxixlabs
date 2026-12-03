@@ -39,10 +39,11 @@ const PILLARS = [
 ];
 
 const FRAMEWORKS = [
-  { name: "EU DORA", ref: "ICT change management, Delegated Regulation (EU) 2024/1774, Article 17" },
-  { name: "SOX", ref: "IT general controls for program change" },
-  { name: "SOC 2", ref: "CC8.1 change management" },
-  { name: "PCI DSS v4.0", ref: "6.5.1 and 6.5.2 change control" },
+  { name: "EU DORA", ref: "ICT change management, Delegated Regulation (EU) 2024/1774, Article 17", href: "/change-safety/dora" },
+  { name: "SOX", ref: "IT general controls for program change", href: "/change-safety/sox" },
+  { name: "SOC 2", ref: "CC8.1 change management", href: "/change-safety/soc-2" },
+  { name: "PCI DSS v4.0.1", ref: "6.5.1 change procedures and 6.5.4 separation of duties", href: "/change-safety/pci-dss" },
+  { name: "HIPAA Security Rule", ref: "Audit controls and activity review, 45 CFR 164.308 and 164.312", href: "/change-safety/hipaa" },
 ];
 
 const SOURCES = [
@@ -57,7 +58,7 @@ export default function ChangeSafetyPage() {
   return (
     <main className="relative isolate overflow-hidden">
       <section className="mx-auto max-w-[1080px] px-5 pb-12 pt-16 sm:px-8 sm:pt-24">
-        <p className="text-sm text-zinc-400">For banks, insurers, payments and healthcare</p>
+        <p className="text-sm text-zinc-400">For banks, insurers, payment companies and other regulated teams</p>
         <h1 className="mt-5 max-w-3xl text-[clamp(2.25rem,5vw,4rem)] font-medium leading-[1.05] tracking-tighter text-zinc-100">
           The outages that cost millions skip your pipeline.
         </h1>
@@ -120,13 +121,16 @@ export default function ChangeSafetyPage() {
       <section aria-labelledby="cs-audit" className="mx-auto max-w-[1080px] px-5 pb-16 sm:px-8">
         <h2 id="cs-audit" className="text-xl font-medium tracking-tight text-zinc-100">What your auditor gets</h2>
         <p className="mt-2 max-w-2xl text-sm leading-6 text-zinc-400">
-          The regulator pack lists, for a date range, how many changes met each control and which did not, mapped to:
+          The regulator pack lists, for a date range, how many changes met each control and which did not, mapped to
+          the frameworks below (plus ISO 27001 A.8.32 and HITRUST). Open one to see the mapping control by control:
         </p>
         <ul className="mt-6 grid gap-4 sm:grid-cols-2">
           {FRAMEWORKS.map((f) => (
-            <li key={f.name} className="rounded-2xl border border-white/8 p-5">
-              <p className="text-base text-zinc-100">{f.name}</p>
-              <p className="mt-1 text-sm text-zinc-400">{f.ref}</p>
+            <li key={f.name}>
+              <Link href={f.href} className="block h-full rounded-2xl border border-white/8 p-5 hover:bg-white/5">
+                <p className="text-base text-zinc-100">{f.name} <span aria-hidden="true" className="text-zinc-500">→</span></p>
+                <p className="mt-1 text-sm text-zinc-400">{f.ref}</p>
+              </Link>
             </li>
           ))}
         </ul>

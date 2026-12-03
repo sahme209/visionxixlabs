@@ -12,7 +12,7 @@ export default function BatchProvidersDocsPage() {
   <Callout title="Availability">Preview. You can connect Prefect, Dagster and Argo Workflows read-only from Batches in the desktop app; they haven’t been tested against real customer accounts yet. Airflow is fully supported and has its own automation features.</Callout>
   <DocFigure src="/docs/desktop/batches.webp" alt="The Batches view in the V19 desktop app" caption="Batches with declared Airflow runs, shown with sample data." />
   <DocSection id="connect" kicker="01" title="Connect a provider">
-   <p>In the desktop app open <strong>Batches → Connection</strong>. Under <strong>More batch providers</strong>, enter the API URL and a token. Argo Workflows also needs the one namespace to read. Choose <strong>Connect read-only</strong>.</p>
+   <p>In the desktop app open <strong>Batches → Connections</strong>. Under <strong>More batch providers</strong>, enter the API URL and a token. Argo Workflows also needs the one namespace to read. Choose <strong>Connect read-only</strong>.</p>
    <p>V19 validates the token with one small read, then stores it encrypted for your workspace. The token is never shown again or sent back to the app.</p>
   </DocSection>
   <DocSection id="urls" kicker="02" title="Accepted addresses">

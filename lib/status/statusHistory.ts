@@ -86,7 +86,7 @@ export function incidentFeed(siteUrl: string, incidents: readonly FeedIncident[]
     return `  <entry>
     <id>${xml(`${siteUrl}/status#incident-${i.id}`)}</id>
     <title>${xml(`${i.title} (${i.impact}, ${i.status})`)}</title>
-    <link href="${xml(`${siteUrl}/status#incident-${i.id}`)}"/>
+    <link href="${xml(`${siteUrl}/status/incidents/${encodeURIComponent(i.id)}`)}"/>
     <published>${i.startedAt.toISOString()}</published>
     <updated>${i.updatedAt.toISOString()}</updated>
     <content type="text">${xml(content)}</content>
@@ -122,4 +122,41 @@ export function sampleOverall(stored: Verdict, componentsJson: unknown): Verdict
   if (verdicts.includes("down")) return "down";
   if (verdicts.includes("degraded")) return "degraded";
   return verdicts.every((v) => v === "operational") ? "operational" : "unknown";
+}
+
+export interface ComponentSample { takenAt: Date; componentsJson: unknown }
+
+/** One component's verdict in a stored sample, or null when the sample didn't record it. */
+export function componentVerdict(componentsJson: unknown, componentId: string): Verdict | null {
+  if (!Array.isArray(componentsJson)) return null;
+  const hit = componentsJson.find((c): c is { id: string; verdict: unknown } => !!c && typeof c === "object" && (c as { id?: unknown }).id === componentId);
+  const v = hit?.verdict;
+  return v === "operational" || v === "degraded" || v === "down" || v === "unknown" ? v : null;
+}
+
+/**
+ * Daily bars for one component. Hours where the component wasn't recorded count as not checked,
+ * exactly like the overall bars; incidents count on a day only when they list the component.
+ */
+export function componentDailyBars(samples: readonly ComponentSample[], incidents: readonly { startedAt: Date; components: unknown }[], componentId: string, now: Date, days = 90): DayBar[] {
+  const own: Sample[] = [];
+  for (const s of samples) {
+    const v = componentVerdict(s.componentsJson, componentId);
+    if (v) own.push({ takenAt: s.takenAt, overall: v });
+  }
+  const mine = incidents.filter((i) => Array.isArray(i.components) && i.components.includes(componentId));
+  return dailyBars(own, mine, now, days);
+}
+
+/** Uptime over the last `days` bars only (for 24h/7d/30d/90d figures). */
+export function windowUptime(bars: readonly DayBar[], now: Date, days: number): { operationalPercent: number | null; uncheckedHours: number; elapsedHours: number } {
+  return uptimeSummary(bars.slice(-Math.max(1, Math.min(days, bars.length))), now);
+}
+
+/** Plain duration such as "2 h 14 min" or "35 min"; ongoing incidents count to `now`. */
+export function incidentDuration(startedAt: Date, resolvedAt: Date | null, now: Date): string {
+  const mins = Math.max(0, Math.round(((resolvedAt ?? now).getTime() - startedAt.getTime()) / 60_000));
+  if (mins < 60) return `${mins} min`;
+  const d = Math.floor(mins / 1440), h = Math.floor((mins % 1440) / 60), m = mins % 60;
+  return [d ? `${d} d` : "", h ? `${h} h` : "", !d && m ? `${m} min` : ""].filter(Boolean).join(" ");
 }

@@ -13,7 +13,7 @@ it("presents an assessment sequence without claiming universal enforcement",()=>
  const stages=screen.getByRole("list",{name:"How to assess an action"}).querySelectorAll(":scope > li");
  expect(stages.length).toBe(5);
  ["Current access","Exact proposal","Independent review","Deliberate execution","Outcome and recovery"].forEach((title,i)=>expect(stages[i].textContent).toContain(title));
- expect(screen.getByText(/full Governance Intelligence coverage and activation are not complete/i)).toBeDefined();
+ expect(screen.getByText(/someone other than the requester reviews it/i)).toBeDefined();
 });
 it("keeps assurance and AI data limits visible",()=>{
  render(createElement(Page));

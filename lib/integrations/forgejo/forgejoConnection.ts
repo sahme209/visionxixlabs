@@ -130,6 +130,19 @@ export async function revokeForgejoConnection(organizationId: string, userId: st
   } catch { /* best-effort */ }
 }
 
+/** Loads the workspace's active credential, or null when not connected. Server-side only. */
+export async function loadForgejoCredential(organizationId: string): Promise<ForgejoCredential | null> {
+  const row = await prisma.tenantIntegrationConnection.findUnique({
+    where: { organizationId_provider: { organizationId, provider: PROVIDER } },
+    select: { id: true, status: true, revokedAt: true, encryptedCredential: true },
+  });
+  if (!row || row.status !== "active" || row.revokedAt) return null;
+  return forgejoCredentialSchema.parse(JSON.parse(decryptScopedCredential(
+    row.encryptedCredential,
+    connectionCredentialContext({ organizationId, provider: PROVIDER, connectionId: row.id }),
+  )));
+}
+
 /**
  * Loads the active credential for sync. Refuses unless the repository's URL
  * is on the connected server, so a token can never be pointed at another host.
@@ -138,15 +151,8 @@ export async function loadForgejoCredentialForRepository(
   organizationId: string,
   repositoryRemoteUrl: string,
 ): Promise<ForgejoCredential | null> {
-  const row = await prisma.tenantIntegrationConnection.findUnique({
-    where: { organizationId_provider: { organizationId, provider: PROVIDER } },
-    select: { id: true, status: true, revokedAt: true, encryptedCredential: true },
-  });
-  if (!row || row.status !== "active" || row.revokedAt) return null;
-  const credential = forgejoCredentialSchema.parse(JSON.parse(decryptScopedCredential(
-    row.encryptedCredential,
-    connectionCredentialContext({ organizationId, provider: PROVIDER, connectionId: row.id }),
-  )));
+  const credential = await loadForgejoCredential(organizationId);
+  if (!credential) return null;
   let repoOrigin: string;
   try { repoOrigin = new URL(repositoryRemoteUrl).origin; } catch { return null; }
   return repoOrigin === credential.baseUrl ? credential : null;
