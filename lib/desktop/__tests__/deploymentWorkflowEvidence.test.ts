@@ -25,6 +25,12 @@ it("names a workflow deploy and a V19-verified build signature, and explains an 
   expect(screen.getByText("Rollback step: ran. V19 can't confirm what is live after it, so check the environment.")).not.toBeNull();
 });
 
+it("doesn't claim a rollback ran while the workflow is still queued", () => {
+  render(createElement(DeploymentWorkflowEvidence, { execution: { status: "queued", conclusion: null, rollbackStatus: "unknown" } }));
+  expect(screen.getByText("Rollback step: not reported yet.")).not.toBeNull();
+  expect(screen.queryByText(/Rollback step: ran/)).toBeNull();
+});
+
 it("shows the exact run and last observation without claiming current deployment health", () => {
  render(createElement(DeploymentWorkflowEvidence,{execution:{status:"completed",conclusion:"success",rollbackStatus:"not_started",workflowRunId:"123456",lastObservedAt:"2026-10-26T12:00:00.000Z"}}));
  expect(screen.getByText("Workflow run: 123456")).not.toBeNull();
