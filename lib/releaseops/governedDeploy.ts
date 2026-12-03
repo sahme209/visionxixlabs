@@ -210,12 +210,14 @@ export async function runGovernedDeploy(request: NextRequest, session: GovernedD
   // Restarts can't prove which bytes run, so only image deploys can promote a verified artifact.
   if (promotedFromExecutionId && !imageTarget && !workflowTarget) return NextResponse.json({ ok: false, error: "branch_policy_promotion_artifact_unverified" }, { status: 409 });
   // Promoting means "the same release that succeeded there": never from a failed or unrelated deployment.
+  let promotionSource: { sourceCommitSha: string | null; artifactDigest: string | null } | null = null;
   if (promotedFromExecutionId) {
-    const source = await Promise.resolve().then(() => prisma.deploymentExecution.findFirst({ where: { id: promotedFromExecutionId, organizationId: String(session.organizationId) }, select: { status: true, conclusion: true, repositoryFullName: true } })).catch(() => undefined);
+    const source = await Promise.resolve().then(() => prisma.deploymentExecution.findFirst({ where: { id: promotedFromExecutionId, organizationId: String(session.organizationId) }, select: { status: true, conclusion: true, repositoryFullName: true, sourceCommitSha: true, artifactDigest: true } })).catch(() => undefined);
     if (source === undefined) return NextResponse.json({ ok: false, error: "deployments_unavailable" }, { status: 503 });
     if (!source) return NextResponse.json({ ok: false, error: "branch_policy_promotion_execution_not_found" }, { status: 409 });
     if (source.status !== "completed" || source.conclusion !== "success") return NextResponse.json({ ok: false, error: "branch_policy_promotion_not_successful" }, { status: 409 });
     if (source.repositoryFullName.toLowerCase() !== repositoryFullName.toLowerCase()) return NextResponse.json({ ok: false, error: "branch_policy_promotion_execution_not_found" }, { status: 409 });
+    promotionSource = { sourceCommitSha: source.sourceCommitSha ?? null, artifactDigest: source.artifactDigest ?? null };
   }
 
   // Image deploys: the digest comes from the build-once check result CI reported for this commit.
@@ -244,6 +246,14 @@ export async function runGovernedDeploy(request: NextRequest, session: GovernedD
     if (digest.ok) { artifactDigest = digest.digest; artifactSigned = digest.signed; }
     else if (digest.error === "artifact_digest_unavailable") return NextResponse.json({ ok: false, error: digest.error, commitSha: digestCommit }, { status: 503 });
     else if (digest.error !== "artifact_digest_required") return gateRefusal(organizationId, environmentId, repositoryFullName, { error: digest.error, commitSha: digestCommit }, 409, String(session.userId));
+  }
+
+  // Promoting means the same commit (and, when both recorded one, the same digest) that succeeded
+  // there, whether or not the target environment's policy requires promotion: if the ref has moved
+  // on since, nothing newer slips through under the earlier deployment's name.
+  if (promotionSource) {
+    if (!promotionSource.sourceCommitSha || promotionSource.sourceCommitSha !== digestCommit) return NextResponse.json({ ok: false, error: "branch_policy_promotion_commit_mismatch", commitSha: digestCommit }, { status: 409 });
+    if (promotionSource.artifactDigest && artifactDigest && promotionSource.artifactDigest !== artifactDigest) return NextResponse.json({ ok: false, error: "branch_policy_promotion_digest_mismatch", commitSha: digestCommit }, { status: 409 });
   }
 
   if (emergencyBypass) {

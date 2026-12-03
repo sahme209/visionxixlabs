@@ -5,7 +5,7 @@ const io = vi.hoisted(() => ({ repos: vi.fn(), comps: vi.fn(), runs: vi.fn(), en
 vi.mock("next/navigation", () => ({ redirect: vi.fn(() => { throw new Error("redirect"); }) }));
 vi.mock("@/lib/auth/currentContext", () => ({ currentContext: async () => ({ isAuthenticated: true, organizationId: "org_s", roles: io.roles }) }));
 vi.mock("@/lib/releaseops/imageFeedsRead", () => ({ readImageFeed: io.readFeed }));
-vi.mock("@/lib/db", () => ({ prisma: { repository: { findMany: io.repos }, component: { findMany: io.comps }, deploymentExecution: { findMany: io.runs }, environment: { findMany: io.envs }, deploymentIncident: { findMany: io.incidents }, release: { findMany: io.releases }, pushDeployTrigger: { findMany: io.triggers }, apiKey: { findMany: io.keys }, imageFeed: { findMany: io.feeds, updateMany: io.feedUpdate }, feedDeployTrigger: { findMany: async () => [] }, deploymentCheckResult: { findMany: io.checkResults } } }));
+vi.mock("@/lib/db", () => ({ prisma: { repository: { findMany: io.repos }, component: { findMany: io.comps }, deploymentExecution: { findMany: io.runs }, environment: { findMany: io.envs }, deploymentIncident: { findMany: io.incidents }, release: { findMany: io.releases }, pushDeployTrigger: { findMany: io.triggers }, apiKey: { findMany: io.keys }, imageFeed: { findMany: io.feeds, updateMany: io.feedUpdate }, feedDeployTrigger: { findMany: async () => [] }, autoPromotionRule: { findMany: async () => [] }, deploymentCheckResult: { findMany: io.checkResults } } }));
 import Page from "../page";
 
 beforeEach(() => {
