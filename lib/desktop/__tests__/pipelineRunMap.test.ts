@@ -4,8 +4,8 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { buildRunGraph } from "../../pipelineRuns/runGraph";
 
-const m = vi.hoisted(() => ({ list: vi.fn(), run: vi.fn(), decide: vi.fn() }));
-vi.mock("../../../desktop/src/lib/desktopClient", () => ({ desktopClient: { pipelineRuns: m.list, pipelineRun: m.run, decidePipelineGate: m.decide } }));
+const m = vi.hoisted(() => ({ list: vi.fn(), run: vi.fn(), decide: vi.fn(), log: vi.fn(), control: vi.fn() }));
+vi.mock("../../../desktop/src/lib/desktopClient", () => ({ desktopClient: { pipelineRuns: m.list, pipelineRun: m.run, decidePipelineGate: m.decide, pipelineJobLog: m.log, controlPipelineRun: m.control } }));
 import { PipelineRunMap } from "../../../desktop/src/components/PipelineRunMap";
 
 const WORKFLOW = "jobs:\n  build:\n    name: Build\n    runs-on: x\n  deploy:\n    name: Deploy production\n    needs: build\n    environment: production\n    runs-on: x\n";
@@ -29,6 +29,8 @@ beforeEach(() => {
   m.list.mockResolvedValue({ ok: true, data: { repositories: ["acme/web"], repository: "acme/web", runs: [{ id: 77, title: "Release", workflowName: "Release", runNumber: 9, status: "running", branch: "main", event: "push", createdAt: at(0), url: null }] } });
   m.run.mockResolvedValue({ ok: true, data: graph });
   m.decide.mockResolvedValue({ ok: true, data: { state: "approved" } });
+  m.log.mockResolvedValue({ ok: true, data: { jobId: 1, jobName: "Build", failedStep: null, url: null, lines: ["npm run build", "error: Process completed with exit code 1."], errors: ["Process completed with exit code 1."], truncated: false } });
+  m.control.mockResolvedValue({ ok: true, data: { action: "cancel" } });
 });
 afterEach(cleanup);
 
@@ -55,4 +57,30 @@ it("shows a readable error when GitHub is not connected", async () => {
   m.list.mockResolvedValue({ ok: false, error: "github_not_connected" });
   render(createElement(PipelineRunMap));
   expect((await screen.findByRole("alert")).textContent).toMatch(/Connect the V19 GitHub App/);
+});
+
+it("cancels a live run only after a second click", async () => {
+  render(createElement(PipelineRunMap));
+  fireEvent.click(await screen.findByRole("button", { name: "Cancel run" }));
+  expect(m.control).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("button", { name: "Confirm cancel" }));
+  await waitFor(() => expect(m.control).toHaveBeenCalledWith(77, { repository: "acme/web", action: "cancel" }));
+  expect(await screen.findByText(/Cancel requested/)).toBeTruthy();
+});
+
+it("shows the end of a finished job's log and its errors", async () => {
+  render(createElement(PipelineRunMap));
+  fireEvent.click(await screen.findByRole("button", { name: /Build: Succeeded/ }));
+  fireEvent.click(screen.getByRole("button", { name: "Log" }));
+  await waitFor(() => expect(m.log).toHaveBeenCalledWith("acme/web", 77, 1));
+  expect((await screen.findByLabelText("Last lines of Build")).textContent).toMatch(/exit code 1/);
+  expect(screen.getByLabelText("Errors").textContent).toMatch(/Process completed/);
+});
+
+it("switches to a timeline of when each stage ran", async () => {
+  render(createElement(PipelineRunMap));
+  await screen.findByRole("button", { name: /Build: Succeeded/ });
+  fireEvent.click(screen.getByRole("button", { name: "Timeline" }));
+  expect(screen.getByRole("button", { name: /Build: started 0s in, took 4m 0s/ })).toBeTruthy();
+  expect(screen.getByRole("button", { name: /Deploy production: started 5m 0s in/ })).toBeTruthy();
 });

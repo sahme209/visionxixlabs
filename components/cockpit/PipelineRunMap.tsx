@@ -3,12 +3,14 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { StatusDot } from "./StatusDot";
 import type { StatusTone } from "@/lib/cockpit/statusTone";
-import type { RunGate, RunGraph, RunListItem, RunNode, RunNodeStatus } from "@/lib/pipelineRuns/runGraph";
+import type { RunAction, RunGate, RunGraph, RunJob, RunListItem, RunNode, RunNodeStatus } from "@/lib/pipelineRuns/runGraph";
+import type { JobLog } from "@/lib/pipelineRuns/logTail";
 
 /**
  * Live pipeline run map for the cockpit. Builds keep running in GitHub Actions; this
  * reads the run through the workspace's V19 GitHub App and lets owners and admins decide
- * gated stages here instead of on GitHub's page.
+ * gated stages, re-run or cancel the run here instead of on GitHub's page. Each stage is
+ * compared with recent successful runs, and a failing step's log is one click away.
  */
 
 const COL_W = 276;
@@ -36,6 +38,17 @@ const ERRORS: Record<string, string> = {
   expired: "This approval request expired. The run will need to ask again.",
   gate_not_in_run: "That gate does not belong to this run.",
   v19_not_protection_rule: "GitHub only accepts V19's answer once the V19 App is a deployment protection rule on this environment.",
+  run_still_running: "The run is still going. Cancel it first, or wait for it to finish.",
+  run_already_finished: "The run already finished. The map has been refreshed.",
+  v19_cannot_control_runs: "GitHub refused. The V19 GitHub App needs Actions read and write access on this repository.",
+  job_not_in_run: "That job does not belong to this run.",
+  log_unavailable: "GitHub no longer keeps this log (logs expire after the repository's retention period).",
+};
+
+const ACTION_LABEL: Record<RunAction, { idle: string; confirm: string; busy: string; done: string }> = {
+  rerun_failed: { idle: "Re-run failed jobs", confirm: "Confirm re-run of failed jobs", busy: "Starting…", done: "Failed jobs are running again." },
+  rerun: { idle: "Re-run all jobs", confirm: "Confirm re-run of all jobs", busy: "Starting…", done: "Every job is running again." },
+  cancel: { idle: "Cancel run", confirm: "Confirm cancel", busy: "Cancelling…", done: "Cancel requested. GitHub stops the run in a few seconds." },
 };
 
 export function formatDuration(ms: number | null | undefined): string {
@@ -78,10 +91,19 @@ async function fetchJson<T>(url: string): Promise<Fetched<T>> {
   } catch { return { ok: false, error: "github_unavailable" }; }
 }
 
+/** ?repository=owner/repo&run=123 opens a specific run, so a run can be shared as a link. */
+function linkedRun(): { repository: string | null; runId: number | null } {
+  if (typeof window === "undefined") return { repository: null, runId: null };
+  const q = new URLSearchParams(window.location.search);
+  const run = q.get("run");
+  return { repository: q.get("repository"), runId: run && /^[1-9]\d{0,19}$/.test(run) ? Number(run) : null };
+}
+
 export function PipelineRunMap({ canDecide }: { canDecide: boolean }) {
+  const [linked] = useState(linkedRun);
   const [list, setList] = useState<Load<RunList>>({ kind: "loading" });
   const [repository, setRepository] = useState<string | null>(null);
-  const [runId, setRunId] = useState<number | null>(null);
+  const [runId, setRunId] = useState<number | null>(() => linked.runId);
   const [graph, setGraph] = useState<{ key: string; load: Load<RunGraph> } | null>(null);
   const [selected, setSelected] = useState<{ key: string; id: string } | null>(null);
 
@@ -89,7 +111,7 @@ export function PipelineRunMap({ canDecide }: { canDecide: boolean }) {
     if (!result.ok) { setList({ kind: "error", error: result.error }); return; }
     setList({ kind: "ready", data: result.data });
     setRepository(result.data.repository);
-    setRunId((current) => current && result.data.runs.some((r) => r.id === current) ? current : (result.data.runs.find((r) => LIVE.has(r.status)) ?? result.data.runs[0])?.id ?? null);
+    setRunId((current) => current ?? (result.data.runs.find((r) => LIVE.has(r.status)) ?? result.data.runs[0])?.id ?? null);
   }, []);
   const applyGraph = useCallback((key: string, result: Fetched<RunGraph>) => {
     // A failed background refresh keeps the last good map instead of blanking it.
@@ -100,9 +122,16 @@ export function PipelineRunMap({ canDecide }: { canDecide: boolean }) {
 
   useEffect(() => {
     let alive = true;
-    void fetchJson<RunList>(listUrl(null)).then((r) => { if (alive) applyList(r); });
+    void fetchJson<RunList>(listUrl(linked.repository)).then((r) => { if (alive) applyList(r); });
     return () => { alive = false; };
-  }, [applyList]);
+  }, [applyList, linked]);
+  useEffect(() => {
+    if (!repository || !runId || typeof window === "undefined") return;
+    const url = new URL(window.location.href);
+    url.searchParams.set("repository", repository);
+    url.searchParams.set("run", String(runId));
+    window.history.replaceState(window.history.state, "", url);
+  }, [repository, runId]);
   const currentKey = repository && runId ? `${repository}#${runId}` : null;
   useEffect(() => {
     if (!repository || !runId) return;
@@ -135,6 +164,7 @@ export function PipelineRunMap({ canDecide }: { canDecide: boolean }) {
         </label>
         <label className="grid min-w-[18rem] flex-1 gap-1 text-[11px] text-zinc-500">Run
           <select className="min-h-9 rounded-md border border-white/10 bg-[#111] px-2 text-sm text-zinc-100" value={runId ?? ""} onChange={(e) => setRunId(Number(e.target.value))}>
+            {runId && !list.data.runs.some((r) => r.id === runId) && <option value={runId}>{`Run ${runId} (linked)`}</option>}
             {list.data.runs.map((r) => <option key={r.id} value={r.id}>{`${LABEL[r.status]} · ${r.workflowName}${r.runNumber ? ` #${r.runNumber}` : ""} · ${r.title} · ${ago(r.createdAt)}`}</option>)}
           </select>
         </label>
@@ -143,24 +173,34 @@ export function PipelineRunMap({ canDecide }: { canDecide: boolean }) {
       {!list.data.runs.length && <p className="text-sm text-zinc-400">No workflow runs yet in this repository.</p>}
       {view?.kind === "loading" && <p className="text-sm text-zinc-500">Reading the run from GitHub…</p>}
       {view?.kind === "error" && <p role="alert" className="rounded-lg border border-white/10 p-4 text-sm text-zinc-300">{ERRORS[view.error] ?? "This run could not be read."}</p>}
-      {view?.kind === "ready" && repository && currentKey && <RunView graph={view.data} repository={repository} canDecide={canDecide} selected={selectedId} onSelect={(id) => setSelected(id ? { key: currentKey, id } : null)} onDecided={() => reloadGraph(repository, view.data.run.id)} />}
+      {view?.kind === "ready" && repository && currentKey && <RunView graph={view.data} repository={repository} canDecide={canDecide} selected={selectedId} onSelect={(id) => setSelected(id ? { key: currentKey, id } : null)} onDecided={() => reloadGraph(repository, view.data.run.id)} onRunChanged={() => { reloadList(repository); reloadGraph(repository, view.data.run.id); }} />}
     </div>
   );
 }
 
-function RunView({ graph, repository, canDecide, selected, onSelect, onDecided }: { graph: RunGraph; repository: string; canDecide: boolean; selected: string | null; onSelect: (id: string | null) => void; onDecided: () => void }) {
+function RunView({ graph, repository, canDecide, selected, onSelect, onDecided, onRunChanged }: { graph: RunGraph; repository: string; canDecide: boolean; selected: string | null; onSelect: (id: string | null) => void; onDecided: () => void; onRunChanged: () => void }) {
   const run = graph.run;
+  const [mode, setMode] = useState<"map" | "timeline">("map");
+  const titleOf = (id: string) => graph.nodes.find((n) => n.id === id)?.title ?? id;
   const pending = [...graph.nodes.flatMap((n) => n.gates.map((g) => ({ gate: g, node: n as RunNode | null }))), ...graph.runGates.map((g) => ({ gate: g, node: null }))].filter((x) => x.gate.state === "pending");
   const node = graph.nodes.find((n) => n.id === selected) ?? null;
   return (
     <section aria-label="Pipeline run" className="space-y-4">
-      <div className="grid gap-px overflow-hidden rounded-xl border border-white/10 bg-white/10 sm:grid-cols-2 lg:grid-cols-5">
+      {canDecide && run.actions.length > 0 && <RunActions actions={run.actions} runId={run.id} repository={repository} onDone={onRunChanged} />}
+      <div className="grid gap-px overflow-hidden rounded-xl border border-white/10 bg-white/10 sm:grid-cols-3 lg:grid-cols-6">
         <Stat label="Run" value={<span className="flex items-center gap-2"><StatusIcon status={run.status} />{run.workflowName}{run.runNumber ? ` #${run.runNumber}` : ""}</span>} sub={`${run.event ?? ""}${run.actor ? ` by ${run.actor}` : ""}${run.branch ? ` · ${run.branch}` : ""}${run.commit ? ` · ${run.commit.slice(0, 7)}` : ""}`} />
         <Stat label="Status" value={LABEL[run.status]} sub={run.attempt && run.attempt > 1 ? `Attempt ${run.attempt}` : ago(run.createdAt)} />
-        <Stat label="Total duration" value={formatDuration(run.durationMs)} sub={graph.insights.criticalPathMs ? `Critical path ${formatDuration(graph.insights.criticalPathMs)}` : "–"} />
+        <Stat label="Total duration" value={formatDuration(run.durationMs)} sub={run.baselineMs ? `Usually ${formatDuration(run.baselineMs)} · last ${graph.insights.baselineRuns} green runs` : graph.insights.criticalPathMs ? `Critical path ${formatDuration(graph.insights.criticalPathMs)}` : "–"} />
+        <Stat label="Machine wait" value={formatDuration(graph.insights.longestQueueMs || null)} sub="Longest wait for a runner" />
         <Stat label="Waiting on people" value={formatDuration(graph.insights.approvalWaitMs || null)} sub={graph.insights.pendingGates ? `${graph.insights.pendingGates} gate${graph.insights.pendingGates === 1 ? "" : "s"} open` : "No open gates"} />
         <Stat label="Artifacts" value={run.artifacts ?? "–"} sub={run.url ? <a className="underline decoration-white/20 hover:decoration-white" href={run.url} target="_blank" rel="noreferrer">Open on GitHub</a> : ""} />
       </div>
+
+      {graph.insights.regressions.length > 0 && (
+        <p className="rounded-lg border border-amber-300/20 bg-amber-300/[0.03] px-4 py-2.5 text-[12px] leading-5 text-amber-100/90">
+          Slower than usual: {graph.insights.regressions.slice(0, 3).map((r, i) => <span key={r.nodeId}>{i ? "; " : ""}<button type="button" className="underline decoration-amber-200/30 hover:decoration-amber-100" onClick={() => onSelect(r.nodeId)}>{titleOf(r.nodeId)}</button> took {formatDuration(r.durationMs)}, usually {formatDuration(r.baselineMs)}</span>)}.
+        </p>
+      )}
 
       {pending.map(({ gate, node: n }) => <GateCard key={`${gate.kind}:${gate.requestId ?? gate.environment}`} gate={gate} stage={n?.title ?? null} runId={run.id} repository={repository} canDecide={canDecide} onDecided={onDecided} />)}
 
@@ -169,12 +209,15 @@ function RunView({ graph, repository, canDecide, selected, onSelect, onDecided }
           <span className="font-mono text-zinc-300">{run.workflowPath ?? run.workflowName}</span>
           {graph.insights.criticalPath.length > 1 && <span><span aria-hidden className="mr-1.5 inline-block h-0.5 w-4 translate-y-[-2px] bg-sky-400" />Critical path</span>}
           {!graph.layoutFromWorkflow && <span>Workflow file unavailable; stages shown in start order.</span>}
-          {LIVE.has(run.status) && <span className="ml-auto text-sky-300">Live · updates every 5s</span>}
+          {LIVE.has(run.status) && <span className="text-sky-300">Live · updates every 5s</span>}
+          <span role="group" aria-label="View" className="ml-auto inline-flex overflow-hidden rounded-md border border-white/10">
+            {(["map", "timeline"] as const).map((m) => <button key={m} type="button" aria-pressed={mode === m} onClick={() => setMode(m)} className={`px-2.5 py-1 text-[11px] ${mode === m ? "bg-white/10 text-zinc-100" : "text-zinc-400 hover:text-zinc-200"}`}>{m === "map" ? "Stage map" : "Timeline"}</button>)}
+          </span>
         </p>
-        <Canvas graph={graph} selected={selected} onSelect={onSelect} />
+        {mode === "map" ? <Canvas graph={graph} selected={selected} onSelect={onSelect} /> : <Timeline graph={graph} selected={selected} onSelect={onSelect} />}
       </div>
 
-      {node && <NodeDetail node={node} onClose={() => onSelect(null)} />}
+      {node && <NodeDetail node={node} runId={run.id} repository={repository} onClose={() => onSelect(null)} />}
     </section>
   );
 }
@@ -208,19 +251,21 @@ function Canvas({ graph, selected, onSelect }: { graph: RunGraph; selected: stri
         const p = pos.get(n.id)!;
         const done = n.jobs.filter((j) => j.status === "success" || j.status === "skipped").length;
         const gate = n.gates.find((g) => g.state === "pending");
+        const slower = graph.insights.regressions.find((r) => r.nodeId === n.id);
         return (
           <button key={n.id} type="button" onClick={() => onSelect(selected === n.id ? null : n.id)} aria-pressed={selected === n.id}
-            aria-label={`${n.title}: ${LABEL[n.status]}${n.durationMs ? `, ${formatDuration(n.durationMs)}` : ""}${gate ? ", waiting for approval" : ""}`}
+            aria-label={`${n.title}: ${LABEL[n.status]}${n.durationMs ? `, ${formatDuration(n.durationMs)}` : ""}${slower ? `, ${formatDuration(slower.deltaMs)} slower than usual` : ""}${gate ? ", waiting for approval" : ""}`}
             className={`absolute flex flex-col justify-center rounded-lg border bg-[#141414] px-3 text-left transition hover:border-white/30 focus-visible:outline focus-visible:outline-2 focus-visible:outline-sky-400 ${selected === n.id ? "border-white/40" : gate ? "border-amber-300/50" : n.status === "failed" ? "border-rose-400/40" : "border-white/10"} ${n.status === "skipped" || n.status === "pending" ? "opacity-70" : ""}`}
             style={{ left: p.x, top: p.y, width: NODE_W, height: NODE_H }}>
             <span className="flex w-full items-center gap-2">
               <StatusIcon status={n.status} />
               <span className="min-w-0 flex-1 truncate text-[13px] text-zinc-100" title={n.title}>{n.title}</span>
-              <span className="shrink-0 font-mono text-[11px] text-zinc-500">{formatDuration(n.durationMs)}</span>
+              <span className={`shrink-0 font-mono text-[11px] ${slower ? "text-amber-200" : "text-zinc-500"}`} title={n.baselineMs ? `Usually ${formatDuration(n.baselineMs)}` : undefined}>{formatDuration(n.durationMs)}</span>
             </span>
             <span className="mt-1 truncate pl-6 text-[11px] text-zinc-500">
               {gate ? <span className="text-amber-200">{gate.kind === "v19_approval" ? `V19 approval · ${gate.environment}` : `Environment · ${gate.environment}`}</span>
                 : n.failedStep ? <span className="text-rose-200">Failed at: {n.failedStep}</span>
+                : slower ? <span className="text-amber-200">+{formatDuration(slower.deltaMs)} vs usual {formatDuration(slower.baselineMs)}</span>
                 : n.matrix ? `${n.jobs.length} jobs · ${done} done`
                 : n.environment ? `Environment · ${n.environment}` : LABEL[n.status]}
             </span>
@@ -231,22 +276,21 @@ function Canvas({ graph, selected, onSelect }: { graph: RunGraph; selected: stri
   );
 }
 
-function NodeDetail({ node, onClose }: { node: RunNode; onClose: () => void }) {
+function NodeDetail({ node, runId, repository, onClose }: { node: RunNode; runId: number; repository: string; onClose: () => void }) {
   const ref = useRef<HTMLElement>(null);
   useEffect(() => { ref.current?.focus(); }, [node.id]);
   return (
     <section ref={ref} tabIndex={-1} aria-label={`${node.title} jobs`} className="rounded-xl border border-white/10 bg-[#0e0e0e] p-4 outline-none">
       <div className="flex items-center gap-2"><StatusIcon status={node.status} /><h2 className="text-sm font-medium text-zinc-100">{node.title}</h2><StatusDot tone={TONE[node.status]} label={LABEL[node.status]} /><button type="button" onClick={onClose} className="ml-auto rounded-sm px-2 text-xs text-zinc-400 hover:text-white">Close</button></div>
+      <p className="mt-1 text-[11px] text-zinc-500">
+        {node.durationMs !== null ? `Took ${formatDuration(node.durationMs)}` : "Not started"}
+        {node.baselineMs !== null ? ` · usually ${formatDuration(node.baselineMs)}` : ""}
+        {node.queuedMs ? ` · waited ${formatDuration(node.queuedMs)} for a runner` : ""}
+        {node.environment ? ` · environment ${node.environment}` : ""}
+      </p>
       <ul className="mt-3 divide-y divide-white/5">
         {node.jobs.length === 0 && <li className="py-2 text-xs text-zinc-500">GitHub has not started this stage yet.</li>}
-        {node.jobs.map((j) => (
-          <li key={j.id} className="flex items-center gap-2 py-2 text-[13px]">
-            <StatusIcon status={j.status} />
-            <span className="min-w-0 flex-1 truncate text-zinc-200">{j.name}{j.failedStep ? <span className="ml-2 text-[11px] text-rose-200">Failed at: {j.failedStep}</span> : null}</span>
-            <span className="font-mono text-[11px] text-zinc-500">{formatDuration(j.durationMs)}</span>
-            {j.url && <a className="text-[11px] text-zinc-400 underline decoration-white/20 hover:text-white" href={j.url} target="_blank" rel="noreferrer">Logs</a>}
-          </li>
-        ))}
+        {node.jobs.map((j) => <JobRow key={j.id} job={j} runId={runId} repository={repository} />)}
       </ul>
       {node.gates.filter((g) => g.state !== "pending").map((g) => <p key={`${g.kind}:${g.requestId ?? g.environment}`} className="mt-2 text-[11px] text-zinc-400">{g.kind === "v19_approval" ? "V19 approval" : "GitHub environment"} for {g.environment}: {g.state}{g.decidedAt ? ` ${ago(g.decidedAt)}` : ""}{g.note ? ` · “${g.note}”` : ""}</p>)}
     </section>
@@ -290,6 +334,116 @@ function GateCard({ gate, stage, runId, repository, canDecide, onDecided }: { ga
         ) : <p className="text-[12px] text-zinc-500">An owner or admin decides this stage.</p>}
       </div>
       {message && <p role="status" className="mt-2 text-[12px] text-zinc-300">{message.text}{message.link ? <> <a className="underline" href={message.link} target="_blank" rel="noreferrer">Open environment settings</a></> : null}</p>}
+    </div>
+  );
+}
+
+function JobRow({ job, runId, repository }: { job: RunJob; runId: number; repository: string }) {
+  const [log, setLog] = useState<Load<JobLog> | null>(null);
+  const canRead = job.status === "failed" || job.status === "success" || job.status === "cancelled";
+  const toggle = () => {
+    if (log) { setLog(null); return; }
+    setLog({ kind: "loading" });
+    void fetchJson<JobLog>(`/api/control/pipeline-runs/${runId}/jobs/${job.id}/log?repository=${encodeURIComponent(repository)}`).then((r) => setLog(r.ok ? { kind: "ready", data: r.data } : { kind: "error", error: r.error }));
+  };
+  return (
+    <li className="py-2 text-[13px]">
+      <div className="flex items-center gap-2">
+        <StatusIcon status={job.status} />
+        <span className="min-w-0 flex-1 truncate text-zinc-200">{job.name}{job.failedStep ? <span className="ml-2 text-[11px] text-rose-200">Failed at: {job.failedStep}</span> : null}</span>
+        {job.queuedMs !== null && job.queuedMs >= 30_000 && <span className="text-[11px] text-zinc-500" title="Time waiting for a runner">queued {formatDuration(job.queuedMs)}</span>}
+        <span className="font-mono text-[11px] text-zinc-500">{formatDuration(job.durationMs)}</span>
+        {canRead && <button type="button" aria-expanded={log !== null} onClick={toggle} className="text-[11px] text-zinc-300 underline decoration-white/20 hover:text-white">{log ? "Hide log" : job.status === "failed" ? "Why it failed" : "Log"}</button>}
+        {job.url && <a className="text-[11px] text-zinc-400 underline decoration-white/20 hover:text-white" href={job.url} target="_blank" rel="noreferrer">GitHub</a>}
+      </div>
+      {log?.kind === "loading" && <p className="mt-2 pl-6 text-[11px] text-zinc-500">Reading the log from GitHub…</p>}
+      {log?.kind === "error" && <p role="alert" className="mt-2 pl-6 text-[11px] text-zinc-400">{ERRORS[log.error] ?? "The log could not be read."}</p>}
+      {log?.kind === "ready" && <LogView log={log.data} />}
+    </li>
+  );
+}
+
+function LogView({ log }: { log: JobLog }) {
+  return (
+    <div className="mt-2 ml-6 space-y-2">
+      {log.errors.length > 0 && (
+        <ul aria-label="Errors" className="space-y-1 rounded-md border border-rose-400/20 bg-rose-400/[0.04] px-3 py-2">
+          {log.errors.map((e, i) => <li key={i} className="font-mono text-[11px] leading-5 text-rose-100">{e}</li>)}
+        </ul>
+      )}
+      <pre aria-label={`Last lines of ${log.jobName}`} className="max-h-80 overflow-auto rounded-md border border-white/10 bg-black/60 p-3 font-mono text-[11px] leading-5 text-zinc-300">{log.truncated ? "…\n" : ""}{log.lines.join("\n") || "The log is empty."}</pre>
+    </div>
+  );
+}
+
+function RunActions({ actions, runId, repository, onDone }: { actions: RunAction[]; runId: number; repository: string; onDone: () => void }) {
+  const [armed, setArmed] = useState<RunAction | null>(null);
+  const [busy, setBusy] = useState<RunAction | null>(null);
+  const [message, setMessage] = useState<string | null>(null);
+  const run = async (action: RunAction) => {
+    // Two clicks: the first arms the button, the second sends. No browser dialogs.
+    if (armed !== action) { setArmed(action); setMessage(null); return; }
+    setArmed(null); setBusy(action);
+    try {
+      const res = await fetch(`/api/control/pipeline-runs/${runId}/actions`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ repository, action }) });
+      const body = await res.json().catch(() => ({}));
+      setMessage(body.ok ? ACTION_LABEL[action].done : ERRORS[body.error] ?? "GitHub did not accept the request.");
+      if (body.ok || body.error === "run_already_finished" || body.error === "run_still_running") onDone();
+    } catch { setMessage("GitHub did not accept the request. Try again."); }
+    finally { setBusy(null); }
+  };
+  return (
+    <div className="flex flex-wrap items-center gap-2">
+      {actions.map((a) => (
+        <button key={a} type="button" disabled={busy !== null} onClick={() => void run(a)} onBlur={() => setArmed((cur) => cur === a ? null : cur)}
+          className={`min-h-8 rounded-md border px-3 text-[12px] disabled:opacity-50 ${armed === a ? (a === "cancel" ? "border-rose-300/60 text-rose-100" : "border-white/50 text-white") : "border-white/10 text-zinc-200 hover:bg-white/5"}`}>
+          {busy === a ? ACTION_LABEL[a].busy : armed === a ? ACTION_LABEL[a].confirm : ACTION_LABEL[a].idle}
+        </button>
+      ))}
+      {message && <p role="status" className="text-[12px] text-zinc-400">{message}</p>}
+    </div>
+  );
+}
+
+const TL_LABEL_W = 200;
+const TL_BAR_COLOR: Record<RunNodeStatus, string> = { pending: "bg-zinc-600", queued: "bg-amber-300/70", running: "bg-sky-400", waiting: "bg-amber-300/70", success: "bg-emerald-400/80", failed: "bg-rose-400", cancelled: "bg-zinc-500", skipped: "bg-zinc-700" };
+
+/** Gantt view: when each stage ran, how they overlapped, and where "usual" would have ended. */
+function Timeline({ graph, selected, onSelect }: { graph: RunGraph; selected: string | null; onSelect: (id: string | null) => void }) {
+  const rows = graph.nodes.filter((n) => n.startOffsetMs !== null).sort((a, b) => a.startOffsetMs! - b.startOffsetMs! || a.column - b.column);
+  const notRun = graph.nodes.filter((n) => n.startOffsetMs === null);
+  const total = Math.max(1, graph.run.durationMs ?? 0, ...rows.map((n) => Math.max(n.endOffsetMs ?? 0, (n.startOffsetMs ?? 0) + (n.baselineMs ?? 0))));
+  const pct = (v: number) => `${Math.min(100, (v / total) * 100)}%`;
+  const ticks = [0, 0.25, 0.5, 0.75, 1];
+  return (
+    <div className="min-w-[640px] px-4 py-3">
+      <div className="relative mb-2 h-4 text-[10px] text-zinc-500" style={{ marginLeft: TL_LABEL_W }}>
+        {ticks.map((t) => <span key={t} className="absolute -translate-x-1/2 font-mono" style={{ left: `${t * 100}%` }}>{formatDuration(total * t)}</span>)}
+      </div>
+      <ul className="space-y-1.5">
+        {rows.map((n) => {
+          const start = n.startOffsetMs!;
+          const end = n.endOffsetMs ?? start;
+          const usualEnd = n.baselineMs !== null ? start + n.baselineMs : null;
+          return (
+            <li key={n.id}>
+              <button type="button" onClick={() => onSelect(selected === n.id ? null : n.id)} aria-pressed={selected === n.id}
+                aria-label={`${n.title}: started ${formatDuration(start)} in, took ${formatDuration(n.durationMs)}${n.baselineMs !== null ? `, usually ${formatDuration(n.baselineMs)}` : ""}`}
+                className={`flex w-full items-center rounded-md py-1 text-left hover:bg-white/[0.03] focus-visible:outline focus-visible:outline-2 focus-visible:outline-sky-400 ${selected === n.id ? "bg-white/[0.05]" : ""}`}>
+                <span className="flex shrink-0 items-center gap-2 pr-3 text-[12px] text-zinc-200" style={{ width: TL_LABEL_W }}><StatusIcon status={n.status} /><span className="truncate">{n.title}</span></span>
+                <span className="relative h-5 flex-1">
+                  <span aria-hidden className="absolute inset-y-[9px] left-0 right-0 bg-white/[0.04]" />
+                  <span aria-hidden className={`absolute inset-y-1 rounded-sm ${TL_BAR_COLOR[n.status]} ${n.status === "running" ? "animate-pulse motion-reduce:animate-none" : ""}`} style={{ left: pct(start), width: `max(2px, calc(${pct(end)} - ${pct(start)}))` }} />
+                  {usualEnd !== null && <span aria-hidden title={`Usually ends here (${formatDuration(n.baselineMs)})`} className="absolute inset-y-0 w-px bg-white/50" style={{ left: pct(usualEnd) }} />}
+                  <span className="absolute top-0.5 font-mono text-[10px] text-zinc-400" style={{ left: `calc(${pct(end)} + 6px)` }}>{formatDuration(n.durationMs)}</span>
+                </span>
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+      {notRun.length > 0 && <p className="mt-3 text-[11px] text-zinc-500">Not run: {notRun.map((n) => n.title).join(", ")}</p>}
+      <p className="mt-2 text-[11px] text-zinc-600">The thin white mark shows where a stage usually ends, from recent successful runs.</p>
     </div>
   );
 }
