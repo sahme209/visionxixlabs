@@ -1,6 +1,6 @@
 # Windows: trusted install for free (Microsoft Store)
 
-Last reviewed: 2026-12-03
+Last reviewed: 2026-12-03 (Store submission of 0.1.33 verified)
 
 ## What people see on Windows
 
@@ -30,8 +30,10 @@ Run it after each desktop release: Actions → **Desktop Microsoft Store package
 
 ### One-time setup (Samir, about 10 minutes, free)
 
+Do all of this in the Partner Center account that owns V19 Studio (**VisionXIXLabs**, Seller ID 97672300). The same directory also has a **Vision XIX Labs** account holding only the old Axiom Agent draft; switch between them from the profile menu. An Entra app can belong to only one of them, and the Store CLI answers 403 "Could not retrieve your application" if it is in the wrong one.
+
 1. **Partner Center → Account settings → Organization profile → Tenants**: associate a Microsoft Entra tenant (the existing Azure tenant `2e995f35-a47d-49bf-beed-19f4343f4612` works). Copy the **Tenant ID**.
-2. **Partner Center → Account settings → User management → Microsoft Entra applications → Add Microsoft Entra application**: create one (name "V19 Store publishing") and give it the **Manager** role. Copy its **Client ID**, then **Add new key** and copy the **key value** (shown once).
+2. **Partner Center → Account settings → User management → Microsoft Entra applications → Add Microsoft Entra application**: create one (name "V19 Store publishing") and give it the **Manager** role. Copy its **Client ID**, then **Add new key** and copy the **key value** (shown once). If Partner Center fails to add a key, make one in Microsoft Entra instead: App registrations → V19 Store publishing → Certificates & secrets → New client secret, and copy its **Value** (not the Secret ID).
 3. **Partner Center → Account settings → Legal info**: copy the **Seller ID** shown there.
 4. **GitHub → sahme209/visionxixlabs → Settings → Secrets and variables → Actions → New repository secret**, add:
    `MSSTORE_TENANT_ID`, `MSSTORE_CLIENT_ID`, `MSSTORE_CLIENT_SECRET`, `MSSTORE_SELLER_ID`.
