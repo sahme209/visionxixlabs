@@ -262,7 +262,7 @@ Architecture context: V19 has no execution agent or worker. Deploys dispatch the
 | O-252 | Triggers: Project triggers | HAS | Git triggers per repository, branch and environment (push or workflow success) on Services, plus agent releases (lib/agentGateway/releaseAutopilot.ts) — added 3 Dec 2026 |
 | O-253 | Triggers: Deployment target triggers | N/A | no target registration |
 | O-254 | Triggers: Scheduled deployment triggers | PARTIAL | lib/releaseops/scheduledDeploy.ts re-sends at window open only while desktop app is open |
-| O-255 | Triggers: External feed triggers | MISSING | no feed triggers |
+| O-255 | Triggers: External feed triggers | HAS | Feed triggers check an image feed every 15 minutes and deploy a new CI-built version matching a tag pattern by its git tag, through an API key on the governed path (lib/releaseops/feedDeployTriggers.ts) — added 3 Dec 2026 |
 | O-256 | Triggers: Built-in package repository triggers | N/A | no built-in feed |
 | O-257 | Triggers: Git repository triggers | HAS | Git triggers on Services: deploy a branch to an environment on push, or when a named workflow succeeds, through a deploy-scoped API key as its owner with every gate; once per commit, own installation only (lib/releaseops/gitDeployTriggers.ts, app/api/webhooks/github) — added 3 Dec 2026 |
 | O-258 | Config as Code: Configuration as Code | PARTIAL | lib/releaseops/environmentsAsCode.ts, lib/releaseops/checksAsCode.ts, lib/releaseops/policyAsCode.ts, app/api/v1/config; file export/apply, not Git-synced |
@@ -474,7 +474,7 @@ Architecture context: V19 has no execution agent or worker. Deploys dispatch the
 | 5 | O-023 | ~~No automatic retries~~ Done 1 Dec 2026 (round 38) | Bounded automatic re-run of failed jobs (max 3) as an environment tag. |
 | 6 | O-294, O-295 | No ephemeral/preview environments | PR-scoped Environment rows with TTL, a provision/teardown workflow template, and auto-cleanup on PR close. |
 | 7 | O-192, O-194, O-203..205 | ~~No container registry integration~~ Done 3 Dec 2026 (round 50) | Read-only ECR/GHCR/ACR/GCR clients that list tags and digests so users pick a version and digests are verified against build-once. |
-| 8 | O-255 | No trigger on new image/package | Registry polling or webhook that creates a release (not a deploy) when a matching tag appears. |
+| 8 | O-255 | ~~No trigger on new image/package~~ Done 3 Dec 2026 (round 51) | Registry polling or webhook that creates a release (not a deploy) when a matching tag appears. |
 | 9 | O-445 | No self-hosted install | Helm chart/Docker Compose packaging of the app + Postgres for regulated and air-gapped buyers. |
 | 10 | O-440 | Cannot reach private Jira/ServiceNow/Argo | Small outbound-only connector agent that relays V19's read-only calls from inside the customer network. |
 | 11 | O-435 | No static egress IPs | Route outbound ITSM/Git/Argo calls through a fixed-IP egress proxy and publish the IP list. |
@@ -504,10 +504,10 @@ Lower-importance MISSING items not in the top 30: O-095 (Helm chart tracking), O
 
 | Status | Count |
 |---|---|
-| HAS | 129 |
+| HAS | 130 |
 | USES | 45 |
 | PARTIAL | 109 |
-| MISSING | 39 |
+| MISSING | 38 |
 | N/A | 132 |
 | Total | 454 |
 
