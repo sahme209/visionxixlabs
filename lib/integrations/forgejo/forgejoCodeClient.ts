@@ -9,7 +9,8 @@ import { COMMIT_SHA, createForgejoApi, SEGMENT, type ForgejoApiOptions } from ".
  * (Forgejo / Gitea) for the cockpit's Code pages: repository, branches,
  * files, commits, pull requests, diffs, reviews, comments and merging.
  *
- * Writes are limited to a pull request comment and a merge, both made with
+ * Writes (comments, line comments, opening pull requests and issues, issue
+ * state and labels, applying a suggested change, merging) are made with
  * V19's token and recorded with the V19 user's name. Every read is bounded.
  */
 
@@ -88,7 +89,7 @@ const pullSchema = z.object({
   html_url: z.string().max(2048),
   user: userSchema,
   labels: z.array(labelSchema).max(100).nullish(),
-  head: z.object({ ref: z.string().max(255), sha: z.string().regex(COMMIT_SHA) }).passthrough(),
+  head: z.object({ ref: z.string().max(255), sha: z.string().regex(COMMIT_SHA), repo: z.object({ full_name: z.string().max(512) }).passthrough().nullish() }).passthrough(),
   base: z.object({ ref: z.string().max(255) }).passthrough(),
 }).passthrough();
 
@@ -128,6 +129,7 @@ const reviewCommentSchema = z.object({
   commit_id: z.string().max(64).nullish(),
   position: z.number().int().nullish(),
   original_position: z.number().int().nullish(),
+  diff_hunk: z.string().max(262_144).nullish(),
   created_at: z.string().max(64).nullish(),
 }).passthrough();
 
@@ -136,9 +138,45 @@ const compareSchema = z.object({
   commits: z.array(commitSchema).max(500).nullish(),
 }).passthrough();
 
+const issueSchema = z.object({
+  number: z.number().int().positive(),
+  title: z.string().max(1024),
+  body: z.string().max(262_144).nullish(),
+  state: z.string().max(40),
+  user: userSchema,
+  labels: z.array(labelSchema).max(100).nullish(),
+  comments: z.number().int().nullish(),
+  created_at: z.string().max(64).nullish(),
+  updated_at: z.string().max(64).nullish(),
+  closed_at: z.string().max(64).nullish(),
+  html_url: z.string().max(2048),
+  pull_request: z.object({}).passthrough().nullish(),
+}).passthrough();
+
+const repoLabelSchema = z.object({ id: z.number().int(), name: z.string().max(255), color: z.string().max(16).nullish(), description: z.string().max(1024).nullish() }).passthrough();
+
+const timelineSchema = z.object({
+  id: z.number().int(),
+  type: z.string().max(60),
+  body: z.string().max(65_536).nullish(),
+  user: userSchema.nullish(),
+  created_at: z.string().max(64).nullish(),
+  label: labelSchema.nullish(),
+  ref_issue: z.object({ number: z.number().int(), title: z.string().max(1024), state: z.string().max(40).nullish(), pull_request: z.object({}).passthrough().nullish() }).passthrough().nullish(),
+}).passthrough();
+
+const editableFileSchema = z.object({
+  type: z.string().max(40),
+  sha: z.string().max(64),
+  size: z.number().nullish(),
+  encoding: z.string().max(40).nullish(),
+  content: z.string().max(Math.ceil(MAX_FILE_BYTES * 1.4) + 1024).nullish(),
+}).passthrough();
+
 const createdPullSchema = z.object({ number: z.number().int().positive(), html_url: z.string().max(2048) }).passthrough();
 
 export const MAX_LINE_COMMENT_REVIEWS = 30;
+export const ISSUES_PER_PAGE = 25;
 export const MAX_COMPARE_COMMITS = 250;
 
 const combinedSchema = z.object({
@@ -197,12 +235,47 @@ export interface CodePull {
   labels: Array<{ name: string; color: string | null }>;
   headRef: string;
   headSha: string;
+  /** owner/name of the repository the head branch lives in, when the server says. */
+  headRepo: string | null;
   baseRef: string;
 }
 export interface CodePullFile { path: string; previousPath: string | null; status: "added" | "deleted" | "modified" | "renamed"; additions: number; deletions: number }
 export interface CodeReview { id: number; login: string; state: string; body: string; commitId: string | null; submittedAt: string | null; stale: boolean }
 export interface CodeComment { id: number; login: string; body: string; createdAt: string | null }
-export interface CodeLineComment { id: number; reviewId: number; login: string; body: string; path: string; side: "new" | "old"; line: number; commitId: string | null; createdAt: string | null; resolved: boolean }
+export interface CodeLineComment {
+  id: number;
+  reviewId: number;
+  login: string;
+  body: string;
+  path: string;
+  side: "new" | "old";
+  line: number;
+  /** The commit the reviewer was looking at (the review's), or the server's own pick when unknown. */
+  commitId: string | null;
+  /** The commented line's text when the comment was written, from the server's diff excerpt. */
+  lineText: string | null;
+  createdAt: string | null;
+  resolved: boolean;
+}
+export interface CodeLabel { id: number; name: string; color: string | null; description: string }
+export interface CodeIssue {
+  number: number;
+  title: string;
+  body: string;
+  state: "open" | "closed";
+  authorLogin: string;
+  labels: Array<{ name: string; color: string | null }>;
+  comments: number;
+  createdAt: string | null;
+  updatedAt: string | null;
+  closedAt: string | null;
+  htmlUrl: string;
+}
+export type CodeIssueEvent =
+  | { kind: "comment"; id: number; login: string; body: string; at: string | null }
+  | { kind: "closed" | "reopened"; id: number; login: string; at: string | null }
+  | { kind: "labeled" | "unlabeled"; id: number; login: string; at: string | null; label: { name: string; color: string | null } }
+  | { kind: "referenced"; id: number; login: string; at: string | null; ref: { number: number; title: string; isPull: boolean; state: string } };
 export interface CodeCompare { totalCommits: number; commits: CodeCommit[] }
 export interface CodeStatus { context: string; state: string; description: string; targetUrl: string | null }
 
@@ -276,6 +349,7 @@ export function createForgejoCodeClient(credential: ForgejoCredential, repositor
       labels: (row.labels ?? []).map((label) => ({ name: label.name, color: label.color ?? null })),
       headRef: row.head.ref,
       headSha: row.head.sha,
+      headRepo: row.head.repo?.full_name ?? null,
       baseRef: row.base.ref,
     };
   }
@@ -289,6 +363,26 @@ export function createForgejoCodeClient(credential: ForgejoCredential, repositor
       authorLogin: row.author?.login ?? null,
       date: row.commit.author?.date ?? null,
     };
+  }
+
+  function toIssue(row: z.infer<typeof issueSchema>): CodeIssue {
+    return {
+      number: row.number,
+      title: row.title,
+      body: row.body ?? "",
+      state: row.state === "closed" ? "closed" : "open",
+      authorLogin: row.user.login,
+      labels: (row.labels ?? []).map((label) => ({ name: label.name, color: label.color ?? null })),
+      comments: row.comments ?? 0,
+      createdAt: row.created_at ?? null,
+      updatedAt: row.updated_at ?? null,
+      closedAt: row.closed_at ?? null,
+      htmlUrl: row.html_url,
+    };
+  }
+
+  function writtenId(result: unknown): number | null {
+    return result && typeof result === "object" && typeof (result as { id?: unknown }).id === "number" ? (result as { id: number }).id : null;
   }
 
   function checkNumber(number: number) {
@@ -449,8 +543,7 @@ export function createForgejoCodeClient(credential: ForgejoCredential, repositor
     async addComment(number: number, body: string): Promise<{ id: number | null }> {
       checkNumber(number);
       const result = await api.write("POST", `/api/v1/repos/${encodeURIComponent(repository.owner)}/${encodeURIComponent(repository.name)}/issues/${number}/comments`, { body });
-      const id = result && typeof result === "object" && typeof (result as { id?: unknown }).id === "number" ? (result as { id: number }).id : null;
-      return { id };
+      return { id: writtenId(result) };
     },
 
     /**
@@ -458,7 +551,7 @@ export function createForgejoCodeClient(credential: ForgejoCredential, repositor
      * first, at most MAX_LINE_COMMENT_REVIEWS). `line` is the file's line
      * number on the side the comment was left on.
      */
-    async listLineComments(number: number, reviewIds: number[]): Promise<CodeLineComment[]> {
+    async listLineComments(number: number, reviewIds: number[], reviewCommits: Record<number, string | null> = {}): Promise<CodeLineComment[]> {
       checkNumber(number);
       const ids = [...new Set(reviewIds.filter((id) => Number.isInteger(id) && id > 0))].sort((a, b) => b - a).slice(0, MAX_LINE_COMMENT_REVIEWS);
       const batches = await Promise.all(ids.map((id) => api.getJson(`${repoPath}/pulls/${number}/reviews/${id}/comments`, {}, z.array(reviewCommentSchema).max(500), { allowMissing: true })));
@@ -470,15 +563,20 @@ export function createForgejoCodeClient(credential: ForgejoCredential, repositor
           const newLine = row.position ?? 0;
           const oldLine = row.original_position ?? 0;
           if (newLine <= 0 && oldLine <= 0) continue;
+          const reviewId = row.pull_request_review_id ?? ids[index];
+          // The excerpt ends with the commented line; its first character is the diff marker.
+          const hunkLines = (row.diff_hunk ?? "").replace(/\r/g, "").split("\n");
+          const last = hunkLines.length > 1 ? hunkLines[hunkLines.length - 1] : null;
           out.push({
             id: row.id,
-            reviewId: row.pull_request_review_id ?? ids[index],
+            reviewId,
             login: row.user?.login ?? "unknown",
             body: row.body,
             path,
             side: newLine > 0 ? "new" : "old",
             line: newLine > 0 ? newLine : oldLine,
-            commitId: row.commit_id ?? null,
+            commitId: reviewCommits[reviewId] ?? row.commit_id ?? null,
+            lineText: last !== null && /^[ +-]/.test(last) ? last.slice(1) : null,
             createdAt: row.created_at ?? null,
             resolved: Boolean(row.resolver),
           });
@@ -528,6 +626,98 @@ export function createForgejoCodeClient(credential: ForgejoCredential, repositor
       const parsed = createdPullSchema.safeParse(result);
       if (!parsed.success) throw new Error("forgejo_api_failed");
       return { number: parsed.data.number, htmlUrl: parsed.data.html_url };
+    },
+
+    /** Issues only (never pull requests), newest activity first. Label names and text filter on the server. */
+    async listIssues(state: "open" | "closed" | "all", page = 1, filter: { q?: string; labels?: string[] } = {}): Promise<CodeIssue[]> {
+      const query: Record<string, string> = { type: "issues", state, limit: String(ISSUES_PER_PAGE), page: String(Math.max(1, Math.min(200, page))) };
+      const q = (filter.q ?? "").trim().slice(0, 100);
+      if (q) query.q = q;
+      const labels = (filter.labels ?? []).filter((label) => label && label.length <= 255 && !label.includes(",")).slice(0, 10);
+      if (labels.length) query.labels = labels.join(",");
+      const rows = await api.getJson(`${repoPath}/issues`, query, z.array(issueSchema).max(ISSUES_PER_PAGE * 2));
+      return (rows ?? []).filter((row) => !row.pull_request && sameServer(row.html_url)).map(toIssue);
+    },
+
+    /** One issue; null when it doesn't exist or is a pull request. */
+    async getIssue(number: number): Promise<CodeIssue | null> {
+      checkNumber(number);
+      const row = await api.getJson(`${repoPath}/issues/${number}`, {}, issueSchema, { allowMissing: true });
+      if (!row || row.pull_request || !sameServer(row.html_url)) return null;
+      return toIssue(row);
+    },
+
+    /** Comments, closes, reopens, labels and references on an issue, oldest first. */
+    async listIssueTimeline(number: number): Promise<CodeIssueEvent[]> {
+      checkNumber(number);
+      const rows = await api.getJson(`${repoPath}/issues/${number}/timeline`, { limit: "200", page: "1" }, z.array(timelineSchema).max(400));
+      const out: CodeIssueEvent[] = [];
+      for (const row of rows ?? []) {
+        const login = row.user?.login ?? "unknown";
+        const at = row.created_at ?? null;
+        if (row.type === "comment") out.push({ kind: "comment", id: row.id, login, body: row.body ?? "", at });
+        else if (row.type === "close" || row.type === "reopen") out.push({ kind: row.type === "close" ? "closed" : "reopened", id: row.id, login, at });
+        else if (row.type === "label" && row.label) out.push({ kind: row.body === "1" ? "labeled" : "unlabeled", id: row.id, login, at, label: { name: row.label.name, color: row.label.color ?? null } });
+        else if ((row.type === "comment_ref" || row.type === "issue_ref" || row.type === "pull_ref" || row.type === "commit_ref") && row.ref_issue) {
+          out.push({ kind: "referenced", id: row.id, login, at, ref: { number: row.ref_issue.number, title: row.ref_issue.title, isPull: Boolean(row.ref_issue.pull_request), state: row.ref_issue.state ?? "open" } });
+        }
+      }
+      return out;
+    },
+
+    async listLabels(): Promise<CodeLabel[]> {
+      const rows = await api.getJson(`${repoPath}/labels`, { limit: "100", page: "1" }, z.array(repoLabelSchema).max(200));
+      return (rows ?? []).map((row) => ({ id: row.id, name: row.name, color: row.color ?? null, description: row.description ?? "" }));
+    },
+
+    async createIssue(input: { title: string; body: string; labelIds: number[] }): Promise<{ number: number }> {
+      const result = await api.write("POST", `${repoPath}/issues`, { title: input.title.slice(0, 255), body: input.body.slice(0, 65_536), labels: input.labelIds.filter((id) => Number.isInteger(id) && id > 0).slice(0, 20) });
+      const number = result && typeof result === "object" && typeof (result as { number?: unknown }).number === "number" ? (result as { number: number }).number : null;
+      if (number === null) throw new Error("forgejo_api_failed");
+      return { number };
+    },
+
+    async setIssueState(number: number, state: "open" | "closed"): Promise<void> {
+      checkNumber(number);
+      await api.write("PATCH", `${repoPath}/issues/${number}`, { state });
+    },
+
+    /** Replaces the issue's labels with exactly these. */
+    async setIssueLabels(number: number, labelIds: number[]): Promise<void> {
+      checkNumber(number);
+      await api.write("PUT", `${repoPath}/issues/${number}/labels`, { labels: labelIds.filter((id) => Number.isInteger(id) && id > 0).slice(0, 20) });
+    },
+
+    /** A text file on `branch` with the blob sha the server needs to change it; null when it isn't an editable text file. */
+    async readFileForEdit(branch: string, path: string): Promise<{ text: string; sha: string } | null> {
+      const clean = cleanRepoPath(path);
+      const safeRef = cleanRef(branch);
+      if (!clean || !safeRef) return null;
+      const row = await api.getJson(`${repoPath}/contents/${encodePath(clean)}`, { ref: safeRef }, z.union([editableFileSchema, z.array(entrySchema).max(5000)]), { allowMissing: true, limit: Math.ceil(MAX_FILE_BYTES * 1.5) + 64 * 1024 })
+        .catch((error: unknown) => {
+          if (error instanceof Error && /too_large|limit|too large|exceed/i.test(error.message)) return null;
+          throw error;
+        });
+      if (!row || Array.isArray(row) || row.type !== "file" || (row.size ?? 0) > MAX_FILE_BYTES || typeof row.content !== "string" || row.encoding !== "base64") return null;
+      const bytes = decodeBase64(row.content);
+      if (looksBinary(bytes)) return null;
+      return { text: new TextDecoder("utf-8").decode(bytes), sha: row.sha };
+    },
+
+    /**
+     * Commits a new version of one file to `branch`. The server refuses
+     * (conflict) when the file changed since `sha` was read.
+     */
+    async updateFile(input: { branch: string; path: string; sha: string; text: string; message: string }): Promise<{ commitSha: string | null }> {
+      const clean = cleanRepoPath(input.path);
+      const branch = cleanRef(input.branch);
+      if (!clean || !branch || !/^[0-9a-f]{40,64}$/i.test(input.sha)) throw new Error("forgejo_conflict");
+      const bytes = new TextEncoder().encode(input.text);
+      let binary = "";
+      for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+      const result = await api.write("PUT", `${repoPath}/contents/${encodePath(clean)}`, { branch, sha: input.sha, content: btoa(binary), message: input.message.slice(0, 10_000) });
+      const commit = result && typeof result === "object" ? (result as { commit?: { sha?: unknown } }).commit : undefined;
+      return { commitSha: typeof commit?.sha === "string" && COMMIT_SHA.test(commit.sha) ? commit.sha : null };
     },
 
     /**

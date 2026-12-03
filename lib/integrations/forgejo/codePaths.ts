@@ -33,3 +33,15 @@ export function codeComparePath(owner: string, name: string, base?: string, head
   const text = query.toString();
   return `${codeRepoPath(owner, name)}/compare${text ? `?${text}` : ""}`;
 }
+
+export function codeIssuesPath(owner: string, name: string, state: "open" | "closed" = "open"): string {
+  return `${codeRepoPath(owner, name)}/issues${state === "open" ? "" : "?state=closed"}`;
+}
+
+export function codeIssuePath(owner: string, name: string, number: number): string {
+  return `${codeRepoPath(owner, name)}/issues/${number}`;
+}
+
+export function codeNewIssuePath(owner: string, name: string): string {
+  return `${codeRepoPath(owner, name)}/issues/new`;
+}
