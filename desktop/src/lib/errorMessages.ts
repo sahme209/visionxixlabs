@@ -97,6 +97,7 @@ const MESSAGES: Record<string, string> = {
   branch_policy_promotion_digest_mismatch: "This image isn't the one that succeeded in the earlier environment. Promote the same build.",
   image_workflow_missing: "Add .github/workflows/v19-deploy-aws-ecs-image.yml (V19's image deploy template) to this repository, then deploy again.",
   image_workflow_modified: "The repository's v19-deploy-aws-ecs-image.yml differs from V19's template. Restore the template exactly; V19 only runs the published workflow for image deploys.",
+  audit_integrity_unavailable: "The audit log couldn't be checked right now. Try again shortly.",
   // Configuration variables
   variable_changed: "Someone changed or removed this value after you loaded it. Reload and try again.",
   variable_exists: "This environment already has its own value for that name. Edit it instead.",

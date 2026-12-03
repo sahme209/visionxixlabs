@@ -110,6 +110,17 @@ export interface VerifiedDesktopIdentity {
   access: DesktopCommercialAccess;
 }
 
+export interface AuditIntegrityView {
+  intact: boolean;
+  verdicts: Array<{ sequence: number; status: string }>;
+  sealCount: number;
+  unsealedCount: number;
+  unsealedRecordCount?: number;
+  allSealed: boolean;
+  signingKeyConfigured: boolean;
+  canSeal: boolean;
+}
+
 export interface EnvironmentVariablesView {
   variables: Array<{ key: string; value: string; source: "workspace" | "set" | "environment"; set?: string; secretReference: { provider: string; providerName: string; path: string; field: string | null; resolveCommand: string } | null }>;
   own: Array<{ key: string; version: number }>;
@@ -1619,6 +1630,14 @@ export class DesktopClient {
 
   rejectAgentAction(actionId: string): Promise<ApiResult<{ id: string; status: string }>> {
     return this.post(`/api/desktop/agent/actions/${encodeURIComponent(actionId)}/reject`, {});
+  }
+
+  verifyAuditIntegrity(): Promise<ApiResult<AuditIntegrityView>> {
+    return this.get("/api/desktop/audit/integrity");
+  }
+
+  sealAudit(): Promise<ApiResult<{ sealed: { sequence: number; eventCount: number; sealHash: string; toCreatedAt: string } | null }>> {
+    return this.post("/api/desktop/audit/integrity", {});
   }
 
   environmentVariables(environmentId: string): Promise<ApiResult<EnvironmentVariablesView>> {
