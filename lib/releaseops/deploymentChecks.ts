@@ -16,6 +16,8 @@ const repoPath = z.string().min(1).max(300).regex(/^(?!\/)(?!.*\.\.)[A-Za-z0-9._
 
 /** A GitHub Actions marketplace action pinned to an exact commit, e.g. aquasecurity/trivy-action. */
 const actionRef = z.string().min(3).max(200).regex(/^[A-Za-z0-9-]+\/[A-Za-z0-9._-]+(\/[A-Za-z0-9._/-]+)?$/, "use owner/repository or owner/repository/path").refine((v) => !v.includes(".."), "use owner/repository or owner/repository/path");
+/** Name of a GitHub Actions repository secret passed to the action as an environment variable (never its value). */
+const secretName = z.string().regex(/^[A-Z][A-Z0-9_]{0,63}$/, "use a secret name such as SNYK_TOKEN").refine((v) => !v.startsWith("GITHUB_"), "GITHUB_ secrets are reserved");
 const actionInput = z.string().trim().max(520).regex(/^[A-Za-z_][A-Za-z0-9_-]{0,63}=[^\r\n]{0,450}$/, "write each input as name=value on its own line").refine((v) => !v.includes("${{"), "expressions are not allowed in inputs");
 
 export const checkSpecSchemas = {
@@ -24,7 +26,7 @@ export const checkSpecSchemas = {
   migration_dry_run: z.object({ workflowPath: repoPath, job: z.string().min(1).max(100) }).strict(),
   custom_script: z.object({ scriptPath: repoPath, runner: z.enum(["github_actions", "customer_runner"]) }).strict(),
   manual_checklist: z.object({ items: z.array(z.string().trim().min(1).max(300)).min(1).max(25) }).strict(),
-  marketplace_action: z.object({ action: actionRef, commit: z.string().regex(/^[0-9a-f]{40}$/, "pin the action to a full 40-character commit SHA"), inputs: z.array(actionInput).max(20) }).strict(),
+  marketplace_action: z.object({ action: actionRef, commit: z.string().regex(/^[0-9a-f]{40}$/, "pin the action to a full 40-character commit SHA"), inputs: z.array(actionInput).max(20), secrets: z.array(secretName).max(5).optional() }).strict(),
   security_scan: z.object({ tool: z.string().trim().min(1).max(100), maxCritical: z.number().int().min(0).max(10_000), maxHigh: z.number().int().min(0).max(10_000) }).strict(),
   code_coverage: z.object({ tool: z.string().trim().min(1).max(100), minLinePercent: z.number().finite().min(0).max(100), maxDropPercent: z.number().finite().min(0).max(100).optional() }).strict(),
   supply_chain: z.object({ evidence: z.enum(["sbom", "slsa_provenance", "sbom_and_provenance"]), verifier: z.string().trim().min(1).max(100) }).strict(),
