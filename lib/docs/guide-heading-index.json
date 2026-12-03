@@ -291,7 +291,7 @@
     {
       "href": "/docs/security-model",
       "source": "app/docs/security-model/page.tsx",
-      "sourceSha256": "a3ecb8deca9ffc60eb275b0f886d5214acd227df08ab98dfd5f8b4707d4bcdee",
+      "sourceSha256": "d233e147736753564a1ffaccb7f70f097a762c494c98eb6452d4365b3fcdbfa0",
       "fields": [
         "The current V19 security model.",
         "Implemented product controls are described separately from configuration requirements, unverified deployment behavior, independent certification, and customer obligations.",

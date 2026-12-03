@@ -9,6 +9,8 @@ import { SECURITY_QUESTIONNAIRE, QUESTIONNAIRE_LAST_REVIEWED } from "@/lib/trust
 import { SOC2_SELF_ASSESSMENT, SOC2_SELF_ASSESSMENT_LAST_REVIEWED, soc2StatusLabel } from "@/lib/trust/soc2SelfAssessment";
 import { ACCESSIBILITY_REPORT, ACCESSIBILITY_REPORT_LAST_REVIEWED, ACCESSIBILITY_REPORT_METHOD, ACCESSIBILITY_REPORT_SCOPE, accessibilityReportCounts, accessibilityResultLabel } from "@/lib/trust/accessibilityReport";
 import { VENDOR_PROFILE, VENDOR_PROFILE_LAST_REVIEWED, vendorStatusText } from "@/lib/trust/vendorProfile";
+import { CSA_STAR, CUSTOMER_CONNECTED_SERVICES, DISCLOSURE, SECURITY_POLICIES, SECURITY_POLICY_ADOPTED, SECURITY_POLICY_VERSION, SUBPROCESSORS, TRUST_CENTER_LAST_REVIEWED, csaStarStatusText } from "@/lib/trust/trustCenter";
+import { DPA_LAST_REVIEWED, DPA_VERSION } from "@/lib/trust/dpaTemplate";
 
 const CONTRACTS: ReadonlyArray<{ title: string; body: string; symbol: string }> = [
   {
@@ -53,14 +55,14 @@ const ENTERPRISE: ReadonlyArray<{ title: string; body: string; href: string }> =
   { title: "Two-person policy changes", body: "Policy-as-code changes proposed from Terraform or CI apply only after a different admin approves them; the proposer cannot approve their own change.", href: "/docs/governance-approvals" },
 ];
 
-const SUBPROCESSORS: ReadonlyArray<{ name: string; purpose: string; data: string }> = [
-  { name: "Vercel", purpose: "Hosting of the website and service API", data: "Request data in transit, application logs" },
-  { name: "Neon", purpose: "Managed PostgreSQL database", data: "Workspace records, audit log, encrypted connector credentials" },
-  { name: "Stripe", purpose: "Billing and payments", data: "Billing contact and payment details (held by Stripe)" },
-  { name: "Resend", purpose: "Transactional email", data: "Recipient email address and message content" },
-  { name: "AI model providers (directly or through Vercel AI Gateway)", purpose: "Agent and analysis features you choose to use", data: "The prompt and context you send; workspaces can select or restrict the provider" },
-  { name: "DeepInfra", purpose: "Free starter AI actions, which run on the open-weights DeepSeek V4 Flash model", data: "The prompt and context of a starter action. Owners can turn workspace AI off, which also stops starter actions" },
-  { name: "GitHub", purpose: "Hosting of desktop release files", data: "Download requests" },
+
+const AT_A_GLANCE: ReadonlyArray<{ title: string; status: string; body: string; href: string }> = [
+  { title: "Independent audits", status: "None yet", body: "No SOC 2 report, ISO 27001 certificate or third-party penetration test. We say so instead of showing badges.", href: "#assurance" },
+  { title: "Self-assessments", status: "Published", body: "SOC 2 criteria, the CSA CAIQ v4.1 and WCAG 2.2 AA, each marked as our own assessment with its gaps.", href: "#soc2-self-assessment" },
+  { title: "Security policies", status: `Version ${SECURITY_POLICY_VERSION}`, body: `Seven written policies adopted on ${SECURITY_POLICY_ADOPTED}, free to download.`, href: "#policies" },
+  { title: "Data processing agreement", status: "Template", body: "Processor terms, security measures, breach notice and transfer clauses, ready for your counsel.", href: "#dpa" },
+  { title: "Subprocessors", status: `${SUBPROCESSORS.length} listed`, body: "Every vendor that handles customer data for the hosted service, with what it receives and where.", href: "#subprocessors" },
+  { title: "Vulnerability disclosure", status: "Open", body: "Scope, rules and good-faith safe harbor for security researchers, with a machine-readable security.txt.", href: "#report-vulnerability" },
 ];
 
 const COMPLIANCE: ReadonlyArray<{ tag: string; status: "implemented" | "unverified" | "not_certified"; detail: string }> = [
@@ -69,6 +71,7 @@ const COMPLIANCE: ReadonlyArray<{ tag: string; status: "implemented" | "unverifi
   { tag: "Tenant isolation", status: "unverified", detail: "Every request is checked against your workspace, and records are stored per workspace. This has not yet been tested by an independent party." },
   { tag: "Export, retention + deletion", status: "unverified", detail: "Owners can download all workspace data as JSON from Audit & Security. Audit records are kept for the life of the workspace. Deleting a workspace is done on request through support; customer-configurable retention is not offered yet." },
   { tag: "SOC 2 / ISO 27001", status: "not_certified", detail: "No independent certification or active audit is claimed." },
+  { tag: "CSA STAR", status: "unverified", detail: "Level 1 is a self-assessment: our CAIQ answers were submitted to the CSA STAR registry on 2026-12-03 and are not audited. No Level 2 certification or attestation." },
   { tag: "Customer compliance", status: "not_certified", detail: "Product controls can support a customer program; they do not make a customer compliant automatically." },
 ];
 
@@ -76,7 +79,20 @@ export function TrustClient() {
   return (
     <div className="public-detail-page public-trust-page">
       <section className="public-detail-header">
-        <PageHero eyebrow="V19 · Trust and safety" title="The safety contract" muted="is the product." lead="These are implemented product controls and explicit limitations—not certification badges. Each control still depends on configuration, permissions, and verification of the exact workflow being used." />
+        <PageHero eyebrow="V19 · Trust Center" title="The safety contract" muted="is the product." lead="Everything a security or procurement review asks for, in one place: implemented product controls, where data goes, who processes it, our written policies and self-assessments, and the gaps. No certification badges we haven't earned." />
+      </section>
+
+      <section className="relative z-10 mx-auto max-w-6xl px-6 md:px-10 pb-12" aria-labelledby="at-a-glance">
+        <h2 id="at-a-glance" className="text-2xl md:text-3xl font-bold tracking-[-0.02em]">At a glance</h2>
+        <p className="mt-2 text-zinc-400 text-[14px]">Last reviewed {TRUST_CENTER_LAST_REVIEWED}.</p>
+        <div className="mt-6 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+          {AT_A_GLANCE.map((g) => (
+            <a key={g.title} href={g.href} className="surface-glass rounded-2xl p-5 hover:border-white/20 transition-all">
+              <span className="flex items-baseline gap-2"><span className="text-[14px] font-semibold text-white">{g.title}</span><span className="ml-auto text-[10px] font-mono uppercase tracking-wider text-zinc-400">{g.status}</span></span>
+              <span className="mt-2 block text-[12.5px] text-zinc-400 leading-relaxed">{g.body}</span>
+            </a>
+          ))}
+        </div>
       </section>
 
       <section className="relative z-10 mx-auto max-w-6xl px-6 md:px-10 pb-12">
@@ -122,13 +138,18 @@ export function TrustClient() {
 
       <section className="relative z-10 mx-auto max-w-6xl px-6 md:px-10 py-12" aria-labelledby="subprocessors">
         <h2 id="subprocessors" className="text-2xl md:text-3xl font-bold tracking-[-0.02em]">Subprocessors</h2>
-        <p className="mt-2 text-zinc-400 text-[14px]">Services that process customer data for the hosted V19 service. A self-hosted V19 server uses only the services you connect.</p>
+        <p className="mt-2 max-w-3xl text-zinc-400 text-[14px]">Services that process customer data for the hosted V19 service. A new subprocessor is added here before customer data flows to it; the <Link href="/trust/dpa#subprocessors" className="underline underline-offset-2">DPA</Link> gives 14 days&apos; notice. A self-hosted V19 server uses only the services you connect.</p>
         <div tabIndex={0} role="region" aria-label="Subprocessors (scrollable)" className="mt-6 overflow-x-auto rounded-2xl border border-white/8">
           <table className="w-full text-left text-[13px]" aria-label="Subprocessors">
-            <thead className="text-zinc-400"><tr><th scope="col" className="px-4 py-3 font-medium">Service</th><th scope="col" className="px-4 py-3 font-medium">Purpose</th><th scope="col" className="px-4 py-3 font-medium">Data</th></tr></thead>
-            <tbody>{SUBPROCESSORS.map((p) => <tr key={p.name} className="border-t border-white/6"><td className="px-4 py-3 text-zinc-100">{p.name}</td><td className="px-4 py-3 text-zinc-300">{p.purpose}</td><td className="px-4 py-3 text-zinc-400">{p.data}</td></tr>)}</tbody>
+            <thead className="text-zinc-400"><tr><th scope="col" className="px-4 py-3 font-medium">Service</th><th scope="col" className="px-4 py-3 font-medium">Purpose</th><th scope="col" className="px-4 py-3 font-medium">Data</th><th scope="col" className="px-4 py-3 font-medium">Location</th></tr></thead>
+            <tbody>{SUBPROCESSORS.map((p) => <tr key={p.name} className="border-t border-white/6 align-top"><td className="px-4 py-3 text-zinc-100">{p.name}</td><td className="px-4 py-3 text-zinc-300">{p.purpose}</td><td className="px-4 py-3 text-zinc-400">{p.data}</td><td className="px-4 py-3 text-zinc-400">{p.location}</td></tr>)}</tbody>
           </table>
         </div>
+        <h3 className="mt-8 text-[15px] font-semibold text-white">Services you connect or sign in with</h3>
+        <p className="mt-1 max-w-3xl text-zinc-400 text-[13px]">These receive data only because you choose them, under your own agreement with that service, so they are not V19 subprocessors.</p>
+        <ul className="mt-4 grid grid-cols-1 gap-2 md:grid-cols-2">
+          {CUSTOMER_CONNECTED_SERVICES.map((c) => <li key={c.name} className="rounded-2xl border border-white/8 px-4 py-3 text-[12.5px] leading-relaxed"><span className="block font-medium text-zinc-100">{c.name}</span><span className="text-zinc-400">{c.when}</span></li>)}
+        </ul>
       </section>
 
       <section className="relative z-10 mx-auto max-w-6xl px-6 md:px-10 py-12" aria-labelledby="hosting-and-health-data">
@@ -138,6 +159,23 @@ export function TrustClient() {
           <div className="surface-glass rounded-2xl p-5"><dt className="text-[14px] font-semibold text-white">Health and other regulated data</dt><dd className="mt-2 text-[12.5px] leading-relaxed text-zinc-400">V19 is built for deployment records, not patient or cardholder data. It is not designed to store protected health information (PHI) and V19 does not sign business associate agreements (BAAs). Keep PHI out of prompts, tickets, release notes and connected repositories you point V19 at. Healthcare and payments teams can still use V19 to govern changes to their own systems: the regulator evidence pack maps those changes to the HIPAA Security Rule, HITRUST CSF or PCI DSS.</dd></div>
           <div className="surface-glass rounded-2xl p-5"><dt className="text-[14px] font-semibold text-white">Encryption</dt><dd className="mt-2 text-[12.5px] leading-relaxed text-zinc-400">Traffic uses TLS. Connector credentials and your own AI provider keys are encrypted with AES-256-GCM before they are stored; the database is encrypted at rest by Neon. Customer-managed keys are not offered.</dd></div>
         </dl>
+      </section>
+
+      <section className="relative z-10 mx-auto max-w-6xl px-6 md:px-10 py-12" aria-labelledby="policies">
+        <h2 id="policies" className="text-2xl md:text-3xl font-bold tracking-[-0.02em]">Security policies</h2>
+        <p className="mt-2 max-w-3xl text-zinc-400 text-[14px]">The written policies V19 is run under, version {SECURITY_POLICY_VERSION}, adopted on {SECURITY_POLICY_ADOPTED} and reviewed at least once a year. <strong className="text-zinc-200">Adopting a policy is not an audit:</strong> no independent party has checked that we follow them, and the first access review, restore test and tabletop exercise are still to be recorded.</p>
+        <div className="mt-4 flex flex-wrap gap-3 text-[13px]">
+          <a href="/trust/policies/all" download className="inline-flex items-center rounded-full bg-white px-4 py-2 font-medium text-zinc-950 hover:bg-zinc-200 transition">Download all seven (Markdown)</a>
+        </div>
+        <ul className="mt-6 overflow-hidden rounded-2xl border border-white/8">
+          {SECURITY_POLICIES.map((p) => (
+            <li key={p.id} className="grid grid-cols-1 gap-1 border-t border-white/6 px-4 py-3 first:border-t-0 md:grid-cols-[6rem_1fr_auto] md:items-center md:gap-4">
+              <span className="text-[11px] font-mono text-zinc-400">{p.id}</span>
+              <span className="text-[13px]"><span className="font-medium text-zinc-100">{p.title}</span><span className="block text-[12.5px] text-zinc-400">{p.summary}</span></span>
+              <a href={`/trust/policies/${p.slug}`} download className="text-[12.5px] text-zinc-200 underline underline-offset-2 hover:text-white" aria-label={`Download ${p.title}`}>Download</a>
+            </li>
+          ))}
+        </ul>
       </section>
 
       <section className="relative z-10 mx-auto max-w-6xl px-6 md:px-10 py-12" aria-labelledby="security-review">
@@ -171,6 +209,17 @@ export function TrustClient() {
         </div>
       </section>
 
+      <section className="relative z-10 mx-auto max-w-6xl px-6 md:px-10 py-12" aria-labelledby="csa-star">
+        <h2 id="csa-star" className="text-2xl md:text-3xl font-bold tracking-[-0.02em]">CSA STAR self-assessment</h2>
+        <p className="mt-2 max-w-3xl text-zinc-400 text-[14px]">We answered all {CSA_STAR.answers.total} questions of the Cloud Security Alliance&apos;s {CSA_STAR.questionnaire} for STAR {CSA_STAR.level}. <strong className="text-zinc-200">Level 1 is a self-assessment, not a certification or audit;</strong> CSA publishes the answers but does not verify them. {csaStarStatusText()}</p>
+        <dl className="mt-6 grid grid-cols-3 gap-3 max-w-xl text-center">
+          {([["Yes", CSA_STAR.answers.yes], ["No", CSA_STAR.answers.no], ["Not applicable", CSA_STAR.answers.notApplicable]] as const).map(([label, n]) => (
+            <div key={label} className="surface-glass rounded-2xl p-4"><dt className="text-[12px] text-zinc-400">{label}</dt><dd className="mt-1 text-2xl font-semibold text-white tabular-nums">{n}</dd></div>
+          ))}
+        </dl>
+        <p className="mt-4 max-w-3xl text-[13px] text-zinc-400">The {CSA_STAR.answers.no} &ldquo;No&rdquo; answers name controls a one-founder company does not have yet, such as formal key lifecycle management, supplier and endpoint management programs, central log monitoring, independent audits and penetration tests. Search for Vision XIX Labs on the <a href={CSA_STAR.registryUrl} target="_blank" rel="noopener noreferrer" className="underline underline-offset-2">CSA STAR registry</a> once the listing is live, or ask us for the completed questionnaire.</p>
+      </section>
+
       <section className="relative z-10 mx-auto max-w-6xl px-6 md:px-10 py-12" aria-labelledby="accessibility">
         <h2 id="accessibility" className="text-2xl md:text-3xl font-bold tracking-[-0.02em]">Accessibility</h2>
         <p className="mt-2 max-w-3xl text-zinc-400 text-[14px]">Our accessibility conformance report against WCAG 2.2 level A and AA, laid out like the WCAG section of a VPAT. <strong className="text-zinc-200">It is our own evaluation, not a third-party audit,</strong> and criteria we have not tested yet are marked that way. Last reviewed {ACCESSIBILITY_REPORT_LAST_REVIEWED}.</p>
@@ -193,6 +242,16 @@ export function TrustClient() {
         </details>
       </section>
 
+      <section className="relative z-10 mx-auto max-w-6xl px-6 md:px-10 py-12" aria-labelledby="dpa">
+        <h2 id="dpa" className="text-2xl md:text-3xl font-bold tracking-[-0.02em]">Data processing agreement</h2>
+        <p className="mt-2 max-w-3xl text-zinc-400 text-[14px]">Our DPA template for the hosted service (version {DPA_VERSION}, last reviewed {DPA_LAST_REVIEWED}): V19 acts as your processor, follows your instructions, lists its subprocessors with 14 days&apos; notice of changes, tells you within 72 hours after confirming a breach of your data, deletes it after the agreement ends, and includes the EU Standard Contractual Clauses and UK addendum for transfers to the US. It is a template until both parties sign; if your company has its own DPA, send that instead.</p>
+        <div className="mt-4 flex flex-wrap gap-3 text-[13px]">
+          <Link href="/trust/dpa" className="inline-flex items-center rounded-full bg-white px-4 py-2 font-medium text-zinc-950 hover:bg-zinc-200 transition">Read the DPA template</Link>
+          <a href="/trust/dpa.md" download className="inline-flex items-center rounded-full border border-white/10 px-4 py-2 text-zinc-200 hover:bg-white/6 transition">Download (Markdown)</a>
+          <Link href="/contact?intent=security" className="inline-flex items-center rounded-full border border-white/10 px-4 py-2 text-zinc-200 hover:bg-white/6 transition">Request a signed copy</Link>
+        </div>
+      </section>
+
       <section className="relative z-10 mx-auto max-w-6xl px-6 md:px-10 py-12" aria-labelledby="vendor-onboarding">
         <h2 id="vendor-onboarding" className="text-2xl md:text-3xl font-bold tracking-[-0.02em]">Vendor onboarding</h2>
         <p className="mt-2 max-w-3xl text-zinc-400 text-[14px]">What your procurement and accounts payable teams need to add Vision XIX Labs as a supplier. Anything we can&apos;t hand over yet is marked plainly. Last reviewed {VENDOR_PROFILE_LAST_REVIEWED}.</p>
@@ -209,7 +268,16 @@ export function TrustClient() {
 
       <section className="relative z-10 mx-auto max-w-6xl px-6 md:px-10 py-12" aria-labelledby="report-vulnerability">
         <h2 id="report-vulnerability" className="text-2xl md:text-3xl font-bold tracking-[-0.02em]">Report a vulnerability</h2>
-        <p className="mt-2 max-w-3xl text-zinc-400 text-[14px]">Tell us through the <Link href="/contact?intent=security" className="underline underline-offset-2">contact page</Link> (the Security topic). Please include steps to reproduce and do not access other customers&apos; data. Our <a href="/.well-known/security.txt" className="underline underline-offset-2">security.txt</a> has the same details for automated tools.</p>
+        <p className="mt-2 max-w-3xl text-zinc-400 text-[14px]">Tell us through the <Link href="/contact?intent=security" className="underline underline-offset-2">contact page</Link> (the Security topic) with the steps to reproduce and the impact you saw. Our <a href="/.well-known/security.txt" className="underline underline-offset-2">security.txt</a> points here for automated tools.</p>
+        <div className="mt-6 grid grid-cols-1 gap-3 md:grid-cols-2">
+          {([["In scope", DISCLOSURE.inScope], ["Out of scope", DISCLOSURE.outOfScope], ["Please", DISCLOSURE.rules], ["What to expect", DISCLOSURE.expectations]] as const).map(([title, list]) => (
+            <div key={title} className="surface-glass rounded-2xl p-5">
+              <h3 className="text-[14px] font-semibold text-white">{title}</h3>
+              <ul className="mt-2 list-disc space-y-1.5 pl-5 text-[12.5px] leading-relaxed text-zinc-400">{list.map((item) => <li key={item}>{item}</li>)}</ul>
+            </div>
+          ))}
+        </div>
+        <p className="mt-4 max-w-3xl text-[13px] text-zinc-300"><strong className="text-white">Safe harbor.</strong> {DISCLOSURE.safeHarbor}</p>
       </section>
 
       <section className="relative z-10 mx-auto max-w-6xl px-6 md:px-10 py-16">

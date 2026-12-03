@@ -52,7 +52,8 @@ export default function SecurityModelPage() {
         <ul className="list-disc list-inside space-y-1.5 text-zinc-400 ml-1">
           <li>No SOC 2, ISO 27001, HIPAA, or other independent certification is currently claimed.</li>
           <li>Control-mapping code is a product feature, not a certification or active audit.</li>
-          <li>No BAA, DPA, data-residency, SSO entitlement, or commercial tier is promised without approved documentation.</li>
+          <li>A <a href="/trust/dpa" className="text-zinc-200 underline underline-offset-2">DPA template</a> is published and binds once both parties sign. No BAA or data-residency option is offered.</li>
+          <li>Written security policies, a SOC 2 self-assessment and a CSA STAR Level 1 self-assessment are on the <a href="/trust" className="text-zinc-200 underline underline-offset-2">Trust Center</a>; none of them is an independent audit.</li>
           <li>Customers remain responsible for their own legal, risk, and compliance decisions.</li>
         </ul>
       </DocSection>
