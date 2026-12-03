@@ -34,6 +34,18 @@ jobs:
       - run: go vet ./...
       - run: go test ./...
       - run: go build -o terraform-provider-v19 .
+      - name: Check the Terraform Registry release config
+        uses: goreleaser/goreleaser-action@v6
+        with:
+          version: "~> v2"
+          args: check
+          workdir: sdk/terraform-provider-v19
+      - name: Registry docs exist for every data source and resource
+        run: |
+          test -f terraform-registry-manifest.json
+          test -f docs/index.md
+          test -f docs/data-sources/config.md
+          test -f docs/resources/policy.md
       - name: Keep the resolved module files
         uses: actions/upload-artifact@v7
         with:
