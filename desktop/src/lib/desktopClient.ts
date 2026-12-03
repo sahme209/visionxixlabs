@@ -249,6 +249,8 @@ export interface DeploymentExecution {
   updatedAt: string;
   /** Configuration fingerprint recorded at dispatch; null or absent when not recorded. */
   configDigest?: string | null;
+  /** The release request this deploy carried out; null or absent when none was named. */
+  releaseRequestId?: string | null;
 }
 
 interface LegacyApiErrorBody {
@@ -1498,7 +1500,7 @@ export class DesktopClient {
     return this.delete(`/api/desktop/environments/service-targets?environmentId=${encodeURIComponent(environmentId)}&repositoryFullName=${encodeURIComponent(repositoryFullName)}`);
   }
 
-  triggerAwsDeploy(input: { repositoryFullName: string; environmentId: string; sourceRef: string; sourceKind: "branch" | "tag"; pullRequestNumber?: number; promotedFromExecutionId?: string; emergencyBypass?: boolean; bypassReason?: string; stabilityReason?: string; changeTicket?: string; idempotencyKey: string }): Promise<ApiResult<{ evidence?: DeploymentExecutionEvidence; dispatched: boolean; execution: DeploymentExecution | null; trackingAvailable: boolean; policyId: string | null; sourceRef: string; sourceKind: "branch" | "tag"; governanceMode: "policy_enforced" | "emergency_bypass" }>> {
+  triggerAwsDeploy(input: { repositoryFullName: string; environmentId: string; sourceRef: string; sourceKind: "branch" | "tag"; pullRequestNumber?: number; promotedFromExecutionId?: string; emergencyBypass?: boolean; bypassReason?: string; stabilityReason?: string; changeTicket?: string; releaseRequestId?: string; idempotencyKey: string }): Promise<ApiResult<{ evidence?: DeploymentExecutionEvidence; dispatched: boolean; execution: DeploymentExecution | null; trackingAvailable: boolean; policyId: string | null; sourceRef: string; sourceKind: "branch" | "tag"; governanceMode: "policy_enforced" | "emergency_bypass" }>> {
     const { idempotencyKey, ...body } = input;
     return this.post("/api/desktop/environments/deploy", body, { "Idempotency-Key": idempotencyKey });
   }
@@ -1541,7 +1543,7 @@ export class DesktopClient {
     return this.post("/api/desktop/deploy-approvals", input);
   }
 
-  preflightAwsDeploy(input: { repositoryFullName: string; environmentId: string; sourceRef: string; sourceKind: "branch" | "tag"; pullRequestNumber?: number; promotedFromExecutionId?: string; emergencyBypass?: boolean; bypassReason?: string; changeTicket?: string }): Promise<ApiResult<{ evidence?: DeploymentExecutionEvidence; ready: boolean; provenance?: { signer: string; sourceRepository: string; sourceCommit: string; predicateType: string; slsa: boolean }; bypassAgreed?: { soleAdmin: boolean; expiresAt?: string | null }; changeTicketRequired?: "jira" | "servicenow"; blockers?: Array<{ error: string; message?: string; requiredApprovals?: number }>; policyId: string | null; sourceCommitSha: string; pullRequestUrl: string | null; governanceMode: "policy_enforced" | "emergency_bypass"; databaseChanges?: DatabaseChangeEvidence; deployMode?: "image" | "restart" | "workflow"; workflowFile?: string; artifactDigest?: string; sbomChange?: SbomChange; risk?: { level: "low" | "medium" | "high" | "critical"; reasons: string[] } }>> {
+  preflightAwsDeploy(input: { repositoryFullName: string; environmentId: string; sourceRef: string; sourceKind: "branch" | "tag"; pullRequestNumber?: number; promotedFromExecutionId?: string; emergencyBypass?: boolean; bypassReason?: string; changeTicket?: string; releaseRequestId?: string }): Promise<ApiResult<{ evidence?: DeploymentExecutionEvidence; ready: boolean; provenance?: { signer: string; sourceRepository: string; sourceCommit: string; predicateType: string; slsa: boolean }; bypassAgreed?: { soleAdmin: boolean; expiresAt?: string | null }; changeTicketRequired?: "jira" | "servicenow"; blockers?: Array<{ error: string; message?: string; requiredApprovals?: number }>; policyId: string | null; sourceCommitSha: string; pullRequestUrl: string | null; governanceMode: "policy_enforced" | "emergency_bypass"; databaseChanges?: DatabaseChangeEvidence; deployMode?: "image" | "restart" | "workflow"; workflowFile?: string; artifactDigest?: string; sbomChange?: SbomChange; risk?: { level: "low" | "medium" | "high" | "critical"; reasons: string[] } }>> {
     return this.post("/api/desktop/environments/deploy/preflight", input);
   }
 
@@ -1552,6 +1554,11 @@ export class DesktopClient {
   listDeploymentExecutions(environmentId?: string): Promise<ApiResult<{ executions: DeploymentExecution[] }>> {
     const query = environmentId ? `?environmentId=${encodeURIComponent(environmentId)}` : "";
     return this.get(`/api/desktop/environments/deployments${query}`);
+  }
+
+  /** The deploys that carried out one release request, newest first. */
+  releaseRequestDeployments(releaseRequestId: string): Promise<ApiResult<{ executions: DeploymentExecution[] }>> {
+    return this.get(`/api/desktop/environments/deployments?releaseRequestId=${encodeURIComponent(releaseRequestId)}`);
   }
 
   observeDeploymentExecution(id: string): Promise<ApiResult<DeploymentExecution>> {

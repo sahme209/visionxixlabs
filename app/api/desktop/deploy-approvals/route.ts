@@ -4,6 +4,7 @@
  * you may decide, each saying whether you already approved it. Approvers decide in the app under
  * Deployments → Approvals (POST /api/desktop/deploy-approvals/{id}/decide) or in the web cockpit.
  */
+import { emailApprovalRequest } from "@/lib/releaseops/releaseEmailNotificationsServer";
 import { NextResponse, type NextRequest } from "next/server";
 import { resolveRequestDesktopSession } from "@/lib/desktop/resolveRequestDesktopSession";
 import { prisma } from "@/lib/db";
@@ -101,6 +102,7 @@ export async function POST(request: NextRequest): Promise<Response> {
     }
     const created = await prisma.deployApprovalRequest.create({ data: { organizationId, environmentId, repositoryFullName, commitSha, reason, requestedBy: userId, requiredApprovals: required, approverGroupId, expiresAt: new Date(Date.now() + APPROVAL_VALID_HOURS * 3_600_000) } });
     await appendAuditEvent(prisma as unknown as AuditEventRepo, { organizationId, kind: "deploy_approval.requested", subjectKind: "environment", subjectId: environmentId, summary: `Requested approval to deploy ${repositoryFullName}@${commitSha.slice(0, 12)}: ${reason.slice(0, 200)}`, actorUserId: userId }).catch(() => undefined);
+    await emailApprovalRequest({ id: created.id, organizationId, environmentId, repositoryFullName, commitSha, reason, requestedBy: userId, approverGroupId: approverGroupId ?? null }).catch(() => undefined);
     return NextResponse.json({ ok: true, data: { request: view(created), existing: false } }, { status: 201 });
   } catch {
     return NextResponse.json({ ok: false, error: "deploy_approvals_unavailable" }, { status: 503 });

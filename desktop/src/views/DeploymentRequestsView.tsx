@@ -14,6 +14,7 @@ import {ReleaseTicketWorkspace} from '../components/ReleaseTicketWorkspace';
 import { SelectedReleaseOperationEvidence, recordedWorkflowOutcomes, type RecordedWorkflowEvidence, type RecordedWorkflowRun, type RecordedProviderDecision, type RecordedDeploymentEvent } from "../components/SelectedReleaseOperationEvidence";
 import {deploymentExecutionEventLabels} from "../components/ReleaseDeploymentExecution";
 import { ReleaseActivityTimeline } from "../components/ReleaseActivityTimeline";
+import { ReleaseRequestDeploys } from "../components/ReleaseRequestDeploys";
 import { ReleaseMergeReview } from "../components/ReleaseMergeReview";
 import { RecordedReleaseWindow } from "../components/RecordedReleaseWindow";
 import { ReleaseBatchMonitor } from "../components/ReleaseBatchMonitor";
@@ -1060,6 +1061,7 @@ export function DeploymentRequestsView({ active = true, ownerEmail, onIntakeOpen
                   <RecordedChangeRead key={evidenceKey} requestId={request.id} version={request.version} onChangeNumber={number => {
                     if(ownsView())setRecordedChanges(current => ({...current,[evidenceKey]:number}));
                   }} />}
+                {request.status !== "draft" && !loadError && <ReleaseRequestDeploys requestId={request.id} />}
                 {evidenceWorkspace && <SelectedReleaseOperationEvidence
                   key={JSON.stringify([evidenceWorkspace, request.id, request.version])}
                   requestId={request.id} version={request.version} workspaceId={evidenceWorkspace}

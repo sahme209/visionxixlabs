@@ -177,7 +177,7 @@
     {
       "href": "/docs/releaseops",
       "source": "app/docs/releaseops/page.tsx",
-      "sourceSha256": "a7136dcd718b016f36fd0d7ddf1b7e595552f414d8b82c8d3840d011ff446c0e",
+      "sourceSha256": "7e45c18e8c9d34a2ec934eb545338ddb39b49cab402fe3df1ae5e025cf0113e7",
       "fields": [
         "ReleaseOps overview.",
         "ReleaseOps is the deployment-governance workflow inside V19 Agent. It records and coordinates work around existing source-control, CI/CD, infrastructure, change-management, and communication systems.",
@@ -492,7 +492,7 @@
     {
       "href": "/docs/workspaces",
       "source": "app/docs/workspaces/page.tsx",
-      "sourceSha256": "e3f1ba430c572dce5f2ba15b91704224b3ce6efc0effa50ba0cde71ae3106b47",
+      "sourceSha256": "589b39f3117b72652d601f487a8f789366089cb83eb61d008df67b59e028c7aa",
       "fields": [
         "Choose the workspace before you act.",
         "The sidebar identifies the active workspace and your roles. Choosing a workspace selects existing access; it never creates membership or grants permissions.",

@@ -85,7 +85,7 @@ export const RIVAL_COMPARISONS: readonly RivalComparison[] = [
         { topic: "Moving over", v19: "Paste Harness NextGen pipeline YAML; V19 creates the environments and maps the steps. Production services are free for 6 months after your first import.", rival: "" },
       ],
     ),
-    audit: { path: "docs/product/parity/harness-verified.md", summary: "We checked 311 Harness features against V19's code on 3 December 2026: 140 fully covered, 78 partly, 31 missing and 62 outside V19's scope." },
+    audit: { path: "docs/product/parity/harness-verified.md", summary: "We checked 311 Harness features against V19's code on 3 December 2026: 141 fully covered, 77 partly, 31 missing and 62 outside V19's scope." },
     next: { label: "Import a Harness pipeline", href: "/switch" },
   },
   {
@@ -118,7 +118,7 @@ export const RIVAL_COMPARISONS: readonly RivalComparison[] = [
         { topic: "Moving over", v19: "Paste an Octopus deployment process (Config-as-Code OCL or API JSON); V19 creates the environments. Production services are free for 6 months after your first import.", rival: "" },
       ],
     ),
-    audit: { path: "docs/product/parity/octopus-verified.md", summary: "We checked 454 Octopus features against V19's code on 3 December 2026: 180 fully covered, 108 partly, 34 missing and 132 outside V19's agentless design." },
+    audit: { path: "docs/product/parity/octopus-verified.md", summary: "We checked 454 Octopus features against V19's code on 3 December 2026: 181 fully covered, 107 partly, 34 missing and 132 outside V19's agentless design." },
     next: { label: "Import an Octopus process", href: "/switch" },
   },
   {

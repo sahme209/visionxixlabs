@@ -32,6 +32,8 @@ export interface DeploymentExecutionRow {
   rollbackOfExecutionId?: string | null;
   /** Rollbacks: the branch-head commit whose verified workflow runs the redeploy. */
   dispatchCommitSha?: string | null;
+  /** The desktop release request this deploy carries out, when one was named. */
+  releaseRequestId?: string | null;
 }
 
 export interface DeploymentExecutionRepo {
@@ -55,7 +57,7 @@ export interface DeploymentExecutionRepo {
     } }): Promise<DeploymentExecutionRow>;
     findFirst(args: { where: { id: string; organizationId: string } }): Promise<DeploymentExecutionRow | null>;
     findMany(args: {
-      where: { organizationId: string; environmentId?: string };
+      where: { organizationId: string; environmentId?: string; releaseRequestId?: string };
       orderBy: { createdAt: "desc" };
       take: number;
     }): Promise<DeploymentExecutionRow[]>;
@@ -109,5 +111,6 @@ export function serializeDeploymentExecution(row: DeploymentExecutionRow) {
     configDigest: row.configDigest ?? null,
     rollbackOfExecutionId: row.rollbackOfExecutionId ?? null,
     autoRetries: row.autoRetryCount ?? 0,
+    releaseRequestId: row.releaseRequestId ?? null,
   };
 }

@@ -3585,6 +3585,9 @@ model DeploymentExecution {
   promotedFromExecutionId String?
   /// The change ticket (Jira issue or ServiceNow change) this deploy was made under, when required.
   changeTicket       String?
+  /// The desktop release request (TauriDeploymentRequest) this deploy carries out, when one was named.
+  /// Soft reference, re-checked against organizationId by the deploy route.
+  releaseRequestId   String?
   /// Rollbacks only: the earlier successful DeploymentExecution whose commit and digest this redeploys.
   rollbackOfExecutionId String?
   /// Rollbacks only: the branch-head commit whose (verified) workflow file runs the redeploy. The
@@ -3622,6 +3625,7 @@ model DeploymentExecution {
 
   @@index([organizationId, createdAt])
   @@index([organizationId, environmentId, createdAt])
+  @@index([organizationId, releaseRequestId, createdAt], map: "DeploymentExecution_releaseRequest_idx")
   @@unique([organizationId, idempotencyKey])
   @@unique([organizationId, workflowRunId])
 }
@@ -6803,4 +6807,53 @@ model DeploymentBadge {
   revokedAt          DateTime?
 
   @@index([organizationId, environmentId, repositoryFullName])
+}
+
+/// A member's own subscription to release emails, for every environment ("") or one.
+model ReleaseEmailSubscription {
+  id             String   @id @default(cuid())
+  organizationId String
+  userId         String
+  /// "" = every environment.
+  environmentId  String   @default("")
+  /// deploy_succeeded | deploy_failed | approval_requested
+  events         String[] @default([])
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  @@unique([organizationId, userId, environmentId], map: "ReleaseEmailSubscription_scope_key")
+  @@index([organizationId], map: "ReleaseEmailSubscription_org_idx")
+}
+
+/// One release email to one person; the unique key stops a repeated announcement sending twice.
+model ReleaseEmailDelivery {
+  id             String   @id @default(cuid())
+  organizationId String
+  userId         String
+  deliveryKey    String
+  event          String
+  /// sending | sent | failed
+  status         String
+  createdAt      DateTime @default(now())
+
+  @@unique([organizationId, userId, deliveryKey], map: "ReleaseEmailDelivery_key")
+  @@index([organizationId, createdAt], map: "ReleaseEmailDelivery_org_idx")
+}
+
+/// The built-in secrets store: one encrypted value per workspace, name and environment ("" = every
+/// environment). Write-only: values are never returned except to the running deployment that needs them.
+model ReleaseSecret {
+  id              String    @id @default(cuid())
+  organizationId  String
+  name            String
+  environmentId   String    @default("")
+  /// encryptScopedCredential(value, secretContext(org, name, environment))
+  ciphertext      String
+  createdByUserId String
+  lastReadAt      DateTime?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  @@unique([organizationId, name, environmentId], map: "ReleaseSecret_scope_key")
+  @@index([organizationId], map: "ReleaseSecret_org_idx")
 }

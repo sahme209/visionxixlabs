@@ -37,7 +37,8 @@ import { appendAuditEvent, type AuditEventRepo } from "@/lib/releaseops/auditEve
 import { serializeDeploymentExecution } from "@/lib/releaseops/deploymentExecutionResponder";
 import { deploymentEvidence } from "@/lib/releaseops/deploymentEvidence";
 import { dispatchWebhookEvent } from "@/lib/webhooks/dispatchWebhookEvent";
-import { recordDeploymentConfigSnapshot, type ConfigSnapshotRepo } from "@/lib/releaseops/deploymentConfigSnapshot";
+import { encodeWorkflowVariables, recordDeploymentConfigSnapshot, resolveDeploymentVariables, snapshotVariables, workflowVariablesEnabled, type ConfigSnapshotRepo } from "@/lib/releaseops/deploymentConfigSnapshot";
+import type { ResolvedVariable } from "@/lib/releaseops/scopedVariables";
 import { blockedReleaseFor, blockedReleaseRefusal } from "@/lib/releaseops/blockedReleases";
 import {
   releaseDeploymentDispatch,
@@ -173,6 +174,18 @@ export async function POST(request: NextRequest): Promise<Response> {
     if (!usableApproval) return refuse("deploy_approval_required", 409, { requiredApprovals, commitSha });
   }
 
+  // workflow-variables:on: a rollback restores the configuration the chosen deployment ran with, when it
+  // was recorded, so code and variables go back together; otherwise today's variables are passed.
+  let workflowVariables: { resolved: ResolvedVariable[]; json: string } | null = null;
+  if (workflowTarget && workflowVariablesEnabled(environment.tags)) {
+    const recorded = snapshotVariables(chosen.configSnapshot);
+    const resolved = recorded ?? await resolveDeploymentVariables(prisma as unknown as ConfigSnapshotRepo, { organizationId, environmentId }).catch(() => null);
+    if (!resolved) return refuse("workflow_variables_unavailable", 503);
+    const json = encodeWorkflowVariables(resolved);
+    if (json === null) return refuse("workflow_variables_too_large", 409);
+    workflowVariables = { resolved, json };
+  }
+
   const reservationRepo = prisma as unknown as DeploymentReservationRepo;
   const reservation = await reserveDeploymentDispatch(reservationRepo, {
     organizationId, idempotencyKey, environmentId, repositoryFullName, sourceRef, sourceKind,
@@ -198,7 +211,7 @@ export async function POST(request: NextRequest): Promise<Response> {
     await releaseDeploymentDispatch(reservationRepo, organizationId, reservation.reservation.id);
     return refuse("deploy_approval_already_used", 409);
   }
-  await recordDeploymentConfigSnapshot(prisma as unknown as ConfigSnapshotRepo, { organizationId, environmentId, executionId: reservation.reservation.id });
+  await recordDeploymentConfigSnapshot(prisma as unknown as ConfigSnapshotRepo, { organizationId, environmentId, executionId: reservation.reservation.id, ...(workflowVariables ? { resolved: workflowVariables.resolved } : {}) });
 
   const dispatchResult = await dispatchWorkflow({
     owner: repo.owner,
@@ -217,6 +230,7 @@ export async function POST(request: NextRequest): Promise<Response> {
       commit: commitSha,
       digest: digest ?? "",
       v19_execution: reservation.reservation.id,
+      ...(workflowVariables ? { v19_variables: workflowVariables.json } : {}),
     },
     installationToken: tokenResult.token,
     beforeWrite,

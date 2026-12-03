@@ -37,7 +37,7 @@ Architecture context: V19 has no execution agent or worker. Deploys dispatch the
 | O-027 | Deployment process: Artifacts | PARTIAL | terraform plan artifacts app/api/desktop/deployments/[id]/terraform-plans; no generic artifact attach |
 | O-028 | Deployment process: Deployment performance tuning | N/A | execution performance belongs to CI runner |
 | O-029 | Step templates: Built-in step templates | PARTIAL | lib/releaseops/checkLibrary.ts + K8s/serverless/ECS workflow templates; small library |
-| O-030 | Step templates: Email notification step | PARTIAL | lib/notifications/outboundNotificationLane.ts event notifications; not a process step |
+| O-030 | Step templates: Email notification step | PARTIAL | members subscribe to deploy succeeded/failed and approval-requested emails per environment (lib/releaseops/releaseEmailNotifications.ts, releaseEmailNotificationsServer.ts, added 3 Dec 2026); not an ad hoc step inside the process |
 | O-031 | Step templates: Manual intervention and approval step | HAS | lib/releaseops/deployApprovals.ts, lib/releaseops/approverGroups.ts, manual checklists in lib/releaseops/deploymentCheckGate.ts |
 | O-032 | Step templates: Send a Slack message step | HAS | lib/releaseops/slackNotificationEngine.ts, lib/desktop/slackNotificationsHttp.ts |
 | O-033 | Step templates: Send a Microsoft Teams message step | HAS | lib/integrations/teams, lib/notifications/outboundNotificationLane.ts (Teams webhook) |
@@ -61,7 +61,7 @@ Architecture context: V19 has no execution agent or worker. Deploys dispatch the
 | O-051 | Scripts: Run a Script step | USES | customer workflow run: steps |
 | O-052 | Scripts: Scripts in packages | USES | scripts in customer repo |
 | O-053 | Scripts: Reference files within a package | USES | checked-out repo files in workflow |
-| O-054 | Scripts: Using variables in scripts | USES | variables API app/api/v1/environments/[slug]/variables/route.ts read by CI |
+| O-054 | Scripts: Using variables in scripts | HAS | an environment tagged `workflow-variables:on` hands its resolved variables to the deploy workflow as `v19_variables`; the generated templates load them as environment variables (lib/releaseops/v19DispatchInputs.ts LOAD_VARIABLES_STEP), and a rollback replays the recorded snapshot — added 3 Dec 2026 |
 | O-055 | Scripts: Passing parameters to scripts | USES | workflow_dispatch inputs (lib/connectors/github/githubWriteClient.ts dispatchWorkflow) |
 | O-056 | Scripts: Logging messages from scripts | PARTIAL | V19 records workflow run/conclusion, not script log levels |
 | O-057 | Scripts: Script error handling | USES | GitHub Actions step failure semantics |
@@ -250,10 +250,10 @@ Architecture context: V19 has no execution agent or worker. Deploys dispatch the
 | O-240 | Variables: Project variables | HAS | ConfigVariable + lib/releaseops/scopedVariables.ts; app/api/control/variables |
 | O-241 | Variables: Variable substitution syntax | MISSING | no variable substitution syntax |
 | O-242 | Variables: Variable filters | MISSING | no variable filters |
-| O-243 | Variables: System variables | PARTIAL | dispatch inputs (environment, commit) only |
+| O-243 | Variables: System variables | PARTIAL | dispatch inputs (environment, commit, digest, v19_execution) plus resolved variables via `v19_variables`; no Octopus-style built-in system variable catalogue |
 | O-244 | Variables: Output variables | HAS | deployment outputs passed to the next stage and carried on `deployment.succeeded`; credential-shaped values refused — added 1 Dec 2026 |
 | O-245 | Variables: Prompted variables | PARTIAL | desktop/src/components/WorkflowInputsEditor.tsx for workflow inputs; not on direct deploy |
-| O-246 | Variables: Sensitive variables | PARTIAL | lib/releaseops/secretReferences.ts refs only; credential-like values refused |
+| O-246 | Variables: Sensitive variables | HAS | built-in encrypted secrets store: owners and admins save a value per workspace or environment, a variable points at it as `secret://v19/<name>`, values are never shown again, and only a running deployment reads them with a `secrets:read` key, masked in the log (lib/releaseops/releaseSecrets.ts, app/api/v1/deployments/[id]/secrets, added 3 Dec 2026); external managers still work as references (lib/releaseops/secretReferences.ts) |
 | O-247 | Variables: Worker pool variables | N/A | no worker pools |
 | O-248 | Variables: Cloud account variables | N/A | cloud creds stay in customer CI (OIDC) |
 | O-249 | Variables: Tenant variables (variable type) | PARTIAL | variable sets by tenant:* tag (lib/releaseops/variableSets.ts) |
@@ -504,9 +504,9 @@ Lower-importance MISSING items not in the top 30: O-095 (Helm chart tracking), O
 
 | Status | Count |
 |---|---|
-| HAS | 135 |
-| USES | 45 |
-| PARTIAL | 108 |
+| HAS | 137 |
+| USES | 44 |
+| PARTIAL | 107 |
 | MISSING | 34 |
 | N/A | 132 |
 | Total | 454 |

@@ -26,6 +26,7 @@ const SCOPES = [
   { id: "cert:read", label: "Read certificates and their expiry" },
   { id: "cert:manage", label: "Add and archive tracked certificates for the expiry gate (owners and admins)" },
   { id: "runbook:request", label: "Ask to run a runbook from an alert or script (a person always approves)" },
+  { id: "secrets:read", label: "Let a running deployment read the V19 secrets its variables point at" },
   { id: "badge:manage", label: "Create, rotate or revoke deployment status badges (owners and admins)" },
 ] as const;
 

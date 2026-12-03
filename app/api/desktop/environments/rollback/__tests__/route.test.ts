@@ -7,6 +7,8 @@ const DIGEST_OLD = `sha256:${"1".repeat(64)}`;
 const DIGEST_NEW = `sha256:${"2".repeat(64)}`;
 
 const m = vi.hoisted(() => ({
+  resolveVariables: vi.fn(async (): Promise<unknown> => []),
+  configSnapshot: vi.fn(async (): Promise<unknown> => ({ recorded: true })),
   blockedRelease: vi.fn(async (): Promise<unknown> => null),
   session: vi.fn(),
   findExecution: vi.fn(),
@@ -53,7 +55,7 @@ vi.mock("@/lib/connectors/github/githubWriteClient", () => ({ dispatchWorkflow: 
 vi.mock("@/lib/releaseops/imageWorkflowVerification", () => ({ verifyImageWorkflowAtCommit: m.verifyWorkflow, workflowFileAtCommit: m.workflowFile }));
 vi.mock("@/lib/releaseops/deployApprovals", () => ({ requiredApprovalsFor: m.required, findUsableApproval: m.findApproval, markApprovalUsed: m.markUsed, releaseApprovalClaim: m.releaseClaim }));
 vi.mock("@/lib/billing/deploymentDispatchReservation", () => ({ reserveDeploymentDispatch: m.reserve, releaseDeploymentDispatch: m.release, settleDeploymentDispatch: m.settle }));
-vi.mock("@/lib/releaseops/deploymentConfigSnapshot", () => ({ recordDeploymentConfigSnapshot: async () => ({ recorded: true }) }));
+vi.mock("@/lib/releaseops/deploymentConfigSnapshot", async (orig) => ({ ...(await orig<typeof import("@/lib/releaseops/deploymentConfigSnapshot")>()), recordDeploymentConfigSnapshot: m.configSnapshot, resolveDeploymentVariables: m.resolveVariables }));
 vi.mock("@/lib/releaseops/auditEventResponder", () => ({ appendAuditEvent: m.audit }));
 vi.mock("@/lib/webhooks/dispatchWebhookEvent", () => ({ dispatchWebhookEvent: m.webhook }));
 vi.mock("@/lib/releaseops/observeDeploymentExecution", () => ({ observeDeploymentExecution: m.observe }));
@@ -132,6 +134,23 @@ describe("POST /api/desktop/environments/rollback", () => {
     const { status, json } = await post();
     expect(status).toBe(404);
     expect(json.error).toBe("rollback_target_not_found");
+  });
+
+  it("with workflow-variables:on, restores the variables the chosen deployment ran with", async () => {
+    m.environment.mockResolvedValue({ id: "env_1", organizationId: "org-1", slug: "production", tier: "prod", tags: ["workflow-variables:on"] });
+    m.findExecution.mockResolvedValue({ ...old, configSnapshot: [["API_URL", "https://old.example"], ["FLAG", "off"]] });
+    const { status } = await post();
+    expect(status).toBe(200);
+    const call = m.dispatchWorkflow.mock.calls[0][0] as { inputs: Record<string, string> };
+    expect(JSON.parse(call.inputs.v19_variables)).toEqual({ API_URL: "https://old.example", FLAG: "off" });
+    expect(m.resolveVariables).not.toHaveBeenCalled();
+    expect(m.configSnapshot).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ resolved: [expect.objectContaining({ key: "API_URL", value: "https://old.example" }), expect.objectContaining({ key: "FLAG", value: "off" })] }));
+    // No recorded snapshot: today's variables are passed instead.
+    m.findExecution.mockResolvedValue(old);
+    m.resolveVariables.mockResolvedValueOnce([{ key: "API_URL", value: "https://new.example", source: "environment" }]);
+    m.dispatchWorkflow.mockClear();
+    await post();
+    expect(JSON.parse((m.dispatchWorkflow.mock.calls[0][0] as { inputs: Record<string, string> }).inputs.v19_variables)).toEqual({ API_URL: "https://new.example" });
   });
 
   it("refuses to roll back to a commit that has since been blocked", async () => {
