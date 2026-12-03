@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { decideRingGate, readRingGate, ringOf, type ExecutionRow } from "../ringGate";
+import { decideRingGate, previousRingNumber, readRingGate, ringOf, type ExecutionRow } from "../ringGate";
 
 const t0 = new Date("2026-11-28T10:00:00Z");
 const ex = (environmentId: string, status: string, conclusion: string | null, minutes = 0): ExecutionRow => ({ environmentId, status, conclusion, createdAt: new Date(t0.getTime() + minutes * 60_000) });
@@ -10,6 +10,15 @@ const decide = (tags: string[], previousRing: string[], executions: ExecutionRow
   decideRingGate({ environmentId: "me", tags, previousRing: previousRing.map((id) => ({ id })), sameRing, executions });
 
 describe("rolling rollout across rings", () => {
+  it("starts a fleet at its lowest ring and skips ring numbers that have no environments", () => {
+    const fleet = [{ tags: ["tenant:acme", "ring:1"] }, { tags: ["tenant:globex", "ring:2"] }, { tags: ["tenant:initech", "ring:4"] }, { tags: [] }];
+    expect(previousRingNumber(1, fleet)).toBeNull();
+    expect(previousRingNumber(2, fleet)).toBe(1);
+    expect(previousRingNumber(4, fleet)).toBe(2);
+    // Ring 1 is the first ring here: it was waiting forever for a ring 0 that never existed.
+    expect(decideRingGate({ environmentId: "me", tags: ["ring:1"], previousRing: [], previousRingNumber: null, sameRing: [{ id: "me", tags: ["ring:1"] }], executions: [] })).toEqual({ ok: true, ring: 1 });
+    expect(decideRingGate({ environmentId: "me", tags: ["ring:4"], previousRing: [{ id: "g" }], previousRingNumber: 2, sameRing: [{ id: "me", tags: ["ring:4"] }], executions: [] })).toMatchObject({ ok: false, previousRing: 2, reason: "previous_ring_not_deployed", detail: "0 of 1 ring 2 environment(s) run this commit" });
+  });
   it("parses ring tags", () => { expect(ringOf(["tenant:x", "ring:2"])).toBe(2); expect(ringOf(["ring:x"])).toBeNull(); expect(ringOf([])).toBeNull(); });
   it("does not gate untagged environments or ring 0", () => {
     expect(decide([], [], [])).toEqual({ ok: true, ring: null });

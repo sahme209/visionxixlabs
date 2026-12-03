@@ -2,8 +2,10 @@
  * Ring gate: rolling rollout across environments (pure decision + IO boundary).
  *
  * Environments are ordered into waves by a `ring:N` tag. For a repository and commit:
- * - Ring 0 and untagged environments are not gated by earlier rings.
- * - Ring N (N > 0) waits for ring N-1: by default at least one ring N-1 environment must have
+ * - Untagged environments and the lowest ring that exists are not gated by earlier rings. Ring numbers
+ *   need not start at 0 or be contiguous: tenant onboarding starts fleets at ring 1.
+ * - Every other ring waits for the nearest lower ring that exists ("ring N-1" below): by default at
+ *   least one of its environments must have
  *   deployed the commit successfully; with a `rollout:all` tag on the environment, every ring N-1
  *   environment must have.
  * - The rollout halts: if the latest deployment of the commit in ANY ring N-1 environment failed,
@@ -23,6 +25,12 @@ function batchOf(tags: readonly string[]): number | null {
   const t = tags.find((x) => x.startsWith("batch:"));
   const n = t ? Number(t.slice(6)) : NaN;
   return Number.isInteger(n) && n >= 1 && n <= 1000 ? n : null;
+}
+
+/** The nearest ring below `ring` that has environments, or null when `ring` is the first. */
+export function previousRingNumber(ring: number, environments: ReadonlyArray<{ tags?: readonly string[] | null }>): number | null {
+  const lower = environments.map((e) => ringOf(e.tags ?? [])).filter((n): n is number => n !== null && n < ring);
+  return lower.length ? Math.max(...lower) : null;
 }
 
 export type RingGateReason = "no_previous_ring_environment" | "previous_ring_not_deployed" | "previous_ring_failed" | "previous_ring_rolled_back" | "ring_batch_full";
@@ -64,7 +72,7 @@ function environmentState(rows: readonly ExecutionRow[], commitSha: string | und
 }
 
 /** Pure decision from the environments and their executions (this commit, and what each runs now). */
-export function decideRingGate(input: { environmentId: string; tags: readonly string[]; previousRing: ReadonlyArray<{ id: string }>; sameRing: ReadonlyArray<{ id: string; tags?: readonly string[] }>; executions: readonly ExecutionRow[]; commitSha?: string }): RingGate {
+export function decideRingGate(input: { environmentId: string; tags: readonly string[]; previousRing: ReadonlyArray<{ id: string }>; previousRingNumber?: number | null; sameRing: ReadonlyArray<{ id: string; tags?: readonly string[] }>; executions: readonly ExecutionRow[]; commitSha?: string }): RingGate {
   const ring = ringOf(input.tags);
   const state = environmentState(input.executions, input.commitSha);
   const batch = [input.tags, ...input.sameRing.map((e) => e.tags ?? [])].map(batchOf).filter((n): n is number => n !== null).reduce<number | null>((m, n) => (m === null ? n : Math.min(m, n)), null);
@@ -73,15 +81,18 @@ export function decideRingGate(input: { environmentId: string; tags: readonly st
     if (busy >= batch) return { ok: false, ring, previousRing: Math.max(ring - 1, 0), reason: "ring_batch_full", detail: `${busy} of at most ${batch} environments in ring ${ring} are deploying this commit` };
   }
   if (ring === null || ring === 0) return { ok: true, ring };
+  // Callers pass the nearest lower ring that exists. None means this is the first ring of the rollout.
+  if (input.previousRingNumber === null) return { ok: true, ring };
   if (input.previousRing.length === 0) return { ok: false, ring, previousRing: ring - 1, reason: "no_previous_ring_environment" };
+  const p = input.previousRingNumber ?? ring - 1;
   const prev = input.previousRing.map((e) => e.id);
   const rolledBack = prev.filter(state.rolledBack);
-  if (rolledBack.length) return { ok: false, ring, previousRing: ring - 1, reason: "previous_ring_rolled_back", detail: `${rolledBack.length} ring ${ring - 1} environment(s) no longer run this commit` };
+  if (rolledBack.length) return { ok: false, ring, previousRing: p, reason: "previous_ring_rolled_back", detail: `${rolledBack.length} ring ${p} environment(s) no longer run this commit` };
   const failed = prev.filter(state.failed);
-  if (failed.length) return { ok: false, ring, previousRing: ring - 1, reason: "previous_ring_failed", detail: `${failed.length} ring ${ring - 1} environment(s) failed this commit` };
+  if (failed.length) return { ok: false, ring, previousRing: p, reason: "previous_ring_failed", detail: `${failed.length} ring ${p} environment(s) failed this commit` };
   const all = input.tags.includes("rollout:all");
   const done = prev.filter(state.succeeded).length;
-  if (all ? done < prev.length : done === 0) return { ok: false, ring, previousRing: ring - 1, reason: "previous_ring_not_deployed", detail: `${done} of ${prev.length} ring ${ring - 1} environment(s) run this commit${all ? "; this environment waits for all of them" : ""}` };
+  if (all ? done < prev.length : done === 0) return { ok: false, ring, previousRing: p, reason: "previous_ring_not_deployed", detail: `${done} of ${prev.length} ring ${p} environment(s) run this commit${all ? "; this environment waits for all of them" : ""}` };
   return { ok: true, ring };
 }
 
@@ -95,11 +106,12 @@ export async function readRingGate(repo: RingGateRepo, input: { organizationId: 
     const all = await repo.environment.findMany({ where: { organizationId: input.organizationId }, orderBy: { id: "asc" }, select: { id: true, tags: true }, take: 20_001 });
     // Ring membership must be complete; past the limit, refuse rather than judge from part of the ring.
     if (all.length > 20_000) return "unavailable";
-    const previousRing = ring > 0 ? all.filter((e) => ringOf(e.tags ?? []) === ring - 1) : [];
+    const prevNumber = ring > 0 ? previousRingNumber(ring, all) : null;
+    const previousRing = prevNumber === null ? [] : all.filter((e) => ringOf(e.tags ?? []) === prevNumber);
     const sameRing = all.filter((e) => ringOf(e.tags ?? []) === ring);
     const ids = [...previousRing, ...sameRing].map((e) => e.id);
     const executions = ids.length ? await repo.deploymentExecution.findMany({ where: { organizationId: input.organizationId, environmentId: { in: ids }, repositoryFullName: input.repositoryFullName }, orderBy: { createdAt: "desc" }, select: { environmentId: true, status: true, conclusion: true, createdAt: true, sourceCommitSha: true }, take: 50_000 }) : [];
-    return decideRingGate({ environmentId: input.environmentId, tags, previousRing, sameRing, executions, commitSha: input.commitSha });
+    return decideRingGate({ environmentId: input.environmentId, tags, previousRing, previousRingNumber: prevNumber, sameRing, executions, commitSha: input.commitSha });
   } catch {
     return "unavailable";
   }
