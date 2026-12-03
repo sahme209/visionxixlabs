@@ -3,7 +3,7 @@
  * V19 release agent: release one ref through V19's governed deploy path with no pairing click.
  *
  *   node scripts/v19-release-agent/release.mjs --repo owner/repo --ref release/x --pr 540 \
- *     [--envs development,staging,production] [--api https://visionxixlabs.com]
+ *     [--envs development,staging,production] [--from <earlier deployment id to promote>] [--api https://visionxixlabs.com]
  *
  * The credential is a workspace API key with the `deploy:request` scope, created by an owner under
  * Control → API keys ("Release agent" preset; at most 90 days, revocable there at any time). It is read
@@ -28,6 +28,7 @@ export function parseArgs(argv) {
     else if (k === "--pr") out.pr = Number(v);
     else if (k === "--envs") out.envs = v.split(",").map((s) => s.trim()).filter(Boolean);
     else if (k === "--api") out.api = v.replace(/\/+$/, "");
+    else if (k === "--from") out.from = v;
     else throw new Error(`unknown option ${k}`);
   }
   if (!/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(out.repo ?? "")) throw new Error("--repo owner/repo is required");
@@ -70,8 +71,18 @@ export function readKey(env = process.env) {
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 export async function release(opts, key, { fetchImpl = fetch, log = console.log, pollMs = 15_000, approvalWaitMs = 30 * 60_000, deployWaitMs = 60 * 60_000 } = {}) {
+  // Network blips (DNS, Wi-Fi) are retried; every POST carries an Idempotency-Key, so a retry never dispatches twice.
+  const call = async (url, init) => {
+    for (let attempt = 1; ; attempt++) {
+      try { return await fetchImpl(url, init); } catch (e) {
+        if (attempt >= 20) throw e;
+        log(`network error (${e.cause?.code ?? e.message}); retrying`);
+        await sleep(Math.min(pollMs, 15_000) * Math.min(attempt, 4));
+      }
+    }
+  };
   const headers = { Authorization: `Bearer ${key}`, "Content-Type": "application/json" };
-  let previous = null;
+  let previous = opts.from ?? null;
   const done = [];
   for (const environment of opts.envs) {
     const body = JSON.stringify(stageBody(opts, environment, previous));
@@ -79,7 +90,7 @@ export async function release(opts, key, { fetchImpl = fetch, log = console.log,
     let started = null;
     const approvalDeadline = Date.now() + approvalWaitMs;
     for (;;) {
-      const res = await fetchImpl(`${opts.api}/api/v1/deployments`, { method: "POST", headers: { ...headers, "Idempotency-Key": idem }, body });
+      const res = await call(`${opts.api}/api/v1/deployments`, { method: "POST", headers: { ...headers, "Idempotency-Key": idem }, body });
       const json = await res.json().catch(() => ({}));
       if (res.ok && json.data?.execution?.id) { started = json.data.execution; break; }
       if (res.ok) throw Object.assign(new Error(`${environment}: V19 dispatched without a tracked deployment, so the next stage can't promote it`), { stage: environment, done });
@@ -95,7 +106,7 @@ export async function release(opts, key, { fetchImpl = fetch, log = console.log,
     const deadline = Date.now() + deployWaitMs;
     for (;;) {
       await sleep(pollMs);
-      const res = await fetchImpl(`${opts.api}/api/v1/deployments/${encodeURIComponent(id)}`, { headers });
+      const res = await call(`${opts.api}/api/v1/deployments/${encodeURIComponent(id)}`, { headers });
       const json = await res.json().catch(() => ({}));
       const verdict = res.ok ? judge(json.data) : "wait";
       if (verdict === "next") { log(`${environment}: succeeded (${json.data.sourceCommitSha?.slice(0, 12) ?? "?"})`); break; }
