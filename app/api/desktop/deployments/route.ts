@@ -150,10 +150,12 @@ async function readRequesterNames(organizationId: string, rows: DeploymentReques
     });
     if (members.length === 0) return new Map<string, string | null>();
     const users = await prisma.user.findMany({
-        where: { id: { in: members.map(member => member.userId) }, name: { not: null } },
-        select: { id: true, name: true },
+        where: { id: { in: members.map(member => member.userId) } },
+        select: { id: true, name: true, email: true },
     });
-    return new Map(users.map(user => [user.id, user.name?.trim().slice(0, 160) || null]));
+    // Prefer the display name; accounts created by email sign-in often have none,
+    // so fall back to the email address colleagues in this workspace already see.
+    return new Map(users.map(user => [user.id, user.name?.trim().slice(0, 160) || user.email?.trim().slice(0, 160) || null]));
 }
 
 export async function GET(request: NextRequest): Promise<NextResponse> {
