@@ -1596,13 +1596,11 @@ model OrgMembership {
 // ---------------------------------------------------------------------------
 // Enterprise identity — docs/ENTERPRISE_IDENTITY_DESIGN.md.
 //
-// Status: schema + config management only. No OIDC/SAML client exists yet,
-// no real identity provider is connected, and no sign-in path reads these
-// tables — see lib/identity/enterpriseIdentityContract.ts and
-// lib/iam/scimLifecycleHelper.ts for the pure decision logic this will
-// eventually sit behind. Connection status starts and stays "pending"
-// until a real metadata exchange + test assertion round-trip ships in a
-// later phase; never fabricate "active" on config save alone.
+// Per-workspace company sign-in (OIDC and SAML, lib/identity/oidc and
+// lib/identity/saml), required company sign-in and SCIM 2.0 provisioning
+// (lib/iam/scim). A connection starts "pending" and signs no one in until
+// its client or metadata is set, every domain is DNS-verified, a test
+// sign-in passes and an admin activates it; never "active" on save alone.
 // ---------------------------------------------------------------------------
 
 enum IdentityProviderProtocol {
@@ -1675,10 +1673,6 @@ model SsoLoginAttempt {
   @@index([providerId])
 }
 
-/// SCIM-provisioned identity record — separate from OrgMembership so a
-/// deprovisioned SCIM user is distinguishable in the audit trail from a
-/// manually-removed one, and so sync failures never silently delete a
-/// membership row outright.
 /// A group pushed by the organization's identity provider over SCIM. A workspace owner can map a
 /// group to a role; members of mapped groups who already belong to the workspace get that role.
 model ScimGroup {
@@ -1698,6 +1692,10 @@ model ScimGroup {
   @@index([organizationId])
 }
 
+/// SCIM-provisioned identity record — separate from OrgMembership so a
+/// deprovisioned SCIM user is distinguishable in the audit trail from a
+/// manually-removed one, and so sync failures never silently delete a
+/// membership row outright.
 model ScimProvisionedIdentity {
   id               String    @id @default(cuid())
   organizationId   String
@@ -1709,6 +1707,13 @@ model ScimProvisionedIdentity {
   scimActive       Boolean   @default(true)
   lastSyncedAt     DateTime  @default(now())
   deprovisionedAt  DateTime?
+  /// Name fields the identity provider sent, returned as sent (Okta and Entra compare them).
+  displayName      String?
+  givenName        String?
+  familyName       String?
+  /// Set by SCIM DELETE. The row stays for the audit trail, but SCIM answers 404 for it and a
+  /// later create with the same userName or externalId reuses it.
+  deletedAt        DateTime?
 
   @@unique([organizationId, externalId])
   @@index([organizationId, email])

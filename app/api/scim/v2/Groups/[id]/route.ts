@@ -14,7 +14,7 @@ type Params = { params: Promise<{ id: string }> };
 export async function GET(req: NextRequest, { params }: Params) {
   const a = await scimAuth(req, "GET /api/scim/v2/Groups/[id]");
   if (!a.ok) return a.response;
-  return scimResponse(await getGroup(prisma as unknown as ScimGroupDb, a.ctx, (await params).id));
+  return scimResponse(await getGroup(prisma as unknown as ScimGroupDb, a.ctx, (await params).id, req.nextUrl.searchParams.get("excludedAttributes")));
 }
 
 export async function PUT(req: NextRequest, { params }: Params) {

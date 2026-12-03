@@ -3,12 +3,14 @@
  *
  * Owner-only. Turns "require company sign-in" on or off for an active provider. When on, people on
  * its verified domains can sign in only through the company IdP; owners stay exempt so a broken
- * IdP can't lock the workspace out. Audited.
+ * IdP can't lock the workspace out. Turning it on signs out the desktop apps of non-owner members on
+ * those domains so they sign in again through the company IdP. Audited.
  */
 import { NextResponse, type NextRequest } from "next/server";
 import { resolveRequestDesktopSession } from "@/lib/desktop/resolveRequestDesktopSession";
 import { prisma } from "@/lib/db";
 import { appendAuditEvent, type AuditEventRepo } from "@/lib/releaseops/auditEventResponder";
+import { signOutDesktopsForEnforcement, type EnforcementSignOutDb } from "@/lib/identity/ssoEnforcementSignOut";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -34,15 +36,21 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
     if (enforceSso && (provider.status !== "active" || provider.revokedAt)) return NextResponse.json({ ok: false, error: "identity_provider_not_active" }, { status: 409 });
     if (enforceSso && provider.verifiedDomains.length === 0) return NextResponse.json({ ok: false, error: "no_verified_domains" }, { status: 409 });
     await prisma.tenantIdentityProvider.updateMany({ where: { id, organizationId }, data: { enforceSso } });
+    // Desktop apps signed in some other way stop now; browser sessions are refused per request.
+    let desktopSessionsEnded = 0;
+    if (enforceSso) {
+      try { desktopSessionsEnded = await signOutDesktopsForEnforcement(prisma as unknown as EnforcementSignOutDb, { organizationId, verifiedDomains: provider.verifiedDomains, now: new Date() }); }
+      catch { /* best-effort: each desktop request also rechecks membership */ }
+    }
     try {
       await appendAuditEvent(prisma as unknown as AuditEventRepo, {
         organizationId, kind: enforceSso ? "identity.sso_enforced" : "identity.sso_enforcement_removed",
         subjectKind: "identity_provider", subjectId: id,
-        summary: enforceSso ? `Required company sign-in for ${provider.verifiedDomains.join(", ")}` : `Stopped requiring company sign-in for ${provider.verifiedDomains.join(", ")}`,
+        summary: enforceSso ? `Required company sign-in for ${provider.verifiedDomains.join(", ")} and signed out ${desktopSessionsEnded} desktop session${desktopSessionsEnded === 1 ? "" : "s"} that used another sign-in` : `Stopped requiring company sign-in for ${provider.verifiedDomains.join(", ")}`,
         actorUserId: userId,
       });
     } catch { /* best-effort */ }
-    return NextResponse.json({ ok: true, data: { enforceSso } });
+    return NextResponse.json({ ok: true, data: { enforceSso, desktopSessionsEnded } });
   } catch {
     return NextResponse.json({ ok: false, error: "identity_providers_unavailable" }, { status: 503 });
   }

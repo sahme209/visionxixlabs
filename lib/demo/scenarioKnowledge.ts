@@ -312,6 +312,11 @@ export const SCENARIO_DIAGRAMS: Record<DemoScenarioId, string> = {
    CloudTrail / Azure / GCP / k8s audit ──records──▶ V19 ──unexplained──▶ change.bypass_detected
   `.trimEnd(),
 
+  company_sign_in: `
+   work email / portal tile ──▶ company IdP (OIDC or SAML) ──signed answer──▶ V19 ──role rules──▶ workspace
+   directory ──SCIM 2.0──▶ V19 people + groups ──owner maps group──▶ role
+  `.trimEnd(),
+
   v19_support: `
    email · chat · contact form ──▶ V19 Support (AI) ──classify──▶ one allowed action ──▶ reply (signed as AI)
                                           └── legal · privacy · security · money outside policy ──▶ founder
@@ -372,6 +377,9 @@ export const SCENARIO_CLOSERS: Record<DemoScenarioId, string> = {
 
   universal_change_safety:
     "Most large outages came from changes that never touched a code pipeline. V19 puts config, flag, policy, database, access and network changes through the same gates as deployments, computes risk from facts so it can't be talked down, forces a small first stage in production, and reads cloud audit logs to catch changes that went around it.",
+
+  company_sign_in:
+    "Company sign-in keeps the company's MFA and offboarding in force. V19 only acts on an answer to a request it sent, roles come only from the company's own groups and never include owner, and requiring it applies to sessions that already exist. SCIM provisioning records people but grants nothing by itself.",
 
   v19_support:
     "Support can be automatic without being reckless. The model only rewords; every action comes from a fixed policy, links go to the address on the account, refunds need the owner's confirmation and are re-checked at that moment, and anything legal, private or outside the money policy goes to a person."

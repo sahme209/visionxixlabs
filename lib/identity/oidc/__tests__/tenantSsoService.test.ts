@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { exportJWK, generateKeyPair, SignJWT } from "jose";
-import { completeCallback, completeSamlResponse, redeemTicket, safeCallback, signInReady, startSignIn, ticketHash, type AttemptRow, type ProviderRow, type SsoDeps } from "../tenantSsoService";
+import { completeCallback, completeSamlResponse, redeemTicket, safeCallback, signInReady, startFromIdentityProvider, startSignIn, ticketHash, type AttemptRow, type ProviderRow, type SsoDeps } from "../tenantSsoService";
 import { stateKey } from "../tenantOidc";
-import { metadataXml, idp as samlIdp, response as samlResponse } from "../../saml/__tests__/samlFixture";
+import { IDP as SAML_IDP, metadataXml, idp as samlIdp, response as samlResponse } from "../../saml/__tests__/samlFixture";
 
 const ISSUER = "https://login.example-idp.com/t1/v2.0";
 const DISCOVERY = { issuer: ISSUER, authorization_endpoint: "https://login.example-idp.com/authorize", token_endpoint: "https://login.example-idp.com/token", jwks_uri: "https://login.example-idp.com/keys" };
@@ -149,5 +149,34 @@ describe("company sign-in (OIDC)", () => {
     const ok = await completeSamlResponse(t.deps, { relayState, samlResponse: samlResponse({ requestId, email: "member@example.com" }), origin: "https://visionxixlabs.com" });
     expect(ok).toMatchObject({ ok: true, kind: "ticket", callbackUrl: "/control" });
     expect(await completeSamlResponse(t.deps, { relayState, samlResponse: samlResponse({ requestId, email: "member@example.com" }), origin: "https://visionxixlabs.com" })).toEqual({ ok: false, reason: "sso.state_expired_or_used" });
+  });
+});
+
+describe("sign-in started at the identity provider (app tile / initiate login URI)", () => {
+  it("OIDC: the issuer picks exactly one ready connection, then the normal code flow runs and the ticket names the workspace", async () => {
+    const t = await setup();
+    const start = await startFromIdentityProvider(t.deps, { issuer: `${ISSUER}/`, callbackUrl: "/control", redirectUri: REDIRECT });
+    expect(start.ok).toBe(true);
+    const u = new URL((start as { redirectUrl: string }).redirectUrl);
+    expect(u.searchParams.has("login_hint")).toBe(false);
+    expect(await startFromIdentityProvider(t.deps, { issuer: "https://other-idp.example/", callbackUrl: "/control", redirectUri: REDIRECT })).toEqual({ ok: false, reason: "sso.no_provider_for_domain" });
+    expect(await startFromIdentityProvider(t.deps, { issuer: "http://login.example-idp.com/t1/v2.0", callbackUrl: "/control", redirectUri: REDIRECT })).toEqual({ ok: false, reason: "sso.no_provider_for_domain" });
+    t.provider.status = "pending";
+    expect(await startFromIdentityProvider(t.deps, { issuer: ISSUER, callbackUrl: "/control", redirectUri: REDIRECT })).toEqual({ ok: false, reason: "sso.no_provider_for_domain" });
+  });
+
+  it("SAML: an unsolicited response only starts a fresh request when its issuer matches the connection's IdP", async () => {
+    const t = await setup({ protocol: "saml", oidcClientId: null, encryptedClientSecret: null, metadataDocument: metadataXml(samlIdp.certBody) });
+    const origin = "https://visionxixlabs.com";
+    expect(await startFromIdentityProvider(t.deps, { providerId: "idp_1", samlIssuer: "https://rogue.example/", callbackUrl: "/control", redirectUri: REDIRECT, origin })).toEqual({ ok: false, reason: "sso.no_provider_for_domain" });
+    expect(await startFromIdentityProvider(t.deps, { providerId: "../idp_1", samlIssuer: SAML_IDP, callbackUrl: "/control", redirectUri: REDIRECT, origin })).toEqual({ ok: false, reason: "sso.no_provider_for_domain" });
+    const start = await startFromIdentityProvider(t.deps, { providerId: "idp_1", samlIssuer: SAML_IDP, callbackUrl: "/control", redirectUri: REDIRECT, origin });
+    expect(start.ok).toBe(true);
+    const url = new URL((start as { redirectUrl: string }).redirectUrl);
+    const { inflateRawSync } = await import("node:zlib");
+    const requestId = /ID="([^"]+)"/.exec(inflateRawSync(Buffer.from(url.searchParams.get("SAMLRequest")!, "base64")).toString())![1];
+    const done = await completeSamlResponse(t.deps, { relayState: url.searchParams.get("RelayState")!, samlResponse: samlResponse({ requestId, email: "member@example.com" }), origin });
+    expect(done).toMatchObject({ ok: true, kind: "ticket", callbackUrl: "/control" });
+    expect(await redeemTicket(t.deps, (done as { ticket: string }).ticket)).toMatchObject({ email: "member@example.com", organizationId: "org_a" });
   });
 });

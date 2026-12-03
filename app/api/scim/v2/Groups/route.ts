@@ -14,7 +14,7 @@ export async function GET(req: NextRequest) {
   const a = await scimAuth(req, "GET /api/scim/v2/Groups");
   if (!a.ok) return a.response;
   const p = req.nextUrl.searchParams;
-  return scimResponse(await listGroups(prisma as unknown as ScimGroupDb, a.ctx, { filter: p.get("filter"), startIndex: p.get("startIndex"), count: p.get("count") }));
+  return scimResponse(await listGroups(prisma as unknown as ScimGroupDb, a.ctx, { filter: p.get("filter"), startIndex: p.get("startIndex"), count: p.get("count"), excludedAttributes: p.get("excludedAttributes") }));
 }
 
 export async function POST(req: NextRequest) {

@@ -43,10 +43,11 @@ export default function SsoSetupPage() {
             ["Entity ID / metadata", "Not used", "https://visionxixlabs.com/api/sso/saml/CONNECTION-ID/metadata. The entity ID is the same address; Settings shows it"],
             ["Scopes", "openid email profile", "Not used"],
             ["User identifier", "The email claim", "NameID in email format, in a signed assertion"],
-            ["Sign-in started from", "V19 (the SSO button)", "V19 only. Sign-in from an app tile in your portal is not supported"],
+            ["Sign-in started from", "V19 (the SSO button), or your portal using the initiate login URI https://visionxixlabs.com/api/sso/oidc/initiate?iss=YOUR-ISSUER", "V19, or an app tile in your portal"],
           ]}
         />
         <p>Your users choose the company sign-in (SSO) button on the sign-in page and enter their work email. V19 picks the connection from the email domain, so a user never chooses an identity provider and one company&apos;s provider can never speak for another company&apos;s users.</p>
+        <p>People can also start from your provider&apos;s portal. For SAML, an app-tile sign-in is answered with a fresh signed request back to your provider, so V19 never acts on an assertion it did not ask for; the person may see the provider for a moment before landing in V19. For OIDC, enter the initiate login URI above in your provider; Settings shows the exact address for your connection. Either way, the person lands in your company workspace.</p>
       </DocSection>
 
       <DocSection id="roles" title="Decide which groups get which role" kicker="02">
@@ -67,6 +68,7 @@ export default function SsoSetupPage() {
           <li>Set the sign-in redirect URI to <code>https://visionxixlabs.com/api/sso/oidc/callback</code>. Leave the sign-out redirect empty. Assign the groups that should use V19.</li>
           <li>On the app&apos;s <strong>Sign On</strong> tab, edit <strong>OpenID Connect ID Token</strong>: set the groups claim type to <em>Filter</em>, name it <code>groups</code>, and match the groups V19 should see (for example, starts with <code>v19-</code>).</li>
           <li>In V19, add an OIDC connection. The issuer is your Okta org URL, such as <code>https://yourcompany.okta.com</code> (or your custom authorization server&apos;s issuer). Paste the client ID and client secret.</li>
+          <li>Optional: set <strong>Initiate login URI</strong> to the address Settings shows (<code>https://visionxixlabs.com/api/sso/oidc/initiate?iss=...</code>) so people can start from the Okta dashboard.</li>
           <li>Okta sends <code>amr</code> values that show MFA, so you can leave <strong>Require an MFA claim</strong> on.</li>
         </ol>
         <p><strong>SAML.</strong> Create a SAML 2.0 app with the single sign-on URL <code>https://visionxixlabs.com/api/sso/saml/acs</code>, the audience set to V19&apos;s entity ID from Settings, the name ID format <em>EmailAddress</em> and the username set to <em>Email</em>. Add a group attribute statement named <code>groups</code>. Download the IdP metadata XML and paste it into V19.</p>
@@ -80,9 +82,9 @@ export default function SsoSetupPage() {
           <li>Under <strong>Certificates &amp; secrets</strong>, create a client secret. Note when it expires: changing the secret in V19 pauses the connection until a new test passes.</li>
           <li>Under <strong>Token configuration</strong>, choose <strong>Add groups claim</strong>, select <em>Security groups</em> and the ID token. Entra sends group <em>object IDs</em> by default, so use those IDs as the <code>claimValue</code> in your V19 rules with <code>claimKey</code> set to <code>groups</code>. Also add the optional <code>email</code> claim to the ID token.</li>
           <li>In V19, add an OIDC connection with the issuer <code>https://login.microsoftonline.com/TENANT-ID/v2.0</code>, the application (client) ID and the secret.</li>
-          <li>Entra does not send an MFA claim by default. If you enforce MFA with Conditional Access, turn off <strong>Require an MFA claim</strong> on the V19 connection.</li>
+          <li>Entra does not send an MFA claim in OIDC ID tokens by default. If you enforce MFA with Conditional Access, turn off <strong>Require an MFA claim</strong> on an OIDC connection.</li>
         </ol>
-        <p><strong>SAML.</strong> Under <strong>Enterprise applications → New application → Create your own application</strong>, choose a non-gallery app and set up SAML. The identifier is V19&apos;s entity ID from Settings and the reply URL is <code>https://visionxixlabs.com/api/sso/saml/acs</code>. Set the unique user identifier to <code>user.mail</code> with the email name ID format. Add a group claim; it arrives as <code>http://schemas.microsoft.com/ws/2008/06/identity/claims/groups</code>, so use that as the <code>claimKey</code>. Download the federation metadata XML for V19.</p>
+        <p><strong>SAML.</strong> Under <strong>Enterprise applications → New application → Create your own application</strong>, choose a non-gallery app and set up SAML. The identifier is V19&apos;s entity ID from Settings and the reply URL is <code>https://visionxixlabs.com/api/sso/saml/acs</code>. Set the unique user identifier to <code>user.mail</code> with the email name ID format. Add a group claim; it arrives as <code>http://schemas.microsoft.com/ws/2008/06/identity/claims/groups</code>, so use that as the <code>claimKey</code>. Download the federation metadata XML for V19. Over SAML, Entra reports MFA in its authentication-methods claim (<code>multipleauthn</code>), so you can keep <strong>Require an MFA claim</strong> on when Conditional Access requires MFA for V19.</p>
         <p><strong>Provisioning.</strong> In the enterprise application, open <strong>Provisioning</strong>, set the mode to <em>Automatic</em> and enter the SCIM values below.</p>
       </DocSection>
 
@@ -105,7 +107,7 @@ export default function SsoSetupPage() {
           <li>The email claim (OIDC) or email-format name ID (SAML) is the person&apos;s work email on a domain you verified.</li>
           <li>The SAML assertion is signed.</li>
           <li>Group or role membership arrives in a claim, and its name matches your V19 rules exactly.</li>
-          <li>If your provider sends <code>amr</code> with <code>mfa</code>, <code>otp</code> or <code>hwk</code>, or an <code>acr</code> that mentions MFA, you can keep <strong>Require an MFA claim</strong> on. Otherwise turn it off and enforce MFA in the provider.</li>
+          <li>If your provider sends <code>amr</code> with <code>mfa</code>, <code>otp</code> or <code>hwk</code>, or an <code>acr</code> that mentions MFA (OIDC), or a two-factor <code>AuthnContextClassRef</code> such as smartcard, time-sync token or a class naming multi-factor (SAML), you can keep <strong>Require an MFA claim</strong> on. Otherwise turn it off and enforce MFA in the provider.</li>
         </ul>
       </DocSection>
 
@@ -114,7 +116,7 @@ export default function SsoSetupPage() {
           <li><strong>Verify domains.</strong> Publish the TXT record V19 shows at <code>_v19-verification.yourdomain.com</code> and choose <strong>Verify domains</strong>. Public mail domains such as gmail.com are refused.</li>
           <li><strong>Test.</strong> Enter a work email and choose <strong>Test in browser</strong>, then finish the sign-in there. A test never signs anyone in; it confirms the round trip works. It does not check your role rules, so have one person sign in for real after you activate.</li>
           <li><strong>Activate</strong> within 24 hours of a passing test.</li>
-          <li>Optional: <strong>Require company sign-in</strong> so people on your verified domains can only use your provider. Workspace owners keep their usual sign-in, so a broken provider can&apos;t lock you out.</li>
+          <li>Optional: <strong>Require company sign-in</strong> so people on your verified domains can only use your provider. Turning it on also signs out the desktop apps of those people, and their browser sessions must sign in again with company sign-in. Workspace owners keep their usual sign-in, so a broken provider can&apos;t lock you out.</li>
           <li>Optional: push the desktop app setting <code>companySignIn</code> so the app opens company sign-in directly. See <Link href="/docs/enterprise-deployment#settings" className="underline underline-offset-2">organization settings</Link>.</li>
         </ol>
       </DocSection>
@@ -130,6 +132,8 @@ export default function SsoSetupPage() {
             ["Matching attribute", "userName (the person's email)"],
             ["Groups", "Supported. A group grants nothing until an owner maps it to a role"],
             ["Token lifetime", "At most 90 days. Set a reminder to replace it"],
+            ["Attributes kept", "userName, given and family name, display name, emails, active, externalId. Discovery at /ServiceProviderConfig, /ResourceTypes and /Schemas"],
+            ["Deleting a user", "The user is gone for SCIM: reads return 404 and the same person can be provisioned again. Their membership is suspended and desktop sessions end"],
           ]}
         />
         <p>Deactivating someone in your directory signs them out of every desktop session at once and suspends their membership. See <Link href="/docs/members#scim" className="underline underline-offset-2">Members: SCIM</Link> for the full behavior.</p>
@@ -144,7 +148,8 @@ export default function SsoSetupPage() {
             ["MFA required but not present", "Your provider sent no MFA claim. Turn off Require an MFA claim and enforce MFA in the provider."],
             ["Email domain mismatch", "The person's email domain isn't one of the connection's verified domains."],
             ["Email missing", "Send the email claim (OIDC) or an email-format name ID (SAML)."],
-            ["Response invalid", "The SAML assertion wasn't signed, the metadata changed, or the sign-in started from an app tile."],
+            ["Response invalid", "The SAML assertion wasn't signed or the metadata changed. Download the metadata again and paste it into V19."],
+            ["Sign in with your company account", "This workspace requires company sign-in for your email domain. Sign in again with the company sign-in (SSO) button; a password or Google session no longer works here."],
           ]}
         />
       </DocSection>

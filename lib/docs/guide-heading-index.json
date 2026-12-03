@@ -512,7 +512,7 @@
     {
       "href": "/docs/members",
       "source": "app/docs/members/page.tsx",
-      "sourceSha256": "01b6bab44c88316730457659afb18a2b83451d59acd575a26e8b081c5d420735",
+      "sourceSha256": "873ace2112136670566740baddd56e74021a723757d3596ea1b42dc70e7e1049",
       "fields": [
         "Invite people and manage roles.",
         "Owners and admins manage members on Control → Members. Every change is recorded in the audit log.",
@@ -529,7 +529,7 @@
     {
       "href": "/docs/sso-setup",
       "source": "app/docs/sso-setup/page.tsx",
-      "sourceSha256": "1557648c7d23dbf6e025d233b3ac6b88648b92c84813faffd5074b40d1347e76",
+      "sourceSha256": "d69aeaa1ae7844f874c4af99a1e776db630814fd8c2f3469e7b0fab13c2dced2",
       "fields": [
         "Set up company sign-in.",
         "Connect V19 to Okta, Microsoft Entra ID, Google Workspace or any other OIDC or SAML identity provider, decide which groups get which role, and keep your provider's MFA and offboarding in force.",

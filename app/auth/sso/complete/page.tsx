@@ -15,10 +15,16 @@ export default function CompanySignInComplete() {
     const raw = params.get("callbackUrl") ?? "/control";
     const callbackUrl = raw.startsWith("/") && !raw.startsWith("//") && !raw.includes("\\") ? raw : "/control";
     if (!ticket) { queueMicrotask(() => setFailed(true)); return; }
-    signIn("sso-ticket", { ticket, callbackUrl, redirect: false }).then((r) => {
-      if (r?.ok && !r.error) window.location.assign(callbackUrl);
-      else setFailed(true);
-    }, () => setFailed(true));
+    // In a fresh browser the session check and this sign-in can each set a different CSRF cookie,
+    // and the loser is refused before the ticket is read. The ticket is only spent once the
+    // sign-in is accepted, so retrying after the cookie settles is safe.
+    const attempt = async (left: number): Promise<void> => {
+      const r = await signIn("sso-ticket", { ticket, callbackUrl, redirect: false });
+      if (r?.ok && !r.error && !String(r.url ?? "").includes("csrf=true")) { window.location.assign(callbackUrl); return; }
+      if (left > 0 && String(r?.url ?? "").includes("csrf=true")) { await new Promise((done) => setTimeout(done, 400)); return attempt(left - 1); }
+      setFailed(true);
+    };
+    attempt(2).catch(() => setFailed(true));
   }, []);
   return (
     <main className="flex min-h-screen items-center justify-center bg-[#111] px-4 text-zinc-100">

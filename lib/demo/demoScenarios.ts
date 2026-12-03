@@ -38,7 +38,8 @@ export type DemoScenarioId =
   | "agent_governance_gateway"
   | "universal_change_safety"
   | "trust_tools"
-  | "v19_support";
+  | "v19_support"
+  | "company_sign_in";
 
 /** Audience visibility — controls which surfaces can show each scenario. */
 export type DemoAudience = "public" | "client" | "internal_only";
@@ -250,6 +251,23 @@ export const DEMO_SCENARIOS: Readonly<Record<DemoScenarioId, DemoScenario>> = {
       { id: "1c", title: "Ask V19 to seal or verify", description: "In Ask V19, type \"seal the audit log\" or \"verify the audit log\" and confirm the exact action.", route: "/control/trust-tools", approval: "self_approve", expectedResult: "The action runs only after confirmation, the server re-checks the role, and the run appears in the audit log." },
       { id: "2", title: "Replay a draft rule", description: "Pick \"Block every high-risk action\" and replay it over 30 days.", route: "/control/trust-tools", approval: "none", expectedResult: "Counts of actions newly blocked or auto-approved, with each changed action listed. Nothing is enabled." },
       { id: "3", title: "Preview a change", description: "Paste a PR's changed files.", route: "/control/trust-tools", approval: "none", expectedResult: "Areas touched, blast radius, rollback outlook and reviewer checks, labelled path-based." },
+    ],
+  },
+  company_sign_in: {
+    id: "company_sign_in",
+    title: "Company sign-in and SCIM provisioning",
+    pitch: "Sign people in through the company's identity provider, require it for their domain, and let the directory add and remove them.",
+    description: "Owners connect Okta, Microsoft Entra ID, Google Workspace or any OIDC or SAML 2.0 provider in the desktop app. Roles come from the company's own groups; owners can never be granted by single sign-on. Requiring company sign-in also ends existing desktop and browser sessions that did not use it. SCIM 2.0 keeps people and groups in step with the directory; provisioning alone grants no access.",
+    estimatedMinutes: 6,
+    audience: "public",
+    lastReviewed: "2026-12-03",
+    sourceFeatureVersion: "Enterprise identity: OIDC + SAML sign-in, app-tile start, enforcement on existing sessions, SCIM 2.0 users and groups",
+    steps: [
+      { id: "1", title: "Add a connection and verify domains", description: "In the desktop app, open Settings → Identity, add an OIDC or SAML connection with role rules, and publish the TXT record at _v19-verification on each email domain.", approval: "self_approve", expectedResult: "Domains show as verified. Nothing changes for anyone until a test passes and the connection is activated." },
+      { id: "2", title: "Test, then activate", description: "Choose Test in browser with a work email and finish the sign-in at the identity provider, then activate within 24 hours.", approval: "self_approve", expectedResult: "The test confirms the round trip and signs no one in; activation turns company sign-in on for the verified domains." },
+      { id: "3", title: "Sign in with company sign-in", description: "A person chooses the SSO button and enters their work email, or starts from the app tile or dashboard in the company portal.", route: "/auth/sso", approval: "none", expectedResult: "They land in the company workspace with the role their groups map to. Someone matching no role rule is refused." },
+      { id: "4", title: "Require company sign-in", description: "An owner turns on Require company sign-in for the connection.", approval: "self_approve", expectedResult: "Password, Google, GitHub, GitLab and Cognito sign-in are refused for people on the verified domains. Their desktop apps are signed out and browser sessions must sign in again. Owners keep their usual sign-in. The change is in the audit log." },
+      { id: "5", title: "Provision with SCIM", description: "Create an API key with the scim:provision scope and enter https://visionxixlabs.com/api/scim/v2 in the provider's provisioning settings.", approval: "none", expectedResult: "People and groups appear as provisioned. A group grants nothing until an owner maps it to a role under Control → Settings → Security. Deactivating or deleting someone ends their desktop sessions and suspends their membership." },
     ],
   },
   v19_support: {
