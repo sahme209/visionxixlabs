@@ -57,7 +57,13 @@ it("shows the current Free plan and verified $2 allowance instead of a cached Tr
 });
 it("refreshes shared billing on focus without opening a portal or granting access",async()=>{
  mocks.usage.mockResolvedValueOnce(modern()).mockResolvedValue(modern("Pro",150));await showPlan(identity("trial","active"));
- fireEvent.focus(window);await screen.findByText("Pro",{exact:true});expect(screen.getByText("$1.50",{exact:true})).toBeTruthy();expect(mocks.usage).toHaveBeenCalledTimes(2);expect(mocks.portal).not.toHaveBeenCalled();
+ const later=Date.now()+61_000;const clock=vi.spyOn(Date,"now").mockReturnValue(later);
+ try{fireEvent.focus(window);await screen.findByText("Pro",{exact:true});expect(screen.getByText("$1.50",{exact:true})).toBeTruthy();expect(mocks.usage).toHaveBeenCalledTimes(2);expect(mocks.portal).not.toHaveBeenCalled();}
+ finally{clock.mockRestore();}
+});
+it("keeps the verified balance on screen and skips a re-read when the window regains focus within a minute",async()=>{
+ mocks.usage.mockResolvedValueOnce(modern()).mockResolvedValue(modern("Pro",150));await showPlan(identity("trial","active"));
+ fireEvent.focus(window);expect(screen.getByText("$2.00",{exact:true})).toBeTruthy();expect(screen.queryByText("Verifying…",{exact:true})).toBeNull();expect(mocks.usage).toHaveBeenCalledTimes(1);
 });
 it("keeps unavailable allowance distinct from an exhausted allowance",async()=>{
  const response=modern();response.data.billingSnapshot.allowance={available:false} as never;mocks.usage.mockResolvedValue(response);await showPlan(identity("trial","active"));

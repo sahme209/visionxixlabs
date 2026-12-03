@@ -27,12 +27,14 @@ export function ReleaseRiskRadar({ context, now }: { context: ReleaseContextSumm
   const shape = axes.map((a, i) => point(i, n, R * Math.max(0.08, a.coverage)).map((v) => v.toFixed(1)).join(",")).join(" ");
   return (
     <section className="release-risk-radar" aria-labelledby="release-risk-radar-title">
+      {/* Closed by default: the counts line is the summary; the chart is one click away. */}
+      <details className="release-risk-radar-disclosure"><summary>
       <header>
         <h3 id="release-risk-radar-title">Release risk radar</h3>
         <p>Coverage from this version’s recorded facts. Not a prediction or an approval.</p>
         <p className="release-risk-radar-counts">{(["covered", "attention", "gap", "unknown"] as const).filter((l) => counts[l]).map((l) =>
           <span key={l} data-tone={LOOK[l].tone}>{counts[l]} {LOOK[l].label.toLowerCase()}</span>)}</p>
-      </header>
+      </header></summary>
       <div className="release-risk-radar-body">
         <svg viewBox={`0 0 ${SIZE} ${SIZE}`} width={SIZE} height={SIZE} aria-hidden="true">
           {[0.25, 0.5, 0.75, 1].map((ring) => <polygon key={ring} className="release-risk-radar-ring"
@@ -52,6 +54,7 @@ export function ReleaseRiskRadar({ context, now }: { context: ReleaseContextSumm
           <span className="release-risk-radar-detail">{a.detail}</span>
         </li>)}</ul>
       </div>
+      </details>
     </section>
   );
 }

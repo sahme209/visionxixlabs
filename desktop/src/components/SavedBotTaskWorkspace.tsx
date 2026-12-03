@@ -294,12 +294,12 @@ export function SavedBotTaskWorkspace({headerActionsTarget,draftBlockedReason,re
      <optgroup label="Built in">{RUNBOOK_TEMPLATES.map(t=><option key={t.id} value={t.id}>{t.title}</option>)}</optgroup>
      {libraryRunbooks.length>0&&<optgroup label="From your library file">{libraryRunbooks.map(t=><option key={t.id} value={t.id}>{t.title}</option>)}</optgroup>}
     </select>
-    <span id={`bot-runbook-note-${ownerKey}`} className="mt-1 block text-[11px] leading-4 text-zinc-500">{dirty?"Save or discard your current draft first.":"Fills a new unsaved draft. Nothing runs until you save it and an action is approved."}</span>
+    <span id={`bot-runbook-note-${ownerKey}`} className="mt-1 block text-[11px] leading-4 text-zinc-500">{dirty?"Save or discard your current draft first.":"Opens as an unsaved draft. Nothing runs until an action is approved."}</span>
    </label>
    <div className="mt-2 text-[11px] leading-4 text-zinc-500">
     <input ref={libraryInput} type="file" accept="application/json,.json" className="sr-only" tabIndex={-1} aria-hidden="true" onChange={event=>{const file=event.target.files?.[0];event.target.value="";void loadRunbookLibrary(file)}}/>
-    <button data-help-id="bot.workspace.runbook-library" type="button" className="text-xs text-zinc-300 underline" disabled={Boolean(busy)||Boolean(pending)} onClick={()=>libraryInput.current?.click()}>Import team library file</button>
-    <span role="status" className="mt-1 block">{libraryNote??"A reviewed v19.runbooks/v1 JSON file from your repository, such as .v19/runbooks.json."}</span>
+    <button data-help-id="bot.workspace.runbook-library" type="button" className="text-xs text-zinc-300 underline" disabled={Boolean(busy)||Boolean(pending)} title="A reviewed v19.runbooks/v1 JSON file from your repository, such as .v19/runbooks.json." onClick={()=>libraryInput.current?.click()}>Import team library file (.v19/runbooks.json)</button>
+    <span role="status" className="mt-1 block">{libraryNote??""}</span>
    </div>
    <div className="studio-task-list-heading flex items-center justify-between gap-2"><h2 className="text-sm font-semibold text-white">Tasks</h2><button data-help-id="bot.workspace.tasks-refresh" type="button" className="text-xs text-zinc-400 underline" disabled={Boolean(busy)} onClick={()=>void loadList()}>Refresh runbooks</button></div>
    <div className="studio-task-list-results min-h-0 flex-1 overflow-y-auto">

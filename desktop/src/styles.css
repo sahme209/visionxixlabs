@@ -1057,6 +1057,7 @@ html[data-theme="light"] .studio-home { --studio-home-line: rgb(var(--axiom-bord
 .studio-home-setup > ol > li h3 { font-size: 13px; font-weight: 500; }
 .studio-home-setup > ol > li p { margin-top: 2px; color: rgb(var(--neutral-zinc-400)); font-size: 12px; }
 .studio-home-setup > ol > li[data-done="true"] h3 { color: rgb(var(--neutral-zinc-400)); }
+.studio-home-setup > ol > li[data-done="true"] { padding-block: 8px; }
 .studio-home-setup-primary { border-radius: 5px; background: #e6e6e6; color: #171717; padding: 6px 12px; font-size: 12px; font-weight: 500; white-space: nowrap; }
 .studio-home-setup-secondary { border-radius: 8px; border: 1px solid var(--studio-home-line); padding: 6px 12px; font-size: 12px; color: rgb(var(--neutral-zinc-200)); white-space: nowrap; }
 .studio-home-setup-secondary:hover { background: rgb(var(--neutral-white) / .05); }
@@ -1382,7 +1383,14 @@ html:not([data-theme="light"]) .studio-docs-example-code { background: #121212; 
   }
 
   .studio-deployments .release-focus-detail:has(> section:not([hidden])) {
-    min-block-size: clamp(420px, 65vh, 740px);
+    /* Keep the whole selected release in view: the panel stays pinned beside the list while the page
+       scrolls, is never taller than the window, and scrolls its own body. Before, it stretched with the
+       list and its lower half (approvals, readiness, next step) sat below the fold. */
+    align-self: start;
+    position: sticky;
+    inset-block-start: 12px;
+    block-size: min(calc(100vh - 54px - 24px), 900px);
+    min-block-size: 420px;
   }
 
   .studio-deployments .release-focus-detail > section:not([hidden]),
@@ -1938,3 +1946,12 @@ button.environment-board-cell:focus-visible { outline: 2px solid var(--app-focus
 .studio-home-use-form input { border-radius: 6px; border: 1px solid var(--studio-home-line); background: rgb(var(--neutral-white) / .03); padding: 6px 10px; font-size: 13px; color: rgb(var(--neutral-white)); }
 .studio-home-use-note { margin-top: 10px; color: rgb(var(--neutral-zinc-400)); font-size: 12px; }
 .studio-home-use-error { margin-top: 10px; color: rgb(var(--neutral-zinc-200)); font-size: 12px; }
+
+/* Collapsed summaries: rarely needed detail stays one line until opened. */
+.release-risk-radar-disclosure > summary { list-style: none; cursor: pointer; }
+.release-risk-radar-disclosure > summary::-webkit-details-marker { display: none; }
+.release-risk-radar-disclosure > summary header { position: relative; padding-right: 24px; }
+.release-risk-radar-disclosure > summary header::after { content: "Show chart"; position: absolute; top: 0; right: 0; font-size: 11px; color: rgb(var(--neutral-zinc-400)); }
+.release-risk-radar-disclosure[open] > summary header::after { content: "Hide chart"; }
+.release-risk-radar-disclosure[open] > summary { margin-bottom: 12px; }
+.deploy-run-details > summary { list-style-position: inside; }

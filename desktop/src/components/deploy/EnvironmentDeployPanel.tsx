@@ -84,7 +84,7 @@ export function EnvironmentDeployStatus({ environmentId, executions, onChanged, 
           <p className="font-medium text-zinc-200">{latest.repositoryFullName}</p>
           {latest.sourceRef && <p className="mt-1 font-mono text-[10px] text-zinc-500">{latest.sourceKind ?? "ref"} {latest.sourceRef}{latest.sourceCommitSha ? ` · ${latest.sourceCommitSha.slice(0, 12)}` : ""}{latest.branchPolicyId ? " · policy enforced" : ""}</p>}
           <p className="mt-1 text-zinc-500">{observation?.label}</p>
-          <DeploymentWorkflowEvidence execution={latest} />
+          <details className="deploy-run-details mt-1"><summary className="cursor-pointer text-[11px] text-zinc-400">Run details</summary><DeploymentWorkflowEvidence execution={latest} /></details>
           {error && <p role="alert" className="mt-1 text-rose-300">{error}</p>}
         </div>
         <div className="flex shrink-0 flex-col items-end gap-1.5">
@@ -259,7 +259,7 @@ export function EnvironmentDeployPanel({ environment, environments, identity, ex
   return (
     <div className="space-y-3 px-4 py-3.5" aria-label={`Deploy to ${environment.name}`}>
       {!deployAuthority.canDeploy && <p id={`deploy-blocked-${environment.id}`} role="note" className="rounded-md border border-white/10 px-3 py-2 text-[12px] text-zinc-300">{viewerRestriction(identity.role, "deploy") ?? "Your role can't start deployments. An owner, admin or someone with deploy rights can."}</p>}
-      <p className="text-[11px] text-zinc-500">V19 checks every gate, then starts this environment's deploy for the repository: your own workflow if one is set for it, an image target if one is set, otherwise the bundled AWS ECS workflow. Check readiness shows which one will run. Targets, policies and approvals are set in Settings → Environments.</p>
+      <details className="text-[11px] text-zinc-500"><summary className="cursor-pointer">Check readiness first: V19 checks every gate before anything runs.</summary><p className="mt-1">It then starts this environment's deploy for the repository: your own workflow if one is set for it, an image target if one is set, otherwise the bundled AWS ECS workflow. Check readiness shows which one will run. Targets, policies and approvals are set in Settings → Environments.</p></details>
       <div className="grid grid-cols-2 items-end gap-3 xl:grid-cols-[1.4fr_1fr_0.65fr_0.65fr]">
         <label className="block">
           <span className="mb-1 block text-[11px] text-zinc-500">Repository</span>
@@ -295,7 +295,7 @@ export function EnvironmentDeployPanel({ environment, environments, identity, ex
               return <option key={item.id} value={item.id}>{sourceEnvironment?.name ?? "Prior environment"} · {item.repositoryFullName} · {item.sourceCommitSha?.slice(0, 12)}{whenText}{build}</option>;
             })}
           </select>
-          <span className="mt-1 block text-[11px] text-zinc-500">With a workflow or image target V19 requires the same commit and the same build digest that passed there, so CI must report a build-once digest; the bundled ECS restart workflow can't be promoted this way.</span>
+          <span className="mt-1 block text-[11px] text-zinc-500" title="With a workflow or image target V19 requires the same commit and the same build digest that passed there, so CI must report a build-once digest; the bundled ECS restart workflow can't be promoted this way.">Same commit and build digest that passed there. Not available for the bundled ECS restart workflow.</span>
         </label>
       )}
       {environment.tier === "prod" && identity.capabilities?.includes("deploy:production_bypass") && (

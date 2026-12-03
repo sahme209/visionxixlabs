@@ -176,12 +176,17 @@ html:not([data-theme="light"]) .bot-workspace .studio-task-summary { background:
 @media (min-width: 1180px) {
   .bot-workspace .studio-task-heading { padding-block: 26px; }
   .studio-task-instructions-heading { padding-top: 12px; }
-  .studio-task-composer .bot-prompt-surface > textarea { padding: 32px 5px 8px; }
+  .studio-task-composer .bot-prompt-surface > textarea { padding: 8px 5px; }
   .bot-workspace .bot-task-workbench {
     margin-bottom: clamp(28px, 5.9vh, 66px);
     display: grid;
     grid-template-columns: minmax(190px, 20.35%) minmax(0, 1fr) minmax(175px, 20%);
+    /* One row the height of the workbench. Without this the row grows to the tallest column (often
+       the task list) and the workbench clips the bottom of the editor and details columns, so a long
+       saved response could not be scrolled into view. Each column scrolls on its own instead. */
+    grid-template-rows: minmax(0, 1fr);
   }
+  .bot-workspace .studio-task-list { min-height: 0; overflow-y: auto; }
   .bot-workspace .studio-task-list {
     display: flex;
     position: relative;
