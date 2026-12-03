@@ -19,22 +19,22 @@ const show=()=>{
 };
 beforeEach(()=>{vi.clearAllMocks();m.context={};m.list.mockResolvedValue(result());m.subscribe.mockReturnValue(()=>{});});afterEach(cleanup);
 it('refreshes an externally changed member role on window focus without a role write',async()=>{
- m.list.mockResolvedValueOnce(result()).mockResolvedValue(result('read_only'));show();await screen.findByDisplayValue('Security reviewer');fireEvent.focus(window);await screen.findByDisplayValue('Read only');expect(m.update).not.toHaveBeenCalled();
+ m.list.mockResolvedValueOnce(result()).mockResolvedValue(result('read_only'));show();await screen.findByDisplayValue('Security reviewer (Approver)');fireEvent.focus(window);await screen.findByDisplayValue('Read only (Auditor)');expect(m.update).not.toHaveBeenCalled();
 });
 it('uses current service capabilities instead of cached owner claims for role controls',async()=>{
- m.list.mockResolvedValue(result('security_reviewer',false));show();await screen.findByDisplayValue('Security reviewer');expect((screen.getByRole('combobox',{name:'Role for reviewer@example.test'}) as HTMLSelectElement).disabled).toBe(true);expect(screen.getByText('Your role: read only')).toBeTruthy();
+ m.list.mockResolvedValue(result('security_reviewer',false));show();await screen.findByDisplayValue('Security reviewer (Approver)');expect((screen.getByRole('combobox',{name:'Role for reviewer@example.test'}) as HTMLSelectElement).disabled).toBe(true);expect(screen.getByText('Your role: read only')).toBeTruthy();
 });
 it('discards a delayed membership response after the credential context changes',async()=>{
- let finish!:(value:unknown)=>void;m.list.mockReturnValueOnce(new Promise(resolve=>{finish=resolve;})).mockResolvedValue(result('read_only'));const view=show();await waitFor(()=>expect(m.list).toHaveBeenCalledOnce());m.context={replacement:true};view.rerender(createElement(SettingsView,{identity:identity as never}));await screen.findByDisplayValue('Read only');await act(async()=>finish(result('admin')));expect(screen.queryByDisplayValue('Admin')).toBeNull();expect(m.update).not.toHaveBeenCalled();
+ let finish!:(value:unknown)=>void;m.list.mockReturnValueOnce(new Promise(resolve=>{finish=resolve;})).mockResolvedValue(result('read_only'));const view=show();await waitFor(()=>expect(m.list).toHaveBeenCalledOnce());m.context={replacement:true};view.rerender(createElement(SettingsView,{identity:identity as never}));await screen.findByDisplayValue('Read only (Auditor)');await act(async()=>finish(result('admin')));expect(screen.queryByDisplayValue('Admin')).toBeNull();expect(m.update).not.toHaveBeenCalled();
 });
 it('offers an explicit read-only retry and withholds cached authority after refresh failure',async()=>{
- m.list.mockResolvedValueOnce(result()).mockRejectedValueOnce(new Error('private transport failure')).mockResolvedValue(result('read_only',false));show();await screen.findByDisplayValue('Security reviewer');fireEvent.focus(window);await screen.findByRole('alert');expect(screen.queryByRole('combobox',{name:'Role for reviewer@example.test'})).toBeNull();expect(screen.queryByText('private transport failure')).toBeNull();fireEvent.click(screen.getByRole('button',{name:'Refresh members'}));await screen.findByDisplayValue('Read only');expect(m.update).not.toHaveBeenCalled();
+ m.list.mockResolvedValueOnce(result()).mockRejectedValueOnce(new Error('private transport failure')).mockResolvedValue(result('read_only',false));show();await screen.findByDisplayValue('Security reviewer (Approver)');fireEvent.focus(window);await screen.findByRole('alert');expect(screen.queryByRole('combobox',{name:'Role for reviewer@example.test'})).toBeNull();expect(screen.queryByText('private transport failure')).toBeNull();fireEvent.click(screen.getByRole('button',{name:'Refresh members'}));await screen.findByDisplayValue('Read only (Auditor)');expect(m.update).not.toHaveBeenCalled();
 });
 it('ignores an old role-write result after credentials change',async()=>{
- let finish!:(value:unknown)=>void;m.update.mockReturnValue(new Promise(resolve=>{finish=resolve;}));const view=show();await screen.findByDisplayValue('Security reviewer');fireEvent.change(screen.getByRole('combobox',{name:'Role for reviewer@example.test'}),{target:{value:'read_only'}});expect(m.update).not.toHaveBeenCalled();fireEvent.click(screen.getByRole('button',{name:'Change role'}));await waitFor(()=>expect(m.update).toHaveBeenCalledOnce());m.context={replacement:true};m.list.mockResolvedValue(result('read_only',false));view.rerender(createElement(SettingsView,{identity:identity as never}));await screen.findByDisplayValue('Read only');await act(async()=>finish({ok:true,data:{userId:'reviewer',role:'read_only'}}));expect(m.list).toHaveBeenCalledTimes(2);expect(screen.getByText('Your role: read only')).toBeTruthy();
+ let finish!:(value:unknown)=>void;m.update.mockReturnValue(new Promise(resolve=>{finish=resolve;}));const view=show();await screen.findByDisplayValue('Security reviewer (Approver)');fireEvent.change(screen.getByRole('combobox',{name:'Role for reviewer@example.test'}),{target:{value:'read_only'}});expect(m.update).not.toHaveBeenCalled();fireEvent.click(screen.getByRole('button',{name:'Change role'}));await waitFor(()=>expect(m.update).toHaveBeenCalledOnce());m.context={replacement:true};m.list.mockResolvedValue(result('read_only',false));view.rerender(createElement(SettingsView,{identity:identity as never}));await screen.findByDisplayValue('Read only (Auditor)');await act(async()=>finish({ok:true,data:{userId:'reviewer',role:'read_only'}}));expect(m.list).toHaveBeenCalledTimes(2);expect(screen.getByText('Your role: read only')).toBeTruthy();
 });
 it('does not replay a failed role mutation during a refresh',async()=>{
- m.update.mockResolvedValue({ok:false,error:'Role update was rejected.'});show();await screen.findByDisplayValue('Security reviewer');fireEvent.change(screen.getByRole('combobox',{name:'Role for reviewer@example.test'}),{target:{value:'read_only'}});expect(m.update).not.toHaveBeenCalled();fireEvent.click(screen.getByRole('button',{name:'Change role'}));await screen.findByText('Role update was rejected.');fireEvent.focus(window);await screen.findByDisplayValue('Security reviewer');expect(m.update).toHaveBeenCalledTimes(1);
+ m.update.mockResolvedValue({ok:false,error:'Role update was rejected.'});show();await screen.findByDisplayValue('Security reviewer (Approver)');fireEvent.change(screen.getByRole('combobox',{name:'Role for reviewer@example.test'}),{target:{value:'read_only'}});expect(m.update).not.toHaveBeenCalled();fireEvent.click(screen.getByRole('button',{name:'Change role'}));await screen.findByText('Role update was rejected.');fireEvent.focus(window);await screen.findByDisplayValue('Security reviewer (Approver)');expect(m.update).toHaveBeenCalledTimes(1);
 });
 
 const ownResult=()=>{const r=result();r.data.members.push({userId:'owner',email:'owner@example.test',displayName:'Owner',role:'owner',acceptedAt:'2026-10-20T12:00:00.000Z',updatedAt:'2026-10-21T12:00:00.000Z'} as never);return r;};
@@ -91,7 +91,7 @@ it('rechecks the General directory after window return and keeps a retry in the 
  retry.focus();
  fireEvent.click(retry);
  expect(document.activeElement).toBe(heading);
- expect(await screen.findByText('Read only')).toBeTruthy();
+ expect(await screen.findByText('Read only (Auditor)')).toBeTruthy();
  expect(m.list).toHaveBeenCalledTimes(3);
  expect(screen.queryByRole('button', {name: 'Invite member'})).toBeNull();
  expect(m.update).not.toHaveBeenCalled();

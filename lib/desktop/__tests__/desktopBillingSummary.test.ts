@@ -38,3 +38,25 @@ describe("desktop billing response boundary",()=>{
   expect(parseDesktopUsageSummary({...usage(),billingSnapshot})?.billingSnapshot).toEqual(billingSnapshot);
  });
 });
+
+describe("desktop production services and members",()=>{
+ const services=()=>({available:true,services:12,freeServices:25,listCents:0,chargedCents:0,reason:"within_free"});
+ it("copies verified services and the member count",()=>{
+  const parsed=parseDesktopUsageSummary({...usage(),members:3,productionServices:{...services(),extra:"x"}});
+  expect(parsed?.members).toBe(3);
+  expect(parsed?.productionServices).toEqual(services());
+ });
+ it("keeps an unreadable count as unavailable, never zero",()=>{
+  const parsed=parseDesktopUsageSummary({...usage(),members:null,productionServices:{available:false}});
+  expect(parsed?.members).toBeNull();
+  expect(parsed?.productionServices).toEqual({available:false});
+ });
+ it.each([{...services(),reason:"free"},{...services(),services:-1},{...services(),chargedCents:500,listCents:100},"12"])("turns a malformed services value into unavailable %#",productionServices=>{
+  expect(parseDesktopUsageSummary({...usage(),productionServices})?.productionServices).toEqual({available:false});
+ });
+ it("leaves both absent for older servers",()=>{
+  const parsed=parseDesktopUsageSummary(usage());
+  expect(parsed).not.toHaveProperty("members");
+  expect(parsed).not.toHaveProperty("productionServices");
+ });
+});

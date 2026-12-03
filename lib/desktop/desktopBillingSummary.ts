@@ -28,8 +28,20 @@ export interface DesktopBillingSnapshot {
   budget?: DesktopAIBudget;
   canManageBilling: boolean;
 }
+/** Production services this month, priced per lib/billing/servicePricing.ts. Never per user. */
+export type DesktopServiceUsage = { available: false } | {
+  available: true;
+  services: number;
+  freeServices: number;
+  listCents: number;
+  chargedCents: number;
+  reason: "charged" | "before_charging_starts" | "import_grace" | "within_free";
+};
 export interface DesktopUsageSummary {
   periodMonth: string;
+  /** Accepted members (no per-member charge); null when the count could not be read. Absent on older servers. */
+  members?: number | null;
+  productionServices?: DesktopServiceUsage;
   aiInvocationCount: number;
   aiInputTokens: number;
   aiOutputTokens: number;
@@ -55,6 +67,14 @@ export function parseDesktopUsageSummary(value: unknown): DesktopUsageSummary | 
     aiOutputTokens: value.aiOutputTokens as number,
     aiCostCents: value.aiCostCents as number,
   };
+  if (value.members === null || count(value.members)) base.members = value.members as number | null;
+  const services = value.productionServices;
+  if (record(services) && services.available === false) base.productionServices = { available: false };
+  else if (record(services) && services.available === true && count(services.services) && count(services.freeServices)
+    && count(services.listCents) && count(services.chargedCents) && services.chargedCents <= services.listCents
+    && typeof services.reason === "string" && ["charged", "before_charging_starts", "import_grace", "within_free"].includes(services.reason)) {
+    base.productionServices = { available: true, services: services.services as number, freeServices: services.freeServices as number, listCents: services.listCents as number, chargedCents: services.chargedCents as number, reason: services.reason as "charged" };
+  } else if (services !== undefined) base.productionServices = { available: false };
   if (value.billingSnapshot === undefined) return base;
   const snapshot = value.billingSnapshot;
   if (!record(snapshot) || snapshot.version !== 1 || typeof snapshot.canManageBilling !== "boolean"
