@@ -94,11 +94,11 @@ Architecture context: V19 has no execution agent or worker. Deploys dispatch the
 | O-084 | Kubernetes: Deploy a Helm chart step | HAS | Helm template: upgrade --install --atomic --wait with history — platformDeployTemplates.ts on Control → Services, added 1 Dec 2026 |
 | O-085 | Kubernetes: Deploy with Kustomize step | HAS | Kustomize template: set image, apply -k, undo on failure — platformDeployTemplates.ts on Control → Services, added 1 Dec 2026 |
 | O-086 | Kubernetes: Configure and apply Kubernetes resources step | PARTIAL | template takes deployment/image names (lib/releaseops/kubernetesRolloutTemplates.ts); no form-based resource builder |
-| O-087 | Kubernetes: Configure and apply Kubernetes Service step | MISSING | no Service/Ingress builder |
-| O-088 | Kubernetes: Configure and apply Kubernetes Ingress step | MISSING | no Service/Ingress builder |
+| O-087 | Kubernetes: Configure and apply Kubernetes Service step | HAS | Kubernetes Service and Ingress template (Round 47): Service from form fields (port, selector), applied with endpoint check and restore of the previous Service (lib/releaseops/platformDeployTemplates.ts, k8s_service_ingress) |
+| O-088 | Kubernetes: Configure and apply Kubernetes Ingress step | HAS | Same template builds an Ingress from host, class and TLS secret, checks the host answers through the Ingress address and restores the previous Ingress on failure |
 | O-089 | Kubernetes: Deployment verification | HAS | rollout status in template + lib/releaseops/releaseVerification.ts verdict |
-| O-090 | Kubernetes: Applied manifests | MISSING | applied manifests not captured |
-| O-091 | Kubernetes: Applied manifest diffs | MISSING | no manifest diff between deployments |
+| O-090 | Kubernetes: Applied manifests | PARTIAL | Service and Ingress template writes the applied manifest to the job summary; other templates do not capture their manifests |
+| O-091 | Kubernetes: Applied manifest diffs | PARTIAL | Service and Ingress template writes the kubectl diff against what is running to the job summary; no diff view between two V19 deployments |
 | O-092 | Kubernetes: Server-side apply | N/A | kubectl flag choice in customer workflow |
 | O-093 | Kubernetes: kubectl support | N/A | runner tooling guidance |
 | O-094 | Kubernetes: Kubernetes rollbacks | HAS | lib/releaseops/rollbackTarget.ts + app/api/desktop/environments/rollback/route.ts |
@@ -498,16 +498,16 @@ Architecture context: V19 has no execution agent or worker. Deploys dispatch the
 | 29 | O-006 | ~~No status badges~~ Done 1 Dec 2026 (round 34) | Public, unauthenticated SVG badge per repo+environment showing last deployed version and result. |
 | 30 | O-419 | No FIPS mode | FIPS-validated crypto build of the runtime for government buyers (later). |
 
-Lower-importance MISSING items not in the top 30: O-087/088 (K8s Service/Ingress builders), O-095 (Helm chart tracking), O-097 (orphaned objects), O-116 (dedicated create-bucket step), O-214 (delete releases), O-220 (optional phases), O-227 (package version rules), O-231 (custom release fields), O-232 (channel tenant restriction), O-235/O-451 (ephemeral channel/CLI), O-241/242 (substitution syntax/filters), O-261 (branch editing in UI), O-365 (MCP OAuth), O-366 (local MCP).
+Lower-importance MISSING items not in the top 30: O-095 (Helm chart tracking), O-097 (orphaned objects), O-116 (dedicated create-bucket step), O-214 (delete releases), O-220 (optional phases), O-227 (package version rules), O-231 (custom release fields), O-232 (channel tenant restriction), O-235/O-451 (ephemeral channel/CLI), O-241/242 (substitution syntax/filters), O-261 (branch editing in UI), O-365 (MCP OAuth), O-366 (local MCP).
 
 ## Counts per status
 
 | Status | Count |
 |---|---|
-| HAS | 119 |
+| HAS | 121 |
 | USES | 45 |
-| PARTIAL | 108 |
-| MISSING | 50 |
+| PARTIAL | 110 |
+| MISSING | 46 |
 | N/A | 132 |
 | Total | 454 |
 

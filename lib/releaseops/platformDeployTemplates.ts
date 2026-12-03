@@ -1,6 +1,6 @@
 /**
  * More deployment workflow templates (parity: Helm, Kustomize, Azure Web Apps, Azure Container Apps,
- * AWS Auto Scaling groups, AWS SAM, Google Cloud Functions, Google managed instance groups, and plain
+ * Kubernetes Services and Ingresses, AWS Auto Scaling groups, AWS SAM, Google Cloud Functions, Google managed instance groups, and plain
  * virtual machines over SSH, plus the Serverless Framework, Cloud Foundry and a GitOps repository image
  * commit). Pure.
  *
@@ -14,10 +14,11 @@
 
 import { CHECKOUT_DISPATCHED_COMMIT, v19DispatchInputsYaml, v19ResolveSteps, type DispatchArtifact } from "./v19DispatchInputs";
 
-export type PlatformTarget = "helm" | "kustomize" | "azure_web_app" | "azure_container_apps" | "aws_asg" | "aws_sam" | "serverless_framework" | "aws_cloudformation" | "aws_s3" | "terraform" | "gitops_image" | "cloud_foundry" | "gcp_functions" | "gcp_mig" | "ssh_vm";
+export type PlatformTarget = "helm" | "kustomize" | "k8s_service_ingress" | "azure_web_app" | "azure_container_apps" | "aws_asg" | "aws_sam" | "serverless_framework" | "aws_cloudformation" | "aws_s3" | "terraform" | "gitops_image" | "cloud_foundry" | "gcp_functions" | "gcp_mig" | "ssh_vm";
 export const PLATFORM_TARGETS: ReadonlyArray<{ id: PlatformTarget; label: string; summary: string; needs: string }> = [
   { id: "helm", label: "Helm chart", summary: "helm upgrade --install with --atomic and --wait: a release that does not become ready is rolled back to the previous revision automatically, and the release history is printed for the evidence.", needs: "name (release), namespace, path (chart folder in the repository)" },
   { id: "kustomize", label: "Kustomize", summary: "Set the image in a Kustomize overlay, apply it, wait for the Deployment, and undo the rollout if it does not become ready.", needs: "name (Deployment), namespace, path (overlay folder), imageName (image name in the base manifests)" },
+  { id: "k8s_service_ingress", label: "Kubernetes Service and Ingress", summary: "Build a Service (port 80 to your container port) and, with a host, an Ingress with optional class and TLS secret, from form fields. The applied manifest and its difference from what is running go to the job summary. The run checks the Service has ready endpoints and the host answers the health path through the Ingress, and puts back what was there before if not.", needs: "name (Service), namespace, port (container port), selector (label such as app=api), host, ingressClass and tlsSecret (optional), healthPath" },
   { id: "azure_web_app", label: "Azure Web Apps", summary: "Deploy the container to a staging slot, check its health endpoint, then swap it into production; swap back to roll back.", needs: "name, resourceGroup, healthPath" },
   { id: "azure_container_apps", label: "Azure Container Apps", summary: "Create a new revision, send it a share of traffic, watch its health, then send it all traffic; traffic goes back to the previous revision if it is unhealthy. Needs multiple-revision mode.", needs: "name, resourceGroup" },
   { id: "aws_asg", label: "AWS Auto Scaling group", summary: "Add a launch template version with the new AMI and start an instance refresh with automatic rollback; the refresh rolls back by itself if instances fail health checks.", needs: "name (Auto Scaling group), region" },
@@ -35,7 +36,7 @@ export const PLATFORM_TARGETS: ReadonlyArray<{ id: PlatformTarget; label: string
 
 export interface PlatformTemplateInput {
   target: PlatformTarget; name?: string; namespace?: string; region?: string; resourceGroup?: string; path?: string; imageName?: string; valuesKey?: string;
-  runtime?: string; gitopsRepo?: string; gitopsBranch?: string; cfOrg?: string; cfSpace?: string; cloud?: "aws" | "azure" | "gcp" | "none"; host?: string; user?: string; appDir?: string; service?: string; port?: number; healthPath?: string; canaryPercent?: number; observeMinutes?: number;
+  runtime?: string; gitopsRepo?: string; gitopsBranch?: string; cfOrg?: string; cfSpace?: string; selector?: string; ingressClass?: string; tlsSecret?: string; cloud?: "aws" | "azure" | "gcp" | "none"; host?: string; user?: string; appDir?: string; service?: string; port?: number; healthPath?: string; canaryPercent?: number; observeMinutes?: number;
 }
 export type PlatformTemplateResult = { ok: true; filename: string; yaml: string } | { ok: false; error: string };
 
@@ -67,6 +68,7 @@ const TEMPLATE_FILE = /\.(ya?ml|json|template)$/;
 const GITHUB_REPO = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})\/[A-Za-z0-9._-]{1,100}$/;
 const BRANCH = /^(?!-)(?!.*\.\.)(?!.*\/\/)(?!.*\.lock$)[A-Za-z0-9._/-]{1,100}(?<!\/)$/;
 const VALUES_FILE = /\.ya?ml$/;
+const SELECTOR = /^([a-z0-9]([-a-z0-9.]{0,61}[a-z0-9])?\/)?[A-Za-z0-9]([-A-Za-z0-9_.]{0,61}[A-Za-z0-9])?=[A-Za-z0-9]([-A-Za-z0-9_.]{0,61}[A-Za-z0-9])?$/;
 const SLS_VERSION = /^[34]\.\d{1,3}\.\d{1,3}$/;
 const CF_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
 
@@ -78,6 +80,7 @@ const image = (check: string): DispatchArtifact => ({ input: "artifact", variabl
 const ARTIFACT: Record<PlatformTarget, DispatchArtifact | null> = {
   helm: image(IMAGE_CHECK),
   kustomize: image(IMAGE_CHECK),
+  k8s_service_ingress: null,
   azure_web_app: image(IMAGE_CHECK),
   azure_container_apps: image(IMAGE_CHECK),
   aws_asg: { input: "artifact", variable: "ARTIFACT", description: "AMI id to roll out (V19 finds the AMI tagged v19-commit with the commit)", source: "ami", check: AMI_CHECK },
@@ -122,7 +125,7 @@ export function platformDeployWorkflow(input: PlatformTemplateInput): PlatformTe
   const observe = clamp(input.observeMinutes, 5, 1, 60);
   const percent = clamp(input.canaryPercent, 10, 1, 50);
   const name = input.name ?? "";
-  const k8s = input.target === "helm" || input.target === "kustomize";
+  const k8s = input.target === "helm" || input.target === "kustomize" || input.target === "k8s_service_ingress";
   const nameOk = k8s ? DNS_LABEL.test(name) : input.target === "ssh_vm" ? true : input.target === "cloud_foundry" ? CF_NAME.test(name) : input.target === "aws_cloudformation" ? STACK.test(name) : input.target === "aws_s3" ? BUCKET.test(name) : NAME.test(name);
   if (!nameOk) return { ok: false, error: k8s ? "The name must be a Kubernetes name: lowercase letters, digits and hyphens." : input.target === "aws_cloudformation" ? "The stack name starts with a letter and uses letters, digits and hyphens." : input.target === "aws_s3" ? "Enter the bucket name: lowercase letters, digits, dots and hyphens." : "The name may use letters, digits, hyphens and underscores." };
   if (k8s && !DNS_LABEL.test(input.namespace ?? "")) return { ok: false, error: "Enter the Kubernetes namespace." };
@@ -243,6 +246,96 @@ ${CHECKOUT_DISPATCHED_COMMIT}
             exit 1
           fi
 `, `kustomize-${ns}-${name}`);
+    }
+    case "k8s_service_ingress": {
+      const port = clamp(input.port, 8080, 1, 65535);
+      const selector = input.selector ?? `app=${name}`;
+      const host = input.host ?? "";
+      const ingressClass = input.ingressClass ?? "";
+      const tlsSecret = input.tlsSecret ?? "";
+      if (!SELECTOR.test(selector)) return { ok: false, error: "The selector is one label such as app=api or app.kubernetes.io/name=api." };
+      if (host && !HOST.test(host)) return { ok: false, error: "Enter the Ingress host name, such as api.acme.com, or leave it empty for a Service only." };
+      if (ingressClass && !DNS_LABEL.test(ingressClass)) return { ok: false, error: "The ingress class is a Kubernetes name such as nginx." };
+      if (tlsSecret && (!DNS_LABEL.test(tlsSecret) || !host)) return { ok: false, error: "The TLS secret is a Kubernetes name and needs an Ingress host." };
+      const [selKey, selValue] = selector.split("=");
+      const ingress = host ? `
+          ---
+          apiVersion: networking.k8s.io/v1
+          kind: Ingress
+          metadata:
+            name: ${name}
+            namespace: ${ns}
+            labels: { app.kubernetes.io/managed-by: v19 }
+            annotations: { v19.dev/commit: "$DEPLOY_COMMIT" }
+          spec:${ingressClass ? `\n            ingressClassName: ${ingressClass}` : ""}${tlsSecret ? `\n            tls: [{ hosts: [${host}], secretName: ${tlsSecret} }]` : ""}
+            rules:
+              - host: ${host}
+                http:
+                  paths:
+                    - { path: /, pathType: Prefix, backend: { service: { name: ${name}, port: { number: 80 } } } }` : "";
+      return ok(kube + `      - name: Write the Service${host ? " and Ingress" : ""}
+        run: |
+          cat > "$RUNNER_TEMP/v19-network.yaml" <<V19
+          apiVersion: v1
+          kind: Service
+          metadata:
+            name: ${name}
+            namespace: ${ns}
+            labels: { app.kubernetes.io/managed-by: v19 }
+            annotations: { v19.dev/commit: "$DEPLOY_COMMIT" }
+          spec:
+            type: ClusterIP
+            selector: { ${selKey}: ${selValue} }
+            ports:
+              - { name: http, port: 80, targetPort: ${port}, protocol: TCP }${ingress}
+          V19
+      - name: Show what changes and save what is there now
+        env:
+          NS: ${ns}
+        run: |
+          {
+            echo "### Applied manifest for $NAME at commit $DEPLOY_COMMIT"
+            echo '\`\`\`yaml'; cat "$RUNNER_TEMP/v19-network.yaml"; echo '\`\`\`'
+            echo "### Difference from what is running"
+            echo '\`\`\`diff'; kubectl diff -f "$RUNNER_TEMP/v19-network.yaml" || true; echo '\`\`\`'
+          } >> "$GITHUB_STEP_SUMMARY"
+          : > "$RUNNER_TEMP/v19-previous.yaml"
+          for kind in service${host ? " ingress" : ""}; do
+            if kubectl -n "$NS" get "$kind" "$NAME" > /dev/null 2>&1; then
+              { echo "---"; kubectl -n "$NS" get "$kind" "$NAME" -o yaml; } >> "$RUNNER_TEMP/v19-previous.yaml"
+            else
+              echo "$kind" >> "$RUNNER_TEMP/v19-new-kinds"
+            fi
+          done
+      - name: Apply, check the Service has endpoints${host ? " and the host answers" : ""}, or put back what was there
+        env:
+          NS: ${ns}
+          HOST: "${host}"
+          HEALTH: ${health}
+        run: |
+          restore() {
+            echo "$1; putting back what was there."
+            if [ -s "$RUNNER_TEMP/v19-previous.yaml" ]; then kubectl apply -f "$RUNNER_TEMP/v19-previous.yaml" || true; fi
+            if [ -f "$RUNNER_TEMP/v19-new-kinds" ]; then while read -r kind; do kubectl -n "$NS" delete "$kind" "$NAME" --ignore-not-found; done < "$RUNNER_TEMP/v19-new-kinds"; fi
+            exit 1
+          }
+          kubectl apply -f "$RUNNER_TEMP/v19-network.yaml" || restore "Apply failed"
+          for i in $(seq 1 ${observe * 6}); do
+            READY=$(kubectl -n "$NS" get endpointslices -l "kubernetes.io/service-name=$NAME" -o jsonpath='{range .items[*].endpoints[*]}{.conditions.ready}{"\\n"}{end}' | grep -c true || true)
+            if [ "$READY" -gt 0 ]; then break; fi
+            [ "$i" -lt ${observe * 6} ] || restore "The Service has no ready endpoints; check the selector ${selector}"
+            sleep 10
+          done
+          echo "The Service has $READY ready endpoint(s)."
+          if [ -n "$HOST" ]; then
+            for i in $(seq 1 ${observe * 6}); do
+              ADDRESS=$(kubectl -n "$NS" get ingress "$NAME" -o jsonpath='{.status.loadBalancer.ingress[0].ip}{.status.loadBalancer.ingress[0].hostname}')
+              if [ -n "$ADDRESS" ] && curl -fsS -o /dev/null --max-time 10 --connect-to "$HOST::$ADDRESS:" "${tlsSecret ? "https" : "http"}://$HOST$HEALTH" 2>/dev/null; then echo "$HOST answers on $ADDRESS."; exit 0; fi
+              [ "$i" -lt ${observe * 6} ] || restore "$HOST did not answer \${HEALTH} through the Ingress"
+              sleep 10
+            done
+          fi
+`, `k8s-network-${ns}-${name}`);
     }
     case "azure_web_app":
       return ok(azure + `      - name: Deploy to the staging slot
