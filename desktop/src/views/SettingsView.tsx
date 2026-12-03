@@ -739,6 +739,9 @@ function ProfileSection({ identity, prefs, onSave, preferencesLocked, onRequestS
       <InfoRow label="Authentication" value={identity.kind === "desktop_session" ? "Signed in through your browser" : "Administrator key"} />
       <ToggleRow title="Hide email address" detail="Partially mask the address in this desktop interface." enabled={prefs?.hide_email ?? false} disabled={preferencesLocked || !prefs} onToggle={() => prefs && void onSave({ ...prefs, hide_email: !prefs.hide_email })} />
     </Group>
+    <Group label="Privacy">
+      <ToggleRow title="Send crash reports" detail="Off unless you turn it on. When V19 crashes, it sends the error, the app version, your operating system and which screen was open to V19's own service, with no sign-in attached. Account, workspace, emails, links, file paths, IDs and credentials are removed on this device first, and again on our server. No other company receives them." enabled={prefs?.crash_reports_enabled === true} disabled={preferencesLocked || !prefs} onToggle={() => prefs && void onSave({ ...prefs, crash_reports_enabled: prefs.crash_reports_enabled !== true })} />
+    </Group>
     <div className="mt-5 flex items-center justify-between rounded-xl border border-white/[0.07] bg-white/2 p-4">
       <div><p className="text-sm text-zinc-200">Log out on this device</p><p className="mt-1 text-xs text-zinc-500">Removes the local credential from the operating-system vault.</p></div>
       <button data-help-id="settings.workspace.sign-out-open" type="button" onClick={onRequestSignOut} className="inline-flex items-center gap-2 rounded-lg border border-white/10 px-3 py-2 text-xs text-zinc-300 hover:bg-white/6"><LogOut className="h-3.5 w-3.5" />Log out</button>

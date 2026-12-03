@@ -8,6 +8,7 @@ mod computer_observation;
 mod application_focus;
 mod computer_input;
 mod config;
+mod crash_report;
 mod git;
 mod worktrees;
 mod repository_create;
@@ -105,6 +106,7 @@ fn main() {
             verification::run_repository_check,
             verification::prepare_repository_check,
             verification::cancel_repository_check,
+            crash_report::take_pending_crash_report,
             config::get_preferences,
             config::set_preferences,
             config::get_api_endpoint,
@@ -114,6 +116,9 @@ fn main() {
             tray::set_tray_pending_list,
         ])
         .setup(|app| {
+            // Opt-in crash reporter: a local note only; the web side decides whether it is sent.
+            crash_report::install(app.handle());
+
             // Keep the normal app viewport intact in local test builds too.
             // Developers can open the inspector explicitly when needed.
 

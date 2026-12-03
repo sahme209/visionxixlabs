@@ -101,6 +101,8 @@ export default function PrivacyPolicyPage() {
                 <li>AI requests you explicitly make in a workspace that has AI turned on: the context you send, the model used, token counts and cost. Context is sent to the selected AI provider only for that request</li>
                 <li>Prepaid AI credit balances, holds and debits, and payment confirmations from our payment processor (we do not store card numbers)</li>
                 <li>API keys: only a hash and a short prefix are stored; the full key is shown once when created</li>
+                <li>Desktop crash reports, only if you turn on &ldquo;Send crash reports&rdquo; in the desktop app (it is off by default): the error message and stack trace, app version, operating system and the name of the screen that was open. Emails, links, file paths, IDs, quoted text and credentials are removed on your device and again on our server, and no sign-in, account or workspace is attached. Reports go to our own service, not a third-party crash vendor, and are deleted after 90 days</li>
+                <li>Offline copies in the desktop app: to keep working without a connection, the desktop app saves recent answers it read (for example your deployment and ticket lists) on your device for up to three days. They stay on your device, belong to the signed-in account and are erased when you sign out. Sign-in, key, pairing and billing answers are never saved</li>
                 <li>Questions asked of the Ask V19 support chat on our website. Answers come from our public documentation; messages that look like secrets are refused and not stored</li>
               </ul>
               <p className="text-zinc-300 leading-relaxed mt-3">

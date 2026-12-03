@@ -55,6 +55,14 @@ let activeDrain: Promise<void> | undefined;
 // ambient hook from hammering a sustained outage every 15s.
 const MIN_RETRY_BACKOFF_MS = 30_000;
 
+/**
+ * A vote cast while offline is only sent if the device reconnects soon. An
+ * approval delivered hours later could unblock a deploy nobody is watching, so
+ * older votes are dropped with a notice and the person votes again.
+ */
+export const QUEUED_VOTE_MAX_AGE_MINUTES = 30;
+const QUEUED_VOTE_MAX_AGE_MS = QUEUED_VOTE_MAX_AGE_MINUTES * 60_000;
+
 function isTauri(): boolean {
   return typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
 }
@@ -141,6 +149,14 @@ async function drainSnapshot(): Promise<void> {
   const snapshot = [...cache];
   const remaining: QueuedVote[] = [];
   for (const v of snapshot) {
+    const enqueuedMs = Date.parse(v.enqueuedAt);
+    if (!Number.isFinite(enqueuedMs) || now - enqueuedMs > QUEUED_VOTE_MAX_AGE_MS) {
+      void notifyResult({
+        title: `Queued vote not sent · ${v.decision}`,
+        body: `${shortId(v.runId)} waited more than ${QUEUED_VOTE_MAX_AGE_MINUTES} minutes for a connection, so it was dropped. Open Approvals to vote again.`,
+      });
+      continue;
+    }
     const lastAttemptMs = v.lastAttemptAt ? Date.parse(v.lastAttemptAt) : 0;
     if (now - lastAttemptMs < MIN_RETRY_BACKOFF_MS) {
       remaining.push(v);

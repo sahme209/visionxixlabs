@@ -1,4 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
+import { setCrashReportsEnabled } from "./crashReporter";
 
 export interface DesktopPreferences {
   theme: "dark" | "light" | "system";
@@ -19,6 +20,8 @@ export interface DesktopPreferences {
   branch_prefix: string;
   max_worktrees: number;
   max_worktree_size_gb: number;
+  /** Opt-in: send scrubbed crash reports to V19's own service. Off unless the person turns it on. */
+  crash_reports_enabled?: boolean;
 }
 
 let removeThemeListener: (() => void) | undefined;
@@ -42,6 +45,7 @@ export function applyDesktopPreferences(preferences: DesktopPreferences) {
   root.dataset.density = preferences.interface_density;
   root.dataset.reduceMotion = preferences.reduce_motion ? "true" : "false";
   root.dataset.highContrast = preferences.high_contrast ? "true" : "false";
+  setCrashReportsEnabled(preferences.crash_reports_enabled === true);
 }
 
 // A Settings view can unmount while native storage is settling. Keep ordering

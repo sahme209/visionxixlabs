@@ -3,8 +3,11 @@ import ReactDOM from "react-dom/client";
 import { DesktopStartupGate } from "./DesktopStartupGate";
 import "./styles.css";
 import { installDesktopFetchBridge } from "./lib/desktopTransport";
+import { installCrashReporter } from "./lib/crashReporter";
 
 installDesktopFetchBridge();
+// Listeners only; nothing is collected or sent unless crash reports are turned on in Settings.
+installCrashReporter();
 
 // Paint a locked startup status immediately. The gate hydrates the explicitly
 // selected credential before App verifies identity or loads operational data.

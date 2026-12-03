@@ -41,3 +41,9 @@ it("releases the drain lock after an unexpected client rejection",async()=>{
  const {enqueueVote,drainVoteQueue}=await import("../../../desktop/src/lib/voteQueue");await enqueueVote(vote("first"));m.decide.mockRejectedValueOnce(new Error("synthetic transport"));
  await expect(drainVoteQueue()).rejects.toThrow("synthetic transport");m.decide.mockResolvedValue(delivered);await drainVoteQueue();expect(m.decide).toHaveBeenCalledTimes(2);expect(m.stored).toEqual([]);
 });
+it("drops a vote that waited longer than the offline window instead of sending it late",async()=>{
+ const {enqueueVote,drainVoteQueue,QUEUED_VOTE_MAX_AGE_MINUTES}=await import("../../../desktop/src/lib/voteQueue");await enqueueVote(vote("stale"));
+ const later=Date.now()+(QUEUED_VOTE_MAX_AGE_MINUTES+1)*60_000;const clock=vi.spyOn(Date,"now").mockReturnValue(later);
+ try{await drainVoteQueue();}finally{clock.mockRestore();}
+ expect(m.decide).not.toHaveBeenCalled();expect(m.stored).toEqual([]);expect(m.notify).toHaveBeenCalledWith(expect.objectContaining({title:"Queued vote not sent · approved"}));
+});

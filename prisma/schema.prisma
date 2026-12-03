@@ -6879,3 +6879,23 @@ model DeploymentRolloutEvent {
 
   @@index([organizationId, executionId, createdAt], map: "DeploymentRolloutEvent_execution_idx")
 }
+
+/// Opt-in desktop crash reports. Scrubbed on the device and again on the server:
+/// no account, workspace, email, URL, file path or credential is ever stored.
+model DesktopCrashReport {
+  id          String   @id @default(cuid())
+  /// Groups the same bug across machines (kind + message shape + top frames).
+  fingerprint String
+  kind        String
+  message     String   @db.Text
+  stack       Json
+  appVersion  String
+  platform    String
+  arch        String
+  view        String
+  occurredAt  DateTime
+  createdAt   DateTime @default(now())
+
+  @@index([fingerprint, createdAt], map: "DesktopCrashReport_fingerprint_idx")
+  @@index([createdAt], map: "DesktopCrashReport_createdAt_idx")
+}

@@ -22,6 +22,9 @@ pub struct Preferences {
     pub branch_prefix: String,
     pub max_worktrees: u32,
     pub max_worktree_size_gb: u32,
+    /// Opt-in: send scrubbed crash reports to V19's own service. Off by default.
+    #[serde(default)]
+    pub crash_reports_enabled: bool,
 }
 
 impl Default for Preferences {
@@ -45,6 +48,7 @@ impl Default for Preferences {
             branch_prefix: "axiom/".into(),
             max_worktrees: 25,
             max_worktree_size_gb: 50,
+            crash_reports_enabled: false,
         }
     }
 }
@@ -102,6 +106,7 @@ pub async fn get_preferences(app: tauri::AppHandle) -> Result<Preferences, Strin
             .unwrap_or_else(|| "axiom/".into()),
         max_worktrees: store.get("max_worktrees").and_then(|v| v.as_u64()).unwrap_or(25) as u32,
         max_worktree_size_gb: store.get("max_worktree_size_gb").and_then(|v| v.as_u64()).unwrap_or(50) as u32,
+        crash_reports_enabled: store.get("crash_reports_enabled").and_then(|v| v.as_bool()).unwrap_or(false),
     };
 
     Ok(prefs)
@@ -165,6 +170,7 @@ pub async fn set_preferences(app: tauri::AppHandle, prefs: Preferences) -> Resul
     store.set("branch_prefix", serde_json::json!(prefs.branch_prefix));
     store.set("max_worktrees", serde_json::json!(prefs.max_worktrees));
     store.set("max_worktree_size_gb", serde_json::json!(prefs.max_worktree_size_gb));
+    store.set("crash_reports_enabled", serde_json::json!(prefs.crash_reports_enabled));
 
     store.save().map_err(|e| e.to_string())?;
     Ok(())
