@@ -21,6 +21,9 @@ name: Desktop release
 #   APPLE_PASSWORD            — App-Specific password for notarization
 #   APPLE_TEAM_ID
 #   GPG_PRIVATE_KEY          — armored private key used for detached asset signatures
+#   TAURI_SIGNING_PRIVATE_KEY — minisign key that signs in-app update packages (its public half is
+#                               plugins.updater.pubkey in desktop/src-tauri/tauri.conf.json)
+#   TAURI_SIGNING_PRIVATE_KEY_PASSWORD — its password (empty)
 # Publication-only variables (not verified by merely naming them):
 #   AXIOM_DESKTOP_PUBLICATION_READY — true only after actual reviewer protection is checked
 #   AXIOM_DESKTOP_PUBLIC_KEY_FINGERPRINT — reviewed uppercase public-key fingerprint
@@ -303,9 +306,13 @@ jobs:
           APPLE_ID:                    ${{ startsWith(matrix.platform, 'macos-') && secrets.APPLE_ID || '' }}
           APPLE_PASSWORD:              ${{ startsWith(matrix.platform, 'macos-') && secrets.APPLE_PASSWORD || '' }}
           APPLE_TEAM_ID:               ${{ startsWith(matrix.platform, 'macos-') && secrets.APPLE_TEAM_ID || '' }}
+          # Signs the in-app update packages (.app.tar.gz on macOS, the installers elsewhere) with the
+          # update key whose public half is compiled into the app. Installer bytes are not changed.
+          TAURI_SIGNING_PRIVATE_KEY:          ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         with:
           projectPath: desktop
-          args: --target ${{ matrix.target }}
+          args: --target ${{ matrix.target }} --config src-tauri/tauri.updater.conf.json
 
       - name: Validate exact prebuilt Windows installers
         if: matrix.label == 'windows-x64'
@@ -388,6 +395,43 @@ jobs:
             echo "artifact_notarized=$notarized"
           } > "desktop/release-attestation-${{ matrix.label }}.env"
 
+      - name: Collect signed in-app update packages
+        env:
+          VERSION: ${{ needs.validate-release.outputs.version }}
+          EXPECTED_APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          bundle="desktop/src-tauri/target/${{ matrix.target }}/release/bundle"
+          out=desktop/updater
+          rm -rf "$out"; mkdir -p "$out"
+          need_sig() { [ -s "$1.sig" ] || { echo "Missing update signature for $(basename "$1"). Is TAURI_SIGNING_PRIVATE_KEY set?" >&2; exit 1; }; }
+          case "${{ matrix.label }}" in
+            macos-arm|macos-intel)
+              [ "${{ matrix.label }}" = macos-arm ] && arch=aarch64 || arch=x64
+              archives=$(find "$bundle/macos" -maxdepth 1 -type f -name '*.app.tar.gz')
+              test "$(printf '%s\n' "$archives" | grep -c .)" = 1
+              need_sig "$archives"
+              # The update package must hold the same signed, notarized and stapled app as the disk image.
+              check=$(mktemp -d); trap 'rm -rf "$check"' EXIT
+              tar -xzf "$archives" -C "$check"
+              app=$(find "$check" -maxdepth 1 -name '*.app' -print -quit); test -n "$app"
+              codesign --verify --deep --strict "$app"
+              xcrun stapler validate "$app"
+              codesign -dv "$app" 2>&1 | grep -qx "TeamIdentifier=$EXPECTED_APPLE_TEAM_ID"
+              test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$app/Contents/Info.plist")" = "$VERSION"
+              cp "$archives" "$out/V19_${VERSION}_${arch}.app.tar.gz"
+              cp "$archives.sig" "$out/V19_${VERSION}_${arch}.app.tar.gz.sig"
+              ;;
+            windows-x64)
+              for f in "$bundle"/nsis/*-setup.exe "$bundle"/msi/*.msi; do need_sig "$f"; cp "$f.sig" "$out/$(basename "$f").sig"; done
+              ;;
+            linux-x64)
+              for f in "$bundle"/appimage/*.AppImage; do need_sig "$f"; cp "$f.sig" "$out/$(basename "$f").sig"; done
+              ;;
+          esac
+          test -n "$(ls -A "$out")"
+
       - name: Record platform candidate provenance
         env:
           SOURCE_SHA: ${{ github.sha }}
@@ -452,7 +496,15 @@ jobs:
             validateWindowsQa(JSON.parse(bytes), assets, { sourceSha: SOURCE_SHA, releaseTag: RELEASE_TAG, version: VERSION, runId: CANDIDATE_RUN_ID, runAttempt: CANDIDATE_RUN_ATTEMPT, target: TARGET });
             windowsInstalledQa = { fileName: 'windows-installed-release-qa.json', sha256: crypto.createHash('sha256').update(bytes).digest('hex') };
           }
-          fs.writeFileSync(`desktop/candidate-${PLATFORM}.json`, JSON.stringify({ schema: 1, sourceSha: SOURCE_SHA, releaseTag: RELEASE_TAG, version: VERSION, runId: CANDIDATE_RUN_ID, platform: PLATFORM, target: TARGET, assets, ...(windowsInstalledQa ? { windowsInstalledQa } : {}) }, null, 2));
+          // Signed in-app update packages and signatures, collected in the previous step.
+          const updater = fs.readdirSync('desktop/updater').sort().map(name => {
+            const file = path.join('desktop/updater', name);
+            if (!fs.lstatSync(file).isFile()) throw Error('Invalid update package');
+            const bytes = fs.readFileSync(file);
+            return { fileName: name, sizeBytes: bytes.length, sha256: crypto.createHash('sha256').update(bytes).digest('hex') };
+          });
+          if (!updater.length) throw Error('No signed update package');
+          fs.writeFileSync(`desktop/candidate-${PLATFORM}.json`, JSON.stringify({ schema: 1, sourceSha: SOURCE_SHA, releaseTag: RELEASE_TAG, version: VERSION, runId: CANDIDATE_RUN_ID, platform: PLATFORM, target: TARGET, assets, updater, ...(windowsInstalledQa ? { windowsInstalledQa } : {}) }, null, 2));
           NODE
 
       - name: Upload artefact
@@ -471,6 +523,7 @@ jobs:
             desktop/candidate-${{ matrix.label }}.json
             desktop/windows-installed-release-qa.json
             desktop/packaged-macos-${{ matrix.label }}.json
+            desktop/updater/*
           if-no-files-found: error
 
   verify-candidate:
@@ -595,9 +648,31 @@ jobs:
               fs.copyFileSync(matches[0], path.join('flat', outputName));
               seenNames.add(asset.fileName); verified.push({ ...asset, fileName: outputName, platform: manifest.platform, target: manifest.target });
             }
+            // Signed in-app update packages: each signature pairs with an installer above (Windows, Linux)
+            // or with its update archive (macOS). Bytes are re-hashed like installers.
+            const updaterNames = { 'macos-arm': new RegExp(`^V19_${VERSION.replace(/\./g, '\\.')}_aarch64\\.app\\.tar\\.gz(\\.sig)?$`), 'macos-intel': new RegExp(`^V19_${VERSION.replace(/\./g, '\\.')}_x64\\.app\\.tar\\.gz(\\.sig)?$`), 'windows-x64': /\.(exe|msi)\.sig$/, 'linux-x64': /\.AppImage\.sig$/ };
+            if (manifest.platform === 'sbom') { if (manifest.updater !== undefined) throw Error('Unexpected update packages'); continue; }
+            if (!Array.isArray(manifest.updater) || !manifest.updater.length) throw Error('Missing signed update packages');
+            const updaterSet = new Set(manifest.updater.map(entry => entry?.fileName));
+            for (const entry of manifest.updater) {
+              if (typeof entry?.fileName !== 'string' || !updaterNames[manifest.platform].test(entry.fileName) || seenNames.has(entry.fileName) || !/^[a-f0-9]{64}$/.test(entry.sha256) || !Number.isSafeInteger(entry.sizeBytes) || entry.sizeBytes <= 0 || entry.sizeBytes > 1048576 * 600) throw Error('Unsafe or duplicate update package');
+              const partner = entry.fileName.endsWith('.sig') ? entry.fileName.slice(0, -4) : `${entry.fileName}.sig`;
+              const pairedWithInstaller = entry.fileName.endsWith('.sig') && manifest.assets.some(asset => asset.fileName === partner);
+              if (!updaterSet.has(partner) && !pairedWithInstaller) throw Error('Update package without its signature');
+              const matches = files.filter(candidate => path.basename(candidate) === entry.fileName);
+              if (matches.length !== 1) throw Error('Missing or colliding update package');
+              const bytes = fs.readFileSync(matches[0]);
+              if (bytes.length !== entry.sizeBytes || crypto.createHash('sha256').update(bytes).digest('hex') !== entry.sha256) throw Error('Update package bytes changed');
+              if (outputNames.has(entry.fileName)) throw Error('Normalized candidate filename collision');
+              outputNames.add(entry.fileName);
+              fs.copyFileSync(matches[0], path.join('flat', entry.fileName));
+              seenNames.add(entry.fileName); verified.push({ ...entry, kind: 'updater', platform: manifest.platform, target: manifest.target });
+            }
           }
           const payloadFiles = files.filter(file => /\.(dmg|msi|exe|AppImage|deb|rpm)$/.test(file) || path.basename(file) === 'axiom-agent.sbom.cdx.json');
-          if (payloadFiles.length !== verified.length) throw Error('Unmanifested candidate installer');
+          if (payloadFiles.length !== verified.filter(asset => asset.kind !== 'updater').length) throw Error('Unmanifested candidate installer');
+          const updaterFiles = files.filter(file => /\.(app\.tar\.gz|sig)$/.test(file));
+          if (updaterFiles.length !== verified.filter(asset => asset.kind === 'updater').length) throw Error('Unmanifested update package');
           fs.writeFileSync(`flat/Axiom-Agent-${RELEASE_TAG}-candidate-manifest.json`, JSON.stringify({ schema: 1, sourceSha: SOURCE_SHA, releaseTag: RELEASE_TAG, version: VERSION, runId: CANDIDATE_RUN_ID, rawArtifacts, assets: verified, windowsInstalledQa }, null, 2));
           NODE
           sbom="flat/Axiom-Agent-${RELEASE_TAG}-sbom.cdx.json"
@@ -732,7 +807,7 @@ jobs:
           cat > release-notes.md <<NOTES
           # V19 $RELEASE_TAG
 
-          macOS disk images are signed with the Vision XIX Labs Developer ID and notarized by Apple, with the notarization ticket stapled; the release job verifies the signature, Gatekeeper acceptance and ticket on the exact files published here. On Windows, the Microsoft Store edition (V19 Studio, ID 9NT5CQGD24GL) is signed by Microsoft; the direct MSI and EXE installers here are not Authenticode-signed. Every installer and the SBOM have a detached GPG signature from the Vision XIX Labs release key and a SHA-256 entry in the source-bound candidate manifest. Automatic in-app updates are not configured; use reviewed manual installation.
+          macOS disk images are signed with the Vision XIX Labs Developer ID and notarized by Apple, with the notarization ticket stapled; the release job verifies the signature, Gatekeeper acceptance and ticket on the exact files published here. On Windows, the Microsoft Store edition (V19 Studio, ID 9NT5CQGD24GL) is signed by Microsoft; the direct MSI and EXE installers here are not Authenticode-signed. Every installer and the SBOM have a detached GPG signature from the Vision XIX Labs release key and a SHA-256 entry in the source-bound candidate manifest. From 0.1.34 V19 updates itself from this release: the macOS .app.tar.gz packages and the Windows and Linux AppImage installers each have a .sig update signature that the app checks against its built-in update key before installing, and new releases reach installs in stages.
 
           The public artifact-repository tag is not the private source commit. Source provenance:
           source-commit: $SOURCE_SHA
@@ -745,6 +820,7 @@ jobs:
           windows-store-signed: true
           linux-artifact-signed: true
           linux-signature: gpg-detached
+          in-app-updates: minisign-staged
           NOTES
           # Atomically claim a previously absent public artifact tag. This
           # tag belongs to the artifact repo, not the private source history.
@@ -928,7 +1004,7 @@ jobs:
           cat > release-notes.md <<NOTES
           # V19 $RELEASE_TAG
 
-          macOS disk images are signed with the Vision XIX Labs Developer ID and notarized by Apple, with the notarization ticket stapled; the release job verifies the signature, Gatekeeper acceptance and ticket on the exact files published here. On Windows, the Microsoft Store edition (V19 Studio, ID 9NT5CQGD24GL) is signed by Microsoft; the direct MSI and EXE installers here are not Authenticode-signed. Every installer and the SBOM have a detached GPG signature from the Vision XIX Labs release key and a SHA-256 entry in the source-bound candidate manifest. Automatic in-app updates are not configured; use reviewed manual installation.
+          macOS disk images are signed with the Vision XIX Labs Developer ID and notarized by Apple, with the notarization ticket stapled; the release job verifies the signature, Gatekeeper acceptance and ticket on the exact files published here. On Windows, the Microsoft Store edition (V19 Studio, ID 9NT5CQGD24GL) is signed by Microsoft; the direct MSI and EXE installers here are not Authenticode-signed. Every installer and the SBOM have a detached GPG signature from the Vision XIX Labs release key and a SHA-256 entry in the source-bound candidate manifest. From 0.1.34 V19 updates itself from this release: the macOS .app.tar.gz packages and the Windows and Linux AppImage installers each have a .sig update signature that the app checks against its built-in update key before installing, and new releases reach installs in stages.
 
           The public artifact-repository tag is not the private source commit. Source provenance:
           source-commit: $SOURCE_SHA
@@ -941,6 +1017,7 @@ jobs:
           windows-store-signed: true
           linux-artifact-signed: true
           linux-signature: gpg-detached
+          in-app-updates: minisign-staged
           NOTES
           # Atomically claim a previously absent public artifact tag. This
           # tag belongs to the artifact repo, not the private source history.

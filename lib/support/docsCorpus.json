@@ -349,112 +349,112 @@
    "title": "Installer availability and download pauses",
    "text": "Check Windows availability and the corresponding macOS and Linux links ask the service to check the current release manifest for that platform. If the service confirms an installer, the link can continue to the matching file. Desktop downloads are temporarily paused means the required service storage checks are unavailable. Release status unavailable means the current installer status could not be verified. To recheck installer availability, choose Recheck release status on the download page . From the installer availability screen, choose Return to downloads . Check the release and platform details before installing.",
    "source": "app/docs/desktop-install/page.tsx",
-   "sourceSha256": "791844055369995610478b69d825e4ea5e67a526421c8c252bd40af73796d8d6"
+   "sourceSha256": "484b990988ac25c23018a4bc529c296a94eb394bdb1e03c81ab938299c0f3e1f"
   },
   {
    "href": "/docs/desktop-install#current-state",
    "title": "What the current desktop build delivers",
    "text": "Installed workspace — desktop navigation for releases, approvals, connectors, validation, audit evidence, and related operational views Desktop authentication — browser-approved pairing returns control to the installed application Repository workspace — select, clone, inspect, edit, branch, commit, push, and open pull requests with repository-scoped access Native shell — tray and notification integrations are available for supported application events Explicit connection state — unavailable APIs, missing credentials, and connector failures remain visible Persisted app state — nonsecret preferences use the file-backed app store; session credentials use the configured native vault. Persistence, upgrade migration, and vault-denial recovery require acceptance on each supported operating system.",
    "source": "app/docs/desktop-install/page.tsx",
-   "sourceSha256": "791844055369995610478b69d825e4ea5e67a526421c8c252bd40af73796d8d6"
+   "sourceSha256": "484b990988ac25c23018a4bc529c296a94eb394bdb1e03c81ab938299c0f3e1f"
   },
   {
    "href": "/docs/desktop-install#requirements",
    "title": "System requirements",
    "text": "macOS — Apple Silicon or Intel build matching your Mac; the release currently targets macOS 12 or later Windows — Windows 10 or 11 on x64 with Microsoft Edge WebView2 available Linux — x64 desktop with WebKitGTK 4.1 and GTK 3 runtime dependencies; use AppImage, Debian, or RPM packaging as appropriate Browser engine for Tailwind 4 source builds — Safari 16.4+, Chrome 111+, or Firefox 128+. Desktop webviews need compatible engine updates; keep your operating system's web engine up to date. Network — HTTPS access to the configured V19 API and any integrations you enable External accounts — identity-provider and connector accounts remain your organization's responsibility; permissions vary by connector",
    "source": "app/docs/desktop-install/page.tsx",
-   "sourceSha256": "791844055369995610478b69d825e4ea5e67a526421c8c252bd40af73796d8d6"
+   "sourceSha256": "484b990988ac25c23018a4bc529c296a94eb394bdb1e03c81ab938299c0f3e1f"
   },
   {
    "href": "/docs/desktop-install#install-macos",
    "title": "Install — macOS (Apple Silicon + Intel)",
    "text": "Visit /download . Choose Apple Silicon or Intel. A verified download link points directly to the matching asset from the current desktop-v* release. Check the download page for the selected installer's verification details. If a matching detached .asc signature and a release public key are published, download both and run gpg --verify installer.dmg.asc installer.dmg using the actual filenames. Compare the SHA-256 digest when one is published. A missing signature or digest means that check is unavailable; if your organization requires it, wait for a release that provides it. Mount the disk image, drag V19 to /Applications , and eject the image. The download page states whether each macOS build is signed and notarized. If it reports an unsigned developer build, right-click the app, choose Open , and review the warning. Organizations that forbid unsigned software should not install that asset. Choose browser sign-in in the app. Your browser approves the pairing request and the installed application polls for the scoped desktop session. A browser redirect is part of desktop authentication, not a separate web product.",
    "source": "app/docs/desktop-install/page.tsx",
-   "sourceSha256": "791844055369995610478b69d825e4ea5e67a526421c8c252bd40af73796d8d6"
+   "sourceSha256": "484b990988ac25c23018a4bc529c296a94eb394bdb1e03c81ab938299c0f3e1f"
   },
   {
    "href": "/docs/desktop-install#install-windows",
    "title": "Install — Windows x64",
    "text": "The simplest way on Windows is V19 Studio in the Microsoft Store . Microsoft signs and updates it, so there is no SmartScreen warning. To use the direct installer instead, follow these steps. The generic Windows download prefers the MSI when it is present in the live manifest. The release page also exposes the NSIS .exe . If the selected installer has a matching .asc signature and release public key, verify that signature before running it. Compare the published SHA-256 digest when available. A .asc signature is not Windows Authenticode signing. For a Windows install signed by Microsoft, use the Microsoft Store version. Unsigned builds can trigger SmartScreen. Review the publisher state and your organization's policy before choosing More info → Run anyway . Complete the installer, launch V19, and approve the desktop pairing flow in your browser.",
    "source": "app/docs/desktop-install/page.tsx",
-   "sourceSha256": "791844055369995610478b69d825e4ea5e67a526421c8c252bd40af73796d8d6"
+   "sourceSha256": "484b990988ac25c23018a4bc529c296a94eb394bdb1e03c81ab938299c0f3e1f"
   },
   {
    "href": "/docs/desktop-install#install-linux",
    "title": "Install — Linux x64",
    "text": "The generic Linux button prefers AppImage. The release page also provides .deb and .rpm assets when available. When a matching detached .asc signature and release public key are published, verify the selected package before installation. Compare its published SHA-256 digest when available. Do not assume every package includes a signature; if required verification is missing, wait for an appropriate release. Run the commands for the package you verified. These examples use v0.1.33. Substitute the exact filename for the version you downloaded. chmod +x ./V19_0.1.33_amd64.AppImage ./V19_0.1.33_amd64.AppImage sudo dpkg -i ./V19_0.1.33_amd64.deb sudo rpm -i ./V19-0.1.33-1.x86_64.rpm Open V19 from the desktop menu or AppImage and approve the pairing flow in your browser.",
    "source": "app/docs/desktop-install/page.tsx",
-   "sourceSha256": "791844055369995610478b69d825e4ea5e67a526421c8c252bd40af73796d8d6"
+   "sourceSha256": "484b990988ac25c23018a4bc529c296a94eb394bdb1e03c81ab938299c0f3e1f"
   },
   {
    "href": "/docs/desktop-install#updates",
-   "title": "Desktop installer updates, website deployments and release notes",
-   "text": "A website deployment does not replace the application installed on your computer. Desktop changes arrive through a separately published installer. In releases that include About this app , open Settings → General and check Installed version . This value comes from the installed app. Unavailable means it could not be read, not that a newer version is installed. Older releases may not have this section. Review releases opens the download page in your browser. It does not download, install, or update the app. Compare the installed version with the selected public release and review that installer's verification details. The current desktop installer does not update automatically. Check the download page for a newer verified tag and install it manually. Review the public V19 release notes before upgrading.",
+   "title": "Desktop updates, going back, and website deployments",
+   "text": "A website deployment does not replace or update the desktop app installed on your computer. Desktop changes arrive as a separately published, signed release, and a newer V19 version installs from inside the app. From V19 0.1.34, V19 updates itself. It checks for a new release shortly after it starts and every six hours. When one is ready, a notice at the top of the window offers Update and restart ; nothing installs until you choose it, and V19 reopens where you left off. Every update package is signed with the V19 update key built into the app and is checked before it installs, so a package that does not match is never run. Earlier versions do not update themselves: install 0.1.34 or later once from the download page . Releases arrive in stages. A new release goes to about 10% of installs at first, half after a day and everyone after three days. If a problem shows up, Vision XIX Labs can pause the release so nobody new receives it, or withdraw it: installs already on a withdrawn release are offered the previous good release automatically. Going back a version. Open Settings → General → About this app and choose Go back to previous version , then Go back now . V19 installs the previous signed release and restarts; your workspace, sign-in and settings stay as they are. You can update again at any time. V19 never goes back to a release older than 0.1.34. Where in-app updates are off. The Microsoft Store edition is updated by the Store. Linux .deb and .rpm installs are updated b",
    "source": "app/docs/desktop-install/page.tsx",
-   "sourceSha256": "791844055369995610478b69d825e4ea5e67a526421c8c252bd40af73796d8d6"
+   "sourceSha256": "484b990988ac25c23018a4bc529c296a94eb394bdb1e03c81ab938299c0f3e1f"
   },
   {
    "href": "/docs/desktop-install#enterprise",
    "title": "Deploy V19 across your organization",
    "text": "IT teams can push V19 from their own software catalog or company app store with Microsoft Intune, Configuration Manager (SCCM), Jamf or their Linux package tooling. Every installer is listed with its SHA-256 checksum and a detached GPG signature on the release page; verify them before you add a package to your catalog. The IT deployment guide covers every package, Group Policy and configuration-profile settings, and how to check signatures and build provenance. Windows (Intune, SCCM, other tools) Use the .msi . It installs for all users under Program Files and keeps the same upgrade code in every release, so a newer MSI replaces the older one. In Intune, add it as a line-of-business app; Intune detects it by its product code. Silent install and removal: msiexec /i V19_0.1.33_x64_en-US.msi /qn /norestart msiexec /x V19_0.1.33_x64_en-US.msi /qn /norestart The direct installers are not Authenticode-signed, so SmartScreen can warn when people install by hand; managed installs are not affected. The Microsoft Store edition (V19 Studio, ID 9NT5CQGD24GL) is signed by Microsoft and can be deployed from Intune as a Microsoft Store app or with winget. macOS (Jamf, Intune) Check the download page for the release you deploy: current macOS disk images are signed and notarized, and Windows builds are not yet Authenticode-signed. Deploy the .dmg directly where your tool supports disk images, such as Intune's macOS app (DMG) type, or turn it into a package for Jamf: hdiutil attach V19_0.1.33_",
    "source": "app/docs/desktop-install/page.tsx",
-   "sourceSha256": "791844055369995610478b69d825e4ea5e67a526421c8c252bd40af73796d8d6"
+   "sourceSha256": "484b990988ac25c23018a4bc529c296a94eb394bdb1e03c81ab938299c0f3e1f"
   },
   {
    "href": "/docs/enterprise-deployment#packages",
    "title": "Which package to approve",
    "text": "Every file is listed on the download page and the public release page with its size, SHA-256 checksum and detached GPG signature. The direct Windows installers are not yet Authenticode-signed, so SmartScreen can warn when someone opens them by hand; installs pushed by Intune or Configuration Manager are not affected, and the Store edition has no warning. Each release is installed on clean Windows and macOS machines the way an MDM would install it: a silent MSI install with Group Policy values applied and then removed, and the notarized disk image wrapped as a package with managed preferences. The enterprise packaging runs are public.",
    "source": "app/docs/enterprise-deployment/page.tsx",
-   "sourceSha256": "039776ce87bf317265d2ea53c5b73936773d80b3197abc6a23a7497f71be7abb"
+   "sourceSha256": "67c2ccb6b1e9d122463477739ab9a20112f8bc4f128f98de3d1d8b152b433a2a"
   },
   {
    "href": "/docs/enterprise-deployment#windows",
    "title": "Windows: Intune, Configuration Manager, winget",
    "text": "Microsoft Store (recommended) In Intune, add an app of type Microsoft Store app (new) , search for V19 Studio and assign it as required or available. Microsoft installs it for each user and updates it automatically. With winget, for example from a Configuration Manager script or a provisioning package: winget install --id 9NT5CQGD24GL --source msstore --accept-package-agreements --accept-source-agreements --silent MSI The MSI installs for all users under Program Files and keeps the same upgrade code in every release ( {\" \"} ), so a newer MSI replaces the older one. Intune detects it by its product code; Configuration Manager can use the MSI product code or the upgrade code as the detection rule. msiexec /i V19_0.1.30_x64_en-US.msi /qn /norestart /l*v %TEMP%\\\\v19-install.log msiexec /x V19_0.1.30_x64_en-US.msi /qn /norestart The MSI is not listed in the community winget repository yet. Until it is, use the Store ID above with winget, or deploy the MSI directly. Per-user installer (.exe) The -setup.exe installs for the current user without administrator rights. Silent install is /S ; remove it with the uninstaller in the user's profile, also with /S . V19_0.1.30_x64-setup.exe /S Detection and version reporting The MSI and the per-user installer both register V19 under the standard uninstall keys with the display name V19 . This script works as an Intune custom detection rule (it prints the version and exits 0 when V19 is installed) and as an inventory check. The Microsoft Store",
    "source": "app/docs/enterprise-deployment/page.tsx",
-   "sourceSha256": "039776ce87bf317265d2ea53c5b73936773d80b3197abc6a23a7497f71be7abb"
+   "sourceSha256": "67c2ccb6b1e9d122463477739ab9a20112f8bc4f128f98de3d1d8b152b433a2a"
   },
   {
    "href": "/docs/enterprise-deployment#macos",
    "title": "macOS: Intune, Jamf, Kandji",
    "text": "The disk images are signed with the Vision XIX Labs Developer ID and notarized by Apple, with the ticket stapled, so Gatekeeper accepts them without an internet check. The bundle identifier is com.visionxixlabs.axiom ; use it with CFBundleShortVersionString as the detection rule. Intune: add a macOS app (DMG) and upload the disk image for your Macs' chip. Jamf Pro / Kandji: upload the DMG as a custom app, or wrap the app in a package for your catalog: hdiutil attach V19_0.1.30_aarch64.dmg -nobrowse -mountpoint /tmp/v19 pkgbuild --component /tmp/v19/V19.app --install-location /Applications V19-0.1.30.pkg hdiutil detach /tmp/v19 The app inside stays signed and notarized. Sign the wrapper with your own installer certificate if your tool requires a signed package (for example Intune's macOS LOB .pkg type). To report the installed version, for example as a Jamf Pro extension attribute: {`#!/bin/sh v=$(defaults read /Applications/V19.app/Contents/Info.plist CFBundleShortVersionString 2>/dev/null) echo \" \\$ \"`}",
    "source": "app/docs/enterprise-deployment/page.tsx",
-   "sourceSha256": "039776ce87bf317265d2ea53c5b73936773d80b3197abc6a23a7497f71be7abb"
+   "sourceSha256": "67c2ccb6b1e9d122463477739ab9a20112f8bc4f128f98de3d1d8b152b433a2a"
   },
   {
    "href": "/docs/enterprise-deployment#linux",
    "title": "Linux",
    "text": "Add the .deb or .rpm to your internal repository and install it with your configuration tooling: sudo apt install ./V19_0.1.30_amd64.deb sudo dnf install ./V19-0.1.30-1.x86_64.rpm",
    "source": "app/docs/enterprise-deployment/page.tsx",
-   "sourceSha256": "039776ce87bf317265d2ea53c5b73936773d80b3197abc6a23a7497f71be7abb"
+   "sourceSha256": "67c2ccb6b1e9d122463477739ab9a20112f8bc4f128f98de3d1d8b152b433a2a"
   },
   {
    "href": "/docs/enterprise-deployment#verify",
    "title": "Check every file before it enters your catalog",
    "text": "Download the release public key once from the release repository ( axiom-public-key.asc ) and confirm its fingerprint is 857B 2A06 984C D231 559F 4BB4 7A96 19F5 9D35 D120 . Then: Each release also publishes a CycloneDX software bill of materials ( -sbom.cdx.json ) and a source-bound candidate manifest listing the source commit, build run and SHA-256 of every file.",
    "source": "app/docs/enterprise-deployment/page.tsx",
-   "sourceSha256": "039776ce87bf317265d2ea53c5b73936773d80b3197abc6a23a7497f71be7abb"
+   "sourceSha256": "67c2ccb6b1e9d122463477739ab9a20112f8bc4f128f98de3d1d8b152b433a2a"
   },
   {
    "href": "/docs/enterprise-deployment#settings",
    "title": "Organization settings",
    "text": "Push settings with whichever tool you already use. Every setting is optional. Use one method per computer: if V19 finds two (for example a JSON file and a Group Policy), it stays locked and asks people to contact IT, so an old file can never quietly override what you pushed. Windows: Group Policy or Intune (V19 0.1.31 and later) Download V19.admx and en-US/V19.adml . Copy them to your central store ( \\\\domain\\SYSVOL\\domain\\Policies\\PolicyDefinitions ), or import them in Intune under Devices → Configuration → Import ADMX and create a Templates profile. The settings appear under Vision XIX Labs → V19 and are written to HKLM\\SOFTWARE\\Policies\\VisionXIXLabs\\V19 . macOS: configuration profile (V19 0.1.31 and later) Edit the sample v19-settings.mobileconfig and upload it to Jamf, Kandji, Intune or your MDM as a custom profile, or enter the same keys for the preference domain com.visionxixlabs.axiom in Jamf's Application & Custom Settings. Any platform: settings file (V19 0.1.28 and later) A JSON file at %ProgramData%\\VisionXIXLabs\\V19\\policy.json , /Library/Application Support/VisionXIXLabs/V19/policy.json or /etc/v19/policy.json . The ready-made scripts check every value and set admin-only permissions: Windows (PowerShell) , macOS (Jamf parameters 4 to 8) and Linux . {` `} Find your workspace ID in the cockpit under Settings → Security. A setting V19 does not recognize, a wrong value type or an unreadable source keeps V19 locked until IT fixes it, so a broken policy never silently",
    "source": "app/docs/enterprise-deployment/page.tsx",
-   "sourceSha256": "039776ce87bf317265d2ea53c5b73936773d80b3197abc6a23a7497f71be7abb"
+   "sourceSha256": "67c2ccb6b1e9d122463477739ab9a20112f8bc4f128f98de3d1d8b152b433a2a"
   },
   {
    "href": "/docs/enterprise-deployment#network",
    "title": "Network, proxies and certificates",
    "text": "V19 connects only to visionxixlabs.com over HTTPS (port 443), or to your own server when serverUrl is set. Sign-in opens the person's default browser and returns through the axiom-agent:// link, which every installer registers. V19 uses the system proxy on Windows and macOS and HTTPS_PROXY on Linux, and trusts the operating system certificate store, so TLS-inspection certificates your company deploys work without extra setup. Connectors and AI model providers your team enables are reached from the V19 service, not from the desktop.",
    "source": "app/docs/enterprise-deployment/page.tsx",
-   "sourceSha256": "039776ce87bf317265d2ea53c5b73936773d80b3197abc6a23a7497f71be7abb"
+   "sourceSha256": "67c2ccb6b1e9d122463477739ab9a20112f8bc4f128f98de3d1d8b152b433a2a"
   },
   {
    "href": "/docs/enterprise-deployment#security-review",
    "title": "Security review and vendor onboarding",
    "text": "The Trust page has answers to common vendor security questionnaire topics (SIG Lite and CAIQ style), the data-flow diagram, the subprocessor list and current limits, including that V19 holds no SOC 2 or ISO 27001 certification yet. Download the answers as a spreadsheet for your vendor-risk tool, and report vulnerabilities through security.txt .",
    "source": "app/docs/enterprise-deployment/page.tsx",
-   "sourceSha256": "039776ce87bf317265d2ea53c5b73936773d80b3197abc6a23a7497f71be7abb"
+   "sourceSha256": "67c2ccb6b1e9d122463477739ab9a20112f8bc4f128f98de3d1d8b152b433a2a"
   },
   {
    "href": "/docs/execution-plans#read",

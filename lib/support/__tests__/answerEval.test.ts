@@ -255,8 +255,9 @@ describe("versioned setup and honest public support", () => {
   it.each([
     ["How do I view the audit log from desktop Settings?", "/docs/audit-logs#desktop-settings", "workspace selected in the browser"],
     ["Where can I watch an authentic desktop recording?", "/docs/surfaces#recordings", "currently unavailable"],
-    ["Does the desktop installer update automatically?", "/docs/desktop-install#updates", "does not update automatically"],
-    ["How do I install a newer V19 version?", "/docs/desktop-install#updates", "install it manually"],
+    ["Does the desktop app update automatically?", "/docs/desktop-install#updates", "V19 updates itself"],
+    ["How do I go back to the previous V19 version?", "/docs/desktop-install#updates", "Go back to previous version"],
+    ["How do I install a newer V19 version?", "/docs/desktop-install#updates", "Update and restart"],
     ["Does a website deployment update the desktop app?", "/docs/desktop-install#updates", "does not replace"],
     ["How do I connect a GitLab repository to V19?", "/docs/integration-setup#gitlab", "only where the workspace feature is enabled"],
     ["Does GitLab sign-in connect repositories?", "/docs/integration-setup#gitlab", "separate from repository consent"],

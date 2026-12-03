@@ -27,6 +27,9 @@ chrono = { version = "0.4", features = ["serde"] }
 # Reads MDM configuration profiles (macOS managed preferences). Pure Rust; built on every platform so the
 # conversion is unit-tested in CI on Linux too.
 plist = "1"
+# In-app updates (signed packages from the V19 update feed; see src/updates.rs).
+tauri-plugin-updater = "2"
+uuid = { version = "1", features = ["v4"] }
 # keyring 3 has no default native backend: a bare dependency uses its mock store.
 [target.'cfg(target_os = "macos")'.dependencies]
 keyring = { version = "3", default-features = false, features = ["apple-native"] }

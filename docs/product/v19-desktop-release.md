@@ -47,6 +47,18 @@ In V19's own workspace, for repository `sahme209/visionxixlabs`:
 
 Before tagging a release, keep doing what the release already needs: bump the version in the five version files, and refresh the Windows reviewed-files manifest for the final tree.
 
+## In-app updates (from 0.1.34)
+
+Each release also carries signed update packages: `V19_<version>_<arch>.app.tar.gz` on macOS and a `.sig` beside the Windows and Linux AppImage installers. The build signs them with the update key in the `TAURI_SIGNING_PRIVATE_KEY` repository secret (minisign; the public key is built into the app in `tauri.conf.json`). The verify job hashes them into the candidate manifest, the publish job GPG-signs them like every other file, and a missing update signature stops the release.
+
+Installed apps ask `visionxixlabs.com/api/desktop/updates/...` what to run. The feed reads the published releases and `rollout/desktop-updates.json` in the release repository:
+
+- New releases reach 10% of installs, 50% after 24 hours and everyone after 72 hours. Each install has a stable place in the order.
+- The **Desktop update rollout** workflow pauses, resumes, sends a release to everyone, or withdraws it (`pull`, with a reason). A withdrawn release moves its installs back to the newest good release.
+- A person can go back one version from Settings → About this app. The app never goes below 0.1.34, the first self-updating release.
+- The Microsoft Store edition and `.deb`/`.rpm` installs are updated by the Store and the system package manager, and `updateNotices: false` in a managed policy turns in-app updates off.
+- Nothing installs without a click. The founder console shows each release's rollout under V19 releases.
+
 ## Step 2: our own build machines (plan only, nothing bought)
 
 Today the only part that still needs GitHub is the build machines. Moving them needs real hardware for macOS, because Apple only allows signing and notarizing on macOS.
