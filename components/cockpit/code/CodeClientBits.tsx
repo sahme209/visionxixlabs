@@ -1,0 +1,189 @@
+"use client";
+
+import { useRouter } from "next/navigation";
+import { useState, type ReactNode } from "react";
+import { GitBranch, GitMerge, Sparkles, Check } from "lucide-react";
+
+/**
+ * Interactive parts of the V19 Code pages. They talk to
+ * /api/dashboard/forgejo-code/* and the existing merge-approvals route;
+ * the server token never reaches the browser.
+ */
+
+export function CopyText({ text, label, icon }: { text: string; label: string; icon?: ReactNode }) {
+  const [done, setDone] = useState(false);
+  return (
+    <button type="button" onClick={() => { void navigator.clipboard?.writeText(text).then(() => { setDone(true); setTimeout(() => setDone(false), 1500); }).catch(() => {}); }} className="inline-flex items-center gap-1.5 rounded-lg border border-white/12 px-2.5 py-1 text-xs text-zinc-200 hover:bg-white/5" title={text}>
+      {done ? <Check aria-hidden className="h-3.5 w-3.5 text-emerald-300" /> : icon}
+      <span>{done ? "Copied" : label}</span>
+    </button>
+  );
+}
+
+export function BranchPicker({ branches, current, hrefFor }: { branches: Array<{ name: string; protected: boolean }>; current: string; hrefFor: Record<string, string> }) {
+  const router = useRouter();
+  return (
+    <label className="inline-flex items-center gap-2 rounded-lg border border-white/12 bg-white/[0.03] px-2.5 py-1 text-xs text-zinc-200">
+      <GitBranch aria-hidden className="h-3.5 w-3.5 text-zinc-400" />
+      <span className="sr-only">Branch</span>
+      <select value={current} onChange={(event) => { const href = hrefFor[event.target.value]; if (href) router.push(href); }} className="max-w-[14rem] bg-transparent text-xs text-zinc-100 outline-none">
+        {branches.some((branch) => branch.name === current) ? null : <option value={current}>{current}</option>}
+        {branches.map((branch) => <option key={branch.name} value={branch.name} className="bg-zinc-900">{branch.name}{branch.protected ? " (protected)" : ""}</option>)}
+      </select>
+    </label>
+  );
+}
+
+const MERGE_ERROR: Record<string, string> = {
+  head_changed: "Someone pushed after this page loaded. Reload to review the new commits.",
+  merge_check_not_passing: "V19's merge check isn't passing for this commit yet.",
+  has_conflicts: "This branch has conflicts with the target branch. Resolve them first.",
+  pull_request_closed: "This pull request is already closed.",
+  forgejo_conflict: "The server refused the merge (its branch protection or a new push). Reload and check.",
+  forgejo_write_denied: "V19's token can't merge here. Give it write access to the repository.",
+  forbidden_role: "Your role can't merge. Ask an owner, admin or operator.",
+  forgejo_auth_failed: "The server rejected V19's token.",
+};
+
+export function MergeBox({ repository, number, headSha, headRef, canMerge, ready, blockedText, defaultStyle = "merge" }: {
+  repository: string; number: number; headSha: string; headRef: string; canMerge: boolean; ready: boolean; blockedText: string; defaultStyle?: "merge" | "squash" | "rebase";
+}) {
+  const router = useRouter();
+  const [style, setStyle] = useState(defaultStyle);
+  const [deleteBranch, setDeleteBranch] = useState(false);
+  const [confirming, setConfirming] = useState(false);
+  const [state, setState] = useState<{ kind: "idle" | "busy" } | { kind: "error"; text: string } | { kind: "done" }>({ kind: "idle" });
+  const label = style === "squash" ? "Squash and merge" : style === "rebase" ? "Rebase and merge" : "Merge pull request";
+
+  async function merge() {
+    setState({ kind: "busy" });
+    const response = await fetch("/api/dashboard/forgejo-code/merge", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ repository, number, style, headSha, deleteBranch }) }).catch(() => null);
+    const body = response ? await response.json().catch(() => null) : null;
+    if (response?.ok && body?.ok) { setState({ kind: "done" }); router.refresh(); return; }
+    setState({ kind: "error", text: MERGE_ERROR[body?.error] ?? "The merge didn't go through. Try again shortly." });
+    setConfirming(false);
+  }
+
+  if (state.kind === "done") return <p role="status" className="text-[13px] text-emerald-200">Merged. Refreshing…</p>;
+  if (!canMerge) return <p className="text-xs text-zinc-400">Your role can view and review but not merge. Owners, admins and operators can merge.</p>;
+  return (
+    <div className="space-y-3">
+      <div className="flex flex-wrap items-center gap-2">
+        <div className="inline-flex overflow-hidden rounded-lg border border-white/12" role="group" aria-label="How to merge">
+          {(["merge", "squash", "rebase"] as const).map((option) => (
+            <button key={option} type="button" aria-pressed={style === option} onClick={() => { setStyle(option); setConfirming(false); }} className={`px-2.5 py-1 text-xs ${style === option ? "bg-white/10 text-zinc-100" : "text-zinc-400 hover:text-white"}`}>{option === "merge" ? "Merge commit" : option === "squash" ? "Squash" : "Rebase"}</button>
+          ))}
+        </div>
+        <label className="inline-flex items-center gap-1.5 text-xs text-zinc-400"><input type="checkbox" checked={deleteBranch} onChange={(event) => setDeleteBranch(event.target.checked)} />Delete <code className="font-mono text-zinc-300">{headRef}</code> after merging</label>
+      </div>
+      {!confirming ? (
+        <button type="button" disabled={!ready || state.kind === "busy"} title={!ready ? blockedText : undefined} onClick={() => setConfirming(true)} className="inline-flex items-center gap-2 rounded-lg bg-emerald-500 px-3.5 py-1.5 text-[13px] font-medium text-emerald-950 hover:bg-emerald-400 disabled:cursor-not-allowed disabled:bg-white/10 disabled:text-zinc-500">
+          <GitMerge aria-hidden className="h-4 w-4" />{label}
+        </button>
+      ) : (
+        <div className="flex flex-wrap items-center gap-2 rounded-lg border border-emerald-400/30 bg-emerald-400/[0.06] p-2.5">
+          <span className="text-xs text-emerald-100">V19 checks again, then merges commit <code className="font-mono">{headSha.slice(0, 7)}</code> exactly. Recorded with your name.</span>
+          <button type="button" disabled={state.kind === "busy"} onClick={() => void merge()} className="rounded-lg bg-emerald-500 px-3 py-1 text-xs font-medium text-emerald-950 disabled:opacity-50">{state.kind === "busy" ? "Merging…" : `Confirm ${label.toLowerCase()}`}</button>
+          <button type="button" onClick={() => setConfirming(false)} className="rounded-lg border border-white/12 px-3 py-1 text-xs text-zinc-200">Cancel</button>
+        </div>
+      )}
+      {!ready && <p className="text-xs text-zinc-400">{blockedText}</p>}
+      {state.kind === "error" && <p role="alert" className="text-xs text-amber-200">{state.text}</p>}
+    </div>
+  );
+}
+
+export function AskApprovalButton({ repository, number }: { repository: string; number: number }) {
+  const router = useRouter();
+  const [state, setState] = useState<{ kind: "idle" | "busy" } | { kind: "error"; text: string }>({ kind: "idle" });
+  const errors: Record<string, string> = {
+    no_rule_applies: "No V19 deploy rule covers this target branch, so there's nothing to approve.",
+    pull_request_closed: "This pull request is already closed.",
+    repository_not_registered: "Register this repository in V19 first.",
+  };
+  async function ask() {
+    setState({ kind: "busy" });
+    const response = await fetch("/api/dashboard/forgejo-connection/merge-approvals", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ repository, number }) }).catch(() => null);
+    const body = response ? await response.json().catch(() => null) : null;
+    if (response?.ok && body?.ok) { setState({ kind: "idle" }); router.refresh(); return; }
+    setState({ kind: "error", text: errors[body?.error] ?? "Couldn't ask for approval. Try again shortly." });
+  }
+  return (
+    <span className="inline-flex flex-wrap items-center gap-2">
+      <button type="button" disabled={state.kind === "busy"} onClick={() => void ask()} className="rounded-lg border border-white/12 px-3 py-1 text-xs text-zinc-100 hover:bg-white/5 disabled:opacity-50">{state.kind === "busy" ? "Asking…" : "Ask for approval in V19"}</button>
+      {state.kind === "error" && <span role="alert" className="text-xs text-amber-200">{state.text}</span>}
+    </span>
+  );
+}
+
+export function AiSummaryPanel({ repository, number, fallback }: { repository: string; number: number; fallback: string }) {
+  const [state, setState] = useState<{ kind: "idle" | "busy" } | { kind: "done"; text: string; aiUsed: boolean; model: string | null; partial: boolean } | { kind: "error" }>({ kind: "idle" });
+  async function run() {
+    setState({ kind: "busy" });
+    const response = await fetch("/api/dashboard/forgejo-code/summary", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ repository, number }) }).catch(() => null);
+    const body = response ? await response.json().catch(() => null) : null;
+    if (response?.ok && body?.ok) setState({ kind: "done", text: body.data.text, aiUsed: body.data.aiUsed, model: body.data.model, partial: body.data.partial });
+    else setState({ kind: "error" });
+  }
+  return (
+    <div>
+      {state.kind === "done" ? (
+        <div className="space-y-2">
+          <SummaryText text={state.text} />
+          <p className="text-[11px] text-zinc-500">{state.aiUsed ? `Written by AI${state.model ? ` (${state.model})` : ""} from the diff and V19's risk check. Check it against the files before relying on it.` : "AI isn't available right now, so this summary comes from V19's risk check alone."}{state.partial ? " The diff was too long to read in full." : ""}</p>
+        </div>
+      ) : (
+        <div className="space-y-3">
+          <SummaryText text={fallback} />
+          <button type="button" disabled={state.kind === "busy"} onClick={() => void run()} className="inline-flex items-center gap-1.5 rounded-lg border border-violet-400/30 bg-violet-400/10 px-3 py-1 text-xs text-violet-100 hover:bg-violet-400/20 disabled:opacity-50">
+            <Sparkles aria-hidden className="h-3.5 w-3.5" />{state.kind === "busy" ? "Reading the diff…" : "Write an AI review summary"}
+          </button>
+          {state.kind === "error" && <p role="alert" className="text-xs text-amber-200">Couldn&apos;t write a summary right now. The risk check above still applies.</p>}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function SummaryText({ text }: { text: string }) {
+  const sections = text.split(/\n{2,}/);
+  return (
+    <div className="space-y-2 text-[13px] leading-6 text-zinc-300">
+      {sections.map((section, index) => {
+        const [first, ...rest] = section.split("\n");
+        const isHeading = rest.length > 0 && !first.startsWith("- ");
+        const bullets = (isHeading ? rest : section.split("\n")).filter(Boolean);
+        return (
+          <div key={index}>
+            {isHeading && <p className="text-[11px] font-semibold uppercase tracking-wide text-zinc-400">{first.replace(/^#+\s*/, "").replace(/:$/, "")}</p>}
+            <ul className="mt-1 space-y-0.5">{bullets.map((bullet, b) => <li key={b} className="flex gap-2"><span aria-hidden className="text-zinc-600">•</span><span>{bullet.replace(/^[-*]\s+/, "")}</span></li>)}</ul>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+export function CommentForm({ repository, number }: { repository: string; number: number }) {
+  const router = useRouter();
+  const [text, setText] = useState("");
+  const [state, setState] = useState<{ kind: "idle" | "busy" } | { kind: "error"; text: string }>({ kind: "idle" });
+  async function send() {
+    setState({ kind: "busy" });
+    const response = await fetch("/api/dashboard/forgejo-code/comment", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ repository, number, body: text }) }).catch(() => null);
+    const body = response ? await response.json().catch(() => null) : null;
+    if (response?.ok && body?.ok) { setText(""); setState({ kind: "idle" }); router.refresh(); return; }
+    setState({ kind: "error", text: body?.error === "forgejo_write_denied" ? "V19's token can't comment here. Give it write access." : "The comment wasn't posted. Try again." });
+  }
+  return (
+    <div className="rounded-xl border border-white/10 bg-white/[0.02] p-3">
+      <label htmlFor={`comment-${number}`} className="text-xs font-medium text-zinc-300">Add a comment</label>
+      <textarea id={`comment-${number}`} value={text} onChange={(event) => setText(event.target.value)} rows={4} maxLength={20000} placeholder="Leave a comment. Markdown works." className="mt-2 w-full resize-y rounded-lg border border-white/10 bg-black/30 p-2 text-[13px] text-zinc-100 placeholder:text-zinc-600" />
+      <div className="mt-2 flex items-center justify-between gap-2">
+        <p className="text-[11px] text-zinc-500">Posted by V19 with your name at the top, and recorded in the audit trail.</p>
+        <button type="button" disabled={state.kind === "busy" || text.trim().length === 0} onClick={() => void send()} className="rounded-lg bg-zinc-100 px-3 py-1 text-xs font-medium text-zinc-950 disabled:opacity-50">{state.kind === "busy" ? "Posting…" : "Comment"}</button>
+      </div>
+      {state.kind === "error" && <p role="alert" className="mt-2 text-xs text-amber-200">{state.text}</p>}
+    </div>
+  );
+}

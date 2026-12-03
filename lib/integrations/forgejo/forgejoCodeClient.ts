@@ -1,0 +1,452 @@
+import "server-only";
+
+import { z } from "zod";
+import type { ForgejoCredential } from "./forgejoServer";
+import { COMMIT_SHA, createForgejoApi, SEGMENT, type ForgejoApiOptions } from "./forgejoApi";
+
+/**
+ * Reads and acts on one repository of the workspace's V19 Code server
+ * (Forgejo / Gitea) for the cockpit's Code pages: repository, branches,
+ * files, commits, pull requests, diffs, reviews, comments and merging.
+ *
+ * Writes are limited to a pull request comment and a merge, both made with
+ * V19's token and recorded with the V19 user's name. Every read is bounded.
+ */
+
+export const MAX_FILE_BYTES = 512 * 1024;
+export const MAX_DIFF_BYTES = 3 * 1024 * 1024;
+export const PULLS_PER_PAGE = 25;
+
+const userSchema = z.object({ login: z.string().min(1).max(255), email: z.string().max(320).nullish(), full_name: z.string().max(255).nullish(), avatar_url: z.string().max(2048).nullish() }).passthrough();
+
+const repoSchema = z.object({
+  name: z.string().max(255),
+  full_name: z.string().max(512),
+  description: z.string().max(4096).nullish(),
+  private: z.boolean().nullish(),
+  fork: z.boolean().nullish(),
+  mirror: z.boolean().nullish(),
+  archived: z.boolean().nullish(),
+  default_branch: z.string().max(255).nullish(),
+  stars_count: z.number().int().nullish(),
+  forks_count: z.number().int().nullish(),
+  open_issues_count: z.number().int().nullish(),
+  open_pr_counter: z.number().int().nullish(),
+  size: z.number().nullish(),
+  updated_at: z.string().max(64).nullish(),
+  html_url: z.string().max(2048),
+  clone_url: z.string().max(2048).nullish(),
+}).passthrough();
+
+const branchSchema = z.object({
+  name: z.string().min(1).max(255),
+  protected: z.boolean().nullish(),
+  commit: z.object({ id: z.string().max(64).nullish(), message: z.string().max(65_536).nullish(), timestamp: z.string().max(64).nullish() }).passthrough().nullish(),
+}).passthrough();
+
+const entrySchema = z.object({
+  name: z.string().max(1024),
+  path: z.string().max(4096),
+  type: z.string().max(40),
+  size: z.number().nullish(),
+  sha: z.string().max(64).nullish(),
+}).passthrough();
+
+const fileSchema = entrySchema.extend({
+  encoding: z.string().max(40).nullish(),
+  content: z.string().max(Math.ceil(MAX_FILE_BYTES * 1.4) + 1024).nullish(),
+});
+
+const commitSchema = z.object({
+  sha: z.string().regex(COMMIT_SHA),
+  html_url: z.string().max(2048).nullish(),
+  commit: z.object({
+    message: z.string().max(65_536),
+    author: z.object({ name: z.string().max(255).nullish(), date: z.string().max(64).nullish() }).passthrough().nullish(),
+  }).passthrough(),
+  author: userSchema.nullish(),
+}).passthrough();
+
+const labelSchema = z.object({ name: z.string().max(255), color: z.string().max(16).nullish() }).passthrough();
+
+const pullSchema = z.object({
+  number: z.number().int().positive(),
+  title: z.string().max(1024),
+  body: z.string().max(262_144).nullish(),
+  state: z.string().max(40),
+  draft: z.boolean().nullish(),
+  merged: z.boolean().nullish(),
+  mergeable: z.boolean().nullish(),
+  merged_at: z.string().max(64).nullish(),
+  merged_by: userSchema.nullish(),
+  created_at: z.string().max(64).nullish(),
+  updated_at: z.string().max(64).nullish(),
+  comments: z.number().int().nullish(),
+  additions: z.number().int().nullish(),
+  deletions: z.number().int().nullish(),
+  changed_files: z.number().int().nullish(),
+  html_url: z.string().max(2048),
+  user: userSchema,
+  labels: z.array(labelSchema).max(100).nullish(),
+  head: z.object({ ref: z.string().max(255), sha: z.string().regex(COMMIT_SHA) }).passthrough(),
+  base: z.object({ ref: z.string().max(255) }).passthrough(),
+}).passthrough();
+
+const changedFileSchema = z.object({
+  filename: z.string().min(1).max(4096),
+  previous_filename: z.string().max(4096).nullish(),
+  status: z.string().max(40).nullish(),
+  additions: z.number().int().nullish(),
+  deletions: z.number().int().nullish(),
+}).passthrough();
+
+const reviewSchema = z.object({
+  id: z.number().int().nullish(),
+  user: userSchema.nullish(),
+  state: z.string().max(40),
+  body: z.string().max(65_536).nullish(),
+  commit_id: z.string().max(64).nullish(),
+  submitted_at: z.string().max(64).nullish(),
+  dismissed: z.boolean().nullish(),
+  stale: z.boolean().nullish(),
+}).passthrough();
+
+const commentSchema = z.object({
+  id: z.number().int(),
+  user: userSchema.nullish(),
+  body: z.string().max(65_536),
+  created_at: z.string().max(64).nullish(),
+}).passthrough();
+
+const combinedSchema = z.object({
+  state: z.string().max(40).nullish(),
+  statuses: z.array(z.object({
+    context: z.string().max(255),
+    status: z.string().max(40),
+    description: z.string().max(1024).nullish(),
+    target_url: z.string().max(2048).nullish(),
+  }).passthrough()).nullish(),
+}).passthrough();
+
+export interface CodeRepository {
+  name: string;
+  fullName: string;
+  description: string;
+  private: boolean;
+  mirror: boolean;
+  archived: boolean;
+  defaultBranch: string;
+  stars: number;
+  forks: number;
+  openIssues: number;
+  openPullRequests: number;
+  updatedAt: string | null;
+  htmlUrl: string;
+  cloneUrl: string | null;
+}
+
+export interface CodeBranch { name: string; protected: boolean; sha: string | null; message: string; updatedAt: string | null }
+export interface CodeTreeEntry { name: string; path: string; kind: "file" | "dir" | "symlink" | "submodule"; size: number | null }
+export type CodeFile =
+  | { kind: "text"; path: string; size: number; text: string }
+  | { kind: "binary"; path: string; size: number }
+  | { kind: "too_large"; path: string; size: number };
+export interface CodeCommit { sha: string; title: string; message: string; authorName: string; authorLogin: string | null; date: string | null }
+export interface CodePull {
+  number: number;
+  title: string;
+  body: string;
+  state: "open" | "closed" | "merged";
+  draft: boolean;
+  mergeable: boolean | null;
+  mergedAt: string | null;
+  mergedBy: string | null;
+  createdAt: string | null;
+  updatedAt: string | null;
+  comments: number;
+  additions: number | null;
+  deletions: number | null;
+  changedFiles: number | null;
+  htmlUrl: string;
+  authorLogin: string;
+  /** May be empty or a no-reply address when the author hides it. */
+  authorEmail: string;
+  labels: Array<{ name: string; color: string | null }>;
+  headRef: string;
+  headSha: string;
+  baseRef: string;
+}
+export interface CodePullFile { path: string; previousPath: string | null; status: "added" | "deleted" | "modified" | "renamed"; additions: number; deletions: number }
+export interface CodeReview { id: number; login: string; state: string; body: string; commitId: string | null; submittedAt: string | null; stale: boolean }
+export interface CodeComment { id: number; login: string; body: string; createdAt: string | null }
+export interface CodeStatus { context: string; state: string; description: string; targetUrl: string | null }
+
+export type MergeStyle = "merge" | "squash" | "rebase";
+export const MERGE_STYLES: readonly MergeStyle[] = ["merge", "squash", "rebase"];
+
+function fileStatus(status: string | null | undefined): CodePullFile["status"] {
+  const s = (status ?? "").toLowerCase();
+  if (s === "added") return "added";
+  if (s === "deleted" || s === "removed") return "deleted";
+  if (s === "renamed") return "renamed";
+  return "modified";
+}
+
+function decodeBase64(text: string): Uint8Array {
+  return Uint8Array.from(atob(text.replace(/\s+/g, "")), (c) => c.charCodeAt(0));
+}
+
+/** Text unless it has a NUL byte in the first 8 KB or isn't valid UTF-8. */
+export function looksBinary(bytes: Uint8Array): boolean {
+  const head = bytes.subarray(0, 8192);
+  if (head.includes(0)) return true;
+  try { new TextDecoder("utf-8", { fatal: true }).decode(bytes); return false; } catch { return true; }
+}
+
+/** A repository path: no leading slash, no `..`, no empty segments. */
+export function cleanRepoPath(path: string): string | null {
+  const trimmed = path.replace(/^\/+|\/+$/g, "");
+  if (trimmed === "") return "";
+  if (trimmed.length > 4096) return null;
+  const parts = trimmed.split("/");
+  if (parts.some((part) => part === "" || part === "." || part === ".." || /[\u0000-\u001f]/.test(part))) return null;
+  return trimmed;
+}
+
+/** Branch, tag or commit name accepted in `ref`. */
+export function cleanRef(ref: string): string | null {
+  if (!ref || ref.length > 255 || ref.startsWith("-") || ref.includes("..") || /[\s~^:?*[\\\u0000-\u001f]/.test(ref)) return null;
+  return ref;
+}
+
+function encodePath(path: string): string {
+  return path.split("/").map(encodeURIComponent).join("/");
+}
+
+export function createForgejoCodeClient(credential: ForgejoCredential, repository: { owner: string; name: string }, opts: ForgejoApiOptions = {}) {
+  if (!SEGMENT.test(repository.owner) || !SEGMENT.test(repository.name)) throw new Error("forgejo_not_found");
+  const api = createForgejoApi(credential, opts);
+  const repoPath = `/api/v1/repos/${encodeURIComponent(repository.owner)}/${encodeURIComponent(repository.name)}`;
+  const sameServer = (url: string) => { try { return new URL(url).origin === api.origin; } catch { return false; } };
+
+  function toPull(row: z.infer<typeof pullSchema>): CodePull {
+    return {
+      number: row.number,
+      title: row.title,
+      body: row.body ?? "",
+      state: row.merged ? "merged" : row.state === "open" ? "open" : "closed",
+      draft: Boolean(row.draft) || /^(wip|draft)\b[:\s]/i.test(row.title),
+      mergeable: row.mergeable ?? null,
+      mergedAt: row.merged_at ?? null,
+      mergedBy: row.merged_by?.login ?? null,
+      createdAt: row.created_at ?? null,
+      updatedAt: row.updated_at ?? null,
+      comments: row.comments ?? 0,
+      additions: row.additions ?? null,
+      deletions: row.deletions ?? null,
+      changedFiles: row.changed_files ?? null,
+      htmlUrl: row.html_url,
+      authorLogin: row.user.login,
+      authorEmail: row.user.email ?? "",
+      labels: (row.labels ?? []).map((label) => ({ name: label.name, color: label.color ?? null })),
+      headRef: row.head.ref,
+      headSha: row.head.sha,
+      baseRef: row.base.ref,
+    };
+  }
+
+  function checkNumber(number: number) {
+    if (!Number.isInteger(number) || number < 1) throw new Error("forgejo_not_found");
+  }
+
+  return {
+    origin: api.origin,
+
+    async getRepository(): Promise<CodeRepository | null> {
+      const row = await api.getJson(repoPath, {}, repoSchema, { allowMissing: true });
+      if (!row || !sameServer(row.html_url)) return null;
+      return {
+        name: row.name,
+        fullName: row.full_name,
+        description: row.description ?? "",
+        private: Boolean(row.private),
+        mirror: Boolean(row.mirror),
+        archived: Boolean(row.archived),
+        defaultBranch: row.default_branch || "main",
+        stars: row.stars_count ?? 0,
+        forks: row.forks_count ?? 0,
+        openIssues: row.open_issues_count ?? 0,
+        openPullRequests: row.open_pr_counter ?? 0,
+        updatedAt: row.updated_at ?? null,
+        htmlUrl: row.html_url,
+        cloneUrl: row.clone_url ?? null,
+      };
+    },
+
+    async listBranches(): Promise<CodeBranch[]> {
+      const rows = await api.getJson(`${repoPath}/branches`, { limit: "100", page: "1" }, z.array(branchSchema).max(200));
+      return (rows ?? []).map((row) => ({
+        name: row.name,
+        protected: Boolean(row.protected),
+        sha: row.commit?.id ?? null,
+        message: (row.commit?.message ?? "").split("\n")[0].slice(0, 200),
+        updatedAt: row.commit?.timestamp ?? null,
+      }));
+    },
+
+    /** A directory listing on `ref`, folders first; null when the path doesn't exist or is a file. */
+    async listTree(ref: string, path: string): Promise<CodeTreeEntry[] | null> {
+      const clean = cleanRepoPath(path);
+      const safeRef = cleanRef(ref);
+      if (clean === null || !safeRef) return null;
+      const target = clean ? `${repoPath}/contents/${encodePath(clean)}` : `${repoPath}/contents`;
+      const rows = await api.getJson(target, { ref: safeRef }, z.union([z.array(entrySchema).max(5000), entrySchema]), { allowMissing: true });
+      if (!rows || !Array.isArray(rows)) return null;
+      const kinds = new Set(["file", "dir", "symlink", "submodule"]);
+      return rows
+        .map((row) => ({ name: row.name, path: row.path, kind: (kinds.has(row.type) ? row.type : "file") as CodeTreeEntry["kind"], size: row.size ?? null }))
+        .sort((a, b) => (a.kind === "dir" ? 0 : 1) - (b.kind === "dir" ? 0 : 1) || a.name.localeCompare(b.name, "en", { sensitivity: "base" }));
+    },
+
+    /** One file on `ref`; null when it doesn't exist. Large and binary files are described, not returned. */
+    async readFile(ref: string, path: string): Promise<CodeFile | null> {
+      const clean = cleanRepoPath(path);
+      const safeRef = cleanRef(ref);
+      if (!clean || !safeRef) return null;
+      const row = await api.getJson(`${repoPath}/contents/${encodePath(clean)}`, { ref: safeRef }, z.union([fileSchema, z.array(entrySchema).max(5000)]), { allowMissing: true, limit: Math.ceil(MAX_FILE_BYTES * 1.5) + 64 * 1024 })
+        .catch((error: unknown) => {
+          if (error instanceof Error && /too_large|limit|too large|exceed/i.test(error.message)) return "too_large" as const;
+          throw error;
+        });
+      if (row === "too_large") return { kind: "too_large", path: clean, size: MAX_FILE_BYTES + 1 };
+      if (!row || Array.isArray(row) || row.type !== "file") return null;
+      const size = row.size ?? 0;
+      if (size > MAX_FILE_BYTES || typeof row.content !== "string" || row.encoding !== "base64") return { kind: "too_large", path: clean, size };
+      const bytes = decodeBase64(row.content);
+      if (looksBinary(bytes)) return { kind: "binary", path: clean, size };
+      return { kind: "text", path: clean, size, text: new TextDecoder("utf-8").decode(bytes) };
+    },
+
+    async listCommits(ref: string, limit = 15, path?: string): Promise<CodeCommit[]> {
+      const safeRef = cleanRef(ref);
+      if (!safeRef) return [];
+      const query: Record<string, string> = { sha: safeRef, limit: String(Math.min(50, Math.max(1, limit))), page: "1", stat: "false", verification: "false", files: "false" };
+      const cleanPath = path ? cleanRepoPath(path) : "";
+      if (cleanPath) query.path = cleanPath;
+      const rows = await api.getJson(`${repoPath}/commits`, query, z.array(commitSchema).max(100), { allowMissing: true });
+      return (rows ?? []).map((row) => ({
+        sha: row.sha,
+        title: row.commit.message.split("\n")[0].slice(0, 300),
+        message: row.commit.message.slice(0, 4000),
+        authorName: row.commit.author?.name ?? row.author?.login ?? "Unknown",
+        authorLogin: row.author?.login ?? null,
+        date: row.commit.author?.date ?? null,
+      }));
+    },
+
+    async listPulls(state: "open" | "closed" | "all", page = 1): Promise<CodePull[]> {
+      const rows = await api.getJson(`${repoPath}/pulls`, { state, sort: "recentupdate", limit: String(PULLS_PER_PAGE), page: String(Math.max(1, Math.min(200, page))) }, z.array(pullSchema).max(PULLS_PER_PAGE * 2));
+      return (rows ?? []).filter((row) => sameServer(row.html_url)).map(toPull);
+    },
+
+    async getPull(number: number): Promise<CodePull | null> {
+      checkNumber(number);
+      const row = await api.getJson(`${repoPath}/pulls/${number}`, {}, pullSchema, { allowMissing: true });
+      if (!row || !sameServer(row.html_url)) return null;
+      return toPull(row);
+    },
+
+    async listPullFiles(number: number): Promise<CodePullFile[]> {
+      checkNumber(number);
+      const files: CodePullFile[] = [];
+      for (let page = 1; page <= 7; page += 1) {
+        const rows = await api.getJson(`${repoPath}/pulls/${number}/files`, { limit: "50", page: String(page) }, z.array(changedFileSchema).max(100));
+        for (const row of rows ?? []) {
+          files.push({ path: row.filename, previousPath: row.previous_filename || null, status: fileStatus(row.status), additions: row.additions ?? 0, deletions: row.deletions ?? 0 });
+        }
+        if (!rows || rows.length < 50) break;
+      }
+      return files;
+    },
+
+    /** The pull request's unified diff, or null when it's larger than V19 shows. */
+    async getPullDiff(number: number): Promise<string | null> {
+      checkNumber(number);
+      return api.getText(`${repoPath}/pulls/${number}.diff`, {}, MAX_DIFF_BYTES);
+    },
+
+    async listPullCommits(number: number): Promise<CodeCommit[]> {
+      checkNumber(number);
+      const rows = await api.getJson(`${repoPath}/pulls/${number}/commits`, { limit: "50", page: "1", stat: "false", verification: "false", files: "false" }, z.array(commitSchema).max(100));
+      return (rows ?? []).map((row) => ({
+        sha: row.sha,
+        title: row.commit.message.split("\n")[0].slice(0, 300),
+        message: row.commit.message.slice(0, 4000),
+        authorName: row.commit.author?.name ?? row.author?.login ?? "Unknown",
+        authorLogin: row.author?.login ?? null,
+        date: row.commit.author?.date ?? null,
+      }));
+    },
+
+    async listReviews(number: number): Promise<CodeReview[]> {
+      checkNumber(number);
+      const rows = await api.getJson(`${repoPath}/pulls/${number}/reviews`, { limit: "50", page: "1" }, z.array(reviewSchema).max(200));
+      return (rows ?? []).flatMap((row, index) => row.user ? [{
+        id: row.id ?? -(index + 1),
+        login: row.user.login,
+        state: row.state.toUpperCase(),
+        body: row.body ?? "",
+        commitId: row.commit_id ?? null,
+        submittedAt: row.submitted_at ?? null,
+        stale: Boolean(row.dismissed || row.stale),
+      }] : []);
+    },
+
+    async listComments(number: number): Promise<CodeComment[]> {
+      checkNumber(number);
+      const rows = await api.getJson(`/api/v1/repos/${encodeURIComponent(repository.owner)}/${encodeURIComponent(repository.name)}/issues/${number}/comments`, { limit: "100", page: "1" }, z.array(commentSchema).max(200));
+      return (rows ?? []).map((row) => ({ id: row.id, login: row.user?.login ?? "unknown", body: row.body, createdAt: row.created_at ?? null }));
+    },
+
+    async readStatuses(sha: string): Promise<CodeStatus[]> {
+      if (!COMMIT_SHA.test(sha)) throw new Error("forgejo_api_failed");
+      const combined = await api.getJson(`${repoPath}/commits/${sha}/status`, {}, combinedSchema, { allowMissing: true });
+      return (combined?.statuses ?? []).map((status) => ({ context: status.context, state: status.status, description: status.description ?? "", targetUrl: status.target_url ?? null }));
+    },
+
+    /** Login of the account behind V19's token, or null. */
+    async tokenLogin(): Promise<string | null> {
+      try {
+        const me = await api.getJson("/api/v1/user", {}, userSchema, { allowMissing: true });
+        return me ? me.login.toLowerCase() : null;
+      } catch {
+        return null;
+      }
+    },
+
+    async addComment(number: number, body: string): Promise<{ id: number | null }> {
+      checkNumber(number);
+      const result = await api.write("POST", `/api/v1/repos/${encodeURIComponent(repository.owner)}/${encodeURIComponent(repository.name)}/issues/${number}/comments`, { body });
+      const id = result && typeof result === "object" && typeof (result as { id?: unknown }).id === "number" ? (result as { id: number }).id : null;
+      return { id };
+    },
+
+    /**
+     * Merges only if the pull request's head is still `headSha`: the server
+     * refuses the merge (conflict) when someone pushed after V19 checked it.
+     */
+    async mergePull(number: number, input: { style: MergeStyle; headSha: string; title?: string; message?: string; deleteBranch?: boolean }): Promise<void> {
+      checkNumber(number);
+      if (!COMMIT_SHA.test(input.headSha) || !MERGE_STYLES.includes(input.style)) throw new Error("forgejo_conflict");
+      await api.write("POST", `${repoPath}/pulls/${number}/merge`, {
+        Do: input.style,
+        head_commit_id: input.headSha,
+        ...(input.title ? { MergeTitleField: input.title.slice(0, 255) } : {}),
+        ...(input.message ? { MergeMessageField: input.message.slice(0, 10_000) } : {}),
+        delete_branch_after_merge: Boolean(input.deleteBranch),
+      });
+    },
+  };
+}
+
+export type ForgejoCodeClient = ReturnType<typeof createForgejoCodeClient>;

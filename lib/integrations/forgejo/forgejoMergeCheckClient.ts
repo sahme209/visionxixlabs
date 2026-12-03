@@ -306,13 +306,46 @@ export async function collectCodeOwners(
 }
 
 /**
+ * The merge check verdict for one pull request, computed now without posting it.
+ * Used by the merge-check run and by the cockpit's pull request page, so both
+ * always agree.
+ */
+export async function evaluatePull(
+  client: MergeCheckClientPart,
+  pull: ForgejoOpenPullRequest,
+  rules: readonly MergeCheckRule[],
+  options: RunMergeChecksOptions & { botLogin?: string | null; teamCache?: Map<string, string[] | null> } = {},
+): Promise<{ verdict: MergeCheckVerdict; statuses: Array<{ context: string; state: string; description: string }>; codeOwners: CodeOwnersEvidence | null }> {
+  const [allReviews, statuses] = await Promise.all([client.listReviews(pull.number), client.readStatuses(pull.headSha)]);
+  const botLogin = options.botLogin ?? null;
+  const reviews = botLogin ? allReviews.filter((review) => review.reviewerLogin.toLowerCase() !== botLogin) : allReviews;
+  const applying = rules.filter((rule) => matchesPattern(pull.targetBranch, rule.branchPattern));
+  const codeOwners = applying.some((rule) => rule.requireCodeOwners) ? await collectCodeOwners(client, pull, options.teamCache ?? new Map()) : null;
+  const v19ApprovedEnvironments = applying.length > 0 && options.v19ApprovedEnvironments ? await options.v19ApprovedEnvironments(pull) : [];
+  const verdict = decideMergeCheck({
+    targetBranch: pull.targetBranch,
+    headSha: pull.headSha,
+    authorLogin: pull.authorLogin,
+    title: pull.title,
+    body: pull.body,
+    labels: pull.labels,
+    reviews,
+    statuses,
+    rules,
+    codeOwners,
+    v19ApprovedEnvironments,
+  });
+  return { verdict, statuses, codeOwners };
+}
+
+/**
  * Checks every open pull request (up to 50) and writes the verdict when it
  * differs from what V19 last posted on that commit. Stops at the first error.
  */
 export async function runMergeChecks(
   client: MergeCheckClientPart,
   rules: readonly MergeCheckRule[],
-  targetUrl: string,
+  targetUrl: string | ((pull: ForgejoOpenPullRequest) => string),
   options: RunMergeChecksOptions = {},
 ): Promise<MergeCheckOutcome[]> {
   const outcomes: MergeCheckOutcome[] = [];
@@ -320,30 +353,13 @@ export async function runMergeChecks(
   // V19's own account posts the status; a review it leaves is never a person's approval.
   const botLogin = client.tokenLogin ? await client.tokenLogin() : null;
   for (const pull of await client.listOpenPullRequests()) {
-    const [allReviews, statuses] = await Promise.all([client.listReviews(pull.number), client.readStatuses(pull.headSha)]);
-    const reviews = botLogin ? allReviews.filter((review) => review.reviewerLogin.toLowerCase() !== botLogin) : allReviews;
-    const applying = rules.filter((rule) => matchesPattern(pull.targetBranch, rule.branchPattern));
-    const codeOwners = applying.some((rule) => rule.requireCodeOwners) ? await collectCodeOwners(client, pull, teamCache) : null;
-    const v19ApprovedEnvironments = applying.length > 0 && options.v19ApprovedEnvironments ? await options.v19ApprovedEnvironments(pull) : [];
-    const verdict = decideMergeCheck({
-      targetBranch: pull.targetBranch,
-      headSha: pull.headSha,
-      authorLogin: pull.authorLogin,
-      title: pull.title,
-      body: pull.body,
-      labels: pull.labels,
-      reviews,
-      statuses,
-      rules,
-      codeOwners,
-      v19ApprovedEnvironments,
-    });
+    const { verdict, statuses } = await evaluatePull(client, pull, rules, { ...options, botLogin, teamCache });
     const current = statuses.find((status) => status.context === MERGE_CHECK_CONTEXT);
     if (current && current.state === verdict.state && current.description === verdict.description) {
       outcomes.push({ number: pull.number, headSha: pull.headSha, verdict, result: "unchanged" });
       continue;
     }
-    await client.postStatus(pull.headSha, verdict, targetUrl);
+    await client.postStatus(pull.headSha, verdict, typeof targetUrl === "function" ? targetUrl(pull) : targetUrl);
     outcomes.push({ number: pull.number, headSha: pull.headSha, verdict, result: "posted" });
   }
   return outcomes;

@@ -1,0 +1,42 @@
+import { NextResponse, type NextRequest } from "next/server";
+import { currentContext, type CurrentContext } from "@/lib/auth/currentContext";
+import { isSameOriginRequest } from "@/lib/auth/requestOrigin";
+import { hasPermission } from "@/lib/axiom/agent/rbacEngine";
+import type { OrgRole } from "@/lib/axiom/enums";
+
+/** Shared checks for the V19 Code action routes. Session-auth, same-origin, never returns the token. */
+
+export const headers = { "Cache-Control": "private, no-store" };
+export const reply = (status: number, data: object) => NextResponse.json(data, { status, headers });
+
+const REPOSITORY = /^[A-Za-z0-9_][A-Za-z0-9_.-]{0,254}\/[A-Za-z0-9_][A-Za-z0-9_.-]{0,254}$/;
+
+export const ERROR_STATUS: Record<string, number> = {
+  forgejo_not_connected: 409,
+  repository_not_registered: 404,
+  pull_request_not_found: 404,
+  forgejo_not_found: 404,
+  pull_request_closed: 409,
+  head_changed: 409,
+  merge_check_not_passing: 409,
+  has_conflicts: 409,
+  forgejo_conflict: 409,
+  forgejo_write_denied: 403,
+  forgejo_auth_failed: 502,
+  forgejo_api_failed: 502,
+};
+
+export type ActionContext = { ctx: CurrentContext & { organizationId: string; userId: string }; userName: string; repository: string; number: number; body: Record<string, unknown> };
+
+export async function readAction(req: NextRequest, needs: "member" | "apply"): Promise<{ ok: true; value: ActionContext } | { ok: false; response: NextResponse }> {
+  const ctx = await currentContext();
+  if (!ctx.isAuthenticated || !ctx.organizationId || !ctx.userId || ctx.roles.length === 0) return { ok: false, response: reply(401, { ok: false, error: "auth_required" }) };
+  if (!isSameOriginRequest(req)) return { ok: false, response: reply(403, { ok: false, error: "invalid_request_origin" }) };
+  if (needs === "apply" && !ctx.roles.some((role) => hasPermission(role as OrgRole, "actions:apply"))) return { ok: false, response: reply(403, { ok: false, error: "forbidden_role" }) };
+  const body = await req.json().catch(() => null) as Record<string, unknown> | null;
+  const repository = typeof body?.repository === "string" ? body.repository.trim() : "";
+  const number = typeof body?.number === "number" ? body.number : NaN;
+  if (!body || !REPOSITORY.test(repository) || !Number.isInteger(number) || number < 1) return { ok: false, response: reply(400, { ok: false, error: "invalid_payload" }) };
+  const userName = (ctx.displayName || ctx.email || "A V19 user").slice(0, 120);
+  return { ok: true, value: { ctx: ctx as ActionContext["ctx"], userName, repository, number, body } };
+}

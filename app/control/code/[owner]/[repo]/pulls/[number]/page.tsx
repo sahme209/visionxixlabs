@@ -1,0 +1,246 @@
+import type { ReactNode } from "react";
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { CheckCircle2, CircleDashed, ExternalLink, FileDiff, GitCommitHorizontal, GitMerge, GitPullRequest, GitPullRequestClosed, MessageSquare, Rocket, ShieldAlert, ShieldCheck, Sparkles, Users, XCircle } from "lucide-react";
+import { DeployApprovalButtons } from "@/components/cockpit/DeployApprovalButtons";
+import { AiSummaryPanel, AskApprovalButton, CommentForm, MergeBox } from "@/components/cockpit/code/CodeClientBits";
+import { CodeRepoHeader, CodeUnavailable, FORGEJO_ERROR_TEXT, Pill } from "@/components/cockpit/code/CodeChrome";
+import { CodeMarkdown } from "@/components/cockpit/code/CodeMarkdown";
+import { DiffFileCard, fileAnchor } from "@/components/cockpit/code/CodeViews";
+import { relativeTime, shortSha } from "@/components/cockpit/code/codeFormat";
+import { codeBlobPath, codePullPath, codePullsPath, hostingDeployPath } from "@/lib/integrations/forgejo/codePaths";
+import { loadPullReview } from "@/lib/integrations/forgejo/forgejoCode";
+import { requirementsFor, type Requirement } from "@/lib/integrations/forgejo/mergeRequirements";
+import { describePullRisk, FLAG_LABEL, RISK_LABEL } from "@/lib/integrations/forgejo/pullRisk";
+import { fallbackSummary } from "@/lib/integrations/forgejo/forgejoPullSummary";
+import { codePageContext, SEGMENT } from "../../../../codeAccess";
+
+export const dynamic = "force-dynamic";
+
+const VIA_V19 = /^\*\*(.{1,120}?)\*\* \(via V19\):\n\n/;
+
+function StateIcon({ state }: { state: Requirement["state"] }) {
+  if (state === "ok") return <CheckCircle2 aria-label="Done" className="mt-0.5 h-4 w-4 shrink-0 text-emerald-300" />;
+  if (state === "failed") return <XCircle aria-label="Blocking" className="mt-0.5 h-4 w-4 shrink-0 text-rose-300" />;
+  return <CircleDashed aria-label="Waiting" className="mt-0.5 h-4 w-4 shrink-0 text-amber-200" />;
+}
+
+function Card({ title, icon, children, tone }: { title: string; icon: ReactNode; children: ReactNode; tone?: string }) {
+  return (
+    <section className={`rounded-xl border p-4 ${tone ?? "border-white/10 bg-white/[0.02]"}`}>
+      <h2 className="flex items-center gap-2 text-[13px] font-medium text-zinc-100">{icon}{title}</h2>
+      <div className="mt-3">{children}</div>
+    </section>
+  );
+}
+
+/** One pull request: conversation, merge check, risk, AI summary, approvals, merge; commits; files changed. */
+export default async function CodePullPage({ params, searchParams }: { params: Promise<{ owner: string; repo: string; number: string }>; searchParams: Promise<{ tab?: string }> }) {
+  const { owner, repo, number: rawNumber } = await params;
+  const number = Number.parseInt(rawNumber, 10);
+  if (!SEGMENT.test(owner) || !SEGMENT.test(repo) || !Number.isInteger(number) || number < 1 || String(number) !== rawNumber) notFound();
+  const tab = (await searchParams).tab === "files" ? "files" : (await searchParams).tab === "commits" ? "commits" : "conversation";
+  const { organizationId, userId, canMerge } = await codePageContext(codePullPath(owner, repo, number));
+  const loaded = await loadPullReview(organizationId, userId, owner, repo, number).catch(() => ({ ok: false as const, error: "forgejo_api_failed" as const }));
+  if (!loaded.ok) return <CodeUnavailable title={`${owner}/${repo}#${number}`} message={FORGEJO_ERROR_TEXT[loaded.error] ?? FORGEJO_ERROR_TEXT.forgejo_api_failed} action={{ href: codePullsPath(owner, repo), label: "Back to pull requests" }} />;
+  const data = loaded.data;
+  const { pull, verdict, risk, meta } = data;
+  const repository = `${data.repository.owner}/${data.repository.name}`;
+  const requirements = requirementsFor(data);
+  const pendingApprovals = data.approvals.filter((approval) => approval.status === "pending");
+  const approvedApprovals = data.approvals.filter((approval) => approval.status === "approved");
+  const ownersByFile = new Map((data.codeOwners?.files ?? []).map((file) => [file.path, [...file.owners]]));
+  const waiting = new Set(verdict?.filesWaitingForOwners ?? []);
+  const blockedText = !verdict || verdict.state === "success" ? "" : "Merging unlocks once every item above is ticked.";
+  const ready = pull.state === "open" && verdict?.state === "success" && pull.mergeable !== false;
+  const timeline = [
+    ...data.reviews.filter((review) => review.state === "APPROVED" || review.state === "REQUEST_CHANGES" || review.body.trim()).map((review) => ({ kind: "review" as const, at: review.submittedAt ?? "", review })),
+    ...data.comments.map((comment) => ({ kind: "comment" as const, at: comment.createdAt ?? "", comment })),
+  ].sort((a, b) => a.at.localeCompare(b.at));
+  const stateBadge = pull.state === "merged" ? <Pill tone="violet"><GitMerge aria-hidden className="h-3 w-3" />Merged</Pill>
+    : pull.state === "closed" ? <Pill tone="rose"><GitPullRequestClosed aria-hidden className="h-3 w-3" />Closed</Pill>
+    : pull.draft ? <Pill><GitPullRequest aria-hidden className="h-3 w-3" />Draft</Pill>
+    : <Pill tone="emerald"><GitPullRequest aria-hidden className="h-3 w-3" />Open</Pill>;
+  const tabLink = (id: "conversation" | "commits" | "files", label: string, icon: ReactNode, count?: number) => (
+    <Link href={codePullPath(owner, repo, number, id === "conversation" ? undefined : id)} aria-current={tab === id ? "page" : undefined} className={`inline-flex items-center gap-2 border-b-2 px-3 pb-2.5 pt-1 text-[13px] ${tab === id ? "border-orange-400 text-zinc-100" : "border-transparent text-zinc-400 hover:text-white"}`}>
+      {icon}{label}{count !== undefined && <span className="rounded-full bg-white/10 px-1.5 text-[11px] text-zinc-200">{count}</span>}
+    </Link>
+  );
+
+  return (
+    <div className="space-y-5">
+      <CodeRepoHeader owner={owner} name={repo} repo={meta} active="pulls" trail={[{ label: "Pull requests", href: codePullsPath(owner, repo) }, { label: `#${number}` }]} />
+      <div>
+        <h1 className="text-2xl font-medium tracking-tight text-zinc-100">{pull.title} <span className="font-normal text-zinc-500">#{pull.number}</span></h1>
+        <div className="mt-2 flex flex-wrap items-center gap-2 text-[13px] text-zinc-400">
+          {stateBadge}
+          <span><span className="font-medium text-zinc-200">{pull.authorLogin}</span> {pull.state === "merged" ? `merged ${relativeTime(pull.mergedAt)}` : `wants to merge ${data.commits.length} commit${data.commits.length === 1 ? "" : "s"}`} into <code className="rounded bg-sky-400/10 px-1.5 py-px font-mono text-[12px] text-sky-200">{pull.baseRef}</code> from <code className="rounded bg-sky-400/10 px-1.5 py-px font-mono text-[12px] text-sky-200">{pull.headRef}</code></span>
+          <span className="text-emerald-300">+{risk.totals.additions}</span><span className="text-rose-300">−{risk.totals.deletions}</span>
+          <span className="ml-auto flex items-center gap-2">
+            <Link href={hostingDeployPath(owner, repo, pull.headRef)} className="inline-flex items-center gap-1.5 rounded-lg border border-white/12 px-2.5 py-1 text-xs text-zinc-200 hover:bg-white/5"><Rocket aria-hidden className="h-3.5 w-3.5" />Deploy this branch</Link>
+            <a href={pull.htmlUrl} target="_blank" rel="noreferrer noopener" className="inline-flex items-center gap-1 rounded-lg border border-white/12 px-2.5 py-1 text-xs text-zinc-200 hover:bg-white/5">On server<ExternalLink aria-hidden className="h-3 w-3" /></a>
+          </span>
+        </div>
+        <div className="mt-4 flex gap-1 border-b border-white/10">
+          {tabLink("conversation", "Conversation", <MessageSquare aria-hidden className="h-4 w-4" />, timeline.length)}
+          {tabLink("commits", "Commits", <GitCommitHorizontal aria-hidden className="h-4 w-4" />, data.commits.length)}
+          {tabLink("files", "Files changed", <FileDiff aria-hidden className="h-4 w-4" />, data.files.length)}
+        </div>
+      </div>
+
+      {tab === "files" && (
+        <div className="grid gap-5 xl:grid-cols-[16rem_minmax(0,1fr)]">
+          <nav aria-label="Changed files" className="hidden xl:block">
+            <div className="sticky top-20 max-h-[calc(100vh-7rem)] overflow-y-auto rounded-xl border border-white/10 p-2">
+              <p className="px-2 pb-2 text-[11px] uppercase tracking-wide text-zinc-500">{data.files.length} {data.files.length === 1 ? "file" : "files"}</p>
+              {data.files.map((file) => (
+                <a key={file.path} href={`#${fileAnchor(file.path)}`} className="flex items-center gap-2 rounded-md px-2 py-1 text-[12px] text-zinc-300 hover:bg-white/5">
+                  <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${file.status === "added" ? "bg-emerald-400" : file.status === "deleted" ? "bg-rose-400" : file.status === "renamed" ? "bg-sky-400" : "bg-amber-300"}`} />
+                  <span className="min-w-0 flex-1 truncate font-mono" title={file.path}>{file.path.split("/").pop()}</span>
+                  {(risk.fileFlags[file.path]?.length ?? 0) > 0 && <ShieldAlert aria-label="Flagged by the risk check" className="h-3 w-3 shrink-0 text-amber-200" />}
+                </a>
+              ))}
+            </div>
+          </nav>
+          <div className="min-w-0 space-y-3">
+            {data.diffTooLarge && <p className="rounded-xl border border-amber-300/30 bg-amber-300/[0.06] px-4 py-3 text-[13px] text-amber-100">This diff is too large to show here in full. The file list and risk check still cover every file; open the pull request on the server for the full diff.</p>}
+            {(data.diff?.files ?? []).map((file) => (
+              <DiffFileCard key={file.path} file={file} owners={ownersByFile.get(file.path) ?? []} flags={risk.fileFlags[file.path] ?? []} waitingForOwner={waiting.has(file.path)} viewHref={file.status === "deleted" ? undefined : codeBlobPath(owner, repo, pull.headRef, file.path)} />
+            ))}
+            {data.diff?.truncated && <p className="text-xs text-zinc-500">More files changed than V19 shows inline.</p>}
+          </div>
+        </div>
+      )}
+
+      {tab === "commits" && (
+        <ol className="overflow-hidden rounded-xl border border-white/10">
+          {data.commits.map((commit) => (
+            <li key={commit.sha} className="flex flex-wrap items-center gap-3 border-b border-white/[0.06] px-4 py-3 last:border-0">
+              <GitCommitHorizontal aria-hidden className="h-4 w-4 text-zinc-500" />
+              <div className="min-w-0 flex-1">
+                <p className="truncate text-[13px] text-zinc-100">{commit.title}</p>
+                <p className="text-[12px] text-zinc-500">{commit.authorName} · {relativeTime(commit.date)}</p>
+              </div>
+              <code className="rounded bg-white/5 px-2 py-0.5 font-mono text-[12px] text-zinc-300">{shortSha(commit.sha)}</code>
+              {commit.sha === pull.headSha && <Pill tone="sky">Head</Pill>}
+            </li>
+          ))}
+          {data.commits.length === 0 && <li className="px-4 py-6 text-center text-[13px] text-zinc-500">No commits.</li>}
+        </ol>
+      )}
+
+      {tab === "conversation" && (
+        <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_20rem]">
+          <div className="min-w-0 space-y-4">
+            <article className="overflow-hidden rounded-xl border border-white/10">
+              <header className="border-b border-white/10 bg-white/[0.03] px-4 py-2 text-[12px] text-zinc-400"><span className="font-medium text-zinc-200">{pull.authorLogin}</span> opened this {relativeTime(pull.createdAt)}</header>
+              <div className="px-4 py-4">{pull.body.trim() ? <CodeMarkdown source={pull.body} /> : <p className="text-[13px] italic text-zinc-500">No description provided.</p>}</div>
+            </article>
+
+            <ol className="space-y-3 border-l border-white/10 pl-4">
+              {timeline.map((item) => {
+                if (item.kind === "review") {
+                  const review = item.review;
+                  const approved = review.state === "APPROVED";
+                  const changes = review.state === "REQUEST_CHANGES";
+                  const isBot = data.botLogin !== null && review.login.toLowerCase() === data.botLogin;
+                  return (
+                    <li key={`r${review.id}`} className="relative">
+                      <span aria-hidden className={`absolute -left-[1.4rem] top-1.5 h-2.5 w-2.5 rounded-full ${approved ? "bg-emerald-400" : changes ? "bg-rose-400" : "bg-zinc-500"}`} />
+                      <p className="text-[12px] text-zinc-400"><span className="font-medium text-zinc-200">{review.login}</span> {approved ? "approved these changes" : changes ? "requested changes" : "reviewed"} {relativeTime(review.submittedAt)}{review.commitId && review.commitId !== pull.headSha ? <> on an older commit <span className="text-amber-200">(doesn&apos;t count for the latest)</span></> : null}{review.stale ? " (dismissed)" : ""}{isBot ? " (V19's account, never counted)" : ""}</p>
+                      {review.body.trim() && <div className="mt-2 rounded-xl border border-white/10 px-4 py-3"><CodeMarkdown source={review.body} /></div>}
+                    </li>
+                  );
+                }
+                const comment = item.comment;
+                const via = data.botLogin && comment.login.toLowerCase() === data.botLogin ? VIA_V19.exec(comment.body) : null;
+                const author = via ? via[1] : comment.login;
+                const body = via ? comment.body.slice(via[0].length) : comment.body;
+                return (
+                  <li key={`c${comment.id}`} className="relative">
+                    <span aria-hidden className="absolute -left-[1.4rem] top-3 h-2.5 w-2.5 rounded-full bg-zinc-600" />
+                    <article className="overflow-hidden rounded-xl border border-white/10">
+                      <header className="flex items-center gap-2 border-b border-white/10 bg-white/[0.03] px-4 py-2 text-[12px] text-zinc-400"><span className="font-medium text-zinc-200">{author}</span>{via && <Pill tone="sky">via V19</Pill>}<span>commented {relativeTime(comment.createdAt)}</span></header>
+                      <div className="px-4 py-3"><CodeMarkdown source={body} /></div>
+                    </article>
+                  </li>
+                );
+              })}
+            </ol>
+
+            {pull.state === "open" && (
+              <section className={`rounded-xl border p-4 ${ready ? "border-emerald-400/30 bg-emerald-400/[0.04]" : verdict?.state === "failure" ? "border-rose-400/25 bg-rose-400/[0.03]" : "border-amber-300/25 bg-amber-300/[0.03]"}`}>
+                <div className="flex items-start gap-3">
+                  {ready ? <ShieldCheck aria-hidden className="mt-0.5 h-5 w-5 text-emerald-300" /> : <ShieldAlert aria-hidden className={`mt-0.5 h-5 w-5 ${verdict?.state === "failure" ? "text-rose-300" : "text-amber-200"}`} />}
+                  <div className="min-w-0 flex-1">
+                    <h2 className="text-[14px] font-medium text-zinc-100">{ready ? "Ready to merge" : pull.mergeable === false ? "This branch has conflicts" : verdict?.state === "failure" ? "Merging is blocked" : "Waiting on the merge check"}</h2>
+                    <p className="mt-0.5 text-[12px] text-zinc-400">{data.environments.length > 0 ? `${pull.baseRef} feeds ${data.environments.join(", ")}. V19's rules for those environments decide.` : `No V19 deploy rule covers ${pull.baseRef}; only the server's own branch protection applies.`}</p>
+                    {requirements.length > 0 && (
+                      <ul className="mt-3 space-y-2">
+                        {requirements.map((item) => <li key={item.label} className="flex gap-2 text-[13px]"><StateIcon state={item.state} /><span><span className="font-medium text-zinc-200">{item.label}</span> <span className="text-zinc-400">{item.detail}</span></span></li>)}
+                      </ul>
+                    )}
+                    <div className="mt-4"><MergeBox repository={repository} number={pull.number} headSha={pull.headSha} headRef={pull.headRef} canMerge={canMerge} ready={ready} blockedText={pull.mergeable === false ? "Resolve the conflicts with the target branch first." : blockedText} /></div>
+                  </div>
+                </div>
+              </section>
+            )}
+            {pull.state === "merged" && <p className="rounded-xl border border-violet-400/25 bg-violet-400/[0.05] px-4 py-3 text-[13px] text-violet-100"><GitMerge aria-hidden className="mr-2 inline h-4 w-4" />Merged{pull.mergedBy ? ` by ${pull.mergedBy}` : ""} {relativeTime(pull.mergedAt)}.</p>}
+            <CommentForm repository={repository} number={pull.number} />
+          </div>
+
+          <aside className="space-y-4">
+            <Card title={RISK_LABEL[risk.level]} icon={<ShieldAlert aria-hidden className={`h-4 w-4 ${risk.level === "critical" ? "text-rose-300" : risk.level === "high" ? "text-amber-300" : risk.level === "medium" ? "text-amber-200" : "text-emerald-300"}`} />} tone={risk.level === "critical" ? "border-rose-400/30 bg-rose-400/[0.05]" : undefined}>
+              <p className="text-[12px] text-zinc-400">{describePullRisk(risk)}</p>
+              {risk.findings.length > 0 && (
+                <ul className="mt-3 space-y-2">
+                  {risk.findings.slice(0, 6).map((finding) => (
+                    <li key={finding.flag} className="text-[12px]">
+                      <Pill tone={finding.flag === "possible_secret" ? "rose" : "amber"}>{FLAG_LABEL[finding.flag]}</Pill>
+                      <p className="mt-1 text-zinc-300">{finding.text}</p>
+                      {finding.where.length > 0 && <p className="mt-0.5 truncate font-mono text-[11px] text-zinc-500" title={finding.where.join(", ")}>{finding.where.join(", ")}</p>}
+                    </li>
+                  ))}
+                </ul>
+              )}
+              <p className="mt-3 text-[11px] text-zinc-500">Worked out by V19 from the changed files, the same way every time.</p>
+            </Card>
+
+            <Card title="AI review summary" icon={<Sparkles aria-hidden className="h-4 w-4 text-violet-300" />}>
+              <AiSummaryPanel repository={repository} number={pull.number} fallback={fallbackSummary(pull, risk, verdict)} />
+            </Card>
+
+            {pull.state === "open" && data.environments.length > 0 && (
+              <Card title="Approval in V19" icon={<Users aria-hidden className="h-4 w-4 text-sky-300" />}>
+                <p className="text-[12px] text-zinc-400">People who may approve deploys to {data.environments.join(", ")} can approve this merge here, with a written reason. It covers commit <code className="font-mono">{shortSha(pull.headSha)}</code> only; a new push needs a new approval.</p>
+                <ul className="mt-3 space-y-3">
+                  {approvedApprovals.map((approval) => <li key={approval.id} className="text-[12px]"><Pill tone="emerald">Approved</Pill> <span className="text-zinc-300">{approval.environment}</span>{approval.approvals.map((a, i) => <p key={i} className="mt-1 text-zinc-500">{a.name}: “{a.note}”</p>)}</li>)}
+                  {pendingApprovals.map((approval) => (
+                    <li key={approval.id} className="space-y-1.5 text-[12px]">
+                      <p><Pill tone="amber">Waiting</Pill> <span className="text-zinc-300">{approval.environment}</span> <span className="text-zinc-500">· asked by {approval.requestedBy} · {approval.approvals.length}/{approval.requiredApprovals}</span></p>
+                      <DeployApprovalButtons id={approval.id} isRequester={approval.requestedByMe} kind="merge" />
+                    </li>
+                  ))}
+                </ul>
+                {pendingApprovals.length === 0 && approvedApprovals.length < data.environments.length && <div className="mt-3"><AskApprovalButton repository={repository} number={pull.number} /></div>}
+              </Card>
+            )}
+
+            <Card title="Checks" icon={<CheckCircle2 aria-hidden className="h-4 w-4 text-zinc-400" />}>
+              {data.statuses.length === 0 ? <p className="text-[12px] text-zinc-500">No checks reported on the latest commit.</p> : (
+                <ul className="space-y-2">
+                  {data.statuses.map((status) => (
+                    <li key={status.context} className="flex gap-2 text-[12px]">
+                      <StateIcon state={status.state === "success" ? "ok" : status.state === "failure" || status.state === "error" ? "failed" : "waiting"} />
+                      <span className="min-w-0"><span className="font-medium text-zinc-200">{status.context}</span>{status.description && <span className="block truncate text-zinc-500" title={status.description}>{status.description}</span>}</span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </Card>
+          </aside>
+        </div>
+      )}
+    </div>
+  );
+}

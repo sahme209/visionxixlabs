@@ -1,0 +1,36 @@
+/** The merge-check checklist shown on a V19 Code pull request. Pure. */
+
+import { REASON_TEXT, type MergeCheckReason, type MergeCheckRule, type MergeCheckVerdict } from "./mergeCheck";
+
+export type Requirement = { label: string; state: "ok" | "waiting" | "failed"; detail: string };
+
+/** The checklist under "Merge check": one line per rule that applies, with what is still missing. */
+export function requirementsFor(data: { rules: readonly MergeCheckRule[]; verdict: MergeCheckVerdict | null; environments: readonly string[] }): Requirement[] {
+  const verdict = data.verdict;
+  if (!verdict || data.environments.length === 0) return [];
+  const applying = data.rules.filter((rule) => data.environments.includes(rule.environmentName));
+  const has = (reason: MergeCheckReason) => verdict.reasons.includes(reason);
+  const items: Requirement[] = [];
+  items.push(has("changes_requested")
+    ? { label: "Review", state: "failed", detail: REASON_TEXT.changes_requested }
+    : has("approval_missing")
+      ? { label: "Review", state: "waiting", detail: "Needs an approval on the latest commit from someone other than the author, on the server or in V19" }
+      : { label: "Review", state: "ok", detail: verdict.approvedIn === "v19" ? "Approved in V19 for every environment" : "Approved on the latest commit" });
+  if (applying.some((rule) => rule.requireCodeOwners)) {
+    items.push(has("code_owners_unverifiable") ? { label: "Code owners", state: "failed", detail: REASON_TEXT.code_owners_unverifiable }
+      : has("code_owners_file_missing") ? { label: "Code owners", state: "failed", detail: REASON_TEXT.code_owners_file_missing }
+      : has("code_owner_approval_missing") ? { label: "Code owners", state: "waiting", detail: `${verdict.filesWaitingForOwners?.length ?? 0} file(s) still need their owner's approval` }
+      : { label: "Code owners", state: "ok", detail: "Every owned file is approved by an owner" });
+  }
+  if (applying.some((rule) => rule.requireChangeTicket)) {
+    items.push(has("change_ticket_missing") ? { label: "Change ticket", state: "failed", detail: REASON_TEXT.change_ticket_missing } : { label: "Change ticket", state: "ok", detail: "A change ticket is linked" });
+  }
+  if (applying.some((rule) => rule.requireTestsPassing)) {
+    items.push(has("tests_failed") ? { label: "Tests", state: "failed", detail: REASON_TEXT.tests_failed }
+      : has("tests_pending") ? { label: "Tests", state: "waiting", detail: REASON_TEXT.tests_pending }
+      : has("tests_missing") ? { label: "Tests", state: "waiting", detail: REASON_TEXT.tests_missing }
+      : { label: "Tests", state: "ok", detail: "Required checks passed on the latest commit" });
+  }
+  return items;
+}
+

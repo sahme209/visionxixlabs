@@ -21,6 +21,7 @@ export default async function ForgejoIntegrationPage() {
     <section className="w-full max-w-3xl">
       <Link href="/control/integrations" className="text-sm text-zinc-300 underline underline-offset-4">Back to Integrations</Link>
       <h1 className="mt-4 text-3xl font-semibold tracking-tight">V19 Code</h1>
+      <p className="mt-2 text-sm"><Link href="/control/code" className="text-zinc-200 underline underline-offset-4">Open Code</Link> <span className="text-zinc-500">to browse repositories and review, approve and merge pull requests.</span></p>
       <p className="mt-2 max-w-2xl text-sm leading-6 text-zinc-400">
         Your own Git server, run on Forgejo. Connect it to give V19 repository context from it, to hold pull requests to
         your deploy rules before they merge, and to watch the standby copies of your GitHub repositories, so your team can
@@ -33,7 +34,8 @@ export default async function ForgejoIntegrationPage() {
       </div>
       <p className="mt-2 text-xs leading-5 text-zinc-500">
         Opening this page runs a fresh read-only check against the server. V19 never pushes code: standby copies only pull from
-        GitHub, and the merge check only writes its own commit status.
+        GitHub, and the merge check only writes its own commit status. V19 merges or comments only when a person does it in Code,
+        and records their name.
       </p>
     </section>
   );
