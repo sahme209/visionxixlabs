@@ -14,7 +14,7 @@ Free, Let's Encrypt, GitHub's free runners). No compliance claims (no "SOC 2").
 
 ## How it works
 
-1. **Register a server.** In the cockpit (Hosting) or the desktop app, an owner or admin adds a server and
+1. **Register a server.** In the cockpit (Hosting), an owner or admin adds a server and
    gets a one-time enrollment token (shown once, valid 1 hour).
 2. **Install the agent.** One command on the server starts the Homeport agent (a small Node script in a
    container). It trades the enrollment token for its own server credential. V19 stores only a hash.
@@ -54,9 +54,11 @@ Production DNS still changes only with Samir's explicit yes.
 
 ## Steps
 
-1. This plan; data model, agent API and governed-deploy integration; agent script; cockpit page; docs;
-   demo scenario. (first PR)
-2. Desktop Hosting view (servers, slots, live status, rollback), same API.
+1. Done (PR 668): this plan; data model, agent API and governed-deploy integration; agent script;
+   cockpit page; docs; demo scenario.
+2. Desktop: Settings → Environments shows each environment's hosted apps (server, online state,
+   domains, last rollout) read-only, with a link to the cockpit. Deploy and Rollback already work from
+   Deployments. Adding servers stays in the cockpit because the install token is shown once.
 3. Run the agent on the Oracle server next to the current setup; move V19 staging to it.
 4. Encrypted secret delivery; several apps per server; log search.
 5. Offer to customers (only after V19's own site has run on it stably).
