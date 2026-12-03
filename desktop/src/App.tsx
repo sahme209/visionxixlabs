@@ -94,7 +94,11 @@ export default function App() {
     credentialVerification.current = coordinator;
     const verifyAfterBrowserReturn = () => { void coordinator.verify(); };
     window.addEventListener("focus", verifyAfterBrowserReturn);
+    // Re-check the saved credential every few minutes too, so a revoked key or session signs the app
+    // out instead of leaving it on a shell where every screen says "Unavailable".
+    const periodic = window.setInterval(() => { if (desktopClient.hasAuth()) void coordinator.verify(); }, 3 * 60_000);
     return () => {
+      window.clearInterval(periodic);
       appMounted.current = false;
       coordinator.dispose();
       if (credentialVerification.current === coordinator) credentialVerification.current = null;
@@ -206,7 +210,7 @@ function AuthenticatedWorkspace({ identity, verifiedConfig, onSignOut }: {
   // Keep unconfirmed playbook identities while moving between views in this paired context.
   const playbookAttempts = useMemo(() => new Map<string, string>(), [identityKey, verifiedConfig, contextRevision]);
   const releaseClosureDrafts = useMemo(() => createReleaseClosureDrafts(verifiedConfig, contextRevision), [identityKey, verifiedConfig, contextRevision]);
-  const canReadUsage = identity.kind === "desktop_session" && identity.capabilities.includes("pipeline:read");
+  const canReadUsage = identity.kind === "desktop_session" && identity.capabilities.includes("workspace:read");
   const desktopUsage = useDesktopUsage(identity.organizationId, verifiedConfig, contextRevision, canReadUsage);
   const [homeDrafts, setHomeDrafts] = useState<{ config: typeof desktopClient.config; revision: number; identityKey: string; drafts: Partial<Record<HomePlanningIntent, string>> }>();
   const [plannerRequest, setPlannerRequest] = useState<AgentDraftRequest>();
@@ -327,8 +331,7 @@ function AuthenticatedWorkspace({ identity, verifiedConfig, onSignOut }: {
   const ownsTicketPlanReturn = !welcomeVisible && activeView === "agent" && ticketPlanReturn?.context === desktopClient.config
     && ticketPlanReturn.revision === contextRevision && ticketPlanReturn.identityKey === identityKey;
   const batchesActive = !welcomeVisible && activeView === "airflow-automation";
-  const canReadReleaseBatches = identity.kind === "desktop_session" && identity.capabilities.includes("workspace:read")
-    && identity.capabilities.includes("pipeline:read");
+  const canReadReleaseBatches = identity.kind === "desktop_session" && identity.capabilities.includes("workspace:read");
   const batchRelease = batchesActive && canReadReleaseBatches && batchEntry?.config === verifiedConfig
     && verifiedConfig === desktopClient.config && batchEntry.revision === contextRevision && batchEntry.identityKey === identityKey
     ? batchEntry.release : undefined;
@@ -453,8 +456,10 @@ function AuthenticatedWorkspace({ identity, verifiedConfig, onSignOut }: {
       }} compact={false} activeView={activeView} onNavigate={navigate} homeVisible={welcomeVisible} onOpenWelcome={() => {setReleaseEntry(undefined);setReturnActivity(undefined);setBotAppsReturn(null);setWelcomeVisible(true)}} />
       <div className="flex-1 flex flex-col min-w-0 min-h-0">
         <TopBar onOpenHelp={() => navigate("docs")} welcome={welcomeVisible} splitActive={splitVisible} onToggleSplit={workspaceVisible ? () => {setRepositoryVisited(true); setLocalEditorVisited(true); setSplitWorkspace(value => !value);} : undefined} activeView={activeView} identity={identity} onOpenCommands={() => setCommandsOpen(true)} />
+        <OfflineBanner />
+        {identity.kind === "api_key" && <div role="status" className="shrink-0 border-b border-amber-500/20 bg-amber-500/8 px-4 py-2 text-[12px] text-amber-200">Recovery access: signed in with a workspace API key, not a person. Screens that need a paired desktop session (people, approvals, deployments, settings) show as unavailable. Sign out and use Log in for full access.</div>}
         <main id="studio-workspace-content" ref={content} tabIndex={-1} className="flex min-h-0 min-w-0 flex-1 flex-col focus:outline-hidden">
-        <div hidden={!welcomeVisible} className={welcomeVisible ? "flex min-h-0 flex-1 flex-col" : "hidden"}><WelcomeView active={welcomeVisible} returnActivity={returnActivity?.config === verifiedConfig && returnActivity.revision === contextRevision && returnActivity.identityKey === identityKey ? returnActivity.release : undefined} key={JSON.stringify([contextRevision, identityKey])} displayName={identity.displayName} releaseConfig={verifiedConfig} releaseOwner={JSON.stringify([contextRevision, identityKey])} contextAccess={identity.kind === "desktop_session" && identity.capabilities.includes("pipeline:read") ? {repositories: identity.capabilities.includes("github:read")} : undefined} plannerDrafts={homeDraftsOwned ? homeDrafts.drafts : undefined} onEditPlannerDraft={updateHomeDraft} onReviewPlan={reviewPlan} onOpenSavedRelease={openSavedRelease} onBot={() => navigate("axiom-bot")} onBuild={() => navigate("agent")} onAutomate={() => navigate("airflow-automation")} onDeploy={() => navigate("deployment-requests")} /></div>
+        <div hidden={!welcomeVisible} className={welcomeVisible ? "flex min-h-0 flex-1 flex-col" : "hidden"}><WelcomeView active={welcomeVisible} returnActivity={returnActivity?.config === verifiedConfig && returnActivity.revision === contextRevision && returnActivity.identityKey === identityKey ? returnActivity.release : undefined} key={JSON.stringify([contextRevision, identityKey])} displayName={identity.displayName} releaseConfig={verifiedConfig} releaseOwner={JSON.stringify([contextRevision, identityKey])} contextAccess={identity.kind === "desktop_session" && identity.capabilities.includes("workspace:read") ? {repositories: identity.capabilities.includes("github:read")} : undefined} plannerDrafts={homeDraftsOwned ? homeDrafts.drafts : undefined} onEditPlannerDraft={updateHomeDraft} onReviewPlan={reviewPlan} onOpenSavedRelease={openSavedRelease} onBot={() => navigate("axiom-bot")} onBuild={() => navigate("agent")} onAutomate={() => navigate("airflow-automation")} onDeploy={() => navigate("deployment-requests")} /></div>
         <div hidden={!workspaceVisible} style={{display: workspaceVisible ? "flex" : "none"}} className={`engineering-panes min-h-0 flex-1 ${splitVisible ? "engineering-panes-split" : "flex-col"}`}>
         <div hidden={!splitVisible && activeView !== "agent"} style={{ display: splitVisible || activeView === "agent" ? "flex" : "none" }} className={`min-h-0 min-w-0 flex-1 flex-col ${splitVisible ? "engineering-agent-pane" : ""}${ownsAgentPlan && agentPlanActive ? " studio-agent-plan-pane" : ""}`}>
           {agentVisited && <WorkspaceViewBoundary onReturnToAgent={() => navigate("agent")}>
@@ -477,7 +482,7 @@ function AuthenticatedWorkspace({ identity, verifiedConfig, onSignOut }: {
             <div hidden={localEditorVisible} className={localEditorVisible ? "hidden" : "flex min-h-0 flex-1 flex-col"}>
               <RepositoryDirectoryView key={JSON.stringify([contextRevision, identityKey])}
                 active={repositoryActive && !localEditorVisible}
-                canRead={identity.kind === "desktop_session" && identity.capabilities.includes("pipeline:read")}
+                canRead={identity.kind === "desktop_session" && identity.capabilities.includes("github:read")}
                 onOpenLocal={openLocalEditor}
                 onConnect={identity.kind === "desktop_session" && (identity.role === "owner" || identity.role === "admin") && identity.capabilities.includes("connections:manage")
                   ? () => { navigate("settings"); setSettingsDestination("integrations"); } : undefined}/>
@@ -524,7 +529,7 @@ function AuthenticatedWorkspace({ identity, verifiedConfig, onSignOut }: {
           <WorkspaceViewBoundary key={JSON.stringify([identityKey, contextRevision])} onReturnToAgent={() => navigate("agent")}>
             <BatchesWorkspaceView active={batchesActive} ownerConfig={verifiedConfig} revision={contextRevision} requestedRelease={batchRelease}
               canRead={identity.kind === "desktop_session" && identity.capabilities.includes("workspace:read")}
-              canCheckReadiness={identity.capabilities.includes("pipeline:read")}
+              canCheckReadiness={identity.capabilities.includes("workspace:read")}
               onOpenRelease={(release, section) => {if (batchesActive) selectSavedRelease(release, "airflow-automation", section);}}
               onInspect={(dagId, runId) => { setRequestedAirflow({dagId, runId, context: desktopClient.config, workspace: identity.organizationId}); navigate("agent"); }} />
           </WorkspaceViewBoundary>
@@ -573,7 +578,7 @@ function AuthenticatedWorkspace({ identity, verifiedConfig, onSignOut }: {
             }}>Leave without saving</button>
           </div>
         </DesktopDialog>
-      ) : <WorkspaceCommands open={commandsOpen} onOpenChange={setCommandsOpen} onNavigate={navigate} onOpenRelease={identity.kind === "desktop_session" && identity.capabilities.includes("pipeline:read") ? release => selectSavedRelease(release) : undefined} />}
+      ) : <WorkspaceCommands open={commandsOpen} onOpenChange={setCommandsOpen} onNavigate={navigate} onOpenRelease={identity.kind === "desktop_session" && identity.capabilities.includes("workspace:read") ? release => selectSavedRelease(release) : undefined} />}
     </div>
   );
 }
@@ -592,4 +597,16 @@ function BootScreen({ status }: { status: string }) {
       <style>{`@keyframes boot-bar { 0% { transform: translateX(-100%); } 100% { transform: translateX(300%); } }`}</style>
     </div>
   );
+}
+
+/** One app-wide notice while the device is offline, so every screen's own error isn't the only clue. */
+function OfflineBanner() {
+  const [online, setOnline] = useState(() => typeof navigator === "undefined" || navigator.onLine !== false);
+  useEffect(() => {
+    const up = () => setOnline(true), down = () => setOnline(false);
+    window.addEventListener("online", up); window.addEventListener("offline", down);
+    return () => { window.removeEventListener("online", up); window.removeEventListener("offline", down); };
+  }, []);
+  if (online) return null;
+  return <div role="status" className="shrink-0 border-b border-amber-500/20 bg-amber-500/8 px-4 py-2 text-[12px] text-amber-200">You're offline. V19 can't reach its service, so lists may be out of date and nothing you start is sent until you're back online.</div>;
 }

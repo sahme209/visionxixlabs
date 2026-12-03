@@ -17,7 +17,7 @@ export default function SourceModesPage() {
         This guide covers the repository controls in the current desktop app; your installed version may differ. GitLab is an early preview and has to be turned on for your workspace.
       </Callout>
 
-      <DocFigure src="/docs/desktop/repositories.webp" alt="The Repositories view in the V19 desktop app" caption="Repositories with the selected repository, branch and source, shown with synthetic example records." width={1600} height={1067} />
+      <DocFigure src="/docs/desktop/repositories.webp" alt="The Repositories view in the V19 desktop app" caption="Repositories with the selected repository, branch and source, shown with sample data." width={1600} height={1067} />
       <DocSection id="local-files" title="Local files on your computer" kicker="01 · Inspect a checkout">
         <p>In Repositories, the Local strip identifies the selected checkout and its branch. Open Clone or refresh repositories to inspect the source controls. The Local repositories folder lists the local checkouts V19 can discover there; choose the intended repository before opening a file.</p>
         <p>The editor can contain unsaved changes. A local selection is not a verified GitHub snapshot, and a saved folder selection is navigation metadata, not permission to access a different repository or execute a command.</p>
@@ -53,7 +53,7 @@ export default function SourceModesPage() {
         <p>Once the source and intended target are clear, follow the <Link href="/docs/approval-workflow">approval workflow</Link>. Approval, execution and verified outcome remain separate steps.</p>
       </DocSection>
 
-      <DocFooterNav prev={{ href: "/docs/getting-started", label: "Getting started" }} next={{ href: "/docs/permissions-model", label: "Permissions model" }} />
+      <DocFooterNav />
       <DocFeedback />
     </>
   );

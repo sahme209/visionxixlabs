@@ -47,7 +47,7 @@ it('binds all journey and guide controls uniquely to their documented roles and 
   expect(container.querySelectorAll('[data-help-id]')).toHaveLength(ids.length);
   expect(screen.getByText(`Included with V19 Desktop ${desktopPackage.version}`)).toBeTruthy();
   expect(screen.getByText(/Check the installed version and stated availability/)).toBeTruthy();
-  expect(screen.getByText(/A guide is not proof of end-to-end acceptance/)).toBeTruthy();
+  expect(screen.getByText(/A guide doesn't prove every step works in your setup/)).toBeTruthy();
 });
 it('keeps identified journey navigation separate from outbound guide handoff', () => {
   const navigate = vi.fn(); render(createElement(DocsView, { onNavigate: navigate }));

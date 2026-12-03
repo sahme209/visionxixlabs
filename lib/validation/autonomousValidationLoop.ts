@@ -90,7 +90,7 @@ function probeConfig(): ValidationProbe[] {
 
   probes.push(env.nextAuthSecret
     ? pass("config.nextauth_secret", "config", "NextAuth secret configured", "NEXTAUTH_SECRET is set at runtime.")
-    : fail("config.nextauth_secret", "config", "NextAuth secret missing",   "NEXTAUTH_SECRET must be set for production.", { label: "Configure NextAuth", href: "/docs/setup#nextauth" }));
+    : fail("config.nextauth_secret", "config", "NextAuth secret missing",   "NEXTAUTH_SECRET must be set for production.", { label: "Configure NextAuth", href: "/docs/enterprise-deployment" }));
 
   probes.push(env.databaseUrlSet
     ? pass("config.database_url", "config", "DATABASE_URL configured", "Database URL is present.")
@@ -117,7 +117,7 @@ function probeFeatures(): ValidationProbe[] {
 
   probes.push(f.desktopDownloads
     ? pass("features.desktop_downloads", "features", "Desktop downloads enabled", "Signed binaries are present and the download endpoints respond.")
-    : blocked("features.desktop_downloads", "features", "Desktop downloads blocked", "Apple Developer ID signing + Windows EV signing pending.", { label: "Track desktop signing", href: "/desktop/release-notes" }));
+    : blocked("features.desktop_downloads", "features", "Desktop downloads blocked", "Apple Developer ID signing + Windows EV signing pending.", { label: "Track desktop signing", href: "/changelog" }));
 
   return probes;
 }

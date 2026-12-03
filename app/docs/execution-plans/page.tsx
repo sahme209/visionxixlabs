@@ -17,7 +17,7 @@ export default function ExecutionPlansPage() {
       What you see depends on your installed version and the workflow. Some workflows in these guides are previews. Saving a plan never runs it: a change still needs the approvals your workspace requires.
     </Callout>
 
-    <DocFigure src="/docs/desktop/agent.webp" alt="The Agent view in the V19 desktop app with a saved release plan open" caption="The Agent view with a saved plan and its recorded review, shown with synthetic example records." />
+    <DocFigure src="/docs/desktop/agent.webp" alt="The Agent view in the V19 desktop app with a saved release plan open" caption="The Agent view with a saved plan and its recorded review, shown with sample data." />
     <DocSection id="read" title="Read the proposed change" kicker="01">
       <p>Before reviewing a plan, identify what it proposes and where its effects would occur. Field names vary by workflow; inspect the exact record rather than assuming every plan contains the same fields.</p>
       <dl className="space-y-4">
@@ -50,6 +50,6 @@ export default function ExecutionPlansPage() {
       <p><Link href="/account/help">Account help (sign-in required)</Link> is separate from reading this public reference.</p>
     </DocSection>
 
-    <DocFooterNav prev={{ href: "/docs/permissions-model", label: "Permissions model" }} next={{ href: "/docs/approval-workflow", label: "Approval workflow" }} />
+    <DocFooterNav />
   </>;
 }

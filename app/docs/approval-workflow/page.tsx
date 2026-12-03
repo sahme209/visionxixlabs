@@ -18,7 +18,7 @@ export default function ApprovalWorkflowPage() {
       />
 
       <Callout title="Preview workflow reference">
-        Separate requester execution is a local preview and is not production-activated. Your installed version may not include an Execute control. Check the controls and release guidance for your installed version; approval status alone does not prove that an action ran.
+        Running an approved action yourself, as the person who requested it, is still a preview and is not turned on in production yet, so your app may not show an Execute button. An approval on its own does not mean the action ran.
       </Callout>
 
       <section aria-labelledby="approval-flow" className="my-10">
@@ -31,7 +31,7 @@ export default function ApprovalWorkflowPage() {
         Medium- and high-risk tool calls do not execute inside the decision loop. An authorized independent human reviewer must approve the exact persisted proposal. Approval permission is distinct from execution permission.
       </Callout>
 
-      <DocFigure src="/docs/desktop/deployments.webp" alt="The Deployments view in the V19 desktop app with a release selected" caption="Deployments with a selected release and its recorded approvals, shown with synthetic example records." />
+      <DocFigure src="/docs/desktop/deployments.webp" alt="The Deployments view in the V19 desktop app with a release selected" caption="Deployments with a selected release and its recorded approvals, shown with sample data." />
       <DocSection id="risk" title="Risk classification" kicker="01">
         <ul className="ml-1 list-inside list-disc space-y-1.5 text-zinc-400">
           <li><strong>Low risk:</strong> read-only checks can execute inline and are still recorded.</li>
@@ -63,7 +63,7 @@ export default function ApprovalWorkflowPage() {
       </DocSection>
 
       <DocSection id="execution" title="Execution and recovery" kicker="03">
-        <p>In the separate-execution preview, approval records review only. The original requester must use a separate execution step for a supported action; current authorization, exact proposal and target checks still apply. An AWS ECS request depends on a separately configured tenant-owned workflow. Approval or dispatch acceptance does not verify ECS execution, service health or rollback; each requires independent outcome evidence. The website preview grants no execution authority.</p>
+        <p>In the separate-execution preview, approval records review only. The original requester must use a separate execution step for a supported action; current authorization, exact proposal and target checks still apply. An AWS ECS request depends on a separately configured tenant-owned workflow. An approval, or the provider accepting the dispatch, does not verify ECS execution, service health or rollback; each requires independent outcome evidence. The website preview grants no execution authority.</p>
       </DocSection>
 
       <DocSection id="audit" title="Audit evidence" kicker="04">
@@ -81,7 +81,7 @@ export default function ApprovalWorkflowPage() {
         ]} />
       </DocSection>
 
-      <DocFooterNav prev={{ href: "/docs/releaseops", label: "ReleaseOps overview" }} next={{ href: "/docs/security-model", label: "Security model" }} />
+      <DocFooterNav />
       <DocFeedback />
     </>
   );

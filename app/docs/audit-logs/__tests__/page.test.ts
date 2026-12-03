@@ -3,7 +3,7 @@ import { createElement } from "react";
 import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import AuditLogsPage from "../page";
-vi.mock("next/navigation", () => ({ redirect: vi.fn() }));
+vi.mock("next/navigation", () => ({usePathname:()=>'/docs/audit-logs', redirect: vi.fn() }));
 afterEach(cleanup);
 it("answers the audit guide promise with evidence stages rather than redirecting", () => {
  render(createElement(AuditLogsPage));

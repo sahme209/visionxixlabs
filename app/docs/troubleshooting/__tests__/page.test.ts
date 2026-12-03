@@ -5,7 +5,7 @@ import { afterEach, expect, it, vi } from "vitest";
 import TroubleshootingPage from "../page";
 
 // A redirect is deliberately rendered as an empty page, never accepted as article content.
-vi.mock("next/navigation", () => ({ redirect: vi.fn() }));
+vi.mock("next/navigation", () => ({usePathname:()=>'/docs/troubleshooting', redirect: vi.fn() }));
 afterEach(cleanup);
 
 it("renders a public article with five problem sections instead of redirecting", () => {
@@ -43,8 +43,8 @@ it("provides exact public destinations and clearly distinguishes account help an
 it("scopes controls and authority while keeping escalation secrets and identifiers private", () => {
   const { container } = render(createElement(TroubleshootingPage));
   const text = container.textContent ?? "";
-  expect(text).toContain("For the registered Agent proposal workflow described in the approval guide, separate requester execution remains a local preview and is not production-activated.");
-  for (const phrase of ["local preview and is not production-activated", "may not include an Execute control", "installed version and surface", "consent alone is incomplete", "doesn't mean V19 can make changes", "does not prove execution or success", "browser-approved pairing", "Follow your organization’s software policy", "Omit passwords, tokens, client secrets, authorization codes, callback state, tenant secrets, and sensitive repository or customer content", "Keep original operation IDs private", "only through an approved support channel", "do not put them in public posts or URLs"]) expect(text).toContain(phrase);
+  expect(text).toContain("Running an approved Agent proposal yourself, as the requester, is still a preview and not turned on in production yet");
+  for (const phrase of ["not turned on in production yet", "may not show an Execute button", "installed version and surface", "consent alone is incomplete", "doesn't mean V19 can make changes", "does not prove execution or success", "browser-approved pairing", "Follow your organization’s software policy", "Omit passwords, tokens, client secrets, authorization codes, callback state, tenant secrets, and sensitive repository or customer content", "Keep original operation IDs private", "only through an approved support channel", "do not put them in public posts or URLs"]) expect(text).toContain(phrase);
   expect(container.querySelector("form, input, button")).toBeNull();
   expect([...container.querySelectorAll("a")].some((a) => /^\/api|^\/help$/.test(a.getAttribute("href") ?? ""))).toBe(false);
 });

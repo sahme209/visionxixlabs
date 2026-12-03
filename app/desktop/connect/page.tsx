@@ -1,3 +1,5 @@
+import { readWorkspaceNames, workspaceDisplayLabel } from "@/lib/workspace/workspaceNames";
+import { deriveWorkspaceIdFromEmail } from "@/lib/auth/workspaceId";
 import Link from "next/link";
 import Image from "next/image";
 import { redirect } from "next/navigation";
@@ -32,6 +34,16 @@ export default async function DesktopConnectPage({ searchParams }: { searchParam
         ? `/auth/sso?callbackUrl=${encodeURIComponent(callbackUrl)}`
         : `/auth/signin?callbackUrl=${encodeURIComponent(callbackUrl)}`);
   }
+  // Let the person choose which workspace this desktop signs in to (an invited teammate otherwise lands in
+  // the empty personal workspace created at sign-up). Prefer the browser's workspace, unless that is the
+  // personal one and the account belongs to a company workspace.
+  const personalId = context.email ? String(deriveWorkspaceIdFromEmail(context.email)) : "";
+  const memberships = context.sessionUserId ? await prisma.orgMembership.findMany({ where: { userId: String(context.sessionUserId), acceptedAt: { not: null } }, select: { organizationId: true, role: true, acceptedAt: true }, orderBy: { acceptedAt: "desc" }, take: 50 }).catch(() => []) : [];
+  const names = await readWorkspaceNames(memberships.map((m) => m.organizationId));
+  const workspaces = memberships.map((m) => ({ id: m.organizationId, label: workspaceDisplayLabel(m.organizationId, names, personalId), role: m.role ?? "member" }));
+  const current = String(context.organizationId ?? "");
+  const company = workspaces.find((w) => w.id !== personalId);
+  const defaultWorkspaceId = current && current !== personalId ? current : company?.id ?? current;
   const access = await readDesktopCommercialAccess(context.organizationId!);
 
   return (
@@ -43,7 +55,7 @@ export default async function DesktopConnectPage({ searchParams }: { searchParam
       <div className="w-full max-w-lg p-2 sm:p-8">
         <div className="flex h-12 w-12 items-center justify-center rounded-xl border border-white/8 bg-white/[0.035]"><Image src="/vision-xix-logo.png" alt="" width={30} height={30} className="rounded-md" /></div>
         <h1 className="mt-7 text-3xl font-normal tracking-[-0.045em]">Authorize V19</h1>
-        <PairDesktopClient challenge={challenge} deviceLabel={pairing.deviceLabel} accountEmail={context.email}>
+        <PairDesktopClient challenge={challenge} deviceLabel={pairing.deviceLabel} accountEmail={context.email} intent={intent} workspaces={workspaces} defaultWorkspaceId={defaultWorkspaceId}>
           <dl className="mb-6 divide-y divide-white/[0.07] rounded-xl border border-white/8 bg-white/2.5 px-4 text-sm">
             <Row label="Device" value={pairing.deviceLabel} />
             <Row label="Platform" value={pairing.platform} />

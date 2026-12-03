@@ -15,7 +15,7 @@ vi.mock('../../../desktop/src/lib/useNativeMenuActions',()=>({useNativeMenuActio
 import App from '../../../desktop/src/App';
 import {desktopClient,type VerifiedDesktopIdentity} from '../../../desktop/src/lib/desktopClient';
 
-const identity:VerifiedDesktopIdentity={kind:'desktop_session',userId:'synthetic-screen-reviewer',organizationId:'ws_internal_screen_coverage',role:'read_only',capabilities:['workspace:read','pipeline:read'],access:{allowed:true,code:'active',title:'Synthetic access',message:'Isolated component fixture only',planTier:'synthetic',billingStatus:'active',accessRequestPath:'/access',pricingPath:'/plans'}};
+const identity:VerifiedDesktopIdentity={kind:'desktop_session',userId:'synthetic-screen-reviewer',organizationId:'ws_internal_screen_coverage',role:'read_only',capabilities:['workspace:read','github:read'],access:{allowed:true,code:'active',title:'Synthetic access',message:'Isolated component fixture only',planTier:'synthetic',billingStatus:'active',accessRequestPath:'/access',pricingPath:'/plans'}};
 const originalScrollTo=Object.getOwnPropertyDescriptor(HTMLElement.prototype,'scrollTo');
 let accessAllowed=true;
 let requests:Array<{method:string;path:string}>;
@@ -74,7 +74,7 @@ it('keeps all ten customer screens navigable when data services are unavailable,
   // Body landmarks and settled failure states cannot be satisfied by TopBar.
   if(label==='Agent')await screen.findByRole('button',{name:'Retry models'});
   if(label==='Saved Tasks')await screen.findByRole('region',{name:'V19 Bot workspace'});
-  if(label==='Deployments')await screen.findByText('Something went wrong loading your requests. Please try again.');
+  if(label==='Deployments')await screen.findByText("Deployment requests couldn't be loaded. Try again shortly.");
   if(label==='Tickets')await screen.findByText('Ticket records could not be verified. Refresh to try again.');
   if(label==='Repositories'){
    await screen.findByText('Repository directory is unavailable. Refresh to try again.');

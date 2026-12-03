@@ -11,6 +11,10 @@
  * write. The owner can never approve their own key's deployment, and there is no emergency bypass by API.
  *
  * Auth: Bearer API key with an explicit `deploy:request` (or `deploy:*`) scope; `*` is not enough.
+ *
+ * GET /api/v1/deployments?tag=release:2.4&environment=<slug>&limit=20 — the most recent deployments
+ * carrying a tag (newest first, at most 100), to find every deployment of a release or hotfix.
+ * Auth: `deploy:annotate`.
  */
 import { NextResponse, type NextRequest } from "next/server";
 import { z } from "zod";
@@ -22,6 +26,7 @@ import { APPROVAL_VALID_HOURS, approverGroupFor } from "@/lib/releaseops/deployA
 import { appendAuditEvent, type AuditEventRepo } from "@/lib/releaseops/auditEventResponder";
 import type { GovernanceEnrollmentMetadataRepo } from "@/lib/governance/intelligence/enrollmentMetadata";
 import type { InstallationRepo } from "@/lib/connectors/github/resolveTenantScopedToken";
+import { normalizeTags, readTags } from "@/lib/releaseops/deploymentAnnotations";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -36,6 +41,35 @@ const bodySchema = z.object({
   changeTicket: z.string().trim().min(3).max(40).optional(),
   stabilityReason: z.string().trim().min(10).max(500).optional(),
 }).strict();
+
+export async function GET(req: NextRequest): Promise<NextResponse> {
+  const auth = await changeApiAuth(req, "deploy:annotate", "GET /api/v1/deployments");
+  if (auth instanceof NextResponse) return auth;
+  const params = req.nextUrl.searchParams;
+  const tag = normalizeTags([params.get("tag") ?? ""]);
+  if (!tag.ok) return NextResponse.json({ ok: false, error: "invalid_query", detail: "tag is required: 1–64 characters of a-z 0-9 _ . : / -" }, { status: 422, headers: noStore });
+  const slug = params.get("environment");
+  if (slug !== null && !/^[a-z0-9][a-z0-9-]{0,62}$/.test(slug)) return NextResponse.json({ ok: false, error: "invalid_query", detail: "environment is an environment slug" }, { status: 422, headers: noStore });
+  const limitRaw = Number(params.get("limit") ?? 20);
+  const limit = Number.isInteger(limitRaw) && limitRaw >= 1 ? Math.min(limitRaw, 100) : 20;
+  try {
+    let environmentId: string | undefined;
+    if (slug) {
+      const env = await prisma.environment.findFirst({ where: { organizationId: auth.organizationId, slug }, select: { id: true } });
+      if (!env) return NextResponse.json({ ok: false, error: "environment_not_found" }, { status: 404, headers: noStore });
+      environmentId = env.id;
+    }
+    const rows = await prisma.deploymentExecution.findMany({
+      where: { organizationId: auth.organizationId, tags: { has: tag.value[0] }, ...(environmentId ? { environmentId } : {}) },
+      orderBy: { createdAt: "desc" },
+      take: limit,
+      select: { id: true, environmentId: true, repositoryFullName: true, sourceRef: true, sourceCommitSha: true, status: true, conclusion: true, tags: true, createdAt: true, completedAt: true },
+    });
+    return NextResponse.json({ ok: true, data: rows.map((r) => ({ ...r, tags: readTags(r.tags), createdAt: r.createdAt.toISOString(), completedAt: r.completedAt?.toISOString() ?? null })) }, { headers: noStore });
+  } catch {
+    return NextResponse.json({ ok: false, error: "deployments_unavailable" }, { status: 503, headers: noStore });
+  }
+}
 
 export async function POST(req: NextRequest): Promise<NextResponse> {
   const auth = await changeApiAuth(req, "deploy:request", "POST /api/v1/deployments");

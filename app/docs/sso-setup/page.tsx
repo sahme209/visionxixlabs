@@ -149,7 +149,7 @@ export default function SsoSetupPage() {
         />
       </DocSection>
 
-      <DocFooterNav prev={{ href: "/docs/members", label: "Members and roles" }} next={{ href: "/docs/governance-approvals", label: "Governance approvals" }} />
+      <DocFooterNav />
       <DocFeedback />
     </>
   );

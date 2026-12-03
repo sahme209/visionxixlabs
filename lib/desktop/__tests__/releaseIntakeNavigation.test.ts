@@ -101,7 +101,7 @@ beforeEach(()=>{
   if(url.origin!=='https://desktop-fixture.invalid')throw Error('fixture_unexpected_origin');
   if(method!=='GET'&&method!=='HEAD')throw Error('fixture_write_request_forbidden');
   if(url.pathname==='/api/desktop/access'){
-   return Response.json({ok: true, data: {identity: (ticketAccess || batchAccess) ? {...identity, capabilities:['workspace:read','pipeline:read',...(canReviewRelease?['github:read']:[])]} : canReviewRelease ? {...identity, capabilities:['github:read']} : auditAccess ? {...identity, capabilities:['pipeline:read']} : identity, access: identity.access}});
+   return Response.json({ok: true, data: {identity: (ticketAccess || batchAccess) ? {...identity, capabilities:['workspace:read',...(canReviewRelease?['github:read']:[])]} : canReviewRelease ? {...identity, capabilities:['github:read']} : auditAccess ? {...identity, capabilities:['workspace:read']} : identity, access: identity.access}});
   }
   if (ticketDraftConversation && url.pathname === "/api/desktop/agent/conversations") {
     return Response.json({ok:true,data:{conversations:[{id:"fixture-ticket-draft",title:"Planning",turnCount:0,createdAt:"2026-11-20T00:00:00Z",updatedAt:"2026-11-20T00:00:00Z"}]}});
@@ -896,7 +896,7 @@ it('guides a ready, submitted release to review and withholds guidance during re
   expect((review as HTMLButtonElement).disabled).toBe(true);
   expect(within(nextStep).getByRole('heading', {name:'Refresh saved status'})).toBeTruthy();
   expect(within(nextStep).getByText('Current approval requirements and decisions are unavailable.')).toBeTruthy();
-  expect(within(nextStep).queryByText(/PR approval needs review|Recorded prerequisite signals are present/)).toBeNull();
+  expect(within(nextStep).queryByText(/PR approval needs review|The required checks are in/)).toBeNull();
   expect(screen.queryByRole('region', {name:'Merge review'})).toBeNull();
   expect(screen.getByText('Checking the release version before merge review…')).toBeTruthy();
   await act(async () => finish());

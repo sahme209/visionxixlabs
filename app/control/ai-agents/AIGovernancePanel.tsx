@@ -64,7 +64,7 @@ export function AIGovernancePanel() {
     setSelectedLocalModel(payload.data.providerPolicy.modelSelections.customer_hosted ?? "");
   }, []);
 
-  useEffect(() => { void load().catch((cause) => setError(cause instanceof Error ? cause.message : "governance_unavailable")); }, [load]);
+  useEffect(() => { void load().catch(() => setError("AI policy could not load. Refresh the page to try again.")); }, [load]);
 
   async function save(section: string, body: Record<string, unknown>) {
     if (saving) return;
@@ -78,7 +78,7 @@ export function AIGovernancePanel() {
       const label = labels[section] ?? "Policy";
       setNotice(`${label} saved and reloaded.`);
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "policy_update_failed");
+      setError(cause instanceof Error && cause.message.includes(" ") ? cause.message : "The policy could not be saved. Try again.");
     } finally {
       setSaving("");
     }
@@ -139,7 +139,7 @@ export function AIGovernancePanel() {
         <div className="grid gap-4 lg:grid-cols-2">
           <section className={cardClass} aria-labelledby="agent-identity-heading">
             <div className="flex items-center justify-between gap-3"><h2 id="agent-identity-heading" className="text-sm font-medium">Agent identity</h2><span className="rounded-full border border-white/10 px-2 py-0.5 text-[11px] text-zinc-400">{identityUnavailable ? "Unavailable" : identity.enabled ? "Enabled" : "Disabled"}</span></div>
-            <p className="mt-2 text-xs leading-5 text-zinc-500">Your workspace Agent, with access bounded by saved permissions.</p>
+            <p className="mt-2 text-xs leading-5 text-zinc-500">Your workspace Agent, with access limited by saved permissions.</p>
             {identityUnavailable && <p role="alert" className="mt-3 text-xs leading-5 text-amber-300">{data.agentIdentityState === "migration_pending" ? "Agent permissions storage needs an administrator-reviewed database update. Enabling and editing permissions is unavailable until storage is ready." : "Agent permissions storage is unavailable. Saved permissions could not be verified; changes are disabled until service recovery."}</p>}
             <label className="mt-4 block text-xs text-zinc-400">Identity name<input id="agent-name" defaultValue={identity.displayName} disabled={identityReadOnly} className={fieldClass} /></label>
             <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
@@ -175,7 +175,7 @@ export function AIGovernancePanel() {
           </section>
 
           <section className={cardClass} aria-labelledby="agent-autonomy-heading">
-            <h2 id="agent-autonomy-heading" className="text-sm font-medium">Bounded autonomy</h2><p className="mt-2 text-xs leading-5 text-zinc-500">Approvals and environment policy always apply.</p>
+            <h2 id="agent-autonomy-heading" className="text-sm font-medium">How much the Agent does on its own</h2><p className="mt-2 text-xs leading-5 text-zinc-500">Approvals and environment policy always apply.</p>
             <label className="mt-4 block text-xs text-zinc-400">Autonomy mode<select id="autonomy-mode" defaultValue={autonomy.mode} disabled={!data.canManage || Boolean(saving)} className={fieldClass}>
               <option value="observer">Observe and recommend</option><option value="review">Prepare for review</option><option value="assisted">Execute approved non-production actions</option><option value="autonomous">Execute explicitly authorized workflows</option>
             </select></label>

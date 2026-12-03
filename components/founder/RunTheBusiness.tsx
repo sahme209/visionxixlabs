@@ -3,8 +3,12 @@ import type { FounderOperations } from "@/lib/founder/founderOperations";
 import { HEALTH_LABEL, attentionItems, type HealthBand } from "@/lib/founder/operations";
 import { workspaceLabel } from "@/lib/founder/business";
 import { checklistProgress } from "@/lib/founder/ownerChecklist";
+import { KIND_LABEL, describeWhen } from "@/lib/founder/billingFollowUps";
 import { AutoRefresh } from "./AutoRefresh";
 import { OwnerChecklist } from "./OwnerChecklist";
+import { ContactRequests } from "./ContactRequests";
+import { SecurityChecks } from "./SecurityChecks";
+import { securityAttention, type SecurityPosture } from "@/lib/founder/securityPosture";
 
 const usd = (cents: number) => new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: cents < 10_000 ? 2 : 0 }).format(cents / 100);
 const num = (n: number) => n.toLocaleString("en-US");
@@ -29,16 +33,17 @@ function Stat({ label, value, sub, tone }: { label: string; value: string; sub?:
   );
 }
 
-const AREA_TEXT = { money: "Money", platform: "Platform", customers: "Customers", owner: "Your list" } as const;
+const AREA_TEXT = { money: "Money", platform: "Platform", customers: "Customers", owner: "Your list", security: "Security" } as const;
 const BAND_TONE: Record<HealthBand, string> = { healthy: "bg-emerald-400/15 text-emerald-200", watch: "bg-amber-300/15 text-amber-100", at_risk: "bg-rose-400/15 text-rose-100", new: "bg-sky-400/15 text-sky-100" };
 const ago = (iso: string | null, now: Date) => { if (!iso) return "Never"; const d = Math.floor((now.getTime() - Date.parse(iso)) / 86_400_000); return d <= 0 ? "Today" : d === 1 ? "Yesterday" : `${d} days ago`; };
 
 /** The founder's operations page: what needs attention, money, platform health and the owner's own list. */
-export function RunTheBusiness({ data }: { data: FounderOperations }) {
-  const { money: m, platform: p, checklist, customers: cu, releases: rel, website } = data;
+export function RunTheBusiness({ data, security }: { data: FounderOperations; security?: SecurityPosture | null }) {
+  const { money: m, platform: p, checklist, customers: cu, releases: rel, website, costs, leads, billing } = data;
   const now = new Date(data.generatedAt);
   const progress = checklist ? checklistProgress(checklist.state, now) : null;
-  const attention = attentionItems(m, p, progress, now, cu?.payingAtRisk ?? 0);
+  const attention = [...attentionItems(m, p, progress, now, cu?.payingAtRisk ?? 0, leads?.waitingOverDay ?? 0), ...(security ? securityAttention(security) : [])]
+    .sort((a, b) => (a.tone === b.tone ? 0 : a.tone === "failure" ? -1 : 1));
   return (
     <div className="space-y-5 pb-10">
       <div className="flex flex-wrap items-end justify-between gap-3">
@@ -92,6 +97,50 @@ export function RunTheBusiness({ data }: { data: FounderOperations }) {
         </Section>
       </div>
 
+      <Section id="billing-follow-ups-heading" title="Billing follow-ups" intro="The invoices, failed card payments, trials and cancellations behind the money totals above, most urgent first. Each row says what is already happening automatically, and says so plainly when nothing is yet." unavailable={billing === null}>
+        {billing && (billing.length === 0 ? <p className="mt-3 text-sm text-emerald-300">Nothing in progress: no overdue invoices, failed cards, trials ending this week or cancellations.</p> : <>
+          <div className="mt-3 overflow-x-auto"><table className="w-full min-w-[640px] text-left text-xs">
+            <caption className="sr-only">Billing follow-ups, most urgent first</caption>
+            <thead className="text-zinc-500"><tr>{["What", "Workspace", "Amount", "When", "Handled automatically", ""].map((h, i) => <th key={i} scope="col" className={`pb-1.5 pr-3 font-normal ${i === 2 ? "text-right" : ""}`}>{h}</th>)}</tr></thead>
+            <tbody className="divide-y divide-white/[0.06]">{billing.map((f, i) => (
+              <tr key={`${f.kind}-${f.organizationId}-${i}`} className="align-top">
+                <td className={`py-1.5 pr-3 ${f.kind === "overdue_invoice" ? "text-rose-300" : f.kind === "failed_payment" || f.kind === "cancelling" ? "text-amber-200" : "text-zinc-200"}`}>{KIND_LABEL[f.kind]}</td>
+                <td className="py-1.5 pr-3 text-zinc-300"><Link href={`/founder/workspaces/${f.organizationId}`} className="hover:text-white hover:underline">{workspaceLabel(f.organizationId)}</Link></td>
+                <td className="py-1.5 pr-3 text-right tabular-nums text-zinc-200">{f.amountCents !== undefined ? usd(f.amountCents) : ""}</td>
+                <td className="py-1.5 pr-3 text-zinc-400">{describeWhen(f)}</td>
+                <td className={`py-1.5 pr-3 ${f.automatic ? "text-zinc-400" : "text-amber-200/80"}`}>{f.handled}</td>
+                <td className="py-1.5 text-right">{f.stripeUrl && <a href={f.stripeUrl} target="_blank" rel="noreferrer" className="whitespace-nowrap text-zinc-200 underline decoration-white/20 underline-offset-4 hover:decoration-white/60">Open in Stripe</a>}</td>
+              </tr>
+            ))}</tbody>
+          </table></div>
+          <p className="mt-2 text-[11px] text-zinc-500">Showing up to 50. Workspaces are shown by the end of their id; open one to see its people, invoices and activity.</p>
+        </>)}
+      </Section>
+
+      {security !== undefined && (
+        <Section id="security-checks-heading" title="Security checks" intro="The checks V19 runs on itself automatically: daily configuration checks, hourly sealing of the audit trail, and whether the signing and encryption keys are set." unavailable={security === null}>
+          {security && <SecurityChecks data={security} />}
+        </Section>
+      )}
+
+      <Section id="costs-heading" title="Monthly costs and margin" intro="What running the company costs each month against what it collects. Tools and paid time come from the operations map, where you enter them; AI provider cost and revenue are recorded." unavailable={costs === null}>
+        {costs && (() => {
+          const spend = costs.mappedToolsCents + costs.mappedLaborCents + costs.aiProviderCost30Cents;
+          const net = costs.revenue30Cents - spend;
+          return <>
+            <dl className="mt-3 grid grid-cols-2 gap-3 text-sm sm:grid-cols-5">
+              <Stat label="Revenue, 30 days" value={usd(costs.revenue30Cents)} />
+              <Stat label="Tools, per month" value={usd(costs.mappedToolsCents)} sub="From the operations map" />
+              <Stat label="Paid time, per month" value={usd(costs.mappedLaborCents)} sub="From the operations map" />
+              <Stat label="AI provider cost, 30 days" value={usd(costs.aiProviderCost30Cents)} sub="Recorded per call" />
+              <Stat label="Net, per month" value={`${net < 0 ? "−" : ""}${usd(Math.abs(net))}`} sub={net < 0 ? "Spending more than collected" : "Collecting more than spent"} tone={net < 0 ? "attention" : null} />
+            </dl>
+            {!costs.mapSaved && <p className="mt-2 text-[11px] text-amber-200">The operations map has not been saved yet, so tools and paid time show the starting draft. Add real costs on the <Link href="/founder/blueprint" className="underline underline-offset-4">operations map</Link>.</p>}
+            {costs.mapSaved && costs.mappedToolsCents === 0 && <p className="mt-2 text-[11px] text-zinc-500">No tool costs entered yet. Add hosting, database and other subscriptions on the <Link href="/founder/blueprint" className="underline underline-offset-4">operations map</Link>.</p>}
+          </>;
+        })()}
+      </Section>
+
       <Section id="releases-heading" title="V19 releases" intro="What customers install and run: the website build that is live now, and the desktop releases on the public download page with how often each was downloaded." unavailable={false}>
         <dl className="mt-3 grid grid-cols-2 gap-3 text-sm sm:grid-cols-4">
           <Stat label="Live website build" value={website.commit ?? "Not reported"} sub={website.commit ? `From ${website.ref ?? "an unnamed branch"}` : "Only shown on the hosted site"} />
@@ -122,7 +171,7 @@ export function RunTheBusiness({ data }: { data: FounderOperations }) {
               <thead className="text-zinc-500"><tr>{["Workspace", "Plan", "Health", "Last active", "Deployments, 30 days", "AI calls, 30 days", "Why"].map((h, i) => <th key={h} scope="col" className={`pb-1.5 pr-3 font-normal ${i >= 4 && i <= 5 ? "text-right" : ""}`}>{h}</th>)}</tr></thead>
               <tbody className="divide-y divide-white/[0.06]">{cu.rows.map((h) => (
                 <tr key={h.organizationId}>
-                  <th scope="row" className="py-1.5 pr-3 font-normal text-zinc-200">{workspaceLabel(h.organizationId)}<span className="block text-[11px] text-zinc-500">{num(h.members)} member{h.members === 1 ? "" : "s"}</span></th>
+                  <th scope="row" className="py-1.5 pr-3 font-normal text-zinc-200"><Link href={`/founder/workspaces/${h.organizationId}`} className="hover:text-white hover:underline">{workspaceLabel(h.organizationId)}</Link><span className="block text-[11px] text-zinc-500">{num(h.members)} member{h.members === 1 ? "" : "s"}</span></th>
                   <td className="py-1.5 pr-3 text-zinc-300">{h.tier ?? "No plan"}{h.paying && <span className="ml-1 text-[10px] text-emerald-300">paying</span>}</td>
                   <td className="py-1.5 pr-3"><span className={`rounded px-1.5 py-0.5 text-[11px] ${BAND_TONE[h.band]}`}>{HEALTH_LABEL[h.band]}</span> <span className="tabular-nums text-zinc-400">{h.score}</span></td>
                   <td className="py-1.5 pr-3 text-zinc-300">{ago(h.lastActiveAt, now)}</td>
@@ -135,6 +184,10 @@ export function RunTheBusiness({ data }: { data: FounderOperations }) {
           )}
           <p className="mt-2 text-[11px] text-zinc-500">Showing up to 25. Workspaces are shown by the end of their id, without names or emails.</p>
         </>}
+      </Section>
+
+      <Section id="contact-requests-heading" title="Contact requests" intro="People who asked to hear from V19 in the last 30 days, from the website, Cloud Studio and sponsorship forms. Reply from your own email, then mark the request answered." unavailable={leads === null}>
+        {leads && <ContactRequests initial={leads.rows} initialVersion={leads.version} now={data.generatedAt} />}
       </Section>
 
       <Section id="owner-checklist-heading" title="Your to-do list" intro="The few things only the owner can do: signatures, certificates, accounts and budgets. Agents handle the rest. Ticking an item saves it with the date." unavailable={checklist === null}>

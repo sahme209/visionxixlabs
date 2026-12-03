@@ -19,7 +19,7 @@ export default function RollbackPage() {
         Before updating the service, the workflow captures the current task definition. If the new deployment does not reach ECS steady state, the workflow updates the service back to that captured definition and waits again.
       </Callout>
 
-      <DocFigure src="/docs/desktop/deployments.webp" alt="The Deployments lifecycle in the V19 desktop app" caption="The lifecycle shows Verify and recovery as recorded steps; rollback availability comes from the saved release. Synthetic example records." width={1600} height={1067} />
+      <DocFigure src="/docs/desktop/deployments.webp" alt="The Deployments lifecycle in the V19 desktop app" caption="The lifecycle shows Verify and recovery as recorded steps; rollback availability comes from the saved release. Sample data." width={1600} height={1067} />
       <DocSection id="sequence" title="The recovery sequence" kicker="01">
         <ol className="list-inside list-decimal space-y-1.5 text-zinc-400">
           <li>Resolve and record the task definition currently serving the target.</li>
@@ -57,7 +57,7 @@ export default function RollbackPage() {
         ]} />
       </DocSection>
 
-      <DocFooterNav prev={{ href: "/docs/approval-workflow", label: "Approval workflow" }} next={{ href: "/docs/releaseops", label: "ReleaseOps overview" }} />
+      <DocFooterNav />
       <DocFeedback />
     </>
   );

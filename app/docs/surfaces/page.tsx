@@ -21,7 +21,7 @@ const DESTINATIONS=[
 export default function SurfacesPage(){return <>
  <DocHeader kicker="Workflow reference · Navigation" title="Find the right place to work." summary="Use the desktop for operational work and the website for public guidance. Start from the task you need to complete, then check its access and next decision." />
  <Callout title="Version and availability">
-  These destinations are registered in the current local desktop source. Your installed version may have different labels or controls; local previews are not automatically production-activated. This is a navigation guide, not proof that a connection, workflow or Governance enforcement is ready. The Governance Intelligence prototype is not a registered customer destination in this navigation.
+  These destinations are registered in the current local desktop source. Your installed version may have different labels or controls, and preview features may not be turned on yet. This guide shows where things are; it does not mean every connection is set up. The Governance Intelligence prototype is not a registered customer destination in this navigation.
  </Callout>
  <DocSection id="desktop" title="Choose a desktop destination" kicker="01">
   <p>Open the installed app and use its sidebar. A destination organizes work; it does not authorize a provider action. Read-only inspection, proposing a change, independent review and execution are separate concerns.</p>
@@ -29,8 +29,8 @@ export default function SurfacesPage(){return <>
    <h3 id={`surface-${item.name.toLowerCase().replace(/[^a-z]+/g,'-')}`} className="font-semibold text-white">{item.name}</h3>
    <p>{item.purpose}</p><p><strong>Next:</strong> {item.next}</p>
    <figure className="mt-3">
-    <Image src={item.image} width={1600} height={1067} sizes="(min-width: 1024px) 760px, 100vw" className="h-auto w-full rounded-lg border border-white/10" alt={`${item.name} in the V19 desktop app, shown with synthetic example records`}/>
-    <figcaption className="mt-2 text-xs text-zinc-400">{item.name} with synthetic example records. Your workspace shows your own records and the controls your role allows.</figcaption>
+    <Image src={item.image} width={1600} height={1067} sizes="(min-width: 1024px) 760px, 100vw" className="h-auto w-full rounded-lg border border-white/10" alt={`${item.name} in the V19 desktop app, shown with sample data`}/>
+    <figcaption className="mt-2 text-xs text-zinc-400">{item.name} with sample data. Your workspace shows your own records and the controls your role allows.</figcaption>
    </figure>
   </section>)}</div>
  </DocSection>
@@ -111,5 +111,5 @@ export default function SurfacesPage(){return <>
   <Callout variant="warning" title="Keep uncertain work in its original history">Do not resend an uncertain or consumed action. Inspect the original saved record using the supported read-only history or recovery controls. A different destination is not a retry permission.</Callout>
   <p><Link href="/docs/troubleshooting">Troubleshoot the current state</Link> before preparing another action.</p>
  </DocSection>
- <DocFooterNav prev={{href:'/docs/execution-plans',label:'Execution plans'}} next={{href:'/docs/glossary',label:'Glossary'}} />
+ <DocFooterNav />
  </>}

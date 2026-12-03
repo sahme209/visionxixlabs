@@ -2,6 +2,7 @@
 
 import { CompareScreens } from "@/components/marketing/ProductBento";
 import Link from "next/link";
+import { RIVAL_COMPARISONS } from "@/lib/marketing/rivalComparisons";
 import {useState} from "react";
 import {PageHero} from "@/components/marketing/PageHero";
 
@@ -11,7 +12,7 @@ const OPTIONS = [
     id:"team",label:"A team",alternative:"Your team",lead:"Compare responsibilities and evidence for the work you actually need done.",
     rows:[
       ["Cost","Check the current plan, model rates and actual usage. Purchases may be unavailable.","Use your own hiring, compensation, tooling and operating costs."],
-      ["Time to a useful proposal","Measure setup and review time on a representative repository.","Measure onboarding and delivery time for the same bounded task."],
+      ["Time to a useful proposal","Measure setup and review time on a representative repository.","Measure onboarding and delivery time for the same well-defined task."],
       ["Continuity","Inspect retained records, authorship and recovery when someone leaves.","Inspect your team's documentation, handoffs and ownership coverage."],
       ["Availability","Verify the supported workflow, service dependencies and failure behavior.","Check staffing, on-call commitments and escalation arrangements."],
       ["Domain depth","Test a specific problem with a qualified reviewer. AI output still needs review.","Assess the relevant expertise and who handles unusual cases."],
@@ -57,6 +58,9 @@ export function CompareClient() {
       <PageHero eyebrow="V19 · Evaluation" title="Compare the evidence." muted="Choose for your workflow."
         lead="Use concrete questions to evaluate V19 alongside a team, an AI tool or your current stack."
         note="This is an evaluation checklist, not a measured benchmark or a claim of feature parity. Verify the current version and your configured permissions." />
+      <nav aria-label="Product comparisons" className="mx-auto mt-6 flex max-w-[1080px] flex-wrap gap-3 px-5 text-sm sm:px-8">
+        {RIVAL_COMPARISONS.map((c) => <Link key={c.slug} href={`/compare/${c.slug}`} className="inline-flex min-h-11 items-center rounded-full border border-white/15 px-4 text-zinc-200 hover:bg-white/5">V19 and {c.rival}</Link>)}
+      </nav>
     </section>
     <section className="pb-12">
       <div role="group" aria-label="Choose an alternative" className="flex flex-wrap gap-2">

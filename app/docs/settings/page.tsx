@@ -4,7 +4,7 @@ export const metadata: Metadata = { title: "Settings and sessions — V19 Docume
 export default function SettingsGuide() {
  return <>
   <DocHeader kicker="Account · Settings and sessions" title="Keep your profile and devices under control." summary="Control → Settings & sessions contains Profile, Security and Sessions. Browser sign-in, workspace membership and paired desktop access are distinct." />
-  <DocFigure src="/docs/cockpit/settings.webp" alt="The Settings page in the V19 cockpit in a browser" caption="Settings in the cockpit (browser), shown for a new synthetic workspace. Your workspace shows its own records and the controls your role allows." width={1600} height={1000} />
+  <DocFigure src="/docs/cockpit/settings.webp" alt="The Settings page in the V19 cockpit in a browser" caption="Settings in the cockpit (browser), shown for a new sample workspace. Your workspace shows its own records and the controls your role allows." width={1600} height={1000} />
   <DocSection id="profile" kicker="01" title="Change your display name">
    <p>Open <a href="/control/settings">Settings &amp; sessions → Profile</a>. Edit <em>Display name</em>, then choose <em>Save profile</em>. Names must contain 1–80 characters; the server trims surrounding whitespace and normalizes repeated spaces. This changes your own account name, not the workspace name.</p>
    <p>The profile form cannot change your sign-in email or workspace permissions. If saving is not confirmed, refresh to inspect the saved name before trying again; a failed response does not prove that the change was rolled back.</p>
@@ -26,6 +26,6 @@ export default function SettingsGuide() {
    <p>If workspace members are unavailable, use <em>Refresh members</em>. If the list can&apos;t load, that doesn&apos;t mean the workspace has no owner or members. Check that the app is paired to the intended workspace before relying on the result.</p>
    <p><em>Invite member</em>, when available, opens <a href="/docs/members#invite">Control → Members</a> in the browser. The desktop rechecks your permission and the browser requires the same account and workspace with a current membership. If the browser asks you to return to desktop Permissions, verify the browser account and workspace, then re-open the shortcut from desktop.</p>
   </DocSection>
-  <DocFooterNav prev={{href:"/docs/usage-billing",label:"Usage and billing"}} next={{href:"/docs/troubleshooting",label:"Troubleshooting"}} />
+  <DocFooterNav />
  </>;
 }

@@ -55,7 +55,7 @@ export const AI_RATE_CARD = {
   /** Unused prepaid balance is refundable on request within this many days of purchase. */
   refundWindowDays: 30,
   /** Enterprise evaluation shape (no public seat price). */
-  enterpriseEvaluation: { minDays: 30, maxDays: 60, aiCreditGrant: "capped, agreed per evaluation" },
+  enterpriseEvaluation: { days: 60, aiCreditGrant: "$100, started self-serve by an owner or admin with a verified company email (lib/billing/evaluationCredit.ts)" },
   byok: "available to every workspace, at 10% of the provider's list price",
   providerRateSource: "https://platform.claude.com/docs/en/about-claude/pricing (fetched 2026-11-08)",
   perModelRates: [

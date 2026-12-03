@@ -13,8 +13,8 @@ import type { GovernedDeployActor, GithubWriteGuard } from "@/lib/releaseops/gov
 
 export type RunControl = "cancel" | "retry";
 
-/** A retry re-runs the exact same commit and inputs; past this age, deploy again instead. */
-export const RETRY_WINDOW_HOURS = 24;
+import { RETRY_WINDOW_HOURS } from "./deploymentRunControlPolicy";
+export { RETRY_WINDOW_HOURS };
 
 /** Pure: may this deployment be cancelled or retried in its current state? */
 export function runControlDecision(action: RunControl, execution: { status: string; conclusion: string | null; workflowRunId: string | null; createdAt: Date }, now: Date): { ok: true } | { ok: false; error: string } {

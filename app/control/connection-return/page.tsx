@@ -10,6 +10,8 @@ const GITHUB_NOTICES: Record<string, { tone: "emerald" | "amber" | "rose"; title
   approval_requested: { tone: "amber", title: "GitHub approval requested", detail: "Your organization administrator must approve the requested installation before V19 can record it." },
   missing_installation: { tone: "rose", title: "GitHub did not return an installation", detail: "No connection was recorded. You can restart the setup from Integrations when ready." },
   invalid_state: { tone: "rose", title: "GitHub setup link is no longer valid", detail: "No connection was recorded. Start a new setup from Integrations instead of reusing a previous link." },
+  installation_unverified: { tone: "rose", title: "GitHub installation could not be verified", detail: "No connection was recorded. GitHub did not confirm this installation of the V19 App. Start the setup again from Integrations." },
+  installation_in_use: { tone: "rose", title: "This GitHub installation belongs to another workspace", detail: "No connection was recorded. A GitHub installation can be connected to one V19 workspace. Ask that workspace's owner to disconnect it first, or install the V19 App on a different account." },
   error: { tone: "rose", title: "GitHub setup could not be recorded", detail: "No connection was recorded. Try again from Integrations or contact the V19 team." },
 };
 

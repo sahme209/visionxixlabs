@@ -15,6 +15,7 @@ import { prisma } from "@/lib/db";
 import { buildRepositoryListResponse, type RepositoryListRepo } from "@/lib/releaseops/repositoryListResponder";
 import { buildRepositoryCreateResponse, type RepositoryCreateRepo } from "@/lib/releaseops/repositoryCreateResponder";
 import { appendAuditEvent, type AuditEventRepo } from "@/lib/releaseops/auditEventResponder";
+import { parseRepositoryFullName, resolveTenantScopedToken } from "@/lib/connectors/github/resolveTenantScopedToken";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -53,11 +54,30 @@ export async function POST(request: NextRequest): Promise<Response> {
     return NextResponse.json({ ok: false, error: "invalid_payload" }, { status: 400 });
   }
 
+  // A GitHub repository must be one this workspace's GitHub App installation can read; its real default
+  // branch comes from GitHub, not a guess. (Any owner/name was accepted before, e.g. torvalds/linux on "main".)
+  let githubDefaultBranch: string | undefined;
+  if (provider === "github") {
+    const parsed = parseRepositoryFullName(`${remoteOwner.trim()}/${remoteName.trim()}`);
+    if (!parsed) return NextResponse.json({ ok: false, error: "repository_name_invalid" }, { status: 422 });
+    const token = await resolveTenantScopedToken(String(session.organizationId), parsed);
+    if (!token.ok) return NextResponse.json({ ok: false, error: token.error === "github_not_connected" ? "github_not_connected" : "repository_not_accessible" }, { status: 422 });
+    try {
+      const res = await fetch(`https://api.github.com/repos/${encodeURIComponent(parsed.owner)}/${encodeURIComponent(parsed.repo)}`, { headers: { Accept: "application/vnd.github+json", Authorization: `Bearer ${token.token}`, "X-GitHub-Api-Version": "2022-11-28" }, signal: AbortSignal.timeout(10_000), cache: "no-store" });
+      if (res.status === 404 || res.status === 403) return NextResponse.json({ ok: false, error: "repository_not_accessible" }, { status: 422 });
+      if (!res.ok) return NextResponse.json({ ok: false, error: "github_token_unavailable" }, { status: 503 });
+      const repoBody = await res.json().catch(() => null) as { default_branch?: unknown } | null;
+      if (typeof repoBody?.default_branch === "string" && repoBody.default_branch) githubDefaultBranch = repoBody.default_branch;
+    } catch {
+      return NextResponse.json({ ok: false, error: "github_token_unavailable" }, { status: 503 });
+    }
+  }
+
   const r = await buildRepositoryCreateResponse(prisma as unknown as RepositoryCreateRepo, {
     organizationId: String(session.organizationId),
     provider, remoteOwner, remoteName,
     ...(typeof body?.remoteUrl === "string" ? { remoteUrl: body.remoteUrl } : {}),
-    ...(typeof body?.defaultBranch === "string" ? { defaultBranch: body.defaultBranch } : {}),
+    ...(githubDefaultBranch ? { defaultBranch: githubDefaultBranch } : typeof body?.defaultBranch === "string" ? { defaultBranch: body.defaultBranch } : {}),
     ...(typeof body?.repoFlavor === "string" ? { repoFlavor: body.repoFlavor } : {}),
   });
 

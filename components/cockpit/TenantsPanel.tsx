@@ -31,7 +31,7 @@ export function TenantsPanel() {
   async function onboard() {
     if (!draft) return;
     setIssues([]);
-    const res = await fetch("/api/control/tenants", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ slug: draft.slug.trim(), name: draft.name.trim(), ring: draft.ring.trim() ? Number(draft.ring) : null, contactEmail: draft.contactEmail.trim() || null, environments: draft.environments }) }).catch(() => null);
+    const res = await fetch("/api/control/tenants", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ slug: draft.slug.trim(), name: draft.name.trim(), ring: draft.ring.trim() ? (/^(0|[1-9]\d?)$/.test(draft.ring.trim()) ? Number(draft.ring.trim()) : draft.ring.trim()) : null, contactEmail: draft.contactEmail.trim() || null, environments: draft.environments }) }).catch(() => null);
     const body = res ? await res.json().catch(() => null) as { ok?: boolean; error?: string; issues?: string[] } | null : null;
     if (res?.ok && body?.ok) { setDraft(null); await load(); return; }
     setIssues(body?.issues ?? []);
@@ -51,8 +51,8 @@ export function TenantsPanel() {
         <form onSubmit={(e) => { e.preventDefault(); void onboard(); }} aria-label="Onboard a tenant" className="mt-4 space-y-3 rounded-xl border border-white/10 p-4 text-xs">
           <div className="grid gap-3 sm:grid-cols-4">
             <label className="text-zinc-400">Name<input required value={draft.name} onChange={(e) => setDraft({ ...draft, name: e.target.value, slug: draft.slug || "" })} placeholder="Mercy Health" className="mt-1 block w-full rounded-lg border border-white/10 bg-black/30 px-3 py-2 text-sm text-zinc-100" /></label>
-            <label className="text-zinc-400">Short name<input required value={draft.slug} onChange={(e) => setDraft({ ...draft, slug: e.target.value.toLowerCase() })} placeholder="mercy" className="mt-1 block w-full rounded-lg border border-white/10 bg-black/30 px-3 py-2 font-mono text-sm text-zinc-100" /></label>
-            <label className="text-zinc-400">Rollout ring (optional)<input value={draft.ring} onChange={(e) => setDraft({ ...draft, ring: e.target.value })} placeholder="1" inputMode="numeric" className="mt-1 block w-full rounded-lg border border-white/10 bg-black/30 px-3 py-2 text-sm text-zinc-100" /></label>
+            <label className="text-zinc-400">Short name (lowercase letters, digits and dashes; capitals become lowercase)<input required value={draft.slug} onChange={(e) => setDraft({ ...draft, slug: e.target.value.toLowerCase() })} placeholder="mercy" className="mt-1 block w-full rounded-lg border border-white/10 bg-black/30 px-3 py-2 font-mono text-sm text-zinc-100" /></label>
+            <label className="text-zinc-400">Rollout ring (optional, 0 to 99, no leading zeros)<input value={draft.ring} onChange={(e) => setDraft({ ...draft, ring: e.target.value })} placeholder="1" inputMode="numeric" className="mt-1 block w-full rounded-lg border border-white/10 bg-black/30 px-3 py-2 text-sm text-zinc-100" /></label>
             <label className="text-zinc-400">Contact email (optional)<input value={draft.contactEmail} onChange={(e) => setDraft({ ...draft, contactEmail: e.target.value })} className="mt-1 block w-full rounded-lg border border-white/10 bg-black/30 px-3 py-2 text-sm text-zinc-100" /></label>
           </div>
           <fieldset><legend className="text-zinc-400">Environments (named short name-suffix)</legend>
@@ -76,7 +76,10 @@ export function TenantsPanel() {
               <div><p className="text-sm text-zinc-100">{t.name}{t.archived && <span className="ml-2 text-xs text-zinc-500">archived</span>}</p><p className="font-mono text-[11px] text-zinc-500">{t.slug} · {t.ring === null ? "no ring" : `ring ${t.ring}`}{t.contactEmail ? ` · ${t.contactEmail}` : ""}</p></div>
               {data.canEdit && !t.archived && <span className="flex gap-2 text-xs">
                 <button type="button" onClick={() => void patch(t.slug, { ring: (t.ring ?? -1) + 1 })} className="rounded-full border border-white/10 px-3 py-1 text-zinc-200">Later ring</button>
-                {data.isOwner && <button type="button" onClick={() => void patch(t.slug, { archived: true })} className="rounded-full border border-white/10 px-3 py-1 text-zinc-200">Archive</button>}
+                {data.isOwner && <button type="button" onClick={() => { if (window.confirm(`Archive ${t.name}? Its ${t.environments.length} environment(s) will take no new deployments, rollbacks or runbook runs. You can restore it later.`)) void patch(t.slug, { archived: true }); }} className="rounded-full border border-white/10 px-3 py-1 text-zinc-200">Archive</button>}
+              </span>}
+              {data.canEdit && data.isOwner && t.archived && <span className="flex gap-2 text-xs">
+                <button type="button" onClick={() => void patch(t.slug, { archived: false })} className="rounded-full border border-white/10 px-3 py-1 text-zinc-200">Restore</button>
               </span>}
             </div>
             <ul className="mt-3 space-y-1.5 text-xs">{t.environments.map((e) => (

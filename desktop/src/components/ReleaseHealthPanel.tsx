@@ -37,7 +37,7 @@ export function ReleaseHealthPanel({ defaultRelease, commit, rollback = null }: 
           <p className={VERDICT[d.verification.verdict].tone}>{VERDICT[d.verification.verdict].label}</p>
           {d.verification.reasons.map((r) => <p key={r} className="text-zinc-300">{r}</p>)}
           {(() => {
-            const open = ([["PagerDuty", d.incidents.pagerduty], ["Opsgenie", d.incidents.opsgenie], ["incident.io", d.incidents.incidentio ?? null], ["Rootly", d.incidents.rootly ?? null]] as const).filter(([, n]) => n !== null && n !== undefined);
+            const open = ([["PagerDuty", d.incidents.pagerduty], ["Opsgenie", d.incidents.opsgenie], ["incident.io", d.incidents.incidentio ?? null], ["Rootly", d.incidents.rootly ?? null], ["Splunk On-Call", d.incidents.splunk_oncall ?? null], ["FireHydrant", d.incidents.firehydrant ?? null], ["Grafana IRM", d.incidents.grafana_oncall ?? null]] as const).filter(([, n]) => n !== null && n !== undefined);
             return open.length > 0 && <p className="text-zinc-400">Open incidents: {open.map(([name, n]) => `${name} ${n}`).join(" · ")}</p>;
           })()}
           {d.staleFlags && d.staleFlags.length > 0 && <p className="text-zinc-400">Temporary flags still on after 30 days: {d.staleFlags.join(", ")}</p>}

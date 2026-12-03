@@ -17,15 +17,16 @@ import { prisma } from "@/lib/db";
 import { parseRepositoryFullName, resolveTenantScopedToken } from "@/lib/connectors/github/resolveTenantScopedToken";
 import { checkLegacyEcsPromotionRequirement, evaluateDeploymentPolicy, type DeploymentPolicyRepo } from "@/lib/releaseops/deploymentPolicyGuard";
 import { resolveGitReference } from "@/lib/connectors/github/githubWriteClient";
-import { buildOnceDigestFor } from "@/lib/releaseops/buildOnceDigest";
+import { buildOnceDigestFor, type BuildProvenance } from "@/lib/releaseops/buildOnceDigest";
 import { readSbomChange } from "@/lib/supplyChain/sbomDiffStore";
-import { changeWindowGate, commitGates } from "@/lib/releaseops/releaseGates";
+import { changeWindowGate, commitGates, describeBlockedChecks } from "@/lib/releaseops/releaseGates";
 import type { DeploymentCheckGateRepo } from "@/lib/releaseops/deploymentCheckGateStore";
 import type { RingGateRepo } from "@/lib/releaseops/ringGate";
 import { readStabilityWarning, type StabilityRepo } from "@/lib/releaseops/stabilityWarning";
-import { bypassAgreement, findUsableApproval } from "@/lib/releaseops/deployApprovals";
+import { approvalRequestStatus, bypassAgreement, findUsableApproval } from "@/lib/releaseops/deployApprovals";
 import { assessDeployRisk, deployApprovalsRequired } from "@/lib/releaseops/deployRisk";
 import { readErrorBudget } from "@/lib/slo/sloSampleStore";
+import { certGateEnabled, decideCertificateGate } from "@/lib/certificates/certificateInventory";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -37,7 +38,11 @@ export async function POST(request: NextRequest): Promise<Response> {
     allowApiKey: false,
     requiredCapability: "deploy:execute",
   });
-  if (!session) return NextResponse.json({ ok: false, error: "desktop_session_required" }, { status: 401 });
+  if (!session) {
+    // Signed in but without deploy rights (read-only, finance viewer, custom role): say so instead of a bare sign-in error.
+    const signedIn = await resolveRequestDesktopSession(request, { requiredScope: "pipeline:read", route: "POST /api/desktop/environments/deploy/preflight", allowApiKey: false, recordHeartbeat: false });
+    return signedIn ? NextResponse.json({ ok: false, error: "deploy_permission_required" }, { status: 403 }) : NextResponse.json({ ok: false, error: "desktop_session_required" }, { status: 401 });
+  }
 
   const body = (await request.json().catch(() => null)) as {
     repositoryFullName?: unknown;
@@ -120,12 +125,13 @@ export async function POST(request: NextRequest): Promise<Response> {
   }
   let artifactDigest: string | null = null;
   let artifactSigned = false;
+  let provenance: BuildProvenance | null = null;
   if (imageTarget) {
     const reference = await resolveGitReference({ owner: parsed.owner, repo: parsed.repo, ref: sourceRef, kind: sourceKind, installationToken: token.token });
     if (!reference.ok) return NextResponse.json({ ok: false, error: reference.error }, { status: 409 });
     const digest = await buildOnceDigestFor(organizationId, reference.data.commitSha);
     if (!digest.ok) return NextResponse.json({ ok: false, error: digest.error, commitSha: reference.data.commitSha }, { status: digest.error === "artifact_digest_unavailable" ? 503 : 409 });
-    artifactDigest = digest.digest; artifactSigned = digest.signed;
+    artifactDigest = digest.digest; artifactSigned = digest.signed; provenance = digest.provenance ?? null;
     const workflow = await verifyImageWorkflowAtCommit({ owner: parsed.owner, repo: parsed.repo, commitSha: reference.data.commitSha, installationToken: token.token });
     if (!workflow.ok) return NextResponse.json({ ok: false, error: workflow.error }, { status: workflow.error === "image_workflow_unavailable" ? 503 : 409 });
   } else if (workflowTarget) {
@@ -134,7 +140,7 @@ export async function POST(request: NextRequest): Promise<Response> {
     const present = await workflowFileAtCommit({ owner: parsed.owner, repo: parsed.repo, commitSha: reference.data.commitSha, workflowFile: workflowTarget.workflowFile, installationToken: token.token });
     if (present !== "present") return NextResponse.json({ ok: false, error: present === "missing" ? "workflow_file_missing" : "workflow_file_unavailable", workflowFile: workflowTarget.workflowFile }, { status: present === "missing" ? 409 : 503 });
     const digest = await buildOnceDigestFor(organizationId, reference.data.commitSha);
-    if (digest.ok) { artifactDigest = digest.digest; artifactSigned = digest.signed; }
+    if (digest.ok) { artifactDigest = digest.digest; artifactSigned = digest.signed; provenance = digest.provenance ?? null; }
     else if (digest.error !== "artifact_digest_required") return NextResponse.json({ ok: false, error: digest.error, commitSha: reference.data.commitSha }, { status: digest.error === "artifact_digest_unavailable" ? 503 : 409 });
   }
 
@@ -168,7 +174,7 @@ export async function POST(request: NextRequest): Promise<Response> {
         installationToken: token.token,
       });
   if (!decision.ok) {
-    return NextResponse.json({ ok: false, error: decision.error, policyId: decision.policyId ?? null }, { status: 409 });
+    return NextResponse.json({ ok: false, error: decision.error, policyId: decision.policyId ?? null, ...("message" in decision && decision.message ? { message: decision.message } : {}) }, { status: 409 });
   }
 
   // What else the deploy will check, reported here so "ready" means the deploy would go ahead.
@@ -176,14 +182,29 @@ export async function POST(request: NextRequest): Promise<Response> {
   const blockers: Array<{ error: string; message?: string; requiredApprovals?: number }> = [];
   if (!emergencyBypass) {
     const gates = await commitGates(prisma as unknown as DeploymentCheckGateRepo & RingGateRepo, { organizationId, environmentId, repositoryFullName, commitSha: decision.sourceCommitSha, now: new Date() });
-    if (!gates.ok) blockers.push({ error: gates.error, ...("message" in gates && typeof gates.message === "string" ? { message: gates.message } : {}) });
+    if (!gates.ok) {
+      const message = "message" in gates && typeof gates.message === "string" ? gates.message
+        : gates.error === "deployment_checks_blocking" ? describeBlockedChecks(gates.blocked)
+        : gates.error === "previous_ring_not_deployed" ? gates.detail : undefined;
+      blockers.push({ error: gates.error, ...(message ? { message } : {}) });
+    }
     const ticket = await changeTicketGate({ organizationId, changeTicketRule: environment.changeTicketRule, environmentSlug: environment.slug, ticketKey: changeTicket, commitSha: decision.sourceCommitSha, now: new Date(), actorUserId: String(session.userId), environmentId });
     if (!ticket.ok) blockers.push({ error: ticket.error, ...("state" in ticket && ticket.state ? { message: `The ticket is ${ticket.state}.` } : {}) });
     const requiredApprovals = (await deployApprovalsRequired(organizationId, environment, new Date()).catch(() => ({ required: -1 }))).required;
     if (requiredApprovals < 0) blockers.push({ error: "deploy_approvals_unavailable" });
     else if (requiredApprovals > 0) {
       const approval = await findUsableApproval({ organizationId, environmentId, repositoryFullName, commitSha: decision.sourceCommitSha, now: new Date(), deployerUserId: String(session.userId), requiredApprovals }).catch(() => null);
-      if (!approval) blockers.push({ error: "deploy_approval_required", requiredApprovals });
+      if (!approval) blockers.push({ error: "deploy_approval_required", requiredApprovals, message: await approvalRequestStatus({ organizationId, environmentId, repositoryFullName, commitSha: decision.sourceCommitSha, deployerUserId: String(session.userId), requiredApprovals, now: new Date() }).catch(() => undefined) });
+    }
+    // Same certificate gate the deploy applies (cert-gate:on), so readiness doesn't promise a deploy
+    // that will be refused after an approval was spent on it.
+    if (certGateEnabled(environment.tags)) {
+      const certs = await prisma.certificate.findMany({ where: { organizationId, environment: environment.slug, archivedAt: null }, select: { name: true, notAfter: true } }).catch(() => undefined);
+      if (certs === undefined) blockers.push({ error: "certificates_unavailable" });
+      else {
+        const certGate = decideCertificateGate(environment.slug, certs, new Date());
+        if (!certGate.ok) blockers.push({ error: certGate.error, message: certGate.message });
+      }
     }
     if (environment.tier === "prod") {
       const stability = await readStabilityWarning(prisma as unknown as StabilityRepo, organizationId, new Date()).catch(() => null);
@@ -197,10 +218,12 @@ export async function POST(request: NextRequest): Promise<Response> {
   }
 
   const ticketRule = parseChangeTicketRule(environment.changeTicketRule);
+  let bypassAgreed: { soleAdmin: boolean; expiresAt?: string | null } | null = null;
   if (emergencyBypass) {
     const agreement = await bypassAgreement({ organizationId, environmentId, repositoryFullName, commitSha: decision.sourceCommitSha, deployerUserId: String(session.userId), now: new Date() }).catch(() => null);
     if (!agreement) blockers.push({ error: "deploy_approvals_unavailable" });
     else if (!agreement.ok) blockers.push({ error: agreement.error });
+    else bypassAgreed = agreement.soleAdmin ? { soleAdmin: true } : { soleAdmin: false, expiresAt: agreement.expiresAt ?? null };
   }
 
   // Advisory: what changes in the software bill of materials versus the image running now.
@@ -219,12 +242,15 @@ export async function POST(request: NextRequest): Promise<Response> {
       ...(risk ? { risk: { level: risk.level, reasons: risk.reasons } } : {}),
       ready: blockers.filter((b) => b.error !== "stability_reason_required").length === 0,
       blockers,
+      ...(bypassAgreed ? { bypassAgreed } : {}),
       databaseChanges,
       deployMode: imageTarget ? "image" : workflowTarget ? "workflow" : "restart",
       ...(ticketRule && ticketRule !== "unreadable" ? { changeTicketRequired: ticketRule.provider } : {}),
       ...(workflowTarget ? { workflowFile: workflowTarget.workflowFile } : {}),
       ...(sbomChange ? { sbomChange } : {}),
       ...(artifactDigest ? { artifactDigest } : {}),
+      // Where the build came from, from its verified Sigstore attestation (advisory; the signer check already enforced it).
+      ...(provenance ? { provenance } : {}),
       evidence: imageTarget ? deploymentEvidence("image_deploy", artifactDigest, artifactSigned) : workflowTarget ? deploymentEvidence("workflow_deploy", artifactDigest, artifactSigned) : deploymentEvidence("service_restart"),
       policyId: decision.policyId,
       sourceCommitSha: decision.sourceCommitSha,

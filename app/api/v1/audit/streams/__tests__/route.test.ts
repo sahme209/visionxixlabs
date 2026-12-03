@@ -62,3 +62,26 @@ it("audits turning a stream off, removes one and lists", async () => {
   expect(m.audit).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ kind: "audit_stream.removed" }));
   expect((await GET(new NextRequest("http://localhost/api/v1/audit/streams", { headers: { authorization: "Bearer k" } }))).status).toBe(200);
 });
+
+it("creates an S3 stream with no key, returns the issuer and subject to trust, and never checks a public address", async () => {
+  const res = await put({ name: "SOC archive", kind: "s3", config: { bucket: "acme-audit", region: "us-east-1", roleArn: "arn:aws:iam::123456789012:role/v19-audit" }, backfillDays: 30 });
+  expect(res.status).toBe(201);
+  const created = (m.create.mock.calls[0] as unknown as [{ data: Record<string, unknown> }])[0].data;
+  expect(created).toMatchObject({ kind: "s3", url: "https://acme-audit.s3.us-east-1.amazonaws.com/", tokenEncrypted: null, config: { bucket: "acme-audit", region: "us-east-1", roleArn: "arn:aws:iam::123456789012:role/v19-audit" } });
+  expect(m.dest).not.toHaveBeenCalled();
+  const data = (await res.json()).data;
+  expect(data).toMatchObject({ subject: "org:o:audit-stream:SOC_archive", issuer: expect.stringMatching(/^https:\/\//), hasToken: false });
+  expect(m.audit).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ kind: "audit_stream.created" }));
+});
+
+it("refuses a token, a url or bad settings on object storage, and a config on other kinds", async () => {
+  const cfg = { account: "acmeaudit", container: "audit", tenantId: "11111111-2222-3333-4444-555555555555", clientId: "11111111-2222-3333-4444-555555555555" };
+  expect((await put({ name: "az", kind: "azure_blob", config: cfg, token: "k" })).status).toBe(422);
+  expect((await put({ name: "az", kind: "azure_blob", config: cfg, url: "https://x.example" })).status).toBe(422);
+  expect((await put({ name: "az", kind: "azure_blob" })).status).toBe(422);
+  const bad = await put({ name: "az", kind: "azure_blob", config: { ...cfg, account: "acme.evil.com" } });
+  expect(bad.status).toBe(422);
+  expect((await bad.json()).error).toBe("config_invalid");
+  expect((await put({ name: "h", kind: "http", url: "https://siem.acme.com/in", config: cfg })).status).toBe(422);
+  expect(m.create).not.toHaveBeenCalled();
+});

@@ -43,6 +43,6 @@ export default function WebhooksDocsPage() {
   <DocSection id="addresses" kicker="04" title="Which addresses are accepted">
    <p>Endpoints must use HTTPS on port 443, or a port above 1023, and must not contain a user name or password. V19 refuses loopback, private, link-local, carrier-grade NAT, benchmarking, documentation and other special-use addresses, including IPv6, IPv4-mapped, NAT64, 6to4 and Teredo forms, and checks where a host name points before every delivery, so a public name that resolves to an internal address is refused too.</p>
   </DocSection>
-  <DocFooterNav prev={{href:"/docs/api-keys",label:"API keys"}} next={{href:"/docs/troubleshooting",label:"Troubleshooting"}} />
+  <DocFooterNav />
  </>;
 }

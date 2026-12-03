@@ -19,6 +19,7 @@ export function buildCheckDraftPrompt(description: string): string {
     "- marketplace_action: action (owner/repository from the GitHub Actions marketplace), commit (full 40-character SHA), inputs (array of name=value strings)",
     "- manual_checklist: items (array of short strings)",
     "- security_scan: tool (string), maxCritical (integer), maxHigh (integer)",
+    "- code_coverage: tool (string), minLinePercent (number 0-100), maxDropPercent (optional number 0-100, the most coverage may fall against the last passing release)",
     "- supply_chain: evidence (sbom | slsa_provenance | sbom_and_provenance), verifier (string)",
     "- resilience_experiment: tool (string), experiment (string), environmentScope (non_production | production)",
     "Choose the stage where the check belongs (validate before approval, verify after deploy). Default to blocking for production safety checks, advisory otherwise.",

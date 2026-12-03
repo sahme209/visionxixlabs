@@ -1,3 +1,4 @@
+import { readWorkspaceNames, workspaceDisplayLabel } from "@/lib/workspace/workspaceNames";
 import "@/components/cockpit/cockpit.css";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
@@ -18,7 +19,8 @@ export default async function ControlLayout({children}: {children: React.ReactNo
     try {
       const memberships = await prisma.orgMembership.findMany({ where: { userId: String(context.sessionUserId), acceptedAt: { not: null } }, select: { organizationId: true, role: true }, orderBy: { createdAt: "asc" } });
       const personal = String(deriveWorkspaceIdFromEmail(context.email));
-      workspaceOptions = memberships.map(member => ({ id: member.organizationId, label: member.organizationId === personal ? "Personal workspace" : `Shared workspace · ${member.organizationId.slice(-8)}`, role: member.role }));
+      const names = await readWorkspaceNames(memberships.map(member => member.organizationId));
+      workspaceOptions = memberships.map(member => ({ id: member.organizationId, label: workspaceDisplayLabel(member.organizationId, names, String(personal)), role: member.role }));
     } catch { /* Unverified choices are never offered. Membership checks still fail closed. */ }
   }
   return <CockpitShell workspaceOptions={workspaceOptions} currentWorkspace={String(context.organizationId ?? "")} email={context.email} workspace={context.workspaceLabel} roles={context.roles}>{context.organizationId ? children : <section className="max-w-xl rounded-lg border border-white/10 p-5"><h1>Choose an available workspace</h1><p className="mt-2 text-sm text-zinc-400">Access to the previously selected workspace could not be verified. Use the workspace selector to open a workspace where your membership is active.</p></section>}</CockpitShell>;

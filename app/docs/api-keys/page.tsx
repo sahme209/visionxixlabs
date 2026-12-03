@@ -8,23 +8,42 @@ export const metadata: Metadata = {
 export default function ApiKeysDocsPage() {
  return <>
   <DocHeader kicker="Workspace · Security" title="Create a scoped, expiring key."
-   summary="Owners and admins manage keys on Control → API keys. Keys get only the scopes you tick: governance, read, check reporting and starting a freeze." />
-  <DocFigure src="/docs/cockpit/api-keys.webp" alt="The API keys page in the V19 cockpit in a browser" caption="API keys in the cockpit (browser), shown for a new synthetic workspace. Your workspace shows its own records and the controls your role allows." width={1600} height={1000} />
+   summary="Owners and admins manage keys on Control → API keys. Keys get only the permissions you tick, from reading status to requesting governed deployments." />
+  <DocFigure src="/docs/cockpit/api-keys.webp" alt="The API keys page in the V19 cockpit in a browser" caption="API keys in the cockpit (browser), shown for a new sample workspace. Your workspace shows its own records and the controls your role allows." width={1600} height={1000} />
   <DocSection id="create" kicker="01" title="Create a key">
-   <p>Name the key, choose its permissions and choose when it expires (7 to 90 days). Available permissions: request approvals and report outcomes, check policy and read approval status, read pipeline runs, read the release gate, read webhook endpoints, report deployment check results, read configuration as code, start a deployment freeze (an incident tool can stop deployments; only owners and admins can end a freeze early). Wildcard, trigger and admin permissions are not available here.</p>
+   <p>Name the key, choose its permissions and choose when it expires (7 to 90 days). Permissions are grouped by job:</p>
+   <ul>
+    <li><strong>Approvals and policy:</strong> request approvals and report outcomes, check policy and read approval status, propose policy changes (a different admin approves them in Governance).</li>
+    <li><strong>Read:</strong> pipeline runs and environment variables, the release gate, webhook endpoints, configuration as code, certificates and their expiry, and the audit log.</li>
+    <li><strong>CI and deployments:</strong> report deployment check results, request governed deployments (every gate still applies), report deployment outputs and read the previous stage&apos;s, tag deployments and add notes.</li>
+    <li><strong>Changes outside code:</strong> record change ticket approvals, submit config, flag, policy, database and IAM changes through the gates, and deliver cloud and cluster audit records for bypass detection.</li>
+    <li><strong>Operations:</strong> start a deployment freeze (only owners and admins can end one early), report SLO request counts, and ask to run a runbook from an alert or script (a person always approves the run).</li>
+    <li><strong>Owners and admins only:</strong> stream the audit log, set config contracts, reset an error budget with a reason, manage tracked certificates, manage deployment status badges, and provision users with SCIM.</li>
+   </ul>
+   <p>Wildcard, trigger and admin permissions are not available here.</p>
+   <p>To release without the desktop app, choose <strong>Release agent preset</strong>. It fills in a 90-day key that can request deployments and add notes. Its deployments run as you through every gate, and you can&apos;t approve them yourself.</p>
    <p>Optionally limit where the key can be used: enter up to 20 IP addresses or CIDR ranges (for example <code>203.0.113.0/24</code> or <code>2001:db8::/48</code>) under <strong>Allowed IP ranges</strong>. A request from any other address is refused with <code>ip_not_allowed</code> and recorded in the audit log. Leave it empty to allow any address. Ranges broader than /8 (IPv4) or /16 (IPv6) are not accepted.</p>
+   <p>An administrator can also sign in to the desktop app with a key when no one can pair a desktop (Enterprise recovery sign-in). That key needs <code>release_gate:read</code>, plus <code>pipeline:read</code> for workflow screens and <code>governance:read</code> for approvals. If a permission is missing, the sign-in screen says which one. A recovery session acts as the workspace, not a person, so screens that need a paired person (people, approvals, deployments and settings) stay unavailable.</p>
    <Callout variant="warning" title="Copy it once">The full key is shown once. V19 stores only a hash and a short prefix, so it cannot show the key again.</Callout>
   </DocSection>
   <DocSection id="duties" kicker="02" title="Separation of duties">
-   <p>The person who creates a key is recorded and cannot approve agent gateway requests made with that key. Another owner or admin must decide them.</p>
+   <p>The person who creates a key is recorded. Its creator can&apos;t approve deployments requested with that key. Agent gateway requests made with the key must be decided by another owner or admin. The one exception is a workspace with a single owner or admin whose team hasn&apos;t changed in the last 24 hours: that person may decide, and the audit log marks the decision as theirs.</p>
   </DocSection>
   <DocSection id="revoke" kicker="03" title="Revoke a key">
    <p>Revoke a key from the list as soon as it may have been exposed or is no longer needed. Revocation takes effect immediately and is recorded in the audit log. A workspace can hold up to 20 active keys.</p>
   </DocSection>
   <DocSection id="ci" kicker="04" title="Use a key in CI">
    <p>Two endpoints are built for pipelines. With <em>read pipeline runs</em>, <code>GET /api/v1/environments/{"{slug}"}/variables</code> returns an environment&apos;s resolved configuration and its fingerprint, so a deployment can load its settings and record which configuration it used. With <em>report deployment check results</em>, <code>POST /api/v1/checks/results</code> records the result of a deployment check for a commit; the workflow generated on the Checks page uses it when the repository has a <code>V19_API_KEY</code> secret.</p>
+   <p>With <em>request governed deployments from CI</em>, a pipeline asks V19 to deploy and every gate still applies (freezes, change windows, branch policy, approvals, checks). A gate refusal returns its code, for example <code>deploy_approval_required</code>; retry with the same <code>Idempotency-Key</code> after people approve. From Bash, use the <code>vxl</code> CLI:</p>
+   <pre className="overflow-x-auto rounded-lg border border-white/10 bg-black/30 p-3 text-xs"><code>{`export VXL_API_KEY="$V19_API_KEY"
+vxl ask deploy --env production --target acme/web@main --summary "Release 2.4" --wait 900
+vxl deploy --repo acme/web --env production --ref main --idempotency-key "$GITHUB_RUN_ID" --wait`}</code></pre>
+   <p>On Windows runners, call the same API from PowerShell:</p>
+   <pre className="overflow-x-auto rounded-lg border border-white/10 bg-black/30 p-3 text-xs"><code>{`$H = @{ Authorization = "Bearer $env:V19_API_KEY"; "Idempotency-Key" = "$env:GITHUB_RUN_ID" }
+$Body = @{ repository = "acme/web"; environment = "production"; ref = "main" } | ConvertTo-Json
+Invoke-RestMethod -Method Post -Uri "https://visionxixlabs.com/api/v1/deployments" -Headers $H -ContentType "application/json" -Body $Body`}</code></pre>
    <p>Store the key as a repository secret, give it only the permissions those calls need, and choose a short expiry. Each key can make up to 120 calls a minute (a 429 response carries <code>Retry-After</code>), and every workspace can make at least 100,000 API calls a month. Every SDK has matching methods.</p>
   </DocSection>
-  <DocFooterNav prev={{href:"/docs/trust-tools",label:"Trust tools"}} next={{href:"/docs/troubleshooting",label:"Troubleshooting"}} />
+  <DocFooterNav />
  </>;
 }

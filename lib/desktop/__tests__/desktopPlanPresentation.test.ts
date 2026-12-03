@@ -75,20 +75,21 @@ it("does not show cached subscription claims or a portal action while current bi
  mocks.usage.mockReturnValue(new Promise(()=>{}));render(createElement(SettingsView,{identity:identity("trial","active"),initialSection:"plan"}));
  expect(screen.getByText("Verifying…",{exact:true})).toBeTruthy();expect(screen.queryByText("trial",{exact:true})).toBeNull();expect(screen.queryByRole("button",{name:"Open billing"})).toBeNull();
 });
-it("expires a previously verified allowance and can refresh it explicitly", async () => {
+it("re-verifies a stale allowance instead of showing it as unavailable, and can refresh explicitly", async () => {
   vi.useFakeTimers();
   try {
-    mocks.usage.mockResolvedValueOnce(modern()).mockResolvedValue(modern("Free", 150));
+    mocks.usage.mockResolvedValueOnce(modern()).mockResolvedValueOnce(modern("Free", 150)).mockResolvedValue(modern("Free", 120));
     render(createElement(SettingsView, { identity: identity("trial", "active"), initialSection: "plan" }));
     await act(async () => { await vi.advanceTimersByTimeAsync(0); });
     expect(screen.getByText("$2.00", { exact: true })).toBeTruthy();
     await act(async () => { await vi.advanceTimersByTimeAsync(5 * 60 * 1000); });
     expect(screen.queryByText("$2.00", { exact: true })).toBeNull();
-    expect(screen.getByText("Billing verification unavailable")).toBeTruthy();
+    expect(screen.queryByText("Billing verification unavailable")).toBeNull();
+    expect(screen.getByText("$1.50", { exact: true })).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Refresh plan and usage" }));
     await act(async () => { await vi.advanceTimersByTimeAsync(0); });
-    expect(screen.getByText("$1.50", { exact: true })).toBeTruthy();
-    expect(mocks.usage).toHaveBeenCalledTimes(2);
+    expect(screen.getByText("$1.20", { exact: true })).toBeTruthy();
+    expect(mocks.usage).toHaveBeenCalledTimes(3);
   } finally {
     vi.useRealTimers();
   }

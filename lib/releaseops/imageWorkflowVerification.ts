@@ -1,3 +1,4 @@
+import { parseWorkflowDispatchInputs } from "@/lib/connectors/github/workflowDispatchInputs";
 /**
  * Image deploys only run V19's published workflow. Before dispatch, V19 reads the workflow file at
  * the exact commit it will deploy and requires it to match the template byte for byte, so a repo
@@ -23,4 +24,21 @@ export async function workflowFileAtCommit(input: { owner: string; repo: string;
   if (!file) return "unavailable";
   if (file.ok) return "present";
   return file.error.startsWith("github_404:") ? "missing" : "unavailable";
+}
+
+/** Inputs a runbook workflow must declare so V19 can start it. */
+export const RUNBOOK_WORKFLOW_INPUTS = ["runbook", "environment", "v19_runbook_run", "reason"] as const;
+
+/**
+ * Which runbook inputs this workflow (at a ref) doesn't declare under workflow_dispatch.
+ * "unknown" when the file can't be read or parsed: callers decide whether that blocks.
+ */
+export async function missingRunbookInputs(input: { owner: string; repo: string; ref: string; workflowFile: string; installationToken: string }): Promise<string[] | "unknown"> {
+  if (!/^[A-Za-z0-9][A-Za-z0-9._-]{0,99}\.ya?ml$/.test(input.workflowFile)) return "unknown";
+  const file = await getFile({ owner: input.owner, repo: input.repo, branch: input.ref, path: `.github/workflows/${input.workflowFile}`, installationToken: input.installationToken, read: { signal: AbortSignal.timeout(10_000), maxBytes: 200_000 } }).catch(() => null);
+  if (!file?.ok) return "unknown";
+  try {
+    const declared = new Set(parseWorkflowDispatchInputs(file.data.content).map((i) => i.name));
+    return RUNBOOK_WORKFLOW_INPUTS.filter((name) => !declared.has(name));
+  } catch { return "unknown"; }
 }

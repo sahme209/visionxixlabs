@@ -260,7 +260,9 @@ def cmd_ask(args: argparse.Namespace) -> None:
         emit_json({**data, "request": request})
     else:
         ok = bool(request.get("mayProceed"))
-        badge = color("PROCEED", ANSI_GREEN) if ok else color("HOLD", ANSI_RED)
+        # HOLD means a person can still approve it; DENIED means policy refuses it and waiting won't help.
+        denied = request.get("reason") in ("denied_by_policy", "rejected") or request.get("status") in ("rejected", "denied")
+        badge = color("PROCEED", ANSI_GREEN) if ok else color("DENIED", ANSI_RED) if denied else color("HOLD", ANSI_RED)
         print(f"{badge}  {request.get('id', '?')}  {request.get('reason', '?')}  ({request.get('riskLevel', '?')} risk)")
         for reason in (request.get("policyReasons") or [])[:6]:
             print(color(f"  · {reason}", ANSI_DIM))
@@ -280,7 +282,7 @@ def cmd_freeze(args: argparse.Namespace) -> None:
     print(color(f"Frozen until {data.get('endsAt')}: {', '.join(data.get('environments') or [])}", ANSI_BOLD))
     for s in data.get("skipped") or []:
         print(f"  not changed: {s}")
-    print("End it early from the cockpit Overview (owners and admins).")
+    print("Owners and admins can end it early from the desktop app (Settings → Environments) or the cockpit Overview.")
 
 
 def cmd_deploy(args: argparse.Namespace) -> None:
@@ -317,6 +319,38 @@ def cmd_deploy(args: argparse.Namespace) -> None:
         ok = status.get("conclusion") == "success"
         print(color(f"✓ Deployed ({status.get('conclusion')})", ANSI_GREEN) if ok else color(f"✗ Deployment {status.get('conclusion')}", ANSI_RED))
     sys.exit(EXIT_OK if status.get("status") == "completed" and status.get("conclusion") == "success" else EXIT_COMMAND_FAILED)
+
+
+def cmd_runbook_run(args: argparse.Namespace) -> None:
+    """Ask to run a runbook (POST /api/v1/runbooks/runs). Scope: runbook:request.
+
+    The run always waits for an approval from someone other than the key's owner, so this exits 0 once the
+    request is recorded; approve it in the cockpit under Runbooks. A gate refusal (freeze, change window,
+    missing change ticket, environment not allowed) exits 3 with its code.
+    """
+    client = make_client(args.api_key, args.base_url)
+    data = handle_api_call(lambda: client.request_runbook_run(args.key, args.env, args.reason, change_ticket=args.change_ticket, source=args.source))
+    run = data.get("data") or {}
+    if args.json:
+        emit_json(data)
+        return
+    print(color(f"Asked to run {args.key} in {args.env}", ANSI_BOLD) + (f" · {run.get('id')}" if run.get("id") else ""))
+    print(f"  {run.get('status')}: needs {run.get('requiredApprovals')} approval(s) from someone other than this key's owner.")
+
+
+def cmd_runbook_list(args: argparse.Namespace) -> None:
+    """List the latest runbook runs (GET /api/v1/runbooks/runs). Scope: runbook:request."""
+    client = make_client(args.api_key, args.base_url)
+    data = handle_api_call(lambda: client.list_runbook_runs())
+    runs = data.get("data") or []
+    if args.json:
+        emit_json(runs)
+        return
+    if not runs:
+        print("No runbook runs yet.")
+        return
+    for r in runs:
+        print(f"{r.get('id')}  {r.get('runbookKey')} → {r.get('environment')}  {r.get('status')}  {r.get('approvals')}/{r.get('requiredApprovals')} approvals" + (f"  {r.get('conclusion')}" if r.get("conclusion") else ""))
 
 
 def cmd_deploy_token(args: argparse.Namespace) -> None:
@@ -761,6 +795,16 @@ def build_parser() -> argparse.ArgumentParser:
     p_freeze.add_argument("--reason", required=True, help="Shown to everyone who tries to deploy, e.g. 'Incident 42'.")
     p_freeze.add_argument("--idempotency-key", default=None, help="Retries with the same key within 24 hours do not freeze again.")
 
+    p_runbook = sub.add_parser("runbook", help="Ask to run a runbook, e.g. from an alert (needs runbook:request). A person always approves.")
+    p_runbook_sub = p_runbook.add_subparsers(dest="runbook_cmd", required=True)
+    p_runbook_run = p_runbook_sub.add_parser("run", help="Ask to run a runbook in one environment. Exits 3 when a gate refuses.")
+    p_runbook_run.add_argument("--key", required=True, help="Runbook key, e.g. db-failover.")
+    p_runbook_run.add_argument("--env", required=True, help="Environment slug the runbook allows, e.g. production.")
+    p_runbook_run.add_argument("--reason", required=True, help="10 to 500 characters, shown to approvers.")
+    p_runbook_run.add_argument("--change-ticket", default=None, help="Approved change ticket, when the environment requires one.")
+    p_runbook_run.add_argument("--source", default=None, help="What asked, e.g. pagerduty:INC-42; written to the audit log.")
+    p_runbook_sub.add_parser("list", help="List the latest 50 runbook runs.")
+
     p_listen = sub.add_parser(
         "listen",
         help="Run a local HTTP server that verifies inbound webhook signatures.",
@@ -769,6 +813,16 @@ def build_parser() -> argparse.ArgumentParser:
     p_listen.add_argument("--secret", required=True, help="Endpoint secret (minted with the endpoint).")
     p_listen.add_argument("--verbose", "-v", action="store_true", help="Print body of every delivery.")
 
+    # The docs promise that every subcommand accepts --json (vxl config --json). Accept it after the
+    # subcommand as well as before it; SUPPRESS keeps the global value when it isn't repeated.
+    def accept_json(p: argparse.ArgumentParser) -> None:
+        for action in p._actions:
+            if isinstance(action, argparse._SubParsersAction):
+                for child in action.choices.values():
+                    if not any("--json" in a.option_strings for a in child._actions):
+                        child.add_argument("--json", action="store_true", default=argparse.SUPPRESS, help="Emit machine-readable JSON.")
+                    accept_json(child)
+    accept_json(parser)
     return parser
 
 
@@ -803,6 +857,11 @@ def dispatch(args: argparse.Namespace) -> None:
         return cmd_deploy(args)
     if args.cmd == "deploy-token":
         return cmd_deploy_token(args)
+    if args.cmd == "runbook":
+        if args.runbook_cmd == "run":
+            return cmd_runbook_run(args)
+        if args.runbook_cmd == "list":
+            return cmd_runbook_list(args)
     die(f"unknown command: {args.cmd}")
 
 

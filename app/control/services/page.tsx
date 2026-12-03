@@ -2,14 +2,19 @@ import { redirect } from "next/navigation";
 import Link from "next/link";
 import { currentContext } from "@/lib/auth/currentContext";
 import { prisma } from "@/lib/db";
-import { buildServiceCatalog } from "@/lib/releaseops/serviceCatalog";
+import { buildServiceCatalog, groupServiceCatalog } from "@/lib/releaseops/serviceCatalog";
 import { formatRunMinutes, summarizeDeliveryHealth, type DeliveryHealth } from "@/lib/releaseops/deliveryHealth";
 import { StatusDot } from "@/components/cockpit/StatusDot";
 import { openIncidentsByRepository, rankScorecards, scoreService, type ScoreGrade, type ScoreState } from "@/lib/releaseops/serviceScorecard";
 import { TONE_DOT, toneFor } from "@/lib/cockpit/statusTone";
 import { ROLLOUT_STRATEGIES } from "@/lib/releaseops/kubernetesRolloutTemplates";
+import { DELETABLE_KINDS } from "@/lib/releaseops/kubernetesDeleteRunbookTemplate";
 import { SERVERLESS_PLATFORMS } from "@/lib/releaseops/serverlessDeployTemplates";
 import { PLATFORM_TARGETS } from "@/lib/releaseops/platformDeployTemplates";
+import { isAdminOrOwner } from "@/lib/auth/platformAdmin";
+import { hasExplicitDeployScope } from "@/lib/desktop/apiKeyDeployAuthority";
+import { describeGitTriggerOutcome } from "@/lib/releaseops/gitDeployTriggers";
+import { ImageFeedsSection } from "./ImageFeedsSection";
 
 export const dynamic = "force-dynamic";
 const OUTCOME: Record<string, { label: string; tone: string }> = {
@@ -24,12 +29,29 @@ const CHECK_MARK: Record<ScoreState, { mark: string; tone: string; label: string
   pass: { mark: "✓", tone: "text-emerald-300", label: "Passes" }, fail: { mark: "✕", tone: "text-rose-300", label: "Fails" }, unknown: { mark: "–", tone: "text-zinc-500", label: "Unknown" },
 };
 
+const TRIGGER_RESULT: Record<string, string> = {
+  created: "Git trigger saved. The next matching push or workflow run deploys through the gates.",
+  deleted: "Git trigger removed.",
+  exists: "That repository, branch and environment already has a trigger.",
+  key_unusable: "Choose an API key that is not revoked or expired and has the deploy:request scope.",
+  limit: "This workspace has the most Git triggers allowed (50). Remove one first.",
+  invalid: "Check the repository, branch, environment and workflow name.",
+  not_found: "That trigger no longer exists.",
+  unavailable: "Git triggers could not be saved right now. Nothing was changed.",
+};
+
 const HEALTH: Record<DeliveryHealth, { label: string; tone: "success" | "attention" | "failed" | "idle" }> = {
   healthy: { label: "Healthy", tone: "success" }, degraded: { label: "Degraded", tone: "attention" }, failing: { label: "Failing", tone: "failed" }, idle: { label: "No recent runs", tone: "idle" },
 };
 
-export default async function ServicesPage({ searchParams }: { searchParams?: Promise<{ ownership?: string | string[] }> }) {
-  const ownershipParam = (await searchParams)?.ownership;
+export default async function ServicesPage({ searchParams }: { searchParams?: Promise<{ ownership?: string | string[]; system?: string | string[]; trigger?: string | string[]; feed?: string | string[]; feedResult?: string | string[]; feedDetail?: string | string[] }> }) {
+  const params = await searchParams;
+  const triggerResult = typeof params?.trigger === "string" ? TRIGGER_RESULT[params.trigger] ?? null : null;
+  const feedParam = typeof params?.feed === "string" && /^[a-z0-9]{1,40}$/.test(params.feed) ? params.feed : null;
+  const feedResult = typeof params?.feedResult === "string" ? params.feedResult : null;
+  const feedDetail = typeof params?.feedDetail === "string" ? params.feedDetail.slice(0, 200) : null;
+  const ownershipParam = params?.ownership;
+  const systemParam = typeof params?.system === "string" && params.system.length <= 100 ? params.system : null;
   const synced = typeof ownershipParam === "string" && /^\d+-\d+-\d+-\d+$/.test(ownershipParam) ? ownershipParam.split("-").map(Number) : null;
   const context = await currentContext();
   if (context.isAuthenticated && !context.organizationId) redirect("/control/workspaces");
@@ -62,6 +84,29 @@ export default async function ServicesPage({ searchParams }: { searchParams?: Pr
     ]);
     return summarizeDeliveryHealth(runs, environments, new Date());
   })().catch(() => null);
+
+  // Git triggers: deploy on push, or when a workflow succeeds, through an API key as its owner.
+  const canManageTriggers = isAdminOrOwner({ email: context.email, roles: context.roles });
+  const triggers = await (async () => {
+    const [rows, keys, environments, repos] = await Promise.all([
+      prisma.pushDeployTrigger.findMany({ where: { organizationId }, orderBy: { createdAt: "asc" }, take: 50, select: { id: true, repositoryFullName: true, branch: true, environmentId: true, event: true, workflowName: true, apiKeyId: true, lastFiredAt: true, lastOutcome: true, lastCommitSha: true } }),
+      prisma.apiKey.findMany({ where: { organizationId, revokedAt: null }, orderBy: { createdAt: "desc" }, take: 100, select: { id: true, name: true, prefix: true, scopes: true, expiresAt: true } }),
+      prisma.environment.findMany({ where: { organizationId }, orderBy: { displayOrder: "asc" }, select: { id: true, name: true } }),
+      prisma.repository.findMany({ where: { organizationId, provider: "github" }, take: 200, select: { remoteOwner: true, remoteName: true, defaultBranch: true } }),
+    ]);
+    const now = new Date();
+    const deployKeys = keys.filter((k) => (!k.expiresAt || k.expiresAt > now) && hasExplicitDeployScope(Array.isArray(k.scopes) ? (k.scopes as unknown[]).filter((x): x is string => typeof x === "string") : []));
+    const keyName = new Map(keys.map((k) => [k.id, `${k.name} (${k.prefix}…)`]));
+    const envName = new Map(environments.map((e) => [e.id, e.name]));
+    return { rows: rows.map((r) => ({ ...r, environment: envName.get(r.environmentId) ?? "Removed environment", key: keyName.get(r.apiKeyId) ?? "Revoked or removed key" })), deployKeys, environments, repos: repos.map((r) => ({ fullName: `${r.remoteOwner}/${r.remoteName}`, defaultBranch: r.defaultBranch })) };
+  })().catch(() => null);
+
+  // Rendered here (not as an async child) so the page stays one server render.
+  const imageFeeds = await ImageFeedsSection({ organizationId, canManage: canManageTriggers, selectedFeedId: feedParam, result: feedResult, detail: feedDetail });
+
+  // Project groups: the Backstage system each repository's catalog-info.yaml names.
+  const systems = data ? groupServiceCatalog(data.rows).map((g) => g.system ?? "") : [];
+  const showGroups = systems.some((name) => name !== "");
 
   return (
     <div>
@@ -109,8 +154,13 @@ export default async function ServicesPage({ searchParams }: { searchParams?: Pr
       </section>
       {data === null ? <p role="status" className="mt-8 text-sm text-zinc-400">The service catalog could not be read. Nothing is shown rather than an estimate.</p>
         : data.rows.length === 0 ? <p className="mt-8 text-sm text-zinc-400">No repositories are connected yet. Connect a repository in the desktop app to see it here.</p>
-        : (
-          <div className="mt-8 overflow-x-auto rounded-xl border border-white/8">
+        : (<>
+          {showGroups && <nav aria-label="Filter services by system" className="mt-8 flex flex-wrap items-center gap-2 text-xs">
+            <span className="text-zinc-400">Systems:</span>
+            <Link href="/control/services" aria-current={systemParam === null ? "page" : undefined} className={`rounded-full border px-3 py-1 ${systemParam === null ? "border-white/30 text-zinc-100" : "border-white/10 text-zinc-400 hover:text-zinc-200"}`}>All</Link>
+            {systems.map((name) => <Link key={name || "none"} href={`/control/services?system=${encodeURIComponent(name)}`} aria-current={systemParam === name ? "page" : undefined} className={`rounded-full border px-3 py-1 ${systemParam === name ? "border-white/30 text-zinc-100" : "border-white/10 text-zinc-400 hover:text-zinc-200"}`}>{name || "Not in a system"}</Link>)}
+          </nav>}
+          <div className={`${showGroups ? "mt-3" : "mt-8"} overflow-x-auto rounded-xl border border-white/8`}>
             <table className="w-full min-w-[720px] text-left text-sm">
               <caption className="sr-only">Services with owners, guardrails and the latest recorded run per environment</caption>
               <thead className="bg-white/[0.03] text-xs text-zinc-400"><tr>
@@ -120,7 +170,10 @@ export default async function ServicesPage({ searchParams }: { searchParams?: Pr
                 {data.environments.map((e) => <th key={e.id} scope="col" className="px-4 py-3 font-medium">{e.name}</th>)}
                 <th scope="col" className="px-4 py-3 font-medium">Recent failures</th>
               </tr></thead>
-              <tbody className="divide-y divide-white/[0.07]">{data.rows.map((r) => (
+              {groupServiceCatalog(data.rows, systemParam).map((g) => (
+              <tbody key={g.system ?? ""} className="divide-y divide-white/[0.07] border-t border-white/[0.07]">
+                {(showGroups || systemParam !== null) && <tr className="bg-white/[0.02]"><th scope="rowgroup" colSpan={4 + data.environments.length} className="px-4 py-2 text-left text-xs font-medium text-zinc-300">{g.system ? `System ${g.system}` : "Not in a system"}<span className="font-normal text-zinc-500"> · {g.rows.length} {g.rows.length === 1 ? "service" : "services"}{g.failingNow > 0 ? ` · ${g.failingNow} failing ${g.failingNow === 1 ? "environment" : "environments"}` : ""}{g.lastDeployedAt ? ` · last deployed ${new Date(g.lastDeployedAt).toLocaleDateString(undefined, { month: "short", day: "numeric" })}` : ""}</span></th></tr>}
+                {g.rows.map((r) => (
                 <tr key={r.repository} className="align-top">
                   <th scope="row" className="px-4 py-3 font-normal"><span className="font-mono text-xs text-zinc-100">{r.repository}</span>{r.components.length > 0 && <span className="mt-1 block text-xs text-zinc-400">{r.components.join(", ")}</span>}</th>
                   <td className="px-4 py-3 text-xs text-zinc-300">{r.owners.length ? r.owners.join(", ") : <span className="text-zinc-400">Not recorded</span>}{(r.system || r.lifecycle) && <span className="mt-1 block text-zinc-400">{[r.system && `System ${r.system}`, r.lifecycle].filter(Boolean).join(" · ")}</span>}</td>
@@ -128,11 +181,47 @@ export default async function ServicesPage({ searchParams }: { searchParams?: Pr
                   {r.environments.map((cell, i) => <td key={data.environments[i].id} className="px-4 py-3 text-xs">{cell ? <><span className="font-mono text-zinc-200">{cell.commit ?? "no commit"}</span><br /><StatusDot tone={toneFor(cell.outcome)} label={OUTCOME[cell.outcome].label} /> <span className="text-zinc-400">· {new Date(cell.at).toLocaleDateString(undefined, { month: "short", day: "numeric" })}</span>{cell.recent.length > 1 && <span role="img" aria-label={`Last ${cell.recent.length} runs, oldest first: ${cell.recent.map((o) => OUTCOME[o].label).join(", ")}`} className="mt-1.5 flex gap-[3px]">{cell.recent.map((o, i) => <span key={i} aria-hidden className={`h-2 w-2 rounded-[2px] ${TONE_DOT[toneFor(o)]}`} />)}</span>}</> : <span className="text-zinc-400">No recorded run</span>}</td>)}
                   <td className="px-4 py-3 text-xs text-zinc-300">{r.recentFailureRate === null ? <span className="text-zinc-400">—</span> : `${r.recentFailureRate}% of recent finished runs`}</td>
                 </tr>))}
-              </tbody>
+              </tbody>))}
             </table>
-          </div>)}
+          </div></>)}
+      <section id="git-triggers" aria-labelledby="git-triggers-heading" className="mt-10 rounded-xl border border-white/8 p-4">
+        <h2 id="git-triggers-heading" className="text-base font-medium">Git triggers</h2>
+        <p className="mt-1 max-w-2xl text-sm text-zinc-400">Deploy a repository to an environment when its branch receives a push, or when a named workflow succeeds on that branch. The trigger deploys through an API key, as that key&apos;s owner, so every gate still applies: change windows and freezes, branch policy, checks, ring order and approvals for that exact commit. It deploys the branch as it is when GitHub reports the event, at most once per commit. Revoke the key to stop it. Owners and admins can add triggers.</p>
+        {triggerResult && <p role="status" className="mt-2 text-sm text-zinc-300">{triggerResult}</p>}
+        {triggers === null ? <p role="status" className="mt-3 text-sm text-zinc-400">Git triggers could not be read.</p> : (<>
+          {triggers.rows.length === 0 ? <p className="mt-3 text-sm text-zinc-400">No Git triggers yet.</p> : (
+            <ul className="mt-3 divide-y divide-white/[0.07] rounded-lg border border-white/8 text-sm">
+              {triggers.rows.map((t) => (
+                <li key={t.id} className="flex flex-wrap items-start justify-between gap-3 px-3 py-2">
+                  <div>
+                    <span className="font-mono text-xs text-zinc-100">{t.repositoryFullName}@{t.branch}</span>
+                    <span className="text-zinc-300"> → {t.environment}</span>
+                    <span className="block text-xs text-zinc-400">{t.event === "push" ? "On every push" : t.workflowName ? `When workflow “${t.workflowName}” succeeds` : "When any push workflow succeeds"} · as {t.key}</span>
+                    <span className="block text-xs text-zinc-400">Last: {describeGitTriggerOutcome(t.lastOutcome)}{t.lastFiredAt ? ` · ${t.lastFiredAt.toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })}` : ""}{t.lastCommitSha ? ` · ${t.lastCommitSha.slice(0, 7)}` : ""}</span>
+                  </div>
+                  {canManageTriggers && <form method="post" action="/api/control/services/git-triggers"><input type="hidden" name="action" value="delete" /><input type="hidden" name="id" value={t.id} /><button type="submit" className="rounded-full border border-white/15 px-3 py-1 text-xs text-zinc-200 hover:bg-white/5">Remove</button></form>}
+                </li>))}
+            </ul>)}
+          {canManageTriggers && (triggers.repos.length === 0 || triggers.environments.length === 0
+            ? <p className="mt-3 text-sm text-zinc-400">Connect a repository and add an environment in the desktop app first.</p>
+            : triggers.deployKeys.length === 0
+            ? <p className="mt-3 text-sm text-zinc-400">Create an API key with the <code>deploy:request</code> scope on the <Link href="/control/api-keys" className="underline">API keys</Link> page first; the trigger deploys as that key&apos;s owner.</p>
+            : (
+            <form method="post" action="/api/control/services/git-triggers" className="mt-4 grid max-w-2xl gap-3 sm:grid-cols-2">
+              <input type="hidden" name="action" value="create" />
+              <label className="text-xs text-zinc-400">Repository<select name="repository" required className="mt-1 block w-full rounded-md border border-white/10 bg-black px-2 py-1.5 text-sm text-zinc-100">{triggers.repos.map((r) => <option key={r.fullName} value={r.fullName}>{r.fullName}</option>)}</select></label>
+              <label className="text-xs text-zinc-400">Branch<input name="branch" required maxLength={200} defaultValue={triggers.repos[0]?.defaultBranch ?? "main"} className="mt-1 block w-full rounded-md border border-white/10 bg-black px-2 py-1.5 text-sm text-zinc-100" /></label>
+              <label className="text-xs text-zinc-400">Environment<select name="environmentId" required className="mt-1 block w-full rounded-md border border-white/10 bg-black px-2 py-1.5 text-sm text-zinc-100">{triggers.environments.map((e) => <option key={e.id} value={e.id}>{e.name}</option>)}</select></label>
+              <label className="text-xs text-zinc-400">Deploy<select name="event" className="mt-1 block w-full rounded-md border border-white/10 bg-black px-2 py-1.5 text-sm text-zinc-100"><option value="push">On every push to the branch</option><option value="workflow_success">When a workflow succeeds on the branch</option></select></label>
+              <label className="text-xs text-zinc-400">Workflow name (workflow trigger only, optional)<input name="workflowName" maxLength={100} placeholder="CI" className="mt-1 block w-full rounded-md border border-white/10 bg-black px-2 py-1.5 text-sm text-zinc-100" /></label>
+              <label className="text-xs text-zinc-400">Deploy as API key<select name="apiKeyId" required className="mt-1 block w-full rounded-md border border-white/10 bg-black px-2 py-1.5 text-sm text-zinc-100">{triggers.deployKeys.map((k) => <option key={k.id} value={k.id}>{k.name} ({k.prefix}…)</option>)}</select></label>
+              <div className="sm:col-span-2"><button type="submit" className="inline-flex min-h-9 items-center rounded-full bg-[#f3f3f3] px-4 text-sm text-black hover:bg-white">Add Git trigger</button></div>
+            </form>))}
+        </>)}
+      </section>
+      {imageFeeds}
       <h2 className="mt-10 text-base font-medium">Deploy templates</h2>
-      <p className="mt-1 max-w-2xl text-sm text-zinc-400">Download a GitHub Actions workflow for a rollout strategy. Open one to fill it in.</p>
+      <p className="mt-1 max-w-2xl text-sm text-zinc-400">Download a GitHub Actions workflow for a rollout strategy. Open one to fill it in. Commit it to <code>.github/workflows/</code> and add its file name as a workflow target in the desktop app (Settings → Environments). Each workflow deploys the commit V19 checked and finds the image by the digest CI reported, using a <code>V19_IMAGE_REPOSITORY</code> repository variable; AMI and instance-template workflows find the one your build tagged <code>v19-commit</code> with the commit.</p>
       <details className="group mt-4 rounded-xl border border-white/[0.07] px-4 py-3 open:pb-5">
         <summary className="flex cursor-pointer list-none items-center justify-between gap-3 [&::-webkit-details-marker]:hidden"><h3 id="k8s-templates-heading" className="text-sm font-medium">Kubernetes rollout templates</h3><span aria-hidden className="text-xs text-zinc-500 group-open:rotate-90">›</span></summary>
       <section aria-labelledby="k8s-templates-heading">
@@ -151,6 +240,41 @@ export default async function ServicesPage({ searchParams }: { searchParams?: Pr
           </label>
           <label className="text-xs text-zinc-400">Watch minutes
             <input name="observeMinutes" type="number" min={1} max={60} defaultValue={5} className="mt-1 block w-24 rounded-lg border border-white/10 bg-black/30 px-3 py-2 text-sm text-zinc-200" />
+          </label>
+          <button type="submit" className="inline-flex min-h-9 items-center rounded-full bg-[#f3f3f3] px-4 text-sm text-black hover:bg-white">Download workflow</button>
+        </form>
+      </section>
+      </details>
+
+      <details className="group mt-3 rounded-xl border border-white/[0.07] px-4 py-3 open:pb-5">
+        <summary className="flex cursor-pointer list-none items-center justify-between gap-3 [&::-webkit-details-marker]:hidden"><h3 id="k8s-delete-heading" className="text-sm font-medium">Kubernetes delete runbook</h3><span aria-hidden className="text-xs text-zinc-500 group-open:rotate-90">›</span></summary>
+      <section aria-labelledby="k8s-delete-heading">
+        <p className="mt-2 max-w-2xl text-sm text-zinc-400">Generate a workflow that deletes one named resource, then make it a runbook&apos;s execution workflow under <a href="/control/runbooks" className="underline">Runbooks</a>. It runs only as an approved runbook run, after the freeze, change window and change ticket checks pass again. It dry-runs first and records what it removed. Namespaces, Secrets and volume claims can&apos;t be deleted this way.</p>
+        <form method="get" action="/api/control/templates/kubernetes-delete" className="mt-4 flex max-w-3xl flex-wrap items-end gap-3">
+          <label className="text-xs text-zinc-400">Kind
+            <select name="kind" defaultValue="deployment" className="mt-1 block rounded-lg border border-white/10 bg-black/30 px-3 py-2 text-sm text-zinc-200">{DELETABLE_KINDS.map((k) => <option key={k} value={k}>{k}</option>)}</select>
+          </label>
+          <label className="text-xs text-zinc-400">Namespace
+            <input name="namespace" required pattern="[a-z0-9]([\-a-z0-9]*[a-z0-9])?" maxLength={63} placeholder="shop" spellCheck={false} className="mt-1 block w-36 rounded-lg border border-white/10 bg-black/30 px-3 py-2 font-mono text-sm text-zinc-200" />
+          </label>
+          <label className="text-xs text-zinc-400">Name
+            <input name="name" required pattern="[a-z0-9]([\-a-z0-9.]*[a-z0-9])?" maxLength={200} placeholder="old-checkout" spellCheck={false} className="mt-1 block w-44 rounded-lg border border-white/10 bg-black/30 px-3 py-2 font-mono text-sm text-zinc-200" />
+          </label>
+          <button type="submit" className="inline-flex min-h-9 items-center rounded-full bg-[#f3f3f3] px-4 text-sm text-black hover:bg-white">Download workflow</button>
+        </form>
+      </section>
+      </details>
+
+      <details className="group mt-3 rounded-xl border border-white/[0.07] px-4 py-3 open:pb-5">
+        <summary className="flex cursor-pointer list-none items-center justify-between gap-3 [&::-webkit-details-marker]:hidden"><h3 id="cfn-delete-heading" className="text-sm font-medium">CloudFormation stack delete runbook</h3><span aria-hidden className="text-xs text-zinc-500 group-open:rotate-90">›</span></summary>
+      <section aria-labelledby="cfn-delete-heading">
+        <p className="mt-2 max-w-2xl text-sm text-zinc-400">Generate a workflow that deletes one named CloudFormation stack, then make it a runbook&apos;s execution workflow under <a href="/control/runbooks" className="underline">Runbooks</a>. It runs only as an approved runbook run, after the freeze, change window and change ticket checks pass again. It records the stack and the reason, waits until AWS confirms the stack is gone, and won&apos;t touch a stack with termination protection on. AWS access uses short-lived sign-in (OIDC) through the <code>V19_AWS_DEPLOY_ROLE_ARN</code> repository variable.</p>
+        <form method="get" action="/api/control/templates/cloudformation-delete" className="mt-4 flex max-w-3xl flex-wrap items-end gap-3">
+          <label className="text-xs text-zinc-400">Stack
+            <input name="stack" required pattern="[A-Za-z][A-Za-z0-9\-]*" maxLength={128} placeholder="orders-preview" spellCheck={false} className="mt-1 block w-44 rounded-lg border border-white/10 bg-black/30 px-3 py-2 font-mono text-sm text-zinc-200" />
+          </label>
+          <label className="text-xs text-zinc-400">Region
+            <input name="region" required pattern="[a-z]{2}(-[a-z]+)+-[0-9]{1,2}" maxLength={30} placeholder="us-east-1" spellCheck={false} className="mt-1 block w-36 rounded-lg border border-white/10 bg-black/30 px-3 py-2 font-mono text-sm text-zinc-200" />
           </label>
           <button type="submit" className="inline-flex min-h-9 items-center rounded-full bg-[#f3f3f3] px-4 text-sm text-black hover:bg-white">Download workflow</button>
         </form>
@@ -182,18 +306,21 @@ export default async function ServicesPage({ searchParams }: { searchParams?: Pr
       </details>
 
       <details className="group mt-3 rounded-xl border border-white/[0.07] px-4 py-3 open:pb-5">
-        <summary className="flex cursor-pointer list-none items-center justify-between gap-3 [&::-webkit-details-marker]:hidden"><h3 id="platform-templates-heading" className="text-sm font-medium">More deploy templates: Helm, Kustomize, Azure, AWS, Google Cloud, servers</h3><span aria-hidden className="text-xs text-zinc-500 group-open:rotate-90">›</span></summary>
+        <summary className="flex cursor-pointer list-none items-center justify-between gap-3 [&::-webkit-details-marker]:hidden"><h3 id="platform-templates-heading" className="text-sm font-medium">More deploy templates: Helm, Kustomize, Service and Ingress, Terraform, GitOps, Serverless, Cloud Foundry, Azure, AWS, Google Cloud, servers</h3><span aria-hidden className="text-xs text-zinc-500 group-open:rotate-90">›</span></summary>
       <section aria-labelledby="platform-templates-heading">
-        <p className="mt-2 max-w-2xl text-sm text-zinc-400">Each workflow checks health and rolls back by itself. Cloud access uses short-lived sign-in (OIDC); cluster and server access stay in your repository secrets. Fill in only the fields the target needs.</p>
+        <p className="mt-2 max-w-2xl text-sm text-zinc-400">Each workflow checks health and rolls back by itself. Cloud access uses short-lived sign-in (OIDC); cluster, server, Cloud Foundry and GitOps repository access stay in your repository secrets. Fill in only the fields the target needs.</p>
         <ul className="mt-3 max-w-2xl space-y-1 text-xs text-zinc-400">{PLATFORM_TARGETS.map((p) => <li key={p.id}><span className="text-zinc-200">{p.label}:</span> {p.summary} <span className="text-zinc-500">Needs {p.needs}.</span></li>)}</ul>
         <form method="get" action="/api/control/templates/platform" className="mt-4 flex max-w-3xl flex-wrap items-end gap-3">
           <label className="text-xs text-zinc-400">Target
             <select name="target" defaultValue="helm" className="mt-1 block rounded-lg border border-white/10 bg-black/30 px-3 py-2 text-sm text-zinc-200">{PLATFORM_TARGETS.map((p) => <option key={p.id} value={p.id}>{p.label}</option>)}</select>
           </label>
-          {[["name", "Name", "checkout-api"], ["namespace", "Namespace", "Kubernetes only"], ["region", "Region", "us-east-1"], ["resourceGroup", "Azure resource group", "Azure only"], ["path", "Repository folder", "charts/api"], ["imageName", "Base image name", "Kustomize only"], ["runtime", "Runtime", "nodejs22"], ["host", "Server host", "SSH only"], ["user", "Server user", "deploy"], ["appDir", "App folder", "/srv/app"], ["service", "Service", "app.service"], ["port", "Server port", "8080"], ["healthPath", "Health path", "/health"]].map(([name, label, placeholder]) => (
+          {[["name", "Name", "checkout-api"], ["namespace", "Namespace", "Kubernetes only"], ["region", "Region", "us-east-1"], ["resourceGroup", "Azure resource group", "Azure only"], ["path", "Repository path", "charts/api or infra/stack.yaml"], ["imageName", "Base image name", "Kustomize or GitOps overlay"], ["valuesKey", "Values key", "image (Helm or values file)"], ["gitopsRepo", "GitOps repository", "acme/gitops"], ["gitopsBranch", "GitOps branch", "main"], ["runtime", "Runtime or tool version", "nodejs22, 1.9.8 or 3.39.0"], ["cfOrg", "Cloud Foundry org", "Cloud Foundry only"], ["cfSpace", "Cloud Foundry space", "prod"], ["host", "Server or Ingress host", "SSH or Ingress"], ["selector", "Service selector", "app=api"], ["ingressClass", "Ingress class", "nginx"], ["tlsSecret", "TLS secret", "api-tls"], ["user", "Server user", "deploy"], ["appDir", "App folder", "/srv/app"], ["service", "Service", "app.service"], ["port", "Server or container port", "8080"], ["healthPath", "Health path", "/health"]].map(([name, label, placeholder]) => (
             <label key={name} className="text-xs text-zinc-400">{label}
               <input name={name} maxLength={200} placeholder={placeholder} spellCheck={false} className="mt-1 block w-40 rounded-lg border border-white/10 bg-black/30 px-3 py-2 font-mono text-sm text-zinc-200" />
             </label>))}
+          <label className="text-xs text-zinc-400">Terraform cloud sign-in
+            <select name="cloud" defaultValue="none" className="mt-1 block rounded-lg border border-white/10 bg-black/30 px-3 py-2 text-sm text-zinc-200"><option value="none">None (backend and providers sign in)</option><option value="aws">AWS (OIDC)</option><option value="azure">Azure (OIDC)</option><option value="gcp">Google Cloud (OIDC)</option></select>
+          </label>
           <label className="text-xs text-zinc-400">Watch minutes
             <input name="observeMinutes" type="number" min={1} max={60} defaultValue={5} className="mt-1 block w-24 rounded-lg border border-white/10 bg-black/30 px-3 py-2 text-sm text-zinc-200" />
           </label>

@@ -21,6 +21,8 @@ export async function POST(request: NextRequest): Promise<Response> {
     requiredCapability: "deploy:execute",
   });
   if (!session) {
+    const signedIn = await resolveRequestDesktopSession(request, { requiredScope: "pipeline:read", route: "POST /api/desktop/environments/deploy", allowApiKey: false, recordHeartbeat: false });
+    if (signedIn) return NextResponse.json({ ok: false, error: "deploy_permission_required" }, { status: 403 });
     return NextResponse.json({ ok: false, error: "desktop_session_required" }, { status: 401 });
   }
   return runGovernedDeploy(

@@ -5,7 +5,7 @@ const HEAD = "c".repeat(40);
 const m = vi.hoisted(() => ({
   runbook: vi.fn(), env: vi.fn(), create: vi.fn(), runFind: vi.fn(), runFindThrow: vi.fn(), runUpdate: vi.fn(async () => ({})), runUpdateMany: vi.fn(async (): Promise<{ count: number }> => ({ count: 1 })),
   token: vi.fn(async (): Promise<unknown> => ({ ok: true, token: "t" })), ref: vi.fn(async (): Promise<unknown> => ({ ok: true, data: { commitSha: "c".repeat(40) } })),
-  file: vi.fn(async (): Promise<string> => "present"), dispatch: vi.fn(async (..._a: unknown[]): Promise<unknown> => ({ ok: true, data: { workflowRunId: "9", htmlUrl: "https://github.com/acme/ops/actions/runs/9" } })),
+  file: vi.fn(async (): Promise<string> => "present"), inputs: vi.fn(async (): Promise<string[] | "unknown"> => []), dispatch: vi.fn(async (..._a: unknown[]): Promise<unknown> => ({ ok: true, data: { workflowRunId: "9", htmlUrl: "https://github.com/acme/ops/actions/runs/9" } })),
   observe: vi.fn(), audit: vi.fn(async (..._a: unknown[]) => true), enrolled: vi.fn(async () => undefined),
   envLevel: vi.fn(async () => 0), group: vi.fn(async (): Promise<unknown> => null), ticket: vi.fn(async (): Promise<unknown> => null),
   membership: vi.fn(async () => ({ accepted: ["op", "a1", "a2", "b1"], ownersAndAdmins: ["a1", "a2"] })),
@@ -27,7 +27,7 @@ vi.mock("@/lib/db", () => {
 vi.mock("@/lib/governance/intelligence/enrollmentMetadata", () => ({ assertNoGovernanceEnrollmentForMutation: m.enrolled }));
 vi.mock("@/lib/connectors/github/resolveTenantScopedToken", () => ({ resolveTenantScopedToken: m.token, parseRepositoryFullName: (s: string) => { const [owner, repo] = s.split("/"); return owner && repo ? { owner, repo } : null; } }));
 vi.mock("@/lib/connectors/github/githubWriteClient", () => ({ dispatchWorkflow: m.dispatch, resolveGitReference: m.ref, getWorkflowRun: m.observe }));
-vi.mock("../imageWorkflowVerification", () => ({ workflowFileAtCommit: m.file }));
+vi.mock("../imageWorkflowVerification", () => ({ workflowFileAtCommit: m.file, missingRunbookInputs: m.inputs }));
 vi.mock("../auditEventResponder", () => ({ appendAuditEvent: m.audit }));
 import { decideRunbookRun, observeRunbookRun, startRunbookRun } from "../runbookRuns";
 
@@ -47,7 +47,7 @@ beforeEach(() => {
 
 describe("executable runbooks", () => {
   it("waits for two admins when a step needs them, then starts the workflow exactly once", async () => {
-    expect(await start()).toEqual({ ok: true, data: { id: "run1", status: "awaiting_approval" } });
+    expect(await start()).toEqual({ ok: true, data: { id: "run1", status: "awaiting_approval", requiredApprovals: 2 } });
     expect(m.create.mock.calls[0][0]).toMatchObject({ data: { requiredApprovals: 2, runbookVersion: 3 } });
     expect(m.dispatch).not.toHaveBeenCalled();
     expect(await decideRunbookRun({ organizationId: "o", userId: "op", roles: ["admin"], runId: "run1", decision: "approve" })).toMatchObject({ ok: false, error: "self_approval_forbidden" });
@@ -65,7 +65,24 @@ describe("executable runbooks", () => {
     m.runbook.mockResolvedValue(row("none"));
     m.create.mockResolvedValue({ ...run, requiredApprovals: 0 });
     m.runFindThrow.mockResolvedValue({ ...run, requiredApprovals: 0 });
-    expect(await start()).toMatchObject({ ok: true, data: { status: "queued" } });
+    expect(await start()).toMatchObject({ ok: true, data: { status: "queued", requiredApprovals: 0 } });
+  });
+
+  it("makes a request made with an API key wait for a person, even when no step needs approval", async () => {
+    m.runbook.mockResolvedValue(row("none"));
+    const r = await start({ via: { apiKeyId: "key1", source: "pagerduty:INC-42" } });
+    expect(r).toEqual({ ok: true, data: { id: "run1", status: "awaiting_approval", requiredApprovals: 1 } });
+    expect(m.create.mock.calls[0][0]).toMatchObject({ data: { requiredApprovals: 1, requestedBy: "op" } });
+    expect(m.dispatch).not.toHaveBeenCalled();
+    expect(m.audit).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ kind: "runbook.run_requested", actorUserId: "op", summary: expect.stringContaining("with an API key (pagerduty:INC-42)"), detailJson: expect.objectContaining({ viaApiKey: "key1", source: "pagerduty:INC-42", requiredApprovals: 1 }) }));
+    // The key's owner can never approve the run the key asked for.
+    m.runFind.mockResolvedValue({ ...run, requiredApprovals: 1 });
+    expect(await decideRunbookRun({ organizationId: "o", userId: "op", roles: ["admin"], runId: "run1", decision: "approve" })).toMatchObject({ ok: false, error: "self_approval_forbidden" });
+  });
+
+  it("keeps the stronger step requirement for a request made with an API key", async () => {
+    await start({ via: { apiKeyId: "key1", source: null } });
+    expect(m.create.mock.calls[0][0]).toMatchObject({ data: { requiredApprovals: 2 } });
   });
 
   it.each([
@@ -92,6 +109,8 @@ describe("executable runbooks", () => {
     m.runbook.mockResolvedValue(row());
     m.file.mockResolvedValueOnce("missing");
     expect(await decideRunbookRun({ organizationId: "o", userId: "a2", roles: ["owner"], runId: "run1", decision: "approve" })).toMatchObject({ ok: true, data: { status: "dispatch_failed", error: "workflow_file_missing" } });
+    m.inputs.mockResolvedValueOnce(["v19_runbook_run"]);
+    expect(await decideRunbookRun({ organizationId: "o", userId: "a2", roles: ["owner"], runId: "run1", decision: "approve" })).toMatchObject({ ok: true, data: { status: "dispatch_failed", error: "runbook_workflow_inputs_missing" } });
     expect(m.dispatch).not.toHaveBeenCalled();
   });
 
@@ -124,6 +143,8 @@ describe("customer round 16: every gate again when the run starts", () => {
     m.runbook.mockResolvedValue(row("none"));
     m.envLevel.mockResolvedValue(3);
     m.env.mockResolvedValue({ id: "e1", slug: "production-dr", changeWindowRuleJson: null, changeTicketRule: null, approverGroupId: "cab" });
+    m.membership.mockResolvedValue({ accepted: ["op", "a1", "a2", "b1", "b2", "b3"], ownersAndAdmins: ["a1", "a2"] });
+    m.group.mockResolvedValue({ memberUserIds: ["b1", "b2", "b3"] });
     await start();
     expect(m.create.mock.calls[0][0]).toMatchObject({ data: { requiredApprovals: 3, approverGroupId: "cab" } });
     m.runFind.mockResolvedValue({ ...run, requiredApprovals: 3, approverGroupId: "cab" });
@@ -131,7 +152,17 @@ describe("customer round 16: every gate again when the run starts", () => {
     expect(await decideRunbookRun({ organizationId: "o", userId: "a1", roles: ["admin"], runId: "run1", decision: "approve" })).toMatchObject({ ok: false, error: "not_in_approver_group" });
     expect(await decideRunbookRun({ organizationId: "o", userId: "b1", roles: ["operator"], runId: "run1", decision: "approve" })).toMatchObject({ ok: true });
   });
+  it("refuses a run that needs more approvers than the workspace has, instead of waiting forever", async () => {
+    m.runbook.mockResolvedValue(row("two_admins"));
+    m.envLevel.mockResolvedValue(0);
+    m.env.mockResolvedValue({ id: "e1", slug: "production-dr", changeWindowRuleJson: null, changeTicketRule: null, approverGroupId: null });
+    m.membership.mockResolvedValue({ accepted: ["op", "a1"], ownersAndAdmins: ["a1"] });
+    expect(await start()).toMatchObject({ ok: false, error: "not_enough_approvers" });
+    expect(m.create).not.toHaveBeenCalled();
+    m.membership.mockResolvedValue({ accepted: ["op", "a1", "a2", "b1"], ownersAndAdmins: ["a1", "a2"] });
+  });
   it("needs an approved change ticket where the environment requires one", async () => {
+    m.envLevel.mockResolvedValue(0);
     m.env.mockResolvedValue({ id: "e1", slug: "production-dr", changeWindowRuleJson: null, changeTicketRule: { provider: "servicenow" }, approverGroupId: null });
     expect(await start()).toMatchObject({ ok: false, error: "change_ticket_required" });
     m.ticket.mockResolvedValue({ provider: "servicenow", ticketKey: "CHG0012345", state: "approved", environmentSlug: "production-dr", commitSha: null, windowStart: null, windowEnd: null, createdAt: new Date() });

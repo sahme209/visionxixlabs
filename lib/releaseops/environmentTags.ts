@@ -9,15 +9,20 @@ import { ringOf } from "./ringGate";
 export const MAX_TAGS_PER_ENVIRONMENT = 20;
 const TAG = /^[a-z][a-z0-9-]{0,31}:[a-z0-9][a-z0-9._-]{0,63}$/;
 
-export function normalizeTags(raw: readonly string[]): { ok: true; tags: string[] } | { ok: false; invalid: string[] } {
+export function normalizeTags(raw: readonly string[]): { ok: true; tags: string[] } | { ok: false; invalid: string[]; reasons: string[] } {
   const tags = [...new Set(raw.map((t) => t.trim().toLowerCase()).filter(Boolean))].sort();
+  // Report what the person typed, not the lowercased form, so "Ring:1" doesn't look valid.
+  const typed = (t: string) => raw.find((r) => r.trim().toLowerCase() === t)?.trim() ?? t;
+  const reasons: string[] = [];
   const invalid: string[] = tags.filter((t) => !TAG.test(t));
+  if (invalid.length) reasons.push("Tags are key:value, start with a letter, and use lowercase letters, digits, dots, dashes or underscores.");
   // Rings must be unambiguous: one ring tag, written ring:0, ring:1, ... (no leading zeros).
   const rings = tags.filter((t) => t.startsWith("ring:"));
-  invalid.push(...rings.filter((t) => !/^ring:(0|[1-9]\d{0,3})$/.test(t)));
-  if (rings.length > 1) invalid.push(...rings.slice(1));
-  if (invalid.length) return { ok: false, invalid: [...new Set(invalid)] };
-  if (tags.length > MAX_TAGS_PER_ENVIRONMENT) return { ok: false, invalid: tags.slice(MAX_TAGS_PER_ENVIRONMENT) };
+  const badRings = rings.filter((t) => !/^ring:(0|[1-9]\d{0,3})$/.test(t));
+  if (badRings.length) { invalid.push(...badRings); reasons.push("Write rings as ring:0, ring:1, ring:2 and so on, without leading zeros."); }
+  if (rings.length > 1) { invalid.push(...rings.slice(1)); reasons.push("An environment can be in only one ring."); }
+  if (invalid.length) return { ok: false, invalid: [...new Set(invalid)].map(typed), reasons };
+  if (tags.length > MAX_TAGS_PER_ENVIRONMENT) return { ok: false, invalid: tags.slice(MAX_TAGS_PER_ENVIRONMENT).map(typed), reasons: [`An environment can have at most ${MAX_TAGS_PER_ENVIRONMENT} tags (this has ${tags.length}).`] };
   return { ok: true, tags };
 }
 

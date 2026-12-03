@@ -43,10 +43,9 @@ export function useDesktopUsage(
       if (!alive || context !== desktopClient.config || revision !== desktopClient.getContextRevision()) return;
       window.clearTimeout(timeout);
       setRead({ context, revision, organizationId, attempt, data, verifiedAt: data ? Date.now() : undefined });
-      if (data) expiry = window.setTimeout(() => {
-        setRead(value => value && value.context === context && value.revision === revision
-          && value.organizationId === organizationId && value.attempt === attempt ? { ...value, data: null } : value);
-      }, freshnessMs);
+      // When the balance goes stale, read it again rather than showing "Balance unavailable" until
+      // the window next regains focus.
+      if (data) expiry = window.setTimeout(refresh, freshnessMs);
     }
     void load();
     window.addEventListener("focus", refresh);

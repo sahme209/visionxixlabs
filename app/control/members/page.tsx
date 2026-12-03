@@ -54,6 +54,15 @@ interface MemberRow {
   providerScopes: string[];
 }
 
+const INVITE_ERRORS: Record<string, string> = {
+  invalid_email: "Enter a valid email address.",
+  invalid_role: "Choose one of the listed roles.",
+  insufficient_permission: "Only owners and admins can invite members.",
+  already_member: "That person is already a member of this workspace. Change their role in the list below instead.",
+  invite_self: "You're already a member of this workspace, so you can't invite yourself.",
+  secret_misconfigured: "Invitations aren't available on this service right now. Contact support.",
+};
+
 export default async function TeamPage({
   searchParams,
 }: {
@@ -165,9 +174,9 @@ export default async function TeamPage({
       )}
 
       {/* Notices */}
-      {noticeRaw === "invite_sent" && (
+      {(noticeRaw === "invite_sent" || noticeRaw === "invite_emailed") && (
         <section role="status" aria-live="polite" className="mb-6 rounded-md border border-emerald-500/30 bg-emerald-500/6 p-4">
-          <p className="text-[12.5px] text-emerald-200 mb-2">Invitation link created. Copy and share it with your teammate. It expires in 7 days.</p>
+          <p className="text-[12.5px] text-emerald-200 mb-2">{noticeRaw === "invite_emailed" ? "Invitation emailed. You can also copy the link below now; it isn't shown again. It expires in 7 days." : "Invitation link created. Email isn't set up for this workspace, so copy the link now and send it to your teammate; it isn't shown again. It expires in 7 days."}</p>
           {inviteUrlRaw && (
             <div className="mt-2 p-3 rounded-sm border border-emerald-500/20 bg-black/30 break-all">
               <p className="text-[11px] text-emerald-200 select-all">{inviteUrlRaw}</p>
@@ -192,7 +201,7 @@ export default async function TeamPage({
       )}
       {errorRaw && (
         <section role="alert" aria-live="assertive" className="mb-6 rounded-md border border-rose-500/30 bg-rose-500/6 p-4">
-          <p className="text-[12.5px] text-rose-200 ">{errorRaw === "audit_unconfirmed" ? "The request may already have completed, but its audit record was not confirmed. Review current workspace state before retrying. Invitation links are shown only after audit confirmation." : errorRaw === "governance_enrolled_privilege_increase" ? "This workspace is enrolled in Governance, so promotions and new invitations wait until membership changes have reviewed Governance coverage. Demoting or removing members still works. Nothing was changed." : `Error: ${errorRaw}`}</p>
+          <p className="text-[12.5px] text-rose-200 ">{errorRaw === "audit_unconfirmed" ? "The request may already have completed, but its audit record was not confirmed. Review current workspace state before retrying. Invitation links are shown only after audit confirmation." : errorRaw === "governance_enrolled_privilege_increase" ? "This workspace is enrolled in Governance, so promotions and new invitations wait until membership changes have reviewed Governance coverage. Demoting or removing members still works. Nothing was changed." : INVITE_ERRORS[errorRaw] ?? "The invitation couldn't be created. Try again; if it keeps happening, contact support."}</p>
         </section>
       )}
 
@@ -220,7 +229,7 @@ export default async function TeamPage({
                 </span>
               </li>))}
           </ul>
-          <p className="mt-2 text-xs text-zinc-500">Links are shown only once, when created. To resend, create a new invitation below.</p>
+          <p className="mt-2 text-xs text-zinc-500">Links are shown only once, when created. To send a fresh link, cancel the invite and invite the same email again.</p>
         </section>
       )}
 

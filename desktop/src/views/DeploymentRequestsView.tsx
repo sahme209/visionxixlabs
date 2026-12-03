@@ -251,7 +251,7 @@ const KNOWN_LOAD_ERRORS: Record<string, string> = {
 
 /** Never surface a raw API error code (e.g. "desktop_session_required") directly to the user. */
 function friendlyLoadError(code: string): string {
-  return KNOWN_LOAD_ERRORS[code] ?? "Something went wrong loading your requests. Please try again.";
+  return KNOWN_LOAD_ERRORS[code] ?? plainError(code, "Deployment requests couldn't be loaded. Try again shortly.");
 }
 
 export function DeploymentRequestsView({ active = true, onIntakeOpenChange, savedRelease, savedReleaseSection, resumeIntake, onReviewAgentPlans, onRecoverSavedRelease, activityWorkspace, onInspectReleaseBatches, pendingPlaybookAttempts, releaseClosureDrafts }: {
@@ -434,7 +434,7 @@ export function DeploymentRequestsView({ active = true, onIntakeOpenChange, save
         setLastSuccessfulLoadAt(new Date());
         setLoadError(undefined);
       } else {
-        setLoadError(plainError(result.error));
+        setLoadError(result.error);
       }
     } catch {
       if (ownsLoad()) setLoadError("network_error");
@@ -1294,11 +1294,20 @@ export function formatOutcomeDuration(seconds: number): string {
 function LoadedReleaseSummary({requests, runs}: {requests: DeploymentRequestSummary[]; runs: DeploymentExecution[]}) {
   // Recorded workflow outcomes over a stated window; unavailable stays unavailable, never zero.
   const [outcomes, setOutcomes] = useState<DeploymentOutcomeSummaryDto | null | undefined>();
+  const [outcomesRead, setOutcomesRead] = useState(0);
   useEffect(() => {
     let live = true;
     Promise.resolve().then(() => desktopClient.deploymentOutcomeSummary()).then(result => { if (live) setOutcomes(result.ok && typeof result.data?.recorded === "number" ? result.data : null); }).catch(() => { if (live) setOutcomes(null); });
     return () => { live = false; };
-  }, []);
+  }, [outcomesRead]);
+  // Totals follow the runs: re-read when a run's state changes, and every 15 seconds while any are in progress.
+  const runStates = runs.map(run => `${run.id}:${run.status}:${run.conclusion ?? ""}`).join(",");
+  useEffect(() => { setOutcomesRead(value => value + 1); }, [runStates]);
+  useEffect(() => {
+    if (!outcomes?.inProgress) return;
+    const timer = window.setInterval(() => setOutcomesRead(value => value + 1), 15_000);
+    return () => window.clearInterval(timer);
+  }, [outcomes?.inProgress]);
   const windowLabel = `Last ${outcomes?.windowDays ?? 30} days`;
   const rate = outcomes === undefined ? "…" : outcomes === null ? "Unavailable" : outcomes.successRate === null ? "—" : `${outcomes.successRate}%`;
   const median = outcomes === undefined ? "…" : outcomes === null ? "Unavailable" : outcomes.medianSeconds === null ? "—" : formatOutcomeDuration(outcomes.medianSeconds);

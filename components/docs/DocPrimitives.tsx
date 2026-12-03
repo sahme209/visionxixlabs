@@ -1,6 +1,7 @@
 import Image from "next/image";
 import type { ReactNode } from "react";
 import Link from "next/link";
+import { DocSequenceNav } from "./DocSequenceNav";
 import {
   CheckCircleIcon,
   ExclamationTriangleIcon,
@@ -8,7 +9,6 @@ import {
   LightBulbIcon,
   ShieldCheckIcon,
   ArrowRightIcon,
-  ArrowLeftIcon,
 } from "@heroicons/react/24/outline";
 
 type CalloutVariant = "info" | "safe" | "warning" | "tip";
@@ -156,43 +156,9 @@ export function TrustGrid({
 }
 
 /** Bottom-of-page navigation showing previous and next doc pages. */
-export function DocFooterNav({
-  prev,
-  next,
-}: {
-  prev?: { href: string; label: string };
-  next?: { href: string; label: string };
-}) {
-  return (
-    <nav aria-label="Documentation pagination" className="mt-16 pt-6 border-t border-white/6 grid sm:grid-cols-2 gap-3">
-      {prev ? (
-        <Link
-          href={prev.href}
-          className="rounded-xl border border-white/6 bg-white/2 p-4 hover:border-white/12 hover:bg-white/3 transition-all group"
-        >
-          <p className="text-[10px] font-semibold text-zinc-400 uppercase tracking-widest mb-1 inline-flex items-center gap-1.5">
-            <ArrowLeftIcon className="h-3 w-3" /> Previous
-          </p>
-          <p className="text-sm font-semibold text-white group-hover:text-orange-300 transition-colors">
-            {prev.label}
-          </p>
-        </Link>
-      ) : <span />}
-      {next ? (
-        <Link
-          href={next.href}
-          className="rounded-xl border border-white/6 bg-white/2 p-4 hover:border-white/12 hover:bg-white/3 transition-all group text-right sm:text-right"
-        >
-          <p className="text-[10px] font-semibold text-zinc-400 uppercase tracking-widest mb-1 inline-flex items-center gap-1.5 justify-end w-full">
-            Next <ArrowRightIcon className="h-3 w-3" />
-          </p>
-          <p className="text-sm font-semibold text-white group-hover:text-orange-300 transition-colors">
-            {next.label}
-          </p>
-        </Link>
-      ) : <span />}
-    </nav>
-  );
+/** Previous/Next links. The order comes from the docs sidebar, so every guide's neighbours agree. */
+export function DocFooterNav(_legacy?: { prev?: { href: string; label: string }; next?: { href: string; label: string } }) {
+  return <DocSequenceNav />;
 }
 
 /** Bottom "Was this page helpful?" + contact card. */

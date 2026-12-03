@@ -37,6 +37,8 @@ export default function SwitchPage() {
         <div className="mt-8 flex flex-wrap gap-3">
           <Link href={signInTo("/control/import")} className="inline-flex min-h-11 items-center rounded-full bg-zinc-100 px-5 text-sm font-semibold text-zinc-950 hover:bg-white">Start an import</Link>
           <Link href="/docs/usage-billing" className="inline-flex min-h-11 items-center rounded-full border border-white/15 px-5 text-sm text-zinc-200 hover:bg-white/5">How billing works</Link>
+          <Link href="/compare/harness" className="inline-flex min-h-11 items-center rounded-full border border-white/15 px-5 text-sm text-zinc-200 hover:bg-white/5">V19 and Harness</Link>
+          <Link href="/compare/octopus-deploy" className="inline-flex min-h-11 items-center rounded-full border border-white/15 px-5 text-sm text-zinc-200 hover:bg-white/5">V19 and Octopus</Link>
         </div>
       </section>
 

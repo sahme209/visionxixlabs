@@ -93,6 +93,8 @@ export interface CheckResultInput {
   monthlyCostUsd?: number;
   /** Security scan checks only: finding counts. V19 fails the result when they are over the check's critical or high limit. */
   findings?: { critical: number; high: number; medium?: number; low?: number };
+  /** Code coverage checks only: coverage in percent. V19 fails the result under the check's minimum or past its allowed drop. */
+  coverage?: { linePercent: number; branchPercent?: number };
 }
 
 export interface FreezeDeploymentsInput {
@@ -147,11 +149,30 @@ export interface CreateDeploymentInput {
 
 export interface SloSample { service: string; /** ISO time on the hour. */ hourStart: string; good: number; total: number }
 export interface SloServiceBudget { service: string; availability: number; totalRequests: number; failures: number; budgetFailures: number; remainingBudget: number; burnRate: number | null; lastHourBurnRate: number | null; verdict: "healthy" | "burning_fast" | "exhausted" }
+export interface SloEnvironmentHealth {
+  environment: string; tier: string; target: number; windowDays: number; gate: boolean;
+  verdict: "healthy" | "burning_fast" | "exhausted" | "no_data" | "unavailable"; deploysBlocked: boolean;
+  services: Array<{ service: string; availability: number; remainingBudget: number; remainingBudgetPercent: number | null; burnRate: number | null; lastHourBurnRate: number | null; verdict: string; totalRequests: number; lastResetAt: string | null }>;
+  resets: Array<{ service: string; resetAt: string; reason: string }>;
+}
+export interface ErrorBudgetReset { environment: string; service: string; resetAt: string; wasExhausted: boolean; verdict: ErrorBudget["verdict"] | null; deploysBlocked: boolean | null }
 export interface ErrorBudget { environment: string; target: number; windowDays: number; gate: boolean; verdict: "healthy" | "burning_fast" | "exhausted" | "no_data"; deploysBlocked: boolean; exhausted: string[]; fastBurning: string[]; services: SloServiceBudget[] }
 
 export interface RegulatorControl { key: string; reference: string; requirement: string; evidence: string; covered: number; population: number; percent: number | null; exceptions: string[] }
-export interface AuditStreamInput { name: string; kind: "splunk_hec" | "datadog" | "http"; url?: string; site?: string; token?: string; enabled?: boolean; backfillDays?: number }
-export interface AuditStream { name: string; kind: "splunk_hec" | "datadog" | "http"; url: string; site: string | null; enabled: boolean; hasToken: boolean; deliveredThrough: string; deliveredCount: number; consecutiveFailures: number; lastDeliveredAt: string | null; lastError: string | null; createdBy: string; updatedAt: string }
+export type AuditStreamKind = "splunk_hec" | "datadog" | "http" | "s3" | "azure_blob" | "gcs";
+/** Object storage kinds (s3, azure_blob, gcs) take `config` and no url, site or token: V19 signs a short-lived token per batch. */
+export interface AuditStreamInput { name: string; kind: AuditStreamKind; url?: string; site?: string; token?: string; config?: Record<string, string>; enabled?: boolean; backfillDays?: number }
+export interface AuditStream { name: string; kind: AuditStreamKind; url: string; site: string | null; config: Record<string, string> | null; issuer?: string; subject?: string; enabled: boolean; hasToken: boolean; deliveredThrough: string; deliveredCount: number; consecutiveFailures: number; lastDeliveredAt: string | null; lastError: string | null; createdBy: string; updatedAt: string }
+export interface DeploymentOutputs { id: string; environmentId: string; outputs: Record<string, string>; promotedFrom: { id: string; environmentId: string; outputs: Record<string, string> } | null }
+export interface DeploymentNote { id: string; kind: "note" | "incident" | "verification" | "rollback_reason"; text: string; url: string | null; at: string; apiKeyId: string | null; userId: string | null }
+export interface DeploymentAnnotations { id: string; environmentId?: string; tags: string[]; notes: DeploymentNote[] }
+export interface DeploymentAnnotationChange { addTags?: string[]; removeTags?: string[]; note?: { text: string; kind?: DeploymentNote["kind"]; url?: string } }
+export interface TaggedDeployment { id: string; environmentId: string; repositoryFullName: string; sourceRef: string | null; sourceCommitSha: string | null; status: string; conclusion: string | null; tags: string[]; createdAt: string; completedAt: string | null }
+export interface RunbookRunRequest { key: string; environment: string; reason: string; changeTicket?: string; source?: string }
+export interface RunbookRun { id: string; runbookKey: string; runbookTitle: string; environment: string; reason: string; requestedBy: string; requiredApprovals: number; approvals: number; status: string; conclusion: string | null; workflowUrl: string | null; createdAt: string; expiresAt: string }
+export interface DeploymentBadge { repository: string; environment: string; label: string; url: string; markdown: string; createdAt: string }
+export interface CertificateInput { name: string; pem?: string; host?: string; port?: number; environment?: string | null; warnDays?: number }
+export interface Certificate { name: string; source: "uploaded" | "endpoint"; host: string | null; port: number | null; environment: string | null; warnDays: number; subject: string; issuer: string; sans: string[]; serialNumber: string; fingerprint256: string; notBefore: string; notAfter: string; chainLength: number; chainComplete: boolean; trusted: boolean | null; level: "ok" | "expiring" | "expired"; daysLeft: number; lastCheckedAt: string | null; lastError: string | null; archivedAt: string | null; createdBy: string; updatedAt: string }
 export interface ConfigContract { target: string; format: "json" | "lines" | "text"; maxBytes?: number | null; maxEntries?: number | null; fieldCount?: number | null; fieldDelimiter?: string; requiredKeys?: string[]; maxGrowthPercent?: number | null }
 export interface DeployCredentialsInput { environment: string; audience?: string; deploymentId?: string; workflowRunId?: string }
 export interface DeployCredentials { token: string; expiresAt: string; subject: string; audience: string; issuer: string; deploymentId?: string }
@@ -168,6 +189,8 @@ export interface DeploymentStatus {
   status: string;
   conclusion: string | null;
   rollbackStatus: string | null;
+  /** Failed-job re-runs V19 started on its own because the environment is tagged `auto-retry:N`. */
+  autoRetries?: number;
   completedAt: string | null;
   createdAt: string;
 }
@@ -489,9 +512,59 @@ export class VisionXIXLabs {
     return this.get<{ ok: true; data: ErrorBudget }>(`/api/v1/environments/${encodeURIComponent(environment)}/slo`);
   }
 
+  /** GET /api/v1/slo — error budget health for every environment with an SLO, worst first. Scope: slo:report. */
+  listErrorBudgets(): Promise<{ ok: true; data: { environments: SloEnvironmentHealth[]; truncated: number } }> {
+    return this.get<{ ok: true; data: { environments: SloEnvironmentHealth[]; truncated: number } }>("/api/v1/slo");
+  }
+
+  /**
+   * POST /api/v1/environments/{slug}/slo/reset — give a service ("*" for all) a fresh error budget after its
+   * cause is fixed. Needs a reason (10–500 characters); once a day per service; audited. Scope: slo:manage
+   * with an owner or admin key.
+   */
+  resetErrorBudget(environment: string, service: string, reason: string): Promise<{ ok: true; data: ErrorBudgetReset }> {
+    return this.post(`/api/v1/environments/${encodeURIComponent(environment)}/slo/reset`, { service, reason });
+  }
+
   /** GET /api/v1/deployments/{id} — current status; terminal when status is "completed". Required scope: deploy:request. */
   getDeployment(id: string): Promise<{ ok: true; data: DeploymentStatus }> {
     return this.get<{ ok: true; data: DeploymentStatus }>(`/api/v1/deployments/${encodeURIComponent(id)}`);
+  }
+
+  /**
+   * POST /api/v1/deployments/{id}/outputs — report values the deploy workflow produced (`{ name: value }`),
+   * while it runs or up to 15 minutes after it completes. The same name again overwrites. Values that look
+   * like credentials are refused. Required scope: deploy:outputs.
+   */
+  recordDeploymentOutputs(id: string, outputs: Record<string, string | number | boolean>): Promise<{ ok: true; data: { id: string; outputs: Record<string, string> } }> {
+    return this.execute("POST", `/api/v1/deployments/${encodeURIComponent(id)}/outputs`, JSON.stringify({ outputs }));
+  }
+
+  /** GET /api/v1/deployments/{id}/outputs — this deployment's outputs and those of the deployment it promotes from. Required scope: deploy:outputs. */
+  getDeploymentOutputs(id: string): Promise<{ ok: true; data: DeploymentOutputs }> {
+    return this.get<{ ok: true; data: DeploymentOutputs }>(`/api/v1/deployments/${encodeURIComponent(id)}/outputs`);
+  }
+
+  /**
+   * POST /api/v1/deployments/{id}/annotations — add or remove tags and append a note (incident, verification,
+   * rollback reason). Notes can't be edited or deleted; text that looks like a credential is refused.
+   * Required scope: deploy:annotate.
+   */
+  annotateDeployment(id: string, change: DeploymentAnnotationChange): Promise<{ ok: true; data: DeploymentAnnotations }> {
+    return this.execute("POST", `/api/v1/deployments/${encodeURIComponent(id)}/annotations`, JSON.stringify(change));
+  }
+
+  /** GET /api/v1/deployments/{id}/annotations — a deployment's tags and notes. Required scope: deploy:annotate. */
+  getDeploymentAnnotations(id: string): Promise<{ ok: true; data: DeploymentAnnotations }> {
+    return this.get<{ ok: true; data: DeploymentAnnotations }>(`/api/v1/deployments/${encodeURIComponent(id)}/annotations`);
+  }
+
+  /** GET /api/v1/deployments?tag= — the newest deployments carrying a tag (at most 100). Required scope: deploy:annotate. */
+  findDeploymentsByTag(tag: string, opts: { environment?: string; limit?: number } = {}): Promise<{ ok: true; data: TaggedDeployment[] }> {
+    const q = new URLSearchParams({ tag });
+    if (opts.environment) q.set("environment", opts.environment);
+    if (opts.limit !== undefined) q.set("limit", String(opts.limit));
+    return this.get<{ ok: true; data: TaggedDeployment[] }>(`/api/v1/deployments?${q.toString()}`);
   }
 
   /**
@@ -524,7 +597,8 @@ export class VisionXIXLabs {
 
   /**
    * PUT /api/v1/audit/streams — create or update a stream by name: Splunk HEC (`url` + HEC `token`), Datadog
-   * Logs (`site` + API key `token`) or an HTTPS endpoint (`url`, optional bearer `token`). Events arrive in
+   * Logs (`site` + API key `token`), an HTTPS endpoint (`url`, optional bearer `token`), or object storage
+   * (`s3`, `azure_blob`, `gcs` with `config`; trust the returned `issuer` and `subject`, no stored key). Events arrive in
    * order within about five minutes; a failed send is retried from the same event. Scope: audit:streams, on a
    * key owned by an owner or admin. Audited.
    */
@@ -535,6 +609,60 @@ export class VisionXIXLabs {
   /** DELETE /api/v1/audit/streams?name= — remove a stream. Scope: audit:streams (owner or admin key). Audited. */
   removeAuditStream(name: string): Promise<{ ok: true; data: { removed: string } }> {
     return this.execute("DELETE", `/api/v1/audit/streams?name=${encodeURIComponent(name)}`);
+  }
+
+  /** GET /api/v1/certificates — tracked TLS certificates, soonest expiry first, optionally for one environment. Scope: cert:read. */
+  listCertificates(environment?: string): Promise<{ ok: true; data: Certificate[] }> {
+    return this.get(`/api/v1/certificates${environment ? `?environment=${encodeURIComponent(environment)}` : ""}`);
+  }
+
+  /**
+   * PUT /api/v1/certificates — add or refresh a certificate by name: a public PEM chain (`pem`, leaf first;
+   * private keys are refused) or an endpoint (`host`, optional `port`) that V19 then checks daily. Expiry is
+   * announced with `certificate.expiring` and `certificate.expired`, and `cert-gate:on` environments refuse
+   * deploys a week before. Scope: cert:manage, on a key owned by an owner or admin. Audited.
+   */
+  setCertificate(certificate: CertificateInput): Promise<{ ok: true; data: Certificate }> {
+    return this.execute("PUT", "/api/v1/certificates", JSON.stringify(certificate));
+  }
+
+  /** DELETE /api/v1/certificates?name= — archive a certificate. Scope: cert:manage (owner or admin key). Audited. */
+  archiveCertificate(name: string): Promise<{ ok: true; data: { archived: string } }> {
+    return this.execute("DELETE", `/api/v1/certificates?name=${encodeURIComponent(name)}`);
+  }
+
+  /**
+   * POST /api/v1/runbooks/runs — ask to run an executable runbook from an alert, ITSM or a script, as the
+   * key's owner. Every runbook gate applies, and the run always waits for at least one approval from
+   * someone other than the key's owner. `source` (for example "pagerduty:INC-42") is audited.
+   * Scope: runbook:request.
+   */
+  requestRunbookRun(request: RunbookRunRequest): Promise<{ ok: true; data: { id: string; status: string; requiredApprovals: number } }> {
+    return this.execute("POST", "/api/v1/runbooks/runs", JSON.stringify(request));
+  }
+
+  /** GET /api/v1/runbooks/runs — the latest 50 runbook runs and their state. Scope: runbook:request. */
+  listRunbookRuns(): Promise<{ ok: true; data: RunbookRun[] }> {
+    return this.get("/api/v1/runbooks/runs");
+  }
+
+  /** GET /api/v1/badges — active deployment status badges with their URLs. Scope: badge:manage. */
+  listBadges(): Promise<{ ok: true; data: DeploymentBadge[] }> {
+    return this.get("/api/v1/badges");
+  }
+
+  /**
+   * PUT /api/v1/badges — publish a public status badge for one repository and environment (or relabel it;
+   * `rotate: true` issues a new URL and stops the old one). Returns its URL and README markdown. The badge
+   * shows only the label, version and result. Scope: badge:manage (owner or admin key). Audited.
+   */
+  setBadge(badge: { repository: string; environment: string; label?: string; rotate?: boolean }): Promise<{ ok: true; data: DeploymentBadge }> {
+    return this.execute("PUT", "/api/v1/badges", JSON.stringify(badge));
+  }
+
+  /** DELETE /api/v1/badges?repository=&environment= — revoke a badge; its URL stops working. Scope: badge:manage (owner or admin key). Audited. */
+  revokeBadge(repository: string, environment: string): Promise<{ ok: true; data: { revoked: string } }> {
+    return this.execute("DELETE", `/api/v1/badges?repository=${encodeURIComponent(repository)}&environment=${encodeURIComponent(environment)}`);
   }
 
   /** DELETE /api/v1/config-contracts?target= — remove a contract. Scope: change:contracts (owner or admin key). Audited. */

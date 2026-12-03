@@ -182,6 +182,46 @@ A simulated telehealth company (HIPAA, HITRUST; three AI coding agents with prod
 
 Still behind for this buyer: self-hosted installs trust `X-Forwarded-For` from any proxy for audit IPs (put V19 behind a proxy that sets it), no BAA-specific evidence template, and agent requests can't yet be scoped to a time window per agent.
 
+## Customer round 22: a payments company on LaunchDarkly under DORA
+
+A simulated EU payments company (DORA; feature flags in LaunchDarkly, config and database changes from CI) tested governed changes and bypass detection on the local rig. Fixed in the same round:
+
+| Found | Fix |
+|---|---|
+| During an incident freeze, turning a bad flag back off (or restoring the last good config) was refused like any new change, and had to restart at a 10% first stage | Returning to the content that ran before the current one is a revert: freezes and staging don't stop it, the environment's approval rule still applies, and the record says it returned to the previous content |
+| A change that was never applied could be reported rolled back, which then blocked its later stages | Only an applied change can be reported rolled back |
+| Flag edits made directly in LaunchDarkly, outside V19, weren't seen | The bypass detector reads LaunchDarkly audit-log entries (`launchdarkly_audit`); environments opt in with `cloud:ld-<project>-<environment>` |
+
+Still behind LaunchDarkly for this buyer: V19 governs flag changes but doesn't serve flags itself (no SDKs, targeting rules or experiments), and it can't yet write the approved change back to LaunchDarkly.
+
+## Customer round 23: a SaaS with thousands of watched cloud accounts
+
+A simulated multi-tenant SaaS (one AWS account per enterprise tenant, about 3,000 environments, CloudTrail forwarded to V19 by two redundant forwarders) tested bypass detection at fleet scale on the local rig. Fixed in the same round:
+
+| Found | Fix |
+|---|---|
+| Bypass detection read only the first 1,000 environments, so changes in tenant accounts past that were counted as "unwatched" and never alerted | Each batch reads only the environments whose `cloud:` tags match the accounts in it, and only their deployments and governed changes |
+| Two forwarders delivering the same CloudTrail record at the same moment made one batch fail and stop part-way | The losing delivery is counted as a duplicate; the rest of the batch is processed |
+
+## Customer round 24: an agent that floods its approvers
+
+A simulated platform team let a misbehaving coding agent retry a production deploy request in a loop on the local rig, to see whether approvers would be worn down the way MFA-fatigue attacks wear people down. Fixed in the same round:
+
+| Found | Fix |
+|---|---|
+| Each retry created a new pending request and paged every approver again | Asking again for the same action returns the request already waiting |
+| An agent key could have unlimited requests waiting | At most 20 per key; the next is refused (`too_many_pending_requests`, HTTP 429), and if the count can't be read the request is refused rather than allowed |
+
+## Customer round 25: a team whose error budget blocks its release
+
+A simulated platform team gated production on its error budget, then tried to get a blocked release out without an admin's audited reset, on the local rig. Fixed in the same round:
+
+| Found | Fix |
+|---|---|
+| Re-sending last night's bad hours from CI with every request marked good replaced them, lifting an exhausted budget with no reset, no reason and no admin | A re-delivered hour can add late data, never lower its recorded failures or its total; such samples are refused, counted (`refusedRewrites`) and audited (`slo.sample_rewrite_refused`) |
+
+Still open: V19 can't tell whether a new hour's traffic is real, so a key with `slo:report` that sends inflated good traffic for new hours can still dilute the budget. Keep that permission on the telemetry pipeline's key only.
+
 ## Evidence from the hardened reference pipeline
 
 The sandbox repository `sahme209/v19-deploy-sandbox` runs `hardened-release.yml`:
@@ -205,6 +245,11 @@ Most large outages of recent years came from changes that never went through a c
 | Mandatory staged blast radius in production (first stage ≤ 10%, 15-minute bake, widen only after a healthy stage; two-person emergency bypass) | Yes | Per-pipeline canary | Per-project phases | No |
 | A health regression halts the change and refuses later stages (`change.halted`) | Yes | Yes (verification) | No | No |
 | Detect production changes that bypassed every gate, from AWS CloudTrail, Azure Activity Log, GCP audit logs and Kubernetes audit logs (`change.bypass_detected`) | Yes | No | No | No |
+| Track TLS certificate expiry (uploaded chains or endpoints checked daily) and refuse deploys onto an environment whose certificate expires within a week (`cert-gate:on`) | Yes | No | Library and expiry notifications, no deploy gate | No |
+| Pass values a deploy produced (endpoints, build numbers, Terraform outputs) to the next stage, refusing credential-shaped values | Yes | Yes (output variables, within a pipeline) | Yes (output variables, within a process) | Job outputs within one workflow run |
+| Refuse a deploy from a repository whose settings let code ship unreviewed: no required review, force pushes, every Actions action allowed, push protection off (`repo-hardening:on`) | Yes | No | No | Settings exist, nothing checks them at deploy |
+| Tag deployments and add notes that can't be edited later (incident, verification, rollback reason), find every deployment of a release by tag | Yes | Yes (execution tags, annotations) | Partial (release notes per release) | No |
+| Public status badge per repository and environment (version and result only), revocable, audited | Yes | No | Yes (release badges) | Workflow run badges only, not what is deployed |
 
 Full feature-by-feature matrices against current public documentation, each row checked against V19's code, are in `docs/product/parity/`. The remaining gaps there are the build queue for the next rounds.
 
@@ -252,3 +297,161 @@ Workspaces can now stream the audit log to Splunk HEC, Datadog Logs or any HTTPS
 ## Round 29: nine more deployment targets with built-in rollback (1 December 2026)
 
 Control → Services now generates governed deploy workflows for Helm, Kustomize, Azure Web Apps, Azure Container Apps, AWS Auto Scaling groups, AWS SAM, Google Cloud Functions, Google managed instance groups and plain servers over SSH, alongside the existing Kubernetes, ECS, Lambda, Cloud Run and Azure Functions templates. Every one checks health and rolls back by itself (Helm `--atomic`, instance refresh with AutoRollback, slot swap only after a healthy check, traffic sent back to the previous revision, the previous release folder switched back in), uses only official CLIs and SHA-pinned official actions, and keeps credentials out of V19: OIDC for clouds, repository secrets for clusters and servers, with SSH host keys verified. Harness and Octopus ship these as native step types; V19 now covers the same targets while every run still passes V19's gates first.
+
+## Round 30: certificate expiry can no longer take production down (1 December 2026)
+
+Expired certificates are a recurring, entirely avoidable outage class (Microsoft Teams in 2020, Spotify in 2020, Starlink in 2023, Epic Games in 2021): for a large firm, an outage that can cost over a million dollars an hour starts the second a certificate's notAfter passes. Workspaces now keep a certificate library (`/api/v1/certificates`): upload the public chain, or name an endpoint and V19 reads the chain it presents every day, so a renewed certificate is picked up without anyone uploading it. Each certificate records subject, issuer, names, fingerprint, validity, whether the chain links up, and for endpoints whether the public CA store trusts it. V19 sends `certificate.expiring` when the warning window opens (30 days by default) and `certificate.expired` at expiry, each once, and audits them. An environment tagged `cert-gate:on` refuses deployments while one of its certificates is expired or expires within a week, with the certificates named, so the next release can't land on a dying certificate. Private keys are refused outright: V19 tracks certificates without ever becoming a place they can leak from.
+
+Octopus has a certificate library and expiry notifications, but it stores private keys and doesn't stop a deployment onto an expiring certificate; Harness and GitHub track neither. Parity: O-158, O-159, O-160, O-166 and O-167 move to HAS, and O-164 to PARTIAL (V19 deliberately keeps no private key to export). The parity count tables were recounted from the rows: Octopus 107 HAS / 63 MISSING, Harness 62 HAS / 41 MISSING.
+
+## Round 31: values flow from one stage to the next (1 December 2026)
+
+A deploy workflow now reports what it produced to its V19 deployment (`POST /api/v1/deployments/{id}/outputs`, scope `deploy:outputs`): a database endpoint, a build number, a canary URL, `terraform output -json` values. The deployment that promotes from it reads them as `promotedFrom` (`GET .../outputs`), and `deployment.succeeded` carries the final outputs, so staging and production use exactly what dev produced instead of values copied by hand, a common source of wrong-environment outages. Harness and Octopus pass output variables between steps inside one pipeline or process; GitHub passes job outputs inside one workflow run. V19 passes them across separately governed, separately approved stages, and refuses values that look like credentials (private keys, cloud and GitHub tokens, JWTs, URLs with passwords) so outputs never become an unprotected secret store. Each report is audited with the names only.
+
+Parity: O-058 and O-244 move to HAS, and O-138 (Terraform outputs) to PARTIAL. Octopus now counts 109 HAS and 60 MISSING.
+
+## Round 32: a deploy checks the repository it came from (1 December 2026)
+
+Every gate before it trusts that what reached the branch was reviewed. `repo-hardening:on` checks that assumption at the moment of release. Through the GitHub App's existing read access, V19 reads the deployed branch's classic protection and active rulesets, the repository's Actions permissions and secret-scanning push protection. It refuses the deploy (`repository_not_hardened`) when the branch doesn't require an approving review (or requires zero), allows force pushes, when Actions will run any third-party action, or when push protection is off. Each finding comes with its fix. Admins bypassing protection, non-strict status checks, deletable branches, unrestricted pushers and unpinned actions are returned as warnings. One person pushing unreviewed code to production, a rewritten history, a hijacked third-party action and a pushed credential are each a path to the million-dollar incidents in million-dollar-problems.md. GitHub has every one of these settings but nothing that checks them before a production release, and Harness and Octopus don't read them at all.
+
+Parity: G-117 (allowed actions), G-178 (who can push), G-213 (push protection) and G-174 (strict status checks) move to HAS. The GitHub count table was recounted from the rows: 83 HAS and 9 MISSING.
+
+## Round 33: tags and notes on every deployment (1 December 2026)
+
+Harness lets a pipeline tag an execution and annotate it. V19 now does both on governed deployments (`POST /api/v1/deployments/{id}/annotations`, scope `deploy:annotate`). A pipeline or person tags a deployment (`release:2.4`, `hotfix`, `customer:acme`) and adds notes: an incident, a verification, the reason for a rollback, each with an optional https link. `GET /api/v1/deployments?tag=release:2.4` finds every deployment of a release across environments, and `deployment.succeeded` / `deployment.failed` carry the tags so subscribers can route by release. Unlike Harness annotations, V19 notes are append-only: nobody can edit or delete one, so the record of what happened after a production change can't be rewritten before an auditor reads it. Note text that looks like a credential is refused, and the audit record keeps the tags and the note's kind but not its text.
+
+Parity: H-106 (execution tags) and H-107 (annotations) move to HAS. Harness now counts 64 HAS and 39 MISSING.
+
+## Round 34: a badge that shows what is deployed (1 December 2026)
+
+Octopus projects can show a badge of the release in each environment. V19 now publishes the same kind of badge for any repository and environment (`PUT /api/v1/badges`, scope `badge:manage`, owner or admin key). The returned markdown goes into a README or wiki. The image at `/api/badges/{token}.svg` shows the version of the latest governed deployment (its tag, else the short commit) and whether it succeeded, failed, is deploying or was cancelled, refreshing within a minute. GitHub's own badges show whether a workflow run passed, not what is running in production. The badge is designed to be safe to put in a public repository: it is opt-in per repository and environment, addressed by an unguessable token, shows nothing about the workspace or who deployed, can be rotated to a new URL or revoked, and unknown and revoked tokens return the same grey image so a URL can't be used to probe for workspaces. Every publish, relabel, rotation and revocation is audited.
+
+Parity: O-006 (release badges) moves to HAS. Octopus now counts 110 HAS and 59 MISSING.
+
+## Round 35: a coverage gate CI can't talk its way past (1 December 2026)
+
+GitHub rulesets can restrict merges below a code coverage threshold (in preview). V19 now has a `code_coverage` deployment check: an owner or admin sets the minimum line coverage and, optionally, the most it may fall against the last passing release (the check library has a ready entry: at least 80%, at most 2 points lower). The test job sends `coverage { linePercent, branchPercent? }` to `POST /api/v1/checks/results`, and V19 applies both rules itself, so a pipeline that reports `passed` at 79%, or after coverage fell from 86% to 83%, is recorded `failed` (`below_minimum` or `coverage_dropped`) and a blocking check holds the deploy. The baseline is the latest passing result for a different release, so rerunning the same commit can't move it. A passing report with no number is recorded `failed` (`coverage_missing`), and CI's own `failed` or `error` always stands. Unlike GitHub's rule, the gate sits at the deployment, so it also covers releases that never went through a pull request.
+
+Parity: G-148 (restrict code coverage) moves to HAS. The GitHub count table was recounted from the rows: 84 HAS and 8 MISSING.
+
+## Round 36: every error budget on one screen, and an honest way to reset one (1 December 2026)
+
+Harness SRM shows SLO health dashboards and lets a team reset an error budget. V19 already gated production deploys on exhausted budgets; now the Insights page lists every environment with an SLO, worst first: its verdict, whether production deploys are held, and for each service the availability, the share of the budget left, the burn over the window and in the last hour, and the last reset. `GET /api/v1/slo` returns the same for any dashboard. An environment whose samples can't be read shows as "unavailable", never as healthy.
+
+After the cause of a burn is fixed, an owner or admin key with the new `slo:manage` scope can reset a service's budget (or every service's) with `POST /api/v1/environments/{slug}/slo/reset` and a written reason. From then on, hours that started before the reset no longer count, so the exhausted budget stops holding production deploys. Unlike a plain reset button, the reason is required (10 to 500 characters, credentials refused), kept, audited and sent as the `slo.budget_reset` webhook, and a service can be reset at most once a day, so a reset can't be used to keep a failing service shipping. If the reset history can't be read, the budget is computed without resets: a storage fault can keep a gate closed, never open one.
+
+Parity: H-190 (SLO dashboard), H-191 (reset error budget) and H-194 (SLO health dashboards) move to HAS. Harness now counts 67 HAS and 37 MISSING.
+
+## Round 37: the audit trail in your own bucket, with no cloud key stored (1 December 2026)
+
+GitHub Enterprise streams its audit log to Amazon S3, Azure Blob Storage and Google Cloud Storage. V19 already streamed to Splunk, Datadog and any HTTPS endpoint; audit streams now also take `s3`, `azure_blob` and `gcs`. V19 keeps no access key for them. For each batch it signs a ten-minute token from its own OIDC issuer, and the customer's cloud trusts that issuer for one subject, `org:<workspace>:audit-stream:<name>`, returned when the stream is listed. AWS exchanges it with AssumeRoleWithWebIdentity, Azure with a federated credential on an app registration, and Google with workload identity federation (optionally impersonating a service account).
+
+Each batch becomes one NDJSON object under `v19-audit/<workspace>/YYYY/MM/DD/`, named after its first event, so a batch retried after a timeout rewrites the same object rather than adding a duplicate. With object lock or a retention policy on the bucket, the archive is write-once and sits outside V19. The stream's cursor, backoff, health and audited failing/recovered events work as for the other sinks. Bucket names, regions, role ARNs and provider names are validated before anything is stored, and the request only ever goes to the cloud's own storage host.
+
+Parity: G-245 (S3), G-246 (Azure Blob) and G-248 (Google Cloud Storage) move to HAS. GitHub now counts 87 HAS and 5 MISSING. Azure Event Hubs is not offered; the HTTPS sink covers custom collectors.
+
+## Round 38: a transient failure no longer wakes anyone (1 December 2026)
+
+Octopus can retry a failed step automatically, and Harness failure strategies include "retry". V19 could already re-run a failed deployment's failed jobs when someone asked. Now an environment tagged `auto-retry:1`, `auto-retry:2` or `auto-retry:3` does it on its own: when a deployment there fails or times out, V19 re-runs the failed jobs of the same workflow run before it sends `deployment.failed`. A registry timeout or a flaky probe resolves itself and only the success is announced.
+
+The retry stays governed. It is the same commit and inputs inside the 24-hour retry window. Before each attempt, V19 re-checks the change window, the freeze, the archived tenant and the governance enrollment, and confirms that the person who asked for the deployment is still a member who can deploy; it acts for them, never as a new identity. A run that built the wrong commit, was cancelled or needs action is never retried. Only one observer can claim a failure, so two dashboards open at once can't start two re-runs. If GitHub refuses the re-run, the failure is restored and announced. Each attempt is audited (`release.deploy_auto_retried`, or `release.deploy_auto_retry_skipped` with the reason) and sent as `deployment.retried` with `automatic: true` and the attempt number. The deployment reports `autoRetries`. A malformed or conflicting tag counts as fewer retries, never more.
+
+Parity: O-023 (step retries) and H-082 (failure strategies) move to HAS. Octopus now counts 111 HAS and 58 MISSING; Harness counts 68 HAS.
+
+## Round 39: an alert can ask for a runbook, a person decides (2 December 2026)
+
+Octopus can start a runbook from a webhook, so a PagerDuty or Opsgenie alert can trigger a failover. V19 runbooks could already run their GitHub Actions workflow after the right approvals, but only someone in the cockpit could ask. Now monitoring, ITSM or a script can ask through `POST /api/v1/runbooks/runs` with an API key holding the new `runbook:request` scope, naming the runbook, the environment, a reason and an optional `source` such as `pagerduty:INC-42`.
+
+The request is governed like any other. The key acts as its owner, who must still be an owner, admin or operator. The runbook must allow that environment, and an archived tenant, a freeze, a closed change window or a missing change ticket refuses it. Unlike a webhook trigger that runs straight away, a request made with a key always waits for at least one approval from one of the environment's approvers other than the key's owner, even when the runbook's own steps need none, and expires after 24 hours. Every gate is checked again when the run starts. The audit log records `runbook.run_requested` with the key and the source. `GET /api/v1/runbooks/runs` shows the latest runs. SDKs: `requestRunbookRun()` / `request_runbook_run()` / `RequestRunbookRun(ctx)` / `requestRunbookRun(key:environment:reason:)`.
+
+Parity: O-275 (webhook runbook triggers) moves to HAS. Octopus now counts 112 HAS and 57 MISSING.
+
+## Round 40: runbooks from the command line (2 December 2026)
+
+Octopus ships CLI commands for runbooks. V19's `vxl` CLI now has `vxl runbook run --key <runbook> --env <environment> --reason "..." [--change-ticket <key>] [--source pagerduty:INC-42]` and `vxl runbook list`, over the round 39 API with a `runbook:request` key. The request is the same governed request: it exits 0 once recorded and waiting for a person other than the key's owner to approve, and exits 3 with the gate's code when a freeze, change window, change ticket or the runbook's allowed environments refuse it. `vxl runbook list` shows each run's status and approvals. Promotion from the command line already existed as `vxl deploy --promoted-from`.
+
+Parity: O-449 (CLI runbook commands) moves to HAS. Octopus now counts 113 HAS and 56 MISSING.
+
+## Round 41: a governed Kubernetes delete (2 December 2026)
+
+Harness has a Kubernetes Delete step. In V19, deleting a resource is now a runbook: on Services, **Kubernetes delete runbook** generates a GitHub Actions workflow that deletes one named resource (a Deployment, StatefulSet, DaemonSet, Service, Ingress, ConfigMap, Job, CronJob, autoscaler or disruption budget) in one namespace. Commit it and make it a runbook's execution workflow. It runs only as an approved runbook run, so the run's approvals and the freeze, change window and change ticket checks all apply before anything is removed, including when an alert asked for it (round 39).
+
+The workflow refuses to start without a V19 runbook run id, checks that the resource exists, does a server-side dry run, writes the run id, the resource and the approved reason to the job summary, deletes with foreground cascade and confirms the resource is gone. Cluster access stays in the customer's CI (a KUBE_CONFIG secret). By design it can't delete namespaces, Secrets, volume claims, system namespaces or anything chosen by label, so an approval can't remove data or a whole namespace by mistake.
+
+Parity: H-011 (Kubernetes Delete step) moves to PARTIAL: V19 deletes by name, not by manifest path or release. Harness now counts 77 PARTIAL and 36 MISSING.
+
+## Round 42: downloaded deploy templates now run under V19 (3 December 2026)
+
+A parity audit found that the 15 deploy workflows V19 generates (Kubernetes rolling, blue/green and canary; Lambda, Cloud Run and Azure Functions; Helm, Kustomize, Azure Web Apps, Azure Container Apps, AWS Auto Scaling groups, AWS SAM, Google Cloud Functions, Google managed instance groups and SSH servers) did not match what V19 sends when it starts a workflow target. They required an `image` or `artifact` input and declared none of `environment`, `commit`, `digest` or `v19_execution`, so GitHub would have refused V19's dispatch. They also checked out the branch head instead of the commit V19 checked, which would have redeployed the newest code on a rollback.
+
+Every template now declares the four inputs (all optional, so a person can still start one by hand), checks them before anything runs and deploys `inputs.commit`. A container image is `V19_IMAGE_REPOSITORY@<digest V19 checked>`; a hand-given image that isn't that digest is refused. An AMI or Google instance template is the newest one the build tagged or labelled `v19-commit` with the commit, looked up after cloud sign-in. A new test reads the input names straight from the deploy code, so the templates and the dispatch can't drift apart again, and it runs the generated bash for valid and hostile inputs.
+
+Parity: no rows change. This makes existing PARTIAL and HAS rows (H-009, H-127 and the template rows in all three files) work as described.
+
+## Round 43: CloudFormation and S3 deploys (3 December 2026)
+
+Octopus has steps to deploy and delete CloudFormation stacks and to upload to S3. V19 now has all three, built on round 42's dispatch contract so V19 can start them after its gates pass.
+
+- **CloudFormation deploy** (Services → More deploy templates → AWS CloudFormation): a change-set deploy of a template file in the commit V19 checked, tagged `v19-commit`. A `<template>.<environment>.json` file (parameter name to value) supplies that environment's parameters. A failed update rolls back by itself and the job fails unless the stack ends in a clean complete state. With a `V19_OUTPUTS_KEY` secret (an API key with `deploy:outputs`), the stack's outputs are reported to the V19 deployment, so staging reads what dev produced, the same way as round 14's deployment outputs.
+- **S3 static files**: syncs a build folder from the deployed commit to a bucket, deletes files the release no longer has, writes the live commit to `.v19/release.json` and reads it back to confirm. A V19 rollback syncs the earlier commit's files.
+- **CloudFormation stack delete runbook**: deletes one named stack as an approved runbook run only (freeze, change window and change ticket checked again), records the stack, its resource count and the approved reason, waits until AWS confirms deletion and shows the failed resources if it doesn't. It never turns off termination protection.
+
+AWS access is short-lived OIDC through the `V19_AWS_DEPLOY_ROLE_ARN` repository variable; V19 holds no AWS keys.
+
+Parity: O-117, O-118 and O-119 move to HAS; O-116 (create an S3 bucket) moves to PARTIAL, since a bucket can be created in the stack template but there's no dedicated step. Octopus now counts 116 HAS, 109 PARTIAL and 52 MISSING.
+
+## Round 44: a governed Terraform apply with outputs and rollback (3 December 2026)
+
+Octopus has Terraform apply and Terraform output variables; Harness has a Terraform rollback step. Services → More deploy templates now includes **Terraform**, on the same dispatch contract as the other templates, so it runs only after V19's gates pass.
+
+The workflow installs the chosen Terraform version only after checking HashiCorp's release signature against HashiCorp's published key fingerprint and the zip's checksum. It plans the folder in the commit V19 checked, using `<environment>.tfbackend` and `<environment>.tfvars` when they exist, puts the plan in the job summary and applies exactly that saved plan; a plan with no changes applies nothing and a failed plan fails the run. Cloud sign-in is optional OIDC for AWS, Azure or Google Cloud. With a `V19_OUTPUTS_KEY` secret it reports the non-sensitive outputs to the V19 deployment (sensitive ones are never sent), so staging reads what dev produced. A V19 rollback dispatches it with the earlier commit, which plans and applies that commit's configuration.
+
+Parity: O-137 (Terraform apply) and O-138 (Terraform output variables) move to HAS. H-061 (Terraform rollback) moves to PARTIAL: it re-applies the earlier configuration but doesn't restore a state snapshot or deleted data. Octopus counts 118 HAS, 107 PARTIAL, 52 MISSING; Harness 78 PARTIAL, 35 MISSING.
+
+## Round 45: deploy through a GitOps repository, confirmed by Argo CD (3 December 2026)
+
+Octopus has steps that commit image tags and manifest changes to an Argo CD application's Git source; Harness can roll a GitOps application back. Services → More deploy templates now includes **GitOps repository (Argo CD or Flux)**, on the same dispatch contract, so it runs only after V19's gates pass.
+
+The workflow checks out the GitOps repository at its branch with a `V19_GITOPS_TOKEN` secret and commits the image V19 checked: `kustomize edit set image` for an overlay folder, or `repository` plus `digest` (or `tag`) under a chosen key in a Helm values file. The commit names the source commit and the V19 deployment; the push rebases and retries if someone else pushed first, and an image that is already there makes no commit. With a `V19_ARGOCD_SERVER` variable and a read-only `V19_ARGOCD_TOKEN` secret, the run waits until Argo CD reports exactly that commit synced and healthy, and reverts its own commit if the application degrades or never gets there. A V19 rollback commits the earlier digest the same way. Tests run the generated steps against a real Git remote, including a rejected first push, an unchanged image and the revert.
+
+Parity: O-106 (update Argo CD image tags) moves to HAS. O-107 (update Argo CD manifests) and H-071 (roll back GitOps applications) move to PARTIAL: V19 commits image changes and reverts its own commit, but doesn't render arbitrary manifests or roll an Argo application back to any earlier revision. Octopus counts 119 HAS, 108 PARTIAL, 50 MISSING; Harness 79 PARTIAL, 34 MISSING.
+
+## Round 46: Serverless Framework and Cloud Foundry deploys (3 December 2026)
+
+Harness deploys Serverless Framework apps and Tanzu Application Service (Cloud Foundry) apps. Services → More deploy templates now includes both, on the same dispatch contract, so they run only after V19's gates pass.
+
+**Serverless Framework** signs in to AWS with OIDC and runs `serverless deploy` from the commit V19 checked, with the V19 environment as the stage (`dev` when started by hand). CloudFormation rolls a failed update back by itself, and the run fails unless the stack ends complete and not rolled back. Version 3 needs nothing else; version 4 needs a `SERVERLESS_ACCESS_KEY` secret, and the template refuses to start without it. The stack's outputs are reported to the V19 deployment.
+
+**Cloud Foundry** installs the cf CLI from Cloud Foundry's signed apt repository, signs in with a space-scoped deploy user (`V19_CF_API` variable, `CF_USERNAME` and `CF_PASSWORD` secrets) and pushes with a rolling deployment, using `manifest.yml` and `vars-<environment>.yml` when present. The previous instances keep serving until the new ones are healthy; a failed push is cancelled so they stay. The app is labelled with the commit it runs. Tests run both generated scripts against fake CLIs, including a rolled-back stack, a missing version 4 key and a failed push.
+
+Parity: H-023 (Serverless.com deployments) and H-031 (Tanzu Application Service deployments) move to HAS. Harness counts 70 HAS, 79 PARTIAL, 32 MISSING.
+
+## Round 47: Kubernetes Service and Ingress from a form (3 December 2026)
+
+Octopus has form-based steps to configure and apply a Kubernetes Service and Ingress, and shows the manifests it applied with their diffs. Services → More deploy templates now includes **Kubernetes Service and Ingress**, on the same dispatch contract, so it runs only after V19's gates pass.
+
+Fill in the Service name, namespace, container port and one label that selects the pods; add a host for an Ingress, with an optional ingress class and TLS secret. Every field is validated before it reaches the workflow. The run writes the manifests and puts them, and `kubectl diff` against what is running, in the job summary; it saves what is there now, applies, and checks that the Service has ready endpoints and that the health path answers through the Ingress's address (IP or load-balancer host name). If a check fails it puts back the previous Service and Ingress and deletes any it created. Tests parse the written manifests and run the apply step against a fake cluster, including a failing host check and a Service with no endpoints.
+
+Parity: O-087 (Kubernetes Service step) and O-088 (Kubernetes Ingress step) move to HAS. O-090 (applied manifests) and O-091 (applied manifest diffs) move to PARTIAL: this template records both in the job summary, but V19 doesn't yet keep them per deployment for the other templates or compare two deployments. Octopus counts 121 HAS, 110 PARTIAL, 46 MISSING.
+
+## Round 48: project groups from the service catalog (3 December 2026)
+
+Octopus groups projects into project groups. V19 already reads each repository's Backstage `catalog-info.yaml`; Services now groups the service table by the `system` it names, so the grouping lives in Git with the code and changes by pull request rather than a setting only V19 holds. Each group heading shows its number of services, how many environments are failing right now and when it last deployed, and a row of system buttons narrows the table to one group (or to services in no system). The page looks the same as before for a workspace where no repository names a system.
+
+Parity: O-002 (project groups) moves to HAS. Octopus counts 122 HAS, 110 PARTIAL, 45 MISSING.
+
+## Round 49: Git triggers (3 December 2026)
+
+Octopus ranks Git repository triggers as its most important gap for V19, and Harness has Git event triggers. On Services, owners and admins can now add a Git trigger: deploy a repository to one environment when its branch receives a push, or when a workflow succeeds on that branch (optionally a named one, such as `CI`). The trigger never deploys as itself. It deploys through an API key with the `deploy:request` scope, as that key's owner, through the same governed path as `POST /api/v1/deployments`, so change windows and freezes, branch policy, signed commits, build-once digests, ring order, checks, change tickets and approvals for that exact commit all still apply, with no emergency bypass. Revoking the key, or its owner losing the right to deploy, stops the trigger.
+
+Three choices keep it safe where Octopus and Harness rely on configuration. Only deliveries from the workspace's own GitHub App installation can fire a trigger, so a same-named repository elsewhere never deploys anything. Each trigger deploys at most once per commit (a per-commit idempotency key), so GitHub redeliveries are harmless. Workflow triggers react only to runs that a push started, so V19's own dispatched deploy workflows can never start another deploy. Each trigger shows its last outcome in plain words (for example "Waiting for approval of this commit"), and every attempt is in the audit log.
+
+Parity: O-257 (Git repository triggers) moves from MISSING to HAS and O-252 (project triggers) from PARTIAL to HAS; Octopus counts 124 HAS, 109 PARTIAL, 44 MISSING. Harness H-110 (Git event trigger) moves from USES to HAS; Harness counts 71 HAS, 67 USES, 79 PARTIAL, 32 MISSING.
+
+## Round 50: image feeds (3 December 2026)
+
+Octopus feeds and Harness artifact sources let people see which image versions exist in a registry. V19 now has read-only image feeds on Services for Amazon ECR, Azure Container Registry, Google Artifact Registry and gcr.io. It also reads public images on Docker Hub, GHCR, Quay, ECR Public, MCR and GitLab. **Show versions** lists the newest 20 versions with tags, digest and push time. Beside each it shows the commit CI reported building that digest from and the environments where V19 deployed it successfully, so the build-once record and the registry can be read side by side.
+
+Octopus and Harness keep a registry username and password or key in their feed or connector. V19 stores no registry secret. Each read of a private registry uses a fresh ten-minute V19 identity that the customer's cloud trusts: AWS STS for ECR, Entra workload identity and the registry's token exchange for ACR, and Google workload identity federation for Artifact Registry. This is the same federation that object-storage audit streams use. Public feeds only ever contact a fixed list of registry hosts and their own token hosts, so a feed can't be aimed at an internal address. Feeds don't change what gets deployed: deploys still use the build-once digest CI reported.
+
+Parity: O-192 (package repositories), O-194 (Docker registry feed), O-203 (ECR), O-204 (ACR) and O-205 (GCR) move from MISSING to HAS; Octopus counts 129 HAS, 109 PARTIAL, 39 MISSING. Harness H-042 (artifact sources) moves from PARTIAL to HAS; Harness counts 72 HAS, 67 USES, 78 PARTIAL, 32 MISSING.

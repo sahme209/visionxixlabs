@@ -7,13 +7,15 @@
  * spent its whole budget in the window, production deployments stop until it recovers (the Google SRE
  * error-budget policy); an audited two-person emergency bypass still works. A fast burn right after a
  * deployment (the last hour spending budget 14.4x faster than allowed, the SRE paging threshold) means
- * the deployment most likely caused it.
+ * the deployment most likely caused it. An owner or admin can reset a service's budget with a reason; from
+ * then on, hours that started before the reset no longer count for that service.
  */
 import { computeSloReport, type SloReport } from "./sloErrorBudget";
 
 export interface SloPolicy { target: number; windowDays: number; gate: boolean }
 export interface SloSampleRow { service: string; hourStart: Date; good: number; total: number }
 export interface ServiceBudget { service: string; report: SloReport; lastHourBurnRate: number | null }
+export interface BudgetReset { service: string; resetAt: Date }
 export interface BudgetEvaluation { verdict: "healthy" | "burning_fast" | "exhausted" | "no_data"; services: ServiceBudget[]; exhausted: string[]; fastBurning: string[] }
 
 /** Burn rate that spends a 30-day budget in about two days: page-worthy, and a rollback signal right after a deploy. */
@@ -32,13 +34,23 @@ export function sloPolicyFor(tags: readonly string[] | null | undefined): SloPol
   return { target: Math.round(pct * 1000) / 100_000, windowDays: Number.isInteger(days) && days >= 1 && days <= 90 ? days : 30, gate: !tags.includes("slo-gate:off") };
 }
 
-export function evaluateErrorBudget(input: { policy: SloPolicy; samples: readonly SloSampleRow[]; now: Date }): BudgetEvaluation {
+/** The latest reset that applies to a service ("*" resets every service), or null. */
+export function resetFor(service: string, resets: readonly BudgetReset[] | undefined): Date | null {
+  let latest: Date | null = null;
+  for (const r of resets ?? []) if ((r.service === service || r.service === "*") && (!latest || r.resetAt > latest)) latest = r.resetAt;
+  return latest;
+}
+
+export function evaluateErrorBudget(input: { policy: SloPolicy; samples: readonly SloSampleRow[]; now: Date; resets?: readonly BudgetReset[] }): BudgetEvaluation {
   const since = input.now.getTime() - input.policy.windowDays * 86_400_000;
   const lastHour = input.now.getTime() - 3_600_000;
   const byService = new Map<string, SloSampleRow[]>();
   for (const s of input.samples) {
     const at = s.hourStart.getTime();
     if (at < since || at > input.now.getTime()) continue;
+    // After a reset, hours that started before it no longer count: the service starts again with a full budget.
+    const reset = resetFor(s.service, input.resets);
+    if (reset && at < reset.getTime()) continue;
     const list = byService.get(s.service) ?? [];
     list.push(s);
     byService.set(s.service, list);

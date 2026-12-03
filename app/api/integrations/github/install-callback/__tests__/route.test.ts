@@ -21,9 +21,12 @@ const mocks = vi.hoisted(() => ({
   trustedAxiomUrl: vi.fn((path: string) => `https://visionxixlabs.com${path}`),
   buildInstallationCaptureResponse: vi.fn(),
   appendAuditEvent: vi.fn(async () => {}),
+  readGithubAppInstallation: vi.fn(),
+  findInstallationElsewhere: vi.fn(async (): Promise<{ id: string } | null> => null),
 }));
 
-vi.mock("@/lib/db", () => ({ prisma: {} }));
+vi.mock("@/lib/db", () => ({ prisma: { gitHubInstallation: { findFirst: mocks.findInstallationElsewhere } } }));
+vi.mock("@/lib/connectors/github/githubAppAuth", () => ({ readGithubAppInstallation: mocks.readGithubAppInstallation }));
 vi.mock("@/lib/integrations/tenantConnectionRepo", () => ({
   consumeTenantIntegrationAuthorization: mocks.consumeTenantIntegrationAuthorization,
 }));
@@ -60,6 +63,32 @@ describe("GET /api/integrations/github/install-callback", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mocks.matchesTrustedIntegrationCallbackUrl.mockReturnValue(true);
+    mocks.findInstallationElsewhere.mockResolvedValue(null);
+    mocks.readGithubAppInstallation.mockImplementation(async (installationId: string) => ({
+      installationId, appId: 1, accountId: "9", accountLogin: "brightline-pay", accountType: "Organization", repositorySelection: "all", suspended: false, observedAt: "2026-12-01T00:00:00Z",
+    }));
+  });
+
+  it("refuses an installation_id GitHub does not confirm for this App", async () => {
+    mocks.consumeTenantIntegrationAuthorization.mockResolvedValue({ ok: true, attempt: validAttempt });
+    mocks.readGithubAppInstallation.mockRejectedValue(new Error("github_installation_verification_unavailable"));
+    const { GET } = await import("../route");
+    const res = await GET(request({ installation_id: "999", setup_action: "install", state: "good-state" }));
+    expect(redirectStatus(res)).toBe("installation_unverified");
+    expect(mocks.buildInstallationCaptureResponse).not.toHaveBeenCalled();
+  });
+
+  it("refuses an installation another workspace already holds (edited installation_id)", async () => {
+    mocks.consumeTenantIntegrationAuthorization.mockResolvedValue({ ok: true, attempt: validAttempt });
+    mocks.findInstallationElsewhere.mockResolvedValue({ id: "victim-row" });
+    const { GET } = await import("../route");
+    const res = await GET(request({ installation_id: "187526000", setup_action: "update", state: "good-state" }));
+    expect(redirectStatus(res)).toBe("installation_in_use");
+    expect(mocks.findInstallationElsewhere).toHaveBeenCalledWith(expect.objectContaining({
+      where: expect.objectContaining({ githubInstallationId: "187526000", organizationId: { not: "org-legit" } }),
+    }));
+    expect(mocks.buildInstallationCaptureResponse).not.toHaveBeenCalled();
+    expect(mocks.appendAuditEvent).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ organizationId: "org-legit", kind: "github_installation.capture_refused" }));
   });
 
   it("rejects an unknown/expired/consumed state without attempting installation capture", async () => {
@@ -128,7 +157,7 @@ describe("GET /api/integrations/github/install-callback", () => {
 
     expect(mocks.buildInstallationCaptureResponse).toHaveBeenCalledWith(
       expect.anything(),
-      expect.objectContaining({ organizationId: "org-legit", githubInstallationId: "456" }),
+      expect.objectContaining({ organizationId: "org-legit", githubInstallationId: "456", accountLogin: "brightline-pay", repositorySelection: "all" }),
     );
     expect(mocks.appendAuditEvent).toHaveBeenCalledWith(
       expect.anything(),

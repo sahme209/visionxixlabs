@@ -44,23 +44,23 @@ const DAY = 86_400_000;
 
 export function parseChangeWindowRule(json: unknown): ParsedRule {
   if (json === null || json === undefined) return { kind: "none" };
-  if (typeof json !== "object" || Array.isArray(json)) return { kind: "unreadable", error: "Change window must be an object." };
+  if (typeof json !== "object" || Array.isArray(json)) return { kind: "unreadable", error: "The change window couldn't be read. Set it again in Settings → Environments." };
   const r = json as Record<string, unknown>;
   const weekdays = r.weekdays === undefined ? [...WEEKDAYS] : r.weekdays;
-  if (!Array.isArray(weekdays) || weekdays.length === 0 || !weekdays.every((d) => (WEEKDAYS as readonly string[]).includes(d as string))) return { kind: "unreadable", error: "weekdays must list day names such as Mon and Tue." };
+  if (!Array.isArray(weekdays) || weekdays.length === 0 || !weekdays.every((d) => (WEEKDAYS as readonly string[]).includes(d as string))) return { kind: "unreadable", error: "Choose at least one weekday, such as Mon or Tue." };
   const windows = r.utcWindows === undefined ? [] : r.utcWindows;
-  if (!Array.isArray(windows) || windows.length > 14 || !windows.every((w) => w && typeof w === "object" && HHMM.test((w as { start?: unknown }).start as string) && END.test((w as { end?: unknown }).end as string))) return { kind: "unreadable", error: "utcWindows must list up to 14 windows with HH:MM start and end times in UTC." };
+  if (!Array.isArray(windows) || windows.length > 14 || !windows.every((w) => w && typeof w === "object" && HHMM.test((w as { start?: unknown }).start as string) && END.test((w as { end?: unknown }).end as string))) return { kind: "unreadable", error: "List up to 14 windows as HH:MM-HH:MM in the environment's time zone." };
   const freezes = r.freezes === undefined ? [] : r.freezes;
-  if (!Array.isArray(freezes) || freezes.length > 50) return { kind: "unreadable", error: "freezes must list up to 50 periods." };
+  if (!Array.isArray(freezes) || freezes.length > 50) return { kind: "unreadable", error: "Add at most 50 freezes." };
   for (const f of freezes) {
     const x = f as Record<string, unknown> | null;
     const s = Date.parse(String(x?.startUtc)), e = Date.parse(String(x?.endUtc));
-    if (!x || !Number.isFinite(s) || !Number.isFinite(e) || e <= s || typeof x.reason !== "string" || !x.reason.trim() || x.reason.length > 200) return { kind: "unreadable", error: "Each freeze needs startUtc, a later endUtc and a reason." };
+    if (!x || !Number.isFinite(s) || !Number.isFinite(e) || e <= s || typeof x.reason !== "string" || !x.reason.trim() || x.reason.length > 200) return { kind: "unreadable", error: "Each freeze needs a start, a later end and a reason." };
   }
   const timeZone = r.timeZone === undefined || r.timeZone === null ? undefined : r.timeZone;
-  if (timeZone !== undefined && !isTimeZone(timeZone)) return { kind: "unreadable", error: "timeZone must be an IANA time zone such as America/New_York." };
+  if (timeZone !== undefined && !isTimeZone(timeZone)) return { kind: "unreadable", error: "Choose a time zone such as America/New_York or Europe/London." };
   const recurring = r.recurringFreezes === undefined ? [] : r.recurringFreezes;
-  if (!Array.isArray(recurring) || recurring.length > 14) return { kind: "unreadable", error: "recurringFreezes must list up to 14 weekly freezes." };
+  if (!Array.isArray(recurring) || recurring.length > 14) return { kind: "unreadable", error: "Add at most 14 weekly freezes." };
   for (const f of recurring) {
     const x = f as Record<string, unknown> | null;
     if (!x || !Array.isArray(x.weekdays) || x.weekdays.length === 0 || !x.weekdays.every((d) => (WEEKDAYS as readonly string[]).includes(d as string))
@@ -236,7 +236,7 @@ export function ruleToForm(stored: unknown): ChangeWindowForm {
 /** Text form → stored rule (null when nothing is set), or an error to show next to the form. */
 export function formToRule(form: ChangeWindowForm): { ok: true; rule: ChangeWindowRule | null } | { ok: false; error: string } {
   const windows = form.windowsText.split(/[,\n]/).map((s) => s.trim()).filter(Boolean).map((s) => /^(\d{2}:\d{2})\s*-\s*(\d{2}:\d{2})$/.exec(s));
-  if (windows.some((w) => !w)) return { ok: false, error: "Write windows as HH:MM-HH:MM in UTC, separated by commas." };
+  if (windows.some((w) => !w)) return { ok: false, error: "Write windows as HH:MM-HH:MM in the time zone above, separated by commas." };
   const freezes = form.freezesText.split("\n").map((s) => s.trim()).filter(Boolean).map((line) => /^(\S+)\s+to\s+(\S+)\s*:\s*(.+)$/.exec(line));
   if (freezes.some((f) => !f)) return { ok: false, error: "Write each freeze as: 2026-12-20 to 2027-01-02: reason" };
   const iso = (v: string) => (/^\d{4}-\d{2}-\d{2}$/.test(v) ? `${v}T00:00:00Z` : v);
@@ -278,4 +278,16 @@ export function changeWindowLoosenings(before: ChangeWindowRule | null, after: C
   const afterRec = new Set((after.recurringFreezes ?? []).map(recKey));
   if ((before.recurringFreezes ?? []).some((f) => !afterRec.has(recKey(f)))) out.push("a weekly freeze removed or changed");
   return out;
+}
+
+/** A moment shown in the rule's own time zone (UTC when it has none), e.g. "Mon, Dec 7, 09:00 EST". */
+export function formatInRuleZone(iso: string | null | undefined, timeZone?: string | null): string {
+  if (!iso) return "";
+  const date = new Date(iso);
+  if (!Number.isFinite(date.getTime())) return "";
+  try {
+    return new Intl.DateTimeFormat("en-US", { timeZone: timeZone || "UTC", weekday: "short", month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23", timeZoneName: "short" }).format(date);
+  } catch {
+    return date.toUTCString().replace(/:\d\d GMT$/, " UTC");
+  }
 }

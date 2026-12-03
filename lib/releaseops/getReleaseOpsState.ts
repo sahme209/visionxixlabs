@@ -162,6 +162,6 @@ function disabledState(mode: ProviderMode, organization: string): ReleaseOpsStat
     },
     source: "disabled",
     limitations: ["GitHub sync is disabled on this deployment."],
-    safeNextAction: { label: "Open connector docs", href: "/docs/connectors" },
+    safeNextAction: { label: "Open connector docs", href: "/docs/releaseops/connectors" },
   };
 }

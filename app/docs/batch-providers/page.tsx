@@ -10,7 +10,7 @@ export default function BatchProvidersDocsPage() {
   <DocHeader kicker="Integrations · Batches" title="Prefect, Dagster and Argo, read-only."
    summary="Connect a batch orchestrator so the Agent can explain flows, jobs and runs. It cannot start, retry or cancel anything." />
   <Callout title="Availability">Preview. You can connect Prefect, Dagster and Argo Workflows read-only from Batches in the desktop app; they haven’t been tested against real customer accounts yet. Airflow is fully supported and has its own automation features.</Callout>
-  <DocFigure src="/docs/desktop/batches.webp" alt="The Batches view in the V19 desktop app" caption="Batches with declared Airflow runs, shown with synthetic example records." />
+  <DocFigure src="/docs/desktop/batches.webp" alt="The Batches view in the V19 desktop app" caption="Batches with declared Airflow runs, shown with sample data." />
   <DocSection id="connect" kicker="01" title="Connect a provider">
    <p>In the desktop app open <strong>Batches → Connection</strong>. Under <strong>More batch providers</strong>, enter the API URL and a token. Argo Workflows also needs the one namespace to read. Choose <strong>Connect read-only</strong>.</p>
    <p>V19 validates the token with one small read, then stores it encrypted for your workspace. The token is never shown again or sent back to the app.</p>
@@ -25,6 +25,6 @@ export default function BatchProvidersDocsPage() {
   <DocSection id="agent" kicker="03" title="What the Agent can read">
    <p>The Automation Agent and the Batches diagnostics skill can list flows, jobs and templates and read recent runs and task runs, up to 20 entries from the first page. Results are observation only and labelled as incomplete coverage. Logs, parameters, artifacts and secrets are never read.</p>
   </DocSection>
-  <DocFooterNav prev={{href:"/docs/integration-setup",label:"Integration setup"}} next={{href:"/docs/ask-v19",label:"Ask V19"}} />
+  <DocFooterNav />
  </>;
 }

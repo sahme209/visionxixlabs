@@ -3,7 +3,8 @@ import { useCallback, useEffect, useState } from "react";
 
 interface Governed { id: string; environment: string; kind: string; target: string; summary: string; blastRadiusPercent: number; risk: string; riskReasons: unknown; status: string; blockedReason: string | null; emergency: boolean; agentId: string | null; createdAt: string }
 interface Observed { id: string; provider: string; environment: string; actor: string; action: string; resource: string; occurredAt: string; explained: boolean; explainedBy: string | null; reason: string; acknowledgedNote: string | null; acknowledgedAt: string | null }
-interface Data { canAcknowledge: boolean; counts: { unexplained30d: number; observed30d: number; halted30d: number; blocked30d: number; watchedEnvironments: number }; changes: Governed[]; observed: Observed[] }
+interface Watch { environmentId: string; environment: string; accounts: string[]; lastSeenAt: string | null; state: "receiving" | "quiet" | "never" }
+interface Data { canAcknowledge: boolean; workspaceId?: string; counts: { unexplained30d: number; observed30d: number; halted30d: number; blocked30d: number; watchedEnvironments: number }; watches?: Watch[]; changes: Governed[]; observed: Observed[] }
 
 const PROVIDER: Record<string, string> = { aws_cloudtrail: "AWS CloudTrail", azure_activity: "Azure Activity Log", gcp_audit: "Google Cloud Audit Logs", kubernetes_audit: "Kubernetes audit" };
 const STATUS: Record<string, string> = { allowed: "Allowed", awaiting_approval: "Waiting for approval", blocked: "Refused", applied: "Applied", failed: "Failed", rolled_back: "Rolled back", halted: "Halted by health check" };
@@ -38,7 +39,26 @@ export function ChangesPanel() {
           <div key={String(label)} className="rounded-xl border border-white/10 p-4"><dt className="text-xs text-zinc-500">{label}</dt><dd className="mt-2 text-2xl font-semibold">{value}</dd></div>
         ))}
       </dl>
-      {c.watchedEnvironments === 0 && <p className="text-sm text-zinc-400">No environment watches a cloud account yet. Tag an environment with the account it owns (for example <code>cloud:aws-123456789012</code>) and its deployment role (<code>deployer:v19-deploy</code>), then forward audit logs to <code>POST /api/v1/changes/observed</code>.</p>}
+      {c.watchedEnvironments === 0 && <p className="text-sm text-zinc-400">No environment watches a cloud account yet. Tag an environment with the account it owns (for example <code>cloud:aws-123456789012</code>) and its deployment role (<code>deployer:v19-deploy</code>), then send its audit log to V19. On AWS, deploy the <a href="/aws/v19-change-watch.yaml" className="underline underline-offset-4 hover:text-zinc-200">change watch CloudFormation template</a>; on Azure, the <a href="/azure/v19-change-watch.json" className="underline underline-offset-4 hover:text-zinc-200">change watch ARM template</a>; on Google Cloud, run the <a href="/gcp/v19-change-watch.sh" className="underline underline-offset-4 hover:text-zinc-200">change watch script</a> in Cloud Shell with your project ID and this workspace ID{data.workspaceId ? <> (<code className="break-all">{data.workspaceId}</code>)</> : null}; for Kubernetes, see <a href="/docs/audit-logs#changes-outside-v19" className="underline underline-offset-4 hover:text-zinc-200">Find production changes made outside V19</a>.</p>}
+
+      {(data.watches?.length ?? 0) > 0 && (
+        <div>
+          <h2 className="text-lg font-semibold">Watched accounts</h2>
+          <p className="mt-1 text-sm text-zinc-400">A watch that sends nothing looks just like a safe account, so check any account marked below. Quiet can be normal for an idle account.</p>
+          <ul className="mt-3 space-y-2">
+            {data.watches!.map((w) => (
+              <li key={w.environmentId} className={`rounded-xl border p-4 text-sm ${w.state === "receiving" ? "border-white/10" : "border-amber-400/40"}`}>
+                <div className="flex flex-wrap items-baseline justify-between gap-2">
+                  <span className="font-medium">{w.environment}</span>
+                  <span className="text-xs text-zinc-500">{w.state === "never" ? "Nothing received yet" : w.state === "quiet" ? `Quiet since ${new Date(w.lastSeenAt!).toLocaleDateString()}` : `Last change ${new Date(w.lastSeenAt!).toLocaleString()}`}</span>
+                </div>
+                <p className="mt-1 break-all font-mono text-xs text-zinc-300">{w.accounts.join(", ")}</p>
+                {w.state !== "receiving" && <p className="mt-1 text-xs text-zinc-400">{w.state === "never" ? "V19 has not received a single change for this account." : "V19 has received no changes for this account in 7 days."} If changes do happen here, check the feed: on AWS a CloudTrail trail must be logging in that Region, on Azure the Event Grid subscription must be active, and on Google Cloud the v19-change-watch push subscription must exist. <a href="/docs/audit-logs#changes-outside-v19" className="underline underline-offset-4 hover:text-zinc-200">How to set it up</a></p>}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
 
       <div>
         <h2 className="text-lg font-semibold">Seen in audit logs</h2>

@@ -6,6 +6,9 @@ import { hash } from "bcryptjs";
 import { prisma } from "@/lib/db";
 import { SIGNUP_LIMIT, allowAttempt } from "@/lib/security/durableRateLimit";
 import { ensurePersonalWorkspaceMembership } from "@/lib/auth/ensurePersonalWorkspaceMembership";
+import { decodeFirstTouch, FIRST_TOUCH_COOKIE, SIGNUP_SOURCE_AUDIT_ACTION } from "@/lib/growth/firstTouch";
+import { REFERRAL } from "@/lib/growth/referral";
+import { recordReferralAcceptance, type ReferralDb } from "@/lib/growth/referralStore";
 import { emailVerificationDeliverable, issueEmailVerificationToken, sendEmailVerification } from "@/lib/auth/emailVerification";
 
 export async function POST(req: NextRequest) {
@@ -50,8 +53,11 @@ export async function POST(req: NextRequest) {
     }
     const normalizedEmail = email.trim().toLowerCase();
     const normalizedName = typeof name === "string" ? name.trim() : "";
-    if (normalizedEmail.length > 254 || normalizedName.length > 100) {
-      return NextResponse.json({ error: "The email or name is too long." }, { status: 400 });
+    if (normalizedEmail.length > 254) {
+      return NextResponse.json({ error: "The email address is too long. Use one with at most 254 characters." }, { status: 400 });
+    }
+    if (normalizedName.length > 100) {
+      return NextResponse.json({ error: "The name is too long. Use at most 100 characters." }, { status: 400 });
     }
     if (!viaInvite) {
       const pairing = await prisma.desktopPairingChallengeRecord.findUnique({ where: { id: String(desktopChallenge).trim() } });
@@ -88,6 +94,16 @@ export async function POST(req: NextRequest) {
       // their very next sign-in self-heals the missing membership.
       console.error("[Signup] workspace bootstrap failed (best-effort):", err);
     }
+    // Which channel brought this sign-up, when the visitor allowed measurement. Best-effort:
+    // attribution must never block account creation.
+    const touch = decodeFirstTouch(req.cookies.get(FIRST_TOUCH_COOKIE)?.value);
+    if (touch) {
+      try {
+        await prisma.auditLog.create({ data: { action: SIGNUP_SOURCE_AUDIT_ACTION, actor: "system", metadata: { userId: user.id, viaInvite, ...touch } } });
+      } catch { /* best-effort */ }
+    }
+    // Which workspace invited this account, when the visitor accepted an invite link.
+    await recordReferralAcceptance(prisma as unknown as ReferralDb, { userId: user.id, email: user.email, cookieValue: req.cookies.get(REFERRAL.cookie)?.value });
     return NextResponse.json({ id: user.id, email: user.email, name: user.name, verificationRequired: true });
   } catch (e) {
     const err = e as Error & { code?: string };

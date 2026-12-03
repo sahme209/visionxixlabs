@@ -31,6 +31,6 @@ export default function AskAxiomDocsPage() {
    <p>Choose the microphone next to the question box to dictate. Each finished phrase is added to the box for you to review; nothing is sent until you send it. Choose the microphone again to stop. The same button is in the desktop Agent request box.</p>
    <p>The button appears only where your browser or system offers speech recognition. Your browser may send audio to its own speech service. If the button is missing or reports a problem, use your system dictation instead: press Fn twice on a Mac, or Windows key + H on Windows.</p>
   </DocSection>
-  <DocFooterNav prev={{href:"/docs/batch-providers",label:"Batch providers"}} next={{href:"/docs/plugins",label:"Apps and skills"}} />
+  <DocFooterNav />
  </>;
 }

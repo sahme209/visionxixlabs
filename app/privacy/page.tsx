@@ -161,7 +161,7 @@ export default function PrivacyPolicyPage() {
                 <li><strong>Contact Information:</strong> Name, email address, company name, phone number (if provided)</li>
                 <li><strong>Inquiry Data:</strong> Information about your cloud provider, company size, technical requirements, and other details you provide</li>
                 <li><strong>Technical Data:</strong> IP address, browser type, device information, pages visited, referral sources</li>
-                <li><strong>Cookies and Measurement:</strong> Essential cookies support account and desktop-pairing flows. Optional, privacy-conscious site measurement loads only after consent. We do not use third-party advertising cookies.</li>
+                <li><strong>Cookies and Measurement:</strong> Essential cookies support account and desktop-pairing flows. Optional, privacy-conscious site measurement loads only after consent. With that consent, one first-party cookie remembers for up to 90 days how you first reached our site (campaign tags, a referral code or the referring site's name, never its full address); if you create an account we record that channel so we know which channels bring customers. Choosing essential only removes it. If you accept an invite from another V19 team, one essential cookie keeps that invite code for up to 30 days so your new account can be linked to the team that invited you, for the referral reward. We do not use third-party advertising cookies.</li>
               </ul>
             </div>
           </section>

@@ -137,7 +137,7 @@ function SignUpForm() {
             We sent a verification link to {verificationEmail}. Open it to verify your email address before signing in.
           </p>
           <p className="text-sm text-zinc-400">
-            After verification, return here to continue pairing. If the desktop request expires, return to V19 and choose Log in again.
+            {desktopChallenge ? "After verification, return here to continue pairing. If the desktop request expires, return to V19 and choose Log in again." : "After verification, sign in to continue."}
           </p>
           <Link href={`/auth/signin?callbackUrl=${encodeURIComponent(redirect)}`} className="inline-block rounded-lg bg-zinc-100 px-5 py-3 text-sm font-semibold text-zinc-950">
             Continue to sign in
@@ -163,7 +163,7 @@ function SignUpForm() {
             </div>
             <h1 className="mb-2 text-3xl font-normal tracking-[-0.045em]">Create your account</h1>
             <p className="text-sm text-zinc-500 mb-8">
-              Create the identity used to pair this installed application. Account creation does not include production access.
+              {desktopChallenge ? "Create the identity used to pair this installed application." : "Create your V19 account. It is free to start."} Account creation does not include production access.
             </p>
 
             <form onSubmit={handleSubmit} className="space-y-4">
@@ -174,6 +174,7 @@ function SignUpForm() {
                 <input
                   id="name"
                   type="text"
+                  maxLength={100}
                   value={name}
                   onChange={(e) => setName(e.target.value)}
                   autoComplete="name"

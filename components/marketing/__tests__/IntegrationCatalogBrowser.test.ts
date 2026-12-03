@@ -4,6 +4,8 @@ import { afterEach, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { IntegrationCatalogBrowser } from "../IntegrationCatalogBrowser";
 import { publicCatalogEntries } from "@/lib/integrations/publicIntegrationCatalog";
+import { genericLogoKind } from "@/lib/marketing/catalogLogoKinds";
+import { INTEGRATION_LOGOS } from "@/lib/marketing/integrationLogos";
 vi.mock("next/link", () => ({ default: ({ children, href, prefetch: _prefetch, ...props }: {children: React.ReactNode;href:string;prefetch?:boolean}) => createElement("a", { ...props, href }, children) }));
 afterEach(cleanup);
 it("shows gated GitLab documentation without offering a public connection action", () => {
@@ -92,12 +94,8 @@ it('shows real catalog marks and keeps detailed limitations available through na
  render(createElement(IntegrationCatalogBrowser,{entries:publicCatalogEntries()}));
  for(const entry of publicCatalogEntries()){
   const card=screen.getByRole('article',{name:`${entry.name} integration`});
-  if(entry.id==='vscode')expect(card.querySelector('[data-logo-kind="generic-editor"]')).not.toBeNull();
-  else if(entry.id==='flux')expect(card.querySelector('[data-logo-kind="generic-gitops"]')).not.toBeNull();
-  else if(entry.id==='sentry'||entry.id==='datadog'||entry.id==='prometheus'||entry.id==='newrelic'||entry.id==='honeycomb')expect(card.querySelector('[data-logo-kind="generic-monitoring"]')).not.toBeNull();
-  else if(entry.id==='opsgenie'||entry.id==='incidentio'||entry.id==='rootly')expect(card.querySelector('[data-logo-kind="generic-alerts"]')).not.toBeNull();
-  else if(entry.id==='jenkins')expect(card.querySelector('[data-logo-kind="generic-ci"]')).not.toBeNull();
-  else if(entry.id==='launchdarkly'||entry.id==='unleash')expect(card.querySelector('[data-logo-kind="generic-flags"]')).not.toBeNull();
+  const logo=INTEGRATION_LOGOS.find(l=>l.id===entry.id)?.logo??(entry.id==='azure'||entry.id==='dagster'?'x':null);
+  if(!logo)expect(card.querySelector(`[data-logo-kind="generic-${genericLogoKind(entry.id)}"]`)).not.toBeNull();
   else expect(card.querySelector('img')?.getAttribute('src')).toMatch(/^\/(?:logos\/integrations|brands)\//);
   const disclosure=card.querySelector('details');expect(disclosure).not.toBeNull();expect(disclosure?.open).toBe(false);
   expect(disclosure?.textContent).toContain(entry.availability.detail);

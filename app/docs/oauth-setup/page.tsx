@@ -17,7 +17,7 @@ export default function OAuthSetupPage() {
         summary="V19 uses NextAuth. Google and GitHub sign-in options appear when the browser confirms that the host registered those providers."
       />
 
-      <DocFigure src="/docs/cockpit/integrations.webp" alt="The Integrations page in the V19 cockpit" caption="Integrations in the cockpit, where provider connections start. Shown for a new synthetic workspace." width={1600} height={1000} />
+      <DocFigure src="/docs/cockpit/integrations.webp" alt="The Integrations page in the V19 cockpit" caption="Integrations in the cockpit, where provider connections start. Shown for a new sample workspace." width={1600} height={1000} />
       <DocSection id="overview" title="Overview" kicker="Three things to configure for each provider">
         <ol className="list-decimal list-inside space-y-1 text-zinc-300 text-sm">
           <li>Create an OAuth application with the provider (Google Cloud Console / GitHub OAuth Apps).</li>
@@ -145,10 +145,7 @@ GITHUB_CLIENT_SECRET=ghp_xxxxxxxxxxxxxxxxxxxxxxxx`}</CodeBlock>
         </div>
       </DocSection>
 
-      <DocFooterNav
-        prev={{ href: "/docs/security-model", label: "Security model" }}
-        next={{ href: "/docs/permissions-model", label: "Permissions model" }}
-      />
+      <DocFooterNav />
       <DocFeedback />
       <p className="mt-6 text-[11px] text-zinc-400">
         Need help? <Link href="/contact?topic=security" className="text-orange-300 hover:text-orange-200">Open a security review request</Link>.

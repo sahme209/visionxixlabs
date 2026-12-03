@@ -17,6 +17,9 @@ import { SectionTabs } from "@/components/cockpit/SectionTabs";
 import { AccountBillingPanel } from "@/components/auth/AccountBillingPanel";
 import { automaticTopUpSetupPath, automaticTopUpSetupPublishableKey } from "@/lib/billing/automaticTopUpSetupPage";
 import { WorkspaceAIUsageBudgetPanel } from "@/components/billing/WorkspaceAIUsageBudgetPanel";
+import { ReferralInvite } from "@/components/billing/ReferralInvite";
+import { REFERRAL, REFERRAL_TERMS, referralUsd } from "@/lib/growth/referral";
+import { referralCodeFor, type ReferralDb } from "@/lib/growth/referralStore";
 import { currentContext } from "@/lib/auth/currentContext";
 import { isAdminOrOwner, isTenantAdmin } from "@/lib/auth/platformAdmin";
 import { checkDeploymentQuota } from "@/lib/billing/deploymentQuota";
@@ -101,6 +104,12 @@ export default async function ControlUsageBillingPage({ searchParams }: { search
   const services = isolated ? null : await readProductionServiceUsage(organizationId, period.key).catch(() => null);
   const starter = isolated || !starterLaneConfigured() ? null : await readStarterBalance(organizationId).catch(() => null);
   const deployment = isolated ? { allowed: false, reason: "deployment_quota_unavailable", planId: null, used: null, limit: null, remaining: 0 } as const : await checkDeploymentQuota(prisma, organizationId);
+  // The invite card is optional: if its records can't be read, the rest of the page still shows.
+  const invite = isolated ? null : await (async () => {
+    const code = await referralCodeFor(prisma as unknown as ReferralDb, organizationId);
+    const earned = await prisma.addOnPurchase.count({ where: { organizationId, sku: REFERRAL.sku, NOT: { idempotencyKey: "referral_joined" } } });
+    return { link: `https://visionxixlabs.com/r/${code}`, earned };
+  })().catch(() => null);
   const allowance = await withIsolatedWorkspaceScope(context, "read", () => readCurrentAIAllowance(prisma, organizationId, now));
   try {
     const [memberCount, usageAggregate, settledAggregate, pendingCalls, recentTransactions] = await Promise.all([
@@ -142,11 +151,11 @@ export default async function ControlUsageBillingPage({ searchParams }: { search
       <h1 className="text-2xl font-medium">Usage & billing</h1>
       <p className="mt-3 max-w-2xl text-sm leading-6 text-zinc-400">V19 is free to explore, with no charge per user. AI usage, and from 1 July 2027 production services above your free ones, are paid from a prepaid balance. Review usage, credits and billing records here.</p>
 
-      {returnedFromCheckout && <p role="status" className="mt-6 rounded-xl border border-white/8 p-4 text-sm leading-6 text-zinc-400">Returned from checkout. The URL does not confirm payment or grant access. Review the authoritative subscription and usage records below; verified billing events may still be processing.</p>}
+      {returnedFromCheckout && <p role="status" className="mt-6 rounded-xl border border-white/8 p-4 text-sm leading-6 text-zinc-400">Back from checkout. A payment counts only once our payment processor confirms it, which can take a minute. Refresh if your credits haven't appeared below yet.</p>}
 
       {checkoutCancelled && <p role="status" className="mt-6 rounded-xl border border-white/8 p-4 text-sm leading-6 text-zinc-400">Checkout was cancelled. No payment was taken and no credits were added.</p>}
 
-      {anyUnavailable && <div role="alert" className="mt-8 border-y border-white/8 py-5 text-sm text-zinc-400">Some authoritative billing or usage records are unavailable. Missing values are not estimated.</div>}
+      {anyUnavailable && <div role="alert" className="mt-8 border-y border-white/8 py-5 text-sm text-zinc-400">Some billing or usage records couldn't load, so those values are left blank rather than guessed. Refresh to try again.</div>}
 
       <SectionTabs label="Usage and billing" items={[
         { id:"overview", label:"Overview", content:<>      <div className="mt-10 grid gap-5 lg:grid-cols-2">
@@ -183,6 +192,7 @@ export default async function ControlUsageBillingPage({ searchParams }: { search
 <CreditPacks organizationId={organizationId} canManage={canManage} open={creditSalesOpen} />
 <CommitmentOffers organizationId={organizationId} canManage={canManage} open={creditSalesOpen} activeUntil={commitmentUntil?.toISOString() ?? null} />
 {!isolated && canManage && <PayByInvoice />}
+{invite && <ReferralInvite link={invite.link} terms={REFERRAL_TERMS} rewardLabel={referralUsd(REFERRAL.rewardCents)} earned={invite.earned} maxRewards={REFERRAL.maxRewardsPerReferrer} />}
 {usageSection}{transactionSection}</> },
         { id:"usage", label:"Usage", content:<>{usageSection}<UsageRecords/>{transactionSection}</> },
         { id:"invoices", label:"Invoices", content:<section className="rounded-xl border border-white/8 bg-[#171717] p-6"><h2 className="text-base font-medium">Invoices & payment details</h2><p className="mb-5 mt-3 max-w-2xl text-sm leading-6 text-zinc-400">Review verified provider invoices. Manage payment methods and subscription details in the secure billing portal.</p><InvoicePanel canRead={context.roles.some(role=>role==="owner"||role==="admin")}/><div className="mt-7 border-t border-white/10 pt-5"><h3 className="mb-3 text-sm font-medium">Secure billing portal</h3></div>{planAvailable ? <AccountBillingPanel planLabel={publicPlan.name} status={billing.status} billingEnabled={isSelfServiceBillingEnabled() || Boolean(billing.publicPlanId)} canManage={canManage} hasStripeCustomer={Boolean(billing.stripeCustomerId)}/> : <p role="status" className="text-sm text-zinc-400">Billing records are unavailable. Refresh to verify your workspace before opening invoices.</p>}{planAvailable && !billing.stripeCustomerId && <p className="mt-4 text-xs text-zinc-400">No billing customer is linked to this workspace. A workspace owner can review plans; no payment method or invoice is inferred.</p>}</section> },

@@ -3,7 +3,7 @@ import Link from "next/link";
 import { DocHeader, DocSection, Callout, TrustGrid, DocFooterNav, DocFeedback, DocFigure } from "@/components/docs/DocPrimitives";
 
 export const metadata: Metadata = {
-  title: "Integration boundaries — ReleaseOps Documentation",
+  title: "CI/CD connectors — V19 Documentation",
   description: "The integrations V19 can currently govern, their minimum access boundaries, and the controls required before a connection is treated as active.",
 };
 
@@ -51,7 +51,7 @@ export default function ReleaseOpsConnectorsPage() {
         A browser return or stored credential never makes an integration look healthy by itself. V19 binds consent to a tenant, expires and consumes it once, encrypts service credentials, and requires a server-side validation before marking a connection active. Browser pages never receive provider credentials.
       </Callout>
 
-      <DocFigure src="/docs/cockpit/integrations.webp" alt="The Integrations page in the V19 cockpit" caption="Release connectors are connected from Integrations. Shown for a new synthetic workspace." width={1600} height={1000} />
+      <DocFigure src="/docs/cockpit/integrations.webp" alt="The Integrations page in the V19 cockpit" caption="Release connectors are connected from Integrations. Shown for a new sample workspace." width={1600} height={1000} />
 
       {CONNECTORS.map((c) => (
         <DocSection key={c.name} id={c.name.toLowerCase().replace(/\s+/g, "-")} title={c.name}>
@@ -98,10 +98,7 @@ export default function ReleaseOpsConnectorsPage() {
         />
       </DocSection>
 
-      <DocFooterNav
-        prev={{ href: "/docs/releaseops", label: "ReleaseOps overview" }}
-        next={{ href: "/docs/releaseops/readiness", label: "Readiness scoring" }}
-      />
+      <DocFooterNav />
       <DocFeedback />
     </>
   );

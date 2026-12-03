@@ -15,7 +15,7 @@ const mocks = vi.hoisted(() => ({
   findApproval: vi.fn(async (): Promise<unknown> => null),
 }));
 vi.mock("@/lib/releaseops/releaseGates", async (orig) => ({ ...(await orig<typeof import("@/lib/releaseops/releaseGates")>()), commitGates: mocks.commitGates }));
-vi.mock("@/lib/releaseops/deployApprovals", () => ({ requiredApprovalsFor: mocks.requiredApprovals, findUsableApproval: mocks.findApproval }));
+vi.mock("@/lib/releaseops/deployApprovals", () => ({ requiredApprovalsFor: mocks.requiredApprovals, findUsableApproval: mocks.findApproval, approvalRequestStatus: async () => "Your approval request for this commit was rejected: “Wrong build” Address it, then request approval again." }));
 
 vi.mock("@/lib/desktop/resolveRequestDesktopSession", () => ({ resolveRequestDesktopSession: mocks.resolveSession }));
 vi.mock("@/lib/db", () => ({
@@ -26,6 +26,7 @@ vi.mock("@/lib/db", () => ({
     workflowDeploymentTarget: { findUnique: async () => null },
     repository: { findMany: mocks.findRepositories },
     branchEnvironmentPolicy: { findMany: mocks.findPolicies },
+    certificate: { findMany: async () => [{ name: "pay-edge", notAfter: new Date(Date.now() + 2 * 86_400_000) }] },
   },
 }));
 vi.mock("@/lib/connectors/github/resolveTenantScopedToken", async () => {
@@ -72,6 +73,14 @@ describe("POST /api/desktop/environments/deploy/preflight", () => {
     expect((await POST(request(validBody))).status).toBe(401);
   });
 
+  it("tells a signed-in member without deploy rights that their role is the reason", async () => {
+    mocks.resolveSession.mockImplementation(async (_req: unknown, opts: { requiredCapability?: string }) => opts.requiredCapability ? undefined : { id: "session", userId: "viewer", organizationId: "org-1" });
+    const { POST } = await import("../route");
+    const response = await POST(request(validBody));
+    expect(response.status).toBe(403);
+    expect(await response.json()).toMatchObject({ error: "deploy_permission_required" });
+  });
+
   it("fails closed when no deployment target is configured", async () => {
     mocks.findTarget.mockResolvedValue(null);
     const { POST } = await import("../route");
@@ -97,8 +106,24 @@ describe("POST /api/desktop/environments/deploy/preflight", () => {
     mocks.findApproval.mockResolvedValueOnce(null);
     const { POST } = await import("../route");
     const body = await (await POST(request(validBody))).json();
-    expect(body.data).toMatchObject({ ready: false, sourceCommitSha: "abc123", blockers: [{ error: "deployment_checks_failed", message: "Unit tests failed" }, { error: "deploy_approval_required", requiredApprovals: 2 }] });
+    expect(body.data).toMatchObject({ ready: false, sourceCommitSha: "abc123", blockers: [{ error: "deployment_checks_failed", message: "Unit tests failed" }, { error: "deploy_approval_required", requiredApprovals: 2, message: expect.stringContaining("was rejected: “Wrong build”") }] });
     expect(mocks.findApproval).toHaveBeenCalledWith(expect.objectContaining({ deployerUserId: expect.any(String), requiredApprovals: 2 }));
+  });
+
+  it("reports an expiring certificate as a blocker when the environment has cert-gate:on", async () => {
+    mocks.findEnvironment.mockResolvedValueOnce({ id: "env_1", organizationId: "org-1", tier: "stage", slug: "staging", tags: ["cert-gate:on"] });
+    const { POST } = await import("../route");
+    const body = await (await POST(request(validBody))).json();
+    if (!body.data) throw new Error(JSON.stringify(body));
+    expect(body.data.ready).toBe(false);
+    expect(body.data.blockers).toEqual(expect.arrayContaining([expect.objectContaining({ error: "certificate_expiring", message: expect.stringContaining("pay-edge") })]));
+  });
+
+  it("names the blocking checks and what to do", async () => {
+    mocks.commitGates.mockResolvedValueOnce({ ok: false, error: "deployment_checks_blocking", blocked: [{ key: "signed-build", name: "Signed release build", stage: "validate", reason: "failed" }] });
+    const { POST } = await import("../route");
+    const body = await (await POST(request(validBody))).json();
+    expect(body.data.blockers[0]).toEqual({ error: "deployment_checks_blocking", message: expect.stringContaining("Signed release build (validate): failed") });
   });
 
   it("refuses during a freeze before any GitHub call, like the deploy", async () => {

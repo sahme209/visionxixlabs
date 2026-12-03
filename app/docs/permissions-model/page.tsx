@@ -18,7 +18,7 @@ export default function PermissionsModelPage() {
       />
 
       <Callout title="Preview workflow reference">
-        Separate requester execution is a local preview and is not production-activated. Your installed version may not include an Execute control. Check the controls and release guidance for your installed version; approval status alone does not prove that an action ran.
+        Running an approved action yourself, as the person who requested it, is still a preview and is not turned on in production yet, so your app may not show an Execute button. An approval on its own does not mean the action ran.
       </Callout>
 
       <Callout variant="safe" title="Fail closed">
@@ -31,7 +31,7 @@ export default function PermissionsModelPage() {
         <div className="mt-6"><PipeFlow stages={PERMISSIONS_FLOW_STAGES} label="The boundaries a request crosses" /></div>
       </section>
 
-      <DocFigure src="/docs/cockpit/members.webp" alt="The Members page in the V19 cockpit" caption="Members and roles in the cockpit, shown for a new synthetic workspace." width={1600} height={1000} />
+      <DocFigure src="/docs/cockpit/members.webp" alt="The Members page in the V19 cockpit" caption="Members and roles in the cockpit, shown for a new sample workspace." width={1600} height={1000} />
       <DocSection id="roles" title="Workspace roles" kicker="01">
         <p>Workspace membership establishes the tenant boundary. Each supported action checks its required capability at the server; approval authority is distinct from permission to execute.</p>
       </DocSection>
@@ -50,7 +50,7 @@ export default function PermissionsModelPage() {
 
       <DocSection id="custom-roles" title="Custom roles" kicker="05">
         <p>Under <strong>Members</strong>, owners and admins can define custom roles. A custom role takes a member&apos;s built-in role and removes capabilities from it, for example an operator who can deploy but cannot use the emergency production bypass. It never adds a capability the built-in role lacks. Custom roles apply to operators, security reviewers, finance viewers and read-only members; owners and admins keep their full role.</p>
-        <DocFigure src="/docs/cockpit/custom-roles.webp" alt="The Custom roles section on the Members page with one role and the new-role form" caption="Custom roles on Members for a synthetic workspace: one role that removes agent approval and the emergency bypass, and the form for a new role." width={1600} height={1000} />
+        <DocFigure src="/docs/cockpit/custom-roles.webp" alt="The Custom roles section on the Members page with one role and the new-role form" caption="Custom roles on Members for a sample workspace: one role that removes agent approval and the emergency bypass, and the form for a new role." width={1600} height={1000} />
         <p>The desktop app&apos;s requests are checked against the reduced set on every call. If a member&apos;s custom role cannot be read, the request is refused rather than allowed. Deleting a custom role returns its members to their built-in role. Creating, changing, deleting and assigning custom roles are recorded in the audit log. A workspace can have up to 25 custom roles.</p>
       </DocSection>
       <DocSection id="trust" title="Trust questions">
@@ -64,7 +64,7 @@ export default function PermissionsModelPage() {
         ]} />
       </DocSection>
 
-      <DocFooterNav prev={{ href: "/docs/security-model", label: "Security model" }} next={{ href: "/docs/approval-workflow", label: "Approval workflow" }} />
+      <DocFooterNav />
       <DocFeedback />
     </>
   );

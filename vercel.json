@@ -134,6 +134,10 @@
       "schedule": "20 6 1 * *"
     },
     {
+      "path": "/api/cron/referral-credit",
+      "schedule": "40 6 * * *"
+    },
+    {
       "path": "/api/cron/automatic-top-up",
       "schedule": "*/30 * * * *"
     },
@@ -144,6 +148,22 @@
     {
       "path": "/api/cron/audit-stream",
       "schedule": "*/5 * * * *"
+    },
+    {
+      "path": "/api/agents/run",
+      "schedule": "*/5 * * * *"
+    },
+    {
+      "path": "/api/cron/customer-notices",
+      "schedule": "0 15 * * *"
+    },
+    {
+      "path": "/api/cron/certificate-check",
+      "schedule": "20 6 * * *"
+    },
+    {
+      "path": "/api/cron/change-watch-check",
+      "schedule": "40 6 * * *"
     }
   ]
 }

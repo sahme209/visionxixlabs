@@ -8,7 +8,7 @@ export const metadata: Metadata = {
 
 const GLOSSARY: { term: string; def: string }[] = [
   { term: "Action proposal", def: "A persisted request for an agent tool call. Low-risk reads can complete inline; medium- and high-risk writes require an explicit decision from an authorized independent human reviewer. Approval alone does not execute the proposed write." },
-  { term: "Approval gate", def: "The server-side boundary requiring approval from an authorized independent human reviewer for a proposed write. Separate execution by the original requester is a local preview, not production-activated, and requires current permissions and support in the installed version." },
+  { term: "Approval gate", def: "The server-side boundary requiring approval from an authorized independent human reviewer for a proposed write. Running the approved action yourself, as the requester, is still a preview and not turned on in production yet." },
   { term: "Audit record", def: "The stored record of a tool call, including the requested action, risk, status, actor, and outcome. Audit evidence is not an independent compliance certification." },
   { term: "Conversation", def: "A workspace-scoped Agent thread whose messages preserve the context for a sequence of governed requests." },
   { term: "Deployment target", def: "The configuration that maps a V19 environment to an AWS region, ECS cluster, ECS service, and OIDC role." },
@@ -42,9 +42,7 @@ export default function GlossaryPage() {
         ))}
       </dl>
 
-      <DocFooterNav
-        prev={{ href: "/docs/faq", label: "FAQ" }}
-      />
+      <DocFooterNav />
       <DocFeedback />
     </>
   );

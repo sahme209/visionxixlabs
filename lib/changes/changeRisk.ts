@@ -21,6 +21,8 @@ export interface ChangeRiskInput {
   blastRadiusPercent: number;
   destructive: boolean;
   hasRollbackPlan: boolean;
+  /** How to describe a missing rollback path; defaults to "no rollback plan". */
+  noRollbackReason?: string;
   /** Submitted by an AI agent or automation acting for one. */
   agentInitiated: boolean;
   /** Recent changes are failing far more often than usual (stability warning elevated). */
@@ -53,7 +55,7 @@ export function scoreChangeRisk(input: ChangeRiskInput): ChangeRisk {
   if (input.blastRadiusPercent >= 100) add(3, "reaches the whole fleet at once");
   else if (input.blastRadiusPercent >= 50) add(2, `reaches ${input.blastRadiusPercent}% of the fleet`);
   else if (input.blastRadiusPercent > 10) add(1, `reaches ${input.blastRadiusPercent}% of the fleet`);
-  if (!input.hasRollbackPlan) add(2, "no rollback plan");
+  if (!input.hasRollbackPlan) add(2, input.noRollbackReason ?? "no rollback plan");
   if (input.agentInitiated) add(1, "made by an AI agent");
   if (input.stabilityElevated) add(2, "recent changes are failing more than usual");
   if (input.openIncident) add(2, "an incident is open");

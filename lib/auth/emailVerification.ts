@@ -67,3 +67,21 @@ export async function sendGoogleLinkConfirmation(input: { to: string; code: stri
   });
   return !result.error;
 }
+
+/** Emails a workspace invitation link. False (never a claimed delivery) when outbound mail isn't configured. */
+export async function sendWorkspaceInvite(input: { to: string; url: string; workspaceName: string; role: string }): Promise<boolean> {
+  const key = process.env.RESEND_API_KEY;
+  if (!key?.startsWith("re_")) {
+    if (!devMailLogEnabled()) return false;
+    console.info(`[dev-mail] invitation link for ${input.to}: ${input.url}`);
+    return true;
+  }
+  const escape = (v: string) => v.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
+  const result = await new Resend(key).emails.send({
+    from: process.env.RESEND_FROM_EMAIL || "V19 <onboarding@resend.dev>",
+    to: input.to,
+    subject: `You're invited to ${input.workspaceName} on V19`,
+    html: `<p>You've been invited to join <strong>${escape(input.workspaceName)}</strong> on V19 as ${escape(input.role.replaceAll("_", " "))}.</p><p><a href="${escape(input.url)}">Accept the invitation</a></p><p>This link expires in 7 days. If you weren't expecting it, ignore this email.</p>`,
+  }).catch(() => ({ error: true }));
+  return !result.error;
+}

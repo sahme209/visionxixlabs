@@ -22,7 +22,7 @@ export default function SecurityModelPage() {
 
       <ArchitectureMap />
 
-      <DocFigure src="/docs/cockpit/audit-security.webp" alt="The Audit and security page in the V19 cockpit" caption="Audit & security in the cockpit, shown for a new synthetic workspace." width={1600} height={1000} />
+      <DocFigure src="/docs/cockpit/audit-security.webp" alt="The Audit and security page in the V19 cockpit" caption="Audit & security in the cockpit, shown for a new sample workspace." width={1600} height={1000} />
       <DocSection id="authentication" title="Desktop authentication" kicker="01 · Identity">
         <p>The installed application uses a browser approval handoff and scoped application session. The website is not a customer sign-in product. A packaged PKCE, expiry, logout, replay, recovery, and OS-keychain journey still requires exact-build verification.</p>
       </DocSection>
@@ -62,7 +62,7 @@ export default function SecurityModelPage() {
         <p>For an environment without internet access, build the image where you have access, move it with <code>docker save</code> and <code>docker load</code>, and use the local AI profile so no model provider is contacted. Connectors to cloud services (GitHub, AWS and others) still need network access to those services. This is a preview: sign-in providers, email, billing and backups are yours to configure, and a deployment-specific security review is still needed.</p>
       </DocSection>
 
-      <DocFooterNav prev={{ href: "/docs/aws-setup", label: "AWS setup" }} next={{ href: "/docs/troubleshooting", label: "Troubleshooting" }} />
+      <DocFooterNav />
       <DocFeedback />
     </>
   );

@@ -217,7 +217,7 @@ function composeNextBestAction(_query: CopilotQuery, ctx: CopilotContext): Copil
       evidence: [{ source: "releases_blocked", detail: String(ctx.state.releasesBlocked) }],
       recommendedActions: [{ label: "Open ReleaseOps", href: "/dashboard/releaseops" }],
       risk: "medium",
-      relatedDocs: [{ label: "Readiness scoring", href: "/docs/releaseops/readiness" }],
+      relatedDocs: [{ label: "Readiness checks", href: "/docs/releaseops/readiness" }],
       confidence: 0.9,
       source: "typed_state",
     };
@@ -343,7 +343,7 @@ function composeExplainRelease(_query: CopilotQuery, ctx: CopilotContext): Copil
     recommendedActions: [{ label: "Open ReleaseOps", href: "/dashboard/releaseops" }],
     relatedDocs: [
       { label: "ReleaseOps overview", href: "/docs/releaseops" },
-      { label: "Readiness scoring", href: "/docs/releaseops/readiness" },
+      { label: "Readiness checks", href: "/docs/releaseops/readiness" },
     ],
     risk: "medium",
     confidence: 0.85,

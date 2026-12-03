@@ -82,6 +82,16 @@ export async function POST(req: NextRequest) {
 
   const declared = body.declared.map(normalizeDeclared).filter((d): d is DeclaredResource => d !== null);
   const observed = body.observed.map(normalizeObserved).filter((o): o is ObservedResource => o !== null);
+  // Entries in the wrong shape used to be dropped silently, so a broken integration got 200 with
+  // nothing compared and looked healthy. Refuse instead, and say which entries were wrong.
+  const rejectedDeclared = body.declared.length - declared.length;
+  const rejectedObserved = body.observed.length - observed.length;
+  if (rejectedDeclared || rejectedObserved) {
+    return NextResponse.json(
+      { ok: false, error: "invalid_resources", hint: `${rejectedDeclared} declared and ${rejectedObserved} observed entries are not in the expected shape; nothing was evaluated. Each entry needs resourceKind (a supported kind), resourceId and attributes (an object); declared entries also need displayName.`, rejectedDeclared, rejectedObserved },
+      { status: 422 },
+    );
+  }
 
   const r = await buildDriftPersistResponse(
     prisma as unknown as DriftPersistRepo,

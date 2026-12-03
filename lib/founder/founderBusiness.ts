@@ -7,6 +7,7 @@ import "server-only";
 import { prisma } from "@/lib/db";
 import { dailyBars, uptimeSummary, type Verdict } from "@/lib/status/statusHistory";
 import { PUBLIC_PLAN_CATALOG } from "@/lib/billing/publicPlanCatalog";
+import { countChannels, SIGNUP_SOURCE_AUDIT_ACTION } from "@/lib/growth/firstTouch";
 import { changePct, cohortRetention, dailySeries, funnel, marginPct, rankTopics, weeklyCounts, workspaceLabel, type CohortRow, type Funnel } from "./business";
 
 const DAY = 86_400_000;
@@ -24,6 +25,8 @@ export interface BusinessOverview {
     atRisk: Array<{ label: string; reason: string }>;
     /** Weekly signup cohorts over the last 8 weeks; null when activity could not be read. */
     retention: CohortRow[] | null;
+    /** Sign-up channels in the last 90 days, recorded only for visitors who allowed measurement; null when unreadable. */
+    signupSources: Array<{ channel: string; label: string; count: number }> | null;
   };
   ai: null | {
     calls30: number; costCents: number; billedCents: number; marginPct: number | null;
@@ -83,7 +86,7 @@ export async function readBusinessOverview(now = new Date()): Promise<BusinessOv
       };
     }),
     safe(async () => {
-      const [owners, repoOrgs, deployOrgs, active7Deploy, active7Usage, plans, recentUsageOrgs, recentDeployOrgs] = await Promise.all([
+      const [owners, repoOrgs, deployOrgs, active7Deploy, active7Usage, plans, recentUsageOrgs, recentDeployOrgs, paidOrgs] = await Promise.all([
         prisma.orgMembership.findMany({ where: { role: "owner" }, select: { organizationId: true, createdAt: true }, take: 50_000 }),
         prisma.repository.groupBy({ by: ["organizationId"] }),
         prisma.deploymentExecution.groupBy({ by: ["organizationId"] }),
@@ -92,11 +95,13 @@ export async function readBusinessOverview(now = new Date()): Promise<BusinessOv
         prisma.tenantBillingPlan.findMany({ where: { OR: [{ status: { in: ["active", "past_due"] } }, { cancelAtPeriodEnd: true }] }, select: { organizationId: true, tier: true, status: true, cancelAtPeriodEnd: true }, take: 10_000 }),
         prisma.usageEvent.groupBy({ by: ["organizationId"], where: { createdAt: { gte: d14 } } }),
         prisma.deploymentExecution.groupBy({ by: ["organizationId"], where: { createdAt: { gte: d14 } } }),
+        prisma.addOnPurchase.groupBy({ by: ["organizationId"], where: { status: { in: ["paid", "partially_refunded"] } } }),
       ]);
       const firstOwner = new Map<string, Date>(); for (const o of owners) { const c = firstOwner.get(o.organizationId); if (!c || o.createdAt < c) firstOwner.set(o.organizationId, o.createdAt); }
       const orgs = new Set(firstOwner.keys());
       const inOrgs = (rows: Array<{ organizationId: string }>) => new Set(rows.map((r) => r.organizationId).filter((id) => orgs.has(id)));
       const repo = inOrgs(repoOrgs), deployed = inOrgs(deployOrgs), active = new Set([...inOrgs(active7Deploy), ...inOrgs(active7Usage)]);
+      const paying = new Set([...inOrgs(paidOrgs), ...plans.filter((p) => p.status === "active" && listPriceCents(p.tier) > 0 && orgs.has(p.organizationId)).map((p) => p.organizationId)]);
       const recent = new Set([...recentUsageOrgs, ...recentDeployOrgs].map((r) => r.organizationId));
       const atRisk: Array<{ label: string; reason: string }> = [];
       for (const p of plans) {
@@ -109,11 +114,16 @@ export async function readBusinessOverview(now = new Date()): Promise<BusinessOv
         const rows = await prisma.$queryRaw<Array<{ org: string; at: Date }>>`SELECT DISTINCT "organizationId" AS org, date_trunc('day', "createdAt") AS at FROM "UsageEvent" WHERE "createdAt" >= ${d56} UNION SELECT DISTINCT "organizationId" AS org, date_trunc('day', "createdAt") AS at FROM "DeploymentExecution" WHERE "createdAt" >= ${d56}`;
         return cohortRetention([...firstOwner.entries()].filter(([, d]) => d >= d56).map(([org, at]) => ({ org, at })), rows.map((r) => ({ org: r.org, at: new Date(r.at) })), 8, now);
       });
+      const signupSources = await safe(async () => {
+        const rows = await prisma.auditLog.findMany({ where: { action: SIGNUP_SOURCE_AUDIT_ACTION, createdAt: { gte: new Date(now.getTime() - 90 * DAY) } }, select: { metadata: true }, take: 20_000 });
+        return countChannels(rows.map((r) => ({ channel: (r.metadata as { channel?: unknown } | null)?.channel })));
+      });
       return {
         retention,
+        signupSources,
         workspaces: orgs.size, new30: [...firstOwner.values()].filter((d) => d >= d30).length,
         signupsWeekly: weeklyCounts([...firstOwner.values()].filter((d) => d >= d84), 12, now),
-        funnel: funnel([{ label: "Workspaces", count: orgs.size }, { label: "Connected a repository", count: repo.size }, { label: "Ran a deployment", count: deployed.size }, { label: "Active in the last 7 days", count: active.size }]),
+        funnel: funnel([{ label: "Workspaces", count: orgs.size }, { label: "Connected a repository", count: repo.size }, { label: "Ran a deployment", count: deployed.size }, { label: "Active in the last 7 days", count: active.size }, { label: "Paid", count: paying.size }]),
         atRisk: atRisk.slice(0, 20),
       };
     }),

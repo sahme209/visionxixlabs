@@ -7,7 +7,7 @@
  * in `desktopSession.ts` + `desktopToken.ts`.
  *
  * Hard rules enforced here:
- *  - User must be authenticated to mint a session.
+ *  - User must be authenticated, with an accepted workspace membership, to mint a session.
  *  - At most `MAX_ACTIVE_SESSIONS_PER_USER` (5) active sessions per user.
  *  - Device fingerprint must be non-empty and ≥ 16 chars.
  *  - Anonymous fingerprints (e.g. all zeros) are rejected.
@@ -38,6 +38,11 @@ export async function evaluatePairingPolicy(
 ): Promise<PolicyOutcome> {
   if (!ctx.isAuthenticated || !ctx.userId || !ctx.organizationId) {
     return { allowed: false, code: "desktop.auth.not_signed_in", reason: "Sign in to the web app before pairing a desktop." };
+  }
+  // A signed-in identity without an accepted membership (for example a still-valid
+  // browser session for an account that was deleted) must not mint a desktop session.
+  if (!ctx.roles?.length) {
+    return { allowed: false, code: "desktop.auth.no_workspace_access", reason: "This account has no active workspace membership. Sign in with an account that belongs to a workspace." };
   }
   const fp = (req.deviceFingerprint ?? "").trim();
   if (fp.length < MIN_FINGERPRINT_LEN) {

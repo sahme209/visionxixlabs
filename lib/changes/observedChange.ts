@@ -6,10 +6,11 @@
  *
  * Environments opt in with a `cloud:` tag naming the account they own:
  *   cloud:aws-<account id>   cloud:azure-<subscription id>   cloud:gcp-<project id>   cloud:k8s-<cluster name>
+ *   cloud:ld-<LaunchDarkly project key>-<environment key>
  * and name their deployment identities with `deployer:<role or principal name>` tags.
  */
 
-export const OBSERVED_PROVIDERS = ["aws_cloudtrail", "azure_activity", "gcp_audit", "kubernetes_audit"] as const;
+export const OBSERVED_PROVIDERS = ["aws_cloudtrail", "azure_activity", "gcp_audit", "kubernetes_audit", "launchdarkly_audit"] as const;
 export type ObservedProvider = (typeof OBSERVED_PROVIDERS)[number];
 
 export interface NormalizedChangeEvent {
@@ -67,6 +68,23 @@ export function normalizeEvent(provider: ObservedProvider, raw: unknown, context
     if (obj(p.status).code !== undefined && obj(p.status).code !== 0) return null;
     return { provider, eventId, occurredAt, actor: str(obj(p.authenticationInfo).principalEmail) ?? "unknown", action, resource: str(p.resourceName) ?? action, scope: `gcp-${project.toLowerCase()}` };
   }
+  if (provider === "launchdarkly_audit") {
+    // A LaunchDarkly audit log entry (REST /api/v2/auditlog or an audit-log webhook). Only entries scoped
+    // to one environment ("proj/<p>:env/<e>:flag/<key>") can be attributed; project-wide edits are skipped.
+    const eventId = str(r._id); const ms = typeof r.date === "number" ? r.date : null;
+    const occurredAt = ms !== null && Number.isFinite(ms) ? new Date(ms) : date(r.date);
+    const resources = Array.isArray(obj(r.target).resources) ? (obj(r.target).resources as unknown[]).map(str).filter((x): x is string => !!x) : [];
+    const accesses = Array.isArray(r.accesses) ? r.accesses.map((a) => str(obj(a).action)).filter((x): x is string => !!x) : [];
+    const action = accesses[0] ?? str(r.titleVerb);
+    if (!eventId || !occurredAt || Number.isNaN(occurredAt.getTime()) || !action) return null;
+    if (/^(get|list|view|read)/i.test(action)) return null;
+    const scoped = resources.map((res) => ({ res, m: /(?:^|:)proj\/([^:;/]+)(?:;[^:]*)?:env\/([^:;/]+)/.exec(res) })).find((x) => x.m);
+    if (!scoped?.m) return null;
+    const member = obj(r.member); const token = obj(r.token); const app = obj(r.app);
+    const actor = str(member.email) ?? (str(token.name) ? `token:${str(token.name)}` : null) ?? (str(app.name) ? `app:${str(app.name)}` : null) ?? "unknown";
+    const flag = /:flag\/([^:;]+)/.exec(scoped.res)?.[1] ?? str(r.name) ?? str(r.kind) ?? "launchdarkly";
+    return { provider, eventId, occurredAt, actor, action: `launchdarkly:${action}`, resource: `${str(r.kind) ?? "flag"}/${flag}`, scope: `ld-${scoped.m[1].toLowerCase()}-${scoped.m[2].toLowerCase()}` };
+  }
   // kubernetes_audit
   const eventId = str(r.auditID); const occurredAt = date(r.stageTimestamp) ?? date(r.requestReceivedTimestamp); const verb = str(r.verb);
   const cluster = context.cluster?.trim().toLowerCase();
@@ -81,6 +99,27 @@ export function normalizeEvent(provider: ObservedProvider, raw: unknown, context
 }
 
 /** The environment whose `cloud:` tag owns the event, or null when no environment watches that account. */
+/**
+ * An Azure Event Grid event from an Azure subscription system topic (Microsoft.Resources.Resource*Success,
+ * Event Grid schema) as the Activity Log record shape the azure_activity normalizer reads. Other event
+ * types, including failures and cancels, return null. The caller comes from the token claims (UPN, then
+ * name), or the principal ID in the authorization evidence for service principals.
+ */
+export function eventGridToActivityRecord(raw: unknown): Record<string, unknown> | null {
+  const e = obj(raw);
+  const type = str(e.eventType);
+  if (!type || !/^Microsoft\.Resources\.Resource(Write|Delete|Action)Success$/.test(type)) return null;
+  const data = obj(e.data);
+  const claims = obj(data.claims);
+  const evidence = obj(obj(data.authorization).evidence);
+  const caller = str(claims["http://schemas.xmlsoap.org/ws/2005/05/identity/claims/upn"]) ?? str(claims["http://schemas.xmlsoap.org/ws/2005/05/identity/claims/name"]) ?? str(claims.appid) ?? str(evidence.principalId);
+  return {
+    eventDataId: str(e.id), eventTimestamp: str(e.eventTime), operationName: str(data.operationName),
+    resourceId: str(data.resourceUri) ?? str(e.subject), status: str(data.status) ?? "Succeeded",
+    subscriptionId: str(data.subscriptionId), ...(caller ? { caller } : {}),
+  };
+}
+
 export function environmentForScope(environments: ReadonlyArray<{ id: string; tags: readonly string[] }>, scope: string): string | null {
   const match = environments.find((e) => e.tags.includes(`cloud:${scope.toLowerCase()}`));
   return match?.id ?? null;

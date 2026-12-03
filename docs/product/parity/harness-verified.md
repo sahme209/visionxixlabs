@@ -13,7 +13,7 @@ Every row of `docs/product/parity/harness-features.md` (H-001 to H-311) was chec
 - V19 has no execution agent of its own. Deploys run in the customer's GitHub Actions. `app/api/desktop/environments/deploy/route.ts` dispatches one of three workflows: the ECS template, the ECS image template, or a customer workflow named in a `WorkflowDeploymentTarget`.
 - That route refuses API keys (`allowApiKey: false`). A governed deploy or rollback can only be started from a signed-in desktop session. CI can ask the gate (`/api/v1/release-gate`), but it cannot trigger a deploy.
 - V19 generates Kubernetes (rolling, blue/green, canary), Lambda, Cloud Run, Azure Functions and ECS templates. There are no Helm, Kustomize, VM/SSH, WinRM, ASG, App Service or Container Apps templates.
-- The SLO kernels (`lib/slo/*`) and `autoRollbackDecider.ts` are pure functions. They are used only by `lib/validation/platformValidationMatrix.ts` and by an AI narrator. No route or screen uses them.
+- The SLO error budget (`lib/slo/errorBudgetPolicy.ts`, `sloSampleStore.ts`) gates production deploys and feeds Insights, `/api/v1/slo` and resets. `autoRollbackDecider.ts` decides when an applied change halts (`lib/changes/changeIntake.ts`).
 - The Argo CD and Flux clients are read-only by design. They never sync, roll back or refresh.
 - `lib/flags` holds V19's own internal feature flags. Customer flags are shown read-only from LaunchDarkly or Unleash.
 
@@ -29,7 +29,7 @@ Every row of `docs/product/parity/harness-features.md` (H-001 to H-311) was chec
 | H-008 | Kubernetes deployments (CD) | USES | lib/releaseops/kubernetesRolloutTemplates.ts (kubectl, KUBE_CONFIG secret in customer repo) |
 | H-009 | Kubernetes Apply step (CD) | PARTIAL | No apply template; only via custom workflow target (WorkflowDeploymentTarget (prisma/schema.prisma) dispatched by app/api/desktop/environments/deploy/route.ts) |
 | H-010 | Kubernetes Scale step (CD) | PARTIAL | Template scales canary/idle colour only; no standalone scale step |
-| H-011 | Kubernetes Delete step (CD) | MISSING | No delete-resources template or step |
+| H-011 | Kubernetes Delete step (CD) | PARTIAL | Kubernetes delete runbook template: deletes one named resource of an allowed kind in one namespace as an approved runbook run, with a server-side dry run first and the deletion recorded (lib/releaseops/kubernetesDeleteRunbookTemplate.ts); no delete by manifest path or release name, and namespaces, Secrets and volume claims are refused by design — added 2 Dec 2026 |
 | H-012 | Kubernetes traffic shifting / traffic routing step (CD) | PARTIAL | Canary by replica ratio in lib/releaseops/kubernetesRolloutTemplates.ts; no service-mesh weights |
 | H-013 | Kubernetes blue-green stage scale down (CD) | PARTIAL | Blue/green keeps idle colour running; no automatic stage scale-down (lib/releaseops/kubernetesRolloutTemplates.ts) |
 | H-014 | Kubernetes rollback (CD) | USES | lib/releaseops/kubernetesRolloutTemplates.ts runs kubectl rollout undo on failed readiness |
@@ -41,7 +41,7 @@ Every row of `docs/product/parity/harness-features.md` (H-001 to H-311) was chec
 | H-020 | AWS Auto Scaling Group deployments (CD) | HAS | ASG template: new launch template version + instance refresh with AutoRollback — platformDeployTemplates.ts on Control → Services, added 1 Dec 2026 |
 | H-021 | AWS SAM deployments (CD) | HAS | SAM template: sam build/deploy via change set; CloudFormation rolls back failed updates — platformDeployTemplates.ts on Control → Services, added 1 Dec 2026 |
 | H-022 | Spot Elastigroup deployments (CD) | N/A | Niche Spot.io platform |
-| H-023 | Serverless.com framework deployments (CD) | MISSING | No Serverless.com template; importer maps only |
+| H-023 | Serverless.com framework deployments (CD) | HAS | Serverless Framework template (Round 46): OIDC sign-in, `serverless deploy` with the V19 environment as stage, rollback-state check and stack outputs reported (lib/releaseops/platformDeployTemplates.ts, serverless_framework) |
 | H-024 | Azure Web Apps deployments (CD) | HAS | Azure Web Apps template: staging slot, health check, swap — platformDeployTemplates.ts on Control → Services, added 1 Dec 2026 |
 | H-025 | Azure Functions deployments (CD) | USES | lib/releaseops/serverlessDeployTemplates.ts azure_functions (staging slot swap) |
 | H-026 | Azure Container Apps deployments (CD) | HAS | Azure Container Apps template: new revision, traffic split, health, revert traffic — platformDeployTemplates.ts on Control → Services, added 1 Dec 2026 |
@@ -49,7 +49,7 @@ Every row of `docs/product/parity/harness-features.md` (H-001 to H-311) was chec
 | H-028 | Google Cloud Run deployments (CD) | USES | lib/releaseops/serverlessDeployTemplates.ts gcp_cloud_run (revision traffic split) |
 | H-029 | Google Cloud Functions deployments (CD) | HAS | Cloud Functions (2nd gen) template: deploy, check ACTIVE, send traffic to previous revision on failure — platformDeployTemplates.ts on Control → Services, added 1 Dec 2026 |
 | H-030 | Google Managed Instance Group deployments (CD) | HAS | MIG template: rolling update max-unavailable 0, wait-until stable, roll back to previous template — platformDeployTemplates.ts on Control → Services, added 1 Dec 2026 |
-| H-031 | Tanzu Application Service deployments (CD) | MISSING | No TAS/Cloud Foundry template |
+| H-031 | Tanzu Application Service deployments (CD) | HAS | Cloud Foundry template (Round 46): signed cf CLI install, space-scoped sign-in, rolling `cf push` with per-environment vars, cancel on failure, commit label (lib/releaseops/platformDeployTemplates.ts, cloud_foundry) |
 | H-032 | SSH (VM) deployments (CD) | HAS | SSH template: release folder, atomic symlink switch, systemd restart, health check, switch back; host keys verified — platformDeployTemplates.ts on Control → Services, added 1 Dec 2026 |
 | H-033 | WinRM deployments (CD) | MISSING | No WinRM/IIS deploy template |
 | H-034 | Custom deployments (Deployment Templates) (CD) | USES | Any platform via customer workflow: WorkflowDeploymentTarget (prisma/schema.prisma) dispatched by app/api/desktop/environments/deploy/route.ts |
@@ -60,7 +60,7 @@ Every row of `docs/product/parity/harness-features.md` (H-001 to H-311) was chec
 | H-039 | Infrastructure definitions (CD) | HAS | DeploymentTarget/ServiceDeploymentTarget/WorkflowDeploymentTarget (prisma/schema.prisma), lib/releaseops/serviceTargets.ts |
 | H-040 | Overrides V2 (CD) | PARTIAL | Variables only: workspace < sets < env (lib/releaseops/variableSets.ts, scopedVariables.ts); no manifest/file overrides |
 | H-041 | Service overrides at environment level (CD) | PARTIAL | Env-scoped variable overrides only (lib/releaseops/scopedVariables.ts) |
-| H-042 | Artifact sources (CD) | PARTIAL | Digest from CI build-once result (lib/releaseops/buildOnceDigest.ts); no registry browsing/connectors |
+| H-042 | Artifact sources (CD) | HAS | Image feeds for ECR, ACR, Artifact Registry/GCR and public registries list versions with the CI commit and deployments (lib/releaseops/imageFeeds.ts); deploys still use the build-once digest CI reported (lib/releaseops/buildOnceDigest.ts) — added 3 Dec 2026 |
 | H-043 | Custom artifact source (CD) | N/A | Artifacts resolved by customer CI |
 | H-044 | Artifact source templates (CD) | MISSING | No reusable artifact source definitions |
 | H-045 | Manifests (K8s/Helm/Kustomize/values) (CD) | USES | Manifests live in customer repo, applied by customer workflow |
@@ -79,7 +79,7 @@ Every row of `docs/product/parity/harness-features.md` (H-001 to H-311) was chec
 | H-058 | HTTP step (CD) | USES | smoke_test check kind reported by CI (lib/releaseops/deploymentChecks.ts, checkLibrary.ts health-smoke) |
 | H-059 | Jenkins build step in CD (CD) | PARTIAL | Jenkins read-only signals (lib/integrations/jenkins/jenkinsReadClient.ts); cannot run jobs |
 | H-060 | Terraform provisioning (plan/apply/destroy) (CD) | USES | Terraform runs in customer CI; V19 verifies saved plans (lib/terraform/customerPlanService.ts, deployments/[id]/terraform-plans) |
-| H-061 | Terraform rollback step (CD) | MISSING | No Terraform rollback |
+| H-061 | Terraform rollback step (CD) | PARTIAL | A V19 rollback dispatches the Terraform template with the earlier commit, which plans and applies that commit's configuration (lib/releaseops/platformDeployTemplates.ts, terraform); no state snapshot restore — updated 3 Dec 2026 |
 | H-062 | Dynamic infrastructure provisioning (CD) | MISSING | No provision-then-deploy infrastructure flow |
 | H-063 | Terraform Cloud provisioning (CD) | PARTIAL | Plan evidence only; no TFC workspace runs (lib/terraform/customerPlanContract.ts) |
 | H-064 | CloudFormation provisioning (CD) | PARTIAL | CFN used only for V19 onboarding role (lib/cloud/aws/quickDeploy.ts) |
@@ -89,7 +89,7 @@ Every row of `docs/product/parity/harness-features.md` (H-001 to H-311) was chec
 | H-068 | DORA metrics / CD dashboards (CD) | HAS | lib/cicd/doraMetricsBuilder.ts, lib/releaseops/changeFailureRate.ts, app/control/insights/page.tsx |
 | H-069 | Harness GitOps (managed Argo CD) (GitOps) | PARTIAL | Read-only Argo CD/Flux observation (lib/releaseops/gitopsObservation.ts, lib/integrations/argocd/argoCdClient.ts) |
 | H-070 | GitOps applications (GitOps) | MISSING | No GitOps app create/sync (argoCdClient is GET-only by design) |
-| H-071 | Rollback GitOps applications (GitOps) | MISSING | No GitOps app rollback |
+| H-071 | Rollback GitOps applications (GitOps) | PARTIAL | GitOps template (Round 45) reverts its own commit when Argo CD reports the app degraded or never synced healthy, and a V19 rollback commits the earlier image; no one-click rollback of an Argo app to an arbitrary prior revision |
 | H-072 | ApplicationSets (GitOps) | MISSING | No ApplicationSet support |
 | H-073 | GitOps PR pipelines (GitOps) | PARTIAL | Can commit files and open PRs (lib/connectors/github/githubWriteClient.ts); no promotion-PR pipeline |
 | H-074 | GitOps service (vs CD service) (GitOps) | N/A | Harness-internal model distinction |
@@ -100,9 +100,9 @@ Every row of `docs/product/parity/harness-features.md` (H-001 to H-311) was chec
 | H-079 | Custom pipeline run form (Pipelines) | PARTIAL | Run form derived from workflow_dispatch inputs; not customizable |
 | H-080 | Expressions and variables (Pipelines) | USES | GitHub Actions expressions in customer workflows |
 | H-081 | Branch-scoped build numbers (Pipelines) | USES | GitHub run_number |
-| H-082 | Failure strategies (Pipelines) | USES | GitHub Actions continue-on-error/if; templates auto-rollback on failure |
+| H-082 | Failure strategies (Pipelines) | HAS | Retry (environment tag auto-retry:1–3, plus manual /retry), auto-rollback templates, cancel; continue-on-error stays in GitHub Actions — retry added 1 Dec 2026 |
 | H-083 | Pipeline rollback (Pipelines) | HAS | Governed rollback as ordinary deployment (lib/releaseops/rollbackTarget.ts, rollback route) |
-| H-084 | Retry from any stage (Pipelines) | USES | GitHub re-run failed jobs; V19 has no rerun API |
+| H-084 | Retry from any stage (Pipelines) | USES | GitHub re-run failed jobs, driven by V19 (POST /api/v1/deployments/{id}/retry and auto-retry:N); no restart from an arbitrary earlier stage |
 | H-085 | Mark pipeline/stage/step as failed (Pipelines) | N/A | Executions owned by GitHub |
 | H-086 | Abort pipeline/stage/step (Pipelines) | USES | GitHub cancel; V19 has no abort call (githubWriteClient.ts) |
 | H-087 | Timeouts (Pipelines) | USES | timeout-minutes in generated templates |
@@ -124,11 +124,11 @@ Every row of `docs/product/parity/harness-features.md` (H-001 to H-311) was chec
 | H-103 | Public execution links (Pipelines) | N/A | Low buyer demand |
 | H-104 | Rerun with original definition/inputs (Pipelines) | PARTIAL | Redeploy a recorded commit (rollbackTarget.ts); inputs not replayed |
 | H-105 | Execution notes (Pipelines) | PARTIAL | Deploy reason/emergency bypass reason and incident updates; no free-form run notes |
-| H-106 | Execution tags (Pipelines) | MISSING | No execution tags |
-| H-107 | Harness annotations (Pipelines) | MISSING | No execution annotations |
+| H-106 | Execution tags (Pipelines) | HAS | Tags on each deployment, added by people or pipelines and searchable: app/api/v1/deployments/[id]/annotations/route.ts, GET /api/v1/deployments?tag= (lib/releaseops/deploymentAnnotations.ts) |
+| H-107 | Harness annotations (Pipelines) | HAS | Append-only notes per deployment (note, incident, verification, rollback reason, link): app/api/v1/deployments/[id]/annotations/route.ts |
 | H-108 | Workload identity (OIDC) (Pipelines) | USES | Templates use GitHub OIDC to AWS/GCP/Azure (lib/releaseops/awsEcsDeployWorkflowTemplate.ts, lib/releaseops/serverlessDeployTemplates.ts) |
 | H-109 | Cron/schedule trigger (Triggers) | PARTIAL | Desktop deploys at next window (lib/releaseops/scheduledDeploy.ts); no server-side schedule |
-| H-110 | Git event (webhook) trigger (Triggers) | USES | Customer CI triggers on push and calls app/api/v1/release-gate |
+| H-110 | Git event (webhook) trigger (Triggers) | HAS | Git triggers on Services: push or workflow-success events from the workspace's own GitHub App deploy through every gate as a deploy-scoped API key's owner (lib/releaseops/gitDeployTriggers.ts) — added 3 Dec 2026 |
 | H-111 | Tag push trigger (Triggers) | USES | Tag refs deployable (sourceKind tag); trigger is GitHub on:push tags |
 | H-112 | New artifact trigger (Triggers) | USES | GitHub registry_package events; no V19 artifact trigger |
 | H-113 | New Helm chart trigger (Triggers) | MISSING | No Helm chart trigger |
@@ -208,11 +208,11 @@ Every row of `docs/product/parity/harness-features.md` (H-001 to H-311) was chec
 | H-187 | Chaos change source in SRM (Chaos) | N/A | Chaos tooling, not governance |
 | H-188 | Service Reliability Management (SRM) | PARTIAL | Pure SLO kernels (lib/slo/sloErrorBudget.ts, burnForecaster.ts) not wired to any route/UI |
 | H-189 | Monitored services & health sources (SRM) | HAS | Signal providers Datadog/NewRelic/Prometheus/Dynatrace/Honeycomb/Sentry (lib/integrations/signals/signalProviders.ts) |
-| H-190 | SLO dashboard (SRM) | PARTIAL | slo:<percent> tags, POST /api/v1/slo/samples, GET /api/v1/environments/{slug}/slo (per-service budget and burn); no cockpit chart yet — added 1 Dec 2026 |
-| H-191 | Reset error budget (SRM) | MISSING | No SLO objects to reset |
+| H-190 | SLO dashboard (SRM) | HAS | slo:<percent> tags, POST /api/v1/slo/samples; Insights shows every SLO environment worst first with availability, budget left and burn per service (lib/slo/sloHealth.ts), GET /api/v1/slo for any dashboard — added 1 Dec 2026 |
+| H-191 | Reset error budget (SRM) | HAS | POST /api/v1/environments/{slug}/slo/reset (slo:manage, owner/admin key): fresh budget per service or all, with a required reason, once a day per service, audited and sent as slo.budget_reset (lib/slo/budgetReset.ts) — added 1 Dec 2026 |
 | H-192 | Automated deployment rollback on SLO (SRM) | PARTIAL | exhausted budget blocks prod deploys (error_budget_exhausted); 14.4x burn within 2h of a deploy returns rollbackRecommended + deployment.error_budget_burn; the rollback itself is still a person or pipeline action — added 1 Dec 2026 |
 | H-193 | Change Impact Analysis (SRM) | PARTIAL | Observed vs governed changes (lib/changes/observedChange.ts) + release signals; no change-to-health correlation timeline |
-| H-194 | SLO health dashboards (SRM) | MISSING | No SLO health views |
+| H-194 | SLO health dashboards (SRM) | HAS | Insights error budget section and GET /api/v1/slo: verdict, whether prod deploys are held, per-service availability, budget left %, window and last-hour burn, last reset; unreadable samples show as unavailable, never healthy — added 1 Dec 2026 |
 | H-195 | AI SRE / Incidents (SRM) | HAS | DeploymentIncident/IncidentRecord models, lib/incidents/*, lib/releaseops/incidentTriageEngine.ts, PagerDuty/Opsgenie/incident.io/Rootly |
 | H-196 | Internal Developer Portal (IDP) | PARTIAL | Service catalog + scorecards + Backstage catalog-info read (lib/releaseops/serviceCatalog.ts, serviceScorecard.ts, lib/integrations/backstage) |
 | H-197 | Self-service workflows (IDP) | PARTIAL | Approved runbook runs dispatch customer workflows (lib/releaseops/runbookRuns.ts); no golden-path scaffolding |
@@ -335,14 +335,14 @@ Every row of `docs/product/parity/harness-features.md` (H-001 to H-311) was chec
 
 | Status | Count |
 |---|---|
-| HAS | 49 |
-| USES | 69 |
-| PARTIAL | 76 |
-| MISSING | 55 |
+| HAS | 72 |
+| USES | 67 |
+| PARTIAL | 78 |
+| MISSING | 32 |
 | N/A | 62 |
 | **Total** | **311** |
 
-HAS + USES = 118 of 311 (38%). Leaving out N/A, 118 of 249 applicable rows (47%) are fully covered, 76 are partial and 55 are missing.
+HAS + USES = 138 of 311 (44%). Leaving out N/A, 138 of 249 applicable rows (55%) are fully covered, 79 are partial and 32 are missing.
 
 ## MISSING items ranked by buyer importance (top 30)
 
@@ -354,7 +354,7 @@ HAS + USES = 118 of 311 (38%). Leaving out N/A, 118 of 249 applicable rows (47%)
 6. **H-015 Helm chart deployments.** Add a Helm template to `kubernetesRolloutTemplates.ts`: `helm upgrade --install --atomic --wait`, with an automatic `helm rollback` on failure.
 7. **H-016 Native Helm deployments.** Use the same template with release history read back into V19's deployment evidence.
 8. **H-070 GitOps app sync.** Add an opt-in governed Argo CD sync action. Run it after every V19 gate, with a separately scoped Argo token.
-9. **H-071 GitOps rollback.** Implement it as a governed commit revert, or an Argo rollback to the last revision V19 recorded as successful.
+9. **H-071 GitOps rollback.** Partly done 3 Dec 2026: the GitOps template reverts its own commit on a degraded or unsynced app. Remaining: a one-click Argo rollback to the last revision V19 recorded as successful.
 10. **H-200 Ephemeral environments.** Create per-PR environments from tags (`ephemeral:pr-N`) with TTL cleanup, dispatched through workflow targets.
 11. **H-241 Resource groups.** Let a custom role bind to a set of environments or repositories, not only to the whole workspace.
 12. **H-243 Tag-based RBAC.** Let a role bind to an environment tag selector such as `tier:prod` or `tenant:*`, reusing `environmentTags.ts`.
@@ -375,6 +375,6 @@ HAS + USES = 118 of 311 (38%). Leaving out N/A, 118 of 249 applicable rows (47%)
 27. **H-029 Google Cloud Functions.** Add a `gcloud functions deploy` template with gen-2 traffic tags.
 28. **H-158 Flag policy as code.** Apply V19 policy rules to `GovernedChange` requests of the flag kind, such as no production flag flips during a freeze.
 29. **H-132 Template reconciliation.** Track the template version V19 generated in each repository and open PRs that upgrade outdated copies.
-30. **H-011 Kubernetes Delete step.** Add a governed delete runbook template scoped to one namespace and resource kind.
+30. ~~**H-011 Kubernetes Delete step.**~~ Partly done 2 Dec 2026 (round 41). Add a governed delete runbook template scoped to one namespace and resource kind.
 
-Other MISSING rows, lower priority: H-021, H-023, H-030, H-031, H-033, H-044, H-072, H-075, H-077, H-106, H-107, H-113, H-117, H-128, H-130, H-133, H-153, H-191, H-194, H-246, H-270, H-271, H-279, H-297, H-299.
+Other MISSING rows, lower priority: H-021, H-030, H-033, H-044, H-072, H-075, H-077, H-113, H-117, H-128, H-130, H-133, H-153, H-246, H-270, H-271, H-279, H-297, H-299.

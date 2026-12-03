@@ -73,10 +73,25 @@ export type ApiKeyScope =
   | "change:*"
   // Governed deploys from CI or scripts, acting as the key's owner; every deployment gate still applies
   | "deploy:request"
+  // Deployment outputs: a deploy workflow reports values and reads the previous stage's
+  | "deploy:outputs"
+  // Deployment tags and notes: label deployments, add append-only notes, find deployments by tag
+  | "deploy:annotate"
   | "deploy:*"
   // Service-level objectives: monitoring reports hourly good/total request counts per service
   | "slo:report"
+  // Reset an environment's error budget with a reason (owners and admins only; audited)
+  | "slo:manage"
   | "slo:*"
+  // Certificate library: read certificates and their expiry; manage them (owners and admins only)
+  | "cert:read"
+  | "cert:manage"
+  | "cert:*"
+  // Deployment status badges: create, rotate or revoke public README badges (owners and admins only)
+  | "badge:manage"
+  // Runbook run requests from monitoring or ITSM: always wait for a person's approval
+  | "runbook:request"
+  | "runbook:*"
   // Catch-all (Enterprise only — admin route must verify before granting)
   | "*";
 
@@ -95,8 +110,11 @@ const VALID_SCOPES: ReadonlySet<string> = new Set<ApiKeyScope>([
   "scim:provision", "scim:*",
   "audit:read", "audit:streams", "audit:*",
   "change:record", "change:submit", "change:observe", "change:contracts", "change:*",
-  "deploy:request", "deploy:*",
-  "slo:report", "slo:*",
+  "deploy:request", "deploy:outputs", "deploy:annotate", "deploy:*",
+  "slo:report", "slo:manage", "slo:*",
+  "cert:read", "cert:manage", "cert:*",
+  "badge:manage",
+  "runbook:request", "runbook:*",
   "*",
 ]);
 

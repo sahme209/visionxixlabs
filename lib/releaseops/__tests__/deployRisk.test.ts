@@ -34,7 +34,7 @@ describe("deploy risk", () => {
     m.lastSuccess.mockResolvedValue(null);
     const a = await assessDeployRisk("o", prod(["risk-gate:on"]), weekendNight);
     expect(a.risk.level).toBe("critical");
-    expect(a.risk.reasons).toEqual(expect.arrayContaining(["no rollback plan", "an incident is open", "weekend"]));
+    expect(a.risk.reasons).toEqual(expect.arrayContaining(["no earlier successful deploy here to roll back to", "an incident is open", "weekend"]));
     expect(a.riskApprovals).toBe(2);
   });
 

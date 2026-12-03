@@ -37,3 +37,12 @@ export async function commitGates(repo: DeploymentCheckGateRepo & RingGateRepo, 
   if (!ring.ok) return { ok: false, error: "previous_ring_not_deployed", ring: ring.ring, previousRing: ring.previousRing, reason: ring.reason, ...(ring.detail ? { detail: ring.detail } : {}) };
   return { ok: true };
 }
+
+const CHECK_BLOCK_REASON: Record<string, string> = { no_result: "no result reported for this commit", failed: "failed", stale_version: "reported against an older version of the check", expired: "its result expired" };
+/** One readable sentence naming the blocking checks and what to do (readiness and refusals). */
+export function describeBlockedChecks(blocked: unknown): string | undefined {
+  if (!Array.isArray(blocked) || !blocked.length) return undefined;
+  const items = (blocked as Array<{ name?: unknown; key?: unknown; stage?: unknown; reason?: unknown }>).slice(0, 4).map((b) => `${String(b.name ?? b.key ?? "a check")}${b.stage ? ` (${String(b.stage)})` : ""}: ${CHECK_BLOCK_REASON[String(b.reason)] ?? "not passed"}`);
+  const more = blocked.length > 4 ? ` and ${blocked.length - 4} more` : "";
+  return `Blocking checks not passed: ${items.join("; ")}${more}. Have CI report a passing result for this commit, or review the check in Control → Checks.`;
+}

@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const m = vi.hoisted(() => ({
   env: { id: "env1", slug: "production", tier: "prod", tags: [] as string[], changeWindowRuleJson: null as unknown, changeTicketRule: null },
   prior: [] as Array<Record<string, unknown>>,
+  applied: [] as Array<{ contentHash: string }>,
   rows: new Map<string, Record<string, unknown>>(),
   approvalCreate: vi.fn(async () => ({ id: "apr1" })),
   usable: vi.fn(async (): Promise<{ id: string } | null> => null),
@@ -25,7 +26,7 @@ vi.mock("@/lib/db", () => ({ prisma: {
   deploymentIncident: { count: vi.fn(async () => 0) },
   configContract: { findMany: vi.fn(async () => m.contracts) },
   governedChange: {
-    findMany: vi.fn(async () => m.prior),
+    findMany: vi.fn(async ({ where }: { where: { status?: string } }) => (where.status === "applied" ? m.applied : m.prior)),
     create: vi.fn(async ({ data }: { data: Record<string, unknown> }) => { const row = { id: `c${m.rows.size + 1}`, ...data }; m.rows.set(row.id, row); return row; }),
     update: vi.fn(async () => ({})),
     findFirst: vi.fn(async ({ where }: { where: { id: string } }) => m.rows.get(where.id) ?? null),
@@ -46,7 +47,7 @@ import { approvalSubject, recordOutcome, submitChange } from "../changeIntake";
 const now = new Date("2026-12-01T10:00:00Z"); // Tuesday, working hours
 const submission = (over: Record<string, unknown> = {}) => ({ organizationId: "o", apiKeyId: "k", environmentSlug: "production", kind: "config" as const, target: "payments/limits.yaml", summary: "Raise card limit for premium tier", contentHash: "a".repeat(64), blastRadiusPercent: 5, destructive: false, rollbackPlan: "Revert to the previous file version", executorIdentity: "v19-config", changeTicket: null, agentId: null, emergency: false, emergencyReason: null, now, ...over });
 
-beforeEach(() => { vi.clearAllMocks(); m.contracts = []; m.prior = []; m.rows.clear(); m.env.tags = []; m.env.changeWindowRuleJson = null; m.required.mockResolvedValue(0); m.usable.mockResolvedValue(null); });
+beforeEach(() => { vi.clearAllMocks(); m.contracts = []; m.prior = []; m.applied = []; m.rows.clear(); m.env.tags = []; m.env.changeWindowRuleJson = null; m.required.mockResolvedValue(0); m.usable.mockResolvedValue(null); });
 
 describe("submitChange", () => {
   it("records the key owner's user id as requester and refuses keys whose owner left the workspace", async () => {
@@ -137,5 +138,32 @@ describe("config contracts", () => {
     const ok = await submitChange(submission({ target: "sensor/channel-291", content: good, contentHash: sha(good) }));
     expect(ok).toMatchObject({ ok: true, change: { decision: "allowed" } });
     expect([...m.rows.values()].at(-1)).toMatchObject({ contentBytes: good.length, contentEntries: 1 });
+  });
+});
+
+describe("customer round 22: reverting a governed change", () => {
+  const freeze = { freezes: [{ start: "2026-12-01T00:00:00Z", end: "2026-12-02T00:00:00Z", reason: "Incident" }] };
+  it("lets the previous content back through a freeze and staging, keeping the environment's approval rule", async () => {
+    m.env.changeWindowRuleJson = freeze;
+    m.applied = [{ contentHash: "b".repeat(64) }, { contentHash: "a".repeat(64) }];
+    const revert = await submitChange(submission({ blastRadiusPercent: 100 }));
+    expect(revert).toMatchObject({ ok: true, change: { decision: "allowed", stage: "revert" } });
+    m.required.mockResolvedValue(1);
+    const needsApproval = await submitChange(submission({ blastRadiusPercent: 100, declaredRisk: "critical" }));
+    expect(needsApproval).toMatchObject({ ok: true, change: { decision: "awaiting_approval", requiredApprovals: 1 } });
+  });
+  it("doesn't treat new content, or the content already running, as a revert", async () => {
+    m.env.changeWindowRuleJson = freeze;
+    m.applied = [{ contentHash: "a".repeat(64) }, { contentHash: "b".repeat(64) }];
+    expect(await submitChange(submission())).toMatchObject({ ok: true, change: { decision: "blocked" } });
+    m.applied = [{ contentHash: "b".repeat(64) }];
+    expect(await submitChange(submission())).toMatchObject({ ok: true, change: { decision: "blocked" } });
+  });
+  it("only an applied change can be reported rolled back", async () => {
+    const s = await submitChange(submission());
+    if (!s.ok) throw new Error("submit");
+    expect(await recordOutcome({ organizationId: "o", changeId: s.change.id, outcome: "rolled_back", now })).toMatchObject({ ok: false, error: "change_not_applied" });
+    expect(await recordOutcome({ organizationId: "o", changeId: s.change.id, outcome: "applied", now })).toMatchObject({ ok: true });
+    expect(await recordOutcome({ organizationId: "o", changeId: s.change.id, outcome: "rolled_back", now })).toMatchObject({ ok: true, change: { status: "rolled_back" } });
   });
 });

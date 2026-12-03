@@ -9,7 +9,7 @@ export default function GovernanceApprovalsDocsPage() {
  return <>
   <DocHeader kicker="Workspace · Approvals" title="Decide pending Agent actions."
    summary="Control → Governance lists Agent actions waiting for a decision, your workspace's roles and each environment's approval policy." />
-  <DocFigure src="/docs/cockpit/governance.webp" alt="The Governance page in the V19 cockpit in a browser" caption="Governance in the cockpit (browser), shown for a new synthetic workspace. Your workspace shows its own records and the controls your role allows." width={1600} height={1000} />
+  <DocFigure src="/docs/cockpit/governance.webp" alt="The Governance page in the V19 cockpit in a browser" caption="Governance in the cockpit (browser), shown for a new sample workspace. Your workspace shows its own records and the controls your role allows." width={1600} height={1000} />
   <DocSection id="who" kicker="01" title="Who can decide">
    <p>Owners, admins, operators and security reviewers can record an approval. Nobody can approve their own proposal: another authorized reviewer must. The person who proposed an action can always cancel it.</p>
   </DocSection>
@@ -35,7 +35,7 @@ export default function GovernanceApprovalsDocsPage() {
    <Callout variant="info" title="Different evidence answers different questions">A provider accepting a command is not proof a deployment is healthy. A recorded issuer drain is not proof existing credentials were revoked or expired. Read the exact workflow's outcome and limitations; a historical record does not grant new permission.</Callout>
   </DocSection>
   <DocSection id="policy-as-code" kicker="07" title="Keep policy rules in Git">
-   <DocFigure src="/docs/cockpit/policy-requests.webp" alt="Policy as code on the Governance page with change requests awaiting approval" caption="Policy change requests for a synthetic workspace: one pending approval, one stale, one applied." width={1600} height={996} />
+   <DocFigure src="/docs/cockpit/policy-requests.webp" alt="Policy as code on the Governance page with change requests awaiting approval" caption="Policy change requests for a sample workspace: one pending approval, one stale, one applied." width={1600} height={996} />
    <p>Owners and admins can choose <em>Download policy file</em> under Policy as code on the Governance page. The file lists this workspace's policy rules in a stable, sorted JSON format, so it can be reviewed and versioned like code.</p>
    <p>Paste a changed file and choose <em>Preview changes</em> to see added, changed and removed rules. Changes that weaken governance are listed under <em>Loosens governance</em>: a rule that no longer blocks releases, is disabled, newly allows exceptions, no longer requires evidence, or is removed. A preview never changes a rule.</p>
    <p>The preview also backtests the file. It replays the policy violations recorded on releases in the last 90 days, once under the current rules and once under the proposed file. It then shows how many releases were blocked before and would be blocked now, which releases would newly be blocked or no longer be blocked, and which rules cause the difference. A rule the file adds has no recorded history, so its effect is shown as unknown rather than zero.</p>
@@ -43,11 +43,11 @@ export default function GovernanceApprovalsDocsPage() {
    <p>Terraform and CI can propose a policy file too. Create an API key with the <code>policy:propose</code> scope under API keys, then use the V19 Terraform provider&apos;s <code>v19_policy</code> resource or <code>POST /api/v1/policy/requests</code>. The proposal appears under <em>Change requests</em> like one made here, recorded as proposed by the person who created the key, so a different owner or admin must approve it. The key cannot approve or apply anything. Until it is approved, Terraform shows the resource as pending.</p>
   </DocSection>
   <DocSection id="lifecycles" kicker="08" title="Promotion lifecycles">
-   <DocFigure src="/docs/cockpit/lifecycles.webp" alt="Promotion lifecycles on the Governance page, showing two repositories and a warning" caption="Promotion lifecycles for a synthetic workspace: one repository promotes Development to Staging to Production, the other can reach Production directly." width={1600} height={996} />
+   <DocFigure src="/docs/cockpit/lifecycles.webp" alt="Promotion lifecycles on the Governance page, showing two repositories and a warning" caption="Promotion lifecycles for a sample workspace: one repository promotes Development to Staging to Production, the other can reach Production directly." width={1600} height={996} />
    <p><strong>Branch policies.</strong> In the desktop app under Settings, a branch policy for a repository and environment can require a merged pull request, passing repository tests, a release tag, CODEOWNERS approval, a change ticket, promotion from an earlier environment and a <strong>signed commit</strong>. With the signed-commit requirement, V19 asks GitHub before every deploy whether it verified the commit&apos;s signature (GPG, SSH or S/MIME, or a commit GitHub made itself) and refuses unsigned or unverified commits; if GitHub can&apos;t answer, the deploy is refused rather than allowed.</p>
    <p>Under <em>Promotion lifecycles</em>, Governance shows for each repository the order releases move through environments. The order comes from enabled branch policies that require promotion from an earlier environment; environments in the same box have no order between them.</p>
    <p>Warnings point out gaps: a production environment that can receive a release never deployed to an earlier environment, promotion from the same or a later stage, promotion from an environment that no longer exists, and environments that require promotion from each other. Deployment checks enforce the policies; this view does not change them.</p>
   </DocSection>
-  <DocFooterNav prev={{href:"/docs/sso-setup",label:"Set up company sign-in"}} next={{href:"/docs/usage-billing",label:"Usage and billing"}} />
+  <DocFooterNav />
  </>;
 }

@@ -20,7 +20,7 @@ export default function GcpSetupPage() {
                 The current GCP path validates project and service-account configuration shape and can render preview findings. It must not be presented as a successful live project scan. Live availability requires authenticated Compute, Storage, IAM, networking, and billing reads plus safe integration evidence.
             </Callout>
 
-            <DocFigure src="/docs/desktop/apps-and-skills.webp" alt="The Apps and Skills view listing cloud connections" caption="Apps & Skills lists AWS, Azure and Google Cloud connections with their recorded state. Synthetic example records." width={1600} height={1067} />
+            <DocFigure src="/docs/desktop/apps-and-skills.webp" alt="The Apps and Skills view listing cloud connections" caption="Apps & Skills lists AWS, Azure and Google Cloud connections with their recorded state. Sample data." width={1600} height={1067} />
             <DocSection id="available" title="What is available" kicker="01">
                 <ul className="list-disc list-inside space-y-1.5 text-zinc-400">
                     <li>Project ID and service-account JSON shape validation</li>
@@ -59,17 +59,14 @@ export default function GcpSetupPage() {
                         { question: "Is GCP live today?", answer: "Not in the verified release. The current path is configuration validation plus preview-derived analysis." },
                         { question: "Does preview data come from my project?", answer: "No. Preview output must remain labeled and cannot be treated as live provider evidence." },
                         { question: "Can V19 change GCP resources?", answer: "No verified GCP execution adapter is enabled." },
-                        { question: "What should a missing credential show?", answer: "Disconnected or unavailable, never a synthetic success." },
+                        { question: "What should a missing credential show?", answer: "Disconnected or unavailable, never a made-up success." },
                         { question: "When can the status change?", answer: "After live inventory and action paths are implemented, permission-reviewed, integration-tested, and recorded in the release availability matrix." },
                         { question: "Where do I verify release status?", answer: "Use the download page, release notes, and in-app capability status for the installed version." },
                     ]}
                 />
             </DocSection>
 
-            <DocFooterNav
-                prev={{ href: "/docs/azure-setup", label: "Azure setup" }}
-                next={{ href: "/docs/security-model", label: "Security model" }}
-            />
+            <DocFooterNav />
             <DocFeedback />
         </>
     );

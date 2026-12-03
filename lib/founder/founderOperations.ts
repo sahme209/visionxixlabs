@@ -7,7 +7,11 @@ import "server-only";
 import { prisma } from "@/lib/db";
 import { failurePct, rankHealth, workspaceHealth, type MoneyOps, type PlatformHealth, type WorkspaceHealth } from "./operations";
 import { readChecklistState, type ChecklistState } from "./ownerChecklist";
+import { departmentCost, validateBlueprint } from "./blueprint";
+import { DEFAULT_BLUEPRINT } from "./defaultBlueprint";
 import { summarizeReleases, type RawRelease, type ReleaseSummary } from "./releases";
+import { NOTICE_KIND, billingFollowUps, noticesByWorkspace, type BillingFollowUp } from "./billingFollowUps";
+import { followUps, leadDetails, leadSupportState, readFollowUpState, type LeadFollowUp } from "./leadFollowUps";
 
 const RELEASE_REPO = `${process.env.AXIOM_DESKTOP_REPO_OWNER ?? "sahme209"}/${process.env.AXIOM_DESKTOP_REPO_NAME ?? "axiom-releases"}`;
 
@@ -39,11 +43,17 @@ export interface FounderOperations {
   /** Desktop releases customers download, from the public release repository. */
   releases: ReleaseSummary | null;
   website: { commit: string | null; ref: string | null; deploymentId: string | null };
+  /** Monthly costs: tools and paid time entered on the operations map, plus recorded AI provider cost and revenue. */
+  costs: { mappedToolsCents: number; mappedLaborCents: number; mapSaved: boolean; aiProviderCost30Cents: number; revenue30Cents: number } | null;
+  /** Contact requests from the last 30 days, waiting ones first, with the version of the answered list. */
+  leads: { rows: LeadFollowUp[]; version: number; waitingOverDay: number } | null;
+  /** The invoices, failed cards, trials and cancellations behind the money totals, most urgent first. */
+  billing: BillingFollowUp[] | null;
 }
 
 export async function readFounderOperations(now = new Date()): Promise<FounderOperations> {
   const d7 = new Date(now.getTime() - 7 * DAY), d30 = new Date(now.getTime() - 30 * DAY), in7 = new Date(now.getTime() + 7 * DAY);
-  const [money, platform, checklist, customers, releases] = await Promise.all([
+  const [money, platform, checklist, customers, releases, costs, leads, billing] = await Promise.all([
     safe(async (): Promise<MoneyOps> => {
       const [invoices, pastDue, trials, cancelling, addOnRefunds, supporterRefunds, disputes, lost, lastEvent, events7] = await Promise.all([
         prisma.creditInvoice.findMany({ where: { status: "open", livemode: true }, select: { amountCents: true, dueAt: true }, take: 5_000 }),
@@ -129,6 +139,52 @@ export async function readFounderOperations(now = new Date()): Promise<FounderOp
       return { rows: rankHealth(all).slice(0, 25), bands, payingAtRisk: all.filter((h) => h.paying && h.band === "at_risk").length };
     }),
     safe(() => readReleases(now)),
+    safe(async () => {
+      const [row, ai, addOns, settlements, supporters] = await Promise.all([
+        prisma.founderBlueprint.findUnique({ where: { id: "company" }, select: { document: true } }),
+        prisma.usageEvent.aggregate({ where: { createdAt: { gte: d30 } }, _sum: { costCents: true } }),
+        prisma.addOnPurchase.aggregate({ where: { status: { in: ["paid", "partially_refunded"] }, createdAt: { gte: d30 } }, _sum: { pricePaidCents: true, refundedAmountCents: true } }),
+        prisma.aIUsageBillingSettlement.aggregate({ where: { status: "submitted", createdAt: { gte: d30 } }, _sum: { amountCents: true } }),
+        prisma.foundingSupporterPurchase.aggregate({ where: { status: "paid", createdAt: { gte: d30 } }, _sum: { amountCents: true, refundedAmountCents: true } }),
+      ]);
+      const stored = row ? validateBlueprint(row.document) : null;
+      const map = stored?.ok ? stored.blueprint : DEFAULT_BLUEPRINT;
+      const totals = map.departments.map((d) => departmentCost(map, d.id));
+      return {
+        mappedToolsCents: Math.round(totals.reduce((t, d) => t + d.monthlyTools, 0) * 100),
+        mappedLaborCents: Math.round(totals.reduce((t, d) => t + d.monthlyLabor, 0) * 100),
+        mapSaved: Boolean(stored?.ok),
+        aiProviderCost30Cents: ai._sum.costCents ?? 0,
+        revenue30Cents: (addOns._sum.pricePaidCents ?? 0) - (addOns._sum.refundedAmountCents ?? 0) + (settlements._sum.amountCents ?? 0) + (supporters._sum.amountCents ?? 0) - (supporters._sum.refundedAmountCents ?? 0),
+      };
+    }),
+    safe(async () => {
+      const [rows, doc] = await Promise.all([
+        prisma.lead.findMany({ where: { createdAt: { gte: d30 } }, orderBy: { createdAt: "desc" }, take: 200, select: { id: true, name: true, email: true, source: true, createdAt: true, fullPayload: true } }),
+        prisma.founderBlueprint.findUnique({ where: { id: "lead-followups" }, select: { document: true, version: true } }),
+      ]);
+      const list = followUps(rows.map((r) => ({ id: r.id, name: r.name, email: r.email, source: r.source, createdAt: r.createdAt.toISOString(), ...leadDetails(r.fullPayload), support: leadSupportState(r.fullPayload) })), readFollowUpState(doc?.document), now);
+      return { rows: list, version: doc?.version ?? 0, waitingOverDay: list.filter((l) => !l.answered && l.waitingHours >= 24).length };
+    }),
+    safe(async () => {
+      const [overdue, plans, notices] = await Promise.all([
+        prisma.creditInvoice.findMany({ where: { status: "open", livemode: true, dueAt: { lt: now } }, orderBy: { dueAt: "asc" }, take: 50, select: { organizationId: true, amountCents: true, dueAt: true, stripeInvoiceId: true, stripeCustomerId: true } }),
+        prisma.tenantBillingPlan.findMany({
+          where: { OR: [{ status: "past_due" }, { status: "trialing", trialEndsAt: { gte: now, lte: in7 } }, { cancelAtPeriodEnd: true, status: { in: ["active", "trialing", "past_due"] } }] },
+          take: 200, select: { organizationId: true, status: true, trialEndsAt: true, currentPeriodEndsAt: true, cancelAtPeriodEnd: true, stripeCustomerId: true },
+        }),
+        prisma.auditLog.findMany({ where: { action: "billing_notice_sent", createdAt: { gte: new Date(now.getTime() - 40 * DAY) } }, orderBy: { createdAt: "desc" }, take: 2_000, select: { createdAt: true, metadata: true } }),
+      ]);
+      const sent = noticesByWorkspace(notices.map((n) => ({ createdAt: n.createdAt.toISOString(), metadata: n.metadata })));
+      return billingFollowUps([
+        ...overdue.map((i) => ({ kind: "overdue_invoice" as const, organizationId: i.organizationId, amountCents: i.amountCents, at: i.dueAt.toISOString(), stripeInvoiceId: i.stripeInvoiceId, stripeCustomerId: i.stripeCustomerId, testMode: false })),
+        ...plans.map((p) => p.status === "past_due"
+          ? { kind: "failed_payment" as const, organizationId: p.organizationId, at: null, stripeCustomerId: p.stripeCustomerId }
+          : p.cancelAtPeriodEnd
+            ? { kind: "cancelling" as const, organizationId: p.organizationId, at: p.currentPeriodEndsAt?.toISOString() ?? null, stripeCustomerId: p.stripeCustomerId }
+            : { kind: "trial_ending" as const, organizationId: p.organizationId, at: p.trialEndsAt?.toISOString() ?? null, stripeCustomerId: p.stripeCustomerId }),
+      ].map((f) => ({ ...f, noticesSent: NOTICE_KIND[f.kind] ? sent.get(`${f.organizationId}:${NOTICE_KIND[f.kind]}`) ?? [] : [] })), now, (process.env.STRIPE_SECRET_KEY ?? "").startsWith("sk_test_"));
+    }),
   ]);
-  return { generatedAt: now.toISOString(), money, platform, checklist, customers, releases, website: liveBuild() };
+  return { generatedAt: now.toISOString(), money, platform, checklist, customers, releases, website: liveBuild(), costs, leads, billing };
 }

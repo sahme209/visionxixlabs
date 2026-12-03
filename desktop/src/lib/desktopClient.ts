@@ -103,9 +103,32 @@ export interface VerifiedDesktopIdentity {
   organizationId: string;
   email?: string;
   displayName?: string;
+  /** The name owners/admins gave this workspace, when set. */
+  workspaceName?: string;
   role?: "owner" | "admin" | "operator" | "security_reviewer" | "finance_viewer" | "read_only";
   capabilities: string[];
   access: DesktopCommercialAccess;
+}
+
+export interface AuditIntegrityView {
+  intact: boolean;
+  verdicts: Array<{ sequence: number; status: string }>;
+  sealCount: number;
+  unsealedCount: number;
+  unsealedRecordCount?: number;
+  allSealed: boolean;
+  signingKeyConfigured: boolean;
+  canSeal: boolean;
+}
+
+export interface EnvironmentVariablesView {
+  variables: Array<{ key: string; value: string; source: "workspace" | "set" | "environment"; set?: string; secretReference: { provider: string; providerName: string; path: string; field: string | null; resolveCommand: string } | null }>;
+  own: Array<{ key: string; version: number }>;
+  digest: string;
+  appliedSets: string[];
+  conflicts: Array<{ key: string; sets: string[] }>;
+  lastDeployment: "unavailable" | null | { digest: string; at: string; changedSince: boolean };
+  canEdit: boolean;
 }
 
 export interface WorkspaceMember {
@@ -727,8 +750,16 @@ export class DesktopClient {
           });
           if (this.config !== config) return failure("canceled");
           if (controller.signal.aborted) return failure(signal?.aborted ? "canceled" : "unavailable");
-          if (!response.ok) return failure(response.status === 401 || response.status === 403 ? "rejected"
-            : response.status >= 500 || response.status === 408 || response.status === 429 ? "unavailable" : "invalid");
+          if (!response.ok) {
+            const rejected = failure(response.status === 401 || response.status === 403 ? "rejected"
+              : response.status >= 500 || response.status === 408 || response.status === 429 ? "unavailable" : "invalid");
+            // A recovery key gets the service's own reason (a fixed sentence about the key), never other service text.
+            if (token.startsWith("vxlk_") && !rejected.ok && rejected.failureKind === "rejected") {
+              const reason = (await response.json().catch(() => null) as { error?: { userMessage?: unknown } } | null)?.error?.userMessage;
+              if (typeof reason === "string" && reason.length <= 300 && /^This key /.test(reason) && !/[\u0000-\u001f]/.test(reason)) return { ...rejected, error: reason };
+            }
+            return rejected;
+          }
           const body = await response.json().catch(() => null);
           if (this.config !== config) return failure("canceled");
           if (controller.signal.aborted) return failure(signal?.aborted ? "canceled" : "unavailable");
@@ -1385,6 +1416,11 @@ export class DesktopClient {
   }
 
   /** Replace an environment's change window rule (null clears it); refused if it changed since `expectedRule` was read. */
+  /** End an active freeze early. `why` is recorded with who ended it in the audit log. Owners and admins. */
+  endDeploymentFreeze(freezeReason: string, why: string): Promise<ApiResult<{ environments: string[]; auditRecorded: boolean }>> {
+    return this.post("/api/desktop/environments/freeze/end", { freezeReason, why });
+  }
+
   setEnvironmentChangeWindow(environmentId: string, rule: unknown, expectedRule: unknown): Promise<ApiResult<{ id: string; changeWindowRule: unknown }>> {
     return this.put(`/api/desktop/environments/${encodeURIComponent(environmentId)}/change-window`, { rule, expectedRule: expectedRule ?? null });
   }
@@ -1478,7 +1514,7 @@ export class DesktopClient {
     return this.post("/api/desktop/deploy-approvals", input);
   }
 
-  preflightAwsDeploy(input: { repositoryFullName: string; environmentId: string; sourceRef: string; sourceKind: "branch" | "tag"; pullRequestNumber?: number; promotedFromExecutionId?: string; emergencyBypass?: boolean; bypassReason?: string; changeTicket?: string }): Promise<ApiResult<{ evidence?: DeploymentExecutionEvidence; ready: boolean; changeTicketRequired?: "jira" | "servicenow"; blockers?: Array<{ error: string; message?: string; requiredApprovals?: number }>; policyId: string | null; sourceCommitSha: string; pullRequestUrl: string | null; governanceMode: "policy_enforced" | "emergency_bypass"; databaseChanges?: DatabaseChangeEvidence; deployMode?: "image" | "restart" | "workflow"; workflowFile?: string; artifactDigest?: string; sbomChange?: SbomChange; risk?: { level: "low" | "medium" | "high" | "critical"; reasons: string[] } }>> {
+  preflightAwsDeploy(input: { repositoryFullName: string; environmentId: string; sourceRef: string; sourceKind: "branch" | "tag"; pullRequestNumber?: number; promotedFromExecutionId?: string; emergencyBypass?: boolean; bypassReason?: string; changeTicket?: string }): Promise<ApiResult<{ evidence?: DeploymentExecutionEvidence; ready: boolean; provenance?: { signer: string; sourceRepository: string; sourceCommit: string; predicateType: string; slsa: boolean }; bypassAgreed?: { soleAdmin: boolean; expiresAt?: string | null }; changeTicketRequired?: "jira" | "servicenow"; blockers?: Array<{ error: string; message?: string; requiredApprovals?: number }>; policyId: string | null; sourceCommitSha: string; pullRequestUrl: string | null; governanceMode: "policy_enforced" | "emergency_bypass"; databaseChanges?: DatabaseChangeEvidence; deployMode?: "image" | "restart" | "workflow"; workflowFile?: string; artifactDigest?: string; sbomChange?: SbomChange; risk?: { level: "low" | "medium" | "high" | "critical"; reasons: string[] } }>> {
     return this.post("/api/desktop/environments/deploy/preflight", input);
   }
 
@@ -1602,6 +1638,30 @@ export class DesktopClient {
 
   rejectAgentAction(actionId: string): Promise<ApiResult<{ id: string; status: string }>> {
     return this.post(`/api/desktop/agent/actions/${encodeURIComponent(actionId)}/reject`, {});
+  }
+
+  verifyAuditIntegrity(): Promise<ApiResult<AuditIntegrityView>> {
+    return this.get("/api/desktop/audit/integrity");
+  }
+
+  sealAudit(): Promise<ApiResult<{ sealed: { sequence: number; eventCount: number; sealHash: string; toCreatedAt: string } | null }>> {
+    return this.post("/api/desktop/audit/integrity", {});
+  }
+
+  environmentVariables(environmentId: string): Promise<ApiResult<EnvironmentVariablesView>> {
+    return this.get(`/api/desktop/environments/${encodeURIComponent(environmentId)}/variables`);
+  }
+
+  setEnvironmentVariable(environmentId: string, input: { key: string; value: string; expectedVersion?: number }): Promise<ApiResult<{ key: string; version: number }>> {
+    return this.put(`/api/desktop/environments/${encodeURIComponent(environmentId)}/variables`, input);
+  }
+
+  removeEnvironmentVariable(environmentId: string, input: { key: string; expectedVersion: number }): Promise<ApiResult<{ removed: true }>> {
+    return this.deleteWithBody(`/api/desktop/environments/${encodeURIComponent(environmentId)}/variables`, input);
+  }
+
+  renameWorkspace(name: string): Promise<ApiResult<{ name: string }>> {
+    return this.put("/api/desktop/workspace/name", { name });
   }
 
   listRepositories(): Promise<ApiResult<{ generatedAt: string; repositories: Array<{ id: string; provider: "github" | "gitlab" | "azuredevops" | "other"; displayName: string; remoteUrl: string; defaultBranch: string; protectionStrength: "strong" | "weak" | "none"; flavorBadge: string | null; openPrCount: number; recentTagCount: number; lastWorkflow: { name: string; state: "queued" | "in_progress" | "completed"; conclusion: string | null; startedAtIso: string | null; commitSha?: string | null; syncedAtIso?: string | null } | null }>; summary: { total: number; byProvider: Record<string, number>; weakProtection: number } }>> {
@@ -2534,7 +2594,17 @@ export class DesktopClient {
     try {
       const res = await fetch(`${this.config.apiBase}${path}`, { method: "DELETE", headers: this.headers(), credentials: "include" });
       const json = (await res.json().catch(() => ({}))) as LegacyApiErrorBody & { ok?: boolean; data?: unknown };
-      if (json.ok && json.data !== undefined) return { ok: true, data: json.data as T };
+      // A delete often answers just { ok: true }: that is success, not "HTTP 200".
+      if (json.ok && (json.data !== undefined || res.ok)) return { ok: true, data: (json.data ?? null) as T };
+      return { ok: false, error: legacyApiError(json, res.status) };
+    } catch (err) { return { ok: false, error: err instanceof Error ? err.message : String(err) }; }
+  }
+
+  private async deleteWithBody<T>(path: string, body: unknown): Promise<ApiResult<T>> {
+    try {
+      const res = await fetch(`${this.config.apiBase}${path}`, { method: "DELETE", headers: { ...this.headers(), "Content-Type": "application/json" }, credentials: "include", body: JSON.stringify(body) });
+      const json = (await res.json().catch(() => ({}))) as LegacyApiErrorBody & { ok?: boolean; data?: unknown };
+      if (json.ok && (json.data !== undefined || res.ok)) return { ok: true, data: (json.data ?? null) as T };
       return { ok: false, error: legacyApiError(json, res.status) };
     } catch (err) { return { ok: false, error: err instanceof Error ? err.message : String(err) }; }
   }
@@ -2558,14 +2628,14 @@ function validOperationUuid(value:string){return typeof value==='string'&&/^[a-f
 export type BatchProviderId = "prefect" | "dagster" | "argo_workflows";
 export interface ReleaseSignalsDto {
   release: string;
-  incidents: { pagerduty: number | null; opsgenie: number | null; incidentio?: number | null; rootly?: number | null };
+  incidents: { pagerduty: number | null; opsgenie: number | null; incidentio?: number | null; rootly?: number | null; splunk_oncall?: number | null; firehydrant?: number | null; grafana_oncall?: number | null };
   newIssues: Array<{ title: string; level: string | null; count: number | null; url: string | null }> | null;
   monitors: { alerting: number; warning: number; ok: number; noData: number } | null;
   staleFlags: string[] | null;
   unavailable: string[];
   verification: { verdict: "healthy" | "investigate" | "unhealthy" | "no_signals"; reasons: string[]; missing: string[] };
 }
-export type SignalProviderId = "argo_cd" | "flux" | "pagerduty" | "opsgenie" | "sentry" | "datadog" | "launchdarkly" | "unleash" | "jenkins" | "prometheus" | "incidentio" | "rootly" | "dynatrace" | "newrelic" | "honeycomb";
+export type SignalProviderId = "argo_cd" | "flux" | "pagerduty" | "opsgenie" | "sentry" | "datadog" | "launchdarkly" | "unleash" | "jenkins" | "prometheus" | "incidentio" | "rootly" | "dynatrace" | "newrelic" | "honeycomb" | "splunk_observability" | "checkly" | "elastic" | "aws_cloudwatch" | "azure_monitor" | "splunk_oncall" | "firehydrant" | "grafana_oncall" | "circleci" | "buildkite" | "azure_pipelines";
 export interface SignalConnectionState { provider: SignalProviderId; label?: string; connected?: boolean; status: string; settings?: Record<string, string | number>; inventoryCount?: number | null; lastValidatedAt?: string | null; authority: "observation_only" }
 export interface BatchConnectionState { provider: BatchProviderId; label?: string; connected?: boolean; status: string; baseUrl?: string | null; namespace?: string | null; inventoryCount?: number | null; lastValidatedAt?: string | null; authority: "observation_only" }
 

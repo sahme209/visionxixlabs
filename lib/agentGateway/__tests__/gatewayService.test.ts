@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const db = vi.hoisted(() => ({ create: vi.fn(), findFirst: vi.fn(), findMany: vi.fn(), updateMany: vi.fn(), keyFind: vi.fn(), audit: vi.fn(), envs: vi.fn(async () => [] as unknown[]), envFind: vi.fn(async () => null as unknown), group: vi.fn(async () => null as unknown), level: vi.fn(async () => 0), admins: vi.fn(async () => 2), changed: vi.fn(async () => 0), removed: vi.fn(async () => 0), autopilot: vi.fn(async () => null as unknown) }));
-vi.mock("@/lib/db", () => ({ prisma: { agentGatewayRequest: { create: db.create, findFirst: db.findFirst, findMany: db.findMany, updateMany: db.updateMany }, apiKey: { findFirst: db.keyFind }, orgMembership: { count: (args: { where: { updatedAt?: unknown } }) => (args.where.updatedAt ? db.changed() : db.admins()) }, secureAuditRecord: { count: db.removed }, environment: { findMany: db.envs, findFirst: db.envFind }, approverGroup: { findFirst: db.group }, workspaceReleaseAutopilot: { findUnique: db.autopilot } } }));
+const db = vi.hoisted(() => ({ pendingCount: vi.fn(async () => 0), create: vi.fn(), findFirst: vi.fn(), findMany: vi.fn(), updateMany: vi.fn(), keyFind: vi.fn(), audit: vi.fn(), envs: vi.fn(async () => [] as unknown[]), envFind: vi.fn(async () => null as unknown), group: vi.fn(async () => null as unknown), level: vi.fn(async () => 0), admins: vi.fn(async () => 2), changed: vi.fn(async () => 0), removed: vi.fn(async () => 0), autopilot: vi.fn(async () => null as unknown) }));
+vi.mock("@/lib/db", () => ({ prisma: { agentGatewayRequest: { count: db.pendingCount, create: db.create, findFirst: db.findFirst, findMany: db.findMany, updateMany: db.updateMany }, apiKey: { findFirst: db.keyFind }, orgMembership: { count: (args: { where: { updatedAt?: unknown } }) => (args.where.updatedAt ? db.changed() : db.admins()) }, secureAuditRecord: { count: db.removed }, environment: { findMany: db.envs, findFirst: db.envFind }, approverGroup: { findFirst: db.group }, workspaceReleaseAutopilot: { findUnique: db.autopilot } } }));
 vi.mock("@/lib/releaseops/auditEventResponder", () => ({ appendAuditEvent: db.audit }));
 vi.mock("@/lib/releaseops/deployApprovals", () => ({ requiredApprovalsFor: db.level }));
 const hooks = vi.hoisted(() => ({ dispatch: vi.fn() }));
@@ -112,6 +112,7 @@ describe("agent gateway service", () => {
   });
 
   it("triages on arrival and needs two different admins for a two-person lane", async () => {
+    db.findFirst.mockResolvedValueOnce(null);
     const created = await createGatewayRequest(caller, { actionKind: "deploy", environment: "production", target: "acme/web", summary: "Ship", changedFiles: ["prisma/migrations/1/migration.sql"] }, NOW);
     expect(db.create.mock.calls[0][0].data.reviewTriage).toMatchObject({ lane: "two_person", approvalsRequired: 2 });
     expect(created.ok && created.request.triage).toMatchObject({ lane: "two_person" });
@@ -143,6 +144,7 @@ describe("agent gateway service", () => {
 describe("agent gateway webhooks", () => {
   it("notifies approvers only for pending requests, and a webhook failure never blocks the request", async () => {
     hooks.dispatch.mockRejectedValue(new Error("endpoint down"));
+    db.findFirst.mockResolvedValueOnce(null);
     const pending = await createGatewayRequest(caller, { actionKind: "deploy", environment: "production", target: "acme/web", summary: "Ship" }, NOW);
     expect(pending.ok).toBe(true);
     expect(hooks.dispatch).toHaveBeenCalledWith(expect.objectContaining({ eventKind: "agent_gateway.request_pending", organizationId: "org" }));
@@ -173,5 +175,25 @@ describe("agent gateway webhooks", () => {
     db.findFirst.mockResolvedValueOnce(row({ status: "approved", environmentId: "prod-phi", actionKind: "flag_change", expiresAt: new Date(t + 3_600_000) }));
     db.envFind.mockResolvedValueOnce({ name: "prod-phi", changeWindowRuleJson: { weekdays: ["Mon"], utcWindows: [], freezes: [{ startUtc: new Date(t - 60_000).toISOString(), endUtc: new Date(t + 3_600_000).toISOString(), reason: "Incident" }] } });
     expect(await getGatewayRequest(caller, "r1")).toMatchObject({ mayProceed: false, reason: "deployment_freeze_active" });
+  });
+});
+
+describe("customer round 24: approval flooding", () => {
+  it("returns the request already waiting for the same action instead of paging approvers again", async () => {
+    db.findFirst.mockResolvedValueOnce(row({ id: "r-existing" }));
+    db.create.mockClear();
+    const again = await createGatewayRequest(caller, { actionKind: "deploy", environment: "production", target: "acme/web", summary: "Ship" }, NOW);
+    expect(again).toMatchObject({ ok: true, request: { id: "r-existing" } });
+    expect(db.create).not.toHaveBeenCalled();
+  });
+  it("refuses a 21st waiting request from one key, and fails closed when the count can't be read", async () => {
+    db.findFirst.mockResolvedValueOnce(null);
+    db.pendingCount.mockResolvedValueOnce(20);
+    db.create.mockClear();
+    expect(await createGatewayRequest(caller, { actionKind: "deploy", environment: "production", target: "acme/web", summary: "Ship" }, NOW)).toEqual({ ok: false, error: "too_many_pending_requests" });
+    db.findFirst.mockResolvedValueOnce(null);
+    db.pendingCount.mockRejectedValueOnce(new Error("db down"));
+    expect(await createGatewayRequest(caller, { actionKind: "deploy", environment: "production", target: "acme/web", summary: "Ship" }, NOW)).toEqual({ ok: false, error: "too_many_pending_requests" });
+    expect(db.create).not.toHaveBeenCalled();
   });
 });

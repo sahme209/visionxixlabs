@@ -7,6 +7,7 @@ import { appendAuditEvent, type AuditEventRepo } from "@/lib/releaseops/auditEve
 import { boundCommitTime } from "@/lib/releaseops/commitLeadTime";
 import { announceDeploymentOutcome } from "@/lib/releaseops/deploymentOutcomeEvents";
 import { mirrorDeploymentToGithub } from "@/lib/releaseops/githubDeploymentMirror";
+import { autoRetryFailedDeployment } from "@/lib/releaseops/autoRetryDeployment";
 
 type Execution = NonNullable<Awaited<ReturnType<DeploymentExecutionRepo["deploymentExecution"]["findFirst"]>>>;
 export type ObserveResult = { ok: true; execution: Execution } | { ok: false; error: string; status: number };
@@ -102,8 +103,18 @@ export async function observeDeploymentExecution(input: { organizationId: string
     } catch { /* observation remains available even if secondary audit storage is unavailable */ }
     // Exactly once per finished deployment: this observation won the snapshot update above.
     if (observed.data.status === "completed" && execution.status !== "completed") {
-      await announceDeploymentOutcome({ ...execution, workflowUrl: observed.data.htmlUrl }, observed.data.conclusion).catch(() => undefined);
-      await mirrorDeploymentToGithub({ execution: { ...execution, workflowUrl: observed.data.htmlUrl }, conclusion: observed.data.conclusion, owner: repository.owner, repo: repository.repo, installationToken: token.token }).catch(() => undefined);
+      // An environment tagged auto-retry:N re-runs a failed deployment before anyone is told it failed;
+      // the outcome is announced once the last attempt finishes.
+      const retry = observed.data.conclusion === "success" || sourceMismatch
+        ? { retried: false as const }
+        : await autoRetryFailedDeployment({ execution, conclusion: observed.data.conclusion, owner: repository.owner, repo: repository.repo, installationToken: token.token }).catch(() => ({ retried: false as const }));
+      if (retry.retried) {
+        const current = await repo.deploymentExecution.findFirst({ where: { id, organizationId } }).catch(() => null);
+        if (current) return { ok: true, execution: current };
+      } else {
+        await announceDeploymentOutcome({ ...execution, workflowUrl: observed.data.htmlUrl }, observed.data.conclusion).catch(() => undefined);
+        await mirrorDeploymentToGithub({ execution: { ...execution, workflowUrl: observed.data.htmlUrl }, conclusion: observed.data.conclusion, owner: repository.owner, repo: repository.repo, installationToken: token.token }).catch(() => undefined);
+      }
     }
   }
   const refreshed: typeof execution = {

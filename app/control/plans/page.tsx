@@ -6,13 +6,17 @@ import { parsePublicPlanSelection } from "@/lib/billing/planSelection";
 import { isSelfServiceBillingEnabled } from "@/lib/billing/publicPlanCatalog";
 import { isolatedRuntimeRequested } from "@/lib/billing/isolatedApplication/runtime";
 import { AI_RATE_CARD } from "@/lib/billing/aiRateCard";
+import { isTenantAdmin } from "@/lib/auth/platformAdmin";
+import { EVALUATION } from "@/lib/billing/evaluationCredit";
+import { readEvaluationState } from "@/lib/billing/evaluationCreditGrant";
+import { StartEvaluationButton } from "@/components/billing/StartEvaluationButton";
 export const dynamic = "force-dynamic";
 
 const usd = (cents: number) => `$${(cents / 100).toFixed(2)}`;
 
 /**
  * The cockpit's plan page follows the public offer on /plans: V19 is free to explore, prepaid AI credits
- * are the only paid part, and enterprises get a scoped evaluation. Seat-based plans are not offered; the
+ * are the only paid part, and companies can start a free evaluation with one click. Seat-based plans are not offered; the
  * seat catalog appears only inside the isolated synthetic TEST runtime for checkout rehearsal.
  */
 export default async function CockpitPlansPage({searchParams}: {searchParams?: Promise<{plan?: string | string[]; interval?: string | string[]}>}) {
@@ -27,6 +31,7 @@ export default async function CockpitPlansPage({searchParams}: {searchParams?: P
   const isolated = isolatedRuntimeRequested();
   const creditPurchasesOpen = !isolated && isSelfServiceBillingEnabled();
   const workspace: PublicCheckoutWorkspace = context.organizationId && context.roles.length ? {status:"ready",organizationId:String(context.organizationId),label:context.workspaceLabel ?? "Current workspace"} : {status:"unavailable"};
+  const evaluation = isolated || !context.organizationId ? null : await readEvaluationState(String(context.organizationId)).catch(() => null);
   return (
     <div>
       <h1 className="text-2xl font-medium tracking-tight">Plan and credits</h1>
@@ -58,14 +63,14 @@ export default async function CockpitPlansPage({searchParams}: {searchParams?: P
           </div>
         </article>
         <article className="flex flex-col rounded-xl border border-white/9 bg-[#111111] p-5">
-          <p className="text-[11px] uppercase tracking-[0.16em] text-zinc-400">Enterprise</p>
-          <h2 className="mt-2 text-lg font-medium text-zinc-100">Scoped evaluation</h2>
+          <p className="text-[11px] uppercase tracking-[0.16em] text-zinc-400">Companies</p>
+          <h2 className="mt-2 text-lg font-medium text-zinc-100">Free evaluation</h2>
           <ul className="mt-4 space-y-2 text-sm leading-6 text-zinc-300">
-            <li>Free, time-boxed evaluation of {AI_RATE_CARD.enterpriseEvaluation.minDays} to {AI_RATE_CARD.enterpriseEvaluation.maxDays} days</li>
-            <li>Capped AI credit grant agreed for the evaluation</li>
+            <li>${EVALUATION.grantCents / 100} of AI credit for {EVALUATION.days} days, started with one click</li>
+            <li>Needs a verified company email; one evaluation per company</li>
             <li>Bring your own key (BYOK) {AI_RATE_CARD.byok}</li>
           </ul>
-          <div className="mt-auto pt-6"><Link href="/contact" className="flex min-h-10 items-center justify-center rounded-lg border border-white/15 px-4 text-sm text-zinc-200 hover:bg-white/5">Talk to us</Link></div>
+          <div className="mt-auto pt-6">{evaluation ? <StartEvaluationButton startedUntil={evaluation.started ? evaluation.expiresAt : null} canManage={isTenantAdmin(context.roles)} /> : <p className="text-xs leading-5 text-zinc-400">The evaluation isn&apos;t available in this workspace right now. Refresh to try again.</p>}</div>
         </article>
       </section>
       <p className="mt-6 text-xs text-zinc-400">Balance, holds and credit transactions are on <Link href="/control/usage-billing" className="underline underline-offset-4">Usage &amp; billing</Link>.</p>

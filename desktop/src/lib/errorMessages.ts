@@ -18,9 +18,19 @@ const MESSAGES: Record<string, string> = {
   member_not_found: "That person is no longer a member. Refresh the list.",
   governance_enrolled_privilege_increase: "Governance is active for this workspace, so role increases wait for a reviewed admission.",
   production_policy_controls_required: "A production policy must require a merged pull request, passing tests and promotion from an earlier environment.",
-  branch_policy_production_policy_required: "Production needs a branch policy for this repository first. Add one in Settings → Branch policies (production requires a merged pull request, passing tests and promotion from an earlier environment). Nothing was dispatched.",
-  branch_policy_production_controls_required: "This repository's production branch policy must require a merged pull request, passing tests and promotion from an earlier environment. Update it in Settings → Branch policies. Nothing was dispatched.",
-  branch_policy_no_matching_ref: "No branch policy for this environment matches that branch or tag. Deploy a matching ref, or add a policy for it in Settings → Branch policies. Nothing was dispatched.",
+  branch_policy_production_policy_required: "Production needs a branch policy for this repository first. Add one in Settings → Git & PRs → Branch policies (production requires a merged pull request, passing tests and promotion from an earlier environment). Nothing was dispatched.",
+  branch_policy_production_controls_required: "This repository's production branch policy must require a merged pull request, passing tests and promotion from an earlier environment. Update it in Settings → Git & PRs → Branch policies. Nothing was dispatched.",
+  branch_policy_no_matching_ref: "No branch policy for this environment matches that branch or tag. Deploy a matching ref, or add a policy for it in Settings → Git & PRs → Branch policies. Nothing was dispatched.",
+  deployment_freeze_active: "This environment is in a deployment freeze. Settings → Environments shows the freeze reason and when it ends. Nothing was dispatched.",
+  outside_change_window: "This environment is outside its change window. Settings → Environments shows when its change window next opens. Nothing was dispatched.",
+  slug_invalid: "Slugs use lowercase letters, digits and hyphens, start with a letter or digit, and have at most 32 characters.",
+  name_invalid: "Give the environment a display name.",
+  workspace_name_invalid: "Use 2 to 80 characters for the workspace name.",
+  workspace_name_unavailable: "The workspace name could not be saved right now. Try again in a moment.",
+  workspace_admin_required: "Only workspace owners and admins can change this.",
+  tier_invalid: "Choose one of the listed tiers.",
+  repository_not_accessible: "V19's GitHub App can't read that repository. Check the owner and name, or add the repository to the V19 App installation on GitHub, then register it again.",
+  repository_name_invalid: "Enter the repository as owner and name, for example acme/web.",
   branch_policy_lookup_failed: "Branch policies couldn't be read, so nothing was dispatched. Try again shortly.",
   branch_policy_release_tag_required: "This environment only deploys release tags. Choose Tag and enter a release tag. Nothing was dispatched.",
   branch_policy_tests_required_no_checks: "This environment requires passing tests, and GitHub has no test results for this commit. Run your CI on it first. Nothing was dispatched.",
@@ -87,6 +97,28 @@ const MESSAGES: Record<string, string> = {
   branch_policy_promotion_digest_mismatch: "This image isn't the one that succeeded in the earlier environment. Promote the same build.",
   image_workflow_missing: "Add .github/workflows/v19-deploy-aws-ecs-image.yml (V19's image deploy template) to this repository, then deploy again.",
   image_workflow_modified: "The repository's v19-deploy-aws-ecs-image.yml differs from V19's template. Restore the template exactly; V19 only runs the published workflow for image deploys.",
+  audit_integrity_unavailable: "The audit log couldn't be checked right now. Try again shortly.",
+  // Configuration variables
+  variable_changed: "Someone changed or removed this value after you loaded it. Reload and try again.",
+  variable_exists: "This environment already has its own value for that name. Edit it instead.",
+  variable_limit_reached: "This workspace has reached its limit of configuration variables.",
+  variables_unavailable: "Configuration couldn't be reached. Try again shortly.",
+  // Deploys and readiness
+  deploy_permission_required: "Your role can't start deployments in this workspace. Ask an owner, admin or operator to deploy, or ask an owner to change your role.",
+  desktop_session_required: "This app's sign-in no longer allows this. Sign in again from Settings, or ask an owner or admin about your access.",
+  certificates_unavailable: "Certificate expiry checks couldn't be read, so V19 can't confirm this deployment is safe. Try again shortly. Nothing was dispatched.",
+  deploy_approval_required: "This deployment needs approval first. Request approval below.",
+  deployment_target_not_configured: "This environment has no deploy workflow or service target yet. Choose one in Settings → Environments. Nothing was dispatched.",
+  deployments_unavailable: "Deployment history couldn't be read. Try again shortly. Nothing was dispatched.",
+  error_budget_exhausted: "This environment has used its error budget. Deploy a fix, or have an owner or admin record a reason to deploy anyway. Nothing was dispatched.",
+  invalid_payload: "Some deploy details are missing. Choose a repository, an environment and a branch or tag.",
+  invalid_repository_full_name: "Enter the repository as owner/name, for example acme/web.",
+  production_bypass_forbidden: "Only workspace owners and admins can use the emergency production bypass.",
+  production_bypass_only: "The emergency bypass applies only to production environments.",
+  production_bypass_reason_required: "Explain the emergency (at least 10 characters) to use the production bypass.",
+  slo_storage_unavailable: "Reliability targets couldn't be read, so V19 can't confirm this deployment is safe. Try again shortly. Nothing was dispatched.",
+  stability_reason_required: "This environment failed repeatedly. Record a reason to deploy again anyway (at least 10 characters).",
+  tenants_unavailable: "Tenant settings couldn't be read. Try again shortly. Nothing was dispatched.",
   image_workflow_unavailable: "The deploy workflow couldn't be read from GitHub. Try again shortly.",
   repository_invalid: "Enter the repository as owner/repo.",
   role_arn_invalid: "Enter an IAM role ARN such as arn:aws:iam::123456789012:role/v19-deploy.",
@@ -101,9 +133,14 @@ const MESSAGES: Record<string, string> = {
   governance_enrolled_connection_increase: "Governance is active for this workspace, so new connections wait for a reviewed admission.",
 };
 
+/** Transport failures from fetch (Chromium, WebKit, Firefox) and the native HTTP client. */
+const OFFLINE = /^(Failed to fetch|Load failed|NetworkError when attempting to fetch resource\.?|The network connection was lost\.?|error sending request.*|The Internet connection appears to be offline\.?)$/i;
+export const OFFLINE_MESSAGE = "V19 couldn't reach its service. Check your connection and try again. Nothing was changed.";
+
 export function humanError(code: string | null | undefined, fallback: string): string {
   if (!code) return fallback;
   if (MESSAGES[code]) return MESSAGES[code];
+  if (OFFLINE.test(code.trim())) return OFFLINE_MESSAGE;
   // A raw snake_case code is never useful to a person; anything else is already a sentence.
   return /^[a-z][a-z0-9_.]*$/.test(code) ? fallback : code;
 }

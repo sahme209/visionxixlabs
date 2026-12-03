@@ -29,7 +29,7 @@ const groups = [
   ] },
   { label: "Organization", items: [
     { href: "/control/members", label: "Members", icon: Users },
-    { href: "/control/usage-billing", label: "Usage & Billing", icon: CreditCard },
+    { href: "/control/usage-billing", label: "Usage & billing", icon: CreditCard },
     { href: "/control/audit-security", label: "Audit & Security", icon: ScrollText },
   ] },
   { label: "Account", items: [

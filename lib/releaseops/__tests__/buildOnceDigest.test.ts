@@ -22,3 +22,11 @@ describe("pickBuildOnceDigest", () => {
     expect(pickBuildOnceDigest([{ artifactDigest: a, status: "passed", signed: false }, { artifactDigest: a, status: "passed", signed: true }], { requireSigned: true })).toEqual({ ok: true, digest: a, signed: true });
   });
 });
+
+describe("build provenance", () => {
+  it("carries the verified attestation's provenance with the digest", () => {
+    const a = "sha256:" + "a".repeat(64);
+    const provenance = { signer: "https://github.com/acme/web/.github/workflows/release.yml@refs/heads/main", sourceRepository: "https://github.com/acme/web", sourceCommit: "c".repeat(40), predicateType: "https://slsa.dev/provenance/v1", slsa: true };
+    expect(pickBuildOnceDigest([{ artifactDigest: a, status: "passed" }, { artifactDigest: a, status: "passed", signed: true, provenance }], { requireSigned: true })).toEqual({ ok: true, digest: a, signed: true, provenance });
+  });
+});

@@ -136,6 +136,15 @@ type CheckResultInput struct {
 
 	// Findings is for security scan checks only; V19 fails a result over the check's critical or high limit.
 	Findings *FindingCounts `json:"findings,omitempty"`
+
+	// Coverage is for code coverage checks only; V19 fails a result under the check's minimum or past its allowed drop.
+	Coverage *CoverageReport `json:"coverage,omitempty"`
+}
+
+// CoverageReport is the coverage CI measured, in percent (0 to 100).
+type CoverageReport struct {
+	LinePercent   float64  `json:"linePercent"`
+	BranchPercent *float64 `json:"branchPercent,omitempty"`
 }
 
 // FindingCounts are a security scan's findings by severity.
@@ -447,6 +456,7 @@ type DeploymentStatus struct {
 	Status             string  `json:"status"`
 	Conclusion         *string `json:"conclusion"`
 	RollbackStatus     *string `json:"rollbackStatus"`
+	AutoRetries        int     `json:"autoRetries"` // re-runs V19 started on its own (auto-retry:N tag)
 	CompletedAt        *string `json:"completedAt"`
 	CreatedAt          string  `json:"createdAt"`
 }
@@ -649,6 +659,67 @@ func (c *Client) GetErrorBudget(ctx context.Context, environment string) (*Error
 	return &out.Data, nil
 }
 
+// SloEnvironmentHealth is one environment's error budget health, from ListErrorBudgets.
+type SloEnvironmentHealth struct {
+	Environment    string  `json:"environment"`
+	Tier           string  `json:"tier"`
+	Target         float64 `json:"target"`
+	WindowDays     int     `json:"windowDays"`
+	Gate           bool    `json:"gate"`
+	Verdict        string  `json:"verdict"`
+	DeploysBlocked bool    `json:"deploysBlocked"`
+	Services       []struct {
+		Service                string   `json:"service"`
+		Availability           float64  `json:"availability"`
+		RemainingBudgetPercent *float64 `json:"remainingBudgetPercent"`
+		BurnRate               *float64 `json:"burnRate"`
+		LastHourBurnRate       *float64 `json:"lastHourBurnRate"`
+		Verdict                string   `json:"verdict"`
+		LastResetAt            *string  `json:"lastResetAt"`
+	} `json:"services"`
+	Resets []struct {
+		Service string `json:"service"`
+		ResetAt string `json:"resetAt"`
+		Reason  string `json:"reason"`
+	} `json:"resets"`
+}
+
+// ListErrorBudgets reads every SLO environment's error budget, worst first. Required scope: slo:report.
+func (c *Client) ListErrorBudgets(ctx context.Context) ([]SloEnvironmentHealth, error) {
+	var out struct {
+		Data struct {
+			Environments []SloEnvironmentHealth `json:"environments"`
+		} `json:"data"`
+	}
+	if err := c.do(ctx, "GET", "/api/v1/slo", nil, &out); err != nil {
+		return nil, err
+	}
+	return out.Data.Environments, nil
+}
+
+// ErrorBudgetReset is the result of ResetErrorBudget.
+type ErrorBudgetReset struct {
+	Environment    string  `json:"environment"`
+	Service        string  `json:"service"`
+	ResetAt        string  `json:"resetAt"`
+	WasExhausted   bool    `json:"wasExhausted"`
+	Verdict        *string `json:"verdict"`
+	DeploysBlocked *bool   `json:"deploysBlocked"`
+}
+
+// ResetErrorBudget gives a service ("*" for all) a fresh error budget after its cause is fixed. The reason is
+// 10 to 500 characters; once a day per service; audited. Required scope: slo:manage with an owner or admin key.
+func (c *Client) ResetErrorBudget(ctx context.Context, environment, service, reason string) (*ErrorBudgetReset, error) {
+	var out struct {
+		Data ErrorBudgetReset `json:"data"`
+	}
+	body := map[string]string{"service": service, "reason": reason}
+	if err := c.do(ctx, "POST", "/api/v1/environments/"+url.PathEscape(environment)+"/slo/reset", body, &out); err != nil {
+		return nil, err
+	}
+	return &out.Data, nil
+}
+
 // GetDeployment reads a deployment's current status. Required scope: deploy:request.
 func (c *Client) GetDeployment(ctx context.Context, id string) (*DeploymentStatus, error) {
 	var out struct {
@@ -660,31 +731,154 @@ func (c *Client) GetDeployment(ctx context.Context, id string) (*DeploymentStatu
 	return &out.Data, nil
 }
 
+// DeploymentOutputs are values a deploy workflow reported, with those of the deployment it promotes from.
+type DeploymentOutputs struct {
+	ID            string            `json:"id"`
+	EnvironmentID string            `json:"environmentId"`
+	Outputs       map[string]string `json:"outputs"`
+	PromotedFrom  *struct {
+		ID            string            `json:"id"`
+		EnvironmentID string            `json:"environmentId"`
+		Outputs       map[string]string `json:"outputs"`
+	} `json:"promotedFrom"`
+}
+
+// RecordDeploymentOutputs reports values the deploy workflow produced, while it runs or up to 15 minutes
+// after it completes. Values that look like credentials are refused. Required scope: deploy:outputs.
+func (c *Client) RecordDeploymentOutputs(ctx context.Context, id string, outputs map[string]string) error {
+	return c.do(ctx, "POST", "/api/v1/deployments/"+url.PathEscape(id)+"/outputs", map[string]any{"outputs": outputs}, nil)
+}
+
+// GetDeploymentOutputs reads a deployment's outputs and those of the deployment it promotes from.
+// Required scope: deploy:outputs.
+func (c *Client) GetDeploymentOutputs(ctx context.Context, id string) (*DeploymentOutputs, error) {
+	var out struct {
+		Data DeploymentOutputs `json:"data"`
+	}
+	if err := c.do(ctx, "GET", "/api/v1/deployments/"+url.PathEscape(id)+"/outputs", nil, &out); err != nil {
+		return nil, err
+	}
+	return &out.Data, nil
+}
+
+// DeploymentNote is one append-only note on a deployment.
+type DeploymentNote struct {
+	ID       string  `json:"id"`
+	Kind     string  `json:"kind"`
+	Text     string  `json:"text"`
+	URL      *string `json:"url"`
+	At       string  `json:"at"`
+	APIKeyID *string `json:"apiKeyId"`
+	UserID   *string `json:"userId"`
+}
+
+// DeploymentAnnotations are a deployment's tags and notes.
+type DeploymentAnnotations struct {
+	ID    string           `json:"id"`
+	Tags  []string         `json:"tags"`
+	Notes []DeploymentNote `json:"notes"`
+}
+
+// DeploymentNoteInput is a note to append. Kind is note, incident, verification or rollback_reason.
+type DeploymentNoteInput struct {
+	Text string `json:"text"`
+	Kind string `json:"kind,omitempty"`
+	URL  string `json:"url,omitempty"`
+}
+
+// DeploymentAnnotationChange adds or removes tags and appends at most one note.
+type DeploymentAnnotationChange struct {
+	AddTags    []string             `json:"addTags,omitempty"`
+	RemoveTags []string             `json:"removeTags,omitempty"`
+	Note       *DeploymentNoteInput `json:"note,omitempty"`
+}
+
+// TaggedDeployment is a deployment found by tag.
+type TaggedDeployment struct {
+	ID                 string   `json:"id"`
+	EnvironmentID      string   `json:"environmentId"`
+	RepositoryFullName string   `json:"repositoryFullName"`
+	SourceRef          *string  `json:"sourceRef"`
+	SourceCommitSha    *string  `json:"sourceCommitSha"`
+	Status             string   `json:"status"`
+	Conclusion         *string  `json:"conclusion"`
+	Tags               []string `json:"tags"`
+	CreatedAt          string   `json:"createdAt"`
+	CompletedAt        *string  `json:"completedAt"`
+}
+
+// AnnotateDeployment adds or removes tags and appends a note. Notes are append-only; text that looks like
+// a credential is refused. Required scope: deploy:annotate.
+func (c *Client) AnnotateDeployment(ctx context.Context, id string, change DeploymentAnnotationChange) (*DeploymentAnnotations, error) {
+	var out struct {
+		Data DeploymentAnnotations `json:"data"`
+	}
+	if err := c.do(ctx, "POST", "/api/v1/deployments/"+url.PathEscape(id)+"/annotations", change, &out); err != nil {
+		return nil, err
+	}
+	return &out.Data, nil
+}
+
+// GetDeploymentAnnotations reads a deployment's tags and notes. Required scope: deploy:annotate.
+func (c *Client) GetDeploymentAnnotations(ctx context.Context, id string) (*DeploymentAnnotations, error) {
+	var out struct {
+		Data DeploymentAnnotations `json:"data"`
+	}
+	if err := c.do(ctx, "GET", "/api/v1/deployments/"+url.PathEscape(id)+"/annotations", nil, &out); err != nil {
+		return nil, err
+	}
+	return &out.Data, nil
+}
+
+// FindDeploymentsByTag lists the newest deployments carrying a tag (at most 100). Environment and limit
+// are optional (empty, 0). Required scope: deploy:annotate.
+func (c *Client) FindDeploymentsByTag(ctx context.Context, tag, environment string, limit int) ([]TaggedDeployment, error) {
+	q := url.Values{"tag": {tag}}
+	if environment != "" {
+		q.Set("environment", environment)
+	}
+	if limit > 0 {
+		q.Set("limit", strconv.Itoa(limit))
+	}
+	var out struct {
+		Data []TaggedDeployment `json:"data"`
+	}
+	if err := c.do(ctx, "GET", "/api/v1/deployments?"+q.Encode(), nil, &out); err != nil {
+		return nil, err
+	}
+	return out.Data, nil
+}
+
 // AuditStreamInput creates or updates an audit log stream. Kind is splunk_hec (URL, Token), datadog
-// (Site, Token) or http (URL, optional bearer Token).
+// (Site, Token), http (URL, optional bearer Token), or object storage s3, azure_blob or gcs (Config only;
+// the cloud trusts V19's OIDC issuer for the returned Subject, so no key is stored).
 type AuditStreamInput struct {
-	Name         string `json:"name"`
-	Kind         string `json:"kind"`
-	URL          string `json:"url,omitempty"`
-	Site         string `json:"site,omitempty"`
-	Token        string `json:"token,omitempty"`
-	Enabled      *bool  `json:"enabled,omitempty"`
-	BackfillDays *int   `json:"backfillDays,omitempty"`
+	Name         string            `json:"name"`
+	Kind         string            `json:"kind"`
+	URL          string            `json:"url,omitempty"`
+	Site         string            `json:"site,omitempty"`
+	Token        string            `json:"token,omitempty"`
+	Config       map[string]string `json:"config,omitempty"`
+	Enabled      *bool             `json:"enabled,omitempty"`
+	BackfillDays *int              `json:"backfillDays,omitempty"`
 }
 
 // AuditStream is a stream as listed; its token is never returned.
 type AuditStream struct {
-	Name                string  `json:"name"`
-	Kind                string  `json:"kind"`
-	URL                 string  `json:"url"`
-	Site                *string `json:"site"`
-	Enabled             bool    `json:"enabled"`
-	HasToken            bool    `json:"hasToken"`
-	DeliveredThrough    string  `json:"deliveredThrough"`
-	DeliveredCount      int     `json:"deliveredCount"`
-	ConsecutiveFailures int     `json:"consecutiveFailures"`
-	LastDeliveredAt     *string `json:"lastDeliveredAt"`
-	LastError           *string `json:"lastError"`
+	Name                string            `json:"name"`
+	Kind                string            `json:"kind"`
+	URL                 string            `json:"url"`
+	Site                *string           `json:"site"`
+	Config              map[string]string `json:"config"`
+	Issuer              string            `json:"issuer,omitempty"`
+	Subject             string            `json:"subject,omitempty"`
+	Enabled             bool              `json:"enabled"`
+	HasToken            bool              `json:"hasToken"`
+	DeliveredThrough    string            `json:"deliveredThrough"`
+	DeliveredCount      int               `json:"deliveredCount"`
+	ConsecutiveFailures int               `json:"consecutiveFailures"`
+	LastDeliveredAt     *string           `json:"lastDeliveredAt"`
+	LastError           *string           `json:"lastError"`
 }
 
 // ListAuditStreams lists audit log streams. Required scope: audit:read.
@@ -707,6 +901,174 @@ func (c *Client) SetAuditStream(ctx context.Context, stream AuditStreamInput) er
 // RemoveAuditStream removes a stream. Required scope: audit:streams. Audited.
 func (c *Client) RemoveAuditStream(ctx context.Context, name string) error {
 	return c.do(ctx, "DELETE", "/api/v1/audit/streams?name="+url.QueryEscape(name), nil, nil)
+}
+
+// CertificateInput adds or refreshes a certificate: a public PEM chain, or a Host (and Port) V19 checks
+// daily. Private keys are refused.
+type CertificateInput struct {
+	Name        string  `json:"name"`
+	PEM         string  `json:"pem,omitempty"`
+	Host        string  `json:"host,omitempty"`
+	Port        int     `json:"port,omitempty"`
+	Environment *string `json:"environment,omitempty"`
+	WarnDays    int     `json:"warnDays,omitempty"`
+}
+
+// Certificate is a tracked certificate with its expiry level (ok, expiring, expired).
+type Certificate struct {
+	Name           string   `json:"name"`
+	Source         string   `json:"source"`
+	Host           *string  `json:"host"`
+	Port           *int     `json:"port"`
+	Environment    *string  `json:"environment"`
+	WarnDays       int      `json:"warnDays"`
+	Subject        string   `json:"subject"`
+	Issuer         string   `json:"issuer"`
+	SANs           []string `json:"sans"`
+	Fingerprint256 string   `json:"fingerprint256"`
+	NotAfter       string   `json:"notAfter"`
+	ChainComplete  bool     `json:"chainComplete"`
+	Trusted        *bool    `json:"trusted"`
+	Level          string   `json:"level"`
+	DaysLeft       int      `json:"daysLeft"`
+	LastError      *string  `json:"lastError"`
+}
+
+// ListCertificates lists tracked certificates, soonest expiry first; environment may be empty.
+// Required scope: cert:read.
+func (c *Client) ListCertificates(ctx context.Context, environment string) ([]Certificate, error) {
+	path := "/api/v1/certificates"
+	if environment != "" {
+		path += "?environment=" + url.QueryEscape(environment)
+	}
+	var out struct {
+		Data []Certificate `json:"data"`
+	}
+	if err := c.do(ctx, "GET", path, nil, &out); err != nil {
+		return nil, err
+	}
+	return out.Data, nil
+}
+
+// SetCertificate adds or refreshes a certificate. Required scope: cert:manage, on a key owned by an owner or
+// admin. Audited.
+func (c *Client) SetCertificate(ctx context.Context, cert CertificateInput) (*Certificate, error) {
+	var out struct {
+		Data Certificate `json:"data"`
+	}
+	if err := c.do(ctx, "PUT", "/api/v1/certificates", cert, &out); err != nil {
+		return nil, err
+	}
+	return &out.Data, nil
+}
+
+// ArchiveCertificate archives a certificate. Required scope: cert:manage. Audited.
+func (c *Client) ArchiveCertificate(ctx context.Context, name string) error {
+	return c.do(ctx, "DELETE", "/api/v1/certificates?name="+url.QueryEscape(name), nil, nil)
+}
+
+// RunbookRunRequest asks to run an executable runbook in one environment.
+type RunbookRunRequest struct {
+	Key          string `json:"key"`
+	Environment  string `json:"environment"`
+	Reason       string `json:"reason"`
+	ChangeTicket string `json:"changeTicket,omitempty"`
+	Source       string `json:"source,omitempty"` // what asked, e.g. "pagerduty:INC-42"; audited
+}
+
+// RunbookRunStarted is the run a request created.
+type RunbookRunStarted struct {
+	ID                string `json:"id"`
+	Status            string `json:"status"`
+	RequiredApprovals int    `json:"requiredApprovals"`
+}
+
+// RunbookRun is one runbook run and its state.
+type RunbookRun struct {
+	ID                string  `json:"id"`
+	RunbookKey        string  `json:"runbookKey"`
+	RunbookTitle      string  `json:"runbookTitle"`
+	Environment       string  `json:"environment"`
+	Reason            string  `json:"reason"`
+	RequestedBy       string  `json:"requestedBy"`
+	RequiredApprovals int     `json:"requiredApprovals"`
+	Approvals         int     `json:"approvals"`
+	Status            string  `json:"status"`
+	Conclusion        *string `json:"conclusion"`
+	WorkflowURL       *string `json:"workflowUrl"`
+	CreatedAt         string  `json:"createdAt"`
+	ExpiresAt         string  `json:"expiresAt"`
+}
+
+// RequestRunbookRun asks to run an executable runbook from an alert, ITSM or a script, as the key's
+// owner. Every runbook gate applies and the run always waits for at least one approval from someone
+// other than the key's owner. Required scope: runbook:request.
+func (c *Client) RequestRunbookRun(ctx context.Context, req RunbookRunRequest) (*RunbookRunStarted, error) {
+	var out struct {
+		Data RunbookRunStarted `json:"data"`
+	}
+	if err := c.do(ctx, "POST", "/api/v1/runbooks/runs", req, &out); err != nil {
+		return nil, err
+	}
+	return &out.Data, nil
+}
+
+// ListRunbookRuns lists the latest 50 runbook runs. Required scope: runbook:request.
+func (c *Client) ListRunbookRuns(ctx context.Context) ([]RunbookRun, error) {
+	var out struct {
+		Data []RunbookRun `json:"data"`
+	}
+	if err := c.do(ctx, "GET", "/api/v1/runbooks/runs", nil, &out); err != nil {
+		return nil, err
+	}
+	return out.Data, nil
+}
+
+// DeploymentBadge is a public status badge for one repository and environment.
+type DeploymentBadge struct {
+	Repository  string `json:"repository"`
+	Environment string `json:"environment"`
+	Label       string `json:"label"`
+	URL         string `json:"url"`
+	Markdown    string `json:"markdown"`
+	CreatedAt   string `json:"createdAt"`
+}
+
+// BadgeInput publishes or relabels a badge; Rotate issues a new URL and stops the old one.
+type BadgeInput struct {
+	Repository  string `json:"repository"`
+	Environment string `json:"environment"`
+	Label       string `json:"label,omitempty"`
+	Rotate      bool   `json:"rotate,omitempty"`
+}
+
+// ListBadges lists active deployment status badges. Required scope: badge:manage.
+func (c *Client) ListBadges(ctx context.Context) ([]DeploymentBadge, error) {
+	var out struct {
+		Data []DeploymentBadge `json:"data"`
+	}
+	if err := c.do(ctx, "GET", "/api/v1/badges", nil, &out); err != nil {
+		return nil, err
+	}
+	return out.Data, nil
+}
+
+// SetBadge publishes a public status badge (version and result only) and returns its URL and README
+// markdown. Required scope: badge:manage on an owner or admin key. Audited.
+func (c *Client) SetBadge(ctx context.Context, badge BadgeInput) (*DeploymentBadge, error) {
+	var out struct {
+		Data DeploymentBadge `json:"data"`
+	}
+	if err := c.do(ctx, "PUT", "/api/v1/badges", badge, &out); err != nil {
+		return nil, err
+	}
+	return &out.Data, nil
+}
+
+// RevokeBadge revokes a badge; its URL stops working. Required scope: badge:manage. Audited.
+func (c *Client) RevokeBadge(ctx context.Context, repository, environment string) error {
+	q := url.Values{"repository": {repository}, "environment": {environment}}
+	return c.do(ctx, "DELETE", "/api/v1/badges?"+q.Encode(), nil, nil)
 }
 
 // ConfigContract states what a change target's content must look like.

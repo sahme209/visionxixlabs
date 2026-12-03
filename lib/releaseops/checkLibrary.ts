@@ -51,7 +51,7 @@ export const CHECK_LIBRARY: readonly LibraryEntry[] = [
   },
   {
     id: "build-once-artifact", category: "Containers", summary: "Makes sure every environment deploys the exact same container image for a release (build once, deploy many). Each deploy job reports the image digest it deployed; V19 fails the release if production gets a different image than staging.",
-    check: { key: "web-image", name: "Same image in every environment", kind: "artifact_digest", stage: "deploy", mode: "blocking", spec: { image: "ghcr.io/acme/web" } },
+    check: { key: "web-image", name: "Same image in every environment", kind: "artifact_digest", stage: "deploy", mode: "blocking", spec: {} },
     source: { release: "V19", url: "https://visionxixlabs.com/docs/releaseops", verifiedOn: "2026-11-28" }, edit: ["image"],
   },
   {
@@ -73,6 +73,11 @@ export const CHECK_LIBRARY: readonly LibraryEntry[] = [
     id: "shellcheck", category: "Code quality", summary: "Checks the repository's shell scripts with ShellCheck and fails on errors.",
     check: { key: "shellcheck", name: "ShellCheck", kind: "marketplace_action", stage: "validate", mode: "advisory", spec: { action: "ludeeus/action-shellcheck", commit: "00cae500b08a931fb5698e11e79bfbd38e612a38", inputs: ["scandir=.", "severity=error"] } },
     source: gh("ludeeus/action-shellcheck", "2.0.0"),
+  },
+  {
+    id: "code-coverage", category: "Code quality", summary: "Blocks a release when line coverage is under 80% or falls more than 2 points against the last passing release. Your test job reports the number; V19 applies the limits.",
+    check: { key: "code-coverage", name: "Code coverage", kind: "code_coverage", stage: "validate", mode: "blocking", spec: { tool: "Your test runner's coverage report", minLinePercent: 80, maxDropPercent: 2 } },
+    edit: ["tool", "minLinePercent"],
   },
   {
     id: "hadolint-dockerfile", category: "Containers", summary: "Lints the Dockerfile with Hadolint and fails on errors.",

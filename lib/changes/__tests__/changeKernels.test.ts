@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { approvalsForRisk, localClock, scoreChangeRisk } from "../changeRisk";
 import { decideStage, stagePolicyFor } from "../blastRadius";
-import { environmentForScope, explainEvent, normalizeEvent } from "../observedChange";
+import { environmentForScope, eventGridToActivityRecord, explainEvent, normalizeEvent } from "../observedChange";
 
 const base = { kind: "config" as const, tier: "prod", blastRadiusPercent: 5, destructive: false, hasRollbackPlan: true, agentInitiated: false, stabilityElevated: false, openIncident: false, localHour: 10, localWeekday: 2 };
 
@@ -83,5 +83,28 @@ describe("bypass detection", () => {
     // The declared role covers that role's own sessions.
     const ok = normalizeEvent("aws_cloudtrail", trail)!;
     expect(explainEvent({ event: ok, deployerNames: [], activity: [{ kind: "governed_change", id: "c1", startedAt: new Date("2026-12-01T11:59:00Z"), endedAt: null, executorIdentity: "arn:aws:iam::123456789012:role/v19-deploy" }] })).toMatchObject({ explained: true });
+  });
+});
+
+describe("customer round 22: LaunchDarkly audit log", () => {
+  it("attributes environment-scoped flag edits to the cloud:ld-<project>-<environment> scope", async () => {
+    const { normalizeEvent, explainEvent } = await import("../observedChange");
+    const e = normalizeEvent("launchdarkly_audit", { _id: "ld1", date: Date.parse("2026-12-01T12:00:00Z"), kind: "flag", name: "New checkout", member: { email: "dev@payco.test" }, accesses: [{ action: "updateOn", resource: "proj/default:env/production:flag/new-checkout" }], target: { resources: ["proj/default:env/production:flag/new-checkout"] } });
+    expect(e).toMatchObject({ eventId: "ld1", actor: "dev@payco.test", action: "launchdarkly:updateOn", resource: "flag/new-checkout", scope: "ld-default-production" });
+    expect(normalizeEvent("launchdarkly_audit", { _id: "ld2", date: 1, accesses: [{ action: "updateName" }], target: { resources: ["proj/default"] } })).toBeNull();
+    const t = normalizeEvent("launchdarkly_audit", { _id: "ld3", date: Date.parse("2026-12-01T12:00:00Z"), token: { name: "v19-deployer" }, accesses: [{ action: "updateFallthrough" }], target: { resources: ["proj/web;mobile:env/prod:flag/x"] } });
+    expect(t).toMatchObject({ actor: "token:v19-deployer", scope: "ld-web-prod" });
+    expect(explainEvent({ event: e!, deployerNames: [], activity: [] })).toMatchObject({ explained: false });
+  });
+});
+
+describe("eventGridToActivityRecord", () => {
+  it("maps a ResourceWriteSuccess event so the Azure normalizer attributes it", () => {
+    const rec = eventGridToActivityRecord({ id: "e1", eventType: "Microsoft.Resources.ResourceDeleteSuccess", eventTime: "2026-12-01T10:00:00Z", data: { operationName: "Microsoft.Storage/storageAccounts/delete", resourceUri: "/subscriptions/ABC/resourceGroups/rg/providers/Microsoft.Storage/storageAccounts/st", subscriptionId: "ABC", authorization: { evidence: { principalId: "spn-1" } } } });
+    expect(normalizeEvent("azure_activity", rec)).toMatchObject({ eventId: "e1", actor: "spn-1", scope: "azure-abc", action: "Microsoft.Storage/storageAccounts/delete" });
+  });
+  it("drops failures, cancels and other event types", () => {
+    expect(eventGridToActivityRecord({ eventType: "Microsoft.Resources.ResourceWriteFailure", data: {} })).toBeNull();
+    expect(eventGridToActivityRecord({ eventType: "Microsoft.Storage.BlobCreated", data: {} })).toBeNull();
   });
 });

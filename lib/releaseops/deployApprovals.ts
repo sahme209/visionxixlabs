@@ -79,6 +79,27 @@ export async function findUsableApproval(input: { organizationId: string; enviro
   return null;
 }
 
+/**
+ * What the requester should be told while an approval is still missing: the latest unused request for
+ * this commit (pending with how many approvals, or rejected with the reason) and who decides.
+ */
+export async function approvalRequestStatus(input: { organizationId: string; environmentId: string; repositoryFullName: string; commitSha: string; deployerUserId: string; requiredApprovals: number; now: Date }): Promise<string> {
+  const groupId = await approverGroupFor(input.organizationId, input.environmentId).catch(() => null);
+  const group = groupId ? await prisma.approverGroup.findFirst({ where: { id: groupId, organizationId: input.organizationId }, select: { name: true } }).catch(() => null) : null;
+  const who = group ? `members of ${group.name}` : "owners or admins other than you";
+  const n = input.requiredApprovals;
+  const latest = await prisma.deployApprovalRequest.findFirst({
+    where: { organizationId: input.organizationId, environmentId: input.environmentId, repositoryFullName: input.repositoryFullName, commitSha: input.commitSha, requestedBy: input.deployerUserId, kind: "deploy", usedAt: null, createdAt: { gt: new Date(input.now.getTime() - APPROVAL_VALID_HOURS * 3_600_000) } },
+    orderBy: { createdAt: "desc" }, select: { status: true, approvals: true, decidedNote: true, expiresAt: true },
+  }).catch(() => null);
+  if (latest?.status === "rejected") return `Your approval request for this commit was rejected${latest.decidedNote ? `: “${latest.decidedNote}”` : "."} Address it, then request approval again.`;
+  if (latest?.status === "pending" && latest.expiresAt > input.now) {
+    const have = approvalsOf(latest.approvals).length;
+    return `Approval requested: ${have} of ${n} recorded. Waiting for ${who} to decide in the web cockpit under Governance.`;
+  }
+  return `Needs ${n} approval${n === 1 ? "" : "s"} from ${who}. Request approval below.`;
+}
+
 /** Claim an approval for one deployment before dispatch. False if someone else used it first. */
 export async function markApprovalUsed(id: string, executionId: string | null): Promise<boolean> {
   const r = await prisma.deployApprovalRequest.updateMany({ where: { id, status: "approved", usedAt: null }, data: { status: "used", usedAt: new Date(), usedByExecutionId: executionId } });
@@ -96,16 +117,16 @@ export async function releaseApprovalClaim(id: string, executionId: string): Pro
  * owner or admin can't have a second person, so the bypass stays one person's audited decision there
  * (and is recorded as such).
  */
-export async function bypassAgreement(input: { organizationId: string; environmentId: string; repositoryFullName: string; commitSha: string; deployerUserId: string; now: Date }): Promise<{ ok: true; approvalId: string | null; soleAdmin: boolean } | { ok: false; error: "bypass_second_person_required" }> {
+export async function bypassAgreement(input: { organizationId: string; environmentId: string; repositoryFullName: string; commitSha: string; deployerUserId: string; now: Date }): Promise<{ ok: true; approvalId: string | null; soleAdmin: boolean; expiresAt?: string } | { ok: false; error: "bypass_second_person_required" }> {
   const membership = await readMembership(input.organizationId);
   if (membership.ownersAndAdmins.length <= 1) return { ok: true, approvalId: null, soleAdmin: true };
   const rows = await prisma.deployApprovalRequest.findMany({
     where: { organizationId: input.organizationId, environmentId: input.environmentId, repositoryFullName: input.repositoryFullName, commitSha: input.commitSha, requestedBy: input.deployerUserId, kind: "bypass", status: "approved", usedAt: null, expiresAt: { gt: input.now } },
-    orderBy: { createdAt: "desc" }, take: 5, select: { id: true, approvals: true },
+    orderBy: { createdAt: "desc" }, take: 5, select: { id: true, approvals: true, expiresAt: true },
   });
   for (const r of rows) {
     const approvers = approvalsOf(r.approvals).map((a) => a.userId);
-    if (approvers.length && approvers.every((u) => u !== input.deployerUserId && membership.ownersAndAdmins.includes(u))) return { ok: true, approvalId: r.id, soleAdmin: false };
+    if (approvers.length && approvers.every((u) => u !== input.deployerUserId && membership.ownersAndAdmins.includes(u))) return { ok: true, approvalId: r.id, soleAdmin: false, ...(r.expiresAt ? { expiresAt: new Date(r.expiresAt).toISOString() } : {}) };
   }
   return { ok: false, error: "bypass_second_person_required" };
 }

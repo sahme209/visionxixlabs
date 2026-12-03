@@ -12,6 +12,7 @@ vi.mock('@/components/cockpit/ProviderLogo',()=>({ProviderLogo:()=>null}));
 vi.mock('@/components/auth/IntegrationConnectionAction',()=>({IntegrationConnectionAction:()=>null}));
 vi.mock('@/lib/db',()=>({prisma:{gitHubInstallation:{findFirst:async()=>null},tenantIntegrationConnection:{findMany:io.connections},connectorSetupSession:{findMany:io.cloud}}}));
 import Integrations from '../page';
+import {SIGNAL_PROVIDERS} from '@/lib/integrations/signals/signalProviders';
 beforeEach(()=>{vi.clearAllMocks();io.context.mockResolvedValue({isAuthenticated:true,organizationId:"org-current",userId:"user-current",email:"reader@example.test",roles:["read_only"]});io.admin.mockReturnValue(false);io.cloud.mockResolvedValue([]);io.connections.mockResolvedValue([]);});
 afterEach(cleanup);
 it('binds Jira setup to the server-rendered workspace/user without broadening viewer controls',async()=>{
@@ -34,7 +35,7 @@ it('discovers existing Outlook and ServiceNow settings without inventing connect
  }
  for(const href of ['/account/integrations/outlook','/account/integrations/servicenow'])expect(io.link.mock.calls.find(([props])=>props.href===href)?.[0].prefetch).toBe(false);
  expect(io.connections).toHaveBeenCalledTimes(1);
- expect(io.connections.mock.calls[0][0].where.provider.in).toEqual(['slack','teams','linear','airflow']);
+ expect(io.connections.mock.calls[0][0].where.provider.in).toEqual(['slack','teams','linear','airflow',...SIGNAL_PROVIDERS]);
 });
 
 it('keeps new setup controls unavailable to a read-only viewer while showing provider purpose',async()=>{

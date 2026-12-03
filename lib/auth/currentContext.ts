@@ -24,6 +24,7 @@ import { createLogger } from "@/lib/observability/logger";
 
 const log = createLogger("auth.currentContext.membershipRetry");
 import { prisma } from "@/lib/db";
+import { readWorkspaceNames } from "@/lib/workspace/workspaceNames";
 import { sessionEndedByPolicy } from "@/lib/auth/sessionPolicy";
 
 export interface CurrentContext {
@@ -85,7 +86,8 @@ export async function currentContext(): Promise<CurrentContext> {
     email: userEmail,
     displayName: session.user.name ?? userEmail,
     organizationId: orgId,
-    workspaceLabel: selectedOrgId && selectedOrgId !== String(personalOrgId) ? `Shared workspace · ${selectedOrgId.slice(-8)}` : deriveWorkspaceLabel(userEmail),
+    workspaceLabel: (await readWorkspaceNames([String(orgId)]).catch(() => new Map<string, string>())).get(String(orgId))
+      ?? (selectedOrgId && selectedOrgId !== String(personalOrgId) ? `Shared workspace · ${selectedOrgId.slice(-8)}` : deriveWorkspaceLabel(userEmail)),
     roles,
   };
 }
@@ -145,6 +147,17 @@ async function resolveWorkspaceRoles(input: {
   // membership legitimately means "not a member," not "bootstrap failed."
   if (input.organizationId === derivedPersonalWorkspaceId) {
     try {
+      // Recovery is for a real account whose bootstrap failed. A still-valid
+      // session token for an account that no longer exists (deleted, or minted
+      // by another deployment sharing the secret) must not recreate ownership.
+      const account = await prisma.user.findUnique({ where: { id: input.userId }, select: { email: true } });
+      if (!account || account.email.toLowerCase() !== input.email.toLowerCase()) {
+        log.error("membership bootstrap retry skipped: session account not found", {
+          userId: input.userId,
+          organizationId: input.organizationId,
+        });
+        return [];
+      }
       await ensurePersonalWorkspaceMembership({ userId: input.userId, email: input.email });
       const membership = await prisma.orgMembership.findUnique({
         where: { userId_organizationId: { userId: input.userId, organizationId: input.organizationId } },

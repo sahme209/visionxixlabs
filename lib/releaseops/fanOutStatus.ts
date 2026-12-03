@@ -9,7 +9,7 @@
  * of its own gates.
  */
 import { planFanOut, type TaggedEnvironment } from "./environmentTags";
-import { decideRingGate, ringOf, type RingGateReason } from "./ringGate";
+import { decideRingGate, previousRingNumber, ringOf, type RingGateReason } from "./ringGate";
 import { changeWindowGate } from "./releaseGates";
 
 export type EnvRolloutState = "deployed" | "rolled_back" | "failed" | "running" | "ready" | "waiting";
@@ -52,7 +52,8 @@ export function fanOutStatus(input: {
     const window = changeWindowGate(windowOf.get(e.id) ?? null, input.now ?? new Date());
     if (!window.ok) return { ...base, state: rolledBack ? "rolled_back" : "waiting", waitingFor: window.error as never };
     const ring = ringOf(e.tags);
-    const gate = decideRingGate({ environmentId: e.id, tags: e.tags, previousRing: ring && ring > 0 ? inRing(ring - 1) : [], sameRing: ring === null ? [] : inRing(ring), executions: input.executions, ...(input.commitSha ? { commitSha: input.commitSha } : {}) });
+    const prevNumber = ring && ring > 0 ? previousRingNumber(ring, input.environments) : null;
+    const gate = decideRingGate({ environmentId: e.id, tags: e.tags, previousRing: prevNumber === null ? [] : inRing(prevNumber), previousRingNumber: prevNumber, sameRing: ring === null ? [] : inRing(ring), executions: input.executions, ...(input.commitSha ? { commitSha: input.commitSha } : {}) });
     if (rolledBack) return { ...base, state: "rolled_back", ...(gate.ok ? {} : { waitingFor: gate.reason }) };
     return gate.ok ? { ...base, state: "ready" } : { ...base, state: "waiting", waitingFor: gate.reason, ...(gate.detail ? { detail: gate.detail } : {}) };
   };

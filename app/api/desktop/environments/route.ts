@@ -12,6 +12,7 @@ import {withUnenrolledConfigurationMutation} from '@/lib/desktop/configurationMu
  * configuration.
  */
 
+import { archivedTenantSlugs } from "@/lib/releaseops/archivedTenant";
 import { NextResponse, type NextRequest } from "next/server";
 import { resolveRequestDesktopSession } from "@/lib/desktop/resolveRequestDesktopSession";
 import { prisma } from "@/lib/db";
@@ -32,6 +33,15 @@ export async function GET(request: NextRequest): Promise<Response> {
     return NextResponse.json({ ok: false, error: "desktop_session_required" }, { status: 401 });
   }
   const r = await buildEnvironmentListResponse(prisma as unknown as EnvironmentListRepo, String(session.organizationId));
+  // Mark environments of archived tenants so the app can keep them out of rollouts and copy lists.
+  const body = r.body as { ok: boolean; data?: { environments?: Array<{ tags?: string[]; archivedTenant?: string | null }> } };
+  if (body.ok && body.data?.environments) {
+    const archived = await archivedTenantSlugs(String(session.organizationId)).catch(() => new Set<string>());
+    for (const e of body.data.environments) {
+      const slug = (e.tags ?? []).find((t) => t.startsWith("tenant:") && archived.has(t.slice(7)))?.slice(7);
+      e.archivedTenant = slug ?? null;
+    }
+  }
   return NextResponse.json(r.body, { status: r.status });
 }
 

@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { Callout, DocFigure, DocHeader, DocSection } from "@/components/docs/DocPrimitives";
+import { Callout, DocFigure, DocFooterNav, DocHeader, DocSection } from "@/components/docs/DocPrimitives";
 
 export const metadata: Metadata = {
   title: "Troubleshooting — V19 Documentation",
@@ -38,12 +38,12 @@ export default function TroubleshootingPage() {
       <DocSection id="reviews" title="A review is stale, expired, or unavailable" kicker="03">
         <p>Check the current proposal, target, permissions, and installed-version guidance. Approval is a review record; it does not prove execution or success. An expired or changed review cannot be treated as current authority.</p>
         <p>Use the normal proposal and independent-review process for current details only after checking whether an original operation already exists. Do not reuse expired approval or work around disabled controls, missing authority, baseline restrictions, or unavailable evidence.</p>
-        <p>For the registered Agent proposal workflow described in the approval guide, separate requester execution remains a local preview and is not production-activated. Your installed version may not include an Execute control. Recovery controls depend on the installed version and surface; this article does not enable them or grant execution authority. Approval permission and execution permission remain separate.</p>
+        <p>Running an approved Agent proposal yourself, as the requester, is still a preview and not turned on in production yet, so your app may not show an Execute button. Recovery controls depend on the installed version and surface; this article does not enable them or grant execution authority. Approval permission and execution permission remain separate.</p>
         <p><Link href="/docs/approval-workflow">Approval and execution boundaries</Link> · <Link href="/docs/releaseops/readiness">Readiness guidance</Link></p>
       </DocSection>
 
       <DocSection id="original-operation" title="The original operation is uncertain or consumed" kicker="04">
-        <p>Read the original saved operation and available outcome evidence using the controls supported by your installed version. Saved metadata is bounded evidence, not complete provider history. A consumed operation cannot be repeated through a replacement request, and waiting for a lease does not restore permission.</p>
+        <p>Read the original saved operation and available outcome evidence using the controls supported by your installed version. Saved metadata is a limited record, not the provider's complete history. A consumed operation cannot be repeated through a replacement request, and waiting for a lease does not restore permission.</p>
         <p>Any provider reconciliation must be read-only and authorized; no automatic reconciliation service is implied. If the result remains uncertain, seek help with a sanitized summary.</p>
         <p><Link href="/docs/approval-workflow#execution">Execution and recovery</Link> · <Link href="/docs/audit-logs">Audit evidence guide</Link></p>
       </DocSection>
@@ -54,6 +54,7 @@ export default function TroubleshootingPage() {
         <p>Keep original operation IDs private and share them only through an approved support channel; do not put them in public posts or URLs. Review what you share yourself; this guide does not promise automatic redaction or a response time.</p>
         <p><Link href="/support">Founding Supporters</Link> funds development; it is separate from technical support.</p>
       </DocSection>
+      <DocFooterNav />
     </>
   );
 }

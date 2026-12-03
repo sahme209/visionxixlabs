@@ -12,7 +12,7 @@ export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
 /**
- * Read-only signal connections (Argo CD, Flux, PagerDuty, Opsgenie, Sentry, Datadog, LaunchDarkly).
+ * Read-only signal connections (every provider in SIGNAL_PROVIDERS: GitOps, incidents, errors, monitors, flags, CI).
  * GET: workspace readers see safe connection state (never the credential).
  * PUT: connection managers validate with one bounded read, then save an encrypted credential.
  * DELETE: connection managers revoke. Connecting grants observation only; nothing here can act in the provider.
@@ -70,7 +70,7 @@ export async function PUT(request: NextRequest, ctx: Ctx): Promise<Response> {
     const expected = existing ? observedWhere(existing) : null;
     // Governance M03: a brand-new connection waits while enrolled; reconnecting or disconnecting an existing one still works.
     if (!existing && !await workspaceUnenrolled(organizationId)) return NextResponse.json({ ok: false, error: "governance_enrolled_connection_increase" }, { status: 409 });
-    const inventoryCount = await descriptor.probe(input.settings, input.secret);
+    const inventoryCount = await descriptor.probe(input.settings, input.secret, { organizationId, now: new Date() });
     await assertSameManager(request, "PUT", provider, session);
     const connectionId = existing?.id ?? randomUUID();
     const encryptedCredential = encryptScopedCredential(JSON.stringify(input.secret), connectionCredentialContext({ organizationId, provider, connectionId }));

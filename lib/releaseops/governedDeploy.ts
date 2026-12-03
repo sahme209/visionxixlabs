@@ -40,6 +40,8 @@ import { buildOnceDigestFor } from "@/lib/releaseops/buildOnceDigest";
 import { changeTicketGate } from "@/lib/releaseops/changeTicketStore";
 import { archivedTenantOf } from "@/lib/releaseops/archivedTenant";
 import { decideSecretScanGate, secretScanGateEnabled } from "@/lib/releaseops/secretScanGate";
+import { certGateEnabled, decideCertificateGate } from "@/lib/certificates/certificateInventory";
+import { decideRepoHardeningGate, repoHardeningEnabled } from "@/lib/releaseops/repoHardeningGate";
 
 /** Refuse a deployment at a release gate and tell subscribed endpoints (best-effort; never changes the refusal). */
 async function gateRefusal(organizationId: string, environmentId: string, repositoryFullName: string, body: { error: string } & Record<string, unknown>, status: number, actorUserId?: string): Promise<NextResponse> {
@@ -51,7 +53,7 @@ async function gateRefusal(organizationId: string, environmentId: string, reposi
   } catch { /* best-effort */ }
   return NextResponse.json({ ok: false, ...body }, { status });
 }
-import { dispatchWorkflow, getOpenSecretScanningAlerts, resolveGitReference } from "@/lib/connectors/github/githubWriteClient";
+import { dispatchWorkflow, getOpenSecretScanningAlerts, getRepositoryHardeningFacts, resolveGitReference } from "@/lib/connectors/github/githubWriteClient";
 import { isDefiniteWorkflowDispatchRejection } from "@/lib/connectors/github/workflowDispatchOutcome";
 import { AWS_ECS_IMAGE_DEPLOY_WORKFLOW_FILENAME } from "@/lib/releaseops/awsEcsImageDeployWorkflowTemplate";
 import { pinnedImage } from "@/lib/releaseops/serviceTargets";
@@ -277,7 +279,7 @@ export async function runGovernedDeploy(request: NextRequest, session: GovernedD
       });
   // Policy refusals (signed commits, PRs, tests, promotion) are audited and announced like other gates.
   if (!policy.ok) {
-    return gateRefusal(organizationId, environmentId, repositoryFullName, { error: policy.error, policyId: policy.policyId ?? null }, 409, String(session.userId));
+    return gateRefusal(organizationId, environmentId, repositoryFullName, { error: policy.error, policyId: policy.policyId ?? null, ...("message" in policy && policy.message ? { message: policy.message } : {}) }, 409, String(session.userId));
   }
   // The branch can't have moved between finding the digest and checking policy.
   if (digestCommit && policy.sourceCommitSha !== digestCommit) return NextResponse.json({ ok: false, error: "source_ref_moved" }, { status: 409 });
@@ -302,6 +304,25 @@ export async function runGovernedDeploy(request: NextRequest, session: GovernedD
         if (secrets.error === "secret_scanning_unavailable") return NextResponse.json(secrets, { status: 503 });
         return gateRefusal(organizationId, environmentId, repositoryFullName, secrets, 409, String(session.userId));
       }
+    }
+    // Repository hardening: with repo-hardening:on, the deployed branch must require review and refuse
+    // force pushes, Actions must not allow every action, and push protection must be on.
+    if (repoHardeningEnabled(environment.tags)) {
+      const facts = await getRepositoryHardeningFacts({ owner: repo.owner, repo: repo.repo, branch: sourceKind === "branch" ? sourceRef : null, installationToken: tokenResult.token }).catch(() => ({ ok: false as const, error: "github_unavailable" }));
+      if (!facts.ok) {
+        if (facts.error.startsWith("github_403")) return gateRefusal(organizationId, environmentId, repositoryFullName, { error: "repository_hardening_permission_missing", message: "V19's GitHub App needs read access to repository administration to check branch protection. Approve the permission for the installation in GitHub, then deploy." }, 409, String(session.userId));
+        return NextResponse.json({ ok: false, error: "repository_hardening_unavailable" }, { status: 503 });
+      }
+      const hardening = decideRepoHardeningGate(repositoryFullName, facts.data);
+      if (!hardening.ok) return gateRefusal(organizationId, environmentId, repositoryFullName, hardening, 409, String(session.userId));
+    }
+    // Certificates: with cert-gate:on, no deploy while an environment certificate is expired or expires
+    // within a week (a deploy onto an expiring certificate is an outage waiting to happen).
+    if (certGateEnabled(environment.tags)) {
+      const certs = await prisma.certificate.findMany({ where: { organizationId, environment: environment.slug, archivedAt: null }, select: { name: true, notAfter: true } }).catch(() => undefined);
+      if (certs === undefined) return NextResponse.json({ ok: false, error: "certificates_unavailable" }, { status: 503 });
+      const certGate = decideCertificateGate(environment.slug, certs, new Date());
+      if (!certGate.ok) return gateRefusal(organizationId, environmentId, repositoryFullName, certGate, 409, String(session.userId));
     }
     // Change management: when the environment requires one, an approved Jira or ServiceNow ticket
     // recorded by the customer's ITSM automation, covering this environment and commit.

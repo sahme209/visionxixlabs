@@ -1,0 +1,31 @@
+// @vitest-environment jsdom
+import { createElement } from "react";
+import { afterEach, describe, expect, it } from "vitest";
+import { cleanup, render, screen, within } from "@testing-library/react";
+import { CustomerListView } from "../CustomerList";
+import { customerList, type CustomerRow } from "@/lib/founder/customerList";
+afterEach(cleanup);
+
+const r: CustomerRow = { organizationId: "org_acme_abc123", score: 40, band: "at_risk", reasons: ["Card payment failed"], paying: true, tier: "pro", lastActiveAt: null, deployments30: 0, aiCalls30: 0, members: 3, createdAt: "2026-06-01T00:00:00.000Z", planStatus: "past_due", paid12mCents: 123_400 };
+
+describe("CustomerListView", () => {
+  it("lists workspaces with health, plan and money, and keeps the sort when filtering", () => {
+    render(createElement(CustomerListView, { list: customerList([r], "all", "paid") }));
+    const table = screen.getByRole("table");
+    expect(within(table).getByRole("link", { name: "Workspace …abc123" }).getAttribute("href")).toBe("/founder/workspaces/org_acme_abc123");
+    expect(within(table).getByText("At risk · 40").getAttribute("title")).toBe("Card payment failed");
+    expect(within(table).getByText(/\(payment failed\)/)).toBeTruthy();
+    expect(within(table).getByText("$1,234")).toBeTruthy();
+    const filters = screen.getByRole("navigation", { name: "Filter" });
+    expect(within(filters).getByRole("link", { name: /Paying/ }).getAttribute("href")).toBe("/founder/workspaces?filter=paying&sort=paid");
+    expect(within(screen.getByRole("navigation", { name: "Sort" })).getByRole("link", { name: "Paid most" }).getAttribute("aria-current")).toBe("true");
+  });
+
+  it("says when the list could not be read or nothing matches", () => {
+    render(createElement(CustomerListView, { list: null }));
+    expect(screen.getByRole("status").textContent).toContain("could not be read");
+    cleanup();
+    render(createElement(CustomerListView, { list: customerList([r], "trial", "attention") }));
+    expect(screen.getByText("No workspace matches this filter.")).toBeTruthy();
+  });
+});

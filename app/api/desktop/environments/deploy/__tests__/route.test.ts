@@ -38,6 +38,8 @@ const mocks = vi.hoisted(() => ({
   approvalClaim: vi.fn(async () => ({ count: 1 })),
   sloSamples: vi.fn(async (): Promise<unknown[]> => []),
   incidentCount: vi.fn(async (): Promise<number> => 0),
+  certificates: vi.fn(async (): Promise<unknown[]> => []),
+  hardening: vi.fn(async (): Promise<unknown> => ({ ok: true, data: { branch: "main", classic: null, rules: [], actions: { allowed_actions: "all" }, pushProtection: "disabled" } })),
 }));
 
 vi.mock("@/lib/releaseops/imageWorkflowVerification", () => ({ verifyImageWorkflowAtCommit: (...a: unknown[]) => mocks.verifyWorkflow(...a), workflowFileAtCommit: (...a: unknown[]) => mocks.workflowFile(...a) }));
@@ -65,6 +67,7 @@ vi.mock("@/lib/db", () => ({
     changeTicketRecord: { findMany: async () => { const r = await mocks.ticket(); return r ? [r] : []; } },
     apiKey: { findFirst: async () => ({ createdBy: "itsm-admin" }) },
     sloSample: { findMany: mocks.sloSamples },
+    certificate: { findMany: mocks.certificates },
   },
 }));
 vi.mock("@/lib/connectors/github/resolveTenantScopedToken", async () => {
@@ -77,6 +80,7 @@ vi.mock("@/lib/connectors/github/githubWriteClient", () => ({
   dispatchWorkflow: mocks.dispatchWorkflow,
   resolveGitReference: mocks.resolveGitReference,
   getOpenSecretScanningAlerts: mocks.secretAlerts,
+  getRepositoryHardeningFacts: mocks.hardening,
 }));
 vi.mock("@/lib/releaseops/auditEventResponder", async () => {
   const actual = await vi.importActual<typeof import("@/lib/releaseops/auditEventResponder")>(
@@ -367,7 +371,7 @@ describe("POST /api/desktop/environments/deploy", () => {
     mocks.incidentCount.mockResolvedValue(1);
     const res = await POST(request({ repositoryFullName: "acme/widgets", environmentId: "env_1" }));
     expect(res.status).toBe(409);
-    expect(await res.json()).toMatchObject({ error: "deploy_approval_required", requiredApprovals: 1, risk: { level: "high", reasons: expect.arrayContaining(["an incident is open", "no rollback plan"]) } });
+    expect(await res.json()).toMatchObject({ error: "deploy_approval_required", requiredApprovals: 1, risk: { level: "high", reasons: expect.arrayContaining(["an incident is open", "no earlier successful deploy here to roll back to"]) } });
     expect(mocks.dispatchWorkflow).not.toHaveBeenCalled();
     mocks.incidentCount.mockResolvedValue(0);
   });
@@ -384,6 +388,37 @@ describe("POST /api/desktop/environments/deploy", () => {
     expect(mocks.dispatchWorkflow).not.toHaveBeenCalled();
     mocks.secretAlerts.mockResolvedValueOnce({ ok: false, error: "github_403: Resource not accessible by integration" });
     expect(await (await POST(request({ repositoryFullName: "acme/widgets", environmentId: "env_1" }))).json()).toMatchObject({ error: "secret_scanning_permission_missing" });
+  });
+
+  it("refuses a repository whose settings let code ship unreviewed when the environment opts in", async () => {
+    const { POST } = await import("../route");
+    mocks.findEnvironment.mockResolvedValue({ id: "env_1", organizationId: "org-1", slug: "prod", tier: "staging", tags: ["repo-hardening:on"], changeWindowRuleJson: null });
+    mocks.findTarget.mockResolvedValue(target);
+    mocks.resolveTenantScopedToken.mockResolvedValue({ ok: true, token: "installation-token" });
+    const res = await POST(request({ repositoryFullName: "acme/widgets", environmentId: "env_1" }));
+    expect(res.status).toBe(409);
+    expect(await res.json()).toMatchObject({ error: "repository_not_hardened", branch: "main", findings: expect.arrayContaining([expect.objectContaining({ code: "reviews_not_required", blocking: true })]) });
+    expect(mocks.hardening).toHaveBeenCalledWith(expect.objectContaining({ owner: "acme", repo: "widgets", branch: "main", installationToken: "installation-token" }));
+    expect(mocks.dispatchWorkflow).not.toHaveBeenCalled();
+    mocks.hardening.mockResolvedValueOnce({ ok: false, error: "github_403: Resource not accessible by integration" });
+    expect(await (await POST(request({ repositoryFullName: "acme/widgets", environmentId: "env_1" }))).json()).toMatchObject({ error: "repository_hardening_permission_missing" });
+    mocks.hardening.mockResolvedValueOnce({ ok: false, error: "github_502: bad gateway" });
+    expect((await POST(request({ repositoryFullName: "acme/widgets", environmentId: "env_1" }))).status).toBe(503);
+  });
+
+  it("refuses while an environment certificate expires within a week when the environment opts in", async () => {
+    const { POST } = await import("../route");
+    mocks.findEnvironment.mockResolvedValue({ id: "env_1", organizationId: "org-1", slug: "prod", tier: "staging", tags: ["cert-gate:on"], changeWindowRuleJson: null });
+    mocks.findTarget.mockResolvedValue(target);
+    mocks.resolveTenantScopedToken.mockResolvedValue({ ok: true, token: "installation-token" });
+    mocks.certificates.mockResolvedValueOnce([{ name: "api", notAfter: new Date(Date.now() + 2 * 86_400_000) }]);
+    const res = await POST(request({ repositoryFullName: "acme/widgets", environmentId: "env_1" }));
+    expect(res.status).toBe(409);
+    expect(await res.json()).toMatchObject({ error: "certificate_expiring", certificates: [{ name: "api" }] });
+    expect(mocks.certificates).toHaveBeenCalledWith(expect.objectContaining({ where: { organizationId: "org-1", environment: "prod", archivedAt: null } }));
+    expect(mocks.dispatchWorkflow).not.toHaveBeenCalled();
+    mocks.certificates.mockRejectedValueOnce(new Error("db"));
+    expect((await POST(request({ repositoryFullName: "acme/widgets", environmentId: "env_1" }))).status).toBe(503);
   });
 
   it("refuses a later ring until the previous ring deployed this commit", async () => {

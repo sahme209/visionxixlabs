@@ -20,7 +20,7 @@ export function governanceJourney(o:GovernanceJourneyObservation):CustomerJourne
  return{next,recovery,steps:[
   {id:'readiness',title:'Sources and coverage',state:active?'verified':current?'attention':'unverified',detail:'Complete current evidence and registered execution coverage are checked separately. A connected account alone establishes neither.'},
   {id:'review',title:'Independent review',state:!current?'unverified':['approved','active'].includes(o.baseline)?'verified':'attention',detail:'Approval records one immutable baseline digest. The requester cannot make the independent decision; any changed revision needs a fresh review.'},
-  {id:'outcome',title:'Verified outcome',state:active?'verified':'unverified',detail:active?'The approved revision is active for the named covered scopes. Provider action outcomes and application health are separate evidence.':'An active enforced revision is not established by this summary. Inspect the exact saved records and coverage.'},
+  {id:'outcome',title:'Verified outcome',state:active?'verified':'unverified',detail:active?'The approved revision is active for the named covered scopes. Provider action outcomes and application health are separate evidence.':'This summary does not show an active, enforced revision. Check the saved records and coverage.'},
   {id:'recovery',title:'Recovery',state:attention?'attention':'unverified',detail:recovery},
  ]};
 }

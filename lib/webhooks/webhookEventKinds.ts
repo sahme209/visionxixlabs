@@ -60,6 +60,10 @@ export type WebhookEventKind =
   | "change.halted"
   // A production change seen in a cloud or cluster audit log that V19 can't explain
   | "change.bypass_detected"
+  | "change.watch_silent"
+  // A tracked TLS certificate entered its warning window, or expired (each announced once)
+  | "certificate.expiring"
+  | "certificate.expired"
   | "deployment.cancelled"
   | "deployment.retried"
   // A deployment finished: succeeded (with the environments that promote from it) or failed
@@ -67,6 +71,8 @@ export type WebhookEventKind =
   | "deployment.failed"
   // A service started spending its error budget fast right after a deployment: roll it back
   | "deployment.error_budget_burn"
+  // An owner or admin reset a service's error budget with a reason
+  | "slo.budget_reset"
   // A test delivery an admin sends from the Webhooks page; sent once, never retried
   | "webhook.ping";
 
@@ -104,11 +110,15 @@ export const WEBHOOK_EVENT_KINDS: ReadonlyArray<WebhookEventKind> = [
   "change.blocked",
   "change.halted",
   "change.bypass_detected",
+  "change.watch_silent",
+  "certificate.expiring",
+  "certificate.expired",
   "deployment.cancelled",
   "deployment.retried",
   "deployment.error_budget_burn",
   "deployment.succeeded",
   "deployment.failed",
+  "slo.budget_reset",
   "webhook.ping",
 ];
 const ALL_KINDS: ReadonlySet<string> = new Set<WebhookEventKind>(WEBHOOK_EVENT_KINDS);

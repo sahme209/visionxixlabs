@@ -1,0 +1,27 @@
+{
+  "dataset": "2026-12-01.1",
+  "task": "support_reply",
+  "generator": "ml/v19-ai/support/generate.mjs",
+  "seeds": {
+    "train": 29001,
+    "val": 29002,
+    "test": 29003
+  },
+  "counts": {
+    "train": 0,
+    "val": 60,
+    "test": 120
+  },
+  "files": {
+    "support-val.jsonl": {
+      "examples": 60,
+      "bytes": 139454,
+      "sha256": "09a7ff2f7b475f9bde03de0466a81b0602b1b3e2f42b22c9a82779fa9e19d12f"
+    },
+    "support-test.jsonl": {
+      "examples": 120,
+      "bytes": 260640,
+      "sha256": "dc57bc0306dfd3dafea2f45814fc1d37b055219e33e2ec523361a86a529e91d2"
+    }
+  }
+}

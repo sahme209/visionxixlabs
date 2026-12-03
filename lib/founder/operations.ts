@@ -24,7 +24,7 @@ export interface PlatformHealth {
   auditStreams: number; auditStreamsFailing: number;
 }
 
-export interface AttentionItem { tone: "failure" | "attention"; area: "money" | "platform" | "customers" | "owner"; text: string; href?: string }
+export interface AttentionItem { tone: "failure" | "attention"; area: "money" | "platform" | "customers" | "owner" | "security"; text: string; href?: string }
 
 const usd = (cents: number) => new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 }).format(cents / 100);
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
@@ -37,14 +37,15 @@ export function failurePct(failed: number, finished: number): number | null {
 const STRIPE_QUIET_DAYS = 14;
 
 /** What needs attention now, failures first. Each line says what happened and what to do. */
-export function attentionItems(m: MoneyOps | null, p: PlatformHealth | null, c: ChecklistProgress | null, now: Date, payingAtRisk = 0): AttentionItem[] {
+export function attentionItems(m: MoneyOps | null, p: PlatformHealth | null, c: ChecklistProgress | null, now: Date, payingAtRisk = 0, leadsWaitingOverDay = 0): AttentionItem[] {
   const out: AttentionItem[] = [];
+  if (leadsWaitingOverDay > 0) out.push({ tone: "attention", area: "customers", text: `${plural(leadsWaitingOverDay, "contact request")} waiting over a day for a reply.`, href: "#contact-requests" });
   if (payingAtRisk > 0) out.push({ tone: "attention", area: "customers", text: `${plural(payingAtRisk, "paying workspace")} at risk. See the reasons under Customer health.`, href: "#customer-health" });
   if (m) {
     if (m.openDisputes > 0) out.push({ tone: "failure", area: "money", text: `${plural(m.openDisputes, "card dispute")} open (${usd(m.openDisputeCents)}). Answer it in Stripe before the deadline or the money is lost.`, href: "https://dashboard.stripe.com/disputes" });
-    if (m.overdueInvoices > 0) out.push({ tone: "failure", area: "money", text: `${plural(m.overdueInvoices, "invoice")} past due (${usd(m.overdueInvoiceCents)}). Open the invoice in Stripe and follow up with the customer.` });
-    if (m.pastDuePlans > 0) out.push({ tone: "attention", area: "money", text: `${plural(m.pastDuePlans, "paid workspace")} with a failed card payment. Stripe retries the card on its retry schedule.` });
-    if (m.cancellingPlans > 0) out.push({ tone: "attention", area: "money", text: `${plural(m.cancellingPlans, "workspace")} set to cancel at the end of the period. Worth a short note asking why.` });
+    if (m.overdueInvoices > 0) out.push({ tone: "failure", area: "money", text: `${plural(m.overdueInvoices, "invoice")} past due (${usd(m.overdueInvoiceCents)}). Stripe sent each one with its payment link.`, href: "#billing-follow-ups" });
+    if (m.pastDuePlans > 0) out.push({ tone: "attention", area: "money", text: `${plural(m.pastDuePlans, "paid workspace")} with a failed card payment. Stripe retries the card on its retry schedule.`, href: "#billing-follow-ups" });
+    if (m.cancellingPlans > 0) out.push({ tone: "attention", area: "money", text: `${plural(m.cancellingPlans, "workspace")} set to cancel at the end of the period.`, href: "#billing-follow-ups" });
     if (m.lastStripeEventAt && now.getTime() - Date.parse(m.lastStripeEventAt) > STRIPE_QUIET_DAYS * 86_400_000) out.push({ tone: "attention", area: "money", text: `No Stripe event received for over ${STRIPE_QUIET_DAYS} days. Check the webhook endpoint in Stripe is still enabled.`, href: "https://dashboard.stripe.com/webhooks" });
   }
   if (p) {

@@ -2622,6 +2622,15 @@ model WorkspaceIncidentWebhook {
 
 /// How long a web sign-in lasts for this workspace before people must sign in again
 /// (enterprise session control). Absent = the default 30-day session.
+/// The name people see for a workspace (the company), set by its owners and admins.
+model WorkspaceProfile {
+  organizationId String   @id
+  name           String
+  updatedBy      String
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+}
+
 model WorkspaceSessionPolicy {
   organizationId  String   @id
   /// Absolute limit: sign in again this many hours after signing in. Null = default (30 days).
@@ -3366,6 +3375,52 @@ model ServiceDeploymentTarget {
   @@index([organizationId])
 }
 
+/// Read-only view of a container registry repository: its newest image versions with the commit CI
+/// built each digest from and where it is deployed. Holds no registry secret: private registries are
+/// read with a short-lived V19 identity the customer's cloud trusts.
+model ImageFeed {
+  id             String    @id @default(cuid())
+  organizationId String
+  name           String
+  /// ecr | acr | gar | oci_public
+  kind           String
+  /// Closed per kind; no secrets (see lib/releaseops/imageFeeds.ts).
+  config         Json
+  /// Full image name, e.g. 123456789012.dkr.ecr.us-east-1.amazonaws.com/api
+  image          String
+  createdBy      String
+  createdAt      DateTime  @default(now())
+  lastReadAt     DateTime?
+  lastError      String?
+
+  @@unique([organizationId, name])
+}
+
+/// Git trigger: deploy a repository to one environment when a branch receives a push, or when a named
+/// workflow succeeds on that branch. It deploys through a chosen API key, as that key's owner, so every
+/// gate a person meets still applies, and revoking the key or removing its owner stops the trigger.
+model PushDeployTrigger {
+  id                 String    @id @default(cuid())
+  organizationId     String
+  repositoryFullName String
+  branch             String
+  environmentId      String
+  /// "push" or "workflow_success"
+  event              String    @default("push")
+  /// Workflow name to wait for when event is "workflow_success"; empty means any workflow.
+  workflowName       String?
+  apiKeyId           String
+  createdByUserId    String
+  createdAt          DateTime  @default(now())
+  lastFiredAt        DateTime?
+  /// "dispatched" or the refusal reason of the last attempt.
+  lastOutcome        String?
+  lastCommitSha      String?
+
+  @@unique([organizationId, repositoryFullName, branch, environmentId], map: "PushDeployTrigger_target_key")
+  @@index([repositoryFullName])
+}
+
 /// Per-repository deploy target that runs the customer's own GitHub Actions workflow (any cloud or
 /// platform). V19 applies every gate, then dispatches the workflow with the environment, the exact
 /// commit and, when CI reported one, the build-once digest.
@@ -3437,6 +3492,14 @@ model DeploymentExecution {
   configDigest       String?
   /// Resolved variables at dispatch: [[key, value], ...] (plain configuration only).
   configSnapshot     Json?
+  /// Values the deploy workflow reported ({ name: value }), read by the deployment that promotes from this one.
+  outputs            Json?
+  /// Labels people and pipelines add to find this deployment later ("release:2.4", "hotfix").
+  tags               String[]  @default([])
+  /// Append-only notes on what happened after the deployment: [{ id, kind, text, url, at, apiKeyId, userId }].
+  annotations        Json?
+  /// Failed-job re-runs V19 started on its own because the environment is tagged auto-retry:N (0 to 3).
+  autoRetryCount     Int       @default(0)
   lastObservedAt     DateTime?
   completedAt        DateTime?
   createdAt          DateTime  @default(now())
@@ -6526,13 +6589,15 @@ model ConfigContract {
   @@unique([organizationId, target])
 }
 
-/// Audit log streaming: push the workspace audit log to Splunk HEC, Datadog Logs or an HTTPS endpoint.
+/// Audit log streaming: push the workspace audit log to Splunk HEC, Datadog Logs, an HTTPS endpoint, or object storage (S3, Azure Blob, GCS).
 model AuditStream {
   id                  String    @id @default(cuid())
   organizationId      String
   name                String
-  /// splunk_hec | datadog | http
+  /// splunk_hec | datadog | http | s3 | azure_blob | gcs
   kind                String
+  /// Object storage streams: bucket, region/account and the identity V19 federates into. No secrets.
+  config              Json?
   /// The resolved destination URL (Datadog: derived from the site).
   url                 String
   /// Datadog site when kind = datadog.
@@ -6554,4 +6619,73 @@ model AuditStream {
 
   @@unique([organizationId, name])
   @@index([enabled])
+}
+
+/// A TLS certificate a workspace depends on: an uploaded public chain, or an endpoint V19 checks daily.
+/// Only public certificate facts are kept; private keys are refused.
+model Certificate {
+  id              String    @id @default(cuid())
+  organizationId  String
+  name            String
+  /// uploaded | endpoint
+  source          String
+  host            String?
+  port            Int?
+  /// Environment slug the certificate serves; the cert-gate:on deploy gate checks these.
+  environment     String?
+  warnDays        Int       @default(30)
+  subject         String
+  issuer          String
+  sans            String[]  @default([])
+  serialNumber    String
+  fingerprint256  String
+  notBefore       DateTime
+  notAfter        DateTime
+  chainLength     Int
+  chainComplete   Boolean
+  /// Endpoint only: the chain is trusted by the public CA store.
+  trusted         Boolean?
+  lastCheckedAt   DateTime?
+  lastError       String?
+  /// Last expiry level announced: ok | expiring | expired.
+  alertLevel      String    @default("ok")
+  archivedAt      DateTime?
+  createdBy       String
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  @@unique([organizationId, name])
+  @@index([organizationId, environment])
+  @@index([archivedAt, notAfter])
+}
+
+/// A public status badge for one repository's deployments to one environment. The token is the only
+/// way to read it; revoking it stops the badge working. Shows version and result only.
+/// An error budget reset: the service's budget counts only samples from resetAt on. Written with a reason by an owner or admin; never edited.
+model SloBudgetReset {
+  id             String   @id @default(cuid())
+  organizationId String
+  environmentId  String
+  /// The service, or "*" for every service in the environment.
+  service        String
+  reason         String
+  resetAt        DateTime @default(now())
+  apiKeyId       String?
+  userId         String?
+
+  @@index([organizationId, environmentId, resetAt])
+}
+
+model DeploymentBadge {
+  id                 String    @id @default(cuid())
+  organizationId     String
+  environmentId      String
+  repositoryFullName String
+  label              String
+  token              String    @unique
+  createdBy          String
+  createdAt          DateTime  @default(now())
+  revokedAt          DateTime?
+
+  @@index([organizationId, environmentId, repositoryFullName])
 }

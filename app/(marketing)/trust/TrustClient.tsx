@@ -38,8 +38,8 @@ const CONTRACTS: ReadonlyArray<{ title: string; body: string; symbol: string }> 
   },
   {
     symbol: "◇",
-    title: "Bounded planning kernel",
-    body: "The orchestration kernel splits oversized resource groups and rejects steps outside configured limits. Enforcement against a released live cloud mutation path is not yet verified.",
+    title: "Size limits on every plan",
+    body: "The planner splits oversized groups of resources and rejects steps outside your configured limits. These limits have not yet been verified against live cloud changes in a released version.",
   },
 ];
 
@@ -64,9 +64,9 @@ const SUBPROCESSORS: ReadonlyArray<{ name: string; purpose: string; data: string
 ];
 
 const COMPLIANCE: ReadonlyArray<{ tag: string; status: "implemented" | "unverified" | "not_certified"; detail: string }> = [
-  { tag: "Approval traceability", status: "implemented", detail: "Actor, decision, and outcome models exist in supported workflows; end-to-end export coverage varies." },
-  { tag: "Secret redaction", status: "implemented", detail: "Application utilities redact supported secret patterns before selected storage and notification paths." },
-  { tag: "Tenant isolation", status: "unverified", detail: "Organization identifiers and access checks exist; every service and restore path still needs deployment-specific verification." },
+  { tag: "Approval traceability", status: "implemented", detail: "Each approval records who asked, who decided and what happened. The audit log and workspace export include these records." },
+  { tag: "Secret redaction", status: "implemented", detail: "Common secret formats (cloud keys, tokens, private keys) are masked before they are stored or sent in notifications." },
+  { tag: "Tenant isolation", status: "unverified", detail: "Every request is checked against your workspace, and records are stored per workspace. This has not yet been tested by an independent party." },
   { tag: "Export, retention + deletion", status: "unverified", detail: "Owners can download all workspace data as JSON from Audit & Security. Audit records are kept for the life of the workspace. Deleting a workspace is done on request through support; customer-configurable retention is not offered yet." },
   { tag: "SOC 2 / ISO 27001", status: "not_certified", detail: "No independent certification or active audit is claimed." },
   { tag: "Customer compliance", status: "not_certified", detail: "Product controls can support a customer program; they do not make a customer compliant automatically." },
@@ -135,7 +135,7 @@ export function TrustClient() {
         <h2 id="hosting-and-health-data" className="text-2xl md:text-3xl font-bold tracking-[-0.02em]">Hosting region and regulated data</h2>
         <dl className="mt-6 grid grid-cols-1 gap-3 md:grid-cols-3">
           <div className="surface-glass rounded-2xl p-5"><dt className="text-[14px] font-semibold text-white">Where it runs</dt><dd className="mt-2 text-[12.5px] leading-relaxed text-zinc-400">The hosted service API runs on Vercel in US East (Washington, D.C.), and the database is Neon PostgreSQL on AWS us-east-1. There is no EU or other regional option yet.</dd></div>
-          <div className="surface-glass rounded-2xl p-5"><dt className="text-[14px] font-semibold text-white">Health and other regulated data</dt><dd className="mt-2 text-[12.5px] leading-relaxed text-zinc-400">V19 is built for deployment records, not patient or cardholder data. It is not designed to store protected health information (PHI) and V19 does not sign business associate agreements (BAAs). Keep PHI out of prompts, tickets, release notes and connected repositories you point V19 at.</dd></div>
+          <div className="surface-glass rounded-2xl p-5"><dt className="text-[14px] font-semibold text-white">Health and other regulated data</dt><dd className="mt-2 text-[12.5px] leading-relaxed text-zinc-400">V19 is built for deployment records, not patient or cardholder data. It is not designed to store protected health information (PHI) and V19 does not sign business associate agreements (BAAs). Keep PHI out of prompts, tickets, release notes and connected repositories you point V19 at. Healthcare and payments teams can still use V19 to govern changes to their own systems: the regulator evidence pack maps those changes to the HIPAA Security Rule, HITRUST CSF or PCI DSS.</dd></div>
           <div className="surface-glass rounded-2xl p-5"><dt className="text-[14px] font-semibold text-white">Encryption</dt><dd className="mt-2 text-[12.5px] leading-relaxed text-zinc-400">Traffic uses TLS. Connector credentials and your own AI provider keys are encrypted with AES-256-GCM before they are stored; the database is encrypted at rest by Neon. Customer-managed keys are not offered.</dd></div>
         </dl>
       </section>
@@ -238,7 +238,7 @@ export function TrustClient() {
                 <div className="flex items-center gap-2">
                   <span className="text-[13px] font-semibold">{c.tag}</span>
                   <span className="ml-auto text-[10px] font-mono uppercase tracking-wider opacity-80">
-                    {c.status.replace("_", " ")}
+                    {{ implemented: "In place", unverified: "Partly in place", not_certified: "Not certified" }[c.status]}
                   </span>
                 </div>
                 <p className="mt-1 text-[12.5px] opacity-90 leading-snug">{c.detail}</p>

@@ -14,7 +14,7 @@ export function actionJourney(o:ActionObservation):CustomerJourney{
  if(uncertain){next={title:'Check the saved outcome',owner:'Designated requester',detail:'Read the durable action record and provider evidence before deciding what happens next.'};recovery='Do not resend. A timeout or missing acknowledgement does not prove that nothing happened.'}
  else if(o.stale||!valid){next={title:'Refresh saved status',owner:'Current workspace member',detail:'Current readiness and permissions are unverified. Load this exact record again.'};recovery='Keep the recorded plan and history. A stale screen cannot authorize another action.'}
  else if(confirmed){next={title:'Review the verified result',owner:'Requester and reviewer',detail:'This exact provider write has a confirmed saved receipt. Review its result and any separate follow-up.'};recovery='This attempt is complete. Any reversal or follow-up needs its own supported, reviewed action.'}
- else if(o.status==='confirmed'){next={title:'Verify the provider evidence',owner:'Designated requester',detail:'The record has no confirmed live provider-write receipt. A simulation or recorded status is not live acceptance.'};recovery='Do not resend. Reconcile the existing attempt; do not infer a provider effect.'}
+ else if(o.status==='confirmed'){next={title:'Verify the provider evidence',owner:'Designated requester',detail:'The record has no confirmation from the provider that the change was made. A simulation or saved status does not prove it happened.'};recovery='Do not resend. Reconcile the existing attempt; do not infer a provider effect.'}
  else if(o.attemptCount===1){next={title:'Review the recorded refusal',owner:'Designated requester',detail:'The attempt is consumed. Inspect the refusal and use only an explicitly supported recovery flow.'};recovery='Do not resend or reset this attempt. A separate recovery may require fresh proof and new independent review.'}
  else if(o.status==='cancelled'){next={title:'Review the cancelled plan',owner:'Designated requester',detail:'This plan cannot execute. Any replacement must be saved and independently reviewed.'};recovery='Keep the cancelled record. Its old approval cannot authorize another plan.'}
  else if(expiry<=o.now){next={title:'Prepare a fresh review',owner:'Designated requester',detail:'This unused plan has expired. Supported renewal clears its old approval and rechecks current access.'};recovery='No automatic renewal or retry. Confirm current targets and content before asking for a new review.'}
@@ -142,8 +142,8 @@ export function releaseJourney(o: ReleaseJourneyObservation): ReleaseJourney {
   }
 
   const recovery = execution?.recovery ?? (o.rollbackAvailability === "yes"
-    ? "A rollback path is declared, not a verified rollback. Review its exact scope, owner, evidence and separate authority."
-    : "A verified recovery path is not established. Record the responsible owner and inspect the supported recovery controls.");
+    ? "A rollback plan is written down but hasn't been tested. Check its scope and owner; running it needs its own approval."
+    : "No tested recovery plan yet. Name an owner and review the recovery options.");
   const review = noPrReview ? "PR not required for this request" : o.prStatus === "approved"
     ? "PR approval recorded" : "PR approval needs review";
   return {
@@ -151,13 +151,13 @@ export function releaseJourney(o: ReleaseJourneyObservation): ReleaseJourney {
     recovery,
     steps: [
       {id: "readiness", title: "Readiness", state: ready ? "verified" : "attention",
-        detail: ready ? "Recorded prerequisite signals are present; this does not authorize execution." : blockers || "Review required release details and current signals."},
+        detail: ready ? "The required checks are in. That alone doesn't approve running it." : blockers || "Review required release details and current signals."},
       {id: "review", title: "Human review", state: "attention",
         detail: `${review}. Exact merge, deployment and ticket actions require separate approvals.`},
       {id: "outcome", title: "Verified outcome", state: "unverified",
         detail: execution?.next.detail ?? (o.status === "closed"
           ? "The release request is closed. Inspect saved provider receipts to verify deployment and application health."
-          : "Read saved execution outcomes and successful-run evidence. This request summary does not establish provider effects or application health.")},
+          : "Read saved execution outcomes and successful-run evidence. This summary doesn't show what changed at the provider or whether the app is healthy.")},
       {id: "recovery", title: "Recovery", state: execution?.recovery ? "attention" : "unverified", detail: recovery},
     ],
   };

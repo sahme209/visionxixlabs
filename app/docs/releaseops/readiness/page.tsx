@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { Callout, DocFeedback, DocFooterNav, DocHeader, DocSection, TrustGrid, DocFigure } from "@/components/docs/DocPrimitives";
 
 export const metadata: Metadata = {
-    title: "Readiness checks — ReleaseOps Documentation",
+    title: "Readiness checks — V19 Documentation",
     description: "How V19 records deployment readiness signals, uncertainty, evidence, and approval gates.",
 };
 
@@ -30,7 +30,7 @@ export default function ReadinessScoringPage() {
                 Any summary or score must be traceable to its source inputs. Missing connectors stay unknown, not green. Organizations configure their own gates; this documentation does not promise a universal numeric threshold.
             </Callout>
 
-            <DocFigure src="/docs/desktop/deployments.webp" alt="The Deployments view with release readiness in the inspector" caption="The release inspector lists recorded readiness; unrecorded items stay marked as unavailable. Synthetic example records." width={1600} height={1067} />
+            <DocFigure src="/docs/desktop/deployments.webp" alt="The Deployments view with release readiness in the inspector" caption="The release inspector lists recorded readiness; unrecorded items stay marked as unavailable. Sample data." width={1600} height={1067} />
             <DocSection id="dimensions" title="Readiness dimensions" kicker="01">
                 <div className="space-y-3">
                     {DIMENSIONS.map(([name, detail]) => (
@@ -78,10 +78,7 @@ export default function ReadinessScoringPage() {
                 />
             </DocSection>
 
-            <DocFooterNav
-                prev={{ href: "/docs/releaseops/connectors", label: "CI/CD connectors" }}
-                next={{ href: "/docs/desktop-install", label: "Install the desktop app" }}
-            />
+            <DocFooterNav />
             <DocFeedback />
         </>
     );
