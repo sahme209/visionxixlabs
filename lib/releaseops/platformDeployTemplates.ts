@@ -13,7 +13,7 @@
 
 import { CHECKOUT_DISPATCHED_COMMIT, v19DispatchInputsYaml, v19ResolveSteps, type DispatchArtifact } from "./v19DispatchInputs";
 
-export type PlatformTarget = "helm" | "kustomize" | "azure_web_app" | "azure_container_apps" | "aws_asg" | "aws_sam" | "gcp_functions" | "gcp_mig" | "ssh_vm";
+export type PlatformTarget = "helm" | "kustomize" | "azure_web_app" | "azure_container_apps" | "aws_asg" | "aws_sam" | "aws_cloudformation" | "aws_s3" | "gcp_functions" | "gcp_mig" | "ssh_vm";
 export const PLATFORM_TARGETS: ReadonlyArray<{ id: PlatformTarget; label: string; summary: string; needs: string }> = [
   { id: "helm", label: "Helm chart", summary: "helm upgrade --install with --atomic and --wait: a release that does not become ready is rolled back to the previous revision automatically, and the release history is printed for the evidence.", needs: "name (release), namespace, path (chart folder in the repository)" },
   { id: "kustomize", label: "Kustomize", summary: "Set the image in a Kustomize overlay, apply it, wait for the Deployment, and undo the rollout if it does not become ready.", needs: "name (Deployment), namespace, path (overlay folder), imageName (image name in the base manifests)" },
@@ -21,6 +21,8 @@ export const PLATFORM_TARGETS: ReadonlyArray<{ id: PlatformTarget; label: string
   { id: "azure_container_apps", label: "Azure Container Apps", summary: "Create a new revision, send it a share of traffic, watch its health, then send it all traffic; traffic goes back to the previous revision if it is unhealthy. Needs multiple-revision mode.", needs: "name, resourceGroup" },
   { id: "aws_asg", label: "AWS Auto Scaling group", summary: "Add a launch template version with the new AMI and start an instance refresh with automatic rollback; the refresh rolls back by itself if instances fail health checks.", needs: "name (Auto Scaling group), region" },
   { id: "aws_sam", label: "AWS SAM", summary: "Build and deploy the SAM application from the dispatched commit through a CloudFormation change set; a failed stack update rolls back automatically.", needs: "name (stack), region, path (template folder)" },
+  { id: "aws_cloudformation", label: "AWS CloudFormation", summary: "Create or update a stack from a template in the dispatched commit through a change set, with per-environment parameters from <template>.<environment>.json (a JSON object of name to value) when present; a failed update rolls back by itself. The stack's outputs are reported to the V19 deployment for the next stage.", needs: "name (stack), region, path (template file)" },
+  { id: "aws_s3", label: "AWS S3 static files", summary: "Sync a build folder from the dispatched commit to a bucket (deleting files the release no longer has) and record which commit is live; a V19 rollback syncs the earlier commit's files.", needs: "name (bucket), region, path (build output folder)" },
   { id: "gcp_functions", label: "Google Cloud Functions", summary: "Deploy a 2nd gen function from the dispatched commit, check it is active, and send traffic back to the previous revision if it is not.", needs: "name, region, runtime, path (source folder)" },
   { id: "gcp_mig", label: "Google managed instance group", summary: "Roll the group to a new instance template one instance at a time with no capacity lost, wait until it is stable, and roll back to the previous template if it is not.", needs: "name (instance group), region" },
   { id: "ssh_vm", label: "Virtual machine (SSH)", summary: "Copy the release to a new folder on the server, switch the current link, restart the service and check its health; switch back and restart if the check fails. Host keys are verified.", needs: "host, user, appDir, service, port, healthPath, path (build output folder)" },
@@ -51,6 +53,9 @@ const UNIT = /^[A-Za-z0-9@._-]{1,100}$/;
 const VALUES_KEY = /^[A-Za-z][A-Za-z0-9]{0,40}(\.[A-Za-z][A-Za-z0-9]{0,40}){0,3}$/;
 const IMAGE_NAME = /^[a-z0-9]([a-z0-9._/:-]{0,200})$/;
 const RUNTIME = /^[a-z]+[0-9]{1,4}$/;
+const STACK = /^[A-Za-z][A-Za-z0-9-]{0,127}$/;
+const BUCKET = /^(?!xn--)(?!.*\.\.)[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$/;
+const TEMPLATE_FILE = /\.(ya?ml|json|template)$/;
 
 const IMAGE_CHECK = `[[ "$ARTIFACT" =~ ^[a-z0-9]([a-z0-9._/:-]{0,250})(@sha256:[0-9a-f]{64})?$ ]] || { echo "Image reference is not allowed."; exit 1; }`;
 const AMI_CHECK = `[[ "$ARTIFACT" =~ ^ami-[0-9a-f]{8,17}$ ]] || { echo "Enter an AMI id such as ami-0123456789abcdef0."; exit 1; }`;
@@ -64,6 +69,8 @@ const ARTIFACT: Record<PlatformTarget, DispatchArtifact | null> = {
   azure_container_apps: image(IMAGE_CHECK),
   aws_asg: { input: "artifact", variable: "ARTIFACT", description: "AMI id to roll out (V19 finds the AMI tagged v19-commit with the commit)", source: "ami", check: AMI_CHECK },
   aws_sam: null,
+  aws_cloudformation: null,
+  aws_s3: null,
   gcp_functions: null,
   gcp_mig: { input: "artifact", variable: "ARTIFACT", description: "Instance template to roll out (V19 finds the template labelled v19-commit with the commit)", source: "instance_template", check: TEMPLATE_CHECK },
   ssh_vm: null,
@@ -78,13 +85,14 @@ export function platformDeployWorkflow(input: PlatformTemplateInput): PlatformTe
   const percent = clamp(input.canaryPercent, 10, 1, 50);
   const name = input.name ?? "";
   const k8s = input.target === "helm" || input.target === "kustomize";
-  const nameOk = k8s ? DNS_LABEL.test(name) : input.target === "ssh_vm" ? true : NAME.test(name);
-  if (!nameOk) return { ok: false, error: k8s ? "The name must be a Kubernetes name: lowercase letters, digits and hyphens." : "The name may use letters, digits, hyphens and underscores." };
+  const nameOk = k8s ? DNS_LABEL.test(name) : input.target === "ssh_vm" ? true : input.target === "aws_cloudformation" ? STACK.test(name) : input.target === "aws_s3" ? BUCKET.test(name) : NAME.test(name);
+  if (!nameOk) return { ok: false, error: k8s ? "The name must be a Kubernetes name: lowercase letters, digits and hyphens." : input.target === "aws_cloudformation" ? "The stack name starts with a letter and uses letters, digits and hyphens." : input.target === "aws_s3" ? "Enter the bucket name: lowercase letters, digits, dots and hyphens." : "The name may use letters, digits, hyphens and underscores." };
   if (k8s && !DNS_LABEL.test(input.namespace ?? "")) return { ok: false, error: "Enter the Kubernetes namespace." };
-  if (["aws_asg", "aws_sam", "gcp_functions", "gcp_mig"].includes(input.target) && !REGION.test(input.region ?? "")) return { ok: false, error: "Enter a region such as us-east-1 or europe-west1." };
+  if (["aws_asg", "aws_sam", "aws_cloudformation", "aws_s3", "gcp_functions", "gcp_mig"].includes(input.target) && !REGION.test(input.region ?? "")) return { ok: false, error: "Enter a region such as us-east-1 or europe-west1." };
   if (input.target.startsWith("azure_") && !RG.test(input.resourceGroup ?? "")) return { ok: false, error: "Enter the Azure resource group." };
-  const needsPath = ["helm", "kustomize", "aws_sam", "gcp_functions", "ssh_vm"].includes(input.target);
+  const needsPath = ["helm", "kustomize", "aws_sam", "aws_cloudformation", "aws_s3", "gcp_functions", "ssh_vm"].includes(input.target);
   const path = input.path ?? (input.target === "aws_sam" || input.target === "gcp_functions" || input.target === "ssh_vm" ? "." : "");
+  if (input.target === "aws_cloudformation" && !(REPO_PATH.test(path) && TEMPLATE_FILE.test(path))) return { ok: false, error: "The path is the template file in the repository, such as infra/stack.yaml." };
   if (needsPath && path !== "." && !REPO_PATH.test(path)) return { ok: false, error: "The path is a folder in the repository, such as charts/api, without .. or a leading /." };
   const health = input.healthPath ?? "/health";
   if (!HEALTH.test(health)) return { ok: false, error: "The health path must start with / and use only letters, digits and / _ . -" };
@@ -284,6 +292,55 @@ ${CHECKOUT_DISPATCHED_COMMIT}
           STATUS=$(aws cloudformation describe-stacks --stack-name "$NAME" --region "$REGION" --query 'Stacks[0].StackStatus' --output text)
           case "$STATUS" in *_COMPLETE) [[ "$STATUS" != *ROLLBACK* ]] || { echo "Stack is $STATUS."; exit 1; };; *) echo "Stack is $STATUS."; exit 1;; esac
 `, `aws-sam-${name}`);
+    case "aws_cloudformation":
+      return ok(checkout + aws + `      - name: Deploy the stack (a failed update rolls back by itself)
+        env:
+          TEMPLATE: ${path}
+          REGION: ${input.region}
+        run: |
+          [ -f "$TEMPLATE" ] || { echo "$TEMPLATE is not in commit $DEPLOY_COMMIT."; exit 1; }
+          PARAMS=()
+          if [ -n "$DEPLOY_ENVIRONMENT" ] && [ -f "\${TEMPLATE%.*}.$DEPLOY_ENVIRONMENT.json" ]; then
+            echo "Using parameters from \${TEMPLATE%.*}.$DEPLOY_ENVIRONMENT.json"
+            mapfile -t KV < <(jq -r 'to_entries[] | "\\(.key)=\\(.value)"' "\${TEMPLATE%.*}.$DEPLOY_ENVIRONMENT.json")
+            [ "\${#KV[@]}" -eq 0 ] || PARAMS=(--parameter-overrides "\${KV[@]}")
+          fi
+          aws cloudformation deploy --template-file "$TEMPLATE" --stack-name "$NAME" --region "$REGION" --capabilities CAPABILITY_IAM CAPABILITY_NAMED_IAM --no-fail-on-empty-changeset --tags "v19-commit=$DEPLOY_COMMIT" "\${PARAMS[@]}"
+          STATUS=$(aws cloudformation describe-stacks --stack-name "$NAME" --region "$REGION" --query 'Stacks[0].StackStatus' --output text)
+          case "$STATUS" in *_COMPLETE) [[ "$STATUS" != *ROLLBACK* ]] || { echo "Stack is $STATUS."; exit 1; };; *) echo "Stack is $STATUS."; exit 1;; esac
+          {
+            echo "### Stack $NAME at commit $DEPLOY_COMMIT: $STATUS"
+            aws cloudformation describe-stacks --stack-name "$NAME" --region "$REGION" --query 'Stacks[0].Outputs[].[OutputKey,OutputValue]' --output text | sed 's/^/    /'
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Report the stack outputs to V19
+        env:
+          REGION: ${input.region}
+          EXECUTION: \${{ inputs.v19_execution }}
+          V19_OUTPUTS_KEY: \${{ secrets.V19_OUTPUTS_KEY }}
+          V19_URL: \${{ vars.V19_URL || 'https://visionxixlabs.com' }}
+        run: |
+          if [ -z "$EXECUTION" ] || [ -z "$V19_OUTPUTS_KEY" ]; then echo "Not reporting outputs: needs a V19 deployment and a V19_OUTPUTS_KEY secret (an API key with deploy:outputs)."; exit 0; fi
+          [[ "$EXECUTION" =~ ^[A-Za-z0-9_-]{1,64}$ ]] || { echo "v19_execution is not a V19 deployment record."; exit 1; }
+          aws cloudformation describe-stacks --stack-name "$NAME" --region "$REGION" --query 'Stacks[0].Outputs' --output json \\
+            | jq -c '{outputs: ((. // []) | map({key: .OutputKey, value: .OutputValue}) | from_entries)}' > "$RUNNER_TEMP/v19-outputs.json"
+          if [ "$(jq '.outputs | length' "$RUNNER_TEMP/v19-outputs.json")" -eq 0 ]; then echo "The stack has no outputs."; exit 0; fi
+          curl -fsS --max-time 20 -X POST -H "Authorization: Bearer $V19_OUTPUTS_KEY" -H 'Content-Type: application/json' --data @"$RUNNER_TEMP/v19-outputs.json" "$V19_URL/api/v1/deployments/$EXECUTION/outputs" > /dev/null
+          echo "Reported $(jq '.outputs | length' "$RUNNER_TEMP/v19-outputs.json") output(s) to V19."
+`, `aws-cloudformation-${name}`);
+    case "aws_s3":
+      return ok(checkout + aws + `      - name: Sync the release to the bucket
+        env:
+          BUILD: ${path}
+          REGION: ${input.region}
+        run: |
+          [ -d "$BUILD" ] || { echo "$BUILD is not a folder in commit $DEPLOY_COMMIT."; exit 1; }
+          aws s3 sync "$BUILD/" "s3://$NAME/" --region "$REGION" --delete --exclude ".v19/*" --only-show-errors
+          printf '{"commit":"%s","environment":"%s","run":"%s"}\\n' "$DEPLOY_COMMIT" "$DEPLOY_ENVIRONMENT" "$GITHUB_RUN_ID" > "$RUNNER_TEMP/release.json"
+          aws s3 cp "$RUNNER_TEMP/release.json" "s3://$NAME/.v19/release.json" --region "$REGION" --only-show-errors
+          LIVE=$(aws s3 cp "s3://$NAME/.v19/release.json" - --region "$REGION" | jq -r .commit)
+          [ "$LIVE" = "$DEPLOY_COMMIT" ] || { echo "The bucket reports commit $LIVE, not $DEPLOY_COMMIT."; exit 1; }
+          echo "### s3://$NAME now serves commit $DEPLOY_COMMIT" >> "$GITHUB_STEP_SUMMARY"
+`, `aws-s3-${name}`);
     case "gcp_functions": {
       const runtime = input.runtime ?? "";
       if (!RUNTIME.test(runtime)) return { ok: false, error: "Enter the function runtime, such as nodejs22 or python312." };

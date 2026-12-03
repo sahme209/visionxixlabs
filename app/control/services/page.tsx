@@ -178,6 +178,22 @@ export default async function ServicesPage({ searchParams }: { searchParams?: Pr
       </details>
 
       <details className="group mt-3 rounded-xl border border-white/[0.07] px-4 py-3 open:pb-5">
+        <summary className="flex cursor-pointer list-none items-center justify-between gap-3 [&::-webkit-details-marker]:hidden"><h3 id="cfn-delete-heading" className="text-sm font-medium">CloudFormation stack delete runbook</h3><span aria-hidden className="text-xs text-zinc-500 group-open:rotate-90">›</span></summary>
+      <section aria-labelledby="cfn-delete-heading">
+        <p className="mt-2 max-w-2xl text-sm text-zinc-400">Generate a workflow that deletes one named CloudFormation stack, then make it a runbook&apos;s execution workflow under <a href="/control/runbooks" className="underline">Runbooks</a>. It runs only as an approved runbook run, after the freeze, change window and change ticket checks pass again. It records the stack and the reason, waits until AWS confirms the stack is gone, and won&apos;t touch a stack with termination protection on. AWS access uses short-lived sign-in (OIDC) through the <code>V19_AWS_DEPLOY_ROLE_ARN</code> repository variable.</p>
+        <form method="get" action="/api/control/templates/cloudformation-delete" className="mt-4 flex max-w-3xl flex-wrap items-end gap-3">
+          <label className="text-xs text-zinc-400">Stack
+            <input name="stack" required pattern="[A-Za-z][A-Za-z0-9\-]*" maxLength={128} placeholder="orders-preview" spellCheck={false} className="mt-1 block w-44 rounded-lg border border-white/10 bg-black/30 px-3 py-2 font-mono text-sm text-zinc-200" />
+          </label>
+          <label className="text-xs text-zinc-400">Region
+            <input name="region" required pattern="[a-z]{2}(-[a-z]+)+-[0-9]{1,2}" maxLength={30} placeholder="us-east-1" spellCheck={false} className="mt-1 block w-36 rounded-lg border border-white/10 bg-black/30 px-3 py-2 font-mono text-sm text-zinc-200" />
+          </label>
+          <button type="submit" className="inline-flex min-h-9 items-center rounded-full bg-[#f3f3f3] px-4 text-sm text-black hover:bg-white">Download workflow</button>
+        </form>
+      </section>
+      </details>
+
+      <details className="group mt-3 rounded-xl border border-white/[0.07] px-4 py-3 open:pb-5">
         <summary className="flex cursor-pointer list-none items-center justify-between gap-3 [&::-webkit-details-marker]:hidden"><h3 id="serverless-templates-heading" className="text-sm font-medium">Serverless deploy templates</h3><span aria-hidden className="text-xs text-zinc-500 group-open:rotate-90">›</span></summary>
       <section aria-labelledby="serverless-templates-heading">
         <p className="mt-2 max-w-2xl text-sm text-zinc-400">Generate a GitHub Actions workflow that shifts traffic gradually and keeps the previous version for rollback. Cloud access uses short-lived sign-in (OIDC) that you set up in your cloud account, named in repository variables; no cloud keys are stored anywhere.</p>
@@ -210,7 +226,7 @@ export default async function ServicesPage({ searchParams }: { searchParams?: Pr
           <label className="text-xs text-zinc-400">Target
             <select name="target" defaultValue="helm" className="mt-1 block rounded-lg border border-white/10 bg-black/30 px-3 py-2 text-sm text-zinc-200">{PLATFORM_TARGETS.map((p) => <option key={p.id} value={p.id}>{p.label}</option>)}</select>
           </label>
-          {[["name", "Name", "checkout-api"], ["namespace", "Namespace", "Kubernetes only"], ["region", "Region", "us-east-1"], ["resourceGroup", "Azure resource group", "Azure only"], ["path", "Repository folder", "charts/api"], ["imageName", "Base image name", "Kustomize only"], ["runtime", "Runtime", "nodejs22"], ["host", "Server host", "SSH only"], ["user", "Server user", "deploy"], ["appDir", "App folder", "/srv/app"], ["service", "Service", "app.service"], ["port", "Server port", "8080"], ["healthPath", "Health path", "/health"]].map(([name, label, placeholder]) => (
+          {[["name", "Name", "checkout-api"], ["namespace", "Namespace", "Kubernetes only"], ["region", "Region", "us-east-1"], ["resourceGroup", "Azure resource group", "Azure only"], ["path", "Repository path", "charts/api or infra/stack.yaml"], ["imageName", "Base image name", "Kustomize only"], ["runtime", "Runtime", "nodejs22"], ["host", "Server host", "SSH only"], ["user", "Server user", "deploy"], ["appDir", "App folder", "/srv/app"], ["service", "Service", "app.service"], ["port", "Server port", "8080"], ["healthPath", "Health path", "/health"]].map(([name, label, placeholder]) => (
             <label key={name} className="text-xs text-zinc-400">{label}
               <input name={name} maxLength={200} placeholder={placeholder} spellCheck={false} className="mt-1 block w-40 rounded-lg border border-white/10 bg-black/30 px-3 py-2 font-mono text-sm text-zinc-200" />
             </label>))}
