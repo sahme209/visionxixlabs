@@ -84,7 +84,7 @@ export function DataBoundaryDiagram() {
         <p className="text-xs uppercase tracking-wider text-zinc-400">{current.crosses ? "Leaves your machine" : "Stays in your environment"}</p>
         <p className="mt-1">{current.detail}</p>
       </div>
-      <p className="mt-3 text-[11px] leading-5 text-zinc-400">Offline AI is a source preview: production enablement, model qualification and disconnected-installation acceptance are not complete. It does not certify that the whole application makes no external network calls.</p>
+      <p className="mt-3 text-[11px] leading-5 text-zinc-400">The free local V19 AI model runs on your own computer today. Customer-hosted offline AI on your own model server is in preview. Either way, other parts of the app (sign-in, connectors, updates) still use the network.</p>
     </figure>
   );
 }

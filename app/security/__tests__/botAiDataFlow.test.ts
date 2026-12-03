@@ -26,9 +26,9 @@ it('explains save, exact prompt data and uncertain results without suggesting au
  expect(within(figure).getByText(/request, metering and receipt metadata/)).toBeTruthy();
  expect(within(figure).getByText(/check that same request; do not resend/)).toBeTruthy();
  const lane=within(figure).getByRole('group',{name:'Separate reviewed app-action workflow'});
- expect(lane.textContent).toContain('different authorized human');
+ expect(lane.textContent).toContain('a different person approves');
  expect(lane.textContent).toContain('requester');
- expect(lane.textContent).toContain('does not call app tools');
+ expect(lane.textContent).toContain('never calls app tools');
 });
 it('retains visible provider/privacy limits and exposes no action or network behavior',()=>{
  const fetch=vi.fn();vi.stubGlobal('fetch',fetch);

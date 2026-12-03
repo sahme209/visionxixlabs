@@ -34,7 +34,7 @@ describe("homepage scope", () => {
   it("bounds illustrative claims and distinguishes records from verified outcomes", async () => {
     const { container } = render(await Home());
     expect(container.textContent).not.toMatch(/never executes a write by itself|interface never invents certainty/i);
-    expect(screen.getByText(/These boards are conceptual examples/).textContent).toContain("A saved request, approval, or workflow is not a verified provider result, application health, or rollback proof");
+    expect(screen.getByText(/Illustrations with sample data/).textContent).toContain("the deployment result and health checks are recorded separately");
     expect(screen.getAllByText("Illustrated record · sample data")).toHaveLength(3);
     expect(screen.getByText("Workflow accepted")).toBeTruthy();
     expect(screen.getByText("No result yet")).toBeTruthy();
@@ -43,7 +43,7 @@ describe("homepage scope", () => {
 
   it("preserves acquisition destinations and makes the tour boundary explicit", async () => {
     render(await Home());
-    for (const [name, href] of [["Explore V19", "/product"], ["Explore the scripted tour", "/demo"], ["Download V19", "/download"], ["Meet the Founding Supporters program", "/support"]]) {
+    for (const [name, href] of [["Explore V19", "/product"], ["Explore the scripted tour", "/demo"], ["Download V19", "/download"], ["See plans", "/plans"]]) {
       const links = screen.getAllByRole("link", { name });
       expect(links.length).toBeGreaterThan(0);
       for (const link of links) expect(link.getAttribute("href")).toBe(href);
