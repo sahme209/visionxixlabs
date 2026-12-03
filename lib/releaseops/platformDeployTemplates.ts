@@ -1,7 +1,8 @@
 /**
  * More deployment workflow templates (parity: Helm, Kustomize, Azure Web Apps, Azure Container Apps,
  * AWS Auto Scaling groups, AWS SAM, Google Cloud Functions, Google managed instance groups, and plain
- * virtual machines over SSH, plus a GitOps repository image commit). Pure.
+ * virtual machines over SSH, plus the Serverless Framework, Cloud Foundry and a GitOps repository image
+ * commit). Pure.
  *
  * Same model as the Kubernetes and serverless templates: a GitHub Actions workflow the team commits to its
  * own repository, dispatched by V19 only after the environment's policy, checks, rings, change window and
@@ -13,7 +14,7 @@
 
 import { CHECKOUT_DISPATCHED_COMMIT, v19DispatchInputsYaml, v19ResolveSteps, type DispatchArtifact } from "./v19DispatchInputs";
 
-export type PlatformTarget = "helm" | "kustomize" | "azure_web_app" | "azure_container_apps" | "aws_asg" | "aws_sam" | "aws_cloudformation" | "aws_s3" | "terraform" | "gitops_image" | "gcp_functions" | "gcp_mig" | "ssh_vm";
+export type PlatformTarget = "helm" | "kustomize" | "azure_web_app" | "azure_container_apps" | "aws_asg" | "aws_sam" | "serverless_framework" | "aws_cloudformation" | "aws_s3" | "terraform" | "gitops_image" | "cloud_foundry" | "gcp_functions" | "gcp_mig" | "ssh_vm";
 export const PLATFORM_TARGETS: ReadonlyArray<{ id: PlatformTarget; label: string; summary: string; needs: string }> = [
   { id: "helm", label: "Helm chart", summary: "helm upgrade --install with --atomic and --wait: a release that does not become ready is rolled back to the previous revision automatically, and the release history is printed for the evidence.", needs: "name (release), namespace, path (chart folder in the repository)" },
   { id: "kustomize", label: "Kustomize", summary: "Set the image in a Kustomize overlay, apply it, wait for the Deployment, and undo the rollout if it does not become ready.", needs: "name (Deployment), namespace, path (overlay folder), imageName (image name in the base manifests)" },
@@ -21,10 +22,12 @@ export const PLATFORM_TARGETS: ReadonlyArray<{ id: PlatformTarget; label: string
   { id: "azure_container_apps", label: "Azure Container Apps", summary: "Create a new revision, send it a share of traffic, watch its health, then send it all traffic; traffic goes back to the previous revision if it is unhealthy. Needs multiple-revision mode.", needs: "name, resourceGroup" },
   { id: "aws_asg", label: "AWS Auto Scaling group", summary: "Add a launch template version with the new AMI and start an instance refresh with automatic rollback; the refresh rolls back by itself if instances fail health checks.", needs: "name (Auto Scaling group), region" },
   { id: "aws_sam", label: "AWS SAM", summary: "Build and deploy the SAM application from the dispatched commit through a CloudFormation change set; a failed stack update rolls back automatically.", needs: "name (stack), region, path (template folder)" },
+  { id: "serverless_framework", label: "Serverless Framework", summary: "Run serverless deploy from the dispatched commit with the V19 environment as the stage (dev when started by hand); CloudFormation rolls a failed update back by itself, and the stack's outputs are reported to the V19 deployment. Version 4 needs a SERVERLESS_ACCESS_KEY secret; version 3 does not.", needs: "name (service name in serverless.yml), region, path (service folder), runtime (Serverless Framework version, for example 3.39.0)" },
   { id: "aws_cloudformation", label: "AWS CloudFormation", summary: "Create or update a stack from a template in the dispatched commit through a change set, with per-environment parameters from <template>.<environment>.json (a JSON object of name to value) when present; a failed update rolls back by itself. The stack's outputs are reported to the V19 deployment for the next stage.", needs: "name (stack), region, path (template file)" },
   { id: "aws_s3", label: "AWS S3 static files", summary: "Sync a build folder from the dispatched commit to a bucket (deleting files the release no longer has) and record which commit is live; a V19 rollback syncs the earlier commit's files.", needs: "name (bucket), region, path (build output folder)" },
   { id: "terraform", label: "Terraform", summary: "Install a signature-checked Terraform, plan the folder from the dispatched commit with that environment's <environment>.tfvars and <environment>.tfbackend when present, write the plan to the job summary and apply exactly that plan. A V19 rollback applies the earlier commit's configuration. Non-sensitive outputs are reported to the V19 deployment.", needs: "name (stack label), path (Terraform folder), runtime (Terraform version, for example 1.9.8), cloud (aws, azure, gcp or none) and region for aws" },
   { id: "gitops_image", label: "GitOps repository (Argo CD or Flux)", summary: "Commit the image V19 checked to a GitOps repository, in a Kustomize overlay or a Helm values file, as one commit that names the V19 deployment. Optionally wait until Argo CD has synced exactly that commit and reports it healthy, and revert the commit by itself if it does not. A V19 rollback commits the earlier image.", needs: "name (Argo CD application), gitopsRepo (owner/repo), gitopsBranch, path (overlay folder or values .yaml file), imageName (for an overlay) or valuesKey (for a values file)" },
+  { id: "cloud_foundry", label: "Cloud Foundry (Tanzu Application Service)", summary: "Push the app from the dispatched commit with a rolling deployment, using manifest.yml and vars-<environment>.yml when present; the previous instances keep serving until the new ones are healthy, and a failed push is cancelled so they stay in place. The app is labelled with the commit.", needs: "name (app), path (app folder), cfOrg, cfSpace; V19_CF_API variable and CF_USERNAME, CF_PASSWORD secrets" },
   { id: "gcp_functions", label: "Google Cloud Functions", summary: "Deploy a 2nd gen function from the dispatched commit, check it is active, and send traffic back to the previous revision if it is not.", needs: "name, region, runtime, path (source folder)" },
   { id: "gcp_mig", label: "Google managed instance group", summary: "Roll the group to a new instance template one instance at a time with no capacity lost, wait until it is stable, and roll back to the previous template if it is not.", needs: "name (instance group), region" },
   { id: "ssh_vm", label: "Virtual machine (SSH)", summary: "Copy the release to a new folder on the server, switch the current link, restart the service and check its health; switch back and restart if the check fails. Host keys are verified.", needs: "host, user, appDir, service, port, healthPath, path (build output folder)" },
@@ -32,7 +35,7 @@ export const PLATFORM_TARGETS: ReadonlyArray<{ id: PlatformTarget; label: string
 
 export interface PlatformTemplateInput {
   target: PlatformTarget; name?: string; namespace?: string; region?: string; resourceGroup?: string; path?: string; imageName?: string; valuesKey?: string;
-  runtime?: string; gitopsRepo?: string; gitopsBranch?: string; cloud?: "aws" | "azure" | "gcp" | "none"; host?: string; user?: string; appDir?: string; service?: string; port?: number; healthPath?: string; canaryPercent?: number; observeMinutes?: number;
+  runtime?: string; gitopsRepo?: string; gitopsBranch?: string; cfOrg?: string; cfSpace?: string; cloud?: "aws" | "azure" | "gcp" | "none"; host?: string; user?: string; appDir?: string; service?: string; port?: number; healthPath?: string; canaryPercent?: number; observeMinutes?: number;
 }
 export type PlatformTemplateResult = { ok: true; filename: string; yaml: string } | { ok: false; error: string };
 
@@ -64,6 +67,8 @@ const TEMPLATE_FILE = /\.(ya?ml|json|template)$/;
 const GITHUB_REPO = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})\/[A-Za-z0-9._-]{1,100}$/;
 const BRANCH = /^(?!-)(?!.*\.\.)(?!.*\/\/)(?!.*\.lock$)[A-Za-z0-9._/-]{1,100}(?<!\/)$/;
 const VALUES_FILE = /\.ya?ml$/;
+const SLS_VERSION = /^[34]\.\d{1,3}\.\d{1,3}$/;
+const CF_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
 
 const IMAGE_CHECK = `[[ "$ARTIFACT" =~ ^[a-z0-9]([a-z0-9._/:-]{0,250})(@sha256:[0-9a-f]{64})?$ ]] || { echo "Image reference is not allowed."; exit 1; }`;
 const AMI_CHECK = `[[ "$ARTIFACT" =~ ^ami-[0-9a-f]{8,17}$ ]] || { echo "Enter an AMI id such as ami-0123456789abcdef0."; exit 1; }`;
@@ -77,10 +82,12 @@ const ARTIFACT: Record<PlatformTarget, DispatchArtifact | null> = {
   azure_container_apps: image(IMAGE_CHECK),
   aws_asg: { input: "artifact", variable: "ARTIFACT", description: "AMI id to roll out (V19 finds the AMI tagged v19-commit with the commit)", source: "ami", check: AMI_CHECK },
   aws_sam: null,
+  serverless_framework: null,
   aws_cloudformation: null,
   aws_s3: null,
   terraform: null,
   gitops_image: image(IMAGE_CHECK),
+  cloud_foundry: null,
   gcp_functions: null,
   gcp_mig: { input: "artifact", variable: "ARTIFACT", description: "Instance template to roll out (V19 finds the template labelled v19-commit with the commit)", source: "instance_template", check: TEMPLATE_CHECK },
   ssh_vm: null,
@@ -116,13 +123,13 @@ export function platformDeployWorkflow(input: PlatformTemplateInput): PlatformTe
   const percent = clamp(input.canaryPercent, 10, 1, 50);
   const name = input.name ?? "";
   const k8s = input.target === "helm" || input.target === "kustomize";
-  const nameOk = k8s ? DNS_LABEL.test(name) : input.target === "ssh_vm" ? true : input.target === "aws_cloudformation" ? STACK.test(name) : input.target === "aws_s3" ? BUCKET.test(name) : NAME.test(name);
+  const nameOk = k8s ? DNS_LABEL.test(name) : input.target === "ssh_vm" ? true : input.target === "cloud_foundry" ? CF_NAME.test(name) : input.target === "aws_cloudformation" ? STACK.test(name) : input.target === "aws_s3" ? BUCKET.test(name) : NAME.test(name);
   if (!nameOk) return { ok: false, error: k8s ? "The name must be a Kubernetes name: lowercase letters, digits and hyphens." : input.target === "aws_cloudformation" ? "The stack name starts with a letter and uses letters, digits and hyphens." : input.target === "aws_s3" ? "Enter the bucket name: lowercase letters, digits, dots and hyphens." : "The name may use letters, digits, hyphens and underscores." };
   if (k8s && !DNS_LABEL.test(input.namespace ?? "")) return { ok: false, error: "Enter the Kubernetes namespace." };
-  if ((["aws_asg", "aws_sam", "aws_cloudformation", "aws_s3", "gcp_functions", "gcp_mig"].includes(input.target) || (input.target === "terraform" && input.cloud === "aws")) && !REGION.test(input.region ?? "")) return { ok: false, error: "Enter a region such as us-east-1 or europe-west1." };
+  if ((["aws_asg", "aws_sam", "serverless_framework", "aws_cloudformation", "aws_s3", "gcp_functions", "gcp_mig"].includes(input.target) || (input.target === "terraform" && input.cloud === "aws")) && !REGION.test(input.region ?? "")) return { ok: false, error: "Enter a region such as us-east-1 or europe-west1." };
   if (input.target.startsWith("azure_") && !RG.test(input.resourceGroup ?? "")) return { ok: false, error: "Enter the Azure resource group." };
-  const needsPath = ["helm", "kustomize", "aws_sam", "aws_cloudformation", "aws_s3", "terraform", "gitops_image", "gcp_functions", "ssh_vm"].includes(input.target);
-  const path = input.path ?? (input.target === "aws_sam" || input.target === "gcp_functions" || input.target === "ssh_vm" || input.target === "terraform" ? "." : "");
+  const needsPath = ["helm", "kustomize", "aws_sam", "serverless_framework", "aws_cloudformation", "aws_s3", "terraform", "gitops_image", "cloud_foundry", "gcp_functions", "ssh_vm"].includes(input.target);
+  const path = input.path ?? (input.target === "aws_sam" || input.target === "serverless_framework" || input.target === "cloud_foundry" || input.target === "gcp_functions" || input.target === "ssh_vm" || input.target === "terraform" ? "." : "");
   if (input.target === "aws_cloudformation" && !(REPO_PATH.test(path) && TEMPLATE_FILE.test(path))) return { ok: false, error: "The path is the template file in the repository, such as infra/stack.yaml." };
   if (needsPath && path !== "." && !REPO_PATH.test(path)) return { ok: false, error: "The path is a folder in the repository, such as charts/api, without .. or a leading /." };
   const health = input.healthPath ?? "/health";
@@ -133,12 +140,13 @@ export function platformDeployWorkflow(input: PlatformTemplateInput): PlatformTe
   if (tfCloud && !["aws", "azure", "gcp", "none"].includes(tfCloud)) return { ok: false, error: "Choose the cloud Terraform signs in to: aws, azure, gcp or none." };
   const gitops = input.target === "gitops_image";
   if (gitops && (!REPO_PATH.test(path) || path === ".")) return { ok: false, error: "The path is the overlay folder or values .yaml file in the GitOps repository, such as apps/api/prod or apps/api/values-prod.yaml." };
-  const cloud = !k8s && !gitops && input.target !== "ssh_vm" && tfCloud !== "none";
+  const cf = input.target === "cloud_foundry";
+  const cloud = !k8s && !gitops && !cf && input.target !== "ssh_vm" && tfCloud !== "none";
   const label = input.target === "ssh_vm" ? `${input.host ?? ""}` : input.namespace ? `${input.namespace}/${name}` : name;
   const header = `name: V19 ${target.label} deploy (${label})
 
 # Generated by V19. Dispatched by V19 after its policy, checks and approvals pass.
-# ${gitops ? "GitOps repository access stays here: add a V19_GITOPS_TOKEN repository secret (a fine-grained token with contents: write on that one repository). Argo CD waiting is optional: V19_ARGOCD_SERVER variable and V19_ARGOCD_TOKEN secret (read-only)." : cloud ? "Cloud access uses short-lived OIDC federation set up in your cloud account; no keys are stored." : tfCloud === "none" ? "Provider credentials come from your Terraform backend and providers' own configuration; V19 holds none." : input.target === "ssh_vm" ? "Server access stays here: add SSH_PRIVATE_KEY and SSH_KNOWN_HOSTS repository secrets." : `Cluster access stays here: add a KUBE_CONFIG repository secret scoped to namespace ${input.namespace}.`}
+# ${cf ? "Cloud Foundry access stays here: set the V19_CF_API repository variable and add CF_USERNAME and CF_PASSWORD secrets for a space-scoped deploy user." : gitops ? "GitOps repository access stays here: add a V19_GITOPS_TOKEN repository secret (a fine-grained token with contents: write on that one repository). Argo CD waiting is optional: V19_ARGOCD_SERVER variable and V19_ARGOCD_TOKEN secret (read-only)." : cloud ? "Cloud access uses short-lived OIDC federation set up in your cloud account; no keys are stored." : tfCloud === "none" ? "Provider credentials come from your Terraform backend and providers' own configuration; V19 holds none." : input.target === "ssh_vm" ? "Server access stays here: add SSH_PRIVATE_KEY and SSH_KNOWN_HOSTS repository secrets." : `Cluster access stays here: add a KUBE_CONFIG repository secret scoped to namespace ${input.namespace}.`}
 on:
   workflow_dispatch:${v19DispatchInputsYaml(artifact)}
 
@@ -327,6 +335,29 @@ ${CHECKOUT_DISPATCHED_COMMIT}
           STATUS=$(aws cloudformation describe-stacks --stack-name "$NAME" --region "$REGION" --query 'Stacks[0].StackStatus' --output text)
           case "$STATUS" in *_COMPLETE) [[ "$STATUS" != *ROLLBACK* ]] || { echo "Stack is $STATUS."; exit 1; };; *) echo "Stack is $STATUS."; exit 1;; esac
 `, `aws-sam-${name}`);
+    case "serverless_framework": {
+      const version = input.runtime ?? "3.39.0";
+      if (!SLS_VERSION.test(version)) return { ok: false, error: "Enter a Serverless Framework version such as 3.39.0 or 4.4.0." };
+      return ok(checkout + aws + `      - name: Deploy with the Serverless Framework (a failed update rolls back by itself)
+        env:
+          SERVICE_DIR: ${path}
+          REGION: ${input.region}
+          SLS_VERSION: ${version}
+          SERVERLESS_ACCESS_KEY: \${{ secrets.SERVERLESS_ACCESS_KEY }}
+        run: |
+          cd "$SERVICE_DIR"
+          compgen -G "serverless.*" > /dev/null || { echo "No serverless configuration in $SERVICE_DIR at commit $DEPLOY_COMMIT."; exit 1; }
+          if [[ "$SLS_VERSION" == 4.* ]] && [ -z "$SERVERLESS_ACCESS_KEY" ]; then echo "Serverless Framework 4 needs a SERVERLESS_ACCESS_KEY secret; use version 3 to deploy without one."; exit 1; fi
+          if [ -f package-lock.json ]; then npm ci --no-audit --no-fund; fi
+          STAGE="\${DEPLOY_ENVIRONMENT:-dev}"
+          echo "STAGE=$STAGE" >> "$GITHUB_ENV"
+          npx --yes "serverless@$SLS_VERSION" deploy --stage "$STAGE" --region "$REGION" --conceal
+          STATUS=$(aws cloudformation describe-stacks --stack-name "$NAME-$STAGE" --region "$REGION" --query 'Stacks[0].StackStatus' --output text)
+          case "$STATUS" in *_COMPLETE) [[ "$STATUS" != *ROLLBACK* ]] || { echo "Stack is $STATUS."; exit 1; };; *) echo "Stack is $STATUS."; exit 1;; esac
+          echo "### $NAME ($STAGE) deployed from commit $DEPLOY_COMMIT: $STATUS" >> "$GITHUB_STEP_SUMMARY"
+${reportOutputs("the service", `aws cloudformation describe-stacks --stack-name "$NAME-$STAGE" --region "${input.region}" --query 'Stacks[0].Outputs' --output json \\
+            | jq -c '{outputs: ((. // []) | map({key: .OutputKey, value: .OutputValue}) | from_entries)}'`)}`, `serverless-${name.toLowerCase()}`);
+    }
     case "aws_cloudformation":
       return ok(checkout + aws + `      - name: Deploy the stack (a failed update rolls back by itself)
         env:
@@ -499,6 +530,46 @@ ${update}
           ${push}
           echo "### Reverted $SHA on $GITOPS_BRANCH" >> "$GITHUB_STEP_SUMMARY"
 `, `gitops-${name.toLowerCase()}`);
+    }
+    case "cloud_foundry": {
+      const org = input.cfOrg ?? "";
+      const space = input.cfSpace ?? "";
+      if (!CF_NAME.test(org) || !CF_NAME.test(space)) return { ok: false, error: "Enter the Cloud Foundry org and space: letters, digits, dots, hyphens and underscores." };
+      return ok(checkout + `      - name: Install the cf CLI (signed package)
+        run: |
+          curl -fsSL https://packages.cloudfoundry.org/debian/cli.cloudfoundry.org.key | sudo gpg --batch --yes --dearmor -o /usr/share/keyrings/cloudfoundry-cli.gpg
+          echo "deb [signed-by=/usr/share/keyrings/cloudfoundry-cli.gpg] https://packages.cloudfoundry.org/debian stable main" | sudo tee /etc/apt/sources.list.d/cloudfoundry-cli.list > /dev/null
+          sudo apt-get update -qq && sudo apt-get install -y -qq cf8-cli
+      - name: Sign in to Cloud Foundry
+        env:
+          CF_API: \${{ vars.V19_CF_API }}
+          CF_USERNAME: \${{ secrets.CF_USERNAME }}
+          CF_PASSWORD: \${{ secrets.CF_PASSWORD }}
+          ORG: ${org}
+          SPACE: ${space}
+        run: |
+          [[ "$CF_API" =~ ^https://[A-Za-z0-9.-]+(:[0-9]{1,5})?$ ]] || { echo "Set the V19_CF_API variable to your API endpoint, such as https://api.sys.example.com."; exit 1; }
+          [ -n "$CF_USERNAME" ] && [ -n "$CF_PASSWORD" ] || { echo "Add the CF_USERNAME and CF_PASSWORD repository secrets."; exit 1; }
+          cf api "$CF_API"
+          cf auth
+          cf target -o "$ORG" -s "$SPACE"
+      - name: Push with a rolling deployment (the previous instances keep serving if it fails)
+        env:
+          APP_DIR: ${path}
+        run: |
+          cd "$APP_DIR"
+          ARGS=()
+          if [ -f manifest.yml ]; then ARGS+=(-f manifest.yml); fi
+          if [ -n "$DEPLOY_ENVIRONMENT" ] && [ -f "vars-$DEPLOY_ENVIRONMENT.yml" ]; then ARGS+=(--vars-file "vars-$DEPLOY_ENVIRONMENT.yml"); fi
+          if ! cf push "$NAME" "\${ARGS[@]}" --strategy rolling; then
+            echo "The new instances did not become healthy; cancelling so the previous ones keep serving."
+            cf cancel-deployment "$NAME" || true
+            exit 1
+          fi
+          cf set-label app "$NAME" "v19-commit=$DEPLOY_COMMIT"
+          cf app "$NAME"
+          echo "### $NAME runs commit $DEPLOY_COMMIT" >> "$GITHUB_STEP_SUMMARY"
+`, `cloud-foundry-${name.toLowerCase()}`);
     }
     case "gcp_functions": {
       const runtime = input.runtime ?? "";

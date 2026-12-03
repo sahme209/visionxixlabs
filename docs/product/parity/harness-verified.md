@@ -41,7 +41,7 @@ Every row of `docs/product/parity/harness-features.md` (H-001 to H-311) was chec
 | H-020 | AWS Auto Scaling Group deployments (CD) | HAS | ASG template: new launch template version + instance refresh with AutoRollback — platformDeployTemplates.ts on Control → Services, added 1 Dec 2026 |
 | H-021 | AWS SAM deployments (CD) | HAS | SAM template: sam build/deploy via change set; CloudFormation rolls back failed updates — platformDeployTemplates.ts on Control → Services, added 1 Dec 2026 |
 | H-022 | Spot Elastigroup deployments (CD) | N/A | Niche Spot.io platform |
-| H-023 | Serverless.com framework deployments (CD) | MISSING | No Serverless.com template; importer maps only |
+| H-023 | Serverless.com framework deployments (CD) | HAS | Serverless Framework template (Round 46): OIDC sign-in, `serverless deploy` with the V19 environment as stage, rollback-state check and stack outputs reported (lib/releaseops/platformDeployTemplates.ts, serverless_framework) |
 | H-024 | Azure Web Apps deployments (CD) | HAS | Azure Web Apps template: staging slot, health check, swap — platformDeployTemplates.ts on Control → Services, added 1 Dec 2026 |
 | H-025 | Azure Functions deployments (CD) | USES | lib/releaseops/serverlessDeployTemplates.ts azure_functions (staging slot swap) |
 | H-026 | Azure Container Apps deployments (CD) | HAS | Azure Container Apps template: new revision, traffic split, health, revert traffic — platformDeployTemplates.ts on Control → Services, added 1 Dec 2026 |
@@ -49,7 +49,7 @@ Every row of `docs/product/parity/harness-features.md` (H-001 to H-311) was chec
 | H-028 | Google Cloud Run deployments (CD) | USES | lib/releaseops/serverlessDeployTemplates.ts gcp_cloud_run (revision traffic split) |
 | H-029 | Google Cloud Functions deployments (CD) | HAS | Cloud Functions (2nd gen) template: deploy, check ACTIVE, send traffic to previous revision on failure — platformDeployTemplates.ts on Control → Services, added 1 Dec 2026 |
 | H-030 | Google Managed Instance Group deployments (CD) | HAS | MIG template: rolling update max-unavailable 0, wait-until stable, roll back to previous template — platformDeployTemplates.ts on Control → Services, added 1 Dec 2026 |
-| H-031 | Tanzu Application Service deployments (CD) | MISSING | No TAS/Cloud Foundry template |
+| H-031 | Tanzu Application Service deployments (CD) | HAS | Cloud Foundry template (Round 46): signed cf CLI install, space-scoped sign-in, rolling `cf push` with per-environment vars, cancel on failure, commit label (lib/releaseops/platformDeployTemplates.ts, cloud_foundry) |
 | H-032 | SSH (VM) deployments (CD) | HAS | SSH template: release folder, atomic symlink switch, systemd restart, health check, switch back; host keys verified — platformDeployTemplates.ts on Control → Services, added 1 Dec 2026 |
 | H-033 | WinRM deployments (CD) | MISSING | No WinRM/IIS deploy template |
 | H-034 | Custom deployments (Deployment Templates) (CD) | USES | Any platform via customer workflow: WorkflowDeploymentTarget (prisma/schema.prisma) dispatched by app/api/desktop/environments/deploy/route.ts |
@@ -335,14 +335,14 @@ Every row of `docs/product/parity/harness-features.md` (H-001 to H-311) was chec
 
 | Status | Count |
 |---|---|
-| HAS | 68 |
+| HAS | 70 |
 | USES | 68 |
 | PARTIAL | 79 |
-| MISSING | 34 |
+| MISSING | 32 |
 | N/A | 62 |
 | **Total** | **311** |
 
-HAS + USES = 136 of 311 (44%). Leaving out N/A, 136 of 249 applicable rows (55%) are fully covered, 79 are partial and 34 are missing.
+HAS + USES = 138 of 311 (44%). Leaving out N/A, 138 of 249 applicable rows (55%) are fully covered, 79 are partial and 32 are missing.
 
 ## MISSING items ranked by buyer importance (top 30)
 
@@ -377,4 +377,4 @@ HAS + USES = 136 of 311 (44%). Leaving out N/A, 136 of 249 applicable rows (55%)
 29. **H-132 Template reconciliation.** Track the template version V19 generated in each repository and open PRs that upgrade outdated copies.
 30. ~~**H-011 Kubernetes Delete step.**~~ Partly done 2 Dec 2026 (round 41). Add a governed delete runbook template scoped to one namespace and resource kind.
 
-Other MISSING rows, lower priority: H-021, H-023, H-030, H-031, H-033, H-044, H-072, H-075, H-077, H-113, H-117, H-128, H-130, H-133, H-153, H-246, H-270, H-271, H-279, H-297, H-299.
+Other MISSING rows, lower priority: H-021, H-030, H-033, H-044, H-072, H-075, H-077, H-113, H-117, H-128, H-130, H-133, H-153, H-246, H-270, H-271, H-279, H-297, H-299.

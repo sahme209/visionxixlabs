@@ -20,6 +20,8 @@ const platform: PlatformTemplateInput[] = [
   { target: "terraform", name: "network", path: "infra/network", cloud: "aws", region: "us-east-1" },
   { target: "gitops_image", name: "api-prod", gitopsRepo: "acme/gitops", path: "apps/api/prod", imageName: "ghcr.io/acme/api" },
   { target: "gitops_image", name: "api-prod", gitopsRepo: "acme/gitops", path: "apps/api/values-prod.yaml" },
+  { target: "serverless_framework", name: "orders-api", region: "us-east-1" },
+  { target: "cloud_foundry", name: "shop-web", cfOrg: "acme", cfSpace: "prod" },
   { target: "gcp_functions", name: "fn", region: "europe-west1", runtime: "nodejs22" },
   { target: "gcp_mig", name: "web-mig", region: "europe-west1" },
   { target: "ssh_vm", host: "app1.example.com", user: "deploy", appDir: "/srv/app", service: "app" },

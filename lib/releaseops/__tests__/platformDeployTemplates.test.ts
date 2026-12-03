@@ -13,6 +13,8 @@ const valid: Record<string, PlatformTemplateInput> = {
   azure_container_apps: { target: "azure_container_apps", name: "shop-api", resourceGroup: "rg-shop", canaryPercent: 20 },
   aws_asg: { target: "aws_asg", name: "web-asg", region: "us-east-1" },
   aws_sam: { target: "aws_sam", name: "orders", region: "us-east-1", path: "services/orders" },
+  serverless_framework: { target: "serverless_framework", name: "orders-api", region: "us-east-1", path: "services/orders" },
+  cloud_foundry: { target: "cloud_foundry", name: "shop-web", path: "dist", cfOrg: "acme", cfSpace: "prod" },
   aws_cloudformation: { target: "aws_cloudformation", name: "orders-stack", region: "us-east-1", path: "infra/stack.yaml" },
   aws_s3: { target: "aws_s3", name: "www.acme-site.com", region: "us-east-1", path: "dist" },
   terraform: { target: "terraform", name: "network", path: "infra/network", cloud: "aws", region: "us-east-1", runtime: "1.9.8" },
@@ -33,8 +35,8 @@ describe("platform deploy workflow templates", () => {
     expect(doc.permissions.contents).toBe("read");
     for (const uses of r.yaml.match(/uses: \S+/g) ?? []) expect(uses).toMatch(/@[0-9a-f]{40}$/);
     const secrets = r.yaml.match(/secrets\.[A-Z0-9_]+/g) ?? [];
-    expect(secrets.every((s) => ["secrets.KUBE_CONFIG", "secrets.SSH_PRIVATE_KEY", "secrets.SSH_KNOWN_HOSTS", "secrets.V19_OUTPUTS_KEY", "secrets.V19_GITOPS_TOKEN", "secrets.V19_ARGOCD_TOKEN"].includes(s))).toBe(true);
-    if (["helm", "kustomize", "ssh_vm", "gitops_image"].includes(target)) expect(doc.permissions["id-token"]).toBeUndefined();
+    expect(secrets.every((s) => ["secrets.KUBE_CONFIG", "secrets.SSH_PRIVATE_KEY", "secrets.SSH_KNOWN_HOSTS", "secrets.V19_OUTPUTS_KEY", "secrets.V19_GITOPS_TOKEN", "secrets.V19_ARGOCD_TOKEN", "secrets.SERVERLESS_ACCESS_KEY", "secrets.CF_USERNAME", "secrets.CF_PASSWORD"].includes(s))).toBe(true);
+    if (["helm", "kustomize", "ssh_vm", "gitops_image", "cloud_foundry"].includes(target)) expect(doc.permissions["id-token"]).toBeUndefined();
     else expect(doc.permissions["id-token"]).toBe("write");
     if (doc.on.workflow_dispatch.inputs.artifact) expect(r.yaml).toContain('[[ "$ARTIFACT" =~');
   });
@@ -221,5 +223,69 @@ esac
     expect(r.ok && r.yaml).toContain('kustomize edit set image "$IMAGE_NAME=$ARTIFACT"');
     const bad: Array<Partial<PlatformTemplateInput>> = [{ gitopsRepo: "acme" }, { gitopsRepo: "acme/gitops;rm" }, { gitopsBranch: "-x" }, { gitopsBranch: "a..b" }, { gitopsBranch: "$(id)" }, { path: "../x.yaml" }, { path: undefined }, { valuesKey: "a;b" }, { path: "apps/api/prod", imageName: undefined }];
     for (const b of bad) expect(platformDeployWorkflow({ ...valid.gitops_image, ...b }).ok, JSON.stringify(b)).toBe(false);
+  });
+  it("Serverless Framework: deploys the environment as the stage, needs a key only for version 4 and reports the stack outputs", () => {
+    const r = platformDeployWorkflow(valid.serverless_framework);
+    if (!r.ok) throw new Error(r.error);
+    const steps = parse(r.yaml).jobs.deploy.steps as Array<{ name: string; run?: string }>;
+    const step = (n: string) => steps.find((x) => x.name.startsWith(n))!.run!;
+    expect(steps.map((x) => x.name)).toContain("Assume the deploy role (OIDC)");
+    expect(steps.map((x) => x.name)).toContain("Report the service outputs to V19");
+    const dir = mkdtempSync(join(tmpdir(), "v19-sls-"));
+    try {
+      mkdirSync(join(dir, "bin")); mkdirSync(join(dir, "repo", "services", "orders"), { recursive: true });
+      writeFileSync(join(dir, "repo", "services", "orders", "serverless.yml"), "service: orders-api\n");
+      writeFileSync(join(dir, "bin", "npx"), `#!/bin/bash\necho "npx $*" >> "${dir}/calls.log"\n`, { mode: 0o755 });
+      writeFileSync(join(dir, "bin", "aws"), `#!/bin/bash\necho "aws $*" >> "${dir}/calls.log"\necho "\${STACK_STATUS:-UPDATE_COMPLETE}"\n`, { mode: 0o755 });
+      const run = (extra: Record<string, string>) => execFileSync("bash", ["-e", "-c", step("Deploy with the Serverless Framework")], { cwd: join(dir, "repo"), env: { PATH: `${join(dir, "bin")}:${process.env.PATH}`, NAME: "orders-api", SERVICE_DIR: "services/orders", REGION: "us-east-1", SLS_VERSION: "3.39.0", DEPLOY_COMMIT: "b".repeat(40), DEPLOY_ENVIRONMENT: "prod", GITHUB_ENV: join(dir, "env"), GITHUB_STEP_SUMMARY: join(dir, "summary"), ...extra } as unknown as NodeJS.ProcessEnv, stdio: "ignore" });
+      run({});
+      const calls = readFileSync(join(dir, "calls.log"), "utf8");
+      expect(calls).toContain("npx --yes serverless@3.39.0 deploy --stage prod --region us-east-1 --conceal");
+      expect(calls).toContain("--stack-name orders-api-prod");
+      expect(readFileSync(join(dir, "env"), "utf8")).toBe("STAGE=prod\n");
+      expect(() => run({ STACK_STATUS: "UPDATE_ROLLBACK_COMPLETE" })).toThrow();
+      expect(() => run({ SLS_VERSION: "4.4.0", SERVERLESS_ACCESS_KEY: "" })).toThrow();
+      run({ SLS_VERSION: "4.4.0", SERVERLESS_ACCESS_KEY: "k", DEPLOY_ENVIRONMENT: "" });
+      expect(readFileSync(join(dir, "calls.log"), "utf8")).toContain("serverless@4.4.0 deploy --stage dev");
+      expect(() => run({ SERVICE_DIR: "." })).toThrow(); // no serverless configuration there
+    } finally { rmSync(dir, { recursive: true, force: true }); }
+    expect(platformDeployWorkflow({ ...valid.serverless_framework, runtime: "latest" }).ok).toBe(false);
+    expect(platformDeployWorkflow({ ...valid.serverless_framework, runtime: "2.72.0" }).ok).toBe(false);
+    expect(platformDeployWorkflow({ ...valid.serverless_framework, region: undefined }).ok).toBe(false);
+  });
+
+  it("Cloud Foundry: rolling push with per-environment vars, cancels a failed push and labels the app with the commit", () => {
+    const r = platformDeployWorkflow(valid.cloud_foundry);
+    if (!r.ok) throw new Error(r.error);
+    expect(parse(r.yaml).permissions).toEqual({ contents: "read" });
+    expect(r.yaml).toContain("signed-by=/usr/share/keyrings/cloudfoundry-cli.gpg");
+    const steps = parse(r.yaml).jobs.deploy.steps as Array<{ name: string; run?: string }>;
+    const step = (n: string) => steps.find((x) => x.name.startsWith(n))!.run!;
+    const dir = mkdtempSync(join(tmpdir(), "v19-cf-"));
+    try {
+      mkdirSync(join(dir, "bin")); mkdirSync(join(dir, "repo", "dist"), { recursive: true });
+      writeFileSync(join(dir, "repo", "dist", "manifest.yml"), "applications: []\n");
+      writeFileSync(join(dir, "repo", "dist", "vars-prod.yml"), "instances: 3\n");
+      writeFileSync(join(dir, "bin", "cf"), `#!/bin/bash\necho "cf $*" >> "${dir}/cf.log"\nif [ "$1" = push ] && [ -n "$PUSH_FAILS" ]; then exit 1; fi\n`, { mode: 0o755 });
+      const base = { PATH: `${join(dir, "bin")}:${process.env.PATH}`, NAME: "shop-web", DEPLOY_COMMIT: "b".repeat(40), DEPLOY_ENVIRONMENT: "prod", GITHUB_STEP_SUMMARY: join(dir, "summary") };
+      const run = (name: string, extra: Record<string, string>) => execFileSync("bash", ["-e", "-c", step(name)], { cwd: join(dir, "repo"), env: { ...base, ...extra } as unknown as NodeJS.ProcessEnv, stdio: "ignore" });
+      const signIn = { CF_API: "https://api.sys.acme.test", CF_USERNAME: "u", CF_PASSWORD: "p", ORG: "acme", SPACE: "prod" };
+      run("Sign in to Cloud Foundry", signIn);
+      expect(() => run("Sign in to Cloud Foundry", { ...signIn, CF_API: "http://x;id" })).toThrow();
+      expect(() => run("Sign in to Cloud Foundry", { ...signIn, CF_PASSWORD: "" })).toThrow();
+      run("Push with a rolling deployment", { APP_DIR: "dist" });
+      const log = readFileSync(join(dir, "cf.log"), "utf8");
+      expect(log).toContain("cf target -o acme -s prod");
+      expect(log).toContain("cf push shop-web -f manifest.yml --vars-file vars-prod.yml --strategy rolling");
+      expect(log).toContain(`cf set-label app shop-web v19-commit=${"b".repeat(40)}`);
+      rmSync(join(dir, "cf.log"));
+      expect(() => run("Push with a rolling deployment", { APP_DIR: "dist", PUSH_FAILS: "1" })).toThrow();
+      const failed = readFileSync(join(dir, "cf.log"), "utf8");
+      expect(failed).toContain("cf cancel-deployment shop-web");
+      expect(failed).not.toContain("set-label");
+    } finally { rmSync(dir, { recursive: true, force: true }); }
+    expect(platformDeployWorkflow({ ...valid.cloud_foundry, cfOrg: "a b" }).ok).toBe(false);
+    expect(platformDeployWorkflow({ ...valid.cloud_foundry, cfSpace: undefined }).ok).toBe(false);
+    expect(platformDeployWorkflow({ ...valid.cloud_foundry, name: "$(id)" }).ok).toBe(false);
   });
 });
