@@ -1,0 +1,60 @@
+# V19 on our own server
+
+How V19's own website and API move off Vercel, one reversible step at a time. The full plan,
+costs and reasoning: "Moving V19 off Vercel" (Dec 3 2026).
+
+What runs here: `production` and `staging` (the same Docker image as `deploy/self-hosted`, built by
+`.github/workflows/v19-server-image.yml`), `cron` (the jobs from `vercel.json`, via
+`deploy/self-hosted/cron.mjs`) and `caddy` (HTTPS). The database stays on Neon.
+
+## One-time server setup (Ubuntu 24.04, Arm or x86, 4+ GB memory, US East near Neon)
+
+1. Open ports 22, 80 and 443 (on Oracle, in both the VCN security list and the instance firewall).
+2. Install Docker: `curl -fsSL https://get.docker.com | sh`, then add a `deploy` user to the `docker` group.
+3. Copy this folder to `/opt/v19`. Create `.env` from `env.example`, and `production.env` /
+   `staging.env` from `production.env.example` with the values from
+   `vercel env pull --environment=production` (and `preview` for staging).
+4. Log in to the registry once: `docker login ghcr.io` (a read-only package token).
+5. Point `next.visionxixlabs.com` and `staging.visionxixlabs.com` at the server. Production
+   (`visionxixlabs.com`) is NOT touched until the cutover.
+
+## Releasing through V19 (the normal way)
+
+Releases start from the V19 desktop app, like V19's own desktop releases: **Deployments → Deploy**,
+repository `sahme209/visionxixlabs`, source = a commit on `main`. V19 applies the environment's rules
+and starts `.github/workflows/v19-server-release.yml`.
+
+| V19 environment | What it does |
+|---|---|
+| `server-image` | Builds the commit's image (Arm + x86) on GitHub's free runners and publishes it. Deploys nothing. |
+| `server-staging` | Builds the image if it isn't published yet, then runs it as staging on the server. |
+| `server-production` | Runs the image staging already runs. Never rebuilds; refuses an image whose digest differs from the one V19 sent. Until the DNS cutover this is the hidden copy at `next.visionxixlabs.com`. |
+
+All three point at the workflow target `v19-server-release.yml`. Give `server-production` V19's
+pre-deploy approval. The workflow reaches the server over SSH with the repository secrets
+`V19_SERVER_HOST`, `V19_SERVER_SSH_KEY` (the `deploy` user's key) and `V19_SERVER_KNOWN_HOSTS`;
+until they exist the two deploy environments refuse and `server-image` still works.
+
+**Build machines.** Builds run on GitHub's free runners while the repository is public ($0). The
+repository variables `V19_RUNNER_ARM64` and `V19_RUNNER_AMD64` switch each architecture to a
+self-hosted runner label with no workflow change. The last step is V19's own runner agent, with no
+GitHub Actions in the path (same plan as the desktop release, step 2).
+
+## Deploy and roll back by hand (fallback)
+
+```bash
+./deploy.sh staging <commit>      # waits for /api/status; on failure starts the previous image again
+./deploy.sh production <commit>
+./deploy.sh rollback production   # the image that ran before
+./deploy.sh current staging         # the commit staging runs
+./deploy.sh status
+```
+
+A third argument `sha256:...` makes `deploy.sh` refuse any image with a different digest.
+
+## Safety rules
+
+- Scheduled jobs run on exactly one host. `V19_CRON_ENABLED` stays `false` here until the DNS
+  cutover; at the cutover it becomes `true` here and Vercel's crons are removed in the same step.
+- Production DNS changes only with Samir's explicit yes, after 7 clean days of the hidden copy.
+- Lower the DNS TTL to 5 minutes a day before the cutover so going back to Vercel takes minutes.

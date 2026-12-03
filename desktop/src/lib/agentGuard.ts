@@ -22,7 +22,7 @@ export function guardSetupSteps(agent: GuardAgent): GuardStep[] {
     ? "Add the printed hooks block to .claude/settings.json in the repository, or ~/.claude/settings.json for every project."
     : agent === "cursor"
       ? "Save the printed settings as .cursor/hooks.json in the repository, or ~/.cursor/hooks.json for every project."
-      : "Save the printed settings as .github/hooks/v19-guard.json in the repository, or ~/.copilot/hooks/v19-guard.json for every project. This covers Copilot CLI and Copilot agent sessions in VS Code on macOS and Linux, not Copilot cloud agent on github.com.";
+      : "Save the printed settings as .github/hooks/v19-guard.json in the repository, or ~/.copilot/hooks/v19-guard.json for every project. This covers Copilot CLI and Copilot agent sessions in VS Code on macOS and Linux. It does not cover Copilot cloud agent on github.com, and it is not available on Windows yet.";
   return [
     { text: "In the web cockpit, create an API key on Control → API keys with governance:read and governance:request. Add it to your shell profile so the agent sees it:", command: 'export VXL_API_KEY="vxlk_live_…"' },
     { text: "Install the V19 command-line tool (needs Python 3):", command: GUARD_INSTALL_COMMAND },

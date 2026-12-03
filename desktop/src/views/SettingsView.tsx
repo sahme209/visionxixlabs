@@ -1,4 +1,5 @@
 import { cockpitOrigin } from "../lib/cockpitOrigin";
+import { UNLABELLED_WORKSPACE } from "../lib/workspaceLabel";
 import { LocalV19AiPanel } from "../components/LocalV19AiPanel";
 import { AgentGuardSetup } from "../components/AgentGuardSetup";
 import { AgentKeyCheck } from "../components/AgentKeyCheck";
@@ -15,6 +16,7 @@ import { Disclosure } from "../components/Disclosure";
 import { connectionStatusLabel, isVerifiedIntegrationStatus } from "../lib/integrationStatusPresentation";
 import {type DesktopUsageSummary} from "../../../lib/desktop/desktopBillingSummary";
 import { AGENT_PROFILES } from "../../../lib/axiom/agentRuntime/agentProfiles";
+import { checkFreezeEndJustification, FREEZE_END_WHY_MAX_LENGTH, FREEZE_END_WHY_MIN_LENGTH } from "../../../lib/releaseops/freezeEndJustification";
 import { EnvironmentConfigurationPanel } from "../components/EnvironmentConfigurationPanel";
 import { RolloutStrategyHelper } from "../components/RolloutStrategyHelper";
 import { AuditIntegrityPanel } from "../components/AuditIntegrityPanel";
@@ -50,7 +52,7 @@ import {
   Trees,
   ScrollText,
 } from "lucide-react";
-import { normalizeTags } from "../../../lib/releaseops/environmentTags";
+import { normalizeTags, splitTagText } from "../../../lib/releaseops/environmentTags";
 import { formatInRuleZone, formToRule, parseChangeWindowRule, ruleToForm, WEEKDAYS, type Weekday } from "../../../lib/releaseops/environmentChangeWindow";
 import { ApiKeysSection, DeploymentChecksSection, RolloutsSection, TenantsSection } from "../components/WorkspaceAdminSections";
 import { desktopClient, type ServiceDeploymentTarget, type EnterpriseAiUsageView, type VerifiedDesktopIdentity, type WorkspaceMember, type WorkspaceCustomRole, type PendingWorkspaceInvite } from "../lib/desktopClient";
@@ -145,7 +147,7 @@ const sections: Array<{ id: Section; label: string; icon: typeof CircleUserRound
   { id: "integrations", group: "Delivery", label: "Integrations", icon: Link2 },
 ];
 
-export function SettingsView({ identity, initialSection, onClose, onOpenRepository, onOpenDeployments, onSignOut, desktopUsage, usageRequest }: { onOpenDeployments?: () => void; onSignOut?: () => Promise<void>; identity: VerifiedDesktopIdentity; initialSection?: "models" | "agents" | "plan" | "integrations" | "environments" | "permissions"; desktopUsage?: DesktopUsageRead; usageRequest?: number; onOpenRepository?: () => void; onClose?: () => void }) {
+export function SettingsView({ identity, initialSection, onClose, onOpenRepository, onOpenDeployments, onSignOut, desktopUsage, usageRequest }: { onOpenDeployments?: () => void; onSignOut?: () => Promise<void>; identity: VerifiedDesktopIdentity; initialSection?: "models" | "agents" | "plan" | "integrations" | "environments" | "permissions" | "git"; desktopUsage?: DesktopUsageRead; usageRequest?: number; onOpenRepository?: () => void; onClose?: () => void }) {
   const [governancePreview, setGovernancePreview] = useState<"records" | "limits">();
   const [search, setSearch] = useState("");
   const [active, setActive] = useState<Section>(initialSection ?? "general");
@@ -386,7 +388,7 @@ function GeneralSection({ identity, onOpenSection, prefs, preferenceReadFailed, 
     <div className="studio-settings-overview-column">
     <h2 className="studio-settings-general-title">General</h2>
     <dl className="studio-settings-facts">
-      <WorkspaceNameFact key={`name-${identity.organizationId}`} name={identity.workspaceName} canRename={identity.kind === "desktop_session" && (identity.role === "owner" || identity.role === "admin")} />
+      <WorkspaceNameFact key={`name-${identity.organizationId}`} name={identity.workspaceName} named={identity.workspaceNamed} canRename={identity.kind === "desktop_session" && (identity.role === "owner" || identity.role === "admin")} />
       <WorkspaceIdFact key={identity.organizationId} id={identity.organizationId} />
       <div><dt>Device time zone</dt><dd>{localZone || "Unavailable"}</dd></div>
       {identity.kind === "desktop_session" && <div className="studio-settings-owner-fact">
@@ -497,8 +499,9 @@ export function productionPolicyGaps(priorEnvironmentId: string, requirePrLink: 
   return `Production also needs ${missing.length === 1 ? missing[0] : `${missing.slice(0, -1).join(", ")} and ${missing[missing.length - 1]}`}.`;
 }
 
-export function WorkspaceNameFact({name, canRename}: {name?: string; canRename: boolean}) {
+export function WorkspaceNameFact({name, named, canRename}: {name?: string; /** False when the label is a fallback, not a saved name. */ named?: boolean; canRename: boolean}) {
   const [current, setCurrent] = useState(name ?? "");
+  const [hasName, setHasName] = useState(named !== false && Boolean(name));
   const [draft, setDraft] = useState(name ?? "");
   const [editing, setEditing] = useState(false);
   const [status, setStatus] = useState<{tone: "ok" | "error"; text: string}>();
@@ -510,7 +513,7 @@ export function WorkspaceNameFact({name, canRename}: {name?: string; canRename: 
     const result = await desktopClient.renameWorkspace(value);
     setSaving(false);
     if (!result.ok) { setStatus({tone: "error", text: humanError(result.error, "The workspace name could not be saved. Try again.")}); return; }
-    setCurrent(result.data.name); setDraft(result.data.name); setEditing(false);
+    setCurrent(result.data.name); setDraft(result.data.name); setHasName(true); setEditing(false);
     setStatus({tone: "ok", text: "Workspace renamed. Members see the new name the next time their app checks access."});
   }
   return <div><dt>Workspace name</dt><dd>
@@ -519,8 +522,9 @@ export function WorkspaceNameFact({name, canRename}: {name?: string; canRename: 
       <button type="button" disabled={saving} onClick={() => void save()} className="rounded border border-white/15 px-2 py-1 text-xs">{saving ? "Saving…" : "Save name"}</button>
       <button type="button" disabled={saving} onClick={() => { setEditing(false); setDraft(current); setStatus(undefined); }} className="px-2 py-1 text-xs text-zinc-400">Cancel</button>
     </span> : <span className="flex flex-wrap items-center gap-2">
-      <span>{current || "Not named yet"}</span>
-      {canRename && <button type="button" onClick={() => setEditing(true)} className="rounded border border-white/15 px-2 py-1 text-xs">{current ? "Rename" : "Name this workspace"}</button>}
+      <span>{current || UNLABELLED_WORKSPACE}</span>
+      {!hasName && <span className="text-xs text-zinc-500">(no name saved yet)</span>}
+      {canRename && <button type="button" onClick={() => { if (!hasName) setDraft(""); setEditing(true); }} className="rounded border border-white/15 px-2 py-1 text-xs">{hasName ? "Rename" : "Name this workspace"}</button>}
     </span>}
     {status && <span role={status.tone === "error" ? "alert" : "status"} className={`mt-1 block text-xs ${status.tone === "error" ? "text-red-300" : "text-zinc-400"}`}>{status.text}</span>}
   </dd></div>;
@@ -1115,6 +1119,16 @@ function PermissionsSection({ identity }: { identity: VerifiedDesktopIdentity })
   </div>;
 }
 
+/** Shown under a model: the maker for gateway models ("Anthropic · via V19 model gateway"), never a raw provider code. */
+const GATEWAY_VENDOR_LABELS: Record<string, string> = { openai: "OpenAI", anthropic: "Anthropic", google: "Google", meta: "Meta", mistral: "Mistral", xai: "xAI", deepseek: "DeepSeek", alibaba: "Alibaba", amazon: "Amazon", cohere: "Cohere", perplexity: "Perplexity", moonshotai: "Moonshot AI", zai: "Z.ai", vercel: "Vercel", inception: "Inception", morph: "Morph" };
+export function modelProviderLabel(provider: string, modelId: string): string {
+  if (provider === "vercel_gateway") {
+    const vendor = /^([a-z0-9-]+)\//i.exec(modelId)?.[1]?.toLowerCase();
+    const name = vendor ? GATEWAY_VENDOR_LABELS[vendor] ?? vendor.charAt(0).toUpperCase() + vendor.slice(1) : undefined;
+    return name ? `${name} · via V19 model gateway` : "V19 model gateway";
+  }
+  return PROVIDER_LABELS[provider] ?? provider.replaceAll("_", " ");
+}
 const PROVIDER_LABELS: Record<string, string> = {
   customer_hosted: "Customer-hosted · offline",
   openai: "OpenAI GPT",
@@ -1189,7 +1203,7 @@ function ModelsSection() {
     }
     return listed.filter(model => {
       const needle = query.trim().toLowerCase();
-      return (!approvedOnly || Boolean(policy && isModelApproved(policy, model.provider, model.id))) && (!needle || `${model.label} ${model.id} ${PROVIDER_LABELS[model.provider] ?? model.provider}`.toLowerCase().includes(needle));
+      return (!approvedOnly || Boolean(policy && isModelApproved(policy, model.provider, model.id))) && (!needle || `${model.label} ${model.id} ${modelProviderLabel(model.provider, model.id)}`.toLowerCase().includes(needle));
     });
   }, [providers, query, policy, approvedOnly]);
 
@@ -1264,7 +1278,7 @@ function ModelsSection() {
         const gatewayDefault = model.provider === "vercel_gateway" && policy?.enabled && policy.modelSelections.vercel_gateway === model.id;
         const key = `${model.provider}:${model.id}`;
         return <div key={key} className="flex items-center justify-between gap-4 border-b border-white/5.5 px-4 py-3.5 last:border-b-0">
-          <div className="min-w-0"><p className="text-sm text-zinc-200">{model.label}{gatewayDefault && <span className="ml-2 text-[10px] text-zinc-300">Workspace default</span>}</p><p className="mt-0.5 text-[11px] text-zinc-400">{PROVIDER_LABELS[model.provider] ?? model.provider} · {model.provider === "customer_hosted" ? "Operator-reviewed limits" : model.managed ? "Service-managed legacy route" : model.tier}</p></div>
+          <div className="min-w-0"><p className="text-sm text-zinc-200">{model.label}{gatewayDefault && <span className="ml-2 text-[10px] text-zinc-300">Workspace default</span>}</p><p className="mt-0.5 text-[11px] text-zinc-400">{modelProviderLabel(model.provider, model.id)} · {model.provider === "customer_hosted" ? "Operator-reviewed limits" : model.managed ? "Service-managed legacy route" : model.tier}</p></div>
           <div className="flex shrink-0 items-center gap-3">
             {model.provider === "vercel_gateway" && model.available && enabled && !gatewayDefault && <button data-help-id="settings.workspace.model-make-default" type="button" aria-label={`Make ${model.label} workspace default`} disabled={Boolean(savingModel)} onClick={() => void makeDefault(model.id)} className="text-xs text-zinc-300 underline underline-offset-2 disabled:opacity-45">Make default</button>}
           <button data-help-id="settings.workspace.model-approval-toggle" type="button" role="switch" aria-checked={enabled} aria-label={model.available || model.managed ? `${enabled ? "Disable" : "Enable"} ${model.label}` : `Remove unavailable approval ${model.id}`} disabled={!policy || Boolean(savingModel) || model.provider === "vercel_gateway" && !isConcreteGatewayModelId(model.id) && !enabled} onClick={() => void toggleModel(model.provider, model.id)} className={`relative h-6 w-11 shrink-0 rounded-full transition-colors disabled:opacity-45 ${enabled ? "bg-emerald-500" : "bg-zinc-700"}`}>
@@ -1471,7 +1485,7 @@ export function EnvironmentTagsEditor({ environment, onSaved }: { environment: E
   const authority = useContext(WorkspaceAuthority);
   const [text, setText] = useState((environment.tags ?? []).join(" "));
   const [state, setState] = useState<{ kind: "idle" | "busy" | "saved" } | { kind: "error"; message: string }>({ kind: "idle" });
-  const proposed = text.split(/[\s,]+/).filter(Boolean);
+  const proposed = splitTagText(text);
   const normalized = normalizeTags(proposed);
   async function save() {
     if (!normalized.ok) return;
@@ -1522,10 +1536,12 @@ export function EnvironmentChangeWindowEditor({ environment, onSaved, now: fixed
   const [endWhy, setEndWhy] = useState("");
   const [endState, setEndState] = useState<{ kind: "idle" | "busy" } | { kind: "done" | "error"; message: string }>({ kind: "idle" });
   async function endFreeze(freezeReason: string) {
+    const justification = checkFreezeEndJustification(endWhy, freezeReason);
+    if (!justification.ok) { setEndState({ kind: "error", message: justification.message }); return; }
     setEndState({ kind: "busy" });
-    const r = await desktopClient.endDeploymentFreeze(freezeReason, endWhy.trim()).catch(() => ({ ok: false as const, error: "unavailable" }));
+    const r = await desktopClient.endDeploymentFreeze(freezeReason, justification.why).catch(() => ({ ok: false as const, error: "unavailable" }));
     if (r.ok) { setEndState({ kind: "done", message: `Freeze "${freezeReason}" ended for ${r.data.environments.join(", ")}.${r.data.auditRecorded ? " Your reason is in the audit log." : " The audit record couldn't be written; note this in your incident record."}` }); setEndWhy(""); setTick(Date.now() + 2_000); onSaved(); return; }
-    setEndState({ kind: "error", message: r.error === "owner_required_to_end_long_freeze" ? "This freeze lasts more than a day, so only a workspace owner can end it early." : r.error === "no_matching_freeze" ? "That freeze has already ended or changed. Reload the list." : r.error === "desktop_session_required" ? "Only owners and admins can end a freeze." : humanError(r.error, "The freeze couldn't be ended. Try again.") });
+    setEndState({ kind: "error", message: r.error === "owner_required_to_end_long_freeze" ? "This freeze lasts more than a day, so only a workspace owner can end it early." : r.error === "no_matching_freeze" ? "That freeze has already ended or changed. Reload the list." : r.error === "desktop_session_required" ? "Only owners and admins can end a freeze." : r.error === "freeze_end_reason_repeats_freeze" ? "Give a new reason for ending the freeze, not the reason it was started with." : humanError(r.error, "The freeze couldn't be ended. Try again.") });
   }
   return (
     <div className="mx-4 mb-3 rounded-lg border border-white/8 bg-white/[0.02] p-3 text-[12px]">
@@ -1533,11 +1549,11 @@ export function EnvironmentChangeWindowEditor({ environment, onSaved, now: fixed
       <p className="mt-1 text-zinc-400" aria-live="polite">{windowStatusText(environment.changeWindowRule ?? null, now)}</p>
       {activeFreezeReasons.length > 0 && (
         <div className="mt-2 rounded-md border border-amber-500/20 bg-amber-500/5 p-2">
-          <label className="block text-zinc-300">Why end this freeze early? (at least 10 characters, recorded in the audit log)
-            <input data-help-id="settings.workspace.freeze-end-reason" value={endWhy} onChange={(e) => { setEndWhy(e.target.value); setEndState({ kind: "idle" }); }} maxLength={500} className="mt-1 w-full rounded-lg border border-white/10 bg-black/25 px-3 py-2 text-xs text-zinc-200" />
+          <label className="block text-zinc-300">Why end this freeze early? (a new reason, at least {FREEZE_END_WHY_MIN_LENGTH} characters, recorded in the audit log)
+            <input data-help-id="settings.workspace.freeze-end-reason" value={endWhy} onChange={(e) => { setEndWhy(e.target.value); setEndState({ kind: "idle" }); }} maxLength={FREEZE_END_WHY_MAX_LENGTH} className="mt-1 w-full rounded-lg border border-white/10 bg-black/25 px-3 py-2 text-xs text-zinc-200" />
           </label>
           <div className="mt-2 flex flex-wrap gap-2">
-            {activeFreezeReasons.map((reason) => <button key={reason} data-help-id="settings.workspace.freeze-end" type="button" disabled={endState.kind === "busy" || endWhy.trim().length < 10} onClick={() => void endFreeze(reason)} className="rounded-md border border-white/10 px-2.5 py-1 text-[11px] text-zinc-200 hover:bg-white/6 disabled:opacity-50">{activeFreezeReasons.length > 1 ? `End freeze "${reason}" early` : "End freeze early"}</button>)}
+            {activeFreezeReasons.map((reason) => <button key={reason} data-help-id="settings.workspace.freeze-end" type="button" disabled={endState.kind === "busy" || !checkFreezeEndJustification(endWhy, reason).ok} onClick={() => void endFreeze(reason)} className="rounded-md border border-white/10 px-2.5 py-1 text-[11px] text-zinc-200 hover:bg-white/6 disabled:opacity-50">{activeFreezeReasons.length > 1 ? `End freeze "${reason}" early` : "End freeze early"}</button>)}
           </div>
           <p className="mt-1 text-[11px] text-zinc-500">Ends this freeze on every environment it covers. A freeze longer than a day needs an owner.</p>
           {(endState.kind === "done" || endState.kind === "error") && <p aria-live="polite" className={`mt-1 ${endState.kind === "error" ? "text-amber-300" : "text-zinc-300"}`}>{endState.message}</p>}
@@ -1844,10 +1860,10 @@ function DeploymentTargetPanel({ environment, environments, onOpenDeployments }:
         {environment.tier === "prod" ? " Production stays blocked until the full promotion evidence is valid." : " Changes remain isolated from production."}
       </div>
       <div className="grid grid-cols-2 gap-3">
-        <LabeledInput label="Role ARN" placeholder="arn:aws:iam::123456789012:role/axiom-deploy" value={roleArn} onChange={setRoleArn} />
+        <LabeledInput label="Role ARN" placeholder="arn:aws:iam::123456789012:role/v19-deploy" value={roleArn} onChange={setRoleArn} />
         <LabeledInput label="Region" placeholder="us-east-2" value={region} onChange={setRegion} />
-        <LabeledInput label="ECS cluster" placeholder="axiom-prod-cluster" value={ecsCluster} onChange={setEcsCluster} />
-        <LabeledInput label="ECS service" placeholder="axiom-web-service" value={ecsService} onChange={setEcsService} />
+        <LabeledInput label="ECS cluster" placeholder="prod-cluster" value={ecsCluster} onChange={setEcsCluster} />
+        <LabeledInput label="ECS service" placeholder="web-service" value={ecsService} onChange={setEcsService} />
       </div>
       <div className="flex items-center gap-3">
         <button data-help-id="settings.workspace.deploy-target-save" type="button" onClick={() => void save()} disabled={saving || targetProblems.length > 0} aria-describedby={targetProblems.length ? `deploy-target-hint-${environmentId}` : undefined} className="inline-flex items-center gap-2 rounded-lg border border-white/10 bg-white/4 px-3 py-2 text-xs text-zinc-200 hover:bg-white/8 disabled:opacity-50">
@@ -2243,11 +2259,11 @@ function NewIdentityProviderForm({ onCreated }: { onCreated: () => void }) {
         <LabeledInput label="Managed domains (comma-separated)" placeholder="acme.com, acme.io" value={domains} onChange={setDomains} />
         <div className="grid grid-cols-3 gap-3">
           <LabeledInput label="Claim key" placeholder="groups" value={claimKey} onChange={setClaimKey} />
-          <LabeledInput label="Claim value" placeholder="axiom-admins" value={claimValue} onChange={setClaimValue} />
+          <LabeledInput label="Claim value" placeholder="v19-admins" value={claimValue} onChange={setClaimValue} />
           <label className="block">
             <span className="mb-1 block text-[11px] text-zinc-500">Maps to role</span>
             <select data-help-id="settings.workspace.identity-mapped-role" value={role} onChange={(event) => setRole(event.target.value)} className="w-full rounded-lg border border-white/10 bg-black/25 px-3 py-2 text-xs text-zinc-200 outline-hidden focus:border-white/25">
-              {["owner", "admin", "operator", "security_reviewer", "finance_viewer", "read_only"].map((r) => <option key={r} value={r}>{r}</option>)}
+              {[{ value: "owner", label: "Owner" }, ...ROLE_OPTIONS].map((r) => <option key={r.value} value={r.value}>{r.label}</option>)}
             </select>
           </label>
         </div>
@@ -2756,7 +2772,7 @@ function IntegrationsSection({ identity }: { identity: VerifiedDesktopIdentity }
   const providerStatus = (provider: "slack" | "teams" | "linear") => collaboration?.find((item) => item.provider === provider)?.status ?? "not_connected";
   const providerAction = (provider: "github" | "slack" | "teams" | "linear", status: string, canValidate: boolean, validating: boolean, validate: () => Promise<void>) => {
     if (!integrationStatus || status === "unavailable") return <button data-help-id="settings.workspace.connection-status-unavailable" type="button" disabled className="rounded-lg border border-white/10 px-3 py-2 text-xs text-zinc-500">{refreshing ? "Checking…" : "Status unavailable"}</button>;
-    if (integrationStatus.configuration?.[provider] === false) return <div className="shrink-0 text-right"><button data-help-id="settings.workspace.connection-configuration-unavailable" type="button" disabled aria-label={`Connect ${provider}`} title="The service connection is not configured." className="rounded-lg border border-white/10 px-3 py-2 text-xs text-zinc-500">Connect</button><p className="mt-1 text-[10px] text-zinc-500">Service connection unavailable</p></div>;
+    if (integrationStatus.configuration?.[provider] === false) return <div className="shrink-0 text-right"><button data-help-id="settings.workspace.connection-configuration-unavailable" type="button" disabled aria-label={`Connect ${provider}`} title="The service connection is not configured." className="rounded-lg border border-white/10 px-3 py-2 text-xs text-zinc-500">Connect</button><p className="mt-1 text-[10px] text-zinc-500">Not connected · not offered on this V19 service yet</p></div>;
     if(validationRecovery.split(',').includes(provider))return <div className="flex flex-wrap gap-2"><button data-help-id="settings.workspace.connection-status-reload" type="button" disabled={refreshing} className="btn-secondary" aria-label={`Reload ${provider==='teams'?'Teams':'Slack'} status`} onClick={()=>void loadCloudConnections()}>Reload status</button><WebButton href="/account/integrations" label="Review consent" /></div>;
     if (canValidate) return <button data-help-id="settings.workspace.connection-validate" type="button" disabled={validating} onClick={() => void validate()} className="rounded-lg bg-white px-3 py-2 text-xs font-semibold text-black hover:bg-zinc-100 disabled:opacity-50">{validating ? "Checking access…" : status === "validation_overdue" ? "Revalidate now" : "Finish connection"}</button>;
     if (status === "active" || status === "validated_read_only") return <WebButton href="/account/integrations" label="Manage" />;

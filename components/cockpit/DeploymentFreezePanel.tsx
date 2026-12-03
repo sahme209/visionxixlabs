@@ -1,12 +1,15 @@
 "use client";
 import { useCallback, useEffect, useState } from "react";
 import { IncidentWebhookConnect } from "./IncidentWebhookConnect";
+import { checkFreezeEndJustification, FREEZE_END_WHY_MAX_LENGTH, FREEZE_END_WHY_MIN_LENGTH } from "@/lib/releaseops/freezeEndJustification";
 
 interface FreezeData { canEdit: boolean; environments: Array<{ id: string; name: string; tier: string }>; freezes: Array<{ reason: string; until: string; environments: string[] }>; unreadable: string[]; calendar?: Array<{ environment: string; reason: string; startUtc: string; endUtc: string; weekly: boolean }>; maxHours?: number }
 const ERRORS: Record<string, string> = {
   workspace_admin_required: "Only workspace owners and admins can freeze deployments.",
   no_environments_to_freeze: "There is no environment in that scope to freeze.",
   no_matching_freeze: "No active freeze has that reason any more.",
+  freeze_end_reason_too_short: `Say why you're ending this freeze early (at least ${FREEZE_END_WHY_MIN_LENGTH} characters).`,
+  freeze_end_reason_repeats_freeze: "Give a new reason for ending the freeze, not the reason it was started with.",
   environments_changed: "An environment changed while saving. Nothing was changed; try again.",
   governance_configuration_mutation_unavailable: "Governance enrollment is active, so environment changes are paused.",
   owner_required_for_long_freeze: "Only a workspace owner can freeze for longer than two weeks.",
@@ -64,6 +67,9 @@ export function DeploymentFreezePanel() {
   const [reason, setReason] = useState("");
   const [message, setMessage] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  /** The freeze being ended or cancelled, and the fresh reason the person gives (same rule as the desktop app). */
+  const [ending, setEnding] = useState<{ reason: string; kind: "end" | "cancel" } | null>(null);
+  const [endWhy, setEndWhy] = useState("");
   const load = useCallback(async () => {
     try { const res = await fetch("/api/control/environments/freeze", { cache: "no-store" }); const body = await res.json(); setData(res.ok && body.ok ? body.data : "error"); } catch { setData("error"); }
   }, []);
@@ -73,7 +79,7 @@ export function DeploymentFreezePanel() {
     try {
       const res = await fetch("/api/control/environments/freeze", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) });
       const body = await res.json().catch(() => null) as { ok?: boolean; error?: string; data?: { environments: string[]; skipped: string[] } } | null;
-      if (res.ok && body?.data) { setMessage(done(body.data.environments, body.data.skipped)); setReason(""); await load(); }
+      if (res.ok && body?.data) { setMessage(done(body.data.environments, body.data.skipped)); setReason(""); setEnding(null); setEndWhy(""); await load(); }
       else setMessage(ERRORS[body?.error ?? ""] ?? "The freeze could not be saved. Try again.");
     } catch { setMessage("The request could not be reached. Try again."); }
     finally { setBusy(false); }
@@ -81,6 +87,23 @@ export function DeploymentFreezePanel() {
   if (!data) return null;
   if (data === "error") return <p role="alert" className="mt-6 text-sm text-amber-300">Deployment freeze status could not be loaded. Refresh to try again.</p>;
   const prodCount = data.environments.filter((e) => e.tier === "prod").length;
+  const endForm = (freezeReason: string, kind: "end" | "cancel") => {
+    const check = checkFreezeEndJustification(endWhy, freezeReason);
+    const finish = kind === "end"
+      ? (names: string[]) => `Freeze ended for ${names.join(", ")}. Deployments there follow their change windows again. Your reason is in the audit log.`
+      : () => `Cancelled the scheduled freeze "${freezeReason}". Your reason is in the audit log.`;
+    return (
+      <form className="basis-full space-y-2" onSubmit={(e) => { e.preventDefault(); if (check.ok) void send({ action: "end", reason: freezeReason, why: check.why }, finish); }}>
+        <label className="block text-xs text-zinc-300">{kind === "end" ? "Why end this freeze early?" : "Why cancel this scheduled freeze?"} (a new reason, at least {FREEZE_END_WHY_MIN_LENGTH} characters, recorded in the audit log)
+          <input value={endWhy} onChange={(e) => setEndWhy(e.target.value)} maxLength={FREEZE_END_WHY_MAX_LENGTH} autoFocus className="mt-1 w-full rounded-lg border border-white/10 bg-black/30 px-3 py-2 text-sm text-zinc-100" />
+        </label>
+        {endWhy.trim().length >= FREEZE_END_WHY_MIN_LENGTH && !check.ok && <p className="text-xs text-amber-300">{check.message}</p>}
+        <div className="flex gap-3">
+          <button type="submit" disabled={busy || !check.ok} className="rounded-md border border-white/15 px-2.5 py-1 text-xs text-zinc-100 disabled:opacity-50">{kind === "end" ? "End freeze now" : "Cancel scheduled freeze"}</button>
+          <button type="button" onClick={() => { setEnding(null); setEndWhy(""); }} className="text-xs text-zinc-400">Keep it</button>
+        </div>
+      </form>);
+  };
   return (
     <section aria-labelledby="deployment-freeze-heading" className="mt-6 rounded-2xl bg-[#111111] p-4">
       <h2 id="deployment-freeze-heading" className="text-xs font-normal text-zinc-400">Deployment freeze</h2>
@@ -88,7 +111,8 @@ export function DeploymentFreezePanel() {
         <ul aria-label="Active freezes" className="mt-3 space-y-2 text-sm">{data.freezes.map((f) => (
           <li key={`${f.reason}-${f.until}`} className="flex flex-wrap items-center gap-3 text-zinc-200">
             <span>{f.environments.join(", ")} frozen: {f.reason}, until {when(f.until)}.</span>
-            {data.canEdit && <button type="button" disabled={busy} onClick={() => void send({ action: "end", reason: f.reason }, (names) => `Freeze ended for ${names.join(", ")}. Deployments there follow their change windows again.`)} className="text-xs text-zinc-300 underline underline-offset-2">End freeze now</button>}
+            {data.canEdit && !(ending?.kind === "end" && ending.reason === f.reason) && <button type="button" disabled={busy} onClick={() => { setEnding({ reason: f.reason, kind: "end" }); setEndWhy(""); setMessage(null); }} className="text-xs text-zinc-300 underline underline-offset-2">End freeze now</button>}
+            {data.canEdit && ending?.kind === "end" && ending.reason === f.reason && endForm(f.reason, "end")}
           </li>))}</ul>)}
       {(() => {
         // Scheduled (not yet started) one-off freezes, grouped by reason; cancelling uses the same end action.
@@ -104,7 +128,8 @@ export function DeploymentFreezePanel() {
         return <ul aria-label="Scheduled freezes" className="mt-3 space-y-2 text-sm">{[...upcoming].map(([r, g]) => (
           <li key={r} className="flex flex-wrap items-center gap-3 text-zinc-300">
             <span>Scheduled: {r}, {when(g.startUtc)} to {when(g.endUtc)} ({g.environments.length} environment{g.environments.length === 1 ? "" : "s"}).</span>
-            {data.canEdit && <button type="button" disabled={busy} onClick={() => void send({ action: "end", reason: r }, () => `Cancelled the scheduled freeze "${r}".`)} className="text-xs text-zinc-300 underline underline-offset-2">Cancel</button>}
+            {data.canEdit && !(ending?.kind === "cancel" && ending.reason === r) && <button type="button" disabled={busy} onClick={() => { setEnding({ reason: r, kind: "cancel" }); setEndWhy(""); setMessage(null); }} className="text-xs text-zinc-300 underline underline-offset-2">Cancel</button>}
+            {data.canEdit && ending?.kind === "cancel" && ending.reason === r && endForm(r, "cancel")}
           </li>))}</ul>;
       })()}
       {data.unreadable.length > 0 && <p className="mt-2 text-xs text-amber-300">Change window unreadable, so deployments are refused: {data.unreadable.join(", ")}.</p>}

@@ -19,10 +19,10 @@ The source requests `openid`, `offline_access`, `User.Read`, `Mail.ReadBasic`, `
 | Card state | Meaning and next control |
 | --- | --- |
 | Status not loaded | No status loaded in this card; use Refresh status after resolving errors. |
-| Awaiting service activation | `not_configured`; Connect is disabled. No activation is established by this guide. |
+| Not connected · not offered on this V19 service yet | `not_configured`; Connect is disabled. No activation is established by this guide. |
 | Not connected | No stored connection; an authorized user can open Connect. |
 | Available to the mailbox owner | Another user consented; reads are restricted to that user. |
-| Reconnect required | Stored credential approaches expiry; review setup with the consenting user. |
+| Needs attention · reconnect Outlook | Stored credential approaches expiry; review setup with the consenting user. |
 | Needs attention | Connection/read needs attention; inspect the alert and refresh current status before proceeding. |
 | Connected | Stored active connection/credential passed the status checks; not proof of a just-completed provider read. |
 

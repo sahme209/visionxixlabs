@@ -55,7 +55,7 @@
       "expectedState": "Next step/Ready for human approval are recorded guidance, not approval. Service last responded identifies stale context. Open Approval Center opens separate browser destination, not an approval action."
     },
     {
-      "instruction": "Use New release or Start from ticket. Ticket-first Save draft stores only an Axiom draft; Complete release details later preserves original ticket request. For full intake Continue through Window, Scope, Execution, Validation and Recovery; review reached steps with Back.",
+      "instruction": "Use New release here, or Release from ticket on Tickets. Ticket-first Save draft stores only an Axiom draft; Complete release details later preserves original ticket request. For full intake Continue through Window, Scope, Execution, Validation and Recovery; review reached steps with Back.",
       "effect": "propose",
       "expectedState": "Local completeness is not persistence. Enter exact scope/owners/branches/PR context, workflow/ref/inputs, UTC instants, validation obligations and recovery facts. Display zone is recorded separately from local datetime parsing. Submit/revise saves a version, not deployment; closed requests disable revision/playbook."
     },
@@ -130,7 +130,7 @@
     "Recorded release details",
     "Release next step",
     "New release",
-    "Start from ticket",
+    "Release from ticket",
     "Saved operation plans",
     "Record independent review",
     "Review deployment access",

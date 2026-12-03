@@ -5,7 +5,7 @@ import { isAdminOrOwner } from "@/lib/auth/platformAdmin";
 import { isSameOriginRequest } from "@/lib/auth/requestOrigin";
 import { prisma } from "@/lib/db";
 import { appendAuditEvent, type AuditEventRepo } from "@/lib/releaseops/auditEventResponder";
-import { MAX_RELEASE_SECRETS, secretContext, validateSecretInput } from "@/lib/releaseops/releaseSecrets";
+import { MAX_RELEASE_SECRETS, normalizeSecretName, secretContext, validateSecretInput } from "@/lib/releaseops/releaseSecrets";
 import { encryptScopedCredential } from "@/lib/security/credentialVault";
 
 export const dynamic = "force-dynamic";
@@ -43,7 +43,7 @@ export async function POST(req: NextRequest) {
       await audit("release.secret_deleted", row.name, row.environmentId, `Deleted V19 secret ${row.name}${row.environmentId ? ` for environment ${row.environmentId}` : ""}`);
       return back("deleted");
     }
-    const name = field("name").trim(), environmentId = field("environmentId").trim(), value = field("value");
+    const name = normalizeSecretName(field("name")), environmentId = field("environmentId").trim(), value = field("value");
     const invalid = validateSecretInput(name, value);
     if (invalid) return back(invalid);
     if (environmentId && !(await prisma.environment.findFirst({ where: { id: environmentId, organizationId }, select: { id: true } }))) return back("not_found");

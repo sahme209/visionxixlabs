@@ -7,10 +7,10 @@ vi.mock('@/components/Footer',()=>({Footer:()=>createElement('footer',null,'Site
 vi.mock('next/link',()=>({default:({href,children,...rest}:{href:string;children:React.ReactNode})=>createElement('a',{href,...rest},children)}));
 import SecurityPage from '../page';
 afterEach(()=>{cleanup();vi.unstubAllGlobals()});
-it('mounts a semantic source-scoped Bot response flow on the real Security page',()=>{
+it('mounts a semantic source-scoped V19 AI response flow on the real Security page',()=>{
  render(createElement(SecurityPage));
  const figure=screen.getByRole('figure',{name:'V19 prompt and response flow'});
- const stages=within(figure).getByRole('list',{name:'Bot response stages'});
+ const stages=within(figure).getByRole('list',{name:'V19 AI response stages'});
  expect(within(stages).getAllByRole('listitem')).toHaveLength(4);
  for(const title of ['Unsent local draft','Saved workspace draft','Explicit AI request','Recorded outcome'])expect(within(stages).getByRole('heading',{name:title})).toBeTruthy();
  expect(within(figure).getByText(/Illustration of how a V19 request moves/)).toBeTruthy();

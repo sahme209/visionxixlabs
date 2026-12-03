@@ -20,7 +20,7 @@ it("walks through key, install, config and settings file for each agent", () => 
   fireEvent.click(screen.getByRole("button", { name: "GitHub Copilot" }));
   expect(screen.getByText(/guard config --for copilot/)).toBeTruthy();
   expect(screen.getByText(/\.github\/hooks\/v19-guard\.json/)).toBeTruthy();
-  expect(screen.getByText(/not Copilot cloud agent/)).toBeTruthy();
+  expect(screen.getByText(/does not cover Copilot cloud agent/)).toBeTruthy();
 });
 
 it("the config command it shows is one the CLI accepts", () => {

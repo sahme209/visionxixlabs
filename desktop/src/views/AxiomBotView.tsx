@@ -4,6 +4,7 @@ import type {AxiomBotDraft} from '../components/AxiomBotDraftTask';
 import {SavedBotTaskWorkspace} from '../components/SavedBotTaskWorkspace';
 import {WorkspaceRunbooksSection} from '../components/WorkspaceAdminSections';
 import {desktopClient,type VerifiedDesktopIdentity} from '../lib/desktopClient';
+import {viewerRestriction} from '../lib/viewerAccess';
 /** Host identity/context owns the local editor; service routes independently authorize every saved draft. */
 export function AxiomBotView({identity,active=true,onConnectApps}:{identity?:VerifiedDesktopIdentity;active?:boolean;onConnectApps?:()=>void}){
  const config=desktopClient.config;
@@ -28,7 +29,7 @@ export function AxiomBotView({identity,active=true,onConnectApps}:{identity?:Ver
    <span id="bot-app-access-note" className="sr-only">Manage workspace integrations. Runbook actions need their own permissions.</span>
   </div>
   {owned&&paired&&<ProcedureRunbooks/>}
-  {owned&&paired?<SavedBotTaskWorkspace headerActionsTarget={headerActions} canManageActions={identity!.capabilities.includes('connections:manage')} {...(recoveryIdentity?{recoveryIdentity}:{})} observationIdentity={{workspaceId:identity!.organizationId,actorId:scope.draft.ownerKey}} key={scope.draft.ownerKey} ownerKey={scope.draft.ownerKey} draft={scope.draft} active={active} onDraftChange={next=>setScope(value=>value.config===config&&value.revision===revision&&value.identityKey===identityKey&&next.ownerKey===value.draft.ownerKey?{...value,draft:next}:value)}/>:<p role="status" className="p-6 text-sm text-zinc-400">A verified paired workspace session is required to edit and save a runbook draft. Execution is unavailable.</p>}
+  {owned&&paired?<SavedBotTaskWorkspace headerActionsTarget={headerActions} draftBlockedReason={viewerRestriction(identity!.role,'runbook_draft')} canManageActions={identity!.capabilities.includes('connections:manage')} {...(recoveryIdentity?{recoveryIdentity}:{})} observationIdentity={{workspaceId:identity!.organizationId,actorId:scope.draft.ownerKey}} key={scope.draft.ownerKey} ownerKey={scope.draft.ownerKey} draft={scope.draft} active={active} onDraftChange={next=>setScope(value=>value.config===config&&value.revision===revision&&value.identityKey===identityKey&&next.ownerKey===value.draft.ownerKey?{...value,draft:next}:value)}/>:<p role="status" className="p-6 text-sm text-zinc-400">A verified paired workspace session is required to edit and save a runbook draft. Execution is unavailable.</p>}
  </section>;
 }
 

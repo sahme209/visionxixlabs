@@ -24,7 +24,7 @@ function flows(mode: Mode, connectors: boolean): Flow[] {
     ? { id: "ai", from: "service", to: "gateway", crosses: true, label: "Prompts and context for AI calls",
         detail: "Cloud AI calls send the prompt and the context you include to model providers through the AI Gateway. Usage is metered against your prepaid allowance." }
     : { id: "ai", from: "service", to: "local", crosses: false, label: "Agent decisions to your model server",
-        detail: "Offline AI sends Agent decisions only to the operator-configured server on its allowlisted host. Cloud fallback and Gateway discovery are refused; Bot AI, generic cloud text calls and image generation are unavailable." });
+        detail: "Offline AI sends Agent decisions only to the operator-configured server on its allowlisted host. Cloud fallback and Gateway discovery are refused; V19 AI answers, generic cloud text calls and image generation are unavailable." });
   if (connectors) out.push({ id: "connectors", from: "service", to: "providers", crosses: true, label: "Scoped provider calls",
     detail: "Connections use scoped credentials stored encrypted for your workspace. Calls happen only when a workflow uses that connection, and writes still need their approval gates. Offline AI does not make these calls local." });
   return out;

@@ -65,6 +65,8 @@ interface WelcomeViewProps {
   onOpenSetup?: (destination: SetupDestination) => void;
   /** Ask once whether this workspace is for a company or personal use (owners/admins, no name yet). */
   askWorkspaceUse?: boolean;
+  /** Set for a viewer: the planner's Plan a release mode stays disabled with this reason. */
+  releasePlanBlockedReason?: string;
 }
 
 const plannerModes = [
@@ -172,10 +174,11 @@ function LaunchWelcomeView({ onBuild, onBot, onAutomate, onDeploy }: WelcomeActi
   </section>;
 }
 
-function StudioWelcomeView({ active = true, workspace, onOpenSetup, askWorkspaceUse, returnActivity, onBuild, onBot, onAutomate, onDeploy, onOpenSavedRelease, releaseOwner, releaseConfig, displayName, plannerDrafts, onEditPlannerDraft, onReviewPlan, contextAccess }: WelcomeViewProps) {
+function StudioWelcomeView({ active = true, workspace, onOpenSetup, askWorkspaceUse, returnActivity, onBuild, onBot, onAutomate, onDeploy, onOpenSavedRelease, releaseOwner, releaseConfig, displayName, plannerDrafts, onEditPlannerDraft, onReviewPlan, contextAccess, releasePlanBlockedReason }: WelcomeViewProps) {
   const [plannerIndex, setPlannerIndex] = useState(0);
   const mode = plannerModes[plannerIndex];
   const draft = plannerDrafts?.[mode.intent] ?? "";
+  const planBlocked = mode.intent === "release" && releasePlanBlockedReason ? releasePlanBlockedReason : undefined;
   const [openContext, setOpenContext] = useState<"repository" | "environment">();
   const contextPanel = useRef<HTMLDivElement>(null);
   const contextOpener = useRef<HTMLButtonElement>(null);
@@ -315,7 +318,7 @@ function StudioWelcomeView({ active = true, workspace, onOpenSetup, askWorkspace
     {workspace && onOpenSetup && <SetupChecklist workspace={workspace} active={active} onOpen={onOpenSetup}/>}
     {onEditPlannerDraft && onReviewPlan && <form className="studio-home-planner" aria-label="Workspace planner" onSubmit={event => {
       event.preventDefault();
-      if (!draft.trim() || releaseConfig !== desktopClient.config) return;
+      if (!draft.trim() || releaseConfig !== desktopClient.config || planBlocked) return;
       const context = selectedRepository || selectedEnvironment ? {
         repository: selectedRepository,
         environmentSlug: selectedEnvironment?.slug,
@@ -335,7 +338,7 @@ function StudioWelcomeView({ active = true, workspace, onOpenSetup, askWorkspace
           {canLoadContext && <button type="button" className="studio-home-context-chip" aria-label={selectedEnvironment ? `Choose environment, selected ${selectedEnvironment.name}` : "Choose environment"}
             aria-expanded={openContext === "environment"} aria-controls={openContext === "environment" ? "studio-home-context" : undefined}
             onClick={event => toggleContext("environment", event.currentTarget)}><Layers size={14} aria-hidden /><span>{selectedEnvironment?.name ?? "Environment"}</span></button>}
-          <span id="studio-home-planner-note">Planning only. Nothing is deployed.</span>
+          <span id="studio-home-planner-note">{planBlocked ? releasePlanBlockedReason : "Planning only. Nothing is deployed."}</span>
         </div>
         {openContext && canLoadContext && <div ref={contextPanel} id="studio-home-context" role="region" tabIndex={-1}
           aria-label={openContext === "repository" ? "Repository planning context" : "Environment planning context"}
@@ -361,7 +364,7 @@ function StudioWelcomeView({ active = true, workspace, onOpenSetup, askWorkspace
           </label>}
           <button type="button" className="studio-home-context-chip studio-home-context-done" onClick={closeContext}>Done</button>
         </div>}
-        <button type="submit" className="studio-home-plan-submit" disabled={!draft.trim()}><ArrowRight size={15} aria-hidden />{mode.action}</button>
+        <button type="submit" className="studio-home-plan-submit" disabled={!draft.trim() || Boolean(planBlocked)} aria-describedby={planBlocked ? "studio-home-planner-note" : undefined}><ArrowRight size={15} aria-hidden />{mode.action}</button>
       </div>
     </form>}
     <dl aria-label="Loaded release summary" aria-busy={releases === undefined} className="studio-home-summary">
@@ -443,7 +446,7 @@ function StudioWelcomeView({ active = true, workspace, onOpenSetup, askWorkspace
       <button type="button" onClick={onDeploy}><Layers aria-hidden size={16} />Deploy a change</button>
       <button type="button" onClick={onBuild}><Sparkles aria-hidden size={16} />Work with the Agent</button>
       <button type="button" onClick={onBot}><ArrowRight aria-hidden size={16} />Run a runbook</button>
-      <button type="button" onClick={onAutomate}><SquareStack aria-hidden size={16} />Airflow batches</button>
+      <button type="button" onClick={onAutomate}><SquareStack aria-hidden size={16} />Open batches</button>
     </nav>
     </div>
     </div>

@@ -1,5 +1,6 @@
 import {useEffect} from "react";
-import {Bell, ChevronRight, CircleHelp, Search, UserRound} from "lucide-react";
+import { workspaceLabel } from "../lib/workspaceLabel";
+import {ChevronRight, CircleHelp, Search, UserRound} from "lucide-react";
 import {useDismissibleDetails} from "../lib/useDismissibleDetails";
 import type { View } from "../App";
 import type { VerifiedDesktopIdentity } from "../lib/desktopClient";
@@ -33,7 +34,7 @@ export function TopBar({ activeView, identity, onOpenCommands, onToggleSplit, sp
   return (
     <header className="workspace-topbar studio-topbar drag">
       <div className="studio-breadcrumb" role="group" aria-label="Current view" title={meta.subtitle}>
-        <span className="studio-breadcrumb-root truncate max-w-[220px]" title={identity.organizationId}>{identity.workspaceName ?? "Workspace"}</span>
+        <span className="studio-breadcrumb-root truncate max-w-[220px]" title={identity.organizationId}>{workspaceLabel(identity)}</span>
         <ChevronRight aria-hidden="true" size={13} className="studio-breadcrumb-root" />
         <h2 className="truncate">{meta.title}</h2>
         <span className="workspace-topbar-description sr-only">{meta.subtitle}</span>
@@ -58,9 +59,6 @@ export function TopBar({ activeView, identity, onOpenCommands, onToggleSplit, sp
             <CircleHelp aria-hidden="true" size={15} />
           </button>
         )}
-        <button type="button" className="workspace-header-button studio-topbar-icon" disabled aria-label="Notifications unavailable" title="Notifications are unavailable in this workspace view">
-          <Bell aria-hidden="true" size={15} />
-        </button>
         <details ref={accessMenu} className="workspace-access" onKeyDown={accessDetails.onKeyDown} onBlur={accessDetails.onBlur}>
           <summary className="workspace-header-button studio-profile" aria-label={`Workspace access: ${accessActive ? "active" : "needs attention"}`} title="Account and workspace access">
             <span aria-hidden="true">{initials || <UserRound size={15} />}</span>

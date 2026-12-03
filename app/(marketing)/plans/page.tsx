@@ -1,6 +1,6 @@
 import { STARTER, STARTER_LABEL, starterLaneConfigured } from "@/lib/billing/starterActions";
 import { PipeFlow } from "@/components/marketing/pipeKit/PipeFlow";
-import { SERVICE_PRICE_LIST, SERVICE_PRICING } from "@/lib/billing/servicePricing";
+import { EARLY_SIGNUP_RULE, SERVICE_PRICE_LIST } from "@/lib/billing/servicePricing";
 import { creditCheckoutMode } from "@/lib/billing/stripeHelper";
 import { PREPAID_FLOW_STAGES } from "@/lib/marketing/prepaidFlowModel";
 import { ownedPlansBinding, ownedPlansIntentState } from "@/lib/billing/ownedCheckoutBridge/http";
@@ -8,7 +8,7 @@ import { isolatedRuntimeRequested } from "@/lib/billing/isolatedApplication/runt
 import type { Metadata } from "next";
 import Link from "next/link";
 import { isSelfServiceBillingEnabled } from "@/lib/billing/publicPlanCatalog";
-import { AI_RATE_CARD, customerPriceCents, EFFORT_LEVEL_ESTIMATE, effortLevelCostRangeCents, customerUsdPerMTok } from "@/lib/billing/aiRateCard";
+import { AI_RATE_CARD, rateCardEffectiveLabel, customerPriceCents, EFFORT_LEVEL_ESTIMATE, effortLevelCostRangeCents, customerUsdPerMTok } from "@/lib/billing/aiRateCard";
 import { ADD_ON_CATALOG, isOfferedAddOn } from "@/lib/billing/addOnCatalog";
 import { currentContext } from "@/lib/auth/currentContext";
 import { parsePublicPlanSelection } from "@/lib/billing/planSelection";
@@ -135,7 +135,7 @@ export default async function PlansPage({ searchParams }: { searchParams?: Promi
       <section id="services" aria-labelledby="services-heading" className="mx-auto max-w-[1280px] px-5 pb-12 sm:px-8 lg:px-10 lg:pb-16">
         <p className="text-[11px] font-medium uppercase tracking-[0.16em] text-zinc-400">Production services</p>
         <h2 id="services-heading" className="mt-3 text-2xl font-medium tracking-[-0.035em] text-zinc-100 sm:text-3xl">Priced per production service, not per person</h2>
-        <p className="mt-3 max-w-2xl text-sm leading-6 text-zinc-400">A production service is a repository V19 deploys to a production environment in a month. Charging starts 1 July 2027; until then every service is free. Companies that sign up before then keep {SERVICE_PRICING.earlySignupFreeServices} services free for life.</p>
+        <p className="mt-3 max-w-2xl text-sm leading-6 text-zinc-400">A production service is a repository V19 deploys to a production environment in a month. Charging starts 1 July 2027; until then every service is free. {EARLY_SIGNUP_RULE}</p>
         <p className="mt-2 max-w-2xl text-sm leading-6 text-zinc-300">Switching from another tool? Each month your company runs 5 or more production services through V19, it gets $500 of AI credit automatically, for up to 5 months ($2,500). No form to fill in. Evaluating for a company? An owner can start a free evaluation with $100 of AI credit for 60 days in one click.</p>
         <div className="mt-6 overflow-x-auto rounded-xl border border-white/9">
           <table className="w-full text-left text-sm">
@@ -150,7 +150,7 @@ export default async function PlansPage({ searchParams }: { searchParams?: Promi
           <p className="text-[11px] uppercase tracking-[0.16em] text-zinc-400">Before any charge</p>
           <h2 id="ai-rates-heading" className="mt-3 text-2xl font-medium tracking-[-0.035em] text-zinc-100 sm:text-3xl">AI rates, limits and refunds</h2>
           <p className="mt-3 max-w-2xl text-sm leading-6 text-zinc-400">
-            Rate card <span className="text-zinc-200">{AI_RATE_CARD.version}</span>, effective {AI_RATE_CARD.effectiveDate}. Customer price is {AI_RATE_CARD.marginMultiplier}× the provider&apos;s published token cost.
+            <span className="text-zinc-200">{AI_RATE_CARD.label}</span>, effective {rateCardEffectiveLabel(AI_RATE_CARD.effectiveDate)}. Customer price is {AI_RATE_CARD.marginMultiplier}× the provider&apos;s published token cost.
           </p>
 
           <div role="region" aria-label="Per-model AI rates" tabIndex={0} className="mt-8 overflow-x-auto focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-300">

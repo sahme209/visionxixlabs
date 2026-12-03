@@ -24,7 +24,7 @@ it('does not offer a live authorization action when the server reports missing r
  render(createElement(IntegrationConnectionAction,{provider:'slack',label:'Slack',connected:false,configured:false}));
  const connect=screen.getByRole('button',{name:'Connect Slack'});
  expect((connect as HTMLButtonElement).disabled).toBe(true);
- expect(screen.getByText('Service connection unavailable')).toBeTruthy();
+ expect(screen.getByText('Not connected · not offered on this V19 service yet')).toBeTruthy();
  fireEvent.click(connect);expect(fetcher).not.toHaveBeenCalled();
 });
 it.each(['https://untrusted-user@slack.com/oauth/v2/authorize','https://slack.com:8443/oauth/v2/authorize'])('refuses a misleading provider authority %s',async(consentUrl)=>{

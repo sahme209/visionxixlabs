@@ -12,7 +12,7 @@ vi.mock('../../../desktop/src/lib/preferences',()=>({readDesktopPreferences:asyn
 import App from '../../../desktop/src/App';
 import {desktopClient,type VerifiedDesktopIdentity} from '../../../desktop/src/lib/desktopClient';
 
-const identity:VerifiedDesktopIdentity={kind:'desktop_session',userId:'synthetic-screen-reviewer',organizationId:'ws_internal_screen_coverage',role:'read_only',capabilities:[],access:{allowed:true,code:'active',title:'Synthetic access',message:'Isolated component fixture only',planTier:'synthetic',billingStatus:'active',accessRequestPath:'/access',pricingPath:'/plans'}};
+const identity:VerifiedDesktopIdentity={kind:'desktop_session',userId:'synthetic-screen-reviewer',organizationId:'ws_internal_screen_coverage',role:'operator',capabilities:[],access:{allowed:true,code:'active',title:'Synthetic access',message:'Isolated component fixture only',planTier:'synthetic',billingStatus:'active',accessRequestPath:'/access',pricingPath:'/plans'}};
 const originalScrollTo=Object.getOwnPropertyDescriptor(HTMLElement.prototype,'scrollTo');
 let emitMenuAction: (event: {payload: string}) => void;
 let requests:Array<{method:string;path:string}>;
@@ -189,6 +189,24 @@ it('skips the desktop rail and header while preserving the active workspace', as
   expect(within(main).getByRole('button', {name: 'Plan a release'})).toBeTruthy();
 });
 
+it('turns off planning and deploy for a viewer, with the reason beside each control', async () => {
+  identity.role = 'read_only';
+  try {
+    render(createElement(App));
+    await screen.findByRole('link', {name: 'Skip to workspace content'});
+    const main = screen.getByRole('main');
+    const plannerSubmit = await within(main).findByRole('button', {name: 'Create plan'});
+    fireEvent.change(within(main).getByRole('textbox', {name: 'Planning request'}), {target: {value: 'Ship the payments fix'}});
+    expect((plannerSubmit as HTMLButtonElement).disabled).toBe(true);
+    expect(within(main).getByText("Viewers can't plan releases. An owner, admin or operator can.")).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', {name: 'Deployments'}));
+    const plan = await within(main).findByRole<HTMLButtonElement>('button', {name: 'Plan a release'});
+    expect(plan.disabled).toBe(true);
+    expect(within(main).queryByRole('button', {name: 'Start from ticket'})).toBeNull();
+    expect(document.getElementById(plan.getAttribute('aria-describedby')!)?.textContent).toBe("Viewers can't plan releases. An owner, admin or operator can.");
+  } finally { identity.role = 'operator'; }
+});
+
 it('keeps the release draft on Stay and leaves only after explicit discard', async () => {
   const title = await openIntake();
   const home = screen.getByRole('button', {name: /(?:Axiom|V19) home/i});
@@ -270,21 +288,11 @@ it('rejects a pending discard after same-token config replacement', async () => 
   expect(docs.getAttribute('aria-current')).toBeNull();
 });
 
-it('keeps a parked ticket-first draft when cancelling navigation', async () => {
+it('offers ticket-first drafts from Tickets, not Deployments', async () => {
   render(createElement(App));
   fireEvent.click(await screen.findByRole('button', {name: 'Deployments'}));
-  fireEvent.click(await screen.findByRole('button', {name: 'Start from ticket'}));
-  const title = screen.getByRole<HTMLInputElement>('textbox', {name: 'Request title'});
-  fireEvent.change(title, {target: {value: 'Synthetic ticket-first draft'}});
-  fireEvent.click(screen.getByRole('button', {name: 'Cancel draft'}));
-  fireEvent.click(screen.getByRole('button', {name: 'Documentation'}));
-  const dialog = screen.getByRole('alertdialog', {name: 'Leave this release plan?'});
-  fireEvent.keyDown(dialog, {key: 'Escape'});
-
-  expect(screen.queryByRole('alertdialog')).toBeNull();
-  fireEvent.click(screen.getByRole('button', {name: 'Start from ticket'}));
-  expect(screen.getByRole('textbox', {name: 'Request title'})).toBe(title);
-  expect(title.value).toBe('Synthetic ticket-first draft');
+  await screen.findByRole('button', {name: 'Plan a release'});
+  expect(screen.queryByRole('button', {name: 'Start from ticket'})).toBeNull();
 });
 
 it.each([
@@ -696,6 +704,7 @@ it('opens the existing browser audit log from Settings and shows a retryable lau
 it('shows the Settings membership failure without sample names', async () => {
   membersAvailable = false;
   render(createElement(App));
+  fireEvent.click(await screen.findByText((_, element) => element?.tagName === 'SUMMARY' && /^Account menu for /.test(element.getAttribute('aria-label') ?? '')));
   fireEvent.click(await screen.findByRole('button', {name: 'Account settings'}));
   const overview = screen.getByRole('region', {name: 'Access & roles'});
   expect(await within(overview).findByText('Workspace members are unavailable.')).toBeTruthy();

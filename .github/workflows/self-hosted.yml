@@ -7,6 +7,8 @@ on:
   pull_request:
     paths:
       - "deploy/self-hosted/**"
+      - "deploy/server/**"
+      - "vercel.json"
       - ".dockerignore"
       - ".github/workflows/self-hosted.yml"
 
@@ -50,6 +52,13 @@ jobs:
           [ "$code" = "200" ] || { echo "::error::The app did not answer /api/status (last status $code)"; exit 1; }
           curl -fsS -o /dev/null http://127.0.0.1:3000/
           curl -fsS http://127.0.0.1:3000/api/status | head -c 600; echo
+
+      - name: The cron runner reads every job from vercel.json
+        run: |
+          want=$(jq '.crons | length' ../../vercel.json)
+          got=$(docker compose run --rm --no-deps app node deploy/self-hosted/cron.mjs --list | grep -c ' /')
+          echo "vercel.json: $want jobs, cron runner: $got"
+          [ "$want" = "$got" ]
 
       - name: Migrations ran
         run: test "$(docker compose ps -a migrate --format '{{.ExitCode}}')" = "0"

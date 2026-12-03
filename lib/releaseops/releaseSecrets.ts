@@ -21,6 +21,14 @@ export const SECRETS_READ_SCOPE = "secrets:read";
 
 const NAME = /^[a-z0-9][a-z0-9._-]{0,62}$/;
 
+/**
+ * Secret names are stored in lowercase so a name typed in the UPPER_CASE style of its variable
+ * (DB_PASSWORD) is accepted as db_password. Existing deploy workflows match lowercase names only.
+ */
+export function normalizeSecretName(name: string): string {
+  return name.trim().toLowerCase();
+}
+
 export type SecretInputError = "invalid_name" | "invalid_value" | "value_too_large";
 
 export function validateSecretInput(name: string, value: string): SecretInputError | null {

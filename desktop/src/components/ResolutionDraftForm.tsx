@@ -51,14 +51,14 @@ export function ResolutionDraftForm({ onSaved, onBack, active = true, source, di
           : `Draft was not confirmed saved: ${plainError(result.error)}. Your details are retained.`);
         return;
       }
-      if (source) {
-        const locator = savedReleaseLocatorSchema.safeParse({id: result.data.id, version: result.data.version});
-        if (!locator.success || result.data.status !== "draft" || result.data.correlationId !== last.current.id) {
-          setError("The saved draft could not be verified. Retry with the same details.");
-          return;
-        }
-        setSavedRelease(locator.data);
+      const locator = savedReleaseLocatorSchema.safeParse({id: result.data.id, version: result.data.version});
+      const verified = locator.success && result.data.status === "draft" && result.data.correlationId === last.current.id;
+      if (source && !verified) {
+        setError("The saved draft could not be verified. Retry with the same details.");
+        return;
       }
+      // Without a source ticket the draft still saves; it can be opened only when its identity verified.
+      if (verified && locator.success) setSavedRelease(locator.data);
       setSaved(true);
       onSaved?.();
     } catch { if (ownsCompletion()) setError("Draft was not confirmed saved. Your details are retained; retry uses the same request identity."); }

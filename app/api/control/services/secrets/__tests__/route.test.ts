@@ -37,6 +37,12 @@ describe("POST /api/control/services/secrets", () => {
     expect(m.upsert).toHaveBeenCalledWith(expect.objectContaining({ create: expect.objectContaining({ organizationId: "org1", name: "db-password", environmentId: "prod", ciphertext: "enc(7)@release-secret:org1:db-password:prod" }) }));
     expect(JSON.stringify(m.audit.mock.calls)).not.toContain("hunter2");
   });
+  it("accepts a name in the UPPER_CASE style of its variable and saves it in lowercase", async () => {
+    const { POST } = await import("../route");
+    expect(result(await POST(post({ action: "set", name: "DB_PASSWORD", value: "x" })))).toBe("saved");
+    expect(m.encrypt).toHaveBeenCalledWith("x", "release-secret:org1:db_password:*");
+    expect(m.upsert).toHaveBeenCalledWith(expect.objectContaining({ create: expect.objectContaining({ name: "db_password" }) }));
+  });
   it("refuses bad names, other workspaces' environments, the limit and non-admins", async () => {
     const { POST } = await import("../route");
     expect(result(await POST(post({ action: "set", name: "Bad Name", value: "x" })))).toBe("invalid_name");

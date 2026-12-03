@@ -1,11 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { pickSecrets, secretContext, secretReadAllowed, v19SecretRefs, validateSecretInput } from "../releaseSecrets";
+import { normalizeSecretName, pickSecrets, secretContext, secretReadAllowed, v19SecretRefs, validateSecretInput } from "../releaseSecrets";
 import { parseSecretReference, resolveCommandFor } from "../secretReferences";
 
 describe("built-in secrets store", () => {
   it("validates names and values", () => {
     expect(validateSecretInput("db-password", "x")).toBeNull();
     expect(validateSecretInput("DB", "x")).toBe("invalid_name");
+    expect(validateSecretInput(normalizeSecretName(" DB_PASSWORD "), "x")).toBeNull();
+    expect(normalizeSecretName("DB_PASSWORD")).toBe("db_password");
     expect(validateSecretInput("../x", "x")).toBe("invalid_name");
     expect(validateSecretInput("db", "")).toBe("invalid_value");
     expect(validateSecretInput("db", "x".repeat(32_769))).toBe("value_too_large");

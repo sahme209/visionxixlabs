@@ -10,7 +10,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Navigation } from "@/components/Navigation";
 import { Footer } from "@/components/Footer";
-import { buildPublicStatus, type StatusVerdict } from "@/lib/status/publicStatusBuilder";
+import { buildPublicStatus, statusHeadline, type StatusVerdict } from "@/lib/status/publicStatusBuilder";
 import { prisma } from "@/lib/db";
 import { dailyBars, sampleOverall, uptimeSummary, type DayBar, type DayState, type Verdict } from "@/lib/status/statusHistory";
 import {
@@ -39,13 +39,6 @@ const ICON: Record<StatusVerdict, typeof CheckCircleIcon> = {
   degraded:    ExclamationTriangleIcon,
   down:        XCircleIcon,
   unknown:     MinusCircleIcon,
-};
-
-const LABEL: Record<StatusVerdict, string> = {
-  operational: "All systems operational",
-  degraded:    "Partial degradation",
-  down:        "Major outage",
-  unknown:     "Status unknown",
 };
 
 const DAY_TONE: Record<DayState, string> = {
@@ -98,6 +91,7 @@ export default async function StatusPage() {
   const open = history?.incidents.filter((i) => i.status !== "resolved") ?? [];
   const past = history?.incidents.filter((i) => i.status === "resolved") ?? [];
   const OverallIcon = ICON[report.overall];
+  const headline = statusHeadline(report);
 
   return (
     <div className="axiom-canvas public-status-page min-h-screen text-zinc-200">
@@ -111,8 +105,9 @@ export default async function StatusPage() {
           <div className="min-w-0">
             <p className="mono-label mb-1">Overall</p>
             <h1 className="text-3xl md:text-4xl font-medium text-white leading-tight tracking-tight">
-              {LABEL[report.overall]}
+              {headline.title}
             </h1>
+            {headline.note && <p className="mt-2 text-sm text-zinc-300">{headline.note}</p>}
             <p className="text-xs text-zinc-400 mt-3 tabular-nums">
               Last checked <time dateTime={report.generatedAt}>{new Date(report.generatedAt).toLocaleString()}</time>
             </p>
@@ -140,6 +135,7 @@ export default async function StatusPage() {
                     </span>
                   </div>
                   <p className="text-sm text-zinc-400 leading-7">{c.detail}</p>
+                  {c.informational && <p className="text-xs text-zinc-500">Shown for transparency; not counted toward overall status.</p>}
                 </div>
               </article>
             );
