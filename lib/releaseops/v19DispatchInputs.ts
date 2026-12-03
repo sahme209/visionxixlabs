@@ -104,15 +104,35 @@ export const LOAD_VARIABLES_STEP = `      - name: Load V19 variables
         if: \${{ inputs.v19_variables != '' }}
         env:
           INPUT_VARIABLES: \${{ inputs.v19_variables }}
+          V19_EXECUTION: \${{ inputs.v19_execution }}
+          V19_SECRETS_KEY: \${{ secrets.V19_SECRETS_KEY }}
+          V19_URL: \${{ vars.V19_URL || 'https://visionxixlabs.com' }}
         run: |
+          set -o pipefail
           jq -e 'type == "object" and all(.[]; type == "string")' <<<"$INPUT_VARIABLES" >/dev/null || { echo "v19_variables must be a JSON object of strings."; exit 1; }
+          # Values of secret://v19/<name> are read from V19's secrets store for this deployment and masked.
+          secrets='{}'
+          if jq -e 'any(.[]; test("^secret://v19/"))' <<<"$INPUT_VARIABLES" >/dev/null; then
+            [ -n "$V19_SECRETS_KEY" ] || { echo "Variables point at V19 secrets; add a V19_SECRETS_KEY repository secret (an API key with secrets:read)."; exit 1; }
+            [[ "$V19_EXECUTION" =~ ^[A-Za-z0-9_-]{1,100}$ ]] || { echo "No V19 deployment id to read secrets for."; exit 1; }
+            secrets=$(curl -fsS --max-time 20 -H "Authorization: Bearer $V19_SECRETS_KEY" "$V19_URL/api/v1/deployments/$V19_EXECUTION/secrets" | jq -c '.data.secrets') || { echo "V19 secrets could not be read."; exit 1; }
+            while IFS= read -r line; do [ -n "$line" ] && echo "::add-mask::$line"; done < <(jq -r '.[] | split("\\n")[]' <<<"$secrets")
+          fi
+          loaded=()
           while IFS= read -r key; do
             [[ "$key" =~ ^[A-Za-z_][A-Za-z0-9_]{0,99}$ ]] || { echo "Skipping a variable whose name can't be an environment variable."; continue; }
-            case "$key" in GITHUB_*|RUNNER_*|ACTIONS_*|INPUT_*|DEPLOY_*|PATH|HOME|SHELL|ENV|BASH_ENV|NODE_OPTIONS|LD_*|DYLD_*) echo "Skipping reserved name $key."; continue;; esac
+            case "$key" in GITHUB_*|RUNNER_*|ACTIONS_*|INPUT_*|DEPLOY_*|PATH|HOME|SHELL|ENV|BASH_ENV|NODE_OPTIONS|LD_*|DYLD_*|V19_SECRETS_KEY) echo "Skipping reserved name $key."; continue;; esac
+            value=$(jq -r --arg k "$key" '.[$k]' <<<"$INPUT_VARIABLES")
+            if [[ "$value" =~ ^secret://v19/([a-z0-9][a-z0-9._-]{0,62})$ ]]; then
+              name="\${BASH_REMATCH[1]}"
+              jq -e --arg n "$name" 'has($n)' <<<"$secrets" >/dev/null || { echo "V19 secret $name was not found for this environment."; exit 1; }
+              value=$(jq -r --arg n "$name" '.[$n]' <<<"$secrets")
+            fi
             delimiter="v19_$(openssl rand -hex 16)"
-            { echo "$key<<$delimiter"; jq -r --arg k "$key" '.[$k]' <<<"$INPUT_VARIABLES"; echo "$delimiter"; } >> "$GITHUB_ENV"
+            { echo "$key<<$delimiter"; printf '%s\\n' "$value"; echo "$delimiter"; } >> "$GITHUB_ENV"
+            loaded+=("$key")
           done < <(jq -r 'keys[]' <<<"$INPUT_VARIABLES")
-          echo "Loaded V19 variables: $(jq -r 'keys | join(", ")' <<<"$INPUT_VARIABLES")"
+          echo "Loaded V19 variables: \${loaded[*]}"
 `;
 
 /** `with:` lines for actions/checkout so the dispatched commit (not the branch head) is what gets deployed. */

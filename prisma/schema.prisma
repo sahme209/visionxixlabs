@@ -6839,3 +6839,21 @@ model ReleaseEmailDelivery {
   @@unique([organizationId, userId, deliveryKey], map: "ReleaseEmailDelivery_key")
   @@index([organizationId, createdAt], map: "ReleaseEmailDelivery_org_idx")
 }
+
+/// The built-in secrets store: one encrypted value per workspace, name and environment ("" = every
+/// environment). Write-only: values are never returned except to the running deployment that needs them.
+model ReleaseSecret {
+  id              String    @id @default(cuid())
+  organizationId  String
+  name            String
+  environmentId   String    @default("")
+  /// encryptScopedCredential(value, secretContext(org, name, environment))
+  ciphertext      String
+  createdByUserId String
+  lastReadAt      DateTime?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  @@unique([organizationId, name, environmentId], map: "ReleaseSecret_scope_key")
+  @@index([organizationId], map: "ReleaseSecret_org_idx")
+}

@@ -36,7 +36,7 @@ describe("platform deploy workflow templates", () => {
     expect(doc.permissions.contents).toBe("read");
     for (const uses of r.yaml.match(/uses: \S+/g) ?? []) expect(uses).toMatch(/@[0-9a-f]{40}$/);
     const secrets = r.yaml.match(/secrets\.[A-Z0-9_]+/g) ?? [];
-    expect(secrets.every((s) => ["secrets.KUBE_CONFIG", "secrets.SSH_PRIVATE_KEY", "secrets.SSH_KNOWN_HOSTS", "secrets.V19_OUTPUTS_KEY", "secrets.V19_GITOPS_TOKEN", "secrets.V19_ARGOCD_TOKEN", "secrets.SERVERLESS_ACCESS_KEY", "secrets.CF_USERNAME", "secrets.CF_PASSWORD"].includes(s))).toBe(true);
+    expect(secrets.every((s) => ["secrets.KUBE_CONFIG", "secrets.SSH_PRIVATE_KEY", "secrets.SSH_KNOWN_HOSTS", "secrets.V19_OUTPUTS_KEY", "secrets.V19_SECRETS_KEY", "secrets.V19_GITOPS_TOKEN", "secrets.V19_ARGOCD_TOKEN", "secrets.SERVERLESS_ACCESS_KEY", "secrets.CF_USERNAME", "secrets.CF_PASSWORD"].includes(s))).toBe(true);
     if (["helm", "kustomize", "k8s_service_ingress", "ssh_vm", "gitops_image", "cloud_foundry"].includes(target)) expect(doc.permissions["id-token"]).toBeUndefined();
     else expect(doc.permissions["id-token"]).toBe("write");
     if (doc.on.workflow_dispatch.inputs.artifact) expect(r.yaml).toContain('[[ "$ARTIFACT" =~');

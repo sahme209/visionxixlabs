@@ -19,6 +19,7 @@ import { AutoPromotionSection } from "./AutoPromotionSection";
 import { PreviewEnvironmentsSection } from "./PreviewEnvironmentsSection";
 import { BlockedReleasesSection } from "./BlockedReleasesSection";
 import { EmailNotificationsSection } from "./EmailNotificationsSection";
+import { SecretsSection } from "./SecretsSection";
 
 export const dynamic = "force-dynamic";
 const OUTCOME: Record<string, { label: string; tone: string }> = {
@@ -48,7 +49,7 @@ const HEALTH: Record<DeliveryHealth, { label: string; tone: "success" | "attenti
   healthy: { label: "Healthy", tone: "success" }, degraded: { label: "Degraded", tone: "attention" }, failing: { label: "Failing", tone: "failed" }, idle: { label: "No recent runs", tone: "idle" },
 };
 
-export default async function ServicesPage({ searchParams }: { searchParams?: Promise<{ ownership?: string | string[]; system?: string | string[]; trigger?: string | string[]; feed?: string | string[]; feedResult?: string | string[]; feedDetail?: string | string[]; feedTrigger?: string | string[]; promotion?: string | string[]; preview?: string | string[]; block?: string | string[]; email?: string | string[] }> }) {
+export default async function ServicesPage({ searchParams }: { searchParams?: Promise<{ ownership?: string | string[]; system?: string | string[]; trigger?: string | string[]; feed?: string | string[]; feedResult?: string | string[]; feedDetail?: string | string[]; feedTrigger?: string | string[]; promotion?: string | string[]; preview?: string | string[]; block?: string | string[]; email?: string | string[]; secret?: string | string[] }> }) {
   const params = await searchParams;
   const triggerResult = typeof params?.trigger === "string" ? TRIGGER_RESULT[params.trigger] ?? null : null;
   const feedParam = typeof params?.feed === "string" && /^[a-z0-9]{1,40}$/.test(params.feed) ? params.feed : null;
@@ -59,6 +60,7 @@ export default async function ServicesPage({ searchParams }: { searchParams?: Pr
   const previewResult = typeof params?.preview === "string" ? params.preview : null;
   const blockResult = typeof params?.block === "string" ? params.block : null;
   const emailResult = typeof params?.email === "string" ? params.email : null;
+  const secretResult = typeof params?.secret === "string" ? params.secret : null;
   const ownershipParam = params?.ownership;
   const systemParam = typeof params?.system === "string" && params.system.length <= 100 ? params.system : null;
   const synced = typeof ownershipParam === "string" && /^\d+-\d+-\d+-\d+$/.test(ownershipParam) ? ownershipParam.split("-").map(Number) : null;
@@ -116,6 +118,7 @@ export default async function ServicesPage({ searchParams }: { searchParams?: Pr
   const autoPromotion = await AutoPromotionSection({ organizationId, canManage: canManageTriggers, result: promotionResult, options: triggerOptions });
   const previewEnvironments = await PreviewEnvironmentsSection({ organizationId, canManage: canManageTriggers, result: previewResult, options: triggerOptions });
   const blockedReleases = await BlockedReleasesSection({ organizationId, canManage: canManageTriggers, result: blockResult, repos: triggerOptions?.repos ?? null });
+  const secretsSection = await SecretsSection({ organizationId, canManage: canManageTriggers, result: secretResult });
   const emailNotifications = context.userId ? await EmailNotificationsSection({ organizationId, userId: String(context.userId), result: emailResult }) : null;
 
   // Project groups: the Backstage system each repository's catalog-info.yaml names.
@@ -236,6 +239,7 @@ export default async function ServicesPage({ searchParams }: { searchParams?: Pr
       {autoPromotion}
       {previewEnvironments}
       {blockedReleases}
+      {secretsSection}
       {emailNotifications}
       {imageFeeds}
       <h2 className="mt-10 text-base font-medium">Deploy templates</h2>

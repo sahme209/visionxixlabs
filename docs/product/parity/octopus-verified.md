@@ -253,7 +253,7 @@ Architecture context: V19 has no execution agent or worker. Deploys dispatch the
 | O-243 | Variables: System variables | PARTIAL | dispatch inputs (environment, commit, digest, v19_execution) plus resolved variables via `v19_variables`; no Octopus-style built-in system variable catalogue |
 | O-244 | Variables: Output variables | HAS | deployment outputs passed to the next stage and carried on `deployment.succeeded`; credential-shaped values refused — added 1 Dec 2026 |
 | O-245 | Variables: Prompted variables | PARTIAL | desktop/src/components/WorkflowInputsEditor.tsx for workflow inputs; not on direct deploy |
-| O-246 | Variables: Sensitive variables | PARTIAL | lib/releaseops/secretReferences.ts refs only; credential-like values refused |
+| O-246 | Variables: Sensitive variables | HAS | built-in encrypted secrets store: owners and admins save a value per workspace or environment, a variable points at it as `secret://v19/<name>`, values are never shown again, and only a running deployment reads them with a `secrets:read` key, masked in the log (lib/releaseops/releaseSecrets.ts, app/api/v1/deployments/[id]/secrets, added 3 Dec 2026); external managers still work as references (lib/releaseops/secretReferences.ts) |
 | O-247 | Variables: Worker pool variables | N/A | no worker pools |
 | O-248 | Variables: Cloud account variables | N/A | cloud creds stay in customer CI (OIDC) |
 | O-249 | Variables: Tenant variables (variable type) | PARTIAL | variable sets by tenant:* tag (lib/releaseops/variableSets.ts) |
@@ -504,9 +504,9 @@ Lower-importance MISSING items not in the top 30: O-095 (Helm chart tracking), O
 
 | Status | Count |
 |---|---|
-| HAS | 135 |
-| USES | 45 |
-| PARTIAL | 108 |
+| HAS | 137 |
+| USES | 44 |
+| PARTIAL | 107 |
 | MISSING | 34 |
 | N/A | 132 |
 | Total | 454 |
