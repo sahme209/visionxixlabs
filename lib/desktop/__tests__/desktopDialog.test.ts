@@ -17,10 +17,10 @@ it("skips hidden and disabled controls and leaves a composing Escape alone", () 
   render(createElement(DesktopDialog, {label: "Leave intake", onClose: close}, [
     createElement("button", {key: "hidden", hidden: true}, "Hidden"),
     createElement("button", {key: "disabled", disabled: true}, "Disabled"),
-    createElement("button", {key: "stay"}, "Stay in intake"),
+    createElement("button", {key: "stay"}, "Keep planning"),
     createElement("button", {key: "leave"}, "Leave without saving"),
   ]));
-  const stay = screen.getByRole("button", {name: "Stay in intake"});
+  const stay = screen.getByRole("button", {name: "Keep planning"});
   const leave = screen.getByRole("button", {name: "Leave without saving"});
   expect(document.activeElement).toBe(stay);
   fireEvent.keyDown(stay, {key: "Tab", shiftKey: true});

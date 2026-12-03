@@ -27,7 +27,7 @@
     {
       "href": "/docs/getting-started",
       "source": "app/docs/getting-started/page.tsx",
-      "sourceSha256": "3d2b6416fd62413fafa52642ee767ccece3a886725d127417be396fc699d0ef1",
+      "sourceSha256": "b85a6bd74693fcca3f5663e220e3b684974732965509dc3ed3b7d1d82f762fad",
       "fields": [
         "Getting started with V19 Agent.",
         "Download the desktop application, verify the installer, complete browser-assisted desktop authentication, and configure only the integrations your workflow needs.",
@@ -60,7 +60,7 @@
     {
       "href": "/docs/surfaces",
       "source": "app/docs/surfaces/page.tsx",
-      "sourceSha256": "7e23c2d83acb862668f792048e0911903134979f997b009209cbeb21c9029ce3",
+      "sourceSha256": "cd94f47a9e600dae75e61a7fe7926540c809cb4deef96e4befc0de9c7b5c4c0f",
       "fields": [
         "Find the right place to work.",
         "Use the desktop for operational work and the website for public guidance. Start from the task you need to complete, then check its access and next decision.",
@@ -235,7 +235,7 @@
     {
       "href": "/docs/desktop-install",
       "source": "app/docs/desktop-install/page.tsx",
-      "sourceSha256": "6d2ba77743d1dc656b1bd0ccd6db28d14b42c08098ac57cb7c4e75bb1e1871a8",
+      "sourceSha256": "d1dd3a4129f97b06734c712803c26e363ad5407b6ae6754749abe3e4deaa4267",
       "fields": [
         "Install the desktop app.",
         "The website explains and distributes V19 Agent. Deployment intake, approvals, guided operations, validation, and evidence workflows live in the installed application.",
