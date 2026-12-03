@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { mailDomain, workspaceAudience } from "../workspaceAudience";
+import { mailDomain, workspaceAudience, workspaceAudienceFromChoice } from "../workspaceAudience";
 import { companyDomain } from "@/lib/billing/switchCredit";
 import { audienceFunnels } from "@/lib/founder/business";
 
@@ -40,5 +40,17 @@ describe("audienceFunnels", () => {
   it("shows no percentage for an empty audience", () => {
     const f = audienceFunnels(["c"], () => "company", [{ label: "Workspaces", reached: null }]);
     expect(f.personal.steps[0]).toEqual({ label: "Workspaces", count: 0, pct: null });
+  });
+});
+
+describe("workspaceAudienceFromChoice", () => {
+  it("follows the sign-up choice over the email domain", () => {
+    expect(workspaceAudienceFromChoice("Acme Bank", "sam@gmail.com")).toBe("company");
+    expect(workspaceAudienceFromChoice("Personal workspace", "ops@acme-bank.com")).toBe("personal");
+  });
+  it("falls back to the owner's email when no choice was saved", () => {
+    expect(workspaceAudienceFromChoice(null, "sam@gmail.com")).toBe("personal");
+    expect(workspaceAudienceFromChoice("  ", "ops@acme-bank.com")).toBe("company");
+    expect(workspaceAudienceFromChoice(undefined, null)).toBe("unknown");
   });
 });

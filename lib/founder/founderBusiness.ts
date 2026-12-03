@@ -8,7 +8,7 @@ import { prisma } from "@/lib/db";
 import { dailyBars, uptimeSummary, type Verdict } from "@/lib/status/statusHistory";
 import { PUBLIC_PLAN_CATALOG } from "@/lib/billing/publicPlanCatalog";
 import { countChannels, SIGNUP_SOURCE_AUDIT_ACTION } from "@/lib/growth/firstTouch";
-import { workspaceAudience } from "@/lib/growth/workspaceAudience";
+import { workspaceAudienceFromChoice } from "@/lib/growth/workspaceAudience";
 import { audienceFunnels, changePct, cohortRetention, dailySeries, funnel, marginPct, rankTopics, weeklyCounts, workspaceLabel, type CohortRow, type Funnel } from "./business";
 
 const DAY = 86_400_000;
@@ -28,7 +28,7 @@ export interface BusinessOverview {
     retention: CohortRow[] | null;
     /** Sign-up channels in the last 90 days, recorded only for visitors who allowed measurement; null when unreadable. */
     signupSources: Array<{ channel: string; label: string; count: number }> | null;
-    /** The funnel split by who owns the workspace (personal vs company email), plus personal sign-ups in 30 days; null when unreadable. */
+    /** The funnel split by who owns the workspace (the personal or company choice made at sign-up, else the owner's email), plus personal sign-ups in 30 days; null when unreadable. */
     audiences: null | { personal: Funnel; company: Funnel; unknown: number; personalNew30: number; companyNew30: number };
   };
   ai: null | {
@@ -123,12 +123,14 @@ export async function readBusinessOverview(now = new Date()): Promise<BusinessOv
         return countChannels(rows.map((r) => ({ channel: (r.metadata as { channel?: unknown } | null)?.channel })));
       });
       const audiences = await safe(async () => {
-        const [users, memberCounts] = await Promise.all([
+        const [users, memberCounts, profiles] = await Promise.all([
           prisma.user.findMany({ where: { id: { in: [...new Set(firstOwnerUser.values())] } }, select: { id: true, email: true }, take: 50_000 }),
           prisma.orgMembership.groupBy({ by: ["organizationId"], where: { acceptedAt: { not: null } }, _count: { _all: true } }),
+          prisma.workspaceProfile.findMany({ where: { organizationId: { in: [...orgs] } }, select: { organizationId: true, name: true }, take: 50_000 }),
         ]);
         const email = new Map(users.map((u) => [u.id, u.email]));
-        const audienceOf = (org: string) => workspaceAudience(email.get(firstOwnerUser.get(org) ?? "") ?? null);
+        const workspaceName = new Map(profiles.map((p) => [p.organizationId, p.name]));
+        const audienceOf = (org: string) => workspaceAudienceFromChoice(workspaceName.get(org), email.get(firstOwnerUser.get(org) ?? "") ?? null);
         const invited = new Set(memberCounts.filter((m) => m._count._all > 1).map((m) => m.organizationId));
         const split = audienceFunnels(orgs, audienceOf, [
           { label: "Workspaces", reached: null }, { label: "Connected a repository", reached: repo }, { label: "Ran a deployment", reached: deployed },
