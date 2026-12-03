@@ -229,7 +229,7 @@ Architecture context: V19 has no execution agent or worker. Deploys dispatch the
 | O-219 | Lifecycles: Phases | PARTIAL | ring:N tags as waves (lib/releaseops/ringGate.ts) |
 | O-220 | Lifecycles: Optional phases | MISSING | no optional phases |
 | O-221 | Lifecycles: Minimum environments to progress | HAS | lib/releaseops/ringGate.ts (one vs rollout:all of previous ring) |
-| O-222 | Lifecycles: Automatic deployment on phase entry | PARTIAL | deployment.succeeded lists nextEnvironments from promotion policies; a pipeline (or `vxl deploy --promoted-from`) promotes through the next stage's gates. V19 deliberately never deploys without a requester — added 1 Dec 2026 |
+| O-222 | Lifecycles: Automatic deployment on phase entry | HAS | Automatic promotion rules deploy the latest success in one environment to the next after an optional soak, pinned to the exact commit and digest, through an API key on the governed path (lib/releaseops/autoPromotion.ts) — added 3 Dec 2026 |
 | O-223 | Lifecycles: Priority phases | N/A | no own task queue |
 | O-224 | Lifecycles: Default lifecycle | PARTIAL | environment displayOrder/tier (prisma Environment) |
 | O-225 | Lifecycles: Lifecycle/phase retention | MISSING | no release retention policy |
@@ -468,7 +468,7 @@ Architecture context: V19 has no execution agent or worker. Deploys dispatch the
 | Rank | ID(s) | Gap | Build suggestion |
 |---|---|---|---|
 | 1 | O-257 | ~~No deploy/release on Git push~~ Done 3 Dec 2026 (round 49) | Turn the existing GitHub webhook receiver (`lib/releaseops/githubWebhookResponder.ts`) into opt-in push triggers that call the same gated deploy path for the first environment. |
-| 2 | O-222 | No automatic promotion when a phase/ring succeeds | After a successful deploy, auto-queue the next ring/environment through `ringGate.ts` + deploy route when the policy allows it (prod still needs approval). |
+| 2 | O-222 | ~~No automatic promotion when a phase/ring succeeds~~ Done 3 Dec 2026 (round 52) | Automatic promotion rules on Services (lib/releaseops/autoPromotion.ts). |
 | 3 | O-216 | Cannot cancel or fail a running deployment | Add GitHub "cancel workflow run" to `githubWriteClient.ts`, an audited cancel route, and a `cancelled` execution status. |
 | 4 | O-215 | No guided failure (retry/skip/abort) | On failed run, offer "re-run failed jobs" or abort from the deployment record, each audited and re-gated. |
 | 5 | O-023 | ~~No automatic retries~~ Done 1 Dec 2026 (round 38) | Bounded automatic re-run of failed jobs (max 3) as an environment tag. |
@@ -504,9 +504,9 @@ Lower-importance MISSING items not in the top 30: O-095 (Helm chart tracking), O
 
 | Status | Count |
 |---|---|
-| HAS | 130 |
+| HAS | 131 |
 | USES | 45 |
-| PARTIAL | 109 |
+| PARTIAL | 108 |
 | MISSING | 38 |
 | N/A | 132 |
 | Total | 454 |

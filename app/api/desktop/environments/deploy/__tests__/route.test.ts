@@ -31,6 +31,7 @@ const mocks = vi.hoisted(() => ({
   workflowFile: vi.fn(async (..._a: unknown[]): Promise<unknown> => "present"),
   digestResult: vi.fn(async (): Promise<unknown> => null),
   updateExecution: vi.fn(async () => ({ count: 1 })),
+  findExecution: vi.fn(async (..._a: unknown[]): Promise<unknown> => null),
   verifyWorkflow: vi.fn(async (..._a: unknown[]): Promise<unknown> => ({ ok: true })),
   ticket: vi.fn(async (): Promise<unknown> => null),
   members: vi.fn(async (): Promise<unknown[]> => [{ userId: "user-1", role: "owner" }]),
@@ -61,7 +62,7 @@ vi.mock("@/lib/db", () => ({
     workflowDeploymentTarget: { findUnique: mocks.workflowTarget },
     deploymentCheckResult: { findMany: mocks.digestResult },
     deploymentCheck: { findMany: async () => [] },
-    deploymentExecution: { updateMany: mocks.updateExecution, findFirst: async () => null },
+    deploymentExecution: { updateMany: mocks.updateExecution, findFirst: (...a: unknown[]) => mocks.findExecution(...a) },
     orgMembership: { findMany: mocks.members },
     deployApprovalRequest: { findMany: mocks.bypassRequests, updateMany: mocks.approvalClaim },
     changeTicketRecord: { findMany: async () => { const r = await mocks.ticket(); return r ? [r] : []; } },
@@ -222,6 +223,21 @@ describe("POST /api/desktop/environments/deploy", () => {
     expect(mocks.findTarget).not.toHaveBeenCalled();
     expect(mocks.dispatchWorkflow).toHaveBeenCalledWith(expect.objectContaining({ workflowFile: "deploy.yml", inputs: expect.objectContaining({ environment: "staging", digest, v19_execution: expect.any(String), commit: expect.any(String) }) }));
     expect(mocks.updateExecution).toHaveBeenCalledWith(expect.objectContaining({ data: { deployMode: "workflow", artifactDigest: digest } }));
+  });
+
+  it("refuses a promotion when the ref no longer points at the commit that succeeded", async () => {
+    mocks.findEnvironment.mockResolvedValue({ id: "env_1", organizationId: "org-1", slug: "prod", tier: "prod" });
+    mocks.workflowTarget.mockResolvedValueOnce({ organizationId: "org-1", workflowFile: "deploy.yml" });
+    mocks.resolveTenantScopedToken.mockResolvedValue({ ok: true, token: "installation-token" });
+    mocks.digestResult.mockResolvedValueOnce([]);
+    mocks.findExecution.mockResolvedValue({ id: "p1", status: "completed", conclusion: "success", repositoryFullName: "acme/widgets", sourceCommitSha: "f".repeat(40), artifactDigest: null, workflowRunId: null });
+    const { POST } = await import("../route");
+    const res = await POST(request({ repositoryFullName: "acme/widgets", environmentId: "env_1", promotedFromExecutionId: "p1" }));
+    expect(res.status).toBe(409);
+    expect((await res.json()).error).toBe("branch_policy_promotion_commit_mismatch");
+    expect(mocks.reserveDeploymentDispatch).not.toHaveBeenCalled();
+    expect(mocks.dispatchWorkflow).not.toHaveBeenCalled();
+    mocks.findExecution.mockResolvedValue(null);
   });
 
   it("refuses a workflow target whose workflow file isn't in the commit", async () => {

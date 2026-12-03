@@ -11,7 +11,8 @@ import { readTags } from "./deploymentAnnotations";
  * POST /api/v1/deployments and `promotedFromExecutionId`, through every gate of the next stage.
  * A success also carries the values the workflow reported (`outputs`), for the next stage. Both carry
  * the deployment's `tags`, so subscribers can route by release or hotfix.
- * V19 never promotes on its own: each promotion is a governed deploy someone (or their key) asks for.
+ * V19 promotes only when someone, their key, or an automatic promotion rule acting through a key asks:
+ * each promotion is a governed deploy.
  * Best-effort; the recorded outcome is the source of truth.
  */
 export async function announceDeploymentOutcome(execution: { id: string; organizationId: string; environmentId: string; repositoryFullName: string; sourceCommitSha: string | null; sourceRef: string | null; workflowUrl?: string | null }, conclusion: string | null): Promise<void> {
