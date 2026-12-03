@@ -2,8 +2,9 @@
 # GitHub repositories. GitHub stays the main copy; this server only pulls from it.
 # Plan and gates: docs/product/v19-code.md. Runs at $0 on the Oracle Always Free VM.
 #
-#   cp env.example .env          # set FORGE_HOST, then:
-#   docker compose up -d
+#   cp env.example .env          # set FORGE_HOST, then either:
+#   docker compose --profile standalone up -d        # its own machine, with its own HTTPS, or
+#   ./enable-on-server.sh                            # beside deploy/server, behind that Caddy
 #   docker compose exec -u git forgejo forgejo admin user create --admin --username v19-admin \
 #     --email <owner email> --random-password
 #
@@ -44,9 +45,10 @@ services:
       retries: 10
       start_period: 30s
 
-  # HTTPS. On a VM that already runs deploy/server (which owns ports 80/443), start only
-  # `forgejo` and add the host to that Caddyfile instead; see README.md.
+  # HTTPS for a machine of its own. Beside deploy/server (whose Caddy owns ports 80/443) this stays
+  # off and enable-on-server.sh adds a site file to that Caddy instead; see README.md.
   caddy:
+    profiles: ["standalone"]
     image: caddy:2.10.2-alpine
     restart: unless-stopped
     ports: ["80:80", "443:443", "443:443/udp"]

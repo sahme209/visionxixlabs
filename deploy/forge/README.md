@@ -9,20 +9,23 @@ The same files work for a customer who wants their own server.
 
 ## Start it
 
+On the Oracle VM, beside the website stack in `/opt/v19` (the normal case):
+
 ```bash
 cp env.example .env                  # FORGE_HOST, with DNS already pointing here
-docker compose up -d
+./enable-on-server.sh                # starts Forgejo, adds sites/forge.caddy to the website's Caddy, reloads it
 docker compose exec -u git forgejo forgejo admin user create --admin \
   --username v19-admin --email <owner email> --random-password
 ```
 
+Forgejo is its own compose project (`v19-forge`) on the website stack's network, so website deploys never
+stop or remove it, and the website never needs it: with no file in `/opt/v19/sites` Caddy serves only the
+website. `./enable-on-server.sh off` removes the site file and stops Forgejo; its data volume stays.
+
+On a machine of its own, use its bundled HTTPS instead: `docker compose --profile standalone up -d`.
+
 Sign in, create the organization `v19`, then create an access token for `v19-admin` with
 `write:repository` (for setting up mirrors) and keep it in the password manager, never in the repo.
-
-**Sharing the VM with `deploy/server`.** That stack's Caddy already owns ports 80 and 443. Start only
-Forgejo (`docker compose up -d forgejo`) and give that Caddy a site block for `FORGE_HOST` that proxies
-to this container. Ask in the "Move off Vercel gradually" work before changing its Caddyfile, since every
-server deploy re-sends it.
 
 ## Make the standby copies
 
