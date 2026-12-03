@@ -42,6 +42,7 @@ import { archivedTenantOf } from "@/lib/releaseops/archivedTenant";
 import { decideSecretScanGate, secretScanGateEnabled } from "@/lib/releaseops/secretScanGate";
 import { certGateEnabled, decideCertificateGate } from "@/lib/certificates/certificateInventory";
 import { decideRepoHardeningGate, repoHardeningEnabled } from "@/lib/releaseops/repoHardeningGate";
+import { BYPASS_REASON_MIN_LENGTH } from "@/lib/releaseops/bypassReason";
 
 /** Refuse a deployment at a release gate and tell subscribed endpoints (best-effort; never changes the refusal). */
 async function gateRefusal(organizationId: string, environmentId: string, repositoryFullName: string, body: { error: string } & Record<string, unknown>, status: number, actorUserId?: string): Promise<NextResponse> {
@@ -138,7 +139,7 @@ export async function runGovernedDeploy(request: NextRequest, session: GovernedD
     if (!session.capabilities.includes("deploy:production_bypass")) {
       return NextResponse.json({ ok: false, error: "production_bypass_forbidden" }, { status: 403 });
     }
-    if (bypassReason.length < 20) {
+    if (bypassReason.length < BYPASS_REASON_MIN_LENGTH) {
       return NextResponse.json({ ok: false, error: "production_bypass_reason_required" }, { status: 400 });
     }
   }

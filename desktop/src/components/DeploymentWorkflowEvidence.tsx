@@ -58,12 +58,13 @@ export function DeploymentRunTiming({ execution }: { execution: TimedExecution }
   );
 }
 
-function requestedOperationText(evidence: TimedExecution["evidence"]): string {
+/** What was asked of the provider; null when the run didn't record it (older runs), so nothing is shown. */
+function requestedOperationText(evidence: TimedExecution["evidence"]): string | null {
   const digest = evidence?.requestedArtifactDigest ? ` of ${evidence.requestedArtifactDigest.slice(0, 19)}…` : "";
   if (evidence?.requestedOperation === "service_restart") return "Requested: ECS service restart (no new build)";
   if (evidence?.requestedOperation === "image_deploy") return `Requested: ECS image deploy${digest}`;
   if (evidence?.requestedOperation === "workflow_deploy") return `Requested: your deploy workflow${digest}`;
-  return "Requested operation not recorded";
+  return null;
 }
 
 /** A rollback step's conclusion can't prove what is live afterwards, so say what is known in plain words. */
@@ -81,7 +82,7 @@ export function DeploymentWorkflowEvidence({ execution }: { execution: TimedExec
   return (
     <div className="mt-2 space-y-1 text-[11px] text-zinc-500">
       <DeploymentRunTiming execution={execution} />
-      <p>{requestedOperationText(execution.evidence)}</p>
+      {(() => { const requested = requestedOperationText(execution.evidence); return requested ? <p>{requested}</p> : null; })()}
       {execution.evidence?.requestedArtifactSignatureVerified && <p className="text-emerald-300/80">Build signature verified by V19 before dispatch (Sigstore, bound to this commit).</p>}
       <p>Workflow run: {execution.workflowRunId || "Not yet identified"}</p>
       <p>Last observed: {observation} · saved observation, not a live check</p>

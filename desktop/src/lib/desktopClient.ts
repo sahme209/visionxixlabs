@@ -205,12 +205,19 @@ export type DatabaseChangeEvidence =
   | { status: "same_commit"; since: string }
   | { status: "unknown"; reason: string };
 
+/** One deploy approval request as the desktop sees it. youApproved: the reader already approved it. */
+export interface DeployApprovalRequestView {
+  id: string; environmentId: string; repositoryFullName: string; commitSha: string; status: string;
+  requiredApprovals: number; approvals: number; createdAt: string; expiresAt: string;
+  kind?: string; reason?: string; requestedBy?: string; youApproved?: boolean; decidedNote?: string;
+}
+
 export interface FanOutStatusDto {
   commit: string;
   matched: number;
   complete: boolean;
   nextRing: number | null | "none";
-  rings: Array<{ ring: number | null; state: "done" | "in_progress" | "ready" | "waiting"; environments: Array<{ id: string; name: string; tier: string; state: "deployed" | "rolled_back" | "failed" | "running" | "ready" | "waiting"; executionId: string | null; waitingFor?: string; detail?: string }> }>;
+  rings: Array<{ ring: number | null; state: "done" | "in_progress" | "ready" | "waiting"; environments: Array<{ id: string; name: string; tier: string; state: "deployed" | "rolled_back" | "failed" | "running" | "ready" | "waiting"; executionId: string | null; waitingFor?: string; detail?: string; promotion?: { fromEnvironmentId: string; fromEnvironmentName: string; executionId: string | null } }> }>;
 }
 
 export interface DeploymentExecution {
@@ -1502,8 +1509,13 @@ export class DesktopClient {
     return this.post(`/api/desktop/environments/deployments/${encodeURIComponent(executionId)}/retry`, {});
   }
 
-  listDeployApprovalsToDecide(): Promise<ApiResult<{ requests: Array<{ id: string; environmentId: string; repositoryFullName: string; commitSha: string; status: string; requiredApprovals: number; approvals: number; createdAt: string; expiresAt: string; kind?: string; reason?: string; requestedBy?: string }> }>> {
+  listDeployApprovalsToDecide(): Promise<ApiResult<{ requests: DeployApprovalRequestView[] }>> {
     return this.get("/api/desktop/deploy-approvals?for=me");
+  }
+
+  /** The approval requests you made, newest first, with how many approvals each has. */
+  listMyDeployApprovals(): Promise<ApiResult<{ requests: DeployApprovalRequestView[] }>> {
+    return this.get("/api/desktop/deploy-approvals");
   }
 
   decideDeployApproval(id: string, decision: "approve" | "reject", note?: string): Promise<ApiResult<{ status: string; approvals: number; requiredApprovals: number }>> {

@@ -11,10 +11,16 @@
 import { planFanOut, type TaggedEnvironment } from "./environmentTags";
 import { decideRingGate, previousRingNumber, ringOf, type RingGateReason } from "./ringGate";
 import { changeWindowGate } from "./releaseGates";
+import { promotionSourceMissingDetail, type PromotionSource } from "./autoPromotion";
 
 export type EnvRolloutState = "deployed" | "rolled_back" | "failed" | "running" | "ready" | "waiting";
 export type RingState = "done" | "in_progress" | "ready" | "waiting";
-export interface RolloutEnvironment { id: string; name: string; tier: string; state: EnvRolloutState; executionId: string | null; waitingFor?: RingGateReason | "deployment_freeze_active" | "outside_change_window" | "change_window_unreadable"; detail?: string }
+export interface RolloutEnvironment {
+  id: string; name: string; tier: string; state: EnvRolloutState; executionId: string | null;
+  waitingFor?: RingGateReason | "deployment_freeze_active" | "outside_change_window" | "change_window_unreadable" | "promotion_source_missing"; detail?: string;
+  /** Set when the environment's branch policy only accepts promotions: the deployment a ring deploy promotes. */
+  promotion?: NonNullable<PromotionSource>;
+}
 export interface RolloutRing { ring: number | null; state: RingState; environments: RolloutEnvironment[] }
 export interface FanOutStatus { rings: RolloutRing[]; matched: number; nextRing: number | null | "none"; complete: boolean }
 type Execution = { id: string; environmentId: string; status: string; conclusion: string | null; createdAt: Date; sourceCommitSha?: string | null };
@@ -28,6 +34,8 @@ export function fanOutStatus(input: {
   /** The commit being rolled out. Rows without a commit count as this commit. */
   commitSha?: string;
   now?: Date;
+  /** The promotion each environment's branch policy requires for this commit (see autoPromotion.ts). */
+  promotionFor?: (environmentId: string) => PromotionSource;
 }): { ok: true; status: FanOutStatus } | { ok: false; error: "selector_invalid" } {
   const planned = planFanOut(input.environments, input.selector);
   if (!planned.ok) return planned;
@@ -39,11 +47,12 @@ export function fanOutStatus(input: {
     if (e.status === "completed" && e.conclusion === "success") { const seen = current.get(e.environmentId); if (!seen || e.createdAt > seen.createdAt) current.set(e.environmentId, e); }
   }
   const windowOf = new Map(input.environments.map((e) => [e.id, e.changeWindowRuleJson]));
-  const inRing = (n: number) => input.environments.filter((e) => ringOf(e.tags) === n).map((e) => ({ id: e.id, tags: [...e.tags] }));
+  const inRing = (n: number) => input.environments.filter((e) => ringOf(e.tags) === n).map((e) => ({ id: e.id, name: e.name, tags: [...e.tags] }));
   const envState = (e: TaggedEnvironment): RolloutEnvironment => {
     const last = latest.get(e.id);
     const now = current.get(e.id);
-    const base = { id: e.id, name: e.name, tier: e.tier, executionId: last?.id ?? null };
+    const promotion = input.promotionFor?.(e.id) ?? null;
+    const base = { id: e.id, name: e.name, tier: e.tier, executionId: last?.id ?? null, ...(promotion ? { promotion } : {}) };
     if (now && isThis(now)) return { ...base, state: "deployed" };
     if (last && last.status !== "completed") return { ...base, state: "running" };
     if (last?.status === "completed" && last.conclusion !== "success") return { ...base, state: "failed" };
@@ -55,7 +64,10 @@ export function fanOutStatus(input: {
     const prevNumber = ring && ring > 0 ? previousRingNumber(ring, input.environments) : null;
     const gate = decideRingGate({ environmentId: e.id, tags: e.tags, previousRing: prevNumber === null ? [] : inRing(prevNumber), previousRingNumber: prevNumber, sameRing: ring === null ? [] : inRing(ring), executions: input.executions, ...(input.commitSha ? { commitSha: input.commitSha } : {}) });
     if (rolledBack) return { ...base, state: "rolled_back", ...(gate.ok ? {} : { waitingFor: gate.reason }) };
-    return gate.ok ? { ...base, state: "ready" } : { ...base, state: "waiting", waitingFor: gate.reason, ...(gate.detail ? { detail: gate.detail } : {}) };
+    if (!gate.ok) return { ...base, state: "waiting", waitingFor: gate.reason, ...(gate.detail ? { detail: gate.detail } : {}) };
+    // A policy that only accepts promotions can't be deployed until its source environment ran this commit.
+    if (promotion && !promotion.executionId) return { ...base, state: "waiting", waitingFor: "promotion_source_missing", detail: promotionSourceMissingDetail(promotion.fromEnvironmentName, input.commitSha ?? "this commit") };
+    return { ...base, state: "ready" };
   };
   let nextRing: number | null | "none" = "none";
   const rings: RolloutRing[] = planned.plan.rings.map((r) => {

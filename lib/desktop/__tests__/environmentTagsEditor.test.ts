@@ -9,7 +9,8 @@ vi.mock("../../../desktop/src/lib/desktopClient", async (orig) => {
   const actual = await orig<typeof import("../../../desktop/src/lib/desktopClient")>();
   return { ...actual, desktopClient: Object.assign(Object.create(Object.getPrototypeOf(actual.desktopClient)), actual.desktopClient, { setEnvironmentTags: m.setTags }) };
 });
-import { EnvironmentTagsEditor, FanOutPreview } from "../../../desktop/src/views/SettingsView";
+import { EnvironmentTagsEditor } from "../../../desktop/src/views/SettingsView";
+import { FanOutPanel as FanOutPreview } from "../../../desktop/src/components/deploy/FanOutPanel";
 
 afterEach(() => { cleanup(); vi.clearAllMocks(); });
 const env = { id: "e1", slug: "acme-eu", name: "Acme EU", tier: "prod", displayOrder: 1, hasApprovalPolicy: false, tags: ["ring:0"] };
@@ -33,7 +34,7 @@ describe("EnvironmentTagsEditor", () => {
     await waitFor(() => expect(screen.getByText(/Someone changed these tags/)).toBeTruthy());
   });
 });
-describe("FanOutPreview", () => {
+describe("Tenant and ring rollout (Deployments tab)", () => {
   it("shows matching environments in ring order", () => {
     render(createElement(FanOutPreview, { environments: [env, { ...env, id: "e2", name: "Beta EU", tags: ["tenant:beta", "ring:1"] }, { ...env, id: "e3", name: "Acme", tags: ["tenant:acme", "ring:0"] }] }));
     expect(screen.getByText("Ring 0:").parentElement?.textContent).toBe("Ring 0: Acme");
