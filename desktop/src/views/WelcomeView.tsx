@@ -443,7 +443,7 @@ function StudioWelcomeView({ active = true, workspace, onOpenSetup, askWorkspace
       <button type="button" onClick={onDeploy}><Layers aria-hidden size={16} />Deploy a change</button>
       <button type="button" onClick={onBuild}><Sparkles aria-hidden size={16} />Work with the Agent</button>
       <button type="button" onClick={onBot}><ArrowRight aria-hidden size={16} />Run a runbook</button>
-      <button type="button" onClick={onAutomate}><SquareStack aria-hidden size={16} />Airflow batches</button>
+      <button type="button" onClick={onAutomate}><SquareStack aria-hidden size={16} />Batches</button>
     </nav>
     </div>
     </div>

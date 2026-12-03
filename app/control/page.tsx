@@ -203,7 +203,7 @@ export default async function ControlOverviewPage() {
 
       <section aria-label="Organization and desktop" className="mt-6 flex flex-wrap items-center justify-between gap-4 rounded-2xl bg-[#111111] p-4">
         <div><h2 className="text-sm font-medium">Your organization</h2><p className="mt-1 text-xs text-zinc-400">{overview ? `${overview.members} accepted ${overview.members === 1 ? "member" : "members"}` : "Member count unavailable"} · workspace permissions apply to every action.</p></div>
-        <div className="flex flex-wrap gap-3"><Link href="/control/members" className="inline-flex min-h-8 items-center rounded-full border border-white/15 px-3.5 text-xs hover:bg-white/5">Manage members</Link><Link href="/control/governance" className="inline-flex min-h-8 items-center rounded-full border border-white/15 px-3.5 text-xs hover:bg-white/5">Open governance</Link><Link href="/control/desktop" className="inline-flex min-h-8 items-center text-xs text-orange-300 hover:text-orange-200">Download or update Agent ↗</Link></div>
+        <div className="flex flex-wrap gap-3"><Link href="/control/members" className="inline-flex min-h-8 items-center rounded-full border border-white/15 px-3.5 text-xs hover:bg-white/5">Manage members</Link><Link href="/control/governance" className="inline-flex min-h-8 items-center rounded-full border border-white/15 px-3.5 text-xs hover:bg-white/5">Open governance</Link><Link href="/control/desktop" className="inline-flex min-h-8 items-center text-xs text-orange-300 hover:text-orange-200">Download or update the V19 app ↗</Link></div>
       </section>
     </div>
   );

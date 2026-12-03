@@ -130,6 +130,18 @@ describe("desktop-initiated signup", () => {
     expect(mocks.findPairing).not.toHaveBeenCalled();
   });
 
+  it("doesn't count a form that fails validation against the sign-up limit", async () => {
+    const { POST } = await import("../../app/api/auth/signup/route");
+    for (const bad of [{ ...validBody, workspaceUse: undefined }, { ...validBody, password: "short" }, { ...validBody, workspaceUse: "company", companyName: "A".repeat(81) }]) {
+      const response = await POST(request(bad));
+      expect(response.status).toBe(400);
+    }
+    expect(mocks.rateLimit).not.toHaveBeenCalled();
+    const ok = await POST(request(validBody));
+    expect(ok.status).toBe(200);
+    expect(mocks.rateLimit).toHaveBeenCalledTimes(1);
+  });
+
   it("lets an invitation create an account for the invited email only, with no desktop request", async () => {
     vi.stubEnv("INVITE_LINK_SECRET", "x".repeat(48));
     const { createInviteToken } = await import("@/lib/workforce/domains/inviteLinks");

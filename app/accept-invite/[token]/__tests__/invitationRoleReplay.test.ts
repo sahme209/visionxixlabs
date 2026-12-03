@@ -66,7 +66,7 @@ it.each([false,true])('pending invitation below capacity accepts exactly one sea
 it('actual page displays persisted role and already-member state, retaining signed target tenant',async()=>{
  const {tx}=fixture(new Date());const token=createInviteToken('invited-org','invitee@example.test','admin','former-admin');
  const html=renderToStaticMarkup(await AcceptInvitePage({params:Promise.resolve({token})}));
- expect(html).toContain('already a workspace member');expect(html).toContain('Read-Only');expect(html).not.toContain('role refreshed');expect(html).not.toContain('>admin<');
+ expect(html).toContain('already a member of this workspace');expect(html).not.toContain('read_only');expect(html).toContain('Read-Only');expect(html).not.toContain('role refreshed');expect(html).not.toContain('>admin<');
  expect(tx.orgMembership.findUnique).toHaveBeenCalledWith({where:{userId_organizationId:{userId:'invitee',organizationId:'invited-org'}}});
 });
 it.each([undefined,new Date('invalid')])('unknown existing acceptance metadata refuses without update',async(acceptedAt)=>{

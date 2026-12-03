@@ -36,7 +36,7 @@ export function identityProviderProblems(input: { protocol: string; issuer: stri
   const personal = domains.filter((d) => PUBLIC_EMAIL_DOMAINS.has(d));
   if (personal.length) problems.push(`Personal email domains can't be managed: ${personal.join(", ")}. Use your company's own domain.`);
   if (!input.claimKey.trim()) problems.push("Enter the claim key, such as groups.");
-  if (!input.claimValue.trim()) problems.push("Enter the claim value that maps to the role, such as axiom-admins.");
+  if (!input.claimValue.trim()) problems.push("Enter the claim value that maps to the role, such as v19-admins.");
   return problems;
 }
 

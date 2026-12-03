@@ -123,7 +123,7 @@ export function IntegrationConnectionAction({
         >
           {working === "connect" ? "Connecting…" : "Connect ↗"}
         </button>
-        {!configured && <p className="text-[11px] text-zinc-500">Service connection unavailable</p>}
+        {!configured && <p className="text-[11px] text-zinc-500">Not connected · not offered on this V19 service yet</p>}
         {error && <p role="status" className="max-w-56 text-right text-[10px] leading-4 text-rose-300">{error}</p>}
       </div>
     );
