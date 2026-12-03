@@ -105,14 +105,16 @@ jobs:
         id: dev
         run: |
           set -euo pipefail
-          url=$(npx --yes "$VERCEL_CLI" deploy --yes --archive=tgz --meta v19Commit="$COMMIT" --token "$VERCEL_TOKEN" --scope "$VERCEL_ORG_ID" | tail -1)
+          url=$(npx --yes "$VERCEL_CLI" deploy --yes --force --archive=tgz --meta v19Commit="$COMMIT" --token "$VERCEL_TOKEN" --scope "$VERCEL_ORG_ID" | tail -1)
           echo "Preview: $url"
           bash scripts/v19-self-release/health.sh "$url" development
+      # --force builds without Vercel's restored build cache: on 3 Dec a restored cache crashed the
+      # webpack worker (std::bad_alloc) three times in a row on a 60 GB build machine.
       - name: Staging build (production build, not live)
         if: inputs.environment == 'staging'
         run: |
           set -euo pipefail
-          url=$(npx --yes "$VERCEL_CLI" deploy --prod --skip-domain --yes --archive=tgz --meta v19Commit="$COMMIT" --meta v19Stage=staging --token "$VERCEL_TOKEN" --scope "$VERCEL_ORG_ID" | tail -1)
+          url=$(npx --yes "$VERCEL_CLI" deploy --prod --skip-domain --yes --force --archive=tgz --meta v19Commit="$COMMIT" --meta v19Stage=staging --token "$VERCEL_TOKEN" --scope "$VERCEL_ORG_ID" | tail -1)
           echo "Staged: $url"
           bash scripts/v19-self-release/health.sh "$url" staging
       - name: Find the staged build of this commit
