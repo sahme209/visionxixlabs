@@ -433,3 +433,9 @@ Octopus has form-based steps to configure and apply a Kubernetes Service and Ing
 Fill in the Service name, namespace, container port and one label that selects the pods; add a host for an Ingress, with an optional ingress class and TLS secret. Every field is validated before it reaches the workflow. The run writes the manifests and puts them, and `kubectl diff` against what is running, in the job summary; it saves what is there now, applies, and checks that the Service has ready endpoints and that the health path answers through the Ingress's address (IP or load-balancer host name). If a check fails it puts back the previous Service and Ingress and deletes any it created. Tests parse the written manifests and run the apply step against a fake cluster, including a failing host check and a Service with no endpoints.
 
 Parity: O-087 (Kubernetes Service step) and O-088 (Kubernetes Ingress step) move to HAS. O-090 (applied manifests) and O-091 (applied manifest diffs) move to PARTIAL: this template records both in the job summary, but V19 doesn't yet keep them per deployment for the other templates or compare two deployments. Octopus counts 121 HAS, 110 PARTIAL, 46 MISSING.
+
+## Round 48: project groups from the service catalog (3 December 2026)
+
+Octopus groups projects into project groups. V19 already reads each repository's Backstage `catalog-info.yaml`; Services now groups the service table by the `system` it names, so the grouping lives in Git with the code and changes by pull request rather than a setting only V19 holds. Each group heading shows its number of services, how many environments are failing right now and when it last deployed, and a row of system buttons narrows the table to one group (or to services in no system). The page looks the same as before for a workspace where no repository names a system.
+
+Parity: O-002 (project groups) moves to HAS. Octopus counts 122 HAS, 110 PARTIAL, 45 MISSING.

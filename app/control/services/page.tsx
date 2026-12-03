@@ -2,7 +2,7 @@ import { redirect } from "next/navigation";
 import Link from "next/link";
 import { currentContext } from "@/lib/auth/currentContext";
 import { prisma } from "@/lib/db";
-import { buildServiceCatalog } from "@/lib/releaseops/serviceCatalog";
+import { buildServiceCatalog, groupServiceCatalog } from "@/lib/releaseops/serviceCatalog";
 import { formatRunMinutes, summarizeDeliveryHealth, type DeliveryHealth } from "@/lib/releaseops/deliveryHealth";
 import { StatusDot } from "@/components/cockpit/StatusDot";
 import { openIncidentsByRepository, rankScorecards, scoreService, type ScoreGrade, type ScoreState } from "@/lib/releaseops/serviceScorecard";
@@ -29,8 +29,10 @@ const HEALTH: Record<DeliveryHealth, { label: string; tone: "success" | "attenti
   healthy: { label: "Healthy", tone: "success" }, degraded: { label: "Degraded", tone: "attention" }, failing: { label: "Failing", tone: "failed" }, idle: { label: "No recent runs", tone: "idle" },
 };
 
-export default async function ServicesPage({ searchParams }: { searchParams?: Promise<{ ownership?: string | string[] }> }) {
-  const ownershipParam = (await searchParams)?.ownership;
+export default async function ServicesPage({ searchParams }: { searchParams?: Promise<{ ownership?: string | string[]; system?: string | string[] }> }) {
+  const params = await searchParams;
+  const ownershipParam = params?.ownership;
+  const systemParam = typeof params?.system === "string" && params.system.length <= 100 ? params.system : null;
   const synced = typeof ownershipParam === "string" && /^\d+-\d+-\d+-\d+$/.test(ownershipParam) ? ownershipParam.split("-").map(Number) : null;
   const context = await currentContext();
   if (context.isAuthenticated && !context.organizationId) redirect("/control/workspaces");
@@ -63,6 +65,10 @@ export default async function ServicesPage({ searchParams }: { searchParams?: Pr
     ]);
     return summarizeDeliveryHealth(runs, environments, new Date());
   })().catch(() => null);
+
+  // Project groups: the Backstage system each repository's catalog-info.yaml names.
+  const systems = data ? groupServiceCatalog(data.rows).map((g) => g.system ?? "") : [];
+  const showGroups = systems.some((name) => name !== "");
 
   return (
     <div>
@@ -110,8 +116,13 @@ export default async function ServicesPage({ searchParams }: { searchParams?: Pr
       </section>
       {data === null ? <p role="status" className="mt-8 text-sm text-zinc-400">The service catalog could not be read. Nothing is shown rather than an estimate.</p>
         : data.rows.length === 0 ? <p className="mt-8 text-sm text-zinc-400">No repositories are connected yet. Connect a repository in the desktop app to see it here.</p>
-        : (
-          <div className="mt-8 overflow-x-auto rounded-xl border border-white/8">
+        : (<>
+          {showGroups && <nav aria-label="Filter services by system" className="mt-8 flex flex-wrap items-center gap-2 text-xs">
+            <span className="text-zinc-400">Systems:</span>
+            <Link href="/control/services" aria-current={systemParam === null ? "page" : undefined} className={`rounded-full border px-3 py-1 ${systemParam === null ? "border-white/30 text-zinc-100" : "border-white/10 text-zinc-400 hover:text-zinc-200"}`}>All</Link>
+            {systems.map((name) => <Link key={name || "none"} href={`/control/services?system=${encodeURIComponent(name)}`} aria-current={systemParam === name ? "page" : undefined} className={`rounded-full border px-3 py-1 ${systemParam === name ? "border-white/30 text-zinc-100" : "border-white/10 text-zinc-400 hover:text-zinc-200"}`}>{name || "Not in a system"}</Link>)}
+          </nav>}
+          <div className={`${showGroups ? "mt-3" : "mt-8"} overflow-x-auto rounded-xl border border-white/8`}>
             <table className="w-full min-w-[720px] text-left text-sm">
               <caption className="sr-only">Services with owners, guardrails and the latest recorded run per environment</caption>
               <thead className="bg-white/[0.03] text-xs text-zinc-400"><tr>
@@ -121,7 +132,10 @@ export default async function ServicesPage({ searchParams }: { searchParams?: Pr
                 {data.environments.map((e) => <th key={e.id} scope="col" className="px-4 py-3 font-medium">{e.name}</th>)}
                 <th scope="col" className="px-4 py-3 font-medium">Recent failures</th>
               </tr></thead>
-              <tbody className="divide-y divide-white/[0.07]">{data.rows.map((r) => (
+              {groupServiceCatalog(data.rows, systemParam).map((g) => (
+              <tbody key={g.system ?? ""} className="divide-y divide-white/[0.07] border-t border-white/[0.07]">
+                {(showGroups || systemParam !== null) && <tr className="bg-white/[0.02]"><th scope="rowgroup" colSpan={4 + data.environments.length} className="px-4 py-2 text-left text-xs font-medium text-zinc-300">{g.system ? `System ${g.system}` : "Not in a system"}<span className="font-normal text-zinc-500"> · {g.rows.length} {g.rows.length === 1 ? "service" : "services"}{g.failingNow > 0 ? ` · ${g.failingNow} failing ${g.failingNow === 1 ? "environment" : "environments"}` : ""}{g.lastDeployedAt ? ` · last deployed ${new Date(g.lastDeployedAt).toLocaleDateString(undefined, { month: "short", day: "numeric" })}` : ""}</span></th></tr>}
+                {g.rows.map((r) => (
                 <tr key={r.repository} className="align-top">
                   <th scope="row" className="px-4 py-3 font-normal"><span className="font-mono text-xs text-zinc-100">{r.repository}</span>{r.components.length > 0 && <span className="mt-1 block text-xs text-zinc-400">{r.components.join(", ")}</span>}</th>
                   <td className="px-4 py-3 text-xs text-zinc-300">{r.owners.length ? r.owners.join(", ") : <span className="text-zinc-400">Not recorded</span>}{(r.system || r.lifecycle) && <span className="mt-1 block text-zinc-400">{[r.system && `System ${r.system}`, r.lifecycle].filter(Boolean).join(" · ")}</span>}</td>
@@ -129,9 +143,9 @@ export default async function ServicesPage({ searchParams }: { searchParams?: Pr
                   {r.environments.map((cell, i) => <td key={data.environments[i].id} className="px-4 py-3 text-xs">{cell ? <><span className="font-mono text-zinc-200">{cell.commit ?? "no commit"}</span><br /><StatusDot tone={toneFor(cell.outcome)} label={OUTCOME[cell.outcome].label} /> <span className="text-zinc-400">· {new Date(cell.at).toLocaleDateString(undefined, { month: "short", day: "numeric" })}</span>{cell.recent.length > 1 && <span role="img" aria-label={`Last ${cell.recent.length} runs, oldest first: ${cell.recent.map((o) => OUTCOME[o].label).join(", ")}`} className="mt-1.5 flex gap-[3px]">{cell.recent.map((o, i) => <span key={i} aria-hidden className={`h-2 w-2 rounded-[2px] ${TONE_DOT[toneFor(o)]}`} />)}</span>}</> : <span className="text-zinc-400">No recorded run</span>}</td>)}
                   <td className="px-4 py-3 text-xs text-zinc-300">{r.recentFailureRate === null ? <span className="text-zinc-400">—</span> : `${r.recentFailureRate}% of recent finished runs`}</td>
                 </tr>))}
-              </tbody>
+              </tbody>))}
             </table>
-          </div>)}
+          </div></>)}
       <h2 className="mt-10 text-base font-medium">Deploy templates</h2>
       <p className="mt-1 max-w-2xl text-sm text-zinc-400">Download a GitHub Actions workflow for a rollout strategy. Open one to fill it in. Commit it to <code>.github/workflows/</code> and add its file name as a workflow target in the desktop app (Settings → Environments). Each workflow deploys the commit V19 checked and finds the image by the digest CI reported, using a <code>V19_IMAGE_REPOSITORY</code> repository variable; AMI and instance-template workflows find the one your build tagged <code>v19-commit</code> with the commit.</p>
       <details className="group mt-4 rounded-xl border border-white/[0.07] px-4 py-3 open:pb-5">
