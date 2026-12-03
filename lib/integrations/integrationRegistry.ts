@@ -429,7 +429,7 @@ export const INTEGRATIONS: ReadonlyArray<Integration> = [
     blurb: "Read-only synthetic check status (API and browser checks), counted in release verification.",
     category: "monitoring",
     activation: "manual_paste",
-    status: "beta",
+    status: "live",
     cta: "Connect in Settings → Release signals",
     permissionsSummary: "User API key with a read-only role · no running, editing or muting checks",
     writeAccess: "none",
