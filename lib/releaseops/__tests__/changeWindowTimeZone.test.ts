@@ -56,8 +56,9 @@ describe("text form", () => {
     const parsed = formToRule({ weekdays: ["Tue", "Thu"], windowsText: "07:00-11:00", freezesText: "", timeZone: "America/Chicago", recurringText: "Fri 16:00-23:59: No Friday deploys" });
     expect(parsed.ok).toBe(true);
     if (!parsed.ok) return;
-    expect(parsed.rule).toMatchObject({ timeZone: "America/Chicago", recurringFreezes: [{ weekdays: ["Fri"], start: "16:00", end: "23:59", reason: "No Friday deploys" }] });
-    expect(ruleToForm(parsed.rule)).toMatchObject({ timeZone: "America/Chicago", recurringText: "Fri 16:00-23:59: No Friday deploys" });
+    expect(parsed.rule).toMatchObject({ timeZone: "America/Chicago", recurringFreezes: [{ weekdays: ["Fri"], start: "16:00", end: "24:00", reason: "No Friday deploys" }] });
+    // A 23:59 end means the end of the day, so it is stored as 24:00 (no open minute before midnight).
+    expect(ruleToForm(parsed.rule)).toMatchObject({ timeZone: "America/Chicago", recurringText: "Fri 16:00-24:00: No Friday deploys" });
   });
 });
 

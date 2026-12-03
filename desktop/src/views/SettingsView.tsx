@@ -49,13 +49,15 @@ import {
 } from "lucide-react";
 import { normalizeTags } from "../../../lib/releaseops/environmentTags";
 import { formatInRuleZone, formToRule, parseChangeWindowRule, ruleToForm, WEEKDAYS, type Weekday } from "../../../lib/releaseops/environmentChangeWindow";
-import { desktopClient, type ServiceDeploymentTarget, type EnterpriseAiUsageView, type VerifiedDesktopIdentity, type WorkspaceMember } from "../lib/desktopClient";
+import { desktopClient, type ServiceDeploymentTarget, type EnterpriseAiUsageView, type VerifiedDesktopIdentity, type WorkspaceMember, type WorkspaceCustomRole, type PendingWorkspaceInvite } from "../lib/desktopClient";
 import { StatusIconChip } from "../components/StatusBadge";
 import { desktopUpdateState } from "../../../lib/desktop/desktopVersionCompare";
 import { DESKTOP_DISTRIBUTION } from "../lib/distribution";
 import { useManagedPolicy } from "../lib/managedPolicyStore";
 import { useSearchShortcut } from "../lib/useSearchShortcut";
 import { signOutDesktopCredentials } from "../lib/activeDesktopCredential";
+import { AuditLogExport } from "../components/AuditLogExport";
+import { branchPolicyBlockers, deployTargetProblems, identityProviderProblems, planSummary } from "../lib/settingsForms";
 import { normalizeAiProviderStatus, toggleApprovedModel, setApprovedGatewayDefault, removeUnavailableGatewayApprovals, isModelApproved, isConcreteGatewayModelId, type ModelPolicy, type ProviderModels } from "../lib/aiProviderStatus";
 import { markNotificationPrefDirty, notifyResult, openExternal, type NotificationRequestResult } from "../lib/notifications";
 import {
@@ -235,6 +237,7 @@ export function SettingsView({ identity, initialSection, onClose, onOpenReposito
         </button>
         <span id="settings-audit-scope" className="sr-only">Opens Audit &amp; Security for the workspace selected in your browser. Access requires a workspace owner or administrator.</span>
         {auditLogOpenFailed && <div className="studio-settings-audit-error" role="alert">The audit log could not be opened. Try again.</div>}
+        <AuditLogExport canExport={identity.role === "owner" || identity.role === "admin"} />
       </header>
       <div className="studio-settings-grid grid min-h-0 flex-1">
         <nav ref={sectionNav} aria-label="Settings sections" className="min-h-0 overflow-y-auto border-r border-white/6 bg-axiom-surface px-3 pb-5 pt-8">
@@ -392,7 +395,7 @@ function GeneralSection({ identity, onOpenSection, prefs, preferenceReadFailed, 
     {identity.kind === "desktop_session" && <WorkspaceAccessOverview access={access} onOpenPermissions={() => onOpenSection("permissions")} />}
     <section className="studio-settings-overview-links" aria-label="Approval policy">
       <h2>Approval policy</h2>
-      <ActionRow title="Organization governance" detail="Review roles, policy proposals and independent approvals in the browser." action={<WebButton href="/control/governance" label="Open governance" />} />
+      <ActionRow title="Organization governance" detail="Policy proposals and independent approvals are reviewed in the browser. Roles, custom roles, removals and pending invitations are managed here under Permissions." action={<WebButton href="/control/governance" label="Open governance" />} />
     </section>
     <section className="studio-settings-overview-links" aria-label="Notifications">
       <h2>Notifications</h2>
@@ -527,7 +530,9 @@ function WorkspaceIdFact({id}: {id: string}) {
   </div>;
 }
 
-type MembershipRead = { currentUserId: string; currentRole: string | null; capabilities: string[]; members: WorkspaceMember[] };
+type MembershipRead = { currentUserId: string; currentRole: string | null; capabilities: string[]; members: WorkspaceMember[]; customRoles?: WorkspaceCustomRole[]; customRolesAvailable?: boolean; pendingInvites?: PendingWorkspaceInvite[] | null };
+/** Built-in roles a custom role can narrow (owners and admins always keep their full role). */
+const CUSTOM_ROLE_BASES = new Set<WorkspaceMember["role"]>(["operator", "security_reviewer", "finance_viewer", "read_only"]);
 
 function manageMembership(read: MembershipRead | null | undefined) {
   if (!read?.capabilities?.includes("members:manage")) return undefined;
@@ -761,7 +766,7 @@ function PlanSection({ identity, read }: { identity: VerifiedDesktopIdentity; re
     {verifiedAt !== undefined && <p className="mb-4 text-xs text-zinc-400">Last checked <time dateTime={new Date(verifiedAt).toISOString()}>{new Date(verifiedAt).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}</time></p>}
     <div className="grid gap-4 sm:grid-cols-2">
       {snapshot ? <>
-        <SummaryCard label="Workspace plan" value={snapshot.plan.available?snapshot.plan.label:"Unavailable"} detail={snapshot.plan.available?snapshot.plan.status.replaceAll("_"," "):"Current subscription state could not be verified"}/>
+        <SummaryCard label="Workspace plan" value={snapshot.plan.available?planSummary(snapshot.plan).value:"Unavailable"} detail={snapshot.plan.available?planSummary(snapshot.plan).detail:"Current subscription state could not be verified"}/>
         <SummaryCard label="Desktop access" value={access.allowed?"Active":access.title} detail={access.message}/>
       </> : legacy ? <>
         <SummaryCard label="Access model" value={accessModel} detail={access.title} />
@@ -938,20 +943,60 @@ function PermissionsSection({ identity }: { identity: VerifiedDesktopIdentity })
     }
   }
 
-  const [pendingRole, setPendingRole] = useState<{ userId: string; role: Exclude<WorkspaceMember["role"], "owner"> } | null>(null);
+  const [pendingRole, setPendingRole] = useState<{ userId: string; role: Exclude<WorkspaceMember["role"], "owner">; customRoleId?: string | null } | null>(null);
+  const customRoles = current?.data?.customRoles ?? [];
+  const customRoleName = (id: string | null | undefined) => id ? customRoles.find((r) => r.id === id)?.name ?? "a custom role" : null;
+  const pendingInvites = current?.data?.pendingInvites;
+  const [pendingRemoval, setPendingRemoval] = useState<string | null>(null);
+  const [pendingCancel, setPendingCancel] = useState<string | null>(null);
+  const [memberNote, setMemberNote] = useState<string | null>(null);
+  async function removeMember(userId: string) {
+    setPendingRemoval(null); setMemberNote(null); setRoleSaved(null);
+    if (!canManage || savingUserId || userId === currentUserId || desktopClient.config !== context || desktopClient.getContextRevision() !== revision) return;
+    const who = members?.find((m) => m.userId === userId);
+    setSaving({ scope, userId });
+    try {
+      const result = await desktopClient.removeWorkspaceMember(userId);
+      if (activeScope.current !== scope || desktopClient.config !== context || desktopClient.getContextRevision() !== revision) return;
+      setSaving(null);
+      if (!result.ok) { setRead((prev) => ({ scope, data: prev?.scope === scope ? prev.data : null, error: humanError(result.error, "The member could not be removed. Refresh before trying again.") })); return; }
+      setMemberNote(`Removed ${who?.displayName || who?.email || "the member"} from the workspace.${result.data.keysRevoked ? ` ${result.data.keysRevoked} API key${result.data.keysRevoked === 1 ? "" : "s"} they made ${result.data.keysRevoked === 1 ? "was" : "were"} revoked.` : ""}${result.data.auditRecorded ? "" : " The audit record could not be confirmed; check the audit log."}`);
+      load();
+    } catch {
+      if (activeScope.current === scope) { setSaving(null); setRead((prev) => ({ scope, data: prev?.scope === scope ? prev.data : null, error: "The member could not be removed. Refresh before trying again." })); }
+    }
+  }
+  async function cancelInvite(email: string) {
+    setPendingCancel(null); setMemberNote(null);
+    if (!canManage || savingUserId) return;
+    setSaving({ scope, userId: `invite:${email}` });
+    try {
+      const result = await desktopClient.cancelWorkspaceInvite(email);
+      if (activeScope.current !== scope) return;
+      setSaving(null);
+      if (!result.ok) { setRead((prev) => ({ scope, data: prev?.scope === scope ? prev.data : null, error: humanError(result.error, "The invitation could not be cancelled. Try again shortly.") })); return; }
+      setMemberNote(`Cancelled the invitation for ${email}. Its link no longer works.`);
+      load();
+    } catch { if (activeScope.current === scope) setSaving(null); }
+  }
   const [roleSaved, setRoleSaved] = useState<string | null>(null);
-  async function changeRole(userId: string, role: Exclude<WorkspaceMember["role"], "owner">) {
+  async function changeRole(userId: string, role: Exclude<WorkspaceMember["role"], "owner">, customRoleId?: string | null) {
     setPendingRole(null); setRoleSaved(null);
     if (!canManage || savingUserId || desktopClient.config !== context || desktopClient.getContextRevision() !== revision) return;
     setSaving({ scope, userId });
     try {
-      const result = await desktopClient.updateWorkspaceMemberRole(userId, role);
+      const who = members?.find((m) => m.userId === userId);
+      // A custom role narrows the member's built-in role; picking a built-in role clears any custom role.
+      const result = customRoleId
+        ? await desktopClient.assignWorkspaceCustomRole(userId, customRoleId)
+        : who && who.role === role && who.customRoleId
+          ? await desktopClient.assignWorkspaceCustomRole(userId, null)
+          : await desktopClient.updateWorkspaceMemberRole(userId, role).then(async (r) => r.ok && who?.customRoleId ? await desktopClient.assignWorkspaceCustomRole(userId, null) : r);
       if (activeScope.current !== scope || desktopClient.config !== context || desktopClient.getContextRevision() !== revision) return;
       setSaving(null);
       // Keep the member list visible; show why the change was refused next to it.
       if (!result.ok) { setRead((prev) => ({ scope, data: prev?.scope === scope ? prev.data : null, error: humanError(result.error, "Workspace role could not be updated. Refresh before trying again.") })); return; }
-      const who = members?.find((m) => m.userId === userId);
-      setRoleSaved(`Saved: ${who?.displayName || who?.email || "the member"} is now ${role.replaceAll("_", " ")}.`);
+      setRoleSaved(`Saved: ${who?.displayName || who?.email || "the member"} is now ${customRoleId ? `${customRoleName(customRoleId)} (custom role narrowing ${role.replaceAll("_", " ")})` : role.replaceAll("_", " ")}.`);
       load();
     } catch {
       if (activeScope.current === scope && desktopClient.config === context && desktopClient.getContextRevision() === revision) {
@@ -965,7 +1010,7 @@ function PermissionsSection({ identity }: { identity: VerifiedDesktopIdentity })
     <Notice title={`Your role: ${(current?.data?.currentRole ?? "unverified").replaceAll("_", " ")}`} detail="Permissions are evaluated from current workspace membership on every request. Removing or changing a role takes effect immediately." />
     {error && <p role="alert" className="mb-4 text-[12px] text-rose-300">{error}</p>}
     <button data-help-id="settings.workspace.members-refresh" type="button" onClick={load} disabled={Boolean(savingUserId)} className="mb-4 rounded-lg border border-white/10 px-3 py-2 text-xs text-zinc-300 disabled:opacity-50">Refresh members</button>
-    {canManage && ownMember?.acceptedAt && ownMember.updatedAt && <button data-help-id="settings.workspace.members-cockpit" type="button" onClick={() => void manageInCockpit()} disabled={openingBrowser === scope || Boolean(savingUserId)} className="mb-4 ml-2 rounded-lg border border-white/10 px-3 py-2 text-xs text-zinc-300 disabled:opacity-50">{openingBrowser === scope ? "Opening…" : "Manage in cockpit"}</button>}
+    {canManage && ownMember?.acceptedAt && ownMember.updatedAt && <button data-help-id="settings.workspace.members-cockpit" type="button" onClick={() => void manageInCockpit()} disabled={openingBrowser === scope || Boolean(savingUserId)} className="mb-4 ml-2 rounded-lg border border-white/10 px-3 py-2 text-xs text-zinc-300 disabled:opacity-50">{openingBrowser === scope ? "Opening…" : "Invite people (opens browser)"}</button>}
     <Group label="Workspace members">
       {members === null && !error && <ActionRow title="Loading members…" detail="Reading current workspace authority." action={null} />}
       {(members ?? []).map((member) => {
@@ -974,31 +1019,63 @@ function PermissionsSection({ identity }: { identity: VerifiedDesktopIdentity })
         return <ActionRow
           key={member.userId}
           title={member.displayName || member.email}
-          detail={`${member.email}${isCurrentUser ? " · You" : ""} · ${ROLE_SUMMARIES[member.role]}`}
-          action={member.role === "owner"
+          detail={`${member.email}${isCurrentUser ? " · You" : ""} · ${ROLE_SUMMARIES[member.role]}${member.customRoleId ? ` Custom role: ${customRoleName(member.customRoleId)} (narrows it).` : ""}`}
+          action={<div className="flex items-center gap-2">{member.role === "owner"
             ? <span className="rounded-full border border-white/10 px-2.5 py-1 text-[10px] uppercase tracking-wider text-zinc-400">Owner</span>
             : <select data-help-id="settings.workspace.member-role"
                 aria-label={`Role for ${member.email}`}
-                value={pendingRole?.userId === member.userId ? pendingRole.role : member.role}
+                value={pendingRole?.userId === member.userId ? (pendingRole.customRoleId ? `custom:${pendingRole.customRoleId}` : pendingRole.role) : member.customRoleId ? `custom:${member.customRoleId}` : member.role}
                 disabled={locked}
-                onChange={(event) => { setRoleSaved(null); setPendingRole({ userId: member.userId, role: event.target.value as Exclude<WorkspaceMember["role"], "owner"> }); }}
+                onChange={(event) => {
+                  setRoleSaved(null); setPendingRemoval(null);
+                  const value = event.target.value;
+                  if (value.startsWith("custom:")) setPendingRole({ userId: member.userId, role: member.role as Exclude<WorkspaceMember["role"], "owner">, customRoleId: value.slice("custom:".length) });
+                  else setPendingRole({ userId: member.userId, role: value as Exclude<WorkspaceMember["role"], "owner"> });
+                }}
                 className="rounded-lg border border-white/10 bg-black/30 px-3 py-2 text-xs text-zinc-200 disabled:opacity-50"
               >
-                {ROLE_OPTIONS.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
+                <optgroup label="Built-in roles">
+                  {ROLE_OPTIONS.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
+                </optgroup>
+                {customRoles.length > 0 && <optgroup label={CUSTOM_ROLE_BASES.has(member.role) ? `Custom roles (narrow ${member.role.replaceAll("_", " ")})` : "Custom roles (not for admins)"}>
+                  {customRoles.map((r) => <option key={r.id} value={`custom:${r.id}`} disabled={!CUSTOM_ROLE_BASES.has(member.role)}>{r.name}</option>)}
+                </optgroup>}
               </select>}
+            {canManage && member.role !== "owner" && !isCurrentUser && <button data-help-id="settings.workspace.member-remove" type="button" aria-label={`Remove ${member.email} from workspace`} disabled={Boolean(savingUserId)} onClick={() => { setPendingRole(null); setMemberNote(null); setPendingRemoval(member.userId); }} className="rounded-lg border border-rose-500/30 px-2.5 py-2 text-[11px] text-rose-200 hover:bg-rose-500/10 disabled:opacity-50">Remove from workspace</button>}
+          </div>}
         />;
       })}
       {pendingRole && (() => {
         const who = members?.find((m) => m.userId === pendingRole.userId);
         if (!who) return null;
         return <div role="group" aria-label="Confirm role change" className="flex flex-wrap items-center gap-2 px-4 py-3 text-[12px] text-zinc-200">
-          <span>Change {who.displayName || who.email} from {who.role.replaceAll("_", " ")} to {pendingRole.role.replaceAll("_", " ")}? This takes effect on their next action.</span>
-          <button type="button" onClick={() => void changeRole(pendingRole.userId, pendingRole.role)} disabled={Boolean(savingUserId)} className="rounded-md border border-white/15 px-2.5 py-1 text-[11px]">Change role</button>
+          <span>Change {who.displayName || who.email} from {who.customRoleId ? `${customRoleName(who.customRoleId)} (custom)` : who.role.replaceAll("_", " ")} to {pendingRole.customRoleId ? `${customRoleName(pendingRole.customRoleId)} (custom role narrowing ${pendingRole.role.replaceAll("_", " ")})` : pendingRole.role.replaceAll("_", " ")}? This takes effect on their next action.</span>
+          <button type="button" onClick={() => void changeRole(pendingRole.userId, pendingRole.role, pendingRole.customRoleId)} disabled={Boolean(savingUserId)} className="rounded-md border border-white/15 px-2.5 py-1 text-[11px]">Change role</button>
           <button type="button" onClick={() => setPendingRole(null)} className="px-2.5 py-1 text-[11px] text-zinc-400">Cancel</button>
         </div>;
       })()}
+      {pendingRemoval && (() => {
+        const who = members?.find((m) => m.userId === pendingRemoval);
+        if (!who) return null;
+        return <div role="alertdialog" aria-label="Confirm removal" className="flex flex-wrap items-center gap-2 px-4 py-3 text-[12px] text-zinc-200">
+          <span>Remove {who.displayName || who.email} from this workspace? They lose access immediately, API keys they made are revoked, and earlier invites for their email stop working. To bring them back, invite them again.</span>
+          <button type="button" onClick={() => void removeMember(pendingRemoval)} disabled={Boolean(savingUserId)} className="rounded-md border border-rose-500/40 px-2.5 py-1 text-[11px] text-rose-200">Remove</button>
+          <button type="button" onClick={() => setPendingRemoval(null)} className="px-2.5 py-1 text-[11px] text-zinc-400">Cancel</button>
+        </div>;
+      })()}
       {roleSaved && <p role="status" className="px-4 py-2 text-[12px] text-zinc-300">{roleSaved}</p>}
+      {memberNote && <p role="status" className="px-4 py-2 text-[12px] text-zinc-300">{memberNote}</p>}
+      {canManage && <p className="px-4 py-2 text-[11px] text-zinc-500">Owners can't be removed or changed here, and you can't remove yourself, so a workspace always keeps its owner.</p>}
     </Group>
+    {canManage && <Group label="Pending invitations">
+      {pendingInvites === null && <ActionRow title="Invitations couldn't be read" detail="Refresh members to try again." action={null} />}
+      {pendingInvites !== undefined && pendingInvites !== null && pendingInvites.length === 0 && <ActionRow title="No pending invitations" detail="Invitations appear here until they're accepted, cancelled or expire after 7 days." action={null} />}
+      {(pendingInvites ?? []).map((invite) => <ActionRow key={invite.email} title={invite.email}
+        detail={`Invited as ${invite.role.replaceAll("_", " ")} · sent ${new Date(invite.sentAt).toLocaleDateString()} · expires ${new Date(invite.expiresAt).toLocaleDateString()}`}
+        action={pendingCancel === invite.email
+          ? <div role="group" aria-label={`Confirm cancelling the invitation for ${invite.email}`} className="flex items-center gap-2"><button type="button" disabled={Boolean(savingUserId)} onClick={() => void cancelInvite(invite.email)} className="rounded-md border border-rose-500/40 px-2.5 py-1 text-[11px] text-rose-200">Cancel invitation</button><button type="button" onClick={() => setPendingCancel(null)} className="px-2.5 py-1 text-[11px] text-zinc-400">Keep</button></div>
+          : <button data-help-id="settings.workspace.invite-cancel" type="button" aria-label={`Cancel invitation for ${invite.email}`} disabled={Boolean(savingUserId)} onClick={() => setPendingCancel(invite.email)} className="rounded-lg border border-white/10 px-2.5 py-2 text-[11px] text-zinc-300 disabled:opacity-50">Cancel</button>} />)}
+    </Group>}
     <Group label="Authority model">
       <ActionRow title="Read" detail="Workspace and repository context without changes." action={<span className="text-xs text-zinc-500">All accepted roles</span>} />
       <ActionRow title="Write" detail="Branch, commit, and pull-request actions. Protected by repository scope and approvals." action={<span className="text-xs text-zinc-500">Operator, Admin, Owner</span>} />
@@ -1510,7 +1587,7 @@ export function EnvironmentApprovalsEditor({ environment, onSaved }: { environme
         </select>
       </label>
       {current && current.level === 0 && environment.tier === "prod" && <p className="mt-1 text-amber-300">Production releases deploy without anyone else approving them. Most teams require at least one approval here.</p>}
-      {current && current.approversShort > 0 && <p className="mt-1 text-amber-300">This rule needs {current.approversShort} more owner{current.approversShort === 1 ? "" : "s"} or admin{current.approversShort === 1 ? "" : "s"} in the workspace before anyone can deploy here. Invite them from Settings → Permissions → Manage in cockpit. <button type="button" onClick={() => setReadCount((n) => n + 1)} className="underline underline-offset-2">Check again</button></p>}
+      {current && current.approversShort > 0 && <p className="mt-1 text-amber-300">This rule needs {current.approversShort} more owner{current.approversShort === 1 ? "" : "s"} or admin{current.approversShort === 1 ? "" : "s"} in the workspace before anyone can deploy here. Make an existing member an admin in Settings → Permissions, or invite someone there with Invite people. <button type="button" onClick={() => setReadCount((n) => n + 1)} className="underline underline-offset-2">Check again</button></p>}
       <p aria-live="polite" className={state.kind === "error" ? "mt-1 text-amber-300" : "mt-1 text-zinc-500"}>{state.kind === "saved" ? "Saved." : state.kind === "error" ? state.message : ""}</p>
     </div>);
 }
@@ -1605,8 +1682,8 @@ export function EnvironmentChangeWindowEditor({ environment, onSaved, now: fixed
         <textarea data-help-id="settings.workspace.change-window-freezes" value={form.freezesText} onChange={(e) => update({ freezesText: e.target.value })} rows={2} placeholder="2026-12-20 to 2027-01-02: Holiday freeze" spellCheck={false} className="mt-1 w-full rounded-md border border-white/10 bg-black/30 px-2 py-1.5 font-mono text-[12px] text-zinc-200" />
       </label>
       {liftedFreezes.length > 0 && <ul className="mt-1 space-y-0.5 text-[11px] text-zinc-400">{liftedFreezes.map((l) => <li key={`${l.occurrenceStartUtc}|${l.reason}`}>Ended early: "{l.reason}" (from {formatInRuleZone(l.occurrenceStartUtc, zone)}) ended at {formatInRuleZone(l.endedAtUtc, zone)}.</li>)}</ul>}
-      <label className="mt-2 block text-zinc-400">Weekly freezes (one per line: days start-end: reason, in that time zone)
-        <textarea data-help-id="settings.workspace.change-window-weekly-freezes" value={form.recurringText ?? ""} onChange={(e) => update({ recurringText: e.target.value })} rows={2} placeholder="Fri 16:00-23:59: No Friday deploys" spellCheck={false} className="mt-1 w-full rounded-md border border-white/10 bg-black/30 px-2 py-1.5 font-mono text-[12px] text-zinc-200" />
+      <label className="mt-2 block text-zinc-400">Weekly freezes (one per line: days start-end: reason, in that time zone; days can be Sat,Sun or a range like Mon-Fri; 24:00 or 23:59 ends at midnight)
+        <textarea data-help-id="settings.workspace.change-window-weekly-freezes" value={form.recurringText ?? ""} onChange={(e) => update({ recurringText: e.target.value })} rows={2} placeholder="Fri 16:00-24:00: No Friday deploys&#10;Sat-Sun 00:00-24:00: Weekend freeze" spellCheck={false} className="mt-1 w-full rounded-md border border-white/10 bg-black/30 px-2 py-1.5 font-mono text-[12px] text-zinc-200" />
       </label>
       {!candidate.ok && <p className="mt-1 text-amber-300">{plainError(candidate.error)}</p>}
       <div className="mt-2 flex items-center gap-3">
@@ -1843,6 +1920,7 @@ function DeploymentTargetPanel({ environment, environments, onOpenDeployments }:
   const [saveError, setSaveError] = useState<string | null>(null);
   const [saveOk, setSaveOk] = useState(false);
   const [deployRepositories, setDeployRepositories] = useState<Array<{ id: string; displayName: string; provider: string }>>([]);
+  const [savedTarget, setSavedTarget] = useState<{ region: string; ecsCluster: string; ecsService: string } | null>(null);
 
   useEffect(() => {
     let live = true;
@@ -1854,6 +1932,7 @@ function DeploymentTargetPanel({ environment, environments, onOpenDeployments }:
           setRegion(result.data.target.region);
           setEcsCluster(result.data.target.ecsCluster);
           setEcsService(result.data.target.ecsService);
+          setSavedTarget({ region: result.data.target.region, ecsCluster: result.data.target.ecsCluster, ecsService: result.data.target.ecsService });
         }
       } else {
         setLoadError(plainError(result.error));
@@ -1867,8 +1946,9 @@ function DeploymentTargetPanel({ environment, environments, onOpenDeployments }:
   async function save() {
     setSaving(true); setSaveError(null); setSaveOk(false);
     try {
-      const result = await desktopClient.saveDeploymentTarget({ environmentId, roleArn, region, ecsCluster, ecsService });
+      const result = await desktopClient.saveDeploymentTarget({ environmentId, roleArn: roleArn.trim(), region: region.trim(), ecsCluster: ecsCluster.trim(), ecsService: ecsService.trim() });
       if (!result.ok) { setSaveError(plainError(result.error)); return; }
+      setSavedTarget({ region: region.trim(), ecsCluster: ecsCluster.trim(), ecsService: ecsService.trim() });
       setSaveOk(true);
       setTimeout(() => setSaveOk(false), 1500);
     } finally {
@@ -1876,12 +1956,17 @@ function DeploymentTargetPanel({ environment, environments, onOpenDeployments }:
     }
   }
 
+  const targetProblems = deployTargetProblems({ roleArn, region, ecsCluster, ecsService });
+  const targetDirty = savedTarget ? (region.trim() !== savedTarget.region || ecsCluster.trim() !== savedTarget.ecsCluster || ecsService.trim() !== savedTarget.ecsService) : Boolean(region || ecsCluster || ecsService || roleArn);
   if (!loaded) return <div className="px-4 py-3 text-[12px] text-zinc-500">Loading deploy target…</div>;
   if (loadError) return <div className="px-4 py-3 text-[12px] text-rose-300">{loadError}</div>;
   return (
     <div className="border-t border-white/4 bg-black/20 px-4 py-3.5 space-y-3">
       <div className="rounded-lg border border-white/[0.07] bg-white/2.5 px-3 py-2.5 text-[12px] text-zinc-400">
-        <span className="font-medium text-zinc-200">{environment.name}</span> deploys only to <span className="font-mono text-zinc-300">{region || "region"} / {ecsCluster || "cluster"} / {ecsService || "service"}</span>.
+        {savedTarget
+          ? <><span className="font-medium text-zinc-200">{environment.name}</span> deploys only to <span className="font-mono text-zinc-300">{savedTarget.region} / {savedTarget.ecsCluster} / {savedTarget.ecsService}</span> (saved target).</>
+          : <><span className="font-medium text-zinc-200">{environment.name}</span> has no saved deploy target yet.</>}
+        {targetDirty && <span className="mt-1 block text-amber-300">Unsaved changes below aren't used until you save them.</span>}
         {environment.tier === "prod" ? " Production stays blocked until the full promotion evidence is valid." : " Changes remain isolated from production."}
       </div>
       <div className="grid grid-cols-2 gap-3">
@@ -1891,10 +1976,11 @@ function DeploymentTargetPanel({ environment, environments, onOpenDeployments }:
         <LabeledInput label="ECS service" placeholder="axiom-web-service" value={ecsService} onChange={setEcsService} />
       </div>
       <div className="flex items-center gap-3">
-        <button data-help-id="settings.workspace.deploy-target-save" type="button" onClick={() => void save()} disabled={saving || !roleArn || !region || !ecsCluster || !ecsService} className="inline-flex items-center gap-2 rounded-lg border border-white/10 bg-white/4 px-3 py-2 text-xs text-zinc-200 hover:bg-white/8 disabled:opacity-50">
+        <button data-help-id="settings.workspace.deploy-target-save" type="button" onClick={() => void save()} disabled={saving || targetProblems.length > 0} aria-describedby={targetProblems.length ? `deploy-target-hint-${environmentId}` : undefined} className="inline-flex items-center gap-2 rounded-lg border border-white/10 bg-white/4 px-3 py-2 text-xs text-zinc-200 hover:bg-white/8 disabled:opacity-50">
           {saving ? "Saving…" : "Save deploy target"}
         </button>
         {saveOk && <span className="text-[12px] text-emerald-300">Saved</span>}
+        {!saveOk && targetProblems.length > 0 && <span id={`deploy-target-hint-${environmentId}`} role="status" className="text-[11px] text-amber-300">{targetProblems.join(" ")}</span>}
       </div>
       {saveError && <p role="alert" className="text-[12px] text-rose-300">{saveError}</p>}
 
@@ -2263,7 +2349,8 @@ function NewIdentityProviderForm({ onCreated }: { onCreated: () => void }) {
     }
   }
 
-  const canSubmit = issuer && metadataDocument && domains && claimValue;
+  const problems = identityProviderProblems({ protocol, issuer, metadataDocument, domains, claimKey, claimValue });
+  const canSubmit = problems.length === 0;
 
   return (
     <Group label="Connect an identity provider">
@@ -2295,11 +2382,13 @@ function NewIdentityProviderForm({ onCreated }: { onCreated: () => void }) {
           Require MFA claim at sign-in (fails closed if absent, once live)
         </label>
         <div className="flex items-center gap-3">
-          <button data-help-id="settings.workspace.identity-provider-save-pending" type="button" onClick={() => void submit()} disabled={busy || !canSubmit} className="inline-flex items-center gap-2 rounded-lg border border-white/10 bg-white/4 px-3 py-2 text-xs text-zinc-200 hover:bg-white/8 disabled:opacity-50">
+          <button data-help-id="settings.workspace.identity-provider-save-pending" type="button" aria-describedby={problems.length ? "identity-provider-save-hint" : undefined} onClick={() => void submit()} disabled={busy || !canSubmit} className="inline-flex items-center gap-2 rounded-lg border border-white/10 bg-white/4 px-3 py-2 text-xs text-zinc-200 hover:bg-white/8 disabled:opacity-50">
             {busy ? "Saving…" : "Save (pending)"}
           </button>
           {ok && <span className="text-[12px] text-emerald-300">Saved — pending</span>}
+          {!ok && !busy && problems.length > 0 && <span id="identity-provider-save-hint" role="status" className="text-[11px] text-amber-300">{problems[0]}{problems.length > 1 ? ` (${problems.length - 1} more below)` : ""}</span>}
         </div>
+        {!ok && !busy && problems.length > 1 && <ul aria-label="Still needed before saving" className="list-disc space-y-0.5 pl-5 text-[11px] text-amber-300/90">{problems.slice(1).map((p) => <li key={p}>{p}</li>)}</ul>}
         {error && <p role="alert" className="text-[12px] text-rose-300">{error}</p>}
       </div>
     </Group>
@@ -2480,6 +2569,7 @@ function BranchPoliciesPanel() {
 
   const selectedEnvironment = environments.find((environment) => environment.id === environmentId);
   const isProductionPolicy = selectedEnvironment?.tier === "prod";
+  const policyBlockers = branchPolicyBlockers({ repositoryId, environmentId, branchPattern, isProduction: isProductionPolicy, promotionFromEnvironmentId: requirePromotionFromEnvironmentId });
   useEffect(() => {
     if (isProductionPolicy) {
       setRequirePrLink(true);
@@ -2579,9 +2669,10 @@ function BranchPoliciesPanel() {
           {isProductionPolicy && productionPolicyGaps(requirePromotionFromEnvironmentId, requirePrLink, requireTestsPassing) && <span className="mt-1 block text-[11px] text-amber-300">{productionPolicyGaps(requirePromotionFromEnvironmentId, requirePrLink, requireTestsPassing)}</span>}
         </label>
         <div className="flex items-center gap-3">
-          <button data-help-id="settings.workspace.branch-policy-create" type="button" onClick={() => void create()} disabled={busy || !repositoryId || !environmentId || !branchPattern || (isProductionPolicy && !requirePromotionFromEnvironmentId)} className="inline-flex items-center gap-2 rounded-lg border border-white/10 bg-white/4 px-3 py-2 text-xs text-zinc-200 hover:bg-white/8 disabled:opacity-50">
+          <button data-help-id="settings.workspace.branch-policy-create" type="button" onClick={() => void create()} disabled={busy || policyBlockers.length > 0} aria-describedby={policyBlockers.length ? "branch-policy-add-hint" : undefined} className="inline-flex items-center gap-2 rounded-lg border border-white/10 bg-white/4 px-3 py-2 text-xs text-zinc-200 hover:bg-white/8 disabled:opacity-50">
             {busy ? "Saving…" : "Add policy"}
           </button>
+          {policyBlockers.length > 0 && <span id="branch-policy-add-hint" role="status" className="text-[11px] text-amber-300">{policyBlockers.join(" ")}</span>}
         </div>
         {error && <p role="alert" className="text-[12px] text-rose-300">{error}</p>}
       </div>
@@ -2715,13 +2806,13 @@ function IntegrationsSection({ identity }: { identity: VerifiedDesktopIdentity }
     ? cloudConnections.map((connection) => `${connection.provider.toUpperCase()} ${connection.status.replaceAll("_", " ")}`).join(" · ")
     : "Loading the service-verified state for AWS, Azure, and Google Cloud.";
   const githubState = github
-    ? github.status === "validated_read_only" ? "Validated read-only" : github.status === "installation_recorded" ? "Consent recorded" : github.status === "validation_overdue" ? "Validation overdue" : github.status.replaceAll("_", " ")
+    ? github.status === "validated_read_only" ? "Validated read-only" : github.status === "installation_recorded" ? "Consent recorded · press Finish connection" : github.status === "validation_overdue" ? "Validation overdue" : github.status.replaceAll("_", " ")
     : "Checking status";
   const githubDetail = github
     ? github.status === "validated_read_only"
       ? `GitHub App access was verified with a scoped, read-only request. ${github.repositorySelection === "all" ? "All-repository" : "Selected-repository"} scope remains managed by GitHub.`
       : github.status === "installation_recorded"
-      ? `GitHub App consent and ${github.repositorySelection === "all" ? "all-repository" : "selected-repository"} scope were recorded. Live read-only access is not shown as verified until service validation succeeds.`
+      ? `GitHub App consent and ${github.repositorySelection === "all" ? "all-repository" : "selected-repository"} scope were recorded. One more step: press Finish connection to run a harmless read-only check; access isn't shown as verified until it succeeds.`
       : github.status === "validation_overdue"
       ? `GitHub App access was validated previously, but that verification is more than 24 hours old. Run the harmless read-only validation again before relying on it for release evidence.`
       : github.status === "unavailable"

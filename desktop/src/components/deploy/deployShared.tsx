@@ -70,7 +70,15 @@ const REFUSALS: Record<string, string> = {
   idempotency_key_required: "The deployment request was incomplete. Update V19 to the latest version and try again. Nothing was dispatched.",
   governance_execution_coverage_unavailable: "V19 could not confirm the GitHub connection and workspace controls for this deployment, so nothing was dispatched. Check the GitHub App connection and try again.",
 };
-export function deployRefusalMessage(error: string): string {
+export function deployRefusalMessage(error: string, changeWindowRule?: unknown, now: Date = new Date()): string {
+  // A freeze refusal names the freeze and when it ends, read from the environment's own rule.
+  if (error === "deployment_freeze_active" && changeWindowRule !== undefined) {
+    const parsed = parseChangeWindowRule(changeWindowRule);
+    const d = parsed.kind === "rule" ? evaluateChangeWindow(parsed, now) : null;
+    if (d && !d.open && d.reason === "freeze") {
+      return `Deployments to this environment are frozen ("${d.freezeReason}") until ${formatInRuleZone(d.freezeEndsAt, parsed.kind === "rule" ? parsed.rule.timeZone : undefined)}. Nothing was dispatched; production emergencies can use the audited bypass.`;
+    }
+  }
   return REFUSALS[error] ?? humanError(error, "V19 refused this deployment. Nothing was dispatched.");
 }
 

@@ -201,7 +201,7 @@ export function EnvironmentDeployPanel({ environment, environments, identity, ex
       setNextWindowOpen(result.ok ? null : nextOpeningAfterRefusal(result.error, environment.changeWindowRule ?? null, new Date()));
       setApprovalNeeded(!result.ok && result.error === "deploy_approval_required");
       setBypassAgreementNeeded(!result.ok && result.error === "bypass_second_person_required");
-      if (!result.ok) { setDeployError(deployRefusalMessage(result.error)); return; }
+      if (!result.ok) { setDeployError(deployRefusalMessage(result.error, environment.changeWindowRule ?? null)); return; }
       deployOperationRef.current = null;
       setDispatched({ tracked: Boolean(result.data.execution) });
       onDeployed();
@@ -309,7 +309,7 @@ export function EnvironmentDeployPanel({ environment, environments, identity, ex
       <BlockingChecksNote checks={blockingChecks} commit={readiness?.sourceCommitSha ?? null} bypass={emergencyBypass} />
       {readiness?.databaseChanges && <DatabaseChangesNote evidence={readiness.databaseChanges} />}
       {readiness?.provenance && <p className="text-[12px] text-zinc-300">Provenance: {readiness.provenance.slsa ? "SLSA build provenance" : "signed attestation"} verified with Sigstore. Built by <span className="font-mono">{readiness.provenance.signer.replace(/^https:\/\/github\.com\//, "")}</span> from <span className="font-mono">{readiness.provenance.sourceRepository.replace(/^https:\/\/github\.com\//, "")}</span> at <span className="font-mono">{readiness.provenance.sourceCommit.slice(0, 7)}</span>.</p>}
-      {readiness && !readiness.provenance && readiness.artifactDigest && <p className="text-[12px] text-zinc-500">Provenance: no verified build attestation was reported for this image. Add a required signer to the build-once check to require one.</p>}
+      {readiness && !readiness.provenance && readiness.artifactDigest && <p className="text-[12px] text-zinc-500">Provenance: no verified build attestation was reported for this image. To require signed builds, an owner or admin sets <code className="font-mono">signerWorkflow</code> (the workflow that must sign, such as https://github.com/acme/web/.github/workflows/release.yml@refs/heads/main) on the build-once artifact check: web cockpit → Checks → Checks as code → Download checks file, add it to that check&apos;s spec, then Preview and Apply. The check form itself has no signer field.</p>}
       {readiness?.sbomChange && <SbomChangeNote change={readiness.sbomChange} />}
       {readinessError && <p role="alert" className="text-[12px] text-rose-300">{readinessError}</p>}
       {readiness?.risk && <p aria-label="Deployment risk" className={`text-[12px] ${readiness.risk.level === "critical" || readiness.risk.level === "high" ? "text-amber-200" : "text-zinc-400"}`}>Risk: <span className="font-medium capitalize">{readiness.risk.level}</span>{readiness.risk.reasons.length > 0 ? ` (${readiness.risk.reasons.join("; ")})` : ""}</p>}

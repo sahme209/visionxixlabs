@@ -52,7 +52,7 @@ export function FanOutPanel({ environments, onDeployed }: { environments: Enviro
   /** One environment's readiness, exactly as a single deploy checks it (policy, checks, approvals, promotion). */
   async function checkOne(env: RingEnvironment): Promise<Readiness> {
     const r = await desktopClient.preflightAwsDeploy({ repositoryFullName: repository.trim(), environmentId: env.id, sourceRef: ref.trim(), sourceKind: refKind, ...(env.promotion?.executionId ? { promotedFromExecutionId: env.promotion.executionId } : {}) }).catch(() => ({ ok: false as const, error: "unavailable" }));
-    if (!r.ok) return { ok: false, message: deployRefusalMessage(r.error) };
+    if (!r.ok) return { ok: false, message: deployRefusalMessage(r.error, environments.find((e) => e.id === env.id)?.changeWindowRule ?? null) };
     const blocker = r.data.blockers?.[0];
     if (blocker) return { ok: false, message: blocker.message ?? humanError(blocker.error, "Blocked by a workspace rule.") };
     return { ok: true };
@@ -94,7 +94,7 @@ export function FanOutPanel({ environments, onDeployed }: { environments: Enviro
     const results: Array<{ name: string; ok: boolean; message: string }> = [];
     for (const env of deployable) {
       const r = await desktopClient.triggerAwsDeploy({ repositoryFullName: repository.trim(), environmentId: env.id, sourceRef: ref.trim(), sourceKind: refKind, ...(env.promotion?.executionId ? { promotedFromExecutionId: env.promotion.executionId } : {}), idempotencyKey: `fanout-${rollout.commit.slice(0, 12)}-${env.id}` });
-      results.push({ name: env.name, ok: r.ok, message: r.ok ? (env.promotion ? `Started, promoted from ${env.promotion.fromEnvironmentName}.` : "Started.") : deployRefusalMessage(r.error) });
+      results.push({ name: env.name, ok: r.ok, message: r.ok ? (env.promotion ? `Started, promoted from ${env.promotion.fromEnvironmentName}.` : "Started.") : deployRefusalMessage(r.error, environments.find((e) => e.id === env.id)?.changeWindowRule ?? null) });
       setRingResults([...results]);
     }
     setDeploying(false);

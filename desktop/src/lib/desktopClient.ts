@@ -133,6 +133,9 @@ export interface EnvironmentVariablesView {
   canEdit: boolean;
 }
 
+export interface WorkspaceCustomRole { id: string; name: string; description?: string | null }
+export interface PendingWorkspaceInvite { email: string; role: string; sentAt: string; expiresAt: string }
+
 export interface WorkspaceMember {
   userId: string;
   role: "owner" | "admin" | "operator" | "security_reviewer" | "finance_viewer" | "read_only";
@@ -140,6 +143,8 @@ export interface WorkspaceMember {
   displayName?: string;
   acceptedAt: string | null;
   updatedAt: string;
+  /** The workspace custom role narrowing this member's built-in role, if any. */
+  customRoleId?: string | null;
 }
 
 export type DesktopIntegrationStatus = {
@@ -1712,8 +1717,28 @@ export class DesktopClient {
     return this.post("/api/desktop/branch-policies", input);
   }
 
-  listWorkspaceMembers(): Promise<ApiResult<{ currentUserId: string; currentRole: string | null; capabilities: string[]; members: WorkspaceMember[] }>> {
+  listWorkspaceMembers(): Promise<ApiResult<{ currentUserId: string; currentRole: string | null; capabilities: string[]; members: WorkspaceMember[]; customRoles?: WorkspaceCustomRole[]; customRolesAvailable?: boolean; pendingInvites?: PendingWorkspaceInvite[] | null }>> {
     return this.get("/api/desktop/workspace-members");
+  }
+
+  /** Remove a member from the workspace (owners and admins; never yourself or an owner). */
+  removeWorkspaceMember(userId: string): Promise<ApiResult<{ userId: string; removed: true; auditRecorded: boolean; keysRevoked: number }>> {
+    return this.post("/api/desktop/workspace-members/remove", { userId });
+  }
+
+  /** Cancel every pending invitation for an email (owners and admins). */
+  cancelWorkspaceInvite(email: string): Promise<ApiResult<{ email: string; cancelled: true }>> {
+    return this.post("/api/desktop/workspace-members/invites/cancel", { email });
+  }
+
+  /** Give a member a workspace custom role, or clear it with null (owners and admins). */
+  assignWorkspaceCustomRole(userId: string, customRoleId: string | null): Promise<ApiResult<{ userId: string; customRoleId: string | null }>> {
+    return this.post("/api/desktop/workspace-members/custom-role", { userId, customRoleId });
+  }
+
+  /** The workspace audit log as CSV or NDJSON (owners and admins), the same export as the cockpit. */
+  exportAuditLog(format: "csv" | "ndjson", days: 1 | 7 | 30 | 90 = 30): Promise<ApiResult<{ filename: string; contentType: string; truncated: boolean; body: string }>> {
+    return this.get(`/api/desktop/audit/export?days=${days}&format=${format}`);
   }
 
   updateWorkspaceMemberRole(userId: string, role: Exclude<WorkspaceMember["role"], "owner">): Promise<ApiResult<{ userId: string; role: string; updatedAt: string }>> {
