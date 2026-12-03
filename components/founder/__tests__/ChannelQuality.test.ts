@@ -11,11 +11,13 @@ describe("ChannelQualityView", () => {
     const data = channelQuality([{ userId: "u1", at: "2026-11-01T00:00:00.000Z", channel: "search", landing: "/compare/harness", campaign: null }], new Map([["u1", { workspace: true, deployed: true, paying: true, paidCents: 4_900 }]]), 180);
     render(createElement(ChannelQualityView, { data }));
     const table = screen.getByRole("table");
-    expect(within(table).getByRole("rowheader", { name: "Search" })).toBeTruthy();
+    expect(within(table).getByRole("link", { name: "Search" }).getAttribute("href")).toBe("/founder/funnel?channel=search");
     expect(within(table).getByText("$49")).toBeTruthy();
     expect(screen.getByText("Search has brought the most paying customers so far (1).")).toBeTruthy();
     expect(screen.getByText("/compare/harness")).toBeTruthy();
     expect(screen.getByText(/No campaign tags recorded yet/)).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "What to do" })).toBeTruthy();
+    expect(screen.getByText("Not enough sign-ups per channel to compare yet")).toBeTruthy();
   });
 
   it("says when sources could not be read or none are recorded", () => {

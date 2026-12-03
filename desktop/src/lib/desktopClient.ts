@@ -2624,6 +2624,11 @@ export class DesktopClient {
     return this.get("/api/desktop/onboarding-checklist");
   }
 
+  /** Records once that this person finished the sample first deploy (an audit note; nothing is deployed). */
+  recordSampleDeploy(headHash: string): Promise<ApiResult<{ recorded: boolean }>> {
+    return this.post("/api/desktop/onboarding/sample-deploy", { headHash });
+  }
+
   // -------------------------------------------------------------------------
   // HTTP helpers
   // -------------------------------------------------------------------------

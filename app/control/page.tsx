@@ -3,6 +3,8 @@ import Link from "next/link";
 import { DeploymentFreezePanel } from "@/components/cockpit/DeploymentFreezePanel";
 import { FirstDeployChecklist } from "@/components/cockpit/FirstDeployChecklist";
 import { firstDeploySteps, showFirstDeploySteps } from "@/lib/onboarding/firstDeploySteps";
+import { sampleDeployDone } from "@/lib/onboarding/sampleDeployRecord";
+import type { AuditEventRepo } from "@/lib/releaseops/auditEventResponder";
 import { RecentDeploymentsPanel, type RecentDeployment, type FlowEnvironment } from "@/components/cockpit/RecentDeploymentsPanel";
 import { redirect } from "next/navigation";
 
@@ -84,13 +86,14 @@ export default async function ControlOverviewPage() {
   if (!context.isAuthenticated || !context.organizationId) redirect("/auth/signin?callbackUrl=/control");
   if (!context.roles.length) return <p role="alert" className="text-sm text-zinc-300">A current workspace membership is required. Refresh to verify access.</p>;
   const organizationId = String(context.organizationId);
-  const [overview, billing, allowance, attention, stability, deployments] = await Promise.all([
+  const [overview, billing, allowance, attention, stability, deployments, sampleDone] = await Promise.all([
     readOverview(organizationId),
     readBillingPlanWithAvailability(organizationId).catch(() => null),
     withIsolatedWorkspaceScope(context, "read", () => readCurrentAIAllowance(prisma, organizationId)).catch(() => ({ available: false } as const)),
     readGovernanceAttention(organizationId),
     readStabilityWarning(prisma as unknown as StabilityRepo, organizationId, new Date()),
     readRecentDeployments(organizationId),
+    sampleDeployDone(prisma as unknown as AuditEventRepo, organizationId),
   ]);
   const plan = billing?.available ? billing.plan : null;
   // Same plan name as Usage & billing, so the two pages never disagree (for example "14-day trial" beside "Free · no plan").
@@ -106,7 +109,7 @@ export default async function ControlOverviewPage() {
       <h1 className="text-2xl font-medium tracking-tight">Overview</h1>
       <p className="mt-1 max-w-2xl text-[13px] leading-5 text-zinc-400">Your account, connected services, and governed workspace.</p>
 
-      {onboarding && showFirstDeploySteps(onboarding) && <FirstDeployChecklist steps={onboarding} />}
+      {onboarding && showFirstDeploySteps(onboarding) && <FirstDeployChecklist steps={onboarding} sampleDone={sampleDone} />}
       <CustomerJourneyEntry/>
       <div className="mt-6 grid gap-4 md:grid-cols-2">
         <section aria-labelledby="current-plan-heading" className="flex min-h-48 flex-col rounded-2xl bg-[#111111] p-4">
@@ -143,7 +146,7 @@ export default async function ControlOverviewPage() {
       {deployments && (
         <section aria-labelledby="recent-deployments-heading" className="mt-6 rounded-2xl bg-[#111111] p-4">
           <h2 id="recent-deployments-heading" className="text-xs font-normal text-zinc-400">Recent deployments</h2>
-          {deployments.rows.length === 0 ? <p className="mt-3 text-sm text-zinc-300">No deployment has been recorded yet. Deploy from the desktop app; each run appears here with its outcome.</p> : <RecentDeploymentsPanel deployments={deployments.rows} environments={deployments.environments} />}
+          {deployments.rows.length === 0 ? <p className="mt-3 text-sm text-zinc-300">No deployment has been recorded yet. Deploy from the desktop app; each run appears here with its outcome. To see how it works first, <Link href="/control/first-deploy" className="underline underline-offset-4">try the sample deploy</Link>.</p> : <RecentDeploymentsPanel deployments={deployments.rows} environments={deployments.environments} />}
           <Link href="/control/insights" className="mt-3 inline-flex text-xs text-zinc-300 underline underline-offset-4">Delivery insights</Link>
         </section>
       )}
