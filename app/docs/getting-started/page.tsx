@@ -21,7 +21,7 @@ export default function GettingStartedPage() {
         <>
             <DocHeader
                 kicker="Start here"
-                title="Getting started with V19 Agent."
+                title="Getting started with V19"
                 summary="Download the desktop application, verify the installer, complete browser-assisted desktop authentication, and configure only the integrations your workflow needs."
             />
 

@@ -90,9 +90,9 @@ describe("V19 display name and legacy support compatibility", () => {
     expect(tokenize("V19")).toEqual(tokenize("Axiom Agent"));
   });
   it("retains stable version format, IDs and public-only retrieval eligibility", () => {
-    expect(KNOWLEDGE_VERSION).toBe("ask-axiom-kb-2026-11-24.r6");
+    expect(KNOWLEDGE_VERSION).toBe("ask-axiom-kb-2026-12-03.r1");
     for (const entry of knowledgeEntries()) {
-      expect(entry.href).toMatch(/^\/(?:docs(?:\/|#|$)|product#|integrations$|plans$|contact$|security$|trust$)/);
+      expect(entry.href).toMatch(/^\/(?:docs(?:\/|#|$)|product#|integrations$|plans$|contact$|security$|trust(?:#|$)|personal$)/);
       expect(entry.href).not.toContain("/recovery/");
       expect(entry.href).not.toContain("/knowledge/");
       expect(entry.title).not.toMatch(/\bAxiom(?: Agent)?\b/);

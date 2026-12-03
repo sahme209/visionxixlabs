@@ -258,10 +258,11 @@ export const DEMO_SCENARIOS: Readonly<Record<DemoScenarioId, DemoScenario>> = {
     description: "V19 Support is an AI assistant and says so in every reply. It acts only through account tools with guardrails: links go to the address on the account, refunds follow the published policy and need the owner's confirmation, copies of personal data go only to the account's address, and legal, deletion, security and out-of-policy money questions go to a person. It never promises response times or an SLA.",
     estimatedMinutes: 4,
     audience: "public",
-    lastReviewed: "2026-12-01",
+    lastReviewed: "2026-12-03",
     sourceFeatureVersion: "V19 Support agent: email inbound, chat, contact form, password reset, in-policy refunds",
     steps: [
       { id: "1", title: "Ask a how-to question in chat", description: "Open the chat bubble, choose Talk to V19 Support and ask how to pair the desktop app.", route: "/", approval: "none", expectedResult: "An answer from the V19 documentation with links, signed as an AI assistant." },
+      { id: "1b", title: "Ask about Copilot, uptime terms and personal use", description: "Ask \"Does V19 guard GitHub Copilot?\", \"What's your SLA?\" and \"Is V19 free for personal projects?\".", route: "/", approval: "none", expectedResult: "Copilot: covered for Copilot CLI and VS Code agent sessions on macOS and Linux via vxl guard config --for copilot, not the github.com cloud agent and not Windows yet. Uptime: no contractual uptime or response-time terms, with a link to the Trust page's security review section. Personal: free, no card, 10 production services free forever." },
       { id: "2", title: "Reset a forgotten password", description: "Email support@ or use Forgot password? on the sign-in page.", route: "/auth/signin", approval: "none", expectedResult: "A single-use reset link (valid one hour) goes only to the address stored on the account. The reply never reveals whether an account exists." },
       { id: "3", title: "Refund an unused credit pack", description: "As a workspace owner, ask for a refund of a credit pack bought within 30 days and not used.", route: "/support/confirm-refund", approval: "self_approve", expectedResult: "V19 Support offers the exact amount; the owner confirms with one button or the emailed link. Stripe refunds the card and the credit is removed. Used, older or larger purchases go to a person with a recommendation." },
       { id: "3b", title: "Get a copy of your data", description: "Ask for a copy of your personal data from the address on your V19 account.", approval: "none", expectedResult: "A JSON copy with a checksum arrives at the account's address; an unknown address gets a neutral reply, and only one copy is sent per day." },
@@ -535,7 +536,7 @@ export const DEMO_SCENARIOS: Readonly<Record<DemoScenarioId, DemoScenario>> = {
   pricing_and_usage: {
     id: "pricing_and_usage",
     title: "Pricing & Usage Demo",
-    pitch: "Free to explore, unlimited users · prepaid AI credits (rate card ai_rate_card_v1, 1.5x) · production services priced from 1 July 2027 · never charged beyond prepaid.",
+    pitch: "Free to explore, unlimited users · prepaid AI credits (AI rate card, effective 8 Nov 2026, 1.5x) · production services priced from 1 July 2027 · never charged beyond prepaid.",
     description: "How V19 is free to explore, how prepaid AI credits work, how production services are counted and priced (published now, charged from 1 July 2027), and where every limit, rate, refund rule and disclosure is shown before any charge.",
     estimatedMinutes: 4,
     audience: "client",

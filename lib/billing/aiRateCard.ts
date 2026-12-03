@@ -44,6 +44,8 @@ export interface AIModelRate {
 
 export const AI_RATE_CARD = {
   version: "ai_rate_card_v1",
+  /** Customer-facing name; the version id stays internal. */
+  label: "AI rate card",
   effectiveDate: "2026-11-08",
   currency: "usd",
   /** customer price = marginMultiplier × provider cost. */
@@ -82,6 +84,11 @@ export const AI_RATE_CARD = {
 } as const;
 
 export type AIRateCard = typeof AI_RATE_CARD;
+
+/** "2026-11-08" -> "8 Nov 2026", for customer-facing pages. */
+export function rateCardEffectiveLabel(isoDate: string): string {
+  return new Date(`${isoDate}T00:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
+}
 
 /** Customer USD per million tokens for one model and token kind. */
 export function customerUsdPerMTok(rate: AIModelRate, kind: keyof AIModelRate["providerUsdPerMTok"]): number {

@@ -24,7 +24,7 @@ describe("/personal", () => {
   });
 
   it("states the free production service allowance from the price list", () => {
-    expect(html).toContain("10 production services free for good (25 if you sign up before July 1, 2027)");
+    expect(html).toContain("10 production services free forever. Workspaces created before 1 July 2027 keep 25 production services free for life.");
   });
 
   it("sends people to the desktop app, where workspaces are created", () => {
@@ -34,6 +34,7 @@ describe("/personal", () => {
 
   it("offers no hosted free AI unless the starter lane is funded, and points to local models", () => {
     expect(html).not.toMatch(/free AI actions/);
-    expect(html).toContain('href="/docs/offline-ai#select"');
+    expect(html).toContain('href="/docs/offline-ai#free-local-model"');
+    expect(html).toContain("Free starter AI on this device");
   });
 });
