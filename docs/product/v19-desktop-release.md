@@ -47,6 +47,8 @@ In V19's own workspace, for repository `sahme209/visionxixlabs`:
 
 Before tagging a release, keep doing what the release already needs: bump the version in the five version files, and refresh the Windows reviewed-files manifest for the final tree.
 
+When V19 starts the run, GitHub reports V19's GitHub App (`v19-change-safety[bot]`) as the actor and the dispatch carries V19's `environment` and `commit` instead of `release_tag`. The Windows installed-QA identity check (`scripts/windows_release_acceptance.py`) accepts that only when the run came from `v19-desktop-release.yml` at the same release tag, the environment is desktop-candidate or desktop-release and the commit is the tagged commit; a manual GitHub run still has to be started by the owner with `release_tag`.
+
 ## In-app updates (from 0.1.34)
 
 Each release also carries signed update packages: `V19_<version>_<arch>.app.tar.gz` on macOS and a `.sig` beside the Windows and Linux AppImage installers. The build signs them with the update key in the `TAURI_SIGNING_PRIVATE_KEY` repository secret (minisign; the public key is built into the app in `tauri.conf.json`). The verify job hashes them into the candidate manifest, the publish job GPG-signs them like every other file, and a missing update signature stops the release.

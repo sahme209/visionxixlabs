@@ -101,6 +101,7 @@ export function Footer({showCta = true}: {showCta?: boolean} = {}) {
               <Link href="/status" prefetch={false} className={footerLink}>Service status</Link>
               <Link href="/privacy" prefetch={false} className={footerLink}>Privacy</Link>
               <Link href="/terms" prefetch={false} className={footerLink}>Terms</Link>
+              <Link href="/accessibility" prefetch={false} className={footerLink}>Accessibility</Link>
             </nav>
           </div>
         </div>

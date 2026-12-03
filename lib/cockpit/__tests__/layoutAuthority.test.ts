@@ -5,7 +5,7 @@ import { cleanup, render, screen } from "@testing-library/react";
 const io=vi.hoisted(()=>({context:vi.fn(),path:"/control/plans?plan=pro&interval=annual"}));
 vi.mock("@/lib/auth/currentContext",()=>({currentContext:io.context}));
 vi.mock("next/headers",()=>({headers:async()=>new Headers({"x-axiom-cockpit-path":io.path})}));
-vi.mock("next/navigation",()=>({redirect:(url:string)=>{throw Error(url);},usePathname:()=>"/control/settings"}));
+vi.mock("next/navigation",()=>({redirect:(url:string)=>{throw Error(url);},usePathname:()=>"/control/settings",useRouter:()=>({push:()=>{}})}));
 vi.mock("next-auth/react",()=>({signOut:vi.fn()}));
 vi.mock("next/image",()=>({default:"img"}));
 import Layout from "@/app/control/layout";

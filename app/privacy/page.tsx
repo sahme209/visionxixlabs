@@ -18,7 +18,7 @@ export default function PrivacyPolicyPage() {
               Privacy Policy
             </h1>
             <p className="text-lg text-zinc-400 mb-2">
-              Last Updated: November 29, 2026
+              Last Updated: December 3, 2026
             </p>
             <p className="text-sm text-zinc-400">
               For enterprise clients, a Data Processing Agreement (DPA) may be executed separately.
@@ -421,7 +421,7 @@ export default function PrivacyPolicyPage() {
               <li>Provide for audit rights and compliance assistance</li>
             </ul>
             <p className="text-zinc-300 leading-relaxed mt-3">
-              If you require a DPA, please contact us at <a href="mailto:support@visionxixlabs.com" className="text-orange-400 underline underline-offset-2 hover:text-orange-300">support@visionxixlabs.com</a>. We will work with you to execute a DPA that meets your compliance requirements.
+              Our <a href="/trust/dpa" className="text-orange-400 underline underline-offset-2 hover:text-orange-300">DPA template for the hosted V19 service</a> is published on the Trust Center. To have it signed, or to send us your own DPA, contact us at <a href="mailto:support@visionxixlabs.com" className="text-orange-400 underline underline-offset-2 hover:text-orange-300">support@visionxixlabs.com</a>.
             </p>
           </section>
 
