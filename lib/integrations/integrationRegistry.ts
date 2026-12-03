@@ -528,7 +528,7 @@ export const INTEGRATIONS: ReadonlyArray<Integration> = [
     blurb: "Read-only newest build per pipeline in an Azure DevOps project.",
     category: "orchestration",
     activation: "manual_paste",
-    status: "beta",
+    status: "live",
     cta: "Connect in Settings → Release signals",
     permissionsSummary: "Personal access token with Build (Read) · no queuing, retrying or cancelling",
     writeAccess: "none",
