@@ -5,7 +5,7 @@ import { desktopClient, type WorkspaceApiKey, type WorkspaceDeploymentCheck, typ
 import { ExternalLink } from "./Primitives";
 
 /**
- * Settings screens for API keys, deployment checks, runbooks, tenants and live rollouts: the same records the web
+ * Desktop screens for API keys, deployment checks, workspace runbooks, tenants and live rollouts: the same records the web
  * cockpit manages, so a team can run V19 from the desktop app alone. Keys can be created and revoked
  * here; checks, runbooks and tenants are listed here and edited in the cockpit, where their editors live.
  */
@@ -148,14 +148,13 @@ export function ApiKeysSection({ canManage }: { canManage: boolean }) {
 
 const CHECK_STATUS_TONE: Record<string, string> = { passed: "text-emerald-300", success: "text-emerald-300", failed: "text-red-300", failure: "text-red-300" };
 
-/** Settings → Checks & runbooks. Read here; created and edited in the cockpit. */
-export function ChecksAndRunbooksSection() {
+/** Settings → Delivery → Checks. Read here; created and edited in the cockpit. */
+export function DeploymentChecksSection() {
   const [attempt, setAttempt] = useState(0);
   const checks = useLoad(() => desktopClient.listDeploymentCheckCatalog(), attempt);
-  const runbooks = useLoad(() => desktopClient.listRunbooks(), attempt);
   const reload = () => setAttempt((a) => a + 1);
   return (
-    <div data-settings-checks-runbooks className="space-y-6">
+    <div data-settings-checks className="space-y-6">
       <section aria-label="Deployment checks">
         <div className="flex items-baseline justify-between"><h3 className="text-sm text-zinc-200">Deployment checks</h3><CockpitLink path="/control/checks" label="Add or edit checks in the cockpit" /></div>
         <p className="mt-1 text-xs leading-5 text-zinc-500">Checks your CI reports for each commit. A blocking check must pass before V19 dispatches a deploy; an advisory one is shown but never blocks.</p>
@@ -175,8 +174,22 @@ export function ChecksAndRunbooksSection() {
               ))}</ul>)}
         </div>
       </section>
-      <section aria-label="Runbooks">
-        <div className="flex items-baseline justify-between"><h3 className="text-sm text-zinc-200">Runbooks</h3><CockpitLink path="/control/runbooks" label="Write or run runbooks in the cockpit" /></div>
+    </div>
+  );
+}
+
+/**
+ * The workspace's approval-gated runbooks (incident, failed-deploy and freeze procedures), shown on the
+ * Runbooks screen beside saved instructions so runbooks live in one place. Read here; written and run in the cockpit.
+ */
+export function WorkspaceRunbooksSection() {
+  const [attempt, setAttempt] = useState(0);
+  const runbooks = useLoad(() => desktopClient.listRunbooks(), attempt);
+  const reload = () => setAttempt((a) => a + 1);
+  return (
+    <div data-workspace-runbooks>
+      <section aria-label="Procedures with approvals">
+        <div className="flex items-baseline justify-between"><h3 className="text-sm text-zinc-200">Procedures with approvals</h3><CockpitLink path="/control/runbooks" label="Write or run runbooks in the cockpit" /></div>
         <p className="mt-1 text-xs leading-5 text-zinc-500">Your team&apos;s procedures for failed deploys, incidents and freezes, with the approval each step needs. A runbook with a workflow starts it only after its approvals are given.</p>
         <div className="mt-3">
           {runbooks.state === "loading" && <p className="text-xs text-zinc-500">Loading runbooks…</p>}

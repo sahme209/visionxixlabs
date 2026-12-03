@@ -1445,12 +1445,12 @@ export class DesktopClient {
     return this.get("/api/desktop/checks/blocking");
   }
 
-  /** Every deployment check in the workspace with its latest result (Settings → Checks & runbooks). */
+  /** Every deployment check in the workspace with its latest result (Settings → Checks). */
   listDeploymentCheckCatalog(): Promise<ApiResult<{ canEdit: boolean; resultsAvailable: boolean; checks: WorkspaceDeploymentCheck[] }>> {
     return this.get("/api/desktop/checks/catalog");
   }
 
-  /** The workspace's runbooks with their recent runs (Settings → Checks & runbooks). */
+  /** The workspace's runbooks with their recent runs (the Runbooks screen). */
   listRunbooks(): Promise<ApiResult<{ runbooks: WorkspaceRunbook[] }>> {
     return this.get("/api/desktop/runbooks");
   }

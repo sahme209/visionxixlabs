@@ -578,7 +578,7 @@
     {
       "href": "/docs/settings",
       "source": "app/docs/settings/page.tsx",
-      "sourceSha256": "9b67c3b5c45831b160e3f810da4c28a0a264c05f030456fe371a75a3e47fe8fd",
+      "sourceSha256": "869fd982e75b4e58f4c047176c213a6045fca27809aa11ed04396c26fb9567b5",
       "fields": [
         "Keep your profile and devices under control.",
         "Control → Settings & sessions contains Profile, Security and Sessions. Browser sign-in, workspace membership and paired desktop access are distinct.",
@@ -588,7 +588,7 @@
         "Revocation is not a remote wipe",
         "Desktop settings have a different scope",
         "Find the workspace owner and members in desktop Settings",
-        "Manage API keys, checks, runbooks and tenants in desktop Settings"
+        "Manage API keys, checks, tenants and live rollouts from the desktop app"
       ]
     },
     {

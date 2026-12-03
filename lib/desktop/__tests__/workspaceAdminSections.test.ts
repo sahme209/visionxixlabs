@@ -11,7 +11,7 @@ vi.mock("../../../desktop/src/lib/desktopClient", () => ({ desktopClient: c }));
 vi.mock("../../../desktop/src/lib/cockpitOrigin", () => ({ cockpitOrigin: () => "https://visionxixlabs.com" }));
 vi.mock("@tauri-apps/plugin-shell", () => ({ open: vi.fn() }));
 
-import { ApiKeysSection, ChecksAndRunbooksSection, RolloutsSection, TenantsSection } from "../../../desktop/src/components/WorkspaceAdminSections";
+import { ApiKeysSection, DeploymentChecksSection, RolloutsSection, TenantsSection, WorkspaceRunbooksSection } from "../../../desktop/src/components/WorkspaceAdminSections";
 
 const at = "2026-12-01T00:00:00.000Z";
 const key = { id: "k1", name: "ci-deploy", prefix: "vxl_live_ab", env: "live", scopes: ["deploy:request"], createdBy: "a@example.test", lastUsedAt: null, expiresAt: "2099-01-01T00:00:00.000Z", revokedAt: null, createdAt: at, allowedCidrs: [] };
@@ -57,13 +57,16 @@ describe("desktop API keys screen", () => {
   });
 });
 
-describe("desktop checks, runbooks and tenants screens", () => {
+describe("desktop checks, workspace runbooks and tenants screens", () => {
   it("lists checks with their latest result and runbooks with their approvals", async () => {
     c.listDeploymentCheckCatalog.mockResolvedValue({ ok: true, data: { canEdit: false, resultsAvailable: true, checks: [{ key: "unit", name: "Unit tests", kind: "tests", stage: "validate", mode: "blocking", enabled: true, version: 2, updatedAt: at, latest: { status: "failed", reportedAt: at, commit: "b".repeat(40), runUrl: null } }] } });
     c.listRunbooks.mockResolvedValue({ ok: true, data: { runbooks: [{ key: "db-failover", title: "Database failover", trigger: "incident", enabled: true, version: 3, updatedAt: at, invalid: false, steps: [{ title: "Promote replica", approval: "two_admins" }], approvals: { gated: 1, strongest: "two_admins" }, execution: null, recentRuns: [] }] } });
-    render(createElement(ChecksAndRunbooksSection));
+    render(createElement(DeploymentChecksSection));
     await screen.findByText("Unit tests");
     expect(screen.getByText("failed")).toBeTruthy();
+    expect(c.listRunbooks).not.toHaveBeenCalled(); // runbooks live on the Runbooks screen only
+    cleanup();
+    render(createElement(WorkspaceRunbooksSection));
     await screen.findByText("Database failover");
     expect(screen.getByText(/1 needing approval \(two different admins\)/)).toBeTruthy();
   });
@@ -71,7 +74,7 @@ describe("desktop checks, runbooks and tenants screens", () => {
   it("says when checks can't be loaded instead of showing an empty list", async () => {
     c.listDeploymentCheckCatalog.mockResolvedValue({ ok: false, error: "deployment_checks_unavailable" });
     c.listRunbooks.mockResolvedValue({ ok: true, data: { runbooks: [] } });
-    render(createElement(ChecksAndRunbooksSection));
+    render(createElement(DeploymentChecksSection));
     await screen.findByText(/Checks couldn.t be loaded/);
     expect(screen.queryByText(/No checks yet/)).toBeNull();
   });

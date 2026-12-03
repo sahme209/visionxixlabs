@@ -52,7 +52,7 @@ import {
 } from "lucide-react";
 import { normalizeTags } from "../../../lib/releaseops/environmentTags";
 import { formatInRuleZone, formToRule, parseChangeWindowRule, ruleToForm, WEEKDAYS, type Weekday } from "../../../lib/releaseops/environmentChangeWindow";
-import { ApiKeysSection, ChecksAndRunbooksSection, RolloutsSection, TenantsSection } from "../components/WorkspaceAdminSections";
+import { ApiKeysSection, DeploymentChecksSection, RolloutsSection, TenantsSection } from "../components/WorkspaceAdminSections";
 import { desktopClient, type ServiceDeploymentTarget, type EnterpriseAiUsageView, type VerifiedDesktopIdentity, type WorkspaceMember, type WorkspaceCustomRole, type PendingWorkspaceInvite } from "../lib/desktopClient";
 import { StatusIconChip } from "../components/StatusBadge";
 import { desktopUpdateState } from "../../../lib/desktop/desktopVersionCompare";
@@ -100,7 +100,7 @@ type Section =
   | "identity"
   | "audit"
   | "api-keys"
-  | "checks-runbooks"
+  | "checks"
   | "tenants"
   | "rollouts";
 
@@ -119,7 +119,7 @@ const sectionKeywords: Record<Section, string> = {
   identity: "OIDC SAML SCIM enterprise authentication",
   audit: "audit log export evidence integrity history compliance",
   "api-keys": "API keys tokens CI automation scopes permissions revoke secrets:read deploy:request",
-  "checks-runbooks": "deployment checks blocking advisory CI results runbooks incidents procedures approvals",
+  checks: "deployment checks blocking advisory CI results tests scans",
   tenants: "tenants customers rings rollout dedicated environments",
   rollouts: "rollouts canary blue-green blue green traffic progressive delivery pause promote abort metrics",
 };
@@ -137,7 +137,7 @@ const sections: Array<{ id: Section; label: string; icon: typeof CircleUserRound
   { id: "agents", group: "AI", label: "Agents", icon: Bot },
   { id: "models", group: "AI", label: "Models", icon: Code2 },
   { id: "environments", group: "Delivery", label: "Environments", icon: Server },
-  { id: "checks-runbooks", group: "Delivery", label: "Checks & runbooks", icon: ShieldCheck },
+  { id: "checks", group: "Delivery", label: "Checks", icon: ShieldCheck },
   { id: "tenants", group: "Delivery", label: "Tenants", icon: Server },
   { id: "rollouts", group: "Delivery", label: "Live rollouts", icon: Server },
   { id: "git", group: "Delivery", label: "Git & PRs", icon: GitBranch },
@@ -324,7 +324,7 @@ export function SettingsView({ identity, initialSection, onClose, onOpenReposito
           {active === "worktrees" && <WorktreesSection onOpenRepository={onOpenRepository} />}
           {active === "integrations" && <IntegrationsSection identity={identity} />}
           {active === "api-keys" && <ApiKeysSection canManage={identity.role === "owner" || identity.role === "admin"} />}
-          {active === "checks-runbooks" && <ChecksAndRunbooksSection />}
+          {active === "checks" && <DeploymentChecksSection />}
           {active === "tenants" && <TenantsSection />}
           {active === "rollouts" && <RolloutsSection />}
           </fieldset>
