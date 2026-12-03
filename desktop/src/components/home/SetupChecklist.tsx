@@ -1,6 +1,7 @@
 import { CheckCircle2, Circle } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { desktopClient } from "../../lib/desktopClient";
+import { SampleFirstDeploy } from "../../../../components/shared/SampleFirstDeploy";
 
 export type SetupStepId = "github" | "environments" | "deploy" | "approver";
 export type SetupDestination = "integrations" | "environments" | "deployments" | "permissions";
@@ -46,6 +47,8 @@ export function SetupChecklist({ workspace, active = true, onOpen, read = readSe
   read?: () => Promise<SetupState>;
 }) {
   const [state, setState] = useState<SetupState | undefined>();
+  const [sampleOpen, setSampleOpen] = useState(false);
+  const recordSample = useCallback(async (headHash: string) => { await desktopClient.recordSampleDeploy(headHash).catch(() => undefined); }, []);
   const [hidden, setHidden] = useState(() => { try { return localStorage.getItem(hiddenKey(workspace)) === "1"; } catch { return false; } });
   useEffect(() => {
     if (!active || hidden) return;
@@ -65,6 +68,20 @@ export function SetupChecklist({ workspace, active = true, onOpen, read = readSe
       </div>
       <button type="button" className="studio-home-setup-hide" onClick={() => { try { localStorage.setItem(hiddenKey(workspace), "1"); } catch { /* best-effort */ } setHidden(true); }}>Hide</button>
     </div>
+    <div className="studio-home-setup-sample">
+      <div>
+        <h3>See it work first: a sample deploy in 2 minutes</h3>
+        <p>Sample service and people. Request production, watch your own approval get refused, approve as a second person and get a receipt. Nothing is deployed.</p>
+      </div>
+      <button type="button" className={sampleOpen ? "studio-home-setup-secondary" : "studio-home-setup-primary"} aria-expanded={sampleOpen} onClick={() => setSampleOpen(open => !open)}>{sampleOpen ? "Close sample" : "Try the sample deploy"}</button>
+    </div>
+    {sampleOpen && <div className="studio-home-setup-sample-body">
+      <SampleFirstDeploy onComplete={recordSample} next={<div className="studio-home-setup-sample-next">
+        <h4>Now do it for real</h4>
+        <p>Connect GitHub, create environments and add an approver below. Each real deploy keeps a receipt like this one.</p>
+        <button type="button" className="studio-home-setup-primary" onClick={() => onOpen("integrations")}>Connect GitHub</button>
+      </div>} />
+    </div>}
     <ol>
       {STEPS.map(step => {
         const done = state[step.id] === true;

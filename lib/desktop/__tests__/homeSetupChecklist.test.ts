@@ -14,7 +14,7 @@ it("shows the four first-run steps in order and points the primary action at the
   render(createElement(SetupChecklist, { workspace: "ws_one", onOpen, read: async () => state({ github: true }) }));
   await screen.findByRole("heading", { name: "Get set up" });
   expect(screen.getByText(/1 of 4 done/)).toBeTruthy();
-  expect(screen.getAllByRole("heading", { level: 3 }).map(h => h.textContent)).toEqual(["Connect GitHub (done)", "Create environments", "Deploy once", "Add an approver"]);
+  expect(screen.getAllByRole("heading", { level: 3 }).map(h => h.textContent)).toEqual(["See it work first: a sample deploy in 2 minutes", "Connect GitHub (done)", "Create environments", "Deploy once", "Add an approver"]);
   expect(screen.queryByRole("button", { name: "Connect GitHub" })).toBeNull();
   const next = screen.getByRole("button", { name: "Create environments" });
   expect(next.className).toBe("studio-home-setup-primary");
@@ -45,4 +45,15 @@ it("remembers Hide for that workspace only and stops reading", async () => {
   cleanup();
   render(createElement(SetupChecklist, { workspace: "ws_other", onOpen: vi.fn(), read }));
   await screen.findByRole("heading", { name: "Get set up" });
+});
+
+it("opens the sample first deploy inline without changing any step", async () => {
+  render(createElement(SetupChecklist, { workspace: "ws_sample", onOpen: vi.fn(), read: async () => state({}) }));
+  await screen.findByRole("heading", { name: "Get set up" });
+  const open = screen.getByRole("button", { name: "Try the sample deploy" });
+  expect(open.getAttribute("aria-expanded")).toBe("false");
+  fireEvent.click(open);
+  expect(screen.getByRole("button", { name: "Close sample" }).getAttribute("aria-expanded")).toBe("true");
+  await screen.findByText("Step 1 of 6");
+  expect(screen.getByText(/0 of 4 done/)).toBeTruthy();
 });
