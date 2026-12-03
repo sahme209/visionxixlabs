@@ -15,6 +15,7 @@ import { Disclosure } from "../components/Disclosure";
 import { connectionStatusLabel, isVerifiedIntegrationStatus } from "../lib/integrationStatusPresentation";
 import {type DesktopUsageSummary} from "../../../lib/desktop/desktopBillingSummary";
 import { AGENT_PROFILES } from "../../../lib/axiom/agentRuntime/agentProfiles";
+import { checkFreezeEndJustification, FREEZE_END_WHY_MAX_LENGTH, FREEZE_END_WHY_MIN_LENGTH } from "../../../lib/releaseops/freezeEndJustification";
 import { EnvironmentConfigurationPanel } from "../components/EnvironmentConfigurationPanel";
 import { RolloutStrategyHelper } from "../components/RolloutStrategyHelper";
 import { AuditIntegrityPanel } from "../components/AuditIntegrityPanel";
@@ -1522,10 +1523,12 @@ export function EnvironmentChangeWindowEditor({ environment, onSaved, now: fixed
   const [endWhy, setEndWhy] = useState("");
   const [endState, setEndState] = useState<{ kind: "idle" | "busy" } | { kind: "done" | "error"; message: string }>({ kind: "idle" });
   async function endFreeze(freezeReason: string) {
+    const justification = checkFreezeEndJustification(endWhy, freezeReason);
+    if (!justification.ok) { setEndState({ kind: "error", message: justification.message }); return; }
     setEndState({ kind: "busy" });
-    const r = await desktopClient.endDeploymentFreeze(freezeReason, endWhy.trim()).catch(() => ({ ok: false as const, error: "unavailable" }));
+    const r = await desktopClient.endDeploymentFreeze(freezeReason, justification.why).catch(() => ({ ok: false as const, error: "unavailable" }));
     if (r.ok) { setEndState({ kind: "done", message: `Freeze "${freezeReason}" ended for ${r.data.environments.join(", ")}.${r.data.auditRecorded ? " Your reason is in the audit log." : " The audit record couldn't be written; note this in your incident record."}` }); setEndWhy(""); setTick(Date.now() + 2_000); onSaved(); return; }
-    setEndState({ kind: "error", message: r.error === "owner_required_to_end_long_freeze" ? "This freeze lasts more than a day, so only a workspace owner can end it early." : r.error === "no_matching_freeze" ? "That freeze has already ended or changed. Reload the list." : r.error === "desktop_session_required" ? "Only owners and admins can end a freeze." : humanError(r.error, "The freeze couldn't be ended. Try again.") });
+    setEndState({ kind: "error", message: r.error === "owner_required_to_end_long_freeze" ? "This freeze lasts more than a day, so only a workspace owner can end it early." : r.error === "no_matching_freeze" ? "That freeze has already ended or changed. Reload the list." : r.error === "desktop_session_required" ? "Only owners and admins can end a freeze." : r.error === "freeze_end_reason_repeats_freeze" ? "Give a new reason for ending the freeze, not the reason it was started with." : humanError(r.error, "The freeze couldn't be ended. Try again.") });
   }
   return (
     <div className="mx-4 mb-3 rounded-lg border border-white/8 bg-white/[0.02] p-3 text-[12px]">
@@ -1533,11 +1536,11 @@ export function EnvironmentChangeWindowEditor({ environment, onSaved, now: fixed
       <p className="mt-1 text-zinc-400" aria-live="polite">{windowStatusText(environment.changeWindowRule ?? null, now)}</p>
       {activeFreezeReasons.length > 0 && (
         <div className="mt-2 rounded-md border border-amber-500/20 bg-amber-500/5 p-2">
-          <label className="block text-zinc-300">Why end this freeze early? (at least 10 characters, recorded in the audit log)
-            <input data-help-id="settings.workspace.freeze-end-reason" value={endWhy} onChange={(e) => { setEndWhy(e.target.value); setEndState({ kind: "idle" }); }} maxLength={500} className="mt-1 w-full rounded-lg border border-white/10 bg-black/25 px-3 py-2 text-xs text-zinc-200" />
+          <label className="block text-zinc-300">Why end this freeze early? (a new reason, at least {FREEZE_END_WHY_MIN_LENGTH} characters, recorded in the audit log)
+            <input data-help-id="settings.workspace.freeze-end-reason" value={endWhy} onChange={(e) => { setEndWhy(e.target.value); setEndState({ kind: "idle" }); }} maxLength={FREEZE_END_WHY_MAX_LENGTH} className="mt-1 w-full rounded-lg border border-white/10 bg-black/25 px-3 py-2 text-xs text-zinc-200" />
           </label>
           <div className="mt-2 flex flex-wrap gap-2">
-            {activeFreezeReasons.map((reason) => <button key={reason} data-help-id="settings.workspace.freeze-end" type="button" disabled={endState.kind === "busy" || endWhy.trim().length < 10} onClick={() => void endFreeze(reason)} className="rounded-md border border-white/10 px-2.5 py-1 text-[11px] text-zinc-200 hover:bg-white/6 disabled:opacity-50">{activeFreezeReasons.length > 1 ? `End freeze "${reason}" early` : "End freeze early"}</button>)}
+            {activeFreezeReasons.map((reason) => <button key={reason} data-help-id="settings.workspace.freeze-end" type="button" disabled={endState.kind === "busy" || !checkFreezeEndJustification(endWhy, reason).ok} onClick={() => void endFreeze(reason)} className="rounded-md border border-white/10 px-2.5 py-1 text-[11px] text-zinc-200 hover:bg-white/6 disabled:opacity-50">{activeFreezeReasons.length > 1 ? `End freeze "${reason}" early` : "End freeze early"}</button>)}
           </div>
           <p className="mt-1 text-[11px] text-zinc-500">Ends this freeze on every environment it covers. A freeze longer than a day needs an owner.</p>
           {(endState.kind === "done" || endState.kind === "error") && <p aria-live="polite" className={`mt-1 ${endState.kind === "error" ? "text-amber-300" : "text-zinc-300"}`}>{endState.message}</p>}

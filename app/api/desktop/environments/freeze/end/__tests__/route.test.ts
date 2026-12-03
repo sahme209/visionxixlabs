@@ -29,6 +29,10 @@ describe("POST /api/desktop/environments/freeze/end", () => {
   it("requires a reason of at least 10 characters", async () => {
     const { POST } = await import("../route");
     expect((await POST(post({ freezeReason: "Incident drill", why: "done" }))).status).toBe(400);
+    // The same rule as the cockpit: repeating the freeze's own reason is not a justification.
+    const repeated = await POST(post({ freezeReason: "Incident drill", why: "incident  DRILL " }));
+    expect(repeated.status).toBe(400);
+    expect((await repeated.json()).error).toBe("freeze_end_reason_repeats_freeze");
     expect(m.apply).not.toHaveBeenCalled();
   });
 

@@ -8,7 +8,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { desktopClient, type DeploymentExecution, type VerifiedDesktopIdentity } from "../../lib/desktopClient";
 import { plainError } from "../../lib/errorMessages";
-import { activeFreezeLabel, DeployGroup, type EnvironmentListItem } from "./deployShared";
+import { viewerRestriction } from "../../lib/viewerAccess";
+import { activeFreezeLabel, authorityFor, DeployGroup, type EnvironmentListItem } from "./deployShared";
 import { EnvironmentDeployPanel, EnvironmentDeployStatus } from "./EnvironmentDeployPanel";
 import { FanOutPanel } from "./FanOutPanel";
 import { DeployApprovalsPanel } from "./DeployApprovalsPanel";
@@ -38,6 +39,8 @@ export function DeployLauncher({ identity, now: fixedNow, active = true, onOpenE
   const now = fixedNow ?? new Date();
   const live = (environments ?? []).filter((e) => !e.archivedTenant);
   const selected = live.find((e) => e.id === selectedId) ?? null;
+  const canDeploy = authorityFor(identity).canDeploy;
+  const blockedReason = canDeploy ? undefined : viewerRestriction(identity.role, "deploy") ?? "Your role can't start deployments. An owner, admin or someone with deploy rights can.";
   return (
     <section aria-label="Deploy" className="space-y-4">
       <div>
@@ -63,11 +66,11 @@ export function DeployLauncher({ identity, now: fixedNow, active = true, onOpenE
       </DeployGroup>
       {selected && (
         <DeployGroup label={`Deploy to ${selected.name}`}>
-          <div className="px-4 pt-3"><EnvironmentDeployStatus environmentId={selected.id} executions={executions} onChanged={changed} /></div>
+          <div className="px-4 pt-3"><EnvironmentDeployStatus environmentId={selected.id} executions={executions} onChanged={changed} canDeploy={canDeploy} /></div>
           <EnvironmentDeployPanel key={selected.id} environment={selected} environments={live} identity={identity} executions={executions} onDeployed={changed} />
         </DeployGroup>
       )}
-      {live.length > 0 && <FanOutPanel environments={environments ?? []} onDeployed={changed} />}
+      {live.length > 0 && <FanOutPanel environments={environments ?? []} onDeployed={changed} blockedReason={blockedReason} />}
       <DeployApprovalsPanel environments={environments ?? []} refreshKey={refreshKey} />
     </section>
   );

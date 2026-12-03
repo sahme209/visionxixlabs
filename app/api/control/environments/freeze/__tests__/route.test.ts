@@ -45,13 +45,21 @@ describe("/api/control/environments/freeze", () => {
   it("ends a freeze early by reason, keeping it as a shortened record", async () => {
     const start = new Date(Date.now() - 3_600_000).toISOString(), end = new Date(Date.now() + 3_600_000).toISOString();
     m.findMany.mockResolvedValue([{ id: "p1", name: "Prod", tier: "prod", changeWindowRuleJson: { freezes: [{ startUtc: start, endUtc: end, reason: "Incident 42" }] }, updatedAt: t }]);
-    const res = await post({ action: "end", reason: "Incident 42" });
+    expect((await post({ action: "end", reason: "Incident 42" })).status).toBe(400);
+    const short = await post({ action: "end", reason: "Incident 42", why: "done" });
+    expect(short.status).toBe(400);
+    expect((await short.json()).error).toBe("freeze_end_reason_too_short");
+    const repeated = await post({ action: "end", reason: "Incident 42", why: "  incident   42 " });
+    expect((await repeated.json()).error).toBe("freeze_end_reason_repeats_freeze");
+    expect(m.updateMany).not.toHaveBeenCalled();
+    const res = await post({ action: "end", reason: "Incident 42", why: "Fix verified in staging; incident resolved" });
     expect(res.status).toBe(200);
+    expect(m.append).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ kind: "environment.freeze_end", detailJson: expect.objectContaining({ endedBecause: "Fix verified in staging; incident resolved" }) }));
     const f = m.updateMany.mock.calls[0][0].data.changeWindowRuleJson.freezes[0];
     expect(f).toMatchObject({ startUtc: new Date(start).toISOString(), reason: "Incident 42" });
     expect(Math.abs(Date.parse(f.endUtc) - Date.now())).toBeLessThan(5_000);
     expect(m.dispatch).toHaveBeenCalledWith(expect.objectContaining({ eventKind: "deployment.freeze_ended" }));
-    expect((await post({ action: "end", reason: "Other" })).status).toBe(409);
+    expect((await post({ action: "end", reason: "Other", why: "Fix verified in staging" })).status).toBe(409);
   });
   it("lists active freezes for members", async () => {
     const start = new Date(Date.now() - 3_600_000).toISOString(), end = new Date(Date.now() + 3_600_000).toISOString();

@@ -212,6 +212,25 @@ function checkAiProvider(): StatusComponent {
   }
 }
 
+/**
+ * The headline and note the status page shows. "All systems operational" only when every
+ * component on the page reads operational; when the overall verdict is operational but an
+ * informational component reads unknown, say so rather than claim everything is fine.
+ */
+export function statusHeadline(report: Pick<PublicStatusReport, "overall" | "components">): { title: string; note?: string } {
+  const titles: Record<StatusVerdict, string> = { operational: "All systems operational", degraded: "Partial degradation", down: "Major outage", unknown: "Status unknown" };
+  if (report.overall !== "operational") {
+    const unknown = report.components.filter((c) => !c.informational && c.verdict === "unknown").length;
+    return report.overall === "unknown" && unknown > 0
+      ? { title: titles.unknown, note: `${unknown} ${unknown === 1 ? "check" : "checks"} could not be completed, so V19 can't confirm every service is up.` }
+      : { title: titles[report.overall] };
+  }
+  const unverified = report.components.filter((c) => c.verdict !== "operational");
+  if (!unverified.length) return { title: titles.operational };
+  const names = unverified.map((c) => c.label).join(", ");
+  return { title: "Services operational", note: `${names} ${unverified.length === 1 ? "has" : "have"} no recent data. ${unverified.length === 1 ? "It doesn't" : "They don't"} count toward overall status.` };
+}
+
 function rollUp(all: StatusComponent[]): StatusVerdict {
   const components = all.filter((c) => !c.informational);
   if (components.some((c) => c.verdict === "down")) return "down";

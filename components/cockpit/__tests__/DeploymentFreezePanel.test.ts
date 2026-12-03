@@ -34,8 +34,16 @@ describe("DeploymentFreezePanel", () => {
     vi.stubGlobal("fetch", route(f as unknown as FetchMock));
     render(createElement(DeploymentFreezePanel));
     fireEvent.click(await screen.findByRole("button", { name: "End freeze now" }));
+    // A fresh reason is required, the same rule as the desktop app: repeating the freeze's reason is refused.
+    const why = screen.getByLabelText(/Why end this freeze early/);
+    const confirm = screen.getByRole("button", { name: "End freeze now" });
+    expect((confirm as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.change(why, { target: { value: "incident 42" } });
+    expect((confirm as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.change(why, { target: { value: "Incident 42 is resolved" } });
+    fireEvent.click(confirm);
     expect(await screen.findByText(/Freeze ended for Prod/)).toBeTruthy();
-    expect(JSON.parse(f.mock.calls[1][1].body)).toEqual({ action: "end", reason: "Incident 42" });
+    expect(JSON.parse(f.mock.calls[1][1].body)).toEqual({ action: "end", reason: "Incident 42", why: "Incident 42 is resolved" });
   });
   it("shows members the freeze without controls, and says when status is unavailable", async () => {
     vi.stubGlobal("fetch", vi.fn().mockResolvedValueOnce(json({ ok: true, data: { canEdit: false, environments: envs, freezes: [{ reason: "Holiday", until: "2026-12-30T00:00:00Z", environments: ["Prod"] }], unreadable: [] } })));

@@ -3,14 +3,15 @@ import {createElement} from 'react';
 import {afterEach,expect,it,vi} from 'vitest';
 import {cleanup,render,screen,within} from '@testing-library/react';
 const {build}=vi.hoisted(()=>({build:vi.fn()}));
-vi.mock('@/lib/status/publicStatusBuilder',()=>({buildPublicStatus:build}));
+vi.mock('@/lib/status/publicStatusBuilder',async()=>({...(await vi.importActual<typeof import('@/lib/status/publicStatusBuilder')>('@/lib/status/publicStatusBuilder')),buildPublicStatus:build}));
 vi.mock('@/components/Navigation',()=>({Navigation:()=>null}));
 vi.mock('@/components/Footer',()=>({Footer:()=>null}));
 vi.mock('next/link',()=>({default:({href,children,...props}:any)=>createElement('a',{...props,href},children)}));
 import StatusPage from '../page';
 afterEach(()=>{cleanup();vi.clearAllMocks();});
 it.each([
- ['operational','All systems operational'],
+ // Some components here don't read operational, so an operational verdict must not claim "All systems operational".
+ ['operational','Services operational'],
  ['degraded','Partial degradation'],
  ['down','Major outage'],
  ['unknown','Status unknown'],
@@ -37,4 +38,17 @@ it.each([
  expect(screen.getByRole('link',{name:'Docs'}).getAttribute('href')).toBe('/docs/surfaces');
  expect(screen.getByRole('link',{name:'Pricing'}).getAttribute('href')).toBe('/plans');
  expect(screen.getByRole('link',{name:'Release notes'}).getAttribute('href')).toBe('https://github.com/sahme209/visionxixlabs/releases');
+});
+
+it('says all systems operational only when every component reads operational, and explains an unknown informational one',async()=>{
+ build.mockResolvedValue({generatedAt:'2026-11-14T20:00:00.000Z',overall:'operational',components:[{id:'billing_plane',label:'Billing',verdict:'operational',detail:'Billing tables reachable.'}]});
+ render(await StatusPage());
+ expect(screen.getByRole('heading',{level:1,name:'All systems operational'})).toBeDefined();
+ cleanup();
+ build.mockResolvedValue({generatedAt:'2026-11-14T20:00:00.000Z',overall:'operational',components:[{id:'billing_plane',label:'Billing',verdict:'operational',detail:'Billing tables reachable.'},{id:'autonomy_loop',label:'Agent decision records',verdict:'unknown',detail:'No decision was recorded in the last 24 hours.',informational:true}]});
+ render(await StatusPage());
+ expect(screen.queryByRole('heading',{level:1,name:'All systems operational'})).toBeNull();
+ expect(screen.getByRole('heading',{level:1,name:'Services operational'})).toBeDefined();
+ expect(screen.getByText(/Agent decision records has no recent data/)).toBeDefined();
+ expect(screen.getByText(/not counted toward overall status/)).toBeDefined();
 });

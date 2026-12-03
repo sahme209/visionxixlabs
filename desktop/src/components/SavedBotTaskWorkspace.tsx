@@ -23,7 +23,7 @@ import type {SavedBotTaskDto,SavedBotTaskSummaryDto,SavedBotTaskContentDto,Saved
 import {StatusBadge} from "./StatusBadge";
 import { plainError } from "../lib/errorMessages";
 interface PendingSave {content:SavedBotTaskContentDto;clientRequestId:string;taskId?:string;expectedVersion?:number}
-interface Props {headerActionsTarget?:HTMLDivElement|null;canManageActions?:boolean;recoveryIdentity?:ComputerInputRecoveryIdentity;observationIdentity?:{workspaceId:string;actorId:string};ownerKey:string;draft:AxiomBotDraft;onDraftChange:(draft:AxiomBotDraft)=>void;active?:boolean}
+interface Props {headerActionsTarget?:HTMLDivElement|null;canManageActions?:boolean;/** Set for a viewer: New draft stays disabled with this reason. */draftBlockedReason?:string;recoveryIdentity?:ComputerInputRecoveryIdentity;observationIdentity?:{workspaceId:string;actorId:string};ownerKey:string;draft:AxiomBotDraft;onDraftChange:(draft:AxiomBotDraft)=>void;active?:boolean}
 /** Runbook editing, explicit tool-free Send, and the separate fixed readiness report. */
 const runFamilyLabel:Record<SavedBotTaskLastRunDto["family"],string>={ai_task:"AI task",readiness_run:"Readiness run",pull_request_evidence:"Pull request evidence"};
 /** Recorded facts only: run family, stored status and when it was last recorded. */
@@ -41,7 +41,7 @@ export function lastRunLabel(run:SavedBotTaskLastRunDto|null,currentVersion:numb
  return `Last run: ${runFamilyLabel[run.family]} · ${run.status.replaceAll("_"," ")} · ${version} · ${new Date(run.recordedAt).toLocaleDateString(undefined,{day:"numeric",month:"short"})}`;
 }
 
-export function SavedBotTaskWorkspace({headerActionsTarget,recoveryIdentity,observationIdentity,ownerKey,draft,onDraftChange,active=true,canManageActions=false}:Props){
+export function SavedBotTaskWorkspace({headerActionsTarget,draftBlockedReason,recoveryIdentity,observationIdentity,ownerKey,draft,onDraftChange,active=true,canManageActions=false}:Props){
  const ai=useBotAiTask(ownerKey);
  const [inputSelection,setInputSelection]=useState<ComputerInputSelectionRef|null>(null);
  const [preparingSend,setPreparingSend]=useState(false);
@@ -197,7 +197,7 @@ export function SavedBotTaskWorkspace({headerActionsTarget,recoveryIdentity,obse
   setLibraryNote(`Loaded ${parsed.runbooks.length} ${parsed.runbooks.length===1?"runbook":"runbooks"} from ${file.name.slice(0,80)} for this session. Nothing was saved or run.`);
  }
  function requestOpen(id:string,opener:HTMLButtonElement){
-  if(busy||pending||!owns())return;
+  if(busy||pending||!owns()||(id==="new"&&draftBlockedReason))return;
   if(!dirty){void openSaved(id);return}
   if(id==="new")setInspectorOpen(false);
   replaceOpener.current=opener;
@@ -272,11 +272,12 @@ export function SavedBotTaskWorkspace({headerActionsTarget,recoveryIdentity,obse
   setInspectorOpen(true);
  }
 
- const newTaskButton=<button data-help-id="bot.workspace.new-draft" type="button"
+ const newTaskButton=<><button data-help-id="bot.workspace.new-draft" type="button"
   className={headerActionsTarget?"btn-primary studio-task-new":"btn-secondary"}
-  disabled={Boolean(busy)||Boolean(pending)||aiLocked} onClick={event=>requestOpen("new",event.currentTarget)}>
+  aria-describedby={draftBlockedReason?`bot-new-draft-blocked-${ownerKey}`:undefined}
+  disabled={Boolean(busy)||Boolean(pending)||aiLocked||Boolean(draftBlockedReason)} onClick={event=>requestOpen("new",event.currentTarget)}>
   {headerActionsTarget&&<Plus aria-hidden="true" size={15}/>}New draft
- </button>;
+ </button>{draftBlockedReason&&<span id={`bot-new-draft-blocked-${ownerKey}`} role="note" className="text-xs text-zinc-400">{draftBlockedReason}</span>}</>;
  const visibleRows=rows.filter(task=>task.title.toLocaleLowerCase().includes(filter.trim().toLocaleLowerCase()));
  return <div onKeyDown={event=>{if(event.nativeEvent.isComposing||event.nativeEvent.keyCode===229)return;if(event.key==="Escape"&&!event.defaultPrevented){if(confirmOpen){event.preventDefault();cancelReplace()}else if(tasksOpen){event.preventDefault();closeTasks()}else if(inspectorOpen){event.preventDefault();closeInspector()}}}} className="bot-task-workbench relative flex min-h-0 flex-1 overflow-hidden">
   {headerActionsTarget&&createPortal(newTaskButton,headerActionsTarget)}
