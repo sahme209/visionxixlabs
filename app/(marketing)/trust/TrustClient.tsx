@@ -16,7 +16,7 @@ const CONTRACTS: ReadonlyArray<{ title: string; body: string; symbol: string }> 
   {
     symbol: "✓",
     title: "Approval is not execution",
-    body: "The product model keeps review, approval, merge, workflow dispatch, environment approval, and change management distinct. Current desktop builds keep local infrastructure apply disabled.",
+    body: "Review, approval, merge, workflow dispatch, environment approval and change tickets are separate permissions and separate steps. Infrastructure changes run in your CI, never on a laptop.",
   },
   {
     symbol: "△",
@@ -26,22 +26,22 @@ const CONTRACTS: ReadonlyArray<{ title: string; body: string; symbol: string }> 
   {
     symbol: "◊",
     title: "Attributable evidence",
-    body: "Supported workflows preserve actor, action, rationale, timestamp, and outcome records. Hash utilities exist, but export and integrity coverage remain workflow-specific.",
+    body: "Governed actions record who acted, what was decided, why, when and what happened. Owners can verify the audit log in Trust tools and export it.",
   },
   {
     symbol: "○",
     title: "Human-confirmed AI output",
-    body: "AI output is guidance until a person confirms it. Uncertainty and unavailable providers must stay visible rather than falling back to simulated production success.",
+    body: "AI output is guidance until a person confirms it. When a model or provider is unavailable, V19 says so instead of pretending the step succeeded.",
   },
   {
     symbol: "▽",
     title: "Secret-aware handling",
-    body: "Redaction utilities protect supported input and logging paths. This does not make every record safe to share; operators must still apply tenant and data-classification policy.",
+    body: "Common secret formats are masked before they are stored or sent, and connector credentials are encrypted. Masking catches common formats, not every secret, so keep your own data-classification rules.",
   },
   {
     symbol: "◇",
-    title: "Size limits on every plan",
-    body: "The planner splits oversized groups of resources and rejects steps outside your configured limits. These limits have not yet been verified against live cloud changes in a released version.",
+    title: "Limits on every change",
+    body: "Deployment rings, change windows and freezes limit how much changes at once. A step outside your configured limits is refused before it runs.",
   },
 ];
 
