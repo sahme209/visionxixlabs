@@ -50,6 +50,11 @@ export function codeEditPath(owner: string, name: string, ref: string, path: str
   return `${codeRepoPath(owner, name)}/edit?${new URLSearchParams({ ref, path }).toString()}`;
 }
 
+/** Delete a file on `ref` (asks to confirm first). */
+export function codeDeletePath(owner: string, name: string, ref: string, path: string): string {
+  return `${codeRepoPath(owner, name)}/edit?${new URLSearchParams({ ref, path, delete: "1" }).toString()}`;
+}
+
 /** Add a new file in `dir` on `ref`. */
 export function codeNewFilePath(owner: string, name: string, ref: string, dir = ""): string {
   const query = new URLSearchParams({ ref, new: "1" });
@@ -59,4 +64,9 @@ export function codeNewFilePath(owner: string, name: string, ref: string, dir = 
 
 export function codeBlamePath(owner: string, name: string, ref: string, path: string): string {
   return `${codeRepoPath(owner, name)}/blame?${new URLSearchParams({ ref, path }).toString()}`;
+}
+
+/** The issue board, optionally for one milestone. */
+export function codeBoardPath(owner: string, name: string, milestone?: string): string {
+  return `${codeRepoPath(owner, name)}/board${milestone ? `?${new URLSearchParams({ milestone }).toString()}` : ""}`;
 }

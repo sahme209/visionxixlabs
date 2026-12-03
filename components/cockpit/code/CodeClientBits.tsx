@@ -1,10 +1,10 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useState, type ReactNode } from "react";
+import { createContext, useContext, useState, type ReactNode } from "react";
 import { GitBranch, GitMerge, GitPullRequest, Sparkles, Check, Plus, FilePen } from "lucide-react";
 import { hasChangeTicket } from "@/lib/integrations/forgejo/mergeCheck";
-import { suggestionTemplate } from "@/lib/integrations/forgejo/suggestions";
+import { MAX_RANGE_LINES, suggestionTemplate } from "@/lib/integrations/forgejo/suggestions";
 
 /**
  * Interactive parts of the V19 Code pages. They talk to
@@ -193,6 +193,7 @@ export function CommentForm({ repository, number }: { repository: string; number
 export interface LineCommentTarget { repository: string; number: number; headSha: string }
 
 const LINE_COMMENT_ERROR: Record<string, string> = {
+  range_invalid: "Those lines aren't all in the file. Pick a start line in the file, at most 100 lines up.",
   head_changed: "Someone pushed after this page loaded, so line numbers may have moved. Reload and comment again.",
   pull_request_closed: "This pull request is closed.",
   forgejo_write_denied: "V19's token can't comment here. Give it write access.",
@@ -202,6 +203,13 @@ const LINE_COMMENT_ERROR: Record<string, string> = {
  * One diff line. With a target, hovering shows a "+" that opens a comment
  * box right under the line, like a code review on GitHub.
  */
+const DiffLinesContext = createContext<Record<number, string> | null>(null);
+
+/** New-side text of the lines one file's diff shows, sent once for every row's range comments. */
+export function DiffLinesProvider({ lines, children }: { lines: Record<number, string>; children: ReactNode }) {
+  return <DiffLinesContext.Provider value={lines}>{children}</DiffLinesContext.Provider>;
+}
+
 export function CommentableRow({ target, path, side, line, lineText = null, oldNumber, newNumber, className, children }: {
   target: LineCommentTarget | null;
   path: string;
@@ -216,18 +224,36 @@ export function CommentableRow({ target, path, side, line, lineText = null, oldN
 }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
+  const shownLines = useContext(DiffLinesContext);
+  const textAt = (n: number) => shownLines?.[n] ?? null;
   const [text, setText] = useState("");
+  const [start, setStart] = useState<number | null>(null);
   const [state, setState] = useState<{ kind: "idle" | "busy" } | { kind: "error"; text: string }>({ kind: "idle" });
   const canComment = target !== null && line !== null;
+  const canRange = side === "new" && line !== null && line > 1;
+  const first = canRange && start !== null && start >= Math.max(1, (line ?? 1) - MAX_RANGE_LINES + 1) && start < (line ?? 0) ? start : line;
+  // The lines a suggestion would replace; null when the diff doesn't show all of them.
+  const rangeText = (() => {
+    if (line === null || first === null || lineText === null) return null;
+    if (first === line) return [lineText];
+    const lines: string[] = [];
+    for (let n = first; n < line; n += 1) {
+      const value = textAt(n);
+      if (value === null) return null;
+      lines.push(value);
+    }
+    return [...lines, lineText];
+  })();
   async function send() {
     if (!target || line === null) return;
     setState({ kind: "busy" });
-    const response = await fetch("/api/dashboard/forgejo-code/line-comment", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...target, path, side, line, body: text }) }).catch(() => null);
+    const response = await fetch("/api/dashboard/forgejo-code/line-comment", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...target, path, side, line, ...(first !== null && first !== line ? { startLine: first } : {}), body: text }) }).catch(() => null);
     const body = response ? await response.json().catch(() => null) : null;
-    if (response?.ok && body?.ok) { setText(""); setOpen(false); setState({ kind: "idle" }); router.refresh(); return; }
+    if (response?.ok && body?.ok) { setText(""); setStart(null); setOpen(false); setState({ kind: "idle" }); router.refresh(); return; }
     setState({ kind: "error", text: LINE_COMMENT_ERROR[body?.error] ?? "The comment wasn't posted. Try again." });
   }
   const label = `${side === "old" ? "old" : "new"} line ${line ?? ""} of ${path}`;
+  const formLabel = first !== null && line !== null && first !== line ? `Comment on lines ${first}–${line} of ${path}` : `Comment on ${label}`;
   return (
     <>
       <tr className={`group/line ${className}`}>
@@ -245,13 +271,22 @@ export function CommentableRow({ target, path, side, line, lineText = null, oldN
       {open && (
         <tr>
           <td colSpan={3} className="border-y border-white/10 bg-black/30 px-3 py-3 font-sans">
-            <label htmlFor={`lc-${path}-${side}-${line}`} className="text-xs text-zinc-400">Comment on {label}</label>
+            <div className="flex flex-wrap items-center gap-3">
+              <label htmlFor={`lc-${path}-${side}-${line}`} className="text-xs text-zinc-400">{formLabel}</label>
+              {canRange && line !== null && (
+                <label className="flex items-center gap-1.5 text-[11px] text-zinc-500">
+                  From line
+                  <input type="number" min={Math.max(1, line - MAX_RANGE_LINES + 1)} max={line} value={first ?? line} onChange={(event) => setStart(Number(event.target.value) || null)} className="w-16 rounded-md border border-white/10 bg-black/40 px-1.5 py-0.5 font-mono text-[11px] text-zinc-100" />
+                  <span>to {line}</span>
+                </label>
+              )}
+            </div>
             <textarea id={`lc-${path}-${side}-${line}`} autoFocus value={text} onChange={(event) => setText(event.target.value)} rows={3} maxLength={20000} placeholder="Leave a comment. Markdown works." className="mt-1.5 w-full max-w-3xl resize-y rounded-lg border border-white/10 bg-black/40 p-2 text-[13px] text-zinc-100 placeholder:text-zinc-600" onKeyDown={(event) => { if (event.key === "Escape") setOpen(false); if (event.key === "Enter" && (event.metaKey || event.ctrlKey) && text.trim()) void send(); }} />
             <div className="mt-2 flex items-center gap-2">
               <button type="button" disabled={state.kind === "busy" || text.trim().length === 0} onClick={() => void send()} className="rounded-lg bg-zinc-100 px-3 py-1 text-xs font-medium text-zinc-950 disabled:opacity-50">{state.kind === "busy" ? "Posting…" : "Comment"}</button>
               <button type="button" onClick={() => { setOpen(false); setState({ kind: "idle" }); }} className="rounded-lg border border-white/12 px-3 py-1 text-xs text-zinc-300 hover:bg-white/5">Cancel</button>
               {side === "new" && lineText !== null && !text.includes("suggestion\n") && (
-                <button type="button" onClick={() => setText((current) => `${current.trim() ? `${current.trimEnd()}\n\n` : ""}${suggestionTemplate(lineText)}`)} className="inline-flex items-center gap-1 rounded-lg border border-emerald-400/30 px-2.5 py-1 text-xs text-emerald-100 hover:bg-emerald-400/10" title="Propose new text for this line. The author can apply it in one click.">
+                <button type="button" disabled={rangeText === null} onClick={() => { if (rangeText) setText((current) => `${current.trim() ? `${current.trimEnd()}\n\n` : ""}${suggestionTemplate(rangeText.join("\n"))}`); }} className="inline-flex items-center gap-1 rounded-lg border border-emerald-400/30 px-2.5 py-1 text-xs text-emerald-100 hover:bg-emerald-400/10 disabled:opacity-50" title={rangeText === null ? "Some of these lines aren't in the diff, so they can't be suggested here." : "Propose new text for these lines. The author can apply it in one click."}>
                   <FilePen aria-hidden className="h-3.5 w-3.5" />Suggest a change
                 </button>
               )}

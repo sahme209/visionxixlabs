@@ -36,6 +36,7 @@ export const ERROR_STATUS: Record<string, number> = {
   file_exists: 409,
   file_changed: 409,
   secret_in_change: 422,
+  range_invalid: 422,
   suggestions_overlap: 409,
   milestone_not_found: 404,
   forgejo_conflict: 409,

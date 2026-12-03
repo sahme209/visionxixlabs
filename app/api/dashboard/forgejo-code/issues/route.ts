@@ -5,6 +5,7 @@
  *   { action: "labels", repository, number, labels }          replaces the issue's labels
  *   { action: "assignees", repository, number, assignees }    replaces the issue's assignees (logins)
  *   { action: "milestone", repository, number, milestoneId }  sets the milestone; 0 removes it
+ *   { action: "move", repository, number, column }            moves it on the board (todo | in_progress | in_review | done)
  *   "open" also takes optional assignees and milestoneId.
  *
  * Issues on a V19 Code repository, changed from V19 with its token and the
@@ -12,7 +13,8 @@
  */
 
 import type { NextRequest } from "next/server";
-import { commentOnIssueFromV19, openIssueFromV19, setIssueAssigneesFromV19, setIssueLabelsFromV19, setIssueMilestoneFromV19 } from "@/lib/integrations/forgejo/forgejoIssues";
+import { commentOnIssueFromV19, moveIssueOnBoardFromV19, openIssueFromV19, setIssueAssigneesFromV19, setIssueLabelsFromV19, setIssueMilestoneFromV19 } from "@/lib/integrations/forgejo/forgejoIssues";
+import { BOARD_COLUMNS } from "@/lib/integrations/forgejo/issueBoard";
 import { ERROR_STATUS, readAction, reply } from "../shared";
 
 export const dynamic = "force-dynamic";
@@ -38,7 +40,7 @@ const milestoneOf = (value: unknown) => (typeof value === "number" && Number.isI
 export async function POST(req: NextRequest) {
   const peek = await req.clone().json().catch(() => null) as { action?: unknown } | null;
   const action = peek?.action;
-  if (action !== "open" && action !== "comment" && action !== "labels" && action !== "assignees" && action !== "milestone") return reply(400, { ok: false, error: "invalid_payload" });
+  if (action !== "open" && action !== "comment" && action !== "labels" && action !== "assignees" && action !== "milestone" && action !== "move") return reply(400, { ok: false, error: "invalid_payload" });
   const read = await readAction(req, "member", action !== "open");
   if (!read.ok) return read.response;
   const { ctx, userName, repository, number, body } = read.value;
@@ -70,6 +72,13 @@ export async function POST(req: NextRequest) {
       const result = await setIssueAssigneesFromV19({ ...who, number, assignees });
       if (!result.ok) return reply(ERROR_STATUS[result.error] ?? 502, { ok: false, error: result.error });
       return reply(200, { ok: true, data: { assignees: result.assignees } });
+    }
+    if (action === "move") {
+      const column = BOARD_COLUMNS.find((row) => row.id === body.column)?.id;
+      if (!column) return reply(400, { ok: false, error: "invalid_payload" });
+      const result = await moveIssueOnBoardFromV19({ ...who, userName, number, column });
+      if (!result.ok) return reply(ERROR_STATUS[result.error] ?? 502, { ok: false, error: result.error });
+      return reply(200, { ok: true });
     }
     if (action === "milestone") {
       const milestoneId = milestoneOf(body.milestoneId);

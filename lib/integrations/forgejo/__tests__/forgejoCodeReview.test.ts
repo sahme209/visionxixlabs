@@ -23,6 +23,7 @@ vi.mock("@/lib/releaseops/auditEventResponder", () => ({ appendAuditEvent: m.aud
 import { createPullFromV19, lineCommentFromV19, loadCompare } from "../forgejoCode";
 import { createForgejoCodeClient } from "../forgejoCodeClient";
 import { mergePlanFor } from "../mergeRequirements";
+import { rangeMarker } from "../suggestions";
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
 const credential = { baseUrl: "https://code.example.com", token: "tok" };
@@ -99,6 +100,26 @@ describe("lineCommentFromV19", () => {
   it("refuses on a closed pull request", async () => {
     const s = server({ "/api/v1/repos/acme/api/pulls/3": () => json(pullJson({ state: "closed" })) });
     expect(await lineCommentFromV19({ ...input, fetchImpl: s.fetchImpl })).toEqual({ ok: false, error: "pull_request_closed" });
+  });
+
+  it("comments on a range of lines, marking which lines it covers", async () => {
+    const text = Array.from({ length: 8 }, (_, i) => `line ${i + 1}`).join("\n") + "\n";
+    const file = () => json({ type: "file", name: "retry.ts", path: "src/retry.ts", sha: "c".repeat(40), size: text.length, encoding: "base64", content: Buffer.from(text).toString("base64") });
+    const s = server({ "/api/v1/repos/acme/api/pulls/3": () => json(pullJson()), "/api/v1/repos/acme/api/contents/src/retry.ts": file, "POST /api/v1/repos/acme/api/pulls/3/reviews": () => json({ id: 4 }) });
+    expect(await lineCommentFromV19({ ...input, startLine: 4, fetchImpl: s.fetchImpl })).toEqual({ ok: true, reviewId: 4 });
+    const body = String((s.writes[0].body.comments as Array<{ body: string }>)[0].body);
+    expect(body).toBe(`**Sam** (via V19):\n\n${rangeMarker(4, 6, ["line 4", "line 5", "line 6"])}Add jitter`);
+    expect(m.audit).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ detailJson: expect.objectContaining({ startLine: 4, line: 6 }) }));
+  });
+
+  it("refuses ranges on the old side, too long or past the file", async () => {
+    const text = "a\nb\n";
+    const file = () => json({ type: "file", name: "retry.ts", path: "src/retry.ts", sha: "c".repeat(40), size: text.length, encoding: "base64", content: Buffer.from(text).toString("base64") });
+    for (const over of [{ side: "old" as const, startLine: 2 }, { startLine: 0 }, { line: 200, startLine: 50 }, { startLine: 3 }]) {
+      const s = server({ "/api/v1/repos/acme/api/pulls/3": () => json(pullJson()), "/api/v1/repos/acme/api/contents/src/retry.ts": file });
+      expect(await lineCommentFromV19({ ...input, ...over, fetchImpl: s.fetchImpl })).toEqual({ ok: false, error: "range_invalid" });
+      expect(s.writes).toEqual([]);
+    }
   });
 });
 

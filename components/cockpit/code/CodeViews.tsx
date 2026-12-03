@@ -3,13 +3,13 @@ import { CheckCheck, File, Folder, FileSymlink, FilePen, MessageSquare, Package,
 import type { CodeCommit, CodeTreeEntry } from "@/lib/integrations/forgejo/forgejoCodeClient";
 import type { BlameLine } from "@/lib/integrations/forgejo/blame";
 import { isOnCurrentLine, type LineThread } from "@/lib/integrations/forgejo/lineThreads";
-import { parseSuggestion } from "@/lib/integrations/forgejo/suggestions";
+import { parseRange, parseSuggestion } from "@/lib/integrations/forgejo/suggestions";
 import type { DiffFile } from "@/lib/integrations/forgejo/unifiedDiff";
 import { FLAG_LABEL, type PullRiskFlag } from "@/lib/integrations/forgejo/pullRisk";
 import { familyOf, highlightLine, TOKEN_CLASS, type Token } from "./highlight";
 import { formatBytes, relativeTime, shortSha } from "./codeFormat";
 import { CodeMarkdown } from "./CodeMarkdown";
-import { CommentableRow, type LineCommentTarget } from "./CodeClientBits";
+import { CommentableRow, DiffLinesProvider, type LineCommentTarget } from "./CodeClientBits";
 import { ApplySuggestionButton, ThreadActions, type BatchSuggestion } from "./CodeReviewBits";
 import { Pill } from "./CodeChrome";
 
@@ -144,23 +144,42 @@ function ChangeBar({ additions, deletions }: { additions: number; deletions: num
 const VIA_V19 = /^\*\*(.{1,120}?)\*\* \(via V19\):\n\n/;
 
 /** Author and body of a comment, unwrapping the "**Name** (via V19):" header V19 adds when it posts for someone. */
-export function commentAuthor(login: string, body: string, botLogin: string | null): { author: string; body: string; viaV19: boolean } {
+export function commentAuthor(login: string, body: string, botLogin: string | null): { author: string; body: string; viaV19: boolean; range: { start: number; end: number } | null } {
   const via = botLogin && login.toLowerCase() === botLogin ? VIA_V19.exec(body) : null;
-  return via ? { author: via[1], body: body.slice(via[0].length), viaV19: true } : { author: login, body, viaV19: false };
+  // A comment on several lines carries a hidden note V19 added; show it as "Lines 3–5" instead.
+  const parsed = parseRange(via ? body.slice(via[0].length) : body);
+  const range = parsed.range ? { start: parsed.range.start, end: parsed.range.end } : null;
+  return via ? { author: via[1], body: parsed.body, viaV19: true, range } : { author: login, body: parsed.body, viaV19: false, range };
 }
 
-/** A comment's text; a suggested change shows as a small diff of the line it replaces. */
-export function ReviewCommentBody({ body, lineText }: { body: string; lineText: string | null }) {
+/** The lines a comment is about, when the diff shows all of them. */
+function rangeLines(range: { start: number; end: number } | null, textAt: ((line: number) => string | null) | null): string[] | null {
+  if (!range || !textAt) return null;
+  const lines: string[] = [];
+  for (let line = range.start; line <= range.end; line += 1) {
+    const text = textAt(line);
+    if (text === null) return null;
+    lines.push(text);
+  }
+  return lines;
+}
+
+/** A comment's text; a suggested change shows as a small diff of the line (or lines) it replaces. */
+export function ReviewCommentBody({ body, lineText, range = null, replaced = null }: { body: string; lineText: string | null; range?: { start: number; end: number } | null; replaced?: string[] | null }) {
   const suggestion = parseSuggestion(body);
-  if (!suggestion) return <CodeMarkdown source={body} />;
+  const label = range ? <p className="mb-1 text-[11px] font-medium text-sky-200/80">Lines {range.start}–{range.end}</p> : null;
+  if (!suggestion) return <>{label}<CodeMarkdown source={body} /></>;
+  const before = range ? replaced : lineText !== null ? [lineText] : null;
   return (
     <div className="space-y-2">
+      {label}
       {suggestion.before && <CodeMarkdown source={suggestion.before} />}
       <div className="overflow-hidden rounded-lg border border-emerald-400/25">
         <p className="flex items-center gap-1.5 border-b border-white/10 bg-emerald-400/[0.06] px-2.5 py-1 text-[11px] font-medium text-emerald-100"><FilePen aria-hidden className="h-3 w-3" />Suggested change</p>
         <pre className="overflow-x-auto font-mono text-[12px] leading-5">
-          {lineText !== null && <span className="block bg-rose-400/[0.09] px-2.5 text-zinc-300"><span aria-hidden className="inline-block w-4 select-none text-rose-300">−</span>{lineText}</span>}
-          {suggestion.lines.length === 0 ? <span className="block px-2.5 italic text-zinc-500">(delete this line)</span> : suggestion.lines.map((line, index) => <span key={index} className="block bg-emerald-400/[0.09] px-2.5 text-zinc-100"><span aria-hidden className="inline-block w-4 select-none text-emerald-300">+</span>{line}</span>)}
+          {before?.map((line, index) => <span key={`b${index}`} className="block bg-rose-400/[0.09] px-2.5 text-zinc-300"><span aria-hidden className="inline-block w-4 select-none text-rose-300">−</span>{line}</span>)}
+          {range && !before && <span className="block px-2.5 italic text-zinc-500">Replaces lines {range.start}–{range.end}</span>}
+          {suggestion.lines.length === 0 ? <span className="block px-2.5 italic text-zinc-500">(delete {range ? "these lines" : "this line"})</span> : suggestion.lines.map((line, index) => <span key={index} className="block bg-emerald-400/[0.09] px-2.5 text-zinc-100"><span aria-hidden className="inline-block w-4 select-none text-emerald-300">+</span>{line}</span>)}
         </pre>
       </div>
       {suggestion.after && <CodeMarkdown source={suggestion.after} />}
@@ -197,8 +216,8 @@ export function batchableSuggestions(threads: readonly LineThread[], lineTextFor
       const shown = commentAuthor(comment.login, comment.body, botLogin);
       const suggestion = parseSuggestion(shown.body);
       if (!suggestion) continue;
-      if (!(suggestion.lines.length === 1 && suggestion.lines[0] === current)) {
-        out.push({ reviewId: comment.reviewId, commentId: comment.id, rootId: thread.rootId, path: thread.path, line: thread.line, by: shown.author, preview: suggestion.lines.join(" ⏎ ").slice(0, 160) });
+      if (shown.range || !(suggestion.lines.length === 1 && suggestion.lines[0] === current)) {
+        out.push({ reviewId: comment.reviewId, commentId: comment.id, rootId: thread.rootId, path: thread.path, line: thread.line, ...(shown.range ? { startLine: shown.range.start } : {}), by: shown.author, preview: suggestion.lines.join(" ⏎ ").slice(0, 160) });
       }
       break;
     }
@@ -206,14 +225,17 @@ export function batchableSuggestions(threads: readonly LineThread[], lineTextFor
   return out.slice(0, 20);
 }
 
-export function ThreadView({ thread, botLogin, lineText = null, outdated, context }: { thread: LineThread; botLogin: string | null; lineText?: string | null; outdated: boolean; context: ThreadContext | null }) {
+export function ThreadView({ thread, botLogin, lineText = null, outdated, context, textAt = null }: { thread: LineThread; botLogin: string | null; lineText?: string | null; outdated: boolean; context: ThreadContext | null; textAt?: ((line: number) => string | null) | null }) {
   const seen = thread.lineText ?? lineText;
   const body = (
     <div className="space-y-2">
       {thread.comments.map((comment) => {
         const shown = commentAuthor(comment.login, comment.body, botLogin);
         const suggestion = parseSuggestion(shown.body);
-        const alreadyIn = suggestion !== null && lineText !== null && suggestion.lines.length === 1 && suggestion.lines[0] === lineText;
+        const replaced = rangeLines(shown.range, textAt);
+        const alreadyIn = suggestion !== null && (shown.range
+          ? replaced !== null && suggestion.lines.join("\n") === replaced.join("\n")
+          : lineText !== null && suggestion.lines.length === 1 && suggestion.lines[0] === lineText);
         const canApply = context?.open && !outdated && thread.side === "new" && suggestion !== null && !alreadyIn;
         return (
           <article key={comment.id} id={`line-comment-${comment.id}`} className="rounded-lg border border-white/10 bg-[#161616] px-3 py-2">
@@ -224,7 +246,7 @@ export function ThreadView({ thread, botLogin, lineText = null, outdated, contex
               <span>{relativeTime(comment.createdAt)}</span>
               {alreadyIn && <Pill tone="emerald">Already in the code</Pill>}
             </header>
-            <div className="mt-1.5"><ReviewCommentBody body={shown.body} lineText={seen} /></div>
+            <div className="mt-1.5"><ReviewCommentBody body={shown.body} lineText={seen} range={shown.range} replaced={replaced} /></div>
             {canApply && context && <div className="mt-2"><ApplySuggestionButton repository={context.repository} number={context.number} headSha={context.headSha} headRef={context.headRef} reviewId={comment.reviewId} commentId={comment.id} rootId={thread.rootId} /></div>}
           </article>
         );
@@ -248,11 +270,11 @@ export function ThreadView({ thread, botLogin, lineText = null, outdated, contex
   );
 }
 
-function DiffThreadRow({ threads, botLogin, lineText, context }: { threads: LineThread[]; botLogin: string | null; lineText: string | null; context: ThreadContext | null }) {
+function DiffThreadRow({ threads, botLogin, lineText, context, textAt }: { threads: LineThread[]; botLogin: string | null; lineText: string | null; context: ThreadContext | null; textAt: (line: number) => string | null }) {
   return (
     <tr>
       <td colSpan={3} className="border-y border-white/10 bg-white/[0.02] px-3 py-2 font-sans">
-        <div className="max-w-3xl space-y-3">{threads.map((thread) => <ThreadView key={thread.rootId} thread={thread} botLogin={botLogin} lineText={lineText} outdated={false} context={context} />)}</div>
+        <div className="max-w-3xl space-y-3">{threads.map((thread) => <ThreadView key={thread.rootId} thread={thread} botLogin={botLogin} lineText={lineText} outdated={false} context={context} textAt={textAt} />)}</div>
       </td>
     </tr>
   );
@@ -288,6 +310,10 @@ export function DiffFileCard({ file, owners, flags, waitingForOwner, viewHref, t
   const big = file.additions + file.deletions > 400;
   let oldBlock = false;
   let newBlock = false;
+  // New-side line text shown in this diff, for comments and suggestions on a range of lines.
+  const newText = new Map<number, string>();
+  for (const hunk of file.hunks) for (const line of hunk.lines) if ((line.kind === "add" || line.kind === "context") && line.newNumber) newText.set(line.newNumber, line.text);
+  const textAt = (line: number) => newText.get(line) ?? null;
   return (
     <details id={fileAnchor(file.path)} open={!big && file.status !== "deleted"} className="group scroll-mt-20 overflow-hidden rounded-xl border border-white/10 bg-[#121212]">
       <summary className="flex cursor-pointer list-none flex-wrap items-center gap-2 border-b border-white/10 bg-white/[0.03] px-3 py-2 [&::-webkit-details-marker]:hidden">
@@ -305,6 +331,7 @@ export function DiffFileCard({ file, owners, flags, waitingForOwner, viewHref, t
         <div className="overflow-x-auto">
           <table className="w-full border-collapse font-mono text-[12px] leading-5">
             <tbody>
+              <DiffLinesProvider lines={Object.fromEntries(newText)}>
               {file.hunks.map((hunk, h) => (
                 [
                   <tr key={`h${h}`} className="bg-sky-400/[0.06]"><td colSpan={3} className="px-3 py-1 text-[11px] text-sky-200/80">{hunk.header}</td></tr>,
@@ -323,11 +350,12 @@ export function DiffFileCard({ file, owners, flags, waitingForOwner, viewHref, t
                       <CommentableRow key={`${h}-${l}`} target={target} path={file.path} side={side} line={anchorLine} lineText={line.kind === "meta" ? null : line.text} oldNumber={line.oldNumber ?? null} newNumber={line.newNumber ?? null} className={bg}>
                         <td className={`whitespace-pre pr-4 ${line.kind === "meta" ? "italic text-zinc-500" : "text-zinc-200"}`}><span aria-hidden className={`inline-block w-4 select-none ${line.kind === "add" ? "text-emerald-300" : line.kind === "del" ? "text-rose-300" : "text-zinc-600"}`}>{sign}</span>{line.kind === "meta" ? line.text : <Tokens tokens={result.tokens} />}</td>
                       </CommentableRow>,
-                      thread.length > 0 ? <DiffThreadRow key={`${h}-${l}-t`} threads={thread} botLogin={botLogin} lineText={line.kind === "meta" ? null : line.text} context={context} /> : null,
+                      thread.length > 0 ? <DiffThreadRow key={`${h}-${l}-t`} threads={thread} botLogin={botLogin} lineText={line.kind === "meta" ? null : line.text} context={context} textAt={textAt} /> : null,
                     ];
                   }),
                 ]
               ))}
+              </DiffLinesProvider>
             </tbody>
           </table>
           {file.truncated && <p className="border-t border-white/10 px-4 py-2 text-xs text-zinc-500">This file has more changes than V19 shows inline. Open it on the server to see all of them.</p>}

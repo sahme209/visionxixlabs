@@ -4,7 +4,8 @@ import { prisma } from "@/lib/db";
 import { appendAuditEvent, type AuditEventRepo } from "@/lib/releaseops/auditEventResponder";
 import { forgejoErrorCode, type ForgejoApiError } from "./forgejoApi";
 import { openCodeRepository, type RegisteredCodeRepository } from "./forgejoCode";
-import type { CodeIssue, CodeIssueEvent, CodeLabel, CodeMilestone, CodeRepository } from "./forgejoCodeClient";
+import { ISSUES_PER_PAGE, type CodeIssue, type CodeIssueEvent, type CodeLabel, type CodeMilestone, type CodeRepository } from "./forgejoCodeClient";
+import { BOARD_COLUMNS, boardColumn, labelsForColumn, referencedIssues, type BoardColumn } from "./issueBoard";
 
 /**
  * Issues on the workspace's V19 Code server, read and changed from V19.
@@ -199,6 +200,100 @@ export async function setIssueMilestoneFromV19(input: {
     if (input.milestoneId !== 0 && !milestone) return { ok: false, error: "milestone_not_found" };
     await client.setIssueMilestone(issue.number, input.milestoneId);
     await audit({ ...input, registered, kind: "forgejo.issue_milestoned", summary: `${milestone ? `Moved issue ${registered.owner}/${registered.name}#${issue.number} to milestone ${milestone.title.slice(0, 120)}` : `Removed the milestone from issue ${registered.owner}/${registered.name}#${issue.number}`}`, detail: { number: issue.number, before: issue.milestone?.id ?? null, after: milestone?.id ?? null } });
+    return { ok: true };
+  } catch (error) {
+    return { ok: false, error: forgejoErrorCode(error) };
+  }
+}
+
+/** Most issues read per board state (open ones, and recently closed ones for Done). */
+export const BOARD_OPEN_LIMIT = 100;
+export const BOARD_DONE_LIMIT = 25;
+
+export interface BoardCard {
+  issue: CodeIssue;
+  column: BoardColumn;
+  /** True when V19 placed it (no status label yet). */
+  automatic: boolean;
+  /** Open pull requests that mention it. */
+  pulls: Array<{ number: number; title: string }>;
+}
+
+export interface BoardData {
+  repo: CodeRepository | null;
+  cards: BoardCard[];
+  milestones: CodeMilestone[];
+  /** True when there were more open issues than the board read. */
+  more: boolean;
+}
+
+/**
+ * The issue board for a repository, optionally one milestone's issues.
+ * Columns come from `status/…` labels and the issue's state; see issueBoard.ts.
+ */
+export async function loadBoard(organizationId: string, owner: string, name: string, milestone: string | null, fetchImpl?: typeof fetch): Promise<{ ok: true; data: BoardData } | { ok: false; error: OpenError | ForgejoApiError }> {
+  const opened = await openCodeRepository(organizationId, owner, name, fetchImpl);
+  if (!opened.ok) return opened;
+  const { client } = opened;
+  try {
+    const filter = milestone ? { milestone } : {};
+    const pages = Math.ceil(BOARD_OPEN_LIMIT / ISSUES_PER_PAGE);
+    const [repo, milestones, pulls, closed, ...openPages] = await Promise.all([
+      client.getRepository(),
+      client.listMilestones("all").catch(() => [] as CodeMilestone[]),
+      client.listPulls("open").catch(() => []),
+      client.listIssues("closed", 1, filter),
+      ...Array.from({ length: pages }, (_, index) => client.listIssues("open", index + 1, filter)),
+    ]);
+    const open = openPages.flat();
+    const byIssue = new Map<number, Array<{ number: number; title: string }>>();
+    for (const pull of pulls) for (const number of referencedIssues(`${pull.title}\n${pull.body}`)) byIssue.set(number, [...(byIssue.get(number) ?? []), { number: pull.number, title: pull.title }]);
+    const cards = [...open, ...closed.slice(0, BOARD_DONE_LIMIT)].map((issue) => {
+      const linked = byIssue.get(issue.number) ?? [];
+      const placed = boardColumn(issue, linked.length > 0);
+      return { issue, column: placed.column, automatic: placed.automatic, pulls: linked };
+    });
+    return { ok: true, data: { repo, cards, milestones, more: (openPages[openPages.length - 1]?.length ?? 0) === ISSUES_PER_PAGE } };
+  } catch (error) {
+    return { ok: false, error: forgejoErrorCode(error) };
+  }
+}
+
+/**
+ * Moves an issue to a board column: sets its `status/…` label (creating
+ * the label the first time), and closes it for Done or reopens it when it
+ * leaves Done.
+ */
+export async function moveIssueOnBoardFromV19(input: {
+  organizationId: string;
+  userId: string;
+  userName: string;
+  repository: string;
+  number: number;
+  column: BoardColumn;
+  fetchImpl?: typeof fetch;
+}): Promise<{ ok: true } | { ok: false; error: OpenError | "issue_not_found" | ForgejoApiError }> {
+  const [owner, name] = input.repository.split("/");
+  const opened = await openCodeRepository(input.organizationId, owner ?? "", name ?? "", input.fetchImpl);
+  if (!opened.ok) return opened;
+  const { client, registered } = opened;
+  try {
+    const issue = await client.getIssue(input.number);
+    if (!issue) return { ok: false, error: "issue_not_found" };
+    const from = boardColumn(issue, false).column;
+    const wanted = labelsForColumn(issue.labels.map((label) => label.name), input.column);
+    let all = await client.listLabels();
+    const column = BOARD_COLUMNS.find((row) => row.id === input.column);
+    if (column?.label && !all.some((label) => label.name.toLowerCase() === column.label)) {
+      await client.createLabel({ name: column.label, color: column.color, description: `V19 board: ${column.title}` });
+      all = await client.listLabels();
+    }
+    const before = issue.labels.map((label) => label.name).sort();
+    if (before.join("\n") !== [...wanted].sort().join("\n")) await client.setIssueLabels(issue.number, labelIds(all, wanted));
+    if (input.column === "done" && issue.state === "open") await client.setIssueState(issue.number, "closed");
+    if (input.column !== "done" && issue.state === "closed") await client.setIssueState(issue.number, "open");
+    const title = column?.title ?? input.column;
+    await audit({ ...input, registered, kind: "forgejo.issue_moved", summary: `Moved issue ${registered.owner}/${registered.name}#${issue.number} to ${title} on the board`, detail: { number: issue.number, from, to: input.column } });
     return { ok: true };
   } catch (error) {
     return { ok: false, error: forgejoErrorCode(error) };

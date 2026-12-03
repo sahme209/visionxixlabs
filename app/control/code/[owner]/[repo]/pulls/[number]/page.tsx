@@ -188,7 +188,7 @@ export default async function CodePullPage({ params, searchParams }: { params: P
                           {outdated && <Pill tone="amber">Outdated</Pill>}
                           {thread.resolved ? <Pill tone="emerald">Resolved</Pill> : <Pill tone="sky">Open</Pill>}
                         </header>
-                        <div className="px-4 py-3"><ThreadView thread={thread} botLogin={data.botLogin} lineText={currentText} outdated={outdated} context={threadContext} /></div>
+                        <div className="px-4 py-3"><ThreadView thread={thread} botLogin={data.botLogin} lineText={currentText} outdated={outdated} context={threadContext} textAt={outdated ? null : (line) => lineTextAt(data.diff, thread.path, "new", line)} /></div>
                       </article>
                     </li>
                   );
