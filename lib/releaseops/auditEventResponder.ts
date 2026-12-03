@@ -38,6 +38,7 @@ export const AUDIT_SUBJECT_KINDS = [
   "automation",
   "airflow_dag_run",
   "agent_conversation",
+  "workspace",
 ] as const;
 export type AuditSubjectKind = (typeof AUDIT_SUBJECT_KINDS)[number];
 

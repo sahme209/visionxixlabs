@@ -103,6 +103,8 @@ export interface VerifiedDesktopIdentity {
   organizationId: string;
   email?: string;
   displayName?: string;
+  /** The name owners/admins gave this workspace, when set. */
+  workspaceName?: string;
   role?: "owner" | "admin" | "operator" | "security_reviewer" | "finance_viewer" | "read_only";
   capabilities: string[];
   access: DesktopCommercialAccess;
@@ -1607,6 +1609,10 @@ export class DesktopClient {
 
   rejectAgentAction(actionId: string): Promise<ApiResult<{ id: string; status: string }>> {
     return this.post(`/api/desktop/agent/actions/${encodeURIComponent(actionId)}/reject`, {});
+  }
+
+  renameWorkspace(name: string): Promise<ApiResult<{ name: string }>> {
+    return this.put("/api/desktop/workspace/name", { name });
   }
 
   listRepositories(): Promise<ApiResult<{ generatedAt: string; repositories: Array<{ id: string; provider: "github" | "gitlab" | "azuredevops" | "other"; displayName: string; remoteUrl: string; defaultBranch: string; protectionStrength: "strong" | "weak" | "none"; flavorBadge: string | null; openPrCount: number; recentTagCount: number; lastWorkflow: { name: string; state: "queued" | "in_progress" | "completed"; conclusion: string | null; startedAtIso: string | null; commitSha?: string | null; syncedAtIso?: string | null } | null }>; summary: { total: number; byProvider: Record<string, number>; weakProtection: number } }>> {

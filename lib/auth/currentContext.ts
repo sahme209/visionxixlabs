@@ -24,6 +24,7 @@ import { createLogger } from "@/lib/observability/logger";
 
 const log = createLogger("auth.currentContext.membershipRetry");
 import { prisma } from "@/lib/db";
+import { readWorkspaceNames } from "@/lib/workspace/workspaceNames";
 import { sessionEndedByPolicy } from "@/lib/auth/sessionPolicy";
 
 export interface CurrentContext {
@@ -85,7 +86,8 @@ export async function currentContext(): Promise<CurrentContext> {
     email: userEmail,
     displayName: session.user.name ?? userEmail,
     organizationId: orgId,
-    workspaceLabel: selectedOrgId && selectedOrgId !== String(personalOrgId) ? `Shared workspace · ${selectedOrgId.slice(-8)}` : deriveWorkspaceLabel(userEmail),
+    workspaceLabel: (await readWorkspaceNames([String(orgId)]).catch(() => new Map<string, string>())).get(String(orgId))
+      ?? (selectedOrgId && selectedOrgId !== String(personalOrgId) ? `Shared workspace · ${selectedOrgId.slice(-8)}` : deriveWorkspaceLabel(userEmail)),
     roles,
   };
 }

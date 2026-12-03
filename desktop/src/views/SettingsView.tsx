@@ -263,6 +263,7 @@ export function SettingsView({ identity, initialSection, onClose, onOpenReposito
           ))}</div>})}
           <div className="mt-6 border-t border-white/6 pl-3 pt-5">
             <p className="text-[10px] uppercase tracking-[0.16em] text-zinc-400">Current workspace</p>
+            {identity.workspaceName && <p className="mt-2 truncate text-xs text-white">{identity.workspaceName}</p>}
             <p className="mt-2 truncate text-xs text-zinc-400" title={identity.organizationId}>{identity.organizationId}</p>
             <p className="mt-1 text-[11px] text-zinc-400">{identity.kind === "desktop_session" ? "Paired desktop session" : "Enterprise recovery credential"}</p>
           </div>
@@ -355,6 +356,7 @@ function GeneralSection({ identity, onOpenSection, prefs, preferenceReadFailed, 
     <div className="studio-settings-overview-column">
     <h2 className="studio-settings-general-title">General</h2>
     <dl className="studio-settings-facts">
+      <WorkspaceNameFact key={`name-${identity.organizationId}`} name={identity.workspaceName} canRename={identity.kind === "desktop_session" && (identity.role === "owner" || identity.role === "admin")} />
       <WorkspaceIdFact key={identity.organizationId} id={identity.organizationId} />
       <div><dt>Device time zone</dt><dd>{localZone || "Unavailable"}</dd></div>
       {identity.kind === "desktop_session" && <div className="studio-settings-owner-fact">
@@ -455,6 +457,35 @@ function NotificationPreference({prefs, onSave, preferencesLocked}: PreferenceSe
       {testing ? "Requesting a test notification…" : result ? notificationTestStatus[result] : ""}
     </p>}
   </div>;
+}
+
+export function WorkspaceNameFact({name, canRename}: {name?: string; canRename: boolean}) {
+  const [current, setCurrent] = useState(name ?? "");
+  const [draft, setDraft] = useState(name ?? "");
+  const [editing, setEditing] = useState(false);
+  const [status, setStatus] = useState<{tone: "ok" | "error"; text: string}>();
+  const [saving, setSaving] = useState(false);
+  async function save() {
+    const value = draft.replace(/\s+/g, " ").trim();
+    if (value.length < 2 || value.length > 80) { setStatus({tone: "error", text: "Use 2 to 80 characters for the workspace name."}); return; }
+    setSaving(true); setStatus(undefined);
+    const result = await desktopClient.renameWorkspace(value);
+    setSaving(false);
+    if (!result.ok) { setStatus({tone: "error", text: humanError(result.error, "The workspace name could not be saved. Try again.")}); return; }
+    setCurrent(result.data.name); setDraft(result.data.name); setEditing(false);
+    setStatus({tone: "ok", text: "Workspace renamed. Members see the new name the next time their app checks access."});
+  }
+  return <div><dt>Workspace name</dt><dd>
+    {editing ? <span className="flex flex-wrap items-center gap-2">
+      <input aria-label="Workspace name" value={draft} maxLength={80} onChange={event => setDraft(event.target.value)} className="rounded border border-white/10 bg-transparent px-2 py-1 text-sm" />
+      <button type="button" disabled={saving} onClick={() => void save()} className="rounded border border-white/15 px-2 py-1 text-xs">{saving ? "Saving…" : "Save name"}</button>
+      <button type="button" disabled={saving} onClick={() => { setEditing(false); setDraft(current); setStatus(undefined); }} className="px-2 py-1 text-xs text-zinc-400">Cancel</button>
+    </span> : <span className="flex flex-wrap items-center gap-2">
+      <span>{current || "Not named yet"}</span>
+      {canRename && <button type="button" onClick={() => setEditing(true)} className="rounded border border-white/15 px-2 py-1 text-xs">{current ? "Rename" : "Name this workspace"}</button>}
+    </span>}
+    {status && <span role={status.tone === "error" ? "alert" : "status"} className={`mt-1 block text-xs ${status.tone === "error" ? "text-red-300" : "text-zinc-400"}`}>{status.text}</span>}
+  </dd></div>;
 }
 
 function WorkspaceIdFact({id}: {id: string}) {

@@ -1,3 +1,4 @@
+import { readWorkspaceNames, workspaceDisplayLabel } from "@/lib/workspace/workspaceNames";
 import { deriveWorkspaceIdFromEmail } from "@/lib/auth/workspaceId";
 import Link from "next/link";
 import Image from "next/image";
@@ -38,7 +39,8 @@ export default async function DesktopConnectPage({ searchParams }: { searchParam
   // personal one and the account belongs to a company workspace.
   const personalId = context.email ? String(deriveWorkspaceIdFromEmail(context.email)) : "";
   const memberships = context.sessionUserId ? await prisma.orgMembership.findMany({ where: { userId: String(context.sessionUserId), acceptedAt: { not: null } }, select: { organizationId: true, role: true, acceptedAt: true }, orderBy: { acceptedAt: "desc" }, take: 50 }).catch(() => []) : [];
-  const workspaces = memberships.map((m) => ({ id: m.organizationId, label: m.organizationId === personalId ? "Personal workspace" : `Shared workspace · ${m.organizationId.slice(-8)}`, role: m.role ?? "member" }));
+  const names = await readWorkspaceNames(memberships.map((m) => m.organizationId));
+  const workspaces = memberships.map((m) => ({ id: m.organizationId, label: workspaceDisplayLabel(m.organizationId, names, personalId), role: m.role ?? "member" }));
   const current = String(context.organizationId ?? "");
   const company = workspaces.find((w) => w.id !== personalId);
   const defaultWorkspaceId = current && current !== personalId ? current : company?.id ?? current;

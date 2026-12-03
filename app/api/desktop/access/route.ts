@@ -1,4 +1,5 @@
 import type { NextRequest } from "next/server";
+import { readWorkspaceNames } from "@/lib/workspace/workspaceNames";
 import { NextResponse } from "next/server";
 import { apiSuccess } from "@/lib/api/dtoMappers";
 import { readDesktopCommercialAccess } from "@/lib/desktop/desktopCommercialAccess";
@@ -50,6 +51,7 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
       displayName: user?.name ?? user?.email ?? undefined,
       role: principal.role ?? undefined,
       capabilities: principal.capabilities,
+      workspaceName: (await readWorkspaceNames([String(principal.organizationId)])).get(String(principal.organizationId)) ?? undefined,
     },
     access,
   }));
