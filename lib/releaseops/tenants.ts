@@ -26,10 +26,10 @@ export function planTenantOnboarding(raw: unknown): { ok: true; plan: TenantOnbo
   const errors: string[] = [];
   const slug = typeof r.slug === "string" ? r.slug.trim() : "";
   const name = typeof r.name === "string" ? r.name.trim() : "";
-  if (!SLUG.test(slug)) errors.push("slug: 1-21 lowercase letters, digits or dashes");
+  if (!SLUG.test(slug)) errors.push("Short name: 1 to 21 lowercase letters, digits or dashes");
   if (!name || name.length > 80) errors.push("name: 1-80 characters");
   const ring = r.ring === undefined || r.ring === null ? null : r.ring;
-  if (ring !== null && (typeof ring !== "number" || !Number.isInteger(ring) || ring < 0 || ring > 99)) errors.push("ring: a whole number from 0 to 99");
+  if (ring !== null && (typeof ring !== "number" || !Number.isInteger(ring) || ring < 0 || ring > 99)) errors.push("Rollout ring: a whole number from 0 to 99, written without leading zeros (for example 1, not 01)");
   const contactEmail = typeof r.contactEmail === "string" && r.contactEmail.trim() ? r.contactEmail.trim() : null;
   if (contactEmail && (contactEmail.length > 200 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(contactEmail))) errors.push("contactEmail: an email address");
   const notes = typeof r.notes === "string" && r.notes.trim() ? r.notes.trim().slice(0, 2000) : null;

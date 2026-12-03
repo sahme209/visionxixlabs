@@ -5,7 +5,7 @@ const HEAD = "c".repeat(40);
 const m = vi.hoisted(() => ({
   runbook: vi.fn(), env: vi.fn(), create: vi.fn(), runFind: vi.fn(), runFindThrow: vi.fn(), runUpdate: vi.fn(async () => ({})), runUpdateMany: vi.fn(async (): Promise<{ count: number }> => ({ count: 1 })),
   token: vi.fn(async (): Promise<unknown> => ({ ok: true, token: "t" })), ref: vi.fn(async (): Promise<unknown> => ({ ok: true, data: { commitSha: "c".repeat(40) } })),
-  file: vi.fn(async (): Promise<string> => "present"), dispatch: vi.fn(async (..._a: unknown[]): Promise<unknown> => ({ ok: true, data: { workflowRunId: "9", htmlUrl: "https://github.com/acme/ops/actions/runs/9" } })),
+  file: vi.fn(async (): Promise<string> => "present"), inputs: vi.fn(async (): Promise<string[] | "unknown"> => []), dispatch: vi.fn(async (..._a: unknown[]): Promise<unknown> => ({ ok: true, data: { workflowRunId: "9", htmlUrl: "https://github.com/acme/ops/actions/runs/9" } })),
   observe: vi.fn(), audit: vi.fn(async (..._a: unknown[]) => true), enrolled: vi.fn(async () => undefined),
   envLevel: vi.fn(async () => 0), group: vi.fn(async (): Promise<unknown> => null), ticket: vi.fn(async (): Promise<unknown> => null),
   membership: vi.fn(async () => ({ accepted: ["op", "a1", "a2", "b1"], ownersAndAdmins: ["a1", "a2"] })),
@@ -27,7 +27,7 @@ vi.mock("@/lib/db", () => {
 vi.mock("@/lib/governance/intelligence/enrollmentMetadata", () => ({ assertNoGovernanceEnrollmentForMutation: m.enrolled }));
 vi.mock("@/lib/connectors/github/resolveTenantScopedToken", () => ({ resolveTenantScopedToken: m.token, parseRepositoryFullName: (s: string) => { const [owner, repo] = s.split("/"); return owner && repo ? { owner, repo } : null; } }));
 vi.mock("@/lib/connectors/github/githubWriteClient", () => ({ dispatchWorkflow: m.dispatch, resolveGitReference: m.ref, getWorkflowRun: m.observe }));
-vi.mock("../imageWorkflowVerification", () => ({ workflowFileAtCommit: m.file }));
+vi.mock("../imageWorkflowVerification", () => ({ workflowFileAtCommit: m.file, missingRunbookInputs: m.inputs }));
 vi.mock("../auditEventResponder", () => ({ appendAuditEvent: m.audit }));
 import { decideRunbookRun, observeRunbookRun, startRunbookRun } from "../runbookRuns";
 
@@ -109,6 +109,8 @@ describe("executable runbooks", () => {
     m.runbook.mockResolvedValue(row());
     m.file.mockResolvedValueOnce("missing");
     expect(await decideRunbookRun({ organizationId: "o", userId: "a2", roles: ["owner"], runId: "run1", decision: "approve" })).toMatchObject({ ok: true, data: { status: "dispatch_failed", error: "workflow_file_missing" } });
+    m.inputs.mockResolvedValueOnce(["v19_runbook_run"]);
+    expect(await decideRunbookRun({ organizationId: "o", userId: "a2", roles: ["owner"], runId: "run1", decision: "approve" })).toMatchObject({ ok: true, data: { status: "dispatch_failed", error: "runbook_workflow_inputs_missing" } });
     expect(m.dispatch).not.toHaveBeenCalled();
   });
 

@@ -19,7 +19,7 @@ import { assertNoGovernanceEnrollmentForMutation, type GovernanceEnrollmentMetad
 import { resolveTenantScopedToken, parseRepositoryFullName } from "@/lib/connectors/github/resolveTenantScopedToken";
 import { dispatchWorkflow, getWorkflowRun, resolveGitReference } from "@/lib/connectors/github/githubWriteClient";
 import { isDefiniteWorkflowDispatchRejection } from "@/lib/connectors/github/workflowDispatchOutcome";
-import { workflowFileAtCommit } from "./imageWorkflowVerification";
+import { missingRunbookInputs, workflowFileAtCommit } from "./imageWorkflowVerification";
 import { appendAuditEvent, type AuditEventRepo } from "./auditEventResponder";
 import { approvalsOf, decide, requiredApprovalsFor } from "./deployApprovals";
 import { changeTicketGate } from "./changeTicketStore";
@@ -34,7 +34,7 @@ const RUNNER_ROLES = ["owner", "admin", "operator"];
 type Outcome<T> = { ok: true; data: T } | { ok: false; error: string; status: number };
 const no = (error: string, status = 409) => ({ ok: false as const, error, status });
 
-export interface RunView { id: string; runbookKey: string; runbookTitle: string; environment: string; reason: string; requestedBy: string; requiredApprovals: number; approvals: number; status: string; conclusion: string | null; workflowUrl: string | null; createdAt: string; expiresAt: string }
+export interface RunView { id: string; runbookKey: string; runbookTitle: string; environment: string; reason: string; requestedBy: string; requiredApprovals: number; approvals: number; approverIds: string[]; status: string; conclusion: string | null; workflowUrl: string | null; createdAt: string; expiresAt: string }
 
 const audit = (organizationId: string, kind: string, subjectId: string, summary: string, actorUserId: string | null, detailJson: Record<string, unknown>) =>
   appendAuditEvent(prisma as unknown as AuditEventRepo, { organizationId, kind, subjectKind: "runbook_run", subjectId, summary, actorUserId, detailJson }).catch(() => undefined);
@@ -158,6 +158,9 @@ export async function dispatchRunbookRun(organizationId: string, runId: string, 
   if (!head.ok) return fail("dispatch_failed", head.error);
   const present = await workflowFileAtCommit({ owner: repo.owner, repo: repo.repo, commitSha: head.data.commitSha, workflowFile: run.workflowFile, installationToken: token.token });
   if (present !== "present") return fail("dispatch_failed", present === "missing" ? "workflow_file_missing" : "workflow_file_unavailable");
+  // Starting a workflow that doesn't declare the runbook inputs fails on GitHub's side; say why instead.
+  const missingInputs = await missingRunbookInputs({ owner: repo.owner, repo: repo.repo, ref: head.data.commitSha, workflowFile: run.workflowFile, installationToken: token.token });
+  if (Array.isArray(missingInputs) && missingInputs.length) return fail("dispatch_failed", "runbook_workflow_inputs_missing");
   await prisma.runbookRun.updateMany({ where: { id: runId, organizationId }, data: { dispatchCommitSha: head.data.commitSha } });
   const dispatched = await dispatchWorkflow({
     owner: repo.owner, repo: repo.repo, workflowFile: run.workflowFile, ref: exec,
@@ -197,7 +200,7 @@ export async function listRunbookRuns(organizationId: string): Promise<RunView[]
   const now = Date.now();
   return runs.map((r) => ({
     id: r.id, runbookKey: runbooks.find((b) => b.id === r.runbookId)?.key ?? "", runbookTitle: runbooks.find((b) => b.id === r.runbookId)?.title ?? "", environment: envs.find((e) => e.id === r.environmentId)?.slug ?? "",
-    reason: r.reason, requestedBy: r.requestedBy, requiredApprovals: r.requiredApprovals, approvals: approvalsOf(r.approvals).length,
+    reason: r.reason, requestedBy: r.requestedBy, requiredApprovals: r.requiredApprovals, approvals: approvalsOf(r.approvals).length, approverIds: approvalsOf(r.approvals).map((a) => a.userId),
     status: r.status === "awaiting_approval" && r.expiresAt.getTime() <= now ? "expired" : r.status, conclusion: r.conclusion, workflowUrl: r.workflowUrl,
     createdAt: r.createdAt.toISOString(), expiresAt: r.expiresAt.toISOString(),
   }));

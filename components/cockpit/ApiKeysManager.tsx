@@ -83,7 +83,7 @@ export function ApiKeysManager() {
             const state = k.revokedAt ? "revoked" : k.expiresAt && new Date(k.expiresAt).getTime() <= now ? "expired" : "active";
             return <li key={k.id} className="flex flex-wrap items-center justify-between gap-2 py-3 text-sm">
               <div><p className="text-zinc-100">{k.name} <span className="font-mono text-xs text-zinc-500">{k.prefix}…</span></p><p className="text-xs text-zinc-500">{k.scopes.join(", ")} · by {k.createdBy} · {state === "active" && k.expiresAt ? `expires ${k.expiresAt.slice(0, 10)}` : state}{k.lastUsedAt ? ` · last used ${k.lastUsedAt.slice(0, 10)}` : ""}{k.allowedCidrs?.length ? ` · only from ${k.allowedCidrs.join(", ")}` : ""}</p></div>
-              {state === "active" && <button type="button" disabled={busy} onClick={() => void revoke(k.id)} className="rounded-md border border-white/15 px-3 py-1 text-xs text-zinc-200">Revoke</button>}
+              {state === "active" && <button type="button" disabled={busy} onClick={() => { if (window.confirm(`Revoke the key "${k.name}"? Anything using it (CI, scripts, agents) stops working immediately. This can't be undone.`)) void revoke(k.id); }} className="rounded-md border border-white/15 px-3 py-1 text-xs text-zinc-200">Revoke</button>}
             </li>;
           })}</ul>}
       </section>

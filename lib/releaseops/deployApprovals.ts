@@ -117,16 +117,16 @@ export async function releaseApprovalClaim(id: string, executionId: string): Pro
  * owner or admin can't have a second person, so the bypass stays one person's audited decision there
  * (and is recorded as such).
  */
-export async function bypassAgreement(input: { organizationId: string; environmentId: string; repositoryFullName: string; commitSha: string; deployerUserId: string; now: Date }): Promise<{ ok: true; approvalId: string | null; soleAdmin: boolean } | { ok: false; error: "bypass_second_person_required" }> {
+export async function bypassAgreement(input: { organizationId: string; environmentId: string; repositoryFullName: string; commitSha: string; deployerUserId: string; now: Date }): Promise<{ ok: true; approvalId: string | null; soleAdmin: boolean; expiresAt?: string } | { ok: false; error: "bypass_second_person_required" }> {
   const membership = await readMembership(input.organizationId);
   if (membership.ownersAndAdmins.length <= 1) return { ok: true, approvalId: null, soleAdmin: true };
   const rows = await prisma.deployApprovalRequest.findMany({
     where: { organizationId: input.organizationId, environmentId: input.environmentId, repositoryFullName: input.repositoryFullName, commitSha: input.commitSha, requestedBy: input.deployerUserId, kind: "bypass", status: "approved", usedAt: null, expiresAt: { gt: input.now } },
-    orderBy: { createdAt: "desc" }, take: 5, select: { id: true, approvals: true },
+    orderBy: { createdAt: "desc" }, take: 5, select: { id: true, approvals: true, expiresAt: true },
   });
   for (const r of rows) {
     const approvers = approvalsOf(r.approvals).map((a) => a.userId);
-    if (approvers.length && approvers.every((u) => u !== input.deployerUserId && membership.ownersAndAdmins.includes(u))) return { ok: true, approvalId: r.id, soleAdmin: false };
+    if (approvers.length && approvers.every((u) => u !== input.deployerUserId && membership.ownersAndAdmins.includes(u))) return { ok: true, approvalId: r.id, soleAdmin: false, ...(r.expiresAt ? { expiresAt: new Date(r.expiresAt).toISOString() } : {}) };
   }
   return { ok: false, error: "bypass_second_person_required" };
 }

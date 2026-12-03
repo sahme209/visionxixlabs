@@ -282,7 +282,7 @@ def cmd_freeze(args: argparse.Namespace) -> None:
     print(color(f"Frozen until {data.get('endsAt')}: {', '.join(data.get('environments') or [])}", ANSI_BOLD))
     for s in data.get("skipped") or []:
         print(f"  not changed: {s}")
-    print("End it early from the cockpit Overview (owners and admins).")
+    print("Owners and admins can end it early from the desktop app (Settings → Environments) or the cockpit Overview.")
 
 
 def cmd_deploy(args: argparse.Namespace) -> None:

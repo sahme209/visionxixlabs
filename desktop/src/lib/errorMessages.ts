@@ -113,7 +113,6 @@ const MESSAGES: Record<string, string> = {
   slo_storage_unavailable: "Reliability targets couldn't be read, so V19 can't confirm this deployment is safe. Try again shortly. Nothing was dispatched.",
   stability_reason_required: "This environment failed repeatedly. Record a reason to deploy again anyway (at least 10 characters).",
   tenants_unavailable: "Tenant settings couldn't be read. Try again shortly. Nothing was dispatched.",
-  tenant_archived: "This environment belongs to an archived tenant. Restore the tenant in the web cockpit before deploying.",
   image_workflow_unavailable: "The deploy workflow couldn't be read from GitHub. Try again shortly.",
   repository_invalid: "Enter the repository as owner/repo.",
   role_arn_invalid: "Enter an IAM role ARN such as arn:aws:iam::123456789012:role/v19-deploy.",

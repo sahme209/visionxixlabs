@@ -20,7 +20,7 @@ describe("EnvironmentChangeWindowEditor", () => {
     m.setWindow.mockResolvedValue({ ok: true, data: { id: "e1", changeWindowRule: null } });
     const onSaved = vi.fn();
     render(createElement(EnvironmentChangeWindowEditor, { environment: env(stored), onSaved, now }));
-    expect(screen.getByText(/Closed now\. Next opening Thu, 26 Nov 2026 22:00 UTC\./)).toBeTruthy();
+    expect(screen.getByText(/Closed now\. Next opening Thu, Nov 26, 22:00 UTC\./)).toBeTruthy();
     fireEvent.change(screen.getByLabelText(/^Windows \(HH:MM/), { target: { value: "nine to five" } });
     expect((screen.getByRole("button", { name: "Save change window" }) as HTMLButtonElement).disabled).toBe(true);
     fireEvent.change(screen.getByLabelText(/^Windows \(HH:MM/), { target: { value: "09:00-17:00" } });

@@ -4,7 +4,9 @@ import { normalizeTags, parseSelector, planFanOut } from "../environmentTags";
 describe("environment tags", () => {
   it("normalizes, de-duplicates and validates key:value tags", () => {
     expect(normalizeTags([" Tenant:Acme ", "tenant:acme", "ring:1"])).toEqual({ ok: true, tags: ["ring:1", "tenant:acme"] });
-    expect(normalizeTags(["no-colon", "x:"])).toEqual({ ok: false, invalid: ["no-colon", "x:"] });
+    expect(normalizeTags(["no-colon", "x:"])).toMatchObject({ ok: false, invalid: ["no-colon", "x:"] });
+    expect(normalizeTags(["Ring:01"])).toMatchObject({ ok: false, invalid: ["Ring:01"], reasons: [expect.stringContaining("without leading zeros")] });
+    expect(normalizeTags(Array.from({ length: 21 }, (_, i) => `t${i}:x`))).toMatchObject({ ok: false, reasons: ["An environment can have at most 20 tags (this has 21)."] });
   });
   it("parses selectors with AND terms and wildcards", () => {
     expect(parseSelector("tenant:* region:eu")).toEqual({ ok: true, terms: [{ key: "tenant", value: "*" }, { key: "region", value: "eu" }] });

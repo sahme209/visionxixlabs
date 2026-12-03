@@ -279,7 +279,7 @@ export async function runGovernedDeploy(request: NextRequest, session: GovernedD
       });
   // Policy refusals (signed commits, PRs, tests, promotion) are audited and announced like other gates.
   if (!policy.ok) {
-    return gateRefusal(organizationId, environmentId, repositoryFullName, { error: policy.error, policyId: policy.policyId ?? null, ...(policy.message ? { message: policy.message } : {}) }, 409, String(session.userId));
+    return gateRefusal(organizationId, environmentId, repositoryFullName, { error: policy.error, policyId: policy.policyId ?? null, ...("message" in policy && policy.message ? { message: policy.message } : {}) }, 409, String(session.userId));
   }
   // The branch can't have moved between finding the digest and checking policy.
   if (digestCommit && policy.sourceCommitSha !== digestCommit) return NextResponse.json({ ok: false, error: "source_ref_moved" }, { status: 409 });

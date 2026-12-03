@@ -26,7 +26,7 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
   const parsed = bodySchema.safeParse(await request.json().catch(() => null));
   if (!parsed.success || !/^[A-Za-z0-9_-]{1,64}$/.test(id)) return NextResponse.json({ ok: false, error: "invalid_payload" }, { status: 400 });
   const next = normalizeTags(parsed.data.tags);
-  if (!next.ok) return NextResponse.json({ ok: false, error: "tags_invalid", invalid: next.invalid }, { status: 422 });
+  if (!next.ok) return NextResponse.json({ ok: false, error: "tags_invalid", invalid: next.invalid, message: `${next.reasons.join(" ")} Not valid: ${next.invalid.join(", ")}.` }, { status: 422 });
   const expected = normalizeTags(parsed.data.expectedTags);
   if (!expected.ok) return NextResponse.json({ ok: false, error: "invalid_payload" }, { status: 400 });
   const organizationId = String(session.organizationId);
