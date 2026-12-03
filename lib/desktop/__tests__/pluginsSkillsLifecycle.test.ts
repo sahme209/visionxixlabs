@@ -40,7 +40,7 @@ it("distinguishes pending skill results without changing search focus or Apps vi
   fireEvent.click(views.getByRole("button",{name:"Apps"}));
   expect(screen.queryByText("Loading skills…")).toBeNull();
   fireEvent.click(views.getByRole("button",{name:"Enabled"})); search.focus();
-  expect(screen.getByText("Loading skills…").getAttribute("role")).toBe("status");
+  expect(screen.getByText("Loading skills…").closest('[role="status"]')?.getAttribute("aria-busy")).toBe("true");
   expect(screen.queryByText("No matching capabilities")).toBeNull();
   await act(async()=>{pending.resolve(ok({skills:[{...skill,status:"enabled"}],storageAvailable:true}));});
   expect(screen.getByText("Safe change")).toBeTruthy();

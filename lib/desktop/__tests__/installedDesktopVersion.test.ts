@@ -9,7 +9,7 @@ vi.mock('@tauri-apps/plugin-shell',()=>({open:ports.open}));
 vi.mock('../../../desktop/src/lib/preferences',()=>({readDesktopPreferences:async()=>({theme:'dark',interface_density:'comfortable',notifications_enabled:false}),writeDesktopPreferences:ports.write}));
 import {SettingsView} from '../../../desktop/src/views/SettingsView';
 const show=()=>render(createElement(SettingsView,{identity:{organizationId:'ws_internal_version_fixture',capabilities:[]} as never}));
-beforeEach(()=>{vi.clearAllMocks();ports.invoke.mockImplementation(async(command:string)=>{if(command==='plugin:app|version')return '7.8.9';if(command==='get_managed_policy')return {status:'none'};throw Error('unexpected_native_read')});ports.open.mockResolvedValue(undefined)});
+beforeEach(()=>{localStorage.clear();vi.clearAllMocks();ports.invoke.mockImplementation(async(command:string)=>{if(command==='plugin:app|version')return '7.8.9';if(command==='get_managed_policy')return {status:'none'};throw Error('unexpected_native_read')});ports.open.mockResolvedValue(undefined)});
 afterEach(()=>cleanup());
 
 it('reports the installed native version, not the source candidate, without opening or writing anything',async()=>{
@@ -65,8 +65,8 @@ it('ignores a late version result from a General section that was left and reope
   ports.invoke.mockReturnValueOnce(new Promise<string>(resolve=>{finish=resolve}));
   show();await waitFor(()=>expect(ports.invoke).toHaveBeenCalledOnce());
   expect(screen.getByText('Checking…')).toBeTruthy();
-  fireEvent.click(screen.getByRole('button',{name:'Appearance'}));
-  fireEvent.click(screen.getByRole('button',{name:'General'}));
+  fireEvent.click(screen.getByRole('tab',{name:'Appearance'}));
+  fireEvent.click(screen.getByRole('tab',{name:'General'}));
   await screen.findByText('7.8.9');
   await act(async()=>{finish('1.2.3')});
   expect(screen.queryByText('1.2.3')).toBeNull();expect(screen.getByText('7.8.9')).toBeTruthy();

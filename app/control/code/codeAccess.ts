@@ -13,6 +13,8 @@ export async function codePageContext(callbackUrl: string) {
   return {
     organizationId: String(context.organizationId),
     userId: String(context.userId),
+    /** Used only to recognise the viewer's own pull requests (commit author email) for action-first ordering. */
+    email: context.email ?? null,
     canMerge: context.roles.some((role) => hasPermission(role as OrgRole, "actions:apply")),
     canManage: context.roles.some((role) => role === "owner" || role === "admin"),
   };

@@ -35,6 +35,9 @@ import { TerraformPlanReview } from "../components/TerraformPlanReview";
 import { useCallback, useEffect, useId, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type FormEvent, type Ref } from "react";
 import { PageTabPanel, PageTabs } from "../components/PageTabs";
 import { DEPLOYMENT_STARTED_EVENT } from "../lib/deploymentEvents";
+import { readRememberedTab, writeRememberedTab } from "../lib/rememberedTab";
+import { subscribeNavigationIntent, takeNavigationIntent } from "../lib/navigationIntent";
+import { isRunningRun } from "../lib/needsYouCounts";
 import { ExternalLink, ViewShell } from "../components/Primitives";
 import { desktopClient, type DeploymentExecution, type DeploymentOutcomeSummaryDto } from "../lib/desktopClient";
 import { canRollBackTo } from "../lib/rollbackEligibility";
@@ -413,12 +416,40 @@ export function DeploymentRequestsView({ active = true, ownerEmail, onConnectGit
   type DeploymentPageTab = "deploy" | "runs" | "releases";
   // Tabs keep the page to one stage at a time: Deploy (start a change), Runs (follow it), Planned releases.
   const pageTabsId = useId();
-  const [pageTab, setPageTab] = useState<DeploymentPageTab>(() => savedRelease || !deployArea ? "releases" : "deploy");
+  // The last tab is remembered on this device; a saved release always opens on Planned releases.
+  const [pageTab, setPageTabState] = useState<DeploymentPageTab>(() => {
+    if (savedRelease) return "releases";
+    const remembered = readRememberedTab<DeploymentPageTab>(DEPLOYMENT_TAB_KEY, ["deploy", "runs", "releases"], deployArea ? "deploy" : "releases");
+    return remembered === "deploy" && !deployArea ? "releases" : remembered;
+  });
+  const setPageTab = useCallback((tab: DeploymentPageTab) => { setPageTabState(tab); writeRememberedTab(DEPLOYMENT_TAB_KEY, tab); }, []);
+  // The Runs count is what is running right now (not the history length), with a gentle pulse while above zero.
+  const runningCount = executions.filter(isRunningRun).length;
   const pageTabs = useMemo(() => [
     ...(deployArea ? [{ id: "deploy" as const, label: "Deploy", hint: "Start a deployment, decide approvals and roll out by ring" }] : []),
-    { id: "runs" as const, label: "Runs", count: executions.length || undefined, hint: "Follow running and recent deployments" },
+    { id: "runs" as const, label: "Runs", count: runningCount || undefined, live: runningCount > 0,
+      countLabel: runningCount ? `${runningCount} running now` : undefined, hint: runningCount ? `${runningCount} running now · follow running and recent deployments` : "Follow running and recent deployments" },
     { id: "releases" as const, label: "Planned releases", count: requests.length || undefined, hint: "Releases with a change window, owners, validation and rollback plan" },
-  ], [deployArea, executions.length, requests.length]);
+  ], [deployArea, runningCount, requests.length]);
+  // Sidebar counts and the command menu can open a specific part of this page.
+  useEffect(() => {
+    const apply = () => {
+      const intent = takeNavigationIntent("deployment-requests");
+      if (!intent) return;
+      if (intent.filter === "runs" || intent.filter === "failed_runs") { setPageTab("runs"); return; }
+      if (intent.filter === "releases") { setPageTab("releases"); return; }
+      if (deployArea) {
+        setPageTab("deploy");
+        requestAnimationFrame(() => {
+          const approvals = document.getElementById("deploy-approvals");
+          approvals?.scrollIntoView?.({ block: "start", behavior: "smooth" });
+          if (approvals) { approvals.tabIndex = -1; approvals.focus({ preventScroll: true }); }
+        });
+      }
+    };
+    apply();
+    return subscribeNavigationIntent(apply);
+  }, [deployArea, setPageTab]);
   const openRun = useCallback((executionId: string) => { setPageTab("runs"); setOpenedRunId(executionId); setRunEvidenceOpen(true); setRunFocusRequest(n => n + 1); }, []);
   useEffect(() => {
     if (!runFocusRequest || !openedRunId) return;
@@ -436,12 +467,12 @@ export function DeploymentRequestsView({ active = true, ownerEmail, onConnectGit
   }, [ownsView]);
   // When a deployment starts, move on to the Runs tab so the person can follow it; they can switch back any time.
   useEffect(() => {
-    const started = () => { if (!ownsView()) return; setPageTab("runs"); void loadExecutions(); };
+    const started = () => { if (!ownsView()) return; setPageTabState("runs"); void loadExecutions(); };
     window.addEventListener(DEPLOYMENT_STARTED_EVENT, started);
     return () => window.removeEventListener(DEPLOYMENT_STARTED_EVENT, started);
   }, [loadExecutions, ownsView]);
   // Planning a release or opening a saved one happens on the Planned releases tab.
-  useEffect(() => { if (showForm || savedRelease) setPageTab("releases"); }, [showForm, savedRelease]);
+  useEffect(() => { if (showForm || savedRelease) setPageTabState("releases"); }, [showForm, savedRelease]);
 
   const load = useCallback(async (refreshExecutions = true) => {
     if (!ownsView()) return;
@@ -1360,6 +1391,8 @@ export function formatOutcomeDuration(seconds: number): string {
   return minutes > 0 ? `${minutes}m ${rest}s` : `${rest}s`;
 }
 
+const DEPLOYMENT_TAB_KEY = "v19.deployments.tab";
+
 function LoadedReleaseSummary({requests, runs, onOpenRun}: {requests: DeploymentRequestSummary[]; runs: DeploymentExecution[]; onOpenRun?: (executionId: string) => void}) {
   // Recorded workflow outcomes over a stated window; unavailable stays unavailable, never zero.
   const [outcomes, setOutcomes] = useState<DeploymentOutcomeSummaryDto | null | undefined>();
@@ -1397,7 +1430,7 @@ function LoadedReleaseSummary({requests, runs, onOpenRun}: {requests: Deployment
     const stateLabel = run.conclusion ?? run.status.replaceAll("_", " ");
     return {key: run.id, label: `${run.repositoryFullName}${run.sourceRef ? `@${run.sourceRef}` : ""}`, tone: look.tone, stateLabel: stateLabel.charAt(0).toUpperCase() + stateLabel.slice(1), ...(onOpenRun ? {onSelect: () => onOpenRun(run.id)} : {})};
   });
-  return <><dl aria-label="Release request and recorded run summary" className="studio-release-summary">
+  return <div className="studio-release-overview"><dl aria-label="Release request and recorded run summary" className="studio-release-summary">
     {metrics.map(({label, value, window, title, tone, shape}) => <div key={label} title={title} data-metric={label === "Run success rate" ? "rate" : undefined}>
       <dt>{label}{window && <span className="studio-release-summary-window">{window}</span>}</dt>
       <dd>{label === "Run success rate" && outcomes?.successRate != null
@@ -1409,7 +1442,7 @@ function LoadedReleaseSummary({requests, runs, onOpenRun}: {requests: Deployment
       </dd>}
     </div>)}
   </dl>
-  {gridItems.length > 0 && <RunGrid label="Last 30 recorded deployment runs, oldest first" title={onOpenRun ? "Recent deployment runs, oldest first · select one to open it" : "Recent deployment runs, oldest first"} items={gridItems}/>}</>;
+  {gridItems.length > 0 && <RunGrid label="Last 30 recorded deployment runs, oldest first" title={onOpenRun ? "Recent runs · select one to open it" : "Recent runs"} items={gridItems}/>}</div>;
 }
 
 function SelectedReleaseLifecycle({request, workflow, deploymentEvent, providerDecision, onReviewPlans}: {

@@ -10,7 +10,7 @@ vi.mock("../../../desktop/src/lib/desktopClient",()=>({desktopClient:{get config
 import {open} from "@tauri-apps/plugin-shell";
 import {SettingsView} from "../../../desktop/src/views/SettingsView";
 const metadata=()=>({version:1,defaultModelId:"xai/grok-4",approvedModelIds:["xai/grok-4","openai/gpt-4o"]});
-beforeEach(()=>{vi.clearAllMocks();mocks.config={workspace:"inert"};mocks.preferences.mockResolvedValue(null);mocks.status.mockResolvedValue({ok:true,data:{providers:[{provider:"vercel_gateway",models:[{id:"xai/grok-4",label:"Grok",tier:"balanced"},{id:"openai/gpt-4o",label:"GPT",tier:"balanced"},{id:"anthropic/claude-sonnet-4",label:"Claude",tier:"balanced"}]},{provider:"groq",models:[{id:"llama-3.1-70b-versatile",label:"Llama",tier:"fast"}]}],policy:{enabled:true,allowedProviders:["vercel_gateway"],modelSelections:{vercel_gateway:"xai/grok-4"},fallbackOrder:["vercel_gateway"],gatewaySelection:metadata()}}});mocks.update.mockImplementation(async policy=>({ok:true,data:{policy}}));});
+beforeEach(()=>{localStorage.clear();vi.clearAllMocks();mocks.config={workspace:"inert"};mocks.preferences.mockResolvedValue(null);mocks.status.mockResolvedValue({ok:true,data:{providers:[{provider:"vercel_gateway",models:[{id:"xai/grok-4",label:"Grok",tier:"balanced"},{id:"openai/gpt-4o",label:"GPT",tier:"balanced"},{id:"anthropic/claude-sonnet-4",label:"Claude",tier:"balanced"}]},{provider:"groq",models:[{id:"llama-3.1-70b-versatile",label:"Llama",tier:"fast"}]}],policy:{enabled:true,allowedProviders:["vercel_gateway"],modelSelections:{vercel_gateway:"xai/grok-4"},fallbackOrder:["vercel_gateway"],gatewaySelection:metadata()}}});mocks.update.mockImplementation(async policy=>({ok:true,data:{policy}}));});
 afterEach(cleanup);
 async function show(){render(createElement(SettingsView,{identity:{} as never,initialSection:"models"}));await screen.findByRole("switch",{name:"Disable Grok"});}
 it("actual Settings adds an approval while retaining the Agent default and honest selection copy",async()=>{
@@ -54,7 +54,8 @@ it.each(["service-default","vmc/legacy-route"])("renders %s as a managed legacy 
 
 it("Agents settings explains real profile limits and opens the existing authenticated governance page",async()=>{
  render(createElement(SettingsView,{identity:{} as never}));
- fireEvent.click(screen.getByRole("button",{name:"Agents"}));
+ fireEvent.click(screen.getByRole("tab",{name:"AI"}));
+ fireEvent.click(screen.getByRole("tab",{name:"Agents"}));
  expect(screen.getByText("Code Review Agent")).toBeTruthy();
  expect(screen.getByText(/no plan\/apply executor/)).toBeTruthy();
  fireEvent.click(screen.getByRole("button",{name:/Manage workspace tool permissions/}));

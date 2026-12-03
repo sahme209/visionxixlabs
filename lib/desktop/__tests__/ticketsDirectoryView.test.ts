@@ -20,13 +20,13 @@ const data = {
   sources: {incidents: {state: "available", limited: false}, changes: {state: "available", limited: false}},
   records: [
     {kind: "incident", id: "same-id", title: "Fixture incident", status: "open", severity: "high", releaseId: "release-1", summary: "Synthetic readiness details", reportedAt: instant, mitigatedAt: null, resolvedAt: null},
-    {kind: "change", id: "same-id", title: "Fixture change", reference: "CHG-10", type: "change_request", provider: "jira", status: "pending", priority: "normal", observedAt: instant, relatedReleases: 1},
+    {kind: "change", id: "same-id", title: "Fixture change", reference: "CHG-10", type: "change_request", provider: "jira", status: "in_progress", priority: "normal", observedAt: instant, relatedReleases: 1},
   ],
 };
 function show(verified = identity, onOpenReleases = vi.fn(), onPrepareRemediation = vi.fn()) {
   return render(createElement(TicketsDirectoryView, {identity: verified, revision: 1, onOpenReleases, onPrepareRemediation}));
 }
-beforeEach(() => {vi.resetAllMocks();m.read.mockResolvedValue(data);m.updates.mockResolvedValue({
+beforeEach(() => {localStorage.clear();vi.resetAllMocks();m.read.mockResolvedValue(data);m.updates.mockResolvedValue({
   workspaceId:identity.organizationId,actorId:identity.userId,incidentId:"same-id",releaseId:"release-1",
   canWrite:false,limited:false,notes:[],
 });});
@@ -77,10 +77,8 @@ it("opens exact source records with colliding ids and keeps Releases reachable",
   const openReleases = vi.fn();
   show(identity, openReleases);
   expect(await screen.findByText("Synthetic readiness details")).toBeTruthy();
-  const open = screen.getByRole("button", {name: "Open, 2 loaded"});
-  expect(open.textContent).toBe("Open2");
+  expect(screen.getByRole("tab", {name: /^Open/}).getAttribute("aria-selected")).toBe("true");
   fireEvent.click(screen.getByRole("button", {name: "Changes"}));
-  expect(open.textContent).toBe("Open2");
   const details = within(screen.getByRole("article", {name: "Selected ticket details"}));
   expect(details.getByText("Fixture change")).toBeTruthy();
   expect(details.getByText("Priority: normal")).toBeTruthy();
@@ -100,7 +98,7 @@ it("shows only recorded lifecycle events with their exact timestamps", async () 
   const resolvedAt = "2026-11-20T12:20:00.000Z";
   m.read.mockResolvedValue({...data, records: [{...data.records[0], status: "resolved", mitigatedAt, resolvedAt}]});
   show();
-  fireEvent.click(screen.getByRole("button", {name: "Resolved"}));
+  fireEvent.click(await screen.findByRole("tab", {name: /^Done/}));
   const timeline = within(await screen.findByRole("region", {name: "Recorded timeline"}));
   expect(timeline.getAllByRole("listitem").map(row => [
     row.querySelector("span")?.textContent, row.querySelector("time")?.dateTime,
@@ -111,7 +109,7 @@ it("preserves a source outage separately from filtered empty results", async () 
   m.read.mockResolvedValue({...data, sources: {...data.sources, changes: {state: "unavailable", limited: false}}, records: [data.records[0]]});
   show();
   expect(await screen.findByText("Change tickets are unavailable.")).toBeTruthy();
-  expect(screen.getByRole("button", {name: "Open"}).textContent).toBe("Open");
+  expect(screen.getByRole("button", {name: "All tickets"}).textContent).toBe("All tickets");
   fireEvent.change(screen.getByRole("searchbox", {name: "Search tickets"}), {target: {value: "missing"}});
   expect(screen.getByText("No loaded tickets match.")).toBeTruthy();
   expect(screen.getByText("Change tickets are unavailable.")).toBeTruthy();
@@ -289,6 +287,7 @@ it("labels a closed-without-fix timestamp accurately", async () => {
   m.read.mockResolvedValue({...data, records: [{...data.records[0], status: "wont_fix", resolvedAt: instant}]});
   show(scopedIdentity);
   fireEvent.click(screen.getByRole("button", {name: "All tickets"}));
+  fireEvent.click(await screen.findByRole("tab", {name: /^Done/}));
   await screen.findByRole("heading", {name: "Fixture incident"});
   fireEvent.click(screen.getByRole("tab", {name: "Activity"}));
   const timeline = within(screen.getByRole("region", {name: "Recorded timeline"}));
@@ -650,6 +649,7 @@ it("shows only recorded resolution steps and clears evidence when switching inci
   m.updates.mockResolvedValue(result);
   show();
   fireEvent.click(await screen.findByRole("button",{name:"All tickets"}));
+  fireEvent.click(await screen.findByRole("tab",{name:/^Done/}));
   const checklist = within(await screen.findByRole("region",{name:"Resolution checklist"}));
   expect(checklist.getAllByRole("listitem")).toHaveLength(5);
   expect(await checklist.findByText("Resolution recorded")).toBeTruthy();
@@ -829,7 +829,7 @@ it("assigns an eligible owner on explicit save and uses saved ownership for My w
   fireEvent.click(mine);
   expect(await screen.findByRole("button",{name:/Fixture incident/})).toBeTruthy();
   expect(screen.queryByRole("button",{name:/Other incident/})).toBeNull();
-  fireEvent.click(within(screen.getByRole("group",{name:"Ticket filters"})).getByRole("button",{name:/^Open/}));
+  fireEvent.click(within(screen.getByRole("group",{name:"Ticket filters"})).getByRole("button",{name:/^All tickets/}));
   fireEvent.change(screen.getByRole("combobox",{name:"Filter tickets by owner"}),{target:{value:"unassigned"}});
   expect(await screen.findByRole("button",{name:/Other incident/})).toBeTruthy();
   expect(screen.queryByRole("button",{name:/Fixture incident/})).toBeNull();
@@ -843,7 +843,7 @@ it("shows the saved triage deadline and selected priority without creating anoth
   show();
   expect((await screen.findByText("43 min remaining")).getAttribute("datetime")).toBe(due);
   expect(screen.getByText("Accepted triage · P1")).toBeTruthy();
-  fireEvent.click(screen.getByRole("button",{name:"Resolved"}));
+  fireEvent.click(screen.getByRole("tab",{name:/^Done/}));
   expect(await screen.findByText("Closed incident",{selector:"h2"})).toBeTruthy();
   expect(screen.queryByText("43 min remaining")).toBeNull();
   expect(document.querySelector(`time[datetime="${due}"]`)).toBeTruthy();

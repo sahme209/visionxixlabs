@@ -63,6 +63,8 @@ import { DESKTOP_DISTRIBUTION } from "../lib/distribution";
 import { useManagedPolicy } from "../lib/managedPolicyStore";
 import { AppUpdateSettings } from "../components/AppUpdates";
 import { useSearchShortcut } from "../lib/useSearchShortcut";
+import { PageTabPanel, PageTabs, pageTabId } from "../components/PageTabs";
+import { readRememberedTab, useRememberedTab, writeRememberedTab } from "../lib/rememberedTab";
 import { signOutDesktopCredentials } from "../lib/activeDesktopCredential";
 import { AuditLogExport } from "../components/AuditLogExport";
 import { AuditStreamsPanel } from "../components/AuditStreamsPanel";
@@ -122,7 +124,7 @@ const sectionKeywords: Record<Section, string> = {
   worktrees: "isolated workspace cleanup storage",
   integrations: "connections connectors providers",
   environments: "cloud deployment AWS Azure",
-  identity: "OIDC SAML SCIM enterprise authentication",
+  identity: "OIDC SAML SCIM enterprise authentication sign-in single sign-on approve from chat slack microsoft teams votes enterprise admins linked workspaces",
   audit: "audit log export evidence integrity history compliance",
   "api-keys": "API keys tokens CI automation scopes permissions revoke secrets:read deploy:request",
   checks: "deployment checks blocking advisory CI results tests scans",
@@ -130,31 +132,54 @@ const sectionKeywords: Record<Section, string> = {
   rollouts: "rollouts canary blue-green blue green traffic progressive delivery pause promote abort metrics",
 };
 
-const sectionGroups = ["Account", "Team & security", "AI", "Delivery"] as const;
-const sections: Array<{ id: Section; label: string; icon: typeof CircleUserRound; group:typeof sectionGroups[number] }> = [
-  { id: "general", group: "Account", label: "General", icon: Settings2 },
-  { id: "profile", group: "Account", label: "Profile", icon: CircleUserRound },
-  { id: "appearance", group: "Account", label: "Appearance", icon: Palette },
-  { id: "plan", group: "Account", label: "Plan & usage", icon: CreditCard },
-  { id: "permissions", group: "Team & security", label: "Permissions", icon: ShieldCheck },
-  { id: "identity", group: "Team & security", label: "Identity", icon: KeyRound },
-  { id: "audit", group: "Team & security", label: "Audit", icon: ScrollText },
-  { id: "api-keys", group: "Team & security", label: "API keys", icon: KeyRound },
-  { id: "agents", group: "AI", label: "Agents", icon: Bot },
-  { id: "models", group: "AI", label: "Models", icon: Code2 },
-  { id: "environments", group: "Delivery", label: "Environments", icon: Server },
-  { id: "checks", group: "Delivery", label: "Checks", icon: ShieldCheck },
-  { id: "tenants", group: "Delivery", label: "Tenants", icon: Server },
-  { id: "rollouts", group: "Delivery", label: "Live rollouts", icon: Server },
-  { id: "git", group: "Delivery", label: "Git & PRs", icon: GitBranch },
-  { id: "worktrees", group: "Delivery", label: "Worktrees", icon: Trees },
-  { id: "integrations", group: "Delivery", label: "Integrations", icon: Link2 },
+type SettingsGroup = "account" | "team" | "ai" | "delivery";
+const settingsGroups: ReadonlyArray<{ id: SettingsGroup; label: string }> = [
+  { id: "account", label: "Account" },
+  { id: "team", label: "Team & security" },
+  { id: "ai", label: "AI" },
+  { id: "delivery", label: "Delivery" },
 ];
+const settingsGroupIds = settingsGroups.map(group => group.id);
+const sections: Array<{ id: Section; label: string; icon: typeof CircleUserRound; group: SettingsGroup }> = [
+  { id: "general", group: "account", label: "General", icon: Settings2 },
+  { id: "profile", group: "account", label: "Profile", icon: CircleUserRound },
+  { id: "appearance", group: "account", label: "Appearance", icon: Palette },
+  { id: "plan", group: "account", label: "Plan & usage", icon: CreditCard },
+  { id: "permissions", group: "team", label: "Permissions", icon: ShieldCheck },
+  { id: "identity", group: "team", label: "Identity", icon: KeyRound },
+  { id: "audit", group: "team", label: "Audit", icon: ScrollText },
+  { id: "api-keys", group: "team", label: "API keys", icon: KeyRound },
+  { id: "agents", group: "ai", label: "Agents", icon: Bot },
+  { id: "models", group: "ai", label: "Models", icon: Code2 },
+  { id: "environments", group: "delivery", label: "Environments", icon: Server },
+  { id: "checks", group: "delivery", label: "Checks", icon: ShieldCheck },
+  { id: "tenants", group: "delivery", label: "Tenants", icon: Server },
+  { id: "rollouts", group: "delivery", label: "Live rollouts", icon: Server },
+  { id: "git", group: "delivery", label: "Git & PRs", icon: GitBranch },
+  { id: "worktrees", group: "delivery", label: "Worktrees", icon: Trees },
+  { id: "integrations", group: "delivery", label: "Integrations", icon: Link2 },
+];
+const sectionIds = sections.map(section => section.id);
+/** Per-device memory of the Settings group and sub-section (a convenience; see rememberedTab). */
+export const SETTINGS_GROUP_STORAGE_KEY = "v19.settings.group";
+export const SETTINGS_SECTION_STORAGE_KEY = "v19.settings.section";
+function groupOf(section: Section): SettingsGroup { return sections.find(item => item.id === section)?.group ?? "account"; }
+function firstSectionOf(group: SettingsGroup): Section { return sections.find(item => item.group === group)?.id ?? "general"; }
+function sectionMatches(section: (typeof sections)[number], query: string) { return `${section.label} ${sectionKeywords[section.id]}`.toLowerCase().includes(query); }
+/** Restores the remembered sub-section when it belongs to the remembered group, otherwise opens that group's first section. */
+function rememberedSection(group: SettingsGroup): Section {
+  const stored = readRememberedTab<Section | "">(SETTINGS_SECTION_STORAGE_KEY, sectionIds, "");
+  return stored && groupOf(stored) === group ? stored : firstSectionOf(group);
+}
 
 export function SettingsView({ identity, initialSection, onClose, onOpenRepository, onOpenDeployments, onSignOut, desktopUsage, usageRequest }: { onOpenDeployments?: () => void; onSignOut?: () => Promise<void>; identity: VerifiedDesktopIdentity; initialSection?: "models" | "agents" | "plan" | "integrations" | "environments" | "permissions" | "git"; desktopUsage?: DesktopUsageRead; usageRequest?: number; onOpenRepository?: () => void; onClose?: () => void }) {
   const [governancePreview, setGovernancePreview] = useState<"records" | "limits">();
   const [search, setSearch] = useState("");
-  const [active, setActive] = useState<Section>(initialSection ?? "general");
+  const [rememberedGroup, rememberGroup] = useRememberedTab<SettingsGroup>(SETTINGS_GROUP_STORAGE_KEY, settingsGroupIds, "account");
+  const [active, setActive] = useState<Section>(() => initialSection ?? rememberedSection(rememberedGroup));
+  const activeGroup = groupOf(active);
+  /** Last sub-section opened in each group during this visit, so switching groups returns to it. */
+  const lastInGroup = useRef(new Map<SettingsGroup, Section>([[groupOf(active), active]]));
   const sectionContent = useRef<HTMLDivElement>(null);
   const sectionNav = useRef<HTMLElement>(null);
   const sectionSearch = useRef<HTMLInputElement>(null);
@@ -170,18 +195,37 @@ export function SettingsView({ identity, initialSection, onClose, onOpenReposito
   }, [active]);
 
   useEffect(() => {
-    if (initialSection) openSection(initialSection);
+    if (initialSection) openSection(initialSection, false);
   }, [initialSection, usageRequest]);
 
-  function openSection(section: Section) {
+  /** Selects a section (and therefore its group and sub-tab). `remember` is false for deep links from elsewhere in the app. */
+  function selectSection(section: Section, remember = true) {
+    lastInGroup.current.set(groupOf(section), section);
+    if (remember) {
+      rememberGroup(groupOf(section));
+      writeRememberedTab(SETTINGS_SECTION_STORAGE_KEY, section);
+    }
+    setActive(section);
+  }
+
+  function openSection(section: Section, remember = true) {
     setSearch("");
     if (section === active) {
+      if (remember) selectSection(section);
       sectionContent.current?.focus();
       return;
     }
     focusSectionOnChange.current = true;
-    setActive(section);
+    selectSection(section, remember);
   }
+
+  function openGroup(group: SettingsGroup) {
+    if (group === activeGroup) return;
+    selectSection(lastInGroup.current.get(group) ?? firstSectionOf(group));
+  }
+
+  const query = search.trim().toLowerCase();
+  const searchResults = query ? sections.filter(section => sectionMatches(section, query)) : [];
 
   const [prefs, setPrefs] = useState<DesktopPreferences | null>(null);
   const [preferenceReadFailed, setPreferenceReadFailed] = useState(false);
@@ -259,41 +303,53 @@ export function SettingsView({ identity, initialSection, onClose, onOpenReposito
         </div>
       </header>
       <div className="studio-settings-grid grid min-h-0 flex-1">
-        <nav ref={sectionNav} aria-label="Settings sections" className="min-h-0 overflow-y-auto border-r border-white/6 bg-axiom-surface px-3 pb-5 pt-8">
+        <nav ref={sectionNav} aria-label="Settings sections" className="studio-settings-tabs">
           <p className="studio-settings-nav-label">Workspace settings</p>
-          <label className="mb-4 flex items-center gap-2 rounded-lg border border-white/8 bg-white/2.5 px-2.5 py-2 text-zinc-500">
-            <Search aria-hidden className="h-3.5 w-3.5 shrink-0" />
-            <input data-help-id="settings.workspace.section-search" ref={sectionSearch} type="search" aria-label="Search settings" aria-keyshortcuts="/" placeholder="Search settings" value={search} onChange={event => setSearch(event.target.value)} className="min-w-0 w-full bg-transparent text-xs text-zinc-200 outline-hidden placeholder:text-zinc-400" />
-            <kbd aria-hidden="true" className="studio-settings-search-key">/</kbd>
-          </label>
-          {search.trim() && !sections.some(section => `${section.label} ${sectionKeywords[section.id]}`.toLowerCase().includes(search.trim().toLowerCase())) && <p role="status" className="px-3 py-2 text-xs text-zinc-500">No matching settings.</p>}
-          {sectionGroups.map(group => {const visible=sections.filter(section=>section.group===group&&(!search.trim()||`${section.label} ${sectionKeywords[section.id]}`.toLowerCase().includes(search.trim().toLowerCase())));return visible.length>0&&<div key={group} role="group" aria-label={group} className="mb-4"><p className="mb-1 px-3 text-[10px] font-medium uppercase tracking-wider text-zinc-500">{group}</p>{visible.map(({ id, label, icon: Icon }) => (
-            <button data-help-id="settings.workspace.section-select"
-              key={id}
-              type="button"
-              onClick={() => openSection(id)}
-              aria-current={active === id ? "page" : undefined}
-              className={`relative flex w-full items-center gap-3 rounded-md py-2 pl-3 pr-2 text-left text-[13px] transition-colors ${
-                active === id ? "bg-white/6 text-white" : "text-zinc-500 hover:text-zinc-300"
-              }`}
-            >
-              {active === id && <span aria-hidden className="absolute left-0 top-1/2 h-4 w-[2px] -translate-y-1/2 rounded-full bg-white" />}
-              <Icon aria-hidden className="h-[15px] w-[15px]" strokeWidth={1.75} />
-              <span>{label}</span>
-            </button>
-          ))}</div>})}
-          <div className="mt-6 border-t border-white/6 pl-3 pt-5">
-            <p className="text-[10px] uppercase tracking-[0.16em] text-zinc-400">Current workspace</p>
-            <p className="mt-2 truncate text-xs text-white" title={identity.organizationId}>{identity.workspaceName ?? identity.organizationId}</p>
-            <p className="mt-1 text-[11px] text-zinc-400">{identity.kind === "desktop_session" ? "Signed in on this computer" : "Signed in with an administrator key"}</p>
+          <div className="studio-settings-tabs-top">
+            <label className="studio-settings-tabs-search flex items-center gap-2 rounded-lg border border-white/8 bg-white/2.5 px-2.5 py-2 text-zinc-500">
+              <Search aria-hidden className="h-3.5 w-3.5 shrink-0" />
+              <input data-help-id="settings.workspace.section-search" ref={sectionSearch} type="search" aria-label="Search settings" aria-keyshortcuts="/" placeholder="Search settings" value={search} onChange={event => setSearch(event.target.value)} className="min-w-0 w-full bg-transparent text-xs text-zinc-200 outline-hidden placeholder:text-zinc-400" />
+              <kbd aria-hidden="true" className="studio-settings-search-key">/</kbd>
+            </label>
+            <div className="studio-settings-tabs-workspace">
+              <p className="text-[10px] uppercase tracking-[0.16em] text-zinc-400">Current workspace</p>
+              <p className="mt-1 truncate text-xs text-white" title={identity.organizationId}>{identity.workspaceName ?? identity.organizationId}</p>
+              <p className="mt-0.5 text-[11px] text-zinc-400">{identity.kind === "desktop_session" ? "Signed in on this computer" : "Signed in with an administrator key"}</p>
+            </div>
+            {onClose && <button data-help-id="settings.workspace.back-to-workspace" type="button" onClick={onClose} className="flex items-center gap-2 rounded-md px-3 py-2 text-[13px] text-zinc-400 hover:bg-white/4 hover:text-white"><ArrowLeft aria-hidden className="h-4 w-4" />Back to workspace</button>}
           </div>
-          {onClose && <button data-help-id="settings.workspace.back-to-workspace" type="button" onClick={onClose} className="mt-3 flex items-center gap-2 rounded-md px-3 py-2 text-[13px] text-zinc-400 hover:bg-white/4 hover:text-white"><ArrowLeft aria-hidden className="h-4 w-4" />Back to workspace</button>}
+          {query ? <div className="studio-settings-search-results" aria-label="Matching settings">
+            {searchResults.length === 0 && <p role="status" className="px-3 py-2 text-xs text-zinc-500">No matching settings.</p>}
+            {settingsGroups.map(group => {
+              const visible = searchResults.filter(section => section.group === group.id);
+              return visible.length > 0 && <div key={group.id} role="group" aria-label={group.label} className="studio-settings-search-group">
+                <p className="studio-settings-search-group-label">{group.label}</p>
+                {visible.map(({ id, label, icon: Icon }) => (
+                  <button data-help-id="settings.workspace.section-select"
+                    key={id}
+                    type="button"
+                    onClick={() => openSection(id)}
+                    aria-current={active === id ? "page" : undefined}
+                    className={`relative flex items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-[13px] ${active === id ? "bg-white/6 text-white" : "text-zinc-400 hover:text-zinc-200"}`}
+                  >
+                    <Icon aria-hidden className="h-[14px] w-[14px]" strokeWidth={1.75} />
+                    <span>{label}</span>
+                  </button>
+                ))}
+              </div>;
+            })}
+          </div> : <>
+            <PageTabs idPrefix="settings-group" label="Settings groups" tabs={settingsGroups} current={activeGroup} onChange={openGroup} className="studio-settings-group-tabs" />
+            {settingsGroups.map(group => <PageTabPanel key={group.id} tabsPrefix="settings-group" id={group.id} current={activeGroup} className="studio-settings-group-panel">
+              <PageTabs idPrefix="settings-section" label={`${group.label} sections`} tabs={sections.filter(section => section.group === group.id)} current={active} onChange={section => selectSection(section)} className="studio-settings-sub-tabs" />
+            </PageTabPanel>)}
+          </>}
         </nav>
 
         <div ref={sectionContent} role="region" aria-label="Current settings section" tabIndex={-1} onKeyDown={event => {
           if (event.key !== "Escape" || event.defaultPrevented || event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229 ||
             (event.target instanceof Element && event.target.closest('input, select, textarea, [contenteditable], [role="dialog"], [role="alertdialog"]'))) return;
-          const selected = sectionNav.current?.querySelector<HTMLButtonElement>('button[aria-current="page"]');
+          const selected = sectionNav.current?.querySelector<HTMLButtonElement>(`#${pageTabId("settings-section", active)}, button[aria-current="page"]`);
           const target = selected ?? sectionSearch.current;
           if (!target) return;
           event.preventDefault();
@@ -303,6 +359,7 @@ export function SettingsView({ identity, initialSection, onClose, onOpenReposito
           {error && <div role="alert" className="mb-5 rounded-xl border border-red-500/20 bg-red-500/10 px-4 py-3 text-sm text-red-200">{error}</div>}
           {savingPreferences && <p role="status" className="mb-5 text-xs text-zinc-400">Saving on this computer…</p>}
           {saved && <div role="status" className="mb-5 flex items-center gap-2 rounded-xl border border-emerald-500/20 bg-emerald-500/10 px-4 py-3 text-sm text-emerald-200"><Check className="h-4 w-4" />Saved on this computer.</div>}
+          <PageTabPanel tabsPrefix="settings-section" id={active} current={active} className="studio-settings-section-panel">
           <fieldset className="m-0 min-w-0 border-0 p-0">
           <legend className="sr-only">Settings controls</legend>
           {active === "general" && <GeneralSection identity={identity} onOpenSection={openSection} {...preferenceControls} preferenceReadFailed={preferenceReadFailed} onOpenGovernance={() => setGovernancePreview("records")} onOpenExecutionLimits={() => setGovernancePreview("limits")} />}
@@ -314,7 +371,7 @@ export function SettingsView({ identity, initialSection, onClose, onOpenReposito
           {active === "permissions" && <PermissionsSection identity={identity} />}
             {active === "git" && <GitSection />}
           {active === "environments" && <EnvironmentsSection identity={identity} onOpenDeployments={onOpenDeployments} />}
-          {active === "identity" && <><IdentitySection identity={identity} /><ChatApprovalsSection /><EnterpriseSection /></>}
+          {active === "identity" && <IdentityPages identity={identity} />}
           {active === "audit" && <section aria-label="Audit" className="space-y-5">
             <SectionHeading title="Audit" detail="Every deploy, approval, rollback and settings change is recorded. Review it in the browser, export it for an auditor, download a signed evidence pack per release, or stream it to your SIEM." />
             <div className="flex flex-wrap items-start gap-3">
@@ -336,6 +393,7 @@ export function SettingsView({ identity, initialSection, onClose, onOpenReposito
           {active === "tenants" && <TenantsSection />}
           {active === "rollouts" && <RolloutsSection />}
           </fieldset>
+          </PageTabPanel>
         </div></div>
       </div>
 
@@ -1988,6 +2046,26 @@ interface IdentityProviderListItem {
   id: string; protocol: string; status: string; issuerOrEntityId: string; managedDomains: string[]; requireMfaClaim: boolean; revokedAt: string | null;
   oidcClientId?: string | null; clientSecretSet?: boolean; lastTestAssertionAt?: string | null; enforceSso?: boolean;
   domainVerification?: Array<{ domain: string; record: string; value: string; verified: boolean }>;
+}
+
+type IdentityPage = "sign-in" | "chat" | "enterprise";
+const identityPages: ReadonlyArray<{ id: IdentityPage; label: string }> = [
+  { id: "sign-in", label: "Company sign-in" },
+  { id: "chat", label: "Approve from chat" },
+  { id: "enterprise", label: "Enterprise" },
+];
+/**
+ * Identity holds three separate settings (company sign-in, chat approvals, enterprise linking).
+ * They read as short sub-pages; all three stay mounted (hidden) so in-progress forms survive switching.
+ */
+function IdentityPages({ identity }: { identity: VerifiedDesktopIdentity }) {
+  const [page, setPage] = useState<IdentityPage>("sign-in");
+  return <div className="studio-settings-identity-pages">
+    <PageTabs idPrefix="settings-identity" label="Identity pages" tabs={identityPages} current={page} onChange={setPage} className="studio-settings-page-tabs" />
+    <PageTabPanel tabsPrefix="settings-identity" id="sign-in" current={page} className="studio-settings-section-panel"><IdentitySection identity={identity} /></PageTabPanel>
+    <PageTabPanel tabsPrefix="settings-identity" id="chat" current={page} className="studio-settings-section-panel"><ChatApprovalsSection /></PageTabPanel>
+    <PageTabPanel tabsPrefix="settings-identity" id="enterprise" current={page} className="studio-settings-section-panel"><EnterpriseSection /></PageTabPanel>
+  </div>;
 }
 
 function IdentitySection({ identity }: { identity?: VerifiedDesktopIdentity }) {

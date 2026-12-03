@@ -5,6 +5,7 @@ import { DesktopDialog } from "../components/DesktopDialog";
 import { CloneRepositoryPanel } from "../components/CloneRepositoryPanel";
 import { desktopClient } from "../lib/desktopClient";
 import { useSearchShortcut } from "../lib/useSearchShortcut";
+import { subscribeNavigationIntent, takeNavigationIntent } from "../lib/navigationIntent";
 import "./RepositoryDirectoryView.css";
 
 const providers = {github: "GitHub", gitlab: "GitLab", azuredevops: "Azure DevOps", other: "Other"};
@@ -116,6 +117,23 @@ export function RepositoryDirectoryView({active, canRead, onOpenLocal, onConnect
   const [query, setQuery] = useState("");
   const [provider, setProvider] = useState("");
   const [workflowFilter, setWorkflowFilter] = useState<WorkflowFilter>("all");
+  /**
+   * Repositories with at least one open pull request. The directory only records a count per repository,
+   * not reviewers, so the sidebar's "review requested" hint narrows to these and says so honestly.
+   */
+  const [openPrsOnly, setOpenPrsOnly] = useState(false);
+  const [reviewNote, setReviewNote] = useState(false);
+  const reviewNoteRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const apply = () => {
+      if (!takeNavigationIntent("repository-workspace")) return;
+      setOpenPrsOnly(true);
+      setReviewNote(true);
+      setPage(0);
+    };
+    apply();
+    return subscribeNavigationIntent(apply);
+  }, []);
   const [layout, setLayout] = useState<"list" | "grid">(() => { try { return globalThis.localStorage?.getItem("v19.repositories.layout") === "grid" ? "grid" : "list"; } catch { return "list"; } });
   const chooseLayout = (next: "list" | "grid") => { setLayout(next); try { globalThis.localStorage?.setItem("v19.repositories.layout", next); } catch { /* per-viewer convenience only */ } };
   const [syncOrder, setSyncOrder] = useState<WorkflowSyncOrder>("");
@@ -172,10 +190,15 @@ export function RepositoryDirectoryView({active, canRead, onOpenLocal, onConnect
   const counts = workflowFilters.map(({id}) => rows.filter(row => matchesWorkflow(row, id)).length);
   const needle = query.trim().toLocaleLowerCase();
   const matching = rows.filter(row => (!provider || provider === row.provider)
+    && (!openPrsOnly || row.openPrCount > 0)
     && matchesWorkflow(row, workflowFilter)
     && (`${row.displayName} ${row.defaultBranch}`.toLocaleLowerCase().includes(needle)
       || row.lastWorkflow?.commitSha?.toLowerCase().startsWith(needle)));
   if (syncOrder) matching.sort((a, b) => compareWorkflowSync(a, b, syncOrder));
+  const reviewNoteVisible = reviewNote && openPrsOnly && canRead && directory.state === "ready";
+  useEffect(() => {
+    if (reviewNoteVisible && active) reviewNoteRef.current?.focus({preventScroll: false});
+  }, [reviewNoteVisible, active]);
   const pageCount = Math.ceil(matching.length / pageSize);
   const safePage = Math.min(page, Math.max(0, pageCount - 1));
   const firstPageButton = Math.max(0, Math.min(safePage - 1, pageCount - 3));
@@ -230,6 +253,10 @@ export function RepositoryDirectoryView({active, canRead, onOpenLocal, onConnect
             {Object.entries(providers).map(([id, label]) => <option key={id} value={id}>{label}</option>)}
           </select>
         </div>
+        <button type="button" className="btn-secondary" aria-pressed={openPrsOnly}
+          onClick={() => { setOpenPrsOnly(value => !value); setReviewNote(false); setPage(0); }}>
+          With open pull requests
+        </button>
         <div className="studio-repository-table-tools">
           <details className="studio-repository-columns" onKeyDown={event => {
             if (event.key !== "Escape" || event.nativeEvent.isComposing || !event.currentTarget.open) return;
@@ -268,6 +295,11 @@ export function RepositoryDirectoryView({active, canRead, onOpenLocal, onConnect
           </div>
         </div>
       </div>
+      {reviewNoteVisible && <div ref={reviewNoteRef} tabIndex={-1} role="status" className="studio-repository-access-note">
+        <span>Looking for pull requests waiting for your review: showing repositories with open pull requests. This directory records only how many are open, so open a repository's pull requests in V19 Code to see which ones request you.</span>
+        <button type="button" className="btn-secondary" onClick={() => { setReviewNote(false); setOpenPrsOnly(false); setPage(0); }}>Show all repositories</button>
+        <button type="button" className="btn-secondary" aria-label="Dismiss review note" onClick={() => setReviewNote(false)}>Dismiss</button>
+      </div>}
       {directory.state === "loading" && <p role="status">Loading repositories…</p>}
       {directory.state === "unavailable" && <p role="alert">Repository directory is unavailable. Refresh to try again.</p>}
       {directory.state === "ready" && <>

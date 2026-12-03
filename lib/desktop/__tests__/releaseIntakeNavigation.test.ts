@@ -649,8 +649,9 @@ it('opens the named workspace configuration sections without a preference or pol
     expect(within(current).getByRole('heading', {name: new RegExp(destination, "i")})).toBeTruthy();
     expect(document.activeElement).toBe(current);
     fireEvent.keyDown(current, {key: 'Escape'});
-    expect(document.activeElement).toBe(screen.getByRole('button', {name: destination}));
-    fireEvent.click(screen.getByRole('button', {name: /^General$/}));
+    expect(document.activeElement).toBe(screen.getByRole('tab', {name: destination}));
+    fireEvent.click(screen.getByRole('tab', {name: 'Account'}));
+    expect(screen.getByRole('tab', {name: 'General'}).getAttribute('aria-selected')).toBe('true');
   }
   expect(requests.every(request => request.method === 'GET' || request.method === 'HEAD')).toBe(true);
 });
@@ -687,7 +688,8 @@ it('opens the existing browser audit log from Settings and shows a retryable lau
   ports.open.mockRejectedValueOnce(new Error('fixture_external_open_forbidden')).mockResolvedValueOnce(undefined);
   render(createElement(App));
   fireEvent.click(await screen.findByRole('button', {name: /^Settings$/}));
-  fireEvent.click(screen.getByRole('button', {name: /^Audit$/}));
+  fireEvent.click(screen.getByRole('tab', {name: 'Team & security'}));
+  fireEvent.click(screen.getByRole('tab', {name: /^Audit$/}));
   const audit = screen.getByRole('button', {name: 'View audit log'});
   expect(audit.getAttribute('aria-describedby')).toBe('settings-audit-scope');
   audit.focus();
@@ -978,21 +980,24 @@ it("enters a Settings section from search and returns to its exact row", async (
   fireEvent.click(await screen.findByRole("button", {name: "Settings"}));
   const nav = within(screen.getByRole("navigation", {name: "Settings sections"}));
   const search = nav.getByRole("searchbox", {name: "Search settings"});
-  const general = nav.getByRole("button", {name: "General"});
+  const general = nav.getByRole("tab", {name: "General"});
   general.focus();
   expect(fireEvent.keyDown(general, {key: "/"})).toBe(false);
   expect(document.activeElement).toBe(search);
   expect(fireEvent.keyDown(search, {key: "/"})).toBe(true);
   fireEvent.change(search, {target: {value: "permission"}});
-  const row = nav.getByRole("button", {name: "Permissions"});
-  fireEvent.click(row);
+  // Search spans every group: Permissions lives under Team & security while Account is selected.
+  fireEvent.click(nav.getByRole("button", {name: "Permissions"}));
   const content = screen.getByRole("region", {name: "Current settings section"});
   expect(document.activeElement).toBe(content);
-  expect(row.getAttribute("aria-current")).toBe("page");
   expect(search).toHaveProperty("value", "");
+  expect(nav.getByRole("tab", {name: "Team & security"}).getAttribute("aria-selected")).toBe("true");
+  const row = nav.getByRole("tab", {name: "Permissions"});
+  expect(row.getAttribute("aria-selected")).toBe("true");
   fireEvent.keyDown(content, {key: "Escape"});
   expect(document.activeElement).toBe(row);
-  fireEvent.click(row);
+  fireEvent.change(search, {target: {value: "permission"}});
+  fireEvent.click(nav.getByRole("button", {name: "Permissions"}));
   expect(document.activeElement).toBe(content);
   expect(requests.every(request => request.method === "GET" || request.method === "HEAD")).toBe(true);
 });
@@ -1028,7 +1033,7 @@ it("opens the existing profile from the account overview and returns focus to it
   expect(document.activeElement).toBe(content);
   fireEvent.keyDown(content, {key: "Escape"});
   const nav = within(screen.getByRole("navigation", {name: "Settings sections"}));
-  expect(document.activeElement).toBe(nav.getByRole("button", {name: "Profile"}));
+  expect(document.activeElement).toBe(nav.getByRole("tab", {name: "Profile"}));
   expect(requests.every(request => request.method === "GET" || request.method === "HEAD")).toBe(true);
 });
 
