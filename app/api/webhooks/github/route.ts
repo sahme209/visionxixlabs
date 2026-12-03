@@ -14,6 +14,7 @@ import {
 } from "@/lib/releaseops/githubWebhookResponder";
 import { fireGitDeployTriggersForDelivery } from "@/lib/releaseops/gitDeployTriggersServer";
 import { handlePreviewDeliveryNow } from "@/lib/releaseops/previewEnvironmentsServer";
+import { handleHostingPreviewDelivery } from "@/lib/hosting/hostingApps";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -70,6 +71,8 @@ export async function POST(req: NextRequest): Promise<Response> {
     try {
       after(async () => {
         try { await handlePreviewDeliveryNow(eventKind, payload); } catch { /* recorded per preview */ }
+        // V19 Hosting previews: each same-repository pull request of a hosted app gets its own URL.
+        try { await handleHostingPreviewDelivery(eventKind, payload); } catch { /* recorded per app */ }
       });
     } catch (err) {
       console.error("[GitHub Webhook] preview environments could not be scheduled:", err instanceof Error ? err.name : "unknown");

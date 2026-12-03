@@ -1,13 +1,20 @@
 import "server-only";
 /**
- * V19 Hosting IO boundary: composes lib/hosting/hostingKernel.ts with Prisma.
+ * V19 Hosting IO boundary: composes lib/hosting/hostingKernel.ts and hostingPlatform.ts with Prisma.
  * Agent calls are authenticated with the server's own credential (only its hash is stored).
  */
+import { gunzipSync } from "node:zlib";
+import { readFileSync } from "node:fs";
 import { prisma } from "@/lib/db";
 import { appendAuditEvent, type AuditEventRepo } from "@/lib/releaseops/auditEventResponder";
 import { announceDeploymentOutcome } from "@/lib/releaseops/deploymentOutcomeEvents";
 import { recordFailedDeploymentIncident, type FailedDeploymentIncidentRepo } from "@/lib/releaseops/failedDeploymentIncident";
+import { pickSecrets, secretContext } from "@/lib/releaseops/releaseSecrets";
+import { decryptScopedCredential } from "@/lib/security/credentialVault";
+import { resolveTenantScopedToken } from "@/lib/connectors/github/resolveTenantScopedToken";
 import { canMove, cleanFacts, configPairs, desiredState, executionOutcome, hashToken, newServerCredential, tokenShapeOk, type RolloutReport, type RolloutRow, type RolloutStatus, type ServerFacts } from "@/lib/hosting/hostingKernel";
+import { buildImageTag, defaultHost, MAX_LOG_CHUNKS_PER_ROLLOUT, METRIC_RETENTION_MS, secretEnvKey, type LogBatch, type MetricsSample, type RouteStatus } from "@/lib/hosting/hostingPlatform";
+import { stripTopDirectory } from "@/lib/hosting/tarStrip";
 
 export type HostingServerRow = NonNullable<Awaited<ReturnType<typeof prisma.hostingServer.findUnique>>>;
 
@@ -39,14 +46,17 @@ export async function enrollServer(token: string, facts: unknown, now = new Date
   }
 }
 
-async function finishExecution(organizationId: string, executionId: string, status: RolloutStatus, reason: string | null): Promise<void> {
+async function finishExecution(organizationId: string, executionId: string | null, status: RolloutStatus, reason: string | null, builtImageId?: string | null): Promise<void> {
+  if (!executionId) return;
   const outcome = executionOutcome(status);
   const execution = await prisma.deploymentExecution.findFirst({ where: { id: executionId, organizationId } });
   if (!execution || execution.status === "completed") return;
   const now = new Date();
+  // A server build pins the exact bytes from here on: promotions and rollbacks on the same server reuse them.
+  const digest = builtImageId && !execution.artifactDigest ? { artifactDigest: builtImageId } : {};
   const moved = await prisma.deploymentExecution.updateMany({
     where: { id: executionId, organizationId, status: execution.status },
-    data: { status: outcome.status, conclusion: outcome.conclusion, lastObservedAt: now, ...(outcome.status === "completed" ? { completedAt: now } : {}) },
+    data: { status: outcome.status, conclusion: outcome.conclusion, lastObservedAt: now, ...digest, ...(outcome.status === "completed" ? { completedAt: now } : {}) },
   });
   if (moved.count !== 1 || outcome.status !== "completed") return;
   await appendAuditEvent(prisma as unknown as AuditEventRepo, {
@@ -54,40 +64,109 @@ async function finishExecution(organizationId: string, executionId: string, stat
     outcome: outcome.conclusion === "success" ? "ok" : "error",
     summary: status === "healthy" ? "The hosting server started the new version and its health check passed." : status === "superseded" ? "A newer deploy of the same app replaced this one before it started." : `The hosting server could not start the new version${reason ? `: ${reason}` : ""}. The previous version keeps serving.`,
     actorUserId: null,
-    detailJson: { repositoryFullName: execution.repositoryFullName, environmentId: execution.environmentId, hosted: true },
+    detailJson: { repositoryFullName: execution.repositoryFullName, environmentId: execution.environmentId, hosted: true, ...(builtImageId ? { builtImageId } : {}) },
   }).catch(() => undefined);
   await announceDeploymentOutcome(execution, outcome.conclusion).catch(() => undefined);
   if (status === "failed") await recordFailedDeploymentIncident(prisma as unknown as FailedDeploymentIncidentRepo, { execution, conclusion: "failure", rollback: "not_started", workflowUrl: null }).catch(() => undefined);
 }
 
-const ROLLOUT_SELECT = { id: true, slot: true, image: true, commitSha: true, port: true, healthPath: true, domains: true, config: true, status: true, createdAt: true, executionId: true, organizationId: true } as const;
+const ROLLOUT_SELECT = { id: true, slot: true, image: true, commitSha: true, port: true, healthPath: true, domains: true, config: true, status: true, createdAt: true, executionId: true, organizationId: true, buildMode: true, dockerfilePath: true, builtImageId: true, kind: true, logsWatchedUntil: true, environmentId: true, appId: true, removedAt: true } as const;
 
-/** What this server should run, per slot. Older rollouts still waiting behind a newer one are superseded. */
-export async function readDesiredState(server: HostingServerRow) {
-  const targets = await prisma.hostingTarget.findMany({ where: { serverId: server.id, organizationId: server.organizationId }, select: { slot: true } });
-  const slots = targets.map((t) => t.slot);
-  const rows = slots.length ? await prisma.hostingRollout.findMany({ where: { serverId: server.id, organizationId: server.organizationId, slot: { in: slots } }, orderBy: { createdAt: "desc" }, take: 500, select: ROLLOUT_SELECT }) : [];
+/** The secrets an app receives in one environment, decrypted for the agent only. Previews get none. */
+async function secretsFor(organizationId: string, appId: string | null, environmentId: string | null): Promise<Array<[string, string]>> {
+  if (!appId || !environmentId) return [];
+  const app = await prisma.hostingApp.findFirst({ where: { id: appId, organizationId }, select: { secretNames: true } });
+  if (!app || app.secretNames.length === 0) return [];
+  const rows = await prisma.releaseSecret.findMany({ where: { organizationId, name: { in: app.secretNames }, environmentId: { in: [environmentId, ""] } }, select: { id: true, name: true, environmentId: true, ciphertext: true } });
+  const out: Array<[string, string]> = [];
+  for (const [name, row] of pickSecrets(rows, environmentId)) {
+    try { out.push([secretEnvKey(name), decryptScopedCredential(row.ciphertext, secretContext(organizationId, name, row.environmentId))]); } catch { /* a value that can't be decrypted is skipped */ }
+  }
+  if (out.length) await prisma.releaseSecret.updateMany({ where: { id: { in: rows.map((r) => r.id) } }, data: { lastReadAt: new Date() } }).catch(() => undefined);
+  return out;
+}
+
+/** What this server should run, per slot, which preview slots to remove, and how soon to ask again. */
+export async function readDesiredState(server: HostingServerRow, now = new Date()) {
+  const [targets, previewRows] = await Promise.all([
+    prisma.hostingTarget.findMany({ where: { serverId: server.id, organizationId: server.organizationId }, select: { slot: true } }),
+    prisma.hostingRollout.findMany({ where: { serverId: server.id, organizationId: server.organizationId, kind: "preview", createdAt: { gt: new Date(now.getTime() - 30 * 86_400_000) } }, select: { slot: true, removedAt: true, createdAt: true }, orderBy: { createdAt: "desc" }, take: 500 }),
+  ]);
+  // A preview slot is live while its newest rollout was not removed; removed ones are cleaned off the server for 7 days.
+  const newestPreview = new Map<string, { removedAt: Date | null }>();
+  for (const r of previewRows) if (!newestPreview.has(r.slot)) newestPreview.set(r.slot, { removedAt: r.removedAt });
+  const livePreviewSlots = [...newestPreview.entries()].filter(([, v]) => !v.removedAt).map(([slot]) => slot);
+  const remove = [...newestPreview.entries()].filter(([, v]) => v.removedAt && now.getTime() - v.removedAt.getTime() < 7 * 86_400_000).map(([slot]) => slot);
+  const slots = [...new Set([...targets.map((t) => t.slot), ...livePreviewSlots])];
+  const rows = slots.length ? await prisma.hostingRollout.findMany({ where: { serverId: server.id, organizationId: server.organizationId, slot: { in: slots }, status: { not: "removed" } }, orderBy: { createdAt: "desc" }, take: 500, select: ROLLOUT_SELECT }) : [];
   const state = desiredState(rows as unknown as RolloutRow[]);
   for (const slot of state) {
     for (const id of slot.superseded) {
       const row = rows.find((r) => r.id === id);
       if (!row) continue;
-      const moved = await prisma.hostingRollout.updateMany({ where: { id, serverId: server.id, status: row.status }, data: { status: "superseded", finishedAt: new Date(), reason: "A newer deploy of this app replaced it before it started." } }).catch(() => ({ count: 0 }));
+      const moved = await prisma.hostingRollout.updateMany({ where: { id, serverId: server.id, status: row.status }, data: { status: "superseded", finishedAt: now, reason: "A newer deploy of this app replaced it before it started." } }).catch(() => ({ count: 0 }));
       if (moved.count === 1) await finishExecution(server.organizationId, row.executionId, "superseded", null).catch(() => undefined);
     }
   }
-  const view = (r: RolloutRow | null) => r ? { rolloutId: r.id, image: r.image, commitSha: r.commitSha, port: r.port, healthPath: r.healthPath, domains: r.domains, config: configPairs(r.config) } : null;
-  return state.map((s) => ({ slot: s.slot, current: view(s.current), next: view(s.next) }));
+  const publicIp = cleanFacts(server.facts).publicIp;
+  const byId = new Map(rows.map((r) => [r.id, r]));
+  let fast = false;
+  const view = async (r: RolloutRow | null, role: "current" | "next") => {
+    if (!r) return null;
+    const row = byId.get(r.id)!;
+    const watched = Boolean(row.logsWatchedUntil && row.logsWatchedUntil.getTime() > now.getTime());
+    if (watched || role === "next") fast = true;
+    const host = defaultHost(r.slot, publicIp);
+    const needsBuild = row.buildMode === "dockerfile" && !row.builtImageId;
+    return {
+      rolloutId: r.id, kind: row.kind, commitSha: r.commitSha, port: r.port, healthPath: r.healthPath,
+      image: row.builtImageId ?? r.image,
+      ...(needsBuild ? { build: { tag: buildImageTag(r.slot, r.commitSha), dockerfile: row.dockerfilePath ?? "Dockerfile", sourcePath: `/api/hosting/agent/source?rollout=${encodeURIComponent(r.id)}` } } : {}),
+      domains: [...new Set([...(host ? [host] : []), ...r.domains])],
+      config: configPairs(r.config),
+      secrets: await secretsFor(server.organizationId, row.appId, row.environmentId).catch(() => []),
+      watchLogs: watched,
+    };
+  };
+  const slotsView = [];
+  for (const s of state) slotsView.push({ slot: s.slot, current: await view(s.current, "current"), next: await view(s.next, "next") });
+  return { slots: slotsView, remove, pollSeconds: fast ? 3 : 15 };
 }
 
-/** Record what the agent did. Reports for rollouts of other servers are ignored. */
-export async function applyAgentReport(server: HostingServerRow, facts: ServerFacts | null, reports: RolloutReport[]): Promise<{ applied: number }> {
+async function storeLogs(server: HostingServerRow, batches: LogBatch[]): Promise<void> {
+  if (!batches.length) return;
+  const ids = [...new Set(batches.map((b) => b.rolloutId))];
+  const owned = new Set((await prisma.hostingRollout.findMany({ where: { id: { in: ids }, serverId: server.id, organizationId: server.organizationId }, select: { id: true } })).map((r) => r.id));
+  const data = batches.filter((b) => owned.has(b.rolloutId)).flatMap((b) => b.lines.map((text) => ({ organizationId: server.organizationId, rolloutId: b.rolloutId, stream: b.stream, text })));
+  if (!data.length) return;
+  for (const id of owned) {
+    const count = await prisma.hostingLogChunk.count({ where: { rolloutId: id } });
+    if (count > MAX_LOG_CHUNKS_PER_ROLLOUT) {
+      const cutoff = await prisma.hostingLogChunk.findFirst({ where: { rolloutId: id }, orderBy: { id: "desc" }, skip: MAX_LOG_CHUNKS_PER_ROLLOUT - 1, select: { id: true } });
+      if (cutoff) await prisma.hostingLogChunk.deleteMany({ where: { rolloutId: id, id: { lt: cutoff.id } } });
+    }
+  }
+  await prisma.hostingLogChunk.createMany({ data });
+}
+
+async function storeMetrics(server: HostingServerRow, sample: MetricsSample, now: Date): Promise<void> {
+  await prisma.hostingMetricSample.create({ data: { organizationId: server.organizationId, serverId: server.id, at: now, cpuPercent: sample.cpuPercent, memoryUsedMb: sample.memoryUsedMb, memoryTotalMb: sample.memoryTotalMb, diskUsedMb: sample.diskUsedMb, diskTotalMb: sample.diskTotalMb, apps: sample.apps } });
+  if (now.getMinutes() % 10 === 0) await prisma.hostingMetricSample.deleteMany({ where: { serverId: server.id, at: { lt: new Date(now.getTime() - METRIC_RETENTION_MS) } } });
+}
+
+/** Record what the agent did. Reports and logs for rollouts of other servers are ignored. */
+export async function applyAgentReport(server: HostingServerRow, facts: ServerFacts | null, reports: RolloutReport[], extra: { logs?: LogBatch[]; metrics?: MetricsSample | null; routes?: RouteStatus[] | null } = {}): Promise<{ applied: number }> {
   const now = new Date();
-  await prisma.hostingServer.update({ where: { id: server.id }, data: { lastSeenAt: now, ...(facts ? { facts: facts as object } : {}) } }).catch(() => undefined);
+  await prisma.hostingServer.update({ where: { id: server.id }, data: { lastSeenAt: now, ...(facts ? { facts: facts as object } : {}), ...(extra.routes ? { routeStatus: extra.routes as object[] } : {}) } }).catch(() => undefined);
+  await storeLogs(server, extra.logs ?? []).catch(() => undefined);
+  if (extra.metrics) await storeMetrics(server, extra.metrics, now).catch(() => undefined);
   let applied = 0;
   for (const report of reports) {
     const row = await prisma.hostingRollout.findFirst({ where: { id: report.rolloutId, serverId: server.id, organizationId: server.organizationId } }).catch(() => null);
-    if (!row || !canMove(row.status as RolloutStatus, report.status)) continue;
+    if (!row) continue;
+    // A build finished: remember the exact image even if the rollout later fails its health check.
+    if (report.builtImageId && !row.builtImageId) await prisma.hostingRollout.updateMany({ where: { id: row.id }, data: { builtImageId: report.builtImageId } }).catch(() => undefined);
+    if (!canMove(row.status as RolloutStatus, report.status)) continue;
     const terminal = report.status === "healthy" || report.status === "failed";
     const moved = await prisma.hostingRollout.updateMany({
       where: { id: row.id, status: row.status },
@@ -95,26 +174,33 @@ export async function applyAgentReport(server: HostingServerRow, facts: ServerFa
     }).catch(() => ({ count: 0 }));
     if (moved.count !== 1) continue;
     applied += 1;
-    await finishExecution(server.organizationId, row.executionId, report.status, report.reason ?? null).catch(() => undefined);
+    await finishExecution(server.organizationId, row.executionId, report.status, report.reason ?? null, report.builtImageId ?? row.builtImageId).catch(() => undefined);
   }
   return { applied };
 }
 
+export interface HostedTargetLike { id: string; serverId: string; environmentId: string; repositoryFullName: string; slot: string; port: number; healthPath: string; domains: string[]; appId?: string | null; buildMode?: string; dockerfilePath?: string | null }
+
 /**
  * Called by a governed deploy or rollback after every gate passed and the execution was reserved:
  * moves the reservation to queued and records the rollout the agent will apply, in one transaction.
+ * A "dockerfile" target without an image to reuse is built on the server from `commitSha` first.
  */
 export async function startHostedRollout(input: {
-  organizationId: string; executionId: string; target: { id: string; serverId: string; environmentId: string; repositoryFullName: string; slot: string; port: number; healthPath: string; domains: string[] };
-  image: string; digest: string; commitSha: string; config: Array<[string, string]> | null;
+  organizationId: string; executionId: string; target: HostedTargetLike;
+  image: string; digest: string | null; commitSha: string; config: Array<[string, string]> | null; branch?: string | null; triggeredByUserId?: string | null;
 }): Promise<boolean> {
+  const build = input.target.buildMode === "dockerfile" && !input.digest;
   try {
     return await prisma.$transaction(async (tx) => {
-      const moved = await tx.deploymentExecution.updateMany({ where: { id: input.executionId, organizationId: input.organizationId, status: "reserved" }, data: { status: "queued", deployMode: "hosted", artifactDigest: input.digest } });
+      const moved = await tx.deploymentExecution.updateMany({ where: { id: input.executionId, organizationId: input.organizationId, status: "reserved" }, data: { status: "queued", deployMode: "hosted", ...(input.digest ? { artifactDigest: input.digest } : {}) } });
       if (moved.count !== 1) return false;
       await tx.hostingRollout.create({ data: {
         organizationId: input.organizationId, targetId: input.target.id, serverId: input.target.serverId, environmentId: input.target.environmentId,
-        repositoryFullName: input.target.repositoryFullName, slot: input.target.slot, executionId: input.executionId, image: input.image, commitSha: input.commitSha,
+        repositoryFullName: input.target.repositoryFullName, slot: input.target.slot, executionId: input.executionId,
+        image: build ? buildImageTag(input.target.slot, input.commitSha) : input.image, commitSha: input.commitSha,
+        appId: input.target.appId ?? null, kind: "release", branch: input.branch ?? null, triggeredByUserId: input.triggeredByUserId ?? null,
+        buildMode: build ? "dockerfile" : "image", dockerfilePath: build ? (input.target.dockerfilePath ?? "Dockerfile") : null,
         port: input.target.port, healthPath: input.target.healthPath, domains: input.target.domains, ...(input.config ? { config: input.config } : {}),
       } });
       return true;
@@ -124,10 +210,52 @@ export async function startHostedRollout(input: {
   }
 }
 
+/**
+ * The image a server-built ("dockerfile") deploy can reuse: the bytes built for the same commit on the same
+ * server by an earlier successful rollout. Build once, run everywhere on that server.
+ */
+export async function reusableBuiltImage(organizationId: string, serverId: string, commitSha: string): Promise<string | null> {
+  const row = await prisma.hostingRollout.findFirst({ where: { organizationId, serverId, commitSha, builtImageId: { not: null }, status: "healthy" }, orderBy: { createdAt: "desc" }, select: { builtImageId: true } });
+  return row?.builtImageId ?? null;
+}
+
 /** The hosting target for a repository in an environment, or null. Throws when storage can't be read. */
 export async function hostingTargetFor(organizationId: string, environmentId: string, repositoryFullName: string) {
   const row = await prisma.hostingTarget.findUnique({ where: { environmentId_repositoryFullName: { environmentId, repositoryFullName: repositoryFullName.toLowerCase() } } });
   if (!row || row.organizationId !== organizationId) return null;
   const server = await prisma.hostingServer.findUnique({ where: { id: row.serverId }, select: { status: true, organizationId: true } });
   return server && server.organizationId === organizationId ? { ...row, serverStatus: server.status } : null;
+}
+
+const MAX_SOURCE_BYTES = 200 * 1024 * 1024;
+
+/**
+ * The source archive a server builds from: the exact commit of a rollout waiting to be built on this server,
+ * downloaded with the workspace's GitHub App token (which never leaves V19), top folder removed.
+ */
+export async function sourceArchiveFor(server: HostingServerRow, rolloutId: string): Promise<{ ok: true; tar: Buffer } | { ok: false; error: "rollout_not_found" | "not_a_build" | "github_not_connected" | "source_unavailable" | "source_too_large"; status: number }> {
+  const row = await prisma.hostingRollout.findFirst({ where: { id: rolloutId, serverId: server.id, organizationId: server.organizationId }, select: { repositoryFullName: true, commitSha: true, buildMode: true, status: true } });
+  if (!row) return { ok: false, error: "rollout_not_found", status: 404 };
+  if (row.buildMode !== "dockerfile" || !["pending", "building"].includes(row.status)) return { ok: false, error: "not_a_build", status: 409 };
+  // Local and test runs only: a fixed GitHub-style archive instead of GitHub. Never used in production.
+  const fixture = process.env.NODE_ENV !== "production" ? process.env.V19_HOSTING_SOURCE_FIXTURE : undefined;
+  let gz: Buffer;
+  if (fixture) {
+    gz = readFileSync(fixture);
+  } else {
+    const [owner, repo] = row.repositoryFullName.split("/");
+    const token = await resolveTenantScopedToken(server.organizationId, { owner: owner!, repo: repo! }).catch(() => ({ ok: false as const, error: "github_token_unavailable" as const }));
+    if (!token.ok) return { ok: false, error: "github_not_connected", status: 409 };
+    const res = await fetch(`https://api.github.com/repos/${owner}/${repo}/tarball/${row.commitSha}`, { headers: { Authorization: `Bearer ${token.token}`, Accept: "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28", "User-Agent": "v19-hosting" }, redirect: "follow", signal: AbortSignal.timeout(45_000) }).catch(() => null);
+    if (!res || !res.ok) return { ok: false, error: "source_unavailable", status: 502 };
+    const length = Number(res.headers.get("content-length") ?? 0);
+    if (length > MAX_SOURCE_BYTES) return { ok: false, error: "source_too_large", status: 413 };
+    gz = Buffer.from(await res.arrayBuffer());
+  }
+  try {
+    const tar = gunzipSync(gz, { maxOutputLength: MAX_SOURCE_BYTES });
+    return { ok: true, tar: stripTopDirectory(tar) };
+  } catch {
+    return { ok: false, error: "source_too_large", status: 413 };
+  }
 }

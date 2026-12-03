@@ -1,6 +1,6 @@
 # V19 Homeport (working name): V19 hosts apps on rented cloud servers
 
-Status: plan, December 3, 2026. Owner: Samir. Name is a working name ("Homeport"; "Quayside" is the alternative).
+Status: built and proven on Docker, December 3, 2026 (cockpit Hosting pages, build from Dockerfile, previews, live logs, metrics, HTTPS checks). Owner: Samir. Name is a working name ("Homeport"; "Quayside" is the alternative).
 
 ## Goal
 
@@ -34,11 +34,35 @@ Free, Let's Encrypt, GitHub's free runners). No compliance claims (no "SOC 2").
    that report, so history, DORA metrics, promotion and webhooks work as for any other deploy.
 8. **Roll back.** The existing Rollback action redeploys the previous successful digest to the same slot.
 
+## Apps (the Vercel/Render-style layer)
+
+An **app** is one repository V19 hosts, with how to build and run it: build from the repository's
+Dockerfile on the server, or run the image CI pushed; port; health path; which V19 secrets it gets;
+whether pull requests get previews. It is placed into environments (environment → server → domains).
+
+- **Connect a repository and deploy.** Hosting → New app, or the link
+  `/control/hosting/new?repo=owner/name&ref=branch` (opens the existing app's deploy dialog when the
+  repository is already hosted). "Create and deploy" runs a governed deploy straight away.
+- **Build from source.** The agent downloads that exact commit as a tarball through V19 (the GitHub token
+  never reaches the server), builds it with Docker and reports the image id. A promotion or redeploy of
+  a commit that already ran healthy on that server reuses the image without rebuilding.
+- **Previews per pull request.** A signed GitHub `pull_request` webhook deploys `<app>-pr-<n>` on the
+  preview server with no secrets; closing the pull request removes it. Fork pull requests never build.
+- **Live logs.** Build, rollout and app output stream to the cockpit (1.5-second polling, search,
+  filter, download). "Follow live output" asks the agent to stream the running app for 2 minutes.
+- **Metrics.** Server CPU, memory and disk plus per-app CPU and memory, kept 48 hours.
+- **Domains and HTTPS.** Every slot gets a working `<slot>.<ip-dashed>.sslip.io` address before any DNS
+  exists. The agent checks each domain's certificate and reports issuer and expiry.
+- **Promotion and rollback.** Each environment card offers "Promote to <next>" with the same commit;
+  each earlier successful deployment offers Roll back, which reuses its exact image.
+
 ## Settings and secrets
 
 - Plain configuration variables of the environment are sent with the rollout (as today for workflows).
-- Secrets stay on the server in `/opt/homeport/env/<slot>.env` for the first version. Encrypted secret
-  delivery from V19 is a later step.
+- Secrets: the app lists which V19 secrets (Services → Secrets) it receives. They are decrypted only for
+  the agent of the server running that environment and become environment variables
+  (`db-password` → `DB_PASSWORD`). Previews get none. A file on the server
+  (`/opt/v19-hosting/env/<slot>.env`) still works for values kept outside V19.
 
 ## Domains and TLS
 
@@ -56,9 +80,14 @@ Production DNS still changes only with Samir's explicit yes.
 
 1. Done (PR 668): this plan; data model, agent API and governed-deploy integration; agent script;
    cockpit page; docs; demo scenario.
+1b. Done (December 3): apps, build from Dockerfile, previews per pull request, live logs, metrics,
+   HTTPS checks, encrypted secret delivery, cockpit app pages and new-app wizard. Proven end to end on
+   real Docker with Caddy (local TLS): build and serve, promote without rebuild, preview open/close,
+   failed health check keeps the old version, rollback in about 2 seconds, agent restart adopts
+   running containers.
 2. Desktop: Settings → Environments shows each environment's hosted apps (server, online state,
    domains, last rollout) read-only, with a link to the cockpit. Deploy and Rollback already work from
    Deployments. Adding servers stays in the cockpit because the install token is shown once.
 3. Run the agent on the Oracle server next to the current setup; move V19 staging to it.
-4. Encrypted secret delivery; several apps per server; log search.
+4. Custom build commands without a Dockerfile (buildpacks); autoscaling across servers.
 5. Offer to customers (only after V19's own site has run on it stably).

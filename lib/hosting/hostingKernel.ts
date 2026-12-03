@@ -13,12 +13,12 @@ export const MAX_LOG_TAIL_CHARS = 8000;
 export const MAX_DOMAINS = 5;
 
 export type ServerStatus = "pending" | "active" | "revoked";
-export type RolloutStatus = "pending" | "pulling" | "starting" | "healthy" | "failed" | "superseded";
-export const ROLLOUT_STATUSES: readonly RolloutStatus[] = ["pending", "pulling", "starting", "healthy", "failed", "superseded"];
-/** Statuses an agent may report. "pending" and "superseded" are V19's own. */
-export type ReportedStatus = "pulling" | "starting" | "healthy" | "failed";
-const REPORTABLE: readonly ReportedStatus[] = ["pulling", "starting", "healthy", "failed"];
-export const TERMINAL: readonly RolloutStatus[] = ["healthy", "failed", "superseded"];
+export type RolloutStatus = "pending" | "building" | "pulling" | "starting" | "healthy" | "failed" | "superseded" | "removed";
+export const ROLLOUT_STATUSES: readonly RolloutStatus[] = ["pending", "building", "pulling", "starting", "healthy", "failed", "superseded", "removed"];
+/** Statuses an agent may report. "pending", "superseded" and "removed" are V19's own. */
+export type ReportedStatus = "building" | "pulling" | "starting" | "healthy" | "failed";
+const REPORTABLE: readonly ReportedStatus[] = ["building", "pulling", "starting", "healthy", "failed"];
+export const TERMINAL: readonly RolloutStatus[] = ["healthy", "failed", "superseded", "removed"];
 
 export function newEnrollmentToken(): string { return `v19he_${randomBytes(24).toString("base64url")}`; }
 export function newServerCredential(): string { return `v19hs_${randomBytes(32).toString("base64url")}`; }
@@ -92,7 +92,8 @@ export function redactLogTail(text: string): string {
   return joined.length > MAX_LOG_TAIL_CHARS ? joined.slice(joined.length - MAX_LOG_TAIL_CHARS) : joined;
 }
 
-export interface RolloutReport { rolloutId: string; status: ReportedStatus; reason?: string; logTail?: string }
+export interface RolloutReport { rolloutId: string; status: ReportedStatus; reason?: string; logTail?: string; builtImageId?: string }
+export const IMAGE_ID_RE = /^sha256:[0-9a-f]{64}$/;
 export function parseAgentReport(raw: unknown): { ok: true; facts: ServerFacts | null; rollouts: RolloutReport[] } | { ok: false; error: "invalid_report" } {
   if (!raw || typeof raw !== "object") return { ok: false, error: "invalid_report" };
   const r = raw as Record<string, unknown>;
@@ -108,6 +109,7 @@ export function parseAgentReport(raw: unknown): { ok: true; facts: ServerFacts |
       status: x.status as ReportedStatus,
       ...(typeof x.reason === "string" ? { reason: x.reason.replace(/[^\x20-\x7E]/g, " ").slice(0, 300) } : {}),
       ...(typeof x.logTail === "string" ? { logTail: redactLogTail(x.logTail) } : {}),
+      ...(typeof x.builtImageId === "string" && IMAGE_ID_RE.test(x.builtImageId) ? { builtImageId: x.builtImageId } : {}),
     });
   }
   return { ok: true, facts: r.facts === undefined ? null : cleanFacts(r.facts), rollouts };
@@ -116,7 +118,7 @@ export function parseAgentReport(raw: unknown): { ok: true; facts: ServerFacts |
 /** Rollouts only move forward; a finished rollout never changes again. */
 export function canMove(from: RolloutStatus, to: RolloutStatus): boolean {
   if (TERMINAL.includes(from)) return false;
-  const order: Record<RolloutStatus, number> = { pending: 0, pulling: 1, starting: 2, healthy: 3, failed: 3, superseded: 3 };
+  const order: Record<RolloutStatus, number> = { pending: 0, building: 1, pulling: 2, starting: 3, healthy: 4, failed: 4, superseded: 4, removed: 4 };
   return order[to] > order[from] || (to === from && !TERMINAL.includes(to));
 }
 
@@ -124,12 +126,12 @@ export function canMove(from: RolloutStatus, to: RolloutStatus): boolean {
 export function executionOutcome(status: RolloutStatus): { status: "queued" | "in_progress" | "completed"; conclusion: "success" | "failure" | "cancelled" | null } {
   if (status === "healthy") return { status: "completed", conclusion: "success" };
   if (status === "failed") return { status: "completed", conclusion: "failure" };
-  if (status === "superseded") return { status: "completed", conclusion: "cancelled" };
+  if (status === "superseded" || status === "removed") return { status: "completed", conclusion: "cancelled" };
   if (status === "pending") return { status: "queued", conclusion: null };
   return { status: "in_progress", conclusion: null };
 }
 
-export interface RolloutRow { id: string; slot: string; image: string; commitSha: string; port: number; healthPath: string; domains: string[]; config: unknown; status: string; createdAt: Date }
+export interface RolloutRow { id: string; slot: string; image: string; commitSha: string; port: number; healthPath: string; domains: string[]; config: unknown; status: string; createdAt: Date; buildMode?: string; dockerfilePath?: string | null; builtImageId?: string | null; kind?: string; logsWatchedUntil?: Date | null }
 export interface SlotState { slot: string; current: RolloutRow | null; next: RolloutRow | null; superseded: string[] }
 
 /**

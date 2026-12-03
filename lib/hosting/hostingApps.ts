@@ -1,0 +1,315 @@
+import "server-only";
+/**
+ * V19 Hosting apps for the cockpit: list, create and configure apps, read one app's deployments, previews,
+ * logs, domains and metrics, and turn GitHub pull requests into previews. Composes hostingPlatform.ts with Prisma.
+ */
+import { resolve4 } from "node:dns/promises";
+import { prisma } from "@/lib/db";
+import { appendAuditEvent, type AuditEventRepo } from "@/lib/releaseops/auditEventResponder";
+import { resolveDeploymentVariables, type ConfigSnapshotRepo } from "@/lib/releaseops/deploymentConfigSnapshot";
+import { cleanFacts, domainPointsAt, serverHealth, validateHostingTarget } from "@/lib/hosting/hostingKernel";
+import { appSlot, buildImageTag, defaultHost, LOG_WATCH_MS, MAX_APPS_PER_WORKSPACE, previewDecision, previewSlot, type AppInput, type RouteStatus } from "@/lib/hosting/hostingPlatform";
+
+type Ctx = { organizationId: string; userId: string };
+const ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
+const TIER_ORDER = ["dev", "test", "qa", "uat", "stage", "preprod", "prod"];
+
+async function audit(ctx: { organizationId: string; userId: string | null }, kind: string, subjectId: string, summary: string, detailJson?: Record<string, unknown>) {
+  await appendAuditEvent(prisma as unknown as AuditEventRepo, { organizationId: ctx.organizationId, kind, subjectKind: "hosting_app", subjectId, summary, actorUserId: ctx.userId, ...(detailJson ? { detailJson } : {}) }).catch(() => undefined);
+}
+
+async function lookup(domain: string): Promise<string[]> {
+  try { return await Promise.race([resolve4(domain), new Promise<string[]>((_, reject) => setTimeout(() => reject(new Error("timeout")), 2000))]); }
+  catch { return []; }
+}
+
+function routeStatusOf(raw: unknown): RouteStatus[] {
+  return Array.isArray(raw) ? (raw as RouteStatus[]).filter((r) => r && typeof r.domain === "string") : [];
+}
+
+/** Every app with its environments and what runs there now, plus servers with their latest load. */
+export async function hostingOverview(organizationId: string, now = new Date()) {
+  const [apps, targets, servers, environments, latest, samples] = await Promise.all([
+    prisma.hostingApp.findMany({ where: { organizationId }, orderBy: { createdAt: "asc" }, take: MAX_APPS_PER_WORKSPACE }),
+    prisma.hostingTarget.findMany({ where: { organizationId }, take: 500 }),
+    prisma.hostingServer.findMany({ where: { organizationId }, orderBy: { createdAt: "asc" }, take: 50, select: { id: true, name: true, status: true, facts: true, lastSeenAt: true, enrollmentExpiresAt: true } }),
+    prisma.environment.findMany({ where: { organizationId }, orderBy: [{ displayOrder: "asc" }, { name: "asc" }], select: { id: true, name: true, slug: true, tier: true } }),
+    prisma.hostingRollout.findMany({ where: { organizationId }, orderBy: { createdAt: "desc" }, take: 400, select: { id: true, appId: true, targetId: true, kind: true, status: true, commitSha: true, branch: true, pullRequestNumber: true, createdAt: true, finishedAt: true, removedAt: true, slot: true } }),
+    prisma.hostingMetricSample.findMany({ where: { organizationId, at: { gt: new Date(now.getTime() - 3600_000) } }, orderBy: { at: "asc" }, take: 3000, select: { serverId: true, at: true, cpuPercent: true, memoryUsedMb: true, memoryTotalMb: true, diskUsedMb: true, diskTotalMb: true } }),
+  ]);
+  const envById = new Map(environments.map((e) => [e.id, e]));
+  const serverView = servers.map((s) => {
+    const facts = cleanFacts(s.facts);
+    const series = samples.filter((m) => m.serverId === s.id);
+    const last = series[series.length - 1] ?? null;
+    return { id: s.id, name: s.name, status: s.status, health: serverHealth(s.status, s.lastSeenAt, now), facts, lastSeenAt: s.lastSeenAt, enrollmentOpen: Boolean(s.enrollmentExpiresAt && s.enrollmentExpiresAt > now),
+      load: last ? { cpuPercent: last.cpuPercent, memoryUsedMb: last.memoryUsedMb, memoryTotalMb: last.memoryTotalMb, diskUsedMb: last.diskUsedMb, diskTotalMb: last.diskTotalMb } : null,
+      cpuSeries: series.map((m) => m.cpuPercent), memorySeries: series.map((m) => (m.memoryTotalMb ? (m.memoryUsedMb / m.memoryTotalMb) * 100 : 0)) };
+  });
+  const serverById = new Map(serverView.map((s) => [s.id, s]));
+  const appView = apps.map((app) => {
+    const envs = targets.filter((t) => t.appId === app.id).map((t) => {
+      const env = envById.get(t.environmentId);
+      const releases = latest.filter((r) => r.targetId === t.id && r.kind === "release");
+      const running = releases.find((r) => r.status === "healthy") ?? null;
+      const last = releases[0] ?? null;
+      const server = serverById.get(t.serverId);
+      return { targetId: t.id, environmentId: t.environmentId, environmentName: env?.name ?? "Removed environment", tier: env?.tier ?? "dev", serverName: server?.name ?? "", serverHealth: server?.health ?? "revoked",
+        url: t.domains[0] ? `https://${t.domains[0]}` : (() => { const h = defaultHost(t.slot, server?.facts.publicIp); return h ? `https://${h}` : null; })(),
+        running: running ? { commitSha: running.commitSha, branch: running.branch, at: running.finishedAt ?? running.createdAt } : null,
+        last: last ? { status: last.status, commitSha: last.commitSha, at: last.createdAt } : null };
+    }).sort((a, b) => TIER_ORDER.indexOf(a.tier) - TIER_ORDER.indexOf(b.tier));
+    const openPreviews = new Set(latest.filter((r) => r.appId === app.id && r.kind === "preview" && !r.removedAt).map((r) => r.pullRequestNumber)).size;
+    return { id: app.id, name: app.name, slug: app.slug, repositoryFullName: app.repositoryFullName, buildMode: app.buildMode, environments: envs, openPreviews };
+  });
+  // Targets made before apps existed (image targets set up per environment) still show, grouped by repository.
+  const legacy = targets.filter((t) => !t.appId).map((t) => ({ targetId: t.id, repositoryFullName: t.repositoryFullName, environmentName: envById.get(t.environmentId)?.name ?? "", serverName: serverById.get(t.serverId)?.name ?? "" }));
+  return { apps: appView, legacyTargets: legacy, servers: serverView, environments };
+}
+
+export type CreateAppError = "app_limit_reached" | "app_slug_taken" | "repository_already_hosted" | "environment_not_found" | "server_not_found" | "other_target_exists" | "slot_taken" | "domain_invalid" | "too_many_domains";
+
+/** Create an app and, for each chosen environment, the slot it runs in on the chosen server. */
+export async function createApp(ctx: Ctx, input: AppInput, placements: Array<{ environmentId: string; serverId: string; domains: string[] }>, previewServerId: string | null): Promise<{ ok: true; appId: string } | { ok: false; error: CreateAppError; message?: string }> {
+  if (await prisma.hostingApp.count({ where: { organizationId: ctx.organizationId } }) >= MAX_APPS_PER_WORKSPACE) return { ok: false, error: "app_limit_reached" };
+  const [bySlug, byRepo] = await Promise.all([
+    prisma.hostingApp.findFirst({ where: { organizationId: ctx.organizationId, slug: input.slug }, select: { id: true } }),
+    prisma.hostingApp.findFirst({ where: { organizationId: ctx.organizationId, repositoryFullName: input.repositoryFullName }, select: { id: true } }),
+  ]);
+  if (byRepo) return { ok: false, error: "repository_already_hosted" };
+  if (bySlug) return { ok: false, error: "app_slug_taken" };
+  if (previewServerId && !(await activeServer(ctx.organizationId, previewServerId))) return { ok: false, error: "server_not_found" };
+  const checked: Array<{ environmentId: string; serverId: string; slot: string; domains: string[] }> = [];
+  for (const p of placements) {
+    const placed = await checkPlacement(ctx.organizationId, input, p, null);
+    if (!placed.ok) return placed;
+    checked.push(placed.value);
+  }
+  const app = await prisma.$transaction(async (tx) => {
+    const row = await tx.hostingApp.create({ data: { organizationId: ctx.organizationId, createdByUserId: ctx.userId, previewServerId: previewServerId ?? checked[0]?.serverId ?? null, ...input } });
+    for (const c of checked) await tx.hostingTarget.create({ data: { organizationId: ctx.organizationId, appId: row.id, ...targetFields(input), environmentId: c.environmentId, serverId: c.serverId, slot: c.slot, domains: c.domains } });
+    return row;
+  });
+  await audit(ctx, "hosting.app_created", app.id, `Created hosted app ${input.name} from ${input.repositoryFullName} (${input.buildMode === "dockerfile" ? `built on the server from ${input.dockerfilePath}` : `image ${input.imageRepository}`}, port ${input.port}, health ${input.healthPath}) in ${checked.length} environment${checked.length === 1 ? "" : "s"}`);
+  return { ok: true, appId: app.id };
+}
+
+function targetFields(input: Pick<AppInput, "repositoryFullName" | "buildMode" | "dockerfilePath" | "imageRepository" | "port" | "healthPath">) {
+  return { repositoryFullName: input.repositoryFullName, buildMode: input.buildMode, dockerfilePath: input.buildMode === "dockerfile" ? input.dockerfilePath : null, imageRepository: input.imageRepository, port: input.port, healthPath: input.healthPath };
+}
+
+async function activeServer(organizationId: string, serverId: string) {
+  if (!ID_RE.test(serverId)) return null;
+  return prisma.hostingServer.findFirst({ where: { id: serverId, organizationId, status: { not: "revoked" } }, select: { id: true, name: true } });
+}
+
+async function checkPlacement(organizationId: string, input: Pick<AppInput, "slug" | "repositoryFullName" | "imageRepository" | "port" | "healthPath">, p: { environmentId: string; serverId: string; domains: string[] }, appId: string | null): Promise<{ ok: true; value: { environmentId: string; serverId: string; slot: string; domains: string[]; environmentName: string; serverName: string } } | { ok: false; error: CreateAppError; message?: string }> {
+  const environment = ID_RE.test(p.environmentId) ? await prisma.environment.findFirst({ where: { id: p.environmentId, organizationId }, select: { id: true, slug: true, name: true } }) : null;
+  if (!environment) return { ok: false, error: "environment_not_found" };
+  const server = await activeServer(organizationId, p.serverId);
+  if (!server) return { ok: false, error: "server_not_found" };
+  const domains = validateHostingTarget({ repositoryFullName: input.repositoryFullName, imageRepository: input.imageRepository || "v19/app", port: input.port, healthPath: input.healthPath, domains: p.domains });
+  if (!domains.ok) return { ok: false, error: domains.error === "too_many_domains" ? "too_many_domains" : "domain_invalid" };
+  const key = { environmentId_repositoryFullName: { environmentId: environment.id, repositoryFullName: input.repositoryFullName } };
+  const [image, workflow, hosted] = await Promise.all([prisma.serviceDeploymentTarget.findUnique({ where: key }), prisma.workflowDeploymentTarget.findUnique({ where: key }), prisma.hostingTarget.findUnique({ where: key })]);
+  if (image || workflow) return { ok: false, error: "other_target_exists", message: `${input.repositoryFullName} in ${environment.name} already deploys with ${image ? "an AWS image target" : "a workflow target"}. Remove it first.` };
+  if (hosted && hosted.appId !== appId) return { ok: false, error: "other_target_exists", message: `${input.repositoryFullName} in ${environment.name} already has a hosting target. Remove it in Hosting first.` };
+  const slot = appSlot(input.slug, environment.slug);
+  const clash = await prisma.hostingTarget.findFirst({ where: { serverId: server.id, slot, NOT: { environmentId: environment.id, repositoryFullName: input.repositoryFullName } }, select: { id: true } });
+  if (clash) return { ok: false, error: "slot_taken" };
+  return { ok: true, value: { environmentId: environment.id, serverId: server.id, slot, domains: domains.value.domains, environmentName: environment.name, serverName: server.name } };
+}
+
+/** Change an app's build and run settings; every environment's target follows (applies from the next deploy). */
+export async function updateApp(ctx: Ctx, appId: string, input: AppInput, previewServerId: string | null): Promise<{ ok: true } | { ok: false; error: "app_not_found" | "app_slug_taken" | "server_not_found" | "repository_locked" }> {
+  const app = await prisma.hostingApp.findFirst({ where: { id: appId, organizationId: ctx.organizationId } });
+  if (!app) return { ok: false, error: "app_not_found" };
+  if (input.repositoryFullName !== app.repositoryFullName || input.slug !== app.slug) return { ok: false, error: "repository_locked" };
+  if (previewServerId && !(await activeServer(ctx.organizationId, previewServerId))) return { ok: false, error: "server_not_found" };
+  await prisma.$transaction([
+    prisma.hostingApp.update({ where: { id: app.id }, data: { name: input.name, buildMode: input.buildMode, dockerfilePath: input.dockerfilePath, imageRepository: input.imageRepository, port: input.port, healthPath: input.healthPath, previewsEnabled: input.previewsEnabled, secretNames: input.secretNames, previewServerId } }),
+    prisma.hostingTarget.updateMany({ where: { appId: app.id, organizationId: ctx.organizationId }, data: targetFields(input) }),
+  ]);
+  const changes = [
+    app.buildMode !== input.buildMode || app.dockerfilePath !== input.dockerfilePath || app.imageRepository !== input.imageRepository ? `build: ${input.buildMode === "dockerfile" ? input.dockerfilePath : input.imageRepository}` : null,
+    app.port !== input.port ? `port ${input.port}` : null,
+    app.healthPath !== input.healthPath ? `health ${input.healthPath}` : null,
+    app.secretNames.join(",") !== input.secretNames.join(",") ? `secrets: ${input.secretNames.join(", ") || "none"}` : null,
+    app.previewsEnabled !== input.previewsEnabled ? `previews ${input.previewsEnabled ? "on" : "off"}` : null,
+  ].filter(Boolean);
+  await audit(ctx, "hosting.app_updated", app.id, `Changed hosted app ${input.name}${changes.length ? `: ${changes.join("; ")}` : ""}. Applies from the next deploy.`);
+  return { ok: true };
+}
+
+/** Run the app in one more environment, or move it / change its domains there. */
+export async function placeApp(ctx: Ctx, appId: string, placement: { environmentId: string; serverId: string; domains: string[] }): Promise<{ ok: true } | { ok: false; error: CreateAppError | "app_not_found"; message?: string }> {
+  const app = await prisma.hostingApp.findFirst({ where: { id: appId, organizationId: ctx.organizationId } });
+  if (!app) return { ok: false, error: "app_not_found" };
+  const input = { slug: app.slug, repositoryFullName: app.repositoryFullName, buildMode: app.buildMode as "dockerfile" | "image", dockerfilePath: app.dockerfilePath, imageRepository: app.imageRepository, port: app.port, healthPath: app.healthPath };
+  const placed = await checkPlacement(ctx.organizationId, input, placement, app.id);
+  if (!placed.ok) return placed;
+  const c = placed.value;
+  const key = { environmentId_repositoryFullName: { environmentId: c.environmentId, repositoryFullName: app.repositoryFullName } };
+  await prisma.hostingTarget.upsert({ where: key, create: { organizationId: ctx.organizationId, appId: app.id, ...targetFields(input), environmentId: c.environmentId, serverId: c.serverId, slot: c.slot, domains: c.domains }, update: { serverId: c.serverId, slot: c.slot, domains: c.domains } });
+  await audit(ctx, "hosting.app_placed", app.id, `${app.name} in ${c.environmentName} runs on hosting server ${c.serverName} (slot ${c.slot}${c.domains.length ? `, ${c.domains.join(", ")}` : ""})`);
+  return { ok: true };
+}
+
+export async function unplaceApp(ctx: Ctx, appId: string, targetId: string): Promise<boolean> {
+  if (!ID_RE.test(targetId)) return false;
+  const removed = await prisma.hostingTarget.deleteMany({ where: { id: targetId, appId, organizationId: ctx.organizationId } });
+  if (removed.count) await audit(ctx, "hosting.app_unplaced", appId, "Removed the app from one environment; its server stops routing its domains there");
+  return removed.count > 0;
+}
+
+export async function deleteApp(ctx: Ctx, appId: string): Promise<boolean> {
+  const app = await prisma.hostingApp.findFirst({ where: { id: appId, organizationId: ctx.organizationId }, select: { id: true, name: true } });
+  if (!app) return false;
+  await prisma.$transaction([
+    prisma.hostingTarget.deleteMany({ where: { appId: app.id, organizationId: ctx.organizationId } }),
+    prisma.hostingRollout.updateMany({ where: { appId: app.id, organizationId: ctx.organizationId, kind: "preview", removedAt: null }, data: { removedAt: new Date() } }),
+    prisma.hostingApp.delete({ where: { id: app.id } }),
+  ]);
+  await audit(ctx, "hosting.app_deleted", app.id, `Deleted hosted app ${app.name}; its servers stop routing it. Deployment history is kept.`);
+  return true;
+}
+
+/** Everything the app page shows. */
+export async function appDetail(organizationId: string, appId: string, now = new Date()) {
+  const app = await prisma.hostingApp.findFirst({ where: { id: appId, organizationId } });
+  if (!app) return null;
+  const [targets, rollouts, environments, secrets] = await Promise.all([
+    prisma.hostingTarget.findMany({ where: { appId: app.id, organizationId } }),
+    prisma.hostingRollout.findMany({ where: { appId: app.id, organizationId }, orderBy: { createdAt: "desc" }, take: 150 }),
+    prisma.environment.findMany({ where: { organizationId }, orderBy: [{ displayOrder: "asc" }, { name: "asc" }], select: { id: true, name: true, slug: true, tier: true } }),
+    prisma.releaseSecret.findMany({ where: { organizationId }, select: { name: true, environmentId: true }, take: 500 }),
+  ]);
+  const serverIds = [...new Set([...targets.map((t) => t.serverId), ...rollouts.map((r) => r.serverId), ...(app.previewServerId ? [app.previewServerId] : [])])];
+  const executionIds = rollouts.map((r) => r.executionId).filter((id): id is string => Boolean(id));
+  const userIds = [...new Set(rollouts.map((r) => r.triggeredByUserId).filter((id): id is string => Boolean(id)))];
+  const [servers, executions, users, samples, variables] = await Promise.all([
+    prisma.hostingServer.findMany({ where: { id: { in: serverIds }, organizationId }, select: { id: true, name: true, status: true, facts: true, lastSeenAt: true, routeStatus: true } }),
+    executionIds.length ? prisma.deploymentExecution.findMany({ where: { id: { in: executionIds }, organizationId }, select: { id: true, status: true, conclusion: true, rollbackOfExecutionId: true, promotedFromExecutionId: true, artifactDigest: true } }) : Promise.resolve([]),
+    userIds.length ? prisma.user.findMany({ where: { id: { in: userIds } }, select: { id: true, name: true, email: true } }) : Promise.resolve([]),
+    prisma.hostingMetricSample.findMany({ where: { organizationId, serverId: { in: serverIds }, at: { gt: new Date(now.getTime() - 6 * 3600_000) } }, orderBy: { at: "asc" }, take: 2000, select: { serverId: true, at: true, cpuPercent: true, memoryUsedMb: true, memoryTotalMb: true, diskUsedMb: true, diskTotalMb: true, apps: true } }),
+    Promise.all(targets.map(async (t) => ({ environmentId: t.environmentId, list: await resolveDeploymentVariables(prisma as unknown as ConfigSnapshotRepo, { organizationId, environmentId: t.environmentId }).catch(() => []) }))),
+  ]);
+  const envById = new Map(environments.map((e) => [e.id, e]));
+  const serverById = new Map(servers.map((s) => [s.id, { ...s, facts: cleanFacts(s.facts), health: serverHealth(s.status, s.lastSeenAt, now) }]));
+  const execById = new Map(executions.map((e) => [e.id, e]));
+  const userById = new Map(users.map((u) => [u.id, u.name || u.email]));
+  const rolloutView = (r: (typeof rollouts)[number]) => {
+    const execution = r.executionId ? execById.get(r.executionId) : undefined;
+    return { id: r.id, kind: r.kind, environmentId: r.environmentId, slot: r.slot, status: r.status, reason: r.reason, commitSha: r.commitSha, branch: r.branch, buildMode: r.buildMode, builtImageId: r.builtImageId,
+      image: r.builtImageId ?? (r.buildMode === "dockerfile" ? buildImageTag(r.slot, r.commitSha) : r.image), pullRequestNumber: r.pullRequestNumber, pullRequestTitle: r.pullRequestTitle,
+      executionId: r.executionId, rollback: Boolean(execution?.rollbackOfExecutionId), promoted: Boolean(execution?.promotedFromExecutionId), executionStatus: execution?.status ?? null, executionConclusion: execution?.conclusion ?? null,
+      triggeredBy: r.triggeredByUserId ? (userById.get(r.triggeredByUserId) ?? null) : null, createdAt: r.createdAt, startedAt: r.startedAt, finishedAt: r.finishedAt, removedAt: r.removedAt,
+      logsWatched: Boolean(r.logsWatchedUntil && r.logsWatchedUntil > now) };
+  };
+  const domainChecks = await Promise.all(targets.flatMap((t) => t.domains.map(async (domain) => ({ targetId: t.id, domain, dns: domainPointsAt(await lookup(domain), serverById.get(t.serverId)?.facts.publicIp) }))));
+  const environmentsView = targets.map((t) => {
+    const env = envById.get(t.environmentId);
+    const server = serverById.get(t.serverId);
+    const releases = rollouts.filter((r) => r.targetId === t.id && r.kind === "release");
+    const current = releases.find((r) => r.status === "healthy") ?? null;
+    const routes = routeStatusOf(server?.routeStatus);
+    const host = defaultHost(t.slot, server?.facts.publicIp);
+    const domains = [...(host ? [{ domain: host, kind: "default" as const }] : []), ...t.domains.map((d) => ({ domain: d, kind: "custom" as const }))].map((d) => {
+      const tls = routes.find((r) => r.domain === d.domain) ?? null;
+      return { ...d, dns: d.kind === "default" ? "points_here" : (domainChecks.find((c) => c.targetId === t.id && c.domain === d.domain)?.dns ?? "unknown_server_ip"), https: tls };
+    });
+    return { targetId: t.id, environmentId: t.environmentId, environmentName: env?.name ?? "Removed environment", environmentSlug: env?.slug ?? "", tier: env?.tier ?? "dev", slot: t.slot,
+      server: server ? { id: server.id, name: server.name, health: server.health, publicIp: server.facts.publicIp ?? null } : null,
+      url: (() => { const d = domains.find((x) => x.kind === "custom") ?? domains[0]; return d ? `https://${d.domain}` : null; })(), domains,
+      current: current ? rolloutView(current) : null, latest: releases[0] ? rolloutView(releases[0]) : null,
+      variables: (variables.find((v) => v.environmentId === t.environmentId)?.list ?? []).map((v) => ({ key: v.key, value: v.value })) };
+  }).sort((a, b) => TIER_ORDER.indexOf(a.tier) - TIER_ORDER.indexOf(b.tier));
+  // Previews: newest rollout per pull request.
+  const previewMap = new Map<number, (typeof rollouts)[number]>();
+  for (const r of rollouts) if (r.kind === "preview" && r.pullRequestNumber && !previewMap.has(r.pullRequestNumber)) previewMap.set(r.pullRequestNumber, r);
+  const previews = [...previewMap.values()].map((r) => {
+    const host = defaultHost(r.slot, serverById.get(r.serverId)?.facts.publicIp);
+    return { ...rolloutView(r), url: host && !r.removedAt ? `https://${host}` : null, serverName: serverById.get(r.serverId)?.name ?? "" };
+  });
+  const slots = new Set([...targets.map((t) => t.slot), ...previews.filter((p) => !p.removedAt).map((p) => p.slot)]);
+  const metrics = servers.map((s) => {
+    const series = samples.filter((m) => m.serverId === s.id);
+    return { serverId: s.id, serverName: s.name,
+      points: series.map((m) => ({ at: m.at, cpuPercent: m.cpuPercent, memoryPercent: m.memoryTotalMb ? (m.memoryUsedMb / m.memoryTotalMb) * 100 : 0, diskPercent: m.diskTotalMb ? (m.diskUsedMb / m.diskTotalMb) * 100 : 0 })),
+      latest: series.length ? series[series.length - 1] : null,
+      apps: [...slots].map((slot) => ({ slot, points: series.map((m) => { const a = (Array.isArray(m.apps) ? m.apps as Array<{ slot: string; cpuPercent: number; memoryMb: number }> : []).find((x) => x.slot === slot); return { at: m.at, cpuPercent: a?.cpuPercent ?? null, memoryMb: a?.memoryMb ?? null }; }) })).filter((a) => a.points.some((p) => p.cpuPercent !== null)) };
+  });
+  const secretNames = [...new Set(secrets.map((s) => s.name))].sort();
+  return {
+    app: { id: app.id, name: app.name, slug: app.slug, repositoryFullName: app.repositoryFullName, buildMode: app.buildMode, dockerfilePath: app.dockerfilePath, imageRepository: app.imageRepository, port: app.port, healthPath: app.healthPath, previewsEnabled: app.previewsEnabled, previewServerId: app.previewServerId, secretNames: app.secretNames, createdAt: app.createdAt },
+    environments: environmentsView,
+    releases: rollouts.filter((r) => r.kind === "release").map(rolloutView),
+    previews,
+    metrics,
+    availableSecrets: secretNames,
+    allEnvironments: environments,
+  };
+}
+
+/** Log lines of one rollout after `afterId` (oldest first), and its status. */
+export async function rolloutLogs(organizationId: string, rolloutId: string, afterId: bigint, stream: "all" | "build" | "deploy" | "app" = "all") {
+  if (!ID_RE.test(rolloutId)) return null;
+  const rollout = await prisma.hostingRollout.findFirst({ where: { id: rolloutId, organizationId }, select: { id: true, status: true, reason: true, logTail: true, startedAt: true, finishedAt: true, createdAt: true, logsWatchedUntil: true } });
+  if (!rollout) return null;
+  const chunks = await prisma.hostingLogChunk.findMany({ where: { rolloutId, organizationId, id: { gt: afterId }, ...(stream === "all" ? {} : { stream }) }, orderBy: { id: "asc" }, take: 1000, select: { id: true, stream: true, text: true, createdAt: true } });
+  return { rollout: { ...rollout, logsWatched: Boolean(rollout.logsWatchedUntil && rollout.logsWatchedUntil > new Date()) }, lines: chunks.map((c) => ({ id: c.id.toString(), stream: c.stream, text: c.text, at: c.createdAt })) };
+}
+
+/** Ask the server to stream the app's own output for the next 2 minutes (renewed while someone watches). */
+export async function watchRolloutLogs(organizationId: string, rolloutId: string): Promise<boolean> {
+  if (!ID_RE.test(rolloutId)) return false;
+  const moved = await prisma.hostingRollout.updateMany({ where: { id: rolloutId, organizationId, status: "healthy", removedAt: null }, data: { logsWatchedUntil: new Date(Date.now() + LOG_WATCH_MS) } });
+  return moved.count === 1;
+}
+
+/**
+ * React to a GitHub pull_request delivery: same-repository pull requests of apps with previews on get their own
+ * preview built from the head commit on the app's preview server; closing the pull request removes it.
+ * Previews receive the plain variables of the app's first environment and never any secrets.
+ */
+export async function handleHostingPreviewDelivery(eventKind: string, payload: unknown): Promise<Array<{ appId: string; outcome: string }>> {
+  if (eventKind !== "pull_request") return [];
+  const decision = previewDecision(payload);
+  if (decision.action === "ignore") return [];
+  const installs = await prisma.gitHubInstallation.findMany({ where: { githubInstallationId: decision.installationId, status: "active", revokedAt: null, suspendedAt: null }, select: { organizationId: true }, take: 20 });
+  const orgs = [...new Set(installs.map((i) => i.organizationId))];
+  if (!orgs.length) return [];
+  const apps = await prisma.hostingApp.findMany({ where: { organizationId: { in: orgs }, repositoryFullName: decision.repositoryFullName }, take: 20 });
+  const results: Array<{ appId: string; outcome: string }> = [];
+  for (const app of apps) {
+    const slot = previewSlot(app.slug, decision.number);
+    if (decision.action === "remove") {
+      const now = new Date();
+      const rows = await prisma.hostingRollout.findMany({ where: { appId: app.id, organizationId: app.organizationId, kind: "preview", pullRequestNumber: decision.number, removedAt: null }, select: { id: true } });
+      if (!rows.length) { results.push({ appId: app.id, outcome: "no_preview" }); continue; }
+      await prisma.hostingRollout.updateMany({ where: { id: { in: rows.map((r) => r.id) } }, data: { removedAt: now, status: "removed", finishedAt: now } });
+      await audit({ organizationId: app.organizationId, userId: null }, "hosting.preview_removed", app.id, `Pull request #${decision.number} closed: removed its preview of ${app.name}`, { pullRequestNumber: decision.number });
+      results.push({ appId: app.id, outcome: "removed" });
+      continue;
+    }
+    if (!app.previewsEnabled) { results.push({ appId: app.id, outcome: "previews_off" }); continue; }
+    if (app.buildMode !== "dockerfile") { results.push({ appId: app.id, outcome: "previews_need_server_builds" }); continue; }
+    const server = app.previewServerId ? await prisma.hostingServer.findFirst({ where: { id: app.previewServerId, organizationId: app.organizationId, status: "active" }, select: { id: true } }) : null;
+    if (!server) { results.push({ appId: app.id, outcome: "no_preview_server" }); continue; }
+    const existing = await prisma.hostingRollout.findFirst({ where: { appId: app.id, kind: "preview", pullRequestNumber: decision.number, commitSha: decision.commitSha, removedAt: null }, select: { id: true } });
+    if (existing) { results.push({ appId: app.id, outcome: "already_building" }); continue; }
+    const envIds = (await prisma.hostingTarget.findMany({ where: { appId: app.id, organizationId: app.organizationId }, select: { environmentId: true } })).map((t) => t.environmentId);
+    const tiers = envIds.length ? await prisma.environment.findMany({ where: { organizationId: app.organizationId, id: { in: envIds } }, select: { id: true, tier: true } }) : [];
+    const devEnv = [...tiers].sort((a, b) => TIER_ORDER.indexOf(a.tier) - TIER_ORDER.indexOf(b.tier))[0];
+    const variables = devEnv ? await resolveDeploymentVariables(prisma as unknown as ConfigSnapshotRepo, { organizationId: app.organizationId, environmentId: devEnv.id }).catch(() => []) : [];
+    const config: Array<[string, string]> = [...variables.map((v) => [v.key, v.value] as [string, string]), ["V19_PREVIEW", "1"], ["V19_PULL_REQUEST", String(decision.number)]];
+    await prisma.hostingRollout.create({ data: {
+      organizationId: app.organizationId, appId: app.id, serverId: server.id, repositoryFullName: app.repositoryFullName, slot, kind: "preview",
+      pullRequestNumber: decision.number, pullRequestTitle: decision.title, branch: decision.branch, commitSha: decision.commitSha,
+      buildMode: "dockerfile", dockerfilePath: app.dockerfilePath, image: buildImageTag(slot, decision.commitSha), port: app.port, healthPath: app.healthPath, domains: [], config,
+    } });
+    await audit({ organizationId: app.organizationId, userId: null }, "hosting.preview_started", app.id, `Pull request #${decision.number} (${decision.branch} @ ${decision.commitSha.slice(0, 12)}): building a preview of ${app.name}`, { pullRequestNumber: decision.number, commitSha: decision.commitSha });
+    results.push({ appId: app.id, outcome: "building" });
+  }
+  return results;
+}
