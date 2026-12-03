@@ -495,7 +495,7 @@ export const INTEGRATIONS: ReadonlyArray<Integration> = [
     blurb: "Read-only open alert groups shown beside deployments.",
     category: "incidents",
     activation: "manual_paste",
-    status: "beta",
+    status: "live",
     cta: "Connect in Settings → Release signals",
     permissionsSummary: "OnCall API token · no acknowledging, silencing or resolving",
     writeAccess: "none",

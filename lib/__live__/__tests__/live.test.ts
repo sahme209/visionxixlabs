@@ -1,6 +1,15 @@
 // Manual live acceptance for a release-signal provider. Skipped unless LIVE_PROVIDER is set.
 // LIVE_INPUT is the connect form JSON (keep it out of shell history and commits); output goes to LIVE_OUT.
-import { it, expect } from "vitest";
+import { it, expect, vi } from "vitest";
+
+// In sandboxes where only an HTTPS proxy resolves names, LIVE_PROXY_DNS=1 makes the SSRF guard's DNS lookup
+// return a public placeholder address. The real request still goes to the vendor through the proxy.
+vi.mock("node:dns/promises", async (orig) => {
+  const real = await orig<typeof import("node:dns/promises")>();
+  if (!process.env.LIVE_PROXY_DNS) return real;
+  const lookup = async () => [{ address: "8.8.8.8", family: 4 }];
+  return { ...real, lookup, default: { ...real, lookup } };
+});
 import { writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
