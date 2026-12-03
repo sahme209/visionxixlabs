@@ -2,6 +2,7 @@
 
 import { VerificationRecovery } from "@/components/auth/VerificationRecovery";
 import { verificationDesktopCallback } from "@/lib/auth/verificationCallback";
+import { encodeSignupWorkspaceCookie, SIGNUP_WORKSPACE_COOKIE, WORKSPACE_NAME_MAX, workspaceNameForUse, type WorkspaceUse } from "@/lib/workspace/workspaceUse";
 import { Suspense, useEffect, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { getProviders, signIn } from "next-auth/react";
@@ -32,6 +33,8 @@ function SignUpForm() {
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [name, setName] = useState("");
+  const [workspaceUse, setWorkspaceUse] = useState<WorkspaceUse | null>(null);
+  const [companyName, setCompanyName] = useState("");
   const [acceptedTerms, setAcceptedTerms] = useState(false);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
@@ -60,6 +63,10 @@ function SignUpForm() {
 
   const handleOAuth = async (provider: "google" | "github") => {
     if (authInFlight.current || !acceptedTerms || !desktopChallenge || enabledProviders?.[provider] !== true) return;
+    const choice = workspaceNameForUse(workspaceUse, companyName);
+    if (!choice.ok) { setError(choice.error); return; }
+    // Carried across the provider redirect and applied once, when the account first signs in.
+    document.cookie = `${SIGNUP_WORKSPACE_COOKIE}=${encodeSignupWorkspaceCookie(choice.use, choice.name)}; Path=/; Max-Age=900; SameSite=Lax${window.location.protocol === "https:" ? "; Secure" : ""}`;
     authInFlight.current = true;
     setOauthLoading(provider);
     setError("");
@@ -77,6 +84,8 @@ function SignUpForm() {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (authInFlight.current || !acceptedTerms || !desktopChallenge) return;
+    const choice = workspaceNameForUse(workspaceUse, companyName);
+    if (!choice.ok) { setError(choice.error); return; }
     authInFlight.current = true;
     setError("");
     setLoading(true);
@@ -88,6 +97,8 @@ function SignUpForm() {
           email: email.trim(),
           password,
           name: name.trim() || undefined,
+          workspaceUse,
+          ...(workspaceUse === "company" ? { companyName: companyName.trim() } : {}),
           desktopChallenge,
           callbackUrl: verificationDesktopCallback(redirect),
           acceptedTerms,
@@ -167,6 +178,38 @@ function SignUpForm() {
             </p>
 
             <form onSubmit={handleSubmit} className="space-y-4">
+              <fieldset>
+                <legend className="mb-1.5 block text-sm font-medium text-zinc-300">Who is V19 for?</legend>
+                <div className="grid grid-cols-2 gap-2">
+                  {([["company", "A company", "Your team deploys together"], ["personal", "Just me", "Personal projects"]] as const).map(([value, label, hint]) => (
+                    <label key={value} className={`cursor-pointer rounded-lg border px-3.5 py-2.5 text-sm transition has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-white/60 ${workspaceUse === value ? "border-white/40 bg-white/8 text-white" : "border-white/6 bg-white/3 text-zinc-300 hover:border-white/15"}`}>
+                      <input type="radio" name="workspace-use" value={value} checked={workspaceUse === value} onChange={() => { setWorkspaceUse(value); setError(""); }} className="sr-only" />
+                      <span className="block font-medium">{label}</span>
+                      <span className="block text-xs text-zinc-500">{hint}</span>
+                    </label>
+                  ))}
+                </div>
+              </fieldset>
+              {workspaceUse === "company" && (
+                <div>
+                  <label htmlFor="company-name" className="block text-sm font-medium text-zinc-300 mb-1.5">
+                    Company name
+                  </label>
+                  <input
+                    id="company-name"
+                    type="text"
+                    required
+                    minLength={2}
+                    maxLength={WORKSPACE_NAME_MAX}
+                    value={companyName}
+                    onChange={(e) => setCompanyName(e.target.value)}
+                    autoComplete="organization"
+                    aria-describedby="company-name-hint"
+                    className="auth-input w-full rounded-lg border border-white/6 bg-white/3 px-3.5 py-2.5 text-sm text-white transition-all duration-300 placeholder:text-zinc-600"
+                  />
+                  <p id="company-name-hint" className="mt-1.5 text-xs text-zinc-500">Your workspace is named after it. Owners can change it later in Settings.</p>
+                </div>
+              )}
               <div>
                 <label htmlFor="name" className="block text-sm font-medium text-zinc-300 mb-1.5">
                   Name

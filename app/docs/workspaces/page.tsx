@@ -72,6 +72,10 @@ export default function WorkspacesGuide() {
     <li><strong>Settings &amp; sessions</strong>: Your profile and signed-in devices. <Link href="/docs/settings" className="underline underline-offset-4">Guide</Link></li>
    </ul>
   </DocSection>
+  <DocSection id="company-or-personal" kicker="09" title="Company or personal workspace">
+   <p>When you create an account, V19 asks <em>Who is V19 for?</em> Choose <em>A company</em> and enter the company name (2 to 80 characters), or choose <em>Just me</em>. A company workspace is named after the company, so teammates and approvers can see where they are; a personal workspace is labelled <em>Personal workspace</em>. The choice applies whether you sign up with email, Google or GitHub. People joining by invitation join the inviting workspace and aren&apos;t asked.</p>
+   <p>If your workspace has no name yet (for example, an account created before sign-up asked), owners and admins see <em>Who is this workspace for?</em> on the desktop app&apos;s Home and answer it once. Owners and admins can rename the workspace later in the desktop app under Settings → General. Naming a workspace is recorded in the audit log and changes no access.</p>
+  </DocSection>
   <DocFooterNav />
  </>;
 }

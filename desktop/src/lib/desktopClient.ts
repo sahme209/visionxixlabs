@@ -105,6 +105,8 @@ export interface VerifiedDesktopIdentity {
   displayName?: string;
   /** The name owners/admins gave this workspace, when set. */
   workspaceName?: string;
+  /** False when nobody has said yet whether this workspace is for a company or personal use. */
+  workspaceNamed?: boolean;
   role?: "owner" | "admin" | "operator" | "security_reviewer" | "finance_viewer" | "read_only";
   capabilities: string[];
   access: DesktopCommercialAccess;

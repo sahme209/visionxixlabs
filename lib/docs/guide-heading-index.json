@@ -492,7 +492,7 @@
     {
       "href": "/docs/workspaces",
       "source": "app/docs/workspaces/page.tsx",
-      "sourceSha256": "589b39f3117b72652d601f487a8f789366089cb83eb61d008df67b59e028c7aa",
+      "sourceSha256": "a9cce21fe9e1f68f73eede87940325ff843938a6bd7e3bd3fa98a07d72bb76de",
       "fields": [
         "Choose the workspace before you act.",
         "The sidebar identifies the active workspace and your roles. Choosing a workspace selects existing access; it never creates membership or grants permissions.",
@@ -504,7 +504,8 @@
         "Configuration variables per environment",
         "Service catalog",
         "Webhooks",
-        "Every cockpit page"
+        "Every cockpit page",
+        "Company or personal workspace"
       ]
     },
     {
