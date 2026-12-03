@@ -12,11 +12,14 @@ The mounted desktop App renders Settings for its `settings` view, hiding the usu
 
 | Category | Exact section names |
 | --- | --- |
-| Account & preferences | General; Profile; Appearance; Plan & usage |
-| Agent & security | Agents; Models; Permissions; Identity |
-| Development & connections | Git & PRs; Environments; Worktrees; Integrations |
+| Account | General; Profile; Appearance; Plan & usage |
+| Team & security | Permissions; Identity; Audit |
+| AI | Agents; Models |
+| Delivery | Environments; Git & PRs; Worktrees; Integrations |
 
-These twelve sections are mounted conditionally by selection. Read-only notices, labels and locked rows are not editable controls. UI statements about enforcement, least privilege, vaults, credentials or safety are not independent security verification in this guide.
+**Audit** holds **View audit log** (opens Audit & Security in the browser for this workspace; owner or admin), **Export audit log** (owner or admin) and the audit integrity check. These used to sit in the header of every Settings page.
+
+These thirteen sections are mounted conditionally by selection. Read-only notices, labels and locked rows are not editable controls. UI statements about enforcement, least privilege, vaults, credentials or safety are not independent security verification in this guide.
 
 ## November15 local source addendum: installed version and update review
 
@@ -64,14 +67,12 @@ Member role selectors offer Admin, Operator, Security reviewer, Finance viewer a
 
 ## Git & PRs: consequential actions inside Settings
 
-This section embeds four panels; these are not cosmetic preferences.
+This section embeds the repository registration panel. **Clone to this computer** moved to Repositories, the raw create-pull-request form was removed (the Agent opens pull requests), and deploy rules (branch policies) moved into each environment under Environments → Configure.
 
 | Panel and controls | Direct operation and recovery boundary |
 | --- | --- |
-| **Clone a repository locally**: Repository, Destination folder, **Clone repository** | Requests `mintGithubCloneToken`, then native `clone_repository` into a repo-named child folder. Default destination uses native `default_repos_directory`. Requires a slash-containing repository and destination; disabled while Cloning. Done shows the path; errors are shown. This is a server credential handoff plus local filesystem operation, not provider consent or a registered-repository receipt. |
-| **Create a pull request**: Repository, Base branch, New branch name, File path, File content, Commit message, Pull request title, Pull request description, **Create pull request** | Sequential `createGithubBranch`, `commitGithubFile`, `openGithubPullRequest`; required fields and busy state gate submission. Progress distinguishes branch/commit/PR. **View pull request on GitHub** appears after a returned URL. Partial/uncertain failures say which prior step succeeded and which later request was not sent. Inspect the original repository before retry: a last request may already have completed. Context change stops further writes, not an already submitted operation. |
 | **Repositories**: Provider (GitHub, GitLab, Azure DevOps, Other), Owner / org, Repo name, **Register repository** | Reads `listRepositories`, posts `registerRepository`, then reloads; missing owner/name or busy disables registration. Existing rows are read-only; registration is not proof of live provider access. |
-| **Branch policies (enforced before deploy)**: Repository, Environment, Branch pattern, five requirement checkboxes, **Promote only after a successful deploy in**, **Add policy** | Reads policies/repositories/environments; posts `createBranchPolicy`. Requirements are linked merged PR, passing tests, release tag, CODEOWNERS and CHG/INC/REQ ticket. Production locks PR/tests on and requires a prior environment. Missing selection/pattern/prior production environment or busy disables Add policy. Saved rows summarize configured requirements; this inventory does not validate all enforcement paths. |
+| **Deploy rules for this environment (checked before every deploy)**, shown under Environments → Configure for each environment: Repository, Branch pattern, five requirement checkboxes, **Promote only after a successful deploy in**, **Add policy** | Reads policies/repositories/environments; posts `createBranchPolicy`. Requirements are linked merged PR, passing tests, release tag, CODEOWNERS and CHG/INC/REQ ticket. Production locks PR/tests on and requires a prior environment. Missing selection/pattern/prior production environment or busy disables Add policy. Saved rows summarize configured requirements; this inventory does not validate all enforcement paths. |
 
 Repository/branch-policy comments and visible copy differ in their enforcement descriptions. This guide records mounted controls and direct calls without resolving that discrepancy into a security guarantee. Do not treat an empty list, failed load or successful configuration write as tested provider operation.
 
@@ -93,7 +94,7 @@ Identity is explicitly **design-only** in this source: no sign-in path reads thi
 
 **Connect an identity provider** has Protocol (OIDC/SAML), Issuer URL / entity ID, Metadata document, Managed domains, Claim key/value, Maps to role and Require MFA claim at sign-in (once live). **Save (pending)** posts configuration, requires issuer/metadata/domains/claim value and disables while busy; successful feedback remains pending. No live SSO, MFA enforcement or access grant is established.
 
-**SCIM lifecycle preview (stage only — nothing executes)** accepts Directory employees (JSON) and Current grants (JSON). **Compute plan** parses JSON and posts `previewScimLifecycle`, displaying joiner/mover/leaver counts and staged actions. Invalid JSON or service errors appear; busy disables computation. It does not execute a lifecycle plan. Backend errors in these forms are displayed where handled; no general guaranteed recovery or automatic rollback is claimed.
+**Advanced: preview a SCIM sync (nothing runs)** is closed by default. Opened, **SCIM sync preview** accepts Directory employees (JSON) and Current grants (JSON). **Compute plan** parses JSON and posts `previewScimLifecycle`, displaying joiner/mover/leaver counts and staged actions. Invalid JSON or service errors appear; busy disables computation. It does not execute a lifecycle plan. Backend errors in these forms are displayed where handled; no general guaranteed recovery or automatic rollback is claimed.
 
 ## Worktrees
 

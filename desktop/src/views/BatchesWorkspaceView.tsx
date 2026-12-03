@@ -150,7 +150,7 @@ export function BatchesWorkspaceView({onInspect, ...dependencyProps}: Dependency
   return <div className="studio-batches-workspace" data-dependencies={showDependencies}>
     <div role="group" aria-label="Batches views" className="studio-batches-switcher">
       <button type="button" aria-pressed={!showDependencies} onClick={() => setShowDependencies(false)}>Airflow automation</button>
-      <button type="button" aria-pressed={showDependencies} onClick={() => setShowDependencies(true)}>Release dependencies</button>
+      <button type="button" aria-pressed={showDependencies} onClick={() => setShowDependencies(true)}>Batches by release</button>
     </div>
     <div hidden={showDependencies} className={showDependencies ? "hidden" : "studio-batches-airflow"}>
       <AirflowAutomationView onInspect={onInspect} active={(dependencyProps.active ?? true) && !showDependencies} />

@@ -116,6 +116,17 @@ export function EnvironmentDeployPanel({ environment, environments, identity, ex
   const [stabilityReason, setStabilityReason] = useState("");
   const [changeTicket, setChangeTicket] = useState("");
   const [ticketRequired, setTicketRequired] = useState<string | null>(null);
+  /** The release request (Deployments) this deploy carries out, if any; recorded on the deployment. */
+  const [releaseRequestId, setReleaseRequestId] = useState("");
+  const [openReleaseRequests, setOpenReleaseRequests] = useState<Array<{ id: string; title: string }> | "unavailable">([]);
+  useEffect(() => {
+    let live = true;
+    Promise.resolve().then(() => desktopClient.deploymentRequests()).then((r) => {
+      if (!live) return;
+      setOpenReleaseRequests(r.ok ? r.data.filter((q) => q.submittedAt && !q.closedAt && q.status !== "draft").map((q) => ({ id: q.id, title: q.title })) : "unavailable");
+    }, () => { if (live) setOpenReleaseRequests("unavailable"); });
+    return () => { live = false; };
+  }, []);
   const [rollbackPrepared, setRollbackPrepared] = useState(false);
   const [checkingReadiness, setCheckingReadiness] = useState(false);
   const [readinessError, setReadinessError] = useState<string | null>(null);
@@ -154,6 +165,7 @@ export function EnvironmentDeployPanel({ environment, environments, identity, ex
       ...(pr !== undefined ? { pullRequestNumber: pr } : {}),
       ...(promotedFromExecutionId ? { promotedFromExecutionId } : {}),
       ...(changeTicket.trim() ? { changeTicket: changeTicket.trim() } : {}),
+      ...(releaseRequestId ? { releaseRequestId } : {}),
     };
   };
 
@@ -188,7 +200,7 @@ export function EnvironmentDeployPanel({ environment, environments, identity, ex
     try {
       const pr = parsedPr();
       if (pr !== undefined && (!Number.isInteger(pr) || pr <= 0)) { setDeployError("Pull request number must be a positive whole number."); return; }
-      const fingerprint = JSON.stringify({ repositoryFullName: deployRepo, environmentId, sourceRef, sourceKind, pr, promotedFromExecutionId, emergencyBypass, bypassReason, changeTicket: changeTicket.trim() });
+      const fingerprint = JSON.stringify({ repositoryFullName: deployRepo, environmentId, sourceRef, sourceKind, pr, promotedFromExecutionId, emergencyBypass, bypassReason, changeTicket: changeTicket.trim(), releaseRequestId });
       if (deployOperationRef.current?.fingerprint !== fingerprint) deployOperationRef.current = { fingerprint, key: crypto.randomUUID() };
       const result = await desktopClient.triggerAwsDeploy({
         ...common(),
@@ -293,6 +305,14 @@ export function EnvironmentDeployPanel({ environment, environments, identity, ex
           </>}
         </div>
       )}
+      {openReleaseRequests === "unavailable"
+        ? <p className="text-xs text-zinc-500">Release requests couldn&apos;t be loaded, so this deployment can&apos;t be linked to one right now.</p>
+        : openReleaseRequests.length > 0 && <label className="block text-xs text-zinc-400">Release request this deployment carries out (optional)
+          <select data-help-id="deployments.deploy.release-request" value={releaseRequestId} onChange={(event) => { setReleaseRequestId(event.target.value); setReadiness(null); }} className="mt-1 w-full rounded-lg border border-white/10 bg-black/30 px-3 py-2 text-xs text-zinc-200 outline-hidden">
+            <option value="">None</option>
+            {openReleaseRequests.map((q) => <option key={q.id} value={q.id}>{q.title}</option>)}
+          </select>
+        </label>}
       {ticketRequired && <label className="block text-xs text-zinc-400">{ticketRequired === "servicenow" ? "ServiceNow change number (for example CHG0012345)" : ticketRequired === "jira" ? "Jira change ticket (for example OPS-123)" : "Change ticket"}. It must be approved in your change system for this environment.
         <input data-help-id="deployments.deploy.change-ticket" value={changeTicket} onChange={(event) => setChangeTicket(event.target.value)} spellCheck={false} className="mt-1 w-full rounded-lg border border-white/10 bg-black/30 px-3 py-2 font-mono text-xs text-zinc-200 outline-hidden" />
       </label>}

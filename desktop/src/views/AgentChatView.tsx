@@ -202,7 +202,7 @@ function describeEvidenceResult(action: Proposal): string {
   return "Verified by the service.";
 }
 
-export type AgentSettingsDestination = "models" | "agents" | "plan" | "integrations";
+export type AgentSettingsDestination = "models" | "agents" | "plan" | "integrations" | "environments" | "permissions";
 export type AgentLocalCodeRequest = LocalCodeSelection & { context: object; workspace?: string };
 export interface AgentAirflowRequest { dagId: string; runId?: string; context: object; workspace: string }
 export interface AgentSkillRequest { skillId: string; context: object; workspace?: string }
@@ -1458,7 +1458,7 @@ function AgentChatSession({ onOpenSettings, identity, active, compact = false, d
           {selectedModelUnavailable && <p role="status" className="mb-2 text-[11px] text-amber-300">{selectedModelUnavailable}</p>}
           {modelNotice && <p role="status" className="mb-2 text-[11px] text-amber-300">{modelNotice}</p>}
           {modelState !== "ready" && modelState !== "loading" && <div role="status" className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-white/10 bg-white/2.5 px-3 py-2 text-[11px] text-zinc-400">
-            <p>{modelState === "disabled" ? "AI is disabled for this workspace. A workspace administrator can enable an approved model in Model settings." : modelState === "empty" ? "No service-configured AI model is available. Ask a workspace administrator to review service setup." : modelError} New requests wait for a verified enabled model; saved approvals and receipts remain available.</p>
+            <p>{modelState === "disabled" ? (identity?.role === "owner" || identity?.role === "admin" ? "AI is turned off for this workspace. Turn on a model in Settings → Models." : "AI is turned off for this workspace. An owner or admin can turn on a model in Settings → Models.") : modelState === "empty" ? "No AI model is available on this service yet." : modelError} New requests wait for a verified enabled model; saved approvals and receipts remain available.</p>
             <div className="flex shrink-0 gap-3">
               <button data-help-id="agent.workspace.retry-models" type="button" onClick={() => setModelAttempt((attempt) => attempt + 1)} className="underline underline-offset-2 disabled:opacity-40">Retry models</button>
               {onOpenSettings && <button data-help-id="agent.workspace.model-settings" type="button" onClick={() => onOpenSettings("models")} className="underline underline-offset-2">Model settings</button>}

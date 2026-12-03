@@ -66,14 +66,14 @@ it('keeps all ten customer screens navigable when data services are unavailable,
  fireEvent.keyDown(workspaceSummary,{key:'Escape'});
  expect(workspaceDetails.open).toBe(false);
  frames.welcome=view.container.innerHTML;
- for(const [label,frame] of [['Agent','agent'],['Saved Tasks','bot'],['Deployments','releases'],['Tickets','tickets'],['Repositories','repositories'],['Batches','batches'],['Apps & Skills','apps'],['Documentation','docs']] as const){
+ for(const [label,frame] of [['Agent','agent'],['Runbooks','bot'],['Deployments','releases'],['Tickets','tickets'],['Repositories','repositories'],['Batches','batches'],['Apps & Skills','apps'],['Documentation','docs']] as const){
   const item=within(label==='Documentation'?utilityNav:workspaceNav).getByRole('button',{name:label});
   fireEvent.click(item);
   await screen.findAllByRole('heading',{name:label});
   await act(async()=>{});
   // Body landmarks and settled failure states cannot be satisfied by TopBar.
   if(label==='Agent')await screen.findByRole('button',{name:'Retry models'});
-  if(label==='Saved Tasks')await screen.findByRole('region',{name:'V19 Bot workspace'});
+  if(label==='Runbooks')await screen.findByRole('region',{name:'Runbooks workspace'});
   if(label==='Deployments')await screen.findByText("Deployment requests couldn't be loaded. Try again shortly.");
   if(label==='Tickets')await screen.findByText('Ticket records could not be verified. Refresh to try again.');
   if(label==='Repositories'){

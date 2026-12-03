@@ -2,6 +2,7 @@ import { observeDeploymentExecution } from "@/lib/releaseops/observeDeploymentEx
 import { NextResponse, type NextRequest } from "next/server";
 import { prisma } from "@/lib/db";
 import { resolveRequestDesktopSession } from "@/lib/desktop/resolveRequestDesktopSession";
+import { readReleaseRequestId } from "@/lib/releaseops/releaseRequestLink";
 import { serializeDeploymentExecution, type DeploymentExecutionRepo } from "@/lib/releaseops/deploymentExecutionResponder";
 
 export const dynamic = "force-dynamic";
@@ -16,9 +17,12 @@ export async function GET(request: NextRequest): Promise<Response> {
   if (!session) return NextResponse.json({ ok: false, error: "desktop_session_required" }, { status: 401 });
 
   const environmentId = request.nextUrl.searchParams.get("environmentId")?.trim() || undefined;
+  // ?releaseRequestId= lists the deploys that carried out one release request.
+  const releaseRequestId = readReleaseRequestId(request.nextUrl.searchParams.get("releaseRequestId"));
+  if (releaseRequestId === null) return NextResponse.json({ ok: false, error: "invalid_release_request_id" }, { status: 400 });
   const repo = prisma as unknown as DeploymentExecutionRepo;
   const executions = await repo.deploymentExecution.findMany({
-    where: { organizationId: String(session.organizationId), ...(environmentId ? { environmentId } : {}) },
+    where: { organizationId: String(session.organizationId), ...(environmentId ? { environmentId } : {}), ...(releaseRequestId ? { releaseRequestId } : {}) },
     orderBy: { createdAt: "desc" },
     take: 20,
   });

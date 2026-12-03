@@ -110,15 +110,45 @@ describe("generated templates accept V19's workflow-target dispatch", () => {
 
   it("finds the AMI or instance template the build tagged with the commit, after signing in", () => {
     const asg = parse(all.find(([n]) => n === "aws_asg")![1]).jobs.deploy.steps.map((s: { name: string }) => s.name);
-    expect(asg.slice(0, 3)).toEqual(["Check what V19 sent", "Assume the deploy role (OIDC)", "Resolve what to deploy"]);
+    expect(asg.slice(0, 4)).toEqual(["Check what V19 sent", "Load V19 variables", "Assume the deploy role (OIDC)", "Resolve what to deploy"]);
     expect(all.find(([n]) => n === "aws_asg")![1]).toContain("Name=tag:v19-commit,Values=$DEPLOY_COMMIT");
     const mig = parse(all.find(([n]) => n === "gcp_mig")![1]).jobs.deploy.steps.map((s: { name: string }) => s.name);
-    expect(mig.slice(0, 3)).toEqual(["Check what V19 sent", "Authenticate (Workload Identity Federation)", "Resolve what to deploy"]);
+    expect(mig.slice(0, 4)).toEqual(["Check what V19 sent", "Load V19 variables", "Authenticate (Workload Identity Federation)", "Resolve what to deploy"]);
     expect(all.find(([n]) => n === "gcp_mig")![1]).toContain("properties.labels.v19-commit=$DEPLOY_COMMIT");
     // A hand-given AMI still works and is still checked.
     const yaml = all.find(([n]) => n === "aws_asg")![1];
     expect(runStep(yaml, "Resolve what to deploy", { INPUT_VALUE: "ami-0123456789abcdef0", INPUT_DIGEST: "" }).githubEnv).toBe("ARTIFACT=ami-0123456789abcdef0\n");
     expect(runStep(yaml, "Resolve what to deploy", { INPUT_VALUE: "ami-nope", INPUT_DIGEST: "" }).ok).toBe(false);
+  });
+
+  it("loads v19_variables into the job, refusing reserved names and newline smuggling", () => {
+    const yaml = all.find(([n]) => n === "aws_asg")![1];
+    const vars = JSON.stringify({ API_URL: "https://api.example.test", PATH: "/evil", "bad-name": "x", MULTI: "line1\nFAKE=injected" });
+    const r = runStep(yaml, "Load V19 variables", { INPUT_VARIABLES: vars });
+    expect(r.ok).toBe(true);
+    const lines = r.githubEnv.split("\n");
+    expect(lines).toContain("https://api.example.test");
+    expect(lines.filter((l) => /^[A-Z_]+<</.test(l)).map((l) => l.split("<<")[0])).toEqual(["API_URL", "MULTI"]);
+    expect(r.githubEnv).not.toContain("/evil");
+    expect(lines).not.toContain("FAKE=injected<<");
+    expect(runStep(yaml, "Load V19 variables", { INPUT_VARIABLES: "[1]" }).ok).toBe(false);
+  });
+
+  it("fills secret://v19/ variables from V19 for this deployment, masked, and stops when it can't", () => {
+    const yaml = all.find(([n]) => n === "aws_asg")![1];
+    const bin = mkdtempSync(join(tmpdir(), "v19-curl-"));
+    try {
+      writeFileSync(join(bin, "curl"), `#!/bin/bash\necho "$@" > "${bin}/args"\necho '{"ok":true,"data":{"secrets":{"db-password":"s3cr3t"},"missing":[]}}'\n`, { mode: 0o755 });
+      const env = { PATH: `${bin}:${process.env.PATH ?? ""}`, V19_EXECUTION: "exec_1", V19_SECRETS_KEY: "vxl_key", V19_URL: "https://v19.test" };
+      const r = runStep(yaml, "Load V19 variables", { ...env, INPUT_VARIABLES: JSON.stringify({ DB_PASSWORD: "secret://v19/db-password", API_URL: "https://x" }) });
+      expect(r.ok).toBe(true);
+      expect(r.out).toContain("::add-mask::s3cr3t");
+      expect(r.githubEnv.split("\n")).toContain("s3cr3t");
+      expect(r.githubEnv).not.toContain("secret://v19/");
+      expect(readFileSync(join(bin, "args"), "utf8")).toContain("https://v19.test/api/v1/deployments/exec_1/secrets");
+      expect(runStep(yaml, "Load V19 variables", { ...env, INPUT_VARIABLES: JSON.stringify({ OTHER: "secret://v19/missing" }) }).ok).toBe(false);
+      expect(runStep(yaml, "Load V19 variables", { ...env, V19_SECRETS_KEY: "", INPUT_VARIABLES: JSON.stringify({ DB_PASSWORD: "secret://v19/db-password" }) }).ok).toBe(false);
+    } finally { rmSync(bin, { recursive: true, force: true }); }
   });
 
   it("every generated run script is valid bash", () => {

@@ -2,11 +2,11 @@
 
 INTERNAL DRAFT — source-only, unpublished. Customer eligible: false. Editorial, media, native, release and shipped acceptance: false. Historical live acceptance evidence is not current provider status. This guide makes no current connection, execution or security certification claim.
 
-The mounted control is `ConnectedActionsPanel`, shared by Teams and Linear. Apps & skills mounts it from the connected provider's **Actions** control. `SavedBotTaskWorkspace` mounts `BotConnectedActionsPanel` for the selected saved task only when clean and unlocked; that wrapper delegates Teams/Linear to the same generic panel. Slack and Outlook have separate guides and approval paths; their approvals do not authorize either provider here.
+The mounted control is `ConnectedActionsPanel`, shared by Teams and Linear. Apps & skills mounts it from the connected provider's **Actions** control. `SavedBotTaskWorkspace` mounts `BotConnectedActionsPanel` for the selected runbook only when clean and unlocked; that wrapper delegates Teams/Linear to the same generic panel. Slack and Outlook have separate guides and approval paths; their approvals do not authorize either provider here.
 
 ## Prepare a task-linked review
 
-Open actions for the saved task. Task history must load before a new draft is allowed. The server binds the task ID and saved version; a historical version warning requires a new action for the current saved version. Outside a task, **Task-linked reviews** selects linked history; ordinary history excludes linked reviews. History is bounded to twenty displayed records and can be truncated.
+Open actions for the runbook. Task history must load before a new draft is allowed. The server binds the task ID and saved version; a historical version warning requires a new action for the current saved version. Outside a task, **Task-linked reviews** selects linked history; ordinary history excludes linked reviews. History is bounded to twenty displayed records and can be truncated.
 
 **Review action permissions ↗** checks the current desktop session, owner/admin role and connections:manage capability before opening provider-specific browser action access for the expected user/workspace. Opening the page is not consent. Teams action scopes are openid, offline_access, User.Read, Team.ReadBasic.All, Channel.ReadBasic.All and ChannelMessage.Send. Linear action consent requests read and write. Legacy issue-create scope does not imply update/close access. Consent, provider target access and exact independent approval are distinct requirements.
 

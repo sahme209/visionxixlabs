@@ -27,6 +27,8 @@ import { approvalRequestStatus, bypassAgreement, findUsableApproval } from "@/li
 import { assessDeployRisk, deployApprovalsRequired } from "@/lib/releaseops/deployRisk";
 import { readErrorBudget } from "@/lib/slo/sloSampleStore";
 import { decideVersionRule } from "@/lib/releaseops/versionRule";
+import { readReleaseRequestId } from "@/lib/releaseops/releaseRequestLink";
+import { checkReleaseRequestLink } from "@/lib/releaseops/releaseRequestLinkServer";
 import { blockedReleaseFor, blockedReleaseRefusal } from "@/lib/releaseops/blockedReleases";
 import { certGateEnabled, decideCertificateGate } from "@/lib/certificates/certificateInventory";
 import { BYPASS_REASON_MIN_LENGTH } from "@/lib/releaseops/bypassReason";
@@ -57,6 +59,7 @@ export async function POST(request: NextRequest): Promise<Response> {
     emergencyBypass?: unknown;
     bypassReason?: unknown;
     changeTicket?: unknown;
+    releaseRequestId?: unknown;
   } | null;
   const repositoryFullName = typeof body?.repositoryFullName === "string" ? body.repositoryFullName.trim() : "";
   const environmentId = typeof body?.environmentId === "string" ? body.environmentId : "";
@@ -70,6 +73,7 @@ export async function POST(request: NextRequest): Promise<Response> {
   const emergencyBypass = body?.emergencyBypass === true;
   const bypassReason = typeof body?.bypassReason === "string" ? body.bypassReason.trim() : "";
   const changeTicket = typeof body?.changeTicket === "string" ? body.changeTicket.trim().slice(0, 40) || null : null;
+  const releaseRequestId = readReleaseRequestId(body?.releaseRequestId);
   if (!repositoryFullName || !environmentId || !sourceRef || !sourceKind
     || (body?.pullRequestNumber !== undefined && (!Number.isInteger(pullRequestNumber) || (pullRequestNumber ?? 0) <= 0))) {
     return NextResponse.json({ ok: false, error: "invalid_payload" }, { status: 400 });
@@ -186,6 +190,12 @@ export async function POST(request: NextRequest): Promise<Response> {
   // Same version rule and blocked-release checks the deploy applies, bypass or not.
   const versionRule = decideVersionRule(environment.tags, sourceKind, sourceRef);
   if (!versionRule.ok) blockers.push({ error: versionRule.error, message: versionRule.message });
+  if (releaseRequestId === null) blockers.push({ error: "invalid_release_request_id" });
+  else if (releaseRequestId) {
+    const link = await checkReleaseRequestLink(organizationId, releaseRequestId, repositoryFullName).catch(() => undefined);
+    if (!link) blockers.push({ error: "release_requests_unavailable" });
+    else if (!link.ok) blockers.push({ error: link.error, message: link.message });
+  }
   const block = await blockedReleaseFor(organizationId, repositoryFullName, decision.sourceCommitSha);
   if (block === undefined) blockers.push({ error: "blocked_releases_unavailable" });
   else if (block) blockers.push({ error: "release_blocked", message: blockedReleaseRefusal(decision.sourceCommitSha, block).message });

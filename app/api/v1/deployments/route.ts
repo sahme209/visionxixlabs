@@ -16,6 +16,7 @@
  * carrying a tag (newest first, at most 100), to find every deployment of a release or hotfix.
  * Auth: `deploy:annotate`.
  */
+import { emailApprovalRequest } from "@/lib/releaseops/releaseEmailNotificationsServer";
 import { NextResponse, type NextRequest } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/db";
@@ -125,6 +126,7 @@ async function requestDeployApproval(i: { organizationId: string; environmentId:
     const approverGroupId = await approverGroupFor(i.organizationId, i.environmentId);
     const created = await prisma.deployApprovalRequest.create({ data: { organizationId: i.organizationId, environmentId: i.environmentId, repositoryFullName: i.repositoryFullName, commitSha: i.commitSha, reason: `Deployment of ${i.repositoryFullName}@${i.ref} requested from CI with API key ${i.apiKeyId}`, requestedBy: i.userId, requiredApprovals: i.requiredApprovals, approverGroupId, expiresAt: new Date(Date.now() + APPROVAL_VALID_HOURS * 3_600_000) }, select: { id: true } });
     try { await appendAuditEvent(prisma as unknown as AuditEventRepo, { organizationId: i.organizationId, kind: "deploy_approval.requested", subjectKind: "environment", subjectId: i.environmentId, summary: `Requested approval to deploy ${i.repositoryFullName}@${i.commitSha.slice(0, 12)} from CI (API key ${i.apiKeyId})`, actorUserId: i.userId }); } catch { /* best-effort */ }
+    await emailApprovalRequest({ id: created.id, organizationId: i.organizationId, environmentId: i.environmentId, repositoryFullName: i.repositoryFullName, commitSha: i.commitSha, reason: `Deployment of ${i.repositoryFullName}@${i.ref} requested from CI with API key ${i.apiKeyId}`, requestedBy: i.userId, approverGroupId: approverGroupId ?? null }).catch(() => undefined);
     return created.id;
   } catch {
     return null;

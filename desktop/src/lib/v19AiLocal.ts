@@ -21,7 +21,7 @@ export type LocalV19AiResult<T extends V19AiTask> =
   | { ok: true; output: V19AiOutput<T>; model: string; outputTokens: number }
   | { ok: false; reason: "not_ready" | "invalid_reply" | "failed"; message: string };
 
-/** Shell commands that fill the V19 AI slot with today's base model. */
+/** Shell commands that fill the V19 AI slot with V19's own fine-tuned model (about 2.7 GB). */
 export const LOCAL_V19_AI_SETUP = [
   `ollama pull ${V19_AI_SLOT_DEFAULT.baseModel}`,
   `ollama cp ${V19_AI_SLOT_DEFAULT.baseModel} v19-ai`,

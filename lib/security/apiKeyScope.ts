@@ -92,6 +92,9 @@ export type ApiKeyScope =
   // Runbook run requests from monitoring or ITSM: always wait for a person's approval
   | "runbook:request"
   | "runbook:*"
+  // Built-in secrets store: a running deployment reads the secrets its variables point at. Must be
+  // granted by name (no wildcard, not even "*", implies it); owners and admins only.
+  | "secrets:read"
   // Catch-all (Enterprise only — admin route must verify before granting)
   | "*";
 
@@ -115,6 +118,7 @@ const VALID_SCOPES: ReadonlySet<string> = new Set<ApiKeyScope>([
   "cert:read", "cert:manage", "cert:*",
   "badge:manage",
   "runbook:request", "runbook:*",
+  "secrets:read",
   "*",
 ]);
 

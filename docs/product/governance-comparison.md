@@ -487,3 +487,27 @@ Octopus can prevent a release from progressing, and its channels restrict which 
 An environment tagged `version-rule:<range>` only accepts Git tags whose version satisfies a semver-style range, such as `>=2.0.0 <3.0.0`, `^2.4` or `~2.4.1 || 3.x`. A `stable` keyword keeps pre-releases out. Branch deploys there are refused, as are rules V19 cannot parse, so a typo can never open the environment up.
 
 Parity: O-213 (prevent release progression) moves from PARTIAL to HAS and O-227 (package version rules) from MISSING to HAS; Octopus counts 135 HAS, 108 PARTIAL, 34 MISSING. Harness counts are unchanged.
+
+## Round 55: variables in the deploy workflow (3 December 2026)
+
+Octopus substitutes its variables into every step, while a GitHub Actions workflow only sees what is passed to it. V19 now passes them. An environment tagged `workflow-variables:on` sends its resolved variables (workspace, matching sets, environment overrides) to the deploy workflow as a single `v19_variables` input, and every template V19 generates loads them as environment variables before any other step. Reserved runner names are skipped, and each value is written with a random delimiter, so a value with a line break can't inject a variable of its own. The configuration snapshot records exactly what the workflow received, and a rollback replays the variables the chosen deployment ran with, so "roll back" restores configuration as well as code. If the variables can't be read the deploy is refused rather than run without them.
+
+Parity: O-054 (using variables in scripts) moves from USES to HAS; Octopus counts 136 HAS, 44 USES, 108 PARTIAL, 34 MISSING. Harness counts are unchanged.
+
+## Round 56: deploys linked to release requests (3 December 2026)
+
+Octopus ties every deployment to a release, and Harness ties every run to its pipeline execution, so "which deploy shipped this change?" always has an answer. In V19 a release request in Deployments and the environment deploy that ships it were separate records. Now a deploy can name the request it carries out. V19 checks that the request is submitted, still open and covers the deploy's repository before anything is dispatched. It records the link on the deployment and in the audit log, and the request's Evidence lists every deploy that named it, with its outcome. If the link can't be saved, the deploy is not dispatched, so the record is never missing a deploy.
+
+Parity counts are unchanged: this closes a gap the desktop rerun found rather than a listed Octopus or Harness row.
+
+## Round 57: release email notifications (3 December 2026)
+
+Octopus and Harness both email people about deployments and approvals; V19 only reached Slack, Teams and webhooks. Now any member can subscribe their own verified address to deploy successes, failures and approval requests, for every environment or a single one. V19 never mails an address someone typed in, so a subscription can't be used to spam outsiders. Each email goes out once even if an outcome is announced twice, and approval emails reach only people who can approve that environment, never the person who asked. Delivery is best-effort and never holds up a deployment.
+
+Parity counts are unchanged: O-030 stays PARTIAL because Octopus also offers email as a step inside the deployment process, and H-291 was already counted.
+
+## Round 58: built-in secrets store (3 December 2026)
+
+Octopus has sensitive variables and Harness has a built-in secret manager; V19 only pointed at secrets held in AWS, Google, Azure or Vault, so a team without one of those had nowhere to put a database password. Now owners and admins can save a secret in V19, for every environment or one, and a variable points at it as `secret://v19/<name>`. Values are encrypted and bound to their workspace, name and environment, and are never shown again anywhere. Only a running deployment can read them, with an API key that holds `secrets:read` by name (a wildcard key does not), only the secrets its own variables point at, and only for six hours after dispatch. The generated workflows swap references for values and mask them in the job log, every read is audited by name, and a missing secret stops the job.
+
+Parity: O-246 (sensitive variables) moves from PARTIAL to HAS, and H-265 (built-in secret manager) moves from PARTIAL to HAS. Octopus counts 137 HAS, 44 USES, 107 PARTIAL, 34 MISSING (the counts table now matches the rows; round 55 had left it a step behind). Harness counts 75 HAS, 66 USES, 77 PARTIAL, 31 MISSING; 141 of 249 applicable rows are fully covered.

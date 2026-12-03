@@ -283,7 +283,7 @@ Every row of `docs/product/parity/harness-features.md` (H-001 to H-311) was chec
 | H-262 | Log regex masking (Platform) | PARTIAL | Pattern redaction (lib/security/redaction.ts); no customer-defined regex |
 | H-263 | Stream pipeline logs (Platform) | USES | Pipeline logs remain in GitHub Actions |
 | H-264 | Capacity-based stage queuing (Delegate 3.x) (Platform) | N/A | No delegate |
-| H-265 | Built-in secret manager (Platform) | PARTIAL | Encrypted connector credential vault (lib/security/credentialVault.ts); refuses deploy secrets by design |
+| H-265 | Built-in secret manager (Platform) | HAS | Encrypted deploy secrets store bound to workspace, name and environment; read only by a running deployment with an explicit `secrets:read` key and audited by name (lib/releaseops/releaseSecrets.ts, app/api/control/services/secrets, added 3 Dec 2026); connector credentials stay in lib/security/credentialVault.ts |
 | H-266 | HashiCorp Vault secret manager (Platform) | USES | secret://vault references resolved in CI (lib/releaseops/secretReferences.ts) |
 | H-267 | AWS Secrets Manager (Platform) | USES | secret://aws-sm references (lib/releaseops/secretReferences.ts) |
 | H-268 | Azure Key Vault (Platform) | USES | secret://azure-kv references (lib/releaseops/secretReferences.ts) |
@@ -309,7 +309,7 @@ Every row of `docs/product/parity/harness-features.md` (H-001 to H-311) was chec
 | H-288 | Signed commits via Git Experience (Platform) | N/A | V19 commits rarely |
 | H-289 | Entity autocreation from Git (Platform) | MISSING | No auto-create on Git push |
 | H-290 | Git Experience monitoring (Platform) | PARTIAL | GitHub installation coverage + webhook delivery views (lib/releaseops/githubInstallationCoverage.ts) |
-| H-291 | Notifications (email/Slack/Teams/PagerDuty/webhook) (Platform) | HAS | Slack/Teams/email/webhooks (lib/releaseops/slackNotificationEngine.ts, lib/notifications/*, lib/webhooks/*) |
+| H-291 | Notifications (email/Slack/Teams/PagerDuty/webhook) (Platform) | HAS | Slack/Teams/webhooks (lib/releaseops/slackNotificationEngine.ts, lib/notifications/*, lib/webhooks/*); deploy outcome and approval emails per member and environment (lib/releaseops/releaseEmailNotificationsServer.ts, 3 Dec 2026) |
 | H-292 | Centralised notifications (Platform) | PARTIAL | Per-workspace Slack config + webhook subscriptions; no rule engine |
 | H-293 | Platform alerts (Platform) | HAS | Integration health + alert digests (lib/integrations/integrationHealthMonitor.ts, app/api/v1/alerts/digest) |
 | H-294 | Banners (Platform) | N/A | Low buyer value |
@@ -335,14 +335,14 @@ Every row of `docs/product/parity/harness-features.md` (H-001 to H-311) was chec
 
 | Status | Count |
 |---|---|
-| HAS | 74 |
+| HAS | 75 |
 | USES | 66 |
-| PARTIAL | 78 |
+| PARTIAL | 77 |
 | MISSING | 31 |
 | N/A | 62 |
 | **Total** | **311** |
 
-HAS + USES = 140 of 311 (45%). Leaving out N/A, 140 of 249 applicable rows (56%) are fully covered, 78 are partial and 31 are missing.
+HAS + USES = 141 of 311 (45%). Leaving out N/A, 141 of 249 applicable rows (57%) are fully covered, 77 are partial and 31 are missing.
 
 ## MISSING items ranked by buyer importance (top 30)
 

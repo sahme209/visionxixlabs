@@ -1,6 +1,6 @@
 # V19 AI — V19's own deployment-governance model
 
-Status: **$0 phase in progress** (started 2026-12-01). Internal, not a customer claim. No fine-tuned weights exist yet.
+Status: **first fine-tune shipped** (2026-12-03, $0 on a free Kaggle T4). Fine-tuned weights fill the `v19-ai` slot and are published at `hf.co/visionxixlabs19/v19-ai-4b-gguf`. Results: [finetune-2026-12-03.md](finetune-2026-12-03.md). Internal results on synthetic held-out data, not a customer claim.
 
 ## What V19 AI is for
 
@@ -35,7 +35,7 @@ A small open-weights model, fine-tuned on V19's own rules, that runs on the cust
 
 ## Next
 
-1. Read the CI benchmark, pick the base model, update `V19_AI_SLOT_DEFAULT` and the Modelfile together.
+1. ~~Pick the base model~~ Done: Qwen3.5 4B. `V19_AI_SLOT_DEFAULT` and the Modelfile now point to the fine-tuned GGUF.
 2. Desktop: free starter AI on the local `v19-ai` slot. **Started:** Settings → Models shows local status, setup commands and a sample policy check (`desktop/src/lib/v19AiLocal.ts`, native bridge `desktop/src-tauri/src/local_model.rs`, loopback Ollama only, slot model only). Next: use it in deployment review (explain risk/policy/evidence) and bundle a runtime so customers need no Ollama install.
-3. Owner decision (2026-12-01): **$0 on free Kaggle GPUs**, base Qwen3.5 4B. Run `ml/v19-ai/finetune/v19-ai-kaggle.ipynb` (QLoRA on a free T4, GGUF export, before/after score on all 400 test examples). Ship only if the fine-tune beats the base on the held-out test set with zero increase in invented ids. If Qwen3.5 4B fails to train or convert, the notebook retries once with the text-only Qwen3 4B Instruct 2507 base and records the base used in `out/BASE.txt`. Training uses prompt/completion loss on the final answer, so it works with any chat template.
+3. **Done (run 8, 2026-12-03):** governance 94.8 vs base 61.6, 0% invented ids, support 100% accepted. Owner decision (2026-12-01): **$0 on free Kaggle GPUs**, base Qwen3.5 4B. Run `ml/v19-ai/finetune/v19-ai-kaggle.ipynb` (QLoRA on a free T4, GGUF export, before/after score on all 400 test examples). Ship only if the fine-tune beats the base on the held-out test set with zero increase in invented ids. If Qwen3.5 4B fails to train or convert, the notebook retries once with the text-only Qwen3 4B Instruct 2507 base and records the base used in `out/BASE.txt`. Training uses prompt/completion loss on the final answer, so it works with any chat template.
 4. Grow the dataset: real (anonymised, opt-in) decisions, V19 docs, more frameworks and rules; add a human-reviewed gold set.
