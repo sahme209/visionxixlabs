@@ -1,0 +1,91 @@
+name: V19 governed deploy
+description: Start a deployment through V19, wait for a second person's approval and the result, and fail the job if it does not succeed.
+author: Vision XIX Labs
+branding:
+  icon: shield
+  color: gray-dark
+
+inputs:
+  api-key:
+    description: V19 API key with the deploy:request scope. Store it as a repository or environment secret.
+    required: true
+  environment:
+    description: Slug of the V19 environment to deploy to, for example staging or production.
+    required: true
+  repository:
+    description: GitHub repository (owner/name) that V19 deploys. Defaults to this repository.
+    required: false
+    default: ${{ github.repository }}
+  ref:
+    description: Branch or tag to deploy. Defaults to the branch or tag this workflow runs on.
+    required: false
+    default: ${{ github.ref_name }}
+  ref-kind:
+    description: branch or tag. Defaults to what this workflow runs on.
+    required: false
+    default: ${{ github.ref_type == 'tag' && 'tag' || 'branch' }}
+  change-ticket:
+    description: Change ticket number, when the environment requires one.
+    required: false
+    default: ""
+  wait-for-approval:
+    description: When the deployment needs approval, keep waiting until people approve it in V19 (true) or stop with an error (false).
+    required: false
+    default: "true"
+  wait-for-completion:
+    description: Wait until the deployment finishes and fail the job unless it succeeded.
+    required: false
+    default: "true"
+  timeout-minutes:
+    description: Longest time to wait for approval and for the deployment, in minutes.
+    required: false
+    default: "60"
+  poll-seconds:
+    description: Seconds between checks while waiting.
+    required: false
+    default: "15"
+  idempotency-key:
+    description: Key that makes retries return the same deployment. The default is stable for this workflow run and environment, so re-running the job does not deploy twice.
+    required: false
+    default: gh-${{ github.repository_id }}-${{ github.run_id }}
+  endpoint:
+    description: V19 address. Change it only for a self-hosted V19.
+    required: false
+    default: https://visionxixlabs.com
+
+outputs:
+  deployment-id:
+    description: V19 deployment id.
+    value: ${{ steps.deploy.outputs.deployment-id }}
+  status:
+    description: Last seen deployment status.
+    value: ${{ steps.deploy.outputs.status }}
+  conclusion:
+    description: Deployment conclusion once it finished (success, failure, cancelled, timed_out and so on).
+    value: ${{ steps.deploy.outputs.conclusion }}
+  workflow-url:
+    description: Link to the GitHub workflow run that carried out the deployment, when there is one.
+    value: ${{ steps.deploy.outputs.workflow-url }}
+  approval-request-id:
+    description: Id of the approval request V19 opened, when the deployment needed approval.
+    value: ${{ steps.deploy.outputs.approval-request-id }}
+
+runs:
+  using: composite
+  steps:
+    - id: deploy
+      shell: bash
+      env:
+        V19_API_KEY: ${{ inputs.api-key }}
+        V19_ENDPOINT: ${{ inputs.endpoint }}
+        V19_REPOSITORY: ${{ inputs.repository }}
+        V19_ENVIRONMENT: ${{ inputs.environment }}
+        V19_REF: ${{ inputs.ref }}
+        V19_REF_KIND: ${{ inputs.ref-kind }}
+        V19_CHANGE_TICKET: ${{ inputs.change-ticket }}
+        V19_WAIT_FOR_APPROVAL: ${{ inputs.wait-for-approval }}
+        V19_WAIT_FOR_COMPLETION: ${{ inputs.wait-for-completion }}
+        V19_TIMEOUT_MINUTES: ${{ inputs.timeout-minutes }}
+        V19_POLL_SECONDS: ${{ inputs.poll-seconds }}
+        V19_IDEMPOTENCY_KEY: ${{ inputs.idempotency-key }}-${{ inputs.environment }}
+      run: bash "$GITHUB_ACTION_PATH/deploy.sh"
