@@ -18,7 +18,7 @@ it('reports the installed native version, not the source candidate, without open
   expect(screen.getByText('Installed version')).toBeTruthy();
   expect(screen.queryByText('0.1.23')).toBeNull();
   expect(ports.invoke.mock.calls.filter(([command])=>command==='plugin:app|version')).toHaveLength(1);
-  expect(ports.invoke.mock.calls.every(([command])=>['plugin:app|version','get_managed_policy'].includes(command))).toBe(true);
+  expect(ports.invoke.mock.calls.every(([command])=>['plugin:app|version','get_managed_policy','update_support'].includes(command))).toBe(true);
   expect(ports.open).not.toHaveBeenCalled();expect(ports.write).not.toHaveBeenCalled();
   expect(screen.getByText(/Website deployments do not replace this installed app/)).toBeTruthy();
 });

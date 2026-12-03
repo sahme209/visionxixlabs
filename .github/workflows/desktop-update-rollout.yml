@@ -1,0 +1,91 @@
+name: Desktop update rollout
+
+# Controls how a published desktop release reaches installed copies of V19 through in-app updates.
+# It edits rollout/desktop-updates.json in the public release repository, which the update feed
+# (app/api/desktop/updates/...) reads within a minute. Nothing is rebuilt or re-signed.
+#
+#   pause  – stop offering the release to more installs (installs already on it stay)
+#   resume – return to the normal 10% → 50% → everyone schedule
+#   full   – offer it to everyone now
+#   pull   – withdraw it: stop offering it AND move installs on it back to the newest good release
+#   reset  – remove every override for the version
+#
+# Uses the existing RELEASES_REPO_TOKEN (contents: write on the release repository). No new secret.
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Desktop version, for example 0.1.34
+        required: true
+        type: string
+      action:
+        description: What to do
+        required: true
+        type: choice
+        options: [pause, resume, full, pull, reset]
+      reason:
+        description: Short reason shown in the app when a release is withdrawn, and kept in the rollout file
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: desktop-update-rollout
+  cancel-in-progress: false
+
+jobs:
+  rollout:
+    name: Update rollout control
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Apply the rollout change
+        env:
+          GH_TOKEN: ${{ secrets.RELEASES_REPO_TOKEN }}
+          RELEASE_REPO: sahme209/axiom-releases
+          ROLLOUT_PATH: rollout/desktop-updates.json
+          VERSION: ${{ inputs.version }}
+          ACTION: ${{ inputs.action }}
+          REASON: ${{ inputs.reason }}
+          ACTOR: ${{ github.actor }}
+        run: |
+          node <<'NODE'
+          const { execFileSync } = require('node:child_process');
+          const { VERSION, ACTION, REASON = '', ACTOR, RELEASE_REPO, ROLLOUT_PATH } = process.env;
+          if (!process.env.GH_TOKEN) throw Error('RELEASES_REPO_TOKEN is not set');
+          if (!/^\d+\.\d+\.\d+$/.test(VERSION)) throw Error('Version must look like 0.1.34');
+          if (!['pause', 'resume', 'full', 'pull', 'reset'].includes(ACTION)) throw Error('Unknown action');
+          if (ACTION === 'pull' && !REASON.trim()) throw Error('Withdrawing a release needs a reason; people see it in the app');
+          const gh = (args, input) => execFileSync('gh', args, { encoding: 'utf8', input, stdio: ['pipe', 'pipe', 'pipe'] });
+          // The release must exist and be published, so a typo cannot create a stray entry.
+          gh(['api', `repos/${RELEASE_REPO}/releases/tags/desktop-v${VERSION}`, '--jq', '.id']);
+          let file = { schema: 'v19.desktop-update-rollout/1', releases: {} }, sha = null;
+          try {
+            const current = JSON.parse(gh(['api', `repos/${RELEASE_REPO}/contents/${ROLLOUT_PATH}`]));
+            sha = current.sha;
+            const parsed = JSON.parse(Buffer.from(current.content, 'base64').toString('utf8'));
+            if (parsed && parsed.schema === file.schema && parsed.releases && typeof parsed.releases === 'object') file = parsed;
+          } catch (error) {
+            if (!String(error.stderr || error.message).includes('404')) throw error;
+          }
+          const reason = REASON.trim().slice(0, 200);
+          const entry = { ...(file.releases[VERSION] || {}) };
+          if (ACTION === 'pause') { entry.status = 'paused'; }
+          if (ACTION === 'resume') { entry.status = 'live'; delete entry.percent; }
+          if (ACTION === 'full') { entry.status = 'live'; entry.percent = 100; }
+          if (ACTION === 'pull') { entry.status = 'pulled'; }
+          if (reason) entry.reason = reason; else if (ACTION === 'resume' || ACTION === 'full') delete entry.reason;
+          if (ACTION === 'reset') delete file.releases[VERSION]; else file.releases[VERSION] = entry;
+          const body = JSON.stringify({
+            message: `Desktop update rollout: ${ACTION} ${VERSION} (by ${ACTOR})`,
+            content: Buffer.from(JSON.stringify(file, null, 2) + '\n').toString('base64'),
+            ...(sha ? { sha } : {}),
+          });
+          gh(['api', '--method', 'PUT', `repos/${RELEASE_REPO}/contents/${ROLLOUT_PATH}`, '--input', '-'], body);
+          const summary = `Desktop ${VERSION}: ${ACTION}${reason ? ` (${reason})` : ''}. The update feed picks this up within a minute.`;
+          console.log(summary);
+          require('node:fs').appendFileSync(process.env.GITHUB_STEP_SUMMARY, summary + '\n');
+          NODE
