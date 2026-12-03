@@ -9,6 +9,7 @@ import { platformDeployWorkflow, PLATFORM_TARGETS, type PlatformTemplateInput } 
 const valid: Record<string, PlatformTemplateInput> = {
   helm: { target: "helm", name: "api", namespace: "shop", path: "charts/api" },
   kustomize: { target: "kustomize", name: "api", namespace: "shop", path: "deploy/overlays/prod", imageName: "ghcr.io/acme/api" },
+  k8s_service_ingress: { target: "k8s_service_ingress", name: "api", namespace: "shop", port: 3000, host: "api.acme.com", ingressClass: "nginx", tlsSecret: "api-tls", healthPath: "/healthz" },
   azure_web_app: { target: "azure_web_app", name: "shop-web", resourceGroup: "rg-shop" },
   azure_container_apps: { target: "azure_container_apps", name: "shop-api", resourceGroup: "rg-shop", canaryPercent: 20 },
   aws_asg: { target: "aws_asg", name: "web-asg", region: "us-east-1" },
@@ -36,7 +37,7 @@ describe("platform deploy workflow templates", () => {
     for (const uses of r.yaml.match(/uses: \S+/g) ?? []) expect(uses).toMatch(/@[0-9a-f]{40}$/);
     const secrets = r.yaml.match(/secrets\.[A-Z0-9_]+/g) ?? [];
     expect(secrets.every((s) => ["secrets.KUBE_CONFIG", "secrets.SSH_PRIVATE_KEY", "secrets.SSH_KNOWN_HOSTS", "secrets.V19_OUTPUTS_KEY", "secrets.V19_GITOPS_TOKEN", "secrets.V19_ARGOCD_TOKEN", "secrets.SERVERLESS_ACCESS_KEY", "secrets.CF_USERNAME", "secrets.CF_PASSWORD"].includes(s))).toBe(true);
-    if (["helm", "kustomize", "ssh_vm", "gitops_image", "cloud_foundry"].includes(target)) expect(doc.permissions["id-token"]).toBeUndefined();
+    if (["helm", "kustomize", "k8s_service_ingress", "ssh_vm", "gitops_image", "cloud_foundry"].includes(target)) expect(doc.permissions["id-token"]).toBeUndefined();
     else expect(doc.permissions["id-token"]).toBe("write");
     if (doc.on.workflow_dispatch.inputs.artifact) expect(r.yaml).toContain('[[ "$ARTIFACT" =~');
   });
@@ -287,5 +288,55 @@ esac
     expect(platformDeployWorkflow({ ...valid.cloud_foundry, cfOrg: "a b" }).ok).toBe(false);
     expect(platformDeployWorkflow({ ...valid.cloud_foundry, cfSpace: undefined }).ok).toBe(false);
     expect(platformDeployWorkflow({ ...valid.cloud_foundry, name: "$(id)" }).ok).toBe(false);
+  });
+  it("Kubernetes Service and Ingress: builds the manifests from fields, shows the diff, checks endpoints and the host, and puts back what was there", () => {
+    const r = platformDeployWorkflow(valid.k8s_service_ingress);
+    if (!r.ok) throw new Error(r.error);
+    const steps = parse(r.yaml).jobs.deploy.steps as Array<{ name: string; run?: string; env?: Record<string, string> }>;
+    const step = (n: string) => steps.find((x) => x.name.startsWith(n))!;
+    const dir = mkdtempSync(join(tmpdir(), "v19-k8snet-"));
+    try {
+      mkdirSync(join(dir, "bin"));
+      const base = { PATH: `${join(dir, "bin")}:${process.env.PATH}`, NAME: "api", DEPLOY_COMMIT: "b".repeat(40), RUNNER_TEMP: dir, GITHUB_STEP_SUMMARY: join(dir, "summary") };
+      const run = (n: string, extra: Record<string, string> = {}) => execFileSync("bash", ["-e", "-c", step(n).run!], { env: { ...base, ...(step(n).env ?? {}), ...extra } as unknown as NodeJS.ProcessEnv, stdio: "ignore" });
+      run("Write the Service and Ingress");
+      const docs = readFileSync(join(dir, "v19-network.yaml"), "utf8").split(/^---$/m).map((d) => parse(d));
+      expect(docs[0]).toMatchObject({ kind: "Service", metadata: { name: "api", namespace: "shop", annotations: { "v19.dev/commit": "b".repeat(40) } }, spec: { selector: { app: "api" }, ports: [{ port: 80, targetPort: 3000 }] } });
+      expect(docs[1]).toMatchObject({ kind: "Ingress", spec: { ingressClassName: "nginx", tls: [{ hosts: ["api.acme.com"], secretName: "api-tls" }], rules: [{ host: "api.acme.com" }] } });
+      // Fake kubectl: the Service exists already, the Ingress is new; endpoints and address come from env.
+      writeFileSync(join(dir, "bin", "kubectl"), `#!/bin/bash
+echo "kubectl $*" >> "${dir}/k.log"
+case "$*" in
+  "diff "*) echo "+  targetPort: 3000"; exit 1;;
+  *"get service api") exit 0;;
+  *"get service api -o yaml") echo "kind: Service";;
+  *"get ingress api") exit 1;;
+  *"get endpointslices"*) printf "$READY";;
+  *"get ingress api -o jsonpath"*) echo "lb.acme.test";;
+esac
+`, { mode: 0o755 });
+      writeFileSync(join(dir, "bin", "curl"), `#!/bin/bash\necho "curl $*" >> "${dir}/k.log"\n[ -z "$CURL_FAILS" ]\n`, { mode: 0o755 });
+      writeFileSync(join(dir, "bin", "sleep"), "#!/bin/bash\n", { mode: 0o755 });
+      run("Show what changes");
+      expect(readFileSync(join(dir, "summary"), "utf8")).toMatch(/Applied manifest[\s\S]*kind: Ingress[\s\S]*\+  targetPort: 3000/);
+      expect(readFileSync(join(dir, "v19-previous.yaml"), "utf8")).toContain("kind: Service");
+      expect(readFileSync(join(dir, "v19-new-kinds"), "utf8")).toBe("ingress\n");
+      run("Apply, check", { READY: "true\\n" });
+      expect(readFileSync(join(dir, "k.log"), "utf8")).toContain("--connect-to api.acme.com::lb.acme.test: https://api.acme.com/healthz");
+      rmSync(join(dir, "k.log"));
+      expect(() => run("Apply, check", { READY: "true\\n", CURL_FAILS: "1" })).toThrow();
+      const restored = readFileSync(join(dir, "k.log"), "utf8");
+      expect(restored).toContain(`kubectl apply -f ${join(dir, "v19-previous.yaml")}`);
+      expect(restored).toContain("kubectl -n shop delete ingress api --ignore-not-found");
+      rmSync(join(dir, "k.log"));
+      expect(() => run("Apply, check", { READY: "" })).toThrow();
+      expect(readFileSync(join(dir, "k.log"), "utf8")).not.toContain("curl");
+    } finally { rmSync(dir, { recursive: true, force: true }); }
+    const serviceOnly = platformDeployWorkflow({ target: "k8s_service_ingress", name: "api", namespace: "shop", selector: "app.kubernetes.io/name=api" });
+    expect(serviceOnly.ok && serviceOnly.yaml).not.toContain("kind: Ingress");
+    expect(serviceOnly.ok && serviceOnly.yaml).toContain("selector: { app.kubernetes.io/name: api }");
+    for (const bad of [{ selector: "app" }, { selector: "a=b;c" }, { host: "a b" }, { ingressClass: "Nginx" }, { tlsSecret: "x", host: undefined }, { namespace: undefined }]) {
+      expect(platformDeployWorkflow({ ...valid.k8s_service_ingress, ...bad }).ok, JSON.stringify(bad)).toBe(false);
+    }
   });
 });

@@ -11,6 +11,7 @@ import { platformDeployWorkflow, type PlatformTemplateInput } from "../platformD
 const platform: PlatformTemplateInput[] = [
   { target: "helm", name: "api", namespace: "shop", path: "charts/api" },
   { target: "kustomize", name: "api", namespace: "shop", path: "deploy/prod", imageName: "ghcr.io/acme/api" },
+  { target: "k8s_service_ingress", name: "api", namespace: "shop", host: "api.acme.com" },
   { target: "azure_web_app", name: "api", resourceGroup: "rg-shop" },
   { target: "azure_container_apps", name: "api", resourceGroup: "rg-shop" },
   { target: "aws_asg", name: "web-asg", region: "us-east-1" },

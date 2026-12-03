@@ -425,3 +425,11 @@ Harness deploys Serverless Framework apps and Tanzu Application Service (Cloud F
 **Cloud Foundry** installs the cf CLI from Cloud Foundry's signed apt repository, signs in with a space-scoped deploy user (`V19_CF_API` variable, `CF_USERNAME` and `CF_PASSWORD` secrets) and pushes with a rolling deployment, using `manifest.yml` and `vars-<environment>.yml` when present. The previous instances keep serving until the new ones are healthy; a failed push is cancelled so they stay. The app is labelled with the commit it runs. Tests run both generated scripts against fake CLIs, including a rolled-back stack, a missing version 4 key and a failed push.
 
 Parity: H-023 (Serverless.com deployments) and H-031 (Tanzu Application Service deployments) move to HAS. Harness counts 70 HAS, 79 PARTIAL, 32 MISSING.
+
+## Round 47: Kubernetes Service and Ingress from a form (3 December 2026)
+
+Octopus has form-based steps to configure and apply a Kubernetes Service and Ingress, and shows the manifests it applied with their diffs. Services → More deploy templates now includes **Kubernetes Service and Ingress**, on the same dispatch contract, so it runs only after V19's gates pass.
+
+Fill in the Service name, namespace, container port and one label that selects the pods; add a host for an Ingress, with an optional ingress class and TLS secret. Every field is validated before it reaches the workflow. The run writes the manifests and puts them, and `kubectl diff` against what is running, in the job summary; it saves what is there now, applies, and checks that the Service has ready endpoints and that the health path answers through the Ingress's address (IP or load-balancer host name). If a check fails it puts back the previous Service and Ingress and deletes any it created. Tests parse the written manifests and run the apply step against a fake cluster, including a failing host check and a Service with no endpoints.
+
+Parity: O-087 (Kubernetes Service step) and O-088 (Kubernetes Ingress step) move to HAS. O-090 (applied manifests) and O-091 (applied manifest diffs) move to PARTIAL: this template records both in the job summary, but V19 doesn't yet keep them per deployment for the other templates or compare two deployments. Octopus counts 121 HAS, 110 PARTIAL, 46 MISSING.
