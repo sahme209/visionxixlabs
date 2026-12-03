@@ -1,4 +1,5 @@
 import { cockpitOrigin } from "../lib/cockpitOrigin";
+import {SkeletonRows} from "../components/SkeletonRows";
 import { incidentRecoveryMetrics } from "../../../lib/desktop/incidentRecoveryMetrics";
 import { formatRunElapsed } from "../components/DeploymentWorkflowEvidence";
 import {ReadableTime} from "../components/ReadableTime";
@@ -562,7 +563,7 @@ export function TicketsDirectoryView({identity, revision, onOpenReleases, onOpen
         button.focus();
         return document.activeElement === button;
       }}/>}
-    {canRead && data === undefined && <p role="status">Loading recorded tickets…</p>}
+    {canRead && data === undefined && <SkeletonRows rows={5} label="Loading recorded tickets…"/>}
     {data === null && <p role="alert">Ticket records could not be verified. Refresh to try again.</p>}
     {data && Object.entries(data.sources).map(([name, source]) => {
       const label = name === "changes" ? "Change tickets" : "Deployment incidents";

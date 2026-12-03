@@ -1,5 +1,6 @@
 import { DESKTOP_PRODUCT_NAME } from "./lib/desktopMetadata";
 import { useNeedsYouCounts } from "./lib/needsYouCounts";
+import { useNeedsYouAlerts } from "./lib/needsYouAlerts";
 import { setNavigationIntent } from "./lib/navigationIntent";
 import { agentDraftText, type AgentDraftRequest, type HomePlanningContext, type HomePlanningIntent } from "./lib/agentDraftRequest";
 import type { LocalEditRequest } from "./lib/localEditReview";
@@ -349,6 +350,8 @@ function AuthenticatedWorkspace({ identity, verifiedConfig, onSignOut }: {
     setPendingReleaseNavigation(null);
     performNavigate(view, planner, planRelease, usageOpener);
   }, [activeView, releaseIntakeOpen, verifiedConfig, contextRevision, identityKey, performNavigate]);
+  // A macOS / Windows banner when a new approval or failed deploy arrives while V19 is in the background.
+  useNeedsYouAlerts(needsYou, `${identity.organizationId}:${identity.userId ?? identity.kind}`, intent => { setNavigationIntent(intent); navigate(intent.view); });
   const ownsReleaseNavigation = releaseIntakeOpen && activeView === "deployment-requests"
     && pendingReleaseNavigation?.config === desktopClient.config
     && pendingReleaseNavigation.revision === contextRevision

@@ -31,7 +31,7 @@ it("reports native notification test outcomes without changing preferences", asy
  fireEvent.click(test);
  expect(m.notify).toHaveBeenCalledOnce();
  expect(test.getAttribute("aria-disabled")).toBe("true");
- expect(notifications.getByRole("switch").matches(":disabled")).toBe(true);
+ expect(notifications.getByRole("switch",{name:"System notifications"}).matches(":disabled")).toBe(true);
  await act(async()=>finish("denied"));
  expect(notifications.getByRole("status").textContent).toContain("Allow notifications for V19 in system settings");
  expect(document.activeElement).toBe(test);

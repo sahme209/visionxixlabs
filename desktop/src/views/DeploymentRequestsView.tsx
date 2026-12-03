@@ -1,4 +1,5 @@
 import { cockpitOrigin } from "../lib/cockpitOrigin";
+import { SkeletonRows } from "../components/SkeletonRows";
 import { ReleaseClosureReceipt } from "../components/ReleaseClosureReceipt";
 import {changeDraftSourceSchema} from "../../../lib/tauri/ticketDirectoryContract";
 import { z } from "zod";
@@ -948,7 +949,7 @@ export function DeploymentRequestsView({ active = true, ownerEmail, onConnectGit
         )}
 
         {requests.length === 0 && directoryFreshness}
-        {loading && requests.length === 0 && <StateCard>Loading current workspace requests…</StateCard>}
+        {loading && requests.length === 0 && <SkeletonRows rows={4} label="Loading current workspace requests…"/>}
         {!loading && loadError && (
           <StateCard tone="error">
             {requests.length > 0
