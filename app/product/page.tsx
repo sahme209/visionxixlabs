@@ -25,15 +25,15 @@ export const metadata: Metadata = {
 };
 
 const BOUNDARIES = [
-  ["GitHub", "Read-only, repository-scoped release evidence. The first source of truth."],
-  ["V19", "The installed workspace. Validates provider access and holds every consequential operation."],
-  ["Web companion", "A lighter signed-in space for consent, profile, help and connection context."],
+  ["GitHub", "Where your code and deployment workflows live. V19 reads each repository through a repository-scoped app and dispatches a workflow only after its gates pass."],
+  ["Desktop app", "Where people work day to day: deployments, tickets, the Agent, repositories and batches. Every consequential action waits for the right approval."],
+  ["Web cockpit", "The same workspace in the browser: governance, runs, variables, checks, members, billing and audit. Owners and admins set the rules here."],
 ];
 
 const PILLARS = [
   ["AI", "Ask about a selected repository and inspect proposed actions. Tools and permissions depend on your version and workflow."],
-  ["Governance", "The exact proposal, an independent review, separate execution and the recorded outcome, kept in view. Full Governance Intelligence coverage and activation are not complete."],
-  ["Integrations", "GitHub, Airflow and AWS keep scope, dependency evidence and approval context explicit. Operations depend on validated permissions; a preview is not proof of a deployment."],
+  ["Governance", "The exact proposal, an independent review, a separate deployment step and the recorded outcome, all kept in view and in the audit log."],
+  ["Integrations", "GitHub, your CI, Jira or ServiceNow, Airflow and your monitoring tools feed each release decision. Each integration page says whether it is live or still in preview."],
 ];
 
 export default function ProductPage() {
@@ -43,7 +43,7 @@ export default function ProductPage() {
       <main className="overflow-hidden pt-16">
         <section className="border-b border-white/[0.07] px-5 pb-14 pt-16 sm:px-8 sm:pt-24 lg:px-10 lg:pb-20">
           <div className="mx-auto max-w-[1200px]">
-            <PageHero eyebrow="V19 · deployment governance" title="Deployment decisions." muted="Clear from the start." lead="A workspace for deployment proposals, review, and recorded outcomes. Explore the workflow, then check which controls your installed version supports." actions={<>
+            <PageHero eyebrow="V19 · deployment governance" title="Deployment decisions." muted="Clear from the start." lead="A workspace for deployment proposals, review and recorded outcomes, in the desktop app and the web cockpit. Free to start." actions={<>
               <Link href="/download" className="orbit-primary">Download V19</Link>
               <Link href="/docs/approval-workflow" className="orbit-secondary">Read the workflow guide <span aria-hidden="true">↗</span></Link>
             </>} />
@@ -56,7 +56,7 @@ export default function ProductPage() {
 
         <section className="public-feature-section public-product-features" aria-label="Product surfaces and agent governance">
           <PublicFeaturePanel eyebrow="Intentional boundaries" title="The right surface for each job." headingLevel="h2" visualLabel="Product surfaces · explanatory diagram"
-            copy="The browser handles identity and consent. The installed Agent validates access and keeps operations deliberate."
+            copy="One workspace, two ways in. The desktop app is where releases happen; the web cockpit is where owners and admins set the rules and review the record."
             visual={<div className="public-boundary-list">{BOUNDARIES.map(([title, detail]) => <div key={title}><h3>{title}</h3><p>{detail}</p></div>)}</div>}
             action={{ href: "/docs/surfaces", label: "Compare product surfaces" }} />
           <PublicFeaturePanel reverse eyebrow="Agent governance gateway" title="Govern any AI agent, not just ours." titleId="govern-any-agent" headingLevel="h2" visualLabel="Cooperative workflow · explanatory diagram"
@@ -75,11 +75,11 @@ export default function ProductPage() {
         </section>
 
         <ProductDisclosure id="deployment-model" title="Inspect deployment scenarios and stages">
-          <p>Explore sample approved, blocked, rejected, unknown and recovery paths. This model performs no live action and does not establish production enforcement.</p>
+          <p>Explore sample approved, blocked, rejected, unknown and recovery paths. Sample data; nothing here touches a real system.</p>
           <GovernedDeploymentModel />
         </ProductDisclosure>
         <ProductDisclosure id="decision-records" title="Inspect the records behind a decision">
-          <p>Follow scope, proposal, independent review, separate execution and recorded evidence. These are conceptual records, not permission or a provider receipt.</p>
+          <p>Follow scope, proposal, independent review, separate execution and recorded evidence, shown with sample records.</p>
           <section aria-label="Inside a deployment decision" className="px-5 pb-8 sm:px-8"><GovernanceAssembly /></section>
         </ProductDisclosure>
 
@@ -124,7 +124,7 @@ export default function ProductPage() {
 
         <section aria-labelledby="scripted-preview" className="mx-auto max-w-[1280px] px-5 pt-12 sm:px-8 lg:px-10">
           <h2 id="scripted-preview" className="text-xl font-medium tracking-[-0.03em] text-zinc-100">Scripted interactive preview</h2>
-          <p className="mt-3 max-w-2xl text-sm leading-6 text-zinc-400">Sample data illustrates the workflow. This preview does not run provider actions and does not establish released functionality.</p>
+          <p className="mt-3 max-w-2xl text-sm leading-6 text-zinc-400">Sample data illustrates the workflow. Nothing in this preview connects to a real account.</p>
           <CinematicAxiomDemo variant="hero" />
         </section>
 
@@ -139,7 +139,7 @@ export default function ProductPage() {
 
 
 
-        <section className="mx-auto max-w-[1280px] px-5 py-16 sm:px-8 lg:px-10"><div className="rounded-xl border border-white/10 bg-white/2.5 p-7 sm:p-10"><p className="text-[10px] uppercase tracking-[0.22em] text-zinc-400">Choose your next step</p><div className="mt-5 flex flex-col gap-6 lg:flex-row lg:items-end lg:justify-between"><div><h2 className="text-3xl font-medium tracking-[-0.045em] text-zinc-100 sm:text-4xl">Prove it before you depend on it.</h2><p className="mt-4 max-w-2xl text-sm leading-6 text-zinc-400">Local previews are not evidence of a shipped release. Check the downloads and release notes, then confirm support for your version.</p></div><Link href="/docs/getting-started" className="shrink-0 rounded-lg bg-zinc-100 px-5 py-3 text-center text-sm font-semibold text-zinc-950 transition hover:bg-white">Read the setup guide</Link></div><div className="mt-7 flex flex-wrap gap-x-6 gap-y-3 text-sm text-zinc-300"><Link href="/docs/approval-workflow" className="underline underline-offset-4">Read the approval guide</Link><Link href="/integrations" className="underline underline-offset-4">Explore integrations</Link><Link href="/demo" className="underline underline-offset-4">Explore the scripted demo</Link></div></div></section>
+        <section className="mx-auto max-w-[1280px] px-5 py-16 sm:px-8 lg:px-10"><div className="rounded-xl border border-white/10 bg-white/2.5 p-7 sm:p-10"><p className="text-[10px] uppercase tracking-[0.22em] text-zinc-400">Choose your next step</p><div className="mt-5 flex flex-col gap-6 lg:flex-row lg:items-end lg:justify-between"><div><h2 className="text-3xl font-medium tracking-[-0.045em] text-zinc-100 sm:text-4xl">Try it on your next release.</h2><p className="mt-4 max-w-2xl text-sm leading-6 text-zinc-400">Download the desktop app, connect GitHub and run a governed deployment to a test environment first. The setup guide walks through each step.</p></div><Link href="/docs/getting-started" className="shrink-0 rounded-lg bg-zinc-100 px-5 py-3 text-center text-sm font-semibold text-zinc-950 transition hover:bg-white">Read the setup guide</Link></div><div className="mt-7 flex flex-wrap gap-x-6 gap-y-3 text-sm text-zinc-300"><Link href="/docs/approval-workflow" className="underline underline-offset-4">Read the approval guide</Link><Link href="/integrations" className="underline underline-offset-4">Explore integrations</Link><Link href="/demo" className="underline underline-offset-4">Explore the scripted demo</Link></div></div></section>
         <OperateScreens />
       </main>
       <Footer showCta={false} />
