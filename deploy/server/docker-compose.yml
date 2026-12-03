@@ -18,11 +18,11 @@ services:
       - caddy-config:/config
 
   production:
-    image: ghcr.io/sahme209/visionxixlabs:${PRODUCTION_TAG:?run ./deploy.sh production <commit>}
+    image: ghcr.io/sahme209/visionxixlabs:${PRODUCTION_TAG:-not-deployed}
     restart: unless-stopped
     env_file: production.env
     environment:
-      V19_RELEASE_COMMIT: ${PRODUCTION_TAG}
+      V19_RELEASE_COMMIT: ${PRODUCTION_TAG:-}
     healthcheck:
       test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/api/status').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
       interval: 15s
@@ -31,11 +31,11 @@ services:
       start_period: 30s
 
   staging:
-    image: ghcr.io/sahme209/visionxixlabs:${STAGING_TAG:?run ./deploy.sh staging <commit>}
+    image: ghcr.io/sahme209/visionxixlabs:${STAGING_TAG:-not-deployed}
     restart: unless-stopped
     env_file: staging.env
     environment:
-      V19_RELEASE_COMMIT: ${STAGING_TAG}
+      V19_RELEASE_COMMIT: ${STAGING_TAG:-}
     healthcheck:
       test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/api/status').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
       interval: 15s
@@ -46,7 +46,7 @@ services:
   # Runs the crons from vercel.json against production. Off unless V19_CRON_ENABLED=true in
   # production.env: only one host (this one OR Vercel) may run them, or top-ups and emails run twice.
   cron:
-    image: ghcr.io/sahme209/visionxixlabs:${PRODUCTION_TAG}
+    image: ghcr.io/sahme209/visionxixlabs:${PRODUCTION_TAG:-not-deployed}
     restart: unless-stopped
     env_file: production.env
     environment:

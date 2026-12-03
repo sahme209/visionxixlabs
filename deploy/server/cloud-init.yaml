@@ -1,0 +1,33 @@
+#cloud-config
+# One-time setup for V19's own server (Oracle Cloud Always Free, Ubuntu 24.04, Ashburn).
+# Paste into "Show advanced options → Management → Cloud-init script" when creating the instance.
+# It creates the deploy user (SSH key only), installs Docker, opens ports 80 and 443 in the
+# instance firewall and prepares /opt/v19. Everything else arrives with each V19 deploy
+# (.github/workflows/v19-server-release.yml). Replace the public key line before use.
+users:
+  - default
+  - name: deploy
+    groups: [docker]
+    shell: /bin/bash
+    lock_passwd: true
+    ssh_authorized_keys:
+      - REPLACE_WITH_THE_DEPLOY_PUBLIC_KEY
+package_update: true
+packages: [ca-certificates, curl, iptables-persistent]
+write_files:
+  - path: /etc/ssh/sshd_config.d/60-v19.conf
+    content: |
+      PasswordAuthentication no
+      PermitRootLogin no
+runcmd:
+  - curl -fsSL https://get.docker.com | sh
+  - usermod -aG docker deploy
+  - systemctl enable --now docker
+  # Oracle's Ubuntu image rejects everything but SSH in iptables; allow HTTP/HTTPS before that rule.
+  - iptables -I INPUT 5 -p tcp --dport 80 -m state --state NEW -j ACCEPT
+  - iptables -I INPUT 5 -p tcp --dport 443 -m state --state NEW -j ACCEPT
+  - iptables -I INPUT 5 -p udp --dport 443 -j ACCEPT
+  - netfilter-persistent save
+  - install -d -o deploy -g deploy -m 750 /opt/v19
+  - sudo -u deploy sh -c 'printf "PRODUCTION_HOSTS=next.visionxixlabs.com\nSTAGING_HOSTS=staging.visionxixlabs.com\n" > /opt/v19/.env && chmod 600 /opt/v19/.env'
+  - systemctl restart ssh

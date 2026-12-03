@@ -15,7 +15,10 @@
 # V19_RUNNER_AMD64 move the builds to our own self-hosted runners with no workflow change.
 # The server is reached over SSH with repository secrets V19_SERVER_HOST, V19_SERVER_SSH_KEY and
 # V19_SERVER_KNOWN_HOSTS (user: variable V19_SERVER_USER, default deploy). Without them the deploy
-# environments refuse; server-image still works.
+# environments refuse; server-image still works. Each deploy copies the commit's server files, writes the
+# slot's settings from Vercel's production settings (NEXTAUTH_URL and V19_CRON_ENABLED set for this
+# server; crons stay off unless the variable V19_SERVER_CRON_ENABLED is true, which happens only at the
+# DNS cutover), and logs in to the registry with this run's token only.
 name: V19 server release
 on:
   workflow_dispatch:
@@ -135,8 +138,13 @@ jobs:
     if: always() && needs.preflight.result == 'success' && needs.preflight.outputs.slot != '' && (needs.image.result == 'success' || needs.image.result == 'skipped')
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    permissions:
+      contents: read
+      packages: read
     env:
       SLOT: ${{ needs.preflight.outputs.slot }}
+      PUBLIC_URL: ${{ needs.preflight.outputs.slot == 'production' && (vars.V19_SERVER_PRODUCTION_URL || 'https://next.visionxixlabs.com') || (vars.V19_SERVER_STAGING_URL || 'https://staging.visionxixlabs.com') }}
+      CRON_ENABLED: ${{ needs.preflight.outputs.slot == 'production' && vars.V19_SERVER_CRON_ENABLED == 'true' && 'true' || 'false' }}
       BUILT: ${{ needs.image.outputs.digest || needs.preflight.outputs.digest }}
       HOST: ${{ secrets.V19_SERVER_HOST }}
       USER_NAME: ${{ vars.V19_SERVER_USER || 'deploy' }}
@@ -160,6 +168,37 @@ jobs:
           printf '%s\n' "$KNOWN" > ~/.ssh/known_hosts
           printf 'Host v19-server\n  HostName %s\n  User %s\n  IdentityFile ~/.ssh/v19_server\n  IdentitiesOnly yes\n  StrictHostKeyChecking yes\n  ConnectTimeout 20\n' "$HOST" "$USER_NAME" > ~/.ssh/config
           ssh v19-server true
+      - name: Check out the commit's server files
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { ref: "${{ inputs.commit }}", persist-credentials: false, sparse-checkout: deploy/server }
+      - name: Server files from this commit
+        run: |
+          set -euo pipefail
+          ssh v19-server 'install -d -m 750 /opt/v19'
+          scp -q deploy/server/docker-compose.yml deploy/server/Caddyfile deploy/server/deploy.sh v19-server:/opt/v19/
+          ssh v19-server 'chmod 750 /opt/v19/deploy.sh && cd /opt/v19 && umask 077 && touch .env production.env staging.env'
+      - name: Settings for ${{ needs.preflight.outputs.slot }} (from Vercel production; values are never printed)
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+          VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
+        run: |
+          set -euo pipefail
+          for v in VERCEL_TOKEN VERCEL_ORG_ID VERCEL_PROJECT_ID; do [ -n "${!v}" ] || { echo "::error::Repository secret $v is not set"; exit 1; }; done
+          umask 077
+          npx --yes vercel@50.1.6 env pull "$RUNNER_TEMP/settings.env" --yes --environment=production --token "$VERCEL_TOKEN" --scope "$VERCEL_ORG_ID" >/dev/null
+          {
+            # Vercel's own runtime variables describe Vercel, not this server; this server's values follow.
+            grep -vE '^(VERCEL|VERCEL_[A-Z0-9_]*|NEXTAUTH_URL|NODE_ENV|V19_CRON_ENABLED)=' "$RUNNER_TEMP/settings.env" | grep -E '^[A-Za-z_][A-Za-z0-9_]*=' || true
+            echo "NODE_ENV=production"
+            echo "NEXTAUTH_URL=$PUBLIC_URL"
+            echo "V19_CRON_ENABLED=$CRON_ENABLED"
+          } > "$RUNNER_TEMP/slot.env"
+          echo "$(wc -l < "$RUNNER_TEMP/slot.env") settings for $SLOT at $PUBLIC_URL; scheduled jobs here: $CRON_ENABLED."
+          ssh v19-server "umask 077 && cat > /opt/v19/$SLOT.env.new && mv /opt/v19/$SLOT.env.new /opt/v19/$SLOT.env" < "$RUNNER_TEMP/slot.env"
+          rm -f "$RUNNER_TEMP/settings.env" "$RUNNER_TEMP/slot.env"
+      - name: Registry login for this deploy only
+        run: echo "${{ github.token }}" | ssh v19-server 'docker login ghcr.io -u v19-deploy --password-stdin >/dev/null'
       - name: Production runs only what staging ran
         if: needs.preflight.outputs.slot == 'production'
         run: |
@@ -170,4 +209,6 @@ jobs:
         run: ssh v19-server /opt/v19/deploy.sh "$SLOT" "$COMMIT" "$BUILT"
       - name: Status
         if: always()
-        run: ssh v19-server /opt/v19/deploy.sh status || true
+        run: |
+          ssh v19-server 'docker logout ghcr.io >/dev/null 2>&1 || true'
+          ssh v19-server /opt/v19/deploy.sh status || true

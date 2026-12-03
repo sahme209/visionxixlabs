@@ -73,3 +73,18 @@ test("the deploy refuses an image whose digest differs from the one V19 checked"
   assert.notEqual(run({ BUILT: DIGEST, DIGEST: `sha256:${"d".repeat(64)}` }).status, 0);
   assert.notEqual(run({ BUILT: "", DIGEST: "" }).status, 0);
 });
+
+test("scheduled jobs stay off on the server unless the cutover variable is set, and only for production", () => {
+  const env = wf.jobs.deploy.env.CRON_ENABLED;
+  assert.match(env, /slot == 'production' && vars\.V19_SERVER_CRON_ENABLED == 'true' && 'true' \|\| 'false'/);
+  const settings = wf.jobs.deploy.steps.find((s) => s.name.startsWith("Settings for")).run;
+  assert.match(settings, /V19_CRON_ENABLED=\$CRON_ENABLED/);
+  assert.match(settings, /grep -vE '\^\(VERCEL\|VERCEL_\[A-Z0-9_\]\*\|NEXTAUTH_URL\|NODE_ENV\|V19_CRON_ENABLED\)='/);
+});
+
+test("the registry login lasts only for the deploy, and the token is never written into a file", () => {
+  const names = wf.jobs.deploy.steps.map((s) => s.name);
+  assert.ok(names.indexOf("Registry login for this deploy only") < names.findIndex((n) => n.startsWith("Deploy")));
+  assert.match(wf.jobs.deploy.steps.find((s) => s.name === "Status").run, /docker logout ghcr\.io/);
+  assert.equal(wf.jobs.deploy.permissions.packages, "read");
+});

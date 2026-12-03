@@ -9,14 +9,17 @@ What runs here: `production` and `staging` (the same Docker image as `deploy/sel
 
 ## One-time server setup (Ubuntu 24.04, Arm or x86, 4+ GB memory, US East near Neon)
 
-1. Open ports 22, 80 and 443 (on Oracle, in both the VCN security list and the instance firewall).
-2. Install Docker: `curl -fsSL https://get.docker.com | sh`, then add a `deploy` user to the `docker` group.
-3. Copy this folder to `/opt/v19`. Create `.env` from `env.example`, and `production.env` /
-   `staging.env` from `production.env.example` with the values from
-   `vercel env pull --environment=production` (and `preview` for staging).
-4. Log in to the registry once: `docker login ghcr.io` (a read-only package token).
-5. Point `next.visionxixlabs.com` and `staging.visionxixlabs.com` at the server. Production
+1. Create the instance with `cloud-init.yaml` as its cloud-init script, after putting the deploy
+   public key in it. It creates the `deploy` user (key only), installs Docker, opens 80 and 443 in the
+   instance firewall and prepares `/opt/v19`. On Oracle, also allow 80 and 443 in the VCN security list.
+2. Add the repository secrets `V19_SERVER_HOST`, `V19_SERVER_SSH_KEY` (the deploy private key) and
+   `V19_SERVER_KNOWN_HOSTS` (`ssh-keyscan <host>`).
+3. Point `next.visionxixlabs.com` and `staging.visionxixlabs.com` at the server. Production
    (`visionxixlabs.com`) is NOT touched until the cutover.
+
+Nothing else is copied by hand: every V19 deploy sends the commit's `docker-compose.yml`, `Caddyfile`
+and `deploy.sh`, writes the slot's settings from Vercel's production settings (with `NEXTAUTH_URL` for
+that slot and scheduled jobs off), and logs in to the registry with that run's token only.
 
 ## Releasing through V19 (the normal way)
 
