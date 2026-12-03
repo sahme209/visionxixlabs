@@ -12,7 +12,7 @@ import { activeFreezeLabel, authorityFor, windowStatusText, type EnvironmentList
 import {ProviderLogo,ProviderLogoGroup,type CatalogProvider} from "../components/CatalogIcon";
 import { browserNavigationIntentPath, parseBrowserNavigationIntent } from "../../../lib/desktop/browserNavigationIntent";
 import { Disclosure } from "../components/Disclosure";
-import { isVerifiedIntegrationStatus } from "../lib/integrationStatusPresentation";
+import { connectionStatusLabel, isVerifiedIntegrationStatus } from "../lib/integrationStatusPresentation";
 import {type DesktopUsageSummary} from "../../../lib/desktop/desktopBillingSummary";
 import { AGENT_PROFILES } from "../../../lib/axiom/agentRuntime/agentProfiles";
 import { EnvironmentConfigurationPanel } from "../components/EnvironmentConfigurationPanel";
@@ -48,6 +48,7 @@ import {
   Search,
   ShieldCheck,
   Trees,
+  ScrollText,
 } from "lucide-react";
 import { normalizeTags } from "../../../lib/releaseops/environmentTags";
 import { formatInRuleZone, formToRule, parseChangeWindowRule, ruleToForm, WEEKDAYS, type Weekday } from "../../../lib/releaseops/environmentChangeWindow";
@@ -95,7 +96,8 @@ type Section =
   | "worktrees"
   | "integrations"
   | "environments"
-  | "identity";
+  | "identity"
+  | "audit";
 
 const sectionKeywords: Record<Section, string> = {
   general: "startup notifications account installed desktop version updates releases about",
@@ -110,25 +112,27 @@ const sectionKeywords: Record<Section, string> = {
   integrations: "connections connectors providers",
   environments: "cloud deployment AWS Azure",
   identity: "OIDC SAML SCIM enterprise authentication",
+  audit: "audit log export evidence integrity history compliance",
 };
 
-const sectionGroups = ["Account & preferences", "Agent & security", "Development & connections"] as const;
+const sectionGroups = ["Account", "Team & security", "AI", "Delivery"] as const;
 const sections: Array<{ id: Section; label: string; icon: typeof CircleUserRound; group:typeof sectionGroups[number] }> = [
-  { id: "general", group: "Account & preferences", label: "General", icon: Settings2 },
-  { id: "profile", group: "Account & preferences", label: "Profile", icon: CircleUserRound },
-  { id: "appearance", group: "Account & preferences", label: "Appearance", icon: Palette },
-  { id: "plan", group: "Account & preferences", label: "Plan & usage", icon: CreditCard },
-  { id: "agents", group: "Agent & security", label: "Agents", icon: Bot },
-  { id: "models", group: "Agent & security", label: "Models", icon: Code2 },
-  { id: "permissions", group: "Agent & security", label: "Permissions", icon: ShieldCheck },
-  { id: "git", group: "Development & connections", label: "Git & PRs", icon: GitBranch },
-  { id: "environments", group: "Development & connections", label: "Environments", icon: Server },
-  { id: "identity", group: "Agent & security", label: "Identity", icon: KeyRound },
-  { id: "worktrees", group: "Development & connections", label: "Worktrees", icon: Trees },
-  { id: "integrations", group: "Development & connections", label: "Integrations", icon: Link2 },
+  { id: "general", group: "Account", label: "General", icon: Settings2 },
+  { id: "profile", group: "Account", label: "Profile", icon: CircleUserRound },
+  { id: "appearance", group: "Account", label: "Appearance", icon: Palette },
+  { id: "plan", group: "Account", label: "Plan & usage", icon: CreditCard },
+  { id: "permissions", group: "Team & security", label: "Permissions", icon: ShieldCheck },
+  { id: "identity", group: "Team & security", label: "Identity", icon: KeyRound },
+  { id: "audit", group: "Team & security", label: "Audit", icon: ScrollText },
+  { id: "agents", group: "AI", label: "Agents", icon: Bot },
+  { id: "models", group: "AI", label: "Models", icon: Code2 },
+  { id: "environments", group: "Delivery", label: "Environments", icon: Server },
+  { id: "git", group: "Delivery", label: "Git & PRs", icon: GitBranch },
+  { id: "worktrees", group: "Delivery", label: "Worktrees", icon: Trees },
+  { id: "integrations", group: "Delivery", label: "Integrations", icon: Link2 },
 ];
 
-export function SettingsView({ identity, initialSection, onClose, onOpenRepository, onOpenDeployments, onSignOut, desktopUsage, usageRequest }: { onOpenDeployments?: () => void; onSignOut?: () => Promise<void>; identity: VerifiedDesktopIdentity; initialSection?: "models" | "agents" | "plan" | "integrations"; desktopUsage?: DesktopUsageRead; usageRequest?: number; onOpenRepository?: () => void; onClose?: () => void }) {
+export function SettingsView({ identity, initialSection, onClose, onOpenRepository, onOpenDeployments, onSignOut, desktopUsage, usageRequest }: { onOpenDeployments?: () => void; onSignOut?: () => Promise<void>; identity: VerifiedDesktopIdentity; initialSection?: "models" | "agents" | "plan" | "integrations" | "environments" | "permissions"; desktopUsage?: DesktopUsageRead; usageRequest?: number; onOpenRepository?: () => void; onClose?: () => void }) {
   const [governancePreview, setGovernancePreview] = useState<"records" | "limits">();
   const [search, setSearch] = useState("");
   const [active, setActive] = useState<Section>(initialSection ?? "general");
@@ -232,14 +236,8 @@ export function SettingsView({ identity, initialSection, onClose, onOpenReposito
       <header className="studio-settings-heading">
         <div>
           <h1>Settings</h1>
-          <p>Workspace identity, access, safety, and personal preferences.</p>
+          <p>Workspace, team, security and your preferences.</p>
         </div>
-        <button type="button" className="btn-secondary" aria-describedby="settings-audit-scope" onClick={() => void openAuditLog()}>
-          <FileText size={15} strokeWidth={1.75} aria-hidden="true" />View audit log
-        </button>
-        <span id="settings-audit-scope" className="sr-only">Opens Audit &amp; Security for the workspace selected in your browser. Access requires a workspace owner or administrator.</span>
-        {auditLogOpenFailed && <div className="studio-settings-audit-error" role="alert">The audit log could not be opened. Try again.</div>}
-        <AuditLogExport canExport={identity.role === "owner" || identity.role === "admin"} />
       </header>
       <div className="studio-settings-grid grid min-h-0 flex-1">
         <nav ref={sectionNav} aria-label="Settings sections" className="min-h-0 overflow-y-auto border-r border-white/6 bg-axiom-surface px-3 pb-5 pt-8">
@@ -267,9 +265,8 @@ export function SettingsView({ identity, initialSection, onClose, onOpenReposito
           ))}</div>})}
           <div className="mt-6 border-t border-white/6 pl-3 pt-5">
             <p className="text-[10px] uppercase tracking-[0.16em] text-zinc-400">Current workspace</p>
-            {identity.workspaceName && <p className="mt-2 truncate text-xs text-white">{identity.workspaceName}</p>}
-            <p className="mt-2 truncate text-xs text-zinc-400" title={identity.organizationId}>{identity.organizationId}</p>
-            <p className="mt-1 text-[11px] text-zinc-400">{identity.kind === "desktop_session" ? "Paired desktop session" : "Enterprise recovery credential"}</p>
+            <p className="mt-2 truncate text-xs text-white" title={identity.organizationId}>{identity.workspaceName ?? identity.organizationId}</p>
+            <p className="mt-1 text-[11px] text-zinc-400">{identity.kind === "desktop_session" ? "Signed in on this computer" : "Signed in with an administrator key"}</p>
           </div>
           {onClose && <button data-help-id="settings.workspace.back-to-workspace" type="button" onClick={onClose} className="mt-3 flex items-center gap-2 rounded-md px-3 py-2 text-[13px] text-zinc-400 hover:bg-white/4 hover:text-white"><ArrowLeft aria-hidden className="h-4 w-4" />Back to workspace</button>}
         </nav>
@@ -298,7 +295,19 @@ export function SettingsView({ identity, initialSection, onClose, onOpenReposito
           {active === "permissions" && <PermissionsSection identity={identity} />}
             {active === "git" && <GitSection />}
           {active === "environments" && <EnvironmentsSection identity={identity} onOpenDeployments={onOpenDeployments} />}
-          {active === "identity" && <><IdentitySection identity={identity} /><AuditIntegrityPanel /><ChatApprovalsSection /><EnterpriseSection /></>}
+          {active === "identity" && <><IdentitySection identity={identity} /><ChatApprovalsSection /><EnterpriseSection /></>}
+          {active === "audit" && <section aria-label="Audit" className="space-y-5">
+            <SectionHeading title="Audit" detail="Every deploy, approval, rollback and settings change is recorded. Review it in the browser or export it for an auditor." />
+            <div className="flex flex-wrap items-start gap-3">
+              <button type="button" className="btn-secondary" aria-describedby="settings-audit-scope" onClick={() => void openAuditLog()}>
+                <FileText size={15} strokeWidth={1.75} aria-hidden="true" />View audit log
+              </button>
+              <AuditLogExport canExport={identity.role === "owner" || identity.role === "admin"} />
+            </div>
+            <span id="settings-audit-scope" className="sr-only">Opens Audit &amp; Security for the workspace selected in your browser. Access requires a workspace owner or administrator.</span>
+            {auditLogOpenFailed && <div className="studio-settings-audit-error" role="alert">The audit log could not be opened. Try again.</div>}
+            <AuditIntegrityPanel />
+          </section>}
           {active === "worktrees" && <WorktreesSection onOpenRepository={onOpenRepository} />}
           {active === "integrations" && <IntegrationsSection identity={identity} />}
           </fieldset>
@@ -706,7 +715,7 @@ function ProfileSection({ identity, prefs, onSave, preferencesLocked, onRequestS
       <InfoRow label="Name" value={identity.displayName ?? "Not provided"} />
       <InfoRow label="Email" value={shownEmail} />
       <InfoRow label="Workspace" value={identity.organizationId} mono />
-      <InfoRow label="Authentication" value={identity.kind === "desktop_session" ? "Browser-authorized desktop session" : "Enterprise recovery credential"} />
+      <InfoRow label="Authentication" value={identity.kind === "desktop_session" ? "Signed in through your browser" : "Administrator key"} />
       <ToggleRow title="Hide email address" detail="Partially mask the address in this desktop interface." enabled={prefs?.hide_email ?? false} disabled={preferencesLocked || !prefs} onToggle={() => prefs && void onSave({ ...prefs, hide_email: !prefs.hide_email })} />
     </Group>
     <div className="mt-5 flex items-center justify-between rounded-xl border border-white/[0.07] bg-white/2 p-4">
@@ -1232,7 +1241,7 @@ function ModelsSection() {
       {providers !== null && loadError === null && unavailableApprovalCount > 0 && <div className="flex items-center justify-between gap-3 border-b border-white/6 p-4 text-xs text-zinc-400"><p>{unavailableApprovalCount} approved Gateway model{unavailableApprovalCount === 1 ? " is" : "s are"} unavailable in the current catalog.</p><button data-help-id="settings.workspace.model-remove-unavailable" type="button" disabled={Boolean(savingModel)} onClick={() => void removeUnavailable()} className="shrink-0 text-zinc-200 underline underline-offset-2 disabled:opacity-45">Remove unavailable approvals</button></div>}
       {providers === null && loadError === null && <p className="p-4 text-sm text-zinc-500">Checking service-configured models…</p>}
       {loadError !== null && <div role="alert" className="flex items-center justify-between gap-4 p-4 text-sm text-rose-300"><p>{loadError}</p><button data-help-id="settings.workspace.model-retry" type="button" onClick={() => setAttempt((current) => current + 1)} className="shrink-0 text-xs text-zinc-300 underline underline-offset-2">Retry models</button></div>}
-      {providers !== null && loadError === null && rows.length === 0 && <p className="p-4 text-sm text-zinc-500">{providers.every((provider) => provider.models.length === 0) ? installationMode === "offline" ? "No accepted local models are available. Ask the deployment operator to review verification and the workspace token budget." : "No service-configured models are available. Ask a workspace administrator to review service setup." : "No configured model matches this search."}</p>}
+      {providers !== null && loadError === null && rows.length === 0 && <p className="p-4 text-sm text-zinc-500">{providers.every((provider) => provider.models.length === 0) ? installationMode === "offline" ? "No accepted local models are available. Ask the deployment operator to review verification and the workspace token budget." : "No AI model is available on this service yet." : "No configured model matches this search."}</p>}
       {rows.slice(catalogOffset, catalogOffset + 50).map((model) => {
         const enabled = Boolean(policy && isModelApproved(policy, model.provider, model.id));
         const gatewayDefault = model.provider === "vercel_gateway" && policy?.enabled && policy.modelSelections.vercel_gateway === model.id;
@@ -1262,11 +1271,9 @@ function ModelsSection() {
 
 function GitSection() {
   return <div>
-    <SectionHeading title="Git & PRs" detail="Clone connected repositories and prepare pull requests. Repository access and branch policies remain separately permissioned." />
-    <CloneRepositoryPanel />
-    <CreatePullRequestPanel />
+    <SectionHeading title="Git & PRs" detail="Register the repositories that deploy rules apply to. Clone a repository from Repositories; the Agent opens pull requests for you." />
     <RepositoriesPanel />
-    <BranchPoliciesPanel />
+    <p className="text-[12px] text-zinc-400">Deploy rules (which branches may deploy and what they need first) now live with each environment: Settings → Environments → Configure.</p>
   </div>;
 }
 
@@ -1278,161 +1285,6 @@ function GitSection() {
  * Rust side (desktop/src-tauri/src/git.rs) scrubs the token from any
  * error text before it reaches this view.
  */
-function CloneRepositoryPanel() {
-  const [repositoryFullName, setRepositoryFullName] = useState("");
-  const [destination, setDestination] = useState("");
-  const [status, setStatus] = useState<"idle" | "cloning" | "done">("idle");
-  const [error, setError] = useState<string | null>(null);
-  const [clonedPath, setClonedPath] = useState<string | null>(null);
-
-  useEffect(() => {
-    invoke<string>("default_repos_directory").then((dir) => {
-      setDestination((current) => current || dir);
-    }).catch(() => undefined);
-  }, []);
-
-  async function cloneRepository() {
-    setStatus("cloning");
-    setError(null);
-    setClonedPath(null);
-    try {
-      const tokenResult = await desktopClient.mintGithubCloneToken({ repositoryFullName });
-      if (!tokenResult.ok) throw new Error(tokenResult.error);
-      const repoName = repositoryFullName.split("/")[1] ?? repositoryFullName;
-      const fullDestination = `${destination.replace(/\/$/, "")}/${repoName}`;
-      await invoke<string>("clone_repository", { cloneUrl: tokenResult.data.cloneUrl, destinationPath: fullDestination });
-      setClonedPath(fullDestination);
-      setStatus("done");
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : String(cause));
-      setStatus("idle");
-    }
-  }
-
-  return (
-    <Group label="Clone a repository locally">
-      <div className="px-4 py-3.5 space-y-3">
-        <LabeledInput label="Repository" placeholder="owner/repo" value={repositoryFullName} onChange={setRepositoryFullName} />
-        <LabeledInput label="Destination folder" placeholder="~/V19/repos" value={destination} onChange={setDestination} />
-        <div className="flex items-center gap-3">
-          <button data-help-id="settings.workspace.repository-clone"
-            type="button"
-            onClick={() => void cloneRepository()}
-            disabled={status === "cloning" || !repositoryFullName.includes("/") || !destination}
-            className="inline-flex items-center gap-2 rounded-lg border border-white/10 bg-white/4 px-3 py-2 text-xs text-zinc-200 hover:bg-white/8 disabled:opacity-50"
-          >
-            {status === "cloning" ? "Cloning…" : "Clone repository"}
-          </button>
-          {status === "done" && clonedPath && <span className="text-[12px] text-emerald-300">Cloned to {clonedPath}</span>}
-        </div>
-        {error && <p role="alert" className="text-[12px] text-rose-300">{error}</p>}
-      </div>
-    </Group>
-  );
-}
-
-/**
- * Creates a branch, commits a single file to it, and opens a real pull
- * request — chained in sequence against the tenant's connected GitHub
- * installation. Each step is admin-gated and audited server-side
- * (app/api/desktop/github/{branch,commit,pull-request}/route.ts); this
- * view only orchestrates the sequence and reports exactly which step
- * succeeded if one fails partway through, rather than leaving the user
- * guessing whether anything happened.
- */
-function CreatePullRequestPanel() {
-  const [repositoryFullName, setRepositoryFullName] = useState("");
-  const [baseBranch, setBaseBranch] = useState("main");
-  const [newBranchName, setNewBranchName] = useState("");
-  const [filePath, setFilePath] = useState("");
-  const [fileContent, setFileContent] = useState("");
-  const [commitMessage, setCommitMessage] = useState("");
-  const [prTitle, setPrTitle] = useState("");
-  const [prBody, setPrBody] = useState("");
-  const [step, setStep] = useState<"idle" | "branch" | "commit" | "pull_request" | "done">("idle");
-  const [error, setError] = useState<string | null>(null);
-  const [prUrl, setPrUrl] = useState<string | null>(null);
-
-  const busy = step !== "idle" && step !== "done";
-  const canSubmit = [repositoryFullName, baseBranch, newBranchName, filePath, fileContent, commitMessage, prTitle]
-    .every((value) => value.trim().length > 0) && repositoryFullName.includes("/");
-
-  const activeRequest = useRef(false);
-  const mounted = useRef(true);
-  useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
-
-  async function submit() {
-    if (activeRequest.current || !canSubmit) return;
-    activeRequest.current = true;
-    const context = desktopClient.config;
-    const request = { repositoryFullName, baseBranch, newBranchName, filePath, fileContent, commitMessage, prTitle, prBody };
-    let phase: "branch" | "commit" | "pull_request" = "branch";
-    const stillCurrent = () => {
-      if (!mounted.current) return false;
-      if (desktopClient.config === context) return true;
-      setError("Your workspace changed. No further writes were sent. Review the branch, commit and PR state in the original workspace before starting again; the last request may already have completed.");
-      return false;
-    };
-    const failed = () => setError(phase === "branch"
-      ? "Branch creation was not confirmed. Inspect the original repository before retrying; the branch may already exist. No commit or PR request was sent."
-      : phase === "commit"
-        ? "The branch was created, but the commit was not confirmed. Inspect the original branch before retrying; the commit may already exist. No PR request was sent."
-        : "The branch and commit succeeded, but PR creation was not confirmed. Inspect the original repository before retrying; the PR may already exist.");
-    setError(null);
-    setPrUrl(null);
-    setStep("branch");
-    try {
-      const branchResult = await desktopClient.createGithubBranch({ repositoryFullName: request.repositoryFullName, baseBranch: request.baseBranch, newBranchName: request.newBranchName });
-      if (!stillCurrent()) return;
-      if (!branchResult.ok) { failed(); return; }
-      phase = "commit";
-      setStep(phase);
-      const commitResult = await desktopClient.commitGithubFile({ repositoryFullName: request.repositoryFullName, branch: request.newBranchName, path: request.filePath, content: request.fileContent, message: request.commitMessage });
-      if (!stillCurrent()) return;
-      if (!commitResult.ok) { failed(); return; }
-      phase = "pull_request";
-      setStep(phase);
-      const prResult = await desktopClient.openGithubPullRequest({ repositoryFullName: request.repositoryFullName, head: request.newBranchName, base: request.baseBranch, title: request.prTitle, body: request.prBody });
-      if (!stillCurrent()) return;
-      if (!prResult.ok) { failed(); return; }
-      setPrUrl(prResult.data.htmlUrl);
-    } catch {
-      if (stillCurrent()) failed();
-    } finally {
-      activeRequest.current = false;
-      if (mounted.current) setStep("idle");
-    }
-  }
-
-  return (
-    <Group label="Create a pull request">
-      <div className="px-4 py-3.5 space-y-3">
-        <LabeledInput disabled={busy} label="Repository" placeholder="owner/repo" value={repositoryFullName} onChange={setRepositoryFullName} />
-        <div className="grid grid-cols-2 gap-3">
-          <LabeledInput disabled={busy} label="Base branch" placeholder="main" value={baseBranch} onChange={setBaseBranch} />
-          <LabeledInput disabled={busy} label="New branch name" placeholder="axiom/my-change" value={newBranchName} onChange={setNewBranchName} />
-        </div>
-        <LabeledInput disabled={busy} label="File path" placeholder="path/to/file.ts" value={filePath} onChange={setFilePath} />
-        <LabeledTextArea disabled={busy} label="File content" value={fileContent} onChange={setFileContent} />
-        <LabeledInput disabled={busy} label="Commit message" placeholder="Describe the change" value={commitMessage} onChange={setCommitMessage} />
-        <LabeledInput disabled={busy} label="Pull request title" placeholder="Short summary" value={prTitle} onChange={setPrTitle} />
-        <LabeledTextArea disabled={busy} label="Pull request description" value={prBody} onChange={setPrBody} />
-        <div className="flex items-center gap-3">
-          <button data-help-id="settings.workspace.pull-request-create"
-            type="button"
-            onClick={() => void submit()}
-            disabled={!canSubmit || busy}
-            className="inline-flex items-center gap-2 rounded-lg border border-white/10 bg-white/4 px-3 py-2 text-xs text-zinc-200 hover:bg-white/8 disabled:opacity-50"
-          >
-            {step === "branch" ? "Creating branch…" : step === "commit" ? "Committing file…" : step === "pull_request" ? "Opening pull request…" : "Create pull request"}
-          </button>
-          {prUrl && <a data-help-id="settings.workspace.pull-request-link" href={prUrl} target="_blank" rel="noreferrer" className="text-[12px] text-emerald-300 underline">View pull request on GitHub</a>}
-        </div>
-        {error && <p role="alert" className="text-[12px] text-rose-300 leading-5">{error}</p>}
-      </div>
-    </Group>
-  );
-}
 
 /**
  * Environments & AWS deploy — moved here from the hosted web dashboard
@@ -1550,6 +1402,7 @@ function EnvironmentsSection({ identity, onOpenDeployments }: { identity: Verifi
             {expandedId === env.id && <EnvironmentTagsEditor environment={env} onSaved={load} />}
             {expandedId === env.id && <EnvironmentConfigurationPanel environmentId={env.id} />}
             {expandedId === env.id && <EnvironmentChangeWindowEditor environment={env} onSaved={load} />}
+            {expandedId === env.id && <BranchPoliciesPanel fixedEnvironmentId={env.id} />}
             {expandedId === env.id && <DeploymentTargetPanel environment={env} environments={environments ?? []} onOpenDeployments={onOpenDeployments} />}
           </div>
         ))}
@@ -2426,7 +2279,8 @@ function ScimPreviewPanel() {
   }
 
   return (
-    <Group label="SCIM lifecycle preview (stage only — nothing executes)">
+    <details className="mb-6"><summary className="cursor-pointer text-xs text-zinc-400">Advanced: preview a SCIM sync (nothing runs)</summary><div className="mt-3">
+    <Group label="SCIM sync preview">
       <div className="px-4 py-3.5 space-y-3">
         <LabeledTextArea label="Directory employees (JSON)" value={employeesJson} onChange={setEmployeesJson} />
         <LabeledTextArea label="Current grants (JSON)" value={grantsJson} onChange={setGrantsJson} />
@@ -2453,7 +2307,7 @@ function ScimPreviewPanel() {
           </div>
         )}
       </div>
-    </Group>
+    </Group></div></details>
   );
 }
 
@@ -2503,7 +2357,7 @@ function RepositoriesPanel() {
   return (
     <Group label="Repositories">
       {loadError && <div className="px-4 py-2 text-[12px] text-rose-300">{loadError}</div>}
-      {repositories !== null && repositories.length === 0 && <ActionRow title="No repositories registered" detail="Register one below to configure branch policies for it." action={null} />}
+      {repositories !== null && repositories.length === 0 && <ActionRow title="No repositories registered" detail="Register one below, then add its deploy rules under Environments → Configure." action={null} />}
       {(repositories ?? []).map((r) => (
         <ActionRow key={r.id} title={r.displayName} detail={`${r.provider} · default branch: ${r.defaultBranch}`} action={null} />
       ))}
@@ -2532,12 +2386,12 @@ function RepositoriesPanel() {
   );
 }
 
-function BranchPoliciesPanel() {
+function BranchPoliciesPanel({ fixedEnvironmentId }: { fixedEnvironmentId?: string } = {}) {
   const [policies, setPolicies] = useState<Array<{ id: string; repositoryId: string; environmentId: string; branchPattern: string; requirePrLink: boolean; requireReleaseTag: boolean; requireCodeowners: boolean; requireChangeTicket: boolean; requireTestsPassing: boolean; requireSignedCommits?: boolean; requiredCheckNames?: string[]; requirePromotionFromEnvironmentId: string | null }> | null>(null);
   const [repositories, setRepositories] = useState<Array<{ id: string; displayName: string }>>([]);
   const [environments, setEnvironments] = useState<Array<{ id: string; name: string; tier: string }>>([]);
   const [repositoryId, setRepositoryId] = useState("");
-  const [environmentId, setEnvironmentId] = useState("");
+  const [environmentId, setEnvironmentId] = useState(fixedEnvironmentId ?? "");
   const [branchPattern, setBranchPattern] = useState("");
   const [requirePrLink, setRequirePrLink] = useState(true);
   const [requireReleaseTag, setRequireReleaseTag] = useState(false);
@@ -2571,6 +2425,7 @@ function BranchPoliciesPanel() {
   useEffect(() => { load(); }, [load]);
   useEffect(() => { window.addEventListener(REPOSITORIES_CHANGED, load); return () => window.removeEventListener(REPOSITORIES_CHANGED, load); }, [load]);
 
+  const shownPolicies = (policies ?? []).filter(policy => !fixedEnvironmentId || policy.environmentId === fixedEnvironmentId);
   const selectedEnvironment = environments.find((environment) => environment.id === environmentId);
   const isProductionPolicy = selectedEnvironment?.tier === "prod";
   const policyBlockers = branchPolicyBlockers({ repositoryId, environmentId, branchPattern, isProduction: isProductionPolicy, promotionFromEnvironmentId: requirePromotionFromEnvironmentId });
@@ -2617,16 +2472,16 @@ function BranchPoliciesPanel() {
   }
 
   return (
-    <Group label="Branch policies (enforced before deploy)">
-      {policies !== null && policies.length === 0 && <ActionRow title="No branch policies configured" detail="Define which branch patterns need a PR link, release tag, etc. before deploying to an environment." action={null} />}
-      {(policies ?? []).map((p) => (
+    <Group label={fixedEnvironmentId ? "Deploy rules for this environment (checked before every deploy)" : "Branch policies (enforced before deploy)"}>
+      {policies !== null && shownPolicies.length === 0 && <ActionRow title="No deploy rules yet" detail="Choose which branches may deploy here and what each change needs first: a merged pull request, passing tests, a release tag and so on." action={null} />}
+      {shownPolicies.map((p) => (
         <ActionRow key={p.id}
           title={`${p.branchPattern} → ${environments.find((e) => e.id === p.environmentId)?.name ?? "unknown environment"} · ${repositories.find((r) => r.id === p.repositoryId)?.displayName ?? "unknown repository"}`}
           detail={[p.requirePrLink && "merged PR", p.requireTestsPassing && (p.requiredCheckNames?.length ? `checks passing: ${p.requiredCheckNames.join(", ")}` : "tests passing"), p.requireSignedCommits && "signed commits", p.requireReleaseTag && "release tag", p.requireCodeowners && "codeowners", p.requireChangeTicket && "change ticket", p.requirePromotionFromEnvironmentId && `promotion from ${environments.find((e) => e.id === p.requirePromotionFromEnvironmentId)?.name ?? "an earlier environment"}`].filter(Boolean).join(", ") || "no requirements set"}
           action={<button data-help-id="settings.workspace.branch-policy-remove" type="button" disabled={busy} onClick={() => void remove(p.id)} className="rounded-md border border-white/10 px-2 py-1 text-[11px] text-zinc-300 hover:bg-white/6 disabled:opacity-50">Remove</button>} />
       ))}
       <div className="px-4 py-3.5 space-y-3 border-t border-white/4">
-        <div className="grid grid-cols-3 gap-3">
+        <div className={`grid ${fixedEnvironmentId ? "grid-cols-2" : "grid-cols-3"} gap-3`}>
           <label className="block">
             <span className="mb-1 block text-[11px] text-zinc-500">Repository</span>
             <select data-help-id="settings.workspace.branch-policy-repository" value={repositoryId} onChange={(event) => setRepositoryId(event.target.value)} className="w-full rounded-lg border border-white/10 bg-black/25 px-3 py-2 text-xs text-zinc-200 outline-hidden focus:border-white/25">
@@ -2634,13 +2489,13 @@ function BranchPoliciesPanel() {
               {repositories.map((repository) => <option key={repository.id} value={repository.id}>{repository.displayName}</option>)}
             </select>
           </label>
-          <label className="block">
+          {!fixedEnvironmentId && <label className="block">
             <span className="mb-1 block text-[11px] text-zinc-500">Environment</span>
             <select data-help-id="settings.workspace.branch-policy-environment" value={environmentId} onChange={(event) => { setEnvironmentId(event.target.value); setRequirePromotionFromEnvironmentId(""); }} className="w-full rounded-lg border border-white/10 bg-black/25 px-3 py-2 text-xs text-zinc-200 outline-hidden focus:border-white/25">
               {environments.length === 0 && <option value="">Create an environment first</option>}
               {environments.map((environment) => <option key={environment.id} value={environment.id}>{environment.name} · {environment.tier}</option>)}
             </select>
-          </label>
+          </label>}
           <LabeledInput label="Branch pattern" placeholder="release/*" value={branchPattern} onChange={setBranchPattern} />
         </div>
         <div className="grid grid-cols-2 gap-2">
@@ -2810,7 +2665,7 @@ function IntegrationsSection({ identity }: { identity: VerifiedDesktopIdentity }
     ? cloudConnections.map((connection) => `${connection.provider.toUpperCase()} ${connection.status.replaceAll("_", " ")}`).join(" · ")
     : "Loading the service-verified state for AWS, Azure, and Google Cloud.";
   const githubState = github
-    ? github.status === "validated_read_only" ? "Validated read-only" : github.status === "installation_recorded" ? "Consent recorded · press Finish connection" : github.status === "validation_overdue" ? "Validation overdue" : github.status.replaceAll("_", " ")
+    ? github.status === "installation_recorded" ? "Needs attention · press Finish connection" : formatConnectorState(github.status)
     : "Checking status";
   const githubDetail = github
     ? github.status === "validated_read_only"
@@ -2975,7 +2830,7 @@ function SelectRow({ title, detail, value, disabled, options, onChange }: { titl
 function LockedRow({ title, detail }: { title: string; detail: string }) { return <ActionRow title={title} detail={detail} action={<span className="inline-flex items-center gap-1 rounded-full border border-emerald-500/20 bg-emerald-500/10 px-2 py-1 text-[10px] text-emerald-300"><LockKeyhole className="h-3 w-3" />Always on</span>} />; }
 function Notice({ title, detail }: { title: string; detail: string }) { return <div className="mb-6 rounded-lg border border-white/15 bg-white/4 p-4"><p className="text-sm font-medium text-zinc-100">{title}</p><p className="mt-2 text-xs leading-5 text-zinc-400">{detail}</p></div>; }
 function SummaryCard({ label, value, detail }: { label: string; value: string; detail: string }) { return <div className="rounded-lg border border-white/5 bg-white/1.5 p-4"><p className="text-xs text-zinc-500">{label}</p><p className="mt-2 text-2xl font-semibold capitalize">{value}</p><p className="mt-2 text-sm text-zinc-500">{detail}</p></div>; }
-function formatConnectorState(state: string) { return state.replaceAll("_", " ").replace(/\b\w/g, (letter) => letter.toUpperCase()); }
+const formatConnectorState = connectionStatusLabel;
 function IntegrationRow({ name, group, detail, state, action, tone }: { name: string; group: string; detail: string; state: string; action?: ReactNode; tone?: "attention" }) {
   const connected = isVerifiedIntegrationStatus(state);
   const stateClass = tone === "attention"

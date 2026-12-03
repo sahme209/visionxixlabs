@@ -2,6 +2,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import { ArrowLeft, ArrowRight, ChevronDown, CircleCheck, Clock, Columns3, GitBranch, LayoutGrid, List, RefreshCw, Search, ShieldCheck, TriangleAlert } from "lucide-react";
 import { z } from "zod";
 import { DesktopDialog } from "../components/DesktopDialog";
+import { CloneRepositoryPanel } from "../components/CloneRepositoryPanel";
 import { desktopClient } from "../lib/desktopClient";
 import { useSearchShortcut } from "../lib/useSearchShortcut";
 import "./RepositoryDirectoryView.css";
@@ -27,7 +28,7 @@ type Repository = z.output<typeof repositoryList>["repositories"][number];
 type Directory = {state: "loading" | "unavailable"} | {state: "ready"; rows: Repository[]};
 const pageSize = 8;
 const workflowFilters = [
-  {id: "all", label: "All repositories", summary: "registered repositories"},
+  {id: "all", label: "All repositories", summary: "repositories"},
   {id: "success", label: "Successful workflow", summary: "successful workflows"},
   {id: "failure", label: "Failed workflow", summary: "failed workflows"},
   {id: "unrecorded", label: "No recorded workflow", summary: "without recorded workflow"},
@@ -180,6 +181,7 @@ export function RepositoryDirectoryView({active, canRead, onOpenLocal, onConnect
   const start = safePage * pageSize;
   const visible = matching.slice(start, start + pageSize);
   const inspected = rows.find(row => row.id === inspectedId);
+  const [cloneOpen, setCloneOpen] = useState(false);
 
   return <section aria-label="Repository directory" className="studio-repository-directory">
     <header className="studio-repository-heading">
@@ -189,10 +191,17 @@ export function RepositoryDirectoryView({active, canRead, onOpenLocal, onConnect
           onClick={() => { if (active && directory.state !== "loading") { setDirectory({state: "loading"}); setRefresh(value => value + 1); } }}>
           <RefreshCw size={15} aria-hidden="true"/>Refresh directory
         </button>}
-        {onConnect && <button type="button" className="btn-secondary" onClick={onConnect}>Connection settings</button>}
+        {onConnect && <button type="button" className={rows.length ? "btn-secondary" : "btn-primary"} onClick={onConnect}>{rows.length ? "GitHub connection" : "Connect GitHub"}</button>}
+        {canRead && <button type="button" className="btn-secondary" onClick={() => setCloneOpen(true)}>Clone to this computer</button>}
         <button ref={localEditorButton} type="button" className="btn-secondary" onClick={() => {restoreLocalFocus.current = true; onOpenLocal();}}>Open local editor</button>
       </div>
     </header>
+    {active && cloneOpen && <DesktopDialog label="Clone a repository to this computer" role="dialog" onClose={() => setCloneOpen(false)}>
+      <h2 className="text-lg font-medium">Clone to this computer</h2>
+      <p className="mb-4 mt-1 text-[13px] text-zinc-400">Copies a repository V19 can read into a folder on this computer, using a short-lived token.</p>
+      <CloneRepositoryPanel />
+      <div className="mt-4 flex justify-end"><button type="button" className="btn-secondary" onClick={() => setCloneOpen(false)}>Close</button></div>
+    </DesktopDialog>}
     {canRead ? <>
       {directory.state === "ready" && <>
         <dl className="studio-repository-count" aria-label="Loaded repository summary">
@@ -291,7 +300,7 @@ export function RepositoryDirectoryView({active, canRead, onOpenLocal, onConnect
             </tr>)}</tbody>
           </table>
         </div>}
-        {!visible.length && <p role="status">{rows.length ? "No matching repositories." : "No repositories are registered."}</p>}
+        {!visible.length && <p role="status">{rows.length ? "No matching repositories." : "No repositories yet. Connect GitHub and choose which repositories V19 can see."}</p>}
         {!!visible.length && <div className="studio-repository-page-row">
           <p aria-live="polite">Showing {start + 1}–{start + visible.length} of {matching.length} matching repositories</p>
           {pageCount > 1 && <nav aria-label="Repository pages" className="studio-repository-pages">

@@ -9,7 +9,7 @@ vi.mock("../../../desktop/src/lib/preferences", () => ({ readDesktopPreferences:
 vi.mock("../../../desktop/src/lib/desktopClient", () => ({ desktopClient: {
   get config() { return m.context; }, getContextRevision: () => 1, subscribeContext: () => () => {},
   listWorkspaceMembers: () => m.readingOverview ? Promise.resolve({ ok: true, data: { currentUserId: "owner", members: [] } }) : m.list(),
-  updateWorkspaceMemberRole: m.update, removeWorkspaceMember: m.remove, cancelWorkspaceInvite: m.cancel, assignWorkspaceCustomRole: m.assign, exportAuditLog: m.exportLog,
+  updateWorkspaceMemberRole: m.update, removeWorkspaceMember: m.remove, cancelWorkspaceInvite: m.cancel, assignWorkspaceCustomRole: m.assign, exportAuditLog: m.exportLog, verifyAuditIntegrity: vi.fn(async () => ({ ok: false, error: "fixture_unavailable" })),
 } }));
 import { SettingsView } from "../../../desktop/src/views/SettingsView";
 
@@ -108,6 +108,7 @@ it("exports the audit log as CSV through a download", async () => {
   Object.assign(URL, { createObjectURL, revokeObjectURL: revoke });
   const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
   show();
+  fireEvent.click(screen.getByRole("button", { name: "Audit" }));
   fireEvent.click(screen.getByRole("button", { name: "Export CSV" }));
   await waitFor(() => expect(m.exportLog).toHaveBeenCalledWith("csv", 30));
   await screen.findByText(/Saved v19-audit-30d-2026-12-03\.csv/);

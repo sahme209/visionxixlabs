@@ -17,10 +17,14 @@ vi.mock("@vercel/analytics/next", async () => {
   };
 });
 
+const nav = vi.hoisted(() => ({ pathname: "/" as string | null }));
+vi.mock("next/navigation", () => ({ usePathname: () => nav.pathname }));
+
 import { PrivacyConsent } from "../PrivacyConsent";
 
 const key = "axiom_privacy_consent_v1";
 beforeEach(() => {
+  nav.pathname = "/";
   captured.filters.length = 0;
   window.localStorage.clear();
   document.cookie = `${key}=; Max-Age=0; Path=/; Secure`;
@@ -28,6 +32,14 @@ beforeEach(() => {
 afterEach(() => { cleanup(); vi.restoreAllMocks(); });
 
 describe("website privacy choices", () => {
+  it("does not cover the main button on sign-in and desktop pairing pages", async () => {
+    nav.pathname = "/desktop/connect";
+    render(createElement(PrivacyConsent));
+    expect(await screen.findByRole("button", { name: "Privacy choices" })).not.toBeNull();
+    expect(screen.queryByRole("dialog", { name: "Your privacy choices" })).toBeNull();
+    expect(screen.queryByTestId("measurement-active")).toBeNull();
+  });
+
   it("keeps optional measurement absent until an explicit choice", async () => {
     render(createElement(PrivacyConsent));
     await screen.findByRole("dialog", { name: "Your privacy choices" });

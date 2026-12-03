@@ -2,11 +2,21 @@
 
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { Analytics, type BeforeSendEvent } from "@vercel/analytics/next";
 import { forgetFirstTouch, rememberFirstTouch } from "@/lib/growth/firstTouchBrowser";
 import { filterPrivacyEvent, persistPrivacyChoice, PRIVACY_CONSENT_KEY, readPrivacyChoice, type PrivacyChoice } from "@/lib/privacy/browserConsent";
 
+// Sign-in, sign-up and desktop pairing are short task pages whose main button
+// sits low on a laptop screen. Optional measurement stays off until a choice
+// is made, so the banner waits for the next page instead of covering it.
+function isFocusedTaskPage(pathname: string | null): boolean {
+  return !!pathname && (pathname.startsWith("/auth/") || pathname.startsWith("/desktop/connect"));
+}
+
 export function PrivacyConsent() {
+  const pathname = usePathname();
+  const focusedTaskPage = isFocusedTaskPage(pathname);
   const [consent, setConsent] = useState<PrivacyChoice | null>(null);
   const [open, setOpen] = useState(false);
   const [ready, setReady] = useState(false);
@@ -30,7 +40,7 @@ export function PrivacyConsent() {
       if (stored === "accepted") rememberFirstTouch();
       else forgetFirstTouch();
       setConsent(stored);
-      setOpen(stored === null);
+      setOpen(stored === null && !focusedTaskPage);
       setSaveFailed(false);
       setReady(true);
     }
@@ -44,7 +54,7 @@ export function PrivacyConsent() {
       currentChoice.current = null;
       window.removeEventListener("storage", onStorage);
     };
-  }, []);
+  }, [focusedTaskPage]);
 
   useEffect(() => {
     if (!ready || pendingFocus.current === null) return;

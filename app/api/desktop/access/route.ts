@@ -1,6 +1,7 @@
 import { personDisplayName } from "@/lib/identity/personDisplayName";
+import { deriveWorkspaceIdFromEmail } from "@/lib/auth/workspaceId";
 import type { NextRequest } from "next/server";
-import { readWorkspaceNames } from "@/lib/workspace/workspaceNames";
+import { readWorkspaceNames, workspaceDisplayLabel } from "@/lib/workspace/workspaceNames";
 import { NextResponse } from "next/server";
 import { apiSuccess } from "@/lib/api/dtoMappers";
 import { readDesktopCommercialAccess } from "@/lib/desktop/desktopCommercialAccess";
@@ -54,7 +55,8 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
       displayName: personDisplayName(user?.name, user?.email),
       role: principal.role ?? undefined,
       capabilities: principal.capabilities,
-      workspaceName: (await readWorkspaceNames([String(principal.organizationId)])).get(String(principal.organizationId)) ?? undefined,
+      // The same label the pairing page and cockpit show: the name, else "Personal workspace" or a short fallback.
+      workspaceName: workspaceDisplayLabel(String(principal.organizationId), await readWorkspaceNames([String(principal.organizationId)]), user?.email ? String(deriveWorkspaceIdFromEmail(user.email)) : undefined),
     },
     access,
   }));

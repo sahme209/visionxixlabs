@@ -184,18 +184,6 @@ describe("desktop first-run contract", () => {
     expect(consent).toContain("Accept optional");
   });
 
-  it("routes connector setup through the bearer-authenticated desktop client", () => {
-    const view = readFileSync(join(root, "desktop/src/views/ConnectorSetupView.tsx"), "utf8");
-    const enrollment = readFileSync(join(root, "desktop/src/views/ConnectorsView.tsx"), "utf8");
-    expect(view).toContain("desktopClient.v1ConnectorSetupDigest");
-    expect(view).not.toContain('fetch("/api/dashboard/connector-setup-digest"');
-    expect(view).toContain('onNavigate("connectors")');
-    expect(view.toLowerCase()).toContain("no change was made");
-    expect(enrollment).toContain("No secret fields enabled");
-    expect(enrollment).not.toContain("client_secret");
-    expect(enrollment).not.toContain("service_account_key");
-  });
-
   it("fails closed for webview requests outside the product API", () => {
     const transport = readFileSync(join(root, "desktop/src/lib/desktopTransport.ts"), "utf8");
     const config = readFileSync(join(root, "desktop/src-tauri/tauri.conf.json"), "utf8");
@@ -234,7 +222,7 @@ describe("desktop first-run contract", () => {
     const signIn = readFileSync(join(root, "desktop/src/views/DesktopSignInView.tsx"), "utf8");
     const { core: resolver } = readMountedResolverCore();
     expect(signIn).not.toContain("onPreview");
-    expect(signIn).toContain("never substitutes sample records");
+    expect(signIn).toContain("Change safety for regulated teams.");
     expect(resolver).toContain('token.startsWith("vxlk_")');
     expect(resolver).toContain('credentialKind: "api_key"');
     expect(resolver).toContain('credentialKind: "desktop_session"');

@@ -13,7 +13,7 @@ import { EnvironmentDeployPanel, EnvironmentDeployStatus } from "./EnvironmentDe
 import { FanOutPanel } from "./FanOutPanel";
 import { DeployApprovalsPanel } from "./DeployApprovalsPanel";
 
-export function DeployLauncher({ identity, now: fixedNow, active = true }: { identity: VerifiedDesktopIdentity; now?: Date; active?: boolean }) {
+export function DeployLauncher({ identity, now: fixedNow, active = true, onOpenEnvironments }: { identity: VerifiedDesktopIdentity; now?: Date; active?: boolean; /** Opens Settings → Environments. */ onOpenEnvironments?: () => void }) {
   const [environments, setEnvironments] = useState<EnvironmentListItem[] | null>(null);
   const [executions, setExecutions] = useState<DeploymentExecution[]>([]);
   const [error, setError] = useState<string | null>(null);
@@ -47,7 +47,7 @@ export function DeployLauncher({ identity, now: fixedNow, active = true }: { ide
       {error && <p role="alert" className="text-[12px] text-rose-300">{error}</p>}
       <DeployGroup label="Environments">
         {environments === null && !error && <p className="px-4 py-3 text-[12px] text-zinc-500">Loading environments…</p>}
-        {environments !== null && live.length === 0 && <p className="px-4 py-3 text-[12px] text-zinc-500">No environments yet. Create them in Settings → Environments, then deploy here.</p>}
+        {environments !== null && live.length === 0 && <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3"><p className="text-[12px] text-zinc-500">No environments yet. Create development, staging and production first, then deploy here.</p>{onOpenEnvironments && <button type="button" className="btn-secondary" onClick={onOpenEnvironments}>Create environments</button>}</div>}
         {live.length > 0 && (
           <div role="radiogroup" aria-label="Environment to deploy to" className="flex flex-wrap gap-2 px-4 py-3">
             {live.map((e) => {

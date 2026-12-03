@@ -21,8 +21,8 @@ interface EventDelegate {
 }
 export interface SavedBotTaskTransaction {botTaskDraft:TaskDelegate;botTaskDraftEvent:EventDelegate}
 export interface SavedBotTaskRepo extends SavedBotTaskTransaction {$transaction<T>(fn:(tx:SavedBotTaskTransaction)=>Promise<T>):Promise<T>}
-export class SavedBotTaskConflictError extends Error {constructor(){super("Saved task changed or save identifier was reused.");this.name="SavedBotTaskConflictError"}}
-export class SavedBotTaskNotFoundError extends Error {constructor(){super("Saved task was not found.");this.name="SavedBotTaskNotFoundError"}}
+export class SavedBotTaskConflictError extends Error {constructor(){super("Runbook changed or save identifier was reused.");this.name="SavedBotTaskConflictError"}}
+export class SavedBotTaskNotFoundError extends Error {constructor(){super("Runbook was not found.");this.name="SavedBotTaskNotFoundError"}}
 function owned(scope:SavedBotTaskScope,id:string):OwnedWhere {
   if(!scope.organizationId.trim()||!scope.userId.trim()||!id.trim())throw new Error("Verified workspace and actor are required.");
   return {id,organizationId:scope.organizationId,createdByUserId:scope.userId};

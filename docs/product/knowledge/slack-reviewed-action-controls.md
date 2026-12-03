@@ -8,7 +8,7 @@ A Slack notification is separate from Bot's AI **Send** button. Here, you save o
 
 ## Access and exact binding
 
-Open **Axiom Bot → App actions → Slack notification** with a clean saved task. The launcher disables provider-change entries for unsaved/edited tasks. The server binds the saved task's organization, creator, version and content hash; later changes invalidate action eligibility rather than silently updating the reviewed message.
+Open **Axiom Bot → App actions → Slack notification** with a clean runbook. The launcher disables provider-change entries for unsaved/edited tasks. The server binds the runbook's organization, creator, version and content hash; later changes invalidate action eligibility rather than silently updating the reviewed message.
 
 The current paired desktop session and accepted workspace membership are required. Reading requires `workspace:read`; requesting/preparing/executing requires `connections:manage`; a genuine separate reviewer needs `agent:approve`. The requester is also the named executor in this workflow. A reviewer must be neither requester nor executor. Current original requester, executing and reviewer sessions/permissions are checked again where required; signing into another account or checking a box is not authority by itself.
 
@@ -25,10 +25,10 @@ Sources: `desktop/src/components/BotAppActionLauncher.tsx:4–13`; `BotConnected
 | **Message** (`Slack message`) | Edits the exact notification text locally. | Requires nonblank valid text, no unsupported control/surrogate characters and at most4,000 UTF-8 bytes. This byte limit differs from the Bot instruction's character limit. |
 | **Save for independent review** | Saves the exact workspace/channel/text and optional exact task binding to a durable requested review. | Requires valid member channel, available task-linked history, no busy/unresolved hold and current request authority. This is not a provider send. A successful request clears the message editor. |
 | **Reload notification history** | Reads saved approvals/operations, including recovery of an unresolved original draft request. | Use after an unconfirmed response before another action. It does not resend a message or renew expiry. |
-| **Task-linked reviews** | In the non-task-specific review view, loads saved task-linked records rather than ordinary unlinked notifications. | This is a bounded historical view, not a search of every provider message or a grant to execute another user's operation. |
+| **Task-linked reviews** | In the non-task-specific review view, loads runbook-linked records rather than ordinary unlinked notifications. | This is a bounded historical view, not a search of every provider message or a grant to execute another user's operation. |
 | **Close** | Closes this Slack workflow panel. | Does not cancel a saved approval/operation, undo a send or prove an unknown result absent. |
 
-The **Governed notification** area displays the Slack workspace and channel, exact message, saved task version when present and expiry. Read those values before every decision. A task title alone is insufficient. The list may state **Only the latest saved records are shown**; missing from that list is not evidence that no operation exists.
+The **Governed notification** area displays the Slack workspace and channel, exact message, runbook version when present and expiry. Read those values before every decision. A task title alone is insufficient. The list may state **Only the latest saved records are shown**; missing from that list is not evidence that no operation exists.
 
 Sources: `BotConnectedActionsPanel.tsx:11–14`; `SlackNotificationPanel.tsx:6–19`; `lib/integrations/slack/slackNotificationContract.ts:8`; `lib/desktop/slackNotificationsHttp.ts:56,66`.
 

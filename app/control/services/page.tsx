@@ -18,6 +18,8 @@ import { ImageFeedsSection } from "./ImageFeedsSection";
 import { AutoPromotionSection } from "./AutoPromotionSection";
 import { PreviewEnvironmentsSection } from "./PreviewEnvironmentsSection";
 import { BlockedReleasesSection } from "./BlockedReleasesSection";
+import { EmailNotificationsSection } from "./EmailNotificationsSection";
+import { SecretsSection } from "./SecretsSection";
 
 export const dynamic = "force-dynamic";
 const OUTCOME: Record<string, { label: string; tone: string }> = {
@@ -47,7 +49,7 @@ const HEALTH: Record<DeliveryHealth, { label: string; tone: "success" | "attenti
   healthy: { label: "Healthy", tone: "success" }, degraded: { label: "Degraded", tone: "attention" }, failing: { label: "Failing", tone: "failed" }, idle: { label: "No recent runs", tone: "idle" },
 };
 
-export default async function ServicesPage({ searchParams }: { searchParams?: Promise<{ ownership?: string | string[]; system?: string | string[]; trigger?: string | string[]; feed?: string | string[]; feedResult?: string | string[]; feedDetail?: string | string[]; feedTrigger?: string | string[]; promotion?: string | string[]; preview?: string | string[]; block?: string | string[] }> }) {
+export default async function ServicesPage({ searchParams }: { searchParams?: Promise<{ ownership?: string | string[]; system?: string | string[]; trigger?: string | string[]; feed?: string | string[]; feedResult?: string | string[]; feedDetail?: string | string[]; feedTrigger?: string | string[]; promotion?: string | string[]; preview?: string | string[]; block?: string | string[]; email?: string | string[]; secret?: string | string[] }> }) {
   const params = await searchParams;
   const triggerResult = typeof params?.trigger === "string" ? TRIGGER_RESULT[params.trigger] ?? null : null;
   const feedParam = typeof params?.feed === "string" && /^[a-z0-9]{1,40}$/.test(params.feed) ? params.feed : null;
@@ -57,6 +59,8 @@ export default async function ServicesPage({ searchParams }: { searchParams?: Pr
   const promotionResult = typeof params?.promotion === "string" ? params.promotion : null;
   const previewResult = typeof params?.preview === "string" ? params.preview : null;
   const blockResult = typeof params?.block === "string" ? params.block : null;
+  const emailResult = typeof params?.email === "string" ? params.email : null;
+  const secretResult = typeof params?.secret === "string" ? params.secret : null;
   const ownershipParam = params?.ownership;
   const systemParam = typeof params?.system === "string" && params.system.length <= 100 ? params.system : null;
   const synced = typeof ownershipParam === "string" && /^\d+-\d+-\d+-\d+$/.test(ownershipParam) ? ownershipParam.split("-").map(Number) : null;
@@ -114,6 +118,8 @@ export default async function ServicesPage({ searchParams }: { searchParams?: Pr
   const autoPromotion = await AutoPromotionSection({ organizationId, canManage: canManageTriggers, result: promotionResult, options: triggerOptions });
   const previewEnvironments = await PreviewEnvironmentsSection({ organizationId, canManage: canManageTriggers, result: previewResult, options: triggerOptions });
   const blockedReleases = await BlockedReleasesSection({ organizationId, canManage: canManageTriggers, result: blockResult, repos: triggerOptions?.repos ?? null });
+  const secretsSection = await SecretsSection({ organizationId, canManage: canManageTriggers, result: secretResult });
+  const emailNotifications = context.userId ? await EmailNotificationsSection({ organizationId, userId: String(context.userId), result: emailResult }) : null;
 
   // Project groups: the Backstage system each repository's catalog-info.yaml names.
   const systems = data ? groupServiceCatalog(data.rows).map((g) => g.system ?? "") : [];
@@ -233,6 +239,8 @@ export default async function ServicesPage({ searchParams }: { searchParams?: Pr
       {autoPromotion}
       {previewEnvironments}
       {blockedReleases}
+      {secretsSection}
+      {emailNotifications}
       {imageFeeds}
       <h2 className="mt-10 text-base font-medium">Deploy templates</h2>
       <p className="mt-1 max-w-2xl text-sm text-zinc-400">Download a GitHub Actions workflow for a rollout strategy. Open one to fill it in. Commit it to <code>.github/workflows/</code> and add its file name as a workflow target in the desktop app (Settings → Environments). Each workflow deploys the commit V19 checked and finds the image by the digest CI reported, using a <code>V19_IMAGE_REPOSITORY</code> repository variable; AMI and instance-template workflows find the one your build tagged <code>v19-commit</code> with the commit.</p>

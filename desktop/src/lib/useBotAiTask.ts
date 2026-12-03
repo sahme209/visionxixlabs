@@ -22,7 +22,7 @@ export function useBotAiTask(ownerKey:string){
   if(!owns())return false;
   const pending=expected;
   if(pending&&(next.taskId!==pending.taskId||next.taskVersion!==pending.expectedVersion||next.modelId!==pending.modelId)){setError('The returned task does not match this send. Check the original request.');setUncertain(true);return false}
-  if(latest.current?.id===next.id){if(latest.current.taskId!==next.taskId||latest.current.taskVersion!==next.taskVersion||latest.current.modelId!==next.modelId){setError('Task identity changed unexpectedly. Reopen the saved task.');setUncertain(true);return false}if(latest.current.revision>next.revision)return false}
+  if(latest.current?.id===next.id){if(latest.current.taskId!==next.taskId||latest.current.taskVersion!==next.taskVersion||latest.current.modelId!==next.modelId){setError('Task identity changed unexpectedly. Reopen the runbook.');setUncertain(true);return false}if(latest.current.revision>next.revision)return false}
   latest.current=next;setRun(next);setResult(detail);
   let acknowledged=false;try{acknowledged=next.status==='outcome_unknown'&&Boolean(storageKey.current)&&unknownRecords.current.some(item=>item.taskId===next.taskId&&item.runId===next.id)}catch{/* Keep the unknown outcome blocked. */}
   setUncertain(next.status==='outcome_unknown'?!acknowledged:!terminal(next));return true;
@@ -33,7 +33,7 @@ export function useBotAiTask(ownerKey:string){
    const validRequest=(keys==='clientRequestId,confirmSend,expectedVersion,kind,modelId,taskId'||keys==='clientRequestId,confirmSend,evidenceContext,expectedVersion,kind,modelId,taskId'&&'evidenceContext' in value&&isBotAiEvidenceContext(value.evidenceContext))&&'clientRequestId' in value&&value.kind==='ai_task_response_v1'&&value.confirmSend===true&&/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/.test(value.clientRequestId);
    const validRecorded=keys==='expectedVersion,modelId,runId,taskId'&&'runId' in value&&/^botai_[a-f0-9]{64}$/.test(value.runId);
    if((!validRequest&&!validRecorded)||!/^bot_[a-f0-9]{64}$/.test(value.taskId)||!Number.isSafeInteger(value.expectedVersion)||value.expectedVersion<0||value.expectedVersion>2147483647||!isBotAiModelId(value.modelId))throw new Error();return value;
-  }catch{setError('The local recovery marker could not be read. Review saved task activity before sending again.');setUncertain(true);return null}
+  }catch{setError('The local recovery marker could not be read. Review runbook activity before sending again.');setUncertain(true);return null}
  }
  async function check(){
   if(!owns()||readOperation.current)return;
@@ -65,7 +65,7 @@ export function useBotAiTask(ownerKey:string){
    const key=`axiom.bot.ai.request.v1:${encodeURIComponent(base.origin+base.pathname)}:${cap.recoveryScope}`;
    if(storageKey.current&&storageKey.current!==key){setEnabled(false);setError('Workspace changed. Reopen Bot in the current verified workspace.');return}
    storageKey.current=key;
-   try{const text=localStorage.getItem(key+':unknown-records');const records:unknown=text?JSON.parse(text):[];if((text?.length??0)>24000||!Array.isArray(records)||records.length>128||records.some(item=>!item||typeof item!=='object'||Object.keys(item).sort().join(',')!=='runId,taskId'||typeof item.taskId!=='string'||!/^bot_[a-f0-9]{64}$/.test(item.taskId)||typeof item.runId!=='string'||!/^botai_[a-f0-9]{64}$/.test(item.runId))||new Set(records.map(item=>item.taskId)).size!==records.length)throw new Error();unknownRecords.current=records as UnknownRecord[];setBlockedTaskIds(unknownRecords.current.map(item=>item.taskId));recoveryIntegrity.current=true}catch{recoveryIntegrity.current=false;setEnabled(false);setError('Recovery records could not be verified. Saved tasks remain available; review their recorded activity before sending.');return}
+   try{const text=localStorage.getItem(key+':unknown-records');const records:unknown=text?JSON.parse(text):[];if((text?.length??0)>24000||!Array.isArray(records)||records.length>128||records.some(item=>!item||typeof item!=='object'||Object.keys(item).sort().join(',')!=='runId,taskId'||typeof item.taskId!=='string'||!/^bot_[a-f0-9]{64}$/.test(item.taskId)||typeof item.runId!=='string'||!/^botai_[a-f0-9]{64}$/.test(item.runId))||new Set(records.map(item=>item.taskId)).size!==records.length)throw new Error();unknownRecords.current=records as UnknownRecord[];setBlockedTaskIds(unknownRecords.current.map(item=>item.taskId));recoveryIntegrity.current=true}catch{recoveryIntegrity.current=false;setEnabled(false);setError('Recovery records could not be verified. Runbooks remain available; review their recorded activity before sending.');return}
    if(!marker.current){marker.current=readMarker(storageKey.current);if(marker.current){setUncertain(true);void check()}}
    if(!cap.enabled||!cap.canSend){setModels([]);selectedModel.current='';setModelKey('');return}
    const raw=await Promise.race([desktopClient.aiProviderStatus(),timeout]);
@@ -105,7 +105,7 @@ export function useBotAiTask(ownerKey:string){
  async function loadRecent(taskId:string){
   if(!owns()||readOperation.current||sendOperation.current||uncertain)return;
   const controller=new AbortController();readOperation.current=controller;setChecking(true);setError(undefined);
-  try{const response=await desktopClient.botAiRunsForTask(taskId,controller.signal);if(!owns()||controller.signal.aborted)return;if(response.ok)setRecent(response.data.runs);else setError(plainError(response.error))}catch{if(owns())setError('Saved task activity is unavailable. Your editor is retained.')}finally{if(readOperation.current===controller){readOperation.current=null;if(owns())setChecking(false)}}
+  try{const response=await desktopClient.botAiRunsForTask(taskId,controller.signal);if(!owns()||controller.signal.aborted)return;if(response.ok)setRecent(response.data.runs);else setError(plainError(response.error))}catch{if(owns())setError('Runbook activity is unavailable. Your editor is retained.')}finally{if(readOperation.current===controller){readOperation.current=null;if(owns())setChecking(false)}}
  }
  async function openRecordedRun(item:BotAiRunDto){
   if(!owns()||readOperation.current||sendOperation.current||uncertain)return;
@@ -115,7 +115,7 @@ export function useBotAiTask(ownerKey:string){
  function acknowledgeUnknown(){
   if(!owns()||sending||checking||latest.current?.status!=='outcome_unknown'||!storageKey.current)return false;
   const records=[...unknownRecords.current.filter(item=>item.taskId!==latest.current!.taskId),{taskId:latest.current.taskId,runId:latest.current.id}];
-  if(records.length>128){setError('The recovery record limit is reached. Preserve this outcome and review saved task activity before new work.');return false}
+  if(records.length>128){setError('The recovery record limit is reached. Preserve this outcome and review runbook activity before new work.');return false}
   try{localStorage.setItem(storageKey.current+':unknown-records',JSON.stringify(records));unknownRecords.current=records;setBlockedTaskIds(records.map(item=>item.taskId))}catch{setError('The acknowledgment could not be saved. No new task was sent.');return false}
   setUncertain(false);setError(undefined);return true;
  }

@@ -12,7 +12,7 @@ it('keeps the exact verified workspace available without placing its technical I
  expect(summary.textContent).not.toContain(identity.organizationId);
  expect(summary.getAttribute('title')).toBe('Account and workspace access');
  const details=view.container.querySelector('details')!;expect(details.open).toBe(false);
- expect(details.textContent).toContain(identity.organizationId);expect(details.textContent).toContain('Paired desktop session');
+ expect(details.textContent).toContain(identity.organizationId);expect(details.textContent).toContain('Signed in on this computer');
 });
 it('does not show active access for a refused identity',()=>{
  render(h(TopBar,{activeView:'agent',identity:{...identity,access:{...identity.access,allowed:false}}}));

@@ -26,13 +26,13 @@ function bounded(value: SavedBotTaskContent): boolean {
   if (![value.title, value.instruction, value.context].every((v) => typeof v === "string" && v.length <= 4000 && validUnicode(v))) return false;
   return Buffer.byteLength(JSON.stringify({title:value.title,instruction:value.instruction,context:value.context}), "utf8") <= SAVED_BOT_TASK_MAX_BYTES;
 }
-const createSchema = z.object({...contentShape,clientRequestId:z.string().uuid()}).strict().refine(bounded, "Saved task exceeds 16 KiB");
-const updateSchema = z.object({...contentShape,expectedVersion:z.number().int().min(0).max(2147483647)}).strict().refine(bounded, "Saved task exceeds 16 KiB");
+const createSchema = z.object({...contentShape,clientRequestId:z.string().uuid()}).strict().refine(bounded, "Runbook exceeds 16 KiB");
+const updateSchema = z.object({...contentShape,expectedVersion:z.number().int().min(0).max(2147483647)}).strict().refine(bounded, "Runbook exceeds 16 KiB");
 export type SavedBotTaskCreate = z.infer<typeof createSchema>;
 export type SavedBotTaskUpdate = z.infer<typeof updateSchema>;
 export function parseSavedBotTaskCreate(value: unknown): SavedBotTaskCreate { return createSchema.parse(value); }
 export function parseSavedBotTaskUpdate(value: unknown): SavedBotTaskUpdate { return updateSchema.parse(value); }
 export function savedBotTaskContentHash(value: SavedBotTaskContent): string {
-  const content = contentSchema.refine(bounded, "Saved task exceeds 16 KiB").parse(value);
+  const content = contentSchema.refine(bounded, "Runbook exceeds 16 KiB").parse(value);
   return createHash("sha256").update(JSON.stringify({title:content.title,instruction:content.instruction,context:content.context})).digest("hex");
 }

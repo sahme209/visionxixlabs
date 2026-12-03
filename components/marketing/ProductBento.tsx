@@ -129,7 +129,7 @@ export function PlanScreens() {
 
 export const FLOW_TILES: readonly ScreenTile[] = [
   { src: "/docs/desktop/agent.webp", title: "Ask the Agent", body: "Describe the change; the Agent plans it and explains why.", href: "/docs/agent-gateway", wide: true, focus: "center 15%" },
-  { src: "/docs/desktop/saved-tasks.webp", title: "Review the plan", body: "Saved tasks keep the exact proposal for review.", href: "/docs/approval-workflow", wide: false, focus: "center 15%" },
+  { src: "/docs/desktop/saved-tasks.webp", title: "Review the plan", body: "Runbooks keep the exact proposal for review.", href: "/docs/approval-workflow", wide: false, focus: "center 15%" },
   { src: "/docs/desktop/deployments.webp", title: "Approve and deploy", body: "A person approves; every gate is checked before it ships.", href: "/docs/releaseops", wide: false, focus: "center 15%" },
   { src: "/docs/desktop/batches.webp", title: "Run many at once", body: "Batches apply the same reviewed change across repositories.", href: "/docs/releaseops", wide: false, focus: "center 15%" },
   { src: "/docs/desktop/apps-and-skills.webp", title: "Extend with skills", body: "Reviewed skills and apps the Agent can use.", href: "/docs/plugins", wide: false, focus: "center 15%" },

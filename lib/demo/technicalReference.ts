@@ -436,6 +436,7 @@ export const CLOSED_UNIONS: ReadonlyArray<ClosedUnionSpec> = [
       { value: "cert:manage",       meaning: "Add, refresh or archive certificates in the library (owner or admin key). Private keys are refused." },
       { value: "deploy:annotate",   meaning: "Tag deployments, add append-only notes to them (incident, verification, rollback reason) and find deployments by tag." },
       { value: "deploy:outputs",    meaning: "Report a deployment's output values from its workflow and read them, with the outputs of the deployment it promotes from." },
+      { value: "secrets:read",      meaning: "A running deployment reads the values of the V19 secrets its variables point at (secret://v19/<name>). Granted by name only; no wildcard implies it." },
       { value: "deploy:request",    meaning: "Start a governed deployment from CI or a script, as the key's owner. Every gate applies; no emergency bypass." },
       { value: "slo:report",        meaning: "Report hourly good and total request counts per service, so error budgets gate production deploys and flag a bad deploy fast." },
       { value: "runbook:request",   meaning: "Ask to run an executable runbook from an alert, ITSM or a script, as the key's owner. Every runbook gate applies and a person other than the owner always approves." },

@@ -2,7 +2,9 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 
 const mocks = vi.hoisted(() => ({
+  resolveVariables: vi.fn(async (): Promise<unknown> => []),
   blockedRelease: vi.fn(async (): Promise<unknown> => null),
+  releaseRequest: vi.fn(async (): Promise<unknown> => null),
   secretAlerts: vi.fn(async (): Promise<unknown> => ({ ok: true, data: { open: 0, alertNumbers: [] } })),
   resolveRequestDesktopSession: vi.fn(),
   findEnvironment: vi.fn(),
@@ -51,6 +53,7 @@ vi.mock("@/lib/desktop/resolveRequestDesktopSession", () => ({
 vi.mock("@/lib/db", () => ({
   prisma: {
     blockedRelease: { findUnique: mocks.blockedRelease },
+    tauriDeploymentRequest: { findFirst: mocks.releaseRequest },
     $queryRaw: mocks.snapshot,
     gitHubInstallation: {findFirst:mocks.installation},
     environment: { findUnique: mocks.findEnvironment },
@@ -91,7 +94,7 @@ vi.mock("@/lib/releaseops/auditEventResponder", async () => {
   );
   return { ...actual, appendAuditEvent: mocks.recordAudit };
 });
-vi.mock("@/lib/releaseops/deploymentConfigSnapshot", () => ({ recordDeploymentConfigSnapshot: mocks.configSnapshot }));
+vi.mock("@/lib/releaseops/deploymentConfigSnapshot", async (orig) => ({ ...(await orig<typeof import("@/lib/releaseops/deploymentConfigSnapshot")>()), recordDeploymentConfigSnapshot: mocks.configSnapshot, resolveDeploymentVariables: mocks.resolveVariables }));
 vi.mock("@/lib/releaseops/deploymentCheckGateStore", () => ({ readDeploymentCheckGate: mocks.checkGate }));
 vi.mock("@/lib/releaseops/ringGate", () => ({ readRingGate: mocks.ringGate }));
 vi.mock("@/lib/webhooks/dispatchWebhookEvent", () => ({ dispatchWebhookEvent: mocks.webhook }));
@@ -225,6 +228,32 @@ describe("POST /api/desktop/environments/deploy", () => {
     expect(mocks.findTarget).not.toHaveBeenCalled();
     expect(mocks.dispatchWorkflow).toHaveBeenCalledWith(expect.objectContaining({ workflowFile: "deploy.yml", inputs: expect.objectContaining({ environment: "staging", digest, v19_execution: expect.any(String), commit: expect.any(String) }) }));
     expect(mocks.updateExecution).toHaveBeenCalledWith(expect.objectContaining({ data: { deployMode: "workflow", artifactDigest: digest } }));
+  });
+
+  it("passes the environment's resolved variables as v19_variables with workflow-variables:on, and records exactly those", async () => {
+    mocks.findEnvironment.mockResolvedValue({ id: "env_1", organizationId: "org-1", slug: "staging", tier: "stage", tags: ["workflow-variables:on"] });
+    mocks.workflowTarget.mockResolvedValue({ organizationId: "org-1", workflowFile: "deploy.yml" });
+    mocks.digestResult.mockResolvedValue([]);
+    mocks.resolveTenantScopedToken.mockResolvedValue({ ok: true, token: "installation-token" });
+    mocks.dispatchWorkflow.mockResolvedValue({ ok: true, data: { workflowRunId: "126", runUrl: null, htmlUrl: "https://github.test/runs/126" } });
+    const resolved = [{ key: "API_URL", value: "https://api.staging.example", source: "environment" }, { key: "DB_PASSWORD", value: "secret://aws-sm/prod/db", source: "workspace" }];
+    mocks.resolveVariables.mockResolvedValueOnce(resolved);
+    const { POST } = await import("../route");
+    const res = await POST(request({ repositoryFullName: "acme/widgets", environmentId: "env_1" }));
+    expect(res.status).toBe(200);
+    expect(mocks.dispatchWorkflow).toHaveBeenCalledWith(expect.objectContaining({ inputs: expect.objectContaining({ v19_variables: JSON.stringify({ API_URL: "https://api.staging.example", DB_PASSWORD: "secret://aws-sm/prod/db" }) }) }));
+    expect(mocks.configSnapshot).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ resolved }));
+    // Unreadable variables refuse before anything is reserved; without the tag the input is never sent.
+    mocks.dispatchWorkflow.mockClear(); mocks.reserveDeploymentDispatch.mockClear();
+    mocks.resolveVariables.mockRejectedValueOnce(new Error("db"));
+    const down = await POST(request({ repositoryFullName: "acme/widgets", environmentId: "env_1" }));
+    expect(down.status).toBe(503);
+    expect((await down.json()).error).toBe("workflow_variables_unavailable");
+    expect(mocks.reserveDeploymentDispatch).not.toHaveBeenCalled();
+    mocks.findEnvironment.mockResolvedValue({ id: "env_1", organizationId: "org-1", slug: "staging", tier: "stage", tags: [] });
+    expect((await POST(request({ repositoryFullName: "acme/widgets", environmentId: "env_1" }))).status).toBe(200);
+    expect(mocks.dispatchWorkflow.mock.calls.at(-1)?.[0].inputs).not.toHaveProperty("v19_variables");
+    mocks.workflowTarget.mockReset().mockResolvedValue(null);
   });
 
   it("refuses a promotion when the ref no longer points at the commit that succeeded", async () => {
@@ -387,6 +416,33 @@ describe("POST /api/desktop/environments/deploy", () => {
     mocks.blockedRelease.mockResolvedValueOnce({ reason: "old", createdAt: new Date(), unblockedAt: new Date() });
     mocks.dispatchWorkflow.mockResolvedValue({ ok: true, data: { workflowRunId: "123", runUrl: "https://api.github.test/runs/123", htmlUrl: "https://github.test/runs/123" } });
     expect((await POST(request({ repositoryFullName: "acme/widgets", environmentId: "env_1" }))).status).toBe(200);
+  });
+
+  it("records the release request a deploy carries out, and refuses one it can't belong to", async () => {
+    mocks.findEnvironment.mockResolvedValue({ id: "env_1", organizationId: "org-1" });
+    mocks.findTarget.mockResolvedValue(target);
+    mocks.resolveTenantScopedToken.mockResolvedValue({ ok: true, token: "installation-token" });
+    mocks.dispatchWorkflow.mockResolvedValue({ ok: true, data: { workflowRunId: "123", runUrl: "https://api.github.test/runs/123", htmlUrl: "https://github.test/runs/123" } });
+    const { POST } = await import("../route");
+    const open = { id: "req_1", status: "submitted", submittedAt: new Date(), closedAt: null, intakeJson: { repositoryUrls: ["https://github.com/acme/widgets"] } };
+    mocks.releaseRequest.mockResolvedValueOnce(open);
+    expect((await POST(request({ repositoryFullName: "acme/widgets", environmentId: "env_1", releaseRequestId: "req_1" }))).status).toBe(200);
+    expect(mocks.releaseRequest).toHaveBeenCalledWith(expect.objectContaining({ where: { id: "req_1", organizationId: "org-1" } }));
+    expect(mocks.updateExecution).toHaveBeenCalledWith(expect.objectContaining({ data: { releaseRequestId: "req_1" } }));
+    vi.clearAllMocks();
+    mocks.findEnvironment.mockResolvedValue({ id: "env_1", organizationId: "org-1" });
+    mocks.releaseRequest.mockResolvedValueOnce({ ...open, intakeJson: { repositoryUrls: ["https://github.com/acme/other"] } });
+    const mismatch = await POST(request({ repositoryFullName: "acme/widgets", environmentId: "env_1", releaseRequestId: "req_1" }));
+    expect(mismatch.status).toBe(409);
+    expect(await mismatch.json()).toMatchObject({ error: "release_request_repository_mismatch" });
+    mocks.releaseRequest.mockResolvedValueOnce({ ...open, closedAt: new Date(), status: "closed" });
+    expect(await (await POST(request({ repositoryFullName: "acme/widgets", environmentId: "env_1", releaseRequestId: "req_1" }))).json()).toMatchObject({ error: "release_request_closed" });
+    mocks.releaseRequest.mockResolvedValueOnce(null);
+    expect((await POST(request({ repositoryFullName: "acme/widgets", environmentId: "env_1", releaseRequestId: "req_1" }))).status).toBe(404);
+    mocks.releaseRequest.mockRejectedValueOnce(new Error("db"));
+    expect((await POST(request({ repositoryFullName: "acme/widgets", environmentId: "env_1", releaseRequestId: "req_1" }))).status).toBe(503);
+    expect((await POST(request({ repositoryFullName: "acme/widgets", environmentId: "env_1", releaseRequestId: "bad id!" }))).status).toBe(400);
+    expect(mocks.dispatchWorkflow).not.toHaveBeenCalled();
   });
 
   it("refuses any deploy to a closed preview environment", async () => {

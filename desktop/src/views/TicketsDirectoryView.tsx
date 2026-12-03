@@ -495,7 +495,7 @@ export function TicketsDirectoryView({identity, revision, onOpenReleases, onOpen
         : source.limited ? <p key={name} role="status">Only the latest loaded {label.toLowerCase()} are shown.</p> : null;
     })}
     {selectionUnavailable && <p role="status">The selected ticket could not be verified in the loaded records. Refresh or select another ticket.</p>}
-    {showNoRows && !selectionUnavailable && <p role="status">{data.records.length ? "No loaded tickets match." : "No records from the available sources."}</p>}
+    {showNoRows && !selectionUnavailable && <p role="status">{data.records.length ? "No loaded tickets match." : "No tickets yet. Deployment incidents and change tickets your team records appear here."}</p>}
     {recovery && <dl className="studio-ticket-recovery" aria-label="Recovery from loaded incidents">
       <div><dt>Open incidents</dt><dd>{recovery.open}</dd></div>
       <div><dt>Median time to mitigate</dt><dd>{recovery.mitigate.medianSeconds === null ? "—" : formatRunElapsed(new Date(0), new Date(recovery.mitigate.medianSeconds * 1000))}<small>{recovery.mitigate.count} mitigated</small></dd></div>

@@ -35,12 +35,12 @@ it('does not execute a hidden command when nothing matches and closes with Escap
 it('moves the selection with arrow keys and preserves normal typing outside the shortcut',()=>{const close=vi.fn(),navigate=vi.fn();render(createElement(WorkspaceCommands,{open:true,onOpenChange:close,onNavigate:navigate}));const field=screen.getByRole('combobox');fireEvent.keyDown(field,{key:'ArrowDown'});fireEvent.keyDown(field,{key:'Enter'});expect(navigate).toHaveBeenCalledWith('repository-workspace');});
 it('lets the close button activate with Enter without running a destination',()=>{const navigate=vi.fn(),close=vi.fn();render(createElement(WorkspaceCommands,{open:true,onOpenChange:close,onNavigate:navigate}));fireEvent.keyDown(screen.getByRole('button',{name:'Close commands'}),{key:'Enter'});expect(navigate).not.toHaveBeenCalled();});
 
-it.each(["V19 Bot", "Axiom Bot"])('finds Saved Tasks through the former %s name without running a task', query => {
+it.each(["V19", "Axiom Bot"])('finds Runbooks through the former %s name without running a task', query => {
  const navigate = vi.fn(), close = vi.fn();
  render(createElement(WorkspaceCommands, {open: true, onOpenChange: close, onNavigate: navigate}));
  const search = screen.getByRole('combobox');
  fireEvent.change(search, {target: {value: query}});
- expect(screen.getByRole('option', {name: 'Open Saved Tasks'})).toBeTruthy();
+ expect(screen.getByRole('option', {name: 'Open Runbooks'})).toBeTruthy();
  fireEvent.keyDown(search, {key: 'Enter'});
  expect(navigate).toHaveBeenCalledExactlyOnceWith('axiom-bot');
  expect(close).toHaveBeenCalledWith(false);

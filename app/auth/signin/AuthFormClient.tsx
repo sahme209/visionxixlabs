@@ -143,12 +143,12 @@ function SignInForm() {
         </Link>
         <div className="mb-[30px] text-center text-[20px] font-medium leading-6 tracking-[-0.02em]">
           <h1 className="leading-6">Welcome to V19</h1>
-          <p className="leading-6 text-zinc-400">Your engineering agent</p>
+          <p className="leading-6 text-zinc-400">Change safety for regulated teams</p>
         </div>
 
         {switchingAccount && <p role="status" className="mb-5 rounded-lg border border-white/10 p-3 text-sm text-zinc-300">Choose the account you want to pair. Google will ask you to select an account. Signing out here does not sign you out of GitHub: switch to the intended account on GitHub before continuing if needed. You must still review and approve the desktop after signing in.</p>}
 
-        {searchParams.get("verified") === "1" && <p role="status" className="mb-5 rounded-lg border border-white/10 p-3 text-sm text-zinc-300">Email verification completed. Sign in to continue. This confirmation does not sign you in or approve desktop pairing.</p>}
+        {searchParams.get("verified") === "1" && <p role="status" className="mb-5 rounded-lg border border-white/10 p-3 text-sm text-zinc-300">Email verified. Sign in to finish setting up. Verifying your email does not sign you in or approve desktop pairing.</p>}
 
         {signInError && <div role="alert" className="mb-6 flex items-start gap-2 rounded-lg border border-white/15 bg-white/5 p-3 text-sm leading-6 text-zinc-300">
           <ExclamationTriangleIcon aria-hidden="true" className="mt-1 h-4 w-4 shrink-0" />
