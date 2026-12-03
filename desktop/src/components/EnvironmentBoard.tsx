@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { evaluateChangeWindow, parseChangeWindowRule } from "../../../lib/releaseops/environmentChangeWindow";
+import { evaluateChangeWindow, formatInRuleZone, parseChangeWindowRule } from "../../../lib/releaseops/environmentChangeWindow";
 import { buildEnvironmentBoard, type BoardEnvironment } from "../../../lib/desktop/environmentBoard";
 import { desktopClient, type DeploymentExecution } from "../lib/desktopClient";
 import { StatusIconChip, runResultTone } from "./StatusBadge";
@@ -11,9 +11,10 @@ export function windowBadge(rule: unknown, now = new Date()): { label: string; t
   if (parsed.kind === "none") return null;
   if (parsed.kind === "unreadable") return { label: "window rule unreadable", title: "Deployments here are refused until the change window rule is fixed." };
   const d = evaluateChangeWindow(parsed, now);
-  if (d.open) return { label: "window open", title: d.closesAt ? `Deployments allowed until ${new Date(d.closesAt).toUTCString()}` : "Deployments allowed" };
-  if (d.reason === "freeze") return { label: "frozen", title: `${d.freezeReason} until ${new Date(d.freezeEndsAt).toUTCString()}` };
-  return { label: "window closed", title: d.nextOpen ? `Next opening ${new Date(d.nextOpen.startUtc).toUTCString()}` : "No opening in the next 31 days" };
+  const when = (iso: string | null | undefined) => formatInRuleZone(iso, parsed.rule.timeZone);
+  if (d.open) return { label: "window open", title: d.closesAt ? `Deployments allowed until ${when(d.closesAt)}` : "Deployments allowed" };
+  if (d.reason === "freeze") return { label: "frozen", title: `${d.freezeReason} until ${when(d.freezeEndsAt)}` };
+  return { label: "window closed", title: d.nextOpen ? `Next opening ${when(d.nextOpen.startUtc)}` : "No opening in the next 31 days" };
 }
 
 export function EnvironmentBoard({ executions }: { executions: DeploymentExecution[] }) {

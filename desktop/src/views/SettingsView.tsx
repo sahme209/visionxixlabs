@@ -46,7 +46,7 @@ import {
   Trees,
 } from "lucide-react";
 import { normalizeTags, planFanOut } from "../../../lib/releaseops/environmentTags";
-import { evaluateChangeWindow, formToRule, parseChangeWindowRule, ruleToForm, WEEKDAYS, type Weekday } from "../../../lib/releaseops/environmentChangeWindow";
+import { evaluateChangeWindow, formatInRuleZone, formToRule, parseChangeWindowRule, ruleToForm, WEEKDAYS, type Weekday } from "../../../lib/releaseops/environmentChangeWindow";
 import { findRollbackTarget, rollbackCommitMatches, type RollbackTarget } from "../../../lib/releaseops/rollbackTarget";
 import { desktopClient, type FanOutStatusDto, type DatabaseChangeEvidence, type DeploymentExecution, type ServiceDeploymentTarget, type SbomChange, type EnterpriseAiUsageView, type VerifiedDesktopIdentity, type WorkspaceMember } from "../lib/desktopClient";
 import { StatusIconChip } from "../components/StatusBadge";
@@ -459,6 +459,13 @@ function NotificationPreference({prefs, onSave, preferencesLocked}: PreferenceSe
   </div>;
 }
 
+/** What a production branch policy still lacks, or null when it has a prior environment, a merged PR and passing tests. */
+export function productionPolicyGaps(priorEnvironmentId: string, requirePrLink: boolean, requireTestsPassing: boolean): string | null {
+  const missing = [!priorEnvironmentId && "a prior environment", !requirePrLink && "a merged pull request", !requireTestsPassing && "passing tests"].filter(Boolean) as string[];
+  if (!missing.length) return null;
+  return `Production also needs ${missing.length === 1 ? missing[0] : `${missing.slice(0, -1).join(", ")} and ${missing.at(-1)}`}.`;
+}
+
 export function WorkspaceNameFact({name, canRename}: {name?: string; canRename: boolean}) {
   const [current, setCurrent] = useState(name ?? "");
   const [draft, setDraft] = useState(name ?? "");
@@ -864,7 +871,7 @@ const ROLE_OPTIONS: Array<{ value: Exclude<WorkspaceMember["role"], "owner">; la
 const ROLE_SUMMARIES: Record<WorkspaceMember["role"], string> = {
   owner: "All controls, including admins and emergency production bypass.",
   admin: "Manage policy, integrations, members, GitHub changes, and deployments.",
-  operator: "Create branches, commit through governed flows, open PRs, and run approved deployments.",
+  operator: "Runs deployments that are already approved, opens branches and pull requests, and runs scans. Approves deploys only when named in an approver group; cannot manage billing or members.",
   security_reviewer: "Read evidence and approve or reject Agent actions; cannot deploy or change code.",
   finance_viewer: "Read workspace access and usage only.",
   read_only: "Read workspace and repository context; no changes or execution.",
@@ -1440,7 +1447,7 @@ function EnvironmentsSection({ identity }: { identity: VerifiedDesktopIdentity }
         ))}
       </Group>
       {(environments ?? []).some((e) => e.tags?.some((t) => /^(tenant|ring|region|batch):/.test(t))) && <FanOutPreview environments={environments ?? []} />}
-      <NewEnvironmentForm onCreated={load} />
+      <NewEnvironmentForm onCreated={load} environmentCount={environments?.length ?? 0} />
     </div>
   );
 }
@@ -1554,7 +1561,8 @@ function windowStatusText(stored: unknown, now: Date): string {
   const parsed = parseChangeWindowRule(stored);
   if (parsed.kind === "unreadable") return "The saved rule cannot be read, so deployments here are refused until it is fixed.";
   const d = evaluateChangeWindow(parsed, now);
-  const when = (iso: string | null) => (iso ? new Date(iso).toUTCString().replace(/:\d\d GMT$/, " UTC") : "");
+  const zone = parsed.kind === "rule" ? parsed.rule.timeZone : undefined;
+  const when = (iso: string | null) => formatInRuleZone(iso, zone);
   if (d.open) return d.reason === "no_rule" ? "No window set: deployments are allowed at any time." : `Open now${d.closesAt ? ` until ${when(d.closesAt)}` : ""}.`;
   if (d.reason === "freeze") return `Frozen: ${d.freezeReason}, until ${when(d.freezeEndsAt)}.${d.nextOpen ? ` Next opening ${when(d.nextOpen.startUtc)}.` : ""}`;
   return `Closed now.${d.nextOpen ? ` Next opening ${when(d.nextOpen.startUtc)}.` : " No opening in the next 31 days."}`;
@@ -1723,13 +1731,15 @@ export function FanOutPreview({ environments }: { environments: EnvironmentListI
     </Group>);
 }
 
-function NewEnvironmentForm({ onCreated }: { onCreated: () => void }) {
+function NewEnvironmentForm({ onCreated, environmentCount = 0 }: { onCreated: () => void; environmentCount?: number }) {
   const [slug, setSlug] = useState("");
   const [name, setName] = useState("");
   const [tier, setTier] = useState("dev");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [ok, setOk] = useState(false);
+  // An old failure no longer applies once environments change elsewhere (for example the one-click setup).
+  useEffect(() => { setError(null); }, [environmentCount]);
 
   const slugProblem = slug && !ENVIRONMENT_SLUG.test(slug.trim().toLowerCase()) ? SLUG_RULE : null;
   async function submit() {
@@ -3045,7 +3055,7 @@ function BranchPoliciesPanel() {
             <option value="">No prior environment required</option>
             {environments.filter((candidate) => candidate.id !== environmentId).map((candidate) => <option key={candidate.id} value={candidate.id}>{candidate.name} · {candidate.tier}</option>)}
           </select>
-          {isProductionPolicy && <span className="mt-1 block text-[11px] text-amber-300">Production requires a prior environment, a merged PR, and passing tests.</span>}
+          {isProductionPolicy && productionPolicyGaps(requirePromotionFromEnvironmentId, requirePrLink, requireTestsPassing) && <span className="mt-1 block text-[11px] text-amber-300">{productionPolicyGaps(requirePromotionFromEnvironmentId, requirePrLink, requireTestsPassing)}</span>}
         </label>
         <div className="flex items-center gap-3">
           <button data-help-id="settings.workspace.branch-policy-create" type="button" onClick={() => void create()} disabled={busy || !repositoryId || !environmentId || !branchPattern || (isProductionPolicy && !requirePromotionFromEnvironmentId)} className="inline-flex items-center gap-2 rounded-lg border border-white/10 bg-white/4 px-3 py-2 text-xs text-zinc-200 hover:bg-white/8 disabled:opacity-50">

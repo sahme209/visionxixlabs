@@ -174,9 +174,9 @@ export default async function TeamPage({
       )}
 
       {/* Notices */}
-      {noticeRaw === "invite_sent" && (
+      {(noticeRaw === "invite_sent" || noticeRaw === "invite_emailed") && (
         <section role="status" aria-live="polite" className="mb-6 rounded-md border border-emerald-500/30 bg-emerald-500/6 p-4">
-          <p className="text-[12.5px] text-emerald-200 mb-2">Invitation link created. Copy and share it with your teammate. It expires in 7 days.</p>
+          <p className="text-[12.5px] text-emerald-200 mb-2">{noticeRaw === "invite_emailed" ? "Invitation emailed. You can also copy the link below now; it isn't shown again. It expires in 7 days." : "Invitation link created. Email isn't set up for this workspace, so copy the link now and send it to your teammate; it isn't shown again. It expires in 7 days."}</p>
           {inviteUrlRaw && (
             <div className="mt-2 p-3 rounded-sm border border-emerald-500/20 bg-black/30 break-all">
               <p className="text-[11px] text-emerald-200 select-all">{inviteUrlRaw}</p>
@@ -229,7 +229,7 @@ export default async function TeamPage({
                 </span>
               </li>))}
           </ul>
-          <p className="mt-2 text-xs text-zinc-500">Links are shown only once, when created. To resend, create a new invitation below.</p>
+          <p className="mt-2 text-xs text-zinc-500">Links are shown only once, when created. To send a fresh link, cancel the invite and invite the same email again.</p>
         </section>
       )}
 

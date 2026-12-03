@@ -14,7 +14,10 @@ const mocks = vi.hoisted(() => ({
   recordAudit: vi.fn(),
   enrollment: vi.fn(),
   findUser: vi.fn(),
+  sendInvite: vi.fn(),
 }));
+vi.mock("@/lib/auth/emailVerification", () => ({ sendWorkspaceInvite: mocks.sendInvite }));
+vi.mock("@/lib/workspace/workspaceNames", () => ({ readWorkspaceNames: async () => new Map([["org-1", "Brightline Payments"]]) }));
 
 vi.mock("@/lib/auth/currentContext", () => ({ requireContext: mocks.requireContext }));
 vi.mock("@/lib/db", () => ({ prisma: { user: { findUnique: mocks.findUser }, orgMembership: { findUnique: mocks.findMembership }, durableAgentWorkflow: { findMany: mocks.enrollment } } }));
@@ -42,6 +45,7 @@ describe("POST /api/team/invite — organization membership lifecycle", () => {
     vi.clearAllMocks();
     mocks.requireContext.mockResolvedValue({ userId: "user-1", organizationId: "org-1", email: "owner@acme.test" });
     mocks.createInviteToken.mockReturnValue("fake-invite-token");
+    mocks.sendInvite.mockResolvedValue(false);
     mocks.enrollment.mockResolvedValue([]);
     mocks.findUser.mockResolvedValue(null);
   });
@@ -94,12 +98,21 @@ describe("POST /api/team/invite — organization membership lifecycle", () => {
     expect(mocks.createInviteToken).not.toHaveBeenCalled();
   });
 
+  it("says the invitation was emailed when mail is set up", async () => {
+    mocks.findMembership.mockResolvedValue({ role: "admin", acceptedAt: new Date() });
+    mocks.sendInvite.mockResolvedValue(true);
+    const { POST } = await import("../route");
+    const res = await POST(formRequest({ email: "new@acme.test", role: "operator" }));
+    expect(locationOf(res).searchParams.get("notice")).toBe("invite_emailed");
+  });
+
   it("mints an invite for an owner/admin caller and audits it with a correlation id", async () => {
     mocks.findMembership.mockResolvedValue({ role: "admin", acceptedAt: new Date() });
     const { POST } = await import("../route");
     const res = await POST(formRequest({ email: "new@acme.test", role: "operator" }));
 
     expect(locationOf(res).searchParams.get("notice")).toBe("invite_sent");
+    expect(mocks.sendInvite).toHaveBeenCalledWith(expect.objectContaining({ to: "new@acme.test", workspaceName: "Brightline Payments", role: "operator" }));
     expect(mocks.createInviteToken).toHaveBeenCalledWith("org-1", "new@acme.test", "operator", "user-1");
     expect(mocks.recordAudit).toHaveBeenCalledWith(expect.objectContaining({
       action: "members.invite",

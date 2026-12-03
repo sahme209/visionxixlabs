@@ -371,7 +371,7 @@ describe("POST /api/desktop/environments/deploy", () => {
     mocks.incidentCount.mockResolvedValue(1);
     const res = await POST(request({ repositoryFullName: "acme/widgets", environmentId: "env_1" }));
     expect(res.status).toBe(409);
-    expect(await res.json()).toMatchObject({ error: "deploy_approval_required", requiredApprovals: 1, risk: { level: "high", reasons: expect.arrayContaining(["an incident is open", "no rollback plan"]) } });
+    expect(await res.json()).toMatchObject({ error: "deploy_approval_required", requiredApprovals: 1, risk: { level: "high", reasons: expect.arrayContaining(["an incident is open", "no earlier successful deploy here to roll back to"]) } });
     expect(mocks.dispatchWorkflow).not.toHaveBeenCalled();
     mocks.incidentCount.mockResolvedValue(0);
   });

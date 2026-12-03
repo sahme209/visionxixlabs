@@ -51,7 +51,7 @@ export const CHECK_LIBRARY: readonly LibraryEntry[] = [
   },
   {
     id: "build-once-artifact", category: "Containers", summary: "Makes sure every environment deploys the exact same container image for a release (build once, deploy many). Each deploy job reports the image digest it deployed; V19 fails the release if production gets a different image than staging.",
-    check: { key: "web-image", name: "Same image in every environment", kind: "artifact_digest", stage: "deploy", mode: "blocking", spec: { image: "ghcr.io/acme/web" } },
+    check: { key: "web-image", name: "Same image in every environment", kind: "artifact_digest", stage: "deploy", mode: "blocking", spec: {} },
     source: { release: "V19", url: "https://visionxixlabs.com/docs/releaseops", verifiedOn: "2026-11-28" }, edit: ["image"],
   },
   {

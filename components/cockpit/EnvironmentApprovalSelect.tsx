@@ -24,7 +24,10 @@ export function EnvironmentApprovalSelect(props: { environmentId: string; enviro
   const [state, setState] = useState<{ kind: "idle" | "busy" } | { kind: "error"; message: string }>({ kind: "idle" });
   const groupInfo = group ? props.groups?.find((g) => g.slug === group) : undefined;
   // The requester can't approve, so a rule needs one more eligible person than its count.
-  const short = level === 0 ? 0 : Math.max(0, level + 1 - (groupInfo ? groupInfo.size : props.ownersAndAdmins));
+  const pool = groupInfo ? groupInfo.size : props.ownersAndAdmins;
+  // Too few approvers for anyone (short), or only for releases requested by someone in the pool (requester can't approve their own).
+  const short = level === 0 ? 0 : Math.max(0, level - pool);
+  const shortForMembers = level === 0 || short > 0 ? 0 : Math.max(0, level + 1 - pool);
 
   async function change(next: number, nextGroup: string | null = group) {
     const previous = level, previousGroup = group;
@@ -60,7 +63,8 @@ export function EnvironmentApprovalSelect(props: { environmentId: string; enviro
           </select>
         </label>
       )}
-      {short > 0 && <p className="max-w-56 text-right text-[11px] leading-4 text-amber-300">The requester can&apos;t approve their own release. {groupInfo ? <>Add {short} more {short === 1 ? "person" : "people"} to {groupInfo.name}</> : <>Invite {short} more {short === 1 ? "owner or admin" : "owners or admins"}</>}, or releases here can&apos;t be approved.</p>}
+      {short > 0 && <p className="max-w-56 text-right text-[11px] leading-4 text-amber-300">{groupInfo ? <>Add {short} more {short === 1 ? "person" : "people"} to {groupInfo.name}</> : <>Invite {short} more {short === 1 ? "owner or admin" : "owners or admins"}</>}, or releases here can&apos;t be approved.</p>}
+      {shortForMembers > 0 && <p className="max-w-56 text-right text-[11px] leading-4 text-zinc-400">People can&apos;t approve their own release, so when someone {groupInfo ? <>in {groupInfo.name}</> : <>who is an owner or admin</>} deploys here, {shortForMembers} more {shortForMembers === 1 ? "approver is" : "approvers are"} needed than {groupInfo ? "the group" : "the workspace"} has.</p>}
       <span aria-live="polite">{state.kind === "error" && <span className="text-[11px] text-red-300">{state.message}</span>}</span>
     </div>
   );
