@@ -167,7 +167,7 @@ afterEach(()=>{cleanup();desktopClient.setSession(undefined);vi.unstubAllGlobals
 async function openIntake() {
   render(createElement(App));
   fireEvent.click(await screen.findByRole('button', {name: 'Deployments'}));
-  fireEvent.click(await screen.findByRole('button', {name: 'New release'}));
+  fireEvent.click(await screen.findByRole('button', {name: 'Plan a release'}));
   const title = screen.getByRole<HTMLInputElement>('textbox', {name: 'Request title'});
   fireEvent.change(title, {target: {value: 'Synthetic unsaved draft'}});
   return title;
@@ -183,10 +183,10 @@ it('skips the desktop rail and header while preserving the active workspace', as
   expect(document.activeElement).toBe(main);
   expect(within(main).getByRole('textbox', {name: 'Planning request'})).toBeTruthy();
   fireEvent.click(navigation);
-  await within(main).findByRole('button', {name: 'New release'});
+  await within(main).findByRole('button', {name: 'Plan a release'});
   fireEvent.click(skip);
   expect(document.activeElement).toBe(main);
-  expect(within(main).getByRole('button', {name: 'New release'})).toBeTruthy();
+  expect(within(main).getByRole('button', {name: 'Plan a release'})).toBeTruthy();
 });
 
 it('keeps the release draft on Stay and leaves only after explicit discard', async () => {
@@ -195,8 +195,8 @@ it('keeps the release draft on Stay and leaves only after explicit discard', asy
   fireEvent.click(home);
   const docs = screen.getByRole('button', {name: 'Documentation help'});
   fireEvent.click(docs);
-  const dialog = screen.getByRole('alertdialog', {name: 'Leave this release intake?'});
-  fireEvent.click(within(dialog).getByRole('button', {name: 'Stay in intake'}));
+  const dialog = screen.getByRole('alertdialog', {name: 'Leave this release plan?'});
+  fireEvent.click(within(dialog).getByRole('button', {name: 'Keep planning'}));
 
   expect(screen.getByRole('textbox', {name: 'Request title'})).toBe(title);
   expect(title.value).toBe('Synthetic unsaved draft');
@@ -211,22 +211,22 @@ it('keeps the release draft on Stay and leaves only after explicit discard', asy
 
 it("enters intake, returns after the command confirmation, and restores the opener on cancel", async () => {
   const title = await openIntake();
-  const heading = screen.getByRole("heading", {name: "New release request"});
+  const heading = screen.getByRole("heading", {name: "Plan a release"});
   expect(document.activeElement).toBe(heading);
   fireEvent.keyDown(window, {key: "k", ctrlKey: true});
   const palette = screen.getByRole("combobox", {name: "Search desktop commands"});
   fireEvent.change(palette, {target: {value: "documentation"}});
   fireEvent.keyDown(palette, {key: "Enter"});
-  const dialog = screen.getByRole("alertdialog", {name: "Leave this release intake?"});
-  const stay = within(dialog).getByRole("button", {name: "Stay in intake"});
+  const dialog = screen.getByRole("alertdialog", {name: "Leave this release plan?"});
+  const stay = within(dialog).getByRole("button", {name: "Keep planning"});
   expect(document.activeElement).toBe(stay);
   fireEvent.keyDown(stay, {key: "Escape"});
   expect(document.activeElement).toBe(heading);
   expect(title.value).toBe("Synthetic unsaved draft");
-  const opener = screen.getByRole("button", {name: "Cancel intake"});
+  const opener = screen.getByRole("button", {name: "Cancel plan"});
   fireEvent.click(opener);
   expect(document.activeElement).toBe(opener);
-  expect(opener.textContent).toContain("New release");
+  expect(opener.textContent).toContain("Plan a release");
   expect(requests.every(request => request.method === "GET" || request.method === "HEAD")).toBe(true);
 });
 
@@ -236,7 +236,7 @@ it('guards command-menu navigation away from intake and invalidates the confirma
   const field = screen.getByRole('combobox', {name: 'Search desktop commands'});
   fireEvent.change(field, {target: {value: 'documentation'}});
   fireEvent.keyDown(field, {key: 'Enter'});
-  expect(screen.getByRole('alertdialog', {name: 'Leave this release intake?'})).toBeTruthy();
+  expect(screen.getByRole('alertdialog', {name: 'Leave this release plan?'})).toBeTruthy();
 
   await act(async () => { desktopClient.setSession('axm.desk.synthetic-replacement.not-a-real-signature'); });
 
@@ -251,7 +251,7 @@ it('uses the current intake guard for native menu actions without replacing its 
 
   act(() => emitMenuAction({payload: 'open_settings'}));
 
-  expect(screen.getByRole('alertdialog', {name: 'Leave this release intake?'})).toBeTruthy();
+  expect(screen.getByRole('alertdialog', {name: 'Leave this release plan?'})).toBeTruthy();
   expect(ports.listen).toHaveBeenCalledTimes(1);
 });
 
@@ -278,7 +278,7 @@ it('keeps a parked ticket-first draft when cancelling navigation', async () => {
   fireEvent.change(title, {target: {value: 'Synthetic ticket-first draft'}});
   fireEvent.click(screen.getByRole('button', {name: 'Cancel draft'}));
   fireEvent.click(screen.getByRole('button', {name: 'Documentation'}));
-  const dialog = screen.getByRole('alertdialog', {name: 'Leave this release intake?'});
+  const dialog = screen.getByRole('alertdialog', {name: 'Leave this release plan?'});
   fireEvent.keyDown(dialog, {key: 'Escape'});
 
   expect(screen.queryByRole('alertdialog')).toBeNull();
@@ -601,11 +601,11 @@ it('resumes the open intake and explains why the saved release did not open', as
   const title = await openIntake();
   fireEvent.click(screen.getByRole('button', {name: /^Home$/}));
   fireEvent.click(await screen.findByRole('button', {name: /Payments staging v3/}));
-  expect(screen.getByText(/Your release intake is still in progress/)).toBeTruthy();
+  expect(screen.getByText(/Your release plan is still in progress/)).toBeTruthy();
   expect(screen.getByRole('textbox', {name: 'Request title'})).toBe(title);
   expect(title.value).toBe('Synthetic unsaved draft');
-  fireEvent.click(screen.getByRole('button', {name: 'Cancel intake'}));
-  expect(screen.queryByText(/Your release intake is still in progress/)).toBeNull();
+  fireEvent.click(screen.getByRole('button', {name: 'Cancel plan'}));
+  expect(screen.queryByText(/Your release plan is still in progress/)).toBeNull();
   expect(requests.every(request => request.method === 'GET' || request.method === 'HEAD')).toBe(true);
 });
 
@@ -707,8 +707,8 @@ it('keeps both drafts when a Home plan meets the release intake guard', async ()
   fireEvent.click(screen.getByRole('button', {name: /^Home$/}));
   fireEvent.change(screen.getByRole('textbox', {name: 'Planning request'}), {target: {value: 'Plan the reporting update'}});
   fireEvent.click(screen.getByRole('button', {name: 'Create plan'}));
-  const guard = screen.getByRole('alertdialog', {name: 'Leave this release intake?'});
-  fireEvent.click(within(guard).getByRole('button', {name: 'Stay in intake'}));
+  const guard = screen.getByRole('alertdialog', {name: 'Leave this release plan?'});
+  fireEvent.click(within(guard).getByRole('button', {name: 'Keep planning'}));
   expect(screen.getByRole('textbox', {name: 'Request title'})).toBe(title);
   fireEvent.click(screen.getByRole('button', {name: /^Home$/}));
   expect(screen.getByRole<HTMLTextAreaElement>('textbox', {name: 'Planning request'}).value).toBe('Plan the reporting update');
