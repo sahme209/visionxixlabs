@@ -238,7 +238,7 @@ export interface ChangeHealthSignals {
 export type ChangeOutcomeResponse = { ok: true; data: { id: string; status: string; verification?: { verdict: string; reasons: string[] } } };
 
 export interface ObservedChangesInput {
-  provider: "aws_cloudtrail" | "azure_activity" | "gcp_audit" | "kubernetes_audit";
+  provider: "aws_cloudtrail" | "azure_activity" | "gcp_audit" | "kubernetes_audit" | "launchdarkly_audit" | "cloudflare_audit";
   /** Native audit-log records, up to 500. */
   records: unknown[];
   /** Kubernetes only: the cluster name used in the environment's `cloud:k8s-<cluster>` tag. */
@@ -762,6 +762,15 @@ export class VisionXIXLabs {
     return this.post<AgentRequestResponse>(`/api/v1/governance/requests/${encodeURIComponent(id)}/outcome`, { outcome, ...(detail ? { detail } : {}) });
   }
 
+  /**
+   * POST /api/v1/governance/requests/{id}/credentials — after a person approves a deploy, infra_change,
+   * data_migration or run_command in a named environment, get ONE short-lived OpenID Connect token
+   * (subject `org:<workspace>:env:<slug>:agent`) to exchange with your cloud. Scope: governance:request.
+   */
+  getAgentCredentials(id: string, audience?: string): Promise<AgentCredentialsResponse> {
+    return this.post<AgentCredentialsResponse>(`/api/v1/governance/requests/${encodeURIComponent(id)}/credentials`, audience ? { audience } : {});
+  }
+
   // ---------------------------------------------------------------- HTTP
 
   private async get<T>(path: string): Promise<T> {
@@ -888,5 +897,8 @@ export type AgentActionKind = "read" | "code_change" | "open_pull_request" | "me
 export interface AgentActionInput { actionKind: AgentActionKind; environment?: "development" | "staging" | "production" | "unknown"; target: string; summary: string; agentName?: string; changedFiles?: string[]; /** Change passport: model the agent runs as (never changes the approval). */ model?: string; /** Change passport: up to 20 tool names used. */ tools?: string[] }
 export interface AgentPolicy { decision: "allow" | "require_approval" | "deny"; riskLevel: "low" | "medium" | "high"; reasons: string[] }
 export interface AgentPolicyResponse { ok: boolean; policy?: AgentPolicy; error?: string }
+export type AgentCredentialsResponse =
+  | { ok: true; data: { token: string; expiresAt: string; subject: string; audience: string; issuer: string; environment: string } }
+  | { ok: false; error: string };
 export interface AgentRequest { id: string; status: string; mayProceed: boolean; reason: string; policyDecision: string; riskLevel: string; actionDigest: string; expiresAt: string; outcome: string | null }
 export interface AgentRequestResponse { ok: boolean; request?: AgentRequest; error?: string }

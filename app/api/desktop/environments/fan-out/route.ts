@@ -14,7 +14,7 @@ import { fanOutStatus } from "@/lib/releaseops/fanOutStatus";
 import { archivedTenantSlugs } from "@/lib/releaseops/archivedTenant";
 import { parseRepositoryFullName, resolveTenantScopedToken } from "@/lib/connectors/github/resolveTenantScopedToken";
 import { resolveGitReference } from "@/lib/connectors/github/githubWriteClient";
-import { choosePromotionSource, type PromotionPolicy } from "@/lib/releaseops/autoPromotion";
+import { choosePromotionSource, type PromotionPolicy } from "@/lib/releaseops/fanOutPromotion";
 
 const MAX_FAN_OUT_ENVIRONMENTS = 20_000;
 export const dynamic = "force-dynamic";

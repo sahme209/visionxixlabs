@@ -1,9 +1,10 @@
 import { expect, it, vi } from "vitest";
 vi.mock("server-only", () => ({}));
 const findMany = vi.hoisted(() => vi.fn());
+const findFirst = vi.hoisted(() => vi.fn(async (): Promise<unknown> => null));
 const db = vi.hoisted(() => ({ env: vi.fn(async (): Promise<unknown> => ({ organizationId: "o", approverGroupId: null })), members: vi.fn(async (): Promise<unknown[]> => [{ userId: "a1", role: "admin" }, { userId: "a2", role: "owner" }, { userId: "b1", role: "member" }, { userId: "b2", role: "member" }, { userId: "dev", role: "member" }]), group: vi.fn(async (): Promise<unknown> => null) }));
-vi.mock("@/lib/db", () => ({ prisma: { deployApprovalRequest: { findMany }, environment: { findUnique: db.env }, orgMembership: { findMany: db.members }, approverGroup: { findFirst: db.group } } }));
-import { decide, findUsableApproval } from "../deployApprovals";
+vi.mock("@/lib/db", () => ({ prisma: { deployApprovalRequest: { findMany, findFirst }, environment: { findUnique: db.env }, orgMembership: { findMany: db.members }, approverGroup: { findFirst: db.group } } }));
+import { approvalRequestStatus, decide, findUsableApproval } from "../deployApprovals";
 
 const now = new Date("2026-11-30T12:00:00Z");
 const base = { status: "pending", requestedBy: "dev", required: 2, approvals: [] as { userId: string; at: string }[], expiresAt: new Date("2026-12-01T12:00:00Z") };
@@ -59,4 +60,11 @@ it("an approval only serves the person who asked for it", async () => {
   findMany.mockResolvedValue([]);
   await findUsableApproval({ organizationId: "o", environmentId: "e", repositoryFullName: "acme/app", commitSha: "c", now, deployerUserId: "someone-else", requiredApprovals: 1 });
   expect(findMany).toHaveBeenCalledWith(expect.objectContaining({ where: expect.objectContaining({ requestedBy: "someone-else" }) }));
+});
+
+it("tells a one-person workspace that nobody else can approve, instead of offering a request", async () => {
+  const input = { organizationId: "o", environmentId: "e", repositoryFullName: "acme/app", commitSha: "c", now, requiredApprovals: 1 };
+  db.members.mockResolvedValueOnce([{ userId: "solo", role: "owner" }]);
+  expect(await approvalRequestStatus({ ...input, deployerUserId: "solo" })).toBe("Needs 1 approval from owners or admins other than you, and this workspace has no other owner or admin. Invite one under Members in the cockpit, or an owner can lower the rule under Governance → Environment approvals.");
+  expect(await approvalRequestStatus({ ...input, deployerUserId: "a1" })).toBe("Needs 1 approval from owners or admins other than you. Request approval below.");
 });

@@ -1157,7 +1157,7 @@ func (c *Client) RecordChangeOutcome(ctx context.Context, id, outcome string, si
 
 // ObservedChangesInput delivers native audit-log records for bypass detection.
 type ObservedChangesInput struct {
-	Provider string `json:"provider"` // aws_cloudtrail, azure_activity, gcp_audit, kubernetes_audit
+	Provider string `json:"provider"` // aws_cloudtrail, azure_activity, gcp_audit, kubernetes_audit, launchdarkly_audit, cloudflare_audit
 	Records  []any  `json:"records"`
 	Cluster  string `json:"cluster,omitempty"` // kubernetes_audit only
 }
@@ -1334,6 +1334,38 @@ func (c *Client) RecordAgentOutcome(ctx context.Context, id, outcome, detail str
 	}
 	var out AgentRequestResponse
 	if err := c.do(ctx, "POST", "/api/v1/governance/requests/"+url.PathEscape(id)+"/outcome", body, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// AgentCredentials is one short-lived OpenID Connect token for an approved agent action.
+type AgentCredentials struct {
+	Token       string `json:"token"`
+	ExpiresAt   string `json:"expiresAt"`
+	Subject     string `json:"subject"`
+	Audience    string `json:"audience"`
+	Issuer      string `json:"issuer"`
+	Environment string `json:"environment"`
+}
+
+// AgentCredentialsResponse is returned by GetAgentCredentials.
+type AgentCredentialsResponse struct {
+	OK    bool              `json:"ok"`
+	Data  *AgentCredentials `json:"data,omitempty"`
+	Error string            `json:"error,omitempty"`
+}
+
+// GetAgentCredentials gets ONE short-lived OpenID Connect token (subject org:<workspace>:env:<slug>:agent)
+// for a person-approved deploy, infra_change, data_migration or run_command in a named environment, via
+// /api/v1/governance/requests/{id}/credentials. An empty audience means sts.amazonaws.com. Scope: governance:request.
+func (c *Client) GetAgentCredentials(ctx context.Context, id, audience string) (*AgentCredentialsResponse, error) {
+	body := map[string]any{}
+	if audience != "" {
+		body["audience"] = audience
+	}
+	var out AgentCredentialsResponse
+	if err := c.do(ctx, "POST", "/api/v1/governance/requests/"+url.PathEscape(id)+"/credentials", body, &out); err != nil {
 		return nil, err
 	}
 	return &out, nil

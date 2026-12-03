@@ -44,7 +44,7 @@ describe("signal connection route", () => {
     io.find.mockResolvedValue(null);
     const res = await PUT(req("PUT", { site: "datadoghq.eu" }), ctx());
     expect(res.status).toBe(200);
-    expect(io.probe).toHaveBeenCalledWith({ site: "datadoghq.eu", tag: "service:checkout" }, { apiKey: "k1", appKey: "k2" });
+    expect(io.probe).toHaveBeenCalledWith({ site: "datadoghq.eu", tag: "service:checkout" }, { apiKey: "k1", appKey: "k2" }, { organizationId: expect.any(String), now: expect.any(Date) });
     const data = io.create.mock.calls[0][0].data;
     expect(data.encryptedCredential).toMatch(/^enc\(tenant-integration-credential-v1:org:datadog:[^)]+\)\[\{"apiKey":"k1","appKey":"k2"\}\]$/);
     expect(data.scopesJson).toEqual({ site: "datadoghq.eu", tag: "service:checkout", inventoryCount: 4 });

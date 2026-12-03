@@ -56,6 +56,7 @@ export default function sitemap(): MetadataRoute.Sitemap {
     page("/plans", "monthly", 0.9),
     page("/switch", "monthly", 0.85),
     page("/change-safety", "monthly", 0.85),
+    page("/personal", "monthly", 0.75),
     page("/integrations", "monthly", 0.85),
     page("/how-it-works", "weekly", 0.85),
     page("/capabilities", "weekly", 0.85),

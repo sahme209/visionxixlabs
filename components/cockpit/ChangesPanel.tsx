@@ -6,7 +6,7 @@ interface Observed { id: string; provider: string; environment: string; actor: s
 interface Watch { environmentId: string; environment: string; accounts: string[]; lastSeenAt: string | null; state: "receiving" | "quiet" | "never" }
 interface Data { canAcknowledge: boolean; workspaceId?: string; counts: { unexplained30d: number; observed30d: number; halted30d: number; blocked30d: number; watchedEnvironments: number }; watches?: Watch[]; changes: Governed[]; observed: Observed[] }
 
-const PROVIDER: Record<string, string> = { aws_cloudtrail: "AWS CloudTrail", azure_activity: "Azure Activity Log", gcp_audit: "Google Cloud Audit Logs", kubernetes_audit: "Kubernetes audit" };
+const PROVIDER: Record<string, string> = { aws_cloudtrail: "AWS CloudTrail", azure_activity: "Azure Activity Log", gcp_audit: "Google Cloud Audit Logs", kubernetes_audit: "Kubernetes audit", launchdarkly_audit: "LaunchDarkly audit log", cloudflare_audit: "Cloudflare audit log" };
 const STATUS: Record<string, string> = { allowed: "Allowed", awaiting_approval: "Waiting for approval", blocked: "Refused", applied: "Applied", failed: "Failed", rolled_back: "Rolled back", halted: "Halted by health check" };
 const RISK_TONE: Record<string, string> = { low: "text-zinc-400", medium: "text-zinc-200", high: "text-amber-300", critical: "text-red-300" };
 

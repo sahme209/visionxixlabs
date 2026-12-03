@@ -164,6 +164,14 @@
     {
       "path": "/api/cron/change-watch-check",
       "schedule": "40 6 * * *"
+    },
+    {
+      "path": "/api/cron/feed-trigger-tick",
+      "schedule": "*/15 * * * *"
+    },
+    {
+      "path": "/api/cron/auto-promotion-tick",
+      "schedule": "*/10 * * * *"
     }
   ]
 }

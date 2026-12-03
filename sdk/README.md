@@ -542,10 +542,11 @@ SDKs: `submitChange()` / `submit_change()` / `SubmitChange(ctx)` /
 Forward your cloud audit logs and V19 flags production changes that no V19
 deployment or governed change explains. `POST /api/v1/changes/observed` (scope
 `change:observe`) takes `{ provider: "aws_cloudtrail" | "azure_activity" |
-"gcp_audit" | "kubernetes_audit", records: [up to 500 native records],
-cluster? }`. Tag the environment with the account it owns
-(`cloud:aws-<account>`, `cloud:azure-<subscription>`, `cloud:gcp-<project>`,
-`cloud:k8s-<cluster>`) and its deployment identities (`deployer:<role name>`).
+"gcp_audit" | "kubernetes_audit" | "launchdarkly_audit" | "cloudflare_audit",
+records: [up to 500 native records], cluster? }`. Tag the environment with the
+account it owns (`cloud:aws-<account>`, `cloud:azure-<subscription>`,
+`cloud:gcp-<project>`, `cloud:k8s-<cluster>`, `cloud:ld-<project>-<environment>`,
+`cloud:cf-<account id>`) and its deployment identities (`deployer:<role name>`).
 A change by a deployment identity while a V19 deployment ran, or by a governed
 change's `executorIdentity` while it was applied, is explained. Anything else,
 including the deployment role used outside a V19 deployment, is recorded as
@@ -566,7 +567,13 @@ Activity audit log through a Logging sink and Pub/Sub push subscription to
 with audience `v19-change-watch:<workspace id>` for a service account in that
 project, and only that project's changes are accepted), and a Kubernetes audit
 webhook can post its native `EventList` batch to
-`/api/v1/changes/observed?provider=kubernetes_audit&cluster=<name>`.
+`/api/v1/changes/observed?provider=kubernetes_audit&cluster=<name>`. A
+Cloudflare Logpush job for the `audit_logs_v2` (or older `audit_logs`) dataset
+with an HTTP destination of
+`https://visionxixlabs.com/api/v1/changes/observed?provider=cloudflare_audit&account=<account id>&header_Authorization=Bearer%20<key>`
+posts its gzipped NDJSON batches straight here; the job's validation upload is
+accepted, batches are split into 500-record chunks, and records for another
+account are refused (counted as `otherAccount`).
 
 ## Environment configuration at deploy time
 
@@ -844,6 +851,7 @@ Every subcommand supports `--json` for piping into `jq`.
 | `POST /api/v1/governance/requests`| `governance:request`  | `requestAgentApproval()` / `request_agent_approval()` / `RequestAgentApproval()` |
 | `GET  /api/v1/governance/requests/{id}` | `governance:read` | `getAgentApproval(id)` / `get_agent_approval()` / `GetAgentApproval()` |
 | `POST /api/v1/governance/requests/{id}/outcome` | `governance:request` | `recordAgentOutcome()` / `record_agent_outcome()` / `RecordAgentOutcome()` |
+| `POST /api/v1/governance/requests/{id}/credentials` | `governance:request` | `getAgentCredentials()` / `get_agent_credentials()` / `GetAgentCredentials()`: one short-lived OpenID Connect token (subject `org:<workspace>:env:<slug>:agent`, 10 minutes) for a person-approved `deploy`, `infra_change`, `data_migration` or `run_command` in a named environment, once per request, subject to freezes, change window and error budget |
 | `POST /api/v1/deploy-credentials/token` | `deploy:request` | `getDeployCredentials()` / `get_deploy_credentials()` / `GetDeployCredentials(ctx)` / `vxl deploy-token` |
 | `GET/PUT/DELETE /api/v1/config-contracts` | `change:submit` (read), `change:contracts` (write) | `listConfigContracts()` / `setConfigContract()` / `removeConfigContract()` (and Python/Go/Swift equivalents) |
 | `GET/PUT/DELETE /api/v1/audit/streams` | `audit:read` (read), `audit:streams` (write) | `listAuditStreams()` / `setAuditStream()` / `removeAuditStream()` (and Python/Go/Swift equivalents) |
@@ -868,6 +876,7 @@ Let any AI agent (Cursor, Claude Code, Codex, your own) ask Axiom before it acts
 | `axiom_request_approval` | `governance:request` | Low risk is allowed at once; consequential actions wait for an admin. |
 | `axiom_get_approval` | `governance:read` | Proceed only when `mayProceed` is `true`. Approvals expire after 24h. |
 | `axiom_record_outcome` | `governance:request` | `succeeded` / `failed` / `abandoned`, once. |
+| `axiom_get_credentials` | `governance:request` | After a person approves an action in a named environment: one short-lived token for your cloud instead of a stored key. |
 
 Pass optional `model` and `tools` (up to 20 names) to fill the request's change passport; they are recorded with the request and shown to reviewers, and never change what is approved. Each request is also sorted into a review lane by blast radius; wide or sensitive production changes need two different admins. Pass optional `changedFiles` (paths) and Axiom adds a change impact preview: changes touching migrations, CI, auth, infrastructure or secrets, or with a wide blast radius, always need approval. Production secret reads and production deletes are always denied. Use `actionKind: "flag_change"` before turning a feature flag on or off or changing its rollout: it is allowed outside production, needs approval in production and is denied while production is frozen. A workspace's reviewed release autopilot rule can allow contained `deploy` requests to development or staging without review (never production). The admin who minted the key cannot approve its requests. Agents self-report their actions, so this is a cooperative control point, not a sandbox.
 

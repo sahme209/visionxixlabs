@@ -1,3 +1,5 @@
+import { isPersonalMailDomain, mailDomain } from "@/lib/growth/workspaceAudience";
+
 /**
  * Automatic switch credit (owner-approved 2026-11-29). Pure decision + constants.
  *
@@ -17,20 +19,11 @@ export const SWITCH_CREDIT = {
   sku: "switch_credit",
 } as const;
 
-const PERSONAL_MAIL = new Set([
-  "gmail.com", "googlemail.com", "outlook.com", "hotmail.com", "live.com", "msn.com", "yahoo.com", "ymail.com",
-  "icloud.com", "me.com", "mac.com", "aol.com", "proton.me", "protonmail.com", "pm.me", "gmx.com", "gmx.net",
-  "mail.com", "yandex.com", "yandex.ru", "zoho.com", "fastmail.com", "hey.com", "tutanota.com", "qq.com", "163.com",
-]);
-
 /** The company domain of a verified owner email, or null for personal mail or an unverified address. */
 export function companyDomain(email: string | null | undefined, verified: boolean): string | null {
-  if (!email || !verified) return null;
-  const at = email.lastIndexOf("@");
-  if (at < 1) return null;
-  const domain = email.slice(at + 1).trim().toLowerCase();
-  if (!/^[a-z0-9.-]+\.[a-z]{2,}$/.test(domain) || PERSONAL_MAIL.has(domain)) return null;
-  return domain;
+  if (!verified) return null;
+  const domain = mailDomain(email);
+  return domain && !isPersonalMailDomain(domain) ? domain : null;
 }
 
 export type SwitchCreditDecision =

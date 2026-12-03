@@ -11,7 +11,7 @@
 import { planFanOut, type TaggedEnvironment } from "./environmentTags";
 import { decideRingGate, previousRingNumber, ringOf, type RingGateReason } from "./ringGate";
 import { changeWindowGate } from "./releaseGates";
-import { promotionSourceMissingDetail, type PromotionSource } from "./autoPromotion";
+import { promotionSourceMissingDetail, type PromotionSource } from "./fanOutPromotion";
 
 export type EnvRolloutState = "deployed" | "rolled_back" | "failed" | "running" | "ready" | "waiting";
 export type RingState = "done" | "in_progress" | "ready" | "waiting";

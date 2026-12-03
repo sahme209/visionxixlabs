@@ -11,6 +11,7 @@ const columns = [
       ["Access and pricing", "/plans"],
       ["Moving from Harness or Octopus", "/switch"],
       ["Change safety for regulated companies", "/change-safety"],
+      ["Free for personal projects", "/personal"],
       ["Download", "/download"],
     ],
   },

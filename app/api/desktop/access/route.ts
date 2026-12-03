@@ -67,9 +67,9 @@ async function recoveryKeyRefusal(request: NextRequest): Promise<string | null> 
   const auth = await authenticateApiKey({ authorizationHeader: header, sourceIp: clientIp(request) ?? null, requiredScope: "release_gate:read", correlationId: `desktop_access_${Date.now().toString(36)}`, route: "/api/desktop/access" }).catch(() => null);
   if (!auth || auth.ok) return null;
   switch (auth.reason) {
-    case "missing_scope": return "This key can't be used to sign in: it needs the release_gate:read permission. Create a key with release_gate:read and pipeline:read (and governance:read for approvals) in the web console under API keys.";
-    case "token_expired": return "This key has expired. Create a new one in the web console under API keys.";
-    case "token_revoked": return "This key was revoked. Create a new one in the web console under API keys.";
+    case "missing_scope": return "This key can't be used to sign in: it needs the release_gate:read permission. Create a key with release_gate:read and pipeline:read (and governance:read for approvals) in the cockpit under API keys.";
+    case "token_expired": return "This key has expired. Create a new one in the cockpit under API keys.";
+    case "token_revoked": return "This key was revoked. Create a new one in the cockpit under API keys.";
     case "ip_not_allowed": return "This key only works from its allowed network addresses, and this device isn't on one.";
     case "unknown_token": return "This key isn't recognised by this V19 service. Check you copied the whole key and are signing in to the right service.";
     default: return null;

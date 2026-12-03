@@ -1,5 +1,6 @@
 import { cockpitOrigin } from "../lib/cockpitOrigin";
 import { LocalV19AiPanel } from "../components/LocalV19AiPanel";
+import { AgentKeyCheck } from "../components/AgentKeyCheck";
 import { humanError, plainError } from "../lib/errorMessages";
 import { useDesktopUsage, type DesktopUsageRead } from "../lib/useDesktopUsage";
 import { DESKTOP_PRODUCT_NAME } from "../lib/desktopMetadata";
@@ -100,7 +101,7 @@ const sectionKeywords: Record<Section, string> = {
   profile: "name email session sign out logout",
   appearance: "theme density motion contrast accessibility",
   plan: "billing subscription tokens cost usage",
-  agents: "chat keyboard enter conversation queue interrupt approvals",
+  agents: "chat keyboard enter conversation queue interrupt approvals key check credentials secrets cloud keys",
   models: "AI providers gateway approved models",
   permissions: "roles members organization access governance",
   git: "source control branches attribution pull requests",
@@ -849,6 +850,7 @@ function UsageSummaryCard({usage,error}:{usage:DesktopUsageSummary|null;error:st
 function AgentsSection({ prefs, onSave, preferencesLocked }: PreferenceSectionProps) {
   return <div>
     <SectionHeading title="Agents" detail="Conversation behavior is local. Authorization and production safety remain service enforced." />
+    <AgentKeyCheck />
     <Group label="Conversation">
       <ToggleRow title="Submit with ⌘ / Ctrl + Enter" detail="Use Command–Enter on Mac or Ctrl–Enter on Windows/Linux to send. Enter adds a new line; Shift–Enter always adds a new line." enabled={prefs?.submit_with_command_enter ?? false} disabled={preferencesLocked || !prefs} onToggle={() => prefs && void onSave({ ...prefs, submit_with_command_enter: !prefs.submit_with_command_enter })} />
       <SelectRow title="Messages sent while an agent is working" detail="Queue waits for the current operation; Interrupt asks the agent to stop at the next safe boundary." value={prefs?.new_message_behavior ?? "queue"} disabled={preferencesLocked || !prefs} options={[{ value: "queue", label: "Queue" }, { value: "interrupt", label: "Interrupt" }]} onChange={(value) => prefs && void onSave({ ...prefs, new_message_behavior: value as DesktopPreferences["new_message_behavior"] })} />

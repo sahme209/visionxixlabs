@@ -3396,6 +3396,58 @@ model ImageFeed {
   @@unique([organizationId, name])
 }
 
+/// Automatic promotion: when a repository's deployment to one environment succeeds, deploy that same
+/// commit to the next environment after an optional soak time, through a chosen API key as that key's
+/// owner, so the next environment's gates all apply and only the exact commit that succeeded moves on.
+model AutoPromotionRule {
+  id                    String    @id @default(cuid())
+  organizationId        String
+  repositoryFullName    String
+  fromEnvironmentId     String
+  toEnvironmentId       String
+  /// Minutes to wait after the source deployment succeeds (0 to 1440).
+  soakMinutes           Int       @default(0)
+  apiKeyId              String
+  createdByUserId       String
+  createdAt             DateTime  @default(now())
+  lastCheckedAt         DateTime?
+  lastFiredAt           DateTime?
+  /// "dispatched", "soaking", "up_to_date" or the reason nothing was promoted.
+  lastOutcome           String?
+  /// The successful deployment this rule last dealt with; it never promotes it again.
+  lastSourceExecutionId String?
+  lastCommitSha         String?
+
+  @@unique([organizationId, repositoryFullName, fromEnvironmentId, toEnvironmentId], map: "AutoPromotionRule_target_key")
+  @@index([lastCheckedAt])
+}
+
+/// Feed trigger: deploy when a new image version matching a tag pattern arrives in an image feed. It
+/// deploys only images CI reported building, by the git tag with the image tag's name that points at
+/// that commit, through a chosen API key as that key's owner, so every gate a person meets still applies.
+model FeedDeployTrigger {
+  id                 String    @id @default(cuid())
+  organizationId     String
+  feedId             String
+  /// Image tag pattern; `*` matches any characters.
+  tagPattern         String
+  repositoryFullName String
+  environmentId      String
+  apiKeyId           String
+  createdByUserId    String
+  createdAt          DateTime  @default(now())
+  lastCheckedAt      DateTime?
+  lastFiredAt        DateTime?
+  /// "dispatched", "baseline", "up_to_date" or the reason nothing was deployed.
+  lastOutcome        String?
+  /// Newest digest this trigger has dealt with; it never acts on it again.
+  lastDigest         String?
+  lastTag            String?
+
+  @@unique([organizationId, feedId, environmentId], map: "FeedDeployTrigger_target_key")
+  @@index([lastCheckedAt])
+}
+
 /// Git trigger: deploy a repository to one environment when a branch receives a push, or when a named
 /// workflow succeeds on that branch. It deploys through a chosen API key, as that key's owner, so every
 /// gate a person meets still applies, and revoking the key or removing its owner stops the trigger.

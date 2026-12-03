@@ -6,11 +6,11 @@
  *
  * Environments opt in with a `cloud:` tag naming the account they own:
  *   cloud:aws-<account id>   cloud:azure-<subscription id>   cloud:gcp-<project id>   cloud:k8s-<cluster name>
- *   cloud:ld-<LaunchDarkly project key>-<environment key>
+ *   cloud:ld-<LaunchDarkly project key>-<environment key>   cloud:cf-<Cloudflare account id>
  * and name their deployment identities with `deployer:<role or principal name>` tags.
  */
 
-export const OBSERVED_PROVIDERS = ["aws_cloudtrail", "azure_activity", "gcp_audit", "kubernetes_audit", "launchdarkly_audit"] as const;
+export const OBSERVED_PROVIDERS = ["aws_cloudtrail", "azure_activity", "gcp_audit", "kubernetes_audit", "launchdarkly_audit", "cloudflare_audit"] as const;
 export type ObservedProvider = (typeof OBSERVED_PROVIDERS)[number];
 
 export interface NormalizedChangeEvent {
@@ -84,6 +84,21 @@ export function normalizeEvent(provider: ObservedProvider, raw: unknown, context
     const actor = str(member.email) ?? (str(token.name) ? `token:${str(token.name)}` : null) ?? (str(app.name) ? `app:${str(app.name)}` : null) ?? "unknown";
     const flag = /:flag\/([^:;]+)/.exec(scoped.res)?.[1] ?? str(r.name) ?? str(r.kind) ?? "launchdarkly";
     return { provider, eventId, occurredAt, actor, action: `launchdarkly:${action}`, resource: `${str(r.kind) ?? "flag"}/${flag}`, scope: `ld-${scoped.m[1].toLowerCase()}-${scoped.m[2].toLowerCase()}` };
+  }
+  if (provider === "cloudflare_audit") {
+    // A Cloudflare audit log record from a Logpush job: audit_logs_v2 (AuditLogID, ActionTimestamp, ActorEmail,
+    // AccountID…) or the older audit_logs dataset (ID, When, ActionResult as a boolean, OwnerID).
+    const eventId = str(r.AuditLogID) ?? str(r.ID); const occurredAt = date(r.ActionTimestamp) ?? date(r.When);
+    const action = str(r.ActionType); const account = str(r.AccountID) ?? str(r.OwnerID);
+    if (!eventId || !occurredAt || !action || !account || !/^[0-9a-f]{32}$/i.test(account)) return null;
+    if (/^(view|get|list|read|search|download|export|login|logout)/i.test(action)) return null;
+    const result = r.ActionResult;
+    if (!(result === true || (typeof result === "string" && /^success/i.test(result)))) return null;
+    const type = str(r.ResourceType) ?? str(r.ResourceProduct) ?? "resource";
+    const id = str(r.ResourceID);
+    const zone = str(r.ZoneName);
+    const resource = `${zone ? `${zone}/` : ""}${type}${id ? `/${id}` : ""}`;
+    return { provider, eventId, occurredAt, actor: str(r.ActorEmail) ?? str(r.ActorID) ?? "unknown", action: `cloudflare:${str(r.ResourceProduct) ? `${str(r.ResourceProduct)}.` : ""}${action}`, resource, scope: `cf-${account.toLowerCase()}` };
   }
   // kubernetes_audit
   const eventId = str(r.auditID); const occurredAt = date(r.stageTimestamp) ?? date(r.requestReceivedTimestamp); const verb = str(r.verb);

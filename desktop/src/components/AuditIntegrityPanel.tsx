@@ -46,7 +46,7 @@ export function AuditIntegrityPanel() {
   return (
     <section aria-label="Audit log integrity" className="mb-6 rounded-lg border border-white/8 p-4 text-[12px]">
       <h3 className="text-[13px] text-zinc-200">Audit log integrity</h3>
-      <p className="mt-1 text-zinc-500">V19 seals audit events in a chain of hashes, so any later edit shows up here. Download the anchor in the web console&apos;s Trust tools to keep a copy outside V19.</p>
+      <p className="mt-1 text-zinc-500">V19 seals audit events in a chain of hashes, so any later edit shows up here. Download the anchor from Trust tools in the cockpit to keep a copy outside V19.</p>
       {error && <p role="alert" className="mt-2 text-amber-300">{error}</p>}
       {view && (
         <div role="status" className="mt-2 space-y-1">

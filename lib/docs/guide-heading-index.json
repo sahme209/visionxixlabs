@@ -27,7 +27,7 @@
     {
       "href": "/docs/getting-started",
       "source": "app/docs/getting-started/page.tsx",
-      "sourceSha256": "026b3c841b5283b22f5afa6cb282a2bd26f5beb78e32d985135b3384df08c096",
+      "sourceSha256": "3d2b6416fd62413fafa52642ee767ccece3a886725d127417be396fc699d0ef1",
       "fields": [
         "Getting started with V19 Agent.",
         "Download the desktop application, verify the installer, complete browser-assisted desktop authentication, and configure only the integrations your workflow needs.",
@@ -177,7 +177,7 @@
     {
       "href": "/docs/releaseops",
       "source": "app/docs/releaseops/page.tsx",
-      "sourceSha256": "0760f13abd67817eab259d1790448b87e8876044930f4607bc1ebc2d56ad2548",
+      "sourceSha256": "9b170842a4703ec2223c9bc735164347fef44c165d5993ae37a0176032496f84",
       "fields": [
         "ReleaseOps overview.",
         "ReleaseOps is the deployment-governance workflow inside V19 Agent. It records and coordinates work around existing source-control, CI/CD, infrastructure, change-management, and communication systems.",
@@ -196,11 +196,13 @@
         "Argo CD and Flux",
         "Stability early warning",
         "Lambda, Cloud Run and Azure Functions",
-        "Verification signals from Sentry and Datadog",
+        "Verification signals from errors and monitors",
         "Connect release signals",
         "Service targets and image promotion",
         "Workflow targets: deploy with your own pipeline",
-        "Change tickets from Jira or ServiceNow"
+        "Change tickets from Jira or ServiceNow",
+        "Cloud alarms with no stored keys",
+        "CI results from CircleCI, Buildkite and Azure Pipelines"
       ]
     },
     {
@@ -252,7 +254,7 @@
     {
       "href": "/docs/enterprise-deployment",
       "source": "app/docs/enterprise-deployment/page.tsx",
-      "sourceSha256": "e4aa477eaa4760a62d2feae8642e6175a18763721c62d061bf30d0337dc4c8bf",
+      "sourceSha256": "039776ce87bf317265d2ea53c5b73936773d80b3197abc6a23a7497f71be7abb",
       "fields": [
         "Deploy V19 across your organization.",
         "For IT and security teams: which V19 package to approve, how to push it silently with Intune, Configuration Manager, Jamf, Kandji or your Linux tooling, how to lock it to your company, and how to check every file before it enters your catalog.",
@@ -339,7 +341,7 @@
     {
       "href": "/docs/agent-gateway",
       "source": "app/docs/agent-gateway/page.tsx",
-      "sourceSha256": "665400ba674767b992f357ff050275679d360b47b2f794c799daa2d08620653d",
+      "sourceSha256": "147353b4b352e55b3df1307ba1d369f3c7a0a577b9bbee3dcb409767700cb094",
       "fields": [
         "Govern any AI agent.",
         "Agents ask V19 before a consequential action. A person approves the exact change, and the outcome is recorded.",
@@ -351,7 +353,10 @@
         "Agent firewall",
         "Change passport",
         "Review lanes by blast radius",
-        "Release autopilot"
+        "Release autopilot",
+        "Cloud access without stored keys",
+        "What this does and doesn&apos;t do",
+        "Key check on your computer"
       ]
     },
     {
@@ -484,7 +489,7 @@
     {
       "href": "/docs/workspaces",
       "source": "app/docs/workspaces/page.tsx",
-      "sourceSha256": "a5187cb734c7240322988a64f537f5ef69bf5c98904e1ec6706cadd866831f4e",
+      "sourceSha256": "e3f1ba430c572dce5f2ba15b91704224b3ce6efc0effa50ba0cde71ae3106b47",
       "fields": [
         "Choose the workspace before you act.",
         "The sidebar identifies the active workspace and your roles. Choosing a workspace selects existing access; it never creates membership or grants permissions.",
@@ -557,7 +562,7 @@
     {
       "href": "/docs/usage-billing",
       "source": "app/docs/usage-billing/page.tsx",
-      "sourceSha256": "c6fa03539b43d778d5c151313eef5e6e286a02e75b3fb83da0f61445f1fe4918",
+      "sourceSha256": "747ce2cc46d326828cd780b4da4280b54cf92d51e482f1e5b9c01afa8caffe8b",
       "fields": [
         "See what you used and what it cost.",
         "Control → Usage & billing has three tabs: Overview, Usage and Invoices. Missing records are shown as unavailable, never estimated.",
@@ -600,7 +605,7 @@
     {
       "href": "/docs/audit-logs",
       "source": "app/docs/audit-logs/page.tsx",
-      "sourceSha256": "c92e1ecf241196e6389d32cbebb6a5a60e99258d1f62815119fc533946b11f93",
+      "sourceSha256": "ed2a7a03c40528c4dacb31ef5768a8fd9abf04631d85968a589915e8a5208a96",
       "fields": [
         "Read the evidence, not just the status.",
         "A saved decision, an attempted action and an observed external result answer different questions.",

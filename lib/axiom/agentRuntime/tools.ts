@@ -89,7 +89,7 @@ export const TOOL_REGISTRY: readonly ToolDefinition[] = [
   },
   {
     name: "read_ci_jobs",
-    description: "Read up to 20 jobs and their last build result from the workspace's connected Jenkins, failing jobs first. Reads only; never starts, aborts or configures a job.",
+    description: "Read up to 20 jobs or pipelines and their newest result from the workspace's connected CI systems (Jenkins, CircleCI, Buildkite, Azure Pipelines), failing first. Reads only; never starts, retries, aborts or configures anything.",
     argsSchemaHint: "{} — no arguments.",
     riskLevel: "low",
   },
