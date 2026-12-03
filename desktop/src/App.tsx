@@ -9,6 +9,8 @@ import { useDesktopUsage } from "./lib/useDesktopUsage";
 import { createReleaseClosureDrafts } from "./lib/releaseClosureDrafts";
 import { TopBar } from "./components/TopBar";
 import { WorkspaceViewBoundary } from "./components/WorkspaceViewBoundary";
+import { OfflineBanner } from "./components/OfflineBanner";
+import { setCrashReportView } from "./lib/crashReporter";
 import { AgentChatView, type AgentSettingsDestination, type AgentSkillRequest, type AgentLocalCodeRequest, type AgentAirflowRequest } from "./views/AgentChatView";
 import { WelcomeView, type SavedReleaseLink } from "./views/WelcomeView";
 import { AxiomBotView } from "./views/AxiomBotView";
@@ -241,6 +243,8 @@ function AuthenticatedWorkspace({ identity, verifiedConfig, onSignOut }: {
   }, [homeDrafts, homeDraftsOwned, verifiedConfig, contextRevision, identityKey]);
   const [botAppsReturn,setBotAppsReturn]=useState<{context:typeof desktopClient.config;revision:number;identityKey:string}|null>(null);
   const [activeView, setActiveView] = useState<CustomerView>("agent");
+  // Crash reports (opt-in) name the open screen from this fixed list, never a record or link.
+  useEffect(() => { setCrashReportView(activeView); }, [activeView]);
   const [welcomeVisible, setWelcomeVisible] = useState(true);
   const [splitWorkspace, setSplitWorkspace] = useState(false);
   const [commandsOpen, setCommandsOpen] = useState(false);
@@ -611,14 +615,3 @@ function BootScreen({ status }: { status: string }) {
   );
 }
 
-/** One app-wide notice while the device is offline, so every screen's own error isn't the only clue. */
-function OfflineBanner() {
-  const [online, setOnline] = useState(() => typeof navigator === "undefined" || navigator.onLine !== false);
-  useEffect(() => {
-    const up = () => setOnline(true), down = () => setOnline(false);
-    window.addEventListener("online", up); window.addEventListener("offline", down);
-    return () => { window.removeEventListener("online", up); window.removeEventListener("offline", down); };
-  }, []);
-  if (online) return null;
-  return <div role="status" className="shrink-0 border-b border-amber-500/20 bg-amber-500/8 px-4 py-2 text-[12px] text-amber-200">You're offline. V19 can't reach its service, so lists may be out of date and nothing you start is sent until you're back online.</div>;
-}

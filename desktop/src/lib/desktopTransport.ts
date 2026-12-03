@@ -1,5 +1,8 @@
 import { Channel, invoke } from "@tauri-apps/api/core";
 import { MAX_AGENT_STREAM_BYTES } from "../../../lib/desktop/agentMessageStreamProtocol";
+import { deviceReportsOffline, markServiceReachable, markServiceUnreachable, markShowingSavedData } from "./offline/connectivity";
+import { readSaved, saveRead, setOfflineCacheOwner } from "./offline/offlineReadCache";
+import { isDefinitelyNotSent, isUnreachableError, offlineActionMessage } from "./offline/offlinePolicy";
 
 const DEFAULT_API_ORIGIN = "https://visionxixlabs.com";
 // The one service origin for this launch, resolved natively from the organization policy file
@@ -160,11 +163,19 @@ export async function desktopFetch(input: RequestInfo | URL, init: RequestInit =
     }
   }
 
+  // Offline: a change is refused before anything leaves the device. It is not
+  // queued, so nothing (above all a deploy) runs by itself on reconnect.
+  if (method !== "GET" && deviceReportsOffline()) {
+    markServiceUnreachable();
+    throw new TypeError(offlineActionMessage(path));
+  }
+
   const sourceHeaders = new Headers(input instanceof Request ? input.headers : undefined);
   new Headers(init.headers).forEach((value, key) => sourceHeaders.set(key, value));
   const headers: Record<string, string> = {};
   sourceHeaders.forEach((value, key) => { headers[key] = value; });
-  if (bearerToken && !sourceHeaders.has("authorization")) {
+  // Crash reports are anonymous: they never carry the signed-in credential.
+  if (bearerToken && !sourceHeaders.has("authorization") && !ANONYMOUS_PATHS.has(path)) {
     headers.authorization = `Bearer ${bearerToken}`;
   }
   const body = typeof init.body === "string" ? init.body : undefined;
@@ -175,15 +186,42 @@ export async function desktopFetch(input: RequestInfo | URL, init: RequestInit =
   if (sourceHeaders.get("accept") === "application/x-ndjson") {
     return streamingFetch(request, init.signal ?? (input instanceof Request ? input.signal : undefined));
   }
-  const result = await invoke<NativeHttpResponse>("desktop_http_request", { request });
+  let result: NativeHttpResponse;
+  try {
+    result = await invoke<NativeHttpResponse>("desktop_http_request", { request });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    if (!isUnreachableError(message)) throw error;
+    markServiceUnreachable();
+    if (method === "GET") {
+      const saved = await readSaved(path);
+      if (saved) {
+        markShowingSavedData(saved.savedAt);
+        return new Response(saved.body, { status: 200, headers: { "content-type": saved.contentType, [OFFLINE_SAVED_AT_HEADER]: saved.savedAt } });
+      }
+      throw error;
+    }
+    throw isDefinitelyNotSent(message) ? new TypeError(offlineActionMessage(path)) : error;
+  }
+  markServiceReachable();
+  if (method === "GET" && result.status === 200 && !ANONYMOUS_PATHS.has(path)) {
+    void saveRead(path, result.headers["content-type"] ?? "", result.body).catch(() => { /* best-effort */ });
+  }
   return new Response(result.body, {
     status: result.status,
     headers: result.headers,
   });
 }
 
+/** Set on a response that was answered from data saved on this device while offline. */
+export const OFFLINE_SAVED_AT_HEADER = "x-v19-offline-saved-at";
+const ANONYMOUS_PATHS = new Set(["/api/desktop/crash-reports"]);
+
 export function setDesktopTransportCredential(token: string | undefined): void {
-  if (token !== bearerToken) for (const cancel of activeStreamCancels) cancel();
+  if (token !== bearerToken) {
+    for (const cancel of activeStreamCancels) cancel();
+    setOfflineCacheOwner(token);
+  }
   bearerToken = token;
 }
 

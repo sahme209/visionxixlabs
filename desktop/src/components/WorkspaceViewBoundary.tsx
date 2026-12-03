@@ -1,4 +1,5 @@
 import { Component, type ErrorInfo, type ReactNode } from "react";
+import { reportCrash } from "../lib/crashReporter";
 
 interface WorkspaceViewBoundaryProps {
   children: ReactNode;
@@ -19,6 +20,8 @@ export class WorkspaceViewBoundary extends Component<WorkspaceViewBoundaryProps,
 
   componentDidCatch(error: Error, info: ErrorInfo): void {
     console.error("V19 desktop view failed", error.message, info.componentStack);
+    // Sent only if the person turned on crash reports; scrubbed before it leaves the device.
+    void reportCrash("view_render", error);
   }
 
   private retry = (): void => {

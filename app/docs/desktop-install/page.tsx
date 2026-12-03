@@ -152,6 +152,13 @@ sudo bash v19-policy-macos.sh "Example Health IT" "org_your_workspace_id" false`
         <p>V19 connects only to <code>visionxixlabs.com</code> over HTTPS (port 443); allow that domain and its subdomains through your firewall. Sign-in opens the person&apos;s default browser and returns through the <code>axiom-agent://</code> link, which the installer registers. V19 uses the computer&apos;s proxy settings on Windows and macOS, and the <code>HTTPS_PROXY</code> environment variable on Linux. It trusts the operating system&apos;s certificate store, so certificates your company adds for TLS inspection are honored without extra setup.</p>
       </DocSection>
 
+      <DocSection id="offline" title="Working offline and crash reports" kicker="08">
+        <p>When your computer is offline, or V19 can&apos;t reach its service, a banner at the top of the app says so. Screens you opened in the last three days show the data V19 saved on this computer, and the banner says when it was saved, so you know it may be out of date.</p>
+        <p>Deploys, merges, rollbacks and every other change are paused while offline. V19 refuses them before anything is sent and tells you nothing was deployed or changed. They are not queued, so nothing starts by itself when you reconnect: you start it again yourself. The one exception is an approval vote you cast from the tray icon, which is sent once you are back online if that is within 30 minutes; after that it is dropped and you vote again.</p>
+        <p>Saved data belongs to the account you are signed in with, is never shown to another account on the same computer, and is erased when you sign out. Sign-in, key, pairing and billing answers are never saved.</p>
+        <p><strong>Send crash reports</strong> in <strong>Settings → Profile → Privacy</strong> is off unless you turn it on. When it is on and V19 crashes, it sends the error message and stack trace, the app version, your operating system and the name of the screen that was open to V19&apos;s own service, with no sign-in attached. Emails, links, file paths, IDs, quoted text and credentials are removed on your computer and again on our server. No third-party crash service receives them, and reports are deleted after 90 days.</p>
+      </DocSection>
+
       <DocSection id="trust" title="Trust questions">
         <TrustGrid
           items={[
@@ -160,6 +167,8 @@ sudo bash v19-policy-macos.sh "Example Health IT" "org_your_workspace_id" false`
             { question: "Where is the desktop session stored?", answer: "The source configures native credential storage: macOS Keychain, Windows Credential Manager, or Linux Secret Service. Native storage errors block credential writes; legacy file-backed values are removed only after a successful native write. Actual persistence, upgrade migration, and denied-vault recovery still require acceptance on each platform; compilation alone does not verify them." },
             { question: "Can the desktop app deploy?", answer: "Execution availability depends on the installed release, a configured and verified connection, current permissions, a separately approved operation, and the required release attestations and deployment checks. A saved plan, ticket preview, or advisory review does not authorize execution. An unavailable or disabled operation remains blocked until its requirements are met." },
             { question: "Does it update automatically?", answer: "Not currently. Install newer verified releases manually." },
+            { question: "Can a deploy start by itself after I reconnect?", answer: "No. Changes are refused while offline and are never queued. Only an approval vote cast from the tray is sent later, and only within 30 minutes." },
+            { question: "Does the desktop app send telemetry?", answer: "Only crash reports, and only if you turn them on in Settings. They are scrubbed on your computer, carry no sign-in, account or workspace, and go to V19's own service." },
             { question: "Which verification details should I check?", answer: "Check the selected release and installer, its published SHA-256 digest when available, any matching detached signature and release public key, and the platform signing or notarization attestations. Missing evidence is not a passed check. Automated source tests do not establish clean installation or signature verification on your target OS." },
           ]}
         />

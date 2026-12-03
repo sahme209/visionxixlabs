@@ -24,7 +24,7 @@ import { listen } from "@tauri-apps/api/event";
 import { desktopClient } from "./desktopClient";
 import { notifyResult } from "./notifications";
 import { recordVote } from "./voteHistory";
-import { enqueueVote } from "./voteQueue";
+import { QUEUED_VOTE_MAX_AGE_MINUTES, enqueueVote } from "./voteQueue";
 
 type Decision = "approved" | "rejected";
 
@@ -86,7 +86,7 @@ export function useTrayDecisions(): void {
               });
               void notifyResult({
                 title: `Vote queued · ${decision}`,
-                body: `Network looks offline — will retry automatically (${res.error}).`,
+                body: `You're offline. V19 sends this vote once you're back online, if that's within ${QUEUED_VOTE_MAX_AGE_MINUTES} minutes; after that it's dropped and you vote again.`,
               });
             } else {
               void notifyResult({
