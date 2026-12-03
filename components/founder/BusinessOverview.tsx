@@ -124,7 +124,7 @@ export function BusinessOverview({ data, autopilot }: { data: Overview; autopilo
                 </div>
               </>
             )}
-            <h3 className="mt-4 text-xs font-medium text-zinc-300">Where sign-ups came from, last 90 days</h3>
+            <h3 className="mt-4 text-xs font-medium text-zinc-300">Where sign-ups came from, last 90 days <a href="/founder/channels" className="ml-1 font-normal text-zinc-400 underline decoration-white/20 underline-offset-4 hover:text-white">Which ones pay</a></h3>
             {c.signupSources === null ? <p className="mt-1 text-sm text-amber-300">Sign-up sources could not be read.</p> : c.signupSources.length === 0 ? <p className="mt-1 text-sm text-zinc-500">No recorded sources yet. A source is recorded only when the visitor allowed site measurement.</p> : (
               <ul className="mt-2 space-y-1 text-xs">{c.signupSources.map((src) => <li key={src.channel} className="flex justify-between gap-3 text-zinc-300"><span>{src.label}</span><span className="tabular-nums">{num(src.count)}</span></li>)}</ul>
             )}
