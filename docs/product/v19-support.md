@@ -34,7 +34,7 @@ Every reply is signed as an AI assistant; asked "are you human?", it says so fir
 | `SUPPORT_AUTO_REFUNDS`, `SUPPORT_AUTO_REFUND_MAX_CENTS` | Refund switch and cap |
 | `V19_SUPPORT_AI_URL`, `V19_SUPPORT_AI_MODEL` | Optional OpenAI-compatible V19 AI endpoint for rewording |
 
-Inbound email setup: add a receiving domain in Resend (a subdomain such as `inbound.visionxixlabs.com` so the existing Microsoft 365 mailbox keeps working), create a webhook for `email.received` pointing at `https://visionxixlabs.com/api/support/inbound-email`, set its signing secret as `RESEND_INBOUND_WEBHOOK_SECRET`, and forward support@ to the receiving address.
+Inbound email setup (live since 2026-12-03): the root domain's MX record points at Resend receiving (`receive.forge.rmta.net`), so all mail to support@visionxixlabs.com goes to Resend. A Resend webhook for `email.received` posts to `https://visionxixlabs.com/api/support/inbound-email`, signed with `RESEND_INBOUND_WEBHOOK_SECRET` (Svix). Unsigned or badly signed requests are refused with 401. Every received message is also kept in the Resend receiving inbox.
 
 ## Autonomous operations (no person needed)
 | What | Where | Record each action writes |
@@ -42,8 +42,9 @@ Inbound email setup: add a receiving domain in Resend (a subdomain such as `inbo
 | Status incidents: opened after two bad hourly readings, moved to monitoring on recovery, resolved after two good readings; impact raised when a component goes down. "unknown" readings never open or close anything; incidents a person published are never touched. | `lib/status/incidentAutopilot.ts`, run by `/api/cron/status-sample` (hourly) | `StatusIncident`/`StatusIncidentUpdate` with `createdByUserId = "v19-ops-autopilot"`; AuditLog `status_incident_auto_opened` / `_updated` / `_resolved` |
 | Trial ending within 3 days (once per trial end), failed payment (up to 3 reminders, 3 days apart), scheduled cancellation (once per period end) — emailed to owners, admins and finance viewers | `lib/billing/billingNotices.ts`, run by `/api/cron/customer-notices` (daily 15:00 UTC) | AuditLog `billing_notice_sent`, metadata `{ organizationId, kind: "trial_ending" \| "payment_failed" \| "cancellation_scheduled", key, recipients }` |
 | One onboarding nudge to a sign-up 2–14 days old with no workspace | `lib/onboarding/onboardingNudges.ts`, same daily cron | AuditLog `onboarding_nudge_sent`, metadata `{ userId, kind: "no_workspace" }` |
+| Ops watchdog: contact requests left "running" by a timed-out run go back to the queue (or are marked failed with no attempts left); requests waiting over 20 minutes are answered now; requests V19 Support gave up on in the last 7 days go to a person and the customer is told; a status sample missing for 130 minutes is taken now; daily customer notices not run for 26 hours run now (de-duplicated, so nothing is sent twice). A repair that fails emails the founder at most once a day per check. | `lib/ops/opsWatchdog.ts` (rules) and `lib/ops/opsWatchdog.server.ts`, run by `/api/cron/ops-watchdog` (hourly at :35) | AuditLog `ops_watchdog_recovered`, metadata `{ check, action, detail }`; `ops_watchdog_alert` `{ check, error }`; daily heartbeat `customer_notices_ran` `{ trigger, billingSent, onboardingSent }`; escalation `support_escalated` with reason `support_failed` |
 
-Switches: `STATUS_INCIDENT_AUTOPILOT=off`, `BILLING_NOTICES=off`, `ONBOARDING_NUDGES=off`.
+Switches: `STATUS_INCIDENT_AUTOPILOT=off`, `BILLING_NOTICES=off`, `ONBOARDING_NUDGES=off`, `OPS_WATCHDOG=off`.
 
 ## Personal data copies (automatic)
 
