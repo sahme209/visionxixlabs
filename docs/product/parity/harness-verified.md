@@ -218,7 +218,7 @@ Every row of `docs/product/parity/harness-features.md` (H-001 to H-311) was chec
 | H-197 | Self-service workflows (IDP) | PARTIAL | Approved runbook runs dispatch customer workflows (lib/releaseops/runbookRuns.ts); no golden-path scaffolding |
 | H-198 | Harness SRM plugin (IDP) | N/A | Harness-specific plugin |
 | H-199 | IDP 2.0 (IDP) | N/A | Harness product versioning |
-| H-200 | Environment management (IDP) | MISSING | No self-service ephemeral/preview environments for customers |
+| H-200 | Environment management (IDP) | HAS | lib/releaseops/previewEnvironments.ts: a preview environment per same-repository pull request with label filter, TTL cleanup and open-preview limit (round 53) |
 | H-201 | Key concepts (catalog, scorecards, plugins) (IDP) | PARTIAL | Catalog + scorecards in app/control/services/page.tsx; no plugin system for portal |
 | H-202 | Infrastructure as Code Management (IaCM) | PARTIAL | Terraform plan provenance/review (lib/terraform/*); no managed workspaces/state |
 | H-203 | Drift detection (IaCM) | HAS | lib/releaseops/driftDetector.ts (app/api/dashboard/drift-*), lib/changes/observedChange.ts (CloudTrail/Activity Log) |
@@ -335,14 +335,14 @@ Every row of `docs/product/parity/harness-features.md` (H-001 to H-311) was chec
 
 | Status | Count |
 |---|---|
-| HAS | 73 |
+| HAS | 74 |
 | USES | 66 |
 | PARTIAL | 78 |
-| MISSING | 32 |
+| MISSING | 31 |
 | N/A | 62 |
 | **Total** | **311** |
 
-HAS + USES = 138 of 311 (44%). Leaving out N/A, 138 of 249 applicable rows (55%) are fully covered, 79 are partial and 32 are missing.
+HAS + USES = 140 of 311 (45%). Leaving out N/A, 140 of 249 applicable rows (56%) are fully covered, 78 are partial and 31 are missing.
 
 ## MISSING items ranked by buyer importance (top 30)
 
@@ -355,7 +355,7 @@ HAS + USES = 138 of 311 (44%). Leaving out N/A, 138 of 249 applicable rows (55%)
 7. **H-016 Native Helm deployments.** Use the same template with release history read back into V19's deployment evidence.
 8. **H-070 GitOps app sync.** Add an opt-in governed Argo CD sync action. Run it after every V19 gate, with a separately scoped Argo token.
 9. **H-071 GitOps rollback.** Partly done 3 Dec 2026: the GitOps template reverts its own commit on a degraded or unsynced app. Remaining: a one-click Argo rollback to the last revision V19 recorded as successful.
-10. **H-200 Ephemeral environments.** Create per-PR environments from tags (`ephemeral:pr-N`) with TTL cleanup, dispatched through workflow targets.
+10. ~~**H-200 Ephemeral environments.**~~ Done 3 Dec 2026 (round 53). Create per-PR environments from tags (`ephemeral:pr-N`) with TTL cleanup, dispatched through workflow targets.
 11. **H-241 Resource groups.** Let a custom role bind to a set of environments or repositories, not only to the whole workspace.
 12. **H-243 Tag-based RBAC.** Let a role bind to an environment tag selector such as `tier:prod` or `tenant:*`, reusing `environmentTags.ts`.
 13. **H-285 Bidirectional Git sync.** Use a GitHub App push webhook to open a policy change request from `v19/*.yaml`. Keep the existing two-person apply step.

@@ -727,14 +727,18 @@ it("shows the recorded closure time as machine-readable UTC", async () => {
 });
 
 it('makes Deploy the main action and explains when to plan a release instead', async () => {
-  render(createElement(DeploymentRequestsWorkspace, {renderDeploy: () => createElement('section', {'aria-label': 'Deploy fixture'}), ownerEmail: 'owner@example.test'}));
+  render(createElement(DeploymentRequestsWorkspace, {deployArea: createElement('section', {'aria-label': 'Deploy fixture'}), ownerEmail: 'owner@example.test'}));
   await screen.findByRole('button', {name: /Release A/});
   const deploy = screen.getByRole('button', {name: 'Deploy'});
   const plan = screen.getByRole('button', {name: 'Plan a release'});
   expect(deploy.className).toContain('btn-primary');
   expect(plan.className).toContain('btn-secondary');
+  const scrolled = vi.fn();
+  const region = screen.getByRole('region', {name: 'Deploy fixture'}).parentElement!;
+  region.scrollIntoView = scrolled;
   fireEvent.click(deploy);
-  expect(screen.getByRole('region', {name: 'Deploy fixture'})).toBeTruthy();
+  expect(scrolled).toHaveBeenCalled();
+  expect(document.activeElement).toBe(region);
   fireEvent.click(plan);
   expect(screen.queryByRole('region', {name: 'Deploy fixture'})).toBeNull();
   expect(screen.getByRole<HTMLButtonElement>('button', {name: 'Deploy'}).disabled).toBe(true);

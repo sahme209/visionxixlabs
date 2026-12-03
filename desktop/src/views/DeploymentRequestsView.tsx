@@ -32,15 +32,17 @@ import { EnvironmentBoard } from "../components/EnvironmentBoard";
 import { CopyReleaseRecord } from "../components/CopyReleaseRecord";
 import { AnimatedNumber } from "../components/motion/AnimatedNumber";
 import { TerraformPlanReview } from "../components/TerraformPlanReview";
-import { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, useSyncExternalStore, type FormEvent, type ReactNode, type Ref } from "react";
+import { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, useSyncExternalStore, type FormEvent, type Ref } from "react";
 import { ExternalLink, ViewShell } from "../components/Primitives";
 import { desktopClient, type DeploymentExecution, type DeploymentOutcomeSummaryDto } from "../lib/desktopClient";
 import { canRollBackTo } from "../lib/rollbackEligibility";
+import { RollbackControl, RunControl } from "../components/deploy/RunControls";
 import { StatusIconChip, runResultTone, type StatusShape, type StatusTone } from "../components/StatusBadge";
 import { RunGrid } from "../components/RunGrid";
 import { PipelineRunMap } from "../components/PipelineRunMap";
 import { createReleaseClosureDrafts, type ReleaseClosureDraft } from "../lib/releaseClosureDrafts";
 import { plainError } from "../lib/errorMessages";
+import { defaultIntakeWindow, intakeServerIssue, isV19ManagedWorkflowInput, pullRequestUrlIssue, repositoryUrlIssue, windowIssue } from "../lib/releaseIntakeValidation";
 
 interface GeneratedPlaybook {
   id: string;
@@ -201,19 +203,38 @@ function draftFromIntake(intake: Record<string, unknown>): IntakeDraft {
   };
 }
 
-function validateStep(step: number, draft: IntakeDraft): string | undefined {
+/** Typed workflow inputs, without the ones V19 fills at dispatch; undefined when the JSON is unusable. */
+function typedWorkflowInputs(value: string): Record<string, string> | undefined {
+  try {
+    const parsed = JSON.parse(value) as unknown;
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed) || Object.values(parsed).some((item) => typeof item !== "string")) return undefined;
+    return Object.fromEntries(Object.entries(parsed as Record<string, string>).filter(([name]) => !isV19ManagedWorkflowInput(name)));
+  } catch { return undefined; }
+}
+
+function validateStep(step: number, draft: IntakeDraft, context: { workflowRead?: boolean } = {}): string | undefined {
   const missing = (pairs: Array<[string, string]>) => pairs.find(([, value]) => !value.trim())?.[0];
   let field: string | undefined;
   if (step === 0) {
     field = missing([["request title", draft.title], ["window start", draft.windowStart], ["window end", draft.windowEnd]]);
+    if (!field) { const issue = windowIssue(draft.windowStart, draft.windowEnd); if (issue) return issue; }
     if (!field && (draft.requestClass === "ad_hoc" || draft.requestClass === "emergency")) {
       field = missing([["reason", draft.adHocReason], ["priority", draft.adHocPriority], ["business impact", draft.businessImpact], ["schedule exception", draft.scheduleExceptionReason]]);
     }
   } else if (step === 1) {
     field = missing([["applications", draft.applications], ["clients", draft.clients], ["deployment owner", draft.deploymentContact], ["application owner", draft.applicationContact], ["escalation owner", draft.escalationContact], ["repository URLs", draft.repositoryUrls], ["source branch", draft.sourceBranch], ["target branch", draft.targetBranch]]);
+    if (!field) { const issue = repositoryUrlIssue(splitLines(draft.repositoryUrls)); if (issue) return issue; }
     if (!field && !draft.noPrRequired) field = missing([["production PR URLs", draft.productionPrUrls]]);
+    if (!field && !draft.noPrRequired) { const issue = pullRequestUrlIssue(splitLines(draft.productionPrUrls)); if (issue) return issue; }
   } else if (step === 2) {
-    field = missing([["deployment method", draft.deploymentMethod], ["workflow name or trigger", draft.workflowName], ["target environment", draft.targetEnvironment], ["workflow inputs", draft.workflowInputs]]);
+    field = missing([["deployment method", draft.deploymentMethod], ["workflow name or trigger", draft.workflowName], ["target environment", draft.targetEnvironment]]);
+    if (!field) {
+      const inputs = typedWorkflowInputs(draft.workflowInputs);
+      if (!inputs) return "Fix the workflow inputs: each input needs a name and a text value.";
+      if (!context.workflowRead && Object.keys(inputs).length === 0) {
+        return "Select Read workflow fields so V19 can check this workflow's inputs, or add the inputs it needs.";
+      }
+    }
     if (!field && draft.manualInstruction.trim()) field = missing([["manual-step owner", draft.manualOwner], ["manual-step validation", draft.manualValidationInstruction]]);
   } else if (step === 3) {
     field = missing([["tested lower environments", draft.lowerEnvironments], ["technical validation", draft.validationInstruction], ["expected production result", draft.expectedProductionResult]]);
@@ -254,10 +275,8 @@ function friendlyLoadError(code: string): string {
   return KNOWN_LOAD_ERRORS[code] ?? plainError(code, "Deployment requests couldn't be loaded. Try again shortly.");
 }
 
-export function DeploymentRequestsView({ active = true, renderDeploy, ownerEmail, onIntakeOpenChange, savedRelease, savedReleaseSection, resumeIntake, onReviewAgentPlans, onRecoverSavedRelease, activityWorkspace, onInspectReleaseBatches, pendingPlaybookAttempts, releaseClosureDrafts }: {
+export function DeploymentRequestsView({ active = true, ownerEmail, onIntakeOpenChange, savedRelease, savedReleaseSection, resumeIntake, onReviewAgentPlans, onRecoverSavedRelease, activityWorkspace, onInspectReleaseBatches, pendingPlaybookAttempts, releaseClosureDrafts, deployArea }: {
   active?: boolean;
-  /** The everyday Deploy panel. Shown first; the planned-release form below is the secondary path. */
-  renderDeploy?: () => ReactNode;
   /** The signed-in person's email, used to prefill the deployment owner on a new release plan. */
   ownerEmail?: string;
   onIntakeOpenChange?: (open: boolean) => void;
@@ -270,6 +289,8 @@ export function DeploymentRequestsView({ active = true, renderDeploy, ownerEmail
   pendingPlaybookAttempts?: Map<string, string>;
   releaseClosureDrafts?: ReturnType<typeof createReleaseClosureDrafts>;
   onInspectReleaseBatches?: (release: SavedReleaseLink) => void;
+  /** The Deploy area (start, follow, roll back, approve): every deployment starts on this tab. */
+  deployArea?: React.ReactNode;
 }) {
   const [closedReleases, setClosedReleases] = useState<ReadonlySet<string>>(() => new Set());
   const [requests, setRequests] = useState<DeploymentRequestSummary[]>([]);
@@ -292,7 +313,7 @@ export function DeploymentRequestsView({ active = true, renderDeploy, ownerEmail
     intakeFormOwner.current = { config: desktopClient.config, revision: desktopClient.getContextRevision() };
     setShowFormState(next);
   }
-  const [showDeploy, setShowDeploy] = useState(false);
+  const deployRegion = useRef<HTMLDivElement>(null);
   const [showResolutionDraft, setShowResolutionDraft] = useState(false);
   const [resolutionDraftStarted, setResolutionDraftStarted] = useState(false);
   const intakeOpener = useRef<HTMLButtonElement | null>(null);
@@ -764,7 +785,7 @@ export function DeploymentRequestsView({ active = true, renderDeploy, ownerEmail
         <div>
           <h1 className="text-2xl font-semibold tracking-tight">Deployments</h1>
           <p className="text-sm text-zinc-500 mt-0.5">
-            {renderDeploy
+            {deployArea
               ? "Deploy a change now, or plan a release that needs a change window, named owners and a rollback plan."
               : "Plan, approve, release, and verify changes."}
           </p>
@@ -778,21 +799,20 @@ export function DeploymentRequestsView({ active = true, renderDeploy, ownerEmail
           }} className="btn-secondary">
             Refresh
           </button>
-          <button data-help-id="releases.workspace.ticket-draft-toggle" type="button" onClick={event => { if (!showResolutionDraft) intakeOpener.current = event.currentTarget; invalidateRevisionRead(); setShowDeploy(false); setShowForm(false); setRevision(undefined); setResolutionDraftStarted(true); setShowResolutionDraft(value => !value); }} className="btn-secondary">{showResolutionDraft ? "Cancel draft" : "Start from ticket"}</button>
-          <button data-help-id="releases.workspace.intake-toggle" type="button" ref={newRelease} title="For a release that needs a change window, named owners, validation steps and a rollback plan" onClick={event => { if (!showForm) intakeOpener.current = event.currentTarget; invalidateRevisionRead(); setShowDeploy(false); setShowResolutionDraft(false); setRevision(undefined); setShowForm((value) => !value); }} className={renderDeploy ? "btn-secondary" : "btn-primary"}>
-            {!showForm && !renderDeploy && <Plus size={15} aria-hidden="true" />}
+          <button data-help-id="releases.workspace.ticket-draft-toggle" type="button" onClick={event => { if (!showResolutionDraft) intakeOpener.current = event.currentTarget; invalidateRevisionRead(); setShowForm(false); setRevision(undefined); setResolutionDraftStarted(true); setShowResolutionDraft(value => !value); }} className="btn-secondary">{showResolutionDraft ? "Cancel draft" : "Start from ticket"}</button>
+          <button data-help-id="releases.workspace.intake-toggle" type="button" ref={newRelease} title="For a release that needs a change window, named owners, validation steps and a rollback plan" onClick={event => { if (!showForm) intakeOpener.current = event.currentTarget; invalidateRevisionRead(); setShowResolutionDraft(false); setRevision(undefined); setShowForm((value) => !value); }} className={deployArea ? "btn-secondary" : "btn-primary"}>
+            {!showForm && !deployArea && <Plus size={15} aria-hidden="true" />}
             {showForm ? "Cancel plan" : "Plan a release"}
           </button>
-          {renderDeploy && <button data-help-id="releases.workspace.deploy-toggle" type="button" aria-expanded={showDeploy} onClick={() => { setShowDeploy((value) => !value); }} disabled={showForm || showResolutionDraft} title={showForm || showResolutionDraft ? "Finish or cancel the release plan first" : undefined} className="btn-primary">
-            {!showDeploy && <Plus size={15} aria-hidden="true" />}
-            {showDeploy ? "Close deploy" : "Deploy"}
+          {deployArea && <button data-help-id="releases.workspace.deploy-jump" type="button" onClick={() => { const region = deployRegion.current; region?.scrollIntoView({ block: "start", behavior: "smooth" }); region?.focus({ preventScroll: true }); }} disabled={showForm || showResolutionDraft} title={showForm || showResolutionDraft ? "Finish or cancel the release plan first" : "Go to Deploy below"} className="btn-primary">
+            Deploy
           </button>}
         </div>
       </div>
 
-      {showDeploy && renderDeploy && !showForm && !showResolutionDraft && renderDeploy()}
       {!loading && !loadError && !showForm && !showResolutionDraft && <LoadedReleaseSummary requests={requests} runs={executions} />}
       {!showForm && !showResolutionDraft && <PipelineRunMap />}
+      {!showForm && !showResolutionDraft && deployArea && <div ref={deployRegion} tabIndex={-1} className="outline-hidden">{deployArea}</div>}
 
       {resumeIntake && <p role="status" className="glass-card p-3 text-sm text-zinc-300">Your release plan is still in progress. Finish or leave it before opening another saved release.</p>}
       {savedRelease && !entryResolved && <StateCard>Checking the saved release version…</StateCard>}
@@ -1708,9 +1728,9 @@ function GitHubEvidenceCard({ evidence }: { evidence: GitHubReleaseEvidence }) {
   );
 }
 
-function DeploymentIntakeForm({ onCreated, revision, ownerEmail }: { onCreated: () => void; revision?: RevisionSeed; ownerEmail?: string }) {
+export function DeploymentIntakeForm({ onCreated, revision, ownerEmail }: { onCreated: () => void; revision?: RevisionSeed; ownerEmail?: string }) {
   // A new plan starts with you as the deployment owner; every other owner is named on purpose.
-  const [draft, setDraft] = useState(() => revision ? draftFromIntake(revision.intake) : { ...initialDraft, deploymentContact: ownerEmail ?? "" });
+  const [draft, setDraft] = useState(() => revision ? draftFromIntake(revision.intake) : { ...initialDraft, ...defaultIntakeWindow(), deploymentContact: ownerEmail ?? "" });
   const [workflowRef, setWorkflowRef] = useState(() => restoredWorkflowRef(revision?.intake.workflowSource, singleGithubRepository(draft.repositoryUrls), workflowFilePath(draft.workflowName)));
   const effectiveWorkflowRef = workflowRef.trim() || draft.sourceBranch.trim();
   const contextRevision = useSyncExternalStore(desktopClient.subscribeContext, desktopClient.getContextRevision, desktopClient.getContextRevision);
@@ -1755,7 +1775,7 @@ function DeploymentIntakeForm({ onCreated, revision, ownerEmail }: { onCreated: 
     if (workflowInputIssue || batchIssue) { setStep(2); setError(workflowInputIssue ?? batchIssue); return; }
 
     for (let candidate = 0; candidate < INTAKE_STEPS.length; candidate += 1) {
-      const issue = validateStep(candidate, draft);
+      const issue = validateStep(candidate, draft, { workflowRead: Boolean(workflowSource) });
       if (issue) {
         setStep(candidate);
         setError(issue);
@@ -1763,16 +1783,11 @@ function DeploymentIntakeForm({ onCreated, revision, ownerEmail }: { onCreated: 
       }
     }
 
-    let workflowInputs: Record<string, string>;
-    try {
-      const parsed = JSON.parse(draft.workflowInputs) as unknown;
-      if (!parsed || typeof parsed !== "object" || Array.isArray(parsed) ||
-          Object.values(parsed).some((value) => typeof value !== "string")) {
-        throw new Error("Workflow inputs must be a JSON object containing string values.");
-      }
-      workflowInputs = parsed as Record<string, string>;
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Workflow inputs are invalid.");
+    // V19 sends environment, commit, digest and v19_execution itself when it starts the workflow.
+    const workflowInputs = typedWorkflowInputs(draft.workflowInputs);
+    if (!workflowInputs) {
+      setStep(2);
+      setError("Fix the workflow inputs: each input needs a name and a text value.");
       return;
     }
 
@@ -1886,7 +1901,9 @@ function DeploymentIntakeForm({ onCreated, revision, ownerEmail }: { onCreated: 
         : await desktopClient.createDeploymentRequest(payload, submissionId);
       if (!ownsIntake()) return;
       if (!result.ok) {
-        setError(plainError(result.error));
+        const issue = intakeServerIssue(result.error);
+        if (issue) { setStep(issue.step); setError(issue.message); return; }
+        setError(plainError(result.error, "The request couldn't be saved. Check each step and try again."));
         return;
       }
       onCreated();
@@ -1965,7 +1982,7 @@ function DeploymentIntakeForm({ onCreated, revision, ownerEmail }: { onCreated: 
       <div hidden={step !== 2}><Section title="Production trigger and exact execution">
         <Field label="Deployment method" value={draft.deploymentMethod} onChange={(value) => update("deploymentMethod", value)} required />
         <Field label="Workflow name / trigger" value={draft.workflowName} onChange={(value) => update("workflowName", value)} required />
-        <Field label="Target environment" value={draft.targetEnvironment} onChange={(value) => update("targetEnvironment", value)} required />
+        <TargetEnvironmentField value={draft.targetEnvironment} onChange={(value) => update("targetEnvironment", value)} />
         <Field label="Workflow source ref (branch or tag)" value={workflowRef} onChange={setWorkflowRef} />
         <p className="text-xs text-zinc-400">Leave blank to use the source branch. For a protected-tag deployment, enter the exact tag and read its workflow fields again. This does not change the PR source branch.</p>
         <WorkflowCatalogue repositoryFullName={singleGithubRepository(draft.repositoryUrls)} refName={effectiveWorkflowRef} workflowPath={workflowFilePath(draft.workflowName)} onSelect={(path) => update("workflowName", path)} />
@@ -2033,7 +2050,7 @@ function DeploymentIntakeForm({ onCreated, revision, ownerEmail }: { onCreated: 
         {step < INTAKE_STEPS.length - 1 ? (
           <button data-help-id="releases.workspace.intake-continue" key="continue-step" type="button" className="btn-primary" onClick={(event) => {
             event.preventDefault();
-            const issue = (step === 2 ? workflowInputIssue ?? batchIssue : undefined) ?? validateStep(step, draft);
+            const issue = (step === 2 ? workflowInputIssue ?? batchIssue : undefined) ?? validateStep(step, draft, { workflowRead: Boolean(workflowSource) });
             if (issue) { setError(issue); return; }
             setError(undefined);
             setStep((current) => Math.min(INTAKE_STEPS.length - 1, current + 1));
@@ -2046,6 +2063,42 @@ function DeploymentIntakeForm({ onCreated, revision, ownerEmail }: { onCreated: 
       </div>
       </fieldset>
     </form>
+  );
+}
+
+type WorkspaceEnvironment = { slug: string; name: string };
+
+/** Picks one of the workspace's configured environments; falls back to typing only when they can't be read. */
+function TargetEnvironmentField({ value, onChange }: { value: string; onChange: (value: string) => void }) {
+  const [state, setState] = useState<{ status: "loading" } | { status: "ready"; environments: WorkspaceEnvironment[] } | { status: "unavailable" }>({ status: "loading" });
+  useEffect(() => {
+    let live = true;
+    Promise.resolve().then(() => desktopClient.listEnvironments()).then((result) => {
+      if (!live) return;
+      if (result.ok && Array.isArray(result.data?.environments)) {
+        setState({ status: "ready", environments: [...result.data.environments].sort((a, b) => a.displayOrder - b.displayOrder).map(({ slug, name }) => ({ slug, name })) });
+      } else setState({ status: "unavailable" });
+    }).catch(() => { if (live) setState({ status: "unavailable" }); });
+    return () => { live = false; };
+  }, []);
+  if (state.status === "unavailable" || (state.status === "ready" && state.environments.length === 0)) {
+    return <div className="space-y-1">
+      <Field label="Target environment" value={value} onChange={onChange} required />
+      <p className="text-[11px] text-zinc-500">{state.status === "ready" ? "This workspace has no environments set up yet. Add them in Environments, or type the exact name." : "Workspace environments couldn't be loaded. Type the exact environment name."}</p>
+    </div>;
+  }
+  const environments = state.status === "ready" ? state.environments : [];
+  const recorded = value && !environments.some((environment) => environment.slug === value);
+  return (
+    <label className="text-xs text-zinc-400 space-y-1">
+      <span>Target environment</span>
+      <select data-help-id="releases.workspace.select-field" aria-label="Target environment" className="w-full rounded-lg bg-zinc-950 border border-white/10 px-3 py-2 text-sm text-white"
+        value={value} disabled={state.status === "loading"} required onChange={(event) => onChange(event.target.value)}>
+        <option value="">{state.status === "loading" ? "Loading environments…" : "Choose an environment"}</option>
+        {recorded && <option value={value}>{value} (recorded earlier)</option>}
+        {environments.map((environment) => <option key={environment.slug} value={environment.slug}>{environment.name === environment.slug ? environment.name : `${environment.name} (${environment.slug})`}</option>)}
+      </select>
+    </label>
   );
 }
 
@@ -2113,97 +2166,6 @@ function StateCard({ children, tone = "normal" }: {
   return (
     <div className={`glass-card p-5 text-sm border ${tone === "error" ? "text-rose-300 border-rose-500/20" : "text-zinc-400 border-white/5"}`}>
       {children}
-    </div>
-  );
-}
-
-const ROLLBACK_MESSAGES: Record<string, string> = {
-  deploy_approval_required: "Production needs an approval for this exact commit from someone else first. Request it, then roll back.",
-  rollback_target_not_pinned: "This deployment didn't record an exact commit and artifact, so V19 can't redeploy the same bytes.",
-  rollback_target_is_current: "This is already what is running.",
-  deployment_already_in_progress: "Another deployment to this environment is still running.",
-  workflow_file_missing: "The deploy workflow no longer exists on that branch.",
-  deployment_outcome_unknown: "GitHub may have accepted the rollback. Check the workflow run before trying again.",
-};
-
-const RUN_CONTROL_MESSAGES: Record<string, string> = {
-  deployment_already_finished: "This deployment already finished.",
-  deployment_did_not_fail: "Only a failed deployment can be retried.",
-  retry_window_passed: "Retries are for the last 24 hours. Deploy again instead.",
-  deployment_freeze_active: "The environment is frozen right now.",
-  outside_change_window: "The environment's change window is closed right now.",
-  tenant_archived: "This tenant is retired; it takes no new deployments.",
-  action_outcome_unknown: "GitHub may have accepted the request. Check the workflow run before trying again.",
-};
-
-/** Cancel a running deployment, or retry the failed jobs of a recent failed one. */
-function RunControl({ execution, onDone }: { execution: DeploymentExecution; onDone: () => void }) {
-  const [busy, setBusy] = useState(false);
-  const [confirming, setConfirming] = useState(false);
-  const [message, setMessage] = useState<string>();
-  const running = !!execution.workflowRunId && execution.status !== "completed";
-  const retryable = !!execution.workflowRunId && execution.status === "completed" && (execution.conclusion === "failure" || execution.conclusion === "timed_out") && Date.now() - new Date(execution.createdAt).getTime() < 24 * 3_600_000;
-  if (!running && !retryable) return null;
-  const action = running ? "cancel" : "retry";
-  const go = async () => {
-    setBusy(true);
-    setMessage(undefined);
-    const result = action === "cancel" ? await desktopClient.cancelDeployment(execution.id) : await desktopClient.retryDeployment(execution.id);
-    setBusy(false);
-    setConfirming(false);
-    if (result.ok) { setMessage(action === "cancel" ? "Cancelling. GitHub stops the remaining jobs." : "Retrying the failed jobs on the same commit."); onDone(); }
-    else setMessage(RUN_CONTROL_MESSAGES[result.error] ?? `Refused: ${plainError(result.error)}`);
-  };
-  return (
-    <div className="flex flex-col items-end gap-1 text-right">
-      {confirming ? (
-        <span className="flex gap-1.5">
-          <button type="button" disabled={busy} onClick={() => void go()} className="rounded border border-white/15 px-2 py-0.5 text-[11px] font-medium text-white hover:bg-white/10 disabled:opacity-50">
-            {busy ? "Working…" : action === "cancel" ? "Stop this deployment" : "Retry failed jobs"}
-          </button>
-          <button type="button" onClick={() => setConfirming(false)} className="px-1.5 py-0.5 text-[11px] text-zinc-400 hover:text-white">Keep</button>
-        </span>
-      ) : (
-        <button type="button" onClick={() => setConfirming(true)} className="text-[11px] font-medium text-zinc-300 hover:text-white">
-          {action === "cancel" ? "Cancel deployment" : "Retry"}
-        </button>
-      )}
-      {message && <p role="status" className="max-w-56 text-[10px] text-zinc-400">{message}</p>}
-    </div>
-  );
-}
-
-function RollbackControl({ execution, onDone }: { execution: DeploymentExecution; onDone: () => void }) {
-  const [stage, setStage] = useState<"idle" | "confirm" | "running">("idle");
-  const [message, setMessage] = useState<string>();
-  const [idempotencyKey] = useState(() => crypto.randomUUID());
-  const run = async () => {
-    setStage("running");
-    setMessage(undefined);
-    const result = await desktopClient.rollbackDeployment({ executionId: execution.id, idempotencyKey });
-    setStage("idle");
-    if (result.ok) {
-      setMessage("Rollback started. It runs the same commit and artifact as this deployment.");
-      onDone();
-    } else {
-      setMessage(ROLLBACK_MESSAGES[result.error] ?? `Rollback refused: ${plainError(result.error)}`);
-    }
-  };
-  return (
-    <div className="flex flex-col items-end gap-1 text-right">
-      {stage === "confirm" ? (
-        <span className="flex gap-1.5">
-          <button type="button" onClick={() => void run()} className="rounded border border-white/15 px-2 py-0.5 text-[11px] font-medium text-white hover:bg-white/10">
-            Redeploy {execution.sourceCommitSha?.slice(0, 7)}
-          </button>
-          <button type="button" onClick={() => setStage("idle")} className="px-1.5 py-0.5 text-[11px] text-zinc-400 hover:text-white">Cancel</button>
-        </span>
-      ) : (
-        <button type="button" disabled={stage === "running"} onClick={() => setStage("confirm")} className="text-[11px] font-medium text-zinc-300 hover:text-white disabled:opacity-50">
-          {stage === "running" ? "Rolling back…" : "Roll back to this"}
-        </button>
-      )}
-      {message && <p role="status" className="max-w-56 text-[10px] text-zinc-400">{message}</p>}
     </div>
   );
 }

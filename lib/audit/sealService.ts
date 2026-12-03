@@ -79,5 +79,12 @@ export async function verifyOrganizationAudit(organizationId: string) {
   const lastSealedTo = seals.at(-1)?.toCreatedAt ?? GENESIS_FROM;
   const unsealedCount = await prisma.auditEvent.count({ where: { organizationId, createdAt: { gt: lastSealedTo }, NOT: { kind: "audit.sealed" } } });
   const unsealedRecordCount = await prisma.secureAuditRecord.count({ where: { organizationId, createdAt: { gt: lastSealedTo } } });
-  return { ...result, sealCount: seals.length, signedSealCount: signedCount, signingKeyConfigured: key !== null, unsealedCount, unsealedRecordCount, allSealed: unsealedCount === 0 && unsealedRecordCount === 0, sealedThrough: seals.length ? lastSealedTo.toISOString() : null, checkedAt: new Date().toISOString() };
+  // A seal deliberately stops two minutes before now, so events from that window (including the
+  // activity of sealing and checking itself) always wait for the next seal. Count them separately so
+  // they aren't presented as a gap right after "Sealed N events".
+  const graceStart = new Date(Math.max(lastSealedTo.getTime(), Date.now() - SEAL_GRACE_MS));
+  const recentUnsealedCount = unsealedCount + unsealedRecordCount === 0 ? 0
+    : await prisma.auditEvent.count({ where: { organizationId, createdAt: { gt: graceStart }, NOT: { kind: "audit.sealed" } } })
+      + await prisma.secureAuditRecord.count({ where: { organizationId, createdAt: { gt: graceStart } } });
+  return { ...result, sealCount: seals.length, signedSealCount: signedCount, signingKeyConfigured: key !== null, unsealedCount, unsealedRecordCount, recentUnsealedCount, allSealed: unsealedCount === 0 && unsealedRecordCount === 0, sealedThrough: seals.length ? lastSealedTo.toISOString() : null, checkedAt: new Date().toISOString() };
 }

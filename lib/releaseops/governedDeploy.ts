@@ -39,9 +39,11 @@ import { bypassAgreement, findUsableApproval, markApprovalUsed, releaseApprovalC
 import { buildOnceDigestFor } from "@/lib/releaseops/buildOnceDigest";
 import { changeTicketGate } from "@/lib/releaseops/changeTicketStore";
 import { archivedTenantOf } from "@/lib/releaseops/archivedTenant";
+import { PREVIEW_CLOSED_TAG } from "@/lib/releaseops/previewEnvironments";
 import { decideSecretScanGate, secretScanGateEnabled } from "@/lib/releaseops/secretScanGate";
 import { certGateEnabled, decideCertificateGate } from "@/lib/certificates/certificateInventory";
 import { decideRepoHardeningGate, repoHardeningEnabled } from "@/lib/releaseops/repoHardeningGate";
+import { BYPASS_REASON_MIN_LENGTH } from "@/lib/releaseops/bypassReason";
 
 /** Refuse a deployment at a release gate and tell subscribed endpoints (best-effort; never changes the refusal). */
 async function gateRefusal(organizationId: string, environmentId: string, repositoryFullName: string, body: { error: string } & Record<string, unknown>, status: number, actorUserId?: string): Promise<NextResponse> {
@@ -131,6 +133,8 @@ export async function runGovernedDeploy(request: NextRequest, session: GovernedD
   const archived = await archivedTenantOf(organizationId, environment.tags).catch(() => undefined);
   if (archived === undefined) return NextResponse.json({ ok: false, error: "tenants_unavailable" }, { status: 503 });
   if (archived) return NextResponse.json({ ok: false, error: "tenant_archived", tenant: archived }, { status: 409 });
+  // A closed preview environment (its pull request closed, or it expired) keeps its history but takes no new deployments.
+  if (environment.tags?.includes(PREVIEW_CLOSED_TAG)) return NextResponse.json({ ok: false, error: "preview_environment_closed" }, { status: 409 });
   if (emergencyBypass) {
     if (environment.tier !== "prod") {
       return NextResponse.json({ ok: false, error: "production_bypass_only" }, { status: 400 });
@@ -138,7 +142,7 @@ export async function runGovernedDeploy(request: NextRequest, session: GovernedD
     if (!session.capabilities.includes("deploy:production_bypass")) {
       return NextResponse.json({ ok: false, error: "production_bypass_forbidden" }, { status: 403 });
     }
-    if (bypassReason.length < 20) {
+    if (bypassReason.length < BYPASS_REASON_MIN_LENGTH) {
       return NextResponse.json({ ok: false, error: "production_bypass_reason_required" }, { status: 400 });
     }
   }

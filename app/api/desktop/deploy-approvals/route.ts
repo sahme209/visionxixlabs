@@ -1,23 +1,33 @@
 /**
  * Desktop: ask for approval to deploy one commit to an environment with an approval rule
- * (POST), and list your recent requests (GET). Other owners or admins decide in the cockpit.
+ * (POST), and list your recent requests with their progress (GET), or with ?for=me the pending requests
+ * you may decide, each saying whether you already approved it. Approvers decide in the app under
+ * Deployments → Approvals (POST /api/desktop/deploy-approvals/{id}/decide) or in the web cockpit.
  */
 import { NextResponse, type NextRequest } from "next/server";
 import { resolveRequestDesktopSession } from "@/lib/desktop/resolveRequestDesktopSession";
 import { prisma } from "@/lib/db";
 import { appendAuditEvent, type AuditEventRepo } from "@/lib/releaseops/auditEventResponder";
-import { APPROVAL_VALID_HOURS, BYPASS_VALID_MINUTES, COMMIT_SHA, approverGroupFor, findUsableApproval } from "@/lib/releaseops/deployApprovals";
+import { APPROVAL_VALID_HOURS, BYPASS_VALID_MINUTES, COMMIT_SHA, approvalsOf, approverGroupFor, findUsableApproval } from "@/lib/releaseops/deployApprovals";
 import { deployApprovalsRequired } from "@/lib/releaseops/deployRisk";
+import { BYPASS_REASON_MIN_LENGTH } from "@/lib/releaseops/bypassReason";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
-const view = (r: { id: string; environmentId: string; repositoryFullName: string; commitSha: string; status: string; requiredApprovals: number; approvals: unknown; createdAt: Date; expiresAt: Date; kind?: string; reason?: string; requestedBy?: string }) => ({
-  id: r.id, environmentId: r.environmentId, repositoryFullName: r.repositoryFullName, commitSha: r.commitSha, status: r.status,
-  // An approver must see what they are agreeing to: an emergency bypass, and the requester's reason.
-  kind: r.kind ?? "deploy", reason: r.reason ?? "", requestedBy: r.requestedBy ?? "",
-  requiredApprovals: r.requiredApprovals, approvals: Array.isArray(r.approvals) ? r.approvals.length : 0, createdAt: r.createdAt.toISOString(), expiresAt: r.expiresAt.toISOString(),
-});
+const view = (r: { id: string; environmentId: string; repositoryFullName: string; commitSha: string; status: string; requiredApprovals: number; approvals: unknown; createdAt: Date; expiresAt: Date; kind?: string; reason?: string; requestedBy?: string; decidedNote?: string | null }, viewerId?: string) => {
+  const approvals = approvalsOf(r.approvals);
+  return {
+    id: r.id, environmentId: r.environmentId, repositoryFullName: r.repositoryFullName, commitSha: r.commitSha, status: r.status,
+    // An approver must see what they are agreeing to: an emergency bypass, and the requester's reason.
+    kind: r.kind ?? "deploy", reason: r.reason ?? "", requestedBy: r.requestedBy ?? "",
+    requiredApprovals: r.requiredApprovals, approvals: approvals.length, createdAt: r.createdAt.toISOString(), expiresAt: r.expiresAt.toISOString(),
+    // Whether the person reading already approved: a second vote is refused, so the app shows it as done.
+    ...(viewerId ? { youApproved: approvals.some((a) => a.userId === viewerId) } : {}),
+    // The requester sees why a request was rejected.
+    ...(r.status === "rejected" && r.decidedNote ? { decidedNote: r.decidedNote } : {}),
+  };
+};
 
 export async function GET(request: NextRequest): Promise<Response> {
   const session = await resolveRequestDesktopSession(request, { requiredScope: "pipeline:read", route: "GET /api/desktop/deploy-approvals", allowApiKey: false });
@@ -39,7 +49,7 @@ export async function GET(request: NextRequest): Promise<Response> {
     const isAdmin = session.role === "owner" || session.role === "admin";
     rows = rows.filter((r) => (r.approverGroupId ? mine.has(r.approverGroupId) : isAdmin)).slice(0, 20);
   }
-  return NextResponse.json({ ok: true, data: { requests: rows.map(view) } });
+  return NextResponse.json({ ok: true, data: { requests: rows.map((r) => view(r, userId)) } });
 }
 
 export async function POST(request: NextRequest): Promise<Response> {
@@ -57,7 +67,7 @@ export async function POST(request: NextRequest): Promise<Response> {
   if (kind === "bypass") {
     // Two-person emergency bypass: ask a second owner or admin to agree, for one hour.
     if (!session.capabilities.includes("deploy:production_bypass")) return NextResponse.json({ ok: false, error: "production_bypass_forbidden" }, { status: 403 });
-    if (reason.length < 20) return NextResponse.json({ ok: false, error: "production_bypass_reason_required" }, { status: 400 });
+    if (reason.length < BYPASS_REASON_MIN_LENGTH) return NextResponse.json({ ok: false, error: "production_bypass_reason_required" }, { status: 400 });
     try {
       const env = await prisma.environment.findFirst({ where: { id: environmentId, organizationId }, select: { tier: true } });
       if (!env) return NextResponse.json({ ok: false, error: "environment_not_found" }, { status: 404 });

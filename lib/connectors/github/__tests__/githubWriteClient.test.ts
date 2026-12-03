@@ -431,6 +431,19 @@ describe("getWorkflowRun", () => {
 describe("getCommitCiStatus", () => {
   beforeEach(() => vi.clearAllMocks());
 
+  it("does not count V19's own deploy runs (workflow_dispatch) as failed tests", async () => {
+    fetchMock
+      .mockResolvedValueOnce(jsonResponse(200, { state: "pending", total_count: 0, statuses: [] }))
+      .mockResolvedValueOnce(jsonResponse(200, { check_runs: [
+        { name: "Test", status: "completed", conclusion: "success", html_url: "https://github.test/checks/1", check_suite: { id: 10 } },
+        { name: "deploy", status: "completed", conclusion: "failure", html_url: "https://github.test/checks/2", check_suite: { id: 20 } },
+      ] }))
+      .mockResolvedValueOnce(jsonResponse(200, { workflow_runs: [{ check_suite_id: 20 }] }));
+    const result = await getCommitCiStatus({ owner: "acme", repo: "widgets", commitSha: "sha1", installationToken: "tok" });
+    expect(result).toEqual({ ok: true, data: { state: "success", detailsUrl: "https://github.test/checks/1" } });
+    expect(fetchMock).toHaveBeenNthCalledWith(3, expect.stringContaining("/actions/runs?head_sha=sha1&event=workflow_dispatch"), expect.any(Object));
+  });
+
   it("reports no_checks when neither combined status nor check-runs exist", async () => {
     fetchMock
       .mockResolvedValueOnce(jsonResponse(200, { state: "pending", total_count: 0, statuses: [] }))

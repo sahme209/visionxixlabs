@@ -60,7 +60,7 @@
     {
       "href": "/docs/surfaces",
       "source": "app/docs/surfaces/page.tsx",
-      "sourceSha256": "684e88aa90be064173bef951c6d094092ff41d64952d32da9b5ea0fdd3a2c8f7",
+      "sourceSha256": "cd94f47a9e600dae75e61a7fe7926540c809cb4deef96e4befc0de9c7b5c4c0f",
       "fields": [
         "Find the right place to work.",
         "Use the desktop for operational work and the website for public guidance. Start from the task you need to complete, then check its access and next decision.",
@@ -177,7 +177,7 @@
     {
       "href": "/docs/releaseops",
       "source": "app/docs/releaseops/page.tsx",
-      "sourceSha256": "a6bc3ec3782184907a10faf9f09ddb408200d7138324041f1c51e1ddffe58bb5",
+      "sourceSha256": "ab544790fceb2c240624bdd6b8dc06a23226ffea12a3bae345ebc7f2afa3e36b",
       "fields": [
         "ReleaseOps overview.",
         "ReleaseOps is the deployment-governance workflow inside V19 Agent. It records and coordinates work around existing source-control, CI/CD, infrastructure, change-management, and communication systems.",

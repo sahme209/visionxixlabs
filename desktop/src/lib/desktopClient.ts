@@ -116,6 +116,8 @@ export interface AuditIntegrityView {
   sealCount: number;
   unsealedCount: number;
   unsealedRecordCount?: number;
+  /** Of the unsealed events, those from the last two minutes, which a seal always leaves for the next run. */
+  recentUnsealedCount?: number;
   allSealed: boolean;
   signingKeyConfigured: boolean;
   canSeal: boolean;
@@ -131,6 +133,9 @@ export interface EnvironmentVariablesView {
   canEdit: boolean;
 }
 
+export interface WorkspaceCustomRole { id: string; name: string; description?: string | null }
+export interface PendingWorkspaceInvite { email: string; role: string; sentAt: string; expiresAt: string }
+
 export interface WorkspaceMember {
   userId: string;
   role: "owner" | "admin" | "operator" | "security_reviewer" | "finance_viewer" | "read_only";
@@ -138,6 +143,8 @@ export interface WorkspaceMember {
   displayName?: string;
   acceptedAt: string | null;
   updatedAt: string;
+  /** The workspace custom role narrowing this member's built-in role, if any. */
+  customRoleId?: string | null;
 }
 
 export type DesktopIntegrationStatus = {
@@ -205,12 +212,19 @@ export type DatabaseChangeEvidence =
   | { status: "same_commit"; since: string }
   | { status: "unknown"; reason: string };
 
+/** One deploy approval request as the desktop sees it. youApproved: the reader already approved it. */
+export interface DeployApprovalRequestView {
+  id: string; environmentId: string; repositoryFullName: string; commitSha: string; status: string;
+  requiredApprovals: number; approvals: number; createdAt: string; expiresAt: string;
+  kind?: string; reason?: string; requestedBy?: string; youApproved?: boolean; decidedNote?: string;
+}
+
 export interface FanOutStatusDto {
   commit: string;
   matched: number;
   complete: boolean;
   nextRing: number | null | "none";
-  rings: Array<{ ring: number | null; state: "done" | "in_progress" | "ready" | "waiting"; environments: Array<{ id: string; name: string; tier: string; state: "deployed" | "rolled_back" | "failed" | "running" | "ready" | "waiting"; executionId: string | null; waitingFor?: string; detail?: string }> }>;
+  rings: Array<{ ring: number | null; state: "done" | "in_progress" | "ready" | "waiting"; environments: Array<{ id: string; name: string; tier: string; state: "deployed" | "rolled_back" | "failed" | "running" | "ready" | "waiting"; executionId: string | null; waitingFor?: string; detail?: string; promotion?: { fromEnvironmentId: string; fromEnvironmentName: string; executionId: string | null } }> }>;
 }
 
 export interface DeploymentExecution {
@@ -1510,8 +1524,13 @@ export class DesktopClient {
     return this.post(`/api/desktop/environments/deployments/${encodeURIComponent(executionId)}/retry`, {});
   }
 
-  listDeployApprovalsToDecide(): Promise<ApiResult<{ requests: Array<{ id: string; environmentId: string; repositoryFullName: string; commitSha: string; status: string; requiredApprovals: number; approvals: number; createdAt: string; expiresAt: string; kind?: string; reason?: string; requestedBy?: string }> }>> {
+  listDeployApprovalsToDecide(): Promise<ApiResult<{ requests: DeployApprovalRequestView[] }>> {
     return this.get("/api/desktop/deploy-approvals?for=me");
+  }
+
+  /** The approval requests you made, newest first, with how many approvals each has. */
+  listMyDeployApprovals(): Promise<ApiResult<{ requests: DeployApprovalRequestView[] }>> {
+    return this.get("/api/desktop/deploy-approvals");
   }
 
   decideDeployApproval(id: string, decision: "approve" | "reject", note?: string): Promise<ApiResult<{ status: string; approvals: number; requiredApprovals: number }>> {
@@ -1668,9 +1687,21 @@ export class DesktopClient {
     return this.deleteWithBody(`/api/desktop/environments/${encodeURIComponent(environmentId)}/variables`, input);
   }
 
-  renameWorkspace(name: string): Promise<ApiResult<{ name: string }>> {
-    return this.put("/api/desktop/workspace/name", { name });
+  async renameWorkspace(name: string): Promise<ApiResult<{ name: string }>> {
+    const result = await this.put<{ name: string }>("/api/desktop/workspace/name", { name });
+    if (result.ok) {
+      const renamed = typeof result.data?.name === "string" && result.data.name.trim() ? result.data.name : name.trim();
+      for (const listener of this.workspaceRenameListeners) { try { listener(renamed); } catch { /* one listener must not block the rest */ } }
+    }
+    return result;
   }
+
+  private readonly workspaceRenameListeners = new Set<(name: string) => void>();
+  /** Called with the new name right after this app renames the workspace, so cached identity can refresh at once. */
+  subscribeWorkspaceRename = (listener: (name: string) => void): (() => void) => {
+    this.workspaceRenameListeners.add(listener);
+    return () => { this.workspaceRenameListeners.delete(listener); };
+  };
 
   listRepositories(): Promise<ApiResult<{ generatedAt: string; repositories: Array<{ id: string; provider: "github" | "gitlab" | "azuredevops" | "other"; displayName: string; remoteUrl: string; defaultBranch: string; protectionStrength: "strong" | "weak" | "none"; flavorBadge: string | null; openPrCount: number; recentTagCount: number; lastWorkflow: { name: string; state: "queued" | "in_progress" | "completed"; conclusion: string | null; startedAtIso: string | null; commitSha?: string | null; syncedAtIso?: string | null } | null }>; summary: { total: number; byProvider: Record<string, number>; weakProtection: number } }>> {
     return this.get("/api/desktop/repositories");
@@ -1694,8 +1725,28 @@ export class DesktopClient {
     return this.post("/api/desktop/branch-policies", input);
   }
 
-  listWorkspaceMembers(): Promise<ApiResult<{ currentUserId: string; currentRole: string | null; capabilities: string[]; members: WorkspaceMember[] }>> {
+  listWorkspaceMembers(): Promise<ApiResult<{ currentUserId: string; currentRole: string | null; capabilities: string[]; members: WorkspaceMember[]; customRoles?: WorkspaceCustomRole[]; customRolesAvailable?: boolean; pendingInvites?: PendingWorkspaceInvite[] | null }>> {
     return this.get("/api/desktop/workspace-members");
+  }
+
+  /** Remove a member from the workspace (owners and admins; never yourself or an owner). */
+  removeWorkspaceMember(userId: string): Promise<ApiResult<{ userId: string; removed: true; auditRecorded: boolean; keysRevoked: number }>> {
+    return this.post("/api/desktop/workspace-members/remove", { userId });
+  }
+
+  /** Cancel every pending invitation for an email (owners and admins). */
+  cancelWorkspaceInvite(email: string): Promise<ApiResult<{ email: string; cancelled: true }>> {
+    return this.post("/api/desktop/workspace-members/invites/cancel", { email });
+  }
+
+  /** Give a member a workspace custom role, or clear it with null (owners and admins). */
+  assignWorkspaceCustomRole(userId: string, customRoleId: string | null): Promise<ApiResult<{ userId: string; customRoleId: string | null }>> {
+    return this.post("/api/desktop/workspace-members/custom-role", { userId, customRoleId });
+  }
+
+  /** The workspace audit log as CSV or NDJSON (owners and admins), the same export as the cockpit. */
+  exportAuditLog(format: "csv" | "ndjson", days: 1 | 7 | 30 | 90 = 30): Promise<ApiResult<{ filename: string; contentType: string; truncated: boolean; body: string }>> {
+    return this.get(`/api/desktop/audit/export?days=${days}&format=${format}`);
   }
 
   updateWorkspaceMemberRole(userId: string, role: Exclude<WorkspaceMember["role"], "owner">): Promise<ApiResult<{ userId: string; role: string; updatedAt: string }>> {
