@@ -342,7 +342,7 @@ function defaultFriction(p: DesktopPlatform): string {
   switch (p) {
     case "macos-arm":   return "macOS requires Developer ID signing + notarization before Gatekeeper accepts the install.";
     case "macos-intel": return "macOS requires Developer ID signing + notarization before Gatekeeper accepts the install.";
-    case "windows-x64": return "Windows SmartScreen warns on unsigned installers until an EV cert ships.";
+    case "windows-x64": return "The direct Windows installer is not Authenticode-signed, so SmartScreen warns when it is opened by hand; the Microsoft Store edition has no warning.";
     case "linux-x64":   return "Linux packages can be downloaded once signed — SHA-256 verification ships in release notes.";
   }
 }
