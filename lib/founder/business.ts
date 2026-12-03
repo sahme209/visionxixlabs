@@ -55,6 +55,23 @@ export function funnel(steps: ReadonlyArray<{ label: string; count: number }>): 
   return { steps: steps.map((s) => ({ ...s, pct: first > 0 ? Math.round((s.count / first) * 100) : null })) };
 }
 
+/**
+ * The same activation funnel, split into personal and company workspaces. Each stage is the set of
+ * workspaces that reached it; a workspace counts only in its own audience, and "unknown" (no usable
+ * owner email) is left out of both rather than guessed.
+ */
+export function audienceFunnels(
+  orgs: Iterable<string>,
+  audienceOf: (organizationId: string) => "personal" | "company" | "unknown",
+  stages: ReadonlyArray<{ label: string; reached: ReadonlySet<string> | null }>,
+): { personal: Funnel; company: Funnel; unknown: number } {
+  const groups = { personal: [] as string[], company: [] as string[] };
+  let unknown = 0;
+  for (const org of orgs) { const a = audienceOf(org); if (a === "unknown") unknown += 1; else groups[a].push(org); }
+  const build = (members: string[]) => funnel(stages.map((s) => ({ label: s.label, count: s.reached === null ? members.length : members.filter((o) => s.reached!.has(o)).length })));
+  return { personal: build(groups.personal), company: build(groups.company), unknown };
+}
+
 export interface RoadmapCandidate { kind: "doc_gap" | "fix_page" | "follow_up"; title: string; reason: string; weight: number }
 /**
  * Roadmap candidates an agent proposes from what customers asked and said: repeated questions Ask V19

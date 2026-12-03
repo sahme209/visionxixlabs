@@ -85,6 +85,7 @@ export default async function PlansPage({ searchParams }: { searchParams?: Promi
             <li>No V19 monthly cap on deployments through your own runner</li>
             <li>Approval gates, audit history and recovery included</li>
             <li>No card required to create a workspace</li>
+            <li>Free for personal projects too: <Link href="/personal" className="underline underline-offset-4">guard your own deploys and AI agent</Link></li>
           </ul>
           <div className="mt-auto pt-8">
             <Link href="/download" className="flex min-h-11 items-center justify-center rounded-lg bg-zinc-100 px-5 text-sm font-semibold text-zinc-950 transition hover:bg-white">Download V19 to create a workspace</Link>
