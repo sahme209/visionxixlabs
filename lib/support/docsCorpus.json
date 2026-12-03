@@ -76,28 +76,28 @@
    "title": "Create a key",
    "text": "Name the key, choose its permissions and choose when it expires (7 to 90 days). Permissions are grouped by job: Approvals and policy: request approvals and report outcomes, check policy and read approval status, propose policy changes (a different admin approves them in Governance). Read: pipeline runs and environment variables, the release gate, webhook endpoints, configuration as code, certificates and their expiry, and the audit log. CI and deployments: report deployment check results, request governed deployments (every gate still applies), report deployment outputs and read the previous stage's, tag deployments and add notes. Changes outside code: record change ticket approvals, submit config, flag, policy, database and IAM changes through the gates, and deliver cloud and cluster audit records for bypass detection. Operations: start a deployment freeze (only owners and admins can end one early), report SLO request counts, and ask to run a runbook from an alert or script (a person always approves the run). Owners and admins only: stream the audit log, set config contracts, reset an error budget with a reason, manage tracked certificates, manage deployment status badges, and provision users with SCIM. Wildcard, trigger and admin permissions are not available here. To release without the desktop app, choose Release agent preset . It fills in a 90-day key that can request deployments and add notes. Its deployments run as you through every gate, and you can't approve them you",
    "source": "app/docs/api-keys/page.tsx",
-   "sourceSha256": "d1c4e5185f41bfb298cbacc802b5cdec0abc2d20a4f82ef7606de838b31e1a1c"
+   "sourceSha256": "32b9390047c5820ef7f7e846af616d78caec3b1db441e0ef39150e0c29cd406d"
   },
   {
    "href": "/docs/api-keys#duties",
    "title": "Separation of duties",
    "text": "The person who creates a key is recorded. Its creator can't approve deployments requested with that key. Agent gateway requests made with the key must be decided by another owner or admin. The one exception is a workspace with a single owner or admin whose team hasn't changed in the last 24 hours: that person may decide, and the audit log marks the decision as theirs.",
    "source": "app/docs/api-keys/page.tsx",
-   "sourceSha256": "d1c4e5185f41bfb298cbacc802b5cdec0abc2d20a4f82ef7606de838b31e1a1c"
+   "sourceSha256": "32b9390047c5820ef7f7e846af616d78caec3b1db441e0ef39150e0c29cd406d"
   },
   {
    "href": "/docs/api-keys#revoke",
    "title": "Revoke a key",
    "text": "Revoke a key from the list as soon as it may have been exposed or is no longer needed. Revocation takes effect immediately and is recorded in the audit log. A workspace can hold up to 20 active keys.",
    "source": "app/docs/api-keys/page.tsx",
-   "sourceSha256": "d1c4e5185f41bfb298cbacc802b5cdec0abc2d20a4f82ef7606de838b31e1a1c"
+   "sourceSha256": "32b9390047c5820ef7f7e846af616d78caec3b1db441e0ef39150e0c29cd406d"
   },
   {
    "href": "/docs/api-keys#ci",
    "title": "Use a key in CI",
    "text": "Two endpoints are built for pipelines. With read pipeline runs , GET /api/v1/environments/{\" \"}/variables returns an environment's resolved configuration and its fingerprint, so a deployment can load its settings and record which configuration it used. With report deployment check results , POST /api/v1/checks/results records the result of a deployment check for a commit; the workflow generated on the Checks page uses it when the repository has a V19_API_KEY secret. With request governed deployments from CI , a pipeline asks V19 to deploy and every gate still applies (freezes, change windows, branch policy, approvals, checks). A gate refusal returns its code, for example deploy_approval_required ; retry with the same Idempotency-Key after people approve. From Bash, use the vxl CLI: On Windows runners, call the same API from PowerShell: {`$H = @ $Body = @ | ConvertTo-Json Invoke-RestMethod -Method Post -Uri \"https://visionxixlabs.com/api/v1/deployments\" -Headers $H -ContentType \"application/json\" -Body $Body`} Store the key as a repository secret, give it only the permissions those calls need, and choose a short expiry. Each key can make up to 120 calls a minute (a 429 response carries Retry-After ), and every workspace can make at least 100,000 API calls a month. Every SDK has matching methods.",
    "source": "app/docs/api-keys/page.tsx",
-   "sourceSha256": "d1c4e5185f41bfb298cbacc802b5cdec0abc2d20a4f82ef7606de838b31e1a1c"
+   "sourceSha256": "32b9390047c5820ef7f7e846af616d78caec3b1db441e0ef39150e0c29cd406d"
   },
   {
    "href": "/docs/approval-workflow#risk",

@@ -275,7 +275,9 @@ function friendlyLoadError(code: string): string {
   return KNOWN_LOAD_ERRORS[code] ?? plainError(code, "Deployment requests couldn't be loaded. Try again shortly.");
 }
 
-export function DeploymentRequestsView({ active = true, onIntakeOpenChange, savedRelease, savedReleaseSection, resumeIntake, onReviewAgentPlans, onRecoverSavedRelease, activityWorkspace, onInspectReleaseBatches, pendingPlaybookAttempts, releaseClosureDrafts, deployArea }: {
+export function DeploymentRequestsView({ active = true, onIntakeOpenChange, savedRelease, savedReleaseSection, resumeIntake, onReviewAgentPlans, onRecoverSavedRelease, activityWorkspace, onInspectReleaseBatches, pendingPlaybookAttempts, releaseClosureDrafts, deployArea, onConnectGithub }: {
+  /** Opens the GitHub connection (Settings → Integrations). */
+  onConnectGithub?: () => void;
   active?: boolean;
   onIntakeOpenChange?: (open: boolean) => void;
   savedRelease?: SavedReleaseLink;
@@ -771,7 +773,7 @@ export function DeploymentRequestsView({ active = true, onIntakeOpenChange, save
 
   const directoryFreshness = lastSuccessfulLoadAt && (
     <p role="status" className="release-directory-freshness">
-      {loading ? "Refreshing releases…" : `Service last responded ${lastSuccessfulLoadAt.toLocaleString()}.`}
+      {loading ? "Refreshing releases…" : `Updated ${lastSuccessfulLoadAt.toLocaleTimeString()}.`}
       {!loading && exactUnavailable && <span className="sr-only"> The saved release version could not be verified.</span>}
     </p>
   );
@@ -803,7 +805,7 @@ export function DeploymentRequestsView({ active = true, onIntakeOpenChange, save
       </div>
 
       {!loading && !loadError && !showForm && !showResolutionDraft && <LoadedReleaseSummary requests={requests} runs={executions} />}
-      {!showForm && !showResolutionDraft && <PipelineRunMap />}
+      {!showForm && !showResolutionDraft && <PipelineRunMap onConnectGithub={onConnectGithub} />}
       {!showForm && !showResolutionDraft && deployArea}
 
       {resumeIntake && <p role="status" className="glass-card p-3 text-sm text-zinc-300">Your release intake is still in progress. Finish or leave it before opening another saved release.</p>}
@@ -884,8 +886,8 @@ export function DeploymentRequestsView({ active = true, onIntakeOpenChange, save
       )}
       {!loading && !loadError && !exactLookupFailed && requests.length === 0 && (
         <StateCard>
-          No deployment requests exist in this workspace. Start a request to capture scope,
-          authority, production trigger, validation, evidence, and rollback requirements.
+          No planned releases yet. Use a planned release when a change needs a change window,
+          named owners, validation steps and a rollback plan. To ship a change now, use Deploy above.
         </StateCard>
       )}
         <FocusedReleaseWorkspace key={draftIdentity.current.key} retainDisplayedRelease={retainDisplayedRelease}
@@ -1336,7 +1338,7 @@ function LoadedReleaseSummary({requests, runs}: {requests: DeploymentRequestSumm
   const rate = outcomes === undefined ? "…" : outcomes === null ? "Unavailable" : outcomes.successRate === null ? "—" : `${outcomes.successRate}%`;
   const median = outcomes === undefined ? "…" : outcomes === null ? "Unavailable" : outcomes.medianSeconds === null ? "—" : formatOutcomeDuration(outcomes.medianSeconds);
   const metrics: Array<{label: string; value: string; window?: string; title?: string; tone?: StatusTone; shape?: StatusShape}> = [
-    {label: "Loaded requests", value: requests.length.toLocaleString()},
+    {label: "Planned releases", value: requests.length.toLocaleString()},
     {label: "Submitted", value: requests.filter(request => request.status === "submitted").length.toLocaleString(), tone: "amber", shape: "waiting"},
     {label: "Run success rate", value: rate, window: windowLabel, ...(outcomes?.successRate != null ? {tone: "green" as const, shape: "success" as const} : {}),
       title: outcomes ? `${outcomes.succeeded} succeeded, ${outcomes.failed} failed of ${outcomes.recorded} recorded workflow runs${outcomes.truncated ? " (first 5,000)" : ""}` : undefined},

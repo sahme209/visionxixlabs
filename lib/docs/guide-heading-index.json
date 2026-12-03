@@ -391,7 +391,7 @@
     {
       "href": "/docs/api-keys",
       "source": "app/docs/api-keys/page.tsx",
-      "sourceSha256": "d1c4e5185f41bfb298cbacc802b5cdec0abc2d20a4f82ef7606de838b31e1a1c",
+      "sourceSha256": "32b9390047c5820ef7f7e846af616d78caec3b1db441e0ef39150e0c29cd406d",
       "fields": [
         "Create a scoped, expiring key.",
         "Owners and admins manage keys on Control → API keys. Keys get only the permissions you tick, from reading status to requesting governed deployments.",

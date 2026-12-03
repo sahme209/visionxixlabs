@@ -429,7 +429,7 @@ it("keeps catalogue and inspector status consistent and exposes only recorded ti
   fireEvent.click(within(gcp).getByRole("button", {name: "Close details"}));
   fireEvent.click(screen.getByRole("button", {name: "Inspect Microsoft Teams"}));
   const teams = screen.getByRole("dialog");
-  expect(within(teams).getByText("admin setup required")).toBeTruthy();
+  expect(within(teams).getByText("Not available yet")).toBeTruthy();
   expect(teams.querySelector("time")).toBeNull();
   fireEvent.click(within(teams).getByRole("button", {name: "Close details"}));
   fireEvent.click(screen.getByRole("button", {name: "Inspect Safe change"}));

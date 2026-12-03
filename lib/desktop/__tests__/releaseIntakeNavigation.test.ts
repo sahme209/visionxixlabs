@@ -757,9 +757,9 @@ it("counts loaded release records without claiming deployment outcomes", async (
   render(createElement(App));
   await screen.findByRole("button", {name: /Payments staging v3/});
   const summary = within(screen.getByLabelText("Loaded release summary"));
-  expect(summary.getByText("Loaded requests").nextElementSibling?.textContent).toBe("2");
-  expect(summary.getByText("Draft requests").nextElementSibling?.textContent).toBe("2");
-  expect(summary.getByText("Submitted requests").nextElementSibling?.textContent).toBe("0");
+  expect(summary.getByText("Planned releases").nextElementSibling?.textContent).toBe("2");
+  expect(summary.getByText("Drafts").nextElementSibling?.textContent).toBe("2");
+  expect(summary.getByText("Waiting for review").nextElementSibling?.textContent).toBe("0");
   expect(summary.getByText(/Workflow runs/)).toBeTruthy();
   expect(summary.queryByText(/success|health/i)).toBeNull();
 });

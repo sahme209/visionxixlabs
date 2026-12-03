@@ -12,10 +12,10 @@ Choose a button to open its destination:
 
 | Home control | Destination | Purpose shown on Home |
 | --- | --- | --- |
-| Build with AI | Agent (`agent`) | Research, develop and work with code |
-| Delegate a task | Axiom Bot (`axiom-bot`) | Saved tasks and AI responses; app changes require exact review |
-| Deploy and Manage | Releases (`deployment-requests`) | Scope a release, review actions and follow delivery evidence |
-| Automate Operations | Batches (`airflow-automation`) | Monitor batches and prepare operations; copy says an Airflow connection is required |
+| Work with the Agent | Agent (`agent`) | Research, develop and work with code |
+| Run a saved task | Axiom Bot (`axiom-bot`) | Saved tasks and AI responses; app changes require exact review |
+| Deploy a change | Releases (`deployment-requests`) | Scope a release, review actions and follow delivery evidence |
+| Airflow batches | Batches (`airflow-automation`) | Monitor batches and prepare operations; copy says an Airflow connection is required |
 
 Each callback only selects a destination through App's navigation handler. Choosing one does not itself submit an AI request, create a task, execute a release or trigger an Airflow run. Navigation may mount destination components with their own reads and lifecycle effects; this guide does not claim that opening a section performs no network activity. Home has no disabled, busy, empty-result or error variant for these buttons. An Airflow connection is a destination workflow prerequisite, not a Home-button disabling condition. If the wrong destination opens, choose another sidebar item or Axiom home. Review the destination's own state and prerequisites before taking any subsequent action.
 
@@ -54,3 +54,7 @@ Settings hides this sidebar and top bar. App wires its close callback to the rem
 Destination render errors within WorkspaceViewBoundary show **This view could not be displayed**, **Retry** and **Return to Agent**. Retry clears the boundary failure and increments a key, remounting its children; Return to Agent also resets that boundary and navigates to Agent. Remounting may lose unsaved local child state. The notice says the session is still active, but the boundary does not reverify credentials or establish provider outcomes. These buttons recover rendering, not a failed external operation. Review any uncertain action in its destination before retrying it. The boundary does not wrap Home, Sidebar, TopBar or the command dialog and does not promise to catch asynchronous request errors there.
 
 No runtime checks, tests, build, browser, provider, database, native-helper or security-scanner work was performed for this guide. Source bindings freeze exact whole-file and inclusive-range bytes for independent review. No mutable master hash, runtime registration, media asset or customer/release approval is created.
+
+## Get set up (first-run checklist)
+
+A new workspace sees **Get set up** under the greeting on Home: **Connect GitHub** (opens Settings → Integrations), **Create environments** (Settings → Environments), **Deploy once** (opens the Deploy area in Deployments) and **Add an approver** (Settings → Permissions, to invite an owner or admin other than you; production approvals must come from someone other than the person deploying). Each step reads the service: a repository the V19 GitHub App can see, at least one environment, at least one recorded deployment in the last 30 days, and a second owner or admin or a pending invite. A step the app could not check stays unticked. The card disappears when all four are done, or when you choose **Hide** (remembered on this computer for this workspace).

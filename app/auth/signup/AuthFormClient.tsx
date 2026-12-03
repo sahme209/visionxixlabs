@@ -163,7 +163,7 @@ function SignUpForm() {
             </div>
             <h1 className="mb-2 text-3xl font-normal tracking-[-0.045em]">Create your account</h1>
             <p className="text-sm text-zinc-500 mb-8">
-              {desktopChallenge ? "Create the identity used to pair this installed application." : "Create your V19 account. It is free to start."} Account creation does not include production access.
+              {desktopChallenge ? "Create your account, then you’ll come back to the desktop app." : "Create your V19 account. It is free to start."}
             </p>
 
             <form onSubmit={handleSubmit} className="space-y-4">

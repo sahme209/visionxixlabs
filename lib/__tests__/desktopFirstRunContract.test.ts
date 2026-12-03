@@ -234,7 +234,7 @@ describe("desktop first-run contract", () => {
     const signIn = readFileSync(join(root, "desktop/src/views/DesktopSignInView.tsx"), "utf8");
     const { core: resolver } = readMountedResolverCore();
     expect(signIn).not.toContain("onPreview");
-    expect(signIn).toContain("never substitutes sample records");
+    expect(signIn).toContain("Change safety for regulated teams.");
     expect(resolver).toContain('token.startsWith("vxlk_")');
     expect(resolver).toContain('credentialKind: "api_key"');
     expect(resolver).toContain('credentialKind: "desktop_session"');

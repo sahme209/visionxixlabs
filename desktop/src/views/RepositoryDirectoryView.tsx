@@ -27,7 +27,7 @@ type Repository = z.output<typeof repositoryList>["repositories"][number];
 type Directory = {state: "loading" | "unavailable"} | {state: "ready"; rows: Repository[]};
 const pageSize = 8;
 const workflowFilters = [
-  {id: "all", label: "All repositories", summary: "registered repositories"},
+  {id: "all", label: "All repositories", summary: "repositories"},
   {id: "success", label: "Successful workflow", summary: "successful workflows"},
   {id: "failure", label: "Failed workflow", summary: "failed workflows"},
   {id: "unrecorded", label: "No recorded workflow", summary: "without recorded workflow"},
@@ -189,7 +189,7 @@ export function RepositoryDirectoryView({active, canRead, onOpenLocal, onConnect
           onClick={() => { if (active && directory.state !== "loading") { setDirectory({state: "loading"}); setRefresh(value => value + 1); } }}>
           <RefreshCw size={15} aria-hidden="true"/>Refresh directory
         </button>}
-        {onConnect && <button type="button" className="btn-secondary" onClick={onConnect}>Connection settings</button>}
+        {onConnect && <button type="button" className={rows.length ? "btn-secondary" : "btn-primary"} onClick={onConnect}>{rows.length ? "GitHub connection" : "Connect GitHub"}</button>}
         <button ref={localEditorButton} type="button" className="btn-secondary" onClick={() => {restoreLocalFocus.current = true; onOpenLocal();}}>Open local editor</button>
       </div>
     </header>
@@ -291,7 +291,7 @@ export function RepositoryDirectoryView({active, canRead, onOpenLocal, onConnect
             </tr>)}</tbody>
           </table>
         </div>}
-        {!visible.length && <p role="status">{rows.length ? "No matching repositories." : "No repositories are registered."}</p>}
+        {!visible.length && <p role="status">{rows.length ? "No matching repositories." : "No repositories yet. Connect GitHub and choose which repositories V19 can see."}</p>}
         {!!visible.length && <div className="studio-repository-page-row">
           <p aria-live="polite">Showing {start + 1}–{start + visible.length} of {matching.length} matching repositories</p>
           {pageCount > 1 && <nav aria-label="Repository pages" className="studio-repository-pages">

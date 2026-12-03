@@ -75,7 +75,7 @@ function sendRunAction(repo: string, runId: number, action: PipelineRunAction) {
 
 type Load<T> = { kind: "loading" } | { kind: "error"; error: string } | { kind: "ready"; data: T };
 
-export function PipelineRunMap() {
+export function PipelineRunMap({ onConnectGithub }: { onConnectGithub?: () => void } = {}) {
   const [list, setList] = useState<Load<PipelineRunList>>({ kind: "loading" });
   const [repository, setRepository] = useState<string | null>(null);
   const [runId, setRunId] = useState<number | null>(null);
@@ -137,7 +137,7 @@ export function PipelineRunMap() {
       </header>
       {list.kind === "loading" && <p className="run-map-note">Loading runs…</p>}
       {list.kind === "error" && <p role="alert" className="run-map-note">{ERRORS[list.error] ?? "Runs could not be loaded."}</p>}
-      {list.kind === "ready" && !list.data.repositories.length && <p className="run-map-note">No GitHub repositories are connected yet. Connect the V19 GitHub App and your runs appear here.</p>}
+      {list.kind === "ready" && !list.data.repositories.length && <p className="run-map-note">No GitHub repositories are connected yet. Connect GitHub and your runs appear here.{onConnectGithub && <> <button type="button" className="btn-secondary ml-2" onClick={onConnectGithub}>Connect GitHub</button></>}</p>}
       {list.kind === "ready" && list.data.repositories.length > 0 && !list.data.runs.length && <p className="run-map-note">No workflow runs yet in this repository.</p>}
       {view?.kind === "loading" && <p className="run-map-note">Reading the run from GitHub…</p>}
       {view?.kind === "error" && <p role="alert" className="run-map-note">{ERRORS[view.error] ?? "This run could not be read."}</p>}

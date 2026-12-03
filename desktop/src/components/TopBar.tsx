@@ -12,8 +12,8 @@ const VIEW_TITLES: Partial<Record<View, { title: string; subtitle: string }>> = 
   "airflow-automation": { title: "Batches", subtitle: "Monitor Airflow workflows and review batch operations" },
   "repository-workspace": { title: "Repositories", subtitle: "Browse local files, review changes and manage repository sync" },
   "plugins-skills": { title: "Apps & Skills", subtitle: "Connected apps and reusable skills" },
-  docs: { title: "Documentation", subtitle: "Product guidance and operating references" },
-  settings: { title: "Settings", subtitle: "Authentication and workstation configuration" },
+  docs: { title: "Documentation", subtitle: "Guides, how-tos and reference" },
+  settings: { title: "Settings", subtitle: "Workspace, team, security and your preferences" },
 };
 
 export function TopBar({ activeView, identity, onOpenCommands, onToggleSplit, splitActive = false, welcome = false, onOpenHelp }: { activeView: View; identity: VerifiedDesktopIdentity; onOpenCommands?: () => void; onToggleSplit?: () => void; splitActive?: boolean; welcome?: boolean; onOpenHelp?: () => void }) {
@@ -33,7 +33,7 @@ export function TopBar({ activeView, identity, onOpenCommands, onToggleSplit, sp
   return (
     <header className="workspace-topbar studio-topbar drag">
       <div className="studio-breadcrumb" role="group" aria-label="Current view" title={meta.subtitle}>
-        <span className="studio-breadcrumb-root">Workspace</span>
+        <span className="studio-breadcrumb-root truncate max-w-[220px]" title={identity.organizationId}>{identity.workspaceName ?? "Workspace"}</span>
         <ChevronRight aria-hidden="true" size={13} className="studio-breadcrumb-root" />
         <h2 className="truncate">{meta.title}</h2>
         <span className="workspace-topbar-description sr-only">{meta.subtitle}</span>
@@ -68,8 +68,9 @@ export function TopBar({ activeView, identity, onOpenCommands, onToggleSplit, sp
           <div className="workspace-access-panel studio-access-panel">
             <p className="text-xs font-medium text-zinc-200">{accessLabel}</p>
             <p className="mt-2 text-xs text-zinc-400">Current workspace</p>
+            {identity.workspaceName && <p className="mt-1 text-xs text-zinc-200">{identity.workspaceName}</p>}
             <p className="mt-1 break-all text-xs text-zinc-400">{workspace}</p>
-            <p className="mt-4 text-xs text-zinc-400">{identity.kind === "desktop_session" ? "Paired desktop session" : "API key session"}</p>
+            <p className="mt-4 text-xs text-zinc-400">{identity.kind === "desktop_session" ? "Signed in on this computer" : "Signed in with an administrator key"}</p>
             <p className="mt-1 text-xs text-zinc-400">{accessActive ? "Service-verified workspace access" : "Workspace access requires attention"}</p>
             {onToggleSplit && (
               <button type="button" aria-pressed={splitActive} onClick={() => { closeAccess(); onToggleSplit(); }} className="workspace-header-button mt-3" title="Switch between focused chat and the editor workspace">
