@@ -25,7 +25,7 @@ A small open-weights model, fine-tuned on V19's own rules, that runs on the cust
 - `ml/v19-ai/eval.mjs` — runs any Ollama or OpenAI-compatible endpoint against the test set. Oracle scores 100; constant baseline scores 36.9 (the floor).
 - `.github/workflows/v19-ai-benchmark.yml` — free CPU benchmark of licence-safe small models (Apache-2.0 / MIT only) on every V19 AI change.
 - `ml/v19-ai/Modelfile` — builds the `v19-ai` slot locally from the current base model.
-- `ml/v19-ai/finetune/` — LoRA training (TRL + PEFT) and GGUF export. Not run yet; needs one rented GPU.
+- `ml/v19-ai/finetune/` — LoRA training (TRL + PEFT), strict LoRA merge (`merge_lora.py`), GGUF export, the ship rule checked from the eval reports (`ship_rule.py`) and Hugging Face publishing of a shipped GGUF (`publish_hf.py`). Run on free Kaggle T4s via `v19-ai-kaggle.ipynb`; run 8 (2026-12-03) passed the ship rule.
 
 ## Builds on
 
