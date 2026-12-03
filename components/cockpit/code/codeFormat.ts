@@ -42,3 +42,15 @@ export function languageOf(path: string): string {
 export function shortSha(sha: string): string {
   return sha.slice(0, 7);
 }
+
+/** Border and text color for a label chip, from the server's hex color. */
+export function labelStyle(color: string | null): { borderColor: string; color: string } | undefined {
+  const hex = (color ?? "").replace("#", "");
+  return /^[0-9a-f]{6}$/i.test(hex) ? { borderColor: `#${hex}66`, color: `#${hex}` } : undefined;
+}
+
+/** Who opened an issue in V19 (from the note V19 adds to the body) and the body without that note. */
+export function openedInV19By(body: string): { name: string; body: string } | null {
+  const match = /\n?\n?_Opened in V19 by \*\*(.{1,120}?)\*\*\._\s*$/.exec(body);
+  return match ? { name: match[1], body: body.slice(0, match.index) } : null;
+}

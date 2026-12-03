@@ -10,20 +10,22 @@ import { DiffFileCard } from "../CodeViews";
 import { OpenPullForm } from "../CodeClientBits";
 import { parseUnifiedDiff } from "@/lib/integrations/forgejo/unifiedDiff";
 import type { CodeLineComment } from "@/lib/integrations/forgejo/forgejoCodeClient";
+import { groupLineThreads } from "@/lib/integrations/forgejo/lineThreads";
 
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.clearAllMocks(); });
 const HEAD = "a".repeat(40);
 const file = parseUnifiedDiff("diff --git a/src/r.ts b/src/r.ts\n--- a/src/r.ts\n+++ b/src/r.ts\n@@ -1,2 +1,2 @@\n keep\n-old line\n+new line\n").files[0];
-const comment = (over: Partial<CodeLineComment>): CodeLineComment => ({ id: 1, reviewId: 1, login: "lee", body: "Why?", path: "src/r.ts", side: "new", line: 2, commitId: HEAD, createdAt: "2026-12-03T00:00:00Z", resolved: false, ...over });
+const comment = (over: Partial<CodeLineComment>): CodeLineComment => ({ id: 1, reviewId: 1, login: "lee", body: "Why?", path: "src/r.ts", side: "new", line: 2, commitId: HEAD, createdAt: "2026-12-03T00:00:00Z", resolved: false, lineText: null, ...over });
 const target = { repository: "acme/api", number: 3, headSha: HEAD };
+const context = { ...target, headRef: "feature/r", open: true };
 
 describe("DiffFileCard line comments", () => {
   it("shows a comment under its line, unwraps V19's header, and lists outdated ones below", () => {
-    render(createElement(DiffFileCard, { file, owners: [], flags: [], waitingForOwner: false, target, botLogin: "v19-bot", lineComments: [
+    render(createElement(DiffFileCard, { file, owners: [], flags: [], waitingForOwner: false, target, context, botLogin: "v19-bot", threads: groupLineThreads([
       comment({ id: 1, login: "v19-bot", body: "**Sam** (via V19):\n\nAdd jitter" }),
       comment({ id: 2, side: "old", line: 2, body: "Removed on purpose?" }),
       comment({ id: 3, commitId: "b".repeat(40), line: 9, body: "Old note" }),
-    ] }));
+    ]) }));
     const rows = screen.getAllByRole("row");
     const newLine = rows.findIndex((row) => row.textContent?.includes("new line"));
     expect(rows[newLine + 1].textContent).toContain("Sam");
@@ -31,7 +33,7 @@ describe("DiffFileCard line comments", () => {
     expect(rows[newLine + 1].textContent).toContain("Add jitter");
     const oldLine = rows.findIndex((row) => row.textContent?.includes("old line"));
     expect(rows[oldLine + 1].textContent).toContain("Removed on purpose?");
-    expect(screen.getByText(/Comments on earlier commits/)).toBeTruthy();
+    expect(screen.getByText(/Outdated conversations/)).toBeTruthy();
     expect(screen.getByText(/commit bbbbbbb \(outdated\)/)).toBeTruthy();
   });
 

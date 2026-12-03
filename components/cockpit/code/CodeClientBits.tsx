@@ -2,8 +2,9 @@
 
 import { useRouter } from "next/navigation";
 import { useState, type ReactNode } from "react";
-import { GitBranch, GitMerge, GitPullRequest, Sparkles, Check, Plus } from "lucide-react";
+import { GitBranch, GitMerge, GitPullRequest, Sparkles, Check, Plus, FilePen } from "lucide-react";
 import { hasChangeTicket } from "@/lib/integrations/forgejo/mergeCheck";
+import { suggestionTemplate } from "@/lib/integrations/forgejo/suggestions";
 
 /**
  * Interactive parts of the V19 Code pages. They talk to
@@ -201,11 +202,13 @@ const LINE_COMMENT_ERROR: Record<string, string> = {
  * One diff line. With a target, hovering shows a "+" that opens a comment
  * box right under the line, like a code review on GitHub.
  */
-export function CommentableRow({ target, path, side, line, oldNumber, newNumber, className, children }: {
+export function CommentableRow({ target, path, side, line, lineText = null, oldNumber, newNumber, className, children }: {
   target: LineCommentTarget | null;
   path: string;
   side: "new" | "old";
   line: number | null;
+  /** The line's text, so a reviewer can suggest a change to it (new side only). */
+  lineText?: string | null;
   oldNumber: number | null;
   newNumber: number | null;
   className: string;
@@ -247,6 +250,11 @@ export function CommentableRow({ target, path, side, line, oldNumber, newNumber,
             <div className="mt-2 flex items-center gap-2">
               <button type="button" disabled={state.kind === "busy" || text.trim().length === 0} onClick={() => void send()} className="rounded-lg bg-zinc-100 px-3 py-1 text-xs font-medium text-zinc-950 disabled:opacity-50">{state.kind === "busy" ? "Posting…" : "Comment"}</button>
               <button type="button" onClick={() => { setOpen(false); setState({ kind: "idle" }); }} className="rounded-lg border border-white/12 px-3 py-1 text-xs text-zinc-300 hover:bg-white/5">Cancel</button>
+              {side === "new" && lineText !== null && !text.includes("suggestion\n") && (
+                <button type="button" onClick={() => setText((current) => `${current.trim() ? `${current.trimEnd()}\n\n` : ""}${suggestionTemplate(lineText)}`)} className="inline-flex items-center gap-1 rounded-lg border border-emerald-400/30 px-2.5 py-1 text-xs text-emerald-100 hover:bg-emerald-400/10" title="Propose new text for this line. The author can apply it in one click.">
+                  <FilePen aria-hidden className="h-3.5 w-3.5" />Suggest a change
+                </button>
+              )}
               <span className="text-[11px] text-zinc-500">Posted by V19 with your name, on commit {target?.headSha.slice(0, 7)}.</span>
             </div>
             {state.kind === "error" && <p role="alert" className="mt-2 text-xs text-amber-200">{state.text}</p>}
