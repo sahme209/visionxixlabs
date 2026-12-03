@@ -3576,11 +3576,72 @@ model HostingServer {
   lastSeenAt          DateTime?
   createdByUserId     String
   revokedAt           DateTime?
+  /// HTTPS status of each routed domain, as the agent last checked it: [{ domain, ok, issuer, validTo, error }].
+  routeStatus         Json?
   createdAt           DateTime  @default(now())
   updatedAt           DateTime  @updatedAt
 
   @@unique([organizationId, name])
   @@index([organizationId])
+}
+
+/// A hosted app: one repository V19 builds and runs on hosting servers, across environments and pull-request previews.
+model HostingApp {
+  id                 String   @id @default(cuid())
+  organizationId     String
+  /// Short name used for container slots and default URLs (lowercase letters, numbers, dashes).
+  slug               String
+  name               String
+  repositoryFullName String
+  /// "dockerfile": V19 builds the image on the server from the repository's Dockerfile. "image": CI builds it (build-once digest).
+  buildMode          String   @default("dockerfile")
+  dockerfilePath     String   @default("Dockerfile")
+  imageRepository    String   @default("")
+  port               Int      @default(3000)
+  healthPath         String   @default("/")
+  /// Names of V19 secrets (Services → Secrets) this app receives as environment variables. Others never leave V19.
+  secretNames        String[] @default([])
+  /// Each same-repository pull request gets its own preview on previewServerId.
+  previewsEnabled    Boolean  @default(true)
+  previewServerId    String?
+  createdByUserId    String
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  @@unique([organizationId, slug])
+  @@unique([organizationId, repositoryFullName])
+  @@index([organizationId])
+}
+
+/// Bounded log lines for a rollout: build output, rollout steps, and app output while someone watches.
+model HostingLogChunk {
+  id             BigInt   @id @default(autoincrement())
+  organizationId String
+  rolloutId      String
+  /// build | deploy | app
+  stream         String
+  text           String
+  createdAt      DateTime @default(now())
+
+  @@index([rolloutId, id])
+  @@index([createdAt])
+}
+
+/// One minute of a hosting server's load, as its agent measured it. Kept for 48 hours.
+model HostingMetricSample {
+  id             BigInt   @id @default(autoincrement())
+  organizationId String
+  serverId       String
+  at             DateTime @default(now())
+  cpuPercent     Float
+  memoryUsedMb   Int
+  memoryTotalMb  Int
+  diskUsedMb     Int
+  diskTotalMb    Int
+  /// Per app: [{ slot, cpuPercent, memoryMb }]
+  apps           Json?
+
+  @@index([serverId, at])
 }
 
 /// Where one repository runs in one environment when it is hosted by V19: a slot on a hosting server.
@@ -3592,7 +3653,12 @@ model HostingTarget {
   serverId           String
   /// Unique per server; names the app's containers and its settings file on the server.
   slot               String
-  /// Image repository without tag or digest, e.g. ghcr.io/acme/web
+  /// The hosted app this target belongs to (null for targets made before apps existed).
+  appId              String?
+  /// "image" (CI-built, digest-pinned) or "dockerfile" (built on the server from the deployed commit).
+  buildMode          String   @default("image")
+  dockerfilePath     String?
+  /// Image repository without tag or digest, e.g. ghcr.io/acme/web ("" when V19 builds from the Dockerfile)
   imageRepository    String
   port               Int
   healthPath         String
@@ -3609,14 +3675,31 @@ model HostingTarget {
 model HostingRollout {
   id                 String    @id @default(cuid())
   organizationId     String
-  targetId           String
+  /// Null for pull-request previews, which belong to the app rather than an environment.
+  targetId           String?
   serverId           String
-  environmentId      String
+  environmentId      String?
   repositoryFullName String
   slot               String
-  /// The DeploymentExecution this rollout carries out.
-  executionId        String    @unique
-  /// Digest-pinned image reference: repository@sha256:...
+  appId              String?
+  /// "release" (a governed deploy or rollback) or "preview" (a pull request).
+  kind               String    @default("release")
+  pullRequestNumber  Int?
+  pullRequestTitle   String?
+  branch             String?
+  /// The DeploymentExecution this rollout carries out (null for previews).
+  executionId        String?   @unique
+  /// "image": run `image`. "dockerfile": build `commitSha` on the server first, then run what was built.
+  buildMode          String    @default("image")
+  dockerfilePath     String?
+  /// The local image ID (sha256:...) the server built, so rollbacks and promotions on the same server reuse the exact bytes.
+  builtImageId       String?
+  triggeredByUserId  String?
+  /// While set and in the future, the agent streams this rollout's app output to V19.
+  logsWatchedUntil   DateTime?
+  /// Previews: when the pull request closed and the server was told to remove it.
+  removedAt          DateTime?
+  /// Digest-pinned image reference: repository@sha256:..., a local image ID, or v19-build/<slot>:<commit> before a build
   image              String
   commitSha          String
   port               Int
@@ -3624,7 +3707,7 @@ model HostingRollout {
   domains            String[]  @default([])
   /// Plain configuration variables at dispatch: [[key, value], ...]. Never secrets.
   config             Json?
-  /// pending | pulling | starting | healthy | failed | superseded
+  /// pending | building | pulling | starting | healthy | failed | superseded | removed
   status             String    @default("pending")
   reason             String?
   /// Last log lines the agent reported (bounded, secret-looking values removed).
@@ -3636,6 +3719,7 @@ model HostingRollout {
 
   @@index([serverId, slot, createdAt])
   @@index([organizationId, targetId, createdAt])
+  @@index([organizationId, appId, createdAt])
 }
 
 /// Credential-free observation record for a real deployment dispatched

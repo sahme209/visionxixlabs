@@ -1,0 +1,139 @@
+"use client";
+/**
+ * Shared pieces of the V19 Hosting cockpit: status words, error messages, sparklines, meters, time labels and the
+ * JSON fetch helper. Every status is a dot plus a word, so nothing depends on color alone.
+ */
+import { useId } from "react";
+import { sparklinePath } from "@/lib/hosting/hostingDisplay";
+
+export type Tone = "ok" | "warn" | "bad" | "busy" | "idle";
+
+export const ROLLOUT_STATUS: Record<string, { label: string; tone: Tone }> = {
+  pending: { label: "Queued", tone: "busy" },
+  building: { label: "Building", tone: "busy" },
+  pulling: { label: "Downloading image", tone: "busy" },
+  starting: { label: "Starting", tone: "busy" },
+  healthy: { label: "Live", tone: "ok" },
+  failed: { label: "Failed", tone: "bad" },
+  superseded: { label: "Replaced", tone: "idle" },
+  removed: { label: "Removed", tone: "idle" },
+};
+export const SERVER_HEALTH: Record<string, { label: string; tone: Tone }> = {
+  online: { label: "Online", tone: "ok" },
+  offline: { label: "Offline", tone: "warn" },
+  waiting_for_agent: { label: "Waiting for agent", tone: "idle" },
+  revoked: { label: "Removed", tone: "idle" },
+};
+export const DNS_STATE: Record<string, { label: string; tone: Tone }> = {
+  points_here: { label: "DNS points here", tone: "ok" },
+  points_elsewhere: { label: "DNS points elsewhere", tone: "warn" },
+  not_set: { label: "No DNS record yet", tone: "warn" },
+  unknown_server_ip: { label: "Server address not known yet", tone: "idle" },
+};
+
+export const HOSTING_ERRORS: Record<string, string> = {
+  workspace_admin_required: "Only workspace owners and admins can change hosting.",
+  workspace_membership_required: "Your membership in this workspace couldn't be confirmed.",
+  deploy_permission_required: "Your role in this workspace doesn't include deploying.",
+  workspace_unavailable: "Your workspace role couldn't be checked. Try again.",
+  server_name_invalid: "Use lowercase letters, numbers and dashes (up to 40).",
+  server_name_taken: "A server with this name already exists.",
+  server_limit_reached: "This workspace has reached its server limit (25).",
+  server_not_found: "That server no longer exists.",
+  repository_invalid: "Repository must look like owner/name.",
+  repository_already_hosted: "This repository is already an app here. Open it from the list.",
+  repository_locked: "An app's repository and short name can't change. Create a new app instead.",
+  app_name_invalid: "Use up to 60 characters for the name.",
+  app_slug_invalid: "Short name: lowercase letters, numbers and dashes, up to 30.",
+  app_slug_taken: "Another app already uses that short name.",
+  app_limit_reached: "This workspace has reached its app limit (50).",
+  app_not_found: "That app no longer exists.",
+  app_not_in_environment: "This app doesn't run in that environment yet. Add it under Settings first.",
+  build_mode_invalid: "Choose how the app is built.",
+  dockerfile_path_invalid: "Dockerfile path must be inside the repository, e.g. Dockerfile or apps/web/Dockerfile.",
+  image_repository_invalid: "Image must be a repository without tag or digest, e.g. ghcr.io/acme/web.",
+  port_invalid: "Port must be between 1 and 65535.",
+  health_path_invalid: "Health path must start with / (for example /api/status).",
+  secret_names_invalid: "Secret names: lowercase letters, numbers, dots, dashes and underscores.",
+  domain_invalid: "One of the domains isn't a valid host name.",
+  too_many_domains: "Up to 5 domains per environment.",
+  slot_taken: "Another app on that server already uses this name in that environment.",
+  environment_not_found: "That environment no longer exists.",
+  placement_required: "Choose at least one environment and server.",
+  other_target_exists: "This repository already deploys another way in that environment.",
+  target_not_found: "That environment entry no longer exists.",
+  github_not_connected: "Connect GitHub for this workspace first (Integrations).",
+  github_unavailable: "GitHub didn't answer. Try again in a moment.",
+  ref_not_found: "That branch or tag doesn't exist in the repository.",
+  source_ref_moved: "The branch moved on since that deploy. Deploy the branch instead of promoting.",
+  branch_policy_promotion_commit_mismatch: "The branch moved on since that deploy, so it can't be promoted as the same release.",
+  branch_policy_promotion_not_successful: "Only a deploy that finished successfully can be promoted.",
+  deploy_approval_required: "This environment needs an approval first. Request it under Deployments; once approved, deploy again.",
+  stability_warning_active: "This environment has an active stability warning. Give a reason to deploy anyway.",
+  hosting_server_not_connected: "The server for this environment isn't connected. Check it under Servers.",
+  idempotency_key_required: "The request was incomplete. Try again.",
+  rollback_not_available: "That deployment can't be rolled back to.",
+  hosting_unavailable: "Hosting is briefly unavailable. Try again.",
+  not_running: "Live output is only available while this version runs.",
+  cross_origin_refused: "Refresh the page and try again.",
+};
+export function errorText(code: string | undefined, fallback = "That didn't work. Try again."): string {
+  return (code && HOSTING_ERRORS[code]) || fallback;
+}
+
+export function StatusDot({ tone, live = false }: { tone: Tone; live?: boolean }) {
+  return <span aria-hidden className="hosting-dot" data-tone={tone} data-live={live ? "true" : undefined} />;
+}
+export function StatusPill({ label, tone, live }: { label: string; tone: Tone; live?: boolean }) {
+  return <span className="hosting-pill"><StatusDot tone={tone} live={live} />{label}</span>;
+}
+export function RolloutPill({ status }: { status: string }) {
+  const s = ROLLOUT_STATUS[status] ?? { label: status, tone: "idle" as Tone };
+  return <StatusPill label={s.label} tone={s.tone} live={s.tone === "busy"} />;
+}
+
+export function Sparkline({ values, max, label }: { values: number[]; max?: number; label: string }) {
+  const id = useId().replace(/:/g, "");
+  const line = sparklinePath(values, 100, 32, max);
+  if (!line) return <p className="text-xs text-zinc-500">No samples yet</p>;
+  const area = `${line} L100,32 L0,32 Z`;
+  return (
+    <svg className="hosting-spark" viewBox="0 0 100 32" preserveAspectRatio="none" role="img" aria-label={label}>
+      <defs><linearGradient id={`hosting-spark-fill-${id}`} x1="0" x2="0" y1="0" y2="1"><stop offset="0" stopColor="#e4e4e7" stopOpacity=".18" /><stop offset="1" stopColor="#e4e4e7" stopOpacity="0" /></linearGradient></defs>
+      <path d={area} fill={`url(#hosting-spark-fill-${id})`} stroke="none" />
+      <path className="line" d={line} />
+    </svg>
+  );
+}
+
+export function Meter({ percent, label }: { percent: number; label: string }) {
+  const p = Math.max(0, Math.min(100, Number.isFinite(percent) ? percent : 0));
+  return <div className="hosting-meter" data-tone={p >= 90 ? "bad" : p >= 75 ? "warn" : undefined} role="meter" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(p)} aria-label={label}><span style={{ width: `${p}%` }} /></div>;
+}
+
+export function timeAgo(value: string | Date | null | undefined, now = Date.now()): string {
+  if (!value) return "";
+  const s = Math.round((now - new Date(value).getTime()) / 1000);
+  if (!Number.isFinite(s)) return "";
+  if (s < 45) return "just now";
+  if (s < 3600) return `${Math.round(s / 60)}m ago`;
+  if (s < 86400) return `${Math.round(s / 3600)}h ago`;
+  return `${Math.round(s / 86400)}d ago`;
+}
+export const shortSha = (sha: string | null | undefined) => (sha ? sha.slice(0, 7) : "");
+export const gb = (mb: number) => (mb >= 1024 ? `${(mb / 1024).toFixed(1)} GB` : `${Math.round(mb)} MB`);
+
+export type ApiResult<T> = { ok: true; data: T } | { ok: false; error: string; message?: string };
+export async function api<T>(url: string, init?: RequestInit & { json?: unknown; idempotent?: boolean }): Promise<ApiResult<T>> {
+  try {
+    const headers: Record<string, string> = {};
+    if (init?.json !== undefined) headers["Content-Type"] = "application/json";
+    if (init?.idempotent) headers["Idempotency-Key"] = crypto.randomUUID();
+    const res = await fetch(url, { cache: "no-store", ...init, headers: { ...headers, ...(init?.headers as Record<string, string> | undefined) }, body: init?.json !== undefined ? JSON.stringify(init.json) : init?.body });
+    const body = (await res.json().catch(() => null)) as { ok?: boolean; error?: string; message?: string; data?: T } | null;
+    if (!res.ok || !body?.ok) return { ok: false, error: body?.error ?? "hosting_unavailable", message: body?.message };
+    return { ok: true, data: (body.data ?? ({} as T)) };
+  } catch {
+    return { ok: false, error: "hosting_unavailable" };
+  }
+}

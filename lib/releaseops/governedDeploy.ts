@@ -1,6 +1,6 @@
 import "server-only";
 import { deploymentEvidence } from "@/lib/releaseops/deploymentEvidence";
-import { hostingTargetFor, startHostedRollout } from "@/lib/hosting/hostingStore";
+import { hostingTargetFor, reusableBuiltImage, startHostedRollout } from "@/lib/hosting/hostingStore";
 /**
  * Governed deploy, shared by POST /api/desktop/environments/deploy (desktop session) and
  * POST /api/v1/deployments (API key, acting as the key's owner).
@@ -83,9 +83,11 @@ export interface GovernedDeployActor {
   organizationId: string;
   userId: string;
   capabilities: readonly string[];
-  via: "desktop_session" | "api_key";
+  via: "desktop_session" | "api_key" | "cockpit";
   apiKeyId?: string;
 }
+
+const viaLabel = (session: GovernedDeployActor) => session.via === "api_key" ? `API key ${session.apiKeyId}` : session.via === "cockpit" ? "the cockpit" : "desktop";
 
 /** The current-authority check run before every GitHub write, plus the token it resolves. */
 export type GithubWriteGuard = (() => Promise<void>) & {
@@ -273,6 +275,15 @@ export async function runGovernedDeploy(request: NextRequest, session: GovernedD
     if (digest.ok) { artifactDigest = digest.digest; artifactSigned = digest.signed; }
     else if (digest.error === "artifact_digest_unavailable") return NextResponse.json({ ok: false, error: digest.error, commitSha: digestCommit }, { status: 503 });
     else if (digest.error !== "artifact_digest_required") return gateRefusal(organizationId, environmentId, repositoryFullName, { error: digest.error, commitSha: digestCommit }, 409, String(session.userId));
+  } else if (hostedTarget && hostedTarget.buildMode === "dockerfile") {
+    // The hosting server builds this exact commit from the repository's Dockerfile, once: when the same commit
+    // was already built and ran healthy on that server (a promotion or redeploy), its image is reused as is.
+    const reference = await resolveGitReference({ owner: repo.owner, repo: repo.repo, ref: sourceRef, kind: sourceKind, installationToken: tokenResult.token });
+    if (!reference.ok) return NextResponse.json({ ok: false, error: reference.error }, { status: 409 });
+    digestCommit = reference.data.commitSha;
+    const reuse = await reusableBuiltImage(organizationId, hostedTarget.serverId, digestCommit).catch(() => undefined);
+    if (reuse === undefined) return NextResponse.json({ ok: false, error: "hosting_unavailable" }, { status: 503 });
+    artifactDigest = reuse;
   } else if (hostedTarget) {
     // Hosted deploys always run pinned bytes: the build-once digest CI reported for this commit.
     const reference = await resolveGitReference({ owner: repo.owner, repo: repo.repo, ref: sourceRef, kind: sourceKind, installationToken: tokenResult.token });
@@ -446,7 +457,7 @@ export async function runGovernedDeploy(request: NextRequest, session: GovernedD
     branchPolicyId: policy.policyId,
     promotedFromExecutionId: promotedFromExecutionId ?? null,
     pullRequestUrl: policy.pullRequestUrl,
-    source: session.via === "api_key" ? "api" : "desktop",
+    source: session.via === "api_key" ? "api" : session.via === "cockpit" ? "dashboard" : "desktop",
     triggeredByUserId: String(session.userId),
   });
   if (!reservation.ok) {
@@ -493,12 +504,13 @@ export async function runGovernedDeploy(request: NextRequest, session: GovernedD
   // received, when it receives variables). Never blocks the deployment.
   await recordDeploymentConfigSnapshot(prisma as unknown as ConfigSnapshotRepo, { organizationId, environmentId, executionId: reservation.reservation.id, ...(workflowVariables ? { resolved: workflowVariables.resolved } : {}) });
 
-  if (hostedTarget && artifactDigest) {
-    // Gates passed and the deploy is reserved: hand the exact image to the hosting server's agent.
+  if (hostedTarget && (artifactDigest || hostedTarget.buildMode === "dockerfile")) {
+    // Gates passed and the deploy is reserved: hand the exact image (or the exact commit to build) to the hosting server's agent.
     const started = await startHostedRollout({
       organizationId, executionId: reservation.reservation.id, target: hostedTarget,
-      image: pinnedImage(hostedTarget.imageRepository, artifactDigest)!, digest: artifactDigest, commitSha: policy.sourceCommitSha,
+      image: hostedTarget.buildMode === "dockerfile" ? (artifactDigest ?? "") : pinnedImage(hostedTarget.imageRepository, artifactDigest!)!, digest: artifactDigest, commitSha: policy.sourceCommitSha,
       config: workflowVariables ? workflowVariables.resolved.map((v) => [v.key, v.value] as [string, string]) : null,
+      branch: sourceKind === "branch" ? sourceRef : null, triggeredByUserId: String(session.userId),
     });
     if (!started) {
       await releaseDeploymentDispatch(reservationRepo, organizationId, reservation.reservation.id);
@@ -509,7 +521,7 @@ export async function runGovernedDeploy(request: NextRequest, session: GovernedD
     try {
       await appendAuditEvent(prisma as unknown as AuditEventRepo, {
         organizationId, kind: "release.deploy_triggered", subjectKind: "environment", subjectId: environmentId,
-        summary: `Sent ${repositoryFullName}@${sourceRef} (${artifactDigest}) to hosting slot ${hostedTarget.slot} for ${environment.slug} from ${session.via === "api_key" ? `API key ${session.apiKeyId}` : "desktop"}${policy.policyId ? ` under branch policy ${policy.policyId}` : ""}${releaseRequestId ? `. Carries out release request ${releaseRequestId}` : ""}`,
+        summary: `Sent ${repositoryFullName}@${sourceRef} (${artifactDigest ?? `commit ${policy.sourceCommitSha.slice(0, 12)}, built on the server`}) to hosting slot ${hostedTarget.slot} for ${environment.slug} from ${viaLabel(session)}${policy.policyId ? ` under branch policy ${policy.policyId}` : ""}${releaseRequestId ? `. Carries out release request ${releaseRequestId}` : ""}`,
         actorUserId: String(session.userId),
       });
     } catch { /* best-effort */ }
@@ -602,7 +614,7 @@ export async function runGovernedDeploy(request: NextRequest, session: GovernedD
       kind: "release.deploy_triggered",
       subjectKind: "environment",
       subjectId: environmentId,
-      summary: `Dispatched ${workflowTarget ? `.github/workflows/${workflowTarget.workflowFile}` : "AWS ECS deploy"} from ${session.via === "api_key" ? `API key ${session.apiKeyId}` : "desktop"} for ${repositoryFullName}@${sourceRef} → ${workflowTarget ? environment.slug : imageTarget ? `${imageTarget.ecsCluster}/${imageTarget.ecsService} (${imageTarget.region})` : `${target!.ecsCluster}/${target!.ecsService} (${target!.region})`}${policy.policyId ? ` under branch policy ${policy.policyId}` : ""}${execution ? " with live observation" : " without durable observation"}${stabilityAcknowledged ? `. Deployed during a stability warning. Reason: ${stabilityReason}` : ""}${deployRisk ? `. Risk ${deployRisk.level}${deployRisk.reasons.length ? ` (${deployRisk.reasons.join("; ")})` : ""}` : ""}${releaseRequestId ? `. Carries out release request ${releaseRequestId}` : ""}`,
+      summary: `Dispatched ${workflowTarget ? `.github/workflows/${workflowTarget.workflowFile}` : "AWS ECS deploy"} from ${viaLabel(session)} for ${repositoryFullName}@${sourceRef} → ${workflowTarget ? environment.slug : imageTarget ? `${imageTarget.ecsCluster}/${imageTarget.ecsService} (${imageTarget.region})` : `${target!.ecsCluster}/${target!.ecsService} (${target!.region})`}${policy.policyId ? ` under branch policy ${policy.policyId}` : ""}${execution ? " with live observation" : " without durable observation"}${stabilityAcknowledged ? `. Deployed during a stability warning. Reason: ${stabilityReason}` : ""}${deployRisk ? `. Risk ${deployRisk.level}${deployRisk.reasons.length ? ` (${deployRisk.reasons.join("; ")})` : ""}` : ""}${releaseRequestId ? `. Carries out release request ${releaseRequestId}` : ""}`,
       actorUserId: String(session.userId),
       ...(deployRisk || releaseRequestId ? { detailJson: { ...(deployRisk ? { risk: { level: deployRisk.level, score: deployRisk.score, reasons: deployRisk.reasons } } : {}), ...(releaseRequestId ? { releaseRequestId } : {}) } } : {}),
     });
