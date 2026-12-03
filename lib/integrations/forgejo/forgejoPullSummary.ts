@@ -3,7 +3,7 @@ import "server-only";
 import { getAIProviderManager } from "@/lib/ai/AIProviderManager";
 import { redactSecrets } from "@/lib/ai/contextRedaction";
 import type { CodePull } from "./forgejoCodeClient";
-import type { MergeCheckVerdict } from "./mergeCheck";
+import { REASON_TEXT, type MergeCheckVerdict } from "./mergeCheck";
 import { describePullRisk, type PullRiskResult } from "./pullRisk";
 import type { ParsedDiff } from "./unifiedDiff";
 
@@ -59,7 +59,7 @@ export function fallbackSummary(pull: Pick<CodePull, "title" | "baseRef" | "head
   const changes = `- ${pull.title} (${pull.headRef} into ${pull.baseRef}).`;
   const risks = risk.findings.length === 0 ? "- Nothing sensitive stood out in the changed files." : risk.findings.slice(0, 4).map((finding) => `- ${finding.text}${finding.where.length ? ` (${finding.where.slice(0, 2).join(", ")})` : ""}.`).join("\n");
   const checks = [
-    verdict && verdict.state !== "success" ? `- The merge check is not passing yet: ${verdict.description}` : null,
+    verdict && verdict.state !== "success" ? `- The merge check is not passing yet: ${verdict.reasons.length > 0 ? [...new Set(verdict.reasons)].map((reason) => REASON_TEXT[reason]).join("; ") : verdict.description}.` : null,
     risk.findings.some((finding) => finding.flag === "no_tests") ? "- Ask for tests that cover the changed code." : null,
     risk.findings.some((finding) => finding.flag === "database_migration") ? "- Confirm the migration is safe to run and to roll back." : null,
     "- Read the files flagged above in Files changed.",
@@ -81,7 +81,7 @@ export async function summarizePull(input: {
       `Merging ${input.pull.headRef} into ${input.pull.baseRef}, opened by ${input.pull.authorLogin}.`,
       `Description: ${(input.pull.body || "(none)").slice(0, 3000)}`,
       `V19 risk assessment (deterministic, treat as fact): ${describePullRisk(input.risk)}`,
-      input.verdict ? `V19 merge check: ${input.verdict.state} - ${input.verdict.description}` : "V19 merge check: not run (pull request closed)",
+      input.verdict ? `V19 merge check: ${input.verdict.state} - ${input.verdict.reasons.length > 0 ? [...new Set(input.verdict.reasons)].map((reason) => REASON_TEXT[reason]).join("; ") : input.verdict.description}` : "V19 merge check: not run (pull request closed)",
       excerpt.partial ? "The diff below is partial; say so if it matters." : "The diff below is complete.",
       "Diff:",
       excerpt.text,

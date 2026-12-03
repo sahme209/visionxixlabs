@@ -1,10 +1,12 @@
 import Link from "next/link";
-import { File, Folder, FileSymlink, Package, ShieldAlert, Users } from "lucide-react";
-import type { CodeTreeEntry } from "@/lib/integrations/forgejo/forgejoCodeClient";
+import { File, Folder, FileSymlink, MessageSquare, Package, ShieldAlert, Users } from "lucide-react";
+import type { CodeLineComment, CodeTreeEntry } from "@/lib/integrations/forgejo/forgejoCodeClient";
 import type { DiffFile } from "@/lib/integrations/forgejo/unifiedDiff";
 import { FLAG_LABEL, type PullRiskFlag } from "@/lib/integrations/forgejo/pullRisk";
 import { familyOf, highlightLine, TOKEN_CLASS, type Token } from "./highlight";
-import { formatBytes } from "./codeFormat";
+import { formatBytes, relativeTime } from "./codeFormat";
+import { CodeMarkdown } from "./CodeMarkdown";
+import { CommentableRow, type LineCommentTarget } from "./CodeClientBits";
 import { Pill } from "./CodeChrome";
 
 /** Server-rendered file tree, file and diff views for V19 Code. */
@@ -63,6 +65,26 @@ export function FileLines({ path, text, maxLines = 5000 }: { path: string; text:
   );
 }
 
+function OtherLineComments({ comments, headSha, botLogin }: { comments: CodeLineComment[]; headSha: string | null; botLogin: string | null }) {
+  if (comments.length === 0) return null;
+  return (
+    <div className="border-t border-white/10 px-4 py-3">
+      <p className="text-[11px] uppercase tracking-wide text-zinc-500">{comments.some((comment) => comment.commitId !== headSha) ? "Comments on earlier commits" : "Comments on lines not shown"}</p>
+      <ul className="mt-2 space-y-2">
+        {comments.map((comment) => {
+          const shown = commentAuthor(comment.login, comment.body, botLogin);
+          return (
+            <li key={comment.id} id={`line-comment-${comment.id}`} className="text-[12px]">
+              <span className="font-medium text-zinc-200">{shown.author}</span> <span className="text-zinc-500">on {comment.side === "old" ? "old " : ""}line {comment.line}{comment.commitId && comment.commitId !== headSha ? ` of commit ${comment.commitId.slice(0, 7)} (outdated)` : ""} · {relativeTime(comment.createdAt)}</span>
+              <div className="mt-1 text-zinc-300"><CodeMarkdown source={shown.body} /></div>
+            </li>
+          );
+        })}
+      </ul>
+    </div>
+  );
+}
+
 const STATUS_TONE: Record<DiffFile["status"], { label: string; tone: "emerald" | "rose" | "sky" | "zinc" }> = {
   added: { label: "Added", tone: "emerald" },
   deleted: { label: "Deleted", tone: "rose" },
@@ -87,7 +109,50 @@ function ChangeBar({ additions, deletions }: { additions: number; deletions: num
   );
 }
 
-export function DiffFileCard({ file, owners, flags, waitingForOwner, viewHref }: { file: DiffFile; owners: string[]; flags: PullRiskFlag[]; waitingForOwner: boolean; viewHref?: string }) {
+const VIA_V19 = /^\*\*(.{1,120}?)\*\* \(via V19\):\n\n/;
+
+/** Author and body of a comment, unwrapping the "**Name** (via V19):" header V19 adds when it posts for someone. */
+export function commentAuthor(login: string, body: string, botLogin: string | null): { author: string; body: string; viaV19: boolean } {
+  const via = botLogin && login.toLowerCase() === botLogin ? VIA_V19.exec(body) : null;
+  return via ? { author: via[1], body: body.slice(via[0].length), viaV19: true } : { author: login, body, viaV19: false };
+}
+
+function LineThread({ comments, botLogin }: { comments: CodeLineComment[]; botLogin: string | null }) {
+  return (
+    <tr>
+      <td colSpan={3} className="border-y border-white/10 bg-white/[0.02] px-3 py-2 font-sans">
+        <div className="max-w-3xl space-y-2">
+          {comments.map((comment) => {
+            const shown = commentAuthor(comment.login, comment.body, botLogin);
+            return (
+              <article key={comment.id} id={`line-comment-${comment.id}`} className="rounded-lg border border-white/10 bg-[#161616] px-3 py-2">
+                <header className="flex flex-wrap items-center gap-2 text-[12px] text-zinc-400">
+                  <MessageSquare aria-hidden className="h-3.5 w-3.5 text-zinc-500" />
+                  <span className="font-medium text-zinc-200">{shown.author}</span>
+                  {shown.viaV19 && <Pill tone="sky">via V19</Pill>}
+                  {comment.resolved && <Pill tone="emerald">Resolved</Pill>}
+                  <span>{relativeTime(comment.createdAt)}</span>
+                </header>
+                <div className="mt-1.5"><CodeMarkdown source={shown.body} /></div>
+              </article>
+            );
+          })}
+        </div>
+      </td>
+    </tr>
+  );
+}
+
+export function DiffFileCard({ file, owners, flags, waitingForOwner, viewHref, lineComments = [], target = null, botLogin = null }: { file: DiffFile; owners: string[]; flags: PullRiskFlag[]; waitingForOwner: boolean; viewHref?: string; lineComments?: CodeLineComment[]; target?: LineCommentTarget | null; botLogin?: string | null }) {
+  // Comments left on the commit shown here sit under their line; the rest are listed below the diff.
+  const current = lineComments.filter((comment) => target && comment.commitId === target.headSha);
+  const placed = new Set<number>();
+  const threadAt = (side: "new" | "old", line: number | null) => {
+    if (line === null) return [];
+    const found = current.filter((comment) => comment.side === side && comment.line === line && !placed.has(comment.id));
+    for (const comment of found) placed.add(comment.id);
+    return found;
+  };
   const family = familyOf(file.path);
   const status = STATUS_TONE[file.status];
   const big = file.additions + file.deletions > 400;
@@ -121,13 +186,15 @@ export function DiffFileCard({ file, owners, flags, waitingForOwner, viewHref }:
                     else if (line.kind === "context") { oldBlock = result.inBlock; newBlock = result.inBlock; }
                     const bg = line.kind === "add" ? "bg-emerald-400/[0.09]" : line.kind === "del" ? "bg-rose-400/[0.09]" : "";
                     const sign = line.kind === "add" ? "+" : line.kind === "del" ? "−" : line.kind === "meta" ? "" : " ";
-                    return (
-                      <tr key={`${h}-${l}`} className={bg}>
-                        <td className="w-10 select-none px-2 text-right align-top text-zinc-600">{line.oldNumber ?? ""}</td>
-                        <td className="w-10 select-none px-2 text-right align-top text-zinc-600">{line.newNumber ?? ""}</td>
+                    const side = line.kind === "del" ? "old" : "new";
+                    const anchorLine = line.kind === "meta" ? null : side === "old" ? line.oldNumber ?? null : line.newNumber ?? null;
+                    const thread = threadAt(side, anchorLine);
+                    return [
+                      <CommentableRow key={`${h}-${l}`} target={target} path={file.path} side={side} line={anchorLine} oldNumber={line.oldNumber ?? null} newNumber={line.newNumber ?? null} className={bg}>
                         <td className={`whitespace-pre pr-4 ${line.kind === "meta" ? "italic text-zinc-500" : "text-zinc-200"}`}><span aria-hidden className={`inline-block w-4 select-none ${line.kind === "add" ? "text-emerald-300" : line.kind === "del" ? "text-rose-300" : "text-zinc-600"}`}>{sign}</span>{line.kind === "meta" ? line.text : <Tokens tokens={result.tokens} />}</td>
-                      </tr>
-                    );
+                      </CommentableRow>,
+                      thread.length > 0 ? <LineThread key={`${h}-${l}-t`} comments={thread} botLogin={botLogin} /> : null,
+                    ];
                   }),
                 ]
               ))}
@@ -136,6 +203,7 @@ export function DiffFileCard({ file, owners, flags, waitingForOwner, viewHref }:
           {file.truncated && <p className="border-t border-white/10 px-4 py-2 text-xs text-zinc-500">This file has more changes than V19 shows inline. Open it on the server to see all of them.</p>}
         </div>
       )}
+      <OtherLineComments comments={lineComments.filter((comment) => !placed.has(comment.id))} headSha={target?.headSha ?? null} botLogin={botLogin} />
     </details>
   );
 }

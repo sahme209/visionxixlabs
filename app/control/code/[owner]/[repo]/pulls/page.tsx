@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 import { CircleCheck, CircleDot, CircleX, GitMerge, GitPullRequest, GitPullRequestClosed, MessageSquare, Search } from "lucide-react";
 import { CodeRepoHeader, CodeUnavailable, FORGEJO_ERROR_TEXT, Pill } from "@/components/cockpit/code/CodeChrome";
 import { relativeTime } from "@/components/cockpit/code/codeFormat";
-import { codePullPath, codePullsPath } from "@/lib/integrations/forgejo/codePaths";
+import { codeComparePath, codePullPath, codePullsPath } from "@/lib/integrations/forgejo/codePaths";
 import { openCodeRepository } from "@/lib/integrations/forgejo/forgejoCode";
 import { forgejoErrorCode } from "@/lib/integrations/forgejo/forgejoApi";
 import { PULLS_PER_PAGE, type CodeStatus } from "@/lib/integrations/forgejo/forgejoCodeClient";
@@ -65,6 +65,7 @@ export default async function CodePullsPage({ params, searchParams }: { params: 
               {state !== "open" && <input type="hidden" name="state" value={state} />}
               <label className="inline-flex items-center gap-1.5 rounded-lg border border-white/10 bg-black/30 px-2 py-1"><Search aria-hidden className="h-3.5 w-3.5 text-zinc-500" /><span className="sr-only">Filter pull requests</span><input name="q" defaultValue={query.q ?? ""} placeholder="Filter by title, author, branch" className="w-56 bg-transparent text-xs text-zinc-100 outline-none placeholder:text-zinc-600" /></label>
             </form>
+            <Link href={codeComparePath(owner, repo)} className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-500 px-2.5 py-1 text-xs font-medium text-white hover:bg-emerald-400"><GitPullRequest aria-hidden className="h-3.5 w-3.5" />New pull request</Link>
           </div>
           <ul className="divide-y divide-white/[0.06]">
             {shown.map((pull, index) => {

@@ -7,13 +7,15 @@ import { approvalsOf } from "@/lib/releaseops/deployApprovals";
 import { loadForgejoCredential } from "./forgejoConnection";
 import type { ForgejoCredential } from "./forgejoServer";
 import { forgejoErrorCode, type ForgejoApiError } from "./forgejoApi";
-import { createForgejoCodeClient, type CodeComment, type CodeCommit, type CodePull, type CodeRepository, type CodePullFile, type CodeReview, type CodeStatus, type ForgejoCodeClient, type MergeStyle } from "./forgejoCodeClient";
+import { createForgejoCodeClient, type CodeBranch, type CodeComment, type CodeCommit, type CodeCompare, type CodeLineComment, type CodePull, type CodeRepository, type CodePullFile, type CodeReview, type CodeStatus, type ForgejoCodeClient, type MergeStyle } from "./forgejoCodeClient";
 import { collectCodeOwners, createForgejoMergeCheckClient, evaluatePull, type ForgejoOpenPullRequest } from "./forgejoMergeCheckClient";
 import { loadMergeRules } from "./forgejoMergeCheckRun";
 import { MERGE_APPROVAL_KIND, mergeApprovalSubject, v19ApprovedEnvironmentsFor } from "./forgejoMergeApprovals";
 import type { CodeOwnersEvidence, MergeCheckRule, MergeCheckVerdict } from "./mergeCheck";
 import { addedLines, parseUnifiedDiff, type ParsedDiff } from "./unifiedDiff";
 import { assessPullRisk, type PullRiskResult } from "./pullRisk";
+import { mergePlanFor, type MergePlan } from "./mergeRequirements";
+import type { DiffFile } from "./unifiedDiff";
 
 /**
  * Server side of the cockpit's V19 Code pages: which repositories the
@@ -87,6 +89,7 @@ export interface PullReviewData {
   commits: CodeCommit[];
   reviews: CodeReview[];
   comments: CodeComment[];
+  lineComments: CodeLineComment[];
   statuses: CodeStatus[];
   rules: MergeCheckRule[];
   environments: string[];
@@ -123,6 +126,7 @@ export async function loadPullReview(
       loadMergeRules(organizationId, registered.id),
     ]);
     const diff = diffText === null ? null : parseUnifiedDiff(diffText);
+    const lineComments = await client.listLineComments(number, reviews.map((review) => review.id)).catch(() => []);
     const environments = [...new Set(rules.filter((rule) => matchesPattern(pull.baseRef, rule.branchPattern)).map((rule) => rule.environmentName))].sort();
 
     const checkClient = createForgejoMergeCheckClient(credential, { owner: registered.owner, name: registered.name }, fetchImpl ? { fetchImpl } : {});
@@ -158,6 +162,7 @@ export async function loadPullReview(
         commits,
         reviews,
         comments,
+        lineComments,
         statuses,
         rules,
         environments,
@@ -290,6 +295,172 @@ export async function commentFromV19(input: {
       detailJson: { number: pull.number, commentId: result.id },
     }).catch(() => undefined);
     return { ok: true, id: result.id };
+  } catch (error) {
+    return { ok: false, error: forgejoErrorCode(error) };
+  }
+}
+
+/** Comments on one diff line as V19, on the commit the reviewer saw. */
+export async function lineCommentFromV19(input: {
+  organizationId: string;
+  userId: string;
+  userName: string;
+  repository: string;
+  number: number;
+  headSha: string;
+  path: string;
+  side: "new" | "old";
+  line: number;
+  body: string;
+  fetchImpl?: typeof fetch;
+}): Promise<{ ok: true; reviewId: number | null } | { ok: false; error: "forgejo_not_connected" | "repository_not_registered" | "pull_request_not_found" | "pull_request_closed" | "head_changed" | ForgejoApiError }> {
+  const [owner, name] = input.repository.split("/");
+  const opened = await openCodeRepository(input.organizationId, owner ?? "", name ?? "", input.fetchImpl);
+  if (!opened.ok) return opened;
+  try {
+    const pull = await opened.client.getPull(input.number);
+    if (!pull) return { ok: false, error: "pull_request_not_found" };
+    if (pull.state !== "open") return { ok: false, error: "pull_request_closed" };
+    // Line numbers belong to one commit: refuse rather than land a comment on the wrong line.
+    if (pull.headSha !== input.headSha) return { ok: false, error: "head_changed" };
+    const result = await opened.client.addLineComment(input.number, {
+      path: input.path,
+      side: input.side,
+      line: input.line,
+      commitId: pull.headSha,
+      body: `**${input.userName}** (via V19):\n\n${input.body}`,
+    });
+    await appendAuditEvent(prisma as unknown as AuditEventRepo, {
+      organizationId: input.organizationId,
+      kind: "forgejo.pull_line_commented",
+      subjectKind: "repository",
+      subjectId: opened.registered.id,
+      summary: `Commented on ${input.path}:${input.line} in ${opened.registered.owner}/${opened.registered.name}#${pull.number}`,
+      actorUserId: input.userId,
+      detailJson: { number: pull.number, path: input.path, side: input.side, line: input.line, headSha: pull.headSha, reviewId: result.reviewId },
+    }).catch(() => undefined);
+    return { ok: true, reviewId: result.reviewId };
+  } catch (error) {
+    return { ok: false, error: forgejoErrorCode(error) };
+  }
+}
+
+/** Commit diffs V19 reads for a compare: the newest ones, at most this many. */
+export const MAX_COMPARE_DIFFS = 10;
+
+export interface CompareData {
+  repository: RegisteredCodeRepository;
+  meta: CodeRepository | null;
+  branches: CodeBranch[];
+  base: string;
+  head: string;
+  compare: CodeCompare | null;
+  commitDiffs: Array<{ commit: CodeCommit; diff: ParsedDiff | null }>;
+  files: CodePullFile[];
+  risk: PullRiskResult;
+  plan: MergePlan;
+  existingPull: CodePull | null;
+}
+
+function aggregateFiles(diffs: ReadonlyArray<ParsedDiff | null>): { files: CodePullFile[]; binary: Set<string> } {
+  const byPath = new Map<string, CodePullFile>();
+  const binary = new Set<string>();
+  for (const diff of diffs) {
+    for (const file of diff?.files ?? [] as DiffFile[]) {
+      if (file.binary) binary.add(file.path);
+      const seen = byPath.get(file.path);
+      if (!seen) {
+        byPath.set(file.path, { path: file.path, previousPath: file.previousPath, status: file.status, additions: file.additions, deletions: file.deletions });
+        continue;
+      }
+      seen.additions += file.additions;
+      seen.deletions += file.deletions;
+      if (file.status === "deleted") seen.status = seen.status === "added" ? "added" : "deleted";
+    }
+  }
+  return { files: [...byPath.values()].sort((a, b) => a.path.localeCompare(b.path)), binary };
+}
+
+/**
+ * What a new pull request from `head` into `base` would bring, before it is
+ * opened. Branches that don't exist are replaced by sensible defaults; the
+ * result says which branches it compared.
+ */
+export async function loadCompare(
+  organizationId: string,
+  owner: string,
+  name: string,
+  base: string,
+  head: string,
+  fetchImpl?: typeof fetch,
+): Promise<{ ok: true; data: CompareData } | { ok: false; error: "forgejo_not_connected" | "repository_not_registered" | ForgejoApiError }> {
+  const opened = await openCodeRepository(organizationId, owner, name, fetchImpl);
+  if (!opened.ok) return opened;
+  const { client, registered } = opened;
+  try {
+    const [meta, branches, rules, openPulls] = await Promise.all([
+      client.getRepository().catch(() => null),
+      client.listBranches(),
+      loadMergeRules(organizationId, registered.id),
+      client.listPulls("open").catch(() => [] as CodePull[]),
+    ]);
+    const names = new Set(branches.map((branch) => branch.name));
+    // Unknown or missing branches fall back to the default branch, and the most recently updated other branch.
+    if (!names.has(base)) base = meta?.defaultBranch && names.has(meta.defaultBranch) ? meta.defaultBranch : branches[0]?.name ?? base;
+    if (!names.has(head)) head = [...branches].filter((branch) => branch.name !== base).sort((a, b) => (b.updatedAt ?? "").localeCompare(a.updatedAt ?? ""))[0]?.name ?? base;
+    const plan = mergePlanFor(rules, base);
+    const empty = { repository: registered, meta, branches, base, head, compare: null, commitDiffs: [], files: [], risk: assessPullRisk({ files: [] }), plan, existingPull: null };
+    if (!names.has(base) || !names.has(head) || base === head) return { ok: true, data: empty };
+    const existingPull = openPulls.find((pull) => pull.headRef === head && pull.baseRef === base) ?? null;
+    const compare = await client.compare(base, head);
+    if (!compare) return { ok: true, data: { ...empty, existingPull } };
+    const newest = compare.commits.slice(-MAX_COMPARE_DIFFS);
+    const texts = await Promise.all(newest.map((commit) => client.getCommitDiff(commit.sha).catch(() => null)));
+    const commitDiffs = newest.map((commit, index) => ({ commit, diff: texts[index] === null ? null : parseUnifiedDiff(texts[index] as string) }));
+    const { files, binary } = aggregateFiles(commitDiffs.map((entry) => entry.diff));
+    const risk = assessPullRisk({
+      files: files.map((file) => ({ ...file, binary: binary.has(file.path) })),
+      addedLines: commitDiffs.flatMap((entry) => (entry.diff ? addedLines(entry.diff) : [])),
+    });
+    return { ok: true, data: { ...empty, existingPull, compare, commitDiffs, files, risk } };
+  } catch (error) {
+    return { ok: false, error: forgejoErrorCode(error) };
+  }
+}
+
+/** Opens a pull request on the server from V19, with the V19 user's name in the description. */
+export async function createPullFromV19(input: {
+  organizationId: string;
+  userId: string;
+  userName: string;
+  repository: string;
+  base: string;
+  head: string;
+  title: string;
+  body: string;
+  fetchImpl?: typeof fetch;
+}): Promise<{ ok: true; number: number } | { ok: false; error: "forgejo_not_connected" | "repository_not_registered" | "already_open" | "nothing_to_compare" | ForgejoApiError; number?: number }> {
+  const [owner, name] = input.repository.split("/");
+  const opened = await openCodeRepository(input.organizationId, owner ?? "", name ?? "", input.fetchImpl);
+  if (!opened.ok) return opened;
+  const { client, registered } = opened;
+  try {
+    const existing = (await client.listPulls("open")).find((pull) => pull.headRef === input.head && pull.baseRef === input.base);
+    if (existing) return { ok: false, error: "already_open", number: existing.number };
+    const compare = await client.compare(input.base, input.head);
+    if (!compare || compare.totalCommits === 0) return { ok: false, error: "nothing_to_compare" };
+    const body = `${input.body.trim()}${input.body.trim() ? "\n\n" : ""}_Opened in V19 by **${input.userName}**._`;
+    const created = await client.createPull({ base: input.base, head: input.head, title: input.title, body });
+    await appendAuditEvent(prisma as unknown as AuditEventRepo, {
+      organizationId: input.organizationId,
+      kind: "forgejo.pull_opened",
+      subjectKind: "repository",
+      subjectId: registered.id,
+      summary: `Opened ${registered.owner}/${registered.name}#${created.number}: ${input.head} into ${input.base}`,
+      actorUserId: input.userId,
+      detailJson: { number: created.number, base: input.base, head: input.head, commits: compare.totalCommits },
+    }).catch(() => undefined);
+    return { ok: true, number: created.number };
   } catch (error) {
     return { ok: false, error: forgejoErrorCode(error) };
   }
