@@ -287,7 +287,11 @@ export function EnvironmentDeployPanel({ environment, environments, identity, ex
             <option value="">Choose a successful deployment…</option>
             {successfulExecutions.map((item) => {
               const sourceEnvironment = environments.find((candidate) => candidate.id === item.environmentId);
-              return <option key={item.id} value={item.id}>{sourceEnvironment?.name ?? "Prior environment"} · {item.repositoryFullName} · {item.sourceCommitSha?.slice(0, 12)}</option>;
+              // Two deploys of the same commit look identical otherwise; say when each ran and whether CI reported its build.
+              const when = new Date(item.completedAt ?? item.createdAt);
+              const whenText = Number.isNaN(when.getTime()) ? "" : ` · ${when.toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" })}`;
+              const build = item.evidence?.requestedArtifactDigest ? " · build digest recorded" : " · no build digest";
+              return <option key={item.id} value={item.id}>{sourceEnvironment?.name ?? "Prior environment"} · {item.repositoryFullName} · {item.sourceCommitSha?.slice(0, 12)}{whenText}{build}</option>;
             })}
           </select>
           <span className="mt-1 block text-[11px] text-zinc-500">With a workflow or image target V19 requires the same commit and the same build digest that passed there, so CI must report a build-once digest; the bundled ECS restart workflow can't be promoted this way.</span>

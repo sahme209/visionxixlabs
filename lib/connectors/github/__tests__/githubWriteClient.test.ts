@@ -468,18 +468,18 @@ describe("getCommitCiStatus", () => {
       .mockResolvedValueOnce(jsonResponse(200, { state: "success", total_count: 0, statuses: [] }))
       .mockResolvedValueOnce(jsonResponse(200, { check_runs: [
         { status: "completed", conclusion: "success", html_url: "https://github.test/checks/1" },
-        { status: "completed", conclusion: "failure", html_url: "https://github.test/checks/2" },
+        { name: "unit-tests", status: "completed", conclusion: "failure", html_url: "https://github.test/checks/2" },
       ] }));
     const result = await getCommitCiStatus({ owner: "acme", repo: "widgets", commitSha: "sha1", installationToken: "tok" });
-    expect(result).toEqual({ ok: true, data: { state: "failure", detailsUrl: "https://github.test/checks/1" } });
+    expect(result).toEqual({ ok: true, data: { state: "failure", detailsUrl: "https://github.test/checks/1", failedChecks: ["unit-tests"] } });
   });
 
   it("reports failure when the legacy combined status reports failure, even if check-runs are clean", async () => {
     fetchMock
-      .mockResolvedValueOnce(jsonResponse(200, { state: "failure", total_count: 1, statuses: [{ state: "failure", target_url: "https://ci.test/1" }] }))
+      .mockResolvedValueOnce(jsonResponse(200, { state: "failure", total_count: 1, statuses: [{ state: "failure", context: "buildkite/live-fail", target_url: "https://ci.test/1" }] }))
       .mockResolvedValueOnce(jsonResponse(200, { check_runs: [] }));
     const result = await getCommitCiStatus({ owner: "acme", repo: "widgets", commitSha: "sha1", installationToken: "tok" });
-    expect(result).toEqual({ ok: true, data: { state: "failure", detailsUrl: "https://ci.test/1" } });
+    expect(result).toEqual({ ok: true, data: { state: "failure", detailsUrl: "https://ci.test/1", failedChecks: ["buildkite/live-fail"] } });
   });
 
   it("reports pending when a check-run is still in progress", async () => {

@@ -34,3 +34,21 @@ describe("customer round 16: unambiguous ring tags", () => {
     expect(normalizeRingTags(["ring:0", "tenant:a"])).toMatchObject({ ok: true });
   });
 });
+
+describe("version rule tags", () => {
+  it("keeps a version rule's range whole when typed with spaces", async () => {
+    const { splitTagText } = await import("../environmentTags");
+    expect(splitTagText("tier:prod version-rule:>=2.0.0 <3.0.0 ring:1")).toEqual(["tier:prod", "version-rule:>=2.0.0 <3.0.0", "ring:1"]);
+    expect(splitTagText("version-rule:^2.4, region:eu")).toEqual(["version-rule:^2.4", "region:eu"]);
+  });
+
+  it("accepts a valid range and refuses an invalid one with a plain reason", async () => {
+    const { normalizeTags } = await import("../environmentTags");
+    expect(normalizeTags(["version-rule:>=2.0.0 <3.0.0", "tier:prod"])).toEqual({ ok: true, tags: ["tier:prod", "version-rule:>=2.0.0 <3.0.0"] });
+    expect(normalizeTags(["version-rule:^2"])).toMatchObject({ ok: true });
+    const bad = normalizeTags(["version-rule:latest"]);
+    expect(bad).toMatchObject({ ok: false, invalid: ["version-rule:latest"] });
+    expect(bad.ok ? "" : bad.reasons.join(" ")).toMatch(/version range/);
+    expect(normalizeTags(["version-rule:^2", "version-rule:^3"])).toMatchObject({ ok: false });
+  });
+});

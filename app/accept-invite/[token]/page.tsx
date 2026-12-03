@@ -161,16 +161,16 @@ export default async function AcceptInvitePage({
       <div className="rounded-md border border-emerald-500/30 bg-emerald-500/6 p-6 text-center">
         <ShieldCheckIcon className="h-8 w-8 text-emerald-300 mx-auto mb-3" />
         <p className="text-[15px] text-zinc-100 font-mono mb-2">
-          {result === "created" ? "welcome to the workspace" : "already a workspace member"}
+          {result === "created" ? "Welcome to the workspace" : "You're already a member of this workspace"}
         </p>
-        <p className="text-[12px] text-zinc-400 mb-1 font-mono">
-          role :: <span className="text-emerald-300">{currentRole}</span> · {ROLE_LABEL[currentRole]?.label}
+        <p className="text-[12px] text-zinc-400 mb-1">
+          Your role: <span className="text-emerald-300">{ROLE_LABEL[currentRole]?.label ?? "Member"}</span>
         </p>
         <p className="text-[11px] text-zinc-500 leading-relaxed mb-4">
           {ROLE_LABEL[currentRole]?.description}
         </p>
         <form action="/api/account/workspace" method="post"><input type="hidden" name="organizationId" value={organizationId} /><button type="submit" className="text-[11px] font-mono uppercase tracking-wider px-4 py-2 rounded-full border border-emerald-500/30 text-emerald-100 hover:text-white hover:border-emerald-500/60 hover:bg-emerald-500/15 transition-colors inline-block">
-          enter dashboard →
+          Open workspace →
         </button></form>
       </div>
     </div>

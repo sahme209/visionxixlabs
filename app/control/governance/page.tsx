@@ -24,6 +24,9 @@ export default async function GovernancePage() {
   if (!context.isAuthenticated || !context.organizationId) redirect("/auth/signin?callbackUrl=/control/governance");
   if (!context.roles.length) return <p role="alert" className="text-sm text-zinc-300">A current workspace membership is required. Refresh to verify access.</p>;
   const organizationId = String(context.organizationId);
+  // Agent gateway requests (Claude Code, Cursor, Copilot, MCP agents) are decided on Agent gateway;
+  // count them here too so Governance never says nothing is waiting while they are.
+  const gatewayPending = await Promise.resolve().then(() => prisma.agentGatewayRequest.count({ where: { organizationId, status: "pending" } })).catch(() => 0);
   const [members, environments, proposals] = await Promise.all([
     prisma.orgMembership.groupBy({ by: ["role"], where: { organizationId, acceptedAt: { not: null } }, _count: { _all: true } }),
     prisma.environment.findMany({ where: { organizationId }, select: { id: true, name: true, slug: true, tier: true, approvalPolicyId: true, approverGroupId: true, changeTicketRule: true }, orderBy: [{ displayOrder: "asc" }, { name: "asc" }] }),
@@ -64,7 +67,8 @@ export default async function GovernancePage() {
 
       <section aria-label="Governance next step" className="mt-6 rounded-2xl bg-[#111111] p-4">
         <p className="text-xs text-zinc-400">Your next step</p>
-        <h2 className="mt-1 text-sm font-medium">{proposals.length ? "Review each exact pending action" : "No pending Agent decisions"}</h2>
+        <h2 className="mt-1 text-sm font-medium">{proposals.length || gatewayPending ? "Review each exact pending action" : "No pending Agent decisions"}</h2>
+        {gatewayPending > 0 && <p className="mt-2 text-sm text-amber-200">{gatewayPending === 1 ? "1 agent gateway request is" : `${gatewayPending} agent gateway requests are`} waiting. <a href="/control/agent-gateway" className="underline">Review on Agent gateway</a></p>}
         <p className="mt-2 text-xs leading-5 text-zinc-400">{canDecide ? "Inspect the target, content and current review below before deciding. Each action needs its own independent decision." : "An authorized independent reviewer handles the decisions below. You can inspect workspace roles and environment policies."}</p>
         {unavailable > 0 && <p role="status" className="mt-3 text-xs leading-5 text-amber-300">{unavailable} displayed {unavailable === 1 ? "proposal has" : "proposals have"} expired or lack an integrity binding. Request a fresh proposal; an old approval cannot restore it.</p>}
         {own > 0 && <p className="mt-2 text-xs leading-5 text-zinc-400">{own} displayed {own === 1 ? "proposal is" : "proposals are"} yours and must be decided by a different authorized reviewer.</p>}
@@ -93,8 +97,9 @@ export default async function GovernancePage() {
 
       <section className="mt-10 border-t border-white/8 py-7">
         <h2 className="text-base font-medium">Pending approvals</h2>
+        {gatewayPending > 0 && <p className="mt-3 text-sm text-zinc-300">Agent gateway: {gatewayPending} waiting. <a href="/control/agent-gateway" className="underline">Review on Agent gateway</a></p>}
         {proposals.length === 0 ? (
-          <p className="mt-3 text-sm text-zinc-500">No Agent actions currently await approval.</p>
+          <p className="mt-3 text-sm text-zinc-500">{gatewayPending > 0 ? "No desktop Agent actions await approval." : "No Agent actions currently await approval."}</p>
         ) : (
           <div className="mt-4 divide-y divide-white/[0.07] border-y border-white/[0.07]">
             {proposals.map((proposal) => {

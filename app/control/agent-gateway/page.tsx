@@ -4,6 +4,7 @@
  * approve or reject pending requests. Agents use /api/v1/mcp or the
  * /api/v1/governance REST endpoints with a governance-scoped API key.
  */
+import { ACTION_KIND_LABEL, ENVIRONMENT_LABEL, type ActionKind, type GatewayEnvironment } from "@/lib/agentGateway/policyKernel";
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { currentContext } from "@/lib/auth/currentContext";
@@ -79,7 +80,7 @@ export default async function AgentGatewayPage() {
         : <ul aria-label="Agent requests" className="mt-6 space-y-3">{requests.map((r) => (
           <li key={r.id} className="rounded-xl border border-white/8 bg-white/2 p-4">
             <div className="flex flex-wrap items-baseline justify-between gap-2">
-              <p className="break-words text-sm text-zinc-100 [overflow-wrap:anywhere]"><span className="font-mono text-zinc-400">{r.agentName}</span> · {r.actionKind} · {r.environment} · <span className="text-zinc-300">{r.target}</span></p>
+              <p className="break-words text-sm text-zinc-100 [overflow-wrap:anywhere]"><span className="font-mono text-zinc-400">{r.agentName}</span> · {ACTION_KIND_LABEL[r.actionKind as ActionKind] ?? r.actionKind} · {ENVIRONMENT_LABEL[r.environment as GatewayEnvironment] ?? r.environment} · <span className="text-zinc-300">{r.target}</span></p>
               <span className="inline-flex items-center gap-2 text-xs"><StatusDot tone={GATEWAY_TONE[r.status] ?? "idle"} label={r.status} /><span className="text-zinc-400">· {r.riskLevel} risk</span></span>
             </div>
             {r.triage && <p className="mt-2 text-xs"><span className={`rounded-full border px-2 py-0.5 ${r.triage.lane === "two_person" ? "border-amber-300/40 text-amber-200" : r.triage.lane === "careful" ? "border-white/20 text-zinc-200" : "border-white/10 text-zinc-400"}`}>{LANE_LABEL[r.triage.lane]}</span> <span className="text-zinc-400">{r.triage.reason}</span>{r.awaitingSecondApprover && <span className="text-amber-200"> One admin has approved; a different admin must approve too.</span>}</p>}

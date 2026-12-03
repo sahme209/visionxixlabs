@@ -1241,7 +1241,7 @@ it("offers the unified welcome and enters the retained AI workspace without send
   await screen.findByRole("heading", {name: /Good (morning|afternoon|evening)/});
   expect(screen.getByRole("button", {name: "Home"}).getAttribute("aria-current")).toBe("page");
   expect(screen.getByRole("button", {name: "Agent"}).getAttribute("aria-current")).toBeNull();
-  expect(screen.getByRole("button", {name: "Airflow batches"})).toBeTruthy();
+  expect(screen.getByRole("button", {name: "Open batches"})).toBeTruthy();
   expect(screen.getByRole("button", {name: "Deploy a change"})).toBeTruthy();
   fireEvent.click(screen.getByRole("button", {name: "Work with the Agent"}));
   await draft();
@@ -1285,7 +1285,7 @@ it("enters real Airflow recovery and opens connection setup without connecting",
   m.client.airflowConnection.mockResolvedValue({ok: true, data: {connected: false, status: "not_connected"}});
   m.client.listAirflowAutomations.mockResolvedValue({ok: true, data: {automations: [], executions: []}});
   render(createElement(App));
-  fireEvent.click(await screen.findByRole("button", {name: "Airflow batches"}));
+  fireEvent.click(await screen.findByRole("button", {name: "Open batches"}));
   await screen.findByRole("heading", {name: "Connect Airflow first"});
   fireEvent.click(screen.getByRole("button", {name: "Open connection setup"}));
   expect((await screen.findByRole("button", {name: "Validate & connect"}) as HTMLButtonElement).disabled).toBe(true);

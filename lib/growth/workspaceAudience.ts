@@ -1,10 +1,13 @@
 /**
  * Personal vs company workspaces (owner-approved 2026-12-03, "Free for personal projects").
- * Pure. A workspace is "personal" when its first owner signed up with a personal-mail address,
- * "company" when the address is on any other well-formed domain, and "unknown" when there is no
- * usable address. This only labels workspaces for the founder funnel and onboarding wording; it
+ * Pure. The "A company" / "Just me" choice made at sign-up (or on first run in the desktop app)
+ * decides, as recorded in the workspace name. Only workspaces without that choice fall back to the
+ * first owner's email: "personal" for a personal-mail address, "company" for any other well-formed
+ * domain, and "unknown" when there is no usable address. This only labels workspaces for the founder funnel and onboarding wording; it
  * never changes what a workspace can do or what it pays.
  */
+
+import { PERSONAL_WORKSPACE_NAME } from "@/lib/workspace/workspaceUse";
 
 /** Consumer mail domains. A workspace owned from one of these is treated as personal. */
 export const PERSONAL_MAIL_DOMAINS: ReadonlySet<string> = new Set([
@@ -31,4 +34,15 @@ export function workspaceAudience(ownerEmail: string | null | undefined): Worksp
   const domain = mailDomain(ownerEmail);
   if (!domain) return "unknown";
   return isPersonalMailDomain(domain) ? "personal" : "company";
+}
+
+/**
+ * Which audience a workspace belongs to, from the sign-up choice when there is one. A workspace named
+ * "Personal workspace" was set up as "Just me"; any other saved name came from "A company" (or a later
+ * rename by its owner). With no saved name, fall back to the owner's email.
+ */
+export function workspaceAudienceFromChoice(workspaceName: string | null | undefined, ownerEmail: string | null | undefined): WorkspaceAudience {
+  const name = workspaceName?.trim();
+  if (name) return name === PERSONAL_WORKSPACE_NAME ? "personal" : "company";
+  return workspaceAudience(ownerEmail);
 }

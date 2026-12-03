@@ -200,14 +200,13 @@ function SignUpForm() {
                     type="text"
                     required
                     minLength={2}
-                    maxLength={WORKSPACE_NAME_MAX}
                     value={companyName}
                     onChange={(e) => setCompanyName(e.target.value)}
                     autoComplete="organization"
                     aria-describedby="company-name-hint"
                     className="auth-input w-full rounded-lg border border-white/6 bg-white/3 px-3.5 py-2.5 text-sm text-white transition-all duration-300 placeholder:text-zinc-600"
                   />
-                  <p id="company-name-hint" className="mt-1.5 text-xs text-zinc-500">Your workspace is named after it. Owners can change it later in Settings.</p>
+                  <p id="company-name-hint" className={`mt-1.5 text-xs ${companyName.trim().length > WORKSPACE_NAME_MAX ? "text-rose-300" : "text-zinc-500"}`}>{companyName.trim().length > WORKSPACE_NAME_MAX ? `Use at most ${WORKSPACE_NAME_MAX} characters (this has ${companyName.trim().length}).` : `2 to ${WORKSPACE_NAME_MAX} characters. Your workspace is named after it. Owners can change it later in Settings.`}</p>
                 </div>
               )}
               <div>

@@ -7,7 +7,7 @@ export function FirstDeployChecklist({ steps }: { steps: readonly FirstDeploySte
   return (
     <section aria-labelledby="first-deploy-heading" className="mt-6 rounded-2xl bg-[#111111] p-5">
       <div className="flex items-baseline justify-between gap-3">
-        <h2 id="first-deploy-heading" className="text-sm font-medium">Get to your first deployment</h2>
+        <h2 id="first-deploy-heading" className="text-sm font-medium">Get set up</h2>
         <span className="text-xs tabular-nums text-zinc-400">{done} of {steps.length} done</span>
       </div>
       <ol className="mt-4 grid gap-3 md:grid-cols-2">
