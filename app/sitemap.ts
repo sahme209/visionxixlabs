@@ -73,6 +73,7 @@ export default function sitemap(): MetadataRoute.Sitemap {
     page("/changelog", "weekly", 0.6),
     page("/insights", "weekly", 0.7),
     page("/status", "weekly", 0.5),
+    page("/accessibility", "monthly", 0.3),
     page("/security", "yearly", 0.5),
     page("/privacy", "yearly", 0.3),
     page("/terms", "yearly", 0.3),

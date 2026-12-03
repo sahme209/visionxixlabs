@@ -1,0 +1,47 @@
+import type { LucideIcon } from "lucide-react";
+import { Home, ShieldCheck, Bot, Plug, CreditCard, Users, Settings, ScrollText, BookOpen, LayoutGrid, Workflow, LineChart, SlidersHorizontal, ListChecks, Boxes, Webhook, Import, Activity, Building2, GitCompareArrows, Ticket } from "lucide-react";
+
+/**
+ * Single source of truth for the V19 cockpit navigation. The sidebar, the
+ * ⌘K command menu and the "g then letter" go-to shortcuts all read this list,
+ * so a destination can never appear in one place and be missing in another.
+ * `goKey` letters must stay unique (enforced by cockpitCommandMenu tests).
+ */
+export type CockpitNavItem = { href: string; label: string; icon: LucideIcon; goKey?: string; keywords?: string };
+export type CockpitNavGroup = { label: string; items: CockpitNavItem[] };
+
+export const COCKPIT_NAV_GROUPS: CockpitNavGroup[] = [
+  { label: "Workspace", items: [
+    { href: "/control", label: "Overview", icon: Home, goKey: "o", keywords: "home dashboard first deploy" },
+    { href: "/control/governance", label: "Governance", icon: ShieldCheck, goKey: "g", keywords: "approvals policy environments freeze" },
+    { href: "/control/runs", label: "Runs", icon: Activity, goKey: "r", keywords: "pipeline deployments history run map" },
+    { href: "/control/tickets", label: "Tickets", icon: Ticket, goKey: "t", keywords: "issues jira linear release draft" },
+    { href: "/control/changes", label: "Changes", icon: GitCompareArrows, goKey: "c", keywords: "change tickets diff" },
+    { href: "/control/insights", label: "Insights", icon: LineChart, goKey: "i", keywords: "dora metrics charts" },
+    { href: "/control/services", label: "Services", icon: Boxes, goKey: "s", keywords: "catalog components" },
+    { href: "/control/import", label: "Import", icon: Import, keywords: "harness octopus migrate" },
+    { href: "/control/variables", label: "Variables", icon: SlidersHorizontal, goKey: "v", keywords: "secrets configuration settings values" },
+    { href: "/control/checks", label: "Checks", icon: ListChecks, goKey: "k", keywords: "controls gates verification" },
+    { href: "/control/runbooks", label: "Runbooks", icon: BookOpen, goKey: "b", keywords: "saved tasks automation" },
+    { href: "/control/tenants", label: "Tenants", icon: Building2, keywords: "customers multi tenant" },
+    { href: "/control/ai-agents", label: "AI & Agents", icon: Bot, goKey: "a", keywords: "models agents ai" },
+    { href: "/control/agent-gateway", label: "Agent gateway", icon: Bot, keywords: "agent requests approvals mcp" },
+    { href: "/control/trust-tools", label: "Trust tools", icon: ShieldCheck, keywords: "vendor questionnaire security" },
+    { href: "/control/airflow", label: "Batches", icon: Workflow, keywords: "airflow dags batches" },
+    { href: "/control/integrations", label: "Integrations", icon: Plug, goKey: "n", keywords: "connections providers github aws" },
+    { href: "/control/plugins", label: "Apps & Skills", icon: LayoutGrid, goKey: "p", keywords: "plugins mcp skills" },
+  ] },
+  { label: "Organization", items: [
+    { href: "/control/members", label: "Members", icon: Users, goKey: "m", keywords: "people roles invite team" },
+    { href: "/control/usage-billing", label: "Usage & billing", icon: CreditCard, goKey: "u", keywords: "credits invoices plan payment" },
+    { href: "/control/audit-security", label: "Audit & Security", icon: ScrollText, goKey: "l", keywords: "audit log evidence sso" },
+  ] },
+  { label: "Account", items: [
+    { href: "/control/api-keys", label: "API keys", icon: Settings, keywords: "tokens credentials" },
+    { href: "/control/webhooks", label: "Webhooks", icon: Webhook, keywords: "events notifications" },
+    { href: "/control/settings", label: "Settings & sessions", icon: Settings, goKey: "e", keywords: "preferences sessions devices sign out" },
+    { href: "/account/help", label: "Help", icon: BookOpen, goKey: "h", keywords: "support docs contact" },
+  ] },
+];
+
+export const COCKPIT_NAV_ITEMS: CockpitNavItem[] = COCKPIT_NAV_GROUPS.flatMap(group => group.items);

@@ -759,6 +759,7 @@ When you change ANY of the following, update the corresponding artifact in the S
 | Docs guides / public help knowledge | Keep sidebar, heading index, generated support corpus and guide-count checks synchronized (36 guides). Source-ground public claims in current screens and handlers; preserve required support-eval accuracy. |
 | Compiler tooling | Keep strict native TypeScript checks explicit; retain the pinned JS compiler API for AST/Next/fixture consumers until separately reviewed. No automatic historical packet renewal. |
 | Tailwind styling | CSS-first themes in `app/globals.css` and `desktop/src/styles.css`; retain explicit source globs and the intentional unlayered utilities cascade. Verify compiled shared-diff layout and browser dark/light styling. |
+| Keyboard shortcuts, command menus, contrast tokens | `lib/a11y/accessibilityStatement.ts` (public /accessibility page) and `lib/a11y/__tests__` (axe WCAG 2.2 A/AA, contrast tokens, shortcut sync). Cockpit nav lives in `components/cockpit/cockpitNavigation.ts`; desktop View-menu shortcuts in `DESKTOP_VIEW_SHORTCUTS`. Never mark a criterion "Supports" without a check. |
 | **Internal growth automation** | KEEP internal-only (`audience: "internal_only"` in the scenario) |
 
 ### How to update demo scenarios
