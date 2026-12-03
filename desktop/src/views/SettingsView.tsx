@@ -2811,6 +2811,7 @@ function ScimPreviewPanel() {
  * connections before a real sign-in path exists.
  */
 interface RepositoryListItem { id: string; displayName: string; provider: string; defaultBranch: string }
+const REPOSITORIES_CHANGED = "v19:repositories-changed";
 
 function RepositoriesPanel() {
   const [repositories, setRepositories] = useState<RepositoryListItem[] | null>(null);
@@ -2837,6 +2838,8 @@ function RepositoriesPanel() {
       if (!result.ok) { setError(plainError(result.error)); return; }
       setRemoteOwner(""); setRemoteName("");
       load();
+      // Other settings (branch policies) list repositories too; tell them to reload.
+      window.dispatchEvent(new Event(REPOSITORIES_CHANGED));
     } finally {
       setBusy(false);
     }
@@ -2911,6 +2914,7 @@ function BranchPoliciesPanel() {
   }, []);
 
   useEffect(() => { load(); }, [load]);
+  useEffect(() => { window.addEventListener(REPOSITORIES_CHANGED, load); return () => window.removeEventListener(REPOSITORIES_CHANGED, load); }, [load]);
 
   const selectedEnvironment = environments.find((environment) => environment.id === environmentId);
   const isProductionPolicy = selectedEnvironment?.tier === "prod";
