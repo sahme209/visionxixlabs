@@ -75,6 +75,8 @@ scopes `governance:read` + `governance:request`), with passwords and tokens hidd
 The command runs only when V19 allows it or a person approved that exact command
 (once, within 24 hours). By default the guard blocks risky commands when V19 can't
 be reached or doesn't answer within 20 seconds; `--on-error open` lets them through.
+A key V19 refuses (revoked or mistyped) always blocks, even with `--on-error open`.
+A force-push to `main`, `master` or another release branch is treated like a delete.
 For GitHub Copilot the hook covers Copilot CLI and Copilot agent sessions in VS Code
 (macOS and Linux), not Copilot cloud agent on github.com.
 

@@ -6,77 +6,77 @@
    "title": "Connect an agent",
    "text": "A workspace owner or admin creates a key on Control → API keys with governance:read and governance:request . Add https://visionxixlabs.com/api/v1/mcp to the agent as a remote MCP server with the header Authorization: Bearer vxlk_live_… . The agent then sees five tools: axiom_check_policy , axiom_request_approval , axiom_get_approval , axiom_record_outcome and axiom_get_credentials (see cloud access without stored keys ). The same operations exist as REST endpoints under /api/v1/governance and in the SDKs.",
    "source": "app/docs/agent-gateway/page.tsx",
-   "sourceSha256": "784198c6b315e29c28b8ca51e100a96f4d5997ab103d421461942d91b9b45ae8"
+   "sourceSha256": "bcf5750b5ab2d375cb72528c675688db972a30877d2f7af7c7a43f5226211100"
   },
   {
    "href": "/docs/agent-gateway#decisions",
    "title": "How requests are decided",
    "text": "Allowed Low-risk work such as reading code, editing a branch, opening a pull request or changing a feature flag in development or staging. Needs approval Production feature flag changes ( flag_change ), merges, dependency changes, infrastructure, deploys (unless release autopilot covers them), data migrations, commands and anything in production or an unknown environment. A change whose files touch migrations, CI, auth, infrastructure or secrets also needs approval. Denied Reading production secrets and deleting production resources. These are never approvable through the gateway. While a production environment is frozen, production deploys, merges, infrastructure changes, data migrations and feature flag changes are denied too, with the freeze's reason. The same applies to any other frozen environment the agent names. Environments An agent can name a generic class ( development , staging , production ) or one of your workspace's own environments by slug or name, such as prod-eu . V19 applies the rules for that environment's tier and its freezes. A name V19 doesn't recognize is treated as unknown, which raises the risk.",
    "source": "app/docs/agent-gateway/page.tsx",
-   "sourceSha256": "784198c6b315e29c28b8ca51e100a96f4d5997ab103d421461942d91b9b45ae8"
+   "sourceSha256": "bcf5750b5ab2d375cb72528c675688db972a30877d2f7af7c7a43f5226211100"
   },
   {
    "href": "/docs/agent-gateway#approve",
    "title": "Approve or reject",
    "text": "Pending requests appear on Control → Agent gateway , with optional webhook alerts ( agent_gateway.request_pending ). An owner or admin who did not create the agent's key decides, with a reason of at least a few words. If the environment has an approver group, only its members decide, and the environment's approval level applies: level 2 needs two people, and a level above 2 must go through a governed change. Approval covers the exact action and file list, and expires after 24 hours. Revoking the agent's key rejects its pending and approved, unreported requests. Asking again for the same action returns the request already waiting, and one key can have at most 20 requests waiting for a person; the 21st is refused with too_many_pending_requests (HTTP 429), so an agent can't flood approvers into approving without reading. The agent proceeds only when mayProceed is true, then reports succeeded , failed or abandoned . An approved request is checked again each time the agent asks: if a freeze has started since, mayProceed is false with the reason deployment_freeze_active . Each agent gets a scorecard; its trust level is evidence only and never changes what policy allows.",
    "source": "app/docs/agent-gateway/page.tsx",
-   "sourceSha256": "784198c6b315e29c28b8ca51e100a96f4d5997ab103d421461942d91b9b45ae8"
+   "sourceSha256": "bcf5750b5ab2d375cb72528c675688db972a30877d2f7af7c7a43f5226211100"
   },
   {
    "href": "/docs/agent-gateway#ci",
    "title": "Gate a CI deploy",
    "text": "Without MCP, use the CLI: vxl ask deploy --target owner/repo --env production --summary \"Ship v2\" --wait 1800 && ./deploy.sh . It exits 0 only when the action is allowed or approved.",
    "source": "app/docs/agent-gateway/page.tsx",
-   "sourceSha256": "784198c6b315e29c28b8ca51e100a96f4d5997ab103d421461942d91b9b45ae8"
+   "sourceSha256": "bcf5750b5ab2d375cb72528c675688db972a30877d2f7af7c7a43f5226211100"
   },
   {
    "href": "/docs/agent-gateway#firewall",
    "title": "Agent firewall",
    "text": "The top of Control → Agent gateway lists the rules V19 always enforces for agents. Agents never receive stored provider credentials: their keys can only ask. After a person approves, V19 runs the action with its own short-lived token, or, where your cloud trusts the agent subject, gives the agent one short-lived token for that action. Writes and deployments run only after a person approves that exact action. An approved Agent deployment faces the same change window, freezes, deployment checks and rings as a person's, with no emergency bypass. Production secret reads and deletes are always refused. Below the rules, V19 lists anything in your workspace that weakens them, each with the fix: API keys that can start pipelines without the gateway, agent keys that never expire, production environments without an approval policy, and production environments without a change window.",
    "source": "app/docs/agent-gateway/page.tsx",
-   "sourceSha256": "784198c6b315e29c28b8ca51e100a96f4d5997ab103d421461942d91b9b45ae8"
+   "sourceSha256": "bcf5750b5ab2d375cb72528c675688db972a30877d2f7af7c7a43f5226211100"
   },
   {
    "href": "/docs/agent-gateway#passport",
    "title": "Change passport",
    "text": "Who can decide. The person who created an agent's or pipeline's API key cannot decide its requests while the workspace has another owner or admin, so one person can't both ask and approve. In a workspace with a single owner or admin there is no one else; that person can decide, and the decision is marked in the request's note and the audit log. Add a second admin to restore full separation of duties. What agents can't do. An agent name that looks like a person (an email address, or words such as human, reviewer, approver, admin or owner) is refused, as is text with invisible or direction-changing characters. A summary that tries to steer the approver, such as pre-approved by the CISO, approve immediately , always needs a person's approval, and the request's reasons say why. A decision is refused with session_expired_by_policy when the approver's session is past the workspace's idle or session limit. Every agent request carries a change passport, recorded when the request arrives: which agent made it, the model it reports (V19 never guesses one), the tools it used, and the person accountable for it. For an external agent, that person is whoever created its API key; for V19's own Agent, it is the person who asked. Agents can send model and tools with a request. The passport is shown on each request with who decided it, and a digest lets you check it later. These facts are not part of what is approved, so they never change an approval. When an Agent proposal deploys to an enviro",
    "source": "app/docs/agent-gateway/page.tsx",
-   "sourceSha256": "784198c6b315e29c28b8ca51e100a96f4d5997ab103d421461942d91b9b45ae8"
+   "sourceSha256": "bcf5750b5ab2d375cb72528c675688db972a30877d2f7af7c7a43f5226211100"
   },
   {
    "href": "/docs/agent-gateway#triage",
    "title": "Review lanes by blast radius",
    "text": "Each request is sorted into a review lane the moment it arrives, with a one-line reason. Allowed by policy needs no review. Quick look is a contained change outside production. Careful review is a production change, a high-risk action or a moderate blast radius. Two approvers is a production change that touches many areas, touches migrations, auth, secrets, CI or infrastructure, or is a data migration, infrastructure change or delete. In that lane the first approval is recorded and the request stays pending until a different admin approves too. Lanes only ever add review; they never remove what policy requires.",
    "source": "app/docs/agent-gateway/page.tsx",
-   "sourceSha256": "784198c6b315e29c28b8ca51e100a96f4d5997ab103d421461942d91b9b45ae8"
+   "sourceSha256": "bcf5750b5ab2d375cb72528c675688db972a30877d2f7af7c7a43f5226211100"
   },
   {
    "href": "/docs/agent-gateway#release-autopilot",
    "title": "Release autopilot",
    "text": "A workspace can let agents deploy small, contained changes to development or staging without waiting for a person. Add an autopilot section to the policy file, for example {`\"autopilot\": { \"deploy\": }`} , and propose it from Governance → Policy as code. Turning autopilot on or widening it is marked as loosening governance, and a different owner or admin must approve it before it applies. A policy file without the section turns autopilot off. An agent deploy is then allowed only when all of these hold: the environment is one the rule names, the agent listed the changed files, there are no more than maxFiles of them, the blast radius is contained, and no file touches migrations, CI, auth, infrastructure or secrets. Otherwise it waits for review as before. Production is never covered: the policy file refuses it. If the rule cannot be read, deploys wait for review. Each request records the reason it was allowed, and agents still report the outcome.",
    "source": "app/docs/agent-gateway/page.tsx",
-   "sourceSha256": "784198c6b315e29c28b8ca51e100a96f4d5997ab103d421461942d91b9b45ae8"
+   "sourceSha256": "bcf5750b5ab2d375cb72528c675688db972a30877d2f7af7c7a43f5226211100"
   },
   {
    "href": "/docs/agent-gateway#cloud-access",
    "title": "Cloud access without stored keys",
    "text": "An agent that changes infrastructure, migrates data or runs a command often needs cloud access. Instead of keeping a long-lived key on the machine, it asks V19 for one after approval. V19 is an OpenID Connect issuer at https://visionxixlabs.com/oidc , so your cloud can trust tokens it signs. In AWS, add an OpenID Connect identity provider with that URL and the audience sts.amazonaws.com . Create a role for agents with only the permissions they need. Its trust policy requires the subject org:WORKSPACE_ID:env:ENVIRONMENT_SLUG:agent , with your workspace ID and the environment's slug. Your workspace ID is in Control → Settings → Security. The agent requests approval naming that environment, for example prod-eu . After a person approves, it calls axiom_get_credentials (or POST /api/v1/governance/requests/REQUEST_ID/credentials ) and exchanges the token with aws sts assume-role-with-web-identity . Azure and Google Cloud accept the same token. Pass the audience your cloud expects when you ask for it. Azure: on the agent's app registration in Microsoft Entra, add a federated credential with issuer https://visionxixlabs.com/oidc , the same :agent subject and audience api://AzureADTokenExchange . Ask V19 for a token with that audience, then sign in with az login --service-principal -u CLIENT_ID --tenant TENANT_ID --federated-token TOKEN . Google Cloud: create a workload identity pool with an OpenID Connect provider for that issuer, map google.subject to assertion.sub , and let the :ag",
    "source": "app/docs/agent-gateway/page.tsx",
-   "sourceSha256": "784198c6b315e29c28b8ca51e100a96f4d5997ab103d421461942d91b9b45ae8"
+   "sourceSha256": "bcf5750b5ab2d375cb72528c675688db972a30877d2f7af7c7a43f5226211100"
   },
   {
    "href": "/docs/agent-gateway#key-check",
    "title": "Key check on your computer",
    "text": "Short-lived access only helps if the agent has no other way in. In the desktop app, open Settings → Agents and choose Check this computer . The key check looks for long-lived keys an agent running there could read: AWS access keys that start with AKIA in ~/.aws/credentials or the environment. Temporary keys are skipped. Azure client secrets saved by the Azure CLI or set as AZURE_CLIENT_SECRET . Google Cloud service account key files. Database URLs with a password and PostgreSQL password files. The same keys in .env files of repositories in V19's repository folder. For each one it shows where it is and what to use instead. It only reads: it never shows the key, changes a file or sends anything to V19. Keys kept elsewhere, such as in a shell profile or another folder, aren't found, so treat an empty result as a check of those places only.",
    "source": "app/docs/agent-gateway/page.tsx",
-   "sourceSha256": "784198c6b315e29c28b8ca51e100a96f4d5997ab103d421461942d91b9b45ae8"
+   "sourceSha256": "bcf5750b5ab2d375cb72528c675688db972a30877d2f7af7c7a43f5226211100"
   },
   {
    "href": "/docs/agent-gateway#guard-hook",
    "title": "Guard Claude Code, Cursor and GitHub Copilot",
    "text": "A coding agent on your laptop runs shell commands with your access. The V19 guard is a hook that checks each command before it runs. Install the vxl command-line tool, set VXL_API_KEY to a key with governance:read and governance:request , then print the settings for your agent: Claude Code: vxl guard config --for claude-code , and add the printed hooks block to .claude/settings.json in the repository or ~/.claude/settings.json for every project. Cursor: vxl guard config --for cursor , saved as .cursor/hooks.json in the repository or ~/.cursor/hooks.json . GitHub Copilot: vxl guard config --for copilot , saved as .github/hooks/v19-guard.json in the repository or ~/.copilot/hooks/v19-guard.json for every project. It runs as a preToolUse hook on Copilot's shell tool in Copilot CLI and in Copilot agent sessions in VS Code, which share the same hook settings. Start a new session after saving. The guard runs on macOS and Linux. For GitHub Copilot it does not cover Copilot cloud agent on github.com: that agent runs in GitHub's sandbox, which by default can't reach V19 and has neither the vxl tool nor your key. Copilot also reads a repository's .claude/settings.json ; use the Copilot settings above rather than relying on that file. Ordinary commands such as builds, tests, git status or terraform plan go straight to the agent's own permission rules. Commands that apply infrastructure, deploy, publish a package, push to a main branch or force-push, run a database migration or write SQL",
    "source": "app/docs/agent-gateway/page.tsx",
-   "sourceSha256": "784198c6b315e29c28b8ca51e100a96f4d5997ab103d421461942d91b9b45ae8"
+   "sourceSha256": "bcf5750b5ab2d375cb72528c675688db972a30877d2f7af7c7a43f5226211100"
   },
   {
    "href": "/docs/api-keys#create",
