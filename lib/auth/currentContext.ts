@@ -26,6 +26,7 @@ const log = createLogger("auth.currentContext.membershipRetry");
 import { prisma } from "@/lib/db";
 import { readWorkspaceNames } from "@/lib/workspace/workspaceNames";
 import { sessionEndedByPolicy } from "@/lib/auth/sessionPolicy";
+import { sessionNeedsCompanySignIn } from "@/lib/identity/companySignInSession";
 
 export interface CurrentContext {
   isAuthenticated: boolean;
@@ -41,6 +42,10 @@ export interface CurrentContext {
   roles: string[];
   /** Signed out because the selected workspace requires a fresher sign-in. */
   sessionExpiredByPolicy?: boolean;
+  /** The workspace requires company sign-in and this session wasn't signed in that way. */
+  companySignInRequired?: boolean;
+  /** How this browser session was signed in ("sso-ticket" for company sign-in), when known. */
+  signInMethod?: string;
 }
 
 /**
@@ -71,6 +76,10 @@ export async function currentContext(): Promise<CurrentContext> {
       return { isAuthenticated: false, roles: [], sessionExpiredByPolicy: true };
     }
   }
+  // A workspace that requires company sign-in refuses a session that didn't come through its identity provider.
+  if (roles.length && await sessionNeedsCompanySignIn(session, { organizationId: String(orgId), email: userEmail, role: roles[0] })) {
+    return { isAuthenticated: false, roles: [], companySignInRequired: true };
+  }
   // A preference is never tenant authority. Withhold the selected scope when
   // membership was revoked/pending/unverifiable, including read-only routes.
   if (selectedOrgId && !roles.length) return {
@@ -79,10 +88,12 @@ export async function currentContext(): Promise<CurrentContext> {
     email: userEmail, displayName: session.user.name ?? userEmail,
     workspaceLabel: "Workspace access unavailable", roles: [],
   };
+  const signInMethod = (session as { signInMethod?: unknown }).signInMethod;
   return {
     isAuthenticated: true,
     userId,
     ...(sessionUserId ? { sessionUserId: id.user(sessionUserId) } : {}),
+    ...(typeof signInMethod === "string" ? { signInMethod } : {}),
     email: userEmail,
     displayName: session.user.name ?? userEmail,
     organizationId: orgId,

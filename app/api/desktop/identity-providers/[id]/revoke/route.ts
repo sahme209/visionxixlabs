@@ -1,10 +1,11 @@
 /**
  * POST /api/desktop/identity-providers/[id]/revoke
  *
- * Admin/owner-only. Design doc's session-revocation rule ("IdP connection
- * being set to revoked" triggers revocation for anyone signed in through
- * it) is not implemented here — no sign-in path exists yet for this
- * config to affect, so there is nothing to revoke sessions for today.
+ * Admin/owner-only. Revoking stops new company sign-ins through this
+ * connection at once (sign-in and every callback require an active
+ * connection). Sessions already signed in stay until they expire or an admin
+ * ends them under Sessions; required company sign-in no longer applies once
+ * the connection is revoked.
  */
 
 import { NextResponse, type NextRequest } from "next/server";

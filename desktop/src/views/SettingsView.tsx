@@ -1969,9 +1969,11 @@ function OidcSetupPanel({ provider, onChanged }: { provider: IdentityProviderLis
             <p className="text-zinc-200">1. Add V19 to your identity provider</p>
             <p>Service provider metadata: <code className="select-all break-all text-zinc-200">{`${cockpitOrigin()}/api/sso/saml/${provider.id}/metadata`}</code></p>
             <p>Entity ID is the same URL. Reply (ACS) URL: <code className="select-all text-zinc-200">{`${cockpitOrigin()}/api/sso/saml/acs`}</code>. Send the email as the NameID and sign the assertion.</p>
+            <p>People can also start from V19&apos;s tile in your identity provider&apos;s app portal; V19 then starts a normal sign-in with this connection.</p>
           </div>
         ) : <>
         <p>Register this redirect URI with your identity provider: <code className="select-all text-zinc-200">{`${cockpitOrigin()}/api/sso/oidc/callback`}</code></p>
+        <p>For an app tile in your identity provider&apos;s portal, set its initiate login URI to <code className="select-all break-all text-zinc-200">{`${cockpitOrigin()}/api/sso/oidc/initiate?iss=${encodeURIComponent(provider.issuerOrEntityId)}`}</code></p>
         <div className="space-y-2">
           <p className="text-zinc-200">1. Client {provider.clientSecretSet ? "(secret set)" : ""}</p>
           <input aria-label="OIDC client ID" className={inputClass} placeholder="Client ID" value={clientId} onChange={(e) => setClientId(e.target.value)} />
@@ -2000,8 +2002,8 @@ function OidcSetupPanel({ provider, onChanged }: { provider: IdentityProviderLis
         {provider.status === "active" && (
           <div className="space-y-2">
             <p className="text-zinc-200">5. Require company sign-in {provider.enforceSso ? "(on)" : "(off)"}</p>
-            <p>When on, people with an email on a verified domain can only sign in through your identity provider; password, Google, GitHub and GitLab sign-in are refused for them. Workspace owners can still use their usual sign-in, so a broken identity provider can&apos;t lock you out. Only owners can change this.</p>
-            <button type="button" className={button} disabled={busy !== null} onClick={() => void run("enforce", () => desktopClient.setIdentityProviderEnforcement(provider.id, !provider.enforceSso), provider.enforceSso ? "Other sign-in methods are allowed again." : "Company sign-in is now required for your verified domains.")}>{busy === "enforce" ? "Saving…" : provider.enforceSso ? "Stop requiring company sign-in" : "Require company sign-in"}</button>
+            <p>When on, people with an email on a verified domain can only sign in through your identity provider; password, Google, GitHub and GitLab sign-in are refused for them. Turning it on also signs out the desktop apps of members on those domains, and browser sessions that used another method stop working; they sign in again with company sign-in. Workspace owners can still use their usual sign-in, so a broken identity provider can&apos;t lock you out. Only owners can change this.</p>
+            <button type="button" className={button} disabled={busy !== null} onClick={() => void run("enforce", () => desktopClient.setIdentityProviderEnforcement(provider.id, !provider.enforceSso), provider.enforceSso ? "Other sign-in methods are allowed again." : "Company sign-in is now required for your verified domains. Members on those domains sign in again with it.")}>{busy === "enforce" ? "Saving…" : provider.enforceSso ? "Stop requiring company sign-in" : "Require company sign-in"}</button>
           </div>
         )}
         {message && <p role="status" className="text-zinc-300">{message}</p>}

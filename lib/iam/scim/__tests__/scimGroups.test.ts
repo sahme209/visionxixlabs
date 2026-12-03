@@ -51,6 +51,9 @@ describe("SCIM groups to roles (FedRAMP AC-2)", () => {
     expect(groups[0].memberIds).toEqual(["i_ann"]);
     expect(role(memberships, "m_ann")).toBe("read_only");
     expect((await listGroups(db, ctx, { filter: 'displayName eq "V19 Operators"', startIndex: null, count: null })).body).toMatchObject({ totalResults: 1 });
+    const slim = (await listGroups(db, ctx, { filter: null, startIndex: null, count: null, excludedAttributes: "members" })).body as { Resources: Array<Record<string, unknown>> };
+    expect(slim.Resources[0]).not.toHaveProperty("members");
+    expect(slim.Resources[0]).toMatchObject({ displayName: "V19 Operators" });
   });
   it("gives mapped-group members the highest mapped role, never the owner, never adds anyone", async () => {
     const { db, groups, memberships } = memory();

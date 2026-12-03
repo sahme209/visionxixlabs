@@ -38,6 +38,7 @@ const DOCS: Record<string, DocRef> = {
   permissionsModel: { href: "/docs/permissions-model", title: "Permissions Model", blurb: "Scopes, roles, and tenant isolation." },
   architecture:     { href: "/docs/architecture",      title: "Architecture",      blurb: "Pure kernels, IO boundaries, closed-union safety." },
   troubleshooting:  { href: "/docs/troubleshooting",   title: "Troubleshooting",   blurb: "Common errors + recovery playbooks." },
+  ssoSetup:         { href: "/docs/sso-setup",         title: "Company sign-in",   blurb: "OIDC and SAML single sign-on, required sign-in and SCIM." },
   faq:              { href: "/docs/faq",               title: "FAQ",               blurb: "Quick answers about safety, data, and pricing." },
 };
 
@@ -64,6 +65,7 @@ export const SCENARIO_PRIMARY_DOCS: Record<DemoScenarioId, DocRef> = {
   trust_tools:                DOCS.approvalWorkflow,
   universal_change_safety:    DOCS.approvalWorkflow,
   v19_support:                DOCS.faq,
+  company_sign_in:            DOCS.ssoSetup,
 };
 
 /**

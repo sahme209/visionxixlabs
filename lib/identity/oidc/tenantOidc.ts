@@ -71,7 +71,7 @@ export function authorizationRequest(d: OidcDiscovery, clientId: string, redirec
   u.searchParams.set("nonce", nonce);
   u.searchParams.set("code_challenge", challenge);
   u.searchParams.set("code_challenge_method", "S256");
-  u.searchParams.set("login_hint", loginHint);
+  if (loginHint) u.searchParams.set("login_hint", loginHint);
   return { url: u.toString(), state, nonce, codeVerifier };
 }
 

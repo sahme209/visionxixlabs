@@ -103,6 +103,7 @@ function buildProviders(): NextAuthOptions["providers"] {
           if (!user) return null;
           const verifiedUser = { id: user.id, email: user.email, name: user.name, image: user.image };
           attestCanonicalIdentity(verifiedUser, user, "sso-ticket", user.id);
+          await openCompanyWorkspace(user.id, user.organizationId);
           return verifiedUser;
         } catch {
           console.error("[NextAuth sso-ticket] ticket_unavailable");
@@ -429,6 +430,8 @@ export const authOptions: NextAuthOptions = {
         // A password sign-in without the second step. Workspaces that require two-step sign-in refuse it;
         // Google, GitHub and company sign-in carry the provider's own MFA.
         token.passwordOnly = provider === "credentials" && (user as { mfa?: boolean }).mfa !== true;
+        // How this session was signed in. Workspaces that require company sign-in only accept "sso-ticket".
+        token.signInMethod = provider;
       }
       // The browser reports activity (components/auth/ActivityHeartbeat) through a session update;
       // workspace idle limits measure from here.
@@ -442,6 +445,7 @@ export const authOptions: NextAuthOptions = {
       if (typeof token.authAt === "number") (session as { authAt?: number }).authAt = token.authAt;
       if (typeof token.seenAt === "number") (session as { seenAt?: number }).seenAt = token.seenAt;
       (session as { passwordOnly?: boolean }).passwordOnly = token.passwordOnly === true;
+      if (typeof token.signInMethod === "string") (session as { signInMethod?: string }).signInMethod = token.signInMethod;
       return session;
     },
   },
@@ -475,6 +479,20 @@ export const authOptions: NextAuthOptions = {
     },
   },
 };
+
+/**
+ * Company sign-in opens the company's workspace (the one whose identity provider just verified the
+ * person, with a membership the sign-in itself confirmed), not the person's own personal workspace.
+ * The cookie is only a browser preference; every request still rechecks membership. Best-effort.
+ */
+async function openCompanyWorkspace(userId: string, organizationId: string): Promise<void> {
+  try {
+    const { cookies } = await import("next/headers");
+    const { WORKSPACE_COOKIE } = await import("./auth/workspaceSelection");
+    const secure = (process.env.NEXTAUTH_URL ?? "").startsWith("https:");
+    (await cookies()).set(WORKSPACE_COOKIE, JSON.stringify({ userId, organizationId }), { httpOnly: true, secure, sameSite: "lax", path: "/", maxAge: 30 * 24 * 60 * 60 });
+  } catch { /* best-effort: the person can switch workspaces from the account menu */ }
+}
 
 async function applySignupWorkspaceChoice(input: { userId: string; email: string }): Promise<void> {
   try {

@@ -1,14 +1,40 @@
 # Enterprise Identity Design — OIDC/SAML, MFA, SCIM
 
-Status: **partially real as of the first OIDC connection.** A fixed Cognito
-user pool is now a real, working NextAuth provider (`lib/auth.ts`) — a
-genuine OIDC round-trip against a real IdP, proving the protocol integration
-works. Everything else below remains **design only**: there is no
-`TenantIdentityProvider` row driving this (it's one hardcoded pool via env
-vars, not per-tenant), no domain-based routing, no role mapping from claims,
-no MFA-claim enforcement, no SAML, and no SCIM. Do not describe any of those
-specific capabilities as live, available, or enabled until each has shipped,
-been reviewed, and has CI-verified tests exercising it.
+Status (December 3, 2026): **shipped and tested against a real identity
+provider (Keycloak 26, OIDC and SAML) in a local end-to-end run.** Per-workspace
+`TenantIdentityProvider` rows drive OIDC (`lib/identity/oidc/`) and SAML 2.0
+(`lib/identity/saml/`) sign-in with DNS-verified domain routing, role mapping
+from claims, MFA-claim checks, required company sign-in (`enforceSso`, owners
+exempt) and SCIM 2.0 Users and Groups (`lib/iam/scim/`, `/api/scim/v2`).
+Live tests against hosted Okta or Microsoft Entra ID tenants have not been run;
+describe those providers as supported by standard, not as certified. The
+sections below remain the design rules the implementation follows.
+
+### What changed on December 3, 2026
+
+- **Sign-in started at the identity provider.** A SAML app-tile response is
+  never trusted. `POST /api/sso/saml/acs` with an empty or path RelayState
+  reads only the claimed issuer and audience, finds the one active connection
+  whose IdP entity ID matches, and starts a fresh signed AuthnRequest; the
+  normal `InResponseTo`-bound flow then runs. OIDC uses the third-party
+  initiated login URI `/api/sso/oidc/initiate?iss=...` (same-origin
+  `target_link_uri` only), which starts the normal PKCE/nonce/state flow.
+- **SAML MFA and names.** `AuthnContextClassRef` and Entra's
+  authentication-methods claim map to `acr`/`amr`, so `requireMfaClaim` works
+  for SAML; a display name is read from common attributes.
+- **Landing in the company workspace.** Redeeming a sign-in ticket selects the
+  connection's workspace.
+- **Required sign-in applies to existing sessions.** Turning on `enforceSso`
+  revokes non-owner desktop sessions on the verified domains
+  (`lib/identity/ssoEnforcementSignOut.ts`). Browser sessions record their
+  sign-in method; a session that did not use company sign-in is refused in an
+  enforcing workspace and sent to `/auth/sso`, and desktop pairing refuses it
+  (`lib/identity/companySignInSession.ts`). Owners stay exempt.
+- **SCIM conformance.** Names (`name.givenName`, `name.familyName`,
+  `displayName`) are stored; `DELETE /Users/{id}` marks the record deleted so
+  later reads return 404 and the same `externalId` can be provisioned again;
+  PATCH supports `remove` for optional attributes; `/Schemas` and
+  `excludedAttributes=members` on Groups are served.
 
 ## Why this exists now
 
@@ -116,7 +142,8 @@ model ScimProvisionedIdentity {
 Signature validation against the stored IdP metadata's signing certificate,
 `Destination`/`Audience`/`InResponseTo` checks against the request that
 initiated the flow (replay prevention), then identical domain-routing,
-MFA-claim, and role-mapping steps as OIDC above.
+MFA-claim, and role-mapping steps as OIDC above. An unsolicited (app-tile)
+response only triggers a new AuthnRequest; it is never accepted itself.
 
 ## SCIM lifecycle boundaries
 

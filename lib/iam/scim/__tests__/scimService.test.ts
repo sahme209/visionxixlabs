@@ -17,7 +17,9 @@ function memoryDb() {
   const match = (r: ScimRow, w: Record<string, unknown>): boolean => Object.entries(w).every(([k, v]) => {
     if (k === "OR") return (v as Record<string, unknown>[]).some((o) => match(r, o));
     if (k === "NOT") return !match(r, v as Record<string, unknown>);
-    return (r as unknown as Record<string, unknown>)[k] === v;
+    const value = (r as unknown as Record<string, unknown>)[k] ?? null;
+    if (v && typeof v === "object" && !(v instanceof Date) && "not" in v) return value !== (v as { not: unknown }).not;
+    return value === v;
   });
   const keys: { organizationId: string; createdBy: string; revokedAt: Date | null; revokedReason?: string }[] = [
     { organizationId: "org_a", createdBy: "ALEX@example.com", revokedAt: null },
@@ -135,13 +137,43 @@ describe("SCIM provisioning", () => {
     expect(memberships[0].acceptedAt).toBeNull();
   });
 
-  it("DELETE deprovisions once and is safe to repeat; the record stays", async () => {
+  it("DELETE deprovisions once, then the user is gone from SCIM (404) while the record stays", async () => {
     const { db, rows, audits } = memoryDb();
     const id = ((await createUser(db, ctx, entraUser)).body as { id: string }).id;
     expect((await deleteUser(db, ctx, id)).status).toBe(204);
-    expect((await deleteUser(db, ctx, id)).status).toBe(204);
+    expect((await getUser(db, ctx, id)).status).toBe(404);
+    expect((await deleteUser(db, ctx, id)).status).toBe(404);
+    expect((await listUsers(db, ctx, { filter: 'userName eq "alex@example.com"', startIndex: null, count: null })).body).toMatchObject({ totalResults: 0 });
     expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ scimActive: false, deletedAt: ctx.now });
     expect(audits.filter((a) => a.action === "identity.scim_deprovision")).toHaveLength(1);
+  });
+
+  it("re-creating a deleted user reuses the same record and does not restore access by itself", async () => {
+    const { db, rows, audits, memberships } = memoryDb();
+    const id = ((await createUser(db, ctx, entraUser)).body as { id: string }).id;
+    await deleteUser(db, ctx, id);
+    const again = await createUser(db, ctx, entraUser);
+    expect(again.status).toBe(201);
+    expect(again.body).toMatchObject({ id, active: true });
+    expect(rows).toHaveLength(1);
+    expect(rows[0].deletedAt).toBeNull();
+    expect(memberships.find((m) => m.organizationId === "org_a")?.acceptedAt).toBeNull();
+    expect(audits.at(-1)).toMatchObject({ action: "identity.scim_provision", detail: { restoredAfterDelete: true } });
+  });
+
+  it("keeps and returns the names identity providers send, and clears them with remove", async () => {
+    const { db } = memoryDb();
+    const created = await createUser(db, ctx, { ...entraUser, displayName: "Alex Rivera", name: { givenName: "Alex", familyName: "Rivera" } });
+    expect(created.body).toMatchObject({ displayName: "Alex Rivera", name: { givenName: "Alex", familyName: "Rivera", formatted: "Alex Rivera" } });
+    const id = (created.body as { id: string }).id;
+    // Entra: path-based replace; Okta: value object with nested name.
+    expect((await patchUser(db, ctx, id, { Operations: [{ op: "Replace", path: "name.givenName", value: "Alexandra" }] })).body).toMatchObject({ name: { givenName: "Alexandra" } });
+    expect((await patchUser(db, ctx, id, { Operations: [{ op: "replace", value: { name: { familyName: "Rivers" }, displayName: "Alexandra Rivers" } }] })).body).toMatchObject({ displayName: "Alexandra Rivers", name: { familyName: "Rivers" } });
+    const cleared = await patchUser(db, ctx, id, { Operations: [{ op: "Remove", path: "displayName" }, { op: "Remove", path: "title" }, { op: "Remove", path: "urn:ietf:params:scim:schemas:extension:enterprise:2.0:User:manager" }] });
+    expect(cleared.status).toBe(200);
+    expect(cleared.body).not.toHaveProperty("displayName");
+    expect((await patchUser(db, ctx, id, { Operations: [{ op: "Add", path: "emails", value: [{ type: "work", value: "Alex.R@Example.com", primary: true }] }] })).body).toMatchObject({ userName: "alex.r@example.com" });
   });
 
   it("rejects bad input without changing anything", async () => {
@@ -150,6 +182,7 @@ describe("SCIM provisioning", () => {
     expect((await createUser(db, ctx, { userName: "a@b.io", active: "maybe" })).status).toBe(400);
     const id = ((await createUser(db, ctx, entraUser)).body as { id: string }).id;
     expect((await patchUser(db, ctx, id, { Operations: [{ op: "remove", path: "active" }] })).status).toBe(400);
+    expect((await patchUser(db, ctx, id, { Operations: [{ op: "remove", path: "userName" }] })).body).toMatchObject({ scimType: "noTarget" });
     expect((await patchUser(db, ctx, id, { Operations: [{ op: "replace", path: "roles", value: "admin" }] })).body).toMatchObject({ scimType: "invalidPath" });
     expect((await patchUser(db, ctx, id, { Operations: [] })).status).toBe(400);
     expect(rows[0]).toMatchObject({ scimActive: true, email: "alex@example.com" });
@@ -161,5 +194,16 @@ describe("SCIM provisioning", () => {
     await createUser(db, ctx, { userName: "sam@example.com", externalId: "e-9" });
     expect((await replaceUser(db, ctx, id, { userName: "sam@example.com", externalId: "e-123" })).status).toBe(409);
     expect((await replaceUser(db, ctx, id, { userName: "alex.r@example.com", externalId: "e-123", active: true })).body).toMatchObject({ userName: "alex.r@example.com" });
+  });
+});
+
+describe("SCIM /Schemas", () => {
+  it("describes the User and Group attributes V19 keeps", async () => {
+    const { schemas } = await import("../scimService");
+    const body = schemas("https://visionxixlabs.com/api/scim/v2");
+    expect(body.totalResults).toBe(2);
+    const user = body.Resources[0];
+    expect(user.attributes.map((a: { name: string }) => a.name)).toEqual(["userName", "name", "displayName", "emails", "active", "externalId"]);
+    expect(body.Resources[1].meta.location).toBe("https://visionxixlabs.com/api/scim/v2/Schemas/urn:ietf:params:scim:schemas:core:2.0:Group");
   });
 });
