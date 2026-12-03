@@ -1,12 +1,12 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { BookOpen, GitBranch, GitCommitHorizontal, GitPullRequest, Rocket } from "lucide-react";
+import { BookOpen, FilePlus, GitBranch, GitCommitHorizontal, GitPullRequest, Rocket } from "lucide-react";
 import { BranchPicker } from "@/components/cockpit/code/CodeClientBits";
 import { CodeRepoHeader, CodeUnavailable, FORGEJO_ERROR_TEXT } from "@/components/cockpit/code/CodeChrome";
 import { CodeMarkdown } from "@/components/cockpit/code/CodeMarkdown";
 import { TreeTable } from "@/components/cockpit/code/CodeViews";
 import { relativeTime, shortSha } from "@/components/cockpit/code/codeFormat";
-import { codeComparePath, codeBlobPath, codePullsPath, codeTreePath, hostingDeployPath } from "@/lib/integrations/forgejo/codePaths";
+import { codeComparePath, codeBlobPath, codeNewFilePath, codePullsPath, codeTreePath, hostingDeployPath } from "@/lib/integrations/forgejo/codePaths";
 import { openCodeRepository } from "@/lib/integrations/forgejo/forgejoCode";
 import { forgejoErrorCode } from "@/lib/integrations/forgejo/forgejoApi";
 import { cleanRef, cleanRepoPath } from "@/lib/integrations/forgejo/forgejoCodeClient";
@@ -66,6 +66,7 @@ export default async function CodeRepositoryPage({ params, searchParams }: { par
           <span className="inline-flex items-center gap-1 text-xs text-zinc-400"><GitBranch aria-hidden className="h-3.5 w-3.5" />{branches.length} branch{branches.length === 1 ? "" : "es"}</span>
           <div className="ml-auto flex flex-wrap items-center gap-2">
             {ref !== meta.defaultBranch && branchPulls.length === 0 && <Link href={codeComparePath(owner, repo, meta.defaultBranch, ref)} className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-500 px-2.5 py-1 text-xs font-medium text-white hover:bg-emerald-400"><GitPullRequest aria-hidden className="h-3.5 w-3.5" />Open a pull request</Link>}
+            {branches.some((branch) => branch.name === ref) && <Link href={codeNewFilePath(owner, repo, ref, path)} className="inline-flex items-center gap-1.5 rounded-lg border border-white/12 px-2.5 py-1 text-xs text-zinc-200 hover:bg-white/5"><FilePlus aria-hidden className="h-3.5 w-3.5" />Add file</Link>}
             <Link href={hostingDeployPath(owner, repo, ref)} className="inline-flex items-center gap-1.5 rounded-lg border border-white/12 px-2.5 py-1 text-xs text-zinc-200 hover:bg-white/5"><Rocket aria-hidden className="h-3.5 w-3.5" />Deploy {ref} with V19 Hosting</Link>
           </div>
         </div>

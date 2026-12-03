@@ -1,11 +1,11 @@
 import type { ReactNode } from "react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { CircleCheck, CircleDot, ExternalLink, GitPullRequest, Link2, RotateCcw, Tag } from "lucide-react";
+import { CircleCheck, CircleDot, ExternalLink, Flag, GitPullRequest, Link2, RotateCcw, Tag, Users } from "lucide-react";
 import { CodeRepoHeader, CodeUnavailable, FORGEJO_ERROR_TEXT, Pill } from "@/components/cockpit/code/CodeChrome";
 import { CodeMarkdown } from "@/components/cockpit/code/CodeMarkdown";
 import { commentAuthor } from "@/components/cockpit/code/CodeViews";
-import { IssueCommentForm, IssueLabelsEditor } from "@/components/cockpit/code/CodeReviewBits";
+import { IssueAssigneesEditor, IssueCommentForm, IssueLabelsEditor, IssueMilestoneEditor } from "@/components/cockpit/code/CodeReviewBits";
 import { labelStyle, openedInV19By, relativeTime } from "@/components/cockpit/code/codeFormat";
 import { codeIssuePath, codeIssuesPath, codePullPath } from "@/lib/integrations/forgejo/codePaths";
 import { loadIssue } from "@/lib/integrations/forgejo/forgejoIssues";
@@ -59,7 +59,7 @@ export default async function CodeIssuePage({ params }: { params: Promise<{ owne
   const { organizationId } = await codePageContext(codeIssuePath(owner, repo, number));
   const loaded = await loadIssue(organizationId, owner, repo, number).catch(() => ({ ok: false as const, error: "forgejo_api_failed" as const }));
   if (!loaded.ok) return <CodeUnavailable title={`${owner}/${repo}#${number}`} message={FORGEJO_ERROR_TEXT[loaded.error] ?? FORGEJO_ERROR_TEXT.forgejo_api_failed} action={{ href: codeIssuesPath(owner, repo), label: "Back to issues" }} />;
-  const { issue, labels, meta, botLogin } = loaded.data;
+  const { issue, labels, meta, botLogin, assignable, milestones } = loaded.data;
   const events = foldStateNotes(loaded.data.events, botLogin);
   const repository = `${loaded.data.repository.owner}/${loaded.data.repository.name}`;
   const linkedPulls = [...new Map(events.flatMap((event) => event.kind === "referenced" && event.ref.isPull ? [[event.ref.number, event.ref] as const] : [])).values()];
@@ -103,6 +103,8 @@ export default async function CodeIssuePage({ params }: { params: Promise<{ owne
               }
               if (event.kind === "closed") return <Event key={event.id} icon={<CircleCheck className="h-3.5 w-3.5 text-violet-300" />}><span className="font-medium text-zinc-200">{shownLogin(event.login)}</span> closed this {relativeTime(event.at)}</Event>;
               if (event.kind === "reopened") return <Event key={event.id} icon={<RotateCcw className="h-3.5 w-3.5 text-emerald-300" />}><span className="font-medium text-zinc-200">{shownLogin(event.login)}</span> reopened this {relativeTime(event.at)}</Event>;
+              if (event.kind === "assigned" || event.kind === "unassigned") return <Event key={event.id} icon={<Users className="h-3.5 w-3.5 text-zinc-400" />}><span className="font-medium text-zinc-200">{shownLogin(event.login)}</span> {event.kind === "assigned" ? "assigned" : "unassigned"} <span className="font-medium text-zinc-200">{event.assignee}</span> {relativeTime(event.at)}</Event>;
+              if (event.kind === "milestoned" || event.kind === "demilestoned") return <Event key={event.id} icon={<Flag className="h-3.5 w-3.5 text-zinc-400" />}><span className="font-medium text-zinc-200">{shownLogin(event.login)}</span> {event.kind === "milestoned" ? "added this to" : "removed this from"} <span className="font-medium text-zinc-200">{event.milestone}</span> {relativeTime(event.at)}</Event>;
               if (event.kind === "labeled" || event.kind === "unlabeled") return <Event key={event.id} icon={<Tag className="h-3.5 w-3.5 text-zinc-400" />}><span className="font-medium text-zinc-200">{shownLogin(event.login)}</span> {event.kind === "labeled" ? "added" : "removed"} <span className="rounded-full border px-2 py-px text-[11px]" style={labelStyle(event.label.color)}>{event.label.name}</span> {relativeTime(event.at)}</Event>;
               if (event.kind !== "referenced") return null;
               return (
@@ -120,8 +122,16 @@ export default async function CodeIssuePage({ params }: { params: Promise<{ owne
 
         <aside className="space-y-4">
           <section className="rounded-xl border border-white/10 bg-white/[0.02] p-4">
+            <h2 className="flex items-center gap-2 text-[13px] font-medium text-zinc-100"><Users aria-hidden className="h-4 w-4 text-zinc-400" />Assignees</h2>
+            <div className="mt-3"><IssueAssigneesEditor repository={repository} number={issue.number} assignable={assignable} current={issue.assignees} /></div>
+          </section>
+          <section className="rounded-xl border border-white/10 bg-white/[0.02] p-4">
             <h2 className="flex items-center gap-2 text-[13px] font-medium text-zinc-100"><Tag aria-hidden className="h-4 w-4 text-zinc-400" />Labels</h2>
             <div className="mt-3"><IssueLabelsEditor repository={repository} number={issue.number} labels={labels.map((label) => ({ name: label.name, color: label.color, description: label.description }))} current={issue.labels.map((label) => label.name)} /></div>
+          </section>
+          <section className="rounded-xl border border-white/10 bg-white/[0.02] p-4">
+            <h2 className="flex items-center gap-2 text-[13px] font-medium text-zinc-100"><Flag aria-hidden className="h-4 w-4 text-zinc-400" />Milestone</h2>
+            <div className="mt-3"><IssueMilestoneEditor repository={repository} number={issue.number} milestones={milestones.map((row) => ({ id: row.id, title: row.title, state: row.state, dueOn: row.dueOn }))} current={issue.milestone?.id ?? null} /></div>
           </section>
           <section className="rounded-xl border border-white/10 bg-white/[0.02] p-4">
             <h2 className="flex items-center gap-2 text-[13px] font-medium text-zinc-100"><GitPullRequest aria-hidden className="h-4 w-4 text-sky-300" />Linked pull requests</h2>

@@ -1,15 +1,16 @@
 import Link from "next/link";
 import { CheckCheck, File, Folder, FileSymlink, FilePen, MessageSquare, Package, ShieldAlert, Users } from "lucide-react";
-import type { CodeTreeEntry } from "@/lib/integrations/forgejo/forgejoCodeClient";
+import type { CodeCommit, CodeTreeEntry } from "@/lib/integrations/forgejo/forgejoCodeClient";
+import type { BlameLine } from "@/lib/integrations/forgejo/blame";
 import { isOnCurrentLine, type LineThread } from "@/lib/integrations/forgejo/lineThreads";
 import { parseSuggestion } from "@/lib/integrations/forgejo/suggestions";
 import type { DiffFile } from "@/lib/integrations/forgejo/unifiedDiff";
 import { FLAG_LABEL, type PullRiskFlag } from "@/lib/integrations/forgejo/pullRisk";
 import { familyOf, highlightLine, TOKEN_CLASS, type Token } from "./highlight";
-import { formatBytes, relativeTime } from "./codeFormat";
+import { formatBytes, relativeTime, shortSha } from "./codeFormat";
 import { CodeMarkdown } from "./CodeMarkdown";
 import { CommentableRow, type LineCommentTarget } from "./CodeClientBits";
-import { ApplySuggestionButton, ThreadActions } from "./CodeReviewBits";
+import { ApplySuggestionButton, ThreadActions, type BatchSuggestion } from "./CodeReviewBits";
 import { Pill } from "./CodeChrome";
 
 /** Server-rendered file tree, file and diff views for V19 Code. */
@@ -57,6 +58,54 @@ export function FileLines({ path, text, maxLines = 5000 }: { path: string; text:
             return (
               <tr key={n} id={`L${n}`} className="target:bg-amber-300/10 hover:bg-white/[0.02]">
                 <td className="w-12 select-none whitespace-nowrap px-3 text-right align-top text-zinc-600"><a href={`#L${n}`} className="hover:text-zinc-300">{n}</a></td>
+                <td className="whitespace-pre pr-4 text-zinc-200"><Tokens tokens={result.tokens} /></td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+      {lines.length > maxLines && <p className="border-t border-white/10 px-4 py-2 text-xs text-zinc-500">Showing the first {maxLines.toLocaleString("en-US")} of {lines.length.toLocaleString("en-US")} lines.</p>}
+    </div>
+  );
+}
+
+/** Where each line's commit sits from oldest (0) to newest (1), for the age bar. */
+export function blameAges(lines: ReadonlyArray<BlameLine<CodeCommit>>): Map<string, number> {
+  const times = [...new Set(lines.map((row) => row.commit).filter((commit): commit is CodeCommit => Boolean(commit)).map((commit) => commit.sha))]
+    .map((sha) => ({ sha, at: Date.parse(lines.find((row) => row.commit?.sha === sha)?.commit?.date ?? "") || 0 }))
+    .sort((a, b) => a.at - b.at);
+  return new Map(times.map((row, index) => [row.sha, times.length === 1 ? 1 : index / (times.length - 1)]));
+}
+
+const AGE_CLASS = ["bg-amber-200/15", "bg-amber-300/30", "bg-amber-300/50", "bg-amber-300/70", "bg-amber-300"];
+
+/** File lines grouped by the commit that last changed them, newest commits marked brightest. */
+export function BlameLines({ path, lines, commitHref, maxLines = 5000 }: { path: string; lines: ReadonlyArray<BlameLine<CodeCommit>>; commitHref: (sha: string) => string; maxLines?: number }) {
+  const family = familyOf(path);
+  const ages = blameAges(lines);
+  const shown = lines.slice(0, maxLines);
+  let inBlock = false;
+  return (
+    <div className="overflow-x-auto">
+      <table className="w-full border-collapse font-mono text-[12px] leading-5">
+        <tbody>
+          {shown.map((row, index) => {
+            const result = highlightLine(row.text, family, inBlock);
+            inBlock = result.inBlock;
+            const startsGroup = index === 0 || shown[index - 1].commit?.sha !== row.commit?.sha;
+            const age = row.commit ? ages.get(row.commit.sha) ?? 0 : null;
+            return (
+              <tr key={row.line} id={`L${row.line}`} className={`target:bg-amber-300/10 hover:bg-white/[0.02] ${startsGroup && index > 0 ? "border-t border-white/[0.06]" : ""}`}>
+                <td className="w-72 max-w-72 align-top font-sans text-[11px] leading-5">
+                  {startsGroup && (row.commit ? (
+                    <div className="flex min-w-0 items-center gap-2 px-3">
+                      <span className="w-20 shrink-0 whitespace-nowrap text-zinc-500">{relativeTime(row.commit.date)}</span>
+                      <a href={commitHref(row.commit.sha)} target="_blank" rel="noreferrer noopener" title={`${row.commit.title}\n${row.commit.authorName} · ${shortSha(row.commit.sha)}`} className="min-w-0 truncate text-zinc-300 hover:text-white hover:underline">{row.commit.title}</a>
+                    </div>
+                  ) : <span className="px-3 text-zinc-600">Older than the history read</span>)}
+                </td>
+                <td aria-hidden className="w-1 p-0"><span className={`block h-5 w-1 ${age === null ? "bg-zinc-700" : AGE_CLASS[Math.min(AGE_CLASS.length - 1, Math.floor(age * AGE_CLASS.length))]}`} /></td>
+                <td className="w-12 select-none whitespace-nowrap px-3 text-right align-top text-zinc-600"><a href={`#L${row.line}`} className="hover:text-zinc-300">{row.line}</a></td>
                 <td className="whitespace-pre pr-4 text-zinc-200"><Tokens tokens={result.tokens} /></td>
               </tr>
             );
@@ -133,6 +182,30 @@ export interface ThreadContext {
  * resolve actions. `outdated` means the line no longer reads what the
  * reviewers saw: replies and applying suggestions are off then.
  */
+/**
+ * Suggestions that can go into one commit together: from open, current
+ * conversations on the new side, the latest suggestion in each, skipping
+ * ones the line already says.
+ */
+export function batchableSuggestions(threads: readonly LineThread[], lineTextFor: (thread: LineThread) => string | null, headSha: string, botLogin: string | null): BatchSuggestion[] {
+  const out: BatchSuggestion[] = [];
+  for (const thread of threads) {
+    if (thread.resolved || thread.side !== "new") continue;
+    const current = lineTextFor(thread);
+    if (!isOnCurrentLine(thread, current, headSha)) continue;
+    for (const comment of [...thread.comments].reverse()) {
+      const shown = commentAuthor(comment.login, comment.body, botLogin);
+      const suggestion = parseSuggestion(shown.body);
+      if (!suggestion) continue;
+      if (!(suggestion.lines.length === 1 && suggestion.lines[0] === current)) {
+        out.push({ reviewId: comment.reviewId, commentId: comment.id, rootId: thread.rootId, path: thread.path, line: thread.line, by: shown.author, preview: suggestion.lines.join(" ⏎ ").slice(0, 160) });
+      }
+      break;
+    }
+  }
+  return out.slice(0, 20);
+}
+
 export function ThreadView({ thread, botLogin, lineText = null, outdated, context }: { thread: LineThread; botLogin: string | null; lineText?: string | null; outdated: boolean; context: ThreadContext | null }) {
   const seen = thread.lineText ?? lineText;
   const body = (

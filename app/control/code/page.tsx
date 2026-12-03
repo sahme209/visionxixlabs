@@ -20,7 +20,7 @@ export default async function CodeHomePage() {
   const header = (
     <CockpitPageHeader
       title="Code"
-      description="Browse your repositories, open pull requests, review them line by line with V19's risk check and AI summary, suggest and apply changes, approve in V19 and merge, and track issues, all on your own V19 Code server."
+      description="Browse, edit and blame files, open pull requests, review them line by line with V19's risk check and AI summary, suggest and apply changes, approve in V19 and merge, and track issues with assignees and milestones, all on your own V19 Code server."
       howItWorks={<>
         <p>V19 Code is your own Git server (Forgejo). V19 reads it with the token you connected; nothing here needs a GitHub account.</p>
         <p>Every pull request shows V19&apos;s merge check live: the same deploy rules that gate your environments decide whether it can merge. Merging from V19 runs that check again on the exact commit you reviewed, and the server&apos;s own branch protection still applies.</p>
