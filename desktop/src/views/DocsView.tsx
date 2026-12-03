@@ -181,7 +181,7 @@ export function DocsView({ onNavigate, onAskAboutPage, active = true }: {
 
   return <ViewShell wide className="studio-documentation">
     <header className="studio-docs-heading">
-      <div><h1>Documentation</h1><p>Operational knowledge, guides, and governed workflows.</p></div>
+      <div><h1>Documentation</h1><p>Guides, how-tos and reference.</p></div>
       {!showWorkflow && <div className="studio-docs-actions">
         <button ref={workflowButton} data-help-id="documentation.workflow.open" type="button" className="btn-secondary" onClick={() => setShowWorkflow(true)}>Workflow map</button>
         <button type="button" className="btn-secondary" onClick={() => searchField.current?.focus()}><BookOpen size={16} aria-hidden />Browse guides</button>

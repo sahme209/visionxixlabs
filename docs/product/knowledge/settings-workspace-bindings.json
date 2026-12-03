@@ -330,42 +330,6 @@
       "sourceLine": 714
     },
     {
-      "helpId": "settings.workspace.repository-clone",
-      "binding": "added",
-      "source": "desktop/src/views/SettingsView.tsx",
-      "tag": "button",
-      "sourceFunction": "CloneRepositoryPanel",
-      "guideSection": "Git & PRs: consequential actions inside Settings",
-      "availability": "Conditional source declaration; current access and runtime availability unverified",
-      "anchor": "<button type=\"button\" onClick={() => void cloneRepository()} disabled={status === \"cloning\" || !repositoryFullName.includes(\"/\") || !destination} className=\"inline-flex items-center gap-2 rounded-lg b",
-      "nodeSha256": "5d27e9c4f85350faa81c8fbf616e3c8fc133a25db97d29ace8bd12c9438b16dc",
-      "sourceLine": 777
-    },
-    {
-      "helpId": "settings.workspace.pull-request-create",
-      "binding": "added",
-      "source": "desktop/src/views/SettingsView.tsx",
-      "tag": "button",
-      "sourceFunction": "CreatePullRequestPanel",
-      "guideSection": "Git & PRs: consequential actions inside Settings",
-      "availability": "Conditional source declaration; current access and runtime availability unverified",
-      "anchor": "<button type=\"button\" onClick={() => void submit()} disabled={!canSubmit || busy} className=\"inline-flex items-center gap-2 rounded-lg border border-white/10 bg-white/[0.04] px-3 py-2 text-xs text-zin",
-      "nodeSha256": "97a24fa4881d71f30981af3f582b962dac2d7c313cb316cb40d64f5d487fc61b",
-      "sourceLine": 880
-    },
-    {
-      "helpId": "settings.workspace.pull-request-link",
-      "binding": "added",
-      "source": "desktop/src/views/SettingsView.tsx",
-      "tag": "a",
-      "sourceFunction": "CreatePullRequestPanel",
-      "guideSection": "Git & PRs: consequential actions inside Settings",
-      "availability": "Conditional source declaration; current access and runtime availability unverified",
-      "anchor": "<a href={prUrl} target=\"_blank\" rel=\"noreferrer\" className=\"text-[12px] text-emerald-300 underline\">View pull request on GitHub</a>",
-      "nodeSha256": "9c19c3a7970f716841d6ca15c4fb24c57133e2b1aa4ab4d19f775a2df91817c6",
-      "sourceLine": 888
-    },
-    {
       "helpId": "settings.workspace.environments-create-standard-empty",
       "binding": "added",
       "source": "desktop/src/views/SettingsView.tsx",

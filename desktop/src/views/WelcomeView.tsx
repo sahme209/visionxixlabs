@@ -13,6 +13,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { z } from "zod";
 import { HOME_DRAFT_MAX_LENGTH, type HomePlanningContext, type HomePlanningIntent } from "../lib/agentDraftRequest";
 import { desktopClient, type DeploymentOutcomeSummaryDto } from "../lib/desktopClient";
+import { SetupChecklist, type SetupDestination } from "../components/home/SetupChecklist";
 import { AnimatedNumber } from "../components/motion/AnimatedNumber";
 import { TrendSparkline } from "../components/motion/TrendSparkline";
 import { motion } from "framer-motion";
@@ -37,9 +38,9 @@ interface RecentRelease extends SavedReleaseLink {
 }
 
 const releaseSummary = [
-  {key: "loaded", label: "Loaded requests"},
-  {key: "draft", label: "Draft requests"},
-  {key: "submitted", label: "Submitted requests"},
+  {key: "loaded", label: "Planned releases"},
+  {key: "draft", label: "Drafts"},
+  {key: "submitted", label: "Waiting for review"},
 ] as const;
 type ReleaseCounts = Record<typeof releaseSummary[number]["key"] | "closed", number>;
 
@@ -58,6 +59,9 @@ interface WelcomeViewProps {
   contextAccess?: {repositories: boolean};
   displayName?: string;
   releaseConfig: typeof desktopClient.config;
+  /** Workspace id; keys the first-run checklist. */
+  workspace?: string;
+  onOpenSetup?: (destination: SetupDestination) => void;
 }
 
 const plannerModes = [
@@ -156,7 +160,7 @@ function LaunchWelcomeView({ onBuild, onBot, onAutomate, onDeploy }: WelcomeActi
       </div>
       <div className="home-destination-heading"><h2>Start with what matters.</h2><p>One workspace. Different ways forward.</p></div>
       <div className="home-destinations">
-        <button type="button" onClick={onBot} className="home-destination"><span className="home-destination-top"><span aria-hidden="true">01</span><span aria-hidden="true">↗</span></span><span className="home-destination-title">Delegate a task</span><span className="home-destination-description">Give V19 Bot a task; its saved answers live in Saved Tasks. App changes are reviewed before they run.</span></button>
+        <button type="button" onClick={onBot} className="home-destination"><span className="home-destination-top"><span aria-hidden="true">01</span><span aria-hidden="true">↗</span></span><span className="home-destination-title">Delegate a task</span><span className="home-destination-description">Give V19 a task; its saved answers live in Runbooks. App changes are reviewed before they run.</span></button>
         <button type="button" onClick={onDeploy} className="home-destination"><span className="home-destination-top"><span aria-hidden="true">02</span><span aria-hidden="true">↗</span></span><span className="home-destination-title">Plan a release</span><span className="home-destination-description">Bring scope, proposed actions and delivery evidence into one review.</span></button>
         <button type="button" onClick={onAutomate} className="home-destination"><span className="home-destination-top"><span aria-hidden="true">03</span><span aria-hidden="true">↗</span></span><span className="home-destination-title">Review operations</span><span className="home-destination-description">Monitor batches and prepare operations. Requires an Airflow connection.</span></button>
       </div>
@@ -165,7 +169,7 @@ function LaunchWelcomeView({ onBuild, onBot, onAutomate, onDeploy }: WelcomeActi
   </section>;
 }
 
-function StudioWelcomeView({ active = true, returnActivity, onBuild, onBot, onAutomate, onDeploy, onOpenSavedRelease, releaseOwner, releaseConfig, displayName, plannerDrafts, onEditPlannerDraft, onReviewPlan, contextAccess }: WelcomeViewProps) {
+function StudioWelcomeView({ active = true, workspace, onOpenSetup, returnActivity, onBuild, onBot, onAutomate, onDeploy, onOpenSavedRelease, releaseOwner, releaseConfig, displayName, plannerDrafts, onEditPlannerDraft, onReviewPlan, contextAccess }: WelcomeViewProps) {
   const [plannerIndex, setPlannerIndex] = useState(0);
   const mode = plannerModes[plannerIndex];
   const draft = plannerDrafts?.[mode.intent] ?? "";
@@ -304,6 +308,7 @@ function StudioWelcomeView({ active = true, returnActivity, onBuild, onBot, onAu
       </div>
       <time dateTime={today.toISOString()}>{today.toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "long" })}</time>
     </header>
+    {workspace && onOpenSetup && <SetupChecklist workspace={workspace} active={active} onOpen={onOpenSetup}/>}
     {onEditPlannerDraft && onReviewPlan && <form className="studio-home-planner" aria-label="Workspace planner" onSubmit={event => {
       event.preventDefault();
       if (!draft.trim() || releaseConfig !== desktopClient.config) return;
@@ -430,11 +435,11 @@ function StudioWelcomeView({ active = true, returnActivity, onBuild, onBot, onAu
       </section>
       <UpcomingChangeWindows rows={ownedActivity?.loadedRows} onOpen={link => { nextActionOrigin.current = undefined; onOpenSavedRelease(link); }}/>
     <nav aria-label="Workspace actions" className="studio-home-actions">
-      <div className="studio-home-activity-heading"><h2>Workspace actions</h2></div>
-      <button type="button" onClick={onDeploy}><Layers aria-hidden size={16} />Deploy and Manage</button>
-      <button type="button" onClick={onBuild}><Sparkles aria-hidden size={16} />Build with AI</button>
-      <button type="button" onClick={onBot}><ArrowRight aria-hidden size={16} />Delegate a task</button>
-      <button type="button" onClick={onAutomate}><SquareStack aria-hidden size={16} />Automate Operations</button>
+      <div className="studio-home-activity-heading"><h2>Go to</h2></div>
+      <button type="button" onClick={onDeploy}><Layers aria-hidden size={16} />Deploy a change</button>
+      <button type="button" onClick={onBuild}><Sparkles aria-hidden size={16} />Work with the Agent</button>
+      <button type="button" onClick={onBot}><ArrowRight aria-hidden size={16} />Run a runbook</button>
+      <button type="button" onClick={onAutomate}><SquareStack aria-hidden size={16} />Airflow batches</button>
     </nav>
     </div>
     </div>
@@ -457,7 +462,7 @@ function WorkflowRunTrend() {
     <dt>Workflow runs <span className="studio-release-summary-window">Last 30 days</span></dt>
     <dd>{summary === undefined ? "…" : summary === null ? "Unavailable" : <AnimatedNumber value={summary.recorded}/>}</dd>
     {delta !== undefined && <dd className="studio-home-trend-delta" data-direction={delta > 0 ? "up" : delta < 0 ? "down" : "flat"}>{delta > 0 ? "↑" : delta < 0 ? "↓" : "→"} {Math.abs(delta)}%<span className="studio-home-trend-delta-context"> vs previous 30 days</span></dd>}
-    {daily && <dd className="studio-home-trend-chart"><TrendSparkline values={daily} unit={["run", "runs"]} label="Recorded workflow runs per day, last 30 days"/></dd>}
+    {daily && summary && summary.recorded > 0 && <dd className="studio-home-trend-chart"><TrendSparkline values={daily} unit={["run", "runs"]} label="Recorded workflow runs per day, last 30 days"/></dd>}
   </div>;
 }
 

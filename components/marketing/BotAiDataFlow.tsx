@@ -15,7 +15,7 @@ const STAGES = [
     detail: 'This Bot path prepares title, instruction and context for the selected model, plus recorded GitHub evidence only when you explicitly select it. Current model, access and budget checks still apply.',
   },
   {
-    boundary: 'Saved task activity',
+    boundary: 'Runbook activity',
     title: 'Recorded outcome',
     detail: 'Read the saved answer or request for more information, or inspect a pending/stopped state. If the outcome is unconfirmed, check that same request; do not resend.',
   },
@@ -24,11 +24,11 @@ const STAGES = [
 /** Source-scoped explanation only: no connection checks, AI calls or actions. */
 export function BotAiDataFlow() {
   return (
-    <figure aria-label="V19 Bot prompt and response flow" className="mt-7 overflow-hidden rounded-2xl border border-white/12 bg-white/2">
+    <figure aria-label="V19 prompt and response flow" className="mt-7 overflow-hidden rounded-2xl border border-white/12 bg-white/2">
       <figcaption className="border-b border-white/10 px-5 py-5 sm:px-6">
-        <p className="text-[10px] font-medium uppercase tracking-[0.16em] text-orange-300/90">One specific path · V19 Bot AI response</p>
+        <p className="text-[10px] font-medium uppercase tracking-[0.16em] text-orange-300/90">One specific path · V19 AI response</p>
         <h3 className="mt-2 text-xl font-medium tracking-tight text-zinc-100">Know what crosses each boundary.</h3>
-        <p className="mt-2 max-w-3xl text-xs leading-6 text-zinc-400">Illustration of how a V19 Bot request moves, not a recording. What you see depends on your installed version and whether workspace AI is on.</p>
+        <p className="mt-2 max-w-3xl text-xs leading-6 text-zinc-400">Illustration of how a V19 request moves, not a recording. What you see depends on your installed version and whether workspace AI is on.</p>
       </figcaption>
       <ol aria-label="Bot response stages" className="grid gap-3 p-4 sm:grid-cols-2 sm:p-5 xl:grid-cols-4">
         {STAGES.map((stage, index) => (

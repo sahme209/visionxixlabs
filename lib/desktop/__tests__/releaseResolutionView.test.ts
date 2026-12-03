@@ -8,7 +8,7 @@ const releaseContext={window:null,scope:{applicationCount:1,repositoryCount:0,ta
 import {DeploymentRequestsView} from '../../../desktop/src/views/DeploymentRequestsView';
 beforeEach(()=>{vi.clearAllMocks();m.config={};m.contextRevision=0;m.listeners.clear();m.observe.mockResolvedValue({ok:false,error:"Unavailable"});m.requests.mockResolvedValue({ok:true,data:[]});m.executions.mockResolvedValue({ok:true,data:{executions:[]}})});afterEach(()=>{cleanup();vi.useRealTimers()});
 it('offers a ticket-first path without opening full execution intake',async()=>{
- render(createElement(DeploymentRequestsView));await screen.findByText(/No deployment requests exist/);
+ render(createElement(DeploymentRequestsView));await screen.findByText(/No planned releases yet/);
  fireEvent.click(screen.getByText('Start from ticket'));
  const details=screen.getByRole('textbox',{name:'What needs to be released?'});
  fireEvent.change(details,{target:{value:'Retain this ticket narrative'}});
@@ -26,7 +26,7 @@ it('shows the original ticket details while completing the guarded intake',async
 it('does not replace a newly opened ticket draft with a delayed completion read',async()=>{let resolve!:(v:unknown)=>void;m.requests.mockResolvedValue({ok:true,data:[{id:'draft1',title:'Older ticket',status:'draft',version:1,correlationId:'c',updatedAt:'2026-10-24T00:00:00Z',latestPlaybook:null,releaseContext}]});m.revision.mockReturnValue(new Promise(r=>resolve=r));render(createElement(DeploymentRequestsView));await screen.findByRole('button',{name:/^Older ticket/});fireEvent.click(screen.getByRole('button',{name:'Complete release details'}));fireEvent.click(screen.getByText('Start from ticket'));fireEvent.change(screen.getByLabelText('Request title'),{target:{value:'New ticket draft'}});const {act}=await import('@testing-library/react');await act(async()=>resolve({ok:true,data:{id:'draft1',version:1,intake:{kind:'resolution_draft',title:'Older ticket',applications:['Checkout'],requestDetails:'Old request'}}}));expect(screen.getByLabelText('What needs to be released?')).toBeTruthy();expect(screen.getByLabelText('Request title')).toHaveProperty('value','New ticket draft');expect(screen.queryByText('Complete release details for submission')).toBeNull()});
 
 it('marks future intake steps unavailable and keeps prior steps navigable without losing input',async()=>{
- render(createElement(DeploymentRequestsView));await screen.findByText(/No deployment requests exist/);fireEvent.click(screen.getByRole('button',{name:'Plan a release'}));
+ render(createElement(DeploymentRequestsView));await screen.findByText(/No planned releases yet/);fireEvent.click(screen.getByRole('button',{name:'Plan a release'}));
  expect(screen.getByRole('button',{name:'2. Scope'})).toHaveProperty('disabled',true);
  expect(screen.getByRole('button',{name:'1. Window'}).getAttribute('aria-current')).toBe('step');
  fireEvent.change(screen.getByLabelText('Request title'),{target:{value:'Preserved release title'}});
@@ -41,7 +41,7 @@ it('marks future intake steps unavailable and keeps prior steps navigable withou
 });
 
 it('separates the final Continue click from the submit control',async()=>{
- render(createElement(DeploymentRequestsView));await screen.findByText(/No deployment requests exist/);fireEvent.click(screen.getByRole('button',{name:'Plan a release'}));
+ render(createElement(DeploymentRequestsView));await screen.findByText(/No planned releases yet/);fireEvent.click(screen.getByRole('button',{name:'Plan a release'}));
  const fill=(label:string,value:string)=>fireEvent.change(screen.getByLabelText(label),{target:{value}});
  const next=()=>fireEvent.click(screen.getByRole('button',{name:'Continue'}));
  fill('Request title','Unsent transition test');fill('Window start','2030-01-01T12:00');fill('Window end','2030-01-01T13:00');next();
@@ -111,7 +111,7 @@ async function openFilledIntake(mode:'create'|'revise',observeCommit?:()=>void){
  }
  const content=createElement(DeploymentRequestsView);const view=render(observeCommit?createElement(Profiler,{id:'intake-context-commit',onRender:observeCommit},content):content);
  if(mode==='revise'){await screen.findByRole('button',{name:/^Existing pending fixture/});fireEvent.click(screen.getByRole('button',{name:'Revise'}));await screen.findByText('Revise release request · v3 → v4')}
- else{await screen.findByText(/No deployment requests exist/);fireEvent.click(screen.getByRole('button',{name:'Plan a release'}))}
+ else{await screen.findByText(/No planned releases yet/);fireEvent.click(screen.getByRole('button',{name:'Plan a release'}))}
  const fill=(label:string,value:string)=>fireEvent.change(screen.getByLabelText(label),{target:{value}}),next=()=>fireEvent.click(screen.getByRole('button',{name:'Continue'}));
  fill('Request title','Captured intake fixture');fill('Window start','2030-01-01T12:00');fill('Window end','2030-01-01T13:00');next();
  for(const [label,value] of [['Applications (comma or line separated)','Fixture app'],['Clients (comma or line separated)','Fixture client'],['Deployment owner','Fixture owner'],['Application owner','Fixture app owner'],['Escalation owner','Fixture escalation'],['Repository URLs','https://github.com/fixture/repository'],['Production PR URLs','https://github.com/fixture/repository/pull/1'],['Source branch','fixture-branch']])fill(label,value);

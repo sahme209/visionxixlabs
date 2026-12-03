@@ -1,6 +1,6 @@
 import {afterEach,beforeEach,it,expect,vi} from "vitest";
 import {DesktopClient} from "../../../desktop/src/lib/desktopClient";
-const id="bot_"+"a".repeat(64);const task={id,title:"Saved task",instruction:"Read public context",context:"Example",status:"draft",version:0,createdAt:"2026-10-25T00:00:00.000Z",updatedAt:"2026-10-25T00:00:00.000Z"};
+const id="bot_"+"a".repeat(64);const task={id,title:"Runbook",instruction:"Read public context",context:"Example",status:"draft",version:0,createdAt:"2026-10-25T00:00:00.000Z",updatedAt:"2026-10-25T00:00:00.000Z"};
 let client:DesktopClient;const wire=vi.fn();
 beforeEach(()=>{vi.stubGlobal("fetch",wire);wire.mockReset();client=new DesktopClient({apiBase:"https://axiom.test",sessionToken:"axm.desk.synthetic"})});afterEach(()=>{vi.useRealTimers();vi.unstubAllGlobals()});
 const response=(data:unknown,status=200)=>new Response(JSON.stringify({ok:status<400,...(status<400?{data}:{error:data})}),{status,headers:{"content-type":"application/json"}});

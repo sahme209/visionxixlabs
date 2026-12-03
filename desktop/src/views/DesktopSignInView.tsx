@@ -114,9 +114,9 @@ export function DesktopSignInView({
     <main className="desktop-entry h-screen w-full bg-axiom-bg text-white flex flex-col px-6 py-10 relative overflow-y-auto">
       <div className="desktop-entry-panel relative m-auto w-full max-w-[420px] shrink-0 text-center">
         <img src="/brand/v19-wordmark.svg" alt={DESKTOP_PRODUCT_NAME} className="mb-8 h-10 w-[128px] shrink-0 object-contain" />
-        <h1 className="mt-3 text-[28px] font-medium leading-[1.15] tracking-[-0.03em]">Deployment control, from request to closure.</h1>
+        <h1 className="mt-3 text-[28px] font-medium leading-[1.15] tracking-[-0.03em]">Change safety for regulated teams.</h1>
         <p className="mx-auto mt-3 max-w-sm text-[14px] leading-6 text-zinc-500">
-          Sign in through your system browser, then return here automatically. Your workspace access is verified before operational data loads.
+          Sign in through your browser, then come back here automatically.
         </p>
         {error && <div role="alert" className="mt-5 rounded-xl border border-red-500/20 bg-red-500/8 p-3.5 text-left text-xs leading-5 text-red-200">{error}</div>}
         {retryAvailable && <button type="button" disabled={state !== "idle" || checkingKey} onClick={() => void retrySavedSignIn()} className="mt-5 w-full rounded-xl border border-white/10 px-5 py-3 text-sm text-zinc-200 disabled:opacity-60">Retry saved sign-in</button>}
@@ -146,17 +146,14 @@ export function DesktopSignInView({
         )}
         <p className="mt-5 text-xs leading-5 text-zinc-400">Both options open {serviceHost()} in your default browser. {DESKTOP_PRODUCT_NAME} never embeds your identity-provider password.</p>
         <details className="group mt-6 rounded-xl border border-white/6 bg-white/1.5 p-4 text-left transition-colors open:border-white/9 open:bg-white/2.5">
-          <summary className="cursor-pointer text-xs font-medium text-zinc-500 transition-colors group-hover:text-zinc-300">Enterprise recovery sign-in</summary>
-          <p className="mt-3 text-xs leading-5 text-zinc-400">For administrator-issued recovery access only. The workspace must still have an active approved pilot or commercial entitlement.</p>
+          <summary className="cursor-pointer text-xs font-medium text-zinc-500 transition-colors group-hover:text-zinc-300">Sign in with an administrator key</summary>
+          <p className="mt-3 text-xs leading-5 text-zinc-400">For recovery when browser sign-in is not available. Use a workspace API key that an owner or admin created for you.</p>
           <label htmlFor="workspace-key" className="mt-3 block text-xs font-medium text-zinc-300">Workspace API key</label>
           <input id="workspace-key" type="password" autoComplete="off" spellCheck={false} value={apiKey} onChange={(event) => { setApiKey(event.target.value); setError(null); }} onKeyDown={(event) => { if (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return; if (event.key === "Enter" && apiKey.trim() && !checkingKey && state === "idle") void signInWithKey(); }} placeholder="vxlk_live_…" className="mt-2 w-full rounded-xl border border-white/10 bg-black/30 px-4 py-3 text-sm font-mono text-white outline-hidden placeholder:text-zinc-400 transition-colors focus:border-zinc-300/60 focus:ring-2 focus:ring-zinc-300/20" />
           <button type="button" onClick={() => void signInWithKey()} disabled={!apiKey.trim() || checkingKey || state !== "idle"} className="mt-3 w-full rounded-full border border-white/10 bg-white/5 px-5 py-3 text-sm font-semibold text-zinc-100 transition-colors hover:bg-white/9 disabled:cursor-not-allowed disabled:opacity-50">
             {checkingKey ? "Verifying workspace…" : "Use administrator key"}
           </button>
         </details>
-        <p className="mt-6 text-xs leading-5 text-zinc-400">
-          Product demonstrations use the isolated website sandbox. This installed workspace never substitutes sample records for service data.
-        </p>
       </div>
     </main>
   );

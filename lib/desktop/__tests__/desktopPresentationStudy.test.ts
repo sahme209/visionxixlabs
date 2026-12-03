@@ -40,7 +40,7 @@ it('captures actual pre-auth and workspace chrome markup with all operational ef
   docs:renderToStaticMarkup(createElement('div',{className:'flex h-screen min-h-0'},createElement(Sidebar,{activeView:'docs',onNavigate:noAction,onOpenWelcome:noAction}),createElement('div',{className:'flex min-w-0 flex-1 flex-col'},createElement(TopBar,{activeView:'docs',identity:workspaceIdentity}),createElement(DocsView,{onNavigate:noAction})))),
  };
  expect(frames['sign-in']).toContain('overflow-y-auto');
- expect(frames['sign-in-recovery']).toContain('Enterprise recovery sign-in');
+ expect(frames['sign-in-recovery']).toContain('Sign in with an administrator key');
  expect(frames['access-required']).toContain('Check access again');
  expect(frames.welcome).toContain('Your next move,');
  expect(frames.docs).toContain('Documentation');

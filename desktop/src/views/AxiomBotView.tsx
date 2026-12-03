@@ -18,14 +18,14 @@ export function AxiomBotView({identity,active=true,onConnectApps}:{identity?:Ver
  // Recovery uses only the server-verified paired user, never email or the ephemeral observation actor.
  const recoveryIdentity=identity?.kind==='desktop_session'&&typeof identity.userId==='string'&&identity.userId.length>0&&identity.userId.length<=240&&identity.userId===identity.userId.trim()&&!/[\x00-\x1f\x7f-\x9f]/.test(identity.userId)&&identity.organizationId?{organizationId:identity.organizationId,userId:identity.userId}:undefined;
  const paired=identity?.kind==='desktop_session'&&Boolean(identity.organizationId)&&config.sessionToken?.startsWith('axm.desk.');
- return <section hidden={!active} aria-label="V19 Bot workspace" className="bot-workspace flex min-h-0 flex-1 flex-col overflow-hidden">
+ return <section hidden={!active} aria-label="Runbooks workspace" className="bot-workspace flex min-h-0 flex-1 flex-col overflow-hidden">
   <div className="bot-workspace-context studio-task-heading">
-   <div><h1>Saved Tasks</h1><p>Reusable instructions saved in your workspace.</p></div>
+   <div><h1>Runbooks</h1><p>Reusable instructions saved in your workspace.</p></div>
    <div ref={setHeaderActions} className="studio-task-heading-actions">
    {onConnectApps&&<button type="button" onClick={onConnectApps} className="rounded-lg border border-white/15 px-3 py-1.5 text-sm text-zinc-300 hover:bg-white/5 focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2" aria-describedby="bot-app-access-note">Connect apps</button>}
    </div>
-   <span id="bot-app-access-note" className="sr-only">Manage workspace integrations. Bot actions require their own permissions.</span>
+   <span id="bot-app-access-note" className="sr-only">Manage workspace integrations. Runbook actions need their own permissions.</span>
   </div>
-  {owned&&paired?<SavedBotTaskWorkspace headerActionsTarget={headerActions} canManageActions={identity!.capabilities.includes('connections:manage')} {...(recoveryIdentity?{recoveryIdentity}:{})} observationIdentity={{workspaceId:identity!.organizationId,actorId:scope.draft.ownerKey}} key={scope.draft.ownerKey} ownerKey={scope.draft.ownerKey} draft={scope.draft} active={active} onDraftChange={next=>setScope(value=>value.config===config&&value.revision===revision&&value.identityKey===identityKey&&next.ownerKey===value.draft.ownerKey?{...value,draft:next}:value)}/>:<p role="status" className="p-6 text-sm text-zinc-400">A verified paired workspace session is required to edit and save a V19 Bot draft. Execution is unavailable.</p>}
+  {owned&&paired?<SavedBotTaskWorkspace headerActionsTarget={headerActions} canManageActions={identity!.capabilities.includes('connections:manage')} {...(recoveryIdentity?{recoveryIdentity}:{})} observationIdentity={{workspaceId:identity!.organizationId,actorId:scope.draft.ownerKey}} key={scope.draft.ownerKey} ownerKey={scope.draft.ownerKey} draft={scope.draft} active={active} onDraftChange={next=>setScope(value=>value.config===config&&value.revision===revision&&value.identityKey===identityKey&&next.ownerKey===value.draft.ownerKey?{...value,draft:next}:value)}/>:<p role="status" className="p-6 text-sm text-zinc-400">A verified paired workspace session is required to edit and save a runbook draft. Execution is unavailable.</p>}
  </section>;
 }

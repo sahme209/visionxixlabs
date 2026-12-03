@@ -81,7 +81,7 @@ it("ignores a late response after leaving the directory and distinguishes a fail
   expect(screen.queryByText("fixture/gallery")).toBeNull();
   view.rerender(createElement(RepositoryDirectoryView, {...props, active: true}));
   expect((await screen.findByRole("alert")).textContent).toContain("Repository directory is unavailable.");
-  expect(screen.queryByText("No repositories are registered.")).toBeNull();
+  expect(screen.queryByText(/No repositories yet/)).toBeNull();
   expect(read).toHaveBeenCalledTimes(2);
 });
 
@@ -109,7 +109,7 @@ it("shows recorded workflow evidence without inferring live build health or an o
   expect(within(table).queryByText("No workflow recorded")).toBeNull();
   fireEvent.click(screen.getByRole("button", {name: "Failed workflow"}));
   expect(screen.getByText("No matching repositories.")).toBeTruthy();
-  expect(screen.getByText("registered repositories").nextElementSibling?.textContent).toBe("3");
+  expect(screen.getByText("repositories").nextElementSibling?.textContent).toBe("3");
   expect(read).toHaveBeenCalledOnce();
 });
 

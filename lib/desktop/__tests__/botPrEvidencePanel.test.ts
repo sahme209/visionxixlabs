@@ -6,7 +6,7 @@ const m=vi.hoisted(()=>({config:{apiBase:'https://owned.test',sessionToken:'axm.
 vi.mock('../../../desktop/src/lib/desktopClient',()=>({desktopClient:{get config(){return m.config},getContextRevision:()=>m.revision,subscribeContext:(f:()=>void)=>{m.notify=f;return()=>{}},botPrCapabilities:m.cap,botPrRunsForTask:m.list,botPrReleases:m.releases,botPrTargets:m.targets,createBotPrEvidence:m.start,getBotPrEvidence:m.get,findBotPrEvidence:m.find,cancelBotPrEvidence:m.cancel}}));
 import {BotPullRequestEvidencePanel} from '../../../desktop/src/components/BotPullRequestEvidencePanel';
 const id='bot_'+'a'.repeat(64),stamp='2026-10-25T20:00:00.000Z',runId='botpr_'+'b'.repeat(64),scope='bot_pr_scope_'+'c'.repeat(64);
-const task={id,title:'Saved task',instruction:'Read evidence',context:'',status:'draft' as const,version:2,createdAt:stamp,updatedAt:stamp};
+const task={id,title:'Runbook',instruction:'Read evidence',context:'',status:'draft' as const,version:2,createdAt:stamp,updatedAt:stamp};
 const run={id:runId,taskId:id,taskVersion:2,releaseId:'release_owned',releaseVersion:3,status:'running' as const,revision:1,attemptCount:1,createdAt:stamp,updatedAt:stamp,deadlineAt:'2026-10-25T20:00:45.000Z'};
 const card={kind:'release_pull_request_evidence_v1',authority:'evidence_only',observedAt:'2026-10-25T20:00:10.000Z',releaseId:'release_owned',releaseVersion:3,releaseDigest:'d'.repeat(64),repositoryFullName:'owned/repo',pullRequestNumber:5,connectionId:'connection_owned',connectionRevision:stamp,pullRequest:{number:5,repositoryFullName:'owned/repo',headRepositoryFullName:'owned/repo',headRef:'feature',headSha:'e'.repeat(40),baseRef:'main',baseSha:'f'.repeat(40),state:'open',draft:false,merged:false}};
 const props={ownerKey:'owner',task,dirty:false,active:true};

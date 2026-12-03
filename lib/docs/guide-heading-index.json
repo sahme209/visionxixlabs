@@ -60,7 +60,7 @@
     {
       "href": "/docs/surfaces",
       "source": "app/docs/surfaces/page.tsx",
-      "sourceSha256": "cd94f47a9e600dae75e61a7fe7926540c809cb4deef96e4befc0de9c7b5c4c0f",
+      "sourceSha256": "93e84b7571f1beaa805ce74360412e6310352da44ba86add82f2fa591aa3f81a",
       "fields": [
         "Find the right place to work.",
         "Use the desktop for operational work and the website for public guidance. Start from the task you need to complete, then check its access and next decision.",
@@ -393,7 +393,7 @@
     {
       "href": "/docs/api-keys",
       "source": "app/docs/api-keys/page.tsx",
-      "sourceSha256": "d1c4e5185f41bfb298cbacc802b5cdec0abc2d20a4f82ef7606de838b31e1a1c",
+      "sourceSha256": "32b9390047c5820ef7f7e846af616d78caec3b1db441e0ef39150e0c29cd406d",
       "fields": [
         "Create a scoped, expiring key.",
         "Owners and admins manage keys on Control → API keys. Keys get only the permissions you tick, from reading status to requesting governed deployments.",

@@ -28,7 +28,7 @@ export interface ReadinessRunTransaction {
  botTaskRunEvent:{create(args:{data:ReadinessRunEvent}):Promise<unknown>};
 }
 export interface ReadinessRunRepo extends ReadinessRunTransaction {$transaction<T>(fn:(tx:ReadinessRunTransaction)=>Promise<T>):Promise<T>}
-export class ReadinessRunConflict extends Error {constructor(){super('Saved task or report request changed. Reload before creating a new report.');this.name='ReadinessRunConflict'}}
+export class ReadinessRunConflict extends Error {constructor(){super('Runbook or report request changed. Reload before creating a new report.');this.name='ReadinessRunConflict'}}
 function ownership(scope:SavedBotTaskScope,id:string):Owned {
  if(!scope.organizationId.trim()||!scope.userId.trim())throw new ReadinessRunConflict();
  return {id,organizationId:scope.organizationId,createdByUserId:scope.userId};

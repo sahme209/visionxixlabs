@@ -26,7 +26,7 @@ export const viewport: Viewport = {
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
   title: {
-    default: "V19 | Governed cloud operations",
+    default: "V19 | Change safety for regulated teams",
     template: "%s | Vision XIX Labs",
   },
   description:
@@ -53,14 +53,14 @@ export const metadata: Metadata = {
     locale: "en_US",
     url: SITE_URL,
     siteName: "Vision XIX Labs",
-    title: "V19 | Governed cloud operations",
+    title: "V19 | Change safety for regulated teams",
     description:
       "A downloadable application for deployment intake, approvals, guided execution, validation evidence, audit history, and reusable runbooks.",
     images: [{ url: defaultOgImage, width: 512, height: 512, alt: "Vision XIX Labs" }],
   },
   twitter: {
     card: "summary_large_image",
-    title: "V19 | Governed cloud operations",
+    title: "V19 | Change safety for regulated teams",
     description: "Download V19 for deployment intake, approvals, guided execution, evidence, audit history, and reusable runbooks.",
   },
   alternates: { canonical: SITE_URL },

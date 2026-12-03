@@ -50,7 +50,7 @@ it("recovers a transient saved sign-in failure through the mounted App without w
   fireEvent.click(screen.getByRole("button", { name: "Retry saved sign-in" }));
   expect(screen.queryByText(/private transport payload/)).toBeNull();
   await screen.findByRole("heading", {name: /Good (morning|afternoon|evening)/});
-  fireEvent.click(screen.getByRole("button", {name: /Build with AI/}));
+  fireEvent.click(screen.getByRole("button", {name: /Work with the Agent/}));
   await screen.findByText("Verified operational workspace");
   expect(desktopClient.config.sessionToken).toBe(key);
   // Studio Home can read deployment activity only after the recovered credential is re-verified.

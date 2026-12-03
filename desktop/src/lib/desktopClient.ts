@@ -590,7 +590,7 @@ export class DesktopClient {
     return botPrEvidenceRequest(this.savedTaskContext(),"GET","/api/desktop/bot/pr-evidence",undefined,isBotPrCapabilities,signal);
   }
   botPrRunsForTask(taskId:string,signal?:AbortSignal):Promise<SavedBotTaskResult<BotPrRunListDto>> {
-    if(!isSavedBotTaskId(taskId))return Promise.resolve({ok:false,error:"Select a saved task first.",errorCode:"bot_pr_input_invalid",outcomeUnconfirmed:false});
+    if(!isSavedBotTaskId(taskId))return Promise.resolve({ok:false,error:"Select a runbook first.",errorCode:"bot_pr_input_invalid",outcomeUnconfirmed:false});
     return botPrEvidenceRequest(this.savedTaskContext(),"GET",`/api/desktop/bot/pr-evidence?taskId=${taskId}`,undefined,(v):v is BotPrRunListDto=>isBotPrRunList(v)&&v.runs.every(r=>r.taskId===taskId),signal);
   }
   createBotPrEvidence(input:BotPrStartDto,signal?:AbortSignal):Promise<SavedBotTaskResult<BotPrRunResponseDto>> {
@@ -618,7 +618,7 @@ export class DesktopClient {
     return botPrEvidenceRequest(this.savedTaskContext(),"GET",`/api/desktop/deployments/${releaseId}/merge-targets?expectedVersion=${version}`,undefined,(v):v is ReleaseMergeTargets=>isReleaseMergeTargets(v,releaseId,version),signal);
   }
   botAiRunsForTask(taskId:string,signal?:AbortSignal):Promise<SavedBotTaskResult<BotAiRunListDto>> {
-    if(!isSavedBotTaskId(taskId))return Promise.resolve({ok:false,error:"Select a saved task first.",errorCode:"bot_ai_input_invalid",outcomeUnconfirmed:false});
+    if(!isSavedBotTaskId(taskId))return Promise.resolve({ok:false,error:"Select a runbook first.",errorCode:"bot_ai_input_invalid",outcomeUnconfirmed:false});
     return botAiRequest(this.savedTaskContext(),"GET",`/api/desktop/bot/ai-tasks?taskId=${taskId}`,undefined,(v):v is BotAiRunListDto=>isBotAiRunList(v)&&v.runs.every(run=>run.taskId===taskId),signal);
   }
   botAiCapabilities(signal?:AbortSignal):Promise<SavedBotTaskResult<BotAiCapabilitiesDto>> {
@@ -641,7 +641,7 @@ export class DesktopClient {
     return botAiRequest(this.savedTaskContext(),"DELETE",`/api/desktop/bot/ai-tasks/${id}`,{expectedRevision},(v):v is BotAiRunResponseDto=>isBotAiRunResponse(v)&&v.run.id===id,signal);
   }
   readinessReportsForTask(taskId:string,signal?:AbortSignal):Promise<SavedBotTaskResult<ReadinessRunListDto>> {
-    if(!isSavedBotTaskId(taskId))return Promise.resolve({ok:false,error:"Select a saved task first.",errorCode:"readiness_input_invalid",outcomeUnconfirmed:false});
+    if(!isSavedBotTaskId(taskId))return Promise.resolve({ok:false,error:"Select a runbook first.",errorCode:"readiness_input_invalid",outcomeUnconfirmed:false});
     return readinessReportRequest(this.savedTaskContext(),"GET",`/api/desktop/bot/readiness-runs?taskId=${taskId}`,undefined,(v):v is ReadinessRunListDto=>isReadinessRunList(v)&&v.runs.every(run=>run.taskId===taskId),signal);
   }
   readinessCapabilities(signal?:AbortSignal):Promise<SavedBotTaskResult<ReadinessCapabilitiesDto>> {
@@ -667,22 +667,22 @@ export class DesktopClient {
     return savedBotTaskRequest(this.savedTaskContext(),"GET",`/api/desktop/bot/tasks${cursor?`?cursor=${encodeURIComponent(cursor)}`:""}`,undefined,isSavedBotTaskList,signal);
   }
   listSavedBotTaskLastRuns(ids:readonly string[],signal?:AbortSignal):Promise<SavedBotTaskResult<SavedBotTaskLastRunsDto>> {
-    if(ids.length===0||ids.length>25||!ids.every(isSavedBotTaskId)||new Set(ids).size!==ids.length)return Promise.resolve({ok:false,error:"Invalid saved tasks.",errorCode:"saved_task_input_invalid",outcomeUnconfirmed:false});
+    if(ids.length===0||ids.length>25||!ids.every(isSavedBotTaskId)||new Set(ids).size!==ids.length)return Promise.resolve({ok:false,error:"Invalid runbooks.",errorCode:"saved_task_input_invalid",outcomeUnconfirmed:false});
     return savedBotTaskRequest(this.savedTaskContext(),"GET",`/api/desktop/bot/tasks/last-runs?ids=${ids.join(",")}`,undefined,(value):value is SavedBotTaskLastRunsDto=>isSavedBotTaskLastRuns(value,ids),signal);
   }
   savedBotTaskRunHistory(id:string,signal?:AbortSignal):Promise<SavedBotTaskResult<SavedBotTaskRunHistoryDto>> {
-    if(!isSavedBotTaskId(id))return Promise.resolve({ok:false,error:"Invalid saved task.",errorCode:"saved_task_input_invalid",outcomeUnconfirmed:false});
+    if(!isSavedBotTaskId(id))return Promise.resolve({ok:false,error:"Invalid runbook.",errorCode:"saved_task_input_invalid",outcomeUnconfirmed:false});
     return savedBotTaskRequest(this.savedTaskContext(),"GET",`/api/desktop/bot/tasks/${id}/runs`,undefined,(value):value is SavedBotTaskRunHistoryDto=>isSavedBotTaskRunHistory(value,id),signal);
   }
   getSavedBotTask(id:string,signal?:AbortSignal):Promise<SavedBotTaskResult<SavedBotTaskDetailDto>> {
-    if(!isSavedBotTaskId(id))return Promise.resolve({ok:false,error:"Invalid saved task.",errorCode:"saved_task_input_invalid",outcomeUnconfirmed:false});
+    if(!isSavedBotTaskId(id))return Promise.resolve({ok:false,error:"Invalid runbook.",errorCode:"saved_task_input_invalid",outcomeUnconfirmed:false});
     return savedBotTaskRequest(this.savedTaskContext(),"GET",`/api/desktop/bot/tasks/${id}`,undefined,(value):value is SavedBotTaskDetailDto=>isSavedBotTaskDetail(value)&&value.task.id===id,signal);
   }
   createSavedBotTask(input:SavedBotTaskCreateDto,signal?:AbortSignal):Promise<SavedBotTaskResult<SavedBotTaskDetailDto>> {
     return savedBotTaskRequest(this.savedTaskContext(),"POST","/api/desktop/bot/tasks",input,isSavedBotTaskDetail,signal);
   }
   updateSavedBotTask(id:string,input:SavedBotTaskUpdateDto,signal?:AbortSignal):Promise<SavedBotTaskResult<SavedBotTaskDetailDto>> {
-    if(!isSavedBotTaskId(id))return Promise.resolve({ok:false,error:"Invalid saved task.",errorCode:"saved_task_input_invalid",outcomeUnconfirmed:false});
+    if(!isSavedBotTaskId(id))return Promise.resolve({ok:false,error:"Invalid runbook.",errorCode:"saved_task_input_invalid",outcomeUnconfirmed:false});
     return savedBotTaskRequest(this.savedTaskContext(),"PUT",`/api/desktop/bot/tasks/${id}`,input,(value):value is SavedBotTaskDetailDto=>isSavedBotTaskDetail(value)&&value.task.id===id,signal);
   }
   savedBotTaskHistory(id:string,beforeVersion?:number,signal?:AbortSignal):Promise<SavedBotTaskResult<SavedBotTaskHistoryDto>> {
