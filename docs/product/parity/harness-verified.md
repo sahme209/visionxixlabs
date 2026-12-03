@@ -60,7 +60,7 @@ Every row of `docs/product/parity/harness-features.md` (H-001 to H-311) was chec
 | H-039 | Infrastructure definitions (CD) | HAS | DeploymentTarget/ServiceDeploymentTarget/WorkflowDeploymentTarget (prisma/schema.prisma), lib/releaseops/serviceTargets.ts |
 | H-040 | Overrides V2 (CD) | PARTIAL | Variables only: workspace < sets < env (lib/releaseops/variableSets.ts, scopedVariables.ts); no manifest/file overrides |
 | H-041 | Service overrides at environment level (CD) | PARTIAL | Env-scoped variable overrides only (lib/releaseops/scopedVariables.ts) |
-| H-042 | Artifact sources (CD) | PARTIAL | Digest from CI build-once result (lib/releaseops/buildOnceDigest.ts); no registry browsing/connectors |
+| H-042 | Artifact sources (CD) | HAS | Image feeds for ECR, ACR, Artifact Registry/GCR and public registries list versions with the CI commit and deployments (lib/releaseops/imageFeeds.ts); deploys still use the build-once digest CI reported (lib/releaseops/buildOnceDigest.ts) — added 3 Dec 2026 |
 | H-043 | Custom artifact source (CD) | N/A | Artifacts resolved by customer CI |
 | H-044 | Artifact source templates (CD) | MISSING | No reusable artifact source definitions |
 | H-045 | Manifests (K8s/Helm/Kustomize/values) (CD) | USES | Manifests live in customer repo, applied by customer workflow |
@@ -335,9 +335,9 @@ Every row of `docs/product/parity/harness-features.md` (H-001 to H-311) was chec
 
 | Status | Count |
 |---|---|
-| HAS | 71 |
+| HAS | 72 |
 | USES | 67 |
-| PARTIAL | 79 |
+| PARTIAL | 78 |
 | MISSING | 32 |
 | N/A | 62 |
 | **Total** | **311** |

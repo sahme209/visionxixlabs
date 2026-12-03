@@ -199,9 +199,9 @@ Architecture context: V19 has no execution agent or worker. Deploys dispatch the
 | O-189 | Build servers: Codefresh | PARTIAL | no plugin; generic results API app/api/v1/checks/results + vxl gate (sdk/python/vxl_cli.py) |
 | O-190 | Build servers: AppVeyor | PARTIAL | no plugin; generic results API app/api/v1/checks/results + vxl gate (sdk/python/vxl_cli.py) |
 | O-191 | Build servers: Continua CI | PARTIAL | no plugin; generic results API app/api/v1/checks/results + vxl gate (sdk/python/vxl_cli.py) |
-| O-192 | Feeds: Package repositories | MISSING | no package/image feed integration to list versions |
+| O-192 | Feeds: Package repositories | HAS | Image feeds list a registry repository's newest versions with the commit CI built each digest from and where it is deployed; read-only, no stored registry secrets. Image feeds on Services (lib/releaseops/imageFeeds.ts, imageFeedsRead.ts) — added 3 Dec 2026 |
 | O-193 | Feeds: Built-in package repository | N/A | no hosted repo by design; registries are customer's |
-| O-194 | Feeds: Docker container registry feed | MISSING | no container registry feed |
+| O-194 | Feeds: Docker container registry feed | HAS | Public feeds for Docker Hub, GHCR, Quay, ECR Public, MCR and GitLab over the registry API with the anonymous pull token; private registries below. Image feeds on Services (lib/releaseops/imageFeeds.ts, imageFeedsRead.ts) — added 3 Dec 2026 |
 | O-195 | Feeds: GitHub repository feeds | PARTIAL | deploy by GitHub tag/branch (resolveGitReference); no release-asset feed |
 | O-196 | Feeds: Maven feeds | N/A | deploys commits/images, not language packages |
 | O-197 | Feeds: NPM feeds | N/A | deploys commits/images, not language packages |
@@ -210,9 +210,9 @@ Architecture context: V19 has no execution agent or worker. Deploys dispatch the
 | O-200 | Feeds: Artifactory generic feeds | N/A | deploys commits/images, not language packages |
 | O-201 | Feeds: AWS S3 bucket feeds | N/A | deploys commits/images, not language packages |
 | O-202 | Feeds: Google Cloud Storage feeds | N/A | deploys commits/images, not language packages |
-| O-203 | Feeds: AWS ECR | MISSING | no ECR/ACR/GCR feed |
-| O-204 | Feeds: Azure Container Registry | MISSING | no ECR/ACR/GCR feed |
-| O-205 | Feeds: Google Container Registry | MISSING | no ECR/ACR/GCR feed |
+| O-203 | Feeds: AWS ECR | HAS | ECR feed read with a short-lived V19 identity (STS AssumeRoleWithWebIdentity, then DescribeImages); no stored keys. Image feeds on Services (lib/releaseops/imageFeeds.ts, imageFeedsRead.ts) — added 3 Dec 2026 |
+| O-204 | Feeds: Azure Container Registry | HAS | ACR feed read with Entra workload identity federation and the registry token exchange; no stored passwords. Image feeds on Services (lib/releaseops/imageFeeds.ts, imageFeedsRead.ts) — added 3 Dec 2026 |
+| O-205 | Feeds: Google Container Registry | HAS | Artifact Registry and gcr.io feed read through Google workload identity federation (optional service-account impersonation). Image feeds on Services (lib/releaseops/imageFeeds.ts, imageFeedsRead.ts) — added 3 Dec 2026 |
 | O-206 | Feeds: Cloudsmith | N/A | Cloudsmith niche |
 | O-207 | Releases: Releases | HAS | Release model + DeploymentExecution.configSnapshot (prisma); lib/releaseops/deploymentConfigSnapshot.ts |
 | O-208 | Releases: Creating a release | HAS | lib/releaseops/releaseCreateResponder.ts |
@@ -467,13 +467,13 @@ Architecture context: V19 has no execution agent or worker. Deploys dispatch the
 
 | Rank | ID(s) | Gap | Build suggestion |
 |---|---|---|---|
-| 1 | O-257 | No deploy/release on Git push | Turn the existing GitHub webhook receiver (`lib/releaseops/githubWebhookResponder.ts`) into opt-in push triggers that call the same gated deploy path for the first environment. |
+| 1 | O-257 | ~~No deploy/release on Git push~~ Done 3 Dec 2026 (round 49) | Turn the existing GitHub webhook receiver (`lib/releaseops/githubWebhookResponder.ts`) into opt-in push triggers that call the same gated deploy path for the first environment. |
 | 2 | O-222 | No automatic promotion when a phase/ring succeeds | After a successful deploy, auto-queue the next ring/environment through `ringGate.ts` + deploy route when the policy allows it (prod still needs approval). |
 | 3 | O-216 | Cannot cancel or fail a running deployment | Add GitHub "cancel workflow run" to `githubWriteClient.ts`, an audited cancel route, and a `cancelled` execution status. |
 | 4 | O-215 | No guided failure (retry/skip/abort) | On failed run, offer "re-run failed jobs" or abort from the deployment record, each audited and re-gated. |
 | 5 | O-023 | ~~No automatic retries~~ Done 1 Dec 2026 (round 38) | Bounded automatic re-run of failed jobs (max 3) as an environment tag. |
 | 6 | O-294, O-295 | No ephemeral/preview environments | PR-scoped Environment rows with TTL, a provision/teardown workflow template, and auto-cleanup on PR close. |
-| 7 | O-192, O-194, O-203..205 | No container registry integration | Read-only ECR/GHCR/ACR/GCR clients that list tags and digests so users pick a version and digests are verified against build-once. |
+| 7 | O-192, O-194, O-203..205 | ~~No container registry integration~~ Done 3 Dec 2026 (round 50) | Read-only ECR/GHCR/ACR/GCR clients that list tags and digests so users pick a version and digests are verified against build-once. |
 | 8 | O-255 | No trigger on new image/package | Registry polling or webhook that creates a release (not a deploy) when a matching tag appears. |
 | 9 | O-445 | No self-hosted install | Helm chart/Docker Compose packaging of the app + Postgres for regulated and air-gapped buyers. |
 | 10 | O-440 | Cannot reach private Jira/ServiceNow/Argo | Small outbound-only connector agent that relays V19's read-only calls from inside the customer network. |
@@ -504,10 +504,10 @@ Lower-importance MISSING items not in the top 30: O-095 (Helm chart tracking), O
 
 | Status | Count |
 |---|---|
-| HAS | 124 |
+| HAS | 129 |
 | USES | 45 |
 | PARTIAL | 109 |
-| MISSING | 44 |
+| MISSING | 39 |
 | N/A | 132 |
 | Total | 454 |
 
