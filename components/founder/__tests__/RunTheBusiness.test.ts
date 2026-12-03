@@ -39,6 +39,7 @@ describe("RunTheBusiness", () => {
     const health = screen.getByRole("region", { name: "Customer health" });
     expect(within(health).getByText("Workspace …abc123")).toBeTruthy();
     expect(within(health).getByText("Card payment failed · No activity in 30 days")).toBeTruthy();
+    expect(within(health).getByRole("link", { name: "See every workspace" }).getAttribute("href")).toBe("/founder/workspaces");
     const costs = screen.getByRole("region", { name: "Monthly costs and margin" });
     expect(within(costs).getByText("−$25.00")).toBeTruthy();
     expect(within(costs).getByText("Spending more than collected")).toBeTruthy();

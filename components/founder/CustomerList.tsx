@@ -21,6 +21,7 @@ export function CustomerListView({ list }: { list: CustomerList | null }) {
     <section aria-labelledby="customers-heading" className="space-y-3">
       <div className="flex flex-wrap items-end gap-3">
         <h2 id="customers-heading" className="text-lg font-medium">All workspaces <span className="text-sm font-normal text-zinc-500">({list.total})</span></h2>
+        <a href={`/api/founder/workspaces-csv${href(list.filter, list.sort).slice("/founder/workspaces".length)}`} className="rounded-lg border border-white/10 px-2.5 py-1 text-xs text-zinc-200 hover:bg-white/5">Download CSV</a>
         <nav aria-label="Sort" className="ml-auto flex flex-wrap gap-1 text-xs">{(Object.keys(SORT_TEXT) as CustomerSort[]).map((s) => (
           <Link key={s} href={href(list.filter, s)} aria-current={s === list.sort ? "true" : undefined} className={`rounded-md px-2 py-1 ${s === list.sort ? "bg-white/10 text-zinc-50" : "text-zinc-400 hover:text-white"}`}>{SORT_TEXT[s]}</Link>
         ))}</nav>

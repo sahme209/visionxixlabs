@@ -19,6 +19,7 @@ describe("CustomerListView", () => {
     const filters = screen.getByRole("navigation", { name: "Filter" });
     expect(within(filters).getByRole("link", { name: /Paying/ }).getAttribute("href")).toBe("/founder/workspaces?filter=paying&sort=paid");
     expect(within(screen.getByRole("navigation", { name: "Sort" })).getByRole("link", { name: "Paid most" }).getAttribute("aria-current")).toBe("true");
+    expect(screen.getByRole("link", { name: "Download CSV" }).getAttribute("href")).toBe("/api/founder/workspaces-csv?sort=paid");
   });
 
   it("says when the list could not be read or nothing matches", () => {

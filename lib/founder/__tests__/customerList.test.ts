@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { customerList, parseFilter, parseSort, type CustomerRow } from "../customerList";
+import { customerList, customerListCsv, parseFilter, parseSort, type CustomerRow } from "../customerList";
 
 const row = (id: string, o: Partial<CustomerRow>): CustomerRow => ({
   organizationId: id, score: 100, band: "healthy", reasons: [], paying: false, tier: null, lastActiveAt: null, deployments30: 0, aiCalls30: 0, members: 1,
@@ -33,5 +33,15 @@ describe("customerList", () => {
     expect(parseFilter("trial")).toBe("trial");
     expect(parseSort(undefined)).toBe("attention");
     expect(parseSort("toString")).toBe("attention");
+  });
+
+  it("exports the same rows as CSV, quoting commas and neutralising formula-looking text", () => {
+    const csv = customerListCsv(customerList([...rows, row("org_e", { reasons: ["=HYPERLINK(1)", "Quiet, 40 days"] })], "all", "paid"));
+    const lines = csv.trimEnd().split("\r\n");
+    expect(lines[0]).toBe("Workspace id,Health,Score,Why,Plan,Plan status,Paying,Members,\"Paid, 12 months (USD)\",\"Deployments, 30 days\",\"AI calls, 30 days\",Last active,Joined");
+    expect(lines[1]).toBe("org_b,Healthy,90,,pro,active,yes,1,200.00,0,0,2026-12-01,2026-01-01");
+    expect(lines).toContain("org_c,New,,,pro,trialing,no,1,0.00,0,0,never,2026-11-28");
+    expect(lines.find((l) => l.startsWith("org_e"))).toContain("\"'=HYPERLINK(1); Quiet, 40 days\"");
+    expect(lines).toHaveLength(6);
   });
 });
