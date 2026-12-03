@@ -5,13 +5,14 @@ import Link from "next/link";
 import Image from "next/image";
 import { usePathname } from "next/navigation";
 import { signOut } from "next-auth/react";
-import { Home, ShieldCheck, Bot, Plug, CreditCard, Users, Settings, ScrollText, BookOpen, LayoutGrid, Workflow, LogOut, LineChart, SlidersHorizontal, ListChecks, Boxes, Webhook, Import, Activity, Building2, GitCompareArrows } from "lucide-react";
+import { Home, ShieldCheck, Bot, Plug, CreditCard, Users, Settings, ScrollText, BookOpen, LayoutGrid, Workflow, LogOut, LineChart, SlidersHorizontal, ListChecks, Boxes, Webhook, Import, Activity, Building2, GitCompareArrows, Ticket } from "lucide-react";
 
 const groups = [
   { label: "Workspace", items: [
     { href: "/control", label: "Overview", icon: Home },
     { href: "/control/governance", label: "Governance", icon: ShieldCheck },
     { href: "/control/runs", label: "Runs", icon: Activity },
+    { href: "/control/tickets", label: "Tickets", icon: Ticket },
     { href: "/control/changes", label: "Changes", icon: GitCompareArrows },
     { href: "/control/insights", label: "Insights", icon: LineChart },
     { href: "/control/services", label: "Services", icon: Boxes },

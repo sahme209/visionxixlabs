@@ -37,7 +37,7 @@ it.each([
  expect(screen.getByRole('link',{name:'/api/status'}).getAttribute('href')).toBe('/api/status');
  expect(screen.getByRole('link',{name:'Docs'}).getAttribute('href')).toBe('/docs/surfaces');
  expect(screen.getByRole('link',{name:'Pricing'}).getAttribute('href')).toBe('/plans');
- expect(screen.getByRole('link',{name:'Release notes'}).getAttribute('href')).toBe('https://github.com/sahme209/visionxixlabs/releases');
+ expect(screen.getByRole('link',{name:"What's new"}).getAttribute('href')).toBe('/changelog');
 });
 
 it('says all systems operational only when every component reads operational, and explains an unknown informational one',async()=>{

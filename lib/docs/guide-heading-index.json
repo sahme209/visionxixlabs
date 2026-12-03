@@ -60,7 +60,7 @@
     {
       "href": "/docs/surfaces",
       "source": "app/docs/surfaces/page.tsx",
-      "sourceSha256": "7a3656436a3c9d741e0ac54acd44f4fcbe5d208bb0a08bcc6f5497c29e04974c",
+      "sourceSha256": "b413c6c7da03773885f13d1db5d97b32125e19be3dac6acdb9be26963145bd93",
       "fields": [
         "Find the right place to work.",
         "Use the desktop for operational work and the website for public guidance. Start from the task you need to complete, then check its access and next decision.",
@@ -492,7 +492,7 @@
     {
       "href": "/docs/workspaces",
       "source": "app/docs/workspaces/page.tsx",
-      "sourceSha256": "cc7ac3925abde32f6c5a5e08bfcbc4b4b9ed71a74169caa500ec88ee42d74a51",
+      "sourceSha256": "a84f96f7988e404e32a492bb8ec0fd1b9877aff963db20c934c3ea9470d52a01",
       "fields": [
         "Choose the workspace before you act.",
         "The sidebar identifies the active workspace and your roles. Choosing a workspace selects existing access; it never creates membership or grants permissions.",

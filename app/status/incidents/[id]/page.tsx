@@ -1,0 +1,67 @@
+/**
+ * Public incident page: one incident's full timeline, impact, duration and affected components.
+ * Server-rendered, no auth. Only published StatusIncident rows are shown; nothing tenant-specific.
+ */
+import type { Metadata } from "next";
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { Navigation } from "@/components/Navigation";
+import { Footer } from "@/components/Footer";
+import { prisma } from "@/lib/db";
+import { buildPublicStatus } from "@/lib/status/publicStatusBuilder";
+import { incidentDuration } from "@/lib/status/statusHistory";
+
+export const dynamic = "force-dynamic";
+
+const utc = (d: Date) => `${d.toISOString().slice(0, 16).replace("T", " ")} UTC`;
+
+async function loadIncident(id: string) {
+  if (!/^[A-Za-z0-9_-]{1,64}$/.test(id)) return null;
+  try {
+    return await prisma.statusIncident.findUnique({ where: { id }, select: { id: true, title: true, impact: true, status: true, components: true, startedAt: true, resolvedAt: true, updates: { orderBy: { createdAt: "desc" }, select: { id: true, status: true, body: true, createdAt: true } } } });
+  } catch {
+    return null;
+  }
+}
+
+export async function generateMetadata({ params }: { params: Promise<{ id: string }> }): Promise<Metadata> {
+  const i = await loadIncident((await params).id);
+  return { title: i ? `${i.title} · V19 status` : "Incident · V19 status", robots: { index: false } };
+}
+
+export default async function IncidentPage({ params }: { params: Promise<{ id: string }> }) {
+  const i = await loadIncident((await params).id);
+  if (!i) notFound();
+  const now = new Date();
+  let labels = new Map<string, string>();
+  try { labels = new Map((await buildPublicStatus()).components.map((c) => [c.id, c.label] as const)); } catch { /* fall back to ids */ }
+  const affected = Array.isArray(i.components) ? i.components.filter((c): c is string => typeof c === "string").map((c) => labels.get(c) ?? c) : [];
+  return (
+    <div className="axiom-canvas min-h-screen text-zinc-200">
+      <Navigation />
+      <main className="mx-auto max-w-[880px] px-5 pb-24 pt-32 sm:px-8">
+        <Link href="/status" className="text-sm text-zinc-400 hover:text-white">← Service status</Link>
+        <p className="mt-6 text-[11px] font-medium uppercase tracking-[0.2em] text-zinc-400">Incident · {i.status}</p>
+        <h1 className="mt-3 text-3xl font-medium tracking-tight text-white sm:text-4xl">{i.title}</h1>
+        <dl className="mt-6 grid gap-4 text-sm sm:grid-cols-4">
+          <div><dt className="text-xs text-zinc-400">Impact</dt><dd className="text-white">{i.impact}</dd></div>
+          <div><dt className="text-xs text-zinc-400">Started</dt><dd className="text-white">{utc(i.startedAt)}</dd></div>
+          <div><dt className="text-xs text-zinc-400">{i.resolvedAt ? "Resolved" : "Status"}</dt><dd className="text-white">{i.resolvedAt ? utc(i.resolvedAt) : i.status}</dd></div>
+          <div><dt className="text-xs text-zinc-400">{i.resolvedAt ? "Lasted" : "Ongoing for"}</dt><dd className="text-white">{incidentDuration(i.startedAt, i.resolvedAt, now)}</dd></div>
+        </dl>
+        {affected.length ? <p className="mt-4 text-sm text-zinc-400">Affected: {affected.join(", ")}</p> : null}
+        <h2 className="mt-12 text-xl font-medium text-white">Updates</h2>
+        <ol className="mt-4 space-y-6 border-l border-white/10 pl-6">
+          {i.updates.map((u) => (
+            <li key={u.id}>
+              <p className="text-xs text-zinc-400"><time dateTime={u.createdAt.toISOString()}>{utc(u.createdAt)}</time> · {u.status}</p>
+              <p className="mt-1 whitespace-pre-line text-sm leading-6 text-zinc-200">{u.body}</p>
+            </li>
+          ))}
+        </ol>
+        <p className="mt-12 text-xs text-zinc-400">Follow new incidents with the <a href="/status/feed.xml" className="underline underline-offset-4 hover:text-white">Atom feed</a>.</p>
+      </main>
+      <Footer />
+    </div>
+  );
+}
