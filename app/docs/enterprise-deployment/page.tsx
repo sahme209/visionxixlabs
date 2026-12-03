@@ -62,6 +62,12 @@ msiexec /x V19_0.1.30_x64_en-US.msi /qn /norestart`}</CodeBlock>
         <h3 className="mt-5 text-[15px] font-medium text-white">Per-user installer (.exe)</h3>
         <p>The <code>-setup.exe</code> installs for the current user without administrator rights. Silent install is <code>/S</code>; remove it with the uninstaller in the user&apos;s profile, also with <code>/S</code>.</p>
         <CodeBlock language="cmd">{`V19_0.1.30_x64-setup.exe /S`}</CodeBlock>
+        <h3 className="mt-5 text-[15px] font-medium text-white">Detection and version reporting</h3>
+        <p>The MSI and the per-user installer both register V19 under the standard uninstall keys with the display name <code>V19</code>. This script works as an Intune custom detection rule (it prints the version and exits 0 when V19 is installed) and as an inventory check. The Microsoft Store edition is a packaged app and does not use these keys; Intune tracks it on its own.</p>
+        <CodeBlock language="powershell">{`$keys = 'HKLM:\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\*',
+        'HKCU:\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\*'
+$app = Get-ItemProperty $keys -ErrorAction SilentlyContinue | Where-Object DisplayName -eq 'V19' | Select-Object -First 1
+if ($app) { Write-Output $app.DisplayVersion; exit 0 } else { exit 1 }`}</CodeBlock>
       </DocSection>
 
       <DocSection id="macos" title="macOS: Intune, Jamf, Kandji" kicker="03">
@@ -74,6 +80,10 @@ msiexec /x V19_0.1.30_x64_en-US.msi /qn /norestart`}</CodeBlock>
 pkgbuild --component /tmp/v19/V19.app --install-location /Applications V19-0.1.30.pkg
 hdiutil detach /tmp/v19`}</CodeBlock>
         <p>The app inside stays signed and notarized. Sign the wrapper with your own installer certificate if your tool requires a signed package (for example Intune&apos;s macOS LOB .pkg type).</p>
+        <p>To report the installed version, for example as a Jamf Pro extension attribute:</p>
+        <CodeBlock language="bash">{`#!/bin/sh
+v=$(defaults read /Applications/V19.app/Contents/Info.plist CFBundleShortVersionString 2>/dev/null)
+echo "<result>\${v:-Not installed}</result>"`}</CodeBlock>
       </DocSection>
 
       <DocSection id="linux" title="Linux" kicker="04">

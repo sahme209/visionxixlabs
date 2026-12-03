@@ -254,7 +254,7 @@
     {
       "href": "/docs/enterprise-deployment",
       "source": "app/docs/enterprise-deployment/page.tsx",
-      "sourceSha256": "e4aa477eaa4760a62d2feae8642e6175a18763721c62d061bf30d0337dc4c8bf",
+      "sourceSha256": "039776ce87bf317265d2ea53c5b73936773d80b3197abc6a23a7497f71be7abb",
       "fields": [
         "Deploy V19 across your organization.",
         "For IT and security teams: which V19 package to approve, how to push it silently with Intune, Configuration Manager, Jamf, Kandji or your Linux tooling, how to lock it to your company, and how to check every file before it enters your catalog.",
