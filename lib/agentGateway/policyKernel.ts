@@ -27,8 +27,16 @@ export const ACTION_KINDS = [
   "flag_change",       // turn a feature flag on or off, or change its rollout (LaunchDarkly, Unleash, ...)
 ] as const;
 export type ActionKind = (typeof ACTION_KINDS)[number];
+/** Plain names for people; the codes stay in the API and audit. */
+export const ACTION_KIND_LABEL: Record<ActionKind, string> = {
+  read: "Read", code_change: "Code change", open_pull_request: "Open pull request", merge: "Merge",
+  dependency_change: "Dependency change", infra_change: "Infrastructure change", deploy: "Deploy",
+  data_migration: "Data migration", secret_access: "Secret access", delete_resource: "Delete", run_command: "Run command",
+  flag_change: "Feature flag change",
+};
 export const ENVIRONMENTS = ["development", "staging", "production", "unknown"] as const;
 export type GatewayEnvironment = (typeof ENVIRONMENTS)[number];
+export const ENVIRONMENT_LABEL: Record<GatewayEnvironment, string> = { development: "Development", staging: "Staging", production: "Production", unknown: "Environment not stated" };
 export type RiskLevel = "low" | "medium" | "high";
 export type PolicyDecision = "allow" | "require_approval" | "deny";
 
