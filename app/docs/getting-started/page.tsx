@@ -102,7 +102,7 @@ export default function GettingStartedPage() {
                 ))}
                 <p>In desktop builds containing this guide, Documentation provides buttons to open each of these screens. Missing credentials, policy approval or provider validation remain blockers.</p>
                 <ol className="list-decimal list-inside space-y-2 text-zinc-400">
-                    <li>Capture deployment intake and required operational context.</li>
+                    <li>For an everyday change, choose <strong>Deploy</strong> in Deployments. For a release that needs a change window, named owners and a rollback plan, choose <strong>Plan a release</strong> and capture its operational context.</li>
                     <li>Resolve readiness checks, missing permissions, and dependencies.</li>
                     <li>Generate or select the versioned playbook.</li>
                     <li>Collect required approvals and separation-of-duties decisions.</li>
