@@ -294,7 +294,7 @@ export function SettingsView({ identity, initialSection, onClose, onOpenReposito
           {active === "permissions" && <PermissionsSection identity={identity} />}
             {active === "git" && <GitSection />}
           {active === "environments" && <EnvironmentsSection identity={identity} />}
-          {active === "identity" && <><IdentitySection /><ChatApprovalsSection /><EnterpriseSection /></>}
+          {active === "identity" && <><IdentitySection identity={identity} /><ChatApprovalsSection /><EnterpriseSection /></>}
           {active === "worktrees" && <WorktreesSection onOpenRepository={onOpenRepository} />}
           {active === "integrations" && <IntegrationsSection identity={identity} />}
           </fieldset>
@@ -444,7 +444,7 @@ function NotificationPreference({prefs, onSave, preferencesLocked}: PreferenceSe
     }
   }
   return <div className="studio-settings-notification">
-    <ToggleRow title="System notifications" detail="Notify when an approval or deployment needs attention."
+    <ToggleRow title="System notifications" detail={`${enabled ? "On" : "Off"}: V19 ${enabled ? "notifies" : "won't notify"} you when an approval or deployment needs attention. Your operating system also has to allow V19 to show notifications; Test checks both.`}
       enabled={enabled} disabled={preferencesLocked || !prefs || testing}
       onToggle={() => {
         setResult(undefined);
@@ -453,6 +453,7 @@ function NotificationPreference({prefs, onSave, preferencesLocked}: PreferenceSe
       action={<button data-help-id="settings.workspace.notification-test" type="button"
         className="btn-secondary" disabled={preferencesLocked || !enabled} aria-disabled={testing}
         onClick={() => void testNotification()}>Test</button>}/>
+    {!enabled && <p className="studio-settings-notification-status">Turn notifications on to send a test.</p>}
     {enabled && <p className="studio-settings-notification-status" role="status">
       {testing ? "Requesting a test notification…" : result ? notificationTestStatus[result] : ""}
     </p>}
@@ -1579,14 +1580,25 @@ export function EnvironmentTagsEditor({ environment, onSaved }: { environment: E
 
 /** Roll back to the last good version: fills the form with it; dispatch still goes through every gate. */
 export function RollbackCard({ target, resolvedCommit, active, onPrepare }: { target: RollbackTarget; resolvedCommit: string | null; active: boolean; onPrepare: (ref: string, kind: "branch" | "tag") => void }) {
+  const [exact, setExact] = useState<{ kind: "idle" | "confirm" | "running" } | { kind: "done" | "error"; message: string }>({ kind: "idle" });
+  const [exactKey] = useState(() => crypto.randomUUID());
+  async function rollBackExactly(executionId: string) {
+    setExact({ kind: "running" });
+    const result = await desktopClient.rollbackDeployment({ executionId, idempotencyKey: exactKey }).catch(() => ({ ok: false as const, error: "unavailable" }));
+    setExact(result.ok ? { kind: "done", message: "Rollback started with the same commit and artifact as that deployment. Follow it under Deployments." } : { kind: "error", message: humanError(result.error, "The rollback couldn't start. Try again, or use Deployments → Roll back to this.") });
+  }
   if (target.kind === "none") return target.reason === "no_earlier_success" ? <p className="mt-3 text-[11px] text-zinc-500">No older successful version of this repository is recorded here (only the one deployed now), so there is nothing to roll back to.</p> : null;
   const matches = active ? rollbackCommitMatches(target, resolvedCommit) : null;
   const when = new Date(target.to.createdAt).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
   return (
     <div className="mt-3 rounded-lg border border-white/10 bg-white/[0.02] px-3 py-2 text-[12px]">
-      <p className="text-zinc-300">Last good version here: <span className="font-mono">{target.to.sourceCommitSha!.slice(0, 12)}</span> from {target.to.sourceKind} <span className="font-mono">{target.to.sourceRef}</span>, deployed {when}.</p>
-      <p className="mt-1 text-zinc-500">{target.note} Rolling back is an ordinary deployment: policy, checks, rings, change window and approvals still apply.</p>
+      <p className="text-zinc-300">Version to roll back to: <span className="font-mono">{target.to.sourceCommitSha!.slice(0, 12)}</span> from {target.to.sourceKind} <span className="font-mono">{target.to.sourceRef}</span>, deployed {when}. It is the last good version before the one deployed now{target.from.sourceCommitSha ? <> (<span className="font-mono">{target.from.sourceCommitSha.slice(0, 7)}</span>)</> : null}.</p>
+      <p className="mt-1 text-zinc-500">{target.note} Rolling back is an ordinary deployment: policy, checks, rings, change window and approvals still apply.{target.to.sourceKind === "branch" ? " Prepare rollback fills the form with the branch as it is now; Roll back to this exact commit redeploys the recorded commit and artifact, like Deployments → Roll back to this." : ""}</p>
       <button data-help-id="settings.workspace.deploy-rollback" type="button" onClick={() => onPrepare(target.to.sourceRef!, target.to.sourceKind === "tag" ? "tag" : "branch")} className="mt-2 rounded-md border border-white/10 px-2.5 py-1 text-[11px] text-zinc-200 hover:bg-white/6">Prepare rollback to this version</button>
+      {target.to.sourceKind === "branch" && (exact.kind === "confirm"
+        ? <span className="ml-2 inline-flex gap-1.5"><button type="button" onClick={() => void rollBackExactly(target.to.id)} className="mt-2 rounded-md border border-white/15 px-2.5 py-1 text-[11px] text-white">Redeploy {target.to.sourceCommitSha!.slice(0, 7)}</button><button type="button" onClick={() => setExact({ kind: "idle" })} className="mt-2 px-2 py-1 text-[11px] text-zinc-400">Cancel</button></span>
+        : <button type="button" disabled={exact.kind === "running"} onClick={() => setExact({ kind: "confirm" })} className="ml-2 mt-2 rounded-md border border-white/10 px-2.5 py-1 text-[11px] text-zinc-200 hover:bg-white/6 disabled:opacity-50">{exact.kind === "running" ? "Rolling back…" : "Roll back to this exact commit"}</button>)}
+      {(exact.kind === "done" || exact.kind === "error") && <p role="status" className={`mt-2 ${exact.kind === "error" ? "text-amber-300" : "text-zinc-300"}`}>{exact.message}</p>}
       {active && <p aria-live="polite" className={`mt-2 ${matches === false ? "text-amber-300" : "text-zinc-400"}`}>{matches === null ? "Rollback prepared. Check readiness to confirm the commit before dispatching." : matches ? "Readiness resolved the same commit, so dispatching redeploys the last good version." : `Readiness resolved ${resolvedCommit!.slice(0, 12)}, not the last good commit: the branch has moved. Use a tag for that commit instead.`}</p>}
     </div>);
 }
@@ -1750,7 +1762,7 @@ export function FanOutPreview({ environments }: { environments: EnvironmentListI
             : <ol className="space-y-2">{rollout.rings.map((r) => (
                 <li key={String(r.ring)}>
                   <span className="text-zinc-400">{r.ring === null ? "No ring" : `Ring ${r.ring}`} · {r.state.replace("_", " ")}:</span>{" "}
-                  <span className="text-zinc-200">{r.environments.map((e) => `${e.name} (${STATE[e.state]})`).join(", ")}</span>
+                  <span className="text-zinc-200">{r.environments.map((e) => { const refused = e.state === "ready" && ringResults.some((x) => !x.ok && x.name === e.name); return `${e.name} (${refused ? "refused, see below" : STATE[e.state]})`; }).join(", ")}</span>
                   {r.environments.filter((e) => e.state === "waiting" && (e.detail || e.waitingFor)).slice(0, 1).map((e) => <span key={e.id} className="block text-[11px] text-zinc-500">{e.detail ?? WAITING_FOR[e.waitingFor ?? ""] ?? "Waiting for an earlier gate."}</span>)}
                 </li>))}</ol>}
         </div>
@@ -1761,7 +1773,7 @@ export function FanOutPreview({ environments }: { environments: EnvironmentListI
         </div>
         <div className="mt-2 flex flex-wrap items-center gap-2">
           <button type="button" disabled={!canCheck} onClick={() => void check()} className="rounded-md border border-white/10 px-2.5 py-1 text-[11px] text-zinc-200 hover:bg-white/6 disabled:opacity-50">Check rollout</button>
-          {rollout && rollout.nextRing !== "none" && <button type="button" disabled={deploying} onClick={() => void deployNextRing()} className="rounded-md bg-zinc-100 px-2.5 py-1 text-[11px] font-medium text-zinc-950 disabled:opacity-50">{deploying ? "Deploying…" : `Deploy ${rollout.nextRing === null ? "untagged environments" : `ring ${rollout.nextRing}`}`}</button>}
+          {rollout && rollout.nextRing !== "none" && <button type="button" disabled={deploying} onClick={() => void deployNextRing()} className="rounded-md bg-zinc-100 px-2.5 py-1 text-[11px] font-medium text-zinc-950 disabled:opacity-50">{deploying ? "Deploying…" : `${ringResults.some((x) => !x.ok) ? "Try again: " : ""}Deploy ${rollout.nextRing === null ? "untagged environments" : `ring ${rollout.nextRing}`}`}</button>}
           {rollout?.complete && <span className="text-[11px] text-zinc-300">Every environment has {rollout.commit.slice(0, 12)}.</span>}
         </div>
         {rolloutError && <p className="mt-2 text-amber-300">{rolloutError}</p>}
@@ -1982,6 +1994,7 @@ export function WorkflowTargetsEditor({ environmentId, repositories, onChanged, 
   );
 }
 
+const deployFormMemory = new Map<string, { repo: string; sourceRef: string; sourceKind: "branch" | "tag"; promotedFrom: string }>();
 function DeploymentTargetPanel({ environment, environments, identity }: { environment: EnvironmentListItem; environments: EnvironmentListItem[]; identity: VerifiedDesktopIdentity }) {
   const deployAuthority = authorityFor(identity);
   const environmentId = environment.id;
@@ -1995,13 +2008,16 @@ function DeploymentTargetPanel({ environment, environments, identity }: { enviro
   const [saveError, setSaveError] = useState<string | null>(null);
   const [saveOk, setSaveOk] = useState(false);
 
-  const [deployRepo, setDeployRepo] = useState("");
+  const remembered = deployFormMemory.get(environmentId);
+  const [deployRepo, setDeployRepo] = useState(remembered?.repo ?? "");
   const deployOperationRef = useRef<{ fingerprint: string; key: string } | null>(null);
   const [deployRepositories, setDeployRepositories] = useState<Array<{ id: string; displayName: string; provider: string }>>([]);
-  const [sourceRef, setSourceRef] = useState("main");
-  const [sourceKind, setSourceKind] = useState<"branch" | "tag">("branch");
+  const [sourceRef, setSourceRef] = useState(remembered?.sourceRef ?? "main");
+  const [sourceKind, setSourceKind] = useState<"branch" | "tag">(remembered?.sourceKind ?? "branch");
   const [pullRequestNumber, setPullRequestNumber] = useState("");
-  const [promotedFromExecutionId, setPromotedFromExecutionId] = useState("");
+  const [promotedFromExecutionId, setPromotedFromExecutionId] = useState(remembered?.promotedFrom ?? "");
+  // Reopening this section keeps what you picked (for this app session), instead of resetting to the first repository.
+  useEffect(() => { deployFormMemory.set(environmentId, { repo: deployRepo, sourceRef, sourceKind, promotedFrom: promotedFromExecutionId }); }, [environmentId, deployRepo, sourceRef, sourceKind, promotedFromExecutionId]);
   const [successfulExecutions, setSuccessfulExecutions] = useState<DeploymentExecution[]>([]);
   const [emergencyBypass, setEmergencyBypass] = useState(false);
   const [bypassReason, setBypassReason] = useState("");
@@ -2459,7 +2475,8 @@ interface IdentityProviderListItem {
   domainVerification?: Array<{ domain: string; record: string; value: string; verified: boolean }>;
 }
 
-function IdentitySection() {
+function IdentitySection({ identity }: { identity?: VerifiedDesktopIdentity }) {
+  const canAdminister = identity ? authorityFor(identity).canAdminister : true;
   const [providers, setProviders] = useState<IdentityProviderListItem[] | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
 
@@ -2488,9 +2505,12 @@ function IdentitySection() {
           />
         ))}
       </Group>
+      {!canAdminister && <p role="note" className="mb-3 text-[12px] text-zinc-400">You can see this workspace's company sign-in setup. Only owners and admins can change it.</p>}
+      <fieldset disabled={!canAdminister} className="contents">
       {(providers ?? []).filter((p) => (p.protocol === "oidc" || p.protocol === "saml") && !p.revokedAt && p.status !== "revoked").map((p) => <OidcSetupPanel key={p.id} provider={p} onChanged={load} />)}
       <NewIdentityProviderForm onCreated={load} />
       <ScimPreviewPanel />
+      </fieldset>
     </div>
   );
 }

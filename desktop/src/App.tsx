@@ -456,6 +456,7 @@ function AuthenticatedWorkspace({ identity, verifiedConfig, onSignOut }: {
       }} compact={false} activeView={activeView} onNavigate={navigate} homeVisible={welcomeVisible} onOpenWelcome={() => {setReleaseEntry(undefined);setReturnActivity(undefined);setBotAppsReturn(null);setWelcomeVisible(true)}} />
       <div className="flex-1 flex flex-col min-w-0 min-h-0">
         <TopBar onOpenHelp={() => navigate("docs")} welcome={welcomeVisible} splitActive={splitVisible} onToggleSplit={workspaceVisible ? () => {setRepositoryVisited(true); setLocalEditorVisited(true); setSplitWorkspace(value => !value);} : undefined} activeView={activeView} identity={identity} onOpenCommands={() => setCommandsOpen(true)} />
+        <OfflineBanner />
         {identity.kind === "api_key" && <div role="status" className="shrink-0 border-b border-amber-500/20 bg-amber-500/8 px-4 py-2 text-[12px] text-amber-200">Recovery access: signed in with a workspace API key, not a person. Screens that need a paired desktop session (people, approvals, deployments, settings) show as unavailable. Sign out and use Log in for full access.</div>}
         <main id="studio-workspace-content" ref={content} tabIndex={-1} className="flex min-h-0 min-w-0 flex-1 flex-col focus:outline-hidden">
         <div hidden={!welcomeVisible} className={welcomeVisible ? "flex min-h-0 flex-1 flex-col" : "hidden"}><WelcomeView active={welcomeVisible} returnActivity={returnActivity?.config === verifiedConfig && returnActivity.revision === contextRevision && returnActivity.identityKey === identityKey ? returnActivity.release : undefined} key={JSON.stringify([contextRevision, identityKey])} displayName={identity.displayName} releaseConfig={verifiedConfig} releaseOwner={JSON.stringify([contextRevision, identityKey])} contextAccess={identity.kind === "desktop_session" && identity.capabilities.includes("workspace:read") ? {repositories: identity.capabilities.includes("github:read")} : undefined} plannerDrafts={homeDraftsOwned ? homeDrafts.drafts : undefined} onEditPlannerDraft={updateHomeDraft} onReviewPlan={reviewPlan} onOpenSavedRelease={openSavedRelease} onBot={() => navigate("axiom-bot")} onBuild={() => navigate("agent")} onAutomate={() => navigate("airflow-automation")} onDeploy={() => navigate("deployment-requests")} /></div>
@@ -596,4 +597,16 @@ function BootScreen({ status }: { status: string }) {
       <style>{`@keyframes boot-bar { 0% { transform: translateX(-100%); } 100% { transform: translateX(300%); } }`}</style>
     </div>
   );
+}
+
+/** One app-wide notice while the device is offline, so every screen's own error isn't the only clue. */
+function OfflineBanner() {
+  const [online, setOnline] = useState(() => typeof navigator === "undefined" || navigator.onLine !== false);
+  useEffect(() => {
+    const up = () => setOnline(true), down = () => setOnline(false);
+    window.addEventListener("online", up); window.addEventListener("offline", down);
+    return () => { window.removeEventListener("online", up); window.removeEventListener("offline", down); };
+  }, []);
+  if (online) return null;
+  return <div role="status" className="shrink-0 border-b border-amber-500/20 bg-amber-500/8 px-4 py-2 text-[12px] text-amber-200">You're offline. V19 can't reach its service, so lists may be out of date and nothing you start is sent until you're back online.</div>;
 }
