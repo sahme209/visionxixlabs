@@ -65,7 +65,7 @@ export default function IntegrationSetupPage() {
 
       <DocSection id="airflow" title="Apache Airflow" kicker="DAGs and run evidence">
         <Step number={1} title="Open the Airflow connection">
-          <p>In the desktop app, a workspace administrator opens <strong>Batches → Connection</strong> and uses the secure Airflow connection form.</p>
+          <p>In the desktop app, a workspace administrator opens <strong>Batches → Connections</strong> and uses the secure Airflow connection form.</p>
         </Step>
         <Step number={2} title="Validate the endpoint">
           <p>Use the HTTPS base address of your Airflow 3 deployment and choose username and password or an existing bearer token. Enter credentials only in the connection form. Select <strong>Validate &amp; connect</strong> and wait for V19 to confirm the connection.</p>

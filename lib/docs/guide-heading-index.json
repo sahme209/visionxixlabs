@@ -60,7 +60,7 @@
     {
       "href": "/docs/surfaces",
       "source": "app/docs/surfaces/page.tsx",
-      "sourceSha256": "93e84b7571f1beaa805ce74360412e6310352da44ba86add82f2fa591aa3f81a",
+      "sourceSha256": "7a3656436a3c9d741e0ac54acd44f4fcbe5d208bb0a08bcc6f5497c29e04974c",
       "fields": [
         "Find the right place to work.",
         "Use the desktop for operational work and the website for public guidance. Start from the task you need to complete, then check its access and next decision.",
@@ -99,30 +99,29 @@
     {
       "href": "/docs/azure-setup",
       "source": "app/docs/azure-setup/page.tsx",
-      "sourceSha256": "cf3d636264e5ce60331796a8e9af4e17205ec89fd2bccd2b50270d85367c1ca5",
+      "sourceSha256": "3e5e4e0f795810e7279f18a9e35f520bbdc9378f435ff23605deca5303b7c9c6",
       "fields": [
         "Azure setup.",
-        "V19 currently provides Azure configuration validation and preview-derived analysis. Live Azure inventory and write execution are not enabled by the verified release.",
-        "Preview is not a live connector",
-        "Desktop source candidate",
-        "What is available",
-        "What is not verified",
-        "Configuration required for a future live path",
-        "Trust questions"
+        "There are three separate Azure connections. Deploying to Azure and reading Azure signals are available today. The Azure account connection used for inventory is in preview.",
+        "Which connection do you need?",
+        "Deploy to Azure",
+        "Read Azure signals",
+        "Connect a Azure subscription for inventory",
+        "Common questions"
       ]
     },
     {
       "href": "/docs/gcp-setup",
       "source": "app/docs/gcp-setup/page.tsx",
-      "sourceSha256": "af8c5a30ae41a11f6735a0d2db5243d57412da31f31eae0742c81b326b07051e",
+      "sourceSha256": "4f191d6bd5a21038303dd99b818fb915de781b2d07756df58df7a722e422fe89",
       "fields": [
-        "GCP setup.",
-        "V19 currently provides GCP configuration validation and preview-derived analysis. Live Google Cloud inventory and write execution are not enabled by the verified release.",
-        "Preview is not a live connector",
-        "What is available",
-        "What is not verified",
-        "Configuration required for a future live path",
-        "Trust questions"
+        "Google Cloud setup.",
+        "There are three separate Google Cloud connections. Deploying to Google Cloud and reading Google Cloud signals are available today. The Google Cloud account connection used for inventory is in preview.",
+        "Which connection do you need?",
+        "Deploy to Google Cloud",
+        "Read Google Cloud signals",
+        "Connect a Google Cloud project for inventory",
+        "Common questions"
       ]
     },
     {
@@ -177,7 +176,7 @@
     {
       "href": "/docs/releaseops",
       "source": "app/docs/releaseops/page.tsx",
-      "sourceSha256": "bfe2385f40214f65b9a7c22f140dcb4426b386e5ee91dfdc6560a22cafecfeaf",
+      "sourceSha256": "22f9bd45ed6bb418224456085543d8a2c753e3ef694e382f694030b49d7f576f",
       "fields": [
         "ReleaseOps overview.",
         "ReleaseOps is the deployment-governance workflow inside V19 Agent. It records and coordinates work around existing source-control, CI/CD, infrastructure, change-management, and communication systems.",
@@ -272,7 +271,7 @@
     {
       "href": "/docs/integration-setup",
       "source": "app/docs/integration-setup/page.tsx",
-      "sourceSha256": "5ec1c8a191459ae628dc90b535652e7959254ddf590a8f21f342a11ff69da71a",
+      "sourceSha256": "ef9840720a8886852b25d2d52984bcbc44f82bbeb82f36bc30502e2b5c514950",
       "fields": [
         "Operator integration configuration",
         "Use the setup for your provider and installed version. OAuth registration, workspace consent and connection validation are separate steps.",
@@ -291,12 +290,12 @@
     {
       "href": "/docs/security-model",
       "source": "app/docs/security-model/page.tsx",
-      "sourceSha256": "a3ecb8deca9ffc60eb275b0f886d5214acd227df08ab98dfd5f8b4707d4bcdee",
+      "sourceSha256": "f462fd1e3c80c8f712659c88be9da839e6735a2564ff32231d3745196fc04058",
       "fields": [
         "The current V19 security model.",
-        "Implemented product controls are described separately from configuration requirements, unverified deployment behavior, independent certification, and customer obligations.",
+        "How sign-in, connectors, secrets, workspace isolation and the audit log work today, and what has not been independently tested yet.",
         "Current release boundary",
-        "Desktop authentication",
+        "Sign-in and sessions",
         "Connector permissions",
         "Secret handling",
         "Tenant boundaries",
@@ -408,7 +407,7 @@
     {
       "href": "/docs/webhooks",
       "source": "app/docs/webhooks/page.tsx",
-      "sourceSha256": "effe4a6f10ddcf457baef50988c681f1f83e2d89569d7884a1b85d4161e9f7bb",
+      "sourceSha256": "b85635dde0e0a2aca0e65428b484dffc04619c77e661fa300dcab2af859a1915",
       "fields": [
         "Receive signed events.",
         "Owners and admins add endpoints on Control → Webhooks. V19 posts a JSON event for each subscribed kind, signs it with the endpoint's secret, and retries failures.",
@@ -423,7 +422,7 @@
     {
       "href": "/docs/batch-providers",
       "source": "app/docs/batch-providers/page.tsx",
-      "sourceSha256": "320cf0d93c7ca5efd883106b3e625ca216c3c5b553e637cb52030a2f64043e28",
+      "sourceSha256": "af61cefb37c2a72d504144711d40ec081bd05acacd3896125dd34eecaf108114",
       "fields": [
         "Prefect, Dagster and Argo, read-only.",
         "Connect a batch orchestrator so the Agent can explain flows, jobs and runs. It cannot start, retry or cancel anything.",
@@ -493,7 +492,7 @@
     {
       "href": "/docs/workspaces",
       "source": "app/docs/workspaces/page.tsx",
-      "sourceSha256": "a9cce21fe9e1f68f73eede87940325ff843938a6bd7e3bd3fa98a07d72bb76de",
+      "sourceSha256": "cc7ac3925abde32f6c5a5e08bfcbc4b4b9ed71a74169caa500ec88ee42d74a51",
       "fields": [
         "Choose the workspace before you act.",
         "The sidebar identifies the active workspace and your roles. Choosing a workspace selects existing access; it never creates membership or grants permissions.",

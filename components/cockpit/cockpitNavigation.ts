@@ -26,9 +26,9 @@ export const COCKPIT_NAV_GROUPS: CockpitNavGroup[] = [
     { href: "/control/ai-agents", label: "AI & Agents", icon: Bot, goKey: "a", keywords: "models agents ai" },
     { href: "/control/agent-gateway", label: "Agent gateway", icon: Bot, keywords: "agent requests approvals mcp" },
     { href: "/control/trust-tools", label: "Trust tools", icon: ShieldCheck, keywords: "vendor questionnaire security" },
-    { href: "/control/airflow", label: "Airflow", icon: Workflow, keywords: "dags batches" },
+    { href: "/control/airflow", label: "Batches", icon: Workflow, keywords: "airflow dags batches" },
     { href: "/control/integrations", label: "Integrations", icon: Plug, goKey: "n", keywords: "connections providers github aws" },
-    { href: "/control/plugins", label: "Apps & skills", icon: LayoutGrid, goKey: "p", keywords: "plugins mcp skills" },
+    { href: "/control/plugins", label: "Apps & Skills", icon: LayoutGrid, goKey: "p", keywords: "plugins mcp skills" },
   ] },
   { label: "Organization", items: [
     { href: "/control/members", label: "Members", icon: Users, goKey: "m", keywords: "people roles invite team" },

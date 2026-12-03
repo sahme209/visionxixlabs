@@ -28,19 +28,19 @@ const pillars = [
     icon: CpuChipIcon,
     eyebrow: "AI",
     title: "Context before action.",
-    copy: "Pick a repository and ask in plain language. The agent reads that context and explains the evidence. Tools depend on your version and access.",
+    copy: "Pick a repository and ask in plain language. The Agent reads the code and history, explains what it found, and asks before it changes anything.",
   },
   {
     icon: ShieldCheckIcon,
     eyebrow: "Governance",
     title: "Authority stays explicit.",
-    copy: "Proposal, human review, execution and outcome stay separate steps. What you can do depends on your permissions and workflow.",
+    copy: "Proposal, review, deployment and outcome are separate steps. Each person can do only what their workspace role allows.",
   },
   {
     icon: LinkIcon,
     eyebrow: "Integrations",
     title: "Evidence after execution.",
-    copy: "Connect repositories, dependency checks and release workflows. Recorded evidence, not a green light, decides what is ready.",
+    copy: "Connect GitHub, your CI, ticketing and monitoring. Recorded checks and approvals, not a green light alone, decide what is ready.",
   },
 ];
 
@@ -56,7 +56,7 @@ export default function Home() {
 
         <PublicFeatureSection labelledBy="public-features-title">
           <div className="public-section-intro"><p>// Inside the workflow</p><h2 id="public-features-title">Frame the request.<br/><span>Follow the evidence.</span></h2></div>
-          <p className="max-w-3xl text-sm leading-6 text-zinc-400">These boards are conceptual examples. Support depends on the installed version and enabled workflow. A saved request, approval, or workflow is not a verified provider result, application health, or rollback proof.</p>
+          <p className="max-w-3xl text-sm leading-6 text-zinc-400">Illustrations with sample data. A recorded approval shows a person agreed; the deployment result and health checks are recorded separately, so you can tell what was approved from what actually happened.</p>
           <PublicFeaturePanel
             eyebrow="01 · Intake"
             action={{ href: "/docs/execution-plans", label: "Explore execution plans" }}
@@ -69,7 +69,7 @@ export default function Home() {
             eyebrow="02 · History"
             action={{ href: "/docs/audit-logs", label: "Understand audit history" }}
             title="Every revision, kept."
-            copy="Authorship and earlier revisions stay visible for comparison. Conflict handling depends on your surface and installed version."
+            copy="Who changed what, and every earlier revision, stays visible for comparison and audit."
             visual={<HistoryBoard />}
           />
           <PublicFeaturePanel
@@ -117,11 +117,11 @@ export default function Home() {
 
         <section className="mx-auto max-w-[1128px] px-6 py-24 text-center">
           <div className="rounded-xl bg-[#171615] px-6 py-16">
-            <h2 className="text-4xl leading-tight">Start with a verified request.</h2>
-            <p className="mx-auto mt-5 max-w-xl text-base leading-6 text-zinc-400">Help build autonomous engineering with people in control.</p>
+            <h2 className="text-4xl leading-tight">Start with your next release.</h2>
+            <p className="mx-auto mt-5 max-w-xl text-base leading-6 text-zinc-400">Free to start. Download the desktop app, connect GitHub and run your first governed deployment.</p>
             <div className="mt-8 flex flex-wrap items-center justify-center gap-6">
               <Link href="/download" className="orbit-primary">Download V19 <ArrowRightIcon className="ml-2 h-4 w-4" /></Link>
-              <Link href="/support" className="orbit-secondary">Meet the Founding Supporters program <ArrowRightIcon className="h-4 w-4" /></Link>
+              <Link href="/plans" className="orbit-secondary">See plans <ArrowRightIcon className="h-4 w-4" /></Link>
             </div>
           </div>
         </section>
