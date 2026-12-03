@@ -80,12 +80,18 @@ export function TicketsDirectoryView({identity, revision, onOpenReleases, onOpen
   }>();
   const savedDraftReturn = useRef<{owner: string; sourceKey: string; departed: boolean} | undefined>(undefined);
   const [reportOpen, setReportOpen] = useState(false);
+  /** A release draft started from Tickets without a recorded change ticket (paste the ticket link instead). */
+  const [freshDraft, setFreshDraft] = useState<{open: boolean; generation: number}>({open: false, generation: 0});
+  /** A replaced connection (even with the same values) must not reuse a draft captured for the previous one. */
+  const freshDraftConfig = useRef({config: desktopClient.config, generation: 0});
+  if (freshDraftConfig.current.config !== desktopClient.config) freshDraftConfig.current = {config: desktopClient.config, generation: freshDraftConfig.current.generation + 1};
   const [reportNotice, setReportNotice] = useState("");
   useEffect(() => {
     setReportOpen(false);
     setReportNotice("");
     setTransitionNotice("");
     setChangeDrafts(undefined);
+    setFreshDraft({open: false, generation: 0});
   }, [revision, identity.organizationId, identity.userId]);
   const [updateEvidence, setUpdateEvidence] = useState<IncidentEvidenceHistory>();
   const latestAttachment = useRef<HTMLDetailsElement>(null);
@@ -382,6 +388,11 @@ export function TicketsDirectoryView({identity, revision, onOpenReleases, onOpen
         </button>}
         <button type="button" className="btn-secondary studio-ticket-icon-action" aria-label="Open Deployments"
           title="Open Deployments" onClick={onOpenReleases}><Layers aria-hidden="true" size={16}/></button>
+        {canRead && canReadLinkedReleases && <button type="button" className="btn-secondary" data-help-id="tickets.release-draft"
+          title="Start a release draft from a Jira or ServiceNow ticket. To start from a recorded change ticket, select it and choose Start release draft."
+          onClick={() => setFreshDraft(current => ({open: true, generation: Math.max(1, current.generation)}))}>
+          <FileText aria-hidden="true" size={16}/>Release from ticket
+        </button>}
         {canReport && <button type="button" className="btn-primary" onClick={() => setReportOpen(true)}>
           <Plus aria-hidden="true" size={16}/>New ticket
         </button>}
@@ -405,6 +416,18 @@ export function TicketsDirectoryView({identity, revision, onOpenReleases, onOpen
           }),
         }}/>;
     })}
+    {canRead && canReadLinkedReleases && freshDraft.generation > 0 && <ResolutionDraftForm key={JSON.stringify([updatesOwner, freshDraftConfig.current.generation, "fresh", freshDraft.generation])}
+      active={active && freshDraft.open}
+      dialog={{open: active && freshDraft.open,
+        // Closing keeps unsent fields for the next open; a saved or discarded draft starts fresh next time.
+        onClose: saved => setFreshDraft(current => ({open: false, generation: saved ? current.generation + 1 : current.generation})),
+        onDiscard: () => setFreshDraft(current => ({open: false, generation: current.generation + 1})),
+        onOpenSaved: onOpenSavedDraft && (release => {
+          if (revision !== desktopClient.getContextRevision()) return;
+          setFreshDraft(current => ({...current, open: false}));
+          onOpenSavedDraft(release);
+        }),
+      }}/>}
     {canReport && identity.userId && <IncidentReportDialog
       key={JSON.stringify([revision, identity.organizationId, identity.userId])}
       open={active && reportOpen} workspaceId={identity.organizationId} actorId={identity.userId} revision={revision}

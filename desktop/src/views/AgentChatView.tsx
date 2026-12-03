@@ -202,7 +202,7 @@ function describeEvidenceResult(action: Proposal): string {
   return "Verified by the service.";
 }
 
-export type AgentSettingsDestination = "models" | "agents" | "plan" | "integrations" | "environments" | "permissions";
+export type AgentSettingsDestination = "models" | "agents" | "plan" | "integrations" | "environments" | "permissions" | "git";
 export type AgentLocalCodeRequest = LocalCodeSelection & { context: object; workspace?: string };
 export interface AgentAirflowRequest { dagId: string; runId?: string; context: object; workspace: string }
 export interface AgentSkillRequest { skillId: string; context: object; workspace?: string }

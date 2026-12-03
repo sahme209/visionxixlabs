@@ -17,7 +17,7 @@ export function windowBadge(rule: unknown, now = new Date()): { label: string; t
   return { label: "window closed", title: d.nextOpen ? `Next opening ${when(d.nextOpen.startUtc)}` : "No opening in the next 31 days" };
 }
 
-export function EnvironmentBoard({ executions }: { executions: DeploymentExecution[] }) {
+export function EnvironmentBoard({ executions, onSelectRun }: { executions: DeploymentExecution[]; /** Opens that run's recorded evidence. */ onSelectRun?: (executionId: string) => void }) {
   const [environments, setEnvironments] = useState<BoardEnvironment[] | null | undefined>();
   useEffect(() => {
     let live = true;
@@ -41,8 +41,33 @@ export function EnvironmentBoard({ executions }: { executions: DeploymentExecuti
   const board = buildEnvironmentBoard(environments, executions);
   if (!board.rows.length) return null;
   const trailing = board.rows.reduce((sum, row) => sum + row.gaps.length, 0);
+  // Promotion flow: the newest recorded run in each environment, left to right in lifecycle order.
+  const flow = board.environments.map((env, index) => {
+    const latest = board.rows.map(row => ({ row, cell: row.cells[index] }))
+      .filter((entry): entry is { row: typeof entry.row; cell: NonNullable<typeof entry.cell> } => Boolean(entry.cell))
+      .sort((a, b) => Date.parse(b.cell.at) - Date.parse(a.cell.at))[0];
+    return { env, latest };
+  });
   return (
     <section className="environment-board" aria-labelledby="environment-board-title">
+      <ol className="environment-flow" aria-label="Promotion flow, newest recorded run in each environment">
+        {flow.map(({ env, latest }, index) => {
+          const tone = latest ? runResultTone(latest.cell.status, latest.cell.conclusion) : null;
+          const result = latest ? (latest.cell.conclusion ?? latest.cell.status).replaceAll("_", " ") : "no recorded run";
+          const body = <>
+            {tone ? <StatusIconChip tone={tone.tone} shape={tone.shape} size={12}/> : <span className="environment-flow-empty" aria-hidden="true"/>}
+            <span><strong>{env.name}</strong><small>{latest ? `${latest.row.repository} · ${result}` : "No recorded run"}</small></span>
+          </>;
+          return <li key={env.id}>
+            {index > 0 && <span className="environment-flow-arrow" aria-hidden="true">→</span>}
+            {latest && onSelectRun && latest.cell.executionId
+              ? <button type="button" className="environment-flow-node" data-tone={tone?.tone}
+                  aria-label={`${env.name}: ${latest.row.repository}, ${result}. Open this run`}
+                  onClick={() => onSelectRun(latest.cell.executionId!)}>{body}</button>
+              : <div className="environment-flow-node" data-tone={tone?.tone}>{body}</div>}
+          </li>;
+        })}
+      </ol>
       <details>
       <summary>
         <h2 id="environment-board-title">Environment board</h2>
@@ -58,11 +83,12 @@ export function EnvironmentBoard({ executions }: { executions: DeploymentExecuti
             <th scope="row">{row.repository}{row.gaps.map(gap => <small key={gap.to} className="environment-board-gap">{gap.to} trails {gap.from} ({gap.commit})</small>)}</th>
             {row.cells.map((cell, index) => <td key={board.environments[index].id}>{cell ? (() => {
               const tone = runResultTone(cell.status, cell.conclusion);
-              return <div className="environment-board-cell" data-tone={tone.tone}>
+              const Cell = onSelectRun && cell.executionId ? "button" : "div";
+              return <Cell {...(Cell === "button" ? { type: "button" as const, onClick: () => onSelectRun!(cell.executionId!), "aria-label": `Open ${row.repository} run in ${board.environments[index].name}: ${(cell.conclusion ?? cell.status).replaceAll("_", " ")}`, title: "Open this run's evidence" } : {})} className="environment-board-cell" data-tone={tone.tone}>
                 <StatusIconChip tone={tone.tone} shape={tone.shape} size={12}/>
                 <span><code>{cell.commit ?? "no commit"}</code>{cell.ref && <small>{cell.ref}</small>}{cell.config && <small title="Configuration fingerprint recorded when this run was dispatched">config {cell.config}</small>}{cell.sha && checks[cell.sha] && checks[cell.sha].total > 0 && <small title="Blocking deployment checks reported for this commit">{checks[cell.sha].failed ? `checks ${checks[cell.sha].failed} failed` : checks[cell.sha].missing ? `checks ${checks[cell.sha].passed}/${checks[cell.sha].total}` : "checks passed"}</small>}</span>
                 <time dateTime={cell.at}>{new Date(cell.at).toLocaleDateString([], { month: "short", day: "numeric" })}</time>
-              </div>;
+              </Cell>;
             })() : <span className="environment-board-empty">No recorded run</span>}</td>)}
           </tr>)}</tbody>
         </table>

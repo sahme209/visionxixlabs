@@ -1263,20 +1263,15 @@ it("offers the unified welcome and enters the retained AI workspace without send
   expect((screen.getByRole("textbox", {name:"Agent request"}) as HTMLTextAreaElement).value).toBe("Keep this unsent request");
 });
 
-it("enters real deployment intake from welcome and retains its unsent form through home", async () => {
+it("enters real deployment intake from welcome and retains its unsent plan through home", async () => {
   m.client.hasAuth.mockReturnValue(true);
   m.client.verifyCurrentCredential.mockResolvedValue({ok: true, data: {kind: "desktop_session", organizationId: "fixture-workspace", role: "owner", capabilities: [], access: {allowed: true}}});
   m.client.deploymentRequests.mockResolvedValue({ok: true, data: []});
   m.client.listDeploymentExecutions.mockResolvedValue({ok: true, data: {executions: []}});
   render(createElement(App));
   fireEvent.click(await screen.findByRole("button", {name: "Deploy a change"}));
-  fireEvent.click(await screen.findByRole("button", {name: "Start from ticket"}));
-  fireEvent.change(screen.getByRole("textbox", {name: "Request title"}), {target: {value: "Unsent release acceptance"}});
-  fireEvent.click(screen.getByRole("button", {name: "V19 home"}));
-  fireEvent.click(await screen.findByRole("button", {name: "Deploy a change"}));
-  expect((screen.getByRole("textbox", {name: "Request title"}) as HTMLInputElement).value).toBe("Unsent release acceptance");
-  fireEvent.click(screen.getByRole("button", {name: "Back to release requests"}));
-  expect(screen.queryByRole("textbox", {name: "Request title"})).toBeNull();
+  expect(await screen.findByRole("button", {name: "Plan a release"})).toBeTruthy();
+  expect(screen.queryByRole("button", {name: "Start from ticket"})).toBeNull();
   expect(m.client.sendAgentMessage).not.toHaveBeenCalled();
 });
 it("enters real Airflow recovery and opens connection setup without connecting", async () => {

@@ -103,11 +103,13 @@ const directoryColumns = [
 type DirectoryColumn = (typeof directoryColumns)[number]["id"];
 
 
-export function RepositoryDirectoryView({active, canRead, onOpenLocal, onConnect}: {
+export function RepositoryDirectoryView({active, canRead, onOpenLocal, onConnect, onRegister}: {
   active: boolean;
   canRead: boolean;
   onOpenLocal: () => void;
   onConnect?: () => void;
+  /** Opens Settings → Git & PRs, where a repository from the connected GitHub installation is registered. */
+  onRegister?: () => void;
 }) {
   const [directory, setDirectory] = useState<Directory>({state: "loading"});
   const [refresh, setRefresh] = useState(0);
@@ -191,7 +193,8 @@ export function RepositoryDirectoryView({active, canRead, onOpenLocal, onConnect
           onClick={() => { if (active && directory.state !== "loading") { setDirectory({state: "loading"}); setRefresh(value => value + 1); } }}>
           <RefreshCw size={15} aria-hidden="true"/>Refresh directory
         </button>}
-        {onConnect && <button type="button" className={rows.length ? "btn-secondary" : "btn-primary"} onClick={onConnect}>{rows.length ? "GitHub connection" : "Connect GitHub"}</button>}
+        {onRegister && <button type="button" className={rows.length ? "btn-secondary" : "btn-primary"} onClick={onRegister}>Register a repository</button>}
+        {onConnect && <button type="button" className="btn-secondary" onClick={onConnect}>GitHub connection</button>}
         {canRead && <button type="button" className="btn-secondary" onClick={() => setCloneOpen(true)}>Clone to this computer</button>}
         <button ref={localEditorButton} type="button" className="btn-secondary" onClick={() => {restoreLocalFocus.current = true; onOpenLocal();}}>Open local editor</button>
       </div>
@@ -300,7 +303,7 @@ export function RepositoryDirectoryView({active, canRead, onOpenLocal, onConnect
             </tr>)}</tbody>
           </table>
         </div>}
-        {!visible.length && <p role="status">{rows.length ? "No matching repositories." : "No repositories yet. Connect GitHub and choose which repositories V19 can see."}</p>}
+        {!visible.length && <p role="status">{rows.length ? "No matching repositories." : `No repositories registered yet. Connecting GitHub lets V19 read your repositories; register each one V19 should govern${onRegister ? " with Register a repository" : " (an owner or admin does this in Settings → Git & PRs)"}. If GitHub isn't connected yet, connect it first.`}</p>}
         {!!visible.length && <div className="studio-repository-page-row">
           <p aria-live="polite">Showing {start + 1}–{start + visible.length} of {matching.length} matching repositories</p>
           {pageCount > 1 && <nav aria-label="Repository pages" className="studio-repository-pages">

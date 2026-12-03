@@ -46,15 +46,6 @@
       "nodeSha256": "c85d956bb0ccf757ff7b81dfb5ef5d4c68048598ce109298da3f848a642a6ca5"
     },
     {
-      "helpId": "releases.workspace.ticket-draft-toggle",
-      "source": "desktop/src/views/DeploymentRequestsView.tsx",
-      "sourceFunction": "DeploymentRequestsView",
-      "tag": "button",
-      "guideSection": "Create or complete a request",
-      "anchor": "<button type=\"button\" onClick={() => { invalidateRevisionRead(); setShowForm(false); setRevision(undefined); setResolutionDraftStarted(true); setShowResolutionDraft(value => !value); }} className=\"btn-secondary",
-      "nodeSha256": "44963ec38d77107dd6fc323687e8d50b8902f48ec7d1f6d319b82a7b57f56c4f"
-    },
-    {
       "helpId": "releases.workspace.intake-toggle",
       "source": "desktop/src/views/DeploymentRequestsView.tsx",
       "sourceFunction": "DeploymentRequestsView",
