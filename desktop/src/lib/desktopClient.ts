@@ -750,8 +750,16 @@ export class DesktopClient {
           });
           if (this.config !== config) return failure("canceled");
           if (controller.signal.aborted) return failure(signal?.aborted ? "canceled" : "unavailable");
-          if (!response.ok) return failure(response.status === 401 || response.status === 403 ? "rejected"
-            : response.status >= 500 || response.status === 408 || response.status === 429 ? "unavailable" : "invalid");
+          if (!response.ok) {
+            const rejected = failure(response.status === 401 || response.status === 403 ? "rejected"
+              : response.status >= 500 || response.status === 408 || response.status === 429 ? "unavailable" : "invalid");
+            // A recovery key gets the service's own reason (a fixed sentence about the key), never other service text.
+            if (token.startsWith("vxlk_") && !rejected.ok && rejected.failureKind === "rejected") {
+              const reason = (await response.json().catch(() => null) as { error?: { userMessage?: unknown } } | null)?.error?.userMessage;
+              if (typeof reason === "string" && reason.length <= 300 && /^This key /.test(reason) && !/[\u0000-\u001f]/.test(reason)) return { ...rejected, error: reason };
+            }
+            return rejected;
+          }
           const body = await response.json().catch(() => null);
           if (this.config !== config) return failure("canceled");
           if (controller.signal.aborted) return failure(signal?.aborted ? "canceled" : "unavailable");
