@@ -542,10 +542,11 @@ SDKs: `submitChange()` / `submit_change()` / `SubmitChange(ctx)` /
 Forward your cloud audit logs and V19 flags production changes that no V19
 deployment or governed change explains. `POST /api/v1/changes/observed` (scope
 `change:observe`) takes `{ provider: "aws_cloudtrail" | "azure_activity" |
-"gcp_audit" | "kubernetes_audit", records: [up to 500 native records],
-cluster? }`. Tag the environment with the account it owns
-(`cloud:aws-<account>`, `cloud:azure-<subscription>`, `cloud:gcp-<project>`,
-`cloud:k8s-<cluster>`) and its deployment identities (`deployer:<role name>`).
+"gcp_audit" | "kubernetes_audit" | "launchdarkly_audit" | "cloudflare_audit",
+records: [up to 500 native records], cluster? }`. Tag the environment with the
+account it owns (`cloud:aws-<account>`, `cloud:azure-<subscription>`,
+`cloud:gcp-<project>`, `cloud:k8s-<cluster>`, `cloud:ld-<project>-<environment>`,
+`cloud:cf-<account id>`) and its deployment identities (`deployer:<role name>`).
 A change by a deployment identity while a V19 deployment ran, or by a governed
 change's `executorIdentity` while it was applied, is explained. Anything else,
 including the deployment role used outside a V19 deployment, is recorded as
@@ -566,7 +567,13 @@ Activity audit log through a Logging sink and Pub/Sub push subscription to
 with audience `v19-change-watch:<workspace id>` for a service account in that
 project, and only that project's changes are accepted), and a Kubernetes audit
 webhook can post its native `EventList` batch to
-`/api/v1/changes/observed?provider=kubernetes_audit&cluster=<name>`.
+`/api/v1/changes/observed?provider=kubernetes_audit&cluster=<name>`. A
+Cloudflare Logpush job for the `audit_logs_v2` (or older `audit_logs`) dataset
+with an HTTP destination of
+`https://visionxixlabs.com/api/v1/changes/observed?provider=cloudflare_audit&account=<account id>&header_Authorization=Bearer%20<key>`
+posts its gzipped NDJSON batches straight here; the job's validation upload is
+accepted, batches are split into 500-record chunks, and records for another
+account are refused (counted as `otherAccount`).
 
 ## Environment configuration at deploy time
 

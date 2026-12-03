@@ -238,7 +238,7 @@ export interface ChangeHealthSignals {
 export type ChangeOutcomeResponse = { ok: true; data: { id: string; status: string; verification?: { verdict: string; reasons: string[] } } };
 
 export interface ObservedChangesInput {
-  provider: "aws_cloudtrail" | "azure_activity" | "gcp_audit" | "kubernetes_audit";
+  provider: "aws_cloudtrail" | "azure_activity" | "gcp_audit" | "kubernetes_audit" | "launchdarkly_audit" | "cloudflare_audit";
   /** Native audit-log records, up to 500. */
   records: unknown[];
   /** Kubernetes only: the cluster name used in the environment's `cloud:k8s-<cluster>` tag. */

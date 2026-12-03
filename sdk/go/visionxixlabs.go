@@ -1157,7 +1157,7 @@ func (c *Client) RecordChangeOutcome(ctx context.Context, id, outcome string, si
 
 // ObservedChangesInput delivers native audit-log records for bypass detection.
 type ObservedChangesInput struct {
-	Provider string `json:"provider"` // aws_cloudtrail, azure_activity, gcp_audit, kubernetes_audit
+	Provider string `json:"provider"` // aws_cloudtrail, azure_activity, gcp_audit, kubernetes_audit, launchdarkly_audit, cloudflare_audit
 	Records  []any  `json:"records"`
 	Cluster  string `json:"cluster,omitempty"` // kubernetes_audit only
 }

@@ -104,3 +104,58 @@ describe("POST /api/v1/changes/observed Azure Event Grid", () => {
     expect((await observedPOST(eg("Notification", [], false))).status).toBe(401);
   });
 });
+
+describe("POST /api/v1/changes/observed Cloudflare Logpush", () => {
+  const ACCT = "0123456789abcdef0123456789abcdef";
+  const cf = (body: Buffer | string, query = `provider=cloudflare_audit&account=${ACCT}`, auth = true) =>
+    observedPOST(new NextRequest(`http://localhost/api/v1/changes/observed?${query}`, { method: "POST", headers: auth ? { authorization: "Bearer k" } : {}, body: typeof body === "string" ? body : new Uint8Array(body) }));
+  const rec = (id: string, extra: Record<string, unknown> = {}) => ({ AuditLogID: id, AccountID: ACCT, ActionTimestamp: "2026-12-03T10:00:00Z", ActionType: "update", ActionResult: "success", ActorEmail: "a@x.com", ResourceType: "dns_record", ...extra });
+  const ndjson = (rows: unknown[]) => rows.map((r) => JSON.stringify(r)).join("\n") + "\n";
+
+  it("accepts the job's gzipped validation upload without ingesting", async () => {
+    const { gzipSync } = await import("node:zlib");
+    const res = await cf(gzipSync(Buffer.from('{"content":"tests"}')));
+    expect(res.status).toBe(200);
+    expect((await res.json()).data.validation).toBe(true);
+    expect(m.ingest).not.toHaveBeenCalled();
+  });
+
+  it("reads gzipped NDJSON, fills the account for old records and refuses other accounts", async () => {
+    const { gzipSync } = await import("node:zlib");
+    const other = rec("c3", { AccountID: "f".repeat(32) });
+    const old = { ID: "c2", When: "2026-12-03T10:00:00Z", ActionType: "delete", ActionResult: true, ResourceType: "zone" };
+    const res = await cf(gzipSync(Buffer.from(ndjson([rec("c1"), old, other]) + "not json\n")));
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body.data).toEqual(expect.objectContaining({ received: 3, otherAccount: 1, unreadable: 1 }));
+    expect(m.ingest).toHaveBeenCalledTimes(1);
+    const call = m.ingest.mock.calls[0] as unknown as [{ provider: string; records: Record<string, unknown>[] }];
+    expect(call[0].provider).toBe("cloudflare_audit");
+    expect(call[0].records.map((r) => r.AuditLogID ?? r.ID)).toEqual(["c1", "c2"]);
+    expect(call[0].records[1].AccountID).toBe(ACCT);
+  });
+
+  it("splits large batches into chunks of 500", async () => {
+    const rows = Array.from({ length: 1201 }, (_, i) => rec(`c${i}`));
+    const res = await cf(ndjson(rows));
+    expect(res.status).toBe(200);
+    expect(m.ingest).toHaveBeenCalledTimes(3);
+  });
+
+  it("needs the key, an account id and readable gzip, and refuses a gzip bomb", async () => {
+    const { gzipSync } = await import("node:zlib");
+    m.auth.mockResolvedValueOnce({ ok: false, reason: "missing_key", httpStatus: 401 });
+    expect((await cf(ndjson([rec("c1")]), undefined, false)).status).toBe(401);
+    expect((await cf(ndjson([rec("c1")]), "provider=cloudflare_audit")).status).toBe(422);
+    expect((await cf(ndjson([rec("c1")]), "provider=cloudflare_audit&account=xyz")).status).toBe(422);
+    expect((await cf(Buffer.from([0x1f, 0x8b, 1, 2, 3]))).status).toBe(400);
+    expect((await cf(gzipSync(Buffer.alloc(40 * 1024 * 1024, 32)))).status).toBe(400);
+    expect((await cf(""))).toHaveProperty("status", 400);
+    expect(m.ingest).not.toHaveBeenCalled();
+  });
+
+  it("returns 503 when ingest fails so Cloudflare retries", async () => {
+    m.ingest.mockResolvedValueOnce({ ok: false, error: "changes_unavailable" } as never);
+    expect((await cf(ndjson([rec("c1")]))).status).toBe(503);
+  });
+});
