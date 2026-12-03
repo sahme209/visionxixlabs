@@ -1313,7 +1313,7 @@ function DesktopRuntimePanel() {
       checks.push({
         id: "windows",
         label: `Windows · ${windows.signed ? "signed" : "unsigned"}`,
-        detail: windows.publiclyDownloadable ? "Public download enabled." : "EV cert required to clear SmartScreen.",
+        detail: windows.publiclyDownloadable ? "Public download enabled." : "Direct installer is not Authenticode-signed; the Microsoft Store edition is signed by Microsoft.",
         semantic: windows.publiclyDownloadable ? "success" : "info",
       });
     }

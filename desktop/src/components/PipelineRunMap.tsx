@@ -108,8 +108,8 @@ function shortJobName(node: PipelineNode, job: PipelineJob): string {
 function jobWaiting(job: PipelineJob): string | null {
   return (job.status === "queued" || job.status === "waiting" || job.status === "pending") ? job.waitReason ?? null : null;
 }
-function sendRunAction(repo: string, runId: number, action: PipelineRunAction) {
-  return Promise.resolve().then(() => desktopClient.controlPipelineRun(runId, { repository: repo, action })).catch(() => ({ ok: false as const, error: "github_unavailable" }));
+function sendRunAction(repo: string, runId: number, action: PipelineRunAction, debug = false) {
+  return Promise.resolve().then(() => desktopClient.controlPipelineRun(runId, debug && action !== "cancel" ? { repository: repo, action, debug: true } : { repository: repo, action })).catch(() => ({ ok: false as const, error: "github_unavailable" }));
 }
 
 type Load<T> = { kind: "loading" } | { kind: "error"; error: string } | { kind: "ready"; data: T };
@@ -464,12 +464,30 @@ function StepLog({ job, step, runId, repository }: { job: PipelineJob; step: Pip
   }, [repository, runId, job.id, step.number, running, step.completedAt]);
   if (log.kind === "loading") return <p className="sub run-map-log-note">Reading this step's log from GitHub…</p>;
   if (log.kind === "error") return <p role="alert" className="sub run-map-log-note">{log.error === "log_unavailable" && running ? "GitHub has not published this step's output yet. V19 checks again every 5 seconds." : ERRORS[log.error] ?? "The log could not be read."}</p>;
-  const data = log.data;
+  return <LogView data={log.data} step={step} running={running} jobUrl={job.url} />;
+}
+
+/** A step's log with find, copy and a link to GitHub's full log. */
+function LogView({ data, step, running, jobUrl }: { data: PipelineJobLog; step: PipelineStep; running: boolean; jobUrl: string | null }) {
+  const [query, setQuery] = useState("");
+  const [copied, setCopied] = useState(false);
+  const needle = query.trim().toLowerCase();
+  const shown = needle ? data.lines.filter(l => l.toLowerCase().includes(needle)) : data.lines;
+  const copy = () => void Promise.resolve().then(() => navigator.clipboard.writeText(data.lines.join("\n"))).then(() => { setCopied(true); setTimeout(() => setCopied(false), 1500); }, () => undefined);
   return (
     <div className="run-map-log">
       {data.errors.length > 0 && <ul aria-label="Errors" className="run-map-log-errors">{data.errors.map((e, i) => <li key={i}>{e}</li>)}</ul>}
       {data.warnings?.length ? <ul aria-label="Warnings" className="run-map-log-warnings">{data.warnings.map((e, i) => <li key={i}>{e}</li>)}</ul> : null}
-      <pre aria-label={`Log of step ${step.name}`}>{data.truncated ? "…\n" : ""}{data.lines.join("\n") || (running ? "No output yet." : "This step wrote no output.")}</pre>
+      {data.lines.length > 0 && (
+        <div className="run-map-log-tools">
+          <input type="search" aria-label={`Find in the log of ${step.name}`} placeholder="Find in this step's log" value={query} onChange={e => setQuery(e.target.value)} />
+          {needle && <span className="sub" role="status">{shown.length} matching line{shown.length === 1 ? "" : "s"}</span>}
+          <button type="button" className="btn-secondary" onClick={copy}>{copied ? "Copied" : "Copy"}</button>
+          {jobUrl && <ExternalLink href={jobUrl}>Full log on GitHub</ExternalLink>}
+        </div>
+      )}
+      <pre aria-label={`Log of step ${step.name}`}>{data.truncated && !needle ? "…\n" : ""}{shown.join("\n") || (needle ? "No line matches." : running ? "No output yet." : "This step wrote no output.")}</pre>
+      {data.truncated && <p className="sub">Showing the last {data.lines.length} lines of this step.</p>}
       {running && <p className="sub live">Live · refreshes every 5s</p>}
     </div>
   );
@@ -499,13 +517,15 @@ function RunActions({ actions, runId, repository, onDone }: { actions: PipelineR
   const [armed, setArmed] = useState<PipelineRunAction | null>(null);
   const [busy, setBusy] = useState<PipelineRunAction | null>(null);
   const [message, setMessage] = useState<string | null>(null);
+  const [debug, setDebug] = useState(false);
+  const canRerun = actions.some(a => a !== "cancel");
   const run = async (action: PipelineRunAction) => {
     // Two clicks: the first arms the button, the second sends. No dialogs.
     if (armed !== action) { setArmed(action); setMessage(null); return; }
     setArmed(null); setBusy(action);
-    const result = await sendRunAction(repository, runId, action);
+    const result = await sendRunAction(repository, runId, action, debug);
     setBusy(null);
-    setMessage(result.ok ? ACTION_LABEL[action].done : ERRORS[result.error] ?? "GitHub did not accept the request.");
+    setMessage(result.ok ? `${ACTION_LABEL[action].done}${debug && action !== "cancel" ? " Debug logs are on for this attempt." : ""}` : ERRORS[result.error] ?? "GitHub did not accept the request.");
     if (result.ok || result.error === "run_already_finished" || result.error === "run_still_running") onDone();
   };
   return (
@@ -515,6 +535,7 @@ function RunActions({ actions, runId, repository, onDone }: { actions: PipelineR
           {busy === a ? ACTION_LABEL[a].busy : armed === a ? ACTION_LABEL[a].confirm : ACTION_LABEL[a].idle}
         </button>
       ))}
+      {canRerun && <label className="run-map-debug"><input type="checkbox" checked={debug} onChange={e => setDebug(e.target.checked)} disabled={busy !== null} />With debug logs</label>}
       {message && <p role="status" className="sub">{message}</p>}
     </div>
   );
