@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { Navigation } from "@/components/Navigation";
 import { Footer } from "@/components/Footer";
 import { SandboxClient } from "./SandboxClient";
@@ -18,6 +19,7 @@ export default function SandboxPage() {
         <p className="mt-4 max-w-2xl text-[15px] leading-7 text-zinc-400">
           A fake workspace with three services. Everything runs in your browser: no account, no cloud, nothing is sent anywhere.
           It follows V19&apos;s main release rules in simplified form; the real product adds checks, tickets, rollout rings and audit evidence.
+          New here? <Link href="/demo/first-deploy" className="text-zinc-200 underline underline-offset-4">Take the two-minute guided version</Link>.
         </p>
         <SandboxClient />
       </main>

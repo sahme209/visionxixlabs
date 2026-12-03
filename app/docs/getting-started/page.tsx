@@ -29,6 +29,10 @@ export default function GettingStartedPage() {
                 Use the desktop app for the operational workflows described in this guide. The website provides product information, documentation, a sample-data sandbox, and verified release downloads. Its signed-in web companion also provides profile, help, provider consent, and connection context, subject to workspace access and enabled features. Browser-assisted desktop pairing signs you into the app; it does not execute an operation.
             </Callout>
 
+            <Callout variant="safe" title="See it work first: a sample deploy in two minutes">
+                After you sign up, Overview offers <Link href="/control/first-deploy">the sample first deploy</Link> (also on the desktop app&apos;s Home). Deploy a sample service to staging, request production, watch V19 refuse your own approval, approve as a second sample person and verify the hash-chained receipt. It uses sample data only: nothing is deployed, and the one workspace record is an audit note that you finished it.
+            </Callout>
+
             <DocFigure src="/docs/cockpit/overview.webp" alt="The Overview page in the V19 cockpit in a browser" caption="The cockpit Overview, shown for a new sample workspace. Your workspace shows its own records and the controls your role allows." width={1600} height={1000} />
             <DocSection id="prereqs" title="Prerequisites" kicker="00 · Before you begin">
                 <ul className="list-disc list-inside space-y-1.5 text-zinc-400">

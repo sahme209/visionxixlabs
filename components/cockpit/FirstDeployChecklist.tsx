@@ -2,13 +2,21 @@ import Link from "next/link";
 import { STARTING_POINTS, type FirstDeployStep } from "@/lib/onboarding/firstDeploySteps";
 
 /** Getting-started steps on Overview, each marked done only from real workspace records. */
-export function FirstDeployChecklist({ steps }: { steps: readonly FirstDeployStep[] }) {
+/** sampleDone: true or false from the workspace audit record, null when it could not be read (shown as not done). */
+export function FirstDeployChecklist({ steps, sampleDone = null }: { steps: readonly FirstDeployStep[]; sampleDone?: boolean | null }) {
   const done = steps.filter((s) => s.done).length;
   return (
     <section aria-labelledby="first-deploy-heading" className="mt-6 rounded-2xl bg-[#111111] p-5">
       <div className="flex items-baseline justify-between gap-3">
         <h2 id="first-deploy-heading" className="text-sm font-medium">Get set up</h2>
         <span className="text-xs tabular-nums text-zinc-400">{done} of {steps.length} done</span>
+      </div>
+      <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-white/10 bg-white/[0.04] p-4">
+        <div className="min-w-0">
+          <h3 className="text-[13px] text-zinc-100">See it work first: a sample deploy in 2 minutes{sampleDone === true && <span className="ml-2 text-xs text-zinc-400">Done</span>}</h3>
+          <p className="mt-1 text-xs leading-5 text-zinc-400">Sample service and people. Request production, watch your own approval get refused, approve as a second person and get a receipt. Nothing is deployed.</p>
+        </div>
+        <Link href="/control/first-deploy" className="inline-flex min-h-8 shrink-0 items-center rounded-full bg-zinc-100 px-3.5 text-[13px] font-medium text-zinc-950 hover:bg-white">{sampleDone === true ? "Run it again" : "Try the sample deploy"}</Link>
       </div>
       <ol className="mt-4 grid gap-3 md:grid-cols-2">
         {steps.map((s, i) => (
