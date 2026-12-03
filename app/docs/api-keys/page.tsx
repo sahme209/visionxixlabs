@@ -33,6 +33,14 @@ export default function ApiKeysDocsPage() {
   </DocSection>
   <DocSection id="ci" kicker="04" title="Use a key in CI">
    <p>Two endpoints are built for pipelines. With <em>read pipeline runs</em>, <code>GET /api/v1/environments/{"{slug}"}/variables</code> returns an environment&apos;s resolved configuration and its fingerprint, so a deployment can load its settings and record which configuration it used. With <em>report deployment check results</em>, <code>POST /api/v1/checks/results</code> records the result of a deployment check for a commit; the workflow generated on the Checks page uses it when the repository has a <code>V19_API_KEY</code> secret.</p>
+   <p>With <em>request governed deployments from CI</em>, a pipeline asks V19 to deploy and every gate still applies (freezes, change windows, branch policy, approvals, checks). A gate refusal returns its code, for example <code>deploy_approval_required</code>; retry with the same <code>Idempotency-Key</code> after people approve. From Bash, use the <code>vxl</code> CLI:</p>
+   <pre className="overflow-x-auto rounded-lg border border-white/10 bg-black/30 p-3 text-xs"><code>{`export VXL_API_KEY="$V19_API_KEY"
+vxl ask deploy --env production --target acme/web@main --summary "Release 2.4" --wait 900
+vxl deploy --repo acme/web --env production --ref main --idempotency-key "$GITHUB_RUN_ID" --wait`}</code></pre>
+   <p>On Windows runners, call the same API from PowerShell:</p>
+   <pre className="overflow-x-auto rounded-lg border border-white/10 bg-black/30 p-3 text-xs"><code>{`$H = @{ Authorization = "Bearer $env:V19_API_KEY"; "Idempotency-Key" = "$env:GITHUB_RUN_ID" }
+$Body = @{ repository = "acme/web"; environment = "production"; ref = "main" } | ConvertTo-Json
+Invoke-RestMethod -Method Post -Uri "https://visionxixlabs.com/api/v1/deployments" -Headers $H -ContentType "application/json" -Body $Body`}</code></pre>
    <p>Store the key as a repository secret, give it only the permissions those calls need, and choose a short expiry. Each key can make up to 120 calls a minute (a 429 response carries <code>Retry-After</code>), and every workspace can make at least 100,000 API calls a month. Every SDK has matching methods.</p>
   </DocSection>
   <DocFooterNav />

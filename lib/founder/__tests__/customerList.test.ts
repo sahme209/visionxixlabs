@@ -1,0 +1,37 @@
+import { describe, expect, it } from "vitest";
+import { customerList, parseFilter, parseSort, type CustomerRow } from "../customerList";
+
+const row = (id: string, o: Partial<CustomerRow>): CustomerRow => ({
+  organizationId: id, score: 100, band: "healthy", reasons: [], paying: false, tier: null, lastActiveAt: null, deployments30: 0, aiCalls30: 0, members: 1,
+  createdAt: "2026-01-01T00:00:00.000Z", planStatus: null, paid12mCents: 0, ...o,
+});
+const rows = [
+  row("org_a", { paying: true, tier: "pro", planStatus: "active", score: 40, band: "at_risk", paid12mCents: 5_000, lastActiveAt: "2026-11-01T00:00:00.000Z" }),
+  row("org_b", { paying: true, tier: "pro", planStatus: "active", score: 90, paid12mCents: 20_000, lastActiveAt: "2026-12-01T00:00:00.000Z" }),
+  row("org_c", { tier: "pro", planStatus: "trialing", band: "new", createdAt: "2026-11-28T00:00:00.000Z" }),
+  row("org_d", { score: 60, band: "watch", lastActiveAt: "2026-10-01T00:00:00.000Z" }),
+];
+
+describe("customerList", () => {
+  it("puts paying workspaces needing attention first by default and counts every filter", () => {
+    const l = customerList(rows, "all", "attention");
+    expect(l.rows.map((r) => r.organizationId)).toEqual(["org_a", "org_b", "org_d", "org_c"]);
+    expect(l.counts).toEqual({ all: 4, paying: 2, at_risk: 1, watch: 1, new: 1, trial: 1, never_active: 1 });
+  });
+
+  it("filters and sorts by money, activity and age", () => {
+    expect(customerList(rows, "paying", "paid").rows.map((r) => r.organizationId)).toEqual(["org_b", "org_a"]);
+    expect(customerList(rows, "all", "active").rows.map((r) => r.organizationId)).toEqual(["org_b", "org_a", "org_d", "org_c"]);
+    expect(customerList(rows, "all", "newest").rows[0].organizationId).toBe("org_c");
+    expect(customerList(rows, "never_active", "attention").rows.map((r) => r.organizationId)).toEqual(["org_c"]);
+    expect(customerList(rows, "all", "attention", 2)).toMatchObject({ shown: 2, total: 4 });
+  });
+
+  it("falls back to safe defaults for unknown address values", () => {
+    expect(parseFilter("drop table")).toBe("all");
+    expect(parseFilter("constructor")).toBe("all");
+    expect(parseFilter("trial")).toBe("trial");
+    expect(parseSort(undefined)).toBe("attention");
+    expect(parseSort("toString")).toBe("attention");
+  });
+});

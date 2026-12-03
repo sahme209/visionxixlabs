@@ -1,20 +1,24 @@
 import Link from "next/link";
-import { findWorkspaces } from "@/lib/founder/founderWorkspace";
+import { findWorkspaces, readCustomers } from "@/lib/founder/founderWorkspace";
+import { customerList, parseFilter, parseSort } from "@/lib/founder/customerList";
+import { CustomerListView } from "@/components/founder/CustomerList";
 import { parseLookupQuery } from "@/lib/founder/workspaceLookup";
 import { workspaceLabel } from "@/lib/founder/business";
 
 export const dynamic = "force-dynamic";
 
-/** Find a workspace by part of its id or a member's email. The layout has already checked the founder. */
-export default async function FounderWorkspacesPage({ searchParams }: { searchParams: Promise<{ q?: string }> }) {
-  const raw = (await searchParams).q ?? "";
+/** Every workspace, or find one by part of its id or a member's email. The layout has already checked the founder. */
+export default async function FounderWorkspacesPage({ searchParams }: { searchParams: Promise<{ q?: string; filter?: string; sort?: string }> }) {
+  const sp = await searchParams;
+  const raw = sp.q ?? "";
   const query = parseLookupQuery(raw);
   const matches = query ? await findWorkspaces(query) : null;
+  const customers = raw ? null : await readCustomers();
   return (
-    <div className="max-w-3xl space-y-4 pb-10">
+    <div className="max-w-5xl space-y-4 pb-10">
       <div>
-        <h1 className="text-2xl font-semibold tracking-tight">Find a workspace</h1>
-        <p className="mt-1 text-sm text-zinc-400">Search by the end of a workspace id (as shown on Run the business) or by a member&apos;s email. Then see its plan, people, invoices, activity and what V19 did for it automatically.</p>
+        <h1 className="text-2xl font-semibold tracking-tight">Workspaces</h1>
+        <p className="mt-1 text-sm text-zinc-400">Every customer workspace is listed below. To jump to one, search by the end of its id (as shown on Run the business) or by a member&apos;s email. Open a workspace to see its plan, people, payments, support conversations, activity and what V19 did for it automatically.</p>
       </div>
       <form method="get" role="search" className="flex gap-2">
         <label htmlFor="q" className="sr-only">Workspace id or member email</label>
@@ -33,6 +37,7 @@ export default async function FounderWorkspacesPage({ searchParams }: { searchPa
           </li>
         ))}</ul>
       ))}
+      {raw ? <p className="text-sm"><Link href="/founder/workspaces" className="text-zinc-400 hover:text-white">← All workspaces</Link></p> : <CustomerListView list={customers && customerList(customers, parseFilter(sp.filter), parseSort(sp.sort))} />}
     </div>
   );
 }
