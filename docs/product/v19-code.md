@@ -64,7 +64,7 @@ are existing deployment tools).
 Not yet live: the Forgejo server itself is started once the Oracle VM from the "Move off Vercel"
 work is up. Nothing in phase 1 moves code off GitHub or costs money.
 
-## Phase 2 — merge check (first piece)
+## Phase 2 — merge check
 
 V19 posts the commit status **`v19/merge-check`** on the head commit of every open pull request on
 the connected Forgejo / Gitea server. Requiring that context in the server's branch protection means
@@ -80,8 +80,28 @@ Better than a plain "required reviews" setting:
   before merge, not only at deploy time.
 - Required tests use the same `requiredCheckNames` as deploys; V19's own status is never counted.
 
-What it is not (yet): a separate click-to-approve step in V19, code-owner review, or freeze and
-change-window checks at merge time (those still gate the deploy).
+- Code owners: when a matching deploy rule has **Require CODEOWNERS enforcement and approval** ticked (desktop:
+  Settings → Environments → Configure), every changed file that
+  CODEOWNERS assigns needs an approval (on the head commit, not by the author) from one of its owners.
+  V19 reads the first of `.forgejo/CODEOWNERS`, `.gitea/CODEOWNERS`, `CODEOWNERS`, `docs/CODEOWNERS`
+  (Forgejo syntax: regular expressions, `!` for "files that don't match", every matching line adds
+  owners) or `.github/CODEOWNERS` (GitHub syntax, last match wins, so a repository moved from GitHub
+  keeps its file unchanged) on the **target** branch, so a pull request can't edit its own owners.
+  `@org/team` owners are expanded to their members. No file: Blocked. More than 300 changed files,
+  or a team V19 can't read: Blocked ("couldn't check"), never guessed. The cockpit lists the files
+  still waiting for an owner.
+- V19's own account (the one behind its token) never counts as a reviewer, even if it approves.
+- Approve inside V19: from the merge-check results, **Ask for approval in V19** opens one approval
+  request per environment the target branch feeds (`POST /api/dashboard/forgejo-connection/merge-approvals`,
+  any member, same-origin). The environment's approvers (its approver group, or owners and admins)
+  decide in Governance or in the desktop app's Approvals, with a written reason, exactly like a
+  deploy approval. It covers the head commit only, needs at least one approver, never the asker,
+  must meet the environment's current rule when the check runs, and doesn't count if an approver has
+  the pull request author's email. Stored as `DeployApprovalRequest` kind `merge` with subject
+  `forgejo:owner/name`, so it can never be used as a deploy approval. It doesn't replace code owners:
+  those still approve on the server, because V19 can't match a V19 person to a server login.
+
+What it is not (yet): freeze and change-window checks at merge time (those still gate the deploy).
 
 Pieces:
 
@@ -98,3 +118,36 @@ Pieces:
 - Register a Forgejo repository in the desktop app: **Settings → Repositories**, provider **V19 Code
   (Forgejo / Gitea)**, with its https:// address.
 - Demo: `devops_pipeline` step 17.
+
+
+## First real repository: CarPilot (December 3, 2026)
+
+Samir picked his CarPilot repository (iOS, Android, backend, operator dashboard; one branch) as the
+first repository to live on V19 Code. It's his own repository, not V19's, so it can become the main
+copy there; V19's own code stays on GitHub until Samir says otherwise.
+
+Rehearsal (throwaway Gitea 1.24 server, which has the same API as Forgejo, in a cloud workspace;
+Forgejo itself is used on the real server): the copy matched GitHub commit for commit; with
+`v19/merge-check` required on main, the server refused the merge while V19 said Waiting; an outside
+approval made it Can merge; a new push after the approval put it back to Waiting; a change-ticket
+rule showed Blocked until CHG10423 was in the title; a direct push to main was refused. Second
+round, with CarPilot's GitHub-style `.github/CODEOWNERS` (`CarPilot/ @reviewer`): an approval given
+in V19 and one from a non-owner both left the iOS change Waiting with `CarPilot/CarPilotApp.swift`
+listed; the code owner's approval made it Can merge and the server merged it; an approval left by
+V19's own account didn't count.
+
+Moving it for real, once the free Oracle server is up:
+
+1. Create `samir/CarPilot` on V19 Code and push every branch and tag from GitHub (`git push --mirror`);
+   check commit counts and the head of every branch match.
+2. Protect `main`: no direct pushes, require `v19/merge-check`; register the repository in V19 and
+   add a deploy rule for main.
+3. Make V19 Code the main copy: add a Forgejo **push mirror** to GitHub, so GitHub becomes the
+   automatic backup (every push to V19 Code reaches GitHub within minutes). Point local clones at
+   V19 Code (`git remote set-url origin …`).
+4. CI: CarPilot's `.github/workflows/ci.yml` stays as it is. Forgejo Actions reads GitHub-style
+   workflows; it needs one runner (forgejo-runner, on the same free server for Linux jobs). Jobs that
+   need macOS (the iOS build) keep running on GitHub through the backup copy until we have a Mac runner
+   (Step 2 of the desktop-release plan); the workflow is checked job by job before switching.
+5. Rollback at any step: GitHub has every commit, so switching back is `git remote set-url` and
+   removing the push mirror.

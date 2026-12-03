@@ -57,8 +57,8 @@ export function DeployApprovalsPanel({ environments, refreshKey = 0 }: { environ
           return (
             <div key={q.id} className="flex flex-wrap items-center gap-3 border-b border-white/4.5 px-4 py-3 last:border-b-0">
               <div className="min-w-0 flex-1">
-                <p className="text-sm text-zinc-200">{q.kind === "bypass" ? "Emergency bypass: " : ""}{q.repositoryFullName} @ <span className="font-mono">{q.commitSha.slice(0, 12)}</span> → {envName(q.environmentId)}</p>
-                <p className="mt-1 text-xs leading-5 text-zinc-500">{q.kind === "bypass" ? "Skips policy, checks, rings, windows and change tickets. " : ""}{q.reason ? `"${q.reason}" · ` : ""}{progress(q)} · expires {when(q.expiresAt)}</p>
+                <p className="text-sm text-zinc-200">{q.kind === "bypass" ? "Emergency bypass: " : q.kind === "merge" ? "Merge on V19 Code: " : ""}{q.repositoryFullName} @ <span className="font-mono">{q.commitSha.slice(0, 12)}</span> → {envName(q.environmentId)}</p>
+                <p className="mt-1 text-xs leading-5 text-zinc-500">{q.kind === "bypass" ? "Skips policy, checks, rings, windows and change tickets. " : q.kind === "merge" ? "Approves merging this exact commit, not deploying it. " : ""}{q.reason ? `"${q.reason}" · ` : ""}{progress(q)} · expires {when(q.expiresAt)}</p>
                 {message && <p aria-live="polite" className={`mt-1 text-[12px] ${message.error ? "text-amber-300" : "text-zinc-300"}`}>{message.text}</p>}
               </div>
               {done
@@ -76,7 +76,7 @@ export function DeployApprovalsPanel({ environments, refreshKey = 0 }: { environ
         {recentMine.length === 0 && <p className="px-4 py-3 text-[12px] text-zinc-500">You haven't asked for an approval recently. When a deployment needs one, Request approval appears in the Deploy area.</p>}
         {recentMine.map((q) => (
           <div key={q.id} className="border-b border-white/4.5 px-4 py-3 last:border-b-0">
-            <p className="text-sm text-zinc-200">{q.kind === "bypass" ? "Emergency bypass: " : ""}{q.repositoryFullName} @ <span className="font-mono">{q.commitSha.slice(0, 12)}</span> → {envName(q.environmentId)}</p>
+            <p className="text-sm text-zinc-200">{q.kind === "bypass" ? "Emergency bypass: " : q.kind === "merge" ? "Merge on V19 Code: " : ""}{q.repositoryFullName} @ <span className="font-mono">{q.commitSha.slice(0, 12)}</span> → {envName(q.environmentId)}</p>
             <p className="mt-1 text-xs text-zinc-500"><span className={q.status === "approved" ? "text-emerald-300" : q.status === "rejected" ? "text-amber-300" : "text-zinc-300"}>{q.status === "pending" ? `${progress(q)}` : STATUS[q.status] ?? q.status}</span>{q.status === "pending" ? ` · expires ${when(q.expiresAt)}` : ""}{q.decidedNote ? ` · "${q.decidedNote}"` : ""}</p>
           </div>))}
       </DeployGroup>

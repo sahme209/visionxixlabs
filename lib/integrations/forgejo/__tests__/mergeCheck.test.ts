@@ -101,3 +101,57 @@ describe("hasChangeTicket", () => {
     expect(hasChangeTicket("CHG12", "", ["chg0001234"])).toBe(false);
   });
 });
+
+describe("decideMergeCheck: code owners and approvals given in V19", () => {
+  const ownersRule = { ...prodRule, requireCodeOwners: true };
+  const files = [{ path: "backend/a.ts", owners: ["lee", "kim"] }, { path: "README.md", owners: [] }];
+
+  it("passes when every owned file has an approval from one of its owners", () => {
+    const verdict = decideMergeCheck(input({ rules: [ownersRule], codeOwners: { fileFound: true, complete: true, files } }));
+    expect(verdict).toMatchObject({ state: "success", approvedIn: "server" });
+  });
+
+  it("waits, naming the files, when an owner hasn't approved", () => {
+    const verdict = decideMergeCheck(input({
+      rules: [ownersRule],
+      reviews: [{ reviewerLogin: "sam", state: "APPROVED", commitId: HEAD, dismissed: false }],
+      codeOwners: { fileFound: true, complete: true, files },
+    }));
+    expect(verdict).toMatchObject({ state: "pending", reasons: ["code_owner_approval_missing"], filesWaitingForOwners: ["backend/a.ts"] });
+  });
+
+  it("blocks when the rule needs code owners but there's no CODEOWNERS file", () => {
+    const verdict = decideMergeCheck(input({ rules: [ownersRule], codeOwners: { fileFound: false, complete: true, files: [] } }));
+    expect(verdict).toMatchObject({ state: "failure", reasons: ["code_owners_file_missing"] });
+  });
+
+  it("fails closed when V19 couldn't read everything", () => {
+    for (const codeOwners of [null, { fileFound: true, complete: false, files: [] }]) {
+      expect(decideMergeCheck(input({ rules: [ownersRule], codeOwners })).reasons).toContain("code_owners_unverifiable");
+    }
+  });
+
+  it("ignores code owners when no matching rule asks for them", () => {
+    expect(decideMergeCheck(input({ codeOwners: null })).state).toBe("success");
+  });
+
+  it("counts an approval given in V19 for every environment the branch feeds", () => {
+    const verdict = decideMergeCheck(input({ reviews: [], v19ApprovedEnvironments: ["Production"] }));
+    expect(verdict).toMatchObject({ state: "success", approvedIn: "v19" });
+  });
+
+  it("needs a V19 approval for each environment, and never overrides a change request", () => {
+    const two = [prodRule, { ...prodRule, environmentName: "EU Production" }];
+    expect(decideMergeCheck(input({ rules: two, reviews: [], v19ApprovedEnvironments: ["Production"] })).reasons).toEqual(["approval_missing"]);
+    const changes = decideMergeCheck(input({
+      reviews: [{ reviewerLogin: "lee", state: "REQUEST_CHANGES", commitId: HEAD, dismissed: false }],
+      v19ApprovedEnvironments: ["Production"],
+    }));
+    expect(changes).toMatchObject({ state: "failure", reasons: ["changes_requested"] });
+  });
+
+  it("doesn't let a V19 approval stand in for a code owner", () => {
+    const verdict = decideMergeCheck(input({ rules: [ownersRule], reviews: [], v19ApprovedEnvironments: ["Production"], codeOwners: { fileFound: true, complete: true, files } }));
+    expect(verdict).toMatchObject({ state: "pending", reasons: ["code_owner_approval_missing"], approvedIn: "v19" });
+  });
+});
