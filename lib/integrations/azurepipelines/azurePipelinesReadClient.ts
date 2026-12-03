@@ -7,7 +7,8 @@ import type { JenkinsJob, JenkinsResult } from "../jenkins/jenkinsReadClient";
  * Azure Pipelines read-only client: the newest build of each pipeline definition in one Azure DevOps
  * project. GET https://dev.azure.com/{org}/{project}/_apis/build/builds?api-version=7.1&$top=100 with a
  * personal access token that has Build (Read) only. Only the newest 100 builds are read. GET only: never
- * queues, retries or cancels a run. Azure DevOps Server (on-premises) is not supported. Live acceptance pending.
+ * queues, retries or cancels a run. Azure DevOps Server (on-premises) is not supported. Live read passed 2026-12-03 against a real
+ * organization (one succeeded and one failed pipeline).
  */
 const RESULT: Record<string, JenkinsResult> = { succeeded: "SUCCESS", partiallySucceeded: "UNSTABLE", failed: "FAILURE", canceled: "ABORTED" };
 export const validAzureDevOpsOrg = (v: string) => /^[A-Za-z0-9][A-Za-z0-9-]{0,49}$/.test(v);
