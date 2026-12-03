@@ -188,6 +188,23 @@ jobs:
             "ready=true" >> $env:GITHUB_OUTPUT
           }
 
+      - name: Test the Store sign-in
+        if: steps.creds.outputs.ready == 'true'
+        shell: pwsh
+        run: |
+          # Ask Microsoft Entra for a token the same way the Store CLI does, so a failure names its
+          # cause (for example AADSTS7000215 = wrong key value, AADSTS700016 = unknown client ID).
+          $body = @{ grant_type = 'client_credentials'; client_id = $env:MSSTORE_CLIENT_ID; client_secret = $env:MSSTORE_CLIENT_SECRET; scope = 'https://api.store.microsoft.com/.default' }
+          try {
+            Invoke-RestMethod -Method Post -Uri "https://login.microsoftonline.com/$env:MSSTORE_TENANT_ID/oauth2/v2.0/token" -Body $body | Out-Null
+            'Store sign-in check passed.' | Tee-Object -Append -FilePath $env:GITHUB_STEP_SUMMARY
+          } catch {
+            $detail = $_.ErrorDetails.Message
+            $code = if ($detail -match '(AADSTS\d+)') { $Matches[1] } else { 'unknown' }
+            "**Store sign-in failed ($code).** Check the Partner Center app key in MSSTORE_CLIENT_SECRET (the key value, not its ID)." | Tee-Object -Append -FilePath $env:GITHUB_STEP_SUMMARY
+            throw "Store sign-in failed: $code"
+          }
+
       - name: Download the tested MSIX
         if: steps.creds.outputs.ready == 'true'
         uses: actions/download-artifact@v7
