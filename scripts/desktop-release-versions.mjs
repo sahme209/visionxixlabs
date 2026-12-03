@@ -59,7 +59,11 @@ export function desktopReleaseWorkflowErrors(source) {
   const trigger = lines.slice(on[0] + 1, end).filter(line => line.trim() && !/^\s*#/.test(line));
   if (trigger.some(line => /\t|(?:^|[\s{,])[&*][A-Za-z0-9_-]|^\s*<<\s*:/.test(line))) return fail();
   const events = trigger.filter(line => /^  \S/.test(line));
-  if (events.length !== 1 || events[0] !== "  workflow_dispatch:" || trigger.some(line => !/^ {2,}\S/.test(line))) return fail();
+  // workflow_call is not an automatic trigger: only a workflow in this repository (the V19 caller,
+  // itself manual) can call it, and the identity step below still requires a manual dispatch at the tag.
+  const manualOnly = events.length === 1 && events[0] === "  workflow_dispatch:";
+  const manualOrCalled = events.length === 2 && events[0] === "  workflow_dispatch:" && events[1] === "  workflow_call:";
+  if (!(manualOnly || manualOrCalled) || trigger.some(line => !/^ {2,}\S/.test(line))) return fail();
   const jobs = lines.map((line, i) => /^  (?:validate-release|"validate-release"|'validate-release')\s*:/.test(line) ? i : -1).filter(i => i >= 0);
   if (jobs.length !== 1 || lines[jobs[0]] !== "  validate-release:") return fail();
   let jobEnd = jobs[0] + 1;

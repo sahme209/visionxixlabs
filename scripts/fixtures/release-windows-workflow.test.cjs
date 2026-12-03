@@ -1,7 +1,8 @@
 'use strict';
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),os=require('node:os'),vm=require('node:vm'),crypto=require('node:crypto');
 const source=fs.readFileSync(process.env.AXIOM_WORKFLOW_TEST_SOURCE||path.join(process.cwd(),'.github/workflows/desktop-release.yml'),'utf8');
-const preserved={"fixedSha256": "fdad49a7dcd2272e637c75564f60f92ed9309986ece71c579f5ede150208d57a", "guards": {"  publish:\n": "d23b57ffe34dd76b6f29d81cc642fa6bdd7148fb20dc2fda7ef08361732d8592", "  export-draft:\n": "0b81684e8dbf7d2ae62391579cb8c6c08f7c61303f3ff3d2c223e67b2a872a4e"}, "signingFlags": ["macos-artifact-signed: true", "macos-artifact-notarized: true", "windows-artifact-signed: false", "linux-artifact-signed: true", "macos-artifact-signed: true", "macos-artifact-notarized: true", "windows-artifact-signed: false", "linux-artifact-signed: true", "macos-artifact-signed: false", "macos-artifact-notarized: false", "windows-artifact-signed: false", "linux-artifact-signed: false"]};
+// 2026-12-03: publish guard re-pinned for the V19-started path (environment chosen by inputs.v19_gate; desktop-release stays the default; job timeout 360). Reviewed with scripts/__tests__/draft-export-boundary.test.mjs.
+const preserved={"fixedSha256": "fdad49a7dcd2272e637c75564f60f92ed9309986ece71c579f5ede150208d57a", "guards": {"  publish:\n": "f42c4e1d7700a03cf3b5328c1bff5c8a7bd9ea7f9562512ff57da627911739fb", "  export-draft:\n": "0b81684e8dbf7d2ae62391579cb8c6c08f7c61303f3ff3d2c223e67b2a872a4e"}, "signingFlags": ["macos-artifact-signed: true", "macos-artifact-notarized: true", "windows-artifact-signed: false", "linux-artifact-signed: true", "macos-artifact-signed: true", "macos-artifact-notarized: true", "windows-artifact-signed: false", "linux-artifact-signed: true", "macos-artifact-signed: false", "macos-artifact-notarized: false", "windows-artifact-signed: false", "linux-artifact-signed: false"]};
 function step(name){const start=source.indexOf('      - name: '+name+'\n');assert(start>=0,'Missing actual workflow step '+name);const end=source.indexOf('\n      - ',start+1);return source.slice(start,end<0?undefined:end)}
 function script(name){return step(name).split("          node <<'NODE'\n")[1].split('          NODE')[0].split('\n').map(line=>line.slice(10)).join('\n')}
 const {createRequire}=require('node:module');const yaml=createRequire(path.join(process.cwd(),'package.json'))('yaml');const workflow=yaml.parse(source);
@@ -39,7 +40,10 @@ test('upload includes fixed QA receipt alongside original same-platform assets',
 test('actual writer AND collector step environments bind the run attempt',()=>{for(const [job,name] of [['build','Record platform candidate provenance'],['verify-candidate','Validate and flatten candidate artifacts']]){const step=workflow.jobs[job].steps.find(row=>row.name===name);assert.equal(step.env.CANDIDATE_RUN_ATTEMPT,'${{ github.run_attempt }}');assert.equal(actualStepEnv(name).CANDIDATE_RUN_ATTEMPT,'1')}});
 
 test('release trigger admits only explicit dispatch and identity refuses wrong event or tag BEFORE source tooling',()=>{
- assert.deepEqual(Object.keys(workflow.on),['workflow_dispatch']);
+ assert.deepEqual(Object.keys(workflow.on),['workflow_dispatch','workflow_call']);
+ assert.deepEqual(Object.keys(workflow.on.workflow_call.inputs),['release_tag','publish','v19_gate','repair_fixed_draft','export_fixed_candidate','auth_only','export_draft']);
+ for(const name of ['publish','v19_gate','repair_fixed_draft','export_fixed_candidate','auth_only','export_draft'])assert.equal(workflow.on.workflow_call.inputs[name].default,false);
+ assert.equal(workflow.on.workflow_call.secrets,undefined);
  const identityStep=workflow.jobs['validate-release'].steps.find(row=>row.id==='identity');
  assert.equal(identityStep.env.RELEASE_EVENT,'${{ github.event_name }}');assert.equal(identityStep.env.RELEASE_REF,'${{ github.ref }}');
  const commands=identityStep.run.trim().split('\n');
