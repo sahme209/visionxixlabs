@@ -16,6 +16,7 @@ const valid: Record<string, PlatformTemplateInput> = {
   aws_cloudformation: { target: "aws_cloudformation", name: "orders-stack", region: "us-east-1", path: "infra/stack.yaml" },
   aws_s3: { target: "aws_s3", name: "www.acme-site.com", region: "us-east-1", path: "dist" },
   terraform: { target: "terraform", name: "network", path: "infra/network", cloud: "aws", region: "us-east-1", runtime: "1.9.8" },
+  gitops_image: { target: "gitops_image", name: "api-prod", gitopsRepo: "acme/gitops", gitopsBranch: "main", path: "apps/api/values-prod.yaml", valuesKey: "api.image" },
   gcp_functions: { target: "gcp_functions", name: "resize", region: "europe-west1", runtime: "nodejs22", path: "functions/resize" },
   gcp_mig: { target: "gcp_mig", name: "web-mig", region: "europe-west1" },
   ssh_vm: { target: "ssh_vm", host: "app1.acme.com", user: "deploy", appDir: "/srv/app", service: "app.service", port: 3000, path: "dist" },
@@ -32,8 +33,8 @@ describe("platform deploy workflow templates", () => {
     expect(doc.permissions.contents).toBe("read");
     for (const uses of r.yaml.match(/uses: \S+/g) ?? []) expect(uses).toMatch(/@[0-9a-f]{40}$/);
     const secrets = r.yaml.match(/secrets\.[A-Z0-9_]+/g) ?? [];
-    expect(secrets.every((s) => ["secrets.KUBE_CONFIG", "secrets.SSH_PRIVATE_KEY", "secrets.SSH_KNOWN_HOSTS", "secrets.V19_OUTPUTS_KEY"].includes(s))).toBe(true);
-    if (["helm", "kustomize", "ssh_vm"].includes(target)) expect(doc.permissions["id-token"]).toBeUndefined();
+    expect(secrets.every((s) => ["secrets.KUBE_CONFIG", "secrets.SSH_PRIVATE_KEY", "secrets.SSH_KNOWN_HOSTS", "secrets.V19_OUTPUTS_KEY", "secrets.V19_GITOPS_TOKEN", "secrets.V19_ARGOCD_TOKEN"].includes(s))).toBe(true);
+    if (["helm", "kustomize", "ssh_vm", "gitops_image"].includes(target)) expect(doc.permissions["id-token"]).toBeUndefined();
     else expect(doc.permissions["id-token"]).toBe("write");
     if (doc.on.workflow_dispatch.inputs.artifact) expect(r.yaml).toContain('[[ "$ARTIFACT" =~');
   });
@@ -156,5 +157,69 @@ esac
       execFileSync("bash", ["-e", "-c", step("Report Terraform outputs")], { cwd: join(dir, "repo"), env: env({ EXECUTION: "cmexec1", V19_OUTPUTS_KEY: "k" }), stdio: "ignore" });
       expect(JSON.parse(readFileSync(join(dir, "body.json"), "utf8"))).toEqual({ outputs: { vpc_id: "vpc-123", subnets: "[\"a\",\"b\"]" } });
     } finally { rmSync(dir, { recursive: true, force: true }); }
+  });
+  it("GitOps: commits the checked image to the GitOps branch, waits for Argo CD on that exact commit and reverts by itself", () => {
+    const r = platformDeployWorkflow(valid.gitops_image);
+    if (!r.ok) throw new Error(r.error);
+    const doc = parse(r.yaml);
+    expect(doc.permissions).toEqual({ contents: "read" });
+    const steps = doc.jobs.deploy.steps as Array<{ name: string; run?: string; uses?: string; if?: string; with?: Record<string, unknown> }>;
+    const gitopsCheckout = steps.find((x) => x.with?.repository)!;
+    expect(gitopsCheckout.with).toMatchObject({ repository: "acme/gitops", ref: "main", path: "gitops" });
+    expect(steps.find((x) => x.name.startsWith("Revert"))!.if).toBe("failure() && steps.commit.outputs.changed == 'true'");
+    const step = (n: string) => steps.find((x) => x.name.startsWith(n))!.run!;
+    const dir = mkdtempSync(join(tmpdir(), "v19-gitops-"));
+    const git = (cwd: string, ...a: string[]) => execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", "-c", "init.defaultBranch=main", ...a], { cwd, encoding: "utf8" }).trim();
+    try {
+      mkdirSync(join(dir, "bin")); mkdirSync(join(dir, "seed", "apps", "api"), { recursive: true });
+      writeFileSync(join(dir, "seed", "apps", "api", "values-prod.yaml"), "api:\n  image: {}\n");
+      git(dir, "init", "-q", "--bare", "origin.git");
+      git(join(dir, "seed"), "init", "-q"); git(join(dir, "seed"), "add", "-A"); git(join(dir, "seed"), "commit", "-q", "-m", "seed");
+      git(join(dir, "seed"), "push", "-q", join(dir, "origin.git"), "HEAD:main");
+      git(dir, "clone", "-q", join(dir, "origin.git"), "gitops");
+      // Someone else pushes first, so the first push is rejected and the step rebases and retries.
+      git(join(dir, "seed"), "pull", "-q", join(dir, "origin.git"), "main");
+      writeFileSync(join(dir, "seed", "README.md"), "other change\n"); git(join(dir, "seed"), "add", "-A"); git(join(dir, "seed"), "commit", "-q", "-m", "other");
+      git(join(dir, "seed"), "push", "-q", join(dir, "origin.git"), "HEAD:main");
+      // Fake yq writes what it was asked to set, so the commit has a real change.
+      writeFileSync(join(dir, "bin", "yq"), `#!/bin/bash\necho "$2 REPO=$REPO VALUE=$VALUE" > "$3"\n`, { mode: 0o755 });
+      const out = join(dir, "out");
+      const base = { PATH: `${join(dir, "bin")}:${process.env.PATH}`, HOME: dir, GIT_CONFIG_NOSYSTEM: "1", NAME: "api-prod", GITOPS_REPO: "acme/gitops", GITOPS_BRANCH: "main", TARGET_PATH: "apps/api/values-prod.yaml", DEPLOY_COMMIT: "b".repeat(40), DEPLOY_ENVIRONMENT: "prod", GITHUB_STEP_SUMMARY: join(dir, "summary"), GITHUB_OUTPUT: out };
+      const run = (name: string, extra: Record<string, string> = {}) => execFileSync("bash", ["-e", "-c", step(name)], { cwd: join(dir, "gitops"), env: { ...base, ...extra } as unknown as NodeJS.ProcessEnv, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
+      const outputs = () => Object.fromEntries(readFileSync(out, "utf8").trim().split("\n").map((l) => l.split("=")));
+      const image = `ghcr.io/acme/api@sha256:${"a".repeat(64)}`;
+      run("Commit the checked image", { ARTIFACT: image, EXECUTION: "cmexec1" });
+      const pushed = git(dir + "/origin.git", "log", "-1", "--format=%H%n%B", "main");
+      expect(pushed).toContain(`Deploy ${image} to prod`);
+      expect(pushed).toContain(`Source-Commit: ${"b".repeat(40)}`);
+      expect(pushed).toContain("V19-Deployment: cmexec1");
+      expect(git(dir + "/origin.git", "log", "--format=%s", "main")).toContain("other");
+      expect(git(dir + "/origin.git", "show", "main:apps/api/values-prod.yaml")).toContain(`.api.image.digest = strenv(VALUE) REPO=ghcr.io/acme/api VALUE=sha256:${"a".repeat(64)}`);
+      const first = outputs();
+      expect(first).toMatchObject({ changed: "true", sha: pushed.split("\n")[0] });
+      // The same image again is not a new commit.
+      writeFileSync(out, ""); run("Commit the checked image", { ARTIFACT: image, EXECUTION: "" });
+      expect(outputs()).toMatchObject({ changed: "false", sha: first.sha });
+      expect(() => run("Commit the checked image", { ARTIFACT: "ghcr.io/acme/api", EXECUTION: "" })).toThrow();
+      // Argo CD: skipped when not configured; healthy only on the exact commit; degraded fails; a bad server is refused.
+      writeFileSync(join(dir, "bin", "curl"), `#!/bin/bash\necho "$*" >> "${dir}/curl.log"\necho "$ARGO_REPLY"\n`, { mode: 0o755 });
+      const argo = (reply: object, extra: Record<string, string> = {}) => run("Wait for Argo CD", { SHA: first.sha, ARGOCD_SERVER: "https://argocd.acme.test", ARGOCD_TOKEN: "t", ARGO_REPLY: JSON.stringify(reply), ...extra });
+      expect(run("Wait for Argo CD", { SHA: first.sha })).toContain("Not waiting for Argo CD");
+      expect(argo({ status: { sync: { revision: first.sha, status: "Synced" }, health: { status: "Healthy" } } })).toContain("Synced Healthy");
+      expect(readFileSync(join(dir, "curl.log"), "utf8")).toContain("https://argocd.acme.test/api/v1/applications/api-prod?refresh=normal");
+      expect(() => argo({ status: { sync: { revision: first.sha, status: "Synced" }, health: { status: "Degraded" } } })).toThrow();
+      expect(() => argo({}, { ARGOCD_SERVER: "http://argocd.acme.test/$(id)" })).toThrow();
+      // Revert puts the previous file back on the branch.
+      run("Revert the commit", { SHA: first.sha });
+      expect(git(dir + "/origin.git", "log", "-1", "--format=%s", "main")).toMatch(/^Revert "Deploy /);
+      expect(git(dir + "/origin.git", "show", "main:apps/api/values-prod.yaml")).toBe("api:\n  image: {}");
+    } finally { rmSync(dir, { recursive: true, force: true }); }
+  });
+
+  it("GitOps: an overlay folder uses kustomize edit set image, and unsafe inputs are refused", () => {
+    const r = platformDeployWorkflow({ target: "gitops_image", name: "api-prod", gitopsRepo: "acme/gitops", path: "apps/api/prod", imageName: "ghcr.io/acme/api" });
+    expect(r.ok && r.yaml).toContain('kustomize edit set image "$IMAGE_NAME=$ARTIFACT"');
+    const bad: Array<Partial<PlatformTemplateInput>> = [{ gitopsRepo: "acme" }, { gitopsRepo: "acme/gitops;rm" }, { gitopsBranch: "-x" }, { gitopsBranch: "a..b" }, { gitopsBranch: "$(id)" }, { path: "../x.yaml" }, { path: undefined }, { valuesKey: "a;b" }, { path: "apps/api/prod", imageName: undefined }];
+    for (const b of bad) expect(platformDeployWorkflow({ ...valid.gitops_image, ...b }).ok, JSON.stringify(b)).toBe(false);
   });
 });

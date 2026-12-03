@@ -18,6 +18,8 @@ const platform: PlatformTemplateInput[] = [
   { target: "aws_cloudformation", name: "orders-stack", region: "us-east-1", path: "infra/stack.yaml" },
   { target: "aws_s3", name: "www.acme-site.com", region: "us-east-1", path: "dist" },
   { target: "terraform", name: "network", path: "infra/network", cloud: "aws", region: "us-east-1" },
+  { target: "gitops_image", name: "api-prod", gitopsRepo: "acme/gitops", path: "apps/api/prod", imageName: "ghcr.io/acme/api" },
+  { target: "gitops_image", name: "api-prod", gitopsRepo: "acme/gitops", path: "apps/api/values-prod.yaml" },
   { target: "gcp_functions", name: "fn", region: "europe-west1", runtime: "nodejs22" },
   { target: "gcp_mig", name: "web-mig", region: "europe-west1" },
   { target: "ssh_vm", host: "app1.example.com", user: "deploy", appDir: "/srv/app", service: "app" },
@@ -70,7 +72,8 @@ describe("generated templates accept V19's workflow-target dispatch", () => {
   it.each(all)("%s deploys the dispatched commit, not the branch head", (_name, yaml) => {
     const steps = parse(yaml).jobs.deploy.steps as Array<{ name: string; uses?: string; with?: Record<string, unknown>; run?: string }>;
     expect(steps[0].name).toBe("Check what V19 sent");
-    for (const s of steps.filter((x) => x.uses?.startsWith("actions/checkout@"))) expect(s.with?.ref).toBe("${{ inputs.commit || github.sha }}");
+    // The application's own repository is checked out at the dispatched commit; a GitOps repository at its branch head.
+    for (const s of steps.filter((x) => x.uses?.startsWith("actions/checkout@") && !x.with?.repository)) expect(s.with?.ref).toBe("${{ inputs.commit || github.sha }}");
     for (const s of steps.slice(1)) expect(s.run ?? "", s.name).not.toContain("GITHUB_SHA");
   });
 

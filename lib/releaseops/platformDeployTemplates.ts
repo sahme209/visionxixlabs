@@ -1,7 +1,7 @@
 /**
  * More deployment workflow templates (parity: Helm, Kustomize, Azure Web Apps, Azure Container Apps,
  * AWS Auto Scaling groups, AWS SAM, Google Cloud Functions, Google managed instance groups, and plain
- * virtual machines over SSH). Pure.
+ * virtual machines over SSH, plus a GitOps repository image commit). Pure.
  *
  * Same model as the Kubernetes and serverless templates: a GitHub Actions workflow the team commits to its
  * own repository, dispatched by V19 only after the environment's policy, checks, rings, change window and
@@ -13,7 +13,7 @@
 
 import { CHECKOUT_DISPATCHED_COMMIT, v19DispatchInputsYaml, v19ResolveSteps, type DispatchArtifact } from "./v19DispatchInputs";
 
-export type PlatformTarget = "helm" | "kustomize" | "azure_web_app" | "azure_container_apps" | "aws_asg" | "aws_sam" | "aws_cloudformation" | "aws_s3" | "terraform" | "gcp_functions" | "gcp_mig" | "ssh_vm";
+export type PlatformTarget = "helm" | "kustomize" | "azure_web_app" | "azure_container_apps" | "aws_asg" | "aws_sam" | "aws_cloudformation" | "aws_s3" | "terraform" | "gitops_image" | "gcp_functions" | "gcp_mig" | "ssh_vm";
 export const PLATFORM_TARGETS: ReadonlyArray<{ id: PlatformTarget; label: string; summary: string; needs: string }> = [
   { id: "helm", label: "Helm chart", summary: "helm upgrade --install with --atomic and --wait: a release that does not become ready is rolled back to the previous revision automatically, and the release history is printed for the evidence.", needs: "name (release), namespace, path (chart folder in the repository)" },
   { id: "kustomize", label: "Kustomize", summary: "Set the image in a Kustomize overlay, apply it, wait for the Deployment, and undo the rollout if it does not become ready.", needs: "name (Deployment), namespace, path (overlay folder), imageName (image name in the base manifests)" },
@@ -24,6 +24,7 @@ export const PLATFORM_TARGETS: ReadonlyArray<{ id: PlatformTarget; label: string
   { id: "aws_cloudformation", label: "AWS CloudFormation", summary: "Create or update a stack from a template in the dispatched commit through a change set, with per-environment parameters from <template>.<environment>.json (a JSON object of name to value) when present; a failed update rolls back by itself. The stack's outputs are reported to the V19 deployment for the next stage.", needs: "name (stack), region, path (template file)" },
   { id: "aws_s3", label: "AWS S3 static files", summary: "Sync a build folder from the dispatched commit to a bucket (deleting files the release no longer has) and record which commit is live; a V19 rollback syncs the earlier commit's files.", needs: "name (bucket), region, path (build output folder)" },
   { id: "terraform", label: "Terraform", summary: "Install a signature-checked Terraform, plan the folder from the dispatched commit with that environment's <environment>.tfvars and <environment>.tfbackend when present, write the plan to the job summary and apply exactly that plan. A V19 rollback applies the earlier commit's configuration. Non-sensitive outputs are reported to the V19 deployment.", needs: "name (stack label), path (Terraform folder), runtime (Terraform version, for example 1.9.8), cloud (aws, azure, gcp or none) and region for aws" },
+  { id: "gitops_image", label: "GitOps repository (Argo CD or Flux)", summary: "Commit the image V19 checked to a GitOps repository, in a Kustomize overlay or a Helm values file, as one commit that names the V19 deployment. Optionally wait until Argo CD has synced exactly that commit and reports it healthy, and revert the commit by itself if it does not. A V19 rollback commits the earlier image.", needs: "name (Argo CD application), gitopsRepo (owner/repo), gitopsBranch, path (overlay folder or values .yaml file), imageName (for an overlay) or valuesKey (for a values file)" },
   { id: "gcp_functions", label: "Google Cloud Functions", summary: "Deploy a 2nd gen function from the dispatched commit, check it is active, and send traffic back to the previous revision if it is not.", needs: "name, region, runtime, path (source folder)" },
   { id: "gcp_mig", label: "Google managed instance group", summary: "Roll the group to a new instance template one instance at a time with no capacity lost, wait until it is stable, and roll back to the previous template if it is not.", needs: "name (instance group), region" },
   { id: "ssh_vm", label: "Virtual machine (SSH)", summary: "Copy the release to a new folder on the server, switch the current link, restart the service and check its health; switch back and restart if the check fails. Host keys are verified.", needs: "host, user, appDir, service, port, healthPath, path (build output folder)" },
@@ -31,7 +32,7 @@ export const PLATFORM_TARGETS: ReadonlyArray<{ id: PlatformTarget; label: string
 
 export interface PlatformTemplateInput {
   target: PlatformTarget; name?: string; namespace?: string; region?: string; resourceGroup?: string; path?: string; imageName?: string; valuesKey?: string;
-  runtime?: string; cloud?: "aws" | "azure" | "gcp" | "none"; host?: string; user?: string; appDir?: string; service?: string; port?: number; healthPath?: string; canaryPercent?: number; observeMinutes?: number;
+  runtime?: string; gitopsRepo?: string; gitopsBranch?: string; cloud?: "aws" | "azure" | "gcp" | "none"; host?: string; user?: string; appDir?: string; service?: string; port?: number; healthPath?: string; canaryPercent?: number; observeMinutes?: number;
 }
 export type PlatformTemplateResult = { ok: true; filename: string; yaml: string } | { ok: false; error: string };
 
@@ -60,6 +61,9 @@ const TF_VERSION = /^1\.\d{1,2}\.\d{1,2}$/;
 // HashiCorp's release signing key (https://www.hashicorp.com/security). The workflow refuses any other key.
 const HASHICORP_KEY_FINGERPRINT = "C874011F0AB405110D02105534365D9472D7468F";
 const TEMPLATE_FILE = /\.(ya?ml|json|template)$/;
+const GITHUB_REPO = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})\/[A-Za-z0-9._-]{1,100}$/;
+const BRANCH = /^(?!-)(?!.*\.\.)(?!.*\/\/)(?!.*\.lock$)[A-Za-z0-9._/-]{1,100}(?<!\/)$/;
+const VALUES_FILE = /\.ya?ml$/;
 
 const IMAGE_CHECK = `[[ "$ARTIFACT" =~ ^[a-z0-9]([a-z0-9._/:-]{0,250})(@sha256:[0-9a-f]{64})?$ ]] || { echo "Image reference is not allowed."; exit 1; }`;
 const AMI_CHECK = `[[ "$ARTIFACT" =~ ^ami-[0-9a-f]{8,17}$ ]] || { echo "Enter an AMI id such as ami-0123456789abcdef0."; exit 1; }`;
@@ -76,6 +80,7 @@ const ARTIFACT: Record<PlatformTarget, DispatchArtifact | null> = {
   aws_cloudformation: null,
   aws_s3: null,
   terraform: null,
+  gitops_image: image(IMAGE_CHECK),
   gcp_functions: null,
   gcp_mig: { input: "artifact", variable: "ARTIFACT", description: "Instance template to roll out (V19 finds the template labelled v19-commit with the commit)", source: "instance_template", check: TEMPLATE_CHECK },
   ssh_vm: null,
@@ -116,7 +121,7 @@ export function platformDeployWorkflow(input: PlatformTemplateInput): PlatformTe
   if (k8s && !DNS_LABEL.test(input.namespace ?? "")) return { ok: false, error: "Enter the Kubernetes namespace." };
   if ((["aws_asg", "aws_sam", "aws_cloudformation", "aws_s3", "gcp_functions", "gcp_mig"].includes(input.target) || (input.target === "terraform" && input.cloud === "aws")) && !REGION.test(input.region ?? "")) return { ok: false, error: "Enter a region such as us-east-1 or europe-west1." };
   if (input.target.startsWith("azure_") && !RG.test(input.resourceGroup ?? "")) return { ok: false, error: "Enter the Azure resource group." };
-  const needsPath = ["helm", "kustomize", "aws_sam", "aws_cloudformation", "aws_s3", "terraform", "gcp_functions", "ssh_vm"].includes(input.target);
+  const needsPath = ["helm", "kustomize", "aws_sam", "aws_cloudformation", "aws_s3", "terraform", "gitops_image", "gcp_functions", "ssh_vm"].includes(input.target);
   const path = input.path ?? (input.target === "aws_sam" || input.target === "gcp_functions" || input.target === "ssh_vm" || input.target === "terraform" ? "." : "");
   if (input.target === "aws_cloudformation" && !(REPO_PATH.test(path) && TEMPLATE_FILE.test(path))) return { ok: false, error: "The path is the template file in the repository, such as infra/stack.yaml." };
   if (needsPath && path !== "." && !REPO_PATH.test(path)) return { ok: false, error: "The path is a folder in the repository, such as charts/api, without .. or a leading /." };
@@ -126,12 +131,14 @@ export function platformDeployWorkflow(input: PlatformTemplateInput): PlatformTe
   const artifact = ARTIFACT[input.target];
   const tfCloud = input.target === "terraform" ? (input.cloud ?? "none") : null;
   if (tfCloud && !["aws", "azure", "gcp", "none"].includes(tfCloud)) return { ok: false, error: "Choose the cloud Terraform signs in to: aws, azure, gcp or none." };
-  const cloud = !k8s && input.target !== "ssh_vm" && tfCloud !== "none";
+  const gitops = input.target === "gitops_image";
+  if (gitops && (!REPO_PATH.test(path) || path === ".")) return { ok: false, error: "The path is the overlay folder or values .yaml file in the GitOps repository, such as apps/api/prod or apps/api/values-prod.yaml." };
+  const cloud = !k8s && !gitops && input.target !== "ssh_vm" && tfCloud !== "none";
   const label = input.target === "ssh_vm" ? `${input.host ?? ""}` : input.namespace ? `${input.namespace}/${name}` : name;
   const header = `name: V19 ${target.label} deploy (${label})
 
 # Generated by V19. Dispatched by V19 after its policy, checks and approvals pass.
-# ${cloud ? "Cloud access uses short-lived OIDC federation set up in your cloud account; no keys are stored." : tfCloud === "none" ? "Provider credentials come from your Terraform backend and providers' own configuration; V19 holds none." : input.target === "ssh_vm" ? "Server access stays here: add SSH_PRIVATE_KEY and SSH_KNOWN_HOSTS repository secrets." : `Cluster access stays here: add a KUBE_CONFIG repository secret scoped to namespace ${input.namespace}.`}
+# ${gitops ? "GitOps repository access stays here: add a V19_GITOPS_TOKEN repository secret (a fine-grained token with contents: write on that one repository). Argo CD waiting is optional: V19_ARGOCD_SERVER variable and V19_ARGOCD_TOKEN secret (read-only)." : cloud ? "Cloud access uses short-lived OIDC federation set up in your cloud account; no keys are stored." : tfCloud === "none" ? "Provider credentials come from your Terraform backend and providers' own configuration; V19 holds none." : input.target === "ssh_vm" ? "Server access stays here: add SSH_PRIVATE_KEY and SSH_KNOWN_HOSTS repository secrets." : `Cluster access stays here: add a KUBE_CONFIG repository secret scoped to namespace ${input.namespace}.`}
 on:
   workflow_dispatch:${v19DispatchInputsYaml(artifact)}
 
@@ -401,6 +408,97 @@ ${reportOutputs("the stack", `aws cloudformation describe-stacks --stack-name "$
           terraform apply -input=false -lock-timeout=5m v19.tfplan
 ${reportOutputs("Terraform", `(cd "${path}" && terraform output -json) \\
             | jq -c '{outputs: (with_entries(select(.value.sensitive != true)) | map_values(.value | if type == "string" then . else tojson end))}'`)}`, `terraform-${name}`);
+    }
+    case "gitops_image": {
+      const repo = input.gitopsRepo ?? "";
+      const branch = input.gitopsBranch ?? "main";
+      if (!GITHUB_REPO.test(repo)) return { ok: false, error: "Enter the GitOps repository as owner/repo." };
+      if (!BRANCH.test(branch)) return { ok: false, error: "Enter the GitOps branch, such as main." };
+      const valuesFile = VALUES_FILE.test(path);
+      const key = input.valuesKey ?? "image";
+      const imageName = input.imageName ?? "";
+      if (valuesFile && !VALUES_KEY.test(key)) return { ok: false, error: "The values key is a dotted chart value such as image or api.image." };
+      if (!valuesFile && !IMAGE_NAME.test(imageName)) return { ok: false, error: "For an overlay folder, enter the image name used in the manifests, such as ghcr.io/acme/api." };
+      const update = valuesFile
+        ? `          [[ "\${ARTIFACT##*/}" == *:* || "$ARTIFACT" == *@sha256:* ]] || { echo "Give the image a tag or a digest."; exit 1; }
+          [ -f "$TARGET_PATH" ] || { echo "$TARGET_PATH is not a file in $GITOPS_REPO."; exit 1; }
+          if [[ "$ARTIFACT" == *@sha256:* ]]; then export REPO="\${ARTIFACT%@*}" VALUE="\${ARTIFACT#*@}" FIELD=digest; else export REPO="\${ARTIFACT%:*}" VALUE="\${ARTIFACT##*:}" FIELD=tag; fi
+          if [ "$FIELD" = digest ]; then yq -i '.${key}.repository = strenv(REPO) | .${key}.digest = strenv(VALUE)' "$TARGET_PATH"; else yq -i '.${key}.repository = strenv(REPO) | .${key}.tag = strenv(VALUE)' "$TARGET_PATH"; fi`
+        : `          [ -d "$TARGET_PATH" ] || { echo "$TARGET_PATH is not a folder in $GITOPS_REPO."; exit 1; }
+          (cd "$TARGET_PATH" && kustomize edit set image "$IMAGE_NAME=$ARTIFACT")`;
+      const push = `for i in 1 2 3; do
+            if git push origin "HEAD:$GITOPS_BRANCH"; then break; fi
+            [ "$i" -lt 3 ] || { echo "Could not push to $GITOPS_BRANCH."; exit 1; }
+            git pull --rebase origin "$GITOPS_BRANCH"
+          done`;
+      return ok(`      - name: Check GitOps access
+        env:
+          GITOPS_TOKEN: \${{ secrets.V19_GITOPS_TOKEN }}
+        run: '[ -n "$GITOPS_TOKEN" ] || { echo "Add the V19_GITOPS_TOKEN repository secret (contents: write on ${repo})."; exit 1; }'
+      - name: Check out the GitOps repository
+        uses: ${CHECKOUT}
+        with:
+          repository: ${repo}
+          ref: ${branch}
+          token: \${{ secrets.V19_GITOPS_TOKEN }}
+          path: gitops
+          persist-credentials: true
+      - name: Commit the checked image
+        id: commit
+        working-directory: gitops
+        env:
+          GITOPS_REPO: ${repo}
+          GITOPS_BRANCH: ${branch}
+          TARGET_PATH: ${path}${valuesFile ? "" : `\n          IMAGE_NAME: ${imageName}`}
+          EXECUTION: \${{ inputs.v19_execution }}
+        run: |
+${update}
+          git config user.name "V19"
+          git config user.email "v19@users.noreply.github.com"
+          git add -A -- "$TARGET_PATH"
+          if git diff --cached --quiet; then
+            echo "$TARGET_PATH already has $ARTIFACT."
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+          else
+            git commit -q -m "Deploy $ARTIFACT\${DEPLOY_ENVIRONMENT:+ to $DEPLOY_ENVIRONMENT}" -m "Source-Commit: $DEPLOY_COMMIT" \${EXECUTION:+-m "V19-Deployment: $EXECUTION"}
+            ${push}
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          fi
+          SHA=$(git rev-parse HEAD)
+          echo "sha=$SHA" >> "$GITHUB_OUTPUT"
+          echo "### $GITOPS_REPO@$GITOPS_BRANCH $SHA sets $ARTIFACT" >> "$GITHUB_STEP_SUMMARY"
+      - name: Wait for Argo CD to sync that commit and report healthy
+        env:
+          ARGOCD_SERVER: \${{ vars.V19_ARGOCD_SERVER }}
+          ARGOCD_TOKEN: \${{ secrets.V19_ARGOCD_TOKEN }}
+          SHA: \${{ steps.commit.outputs.sha }}
+        run: |
+          if [ -z "$ARGOCD_SERVER" ] || [ -z "$ARGOCD_TOKEN" ]; then echo "Not waiting for Argo CD: set the V19_ARGOCD_SERVER variable and V19_ARGOCD_TOKEN secret to wait for sync and health."; exit 0; fi
+          [[ "$ARGOCD_SERVER" =~ ^https://[A-Za-z0-9.-]+(:[0-9]{1,5})?$ ]] || { echo "V19_ARGOCD_SERVER must look like https://argocd.example.com."; exit 1; }
+          REFRESH="?refresh=normal"
+          for i in $(seq 1 ${observe * 6 + 30}); do
+            APP=$(curl -fsS --max-time 20 -H "Authorization: Bearer $ARGOCD_TOKEN" "$ARGOCD_SERVER/api/v1/applications/$NAME$REFRESH")
+            REFRESH=""
+            REV=$(jq -r '.status.sync.revision // ""' <<<"$APP"); SYNC=$(jq -r '.status.sync.status // ""' <<<"$APP"); HEALTH=$(jq -r '.status.health.status // ""' <<<"$APP")
+            echo "Argo CD $NAME: \${REV:0:12} $SYNC $HEALTH"
+            if [ "$REV" = "$SHA" ] && [ "$SYNC" = "Synced" ] && [ "$HEALTH" = "Healthy" ]; then echo "### Argo CD $NAME is synced to $SHA and healthy" >> "$GITHUB_STEP_SUMMARY"; exit 0; fi
+            if [ "$REV" = "$SHA" ] && [ "$HEALTH" = "Degraded" ]; then echo "$NAME is degraded at $SHA."; exit 1; fi
+            sleep 10
+          done
+          echo "Argo CD did not report $NAME synced and healthy at $SHA in time."
+          exit 1
+      - name: Revert the commit if the application did not become healthy
+        if: failure() && steps.commit.outputs.changed == 'true'
+        working-directory: gitops
+        env:
+          GITOPS_BRANCH: ${branch}
+          SHA: \${{ steps.commit.outputs.sha }}
+        run: |
+          git pull --rebase origin "$GITOPS_BRANCH"
+          git revert --no-edit "$SHA"
+          ${push}
+          echo "### Reverted $SHA on $GITOPS_BRANCH" >> "$GITHUB_STEP_SUMMARY"
+`, `gitops-${name.toLowerCase()}`);
     }
     case "gcp_functions": {
       const runtime = input.runtime ?? "";

@@ -113,8 +113,8 @@ Architecture context: V19 has no execution agent or worker. Deploys dispatch the
 | O-103 | Argo CD: Argo CD gateway Helm values | N/A | no Argo gateway; V19 calls Argo API directly |
 | O-104 | Argo CD: Terraform bootstrap | N/A | no Argo gateway; V19 calls Argo API directly |
 | O-105 | Argo CD: Pulumi bootstrap | N/A | no Argo gateway; V19 calls Argo API directly |
-| O-106 | Argo CD: Update Argo CD application image tags step | MISSING | no commit of image tags to GitOps repo |
-| O-107 | Argo CD: Update Argo CD application manifests step | MISSING | no manifest update commit step |
+| O-106 | Argo CD: Update Argo CD application image tags step | HAS | GitOps template (Round 45) commits the checked image (digest or tag) to the Application's Git source, Kustomize overlay or Helm values file, behind V19's gates; optional wait for Argo CD sync and health with automatic revert |
+| O-107 | Argo CD: Update Argo CD application manifests step | PARTIAL | GitOps template commits image changes to overlays and values files; it does not render and commit arbitrary manifest templates |
 | O-108 | Argo CD: Wait for Argo CD applications step | PARTIAL | lib/releaseops/gitopsObservation.ts observes sync/health; no blocking wait step |
 | O-109 | Argo CD: Annotated application view | PARTIAL | observed app list via argoCdClient.ts |
 | O-110 | Argo CD: Scoping annotations | N/A | annotation scheme specific to Octopus gateway |
@@ -479,7 +479,7 @@ Architecture context: V19 has no execution agent or worker. Deploys dispatch the
 | 10 | O-440 | Cannot reach private Jira/ServiceNow/Argo | Small outbound-only connector agent that relays V19's read-only calls from inside the customer network. |
 | 11 | O-435 | No static egress IPs | Route outbound ITSM/Git/Argo calls through a fixed-IP egress proxy and publish the IP list. |
 | 12 | O-344 | No tenant-scoped access control | Scope memberships/approvals to `tenant:` tag selectors and enforce them in deploy, runbook and variable routes. |
-| 13 | O-106, O-107 | No GitOps write step (image tag/manifest commit) | Reuse `commitFiles`/`createPullRequest` to bump image tags in the GitOps repo behind the same gates, then wait on Argo sync. |
+| 13 | O-106, O-107 | ~~No GitOps write step~~ Done 3 Dec 2026 (image commit; arbitrary manifest rendering still partial) | Reuse `commitFiles`/`createPullRequest` to bump image tags in the GitOps repo behind the same gates, then wait on Argo sync. |
 | 14 | O-118, O-119 | ~~No CloudFormation deploy~~ Done 3 Dec 2026 | CloudFormation deploy template and stack delete runbook shipped. |
 | 15 | O-124, O-132 | No Azure Web App deploy | Add an Azure Web App (with slot swap) workflow template and target type. |
 | 16 | O-168 | No certificate variables | Certificate library shipped 1 Dec 2026; remaining: reference a certificate from a deployment variable. |
@@ -504,10 +504,10 @@ Lower-importance MISSING items not in the top 30: O-087/088 (K8s Service/Ingress
 
 | Status | Count |
 |---|---|
-| HAS | 118 |
+| HAS | 119 |
 | USES | 45 |
-| PARTIAL | 107 |
-| MISSING | 52 |
+| PARTIAL | 108 |
+| MISSING | 50 |
 | N/A | 132 |
 | Total | 454 |
 

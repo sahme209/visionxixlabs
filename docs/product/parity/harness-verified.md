@@ -89,7 +89,7 @@ Every row of `docs/product/parity/harness-features.md` (H-001 to H-311) was chec
 | H-068 | DORA metrics / CD dashboards (CD) | HAS | lib/cicd/doraMetricsBuilder.ts, lib/releaseops/changeFailureRate.ts, app/control/insights/page.tsx |
 | H-069 | Harness GitOps (managed Argo CD) (GitOps) | PARTIAL | Read-only Argo CD/Flux observation (lib/releaseops/gitopsObservation.ts, lib/integrations/argocd/argoCdClient.ts) |
 | H-070 | GitOps applications (GitOps) | MISSING | No GitOps app create/sync (argoCdClient is GET-only by design) |
-| H-071 | Rollback GitOps applications (GitOps) | MISSING | No GitOps app rollback |
+| H-071 | Rollback GitOps applications (GitOps) | PARTIAL | GitOps template (Round 45) reverts its own commit when Argo CD reports the app degraded or never synced healthy, and a V19 rollback commits the earlier image; no one-click rollback of an Argo app to an arbitrary prior revision |
 | H-072 | ApplicationSets (GitOps) | MISSING | No ApplicationSet support |
 | H-073 | GitOps PR pipelines (GitOps) | PARTIAL | Can commit files and open PRs (lib/connectors/github/githubWriteClient.ts); no promotion-PR pipeline |
 | H-074 | GitOps service (vs CD service) (GitOps) | N/A | Harness-internal model distinction |
@@ -337,12 +337,12 @@ Every row of `docs/product/parity/harness-features.md` (H-001 to H-311) was chec
 |---|---|
 | HAS | 68 |
 | USES | 68 |
-| PARTIAL | 78 |
-| MISSING | 35 |
+| PARTIAL | 79 |
+| MISSING | 34 |
 | N/A | 62 |
 | **Total** | **311** |
 
-HAS + USES = 136 of 311 (44%). Leaving out N/A, 136 of 249 applicable rows (55%) are fully covered, 76 are partial and 37 are missing.
+HAS + USES = 136 of 311 (44%). Leaving out N/A, 136 of 249 applicable rows (55%) are fully covered, 79 are partial and 34 are missing.
 
 ## MISSING items ranked by buyer importance (top 30)
 
@@ -354,7 +354,7 @@ HAS + USES = 136 of 311 (44%). Leaving out N/A, 136 of 249 applicable rows (55%)
 6. **H-015 Helm chart deployments.** Add a Helm template to `kubernetesRolloutTemplates.ts`: `helm upgrade --install --atomic --wait`, with an automatic `helm rollback` on failure.
 7. **H-016 Native Helm deployments.** Use the same template with release history read back into V19's deployment evidence.
 8. **H-070 GitOps app sync.** Add an opt-in governed Argo CD sync action. Run it after every V19 gate, with a separately scoped Argo token.
-9. **H-071 GitOps rollback.** Implement it as a governed commit revert, or an Argo rollback to the last revision V19 recorded as successful.
+9. **H-071 GitOps rollback.** Partly done 3 Dec 2026: the GitOps template reverts its own commit on a degraded or unsynced app. Remaining: a one-click Argo rollback to the last revision V19 recorded as successful.
 10. **H-200 Ephemeral environments.** Create per-PR environments from tags (`ephemeral:pr-N`) with TTL cleanup, dispatched through workflow targets.
 11. **H-241 Resource groups.** Let a custom role bind to a set of environments or repositories, not only to the whole workspace.
 12. **H-243 Tag-based RBAC.** Let a role bind to an environment tag selector such as `tier:prod` or `tenant:*`, reusing `environmentTags.ts`.
