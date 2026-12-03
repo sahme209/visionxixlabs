@@ -19,6 +19,13 @@ describe("CircleCI", () => {
     expect(init).toMatchObject({ method: "GET", headers: { "circle-token": TOKEN } });
     expect(f.mock.calls[1][0]).toBe("https://circleci.com/api/v2/pipeline/2b2c3d4e-0000-4000-8000-000000000002/workflow");
   });
+  it("reads the workflow shapes returned by a real account (2026-12-03, public test repo)", () => {
+    // Copied from the v2 API for sahme209/v19-ci-sandbox: pipeline 4 on main passed, pipeline 2 on fail failed.
+    const pass = parseCircleWorkflows({ items: [{ id: "e37172ec-37d5-4242-8fea-b151804014c0", name: "v19-live", status: "success", project_slug: "gh/sahme209/v19-ci-sandbox", created_at: "2026-12-03T13:35:13.513Z", stopped_at: "2026-12-03T13:35:19.697Z" }], next_page_token: null }, 4);
+    const fail = parseCircleWorkflows({ items: [{ id: "369fc25a-4812-4df5-ac80-9972527acdfb", name: "v19-live", status: "failed", project_slug: "gh/sahme209/v19-ci-sandbox", created_at: "2026-12-03T13:34:24.865Z", stopped_at: "2026-12-03T13:34:30.599Z" }], next_page_token: null }, 2);
+    expect(pass).toEqual([{ name: "v19-live", url: "https://app.circleci.com/pipelines/gh/sahme209/v19-ci-sandbox/4/workflows/e37172ec-37d5-4242-8fea-b151804014c0", lastBuild: { number: 4, result: "SUCCESS", at: "2026-12-03T13:35:19.697Z" } }]);
+    expect(fail[0].lastBuild).toEqual({ number: 2, result: "FAILURE", at: "2026-12-03T13:34:30.599Z" });
+  });
   it("refuses bad slugs, branches and tokens", () => {
     expect(() => new CircleCiReadClient(TOKEN, "gh/../x", "main")).toThrow("circleci_project_invalid");
     expect(() => new CircleCiReadClient(TOKEN, "gh/acme/web", "../main")).toThrow("circleci_branch_invalid");

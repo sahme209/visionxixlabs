@@ -23,4 +23,10 @@ describe("Buildkite", () => {
     expect(calls()[0][1]).toMatchObject({ headers: { authorization: `Bearer ${"b".repeat(40)}` } });
     expect(() => new BuildkiteReadClient("b".repeat(40), "Acme/../x", null)).toThrow("buildkite_org_invalid");
   });
+  it("accepts the current dotted token format seen on a real account (2026-12-03)", () => {
+    // Real tokens now look like bkua_<id>.<secret>; this fixture only copies that shape.
+    expect(() => new BuildkiteReadClient("bkua_MTI3NTgw.AbCdEfGhIjKlMnOpQrStUvWx", "visionxixlabs", null)).not.toThrow();
+    expect(() => new BuildkiteReadClient("bkua_x.y z", "acme", null)).toThrow("buildkite_token_invalid");
+    expect(() => new BuildkiteReadClient("bkua_..", "acme", null)).toThrow("buildkite_token_invalid");
+  });
 });
