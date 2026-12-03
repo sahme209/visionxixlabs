@@ -15,6 +15,7 @@ export const metadata: Metadata = {
 const INCLUDED = [
   "Approval before production, a receipt for every deployment, and one-step rollback",
   "The agent gateway for Cursor, Claude Code, Codex or your own agent",
+  "Cloud access for your agent without a stored key: after you approve, it gets one 10-minute token for that action",
   "Change watch for an AWS or Azure account, set up from one template",
   "Unlimited projects, environments and deployments through your own runner",
   `${SERVICE_PRICING.freeServices} production services free for good (${SERVICE_PRICING.earlySignupFreeServices} if you sign up before ${new Date(`${SERVICE_PRICING.chargingStarts}T00:00:00Z`).toLocaleDateString("en-US", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" })})`,
