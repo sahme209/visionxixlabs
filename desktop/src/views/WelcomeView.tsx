@@ -18,6 +18,8 @@ import { TrendSparkline } from "../components/motion/TrendSparkline";
 import { motion } from "framer-motion";
 import { useAllowMotion } from "../components/motion/useAllowMotion";
 import { changeWindowState, formatCountdown } from "../../../lib/releaseops/changeWindowState";
+import { humanizeDeploymentActivity } from "../../../lib/releaseops/deploymentActivityWording";
+import { personDisplayName } from "../../../lib/identity/personDisplayName";
 import { releaseJourney } from "../../../lib/customerJourney/journey";
 
 export interface SavedReleaseLink {
@@ -118,7 +120,7 @@ function HomeReleaseAudit({config, active}: {config: typeof desktopClient.config
         : fullTimestamp;
       return <li key={event.id}>
         {(() => { const t = auditOutcomeTone(event.outcome); return t ? <StatusIconChip tone={t.tone} shape={t.shape} size={12}/> : <History aria-hidden size={15}/>; })()}
-        <div><p>{event.summary}</p><small>{event.outcome === "unknown" ? "Outcome unavailable" : `Outcome: ${event.outcome}`}</small></div>
+        <div><p>{humanizeDeploymentActivity(event.summary)}</p><small>{event.outcome === "unknown" ? "Outcome unavailable" : `Outcome: ${event.outcome}`}</small></div>
         <ReadableTime dateTime={event.createdAtIso} fullText={fullTimestamp} displayText={timestamp}/>
       </li>;
     })}</ul> : <p className="studio-home-audit-caption" role="status">{
@@ -292,7 +294,8 @@ function StudioWelcomeView({ active = true, returnActivity, onBuild, onBot, onAu
   const today = new Date();
   const hour = today.getHours();
   const greeting = hour < 12 ? "Good morning" : hour < 18 ? "Good afternoon" : "Good evening";
-  const firstName = displayName?.trim().split(/\s+/)[0];
+  // An email (older servers, or a sign-up without a name) becomes "Rosa", never "rosa@quarrypay.test".
+  const firstName = personDisplayName(displayName, displayName?.includes("@") ? displayName : undefined)?.split(/\s+/)[0];
   return <section aria-label="V19 welcome" className="studio-home min-h-0 flex-1 overflow-y-auto bg-axiom-bg">
     <header className="studio-home-heading">
       <div>

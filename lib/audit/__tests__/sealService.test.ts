@@ -24,6 +24,12 @@ describe("customer round 18: one seal covers both audit stores", () => {
     const v = await verifyOrganizationAudit("o");
     expect(v).toMatchObject({ intact: true, unsealedCount: 0, unsealedRecordCount: 0, allSealed: true });
   });
+  it("counts events from the seal's own two-minute window separately from older unsealed events", async () => {
+    m.records.push({ ...record("r_recent", "desktop.session.used"), createdAt: new Date(), occurredAt: new Date() });
+    await sealOrganizationAudit("o");
+    const v = await verifyOrganizationAudit("o");
+    expect(v).toMatchObject({ allSealed: false, unsealedCount: 0, unsealedRecordCount: 1, recentUnsealedCount: 1 });
+  });
   it("detects an edited workforce record", async () => {
     await sealOrganizationAudit("o");
     m.records[1] = { ...m.records[1], detail: { to: "viewer" } };

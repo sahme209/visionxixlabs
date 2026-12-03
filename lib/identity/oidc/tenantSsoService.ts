@@ -19,7 +19,8 @@ import { parseIdpMetadata, samlAuthorize, samlValidate, SamlError, spEndpoints }
 
 export const ATTEMPT_TTL_MS = 10 * 60_000;
 export const TICKET_TTL_MS = 2 * 60_000;
-export const PUBLIC_EMAIL_DOMAINS = new Set(["gmail.com", "googlemail.com", "outlook.com", "hotmail.com", "live.com", "yahoo.com", "icloud.com", "me.com", "aol.com", "proton.me", "protonmail.com", "gmx.com", "yandex.com", "mail.com"]);
+export { PUBLIC_EMAIL_DOMAINS } from "@/lib/identity/publicEmailDomains";
+import { PUBLIC_EMAIL_DOMAINS } from "@/lib/identity/publicEmailDomains";
 
 export interface ProviderRow {
   id: string; organizationId: string; protocol: string; status: string; issuerOrEntityId: string; managedDomains: string[]; verifiedDomains: string[];

@@ -11,7 +11,7 @@ import { readRingGate, type RingGateRepo } from "./ringGate";
 
 export type ReleaseGateBlock =
   | { ok: false; error: "change_window_unreadable"; detail: string }
-  | ({ ok: false; error: "outside_change_window" | "deployment_freeze_active" } & Omit<Extract<WindowDecision, { open: false }>, "open">)
+  | ({ ok: false; error: "outside_change_window" | "deployment_freeze_active"; detail?: string } & Omit<Extract<WindowDecision, { open: false }>, "open">)
   | { ok: false; error: "deployment_checks_unavailable" | "ring_gate_unavailable" }
   | { ok: false; error: "deployment_checks_blocking"; blocked: unknown }
   | { ok: false; error: "previous_ring_not_deployed"; ring: number; previousRing: number; reason: string; detail?: string };
@@ -24,7 +24,15 @@ export function changeWindowGate(changeWindowRuleJson: unknown, now: Date): Rele
   const decision = evaluateChangeWindow(rule, now);
   if (decision.open) return { ok: true };
   const { open: _open, ...rest } = decision;
-  return { ok: false, error: decision.reason === "freeze" ? "deployment_freeze_active" : "outside_change_window", ...rest } as ReleaseGateBlock;
+  if (decision.reason === "freeze") return { ok: false, error: "deployment_freeze_active", detail: freezeRefusalDetail(decision.freezeReason, decision.freezeEndsAt), ...rest } as ReleaseGateBlock;
+  return { ok: false, error: "outside_change_window", ...rest } as ReleaseGateBlock;
+}
+
+/** The refusal sentence for a freeze: what the freeze is and when it ends, so nobody has to look it up elsewhere. */
+export function freezeRefusalDetail(reason: string, endsAtIso: string): string {
+  const end = new Date(endsAtIso);
+  const when = Number.isFinite(end.getTime()) ? `${end.toISOString().slice(0, 16).replace("T", " ")} UTC` : "an unknown time";
+  return `Deployments to this environment are frozen ("${reason}") until ${when}. Nothing was dispatched.`;
 }
 
 /** Checks and rings for one resolved commit. */

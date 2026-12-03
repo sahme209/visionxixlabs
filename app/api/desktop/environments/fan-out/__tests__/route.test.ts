@@ -1,9 +1,11 @@
 // @vitest-environment node
 import { beforeEach, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
-const m = vi.hoisted(() => ({ session: vi.fn(), envs: vi.fn(), execs: vi.fn() }));
+const m = vi.hoisted(() => ({ session: vi.fn(), envs: vi.fn(), execs: vi.fn(), repos: vi.fn(async () => [] as unknown[]), policies: vi.fn(async () => [] as unknown[]) }));
 vi.mock("@/lib/desktop/resolveRequestDesktopSession", () => ({ resolveRequestDesktopSession: m.session }));
-vi.mock("@/lib/db", () => ({ prisma: { environment: { findMany: m.envs }, deploymentExecution: { findMany: m.execs }, tenant: { findMany: async () => [{ slug: "retired" }] } } }));
+vi.mock("@/lib/db", () => ({ prisma: { environment: { findMany: m.envs }, deploymentExecution: { findMany: m.execs }, tenant: { findMany: async () => [{ slug: "retired" }] }, repository: { findMany: m.repos }, branchEnvironmentPolicy: { findMany: m.policies } } }));
+vi.mock("@/lib/connectors/github/resolveTenantScopedToken", () => ({ parseRepositoryFullName: (s: string) => { const [owner, repo] = s.split("/"); return owner && repo ? { owner, repo } : null; }, resolveTenantScopedToken: async () => ({ ok: true, token: "t" }) }));
+vi.mock("@/lib/connectors/github/githubWriteClient", () => ({ resolveGitReference: async () => ({ ok: true, data: { commitSha: "a".repeat(40) } }) }));
 vi.mock("server-only", () => ({}));
 import { GET } from "../route";
 
@@ -34,4 +36,17 @@ it("leaves archived tenants out of the rollout", async () => {
   m.envs.mockResolvedValue([{ id: "c", name: "Canary", tier: "prod", tags: ["tenant:internal", "ring:0"] }, { id: "r", name: "Retired", tier: "prod", tags: ["tenant:retired", "ring:0"] }]);
   const body = await (await get(`selector=tenant:*&repositoryFullName=acme/ehr&commit=${C}`)).json();
   expect(body.data.matched).toBe(1);
+});
+
+it("promotes from the environment a production ring's policy requires, and names it when it hasn't run the commit (DP08c)", async () => {
+  m.envs.mockResolvedValue([{ id: "stage", name: "Staging", tier: "stage", tags: [] }, { id: "p", name: "Acme prod", tier: "prod", tags: ["tenant:acme", "ring:0"] }]);
+  m.repos.mockResolvedValue([{ id: "repo1", remoteOwner: "acme", remoteName: "ehr" }]);
+  m.policies.mockResolvedValue([{ environmentId: "p", branchPattern: "v*", priority: 1, requirePromotionFromEnvironmentId: "stage" }]);
+  m.execs.mockResolvedValue([]);
+  const waiting = await (await get("selector=tenant:*&repositoryFullName=acme/ehr&ref=v1.4.0&refKind=tag")).json();
+  expect(waiting.data.rings[0].environments[0]).toMatchObject({ state: "waiting", waitingFor: "promotion_source_missing", detail: expect.stringContaining("to Staging successfully first") });
+  m.execs.mockResolvedValue([{ id: "s1", environmentId: "stage", status: "completed", conclusion: "success", createdAt: new Date(), sourceCommitSha: C, artifactDigest: "sha256:aa" }]);
+  const ready = await (await get("selector=tenant:*&repositoryFullName=acme/ehr&ref=v1.4.0&refKind=tag")).json();
+  expect(ready.data.rings[0].environments[0]).toMatchObject({ state: "ready", promotion: { fromEnvironmentId: "stage", fromEnvironmentName: "Staging", executionId: "s1" } });
+  expect(m.policies).toHaveBeenCalledWith(expect.objectContaining({ where: expect.objectContaining({ organizationId: "o", repositoryId: "repo1", enabled: true }) }));
 });

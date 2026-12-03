@@ -1,0 +1,162 @@
+/** @vitest-environment jsdom */
+import { createElement } from "react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+
+const m = vi.hoisted(() => ({
+  toDecide: vi.fn(), mine: vi.fn(), decide: vi.fn(), fanOut: vi.fn(), preflight: vi.fn(), deploy: vi.fn(), observe: vi.fn(),
+  envs: vi.fn(), execs: vi.fn(), repos: vi.fn(), checks: vi.fn(),
+}));
+vi.mock("@tauri-apps/plugin-shell", () => ({ open: vi.fn() }));
+vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
+vi.mock("../../../desktop/src/lib/desktopClient", async (orig) => {
+  const actual = await orig<typeof import("../../../desktop/src/lib/desktopClient")>();
+  return { ...actual, desktopClient: Object.assign(Object.create(Object.getPrototypeOf(actual.desktopClient)), actual.desktopClient, {
+    listDeployApprovalsToDecide: m.toDecide, listMyDeployApprovals: m.mine, decideDeployApproval: m.decide, fanOutStatus: m.fanOut,
+    preflightAwsDeploy: m.preflight, triggerAwsDeploy: m.deploy, observeDeploymentExecution: m.observe, listEnvironments: m.envs,
+    listDeploymentExecutions: m.execs, listRepositories: m.repos, listBlockingDeploymentChecks: m.checks,
+  }) };
+});
+import { DeployApprovalsPanel } from "../../../desktop/src/components/deploy/DeployApprovalsPanel";
+import { FanOutPanel } from "../../../desktop/src/components/deploy/FanOutPanel";
+import { EnvironmentDeployPanel } from "../../../desktop/src/components/deploy/EnvironmentDeployPanel";
+import { DeployLauncher } from "../../../desktop/src/components/deploy/DeployLauncher";
+import { StartDeploymentsHint } from "../../../desktop/src/views/SettingsView";
+
+afterEach(() => { cleanup(); vi.clearAllMocks(); });
+const C = "a".repeat(40);
+const env = (id: string, name: string, tier: string, over: Record<string, unknown> = {}) => ({ id, slug: id, name, tier, displayOrder: 1, hasApprovalPolicy: false, tags: [] as string[], ...over });
+const environments = [env("stage", "Staging", "stage"), env("prod", "Production", "prod")];
+const request = (over: Record<string, unknown> = {}) => ({ id: "r1", environmentId: "prod", repositoryFullName: "acme/web", commitSha: C, status: "pending", requiredApprovals: 2, approvals: 0, createdAt: new Date().toISOString(), expiresAt: "2099-01-01T00:00:00Z", kind: "deploy", reason: "Ship the fix", ...over });
+const identity = { kind: "desktop_session", role: "owner", capabilities: ["deploy:execute", "deploy:production_bypass"], organizationId: "o", userId: "u" } as never;
+
+describe("Deployments → Approvals", () => {
+  it("lets an approver vote once: after approving it shows progress instead of a second Approve (AP01b)", async () => {
+    m.toDecide.mockResolvedValueOnce({ ok: true, data: { requests: [request()] } }).mockResolvedValue({ ok: true, data: { requests: [request({ approvals: 1, youApproved: true })] } });
+    m.mine.mockResolvedValue({ ok: true, data: { requests: [] } });
+    m.decide.mockResolvedValue({ ok: true, data: { status: "pending", approvals: 1, requiredApprovals: 2 } });
+    render(createElement(DeployApprovalsPanel, { environments }));
+    fireEvent.change(await screen.findByLabelText("Reason for your decision"), { target: { value: "Looks right" } });
+    fireEvent.click(screen.getByRole("button", { name: "Approve" }));
+    expect(await screen.findByText("You approved (1 of 2 approvals). Waiting for the other approvers.")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Approve" })).toBeNull();
+    expect(screen.getByText("You approved this")).toBeTruthy();
+  });
+
+  it("explains a refused second vote in plain words, never 'couldn't be saved'", async () => {
+    m.toDecide.mockResolvedValue({ ok: true, data: { requests: [request()] } });
+    m.mine.mockResolvedValue({ ok: true, data: { requests: [] } });
+    m.decide.mockResolvedValue({ ok: false, error: "already_approved_by_you" });
+    render(createElement(DeployApprovalsPanel, { environments }));
+    fireEvent.change(await screen.findByLabelText("Reason for your decision"), { target: { value: "Looks right" } });
+    fireEvent.click(screen.getByRole("button", { name: "Approve" }));
+    expect(await screen.findByText(/You already approved this request/)).toBeTruthy();
+  });
+
+  it("shows the requester their own requests with progress: 1 of 2 approvals (AP01c)", async () => {
+    m.toDecide.mockResolvedValue({ ok: true, data: { requests: [] } });
+    m.mine.mockResolvedValue({ ok: true, data: { requests: [request({ approvals: 1 }), request({ id: "r2", status: "rejected", decidedNote: "Wait for the freeze" })] } });
+    render(createElement(DeployApprovalsPanel, { environments }));
+    const mine = await screen.findByRole("region", { name: "Your approval requests" });
+    await waitFor(() => expect(within(mine).getByText("1 of 2 approvals")).toBeTruthy());
+    expect(within(mine).getByText(/Wait for the freeze/)).toBeTruthy();
+  });
+});
+
+describe("tenant and ring rollout", () => {
+  const ringEnvs = [env("c", "Canary", "prod", { tags: ["tenant:internal", "ring:0"] }), env("m", "Mercy", "prod", { tags: ["tenant:mercy", "ring:0"] })];
+  const status = (envs: Array<Record<string, unknown>>) => ({ ok: true, data: { commit: C, matched: envs.length, complete: false, nextRing: 0, rings: [{ ring: 0, state: "ready", environments: envs }] } });
+  const fill = () => {
+    fireEvent.change(screen.getByLabelText("Repository for the rollout"), { target: { value: "acme/ehr" } });
+    fireEvent.change(screen.getByLabelText("Tag or branch to roll out"), { target: { value: "v1.4.0" } });
+  };
+
+  it("runs each next-ring environment's readiness check, shows why one is blocked, and deploys only the ready one with its promotion (DP08, DP08c)", async () => {
+    m.fanOut.mockResolvedValue(status([
+      { id: "c", name: "Canary", tier: "prod", state: "ready", executionId: null, promotion: { fromEnvironmentId: "stage", fromEnvironmentName: "Staging", executionId: "s1" } },
+      { id: "m", name: "Mercy", tier: "prod", state: "ready", executionId: null },
+    ]));
+    m.preflight.mockImplementation(async (input: { environmentId: string }) => input.environmentId === "c" ? { ok: true, data: { sourceCommitSha: C, blockers: [] } } : { ok: false, error: "branch_policy_production_policy_required" });
+    m.deploy.mockResolvedValue({ ok: true, data: { execution: null } });
+    render(createElement(FanOutPanel, { environments: ringEnvs }));
+    fill();
+    fireEvent.click(screen.getByRole("button", { name: "Check rollout" }));
+    const reasons = await screen.findByRole("list", { name: "Why these environments can't deploy yet" });
+    expect(reasons.textContent).toContain("Mercy:");
+    expect(m.preflight).toHaveBeenCalledWith(expect.objectContaining({ environmentId: "c", promotedFromExecutionId: "s1" }));
+    fireEvent.click(screen.getByRole("button", { name: "Deploy ring 0 (1 ready)" }));
+    await waitFor(() => expect(m.deploy).toHaveBeenCalledTimes(1));
+    expect(m.deploy).toHaveBeenCalledWith(expect.objectContaining({ environmentId: "c", promotedFromExecutionId: "s1" }));
+  });
+
+  it("clears the previous check's per-environment messages on every new check (DP08d)", async () => {
+    m.fanOut.mockResolvedValue(status([{ id: "m", name: "Mercy", tier: "prod", state: "ready", executionId: null }]));
+    m.preflight.mockResolvedValueOnce({ ok: false, error: "deployment_freeze_active" }).mockResolvedValue({ ok: true, data: { sourceCommitSha: C, blockers: [] } });
+    render(createElement(FanOutPanel, { environments: ringEnvs }));
+    fill();
+    fireEvent.click(screen.getByRole("button", { name: "Check rollout" }));
+    expect(await screen.findByText(/Mercy: A deployment freeze is active/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Check rollout" }));
+    await waitFor(() => expect(screen.queryByText(/Mercy: A deployment freeze is active/)).toBeNull());
+    expect(await screen.findByRole("button", { name: "Deploy ring 0" })).toBeTruthy();
+  });
+});
+
+describe("deploying one environment", () => {
+  it("keeps the emergency bypass hint, the client check and the server at 20 characters (DP07)", async () => {
+    m.repos.mockResolvedValue({ ok: true, data: { repositories: [{ id: "1", displayName: "acme/web", provider: "github" }] } });
+    m.checks.mockResolvedValue({ ok: true, data: { checks: [] } });
+    render(createElement(EnvironmentDeployPanel, { environment: environments[1], environments, identity, executions: [], onDeployed: vi.fn() }));
+    fireEvent.click(await screen.findByRole("checkbox"));
+    fireEvent.change(screen.getByLabelText("Emergency bypass reason"), { target: { value: "x".repeat(15) } });
+    expect(screen.getByText(/15 of at least 20 characters/)).toBeTruthy();
+    expect((screen.getByRole("button", { name: "Check readiness" }) as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.change(screen.getByLabelText("Emergency bypass reason"), { target: { value: "x".repeat(20) } });
+    await waitFor(() => expect((screen.getByRole("button", { name: "Check readiness" }) as HTMLButtonElement).disabled).toBe(false));
+  });
+
+  it("offers Promote from an earlier deployment and points approvers to Deployments → Approvals (AP01d)", async () => {
+    m.repos.mockResolvedValue({ ok: true, data: { repositories: [{ id: "1", displayName: "acme/web", provider: "github" }] } });
+    m.checks.mockResolvedValue({ ok: true, data: { checks: [] } });
+    m.deploy.mockResolvedValue({ ok: false, error: "deploy_approval_required" });
+    m.preflight.mockResolvedValue({ ok: true, data: { sourceCommitSha: C, policyId: null, pullRequestUrl: null, governanceMode: "policy_enforced", blockers: [] } });
+    const executions = [{ id: "s1", environmentId: "stage", repositoryFullName: "acme/web", sourceRef: "main", sourceKind: "branch", sourceCommitSha: C, status: "completed", conclusion: "success", createdAt: "2026-12-01T10:00:00Z" }] as never;
+    render(createElement(EnvironmentDeployPanel, { environment: environments[1], environments, identity, executions, onDeployed: vi.fn() }));
+    expect(await screen.findByRole("option", { name: /Staging · acme\/web · aaaaaaaaaaaa/ })).toBeTruthy();
+    await waitFor(() => expect((screen.getByRole("button", { name: "Check readiness" }) as HTMLButtonElement).disabled).toBe(false));
+    fireEvent.click(screen.getByRole("button", { name: "Check readiness" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Dispatch workflow" }));
+    expect(await screen.findByText(/needs approval from its approvers/)).toBeTruthy();
+    const mod = await import("../../../desktop/src/lib/desktopClient");
+    (mod.desktopClient as unknown as { requestDeployApproval: unknown }).requestDeployApproval = vi.fn(async () => ({ ok: true, data: { request: { id: "r", status: "pending", requiredApprovals: 1, approvals: 0, expiresAt: "" }, existing: false } }));
+    fireEvent.change(screen.getByLabelText(/Why this deployment is needed/), { target: { value: "Customer fix for checkout" } });
+    fireEvent.click(screen.getByRole("button", { name: "Request approval" }));
+    const note = await screen.findByText(/Approval requested for aaaaaaaaaaaa/);
+    expect(note.textContent).toContain("Deployments → Approvals");
+    expect(note.textContent).not.toContain("under Governance");
+  });
+});
+
+describe("Deploy area", () => {
+  it("shows a freeze started elsewhere as a Frozen until badge on the environment (RS04b)", async () => {
+    const frozen = { freezes: [{ startUtc: "2026-12-03T00:00:00Z", endUtc: "2026-12-05T00:00:00Z", reason: "Incident" }] };
+    m.envs.mockResolvedValue({ ok: true, data: { environments: [env("prod", "Production", "prod", { changeWindowRule: frozen })] } });
+    m.execs.mockResolvedValue({ ok: true, data: { executions: [] } });
+    m.repos.mockResolvedValue({ ok: true, data: { repositories: [] } });
+    m.checks.mockResolvedValue({ ok: true, data: { checks: [] } });
+    m.toDecide.mockResolvedValue({ ok: true, data: { requests: [] } });
+    m.mine.mockResolvedValue({ ok: true, data: { requests: [] } });
+    render(createElement(DeployLauncher, { identity, now: new Date("2026-12-03T12:00:00Z") }));
+    const choice = await screen.findByRole("radio", { name: /Production/ });
+    expect(choice.textContent).toMatch(/Frozen until Sat, Dec 5, 00:00 UTC/);
+    expect(await screen.findByText("No deployment recorded here yet.")).toBeTruthy();
+  });
+
+  it("Settings points to the Deployments tab instead of starting deployments", () => {
+    const onOpenDeployments = vi.fn();
+    render(createElement(StartDeploymentsHint, { onOpenDeployments }));
+    expect(screen.getByText(/Deployments are started from the Deployments tab/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Open Deployments" }));
+    expect(onOpenDeployments).toHaveBeenCalled();
+  });
+});

@@ -216,6 +216,22 @@ class VisionXIXLabs:
             q += f"&changeFailureRate={change_failure_rate}"
         return self._get(f"/api/v1/insights/downtime-avoided?{q}")
 
+    def list_audit_events(self, cursor: Optional[str] = None, since: Optional[str] = None, limit: int = 1000) -> Dict[str, Any]:
+        """GET /api/v1/audit/events — one page of the audit log, oldest first. Scope: audit:read.
+        Returns {ok, events, nextCursor, hasMore}; send nextCursor back to continue."""
+        params: Dict[str, str] = {"limit": str(limit)}
+        if cursor:
+            params["cursor"] = cursor
+        if since:
+            params["since"] = since
+        return self._get(f"/api/v1/audit/events?{urlencode(params)}")
+
+    def get_release_evidence(self, environment: str, commit: Optional[str] = None) -> Dict[str, Any]:
+        """GET /api/v1/environments/{slug}/evidence — build-once digest, SBOM summary, provenance and branch
+        policy V19 recorded for the latest deployment (of ``commit``, when given). Scope: audit:read."""
+        query = f"?{urlencode({'commit': commit})}" if commit else ""
+        return self._get(f"/api/v1/environments/{quote(environment, safe='')}/evidence{query}")
+
     def get_error_budget(self, environment: str) -> Dict[str, Any]:
         """GET /api/v1/environments/{slug}/slo — error budget per service and whether production deploys are blocked."""
         return self._get(f"/api/v1/environments/{quote(environment, safe='')}/slo")

@@ -1,3 +1,4 @@
+import { personDisplayName } from "@/lib/identity/personDisplayName";
 import type { NextRequest } from "next/server";
 import { readWorkspaceNames } from "@/lib/workspace/workspaceNames";
 import { NextResponse } from "next/server";
@@ -50,7 +51,7 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
       organizationId: principal.organizationId,
       ...(principal.credentialKind === "desktop_session" ? { userId: principal.userId } : {}),
       email: user?.email ?? undefined,
-      displayName: user?.name ?? user?.email ?? undefined,
+      displayName: personDisplayName(user?.name, user?.email),
       role: principal.role ?? undefined,
       capabilities: principal.capabilities,
       workspaceName: (await readWorkspaceNames([String(principal.organizationId)])).get(String(principal.organizationId)) ?? undefined,
