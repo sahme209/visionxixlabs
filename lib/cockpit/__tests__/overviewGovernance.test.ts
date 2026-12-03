@@ -1,5 +1,5 @@
 /** @vitest-environment jsdom */
-import { render, screen, cleanup } from '@testing-library/react';
+import { render, screen, cleanup, fireEvent } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 const io=vi.hoisted(()=>({count:vi.fn(),policy:vi.fn(),checks:vi.fn(),results:vi.fn(),envs:vi.fn(async(_q?:unknown)=>[] as unknown[]),keys:vi.fn(async()=>[] as unknown[]),execs:vi.fn(async():Promise<unknown[]>=>{throw Error('not mocked')})}));
 vi.mock('@/lib/auth/currentContext',()=>({currentContext:async()=>({isAuthenticated:true,organizationId:'org-g',email:'p@example.test',userId:'u',roles:['owner']})}));
@@ -33,9 +33,22 @@ it('links to agent firewall warnings',async()=>{
  render(await Overview());
  expect(screen.getByRole('link',{name:'1 agent firewall warning to review'}).getAttribute('href')).toBe('/control/agent-gateway#agent-firewall-heading');
 });
+it('shows the promotion flow in environment order and opens a run from a square or a flow box',async()=>{
+ io.execs.mockResolvedValueOnce([{id:'d2',environmentId:'e1',repositoryFullName:'acme/web',sourceRef:'v1.5.0',sourceCommitSha:'b'.repeat(40),status:'completed',conclusion:'success',createdAt:new Date('2026-11-28T10:00:00Z'),workflowUrl:null}]);
+ io.envs.mockImplementation(async(q?:unknown)=>(q as {select:{displayOrder?:unknown}}).select?.displayOrder?[{id:'e1',name:'Production',displayOrder:2},{id:'e0',name:'Staging',displayOrder:1}]:[]);
+ render(await Overview());
+ const flow=screen.getByRole('list',{name:/Promotion flow/});
+ expect(flow.textContent).toMatch(/Staging.*No recorded run.*Production.*acme\/web/);
+ fireEvent.click(screen.getByRole('button',{name:/Production: acme\/web, .*Open this run/}));
+ expect(screen.getByRole('region',{name:'Selected deployment'}).textContent).toContain('acme/web@v1.5.0');
+ fireEvent.click(screen.getByRole('button',{name:'Close'}));
+ expect(screen.queryByRole('region',{name:'Selected deployment'})).toBeNull();
+ fireEvent.click(screen.getByRole('button',{name:/^Production acme\/web@v1.5.0/}));
+ expect(screen.getByRole('region',{name:'Selected deployment'})).toBeDefined();
+});
 it('lists recent deployments with their outcome and environment',async()=>{
  io.execs.mockResolvedValueOnce([{id:'d1',environmentId:'e1',repositoryFullName:'acme/web',sourceRef:'v1.4.0',sourceCommitSha:'a'.repeat(40),status:'completed',conclusion:'failure',createdAt:new Date('2026-11-27T10:00:00Z'),workflowUrl:'https://github.com/acme/web/actions/runs/1'}]);
- io.envs.mockImplementation(async(q?:unknown)=>(q as {where:{id?:unknown}}).where.id?[{id:'e1',name:'Production'}]:[]);
+ io.envs.mockImplementation(async(q?:unknown)=>(q as {select:{displayOrder?:unknown}}).select?.displayOrder?[{id:'e0',name:'Staging',displayOrder:1},{id:'e1',name:'Production',displayOrder:2}]:[]);
  render(await Overview());
  const list=screen.getByRole('list',{name:'Recent deployments'});
  expect(list.textContent).toContain('Failed (failure)');

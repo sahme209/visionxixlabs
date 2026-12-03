@@ -21,7 +21,7 @@ const DESTINATIONS=[
 export default function SurfacesPage(){return <>
  <DocHeader kicker="Workflow reference · Navigation" title="Find the right place to work." summary="Use the desktop for operational work and the website for public guidance. Start from the task you need to complete, then check its access and next decision." />
  <Callout title="Version and availability">
-  These destinations are registered in the current local desktop source. Your installed version may have different labels or controls, and preview features may not be turned on yet. This guide shows where things are; it does not mean every connection is set up. The Governance Intelligence prototype is not a registered customer destination in this navigation.
+  These are the places in the current desktop app. An older installed version may have different labels; About this app shows your version and whether an update is published. This guide shows where things are; each connection still needs to be set up.
  </Callout>
  <DocSection id="desktop" title="Choose a desktop destination" kicker="01">
   <p>Open the installed app and use its sidebar. A destination organizes work; it does not authorize a provider action. Read-only inspection, proposing a change, independent review and execution are separate concerns.</p>

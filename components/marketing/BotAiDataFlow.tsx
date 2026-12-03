@@ -44,7 +44,7 @@ export function BotAiDataFlow() {
       </ol>
       <div role="group" aria-label="Separate reviewed app-action workflow" className="mx-4 mb-5 border-t border-dashed border-white/15 pt-5 sm:mx-5">
         <p className="text-xs font-medium text-zinc-200">Separate lane · reviewed app actions</p>
-        <p className="mt-2 max-w-4xl text-xs leading-6 text-zinc-400">Task-linked Slack, Teams and Linear changes use a separate exact plan, a different authorized human&apos;s decision and the requester&apos;s deliberate execution. Opening App actions is not execution. This AI response does not call app tools.</p>
+        <p className="mt-2 max-w-4xl text-xs leading-6 text-zinc-400">Slack and Teams actions linked to a task follow their own plan: a different person approves, then the requester runs it. Opening App actions does not run anything, and this AI answer never calls app tools.</p>
       </div>
       <details className="border-t border-white/10 px-5 py-4 text-xs text-zinc-400 sm:px-6">
         <summary className="cursor-pointer py-1 text-zinc-300 focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-orange-300">What the prompt includes — and what this figure leaves out</summary>

@@ -58,8 +58,6 @@ export default function sitemap(): MetadataRoute.Sitemap {
     page("/change-safety", "monthly", 0.85),
     page("/personal", "monthly", 0.75),
     page("/integrations", "monthly", 0.85),
-    page("/how-it-works", "weekly", 0.85),
-    page("/capabilities", "weekly", 0.85),
     page("/compare", "monthly", 0.8),
     ...RIVAL_COMPARISONS.map((c) => page(`/compare/${c.slug}`, "monthly", 0.8)),
     page("/demo", "monthly", 0.8),

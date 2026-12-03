@@ -42,7 +42,7 @@ export default function PersonalPage() {
           Nothing reaches production until you say so.
         </h1>
         <p className="mt-6 max-w-2xl text-base leading-7 text-zinc-400">
-          The same change safety V19 gives banks and insurers, for your own side projects. Your AI coding agent asks before
+          The same change safety V19 is built to give regulated teams like banks and insurers, for your own side projects. Your AI coding agent asks before
           a production change and you approve the exact action. Your own deployments get readiness checks and a receipt, and
           any of them goes back in one step if it goes wrong.
         </p>
@@ -50,7 +50,7 @@ export default function PersonalPage() {
           <Link href="/download" className="inline-flex min-h-11 items-center rounded-full bg-zinc-100 px-5 text-sm font-semibold text-zinc-950 hover:bg-white">Download V19, free</Link>
           <a href="#start" className="inline-flex min-h-11 items-center rounded-full border border-white/15 px-5 text-sm text-zinc-200 hover:bg-white/5">Pick a starting point</a>
         </div>
-        <p className="mt-3 text-xs text-zinc-500">No card. You create your workspace from the desktop app.</p>
+        <p className="mt-3 text-xs text-zinc-500">No card. Create a free account, choose Just me, and download the desktop app.</p>
       </section>
 
       <section id="start" aria-labelledby="personal-start" className="scroll-mt-24 border-y border-white/8 bg-[var(--public-surface)]">

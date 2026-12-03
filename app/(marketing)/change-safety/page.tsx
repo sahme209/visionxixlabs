@@ -57,7 +57,7 @@ export default function ChangeSafetyPage() {
   return (
     <main className="relative isolate overflow-hidden">
       <section className="mx-auto max-w-[1080px] px-5 pb-12 pt-16 sm:px-8 sm:pt-24">
-        <p className="text-sm text-zinc-400">For banks, insurers, payments and healthcare</p>
+        <p className="text-sm text-zinc-400">For banks, insurers, payment companies and other regulated teams</p>
         <h1 className="mt-5 max-w-3xl text-[clamp(2.25rem,5vw,4rem)] font-medium leading-[1.05] tracking-tighter text-zinc-100">
           The outages that cost millions skip your pipeline.
         </h1>
