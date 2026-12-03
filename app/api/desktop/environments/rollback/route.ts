@@ -230,7 +230,7 @@ export async function POST(request: NextRequest): Promise<Response> {
     try { await appendAuditEvent(prisma as unknown as AuditEventRepo, { organizationId, kind: "release.rollback_triggered", subjectKind: "environment", subjectId: environmentId, summary, actorUserId, detailJson: { rollbackExecutionId: reservation.reservation.id, rolledBackTo: chosen.id, replaced: latest.id, commitSha, digest, repositoryFullName, hosted: true } }); } catch { /* best-effort */ }
     try { await dispatchWebhookEvent({ organizationId, eventKind: "deployment.rolled_back", data: { environmentId, repositoryFullName, executionId: reservation.reservation.id, rolledBackTo: chosen.id, replaced: latest.id, commitSha, digest }, fireImmediately: true }); } catch { /* best-effort */ }
     let execution = null;
-    try { execution = serializeDeploymentExecution({ ...reservation.reservation, status: "queued", deployMode: "hosted", artifactDigest: digest, updatedAt: new Date() }); } catch { /* recorded; shown on the next read */ }
+    try { execution = serializeDeploymentExecution({ ...reservation.reservation, status: "queued", updatedAt: new Date() }); } catch { /* recorded; shown on the next read */ }
     return NextResponse.json({ ok: true, data: { dispatched: true, rollback: true, rolledBackTo: chosen.id, replaced: latest.id, evidence, execution, trackingAvailable: true } });
   }
 

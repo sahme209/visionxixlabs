@@ -519,7 +519,7 @@ export async function runGovernedDeploy(request: NextRequest, session: GovernedD
       } catch { /* best-effort */ }
     }
     let hostedExecution = null;
-    try { hostedExecution = serializeDeploymentExecution({ ...reservation.reservation, status: "queued", deployMode: "hosted", artifactDigest, updatedAt: new Date() }); } catch { /* recorded; shown on the next read */ }
+    try { hostedExecution = serializeDeploymentExecution({ ...reservation.reservation, status: "queued", updatedAt: new Date() }); } catch { /* recorded; shown on the next read */ }
     return NextResponse.json({
       ok: true,
       data: {
