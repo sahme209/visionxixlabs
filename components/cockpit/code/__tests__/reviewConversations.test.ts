@@ -100,7 +100,7 @@ describe("issues", () => {
     fireEvent.click(screen.getByLabelText(/payments/));
     fireEvent.click(screen.getByRole("button", { name: /Open issue/ }));
     await waitFor(() => expect(push).toHaveBeenCalledWith("/control/code/acme/api/issues/9"));
-    expect(sent(fetchMock)).toEqual({ action: "open", repository: "acme/api", title: "Wrong currency", body: "", labels: ["payments"] });
+    expect(sent(fetchMock)).toEqual({ action: "open", repository: "acme/api", title: "Wrong currency", body: "", labels: ["payments"], assignees: [], milestoneId: 0 });
   });
 
   it("closes with a comment in one step, and closes without one too", async () => {

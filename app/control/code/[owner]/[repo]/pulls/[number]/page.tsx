@@ -6,7 +6,8 @@ import { DeployApprovalButtons } from "@/components/cockpit/DeployApprovalButton
 import { AiSummaryPanel, AskApprovalButton, CommentForm, MergeBox } from "@/components/cockpit/code/CodeClientBits";
 import { CodeRepoHeader, CodeUnavailable, FORGEJO_ERROR_TEXT, Pill } from "@/components/cockpit/code/CodeChrome";
 import { CodeMarkdown } from "@/components/cockpit/code/CodeMarkdown";
-import { commentAuthor, DiffFileCard, fileAnchor, ThreadView, type ThreadContext } from "@/components/cockpit/code/CodeViews";
+import { batchableSuggestions, commentAuthor, DiffFileCard, fileAnchor, ThreadView, type ThreadContext } from "@/components/cockpit/code/CodeViews";
+import { SuggestionBatch } from "@/components/cockpit/code/CodeReviewBits";
 import { relativeTime, shortSha } from "@/components/cockpit/code/codeFormat";
 import { codeBlobPath, codePullPath, codePullsPath, hostingDeployPath } from "@/lib/integrations/forgejo/codePaths";
 import { loadPullReview } from "@/lib/integrations/forgejo/forgejoCode";
@@ -121,6 +122,9 @@ export default async function CodePullPage({ params, searchParams }: { params: P
           </nav>
           <div className="min-w-0 space-y-3">
             {lineTarget && <p className="text-[12px] text-zinc-500">Hover a line and press <span className="rounded bg-sky-500 px-1 text-white">+</span> to comment on it, or to suggest new text the author can apply in one click. Comments land on commit <code className="font-mono">{shortSha(pull.headSha)}</code>.{data.threads.length > 0 ? ` ${unresolved.length} of ${data.threads.length} conversation${data.threads.length === 1 ? "" : "s"} unresolved.` : ""}</p>}
+            {pull.state === "open" && (!pull.headRepo || pull.headRepo.toLowerCase() === repository.toLowerCase()) && (
+              <SuggestionBatch repository={repository} number={pull.number} headSha={pull.headSha} headRef={pull.headRef} suggestions={batchableSuggestions(data.threads, (thread) => lineTextAt(data.diff, thread.path, thread.side, thread.line), pull.headSha, data.botLogin)} />
+            )}
             {data.diffTooLarge && <p className="rounded-xl border border-amber-300/30 bg-amber-300/[0.06] px-4 py-3 text-[13px] text-amber-100">This diff is too large to show here in full. The file list and risk check still cover every file; open the pull request on the server for the full diff.</p>}
             {(data.diff?.files ?? []).map((file) => (
               <DiffFileCard key={file.path} file={file} owners={ownersByFile.get(file.path) ?? []} flags={risk.fileFlags[file.path] ?? []} waitingForOwner={waiting.has(file.path)} viewHref={file.status === "deleted" ? undefined : codeBlobPath(owner, repo, pull.headRef, file.path)} threads={data.threads.filter((thread) => thread.path === file.path)} target={lineTarget} context={threadContext} botLogin={data.botLogin} />

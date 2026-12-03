@@ -45,3 +45,18 @@ export function codeIssuePath(owner: string, name: string, number: number): stri
 export function codeNewIssuePath(owner: string, name: string): string {
   return `${codeRepoPath(owner, name)}/issues/new`;
 }
+
+export function codeEditPath(owner: string, name: string, ref: string, path: string): string {
+  return `${codeRepoPath(owner, name)}/edit?${new URLSearchParams({ ref, path }).toString()}`;
+}
+
+/** Add a new file in `dir` on `ref`. */
+export function codeNewFilePath(owner: string, name: string, ref: string, dir = ""): string {
+  const query = new URLSearchParams({ ref, new: "1" });
+  if (dir) query.set("dir", dir);
+  return `${codeRepoPath(owner, name)}/edit?${query.toString()}`;
+}
+
+export function codeBlamePath(owner: string, name: string, ref: string, path: string): string {
+  return `${codeRepoPath(owner, name)}/blame?${new URLSearchParams({ ref, path }).toString()}`;
+}

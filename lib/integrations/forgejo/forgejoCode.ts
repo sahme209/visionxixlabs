@@ -492,7 +492,7 @@ async function loadThreadMarks(organizationId: string, repositoryId: string, num
   });
 }
 
-async function markThread(input: { organizationId: string; userId: string; registered: RegisteredCodeRepository; number: number; rootId: number; resolved: boolean; why: string }): Promise<boolean> {
+export async function markThread(input: { organizationId: string; userId: string; registered: RegisteredCodeRepository; number: number; rootId: number; resolved: boolean; why: string }): Promise<boolean> {
   return appendAuditEvent(prisma as unknown as AuditEventRepo, {
     organizationId: input.organizationId,
     kind: input.resolved ? THREAD_RESOLVED_KIND : THREAD_REOPENED_KIND,
