@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { aggregateStatus, buildRunGraph, gatewayRequestRunId, jobStatus, matchStrength, parseWorkflowJobs, type ProviderJob } from "../runGraph";
+import { aggregateStatus, allowedRunActions, buildRunGraph, gatewayRequestRunId, isRunAction, jobStatus, matchStrength, median, parseWorkflowJobs, type ProviderJob } from "../runGraph";
+import { cleanLogLine, extractLogTail } from "../logTail";
 
 const WORKFLOW = `
 name: Desktop release
@@ -173,5 +174,87 @@ describe("status helpers", () => {
   it("only links gateway requests that name the run", () => {
     expect(gatewayRequestRunId("Release V19 commit abc to production (run 12345)")).toBe(12345);
     expect(gatewayRequestRunId("Release without a run")).toBeNull();
+  });
+});
+
+describe("comparing with recent green runs", () => {
+  const finished = (id: number, validateEnd: number, buildEnd: number) => ({
+    run: { ...RUN, id, status: "completed", conclusion: "success", created_at: t(0), run_started_at: t(0), updated_at: t(buildEnd) },
+    jobs: [job(id * 10 + 1, "Validate release identity", "completed", "success", 0, validateEnd), job(id * 10 + 3, "Build (macos-arm)", "completed", "success", validateEnd, buildEnd)],
+  });
+  const current = [job(1, "Validate release identity", "completed", "success", 0, 1, { created_at: t(0) } as Partial<ProviderJob>), job(3, "Build (macos-arm)", "completed", "success", 3, 13, { created_at: t(1) } as Partial<ProviderJob>)];
+
+  it("sets per-stage medians and flags stages at least 1.5x and a minute slower", () => {
+    const g = graph(current, { history: [finished(50, 1, 4), finished(51, 1, 5), finished(52, 1, 4)] });
+    const validate = g.nodes.find((n) => n.id === "validate")!;
+    const build = g.nodes.find((n) => n.id === "build")!;
+    expect(validate.baselineMs).toBe(60_000);
+    expect(build.baselineMs).toBe(180_000);
+    expect(g.insights.baselineRuns).toBe(3);
+    expect(g.insights.regressions).toEqual([{ nodeId: "build", durationMs: 600_000, baselineMs: 180_000, deltaMs: 420_000 }]);
+    expect(g.run.baselineMs).toBe(240_000);
+  });
+
+  it("ignores the current run, failed runs, and small slowdowns", () => {
+    const failed = { ...finished(53, 1, 30), run: { ...finished(53, 1, 30).run, conclusion: "failure" } };
+    const g = graph(current, { history: [finished(56, 1, 30), failed, finished(54, 1, 12)] });
+    expect(g.insights.baselineRuns).toBe(1);
+    expect(g.insights.regressions).toEqual([]);
+    expect(graph(current).nodes.every((n) => n.baselineMs === null)).toBe(true);
+  });
+
+  it("places stages on a shared clock and measures the wait for a runner", () => {
+    const g = graph(current);
+    const build = g.nodes.find((n) => n.id === "build")!;
+    expect(build.startOffsetMs).toBe(180_000);
+    expect(build.endOffsetMs).toBe(780_000);
+    expect(build.queuedMs).toBe(120_000);
+    expect(g.insights.longestQueueMs).toBe(120_000);
+    expect(g.nodes.find((n) => n.id === "publish")!.startOffsetMs).toBeNull();
+  });
+
+  it("takes the middle value", () => {
+    expect(median([])).toBeNull();
+    expect(median([3, 1, 2])).toBe(2);
+    expect(median([1000, 2000, 3000, 10000])).toBe(2500);
+  });
+});
+
+describe("run actions", () => {
+  it("offers cancel while live and re-runs once finished", () => {
+    expect(allowedRunActions("in_progress", null)).toEqual(["cancel"]);
+    expect(allowedRunActions("waiting", null)).toEqual(["cancel"]);
+    expect(allowedRunActions("completed", "failure")).toEqual(["rerun_failed", "rerun"]);
+    expect(allowedRunActions("completed", "cancelled")).toEqual(["rerun_failed", "rerun"]);
+    expect(allowedRunActions("completed", "success")).toEqual(["rerun"]);
+    expect(graph([job(1, "Validate release identity", "in_progress", null, 0)]).run.actions).toEqual(["cancel"]);
+  });
+  it("accepts only known actions", () => {
+    expect(isRunAction("cancel")).toBe(true);
+    expect(isRunAction("delete")).toBe(false);
+    expect(isRunAction(undefined)).toBe(false);
+  });
+});
+
+describe("failure log tail", () => {
+  it("strips timestamps and colours and keeps GitHub's error lines", () => {
+    const log = [
+      "2026-11-30T13:00:00.0000000Z ##[group]Run npm test",
+      "2026-11-30T13:00:01.1234567Z \u001b[31mFAIL\u001b[0m src/app.test.ts",
+      "2026-11-30T13:00:02.0000000Z ##[endgroup]",
+      "2026-11-30T13:00:03.0000000Z ##[error]Process completed with exit code 1.",
+      "",
+    ].join("\n");
+    const tail = extractLogTail(log);
+    expect(tail.errors).toEqual(["Process completed with exit code 1."]);
+    expect(tail.lines).toEqual(["FAIL src/app.test.ts", "error: Process completed with exit code 1."]);
+    expect(tail.truncated).toBe(false);
+  });
+  it("keeps only the end of long logs and caps long lines", () => {
+    const tail = extractLogTail(Array.from({ length: 200 }, (_, i) => `line ${i}`).join("\n"), 80);
+    expect(tail.lines).toHaveLength(80);
+    expect(tail.lines[79]).toBe("line 199");
+    expect(tail.truncated).toBe(true);
+    expect(cleanLogLine("x".repeat(500))).toHaveLength(401);
   });
 });

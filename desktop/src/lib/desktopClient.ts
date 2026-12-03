@@ -1302,6 +1302,14 @@ export class DesktopClient {
     return this.get(`/api/desktop/pipeline-runs/${runId}?repository=${encodeURIComponent(repository)}`);
   }
 
+  pipelineJobLog(repository: string, runId: number, jobId: number): Promise<ApiResult<PipelineJobLog>> {
+    return this.get(`/api/desktop/pipeline-runs/${runId}/jobs/${jobId}/log?repository=${encodeURIComponent(repository)}`);
+  }
+
+  controlPipelineRun(runId: number, input: { repository: string; action: PipelineRunAction }): Promise<ApiResult<{ action: PipelineRunAction }>> {
+    return this.post(`/api/desktop/pipeline-runs/${runId}/actions`, input);
+  }
+
   decidePipelineGate(runId: number, input: { repository: string; decision: "approve" | "reject"; note: string; gate: { kind: "v19_approval"; requestId: string } | { kind: "github_environment"; environment: string } }): Promise<ApiResult<{ state: "approved" | "rejected" | "first_approval_recorded" }>> {
     return this.post(`/api/desktop/pipeline-runs/${runId}/decision`, input);
   }
@@ -2656,11 +2664,13 @@ export type PipelineNodeStatus = "pending" | "queued" | "running" | "waiting" | 
 export interface PipelineRunListItem { id: number; title: string; workflowName: string; runNumber: number | null; status: PipelineNodeStatus; branch: string | null; event: string | null; createdAt: string | null; url: string | null }
 export interface PipelineRunList { repositories: string[]; repository: string | null; runs: PipelineRunListItem[] }
 export interface PipelineGate { kind: "v19_approval" | "github_environment"; environment: string; state: "pending" | "approved" | "rejected" | "expired" | "other"; requestId?: string; summary?: string; awaitingSecondApprover?: boolean; reviewers?: string[]; waitingSince?: string | null; decidedAt?: string | null; note?: string | null }
-export interface PipelineJob { id: number; name: string; status: PipelineNodeStatus; durationMs: number | null; url: string | null; failedStep: string | null }
-export interface PipelineNode { id: string; title: string; status: PipelineNodeStatus; column: number; row: number; environment: string | null; matrix: boolean; durationMs: number | null; startedAt: string | null; jobs: PipelineJob[]; failedStep: string | null; gates: PipelineGate[]; unplaced: boolean }
+export type PipelineRunAction = "rerun_failed" | "rerun" | "cancel";
+export interface PipelineJob { id: number; name: string; status: PipelineNodeStatus; durationMs: number | null; url: string | null; failedStep: string | null; queuedMs: number | null; startedAt: string | null; completedAt: string | null }
+export interface PipelineJobLog { jobId: number; jobName: string; failedStep: string | null; url: string | null; lines: string[]; errors: string[]; truncated: boolean }
+export interface PipelineNode { id: string; title: string; status: PipelineNodeStatus; column: number; row: number; environment: string | null; matrix: boolean; durationMs: number | null; startedAt: string | null; jobs: PipelineJob[]; failedStep: string | null; gates: PipelineGate[]; unplaced: boolean; queuedMs: number | null; startOffsetMs: number | null; endOffsetMs: number | null; baselineMs: number | null }
 export interface PipelineRunGraph {
   provider: "github_actions"; repository: string; layoutFromWorkflow: boolean; observedAt: string;
-  run: { id: number; title: string; workflowName: string; workflowPath: string | null; runNumber: number | null; attempt: number | null; event: string | null; status: PipelineNodeStatus; branch: string | null; commit: string | null; actor: string | null; url: string | null; createdAt: string | null; startedAt: string | null; durationMs: number | null; artifacts: number | null };
+  run: { id: number; title: string; workflowName: string; workflowPath: string | null; runNumber: number | null; attempt: number | null; event: string | null; status: PipelineNodeStatus; branch: string | null; commit: string | null; actor: string | null; url: string | null; createdAt: string | null; startedAt: string | null; durationMs: number | null; artifacts: number | null; baselineMs: number | null; actions: PipelineRunAction[] };
   nodes: PipelineNode[]; edges: Array<{ from: string; to: string }>; runGates: PipelineGate[];
-  insights: { criticalPath: string[]; criticalPathMs: number; slowestNodeId: string | null; approvalWaitMs: number; pendingGates: number; failedNodes: string[] };
+  insights: { criticalPath: string[]; criticalPathMs: number; slowestNodeId: string | null; approvalWaitMs: number; pendingGates: number; failedNodes: string[]; longestQueueMs: number; regressions: Array<{ nodeId: string; durationMs: number; baselineMs: number; deltaMs: number }>; baselineRuns: number };
 }

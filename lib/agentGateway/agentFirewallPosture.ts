@@ -11,7 +11,7 @@ export type FirewallSeverity = "warning" | "suggestion";
 export interface FirewallFinding { id: string; severity: FirewallSeverity; title: string; fix: string; subjects: string[] }
 
 export const ALWAYS_ENFORCED: ReadonlyArray<{ id: string; rule: string }> = [
-  { id: "no-agent-credentials", rule: "Agents never receive provider credentials. Their API keys can only ask; V19 runs an approved action with its own short-lived provider token." },
+  { id: "no-agent-credentials", rule: "Agents never receive stored provider credentials. Their API keys can only ask; after a person approves, V19 runs the action with its own short-lived token, or gives the agent one short-lived token for that action where your cloud trusts it." },
   { id: "approved-exact-action", rule: "Writes, deployments and configuration changes run only after a person approves that exact action. The action is checked against what was approved immediately before it runs." },
   { id: "same-release-gates", rule: "An approved Agent deployment faces the same change window, freezes, deployment checks and rings as a person's, and has no emergency bypass." },
   { id: "no-production-secrets", rule: "Production secret reads and deletes requested through the gateway are always refused." },

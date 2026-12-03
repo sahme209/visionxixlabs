@@ -1339,6 +1339,38 @@ func (c *Client) RecordAgentOutcome(ctx context.Context, id, outcome, detail str
 	return &out, nil
 }
 
+// AgentCredentials is one short-lived OpenID Connect token for an approved agent action.
+type AgentCredentials struct {
+	Token       string `json:"token"`
+	ExpiresAt   string `json:"expiresAt"`
+	Subject     string `json:"subject"`
+	Audience    string `json:"audience"`
+	Issuer      string `json:"issuer"`
+	Environment string `json:"environment"`
+}
+
+// AgentCredentialsResponse is returned by GetAgentCredentials.
+type AgentCredentialsResponse struct {
+	OK    bool              `json:"ok"`
+	Data  *AgentCredentials `json:"data,omitempty"`
+	Error string            `json:"error,omitempty"`
+}
+
+// GetAgentCredentials gets ONE short-lived OpenID Connect token (subject org:<workspace>:env:<slug>:agent)
+// for a person-approved deploy, infra_change, data_migration or run_command in a named environment, via
+// /api/v1/governance/requests/{id}/credentials. An empty audience means sts.amazonaws.com. Scope: governance:request.
+func (c *Client) GetAgentCredentials(ctx context.Context, id, audience string) (*AgentCredentialsResponse, error) {
+	body := map[string]any{}
+	if audience != "" {
+		body["audience"] = audience
+	}
+	var out AgentCredentialsResponse
+	if err := c.do(ctx, "POST", "/api/v1/governance/requests/"+url.PathEscape(id)+"/credentials", body, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
 // ============================ internal HTTP ============================
 
 func (c *Client) do(ctx context.Context, method, path string, body any, out any) error {

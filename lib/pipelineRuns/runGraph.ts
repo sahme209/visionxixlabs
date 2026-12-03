@@ -105,6 +105,10 @@ export interface RunJob {
   durationMs: number | null;
   url: string | null;
   failedStep: string | null;
+  /** Time GitHub spent finding a machine before the job started. */
+  queuedMs: number | null;
+  startedAt: string | null;
+  completedAt: string | null;
 }
 
 export interface RunNode {
@@ -123,6 +127,21 @@ export interface RunNode {
   gates: RunGate[];
   /** True when this node was not in the workflow file and was placed by start order. */
   unplaced: boolean;
+  /** Longest machine wait among the stage's jobs. */
+  queuedMs: number | null;
+  /** Where the stage sits on the run's timeline, measured from the run's start. */
+  startOffsetMs: number | null;
+  endOffsetMs: number | null;
+  /** Median duration of this stage over recent successful runs of the same workflow and branch. */
+  baselineMs: number | null;
+}
+
+/** A stage that took clearly longer than it usually does. */
+export interface RunRegression {
+  nodeId: string;
+  durationMs: number;
+  baselineMs: number;
+  deltaMs: number;
 }
 
 export interface RunEdge { from: string; to: string }
@@ -144,6 +163,10 @@ export interface RunSummary {
   startedAt: string | null;
   durationMs: number | null;
   artifacts: number | null;
+  /** Median total duration of recent successful runs of the same workflow and branch. */
+  baselineMs: number | null;
+  /** What an owner or admin may do to this run right now. */
+  actions: RunAction[];
 }
 
 export interface RunInsights {
@@ -155,6 +178,12 @@ export interface RunInsights {
   approvalWaitMs: number;
   pendingGates: number;
   failedNodes: string[];
+  /** Longest time any job waited for a machine. */
+  longestQueueMs: number;
+  /** Stages at least 1.5x and a minute slower than their recent median, slowest first. */
+  regressions: RunRegression[];
+  /** How many earlier successful runs the medians come from (0 = no comparison). */
+  baselineRuns: number;
 }
 
 export interface RunGraph {
@@ -344,6 +373,24 @@ export interface BuildRunGraphInput {
   gatewayRequests: GatewayRequestForRun[];
   artifacts: number | null;
   now: Date;
+  /** Earlier successful runs of the same workflow and branch, for "slower than usual". */
+  history?: RunHistorySample[];
+}
+
+export interface RunHistorySample {
+  run: ProviderRun;
+  jobs: ProviderJob[];
+}
+
+/** Regression threshold: clearly slower, not noise. */
+export const REGRESSION_RATIO = 1.5;
+export const REGRESSION_MIN_DELTA_MS = 60_000;
+
+export function median(values: number[]): number | null {
+  const sorted = values.filter((v) => Number.isFinite(v)).sort((a, b) => a - b);
+  if (!sorted.length) return null;
+  const mid = Math.floor(sorted.length / 2);
+  return sorted.length % 2 ? sorted[mid] : Math.round((sorted[mid - 1] + sorted[mid]) / 2);
 }
 
 export function buildRunGraph(input: BuildRunGraphInput): RunGraph {
@@ -354,14 +401,24 @@ export function buildRunGraph(input: BuildRunGraphInput): RunGraph {
   const { bySpec, unmatched } = assignJobs(input.jobs, effectiveSpecs);
   const columns = columnsFor(effectiveSpecs);
 
-  const toRunJob = (job: ProviderJob): RunJob => ({
-    id: job.id,
-    name: job.name,
-    status: jobStatus(job.status, job.conclusion),
-    durationMs: jobDuration(job, now),
-    url: job.html_url ?? null,
-    failedStep: failedStepOf(job),
-  });
+  const toRunJob = (job: ProviderJob): RunJob => {
+    const created = ms(job.created_at);
+    const started = ms(job.started_at);
+    const status = jobStatus(job.status, job.conclusion);
+    const queueEnd = started ?? (status === "queued" ? now : null);
+    return {
+      id: job.id,
+      name: job.name,
+      status,
+      durationMs: jobDuration(job, now),
+      url: job.html_url ?? null,
+      failedStep: failedStepOf(job),
+      queuedMs: created !== null && queueEnd !== null && job.conclusion !== "skipped" ? Math.max(0, queueEnd - created) : null,
+      startedAt: job.started_at ?? null,
+      completedAt: job.completed_at ?? null,
+    };
+  };
+  const runStartMs = ms(input.run.run_started_at) ?? ms(input.run.created_at);
 
   const makeNode = (id: string, title: string, jobs: ProviderJob[], column: number, environment: string | null, matrix: boolean, unplaced: boolean): RunNode => {
     const runJobs = jobs.map(toRunJob).sort((a, b) => a.name.localeCompare(b.name));
@@ -371,6 +428,9 @@ export function buildRunGraph(input: BuildRunGraphInput): RunGraph {
     const endMs = counted.map((j) => ms(j.completed_at) ?? (j.status === "completed" ? null : now)).filter((t): t is number => t !== null);
     const durationMs = startMs.length && endMs.length ? Math.max(0, Math.max(...endMs) - Math.min(...startMs)) : null;
     const firstFailed = runJobs.find((j) => j.status === "failed");
+    const queues = runJobs.map((j) => j.queuedMs).filter((q): q is number => q !== null);
+    const nodeStart = startMs.length ? Math.min(...startMs) : null;
+    const nodeEnd = endMs.length ? Math.max(...endMs) : null;
     return {
       id, title, column, row: 0, environment, matrix: matrix || jobs.length > 1, unplaced,
       status: aggregateStatus(runJobs.map((j) => j.status)),
@@ -379,6 +439,10 @@ export function buildRunGraph(input: BuildRunGraphInput): RunGraph {
       jobs: runJobs,
       failedStep: firstFailed?.failedStep ?? null,
       gates: [],
+      queuedMs: queues.length ? Math.max(...queues) : null,
+      startOffsetMs: nodeStart !== null && runStartMs !== null ? Math.max(0, nodeStart - runStartMs) : null,
+      endOffsetMs: nodeEnd !== null && runStartMs !== null ? Math.max(0, nodeEnd - runStartMs) : null,
+      baselineMs: null,
     };
   };
 
@@ -441,6 +505,30 @@ export function buildRunGraph(input: BuildRunGraphInput): RunGraph {
     if (target) target.gates.push(gate); else runGates.push(gate);
   }
 
+  // Baseline: the same workflow file laid over earlier successful runs, stage by stage.
+  const samples = (input.history ?? []).filter((h) => h.run.id !== input.run.id && h.run.conclusion === "success");
+  const perNode = new Map<string, number[]>();
+  const runTotals: number[] = [];
+  for (const sample of samples) {
+    const past = buildRunGraph({ ...input, run: sample.run, jobs: sample.jobs, pendingDeployments: [], gatewayRequests: [], artifacts: null, history: [] });
+    for (const n of past.nodes) {
+      if (n.status !== "success" || n.durationMs === null) continue;
+      perNode.set(n.id, [...(perNode.get(n.id) ?? []), n.durationMs]);
+    }
+    if (past.run.durationMs !== null) runTotals.push(past.run.durationMs);
+  }
+  const regressions: RunRegression[] = [];
+  for (const node of nodes) {
+    node.baselineMs = median(perNode.get(node.id) ?? []);
+    if (node.baselineMs === null || node.durationMs === null) continue;
+    if (node.status !== "success" && node.status !== "running" && node.status !== "failed") continue;
+    const deltaMs = node.durationMs - node.baselineMs;
+    if (node.durationMs >= node.baselineMs * REGRESSION_RATIO && deltaMs >= REGRESSION_MIN_DELTA_MS) {
+      regressions.push({ nodeId: node.id, durationMs: node.durationMs, baselineMs: node.baselineMs, deltaMs });
+    }
+  }
+  regressions.sort((a, b) => b.deltaMs - a.deltaMs);
+
   // Insights.
   const durationOf = new Map(nodes.map((n) => [n.id, n.durationMs ?? 0]));
   const parents = new Map<string, string[]>();
@@ -499,6 +587,8 @@ export function buildRunGraph(input: BuildRunGraphInput): RunGraph {
       startedAt: run.run_started_at ?? null,
       durationMs: runStart !== null && runEnd !== null ? Math.max(0, runEnd - runStart) : null,
       artifacts: input.artifacts,
+      baselineMs: median(runTotals),
+      actions: allowedRunActions(run.status, run.conclusion),
     },
     nodes,
     edges,
@@ -510,6 +600,9 @@ export function buildRunGraph(input: BuildRunGraphInput): RunGraph {
       approvalWaitMs,
       pendingGates: allGates.filter((g) => g.state === "pending").length,
       failedNodes: nodes.filter((n) => n.status === "failed").map((n) => n.id),
+      longestQueueMs: Math.max(0, ...nodes.map((n) => n.queuedMs ?? 0)),
+      regressions,
+      baselineRuns: samples.length,
     },
     layoutFromWorkflow,
     observedAt: input.now.toISOString(),
@@ -541,6 +634,20 @@ export function toRunListItem(run: ProviderRun): RunListItem {
     createdAt: run.created_at ?? null,
     url: run.html_url ?? null,
   };
+}
+
+export type RunAction = "rerun_failed" | "rerun" | "cancel";
+
+export function isRunAction(value: unknown): value is RunAction {
+  return value === "rerun_failed" || value === "rerun" || value === "cancel";
+}
+
+/** Which run-level actions make sense for a run in this state. */
+export function allowedRunActions(status: string | null | undefined, conclusion: string | null | undefined): RunAction[] {
+  const state = jobStatus(status ?? undefined, conclusion ?? undefined);
+  if (isLive(state)) return ["cancel"];
+  if (state === "failed" || state === "cancelled") return ["rerun_failed", "rerun"];
+  return ["rerun"];
 }
 
 /** True while the run can still change, so clients keep polling. */

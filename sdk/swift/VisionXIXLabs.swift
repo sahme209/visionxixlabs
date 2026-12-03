@@ -477,6 +477,15 @@ public struct VisionXIXLabs {
         return try await post("/api/v1/governance/requests/\(id.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? id)/outcome", body: body)
     }
 
+    /// POST /api/v1/governance/requests/{id}/credentials — one short-lived OpenID Connect token (subject
+    /// `org:<workspace>:env:<slug>:agent`) for a person-approved deploy, infra_change, data_migration or
+    /// run_command in a named environment. Scope: `governance:request`.
+    public func getAgentCredentials(id: String, audience: String? = nil) async throws -> AgentCredentialsResponse {
+        var body: [String: Any] = [:]
+        if let audience { body["audience"] = audience }
+        return try await post("/api/v1/governance/requests/\(id.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? id)/credentials", body: body)
+    }
+
     private static func agentAction(_ kind: String, _ target: String, _ summary: String, _ env: String, _ agentName: String?, _ changedFiles: [String]) -> [String: Any] {
         var body: [String: Any] = ["actionKind": kind, "target": target, "summary": summary, "environment": env]
         if let agentName { body["agentName"] = agentName }
@@ -1030,4 +1039,6 @@ public struct AgentRequest: Decodable {
     public let id: String; public let status: String; public let mayProceed: Bool; public let reason: String
     public let policyDecision: String; public let riskLevel: String; public let actionDigest: String; public let expiresAt: String; public let outcome: String?
 }
+public struct AgentCredentials: Decodable { public let token: String; public let expiresAt: String; public let subject: String; public let audience: String; public let issuer: String; public let environment: String }
+public struct AgentCredentialsResponse: Decodable { public let ok: Bool; public let data: AgentCredentials?; public let error: String? }
 public struct AgentRequestResponse: Decodable { public let ok: Bool; public let request: AgentRequest?; public let error: String? }
