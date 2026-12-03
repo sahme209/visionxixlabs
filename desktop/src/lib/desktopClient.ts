@@ -73,6 +73,21 @@ export interface WorkspaceApiKey { id: string; name: string; prefix: string; env
 export interface WorkspaceDeploymentCheck { key: string; name: string; kind: string; stage: string; mode: string; enabled: boolean; version: number; updatedAt: string; latest?: { status: string; reportedAt: string; commit: string | null; runUrl: string | null } | null }
 export interface WorkspaceRunbook { key: string; title: string; trigger: string; enabled: boolean; version: number; updatedAt: string; invalid: boolean; steps: Array<{ title: string; approval: string }>; approvals: { gated: number; strongest: string } | null; execution: { repository: string; workflowFile: string; environments: string[] } | null; recentRuns?: Array<{ id: string; status: string; reason: string; createdAt: string }> }
 export interface WorkspaceTenant { slug: string; name: string; ring: number | null; archived: boolean; environments: Array<{ slug: string; name: string; tier: string; ring: number | null; releases: Array<{ repository: string; commit: string | null; ref: string | null; at: string }> }> }
+export interface WorkspaceRollout {
+  executionId: string;
+  environment: { id: string; name: string; slug: string };
+  repositoryFullName: string;
+  sourceRef: string | null;
+  sourceCommitSha: string | null;
+  startedAt: string;
+  strategy: "canary" | "blue_green" | null;
+  steps: number[];
+  policyError: string | null;
+  progress: { phase: "not_started" } | { phase: "finished"; decision: { action: string; weight: number; reason: string } } | { phase: "running"; state: { stepIndex: number; stepStartedAt: string; manual: string | null } };
+  weight: number;
+  lastReason: string | null;
+  manual: "pause" | "resume" | "promote" | "abort" | null;
+}
 export type DesktopConnectionState = "connecting" | "connected" | "disconnected" | "auth_required";
 
 export interface DesktopClientConfig {
@@ -1443,6 +1458,16 @@ export class DesktopClient {
   /** Tenants, their rollout rings and environments, and what each runs now (Settings → Tenants). */
   listTenants(): Promise<ApiResult<{ tenants: WorkspaceTenant[] }>> {
     return this.get("/api/desktop/tenants");
+  }
+
+  /** Canary and blue-green rollouts V19 is steering now. */
+  listRollouts(): Promise<ApiResult<{ rollouts: WorkspaceRollout[]; canControl: boolean }>> {
+    return this.get("/api/desktop/rollouts");
+  }
+
+  /** Pause, resume, promote early or abort a live rollout. Owners and admins; the workflow reads it at its next step. */
+  controlRollout(executionId: string, control: "pause" | "resume" | "promote" | "abort"): Promise<ApiResult<{ control: string }>> {
+    return this.post("/api/desktop/rollouts", { executionId, control });
   }
 
   /** This workspace's API keys, never their secrets. Owners and admins. */

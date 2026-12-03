@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useState } from "react";
 import { API_KEY_SCOPE_LABELS } from "../../../lib/security/apiKeyScopeLabels";
 import { cockpitOrigin } from "../lib/cockpitOrigin";
-import { desktopClient, type WorkspaceApiKey, type WorkspaceDeploymentCheck, type WorkspaceRunbook, type WorkspaceTenant } from "../lib/desktopClient";
+import { desktopClient, type WorkspaceApiKey, type WorkspaceDeploymentCheck, type WorkspaceRollout, type WorkspaceRunbook, type WorkspaceTenant } from "../lib/desktopClient";
 import { ExternalLink } from "./Primitives";
 
 /**
- * Settings screens for API keys, deployment checks, runbooks and tenants: the same records the web
+ * Settings screens for API keys, deployment checks, runbooks, tenants and live rollouts: the same records the web
  * cockpit manages, so a team can run V19 from the desktop app alone. Keys can be created and revoked
  * here; checks, runbooks and tenants are listed here and edited in the cockpit, where their editors live.
  */
@@ -227,6 +227,61 @@ export function TenantsSection() {
           {archived > 0 && <label className="flex items-center gap-2 text-xs text-zinc-400"><input type="checkbox" checked={showArchived} onChange={(e) => setShowArchived(e.target.checked)} />Show {archived} archived {archived === 1 ? "tenant" : "tenants"}</label>}
         </>;
       })()}
+    </div>
+  );
+}
+
+const CONTROL_DONE: Record<string, string> = {
+  pause: "Paused. Traffic stays where it is from the workflow's next step; a failing metric still rolls back.",
+  resume: "Resumed. V19 decides each step from the metrics again.",
+  promote: "Promoted. The workflow sends all traffic to the new version at its next step.",
+  abort: "Aborted. The workflow sends all traffic back to the running version at its next step.",
+};
+const CONTROL_ERROR: Record<string, string> = {
+  deployment_finished: "That deployment has finished.",
+  rollout_finished: "That rollout already promoted or rolled back.",
+  rollout_not_configured: "That environment no longer uses a native rollout.",
+  owner_or_admin_required: "Only owners and admins can control rollouts.",
+};
+
+/** Canary and blue-green rollouts V19 is steering, with pause, resume, promote and abort for owners and admins. */
+export function RolloutsSection() {
+  const [attempt, setAttempt] = useState(0);
+  const load = useLoad(() => desktopClient.listRollouts(), attempt);
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState<string | null>(null);
+  const control = async (r: WorkspaceRollout, c: "pause" | "resume" | "promote" | "abort") => {
+    setBusy(true); setMessage(null);
+    const res = await desktopClient.controlRollout(r.executionId, c).catch(() => ({ ok: false as const, error: "unavailable" }));
+    setMessage(res.ok ? CONTROL_DONE[c] : CONTROL_ERROR[res.error] ?? "The control couldn't be saved. Nothing was changed.");
+    setBusy(false); setAttempt((a) => a + 1);
+  };
+  return (
+    <div data-settings-rollouts className="space-y-4">
+      <div className="flex items-baseline justify-between gap-3">
+        <p className="text-xs leading-5 text-zinc-400">Deployments to environments tagged rollout:canary or rollout:blue-green. Each minute the workflow reports error counts and V19 decides whether to hold, shift more traffic, promote or roll back. Without enough traffic or metrics it holds, then rolls back rather than promote blind.</p>
+        <button type="button" onClick={() => setAttempt((a) => a + 1)} className={button}>Refresh</button>
+      </div>
+      {message && <p role="status" className="text-xs text-zinc-300">{message}</p>}
+      {load.state === "loading" && <p className="text-xs text-zinc-500">Loading rollouts…</p>}
+      {load.state === "error" && <Problem what="Rollouts" onRetry={() => setAttempt((a) => a + 1)} />}
+      {load.state === "ready" && (load.data.rollouts.length === 0 ? <p className="text-xs text-zinc-500">No rollouts are running.</p> : <ul className={panel}>{load.data.rollouts.map((r) => {
+        const finished = r.progress.phase === "finished";
+        return (
+          <li key={r.executionId} className="border-b border-white/4.5 px-4 py-3 text-xs last:border-b-0">
+            <p className="text-sm text-zinc-200">{r.repositoryFullName}{r.sourceCommitSha ? <span className="font-mono text-xs text-zinc-500"> {r.sourceCommitSha.slice(0, 7)}</span> : null} <span className="text-zinc-500">to {r.environment.name}</span></p>
+            <p className="mt-1 text-zinc-400">{r.strategy === "blue_green" ? "Blue-green" : "Canary"} · {r.weight}% on the new version{r.manual === "pause" ? " · paused" : ""}{r.steps.length > 0 ? ` · steps ${r.steps.join(", ")}%` : ""}</p>
+            {r.policyError && <p className="mt-1 text-amber-300">{r.policyError}</p>}
+            <p className="mt-1 text-zinc-300">{r.progress.phase === "finished" ? (r.progress.decision.action === "promote" ? "Promoted." : "Rolled back.") : r.progress.phase === "not_started" ? "Waiting for the workflow's first report." : r.lastReason}</p>
+            {load.data.canControl && !finished && <div className="mt-2 flex flex-wrap gap-2">
+              {r.manual === "pause"
+                ? <button type="button" disabled={busy} onClick={() => void control(r, "resume")} className={button}>Resume</button>
+                : <button type="button" disabled={busy} onClick={() => void control(r, "pause")} className={button}>Pause</button>}
+              <button type="button" disabled={busy} onClick={() => void control(r, "promote")} className={button}>Promote now</button>
+              <button type="button" disabled={busy} onClick={() => void control(r, "abort")} className={button} aria-label={`Abort and roll back ${r.repositoryFullName} to ${r.environment.name}`}>Abort and roll back</button>
+            </div>}
+          </li>);
+      })}</ul>)}
     </div>
   );
 }

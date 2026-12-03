@@ -36,7 +36,7 @@ it("shows nothing rather than an estimate when records cannot be read", async ()
   io.runs.mockRejectedValue(new Error("db"));
   render(await Page({}));
   const statuses = screen.getAllByRole("status").map((n) => n.textContent);
-  expect(statuses).toEqual(["Delivery health could not be read.", expect.stringContaining("The service catalog could not be read")]);
+  expect(statuses).toEqual(["Delivery health could not be read.", expect.stringContaining("The service catalog could not be read"), "Rollouts could not be read."]);
 });
 it("shows delivery health per environment from the workspace's own runs", async () => {
   io.runs.mockResolvedValue([{ repositoryFullName: "acme/api", environmentId: "stg", sourceCommitSha: "abcdef1234", status: "completed", conclusion: "failure", createdAt: new Date(Date.now() - 3_600_000), completedAt: new Date(Date.now() - 3_000_000), lastObservedAt: null }]);

@@ -52,7 +52,7 @@ import {
 } from "lucide-react";
 import { normalizeTags } from "../../../lib/releaseops/environmentTags";
 import { formatInRuleZone, formToRule, parseChangeWindowRule, ruleToForm, WEEKDAYS, type Weekday } from "../../../lib/releaseops/environmentChangeWindow";
-import { ApiKeysSection, ChecksAndRunbooksSection, TenantsSection } from "../components/WorkspaceAdminSections";
+import { ApiKeysSection, ChecksAndRunbooksSection, RolloutsSection, TenantsSection } from "../components/WorkspaceAdminSections";
 import { desktopClient, type ServiceDeploymentTarget, type EnterpriseAiUsageView, type VerifiedDesktopIdentity, type WorkspaceMember, type WorkspaceCustomRole, type PendingWorkspaceInvite } from "../lib/desktopClient";
 import { StatusIconChip } from "../components/StatusBadge";
 import { desktopUpdateState } from "../../../lib/desktop/desktopVersionCompare";
@@ -101,7 +101,8 @@ type Section =
   | "audit"
   | "api-keys"
   | "checks-runbooks"
-  | "tenants";
+  | "tenants"
+  | "rollouts";
 
 const sectionKeywords: Record<Section, string> = {
   general: "startup notifications account installed desktop version updates releases about",
@@ -120,6 +121,7 @@ const sectionKeywords: Record<Section, string> = {
   "api-keys": "API keys tokens CI automation scopes permissions revoke secrets:read deploy:request",
   "checks-runbooks": "deployment checks blocking advisory CI results runbooks incidents procedures approvals",
   tenants: "tenants customers rings rollout dedicated environments",
+  rollouts: "rollouts canary blue-green blue green traffic progressive delivery pause promote abort metrics",
 };
 
 const sectionGroups = ["Account", "Team & security", "AI", "Delivery"] as const;
@@ -137,6 +139,7 @@ const sections: Array<{ id: Section; label: string; icon: typeof CircleUserRound
   { id: "environments", group: "Delivery", label: "Environments", icon: Server },
   { id: "checks-runbooks", group: "Delivery", label: "Checks & runbooks", icon: ShieldCheck },
   { id: "tenants", group: "Delivery", label: "Tenants", icon: Server },
+  { id: "rollouts", group: "Delivery", label: "Live rollouts", icon: Server },
   { id: "git", group: "Delivery", label: "Git & PRs", icon: GitBranch },
   { id: "worktrees", group: "Delivery", label: "Worktrees", icon: Trees },
   { id: "integrations", group: "Delivery", label: "Integrations", icon: Link2 },
@@ -323,6 +326,7 @@ export function SettingsView({ identity, initialSection, onClose, onOpenReposito
           {active === "api-keys" && <ApiKeysSection canManage={identity.role === "owner" || identity.role === "admin"} />}
           {active === "checks-runbooks" && <ChecksAndRunbooksSection />}
           {active === "tenants" && <TenantsSection />}
+          {active === "rollouts" && <RolloutsSection />}
           </fieldset>
         </div></div>
       </div>

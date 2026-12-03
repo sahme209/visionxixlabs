@@ -55,7 +55,7 @@ describe("RolloutStrategyHelper", () => {
   it("generates the chosen strategy's workflow and hands its filename to the workflow target", () => {
     const onUse = vi.fn();
     render(createElement(RolloutStrategyHelper, { onUseWorkflow: onUse }));
-    fireEvent.click(screen.getByLabelText(/Canary/));
+    fireEvent.click(screen.getByLabelText(/^CanaryRun the new image/));
     fireEvent.change(screen.getByLabelText("Kubernetes deployment name"), { target: { value: "web" } });
     fireEvent.change(screen.getByLabelText("Kubernetes container name"), { target: { value: "web" } });
     const file = screen.getByText(/Workflow file:/).textContent ?? "";

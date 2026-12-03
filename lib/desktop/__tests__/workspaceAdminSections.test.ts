@@ -5,13 +5,13 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 
 const c = vi.hoisted(() => ({
   listApiKeys: vi.fn(), createApiKey: vi.fn(), revokeApiKey: vi.fn(),
-  listDeploymentCheckCatalog: vi.fn(), listRunbooks: vi.fn(), listTenants: vi.fn(),
+  listDeploymentCheckCatalog: vi.fn(), listRunbooks: vi.fn(), listTenants: vi.fn(), listRollouts: vi.fn(), controlRollout: vi.fn(),
 }));
 vi.mock("../../../desktop/src/lib/desktopClient", () => ({ desktopClient: c }));
 vi.mock("../../../desktop/src/lib/cockpitOrigin", () => ({ cockpitOrigin: () => "https://visionxixlabs.com" }));
 vi.mock("@tauri-apps/plugin-shell", () => ({ open: vi.fn() }));
 
-import { ApiKeysSection, ChecksAndRunbooksSection, TenantsSection } from "../../../desktop/src/components/WorkspaceAdminSections";
+import { ApiKeysSection, ChecksAndRunbooksSection, RolloutsSection, TenantsSection } from "../../../desktop/src/components/WorkspaceAdminSections";
 
 const at = "2026-12-01T00:00:00.000Z";
 const key = { id: "k1", name: "ci-deploy", prefix: "vxl_live_ab", env: "live", scopes: ["deploy:request"], createdBy: "a@example.test", lastUsedAt: null, expiresAt: "2099-01-01T00:00:00.000Z", revokedAt: null, createdAt: at, allowedCidrs: [] };
@@ -43,7 +43,7 @@ describe("desktop API keys screen", () => {
     expect(c.createApiKey).toHaveBeenCalledWith(expect.objectContaining({ name: "deploy-secrets", scopes: expect.arrayContaining(["governance:read", "governance:request", "secrets:read"]), expiresInDays: 30, env: "live" }));
     fireEvent.click(screen.getByRole("button", { name: "I've stored it" }));
     expect(screen.queryByText("vxl_live_cd_SECRET")).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "Revoke ci-deploy" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Revoke ci-deploy" }));
     await waitFor(() => expect(c.revokeApiKey).toHaveBeenCalledWith("k1"));
   });
 
@@ -89,3 +89,28 @@ describe("desktop checks, runbooks and tenants screens", () => {
     expect(screen.getByText("Gone Co")).toBeTruthy();
   });
 });
+
+describe("desktop live rollouts screen", () => {
+  const rollout = { executionId: "dep_1", environment: { id: "e", name: "Production", slug: "prod" }, repositoryFullName: "acme/shop", sourceRef: "main", sourceCommitSha: "abcdef1234", startedAt: at, strategy: "canary", steps: [10, 50, 100], policyError: null, progress: { phase: "running", state: { stepIndex: 0, stepStartedAt: at, manual: null } }, weight: 10, lastReason: "Error rate 0% over 500 requests is within limits. Holding at 10% for 3 more minutes.", manual: null };
+  it("shows the traffic weight and V19's latest decision, and lets an admin abort", async () => {
+    c.listRollouts.mockResolvedValue({ ok: true, data: { rollouts: [rollout], canControl: true } });
+    c.controlRollout.mockResolvedValue({ ok: true, data: { control: "abort" } });
+    render(createElement(RolloutsSection));
+    await screen.findByText(/10% on the new version/);
+    expect(screen.getByText(/Holding at 10%/)).toBeTruthy();
+    fireEvent.click(screen.getByLabelText("Abort and roll back acme/shop to Production"));
+    await screen.findByText(/Aborted\. The workflow sends all traffic back/);
+    expect(c.controlRollout).toHaveBeenCalledWith("dep_1", "abort");
+  });
+  it("offers resume for a paused rollout and no controls to other members", async () => {
+    c.listRollouts.mockResolvedValueOnce({ ok: true, data: { rollouts: [{ ...rollout, manual: "pause" }], canControl: true } });
+    render(createElement(RolloutsSection));
+    await screen.findByText("Resume");
+    cleanup();
+    c.listRollouts.mockResolvedValueOnce({ ok: true, data: { rollouts: [rollout], canControl: false } });
+    render(createElement(RolloutsSection));
+    await screen.findByText(/10% on the new version/);
+    expect(screen.queryByText("Promote now")).toBeNull();
+  });
+});
+
