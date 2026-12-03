@@ -8,7 +8,7 @@ import type { JenkinsJob, JenkinsResult } from "../jenkins/jenkinsReadClient";
  * CI jobs with their result. GET https://circleci.com/api/v2/project/{slug}/pipeline?branch=… then
  * GET /api/v2/pipeline/{id}/workflow, with a personal API token in the Circle-Token header. GET only:
  * never triggers, reruns, approves or cancels anything. Both responses were checked on a real account on
- * 2026-12-03 (passing and failing workflows); a read with a personal API token has not been run yet.
+ * 2026-12-03 (passing and failing workflows); a live read with a personal API token passed the same day.
  */
 const HOST = "https://circleci.com/api/v2";
 export const validCircleCiProjectSlug = (v: string) => /^(gh|github|bb|bitbucket|circleci)\/[A-Za-z0-9_.-]{1,100}\/[A-Za-z0-9_.-]{1,100}$/.test(v) && !v.includes("..");
