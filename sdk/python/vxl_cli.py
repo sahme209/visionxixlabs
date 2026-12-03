@@ -1227,7 +1227,7 @@ def _run_guard(args: argparse.Namespace) -> None:
             sys.exit(EXIT_OK)
         if not (isinstance(request, dict) and (request.get("mayProceed") is True or request.get("reason") in ("awaiting_approval", "deployment_freeze_active"))):
             state.forget(key)
-            result = client.request_agent_approval(action_kind=action["actionKind"], target=target_name, summary=summary, environment=action["environment"], agent_name=args.agent)
+            result = client.request_agent_approval(action_kind=action["actionKind"], target=target_name, summary=summary, environment=action["environment"], agent_name=args.agent or GUARD_AGENT_NAMES.get(args.target, "coding-agent"))
             request = result.get("request") if isinstance(result, dict) else None
     except VXLApiError as e:
         _guard_api_error(args, e)
@@ -1258,6 +1258,7 @@ def _run_guard(args: argparse.Namespace) -> None:
 
 
 GUARD_TARGETS = ["claude-code", "cursor", "copilot"]
+GUARD_AGENT_NAMES = {"claude-code": "Claude Code", "cursor": "Cursor", "copilot": "GitHub Copilot"}
 
 
 def guard_hook_config(target: str, on_error: str, program: Optional[str] = None) -> Dict[str, Any]:
@@ -1349,7 +1350,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_guard = sub.add_parser("guard", help="Agent hook: send risky shell commands to V19 before they run (Claude Code, Cursor, GitHub Copilot).")
     p_guard.add_argument("--for", dest="target", choices=GUARD_TARGETS, default="claude-code", help="Which agent calls the hook.")
     p_guard.add_argument("--on-error", choices=["closed", "open"], default="closed", help="When V19 can't be reached: block risky commands (closed, default) or let them through (open).")
-    p_guard.add_argument("--agent", default="coding-agent", help="Agent name shown to approvers.")
+    p_guard.add_argument("--agent", default=None, help="Agent name shown to approvers (default: the agent named by --for, e.g. Claude Code).")
     p_guard.add_argument("--repo", help="Target shown to approvers (default: the working folder's name).")
     p_guard_sub = p_guard.add_subparsers(dest="guard_cmd")
     p_guard_cfg = p_guard_sub.add_parser("config", help="Print the hook settings to paste into the agent's config.")

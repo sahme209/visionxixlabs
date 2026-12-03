@@ -695,6 +695,22 @@ class GuardHookTests(unittest.TestCase):
                 return {"request": request}
         return Fake()
 
+    def test_requests_name_the_agent_that_sent_them(self) -> None:
+        waiting = {"id": "req_n", "status": "pending", "mayProceed": False, "reason": "awaiting_approval", "riskLevel": "high"}
+        for target, name, payload in [
+            ("claude-code", "Claude Code", {"tool_name": "Bash", "tool_input": {"command": "terraform apply"}, "cwd": "/w/infra"}),
+            ("cursor", "Cursor", {"hook_event_name": "beforeShellExecution", "command": "terraform apply", "cwd": "/w/infra-c"}),
+            ("copilot", "GitHub Copilot", {"toolName": "bash", "toolArgs": {"command": "terraform apply"}, "cwd": "/w/infra-p"}),
+        ]:
+            client = self.fake(waiting)
+            type(client).calls = []
+            self.run_guard(payload, ["guard", "--for", target], client=client, env={"VXL_API_KEY": "vxlk_live_test"})
+            self.assertEqual(type(client).calls[-1]["agent_name"], name)
+        client = self.fake(waiting)
+        type(client).calls = []
+        self.run_guard({"tool_name": "Bash", "tool_input": {"command": "terraform apply"}, "cwd": "/w/bot"}, ["guard", "--agent", "infra-bot"], client=client, env={"VXL_API_KEY": "vxlk_live_test"})
+        self.assertEqual(type(client).calls[-1]["agent_name"], "infra-bot")
+
     def test_the_approved_request_is_read_back_and_used_once(self) -> None:
         payload = {"tool_name": "Bash", "tool_input": {"command": "terraform apply"}, "cwd": "/w/infra"}
         waiting = {"id": "req_9", "status": "pending", "mayProceed": False, "reason": "awaiting_approval", "riskLevel": "high"}
