@@ -12,6 +12,7 @@ export default function GovernanceApprovalsDocsPage() {
   <DocFigure src="/docs/cockpit/governance.webp" alt="The Governance page in the V19 cockpit in a browser" caption="Governance in the cockpit (browser), shown for a new sample workspace. Your workspace shows its own records and the controls your role allows." width={1600} height={1000} />
   <DocSection id="who" kicker="01" title="Who can decide">
    <p>Owners, admins, operators and security reviewers can record an approval. Nobody can approve their own proposal: another authorized reviewer must. The person who proposed an action can always cancel it.</p>
+   <DocFigure src="/docs/walkthrough/first-deploy-4-refused.webp" alt="A self-approval refused in the sample first deploy" caption="The sample first deploy shows the same rule for deployments: the requester's own approval is refused and recorded. Sample data." width={1600} height={705} />
   </DocSection>
   <DocSection id="review" kicker="02" title="Review an action">
    <p>Each pending action shows its tool, risk level and when it was created. Branch, file-commit and pull-request proposals include their exact changes, for example <em>Review file changes</em> or <em>Review pull request</em>. Read them before deciding.</p>

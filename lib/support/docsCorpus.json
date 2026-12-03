@@ -524,105 +524,105 @@
    "title": "Prerequisites",
    "text": "A supported macOS, Windows, or Linux system listed on the download page Permission to install software on the workstation HTTPS access to the configured V19 API and any integrations you enable An organization identity and connector accounts supplied by your administrator",
    "source": "app/docs/getting-started/page.tsx",
-   "sourceSha256": "9a241a27853617ad12b9eb3a0e18e71842001ef270cc356d8697f2fe5f1e0f41"
+   "sourceSha256": "e8d8a59ba21f4c8c22af21d3927490c3bd54fa35010a5c3ceb73d9f8492405ad"
   },
   {
    "href": "/docs/getting-started#install",
    "title": "Step 1 — Download and install",
    "text": "Open Download V19 . Choose the architecture that matches your device. When a verified installer is available, its download link opens the matching file. A check availability link asks the service to look up the current release for that platform. Confirm the displayed version and read the platform-specific signing or notarization status. Detached GPG signatures verify release origin, but they do not replace operating-system code signing. Follow your organization's software-installation policy. Follow the desktop installation guide for macOS, Windows, or Linux. On Windows, the simplest route is V19 Studio in the Microsoft Store , which Microsoft signs and updates. The macOS builds are signed and notarized by Apple. If your operating system still warns you, follow your organization's policy before going further.",
    "source": "app/docs/getting-started/page.tsx",
-   "sourceSha256": "9a241a27853617ad12b9eb3a0e18e71842001ef270cc356d8697f2fe5f1e0f41"
+   "sourceSha256": "e8d8a59ba21f4c8c22af21d3927490c3bd54fa35010a5c3ceb73d9f8492405ad"
   },
   {
    "href": "/docs/getting-started#authenticate",
    "title": "Step 2 — Authenticate the desktop",
    "text": "The app opens a short-lived pairing flow in your browser. Sign in with the organization identity your administrator configured, review the request, and approve it. V19 polls the pairing status and receives a scoped desktop session after approval. A failed, expired, or rejected request remains visible and must not be reported as connected.",
    "source": "app/docs/getting-started/page.tsx",
-   "sourceSha256": "9a241a27853617ad12b9eb3a0e18e71842001ef270cc356d8697f2fe5f1e0f41"
+   "sourceSha256": "e8d8a59ba21f4c8c22af21d3927490c3bd54fa35010a5c3ceb73d9f8492405ad"
   },
   {
    "href": "/docs/getting-started#configure",
    "title": "Step 3 — Configure integrations",
    "text": "A fresh installation should show useful empty states. Add only the repositories, applications, environments, clients, and connectors required for the deployment workflow you intend to run. Begin with the GitHub App and select only the repositories required for your workflow. AWS ECS delivery additionally requires a configured environment target and OIDC role. Other integrations remain unavailable until their server registration and live validation succeed. Under Import in the cockpit, paste a Harness pipeline YAML, an Octopus deployment process (Config-as-Code OCL or API JSON), a GitHub Actions workflow, a .gitlab-ci.yml or a declarative Jenkinsfile. V19 previews the environments, approvals and steps it found and creates the environments for you. An approval carries over to every environment it held in the source, a production environment always gets at least one approval, and anything V19 doesn't import (lifecycles, channels, tenants, variables, retention) is listed under Set up by hand . Your first Harness or Octopus import that deploys somewhere makes production services free for 6 months once service charges apply. See Moving from Harness or Octopus . First check whether desktop enrollment is enabled for that provider and workspace. If the app labels setup blocked, it will not request provider secrets; an administrator must complete the scoped connector-management setup. A successful status must come from a real configured integration response—sample connectors and the we",
    "source": "app/docs/getting-started/page.tsx",
-   "sourceSha256": "9a241a27853617ad12b9eb3a0e18e71842001ef270cc356d8697f2fe5f1e0f41"
+   "sourceSha256": "e8d8a59ba21f4c8c22af21d3927490c3bd54fa35010a5c3ceb73d9f8492405ad"
   },
   {
    "href": "/docs/getting-started#workflow",
    "title": "Step 4 — Complete a deployment workflow",
    "text": "{GOVERNED_JOURNEY.map((stage, index) => ( ))} In desktop builds containing this guide, Documentation provides buttons to open each of these screens. Missing credentials, policy approval or provider validation remain blockers. For an everyday change, choose Deploy in Deployments. For a release that needs a change window, named owners and a rollback plan, choose Plan a release and capture its operational context. Resolve readiness checks, missing permissions, and dependencies. Generate or select the versioned playbook. Collect required approvals and separation-of-duties decisions. Follow guided execution; unavailable or failed adapters remain explicit. Run validation or schedule deferred validation with an owner. Collect evidence, review audit history, and close only when exit criteria pass. For the released AWS ECS path, approval dispatches the tenant-owned GitHub Actions workflow. Treat any unavailable adapter as a blocker rather than a made-up success.",
    "source": "app/docs/getting-started/page.tsx",
-   "sourceSha256": "9a241a27853617ad12b9eb3a0e18e71842001ef270cc356d8697f2fe5f1e0f41"
+   "sourceSha256": "e8d8a59ba21f4c8c22af21d3927490c3bd54fa35010a5c3ceb73d9f8492405ad"
   },
   {
    "href": "/docs/getting-started#example-plan-metadata",
    "title": "Example plan metadata",
    "text": "This illustrative release intake excerpt records an application, environment, source branch, pending pull request approval, and rollback availability. A complete release request also needs its scoped inputs and evidence. Review all required approvals before execution.",
    "source": "app/docs/getting-started/page.tsx",
-   "sourceSha256": "9a241a27853617ad12b9eb3a0e18e71842001ef270cc356d8697f2fe5f1e0f41"
+   "sourceSha256": "e8d8a59ba21f4c8c22af21d3927490c3bd54fa35010a5c3ceb73d9f8492405ad"
   },
   {
    "href": "/docs/getting-started#next",
    "title": "Next steps",
    "text": "→ Desktop installation details → AWS setup and permissions → Explore the isolated product sandbox",
    "source": "app/docs/getting-started/page.tsx",
-   "sourceSha256": "9a241a27853617ad12b9eb3a0e18e71842001ef270cc356d8697f2fe5f1e0f41"
+   "sourceSha256": "e8d8a59ba21f4c8c22af21d3927490c3bd54fa35010a5c3ceb73d9f8492405ad"
   },
   {
    "href": "/docs/governance-approvals#who",
    "title": "Who can decide",
    "text": "Owners, admins, operators and security reviewers can record an approval. Nobody can approve their own proposal: another authorized reviewer must. The person who proposed an action can always cancel it.",
    "source": "app/docs/governance-approvals/page.tsx",
-   "sourceSha256": "5a788c5470711a42b0a4035f442b7b2f6eee5fb18bb62c74d57599e36ac0cff6"
+   "sourceSha256": "7a0732c90e29594a1085b6128bf36e0733aa043cc483d7bcbbc7b80b165fdd1d"
   },
   {
    "href": "/docs/governance-approvals#review",
    "title": "Review an action",
    "text": "Each pending action shows its tool, risk level and when it was created. Branch, file-commit and pull-request proposals include their exact changes, for example Review file changes or Review pull request . Read them before deciding. For reviewed branch, file, pull-request and AWS restart proposals, approving records your decision only. The requester runs the action separately, and the page says so.",
    "source": "app/docs/governance-approvals/page.tsx",
-   "sourceSha256": "5a788c5470711a42b0a4035f442b7b2f6eee5fb18bb62c74d57599e36ac0cff6"
+   "sourceSha256": "7a0732c90e29594a1085b6128bf36e0733aa043cc483d7bcbbc7b80b165fdd1d"
   },
   {
    "href": "/docs/governance-approvals#rules",
    "title": "Approval rules",
    "text": "An approval is bound to the exact action, expires after 24 hours and is used once before the action runs. An expired proposal, or one without an integrity binding, cannot be approved: ask for a fresh proposal, because an old approval cannot restore it. Reject means nothing was executed. Environment approval rules. Under Environment approvals , choose how many people (one to five, never the person deploying) must approve a deployment to each environment, and who may approve: owners and admins, or an approver group such as a change advisory board. Groups are managed under Approver groups : owners and admins create them and add people (any role); only owners remove people or delete a group, and only owners change which group an environment uses. An approval stops counting if any of its approvers leaves the group or the workspace, or if the environment switches to other approvers; asking again then starts a fresh request. An approval serves only the person who asked for it. Approving needs a reason, recorded with the approver's name, email and time like a signature; each approver's reason is kept with their approval, and an admin can't add themselves to an approver group (an owner can). Admins can add or raise a rule; only owners can lower or remove one. When someone deploys to that environment from the desktop app without an approval, V19 refuses and offers Request approval with a reason. The request covers one exact commit of one repository and appears under Deployments waiting",
    "source": "app/docs/governance-approvals/page.tsx",
-   "sourceSha256": "5a788c5470711a42b0a4035f442b7b2f6eee5fb18bb62c74d57599e36ac0cff6"
+   "sourceSha256": "7a0732c90e29594a1085b6128bf36e0733aa043cc483d7bcbbc7b80b165fdd1d"
   },
   {
    "href": "/docs/governance-approvals#limits",
    "title": "What this page shows",
    "text": "The inbox shows up to 20 pending actions. It is not a complete approval or outcome history; use the audit log for that.",
    "source": "app/docs/governance-approvals/page.tsx",
-   "sourceSha256": "5a788c5470711a42b0a4035f442b7b2f6eee5fb18bb62c74d57599e36ac0cff6"
+   "sourceSha256": "7a0732c90e29594a1085b6128bf36e0733aa043cc483d7bcbbc7b80b165fdd1d"
   },
   {
    "href": "/docs/governance-approvals#scope",
    "title": "Workspace and platform approvals are different",
    "text": "This inbox is for your workspace's Agent proposals. Release, ticket and connected-app reviews belong to their own exact workflows; a decision in one does not authorize an action in another. A workspace owner or reviewer is not automatically a V19 platform administrator. V19's own deployment and issuer controls require separate platform authority. The prepared platform-control workflow remains local development work, not a control available from this inbox or proof of complete Governance enforcement.",
    "source": "app/docs/governance-approvals/page.tsx",
-   "sourceSha256": "5a788c5470711a42b0a4035f442b7b2f6eee5fb18bb62c74d57599e36ac0cff6"
+   "sourceSha256": "7a0732c90e29594a1085b6128bf36e0733aa043cc483d7bcbbc7b80b165fdd1d"
   },
   {
    "href": "/docs/governance-approvals#outcomes",
    "title": "Read the result before trying again",
    "text": "Approval means a decision was recorded; it does not prove an action ran or succeeded. When execution is separate, the original requester must use the exact approved action and the service checks current permissions again. If the result is unknown or a response is lost, retain the original action or request reference and inspect its saved history. Do not automatically resend it, create a replacement, or assume that an expired review means nothing happened. A later observation can add evidence without erasing the original attempt. A provider accepting a command is not proof a deployment is healthy. A recorded issuer drain is not proof existing credentials were revoked or expired. Read the exact workflow's outcome and limitations; a historical record does not grant new permission.",
    "source": "app/docs/governance-approvals/page.tsx",
-   "sourceSha256": "5a788c5470711a42b0a4035f442b7b2f6eee5fb18bb62c74d57599e36ac0cff6"
+   "sourceSha256": "7a0732c90e29594a1085b6128bf36e0733aa043cc483d7bcbbc7b80b165fdd1d"
   },
   {
    "href": "/docs/governance-approvals#policy-as-code",
    "title": "Keep policy rules in Git",
    "text": "Owners and admins can choose Download policy file under Policy as code on the Governance page. The file lists this workspace's policy rules in a stable, sorted JSON format, so it can be reviewed and versioned like code. Paste a changed file and choose Preview changes to see added, changed and removed rules. Changes that weaken governance are listed under Loosens governance : a rule that no longer blocks releases, is disabled, newly allows exceptions, no longer requires evidence, or is removed. A preview never changes a rule. The preview also backtests the file. It replays the policy violations recorded on releases in the last 90 days, once under the current rules and once under the proposed file. It then shows how many releases were blocked before and would be blocked now, which releases would newly be blocked or no longer be blocked, and which rules cause the difference. A rule the file adds has no recorded history, so its effect is shown as unknown rather than zero. To apply a file, choose Request this change . The request records the diff and a fingerprint of the current rules, and appears under Change requests with what it adds, changes and disables. A different owner or admin must choose Approve and apply ; the person who requested it cannot. Approval applies the whole file in one step, and only if the rules still match the fingerprint; if anything changed since the request, it is marked stale and nothing is applied. Rules removed from the file are disabled rather than d",
    "source": "app/docs/governance-approvals/page.tsx",
-   "sourceSha256": "5a788c5470711a42b0a4035f442b7b2f6eee5fb18bb62c74d57599e36ac0cff6"
+   "sourceSha256": "7a0732c90e29594a1085b6128bf36e0733aa043cc483d7bcbbc7b80b165fdd1d"
   },
   {
    "href": "/docs/governance-approvals#lifecycles",
    "title": "Promotion lifecycles",
    "text": "Branch policies. In the desktop app under Settings, a branch policy for a repository and environment can require a merged pull request, passing repository tests, a release tag, CODEOWNERS approval, a change ticket, promotion from an earlier environment and a signed commit . With the signed-commit requirement, V19 asks GitHub before every deploy whether it verified the commit's signature (GPG, SSH or S/MIME, or a commit GitHub made itself) and refuses unsigned or unverified commits; if GitHub can't answer, the deploy is refused rather than allowed. Under Promotion lifecycles , Governance shows for each repository the order releases move through environments. The order comes from enabled branch policies that require promotion from an earlier environment; environments in the same box have no order between them. Warnings point out gaps: a production environment that can receive a release never deployed to an earlier environment, promotion from the same or a later stage, promotion from an environment that no longer exists, and environments that require promotion from each other. Deployment checks enforce the policies; this view does not change them.",
    "source": "app/docs/governance-approvals/page.tsx",
-   "sourceSha256": "5a788c5470711a42b0a4035f442b7b2f6eee5fb18bb62c74d57599e36ac0cff6"
+   "sourceSha256": "7a0732c90e29594a1085b6128bf36e0733aa043cc483d7bcbbc7b80b165fdd1d"
   },
   {
    "href": "/docs/integration-setup#shared",
@@ -1140,28 +1140,28 @@
    "title": "The recovery sequence",
    "text": "Resolve and record the task definition currently serving the target. Register or select the requested task definition and update the ECS service. Use ECS's own steady-state waiter as the deployment health boundary. On stabilization failure, restore the captured task definition. Wait for the restored service and preserve the workflow result as evidence.",
    "source": "app/docs/rollback/page.tsx",
-   "sourceSha256": "2648766b4469e651e35dd81945a89a57218c9d2b8ef6150c689183c208bbed01"
+   "sourceSha256": "387cb49ddeb1852c95a7b12ecb9a0758a705165cedc336e57334d2b873970f20"
   },
   {
    "href": "/docs/rollback#limits",
    "title": "Limits",
    "text": "This path restores the ECS task definition. It does not undo database migrations, external side effects, incompatible data changes, or changes made outside the workflow. Teams must keep application-level recovery steps in their own release procedure.",
    "source": "app/docs/rollback/page.tsx",
-   "sourceSha256": "2648766b4469e651e35dd81945a89a57218c9d2b8ef6150c689183c208bbed01"
+   "sourceSha256": "387cb49ddeb1852c95a7b12ecb9a0758a705165cedc336e57334d2b873970f20"
   },
   {
    "href": "/docs/rollback#rollback-last-good",
    "title": "Roll back to the last good version",
    "text": "In the desktop deploy form, after you choose a repository, V19 shows the last good version for that environment: the most recent successful deployment of a different commit than the one now running, or the last success if the latest attempt failed. Choose Prepare rollback to this version to fill the form with its tag or branch. A rollback is an ordinary deployment, so policy, checks, rings, change window and approvals still apply. A tag always points to the same commit. A branch may have moved since, so check readiness first: the form confirms when readiness resolves the same commit, and warns when the branch has moved. If it has, use a tag for that commit instead. After a deployment, Check release health reads your connected tools. When the verdict is Unhealthy and a last good version is recorded, the panel offers Prepare rollback to that commit. It fills the deploy form the same way; nothing is dispatched until you check readiness and deploy, and every gate still applies.",
    "source": "app/docs/rollback/page.tsx",
-   "sourceSha256": "2648766b4469e651e35dd81945a89a57218c9d2b8ef6150c689183c208bbed01"
+   "sourceSha256": "387cb49ddeb1852c95a7b12ecb9a0758a705165cedc336e57334d2b873970f20"
   },
   {
    "href": "/docs/rollback#redeploy-exact",
    "title": "Redeploy an earlier deployment exactly",
    "text": "When a branch has moved, preparing a rollback by branch would deploy a different commit. For targets that pin what they deploy (service targets and workflow targets), use Roll back to this on an earlier successful deployment of the same repository and environment, under Releases → Workflow execution evidence. After a failed deployment, the last successful one is offered too, because what runs may be half-changed and redeploying the last good release is the recovery. V19 redeploys exactly that deployment's commit and, when it had one, the same signed build-once digest. Nothing is rebuilt: an image target pins repository@sha256:… again, and a workflow target receives the old commit and digest inputs. The environment's approval rule still applies: production needs an approval for exactly the commit being restored, from someone other than the person rolling back. The deploy workflow must still exist at the head of the original branch or tag (for image targets it must still match the published template byte for byte), and V19 records which head commit runs it before dispatching. The run is checked against that commit, so if the branch moves in between, the run is recorded as a source mismatch, never a success. Change windows and freezes do not block this redeploy, because it returns to a release that already passed them. Restarts can't be redeployed this way, because a restart never recorded which bytes ran. Each redeploy is written to the audit log with the deployment it restores",
    "source": "app/docs/rollback/page.tsx",
-   "sourceSha256": "2648766b4469e651e35dd81945a89a57218c9d2b8ef6150c689183c208bbed01"
+   "sourceSha256": "387cb49ddeb1852c95a7b12ecb9a0758a705165cedc336e57334d2b873970f20"
   },
   {
    "href": "/docs/security-model#authentication",
