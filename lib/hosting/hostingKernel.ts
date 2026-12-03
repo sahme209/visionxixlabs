@@ -1,0 +1,177 @@
+/**
+ * V19 Hosting (working name "Homeport"): pure decisions, no I/O.
+ *
+ * A hosting server runs a small agent that PULLS what should run from V19. V19 never logs in to the
+ * server and stores only SHA-256 hashes of the enrollment token and the agent's credential.
+ */
+import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
+import { IMAGE_REPOSITORY_RE, REPOSITORY_RE } from "@/lib/releaseops/serviceTargets";
+
+export const ENROLLMENT_TTL_MS = 60 * 60 * 1000;
+export const MAX_SERVERS_PER_WORKSPACE = 25;
+export const MAX_LOG_TAIL_CHARS = 8000;
+export const MAX_DOMAINS = 5;
+
+export type ServerStatus = "pending" | "active" | "revoked";
+export type RolloutStatus = "pending" | "pulling" | "starting" | "healthy" | "failed" | "superseded";
+export const ROLLOUT_STATUSES: readonly RolloutStatus[] = ["pending", "pulling", "starting", "healthy", "failed", "superseded"];
+/** Statuses an agent may report. "pending" and "superseded" are V19's own. */
+export type ReportedStatus = "pulling" | "starting" | "healthy" | "failed";
+const REPORTABLE: readonly ReportedStatus[] = ["pulling", "starting", "healthy", "failed"];
+export const TERMINAL: readonly RolloutStatus[] = ["healthy", "failed", "superseded"];
+
+export function newEnrollmentToken(): string { return `v19he_${randomBytes(24).toString("base64url")}`; }
+export function newServerCredential(): string { return `v19hs_${randomBytes(32).toString("base64url")}`; }
+export function hashToken(token: string): string { return createHash("sha256").update(token, "utf8").digest("hex"); }
+export function tokenShapeOk(token: string, kind: "enrollment" | "server"): boolean {
+  return (kind === "enrollment" ? /^v19he_[A-Za-z0-9_-]{32}$/ : /^v19hs_[A-Za-z0-9_-]{43}$/).test(token);
+}
+export function sameHash(a: string, b: string): boolean {
+  const x = Buffer.from(a, "utf8"); const y = Buffer.from(b, "utf8");
+  return x.length === y.length && timingSafeEqual(x, y);
+}
+
+export const SERVER_NAME_RE = /^[a-z0-9][a-z0-9-]{0,39}$/;
+export const SLOT_RE = /^[a-z0-9][a-z0-9-]{0,47}$/;
+const DOMAIN_RE = /^(?=.{1,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/;
+const HEALTH_PATH_RE = /^\/[A-Za-z0-9._~\/-]{0,199}$/;
+
+/** A slot name from the repository and environment, e.g. "web-staging". */
+export function slotFor(repositoryFullName: string, environmentSlug: string): string {
+  const repo = repositoryFullName.split("/")[1] ?? repositoryFullName;
+  const clean = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
+  return `${clean(repo).slice(0, 30)}-${clean(environmentSlug).slice(0, 16)}`.replace(/^-+|-+$/g, "").slice(0, 48) || "app";
+}
+
+export interface HostingTargetInput { repositoryFullName: string; imageRepository: string; port: number; healthPath: string; domains: string[] }
+export type HostingTargetError = "repository_invalid" | "image_repository_invalid" | "port_invalid" | "health_path_invalid" | "domain_invalid" | "too_many_domains";
+
+export function validateHostingTarget(raw: Record<string, unknown>): { ok: true; value: HostingTargetInput } | { ok: false; error: HostingTargetError } {
+  const repositoryFullName = typeof raw.repositoryFullName === "string" ? raw.repositoryFullName.trim().toLowerCase() : "";
+  if (!REPOSITORY_RE.test(repositoryFullName)) return { ok: false, error: "repository_invalid" };
+  const imageRepository = typeof raw.imageRepository === "string" ? raw.imageRepository.trim().toLowerCase() : "";
+  if (!IMAGE_REPOSITORY_RE.test(imageRepository) || imageRepository.length > 255) return { ok: false, error: "image_repository_invalid" };
+  const port = typeof raw.port === "number" ? raw.port : Number(raw.port);
+  if (!Number.isInteger(port) || port < 1 || port > 65535) return { ok: false, error: "port_invalid" };
+  const healthPath = typeof raw.healthPath === "string" && raw.healthPath.trim() ? raw.healthPath.trim() : "/";
+  if (!HEALTH_PATH_RE.test(healthPath) || healthPath.includes("..")) return { ok: false, error: "health_path_invalid" };
+  const list = Array.isArray(raw.domains) ? raw.domains : typeof raw.domains === "string" ? raw.domains.split(/[\s,]+/) : [];
+  const domains = [...new Set(list.map((d) => String(d).trim().toLowerCase()).filter(Boolean))];
+  if (domains.length > MAX_DOMAINS) return { ok: false, error: "too_many_domains" };
+  if (domains.some((d) => !DOMAIN_RE.test(d))) return { ok: false, error: "domain_invalid" };
+  return { ok: true, value: { repositoryFullName, imageRepository, port, healthPath, domains } };
+}
+
+/** Server facts the agent reports. Anything else is dropped. */
+export interface ServerFacts { architecture?: string; os?: string; dockerVersion?: string; agentVersion?: string; publicIp?: string; memoryMb?: number; diskFreeMb?: number; uptimeSeconds?: number }
+export function cleanFacts(raw: unknown): ServerFacts {
+  const r = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
+  const text = (v: unknown, re: RegExp) => (typeof v === "string" && re.test(v) ? v : undefined);
+  const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) && v >= 0 && v < 1e12 ? Math.round(v) : undefined);
+  const facts: ServerFacts = {
+    architecture: text(r.architecture, /^[a-z0-9_]{1,16}$/),
+    os: text(r.os, /^[A-Za-z0-9 ._()\/-]{1,80}$/),
+    dockerVersion: text(r.dockerVersion, /^[0-9A-Za-z.+-]{1,32}$/),
+    agentVersion: text(r.agentVersion, /^[0-9A-Za-z.+-]{1,32}$/),
+    publicIp: text(r.publicIp, /^(\d{1,3}\.){3}\d{1,3}$|^[0-9a-f:]{2,39}$/i),
+    memoryMb: num(r.memoryMb), diskFreeMb: num(r.diskFreeMb), uptimeSeconds: num(r.uptimeSeconds),
+  };
+  return Object.fromEntries(Object.entries(facts).filter(([, v]) => v !== undefined)) as ServerFacts;
+}
+
+/** Remove secret-looking values and keep the last lines, so logs never carry credentials into V19. */
+export function redactLogTail(text: string): string {
+  const lines = String(text).replace(/\r/g, "").split("\n").slice(-200).map((line) => line
+    .replace(/\b(authorization)\b[\s:=]+((bearer|basic|token)\s+)?\S+/gi, "$1 [removed]")
+    .replace(/\b(bearer)\s+\S+/gi, "$1 [removed]")
+    .replace(/\b([A-Za-z0-9_]*(secret|token|password|passwd|api[_-]?key|private[_-]?key|credential)[A-Za-z0-9_]*)\s*[:=]\s*\S+/gi, "$1=[removed]")
+    .replace(/\b(postgres(ql)?|mysql|mongodb(\+srv)?|redis):\/\/[^\s]+/gi, "$1://[removed]")
+    .replace(/\b(gh[pousr]_[A-Za-z0-9]{20,}|v19h[es]_[A-Za-z0-9_-]{20,}|sk_(live|test)_[A-Za-z0-9]{10,}|AKIA[0-9A-Z]{16}|eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{5,})/g, "[removed]")
+    .slice(0, 500));
+  const joined = lines.join("\n");
+  return joined.length > MAX_LOG_TAIL_CHARS ? joined.slice(joined.length - MAX_LOG_TAIL_CHARS) : joined;
+}
+
+export interface RolloutReport { rolloutId: string; status: ReportedStatus; reason?: string; logTail?: string }
+export function parseAgentReport(raw: unknown): { ok: true; facts: ServerFacts | null; rollouts: RolloutReport[] } | { ok: false; error: "invalid_report" } {
+  if (!raw || typeof raw !== "object") return { ok: false, error: "invalid_report" };
+  const r = raw as Record<string, unknown>;
+  const list = r.rollouts === undefined ? [] : r.rollouts;
+  if (!Array.isArray(list) || list.length > 50) return { ok: false, error: "invalid_report" };
+  const rollouts: RolloutReport[] = [];
+  for (const item of list) {
+    const x = (item && typeof item === "object" ? item : {}) as Record<string, unknown>;
+    if (typeof x.rolloutId !== "string" || !/^[A-Za-z0-9_-]{1,64}$/.test(x.rolloutId)) return { ok: false, error: "invalid_report" };
+    if (!REPORTABLE.includes(x.status as ReportedStatus)) return { ok: false, error: "invalid_report" };
+    rollouts.push({
+      rolloutId: x.rolloutId,
+      status: x.status as ReportedStatus,
+      ...(typeof x.reason === "string" ? { reason: x.reason.replace(/[^\x20-\x7E]/g, " ").slice(0, 300) } : {}),
+      ...(typeof x.logTail === "string" ? { logTail: redactLogTail(x.logTail) } : {}),
+    });
+  }
+  return { ok: true, facts: r.facts === undefined ? null : cleanFacts(r.facts), rollouts };
+}
+
+/** Rollouts only move forward; a finished rollout never changes again. */
+export function canMove(from: RolloutStatus, to: RolloutStatus): boolean {
+  if (TERMINAL.includes(from)) return false;
+  const order: Record<RolloutStatus, number> = { pending: 0, pulling: 1, starting: 2, healthy: 3, failed: 3, superseded: 3 };
+  return order[to] > order[from] || (to === from && !TERMINAL.includes(to));
+}
+
+/** How a finished rollout completes its deployment record. */
+export function executionOutcome(status: RolloutStatus): { status: "queued" | "in_progress" | "completed"; conclusion: "success" | "failure" | "cancelled" | null } {
+  if (status === "healthy") return { status: "completed", conclusion: "success" };
+  if (status === "failed") return { status: "completed", conclusion: "failure" };
+  if (status === "superseded") return { status: "completed", conclusion: "cancelled" };
+  if (status === "pending") return { status: "queued", conclusion: null };
+  return { status: "in_progress", conclusion: null };
+}
+
+export interface RolloutRow { id: string; slot: string; image: string; commitSha: string; port: number; healthPath: string; domains: string[]; config: unknown; status: string; createdAt: Date }
+export interface SlotState { slot: string; current: RolloutRow | null; next: RolloutRow | null; superseded: string[] }
+
+/**
+ * What a server should run, per slot: the newest healthy rollout (current) and the newest rollout still
+ * waiting to be applied, if it is newer than current (next). Older waiting rollouts are superseded:
+ * only the latest deploy of a slot ever runs.
+ */
+export function desiredState(rows: RolloutRow[]): SlotState[] {
+  const bySlot = new Map<string, RolloutRow[]>();
+  for (const r of rows) bySlot.set(r.slot, [...(bySlot.get(r.slot) ?? []), r]);
+  const out: SlotState[] = [];
+  for (const [slot, list] of [...bySlot.entries()].sort(([a], [b]) => a.localeCompare(b))) {
+    const sorted = [...list].sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime() || b.id.localeCompare(a.id));
+    const current = sorted.find((r) => r.status === "healthy") ?? null;
+    const open = sorted.filter((r) => !TERMINAL.includes(r.status as RolloutStatus) && (!current || r.createdAt.getTime() > current.createdAt.getTime()));
+    const next = open[0] ?? null;
+    const superseded = sorted.filter((r) => !TERMINAL.includes(r.status as RolloutStatus) && r !== next).map((r) => r.id);
+    out.push({ slot, current, next, superseded });
+  }
+  return out;
+}
+
+/** The plain configuration a rollout carries, as [[key, value]] pairs with safe keys only. */
+export function configPairs(raw: unknown): Array<[string, string]> {
+  if (!Array.isArray(raw)) return [];
+  const out: Array<[string, string]> = [];
+  for (const pair of raw.slice(0, 500)) {
+    if (Array.isArray(pair) && typeof pair[0] === "string" && typeof pair[1] === "string" && /^[A-Za-z_][A-Za-z0-9_]{0,63}$/.test(pair[0])) out.push([pair[0], pair[1].slice(0, 5000)]);
+  }
+  return out;
+}
+
+/** Whether a domain already points at the server (from DNS answers V19 read). */
+export function domainPointsAt(addresses: string[], publicIp: string | undefined): "points_here" | "points_elsewhere" | "not_set" | "unknown_server_ip" {
+  if (!publicIp) return "unknown_server_ip";
+  if (addresses.length === 0) return "not_set";
+  return addresses.includes(publicIp) ? "points_here" : "points_elsewhere";
+}
+
+/** "online" when the agent checked in within 2 minutes. */
+export function serverHealth(status: string, lastSeenAt: Date | null, now: Date): "waiting_for_agent" | "online" | "offline" | "revoked" {
+  if (status === "revoked") return "revoked";
+  if (!lastSeenAt) return "waiting_for_agent";
+  return now.getTime() - lastSeenAt.getTime() <= 2 * 60 * 1000 ? "online" : "offline";
+}
