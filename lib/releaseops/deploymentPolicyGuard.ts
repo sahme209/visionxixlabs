@@ -190,7 +190,10 @@ export async function evaluateDeploymentPolicy(
     if (ci.data.state === "no_checks") return { ok: false, error: "branch_policy_tests_required_no_checks", policyId: policy.id };
     if (ci.data.state === "required_missing") return { ok: false, error: "branch_policy_required_check_missing", policyId: policy.id, message: missingCheckMessage(ci.data.missingCheck, ci.data.reportedChecks) };
     if (ci.data.state === "pending") return { ok: false, error: "branch_policy_tests_pending", policyId: policy.id };
-    if (ci.data.state === "failure") return { ok: false, error: "branch_policy_tests_failed", policyId: policy.id };
+    if (ci.data.state === "failure") {
+      const names = ci.data.failedChecks ?? [];
+      return { ok: false, error: "branch_policy_tests_failed", policyId: policy.id, ...(names.length ? { message: `Tests failed for this commit (${names.map((n) => `"${n}"`).join(", ")}), so it can't be deployed here. Fix ${names.length === 1 ? "that check" : "those checks"}, or list only the checks that count as tests in Settings → Environments → Configure (deploy rules). Nothing was dispatched.` } : {}) };
+    }
   }
 
   if (policy.requirePromotionFromEnvironmentId && input.requestedCapability === "legacy_ecs_restart") {
@@ -318,6 +321,6 @@ export function missingCheckMessage(expected: string | undefined, reported: stri
   const want = expected ? `"${expected}"` : "a required check";
   const seen = reported?.length ? ` GitHub reported: ${reported.join(", ")}.` : " GitHub reported no checks for this commit.";
   const nearly = expected ? reported?.find((name) => name.toLowerCase() === expected.toLowerCase()) : undefined;
-  const hint = nearly ? ` Check names are case-sensitive: change the policy's check name to "${nearly}" in Settings → Git & PRs → Branch policies.` : " Run that check in CI, or fix the check name in Settings → Git & PRs → Branch policies.";
+  const hint = nearly ? ` Check names are case-sensitive: change the policy's check name to "${nearly}" in Settings → Environments → Configure (deploy rules).` : " Run that check in CI, or fix the check name in Settings → Environments → Configure (deploy rules).";
   return `The branch policy requires a check named ${want}, but it hasn't reported on this commit.${seen}${hint} Nothing was dispatched.`;
 }

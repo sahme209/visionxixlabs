@@ -859,6 +859,8 @@ export interface CommitCiStatus {
   missingCheck?: string;
   /** With a missing required check: the check names that did report on the commit (up to 10). */
   reportedChecks?: string[];
+  /** With "failure": the names of the checks or status contexts that failed (up to 5). */
+  failedChecks?: string[];
 }
 
 /**
@@ -942,7 +944,7 @@ export function requiredChecksState(
     }
     firstUrl ??= runs[0]?.html_url ?? contexts[0]?.target_url ?? null;
     if (runs.some((r) => r.status === "completed" && !["success", "neutral", "skipped"].includes(r.conclusion ?? "")) || contexts.some((s) => s.state === "failure" || s.state === "error")) {
-      return { state: "failure", detailsUrl: firstUrl };
+      return { state: "failure", detailsUrl: firstUrl, failedChecks: [name] };
     }
     if (runs.some((r) => r.status !== "completed") || contexts.some((s) => s.state === "pending")) pending = true;
   }
@@ -998,7 +1000,13 @@ export async function getCommitCiStatus(input: {
     ?? status.data.statuses[0]?.target_url
     ?? null;
 
-  if (statusFailed || failedCheckRun) return { ok: true, data: { state: "failure", detailsUrl: firstUrl } };
+  if (statusFailed || failedCheckRun) {
+    const failedChecks = [...new Set([
+      ...checkRuns.data.check_runs.filter((run) => run.status === "completed" && !["success", "neutral", "skipped"].includes(run.conclusion ?? "")).map((run) => run.name),
+      ...status.data.statuses.filter((s) => s.state === "failure" || s.state === "error").map((s) => s.context),
+    ].filter((n): n is string => typeof n === "string" && n.length > 0))].slice(0, 5);
+    return { ok: true, data: { state: "failure", detailsUrl: firstUrl, failedChecks } };
+  }
   if (statusPending || incompleteCheckRun) return { ok: true, data: { state: "pending", detailsUrl: firstUrl } };
   return { ok: true, data: { state: "success", detailsUrl: firstUrl } };
 }
