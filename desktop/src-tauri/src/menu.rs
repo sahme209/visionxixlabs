@@ -75,6 +75,8 @@ pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
     // View — quick jump shortcuts to the most-used sidebar destinations.
     // These dispatch a frontend event the App component listens for.
     let view_submenu = SubmenuBuilder::new(app, "View")
+        // Order and shortcuts mirror DESKTOP_VIEW_SHORTCUTS in
+        // desktop/src/lib/customerNavigation.ts (checked by tests).
         .item(&MenuItem::with_id(
             app,
             "menu_view_agent",
@@ -82,7 +84,6 @@ pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
             true,
             Some("CmdOrCtrl+1"),
         )?)
-        .item(&MenuItem::with_id(app, "menu_view_bot", "Saved Tasks", true, Some("CmdOrCtrl+5"))?)
         .item(&MenuItem::with_id(
             app,
             "menu_view_deployment_requests",
@@ -97,9 +98,41 @@ pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
             true,
             Some("CmdOrCtrl+3"),
         )?)
-        .item(&MenuItem::with_id(app, "menu_view_batches", "Batches", true, Some("CmdOrCtrl+6"))?)
-        .item(&MenuItem::with_id(app, "menu_view_plugins", "Apps & Skills", true, Some("CmdOrCtrl+7"))?)
-        .item(&MenuItem::with_id(app, "menu_view_docs", "Documentation", true, Some("CmdOrCtrl+4"))?)
+        .item(&MenuItem::with_id(
+            app,
+            "menu_view_docs",
+            "Documentation",
+            true,
+            Some("CmdOrCtrl+4"),
+        )?)
+        .item(&MenuItem::with_id(
+            app,
+            "menu_view_bot",
+            "Runbooks",
+            true,
+            Some("CmdOrCtrl+5"),
+        )?)
+        .item(&MenuItem::with_id(
+            app,
+            "menu_view_batches",
+            "Batches",
+            true,
+            Some("CmdOrCtrl+6"),
+        )?)
+        .item(&MenuItem::with_id(
+            app,
+            "menu_view_plugins",
+            "Apps & Skills",
+            true,
+            Some("CmdOrCtrl+7"),
+        )?)
+        .item(&MenuItem::with_id(
+            app,
+            "menu_view_tickets",
+            "Tickets",
+            true,
+            Some("CmdOrCtrl+8"),
+        )?)
         .separator()
         .item(&PredefinedMenuItem::fullscreen(app, None)?)
         .build()?;
@@ -150,6 +183,7 @@ pub fn handle_menu_event<R: Runtime>(app: &AppHandle<R>, id: &str) {
         "menu_view_deployment_requests" => emit(app, "view:deployment-requests"),
         "menu_view_repositories" => emit(app, "view:repository-workspace"),
         "menu_view_docs" => emit(app, "view:docs"),
+        "menu_view_tickets" => emit(app, "view:tickets"),
         "menu_help_docs" => open_url(app, "https://visionxixlabs.com/docs"),
         "menu_help_homepage" => open_url(app, "https://visionxixlabs.com"),
         _ => {}

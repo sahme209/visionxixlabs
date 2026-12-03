@@ -163,6 +163,7 @@ function escalationText(reason: EscalationReason): string {
     case "refund_outside_policy": return "I've passed your refund request to a person on our team who decides refunds outside the automatic policy. They'll reply to you by email.";
     case "human_requested_twice": return "Of course. I've passed this conversation, with everything you've told me, to a person on our team. They'll reply to you by email.";
     case "unresolved_after_followups": return "I haven't been able to sort this out myself, so I've passed the whole conversation to a person on our team. They'll reply to you by email.";
+    case "support_failed": return "Sorry for the wait. I wasn't able to finish answering your message, so I've passed it, with everything you wrote, to a person on our team. They'll reply to you by email.";
   }
 }
 

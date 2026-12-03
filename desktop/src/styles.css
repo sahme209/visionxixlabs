@@ -241,8 +241,9 @@
     --neutral-zinc-200: 222 222 222;
     --neutral-zinc-300: 191 189 182;
     --neutral-zinc-400: 160 158 152;
-    --neutral-zinc-500: 133 133 133;
-    --neutral-zinc-600: 100 99 96;
+    /* WCAG 1.4.3: muted text stays ≥4.5:1 on canvas, panels and dialogs. */
+    --neutral-zinc-500: 145 144 140;
+    --neutral-zinc-600: 136 135 131;
     --neutral-zinc-700: 63 62 60;
     --neutral-zinc-800: 39 38 37;
     --neutral-zinc-900: 23 22 21;

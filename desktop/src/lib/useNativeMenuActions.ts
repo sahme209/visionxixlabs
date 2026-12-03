@@ -18,7 +18,8 @@ type MenuAction =
   | "view:agent"
   | "view:deployment-requests"
   | "view:repository-workspace"
-  | "view:docs";
+  | "view:docs"
+  | "view:tickets";
 
 const VIEW_ROUTES: ReadonlyArray<{ action: MenuAction; view: CustomerView }> = [
   { action: "open_settings", view: "settings" },
@@ -29,6 +30,7 @@ const VIEW_ROUTES: ReadonlyArray<{ action: MenuAction; view: CustomerView }> = [
   { action: "view:deployment-requests", view: "deployment-requests" },
   { action: "view:repository-workspace", view: "repository-workspace" },
   { action: "view:docs", view: "docs" },
+  { action: "view:tickets", view: "tickets" },
 ];
 
 function isMenuAction(s: unknown): s is MenuAction {

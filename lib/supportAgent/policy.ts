@@ -80,7 +80,8 @@ export type EscalationReason =
   | "abuse_report"
   | "refund_outside_policy"
   | "human_requested_twice"
-  | "unresolved_after_followups";
+  | "unresolved_after_followups"
+  | "support_failed";
 
 export const ESCALATION_LABEL: Record<EscalationReason, string> = {
   legal: "Legal matter",
@@ -92,6 +93,7 @@ export const ESCALATION_LABEL: Record<EscalationReason, string> = {
   refund_outside_policy: "Refund outside the automatic policy",
   human_requested_twice: "Customer asked twice for a person",
   unresolved_after_followups: "Not resolved after two follow-ups",
+  support_failed: "V19 Support could not answer (failed after retries)",
 };
 
 /** Elements a DMCA notice must contain (17 U.S.C. §512(c)(3)(A)). */

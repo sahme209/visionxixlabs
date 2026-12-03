@@ -3,12 +3,15 @@ import "server-only";
 import { z } from "zod";
 import { readBoundedGithubBody, withGithubAbort } from "@/lib/connectors/github/boundedGithubRead";
 import type { ForgejoCredential } from "./forgejoServer";
+import { CODE_OWNERS_PATHS, ownersForPath, parseCodeOwners } from "./codeOwners";
 import {
   decideMergeCheck,
   MERGE_CHECK_CONTEXT,
+  type CodeOwnersEvidence,
   type MergeCheckRule,
   type MergeCheckVerdict,
 } from "./mergeCheck";
+import { matchesPattern } from "@/lib/releaseops/branchValidationEvaluator";
 
 /**
  * Reads open pull requests on the workspace's Forgejo / Gitea server and
@@ -20,6 +23,10 @@ import {
  */
 
 const MAX_PULLS = 50;
+/** Code owners are checked on at most this many changed files; beyond it the check says it couldn't verify. */
+const MAX_CHANGED_FILES = 300;
+const MAX_TEAMS = 20;
+const PAGE = 50;
 const READ_LIMIT = 1024 * 1024;
 const segment = /^[A-Za-z0-9_][A-Za-z0-9_.-]{0,254}$/;
 const sha = /^[0-9a-f]{40}(?:[0-9a-f]{24})?$/;
@@ -29,7 +36,8 @@ const pullSchema = z.object({
   title: z.string().max(1024),
   body: z.string().max(262_144).nullish(),
   html_url: z.string().url().max(2048),
-  user: z.object({ login: z.string().min(1).max(255) }),
+  user: z.object({ login: z.string().min(1).max(255), email: z.string().max(320).nullish() }),
+  state: z.string().max(40).nullish(),
   head: z.object({ sha: z.string().regex(sha) }),
   base: z.object({ ref: z.string().min(1).max(255) }),
   labels: z.array(z.object({ name: z.string().max(255) })).nullish(),
@@ -51,12 +59,20 @@ const combinedSchema = z.object({
   }).passthrough()).nullish(),
 }).passthrough();
 
+const changedFileSchema = z.object({ filename: z.string().min(1).max(4096) }).passthrough();
+const contentsSchema = z.object({ type: z.string().max(40), encoding: z.string().max(40).nullish(), content: z.string().max(1_500_000).nullish() }).passthrough();
+const teamSearchSchema = z.object({ data: z.array(z.object({ id: z.number().int().positive(), name: z.string().max(255) }).passthrough()).max(PAGE).nullish() }).passthrough();
+const memberSchema = z.object({ login: z.string().min(1).max(255) }).passthrough();
+
 export interface ForgejoOpenPullRequest {
   number: number;
   title: string;
   body: string;
   htmlUrl: string;
   authorLogin: string;
+  /** May be empty or a no-reply address when the author hides their email. */
+  authorEmail: string;
+  open: boolean;
   headSha: string;
   targetBranch: string;
   labels: string[];
@@ -90,9 +106,31 @@ export function createForgejoMergeCheckClient(
     return opts.signal ? AbortSignal.any([opts.signal, timer]) : timer;
   }
 
+  function toPull(row: z.infer<typeof pullSchema>): ForgejoOpenPullRequest {
+    return {
+      number: row.number,
+      title: row.title,
+      body: row.body ?? "",
+      htmlUrl: row.html_url,
+      authorLogin: row.user.login,
+      authorEmail: row.user.email ?? "",
+      open: (row.state ?? "open") === "open",
+      headSha: row.head.sha,
+      targetBranch: row.base.ref,
+      labels: (row.labels ?? []).map((label) => label.name),
+    };
+  }
+
   async function read<T>(path: string, query: Record<string, string>, schema: z.ZodType<T>): Promise<T> {
+    const result = await readFrom(`${repoPath}${path}`, query, schema, false);
+    if (result === null) throw new Error("forgejo_api_failed");
+    return result;
+  }
+
+  /** `absolute` paths start at /api/v1; `allowMissing` turns a 404 into null. */
+  async function readFrom<T>(fullPath: string, query: Record<string, string>, schema: z.ZodType<T>, allowMissing: boolean): Promise<T | null> {
     const signal = deadline();
-    const url = new URL(`${repoPath}${path}`, origin);
+    const url = new URL(fullPath, origin);
     url.search = new URLSearchParams(query).toString();
     const response = await withGithubAbort(fetchImpl(url, {
       method: "GET",
@@ -106,6 +144,10 @@ export function createForgejoMergeCheckClient(
       void response.body?.cancel().catch(() => {});
       throw new Error("forgejo_auth_failed");
     }
+    if (allowMissing && response.status === 404) {
+      void response.body?.cancel().catch(() => {});
+      return null;
+    }
     if (response.status !== 200
       || response.headers.get("content-type")?.split(";")[0]?.toLowerCase() !== "application/json") {
       void response.body?.cancel().catch(() => {});
@@ -118,18 +160,62 @@ export function createForgejoMergeCheckClient(
   return {
     async listOpenPullRequests(): Promise<ForgejoOpenPullRequest[]> {
       const rows = await read("/pulls", { state: "open", limit: String(MAX_PULLS), page: "1", sort: "recentupdate" }, z.array(pullSchema).max(MAX_PULLS));
-      return rows
-        .filter((row) => new URL(row.html_url).origin === origin)
-        .map((row) => ({
-          number: row.number,
-          title: row.title,
-          body: row.body ?? "",
-          htmlUrl: row.html_url,
-          authorLogin: row.user.login,
-          headSha: row.head.sha,
-          targetBranch: row.base.ref,
-          labels: (row.labels ?? []).map((label) => label.name),
-        }));
+      return rows.filter((row) => new URL(row.html_url).origin === origin).map(toPull);
+    },
+
+    /** Login of the account behind V19's token, or null when the token can't read it. */
+    async tokenLogin(): Promise<string | null> {
+      try {
+        const me = await readFrom("/api/v1/user", {}, memberSchema, true);
+        return me ? me.login.toLowerCase() : null;
+      } catch {
+        return null;
+      }
+    },
+
+    async getPullRequest(number: number): Promise<ForgejoOpenPullRequest | null> {
+      if (!Number.isInteger(number) || number < 1) throw new Error("forgejo_api_failed");
+      const row = await readFrom(`${repoPath}/pulls/${number}`, {}, pullSchema, true);
+      if (!row || new URL(row.html_url).origin !== origin) return null;
+      return toPull(row);
+    },
+
+    /** Changed file paths, or null when there are more than V19 checks. */
+    async listChangedFiles(number: number): Promise<string[] | null> {
+      const files: string[] = [];
+      for (let page = 1; ; page += 1) {
+        const rows = await read(`/pulls/${number}/files`, { limit: String(PAGE), page: String(page) }, z.array(changedFileSchema).max(PAGE * 2));
+        for (const row of rows) if (!files.includes(row.filename)) files.push(row.filename);
+        if (files.length > MAX_CHANGED_FILES) return null;
+        if (rows.length < PAGE) return files;
+      }
+    },
+
+    /** The first CODEOWNERS file on `ref`, in the order Forgejo reads them. */
+    async readCodeOwners(ref: string): Promise<{ path: string; text: string; dialect: "forgejo" | "github" } | null> {
+      for (const candidate of CODE_OWNERS_PATHS) {
+        const file = await readFrom(`${repoPath}/contents/${candidate.path.split("/").map(encodeURIComponent).join("/")}`, { ref }, contentsSchema, true);
+        if (!file || file.type !== "file" || file.encoding !== "base64" || typeof file.content !== "string") continue;
+        const text = new TextDecoder("utf-8", { fatal: false }).decode(Uint8Array.from(atob(file.content.replace(/\s+/g, "")), (c) => c.charCodeAt(0)));
+        return { path: candidate.path, text, dialect: candidate.dialect };
+      }
+      return null;
+    },
+
+    /** Logins in `org/team`, lower case; null when the team doesn't exist or can't be read. */
+    async teamMembers(org: string, team: string): Promise<string[] | null> {
+      if (!segment.test(org) || !segment.test(team)) return null;
+      const found = await readFrom(`/api/v1/orgs/${encodeURIComponent(org)}/teams/search`, { q: team, limit: String(PAGE) }, teamSearchSchema, true);
+      const match = (found?.data ?? []).find((row) => row.name.toLowerCase() === team.toLowerCase());
+      if (!match) return null;
+      const members: string[] = [];
+      for (let page = 1; page <= 10; page += 1) {
+        const rows = await readFrom(`/api/v1/teams/${match.id}/members`, { limit: String(PAGE), page: String(page) }, z.array(memberSchema).max(PAGE * 2), true);
+        if (!rows) return null;
+        for (const row of rows) members.push(row.login.toLowerCase());
+        if (rows.length < PAGE) return members;
+      }
+      return null;
     },
 
     async listReviews(number: number) {
@@ -174,18 +260,71 @@ export function createForgejoMergeCheckClient(
 
 export type ForgejoMergeCheckClient = ReturnType<typeof createForgejoMergeCheckClient>;
 
+type MergeCheckClientPart = Pick<ForgejoMergeCheckClient, "listOpenPullRequests" | "listReviews" | "readStatuses" | "postStatus">
+  & Partial<Pick<ForgejoMergeCheckClient, "listChangedFiles" | "readCodeOwners" | "teamMembers" | "tokenLogin">>;
+
+export interface RunMergeChecksOptions {
+  /** Environments whose merge approval was given inside V19 for this pull request's head commit. */
+  v19ApprovedEnvironments?: (pull: ForgejoOpenPullRequest) => Promise<string[]>;
+}
+
+/**
+ * Reads CODEOWNERS on the target branch and resolves each changed file's owners to
+ * user logins. Anything V19 can't read makes the evidence incomplete, so the check
+ * fails closed instead of guessing.
+ */
+export async function collectCodeOwners(
+  client: Partial<Pick<ForgejoMergeCheckClient, "listChangedFiles" | "readCodeOwners" | "teamMembers">>,
+  pull: Pick<ForgejoOpenPullRequest, "number" | "targetBranch">,
+  teamCache: Map<string, string[] | null> = new Map(),
+): Promise<CodeOwnersEvidence> {
+  const incomplete: CodeOwnersEvidence = { fileFound: true, complete: false, files: [] };
+  if (!client.listChangedFiles || !client.readCodeOwners || !client.teamMembers) return incomplete;
+  const found = await client.readCodeOwners(pull.targetBranch);
+  if (!found) return { fileFound: false, complete: true, files: [] };
+  const changed = await client.listChangedFiles(pull.number);
+  if (!changed) return incomplete;
+  const parsed = parseCodeOwners(found.text, found.dialect);
+  const files: Array<{ path: string; owners: string[] }> = [];
+  for (const path of changed) {
+    const owners: string[] = [];
+    for (const owner of ownersForPath(parsed, path)) {
+      if (!owner.includes("/")) { if (!owners.includes(owner)) owners.push(owner); continue; }
+      if (!teamCache.has(owner)) {
+        if (teamCache.size >= MAX_TEAMS) return incomplete;
+        const [org, team] = owner.split("/");
+        teamCache.set(owner, await client.teamMembers(org, team));
+      }
+      const members = teamCache.get(owner);
+      // A team V19 can't read (or that is empty) could hide an owner: don't guess.
+      if (!members || members.length === 0) return incomplete;
+      for (const member of members) if (!owners.includes(member)) owners.push(member);
+    }
+    files.push({ path, owners });
+  }
+  return { fileFound: true, complete: true, files };
+}
+
 /**
  * Checks every open pull request (up to 50) and writes the verdict when it
  * differs from what V19 last posted on that commit. Stops at the first error.
  */
 export async function runMergeChecks(
-  client: Pick<ForgejoMergeCheckClient, "listOpenPullRequests" | "listReviews" | "readStatuses" | "postStatus">,
+  client: MergeCheckClientPart,
   rules: readonly MergeCheckRule[],
   targetUrl: string,
+  options: RunMergeChecksOptions = {},
 ): Promise<MergeCheckOutcome[]> {
   const outcomes: MergeCheckOutcome[] = [];
+  const teamCache = new Map<string, string[] | null>();
+  // V19's own account posts the status; a review it leaves is never a person's approval.
+  const botLogin = client.tokenLogin ? await client.tokenLogin() : null;
   for (const pull of await client.listOpenPullRequests()) {
-    const [reviews, statuses] = await Promise.all([client.listReviews(pull.number), client.readStatuses(pull.headSha)]);
+    const [allReviews, statuses] = await Promise.all([client.listReviews(pull.number), client.readStatuses(pull.headSha)]);
+    const reviews = botLogin ? allReviews.filter((review) => review.reviewerLogin.toLowerCase() !== botLogin) : allReviews;
+    const applying = rules.filter((rule) => matchesPattern(pull.targetBranch, rule.branchPattern));
+    const codeOwners = applying.some((rule) => rule.requireCodeOwners) ? await collectCodeOwners(client, pull, teamCache) : null;
+    const v19ApprovedEnvironments = applying.length > 0 && options.v19ApprovedEnvironments ? await options.v19ApprovedEnvironments(pull) : [];
     const verdict = decideMergeCheck({
       targetBranch: pull.targetBranch,
       headSha: pull.headSha,
@@ -196,6 +335,8 @@ export async function runMergeChecks(
       reviews,
       statuses,
       rules,
+      codeOwners,
+      v19ApprovedEnvironments,
     });
     const current = statuses.find((status) => status.context === MERGE_CHECK_CONTEXT);
     if (current && current.state === verdict.state && current.description === verdict.description) {
