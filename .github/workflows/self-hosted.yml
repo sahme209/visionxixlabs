@@ -60,6 +60,14 @@ jobs:
           echo "vercel.json: $want jobs, cron runner: $got"
           [ "$want" = "$got" ]
 
+      - name: Server compose is valid before anything is deployed (staging can go first)
+        working-directory: deploy/server
+        run: |
+          cp env.example .env && touch production.env staging.env
+          docker compose config -q
+          echo "STAGING_TAG=$(git rev-parse HEAD)" >> .env && docker compose config staging caddy -q
+          bash -n deploy.sh
+
       - name: Migrations ran
         run: test "$(docker compose ps -a migrate --format '{{.ExitCode}}')" = "0"
 
