@@ -493,3 +493,9 @@ Parity: O-213 (prevent release progression) moves from PARTIAL to HAS and O-227 
 Octopus substitutes its variables into every step, while a GitHub Actions workflow only sees what is passed to it. V19 now passes them. An environment tagged `workflow-variables:on` sends its resolved variables (workspace, matching sets, environment overrides) to the deploy workflow as a single `v19_variables` input, and every template V19 generates loads them as environment variables before any other step. Reserved runner names are skipped, and each value is written with a random delimiter, so a value with a line break can't inject a variable of its own. The configuration snapshot records exactly what the workflow received, and a rollback replays the variables the chosen deployment ran with, so "roll back" restores configuration as well as code. If the variables can't be read the deploy is refused rather than run without them.
 
 Parity: O-054 (using variables in scripts) moves from USES to HAS; Octopus counts 136 HAS, 44 USES, 108 PARTIAL, 34 MISSING. Harness counts are unchanged.
+
+## Round 56: deploys linked to release requests (3 December 2026)
+
+Octopus ties every deployment to a release, and Harness ties every run to its pipeline execution, so "which deploy shipped this change?" always has an answer. In V19 a release request in Deployments and the environment deploy that ships it were separate records. Now a deploy can name the request it carries out. V19 checks that the request is submitted, still open and covers the deploy's repository before anything is dispatched. It records the link on the deployment and in the audit log, and the request's Evidence lists every deploy that named it, with its outcome. If the link can't be saved, the deploy is not dispatched, so the record is never missing a deploy.
+
+Parity counts are unchanged: this closes a gap the desktop rerun found rather than a listed Octopus or Harness row.

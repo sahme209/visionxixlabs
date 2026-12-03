@@ -3585,6 +3585,9 @@ model DeploymentExecution {
   promotedFromExecutionId String?
   /// The change ticket (Jira issue or ServiceNow change) this deploy was made under, when required.
   changeTicket       String?
+  /// The desktop release request (TauriDeploymentRequest) this deploy carries out, when one was named.
+  /// Soft reference, re-checked against organizationId by the deploy route.
+  releaseRequestId   String?
   /// Rollbacks only: the earlier successful DeploymentExecution whose commit and digest this redeploys.
   rollbackOfExecutionId String?
   /// Rollbacks only: the branch-head commit whose (verified) workflow file runs the redeploy. The
@@ -3622,6 +3625,7 @@ model DeploymentExecution {
 
   @@index([organizationId, createdAt])
   @@index([organizationId, environmentId, createdAt])
+  @@index([organizationId, releaseRequestId, createdAt], map: "DeploymentExecution_releaseRequest_idx")
   @@unique([organizationId, idempotencyKey])
   @@unique([organizationId, workflowRunId])
 }

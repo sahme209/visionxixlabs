@@ -65,6 +65,8 @@ import { pinnedImage } from "@/lib/releaseops/serviceTargets";
 import { workflowFileAtCommit } from "@/lib/releaseops/imageWorkflowVerification";
 import { AWS_ECS_DEPLOY_WORKFLOW_FILENAME } from "@/lib/releaseops/awsEcsDeployWorkflowTemplate";
 import { appendAuditEvent, type AuditEventRepo } from "@/lib/releaseops/auditEventResponder";
+import { readReleaseRequestId } from "@/lib/releaseops/releaseRequestLink";
+import { checkReleaseRequestLink } from "@/lib/releaseops/releaseRequestLinkServer";
 import { serializeDeploymentExecution } from "@/lib/releaseops/deploymentExecutionResponder";
 import { checkLegacyEcsPromotionRequirement, evaluateDeploymentPolicy, type DeploymentPolicyRepo } from "@/lib/releaseops/deploymentPolicyGuard";
 import {
@@ -101,6 +103,7 @@ export async function runGovernedDeploy(request: NextRequest, session: GovernedD
     bypassReason?: unknown;
     stabilityReason?: unknown;
     changeTicket?: unknown;
+    releaseRequestId?: unknown;
   } | null;
   const repositoryFullName = typeof body?.repositoryFullName === "string" ? body.repositoryFullName.trim() : "";
   const environmentId = typeof body?.environmentId === "string" ? body.environmentId : "";
@@ -115,6 +118,8 @@ export async function runGovernedDeploy(request: NextRequest, session: GovernedD
   const emergencyBypass = body?.emergencyBypass === true;
   const bypassReason = typeof body?.bypassReason === "string" ? body.bypassReason.trim() : "";
   const changeTicket = typeof body?.changeTicket === "string" ? body.changeTicket.trim().slice(0, 40) || null : null;
+  const releaseRequestId = readReleaseRequestId(body?.releaseRequestId);
+  if (releaseRequestId === null) return NextResponse.json({ ok: false, error: "invalid_release_request_id" }, { status: 400 });
   if (!repositoryFullName || !environmentId || !sourceKind
     || (body?.pullRequestNumber !== undefined && (!Number.isInteger(pullRequestNumber) || (pullRequestNumber ?? 0) <= 0))) {
     return NextResponse.json({ ok: false, error: "invalid_payload" }, { status: 400 });
@@ -141,6 +146,12 @@ export async function runGovernedDeploy(request: NextRequest, session: GovernedD
   // A version rule (version-rule:<range>) only lets matching Git tags through, even on an emergency bypass.
   const versionRule = decideVersionRule(environment.tags, sourceKind, sourceRef);
   if (!versionRule.ok) return NextResponse.json(versionRule, { status: 409 });
+  // A deploy that names a release request must belong to it: a submitted, open request covering this repository.
+  if (releaseRequestId) {
+    const link = await checkReleaseRequestLink(organizationId, releaseRequestId, repositoryFullName).catch(() => undefined);
+    if (!link) return NextResponse.json({ ok: false, error: "release_requests_unavailable" }, { status: 503 });
+    if (!link.ok) return NextResponse.json(link, { status: link.error === "release_request_not_found" ? 404 : 409 });
+  }
   if (emergencyBypass) {
     if (environment.tier !== "prod") {
       return NextResponse.json({ ok: false, error: "production_bypass_only" }, { status: 400 });
@@ -454,6 +465,14 @@ export async function runGovernedDeploy(request: NextRequest, session: GovernedD
   }
 
   if (acceptedTicket) await prisma.deploymentExecution.updateMany({ where: { id: reservation.reservation.id, organizationId }, data: { changeTicket: acceptedTicket } }).catch(() => undefined);
+  // The link to the release request is the record of which deploy carried it out: without it, don't dispatch.
+  if (releaseRequestId) {
+    const linked = await prisma.deploymentExecution.updateMany({ where: { id: reservation.reservation.id, organizationId }, data: { releaseRequestId } }).then((r) => r.count === 1).catch(() => false);
+    if (!linked) {
+      await releaseDeploymentDispatch(reservationRepo, organizationId, reservation.reservation.id);
+      return NextResponse.json({ ok: false, error: "release_requests_unavailable" }, { status: 503 });
+    }
+  }
   // Evidence only: which configuration this environment resolved to at dispatch (exactly what the workflow
   // received, when it receives variables). Never blocks the deployment.
   await recordDeploymentConfigSnapshot(prisma as unknown as ConfigSnapshotRepo, { organizationId, environmentId, executionId: reservation.reservation.id, ...(workflowVariables ? { resolved: workflowVariables.resolved } : {}) });
@@ -525,9 +544,9 @@ export async function runGovernedDeploy(request: NextRequest, session: GovernedD
       kind: "release.deploy_triggered",
       subjectKind: "environment",
       subjectId: environmentId,
-      summary: `Dispatched ${workflowTarget ? `.github/workflows/${workflowTarget.workflowFile}` : "AWS ECS deploy"} from ${session.via === "api_key" ? `API key ${session.apiKeyId}` : "desktop"} for ${repositoryFullName}@${sourceRef} → ${workflowTarget ? environment.slug : imageTarget ? `${imageTarget.ecsCluster}/${imageTarget.ecsService} (${imageTarget.region})` : `${target!.ecsCluster}/${target!.ecsService} (${target!.region})`}${policy.policyId ? ` under branch policy ${policy.policyId}` : ""}${execution ? " with live observation" : " without durable observation"}${stabilityAcknowledged ? `. Deployed during a stability warning. Reason: ${stabilityReason}` : ""}${deployRisk ? `. Risk ${deployRisk.level}${deployRisk.reasons.length ? ` (${deployRisk.reasons.join("; ")})` : ""}` : ""}`,
+      summary: `Dispatched ${workflowTarget ? `.github/workflows/${workflowTarget.workflowFile}` : "AWS ECS deploy"} from ${session.via === "api_key" ? `API key ${session.apiKeyId}` : "desktop"} for ${repositoryFullName}@${sourceRef} → ${workflowTarget ? environment.slug : imageTarget ? `${imageTarget.ecsCluster}/${imageTarget.ecsService} (${imageTarget.region})` : `${target!.ecsCluster}/${target!.ecsService} (${target!.region})`}${policy.policyId ? ` under branch policy ${policy.policyId}` : ""}${execution ? " with live observation" : " without durable observation"}${stabilityAcknowledged ? `. Deployed during a stability warning. Reason: ${stabilityReason}` : ""}${deployRisk ? `. Risk ${deployRisk.level}${deployRisk.reasons.length ? ` (${deployRisk.reasons.join("; ")})` : ""}` : ""}${releaseRequestId ? `. Carries out release request ${releaseRequestId}` : ""}`,
       actorUserId: String(session.userId),
-      ...(deployRisk ? { detailJson: { risk: { level: deployRisk.level, score: deployRisk.score, reasons: deployRisk.reasons } } } : {}),
+      ...(deployRisk || releaseRequestId ? { detailJson: { ...(deployRisk ? { risk: { level: deployRisk.level, score: deployRisk.score, reasons: deployRisk.reasons } } : {}), ...(releaseRequestId ? { releaseRequestId } : {}) } } : {}),
     });
   } catch { /* best-effort */ }
 

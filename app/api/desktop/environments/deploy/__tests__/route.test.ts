@@ -4,6 +4,7 @@ import { NextRequest } from "next/server";
 const mocks = vi.hoisted(() => ({
   resolveVariables: vi.fn(async (): Promise<unknown> => []),
   blockedRelease: vi.fn(async (): Promise<unknown> => null),
+  releaseRequest: vi.fn(async (): Promise<unknown> => null),
   secretAlerts: vi.fn(async (): Promise<unknown> => ({ ok: true, data: { open: 0, alertNumbers: [] } })),
   resolveRequestDesktopSession: vi.fn(),
   findEnvironment: vi.fn(),
@@ -52,6 +53,7 @@ vi.mock("@/lib/desktop/resolveRequestDesktopSession", () => ({
 vi.mock("@/lib/db", () => ({
   prisma: {
     blockedRelease: { findUnique: mocks.blockedRelease },
+    tauriDeploymentRequest: { findFirst: mocks.releaseRequest },
     $queryRaw: mocks.snapshot,
     gitHubInstallation: {findFirst:mocks.installation},
     environment: { findUnique: mocks.findEnvironment },
@@ -414,6 +416,33 @@ describe("POST /api/desktop/environments/deploy", () => {
     mocks.blockedRelease.mockResolvedValueOnce({ reason: "old", createdAt: new Date(), unblockedAt: new Date() });
     mocks.dispatchWorkflow.mockResolvedValue({ ok: true, data: { workflowRunId: "123", runUrl: "https://api.github.test/runs/123", htmlUrl: "https://github.test/runs/123" } });
     expect((await POST(request({ repositoryFullName: "acme/widgets", environmentId: "env_1" }))).status).toBe(200);
+  });
+
+  it("records the release request a deploy carries out, and refuses one it can't belong to", async () => {
+    mocks.findEnvironment.mockResolvedValue({ id: "env_1", organizationId: "org-1" });
+    mocks.findTarget.mockResolvedValue(target);
+    mocks.resolveTenantScopedToken.mockResolvedValue({ ok: true, token: "installation-token" });
+    mocks.dispatchWorkflow.mockResolvedValue({ ok: true, data: { workflowRunId: "123", runUrl: "https://api.github.test/runs/123", htmlUrl: "https://github.test/runs/123" } });
+    const { POST } = await import("../route");
+    const open = { id: "req_1", status: "submitted", submittedAt: new Date(), closedAt: null, intakeJson: { repositoryUrls: ["https://github.com/acme/widgets"] } };
+    mocks.releaseRequest.mockResolvedValueOnce(open);
+    expect((await POST(request({ repositoryFullName: "acme/widgets", environmentId: "env_1", releaseRequestId: "req_1" }))).status).toBe(200);
+    expect(mocks.releaseRequest).toHaveBeenCalledWith(expect.objectContaining({ where: { id: "req_1", organizationId: "org-1" } }));
+    expect(mocks.updateExecution).toHaveBeenCalledWith(expect.objectContaining({ data: { releaseRequestId: "req_1" } }));
+    vi.clearAllMocks();
+    mocks.findEnvironment.mockResolvedValue({ id: "env_1", organizationId: "org-1" });
+    mocks.releaseRequest.mockResolvedValueOnce({ ...open, intakeJson: { repositoryUrls: ["https://github.com/acme/other"] } });
+    const mismatch = await POST(request({ repositoryFullName: "acme/widgets", environmentId: "env_1", releaseRequestId: "req_1" }));
+    expect(mismatch.status).toBe(409);
+    expect(await mismatch.json()).toMatchObject({ error: "release_request_repository_mismatch" });
+    mocks.releaseRequest.mockResolvedValueOnce({ ...open, closedAt: new Date(), status: "closed" });
+    expect(await (await POST(request({ repositoryFullName: "acme/widgets", environmentId: "env_1", releaseRequestId: "req_1" }))).json()).toMatchObject({ error: "release_request_closed" });
+    mocks.releaseRequest.mockResolvedValueOnce(null);
+    expect((await POST(request({ repositoryFullName: "acme/widgets", environmentId: "env_1", releaseRequestId: "req_1" }))).status).toBe(404);
+    mocks.releaseRequest.mockRejectedValueOnce(new Error("db"));
+    expect((await POST(request({ repositoryFullName: "acme/widgets", environmentId: "env_1", releaseRequestId: "req_1" }))).status).toBe(503);
+    expect((await POST(request({ repositoryFullName: "acme/widgets", environmentId: "env_1", releaseRequestId: "bad id!" }))).status).toBe(400);
+    expect(mocks.dispatchWorkflow).not.toHaveBeenCalled();
   });
 
   it("refuses any deploy to a closed preview environment", async () => {
