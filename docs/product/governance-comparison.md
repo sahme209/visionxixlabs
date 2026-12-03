@@ -379,3 +379,11 @@ Harness has a Kubernetes Delete step. In V19, deleting a resource is now a runbo
 The workflow refuses to start without a V19 runbook run id, checks that the resource exists, does a server-side dry run, writes the run id, the resource and the approved reason to the job summary, deletes with foreground cascade and confirms the resource is gone. Cluster access stays in the customer's CI (a KUBE_CONFIG secret). By design it can't delete namespaces, Secrets, volume claims, system namespaces or anything chosen by label, so an approval can't remove data or a whole namespace by mistake.
 
 Parity: H-011 (Kubernetes Delete step) moves to PARTIAL: V19 deletes by name, not by manifest path or release. Harness now counts 77 PARTIAL and 36 MISSING.
+
+## Round 42: downloaded deploy templates now run under V19 (3 December 2026)
+
+A parity audit found that the 15 deploy workflows V19 generates (Kubernetes rolling, blue/green and canary; Lambda, Cloud Run and Azure Functions; Helm, Kustomize, Azure Web Apps, Azure Container Apps, AWS Auto Scaling groups, AWS SAM, Google Cloud Functions, Google managed instance groups and SSH servers) did not match what V19 sends when it starts a workflow target. They required an `image` or `artifact` input and declared none of `environment`, `commit`, `digest` or `v19_execution`, so GitHub would have refused V19's dispatch. They also checked out the branch head instead of the commit V19 checked, which would have redeployed the newest code on a rollback.
+
+Every template now declares the four inputs (all optional, so a person can still start one by hand), checks them before anything runs and deploys `inputs.commit`. A container image is `V19_IMAGE_REPOSITORY@<digest V19 checked>`; a hand-given image that isn't that digest is refused. An AMI or Google instance template is the newest one the build tagged or labelled `v19-commit` with the commit, looked up after cloud sign-in. A new test reads the input names straight from the deploy code, so the templates and the dispatch can't drift apart again, and it runs the generated bash for valid and hostile inputs.
+
+Parity: no rows change. This makes existing PARTIAL and HAS rows (H-009, H-127 and the template rows in all three files) work as described.
