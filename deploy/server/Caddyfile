@@ -1,0 +1,13 @@
+# HTTPS for V19. Caddy gets and renews certificates automatically once DNS points here.
+# PRODUCTION_HOSTS / STAGING_HOSTS come from .env, e.g. "next.visionxixlabs.com" during the
+# parallel run and "visionxixlabs.com, www.visionxixlabs.com" after the cutover.
+{$PRODUCTION_HOSTS} {
+	encode zstd gzip
+	reverse_proxy production:3000
+}
+
+{$STAGING_HOSTS} {
+	encode zstd gzip
+	header X-Robots-Tag "noindex, nofollow"
+	reverse_proxy staging:3000
+}

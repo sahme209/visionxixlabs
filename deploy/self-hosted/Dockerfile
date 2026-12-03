@@ -11,7 +11,14 @@ COPY prisma.config.ts tsconfig*.json ./
 COPY scripts/run-native-typecheck.mjs ./scripts/run-native-typecheck.mjs
 RUN npm ci --no-audit --no-fund
 COPY . .
-RUN NODE_OPTIONS=--max-old-space-size=10240 npm run build
+# Public browser settings are compiled into the site at build time. Optional: an unset or empty one is
+# left out of the build environment, so the app's own defaults apply.
+ARG NEXT_PUBLIC_APP_URL
+ARG NEXT_PUBLIC_BASE_URL
+ARG NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY
+RUN for v in NEXT_PUBLIC_APP_URL NEXT_PUBLIC_BASE_URL NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY; do \
+      [ -n "$(printenv "$v")" ] || unset "$v"; done; \
+    NODE_OPTIONS=--max-old-space-size=10240 npm run build
 
 FROM node:24.21.0-bookworm-slim
 WORKDIR /app

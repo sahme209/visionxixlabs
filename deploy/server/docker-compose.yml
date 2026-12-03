@@ -1,0 +1,61 @@
+# V19 on our own server: production, staging, scheduled jobs and HTTPS, from images GitHub builds
+# (.github/workflows/v19-server-image.yml). The database stays on Neon; nothing here stores data
+# except Caddy's certificates. Deploy and roll back with ./deploy.sh (it sets the image tags).
+#   cp production.env.example production.env   # and staging.env, then fill them in
+#   ./deploy.sh production <commit>
+name: v19
+services:
+  caddy:
+    image: caddy:2.10.2-alpine
+    restart: unless-stopped
+    ports: ["80:80", "443:443", "443:443/udp"]
+    environment:
+      PRODUCTION_HOSTS: ${PRODUCTION_HOSTS:?set PRODUCTION_HOSTS in .env}
+      STAGING_HOSTS: ${STAGING_HOSTS:?set STAGING_HOSTS in .env}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+
+  production:
+    image: ghcr.io/sahme209/visionxixlabs:${PRODUCTION_TAG:?run ./deploy.sh production <commit>}
+    restart: unless-stopped
+    env_file: production.env
+    environment:
+      V19_RELEASE_COMMIT: ${PRODUCTION_TAG}
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/api/status').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
+      interval: 15s
+      timeout: 10s
+      retries: 20
+      start_period: 30s
+
+  staging:
+    image: ghcr.io/sahme209/visionxixlabs:${STAGING_TAG:?run ./deploy.sh staging <commit>}
+    restart: unless-stopped
+    env_file: staging.env
+    environment:
+      V19_RELEASE_COMMIT: ${STAGING_TAG}
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/api/status').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
+      interval: 15s
+      timeout: 10s
+      retries: 20
+      start_period: 30s
+
+  # Runs the crons from vercel.json against production. Off unless V19_CRON_ENABLED=true in
+  # production.env: only one host (this one OR Vercel) may run them, or top-ups and emails run twice.
+  cron:
+    image: ghcr.io/sahme209/visionxixlabs:${PRODUCTION_TAG}
+    restart: unless-stopped
+    env_file: production.env
+    environment:
+      V19_CRON_BASE_URL: http://production:3000
+    command: ["node", "deploy/self-hosted/cron.mjs"]
+    depends_on:
+      production:
+        condition: service_healthy
+
+volumes:
+  caddy-data:
+  caddy-config:

@@ -1,0 +1,94 @@
+name: V19 server image
+
+# Builds the V19 image for our own server (deploy/server) and publishes it to GitHub's container
+# registry as ghcr.io/sahme209/visionxixlabs:<commit>, for both Arm (Oracle Ampere) and x86 servers.
+# Each architecture builds natively on GitHub's free runners; nothing is deployed here.
+# Public browser settings (NEXT_PUBLIC_*) are read from Vercel's production settings during the
+# move, so both hosts serve the same values; no secret is passed into the image.
+on:
+  workflow_dispatch:
+    inputs:
+      commit:
+        description: Commit SHA on main to build (40 characters)
+        required: true
+        type: string
+
+permissions:
+  contents: read
+  packages: write
+
+concurrency:
+  group: v19-server-image-${{ inputs.commit }}
+  cancel-in-progress: false
+
+env:
+  IMAGE: ghcr.io/sahme209/visionxixlabs
+  COMMIT: ${{ inputs.commit }}
+
+jobs:
+  build:
+    name: Build (${{ matrix.arch }})
+    strategy:
+      fail-fast: true
+      matrix:
+        include:
+          - { arch: arm64, runner: ubuntu-24.04-arm }
+          - { arch: amd64, runner: ubuntu-24.04 }
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    steps:
+      - name: Inputs
+        run: '[[ "$COMMIT" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::commit must be a full SHA"; exit 1; }'
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { ref: "${{ inputs.commit }}", persist-credentials: false }
+      - name: The commit is on main
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          status=$(gh api "repos/$GITHUB_REPOSITORY/compare/$COMMIT...main" -q .status)
+          case "$status" in identical|ahead) ;; *) echo "::error::$COMMIT is not on main ($status)"; exit 1;; esac
+      - name: Add swap headroom for the production build
+        run: |
+          sudo fallocate -l 10G /mnt/v19-build.swap && sudo chmod 600 /mnt/v19-build.swap
+          sudo mkswap /mnt/v19-build.swap && sudo swapon /mnt/v19-build.swap
+      - name: Public browser settings from Vercel production
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+          VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
+        run: |
+          set -euo pipefail
+          : > /tmp/build-args
+          if [ -n "${VERCEL_TOKEN:-}" ]; then
+            npx --yes vercel@50.1.6 env pull /tmp/vercel.env --yes --environment=production --token "$VERCEL_TOKEN" --scope "$VERCEL_ORG_ID" >/dev/null
+            for v in NEXT_PUBLIC_APP_URL NEXT_PUBLIC_BASE_URL NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY; do
+              val=$(grep -E "^$v=" /tmp/vercel.env | tail -1 | cut -d= -f2- | sed -e 's/^"//' -e 's/"$//' || true)
+              [ -n "$val" ] && echo "--build-arg=$v=$val" >> /tmp/build-args
+            done
+            rm -f /tmp/vercel.env
+          fi
+          echo "Public settings passed: $(cut -d= -f2 /tmp/build-args | tr '\n' ' ')"
+      - name: Log in to the registry
+        run: echo "${{ github.token }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+      - name: Build and push
+        run: |
+          set -euo pipefail
+          mapfile -t args < /tmp/build-args
+          docker build -f deploy/self-hosted/Dockerfile "${args[@]}" \
+            --label org.opencontainers.image.source="https://github.com/$GITHUB_REPOSITORY" \
+            --label org.opencontainers.image.revision="$COMMIT" \
+            -t "$IMAGE:$COMMIT-${{ matrix.arch }}" .
+          docker run --rm "$IMAGE:$COMMIT-${{ matrix.arch }}" node deploy/self-hosted/cron.mjs --list | tail -3
+          docker push "$IMAGE:$COMMIT-${{ matrix.arch }}"
+
+  manifest:
+    name: Publish ${{ inputs.commit }}
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: One tag for both architectures
+        run: |
+          set -euo pipefail
+          echo "${{ github.token }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+          docker buildx imagetools create -t "$IMAGE:$COMMIT" "$IMAGE:$COMMIT-arm64" "$IMAGE:$COMMIT-amd64"
+          docker buildx imagetools inspect "$IMAGE:$COMMIT"
