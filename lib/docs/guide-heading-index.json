@@ -341,7 +341,7 @@
     {
       "href": "/docs/agent-gateway",
       "source": "app/docs/agent-gateway/page.tsx",
-      "sourceSha256": "147353b4b352e55b3df1307ba1d369f3c7a0a577b9bbee3dcb409767700cb094",
+      "sourceSha256": "4a2cae6ec976fc81b321ff95e012c0beb77de67e827c4ac72d0d1481f55d8217",
       "fields": [
         "Govern any AI agent.",
         "Agents ask V19 before a consequential action. A person approves the exact change, and the outcome is recorded.",
@@ -356,7 +356,9 @@
         "Release autopilot",
         "Cloud access without stored keys",
         "What this does and doesn&apos;t do",
-        "Key check on your computer"
+        "Key check on your computer",
+        "Guard Claude Code and Cursor",
+        "When V19 can&apos;t be reached"
       ]
     },
     {
