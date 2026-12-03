@@ -8,7 +8,7 @@ export const metadata: Metadata = {
 export default function ApiKeysDocsPage() {
  return <>
   <DocHeader kicker="Workspace · Security" title="Create a scoped, expiring key."
-   summary="Owners and admins manage keys on Control → API keys. Keys get only the permissions you tick, from reading status to requesting governed deployments." />
+   summary="Owners and admins manage keys on Control → API keys, or in the desktop app under Settings → API keys. Keys get only the permissions you tick, from reading status to requesting governed deployments." />
   <DocFigure src="/docs/cockpit/api-keys.webp" alt="The API keys page in the V19 cockpit in a browser" caption="API keys in the cockpit (browser), shown for a new sample workspace. Your workspace shows its own records and the controls your role allows." width={1600} height={1000} />
   <DocSection id="create" kicker="01" title="Create a key">
    <p>Name the key, choose its permissions and choose when it expires (7 to 90 days). Permissions are grouped by job:</p>

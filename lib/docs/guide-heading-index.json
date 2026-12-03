@@ -393,10 +393,10 @@
     {
       "href": "/docs/api-keys",
       "source": "app/docs/api-keys/page.tsx",
-      "sourceSha256": "32b9390047c5820ef7f7e846af616d78caec3b1db441e0ef39150e0c29cd406d",
+      "sourceSha256": "15a6e7e1927cf1e30e72a9b395b3c54ecfca79f516ef67213922993874708e17",
       "fields": [
         "Create a scoped, expiring key.",
-        "Owners and admins manage keys on Control → API keys. Keys get only the permissions you tick, from reading status to requesting governed deployments.",
+        "Owners and admins manage keys on Control → API keys, or in the desktop app under Settings → API keys. Keys get only the permissions you tick, from reading status to requesting governed deployments.",
         "Create a key",
         "Copy it once",
         "Separation of duties",
@@ -578,7 +578,7 @@
     {
       "href": "/docs/settings",
       "source": "app/docs/settings/page.tsx",
-      "sourceSha256": "8eff06e4c0410d50dc0d71dee52c4fbc43c4b8e928ee1f2b3e4e214024cc7ec1",
+      "sourceSha256": "9b67c3b5c45831b160e3f810da4c28a0a264c05f030456fe371a75a3e47fe8fd",
       "fields": [
         "Keep your profile and devices under control.",
         "Control → Settings & sessions contains Profile, Security and Sessions. Browser sign-in, workspace membership and paired desktop access are distinct.",
@@ -587,7 +587,8 @@
         "Review and revoke a paired device",
         "Revocation is not a remote wipe",
         "Desktop settings have a different scope",
-        "Find the workspace owner and members in desktop Settings"
+        "Find the workspace owner and members in desktop Settings",
+        "Manage API keys, checks, runbooks and tenants in desktop Settings"
       ]
     },
     {

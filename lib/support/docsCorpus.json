@@ -83,28 +83,28 @@
    "title": "Create a key",
    "text": "Name the key, choose its permissions and choose when it expires (7 to 90 days). Permissions are grouped by job: Approvals and policy: request approvals and report outcomes, check policy and read approval status, propose policy changes (a different admin approves them in Governance). Read: pipeline runs and environment variables, the release gate, webhook endpoints, configuration as code, certificates and their expiry, and the audit log. CI and deployments: report deployment check results, request governed deployments (every gate still applies), report deployment outputs and read the previous stage's, tag deployments and add notes. Changes outside code: record change ticket approvals, submit config, flag, policy, database and IAM changes through the gates, and deliver cloud and cluster audit records for bypass detection. Operations: start a deployment freeze (only owners and admins can end one early), report SLO request counts, and ask to run a runbook from an alert or script (a person always approves the run). Owners and admins only: stream the audit log, set config contracts, reset an error budget with a reason, manage tracked certificates, manage deployment status badges, and provision users with SCIM. Wildcard, trigger and admin permissions are not available here. To release without the desktop app, choose Release agent preset . It fills in a 90-day key that can request deployments and add notes. Its deployments run as you through every gate, and you can't approve them you",
    "source": "app/docs/api-keys/page.tsx",
-   "sourceSha256": "32b9390047c5820ef7f7e846af616d78caec3b1db441e0ef39150e0c29cd406d"
+   "sourceSha256": "15a6e7e1927cf1e30e72a9b395b3c54ecfca79f516ef67213922993874708e17"
   },
   {
    "href": "/docs/api-keys#duties",
    "title": "Separation of duties",
    "text": "The person who creates a key is recorded. Its creator can't approve deployments requested with that key. Agent gateway requests made with the key must be decided by another owner or admin. The one exception is a workspace with a single owner or admin whose team hasn't changed in the last 24 hours: that person may decide, and the audit log marks the decision as theirs.",
    "source": "app/docs/api-keys/page.tsx",
-   "sourceSha256": "32b9390047c5820ef7f7e846af616d78caec3b1db441e0ef39150e0c29cd406d"
+   "sourceSha256": "15a6e7e1927cf1e30e72a9b395b3c54ecfca79f516ef67213922993874708e17"
   },
   {
    "href": "/docs/api-keys#revoke",
    "title": "Revoke a key",
    "text": "Revoke a key from the list as soon as it may have been exposed or is no longer needed. Revocation takes effect immediately and is recorded in the audit log. A workspace can hold up to 20 active keys.",
    "source": "app/docs/api-keys/page.tsx",
-   "sourceSha256": "32b9390047c5820ef7f7e846af616d78caec3b1db441e0ef39150e0c29cd406d"
+   "sourceSha256": "15a6e7e1927cf1e30e72a9b395b3c54ecfca79f516ef67213922993874708e17"
   },
   {
    "href": "/docs/api-keys#ci",
    "title": "Use a key in CI",
    "text": "Two endpoints are built for pipelines. With read pipeline runs , GET /api/v1/environments/{\" \"}/variables returns an environment's resolved configuration and its fingerprint, so a deployment can load its settings and record which configuration it used. With report deployment check results , POST /api/v1/checks/results records the result of a deployment check for a commit; the workflow generated on the Checks page uses it when the repository has a V19_API_KEY secret. With request governed deployments from CI , a pipeline asks V19 to deploy and every gate still applies (freezes, change windows, branch policy, approvals, checks). A gate refusal returns its code, for example deploy_approval_required ; retry with the same Idempotency-Key after people approve. From Bash, use the vxl CLI: On Windows runners, call the same API from PowerShell: {`$H = @ $Body = @ | ConvertTo-Json Invoke-RestMethod -Method Post -Uri \"https://visionxixlabs.com/api/v1/deployments\" -Headers $H -ContentType \"application/json\" -Body $Body`} Store the key as a repository secret, give it only the permissions those calls need, and choose a short expiry. Each key can make up to 120 calls a minute (a 429 response carries Retry-After ), and every workspace can make at least 100,000 API calls a month. Every SDK has matching methods.",
    "source": "app/docs/api-keys/page.tsx",
-   "sourceSha256": "32b9390047c5820ef7f7e846af616d78caec3b1db441e0ef39150e0c29cd406d"
+   "sourceSha256": "15a6e7e1927cf1e30e72a9b395b3c54ecfca79f516ef67213922993874708e17"
   },
   {
    "href": "/docs/approval-workflow#risk",
@@ -1196,35 +1196,42 @@
    "title": "Change your display name",
    "text": "Open Settings & sessions → Profile . Edit Display name , then choose Save profile . Names must contain 1–80 characters; the server trims surrounding whitespace and normalizes repeated spaces. This changes your own account name, not the workspace name. The profile form cannot change your sign-in email or workspace permissions. If saving is not confirmed, refresh to inspect the saved name before trying again; a failed response does not prove that the change was rolled back.",
    "source": "app/docs/settings/page.tsx",
-   "sourceSha256": "8eff06e4c0410d50dc0d71dee52c4fbc43c4b8e928ee1f2b3e4e214024cc7ec1"
+   "sourceSha256": "9b67c3b5c45831b160e3f810da4c28a0a264c05f030456fe371a75a3e47fe8fd"
   },
   {
    "href": "/docs/settings#security",
    "title": "Understand the Security tab",
    "text": "Security shows the sign-in email and browser-session status. It is not a password, MFA or role-management form. Use Members and roles for workspace access. Signing out ends the browser session; paired desktop sessions remain independent.",
    "source": "app/docs/settings/page.tsx",
-   "sourceSha256": "8eff06e4c0410d50dc0d71dee52c4fbc43c4b8e928ee1f2b3e4e214024cc7ec1"
+   "sourceSha256": "9b67c3b5c45831b160e3f810da4c28a0a264c05f030456fe371a75a3e47fe8fd"
   },
   {
    "href": "/docs/settings#sessions",
    "title": "Review and revoke a paired device",
    "text": "Open Sessions . V19 lists active pairings belonging to your account in the current workspace, with device label, platform, app version when available and last-seen time. It does not show bearer tokens or provider credentials. An unavailable list is not proof that no devices exist. Choose Revoke device , check the named device in the confirmation and confirm. The selected pairing loses access to protected APIs; this does not sign out your browser or revoke other devices. If the result is unconfirmed, refresh the session list before retrying. This revokes the pairing. It does not uninstall the app, erase local files, revoke an independent provider credential or prove that earlier work was cancelled.",
    "source": "app/docs/settings/page.tsx",
-   "sourceSha256": "8eff06e4c0410d50dc0d71dee52c4fbc43c4b8e928ee1f2b3e4e214024cc7ec1"
+   "sourceSha256": "9b67c3b5c45831b160e3f810da4c28a0a264c05f030456fe371a75a3e47fe8fd"
   },
   {
    "href": "/docs/settings#desktop",
    "title": "Desktop settings have a different scope",
    "text": "This guide describes browser account settings. The desktop Agent has its own settings and saved session. Use the desktop installation guide for installation and pairing, and confirm the active account and workspace in the app before acting. For the desktop Settings shortcut and browser workspace scope, see View the audit log from desktop Settings .",
    "source": "app/docs/settings/page.tsx",
-   "sourceSha256": "8eff06e4c0410d50dc0d71dee52c4fbc43c4b8e928ee1f2b3e4e214024cc7ec1"
+   "sourceSha256": "9b67c3b5c45831b160e3f810da4c28a0a264c05f030456fe371a75a3e47fe8fd"
   },
   {
    "href": "/docs/settings#desktop-workspace-access",
    "title": "Find the workspace owner and members in desktop Settings",
    "text": "In paired versions that show the owner, open Settings → General and look below the workspace ID and device time zone. The Owner row uses accepted owner records from that workspace. Access & roles previews up to three accepted members. Choose View permissions to open the member and role view. If workspace members are unavailable, use Refresh members . If the list can't load, that doesn't mean the workspace has no owner or members. Check that the app is paired to the intended workspace before relying on the result. Invite member , when available, opens Control → Members in the browser. The desktop rechecks your permission and the browser requires the same account and workspace with a current membership. If the browser asks you to return to desktop Permissions, verify the browser account and workspace, then re-open the shortcut from desktop.",
    "source": "app/docs/settings/page.tsx",
-   "sourceSha256": "8eff06e4c0410d50dc0d71dee52c4fbc43c4b8e928ee1f2b3e4e214024cc7ec1"
+   "sourceSha256": "9b67c3b5c45831b160e3f810da4c28a0a264c05f030456fe371a75a3e47fe8fd"
+  },
+  {
+   "href": "/docs/settings#desktop-workspace-admin",
+   "title": "Manage API keys, checks, runbooks and tenants in desktop Settings",
+   "text": "Settings → API keys lists the workspace's active keys with their permissions, creator, last use and expiry. Owners and admins can create a key there, with the same permissions, 1 to 90 day expiry and optional IP allowlist as Control → API keys . The secret is shown once, with Copy secret ; V19 never shows it again. Revoke ends a key immediately, cancels requests it made that haven't started, and is recorded in the audit log. Keys can only be created from a paired desktop session, never with another key, and new keys wait while the workspace is enrolled in Governance. Settings → Checks & runbooks lists every deployment check in stage order (blocking or advisory, on or off) with its latest reported result and run link, and every runbook with its steps, the approval each step needs, the workflow it starts and its recent runs. Settings → Tenants lists each tenant with its rollout ring, its environments and what each one runs now; archived tenants are hidden until you ask. Any member can read these screens. Adding or editing checks, writing or running runbooks and onboarding tenants stay in the cockpit, linked from each screen. If a list can't be loaded the screen says so, rather than showing it empty.",
+   "source": "app/docs/settings/page.tsx",
+   "sourceSha256": "9b67c3b5c45831b160e3f810da4c28a0a264c05f030456fe371a75a3e47fe8fd"
   },
   {
    "href": "/docs/source-modes#local-files",
