@@ -1,10 +1,11 @@
 /** @vitest-environment jsdom */
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { cleanup, render, screen, within } from "@testing-library/react";
-const io = vi.hoisted(() => ({ repos: vi.fn(), comps: vi.fn(), runs: vi.fn(), envs: vi.fn(), incidents: vi.fn(), releases: vi.fn(), triggers: vi.fn(), keys: vi.fn(), roles: ["viewer"] as string[] }));
+const io = vi.hoisted(() => ({ repos: vi.fn(), comps: vi.fn(), runs: vi.fn(), envs: vi.fn(), incidents: vi.fn(), releases: vi.fn(), triggers: vi.fn(), keys: vi.fn(), feeds: vi.fn(), readFeed: vi.fn(), feedUpdate: vi.fn(), checkResults: vi.fn(), roles: ["viewer"] as string[] }));
 vi.mock("next/navigation", () => ({ redirect: vi.fn(() => { throw new Error("redirect"); }) }));
 vi.mock("@/lib/auth/currentContext", () => ({ currentContext: async () => ({ isAuthenticated: true, organizationId: "org_s", roles: io.roles }) }));
-vi.mock("@/lib/db", () => ({ prisma: { repository: { findMany: io.repos }, component: { findMany: io.comps }, deploymentExecution: { findMany: io.runs }, environment: { findMany: io.envs }, deploymentIncident: { findMany: io.incidents }, release: { findMany: io.releases }, pushDeployTrigger: { findMany: io.triggers }, apiKey: { findMany: io.keys } } }));
+vi.mock("@/lib/releaseops/imageFeedsRead", () => ({ readImageFeed: io.readFeed }));
+vi.mock("@/lib/db", () => ({ prisma: { repository: { findMany: io.repos }, component: { findMany: io.comps }, deploymentExecution: { findMany: io.runs }, environment: { findMany: io.envs }, deploymentIncident: { findMany: io.incidents }, release: { findMany: io.releases }, pushDeployTrigger: { findMany: io.triggers }, apiKey: { findMany: io.keys }, imageFeed: { findMany: io.feeds, updateMany: io.feedUpdate }, deploymentCheckResult: { findMany: io.checkResults } } }));
 import Page from "../page";
 
 beforeEach(() => {
@@ -17,6 +18,7 @@ beforeEach(() => {
   io.releases.mockResolvedValue([]);
   io.triggers.mockResolvedValue([]);
   io.keys.mockResolvedValue([]);
+  io.feeds.mockResolvedValue([]);
   io.roles = ["viewer"];
 });
 afterEach(cleanup);
@@ -118,4 +120,28 @@ it("asks for a deploy-scoped API key before offering a Git trigger", async () =>
   const section = within(screen.getByRole("region", { name: "Git triggers" }));
   expect(section.getByText(/Create an API key with the/)).toBeTruthy();
   expect(section.queryByRole("button", { name: "Add Git trigger" })).toBeNull();
+});
+it("shows an image feed's versions with the commit CI built each one from and where it is deployed", async () => {
+  const digest = `sha256:${"a".repeat(64)}`;
+  io.feeds.mockResolvedValue([{ id: "f1", name: "api-images", kind: "ecr", config: { region: "us-east-1", roleArn: "arn:aws:iam::123456789012:role/r", repository: "api" }, image: "123456789012.dkr.ecr.us-east-1.amazonaws.com/api", lastReadAt: null, lastError: null }]);
+  io.readFeed.mockResolvedValue({ ok: true, versions: [{ tags: ["1.4.0"], digest, pushedAt: "2026-12-01T00:00:00.000Z" }] });
+  io.feedUpdate.mockResolvedValue({ count: 1 });
+  io.checkResults.mockResolvedValue([{ artifactDigest: digest, releaseRef: "abcdef1234567" }]);
+  io.runs.mockResolvedValue([{ artifactDigest: digest, environmentId: "stg", repositoryFullName: "acme/api", sourceCommitSha: "abcdef1234", status: "completed", conclusion: "success", createdAt: new Date() }]);
+  render(await Page({ searchParams: Promise.resolve({ feed: "f1" }) }));
+  const section = within(screen.getByRole("region", { name: "Image feeds" }));
+  expect(section.getByText("123456789012.dkr.ecr.us-east-1.amazonaws.com/api")).toBeTruthy();
+  const row = within(section.getByRole("table")).getByRole("row", { name: /1\.4\.0/ });
+  expect(row.textContent).toContain("abcdef1");
+  expect(row.textContent).toContain("Staging");
+  expect(io.readFeed.mock.calls[0][0]).toMatchObject({ kind: "ecr", workspaceId: "org_s", feedName: "api-images" });
+  expect(io.feedUpdate).toHaveBeenCalledWith({ where: { id: "f1", organizationId: "org_s" }, data: { lastReadAt: expect.any(Date), lastError: null } });
+  expect(section.queryByRole("button", { name: "Add image feed" })).toBeNull();
+});
+it("explains a feed that could not be read", async () => {
+  io.feeds.mockResolvedValue([{ id: "f1", name: "api-images", kind: "acr", config: {}, image: "acme01.azurecr.io/api", lastReadAt: null, lastError: null }]);
+  io.readFeed.mockResolvedValue({ ok: false, error: "acr_exchange_http_401" });
+  io.feedUpdate.mockResolvedValue({ count: 1 });
+  render(await Page({ searchParams: Promise.resolve({ feed: "f1" }) }));
+  expect(within(screen.getByRole("region", { name: "Image feeds" })).getByText(/AcrPull/)).toBeTruthy();
 });
