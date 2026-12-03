@@ -95,6 +95,26 @@ export const CHECK_LIBRARY: readonly LibraryEntry[] = [
     source: gh("treosh/lighthouse-ci-action", "12.6.2"), edit: ["inputs"],
   },
   {
+    id: "snyk-dependencies", category: "Security", summary: "Tests a Node.js project's dependencies for known vulnerabilities with Snyk and fails on high or critical ones. Needs a SNYK_TOKEN repository secret (a free Snyk account works). Snyk publishes one action per language; change the path for Python, Go, Maven and others.",
+    check: { key: "snyk-deps", name: "Snyk dependency scan", kind: "marketplace_action", stage: "validate", mode: "blocking", spec: { action: "snyk/actions/node", commit: "9adf32b1121593767fc3c057af55b55db032dc04", inputs: ["command=test", "args=--severity-threshold=high"], secrets: ["SNYK_TOKEN"] } },
+    source: { release: "v1.0.0", url: "https://github.com/snyk/actions/releases/tag/v1.0.0", verifiedOn: "2026-12-03" }, edit: ["action", "inputs"],
+  },
+  {
+    id: "sonarqube-scan", category: "Code quality", summary: "Runs a SonarQube Server or SonarQube Cloud analysis of the repository. Needs SONAR_TOKEN and SONAR_HOST_URL repository secrets and a sonar-project.properties file; turn on the quality gate in your project to fail on it.",
+    check: { key: "sonarqube", name: "SonarQube analysis", kind: "marketplace_action", stage: "validate", mode: "advisory", spec: { action: "SonarSource/sonarqube-scan-action", commit: "70bad232163b09d998ea0707ee80c0ec80798c16", inputs: ["args=-Dsonar.qualitygate.wait=true"], secrets: ["SONAR_TOKEN", "SONAR_HOST_URL"] } },
+    source: { release: "v8.5.1", url: "https://github.com/SonarSource/sonarqube-scan-action/releases/tag/v8.5.1", verifiedOn: "2026-12-03" }, edit: ["inputs"],
+  },
+  {
+    id: "ansible-lint", category: "Infrastructure", summary: "Lints Ansible playbooks and roles with ansible-lint and fails on rule violations.",
+    check: { key: "ansible-lint", name: "Ansible lint", kind: "marketplace_action", stage: "validate", mode: "advisory", spec: { action: "ansible/ansible-lint", commit: "b5609548ec49df35aabb89b6cb71de8f398cd195", inputs: ["working_directory=."] } },
+    source: { release: "v26.11.1", url: "https://github.com/ansible/ansible-lint/releases/tag/v26.11.1", verifiedOn: "2026-12-03" }, edit: ["inputs"],
+  },
+  {
+    id: "pulumi-preview", category: "Infrastructure", summary: "Runs pulumi preview for a stack so the release records what infrastructure would change; it never applies changes. Needs a PULUMI_ACCESS_TOKEN repository secret, plus your cloud sign-in step if the program reads cloud state.",
+    check: { key: "pulumi-preview", name: "Pulumi preview", kind: "marketplace_action", stage: "validate", mode: "advisory", spec: { action: "pulumi/actions", commit: "0ce33695f880624d4f27bd6db25e680c7df4d551", inputs: ["command=preview", "stack-name=acme/web/staging", "work-dir=infra"], secrets: ["PULUMI_ACCESS_TOKEN"] } },
+    source: { release: "v7.2.0", url: "https://github.com/pulumi/actions/releases/tag/v7.2.0", verifiedOn: "2026-12-03" }, edit: ["inputs"],
+  },
+  {
     id: "health-smoke", category: "Release gates", summary: "Fails the release if the health endpoint does not answer 200 within 1.5 seconds after deploy.",
     check: { key: "health-smoke", name: "Health endpoint smoke test", kind: "smoke_test", stage: "verify", mode: "blocking", spec: { url: "https://staging.example.com/health", expectStatus: 200, maxLatencyMs: 1500 } },
     edit: ["url"],
