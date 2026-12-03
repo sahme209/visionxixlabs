@@ -68,8 +68,10 @@ function requestedOperationText(evidence: TimedExecution["evidence"]): string | 
 }
 
 /** A rollback step's conclusion can't prove what is live afterwards, so say what is known in plain words. */
-function rollbackText(status: string): string {
+function rollbackText(status: string, runCompleted: boolean): string {
   if (status === "not_started") return "Rollback step: didn't run.";
+  // While the workflow is still queued or running, "unknown" only means GitHub hasn't reported it yet.
+  if (status === "unknown" && !runCompleted) return "Rollback step: not reported yet.";
   if (status === "in_progress") return "Rollback step: running.";
   if (status === "unknown") return "Rollback step: ran. V19 can't confirm what is live after it, so check the environment.";
   return `Rollback step: reported ${status.replaceAll("_", " ")}. V19 can't confirm what is live after it, so check the environment.`;
@@ -87,7 +89,7 @@ export function DeploymentWorkflowEvidence({ execution }: { execution: TimedExec
       <p>Workflow run: {execution.workflowRunId || "Not yet identified"}</p>
       <p>Last observed: {observation} · saved observation, not a live check</p>
       <p className="flex items-center gap-1.5">{(() => { const t = runResultTone(execution.status, execution.conclusion); return <StatusIconChip tone={t.tone} shape={t.shape} size={11}/>; })()}GitHub workflow: {execution.status.replaceAll("_", " ")}{execution.conclusion ? ` · ${execution.conclusion}` : ""}</p>
-      <p>{rollbackText(execution.rollbackStatus)}</p>
+      <p>{rollbackText(execution.rollbackStatus, execution.status === "completed")}</p>
       <p>V19 records what GitHub reports about the run. It doesn&apos;t independently check the running application.</p>
     </div>
   );
