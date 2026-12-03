@@ -10,16 +10,31 @@ service and reached only over its API), wrapped in V19's governance. We do not w
 scratch. GitHub stays fully supported for customers and stays V19's main home until Samir says yes,
 in writing, to moving a repository.
 
-## Build, wrap or leave
+## Full GitHub parity, and where V19 is better
 
-| GitHub area | V19 | Phase |
+Goal (Samir, 3 Dec 2026): every GitHub feature, done better where it matters to regulated buyers.
+V19's edge is one approval rule and one signed audit trail from commit to production, all runnable
+inside the customer's network. Name: **V19 Code** (V19 Keel was dropped: keel.sh and Spinnaker Keel
+are existing deployment tools).
+
+| GitHub feature | V19 Code | Phase |
 | --- | --- | --- |
-| Git hosting, PRs, issues, packages, Actions-compatible CI | Wrap Forgejo | 1–4 |
-| Branch protection tied to deploy approvals, secrets, releases with evidence | Build (much already in V19) | 2 |
-| Runners | Build our own (reuse the Homeport pull-agent idea) | 3 |
-| Security scanning | Wrap open-source scanners, gate deploys on findings | 4 |
-| AI review, cross-host code search | Build on V19 AI | 5 |
-| Codespaces, Marketplace, social features | Leave | never |
+| Repos, branches, tags, forks, LFS, web editor, blame, signed commits | Forgejo | 1–2 |
+| Pull requests, review, suggested changes, CODEOWNERS, rulesets, required checks | Forgejo + V19 approval on protected merges | 2 |
+| Orgs, teams, audit log, IP allow list, REST API, webhooks | Forgejo + V19 roles, audit and API | 2 |
+| Actions, reusable workflows, artifacts, caches | Forgejo Actions (GitHub-compatible YAML), build once and deploy that digest | 3 |
+| Hosted / self-hosted runners | V19 Runner (reuses the Homeport pull agent) | 3 |
+| Merge queue | Build; also waits on change windows and error budgets | 4 |
+| Packages and container registry | Forgejo packages; only signed, scanned artifacts promote | 4 |
+| Issues, Projects, Wiki | Forgejo + V19 Tickets, boards driven by deploy state | 4 |
+| Dependabot, code scanning, secret scanning and push protection, SBOM | Renovate, OSV, Semgrep, Gitleaks, Syft; findings gate deploys | 4 |
+| Pages | Homeport hosting platform | 4 |
+| SSO (SAML/OIDC), SCIM | Forgejo OIDC + V19 sign-in | 4 |
+| Larger/GPU runners, Discussions, Gists, advisories, code search | Build/wrap | 5 |
+| Copilot review, chat and coding agent | V19 AI, inside the customer's network, agents behind the V19 guard | 5 |
+| Codespaces | devcontainers + open-source code-server on the customer's servers | 5 |
+| Environments, releases, secrets, attestations, Insights, Marketplace | Already in V19 | done |
+| Sponsors | Not relevant to company code | never |
 | Mac build machines, app-store signing | Stay on GitHub macOS runners (paid change needs Samir's OK) | later |
 
 ## Phases and gates
