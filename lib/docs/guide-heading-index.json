@@ -177,7 +177,7 @@
     {
       "href": "/docs/releaseops",
       "source": "app/docs/releaseops/page.tsx",
-      "sourceSha256": "28fbf5421f1035854eb8412e3736589e1f2340c256cc354db931a6176189f59b",
+      "sourceSha256": "c735540b1d0b2db2c1ed52dad79a392124fa7a040fb68d98ca0d145994845f02",
       "fields": [
         "ReleaseOps overview.",
         "ReleaseOps is the deployment-governance workflow inside V19 Agent. It records and coordinates work around existing source-control, CI/CD, infrastructure, change-management, and communication systems.",
@@ -196,11 +196,13 @@
         "Argo CD and Flux",
         "Stability early warning",
         "Lambda, Cloud Run and Azure Functions",
-        "Verification signals from Sentry and Datadog",
+        "Verification signals from errors and monitors",
         "Connect release signals",
         "Service targets and image promotion",
         "Workflow targets: deploy with your own pipeline",
-        "Change tickets from Jira or ServiceNow"
+        "Change tickets from Jira or ServiceNow",
+        "Cloud alarms with no stored keys",
+        "CI results from CircleCI, Buildkite and Azure Pipelines"
       ]
     },
     {

@@ -24,7 +24,7 @@ export function verifyRelease(s: VerificationSignals): Verification {
     if (fatal.length >= 3 || events >= 100) raise(2, `${fatal.length} new error ${fatal.length === 1 ? "issue" : "issues"} (${events} events) first seen in this release.`);
     else if (s.newIssues.length > 0) raise(1, `${s.newIssues.length} new ${s.newIssues.length === 1 ? "issue" : "issues"} first seen in this release.`);
   }
-  if (s.monitors === null) missing.push("monitors (connect Datadog)");
+  if (s.monitors === null) missing.push("monitors (connect a monitoring tool such as Datadog, CloudWatch or Splunk)");
   else {
     if (s.monitors.alerting > 0) raise(2, `${s.monitors.alerting} ${s.monitors.alerting === 1 ? "monitor is" : "monitors are"} alerting.`);
     if (s.monitors.warning > 0) raise(1, `${s.monitors.warning} ${s.monitors.warning === 1 ? "monitor is" : "monitors are"} warning.`);

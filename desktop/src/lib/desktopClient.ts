@@ -2628,14 +2628,14 @@ function validOperationUuid(value:string){return typeof value==='string'&&/^[a-f
 export type BatchProviderId = "prefect" | "dagster" | "argo_workflows";
 export interface ReleaseSignalsDto {
   release: string;
-  incidents: { pagerduty: number | null; opsgenie: number | null; incidentio?: number | null; rootly?: number | null };
+  incidents: { pagerduty: number | null; opsgenie: number | null; incidentio?: number | null; rootly?: number | null; splunk_oncall?: number | null; firehydrant?: number | null; grafana_oncall?: number | null };
   newIssues: Array<{ title: string; level: string | null; count: number | null; url: string | null }> | null;
   monitors: { alerting: number; warning: number; ok: number; noData: number } | null;
   staleFlags: string[] | null;
   unavailable: string[];
   verification: { verdict: "healthy" | "investigate" | "unhealthy" | "no_signals"; reasons: string[]; missing: string[] };
 }
-export type SignalProviderId = "argo_cd" | "flux" | "pagerduty" | "opsgenie" | "sentry" | "datadog" | "launchdarkly" | "unleash" | "jenkins" | "prometheus" | "incidentio" | "rootly" | "dynatrace" | "newrelic" | "honeycomb";
+export type SignalProviderId = "argo_cd" | "flux" | "pagerduty" | "opsgenie" | "sentry" | "datadog" | "launchdarkly" | "unleash" | "jenkins" | "prometheus" | "incidentio" | "rootly" | "dynatrace" | "newrelic" | "honeycomb" | "splunk_observability" | "checkly" | "elastic" | "aws_cloudwatch" | "azure_monitor" | "splunk_oncall" | "firehydrant" | "grafana_oncall" | "circleci" | "buildkite" | "azure_pipelines";
 export interface SignalConnectionState { provider: SignalProviderId; label?: string; connected?: boolean; status: string; settings?: Record<string, string | number>; inventoryCount?: number | null; lastValidatedAt?: string | null; authority: "observation_only" }
 export interface BatchConnectionState { provider: BatchProviderId; label?: string; connected?: boolean; status: string; baseUrl?: string | null; namespace?: string | null; inventoryCount?: number | null; lastValidatedAt?: string | null; authority: "observation_only" }
 
