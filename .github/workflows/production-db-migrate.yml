@@ -40,6 +40,10 @@ jobs:
       - name: Install locked migration tooling
         run: npm ci --ignore-scripts
 
+      # The migration preflight imports the app's database client, which is generated code.
+      - name: Generate the Prisma client
+        run: npm run db:generate
+
       - name: Confirm production database access is configured
         env:
           DATABASE_URL: ${{ secrets.DATABASE_URL }}

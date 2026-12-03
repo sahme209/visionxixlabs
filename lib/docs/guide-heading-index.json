@@ -177,7 +177,7 @@
     {
       "href": "/docs/releaseops",
       "source": "app/docs/releaseops/page.tsx",
-      "sourceSha256": "de55c4a6273ae58efed81848941ea13f00a06858c7971e2765b44ef5f850546b",
+      "sourceSha256": "a6bc3ec3782184907a10faf9f09ddb408200d7138324041f1c51e1ddffe58bb5",
       "fields": [
         "ReleaseOps overview.",
         "ReleaseOps is the deployment-governance workflow inside V19 Agent. It records and coordinates work around existing source-control, CI/CD, infrastructure, change-management, and communication systems.",
@@ -405,7 +405,7 @@
     {
       "href": "/docs/webhooks",
       "source": "app/docs/webhooks/page.tsx",
-      "sourceSha256": "9828a88d87912f4a92483c5834a85f6995d78ebb8fd4edf811f53417790cd119",
+      "sourceSha256": "effe4a6f10ddcf457baef50988c681f1f83e2d89569d7884a1b85d4161e9f7bb",
       "fields": [
         "Receive signed events.",
         "Owners and admins add endpoints on Control → Webhooks. V19 posts a JSON event for each subscribed kind, signs it with the endpoint's secret, and retries failures.",
@@ -413,7 +413,8 @@
         "Verify every delivery",
         "The secret is shown once",
         "Retries",
-        "Which addresses are accepted"
+        "Which addresses are accepted",
+        "Send events to Discord, Google Chat or Slack"
       ]
     },
     {
