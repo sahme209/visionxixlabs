@@ -3,13 +3,14 @@
  * copies") on the workspace's connected Forgejo / Gitea server, each with a
  * freshness verdict from the pure standbyCopy kernel.
  *
- * GET only, read-only on the server. Session-auth, owner/admin (same rule as
+ * GET only, read-only on the Forgejo server (it only refreshes V19's own
+ * "last checked" time). Session-auth, owner/admin (same rule as
  * the connection itself). Never returns the token.
  */
 
 import { NextResponse } from "next/server";
 import { currentContext } from "@/lib/auth/currentContext";
-import { loadForgejoCredential } from "@/lib/integrations/forgejo/forgejoConnection";
+import { loadForgejoCredential, recordForgejoCheck } from "@/lib/integrations/forgejo/forgejoConnection";
 import { listForgejoMirrors } from "@/lib/integrations/forgejo/forgejoServer";
 import { assessStandbyCopy, describeStandbyCopy } from "@/lib/integrations/forgejo/standbyCopy";
 
@@ -34,6 +35,7 @@ export async function GET(req: Request) {
 
   try {
     const mirrors = await listForgejoMirrors(credential, { signal: AbortSignal.any([req.signal, AbortSignal.timeout(15_000)]) });
+    await recordForgejoCheck(ctx.organizationId, "ok");
     const now = new Date();
     const copies = mirrors.map((mirror) => {
       const assessment = assessStandbyCopy({ mirrorUpdatedAt: mirror.mirrorUpdatedAt, mirrorInterval: mirror.mirrorInterval, now });
@@ -50,6 +52,7 @@ export async function GET(req: Request) {
     return reply(200, { ok: true, data: { connected: true, copies } });
   } catch (error) {
     const code = error instanceof Error && error.message === "forgejo_auth_failed" ? "forgejo_auth_failed" : "forgejo_api_failed";
+    if (code === "forgejo_auth_failed") await recordForgejoCheck(ctx.organizationId, "auth_failed");
     return reply(502, { ok: false, error: code });
   }
 }

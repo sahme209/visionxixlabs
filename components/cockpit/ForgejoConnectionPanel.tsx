@@ -202,7 +202,7 @@ export function ForgejoConnectionPanel() {
               value={baseUrl} onChange={(e) => setBaseUrl(e.target.value)} disabled={busy} />
           </label>
           <label className="block text-[11px] text-zinc-400">
-            Access token (read access to repositories)
+            Access token (read access to repositories; write access too if you want the merge check)
             <input className={fieldClass} type="password" required autoComplete="off"
               value={token} onChange={(e) => setToken(e.target.value)} disabled={busy} />
           </label>

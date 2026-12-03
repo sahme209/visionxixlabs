@@ -55,10 +55,46 @@ are existing deployment tools).
 - `scripts/forge/mirror-github.mjs`: creates pull mirrors of GitHub repos; dry run unless `--apply`;
   never touches a repository that is not a mirror; never writes to GitHub.
 - `scripts/forge/check-standby.mjs`: fails when a required copy is missing or older than 60 minutes.
-- Cockpit: **Repositories → Self-hosted Git server → Standby copies** lists each pull mirror on the
+- Cockpit: **Integrations → V19 Code (Forgejo)** (`/control/integrations/forgejo`) connects the server
+  and shows **Standby copies**, each pull mirror on the
   connected server with Up to date / Behind / Stale, from `lib/integrations/forgejo/standbyCopy.ts`
   (route `GET /api/dashboard/forgejo-connection/standby-copies`, owner/admin, read-only).
 - Demo: `devops_pipeline` step 16.
 
 Not yet live: the Forgejo server itself is started once the Oracle VM from the "Move off Vercel"
 work is up. Nothing in phase 1 moves code off GitHub or costs money.
+
+## Phase 2 — merge check (first piece)
+
+V19 posts the commit status **`v19/merge-check`** on the head commit of every open pull request on
+the connected Forgejo / Gitea server. Requiring that context in the server's branch protection means
+a pull request can't merge into a branch that deploys to a governed environment until V19's rules
+pass. The rules are the repository's deploy rules (`BranchEnvironmentPolicy`) whose branch pattern
+matches the pull request's target branch, so one definition governs both merge and deploy.
+
+Better than a plain "required reviews" setting:
+
+- An approval only counts on the exact head commit, from someone other than the author; dismissed or
+  stale approvals never count, and a reviewer's latest review wins (a later "request changes" blocks).
+- A change-ticket rule (CHG / INC / REQ number in the title, description or a label) is enforced
+  before merge, not only at deploy time.
+- Required tests use the same `requiredCheckNames` as deploys; V19's own status is never counted.
+
+What it is not (yet): a separate click-to-approve step in V19, code-owner review, or freeze and
+change-window checks at merge time (those still gate the deploy).
+
+Pieces:
+
+- Kernel `lib/integrations/forgejo/mergeCheck.ts` (pure; closed-union reasons, description ≤ 140 chars).
+- Client `lib/integrations/forgejo/forgejoMergeCheckClient.ts`: reads open pull requests, reviews and
+  the head commit's statuses; the only write is `POST /repos/{owner}/{repo}/statuses/{sha}`, and only
+  when the verdict changed. Needs a token with repository write access; a read-only token gets
+  "can read but can't post statuses" and nothing else changes.
+- Runner `lib/integrations/forgejo/forgejoMergeCheckRun.ts`: every Forgejo repository registered in V19
+  on the connected server; one audit event (`forgejo.merge_check.posted`) per posted verdict.
+- Triggers: cockpit **Integrations → V19 Code → Merge check → Check now**
+  (`POST /api/dashboard/forgejo-connection/merge-checks`, owner/admin, same-origin) and the cron
+  `/api/cron/forgejo-merge-checks` every 5 minutes.
+- Register a Forgejo repository in the desktop app: **Settings → Repositories**, provider **V19 Code
+  (Forgejo / Gitea)**, with its https:// address.
+- Demo: `devops_pipeline` step 17.

@@ -35,7 +35,7 @@ it('discovers existing Outlook and ServiceNow settings without inventing connect
  }
  for(const href of ['/account/integrations/outlook','/account/integrations/servicenow'])expect(io.link.mock.calls.find(([props])=>props.href===href)?.[0].prefetch).toBe(false);
  expect(io.connections).toHaveBeenCalledTimes(1);
- expect(io.connections.mock.calls[0][0].where.provider.in).toEqual(['slack','teams','linear','airflow',...SIGNAL_PROVIDERS]);
+ expect(io.connections.mock.calls[0][0].where.provider.in).toEqual(['slack','teams','linear','airflow','forgejo',...SIGNAL_PROVIDERS]);
 });
 
 it('keeps new setup controls unavailable to a read-only viewer while showing provider purpose',async()=>{
@@ -65,4 +65,21 @@ it('does not expose setup links or query records without current membership',asy
  expect(screen.queryByRole('heading',{name:'Outlook'})).toBeNull();
  expect(screen.queryByRole('link',{name:'Open ServiceNow settings'})).toBeNull();
  expect(io.connections).not.toHaveBeenCalled();expect(io.cloud).not.toHaveBeenCalled();
+});
+
+it('shows V19 Code (Forgejo) with its real stored state and a manage link only for admins',async()=>{
+ io.context.mockResolvedValue({isAuthenticated:true,organizationId:'org-current',userId:'user-current',email:'owner@example.test',roles:['owner']});io.admin.mockReturnValue(true);
+ io.connections.mockResolvedValue([{provider:'forgejo',status:'active',scopesJson:{},lastValidatedAt:new Date()}]);
+ render(await Integrations());
+ const row=screen.getByRole('heading',{name:'V19 Code (Forgejo)'}).closest('article')!;
+ expect(row.textContent).toMatch(/Connected/);
+ expect(row.textContent).toMatch(/standby copies/i);
+ expect(screen.getByRole('link',{name:'Manage V19 Code'}).getAttribute('href')).toBe('/control/integrations/forgejo');
+});
+
+it('shows V19 Code as not connected, with no setup link for a read-only viewer',async()=>{
+ render(await Integrations());
+ const row=screen.getByRole('heading',{name:'V19 Code (Forgejo)'}).closest('article')!;
+ expect(row.textContent).toMatch(/Not connected/);
+ expect(screen.queryByRole('link',{name:/V19 Code/})).toBeNull();
 });

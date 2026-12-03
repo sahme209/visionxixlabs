@@ -1,0 +1,50 @@
+/**
+ * GET/POST /api/cron/forgejo-merge-checks — every 5 minutes, runs the V19
+ * merge check for each workspace with an active Forgejo / Gitea connection.
+ * Bearer CRON_SECRET guard; 503 when unset. One workspace failing never stops
+ * the others.
+ */
+
+import { NextResponse, type NextRequest } from "next/server";
+import { loadAppEnv } from "@/lib/config/env";
+import { prisma } from "@/lib/db";
+import { runForgejoMergeChecksForOrganization } from "@/lib/integrations/forgejo/forgejoMergeCheckRun";
+
+export const dynamic = "force-dynamic";
+export const runtime = "nodejs";
+export const maxDuration = 60;
+
+export async function GET(req: NextRequest) { return handle(req); }
+export async function POST(req: NextRequest) { return handle(req); }
+
+async function handle(req: NextRequest): Promise<NextResponse> {
+  const env = loadAppEnv();
+  if (!env.cronSecret) return NextResponse.json({ ok: false, reason: "cron_not_configured" }, { status: 503 });
+  if ((req.headers.get("authorization") ?? "") !== `Bearer ${env.cronSecret}`) {
+    return NextResponse.json({ ok: false, reason: "cron_unauthorized" }, { status: 401 });
+  }
+  const connections = await prisma.tenantIntegrationConnection.findMany({
+    where: { provider: "forgejo", status: "active", revokedAt: null },
+    select: { organizationId: true },
+    take: 200,
+  }).catch(() => [] as Array<{ organizationId: string }>);
+
+  const deadline = AbortSignal.timeout(55_000);
+  let workspaces = 0;
+  let posted = 0;
+  let failed = 0;
+  for (const { organizationId } of connections) {
+    if (deadline.aborted) break;
+    try {
+      const summary = await runForgejoMergeChecksForOrganization(organizationId, { signal: deadline });
+      workspaces += 1;
+      for (const repository of summary.repositories) {
+        if (repository.ok) posted += repository.outcomes.filter((outcome) => outcome.result === "posted").length;
+        else failed += 1;
+      }
+    } catch {
+      failed += 1;
+    }
+  }
+  return NextResponse.json({ ok: true, workspaces, posted, failed });
+}
