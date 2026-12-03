@@ -131,21 +131,49 @@ def make_client(api_key: Optional[str], base_url: Optional[str]) -> VisionXIXLab
     )
 
 
+API_KEY_REFUSED = "V19 refused the API key (it may be revoked or mistyped). Check VXL_API_KEY."
+_SERVER_MESSAGE_LIMIT = 160
+
+
+def describe_api_error(e: VXLApiError) -> str:
+    """One plain sentence for an API error: never the raw body, HTML or internal error codes."""
+    status = e.status
+    if e.code == "invalid_response":
+        text = ("V19 could not be reached: something else answered (a proxy, captive portal or "
+                "wrong VXL_API_BASE can cause this).")
+    elif status == 401:
+        text = API_KEY_REFUSED
+    elif status == 403:
+        text = "This API key isn't allowed to do that. Check its scopes in V19."
+    elif status == 404:
+        text = "V19 couldn't find that. Check the ID, or VXL_API_BASE if you set it."
+    elif status == 429:
+        text = "Too many requests, or this workspace's API quota is used up. Try again later."
+    elif status >= 500:
+        text = "V19 had a problem answering. Try again in a moment."
+    else:
+        text = "V19 refused the request."
+    detail = " ".join((e.server_message or "").split())
+    if detail and "<" not in detail:
+        if len(detail) > _SERVER_MESSAGE_LIMIT:
+            detail = detail[:_SERVER_MESSAGE_LIMIT - 1].rstrip() + "…"
+        text += f" V19 said: {detail}"
+    return f"{text} (HTTP {status})" if status else text
+
+
 def handle_api_call(fn: Any) -> Dict[str, Any]:
     """Wrap an SDK call so VXLApiError + network errors map to clean exits."""
     try:
         return fn()  # type: ignore[no-any-return]
     except VXLApiError as e:
-        sys.stderr.write(color(
-            f"vxl: API error {e.status} ({e.code}): {e.message}\n", ANSI_RED,
-        ))
+        sys.stderr.write(color(f"vxl: {describe_api_error(e)}\n", ANSI_RED))
         if e.retry_after_seconds:
             sys.stderr.write(color(
                 f"     retry-after: {e.retry_after_seconds}s\n", ANSI_DIM,
             ))
         sys.exit(EXIT_API_ERROR)
-    except OSError as e:
-        sys.stderr.write(color(f"vxl: network error: {e}\n", ANSI_RED))
+    except OSError:
+        sys.stderr.write(color("vxl: V19 could not be reached. Check your network connection and try again.\n", ANSI_RED))
         sys.exit(EXIT_NETWORK_ERROR)
 
 
@@ -874,6 +902,15 @@ _KUBECTL_SUBCOMMANDS = frozenset("get describe logs explain top diff exec port-f
 _HELM_SUBCOMMANDS = frozenset("install upgrade rollback uninstall delete list ls status get history template lint show search repo dependency pull push package test version env plugin registry diff".split())
 
 
+_PROTECTED_BRANCHES = frozenset(("main", "master", "production", "prod", "release"))
+
+
+def _branch_name(refspec: str) -> str:
+    """The destination branch of a git push refspec: +HEAD:refs/heads/main -> main."""
+    name = refspec.split(":")[-1].lstrip("+")
+    return name[len("refs/heads/"):] if name.startswith("refs/heads/") else name
+
+
 def _classify_segment(segment: str) -> Optional[str]:
     w = _words(segment)
     if not w:
@@ -941,7 +978,10 @@ def _classify_segment(segment: str) -> Optional[str]:
         return None
     if tool == "git" and first == "push":
         forced = any(x in ("-f", "--force", "--force-with-lease", "--mirror", "--delete", "-d") or x.startswith("--force") for x in rest) or any(x.startswith("+") or x.startswith(":") for x in verbs[1:])
-        default_branch = any(x.split(":")[-1].lstrip("+") in ("main", "master", "production", "prod", "release") for x in verbs[1:])
+        default_branch = any(_branch_name(x) in _PROTECTED_BRANCHES for x in verbs[1:])
+        if forced and default_branch:
+            # Rewriting or deleting the default branch can destroy its history: the riskiest kind.
+            return "delete_resource"
         if forced:
             return "run_command"
         return "merge" if default_branch else None
@@ -1101,10 +1141,44 @@ def _arm_guard_deadline(target: str, on_error: str) -> None:
     signal.alarm(GUARD_DEADLINE_SECONDS)
 
 
+GUARD_UNREACHABLE = "V19 could not be reached, so this command was blocked."
+GUARD_KEY_REFUSED = ("V19 refused the API key (it may be revoked or mistyped). Check VXL_API_KEY: it needs the "
+                     "governance:read and governance:request scopes. This command was blocked.")
+GUARD_NO_KEY = ("No V19 API key is set, so this command was blocked. Set VXL_API_KEY to a key with the "
+                "governance:read and governance:request scopes.")
+GUARD_UNEXPECTED = "V19 could not check this command because of an unexpected error, so it was blocked."
+
+
+def _guard_fail(args: argparse.Namespace, message: str, may_open: bool) -> NoReturn:
+    """Answer when V19 gave no decision: block, unless --on-error open is set AND V19 was only unreachable."""
+    if may_open and args.on_error == "open":
+        sys.stderr.write("vxl guard: V19 could not check this command; letting it through because --on-error open is set.\n")
+        _guard_reply(args.target, "pass")
+    else:
+        _guard_reply(args.target, "deny", message)
+    sys.exit(EXIT_OK)
+
+
+def _guard_api_error(args: argparse.Namespace, e: VXLApiError) -> NoReturn:
+    # Only "can't reach V19" (something else answered, or a 5xx) may be let through by --on-error open.
+    # A refused key or any other 4xx is V19 answering, so it always blocks.
+    if e.status in (401, 403):
+        _guard_fail(args, GUARD_KEY_REFUSED, may_open=False)
+    if e.code == "invalid_response" or e.status >= 500:
+        _guard_fail(args, GUARD_UNREACHABLE, may_open=True)
+    _guard_fail(args, f"V19 could not check this command (HTTP {e.status}), so it was blocked.", may_open=False)
+
+
 def cmd_guard(args: argparse.Namespace) -> None:
     """Hook entry point: always exits 0 and answers in the hook's own JSON."""
     try:
         _run_guard(args)
+    except VXLApiError as e:
+        _guard_api_error(args, e)
+    except OSError:
+        _guard_fail(args, GUARD_UNREACHABLE, may_open=True)
+    except Exception:  # noqa: BLE001 - a crash must never let a risky command through by default
+        _guard_fail(args, GUARD_UNEXPECTED, may_open=True)
     finally:
         import signal
         if hasattr(signal, "SIGALRM"):
@@ -1124,18 +1198,10 @@ def _run_guard(args: argparse.Namespace) -> None:
         _guard_reply(target, "pass")
         sys.exit(EXIT_OK)
 
-    def unreachable(why: str) -> NoReturn:
-        if args.on_error == "open":
-            sys.stderr.write(f"vxl guard: {why}; letting the command through because --on-error open is set.\n")
-            _guard_reply(target, "pass")
-        else:
-            _guard_reply(target, "deny", f"V19 could not check this command ({why}), so it was blocked. Fix the connection to V19 and try again.")
-        sys.exit(EXIT_OK)
-
     _arm_guard_deadline(target, args.on_error)
     api_key = args.api_key or os.environ.get("VXL_API_KEY")
     if not api_key:
-        unreachable("no V19 API key: set VXL_API_KEY to a key with governance:read and governance:request")
+        _guard_fail(args, GUARD_NO_KEY, may_open=True)
     cwd = data.get("cwd") if isinstance(data.get("cwd"), str) else os.getcwd()
     target_name = args.repo or os.path.basename(os.path.normpath(cwd)) or "local"
     shown = redact_command(command.strip())
@@ -1161,14 +1227,14 @@ def _run_guard(args: argparse.Namespace) -> None:
             sys.exit(EXIT_OK)
         if not (isinstance(request, dict) and (request.get("mayProceed") is True or request.get("reason") in ("awaiting_approval", "deployment_freeze_active"))):
             state.forget(key)
-            result = client.request_agent_approval(action_kind=action["actionKind"], target=target_name, summary=summary, environment=action["environment"], agent_name=args.agent)
+            result = client.request_agent_approval(action_kind=action["actionKind"], target=target_name, summary=summary, environment=action["environment"], agent_name=args.agent or GUARD_AGENT_NAMES.get(args.target, "coding-agent"))
             request = result.get("request") if isinstance(result, dict) else None
     except VXLApiError as e:
-        unreachable(f"V19 answered {e.status} {e.code}")
-    except OSError as e:
-        unreachable(f"network error: {e}")
+        _guard_api_error(args, e)
+    except OSError:
+        _guard_fail(args, GUARD_UNREACHABLE, may_open=True)
     if not isinstance(request, dict):
-        unreachable("unexpected answer from V19")
+        _guard_fail(args, GUARD_UNEXPECTED, may_open=True)
     if request.get("mayProceed") is True:
         # One approval lets this exact command through once; running it again asks again.
         state.forget(key)
@@ -1192,6 +1258,7 @@ def _run_guard(args: argparse.Namespace) -> None:
 
 
 GUARD_TARGETS = ["claude-code", "cursor", "copilot"]
+GUARD_AGENT_NAMES = {"claude-code": "Claude Code", "cursor": "Cursor", "copilot": "GitHub Copilot"}
 
 
 def guard_hook_config(target: str, on_error: str, program: Optional[str] = None) -> Dict[str, Any]:
@@ -1210,6 +1277,9 @@ def guard_hook_config(target: str, on_error: str, program: Optional[str] = None)
 
 
 def cmd_guard_config(args: argparse.Namespace) -> None:
+    script = os.path.realpath(__file__)
+    if not os.access(script, os.X_OK):
+        sys.stderr.write(f"vxl guard config: {script} is not executable, so the hook can't start it. Run: chmod +x {_shlex.quote(script)}\n")
     print(json.dumps(guard_hook_config(args.target, args.on_error), indent=2))
     sys.exit(EXIT_OK)
 
@@ -1280,7 +1350,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_guard = sub.add_parser("guard", help="Agent hook: send risky shell commands to V19 before they run (Claude Code, Cursor, GitHub Copilot).")
     p_guard.add_argument("--for", dest="target", choices=GUARD_TARGETS, default="claude-code", help="Which agent calls the hook.")
     p_guard.add_argument("--on-error", choices=["closed", "open"], default="closed", help="When V19 can't be reached: block risky commands (closed, default) or let them through (open).")
-    p_guard.add_argument("--agent", default="coding-agent", help="Agent name shown to approvers.")
+    p_guard.add_argument("--agent", default=None, help="Agent name shown to approvers (default: the agent named by --for, e.g. Claude Code).")
     p_guard.add_argument("--repo", help="Target shown to approvers (default: the working folder's name).")
     p_guard_sub = p_guard.add_subparsers(dest="guard_cmd")
     p_guard_cfg = p_guard_sub.add_parser("config", help="Print the hook settings to paste into the agent's config.")

@@ -58,12 +58,15 @@ class VXLApiError(Exception):
         code: str,
         message: str,
         retry_after_seconds: Optional[int] = None,
+        server_message: Optional[str] = None,
     ) -> None:
         super().__init__(f"HTTP {status} · {code} · {message}")
         self.status = status
         self.code = code
         self.message = message
         self.retry_after_seconds = retry_after_seconds
+        # The human-readable `message` field of a JSON error body, when there was one.
+        self.server_message = server_message
 
 
 class VisionXIXLabs:
@@ -578,29 +581,45 @@ class VisionXIXLabs:
         req = urllib.request.Request(url, data=data, method=method, headers=headers)
         try:
             with urllib.request.urlopen(req, timeout=self.timeout_seconds) as resp:
-                raw = resp.read().decode("utf-8")
-                return json.loads(raw) if raw else {}
+                status = resp.status
+                raw = resp.read().decode("utf-8", errors="replace")
         except urllib.error.HTTPError as e:
-            raw = e.read().decode("utf-8", errors="replace")
-            status = e.code
-            code = "http_error"
-            message = raw or f"HTTP {status}"
+            raise _api_error_from_http(e) from None
+        if not raw:
+            return {}
+        try:
+            return json.loads(raw)
+        except ValueError:
+            # A captive portal, proxy or login page answered instead of the V19 API.
+            raise VXLApiError(
+                status, "invalid_response",
+                "The server's answer was not JSON, so it did not come from the V19 API "
+                "(a proxy, captive portal or wrong VXL_API_BASE can cause this).",
+            ) from None
+
+
+def _api_error_from_http(e: "urllib.error.HTTPError") -> VXLApiError:
+    raw = e.read().decode("utf-8", errors="replace")
+    status = e.code
+    code = "http_error"
+    message = raw or f"HTTP {status}"
+    server_message: Optional[str] = None
+    retry_after = None
+    try:
+        parsed = json.loads(raw)
+        if isinstance(parsed.get("error"), str):
+            code = parsed["error"]
+        if isinstance(parsed.get("message"), str):
+            message = server_message = parsed["message"]
+    except Exception:
+        pass
+    retry_header = e.headers.get("Retry-After") if e.headers else None
+    if retry_header:
+        try:
+            retry_after = int(retry_header)
+        except ValueError:
             retry_after = None
-            try:
-                parsed = json.loads(raw)
-                if isinstance(parsed.get("error"), str):
-                    code = parsed["error"]
-                if isinstance(parsed.get("message"), str):
-                    message = parsed["message"]
-            except Exception:
-                pass
-            retry_header = e.headers.get("Retry-After") if e.headers else None
-            if retry_header:
-                try:
-                    retry_after = int(retry_header)
-                except ValueError:
-                    retry_after = None
-            raise VXLApiError(status, code, message, retry_after) from None
+    return VXLApiError(status, code, message, retry_after, server_message)
 
 
 # ============================ webhook verification ============================
