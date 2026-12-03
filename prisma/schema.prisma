@@ -3366,6 +3366,31 @@ model ServiceDeploymentTarget {
   @@index([organizationId])
 }
 
+/// Git trigger: deploy a repository to one environment when a branch receives a push, or when a named
+/// workflow succeeds on that branch. It deploys through a chosen API key, as that key's owner, so every
+/// gate a person meets still applies, and revoking the key or removing its owner stops the trigger.
+model PushDeployTrigger {
+  id                 String    @id @default(cuid())
+  organizationId     String
+  repositoryFullName String
+  branch             String
+  environmentId      String
+  /// "push" or "workflow_success"
+  event              String    @default("push")
+  /// Workflow name to wait for when event is "workflow_success"; empty means any workflow.
+  workflowName       String?
+  apiKeyId           String
+  createdByUserId    String
+  createdAt          DateTime  @default(now())
+  lastFiredAt        DateTime?
+  /// "dispatched" or the refusal reason of the last attempt.
+  lastOutcome        String?
+  lastCommitSha      String?
+
+  @@unique([organizationId, repositoryFullName, branch, environmentId], map: "PushDeployTrigger_target_key")
+  @@index([repositoryFullName])
+}
+
 /// Per-repository deploy target that runs the customer's own GitHub Actions workflow (any cloud or
 /// platform). V19 applies every gate, then dispatches the workflow with the environment, the exact
 /// commit and, when CI reported one, the build-once digest.

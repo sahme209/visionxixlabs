@@ -5,16 +5,18 @@
  * idempotently dispatches the parsed payload via the pure responder.
  */
 
-import { NextResponse, type NextRequest } from "next/server";
+import { NextResponse, after, type NextRequest } from "next/server";
 import { prisma } from "@/lib/db";
 import {
   verifyGitHubSignature,
   dispatchGitHubWebhook,
   type GithubWebhookRepo,
 } from "@/lib/releaseops/githubWebhookResponder";
+import { fireGitDeployTriggersForDelivery } from "@/lib/releaseops/gitDeployTriggersServer";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
+export const maxDuration = 60;
 
 export async function POST(req: NextRequest): Promise<Response> {
   const secret = process.env.GITHUB_WEBHOOK_SECRET;
@@ -51,6 +53,17 @@ export async function POST(req: NextRequest): Promise<Response> {
     prisma as unknown as GithubWebhookRepo,
     { deliveryId, eventKind, payload },
   );
+  // Git triggers run after GitHub has its answer, and only on a first delivery: a redelivery is ignored
+  // here, and each trigger's per-commit idempotency key stops it deploying twice anyway.
+  if (r.body.ok && r.body.data && !r.body.data.idempotent && r.body.data.outcome === "accepted" && (eventKind === "push" || eventKind === "workflow_run")) {
+    try {
+      after(async () => {
+        try { await fireGitDeployTriggersForDelivery(eventKind, payload); } catch { /* recorded per trigger */ }
+      });
+    } catch (err) {
+      console.error("[GitHub Webhook] Git triggers could not be scheduled:", err instanceof Error ? err.name : "unknown");
+    }
+  }
   return NextResponse.json(r.body, { status: r.status });
 }
 

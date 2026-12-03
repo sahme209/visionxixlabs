@@ -118,7 +118,7 @@ export const RIVAL_COMPARISONS: readonly RivalComparison[] = [
         { topic: "Moving over", v19: "Paste an Octopus deployment process (Config-as-Code OCL or API JSON); V19 creates the environments. Production services are free for 6 months after your first import.", rival: "" },
       ],
     ),
-    audit: { path: "docs/product/parity/octopus-verified.md", summary: "We checked 454 Octopus features against V19's code on 3 December 2026: 167 fully covered, 110 partly, 45 missing and 132 outside V19's agentless design." },
+    audit: { path: "docs/product/parity/octopus-verified.md", summary: "We checked 454 Octopus features against V19's code on 3 December 2026: 169 fully covered, 109 partly, 44 missing and 132 outside V19's agentless design." },
     next: { label: "Import an Octopus process", href: "/switch" },
   },
   {
