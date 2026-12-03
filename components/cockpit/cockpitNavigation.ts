@@ -1,5 +1,5 @@
 import type { LucideIcon } from "lucide-react";
-import { Home, ShieldCheck, Bot, Plug, CreditCard, Users, Settings, ScrollText, BookOpen, LayoutGrid, Workflow, LineChart, SlidersHorizontal, ListChecks, Boxes, Webhook, Import, Activity, Building2, GitCompareArrows } from "lucide-react";
+import { Home, ShieldCheck, Bot, Plug, CreditCard, Users, Settings, ScrollText, BookOpen, LayoutGrid, Workflow, LineChart, SlidersHorizontal, ListChecks, Boxes, Webhook, Import, Activity, Building2, GitCompareArrows, Ticket } from "lucide-react";
 
 /**
  * Single source of truth for the V19 cockpit navigation. The sidebar, the
@@ -15,6 +15,7 @@ export const COCKPIT_NAV_GROUPS: CockpitNavGroup[] = [
     { href: "/control", label: "Overview", icon: Home, goKey: "o", keywords: "home dashboard first deploy" },
     { href: "/control/governance", label: "Governance", icon: ShieldCheck, goKey: "g", keywords: "approvals policy environments freeze" },
     { href: "/control/runs", label: "Runs", icon: Activity, goKey: "r", keywords: "pipeline deployments history run map" },
+    { href: "/control/tickets", label: "Tickets", icon: Ticket, goKey: "t", keywords: "issues jira linear release draft" },
     { href: "/control/changes", label: "Changes", icon: GitCompareArrows, goKey: "c", keywords: "change tickets diff" },
     { href: "/control/insights", label: "Insights", icon: LineChart, goKey: "i", keywords: "dora metrics charts" },
     { href: "/control/services", label: "Services", icon: Boxes, goKey: "s", keywords: "catalog components" },

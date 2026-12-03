@@ -174,7 +174,7 @@ jobs:
       - name: Server files from this commit
         run: |
           set -euo pipefail
-          ssh v19-server 'install -d -m 750 /opt/v19'
+          ssh v19-server 'install -d -m 750 /opt/v19 /opt/v19/sites'
           scp -q deploy/server/docker-compose.yml deploy/server/Caddyfile deploy/server/deploy.sh v19-server:/opt/v19/
           ssh v19-server 'chmod 750 /opt/v19/deploy.sh && cd /opt/v19 && umask 077 && touch .env production.env staging.env'
       - name: Settings for ${{ needs.preflight.outputs.slot }} (from Vercel production; values are never printed)

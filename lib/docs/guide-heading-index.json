@@ -60,7 +60,7 @@
     {
       "href": "/docs/surfaces",
       "source": "app/docs/surfaces/page.tsx",
-      "sourceSha256": "7a3656436a3c9d741e0ac54acd44f4fcbe5d208bb0a08bcc6f5497c29e04974c",
+      "sourceSha256": "b413c6c7da03773885f13d1db5d97b32125e19be3dac6acdb9be26963145bd93",
       "fields": [
         "Find the right place to work.",
         "Use the desktop for operational work and the website for public guidance. Start from the task you need to complete, then check its access and next decision.",
@@ -492,7 +492,7 @@
     {
       "href": "/docs/workspaces",
       "source": "app/docs/workspaces/page.tsx",
-      "sourceSha256": "cc7ac3925abde32f6c5a5e08bfcbc4b4b9ed71a74169caa500ec88ee42d74a51",
+      "sourceSha256": "b60354ad8f29deab110c4d2e5a6bf12e3e6f31e72da42e7d07facf71a9ca582b",
       "fields": [
         "Choose the workspace before you act.",
         "The sidebar identifies the active workspace and your roles. Choosing a workspace selects existing access; it never creates membership or grants permissions.",
@@ -610,7 +610,7 @@
     {
       "href": "/docs/audit-logs",
       "source": "app/docs/audit-logs/page.tsx",
-      "sourceSha256": "ed2a7a03c40528c4dacb31ef5768a8fd9abf04631d85968a589915e8a5208a96",
+      "sourceSha256": "c91f2122675d614b5f14008b9ceb04d793af768b295df57bd0e524284abbada7",
       "fields": [
         "Read the evidence, not just the status.",
         "A saved decision, an attempted action and an observed external result answer different questions.",
@@ -626,7 +626,8 @@
         "Run a user access review",
         "Download all workspace data",
         "Approvals recorded like signatures",
-        "Find production changes made outside V19"
+        "Find production changes made outside V19",
+        "Map changes to a regulation"
       ]
     },
     {

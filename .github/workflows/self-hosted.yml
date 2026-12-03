@@ -8,6 +8,7 @@ on:
     paths:
       - "deploy/self-hosted/**"
       - "deploy/server/**"
+      - "deploy/forge/**"
       - "vercel.json"
       - ".dockerignore"
       - ".github/workflows/self-hosted.yml"
@@ -67,6 +68,27 @@ jobs:
           docker compose config -q
           echo "STAGING_TAG=$(git rev-parse HEAD)" >> .env && docker compose config staging caddy -q
           bash -n deploy.sh
+
+      - name: Website Caddy works with no extra sites, and with the forge site added
+        working-directory: deploy/server
+        run: |
+          set -euo pipefail
+          check() { docker run --rm -e PRODUCTION_HOSTS=next.example.com -e STAGING_HOSTS=staging.example.com \
+            -v "$PWD/Caddyfile:/etc/caddy/Caddyfile:ro" -v "$1:/etc/caddy/sites:ro" \
+            caddy:2.10.2-alpine caddy validate --config /etc/caddy/Caddyfile; }
+          empty=$(mktemp -d); check "$empty"
+          withforge=$(mktemp -d); sed 's/__FORGE_HOST__/code.example.com/' ../forge/forge.caddy.template > "$withforge/forge.caddy"
+          check "$withforge"
+
+      - name: Forge compose is valid on its own and beside the website stack
+        working-directory: deploy/forge
+        run: |
+          set -euo pipefail
+          cp env.example .env
+          docker compose config -q
+          docker compose --profile standalone config -q
+          docker compose -f docker-compose.yml -f docker-compose.shared.yml config -q
+          bash -n enable-on-server.sh
 
       - name: Migrations ran
         run: test "$(docker compose ps -a migrate --format '{{.ExitCode}}')" = "0"

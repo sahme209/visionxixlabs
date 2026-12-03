@@ -34,6 +34,6 @@ export const ACCESSIBILITY_CRITERIA: readonly AccessibilityCriterion[] = [
 
 export const ACCESSIBILITY_SHORTCUTS: ReadonlyArray<{ surface: string; shortcuts: ReadonlyArray<readonly [string, string]> }> = [
   { surface: "Website", shortcuts: [["⌘K", "Search the site"], ["↑ ↓, Home, End", "Move through results"], ["Enter / Esc", "Open a result / close the search"]] },
-  { surface: "Web workspace (Control)", shortcuts: [["⌘K", "Command menu: every page and action"], ["?", "Keyboard shortcuts list"], ["g then o, g, r, c, i", "Go to Overview, Governance, Runs, Changes, Insights"], ["g then m, u, l, e, h", "Go to Members, Usage & billing, Audit & Security, Settings, Help"]] },
+  { surface: "Web workspace (Control)", shortcuts: [["⌘K", "Command menu: every page and action"], ["?", "Keyboard shortcuts list"], ["g then o, g, r, t, c, i", "Go to Overview, Governance, Runs, Tickets, Changes, Insights"], ["g then m, u, l, e, h", "Go to Members, Usage & billing, Audit & Security, Settings, Help"]] },
   { surface: "Desktop app", shortcuts: [["⌘K or ⌘⇧P", "Command menu: views and recent releases"], ["⌘1 – ⌘8", "Agent, Deployments, Repositories, Documentation, Runbooks, Batches, Apps & Skills, Tickets"], ["⌘,", "Settings"]] },
 ];
