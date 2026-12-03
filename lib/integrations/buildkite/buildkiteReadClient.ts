@@ -8,7 +8,7 @@ import type { JenkinsJob, JenkinsResult } from "../jenkins/jenkinsReadClient";
  * branch. GET https://api.buildkite.com/v2/organizations/{org}/builds?per_page=100 with an API access token
  * that has read_builds. Only the newest 100 builds are read, so a pipeline with no build among them is not
  * listed. GET only: never creates, rebuilds or cancels builds. Tokens may be the older plain form or the
- * current dotted bkua_<id>.<secret> form (seen on a real account on 2026-12-03). Live API read is pending.
+ * current dotted bkua_<id>.<secret> form (seen on a real account on 2026-12-03). Live read passed on a real organization (2026-12-03).
  */
 const STATE: Record<string, JenkinsResult> = { passed: "SUCCESS", failed: "FAILURE", failing: "FAILURE", running: "IN_PROGRESS", scheduled: "IN_PROGRESS", creating: "IN_PROGRESS", blocked: "IN_PROGRESS", canceled: "ABORTED", canceling: "ABORTED", skipped: "NOT_BUILT", not_run: "NOT_BUILT" };
 export const validBuildkiteOrg = (v: string) => /^[a-z0-9][a-z0-9-]{0,99}$/.test(v);

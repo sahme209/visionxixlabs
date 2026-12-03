@@ -517,7 +517,7 @@ export const INTEGRATIONS: ReadonlyArray<Integration> = [
     blurb: "Read-only newest build per pipeline, for the Agent and release checks.",
     category: "orchestration",
     activation: "manual_paste",
-    status: "beta",
+    status: "live",
     cta: "Connect in Settings → Release signals",
     permissionsSummary: "API token with read_builds · no creating, rebuilding or cancelling builds",
     writeAccess: "none",
