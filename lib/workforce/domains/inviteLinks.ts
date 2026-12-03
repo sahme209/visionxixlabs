@@ -159,7 +159,7 @@ export const ROLE_LABEL: Record<InviteRole, { label: string; description: string
   },
   security_reviewer: {
     label: "Security Reviewer",
-    description: "Reads findings, approvals, audit trail. Can vote on approvals but not initiate engineer actions.",
+    description: "Reads findings, approvals, audit trail. Can vote on approvals but not initiate engineer actions. The Approver template.",
   },
   finance_viewer: {
     label: "Finance Viewer",
@@ -167,7 +167,7 @@ export const ROLE_LABEL: Record<InviteRole, { label: string; description: string
   },
   read_only: {
     label: "Read-Only",
-    description: "Reads dashboards. No vote, no run, no manage.",
+    description: "Reads the workspace and the audit log and downloads evidence. No vote, no run, no manage. The Auditor template.",
   },
 };
 

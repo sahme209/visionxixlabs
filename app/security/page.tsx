@@ -16,25 +16,25 @@ export const metadata: Metadata = {
   alternates: { canonical: "/security" },
 };
 const AREAS = [
-  {title:"Identity and current permissions",detail:"Sign-in hands off from the browser to a scoped desktop session. The service checks roles and actions; seeing a button never grants authority.",href:"/docs/permissions-model",label:"Read the permissions model"},
-  {title:"Credentials and stored content",detail:"Custody differs by connector. Session-vault and redaction code exist; packaged storage, scopes, revocation and recovery are verified separately.",href:"/docs/security-model",label:"Read the security model"},
-  {title:"Review and execution boundaries",detail:"Review, execution and platform checks depend on the operation and version. Full Governance Intelligence coverage and activation are not complete.",href:"/docs/approval-workflow",label:"Understand the approval workflow"},
-  {title:"Recorded outcomes and audit context",detail:"Supported paths record who acted, what was decided and what happened. A record or a green workflow alone does not prove health or recovery.",href:"/docs/audit-logs",label:"Understand recorded activity"},
+  {title:"Identity and current permissions",detail:"You sign in through your browser, which hands a scoped session to the desktop app. The server checks your role on every action; seeing a button never grants authority.",href:"/docs/permissions-model",label:"Read the permissions model"},
+  {title:"Credentials and stored content",detail:"Connector credentials are encrypted and scoped to your workspace; the desktop app keeps your session in the system keychain. Common secret formats are masked before they are stored or sent in notifications.",href:"/docs/security-model",label:"Read the security model"},
+  {title:"Review and execution boundaries",detail:"The exact change is proposed, someone other than the requester reviews it, and it runs as a separate step. Approvals expire, and production rules come from your workspace policy.",href:"/docs/approval-workflow",label:"Understand the approval workflow"},
+  {title:"Recorded outcomes and audit context",detail:"Each governed action records who acted, what was decided and what happened. A green workflow alone is not treated as a healthy release; verification checks are recorded too.",href:"/docs/audit-logs",label:"Understand recorded activity"},
 ] as const;
 const LIMITS = [
-  "Signing, installation, sessions and update trust vary by release and platform. Check the download facts.",
-  "AWS validation needs the broker and your IAM setup; analysis is preview-grade. Azure and GCP live paths are still being verified.",
-  "Local Terraform apply is disabled. A generated plan is for review, not proof a change ran.",
-  "Tenant isolation, retention, backup, incident response and permission paths need a deployment-specific assessment.",
+  "Installers are signed per platform; the download page lists how each one is signed and how to verify it.",
+  "AWS connects through an IAM role you create; its inventory and security views are in preview. Azure and Google Cloud connections are in preview.",
+  "Terraform runs in your CI, never in V19. V19 verifies the saved plan and records the result.",
+  "Workspace isolation has not yet been tested by an independent party. Retention, backup and incident response are described on the Trust page.",
 ];
 export default function SecurityPage(){
  return <div className="axiom-canvas min-h-screen text-zinc-100"><Navigation/>
   <main className="public-reading-marketing-page">
-   <PageHero eyebrow="V19 · Security" title="Know the boundary." muted="Verify the workflow." lead="Understand the access, decision and evidence behind an action. Assess the exact workflow and version instead of relying on a badge or a broad promise." note="This page describes source-level controls and known limits. It is not a completed security assessment or proof that every deployment path is qualified." />
+   <PageHero eyebrow="V19 · Security" title="Know the boundary." muted="Verify the workflow." lead="See who can do what, what gets reviewed and what gets recorded, for every governed action." note="This page describes how V19's controls work and their known limits. It is not an independent security assessment; the Trust page has the self-assessment and vendor-review documents." />
    <section aria-labelledby="action-assessment"><h2 id="action-assessment" className="text-xl font-medium tracking-tight">How to assess an action</h2><p className="mt-3 max-w-3xl text-[15px] leading-7 text-zinc-400">One action moves through five checks. Each one confirms something specific and passes it to the next. If a check fails, the action stops there.</p><div className="mt-6"><PipeFlow stages={SECURITY_ASSESSMENT_STAGES} label="How to assess an action" /></div></section>
    <SecurityScreens />
    <section aria-label="Where your data goes"><DataBoundaryDiagram /></section>
-   <section aria-labelledby="control-areas" className="public-security-controls"><div className="public-section-intro"><p>// Control boundaries</p><h2 id="control-areas">Inspect a specific control.</h2><p className="mt-3 max-w-2xl text-sm leading-7 text-zinc-400">Implementation notes are not independent assurance. Follow the relevant guide, then verify the configured operation.</p></div>{AREAS.map((area,index)=><PublicFeaturePanel key={area.title} eyebrow={`0${index+1} / Control area`} title={area.title} copy={area.detail} reverse={index%2===1} visualLabel="Control boundary · explanatory diagram" action={{href:area.href,label:area.label}} visual={<ol className="public-security-boundary" aria-label={`${area.title} boundary`}>{[
+   <section aria-labelledby="control-areas" className="public-security-controls"><div className="public-section-intro"><p>// Control boundaries</p><h2 id="control-areas">Inspect a specific control.</h2><p className="mt-3 max-w-2xl text-sm leading-7 text-zinc-400">Each area links to the guide that explains it in detail.</p></div>{AREAS.map((area,index)=><PublicFeaturePanel key={area.title} eyebrow={`0${index+1} / Control area`} title={area.title} copy={area.detail} reverse={index%2===1} visualLabel="Control boundary · explanatory diagram" action={{href:area.href,label:area.label}} visual={<ol className="public-security-boundary" aria-label={`${area.title} boundary`}>{[
      ["Browser sign-in", "Scoped desktop session", "Current roles and actions"],
      ["Connector-specific custody", "Scopes and revocation", "Separate recovery verification"],
      ["Exact proposal", "Independent review", "Separate execution"],

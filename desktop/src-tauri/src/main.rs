@@ -21,6 +21,7 @@ mod tray;
 mod ticket_export;
 mod verification;
 mod window_state;
+mod updates;
 
 use tauri::{Manager, WindowEvent};
 
@@ -56,6 +57,7 @@ fn main() {
         .plugin(tauri_plugin_shell::init())
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_store::Builder::new().build())
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .invoke_handler(tauri::generate_handler![
             get_system_info,
             managed_policy::get_managed_policy,
@@ -114,6 +116,9 @@ fn main() {
             config::set_api_endpoint,
             tray::set_tray_badge,
             tray::set_tray_pending_list,
+            updates::update_support,
+            updates::update_check,
+            updates::update_install,
         ])
         .setup(|app| {
             // Opt-in crash reporter: a local note only; the web side decides whether it is sent.

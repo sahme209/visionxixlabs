@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 const m = vi.hoisted(() => ({ ctx: vi.fn(), admin: true, findMany: vi.fn(), audit: vi.fn() }));
 vi.mock("@/lib/auth/currentContext", () => ({ currentContext: m.ctx }));
-vi.mock("@/lib/auth/platformAdmin", () => ({ isAdminOrOwner: () => m.admin }));
+vi.mock("@/lib/auth/platformAdmin", () => ({ canReadAuditEvidence: () => m.admin }));
 vi.mock("@/lib/audit/secureAudit", () => ({ record: m.audit }));
 vi.mock("@/lib/db", () => ({ prisma: { secureAuditRecord: { findMany: m.findMany } } }));
 import { GET } from "../route";

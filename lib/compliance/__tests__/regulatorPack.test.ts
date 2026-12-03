@@ -33,7 +33,7 @@ describe("regulator evidence pack", () => {
     const p = pack("dora");
     const c = Object.fromEntries(p.controls.map((x) => [x.key, x]));
     expect(p.population).toMatchObject({ productionDeployments: 3, productionGovernedChanges: 2, unexplainedChanges: 1 });
-    expect(c.recorded).toMatchObject({ covered: 5, population: 6, exceptions: ["observed:o_1"], reference: "Art. 17(1)" });
+    expect(c.recorded).toMatchObject({ covered: 5, population: 6, exceptions: ["observed:o_1"], reference: "Art. 17(1)(d)" });
     expect(c.authorized!.exceptions).toEqual(["change:c_iam"]);
     expect(c.tested!.exceptions).toEqual(["deployment:d_fail"]);
     // Round 21: production governed changes need a second person's approval too.

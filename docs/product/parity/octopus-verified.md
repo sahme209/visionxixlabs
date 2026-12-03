@@ -427,7 +427,7 @@ Architecture context: V19 has no execution agent or worker. Deploys dispatch the
 | O-417 | Security: HTTP security headers | HAS | next.config.ts security headers (CSP/HSTS) |
 | O-418 | Security: Tentacle communication security | N/A | no agents |
 | O-419 | Security: FIPS | MISSING | no FIPS mode |
-| O-420 | Security: PCI compliance | HAS | regulator evidence pack maps change evidence to PCI DSS v4.0 6.5.1–6.5.2 (also DORA, SOX, SOC 2, ISO 27001): app/api/v1/compliance/regulator-pack — added 1 Dec 2026 |
+| O-420 | Security: PCI compliance | HAS | regulator evidence pack maps change evidence to PCI DSS v4.0.1 6.5.1 and 6.5.4 (also DORA, SOX, SOC 2, ISO 27001, HIPAA, HITRUST): app/api/v1/compliance/regulator-pack — added 1 Dec 2026 |
 | O-421 | SSO: Authentication providers | HAS | lib/auth.ts, lib/identity |
 | O-422 | SSO: OpenID Connect auth | HAS | lib/identity/oidc/tenantOidc.ts |
 | O-423 | SSO: Username/password | HAS | credentials provider lib/auth.ts |

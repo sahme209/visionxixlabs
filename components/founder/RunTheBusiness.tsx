@@ -38,8 +38,20 @@ const BAND_TONE: Record<HealthBand, string> = { healthy: "bg-emerald-400/15 text
 const ago = (iso: string | null, now: Date) => { if (!iso) return "Never"; const d = Math.floor((now.getTime() - Date.parse(iso)) / 86_400_000); return d <= 0 ? "Today" : d === 1 ? "Yesterday" : `${d} days ago`; };
 
 /** The founder's operations page: what needs attention, money, platform health and the owner's own list. */
+/** One line on how far a release has reached installed apps through in-app updates. */
+export function rolloutText(rollout: FounderOperations["updateRollout"], version: string): string {
+  if (!rollout) return "Not available right now";
+  const state = rollout[version];
+  if (!state) return "Download only";
+  if (state.status === "pulled") return `Withdrawn${state.reason ? `: ${state.reason}` : ""}`;
+  if (state.status === "paused") return `Paused${state.reason ? `: ${state.reason}` : ""}`;
+  if (state.percent >= 100) return "Everyone";
+  const next = state.nextStepAt && state.nextStepPercent !== null ? `, ${state.nextStepPercent}% from ${new Date(state.nextStepAt).toLocaleDateString("en-US", { month: "short", day: "numeric" })}` : "";
+  return `${state.percent}% of installs${next}`;
+}
+
 export function RunTheBusiness({ data, security }: { data: FounderOperations; security?: SecurityPosture | null }) {
-  const { money: m, platform: p, checklist, customers: cu, releases: rel, website, costs, leads, billing } = data;
+  const { money: m, platform: p, checklist, customers: cu, releases: rel, updateRollout, website, costs, leads, billing } = data;
   const now = new Date(data.generatedAt);
   const progress = checklist ? checklistProgress(checklist.state, now) : null;
   const attention = [...attentionItems(m, p, progress, now, cu?.payingAtRisk ?? 0, leads?.waitingOverDay ?? 0), ...(security ? securityAttention(security) : [])]
@@ -141,7 +153,7 @@ export function RunTheBusiness({ data, security }: { data: FounderOperations; se
         })()}
       </Section>
 
-      <Section id="releases-heading" title="V19 releases" intro="What customers install and run: the website build that is live now, and the desktop releases on the public download page with how often each was downloaded." unavailable={false}>
+      <Section id="releases-heading" title="V19 releases" intro="What customers install and run: the website build that is live now, the desktop releases on the public download page with how often each was downloaded, and how far each release has reached installed apps through in-app updates." unavailable={false}>
         <dl className="mt-3 grid grid-cols-2 gap-3 text-sm sm:grid-cols-4">
           <Stat label="Live website build" value={website.commit ?? "Not reported"} sub={website.commit ? `From ${website.ref ?? "an unnamed branch"}` : "Only shown on the hosted site"} />
           {rel ? <>
@@ -152,14 +164,16 @@ export function RunTheBusiness({ data, security }: { data: FounderOperations; se
         </dl>
         {rel && rel.recent.length > 0 && <div className="mt-3 overflow-x-auto"><table className="w-full min-w-[480px] text-left text-xs">
           <caption className="sr-only">Recent desktop releases and installer downloads</caption>
-          <thead className="text-zinc-500"><tr><th scope="col" className="pb-1.5 pr-3 font-normal">Version</th><th scope="col" className="pb-1.5 pr-3 font-normal">Published</th><th scope="col" className="pb-1.5 pr-3 text-right font-normal">Downloads</th><th scope="col" className="pb-1.5 font-normal">By platform</th></tr></thead>
+          <thead className="text-zinc-500"><tr><th scope="col" className="pb-1.5 pr-3 font-normal">Version</th><th scope="col" className="pb-1.5 pr-3 font-normal">Published</th><th scope="col" className="pb-1.5 pr-3 text-right font-normal">Downloads</th><th scope="col" className="pb-1.5 pr-3 font-normal">By platform</th><th scope="col" className="pb-1.5 font-normal">In-app updates</th></tr></thead>
           <tbody className="divide-y divide-white/[0.06]">{rel.recent.map((r) => <tr key={r.version}>
             <th scope="row" className="py-1.5 pr-3 font-normal"><a href={r.url} target="_blank" rel="noreferrer" className="text-zinc-200 underline decoration-white/20 underline-offset-4">{r.version}</a></th>
             <td className="py-1.5 pr-3 text-zinc-300">{new Date(r.publishedAt).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}</td>
             <td className="py-1.5 pr-3 text-right tabular-nums text-zinc-300">{num(r.downloads)}</td>
-            <td className="py-1.5 text-zinc-400">{r.byPlatform.map((x) => `${x.platform} ${num(x.downloads)}`).join(" · ") || "—"}</td>
+            <td className="py-1.5 pr-3 text-zinc-400">{r.byPlatform.map((x) => `${x.platform} ${num(x.downloads)}`).join(" · ") || "—"}</td>
+            <td className={`py-1.5 ${updateRollout?.[r.version]?.status === "live" || !updateRollout?.[r.version] ? "text-zinc-400" : "text-amber-300"}`}>{rolloutText(updateRollout, r.version)}</td>
           </tr>)}</tbody>
         </table></div>}
+        {rel && <p className="mt-2 text-[11px] leading-5 text-zinc-500">To pause, speed up or withdraw a release, run <a href="https://github.com/sahme209/visionxixlabs/actions/workflows/desktop-update-rollout.yml" target="_blank" rel="noreferrer" className="underline decoration-white/20 underline-offset-4 hover:text-zinc-300">Desktop update rollout</a>. Withdrawing moves installs on that release back to the newest good one.</p>}
       </Section>
 
       <Section id="customer-health-heading" title="Customer health" intro="Every workspace scored from 100, losing points for failed payments, cancelling, going quiet, failing deployments, open incidents and frustrated feedback. Paying workspaces come first, lowest score on top." unavailable={cu === null}>

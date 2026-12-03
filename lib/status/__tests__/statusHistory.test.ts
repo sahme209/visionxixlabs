@@ -71,3 +71,31 @@ describe("sampleOverall", () => {
     expect(sampleOverall("operational", null)).toBe("operational");
   });
 });
+
+describe("per-component history and durations", () => {
+  const now = new Date("2026-12-03T05:30:00Z");
+  const at = (h: number) => new Date(Date.UTC(2026, 11, 3, h));
+  it("builds a component's bars from its own verdicts and its own incidents", async () => {
+    const { componentDailyBars, componentVerdict } = await import("../statusHistory");
+    const samples = [
+      { takenAt: at(0), componentsJson: [{ id: "db", verdict: "operational" }, { id: "mail", verdict: "down" }] },
+      { takenAt: at(1), componentsJson: [{ id: "db", verdict: "degraded" }] },
+      { takenAt: at(2), componentsJson: [{ id: "mail", verdict: "operational" }] },
+      { takenAt: at(3), componentsJson: "corrupt" },
+    ];
+    expect(componentVerdict([{ id: "db", verdict: "weird" }], "db")).toBeNull();
+    const db = componentDailyBars(samples, [{ startedAt: at(1), components: ["db"] }, { startedAt: at(1), components: ["mail"] }], "db", now, 2);
+    expect(db[1]).toMatchObject({ state: "degraded", checkedHours: 2, operationalHours: 1, incidentCount: 1 });
+    const mail = componentDailyBars(samples, [], "mail", now, 2);
+    expect(mail[1]).toMatchObject({ state: "down", checkedHours: 2, incidentCount: 0 });
+  });
+  it("windows uptime and formats incident durations", async () => {
+    const { windowUptime, incidentDuration, dailyBars } = await import("../statusHistory");
+    const bars = dailyBars([{ takenAt: at(0), overall: "operational" }], [], now, 90);
+    expect(windowUptime(bars, now, 1)).toMatchObject({ elapsedHours: 6, uncheckedHours: 5 });
+    expect(windowUptime(bars, now, 7).elapsedHours).toBe(6 * 24 + 6);
+    expect(incidentDuration(at(0), new Date(at(0).getTime() + 35 * 60_000), now)).toBe("35 min");
+    expect(incidentDuration(at(0), new Date(at(0).getTime() + 134 * 60_000), now)).toBe("2 h 14 min");
+    expect(incidentDuration(new Date(Date.UTC(2026, 10, 30, 1)), null, now)).toBe("3 d 4 h");
+  });
+});

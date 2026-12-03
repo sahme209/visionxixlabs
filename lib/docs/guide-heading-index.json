@@ -60,7 +60,7 @@
     {
       "href": "/docs/surfaces",
       "source": "app/docs/surfaces/page.tsx",
-      "sourceSha256": "93e84b7571f1beaa805ce74360412e6310352da44ba86add82f2fa591aa3f81a",
+      "sourceSha256": "b413c6c7da03773885f13d1db5d97b32125e19be3dac6acdb9be26963145bd93",
       "fields": [
         "Find the right place to work.",
         "Use the desktop for operational work and the website for public guidance. Start from the task you need to complete, then check its access and next decision.",
@@ -99,30 +99,29 @@
     {
       "href": "/docs/azure-setup",
       "source": "app/docs/azure-setup/page.tsx",
-      "sourceSha256": "cf3d636264e5ce60331796a8e9af4e17205ec89fd2bccd2b50270d85367c1ca5",
+      "sourceSha256": "3e5e4e0f795810e7279f18a9e35f520bbdc9378f435ff23605deca5303b7c9c6",
       "fields": [
         "Azure setup.",
-        "V19 currently provides Azure configuration validation and preview-derived analysis. Live Azure inventory and write execution are not enabled by the verified release.",
-        "Preview is not a live connector",
-        "Desktop source candidate",
-        "What is available",
-        "What is not verified",
-        "Configuration required for a future live path",
-        "Trust questions"
+        "There are three separate Azure connections. Deploying to Azure and reading Azure signals are available today. The Azure account connection used for inventory is in preview.",
+        "Which connection do you need?",
+        "Deploy to Azure",
+        "Read Azure signals",
+        "Connect a Azure subscription for inventory",
+        "Common questions"
       ]
     },
     {
       "href": "/docs/gcp-setup",
       "source": "app/docs/gcp-setup/page.tsx",
-      "sourceSha256": "af8c5a30ae41a11f6735a0d2db5243d57412da31f31eae0742c81b326b07051e",
+      "sourceSha256": "4f191d6bd5a21038303dd99b818fb915de781b2d07756df58df7a722e422fe89",
       "fields": [
-        "GCP setup.",
-        "V19 currently provides GCP configuration validation and preview-derived analysis. Live Google Cloud inventory and write execution are not enabled by the verified release.",
-        "Preview is not a live connector",
-        "What is available",
-        "What is not verified",
-        "Configuration required for a future live path",
-        "Trust questions"
+        "Google Cloud setup.",
+        "There are three separate Google Cloud connections. Deploying to Google Cloud and reading Google Cloud signals are available today. The Google Cloud account connection used for inventory is in preview.",
+        "Which connection do you need?",
+        "Deploy to Google Cloud",
+        "Read Google Cloud signals",
+        "Connect a Google Cloud project for inventory",
+        "Common questions"
       ]
     },
     {
@@ -177,7 +176,7 @@
     {
       "href": "/docs/releaseops",
       "source": "app/docs/releaseops/page.tsx",
-      "sourceSha256": "bfe2385f40214f65b9a7c22f140dcb4426b386e5ee91dfdc6560a22cafecfeaf",
+      "sourceSha256": "22f9bd45ed6bb418224456085543d8a2c753e3ef694e382f694030b49d7f576f",
       "fields": [
         "ReleaseOps overview.",
         "ReleaseOps is the deployment-governance workflow inside V19 Agent. It records and coordinates work around existing source-control, CI/CD, infrastructure, change-management, and communication systems.",
@@ -235,7 +234,7 @@
     {
       "href": "/docs/desktop-install",
       "source": "app/docs/desktop-install/page.tsx",
-      "sourceSha256": "c4f4b5896612017266c0789a029a995a4fc60c308607c1a8cd09ac1498942fcd",
+      "sourceSha256": "59abecfd1b0ad9f9a9e94aecc4fd26aa2ba0641b9f7a4685cf1b982dff55676e",
       "fields": [
         "Install the desktop app.",
         "The website explains and distributes V19 Agent. Deployment intake, approvals, guided operations, validation, and evidence workflows live in the installed application.",
@@ -246,7 +245,7 @@
         "Install — macOS (Apple Silicon + Intel)",
         "Install — Windows x64",
         "Install — Linux x64",
-        "Desktop installer updates, website deployments and release notes",
+        "Desktop updates, going back, and website deployments",
         "Deploy V19 across your organization",
         "Working offline and crash reports",
         "Trust questions"
@@ -255,7 +254,7 @@
     {
       "href": "/docs/enterprise-deployment",
       "source": "app/docs/enterprise-deployment/page.tsx",
-      "sourceSha256": "039776ce87bf317265d2ea53c5b73936773d80b3197abc6a23a7497f71be7abb",
+      "sourceSha256": "67c2ccb6b1e9d122463477739ab9a20112f8bc4f128f98de3d1d8b152b433a2a",
       "fields": [
         "Deploy V19 across your organization.",
         "For IT and security teams: which V19 package to approve, how to push it silently with Intune, Configuration Manager, Jamf, Kandji or your Linux tooling, how to lock it to your company, and how to check every file before it enters your catalog.",
@@ -273,7 +272,7 @@
     {
       "href": "/docs/integration-setup",
       "source": "app/docs/integration-setup/page.tsx",
-      "sourceSha256": "5ec1c8a191459ae628dc90b535652e7959254ddf590a8f21f342a11ff69da71a",
+      "sourceSha256": "ef9840720a8886852b25d2d52984bcbc44f82bbeb82f36bc30502e2b5c514950",
       "fields": [
         "Operator integration configuration",
         "Use the setup for your provider and installed version. OAuth registration, workspace consent and connection validation are separate steps.",
@@ -292,12 +291,12 @@
     {
       "href": "/docs/security-model",
       "source": "app/docs/security-model/page.tsx",
-      "sourceSha256": "a3ecb8deca9ffc60eb275b0f886d5214acd227df08ab98dfd5f8b4707d4bcdee",
+      "sourceSha256": "f462fd1e3c80c8f712659c88be9da839e6735a2564ff32231d3745196fc04058",
       "fields": [
         "The current V19 security model.",
-        "Implemented product controls are described separately from configuration requirements, unverified deployment behavior, independent certification, and customer obligations.",
+        "How sign-in, connectors, secrets, workspace isolation and the audit log work today, and what has not been independently tested yet.",
         "Current release boundary",
-        "Desktop authentication",
+        "Sign-in and sessions",
         "Connector permissions",
         "Secret handling",
         "Tenant boundaries",
@@ -310,13 +309,14 @@
     {
       "href": "/docs/permissions-model",
       "source": "app/docs/permissions-model/page.tsx",
-      "sourceSha256": "d7c1c1cdc806d1c5289374ee3750f3b4391230cc613219535bddb4cf5c4b73de",
+      "sourceSha256": "15ffcbcb552976ddc8e9671359624c95b8e631d378f7613293faf368207703e0",
       "fields": [
         "Each capability has its own authority boundary.",
         "Signing in, reading a repository, proposing a write, approving it, and deploying are separate permissions. V19 does not treat one successful connection as authority for everything else.",
         "Preview workflow reference",
         "Fail closed",
         "Workspace roles",
+        "Role templates",
         "GitHub repository scope",
         "Agent authority",
         "AWS ECS authority",
@@ -409,7 +409,7 @@
     {
       "href": "/docs/webhooks",
       "source": "app/docs/webhooks/page.tsx",
-      "sourceSha256": "effe4a6f10ddcf457baef50988c681f1f83e2d89569d7884a1b85d4161e9f7bb",
+      "sourceSha256": "b85635dde0e0a2aca0e65428b484dffc04619c77e661fa300dcab2af859a1915",
       "fields": [
         "Receive signed events.",
         "Owners and admins add endpoints on Control → Webhooks. V19 posts a JSON event for each subscribed kind, signs it with the endpoint's secret, and retries failures.",
@@ -424,7 +424,7 @@
     {
       "href": "/docs/batch-providers",
       "source": "app/docs/batch-providers/page.tsx",
-      "sourceSha256": "320cf0d93c7ca5efd883106b3e625ca216c3c5b553e637cb52030a2f64043e28",
+      "sourceSha256": "af61cefb37c2a72d504144711d40ec081bd05acacd3896125dd34eecaf108114",
       "fields": [
         "Prefect, Dagster and Argo, read-only.",
         "Connect a batch orchestrator so the Agent can explain flows, jobs and runs. It cannot start, retry or cancel anything.",
@@ -494,7 +494,7 @@
     {
       "href": "/docs/workspaces",
       "source": "app/docs/workspaces/page.tsx",
-      "sourceSha256": "a9cce21fe9e1f68f73eede87940325ff843938a6bd7e3bd3fa98a07d72bb76de",
+      "sourceSha256": "a84f96f7988e404e32a492bb8ec0fd1b9877aff963db20c934c3ea9470d52a01",
       "fields": [
         "Choose the workspace before you act.",
         "The sidebar identifies the active workspace and your roles. Choosing a workspace selects existing access; it never creates membership or grants permissions.",
@@ -568,7 +568,7 @@
     {
       "href": "/docs/usage-billing",
       "source": "app/docs/usage-billing/page.tsx",
-      "sourceSha256": "fb68f998917258172eca6ed45e6d50910c6451311a29709b3e3cd539927b5a73",
+      "sourceSha256": "f3c177a62b6f6cb4e0d08f1a97910367a82c492f7467abd22020a12967ea9361",
       "fields": [
         "See what you used and what it cost.",
         "Control → Usage & billing has three tabs: Overview, Usage and Invoices. Missing records are shown as unavailable, never estimated.",
@@ -612,7 +612,7 @@
     {
       "href": "/docs/audit-logs",
       "source": "app/docs/audit-logs/page.tsx",
-      "sourceSha256": "ed2a7a03c40528c4dacb31ef5768a8fd9abf04631d85968a589915e8a5208a96",
+      "sourceSha256": "df285db18a414b5709392e98de2f12e4acd9ad91e791334d33944ce3dfaf913d",
       "fields": [
         "Read the evidence, not just the status.",
         "A saved decision, an attempted action and an observed external result answer different questions.",
@@ -628,7 +628,8 @@
         "Run a user access review",
         "Download all workspace data",
         "Approvals recorded like signatures",
-        "Find production changes made outside V19"
+        "Find production changes made outside V19",
+        "Map changes to a regulation"
       ]
     },
     {

@@ -34,6 +34,15 @@
           "axiom-agent"
         ]
       }
+    },
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IEI0N0EyODUzQTIwNTEyRkQKUldUOUVnV2lVeWg2dERScDlVTnl5VjJoTjhMUnh2amo2Z21IN3QrUHA0SGZnZzFPdm10a2FtTzUK",
+      "endpoints": [
+        "https://visionxixlabs.com/api/desktop/updates/{{target}}/{{arch}}/{{bundle_type}}/{{current_version}}"
+      ],
+      "windows": {
+        "installMode": "passive"
+      }
     }
   },
   "bundle": {
