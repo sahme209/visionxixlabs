@@ -1,6 +1,6 @@
 import {isCollaborationOAuthConfigured} from "@/lib/integrations/collaborationOAuthReadiness";
 import Link from "next/link";
-import { GitBranch, Mail, Ticket } from "lucide-react";
+import { Activity, GitBranch, Mail, Ticket } from "lucide-react";
 import { redirect } from "next/navigation";
 import type { ReactNode } from "react";
 import { ProviderLogo } from "@/components/cockpit/ProviderLogo";
@@ -13,6 +13,7 @@ import { currentContext } from "@/lib/auth/currentContext";
 import { isAdminOrOwner } from "@/lib/auth/platformAdmin";
 import { prisma } from "@/lib/db";
 import { visibleTenantConnectionStatus } from "@/lib/integrations/tenantConnectionState";
+import { SIGNAL_DESCRIPTORS, SIGNAL_PROVIDERS } from "@/lib/integrations/signals/signalProviders";
 
 export const dynamic = "force-dynamic";
 
@@ -100,13 +101,16 @@ export default async function ControlIntegrationsPage() {
   try {
     [github, connections, cloud] = await Promise.all([
       prisma.gitHubInstallation.findFirst({ where: { organizationId, status: { in: ["active", "suspended", "revoked"] } }, orderBy: { installedAt: "desc" }, select: { id: true, status: true, repositorySelection: true, lastSeenAt: true } }),
-      prisma.tenantIntegrationConnection.findMany({ where: { organizationId, provider: { in: [...COLLABORATION_PROVIDERS, "airflow"] } }, select: { provider: true, status: true, scopesJson: true, lastValidatedAt: true } }),
+      prisma.tenantIntegrationConnection.findMany({ where: { organizationId, provider: { in: [...COLLABORATION_PROVIDERS, "airflow", ...SIGNAL_PROVIDERS] } }, select: { provider: true, status: true, scopesJson: true, lastValidatedAt: true } }),
       prisma.connectorSetupSession.findMany({ where: { organizationId, provider: { in: [...CLOUD_PROVIDERS] } }, select: { provider: true, status: true, lastTransitionAt: true } }),
     ]);
   } catch {
     unavailable = true;
   }
 
+  // One connections read covers collaboration, Airflow and release signals; signals keep only active rows.
+  const signalSet = new Set<string>(SIGNAL_PROVIDERS);
+  const signals = connections.filter((c) => signalSet.has(c.provider) && c.status === "active");
   const collaboration: ConnectionView[] = COLLABORATION_PROVIDERS.map((provider) => {
     const row = connections.find((connection) => connection.provider === provider);
     return {
@@ -185,6 +189,17 @@ export default async function ControlIntegrationsPage() {
         <h2 id="automation-heading" className="mb-3 text-[13px] font-medium text-zinc-100">Orchestration</h2>
         <div className="grid gap-x-6 gap-y-1 md:grid-cols-2 2xl:grid-cols-3">
           <IntegrationRow icon={ICONS.airflow} name="Apache Airflow" status={airflow?.status ?? "not_connected"} description="DAG monitoring, dependency checks, and approved automation." details={airflow ? `${typeof airflowMetadata.version === "string" ? `Version ${airflowMetadata.version}` : "Version unavailable"} · ${typeof airflowMetadata.dagCount === "number" ? `${airflowMetadata.dagCount} DAGs` : "DAG count unavailable"} · ${formatTime(airflow.lastValidatedAt)}` : "No validated Airflow connection recorded."} action={<Link href="/control/airflow" className="inline-flex min-h-8 items-center rounded-full bg-white/5 px-3.5 text-xs text-zinc-200 hover:bg-white/10">Open Airflow →</Link>} />
+        </div>
+      </section>
+
+      <section className="mt-8" aria-labelledby="signals-heading">
+        <h2 id="signals-heading" className="mb-1 text-[13px] font-medium text-zinc-100">Release signals (read-only)</h2>
+        <p className="mb-3 max-w-3xl text-xs leading-5 text-zinc-500">{SIGNAL_PROVIDERS.length} monitoring, incident, cloud-alarm, error, flag, GitOps and CI tools feed release verification and the Agent. They are connected in the desktop app under Settings → Release signals and can never change anything in the tool.</p>
+        <div className="grid gap-x-6 gap-y-1 md:grid-cols-2 2xl:grid-cols-3">
+          {signals.map((r) => (
+            <IntegrationRow key={r.provider} icon={<Activity className="h-5 w-5" />} name={SIGNAL_DESCRIPTORS[r.provider as (typeof SIGNAL_PROVIDERS)[number]]?.label ?? r.provider} status="active" description="Read-only release signal." details={`Last validated: ${formatTime(r.lastValidatedAt)}`} />
+          ))}
+          <IntegrationRow icon={<Activity className="h-5 w-5" />} name={signals.length > 0 ? "Connect more release signals" : "No release signals connected"} description={SIGNAL_PROVIDERS.map((p) => SIGNAL_DESCRIPTORS[p].label).join(", ") + "."} action={<Link href="/integrations" className="inline-flex min-h-8 items-center rounded-full bg-white/5 px-3.5 text-xs text-zinc-200 hover:bg-white/10">Browse catalog →</Link>} />
         </div>
       </section>
 
