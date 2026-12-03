@@ -622,7 +622,7 @@ function StepLog({ job, step, runId, repository }: { job: RunJob; step: RunStep;
     const text = log.error === "log_unavailable" && running ? "GitHub has not published this step's output yet. V19 checks again every 5 seconds." : ERRORS[log.error] ?? "The log could not be read.";
     return <p role="alert" className="ml-7 py-1 text-[11px] text-zinc-400">{text}</p>;
   }
-  return <LogView log={log.data} live={running} />;
+  return <LogView log={log.data} live={running} jobUrl={job.url} />;
 }
 
 function RerunJobButton({ job, runId, repository, onDone }: { job: RunJob; runId: number; repository: string; onDone: () => void }) {
@@ -651,7 +651,14 @@ function RerunJobButton({ job, runId, repository, onDone }: { job: RunJob; runId
   );
 }
 
-function LogView({ log, live = false }: { log: JobLog; live?: boolean }) {
+/** A step's log with find, copy and a link to GitHub's full log. */
+function LogView({ log, live = false, jobUrl = null }: { log: JobLog; live?: boolean; jobUrl?: string | null }) {
+  const [query, setQuery] = useState("");
+  const [copied, setCopied] = useState(false);
+  const needle = query.trim().toLowerCase();
+  const shown = needle ? log.lines.filter((l) => l.toLowerCase().includes(needle)) : log.lines;
+  const copy = () => void Promise.resolve().then(() => navigator.clipboard.writeText(log.lines.join("\n"))).then(() => { setCopied(true); setTimeout(() => setCopied(false), 1500); }, () => undefined);
+  const name = log.step?.name ?? log.jobName;
   return (
     <div className="mb-2 ml-7 mt-1 space-y-2">
       {log.errors.length > 0 && (
@@ -664,7 +671,17 @@ function LogView({ log, live = false }: { log: JobLog; live?: boolean }) {
           {log.warnings.map((e, i) => <li key={i} className="font-mono text-[11px] leading-5 text-amber-100/90">{e}</li>)}
         </ul>
       )}
-      <pre aria-label={log.step ? `Log of step ${log.step.name}` : `Last lines of ${log.jobName}`} className="max-h-80 overflow-auto rounded-md border border-white/10 bg-black/60 p-3 font-mono text-[11px] leading-5 text-zinc-300">{log.truncated ? "…\n" : ""}{log.lines.join("\n") || (live ? "No output yet." : "This step wrote no output.")}</pre>
+      {log.lines.length > 0 && (
+        <div className="flex flex-wrap items-center gap-2">
+          <input type="search" aria-label={`Find in the log of ${name}`} placeholder="Find in this step's log" value={query} onChange={(e) => setQuery(e.target.value)}
+            className="h-7 min-w-40 max-w-xs flex-1 rounded-md border border-white/10 bg-black/40 px-2 text-[11px] text-zinc-200 placeholder:text-zinc-500 focus:border-white/30 focus:outline-none" />
+          {needle && <span role="status" className="text-[11px] text-zinc-400">{shown.length} matching line{shown.length === 1 ? "" : "s"}</span>}
+          <button type="button" onClick={copy} className="h-7 rounded-md border border-white/10 px-2 text-[11px] text-zinc-300 hover:bg-white/5">{copied ? "Copied" : "Copy"}</button>
+          {jobUrl && <a className="text-[11px] text-zinc-400 underline decoration-white/20 hover:text-white" href={jobUrl} target="_blank" rel="noreferrer">Full log on GitHub</a>}
+        </div>
+      )}
+      <pre aria-label={log.step ? `Log of step ${log.step.name}` : `Last lines of ${log.jobName}`} className="max-h-80 overflow-auto rounded-md border border-white/10 bg-black/60 p-3 font-mono text-[11px] leading-5 text-zinc-300">{log.truncated && !needle ? "…\n" : ""}{shown.join("\n") || (needle ? "No line matches." : live ? "No output yet." : "This step wrote no output.")}</pre>
+      {log.truncated && <p className="text-[11px] text-zinc-500">Showing the last {log.lines.length} lines of this step.</p>}
       {live && <p className="text-[11px] text-sky-300">Live · refreshes every 5s</p>}
     </div>
   );
@@ -674,14 +691,16 @@ function RunActions({ actions, runId, repository, onDone }: { actions: RunAction
   const [armed, setArmed] = useState<RunAction | null>(null);
   const [busy, setBusy] = useState<RunAction | null>(null);
   const [message, setMessage] = useState<string | null>(null);
+  const [debug, setDebug] = useState(false);
+  const canRerun = actions.some((a) => a !== "cancel");
   const run = async (action: RunAction) => {
     // Two clicks: the first arms the button, the second sends. No browser dialogs.
     if (armed !== action) { setArmed(action); setMessage(null); return; }
     setArmed(null); setBusy(action);
     try {
-      const res = await fetch(`/api/control/pipeline-runs/${runId}/actions`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ repository, action }) });
+      const res = await fetch(`/api/control/pipeline-runs/${runId}/actions`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ repository, action, ...(debug && action !== "cancel" ? { debug: true } : {}) }) });
       const body = await res.json().catch(() => ({}));
-      setMessage(body.ok ? ACTION_LABEL[action].done : ERRORS[body.error] ?? "GitHub did not accept the request.");
+      setMessage(body.ok ? `${ACTION_LABEL[action].done}${debug && action !== "cancel" ? " Debug logs are on for this attempt." : ""}` : ERRORS[body.error] ?? "GitHub did not accept the request.");
       if (body.ok || body.error === "run_already_finished" || body.error === "run_still_running") onDone();
     } catch { setMessage("GitHub did not accept the request. Try again."); }
     finally { setBusy(null); }
@@ -694,6 +713,12 @@ function RunActions({ actions, runId, repository, onDone }: { actions: RunAction
           {busy === a ? ACTION_LABEL[a].busy : armed === a ? ACTION_LABEL[a].confirm : ACTION_LABEL[a].idle}
         </button>
       ))}
+      {canRerun && (
+        <label className="flex cursor-pointer items-center gap-1.5 text-[12px] text-zinc-400">
+          <input type="checkbox" checked={debug} disabled={busy !== null} onChange={(e) => setDebug(e.target.checked)} className="accent-white" />
+          With debug logs
+        </label>
+      )}
       {message && <p role="status" className="text-[12px] text-zinc-400">{message}</p>}
     </div>
   );
