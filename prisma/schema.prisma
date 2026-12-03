@@ -3422,6 +3422,52 @@ model AutoPromotionRule {
   @@index([lastCheckedAt])
 }
 
+/// Preview environment rule: give each same-repository pull request its own short-lived dev environment,
+/// deployed by the repository's own workflow through a chosen API key as that key's owner.
+model PreviewEnvironmentRule {
+  id                 String   @id @default(cuid())
+  organizationId     String
+  repositoryFullName String
+  /// File name under .github/workflows/ that deploys (and on pull_request closed, tears down) previews.
+  workflowFile       String
+  apiKeyId           String
+  /// Only pull requests carrying this label get a preview; null means every same-repository pull request.
+  requiredLabel      String?
+  /// Close a preview when nothing has been deployed to it for this many hours (1 to 720).
+  ttlHours           Int      @default(72)
+  /// Most previews open at once for this rule (1 to 50).
+  maxActive          Int      @default(10)
+  createdByUserId    String
+  createdAt          DateTime @default(now())
+
+  @@unique([organizationId, repositoryFullName], map: "PreviewEnvironmentRule_repo_key")
+}
+
+/// One pull request's preview environment. A closed preview keeps its environment and history, tagged
+/// preview:closed so it takes no new deployments.
+model PreviewEnvironment {
+  id                 String    @id @default(cuid())
+  organizationId     String
+  ruleId             String
+  repositoryFullName String
+  pullRequestNumber  Int
+  environmentId      String
+  headRef            String
+  /// "open" or "closed".
+  status             String    @default("open")
+  lastDeployedSha    String?
+  lastOutcome        String?
+  lastExecutionId    String?
+  expiresAt          DateTime
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
+  closedAt           DateTime?
+
+  @@unique([ruleId, pullRequestNumber], map: "PreviewEnvironment_pr_key")
+  @@index([status, expiresAt], map: "PreviewEnvironment_due_idx")
+  @@index([organizationId], map: "PreviewEnvironment_org_idx")
+}
+
 /// Feed trigger: deploy when a new image version matching a tag pattern arrives in an image feed. It
 /// deploys only images CI reported building, by the git tag with the image tag's name that points at
 /// that commit, through a chosen API key as that key's owner, so every gate a person meets still applies.

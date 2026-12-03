@@ -1,0 +1,27 @@
+/**
+ * GET/POST /api/cron/preview-expiry-tick (hourly). Closes preview environments whose time to live passed with
+ * nothing deployed: each is tagged preview:closed and takes no new deployments.
+ * Bearer CRON_SECRET; 503 when the secret is unset.
+ */
+import { NextResponse, type NextRequest } from "next/server";
+import { loadAppEnv } from "@/lib/config/env";
+import { runPreviewExpiryNow } from "@/lib/releaseops/previewEnvironmentsServer";
+
+export const dynamic = "force-dynamic";
+export const runtime = "nodejs";
+export const maxDuration = 300;
+
+export const GET = (req: NextRequest) => handle(req);
+export const POST = (req: NextRequest) => handle(req);
+
+async function handle(req: NextRequest) {
+  const env = loadAppEnv();
+  if (!env.cronSecret) return NextResponse.json({ ok: false, reason: "cron_not_configured" }, { status: 503 });
+  if ((req.headers.get("authorization") ?? "") !== `Bearer ${env.cronSecret}`) return NextResponse.json({ ok: false, reason: "cron_unauthorized" }, { status: 401 });
+  try {
+    const r = await runPreviewExpiryNow();
+    return NextResponse.json({ ok: true, ...r, ranAt: new Date().toISOString() });
+  } catch {
+    return NextResponse.json({ ok: false, reason: "preview_expiry_unavailable" }, { status: 503 });
+  }
+}
