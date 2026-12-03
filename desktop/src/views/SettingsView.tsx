@@ -16,6 +16,7 @@ import { Disclosure } from "../components/Disclosure";
 import { connectionStatusLabel, isVerifiedIntegrationStatus } from "../lib/integrationStatusPresentation";
 import {type DesktopUsageSummary} from "../../../lib/desktop/desktopBillingSummary";
 import { AGENT_PROFILES } from "../../../lib/axiom/agentRuntime/agentProfiles";
+import { ROLE_TEMPLATES } from "../../../lib/members/roleTemplates";
 import { checkFreezeEndJustification, FREEZE_END_WHY_MAX_LENGTH, FREEZE_END_WHY_MIN_LENGTH } from "../../../lib/releaseops/freezeEndJustification";
 import { EnvironmentConfigurationPanel } from "../components/EnvironmentConfigurationPanel";
 import { RolloutStrategyHelper } from "../components/RolloutStrategyHelper";
@@ -317,9 +318,9 @@ export function SettingsView({ identity, initialSection, onClose, onOpenReposito
               <button type="button" className="btn-secondary" aria-describedby="settings-audit-scope" onClick={() => void openAuditLog()}>
                 <FileText size={15} strokeWidth={1.75} aria-hidden="true" />View audit log
               </button>
-              <AuditLogExport canExport={identity.role === "owner" || identity.role === "admin"} />
+              <AuditLogExport canExport={identity.role === "owner" || identity.role === "admin" || identity.role === "security_reviewer" || identity.role === "read_only"} />
             </div>
-            <span id="settings-audit-scope" className="sr-only">Opens Audit &amp; Security for the workspace selected in your browser. Access requires a workspace owner or administrator.</span>
+            <span id="settings-audit-scope" className="sr-only">Opens Audit &amp; Security for the workspace selected in your browser. Access requires a workspace owner, administrator, security reviewer or read-only member.</span>
             {auditLogOpenFailed && <div className="studio-settings-audit-error" role="alert">The audit log could not be opened. Try again.</div>}
             <AuditIntegrityPanel />
           </section>}
@@ -844,6 +845,15 @@ function PlanSection({ identity, read }: { identity: VerifiedDesktopIdentity; re
   </div>;
 }
 
+/** One line on what this month's production services cost, matching the cockpit's Usage & billing page. */
+function serviceDetail(s: Extract<NonNullable<DesktopUsageSummary["productionServices"]>, { available: true }>, money: (cents: number) => string): string {
+  const free = `${s.freeServices} free${s.freeServices > 10 ? " for life (early sign-up)" : ""}.`;
+  if (s.reason === "within_free") return `${free} Nothing to pay.`;
+  if (s.reason === "before_charging_starts") return `${free} ${money(s.listCents)} at list price; charging starts 1 July 2027, so nothing is charged now.`;
+  if (s.reason === "import_grace") return `${free} ${money(s.listCents)} at list price, waived during your import period.`;
+  return `${free} ${money(s.chargedCents)} from your prepaid balance.`;
+}
+
 function UsageSummaryCard({usage,error}:{usage:DesktopUsageSummary|null;error:string|null}) {
   const allowance=usage?.billingSnapshot?.allowance;
   const budget = usage?.billingSnapshot?.budget;
@@ -867,6 +877,12 @@ function UsageSummaryCard({usage,error}:{usage:DesktopUsageSummary|null;error:st
         />
         {limit?.warningReached && <p className="studio-billing-warning mt-2 text-xs">Budget warning threshold reached.</p>}
       </div>}
+      {usage && (usage.productionServices || usage.members !== undefined) && (
+        <div className="mb-4 grid gap-4 sm:grid-cols-2">
+          {usage.productionServices && <SummaryCard label="Production services this month" value={usage.productionServices.available ? String(usage.productionServices.services) : "Unavailable"} detail={!usage.productionServices.available ? "No count is inferred when the deployment records can't be read" : serviceDetail(usage.productionServices, money)} />}
+          {usage.members !== undefined && <SummaryCard label="Members" value={usage.members === null ? "Unavailable" : String(usage.members)} detail="No per-member charge. Every role is free." />}
+        </div>
+      )}
       {usage && (
         <div className="grid gap-4 sm:grid-cols-3">
           <SummaryCard label="AI invocations" value={usage.aiInvocationCount.toLocaleString()} detail="Agent + automation calls this billing period" />
@@ -902,18 +918,18 @@ function AgentsSection({ prefs, onSave, preferencesLocked }: PreferenceSectionPr
 const ROLE_OPTIONS: Array<{ value: Exclude<WorkspaceMember["role"], "owner">; label: string }> = [
   { value: "admin", label: "Admin" },
   { value: "operator", label: "Operator" },
-  { value: "security_reviewer", label: "Security reviewer" },
+  { value: "security_reviewer", label: "Security reviewer (Approver)" },
   { value: "finance_viewer", label: "Finance viewer" },
-  { value: "read_only", label: "Read only" },
+  { value: "read_only", label: "Read only (Auditor)" },
 ];
 
 const ROLE_SUMMARIES: Record<WorkspaceMember["role"], string> = {
   owner: "All controls, including admins and emergency production bypass.",
   admin: "Manage policy, integrations, members, GitHub changes, and deployments.",
   operator: "Runs deployments that are already approved, opens branches and pull requests, and runs scans. Approves deploys only when named in an approver group; cannot manage billing or members.",
-  security_reviewer: "Read evidence and approve or reject Agent actions; cannot deploy or change code.",
+  security_reviewer: "Read evidence and the audit log, and approve or reject Agent actions; cannot deploy or change code.",
   finance_viewer: "Read workspace access and usage only.",
-  read_only: "Read workspace and repository context; no changes or execution.",
+  read_only: "Read workspace and repository context and the audit log; no changes or execution.",
 };
 
 function PermissionsSection({ identity }: { identity: VerifiedDesktopIdentity }) {
@@ -1100,6 +1116,12 @@ function PermissionsSection({ identity }: { identity: VerifiedDesktopIdentity })
       {roleSaved && <p role="status" className="px-4 py-2 text-[12px] text-zinc-300">{roleSaved}</p>}
       {memberNote && <p role="status" className="px-4 py-2 text-[12px] text-zinc-300">{memberNote}</p>}
       {canManage && <p className="px-4 py-2 text-[11px] text-zinc-500">Owners can't be removed or changed here, and you can't remove yourself, so a workspace always keeps its owner.</p>}
+    </Group>
+    <Group label="Role templates">
+      {ROLE_TEMPLATES.map((t) => <ActionRow key={t.id} title={`${t.label} · ${t.roleLabel} role`}
+        detail={`${t.summary} Can: ${t.can.join("; ")}. Cannot: ${t.cannot.join("; ")}.${t.nextStep ? ` ${t.nextStep}` : ""}`}
+        action={null} />)}
+      <p className="px-4 py-2 text-[11px] text-zinc-500">A template picks a built-in role and adds no extra power. Choose the role in a member's row above, or invite people in the browser with the template preselected. Every role is free.</p>
     </Group>
     {canManage && <Group label="Pending invitations">
       {pendingInvites === null && <ActionRow title="Invitations couldn't be read" detail="Refresh members to try again." action={null} />}
