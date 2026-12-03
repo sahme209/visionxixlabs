@@ -12,6 +12,7 @@ import { configureAuditStore, type AuditRecord, type SecureAuditStore } from "@/
 
 const mocks = vi.hoisted(() => ({
   currentContext: vi.fn(),
+  findMembership: vi.fn(),
   findPairing: vi.fn(),
   updateManyPairing: vi.fn(),
   transaction: vi.fn(),
@@ -23,6 +24,7 @@ vi.mock("@/lib/auth/currentContext", () => ({ currentContext: mocks.currentConte
 vi.mock("@/lib/db", () => ({
   prisma: {
     $transaction: mocks.transaction,
+    orgMembership: { findUnique: mocks.findMembership },
     desktopPairingChallengeRecord: {
       findUnique: mocks.findPairing,
       updateMany: mocks.updateManyPairing,
@@ -56,11 +58,11 @@ const pendingRecord = {
   status: "pending",
 };
 
-function postRequest() {
+function postRequest(extra: Record<string, unknown> = {}) {
   return new NextRequest("https://visionxixlabs.com/api/desktop/pair/approve", {
     method: "POST",
     headers: { "content-type": "application/json", origin: "https://visionxixlabs.com" },
-    body: JSON.stringify({ challenge: "challenge-1" }),
+    body: JSON.stringify({ challenge: "challenge-1", ...extra }),
   });
 }
 
@@ -81,6 +83,22 @@ describe("POST /api/desktop/pair/approve — audit coverage", () => {
       email: "pilot@example.test",
     });
     mocks.findPairing.mockResolvedValue({ ...pendingRecord });
+  });
+
+  it("pairs the desktop to the workspace the person chose, only if they are an accepted member", async () => {
+    mocks.evaluatePairingPolicy.mockResolvedValue({ allowed: true });
+    mocks.updateManyPairing.mockResolvedValue({ count: 1 });
+    mocks.createDesktopSession.mockResolvedValue({ id: "sess-1" });
+    mocks.findMembership.mockResolvedValueOnce(null);
+    const { POST } = await import("../route");
+    const refused = (await POST(postRequest({ organizationId: "ws_other" })))!;
+    expect(refused.status).toBe(403);
+    expect(mocks.createDesktopSession).not.toHaveBeenCalled();
+    mocks.findMembership.mockResolvedValueOnce({ role: "admin", acceptedAt: new Date() });
+    const ok = (await POST(postRequest({ organizationId: "ws_company" })))!;
+    expect(ok.status).toBe(200);
+    expect(mocks.createDesktopSession).toHaveBeenCalledWith(expect.objectContaining({ organizationId: "ws_company" }));
+    expect(mocks.evaluatePairingPolicy).toHaveBeenLastCalledWith(expect.objectContaining({ organizationId: "ws_company", roles: ["admin"] }), expect.anything());
   });
 
   it("records a success audit with a correlation id when pairing is approved", async () => {
