@@ -1,12 +1,18 @@
 /**
- * GET  /api/control/hosting   Hosting servers, hosting targets per environment, and recent rollouts.
+ * GET  /api/control/hosting   Apps (with what runs in each environment), servers with their load, legacy targets.
  * POST /api/control/hosting   { action, ... } (owners and admins only):
+ *   create_app     { name?, slug?, repositoryFullName, buildMode, dockerfilePath?, imageRepository?, port, healthPath,
+ *                    previewsEnabled?, previewServerId?, placements: [{ environmentId, serverId, domains }] }
+ *   update_app     { appId, ...same settings }        -> applies from the next deploy
+ *   place_app      { appId, environmentId, serverId, domains }
+ *   unplace_app    { appId, targetId }
+ *   delete_app     { appId }
  *   add_server     { name }                         -> one-time enrollment token + install command (shown once)
  *   new_token      { serverId }                     -> a fresh token; the old agent credential stops working
  *   remove_server  { serverId }                     -> revoked; its hosting targets stop accepting deploys
  *   set_target     { environmentId, serverId, repositoryFullName, imageRepository, port, healthPath, domains }
  *   remove_target  { targetId }
- * Deploys themselves never start here: they go through Deployments → Deploy with every environment rule.
+ * Deploys, promotions and rollbacks go through /api/control/hosting/apps/<id>/deploy|rollback with every environment rule.
  */
 import { resolve4 } from "node:dns/promises";
 import { NextResponse, type NextRequest } from "next/server";
@@ -17,6 +23,8 @@ import { prisma } from "@/lib/db";
 import { appendAuditEvent, type AuditEventRepo } from "@/lib/releaseops/auditEventResponder";
 import { cleanFacts, domainPointsAt, ENROLLMENT_TTL_MS, hashToken, MAX_SERVERS_PER_WORKSPACE, newEnrollmentToken, SERVER_NAME_RE, serverHealth, slotFor, validateHostingTarget } from "@/lib/hosting/hostingKernel";
 import { installCommand } from "@/lib/hosting/agentRelease";
+import { createApp, deleteApp, hostingOverview, placeApp, unplaceApp, updateApp } from "@/lib/hosting/hostingApps";
+import { validateApp } from "@/lib/hosting/hostingPlatform";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -47,13 +55,19 @@ export async function GET() {
     const now = new Date();
     const serverView = servers.map((s) => ({ ...s, facts: cleanFacts(s.facts), health: serverHealth(s.status, s.lastSeenAt, now), enrollmentOpen: Boolean(s.enrollmentExpiresAt && s.enrollmentExpiresAt > now) }));
     const ipOf = new Map(serverView.map((s) => [s.id, s.facts.publicIp]));
-    const domainChecks = await Promise.all(targets.flatMap((t) => t.domains.map(async (domain) => ({ targetId: t.id, domain, state: domainPointsAt(await lookup(domain), ipOf.get(t.serverId)) }))));
-    const targetView = targets.map((t) => ({
+    const legacyTargets = targets.filter((t) => !t.appId);
+    const domainChecks = await Promise.all(legacyTargets.flatMap((t) => t.domains.map(async (domain) => ({ targetId: t.id, domain, state: domainPointsAt(await lookup(domain), ipOf.get(t.serverId)) }))));
+    const targetView = legacyTargets.map((t) => ({
       ...t,
       domainChecks: domainChecks.filter((d) => d.targetId === t.id).map(({ domain, state }) => ({ domain, state })),
       rollouts: rollouts.filter((r) => r.targetId === t.id).slice(0, 10),
     }));
-    return NextResponse.json({ ok: true, data: { canEdit: ctx.isAdmin, servers: serverView, environments, targets: targetView } }, { headers: noStore });
+    const [overview, repositories] = await Promise.all([
+      hostingOverview(ctx.organizationId, now),
+      prisma.repository.findMany({ where: { organizationId: ctx.organizationId, provider: "github" }, orderBy: [{ remoteOwner: "asc" }, { remoteName: "asc" }], take: 300, select: { remoteOwner: true, remoteName: true, defaultBranch: true } }).catch(() => []),
+    ]);
+    return NextResponse.json({ ok: true, data: { canEdit: ctx.isAdmin, servers: overview.servers, environments, targets: targetView, apps: overview.apps,
+      repositories: repositories.map((r) => ({ fullName: `${r.remoteOwner}/${r.remoteName}`.toLowerCase(), defaultBranch: r.defaultBranch })) } }, { headers: noStore });
   } catch {
     return fail("hosting_unavailable", 503);
   }
@@ -131,6 +145,36 @@ export async function POST(request: NextRequest) {
         const removed = await prisma.hostingTarget.deleteMany({ where: { id: targetId, organizationId: ctx.organizationId } });
         if (removed.count === 0) return fail("target_not_found", 404);
         await audit(ctx, "hosting.target_removed", targetId, "Removed a hosting target; its server stops routing the app's domains to it");
+        return NextResponse.json({ ok: true }, { headers: noStore });
+      }
+      case "create_app": {
+        const parsed = validateApp(body);
+        if (!parsed.ok) return fail(parsed.error, 422);
+        const placements = Array.isArray(body.placements) ? body.placements.slice(0, 10).map((p) => { const x = (p ?? {}) as Record<string, unknown>; return { environmentId: String(x.environmentId ?? ""), serverId: String(x.serverId ?? ""), domains: Array.isArray(x.domains) ? x.domains.map(String) : typeof x.domains === "string" ? x.domains.split(/[\s,]+/).filter(Boolean) : [] }; }) : [];
+        if (placements.length === 0) return fail("placement_required", 422);
+        const previewServerId = typeof body.previewServerId === "string" && body.previewServerId ? body.previewServerId : null;
+        const created = await createApp(ctx, parsed.value, placements, previewServerId);
+        if (!created.ok) return fail(created.error, created.error === "environment_not_found" || created.error === "server_not_found" ? 404 : 409, created.message ? { message: created.message } : {});
+        return NextResponse.json({ ok: true, data: { appId: created.appId } }, { headers: noStore });
+      }
+      case "update_app": {
+        const parsed = validateApp(body);
+        if (!parsed.ok) return fail(parsed.error, 422);
+        const updated = await updateApp(ctx, String(body.appId ?? ""), parsed.value, typeof body.previewServerId === "string" && body.previewServerId ? body.previewServerId : null);
+        if (!updated.ok) return fail(updated.error, updated.error === "app_not_found" || updated.error === "server_not_found" ? 404 : 409);
+        return NextResponse.json({ ok: true }, { headers: noStore });
+      }
+      case "place_app": {
+        const placed = await placeApp(ctx, String(body.appId ?? ""), { environmentId: String(body.environmentId ?? ""), serverId: String(body.serverId ?? ""), domains: Array.isArray(body.domains) ? body.domains.map(String) : typeof body.domains === "string" ? body.domains.split(/[\s,]+/).filter(Boolean) : [] });
+        if (!placed.ok) return fail(placed.error, placed.error.endsWith("not_found") ? 404 : placed.error === "domain_invalid" || placed.error === "too_many_domains" ? 422 : 409, placed.message ? { message: placed.message } : {});
+        return NextResponse.json({ ok: true }, { headers: noStore });
+      }
+      case "unplace_app": {
+        if (!(await unplaceApp(ctx, String(body.appId ?? ""), String(body.targetId ?? "")))) return fail("target_not_found", 404);
+        return NextResponse.json({ ok: true }, { headers: noStore });
+      }
+      case "delete_app": {
+        if (!(await deleteApp(ctx, String(body.appId ?? "")))) return fail("app_not_found", 404);
         return NextResponse.json({ ok: true }, { headers: noStore });
       }
       default:

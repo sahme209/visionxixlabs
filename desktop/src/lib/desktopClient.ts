@@ -1562,6 +1562,11 @@ export class DesktopClient {
     return this.delete(`/api/desktop/environments/workflow-targets?environmentId=${encodeURIComponent(environmentId)}&repositoryFullName=${encodeURIComponent(repositoryFullName)}`);
   }
 
+  /** Read-only: apps this environment runs on the workspace's own servers (V19 Hosting). Changed in the cockpit. */
+  listHostingTargets(environmentId: string): Promise<ApiResult<{ targets: HostingTargetView[] }>> {
+    return this.get(`/api/desktop/environments/hosting-targets?environmentId=${encodeURIComponent(environmentId)}`);
+  }
+
   listServiceTargets(environmentId: string): Promise<ApiResult<{ targets: ServiceDeploymentTarget[] }>> {
     return this.get(`/api/desktop/environments/service-targets?environmentId=${encodeURIComponent(environmentId)}`);
   }
@@ -2813,6 +2818,11 @@ export interface DeploymentWindowNow { environment?: string; status: "open" | "o
 
 
 /** A per-repository deploy target: deploys of that repository roll out an exact image digest. */
+export interface HostingTargetView {
+  id: string; repositoryFullName: string; slot: string; port: number; healthPath: string; domains: string[];
+  server: { id: string; name: string; health: "waiting_for_agent" | "online" | "offline" | "revoked"; lastSeenAt: string | null } | null;
+  rollouts: Array<{ id: string; image: string; commitSha: string; status: string; reason: string | null; createdAt: string; finishedAt: string | null }>;
+}
 export interface ServiceDeploymentTarget { id: string; repositoryFullName: string; roleArn: string; region: string; ecsCluster: string; ecsService: string; containerName: string; imageRepository: string }
 
 /** What a deploy changes in the software bill of materials (advisory). */

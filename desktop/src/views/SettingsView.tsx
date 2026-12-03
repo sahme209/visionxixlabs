@@ -56,7 +56,7 @@ import {
 import { normalizeTags, splitTagText } from "../../../lib/releaseops/environmentTags";
 import { formatInRuleZone, formToRule, parseChangeWindowRule, ruleToForm, WEEKDAYS, type Weekday } from "../../../lib/releaseops/environmentChangeWindow";
 import { ApiKeysSection, DeploymentChecksSection, RolloutsSection, TenantsSection } from "../components/WorkspaceAdminSections";
-import { desktopClient, type ServiceDeploymentTarget, type EnterpriseAiUsageView, type VerifiedDesktopIdentity, type WorkspaceMember, type WorkspaceCustomRole, type PendingWorkspaceInvite } from "../lib/desktopClient";
+import { desktopClient, type ServiceDeploymentTarget, type HostingTargetView, type EnterpriseAiUsageView, type VerifiedDesktopIdentity, type WorkspaceMember, type WorkspaceCustomRole, type PendingWorkspaceInvite } from "../lib/desktopClient";
 import { StatusIconChip } from "../components/StatusBadge";
 import { desktopUpdateState } from "../../../lib/desktop/desktopVersionCompare";
 import { DESKTOP_DISTRIBUTION } from "../lib/distribution";
@@ -1692,6 +1692,43 @@ const ENVIRONMENT_SLUG = /^[a-z0-9][a-z0-9-]{0,31}$/;
 const SLUG_RULE = "Slugs use lowercase letters, digits and hyphens, start with a letter or digit, and have at most 32 characters (for example prod-eu).";
 
 /**
+ * V19 Hosting: apps this environment runs on the workspace's own rented servers. Read-only here;
+ * servers and targets are added in the web cockpit, and deploys/rollbacks go through Deployments.
+ */
+export function HostingTargetsPanel({ environmentId }: { environmentId: string }) {
+  const [targets, setTargets] = useState<HostingTargetView[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    let live = true;
+    Promise.resolve().then(() => desktopClient.listHostingTargets(environmentId)).then((r) => { if (live) { if (r.ok) setTargets(r.data.targets); else setError(humanError(r.error, "Hosted apps couldn't be loaded.")); } }, () => { if (live) setError("Hosted apps couldn't be loaded."); });
+    return () => { live = false; };
+  }, [environmentId]);
+  const healthLabel = { online: "Online", offline: "Offline", waiting_for_agent: "Waiting for the agent", revoked: "Removed" } as const;
+  return (
+    <section aria-labelledby={`hosting-targets-${environmentId}`} className="mt-2 space-y-2 border-t border-white/4 pt-3">
+      <h4 id={`hosting-targets-${environmentId}`} className="text-[12px] font-medium text-zinc-200">Hosted on your servers</h4>
+      <p className="text-[11px] text-zinc-500">Apps this environment runs on servers you rent and connect to V19. A deploy runs the exact image CI built for the commit, checks its health path, then moves the domains to it; if the health check fails, the old version keeps serving. Add servers and apps in the web cockpit under Hosting.</p>
+      {targets && targets.length > 0 && (
+        <ul className="divide-y divide-white/5 rounded-lg border border-white/8">
+          {targets.map((t) => {
+            const last = t.rollouts[0];
+            return (
+              <li key={t.id} className="space-y-1 px-3 py-2 text-[12px] text-zinc-300">
+                <p className="min-w-0 break-all"><span className="text-zinc-100">{t.repositoryFullName}</span> → {t.server ? `${t.server.name} (${healthLabel[t.server.health]})` : "server unavailable"} · port {t.port} · health {t.healthPath}{t.domains.length > 0 ? ` · ${t.domains.join(", ")}` : ""}</p>
+                {last ? <p className="text-[11px] text-zinc-500">Last rollout: {({ pending: "Waiting", pulling: "Pulling the image", starting: "Starting", healthy: "Running", failed: "Failed", superseded: "Replaced" } as Record<string, string>)[last.status] ?? last.status} · {last.commitSha.slice(0, 7)}{last.reason ? ` · ${last.reason}` : ""}</p> : <p className="text-[11px] text-zinc-500">Not deployed yet. Deploy it from Deployments.</p>}
+              </li>
+            );
+          })}
+        </ul>
+      )}
+      {targets && targets.length === 0 && <p className="text-[12px] text-zinc-500">No apps hosted on your own servers in this environment.</p>}
+      <WebButton href="/control/hosting" label="Manage hosting in the cockpit" />
+      {error && <p role="alert" className="text-[12px] text-rose-300">{error}</p>}
+    </section>
+  );
+}
+
+/**
  * Per-service targets: when a repository has one here, deploying it rolls out the exact image digest
  * CI reported for the commit (build once, deploy the same bytes everywhere) instead of restarting
  * the environment's default service.
@@ -1923,6 +1960,7 @@ function DeploymentTargetPanel({ environment, environments, onOpenDeployments }:
       </div>
       {saveError && <p role="alert" className="text-[12px] text-rose-300">{saveError}</p>}
 
+      <HostingTargetsPanel environmentId={environmentId} />
       <ServiceTargetsEditor environmentId={environmentId} repositories={deployRepositories.map((r) => r.displayName)} onChanged={() => undefined} />
       <WorkflowTargetsEditor environmentId={environmentId} repositories={deployRepositories.map((r) => r.displayName)} otherEnvironments={environments.filter((e) => e.id !== environmentId && !e.archivedTenant).map((e) => ({ id: e.id, name: e.name }))} onChanged={() => undefined} onRepositoryRegistered={(repository) => { setDeployRepositories((current) => current.some((r) => r.id === repository.id) ? current : [...current, repository]); }} />
       <StartDeploymentsHint onOpenDeployments={onOpenDeployments} />

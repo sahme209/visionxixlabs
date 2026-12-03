@@ -1,0 +1,447 @@
+"use client";
+/**
+ * One hosted app: environments as a pipeline (deploy, promote, open), deployment history with live logs and
+ * one-click rollback, pull-request previews, live app output, domains with DNS and HTTPS status, variables and
+ * secrets, server and app metrics, and settings. Refreshes every 5 seconds while something is in progress.
+ */
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { durationLabel } from "@/lib/hosting/hostingDisplay";
+import { LogViewer } from "./LogViewer";
+import { api, DNS_STATE, errorText, Meter, RolloutPill, SERVER_HEALTH, shortSha, Sparkline, StatusDot, StatusPill, timeAgo } from "./hostingUi";
+import type { OverviewServer } from "./HostingOverview";
+
+interface Rollout {
+  id: string; kind: string; environmentId: string | null; slot: string; status: string; reason: string | null; commitSha: string; branch: string | null; buildMode: string; builtImageId: string | null; image: string;
+  pullRequestNumber: number | null; pullRequestTitle: string | null; executionId: string | null; rollback: boolean; promoted: boolean; executionStatus: string | null; executionConclusion: string | null;
+  triggeredBy: string | null; createdAt: string; startedAt: string | null; finishedAt: string | null; removedAt: string | null; logsWatched: boolean; url?: string | null; serverName?: string;
+}
+interface Domain { domain: string; kind: "default" | "custom"; dns: string; https: { ok: boolean; issuer?: string; validTo?: string; error?: string } | null }
+interface Env { targetId: string; environmentId: string; environmentName: string; environmentSlug: string; tier: string; slot: string; server: { id: string; name: string; health: string; publicIp: string | null } | null; url: string | null; domains: Domain[]; current: Rollout | null; latest: Rollout | null; variables: Array<{ key: string; value: string }> }
+interface Point { at: string; cpuPercent: number; memoryPercent: number; diskPercent: number }
+interface Metrics { serverId: string; serverName: string; points: Point[]; latest: { cpuPercent: number; memoryUsedMb: number; memoryTotalMb: number; diskUsedMb: number; diskTotalMb: number } | null; apps: Array<{ slot: string; points: Array<{ at: string; cpuPercent: number | null; memoryMb: number | null }> }> }
+interface App { id: string; name: string; slug: string; repositoryFullName: string; buildMode: string; dockerfilePath: string; imageRepository: string; port: number; healthPath: string; previewsEnabled: boolean; previewServerId: string | null; secretNames: string[]; createdAt: string }
+interface Detail { app: App; environments: Env[]; releases: Rollout[]; previews: Rollout[]; metrics: Metrics[]; availableSecrets: string[]; allEnvironments: Array<{ id: string; name: string; slug: string; tier: string }>; canEdit: boolean }
+
+const TABS = [["deployments", "Deployments"], ["previews", "Previews"], ["logs", "Logs"], ["domains", "Domains"], ["environment", "Environment"], ["metrics", "Metrics"], ["settings", "Settings"]] as const;
+type TabId = (typeof TABS)[number][0];
+const IN_PROGRESS = new Set(["pending", "building", "pulling", "starting"]);
+
+type DeployDraft = { environmentId: string; ref: string; promotedFromExecutionId?: string; fromLabel?: string; changeTicket: string; stabilityReason: string };
+
+export function AppPage({ appId, initialTab, initialDeployRef, notice }: { appId: string; initialTab: string; initialDeployRef: string; notice: string }) {
+  const router = useRouter();
+  const [data, setData] = useState<Detail | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [tab, setTab] = useState<TabId>((TABS.find(([id]) => id === initialTab)?.[0]) ?? "deployments");
+  const [message, setMessage] = useState<{ text: string; tone: "ok" | "warn" } | null>(notice ? { text: notice, tone: "warn" } : null);
+  const [busy, setBusy] = useState(false);
+  const [deploy, setDeploy] = useState<DeployDraft | null>(null);
+  const [selectedRollout, setSelectedRollout] = useState<string | null>(null);
+  const [servers, setServers] = useState<OverviewServer[]>([]);
+
+  const deployLinkUsed = useRef(false);
+  const load = useCallback(async () => {
+    const r = await api<Detail>(`/api/control/hosting/apps/${appId}`);
+    if (r.ok) { setData(r.data); setError(null); } else setError(r.error);
+    // V19 Code's "Deploy" link lands here with ?deploy=<branch>: open the deploy dialog ready for it, once.
+    if (r.ok && initialDeployRef && !deployLinkUsed.current && r.data.environments[0]) {
+      deployLinkUsed.current = true;
+      setDeploy({ environmentId: r.data.environments[0].environmentId, ref: initialDeployRef, changeTicket: "", stabilityReason: "" });
+    }
+    return r.ok ? r.data : null;
+  }, [appId, initialDeployRef]);
+
+  useEffect(() => {
+    let stop = false; let timer: ReturnType<typeof setTimeout> | undefined;
+    const loop = async () => {
+      const d = await load();
+      const active = d ? [...d.releases, ...d.previews].some((r) => IN_PROGRESS.has(r.status)) : false;
+      if (!stop) timer = setTimeout(loop, active ? 3000 : 15000);
+    };
+    timer = setTimeout(loop, 0);
+    void api<{ servers: OverviewServer[] }>("/api/control/hosting").then((r) => { if (r.ok) setServers(r.data.servers.filter((s) => s.status !== "revoked")); });
+    return () => { stop = true; if (timer) clearTimeout(timer); };
+  }, [load]);
+
+
+
+  function selectTab(id: TabId) {
+    setTab(id);
+    const url = new URL(window.location.href); url.searchParams.set("tab", id); url.searchParams.delete("deploy"); url.searchParams.delete("notice");
+    window.history.replaceState(null, "", url.toString());
+  }
+
+  async function settings(payload: Record<string, unknown>, done: string) {
+    setBusy(true); setMessage(null);
+    const r = await api("/api/control/hosting", { method: "POST", json: payload });
+    setBusy(false);
+    if (!r.ok) { setMessage({ text: r.message ?? errorText(r.error), tone: "warn" }); return false; }
+    setMessage({ text: done, tone: "ok" }); await load(); return true;
+  }
+
+  async function runDeploy(d: DeployDraft) {
+    setBusy(true); setMessage(null);
+    const r = await api<{ executionId?: string }>(`/api/control/hosting/apps/${appId}/deploy`, { method: "POST", idempotent: true, json: { environmentId: d.environmentId, ref: d.ref, promotedFromExecutionId: d.promotedFromExecutionId, changeTicket: d.changeTicket || undefined, stabilityReason: d.stabilityReason || undefined } });
+    setBusy(false);
+    if (!r.ok) { setMessage({ text: errorText(r.error, `The deploy didn't start (${r.error}).`), tone: "warn" }); return; }
+    setDeploy(null); setMessage({ text: d.promotedFromExecutionId ? "Promotion started. Follow it below." : "Deploy started. Follow it below.", tone: "ok" });
+    setTab("deployments");
+    const fresh = await load();
+    const newest = fresh?.releases.find((x) => x.environmentId === d.environmentId);
+    if (newest) setSelectedRollout(newest.id);
+  }
+
+  async function rollback(r: Rollout) {
+    if (!r.executionId) return;
+    if (!window.confirm(`Roll back to ${shortSha(r.commitSha)}? The exact image of that deploy runs again; the environment's approval and change-ticket rules apply.`)) return;
+    setBusy(true); setMessage(null);
+    const res = await api(`/api/control/hosting/apps/${appId}/rollback`, { method: "POST", idempotent: true, json: { executionId: r.executionId } });
+    setBusy(false);
+    if (!res.ok) { setMessage({ text: errorText(res.error, `The rollback didn't start (${res.error}).`), tone: "warn" }); return; }
+    setMessage({ text: "Rollback started.", tone: "ok" });
+    const fresh = await load();
+    const newest = fresh?.releases.find((x) => x.environmentId === r.environmentId);
+    if (newest) setSelectedRollout(newest.id);
+  }
+
+  if (error === "app_not_found") return <p className="mt-8 text-sm text-zinc-300">This app no longer exists. <Link className="underline" href="/control/hosting">Back to Hosting</Link></p>;
+  if (!data) return error ? <p className="mt-8 text-sm text-amber-200">{errorText(error)}</p> : <div className="mt-6 space-y-3" aria-busy="true" aria-label="Loading app"><div className="hosting-card h-12 animate-pulse" /><div className="hosting-card h-40 animate-pulse" /></div>;
+
+  const { app } = data;
+  const envOrder = data.environments;
+  const openPreviews = data.previews.filter((p) => !p.removedAt).length;
+
+  return (
+    <div className="hosting">
+      <nav aria-label="Breadcrumb" className="text-xs text-zinc-400"><Link href="/control/hosting" className="hover:text-white">Hosting</Link> <span aria-hidden>/</span> <span className="text-zinc-200">{app.name}</span></nav>
+      <header className="mt-2 flex flex-wrap items-end gap-3">
+        <div className="min-w-0">
+          <h1>{app.name}</h1>
+          <p className="hosting-mono mt-1 text-xs text-zinc-400">{app.repositoryFullName} · {app.buildMode === "dockerfile" ? `built from ${app.dockerfilePath}` : app.imageRepository} · port {app.port}</p>
+        </div>
+        <div className="ml-auto flex flex-wrap gap-2">
+          {envOrder[0]?.url && <a className="hosting-btn" href={envOrder.find((e) => e.current)?.url ?? envOrder[0].url} target="_blank" rel="noreferrer">Visit ↗</a>}
+          <button type="button" className="hosting-btn hosting-btn-primary" disabled={envOrder.length === 0} onClick={() => setDeploy({ environmentId: envOrder[0]?.environmentId ?? "", ref: envOrder[0]?.current?.branch ?? "main", changeTicket: "", stabilityReason: "" })}>Deploy</button>
+        </div>
+      </header>
+
+      {message && <p role="status" className={`mt-4 rounded-lg border p-3 text-sm ${message.tone === "ok" ? "border-emerald-400/30 bg-emerald-400/5 text-emerald-100" : "border-amber-400/30 bg-amber-400/5 text-amber-100"}`}>{message.text}</p>}
+
+      <ol className="hosting-pipeline mt-6" aria-label="Environments">
+        {envOrder.length === 0 && <li className="hosting-card p-4 text-sm text-zinc-400">This app doesn&apos;t run in any environment yet. Add one under Settings.</li>}
+        {envOrder.map((env, i) => {
+          const next = envOrder[i + 1];
+          const latest = env.latest;
+          const working = latest && IN_PROGRESS.has(latest.status);
+          return (
+            <li key={env.targetId} className="hosting-card hosting-stage p-4">
+              <div className="flex items-center gap-2"><p className="hosting-eyebrow">{env.environmentName}</p><span className="ml-auto">{working ? <RolloutPill status={latest!.status} /> : latest?.status === "failed" ? <RolloutPill status="failed" /> : env.current ? <StatusPill label="Live" tone="ok" live /> : <StatusPill label="Not deployed" tone="idle" />}</span></div>
+              {env.current ? (
+                <p className="mt-3 text-sm text-zinc-100"><span className="hosting-mono">{shortSha(env.current.commitSha)}</span>{env.current.branch ? <span className="text-zinc-400"> · {env.current.branch}</span> : null}</p>
+              ) : <p className="mt-3 text-sm text-zinc-500">Nothing running</p>}
+              <p className="mt-1 truncate text-xs text-zinc-400">{env.current ? `${timeAgo(env.current.finishedAt ?? env.current.createdAt)}${env.current.triggeredBy ? ` by ${env.current.triggeredBy}` : ""}` : `on ${env.server?.name ?? "a removed server"}`}</p>
+              {env.url && <a href={env.url} target="_blank" rel="noreferrer" className="hosting-mono mt-2 block truncate text-xs text-zinc-300 hover:text-white">{env.url.replace("https://", "")} ↗</a>}
+              <div className="mt-3 flex flex-wrap gap-1">
+                <button type="button" className="hosting-btn text-xs" onClick={() => setDeploy({ environmentId: env.environmentId, ref: env.current?.branch ?? "main", changeTicket: "", stabilityReason: "" })}>Deploy</button>
+                {next && env.current?.executionId && env.current.branch && next.current?.commitSha !== env.current.commitSha && (
+                  <button type="button" className="hosting-btn text-xs" onClick={() => setDeploy({ environmentId: next.environmentId, ref: env.current!.branch!, promotedFromExecutionId: env.current!.executionId!, fromLabel: `${shortSha(env.current!.commitSha)} from ${env.environmentName}`, changeTicket: "", stabilityReason: "" })}>Promote to {next.environmentName} →</button>
+                )}
+              </div>
+            </li>
+          );
+        })}
+      </ol>
+
+      <div role="tablist" aria-label="App sections" className="mt-8 flex max-w-full gap-1 overflow-x-auto border-b border-white/[0.07]">
+        {TABS.map(([id, label]) => (
+          <button key={id} type="button" role="tab" id={`hosting-tab-${id}`} aria-selected={tab === id} aria-controls={`hosting-panel-${id}`} onClick={() => selectTab(id)}
+            className={`-mb-px whitespace-nowrap border-b-2 px-3 py-2 text-[13px] transition ${tab === id ? "border-zinc-100 text-zinc-50" : "border-transparent text-zinc-400 hover:text-white"}`}>
+            {label}{id === "previews" && openPreviews > 0 ? <span className="ml-1.5 rounded-full bg-white/10 px-1.5 text-[11px]">{openPreviews}</span> : null}
+          </button>
+        ))}
+      </div>
+      <div role="tabpanel" id={`hosting-panel-${tab}`} aria-labelledby={`hosting-tab-${tab}`} className="mt-6">
+        {tab === "deployments" && <Deployments data={data} selected={selectedRollout} onSelect={setSelectedRollout} onRollback={rollback} busy={busy} />}
+        {tab === "previews" && <Previews data={data} selected={selectedRollout} onSelect={setSelectedRollout} />}
+        {tab === "logs" && <LiveLogs data={data} />}
+        {tab === "domains" && <Domains data={data} busy={busy} save={settings} />}
+        {tab === "environment" && <Environment key={data.app.secretNames.join()} data={data} busy={busy} save={settings} />}
+        {tab === "metrics" && <MetricsTab data={data} />}
+        {tab === "settings" && <Settings key={JSON.stringify(data.app)} data={data} servers={servers} busy={busy} save={settings} onDeleted={() => router.push("/control/hosting")} />}
+      </div>
+
+      {deploy && (
+        <div className="hosting-dialog" role="dialog" aria-modal="true" aria-labelledby="hosting-deploy-title" onKeyDown={(e) => { if (e.key === "Escape") setDeploy(null); }}>
+          <div className="hosting-card p-5">
+            <h2 id="hosting-deploy-title" className="text-base font-medium">{deploy.promotedFromExecutionId ? "Promote" : "Deploy"} {app.name}</h2>
+            <p className="mt-1 text-xs text-zinc-400">{deploy.promotedFromExecutionId ? `Runs ${deploy.fromLabel}, the same release, in the next environment.` : "V19 resolves the branch to one commit, checks the environment's rules, then the server builds (or pulls) and switches traffic only after the health check passes."}</p>
+            <form className="mt-4 space-y-3" onSubmit={(e) => { e.preventDefault(); void runDeploy(deploy); }}>
+              <label className="hosting-field">Environment<select className="hosting-input" value={deploy.environmentId} disabled={Boolean(deploy.promotedFromExecutionId)} onChange={(e) => setDeploy({ ...deploy, environmentId: e.target.value })}>{envOrder.map((e) => <option key={e.environmentId} value={e.environmentId}>{e.environmentName}</option>)}</select></label>
+              <label className="hosting-field">Branch or tag<input className="hosting-input hosting-mono" value={deploy.ref} disabled={Boolean(deploy.promotedFromExecutionId)} onChange={(e) => setDeploy({ ...deploy, ref: e.target.value })} required autoFocus={!deploy.promotedFromExecutionId} /></label>
+              <details className="text-xs text-zinc-400"><summary className="cursor-pointer text-zinc-300">Change ticket and stability reason</summary>
+                <div className="mt-3 space-y-3">
+                  <label className="hosting-field">Change ticket (when the environment requires one)<input className="hosting-input" value={deploy.changeTicket} onChange={(e) => setDeploy({ ...deploy, changeTicket: e.target.value })} placeholder="CHG0012345" /></label>
+                  <label className="hosting-field">Reason to deploy during a stability warning<input className="hosting-input" value={deploy.stabilityReason} onChange={(e) => setDeploy({ ...deploy, stabilityReason: e.target.value })} /></label>
+                </div>
+              </details>
+              <div className="flex justify-end gap-2 pt-2">
+                <button type="button" className="hosting-btn" onClick={() => setDeploy(null)}>Cancel</button>
+                <button type="submit" className="hosting-btn hosting-btn-primary" disabled={busy || !deploy.environmentId || !deploy.ref.trim()}>{busy ? "Starting…" : deploy.promotedFromExecutionId ? "Promote" : "Deploy"}</button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function Deployments({ data, selected, onSelect, onRollback, busy }: { data: Detail; selected: string | null; onSelect: (id: string | null) => void; onRollback: (r: Rollout) => void; busy: boolean }) {
+  const envName = (id: string | null) => data.environments.find((e) => e.environmentId === id)?.environmentName ?? "environment";
+  const currentIds = new Set(data.environments.map((e) => e.current?.id).filter(Boolean));
+  const shown = selected && data.releases.some((r) => r.id === selected) ? selected : data.releases[0]?.id ?? null;
+  if (data.releases.length === 0) return <p className="text-sm text-zinc-400">No deployments yet. Press Deploy to run the first one.</p>;
+  return (
+    <div className="grid gap-6 xl:grid-cols-[minmax(0,26rem)_minmax(0,1fr)]">
+      <ol className="hosting-timeline space-y-1.5" aria-label="Deployments, newest first">
+        {data.releases.map((r) => {
+          // A healthy deploy that is no longer the environment's current one ran and was replaced by a newer one.
+          const replaced = r.status === "healthy" && !currentIds.has(r.id);
+          const tone = (replaced ? "idle" : r.status === "healthy" ? "ok" : r.status === "failed" ? "bad" : IN_PROGRESS.has(r.status) ? "busy" : "idle") as "ok" | "bad" | "busy" | "idle";
+          const envCurrent = data.environments.find((e) => e.environmentId === r.environmentId)?.current;
+          const canRollback = Boolean(r.executionId) && !currentIds.has(r.id) && r.commitSha !== envCurrent?.commitSha && (r.status === "superseded" || r.status === "healthy") && r.executionConclusion === "success";
+          return (
+            <li key={r.id}>
+              <StatusDot tone={tone} live={IN_PROGRESS.has(r.status)} />
+              <div className={`rounded-lg border px-3 py-2 ${shown === r.id ? "border-white/20 bg-white/[0.04]" : "border-transparent hover:bg-white/[0.02]"}`}>
+                <button type="button" className="block w-full text-left" onClick={() => onSelect(r.id)} aria-pressed={shown === r.id}>
+                  <span className="flex flex-wrap items-center gap-2 text-sm"><span className="hosting-mono text-zinc-100">{shortSha(r.commitSha)}</span><span className="text-zinc-400">{r.branch ?? ""}</span><span className="text-zinc-500">→ {envName(r.environmentId)}</span>
+                    {currentIds.has(r.id) && <span className="hosting-pill py-0 text-[11px]">current</span>}{r.rollback && <span className="hosting-pill py-0 text-[11px]">rollback</span>}{r.promoted && <span className="hosting-pill py-0 text-[11px]">promoted</span>}</span>
+                  <span className="mt-1 block text-xs text-zinc-400">{replaced ? "Ran, then replaced by a newer deploy" : (ROLLOUT_LABEL[r.status] ?? r.status)} · {timeAgo(r.createdAt)}{r.triggeredBy ? ` · ${r.triggeredBy}` : ""}{durationLabel(r.startedAt ?? r.createdAt, r.finishedAt) ? ` · took ${durationLabel(r.startedAt ?? r.createdAt, r.finishedAt)}` : ""}</span>
+                  {r.status === "failed" && r.reason && <span className="mt-1 block text-xs text-red-200">{r.reason}</span>}
+                </button>
+                {canRollback && <button type="button" disabled={busy} className="hosting-btn mt-2 text-xs" onClick={() => onRollback(r)}>Roll back to this</button>}
+              </div>
+            </li>
+          );
+        })}
+      </ol>
+      <div className="min-w-0">{shown && <LogViewer key={shown} rolloutId={shown} title="Build and deploy output" replaced={!currentIds.has(shown)} />}</div>
+    </div>
+  );
+}
+const ROLLOUT_LABEL: Record<string, string> = { pending: "Queued", building: "Building", pulling: "Downloading image", starting: "Starting and checking health", healthy: "Live", failed: "Failed; the previous version kept serving", superseded: "Replaced by a newer deploy", removed: "Removed" };
+
+function Previews({ data, selected, onSelect }: { data: Detail; selected: string | null; onSelect: (id: string | null) => void }) {
+  const shown = selected && data.previews.some((r) => r.id === selected) ? selected : data.previews.find((p) => !p.removedAt)?.id ?? null;
+  if (!data.app.previewsEnabled) return <p className="text-sm text-zinc-400">Pull-request previews are off for this app. Turn them on under Settings.</p>;
+  if (data.previews.length === 0) return <p className="text-sm text-zinc-400">No previews yet. Open a pull request in {data.app.repositoryFullName} and V19 builds it on your server with its own HTTPS address. Forks never get a preview.</p>;
+  return (
+    <div className="grid gap-6 xl:grid-cols-[minmax(0,26rem)_minmax(0,1fr)]">
+      <ul className="space-y-2" aria-label="Pull-request previews">
+        {data.previews.map((p) => (
+          <li key={p.id} className={`hosting-card p-3 ${shown === p.id ? "border-white/20" : ""}`}>
+            <button type="button" className="block w-full text-left" onClick={() => onSelect(p.id)} aria-pressed={shown === p.id}>
+              <span className="flex items-center gap-2 text-sm"><span className="text-zinc-400">#{p.pullRequestNumber}</span><span className="truncate text-zinc-100">{p.pullRequestTitle || p.branch}</span><span className="ml-auto"><RolloutPill status={p.status} /></span></span>
+              <span className="hosting-mono mt-1 block text-xs text-zinc-400">{p.branch} · {shortSha(p.commitSha)} · {timeAgo(p.createdAt)}</span>
+            </button>
+            {p.url && p.status === "healthy" && <a href={p.url} target="_blank" rel="noreferrer" className="hosting-mono mt-2 block truncate text-xs text-zinc-200 hover:text-white">{p.url.replace("https://", "")} ↗</a>}
+            {p.removedAt && <p className="mt-1 text-xs text-zinc-500">Pull request closed; preview removed {timeAgo(p.removedAt)}.</p>}
+          </li>
+        ))}
+      </ul>
+      <div className="min-w-0">{shown && <LogViewer key={shown} rolloutId={shown} title="Preview build and output" />}</div>
+    </div>
+  );
+}
+
+function LiveLogs({ data }: { data: Detail }) {
+  const running = data.environments.filter((e) => e.current);
+  const [envId, setEnvId] = useState(running[0]?.environmentId ?? "");
+  const env = running.find((e) => e.environmentId === envId) ?? running[0];
+  if (!env?.current) return <p className="text-sm text-zinc-400">Nothing is running yet. Live output appears here once a deploy is live.</p>;
+  return (
+    <div className="space-y-3">
+      <div className="flex flex-wrap items-center gap-3">
+        <label className="hosting-field flex items-center gap-2">Environment<select className="hosting-input hosting-input-inline" value={env.environmentId} onChange={(e) => setEnvId(e.target.value)}>{running.map((e) => <option key={e.environmentId} value={e.environmentId}>{e.environmentName}</option>)}</select></label>
+        <p className="text-xs text-zinc-400">Showing <span className="hosting-mono text-zinc-200">{shortSha(env.current.commitSha)}</span>. Press “Follow live output” to stream the app&apos;s own output for two minutes.</p>
+      </div>
+      <LogViewer key={env.current.id} rolloutId={env.current.id} title={`${data.app.name} in ${env.environmentName}`} />
+    </div>
+  );
+}
+
+function Section({ title, children, note }: { title: string; children: ReactNode; note?: ReactNode }) {
+  return <section className="hosting-card p-5"><h2 className="text-sm font-medium">{title}</h2>{note && <p className="mt-1 text-xs text-zinc-400">{note}</p>}<div className="mt-4">{children}</div></section>;
+}
+
+type Save = (payload: Record<string, unknown>, done: string) => Promise<boolean>;
+
+function Domains({ data, busy, save }: { data: Detail; busy: boolean; save: Save }) {
+  const [adding, setAdding] = useState<Record<string, string>>({});
+  return (
+    <div className="space-y-4">
+      {data.environments.map((env) => {
+        const custom = env.domains.filter((d) => d.kind === "custom").map((d) => d.domain);
+        const place = (domains: string[]) => save({ action: "place_app", appId: data.app.id, environmentId: env.environmentId, serverId: env.server?.id, domains }, "Domains saved. The server picks them up within a minute.");
+        return (
+          <Section key={env.targetId} title={env.environmentName} note={env.server?.publicIp ? <>Point an A record for your domain at <span className="hosting-mono text-zinc-200">{env.server.publicIp}</span>. HTTPS certificates are issued and renewed automatically once it does.</> : "The server hasn't reported its public address yet."}>
+            <ul className="divide-y divide-white/[0.07]">
+              {env.domains.map((d) => {
+                const dns = DNS_STATE[d.dns] ?? DNS_STATE.unknown_server_ip;
+                const https = d.https ? (d.https.ok ? { label: `HTTPS valid${d.https.validTo ? ` until ${new Date(d.https.validTo).toLocaleDateString()}` : ""}`, tone: "ok" as const } : { label: "HTTPS not ready", tone: "warn" as const }) : { label: "HTTPS check pending", tone: "idle" as const };
+                return (
+                  <li key={d.domain} className="flex flex-wrap items-center gap-3 py-2.5 text-sm">
+                    <a href={`https://${d.domain}`} target="_blank" rel="noreferrer" className="hosting-mono text-zinc-100 hover:underline">{d.domain}</a>
+                    {d.kind === "default" && <span className="hosting-pill py-0 text-[11px]">default address</span>}
+                    <span className="ml-auto flex flex-wrap gap-2">
+                      {d.kind === "custom" && <StatusPill label={dns.label} tone={dns.tone} />}
+                      <StatusPill label={https.label} tone={https.tone} />
+                    </span>
+                    {d.https && !d.https.ok && d.https.error && <p className="w-full text-xs text-amber-200">{d.https.error}</p>}
+                    {d.kind === "custom" && data.canEdit && <button type="button" disabled={busy} className="hosting-btn hosting-btn-quiet text-xs" onClick={() => void place(custom.filter((x) => x !== d.domain))}>Remove</button>}
+                  </li>
+                );
+              })}
+            </ul>
+            {data.canEdit && env.server && (
+              <form className="mt-3 flex flex-wrap gap-2" onSubmit={async (e) => { e.preventDefault(); const v = (adding[env.targetId] ?? "").trim().toLowerCase(); if (v && await place([...custom, v])) setAdding({ ...adding, [env.targetId]: "" }); }}>
+                <input className="hosting-input hosting-input-inline hosting-mono min-w-[16rem]" placeholder="app.example.com" aria-label={`Add a domain to ${env.environmentName}`} value={adding[env.targetId] ?? ""} onChange={(e) => setAdding({ ...adding, [env.targetId]: e.target.value })} />
+                <button type="submit" className="hosting-btn" disabled={busy || !(adding[env.targetId] ?? "").trim()}>Add domain</button>
+              </form>
+            )}
+          </Section>
+        );
+      })}
+    </div>
+  );
+}
+
+function appPayload(app: App, patch: Partial<App> = {}) {
+  const a = { ...app, ...patch };
+  return { action: "update_app", appId: app.id, name: a.name, slug: a.slug, repositoryFullName: a.repositoryFullName, buildMode: a.buildMode, dockerfilePath: a.dockerfilePath, imageRepository: a.imageRepository, port: a.port, healthPath: a.healthPath, previewsEnabled: a.previewsEnabled, previewServerId: a.previewServerId ?? undefined, secretNames: a.secretNames };
+}
+
+function Environment({ data, busy, save }: { data: Detail; busy: boolean; save: Save }) {
+  const [picked, setPicked] = useState<string[]>(data.app.secretNames);
+  const changed = picked.slice().sort().join() !== data.app.secretNames.slice().sort().join();
+  const envKey = (n: string) => { const k = n.toUpperCase().replace(/[^A-Z0-9_]/g, "_"); return /^[0-9]/.test(k) ? `_${k}` : k; };
+  return (
+    <div className="space-y-4">
+      <Section title="Secrets" note="Pick which of the workspace's V19 secrets this app receives. Each becomes an environment variable (db-password → DB_PASSWORD), decrypted only on the way to your server, for environments the secret belongs to. Previews never get secrets.">
+        {data.availableSecrets.length === 0 ? <p className="text-sm text-zinc-400">No secrets in this workspace yet. Add them under <Link className="underline" href="/control/variables">Variables &amp; secrets</Link>.</p> : (
+          <ul className="grid gap-2 sm:grid-cols-2">
+            {data.availableSecrets.map((name) => (
+              <li key={name}><label className="hosting-raised flex items-center gap-2 px-3 py-2 text-sm"><input type="checkbox" disabled={!data.canEdit} checked={picked.includes(name)} onChange={(e) => setPicked(e.target.checked ? [...picked, name] : picked.filter((x) => x !== name))} /><span className="hosting-mono text-zinc-100">{name}</span><span className="hosting-mono ml-auto text-[11px] text-zinc-500">{envKey(name)}</span></label></li>
+            ))}
+          </ul>
+        )}
+        {data.canEdit && changed && <button type="button" className="hosting-btn hosting-btn-primary mt-4" disabled={busy} onClick={() => void save(appPayload(data.app, { secretNames: picked }), "Secrets saved. They apply from the next deploy.")}>Save secrets</button>}
+      </Section>
+      {data.environments.map((env) => (
+        <Section key={env.targetId} title={`Variables in ${env.environmentName}`} note={<>Plain variables of this environment, passed to the app on every deploy. Edit them under <Link className="underline" href="/control/variables">Variables &amp; secrets</Link>; changes apply from the next deploy.</>}>
+          {env.variables.length === 0 ? <p className="text-sm text-zinc-500">None.</p> : (
+            <dl className="grid gap-x-6 gap-y-1 text-sm sm:grid-cols-[minmax(0,14rem)_minmax(0,1fr)]">
+              {env.variables.map((v) => <div key={v.key} className="contents"><dt className="hosting-mono truncate text-zinc-300">{v.key}</dt><dd className="hosting-mono truncate text-zinc-100">{v.value}</dd></div>)}
+            </dl>
+          )}
+        </Section>
+      ))}
+    </div>
+  );
+}
+
+function MetricsTab({ data }: { data: Detail }) {
+  const slotEnv = useMemo(() => new Map(data.environments.map((e) => [e.slot, e.environmentName])), [data.environments]);
+  if (data.metrics.every((m) => m.points.length === 0)) return <p className="text-sm text-zinc-400">No samples yet. Servers report load every minute; the last 6 hours show here.</p>;
+  return (
+    <div className="space-y-4">
+      {data.metrics.map((m) => {
+        const l = m.latest;
+        const mem = l && l.memoryTotalMb ? (l.memoryUsedMb / l.memoryTotalMb) * 100 : 0;
+        const disk = l && l.diskTotalMb ? (l.diskUsedMb / l.diskTotalMb) * 100 : 0;
+        return (
+          <Section key={m.serverId} title={`Server ${m.serverName}`} note="Last 6 hours, one sample a minute.">
+            <div className="grid gap-5 sm:grid-cols-3">
+              <div><p className="hosting-eyebrow">CPU</p><p className="hosting-kpi">{l ? Math.round(l.cpuPercent) : 0}%</p><Sparkline values={m.points.map((p) => p.cpuPercent)} max={100} label="Server CPU" /></div>
+              <div><p className="hosting-eyebrow">Memory</p><p className="hosting-kpi">{Math.round(mem)}%</p><Sparkline values={m.points.map((p) => p.memoryPercent)} max={100} label="Server memory" /></div>
+              <div><p className="hosting-eyebrow">Disk</p><p className="hosting-kpi">{Math.round(disk)}%</p><div className="mt-3"><Meter percent={disk} label="Disk used" /></div></div>
+            </div>
+            {m.apps.length > 0 && (
+              <ul className="mt-6 grid gap-4 border-t border-white/[0.07] pt-4 sm:grid-cols-2">
+                {m.apps.map((a) => {
+                  const cpu = a.points.map((p) => p.cpuPercent ?? 0); const memSeries = a.points.map((p) => p.memoryMb ?? 0);
+                  return (
+                    <li key={a.slot} className="hosting-raised p-3">
+                      <p className="text-sm text-zinc-100">{slotEnv.get(a.slot) ?? (a.slot.includes("-pr-") ? `Preview ${a.slot.split("-pr-")[1]}` : a.slot)} <span className="hosting-mono text-xs text-zinc-500">{a.slot}</span></p>
+                      <div className="mt-2 grid grid-cols-2 gap-3">
+                        <div><p className="text-[11px] text-zinc-400">CPU {Math.round(cpu[cpu.length - 1] ?? 0)}%</p><Sparkline values={cpu} label={`${a.slot} CPU`} /></div>
+                        <div><p className="text-[11px] text-zinc-400">Memory {Math.round(memSeries[memSeries.length - 1] ?? 0)} MB</p><Sparkline values={memSeries} label={`${a.slot} memory`} /></div>
+                      </div>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </Section>
+        );
+      })}
+    </div>
+  );
+}
+
+function Settings({ data, servers, busy, save, onDeleted }: { data: Detail; servers: OverviewServer[]; busy: boolean; save: Save; onDeleted: () => void }) {
+  const [form, setForm] = useState(data.app);
+  const [placeEnv, setPlaceEnv] = useState("");
+  const [chosenServer, setPlaceServer] = useState("");
+  const placeServer = chosenServer || servers[0]?.id || "";
+  const placed = new Set(data.environments.map((e) => e.environmentId));
+  const unplaced = data.allEnvironments.filter((e) => !placed.has(e.id));
+  if (!data.canEdit) return <p className="text-sm text-zinc-400">Only workspace owners and admins can change an app&apos;s settings.</p>;
+  return (
+    <div className="space-y-4">
+      <Section title="Build and run" note="Changes apply from the next deploy. The repository and short name stay fixed.">
+        <form className="grid gap-4 sm:grid-cols-2" onSubmit={(e) => { e.preventDefault(); void save(appPayload(data.app, { ...form, port: Number(form.port) }), "Settings saved. They apply from the next deploy."); }}>
+          <label className="hosting-field">Name<input className="hosting-input" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} /></label>
+          <label className="hosting-field">Build<select className="hosting-input" value={form.buildMode} onChange={(e) => setForm({ ...form, buildMode: e.target.value })}><option value="dockerfile">Build from Dockerfile on the server</option><option value="image">Run an image CI built</option></select></label>
+          {form.buildMode === "dockerfile"
+            ? <label className="hosting-field">Dockerfile path<input className="hosting-input hosting-mono" value={form.dockerfilePath} onChange={(e) => setForm({ ...form, dockerfilePath: e.target.value })} /></label>
+            : <label className="hosting-field">Image repository<input className="hosting-input hosting-mono" value={form.imageRepository} onChange={(e) => setForm({ ...form, imageRepository: e.target.value })} placeholder="ghcr.io/acme/web" /></label>}
+          <label className="hosting-field">Port<input className="hosting-input" inputMode="numeric" value={String(form.port)} onChange={(e) => setForm({ ...form, port: Number(e.target.value) || 0 })} /></label>
+          <label className="hosting-field">Health check path<input className="hosting-input hosting-mono" value={form.healthPath} onChange={(e) => setForm({ ...form, healthPath: e.target.value })} /></label>
+          <label className="hosting-field">Previews run on<select className="hosting-input" value={form.previewServerId ?? ""} onChange={(e) => setForm({ ...form, previewServerId: e.target.value || null })}>{servers.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</select></label>
+          <label className="flex items-center gap-2 text-sm text-zinc-200 sm:col-span-2"><input type="checkbox" checked={form.previewsEnabled} onChange={(e) => setForm({ ...form, previewsEnabled: e.target.checked })} />Open a preview for every pull request</label>
+          <button type="submit" disabled={busy} className="hosting-btn hosting-btn-primary justify-self-start">Save settings</button>
+        </form>
+      </Section>
+
+      <Section title="Environments" note="Where this app runs. Removing it from an environment stops the server routing that environment's domains to it.">
+        <ul className="divide-y divide-white/[0.07]">
+          {data.environments.map((env) => {
+            const h = SERVER_HEALTH[env.server?.health ?? "revoked"] ?? SERVER_HEALTH.revoked;
+            return (
+              <li key={env.targetId} className="flex flex-wrap items-center gap-3 py-2.5 text-sm">
+                <span className="text-zinc-100">{env.environmentName}</span>
+                <span className="flex items-center gap-1.5 text-xs text-zinc-400"><StatusDot tone={h.tone} />{env.server?.name ?? "removed server"}</span>
+                <button type="button" disabled={busy} className="hosting-btn hosting-btn-quiet ml-auto text-xs" onClick={() => { if (window.confirm(`Stop running ${data.app.name} in ${env.environmentName}?`)) void save({ action: "unplace_app", appId: data.app.id, targetId: env.targetId }, `Removed from ${env.environmentName}.`); }}>Remove</button>
+              </li>
+            );
+          })}
+        </ul>
+        {unplaced.length > 0 && servers.length > 0 && (
+          <form className="mt-4 flex flex-wrap items-end gap-3" onSubmit={(e) => { e.preventDefault(); void save({ action: "place_app", appId: data.app.id, environmentId: placeEnv, serverId: placeServer, domains: [] }, "Added. Deploy to it from the pipeline above."); }}>
+            <label className="hosting-field">Add environment<select className="hosting-input" value={placeEnv} onChange={(e) => setPlaceEnv(e.target.value)} required><option value="">Choose…</option>{unplaced.map((e) => <option key={e.id} value={e.id}>{e.name}</option>)}</select></label>
+            <label className="hosting-field">On server<select className="hosting-input" value={placeServer} onChange={(e) => setPlaceServer(e.target.value)}>{servers.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</select></label>
+            <button type="submit" className="hosting-btn" disabled={busy || !placeEnv || !placeServer}>Add</button>
+          </form>
+        )}
+      </Section>
+
+      <Section title="Delete app" note="Stops routing every environment and preview of this app. Deployment history and audit records stay.">
+        <button type="button" className="hosting-btn hosting-btn-danger" disabled={busy} onClick={async () => { if (window.prompt(`Type ${data.app.slug} to delete this app.`) === data.app.slug && await save({ action: "delete_app", appId: data.app.id }, "Deleted.")) onDeleted(); }}>Delete {data.app.name}</button>
+      </Section>
+    </div>
+  );
+}

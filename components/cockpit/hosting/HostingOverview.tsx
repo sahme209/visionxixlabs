@@ -1,0 +1,179 @@
+"use client";
+/**
+ * Hosting home: every app with what runs in each environment, the servers they run on with live load, and the
+ * one-command server enrollment. Refreshes every 10 seconds.
+ */
+import Link from "next/link";
+import { useCallback, useEffect, useState } from "react";
+import { api, errorText, gb, Meter, RolloutPill, SERVER_HEALTH, shortSha, Sparkline, StatusDot, StatusPill, timeAgo } from "./hostingUi";
+
+interface Facts { architecture?: string; os?: string; dockerVersion?: string; agentVersion?: string; publicIp?: string; memoryMb?: number; diskFreeMb?: number }
+interface Load { cpuPercent: number; memoryUsedMb: number; memoryTotalMb: number; diskUsedMb: number; diskTotalMb: number }
+export interface OverviewServer { id: string; name: string; status: string; health: string; facts: Facts; lastSeenAt: string | null; enrollmentOpen: boolean; load: Load | null; cpuSeries: number[]; memorySeries: number[] }
+interface AppEnv { targetId: string; environmentId: string; environmentName: string; tier: string; serverName: string; serverHealth: string; url: string | null; running: { commitSha: string; branch: string | null; at: string } | null; last: { status: string; commitSha: string; at: string } | null }
+export interface OverviewApp { id: string; name: string; slug: string; repositoryFullName: string; buildMode: string; environments: AppEnv[]; openPreviews: number }
+interface Legacy { id: string; environmentId: string; repositoryFullName: string; serverId: string; slot: string; port: number; rollouts: Array<{ status: string; commitSha: string; createdAt: string }> }
+export interface OverviewEnv { id: string; name: string; slug: string; tier: string }
+export interface Overview { canEdit: boolean; servers: OverviewServer[]; environments: OverviewEnv[]; targets: Legacy[]; apps: OverviewApp[]; repositories?: Array<{ fullName: string; defaultBranch: string }> }
+
+export function HostingOverview() {
+  const [data, setData] = useState<Overview | null>(null);
+  const [loadError, setLoadError] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState<string | null>(null);
+  const [install, setInstall] = useState<{ serverId: string; command: string } | null>(null);
+  const [serverName, setServerName] = useState("");
+  const [addingServer, setAddingServer] = useState(false);
+
+  const load = useCallback(async () => {
+    const r = await api<Overview>("/api/control/hosting");
+    if (r.ok) { setData(r.data); setLoadError(false); } else setLoadError(true);
+  }, []);
+  useEffect(() => { const first = setTimeout(() => void load(), 0); const t = setInterval(() => void load(), 10_000); return () => { clearTimeout(first); clearInterval(t); }; }, [load]);
+
+  async function act(payload: Record<string, unknown>) {
+    setBusy(true); setMessage(null);
+    const r = await api<Record<string, unknown>>("/api/control/hosting", { method: "POST", json: payload });
+    setBusy(false);
+    if (!r.ok) { setMessage(r.message ?? errorText(r.error)); return null; }
+    await load();
+    return r.data;
+  }
+
+  if (loadError && !data) return <p className="mt-8 text-sm text-amber-200">Hosting couldn&apos;t be loaded. Refresh to try again.</p>;
+  if (!data) return <div className="mt-8 grid gap-3 sm:grid-cols-2" aria-busy="true" aria-label="Loading hosting">{[0, 1, 2, 3].map((i) => <div key={i} className="hosting-card h-36 animate-pulse" />)}</div>;
+
+  const servers = data.servers.filter((s) => s.status !== "revoked");
+  const online = servers.filter((s) => s.health === "online").length;
+  const liveEnvs = data.apps.reduce((n, a) => n + a.environments.filter((e) => e.running).length, 0);
+  const previews = data.apps.reduce((n, a) => n + a.openPreviews, 0);
+
+  return (
+    <div className="hosting mt-6 space-y-8">
+      {message && <p role="status" className="rounded-lg border border-amber-400/30 bg-amber-400/5 p-3 text-sm text-amber-100">{message}</p>}
+
+      <div className="flex flex-wrap items-center gap-2">
+        {data.canEdit && <Link href="/control/hosting/new" className="hosting-btn hosting-btn-primary">New app</Link>}
+        {data.canEdit && <button type="button" className="hosting-btn" onClick={() => setAddingServer((v) => !v)} aria-expanded={addingServer}>Add server</button>}
+        {!data.canEdit && <p className="text-xs text-zinc-400">Only workspace owners and admins can add apps and servers. Anyone who can deploy can deploy, promote and roll back.</p>}
+      </div>
+
+      <dl className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+        {[["Apps", data.apps.length], ["Live environments", liveEnvs], ["Open previews", previews], ["Servers online", `${online}/${servers.length}`]].map(([k, v]) => (
+          <div key={String(k)} className="hosting-card px-4 py-3"><dt className="hosting-eyebrow">{k}</dt><dd className="hosting-kpi mt-1">{v}</dd></div>
+        ))}
+      </dl>
+
+      {addingServer && data.canEdit && (
+        <form className="hosting-card flex flex-wrap items-end gap-3 p-4" onSubmit={async (e) => { e.preventDefault(); const d = await act({ action: "add_server", name: serverName }); if (d) { setInstall({ serverId: String(d.serverId), command: String(d.installCommand) }); setServerName(""); setAddingServer(false); } }}>
+          <label className="hosting-field min-w-[16rem] flex-1">Server name<input className="hosting-input" value={serverName} onChange={(e) => setServerName(e.target.value)} placeholder="oracle-ashburn-1" autoFocus /></label>
+          <button type="submit" disabled={busy || !serverName.trim()} className="hosting-btn hosting-btn-primary">Add and get install command</button>
+          <p className="w-full text-xs text-zinc-400">Any rented Linux VM with Docker works (Ubuntu, Oracle Linux, Debian; Arm or x86). The agent connects out to V19; V19 never logs in to the server and holds no key for it.</p>
+        </form>
+      )}
+
+      <section aria-labelledby="hosting-apps-heading">
+        <h2 id="hosting-apps-heading" className="text-base font-medium">Apps</h2>
+        {data.apps.length === 0 ? (
+          <div className="hosting-card mt-3 p-6">
+            <p className="text-sm text-zinc-200">Run your first app in three steps.</p>
+            <ol className="hosting-steps mt-4 space-y-4 text-sm">
+              <li data-done={servers.length > 0}><p className="text-zinc-100">Add a server</p><p className="text-xs text-zinc-400">Any rented VM. You get one command to run on it.</p></li>
+              <li data-done={online > 0}><p className="text-zinc-100">Run the install command</p><p className="text-xs text-zinc-400">The agent installs Docker and Caddy for HTTPS, then checks in.</p></li>
+              <li><p className="text-zinc-100">Create an app from a repository</p><p className="text-xs text-zinc-400">V19 builds the Dockerfile on your server, gives it an HTTPS address, and opens a preview for every pull request.</p></li>
+            </ol>
+            {data.canEdit && <Link href="/control/hosting/new" className="hosting-btn hosting-btn-primary mt-5">New app</Link>}
+          </div>
+        ) : (
+          <div className="mt-3 grid gap-3 lg:grid-cols-2">
+            {data.apps.map((app) => (
+              <Link key={app.id} href={`/control/hosting/apps/${app.id}`} className="hosting-card block p-4">
+                <div className="flex items-start gap-3">
+                  <div className="min-w-0">
+                    <p className="truncate text-[15px] font-medium text-zinc-50">{app.name}</p>
+                    <p className="hosting-mono truncate text-xs text-zinc-400">{app.repositoryFullName}</p>
+                  </div>
+                  <span className="ml-auto flex shrink-0 items-center gap-2 text-xs text-zinc-400">
+                    {app.openPreviews > 0 && <span className="hosting-pill">{app.openPreviews} preview{app.openPreviews === 1 ? "" : "s"}</span>}
+                    <span className="hosting-pill">{app.buildMode === "dockerfile" ? "Built from Dockerfile" : "Prebuilt image"}</span>
+                  </span>
+                </div>
+                {app.environments.length === 0 ? <p className="mt-4 text-xs text-zinc-400">Not placed in any environment yet.</p> : (
+                  <ol className="hosting-pipeline mt-4" aria-label={`${app.name} environments`}>
+                    {app.environments.map((env) => (
+                      <li key={env.targetId} className="hosting-raised hosting-stage">
+                        <p className="hosting-eyebrow">{env.environmentName}</p>
+                        <div className="mt-2 flex items-center gap-2 text-sm">
+                          {env.last && env.last.status !== "healthy" && env.last.status !== "superseded" ? <RolloutPill status={env.last.status} /> : env.running ? <StatusPill label="Live" tone="ok" /> : <StatusPill label="Not deployed" tone="idle" />}
+                        </div>
+                        <p className="mt-2 truncate text-xs text-zinc-400">{env.running ? <><span className="hosting-mono text-zinc-200">{shortSha(env.running.commitSha)}</span>{env.running.branch ? ` · ${env.running.branch}` : ""} · {timeAgo(env.running.at)}</> : `on ${env.serverName || "a removed server"}`}</p>
+                      </li>
+                    ))}
+                  </ol>
+                )}
+              </Link>
+            ))}
+          </div>
+        )}
+      </section>
+
+      <section aria-labelledby="hosting-servers-heading">
+        <h2 id="hosting-servers-heading" className="text-base font-medium">Servers</h2>
+        {servers.length === 0 ? <p className="mt-2 text-sm text-zinc-400">No servers yet.</p> : (
+          <ul className="mt-3 grid gap-3 lg:grid-cols-2">
+            {servers.map((s) => {
+              const health = SERVER_HEALTH[s.health] ?? SERVER_HEALTH.waiting_for_agent;
+              const memPct = s.load && s.load.memoryTotalMb ? (s.load.memoryUsedMb / s.load.memoryTotalMb) * 100 : 0;
+              const diskPct = s.load && s.load.diskTotalMb ? (s.load.diskUsedMb / s.load.diskTotalMb) * 100 : 0;
+              return (
+                <li key={s.id} className="hosting-card p-4">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <StatusDot tone={health.tone} live={s.health === "online"} />
+                    <p className="font-medium text-zinc-50">{s.name}</p>
+                    <span className="text-xs text-zinc-400">{health.label}{s.lastSeenAt && s.health !== "online" ? ` · last seen ${timeAgo(s.lastSeenAt)}` : ""}</span>
+                    {data.canEdit && <span className="ml-auto flex gap-1">
+                      <button type="button" disabled={busy} className="hosting-btn hosting-btn-quiet text-xs" onClick={async () => { const d = await act({ action: "new_token", serverId: s.id }); if (d) setInstall({ serverId: s.id, command: String(d.installCommand) }); }}>New install command</button>
+                      <button type="button" disabled={busy} className="hosting-btn hosting-btn-quiet text-xs" onClick={() => { if (window.confirm(`Remove ${s.name}? Its agent stops and deploys to it are refused.`)) void act({ action: "remove_server", serverId: s.id }); }}>Remove</button>
+                    </span>}
+                  </div>
+                  <p className="mt-1 text-xs text-zinc-400">{[s.facts.publicIp, s.facts.architecture, s.facts.os, s.facts.dockerVersion && `Docker ${s.facts.dockerVersion}`, s.facts.agentVersion && `agent ${s.facts.agentVersion}`].filter(Boolean).join(" · ") || "No details reported yet"}</p>
+                  {s.load ? (
+                    <div className="mt-4 grid grid-cols-3 gap-4">
+                      <div><p className="hosting-eyebrow">CPU</p><p className="hosting-kpi text-lg">{Math.round(s.load.cpuPercent)}%</p><Sparkline values={s.cpuSeries} max={100} label={`${s.name} CPU over the last hour`} /></div>
+                      <div><p className="hosting-eyebrow">Memory</p><p className="hosting-kpi text-lg">{Math.round(memPct)}%</p><Sparkline values={s.memorySeries} max={100} label={`${s.name} memory over the last hour`} /></div>
+                      <div><p className="hosting-eyebrow">Disk</p><p className="hosting-kpi text-lg">{Math.round(diskPct)}%</p><p className="mb-2 text-[11px] text-zinc-400">{gb(s.load.diskUsedMb)} of {gb(s.load.diskTotalMb)}</p><Meter percent={diskPct} label={`${s.name} disk used`} /></div>
+                    </div>
+                  ) : <p className="mt-4 text-xs text-zinc-500">Load appears a minute after the agent checks in.</p>}
+                  {install?.serverId === s.id && (
+                    <div className="hosting-raised mt-4 p-3">
+                      <p className="text-xs text-zinc-300">Run this once on the server. It works for 1 hour, only once, and isn&apos;t shown again:</p>
+                      <pre className="hosting-mono mt-2 overflow-x-auto whitespace-pre-wrap break-all text-[11px] text-zinc-100">{install.command}</pre>
+                      <button type="button" className="hosting-btn mt-2 text-xs" onClick={() => void navigator.clipboard?.writeText(install.command)}>Copy command</button>
+                    </div>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </section>
+
+      {data.targets.length > 0 && (
+        <section aria-labelledby="hosting-legacy-heading">
+          <h2 id="hosting-legacy-heading" className="text-base font-medium">Earlier image targets</h2>
+          <p className="mt-1 text-xs text-zinc-400">Set up per environment before apps existed. They keep deploying from Deployments; create an app for the same repository to get previews, logs and metrics.</p>
+          <ul className="hosting-card mt-3 divide-y divide-white/[0.07]">
+            {data.targets.map((t) => (
+              <li key={t.id} className="flex flex-wrap items-center gap-3 px-4 py-3 text-sm">
+                <span className="hosting-mono text-zinc-100">{t.repositoryFullName}</span>
+                <span className="text-xs text-zinc-400">{data.environments.find((e) => e.id === t.environmentId)?.name ?? "environment"} · {data.servers.find((s) => s.id === t.serverId)?.name ?? "removed server"} · port {t.port}</span>
+                {t.rollouts[0] && <RolloutPill status={t.rollouts[0].status} />}
+                {data.canEdit && <button type="button" disabled={busy} className="hosting-btn hosting-btn-quiet ml-auto text-xs" onClick={() => { if (window.confirm("Remove this target? The server stops routing its domains to it.")) void act({ action: "remove_target", targetId: t.id }); }}>Remove</button>}
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+    </div>
+  );
+}
