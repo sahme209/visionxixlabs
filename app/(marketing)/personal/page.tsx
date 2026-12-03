@@ -14,7 +14,8 @@ export const metadata: Metadata = {
 /** What a one-person workspace gets, each an existing V19 capability. */
 const INCLUDED = [
   "Readiness checks and a receipt for every deployment, and one-step rollback",
-  "The agent gateway for Cursor, Claude Code, Codex or your own agent",
+  "The agent gateway for Cursor, Claude Code, GitHub Copilot, Codex or your own agent",
+  "A guard for Claude Code, Cursor and GitHub Copilot on your Mac or Linux machine: deploys, infrastructure changes, migrations and deletes wait for your approval",
   "Cloud access for your agent without a stored key: after you approve, it gets one 10-minute token for that action",
   "Change watch for an AWS, Azure or Google Cloud account, set up without code",
   "Unlimited projects, environments and deployments through your own runner",

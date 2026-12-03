@@ -741,3 +741,37 @@ class GuardHookTests(unittest.TestCase):
         self.assertEqual(reply["permission"], "deny")
         self.assertIn("never approvable", reply["agentMessage"])
         self.assertEqual(self.run_guard({"command": "ls"}, ["guard", "--for", "cursor"]), {"continue": True})
+
+    def test_copilot_reads_tool_args_and_answers_in_its_own_format(self) -> None:
+        client = self.fake({"id": "req_3", "mayProceed": False, "reason": "awaiting_approval", "riskLevel": "high"})
+        # Copilot CLI's documented preToolUse payload; toolArgs may be an object or a JSON string.
+        for args in ({"command": "terraform apply -auto-approve"}, '{"command": "terraform apply -auto-approve"}'):
+            payload = {"sessionId": "s1", "timestamp": 1764777600000, "cwd": "/w/infra", "toolName": "bash", "toolArgs": args}
+            reply = self.run_guard(payload, ["guard", "--for", "copilot"], client, {"VXL_API_KEY": "k"})
+            self.assertEqual(reply["permissionDecision"], "deny")
+            self.assertIn("req_3", reply["permissionDecisionReason"])
+            self.assertEqual(type(client).calls[-1]["target"], "infra")
+            self.assertEqual(type(client).calls[-1]["action_kind"], "infra_change")
+
+    def test_copilot_passes_harmless_commands_and_other_tools_silently(self) -> None:
+        # No output means no decision: Copilot's own permission rules apply.
+        self.assertEqual(self.run_guard({"toolName": "bash", "toolArgs": {"command": "npm test"}}, ["guard", "--for", "copilot"]), {})
+        self.assertEqual(self.run_guard({"toolName": "edit", "toolArgs": {"path": "main.tf"}}, ["guard", "--for", "copilot"]), {})
+
+    def test_copilot_approved_command_passes_and_missing_key_blocks(self) -> None:
+        client = self.fake({"id": "req_4", "mayProceed": True, "reason": "approved"})
+        payload = {"toolName": "bash", "toolArgs": {"command": "helm upgrade web ./chart --kube-context prod"}}
+        self.assertEqual(self.run_guard(payload, ["guard", "--for", "copilot"], client, {"VXL_API_KEY": "k"}), {})
+        self.assertEqual(self.run_guard(payload, ["guard", "--for", "copilot"])["permissionDecision"], "deny")
+
+    def test_copilot_config_is_a_preToolUse_command_hook_for_bash(self) -> None:
+        config = vxl_cli.guard_hook_config("copilot", "closed", program="vxl")
+        self.assertEqual(config["version"], 1)
+        entry = config["hooks"]["preToolUse"][0]
+        self.assertEqual(entry, {"type": "command", "matcher": "bash", "bash": "vxl guard --for copilot", "timeoutSec": 30})
+        self.assertEqual(vxl_cli.guard_hook_config("copilot", "open", program="vxl")["hooks"]["preToolUse"][0]["bash"], "vxl guard --for copilot --on-error open")
+
+    def test_guard_answers_before_the_hook_timeout(self) -> None:
+        # Hook timeouts let the command through, so the guard's own deadline must be shorter.
+        self.assertLess(vxl_cli.GUARD_DEADLINE_SECONDS, vxl_cli.guard_hook_config("copilot", "closed", program="vxl")["hooks"]["preToolUse"][0]["timeoutSec"])
+        self.assertLessEqual(2 * vxl_cli.GUARD_REQUEST_TIMEOUT_SECONDS, vxl_cli.GUARD_DEADLINE_SECONDS)
