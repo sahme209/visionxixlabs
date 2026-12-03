@@ -4,7 +4,8 @@
 # environment's rules (approvals, change window, change ticket, branch policy). Its inputs are
 # the ones V19 sends to every workflow deployment target: environment, commit, digest, v19_execution.
 #
-# development: a Vercel preview build of the exact commit, health-checked.
+# Builds happen on this GitHub runner (free); Vercel receives only the finished build (--prebuilt).
+# development: a preview build of the exact commit, health-checked.
 # staging:     a production build that is NOT given the live domains (--skip-domain), health-checked,
 #              labelled with the commit so production can find it.
 # production:  promotes the staged build of the same commit to the live domains. It is never rebuilt;
@@ -100,21 +101,40 @@ jobs:
         with: { ref: "${{ inputs.commit }}", persist-credentials: false }
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with: { node-version: "24" }
-      - name: Development preview build
+      # Builds run here on GitHub's free runner, not on Vercel's paid build machines: Vercel only
+      # receives the finished build (--prebuilt). Build CPU was ~90% of the Vercel bill (Oct 463 h,
+      # Nov 181 h). `vercel pull` fetches the environment's settings for the build; nothing is printed.
+      - name: Add swap headroom for the production build
+        if: inputs.environment != 'production'
+        run: |
+          sudo fallocate -l 10G /mnt/v19-build.swap
+          sudo chmod 600 /mnt/v19-build.swap
+          sudo mkswap /mnt/v19-build.swap
+          sudo swapon /mnt/v19-build.swap
+      - name: Build on GitHub
+        if: inputs.environment != 'production'
+        env:
+          # Same heap as the required CI build job (test.yml); 14 GB got the runner shut down.
+          NODE_OPTIONS: --max-old-space-size=12288
+        run: |
+          set -euo pipefail
+          target=preview; prod=()
+          if [ "$STAGE" = staging ]; then target=production; prod=(--prod); fi
+          npx --yes "$VERCEL_CLI" pull --yes --environment="$target" --token "$VERCEL_TOKEN" --scope "$VERCEL_ORG_ID" >/dev/null
+          npx --yes "$VERCEL_CLI" build ${prod[@]+"${prod[@]}"} --yes --token "$VERCEL_TOKEN" --scope "$VERCEL_ORG_ID"
+      - name: Development preview (prebuilt)
         if: inputs.environment == 'development'
         id: dev
         run: |
           set -euo pipefail
-          url=$(npx --yes "$VERCEL_CLI" deploy --yes --force --archive=tgz --meta v19Commit="$COMMIT" --token "$VERCEL_TOKEN" --scope "$VERCEL_ORG_ID" | tail -1)
+          url=$(npx --yes "$VERCEL_CLI" deploy --prebuilt --yes --archive=tgz --meta v19Commit="$COMMIT" --token "$VERCEL_TOKEN" --scope "$VERCEL_ORG_ID" | tail -1)
           echo "Preview: $url"
           bash scripts/v19-self-release/health.sh "$url" development
-      # --force builds without Vercel's restored build cache: on 3 Dec a restored cache crashed the
-      # webpack worker (std::bad_alloc) three times in a row on a 60 GB build machine.
-      - name: Staging build (production build, not live)
+      - name: Staging (production build, not live)
         if: inputs.environment == 'staging'
         run: |
           set -euo pipefail
-          url=$(npx --yes "$VERCEL_CLI" deploy --prod --skip-domain --yes --force --archive=tgz --meta v19Commit="$COMMIT" --meta v19Stage=staging --token "$VERCEL_TOKEN" --scope "$VERCEL_ORG_ID" | tail -1)
+          url=$(npx --yes "$VERCEL_CLI" deploy --prebuilt --prod --skip-domain --yes --archive=tgz --meta v19Commit="$COMMIT" --meta v19Stage=staging --token "$VERCEL_TOKEN" --scope "$VERCEL_ORG_ID" | tail -1)
           echo "Staged: $url"
           bash scripts/v19-self-release/health.sh "$url" staging
       - name: Find the staged build of this commit
