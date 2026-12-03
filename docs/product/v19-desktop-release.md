@@ -30,7 +30,7 @@ You start a release from the V19 desktop app: **Deployments → Deploy**, enviro
 
 When the candidate is verified, the publish job asks V19 (`POST /api/v1/governance/requests`, agent `v19-desktop-release`, action `deploy`, environment `production`). The request names the tag, the source commit, the build run and the SHA-256 of the candidate manifest, which lists every installer's own SHA-256. Approving it approves those bytes.
 
-- Approve or reject it in V19: **Agent gateway**, or the gate on this run in the **run map**.
+- Approve or reject it in V19: in the desktop app under **Deployments → Approvals** ("Releases and agent requests waiting for you"), on the web **Agent gateway**, or on the gate for this run in the **run map**. The request summary ends with `(run <id>)`, which is how the run map finds the gate.
 - Separation of duties applies: when the workspace has another owner or admin, the person whose API key made the request cannot approve it.
 - The job fails closed: no key, an API error, a rejection, an expiry, an active production freeze, or a policy decision that would allow it without a person all stop the release before anything is signed or uploaded.
 - The publish job waits up to about 5 hours 45 minutes (GitHub's 6-hour job limit). With no decision by then the job stops; re-run the publish job to ask again. The GitHub environment reviewer it replaces could wait up to 30 days.

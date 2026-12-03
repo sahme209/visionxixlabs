@@ -113,6 +113,9 @@ test("waits for a person's approval in V19, naming the exact candidate", async (
     assert.match(ask.body.target, /desktop-v1\.2\.3/);
     assert.match(ask.body.summary, /manifest sha256 [0-9a-f]{64}/);
     assert.match(ask.body.summary, /6 verified files/);
+    // The run map finds this gate by "(run <id>)" in the summary and "<repository>@" in the target.
+    assert.match(ask.body.summary, /\(run 9\)$/);
+    assert.ok(ask.body.target.startsWith("o/r@"));
     // The outcome is reported against the same request afterwards.
     const done = await gate(api, ["outcome", "succeeded", "Published"], { RUNNER_TEMP: r.dir });
     assert.equal(done.status, 0);

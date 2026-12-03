@@ -2,9 +2,11 @@
  * Deployments → Approvals. Approvers decide the deploy approvals and emergency-bypass agreements
  * waiting for them; requesters follow their own requests ("1 of 2 approvals"). Someone who already
  * approved sees that instead of a second Approve button (the server refuses a second vote too).
+ * Agent gateway requests (V19's own release gates, AI coding agents) are listed here too, so a
+ * release waiting for approval shows up in the app, not only on the web Agent gateway page.
  */
 import { useCallback, useEffect, useState } from "react";
-import { desktopClient, type DeployApprovalRequestView } from "../../lib/desktopClient";
+import { desktopClient, type DeployApprovalRequestView, type GatewayApprovalRequestView } from "../../lib/desktopClient";
 import { humanError } from "../../lib/errorMessages";
 import { DeployGroup, type EnvironmentListItem } from "./deployShared";
 
@@ -15,12 +17,14 @@ const STATUS: Record<string, string> = { pending: "Waiting", approved: "Approved
 export function DeployApprovalsPanel({ environments, refreshKey = 0 }: { environments: EnvironmentListItem[]; refreshKey?: number }) {
   const [toDecide, setToDecide] = useState<DeployApprovalRequestView[]>([]);
   const [mine, setMine] = useState<DeployApprovalRequestView[]>([]);
+  const [gateway, setGateway] = useState<GatewayApprovalRequestView[]>([]);
   const [busy, setBusy] = useState<string | null>(null);
   const [notes, setNotes] = useState<Record<string, string>>({});
   const [messages, setMessages] = useState<Record<string, { text: string; error: boolean }>>({});
   const load = useCallback(() => {
     void Promise.resolve().then(() => desktopClient.listDeployApprovalsToDecide()).then((r) => { if (r.ok) setToDecide(r.data.requests); }, () => undefined);
     void Promise.resolve().then(() => desktopClient.listMyDeployApprovals()).then((r) => { if (r.ok) setMine(r.data.requests); }, () => undefined);
+    void Promise.resolve().then(() => desktopClient.listGatewayRequestsToDecide()).then((r) => { if (r.ok) setGateway(r.data.requests); }, () => undefined);
   }, []);
   useEffect(() => { load(); }, [load, refreshKey]);
   useEffect(() => { const onFocus = () => load(); window.addEventListener("focus", onFocus); return () => window.removeEventListener("focus", onFocus); }, [load]);
@@ -40,6 +44,19 @@ export function DeployApprovalsPanel({ environments, refreshKey = 0 }: { environ
       // Mark it as voted right away; the reload confirms it from the server.
       if (r.ok && decision === "approve") setToDecide((list) => list.map((x) => (x.id === q.id ? { ...x, youApproved: true, approvals: r.data.approvals } : x)));
       if (!r.ok && r.error === "already_approved_by_you") setToDecide((list) => list.map((x) => (x.id === q.id ? { ...x, youApproved: true } : x)));
+      load();
+    } finally { setBusy(null); }
+  }
+
+  async function decideGateway(q: GatewayApprovalRequestView, decision: "approve" | "reject") {
+    const key = `gw:${q.id}`;
+    setBusy(key);
+    try {
+      const r = await desktopClient.decideGatewayRequest(q.id, decision, (notes[key] ?? "").trim()).catch(() => ({ ok: false as const, error: "gateway_requests_unavailable" }));
+      const text = r.ok
+        ? r.data.awaitingSecondApprover ? "You approved. A second owner or admin must approve too." : decision === "approve" ? "Approved. The waiting job continues." : "Rejected. The waiting job stops."
+        : humanError(r.error, "The decision couldn't be saved. Try again.");
+      setMessages((m) => ({ ...m, [key]: { text, error: !r.ok } }));
       load();
     } finally { setBusy(null); }
   }
@@ -72,6 +89,26 @@ export function DeployApprovalsPanel({ environments, refreshKey = 0 }: { environ
         })}
         {voted.length > 0 && <p className="px-4 py-2 text-[11px] text-zinc-500">You approved {voted.length === 1 ? "one more request" : `${voted.length} more requests`} still waiting for other approvers: {voted.map((q) => `${q.repositoryFullName} → ${envName(q.environmentId)} (${progress(q)})`).join("; ")}.</p>}
       </DeployGroup>
+      {gateway.length > 0 && <DeployGroup label="Releases and agent requests waiting for you">
+        {gateway.map((q) => {
+          const key = `gw:${q.id}`;
+          const message = messages[key];
+          return (
+            <div key={q.id} className="flex flex-wrap items-center gap-3 border-b border-white/4.5 px-4 py-3 last:border-b-0">
+              <div className="min-w-0 flex-1">
+                <p className="text-sm text-zinc-200">{q.agentName === "v19-desktop-release" ? "Desktop release: " : `${q.agentName}: `}{q.target} → {q.environment}</p>
+                <p className="mt-1 text-xs leading-5 text-zinc-500">{q.summary}</p>
+                <p className="mt-1 text-xs text-zinc-500">{q.awaitingSecondApprover ? "Approved once, needs a second owner or admin · " : ""}expires {when(q.expiresAt)}</p>
+                {message && <p aria-live="polite" className={`mt-1 text-[12px] ${message.error ? "text-amber-300" : "text-zinc-300"}`}>{message.text}</p>}
+              </div>
+              <span className="flex flex-wrap gap-2">
+                <input aria-label="Reason for your decision" value={notes[key] ?? ""} onChange={(e) => setNotes({ ...notes, [key]: e.target.value })} placeholder="Why" className="w-36 rounded-md border border-white/10 bg-black/30 px-2 py-1 text-[11px] text-zinc-100" />
+                <button data-help-id="deployments.approvals.approve" type="button" disabled={busy !== null || (notes[key] ?? "").trim().length < 3} onClick={() => void decideGateway(q, "approve")} className="rounded-md border border-emerald-500/30 px-2.5 py-1 text-[11px] text-emerald-200 hover:bg-emerald-500/10 disabled:opacity-50">Approve</button>
+                <button data-help-id="deployments.approvals.reject" type="button" disabled={busy !== null || (notes[key] ?? "").trim().length < 3} title="Say why first; the reason is recorded" onClick={() => void decideGateway(q, "reject")} className="rounded-md border border-white/10 px-2.5 py-1 text-[11px] text-zinc-300 hover:bg-white/6 disabled:opacity-50">Reject</button>
+              </span>
+            </div>);
+        })}
+      </DeployGroup>}
       {recentMine.length > 0 && <DeployGroup label="Your approval requests">
         {recentMine.map((q) => (
           <div key={q.id} className="border-b border-white/4.5 px-4 py-3 last:border-b-0">

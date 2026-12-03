@@ -234,6 +234,12 @@ export type DatabaseChangeEvidence =
   | { status: "unknown"; reason: string };
 
 /** One deploy approval request as the desktop sees it. youApproved: the reader already approved it. */
+/** An Agent gateway request waiting for a person: V19's own release gates and AI coding agents' asks. */
+export interface GatewayApprovalRequestView {
+  id: string; agentName: string; actionKind: string; environment: string; target: string; summary: string;
+  riskLevel: string; awaitingSecondApprover: boolean; createdAt: string; expiresAt: string;
+}
+
 export interface DeployApprovalRequestView {
   id: string; environmentId: string; repositoryFullName: string; commitSha: string; status: string;
   requiredApprovals: number; approvals: number; createdAt: string; expiresAt: string;
@@ -1602,6 +1608,16 @@ export class DesktopClient {
 
   listDeployApprovalsToDecide(): Promise<ApiResult<{ requests: DeployApprovalRequestView[] }>> {
     return this.get("/api/desktop/deploy-approvals?for=me");
+  }
+
+  /** Agent gateway requests waiting for a decision (V19 release gates, AI agents). */
+  listGatewayRequestsToDecide(): Promise<ApiResult<{ requests: GatewayApprovalRequestView[] }>> {
+    return this.get("/api/desktop/gateway-requests");
+  }
+
+  /** Owners and admins decide an Agent gateway request; the same rules as the web Agent gateway apply. */
+  decideGatewayRequest(id: string, decision: "approve" | "reject", note: string): Promise<ApiResult<{ status: string; awaitingSecondApprover: boolean }>> {
+    return this.post(`/api/desktop/gateway-requests/${encodeURIComponent(id)}/decide`, { decision, note });
   }
 
   /** The approval requests you made, newest first, with how many approvals each has. */

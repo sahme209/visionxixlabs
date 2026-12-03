@@ -31,7 +31,7 @@ case "${1:-}" in
     manifest_sha=$(sha256sum "$MANIFEST" | cut -d' ' -f1)
     assets=$(jq -r '.assets | length' "$MANIFEST")
     run_url="${GITHUB_SERVER_URL:-https://github.com}/${GITHUB_REPOSITORY:-}/actions/runs/${GITHUB_RUN_ID:-}"
-    summary="Publish desktop $TAG to customers: $assets verified files (macOS signed and notarized, Windows, Linux, SBOM), built from commit ${SHA:0:12}. Candidate manifest sha256 $manifest_sha. Build run: $run_url"
+    summary="Publish desktop $TAG to customers: $assets verified files (macOS signed and notarized, Windows, Linux, SBOM), built from commit ${SHA:0:12}. Candidate manifest sha256 $manifest_sha. Build run: $run_url (run ${GITHUB_RUN_ID:-0})"
     body=$(jq -n --arg target "${GITHUB_REPOSITORY:-sahme209/visionxixlabs}@$TAG ($SHA)" --arg summary "$summary" \
       '{agentName:"v19-desktop-release", actionKind:"deploy", environment:"production", target:$target, summary:$summary}')
     resp=$(api POST /api/v1/governance/requests "$body") || { echo "::error::V19 did not accept the approval request: $(jq -r '.error // empty' <<<"$resp" 2>/dev/null)"; exit 1; }
