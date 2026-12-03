@@ -1352,11 +1352,12 @@ export class DesktopClient {
   }
 
   /** Re-runs one job of a finished run (and the jobs that depend on it). Owners and admins; audited. */
-  rerunPipelineJob(runId: number, input: { repository: string; jobId: number }): Promise<ApiResult<{ action: "rerun_job" }>> {
-    return this.post(`/api/desktop/pipeline-runs/${runId}/actions`, { repository: input.repository, action: "rerun_job", jobId: input.jobId });
+  rerunPipelineJob(runId: number, input: { repository: string; jobId: number; debug?: boolean }): Promise<ApiResult<{ action: "rerun_job" }>> {
+    return this.post(`/api/desktop/pipeline-runs/${runId}/actions`, { repository: input.repository, action: "rerun_job", jobId: input.jobId, ...(input.debug ? { debug: true } : {}) });
   }
 
-  controlPipelineRun(runId: number, input: { repository: string; action: PipelineRunAction }): Promise<ApiResult<{ action: PipelineRunAction }>> {
+  /** debug: re-run with GitHub's runner and step debug logging turned on (ignored for cancel). */
+  controlPipelineRun(runId: number, input: { repository: string; action: PipelineRunAction; debug?: boolean }): Promise<ApiResult<{ action: PipelineRunAction }>> {
     return this.post(`/api/desktop/pipeline-runs/${runId}/actions`, input);
   }
 

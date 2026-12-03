@@ -19,9 +19,13 @@ export type RunControlResult =
   | { ok: false; error: string; status: number };
 
 const PATH: Record<RunAction, string> = { rerun_failed: "rerun-failed-jobs", rerun: "rerun", cancel: "cancel" };
+/** GitHub's "Enable debug logging": the re-run writes runner and step diagnostic logs. */
+function debugBody(debug: boolean): { body?: string } {
+  return debug ? { body: JSON.stringify({ enable_debug_logging: true }) } : {};
+}
 const VERB: Record<RunAction, string> = { rerun_failed: "Re-ran the failed jobs of", rerun: "Re-ran every job of", cancel: "Cancelled" };
 
-export async function controlRun(input: { organizationId: string; userId: string; repository: string; runId: number; action: unknown }): Promise<RunControlResult> {
+export async function controlRun(input: { organizationId: string; userId: string; repository: string; runId: number; action: unknown; debug?: boolean }): Promise<RunControlResult> {
   if (!isRunAction(input.action)) return { ok: false, error: "invalid_action", status: 400 };
   if (!Number.isSafeInteger(input.runId) || input.runId <= 0) return { ok: false, error: "run_not_found", status: 404 };
   const token = await scopedToken(input.organizationId, input.repository);
@@ -44,7 +48,7 @@ export async function controlRun(input: { organizationId: string; userId: string
 
   let res: Response;
   try {
-    res = await fetch(`${base}/${PATH[input.action]}`, { method: "POST", headers: ghHeaders, cache: "no-store", signal: AbortSignal.timeout(10_000) });
+    res = await fetch(`${base}/${PATH[input.action]}`, { method: "POST", headers: ghHeaders, cache: "no-store", signal: AbortSignal.timeout(10_000), ...debugBody(input.action !== "cancel" && input.debug === true) });
   } catch {
     return { ok: false, error: "github_unavailable", status: 503 };
   }
@@ -58,7 +62,7 @@ export async function controlRun(input: { organizationId: string; userId: string
       kind: `pipeline_run.${input.action}`,
       subjectKind: "pipeline_run",
       subjectId: `${input.repository}#${input.runId}`,
-      summary: `${VERB[input.action]} run ${run.run_number ?? input.runId} of ${run.name ?? "the workflow"} from the run map`,
+      summary: `${VERB[input.action]} run ${run.run_number ?? input.runId} of ${run.name ?? "the workflow"} from the run map${input.action !== "cancel" && input.debug === true ? " with debug logs" : ""}`,
       actorUserId: input.userId,
     });
   } catch { /* best-effort */ }
@@ -69,7 +73,7 @@ export async function controlRun(input: { organizationId: string; userId: string
  * Re-runs one job (and, as GitHub does, the jobs that depend on it). GitHub only
  * accepts this once the whole run has finished. The job must belong to the run.
  */
-export async function rerunJob(input: { organizationId: string; userId: string; repository: string; runId: number; jobId: number }): Promise<{ ok: true } | { ok: false; error: string; status: number }> {
+export async function rerunJob(input: { organizationId: string; userId: string; repository: string; runId: number; jobId: number; debug?: boolean }): Promise<{ ok: true } | { ok: false; error: string; status: number }> {
   if (!Number.isSafeInteger(input.runId) || input.runId <= 0) return { ok: false, error: "run_not_found", status: 404 };
   if (!Number.isSafeInteger(input.jobId) || input.jobId <= 0) return { ok: false, error: "job_not_in_run", status: 404 };
   const token = await scopedToken(input.organizationId, input.repository);
@@ -95,7 +99,7 @@ export async function rerunJob(input: { organizationId: string; userId: string; 
   if (run.status !== "completed") return { ok: false, error: "run_still_running", status: 409 };
   let res: Response;
   try {
-    res = await fetch(`${api}/jobs/${input.jobId}/rerun`, { method: "POST", headers: ghHeaders, cache: "no-store", signal: AbortSignal.timeout(10_000) });
+    res = await fetch(`${api}/jobs/${input.jobId}/rerun`, { method: "POST", headers: ghHeaders, cache: "no-store", signal: AbortSignal.timeout(10_000), ...debugBody(input.debug === true) });
   } catch {
     return { ok: false, error: "github_unavailable", status: 503 };
   }
@@ -108,7 +112,7 @@ export async function rerunJob(input: { organizationId: string; userId: string; 
       kind: "pipeline_run.rerun_job",
       subjectKind: "pipeline_run",
       subjectId: `${input.repository}#${input.runId}`,
-      summary: `Re-ran job ${String(job.name ?? input.jobId).slice(0, 200)} of run ${run.run_number ?? input.runId} of ${run.name ?? "the workflow"} from the run map`,
+      summary: `Re-ran job ${String(job.name ?? input.jobId).slice(0, 200)} of run ${run.run_number ?? input.runId} of ${run.name ?? "the workflow"} from the run map${input.debug === true ? " with debug logs" : ""}`,
       actorUserId: input.userId,
     });
   } catch { /* best-effort */ }

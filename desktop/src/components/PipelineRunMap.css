@@ -189,3 +189,9 @@ html[data-theme="light"] .run-map-job { border-color: rgba(0,0,0,.1); background
 html[data-theme="light"] .run-map-wait, html[data-theme="light"] .run-map-node .meta.waiting, html[data-theme="light"] .run-map-count[data-level="warning"], html[data-theme="light"] .run-map-annotations li[data-level="warning"] strong, html[data-theme="light"] .run-map-log-warnings { color: #92400e; }
 html[data-theme="light"] .run-map-count[data-level="failure"], html[data-theme="light"] .run-map-annotations li[data-level="failure"] strong, html[data-theme="light"] .run-map-jobs .title small[data-failed="true"] { color: #9f1239; }
 html[data-theme="light"] .run-map-node .meta.now, html[data-theme="light"] .run-map-log .live { color: #0369a1; }
+.run-map-log-tools { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
+.run-map-log-tools input { flex: 1; min-width: 10rem; max-width: 22rem; min-height: 1.9rem; border-radius: .45rem; border: 1px solid rgb(var(--axiom-border)); background: rgba(0,0,0,.25); color: inherit; padding: 0 .5rem; font-size: .75rem; }
+.run-map-log-tools .btn-secondary { min-height: 1.9rem; padding: 0 .6rem; font-size: .72rem; }
+.run-map-debug { display: inline-flex; align-items: center; gap: .35rem; font-size: .75rem; color: var(--text-muted, #a1a1aa); cursor: pointer; }
+html[data-theme="light"] .run-map-log-tools input { background: #fff; }
+html[data-theme="light"] .run-map-debug { color: #52525b; }

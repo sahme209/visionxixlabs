@@ -89,7 +89,7 @@ export async function handleRunAction(input: { organizationId: string; userId: s
   const body = input.body && typeof input.body === "object" ? input.body as Record<string, unknown> : {};
   if (body.action === "rerun_job") {
     const jobId = typeof body.jobId === "number" ? body.jobId : typeof body.jobId === "string" && ID.test(body.jobId) ? Number(body.jobId) : NaN;
-    const result = await rerunJob({ organizationId: input.organizationId, userId: input.userId, repository: typeof body.repository === "string" ? body.repository : "", runId: Number(input.runIdParam), jobId });
+    const result = await rerunJob({ organizationId: input.organizationId, userId: input.userId, repository: typeof body.repository === "string" ? body.repository : "", runId: Number(input.runIdParam), jobId, debug: body.debug === true });
     if (!result.ok) return fail(result.error, result.status);
     return NextResponse.json({ ok: true, data: { action: "rerun_job" } }, { headers: noStore });
   }
@@ -99,6 +99,7 @@ export async function handleRunAction(input: { organizationId: string; userId: s
     repository: typeof body.repository === "string" ? body.repository : "",
     runId: Number(input.runIdParam),
     action: body.action,
+    debug: body.debug === true,
   });
   if (!result.ok) return fail(result.error, result.status);
   return NextResponse.json({ ok: true, data: { action: result.action } }, { headers: noStore });

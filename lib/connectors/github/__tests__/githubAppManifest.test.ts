@@ -27,6 +27,7 @@ describe("buildGithubAppManifest", () => {
     expect(manifest.default_permissions.actions).toBe("write");
     expect(manifest.default_permissions.deployments).toBe("write");
     expect(manifest.default_permissions.administration).toBe("read");
+    expect(manifest.default_permissions.checks).toBe("read");
   });
 
   it("requests only the webhook events the responder actually handles", () => {
