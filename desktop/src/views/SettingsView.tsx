@@ -361,6 +361,7 @@ export const COCKPIT_ONLY_PAGES = [
   {path: "/control/changes", title: "Changes", detail: "Config, flag, firewall and database changes, and changes made around V19."},
   {path: "/control/services", title: "Services", detail: "Built-in secrets, automatic promotion and per-service settings."},
   {path: "/control/variables", title: "Variables", detail: "Plain configuration per environment, with workspace defaults."},
+  {path: "/control/code", title: "Code", detail: "Browse repositories on your V19 Code server, review pull requests with risk and AI summaries, approve and merge."},
   {path: "/control/hosting", title: "Hosting", detail: "Run apps on your own rented cloud servers through your environments (early version)."},
   {path: "/control/import", title: "Import", detail: "Bring pipelines over from Harness, Octopus, GitHub Actions, GitLab or Jenkins."},
   {path: "/control/agent-gateway", title: "Agent gateway", detail: "The agent firewall and the requests AI coding agents send for a person's decision."},

@@ -20,7 +20,7 @@ are existing deployment tools).
 | GitHub feature | V19 Code | Phase |
 | --- | --- | --- |
 | Repos, branches, tags, forks, LFS, web editor, blame, signed commits | Forgejo | 1–2 |
-| Pull requests, review, suggested changes, CODEOWNERS, rulesets, required checks | Forgejo + V19 approval on protected merges | 2 |
+| Pull requests, review, suggested changes, CODEOWNERS, rulesets, required checks | Forgejo + V19 approval on protected merges; review, risk, AI summary and merge in Cockpit → Code | 2 |
 | Orgs, teams, audit log, IP allow list, REST API, webhooks | Forgejo + V19 roles, audit and API | 2 |
 | Actions, reusable workflows, artifacts, caches | Forgejo Actions (GitHub-compatible YAML), build once and deploy that digest | 3 |
 | Hosted / self-hosted runners | V19 Runner (reuses the Homeport pull agent) | 3 |
@@ -119,6 +119,36 @@ Pieces:
   (Forgejo / Gitea)**, with its https:// address.
 - Demo: `devops_pipeline` step 17.
 
+
+## Code in the cockpit (December 3, 2026)
+
+**Cockpit → Code** (`/control/code`) is V19 Code's own product surface. It reads the workspace's
+connected Forgejo / Gitea server live through V19's token (the token never reaches the browser) and
+covers every repository registered in V19.
+
+| Page | What it does |
+| --- | --- |
+| `/control/code` | Registered repositories with description, open pull requests, default branch, last update, private and standby-copy badges. |
+| `/control/code/{owner}/{repo}` | Branch picker, folder listing (folders first), latest commit, rendered README, About and recent commits; links to open a pull request for the branch and to **Deploy this branch with V19 Hosting** (`/control/hosting/new?repo=&ref=`). |
+| `…/blob?ref=&path=` | One file with light syntax highlighting, line links (`#L12`), copy, Markdown preview/source; binary and >512 KB files are described, not shown. |
+| `…/pulls` | Open / closed pull requests with V19's merge check state (Can merge / Waiting / Blocked / Not checked yet), other checks, size (S–XL), labels, comments, filter and paging. |
+| `…/pulls/{n}` | **Conversation**: description, timeline of reviews (stale and V19-account reviews marked as not counting) and comments, the live merge check checklist (review, code owners, change ticket, tests), **Merge** (merge commit, squash or rebase; optional branch delete), comment box. Sidebar: deterministic risk card, AI review summary, Approval in V19 (ask, approve or reject with a reason), Checks. **Files changed**: file list, per-file unified diff with line numbers, highlighting, risk flags and code owners (amber when still waiting for them). **Commits**. |
+
+How V19 decides:
+
+- **Merge check** is computed live by the same `evaluatePull` the 5-minute run uses (`forgejoMergeCheckClient.ts`), so the page and the posted `v19/merge-check` status always agree. The status now links to the pull request in V19 Code.
+- **Merge** (`POST /api/dashboard/forgejo-code/merge`, roles with `actions:apply`): V19 re-runs the merge check, requires the head commit the reviewer saw (`head_commit_id`), refuses conflicts, then merges; the server's own branch protection still applies. A short comment ("Merged in V19 by …") and audit event `forgejo.pull_merged` record who did it.
+- **Comments** (`POST /api/dashboard/forgejo-code/comment`, any member) are posted with V19's account, starting with the person's name; audit `forgejo.pull_commented`.
+- **Risk** (`pullRisk.ts`, pure): file count and size, sign-in/security, payments, database migrations, infrastructure, pipelines, containers, dependencies, `.env`/key files, CODEOWNERS changes, deletions, binaries, code without tests, and secrets in added lines (AWS keys, private keys, GitHub/Slack/Stripe/Google tokens, hard-coded passwords). Same input, same answer; a possible secret is always Critical.
+- **AI review summary** (`POST /api/dashboard/forgejo-code/summary`, asked for by a person): the model gets the risk result as ground truth, the description and up to 24,000 characters of diff, with secrets redacted before sending. Without AI it falls back to a summary built from the risk result and says so.
+
+Compared with GitHub's pull request page: the merge button is tied to the deploy rules of the
+environments the branch feeds (not just "required reviews"), approval can be given in V19 by the
+environment's approvers with a written reason, every review counts only on the exact head commit,
+the risk check is deterministic and explains itself per file, secrets in a diff are flagged before
+merge, and everything lands in one audit trail with deployments. Still on the server itself for now:
+inline line comments and suggested changes, editing files in the browser, opening a pull request
+(V19 links to the server's compare page), and blame. Demo: `devops_pipeline` step 18b.
 
 ## First real repository: CarPilot (December 3, 2026)
 
