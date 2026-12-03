@@ -4,7 +4,7 @@ Help ID: `repositories.acquire-source` · **Internal unpublished source draft** 
 
 ## Where this screen actually lives
 
-The customer **Repositories** destination is `repository-workspace`: `App.tsx` imports and mounts `RepositoryWorkspaceView`, passing current paired identity/workspace and Agent navigation. Agent and repository panes may also share the workspace. `RepositoriesView.tsx` is a separate legacy inventory/register/sync component, not this current App mount. Its362lines do not document this screen. This article covers only **top-level acquisition, local checkout selection and source refresh** from the903line workspace; it does **not** mark the whole workspace documented.
+The customer **Repositories** destination is `repository-workspace`: `App.tsx` imports and mounts `RepositoryWorkspaceView`, passing current paired identity/workspace and Agent navigation. Agent and repository panes may also share the workspace. The older `RepositoriesView.tsx` inventory component was removed in December 2026 with other screens nothing opened. This article covers only **top-level acquisition, local checkout selection and source refresh** from the903line workspace; it does **not** mark the whole workspace documented.
 
 ## Starting state and actual effects
 
