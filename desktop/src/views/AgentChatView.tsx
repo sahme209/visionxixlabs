@@ -207,6 +207,13 @@ export type AgentLocalCodeRequest = LocalCodeSelection & { context: object; work
 export interface AgentAirflowRequest { dagId: string; runId?: string; context: object; workspace: string }
 export interface AgentSkillRequest { skillId: string; context: object; workspace?: string }
 
+/** Storage keys for the Agent's remembered repository and environment, scoped to service, workspace and account. */
+export function agentContextStorageKeys(apiBase: string | undefined, identity: Pick<VerifiedDesktopIdentity, "organizationId" | "kind" | "userId"> | undefined): { repositoryKey: string | null; environmentKey: string | null } {
+  if (!identity?.organizationId) return { repositoryKey: null, environmentKey: null };
+  const scope = `:${encodeURIComponent(apiBase ?? "")}:${identity.organizationId}:${identity.kind === "desktop_session" ? identity.userId ?? "" : "key"}`;
+  return { repositoryKey: `${ACTIVE_REPOSITORY_KEY}${scope}`, environmentKey: `${ACTIVE_ENVIRONMENT_KEY}${scope}` };
+}
+
 export function AgentChatView({ onOpenSettings, identity, active = true, compact = false, deferNewConversation = false, requestedSkill, requestedLocalCode, requestedAirflow, requestedDraft, onDraftLoaded, onReviewLocalEdit }: { onOpenSettings?: (destination: AgentSettingsDestination) => void; identity?: VerifiedDesktopIdentity; active?: boolean; compact?: boolean; deferNewConversation?: boolean; requestedSkill?: AgentSkillRequest; requestedLocalCode?: AgentLocalCodeRequest; requestedAirflow?: AgentAirflowRequest; requestedDraft?: AgentDraftRequest; onDraftLoaded?: (draft: AgentDraftRequest) => void; onReviewLocalEdit?: (edit: LocalCodingProposal, edits?: LocalCodingProposal[]) => void }) {
   const context = desktopClient.config;
   const workspace = identity?.organizationId;
@@ -339,8 +346,15 @@ function AgentChatSession({ onOpenSettings, identity, active, compact = false, d
   const [modelCallLimit, setModelCallLimit] = useState("");
   const modeCallLimit = operationMode === "inspect" ? 2 : operationMode === "deepops" ? 6 : 4;
   const maxDecisionSteps = modelCallLimit ? Math.min(Number(modelCallLimit), modeCallLimit) : undefined;
+  // The remembered repository and environment belong to one account in one workspace on one service.
+  // Unscoped keys carried a previous account's repository into the next account's workspace.
+  const { repositoryKey, environmentKey } = agentContextStorageKeys(desktopClient.config?.apiBase, identity);
   const [savedContext] = useState(() => {
-    try { return { repository: window.localStorage.getItem(ACTIVE_REPOSITORY_KEY) ?? "", environment: window.localStorage.getItem(ACTIVE_ENVIRONMENT_KEY) ?? "" }; }
+    try {
+      // Drop the old device-wide values so they can never surface again.
+      window.localStorage.removeItem(ACTIVE_REPOSITORY_KEY); window.localStorage.removeItem(ACTIVE_ENVIRONMENT_KEY);
+      return { repository: repositoryKey ? window.localStorage.getItem(repositoryKey) ?? "" : "", environment: environmentKey ? window.localStorage.getItem(environmentKey) ?? "" : "" };
+    }
     catch { return { repository: "", environment: "" }; } // Advisory preferences never establish authority.
   });
   const preferredRepository = useRef(savedContext.repository);
@@ -679,17 +693,18 @@ function AgentChatSession({ onOpenSettings, identity, active, compact = false, d
   }, [catalogAttempt]);
 
   useEffect(() => {
-    try { if (repositoryFullName && !manualRepository) window.localStorage.setItem(ACTIVE_REPOSITORY_KEY, repositoryFullName); }
+    try { if (repositoryKey && repositoryFullName && !manualRepository) window.localStorage.setItem(repositoryKey, repositoryFullName); }
     catch { /* Optional preference; the verified in-memory selection remains usable. */ }
-  }, [manualRepository, repositoryFullName]);
+  }, [manualRepository, repositoryFullName, repositoryKey]);
 
   useEffect(() => {
     if (environmentsLoading || environmentError) return;
     try {
-      if (environmentId) window.localStorage.setItem(ACTIVE_ENVIRONMENT_KEY, environmentId);
-      else window.localStorage.removeItem(ACTIVE_ENVIRONMENT_KEY);
+      if (!environmentKey) return;
+      if (environmentId) window.localStorage.setItem(environmentKey, environmentId);
+      else window.localStorage.removeItem(environmentKey);
     } catch { /* Optional preference; catalog and service authorization still apply. */ }
-  }, [environmentId, environmentsLoading, environmentError]);
+  }, [environmentId, environmentsLoading, environmentError, environmentKey]);
 
   useEffect(() => {
     let cancelled = false;
