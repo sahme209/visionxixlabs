@@ -179,8 +179,8 @@ export function buildPlatformStatus(): PlatformStatusEntry[] {
       buildStatus: "signing_required",
       signed: false,
       publiclyDownloadable: false,
-      label: "Windows x64 — build available, EV signing pending",
-      blocker: "Windows EV code-signing certificate required to clear SmartScreen.",
+      label: "Windows x64 — Store edition Microsoft-signed; direct installer unsigned",
+      blocker: "Direct installer is not Authenticode-signed (SmartScreen warns); the Microsoft Store edition is signed by Microsoft.",
       safeNextAction: { label: "Open desktop install docs", href: "/docs/desktop-install" },
     },
     {
