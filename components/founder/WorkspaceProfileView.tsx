@@ -25,7 +25,7 @@ export function WorkspaceProfileView({ p }: { p: WorkspaceProfile }) {
   return (
     <div className="space-y-5 pb-10">
       <div>
-        <Link href="/founder/workspaces" className="text-xs text-zinc-400 hover:text-white">← Find a workspace</Link>
+        <Link href="/founder/workspaces" className="text-xs text-zinc-400 hover:text-white">← All workspaces</Link>
         <h1 className="mt-1 flex flex-wrap items-center gap-2 text-2xl font-semibold tracking-tight">{workspaceLabel(p.organizationId)}<span className={`rounded px-2 py-0.5 text-xs font-normal ${BAND_TONE[h.band]}`}>{HEALTH_LABEL[h.band]}{h.band === "new" ? "" : ` · ${h.score}`}</span></h1>
         <p className="mt-1 font-mono text-xs text-zinc-500">{p.organizationId}</p>
         {h.reasons.length > 0 && <p className="mt-1 text-sm text-zinc-300">{h.reasons.join(" · ")}</p>}

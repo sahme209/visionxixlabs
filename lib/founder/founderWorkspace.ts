@@ -7,6 +7,8 @@ import { prisma } from "@/lib/db";
 import { isWorkspaceId, workspaceProfile, type LookupQuery, type WorkspaceProfile } from "./workspaceLookup";
 import { readFollowUpState } from "./leadFollowUps";
 import { readConversation, SUPPORT_SOURCES } from "./supportOverview";
+import { workspaceHealth } from "./operations";
+import type { CustomerRow } from "./customerList";
 
 const DAY = 86_400_000;
 
@@ -95,6 +97,48 @@ export async function findWorkspaces(q: LookupQuery): Promise<LookupMatch[] | nu
     const count = new Map(counts.map((c) => [c.organizationId, c._count._all]));
     const tier = new Map(plans.map((p) => [p.organizationId, p.tier]));
     return unique.map((r) => ({ organizationId: r.organizationId, members: count.get(r.organizationId) ?? 0, tier: tier.get(r.organizationId) ?? null, matchedEmail: r.matchedEmail }));
+  } catch {
+    return null;
+  }
+}
+
+/** Every workspace with its health, plan and net paid over 12 months. Null when the read fails. */
+export async function readCustomers(now = new Date()): Promise<CustomerRow[] | null> {
+  try {
+    const d30 = new Date(now.getTime() - 30 * DAY), d365 = new Date(now.getTime() - 365 * DAY);
+    const [members, plans, lastUsage, lastDeploy, deploys30, ai30, incidents, frustrated, addOns, settlements] = await Promise.all([
+      prisma.orgMembership.groupBy({ by: ["organizationId"], _count: { _all: true }, _min: { createdAt: true } }),
+      prisma.tenantBillingPlan.findMany({ select: { organizationId: true, tier: true, status: true, cancelAtPeriodEnd: true, trialEndsAt: true }, take: 50_000 }),
+      prisma.usageEvent.groupBy({ by: ["organizationId"], _max: { createdAt: true } }),
+      prisma.deploymentExecution.groupBy({ by: ["organizationId"], _max: { createdAt: true } }),
+      prisma.deploymentExecution.groupBy({ by: ["organizationId", "conclusion"], where: { createdAt: { gte: d30 } }, _count: { _all: true } }),
+      prisma.usageEvent.groupBy({ by: ["organizationId"], where: { createdAt: { gte: d30 } }, _count: { _all: true } }),
+      prisma.deploymentIncident.groupBy({ by: ["organizationId"], where: { status: "open" }, _count: { _all: true } }),
+      prisma.feedbackRecord.groupBy({ by: ["organizationId"], where: { createdAt: { gte: d30 }, sentiment: { in: ["frustrated", "negative"] } }, _count: { _all: true } }),
+      prisma.addOnPurchase.groupBy({ by: ["organizationId"], where: { status: { in: ["paid", "partially_refunded", "refunded"] }, createdAt: { gte: d365 } }, _sum: { pricePaidCents: true, refundedAmountCents: true } }),
+      prisma.aIUsageBillingSettlement.groupBy({ by: ["organizationId"], where: { status: "submitted", createdAt: { gte: d365 } }, _sum: { amountCents: true } }),
+    ]);
+    const plan = new Map(plans.map((p) => [p.organizationId, p]));
+    const latest = new Map<string, Date>();
+    for (const r of [...lastUsage, ...lastDeploy]) { const at = r._max.createdAt; if (at && (!latest.get(r.organizationId) || at > latest.get(r.organizationId)!)) latest.set(r.organizationId, at); }
+    const dep = new Map<string, { total: number; failed: number }>();
+    for (const r of deploys30) { const d = dep.get(r.organizationId) ?? { total: 0, failed: 0 }; d.total += r._count._all; if (r.conclusion === "failure") d.failed += r._count._all; dep.set(r.organizationId, d); }
+    const count = (rows: Array<{ organizationId: string | null; _count: { _all: number } }>) => new Map(rows.filter((r) => r.organizationId).map((r) => [r.organizationId as string, r._count._all]));
+    const ai = count(ai30), inc = count(incidents), neg = count(frustrated);
+    const paid = new Map<string, number>();
+    for (const a of addOns) paid.set(a.organizationId, (paid.get(a.organizationId) ?? 0) + (a._sum.pricePaidCents ?? 0) - (a._sum.refundedAmountCents ?? 0));
+    for (const x of settlements) paid.set(x.organizationId, (paid.get(x.organizationId) ?? 0) + (x._sum.amountCents ?? 0));
+    return members.map((mb) => {
+      const p = plan.get(mb.organizationId);
+      const createdAt = (mb._min.createdAt ?? now).toISOString();
+      const h = workspaceHealth({
+        organizationId: mb.organizationId, tier: p?.tier ?? null, planStatus: p?.status ?? null, cancelAtPeriodEnd: p?.cancelAtPeriodEnd ?? false, trialEndsAt: p?.trialEndsAt?.toISOString() ?? null,
+        members: mb._count._all, createdAt, lastActiveAt: latest.get(mb.organizationId)?.toISOString() ?? null,
+        deployments30: dep.get(mb.organizationId)?.total ?? 0, failedDeployments30: dep.get(mb.organizationId)?.failed ?? 0, aiCalls30: ai.get(mb.organizationId) ?? 0,
+        openIncidents: inc.get(mb.organizationId) ?? 0, negativeFeedback30: neg.get(mb.organizationId) ?? 0,
+      }, now);
+      return { ...h, createdAt, planStatus: p?.status ?? null, paid12mCents: Math.max(0, paid.get(mb.organizationId) ?? 0) };
+    });
   } catch {
     return null;
   }

@@ -1,0 +1,56 @@
+import Link from "next/link";
+import { workspaceLabel } from "@/lib/founder/business";
+import { HEALTH_LABEL, type HealthBand } from "@/lib/founder/operations";
+import { FILTER_TEXT, SORT_TEXT, type CustomerFilter, type CustomerList, type CustomerSort } from "@/lib/founder/customerList";
+
+const BAND_TONE: Record<HealthBand, string> = { healthy: "bg-emerald-400/15 text-emerald-200", watch: "bg-amber-300/15 text-amber-100", at_risk: "bg-rose-400/15 text-rose-100", new: "bg-sky-400/15 text-sky-100" };
+const usd = (cents: number) => new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 }).format(cents / 100);
+const date = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" }) : "Never");
+const href = (filter: CustomerFilter, sort: CustomerSort) => {
+  const q = new URLSearchParams();
+  if (filter !== "all") q.set("filter", filter);
+  if (sort !== "attention") q.set("sort", sort);
+  const s = q.toString();
+  return `/founder/workspaces${s ? `?${s}` : ""}`;
+};
+
+/** Every customer workspace, filterable and sortable from the address bar. Read-only. */
+export function CustomerListView({ list }: { list: CustomerList | null }) {
+  if (list === null) return <p role="status" className="rounded-2xl border border-amber-300/20 bg-amber-300/5 p-5 text-sm text-amber-100">The workspace list could not be read right now. Nothing is shown rather than a guess; reload to try again.</p>;
+  return (
+    <section aria-labelledby="customers-heading" className="space-y-3">
+      <div className="flex flex-wrap items-end gap-3">
+        <h2 id="customers-heading" className="text-lg font-medium">All workspaces <span className="text-sm font-normal text-zinc-500">({list.total})</span></h2>
+        <nav aria-label="Sort" className="ml-auto flex flex-wrap gap-1 text-xs">{(Object.keys(SORT_TEXT) as CustomerSort[]).map((s) => (
+          <Link key={s} href={href(list.filter, s)} aria-current={s === list.sort ? "true" : undefined} className={`rounded-md px-2 py-1 ${s === list.sort ? "bg-white/10 text-zinc-50" : "text-zinc-400 hover:text-white"}`}>{SORT_TEXT[s]}</Link>
+        ))}</nav>
+      </div>
+      <nav aria-label="Filter" className="flex flex-wrap gap-1.5 text-xs">{(Object.keys(FILTER_TEXT) as CustomerFilter[]).map((f) => (
+        <Link key={f} href={href(f, list.sort)} aria-current={f === list.filter ? "true" : undefined} className={`rounded-full border px-2.5 py-1 ${f === list.filter ? "border-white/30 bg-white/10 text-zinc-50" : "border-white/10 text-zinc-400 hover:text-white"}`}>{FILTER_TEXT[f]} <span className="tabular-nums text-zinc-500">{list.counts[f]}</span></Link>
+      ))}</nav>
+      {list.rows.length === 0 ? <p className="text-sm text-zinc-400">No workspace matches this filter.</p> : (
+        <div className="overflow-x-auto rounded-2xl border border-white/8 bg-[#0f0f0f]">
+          <table className="w-full min-w-[720px] text-left text-sm">
+            <caption className="sr-only">Workspaces, {FILTER_TEXT[list.filter].toLowerCase()}, sorted by {SORT_TEXT[list.sort].toLowerCase()}</caption>
+            <thead className="text-xs text-zinc-500"><tr>
+              <th className="px-4 py-2 font-normal">Workspace</th><th className="px-2 py-2 font-normal">Health</th><th className="px-2 py-2 font-normal">Plan</th>
+              <th className="px-2 py-2 text-right font-normal">Members</th><th className="px-2 py-2 text-right font-normal">Paid, 12 months</th><th className="px-2 py-2 font-normal">Last active</th><th className="px-4 py-2 font-normal">Joined</th>
+            </tr></thead>
+            <tbody className="divide-y divide-white/[0.06]">{list.rows.map((r) => (
+              <tr key={r.organizationId} className="hover:bg-white/[0.02]">
+                <td className="px-4 py-2"><Link href={`/founder/workspaces/${r.organizationId}`} className="text-zinc-100 underline decoration-white/20 underline-offset-4 hover:decoration-white/60">{workspaceLabel(r.organizationId)}</Link></td>
+                <td className="px-2 py-2"><span className={`rounded px-1.5 py-0.5 text-[11px] ${BAND_TONE[r.band]}`} title={r.reasons.join(" · ") || undefined}>{HEALTH_LABEL[r.band]}{r.band === "new" ? "" : ` · ${r.score}`}</span></td>
+                <td className="px-2 py-2 capitalize text-zinc-300">{r.tier ?? "free"}{r.planStatus === "trialing" ? " (trial)" : r.planStatus === "past_due" ? " (payment failed)" : ""}</td>
+                <td className="px-2 py-2 text-right tabular-nums text-zinc-300">{r.members}</td>
+                <td className="px-2 py-2 text-right tabular-nums text-zinc-200">{usd(r.paid12mCents)}</td>
+                <td className="px-2 py-2 text-zinc-400">{date(r.lastActiveAt)}</td>
+                <td className="px-4 py-2 text-zinc-500">{date(r.createdAt)}</td>
+              </tr>
+            ))}</tbody>
+          </table>
+        </div>
+      )}
+      <p className="text-xs text-zinc-500">{list.shown < list.counts[list.filter] ? `Showing the first ${list.shown} of ${list.counts[list.filter]}. ` : ""}Health uses the same score as Customer health on Run the business; hover a badge for its reasons. Paid is AI credits and add-ons net of refunds plus usage billing sent to Stripe.</p>
+    </section>
+  );
+}
