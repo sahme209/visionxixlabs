@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ExternalLink } from "./Primitives";
-import { desktopClient, type PipelineGate, type PipelineJob, type PipelineJobLog, type PipelineNode, type PipelineEvidence, type PipelineEvidenceKind, type PipelineNodeStatus, type PipelineRunAction, type PipelineRunGraph, type PipelineRunList } from "../lib/desktopClient";
+import { desktopClient, type PipelineAnnotation, type PipelineGate, type PipelineJob, type PipelineJobLog, type PipelineNode, type PipelineEvidence, type PipelineEvidenceKind, type PipelineNodeStatus, type PipelineRunAction, type PipelineRunGraph, type PipelineRunList, type PipelineStep } from "../lib/desktopClient";
 import "./PipelineRunMap.css";
 
 /**
  * Live pipeline run map. The build runs on GitHub Actions; the desktop app shows every
- * stage, job, duration and artifact of the run and lets owners and admins decide gated
- * stages, read why a job failed, and re-run or cancel the run without opening GitHub.
+ * stage, job, step, duration and artifact of the run and lets owners and admins decide gated
+ * stages, read each step's log (refreshed while it runs), see why a job is still waiting,
+ * and re-run a job or the run, or cancel it, without opening GitHub.
  * The server lays out the map and compares durations with recent green runs; this only renders it.
  */
 
@@ -41,6 +42,8 @@ const ERRORS: Record<string, string> = {
   v19_cannot_control_runs: "GitHub refused. The V19 GitHub App needs Actions read and write access on this repository.",
   job_not_in_run: "That job does not belong to this run.",
   log_unavailable: "GitHub no longer keeps this log (logs expire after the repository's retention period).",
+  step_not_in_job: "That step does not belong to this job.",
+  step_not_started: "This step has not started yet.",
 };
 
 const ACTION_LABEL: Record<PipelineRunAction, { idle: string; confirm: string; busy: string; done: string }> = {
@@ -89,8 +92,21 @@ function fetchRunList(repo: string | null) {
 function fetchRunGraph(repo: string, id: number) {
   return Promise.resolve().then(() => desktopClient.pipelineRun(repo, id)).catch(() => ({ ok: false as const, error: "github_unavailable" }));
 }
-function fetchJobLog(repo: string, runId: number, jobId: number) {
-  return Promise.resolve().then(() => desktopClient.pipelineJobLog(repo, runId, jobId)).catch(() => ({ ok: false as const, error: "github_unavailable" }));
+function fetchStepLog(repo: string, runId: number, jobId: number, step: number) {
+  return Promise.resolve().then(() => desktopClient.pipelineJobLog(repo, runId, jobId, step)).catch(() => ({ ok: false as const, error: "github_unavailable" }));
+}
+function sendRerunJob(repo: string, runId: number, jobId: number) {
+  return Promise.resolve().then(() => desktopClient.rerunPipelineJob(runId, { repository: repo, jobId })).catch(() => ({ ok: false as const, error: "github_unavailable" }));
+}
+
+/** A job's name without the reusable-workflow caller prefix GitHub adds ("Caller / Inner"). */
+function shortJobName(node: PipelineNode, job: PipelineJob): string {
+  if (!node.group) return job.name;
+  const at = job.name.indexOf(" / ");
+  return at >= 0 ? job.name.slice(at + 3) : job.name;
+}
+function jobWaiting(job: PipelineJob): string | null {
+  return (job.status === "queued" || job.status === "waiting" || job.status === "pending") ? job.waitReason ?? null : null;
 }
 function sendRunAction(repo: string, runId: number, action: PipelineRunAction) {
   return Promise.resolve().then(() => desktopClient.controlPipelineRun(runId, { repository: repo, action })).catch(() => ({ ok: false as const, error: "github_unavailable" }));
@@ -172,7 +188,11 @@ export function PipelineRunMap({ onConnectGithub }: { onConnectGithub?: () => vo
 function RunView({ graph, repository, selected, onSelect, onDecided, onRunChanged }: { graph: PipelineRunGraph; repository: string; selected: string | null; onSelect: (id: string | null) => void; onDecided: () => void; onRunChanged: () => void }) {
   const run = graph.run;
   const [mode, setMode] = useState<"map" | "timeline">("map");
+  const [focusJob, setFocusJob] = useState<number | null>(null);
+  const selectNode = (id: string | null) => { setFocusJob(null); onSelect(id); };
+  const selectJob = (nodeId: string, jobId: number) => { setFocusJob(jobId); onSelect(nodeId); };
   const titleOf = (id: string) => graph.nodes.find(n => n.id === id)?.title ?? id;
+  const notes = graph.insights.annotations;
   const pending = [...graph.nodes.flatMap(n => n.gates.map(gate => ({ gate, stage: n.title as string | null }))), ...graph.runGates.map(gate => ({ gate, stage: null }))].filter(x => x.gate.state === "pending");
   const node = graph.nodes.find(n => n.id === selected) ?? null;
   const regressions = graph.insights.regressions ?? [];
@@ -187,15 +207,21 @@ function RunView({ graph, repository, selected, onSelect, onDecided, onRunChange
         <div><dt>Waiting on people</dt><dd>{formatRunDuration(graph.insights.approvalWaitMs || null)}</dd><dd className="sub">{graph.insights.pendingGates ? `${graph.insights.pendingGates} open` : "No open gates"}</dd></div>
         <div><dt>Artifacts</dt><dd>{run.artifacts ?? "–"}</dd>{run.url ? <dd className="sub"><ExternalLink href={run.url}>Open on GitHub</ExternalLink></dd> : null}</div>
       </dl>
-      {run.evidence?.length ? <p className="run-map-evidence-row"><span className="sub">Evidence from this run</span><EvidenceChips items={run.evidence} /></p> : null}
+      {run.evidence?.length || notes?.failure || notes?.warning ? (
+        <p className="run-map-evidence-row">
+          {run.evidence?.length ? <><span className="sub">Evidence from this run</span><EvidenceChips items={run.evidence} /></> : null}
+          {notes?.failure ? <span className="run-map-count" data-level="failure">{notes.failure} error{notes.failure === 1 ? "" : "s"}</span> : null}
+          {notes?.warning ? <span className="run-map-count" data-level="warning">{notes.warning} warning{notes.warning === 1 ? "" : "s"}</span> : null}
+        </p>
+      ) : null}
       {regressions.length > 0 && (
         <p className="run-map-slower">
-          Slower than usual: {regressions.slice(0, 3).map((r, i) => <span key={r.nodeId}>{i ? "; " : ""}<button type="button" className="link" onClick={() => onSelect(r.nodeId)}>{titleOf(r.nodeId)}</button> took {formatRunDuration(r.durationMs)}, usually {formatRunDuration(r.baselineMs)}</span>)}.
+          Slower than usual: {regressions.slice(0, 3).map((r, i) => <span key={r.nodeId}>{i ? "; " : ""}<button type="button" className="link" onClick={() => selectNode(r.nodeId)}>{titleOf(r.nodeId)}</button> took {formatRunDuration(r.durationMs)}, usually {formatRunDuration(r.baselineMs)}</span>)}.
         </p>
       )}
       {pending.map(({ gate, stage }) => <GateCard key={`${gate.kind}:${gate.requestId ?? gate.environment}`} gate={gate} stage={stage} runId={run.id} repository={repository} onDecided={onDecided} />)}
       <div className="run-map-split">
-      <JobList graph={graph} selected={selected} onSelect={onSelect} />
+      <JobList graph={graph} selected={selected} focusJob={focusJob} onSelect={selectNode} onSelectJob={selectJob} />
       <div className="run-map-canvas-wrap">
         <p className="run-map-legend">
           <code>{run.workflowPath?.split("/").pop() ?? run.workflowName}</code>
@@ -207,10 +233,10 @@ function RunView({ graph, repository, selected, onSelect, onDecided, onRunChange
             {(["map", "timeline"] as const).map(m => <button key={m} type="button" aria-pressed={mode === m} onClick={() => setMode(m)}>{m === "map" ? "Stage map" : "Timeline"}</button>)}
           </span>
         </p>
-        {mode === "map" ? <Canvas graph={graph} selected={selected} onSelect={onSelect} /> : <div className="run-map-scroll"><Timeline graph={graph} selected={selected} onSelect={onSelect} /></div>}
+        {mode === "map" ? <Canvas graph={graph} selected={selected} onSelect={selectNode} onSelectJob={selectJob} /> : <div className="run-map-scroll"><Timeline graph={graph} selected={selected} onSelect={selectNode} /></div>}
       </div>
       </div>
-      {node && <NodeDetail node={node} runId={run.id} repository={repository} onClose={() => onSelect(null)} />}
+      {node && <NodeDetail node={node} focusJob={focusJob} runId={run.id} repository={repository} canRerun={Boolean(run.canRerunJobs)} onClose={() => selectNode(null)} onRunChanged={onRunChanged} />}
       {run.artifactList?.length ? (
         <section className="run-map-detail" aria-label="Artifacts">
           <header><h3>Artifacts</h3><span className="sub">Produced during this run</span>{run.url ? <ExternalLink href={`${run.url}#artifacts`}>Download on GitHub</ExternalLink> : null}</header>
@@ -242,7 +268,7 @@ function placeNodes(graph: PipelineRunGraph, expanded: Set<string>) {
   return { pos, width: PAD * 2 + (cols - 1) * COL_W + NODE_W, height: Math.max(height - GAP_Y - TAB_H + PAD + 36, 140) };
 }
 
-function Canvas({ graph, selected, onSelect }: { graph: PipelineRunGraph; selected: string | null; onSelect: (id: string | null) => void }) {
+function Canvas({ graph, selected, onSelect, onSelectJob }: { graph: PipelineRunGraph; selected: string | null; onSelect: (id: string | null) => void; onSelectJob: (nodeId: string, jobId: number) => void }) {
   const [expanded, setExpanded] = useState<Set<string>>(() => new Set());
   const [zoom, setZoom] = useState(1);
   const frame = useRef<HTMLDivElement>(null);
@@ -265,7 +291,7 @@ function Canvas({ graph, selected, onSelect }: { graph: PipelineRunGraph; select
                 return <g key={`${e.from}>${e.to}`} data-critical={hot}><path d={`M${x1} ${y1} C${mid} ${y1} ${mid} ${y2} ${x2} ${y2}`} /><circle cx={x1} cy={y1} r={3} /><circle cx={x2} cy={y2} r={3} /></g>;
               })}
             </svg>
-            {graph.nodes.map(n => <StageNode key={n.id} node={n} at={pos.get(n.id)!} graph={graph} selected={selected === n.id} expanded={expanded.has(n.id)} onSelect={onSelect} onToggle={() => toggle(n.id)} />)}
+            {graph.nodes.map(n => <StageNode key={n.id} node={n} at={pos.get(n.id)!} graph={graph} selected={selected === n.id} expanded={expanded.has(n.id)} onSelect={onSelect} onSelectJob={onSelectJob} onToggle={() => toggle(n.id)} />)}
           </div>
         </div>
       </div>
@@ -278,90 +304,194 @@ function Canvas({ graph, selected, onSelect }: { graph: PipelineRunGraph; select
   );
 }
 
-function StageNode({ node: n, at, graph, selected, expanded, onSelect, onToggle }: { node: PipelineNode; at: Placed; graph: PipelineRunGraph; selected: boolean; expanded: boolean; onSelect: (id: string | null) => void; onToggle: () => void }) {
+function StageNode({ node: n, at, graph, selected, expanded, onSelect, onSelectJob, onToggle }: { node: PipelineNode; at: Placed; graph: PipelineRunGraph; selected: boolean; expanded: boolean; onSelect: (id: string | null) => void; onSelectJob: (nodeId: string, jobId: number) => void; onToggle: () => void }) {
   const done = n.jobs.filter(j => j.status === "success" || j.status === "skipped" || j.status === "failed" || j.status === "cancelled").length;
   const gate = n.gates.find(g => g.state === "pending") ?? n.gates[n.gates.length - 1];
   const slower = graph.insights.regressions?.find(r => r.nodeId === n.id);
   const pendingGate = gate?.state === "pending";
   const group = n.jobs.length > 1;
+  const waiting = n.jobs.map(jobWaiting).find(Boolean) ?? (n.jobs.length ? null : n.waitReason ?? null);
+  const now = !group && n.status === "running" ? n.jobs[0]?.currentStep ?? null : null;
   return (
     <div className="run-map-node" data-status={n.status} data-gated={pendingGate ? "true" : undefined} data-selected={selected ? "true" : undefined} style={{ left: at.x, top: at.y, width: NODE_W, height: at.h }}>
       {gate ? <span className="run-map-tab" data-gate={gate.state}>{gate.kind === "v19_approval" ? "V19 approval" : "Environment"} · {gate.environment}{GATE_WORD[gate.state] ? ` · ${GATE_WORD[gate.state]}` : ""}</span>
-        : group ? <span className="run-map-tab">Matrix: {n.title}</span> : null}
+        : group ? <span className="run-map-tab">Matrix: {n.group ? `${n.group.title} / ` : ""}{n.title}</span>
+        : n.group ? <span className="run-map-tab" data-reusable="true" title={`Runs inside the reusable workflow ${n.group.workflow}`}>↳ {n.group.title}</span> : null}
       <button type="button" className="head" aria-pressed={selected} style={{ height: NODE_H }} onClick={() => onSelect(selected ? null : n.id)}
-        aria-label={`${n.title}: ${LABEL[n.status]}${n.durationMs ? `, ${formatRunDuration(n.durationMs)}` : ""}${slower ? `, ${formatRunDuration(slower.deltaMs)} slower than usual` : ""}${pendingGate ? ", waiting for approval" : ""}`}>
+        aria-label={`${n.group ? `${n.group.title} / ` : ""}${n.title}: ${LABEL[n.status]}${waiting ? `, ${waiting}` : ""}${n.durationMs ? `, ${formatRunDuration(n.durationMs)}` : ""}${slower ? `, ${formatRunDuration(slower.deltaMs)} slower than usual` : ""}${pendingGate ? ", waiting for approval" : ""}`}>
         <span className="row"><Icon status={n.status} /><span className="title" title={n.title}>{group ? `${done}/${n.jobs.length} jobs completed` : n.title}</span><span className={`time${slower ? " slower" : ""}`} title={n.baselineMs ? `Usually ${formatRunDuration(n.baselineMs)}` : undefined}>{formatRunDuration(n.durationMs)}</span></span>
-        <span className={`meta${n.failedStep ? " failed" : slower ? " slower" : ""}${group ? " grouped" : ""}`}>
+        <span className={`meta${n.failedStep ? " failed" : waiting ? " waiting" : slower ? " slower" : now ? " now" : ""}${group ? " grouped" : ""}`}>
           {n.failedStep ? `Failed at: ${n.failedStep}`
+            : waiting ? waiting
             : slower ? `+${formatRunDuration(slower.deltaMs)} vs usual ${formatRunDuration(slower.baselineMs)}`
+            : now ? `Now: ${now}`
             : group ? n.title
             : n.environment ? `Environment · ${n.environment}` : LABEL[n.status]}
         </span>
       </button>
       {group && <button type="button" className="run-map-expand" aria-expanded={expanded} onClick={onToggle}>{expanded ? "Hide jobs" : "Show all jobs"}</button>}
       {n.evidence?.length ? <div className="run-map-node-evidence" style={{ height: EVIDENCE_H }}><EvidenceChips items={n.evidence} /></div> : null}
-      {expanded && <ul className="run-map-node-jobs">{n.jobs.map(j => <li key={j.id} style={{ height: JOB_ROW_H }}><Icon status={j.status} /><span className="title">{j.name}</span><span className="time">{formatRunDuration(j.durationMs)}</span></li>)}</ul>}
+      {expanded && <ul className="run-map-node-jobs">{n.jobs.map(j => <li key={j.id} style={{ height: JOB_ROW_H }}><button type="button" title={jobWaiting(j) ?? (j.currentStep ? `Now: ${j.currentStep}` : j.name)} onClick={() => onSelectJob(n.id, j.id)}><Icon status={j.status} /><span className="title">{shortJobName(n, j)}</span><span className="time">{formatRunDuration(j.durationMs)}</span></button></li>)}</ul>}
     </div>
   );
 }
 
-/** Every job of the run, like a table of contents: picks its stage on the map. */
-function JobList({ graph, selected, onSelect }: { graph: PipelineRunGraph; selected: string | null; onSelect: (id: string | null) => void }) {
-  const rows = graph.nodes.flatMap(n => (n.jobs.length ? n.jobs.map(j => ({ node: n, key: `j${j.id}`, name: j.name, status: j.status })) : [{ node: n, key: `n${n.id}`, name: n.title, status: n.status }]));
+/** Every job of the run, like a table of contents, grouped by reusable workflow; picks the job on the map. */
+function JobList({ graph, selected, focusJob, onSelect, onSelectJob }: { graph: PipelineRunGraph; selected: string | null; focusJob: number | null; onSelect: (id: string | null) => void; onSelectJob: (nodeId: string, jobId: number) => void }) {
+  let lastGroup: string | null = null;
+  const rows: React.ReactNode[] = [];
+  for (const n of graph.nodes) {
+    if (n.group && n.group.id !== lastGroup) rows.push(<li key={`g${n.group.id}`} className="run-map-jobs-group" title={`Reusable workflow ${n.group.workflow}`}>{n.group.title}</li>);
+    lastGroup = n.group?.id ?? null;
+    const nested = n.group ? "true" : undefined;
+    if (!n.jobs.length) {
+      rows.push(<li key={`n${n.id}`} data-nested={nested}><button type="button" aria-current={selected === n.id ? "true" : undefined} onClick={() => onSelect(selected === n.id ? null : n.id)}><Icon status={n.status} /><span className="title">{n.title}{n.waitReason ? <small>{n.waitReason}</small> : null}</span></button></li>);
+      continue;
+    }
+    for (const j of n.jobs) {
+      const current = selected === n.id && (focusJob === j.id || (focusJob === null && n.jobs.length === 1));
+      const sub = jobWaiting(j) ?? (j.status === "running" && j.currentStep ? `Now: ${j.currentStep}` : j.failedStep ? `Failed at: ${j.failedStep}` : null);
+      rows.push(<li key={`j${j.id}`} data-nested={nested}><button type="button" aria-current={current ? "true" : undefined} onClick={() => (current ? onSelect(null) : onSelectJob(n.id, j.id))}><Icon status={j.status} /><span className="title">{shortJobName(n, j)}{sub ? <small data-failed={j.failedStep ? "true" : undefined}>{sub}</small> : null}</span></button></li>);
+    }
+  }
   return (
     <nav aria-label="All jobs" className="run-map-jobs">
       <p className="sub">All jobs</p>
-      <ul>{rows.map(r => <li key={r.key}><button type="button" aria-current={selected === r.node.id ? "true" : undefined} onClick={() => onSelect(selected === r.node.id ? null : r.node.id)}><Icon status={r.status} /><span className="title">{r.name}</span></button></li>)}</ul>
+      <ul>{rows}</ul>
     </nav>
   );
 }
 
-function NodeDetail({ node, runId, repository, onClose }: { node: PipelineNode; runId: number; repository: string; onClose: () => void }) {
+function NodeDetail({ node, focusJob, runId, repository, canRerun, onClose, onRunChanged }: { node: PipelineNode; focusJob: number | null; runId: number; repository: string; canRerun: boolean; onClose: () => void; onRunChanged: () => void }) {
+  const [open, setOpen] = useState<Set<number>>(() => new Set());
+  const isOpen = (j: PipelineJob) => open.has(j.id) || j.id === focusJob || node.jobs.length === 1;
+  const toggle = (id: number) => setOpen(cur => { const next = new Set(cur); if (next.has(id)) next.delete(id); else next.add(id); return next; });
   return (
     <section className="run-map-detail" aria-label={`${node.title} jobs`}>
-      <header><Icon status={node.status} /><h3>{node.title}</h3><span className="sub">{LABEL[node.status]}</span><button type="button" className="btn-secondary" onClick={onClose}>Close</button></header>
+      <header><Icon status={node.status} /><h3>{node.group ? <span className="sub">{node.group.title} / </span> : null}{node.title}</h3><span className="sub">{LABEL[node.status]}</span><button type="button" className="btn-secondary" onClick={onClose}>Close</button></header>
       <p className="sub">
         {node.durationMs !== null ? `Took ${formatRunDuration(node.durationMs)}` : "Not started"}
         {node.baselineMs != null ? ` · usually ${formatRunDuration(node.baselineMs)}` : ""}
-        {node.queuedMs ? ` · waited ${formatRunDuration(node.queuedMs)} for a runner` : ""}
+        {node.queuedMs ? ` · waited ${formatRunDuration(node.queuedMs)} for a machine` : ""}
         {node.environment ? ` · environment ${node.environment}` : ""}
+        {node.group ? ` · reusable workflow ${node.group.workflow}` : ""}
       </p>
-      <ul>
-        {node.jobs.length === 0 && <li className="sub">GitHub has not started this stage yet.</li>}
-        {node.jobs.map(j => <JobRow key={j.id} job={j} runId={runId} repository={repository} />)}
+      <ul className="run-map-job-list">
+        {node.jobs.length === 0 && <li className="sub">{node.waitReason ?? "GitHub has not started this stage yet."}</li>}
+        {node.jobs.map(j => <JobPanel key={j.id} node={node} job={j} open={isOpen(j)} onToggle={() => toggle(j.id)} runId={runId} repository={repository} canRerun={canRerun} onRunChanged={onRunChanged} />)}
       </ul>
       {node.gates.filter(g => g.state !== "pending").map(g => <p key={`${g.kind}:${g.requestId ?? g.environment}`} className="sub">{g.kind === "v19_approval" ? "V19 approval" : "GitHub environment"} for {g.environment}: {g.state}{g.note ? ` · “${g.note}”` : ""}</p>)}
     </section>
   );
 }
 
-function JobRow({ job, runId, repository }: { job: PipelineJob; runId: number; repository: string }) {
-  const [log, setLog] = useState<Load<PipelineJobLog> | null>(null);
-  const canRead = job.status === "failed" || job.status === "success" || job.status === "cancelled";
-  const toggle = () => {
-    if (log) { setLog(null); return; }
-    setLog({ kind: "loading" });
-    void fetchJobLog(repository, runId, job.id).then(r => setLog(r.ok ? { kind: "ready", data: r.data } : { kind: "error", error: r.error }));
-  };
+const ANNOTATION_WORD: Record<PipelineAnnotation["level"], string> = { failure: "Error", warning: "Warning", notice: "Notice" };
+
+/** One job: where it runs or why it waits, what GitHub flagged, and every step with its own log. */
+function JobPanel({ node, job, open, onToggle, runId, repository, canRerun, onRunChanged }: { node: PipelineNode; job: PipelineJob; open: boolean; onToggle: () => void; runId: number; repository: string; canRerun: boolean; onRunChanged: () => void }) {
+  const steps = job.steps ?? [];
+  const annotations = job.annotations ?? [];
+  const [openSteps, setOpenSteps] = useState<Set<number>>(() => new Set());
+  const failedStep = steps.find(s => s.status === "failed")?.number ?? null;
+  const stepOpen = (s: PipelineStep) => openSteps.has(s.number) || (s.number === failedStep && !openSteps.has(-s.number));
+  const toggleStep = (s: PipelineStep) => setOpenSteps(cur => {
+    const next = new Set(cur);
+    if (stepOpen(s)) { next.delete(s.number); if (s.number === failedStep) next.add(-s.number); } else { next.add(s.number); next.delete(-s.number); }
+    return next;
+  });
+  const waiting = jobWaiting(job);
+  const meta = [
+    job.labels?.length ? `Runs on ${job.labels.join(", ")}` : null,
+    job.runner ? `machine ${job.runner}` : null,
+    job.queuedMs != null && job.queuedMs >= 1000 && job.status !== "queued" ? `waited ${formatRunDuration(job.queuedMs)} for it` : null,
+  ].filter(Boolean).join(" · ");
   return (
-    <li className="run-map-job">
+    <li className="run-map-job" data-open={open ? "true" : undefined}>
       <div className="row">
-        <Icon status={job.status} />
-        <span className="title">{job.name}{job.failedStep ? <em> Failed at: {job.failedStep}</em> : null}</span>
-        {job.queuedMs != null && job.queuedMs >= 30_000 && <span className="sub" title="Time waiting for a runner">queued {formatRunDuration(job.queuedMs)}</span>}
-        <span className="time">{formatRunDuration(job.durationMs)}</span>
-        {canRead && <button type="button" className="link" aria-expanded={log !== null} onClick={toggle}>{log ? "Hide log" : job.status === "failed" ? "Why it failed" : "Log"}</button>}
+        <button type="button" className="run-map-job-head" aria-expanded={open} onClick={onToggle}>
+          <span className="chevron" aria-hidden="true">▶</span>
+          <Icon status={job.status} />
+          <span className="title">{shortJobName(node, job)}</span>
+          <span className="time">{formatRunDuration(job.durationMs)}</span>
+        </button>
+        {canRerun && <RerunJobButton job={job} runId={runId} repository={repository} onDone={onRunChanged} />}
         {job.url && <ExternalLink href={job.url}>GitHub</ExternalLink>}
       </div>
-      {log?.kind === "loading" && <p className="sub run-map-log-note">Reading the log from GitHub…</p>}
-      {log?.kind === "error" && <p role="alert" className="sub run-map-log-note">{ERRORS[log.error] ?? "The log could not be read."}</p>}
-      {log?.kind === "ready" && (
-        <div className="run-map-log">
-          {log.data.errors.length > 0 && <ul aria-label="Errors" className="run-map-log-errors">{log.data.errors.map((e, i) => <li key={i}>{e}</li>)}</ul>}
-          <pre aria-label={`Last lines of ${log.data.jobName}`}>{log.data.truncated ? "…\n" : ""}{log.data.lines.join("\n") || "The log is empty."}</pre>
+      {open && (
+        <div className="run-map-job-body">
+          {waiting && <p role="status" className="run-map-wait">{waiting}{job.queuedMs ? ` · ${formatRunDuration(job.queuedMs)} so far` : ""}</p>}
+          {meta && <p className="sub">{meta}</p>}
+          {annotations.length > 0 && (
+            <ul aria-label="Errors and warnings" className="run-map-annotations">
+              {annotations.map((a, i) => <li key={i} data-level={a.level}><strong>{ANNOTATION_WORD[a.level]}</strong>{a.path && <code>{a.path}{a.line ? `:${a.line}` : ""}</code>}<span>{a.title ? `${a.title}: ` : ""}{a.message}</span></li>)}
+            </ul>
+          )}
+          {steps.length > 0 ? (
+            <ol aria-label={`Steps of ${job.name}`} className="run-map-steps">
+              {steps.map(st => {
+                const idle = st.status === "pending" || st.status === "queued";
+                return (
+                  <li key={st.number}>
+                    <button type="button" aria-expanded={stepOpen(st)} disabled={idle} onClick={() => toggleStep(st)} data-status={st.status}>
+                      <span className="chevron" aria-hidden="true">{idle ? "" : "▶"}</span>
+                      <Icon status={st.status} />
+                      <span className="title">{st.name}</span>
+                      <span className="time">{st.status === "skipped" ? "skipped" : formatRunDuration(st.durationMs)}</span>
+                    </button>
+                    {stepOpen(st) && <StepLog job={job} step={st} runId={runId} repository={repository} />}
+                  </li>
+                );
+              })}
+            </ol>
+          ) : <p className="sub">{waiting ? "Steps appear once a machine picks the job up." : "GitHub reported no steps for this job."}</p>}
         </div>
       )}
     </li>
+  );
+}
+
+/** One step's own log, read again every few seconds while the step is still running. */
+function StepLog({ job, step, runId, repository }: { job: PipelineJob; step: PipelineStep; runId: number; repository: string }) {
+  const [log, setLog] = useState<Load<PipelineJobLog>>({ kind: "loading" });
+  const running = step.status === "running";
+  useEffect(() => {
+    let alive = true;
+    const load = () => void fetchStepLog(repository, runId, job.id, step.number).then(r => { if (alive) setLog(prev => r.ok ? { kind: "ready", data: r.data } : prev.kind === "ready" ? prev : { kind: "error", error: r.error }); });
+    load();
+    if (!running) return () => { alive = false; };
+    const timer = setInterval(() => { if (document.visibilityState === "visible") load(); }, POLL_MS);
+    return () => { alive = false; clearInterval(timer); };
+  }, [repository, runId, job.id, step.number, running, step.completedAt]);
+  if (log.kind === "loading") return <p className="sub run-map-log-note">Reading this step's log from GitHub…</p>;
+  if (log.kind === "error") return <p role="alert" className="sub run-map-log-note">{log.error === "log_unavailable" && running ? "GitHub has not published this step's output yet. V19 checks again every 5 seconds." : ERRORS[log.error] ?? "The log could not be read."}</p>;
+  const data = log.data;
+  return (
+    <div className="run-map-log">
+      {data.errors.length > 0 && <ul aria-label="Errors" className="run-map-log-errors">{data.errors.map((e, i) => <li key={i}>{e}</li>)}</ul>}
+      {data.warnings?.length ? <ul aria-label="Warnings" className="run-map-log-warnings">{data.warnings.map((e, i) => <li key={i}>{e}</li>)}</ul> : null}
+      <pre aria-label={`Log of step ${step.name}`}>{data.truncated ? "…\n" : ""}{data.lines.join("\n") || (running ? "No output yet." : "This step wrote no output.")}</pre>
+      {running && <p className="sub live">Live · refreshes every 5s</p>}
+    </div>
+  );
+}
+
+function RerunJobButton({ job, runId, repository, onDone }: { job: PipelineJob; runId: number; repository: string; onDone: () => void }) {
+  const [armed, setArmed] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState<string | null>(null);
+  const go = async () => {
+    if (!armed) { setArmed(true); setMessage(null); return; }
+    setArmed(false); setBusy(true);
+    const result = await sendRerunJob(repository, runId, job.id);
+    setBusy(false);
+    setMessage(result.ok ? "Running again." : ERRORS[result.error] ?? "GitHub did not accept the request.");
+    if (result.ok) onDone();
+  };
+  return (
+    <>
+      {message && <span role="status" className="sub">{message}</span>}
+      <button type="button" className={armed ? "btn-secondary armed" : "btn-secondary"} disabled={busy} aria-label={`Re-run job ${job.name}`} onClick={() => void go()} onBlur={() => setArmed(false)}>{busy ? "Starting…" : armed ? "Confirm re-run" : "Re-run job"}</button>
+    </>
   );
 }
 

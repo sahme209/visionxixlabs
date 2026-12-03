@@ -10,5 +10,5 @@ export async function GET(request: NextRequest, context: { params: Promise<{ run
   const c = await currentContext();
   if (!c.isAuthenticated || !c.organizationId || !c.roles.length) return fail("workspace_membership_required", 403);
   const { runId, jobId } = await context.params;
-  return handleJobLog(String(c.organizationId), request.nextUrl.searchParams.get("repository"), runId, jobId);
+  return handleJobLog(String(c.organizationId), request.nextUrl.searchParams.get("repository"), runId, jobId, request.nextUrl.searchParams.get("step"));
 }

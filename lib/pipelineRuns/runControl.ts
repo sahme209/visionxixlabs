@@ -64,3 +64,53 @@ export async function controlRun(input: { organizationId: string; userId: string
   } catch { /* best-effort */ }
   return { ok: true, action: input.action };
 }
+
+/**
+ * Re-runs one job (and, as GitHub does, the jobs that depend on it). GitHub only
+ * accepts this once the whole run has finished. The job must belong to the run.
+ */
+export async function rerunJob(input: { organizationId: string; userId: string; repository: string; runId: number; jobId: number }): Promise<{ ok: true } | { ok: false; error: string; status: number }> {
+  if (!Number.isSafeInteger(input.runId) || input.runId <= 0) return { ok: false, error: "run_not_found", status: 404 };
+  if (!Number.isSafeInteger(input.jobId) || input.jobId <= 0) return { ok: false, error: "job_not_in_run", status: 404 };
+  const token = await scopedToken(input.organizationId, input.repository);
+  if (!token.ok) return { ok: false, error: token.error, status: token.error === "invalid_repository" ? 400 : token.error === "repository_not_in_workspace" ? 404 : 409 };
+  const ghHeaders = { Authorization: `Bearer ${token.token}`, Accept: "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28", "User-Agent": "v19-run-map/1.0" };
+  const api = `https://api.github.com/repos/${token.path}/actions`;
+  let job: { run_id?: number; name?: string; status?: string };
+  let run: ProviderRun;
+  try {
+    const [jobRes, runRes] = await Promise.all([
+      fetch(`${api}/jobs/${input.jobId}`, { headers: ghHeaders, cache: "no-store", signal: AbortSignal.timeout(10_000) }),
+      fetch(`${api}/runs/${input.runId}`, { headers: ghHeaders, cache: "no-store", signal: AbortSignal.timeout(10_000) }),
+    ]);
+    if (jobRes.status === 404) return { ok: false, error: "job_not_in_run", status: 404 };
+    if (runRes.status === 404) return { ok: false, error: "run_not_found", status: 404 };
+    if (!jobRes.ok || !runRes.ok) return { ok: false, error: "github_unavailable", status: 503 };
+    job = await jobRes.json();
+    run = await runRes.json() as ProviderRun;
+  } catch {
+    return { ok: false, error: "github_unavailable", status: 503 };
+  }
+  if (job.run_id !== input.runId) return { ok: false, error: "job_not_in_run", status: 404 };
+  if (run.status !== "completed") return { ok: false, error: "run_still_running", status: 409 };
+  let res: Response;
+  try {
+    res = await fetch(`${api}/jobs/${input.jobId}/rerun`, { method: "POST", headers: ghHeaders, cache: "no-store", signal: AbortSignal.timeout(10_000) });
+  } catch {
+    return { ok: false, error: "github_unavailable", status: 503 };
+  }
+  if (res.status === 403) return { ok: false, error: "v19_cannot_control_runs", status: 409 };
+  if (res.status === 409 || res.status === 422) return { ok: false, error: "run_still_running", status: 409 };
+  if (!res.ok) return { ok: false, error: "github_unavailable", status: 503 };
+  try {
+    await appendAuditEvent(prisma as unknown as AuditEventRepo, {
+      organizationId: input.organizationId,
+      kind: "pipeline_run.rerun_job",
+      subjectKind: "pipeline_run",
+      subjectId: `${input.repository}#${input.runId}`,
+      summary: `Re-ran job ${String(job.name ?? input.jobId).slice(0, 200)} of run ${run.run_number ?? input.runId} of ${run.name ?? "the workflow"} from the run map`,
+      actorUserId: input.userId,
+    });
+  } catch { /* best-effort */ }
+  return { ok: true };
+}

@@ -27,7 +27,19 @@ export interface WorkflowJobSpec {
   needs: string[];
   environment: string | null;
   matrix: boolean;
+  /** `uses:` of a job that calls a reusable workflow; null for ordinary jobs. */
+  uses?: string | null;
+  /** Set on jobs expanded from a reusable workflow the caller job runs. */
+  group?: RunGroup | null;
 }
+
+/** The caller job a stage belongs to when it comes from a reusable workflow. */
+export interface RunGroup { id: string; title: string; workflow: string }
+
+export interface ProviderStep { name: string; status?: string; conclusion?: string | null; number?: number; started_at?: string | null; completed_at?: string | null }
+
+/** GitHub check-run annotation (a job's check run has the job's id). */
+export interface ProviderAnnotation { annotation_level?: string | null; message?: string | null; title?: string | null; path?: string | null; start_line?: number | null }
 
 /** The subset of GitHub's workflow-job object the map reads. */
 export interface ProviderJob {
@@ -39,7 +51,11 @@ export interface ProviderJob {
   completed_at?: string | null;
   created_at?: string | null;
   html_url?: string | null;
-  steps?: Array<{ name: string; status?: string; conclusion?: string | null; number?: number }>;
+  steps?: ProviderStep[];
+  /** runs-on labels, for example ["macos-latest"]. */
+  labels?: string[];
+  runner_name?: string | null;
+  runner_group_name?: string | null;
 }
 
 export interface ProviderRun {
@@ -98,6 +114,18 @@ export interface RunGate {
   note?: string | null;
 }
 
+export type AnnotationLevel = "failure" | "warning" | "notice";
+export interface RunAnnotation { level: AnnotationLevel; message: string; title: string | null; path: string | null; line: number | null }
+
+export interface RunStep {
+  number: number;
+  name: string;
+  status: RunNodeStatus;
+  durationMs: number | null;
+  startedAt: string | null;
+  completedAt: string | null;
+}
+
 export interface RunJob {
   id: number;
   name: string;
@@ -109,6 +137,18 @@ export interface RunJob {
   queuedMs: number | null;
   startedAt: string | null;
   completedAt: string | null;
+  /** Every step GitHub reports for the job, in order. */
+  steps: RunStep[];
+  /** The step running right now. */
+  currentStep: string | null;
+  /** runs-on labels the job asked for. */
+  labels: string[];
+  /** Machine the job ran on, once GitHub assigned one. */
+  runner: string | null;
+  /** Plain reason the job has not started yet (no machine, approval, ...). */
+  waitReason: string | null;
+  /** Errors and warnings GitHub attached to the job (file and line when the step gave one). */
+  annotations: RunAnnotation[];
 }
 
 export interface RunNode {
@@ -136,6 +176,10 @@ export interface RunNode {
   baselineMs: number | null;
   /** Checks this stage ran (tests, scans, SBOM, signing, provenance), worst state per kind. */
   evidence: RunEvidence[];
+  /** The caller job when this stage comes from a reusable workflow. */
+  group: RunGroup | null;
+  /** Why a stage GitHub has not created a job for yet is still waiting. */
+  waitReason: string | null;
 }
 
 /** A supply-chain or quality check the run produced, read from job, step and artifact names. */
@@ -180,6 +224,8 @@ export interface RunSummary {
   artifactList: RunArtifact[];
   /** Run-wide evidence: every stage's checks plus what the artifact names show. */
   evidence: RunEvidence[];
+  /** GitHub only re-runs a single job once the whole run has finished. */
+  canRerunJobs: boolean;
 }
 
 export interface RunInsights {
@@ -197,6 +243,8 @@ export interface RunInsights {
   regressions: RunRegression[];
   /** How many earlier successful runs the medians come from (0 = no comparison). */
   baselineRuns: number;
+  /** Annotation counts across all jobs. */
+  annotations: { failure: number; warning: number; notice: number };
 }
 
 export interface RunGraph {
@@ -237,9 +285,43 @@ export function parseWorkflowJobs(yamlText: string): WorkflowJobSpec[] | null {
       : null;
     const strategy = job.strategy;
     const matrix = Boolean(strategy && typeof strategy === "object" && (strategy as Record<string, unknown>).matrix);
-    specs.push({ key, name: typeof job.name === "string" && job.name.trim() ? job.name.trim() : key, needs: asStringList(job.needs), environment, matrix });
+    const uses = typeof job.uses === "string" && job.uses.trim() ? job.uses.trim() : null;
+    specs.push({ key, name: typeof job.name === "string" && job.name.trim() ? job.name.trim() : key, needs: asStringList(job.needs), environment, matrix, uses });
   }
   return specs.length ? specs : null;
+}
+
+/** "./.github/workflows/build.yml" → ".github/workflows/build.yml"; null for remote or odd paths. */
+export function localWorkflowPath(uses: string | null | undefined): string | null {
+  if (!uses) return null;
+  const match = /^\.\/(\.github\/workflows\/[A-Za-z0-9._-]+\.ya?ml)$/.exec(uses.trim());
+  return match ? match[1] : null;
+}
+
+/**
+ * Replaces each job that calls a reusable workflow in this repository with that
+ * workflow's own jobs, so the map shows what really runs (GitHub names them
+ * "Caller / Inner"). Jobs needing the caller then need the inner jobs nothing
+ * else inside depends on. Only one level deep; deeper calls still match by name.
+ */
+export function expandReusableWorkflows(specs: WorkflowJobSpec[], workflows: Record<string, string | null>): WorkflowJobSpec[] {
+  const out: WorkflowJobSpec[] = [];
+  const leavesOf = new Map<string, string[]>();
+  for (const spec of specs) {
+    const path = spec.matrix ? null : localWorkflowPath(spec.uses);
+    const yamlText = path ? workflows[path] : null;
+    const inner = yamlText ? parseWorkflowJobs(yamlText) : null;
+    if (!path || !inner) { out.push(spec); continue; }
+    const innerKeys = new Set(inner.map((i) => i.key));
+    const needed = new Set(inner.flatMap((i) => i.needs.filter((n) => innerKeys.has(n))));
+    const group: RunGroup = { id: spec.key, title: stageTitle(spec.name), workflow: path.split("/").pop()! };
+    for (const i of inner) {
+      const innerNeeds = i.needs.filter((n) => innerKeys.has(n)).map((n) => `${spec.key}/${n}`);
+      out.push({ key: `${spec.key}/${i.key}`, name: `${spec.name} / ${i.name}`, needs: innerNeeds.length ? innerNeeds : spec.needs, environment: i.environment, matrix: i.matrix, uses: null, group });
+    }
+    leavesOf.set(spec.key, inner.filter((i) => !needed.has(i.key)).map((i) => `${spec.key}/${i.key}`));
+  }
+  return out.map((s) => ({ ...s, needs: s.needs.flatMap((n) => leavesOf.get(n) ?? [n]) }));
 }
 
 /* ─────────────────────────── matching ─────────────────────────── */
@@ -330,6 +412,61 @@ function failedStepOf(job: ProviderJob): string | null {
   return step?.name ?? null;
 }
 
+/** Says in plain words which machine a queued job is waiting for. */
+export function machineWaitReason(labels: string[] | null | undefined): string {
+  const list = (labels ?? []).filter((l) => typeof l === "string" && l.trim()).map((l) => l.trim());
+  if (!list.length) return "Waiting for GitHub to assign a machine";
+  if (list.some((l) => l.toLowerCase() === "self-hosted")) {
+    const rest = list.filter((l) => l.toLowerCase() !== "self-hosted");
+    return `Waiting for one of your own machines${rest.length ? ` (${rest.join(", ")})` : ""}`;
+  }
+  const first = list[0];
+  const os = /mac/i.test(first) ? "macOS" : /windows/i.test(first) ? "Windows" : /ubuntu|linux/i.test(first) ? "Linux" : null;
+  return os ? `Waiting for a GitHub ${os} machine (${list.join(", ")})` : `Waiting for a machine labelled ${list.join(", ")}`;
+}
+
+function jobWaitReason(job: ProviderJob, status: RunNodeStatus): string | null {
+  if (status === "queued") return machineWaitReason(job.labels);
+  if (status === "waiting") return "Waiting for approval before it can start";
+  if (status === "pending") return "Waiting for GitHub to start it";
+  return null;
+}
+
+const ANNOTATION_LEVEL: Record<string, AnnotationLevel> = { failure: "failure", error: "failure", warning: "warning", notice: "notice" };
+const MAX_ANNOTATIONS = 20;
+
+export function toAnnotations(items: ProviderAnnotation[] | null | undefined): RunAnnotation[] {
+  return (items ?? [])
+    .filter((a) => typeof a.message === "string" && a.message.trim())
+    .map((a) => ({
+      level: ANNOTATION_LEVEL[String(a.annotation_level ?? "").toLowerCase()] ?? "notice",
+      message: a.message!.trim().slice(0, 600),
+      title: typeof a.title === "string" && a.title.trim() ? a.title.trim().slice(0, 200) : null,
+      // GitHub puts ".github" as the path when a step gave no file.
+      path: typeof a.path === "string" && a.path && a.path !== ".github" ? a.path.slice(0, 300) : null,
+      line: typeof a.start_line === "number" && a.start_line > 0 ? a.start_line : null,
+    }))
+    .sort((a, b) => ({ failure: 0, warning: 1, notice: 2 }[a.level] - { failure: 0, warning: 1, notice: 2 }[b.level]))
+    .slice(0, MAX_ANNOTATIONS);
+}
+
+function toSteps(job: ProviderJob, now: number): RunStep[] {
+  return (job.steps ?? []).slice(0, 200).map((s, i) => {
+    // A step GitHub has not reached yet is not waiting for a machine; it just has not started.
+    const status: RunNodeStatus = s.status === "pending" || s.status === "queued" ? "pending" : jobStatus(s.status, s.conclusion ?? null);
+    const start = ms(s.started_at);
+    const end = ms(s.completed_at) ?? (status === "running" ? now : null);
+    return {
+      number: typeof s.number === "number" ? s.number : i + 1,
+      name: String(s.name ?? `Step ${i + 1}`).slice(0, 300),
+      status,
+      durationMs: start !== null && end !== null && status !== "skipped" ? Math.max(0, end - start) : null,
+      startedAt: s.started_at ?? null,
+      completedAt: s.completed_at ?? null,
+    };
+  });
+}
+
 /** "Build (${{ matrix.target }})" reads as "Build" on the map; its jobs keep their real names. */
 export function stageTitle(name: string): string {
   const cleaned = name.replace(/\s*\(\s*\$\{\{[^}]*\}\}\s*\)/g, "").replace(/\$\{\{[^}]*\}\}/g, "…").replace(/\s+/g, " ").trim();
@@ -390,6 +527,10 @@ export interface BuildRunGraphInput {
   now: Date;
   /** Earlier successful runs of the same workflow and branch, for "slower than usual". */
   history?: RunHistorySample[];
+  /** Reusable workflows in this repository the run calls, by path, at the run's commit. */
+  reusableWorkflows?: Record<string, string | null>;
+  /** Check-run annotations by job id, where GitHub shared them. */
+  annotations?: Record<number, ProviderAnnotation[]>;
 }
 
 export interface RunHistorySample {
@@ -454,7 +595,8 @@ export function median(values: number[]): number | null {
 
 export function buildRunGraph(input: BuildRunGraphInput): RunGraph {
   const now = input.now.getTime();
-  const specs = input.workflowYaml ? parseWorkflowJobs(input.workflowYaml) : null;
+  const parsed = input.workflowYaml ? parseWorkflowJobs(input.workflowYaml) : null;
+  const specs = parsed && input.reusableWorkflows ? expandReusableWorkflows(parsed, input.reusableWorkflows) : parsed;
   const layoutFromWorkflow = Boolean(specs);
   const effectiveSpecs = specs ?? [];
   const { bySpec, unmatched } = assignJobs(input.jobs, effectiveSpecs);
@@ -475,11 +617,17 @@ export function buildRunGraph(input: BuildRunGraphInput): RunGraph {
       queuedMs: created !== null && queueEnd !== null && job.conclusion !== "skipped" ? Math.max(0, queueEnd - created) : null,
       startedAt: job.started_at ?? null,
       completedAt: job.completed_at ?? null,
+      steps: toSteps(job, now),
+      currentStep: (job.steps ?? []).find((s) => s.status === "in_progress")?.name ?? null,
+      labels: (job.labels ?? []).filter((l): l is string => typeof l === "string").slice(0, 10),
+      runner: status === "queued" || status === "waiting" || status === "pending" ? null : (job.runner_name || null),
+      waitReason: jobWaitReason(job, status),
+      annotations: toAnnotations(input.annotations?.[job.id]),
     };
   };
   const runStartMs = ms(input.run.run_started_at) ?? ms(input.run.created_at);
 
-  const makeNode = (id: string, title: string, jobs: ProviderJob[], column: number, environment: string | null, matrix: boolean, unplaced: boolean): RunNode => {
+  const makeNode = (id: string, title: string, jobs: ProviderJob[], column: number, environment: string | null, matrix: boolean, unplaced: boolean, group: RunGroup | null = null): RunNode => {
     const runJobs = jobs.map(toRunJob).sort((a, b) => a.name.localeCompare(b.name));
     const starts = jobs.map((j) => ms(j.started_at)).filter((t): t is number => t !== null);
     const counted = jobs.filter((j) => j.conclusion !== "skipped");
@@ -503,10 +651,15 @@ export function buildRunGraph(input: BuildRunGraphInput): RunGraph {
       endOffsetMs: nodeEnd !== null && runStartMs !== null ? Math.max(0, nodeEnd - runStartMs) : null,
       baselineMs: null,
       evidence: mergeEvidence(jobs.flatMap(jobEvidence)),
+      group,
+      waitReason: null,
     };
   };
 
-  const nodes: RunNode[] = effectiveSpecs.map((spec) => makeNode(spec.key, stageTitle(spec.name), bySpec.get(spec.key) ?? [], columns.get(spec.key) ?? 0, spec.environment, spec.matrix, false));
+  const nodes: RunNode[] = effectiveSpecs.map((spec) => {
+    const title = spec.group ? stageTitle(spec.name.slice(spec.name.indexOf(" / ") + 3)) : stageTitle(spec.name);
+    return makeNode(spec.key, title, bySpec.get(spec.key) ?? [], columns.get(spec.key) ?? 0, spec.environment, spec.matrix, false, spec.group ?? null);
+  });
   // Once the run has finished, a workflow job GitHub never created did not run.
   const runFinished = input.run.status === "completed";
   for (const node of nodes) if (runFinished && node.jobs.length === 0) node.status = "skipped";
@@ -533,6 +686,20 @@ export function buildRunGraph(input: BuildRunGraphInput): RunGraph {
   const edges: RunEdge[] = effectiveSpecs.flatMap((spec) => spec.needs.filter((need) => known.has(need)).map((need) => ({ from: need, to: spec.key })));
   if (!layoutFromWorkflow) {
     for (let i = 1; i < nodes.length; i += 1) edges.push({ from: nodes[i - 1].id, to: nodes[i].id });
+  }
+
+  // Stages with no job yet: say what they are waiting for.
+  if (!runFinished) {
+    const byId = new Map(nodes.map((n) => [n.id, n]));
+    for (const node of nodes) {
+      if (node.jobs.length) continue;
+      const parents = edges.filter((e) => e.to === node.id).map((e) => byId.get(e.from)).filter((p): p is RunNode => Boolean(p));
+      const failed = parents.filter((p) => p.status === "failed" || p.status === "cancelled");
+      const open = parents.filter((p) => p.status !== "success" && p.status !== "skipped" && p.status !== "failed" && p.status !== "cancelled");
+      node.waitReason = failed.length ? `Needs ${failed.map((p) => p.title).join(", ")}, which did not succeed`
+        : open.length ? `Waiting for ${open.map((p) => p.title).join(", ")} to finish`
+        : "Waiting for GitHub to start it";
+    }
   }
 
   // GitHub environment reviews: jobs GitHub is holding until someone reviews the environment.
@@ -570,7 +737,7 @@ export function buildRunGraph(input: BuildRunGraphInput): RunGraph {
   const perNode = new Map<string, number[]>();
   const runTotals: number[] = [];
   for (const sample of samples) {
-    const past = buildRunGraph({ ...input, run: sample.run, jobs: sample.jobs, pendingDeployments: [], gatewayRequests: [], artifacts: null, history: [] });
+    const past = buildRunGraph({ ...input, run: sample.run, jobs: sample.jobs, pendingDeployments: [], gatewayRequests: [], artifacts: null, history: [], annotations: {} });
     for (const n of past.nodes) {
       if (n.status !== "success" || n.durationMs === null) continue;
       perNode.set(n.id, [...(perNode.get(n.id) ?? []), n.durationMs]);
@@ -582,6 +749,8 @@ export function buildRunGraph(input: BuildRunGraphInput): RunGraph {
     node.baselineMs = median(perNode.get(node.id) ?? []);
     if (node.baselineMs === null || node.durationMs === null) continue;
     if (node.status !== "success" && node.status !== "running" && node.status !== "failed") continue;
+    // Time spent waiting for a machine is not the stage being slow; the wait is shown on its own.
+    if (node.jobs.some((j) => j.status === "queued")) continue;
     const deltaMs = node.durationMs - node.baselineMs;
     if (node.durationMs >= node.baselineMs * REGRESSION_RATIO && deltaMs >= REGRESSION_MIN_DELTA_MS) {
       regressions.push({ nodeId: node.id, durationMs: node.durationMs, baselineMs: node.baselineMs, deltaMs });
@@ -654,6 +823,7 @@ export function buildRunGraph(input: BuildRunGraphInput): RunGraph {
       baselineMs: median(runTotals),
       actions: allowedRunActions(run.status, run.conclusion),
       artifactList,
+      canRerunJobs: runStatus !== "running" && runStatus !== "queued" && runStatus !== "waiting" && runStatus !== "pending",
       evidence: mergeEvidence([
         ...nodes.flatMap((n) => n.evidence),
         ...artifactList.filter((a) => !a.expired).flatMap((a) => evidenceKinds(a.name).filter((k) => k === "sbom" || k === "provenance" || k === "signature").map((kind) => ({ kind, state: "passed" as const, source: `artifact ${a.name}` }))),
@@ -672,6 +842,11 @@ export function buildRunGraph(input: BuildRunGraphInput): RunGraph {
       longestQueueMs: Math.max(0, ...nodes.map((n) => n.queuedMs ?? 0)),
       regressions,
       baselineRuns: samples.length,
+      annotations: {
+        failure: nodes.reduce((sum, n) => sum + n.jobs.reduce((s, j) => s + j.annotations.filter((a) => a.level === "failure").length, 0), 0),
+        warning: nodes.reduce((sum, n) => sum + n.jobs.reduce((s, j) => s + j.annotations.filter((a) => a.level === "warning").length, 0), 0),
+        notice: nodes.reduce((sum, n) => sum + n.jobs.reduce((s, j) => s + j.annotations.filter((a) => a.level === "notice").length, 0), 0),
+      },
     },
     layoutFromWorkflow,
     observedAt: input.now.toISOString(),

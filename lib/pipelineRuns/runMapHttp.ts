@@ -9,7 +9,7 @@ import "server-only";
 import { NextResponse } from "next/server";
 import { listRecentRuns, listWorkspaceGithubRepositories, readJobLog, readRunGraph, type RunReadError } from "./githubRunReader";
 import { decidePipelineGate } from "./gateDecision";
-import { controlRun } from "./runControl";
+import { controlRun, rerunJob } from "./runControl";
 
 const noStore = { "Cache-Control": "private, no-store" };
 
@@ -20,6 +20,8 @@ const READ_STATUS: Record<RunReadError, number> = {
   github_token_unavailable: 503,
   run_not_found: 404,
   job_not_in_run: 404,
+  step_not_in_job: 404,
+  step_not_started: 409,
   log_unavailable: 410,
   github_unavailable: 503,
 };
@@ -69,18 +71,28 @@ export async function handleGateDecision(input: { organizationId: string; userId
 }
 
 /** GET the end of one job's log (the failing step's output), for a job in this run. */
-export async function handleJobLog(organizationId: string, repository: string | null, runIdParam: string, jobIdParam: string) {
+export async function handleJobLog(organizationId: string, repository: string | null, runIdParam: string, jobIdParam: string, stepParam: string | null = null) {
   if (!repository) return fail("invalid_repository", 400);
   if (!ID.test(runIdParam) || !ID.test(jobIdParam)) return fail("job_not_in_run", 404);
-  const result = await readJobLog(organizationId, repository, Number(runIdParam), Number(jobIdParam));
+  if (stepParam !== null && !/^[1-9]\d{0,3}$/.test(stepParam)) return fail("step_not_in_job", 404);
+  const result = await readJobLog(organizationId, repository, Number(runIdParam), Number(jobIdParam), stepParam === null ? null : Number(stepParam));
   if (!result.ok) return fail(result.error, READ_STATUS[result.error]);
   return NextResponse.json({ ok: true, data: result.log }, { headers: noStore });
 }
 
-/** POST { repository, action: "rerun_failed" | "rerun" | "cancel" } — owners and admins (checked by the route). */
+/**
+ * POST { repository, action: "rerun_failed" | "rerun" | "cancel" } or
+ * { repository, action: "rerun_job", jobId } — owners and admins (checked by the route).
+ */
 export async function handleRunAction(input: { organizationId: string; userId: string; runIdParam: string; body: unknown }) {
   if (!ID.test(input.runIdParam)) return fail("run_not_found", 404);
   const body = input.body && typeof input.body === "object" ? input.body as Record<string, unknown> : {};
+  if (body.action === "rerun_job") {
+    const jobId = typeof body.jobId === "number" ? body.jobId : typeof body.jobId === "string" && ID.test(body.jobId) ? Number(body.jobId) : NaN;
+    const result = await rerunJob({ organizationId: input.organizationId, userId: input.userId, repository: typeof body.repository === "string" ? body.repository : "", runId: Number(input.runIdParam), jobId });
+    if (!result.ok) return fail(result.error, result.status);
+    return NextResponse.json({ ok: true, data: { action: "rerun_job" } }, { headers: noStore });
+  }
   const result = await controlRun({
     organizationId: input.organizationId,
     userId: input.userId,
