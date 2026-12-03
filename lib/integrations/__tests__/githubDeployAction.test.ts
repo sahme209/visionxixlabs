@@ -40,7 +40,8 @@ function run(env: Record<string, string>): Promise<{ code: number; stdout: strin
   const outFile = join(dir, "out"); const sumFile = join(dir, "sum");
   writeFileSync(outFile, ""); writeFileSync(sumFile, "");
   return new Promise((resolve) => {
-    const child = spawn("bash", [SCRIPT], { env: { PATH: process.env.PATH!, GITHUB_OUTPUT: outFile, GITHUB_STEP_SUMMARY: sumFile, V19_API_KEY: KEY, V19_REPOSITORY: "acme/payments-api", V19_ENVIRONMENT: "production", V19_REF: "main", V19_REF_KIND: "branch", V19_IDEMPOTENCY_KEY: "gh-1-2-production", V19_POLL_SECONDS: "1", V19_TIMEOUT_MINUTES: "1", ...env } });
+    const childEnv: NodeJS.ProcessEnv = { NODE_ENV: "test", PATH: process.env.PATH!, GITHUB_OUTPUT: outFile, GITHUB_STEP_SUMMARY: sumFile, V19_API_KEY: KEY, V19_REPOSITORY: "acme/payments-api", V19_ENVIRONMENT: "production", V19_REF: "main", V19_REF_KIND: "branch", V19_IDEMPOTENCY_KEY: "gh-1-2-production", V19_POLL_SECONDS: "1", V19_TIMEOUT_MINUTES: "1", ...env };
+    const child = spawn("bash", [SCRIPT], { env: childEnv, stdio: "pipe" });
     let stdout = "";
     child.stdout.on("data", (c) => { stdout += c; });
     child.stderr.on("data", (c) => { stdout += c; });
@@ -136,7 +137,7 @@ describe("deploy.sh", () => {
   });
 
   it("refuses plain http to anything but localhost, and bad slugs, before calling V19", async () => {
-    for (const env of [{ V19_ENDPOINT: "http://example.com" }, { V19_ENDPOINT: "https://visionxixlabs.com/api" }, { V19_ENDPOINT: "https://visionxixlabs.com", V19_ENVIRONMENT: "Prod!" }, { V19_ENDPOINT: "https://visionxixlabs.com", V19_IDEMPOTENCY_KEY: "short" }]) {
+    for (const env of <Record<string, string>[]>[{ V19_ENDPOINT: "http://example.com" }, { V19_ENDPOINT: "https://visionxixlabs.com/api" }, { V19_ENDPOINT: "https://visionxixlabs.com", V19_ENVIRONMENT: "Prod!" }, { V19_ENDPOINT: "https://visionxixlabs.com", V19_IDEMPOTENCY_KEY: "short" }]) {
       const r = await run(env);
       expect(r.code).toBe(1);
       expect(r.stdout).toContain("::error");
