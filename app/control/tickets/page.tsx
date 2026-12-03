@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { currentContext } from "@/lib/auth/currentContext";
+import { IncidentActions } from "@/components/cockpit/IncidentActions";
 import { TicketReleaseDraft } from "@/components/cockpit/TicketReleaseDraft";
 import { canStartReleaseFrom, inTicketFilter, parseTicketFilter, readTicketInbox, TICKET_FILTERS, TICKET_FILTER_LABELS, type TicketInbox, type TicketInboxRow } from "@/lib/cockpit/ticketInbox";
 
@@ -25,7 +26,7 @@ export default async function TicketsPage({ searchParams }: { searchParams?: Pro
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
           <h1 className="text-3xl font-semibold tracking-[-0.045em]">Tickets</h1>
-          <p className="mt-3 max-w-2xl text-sm leading-6 text-zinc-400">Recorded deployment incidents and Jira or ServiceNow change tickets, the same list as Tickets in the desktop app. Start a release draft straight from a ticket; a release owner finishes it before it is submitted.</p>
+          <p className="mt-3 max-w-2xl text-sm leading-6 text-zinc-400">Recorded deployment incidents and Jira or ServiceNow change tickets, the same list as Tickets in the desktop app. Investigate and resolve incidents, or start a release draft straight from a change ticket; a release owner finishes it before it is submitted.</p>
         </div>
         <TicketReleaseDraft />
       </div>
@@ -52,11 +53,12 @@ export default async function TicketsPage({ searchParams }: { searchParams?: Pro
             <div className="flex flex-wrap items-center gap-2">
               {row.webUrl && <a href={row.webUrl} target="_blank" rel="noreferrer" className="text-xs text-zinc-300 underline underline-offset-2">Open in {row.kind === "change" ? provider(row) : "source"}</a>}
               {row.kind === "incident" && <Link href={`/control/releases/${encodeURIComponent(row.releaseId)}`} className="text-xs text-zinc-300 underline underline-offset-2">Open release</Link>}
+              {row.kind === "incident" && <IncidentActions incidentId={row.id} reference={row.title || row.reference} />}
               {row.kind === "change" && canStartReleaseFrom(row) && <TicketReleaseDraft source={{ id: row.id, reference: row.reference, provider: row.provider as "jira" | "servicenow", title: row.title }} />}
             </div>
           </li>)}
         </ul>}
-      <p className="mt-6 max-w-2xl text-xs leading-5 text-zinc-500">Investigating, assigning and resolving incidents happens in the desktop app&apos;s Tickets view.</p>
+      <p className="mt-6 max-w-2xl text-xs leading-5 text-zinc-500">Investigate an incident to add notes, assign an owner or change its status. Owners, admins and operators change status and owners; security reviewers can add notes. Every action is recorded in the audit log, the same as in the desktop app.</p>
     </div>
   );
 }
