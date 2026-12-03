@@ -105,8 +105,9 @@ export const DEMO_SCENARIOS: Readonly<Record<DemoScenarioId, DemoScenario>> = {
     description: "Review the setup guides and privacy choices, then follow workspace creation, team invites, the first cloud connector, and the first read-only scan.",
     estimatedMinutes: 12,
     audience: "public",
-    lastReviewed: "2026-10-15",
+    lastReviewed: "2026-12-03",
     steps: [
+      { id: "0", title: "Try the sandbox first", description: "Before signing up, open the public sandbox, deploy a version to staging, request production and approve it as a second person.", route: "/demo/sandbox", approval: "two_person", expectedResult: "Self-approval is refused, Priya's approval runs the deploy, a forced health-check failure rolls back automatically, and a freeze refuses production. Everything stays in the browser tab; Reset sandbox starts over." },
       { id: "1", title: "Create the workspace",       description: "Pick a workspace name + region. Determines data residency.", route: "/dashboard/onboarding", approval: "none", expectedResult: "Workspace dashboard appears in preview mode." },
       { id: "2", title: "Invite teammates",           description: "Add 1-3 teammates with view-only or operator role.", route: "/dashboard/settings/workspace", approval: "none", expectedResult: "Invitees receive email; roles visible in Users & roles." },
       { id: "3", title: "Connect first cloud",        description: "Pick AWS, Azure, or GCP and complete the provider-specific credential setup.", route: "/dashboard/connectors", approval: "none", relatedConnector: "AWS|Azure|GCP", expectedResult: "Connector status flips from 'preview' to 'connected'." },
@@ -268,6 +269,7 @@ export const DEMO_SCENARIOS: Readonly<Record<DemoScenarioId, DemoScenario>> = {
       { id: "3b", title: "Get a copy of your data", description: "Ask for a copy of your personal data from the address on your V19 account.", approval: "none", expectedResult: "A JSON copy with a checksum arrives at the account's address; an unknown address gets a neutral reply, and only one copy is sent per day." },
       { id: "4", title: "Escalate what a person must decide", description: "Send a legal notice, a complete DMCA notice, a deletion request or a security report.", approval: "none", expectedResult: "The customer is told a person will review it, and the founder console shows the conversation with the reason it was passed on." },
       { id: "4b", title: "Let operations run themselves", description: "Watch a status component fail two hourly checks, then recover; watch a trial approach its end.", route: "/status", approval: "none", expectedResult: "An incident opens, moves to monitoring and resolves on /status with no one typing it, and workspace owners get one trial-ending email. Every action is in the audit log." },
+      { id: "4c", title: "Follow status and what's new", description: "Open /status, then an incident's own page, then /changelog.", route: "/status", approval: "none", expectedResult: "Each component shows 90 days of hourly checks (unchecked hours never count as up), with 7, 30 and 90-day figures; each incident page shows impact, duration, affected components and every update. /changelog lists desktop releases and customer-facing changes as they merge, and both pages have an Atom feed." },
       { id: "5", title: "Review conversations in the founder console", description: "Open Contact requests in the founder console.", route: "/founder", approval: "none", expectedResult: "Each conversation shows its channel, what V19 Support did, and an escalation badge when a person is needed. Every turn is in the audit log." },
     ],
   },

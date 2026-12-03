@@ -1,10 +1,47 @@
 /**
  * Public changelog. Only changes that are live on visionxixlabs.com or in a published desktop release,
  * dated when they became available. Keep entries short and specific; link to the guide.
+ *
+ * These are the curated highlights. Smaller changes reach /changelog automatically from merged
+ * pull requests that carry a "Changelog:" line, and desktop releases from the release repository
+ * (lib/marketing/changelogFeed.ts).
  */
-export interface ChangelogEntry { date: string; title: string; summary: string; items: string[]; href: string; area: "Desktop" | "Cockpit" | "Agents" | "Plugins" | "Security"; image?: string }
+export interface ChangelogEntry { date: string; title: string; summary: string; items: string[]; href: string; area: "Desktop" | "Cockpit" | "Agents" | "Integrations" | "Plugins" | "Security"; image?: string }
 
 export const CHANGELOG: readonly ChangelogEntry[] = [
+  { date: "2026-12-03", area: "Desktop", title: "Deploy is the main button", href: "/docs/releaseops",
+    summary: "On Deployments, Deploy starts a run straight away; the longer release form is now Plan a release.",
+    items: ["Start a release from a ticket on the Tickets screen.", "Runs on the run map are clickable, and promotion between environments has its own flow.", "Read-only members see why a control is off instead of a button that fails."] },
+  { date: "2026-12-03", area: "Agents", title: "Agent guard for Claude Code, Cursor and GitHub Copilot", href: "/docs/agent-gateway",
+    summary: "Risky commands from coding agents wait for a person's approval in V19 before they run.",
+    items: ["Claude Code and Cursor are supported.", "GitHub Copilot is supported for Copilot CLI and VS Code agent sessions on macOS and Linux; not the github.com cloud agent, and not Windows yet."] },
+  { date: "2026-12-03", area: "Integrations", title: "Five more integrations are live", href: "/integrations",
+    summary: "Buildkite, CircleCI, Azure Pipelines, Checkly and Grafana IRM moved from preview to live after tests against real accounts.",
+    items: ["Each one was checked end to end with a real organization before the label changed."] },
+  { date: "2026-12-03", area: "Cockpit", title: "Preview environments, deploy variables and a secrets store", href: "/docs/releaseops",
+    summary: "A short-lived environment for each pull request, variables per environment, and secrets kept in V19.",
+    items: ["Email notifications for deployments.", "Links from a release request straight to its run."] },
+  { date: "2026-12-03", area: "Security", title: "Short-lived cloud tokens for approved agent actions", href: "/docs/agent-gateway",
+    summary: "An approved agent action gets one short-lived cloud token instead of a stored key.",
+    items: ["The desktop key check also finds long-lived cloud and database keys an agent could read."] },
+  { date: "2026-12-02", area: "Cockpit", title: "Start a runbook from an alert", href: "/docs/releaseops",
+    summary: "An alert can start a runbook, and a person approves it before anything runs.",
+    items: ["Runbooks can also be started and listed from the vxl command line."] },
+  { date: "2026-12-01", area: "Cockpit", title: "Scheduled freezes, coverage gates and README badges", href: "/docs/releaseops",
+    summary: "Freeze deployments on a schedule or for tagged environments, block releases whose test coverage falls, and show what is deployed in a README.",
+    items: ["A coverage check can require a minimum and refuse a drop from the last passing release.", "The README badge shows the deployed version and nothing about the workspace."] },
+  { date: "2026-12-01", area: "Security", title: "Stream the audit log to your SIEM", href: "/docs/audit-logs",
+    summary: "Send the audit log to Splunk HEC, Datadog Logs, an HTTPS endpoint or your own storage bucket.",
+    items: ["An outage is retried from the same event, so nothing is skipped.", "Bucket streams use your cloud's identity federation, with no stored cloud key."] },
+  { date: "2026-11-30", area: "Cockpit", title: "Live run map and rollback to an earlier deployment", href: "/docs/rollback",
+    summary: "Follow every pipeline stage live in the cockpit and the desktop app, and roll back to any earlier good deployment.",
+    items: ["Release pipelines refuse to ship code before its database migrations.", "Approvals for environments that have an approval rule."] },
+  { date: "2026-11-30", area: "Security", title: "Signed builds, signed commits and an SBOM per build", href: "/docs/security-model",
+    summary: "V19 can require Sigstore build attestations and GitHub commit signatures before a deploy, and records a software bill of materials for each build.",
+    items: ["Build-once checks make sure the exact build that passed testing is the one promoted."] },
+  { date: "2026-11-29", area: "Plugins", title: "Import pipelines from GitHub Actions, GitLab CI, Octopus and Jenkins", href: "/switch",
+    summary: "Bring existing pipeline definitions into V19 instead of rebuilding them.",
+    items: ["GitHub Actions workflows, GitLab CI files, Octopus Config-as-Code and Jenkinsfiles.", "A first-deployment checklist guides new workspaces."] },
   { date: "2026-11-28", area: "Security", title: "Company single sign-on with OIDC and SAML", href: "/docs/members", image: "/docs/cockpit/members.webp",
     summary: "Each workspace can sign its people in through its own identity provider, such as Entra ID, Okta or Google Workspace.",
     items: ["Each email domain must be proven with a DNS record before it can be used.", "A test sign-in must pass before the connection is switched on.", "A company identity provider can never take over an account outside its workspace."] },

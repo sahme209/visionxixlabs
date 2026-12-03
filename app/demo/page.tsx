@@ -42,6 +42,9 @@ export default function DemoLanding() {
               <a href="#product-tour" className="inline-flex min-h-12 items-center justify-center gap-2 rounded-lg bg-zinc-100 px-6 text-sm font-semibold text-zinc-950 transition hover:bg-white">
                 Start the scripted tour <ArrowRightIcon className="h-4 w-4" />
               </a>
+              <Link href="/demo/sandbox" className="inline-flex min-h-12 items-center justify-center rounded-lg border border-white/10 px-6 text-sm font-medium text-zinc-300 transition hover:bg-white/4 hover:text-white">
+                Try the sandbox
+              </Link>
               <Link href="/download" className="inline-flex min-h-12 items-center justify-center rounded-lg border border-white/10 px-6 text-sm font-medium text-zinc-300 transition hover:bg-white/4 hover:text-white">
                 Check available downloads
               </Link>
