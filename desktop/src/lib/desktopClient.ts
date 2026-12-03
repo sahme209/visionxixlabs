@@ -69,6 +69,25 @@ import { AGENT_STREAM_CONTENT_TYPE, isAgentMessageReply } from "../../../lib/des
 
 const DEFAULT_API_BASE = "https://visionxixlabs.com";
 
+export interface WorkspaceApiKey { id: string; name: string; prefix: string; env: string; scopes: string[]; createdBy: string; lastUsedAt: string | null; expiresAt: string | null; revokedAt: string | null; createdAt: string; allowedCidrs: string[] }
+export interface WorkspaceDeploymentCheck { key: string; name: string; kind: string; stage: string; mode: string; enabled: boolean; version: number; updatedAt: string; latest?: { status: string; reportedAt: string; commit: string | null; runUrl: string | null } | null }
+export interface WorkspaceRunbook { key: string; title: string; trigger: string; enabled: boolean; version: number; updatedAt: string; invalid: boolean; steps: Array<{ title: string; approval: string }>; approvals: { gated: number; strongest: string } | null; execution: { repository: string; workflowFile: string; environments: string[] } | null; recentRuns?: Array<{ id: string; status: string; reason: string; createdAt: string }> }
+export interface WorkspaceTenant { slug: string; name: string; ring: number | null; archived: boolean; environments: Array<{ slug: string; name: string; tier: string; ring: number | null; releases: Array<{ repository: string; commit: string | null; ref: string | null; at: string }> }> }
+export interface WorkspaceRollout {
+  executionId: string;
+  environment: { id: string; name: string; slug: string };
+  repositoryFullName: string;
+  sourceRef: string | null;
+  sourceCommitSha: string | null;
+  startedAt: string;
+  strategy: "canary" | "blue_green" | null;
+  steps: number[];
+  policyError: string | null;
+  progress: { phase: "not_started" } | { phase: "finished"; decision: { action: string; weight: number; reason: string } } | { phase: "running"; state: { stepIndex: number; stepStartedAt: string; manual: string | null } };
+  weight: number;
+  lastReason: string | null;
+  manual: "pause" | "resume" | "promote" | "abort" | null;
+}
 export type DesktopConnectionState = "connecting" | "connected" | "disconnected" | "auth_required";
 
 export interface DesktopClientConfig {
@@ -1426,6 +1445,45 @@ export class DesktopClient {
   /** Blocking deployment checks that must have passed for a commit before a deployment is dispatched. */
   listBlockingDeploymentChecks(): Promise<ApiResult<{ checks: Array<{ key: string; name: string; kind: string; stage: string; enforced: boolean }> }>> {
     return this.get("/api/desktop/checks/blocking");
+  }
+
+  /** Every deployment check in the workspace with its latest result (Settings → Checks). */
+  listDeploymentCheckCatalog(): Promise<ApiResult<{ canEdit: boolean; resultsAvailable: boolean; checks: WorkspaceDeploymentCheck[] }>> {
+    return this.get("/api/desktop/checks/catalog");
+  }
+
+  /** The workspace's runbooks with their recent runs (the Runbooks screen). */
+  listRunbooks(): Promise<ApiResult<{ runbooks: WorkspaceRunbook[] }>> {
+    return this.get("/api/desktop/runbooks");
+  }
+
+  /** Tenants, their rollout rings and environments, and what each runs now (Settings → Tenants). */
+  listTenants(): Promise<ApiResult<{ tenants: WorkspaceTenant[] }>> {
+    return this.get("/api/desktop/tenants");
+  }
+
+  /** Canary and blue-green rollouts V19 is steering now. */
+  listRollouts(): Promise<ApiResult<{ rollouts: WorkspaceRollout[]; canControl: boolean }>> {
+    return this.get("/api/desktop/rollouts");
+  }
+
+  /** Pause, resume, promote early or abort a live rollout. Owners and admins; the workflow reads it at its next step. */
+  controlRollout(executionId: string, control: "pause" | "resume" | "promote" | "abort"): Promise<ApiResult<{ control: string }>> {
+    return this.post("/api/desktop/rollouts", { executionId, control });
+  }
+
+  /** This workspace's API keys, never their secrets. Owners and admins. */
+  listApiKeys(): Promise<ApiResult<{ apiKeys: WorkspaceApiKey[] }>> {
+    return this.get("/api/desktop/api-keys");
+  }
+
+  /** Mint an API key under the self-service policy. The secret (plaintext) is returned this once only. */
+  createApiKey(input: { name: string; scopes: string[]; expiresInDays: number; env: "live" | "test"; allowedIps?: string }): Promise<ApiResult<{ apiKey: { id: string; prefix: string; env: string; scopes: string[]; expiresAt: string | null; plaintext: string; allowedCidrs: string[] } }>> {
+    return this.post("/api/desktop/api-keys", input);
+  }
+
+  revokeApiKey(id: string): Promise<ApiResult<{ revoked: boolean }>> {
+    return this.delete(`/api/desktop/api-keys/${encodeURIComponent(id)}`);
   }
 
   getGithubWorkflowInputs(repositoryFullName: string, ref: string, path: string): Promise<ApiResult<{

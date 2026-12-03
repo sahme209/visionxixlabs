@@ -291,7 +291,7 @@ Architecture context: V19 has no execution agent or worker. Deploys dispatch the
 | O-281 | Approvals & ITSM: Jira Service Management integration | HAS | lib/releaseops/jiraTicketLifecycleStore.ts, lib/releaseops/jiraCreatePreview.ts, change:record state push |
 | O-282 | Patterns: Rolling deployments | HAS | lib/releaseops/ringGate.ts batch:K + rolling K8s template |
 | O-283 | Patterns: Blue-green deployments | USES | lib/releaseops/kubernetesRolloutTemplates.ts blue_green |
-| O-284 | Patterns: Canary deployments | USES | lib/releaseops/kubernetesRolloutTemplates.ts canary; serverless traffic shift |
+| O-284 | Patterns: Canary deployments | HAS | Native canary driven by V19 with traffic weights, metric checks and manual pause/promote/abort (lib/releaseops/progressiveRollout.ts, kubernetesRolloutTemplates.ts v19_canary) — added 3 Dec 2026 |
 | O-285 | Patterns: Rollbacks | HAS | lib/releaseops/rollbackTarget.ts; app/api/desktop/environments/rollback/route.ts |
 | O-286 | Patterns: Multi-region deployments | HAS | region:/ring: tags lib/releaseops/environmentTags.ts, lib/releaseops/ringGate.ts |
 | O-287 | Patterns: Elastic/transient environments | N/A | elastic agent targets |
@@ -504,8 +504,8 @@ Lower-importance MISSING items not in the top 30: O-095 (Helm chart tracking), O
 
 | Status | Count |
 |---|---|
-| HAS | 137 |
-| USES | 44 |
+| HAS | 138 |
+| USES | 43 |
 | PARTIAL | 107 |
 | MISSING | 34 |
 | N/A | 132 |

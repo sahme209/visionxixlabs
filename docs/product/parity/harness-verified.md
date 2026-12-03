@@ -20,7 +20,7 @@ Every row of `docs/product/parity/harness-features.md` (H-001 to H-311) was chec
 | ID | Feature | V19 status | Evidence (path) or gap note |
 |---|---|---|---|
 | H-001 | Rolling deployment strategy (CD) | USES | lib/releaseops/kubernetesRolloutTemplates.ts (rolling, auto rollout undo) |
-| H-002 | Canary deployment strategy (CD) | USES | lib/releaseops/kubernetesRolloutTemplates.ts canary; lib/releaseops/serverlessDeployTemplates.ts (Lambda/Cloud Run traffic %) |
+| H-002 | Canary deployment strategy (CD) | HAS | Native canary driven by V19: traffic weights and metric checks decided each step (lib/releaseops/progressiveRollout.ts, app/api/v1/deployments/[id]/rollout/route.ts, kubernetesRolloutTemplates.ts v19_canary), with pause/promote/abort in cockpit and desktop — added 3 Dec 2026 |
 | H-003 | Blue-green deployment strategy (CD) | USES | lib/releaseops/kubernetesRolloutTemplates.ts blue_green; lib/releaseops/serverlessDeployTemplates.ts (Azure Functions slot swap) |
 | H-004 | Basic deployment strategy (CD) | USES | lib/releaseops/awsEcsDeployWorkflowTemplate.ts (force new deployment, all tasks) |
 | H-005 | Blank canvas / custom execution (CD) | USES | Any customer workflow via WorkflowDeploymentTarget (prisma/schema.prisma) dispatched by app/api/desktop/environments/deploy/route.ts |
@@ -30,7 +30,7 @@ Every row of `docs/product/parity/harness-features.md` (H-001 to H-311) was chec
 | H-009 | Kubernetes Apply step (CD) | PARTIAL | No apply template; only via custom workflow target (WorkflowDeploymentTarget (prisma/schema.prisma) dispatched by app/api/desktop/environments/deploy/route.ts) |
 | H-010 | Kubernetes Scale step (CD) | PARTIAL | Template scales canary/idle colour only; no standalone scale step |
 | H-011 | Kubernetes Delete step (CD) | PARTIAL | Kubernetes delete runbook template: deletes one named resource of an allowed kind in one namespace as an approved runbook run, with a server-side dry run first and the deletion recorded (lib/releaseops/kubernetesDeleteRunbookTemplate.ts); no delete by manifest path or release name, and namespaces, Secrets and volume claims are refused by design — added 2 Dec 2026 |
-| H-012 | Kubernetes traffic shifting / traffic routing step (CD) | PARTIAL | Canary by replica ratio in lib/releaseops/kubernetesRolloutTemplates.ts; no service-mesh weights |
+| H-012 | Kubernetes traffic shifting / traffic routing step (CD) | HAS | NGINX canary Ingress weights set to the percentage V19 returns each step (kubernetesRolloutTemplates.ts v19_canary); no service-mesh (Istio/SMI) weights yet — added 3 Dec 2026 |
 | H-013 | Kubernetes blue-green stage scale down (CD) | PARTIAL | Blue/green keeps idle colour running; no automatic stage scale-down (lib/releaseops/kubernetesRolloutTemplates.ts) |
 | H-014 | Kubernetes rollback (CD) | USES | lib/releaseops/kubernetesRolloutTemplates.ts runs kubectl rollout undo on failed readiness |
 | H-015 | Helm chart deployments (Kubernetes) (CD) | HAS | Helm template: upgrade --install --atomic --wait (automatic rollback), history recorded — platformDeployTemplates.ts on Control → Services, added 1 Dec 2026 |
@@ -335,9 +335,9 @@ Every row of `docs/product/parity/harness-features.md` (H-001 to H-311) was chec
 
 | Status | Count |
 |---|---|
-| HAS | 75 |
-| USES | 66 |
-| PARTIAL | 77 |
+| HAS | 77 |
+| USES | 65 |
+| PARTIAL | 76 |
 | MISSING | 31 |
 | N/A | 62 |
 | **Total** | **311** |

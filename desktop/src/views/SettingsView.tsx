@@ -52,6 +52,7 @@ import {
 } from "lucide-react";
 import { normalizeTags } from "../../../lib/releaseops/environmentTags";
 import { formatInRuleZone, formToRule, parseChangeWindowRule, ruleToForm, WEEKDAYS, type Weekday } from "../../../lib/releaseops/environmentChangeWindow";
+import { ApiKeysSection, DeploymentChecksSection, RolloutsSection, TenantsSection } from "../components/WorkspaceAdminSections";
 import { desktopClient, type ServiceDeploymentTarget, type EnterpriseAiUsageView, type VerifiedDesktopIdentity, type WorkspaceMember, type WorkspaceCustomRole, type PendingWorkspaceInvite } from "../lib/desktopClient";
 import { StatusIconChip } from "../components/StatusBadge";
 import { desktopUpdateState } from "../../../lib/desktop/desktopVersionCompare";
@@ -97,7 +98,11 @@ type Section =
   | "integrations"
   | "environments"
   | "identity"
-  | "audit";
+  | "audit"
+  | "api-keys"
+  | "checks"
+  | "tenants"
+  | "rollouts";
 
 const sectionKeywords: Record<Section, string> = {
   general: "startup notifications account installed desktop version updates releases about",
@@ -113,6 +118,10 @@ const sectionKeywords: Record<Section, string> = {
   environments: "cloud deployment AWS Azure",
   identity: "OIDC SAML SCIM enterprise authentication",
   audit: "audit log export evidence integrity history compliance",
+  "api-keys": "API keys tokens CI automation scopes permissions revoke secrets:read deploy:request",
+  checks: "deployment checks blocking advisory CI results tests scans",
+  tenants: "tenants customers rings rollout dedicated environments",
+  rollouts: "rollouts canary blue-green blue green traffic progressive delivery pause promote abort metrics",
 };
 
 const sectionGroups = ["Account", "Team & security", "AI", "Delivery"] as const;
@@ -124,9 +133,13 @@ const sections: Array<{ id: Section; label: string; icon: typeof CircleUserRound
   { id: "permissions", group: "Team & security", label: "Permissions", icon: ShieldCheck },
   { id: "identity", group: "Team & security", label: "Identity", icon: KeyRound },
   { id: "audit", group: "Team & security", label: "Audit", icon: ScrollText },
+  { id: "api-keys", group: "Team & security", label: "API keys", icon: KeyRound },
   { id: "agents", group: "AI", label: "Agents", icon: Bot },
   { id: "models", group: "AI", label: "Models", icon: Code2 },
   { id: "environments", group: "Delivery", label: "Environments", icon: Server },
+  { id: "checks", group: "Delivery", label: "Checks", icon: ShieldCheck },
+  { id: "tenants", group: "Delivery", label: "Tenants", icon: Server },
+  { id: "rollouts", group: "Delivery", label: "Live rollouts", icon: Server },
   { id: "git", group: "Delivery", label: "Git & PRs", icon: GitBranch },
   { id: "worktrees", group: "Delivery", label: "Worktrees", icon: Trees },
   { id: "integrations", group: "Delivery", label: "Integrations", icon: Link2 },
@@ -310,6 +323,10 @@ export function SettingsView({ identity, initialSection, onClose, onOpenReposito
           </section>}
           {active === "worktrees" && <WorktreesSection onOpenRepository={onOpenRepository} />}
           {active === "integrations" && <IntegrationsSection identity={identity} />}
+          {active === "api-keys" && <ApiKeysSection canManage={identity.role === "owner" || identity.role === "admin"} />}
+          {active === "checks" && <DeploymentChecksSection />}
+          {active === "tenants" && <TenantsSection />}
+          {active === "rollouts" && <RolloutsSection />}
           </fieldset>
         </div></div>
       </div>

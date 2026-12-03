@@ -6857,3 +6857,25 @@ model ReleaseSecret {
   @@unique([organizationId, name, environmentId], map: "ReleaseSecret_scope_key")
   @@index([organizationId], map: "ReleaseSecret_org_idx")
 }
+
+/// Native progressive delivery: each decision V19 gave a deploy workflow (wait, advance, promote,
+/// roll back, paused) and each manual control a person gave, in order. The latest rows are the
+/// rollout's state; nothing is ever edited.
+model DeploymentRolloutEvent {
+  id             String   @id @default(cuid())
+  organizationId String
+  executionId    String
+  /// "decision" (answered to the workflow) or "manual" (a person's pause/resume/promote/abort).
+  kind           String
+  action         String
+  weight         Int
+  stepIndex      Int
+  reason         String   @db.Text
+  /// Metrics the workflow reported for this decision (counts and latency only).
+  metrics        Json?
+  actorUserId    String?
+  apiKeyId       String?
+  createdAt      DateTime @default(now())
+
+  @@index([organizationId, executionId, createdAt], map: "DeploymentRolloutEvent_execution_idx")
+}

@@ -177,7 +177,7 @@
     {
       "href": "/docs/releaseops",
       "source": "app/docs/releaseops/page.tsx",
-      "sourceSha256": "fd5c18adac780b5b225569e5722ae6ed0ef5874ca3ab6cb9d0a0a9f8002f805d",
+      "sourceSha256": "008a97d482bc24b92d89a56c7ccecdca95ab7735ef51d562594e6e8ef66d8fd2",
       "fields": [
         "ReleaseOps overview.",
         "ReleaseOps is the deployment-governance workflow inside V19 Agent. It records and coordinates work around existing source-control, CI/CD, infrastructure, change-management, and communication systems.",
@@ -393,10 +393,10 @@
     {
       "href": "/docs/api-keys",
       "source": "app/docs/api-keys/page.tsx",
-      "sourceSha256": "32b9390047c5820ef7f7e846af616d78caec3b1db441e0ef39150e0c29cd406d",
+      "sourceSha256": "15a6e7e1927cf1e30e72a9b395b3c54ecfca79f516ef67213922993874708e17",
       "fields": [
         "Create a scoped, expiring key.",
-        "Owners and admins manage keys on Control → API keys. Keys get only the permissions you tick, from reading status to requesting governed deployments.",
+        "Owners and admins manage keys on Control → API keys, or in the desktop app under Settings → API keys. Keys get only the permissions you tick, from reading status to requesting governed deployments.",
         "Create a key",
         "Copy it once",
         "Separation of duties",
@@ -579,7 +579,7 @@
     {
       "href": "/docs/settings",
       "source": "app/docs/settings/page.tsx",
-      "sourceSha256": "8eff06e4c0410d50dc0d71dee52c4fbc43c4b8e928ee1f2b3e4e214024cc7ec1",
+      "sourceSha256": "869fd982e75b4e58f4c047176c213a6045fca27809aa11ed04396c26fb9567b5",
       "fields": [
         "Keep your profile and devices under control.",
         "Control → Settings & sessions contains Profile, Security and Sessions. Browser sign-in, workspace membership and paired desktop access are distinct.",
@@ -588,7 +588,8 @@
         "Review and revoke a paired device",
         "Revocation is not a remote wipe",
         "Desktop settings have a different scope",
-        "Find the workspace owner and members in desktop Settings"
+        "Find the workspace owner and members in desktop Settings",
+        "Manage API keys, checks, tenants and live rollouts from the desktop app"
       ]
     },
     {

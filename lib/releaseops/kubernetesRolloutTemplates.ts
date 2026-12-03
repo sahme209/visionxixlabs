@@ -13,11 +13,12 @@
 
 import { v19DispatchInputsYaml, v19ResolveSteps, type DispatchArtifact } from "./v19DispatchInputs";
 
-export type RolloutStrategy = "rolling" | "blue_green" | "canary";
+export type RolloutStrategy = "rolling" | "blue_green" | "canary" | "v19_canary";
 export const ROLLOUT_STRATEGIES: ReadonlyArray<{ id: RolloutStrategy; label: string; summary: string }> = [
   { id: "rolling", label: "Rolling update", summary: "Replace pods gradually in one Deployment; undo the rollout automatically if it does not become ready." },
   { id: "blue_green", label: "Blue/green", summary: "Deploy to the idle colour, wait until it is ready, then switch the Service selector. The previous colour keeps running for instant switch-back." },
   { id: "canary", label: "Canary", summary: "Run the new image in a small canary Deployment behind the same Service, watch it, then promote to the main Deployment or scale the canary to zero." },
+  { id: "v19_canary", label: "Canary driven by V19 (traffic weights and metric checks)", summary: "Send a growing share of traffic to the canary through an NGINX canary Ingress. Each minute the workflow reports the canary's and the main version's request and error counts from Prometheus, and V19 decides whether to hold, move to the next weight, promote or roll back, using the environment's rollout tags. People can pause, promote or abort from V19." },
 ];
 export interface RolloutTemplateInput { strategy: RolloutStrategy; namespace: string; deployment: string; container: string; canaryReplicas?: number; observeMinutes?: number; timeoutMinutes?: number }
 export type RolloutTemplateResult = { ok: true; filename: string; yaml: string } | { ok: false; error: string };
@@ -28,7 +29,7 @@ const ARTIFACT: DispatchArtifact = { input: "image", variable: "IMAGE", descript
 
 export function kubernetesRolloutWorkflow(input: RolloutTemplateInput): RolloutTemplateResult {
   const { strategy, namespace, deployment, container } = input;
-  if (!ROLLOUT_STRATEGIES.some((s) => s.id === strategy)) return { ok: false, error: "Choose rolling, blue_green or canary." };
+  if (!ROLLOUT_STRATEGIES.some((s) => s.id === strategy)) return { ok: false, error: "Choose rolling, blue_green, canary or v19_canary." };
   for (const [label, v] of [["Namespace", namespace], ["Deployment", deployment], ["Container", container]] as const) {
     if (!DNS_LABEL.test(v)) return { ok: false, error: `${label} must be a Kubernetes name: lowercase letters, digits and hyphens.` };
   }
@@ -53,7 +54,7 @@ concurrency:
 jobs:
   deploy:
     runs-on: ubuntu-latest
-    timeout-minutes: ${timeout + observe + 15}
+    timeout-minutes: ${strategy === "v19_canary" ? 360 : timeout + observe + 15}
     env:
       NS: ${namespace}
       DEPLOY: ${deployment}
@@ -117,6 +118,66 @@ ${v19ResolveSteps(ARTIFACT)}      - name: Configure cluster access
       - name: Scale canary to zero
         if: always()
         run: kubectl -n "$NS" scale "deployment/$DEPLOY-canary" --replicas=0
+`,
+    // Traffic moves only to the weight V19 returns. Metrics come from ingress-nginx in Prometheus
+    // (PROMETHEUS_URL repository variable); without them V19 holds, then rolls back rather than promote blind.
+    v19_canary: `      - name: Start canary with no traffic
+        run: |
+          kubectl -n "$NS" annotate ingress "$DEPLOY-canary" nginx.ingress.kubernetes.io/canary=true nginx.ingress.kubernetes.io/canary-weight=0 --overwrite
+          kubectl -n "$NS" set image "deployment/$DEPLOY-canary" "$CONTAINER=$IMAGE"
+          kubectl -n "$NS" scale "deployment/$DEPLOY-canary" --replicas=${canaryReplicas}
+          kubectl -n "$NS" rollout status "deployment/$DEPLOY-canary" --timeout=${timeout}m
+      - name: Shift traffic as V19 decides
+        env:
+          EXECUTION: \${{ inputs.v19_execution }}
+          V19_OUTPUTS_KEY: \${{ secrets.V19_OUTPUTS_KEY }}
+          V19_URL: \${{ vars.V19_URL || 'https://visionxixlabs.com' }}
+          PROMETHEUS_URL: \${{ vars.PROMETHEUS_URL }}
+        run: |
+          set -o pipefail
+          [[ "$EXECUTION" =~ ^[A-Za-z0-9_-]{1,100}$ ]] || { echo "This strategy runs only when V19 dispatches it (no v19_execution)."; exit 1; }
+          [ -n "$V19_OUTPUTS_KEY" ] || { echo "Add a V19_OUTPUTS_KEY repository secret: an API key with deploy:outputs."; exit 1; }
+          [ -n "$PROMETHEUS_URL" ] || echo "PROMETHEUS_URL is not set: V19 will hold the canary, then roll back for lack of evidence."
+          count() { # count <ingress> <status regex>: requests in the last 2 minutes
+            [ -n "$PROMETHEUS_URL" ] || { echo null; return; }
+            local q="sum(increase(nginx_ingress_controller_requests{namespace=\\"$NS\\",ingress=\\"$1\\",status=~\\"$2\\"}[2m]))"
+            curl -fsS --max-time 15 --get --data-urlencode "query=$q" "$PROMETHEUS_URL/api/v1/query" | jq -r '(.data.result[0].value[1] // "0") | tonumber | floor' 2>/dev/null || echo null
+          }
+          side() { local r e; r=$(count "$1" '.*'); e=$(count "$1" '5..'); if [ "$r" = null ] || [ "$e" = null ]; then echo null; else echo "{\\"requests\\":$r,\\"errors\\":$e}"; fi; }
+          WEIGHT=0; MISSED=0
+          while true; do
+            BODY="{\\"candidate\\":$(side "$DEPLOY-canary"),\\"baseline\\":$(side "$DEPLOY")}"
+            ANSWER=$(curl -fsS --max-time 20 -X POST -H "Authorization: Bearer $V19_OUTPUTS_KEY" -H 'Content-Type: application/json' --data "$BODY" "$V19_URL/api/v1/deployments/$EXECUTION/rollout") || { MISSED=$((MISSED+1)); if [ "$MISSED" -ge 10 ]; then echo "V19 did not answer 10 times in a row; rolling back."; echo "rollback" > "$RUNNER_TEMP/v19-rollout"; break; fi; echo "V19 did not answer; holding traffic at $WEIGHT%."; sleep 60; continue; }
+            MISSED=0
+            ACTION=$(jq -r '.data.action' <<<"$ANSWER"); NEXT=$(jq -r '.data.weight' <<<"$ANSWER"); REASON=$(jq -r '.data.reason' <<<"$ANSWER")
+            [[ "$NEXT" =~ ^[0-9]{1,3}$ ]] && [ "$NEXT" -le 100 ] || { echo "Unexpected answer from V19; rolling back."; ACTION=rollback; NEXT=0; }
+            echo "V19: $ACTION at $NEXT% ($REASON)"
+            case "$ACTION" in
+              promote) echo "promote" > "$RUNNER_TEMP/v19-rollout"; break ;;
+              rollback) echo "rollback" > "$RUNNER_TEMP/v19-rollout"; break ;;
+              advance|wait|paused)
+                if [ "$NEXT" != "$WEIGHT" ]; then kubectl -n "$NS" annotate ingress "$DEPLOY-canary" nginx.ingress.kubernetes.io/canary-weight="$NEXT" --overwrite; WEIGHT=$NEXT; fi
+                sleep 60 ;;
+              *) echo "rollback" > "$RUNNER_TEMP/v19-rollout"; break ;;
+            esac
+          done
+      - name: Promote or roll back
+        run: |
+          OUTCOME=$(cat "$RUNNER_TEMP/v19-rollout" 2>/dev/null || echo rollback)
+          if [ "$OUTCOME" = promote ]; then
+            kubectl -n "$NS" set image "deployment/$DEPLOY" "$CONTAINER=$IMAGE"
+            kubectl -n "$NS" rollout status "deployment/$DEPLOY" --timeout=${timeout}m
+            kubectl -n "$NS" annotate ingress "$DEPLOY-canary" nginx.ingress.kubernetes.io/canary-weight=0 --overwrite
+          else
+            kubectl -n "$NS" annotate ingress "$DEPLOY-canary" nginx.ingress.kubernetes.io/canary-weight=0 --overwrite
+            echo "V19 rolled the canary back; all traffic is on the main version."
+            exit 1
+          fi
+      - name: Scale canary to zero
+        if: always()
+        run: |
+          kubectl -n "$NS" annotate ingress "$DEPLOY-canary" nginx.ingress.kubernetes.io/canary-weight=0 --overwrite || true
+          kubectl -n "$NS" scale "deployment/$DEPLOY-canary" --replicas=0
 `,
   };
   const filename = `v19-k8s-${strategy.replace("_", "-")}-${deployment}.yml`;

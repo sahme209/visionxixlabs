@@ -1,0 +1,300 @@
+import { useCallback, useEffect, useState } from "react";
+import { API_KEY_SCOPE_LABELS } from "../../../lib/security/apiKeyScopeLabels";
+import { cockpitOrigin } from "../lib/cockpitOrigin";
+import { desktopClient, type WorkspaceApiKey, type WorkspaceDeploymentCheck, type WorkspaceRollout, type WorkspaceRunbook, type WorkspaceTenant } from "../lib/desktopClient";
+import { ExternalLink } from "./Primitives";
+
+/**
+ * Desktop screens for API keys, deployment checks, workspace runbooks, tenants and live rollouts: the same records the web
+ * cockpit manages, so a team can run V19 from the desktop app alone. Keys can be created and revoked
+ * here; checks, runbooks and tenants are listed here and edited in the cockpit, where their editors live.
+ */
+
+type Load<T> = { state: "loading" } | { state: "error"; error: string } | { state: "ready"; data: T };
+
+function useLoad<T>(read: () => Promise<{ ok: true; data: T } | { ok: false; error: string }>, attempt: number): Load<T> {
+  const [load, setLoad] = useState<Load<T>>({ state: "loading" });
+  useEffect(() => {
+    let live = true;
+    setLoad({ state: "loading" });
+    Promise.resolve().then(read).then(
+      (r) => { if (live) setLoad(r.ok ? { state: "ready", data: r.data } : { state: "error", error: r.error }); },
+      () => { if (live) setLoad({ state: "error", error: "unavailable" }); },
+    );
+    return () => { live = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [attempt]);
+  return load;
+}
+
+const panel = "rounded-xl border border-white/6 bg-white/[0.02]";
+const field = "mt-1 w-full rounded-lg border border-white/10 bg-black/30 px-3 py-2 text-xs text-zinc-200 outline-hidden";
+const button = "rounded-lg border border-white/10 px-3 py-2 text-xs text-zinc-200 hover:bg-white/6 disabled:opacity-50";
+const when = (iso: string | null | undefined) => (iso ? new Date(iso).toLocaleString() : "never");
+
+function Problem({ what, onRetry }: { what: string; onRetry: () => void }) {
+  return <p className="text-xs text-amber-300">{what} couldn&apos;t be loaded. Nothing is assumed about them. <button type="button" onClick={onRetry} className="underline">Try again</button></p>;
+}
+
+function CockpitLink({ path, label }: { path: string; label: string }) {
+  return <ExternalLink href={`${cockpitOrigin()}${path}`} className="text-xs text-zinc-300 underline">{label}</ExternalLink>;
+}
+
+const API_KEY_ERRORS: Record<string, string> = {
+  owner_or_admin_required: "Only workspace owners and admins can manage API keys.",
+  name_required: "Give the key a name (up to 80 characters).",
+  scopes_required: "Tick at least one permission.",
+  scope_not_allowed: "One of those permissions can't be given to a self-service key.",
+  expiry_invalid: "Keys last between 1 and 90 days.",
+  too_many_keys: "This workspace already has 20 active keys. Revoke one first.",
+  governance_enrolled_credential_increase: "This workspace is enrolled in Governance, so new keys wait until it is unenrolled. Revoking still works.",
+  allowed_ips_invalid: "Allowed IP addresses must be addresses or CIDR ranges, separated by commas.",
+};
+
+/** Settings → API keys. Owners and admins create (secret shown once) and revoke keys. */
+export function ApiKeysSection({ canManage }: { canManage: boolean }) {
+  const [attempt, setAttempt] = useState(0);
+  const load = useLoad(() => desktopClient.listApiKeys(), attempt);
+  const [name, setName] = useState("");
+  const [scopes, setScopes] = useState<string[]>(["governance:read", "governance:request"]);
+  const [days, setDays] = useState(30);
+  const [env, setEnv] = useState<"live" | "test">("live");
+  const [allowedIps, setAllowedIps] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [created, setCreated] = useState<{ name: string; plaintext: string } | null>(null);
+  const [copied, setCopied] = useState(false);
+  const reload = useCallback(() => setAttempt((a) => a + 1), []);
+
+  if (!canManage) return <p className="text-sm text-zinc-400">Only workspace owners and admins can manage API keys.</p>;
+
+  const create = async () => {
+    setBusy(true); setError(null); setCreated(null); setCopied(false);
+    try {
+      const r = await desktopClient.createApiKey({ name: name.trim(), scopes, expiresInDays: days, env, ...(allowedIps.trim() ? { allowedIps: allowedIps.trim() } : {}) });
+      if (!r.ok) { setError(API_KEY_ERRORS[r.error] ?? "The key wasn't created. Try again shortly."); return; }
+      setCreated({ name: name.trim(), plaintext: r.data.apiKey.plaintext });
+      setName("");
+      reload();
+    } finally { setBusy(false); }
+  };
+  const revoke = async (key: WorkspaceApiKey) => {
+    setBusy(true); setError(null);
+    try {
+      const r = await desktopClient.revokeApiKey(key.id);
+      if (!r.ok && r.error !== "not_found") { setError("The key wasn't revoked. Try again shortly."); return; }
+      reload();
+    } finally { setBusy(false); }
+  };
+  const copy = async () => {
+    if (!created) return;
+    try { await navigator.clipboard.writeText(created.plaintext); setCopied(true); } catch { setCopied(false); }
+  };
+
+  const now = Date.now();
+  const active = load.state === "ready" ? load.data.apiKeys.filter((k) => !k.revokedAt && (!k.expiresAt || Date.parse(k.expiresAt) > now)) : [];
+  const ended = load.state === "ready" ? load.data.apiKeys.filter((k) => !active.includes(k)) : [];
+
+  return (
+    <div data-settings-api-keys className="space-y-5">
+      <p className="text-xs leading-5 text-zinc-400">Keys let CI pipelines and AI agents ask V19 before acting, request governed deploys, report checks, or read the V19 secrets a running deployment needs. A key gets only the permissions you tick and always expires. Whoever creates a key can&apos;t approve requests made with it while the workspace has another owner or admin.</p>
+      {created && (
+        <div className="rounded-xl border border-emerald-500/20 bg-emerald-500/10 p-4 text-xs text-emerald-100" aria-live="polite">
+          <p><strong>{created.name}</strong> was created. Copy the secret now: V19 never shows it again.</p>
+          <code className="mt-2 block break-all rounded bg-black/40 p-2 font-mono text-[11px]">{created.plaintext}</code>
+          <div className="mt-2 flex gap-2"><button type="button" className={button} onClick={() => void copy()}>{copied ? "Copied" : "Copy secret"}</button><button type="button" className={button} onClick={() => { setCreated(null); setCopied(false); }}>I&apos;ve stored it</button></div>
+        </div>
+      )}
+      <div className={`${panel} p-4`}>
+        <p className="text-sm text-zinc-200">Create a key</p>
+        <label className="mt-3 block text-xs text-zinc-400">Name<input data-help-id="settings.api-keys.name" value={name} onChange={(e) => setName(e.target.value)} maxLength={80} placeholder="github-actions-deploy" className={field} /></label>
+        <fieldset className="mt-3"><legend className="text-xs text-zinc-400">Permissions</legend>
+          <div className="mt-1 grid gap-1">
+            {API_KEY_SCOPE_LABELS.map((s) => (
+              <label key={s.id} className="flex items-start gap-2 text-xs text-zinc-300">
+                <input type="checkbox" checked={scopes.includes(s.id)} onChange={(e) => setScopes((cur) => e.target.checked ? [...cur, s.id] : cur.filter((x) => x !== s.id))} className="mt-0.5" />
+                <span><span className="font-mono text-zinc-500">{s.id}</span> {s.label}</span>
+              </label>
+            ))}
+          </div>
+        </fieldset>
+        <div className="mt-3 grid grid-cols-2 gap-3">
+          <label className="block text-xs text-zinc-400">Expires after (days)<input type="number" min={1} max={90} value={days} onChange={(e) => setDays(Number(e.target.value))} className={field} /></label>
+          <label className="block text-xs text-zinc-400">Mode<select value={env} onChange={(e) => setEnv(e.target.value === "test" ? "test" : "live")} className={field}><option value="live">Live</option><option value="test">Test</option></select></label>
+        </div>
+        <label className="mt-3 block text-xs text-zinc-400">Only from these IP addresses (optional, comma separated)<input value={allowedIps} onChange={(e) => setAllowedIps(e.target.value)} placeholder="203.0.113.0/24" className={field} /></label>
+        {error && <p className="mt-3 text-xs text-amber-300">{error}</p>}
+        <button type="button" disabled={busy || !name.trim() || scopes.length === 0} onClick={() => void create()} className={`mt-3 ${button}`}>Create key</button>
+      </div>
+      {load.state === "loading" && <p className="text-xs text-zinc-500">Loading keys…</p>}
+      {load.state === "error" && <Problem what="This workspace's keys" onRetry={reload} />}
+      {load.state === "ready" && (
+        <div className={panel}>
+          {active.length === 0 ? <p className="p-4 text-xs text-zinc-500">No active keys.</p> : active.map((k) => (
+            <div key={k.id} className="flex items-center gap-4 border-b border-white/4.5 px-4 py-3 last:border-b-0">
+              <div className="min-w-0 flex-1">
+                <p className="text-sm text-zinc-200">{k.name} <span className="font-mono text-xs text-zinc-500">{k.prefix}…</span>{k.env === "test" && <span className="ml-2 text-[11px] text-zinc-500">test</span>}</p>
+                <p className="mt-1 text-xs text-zinc-500">{k.scopes.join(", ")} · created by {k.createdBy} · last used {when(k.lastUsedAt)} · expires {when(k.expiresAt)}{k.allowedCidrs.length ? ` · only from ${k.allowedCidrs.join(", ")}` : ""}</p>
+              </div>
+              <button type="button" disabled={busy} onClick={() => void revoke(k)} className={button} aria-label={`Revoke ${k.name}`}>Revoke</button>
+            </div>
+          ))}
+          {ended.length > 0 && <p className="border-t border-white/4.5 px-4 py-2 text-[11px] text-zinc-500">{ended.length} revoked or expired {ended.length === 1 ? "key is" : "keys are"} kept for the audit trail.</p>}
+        </div>
+      )}
+    </div>
+  );
+}
+
+const CHECK_STATUS_TONE: Record<string, string> = { passed: "text-emerald-300", success: "text-emerald-300", failed: "text-red-300", failure: "text-red-300" };
+
+/** Settings → Delivery → Checks. Read here; created and edited in the cockpit. */
+export function DeploymentChecksSection() {
+  const [attempt, setAttempt] = useState(0);
+  const checks = useLoad(() => desktopClient.listDeploymentCheckCatalog(), attempt);
+  const reload = () => setAttempt((a) => a + 1);
+  return (
+    <div data-settings-checks className="space-y-6">
+      <section aria-label="Deployment checks">
+        <div className="flex items-baseline justify-between"><h3 className="text-sm text-zinc-200">Deployment checks</h3><CockpitLink path="/control/checks" label="Add or edit checks in the cockpit" /></div>
+        <p className="mt-1 text-xs leading-5 text-zinc-500">Checks your CI reports for each commit. A blocking check must pass before V19 dispatches a deploy; an advisory one is shown but never blocks.</p>
+        <div className="mt-3">
+          {checks.state === "loading" && <p className="text-xs text-zinc-500">Loading checks…</p>}
+          {checks.state === "error" && <Problem what="Checks" onRetry={reload} />}
+          {checks.state === "ready" && (checks.data.checks.length === 0
+            ? <p className="text-xs text-zinc-500">No checks yet. Add one in the cockpit, or keep them in Git as checks as code.</p>
+            : <ul className={panel}>{checks.data.checks.map((c: WorkspaceDeploymentCheck) => (
+                <li key={c.key} className="border-b border-white/4.5 px-4 py-3 text-xs last:border-b-0">
+                  <p className="text-sm text-zinc-200">{c.name} <span className="font-mono text-xs text-zinc-500">{c.key}</span></p>
+                  <p className="mt-1 text-zinc-500">{c.kind} · {c.stage} · {c.mode === "blocking" ? "blocking" : "advisory"}{c.enabled ? "" : " · turned off"} · version {c.version}</p>
+                  <p className="mt-1 text-zinc-400">{c.latest === undefined ? "Latest result couldn't be loaded."
+                    : c.latest === null ? "No result reported yet."
+                    : <>Latest: <span className={CHECK_STATUS_TONE[c.latest.status] ?? "text-zinc-300"}>{c.latest.status}</span>{c.latest.commit ? <> on <span className="font-mono">{c.latest.commit.slice(0, 12)}</span></> : null} at {when(c.latest.reportedAt)}{c.latest.runUrl && <>{" "}<ExternalLink href={c.latest.runUrl} className="underline">run</ExternalLink></>}</>}</p>
+                </li>
+              ))}</ul>)}
+        </div>
+      </section>
+    </div>
+  );
+}
+
+/**
+ * The workspace's approval-gated runbooks (incident, failed-deploy and freeze procedures), shown on the
+ * Runbooks screen beside saved instructions so runbooks live in one place. Read here; written and run in the cockpit.
+ */
+export function WorkspaceRunbooksSection() {
+  const [attempt, setAttempt] = useState(0);
+  const runbooks = useLoad(() => desktopClient.listRunbooks(), attempt);
+  const reload = () => setAttempt((a) => a + 1);
+  return (
+    <div data-workspace-runbooks>
+      <section aria-label="Procedures with approvals">
+        <div className="flex items-baseline justify-between"><h3 className="text-sm text-zinc-200">Procedures with approvals</h3><CockpitLink path="/control/runbooks" label="Write or run runbooks in the cockpit" /></div>
+        <p className="mt-1 text-xs leading-5 text-zinc-500">Your team&apos;s procedures for failed deploys, incidents and freezes, with the approval each step needs. A runbook with a workflow starts it only after its approvals are given.</p>
+        <div className="mt-3">
+          {runbooks.state === "loading" && <p className="text-xs text-zinc-500">Loading runbooks…</p>}
+          {runbooks.state === "error" && <Problem what="Runbooks" onRetry={reload} />}
+          {runbooks.state === "ready" && (runbooks.data.runbooks.length === 0
+            ? <p className="text-xs text-zinc-500">No runbooks yet.</p>
+            : <ul className={panel}>{runbooks.data.runbooks.map((r: WorkspaceRunbook) => (
+                <li key={r.key} className="border-b border-white/4.5 px-4 py-3 text-xs last:border-b-0">
+                  <p className="text-sm text-zinc-200">{r.title} <span className="font-mono text-xs text-zinc-500">{r.key} v{r.version}</span>{!r.enabled && <span className="ml-2 text-zinc-500">turned off</span>}</p>
+                  {r.invalid ? <p className="mt-1 text-amber-300">This runbook no longer passes validation. Open it in the cockpit to fix it.</p> : <>
+                    <p className="mt-1 text-zinc-500">{r.steps.length} {r.steps.length === 1 ? "step" : "steps"}{r.approvals && r.approvals.gated > 0 ? `, ${r.approvals.gated} needing approval (${r.approvals.strongest === "two_admins" ? "two different admins" : "one admin"})` : ", no approvals"}{r.execution ? ` · runs ${r.execution.workflowFile} in ${r.execution.repository} for ${r.execution.environments.join(", ")}` : ""}</p>
+                    <ol className="mt-2 list-decimal pl-5 text-zinc-400">{r.steps.map((s, i) => <li key={i}>{s.title}{s.approval !== "none" && <span className="text-zinc-500"> ({s.approval === "two_admins" ? "two admins approve" : "an admin approves"})</span>}</li>)}</ol>
+                  </>}
+                  {r.recentRuns && r.recentRuns.length > 0 && <p className="mt-2 text-zinc-500">Recent runs: {r.recentRuns.map((run) => `${run.status.replace(/_/g, " ")} (${when(run.createdAt)})`).join("; ")}</p>}
+                </li>
+              ))}</ul>)}
+        </div>
+      </section>
+    </div>
+  );
+}
+
+/** Settings → Tenants. Each tenant, its rollout ring and environments, and what they run now. */
+export function TenantsSection() {
+  const [attempt, setAttempt] = useState(0);
+  const load = useLoad(() => desktopClient.listTenants(), attempt);
+  const [showArchived, setShowArchived] = useState(false);
+  return (
+    <div data-settings-tenants className="space-y-4">
+      <div className="flex items-baseline justify-between">
+        <p className="text-xs leading-5 text-zinc-400">Customers you run dedicated environments for. Their environments are tagged with the tenant and its rollout ring, so approvals, change windows, variable sets and ring-by-ring rollouts apply to them like any other environment.</p>
+        <CockpitLink path="/control/tenants" label="Onboard tenants in the cockpit" />
+      </div>
+      {load.state === "loading" && <p className="text-xs text-zinc-500">Loading tenants…</p>}
+      {load.state === "error" && <Problem what="Tenants" onRetry={() => setAttempt((a) => a + 1)} />}
+      {load.state === "ready" && (() => {
+        const shown = load.data.tenants.filter((t: WorkspaceTenant) => showArchived || !t.archived);
+        const archived = load.data.tenants.length - load.data.tenants.filter((t) => !t.archived).length;
+        return <>
+          {shown.length === 0 ? <p className="text-xs text-zinc-500">No tenants yet.</p> : <ul className={panel}>{shown.map((t) => (
+            <li key={t.slug} className="border-b border-white/4.5 px-4 py-3 text-xs last:border-b-0">
+              <p className="text-sm text-zinc-200">{t.name} <span className="font-mono text-xs text-zinc-500">{t.slug}</span> <span className="text-zinc-500">{t.ring === null ? "no ring" : `ring ${t.ring}`}</span>{t.archived && <span className="ml-2 text-zinc-500">archived</span>}</p>
+              {t.environments.length === 0 ? <p className="mt-1 text-zinc-500">No environments.</p> : <ul className="mt-2 space-y-1">{t.environments.map((e) => (
+                <li key={e.slug} className="text-zinc-400"><span className="text-zinc-300">{e.name}</span> <span className="text-zinc-500">({e.tier})</span>: {e.releases.length === 0 ? <span className="text-zinc-500">nothing deployed yet</span> : e.releases.map((rel) => `${rel.repository} ${(rel.commit ?? rel.ref ?? "").slice(0, 12)}`).join(", ")}</li>
+              ))}</ul>}
+            </li>
+          ))}</ul>}
+          {archived > 0 && <label className="flex items-center gap-2 text-xs text-zinc-400"><input type="checkbox" checked={showArchived} onChange={(e) => setShowArchived(e.target.checked)} />Show {archived} archived {archived === 1 ? "tenant" : "tenants"}</label>}
+        </>;
+      })()}
+    </div>
+  );
+}
+
+const CONTROL_DONE: Record<string, string> = {
+  pause: "Paused. Traffic stays where it is from the workflow's next step; a failing metric still rolls back.",
+  resume: "Resumed. V19 decides each step from the metrics again.",
+  promote: "Promoted. The workflow sends all traffic to the new version at its next step.",
+  abort: "Aborted. The workflow sends all traffic back to the running version at its next step.",
+};
+const CONTROL_ERROR: Record<string, string> = {
+  deployment_finished: "That deployment has finished.",
+  rollout_finished: "That rollout already promoted or rolled back.",
+  rollout_not_configured: "That environment no longer uses a native rollout.",
+  owner_or_admin_required: "Only owners and admins can control rollouts.",
+};
+
+/** Canary and blue-green rollouts V19 is steering, with pause, resume, promote and abort for owners and admins. */
+export function RolloutsSection() {
+  const [attempt, setAttempt] = useState(0);
+  const load = useLoad(() => desktopClient.listRollouts(), attempt);
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState<string | null>(null);
+  const control = async (r: WorkspaceRollout, c: "pause" | "resume" | "promote" | "abort") => {
+    setBusy(true); setMessage(null);
+    const res = await desktopClient.controlRollout(r.executionId, c).catch(() => ({ ok: false as const, error: "unavailable" }));
+    setMessage(res.ok ? CONTROL_DONE[c] : CONTROL_ERROR[res.error] ?? "The control couldn't be saved. Nothing was changed.");
+    setBusy(false); setAttempt((a) => a + 1);
+  };
+  return (
+    <div data-settings-rollouts className="space-y-4">
+      <div className="flex items-baseline justify-between gap-3">
+        <p className="text-xs leading-5 text-zinc-400">Deployments to environments tagged rollout:canary or rollout:blue-green. Each minute the workflow reports error counts and V19 decides whether to hold, shift more traffic, promote or roll back. Without enough traffic or metrics it holds, then rolls back rather than promote blind.</p>
+        <button type="button" onClick={() => setAttempt((a) => a + 1)} className={button}>Refresh</button>
+      </div>
+      {message && <p role="status" className="text-xs text-zinc-300">{message}</p>}
+      {load.state === "loading" && <p className="text-xs text-zinc-500">Loading rollouts…</p>}
+      {load.state === "error" && <Problem what="Rollouts" onRetry={() => setAttempt((a) => a + 1)} />}
+      {load.state === "ready" && (load.data.rollouts.length === 0 ? <p className="text-xs text-zinc-500">No rollouts are running.</p> : <ul className={panel}>{load.data.rollouts.map((r) => {
+        const finished = r.progress.phase === "finished";
+        return (
+          <li key={r.executionId} className="border-b border-white/4.5 px-4 py-3 text-xs last:border-b-0">
+            <p className="text-sm text-zinc-200">{r.repositoryFullName}{r.sourceCommitSha ? <span className="font-mono text-xs text-zinc-500"> {r.sourceCommitSha.slice(0, 7)}</span> : null} <span className="text-zinc-500">to {r.environment.name}</span></p>
+            <p className="mt-1 text-zinc-400">{r.strategy === "blue_green" ? "Blue-green" : "Canary"} · {r.weight}% on the new version{r.manual === "pause" ? " · paused" : ""}{r.steps.length > 0 ? ` · steps ${r.steps.join(", ")}%` : ""}</p>
+            {r.policyError && <p className="mt-1 text-amber-300">{r.policyError}</p>}
+            <p className="mt-1 text-zinc-300">{r.progress.phase === "finished" ? (r.progress.decision.action === "promote" ? "Promoted." : "Rolled back.") : r.progress.phase === "not_started" ? "Waiting for the workflow's first report." : r.lastReason}</p>
+            {load.data.canControl && !finished && <div className="mt-2 flex flex-wrap gap-2">
+              {r.manual === "pause"
+                ? <button type="button" disabled={busy} onClick={() => void control(r, "resume")} className={button}>Resume</button>
+                : <button type="button" disabled={busy} onClick={() => void control(r, "pause")} className={button}>Pause</button>}
+              <button type="button" disabled={busy} onClick={() => void control(r, "promote")} className={button}>Promote now</button>
+              <button type="button" disabled={busy} onClick={() => void control(r, "abort")} className={button} aria-label={`Abort and roll back ${r.repositoryFullName} to ${r.environment.name}`}>Abort and roll back</button>
+            </div>}
+          </li>);
+      })}</ul>)}
+    </div>
+  );
+}

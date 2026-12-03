@@ -2,6 +2,7 @@ import {useState,useSyncExternalStore} from 'react';
 import '../styles/saved-tasks-studio.css';
 import type {AxiomBotDraft} from '../components/AxiomBotDraftTask';
 import {SavedBotTaskWorkspace} from '../components/SavedBotTaskWorkspace';
+import {WorkspaceRunbooksSection} from '../components/WorkspaceAdminSections';
 import {desktopClient,type VerifiedDesktopIdentity} from '../lib/desktopClient';
 /** Host identity/context owns the local editor; service routes independently authorize every saved draft. */
 export function AxiomBotView({identity,active=true,onConnectApps}:{identity?:VerifiedDesktopIdentity;active?:boolean;onConnectApps?:()=>void}){
@@ -26,6 +27,13 @@ export function AxiomBotView({identity,active=true,onConnectApps}:{identity?:Ver
    </div>
    <span id="bot-app-access-note" className="sr-only">Manage workspace integrations. Runbook actions need their own permissions.</span>
   </div>
+  {owned&&paired&&<ProcedureRunbooks/>}
   {owned&&paired?<SavedBotTaskWorkspace headerActionsTarget={headerActions} canManageActions={identity!.capabilities.includes('connections:manage')} {...(recoveryIdentity?{recoveryIdentity}:{})} observationIdentity={{workspaceId:identity!.organizationId,actorId:scope.draft.ownerKey}} key={scope.draft.ownerKey} ownerKey={scope.draft.ownerKey} draft={scope.draft} active={active} onDraftChange={next=>setScope(value=>value.config===config&&value.revision===revision&&value.identityKey===identityKey&&next.ownerKey===value.draft.ownerKey?{...value,draft:next}:value)}/>:<p role="status" className="p-6 text-sm text-zinc-400">A verified paired workspace session is required to edit and save a runbook draft. Execution is unavailable.</p>}
  </section>;
+}
+
+/** Workspace procedure runbooks, read only once the panel is opened so the saved-instructions editor loads nothing extra. */
+function ProcedureRunbooks(){
+ const [open,setOpen]=useState(false);
+ return <details data-procedure-runbooks onToggle={e=>setOpen((e.currentTarget as HTMLDetailsElement).open)} className="mx-6 mb-3 max-h-[40vh] shrink-0 overflow-auto rounded-lg border border-white/8 p-3"><summary className="cursor-pointer text-sm text-zinc-300">Procedures with approvals: incident, failed-deploy and freeze runbooks</summary>{open&&<div className="mt-3"><WorkspaceRunbooksSection/></div>}</details>;
 }
