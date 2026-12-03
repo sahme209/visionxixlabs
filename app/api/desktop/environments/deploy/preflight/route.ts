@@ -17,7 +17,7 @@ import { prisma } from "@/lib/db";
 import { parseRepositoryFullName, resolveTenantScopedToken } from "@/lib/connectors/github/resolveTenantScopedToken";
 import { checkLegacyEcsPromotionRequirement, evaluateDeploymentPolicy, type DeploymentPolicyRepo } from "@/lib/releaseops/deploymentPolicyGuard";
 import { resolveGitReference } from "@/lib/connectors/github/githubWriteClient";
-import { buildOnceDigestFor } from "@/lib/releaseops/buildOnceDigest";
+import { buildOnceDigestFor, type BuildProvenance } from "@/lib/releaseops/buildOnceDigest";
 import { readSbomChange } from "@/lib/supplyChain/sbomDiffStore";
 import { changeWindowGate, commitGates, describeBlockedChecks } from "@/lib/releaseops/releaseGates";
 import type { DeploymentCheckGateRepo } from "@/lib/releaseops/deploymentCheckGateStore";
@@ -125,12 +125,13 @@ export async function POST(request: NextRequest): Promise<Response> {
   }
   let artifactDigest: string | null = null;
   let artifactSigned = false;
+  let provenance: BuildProvenance | null = null;
   if (imageTarget) {
     const reference = await resolveGitReference({ owner: parsed.owner, repo: parsed.repo, ref: sourceRef, kind: sourceKind, installationToken: token.token });
     if (!reference.ok) return NextResponse.json({ ok: false, error: reference.error }, { status: 409 });
     const digest = await buildOnceDigestFor(organizationId, reference.data.commitSha);
     if (!digest.ok) return NextResponse.json({ ok: false, error: digest.error, commitSha: reference.data.commitSha }, { status: digest.error === "artifact_digest_unavailable" ? 503 : 409 });
-    artifactDigest = digest.digest; artifactSigned = digest.signed;
+    artifactDigest = digest.digest; artifactSigned = digest.signed; provenance = digest.provenance ?? null;
     const workflow = await verifyImageWorkflowAtCommit({ owner: parsed.owner, repo: parsed.repo, commitSha: reference.data.commitSha, installationToken: token.token });
     if (!workflow.ok) return NextResponse.json({ ok: false, error: workflow.error }, { status: workflow.error === "image_workflow_unavailable" ? 503 : 409 });
   } else if (workflowTarget) {
@@ -139,7 +140,7 @@ export async function POST(request: NextRequest): Promise<Response> {
     const present = await workflowFileAtCommit({ owner: parsed.owner, repo: parsed.repo, commitSha: reference.data.commitSha, workflowFile: workflowTarget.workflowFile, installationToken: token.token });
     if (present !== "present") return NextResponse.json({ ok: false, error: present === "missing" ? "workflow_file_missing" : "workflow_file_unavailable", workflowFile: workflowTarget.workflowFile }, { status: present === "missing" ? 409 : 503 });
     const digest = await buildOnceDigestFor(organizationId, reference.data.commitSha);
-    if (digest.ok) { artifactDigest = digest.digest; artifactSigned = digest.signed; }
+    if (digest.ok) { artifactDigest = digest.digest; artifactSigned = digest.signed; provenance = digest.provenance ?? null; }
     else if (digest.error !== "artifact_digest_required") return NextResponse.json({ ok: false, error: digest.error, commitSha: reference.data.commitSha }, { status: digest.error === "artifact_digest_unavailable" ? 503 : 409 });
   }
 
@@ -248,6 +249,8 @@ export async function POST(request: NextRequest): Promise<Response> {
       ...(workflowTarget ? { workflowFile: workflowTarget.workflowFile } : {}),
       ...(sbomChange ? { sbomChange } : {}),
       ...(artifactDigest ? { artifactDigest } : {}),
+      // Where the build came from, from its verified Sigstore attestation (advisory; the signer check already enforced it).
+      ...(provenance ? { provenance } : {}),
       evidence: imageTarget ? deploymentEvidence("image_deploy", artifactDigest, artifactSigned) : workflowTarget ? deploymentEvidence("workflow_deploy", artifactDigest, artifactSigned) : deploymentEvidence("service_restart"),
       policyId: decision.policyId,
       sourceCommitSha: decision.sourceCommitSha,

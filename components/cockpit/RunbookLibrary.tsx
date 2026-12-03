@@ -4,26 +4,7 @@ import { APPROVAL_LABEL, RUNBOOK_TEMPLATES, RUNBOOK_TRIGGERS, STEP_APPROVALS, TR
 
 interface Stored extends RunbookSpec { version: number; updatedAt: string }
 interface Run { id: string; runbookKey: string; runbookTitle: string; environment: string; reason: string; requestedBy: string; requiredApprovals: number; approvals: number; approverIds?: string[]; status: string; conclusion: string | null; workflowUrl: string | null; createdAt: string }
-const RUN_ERRORS: Record<string, string> = {
-  runbook_runner_role_required: "Only owners, admins and operators can run runbooks.",
-  not_enough_approvers: "This run needs more approvers than this workspace has besides you (owners and admins, or the environment's approver group). Add an admin or a group member, or lower the step's approval. Nothing was started.",
-  runbook_environment_not_allowed: "This runbook isn't allowed to run in that environment.",
-  runbook_not_executable: "This runbook has no workflow to run.",
-  reason_required: "Say why you're running it (at least 10 characters).",
-  self_approval_forbidden: "You asked for this run; someone else must approve it.",
-  already_approved_by_you: "You already approved this run.",
-  workflow_file_missing: "The runbook's workflow file isn't on its branch.",
-  runbook_workflow_inputs_missing: "The runbook's workflow doesn't declare the inputs V19 sends (runbook, environment, v19_runbook_run and reason) under workflow_dispatch. Add them to the workflow, or point the runbook at a workflow made for runbooks.",
-  runbook_changed_since_request: "The runbook changed after this run was requested. Ask again.",
-  outside_change_window: "The environment's change window is closed.",
-  deployment_freeze_active: "Deployments to this environment are frozen.",
-  not_in_approver_group: "Only members of this environment's approver group can decide.",
-  approver_rule_changed: "Who may approve changed after this run was requested. Ask again.",
-  approver_no_longer_eligible: "An approver left the approver group or the workspace. Ask again.",
-  change_ticket_required: "This environment needs an approved change ticket. Enter it, then run again.",
-  change_ticket_not_approved: "That change ticket isn't approved.",
-  change_ticket_not_recorded: "V19 hasn't received that change ticket from your change system yet.",
-};
+import { RUN_ERRORS } from "@/lib/releaseops/runbookRunMessages";
 type Draft = RunbookSpec & { expectedVersion?: number };
 const EMPTY: Draft = { key: "", title: "", trigger: "manual", enabled: true, steps: [{ title: "", detail: "", approval: "none" }] };
 const ERRORS: Record<string, string> = {
