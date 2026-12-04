@@ -5,7 +5,10 @@
  * tenant rings; and decide or follow deploy approvals. Environments, variables, approvals, change
  * windows and targets are configured in Settings → Environments.
  */
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { PageTabPanel, PageTabs } from "../PageTabs";
+import { DEPLOY_SECTION_EVENT, type DeploySection } from "../../lib/deploymentEvents";
+import { readRememberedTab, writeRememberedTab } from "../../lib/rememberedTab";
 import { desktopClient, type DeploymentExecution, type VerifiedDesktopIdentity } from "../../lib/desktopClient";
 import { plainError } from "../../lib/errorMessages";
 import { viewerRestriction } from "../../lib/viewerAccess";
@@ -14,7 +17,18 @@ import { EnvironmentDeployPanel, EnvironmentDeployStatus } from "./EnvironmentDe
 import { FanOutPanel } from "./FanOutPanel";
 import { DeployApprovalsPanel } from "./DeployApprovalsPanel";
 
-export function DeployLauncher({ identity, now: fixedNow, active = true, onOpenEnvironments }: { identity: VerifiedDesktopIdentity; now?: Date; active?: boolean; /** Opens Settings → Environments. */ onOpenEnvironments?: () => void }) {
+const DEPLOY_SECTION_KEY = "v19.deployments.deploy-section";
+
+export function DeployLauncher({ identity, now: fixedNow, active = true, onOpenEnvironments, approvalsWaiting }: { identity: VerifiedDesktopIdentity; now?: Date; active?: boolean; /** Opens Settings → Environments. */ onOpenEnvironments?: () => void; /** Approvals waiting on this person, shown on the Approvals sub-tab. */ approvalsWaiting?: number }) {
+  // One job at a time: start a deploy, decide approvals, or roll out by ring. No long scroll through all three.
+  const sectionsId = useId();
+  const [section, setSectionState] = useState<DeploySection>(() => readRememberedTab<DeploySection>(DEPLOY_SECTION_KEY, ["deploy", "approvals", "rings"], "deploy"));
+  const setSection = useCallback((next: DeploySection) => { setSectionState(next); writeRememberedTab(DEPLOY_SECTION_KEY, next); }, []);
+  useEffect(() => {
+    const open = (event: Event) => { const next = (event as CustomEvent<DeploySection>).detail; if (next === "deploy" || next === "approvals" || next === "rings") setSection(next); };
+    window.addEventListener(DEPLOY_SECTION_EVENT, open);
+    return () => window.removeEventListener(DEPLOY_SECTION_EVENT, open);
+  }, [setSection]);
   const [environments, setEnvironments] = useState<EnvironmentListItem[] | null>(null);
   const [executions, setExecutions] = useState<DeploymentExecution[]>([]);
   const [error, setError] = useState<string | null>(null);
@@ -38,41 +52,54 @@ export function DeployLauncher({ identity, now: fixedNow, active = true, onOpenE
   if (identity.kind !== "desktop_session") return null;
   const now = fixedNow ?? new Date();
   const live = (environments ?? []).filter((e) => !e.archivedTenant);
+  const shown: DeploySection = section === "rings" && live.length === 0 ? "deploy" : section;
   const selected = live.find((e) => e.id === selectedId) ?? null;
   const canDeploy = authorityFor(identity).canDeploy;
   const blockedReason = canDeploy ? undefined : viewerRestriction(identity.role, "deploy") ?? "Your role can't start deployments. An owner, admin or someone with deploy rights can.";
   return (
     <section aria-label="Deploy" className="space-y-4">
-      <div>
-        <h2 className="text-lg font-semibold tracking-tight text-white">Deploy</h2>
-        <p className="mt-0.5 text-sm text-zinc-500">Start, follow or roll back a deployment. Environments, approvals and change windows are set in Settings → Environments.</p>
+      <div className="studio-section-head">
+        <div>
+          <h2 className="text-lg font-semibold tracking-tight text-white">Deploy</h2>
+          <p className="mt-0.5 text-sm text-zinc-500">Start, follow or roll back a deployment. Environments, approvals and change windows are set in Settings → Environments.</p>
+        </div>
+        <PageTabs idPrefix={sectionsId} label="Deploy sections" className="studio-sub-tabs" current={shown} onChange={setSection} tabs={[
+          { id: "deploy", label: "Deploy to an environment", hint: "Pick an environment, check readiness and deploy" },
+          { id: "approvals", label: "Approvals", count: approvalsWaiting || undefined, countLabel: approvalsWaiting ? `${approvalsWaiting} waiting on you` : undefined, hint: "Deploy and agent approvals waiting on you, and your own requests" },
+          ...(live.length > 0 ? [{ id: "rings" as const, label: "Roll out by ring", hint: "Roll one release across tenant rings, one ring at a time" }] : []),
+        ]} />
       </div>
       {error && <p role="alert" className="text-[12px] text-rose-300">{error}</p>}
-      {/* Decisions waiting on you come first: they block someone else's release. */}
-      <DeployApprovalsPanel environments={environments ?? []} refreshKey={refreshKey} />
-      <DeployGroup label="Environments">
-        {environments === null && !error && <p className="px-4 py-3 text-[12px] text-zinc-500">Loading environments…</p>}
-        {environments !== null && live.length === 0 && <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3"><p className="text-[12px] text-zinc-500">No environments yet. Create development, staging and production first, then deploy here.</p>{onOpenEnvironments && <button type="button" className="btn-secondary" onClick={onOpenEnvironments}>Create environments</button>}</div>}
-        {live.length > 0 && (
-          <div role="radiogroup" aria-label="Environment to deploy to" className="flex flex-wrap gap-2 px-4 py-3">
-            {live.map((e) => {
-              const frozen = activeFreezeLabel(e.changeWindowRule ?? null, now);
-              return (
-                <button key={e.id} type="button" role="radio" aria-checked={e.id === selectedId} onClick={() => setSelectedId(e.id)} className={`rounded-lg border px-3 py-1.5 text-left text-[12px] ${e.id === selectedId ? "border-white/40 bg-white/10 text-white" : "border-white/10 text-zinc-300 hover:bg-white/6"}`}>
-                  {e.name} <span className="text-zinc-500">({e.tier})</span>
-                  {frozen && <span className="ml-2 rounded-full border border-amber-500/30 bg-amber-500/10 px-1.5 py-0.5 text-[10px] text-amber-200">{frozen}</span>}
-                </button>);
-            })}
-          </div>
-        )}
-      </DeployGroup>
-      {selected && (
-        <DeployGroup label={`Deploy to ${selected.name}`}>
-          <div className="px-4 pt-3"><EnvironmentDeployStatus environmentId={selected.id} executions={executions} onChanged={changed} canDeploy={canDeploy} /></div>
-          <EnvironmentDeployPanel key={selected.id} environment={selected} environments={live} identity={identity} executions={executions} onDeployed={changed} />
+      <PageTabPanel tabsPrefix={sectionsId} id="deploy" current={shown} className="space-y-4">
+        <DeployGroup label="Environments">
+          {environments === null && !error && <p className="px-4 py-3 text-[12px] text-zinc-500">Loading environments…</p>}
+          {environments !== null && live.length === 0 && <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3"><p className="text-[12px] text-zinc-500">No environments yet. Create development, staging and production first, then deploy here.</p>{onOpenEnvironments && <button type="button" className="btn-secondary" onClick={onOpenEnvironments}>Create environments</button>}</div>}
+          {live.length > 0 && (
+            <div role="radiogroup" aria-label="Environment to deploy to" className="flex flex-wrap gap-2 px-4 py-3">
+              {live.map((e) => {
+                const frozen = activeFreezeLabel(e.changeWindowRule ?? null, now);
+                return (
+                  <button key={e.id} type="button" role="radio" aria-checked={e.id === selectedId} onClick={() => setSelectedId(e.id)} className={`rounded-lg border px-3 py-1.5 text-left text-[12px] ${e.id === selectedId ? "border-white/40 bg-white/10 text-white" : "border-white/10 text-zinc-300 hover:bg-white/6"}`}>
+                    {e.name} <span className="text-zinc-500">({e.tier})</span>
+                    {frozen && <span className="ml-2 rounded-full border border-amber-500/30 bg-amber-500/10 px-1.5 py-0.5 text-[10px] text-amber-200">{frozen}</span>}
+                  </button>);
+              })}
+            </div>
+          )}
         </DeployGroup>
-      )}
-      {live.length > 0 && <FanOutPanel environments={environments ?? []} onDeployed={changed} blockedReason={blockedReason} />}
+        {selected && (
+          <DeployGroup label={`Deploy to ${selected.name}`}>
+            <div className="px-4 pt-3"><EnvironmentDeployStatus environmentId={selected.id} executions={executions} onChanged={changed} canDeploy={canDeploy} /></div>
+            <EnvironmentDeployPanel key={selected.id} environment={selected} environments={live} identity={identity} executions={executions} onDeployed={changed} />
+          </DeployGroup>
+        )}
+      </PageTabPanel>
+      <PageTabPanel tabsPrefix={sectionsId} id="approvals" current={shown}>
+        <DeployApprovalsPanel environments={environments ?? []} refreshKey={refreshKey} />
+      </PageTabPanel>
+      {live.length > 0 && <PageTabPanel tabsPrefix={sectionsId} id="rings" current={shown}>
+        <FanOutPanel environments={environments ?? []} onDeployed={changed} blockedReason={blockedReason} />
+      </PageTabPanel>}
     </section>
   );
 }

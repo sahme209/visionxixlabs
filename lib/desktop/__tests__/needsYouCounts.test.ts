@@ -66,7 +66,7 @@ it("shows counts beside Deployments and Tickets and opens the filtered screen", 
   render(createElement(Sidebar, {activeView: "agent", onNavigate, onOpenNeedsYou, identity, needsYou: {approvals: 2, failedRuns: 1, tickets: 3, items: []}}));
   fireEvent.click(screen.getByRole("button", {name: "2 approvals waiting on you. Open Deployments"}));
   expect(onOpenNeedsYou).toHaveBeenLastCalledWith({view: "deployment-requests", filter: "approvals_waiting"});
-  fireEvent.click(screen.getByRole("button", {name: "1 failed run in the last day. Open Deployments"}));
+  fireEvent.click(screen.getByRole("button", {name: "1 failed deploy in the last day. Open Deployments"}));
   expect(onOpenNeedsYou).toHaveBeenLastCalledWith({view: "deployment-requests", filter: "failed_runs"});
   fireEvent.click(screen.getByRole("button", {name: "3 open tickets assigned to you. Open Tickets"}));
   expect(onOpenNeedsYou).toHaveBeenLastCalledWith({view: "tickets", filter: "assigned_to_me"});
@@ -102,4 +102,34 @@ it("hands a navigation hint only to its own view, once", () => {
   expect(takeNavigationIntent("deployment-requests")).toBeNull();
   expect(takeNavigationIntent("tickets")).toEqual({view: "tickets", filter: "assigned_to_me"});
   expect(takeNavigationIntent("tickets")).toBeNull();
+});
+
+it("opens what the dot points at from the icon-only sidebar, most urgent first", () => {
+  const onNavigate = vi.fn(), onOpenNeedsYou = vi.fn();
+  const {container} = render(createElement(Sidebar, {activeView: "agent", onNavigate, onOpenNeedsYou, identity, compact: true, needsYou: {approvals: 2, failedRuns: 1, items: []}}));
+  expect(container.querySelector(".studio-rail-dot")?.getAttribute("data-tone")).toBe("red");
+  const deployments = screen.getByRole("button", {name: /Deployments/});
+  expect(deployments.getAttribute("title")).toContain("Click to open it");
+  fireEvent.click(deployments);
+  expect(onOpenNeedsYou).toHaveBeenLastCalledWith({view: "deployment-requests", filter: "failed_runs"});
+  expect(onNavigate).not.toHaveBeenCalled();
+});
+
+it("lists what needs you at the top of Deployments with one action each", async () => {
+  const {NeedsYouPanel} = await import("../../../desktop/src/components/deploy/NeedsYouPanel");
+  const onOpenRun = vi.fn(), onReviewApprovals = vi.fn();
+  const executions = [run("r1", {conclusion: "failure"}), run("r2", {repositoryFullName: "acme/api"})] as never;
+  render(createElement(NeedsYouPanel, {executions, approvals: 1, approvalTitles: ["Approve a deploy of acme/app"], onOpenRun, onReviewApprovals, now: NOW}));
+  expect(screen.getByRole("heading", {name: /Needs you/}).textContent).toContain("2");
+  expect(screen.getByText("Deploy of acme/app@main failed")).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", {name: "Open failed run"}));
+  expect(onOpenRun).toHaveBeenCalledWith("r1");
+  fireEvent.click(screen.getByRole("button", {name: "Review approval"}));
+  expect(onReviewApprovals).toHaveBeenCalled();
+});
+
+it("shows nothing at the top of Deployments when nothing needs you", async () => {
+  const {NeedsYouPanel} = await import("../../../desktop/src/components/deploy/NeedsYouPanel");
+  const {container} = render(createElement(NeedsYouPanel, {executions: [run("r1")] as never, approvals: 0, onOpenRun: vi.fn(), now: NOW}));
+  expect(container.innerHTML).toBe("");
 });

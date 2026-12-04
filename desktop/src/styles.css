@@ -2089,3 +2089,32 @@ button.environment-board-cell:focus-visible { outline: 2px solid var(--app-focus
 @media (prefers-reduced-motion: reduce) {
   .studio-settings-tabs button { transition: none; }
 }
+
+/* Needs you: the top of Deployments says what put the dot in the sidebar, with one button each. */
+.studio-needs-you { margin-top: 20px; border: 1px solid rgb(var(--neutral-white) / .1); border-radius: 12px; background: rgb(var(--neutral-white) / .02); overflow: hidden; }
+.studio-needs-you > header { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; padding: 14px 18px 12px; border-bottom: 1px solid rgb(var(--neutral-white) / .08); }
+.studio-needs-you h2 { display: inline-flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 600; color: rgb(var(--neutral-white)); }
+.studio-needs-you > header p { font-size: 12px; color: rgb(var(--neutral-zinc-400)); }
+.studio-needs-you-count { min-width: 20px; height: 18px; padding: 0 6px; border-radius: 999px; font-size: 11px; line-height: 18px; text-align: center; color: rgb(var(--neutral-white)); background: rgb(var(--neutral-white) / .12); }
+.studio-needs-you ul { display: flex; flex-direction: column; }
+.studio-needs-you li { display: flex; align-items: center; gap: 14px; padding: 12px 18px; border-inline-start: 3px solid transparent; }
+.studio-needs-you li + li { border-top: 1px solid rgb(var(--neutral-white) / .06); }
+.studio-needs-you li[data-tone="red"] { border-inline-start-color: var(--status-red); }
+.studio-needs-you li[data-tone="red"] > svg { color: var(--status-red); flex-shrink: 0; }
+.studio-needs-you li[data-tone="amber"] { border-inline-start-color: var(--status-amber); }
+.studio-needs-you li[data-tone="amber"] > svg { color: var(--status-amber); flex-shrink: 0; }
+.studio-needs-you-text { flex: 1 1 auto; min-width: 0; }
+.studio-needs-you-text p { font-size: 13px; font-weight: 500; color: rgb(var(--neutral-white)); overflow-wrap: anywhere; }
+.studio-needs-you-text small { display: block; margin-top: 2px; font-size: 12px; color: rgb(var(--neutral-zinc-400)); }
+.studio-needs-you-actions { display: inline-flex; align-items: center; gap: 14px; flex-shrink: 0; }
+.studio-needs-you-link { font-size: 12px; color: rgb(var(--neutral-zinc-300)); }
+.studio-needs-you-link:hover { color: rgb(var(--neutral-white)); }
+.studio-needs-you-more { font-size: 12px; color: rgb(var(--neutral-zinc-400)); }
+
+/* Sub-tabs inside a page tab: a compact segmented control, so each job gets its own screen. */
+.studio-sub-tabs.studio-page-tabs { display: inline-flex; flex-wrap: wrap; gap: 2px; padding: 3px; border: 1px solid rgb(var(--neutral-white) / .1); border-radius: 10px; background: rgb(var(--neutral-white) / .03); margin-block: 4px 16px; }
+.studio-sub-tabs.studio-page-tabs > button { padding: 6px 12px; border-radius: 7px; font-size: 12.5px; }
+.studio-sub-tabs.studio-page-tabs > button[aria-selected="true"] { background: rgb(var(--neutral-white) / .1); }
+.studio-sub-tabs.studio-page-tabs > button[aria-selected="true"]::after { display: none; }
+.studio-section-head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 12px 24px; }
+.studio-section-head .studio-sub-tabs.studio-page-tabs { margin-block: 0; }
