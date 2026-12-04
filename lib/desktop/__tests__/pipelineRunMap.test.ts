@@ -175,13 +175,13 @@ it("re-runs a finished run with debug logs when asked", async () => {
 });
 
 it("fits the whole map to a narrow panel and keeps the box height when zooming", async () => {
-  const spy = vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockImplementation(function (this: HTMLElement) { return this.classList.contains("run-map-scroll") ? 300 : 0; });
+  const spy = vi.spyOn(Element.prototype, "clientWidth", "get").mockImplementation(function (this: Element) { return this.classList.contains("run-map-scroll") ? 300 : 0; });
   try {
     render(createElement(PipelineRunMap));
     await screen.findByRole("button", { name: /Build: Succeeded/ });
     const canvas = document.querySelector(".run-map-canvas") as HTMLElement;
     const box = document.querySelector(".run-map-scroll") as HTMLElement;
-    expect(canvas.style.transform).toMatch(/^scale\(0\.\d+\)$/);
+    await waitFor(() => expect(canvas.style.transform).toMatch(/^scale\(0\.\d+\)$/));
     const height = box.style.height;
     fireEvent.click(screen.getByRole("button", { name: "Zoom in" }));
     expect(box.style.height).toBe(height);
