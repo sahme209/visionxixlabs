@@ -1,4 +1,5 @@
 import {ReadableTime} from "../components/ReadableTime";
+import { useRememberedTab } from "../lib/rememberedTab";
 import { StatusBadge, StatusIconChip, releaseRequestTone, type StatusShape, type StatusTone } from "../components/StatusBadge";
 
 /** Recorded audit outcomes only; unknown keeps the neutral history glyph. */
@@ -300,7 +301,7 @@ function StudioWelcomeView({ active = true, workspace, onOpenSetup, askWorkspace
     (nextAction ?? activityRows.current.get(returnActivity.id) ?? activityHeading.current)?.focus();
   }, [active, recent, returnActivity]);
   const homeTabsId = useId();
-  const [homeTab, setHomeTab] = useState<"overview" | "pipeline">("overview");
+  const [homeTab, setHomeTab] = useRememberedTab<"overview" | "pipeline">("v19.home.tab", ["overview", "pipeline"], "overview");
   const ownedActivity = recent?.owner === releaseOwner && recent.config === releaseConfig &&
     recent.returnActivity === returnActivity ? recent : undefined;
   // Optional activity filter over the already-loaded rows; it never issues another request.

@@ -266,3 +266,39 @@ it("switches between list and grid layouts with the same rows and inspector", as
   fireEvent.click(screen.getByRole("button", {name: "List view"}));
   expect(screen.getByRole("region", {name: "Loaded repository rows"})).toBeTruthy();
 });
+
+it("applies the review_requested hint by narrowing to repositories with open pull requests, with an honest dismissible note", async () => {
+  const {setNavigationIntent} = await import("../../../desktop/src/lib/navigationIntent");
+  const quiet = {...row, id: "fixture-quiet", displayName: "fixture/quiet", openPrCount: 0};
+  vi.spyOn(desktopClient, "listRepositories").mockResolvedValue({ok: true, data: {...data, repositories: [quiet, row]}});
+  setNavigationIntent({view: "repository-workspace", filter: "review_requested"});
+  render(createElement(RepositoryDirectoryView, {active: true, canRead: true, onOpenLocal: vi.fn()}));
+  await screen.findByRole("button", {name: "Inspect fixture/gallery"});
+  expect(screen.queryByRole("button", {name: "Inspect fixture/quiet"})).toBeNull();
+  const note = screen.getByText(/Looking for pull requests waiting for your review/).parentElement!;
+  expect(document.activeElement).toBe(note);
+  expect(screen.getByRole("button", {name: "With open pull requests"}).getAttribute("aria-pressed")).toBe("true");
+  // Dismissing the note keeps the filter; the toggle is still there to clear it.
+  fireEvent.click(within(note).getByRole("button", {name: "Dismiss review note"}));
+  expect(screen.queryByText(/Looking for pull requests/)).toBeNull();
+  expect(screen.queryByRole("button", {name: "Inspect fixture/quiet"})).toBeNull();
+  fireEvent.click(screen.getByRole("button", {name: "With open pull requests"}));
+  expect(screen.getByRole("button", {name: "Inspect fixture/quiet"})).toBeTruthy();
+
+  // A hint that arrives while the directory is already open applies too; Show all clears it.
+  act(() => setNavigationIntent({view: "repository-workspace", filter: "review_requested"}));
+  expect(screen.queryByRole("button", {name: "Inspect fixture/quiet"})).toBeNull();
+  fireEvent.click(screen.getByRole("button", {name: "Show all repositories"}));
+  expect(screen.getByRole("button", {name: "Inspect fixture/quiet"})).toBeTruthy();
+  expect(screen.queryByText(/Looking for pull requests/)).toBeNull();
+});
+
+it("ignores hints meant for other views", async () => {
+  const {setNavigationIntent} = await import("../../../desktop/src/lib/navigationIntent");
+  vi.spyOn(desktopClient, "listRepositories").mockResolvedValue({ok: true, data});
+  setNavigationIntent({view: "tickets", filter: "assigned_to_me"});
+  render(createElement(RepositoryDirectoryView, {active: true, canRead: true, onOpenLocal: vi.fn()}));
+  await screen.findByRole("button", {name: "Inspect fixture/gallery"});
+  expect(screen.getByRole("button", {name: "With open pull requests"}).getAttribute("aria-pressed")).toBe("false");
+  setNavigationIntent(null);
+});

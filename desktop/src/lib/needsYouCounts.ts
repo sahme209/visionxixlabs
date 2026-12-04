@@ -1,0 +1,104 @@
+import { useEffect, useState } from "react";
+import { desktopClient, type VerifiedDesktopIdentity } from "./desktopClient";
+import { readTicketDirectory } from "./ticketDirectoryClient";
+
+/** How long a failed run keeps counting as "needs you" in the sidebar. */
+export const FAILED_RUN_WINDOW_MS = 24 * 60 * 60 * 1000;
+const REFRESH_MS = 60_000;
+
+/** Something that needs this person, with a stable id so alerts fire once per item. */
+export interface NeedsYouItem { id: string; kind: "approval" | "failed_run" | "ticket"; title: string }
+
+/**
+ * Sidebar "needs you" counts. Each count is undefined when it could not be read,
+ * so the sidebar shows nothing rather than a misleading 0.
+ */
+export interface NeedsYouCounts {
+  approvals?: number;
+  failedRuns?: number;
+  tickets?: number;
+  /** Every counted item, for alerts. Only items from reads that succeeded. */
+  items: NeedsYouItem[];
+}
+
+const FAILED_CONCLUSIONS = new Set(["failure", "failed", "timed_out", "startup_failure"]);
+
+export function isFailedRun(run: { status: string; conclusion: string | null }) {
+  return FAILED_CONCLUSIONS.has((run.conclusion ?? "").toLowerCase()) || run.status === "failed";
+}
+
+export function isRunningRun(run: { status: string; conclusion: string | null }) {
+  return !run.conclusion && ["queued", "in_progress", "running", "waiting", "pending", "requested"].includes(run.status);
+}
+
+/** Recent failed runs, newest of each repository + source only, so a later success clears it. */
+export function recentFailedRuns<T extends { id: string; repositoryFullName: string; sourceRef: string | null; environmentId: string; status: string; conclusion: string | null; createdAt: string }>(runs: readonly T[], now: number): T[] {
+  const latest = new Map<string, T>();
+  for (const run of runs) {
+    const key = `${run.repositoryFullName}\u0000${run.sourceRef ?? ""}\u0000${run.environmentId}`;
+    const current = latest.get(key);
+    if (!current || Date.parse(run.createdAt) > Date.parse(current.createdAt)) latest.set(key, run);
+  }
+  return [...latest.values()].filter(run => isFailedRun(run) && now - Date.parse(run.createdAt) <= FAILED_RUN_WINDOW_MS);
+}
+
+async function settle<T>(read: () => Promise<T>): Promise<T | undefined> {
+  try { return await read(); } catch { return undefined; }
+}
+
+/** Reads all three counts once. Exported for tests. */
+export async function readNeedsYou(identity: VerifiedDesktopIdentity, signal: AbortSignal, now = Date.now()): Promise<NeedsYouCounts> {
+  const items: NeedsYouItem[] = [];
+  const canRead = identity.kind === "desktop_session" && identity.capabilities.includes("workspace:read");
+  if (!canRead) return { items };
+  const config = desktopClient.config;
+  const [deploy, gateway, runs, tickets] = await Promise.all([
+    settle(() => desktopClient.listDeployApprovalsToDecide()),
+    settle(() => desktopClient.listGatewayRequestsToDecide()),
+    settle(() => desktopClient.listDeploymentExecutions()),
+    identity.userId ? settle(() => readTicketDirectory(config.apiBase, config.sessionToken, signal)) : Promise.resolve(undefined),
+  ]);
+  const result: NeedsYouCounts = { items };
+  if (deploy?.ok) {
+    const pending = deploy.data.requests.filter(request => request.status === "pending");
+    const gatewayPending = gateway?.ok ? gateway.data.requests : [];
+    result.approvals = pending.length + gatewayPending.length;
+    pending.forEach(request => items.push({ id: `approval:${request.id}`, kind: "approval", title: `Approve a deploy of ${request.repositoryFullName}` }));
+    gatewayPending.forEach(request => items.push({ id: `gateway:${request.id}`, kind: "approval", title: `${request.agentName} asks to ${request.summary}` }));
+  }
+  if (runs?.ok) {
+    const failed = recentFailedRuns(runs.data.executions, now);
+    result.failedRuns = failed.length;
+    failed.forEach(run => items.push({ id: `run:${run.id}`, kind: "failed_run", title: `Deploy of ${run.repositoryFullName}${run.sourceRef ? `@${run.sourceRef}` : ""} failed` }));
+  }
+  if (tickets && tickets.workspaceId === identity.organizationId && tickets.actorId === identity.userId
+    && tickets.assignmentAvailable && tickets.sources.incidents.state === "available") {
+    const mine = tickets.records.filter(record => record.kind === "incident" && record.owner?.state === "assigned"
+      && record.owner.userId === identity.userId && (record.status === "open" || record.status === "mitigated"));
+    result.tickets = mine.length;
+    mine.forEach(record => items.push({ id: `ticket:${record.id}`, kind: "ticket", title: record.title }));
+  }
+  return result;
+}
+
+/** Live counts: read on mount, every minute, and when the window regains focus. */
+export function useNeedsYouCounts(identity: VerifiedDesktopIdentity, revision: number): NeedsYouCounts {
+  const [counts, setCounts] = useState<NeedsYouCounts>({ items: [] });
+  const identityKey = JSON.stringify([identity.organizationId, identity.userId, identity.kind]);
+  useEffect(() => {
+    let abort = new AbortController();
+    let live = true;
+    const read = () => {
+      abort.abort();
+      abort = new AbortController();
+      const signal = abort.signal;
+      void readNeedsYou(identity, signal).then(next => { if (live && !signal.aborted) setCounts(next); }, () => undefined);
+    };
+    setCounts({ items: [] });
+    read();
+    const timer = window.setInterval(read, REFRESH_MS);
+    window.addEventListener("focus", read);
+    return () => { live = false; abort.abort(); window.clearInterval(timer); window.removeEventListener("focus", read); };
+  }, [identityKey, revision]); // eslint-disable-line react-hooks/exhaustive-deps
+  return counts;
+}

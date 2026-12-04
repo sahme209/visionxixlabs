@@ -3,12 +3,15 @@ import type {CustomerView} from "../App";
 import {desktopClient} from "../lib/desktopClient";
 import {releaseRequestTone, StatusIconChip} from "./StatusBadge";
 import {DESKTOP_VIEW_SHORTCUTS, shortcutLabel} from "../lib/customerNavigation";
+import {setNavigationIntent, type NavigationIntent} from "../lib/navigationIntent";
 
 type ReleaseHit = {id: string; version: number; title: string; status: string; environment: string | null};
-const COMMANDS: Array<{view: CustomerView; label: string; keywords: string}> = [
+const COMMANDS: Array<{view: CustomerView; label: string; keywords: string; key?: string; description?: string; intent?: NavigationIntent}> = [
   {view: "agent", label: "Open Agent", keywords: "chat conversation assistant"},
   {view: "repository-workspace", label: "Open Repositories", keywords: "github repository git files editor changes diff worktree"},
   {view: "deployment-requests", label: "Open Deployments", keywords: "release workspace deploy approvals recovery"},
+  {view: "deployment-requests", key: "deployments-runs", label: "Deployments: Runs", keywords: "running runs workflow history follow", description: "Running and recent deployments", intent: {view: "deployment-requests", filter: "runs"}},
+  {view: "deployment-requests", key: "deployments-releases", label: "Deployments: Planned releases", keywords: "planned release change window rollback plan", description: "Releases with a change window and rollback plan", intent: {view: "deployment-requests", filter: "releases"}},
   {view: "tickets", label: "Open Tickets", keywords: "incident case change tickets"},
   {view: "airflow-automation", label: "Open Batches", keywords: "airflow automation batch dags workflows"},
   {view: "plugins-skills", label: "Open Apps & Skills", keywords: "apps plugins skills connectors integrations outlook capabilities customization MCP"},
@@ -29,10 +32,10 @@ export function WorkspaceCommands({open, onOpenChange, onNavigate, onOpenRelease
   const needle = query.trim().toLowerCase();
   const destinations = COMMANDS.filter(command => `${command.label} ${command.keywords}`.toLowerCase().includes(needle));
   const releaseHits = onOpenRelease && releases ? releases.filter(release => !needle || `${release.title} ${release.environment ?? ""} ${release.status} v${release.version}`.toLowerCase().includes(needle)).slice(0, needle ? 6 : 3) : [];
-  const results: Array<{key: string; label: string; description: string; release?: ReleaseHit; view?: CustomerView; shortcut?: string; ariaShortcut?: string}> = [
+  const results: Array<{key: string; label: string; description: string; release?: ReleaseHit; view?: CustomerView; intent?: NavigationIntent; shortcut?: string; ariaShortcut?: string}> = [
     ...destinations.map(command => {
-      const key = (DESKTOP_VIEW_SHORTCUTS as Record<string, string>)[command.view];
-      return {key: command.view, label: command.label, description: DESCRIPTIONS[command.view], view: command.view, shortcut: key ? shortcutLabel(key) : undefined, ariaShortcut: key ? `Meta+${key} Control+${key}` : undefined};
+      const key = command.intent ? undefined : (DESKTOP_VIEW_SHORTCUTS as Record<string, string>)[command.view];
+      return {key: command.key ?? command.view, label: command.label, description: command.description ?? DESCRIPTIONS[command.view], view: command.view, intent: command.intent, shortcut: key ? shortcutLabel(key) : undefined, ariaShortcut: key ? `Meta+${key} Control+${key}` : undefined};
     }),
     ...releaseHits.map(release => ({key: `release-${release.id}-${release.version}`, label: `Open release ${release.title}`, description: `Version ${release.version}${release.environment ? ` · ${release.environment}` : ""} · ${release.status}`, release})),
   ];
@@ -64,7 +67,7 @@ export function WorkspaceCommands({open, onOpenChange, onNavigate, onOpenRelease
     setQuery(""); setSelected(0); field.current?.focus();
     return () => {if (previous?.isConnected) previous.focus();};
   }, [open]);
-  function choose(index: number) {const item = results[index]; if (!item) return; if (item.release) onOpenRelease?.({id: item.release.id, version: item.release.version}); else if (item.view) onNavigate(item.view); onOpenChange(false);}
+  function choose(index: number) {const item = results[index]; if (!item) return; if (item.release) onOpenRelease?.({id: item.release.id, version: item.release.version}); else if (item.view) { if (item.intent) setNavigationIntent(item.intent); onNavigate(item.view); } onOpenChange(false);}
   if (!open) return null;
   return <div className="fixed inset-0 z-50 flex items-start justify-center bg-black/60 px-6 pt-[12vh]" onMouseDown={event => {if (event.target === event.currentTarget) onOpenChange(false);}}>
     <div ref={dialog} role="dialog" aria-modal="true" aria-label="Desktop commands" className="w-full max-w-xl overflow-hidden rounded-xl border border-white/15 bg-[#1a1b1e] shadow-2xl" onKeyDown={event => {

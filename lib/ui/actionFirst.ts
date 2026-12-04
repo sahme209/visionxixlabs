@@ -47,3 +47,67 @@ export function cockpitReleaseStage(release: { status: string; blockerCount?: nu
   if (release.status === "draft" || release.status === "deploying") return "in_progress";
   return "other";
 }
+
+/**
+ * Tickets (deployment incidents and change tickets), using the statuses the ticket directory records.
+ *
+ * - Needs action: an open or mitigated incident assigned to the current user, or an open incident that is
+ *   high or critical severity or has nobody assigned (`owner.state === "unassigned"`).
+ * - In progress: every other open or mitigated incident, and change tickets that are pending, in progress
+ *   or approved (not yet implemented).
+ * - Done: resolved and won't-fix incidents; implemented, rejected and cancelled change tickets.
+ * - Other: anything recorded as unknown.
+ */
+export function ticketStage(record:
+  | { kind: "incident"; status: string; severity: string; owner?: { state: string; userId?: string } }
+  | { kind: "change"; status: string },
+  currentUserId?: string): ActionStage {
+  if (record.kind === "change") {
+    if (record.status === "pending" || record.status === "in_progress" || record.status === "approved") return "in_progress";
+    if (record.status === "implemented" || record.status === "rejected" || record.status === "cancelled") return "done";
+    return "other";
+  }
+  if (record.status === "resolved" || record.status === "wont_fix") return "done";
+  if (record.status !== "open" && record.status !== "mitigated") return "other";
+  const owner = record.owner;
+  if (currentUserId && owner?.state === "assigned" && owner.userId === currentUserId) return "needs_action";
+  if (record.status === "open" && (record.severity === "high" || record.severity === "critical" || owner?.state === "unassigned")) return "needs_action";
+  return "in_progress";
+}
+
+/** What the action-first pull request stage reads. Every field except `state` is optional: callers pass what they know. */
+export interface PullRequestStageInput {
+  state: "open" | "closed" | "merged";
+  draft?: boolean;
+  authorLogin?: string | null;
+  /** Set when the caller knows the viewer wrote it by other means (for example a matching commit email). */
+  mine?: boolean;
+  /** Logins (users) whose review is still requested. */
+  requestedReviewers?: readonly string[];
+  /** Latest review outcome on the current head, when known. */
+  reviewDecision?: "approved" | "changes_requested" | "review_required" | null;
+  /** Combined commit checks on the head, when known. */
+  checks?: "failing" | "pending" | "passing" | null;
+}
+
+/**
+ * Pull requests: needs action when the viewer's review is requested, or on the viewer's own pull request when
+ * changes were requested or checks are failing; every other open pull request (drafts, and the viewer's own
+ * waiting on others) is in progress; merged and closed are done. Logins compare case-insensitively.
+ */
+export function pullRequestStage(pr: PullRequestStageInput, currentUserLogin?: string): ActionStage {
+  if (pr.state === "merged" || pr.state === "closed") return "done";
+  if (pr.state !== "open") return "other";
+  const me = currentUserLogin?.trim().toLowerCase();
+  const mine = pr.mine === true || Boolean(me && pr.authorLogin?.toLowerCase() === me);
+  if (me && !mine && pr.requestedReviewers?.some(login => login.toLowerCase() === me)) return "needs_action";
+  if (mine && (pr.reviewDecision === "changes_requested" || pr.checks === "failing")) return "needs_action";
+  return "in_progress";
+}
+
+/** Combined state of a head commit's statuses for `pullRequestStage`: any failure or error fails; unknown when none were read. */
+export function combinedChecks(statuses: ReadonlyArray<{ state: string }> | null | undefined): PullRequestStageInput["checks"] {
+  if (!statuses || statuses.length === 0) return null;
+  if (statuses.some(status => status.state === "failure" || status.state === "error")) return "failing";
+  return statuses.every(status => status.state === "success") ? "passing" : "pending";
+}

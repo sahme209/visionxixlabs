@@ -1,6 +1,12 @@
 import { useRef, type KeyboardEvent, type ReactNode } from "react";
 
-export interface PageTab<T extends string> { id: T; label: string; count?: number; hint?: string }
+export interface PageTab<T extends string> {
+  id: T; label: string; count?: number; hint?: string;
+  /** Spoken in place of the bare number, e.g. "2 running now". */
+  countLabel?: string;
+  /** Something is happening now: the count gets a gentle pulse (still under reduced motion). */
+  live?: boolean;
+}
 
 /**
  * Tabs at the top of a long page so it reads one stage at a time instead of one long scroll.
@@ -30,7 +36,8 @@ export function PageTabs<T extends string>({ idPrefix: prefix, label, tabs, curr
       ref={node => { if (node) buttons.current.set(tab.id, node); else buttons.current.delete(tab.id); }}
       aria-selected={tab.id === current} aria-controls={pageTabPanelId(prefix, tab.id)} tabIndex={tab.id === current ? 0 : -1}
       title={tab.hint} onClick={() => onChange(tab.id)} onKeyDown={event => move(event, index)}>
-      {tab.label}{tab.count !== undefined && <span className="studio-page-tab-count">{tab.count}</span>}
+      {tab.label}{tab.count !== undefined && <span className={tab.live ? "studio-page-tab-count studio-page-tab-count-live" : "studio-page-tab-count"}>
+        <span aria-hidden={tab.countLabel ? true : undefined}>{tab.count}</span>{tab.countLabel && <span className="sr-only">{tab.countLabel}</span>}</span>}
     </button>)}
   </div>;
 }

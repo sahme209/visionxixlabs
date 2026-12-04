@@ -14,10 +14,10 @@ const show=()=>{
  m.readingOverview=true;
  const view=render(createElement(SettingsView,{identity:identity as never}));
  m.readingOverview=false;
- fireEvent.click(screen.getByRole('button',{name:'Permissions'}));
+ fireEvent.click(screen.getByRole('tab',{name:'Team & security'}));fireEvent.click(screen.getByRole('tab',{name:'Permissions'}));
  return view;
 };
-beforeEach(()=>{vi.clearAllMocks();m.context={};m.list.mockResolvedValue(result());m.subscribe.mockReturnValue(()=>{});});afterEach(cleanup);
+beforeEach(()=>{localStorage.clear();vi.clearAllMocks();m.context={};m.list.mockResolvedValue(result());m.subscribe.mockReturnValue(()=>{});});afterEach(cleanup);
 it('refreshes an externally changed member role on window focus without a role write',async()=>{
  m.list.mockResolvedValueOnce(result()).mockResolvedValue(result('read_only'));show();await screen.findByDisplayValue('Security reviewer (Approver)');fireEvent.focus(window);await screen.findByDisplayValue('Read only (Auditor)');expect(m.update).not.toHaveBeenCalled();
 });

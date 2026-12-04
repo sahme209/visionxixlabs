@@ -1,4 +1,6 @@
 import { DESKTOP_PRODUCT_NAME } from "./lib/desktopMetadata";
+import { useNeedsYouCounts } from "./lib/needsYouCounts";
+import { setNavigationIntent } from "./lib/navigationIntent";
 import { agentDraftText, type AgentDraftRequest, type HomePlanningContext, type HomePlanningIntent } from "./lib/agentDraftRequest";
 import type { LocalEditRequest } from "./lib/localEditReview";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
@@ -220,6 +222,17 @@ function AuthenticatedWorkspace({ identity, verifiedConfig, onSignOut }: {
     try { localStorage.setItem("v19.sidebar.collapsed", next ? "1" : "0"); } catch { /* per-device convenience only */ }
     return next;
   });
+  // ⌘\ (Ctrl+\ elsewhere) collapses or expands the main sidebar from anywhere, except while typing in a field.
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== "\\" || !(event.metaKey || event.ctrlKey) || event.altKey || event.shiftKey || event.isComposing) return;
+      if (document.activeElement?.closest('[aria-modal="true"]')) return;
+      event.preventDefault();
+      toggleRail();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const content = useRef<HTMLElement>(null);
   const agentConversation = useRef<HTMLDivElement>(null);
   const releaseDialogReturn = useRef<"intake" | "workspace" | undefined>(undefined);
@@ -230,6 +243,7 @@ function AuthenticatedWorkspace({ identity, verifiedConfig, onSignOut }: {
   const releaseClosureDrafts = useMemo(() => createReleaseClosureDrafts(verifiedConfig, contextRevision), [identityKey, verifiedConfig, contextRevision]);
   const canReadUsage = identity.kind === "desktop_session" && identity.capabilities.includes("workspace:read");
   const desktopUsage = useDesktopUsage(identity.organizationId, verifiedConfig, contextRevision, canReadUsage);
+  const needsYou = useNeedsYouCounts(identity, contextRevision);
   const [homeDrafts, setHomeDrafts] = useState<{ config: typeof desktopClient.config; revision: number; identityKey: string; drafts: Partial<Record<HomePlanningIntent, string>> }>();
   const [plannerRequest, setPlannerRequest] = useState<AgentDraftRequest>();
   const [ticketPlanReturn, setTicketPlanReturn] = useState<Pick<AgentDraftRequest, "context" | "revision" | "identityKey">>();
@@ -473,7 +487,7 @@ function AuthenticatedWorkspace({ identity, verifiedConfig, onSignOut }: {
       <Sidebar identity={identity} onOpenCommands={() => setCommandsOpen(true)} onSignOut={() => void onSignOut()} usage={canReadUsage ? desktopUsage : undefined} onOpenUsage={button => {
         if (!desktopUsage.loading && !desktopUsage.usage?.billingSnapshot?.allowance.available) desktopUsage.refresh();
         navigate("settings", undefined, undefined, button);
-      }} compact={railCollapsed} onToggleCompact={toggleRail} activeView={activeView} onNavigate={navigate} homeVisible={welcomeVisible} onOpenWelcome={() => {setReleaseEntry(undefined);setReturnActivity(undefined);setBotAppsReturn(null);setWelcomeVisible(true)}} />
+      }} compact={railCollapsed} onToggleCompact={toggleRail} activeView={activeView} onNavigate={navigate} needsYou={needsYou} onOpenNeedsYou={intent => { setNavigationIntent(intent); navigate(intent.view); }} homeVisible={welcomeVisible} onOpenWelcome={() => {setReleaseEntry(undefined);setReturnActivity(undefined);setBotAppsReturn(null);setWelcomeVisible(true)}} />
       <div className="flex-1 flex flex-col min-w-0 min-h-0">
         <TopBar onOpenHelp={() => navigate("docs")} welcome={welcomeVisible} splitActive={splitVisible} onToggleSplit={workspaceVisible ? () => {setRepositoryVisited(true); setLocalEditorVisited(true); setSplitWorkspace(value => !value);} : undefined} activeView={activeView} identity={identity} onOpenCommands={() => setCommandsOpen(true)} />
         <OfflineBanner />

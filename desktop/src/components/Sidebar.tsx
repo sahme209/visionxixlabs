@@ -7,6 +7,24 @@ import type { CustomerView } from "../App";
 import { CUSTOMER_NAVIGATION } from "../lib/customerNavigation";
 import { DESKTOP_VERSION } from "../lib/desktopMetadata";
 import type { DesktopUsageRead } from "../lib/useDesktopUsage";
+import type { NeedsYouCounts } from "../lib/needsYouCounts";
+import type { NavigationIntent } from "../lib/navigationIntent";
+
+/** A "needs you" count shown beside a navigation item. Hidden when unknown or zero. */
+interface NeedsYouBadge { key: string; count: number; label: string; tone: "amber" | "red"; intent: NavigationIntent }
+
+export function needsYouBadges(view: CustomerView, counts?: NeedsYouCounts): NeedsYouBadge[] {
+  if (!counts) return [];
+  const badges: NeedsYouBadge[] = [];
+  const plural = (count: number, one: string, many: string) => `${count} ${count === 1 ? one : many}`;
+  if (view === "deployment-requests" && counts.approvals) badges.push({ key: "approvals", count: counts.approvals, tone: "amber",
+    label: plural(counts.approvals, "approval waiting on you", "approvals waiting on you"), intent: { view, filter: "approvals_waiting" } });
+  if (view === "deployment-requests" && counts.failedRuns) badges.push({ key: "failed", count: counts.failedRuns, tone: "red",
+    label: plural(counts.failedRuns, "failed run in the last day", "failed runs in the last day"), intent: { view, filter: "failed_runs" } });
+  if (view === "tickets" && counts.tickets) badges.push({ key: "tickets", count: counts.tickets, tone: "amber",
+    label: plural(counts.tickets, "open ticket assigned to you", "open tickets assigned to you"), intent: { view, filter: "assigned_to_me" } });
+  return badges;
+}
 
 interface NavItem {
   id: CustomerView;
@@ -30,9 +48,10 @@ export const CUSTOMER_NAV_GROUPS: NavGroup[] = CUSTOMER_NAVIGATION.map(group => 
   ...group, items: group.items.map(item => ({ ...item, Icon: customerIcons[item.id] })),
 }));
 
+const toggleShortcut = typeof navigator !== "undefined" && /Mac/i.test(navigator.platform || navigator.userAgent) ? "⌘\\" : "Ctrl+\\";
 const creditAmount = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" });
 
-export function Sidebar({ activeView, onNavigate, onOpenWelcome, homeVisible = false, compact = false, onToggleCompact, identity, usage, onOpenUsage, onOpenCommands, onSignOut }: { activeView: CustomerView; onNavigate: (view: CustomerView) => void; onOpenWelcome?: () => void; homeVisible?: boolean; compact?: boolean; onToggleCompact?: () => void; identity?: VerifiedDesktopIdentity; usage?: DesktopUsageRead; onOpenUsage?: (button: HTMLButtonElement) => void; onOpenCommands?: () => void; onSignOut?: () => void }) {
+export function Sidebar({ activeView, onNavigate, onOpenWelcome, homeVisible = false, compact = false, onToggleCompact, identity, usage, onOpenUsage, onOpenCommands, onSignOut, needsYou, onOpenNeedsYou }: { activeView: CustomerView; onNavigate: (view: CustomerView) => void; onOpenWelcome?: () => void; homeVisible?: boolean; compact?: boolean; onToggleCompact?: () => void; identity?: VerifiedDesktopIdentity; usage?: DesktopUsageRead; onOpenUsage?: (button: HTMLButtonElement) => void; onOpenCommands?: () => void; onSignOut?: () => void; needsYou?: NeedsYouCounts; onOpenNeedsYou?: (intent: NavigationIntent) => void }) {
   const [openGroups, setOpenGroups] = useState<Record<string, boolean>>(() =>
     Object.fromEntries(CUSTOMER_NAV_GROUPS.map((group) => [
       group.kind,
@@ -66,10 +85,10 @@ export function Sidebar({ activeView, onNavigate, onOpenWelcome, homeVisible = f
           <img src="/brand/v19-mark.svg" alt="" className="h-[29px] w-8 shrink-0 object-contain" />
           {!compact && <span className="studio-brand-name">V19</span>}
         </button>
-        {onToggleCompact && !compact && <button type="button" onClick={onToggleCompact} aria-label="Collapse sidebar" title="Collapse sidebar"
+        {onToggleCompact && !compact && <button type="button" onClick={onToggleCompact} aria-label="Collapse sidebar" aria-keyshortcuts="Meta+Backslash Control+Backslash" title={`Collapse sidebar (${toggleShortcut})`}
           className="studio-rail-toggle no-drag ml-auto"><PanelLeftClose aria-hidden="true" size={16} /></button>}
       </div>
-      {onToggleCompact && compact && <button type="button" onClick={onToggleCompact} aria-label="Expand sidebar" title="Expand sidebar"
+      {onToggleCompact && compact && <button type="button" onClick={onToggleCompact} aria-label="Expand sidebar" aria-keyshortcuts="Meta+Backslash Control+Backslash" title={`Expand sidebar (${toggleShortcut})`}
         className="studio-rail-toggle no-drag mx-auto mt-2"><PanelLeftOpen aria-hidden="true" size={16} /></button>}
       {!compact && identity && (
         <details className="studio-rail-workspace" ref={workspaceDetails.ref} onKeyDown={workspaceDetails.onKeyDown} onBlur={workspaceDetails.onBlur}>
@@ -96,18 +115,31 @@ export function Sidebar({ activeView, onNavigate, onOpenWelcome, homeVisible = f
               </button>}
               <div id={panelId} hidden={!isOpen} className={isOpen ? "studio-rail-rows" : undefined}>
                 {group.kind === "deployment" && onOpenWelcome && (
-                  <button type="button" onClick={onOpenWelcome} aria-current={homeVisible ? "page" : undefined} className="sidebar-item w-full">
+                  <button type="button" title="Home" onClick={onOpenWelcome} aria-current={homeVisible ? "page" : undefined} className="sidebar-item w-full">
                     <House aria-hidden="true" className="h-4 w-4 shrink-0" />
                     <span className={compact ? "sr-only" : undefined}>Home</span>
                   </button>
                 )}
                 {group.items.map((item) => {
                   const isActive = !homeVisible && activeView === item.id;
-                  return (
-                    <button title={item.title ?? item.label} key={item.id} type="button" aria-current={isActive ? "page" : undefined} onClick={() => onNavigate(item.id)} className="sidebar-item w-full">
-                      <item.Icon aria-hidden className="h-4 w-4 shrink-0" />
+                  const badges = needsYouBadges(item.id, needsYou);
+                  const summary = badges.map(badge => badge.label).join(", ");
+                  const button = (
+                    <button title={summary ? `${item.title ?? item.label} · ${summary}` : item.title ?? item.label} key={item.id} type="button" aria-current={isActive ? "page" : undefined} onClick={() => onNavigate(item.id)} className="sidebar-item w-full">
+                      <span className="studio-rail-icon"><item.Icon aria-hidden className="h-4 w-4 shrink-0" />{compact && badges.length > 0 && <span aria-hidden="true" className="studio-rail-dot" data-tone={badges.some(badge => badge.tone === "red") ? "red" : "amber"} />}</span>
                       <span className={compact ? "sr-only" : undefined}>{item.label}</span>
+                      {compact && summary && <span className="sr-only">, {summary}</span>}
                     </button>
+                  );
+                  if (compact || badges.length === 0) return button;
+                  return (
+                    <div key={item.id} className="studio-rail-item-row">
+                      {button}
+                      <span className="studio-rail-badges">
+                        {badges.map(badge => <button key={badge.key} type="button" className="studio-rail-badge" data-tone={badge.tone} aria-label={`${badge.label}. Open ${item.label}`} title={badge.label}
+                          onClick={() => onOpenNeedsYou ? onOpenNeedsYou(badge.intent) : onNavigate(item.id)}>{badge.count > 99 ? "99+" : badge.count}</button>)}
+                      </span>
+                    </div>
                   );
                 })}
               </div>
