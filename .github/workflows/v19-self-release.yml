@@ -71,9 +71,9 @@ jobs:
           set -euo pipefail
           status=$(gh api "repos/$GITHUB_REPOSITORY/compare/$COMMIT...main" -q .status)
           case "$status" in identical|ahead) ;; *) echo "::error::$COMMIT is not on main ($status)"; exit 1;; esac
-          # This run's own jobs are check runs on the same commit; leave them out.
-          mine="/actions/runs/$GITHUB_RUN_ID/"
-          runs=$(gh api "repos/$GITHUB_REPOSITORY/commits/$COMMIT/check-runs?per_page=100" --jq "[.check_runs[] | select((.html_url // \"\") | contains(\"$mine\") | not)]")
+          # Release runs (this one and earlier ones, e.g. one started before CI finished) are check
+          # runs on the same commit too. They are not the commit's CI, so leave them out.
+          runs=$(gh api "repos/$GITHUB_REPOSITORY/commits/$COMMIT/check-runs?per_page=100" --jq '[.check_runs[] | select(.name != "Verify the release" and (.name | startswith("Release to ") | not))]')
           failing=$(jq '[.[] | select(.conclusion == "failure" or .conclusion == "cancelled" or .conclusion == "timed_out")] | length' <<<"$runs")
           pending=$(jq '[.[] | select(.status != "completed")] | length' <<<"$runs")
           [ "$failing" = "0" ] && [ "$pending" = "0" ] || { echo "::error::$COMMIT has $failing failing and $pending unfinished checks"; exit 1; }
