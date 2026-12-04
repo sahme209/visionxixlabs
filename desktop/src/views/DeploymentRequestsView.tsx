@@ -38,7 +38,9 @@ import { PageTabPanel, PageTabs } from "../components/PageTabs";
 import { DEPLOYMENT_STARTED_EVENT } from "../lib/deploymentEvents";
 import { readRememberedTab, writeRememberedTab } from "../lib/rememberedTab";
 import { subscribeNavigationIntent, takeNavigationIntent } from "../lib/navigationIntent";
-import { isRunningRun } from "../lib/needsYouCounts";
+import { isRunningRun, recentFailedRuns, type NeedsYouCounts } from "../lib/needsYouCounts";
+import { NeedsYouPanel } from "../components/deploy/NeedsYouPanel";
+import { openDeploySection } from "../lib/deploymentEvents";
 import { ExternalLink, ViewShell } from "../components/Primitives";
 import { desktopClient, type DeploymentExecution, type DeploymentOutcomeSummaryDto } from "../lib/desktopClient";
 import { canRollBackTo } from "../lib/rollbackEligibility";
@@ -282,10 +284,12 @@ function friendlyLoadError(code: string): string {
   return KNOWN_LOAD_ERRORS[code] ?? plainError(code, "Deployment requests couldn't be loaded. Try again shortly.");
 }
 
-export function DeploymentRequestsView({ active = true, ownerEmail, onConnectGithub, onIntakeOpenChange, savedRelease, savedReleaseSection, resumeIntake, onReviewAgentPlans, onRecoverSavedRelease, activityWorkspace, onInspectReleaseBatches, pendingPlaybookAttempts, releaseClosureDrafts, deployArea, planBlockedReason, deployBlockedReason }: {
+export function DeploymentRequestsView({ active = true, needsYou, ownerEmail, onConnectGithub, onIntakeOpenChange, savedRelease, savedReleaseSection, resumeIntake, onReviewAgentPlans, onRecoverSavedRelease, activityWorkspace, onInspectReleaseBatches, pendingPlaybookAttempts, releaseClosureDrafts, deployArea, planBlockedReason, deployBlockedReason }: {
   /** Opens the GitHub connection (Settings → Integrations). */
   onConnectGithub?: () => void;
   active?: boolean;
+  /** What put a dot on Deployments in the sidebar; shown at the top of the page with the action for each. */
+  needsYou?: NeedsYouCounts;
   /** The signed-in person's email, used to prefill the deployment owner on a new release plan. */
   ownerEmail?: string;
   onIntakeOpenChange?: (open: boolean) => void;
@@ -412,7 +416,7 @@ export function DeploymentRequestsView({ active = true, ownerEmail, onConnectGit
   const [executions, setExecutions] = useState<DeploymentExecution[]>([]);
   /** The run opened from the run squares or the environment board: its evidence row is shown, scrolled to and focused. */
   const [openedRunId, setOpenedRunId] = useState<string>();
-  const [runEvidenceOpen, setRunEvidenceOpen] = useState(false);
+  const [runEvidenceOpen, setRunEvidenceOpen] = useState(true);
   const [runFocusRequest, setRunFocusRequest] = useState(0);
   type DeploymentPageTab = "deploy" | "runs" | "releases";
   // Tabs keep the page to one stage at a time: Deploy (start a change), Runs (follow it), Planned releases.
@@ -432,32 +436,49 @@ export function DeploymentRequestsView({ active = true, ownerEmail, onConnectGit
       countLabel: runningCount ? `${runningCount} running now` : undefined, hint: runningCount ? `${runningCount} running now · follow running and recent deployments` : "Follow running and recent deployments" },
     { id: "releases" as const, label: "Planned releases", count: requests.length || undefined, hint: "Releases with a change window, owners, validation and rollback plan" },
   ], [deployArea, runningCount, requests.length]);
+  // Runs splits into its own sub-tabs so the page never turns into one long scroll.
+  type RunsSection = "pipeline" | "environments" | "history";
+  const runsSectionsId = useId();
+  const [runsSection, setRunsSectionState] = useState<RunsSection>(() => readRememberedTab<RunsSection>(RUNS_SECTION_KEY, ["pipeline", "environments", "history"], "pipeline"));
+  const setRunsSection = useCallback((next: RunsSection) => { setRunsSectionState(next); writeRememberedTab(RUNS_SECTION_KEY, next); }, []);
+  /** Set by the sidebar's failed-run count: opens the newest failed run once runs have loaded. */
+  const openFailedRunWhenLoaded = useRef(false);
+  const reviewApprovals = useCallback(() => {
+    if (!deployArea) return;
+    setPageTab("deploy");
+    openDeploySection("approvals");
+    requestAnimationFrame(() => {
+      const approvals = document.getElementById("deploy-approvals");
+      approvals?.scrollIntoView?.({ block: "start", behavior: "smooth" });
+      if (approvals) { approvals.tabIndex = -1; approvals.focus({ preventScroll: true }); }
+    });
+  }, [deployArea, setPageTab]);
   // Sidebar counts and the command menu can open a specific part of this page.
   useEffect(() => {
     const apply = () => {
       const intent = takeNavigationIntent("deployment-requests");
       if (!intent) return;
-      if (intent.filter === "runs" || intent.filter === "failed_runs") { setPageTab("runs"); return; }
+      if (intent.filter === "failed_runs") { openFailedRunWhenLoaded.current = true; setPageTab("runs"); setRunsSection("history"); return; }
+      if (intent.filter === "runs") { setPageTab("runs"); return; }
       if (intent.filter === "releases") { setPageTab("releases"); return; }
-      if (deployArea) {
-        setPageTab("deploy");
-        requestAnimationFrame(() => {
-          const approvals = document.getElementById("deploy-approvals");
-          approvals?.scrollIntoView?.({ block: "start", behavior: "smooth" });
-          if (approvals) { approvals.tabIndex = -1; approvals.focus({ preventScroll: true }); }
-        });
-      }
+      reviewApprovals();
     };
     apply();
     return subscribeNavigationIntent(apply);
-  }, [deployArea, setPageTab]);
-  const openRun = useCallback((executionId: string) => { setPageTab("runs"); setOpenedRunId(executionId); setRunEvidenceOpen(true); setRunFocusRequest(n => n + 1); }, []);
+  }, [deployArea, setPageTab, setRunsSection, reviewApprovals]);
+  const openRun = useCallback((executionId: string) => { setPageTab("runs"); setRunsSection("history"); setOpenedRunId(executionId); setRunEvidenceOpen(true); setRunFocusRequest(n => n + 1); }, []);
   useEffect(() => {
     if (!runFocusRequest || !openedRunId) return;
     const row = document.getElementById(`workflow-run-${openedRunId}`);
     row?.scrollIntoView?.({ block: "center", behavior: "smooth" });
     row?.focus({ preventScroll: true });
   }, [runFocusRequest]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (!openFailedRunWhenLoaded.current || !executions.length) return;
+    openFailedRunWhenLoaded.current = false;
+    const newest = recentFailedRuns(executions, Date.now()).sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt))[0];
+    if (newest) openRun(newest.id);
+  }, [executions, openRun]);
   const [terraformReviewKey, setTerraformReviewKey] = useState<string>();
 
   const loadExecutions = useCallback(async () => {
@@ -847,7 +868,7 @@ export function DeploymentRequestsView({ active = true, ownerEmail, onConnectGit
           <h1 className="text-2xl font-semibold tracking-tight">Deployments</h1>
           <p className="text-sm text-zinc-500 mt-0.5">
             {deployArea
-              ? "Deploy a change now, or plan a release that needs a change window, named owners and a rollback plan."
+              ? "Deploy a change now, or plan a release with a change window, owners and a rollback plan."
               : "Plan, approve, release, and verify changes."}
           </p>
         </div>
@@ -871,14 +892,26 @@ export function DeploymentRequestsView({ active = true, ownerEmail, onConnectGit
         </div>
       </div>
 
+      {!showForm && <NeedsYouPanel executions={executions} approvals={needsYou?.approvals} approvalTitles={needsYou?.items.filter(item => item.kind === "approval").map(item => item.title)} onOpenRun={openRun} onReviewApprovals={deployArea ? reviewApprovals : undefined} />}
       {!loading && !loadError && !showForm && <LoadedReleaseSummary requests={requests} runs={executions} onOpenRun={openRun} />}
       <PageTabs idPrefix={pageTabsId} label="Deployment stages" current={pageTab} onChange={setPageTab} tabs={pageTabs} />
       {deployArea && <PageTabPanel tabsPrefix={pageTabsId} id="deploy" current={pageTab}>
         {!showForm && deployArea && <div ref={deployRegion} tabIndex={-1} className="outline-hidden">{deployArea}</div>}
       </PageTabPanel>}
       <PageTabPanel tabsPrefix={pageTabsId} id="runs" current={pageTab}>
-        {!showForm && <PipelineRunMap onConnectGithub={onConnectGithub} />}
-        <EnvironmentBoard executions={executions} onSelectRun={openRun} />
+        <PageTabs idPrefix={runsSectionsId} label="Run views" className="studio-sub-tabs" current={runsSection} onChange={setRunsSection} tabs={[
+          { id: "pipeline", label: "Live pipeline", hint: "Every stage of a CI run, with gated stages decided here" },
+          { id: "environments", label: "By environment", hint: "What is deployed to each environment right now" },
+          { id: "history", label: "Run history", hint: "What GitHub reported for recent deploy runs, with rollback and evidence" },
+        ]} />
+        <PageTabPanel tabsPrefix={runsSectionsId} id="pipeline" current={runsSection}>
+          {!showForm && <PipelineRunMap onConnectGithub={onConnectGithub} />}
+        </PageTabPanel>
+        <PageTabPanel tabsPrefix={runsSectionsId} id="environments" current={runsSection}>
+          <EnvironmentBoard executions={executions} onSelectRun={openRun} />
+        </PageTabPanel>
+        <PageTabPanel tabsPrefix={runsSectionsId} id="history" current={runsSection}>
+        {executions.length === 0 && <p className="glass-card p-4 text-sm text-zinc-400">No deploy runs yet. Runs show up here once you deploy from the Deploy tab.</p>}
         {executions.length > 0 && (
           <section className="glass-card p-4" aria-label="Workflow execution evidence">
             <div className="flex items-center justify-between gap-3">
@@ -919,7 +952,7 @@ export function DeploymentRequestsView({ active = true, ownerEmail, onConnectGit
             </div></details>
           </section>
         )}
-
+        </PageTabPanel>
       </PageTabPanel>
       <PageTabPanel tabsPrefix={pageTabsId} id="releases" current={pageTab}>
         {resumeIntake && <p role="status" className="glass-card p-3 text-sm text-zinc-300">Your release plan is still in progress. Finish or leave it before opening another saved release.</p>}
@@ -1393,6 +1426,7 @@ export function formatOutcomeDuration(seconds: number): string {
 }
 
 const DEPLOYMENT_TAB_KEY = "v19.deployments.tab";
+const RUNS_SECTION_KEY = "v19.deployments.runs-section";
 
 function LoadedReleaseSummary({requests, runs, onOpenRun}: {requests: DeploymentRequestSummary[]; runs: DeploymentExecution[]; onOpenRun?: (executionId: string) => void}) {
   // Recorded workflow outcomes over a stated window; unavailable stays unavailable, never zero.
@@ -1415,11 +1449,11 @@ function LoadedReleaseSummary({requests, runs, onOpenRun}: {requests: Deployment
   const rate = outcomes === undefined ? "…" : outcomes === null ? "Unavailable" : outcomes.successRate === null ? "—" : `${outcomes.successRate}%`;
   const median = outcomes === undefined ? "…" : outcomes === null ? "Unavailable" : outcomes.medianSeconds === null ? "—" : formatOutcomeDuration(outcomes.medianSeconds);
   const metrics: Array<{label: string; value: string; window?: string; title?: string; tone?: StatusTone; shape?: StatusShape}> = [
-    {label: "Planned releases", value: requests.length.toLocaleString()},
+    {label: "Planned releases", value: requests.length.toLocaleString(), tone: "blue", shape: "draft"},
     {label: "Submitted", value: requests.filter(request => request.status === "submitted").length.toLocaleString(), tone: "amber", shape: "waiting"},
     {label: "Run success rate", value: rate, window: windowLabel, ...(outcomes?.successRate != null ? {tone: "green" as const, shape: "success" as const} : {}),
       title: outcomes ? `${outcomes.succeeded} succeeded, ${outcomes.failed} failed of ${outcomes.recorded} recorded workflow runs${outcomes.truncated ? " (first 5,000)" : ""}` : undefined},
-    {label: "Median time to complete", value: median, window: windowLabel, title: "From recorded dispatch to recorded completion, queue time included"},
+    {label: "Median time to complete", value: median, window: windowLabel, tone: "blue", shape: "dot", title: "From recorded dispatch to recorded completion, queue time included"},
   ];
   const split = outcomes && outcomes.recorded > 0 ? [
     {key: "succeeded", count: outcomes.succeeded, tone: "green", label: "succeeded"},

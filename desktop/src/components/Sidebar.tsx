@@ -17,10 +17,11 @@ export function needsYouBadges(view: CustomerView, counts?: NeedsYouCounts): Nee
   if (!counts) return [];
   const badges: NeedsYouBadge[] = [];
   const plural = (count: number, one: string, many: string) => `${count} ${count === 1 ? one : many}`;
+  // Most urgent first: the dot on the icon-only sidebar takes the first badge's colour and opens it.
+  if (view === "deployment-requests" && counts.failedRuns) badges.push({ key: "failed", count: counts.failedRuns, tone: "red",
+    label: plural(counts.failedRuns, "failed deploy in the last day", "failed deploys in the last day"), intent: { view, filter: "failed_runs" } });
   if (view === "deployment-requests" && counts.approvals) badges.push({ key: "approvals", count: counts.approvals, tone: "amber",
     label: plural(counts.approvals, "approval waiting on you", "approvals waiting on you"), intent: { view, filter: "approvals_waiting" } });
-  if (view === "deployment-requests" && counts.failedRuns) badges.push({ key: "failed", count: counts.failedRuns, tone: "red",
-    label: plural(counts.failedRuns, "failed run in the last day", "failed runs in the last day"), intent: { view, filter: "failed_runs" } });
   if (view === "tickets" && counts.tickets) badges.push({ key: "tickets", count: counts.tickets, tone: "amber",
     label: plural(counts.tickets, "open ticket assigned to you", "open tickets assigned to you"), intent: { view, filter: "assigned_to_me" } });
   return badges;
@@ -124,9 +125,13 @@ export function Sidebar({ activeView, onNavigate, onOpenWelcome, homeVisible = f
                   const isActive = !homeVisible && activeView === item.id;
                   const badges = needsYouBadges(item.id, needsYou);
                   const summary = badges.map(badge => badge.label).join(", ");
+                  const urgent = badges[0];
+                  // Icon-only: the dot is the only signal, so the icon opens exactly what it points at.
+                  const open = () => compact && urgent ? (onOpenNeedsYou ? onOpenNeedsYou(urgent.intent) : onNavigate(item.id)) : onNavigate(item.id);
+                  const title = summary ? `${item.title ?? item.label} · ${summary}${compact ? ". Click to open it." : ""}` : item.title ?? item.label;
                   const button = (
-                    <button title={summary ? `${item.title ?? item.label} · ${summary}` : item.title ?? item.label} key={item.id} type="button" aria-current={isActive ? "page" : undefined} onClick={() => onNavigate(item.id)} className="sidebar-item w-full">
-                      <span className="studio-rail-icon"><item.Icon aria-hidden className="h-4 w-4 shrink-0" />{compact && badges.length > 0 && <span aria-hidden="true" className="studio-rail-dot" data-tone={badges.some(badge => badge.tone === "red") ? "red" : "amber"} />}</span>
+                    <button title={title} key={item.id} type="button" aria-current={isActive ? "page" : undefined} onClick={open} className="sidebar-item w-full">
+                      <span className="studio-rail-icon"><item.Icon aria-hidden className="h-4 w-4 shrink-0" />{compact && urgent && <span aria-hidden="true" className="studio-rail-dot" data-tone={urgent.tone} />}</span>
                       <span className={compact ? "sr-only" : undefined}>{item.label}</span>
                       {compact && summary && <span className="sr-only">, {summary}</span>}
                     </button>

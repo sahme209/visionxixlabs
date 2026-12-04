@@ -376,9 +376,9 @@ function PluginsSkillsSession({ initialFilter="all",onReturnToBot,onOpenSettings
 
         <dl className="studio-catalog-summary" aria-label="Catalogue summary">
           {([
-            ["Connected catalogue apps", connectionCount], ["Enabled skills", enabledSkillCount],
-            ["Read-only cloud connections", readOnlyCloudCount], ["Overdue validations", validationOverdue],
-          ] as const).map(([label, value]) => <div key={label}>
+            ["Connected catalogue apps", connectionCount, "blue"], ["Enabled skills", enabledSkillCount, "green"],
+            ["Read-only cloud connections", readOnlyCloudCount, "blue"], ["Overdue validations", validationOverdue, "amber"],
+          ] as const).map(([label, value, tone]) => <div key={label} className="studio-stat" data-tone={value ? tone : "muted"}>
             <dt>{label}</dt><dd>{value ?? <><span aria-hidden="true">—</span><span className="sr-only">Unavailable</span></>}</dd>
           </div>)}
         </dl>
