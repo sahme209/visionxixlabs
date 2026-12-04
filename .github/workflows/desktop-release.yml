@@ -203,7 +203,7 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           retention-days: 3
-          name: axiom-sbom
+          name: v19-sbom
           path: axiom-agent.sbom.cdx.json
           if-no-files-found: error
 
@@ -230,7 +230,7 @@ jobs:
       - uses: actions/upload-artifact@v7
         with:
           retention-days: 3
-          name: axiom-sbom-provenance
+          name: v19-sbom-provenance
           path: candidate-sbom.json
           if-no-files-found: error
 
@@ -511,7 +511,7 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           retention-days: 3
-          name: axiom-${{ matrix.label }}
+          name: v19-${{ matrix.label }}
           path: |
             desktop/src-tauri/target/${{ matrix.target }}/release/bundle/**/*.dmg
             desktop/src-tauri/target/${{ matrix.target }}/release/bundle/**/*.msi
@@ -595,7 +595,7 @@ jobs:
             });
           }
           const graph = JSON.parse(fs.readFileSync('candidate-artifacts.json'));
-          const requiredArtifacts = new Set(['axiom-macos-arm', 'axiom-macos-intel', 'axiom-windows-x64', 'axiom-linux-x64', 'axiom-sbom', 'axiom-sbom-provenance']);
+          const requiredArtifacts = new Set(['v19-macos-arm', 'v19-macos-intel', 'v19-windows-x64', 'v19-linux-x64', 'v19-sbom', 'v19-sbom-provenance']);
           if (graph.total_count !== 6 || !Array.isArray(graph.artifacts) || graph.artifacts.length !== 6) throw Error('Incomplete same-run artifact graph');
           const rawArtifacts = graph.artifacts.map(artifact => {
             if (!Number.isSafeInteger(artifact.id) || artifact.id < 1 || !requiredArtifacts.delete(artifact.name) || artifact.expired !== false || artifact.workflow_run?.id !== Number(CANDIDATE_RUN_ID) || artifact.workflow_run?.head_sha !== SOURCE_SHA || !/^sha256:[a-f0-9]{64}$/.test(artifact.digest)) throw Error('Candidate artifact source mismatch');
@@ -690,7 +690,7 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           retention-days: 3
-          name: axiom-verified-candidate
+          name: v19-verified-candidate
           path: flat/*
           if-no-files-found: error
 
@@ -1078,7 +1078,7 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           retention-days: 3
-          name: axiom-publication-verification
+          name: v19-publication-verification
           path: ${{ runner.temp }}/publication-verification.json
           if-no-files-found: ignore
 

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { ExternalLink } from "./Primitives";
 import { desktopClient, type PipelineAnnotation, type PipelineGate, type PipelineJob, type PipelineJobLog, type PipelineNode, type PipelineEvidence, type PipelineEvidenceKind, type PipelineNodeStatus, type PipelineRunAction, type PipelineRunGraph, type PipelineRunList, type PipelineStep } from "../lib/desktopClient";
 import "./PipelineRunMap.css";
@@ -268,19 +268,46 @@ function placeNodes(graph: PipelineRunGraph, expanded: Set<string>) {
   return { pos, width: PAD * 2 + (cols - 1) * COL_W + NODE_W, height: Math.max(height - GAP_Y - TAB_H + PAD + 36, 140) };
 }
 
+const MIN_ZOOM = 0.3;
+const MIN_BOX_H = 180;
+const MAX_BOX_H = 608;
+const ZOOM_BAR_H = 56;
+
+/** Width of an element, kept current as the window or panel resizes. */
+function useElementWidth(ref: RefObject<HTMLElement | null>): number {
+  const [width, setWidth] = useState(0);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const update = () => setWidth(el.clientWidth);
+    update();
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(update);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [ref]);
+  return width;
+}
+
 function Canvas({ graph, selected, onSelect, onSelectJob }: { graph: PipelineRunGraph; selected: string | null; onSelect: (id: string | null) => void; onSelectJob: (nodeId: string, jobId: number) => void }) {
   const [expanded, setExpanded] = useState<Set<string>>(() => new Set());
-  const [zoom, setZoom] = useState(1);
+  // null = follow the panel: the whole map fits its width, centred. +/- switch to a fixed zoom.
+  const [manualZoom, setManualZoom] = useState<number | null>(null);
   const frame = useRef<HTMLDivElement>(null);
+  const frameWidth = useElementWidth(frame);
   const { pos, width, height } = useMemo(() => placeNodes(graph, expanded), [graph, expanded]);
   const critical = useMemo(() => { const p = graph.insights.criticalPath; return new Set(p.slice(1).map((id, i) => `${p[i]}>${id}`)); }, [graph.insights.criticalPath]);
   const toggle = (id: string) => setExpanded(cur => { const next = new Set(cur); if (next.has(id)) next.delete(id); else next.add(id); return next; });
-  const fit = () => { const w = frame.current?.clientWidth ?? width; setZoom(Math.max(0.4, Math.min(1, (w - 8) / width))); };
-  const zoomBy = (d: number) => setZoom(z => Math.round(Math.max(0.4, Math.min(1.6, z + d)) * 10) / 10);
+  const fitZoom = frameWidth > 0 ? Math.max(MIN_ZOOM, Math.min(1, (frameWidth - 24) / width)) : 1;
+  const zoom = manualZoom ?? fitZoom;
+  const fit = () => setManualZoom(null);
+  const zoomBy = (d: number) => setManualZoom(z => Math.round(Math.max(MIN_ZOOM, Math.min(1.6, (z ?? fitZoom) + d)) * 10) / 10);
+  // The box keeps the fitted height whatever the zoom, so the controls stay in the bottom-right corner.
+  const boxHeight = Math.round(Math.min(MAX_BOX_H, Math.max(MIN_BOX_H, height * fitZoom + ZOOM_BAR_H)));
   return (
     <div className="run-map-canvas-frame">
-      <div ref={frame} className="run-map-scroll">
-        <div style={{ width: width * zoom, height: height * zoom }}>
+      <div ref={frame} className="run-map-scroll" style={{ height: boxHeight }}>
+        <div className="run-map-canvas-centre" style={{ width: width * zoom, height: height * zoom }}>
           <div className="run-map-canvas" style={{ width, height, transform: zoom === 1 ? undefined : `scale(${zoom})` }}>
             <svg aria-hidden="true" width={width} height={height}>
               {graph.edges.map(e => {

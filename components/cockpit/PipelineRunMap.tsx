@@ -1,5 +1,5 @@
 "use client";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import Link from "next/link";
 import { StatusDot } from "./StatusDot";
 import type { StatusTone } from "@/lib/cockpit/statusTone";
@@ -310,22 +310,49 @@ function placeNodes(graph: RunGraph, expanded: Set<string>): { pos: Map<string, 
 const GATE_TAB: Record<RunGate["state"], string> = { pending: "border-amber-300/50 bg-amber-300/10 text-amber-100", approved: "border-emerald-400/40 bg-emerald-400/10 text-emerald-100", rejected: "border-rose-400/45 bg-rose-400/10 text-rose-100", expired: "border-white/15 bg-white/5 text-zinc-300", other: "border-white/15 bg-white/5 text-zinc-300" };
 const GATE_WORD: Record<RunGate["state"], string> = { pending: "waiting", approved: "approved", rejected: "rejected", expired: "expired", other: "" };
 
+const MIN_ZOOM = 0.3;
+const MIN_BOX_H = 180;
+const MAX_BOX_H = 620;
+const ZOOM_BAR_H = 56;
+
+/** Width of an element, kept current as the window or panel resizes. */
+function useElementWidth(ref: RefObject<HTMLElement | null>): number {
+  const [width, setWidth] = useState(0);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const update = () => setWidth(el.clientWidth);
+    update();
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(update);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [ref]);
+  return width;
+}
+
 function Canvas({ graph, selected, onSelect, onSelectJob }: { graph: RunGraph; selected: string | null; onSelect: (id: string | null) => void; onSelectJob: (nodeId: string, jobId: number) => void }) {
   const [expanded, setExpanded] = useState<Set<string>>(() => new Set());
-  const [zoom, setZoom] = useState(1);
+  // null = follow the panel: the whole map fits its width, centred. +/- switch to a fixed zoom.
+  const [manualZoom, setManualZoom] = useState<number | null>(null);
   const frame = useRef<HTMLDivElement>(null);
+  const frameWidth = useElementWidth(frame);
   const { pos, width, height } = useMemo(() => placeNodes(graph, expanded), [graph, expanded]);
   const critical = useMemo(() => {
     const path = graph.insights.criticalPath;
     return new Set(path.slice(1).map((id, i) => `${path[i]}>${id}`));
   }, [graph.insights.criticalPath]);
   const toggle = (id: string) => setExpanded((cur) => { const next = new Set(cur); if (next.has(id)) next.delete(id); else next.add(id); return next; });
-  const fit = () => { const w = frame.current?.clientWidth ?? width; setZoom(Math.max(0.4, Math.min(1, (w - 8) / width))); };
-  const zoomBy = (d: number) => setZoom((z) => Math.round(Math.max(0.4, Math.min(1.6, z + d)) * 10) / 10);
+  const fitZoom = frameWidth > 0 ? Math.max(MIN_ZOOM, Math.min(1, (frameWidth - 24) / width)) : 1;
+  const zoom = manualZoom ?? fitZoom;
+  const fit = () => setManualZoom(null);
+  const zoomBy = (d: number) => setManualZoom((z) => Math.round(Math.max(MIN_ZOOM, Math.min(1.6, (z ?? fitZoom) + d)) * 10) / 10);
+  // The box keeps the fitted height whatever the zoom, so the controls stay in the bottom-right corner.
+  const boxHeight = Math.round(Math.min(MAX_BOX_H, Math.max(MIN_BOX_H, height * fitZoom + ZOOM_BAR_H)));
   return (
     <div className="relative">
-      <div ref={frame} className="overflow-auto" style={{ maxHeight: 620 }}>
-        <div style={{ width: width * zoom, height: height * zoom }}>
+      <div ref={frame} className="overflow-auto pt-3" style={{ height: boxHeight }}>
+        <div className="mx-auto" style={{ width: width * zoom, height: height * zoom }}>
           <div className="relative origin-top-left" style={{ width, height, transform: zoom === 1 ? undefined : `scale(${zoom})` }}>
             <svg aria-hidden className="absolute inset-0" width={width} height={height}>
               {graph.edges.map((e) => {

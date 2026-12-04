@@ -55,7 +55,7 @@ function rawCandidate() {
     const attested = platform.startsWith("macos-");
     if (platform !== "sbom") put(cwd, `artifacts/${platform}/release-attestation-${platform}.env`, `platform=${platform}\nartifact_signed=${attested}\nartifact_notarized=${attested}\n`);
   }
-  json(cwd, "candidate-artifacts.json", { total_count: 6, artifacts: ["axiom-macos-arm", "axiom-macos-intel", "axiom-windows-x64", "axiom-linux-x64", "axiom-sbom", "axiom-sbom-provenance"].map((name, i) => ({ id: i + 1, name, expired: false, digest: `sha256:${"b".repeat(64)}`, workflow_run: { id: Number(expected.CANDIDATE_RUN_ID), head_sha: expected.SOURCE_SHA } })) });
+  json(cwd, "candidate-artifacts.json", { total_count: 6, artifacts: ["v19-macos-arm", "v19-macos-intel", "v19-windows-x64", "v19-linux-x64", "v19-sbom", "v19-sbom-provenance"].map((name, i) => ({ id: i + 1, name, expired: false, digest: `sha256:${"b".repeat(64)}`, workflow_run: { id: Number(expected.CANDIDATE_RUN_ID), head_sha: expected.SOURCE_SHA } })) });
   return cwd;
 }
 function flatten(cwd: string) { return nodeRun(nodeBlock("verify-candidate", "Validate and flatten candidate artifacts"), cwd); }
@@ -214,7 +214,7 @@ it("uploads the exact SBOM filename covered by provenance without action renamin
   expect(generation.with?.["upload-release-assets"]).toBe(false);
   const upload = workflow.jobs.sbom.steps.find(item => item.name === "Upload exact SBOM candidate bytes")!;
   expect(upload.uses).toBe("actions/upload-artifact@v7");
-  expect(upload.with).toMatchObject({ name: "axiom-sbom", path: "axiom-agent.sbom.cdx.json", "if-no-files-found": "error" });
+  expect(upload.with).toMatchObject({ name: "v19-sbom", path: "axiom-agent.sbom.cdx.json", "if-no-files-found": "error" });
 });
 
 it("accepts actual Axiom installer names with interior spaces at both verification boundaries", () => {

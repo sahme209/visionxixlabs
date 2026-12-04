@@ -173,3 +173,19 @@ it("re-runs a finished run with debug logs when asked", async () => {
   await waitFor(() => expect(m.control).toHaveBeenCalledWith(77, { repository: "acme/web", action: "rerun_failed", debug: true }));
   expect(await screen.findByText(/Debug logs are on for this attempt/)).toBeTruthy();
 });
+
+it("fits the whole map to a narrow panel and keeps the box height when zooming", async () => {
+  const spy = vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockImplementation(function (this: HTMLElement) { return this.classList.contains("run-map-scroll") ? 300 : 0; });
+  try {
+    render(createElement(PipelineRunMap));
+    await screen.findByRole("button", { name: /Build: Succeeded/ });
+    const canvas = document.querySelector(".run-map-canvas") as HTMLElement;
+    const box = document.querySelector(".run-map-scroll") as HTMLElement;
+    expect(canvas.style.transform).toMatch(/^scale\(0\.\d+\)$/);
+    const height = box.style.height;
+    fireEvent.click(screen.getByRole("button", { name: "Zoom in" }));
+    expect(box.style.height).toBe(height);
+    fireEvent.click(screen.getByRole("button", { name: "Fit to view" }));
+    expect(canvas.style.transform).toMatch(/^scale\(0\.\d+\)$/);
+  } finally { spy.mockRestore(); }
+});
