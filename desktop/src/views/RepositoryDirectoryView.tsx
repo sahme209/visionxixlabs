@@ -29,10 +29,10 @@ type Repository = z.output<typeof repositoryList>["repositories"][number];
 type Directory = {state: "loading" | "unavailable"} | {state: "ready"; rows: Repository[]};
 const pageSize = 8;
 const workflowFilters = [
-  {id: "all", label: "All repositories", summary: "repositories"},
-  {id: "success", label: "Successful workflow", summary: "successful workflows"},
-  {id: "failure", label: "Failed workflow", summary: "failed workflows"},
-  {id: "unrecorded", label: "No recorded workflow", summary: "without recorded workflow"},
+  {id: "all", label: "All repositories", summary: "repositories", tone: "blue"},
+  {id: "success", label: "Successful workflow", summary: "successful workflows", tone: "green"},
+  {id: "failure", label: "Failed workflow", summary: "failed workflows", tone: "red"},
+  {id: "unrecorded", label: "No recorded workflow", summary: "without recorded workflow", tone: "amber"},
 ] as const;
 type WorkflowFilter = (typeof workflowFilters)[number]["id"];
 type WorkflowSyncOrder = "" | "newest" | "oldest";
@@ -231,7 +231,7 @@ export function RepositoryDirectoryView({active, canRead, onOpenLocal, onConnect
     {canRead ? <>
       {directory.state === "ready" && <>
         <dl className="studio-repository-count" aria-label="Loaded repository summary">
-          {workflowFilters.map(({id, summary}, index) => <div key={id}>
+          {workflowFilters.map(({id, summary, tone}, index) => <div key={id} className="studio-stat" data-tone={counts[index] ? tone : "muted"}>
             <dt>{summary}</dt><dd>{counts[index].toLocaleString()}</dd>
           </div>)}
         </dl>

@@ -2112,9 +2112,27 @@ button.environment-board-cell:focus-visible { outline: 2px solid var(--app-focus
 .studio-needs-you-more { font-size: 12px; color: rgb(var(--neutral-zinc-400)); }
 
 /* Sub-tabs inside a page tab: a compact segmented control, so each job gets its own screen. */
-.studio-sub-tabs.studio-page-tabs { display: inline-flex; flex-wrap: wrap; gap: 2px; padding: 3px; border: 1px solid rgb(var(--neutral-white) / .1); border-radius: 10px; background: rgb(var(--neutral-white) / .03); margin-block: 4px 16px; }
+.studio-sub-tabs.studio-page-tabs { display: inline-flex; width: fit-content; max-width: 100%; flex-wrap: wrap; gap: 2px; padding: 3px; border: 1px solid rgb(var(--neutral-white) / .1); border-radius: 10px; background: rgb(var(--neutral-white) / .03); margin-block: 4px 16px; }
 .studio-sub-tabs.studio-page-tabs > button { padding: 6px 12px; border-radius: 7px; font-size: 12.5px; }
 .studio-sub-tabs.studio-page-tabs > button[aria-selected="true"] { background: rgb(var(--neutral-white) / .1); }
 .studio-sub-tabs.studio-page-tabs > button[aria-selected="true"]::after { display: none; }
-.studio-section-head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 12px 24px; }
+.studio-section-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 24px; }
 .studio-section-head .studio-sub-tabs.studio-page-tabs { margin-block: 0; }
+
+/* Compact page headers: one tight title line and one short line under it, so the work starts
+   near the top of every page. The id-level :not() outranks the older per-page heading rules. */
+.workspace-view:not(#v19-page) .workspace-content { padding-top: 20px; }
+#studio-workspace-content h1 { font-size: 22px; line-height: 1.25; font-weight: 550; letter-spacing: -.025em; }
+#studio-workspace-content h1 + p { margin-top: 2px; font-size: 13px; line-height: 1.5; max-width: 80ch; }
+.workspace-view:not(#v19-page) :is(.studio-settings-heading, .studio-docs-heading) { padding-bottom: 14px; }
+.workspace-view:not(#v19-page) .release-workspace-heading { padding-bottom: 0; }
+.workspace-view:not(#v19-page) .studio-home-summary { min-height: 60px; margin-top: 14px; }
+
+/* Summary numbers carry a colour key: blue counts, green good, amber waiting, red failed, grey when zero. */
+.studio-stat[data-tone] > dt::before { content: ""; display: inline-block; width: 7px; height: 7px; margin-inline-end: 7px; border-radius: 2px; vertical-align: 1px; background: var(--stat-tone); }
+.studio-stat[data-tone="blue"] { --stat-tone: var(--status-blue); }
+.studio-stat[data-tone="green"] { --stat-tone: var(--status-green); }
+.studio-stat[data-tone="amber"] { --stat-tone: var(--status-amber); }
+.studio-stat[data-tone="red"] { --stat-tone: var(--status-red); }
+.studio-stat[data-tone="red"] > dd { color: var(--status-red); }
+.studio-stat[data-tone="muted"] { --stat-tone: rgb(var(--neutral-zinc-600)); }

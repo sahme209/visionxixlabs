@@ -59,15 +59,12 @@ export function DeployLauncher({ identity, now: fixedNow, active = true, onOpenE
   return (
     <section aria-label="Deploy" className="space-y-4">
       <div className="studio-section-head">
-        <div>
-          <h2 className="text-lg font-semibold tracking-tight text-white">Deploy</h2>
-          <p className="mt-0.5 text-sm text-zinc-500">Start, follow or roll back a deployment. Environments, approvals and change windows are set in Settings → Environments.</p>
-        </div>
         <PageTabs idPrefix={sectionsId} label="Deploy sections" className="studio-sub-tabs" current={shown} onChange={setSection} tabs={[
           { id: "deploy", label: "Deploy to an environment", hint: "Pick an environment, check readiness and deploy" },
           { id: "approvals", label: "Approvals", count: approvalsWaiting || undefined, countLabel: approvalsWaiting ? `${approvalsWaiting} waiting on you` : undefined, hint: "Deploy and agent approvals waiting on you, and your own requests" },
           ...(live.length > 0 ? [{ id: "rings" as const, label: "Roll out by ring", hint: "Roll one release across tenant rings, one ring at a time" }] : []),
         ]} />
+        <p className="text-xs text-zinc-500">Environments, approval rules and change windows are set in {onOpenEnvironments ? <button type="button" className="underline decoration-white/20 underline-offset-2 hover:text-zinc-300" onClick={onOpenEnvironments}>Settings → Environments</button> : "Settings → Environments"}.</p>
       </div>
       {error && <p role="alert" className="text-[12px] text-rose-300">{error}</p>}
       <PageTabPanel tabsPrefix={sectionsId} id="deploy" current={shown} className="space-y-4">

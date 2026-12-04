@@ -868,7 +868,7 @@ export function DeploymentRequestsView({ active = true, needsYou, ownerEmail, on
           <h1 className="text-2xl font-semibold tracking-tight">Deployments</h1>
           <p className="text-sm text-zinc-500 mt-0.5">
             {deployArea
-              ? "Deploy a change now, or plan a release that needs a change window, named owners and a rollback plan."
+              ? "Deploy a change now, or plan a release with a change window, owners and a rollback plan."
               : "Plan, approve, release, and verify changes."}
           </p>
         </div>
@@ -1449,11 +1449,11 @@ function LoadedReleaseSummary({requests, runs, onOpenRun}: {requests: Deployment
   const rate = outcomes === undefined ? "…" : outcomes === null ? "Unavailable" : outcomes.successRate === null ? "—" : `${outcomes.successRate}%`;
   const median = outcomes === undefined ? "…" : outcomes === null ? "Unavailable" : outcomes.medianSeconds === null ? "—" : formatOutcomeDuration(outcomes.medianSeconds);
   const metrics: Array<{label: string; value: string; window?: string; title?: string; tone?: StatusTone; shape?: StatusShape}> = [
-    {label: "Planned releases", value: requests.length.toLocaleString()},
+    {label: "Planned releases", value: requests.length.toLocaleString(), tone: "blue", shape: "draft"},
     {label: "Submitted", value: requests.filter(request => request.status === "submitted").length.toLocaleString(), tone: "amber", shape: "waiting"},
     {label: "Run success rate", value: rate, window: windowLabel, ...(outcomes?.successRate != null ? {tone: "green" as const, shape: "success" as const} : {}),
       title: outcomes ? `${outcomes.succeeded} succeeded, ${outcomes.failed} failed of ${outcomes.recorded} recorded workflow runs${outcomes.truncated ? " (first 5,000)" : ""}` : undefined},
-    {label: "Median time to complete", value: median, window: windowLabel, title: "From recorded dispatch to recorded completion, queue time included"},
+    {label: "Median time to complete", value: median, window: windowLabel, tone: "blue", shape: "dot", title: "From recorded dispatch to recorded completion, queue time included"},
   ];
   const split = outcomes && outcomes.recorded > 0 ? [
     {key: "succeeded", count: outcomes.succeeded, tone: "green", label: "succeeded"},

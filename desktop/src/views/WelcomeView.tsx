@@ -43,9 +43,9 @@ interface RecentRelease extends SavedReleaseLink {
 }
 
 const releaseSummary = [
-  {key: "loaded", label: "Planned releases"},
-  {key: "draft", label: "Drafts"},
-  {key: "submitted", label: "Waiting for review"},
+  {key: "loaded", label: "Planned releases", tone: "blue"},
+  {key: "draft", label: "Drafts", tone: "muted"},
+  {key: "submitted", label: "Waiting for review", tone: "amber"},
 ] as const;
 type ReleaseCounts = Record<typeof releaseSummary[number]["key"] | "closed", number>;
 
@@ -380,7 +380,7 @@ function StudioWelcomeView({ active = true, workspace, onOpenSetup, askWorkspace
     ]}/>
     <PageTabPanel tabsPrefix={homeTabsId} id="overview" current={homeTab}>
     <dl aria-label="Loaded release summary" aria-busy={releases === undefined} className="studio-home-summary">
-      {releaseSummary.map(({key, label}) => <div key={key}>
+      {releaseSummary.map(({key, label, tone}) => <div key={key} className="studio-stat" data-tone={tone}>
         <dt>{label}</dt>
         <dd>{typeof ownedActivity?.counts?.[key] === "number" ? <AnimatedNumber value={ownedActivity.counts[key]}/> : "—"}</dd>
       </div>)}
