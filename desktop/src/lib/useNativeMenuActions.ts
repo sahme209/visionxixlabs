@@ -9,6 +9,7 @@
 import { useEffect, useEffectEvent } from "react";
 import { listen } from "@tauri-apps/api/event";
 import type { CustomerView } from "../App";
+import { requestUpdateCheck } from "./appUpdates";
 
 type MenuAction =
   | "open_settings"
@@ -58,6 +59,8 @@ export function useNativeMenuActions(setActiveView: (v: CustomerView) => void): 
         const fn = await listen<string>("menu://action", (event) => {
           if (cancelled) return;
           const payload = event.payload;
+          // App menu → Check for Updates…: the app-wide update notice runs the check and shows the result in place.
+          if (payload === "check_updates") { requestUpdateCheck(); return; }
           const view = customerViewForMenuAction(payload);
           if (view) navigate(view);
         });
