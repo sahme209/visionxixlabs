@@ -21,12 +21,13 @@ export type UpdatePhase =
   | { kind: "installing"; offer: UpdateOffer; downloaded: number; total: number | null }
   | { kind: "error"; message: string };
 
-export interface UpdateState { support: UpdateSupport | null | undefined; phase: UpdatePhase; dismissed: string | null }
+/** `announce` is on after a person picks "Check for Updates…" from the app menu, so the app-wide notice also reports "checking", "up to date" and errors. */
+export interface UpdateState { support: UpdateSupport | null | undefined; phase: UpdatePhase; dismissed: string | null; announce: boolean; checkRequest: number }
 
 const CHECK_EVERY_MS = 6 * 60 * 60 * 1000;
 const FIRST_CHECK_MS = 30_000;
 
-let state: UpdateState = { support: undefined, phase: { kind: "idle" }, dismissed: null };
+let state: UpdateState = { support: undefined, phase: { kind: "idle" }, dismissed: null, announce: false, checkRequest: 0 };
 const listeners = new Set<() => void>();
 function set(next: Partial<UpdateState>) { state = { ...state, ...next }; listeners.forEach((l) => l()); }
 
@@ -81,7 +82,16 @@ export async function installUpdate(): Promise<void> {
 }
 
 export function dismissOffer() {
-  if (state.phase.kind === "offer") set({ dismissed: `${state.phase.offer.kind}:${state.phase.offer.version}` });
+  if (state.phase.kind === "offer") set({ dismissed: `${state.phase.offer.kind}:${state.phase.offer.version}`, announce: false });
+}
+
+/** App menu → Check for Updates…: the app-wide notice runs the check (when this install may) and reports the result. */
+export function requestUpdateCheck() {
+  set({ announce: true, dismissed: null, checkRequest: state.checkRequest + 1 });
+}
+
+export function closeUpdateAnnouncement() {
+  set({ announce: false });
 }
 
 let timer: ReturnType<typeof setInterval> | null = null;
@@ -99,7 +109,7 @@ export function useAppUpdates(): UpdateState {
 
 /** For tests only. */
 export function resetAppUpdatesForTests() {
-  state = { support: undefined, phase: { kind: "idle" }, dismissed: null };
+  state = { support: undefined, phase: { kind: "idle" }, dismissed: null, announce: false, checkRequest: 0 };
   if (timer) clearInterval(timer);
   timer = null;
 }

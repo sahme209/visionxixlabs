@@ -1,25 +1,41 @@
 import { useEffect, useState } from "react";
 import { DESKTOP_DISTRIBUTION } from "../lib/distribution";
 import { useManagedPolicy } from "../lib/managedPolicyStore";
-import { checkForUpdate, dismissOffer, installUpdate, loadUpdateSupport, startBackgroundUpdateChecks, useAppUpdates, type UpdatePhase } from "../lib/appUpdates";
+import { checkForUpdate, closeUpdateAnnouncement, dismissOffer, installUpdate, loadUpdateSupport, startBackgroundUpdateChecks, useAppUpdates, type UpdatePhase } from "../lib/appUpdates";
 
 function progressText(phase: Extract<UpdatePhase, { kind: "installing" }>): string {
   const mb = (n: number) => (n / 1_048_576).toFixed(1);
   return phase.total ? `Downloading ${mb(phase.downloaded)} of ${mb(phase.total)} MB…` : phase.downloaded ? `Downloading ${mb(phase.downloaded)} MB…` : "Preparing the download…";
 }
 
-/** App-wide notice for a ready update or a withdrawn version. Also starts the background checks. */
+function NoticeRow({ children, onClose }: { children: string; onClose: () => void }) {
+  return <div role="status" className="flex shrink-0 flex-wrap items-center gap-3 border-b border-white/10 bg-white/4 px-4 py-2 text-[12px] text-zinc-200">
+    <span className="min-w-0 flex-1">{children}</span>
+    <button type="button" className="text-zinc-400 hover:text-zinc-200" onClick={onClose}>Close</button>
+  </div>;
+}
+
+/** App-wide notice for a ready update or a withdrawn version, and the result of a check started from the app menu. Also starts the background checks. */
 export function AppUpdateBanner() {
   const policy = useManagedPolicy();
   // The Microsoft Store edition is updated by the Store; organizations that set updateNotices:false decide when to upgrade.
   const enabled = DESKTOP_DISTRIBUTION === "direct" && policy !== null && policy.kind !== "invalid" && !(policy.kind === "ok" && !policy.policy.updateNotices);
-  const { support, phase, dismissed } = useAppUpdates();
+  const { support, phase, dismissed, announce, checkRequest } = useAppUpdates();
   useEffect(() => { void loadUpdateSupport(); }, []);
   useEffect(() => startBackgroundUpdateChecks(enabled && support?.supported === true), [enabled, support?.supported]);
+  useEffect(() => { if (checkRequest > 0 && enabled) void checkForUpdate("update"); }, [checkRequest, enabled]);
+  if (announce && !enabled) {
+    return <NoticeRow onClose={closeUpdateAnnouncement}>{DESKTOP_DISTRIBUTION === "microsoft_store" ? UNSUPPORTED.microsoft_store : "Updates for V19 are handled by your organization."}</NoticeRow>;
+  }
   if (!enabled) return null;
   if (phase.kind === "installing") {
     return <div role="status" className="shrink-0 border-b border-white/10 bg-white/4 px-4 py-2 text-[12px] text-zinc-200">Updating to V19 {phase.offer.version}. {progressText(phase)} V19 restarts when it's done.</div>;
   }
+  if (announce && support === null) return <NoticeRow onClose={closeUpdateAnnouncement}>Update information is unavailable in this copy of V19.</NoticeRow>;
+  if (announce && support && !support.supported) return <NoticeRow onClose={closeUpdateAnnouncement}>{UNSUPPORTED[support.reason] ?? UNSUPPORTED.development_build}</NoticeRow>;
+  if (announce && (support === undefined || phase.kind === "checking" || phase.kind === "idle")) return <NoticeRow onClose={closeUpdateAnnouncement}>Checking for updates…</NoticeRow>;
+  if (announce && phase.kind === "none" && support) return <NoticeRow onClose={closeUpdateAnnouncement}>{`V19 ${support.installedVersion} is up to date.`}</NoticeRow>;
+  if (announce && phase.kind === "error") return <NoticeRow onClose={closeUpdateAnnouncement}>{phase.message}</NoticeRow>;
   if (phase.kind !== "offer" || dismissed === `${phase.offer.kind}:${phase.offer.version}`) return null;
   const { offer } = phase;
   const rollback = offer.kind === "rollback";
