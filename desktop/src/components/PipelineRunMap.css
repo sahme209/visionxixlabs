@@ -113,7 +113,8 @@ html[data-theme="light"] .run-map-timeline .ticks, html[data-theme="light"] .run
 .run-map-jobs button[aria-current="true"] { background: rgba(255,255,255,.08); }
 .run-map-jobs .title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .run-map-canvas-frame { position: relative; }
-.run-map-scroll { overflow: auto; max-height: 38rem; }
+.run-map-scroll { overflow: auto; padding: .75rem 0 0; box-sizing: border-box; }
+.run-map-canvas-centre { margin: 0 auto; }
 .run-map-zoom { position: absolute; right: .75rem; bottom: .75rem; display: flex; border: 1px solid rgba(255,255,255,.12); border-radius: .4rem; overflow: hidden; background: rgb(var(--axiom-surface)); }
 .run-map-zoom button { padding: .2rem .55rem; font-size: .75rem; background: none; border: 0; color: inherit; cursor: pointer; }
 .run-map-zoom button + button { border-left: 1px solid rgba(255,255,255,.12); }
