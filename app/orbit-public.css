@@ -19,7 +19,7 @@ body:has(.site-navigation) main p { text-wrap:pretty; }
 body:has(.site-navigation) :is(a,button,input,textarea,select):focus-visible { outline:2px solid #bfbdb6; outline-offset:4px; }
 .site-navigation { background:#0a0908ed; border-color:var(--public-line); }
 .site-navigation.site-navigation--home { background:transparent; }
-.site-navigation > div { max-width:1128px; }
+.site-navigation > div { max-width:var(--public-rail); }
 .site-navigation a { letter-spacing:-.015em; }
 .site-navigation a[aria-current="page"] { color:#ffffff; }
 .site-navigation [role="dialog"],.site-navigation #more-navigation { background:#0a0908; }
@@ -32,7 +32,7 @@ body:has(.site-navigation) :is(a,button,input,textarea,select):focus-visible { o
 .public-doc-header { padding-bottom:2rem; border-bottom:1px solid var(--public-line); }
 .public-doc-header h1 { font-size:clamp(2.1rem,3.6vw,3.3rem); line-height:1.12; }
 .public-doc-header > p:last-child { max-width:68ch; color:var(--public-muted); line-height:1.85; }
-.public-doc-layout { max-width:1128px; grid-template-columns:240px minmax(0,1fr); }
+.public-doc-layout { max-width:var(--public-rail); grid-template-columns:240px minmax(0,1fr); }
 .public-doc-layout main { max-width:880px; }
 body:has(.site-navigation) main > section { scroll-margin-top:6rem; }
 body:has(.site-navigation) .bg-brand-ink { background-color:#0a0908; }
@@ -53,9 +53,9 @@ body:has(.site-navigation) .public-reading-page main { max-width:960px; }
 .public-reading-content p,.public-reading-content li { font-size:15px; line-height:1.85; }
 
 /* Exact-inspired editorial rhythm, using Axiom content and existing product facts. */
-.public-feature-section{max-width:1128px;margin-inline:auto;padding:96px 40px}
+.public-feature-section{max-width:var(--public-rail);margin-inline:auto;padding:96px var(--public-gutter)}
 /* Keep the follow-up outside the sticky containing block; reuse only its trailing padding. */
-.public-feature-followup{max-width:1128px;margin:-72px auto 0;padding:0 40px 72px}
+.public-feature-followup{max-width:var(--public-rail);margin:-72px auto 0;padding:0 var(--public-gutter) 72px}
 @media(max-width:700px){.public-feature-followup{margin-top:-40px;padding:0 20px 40px}}
 .public-section-intro{margin-bottom:34px}
 .public-section-intro>p,.public-feature-eyebrow{font-family:var(--font-mono),ui-monospace,monospace;font-size:11px;line-height:1.6;color:#858585;letter-spacing:.025em}
@@ -83,7 +83,7 @@ body:has(.site-navigation) .public-reading-page main { max-width:960px; }
 .public-boundary-list h3{color:#ffffff;font-size:15px;line-height:1.4;font-weight:500;letter-spacing:-.02em}
 .public-boundary-list p{color:#858585;font-size:12px;line-height:1.8;margin-top:8px}
 .public-boundary-list li>span{display:block;margin-bottom:10px;color:#858585;font-family:var(--font-mono),ui-monospace,monospace;font-size:10px}
-.public-catalog-page{max-width:1128px;margin-inline:auto;padding:112px 40px 80px}
+.public-catalog-page{max-width:var(--public-rail);margin-inline:auto;padding:112px var(--public-gutter) 80px}
 .public-catalog-section{padding-block:24px 64px}
 .public-connection-explainer{padding-block:16px 0}
 .public-integrations-map{background:var(--public-surface);border-color:#ffffff08;border-radius:14px;padding:30px}
@@ -91,7 +91,7 @@ body:has(.site-navigation) .public-reading-page main { max-width:960px; }
 .public-flow-section>h2{font-size:clamp(1.6rem,2.5vw,2rem);line-height:1.15}
 .public-catalog-page>details{margin-bottom:40px;border-color:#ffffff12;background:#0a0908}
 @media(max-width:700px){.public-product-features{padding-top:24px}.public-catalog-page{padding:96px 20px 64px}.public-catalog-section{padding-block:16px 40px}.public-integrations-map{padding:20px 14px}.public-flow-section{padding-block:40px}.public-boundary-list{padding-inline:17px}}
-.public-reading-marketing-page{max-width:1128px;margin-inline:auto;padding:112px 40px 80px}
+.public-reading-marketing-page{max-width:var(--public-rail);margin-inline:auto;padding:112px var(--public-gutter) 80px}
 .public-reading-marketing-page>section{margin-top:64px}
 .public-reading-marketing-page>.public-page-hero{margin-bottom:40px}
 .public-security-controls .public-feature-panel{margin-top:24px}
@@ -102,8 +102,8 @@ body:has(.site-navigation) .public-reading-page main { max-width:960px; }
 .public-security-boundary p{font-size:14px;color:#bfbdb6}
 .public-boundary-section{padding-block:48px 16px}
 .public-limits-panel{background:#171615;border-color:#ffffff12;padding:32px}
-.public-demo-page>main>section:first-child,.public-demo-page>main>p{max-width:1128px;padding-inline:40px}
-.public-demo-guides{max-width:1128px;margin-inline:auto;padding:64px 40px}
+.public-demo-page>main>section:first-child,.public-demo-page>main>p{max-width:var(--public-rail);padding-inline:var(--public-gutter)}
+.public-demo-guides{max-width:var(--public-rail);margin-inline:auto;padding:64px var(--public-gutter)}
 .public-demo-guide-panel{display:grid;grid-template-columns:minmax(0,.8fr) minmax(0,1.2fr);gap:64px;border-top:1px solid #ffffff12;padding-top:40px}
 .public-demo-guide-panel>div:last-child{background:var(--public-surface);border:0;border-radius:14px;padding:12px 26px}
 .public-demo-guide-panel>div:last-child>a{min-height:100px;padding-block:26px}
@@ -111,14 +111,14 @@ body:has(.site-navigation) .public-reading-page main { max-width:960px; }
 .public-doc-paths{display:grid;gap:22px}
 .public-doc-paths>section{background:#171615;border:1px solid #ffffff08;border-radius:12px;padding:28px 26px}
 .public-doc-paths>section h2{font-weight:500;letter-spacing:-.025em}
-.public-download-page>main>section{max-width:1128px;margin-inline:auto;padding-inline:40px}
+.public-download-page>main>section{max-width:var(--public-rail);margin-inline:auto;padding-inline:var(--public-gutter)}
 /* Full-bleed bands span the page; their inner rail lines up with everything else. */
 .public-download-page>main>section.border-y{max-width:none;padding-inline:0}
 .public-download-page>main>section:first-child{padding-bottom:56px}
 .public-download-page>main>section:first-child>div{gap:48px}
 .public-download-page #downloads>div:first-child{padding-top:0;border-top:0;margin-bottom:32px}
 .public-download-page section[aria-labelledby="installation-help"]>div{background:var(--public-surface);border-color:#ffffff08;border-radius:14px;padding:32px}
-body:has(.site-navigation) :is(.public-support-page,.public-pricing-page)>section{max-width:1128px;margin-inline:auto;padding-inline:40px}
+body:has(.site-navigation) :is(.public-support-page,.public-pricing-page)>section{max-width:var(--public-rail);margin-inline:auto;padding-inline:var(--public-gutter)}
 body:has(.site-navigation) :is(.public-support-page,.public-pricing-page)>section:first-of-type{padding-bottom:56px}
 body:has(.site-navigation) :is(.public-support-page,.public-pricing-page) h1{font-size:clamp(2.5rem,4.8vw,4.25rem);line-height:1.08;font-weight:500;letter-spacing:-.045em}
 body:has(.site-navigation) .public-pricing-page section[aria-label="How V19 is offered"]{gap:22px}
@@ -149,8 +149,8 @@ body:has(.site-navigation) .public-support-page > section:has(> div.mx-auto) { p
 }
 
 /* Functional public pages keep the same materials without decorative backdrops. */
-.public-contact-header { max-width:1128px; margin-inline:auto; padding:64px 40px 0; }
-.public-contact-body { display:grid; grid-template-columns:minmax(0,1.7fr) minmax(0,1fr); gap:48px; max-width:1128px; margin-inline:auto; padding:48px 40px 96px; }
+.public-contact-header { max-width:var(--public-rail); margin-inline:auto; padding:64px var(--public-gutter) 0; }
+.public-contact-body { display:grid; grid-template-columns:minmax(0,1.7fr) minmax(0,1fr); gap:48px; max-width:var(--public-rail); margin-inline:auto; padding:48px var(--public-gutter) 96px; }
 .public-contact-form { background:var(--public-surface); border:1px solid #ffffff08; border-radius:12px; padding:32px; }
 .public-contact-primary { display:inline-flex; align-items:center; justify-content:center; min-height:44px; gap:8px; border-radius:7px; padding:12px 20px; background:#ffffff; color:#0a0908; font-size:13px; font-weight:550; }
 .public-contact-primary:hover { background:white; }
@@ -161,13 +161,13 @@ body:has(.site-navigation) .public-support-page > section:has(> div.mx-auto) { p
 .public-contact-guide-links { border-top:1px solid #ffffff12; margin-top:28px; }
 .public-contact-guide-links a { display:flex; justify-content:space-between; align-items:center; gap:12px; min-height:52px; border-bottom:1px solid #ffffff12; font-size:13px; color:#bfbdb6; }
 .public-contact-topics button[aria-pressed="true"] { background:#ffffff; border-color:#ffffff; color:#0a0908; }
-.public-status-main { max-width:1128px; margin-inline:auto; padding:128px 40px 96px; }
+.public-status-main { max-width:var(--public-rail); margin-inline:auto; padding:128px var(--public-gutter) 96px; }
 .public-status-summary { display:flex; align-items:center; gap:24px; padding:32px; margin:32px 0 56px; border-radius:12px; border:1px solid #ffffff0d; background:var(--public-surface); }
 .public-status-components { display:grid; gap:14px; margin-bottom:48px; }
 .public-status-component { display:flex; align-items:start; gap:18px; padding:26px; background:#0a0908; border:1px solid #ffffff0d; border-radius:10px; }
 .public-status-links { display:flex; flex-wrap:wrap; justify-content:space-between; gap:20px; padding-top:24px; border-top:1px solid #ffffff12; color:#bfbdb6; font-size:13px; }
 .public-status-links a { display:inline-flex; min-height:44px; align-items:center; }
-.public-detail-page > :is(section,details) { max-width:1128px; margin-inline:auto; padding-inline:40px; }
+.public-detail-page > :is(section,details) { max-width:var(--public-rail); margin-inline:auto; padding-inline:var(--public-gutter); }
 @media (prefers-reduced-motion: reduce) {
   /* The server renders reveal styles inline before the browser can read the preference. */
   .public-trust-reveal {
@@ -387,17 +387,69 @@ body:has(.site-navigation) main :is(h1,h2) { font-weight:400; }
 @media (max-width: 860px) { .product-tour-panel { grid-template-columns: 1fr; } }
 
 /* One public rail (Dec 2026): every public section lines up with the navigation —
-   1128px wide with 40px gutters (1048px of content), 20px gutters on phones.
+   1200px of content (as on framer.com), 40px gutters, 20px below 1024px.
    Older sections used 1080/1200/1240/1280px containers, which left edges drifting. */
-:root{--public-rail:1128px;--public-gutter:40px}
-@media(max-width:700px){:root{--public-gutter:20px}}
+:root{--public-content:1200px;--public-gutter:40px;--public-rail:calc(var(--public-content) + 2 * var(--public-gutter))}
+@media(max-width:1023px){:root{--public-gutter:20px}}
 body:has(.site-navigation) :is(main,footer) .mx-auto:is(.max-w-\[1080px\],.max-w-\[1128px\],.max-w-\[1200px\],.max-w-\[1240px\],.max-w-\[1280px\],.max-w-6xl,.max-w-7xl),body:has(.site-navigation) main.mx-auto:is(.max-w-\[1080px\],.max-w-\[1128px\],.max-w-\[1200px\],.max-w-\[1240px\],.max-w-\[1280px\],.max-w-6xl,.max-w-7xl){max-width:var(--public-rail);padding-inline:var(--public-gutter)}
 /* A rail nested in a rail must not add a second gutter. */
 body:has(.site-navigation) :is(main:is(.max-w-\[1080px\],.max-w-\[1128px\],.max-w-\[1200px\],.max-w-\[1240px\],.max-w-\[1280px\],.max-w-6xl,.max-w-7xl),main :is(.max-w-\[1080px\],.max-w-\[1128px\],.max-w-\[1200px\],.max-w-\[1240px\],.max-w-\[1280px\],.max-w-6xl,.max-w-7xl),footer :is(.max-w-\[1080px\],.max-w-\[1128px\],.max-w-\[1200px\],.max-w-\[1240px\],.max-w-\[1280px\],.max-w-6xl,.max-w-7xl),.public-feature-section,.public-detail-page>section,.public-download-page>main>section:not(.border-y),.public-catalog-page,.public-reading-marketing-page) .mx-auto:is(.max-w-\[1080px\],.max-w-\[1128px\],.max-w-\[1200px\],.max-w-\[1240px\],.max-w-\[1280px\],.max-w-6xl,.max-w-7xl){max-width:none;padding-inline:0}
 body:has(.site-navigation) :is(.public-model-disclosure,.public-home-product,.product-tour){max-width:calc(var(--public-rail) - 2 * var(--public-gutter));margin-inline:auto}
-@media(max-width:1127px){body:has(.site-navigation) :is(.public-model-disclosure,.public-home-product,.product-tour){margin-inline:var(--public-gutter)}}
+@media(max-width:1279px){body:has(.site-navigation) :is(.public-model-disclosure,.public-home-product,.product-tour){margin-inline:var(--public-gutter)}}
 @media(max-width:700px){.public-feature-section,.public-feature-followup,.public-detail-page > :is(section,details){padding-inline:20px}}
 /* Docs: the outer wrapper already supplies the gutter, so the layout itself holds 1048px. */
 .public-doc-layout{max-width:calc(var(--public-rail) - 2 * var(--public-gutter))}
 /* Bordered bands span the page; their content sits on the rail. */
 body:has(.site-navigation) :is(.public-support-page,.public-pricing-page)>section.border-y{max-width:none;padding-inline:max(var(--public-gutter),calc((100% - var(--public-rail)) / 2 + var(--public-gutter)))}
+
+/* Framer-style layout (Dec 2026): left-aligned hero on the rail, product shot the full
+   content width, tight medium-weight display type (54/44px, -0.04em), quieter section rhythm. */
+body:has(.site-navigation) main :is(h1,h2){letter-spacing:-.04em}
+.public-home-hero{padding:164px var(--public-gutter) 96px}
+.public-home-intro{max-width:var(--public-content);margin-inline:auto;text-align:left}
+.public-home-intro h1{max-width:15ch;font-size:54px;line-height:1.04;font-weight:500;letter-spacing:-.04em}
+.public-home-intro>p{max-width:560px;margin:20px 0 0;color:#a3a19b;font-size:18px;line-height:1.35;letter-spacing:-.01em}
+.public-home-actions{justify-content:flex-start;gap:12px;margin-top:28px}
+.public-home-actions :is(a){min-height:40px;font-size:14px}
+.public-home-actions .orbit-primary{padding:10px 16px;border-radius:10px}
+.public-home-actions .orbit-secondary{padding:10px 16px;border-radius:10px;background:#ffffff14}
+.public-home-actions .orbit-secondary:hover{background:#ffffff24}
+body:has(.site-navigation) .public-home-product{margin-top:64px}
+.public-home-painting{height:640px;padding:56px 12% 0;border-radius:16px}
+.public-home-painting .desktop-demo-frame{min-height:600px}
+.public-home-product figcaption,.public-home-availability{text-align:left;margin-inline:0}
+body:has(.site-navigation) .public-home-availability{max-width:var(--public-content);margin:8px auto 0}
+.public-section-intro>h2,body:has(.site-navigation) main section>div>h2.text-3xl{font-size:44px;line-height:1.1;font-weight:500;letter-spacing:-.04em}
+.public-feature-section{padding-block:128px}
+.public-feature-panel{border-radius:16px}
+.public-feature-copy>:is(h2,h3){letter-spacing:-.03em}
+@media(max-width:1023px){
+  .public-home-intro h1{font-size:42px}
+  .public-section-intro>h2,body:has(.site-navigation) main section>div>h2.text-3xl{font-size:36px}
+  .public-feature-section{padding-block:96px}
+}
+@media(max-width:700px){
+  .public-home-hero{padding:132px var(--public-gutter) 72px}
+  .public-home-intro h1{font-size:36px;line-height:1.08}
+  .public-home-intro>p{font-size:16px}
+  .public-home-painting{height:300px;padding:24px 18px 0}
+  .public-home-painting .desktop-demo-frame{min-height:0}
+  .public-section-intro>h2,body:has(.site-navigation) main section>div>h2.text-3xl{font-size:28px}
+  .public-feature-section{padding-block:64px}
+}
+body:has(.site-navigation) .product-tour{padding-inline:0}
+.product-tour-head h2{font-size:44px;line-height:1.1;letter-spacing:-.04em}
+@media(max-width:1023px){.product-tour-head h2{font-size:36px}}
+@media(max-width:700px){.product-tour-head h2{font-size:28px}}
+body:has(.site-navigation) .public-reading-page main{padding-inline:var(--public-gutter)}
+/* Interior heroes follow the home hero: left on the rail, 54px medium display type. */
+.public-page-hero{align-items:flex-start;text-align:left}
+.public-page-hero h1{font-size:54px;font-weight:500;line-height:1.04;letter-spacing:-.04em}
+.public-page-hero>div:last-child>p:first-child{font-size:18px;line-height:1.4}
+.public-page-hero>div:last-child>div{justify-content:flex-start}
+@media(max-width:1023px){.public-page-hero h1{font-size:42px}}
+@media(max-width:700px){.public-page-hero h1{font-size:36px}.public-page-hero>div:last-child>p:first-child{font-size:16px}}
+/* One display size for every public page title (docs keep their reading header). */
+body:has(.site-navigation) main h1:not(.public-doc-header h1){font-size:54px;font-weight:500;line-height:1.04;letter-spacing:-.04em}
+@media(max-width:1023px){body:has(.site-navigation) main h1:not(.public-doc-header h1){font-size:42px}}
+@media(max-width:700px){body:has(.site-navigation) main h1:not(.public-doc-header h1){font-size:36px;line-height:1.08}}

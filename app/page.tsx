@@ -101,7 +101,7 @@ export default function Home() {
 
         <ProductBento />
 
-        <section className="px-5 py-24 sm:px-8 lg:px-10" aria-labelledby="public-benefits-title">
+        <section className="py-24" aria-labelledby="public-benefits-title">
           <div className="mx-auto max-w-[1080px]">
             <div className="public-section-intro"><p>// Built for engineering teams</p><h2 id="public-benefits-title">More context.<br/><span>Clearer decisions.</span></h2></div>
             <div className="mt-10 grid gap-4 md:grid-cols-3">
