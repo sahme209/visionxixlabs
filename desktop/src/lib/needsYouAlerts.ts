@@ -1,0 +1,79 @@
+import { useEffect, useRef } from "react";
+import type { NavigationIntent } from "./navigationIntent";
+import type { NeedsYouCounts, NeedsYouItem } from "./needsYouCounts";
+import { notifyResult } from "./notifications";
+
+/** Per-device switch for "alert me" banners; on unless turned off. */
+export const NEEDS_YOU_ALERTS_KEY = "v19.alerts.needsYou";
+/** A click on a banner brings the app forward; we open the item if that happens within this window. */
+export const ALERT_OPEN_WINDOW_MS = 10 * 60 * 1000;
+
+export function readNeedsYouAlertsEnabled(): boolean {
+  try { return localStorage.getItem(NEEDS_YOU_ALERTS_KEY) !== "0"; } catch { return true; }
+}
+export function writeNeedsYouAlertsEnabled(enabled: boolean) {
+  try { localStorage.setItem(NEEDS_YOU_ALERTS_KEY, enabled ? "1" : "0"); } catch { /* per-device convenience only */ }
+}
+
+export function alertIntent(item: NeedsYouItem): NavigationIntent {
+  if (item.kind === "failed_run") return { view: "deployment-requests", filter: "failed_runs" };
+  if (item.kind === "ticket") return { view: "tickets", filter: "assigned_to_me" };
+  return { view: "deployment-requests", filter: "approvals_waiting" };
+}
+
+/** Banner text for new items. Approvals and failed deploys only; tickets stay in the sidebar count. */
+export function alertsFor(items: readonly NeedsYouItem[]): Array<{ title: string; body: string; intent: NavigationIntent }> {
+  const approvals = items.filter(item => item.kind === "approval");
+  const failed = items.filter(item => item.kind === "failed_run");
+  const alerts: Array<{ title: string; body: string; intent: NavigationIntent }> = [];
+  if (approvals.length) alerts.push({ title: approvals.length === 1 ? "Approval waiting on you" : `${approvals.length} approvals waiting on you`,
+    body: approvals.length === 1 ? approvals[0].title : approvals.slice(0, 2).map(item => item.title).join(" · ") + (approvals.length > 2 ? " · …" : ""), intent: alertIntent(approvals[0]) });
+  if (failed.length) alerts.push({ title: failed.length === 1 ? "Deploy failed" : `${failed.length} deploys failed`,
+    body: failed.length === 1 ? failed[0].title : failed.slice(0, 2).map(item => item.title).join(" · ") + (failed.length > 2 ? " · …" : ""), intent: alertIntent(failed[0]) });
+  return alerts;
+}
+
+function appInBackground() {
+  return typeof document !== "undefined" && (document.hidden || !document.hasFocus());
+}
+
+/**
+ * Shows a macOS / Windows notification when a new approval or failed deploy
+ * arrives while V19 is in the background. The first read after sign-in is only a
+ * baseline, so existing items never alert. Returning to the app soon after an
+ * alert opens what it was about.
+ */
+export function useNeedsYouAlerts(counts: NeedsYouCounts, scope: string, onOpen: (intent: NavigationIntent) => void) {
+  const seen = useRef<{ scope: string; ids: Set<string> } | null>(null);
+  const lastAlert = useRef<{ intent: NavigationIntent; at: number } | null>(null);
+  const open = useRef(onOpen);
+  open.current = onOpen;
+
+  useEffect(() => {
+    const ids = counts.items.map(item => item.id);
+    if (!seen.current || seen.current.scope !== scope) {
+      // Wait for the first read that returned anything before taking the baseline.
+      if (counts.approvals === undefined && counts.failedRuns === undefined && counts.tickets === undefined) return;
+      seen.current = { scope, ids: new Set(ids) };
+      return;
+    }
+    const fresh = counts.items.filter(item => !seen.current!.ids.has(item.id));
+    ids.forEach(id => seen.current!.ids.add(id));
+    if (!fresh.length || !readNeedsYouAlertsEnabled() || !appInBackground()) return;
+    for (const alert of alertsFor(fresh)) {
+      void notifyResult({ title: alert.title, body: alert.body }).then(result => {
+        if (result === "requested") lastAlert.current = { intent: alert.intent, at: Date.now() };
+      });
+    }
+  }, [counts, scope]);
+
+  useEffect(() => {
+    const focused = () => {
+      const alert = lastAlert.current;
+      lastAlert.current = null;
+      if (alert && Date.now() - alert.at <= ALERT_OPEN_WINDOW_MS) open.current(alert.intent);
+    };
+    window.addEventListener("focus", focused);
+    return () => window.removeEventListener("focus", focused);
+  }, []);
+}

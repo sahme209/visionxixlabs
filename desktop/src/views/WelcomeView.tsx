@@ -1,4 +1,5 @@
 import {ReadableTime} from "../components/ReadableTime";
+import { SkeletonRows } from "../components/SkeletonRows";
 import { useRememberedTab } from "../lib/rememberedTab";
 import { StatusBadge, StatusIconChip, releaseRequestTone, type StatusShape, type StatusTone } from "../components/StatusBadge";
 
@@ -421,8 +422,7 @@ function StudioWelcomeView({ active = true, workspace, onOpenSetup, askWorkspace
             </button>
           </li>;
         })}</ul>
-      </div> : <p role="status" className="mt-3 text-sm text-zinc-400">{
-        releases === undefined ? "Loading recent releases…" :
+      </div> : releases === undefined ? <div className="mt-3"><SkeletonRows rows={3} label="Loading recent releases…"/></div> : <p role="status" className="mt-3 text-sm text-zinc-400">{
         releases === null ? "Recent releases are unavailable." : activityFilter !== "all" ? "No loaded releases in this state." : "No saved releases in this workspace."
       }</p>}
     </section>

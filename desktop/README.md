@@ -417,6 +417,9 @@ npm run tauri dev
 ```
 
 `npm run tauri build` produces an unsigned binary for the host platform.
+Debug builds (`npm run tauri dev`, `npm run tauri build -- --debug`) keep their saved sign-in in a
+separate keychain item, `com.visionxixlabs.axiom.dev`, so they never ask for, read or change the
+installed app's sign-in. Sign in once in the debug build. Release builds are unchanged.
 Signed-release builds are produced by CI only.
 
 ### Azure read-only source candidate

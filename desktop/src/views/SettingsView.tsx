@@ -71,6 +71,7 @@ import { AuditStreamsPanel } from "../components/AuditStreamsPanel";
 import { EvidencePackForm } from "../components/EvidencePackDownload";
 import { branchPolicyBlockers, deployTargetProblems, identityProviderProblems, planSummary } from "../lib/settingsForms";
 import { normalizeAiProviderStatus, toggleApprovedModel, setApprovedGatewayDefault, removeUnavailableGatewayApprovals, isModelApproved, isConcreteGatewayModelId, type ModelPolicy, type ProviderModels } from "../lib/aiProviderStatus";
+import { readNeedsYouAlertsEnabled, writeNeedsYouAlertsEnabled } from "../lib/needsYouAlerts";
 import { markNotificationPrefDirty, notifyResult, openExternal, type NotificationRequestResult } from "../lib/notifications";
 import {
   readDesktopPreferences,
@@ -546,6 +547,7 @@ function NotificationPreference({prefs, onSave, preferencesLocked}: PreferenceSe
   const [testing, setTesting] = useState(false);
   const inFlight = useRef(false);
   const enabled = prefs?.notifications_enabled ?? false;
+  const [needsYouAlerts, setNeedsYouAlerts] = useState(readNeedsYouAlertsEnabled);
   async function testNotification() {
     if (!enabled || preferencesLocked || inFlight.current) return;
     inFlight.current = true;
@@ -568,6 +570,9 @@ function NotificationPreference({prefs, onSave, preferencesLocked}: PreferenceSe
       action={<button data-help-id="settings.workspace.notification-test" type="button"
         className="btn-secondary" disabled={preferencesLocked || !enabled} aria-disabled={testing}
         onClick={() => void testNotification()}>Test</button>}/>
+    <ToggleRow title="Alert me when something needs me" detail={`${needsYouAlerts ? "On" : "Off"}: while V19 is in the background, a new approval waiting on you or a failed deploy shows a notification; going back to V19 opens it. Uses System notifications above.`}
+      enabled={needsYouAlerts && enabled} disabled={!enabled}
+      onToggle={() => { const next = !needsYouAlerts; writeNeedsYouAlertsEnabled(next); setNeedsYouAlerts(next); }}/>
     {!enabled && <p className="studio-settings-notification-status">Turn notifications on to send a test.</p>}
     {enabled && <p className="studio-settings-notification-status" role="status">
       {testing ? "Requesting a test notification…" : result ? notificationTestStatus[result] : ""}
