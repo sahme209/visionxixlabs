@@ -26,6 +26,8 @@ You start a release from the V19 desktop app: **Deployments → Deploy**, enviro
 
 `desktop-candidate` runs steps 1 to 7 and stops: nothing is signed with the release key or uploaded.
 
+Step 3 only counts runs GitHub started for the push of that exact commit to `main`. If GitHub never starts them (it can drop a push event during an incident), the run stops with "No CI ran on <commit> on main" and nothing is built. Re-running does not help: merge the next change to `main`, wait for its CI to pass, move the release tag to that commit (regenerate the Windows reviewed-files manifest in that change), and start a fresh run from V19.
+
 ## The approval
 
 When the candidate is verified, the publish job asks V19 (`POST /api/v1/governance/requests`, agent `v19-desktop-release`, action `deploy`, environment `production`). The request names the tag, the source commit, the build run and the SHA-256 of the candidate manifest, which lists every installer's own SHA-256. Approving it approves those bytes.
