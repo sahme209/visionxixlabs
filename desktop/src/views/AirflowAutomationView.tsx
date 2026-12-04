@@ -2,10 +2,11 @@ import { RunGrid, airflowTone } from "../components/RunGrid";
 import { airflowUrlProblem, isAirflowDeploymentUrl } from "../lib/airflowConnectionUrl";
 import { ProviderLogo } from "../components/CatalogIcon";
 import {DesktopDialog} from "../components/DesktopDialog";
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { BatchProviderConnections } from "../components/BatchProviderConnections";
 import { CheckCircle2, Clock3, DatabaseZap, Play, RefreshCw, ShieldCheck, Workflow } from "lucide-react";
 import { ViewShell } from "../components/Primitives";
+import { PageTabs, pageTabId, pageTabPanelId } from "../components/PageTabs";
 import { desktopClient, type AirflowAutomation, type AirflowAutomationExecution, type AirflowDag, type AirflowDagRun } from "../lib/desktopClient";
 
 import { AirflowRunTasks } from "../components/AirflowRunTasks";
@@ -73,6 +74,7 @@ function AirflowWorkspaceView({onInspect, active}: AirflowViewProps & {active: b
   const [runReview, setRunReview] = useState<string | null>(null);
   const actionInFlight = useRef(false);
   const [tab, setTab] = useState<Tab>("dags");
+  const batchTabsId = useId();
   const [connectionState, setConnectionState] = useState<"loading" | "ready" | "unavailable">("loading");
   const [connection, setConnection] = useState<{ connected: boolean; status: string; baseUrl?: string; version?: string | null; dagCount?: number | null } | null>(null);
   const [dags, setDags] = useState<AirflowDag[]>([]); const [dagId, setDagId] = useState(""); const [runHistory, setRunHistory] = useState<DagRunHistory | null>(null);
@@ -199,9 +201,16 @@ function AirflowWorkspaceView({onInspect, active}: AirflowViewProps & {active: b
     }
   }
 
+  const pendingApprovals = executions.filter((item) => item.status === "pending_approval").length;
   return <ViewShell><div className="mx-auto w-full max-w-6xl pb-14">
     <div className="desktop-view-heading flex items-start justify-between gap-5"><div><h1 className="flex items-center gap-2 text-2xl font-semibold tracking-tight"><ProviderLogo provider="airflow"/>Batches</h1><p className="mt-1.5 max-w-3xl text-sm leading-6 text-zinc-500">Run Airflow workflows, follow their runs, and manage automations and approvals.</p></div><p className="flex items-center gap-2 text-[12px] text-zinc-400"><ShieldCheck aria-hidden className="h-3.5 w-3.5"/>Review actions before running</p></div>
-    <div className="mt-6 flex flex-wrap items-center gap-2"><button type="button" aria-label="Refresh Airflow workspace" disabled={busy || refreshing} onClick={() => void load()} className={`${button} ml-auto order-last`}><RefreshCw className={`mr-1 inline h-3.5 w-3.5 ${refreshing ? "animate-spin" : ""}`} />{refreshing ? "Refreshing…" : "Refresh"}</button>{(["dags", "automations", "approvals", "connection"] as const).map((item) => <button key={item} onClick={() => setTab(item)} className={`${button} capitalize ${tab === item ? "bg-white/9 text-white" : ""}`}>{item === "dags" ? "Workflows" : item === "connection" ? "Connections" : item}</button>)}</div>
+    <div className="mt-5 flex flex-wrap items-end justify-between gap-3"><PageTabs idPrefix={batchTabsId} label="Batches sections" current={tab} onChange={setTab} className="flex-1" tabs={[
+      { id: "dags", label: "Workflows", count: dags.length || undefined, hint: "Airflow DAGs you can run and follow" },
+      { id: "automations", label: "Automations", count: automations.length || undefined, hint: "Rules that start work after a DAG finishes or on a schedule" },
+      { id: "approvals", label: "Approvals", count: pendingApprovals || undefined, live: pendingApprovals > 0, countLabel: pendingApprovals ? `${pendingApprovals} waiting for approval` : undefined, hint: "Actions waiting for a person to approve" },
+      { id: "connection", label: "Connections", hint: "Airflow, Prefect, Dagster and Argo Workflows connections" },
+    ]} /><button type="button" aria-label="Refresh Airflow workspace" disabled={busy || refreshing} onClick={() => void load()} className={button}><RefreshCw className={`mr-1 inline h-3.5 w-3.5 ${refreshing ? "animate-spin" : ""}`} />{refreshing ? "Refreshing…" : "Refresh"}</button></div>
+    <div role="tabpanel" id={pageTabPanelId(batchTabsId, tab)} aria-labelledby={pageTabId(batchTabsId, tab)}>
     {dagState === "unavailable" && connection?.connected && <p role="alert" className="mt-4 text-xs text-amber-200">DAG catalog could not be verified. Refresh before running or configuring a DAG.</p>}
     {automationState === "unavailable" && <p role="alert" className="mt-4 text-xs text-amber-200">Automation history could not be verified. Refresh before reviewing or changing rules and approvals.</p>}
     {notice && <div role="status" className="mt-4 rounded-xl border border-white/8 bg-white/3 px-4 py-3 text-xs text-zinc-300">{notice}</div>}
@@ -215,7 +224,7 @@ function AirflowWorkspaceView({onInspect, active}: AirflowViewProps & {active: b
     {tab === "approvals" && automationState === "loading" && <p role="status" className="mt-6 text-xs text-zinc-400">Loading automation history…</p>}
     {tab === "approvals" && automationState === "ready" && <ExecutionPanel executions={executions} automations={automations} busy={busy} onRun={act} />}
     {runReview && <DesktopDialog label="Run Airflow DAG" busy={busy} onClose={() => setRunReview(null)}><h2 className="text-sm font-semibold">Run this DAG?</h2><p className="mt-3 break-all text-xs text-zinc-300">{runReview}</p><p className="mt-2 text-xs leading-5 text-zinc-500">Starts one real run at the connected Airflow endpoint using the DAG’s default configuration. Its tasks may change external systems. V19’s service verifies execution permission.</p><div className="mt-5 flex justify-end gap-2"><button type="button" className={button} onClick={() => setRunReview(null)}>Cancel</button><button type="button" className="btn-primary" disabled={busy || dagState !== "ready" || selectedDag?.dagId !== runReview || selectedDag.paused} onClick={() => { const reviewed=runReview; setRunReview(null); if (dagState === "ready" && selectedDag?.dagId === reviewed && !selectedDag.paused) void act(() => desktopClient.triggerAirflowDag(reviewed), "DAG run queued in Airflow."); }}>Confirm DAG run</button></div></DesktopDialog>}
-  </div></ViewShell>;
+  </div></div></ViewShell>;
 }
 
 function ConnectionPanel({ connection, busy, onRun }: { connection: { connected: boolean; status: string; baseUrl?: string; version?: string | null; dagCount?: number | null } | null; busy: boolean; onRun: (work: () => Promise<{ ok: boolean; error?: string }>, success: string) => Promise<void> }) {
