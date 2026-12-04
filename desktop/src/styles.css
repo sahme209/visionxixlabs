@@ -2136,3 +2136,7 @@ button.environment-board-cell:focus-visible { outline: 2px solid var(--app-focus
 .studio-stat[data-tone="red"] { --stat-tone: var(--status-red); }
 .studio-stat[data-tone="red"] > dd { color: var(--status-red); }
 .studio-stat[data-tone="muted"] { --stat-tone: rgb(var(--neutral-zinc-600)); }
+
+/* Same content width as the website (1280px rail), centred, so wide screens don't stretch rows edge to edge. */
+#studio-workspace-content .workspace-content,
+#studio-workspace-content .studio-repository-directory { width: 100%; max-width: 1280px; margin-inline: auto; }
