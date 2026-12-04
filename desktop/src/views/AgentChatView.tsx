@@ -1275,15 +1275,16 @@ function AgentChatSession({ onOpenSettings, identity, active, compact = false, d
         <div className="max-w-3xl mx-auto space-y-5">
           {turns.length === 0 && (
             <div className="rounded-2xl border border-white/6 bg-white/2 p-6 text-center">
-              <p className="text-sm text-zinc-300">Ask, research or build</p>
+              <p className="text-sm text-zinc-200">Ask, research or build</p>
               <p className="mt-2 text-xs text-zinc-500 leading-5">
-                Start a conversation, or open an authorized local workspace from Repositories. GitHub is only needed for GitHub operations.
+                Type below, or start from one of these. Changes always come back to you as a proposal to approve first.
               </p>
               <div className="mt-5 flex flex-wrap justify-center gap-2" role="group" aria-label="Suggested Agent requests">
                 <button data-help-id="agent.workspace.suggest-review-repository" type="button" disabled={!repositoryFullName || sending || loadingConversation} onClick={() => { setComposerMode("chat"); setInput("Review this repository and tell me the highest-impact improvements."); }} className="rounded-full border border-white/10 bg-white/[0.035] px-3 py-2 text-xs text-zinc-300 hover:bg-white/[0.07] disabled:cursor-not-allowed disabled:opacity-35">Review repository</button>
                 <button data-help-id="agent.workspace.suggest-deploy-readiness" type="button" disabled={!repositoryFullName || !environmentId || sending || loadingConversation} onClick={() => { setComposerMode("chat"); setInput("Check whether the selected repository is ready to deploy to the selected environment."); }} className="rounded-full border border-white/10 bg-white/[0.035] px-3 py-2 text-xs text-zinc-300 hover:bg-white/[0.07] disabled:cursor-not-allowed disabled:opacity-35">Check deploy readiness</button>
                 <button data-help-id="agent.workspace.suggest-connections" type="button" disabled={sending || loadingConversation} onClick={() => { setComposerMode("chat"); setInput("Show me which systems are connected and what needs attention."); }} className="rounded-full border border-white/10 bg-white/[0.035] px-3 py-2 text-xs text-zinc-300 hover:bg-white/[0.07] disabled:cursor-not-allowed disabled:opacity-35">Check connections</button>
               </div>
+              {(!repositoryFullName || !environmentId) && <p className="agent-suggestion-hint">{!repositoryFullName ? "Open Workspace context above and pick a repository to review it or check deploy readiness." : "Open Workspace context above and pick an environment to check deploy readiness."}</p>}
             </div>
           )}
           {turns.map((turn) => <ChatBubble key={turn.id} turn={turn.role === "tool_result" && restartActions.some(action => action.id === turn.actionProposalId && action.status === "executed") ? { ...turn, content: "ECS restart workflow request recorded. Service outcome and application health remain unverified." } : turn} />)}
