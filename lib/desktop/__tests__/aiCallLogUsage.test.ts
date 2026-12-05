@@ -59,3 +59,20 @@ it('keeps a known session recovery message actionable',async()=>{
  render(createElement(AiCallLogView));
  expect(await screen.findByText('Sign in to your workspace again to view AI call history.')).toBeTruthy();
 });
+
+it('keeps every feature pickable while one is selected and uses plain health and outcome words',async()=>{
+ const engine=(engineName:string,state:string)=>({engineName,state,stats:{windowSize:50,okCount:3,errorCount:1,timeoutCount:0,shortCircuitCount:0,latencyP50Ms:840,latencyP95Ms:1200,promptTokensTotal:12000,completionTokensTotal:3400,successRate:0.75}});
+ const all={ok:true,data:{generatedAt:'2026-12-05T00:00:00Z',engines:[engine('council_voter','closed'),engine('triage_rationale','open')],summary:{total:4,ok:3,error:1,timeout:0,shortCircuit:0,totalLatencyMs:1,totalPromptTokens:0,totalCompletionTokens:0},calls:[{id:'f',organizationId:'o',engineName:'triage_rationale',model:'m',outcome:'error',errorMessage:'rate limited',latencyMs:1200,promptTokens:null,completionTokens:null,totalTokens:null,startedAtIso:'2026-12-05T10:00:00Z'}]}};
+ const filtered={ok:true,data:{...all.data,engines:[engine('council_voter','closed')],calls:[]}};
+ mock.load.mockResolvedValueOnce(all).mockResolvedValueOnce(filtered);
+ render(createElement(AiCallLogView));
+ expect(await screen.findByText('Paused after errors.')).toBeTruthy();
+ expect(screen.getByText('Failed')).toBeTruthy();
+ expect(screen.getByText('rate limited')).toBeTruthy();
+ expect(screen.getAllByText('840 ms / 1.2 s')).toHaveLength(2);
+ await act(async()=>{screen.getByRole('button',{name:'Council voter'}).click()});
+ expect(mock.load).toHaveBeenLastCalledWith({take:200,engineName:'council_voter'});
+ expect(await screen.findByText('No AI calls yet for Council voter')).toBeTruthy();
+ expect(screen.getByRole('button',{name:'Triage rationale'})).toBeTruthy();
+ expect(screen.getByRole('button',{name:'Council voter'}).getAttribute('aria-pressed')).toBe('true');
+});
