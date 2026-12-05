@@ -41,12 +41,12 @@ function run(args: string[], env: Record<string, string> = {}): Promise<{ code: 
         PATH: process.env.PATH ?? "", V19_API_URL: base, V19_API_KEY: "test-key", RUNNER_TEMP: mkdtempSync(join(tmpdir(), "v19-gate-")),
         V19_GATE_POLL_SECONDS: "0", V19_GATE_WAIT_SECONDS: "30", GITHUB_SHA: SHA, GITHUB_REPOSITORY: "v19/visionxixlabs",
         GITHUB_REF: "refs/heads/main", GITHUB_ACTOR: "samir", GITHUB_SERVER_URL: "https://code.example.test", GITHUB_RUN_ID: "42", ...env,
-      },
+      } as unknown as NodeJS.ProcessEnv,
     });
     let out = "";
-    child.stdout.on("data", (d) => (out += d));
-    child.stderr.on("data", (d) => (out += d));
-    child.on("close", (code) => resolve({ code: code ?? -1, out }));
+    child.stdout.on("data", (d: Buffer) => (out += d));
+    child.stderr.on("data", (d: Buffer) => (out += d));
+    child.on("close", (code: number | null) => resolve({ code: code ?? -1, out }));
   });
 }
 
