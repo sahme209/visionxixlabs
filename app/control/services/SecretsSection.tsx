@@ -24,7 +24,7 @@ export async function SecretsSection({ organizationId, canManage, result }: { or
   const envName = new Map(environments.map((e) => [e.id, e.name]));
   const message = result ? RESULT[result] ?? null : null;
   return (
-    <section id="secrets" aria-labelledby="secrets-heading" className="mt-10 rounded-xl border border-white/8 p-4">
+    <section id="secrets" aria-labelledby="secrets-heading" className="mt-8 rounded-xl border border-white/8 p-4">
       <h2 id="secrets-heading" className="text-base font-medium">Secrets</h2>
       <p className="mt-1 max-w-2xl text-sm text-zinc-400">Keep deployment secrets in V19 when you don&apos;t have your own secret manager. Values are encrypted and never shown again. Point a variable at one as <code>secret://v19/&lt;name&gt;</code>; a running deployment reads only the secrets its variables point at, with an API key that has the <code>secrets:read</code> permission, and every read is in the audit log. A secret for one environment takes the place of the same name for every environment. Names are saved in lowercase, so DB_PASSWORD is saved as <code>db_password</code> and referenced as <code>secret://v19/db_password</code>.</p>
       {message && <p role="status" className="mt-2 text-sm text-zinc-300">{message}</p>}

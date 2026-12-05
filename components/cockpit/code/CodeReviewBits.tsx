@@ -226,7 +226,7 @@ export function NewIssueForm({ repository, labels, issueHrefPrefix, assignable =
   }
   const toggle = (name: string) => setChosen((current) => { const next = new Set(current); if (next.has(name)) next.delete(name); else next.add(name); return next; });
   return (
-    <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_16rem]">
+    <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_16rem]">
       <div className="space-y-3 rounded-xl border border-white/10 bg-white/[0.02] p-4">
         <div>
           <label htmlFor="issue-title" className="text-xs font-medium text-zinc-300">Title</label>

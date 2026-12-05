@@ -85,7 +85,7 @@ export function AuditRetentionPanel({ isOwner, canPlaceHold }: { isOwner: boolea
       )}
       {!isOwner && <p className="mt-3 text-xs text-zinc-500">Only workspace owners can change the retention period or release a legal hold.</p>}
 
-      <h3 className="mt-5 text-xs font-medium text-zinc-300">Legal holds</h3>
+      <h3 className="mt-4 text-xs font-medium text-zinc-300">Legal holds</h3>
       {active.length === 0 ? <p className="cockpit-empty-line mt-1">No active legal holds.</p> : (
         <ul className="mt-2 space-y-2">
           {active.map((h) => (

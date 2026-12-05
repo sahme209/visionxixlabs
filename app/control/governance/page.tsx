@@ -87,7 +87,7 @@ export default async function GovernancePage() {
         <details className="mt-3 text-xs leading-5 text-zinc-400"><summary className="cursor-pointer py-1">After a decision</summary><p className="mt-2">Approval can execute the exact Agent action shown below. Check its saved result before treating it as complete. If the outcome is uncertain, inspect its history before preparing another action; approval alone is not proof of success.</p><p className="mt-2">This inbox shows up to 20 pending Agent actions. Release, ticket and connected-app reviews remain in their exact workflows; this is not a complete approval or outcome history.</p></details>
       </section>
 
-      <section aria-labelledby="deploy-approvals-heading" className="border-t border-white/8 py-7">
+      <section aria-labelledby="deploy-approvals-heading" className="border-t border-white/8 py-6">
         <h2 id="deploy-approvals-heading" className="scroll-mt-28 text-base font-medium">Deployments waiting for approval</h2>
         {deployApprovals.length === 0 ? <p className="cockpit-empty mt-3" data-tone="green">No deployment is waiting for approval.</p> : (
           <div className="mt-4 divide-y divide-white/[0.07] border-y border-white/[0.07]">
@@ -108,7 +108,7 @@ export default async function GovernancePage() {
         )}
       </section>
 
-      <section aria-labelledby="pending-approvals-heading" className="border-t border-white/8 py-7">
+      <section aria-labelledby="pending-approvals-heading" className="border-t border-white/8 py-6">
         <h2 id="pending-approvals-heading" className="scroll-mt-28 text-base font-medium">Agent actions waiting for approval</h2>
         {gatewayPending > 0 && <p className="mt-3 text-sm text-zinc-300">Agent gateway: {gatewayPending} waiting. <a href="/control/agent-gateway" className="underline">Review on Agent gateway</a></p>}
         {proposals.length === 0 ? (
@@ -136,7 +136,7 @@ export default async function GovernancePage() {
                     <p className="mt-3 break-all">Repository: {fileReview.repository} · Branch: {fileReview.branch}</p>
                     <p className="mt-2 text-zinc-300">{fileReview.message}</p>
                     <p className="mt-2">Approval records your decision only. The requester must execute this exact proposal separately. Tests have not been run by this review screen.</p>
-                    <div className="mt-4 space-y-5">{fileReview.files.map(file => <section key={file.path} className="min-w-0">
+                    <div className="mt-4 space-y-4">{fileReview.files.map(file => <section key={file.path} className="min-w-0">
                       <h3 className="mb-2 break-all font-mono text-zinc-200">{file.path}</h3>
                       <p className="mb-2 break-all text-[12px] text-zinc-500">Reviewed base: {file.baseSha ?? "New file"}</p>
                       <ProposalFileDiff before={file.before} after={file.after} label={`Proposed diff for ${file.path}`} />
@@ -167,13 +167,13 @@ export default async function GovernancePage() {
         <p className="mt-4 text-xs leading-5 text-zinc-600">Approvals are bound to the exact action, expire after 24 hours, require a separate authorized reviewer, and are claimed once before backend execution.</p>
       </section>
       </> }, { id: "approvers", label: "Approvers", content: <>
-      <section aria-labelledby="approver-groups-heading" className="border-t border-white/8 py-7">
+      <section aria-labelledby="approver-groups-heading" className="border-t border-white/8 py-6">
         <h2 id="approver-groups-heading" className="text-base font-medium">Approver groups</h2>
         <p className="mt-2 max-w-2xl text-xs leading-5 text-zinc-400">A named set of people, such as a change advisory board. When an environment uses a group, only its members can approve deployments there, whatever their role. An approval stops counting if its approver leaves the group or the workspace. Owners and admins create groups and add people; only owners remove people or delete a group.</p>
         <ApproverGroupsPanel groups={approverGroups.map((g) => ({ slug: g.slug, name: g.name, memberUserIds: g.memberUserIds }))} people={people} canEdit={canManage} isOwner={isOwner} />
       </section>
 
-      <section aria-labelledby="organization-roles-heading" className="border-t border-white/8 py-7">
+      <section aria-labelledby="organization-roles-heading" className="border-t border-white/8 py-6">
         <h2 id="organization-roles-heading" className="text-base font-medium">Organization roles</h2>
         <p className="mt-2 max-w-2xl text-xs leading-5 text-zinc-400">How many people hold each role in this workspace. <a href="/control/members" className="cockpit-link">Manage members</a></p>
         {members.length === 0 ? <p className="cockpit-empty-line mt-3">No accepted organization memberships were found.</p> : (
@@ -181,24 +181,24 @@ export default async function GovernancePage() {
         )}
       </section>
       </> }, { id: "rules", label: "Environment rules", content: <>
-      <section aria-labelledby="environment-approvals-heading" className="border-t border-white/8 py-7">
+      <section aria-labelledby="environment-approvals-heading" className="border-t border-white/8 py-6">
         <h2 id="environment-approvals-heading" className="scroll-mt-28 text-base font-medium">Environment approvals</h2>
         <p className="mt-2 max-w-2xl text-xs leading-5 text-zinc-400">How many people, other than the person who asked, must approve a deployment to each environment (up to 5), and who may approve: owners and admins, or a named approver group such as a change advisory board. The person deploying requests approval from the desktop app; approve it on the Approvals tab. Owners and admins can add or raise a rule; only owners can lower or remove one. Every change is in the audit log.</p>
         {environments.length === 0 ? <p className="cockpit-empty mt-3">No environments are configured. Add them in the desktop app under Settings → Environments, or import them from Harness, Octopus or Jenkins under Import; their policy posture appears here once they exist.</p> : (
           <div className="mt-4 divide-y divide-white/[0.07] border-y border-white/[0.07]">{environments.map((environment) => <div key={environment.id} className="flex items-center justify-between gap-4 py-4"><div><p className="text-sm">{environment.name}</p><p className="mt-1 font-mono text-[12px] text-zinc-500">{environment.slug}</p></div><div className="flex flex-col items-end gap-1"><span className="rounded-full bg-white/5 px-2 py-0.5 text-[12px] text-zinc-300">{environment.tier}</span><EnvironmentApprovalSelect environmentId={environment.id} environmentName={environment.name} level={approvalLevel(environment.approvalPolicyId)} canEdit={canManage} isOwner={isOwner} ownersAndAdmins={ownersAndAdmins} groups={approverGroups.map((g) => ({ slug: g.slug, name: g.name, size: g.memberUserIds.length }))} group={groupById(environment.approverGroupId ?? null)?.slug ?? null} /><ChangeTicketRuleSelect environmentId={environment.id} environmentName={environment.name} provider={(() => { const r = environment.changeTicketRule as { provider?: string; verify?: string } | null; return r?.provider ? (r.verify === "servicenow" ? "servicenow-verified" : r.provider) : null; })()} canEdit={canManage} isOwner={isOwner} />{environment.tier === "prod" && !approvalLevel(environment.approvalPolicyId) && <StatusDot tone="attention" label="Production without an approval rule" />}</div></div>)}</div>
         )}
       </section>
-      <section aria-labelledby="branch-rules-heading" className="border-t border-white/8 py-7">
+      <section aria-labelledby="branch-rules-heading" className="border-t border-white/8 py-6">
         <h2 id="branch-rules-heading" className="scroll-mt-28 text-base font-medium">Branch deploy rules</h2>
         <p className="mt-2 max-w-2xl text-xs leading-5 text-zinc-400">Which branches may deploy to each environment, and what every deploy must show first. Both the desktop app and the cockpit enforce the same rules; removing the last production rule makes production deploys refuse. Every change is in the audit log.</p>
         <BranchDeployRulesPanel />
       </section>
-      <section aria-labelledby="agent-identities-heading" className="border-t border-white/8 py-7">
+      <section aria-labelledby="agent-identities-heading" className="border-t border-white/8 py-6">
         <h2 id="agent-identities-heading" className="scroll-mt-28 text-base font-medium">AI coding agents</h2>
         <p className="mt-2 max-w-2xl text-xs leading-5 text-zinc-400">How V19 tells that Copilot, Codex, Cursor, Devin, Jules, Claude Code or your own agent worked on a change, whichever vendor it is. Every match shows the mark it came from, so a reviewer can see why.</p>
         <AgentIdentitiesPanel />
       </section>
-      <section aria-labelledby="lifecycles-heading" className="border-t border-white/8 py-7">
+      <section aria-labelledby="lifecycles-heading" className="border-t border-white/8 py-6">
         <h2 id="lifecycles-heading" className="text-base font-medium">Promotion lifecycles</h2>
         <p className="mt-2 max-w-2xl text-xs leading-5 text-zinc-400">The order releases move through environments for each repository, derived from enabled branch deploy rules that require promotion from an earlier environment. Environments in the same box have no promotion order between them. Deployment checks enforce these rules; this view only shows them.</p>
         {lifecycles === null ? <p role="status" className="cockpit-empty mt-3" data-tone="amber">Branch deploy rules could not be read. Refresh to try again.</p>
@@ -212,7 +212,7 @@ export default async function GovernancePage() {
               {l.findings.length > 0 && <ul className="mt-3 list-disc space-y-1 pl-5 text-xs leading-5 text-amber-300">{l.findings.map((f, i) => <li key={i}>{describeFinding(f, envName)}</li>)}</ul>}
             </li>))}</ul>}
       </section>
-      </> }, { id: "policy", label: "Policy as code", content: canManage ? <PolicyAsCodePanel ownersAndAdmins={ownersAndAdmins} /> : <section aria-labelledby="policy-as-code-heading" className="border-t border-white/8 py-7"><h2 id="policy-as-code-heading" className="text-base font-medium">Policy as code</h2><p className="cockpit-empty mt-3">Owners and admins can download the workspace policy file and review change requests here.</p></section> }]} />
+      </> }, { id: "policy", label: "Policy as code", content: canManage ? <PolicyAsCodePanel ownersAndAdmins={ownersAndAdmins} /> : <section aria-labelledby="policy-as-code-heading" className="border-t border-white/8 py-6"><h2 id="policy-as-code-heading" className="text-base font-medium">Policy as code</h2><p className="cockpit-empty mt-3">Owners and admins can download the workspace policy file and review change requests here.</p></section> }]} />
     </div>
   );
 }

@@ -18,7 +18,7 @@ export default async function CodeBranchesPage({ params }: { params: Promise<{ o
   if (!loaded.ok) return <CodeUnavailable title={`${owner}/${repo}`} message={FORGEJO_ERROR_TEXT[loaded.error] ?? FORGEJO_ERROR_TEXT.forgejo_api_failed} action={{ href: codeRepoPath(owner, repo), label: "Back to the code" }} />;
   const { meta, branches, compared, tags } = loaded.data;
   return (
-    <div className="space-y-5">
+    <div className="space-y-4">
       <CodeRepoHeader owner={owner} name={repo} repo={meta} active="code" trail={[{ label: "Branches" }]} />
       <div className="flex flex-wrap items-baseline gap-3">
         <h1 className="inline-flex items-center gap-2 text-[15px] font-medium text-zinc-100"><GitBranch aria-hidden className="h-4 w-4 text-zinc-500" />{branches.length} branch{branches.length === 1 ? "" : "es"}</h1>

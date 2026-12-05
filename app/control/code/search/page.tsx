@@ -70,7 +70,7 @@ export default async function CodeSearchPage({ searchParams }: { searchParams: P
   let body: React.ReactNode = null;
   const onlyQualifiers = kind === "code" && q.trim() !== "" && q.trim().split(/\s+/).every((token) => /^repo:\S+$/i.test(token));
   if (!q.trim() || onlyQualifiers) {
-    body = <p className="rounded-xl border border-white/10 px-4 py-10 text-center text-[13px] text-zinc-400">Type what you&apos;re looking for. Press <kbd className="rounded border border-white/15 px-1">/</kbd> on any Code page to come back here.</p>;
+    body = <p className="rounded-xl border border-white/10 px-4 py-8 text-center text-[13px] text-zinc-400">Type what you&apos;re looking for. Press <kbd className="rounded border border-white/15 px-1">/</kbd> on any Code page to come back here.</p>;
   } else if (kind === "code") {
     const found = await searchWorkspaceCode(organizationId, q).catch(() => null);
     if (!found || (!found.ok && found.error === "forgejo_not_connected")) {
@@ -103,7 +103,7 @@ export default async function CodeSearchPage({ searchParams }: { searchParams: P
     } else if (!found.ok) {
       body = <p role="alert" className="rounded-xl border border-white/10 px-4 py-3 text-[13px] text-amber-100">The server didn&apos;t answer the search. Try again in a moment.</p>;
     } else if (found.data.hits.length === 0) {
-      body = <p className="rounded-xl border border-white/10 px-4 py-10 text-center text-[13px] text-zinc-400">No {state === "all" ? "" : `${state} `}{kind === "pulls" ? "pull requests" : "issues"} match.</p>;
+      body = <p className="rounded-xl border border-white/10 px-4 py-8 text-center text-[13px] text-zinc-400">No {state === "all" ? "" : `${state} `}{kind === "pulls" ? "pull requests" : "issues"} match.</p>;
     } else {
       body = (
         <div className="space-y-2">
@@ -115,7 +115,7 @@ export default async function CodeSearchPage({ searchParams }: { searchParams: P
   }
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-4">
       {header}
       {form}
       {tabs}

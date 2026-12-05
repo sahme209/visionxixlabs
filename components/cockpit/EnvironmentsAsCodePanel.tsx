@@ -35,11 +35,11 @@ export function EnvironmentsAsCodePanel() {
   const p = preview?.plan;
   const count = (op: string) => p?.ops.filter((o) => o.op === op).length ?? 0;
   return (
-    <section aria-labelledby="environments-as-code-heading" className="mt-10 border-t border-white/8 pt-7">
+    <section aria-labelledby="environments-as-code-heading" className="mt-8 border-t border-white/8 pt-6">
       <h2 id="environments-as-code-heading" className="text-base font-medium">Environments as code</h2>
       <p className="mt-1 max-w-2xl text-sm leading-6 text-zinc-400">Keep environments in Git: download their names, tiers, order, tags and change windows as a file, change it in a pull request, then paste it here to preview and apply. A file never deletes an environment and never changes an existing environment&apos;s tier.</p>
       <a href="/api/control/environments/file" className="cockpit-btn mt-4">Download environments file</a>
-      <label className="mt-5 block text-xs text-zinc-400" htmlFor="environments-file-text">Environments file (JSON)</label>
+      <label className="mt-4 block text-xs text-zinc-400" htmlFor="environments-file-text">Environments file (JSON)</label>
       <textarea id="environments-file-text" value={text} onChange={(e) => { setText(e.target.value); setPreview(null); }} rows={6} spellCheck={false} className="mt-2 w-full rounded-lg border border-white/10 bg-black/30 p-3 font-mono text-xs text-zinc-200" placeholder='{"kind":"v19.environments","version":1,"environments":[…]}' />
       <div className="mt-3 flex flex-wrap gap-3">
         <button type="button" disabled={!text.trim() || busy} onClick={() => void send(false)} className="cockpit-btn cockpit-btn-primary disabled:opacity-50">Preview environments file</button>

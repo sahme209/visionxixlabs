@@ -50,7 +50,7 @@ export default async function CodeInsightsPage({ params }: { params: Promise<{ o
   const { repo: meta, insights, read } = loaded.data;
   const { reviewed, sampled } = insights.reviewedBeforeMerge;
   return (
-    <div className="space-y-5">
+    <div className="space-y-4">
       <CodeRepoHeader owner={owner} name={repo} repo={meta} active="insights" trail={[{ label: "Insights" }]} />
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         <Stat label={`Merged in the last ${insights.windowDays} days`} value={insights.merged} note={insights.topAuthors.length ? `Most from ${insights.topAuthors.slice(0, 3).map((row) => `${row.login} (${row.merged})`).join(", ")}` : "No merges in this window."} />

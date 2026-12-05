@@ -413,8 +413,8 @@ function PluginsSkillsSession({ initialFilter="all",onReturnToBot,onOpenSettings
           </label>
           <button ref={refreshCapabilitiesButton} type="button" onClick={() => void load()} className="btn-secondary btn-quiet">Refresh capabilities</button>
         </div>
-        {catalogIssue && <div role="status" className="mt-5 flex items-center justify-between gap-4 rounded-xl border border-white/8 bg-white/3 px-4 py-3"><p className="text-xs text-zinc-300">{catalogIssue}</p><button type="button" onClick={() => void load()} className="btn-secondary btn-sm shrink-0">Retry</button></div>}
-        {notice && <div role="status" className="mt-5 rounded-xl border border-white/8 bg-white/3 px-4 py-3 text-xs text-zinc-300">{notice}</div>}
+        {catalogIssue && <div role="status" className="mt-4 flex items-center justify-between gap-4 rounded-xl border border-white/8 bg-white/3 px-4 py-3"><p className="text-xs text-zinc-300">{catalogIssue}</p><button type="button" onClick={() => void load()} className="btn-secondary btn-sm shrink-0">Retry</button></div>}
+        {notice && <div role="status" className="mt-4 rounded-xl border border-white/8 bg-white/3 px-4 py-3 text-xs text-zinc-300">{notice}</div>}
 
         {slackReviews&&<SlackNotificationPanel reviewOnly/>}
         {slackManager&&canManage&&integrations?.collaboration.some(item=>item.provider==='slack'&&item.status==='active')&&<SlackConnectionManager/>}
@@ -629,7 +629,7 @@ function PluginsSkillsSession({ initialFilter="all",onReturnToBot,onOpenSettings
 
         {visibleProviders.length === 0 && visibleSkills.length === 0 && !showOutlook && (filter !== "plugins" && skills === null
           ? null
-          : (filter === "plugins" || !catalogIssue) && <div className="mt-10 rounded-2xl border border-white/[0.07] p-10 text-center"><p className="craft-empty-line">No matching capabilities</p><p className="mt-2 text-xs text-zinc-400">Try a different search or filter.</p></div>)}
+          : (filter === "plugins" || !catalogIssue) && <div className="mt-8 rounded-2xl border border-white/[0.07] p-8 text-center"><p className="craft-empty-line">No matching capabilities</p><p className="mt-2 text-xs text-zinc-400">Try a different search or filter.</p></div>)}
       </div>
     </ViewShell>
   );

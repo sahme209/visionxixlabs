@@ -36,7 +36,7 @@ export default async function CodeEditPage({ params, searchParams }: { params: P
       if (!sha) return <CodeUnavailable title="File not found" message={`There is no file “${path}” on ${branch.name}.`} action={{ href: codeTreePath(owner, repo, branch.name), label: `Browse ${branch.name}` }} />;
       const parts = path.split("/");
       return (
-        <div className="space-y-5">
+        <div className="space-y-4">
           <CodeRepoHeader owner={owner} name={repo} repo={meta} active="code" trail={[...parts.map((part, index) => ({ label: part, href: index === parts.length - 1 ? codeBlobPath(owner, repo, branch.name, path) : codeTreePath(owner, repo, branch.name, parts.slice(0, index + 1).join("/")) })), { label: "Delete" }]} />
           <FileEditor repository={`${owner}/${repo}`} owner={owner} name={repo} branch={branch.name} path={path} sha={sha} initialText={shown?.kind === "text" ? shown.text : ""} protectedBranch={branch.protected} canCommit={canMerge} deleting />
         </div>
@@ -51,7 +51,7 @@ export default async function CodeEditPage({ params, searchParams }: { params: P
       { label: adding ? "New file" : "Edit" },
     ];
     return (
-      <div className="space-y-5">
+      <div className="space-y-4">
         <CodeRepoHeader owner={owner} name={repo} repo={meta} active="code" trail={trail} />
         <FileEditor
           repository={`${owner}/${repo}`}
