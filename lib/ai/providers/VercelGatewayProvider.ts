@@ -361,7 +361,8 @@ export class VercelGatewayProvider implements AIProvider {
    * One speech-to-text request through the Gateway. The audio is the person's own dictation; the
    * transcript goes back to their message box for review. Metered by the Gateway generation, like text.
    */
-  async transcribeOnce(audio: Uint8Array, model: string, options: AIRequestOptions & { abortSignal?: AbortSignal }): Promise<{ text: string; response: AITextResponse }> {
+  /** `prompt` is earlier text the speech continues (for example the end of a draft); it guides spelling and punctuation. */
+  async transcribeOnce(audio: Uint8Array, model: string, options: AIRequestOptions & { abortSignal?: AbortSignal; prompt?: string }): Promise<{ text: string; response: AITextResponse }> {
     denyIsolatedExternalIO();assertOnlineAIDispatch();
     if (!this.isConfigured()) throw new AIProviderError({ provider: this.name, kind: "not_configured", message: "AI Gateway is not configured" });
     const startedAt = Date.now();
@@ -378,6 +379,7 @@ export class VercelGatewayProvider implements AIProvider {
             tags: ["product:axiom-agent", "tool:dictation", correlationTag],
             ...(options.byok ? { byok: options.byok } : {}),
           },
+          ...(options.prompt ? { openai: { prompt: options.prompt } } : {}),
         },
       });
       const generationId = (result.providerMetadata?.gateway as { generationId?: unknown } | undefined)?.generationId;

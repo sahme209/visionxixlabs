@@ -34,6 +34,14 @@ describe("VercelGatewayProvider.transcribeOnce", () => {
     expect(call.abortSignal).toBeInstanceOf(AbortSignal);
   });
 
+  it("adds the draft's end as the transcription prompt only when one is given", async () => {
+    transcribe.mockResolvedValue({ text: "x", providerMetadata: { gateway: { generationId: "g" } } });
+    await new VercelGatewayProvider("m/x").transcribeOnce(new Uint8Array([1]), "openai/gpt-4o-transcribe", { organizationId: "o", prompt: "Plan: add" });
+    expect(transcribe.mock.calls[0][0].providerOptions.openai).toEqual({ prompt: "Plan: add" });
+    await new VercelGatewayProvider("m/x").transcribeOnce(new Uint8Array([1]), "openai/gpt-4o-transcribe", { organizationId: "o" });
+    expect(transcribe.mock.calls[1][0].providerOptions.openai).toBeUndefined();
+  });
+
   it("forwards the workspace's own provider key only when one is given", async () => {
     transcribe.mockResolvedValue({ text: "x", providerMetadata: { gateway: { generationId: "g" } } });
     const byok = { openai: [{ apiKey: "sk-synthetic" }] };
