@@ -75,8 +75,8 @@ interface WelcomeViewProps {
 }
 
 const plannerModes = [
-  { intent: "release", label: "Ship a change", placeholder: "Ship the checkout fix to production from main…", action: "Create plan", note: "Builds the steps first. Nothing runs until you press a step." },
-  { intent: "rollback", label: "Roll back", placeholder: "Roll back payments-api in staging…", action: "Create plan", note: "Builds the steps first. Nothing runs until you press a step." },
+  { intent: "release", label: "Ship a change", placeholder: "Ship the checkout fix to production from main…", action: "Create plan", note: "Builds the steps first. Nothing runs until you press a step or Run the plan." },
+  { intent: "rollback", label: "Roll back", placeholder: "Roll back payments-api in staging…", action: "Create plan", note: "Builds the steps first. Nothing runs until you press a step or Run the plan." },
   { intent: "issue", label: "Investigate", placeholder: "Why did last night's staging deploy fail?", action: "Ask the Agent", note: "The Agent investigates with read access. It changes nothing without your approval." },
   { intent: "ask", label: "Ask V19", placeholder: "What would you like to ask V19?", action: "Ask the Agent", note: "The Agent answers in the Agent tab." },
 ] as const;
