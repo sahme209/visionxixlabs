@@ -92,7 +92,7 @@ export default async function AuditSecurityPage() {
             <a href="/api/control/workspace-export" className="inline-flex min-h-9 items-center rounded-lg border border-white/12 px-3 text-sm text-zinc-200 hover:bg-white/5">Quick JSON summary</a>
             <a href="/trust/leaving" className="text-xs text-zinc-400 underline underline-offset-2 hover:text-zinc-200">If you leave V19</a>
           </div>
-          <p className="mt-2 max-w-2xl text-[11px] leading-4 text-zinc-500">The JSON summary stops at 5,000 rows per table and says so in the file. Use the ZIP for a complete copy.</p>
+          <p className="mt-2 max-w-2xl text-xs text-zinc-500">The JSON summary stops at 5,000 rows per table and says so in the file. Use the ZIP for a complete copy.</p>
         </section>
       )}
 
