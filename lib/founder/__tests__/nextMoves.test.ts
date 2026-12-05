@@ -59,6 +59,17 @@ describe("channelAdvice", () => {
     expect(m.detail).toContain("80% of Search sign-ups ran a deployment");
     expect(m.href).toBe("/founder/funnel?channel=hacker_news");
   });
+  it("says the deployment share decided it when two channels pay at the same rate", () => {
+    const records = [...Array.from({ length: 5 }, (_, i) => rec(`s${i}`, "search")), ...Array.from({ length: 5 }, (_, i) => rec(`h${i}`, "hacker_news"))];
+    type Outcome = { workspace: boolean; deployed: boolean; paying: boolean; paidCents: number };
+    const outcomes = new Map<string, Outcome>([
+      ...Array.from({ length: 5 }, (_, i): [string, Outcome] => [`s${i}`, { workspace: true, deployed: true, paying: i === 0, paidCents: i === 0 ? 4_900 : 0 }]),
+      ["h0", { workspace: true, deployed: false, paying: true, paidCents: 4_900 }],
+    ]);
+    const [m] = channelAdvice(channelQuality(records, outcomes, 180));
+    expect(m.title).toBe("Put more effort into Search, less into Hacker News");
+    expect(m.detail).toContain("Both turned 20% of sign-ups into paying customers, but 100% of Search sign-ups ran a deployment");
+  });
   it("warns about revenue that depends on one customer or shrinks year on year", () => {
     const base = { funnel: null, channels: null, revenue: null, aiMarginPct: null, atRisk: [], topUnanswered: [], negativeByPage: [], openIncidents: 0, trends: null, remindersOn: true };
     const m = nextMoves({ ...base, movement: { months: [], yearOverYearKept: 0.6, concentration: { top1: 0.55, top5: 0.9, workspaces: 4 } } });

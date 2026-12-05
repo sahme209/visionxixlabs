@@ -63,7 +63,7 @@ function Body({ r, trends, filter }: { r: FunnelReport; trends: readonly TrendSe
         })}</ol>
       </section>
 
-      <section aria-labelledby="reminders-heading" className="rounded-2xl border border-emerald-300/15 bg-emerald-300/[0.03] p-5">
+      <section aria-labelledby="reminders-heading" className="rounded-2xl border border-white/10 bg-white/[0.02] p-5">
         <h2 id="reminders-heading" className="text-base font-medium text-zinc-50">Automatic setup reminders</h2>
         <p className="mt-0.5 text-xs text-zinc-400">V19 emails a workspace&apos;s owners once when it has no repository after 3 days, and once when it has a repository but no deployment after 4 days. Each email is recorded.</p>
         <dl className="mt-3 grid grid-cols-2 gap-4 sm:grid-cols-4">
@@ -83,7 +83,7 @@ function Body({ r, trends, filter }: { r: FunnelReport; trends: readonly TrendSe
         </div>
         {r.channels.length > 0 && (
           <nav aria-label="Sign-up channel" className="mt-2 flex flex-wrap gap-1.5 text-xs">
-            {[...r.channels.map((c) => ({ key: c.channel as string, label: `${c.label} (${c.count})` })), { key: "none", label: "Not recorded" }].map((c) => {
+            {[...r.channels.map((c) => ({ key: c.channel as string, label: `${c.label} (${c.count})` })), ...(r.unrecordedChannel > 0 ? [{ key: "none", label: `Not recorded (${r.unrecordedChannel})` }] : [])].map((c) => {
               const on = filter.channel === c.key;
               return <Link key={c.key} href={href({ ...filter, channel: on ? null : (c.key as FunnelFilter["channel"]) })} aria-current={on ? "true" : undefined} className={`rounded-full border px-2.5 py-1 ${on ? "border-white/40 bg-white/10 text-white" : "border-white/10 text-zinc-400 hover:text-white"}`}>{c.label}</Link>;
             })}
