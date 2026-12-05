@@ -2031,6 +2031,11 @@ export class DesktopClient {
     return this.get(`/api/desktop/releases/evidence-pack?repository=${encodeURIComponent(repository)}&commit=${encodeURIComponent(commit)}`);
   }
 
+  /** What the release record picture reads for one commit (approvals, deployments, checks, the audit seal). */
+  releaseRecord(repository: string, commit: string): Promise<ApiResult<{ record: import("../../../lib/releaseops/custodyThread").CustodyRecord; digest: string; signed: boolean }>> {
+    return this.get(`/api/desktop/releases/record?repository=${encodeURIComponent(repository)}&commit=${encodeURIComponent(commit)}`);
+  }
+
   /** The workspace audit log as CSV or NDJSON (owners and admins), the same export as the cockpit. */
   exportAuditLog(format: "csv" | "ndjson", days: 1 | 7 | 30 | 90 = 30): Promise<ApiResult<{ filename: string; contentType: string; truncated: boolean; body: string }>> {
     return this.get(`/api/desktop/audit/export?days=${days}&format=${format}`);

@@ -27,3 +27,10 @@ describe("first receipt", () => {
     expect(service).toContain("EVIDENCE_SHA = /^[0-9a-fA-F]{40}$/");
   });
 });
+
+it("links to the release record page for a full commit only", async () => {
+  const { releaseRecordHref } = await import("@/lib/onboarding/firstReceipt");
+  expect(releaseRecordHref({ repository: "acme/api", commit: "A".repeat(40) })).toBe(`/control/releases/record?repository=acme%2Fapi&commit=${"a".repeat(40)}`);
+  expect(releaseRecordHref({ repository: "acme/api", commit: "abc" })).toBeNull();
+  expect(releaseRecordHref({ repository: "not a repo", commit: "a".repeat(40) })).toBeNull();
+});
