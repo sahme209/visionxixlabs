@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { IntegrationCatalogLogo } from "./IntegrationCatalogLogo";
 import type { PublicCatalogEntry } from "@/lib/integrations/publicIntegrationCatalog";
 
-const FEATURED = ["github", "aws", "okta", "datadog", "pagerduty", "argo_cd", "sentry", "webhooks"] as const;
+const FEATURED = ["github", "aws", "azure", "gcp", "slack", "pagerduty", "argo_cd", "grafana"] as const;
 const OPS: Record<string, string> = { read: "Reads", change: "Changes, each with its own approval", events: "Receives events" };
 const tone = (label: string) => (label === "available" ? "green" : label === "planned" ? "idle" : "amber");
 
