@@ -87,8 +87,7 @@ export function measureRun(sample: SpeedSample): { toResult: number; running: nu
     if (job.conclusion === "skipped") continue;
     const s = ms(job.started_at), e = ms(job.completed_at);
     if (s === null || e === null || e < s || s < created) continue;
-    const jobAttempt = (job as ProviderJob & { run_attempt?: number }).run_attempt;
-    if (jobAttempt !== undefined && jobAttempt !== attempt) continue;
+    if (job.run_attempt !== undefined && job.run_attempt !== attempt) continue;
     intervals.push([s, e]);
   }
   if (!intervals.length) return null;

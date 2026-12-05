@@ -1,13 +1,12 @@
 name: External deploy gates live test (manual)
 
-# Live acceptance for V19's native deploy gating. Octopus runs against a real, throwaway Octopus Server
-# container on the runner. Azure DevOps runs against the v19-ci-sandbox test org using the existing
-# LIVE_SECRET_AZURE_PIPELINES test token. Nothing here touches V19 production or customer accounts.
+# Live acceptance for V19's native deploy gating. Manual only. Octopus runs against a real, throwaway
+# Octopus Server container on the runner; it needs a free/trial license in LIVE_SECRET_OCTOPUS_LICENSE
+# (base64, as Octopus issues it) to create the test project. Azure DevOps runs against the
+# v19-ci-sandbox test org with LIVE_SECRET_AZURE_GATES, a PAT with Build read & execute scope.
+# Nothing here touches V19 production or customer accounts. Results: docs/product/native-deploy-gating.md.
 on:
   workflow_dispatch:
-  push:
-    branches: [claude/project-thread-hq0g72]
-    paths: [.github/workflows/external-gates-live.yml, scripts/live-gates/**]
 permissions:
   contents: read
 jobs:
@@ -23,13 +22,15 @@ jobs:
         with:
           persist-credentials: false
       - name: Start SQL Server and Octopus Server
+        env:
+          OCTOPUS_LICENSE: ${{ secrets.LIVE_SECRET_OCTOPUS_LICENSE }}
         run: |
           docker network create octnet
           docker run -d --name octsql --network octnet -e ACCEPT_EULA=Y -e "MSSQL_SA_PASSWORD=$SQL_PASSWORD" -e MSSQL_PID=Express mcr.microsoft.com/mssql/server:2022-latest
           sleep 30
           docker run -d --name octopus --network octnet -p 1322:8080 -e ACCEPT_EULA=Y \
             -e "DB_CONNECTION_STRING=Server=octsql,1433;Database=Octopus;User Id=sa;Password=$SQL_PASSWORD;TrustServerCertificate=true" \
-            -e ADMIN_USERNAME=admin -e "ADMIN_PASSWORD=$OCTOPUS_ADMIN_PASSWORD" -e ADMIN_EMAIL=admin@example.test -e "ADMIN_API_KEY=$OCTOPUS_KEY" \
+            -e ADMIN_USERNAME=admin -e "ADMIN_PASSWORD=$OCTOPUS_ADMIN_PASSWORD" -e ADMIN_EMAIL=admin@example.test -e "ADMIN_API_KEY=$OCTOPUS_KEY" -e "OCTOPUS_SERVER_BASE64_LICENSE=$OCTOPUS_LICENSE" \
             octopusdeploy/octopusdeploy:latest
       - name: Run Octopus live test
         run: npx --yes jiti@2 scripts/live-gates/octopus-live.ts
@@ -45,5 +46,5 @@ jobs:
           persist-credentials: false
       - name: Run Azure DevOps live test
         env:
-          AZ_SECRET: ${{ secrets.LIVE_SECRET_AZURE_PIPELINES }}
+          AZ_SECRET: ${{ secrets.LIVE_SECRET_AZURE_GATES }}
         run: npx --yes jiti@2 scripts/live-gates/azure-live.ts
