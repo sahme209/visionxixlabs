@@ -130,7 +130,7 @@ export function DisciplinesClient() {
           {DISCIPLINES.length} disciplines.{" "}
           <span className="relative inline-block">
             One platform.
-            <span aria-hidden className="absolute left-0 -bottom-0.5 h-[2px] w-full rounded-full bg-linear-to-r from-brand-coral via-amber-400/70 to-transparent" />
+            <span aria-hidden className="absolute left-0 -bottom-0.5 h-[2px] w-full rounded-full bg-linear-to-r from-brand-coral via-white/35 to-transparent" />
           </span>
         </motion.h1>
         <motion.p
@@ -160,7 +160,7 @@ export function DisciplinesClient() {
               className={[
                 "rounded-full px-3.5 py-1.5 text-[12px] font-medium transition border",
                 filter === c.id
-                  ? "bg-amber-500/15 border-amber-500/40 text-amber-200"
+                  ? "bg-white/7.5 border-white/24 text-zinc-200"
                   : "bg-white/2 border-white/6 text-zinc-400 hover:text-white hover:bg-white/5",
               ].join(" ")}
             >
@@ -185,7 +185,7 @@ export function DisciplinesClient() {
             >
               <div className="flex items-start justify-between gap-3">
                 <p className="text-[13px] font-semibold text-white">{d.name}</p>
-                <span className="text-[10px] font-mono text-amber-300 whitespace-nowrap">
+                <span className="text-[10px] font-mono text-zinc-300 whitespace-nowrap">
                   {d.marketRate}/yr
                 </span>
               </div>

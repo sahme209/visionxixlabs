@@ -130,9 +130,9 @@ export function DeploymentLifecycleDemo() {
                   role="tab"
                   aria-selected={selected}
                   onClick={() => setActiveIndex(index)}
-                  className={`flex w-full items-center gap-3 rounded-lg border px-3 py-2.5 text-left transition ${selected ? "border-orange-400/25 bg-orange-400/10 text-white" : "border-transparent text-zinc-500 hover:border-white/[0.07] hover:bg-white/[0.035] hover:text-zinc-200"}`}
+                  className={`flex w-full items-center gap-3 rounded-lg border px-3 py-2.5 text-left transition ${selected ? "border-white/15 bg-white/5 text-white" : "border-transparent text-zinc-500 hover:border-white/[0.07] hover:bg-white/[0.035] hover:text-zinc-200"}`}
                 >
-                  <span className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full border text-[10px] ${selected ? "border-orange-300/40 bg-orange-300/15 text-orange-100" : "border-white/10 text-zinc-600"}`}>{index + 1}</span>
+                  <span className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full border text-[10px] ${selected ? "border-white/24 bg-white/7.5 text-zinc-200" : "border-white/10 text-zinc-600"}`}>{index + 1}</span>
                   <span className="text-xs font-medium">{stage.label}</span>
                   {index < activeIndex ? <span className="ml-auto h-1.5 w-1.5 rounded-full bg-emerald-300" aria-label="Completed illustrative stage" /> : null}
                 </button>
@@ -148,12 +148,12 @@ export function DeploymentLifecycleDemo() {
                 <p className="text-xs text-zinc-500">Production change · illustrative record</p>
                 <h3 className="mt-2 text-2xl font-medium tracking-tight text-white">Checkout release</h3>
               </div>
-              <span className="rounded-full border border-orange-300/20 bg-orange-300/8 px-3 py-1 text-xs text-orange-100">{active.status}</span>
+              <span className="rounded-full border border-white/12 bg-white/4 px-3 py-1 text-xs text-zinc-200">{active.status}</span>
             </div>
 
             <div className="mt-10 max-w-xl">
               <div className="flex h-11 w-11 items-center justify-center rounded-xl border border-white/9 bg-white/5">
-                <Icon className="h-5 w-5 text-orange-200" />
+                <Icon className="h-5 w-5 text-zinc-200" />
               </div>
               <h4 className="mt-5 text-xl font-medium leading-7 text-zinc-100">{active.title}</h4>
               <p className="mt-3 text-sm leading-6 text-zinc-400">{active.detail}</p>

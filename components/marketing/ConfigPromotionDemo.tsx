@@ -32,7 +32,7 @@ export function ConfigPromotionDemo() {
           <ul className="space-y-1.5 font-mono text-xs text-zinc-200">
             {diff.changed.map((c) => <li key={c.key}><span className="text-zinc-400">changes</span> {c.key}: {JSON.stringify(c.from)} → {JSON.stringify(c.to)}</li>)}
             {diff.onlyInTo.map((k) => <li key={k}><span className="text-zinc-400">only in {nameOf(to)}</span> {k}</li>)}
-            {diff.onlyInFrom.map((k) => <li key={k} className="text-amber-200"><span className="text-amber-300/80">missing in {nameOf(to)}</span> {k}</li>)}
+            {diff.onlyInFrom.map((k) => <li key={k} className="text-zinc-200"><span className="text-zinc-300/80">missing in {nameOf(to)}</span> {k}</li>)}
             {diff.same > 0 && <li className="font-sans text-zinc-400">{diff.same} unchanged</li>}
           </ul>)}
       </div>

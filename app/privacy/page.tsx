@@ -147,7 +147,7 @@ export default function PrivacyPolicyPage() {
                 <li><strong>Scan History:</strong> Up to 5 previous scan snapshots are retained for trend comparison. Older snapshots are automatically dropped.</li>
               </ul>
               <p className="text-zinc-400 text-sm mt-3 italic bg-white/2 border border-white/6 p-3 rounded-lg">
-                <strong>Revocation:</strong> You can revoke our access at any time by deleting the IAM role from your AWS console. For full technical details, see our <a href="/security" className="text-orange-400 underline underline-offset-2 hover:text-orange-300">Security page</a>.
+                <strong>Revocation:</strong> You can revoke our access at any time by deleting the IAM role from your AWS console. For full technical details, see our <a href="/security" className="text-zinc-300 underline underline-offset-2 hover:text-zinc-300">Security page</a>.
               </p>
             </div>
 
@@ -206,7 +206,7 @@ export default function PrivacyPolicyPage() {
               <li>Communicate with you about Services, updates, and relevant information (with opt-out options)</li>
             </ul>
             <p className="text-zinc-400 text-sm mt-3 italic bg-white/2 border border-white/6 p-3 rounded-lg">
-              <strong>AI Model Training:</strong> We do not use your data (including enterprise client data, USCIS case information, or health data) to train AI models unless explicitly agreed in writing. V19 sends prompts to third-party AI providers (Anthropic and OpenAI, through Vercel AI Gateway, and DeepInfra for free starter actions). Each provider&apos;s own terms govern its retention and training, so we cannot guarantee them; see our <a href="/trust#subprocessors" className="text-orange-400 underline underline-offset-2 hover:text-orange-300">subprocessors</a>. A workspace can use its own provider key so its own provider contract applies, restrict providers, or turn AI off.
+              <strong>AI Model Training:</strong> We do not use your data (including enterprise client data, USCIS case information, or health data) to train AI models unless explicitly agreed in writing. V19 sends prompts to third-party AI providers (Anthropic and OpenAI, through Vercel AI Gateway, and DeepInfra for free starter actions). Each provider&apos;s own terms govern its retention and training, so we cannot guarantee them; see our <a href="/trust#subprocessors" className="text-zinc-300 underline underline-offset-2 hover:text-zinc-300">subprocessors</a>. A workspace can use its own provider key so its own provider contract applies, restrict providers, or turn AI off.
             </p>
           </section>
 
@@ -354,7 +354,7 @@ export default function PrivacyPolicyPage() {
               <li><strong>Opt-Out:</strong> Opt out of marketing communications and certain data uses (CCPA)</li>
             </ul>
             <p className="text-zinc-300 leading-relaxed mt-3">
-              To exercise these rights, please contact us at <a href="mailto:support@visionxixlabs.com" className="text-orange-400 underline underline-offset-2 hover:text-orange-300">support@visionxixlabs.com</a>. We will respond to your request within 30 days (or as required by applicable law). We may need to verify your identity before processing your request.
+              To exercise these rights, please contact us at <a href="mailto:support@visionxixlabs.com" className="text-zinc-300 underline underline-offset-2 hover:text-zinc-300">support@visionxixlabs.com</a>. We will respond to your request within 30 days (or as required by applicable law). We may need to verify your identity before processing your request.
             </p>
             <p className="text-zinc-400 text-sm mt-3">
               <strong>Note:</strong> Some rights may be limited for enterprise clients where data processing is necessary for contract performance or where we act as a data processor under your instructions.
@@ -421,7 +421,7 @@ export default function PrivacyPolicyPage() {
               <li>Provide for audit rights and compliance assistance</li>
             </ul>
             <p className="text-zinc-300 leading-relaxed mt-3">
-              Our <a href="/trust/dpa" className="text-orange-400 underline underline-offset-2 hover:text-orange-300">DPA template for the hosted V19 service</a> is published on the Trust Center. To have it signed, or to send us your own DPA, contact us at <a href="mailto:support@visionxixlabs.com" className="text-orange-400 underline underline-offset-2 hover:text-orange-300">support@visionxixlabs.com</a>.
+              Our <a href="/trust/dpa" className="text-zinc-300 underline underline-offset-2 hover:text-zinc-300">DPA template for the hosted V19 service</a> is published on the Trust Center. To have it signed, or to send us your own DPA, contact us at <a href="mailto:support@visionxixlabs.com" className="text-zinc-300 underline underline-offset-2 hover:text-zinc-300">support@visionxixlabs.com</a>.
             </p>
           </section>
 
@@ -441,7 +441,7 @@ export default function PrivacyPolicyPage() {
                 Email:{" "}
                 <a
                   href="mailto:support@visionxixlabs.com"
-                  className="text-orange-400 underline underline-offset-2 hover:text-orange-300"
+                  className="text-zinc-300 underline underline-offset-2 hover:text-zinc-300"
                 >
                   support@visionxixlabs.com
                 </a>

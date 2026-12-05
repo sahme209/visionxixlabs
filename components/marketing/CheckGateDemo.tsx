@@ -40,7 +40,7 @@ export function CheckGateDemo() {
             </label>
           </li>))}
       </ul>
-      <div aria-live="polite" className={`mt-4 rounded-lg border p-3 text-sm ${outcome.ok ? "border-emerald-400/30 bg-emerald-400/5 text-emerald-200" : "border-amber-400/30 bg-amber-400/5 text-amber-200"}`}>
+      <div aria-live="polite" className={`mt-4 rounded-lg border p-3 text-sm ${outcome.ok ? "border-emerald-400/30 bg-emerald-400/5 text-emerald-200" : "border-white/18 bg-white/2.5 text-zinc-200"}`}>
         {outcome.ok ? "Deployment can be dispatched: every blocking check passed for this commit at its current version." : (
           <><p>Deployment is refused. Nothing is dispatched.</p>
             <ul className="mt-1 list-disc pl-5 text-xs">{outcome.blocked.map((b) => <li key={b.key}>{b.name}: {REASON[b.reason]}</li>)}</ul></>)}

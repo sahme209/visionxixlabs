@@ -510,7 +510,7 @@
    "title": "Need a specific answer?",
    "text": "See troubleshooting for connection errors, review the plan proposal , or open the in-product documentation from the desktop app.",
    "source": "app/docs/faq/page.tsx",
-   "sourceSha256": "2275eb9e77f1c7de492820485d6141c7c5441599dc23d46e07f3a3d2dba99c90"
+   "sourceSha256": "dc6b6e194768874bf276bcef1d7287acab92d6480fef078b2aa295086c038e75"
   },
   {
    "href": "/docs/gcp-setup#deploy",
@@ -538,49 +538,49 @@
    "title": "Prerequisites",
    "text": "A supported macOS, Windows, or Linux system listed on the download page Permission to install software on the workstation HTTPS access to the configured V19 API and any integrations you enable An organization identity and connector accounts supplied by your administrator",
    "source": "app/docs/getting-started/page.tsx",
-   "sourceSha256": "7d3b7c118ce0f9249b15f1b0a8d0d7e7d11ed9941f1df6b320d40d0b2c1d61a3"
+   "sourceSha256": "dec7cc16c7889c4d46890c4557d413bc7c5ab98ce3c3f89b8117f393206772f7"
   },
   {
    "href": "/docs/getting-started#install",
    "title": "Step 1 — Download and install",
    "text": "Open Download V19 . Choose the architecture that matches your device. When a verified installer is available, its download link opens the matching file. A check availability link asks the service to look up the current release for that platform. Confirm the displayed version and read the platform-specific signing or notarization status. Detached GPG signatures verify release origin, but they do not replace operating-system code signing. Follow your organization's software-installation policy. Follow the desktop installation guide for macOS, Windows, or Linux. On Windows, the simplest route is V19 Studio in the Microsoft Store , which Microsoft signs and updates. The macOS builds are signed and notarized by Apple. If your operating system still warns you, follow your organization's policy before going further.",
    "source": "app/docs/getting-started/page.tsx",
-   "sourceSha256": "7d3b7c118ce0f9249b15f1b0a8d0d7e7d11ed9941f1df6b320d40d0b2c1d61a3"
+   "sourceSha256": "dec7cc16c7889c4d46890c4557d413bc7c5ab98ce3c3f89b8117f393206772f7"
   },
   {
    "href": "/docs/getting-started#authenticate",
    "title": "Step 2 — Authenticate the desktop",
    "text": "The app opens a short-lived pairing flow in your browser. Sign in with the organization identity your administrator configured, review the request, and approve it. V19 polls the pairing status and receives a scoped desktop session after approval. A failed, expired, or rejected request remains visible and must not be reported as connected.",
    "source": "app/docs/getting-started/page.tsx",
-   "sourceSha256": "7d3b7c118ce0f9249b15f1b0a8d0d7e7d11ed9941f1df6b320d40d0b2c1d61a3"
+   "sourceSha256": "dec7cc16c7889c4d46890c4557d413bc7c5ab98ce3c3f89b8117f393206772f7"
   },
   {
    "href": "/docs/getting-started#configure",
    "title": "Step 3 — Configure integrations",
    "text": "A fresh installation should show useful empty states. Add only the repositories, applications, environments, clients, and connectors required for the deployment workflow you intend to run. Begin with the GitHub App and select only the repositories required for your workflow. AWS ECS delivery additionally requires a configured environment target and OIDC role. Other integrations remain unavailable until their server registration and live validation succeed. Under Import in the cockpit, paste a Harness pipeline YAML, an Octopus deployment process (Config-as-Code OCL or API JSON), a GitHub Actions workflow, a .gitlab-ci.yml or a declarative Jenkinsfile. V19 previews the environments, approvals and steps it found and creates the environments for you. An approval carries over to every environment it held in the source, a production environment always gets at least one approval, and anything V19 doesn't import (lifecycles, channels, tenants, variables, retention) is listed under Set up by hand . Your first Harness or Octopus import that deploys somewhere makes production services free for 6 months once service charges apply. See Moving from Harness or Octopus . First check whether desktop enrollment is enabled for that provider and workspace. If the app labels setup blocked, it will not request provider secrets; an administrator must complete the scoped connector-management setup. A successful status must come from a real configured integration response—sample connectors and the we",
    "source": "app/docs/getting-started/page.tsx",
-   "sourceSha256": "7d3b7c118ce0f9249b15f1b0a8d0d7e7d11ed9941f1df6b320d40d0b2c1d61a3"
+   "sourceSha256": "dec7cc16c7889c4d46890c4557d413bc7c5ab98ce3c3f89b8117f393206772f7"
   },
   {
    "href": "/docs/getting-started#workflow",
    "title": "Step 4 — Complete a deployment workflow",
    "text": "{GOVERNED_JOURNEY.map((stage, index) => ( ))} In desktop builds containing this guide, Documentation provides buttons to open each of these screens. Missing credentials, policy approval or provider validation remain blockers. For an everyday change, choose Deploy in Deployments. For a release that needs a change window, named owners and a rollback plan, open Tickets → Change requests , choose Plan a release and capture its operational context. Once submitted, it appears in Deployments → Scheduled until its window ends. Resolve readiness checks, missing permissions, and dependencies. Generate or select the versioned playbook. Collect required approvals and separation-of-duties decisions. Follow guided execution; unavailable or failed adapters remain explicit. Run validation or schedule deferred validation with an owner. Collect evidence, review audit history, and close only when exit criteria pass. For the released AWS ECS path, approval dispatches the tenant-owned GitHub Actions workflow. Treat any unavailable adapter as a blocker rather than a made-up success.",
    "source": "app/docs/getting-started/page.tsx",
-   "sourceSha256": "7d3b7c118ce0f9249b15f1b0a8d0d7e7d11ed9941f1df6b320d40d0b2c1d61a3"
+   "sourceSha256": "dec7cc16c7889c4d46890c4557d413bc7c5ab98ce3c3f89b8117f393206772f7"
   },
   {
    "href": "/docs/getting-started#example-plan-metadata",
    "title": "Example plan metadata",
    "text": "This illustrative release intake excerpt records an application, environment, source branch, pending pull request approval, and rollback availability. A complete release request also needs its scoped inputs and evidence. Review all required approvals before execution.",
    "source": "app/docs/getting-started/page.tsx",
-   "sourceSha256": "7d3b7c118ce0f9249b15f1b0a8d0d7e7d11ed9941f1df6b320d40d0b2c1d61a3"
+   "sourceSha256": "dec7cc16c7889c4d46890c4557d413bc7c5ab98ce3c3f89b8117f393206772f7"
   },
   {
    "href": "/docs/getting-started#next",
    "title": "Next steps",
    "text": "→ Desktop installation details → AWS setup and permissions → Explore the isolated product sandbox",
    "source": "app/docs/getting-started/page.tsx",
-   "sourceSha256": "7d3b7c118ce0f9249b15f1b0a8d0d7e7d11ed9941f1df6b320d40d0b2c1d61a3"
+   "sourceSha256": "dec7cc16c7889c4d46890c4557d413bc7c5ab98ce3c3f89b8117f393206772f7"
   },
   {
    "href": "/docs/governance-approvals#who",
@@ -790,42 +790,42 @@
    "title": "Overview",
    "text": "Create an OAuth application with the provider (Google Cloud Console / GitHub OAuth Apps). Register the callback URL pointing at your V19 host. Set the resulting Client ID + Client Secret on your host as environment variables. The sign-in page checks /api/auth/providers on load. A provider appears only when that response includes it. The appearance of a sign-in option confirms registration. Verify that the callback succeeds with a test account.",
    "source": "app/docs/oauth-setup/page.tsx",
-   "sourceSha256": "d6a3d86b45db0665ddae60cb48b53460cbec3e1a5de84d5d1399d6d72ad62050"
+   "sourceSha256": "e3f34a5760590478130c614acd3c88662ba7b962f626b65ad0547692d124153c"
   },
   {
    "href": "/docs/oauth-setup#host-base",
    "title": "1. Base NextAuth env",
    "text": "# Required for every deployment NEXTAUTH_URL=https://your-domain.example.com NEXTAUTH_SECRET= NEXTAUTH_URL must exactly match the public origin (no trailing slash). On Vercel set it under Project → Settings → Environment Variables for Production + Preview environments.",
    "source": "app/docs/oauth-setup/page.tsx",
-   "sourceSha256": "d6a3d86b45db0665ddae60cb48b53460cbec3e1a5de84d5d1399d6d72ad62050"
+   "sourceSha256": "e3f34a5760590478130c614acd3c88662ba7b962f626b65ad0547692d124153c"
   },
   {
    "href": "/docs/oauth-setup#google",
    "title": "2. Google sign-in",
    "text": "Open the Google Cloud Console → APIs & Services → Credentials . Click Create Credentials → OAuth client ID → Web application . Under Authorized redirect URIs , add: https://your-domain.example.com/api/auth/callback/google For local development add http://localhost:3000/api/auth/callback/google as well. Google shows a Client ID + Client Secret. Treat the secret as you would an API key. GOOGLE_CLIENT_ID=1234567890-abc.apps.googleusercontent.com GOOGLE_CLIENT_SECRET=GOCSPX-xxxxxxxxxxxxxxxxx Google's OAuth consent screen needs at least one scope ( openid email profile is the NextAuth default). For external apps you'll need to publish the consent screen to leave test mode and accept non-test users.",
    "source": "app/docs/oauth-setup/page.tsx",
-   "sourceSha256": "d6a3d86b45db0665ddae60cb48b53460cbec3e1a5de84d5d1399d6d72ad62050"
+   "sourceSha256": "e3f34a5760590478130c614acd3c88662ba7b962f626b65ad0547692d124153c"
   },
   {
    "href": "/docs/oauth-setup#github",
    "title": "3. GitHub sign-in",
    "text": "Open GitHub → Settings → Developer settings → OAuth Apps and click New OAuth App . Homepage URL: https://your-domain.example.com Authorization callback URL: https://your-domain.example.com/api/auth/callback/github After saving, click Generate a new client secret . GitHub shows the secret once — copy it immediately. GITHUB_CLIENT_ID=Iv1.xxxxxxxxxxxxxxxx GITHUB_CLIENT_SECRET=ghp_xxxxxxxxxxxxxxxxxxxxxxxx For an organization-restricted app, create the OAuth app under the org's settings and enable the SSO requirement so only org members can sign in.",
    "source": "app/docs/oauth-setup/page.tsx",
-   "sourceSha256": "d6a3d86b45db0665ddae60cb48b53460cbec3e1a5de84d5d1399d6d72ad62050"
+   "sourceSha256": "e3f34a5760590478130c614acd3c88662ba7b962f626b65ad0547692d124153c"
   },
   {
    "href": "/docs/oauth-setup#verify",
    "title": "4. Verify it works",
    "text": "Redeploy after setting the env vars (env changes don't auto-rebuild on most hosts). Open the sign-in page in an incognito window. Confirm the configured options appear. GitHub appears below email sign-in. Complete the provider flow and confirm that the browser returns to V19 Control or the page that requested sign-in. To connect the installed app, complete desktop pairing and approve the requested connection. If you see error=Configuration after the OAuth round-trip, check the host configuration, provider credentials, and registered callback URL.",
    "source": "app/docs/oauth-setup/page.tsx",
-   "sourceSha256": "d6a3d86b45db0665ddae60cb48b53460cbec3e1a5de84d5d1399d6d72ad62050"
+   "sourceSha256": "e3f34a5760590478130c614acd3c88662ba7b962f626b65ad0547692d124153c"
   },
   {
    "href": "/docs/oauth-setup#troubleshooting",
    "title": "Troubleshooting",
    "text": "A provider option is missing Check whether the host has both credentials for that provider, then verify that the provider appears in the sign-in page's provider response. Redirect URI mismatch The exact callback URL registered with the provider must match the one NextAuth requests. For a preview deployment, configure that exact callback URL with the provider or restrict OAuth sign-in to your configured production origin. Works locally but not in production NEXTAUTH_URL not set or doesn't match the production origin. NextAuth uses this to construct callback URLs.",
    "source": "app/docs/oauth-setup/page.tsx",
-   "sourceSha256": "d6a3d86b45db0665ddae60cb48b53460cbec3e1a5de84d5d1399d6d72ad62050"
+   "sourceSha256": "e3f34a5760590478130c614acd3c88662ba7b962f626b65ad0547692d124153c"
   },
   {
    "href": "/docs/offline-ai#free-local-model",
