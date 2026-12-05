@@ -455,11 +455,13 @@ export function DeploymentRequestsView({ active = true, needsYou, ownerEmail, on
       if (approvals) { approvals.tabIndex = -1; approvals.focus({ preventScroll: true }); }
     });
   }, [deployArea, setPageTab]);
+  const openRun = useCallback((executionId: string) => { setPageTab("runs"); setRunsSection("history"); setOpenedRunId(executionId); setRunEvidenceOpen(true); setRunFocusRequest(n => n + 1); }, [setPageTab, setRunsSection]);
   // Sidebar counts and the command menu can open a specific part of this page.
   useEffect(() => {
     const apply = () => {
       const intent = takeNavigationIntent("deployment-requests");
       if (!intent) return;
+      if (intent.filter === "run") { openRun(intent.runId); return; }
       if (intent.filter === "failed_runs") { openFailedRunWhenLoaded.current = true; setPageTab("runs"); setRunsSection("history"); return; }
       if (intent.filter === "runs") { setPageTab("runs"); return; }
       if (intent.filter === "releases") { setPageTab("releases"); return; }
@@ -467,8 +469,7 @@ export function DeploymentRequestsView({ active = true, needsYou, ownerEmail, on
     };
     apply();
     return subscribeNavigationIntent(apply);
-  }, [deployArea, setPageTab, setRunsSection, reviewApprovals]);
-  const openRun = useCallback((executionId: string) => { setPageTab("runs"); setRunsSection("history"); setOpenedRunId(executionId); setRunEvidenceOpen(true); setRunFocusRequest(n => n + 1); }, []);
+  }, [deployArea, setPageTab, setRunsSection, reviewApprovals, openRun]);
   useEffect(() => {
     if (!runFocusRequest || !openedRunId) return;
     const row = document.getElementById(`workflow-run-${openedRunId}`);

@@ -29,7 +29,7 @@ export async function notifyMaintenance(id: string, notice: MaintenanceNotice, n
     maintenance: { ...m, componentLabels: comps(m.components).map(componentLabel) },
     siteUrl: SITE,
     unsubscribeUrl,
-  }), now);
+  }), now, undefined, comps(m.components));
   if (out.sent + out.failed + out.skipped > 0) await audit("status_subscribers_notified", { maintenanceId: id, kind: `maintenance_${notice}`, ...out });
   return out.sent;
 }

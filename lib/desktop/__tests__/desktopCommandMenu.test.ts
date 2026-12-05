@@ -3,7 +3,7 @@ import {createElement} from 'react';
 import {cleanup,fireEvent,render,screen} from '@testing-library/react';
 import {afterEach,expect,it,vi} from 'vitest';
 import {WorkspaceCommands} from '../../../desktop/src/components/WorkspaceCommands';
-afterEach(cleanup);
+afterEach(()=>{cleanup();localStorage.clear();});
 
 it.each([{metaKey: true}, {ctrlKey: true}])('opens command search with K without navigating (%j)', modifier => {
   const navigate = vi.fn(), change = vi.fn();

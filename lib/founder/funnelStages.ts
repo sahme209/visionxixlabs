@@ -118,7 +118,8 @@ export function funnelReport(facts: readonly WorkspaceFacts[], now: Date, opts: 
   const d30 = now.getTime() - 30 * DAY;
   let sent30 = 0, advanced = 0;
   for (const p of placed) for (const n of p.f.nudges) {
-    if (Date.parse(n.at) < d30) continue;
+    // Only the two funnel-stage reminders count here; the approver reminder follows a deployment and moves no stage.
+    if (Date.parse(n.at) < d30 || n.kind === "no_approver") continue;
     sent30 += 1;
     if (STAGE_ORDER.indexOf(p.stage) > STAGE_ORDER.indexOf(n.kind)) advanced += 1;
   }

@@ -23,7 +23,7 @@ const BILLING_KIND: Record<string, string> = { trial_ending: "the trial ending",
 type Describer = { area: AutomationArea; describe: (m: Record<string, unknown>) => string; failed?: (m: Record<string, unknown>) => boolean };
 export const AUTOMATION_ACTIONS: Record<string, Describer> = {
   billing_notice_sent: { area: "billing", describe: (m) => `Emailed ${num(m.recipients) ? plural(num(m.recipients) as number, "owner") : "the owners"} of ${ws(m.organizationId)} about ${BILLING_KIND[str(m.kind) ?? ""] ?? "their billing"}.` },
-  activation_nudge_sent: { area: "onboarding", describe: (m) => `Reminded the owner${num(m.recipients) !== null && (num(m.recipients) as number) > 1 ? "s" : ""} of ${ws(m.organizationId)} ${m.kind === "no_deployment" ? "to run their first deployment" : "to connect a repository"}.` },
+  activation_nudge_sent: { area: "onboarding", describe: (m) => `Reminded the owner${num(m.recipients) !== null && (num(m.recipients) as number) > 1 ? "s" : ""} of ${ws(m.organizationId)} ${m.kind === "no_deployment" ? "to run their first deployment" : m.kind === "no_approver" ? "to add a second approver" : "to connect a repository"}.` },
   onboarding_nudge_sent: { area: "onboarding", describe: (m) => (m.kind === "no_workspace" ? "Reminded a new sign-up who has not created a workspace yet." : "Sent an onboarding reminder.") },
   status_incident_auto_opened: { area: "status", describe: (m) => `Opened a status page incident${str(m.componentId) ? ` for ${words(m.componentId)}` : ""}${str(m.impact) ? ` (${words(m.impact)} impact)` : ""}.` },
   status_incident_auto_updated: { area: "status", describe: (m) => `Updated a status page incident${str(m.status) ? ` to ${words(m.status)}` : ""}.` },

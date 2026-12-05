@@ -14,7 +14,7 @@ type Params = { params: Promise<{ id: string }> };
 export async function GET(req: NextRequest, { params }: Params) {
   const a = await scimAuth(req, "GET /api/scim/v2/Users/[id]");
   if (!a.ok) return a.response;
-  return scimResponse(await getUser(prisma as unknown as ScimDb, a.ctx, (await params).id));
+  return scimResponse(await getUser(prisma as unknown as ScimDb, a.ctx, (await params).id, { attributes: req.nextUrl.searchParams.get("attributes"), excludedAttributes: req.nextUrl.searchParams.get("excludedAttributes") }));
 }
 
 export async function PUT(req: NextRequest, { params }: Params) {

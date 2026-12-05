@@ -70,3 +70,19 @@ export function systemDictationHint(platform: string = typeof navigator === "und
   if (/win/i.test(platform)) return "Press Windows key + H, then speak. Your words appear in the message box for you to review.";
   return "Start your system's dictation, then speak. Your words appear in the message box for you to review.";
 }
+
+/** The recording format to ask for: WebM/Opus where supported (Chromium, WebView2), else MP4/AAC (WebKit). */
+export function recordingMimeType(isSupported: (type: string) => boolean): string | null {
+  for (const type of ["audio/webm;codecs=opus", "audio/webm", "audio/mp4", "audio/ogg;codecs=opus"]) {
+    try { if (isSupported(type)) return type; } catch { /* unsupported probe */ }
+  }
+  return null;
+}
+
+/** Plain message for a server dictation error code. */
+export function serverDictationMessage(code: string): string {
+  if (/credit|budget|invoice|hosted_model/.test(code)) return "Voice typing uses AI credits (about a cent a minute). Add credits in Plan & usage, or use your system dictation.";
+  if (/workspace_ai_(disabled|provider_unavailable|model_not_allowed|policy_unavailable)/.test(code)) return "AI isn't available for this workspace right now, so voice typing is off. You can still use your system dictation.";
+  if (code === "dictation_audio_too_large") return "That recording was too long. Keep each one under about four minutes.";
+  return "Couldn't turn that recording into text. Try again, or type instead.";
+}

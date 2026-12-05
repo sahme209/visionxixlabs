@@ -193,3 +193,21 @@ export function summarizePipelineSpeed(input: { samples: SpeedSample[]; windowDa
 export function approvalWait(requests: Array<{ createdAt: Date; decidedAt: Date | null }>): SpeedStat | null {
   return stat(requests.filter((r) => r.decidedAt && r.decidedAt >= r.createdAt).map((r) => (r.decidedAt!.getTime() - r.createdAt.getTime()) / 60_000));
 }
+
+/**
+ * Automatic cancel: given the run GitHub just reported and the active runs of the same workflow,
+ * the older runs on the same branch and event that it replaces. Schedules and manual runs never
+ * replace anything, and a default-branch run already in progress is left to finish.
+ */
+export function autoCancelTargets(input: { trigger: ProviderRun; activeRuns: ProviderRun[]; defaultBranch: string | null }): ProviderRun[] {
+  const { trigger } = input;
+  const key = lineKey(trigger);
+  const at = ms(trigger.created_at);
+  if (!key || at === null) return [];
+  return input.activeRuns.filter((run) => {
+    if (run.id === trigger.id || lineKey(run) !== key || !ACTIVE.has(run.status ?? "")) return false;
+    const created = ms(run.created_at);
+    if (created === null || created > at || (created === at && run.id > trigger.id)) return false;
+    return !(run.head_branch === input.defaultBranch && !NOT_STARTED.has(run.status ?? ""));
+  });
+}

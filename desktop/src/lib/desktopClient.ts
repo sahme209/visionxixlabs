@@ -1410,6 +1410,11 @@ export class DesktopClient {
     return this.post("/api/desktop/pipeline-speed/cancel-superseded", { repository });
   }
 
+  /** Switches automatic cancel of replaced runs on or off for one repository. Owners and admins; audited. */
+  setPipelineAutoCancel(repository: string, enabled: boolean): Promise<ApiResult<{ enabled: boolean }>> {
+    return this.post("/api/desktop/pipeline-speed/auto-cancel", { repository, enabled });
+  }
+
   decidePipelineGate(runId: number, input: { repository: string; decision: "approve" | "reject"; note: string; gate: { kind: "v19_approval"; requestId: string } | { kind: "github_environment"; environment: string } }): Promise<ApiResult<{ state: "approved" | "rejected" | "first_approval_recorded" }>> {
     return this.post(`/api/desktop/pipeline-runs/${runId}/decision`, input);
   }
@@ -1797,6 +1802,11 @@ export class DesktopClient {
     } catch {
       return { ok: false as const, error: signal.aborted ? "Request stopped. Any completed work remains recorded; reload the conversation before trying again." : "The response was interrupted. No success was assumed. Reload the conversation before trying again." };
     } finally { unsubscribe(); streaming.signal.removeEventListener("abort", onAbort); controller.abort(); }
+  }
+
+  /** One recorded dictation clip to text, for the person to review in the message box. Uses AI credits. */
+  transcribeDictation(audio: string, mediaType: string): Promise<ApiResult<{ text: string }>> {
+    return this.post("/api/desktop/agent/dictation", { audio, mediaType });
   }
 
   readAgentActionEligibility(proposalId: string, signal?: AbortSignal) {
@@ -2976,7 +2986,7 @@ export interface PipelineSpeedReport {
     cancelCandidates: Array<{ runId: number; runNumber: number | null; workflowName: string; branch: string | null; status: string; replacedByRunId: number; url: string | null }>;
   };
 }
-export interface PipelineSpeedData { repositories: string[]; repository: string | null; report: PipelineSpeedReport | null }
+export interface PipelineSpeedData { repositories: string[]; repository: string | null; report: PipelineSpeedReport | null; autoCancel?: boolean }
 
 /** Mirrors lib/pipelineRuns/runGraph.ts (server). Rendered as-is; the server lays out the map. */
 export type PipelineNodeStatus = "pending" | "queued" | "running" | "waiting" | "success" | "failed" | "cancelled" | "skipped";
