@@ -1,27 +1,31 @@
 /**
  * Cockpit section: deployments in other CI/CD systems that wait on a V19
- * decision (Azure DevOps environment checks, GitLab protected environments), with setup.
+ * decision (Azure DevOps checks, GitLab protected environments, Harness Approval steps,
+ * Octopus manual interventions), with setup.
  */
 import { StatusDot } from "@/components/cockpit/StatusDot";
 import type { StatusTone } from "@/lib/cockpit/statusTone";
-import { GitlabGateConnect } from "./GitlabGateConnect";
+import { ApproverConnect } from "./ApproverConnect";
 
-const PROVIDER: Record<string, string> = { azure_devops: "Azure DevOps", gitlab: "GitLab" };
+const PROVIDER: Record<string, string> = { azure_devops: "Azure DevOps", gitlab: "GitLab", harness: "Harness", octopus: "Octopus Deploy" };
 const where = (g: ExternalGateRow) => PROVIDER[g.provider] ?? g.provider;
 
 export interface ExternalGateRow { id: string; provider: string; label: string; state: string; result: string | null; gatewayRequestId: string; lastError: string | null; createdAt: Date; reportedAt: Date | null }
 
 const STATE: Record<string, { tone: StatusTone; text: (g: ExternalGateRow) => string }> = {
   waiting: { tone: "attention", text: (g) => g.lastError ? `Waiting · last report failed (${g.lastError}), retrying` : "Waiting on a decision below" },
-  reported: { tone: "success", text: (g) => (g.provider === "gitlab" ? (g.result === "succeeded" ? "Approved in GitLab" : "Rejected in GitLab") : g.result === "succeeded" ? "Check passed in Azure DevOps" : "Check failed in Azure DevOps") },
+  reported: { tone: "success", text: (g) => (g.provider === "azure_devops" ? (g.result === "succeeded" ? "Check passed in Azure DevOps" : "Check failed in Azure DevOps") : `${g.result === "succeeded" ? "Approved" : "Rejected"} in ${where(g)}`) },
   gave_up: { tone: "failed", text: (g) => g.lastError?.endsWith("_in_gitlab") ? `Ended in GitLab before a decision (${g.lastError.replace(/^deployment_|_in_gitlab$/g, "")})` : `Stopped reporting to ${where(g)} (${g.lastError ?? "unknown"})` },
 };
 
-export function ExternalDeployGates({ gates, endpoint, gitlabEndpoint, gitlabConnections }: { gates: ExternalGateRow[] | null; endpoint: string; gitlabEndpoint: string; gitlabConnections: Array<{ id: string; baseUrl: string; accountName: string }> | null }) {
+type Conn = { id: string; provider: string; baseUrl: string; accountName: string };
+
+export function ExternalDeployGates({ gates, endpoint, gitlabEndpoint, connections, appUrl }: { gates: ExternalGateRow[] | null; endpoint: string; gitlabEndpoint: string; connections: Conn[] | null; appUrl: string }) {
+  const of = (p: string) => (connections ?? []).filter((c) => c.provider === p);
   return (
     <section aria-labelledby="external-gates-heading" className="mt-6 rounded-xl border border-white/8 bg-white/2 p-4">
-      <h2 id="external-gates-heading" className="text-base font-medium text-zinc-100">Deployments in Azure DevOps and GitLab</h2>
-      <p className="mt-1 text-sm leading-6 text-zinc-400">Azure DevOps and GitLab environments can wait on V19 before a deployment job starts. Each deployment becomes a request below, decided by the same rules as everything else: the environment&apos;s approver group and approval level, two people where required, separation of duties and freezes. V19 then lets the deployment go ahead or stops it there.</p>
+      <h2 id="external-gates-heading" className="text-base font-medium text-zinc-100">Deployments in other CI/CD tools</h2>
+      <p className="mt-1 text-sm leading-6 text-zinc-400">Azure DevOps, GitLab, Harness and Octopus Deploy deployments can wait on V19 before a deployment job starts. Each deployment becomes a request below, decided by the same rules as everything else: the environment&apos;s approver group and approval level, two people where required, separation of duties and freezes. V19 then lets the deployment go ahead or stops it there.</p>
       <details className="mt-3 text-sm text-zinc-300">
         <summary className="cursor-pointer text-zinc-200">Set up Azure DevOps (about 5 minutes)</summary>
         <ol className="mt-2 list-decimal space-y-1.5 pl-5 text-zinc-400">
@@ -41,10 +45,29 @@ export function ExternalDeployGates({ gates, endpoint, gitlabEndpoint, gitlabCon
           <li>Settings → Webhooks: URL <code className="break-all font-mono text-xs text-zinc-300">{gitlabEndpoint}</code>, a V19 API key with governance:request as the Secret token, and Deployment events.</li>
           <li>If the V19 environment has another name, add <code className="font-mono text-xs text-zinc-300">?environment=prod-eu</code> to the URL. V19 reads the deployment back from GitLab before asking anyone.</li>
         </ol>
-        {gitlabConnections === null ? <p role="status" className="mt-2 text-xs text-zinc-400">GitLab connections could not be read right now.</p> : <GitlabGateConnect connections={gitlabConnections} />}
+        {connections === null ? <p role="status" className="mt-2 text-xs text-zinc-400">Connections could not be read right now.</p> : <ApproverConnect provider="gitlab" connections={of("gitlab")} />}
+      </details>
+      <details className="mt-2 text-sm text-zinc-300">
+        <summary className="cursor-pointer text-zinc-200">Set up Harness (about 10 minutes)</summary>
+        <ol className="mt-2 list-decimal space-y-1.5 pl-5 text-zinc-400">
+          <li>In Harness, create a service account for V19 that can approve pipelines in the project, give it an API key, and connect it below with your account ID.</li>
+          <li>In the deploy stage, add a Harness Approval step whose approvers are only that service account (minimum count 1).</li>
+          <li>Before it, add an HTTP step: POST <code className="break-all font-mono text-xs text-zinc-300">{appUrl}/api/v1/gates/harness</code>, header <code className="font-mono text-xs text-zinc-300">Authorization: Bearer</code> with a V19 key (governance:request) from a Harness secret, body <code className="break-all font-mono text-xs text-zinc-300">{'{"executionId":"<+pipeline.executionId>","orgIdentifier":"<+org.identifier>","projectIdentifier":"<+project.identifier>","environment":"prod-eu","service":"<+service.name>"}'}</code>.</li>
+          <li>If the stage has several Approval steps, give the V19 one a callback ID and send it as callbackId.</li>
+        </ol>
+        {connections === null ? null : <ApproverConnect provider="harness" connections={of("harness")} />}
+      </details>
+      <details className="mt-2 text-sm text-zinc-300">
+        <summary className="cursor-pointer text-zinc-200">Set up Octopus Deploy (about 10 minutes)</summary>
+        <ol className="mt-2 list-decimal space-y-1.5 pl-5 text-zinc-400">
+          <li>In Octopus, create a service account for V19, put it in a team scoped to the project and environment, give it an API key, and connect it below.</li>
+          <li>Add a Manual Intervention Required step whose responsible team is that team only.</li>
+          <li>Before it, add a Run a Script step that posts to <code className="break-all font-mono text-xs text-zinc-300">{appUrl}/api/v1/gates/octopus</code> with a V19 key (governance:request) from a sensitive variable and the body <code className="break-all font-mono text-xs text-zinc-300">{'{"taskId":"#{Octopus.Task.Id}","spaceId":"#{Octopus.Space.Id}","project":"#{Octopus.Project.Name}","release":"#{Octopus.Release.Number}","environment":"#{Octopus.Environment.Name}"}'}</code>.</li>
+        </ol>
+        {connections === null ? null : <ApproverConnect provider="octopus" connections={of("octopus")} />}
       </details>
       {gates === null ? <p role="status" className="mt-3 text-sm text-zinc-400">Waiting deployments could not be read right now.</p>
-        : gates.length === 0 ? <p className="mt-3 text-sm text-zinc-400">No Azure DevOps or GitLab deployment has asked V19 yet.</p>
+        : gates.length === 0 ? <p className="mt-3 text-sm text-zinc-400">No deployment from another CI/CD tool has asked V19 yet.</p>
         : <ul aria-label="Deployments waiting on V19" className="mt-3 space-y-2 text-sm">{gates.map((g) => {
           const s = STATE[g.state] ?? STATE.waiting;
           return (

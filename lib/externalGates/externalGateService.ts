@@ -10,6 +10,11 @@ import {
 } from "./azureDevOpsCheck";
 import { GITLAB_GATE_LIFETIME_MS, GITLAB_TERMINAL, gitlabApprovalRequest, gitlabExternalKey, gitlabOrigin, parseGitlabDeploymentEvent, type GitlabCallback } from "./gitlabDeployment";
 import { checkWebhookDestination } from "@/lib/webhooks/selectDeliveriesForEvent";
+import {
+  APPROVAL_GATE_LIFETIME_MS, harnessDecisionRequest, harnessExternalKey, httpsOrigin, octopusExternalKey, octopusListRequest, octopusResponsibleRequest, octopusSubmitRequest,
+  parseHarnessWaiting, parseOctopusWaiting, pickOctopusIntervention, readAccountName, whoAmIRequest,
+  type ApprovalProvider, type ConnectionSecret, type HarnessWaiting, type OctopusWaiting,
+} from "./harnessOctopus";
 
 /**
  * IO boundary for native deploy gating in other CI/CD systems. A deployment
@@ -20,7 +25,7 @@ import { checkWebhookDestination } from "@/lib/webhooks/selectDeliveriesForEvent
  */
 
 const PROVIDER = "azure_devops" as const;
-const PROVIDER_LABEL: Record<string, string> = { azure_devops: "Azure DevOps", gitlab: "GitLab" };
+const PROVIDER_LABEL: Record<string, string> = { azure_devops: "Azure DevOps", gitlab: "GitLab", harness: "Harness", octopus: "Octopus Deploy" };
 const MAX_ATTEMPTS = 12;
 const LEASE_MS = 2 * 60_000;
 
@@ -44,6 +49,8 @@ async function sendReport(gate: GateRow, result: GateResult, reason: string, fet
       // The name could point somewhere private by now; check again before sending the token.
       const destination = await checkWebhookDestination(url);
       if (!destination.ok) return { error: `gitlab_address_${destination.reason ?? "refused"}` };
+    } else if (gate.provider === "harness" || gate.provider === "octopus") {
+      return await sendApprovalDecision(gate, JSON.parse(plain) as ApprovalCallback, result, reason, fetchImpl);
     } else {
       ({ url, init } = azureCompletionRequest(JSON.parse(plain) as AzureCheckCallback, result));
     }
@@ -52,6 +59,49 @@ async function sendReport(gate: GateRow, result: GateResult, reason: string, fet
     const res = await fetchImpl(url, { ...init, redirect: "manual", signal: AbortSignal.timeout(10_000) });
     return { error: res.ok ? null : `${gate.provider}_http_${res.status}` };
   } catch { return { error: `${gate.provider}_unreachable` }; }
+}
+
+interface ApprovalCallback { origin: string; connectionId: string; harness?: HarnessWaiting; octopus?: OctopusWaiting }
+
+const decisionComment = (gate: GateRow, result: GateResult, reason: string) => result === "succeeded" ? `Approved in V19 (request ${gate.gatewayRequestId}).` : `Not approved in V19: ${reason.replace(/_/g, " ")} (request ${gate.gatewayRequestId}).`;
+
+/** Reads a connection's secret for the provider; null when disconnected or unreadable. */
+async function connectionSecret(organizationId: string, provider: string, id: string, origin: string): Promise<ConnectionSecret | null> {
+  const conn = await prisma.externalGateConnection.findFirst({ where: { id, organizationId, provider, revokedAt: null } });
+  if (!conn || conn.baseUrl !== origin) return null;
+  const plain = decryptScopedCredential(conn.tokenEncrypted, connectionVaultContext(organizationId, provider, conn.baseUrl));
+  return provider === "gitlab" ? { token: plain } : JSON.parse(plain) as ConnectionSecret;
+}
+
+/** Harness: one approval call. Octopus: find the pending manual intervention, take responsibility, submit. */
+async function sendApprovalDecision(gate: GateRow, cb: ApprovalCallback, result: GateResult, reason: string, fetchImpl: typeof fetch): Promise<{ error: string | null } | "unreadable"> {
+  const secret = await connectionSecret(gate.organizationId, gate.provider, cb.connectionId, cb.origin).catch(() => null);
+  if (!secret) return "unreadable";
+  const destination = await checkWebhookDestination(cb.origin);
+  if (!destination.ok) return { error: `${gate.provider}_address_${destination.reason ?? "refused"}` };
+  const call = async (r: { url: string; init: RequestInit }) => fetchImpl(r.url, { ...r.init, redirect: "manual", signal: AbortSignal.timeout(10_000) });
+  const comment = decisionComment(gate, result, reason);
+  try {
+    if (gate.provider === "harness" && cb.harness) {
+      const res = await call(harnessDecisionRequest(cb.origin, secret, cb.harness, result, comment));
+      return { error: res.ok ? null : `harness_http_${res.status}` };
+    }
+    if (gate.provider === "octopus" && cb.octopus) {
+      const list = await call(octopusListRequest(cb.origin, secret, cb.octopus));
+      if (!list.ok) return { error: `octopus_http_${list.status}` };
+      const found = pickOctopusIntervention(await list.json().catch(() => null), cb.octopus.taskId);
+      // The intervention may not exist yet (V19 decided before the step was reached): try again later.
+      if (!found) return { error: "octopus_no_pending_intervention" };
+      if (!found.hasResponsibility) {
+        if (!found.canTake) return { error: "octopus_account_not_in_responsible_team" };
+        const took = await call(octopusResponsibleRequest(cb.origin, secret, cb.octopus.spaceId, found.id));
+        if (!took.ok) return { error: `octopus_http_${took.status}` };
+      }
+      const sent = await call(octopusSubmitRequest(cb.origin, secret, cb.octopus.spaceId, found.id, result, comment));
+      return { error: sent.ok ? null : `octopus_http_${sent.status}` };
+    }
+  } catch { return { error: `${gate.provider}_unreachable` }; }
+  return "unreadable";
 }
 
 async function audit(organizationId: string, kind: string, subjectId: string, summary: string) {
@@ -280,5 +330,99 @@ export async function connectGitlab(input: { organizationId: string; userId: str
 export async function disconnectGitlab(organizationId: string, id: string) {
   const r = await prisma.externalGateConnection.updateMany({ where: { id, organizationId, revokedAt: null }, data: { revokedAt: new Date() } });
   if (r.count === 1) await audit(organizationId, "external_gate.disconnected", id, "disconnected a GitLab approver connection");
+  return r.count === 1;
+}
+
+/**
+ * A Harness HTTP step or an Octopus script step told V19 a run is waiting on
+ * its approval. Opens (or reuses) the V19 request for it. The V19 environment
+ * is ?environment=, else the body's environment.
+ */
+export async function openApprovalGate(provider: ApprovalProvider, caller: GatewayCaller, rawBody: unknown, query: { environment?: string | null }, now = new Date()) {
+  const connection = await prisma.externalGateConnection.findFirst({ where: { organizationId: caller.organizationId, provider, revokedAt: null }, orderBy: { createdAt: "asc" }, select: { id: true, baseUrl: true } });
+  if (!connection) return { ok: false as const, error: `${provider}_not_connected`, status: 409 };
+  const origin = connection.baseUrl;
+  let externalKey: string; let cb: ApprovalCallback; let environment: string | null; let target: string; let summary: string; let label: string;
+  if (provider === "harness") {
+    const p = parseHarnessWaiting(rawBody);
+    if (!p.ok) return { ok: false as const, error: p.error, status: 400 };
+    const w = p.value;
+    externalKey = harnessExternalKey(origin, w); cb = { origin, connectionId: connection.id, harness: w };
+    environment = text(query.environment, 80) ?? w.environment;
+    const what = w.service ?? w.pipeline ?? "pipeline";
+    target = `Harness ${w.orgIdentifier}/${w.projectIdentifier} ${what}${w.commit ? `@${w.commit.slice(0, 12)}` : ""}`.slice(0, 300);
+    summary = `Harness deployment of ${what} to ${environment ?? "an environment"} (execution ${w.executionId}). It waits on its Harness Approval step until V19 decides.`;
+    label = `${w.projectIdentifier} · ${what} · ${w.executionId.slice(0, 12)}`;
+  } else {
+    const p = parseOctopusWaiting(rawBody);
+    if (!p.ok) return { ok: false as const, error: p.error, status: 400 };
+    const w = p.value;
+    externalKey = octopusExternalKey(origin, w); cb = { origin, connectionId: connection.id, octopus: w };
+    environment = text(query.environment, 80) ?? w.environment;
+    target = `Octopus ${w.project ?? "project"}${w.release ? ` ${w.release}` : ""} (${w.taskId})`.slice(0, 300);
+    summary = `Octopus Deploy deployment of ${w.project ?? "a project"}${w.release ? ` release ${w.release}` : ""} to ${environment ?? "an environment"} (${w.taskId}). It waits on a manual intervention until V19 decides.`;
+    label = `${w.project ?? "project"}${w.release ? ` ${w.release}` : ""} · ${w.taskId}`;
+  }
+  if (!environment) return { ok: false as const, error: "environment_required", status: 400 };
+
+  const existing = await prisma.externalDeployGate.findUnique({ where: { provider_externalKey: { provider, externalKey } } });
+  if (existing) return existing.organizationId === caller.organizationId ? { ok: true as const, gate: existing, created: false } : { ok: false as const, error: "run_belongs_to_another_workspace", status: 409 };
+
+  const request = await createGatewayRequest(caller, { agentName: provider, actionKind: "deploy", environment, target, summary }, now);
+  if (!request.ok) return { ok: false as const, error: request.error, status: request.error === "too_many_pending_requests" ? 429 : 400 };
+  try {
+    const gate = await prisma.externalDeployGate.create({ data: {
+      organizationId: caller.organizationId, apiKeyId: caller.apiKeyId, gatewayRequestId: request.request.id, provider, externalKey,
+      callbackEncrypted: encryptScopedCredential(JSON.stringify(cb), vaultContext(caller.organizationId, externalKey, provider)),
+      label: label.slice(0, 200), expiresAt: new Date(now.getTime() + APPROVAL_GATE_LIFETIME_MS),
+    } });
+    await audit(caller.organizationId, "external_gate.opened", gate.id, `${PROVIDER_LABEL[provider]} deployment to ${environment} is waiting on V19 (${gate.label})`);
+    return { ok: true as const, gate, created: true };
+  } catch {
+    const raced = await prisma.externalDeployGate.findUnique({ where: { provider_externalKey: { provider, externalKey } } });
+    if (raced && raced.organizationId === caller.organizationId) return { ok: true as const, gate: raced, created: false };
+    return { ok: false as const, error: "gate_not_saved", status: 500 };
+  }
+}
+
+/**
+ * Connects Harness or Octopus Deploy: checks the address is public, checks the
+ * service account's key with the tool and stores it encrypted. Owner/admin only (the route checks).
+ */
+export async function connectApprovalProvider(provider: ApprovalProvider, input: { organizationId: string; userId: string; baseUrl: unknown; token: unknown; account?: unknown }, deps: { fetchImpl?: typeof fetch; checkDestination?: (url: string) => Promise<{ ok: boolean; reason?: string }> } = {}) {
+  const origin = httpsOrigin(input.baseUrl);
+  if (!origin) return { ok: false as const, error: "invalid_address" };
+  if (typeof input.token !== "string" || !/^[!-~]{8,1000}$/.test(input.token)) return { ok: false as const, error: "invalid_token" };
+  const account = provider === "harness" ? (typeof input.account === "string" && /^[A-Za-z0-9_-]{4,64}$/.test(input.account) ? input.account : null) : undefined;
+  if (account === null) return { ok: false as const, error: "invalid_account_id" };
+  const destination = await (deps.checkDestination ?? ((u: string) => checkWebhookDestination(u, { requireResolvable: true })))(origin);
+  if (!destination.ok) return { ok: false as const, error: `address_${destination.reason ?? "refused"}` };
+  const secret: ConnectionSecret = { token: input.token, ...(account ? { account } : {}) };
+  let accountName: string;
+  try {
+    const who = whoAmIRequest(provider, origin, secret);
+    const res = await (deps.fetchImpl ?? fetch)(who.url, { ...who.init, redirect: "manual", signal: AbortSignal.timeout(8_000) });
+    if (!res.ok) return { ok: false as const, error: res.status === 401 || res.status === 403 ? "token_rejected" : `http_${res.status}` };
+    const name = readAccountName(provider, await res.json().catch(() => null));
+    if (!name) return { ok: false as const, error: "account_unreadable" };
+    accountName = name;
+  } catch { return { ok: false as const, error: "unreachable" }; }
+  const tokenEncrypted = encryptScopedCredential(JSON.stringify(secret), connectionVaultContext(input.organizationId, provider, origin));
+  // One connection per tool per workspace: a new address replaces the old one.
+  await prisma.externalGateConnection.updateMany({ where: { organizationId: input.organizationId, provider, revokedAt: null, NOT: { baseUrl: origin } }, data: { revokedAt: new Date() } });
+  const row = await prisma.externalGateConnection.upsert({
+    where: { organizationId_provider_baseUrl: { organizationId: input.organizationId, provider, baseUrl: origin } },
+    create: { organizationId: input.organizationId, provider, baseUrl: origin, tokenEncrypted, accountName, createdByUserId: input.userId },
+    update: { tokenEncrypted, accountName, createdByUserId: input.userId, revokedAt: null },
+    select: { id: true, provider: true, baseUrl: true, accountName: true, createdAt: true },
+  });
+  await audit(input.organizationId, "external_gate.connected", row.id, `connected ${PROVIDER_LABEL[provider]} ${origin} as approver ${accountName}`);
+  return { ok: true as const, connection: row };
+}
+
+/** Disconnects any provider's approver connection. */
+export async function disconnectGateConnection(organizationId: string, id: string) {
+  const r = await prisma.externalGateConnection.updateMany({ where: { id, organizationId, revokedAt: null }, data: { revokedAt: new Date() } });
+  if (r.count === 1) await audit(organizationId, "external_gate.disconnected", id, "disconnected an approver connection");
   return r.count === 1;
 }
