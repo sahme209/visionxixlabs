@@ -28,7 +28,7 @@ it('filters by engine and ignores a malformed engine name', async () => {
   m.findMany.mockImplementation(async (args: { where: { engineName?: string } }) => (args.where.engineName ? [] : [row({ engineName: 'deploy_risk' })]));
   render(await AiCallsPage({ searchParams: Promise.resolve({ engine: 'council_voter' }) }));
   expect(m.findMany).toHaveBeenCalledWith(expect.objectContaining({ where: { engineName: 'council_voter', organizationId: 'o' } }));
-  expect(screen.getByText('No AI calls recorded for this engine yet.')).toBeTruthy();
+  expect(screen.getByText('No AI calls recorded for this feature yet.')).toBeTruthy();
   // Other engines stay listed so the filter can be switched without clearing it first.
   expect(screen.getByRole('link', { name: 'Deploy risk' })).toBeTruthy();
   m.findMany.mockReset();

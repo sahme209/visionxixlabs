@@ -15,6 +15,8 @@ import { readAccessReview } from "./accessReviewRead";
 import { ACCESS_REVIEW_REPORT_FORMAT } from "./accessReviewCampaign";
 import { createAccessReviewCampaignService, type Signer } from "./accessReviewCampaignService";
 import { createPrivilegedAccessService } from "./privilegedAccessService";
+import { createAccessReviewScheduleService, type OverdueNotice } from "./accessReviewScheduleService";
+import { Resend } from "resend";
 
 /** Audience of the certification signature. No cloud trust policy accepts it, so it can't be exchanged for access. */
 export const ACCESS_REVIEW_SIGNATURE_AUDIENCE = "v19:access-review";
@@ -48,3 +50,32 @@ async function onRemoved(organizationId: string, userIds: string[], actorUserId:
 export const privilegedAccess = createPrivilegedAccessService(prisma, dispatch);
 export const accessReviews = createAccessReviewCampaignService(prisma, { snapshot: readAccessReview, sign, dispatch, onRemoved });
 export { issuerUrl };
+
+function cockpitOrigin(): string {
+  try { if (process.env.NEXTAUTH_URL) return new URL(process.env.NEXTAUTH_URL).origin; } catch { /* default */ }
+  return "https://visionxixlabs.com";
+}
+
+/** One email to each verified owner and admin when a review passes its due date. Best-effort. */
+async function remindOverdue(n: OverdueNotice): Promise<void> {
+  const key = process.env.RESEND_API_KEY;
+  if (!key?.startsWith("re_")) return;
+  const admins = await prisma.orgMembership.findMany({ where: { organizationId: n.organizationId, role: { in: ["owner", "admin"] }, acceptedAt: { not: null } }, select: { userId: true }, take: 50 });
+  if (!admins.length) return;
+  const users = await prisma.user.findMany({ where: { id: { in: admins.map((a) => a.userId) }, emailVerifiedAt: { not: null } }, select: { email: true }, take: 50 });
+  const link = `${cockpitOrigin()}/control/access#access-reviews`;
+  const due = n.dueAt.toISOString().slice(0, 10);
+  const subject = `Access review overdue: ${n.name}`;
+  const text = `"${n.name}" was due on ${due} and still has ${n.pending} of ${n.total} decision${n.total === 1 ? "" : "s"} open.\n\nFinish it here: ${link}\n\nYou're getting this because you're an owner or admin of this V19 workspace. V19 sends one reminder per review.`;
+  const resend = new Resend(key);
+  for (const u of users) {
+    if (!u.email) continue;
+    try { await resend.emails.send({ from: process.env.RESEND_FROM_EMAIL || "V19 <onboarding@resend.dev>", to: u.email, subject, text }); } catch { /* best-effort */ }
+  }
+}
+
+export const accessReviewSchedules = createAccessReviewScheduleService(prisma, {
+  openScheduled: (organizationId, input) => accessReviews.openScheduled(organizationId, input),
+  dispatch,
+  remind: remindOverdue,
+});

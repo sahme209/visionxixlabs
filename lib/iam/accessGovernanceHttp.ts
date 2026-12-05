@@ -6,7 +6,7 @@ import "server-only";
  * every authority check (admin, self-approval, owner rules) happens in the services, against the
  * person's membership role.
  */
-import { accessReviews, issuerUrl, privilegedAccess } from "./accessGovernanceServer";
+import { accessReviewSchedules, accessReviews, issuerUrl, privilegedAccess } from "./accessGovernanceServer";
 import { certificationCsv } from "./accessReviewCampaign";
 
 export interface Caller { organizationId: string; userId: string; isAdmin: boolean }
@@ -53,12 +53,15 @@ export async function writePrivilegedAccess(c: Caller, body: Record<string, unkn
   } catch { return err("privileged_access_unavailable", 503); }
 }
 
-/** GET: the list; `id` for one campaign; `id` + `format=json|csv` for a completed campaign's certification report. */
+/** GET: the list and the recurring schedule; `id` for one campaign; `id` + `format=json|csv` for a completed campaign's certification report. */
 export async function readAccessReviews(c: Caller, params: URLSearchParams): Promise<HttpOut> {
   if (!c.isAdmin) return err("workspace_admin_required", 403);
   try {
     const id = str(params.get("id"));
-    if (!id) return ok({ campaigns: await accessReviews.list(c.organizationId) });
+    if (!id) {
+      const [campaigns, schedule] = await Promise.all([accessReviews.list(c.organizationId), accessReviewSchedules.get(c.organizationId).catch(() => null)]);
+      return ok({ campaigns, schedule });
+    }
     const format = params.get("format");
     if (format === "json" || format === "csv") {
       const r = await accessReviews.report(c.organizationId, id);
@@ -82,6 +85,7 @@ export async function writeAccessReviews(c: Caller, body: Record<string, unknown
         return id && item ? out(await accessReviews.decide(c.organizationId, id, item, c.userId, { decision: body.decision, newRole: body.newRole, note: body.note })) : err("invalid_payload", 400);
       }
       case "cancel": { const id = str(body.campaignId); return id ? out(await accessReviews.cancel(c.organizationId, id, c.userId)) : err("invalid_payload", 400); }
+      case "schedule": return out(await accessReviewSchedules.set(c.organizationId, c.userId, { enabled: body.enabled, cadence: body.cadence, dueDays: body.dueDays, unusedDays: body.unusedDays }));
       case "complete": {
         const id = str(body.campaignId); if (!id) return err("invalid_payload", 400);
         const r = await accessReviews.complete(c.organizationId, id, c.userId);

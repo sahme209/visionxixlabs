@@ -13,6 +13,11 @@
  * reviews" setting, an approval only counts when it is on the exact head
  * commit and from someone other than the author, and a change-ticket rule
  * can be enforced before merge.
+ *
+ * Separation of duties goes further than "not the author": an approval from
+ * anyone who wrote or committed a commit in the pull request doesn't count
+ * either, so someone who pushed a commit onto a colleague's branch can't then
+ * approve it. When V19 can't read the full list of commits it fails closed.
  */
 
 import { matchesPattern } from "@/lib/releaseops/branchValidationEvaluator";
@@ -43,6 +48,14 @@ export interface CodeOwnersEvidence {
   files: ReadonlyArray<{ path: string; owners: readonly string[] }>;
 }
 
+/** Who wrote or committed the pull request's commits. */
+export interface ContributorEvidence {
+  /** False when V19 couldn't read every commit; then no approval is trusted. */
+  complete: boolean;
+  /** Server logins of commit authors and committers, lower case. */
+  logins: readonly string[];
+}
+
 export interface MergeCheckReview {
   reviewerLogin: string;
   /** Forgejo review state: APPROVED, REQUEST_CHANGES, COMMENT, PENDING, … */
@@ -71,6 +84,8 @@ export interface MergeCheckInput {
   /** Enabled deploy rules for this repository. Only those matching the target branch apply. */
   rules: readonly MergeCheckRule[];
   codeOwners?: CodeOwnersEvidence | null;
+  /** Commit authors and committers. Left out, only the pull request's author is excluded from approving. */
+  contributors?: ContributorEvidence | null;
   /**
    * Environments whose merge approval was given inside V19 for this exact head
    * commit, by someone other than the requester and the pull request's author.
@@ -80,6 +95,8 @@ export interface MergeCheckInput {
 
 export type MergeCheckReason =
   | "approval_missing"
+  | "approval_from_contributor"
+  | "contributors_unverifiable"
   | "changes_requested"
   | "change_ticket_missing"
   | "tests_missing"
@@ -100,6 +117,8 @@ export interface MergeCheckVerdict {
   approvedIn?: "server" | "v19";
   /** Changed files still waiting for a code owner (at most 20), for the cockpit and the audit trail. */
   filesWaitingForOwners?: string[];
+  /** Server reviewers whose approval didn't count because they wrote or committed part of the change. */
+  ignoredApprovals?: string[];
 }
 
 const TICKET_PATTERN = /\b(?:CHG|INC|REQ)\d{4,}\b/;
@@ -153,14 +172,19 @@ export function decideMergeCheck(input: MergeCheckInput): MergeCheckVerdict {
 
   const latest = currentReviewStates(input);
   const reviews = [...latest.values()];
-  const approvers = new Set([...latest].filter(([, state]) => state === "APPROVED").map(([login]) => login));
+  const contributors = new Set((input.contributors?.logins ?? []).map((login) => login.toLowerCase()));
+  const approvedBy = [...latest].filter(([, state]) => state === "APPROVED").map(([login]) => login);
+  const ignoredApprovals = approvedBy.filter((login) => contributors.has(login));
+  const approvers = new Set(input.contributors && !input.contributors.complete ? [] : approvedBy.filter((login) => !contributors.has(login)));
+  if (input.contributors && !input.contributors.complete) failures.push("contributors_unverifiable");
   const approvedInV19 = environments.length > 0
     && environments.every((environment) => (input.v19ApprovedEnvironments ?? []).includes(environment));
   let approvedIn: "server" | "v19" | undefined;
   if (reviews.includes("REQUEST_CHANGES")) failures.push("changes_requested");
   else if (approvers.size > 0) approvedIn = "server";
   else if (approvedInV19) approvedIn = "v19";
-  else waiting.push("approval_missing");
+  else if (ignoredApprovals.length > 0) waiting.push("approval_from_contributor");
+  else if (!failures.includes("contributors_unverifiable")) waiting.push("approval_missing");
 
   let filesWaitingForOwners: string[] | undefined;
   if (rules.some((rule) => rule.requireCodeOwners)) {
@@ -194,7 +218,7 @@ export function decideMergeCheck(input: MergeCheckInput): MergeCheckVerdict {
   const reasons = [...failures, ...waiting];
   const scope = environments.join(", ");
   if (reasons.length === 0) {
-    return { state: "success", description: clip(`Meets V19 rules for ${scope}.`), reasons, environments, ...(approvedIn ? { approvedIn } : {}) };
+    return { state: "success", description: clip(`Meets V19 rules for ${scope}.`), reasons, environments, ...(approvedIn ? { approvedIn } : {}), ...(ignoredApprovals.length ? { ignoredApprovals } : {}) };
   }
   const text = reasons.map((reason) => REASON_TEXT[reason]).join("; ");
   return {
@@ -204,11 +228,14 @@ export function decideMergeCheck(input: MergeCheckInput): MergeCheckVerdict {
     environments,
     ...(approvedIn ? { approvedIn } : {}),
     ...(filesWaitingForOwners ? { filesWaitingForOwners } : {}),
+    ...(ignoredApprovals.length ? { ignoredApprovals } : {}),
   };
 }
 
 export const REASON_TEXT: Record<MergeCheckReason, string> = {
   approval_missing: "needs an approval on the latest commit from someone other than the author",
+  approval_from_contributor: "approvals from people who wrote or committed commits in it don't count; needs someone else",
+  contributors_unverifiable: "V19 couldn't read every commit to check who wrote it",
   changes_requested: "a reviewer asked for changes",
   change_ticket_missing: "add a change ticket (CHG, INC or REQ number) to the title, description or a label",
   tests_missing: "no test results on the latest commit yet",

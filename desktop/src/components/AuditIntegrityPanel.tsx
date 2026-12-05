@@ -59,8 +59,8 @@ export function AuditIntegrityPanel() {
         </div>
       )}
       <div className="mt-3 flex gap-2">
-        <button type="button" disabled={busy} onClick={() => void verify()} className="rounded-md border border-white/10 px-2.5 py-1 text-[11px] text-zinc-200 hover:bg-white/6 disabled:opacity-50">{busy ? "Checking…" : "Check again"}</button>
-        {view?.canSeal && <button type="button" disabled={busy} onClick={() => void seal()} className="rounded-md border border-white/10 px-2.5 py-1 text-[11px] text-zinc-200 hover:bg-white/6 disabled:opacity-50">Seal newest events</button>}
+        <button type="button" disabled={busy} onClick={() => void verify()} className="btn-secondary btn-sm">{busy ? "Checking…" : "Check again"}</button>
+        {view?.canSeal && <button type="button" disabled={busy} onClick={() => void seal()} className="btn-primary btn-sm">Seal newest events</button>}
       </div>
       {note && <p role="status" className="mt-2 text-zinc-300">{note}</p>}
     </section>

@@ -369,7 +369,8 @@ class VisionXIXLabs:
         return self._get(f"/api/v1/privileged-access{'?limit=' + str(int(limit)) if limit else ''}")
 
     def list_access_reviews(self) -> Dict[str, Any]:
-        """GET /api/v1/access-reviews — access review campaigns with progress. Scope: audit:read."""
+        """GET /api/v1/access-reviews — access review campaigns with progress, plus the recurring
+        schedule (`data.schedule`, None when never set). Scope: audit:read."""
         return self._get("/api/v1/access-reviews")
 
     def get_access_review_certification(self, campaign_id: str) -> Dict[str, Any]:

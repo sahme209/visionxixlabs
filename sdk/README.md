@@ -411,7 +411,11 @@ role, when they got it and when they last did something, with a keep / revoke / 
 recommendation. Reviewers keep, revoke or change each person's access (nobody reviews themselves; only an
 owner decides about an owner). Completing applies the removals and role changes in one step, refuses to
 leave the workspace without an owner, revokes API keys made by removed members, and produces a
-certification report signed with V19's published key.
+certification report signed with V19's published key. Reviews can also recur: an owner or admin sets a
+schedule (every month, quarter, half-year or year, due 3–60 days after opening) in the cockpit, and V19
+opens each review itself at the start of the period (14:00 UTC on the first day), never stacking one on
+top of a review that is still open, and sends one reminder when a review runs past its due date. The list
+response carries it as `data.schedule` (`null` when never set); Go has `GetAccessReviewSchedule()`.
 
 ```bash
 curl -H "Authorization: Bearer $V19_API_KEY" https://visionxixlabs.com/api/v1/privileged-access
@@ -1147,6 +1151,7 @@ access.review_completed            audit.retention_purged      audit.legal_hold_
 audit.legal_hold_released          evidence.pack_delivered     evidence.delivery_failed
 identity.scim_provisioned          identity.scim_deprovisioned identity.scim_reactivated
 status.incident_updated            status.maintenance_updated
+access.review_started              access.review_overdue
 ```
 
 `status.incident_updated` and `status.maintenance_updated` report V19's own public status page
@@ -1231,7 +1236,10 @@ decides in Settings → Privileged access. `access.elevation_activated` fires wh
 approved and starts (`{ grantId, userId, role, expiresAt, approvedByUserId }`), and
 `access.break_glass` when someone activates break-glass access without an approver
 (`{ grantId, userId, role, expiresAt, reason }`); it stays flagged until reviewed.
-`access.review_completed` fires when an access review is completed:
+`access.review_started` fires when an access review opens, by hand or from the workspace's recurring
+schedule: `{ campaignId, name, dueAt, members, scheduled }`. `access.review_overdue` fires once when
+an open review passes its due date: `{ campaignId, name, dueAt, pending, total }` (owners and admins
+also get one email). `access.review_completed` fires when an access review is completed:
 `{ campaignId, name, kept, revoked, changed, digest, signed }`.
 
 `audit.retention_purged` fires when the hourly retention run removes audit history older than the

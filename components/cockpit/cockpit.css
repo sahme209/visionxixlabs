@@ -5,9 +5,9 @@
 .cockpit-content h1 { font-size: 24px; font-weight: 500; letter-spacing: -.035em; line-height: 32px; }
 .cockpit-content h2 { letter-spacing: -.02em; }
 .cockpit-content :is(.text-zinc-500, .text-zinc-600) { color: #a1a1aa; }
-.cockpit-content :is(button, input, select, summary, a):focus-visible { outline: 2px solid #fb923c; outline-offset: 3px; }
+.cockpit-content :is(button, input, select, summary, a):focus-visible { outline: 2px solid #f4f4f5; outline-offset: 3px; }
 /* WCAG 2.4.7: every interactive control in the shell, menus and dialogs shows focus. */
-.cockpit-shell :is(button, input, select, textarea, summary, a, [tabindex]:not([tabindex="-1"])):focus-visible { outline: 2px solid #fb923c; outline-offset: 2px; }
+.cockpit-shell :is(button, input, select, textarea, summary, a, [tabindex]:not([tabindex="-1"])):focus-visible { outline: 2px solid #f4f4f5; outline-offset: 2px; }
 /* WCAG 1.4.3: small muted text in the sidebar and dialogs stays at 4.5:1 or better. */
 .cockpit-shell :is(.cockpit-sidebar, [role="dialog"], header) :is(.text-zinc-500, .text-zinc-600) { color: #a1a1aa; }
 .cockpit-content :is(button, input, select) { scroll-margin-block: 5rem; }
@@ -20,7 +20,7 @@
 .cockpit-topbar nav::-webkit-scrollbar { display: none; }
 .cockpit-drawer[hidden] { display: none; }
 /* Motion: short and light, only where it explains a change. Reduced motion turns it off. */
-.cockpit-tab-indicator { position: absolute; left: 0; bottom: 0; height: 2px; border-radius: 2px; background: #fb923c; pointer-events: none; }
+.cockpit-tab-indicator { position: absolute; left: 0; bottom: 0; height: 2px; border-radius: 2px; background: #f4f4f5; pointer-events: none; }
 .cockpit-tab-indicator[data-animate] { transition: transform .26s cubic-bezier(.2,.8,.2,1), width .26s cubic-bezier(.2,.8,.2,1); }
 .cockpit-pop-in { animation: cockpit-pop-in .14s ease-out; transform-origin: top right; }
 @keyframes cockpit-pop-in { from { opacity: 0; transform: translateY(-4px) scale(.98); } to { opacity: 1; transform: none; } }
@@ -199,3 +199,9 @@ p.cockpit-empty[data-tone="green"]::before { background: #4ade80; }
 p.cockpit-empty[data-tone="amber"] { color: #e4e4e7; }
 p.cockpit-empty[data-tone="amber"]::before { background: #fbbf24; }
 .cockpit-section-panel > :first-child { margin-top: 0; }
+
+/* Warnings without glare: a warning sentence reads in normal ink with a small amber dot as its colour key. */
+.cockpit-content p:is([role="alert"], [role="status"]):is([class*="text-amber-"], [class*="text-orange-"]) { color: #d4d4d8; }
+.cockpit-content p:is([role="alert"], [role="status"]):is([class*="text-amber-"], [class*="text-orange-"]):not(:empty, .cockpit-empty)::before {
+  content: ""; display: inline-block; width: 7px; height: 7px; margin-inline-end: 8px; border-radius: 50%; background: #fbbf24; vertical-align: 1px;
+}
