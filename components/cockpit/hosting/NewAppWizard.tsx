@@ -87,7 +87,7 @@ export function NewAppWizard({ initialRepo, initialRef }: { initialRepo: string;
   return (
     <form className="hosting mt-6 grid gap-6 lg:grid-cols-[minmax(0,1fr)_18rem]" onSubmit={(e) => { e.preventDefault(); void submit(true); }}>
       <div className="space-y-6">
-        {message && <p role="alert" className="rounded-lg border border-amber-400/30 bg-amber-400/5 p-3 text-sm text-amber-100">{message}</p>}
+        {message && <p role="alert" className="rounded-lg border border-white/10 bg-white/4 p-3 text-sm text-amber-100">{message}</p>}
 
         <section className="hosting-card space-y-4 p-5" aria-labelledby="new-app-source">
           <h2 id="new-app-source" className="text-sm font-medium">Repository</h2>

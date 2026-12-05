@@ -84,8 +84,8 @@ export function DeployApprovalsPanel({ environments, refreshKey = 0 }: { environ
                 ? <span className="text-[11px] text-zinc-400">You approved this</span>
                 : <span className="flex flex-wrap gap-2">
                   <input aria-label="Reason for your decision" value={notes[q.id] ?? ""} onChange={(e) => setNotes({ ...notes, [q.id]: e.target.value })} placeholder="Why" className="w-36 rounded-md border border-white/10 bg-black/30 px-2 py-1 text-[11px] text-zinc-100" />
-                  <button data-help-id="deployments.approvals.approve" type="button" disabled={busy !== null || (notes[q.id] ?? "").trim().length < 3} onClick={() => void decide(q, "approve")} className="rounded-md border border-emerald-500/30 px-2.5 py-1 text-[11px] text-emerald-200 hover:bg-emerald-500/10 disabled:opacity-50">{q.kind === "bypass" ? "Agree to bypass" : "Approve"}</button>
-                  <button data-help-id="deployments.approvals.reject" type="button" disabled={busy !== null || (notes[q.id] ?? "").trim().length < 3} title="Say why first; the requester sees your reason" onClick={() => void decide(q, "reject")} className="rounded-md border border-white/10 px-2.5 py-1 text-[11px] text-zinc-300 hover:bg-white/6 disabled:opacity-50">Reject</button>
+                  <button data-help-id="deployments.approvals.approve" type="button" disabled={busy !== null || (notes[q.id] ?? "").trim().length < 3} onClick={() => void decide(q, "approve")} className="btn-primary btn-sm">{q.kind === "bypass" ? "Agree to bypass" : "Approve"}</button>
+                  <button data-help-id="deployments.approvals.reject" type="button" disabled={busy !== null || (notes[q.id] ?? "").trim().length < 3} title="Say why first; the requester sees your reason" onClick={() => void decide(q, "reject")} className="btn-secondary btn-sm">Reject</button>
                 </span>}
             </div>);
         })}
@@ -105,8 +105,8 @@ export function DeployApprovalsPanel({ environments, refreshKey = 0 }: { environ
               </div>
               <span className="flex flex-wrap gap-2">
                 <input aria-label="Reason for your decision" value={notes[key] ?? ""} onChange={(e) => setNotes({ ...notes, [key]: e.target.value })} placeholder="Why" className="w-36 rounded-md border border-white/10 bg-black/30 px-2 py-1 text-[11px] text-zinc-100" />
-                <button data-help-id="deployments.approvals.approve" type="button" disabled={busy !== null || (notes[key] ?? "").trim().length < 3} onClick={() => void decideGateway(q, "approve")} className="rounded-md border border-emerald-500/30 px-2.5 py-1 text-[11px] text-emerald-200 hover:bg-emerald-500/10 disabled:opacity-50">Approve</button>
-                <button data-help-id="deployments.approvals.reject" type="button" disabled={busy !== null || (notes[key] ?? "").trim().length < 3} title="Say why first; the reason is recorded" onClick={() => void decideGateway(q, "reject")} className="rounded-md border border-white/10 px-2.5 py-1 text-[11px] text-zinc-300 hover:bg-white/6 disabled:opacity-50">Reject</button>
+                <button data-help-id="deployments.approvals.approve" type="button" disabled={busy !== null || (notes[key] ?? "").trim().length < 3} onClick={() => void decideGateway(q, "approve")} className="btn-primary btn-sm">Approve</button>
+                <button data-help-id="deployments.approvals.reject" type="button" disabled={busy !== null || (notes[key] ?? "").trim().length < 3} title="Say why first; the reason is recorded" onClick={() => void decideGateway(q, "reject")} className="btn-secondary btn-sm">Reject</button>
               </span>
             </div>);
         })}
