@@ -11,7 +11,7 @@ import { SECURITY_UPDATES } from "./securityUpdates";
 import { CSA_STAR, SECURITY_POLICIES, SECURITY_POLICY_ADOPTED, SECURITY_POLICY_VERSION, SUBPROCESSORS, TRUST_CENTER_LAST_REVIEWED } from "./trustCenter";
 import { VENDOR_PROFILE } from "./vendorProfile";
 import { LEAVING_LAST_REVIEWED, SOURCE_ESCROW } from "./leaving";
-import { EXPORT_EXCLUDED, FULL_EXPORT_SCHEMA, EXPORT_TABLES } from "@/lib/compliance/workspaceFullExport";
+import { EXPORT_EXCLUDED, FULL_EXPORT_SCHEMA, EXPORT_TABLES } from "@/lib/compliance/workspaceExportTables";
 import { STATUSPAGE_PATHS } from "@/lib/status/statuspageFormat";
 import { UPTIME_HISTORY_CSV_PATH } from "@/lib/status/uptimeHistoryCsv";
 

@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { EXPORT_EXCLUDED, EXPORT_TABLES } from "@/lib/compliance/workspaceFullExport";
+import { EXPORT_EXCLUDED, EXPORT_TABLES } from "@/lib/compliance/workspaceExportTables";
 import { LEAVING_LAST_REVIEWED, LEAVING_STEPS, SOURCE_ESCROW } from "@/lib/trust/leaving";
 
 export const metadata: Metadata = {

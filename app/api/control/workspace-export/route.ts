@@ -4,7 +4,7 @@ import { currentContext } from "@/lib/auth/currentContext";
 import { record as auditRecord } from "@/lib/audit/secureAudit";
 import type { CorrelationId, OrganizationId, UserId } from "@/lib/domain/ids";
 import { prisma } from "@/lib/db";
-import { EXPORT_EXCLUDED } from "@/lib/compliance/workspaceFullExport";
+import { EXPORT_EXCLUDED } from "@/lib/compliance/workspaceExportTables";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
