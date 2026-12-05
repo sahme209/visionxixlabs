@@ -25,7 +25,7 @@ export default function DpaTemplatePage() {
       <p className="mt-4 rounded-2xl border border-white/10 bg-white/3 p-4 text-[13.5px] leading-relaxed text-zinc-200">{DPA_SIGNING_NOTE}</p>
       <div className="mt-4 flex flex-wrap gap-3 text-[13px]">
         <a href="/trust/dpa.md" download className="inline-flex items-center rounded-full bg-white px-4 py-2 font-medium text-zinc-950 transition hover:bg-zinc-200">Download template (Markdown)</a>
-        <Link href="/contact?intent=security" className="inline-flex items-center rounded-full border border-white/10 px-4 py-2 text-zinc-200 transition hover:bg-white/6">Request a signed copy</Link>
+        <Link href="/contact?topic=security" className="inline-flex items-center rounded-full border border-white/10 px-4 py-2 text-zinc-200 transition hover:bg-white/6">Request a signed copy</Link>
         <Link href="/trust#subprocessors" className="inline-flex items-center rounded-full border border-white/10 px-4 py-2 text-zinc-200 transition hover:bg-white/6">Current subprocessors</Link>
       </div>
       <p className="mt-8 text-[14px] leading-relaxed text-zinc-300">{DPA_INTRO}</p>

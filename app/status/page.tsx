@@ -200,13 +200,36 @@ export default async function StatusPage() {
         <section aria-labelledby="status-past" className="mt-12 mb-12">
           <h2 id="status-past" className="text-xl font-medium mb-4">Past incidents</h2>
           {past.length ? <div className="space-y-3">{past.map((i) => <IncidentCard key={i.id} i={i} labels={labels} now={now} />)}</div> : <p className="text-sm text-zinc-400">No incidents were published in the last 90 days.</p>}
-          <p className="mt-4 text-xs text-zinc-400">Subscribe to incident updates with the <a href="/status/feed.xml" className="underline underline-offset-4 hover:text-white">Atom feed</a> in any feed reader or chat tool that reads feeds. Each incident has its own page with the full timeline.</p>
+          <p className="mt-4 text-xs text-zinc-400">Each incident has its own page with the full timeline. Subscribe below to hear about new ones.</p>
+        </section>
+
+        <section aria-labelledby="status-subscribe" className="mb-12">
+          <h2 id="status-subscribe" className="text-xl font-medium mb-4">Subscribe and embed</h2>
+          <div className="grid gap-3 md:grid-cols-3">
+            <div className="rounded-2xl border border-white/8 p-5">
+              <h3 className="text-[15px] font-medium text-white">Incident feed</h3>
+              <p className="mt-1 text-sm leading-6 text-zinc-400">Every incident and update, newest first, for a feed reader or a Slack or Teams feed app.</p>
+              <a href="/status/feed.xml" className="mt-3 inline-block text-sm text-zinc-200 underline underline-offset-4 hover:text-white">/status/feed.xml</a>
+            </div>
+            <div className="rounded-2xl border border-white/8 p-5">
+              <h3 className="text-[15px] font-medium text-white">JSON for your monitoring</h3>
+              <p className="mt-1 text-sm leading-6 text-zinc-400">The same report as this page, per component, for an uptime checker or your own dashboard.</p>
+              <Link href="/api/status" className="mt-3 inline-block text-sm text-zinc-200 underline underline-offset-4 hover:text-white">/api/status</Link>
+            </div>
+            <div className="rounded-2xl border border-white/8 p-5">
+              <h3 className="text-[15px] font-medium text-white">Status badge</h3>
+              <p className="mt-1 text-sm leading-6 text-zinc-400">Put the live status in a runbook, wiki or README. It refreshes every minute.</p>
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src="/status/badge.svg" alt="V19 status badge" width={160} height={20} className="mt-3 h-5 w-auto" />
+              <pre className="mt-3 overflow-x-auto rounded-lg border border-white/8 bg-black/30 p-2 text-[11px] text-zinc-300"><code>{"[![V19 status](https://visionxixlabs.com/status/badge.svg)](https://visionxixlabs.com/status)"}</code></pre>
+            </div>
+          </div>
+          <p className="mt-3 text-xs text-zinc-400">There is no uptime commitment or SLA. The figures above are measured, not promised. Security and data handling are on the <Link href="/trust" className="underline underline-offset-4 hover:text-white">Trust Center</Link>.</p>
         </section>
 
         <div className="public-status-links">
           <p>
-            JSON probe:{" "}
-            <Link href="/api/status" className="underline underline-offset-4 hover:text-white">/api/status</Link>
+            <Link href="/trust" className="underline underline-offset-4 hover:text-white">Trust Center</Link>
           </p>
           <div className="flex items-center gap-4">
             <Link href="/docs/surfaces" className="hover:text-white transition-colors">Docs</Link>

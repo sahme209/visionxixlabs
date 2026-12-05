@@ -255,7 +255,7 @@ export const DEMO_SCENARIOS: Readonly<Record<DemoScenarioId, DemoScenario>> = {
     description: "Three read-only trust tools on one page. Audit seals are tamper evidence, not prevention. Replay never enables a rule. Impact preview reads file paths only.",
     estimatedMinutes: 5,
     audience: "public",
-    lastReviewed: "2026-12-03",
+    lastReviewed: "2026-12-05",
     sourceFeatureVersion: "A11-A13 trust tools + A9.8 seal anchors + Ask V19 governed actions + public Trust Center",
     steps: [
       { id: "1", title: "Seal and verify the audit log", description: "An admin seals recent audit events; anyone in the workspace verifies the chain.", route: "/control/trust-tools", approval: "self_approve", expectedResult: "Intact, with N seals verified, or the exact seal that changed." },
@@ -264,6 +264,8 @@ export const DEMO_SCENARIOS: Readonly<Record<DemoScenarioId, DemoScenario>> = {
       { id: "2", title: "Replay a draft rule", description: "Pick \"Block every high-risk action\" and replay it over 30 days.", route: "/control/trust-tools", approval: "none", expectedResult: "Counts of actions newly blocked or auto-approved, with each changed action listed. Nothing is enabled." },
       { id: "3", title: "Preview a change", description: "Paste a PR's changed files.", route: "/control/trust-tools", approval: "none", expectedResult: "Areas touched, blast radius, rollback outlook and reviewer checks, labelled path-based." },
       { id: "4", title: "Hand your security team the Trust Center", description: "From Audit & Security choose Vendor review documents, or open the public Trust Center, and download the questionnaire, the seven security policies and the DPA template.", route: "/trust", approval: "none", expectedResult: "Data flow, subprocessors with location, policies version 1, SOC 2 and CSA STAR Level 1 self-assessments (marked as not audited), the DPA template and the vulnerability disclosure policy, with no certification claimed." },
+      { id: "5", title: "Filter the control board and request a document", description: "On the Trust Center, filter Security controls by area or status, search a criterion such as CC6.1, then choose Request next to the completed CAIQ in the Document library.", route: "/trust#controls", approval: "none", expectedResult: "Each control shows In place, Partly in place or Not yet with evidence and our SOC 2 / ISO 27001 mapping (not a certification). Request opens the contact form on the Security topic with the document already named; V19 Support answers, and signatures go to the founder." },
+      { id: "6", title: "Map one evidence pack to every framework", description: "Open the framework crosswalk from Change safety and download it.", route: "/change-safety/crosswalk", approval: "none", expectedResult: "Seven change controls against DORA, SOX, SOC 2, PCI DSS, ISO 27001, HIPAA and HITRUST references, labelled as V19's mapping for your auditor to confirm." },
     ],
   },
   company_sign_in: {
@@ -290,7 +292,7 @@ export const DEMO_SCENARIOS: Readonly<Record<DemoScenarioId, DemoScenario>> = {
     description: "V19 Support is an AI assistant and says so in every reply. It acts only through account tools with guardrails: links go to the address on the account, refunds follow the published policy and need the owner's confirmation, copies of personal data go only to the account's address, and legal, deletion, security and out-of-policy money questions go to a person. It never promises response times or an SLA.",
     estimatedMinutes: 4,
     audience: "public",
-    lastReviewed: "2026-12-03",
+    lastReviewed: "2026-12-05",
     sourceFeatureVersion: "V19 Support agent: email inbound, chat, contact form, password reset, in-policy refunds, ops watchdog, activation reminders",
     steps: [
       { id: "1", title: "Ask a how-to question in chat", description: "Open the chat bubble, choose Talk to V19 Support and ask how to pair the desktop app.", route: "/", approval: "none", expectedResult: "An answer from the V19 documentation with links, signed as an AI assistant." },
@@ -302,7 +304,7 @@ export const DEMO_SCENARIOS: Readonly<Record<DemoScenarioId, DemoScenario>> = {
       { id: "4b", title: "Let operations run themselves", description: "Watch a status component fail two hourly checks, then recover; watch a trial approach its end.", route: "/status", approval: "none", expectedResult: "An incident opens, moves to monitoring and resolves on /status with no one typing it, and workspace owners get one trial-ending email. Every action is in the audit log." },
       { id: "4b1", title: "Nudge stalled workspaces automatically", description: "Create a workspace and leave it without a repository for 3 days, or connect a repository and run nothing for 4 days.", route: "/founder/funnel", approval: "none", expectedResult: "The daily notices email the workspace owners one reminder for that step, recorded in the audit log. The founder funnel shows the account in its stage with the reminder date, and Company today counts how many moved forward after a reminder." },
       { id: "4b2", title: "Watch operations repair themselves", description: "Leave a contact request stuck mid-answer, or skip a day of customer notices, then wait for the hourly ops watchdog.", route: "/founder", approval: "none", expectedResult: "The request is put back in the queue and answered, a request V19 Support couldn't answer goes to a person with the customer told, and missed notices run once without duplicates. Each repair is in the audit log as ops_watchdog_recovered." },
-      { id: "4c", title: "Follow status and what's new", description: "Open /status, then an incident's own page, then /changelog.", route: "/status", approval: "none", expectedResult: "Each component shows 90 days of hourly checks (unchecked hours never count as up), with 7, 30 and 90-day figures; each incident page shows impact, duration, affected components and every update. /changelog lists desktop releases and customer-facing changes as they merge, and both pages have an Atom feed." },
+      { id: "4c", title: "Follow status and what's new", description: "Open /status, then an incident's own page, then /changelog.", route: "/status", approval: "none", expectedResult: "Each component shows 90 days of hourly checks (unchecked hours never count as up), with 7, 30 and 90-day figures; each incident page shows impact, duration, affected components and every update. /changelog lists desktop releases and customer-facing changes as they merge, and both pages have an Atom feed. Subscribe and embed offers the feed, the /api/status JSON and a live SVG status badge for runbooks." },
       { id: "5", title: "Review conversations in the founder console", description: "Open Contact requests in the founder console.", route: "/founder", approval: "none", expectedResult: "Each conversation shows its channel, what V19 Support did, and an escalation badge when a person is needed. Every turn is in the audit log." },
     ],
   },

@@ -134,6 +134,9 @@ export default function ChangeSafetyPage() {
             </li>
           ))}
         </ul>
+        <p className="mt-4 text-sm text-zinc-400">
+          <Link href="/change-safety/crosswalk" className="underline underline-offset-4 hover:text-zinc-200">See all seven frameworks side by side</Link> in the crosswalk, or download it as a spreadsheet.
+        </p>
         <p className="mt-4 max-w-2xl text-xs leading-5 text-zinc-500">
           The mapping is V19&apos;s reading of each framework. Coverage is measured, not certified: your auditor decides
           whether each control is effective. V19 does not make you compliant.
