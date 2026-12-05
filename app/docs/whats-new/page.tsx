@@ -183,7 +183,7 @@ export default function WhatsNewDocsPage() {
   </DocSection>
 
   <DocSection id="2026-12-05" kicker="December 5, 2026" title="Daily work in the desktop app">
-   <Item title="Review production changes in Tickets" where="Desktop → Tickets → Production changes · everyone can read; owners and admins record reviews">
+   <Item title="Review production changes in Tickets" where="Desktop → Changes · everyone can read; owners and admins record reviews">
     <p>Changes seen in your cloud audit logs that no V19 deploy explains now appear next to your tickets, with the 30-day counts: unexplained, seen in audit logs, refused at a gate and halted by a health check. Write what you found, for example the approved hotfix, and choose <strong>Mark reviewed</strong>. The review is recorded in the audit log; the change still counts as unexplained, because a review is not a deploy. <strong>Watched accounts</strong> warns when an account has sent nothing recently, since a silent watch looks just like a safe account.</p>
     <DocVideo src={`${M}/desktop-production-changes.mp4`} poster={`${M}/desktop-production-changes-poster.webp`} label="Recording a review of an unexplained production database change in the desktop app" caption="Recording a review for a database change made outside V19, then checking the watched accounts." />
     <p>Set-up and the rules for what counts as explained: <Link href="/docs/audit-logs#changes-outside-v19">Find production changes made outside V19</Link>.</p>

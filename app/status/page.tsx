@@ -15,6 +15,7 @@ import { buildPublicStatus, statusHeadline, type StatusVerdict } from "@/lib/sta
 import { prisma } from "@/lib/db";
 import { componentDailyBars, DAY_STATE_LABEL, dayElapsedHours, incidentDuration, uptimeSummary, windowUptime, type DayBar, type DayState } from "@/lib/status/statusHistory";
 import { loadStatusHistory } from "@/lib/status/statusHistory.server";
+import { incidentImpactText, incidentStatusText } from "@/lib/status/statusComponents";
 import { STATUSPAGE_PATHS, STATUSPAGE_SUMMARY_PATH } from "@/lib/status/statuspageFormat";
 import {
   CheckCircleIcon,
@@ -35,6 +36,13 @@ const TONE: Record<StatusVerdict, string> = {
   degraded:    "border-white/30 bg-white/5 text-zinc-200",
   down:        "border-rose-500/30 bg-rose-500/6 text-rose-200",
   unknown:     "border-zinc-500/30 bg-zinc-500/4 text-zinc-300",
+};
+
+const VERDICT_LABEL: Record<StatusVerdict, string> = {
+  operational: "Operational",
+  degraded: "Degraded",
+  down: "Down",
+  unknown: "Not checked",
 };
 
 const ICON: Record<StatusVerdict, typeof CheckCircleIcon> = {
@@ -74,9 +82,9 @@ function MaintenanceCard({ m, labels }: { m: MaintenanceView; labels: ReadonlyMa
     <article id={`maintenance-${m.id}`} className="rounded-2xl border border-white/8 bg-white/2 p-5">
       <div className="flex flex-wrap items-center gap-2">
         <h3 className="text-[15px] font-medium text-white"><Link href={`/status/maintenance/${encodeURIComponent(m.id)}`} className="hover:underline underline-offset-4">{m.title}</Link></h3>
-        <span className="rounded-md border border-white/15 px-2 py-0.5 text-[11px] text-zinc-300">{m.status === "in_progress" ? "in progress" : "scheduled"}</span>
+        <span className="rounded-full border border-white/15 px-2.5 py-0.5 text-xs text-zinc-300">{m.status === "in_progress" ? "In progress" : "Scheduled"}</span>
       </div>
-      <p className="mt-1 text-xs text-zinc-400">{utc(m.scheduledFor)} to {utc(m.scheduledUntil)}{affected.length ? ` · affects: ${affected.join(", ")}` : ""}</p>
+      <p className="mt-1 text-xs text-zinc-400">{utc(m.scheduledFor)} to {utc(m.scheduledUntil)}{affected.length ? ` · affects ${affected.join(", ")}` : ""}</p>
       <p className="mt-3 text-sm leading-6 text-zinc-300">{m.body}</p>
     </article>
   );
@@ -88,15 +96,15 @@ function IncidentCard({ i, labels, now }: { i: IncidentView; labels: ReadonlyMap
     <article id={`incident-${i.id}`} className="rounded-2xl border border-white/8 bg-white/2 p-5">
       <div className="flex flex-wrap items-center gap-2">
         <h3 className="text-[15px] font-medium text-white"><Link href={`/status/incidents/${encodeURIComponent(i.id)}`} className="hover:underline underline-offset-4">{i.title}</Link></h3>
-        <span className="rounded-md border border-white/15 px-2 py-0.5 text-[11px] text-zinc-300">{i.impact} impact</span>
-        <span className="rounded-md border border-white/15 px-2 py-0.5 text-[11px] text-zinc-300">{i.status}</span>
+        <span className="rounded-full border border-white/15 px-2.5 py-0.5 text-xs text-zinc-300">{incidentImpactText(i.impact)}</span>
+        <span className="rounded-full border border-white/15 px-2.5 py-0.5 text-xs text-zinc-300">{incidentStatusText(i.status)}</span>
       </div>
       <p className="mt-1 text-xs text-zinc-400">
         Started {utc(i.startedAt)}{i.resolvedAt ? ` · resolved ${utc(i.resolvedAt)}` : ""} · {i.resolvedAt ? "lasted" : "ongoing for"} {incidentDuration(i.startedAt, i.resolvedAt, now)}
-        {affected.length ? ` · affected: ${affected.join(", ")}` : ""}
+        {affected.length ? ` · affected ${affected.join(", ")}` : ""}
       </p>
       <ol className="mt-3 space-y-2">
-        {i.updates.map((u) => <li key={u.id} className="text-sm leading-6 text-zinc-300"><span className="text-zinc-400">{utc(u.createdAt)} · {u.status}:</span> {u.body}</li>)}
+        {i.updates.map((u) => <li key={u.id} className="text-sm leading-6 text-zinc-300"><span className="text-zinc-400">{utc(u.createdAt)} · {incidentStatusText(u.status)}:</span> {u.body}</li>)}
       </ol>
     </article>
   );
@@ -149,7 +157,7 @@ export default async function StatusPage() {
         </div>
 
         <section aria-labelledby="status-components">
-        <h2 id="status-components" className="text-xl font-medium mb-6">Components · {report.components.length}</h2>
+        <h2 id="status-components" className="text-xl font-medium mb-6">Components</h2>
         <div className="public-status-components">
           {report.components.map((c) => {
             const CIcon = ICON[c.verdict];
@@ -164,13 +172,13 @@ export default async function StatusPage() {
                 <div className="flex-1 min-w-0">
                   <div className="flex items-center gap-2 flex-wrap mb-0.5">
                     <h3 className="text-[15px] font-medium text-white tracking-tight">{c.label}</h3>
-                    <span className={`text-[11px] border rounded-md px-2 py-0.5 ${TONE[c.verdict]}`}>
-                      {c.verdict}
+                    <span className={`text-xs font-medium border rounded-full px-2.5 py-0.5 ${TONE[c.verdict]}`}>
+                      {VERDICT_LABEL[c.verdict]}
                     </span>
-                    {inMaintenance.has(c.id) && <span className="text-[11px] border border-white/15 rounded-md px-2 py-0.5 text-zinc-300">in maintenance</span>}
+                    {inMaintenance.has(c.id) && <span className="text-xs border border-white/15 rounded-full px-2.5 py-0.5 text-zinc-300">In maintenance</span>}
                   </div>
                   <p className="text-sm text-zinc-400 leading-7">{c.detail}</p>
-                  {c.informational && <p className="text-xs text-zinc-500">Shown for transparency; not counted toward overall status.</p>}
+                  {c.informational && <p className="text-xs text-zinc-400">Shown for information. It doesn&apos;t count toward the overall status.</p>}
                   {history && !c.informational ? (() => {
                     const cb = componentDailyBars(history.samples, history.incidents, c.id, now);
                     const cs = uptimeSummary(cb, now);

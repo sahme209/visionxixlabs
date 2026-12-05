@@ -3,6 +3,7 @@ import {createElement} from 'react';
 import {cleanup,fireEvent,render,screen} from '@testing-library/react';
 import {afterEach,expect,it,vi} from 'vitest';
 import {WorkspaceCommands} from '../../../desktop/src/components/WorkspaceCommands';
+vi.mock('@tauri-apps/plugin-shell',()=>({open:vi.fn(async()=>undefined)}));
 afterEach(()=>{cleanup();localStorage.clear();});
 
 it.each([{metaKey: true}, {ctrlKey: true}])('opens command search with K without navigating (%j)', modifier => {
@@ -105,4 +106,20 @@ it('lists what needs you first and opens the exact filtered list', async () => {
   fireEvent.click(options[1]);
   expect(navigate).toHaveBeenCalledWith('deployment-requests');
   expect(takeNavigationIntent("deployment-requests")).toEqual({view: 'deployment-requests', filter: 'approvals_waiting'});
+});
+
+it('opens the Changes tab and finds cockpit-only admin pages such as the Auditor Room',async()=>{
+ const shell=await import('@tauri-apps/plugin-shell');
+ const navigate=vi.fn(),close=vi.fn();
+ render(createElement(WorkspaceCommands,{open:true,onOpenChange:close,onNavigate:navigate}));
+ const search=screen.getByRole('combobox');
+ fireEvent.change(search,{target:{value:'production changes'}});
+ const changes=screen.getByRole('option',{name:'Open Changes'});
+ expect(changes.getAttribute('aria-keyshortcuts')).toBe('Meta+3 Control+3');
+ fireEvent.click(changes);
+ expect(navigate).toHaveBeenCalledWith('changes');
+ fireEvent.change(search,{target:{value:'auditor room'}});
+ const insights=screen.getByRole('option',{name:'Insights in the web cockpit'});
+ fireEvent.click(insights);
+ expect(vi.mocked(shell.open)).toHaveBeenCalledWith(expect.stringMatching(/\/control\/insights$/));
 });

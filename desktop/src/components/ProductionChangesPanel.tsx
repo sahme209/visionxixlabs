@@ -1,5 +1,5 @@
 /**
- * Tickets → Production changes: the same production-change review as the cockpit's Changes page.
+ * The Changes tab: the same production-change review as the cockpit's Changes page.
  * Changes seen in cloud audit logs that no V19 deploy or governed change explains are listed first,
  * and owners and admins record what they found. A reviewed change stays unexplained in the record and
  * in the count; the server rechecks the role and writes the audit entry (lib/changes/changesHttp.ts).
@@ -12,21 +12,25 @@ import { openCockpitPage } from "../lib/cockpitLinks";
 import { PageTabPanel, PageTabs } from "./PageTabs";
 import { ACKNOWLEDGE_NOTE_MIN, CHANGE_PROVIDER_LABEL, GOVERNED_CHANGE_STATUS_LABEL, changesErrorText, needsReview } from "../../../lib/changes/changesShared";
 
+export type ProductionChangesSection = Section;
 type Section = "review" | "seen" | "governed" | "watches";
 const RISK_TONE: Record<string, "red" | "amber" | undefined> = { critical: "red", high: "amber" };
 const when = (iso: string) => new Date(iso).toLocaleString();
 
-export function ProductionChangesPanel({ active, revision, header, onReviewCount }: {
+export function ProductionChangesPanel({ active, revision, header, onReviewCount, sectionRequest }: {
   active: boolean;
   revision?: unknown;
-  /** The page heading and sub-tabs, rendered above the content (shared with the Tickets tab). */
+  /** The page heading, rendered above the content. */
   header?: ReactNode;
   /** How many unexplained changes wait for a review; undefined while unknown. */
   onReviewCount?: (count: number | undefined) => void;
+  /** Opens one section, for example "To review" from a Needs you count. */
+  sectionRequest?: { section: Section; nonce: number };
 }) {
   const [data, setData] = useState<ProductionChangesData | null>();
   const [loadError, setLoadError] = useState<string>();
-  const [section, setSection] = useState<Section>("review");
+  const [section, setSection] = useState<Section>(sectionRequest?.section ?? "review");
+  useEffect(() => { if (sectionRequest) setSection(sectionRequest.section); }, [sectionRequest]);
   const [notes, setNotes] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState<string>();
   const [message, setMessage] = useState<{ tone: "ok" | "error"; text: string }>();
@@ -63,7 +67,8 @@ export function ProductionChangesPanel({ active, revision, header, onReviewCount
 
   return <section aria-label="Production changes" className="studio-tickets studio-production-changes">
     {header}
-    {loadError && <p role="alert" className="text-xs text-amber-300">{loadError}</p>}
+    {loadError && <div role="alert" className="read-notice"><span aria-hidden="true" className="read-notice-dot" /><p>{loadError}</p>
+      <button type="button" className="read-notice-retry" onClick={() => { setLoadError(undefined); setData(undefined); void load(); }}>Try again</button></div>}
     {data === undefined && !loadError && <p role="status" className="craft-loading">Loading production changes…</p>}
     {data && <>
       <dl className="delivery-pulse-cards" aria-label="Production changes in the last 30 days">

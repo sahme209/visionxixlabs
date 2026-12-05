@@ -11,11 +11,23 @@ What runs here: `production` and `staging` (the same Docker image as `deploy/sel
 
 1. Create the instance with `cloud-init.yaml` as its cloud-init script, after putting the deploy
    public key in it. It creates the `deploy` user (key only), installs Docker, opens 80 and 443 in the
-   instance firewall and prepares `/opt/v19`. On Oracle, also allow 80 and 443 in the VCN security list.
+   instance firewall, adds 2 GB swap, rotating container logs and nightly security updates, and
+   prepares `/opt/v19`. On Oracle, also allow 80 and 443 in the VCN security list (the retry workflow
+   does this itself).
 2. Add the repository secrets `V19_SERVER_HOST`, `V19_SERVER_SSH_KEY` (the deploy private key) and
    `V19_SERVER_KNOWN_HOSTS` (`ssh-keyscan <host>`).
 3. Point `next.visionxixlabs.com` and `staging.visionxixlabs.com` at the server. Production
    (`visionxixlabs.com`) is NOT touched until the cutover.
+
+The same retry workflow (`.github/workflows/oracle-free-server-retry.yml`) also asks for a second free
+machine, `v19-runner` (3 OCPU / 18 GB Arm, 100 GB disk, `deploy/runner/cloud-init.yaml`): the arm64
+build runner for V19 Code. The website server (1 OCPU / 6 GB) is always asked for first, and the two
+together use exactly Oracle's Always Free allowance (4 OCPU / 24 GB), so neither costs anything. The
+workflow prints each machine's address and host keys when it is created, and stops once both exist.
+
+Each service has a memory cap (production 2 GB, staging 1.25 GB, cron and Caddy 256 MB) so it can share
+the 6 GB free machine with V19 Code without starving production, and each deploy removes images that no
+stage runs or can roll back to.
 
 Nothing else is copied by hand: every V19 deploy sends the commit's `docker-compose.yml`, `Caddyfile`
 and `deploy.sh`, writes the slot's settings from Vercel's production settings (with `NEXTAUTH_URL` for

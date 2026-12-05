@@ -1,13 +1,14 @@
 import { useEffect, useState } from "react";
 import { desktopClient, type VerifiedDesktopIdentity } from "./desktopClient";
 import { readTicketDirectory } from "./ticketDirectoryClient";
+import { needsReview } from "../../../lib/changes/changesShared";
 
 /** How long a failed run keeps counting as "needs you" in the sidebar. */
 export const FAILED_RUN_WINDOW_MS = 24 * 60 * 60 * 1000;
 const REFRESH_MS = 60_000;
 
 /** Something that needs this person, with a stable id so alerts fire once per item. */
-export interface NeedsYouItem { id: string; kind: "approval" | "failed_run" | "ticket"; title: string }
+export interface NeedsYouItem { id: string; kind: "approval" | "failed_run" | "ticket" | "change"; title: string }
 
 /**
  * Sidebar "needs you" counts. Each count is undefined when it could not be read,
@@ -17,6 +18,8 @@ export interface NeedsYouCounts {
   approvals?: number;
   failedRuns?: number;
   tickets?: number;
+  /** Production changes no V19 deploy explains that nobody has reviewed yet. */
+  changes?: number;
   /** Every counted item, for alerts. Only items from reads that succeeded. */
   items: NeedsYouItem[];
 }
@@ -46,17 +49,18 @@ async function settle<T>(read: () => Promise<T>): Promise<T | undefined> {
   try { return await read(); } catch { return undefined; }
 }
 
-/** Reads all three counts once. Exported for tests. */
+/** Reads every count once. Exported for tests. */
 export async function readNeedsYou(identity: VerifiedDesktopIdentity, signal: AbortSignal, now = Date.now()): Promise<NeedsYouCounts> {
   const items: NeedsYouItem[] = [];
   const canRead = identity.kind === "desktop_session" && identity.capabilities.includes("workspace:read");
   if (!canRead) return { items };
   const config = desktopClient.config;
-  const [deploy, gateway, runs, tickets] = await Promise.all([
+  const [deploy, gateway, runs, tickets, changes] = await Promise.all([
     settle(() => desktopClient.listDeployApprovalsToDecide()),
     settle(() => desktopClient.listGatewayRequestsToDecide()),
     settle(() => desktopClient.listDeploymentExecutions()),
     identity.userId ? settle(() => readTicketDirectory(config.apiBase, config.sessionToken, signal)) : Promise.resolve(undefined),
+    settle(() => desktopClient.getProductionChanges()),
   ]);
   const result: NeedsYouCounts = { items };
   if (deploy?.ok) {
@@ -77,6 +81,11 @@ export async function readNeedsYou(identity: VerifiedDesktopIdentity, signal: Ab
       && record.owner.userId === identity.userId && (record.status === "open" || record.status === "mitigated"));
     result.tickets = mine.length;
     mine.forEach(record => items.push({ id: `ticket:${record.id}`, kind: "ticket", title: record.title }));
+  }
+  if (changes?.ok && (!changes.data.workspaceId || changes.data.workspaceId === identity.organizationId)) {
+    const unreviewed = changes.data.observed.filter(needsReview);
+    result.changes = unreviewed.length;
+    unreviewed.forEach(change => items.push({ id: `change:${change.id}`, kind: "change", title: `${change.actor} changed ${change.resource} in ${change.environment}` }));
   }
   return result;
 }

@@ -45,7 +45,8 @@ function deploySummary(d: SetupDetails["lastDeploy"]): string | null {
   return `Last deploy: ${d.repository}${d.environment ? ` to ${d.environment}` : ""}, ${d.status.replace(/_/g, " ")}.`;
 }
 
-function teamSummary(details: SetupDetails): string | null {
+function teamSummary(details: SetupDetails, soloOwner: boolean): string | null {
+  if (soloOwner && details.approvers <= 1) return "Just you: you approve your own production deploys after a fresh sign-in, recorded as self-approved.";
   if (details.approvers >= 2) return `${details.approvers} people can approve production (owners and admins).`;
   const pending = details.pendingApprovers ?? 0;
   if (pending > 0) return `${pending === 1 ? "An owner or admin invitation is" : `${pending} owner or admin invitations are`} waiting to be accepted. This step is done once someone accepts.`;
@@ -61,7 +62,7 @@ export function buildSetupGuide(facts: FirstDeployFacts, details: SetupDetails |
         connect: sourceSummary(details.source),
         environments: details.environments.length ? `${details.environments.map((e) => e.name).join(", ")}${facts.environments > details.environments.length ? ` and ${facts.environments - details.environments.length} more` : ""}.` : null,
         deploy: deploySummary(details.lastDeploy),
-        team: teamSummary(details),
+        team: teamSummary(details, facts.soloOwner === true),
       }
     : { connect: null, environments: null, deploy: null, team: null };
   const steps = base.map((s) => ({ ...s, current: s.id === currentId, summary: summaries[s.id] }));

@@ -42,6 +42,8 @@ import { agentSessionStatus, type AgentSessionStatus } from "../lib/agentFleet";
 import { APP_CONTROL_EXCLUDE_ATTR, collectAppSnapshot } from "../lib/appControlRunner";
 import { useAppRecorder } from "../lib/appControlRecorder";
 import { AgentPlaybooksSection, AgentTeachLayer } from "../components/AgentPlaybooks";
+import { AgentApprovalRules, useAgentAskFirst } from "../components/AgentApprovalRules";
+import { AgentRoutinesSection } from "../components/AgentRoutines";
 import type { AppControlView, AppRunReport } from "../../../lib/axiom/agentRuntime/appControl";
 
 /**
@@ -133,8 +135,11 @@ interface EnvironmentOption {
   tier: string;
 }
 
+const BUILD_PLAN_INSTRUCTION = "The plan looks good. Go ahead and build it as planned, then ship it through the usual approvals.";
+
 const OPERATION_MODES = [
   { id: "build", label: "Build", description: "Ask anything and build in dev. Branches, commits and pull requests run right away; merging, staging and production wait for an approval." },
+  { id: "plan", label: "Plan", description: "Looks into it and writes a step-by-step plan first. Nothing changes until you choose Build this plan." },
   { id: "inspect", label: "Inspect", description: "Read and answer only. Nothing is changed or proposed." },
   { id: "engineer", label: "Engineer", description: "Proposes code changes as pull requests you approve first." },
   { id: "deepops", label: "DeepOps", description: "Plans larger operational changes; each one waits for an approval." },
@@ -159,6 +164,9 @@ const TOOL_LABELS: Record<string, string> = {
   merge_github_pull_request: "Merge a pull request",
   deploy_hosting_app: "Deploy with V19 Hosting",
   list_hosting_apps: "List hosted apps",
+  list_agent_routines: "List routines",
+  create_agent_routine: "Set up a routine",
+  manage_agent_routine: "Change a routine",
   trigger_aws_deploy: "Restart AWS ECS service",
   read_github_file: "Read a repository file",
   create_environment: "Create an environment",
@@ -414,10 +422,10 @@ function AgentChatSession({ onOpenSettings, identity, active: shownActive, compa
   const operationPreferenceKey = identity && desktopClient.config
     ? modelPreferenceKey(desktopClient.config.apiBase, identity.organizationId)?.replace("axiom.workspace.model.v1:", "axiom.workspace.operation-mode.v1:") ?? null
     : null;
-  const [operationMode, setOperationMode] = useState<"build" | "inspect" | "engineer" | "deepops">(() => {
+  const [operationMode, setOperationMode] = useState<"build" | "plan" | "inspect" | "engineer" | "deepops">(() => {
     try {
       const saved = operationPreferenceKey ? window.localStorage.getItem(operationPreferenceKey) : null;
-      return saved === "build" || saved === "inspect" || saved === "engineer" || saved === "deepops" ? saved : "build";
+      return saved === "build" || saved === "plan" || saved === "inspect" || saved === "engineer" || saved === "deepops" ? saved : "build";
     } catch { return "build"; }
   });
   useEffect(() => {
@@ -426,8 +434,12 @@ function AgentChatSession({ onOpenSettings, identity, active: shownActive, compa
     try { if (operationPreferenceKey) window.localStorage.setItem(operationPreferenceKey, operationMode); }
     catch { /* A storage failure must not interrupt the Agent. */ }
   }, [operationPreferenceKey, operationMode]);
+  const [askFirst, setAskFirstRule] = useAgentAskFirst(operationPreferenceKey?.replace("axiom.workspace.operation-mode.v1:", "axiom.workspace.agent-rules.v1:") ?? null);
   const [modelCallLimit, setModelCallLimit] = useState("");
-  const modeCallLimit = operationMode === "build" ? 12 : operationMode === "inspect" ? 2 : operationMode === "deepops" ? 6 : 4;
+  // Plan mode ends with a sign-off, like Claude Code's plan approval: nothing is built until the person says so.
+  const [planSignOff, setPlanSignOff] = useState<{ conversationId: string; reply: string } | null>(null);
+  const buildPlanPending = useRef(false);
+  const modeCallLimit = operationMode === "build" ? 12 : operationMode === "plan" ? 8 : operationMode === "inspect" ? 2 : operationMode === "deepops" ? 6 : 4;
   const maxDecisionSteps = modelCallLimit ? Math.min(Number(modelCallLimit), modeCallLimit) : undefined;
   // The remembered repository and environment belong to one account in one workspace on one service.
   // Unscoped keys carried a previous account's repository into the next account's workspace.
@@ -1057,6 +1069,20 @@ function AgentChatSession({ onOpenSettings, identity, active: shownActive, compa
   useEffect(() => { setBuildWorkspaceHidden(false); setBuildFocus(null); }, [conversationId]);
   const buildFileCount = buildActions.filter(action => action.status === "executed" && action.toolName.startsWith("commit_github_file")).length;
   const lastUserTurn = (() => { const turn = [...turns].reverse().find(entry => entry.role === "user"); return turn && !turn.id.startsWith("local_") ? turn : undefined; })();
+  // "Build this plan" switches to Build and sends the go-ahead once the new mode is in place.
+  useEffect(() => {
+    if (!buildPlanPending.current || operationMode !== "build" || input !== BUILD_PLAN_INSTRUCTION) return;
+    buildPlanPending.current = false;
+    void send();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [operationMode, input]);
+  function buildThisPlan() {
+    if (sending) return;
+    buildPlanPending.current = true;
+    setPlanSignOff(null);
+    setInput(BUILD_PLAN_INSTRUCTION);
+    setOperationMode("build");
+  }
   const lastAssistantTurnId = turns.length > 0 && turns[turns.length - 1].role === "assistant" ? turns[turns.length - 1].id : null;
   const mentionMatches = useMemo(() => mention ? rankMentionFiles(fileOptions.map(file => file.path), mention.query) : [], [mention, fileOptions]);
   const mentionOpen = mention !== null && mentionMatches.length > 0;
@@ -1077,7 +1103,8 @@ function AgentChatSession({ onOpenSettings, identity, active: shownActive, compa
   const webDetail = evidenceActions.some(isWebResearchAction) ? 1 : 0;
   const detailCount = webDetail + evidenceUsed.length + (latestUsage ? 1 : 0);
   // With App control available the panel also holds Playbooks, so it can always be opened.
-  const detailsAvailable = detailCount > 0 || Boolean(appControl);
+  // Always available: approval rules (Build) and routines live here even before any evidence.
+  const detailsAvailable = true;
   // Opening the workspace narrows the chat; keep the latest message in view.
   useEffect(() => {
     if (!showBuildWorkspace) return;
@@ -1095,7 +1122,7 @@ function AgentChatSession({ onOpenSettings, identity, active: shownActive, compa
   }, [input]);
   function jumpToLatest() { followsLatest.current = true; setNewActivity(false); scrollRef.current?.scrollTo({top: scrollRef.current.scrollHeight, behavior: "smooth"}); }
 
-  const requestKey = JSON.stringify([repositoryFullName.trim(), branch.trim(), environmentId, composerMode, composerMode === "code" ? filePath.trim() : "", operationMode, agentProfile, selectedModel, maxDecisionSteps]);
+  const requestKey = JSON.stringify([repositoryFullName.trim(), branch.trim(), environmentId, composerMode, composerMode === "code" ? filePath.trim() : "", operationMode, agentProfile, selectedModel, maxDecisionSteps, operationMode === "build" ? askFirst : []]);
   const selectedModelUnavailable = modelOptions.find(option => option.key === selectedModel)?.unavailableReason;
   const currentQueue = queuedMessages.filter(message => message.conversationId === conversationId);
   const retainedRequest = conversationId ? retainedRequests.get(conversationId) : undefined;
@@ -1226,6 +1253,7 @@ function AgentChatSession({ onOpenSettings, identity, active: shownActive, compa
     setQueuePaused(false);
     setLatestIssue(null);
     setError(null);
+    setPlanSignOff(null);
     setTurns((prev) => [...prev, { id: `local_${Date.now()}`, role: "user", content: instruction, ...(images.length ? { images: images.map(({ name, previewUrl }) => ({ name, previewUrl })) } : {}) }]);
     setToolActivity([]);
     workStartedAt.current = Date.now();
@@ -1245,6 +1273,7 @@ function AgentChatSession({ onOpenSettings, identity, active: shownActive, compa
         ...(composerMode === "code" && filePath.trim() ? { filePath: filePath.trim() } : {}),
         mode: composerMode,
         operationMode,
+        ...(operationMode === "build" && askFirst.length ? { askFirst } : {}),
         ...(maxDecisionSteps !== undefined ? { maxDecisionSteps } : {}),
         agentProfile,
       }, choice.preferredModel, { signal: controller.signal, onDraft: text => { if (owned() && !controller.signal.aborted) setStreamingDraft(text); }, onActivity: activity => {
@@ -1285,6 +1314,7 @@ function AgentChatSession({ onOpenSettings, identity, active: shownActive, compa
         const savedTurns = Array.isArray(refreshed.data.turns) ? refreshed.data.turns.filter((turn): turn is typeof turn & { role: ChatTurn["role"] } => turn.role === "user" || turn.role === "assistant" || turn.role === "tool_result") : [];
         const savedLast = savedTurns[savedTurns.length - 1];
         if (savedLast && savedLast.role === "assistant" && savedLast.content === result.data.reply) setTurns(savedTurns);
+        if (operationMode === "plan" && !result.data.proposal && !result.data.issue) setPlanSignOff({ conversationId: ownerConversation, reply: result.data.reply });
         // Build mode never stops in dev just because a long task used its step
         // budget: queue a "continue" (bounded per request) the way an IDE
         // agent keeps going. Stop, a proposal or any issue ends the chain.
@@ -1554,6 +1584,14 @@ function AgentChatSession({ onOpenSettings, identity, active: shownActive, compa
             ? <BuildWriteCard key={`write-${entry.event.actionId}`} event={entry.event} onOpenFile={path => { setBuildWorkspaceHidden(false); setBuildFocus(current => ({ path, nonce: (current?.nonce ?? 0) + 1 })); }} />
             : <ChatBubble key={entry.turn.id} actionsDisabled={sending || loadingConversation || Boolean(pendingProposal) || renamingBusy} onEdit={text => void editFrom(entry.turn.id, text)} onRetry={entry.turn.id === lastAssistantTurnId && lastUserTurn ? () => void editFrom(lastUserTurn.id, splitImageNotes(lastUserTurn.content).text || IMAGE_ONLY_INSTRUCTION) : undefined} workSummary={entry.turn.id === lastAssistantTurnId && workSummary && workSummary.conversationId === conversationId && workSummary.reply === entry.turn.content ? workSummary : undefined} turn={entry.turn.role === "tool_result" && restartActions.some(action => action.id === entry.turn.actionProposalId && action.status === "executed") ? { ...entry.turn, content: "ECS restart workflow request recorded. Service outcome and application health remain unverified." } : entry.turn} />)}
           {latestPlan && <AgentPlanCard steps={latestPlan} live={sending} />}
+          {!sending && planSignOff && planSignOff.conversationId === conversationId && [...turns].reverse().find(turn => turn.role === "assistant")?.content === planSignOff.reply && <section aria-label="Plan sign-off" className="agent-plan-signoff">
+            <p className="agent-plan-signoff-title">Ready to build this plan?</p>
+            <p className="agent-plan-signoff-note">Nothing has changed yet. Build this plan switches to Build and starts on a v19/ branch; merging and staging or production deploys still wait for an approval. To change the plan, reply with what to do differently.</p>
+            <div className="agent-plan-signoff-actions">
+              <button data-help-id="agent.workspace.build-plan" type="button" className="btn-primary btn-sm" disabled={Boolean(pendingProposal) || loadingConversation} onClick={buildThisPlan}>Build this plan</button>
+              <button type="button" className="btn-secondary btn-sm" onClick={() => setPlanSignOff(null)}>Keep planning</button>
+            </div>
+          </section>}
           {sending && toolActivity.length > 0 && <section aria-label="Agent task progress" className="agent-steps rounded-xl border border-white/10 px-4 py-3 text-xs text-zinc-400">
             <p className="mb-2 text-zinc-300">Working · {formatElapsed(elapsed)}</p>
             <ol aria-live="polite">{toolActivity.map(activity => <li key={activity.step} className={`agent-step agent-step-${activity.state}`}>
@@ -1818,6 +1856,8 @@ function AgentChatSession({ onOpenSettings, identity, active: shownActive, compa
           <AgentWebSources key={`web-${conversationId}`} actions={evidenceActions} />
           {evidenceUsed.length > 0 && <EvidencePanel actions={evidenceUsed} />}
           {latestUsage && <UsageReceipt usage={latestUsage} />}
+          <AgentRoutinesSection revision={turns.length} onOpenConversation={id => void openConversation(id)} />
+          {operationMode === "build" && <AgentApprovalRules askFirst={askFirst} onChange={setAskFirstRule} disabled={sending} />}
           {appControl && <AgentPlaybooksSection recorder={recorder} revision={playbookRevision} onChanged={() => setPlaybookRevision(value => value + 1)} onRun={playbook => {
             if (!conversationId) return;
             setQueuedMessages(current => [...current, { id: ++nextQueueId.current, conversationId, instruction: `Run my playbook ${JSON.stringify(playbook.name)} in the app.`, requestKey }]);

@@ -14,7 +14,9 @@ it('draws each card from its data and links to the page behind it', () => {
   expect(pulse.getByText('2 agent actions')).toBeTruthy();
   expect(pulse.getByText('1 failed on the latest run')).toBeTruthy();
   expect(pulse.getByRole('link', { name: 'Open runs' }).getAttribute('href')).toBe('/control/runs');
-  expect(pulse.getByRole('link', { name: 'Open approvals and governance' }).getAttribute('href')).toBe('/control/governance');
+  // The most urgent waiting kind opens the exact section where it is decided; each kind links to its own.
+  expect(pulse.getByRole('link', { name: 'Open agent actions' }).getAttribute('href')).toBe('/control/governance#pending-approvals-heading');
+  expect(pulse.getByRole('link', { name: '1 policy change' }).getAttribute('href')).toBe('/control/governance#policy-as-code-heading');
   expect(pulse.getByRole('link', { name: 'Open deployment checks' }).getAttribute('href')).toBe('/control/checks');
   expect(pulse.getByRole('link', { name: 'Open integrations' }).getAttribute('href')).toBe('/control/integrations');
 });

@@ -22,6 +22,8 @@ import { AGENT_TOOL_ACTIVITY_LABELS, MAX_AGENT_ACTIVITY_STEPS } from "@/lib/desk
 import { resolveAgentProfile, profileToolNames, type AgentProfileId } from "./agentProfiles";
 import { isBoundedAwsObservation } from "./cloudObservationPolicy";
 import { classifyDevSandboxWrite, DEV_SANDBOX_REFUSAL_TEXT, SELF_GATED_SHIPPING_TOOLS } from "./devSandbox";
+import { ROUTINE_TOOLS, ROUTINE_WRITE_TOOLS } from "./routines";
+import { AGENT_ASK_FIRST_RULE_TEXT, askFirstRuleFor, type AgentAskFirstRule } from "./approvalRules";
 
 import { APP_CONTROL_TOOL, appControlPrompt, fillPlaybookValues, findPlaybook, firstUnknownTarget, parseAppControlPlan, type AppControlMode, type AppControlPlan, type AppPlaybook, type AppRunReport, type AppSnapshot } from "./appControl";
 import { findTool, toolCatalogPrompt, classifyRisk, WEB_RESEARCH_TOOL_NAMES, type ToolRiskLevel } from "./tools";
@@ -61,7 +63,7 @@ export const MAX_AGENT_DECISION_STEPS = 12;
  * the governed AI boundary.
  */
 export interface AgentEffortProfile {
-  label: "Build" | "Inspect" | "Engineer" | "DeepOps";
+  label: "Build" | "Plan" | "Inspect" | "Engineer" | "DeepOps";
   maxDecisionIterations: number;
 }
 
@@ -78,7 +80,9 @@ export interface AgentUsageReceipt {
 }
 
 export function resolveAgentEffortProfile(mode: AgentOperationMode | undefined): AgentEffortProfile {
-  if (mode === "inspect" || mode === "ask" || mode === "plan") {
+  // Plan mode reads as much as a good plan needs (still read only), then stops for sign-off.
+  if (mode === "plan") return { label: "Plan", maxDecisionIterations: 8 };
+  if (mode === "inspect" || mode === "ask") {
     return { label: "Inspect", maxDecisionIterations: 2 };
   }
   if (mode === "build") return { label: "Build", maxDecisionIterations: MAX_AGENT_DECISION_STEPS };
@@ -255,6 +259,16 @@ export async function runDecisionLoop(input: {
   preferredModel?: string;
   streaming?: AgentMessageExecutionStream;
   operationMode?: AgentOperationMode;
+  /**
+   * The person's "Always ask" rules. They only ever turn a Build-mode write
+   * into a proposal; they never let anything run that would otherwise ask.
+   */
+  askFirst?: readonly AgentAskFirstRule[];
+  /**
+   * Set when a scheduled routine runs this request: it may not create or
+   * change routines, so a routine can never multiply itself.
+   */
+  routineRun?: boolean;
   /** Optional narrowing bound; repairs consume the same model-call allowance. */
   maxDecisionSteps?: number;
   agentProfile?: AgentProfileId;
@@ -292,9 +306,12 @@ export async function runDecisionLoop(input: {
   const inspectionTools = input.inspectionToolNames;
   const profileTools = profileToolNames(profile, identity.allowedTools);
   // Public web research is baseline (no per-workspace approval); a skill's narrower ceiling still wins.
+  // Routines belong to the person asking, like scheduling a reminder: no per-workspace approval,
+  // but every run is read-only or proposal-only and re-checks the workspace Agent switch.
+  const baselineTools = [...WEB_RESEARCH_TOOL_NAMES, ...(input.routineRun ? [] : [...ROUTINE_TOOLS])];
   const scopedToolNames = inspectionTools
-    ? profileTools.filter(name => inspectionTools.includes(name) && findTool(name)?.riskLevel === "low")
-    : [...profileTools, ...WEB_RESEARCH_TOOL_NAMES.filter(name => !profileTools.includes(name))];
+    ? profileTools.filter(name => inspectionTools.includes(name) && findTool(name)?.riskLevel === "low" && !ROUTINE_WRITE_TOOLS.has(name))
+    : [...profileTools.filter(name => !input.routineRun || !ROUTINE_TOOLS.has(name)), ...baselineTools.filter(name => !profileTools.includes(name))];
   const allowedTools = new Set(scopedToolNames);
   // App control needs the admin switch, a screen from the desktop, and a mode that may act.
   const appControlMode: Exclude<AppControlMode, "off"> | null =
@@ -364,7 +381,7 @@ export async function runDecisionLoop(input: {
       const current = await readWorkspaceAgentIdentity(input.organizationId);
       input.streaming?.abortSignal.throwIfAborted();
       if (!current?.enabled) return { kind: "error", error: "workspace_agent_disabled" };
-      const revoked = (toolName ? [toolName] : scopedToolNames).find(name => !WEB_RESEARCH_TOOL_NAMES.includes(name) && !current.allowedTools.includes(name));
+      const revoked = (toolName ? [toolName] : scopedToolNames).find(name => !WEB_RESEARCH_TOOL_NAMES.includes(name) && !ROUTINE_TOOLS.has(name) && !current.allowedTools.includes(name));
       if (revoked) {
         return { kind: "error", error: "agent_tool_not_allowed", detail: `Tool is no longer approved for this agent identity: ${revoked}` };
       }
@@ -466,6 +483,8 @@ export async function runDecisionLoop(input: {
       ? (identity.devBranchWrites && input.executeDevWrite
         ? "BUILD MODE: Work freely in development. Read-only tools run immediately. Creating v19/* branches, committing to them and opening pull requests from them run immediately (except CI/CD and repository automation files, which become approval-gated proposals). Environments, deployment targets, identity providers and anything else aimed at production are approval-gated proposals. To ship, go end to end like an engineer: build on a v19/ branch, open the pull request, read its checks with read_github_checks and fix failures, then call merge_github_pull_request (it asks a person to approve the exact commit; tell them it is waiting in Deployments → Approvals and call it again once approved), then deploy_hosting_app (find ids with list_hosting_apps; dev and test deploy straight away, UAT/staging/production wait for an approval the same way). Never claim something merged or deployed unless the tool result says so, and give the live URL it returns."
         : `BUILD MODE (approvals on): ${identity.devBranchWrites ? "This person's role cannot write to repositories directly" : "The workspace admin requires an approval for every write"}. Read-only tools run immediately; any write you call becomes an approval-gated proposal.`)
+      : input.operationMode === "plan"
+      ? "PLAN MODE: Investigate first with read-only tools (read the relevant files, checks and environments), then stop and present a plan for the person to sign off. Call update_plan with every step as pending, then reply with a short summary: what you will change and where, how you will test it, how it will ship (pull request, checks, merge and deploy approvals), and any risk or open question. Do not write, commit, merge or deploy anything in this mode; the person chooses Build this plan to let you start."
       : operationMode === "inspect"
       ? "INSPECT MODE: Inspect and explain using read-only tools. Never propose or execute a write action."
       : operationMode === "engineer"
@@ -540,7 +559,7 @@ export async function runDecisionLoop(input: {
     if (riskLevel !== "low") {
       if (boundedObservation) return withUsage({ kind: "final", message: "This request inspected only an incomplete AWS observation. No change was proposed. A separate operational request must establish its own target, plan, policy and approval evidence." });
       if (operationMode === "inspect") {
-        const prefix = "Inspect mode is read-only, so no change was proposed.";
+        const prefix = input.operationMode === "plan" ? "Plan mode doesn't change anything yet. Choose Build this plan when you're happy with it." : "Inspect mode is read-only, so no change was proposed.";
         return withUsage({ kind: "final", message: `${prefix} ${decision.message}` });
       }
       if (operationMode === "engineer" && !ENGINEERING_WRITE_TOOLS.has(tool.name)) {
@@ -553,6 +572,10 @@ export async function runDecisionLoop(input: {
           buildModeAllowed: identity.devBranchWrites,
           targetsProdEnvironment: targetsProd,
         });
+        const personRule = sandbox.kind === "run_now" ? askFirstRuleFor(tool.name) : null;
+        if (personRule && input.askFirst?.includes(personRule)) {
+          return withUsage({ kind: "proposal", message: `${AGENT_ASK_FIRST_RULE_TEXT[personRule].proposal} ${decision.message}`, toolName: tool.name, args, riskLevel });
+        }
         if (sandbox.kind === "run_now") {
           // Recheck the admin setting right before the write: the owner may
           // have switched Build mode off while the model was thinking.
@@ -586,6 +609,10 @@ export async function runDecisionLoop(input: {
       return withUsage({ kind: "proposal", message: decision.message, toolName: tool.name, args, riskLevel });
     }
 
+    if (ROUTINE_WRITE_TOOLS.has(tool.name) && normalizedOperationMode(input.operationMode) === "inspect") {
+      const prefix = input.operationMode === "plan" ? "Plan mode doesn't change anything yet, so no routine was set up." : "Inspect mode is read-only, so no routine was set up.";
+      return withUsage({ kind: "final", message: `${prefix} ${decision.message}` });
+    }
     input.streaming?.abortSignal.throwIfAborted();
     const activity = startActivity(tool.name);
     const executed = await runReadOnlyTool(tool.name, args);

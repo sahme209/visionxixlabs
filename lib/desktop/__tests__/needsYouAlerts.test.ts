@@ -59,3 +59,8 @@ it("groups several new items into one banner per kind and never alerts for ticke
   const alerts = alertsFor([approval, {...approval, id: "approval:a2", title: "Second"}, {id: "ticket:i1", kind: "ticket", title: "Checkout down"}]);
   expect(alerts).toEqual([{title: "2 approvals waiting on you", body: "Approve a deploy of acme/app · Second", intent: {view: "deployment-requests", filter: "approvals_waiting"}}]);
 });
+
+it("alerts for a production change nobody approved and opens the Changes tab on To review", () => {
+  const alerts = alertsFor([{id: "change:c1", kind: "change", title: "ana changed sg-1 in prod"}]);
+  expect(alerts).toEqual([{title: "Production change nobody approved", body: "ana changed sg-1 in prod", intent: {view: "changes", filter: "review"}}]);
+});

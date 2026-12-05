@@ -78,9 +78,10 @@ describe("maintenance (pure)", () => {
 
   it("keeps the component catalog in step with the public status builder", () => {
     const src = readFileSync("lib/status/publicStatusBuilder.ts", "utf8");
-    const pairs = new Map<string, string>();
-    for (const m of src.matchAll(/id: "([a-z_]+)",\s*label: "([^"]+)"/g)) pairs.set(m[1], m[2]);
-    expect(Object.fromEntries(pairs)).toEqual(STATUS_COMPONENTS);
+    // The builder takes every label from the catalog, so each id it reports has exactly one name.
+    const pairs = [...src.matchAll(/id: "([a-z_]+)",\s*label: ([^,\n]+)/g)].map((m) => [m[1], m[2].trim()]);
+    expect(new Set(pairs.map(([id]) => id))).toEqual(new Set(Object.keys(STATUS_COMPONENTS)));
+    for (const [id, label] of pairs) expect(label).toBe(`STATUS_COMPONENTS.${id}`);
   });
 
   it("opens no automatic incident for a component inside a maintenance window", () => {

@@ -928,9 +928,16 @@ export interface ChangeWriters {
   commitCount: number;
   pullRequestNumber: number | null;
   writers: ChangeWriter[];
+  /** What AI-agent detection reads (lib/releaseops/agentAuthorship.ts). */
+  facts: {
+    pullRequestAuthor: string | null;
+    headBranch: string | null;
+    pullRequestBody: string | null;
+    commits: Array<{ authorEmail: string | null; authorLogin: string | null; committerEmail: string | null; committerLogin: string | null; message: string | null }>;
+  };
 }
 
-type GithubCommitRow = { commit?: { author?: { email?: unknown; name?: unknown }; committer?: { email?: unknown; name?: unknown } }; author?: { login?: unknown } | null; committer?: { login?: unknown } | null };
+type GithubCommitRow = { commit?: { message?: unknown; author?: { email?: unknown; name?: unknown }; committer?: { email?: unknown; name?: unknown } }; author?: { login?: unknown } | null; committer?: { login?: unknown } | null };
 
 const MAX_CHANGE_COMMITS = 250;
 
@@ -993,13 +1000,21 @@ export async function listChangeWriters(input: { owner: string; repo: string; he
     rows.push(head.data);
   }
   const writers = writersOf(rows);
+  const str = (v: unknown, max = 20_000) => (typeof v === "string" && v ? v.slice(0, max) : null);
+  const facts: ChangeWriters["facts"] = {
+    pullRequestAuthor: null, headBranch: null, pullRequestBody: null,
+    commits: rows.map((r) => ({ authorEmail: str(r.commit?.author?.email, 320), authorLogin: str(r.author?.login, 100), committerEmail: str(r.commit?.committer?.email, 320), committerLogin: str(r.committer?.login, 100), message: str(r.commit?.message, 4000) })),
+  };
   if (pullRequestNumber !== null) {
-    const pull = await gh<{ user?: { login?: unknown } | null }>(`${path}/pulls/${pullRequestNumber}`, input.installationToken);
+    const pull = await gh<{ user?: { login?: unknown } | null; head?: { ref?: unknown } | null; body?: unknown }>(`${path}/pulls/${pullRequestNumber}`, input.installationToken);
     if (!pull.ok) return { ok: false, error: `pull_unavailable: ${pull.error}` };
     const login = typeof pull.data.user?.login === "string" ? pull.data.user.login : null;
     if (login) writers.push({ email: null, login, name: null, role: "pull_request_author" });
+    facts.pullRequestAuthor = login;
+    facts.headBranch = str(pull.data.head?.ref, 255);
+    facts.pullRequestBody = str(pull.data.body);
   }
-  return { ok: true, data: { complete, commitCount: rows.length, pullRequestNumber, writers } };
+  return { ok: true, data: { complete, commitCount: rows.length, pullRequestNumber, writers, facts } };
 }
 
 export type CommitCiState = "success" | "failure" | "pending" | "no_checks" | "required_missing";

@@ -4,7 +4,7 @@
  */
 import { createElement } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 
 const captured = vi.hoisted(() => ({ filters: [] as unknown[] }));
 vi.mock("@vercel/analytics/next", async () => {
@@ -21,6 +21,12 @@ const nav = vi.hoisted(() => ({ pathname: "/" as string | null }));
 vi.mock("next/navigation", () => ({ usePathname: () => nav.pathname }));
 
 import { PrivacyConsent } from "../PrivacyConsent";
+import { PrivacyChoicesLink } from "../PrivacyChoicesLink";
+
+// The page as a visitor has it: the consent governor plus the footer control.
+const Site = () => createElement("div", null, createElement(PrivacyConsent), createElement("footer", null, createElement(PrivacyChoicesLink)));
+const footerControl = () => within(screen.getByRole("contentinfo")).getByRole("button", { name: "Privacy choices" });
+const floatingButton = () => document.querySelector(".privacy-choices-trigger");
 
 const key = "axiom_privacy_consent_v1";
 beforeEach(() => {
@@ -32,6 +38,28 @@ beforeEach(() => {
 afterEach(() => { cleanup(); vi.restoreAllMocks(); });
 
 describe("website privacy choices", () => {
+  it("removes the floating button once a choice is saved and reopens from the footer", async () => {
+    render(createElement(Site));
+    await screen.findByRole("dialog", { name: "Your privacy choices" });
+    fireEvent.click(screen.getByRole("button", { name: "Accept optional" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(floatingButton()).toBeNull();
+    cleanup();
+    render(createElement(Site));
+    await screen.findByTestId("measurement-active");
+    expect(floatingButton()).toBeNull();
+    fireEvent.click(footerControl());
+    expect(await screen.findByRole("dialog", { name: "Your privacy choices" })).not.toBeNull();
+  });
+
+  it("removes the floating button after an essential-only choice too", async () => {
+    render(createElement(Site));
+    await screen.findByRole("dialog", { name: "Your privacy choices" });
+    fireEvent.click(screen.getByRole("button", { name: "Essential only" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(floatingButton()).toBeNull();
+  });
+
   it("does not cover the main button on sign-in and desktop pairing pages", async () => {
     nav.pathname = "/desktop/connect";
     render(createElement(PrivacyConsent));
@@ -76,34 +104,35 @@ describe("website privacy choices", () => {
 
   it("blocks a previously captured SDK event callback after consent is withdrawn", async () => {
     window.localStorage.setItem(key, "accepted");
-    render(createElement(PrivacyConsent));
+    render(createElement(Site));
     await screen.findByTestId("measurement-active");
     const filter = captured.filters.at(-1);
     expect(typeof filter).toBe("function");
     const send = filter as (event: unknown) => unknown;
     const event = { type: "pageview", url: "https://visionxixlabs.com/docs" };
     expect(send(event)).toBe(event);
-    fireEvent.click(screen.getByRole("button", { name: "Privacy choices" }));
+    fireEvent.click(footerControl());
     fireEvent.click(screen.getByRole("button", { name: "Essential only" }));
     expect(send(event)).toBeNull();
   });
 
   it("moves focus into reopened choices and returns it after saving", async () => {
     window.localStorage.setItem(key, "essential");
-    render(createElement(PrivacyConsent));
-    const trigger = await screen.findByRole("button", { name: "Privacy choices" });
+    render(createElement(Site));
+    const trigger = footerControl();
     trigger.focus();
-    fireEvent.click(trigger);
+    await waitFor(() => { fireEvent.click(trigger); expect(screen.queryByRole("dialog")).not.toBeNull(); });
     expect(document.activeElement).toBe(screen.getByText("Your privacy choices"));
     fireEvent.click(screen.getByRole("button", { name: "Essential only" }));
-    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Privacy choices" }));
+    expect(document.activeElement).toBe(trigger);
+    expect(floatingButton()).toBeNull();
   });
 
   it("honors an essential-only cookie when an older storage grant remains", async () => {
     window.localStorage.setItem(key, "accepted");
     document.cookie = `${key}=essential; Path=/; Secure`;
-    render(createElement(PrivacyConsent));
-    await screen.findByRole("button", { name: "Privacy choices" });
+    render(createElement(Site));
+    await waitFor(() => { fireEvent.click(footerControl()); expect(screen.queryByRole("dialog")).not.toBeNull(); });
     expect(screen.queryByTestId("measurement-active")).toBeNull();
   });
 
@@ -141,16 +170,16 @@ describe("website privacy choices", () => {
 
   it("persists withdrawal through the cookie when the older local grant cannot be replaced", async () => {
     window.localStorage.setItem(key, "accepted");
-    render(createElement(PrivacyConsent));
+    render(createElement(Site));
     await screen.findByTestId("measurement-active");
     vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => { throw new DOMException("Full", "QuotaExceededError"); });
-    fireEvent.click(screen.getByRole("button", { name: "Privacy choices" }));
+    fireEvent.click(footerControl());
     fireEvent.click(screen.getByRole("button", { name: "Essential only" }));
     expect(window.localStorage.getItem(key)).toBe("accepted");
     expect(document.cookie).toContain(`${key}=essential`);
     cleanup();
-    render(createElement(PrivacyConsent));
-    await screen.findByRole("button", { name: "Privacy choices" });
+    render(createElement(Site));
+    await waitFor(() => { fireEvent.click(footerControl()); expect(screen.queryByRole("dialog")).not.toBeNull(); });
     expect(screen.queryByTestId("measurement-active")).toBeNull();
   });
 

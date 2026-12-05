@@ -92,8 +92,10 @@ function inFilter(record: TicketRecord, filter: Filter, userId?:string) {
     : ["pending", "in_progress", "approved"].includes(record.status);
 }
 
-export function TicketsDirectoryView({identity, revision, onOpenReleases, onOpenSavedDraft, onPrepareRemediation, onParkedDraftsChange, active = true, subTabs}: {
+export function TicketsDirectoryView({identity, revision, onOpenReleases, onOpenSavedDraft, onPrepareRemediation, onParkedDraftsChange, active = true, subTabs, onShowTickets}: {
   active?: boolean;
+  /** Called when "Assigned to me" opens this list, so the Tickets page shows the Tickets sub-tab. */
+  onShowTickets?: () => void;
   /** Page sub-tabs (Tickets / Production changes), shown under the heading. */
   subTabs?: ReactNode;
   identity: VerifiedDesktopIdentity;
@@ -164,14 +166,15 @@ export function TicketsDirectoryView({identity, revision, onOpenReleases, onOpen
   // owner reset above so a hint taken on mount is not cleared by it.
   useEffect(() => {
     const apply = () => {
-      if (!takeNavigationIntent("tickets")) return;
+      if (!takeNavigationIntent("tickets", "assigned_to_me")) return;
+      onShowTickets?.();
       setFilter("mine");
       setOwnerFilter("");
       setPageTab("open");
     };
     apply();
     return subscribeNavigationIntent(apply);
-  }, [setPageTab]);
+  }, [setPageTab, onShowTickets]);
   const activeFacetCount = Object.values(facets).filter(Boolean).length;
   const searchField = useRef<HTMLInputElement>(null);
   useSearchShortcut(searchField, active && canRead && !facetsOpen);
