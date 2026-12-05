@@ -12,7 +12,7 @@ import { DatabasesSection } from "./DataTabs";
 interface Facts { architecture?: string; os?: string; dockerVersion?: string; agentVersion?: string; publicIp?: string; memoryMb?: number; diskFreeMb?: number }
 interface Load { cpuPercent: number; memoryUsedMb: number; memoryTotalMb: number; diskUsedMb: number; diskTotalMb: number }
 export interface OverviewServer { id: string; name: string; status: string; health: string; facts: Facts; lastSeenAt: string | null; enrollmentOpen: boolean; load: Load | null; cpuSeries: number[]; memorySeries: number[] }
-interface AppEnv { targetId: string; environmentId: string; environmentName: string; tier: string; serverName: string; serverHealth: string; url: string | null; running: { commitSha: string; branch: string | null; at: string } | null; last: { status: string; commitSha: string; at: string } | null }
+interface AppEnv { targetId: string; environmentId: string; environmentName: string; tier: string; serverName: string; serverHealth: string; url: string | null; running: { commitSha: string; branch: string | null; at: string } | null; last: { status: string; commitSha: string; at: string } | null; canary?: { commitSha: string; percent: number } | null }
 export interface OverviewApp { id: string; name: string; slug: string; repositoryFullName: string; buildMode: string; environments: AppEnv[]; openPreviews: number; traffic?: { requests: number; errorRate: number | null; uptime: number | null; lastHour: number[] } }
 interface Legacy { id: string; environmentId: string; repositoryFullName: string; serverId: string; slot: string; port: number; rollouts: Array<{ status: string; commitSha: string; createdAt: string }> }
 export interface OverviewEnv { id: string; name: string; slug: string; tier: string }
@@ -106,7 +106,7 @@ export function HostingOverview() {
                       <li key={env.targetId} className="hosting-raised hosting-stage">
                         <p className="hosting-eyebrow">{env.environmentName}</p>
                         <div className="mt-2 flex items-center gap-2 text-sm">
-                          {env.last && env.last.status !== "healthy" && env.last.status !== "superseded" ? <RolloutPill status={env.last.status} /> : env.running ? <StatusPill label="Live" tone="ok" /> : <StatusPill label="Not deployed" tone="idle" />}
+                          {env.last && env.last.status !== "healthy" && env.last.status !== "superseded" ? <RolloutPill status={env.last.status} /> : env.canary ? <StatusPill label={`Rolling out · ${env.canary.percent}%`} tone="busy" /> : env.running ? <StatusPill label="Live" tone="ok" /> : <StatusPill label="Not deployed" tone="idle" />}
                         </div>
                         <p className="mt-2 truncate text-xs text-zinc-400">{env.running ? <><span className="hosting-mono text-zinc-200">{shortSha(env.running.commitSha)}</span>{env.running.branch ? ` · ${env.running.branch}` : ""} · {timeAgo(env.running.at)}</> : `on ${env.serverName || "a removed server"}`}</p>
                       </li>

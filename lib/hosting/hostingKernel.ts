@@ -131,13 +131,22 @@ export function executionOutcome(status: RolloutStatus): { status: "queued" | "i
   return { status: "in_progress", conclusion: null };
 }
 
-export interface RolloutRow { id: string; slot: string; image: string; commitSha: string; port: number; healthPath: string; domains: string[]; config: unknown; status: string; createdAt: Date; buildMode?: string; dockerfilePath?: string | null; builtImageId?: string | null; kind?: string; logsWatchedUntil?: Date | null }
-export interface SlotState { slot: string; current: RolloutRow | null; next: RolloutRow | null; superseded: string[] }
+export interface RolloutRow { id: string; slot: string; image: string; commitSha: string; port: number; healthPath: string; domains: string[]; config: unknown; status: string; createdAt: Date; buildMode?: string; dockerfilePath?: string | null; builtImageId?: string | null; kind?: string; logsWatchedUntil?: Date | null; canaryState?: string | null }
+/**
+ * `canary`: a healthy release still serving only a share of traffic beside `current` (gradual rollout).
+ * `retiredCanaries`: canaries a newer deploy replaced before they were promoted. `orphanCanary`: a canary
+ * with no live version beside it (it already serves everything), to be recorded as promoted.
+ */
+export interface SlotState { slot: string; current: RolloutRow | null; canary: RolloutRow | null; next: RolloutRow | null; superseded: string[]; retiredCanaries: string[]; orphanCanary: string | null }
+
+/** A release serving a share of traffic beside the live version. */
+export const isLiveCanary = (r: { status: string; canaryState?: string | null }) => r.status === "healthy" && r.canaryState === "running";
 
 /**
  * What a server should run, per slot: the newest healthy rollout (current) and the newest rollout still
  * waiting to be applied, if it is newer than current (next). Older waiting rollouts are superseded:
- * only the latest deploy of a slot ever runs.
+ * only the latest deploy of a slot ever runs. A healthy release in a gradual rollout runs beside current
+ * as the canary until it is promoted (then it is current) or rolled back; a newer deploy replaces it.
  */
 export function desiredState(rows: RolloutRow[]): SlotState[] {
   const bySlot = new Map<string, RolloutRow[]>();
@@ -145,11 +154,20 @@ export function desiredState(rows: RolloutRow[]): SlotState[] {
   const out: SlotState[] = [];
   for (const [slot, list] of [...bySlot.entries()].sort(([a], [b]) => a.localeCompare(b))) {
     const sorted = [...list].sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime() || b.id.localeCompare(a.id));
-    const current = sorted.find((r) => r.status === "healthy") ?? null;
-    const open = sorted.filter((r) => !TERMINAL.includes(r.status as RolloutStatus) && (!current || r.createdAt.getTime() > current.createdAt.getTime()));
+    const stable = sorted.find((r) => r.status === "healthy" && !isLiveCanary(r)) ?? null;
+    const canaries = sorted.filter((r) => isLiveCanary(r) && (!stable || r.createdAt.getTime() > stable.createdAt.getTime()));
+    // Without a live version beside it, the newest canary already serves everything: it is current.
+    const orphan = !stable && canaries[0] ? canaries[0] : null;
+    const current = stable ?? orphan;
+    const after = (r: RolloutRow, than: RolloutRow | null) => !than || r.createdAt.getTime() > than.createdAt.getTime();
+    const open = sorted.filter((r) => !TERMINAL.includes(r.status as RolloutStatus) && after(r, current));
     const next = open[0] ?? null;
+    const candidate = orphan ? null : canaries[0] ?? null;
+    // A newer deploy replaces a running canary: traffic goes back to the live version while it rolls out.
+    const canary = candidate && (!next || next.createdAt.getTime() < candidate.createdAt.getTime()) ? candidate : null;
+    const retiredCanaries = sorted.filter((r) => isLiveCanary(r) && r !== canary && r !== orphan).map((r) => r.id);
     const superseded = sorted.filter((r) => !TERMINAL.includes(r.status as RolloutStatus) && r !== next).map((r) => r.id);
-    out.push({ slot, current, next, superseded });
+    out.push({ slot, current, canary, next, superseded, retiredCanaries, orphanCanary: orphan?.id ?? null });
   }
   return out;
 }

@@ -31,25 +31,40 @@ it('members see the rules but no edit controls', async () => {
   expect(screen.getByText(/Owners and admins add and remove rules/)).toBeTruthy();
 });
 
-it('adds a rule and explains a refused production rule', async () => {
+it('flags repositories whose production deploys are refused for lack of a rule', async () => {
+  fetchMock.mockResolvedValue(json(board(true)));
+  render(createElement(BranchDeployRulesPanel));
+  const note = await screen.findByRole('note');
+  expect(note.textContent).toContain('Production deploys are refused for this repository until a rule is added');
+  expect(note.textContent).toContain('bank/core → Production');
+  cleanup();
+  fetchMock.mockResolvedValue(json(board(true, [rule])));
+  render(createElement(BranchDeployRulesPanel));
+  await screen.findByText(/Needs:/);
+  expect(screen.queryByRole('note')).toBeNull();
+});
+
+it('locks the production minimum in the form and explains a server refusal', async () => {
   fetchMock.mockResolvedValueOnce(json(board(true)));
   render(createElement(BranchDeployRulesPanel));
   fireEvent.click(await screen.findByRole('button', { name: 'Add a rule' }));
-  fireEvent.change(screen.getByLabelText('Repository'), { target: { value: 'r1' } });
+  expect((screen.getByLabelText('Repository') as HTMLSelectElement).value).toBe('r1');
   fireEvent.change(screen.getByLabelText('Branch pattern'), { target: { value: 'main' } });
   fireEvent.change(screen.getByLabelText('Deploys to'), { target: { value: 'prod' } });
-  expect(screen.getByText(/Production rules must require/)).toBeTruthy();
-  fetchMock.mockResolvedValueOnce(json({ ok: false, error: 'production_policy_controls_required' }, 409));
-  fireEvent.click(screen.getByRole('button', { name: 'Add rule' }));
-  expect((await screen.findByRole('alert')).textContent).toMatch(/merged pull request, passing tests and promotion/);
-  const sent = JSON.parse(fetchMock.mock.calls[1][1].body);
-  expect(sent).toMatchObject({ repositoryId: 'r1', environmentId: 'prod', branchPattern: 'main', requirePrLink: true, requireTestsPassing: true });
+  const pr = screen.getByRole('checkbox', { name: /Merged pull request/ }) as HTMLInputElement;
+  expect(pr.checked && pr.disabled).toBe(true);
+  expect((screen.getByLabelText('Promoted from') as HTMLSelectElement).required).toBe(true);
+  expect(screen.getByText(/Production rules always require/)).toBeTruthy();
 
   fireEvent.change(screen.getByLabelText('Promoted from'), { target: { value: 'stg' } });
+  fetchMock.mockResolvedValueOnce(json({ ok: false, error: 'governance_configuration_mutation_unavailable' }, 409));
+  fireEvent.click(screen.getByRole('button', { name: 'Add rule' }));
+  expect((await screen.findByRole('alert')).textContent).toMatch(/paused while Governance is enrolled/);
+  expect(JSON.parse(fetchMock.mock.calls[1][1].body)).toMatchObject({ repositoryId: 'r1', environmentId: 'prod', requirePrLink: true, requireTestsPassing: true, requirePromotionFromEnvironmentId: 'stg' });
+
   fetchMock.mockResolvedValueOnce(json({ ok: true, data: { id: 'bp2' } }, 201)).mockResolvedValueOnce(json(board(true, [rule])));
   fireEvent.click(screen.getByRole('button', { name: 'Add rule' }));
   await waitFor(() => expect(screen.queryByRole('form', { name: 'New branch deploy rule' })).toBeNull());
-  expect(JSON.parse(fetchMock.mock.calls[2][1].body).requirePromotionFromEnvironmentId).toBe('stg');
 });
 
 it('says when rules could not be read instead of showing an empty list', async () => {
