@@ -2460,6 +2460,11 @@ html[data-theme="light"] .delivery-pulse-meter { background: rgb(0 0 0 / .07); }
 .agent-plan-step-completed span:first-of-type { text-decoration:line-through; text-decoration-color:rgb(var(--neutral-zinc-600, 82 82 91)); }
 .agent-plan-step-completed svg { color:rgb(74 222 128); }
 .agent-plan-step-in_progress { color:rgb(var(--neutral-zinc-100)); }
+/* Plan mode sign-off: nothing is built until the person chooses Build this plan. */
+.agent-plan-signoff { border:1px solid rgb(var(--neutral-white) / 0.12); border-radius:12px; padding:14px 16px; background:rgb(var(--neutral-white) / 0.03); }
+.agent-plan-signoff-title { font-size:13px; font-weight:500; color:rgb(var(--neutral-zinc-100)); }
+.agent-plan-signoff-note { margin-top:4px; font-size:12px; line-height:1.5; color:rgb(var(--neutral-zinc-400)); }
+.agent-plan-signoff-actions { margin-top:12px; display:flex; flex-wrap:wrap; gap:8px; }
 
 /* One composer card, like Claude, ChatGPT and Cursor: the prompt on top, controls along the bottom edge. */
 .agent-composer-box { position:relative; display:flex; flex-direction:column; padding:4px 6px 6px; border-radius:12px; }
