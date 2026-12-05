@@ -24,7 +24,7 @@ export type SupportOutcome =
   | { kind: "refund_no_purchase" }
   | { kind: "refund_escalated"; reason: RefundEscalationReason }
   | { kind: "refunds_paused" }
-  | { kind: "cancel_steps"; portalUrl: string | null }
+  | { kind: "cancel_steps"; portalUrl: string | null; summary?: string | null }
   | { kind: "billing_steps"; portalUrl: string | null; summary: string | null }
   | { kind: "status_report"; overall: string; problems: string[] }
   | { kind: "vendor_pack" }
@@ -46,6 +46,8 @@ export type SupportOutcome =
 export interface ComposedReply { subject: string; body: string; requiredFacts: string[] }
 
 const link = (path: string) => `${SITE}${path}`;
+/** Where owners and admins open the secure billing portal (Usage & billing → Invoices → Manage billing). */
+const BILLING_PAGE = "/control/usage-billing?tab=invoices";
 
 export function composeReply(o: SupportOutcome): ComposedReply {
   switch (o.kind) {
@@ -81,22 +83,25 @@ export function composeReply(o: SupportOutcome): ComposedReply {
     case "refund_needs_owner":
       return r("Your V19 refund", "Refunds can only be requested by an owner or admin of the workspace that bought the credit. Please ask one of them to write to us from the email address on their V19 account, or to ask in the app.", []);
     case "refund_no_purchase":
-      return r("Your V19 refund", `I couldn't find a credit purchase on a workspace you own or administer. If you paid from a different email address, write to us from that one. You can see every receipt in the billing portal from ${link("/account")}.`, [link("/account")]);
+      return r("Your V19 refund", `I couldn't find a credit purchase on a workspace you own or administer. If you paid from a different email address, write to us from that one. An owner or admin can see every receipt in Usage & billing → Invoices: ${link(BILLING_PAGE)}.`, [link(BILLING_PAGE)]);
     case "refund_escalated":
       return r("Your V19 refund", `${refundEscalationText(o.reason)} I've passed your request, with the purchase details, to a person on our team who decides refunds outside the automatic policy. They'll reply to you by email.`, []);
     case "refunds_paused":
       return r("Your V19 refund", "Automatic refunds are switched off at the moment, so I've passed your request to a person on our team. They'll reply to you by email.", []);
     case "cancel_steps":
-      return r("Cancelling your V19 plan", o.portalUrl
-        ? `You can cancel any time in the billing portal: ${o.portalUrl}. The link is just for you and expires soon. After cancelling, the workspace keeps its paid features until the end of the period you've paid for, and your data stays exportable.`
-        : `Any workspace owner or admin can cancel any time: sign in, open ${link("/account")} and choose Manage billing. The workspace keeps its paid features until the end of the period already paid for, and your data stays exportable.`, o.portalUrl ? [o.portalUrl] : [link("/account")]);
+      return r("Cancelling your V19 plan", [
+        o.summary ?? null,
+        o.portalUrl
+          ? `You can cancel any time in the billing portal: ${o.portalUrl}. The link is just for you and expires soon. After cancelling, the workspace keeps its paid features until the end of the period you've paid for, and your data stays exportable.`
+          : `Any workspace owner or admin can cancel any time: sign in, open Usage & billing → Invoices at ${link(BILLING_PAGE)} and choose Manage billing. The workspace keeps its paid features until the end of the period already paid for, and your data stays exportable.`,
+      ].filter(Boolean).join("\n\n"), o.portalUrl ? [o.portalUrl] : [link(BILLING_PAGE)]);
     case "billing_steps":
       return r("Your V19 billing", [
         o.summary,
         o.portalUrl
           ? `Your invoices, receipts and card details are in the billing portal: ${o.portalUrl}. The link is just for you and expires soon.`
-          : `Invoices, receipts and card details are in the billing portal: sign in as a workspace owner or admin, open ${link("/account")} and choose Manage billing.`,
-      ].filter(Boolean).join("\n\n"), o.portalUrl ? [o.portalUrl] : [link("/account")]);
+          : `Invoices, receipts and card details are in the billing portal: sign in as a workspace owner or admin, open Usage & billing → Invoices at ${link(BILLING_PAGE)} and choose Manage billing.`,
+      ].filter(Boolean).join("\n\n"), o.portalUrl ? [o.portalUrl] : [link(BILLING_PAGE)]);
     case "status_report":
       return r("V19 service status", o.problems.length === 0
         ? `I've just checked, and every V19 service is reporting operational right now. Live status is always at ${link("/status")}. If something still isn't working for you, reply with the page you were on and the exact error, and I'll dig in.`
@@ -113,7 +118,7 @@ export function composeReply(o: SupportOutcome): ComposedReply {
         "We haven't had a third-party SOC 2 audit, so there's no SOC 2 report to share. If you need the DPA signed, reply \"please sign the DPA\" with your company name and signer, and our founder countersigns it. If your form asks something these don't cover, reply with the specific questions and I'll answer them from our documentation.",
       ].join("\n"), [link("/trust"), link("/trust/security-questionnaire.csv")]);
     case "self_serve_sales":
-      return r("Buying V19 for your team", `V19 is fully self-serve, so there's no sales call or custom contract to wait for. Plans, prices and what each includes are at ${link("/plans")}, and an owner can start or change a plan at ${link("/account")}. If you have a specific question about fit or limits, reply with it and I'll answer it directly.`, [link("/plans")]);
+      return r("Buying V19 for your team", `V19 is fully self-serve, so there's no sales call or custom contract to wait for. Plans, prices and what each includes are at ${link("/plans")}, and an owner can start or change a plan at ${link("/control/plans")}. If you have a specific question about fit or limits, reply with it and I'll answer it directly.`, [link("/plans")]);
     case "pricing_info":
       return r("V19 plans and pricing", `Our plans and prices are all published at ${link("/plans")}, including what's free and what each paid plan adds. AI usage is paid from prepaid credit, and you always see the estimated cost before an AI action runs. Tell me what your team needs and I'll point you to the right plan.`, [link("/plans")]);
     case "bug_logged":
