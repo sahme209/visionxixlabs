@@ -2262,3 +2262,18 @@ html[data-theme="light"] .studio-needs-count { box-shadow: 0 0 0 2px rgb(var(--a
   .studio-tab-count, .studio-needs-count, .studio-topbar .workspace-access[open] > .workspace-access-panel, .studio-drawer-backdrop,
   #studio-workspace-content > div, #studio-workspace-content .engineering-panes > div { animation: none; }
 }
+
+/* Compact page headings: the top bar already names the page, so each page heading is one slim row.
+   The one-line description stays for screen readers and in the top bar's page-name tooltip. */
+#studio-workspace-content h1 { font-size: 17px; line-height: 24px; font-weight: 600; letter-spacing: -.015em; }
+#studio-workspace-content h1 + p:not(:has(a, button, input, select)) {
+  position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0;
+}
+#studio-workspace-content .workspace-content { padding-top: 18px; }
+#studio-workspace-content :is(.studio-settings-heading, .studio-docs-heading) { padding-bottom: 12px; }
+#studio-workspace-content :is(.studio-repository-heading) { margin-bottom: 14px; }
+#studio-workspace-content :is(.release-workspace-heading, .studio-home-heading, .studio-settings-heading, .studio-docs-heading, .studio-batches-heading, .studio-catalog-heading, .studio-repository-heading) { align-items: center; }
+#studio-workspace-content :is(.release-workspace-heading, .studio-home-heading, .studio-catalog-heading) :is(.btn-primary, .btn-secondary) { min-height: 30px; padding-block: 5px; font-size: 12.5px; }
+#studio-workspace-content :is(.studio-tickets, .studio-repository-directory) { padding-top: 18px; }
+#studio-workspace-content .studio-tickets-heading { margin-bottom: 14px; }
+#studio-workspace-content .studio-task-heading { padding-block: 12px; }
