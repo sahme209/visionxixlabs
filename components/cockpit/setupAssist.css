@@ -11,3 +11,4 @@
 .setup-assist-values > div { display: grid; grid-template-columns: minmax(8rem, 12rem) 1fr; gap: 12px; }
 .setup-assist-values dt { color: #a1a1aa; }
 .setup-assist-values dd { color: #f4f4f5; overflow-wrap: anywhere; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; }
+.setup-assist-items { margin: 0; padding-left: 16px; list-style: decimal; display: grid; gap: 2px; }

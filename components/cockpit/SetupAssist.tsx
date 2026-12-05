@@ -13,7 +13,7 @@ import { setupPriceLabel as priceText, type SetupOptions, type SetupPrice, type 
 import type { SetupTaskId } from "@/lib/setupAssist/setupAssistTasks";
 
 type Info = { example: string } & ({ available: true; price: SetupPrice } | { available: false; reason: "ai_off" | "no_credits" | "unavailable" });
-type Line = { field: string; label: string; shown: string };
+type Line = { field: string; label: string; shown: string; items?: string[] };
 type State =
   | { kind: "closed" }
   | { kind: "asking"; text: string; busy: boolean; error?: string }
@@ -113,7 +113,7 @@ export function SetupAssist({ task, options, onApply, className = "" }: { task: 
         {proposal.question ? <p className="text-[13px] text-zinc-200">{proposal.question}</p> : <p className="text-[13px] text-zinc-200">{proposal.summary}</p>}
         {lines.length > 0 && (
           <dl className="setup-assist-values">
-            {lines.map((l) => <div key={l.field}><dt>{l.label}</dt><dd>{l.shown}</dd></div>)}
+            {lines.map((l) => <div key={l.field}><dt>{l.label}</dt><dd>{l.items ? <ul className="setup-assist-items">{l.items.map((item, i) => <li key={i}>{item}</li>)}</ul> : l.shown}</dd></div>)}
           </dl>
         )}
         {proposal.skipped.length > 0 && <p className="mt-2 text-xs text-zinc-400">Left for you: {proposal.skipped.join(", ")}.</p>}
