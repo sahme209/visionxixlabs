@@ -17,7 +17,7 @@ export const COCKPIT_PAGE_PLACEMENT = {
   "/control/runs": { placement: "both", desktop: "Deployments → Runs" },
   "/control/tickets": { placement: "both", desktop: "Tickets" },
   "/control/changes": { placement: "both", title: "Changes", desktop: "Tickets → Production changes", cockpitOnly: "Setting up cloud change watches" },
-  "/control/insights": { placement: "cockpit", title: "Insights", detail: "Delivery metrics, change-management and access-review reports, and regulator evidence packs." },
+  "/control/insights": { placement: "cockpit", title: "Insights", detail: "Delivery metrics: outcomes, recovery, change failure rate, error budgets and AI cost." },
   "/control/services": { placement: "cockpit", title: "Services", detail: "Built-in secrets, automatic promotion and per-service settings." },
   "/control/import": { placement: "cockpit", title: "Import", detail: "Bring pipelines over from Harness, Octopus, GitHub Actions, GitLab or Jenkins." },
   "/control/variables": { placement: "both", title: "Variables", desktop: "Settings → Environments → Configuration", cockpitOnly: "Workspace defaults and variable sets" },

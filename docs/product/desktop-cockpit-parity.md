@@ -20,7 +20,7 @@ The placement list in code is `desktop/src/lib/cockpitParity.ts`. The test `lib/
 | `/control/runs` Runs | Both | Deployments → Runs | |
 | `/control/tickets` Tickets | Both | Tickets | |
 | `/control/changes` Changes | Both (new in desktop, 2026-12-05) | Tickets → Production changes: review unexplained changes, governed changes, watch health | Setting up cloud change watches (AWS, Azure, Google Cloud, Kubernetes) |
-| `/control/insights` Insights | Cockpit, linked | | Delivery metrics and reports; evidence packs for one release are also downloadable from Deployments |
+| `/control/insights` Insights | Cockpit, linked | | Delivery metrics. Evidence files for auditors moved to Audit & security → Evidence for auditors (desktop: Settings → Audit) |
 | `/control/services` Services | Cockpit, linked | | Built-in secrets, automatic promotion, per-service settings |
 | `/control/import` Import | Cockpit, linked | | One-time pipeline migration |
 | `/control/variables` Variables | Both | Settings → Environments → Configuration (per-environment values) | Workspace defaults and variable sets |

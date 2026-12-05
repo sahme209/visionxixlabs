@@ -7,12 +7,11 @@ const columns = [
     links: [
       ["Explore V19", "/product"],
       ["Why V19", "/why"],
-      ["Integrations", "/integrations"],
-      ["Apps & Skills guide", "/docs/plugins"],
-      ["Access and pricing", "/plans"],
-      ["Moving from Harness or Octopus", "/switch"],
       ["Change safety for regulated companies", "/change-safety"],
       ["Free for personal projects", "/personal"],
+      ["Integrations", "/integrations"],
+      ["Pricing", "/plans"],
+      ["Moving from Harness or Octopus", "/switch"],
       ["Download", "/download"],
     ],
   },
@@ -30,6 +29,7 @@ const columns = [
   {
     title: "Developers",
     links: [
+      ["Apps & Skills guide", "/docs/plugins"],
       ["API keys", "/docs/api-keys"],
       ["MCP tools", "/docs/mcp-tools"],
       ["GitLab setup guide", "/docs/integration-setup#gitlab"],
@@ -69,8 +69,8 @@ export function Footer({showCta = true}: {showCta?: boolean} = {}) {
               <p className="mt-3 max-w-[46ch] text-sm leading-relaxed text-zinc-400">Free to start, with unlimited users. Review, approve and record your first production change today.</p>
             </div>
             <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
-              <Link href="/product" prefetch={false} className="inline-flex min-h-11 items-center rounded-full bg-zinc-100 px-4 text-sm font-semibold text-zinc-950 hover:bg-white">Explore V19</Link>
-              <Link href="/support" prefetch={false} className="inline-flex min-h-11 items-center rounded-sm text-sm font-medium text-zinc-300 hover:text-white hover:underline">Founding Supporters</Link>
+              <Link href="/download" prefetch={false} className="inline-flex min-h-11 items-center rounded-full bg-zinc-100 px-4 text-sm font-semibold text-zinc-950 hover:bg-white">Download V19</Link>
+              <Link href="/plans" prefetch={false} className="inline-flex min-h-11 items-center rounded-sm text-sm font-medium text-zinc-300 hover:text-white hover:underline">See pricing</Link>
             </div>
           </div>
         </section>
@@ -102,7 +102,6 @@ export function Footer({showCta = true}: {showCta?: boolean} = {}) {
                     </li>
                   ))}
                 </ul>
-                {column.title === "Company" && <p className="mt-2 max-w-[19ch] text-xs leading-relaxed text-zinc-400">We also build iOS applications.</p>}
               </div>
             ))}
           </nav>

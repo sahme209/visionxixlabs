@@ -8,24 +8,25 @@ import { Bars3Icon, XMarkIcon } from "@heroicons/react/24/outline";
 import { SmoothScroll } from "@/components/marketing/SmoothScroll";
 import { ScrollReveal } from "@/components/marketing/ScrollReveal";
 
+/**
+ * In the order a buyer asks: what is it, why us, does it fit my stack, can I trust it, what does it cost,
+ * how do I use it. The demo, help and status sit under More; the hero itself is a live demo.
+ */
 const primaryLinks = [
   { href: "/product", label: "Product" },
+  { href: "/why", label: "Why V19" },
   { href: "/integrations", label: "Integrations" },
   { href: "/security", label: "Security" },
+  { href: "/plans", label: "Pricing" },
   { href: "/docs", label: "Docs" },
-  { href: "/demo", label: "Demo" },
 ];
 const secondaryLinks = [
-  { href: "/plans", label: "Get started", desc: "Plans, free start and what you pay for" },
+  { href: "/demo", label: "Demo", desc: "Try the product with sample data, nothing runs" },
   { href: "/account/help", label: "Support (account required)", desc: "Help for your workspace, signed in" },
   { href: "/status", label: "Status", desc: "Live health of V19 services" },
   { href: "/contact", label: "Contact", desc: "Reach the team behind V19" },
 ];
-const mobileLinks = [
-  ...primaryLinks,
-  ...secondaryLinks,
-  { href: "/support", label: "Founding Supporters" },
-];
+const mobileLinks = [...primaryLinks, ...secondaryLinks];
 
 export function Navigation() {
   const pathname = usePathname();

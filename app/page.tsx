@@ -47,6 +47,17 @@ export default function Home() {
 
         <WorksWithStrip />
 
+        {/* The answer comes first: why V19, then the film and the product that prove it. */}
+        <section className="px-5 py-24 sm:px-8 lg:px-10" aria-labelledby="public-benefits-title">
+          <div className="mx-auto max-w-[1080px]">
+            <div className="public-section-intro"><p>Why V19</p><h2 id="public-benefits-title">Your tools show what they approved.<br/><span>V19 shows what nobody did.</span></h2></div>
+            <div className="mt-10 grid gap-4 md:grid-cols-3">
+              {reasons.map((r) => <EvidenceCard key={r.title} icon={<r.icon className="h-5 w-5" />} title={r.title} detail={r.copy} />)}
+            </div>
+            <p className="mt-8 text-sm leading-6 text-zinc-400"><Link href="/why" className="underline underline-offset-4 hover:text-zinc-200">Every follow-up question, answered</Link>, including what V19 does not do yet.</p>
+          </div>
+        </section>
+
         <LaunchFilmSection />
 
         <ScrollStory />
@@ -93,16 +104,6 @@ export default function Home() {
         </section>
 
         <ProductTour />
-
-        <section className="px-5 py-24 sm:px-8 lg:px-10" aria-labelledby="public-benefits-title">
-          <div className="mx-auto max-w-[1080px]">
-            <div className="public-section-intro"><p>Why V19</p><h2 id="public-benefits-title">Your tools show what they approved.<br/><span>V19 shows what nobody did.</span></h2></div>
-            <div className="mt-10 grid gap-4 md:grid-cols-3">
-              {reasons.map((r) => <EvidenceCard key={r.title} icon={<r.icon className="h-5 w-5" />} title={r.title} detail={r.copy} />)}
-            </div>
-            <p className="mt-8 text-sm leading-6 text-zinc-400"><Link href="/why" className="underline underline-offset-4 hover:text-zinc-200">Every follow-up question, answered</Link>, including what V19 does not do yet.</p>
-          </div>
-        </section>
 
         <HomeFaq />
 

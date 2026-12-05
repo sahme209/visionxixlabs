@@ -1,5 +1,5 @@
 /**
- * Settings → Audit → Scheduled evidence delivery: the same schedules as the cockpit's Insights page.
+ * Settings → Audit → Scheduled evidence delivery: the same schedules as the cockpit's Audit & security → Evidence for auditors.
  * Anyone who can read audit evidence sees schedules and saves delivered packs; owners and admins add,
  * pause, run and remove them. The server rechecks the role and records every change in the audit log.
  */

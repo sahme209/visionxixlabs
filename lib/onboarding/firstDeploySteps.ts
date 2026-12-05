@@ -12,9 +12,9 @@ export interface FirstDeployStep { id: "connect" | "environments" | "deploy" | "
 export function firstDeploySteps(f: FirstDeployFacts): FirstDeployStep[] {
   return [
     { id: "connect", title: "Connect GitHub", detail: "Connect GitHub (or GitLab) so V19 can see your repositories and workflow runs.", href: "/control/setup#connect", action: "Connect GitHub", done: f.sourceConnections > 0 },
-    { id: "environments", title: "Create environments", detail: "Moving from Harness or Octopus? Paste a pipeline and V19 creates them, with 6 months of free production services.", href: "/control/setup#environments", action: "Create environments", done: f.environments > 0 },
+    { id: "environments", title: "Create environments", detail: "One click creates Staging and Production, and Production gets an approval rule. Moving from Harness or Octopus? Import a pipeline instead, with 6 months of free production services.", href: "/control/setup#environments", action: "Create environments", done: f.environments > 0 },
     { id: "deploy", title: "Deploy once", detail: "Install the desktop app, pick a repository and environment, and deploy with an approval and a receipt.", href: "/control/setup#deploy", action: "See how", done: f.deployments > 0 },
-    { id: "team", title: "Add an approver", detail: "Users are free. Production approvals must come from an owner or admin other than the person deploying.", href: "/control/setup#team", action: "Invite an approver", done: f.approvers > 1 },
+    { id: "team", title: "Add an approver", detail: "Users are free. Production approvals come from an owner or admin other than the person deploying. Working alone? In the desktop app you can approve your own deploys after a fresh sign-in, recorded as self-approved, until someone else joins.", href: "/control/setup#team", action: "Invite an approver", done: f.approvers > 1 },
   ];
 }
 
