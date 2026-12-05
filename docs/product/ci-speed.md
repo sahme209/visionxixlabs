@@ -67,6 +67,11 @@ repository, over the last 7 days (`lib/pipelineRuns/pipelineSpeed.ts`, pure; rea
   cancelled. Each cancel is audited as `pipeline_run.cancel` ("because a newer run replaced it");
   "Saved by V19 this week" counts those audit events.
 - The concurrency snippet that stops replaced PR runs in the workflow itself.
+- Automatic cancel (per repository, `PipelineAutoCancel`, owners/admins; `POST .../pipeline-speed/auto-cancel`):
+  on each GitHub `workflow_run` "requested" webhook, V19 cancels the older active runs of the same
+  workflow, branch and event (`autoCancelTargets`), acting as the person who turned it on. It only
+  acts for workspaces whose installation sent the delivery, and pauses with a
+  `pipeline_speed.auto_cancel_paused` audit entry if that person is no longer an owner or admin.
 
 Honesty rules: every number says how many runs it measured; runs without readable jobs are
 counted as seen, never estimated. No website claim of "faster than GitHub" until we have a
