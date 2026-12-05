@@ -776,6 +776,21 @@ it("counts loaded release records without claiming deployment outcomes", async (
   expect(summary.queryByText(/success|health/i)).toBeNull();
 });
 
+it("opens the exact Home list behind a summary card without another request", async () => {
+  render(createElement(App));
+  await screen.findByRole("button", {name: /Payments staging v3/});
+  const summary = screen.getByLabelText("Loaded release summary");
+  expect(within(summary).getByText("Payments staging")).toBeTruthy();
+  const reads = requests.length;
+  fireEvent.click(within(summary).getByRole("button", {name: "Show releases waiting for review in recent activity"}));
+  const activity = screen.getByRole("region", {name: "Recent deployment activity"});
+  expect((within(activity).getByRole("combobox", {name: "Filter recent activity by request state"}) as HTMLSelectElement).value).toBe("submitted");
+  expect(document.activeElement?.id).toBe("home-recent-releases");
+  fireEvent.click(within(summary).getByRole("button", {name: "Show drafts in recent activity"}));
+  expect(within(activity).getByRole("button", {name: /Payments staging v3/})).toBeTruthy();
+  expect(requests.length).toBe(reads);
+});
+
 it("filters Home recent activity by request state without another request", async () => {
   render(createElement(App));
   await screen.findByRole("button", {name: /Payments staging v3/});

@@ -1,19 +1,22 @@
 import type { ReactNode } from "react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { CheckCircle2, CircleDashed, ExternalLink, FileDiff, GitCommitHorizontal, GitMerge, GitPullRequest, GitPullRequestClosed, MessageSquare, Rocket, ShieldAlert, ShieldCheck, Sparkles, Users, XCircle } from "lucide-react";
+import { CheckCircle2, CircleDashed, Download, ExternalLink, FileDiff, GitCommitHorizontal, GitMerge, GitPullRequest, GitPullRequestClosed, MessageSquare, Rocket, ShieldAlert, ShieldCheck, Sparkles, Users, XCircle } from "lucide-react";
 import { DeployApprovalButtons } from "@/components/cockpit/DeployApprovalButtons";
 import { AiSummaryPanel, AskApprovalButton, CommentForm, MergeBox } from "@/components/cockpit/code/CodeClientBits";
 import { CodeRepoHeader, CodeUnavailable, FORGEJO_ERROR_TEXT, Pill } from "@/components/cockpit/code/CodeChrome";
 import { CodeMarkdown } from "@/components/cockpit/code/CodeMarkdown";
 import { batchableSuggestions, commentAuthor, DiffFileCard, fileAnchor, ThreadView, type ThreadContext } from "@/components/cockpit/code/CodeViews";
 import { SuggestionBatch } from "@/components/cockpit/code/CodeReviewBits";
+import { cookies } from "next/headers";
+import { ChangedFilesNav, DIFF_LAYOUT_COOKIE, DiffLayoutToggle } from "@/components/cockpit/code/CodeReviewProgress";
 import { relativeTime, shortSha } from "@/components/cockpit/code/codeFormat";
-import { codeBlobPath, codePullPath, codePullsPath, hostingDeployPath } from "@/lib/integrations/forgejo/codePaths";
+import { codeBlobPath, codeChangeRecordPath, codeCommitPath, v19RunPathForTarget, codePullPath, codePullsPath, hostingDeployPath } from "@/lib/integrations/forgejo/codePaths";
 import { loadPullReview } from "@/lib/integrations/forgejo/forgejoCode";
 import { requirementsFor, type Requirement } from "@/lib/integrations/forgejo/mergeRequirements";
 import { describePullRisk, FLAG_LABEL, RISK_LABEL } from "@/lib/integrations/forgejo/pullRisk";
 import { fallbackSummary } from "@/lib/integrations/forgejo/forgejoPullSummary";
+import { diffFileDigest, viewedStorageKey } from "@/lib/integrations/forgejo/reviewMarks";
 import { isOnCurrentLine, unresolvedThreads } from "@/lib/integrations/forgejo/lineThreads";
 import type { ParsedDiff } from "@/lib/integrations/forgejo/unifiedDiff";
 import { codePageContext, SEGMENT } from "../../../../codeAccess";
@@ -49,11 +52,15 @@ function Card({ title, icon, children, tone }: { title: string; icon: ReactNode;
 }
 
 /** One pull request: conversation, merge check, risk, AI summary, approvals, merge; commits; files changed. */
-export default async function CodePullPage({ params, searchParams }: { params: Promise<{ owner: string; repo: string; number: string }>; searchParams: Promise<{ tab?: string }> }) {
+export default async function CodePullPage({ params, searchParams }: { params: Promise<{ owner: string; repo: string; number: string }>; searchParams: Promise<{ tab?: string; diff?: string }> }) {
   const { owner, repo, number: rawNumber } = await params;
   const number = Number.parseInt(rawNumber, 10);
   if (!SEGMENT.test(owner) || !SEGMENT.test(repo) || !Number.isInteger(number) || number < 1 || String(number) !== rawNumber) notFound();
-  const tab = (await searchParams).tab === "files" ? "files" : (await searchParams).tab === "commits" ? "commits" : "conversation";
+  const query = await searchParams;
+  const tab = query.tab === "files" ? "files" : query.tab === "commits" ? "commits" : "conversation";
+  // ?diff=split|unified for a shared link; otherwise the reviewer's remembered choice.
+  const savedLayout = (await cookies()).get(DIFF_LAYOUT_COOKIE)?.value;
+  const layout: "unified" | "split" = (query.diff ?? savedLayout) === "split" ? "split" : "unified";
   const { organizationId, userId, canMerge } = await codePageContext(codePullPath(owner, repo, number));
   const loaded = await loadPullReview(organizationId, userId, owner, repo, number).catch(() => ({ ok: false as const, error: "forgejo_api_failed" as const }));
   if (!loaded.ok) return <CodeUnavailable title={`${owner}/${repo}#${number}`} message={FORGEJO_ERROR_TEXT[loaded.error] ?? FORGEJO_ERROR_TEXT.forgejo_api_failed} action={{ href: codePullsPath(owner, repo), label: "Back to pull requests" }} />;
@@ -67,6 +74,8 @@ export default async function CodePullPage({ params, searchParams }: { params: P
   const waiting = new Set(verdict?.filesWaitingForOwners ?? []);
   const blockedText = !verdict || verdict.state === "success" ? "" : "Merging unlocks once every item above is ticked.";
   const lineTarget = pull.state === "open" ? { repository, number: pull.number, headSha: pull.headSha } : null;
+  const viewedKey = viewedStorageKey(repository, pull.number);
+  const digests = new Map((data.diff?.files ?? []).map((file) => [file.path, diffFileDigest(file)]));
   const threadContext: ThreadContext = { repository, number: pull.number, headSha: pull.headSha, headRef: pull.headRef, open: pull.state === "open" };
   const unresolved = unresolvedThreads(data.threads);
   const ready = pull.state === "open" && verdict?.state === "success" && pull.mergeable !== false;
@@ -95,6 +104,7 @@ export default async function CodePullPage({ params, searchParams }: { params: P
           <span><span className="font-medium text-zinc-200">{pull.authorLogin}</span> {pull.state === "merged" ? `merged ${relativeTime(pull.mergedAt)}` : `wants to merge ${data.commits.length} commit${data.commits.length === 1 ? "" : "s"}`} into <code className="rounded bg-sky-400/10 px-1.5 py-px font-mono text-[12px] text-sky-200">{pull.baseRef}</code> from <code className="rounded bg-sky-400/10 px-1.5 py-px font-mono text-[12px] text-sky-200">{pull.headRef}</code></span>
           <span className="text-emerald-300">+{risk.totals.additions}</span><span className="text-rose-300">−{risk.totals.deletions}</span>
           <span className="ml-auto flex items-center gap-2">
+            <a href={codeChangeRecordPath(owner, repo, pull.number)} download title="Who wrote it, which commits, who reviewed which commit, the merge check, owners, risk, V19 approvals and every V19 action, with a SHA-256 digest" className="inline-flex items-center gap-1.5 rounded-lg border border-white/12 px-2.5 py-1 text-xs text-zinc-200 hover:bg-white/5"><Download aria-hidden className="h-3.5 w-3.5" />Change record</a>
             <Link href={hostingDeployPath(owner, repo, pull.headRef)} className="inline-flex items-center gap-1.5 rounded-lg border border-white/12 px-2.5 py-1 text-xs text-zinc-200 hover:bg-white/5"><Rocket aria-hidden className="h-3.5 w-3.5" />Deploy this branch</Link>
             <a href={pull.htmlUrl} target="_blank" rel="noreferrer noopener" className="inline-flex items-center gap-1 rounded-lg border border-white/12 px-2.5 py-1 text-xs text-zinc-200 hover:bg-white/5">On server<ExternalLink aria-hidden className="h-3 w-3" /></a>
           </span>
@@ -109,25 +119,19 @@ export default async function CodePullPage({ params, searchParams }: { params: P
       {tab === "files" && (
         <div className="grid gap-5 xl:grid-cols-[16rem_minmax(0,1fr)]">
           <nav aria-label="Changed files" className="hidden xl:block">
-            <div className="sticky top-20 max-h-[calc(100vh-7rem)] overflow-y-auto rounded-xl border border-white/10 p-2">
-              <p className="px-2 pb-2 text-[11px] uppercase tracking-wide text-zinc-500">{data.files.length} {data.files.length === 1 ? "file" : "files"}</p>
-              {data.files.map((file) => (
-                <a key={file.path} href={`#${fileAnchor(file.path)}`} className="flex items-center gap-2 rounded-md px-2 py-1 text-[12px] text-zinc-300 hover:bg-white/5">
-                  <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${file.status === "added" ? "bg-emerald-400" : file.status === "deleted" ? "bg-rose-400" : file.status === "renamed" ? "bg-sky-400" : "bg-amber-300"}`} />
-                  <span className="min-w-0 flex-1 truncate font-mono" title={file.path}>{file.path.split("/").pop()}</span>
-                  {(risk.fileFlags[file.path]?.length ?? 0) > 0 && <ShieldAlert aria-label="Flagged by the risk check" className="h-3 w-3 shrink-0 text-amber-200" />}
-                </a>
-              ))}
-            </div>
+            <ChangedFilesNav storageKey={viewedKey} files={data.files.map((file) => ({ path: file.path, anchor: fileAnchor(file.path), status: file.status, digest: digests.get(file.path) ?? "", flagged: (risk.fileFlags[file.path]?.length ?? 0) > 0 }))} />
           </nav>
           <div className="min-w-0 space-y-3">
-            {lineTarget && <p className="text-[12px] text-zinc-500">Hover a line and press <span className="rounded bg-sky-500 px-1 text-white">+</span> to comment on it, or to suggest new text the author can apply in one click. Comments land on commit <code className="font-mono">{shortSha(pull.headSha)}</code>.{data.threads.length > 0 ? ` ${unresolved.length} of ${data.threads.length} conversation${data.threads.length === 1 ? "" : "s"} unresolved.` : ""}</p>}
+            <div className="flex flex-wrap items-start justify-between gap-3">
+            {lineTarget ? <p className="min-w-0 flex-1 text-[12px] text-zinc-500">Hover a line and press <span className="rounded bg-sky-500 px-1 text-white">+</span> to comment on it, or to suggest new text the author can apply in one click. Comments land on commit <code className="font-mono">{shortSha(pull.headSha)}</code>.{data.threads.length > 0 ? ` ${unresolved.length} of ${data.threads.length} conversation${data.threads.length === 1 ? "" : "s"} unresolved.` : ""}</p> : <span />}
+            <DiffLayoutToggle layout={layout} />
+            </div>
             {pull.state === "open" && (!pull.headRepo || pull.headRepo.toLowerCase() === repository.toLowerCase()) && (
               <SuggestionBatch repository={repository} number={pull.number} headSha={pull.headSha} headRef={pull.headRef} suggestions={batchableSuggestions(data.threads, (thread) => lineTextAt(data.diff, thread.path, thread.side, thread.line), pull.headSha, data.botLogin)} />
             )}
             {data.diffTooLarge && <p className="rounded-xl border border-amber-300/30 bg-amber-300/[0.06] px-4 py-3 text-[13px] text-amber-100">This diff is too large to show here in full. The file list and risk check still cover every file; open the pull request on the server for the full diff.</p>}
             {(data.diff?.files ?? []).map((file) => (
-              <DiffFileCard key={file.path} file={file} owners={ownersByFile.get(file.path) ?? []} flags={risk.fileFlags[file.path] ?? []} waitingForOwner={waiting.has(file.path)} viewHref={file.status === "deleted" ? undefined : codeBlobPath(owner, repo, pull.headRef, file.path)} threads={data.threads.filter((thread) => thread.path === file.path)} target={lineTarget} context={threadContext} botLogin={data.botLogin} />
+              <DiffFileCard key={file.path} layout={layout} viewed={{ storageKey: viewedKey, digest: digests.get(file.path) ?? "" }} file={file} owners={ownersByFile.get(file.path) ?? []} flags={risk.fileFlags[file.path] ?? []} waitingForOwner={waiting.has(file.path)} viewHref={file.status === "deleted" ? undefined : codeBlobPath(owner, repo, pull.headRef, file.path)} threads={data.threads.filter((thread) => thread.path === file.path)} target={lineTarget} context={threadContext} botLogin={data.botLogin} />
             ))}
             {data.diff?.truncated && <p className="text-xs text-zinc-500">More files changed than V19 shows inline.</p>}
           </div>
@@ -140,10 +144,10 @@ export default async function CodePullPage({ params, searchParams }: { params: P
             <li key={commit.sha} className="flex flex-wrap items-center gap-3 border-b border-white/[0.06] px-4 py-3 last:border-0">
               <GitCommitHorizontal aria-hidden className="h-4 w-4 text-zinc-500" />
               <div className="min-w-0 flex-1">
-                <p className="truncate text-[13px] text-zinc-100">{commit.title}</p>
+                <Link href={codeCommitPath(owner, repo, commit.sha)} className="block truncate text-[13px] text-zinc-100 hover:underline">{commit.title}</Link>
                 <p className="text-[12px] text-zinc-500">{commit.authorName} · {relativeTime(commit.date)}</p>
               </div>
-              <code className="rounded bg-white/5 px-2 py-0.5 font-mono text-[12px] text-zinc-300">{shortSha(commit.sha)}</code>
+              <Link href={codeCommitPath(owner, repo, commit.sha)} className="rounded bg-white/5 px-2 py-0.5 font-mono text-[12px] text-zinc-300 hover:text-white">{shortSha(commit.sha)}</Link>
               {commit.sha === pull.headSha && <Pill tone="sky">Head</Pill>}
             </li>
           ))}
@@ -272,7 +276,7 @@ export default async function CodePullPage({ params, searchParams }: { params: P
                   {data.statuses.map((status) => (
                     <li key={status.context} className="flex gap-2 text-[12px]">
                       <StateIcon state={status.state === "success" ? "ok" : status.state === "failure" || status.state === "error" ? "failed" : "waiting"} />
-                      <span className="min-w-0"><span className="font-medium text-zinc-200">{status.context}</span>{status.description && <span className="block truncate text-zinc-500" title={status.description}>{status.description}</span>}</span>
+                      <span className="min-w-0">{(() => { const v19 = v19RunPathForTarget(status.targetUrl, new URL(data.repository.remoteUrl).origin, owner, repo); return v19 ? <Link href={v19} className="font-medium text-zinc-200 hover:text-sky-200 hover:underline">{status.context}</Link> : <span className="font-medium text-zinc-200">{status.context}</span>; })()}{status.description && <span className="block truncate text-zinc-500" title={status.description}>{status.description}</span>}</span>
                     </li>
                   ))}
                 </ul>

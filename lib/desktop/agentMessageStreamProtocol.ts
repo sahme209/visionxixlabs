@@ -34,6 +34,8 @@ export const AGENT_TOOL_ACTIVITY_LABELS: Readonly<Record<string, string>> = {
   inspect_github_repository: "Inspecting repository",
   search_github_code: "Searching repository code",
   read_github_file: "Reading repository file",
+  read_github_checks: "Reading CI checks",
+  update_plan: "Updating the plan",
   preview_scim_lifecycle: "Previewing identity lifecycle",
 };
 export interface AgentToolActivity { step: number; toolName: string; state: "running" | "completed" | "failed" }
@@ -53,7 +55,7 @@ export function isAgentToolActivity(value: unknown): value is AgentToolActivity 
 
 export const AGENT_MESSAGE_ISSUES = [
   "workspace_ai_disabled", "workspace_ai_provider_unavailable", "workspace_ai_model_not_allowed", "workspace_ai_policy_unavailable",
-  "workspace_ai_credit_meter_unavailable", "workspace_ai_credit_pool_exhausted", "workspace_ai_credit_budget_exceeded", "workspace_ai_invoice_overdue", "workspace_agent_disabled", "workspace_agent_policy_unavailable",
+  "workspace_ai_credit_meter_unavailable", "workspace_ai_credit_pool_exhausted", "workspace_ai_credit_budget_exceeded", "workspace_ai_invoice_overdue", "workspace_ai_images_unsupported", "workspace_agent_disabled", "workspace_agent_policy_unavailable",
   "agent_tool_not_allowed", "decision_malformed", "max_iterations_exceeded", "tool_execution_failed", "request_failed",
 ] as const;
 export type AgentMessageIssue = typeof AGENT_MESSAGE_ISSUES[number];
@@ -63,6 +65,8 @@ export interface AgentMessageReply {
   reply: string;
   proposal: { id: string; requiresIndependentReviewer?: boolean; toolName: string; argsJson: unknown; riskLevel: string; status: string } | null;
   usage?: { decisionSteps: number; inputTokens: number | null; outputTokens: number | null; totalTokens: number | null } | null;
+  /** Build mode stopped only because the step budget ran out after real writes. */
+  continuable?: true;
 }
 export type AgentMessageStreamEvent =
   | { type: "tool_activity"; activity: AgentToolActivity }
@@ -76,6 +80,7 @@ export function isAgentMessageReply(value: unknown): value is AgentMessageReply 
   const v = value as AgentMessageReply;
   if (v.issue !== undefined && (!isAgentMessageIssue(v.issue) || v.proposal !== null)) return false;
   if (typeof v.reply !== "string" || v.reply.length > 131_072) return false;
+  if (v.continuable !== undefined && (v.continuable !== true || v.proposal !== null || v.issue !== undefined)) return false;
   if (v.proposal !== null) {
     const p = v.proposal;
     if (!p || typeof p !== "object" || typeof p.id !== "string" || !p.id || typeof p.toolName !== "string" || !p.toolName || p.status !== "proposed" || !["low", "medium", "high"].includes(p.riskLevel) || !p.argsJson || typeof p.argsJson !== "object" || Array.isArray(p.argsJson)) return false;

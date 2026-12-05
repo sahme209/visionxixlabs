@@ -6,7 +6,7 @@
     {
       "href": "/docs",
       "source": "app/docs/page.tsx",
-      "sourceSha256": "2372ccfbc9d530dba28c6b8660e7c81cf9b90d5e29452a60f8fd89aadce3eb58",
+      "sourceSha256": "02ee19d97c908f510032d9d0d7b8a283d5e6b3ff24c8f224785d64d638114ceb",
       "fields": [
         "Find your next step.",
         "Set up, follow a task, check a control or investigate an outcome. Pick the guide for the work in front of you.",
@@ -27,7 +27,7 @@
     {
       "href": "/docs/getting-started",
       "source": "app/docs/getting-started/page.tsx",
-      "sourceSha256": "32c6f87b4980f1d374174a9e69156bd9498fdb3608a993456f2b3dad8ea00b99",
+      "sourceSha256": "1d301e05fffb635d8cdb1914e1a12e737b57bf507ca3d3f3caaa7e3e0b45c774",
       "fields": [
         "Getting started with V19",
         "Download the desktop application, verify the installer, complete browser-assisted desktop authentication, and configure only the integrations your workflow needs.",
@@ -61,7 +61,7 @@
     {
       "href": "/docs/surfaces",
       "source": "app/docs/surfaces/page.tsx",
-      "sourceSha256": "b413c6c7da03773885f13d1db5d97b32125e19be3dac6acdb9be26963145bd93",
+      "sourceSha256": "730faae6b0ea42aadd9294c4e97197e60c51abbb3706aba46a22700b9c4e41d7",
       "fields": [
         "Find the right place to work.",
         "Use the desktop for operational work and the website for public guidance. Start from the task you need to complete, then check its access and next decision.",
@@ -177,7 +177,7 @@
     {
       "href": "/docs/releaseops",
       "source": "app/docs/releaseops/page.tsx",
-      "sourceSha256": "58ade4bb7cd7394850a55e5d52eef4552c155b6cd1f3d9c817324dca65ae7ddc",
+      "sourceSha256": "882614297fe79981b40cea401328bd2aa39eef2fb82b526d64c7c5d14272ef6d",
       "fields": [
         "ReleaseOps overview.",
         "ReleaseOps is the deployment-governance workflow inside V19 Agent. It records and coordinates work around existing source-control, CI/CD, infrastructure, change-management, and communication systems.",
@@ -311,7 +311,7 @@
     {
       "href": "/docs/permissions-model",
       "source": "app/docs/permissions-model/page.tsx",
-      "sourceSha256": "c1b0a2a283f5a40a817c0e50c489827af299045ba9644aa64466abfaf6ba0d73",
+      "sourceSha256": "7701148a0a499a548c95c97bb5ad790800ead266ee7ad11d3194db4d6d47fa82",
       "fields": [
         "Each capability has its own authority boundary.",
         "Signing in, reading a repository, proposing a write, approving it, and deploying are separate permissions. V19 does not treat one successful connection as authority for everything else.",
@@ -617,7 +617,7 @@
     {
       "href": "/docs/audit-logs",
       "source": "app/docs/audit-logs/page.tsx",
-      "sourceSha256": "7e207b89c560bddac9da9ac663cfdb9c14f5d66079b3f89e876049442ea47f7c",
+      "sourceSha256": "bf0b1d48c79b870248119e4efb48ee58334f28dda942e7576e1c3ec575a89bc0",
       "fields": [
         "Read the evidence, not just the status.",
         "A saved decision, an attempted action and an observed external result answer different questions.",
@@ -635,6 +635,8 @@
         "Approvals recorded like signatures",
         "Find production changes made outside V19",
         "Map changes to a regulation",
+        "Retention and legal holds",
+        "What retention removes",
         "Deliver evidence packs on a schedule"
       ]
     },

@@ -78,6 +78,10 @@ export type WebhookEventKind =
   | "access.elevation_activated"
   | "access.break_glass"
   | "access.review_completed"
+  // Audit retention and legal holds
+  | "audit.retention_purged"
+  | "audit.legal_hold_placed"
+  | "audit.legal_hold_released"
   // Scheduled evidence delivery: a signed regulator pack was delivered, or could not be
   | "evidence.pack_delivered"
   | "evidence.delivery_failed"
@@ -131,6 +135,9 @@ export const WEBHOOK_EVENT_KINDS: ReadonlyArray<WebhookEventKind> = [
   "access.elevation_activated",
   "access.break_glass",
   "access.review_completed",
+  "audit.retention_purged",
+  "audit.legal_hold_placed",
+  "audit.legal_hold_released",
   "evidence.pack_delivered",
   "evidence.delivery_failed",
   "webhook.ping",

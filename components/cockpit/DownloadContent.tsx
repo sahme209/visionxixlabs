@@ -1,6 +1,8 @@
 "use client";
 
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { ScreenShowcase } from "@/components/marketing/ScreenShowcase";
+import { TiltShot } from "@/components/marketing/TiltShot";
 import Link from "next/link";
 import {
   ArrowDownTrayIcon,
@@ -195,6 +197,8 @@ export function DownloadContent({ cockpit = false }: { cockpit?: boolean }) {
           </div>
         </section>
 
+        {!cockpit && <div className="mx-auto max-w-[1280px] px-5 pb-16 sm:px-8 lg:px-10"><TiltShot src="/images/app/desktop-home-full.webp" alt="The V19 desktop app home screen: top bar with search and a notification bell, a row of tabs, and the four-step Get set up checklist." caption="The V19 desktop app, shown with a sample workspace." /></div>}
+
         {cockpit && <section aria-label="Provider setup requirements" className="mb-6 rounded-xl border border-white/8 bg-white/1.5 p-5">
           <h2 className="text-sm font-medium text-zinc-100">Connect a provider securely</h2>
           <ol className="mt-3 list-decimal space-y-2 pl-4 text-xs leading-5 text-zinc-400">
@@ -293,6 +297,7 @@ export function DownloadContent({ cockpit = false }: { cockpit?: boolean }) {
             <div className="mt-8"><PipeFlow stages={DESKTOP_SETUP_STAGES} label="From download to your first governed action" /></div>
           </section>
         )}
+        {!cockpit && <ScreenShowcase eyebrow="What you are installing" title="The V19 desktop app." lead="macOS, Windows and Linux. One top bar, one row of tabs, and everything that needs you a click away. Real screens with a sample workspace." marquee={false} />}
         {!cockpit && <div className="mx-auto max-w-[1280px] px-5 sm:px-8 lg:px-10"><DesktopScreens /></div>}
       </main>
 

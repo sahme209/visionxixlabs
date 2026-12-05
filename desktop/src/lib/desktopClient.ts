@@ -1,3 +1,4 @@
+import type { RetentionViewData } from "../../../lib/audit/retentionShared";
 import type { EvidenceDeliveryView, EvidenceScheduleView } from "../../../lib/compliance/evidenceScheduleShared";
 import { batchHistoryPageSchema, type BatchHistoryCursor, type BatchHistoryPage } from "../../../lib/desktop/batchHistoryContract";
 import { releaseClosureEvidenceSchema, type ReleaseClosureEvidence } from "../../../lib/tauri/releaseClosureEvidence";
@@ -132,7 +133,11 @@ export interface VerifiedDesktopIdentity {
   access: DesktopCommercialAccess;
 }
 
+export type { RetentionViewData } from "../../../lib/audit/retentionShared";
+
 export interface AuditIntegrityView {
+  /** Sealed windows whose history retention removed (the seals still verify). */
+  purgedSealCount?: number;
   intact: boolean;
   verdicts: Array<{ sequence: number; status: string }>;
   sealCount: number;
@@ -1695,6 +1700,10 @@ export class DesktopClient {
     return this.get(`/api/desktop/agent/conversations${query.size ? `?${query}` : ""}`);
   }
 
+  /** Edit or retry: a new conversation holding the turns before this user message. The original is never changed. */
+  forkAgentConversation(conversationId: string, beforeTurnId: string): Promise<ApiResult<{id: string; title: string | null; createdAt: string; forkedFrom: string; copiedTurns: number}>> {
+    return this.post(`/api/desktop/agent/conversations/${encodeURIComponent(conversationId)}/fork`, {beforeTurnId});
+  }
   renameAgentConversation(conversationId: string, title: string, expectedTitle: string | null): Promise<ApiResult<{id: string; title: string}>> {
     return this.post(`/api/desktop/agent/conversations/${encodeURIComponent(conversationId)}/rename`, {title, expectedTitle});
   }
@@ -1716,15 +1725,18 @@ export class DesktopClient {
     operationMode?: "build" | "inspect" | "engineer" | "deepops";
     maxDecisionSteps?: number;
     agentProfile?: AgentProfileId;
-  }, preferredModel?: string, streaming?: { signal: AbortSignal; onDraft: (text: string) => void; onActivity?: (activity: AgentToolActivity) => void }): Promise<ApiResult<{
+  }, preferredModel?: string, streaming?: { signal: AbortSignal; onDraft: (text: string) => void; onActivity?: (activity: AgentToolActivity) => void }, images?: ReadonlyArray<{ name: string; mediaType: string; data: string }>): Promise<ApiResult<{
     reply: string;
     issue?: AgentMessageIssue;
+    /** Build mode ran out of steps mid-task; the desktop may continue on its own. */
+    continuable?: true;
     proposal: { id: string; requiresIndependentReviewer?: boolean; toolName: string; argsJson: unknown; riskLevel: string; status: string } | null;
     /** Provider-reported token evidence, not a settled customer credit charge. */
     usage: { decisionSteps: number; inputTokens: number | null; outputTokens: number | null; totalTokens: number | null } | null;
   }>> {
     const path = `/api/desktop/agent/conversations/${encodeURIComponent(conversationId)}/messages`;
-    const body = { message, preferredProvider, workspaceContext, ...(preferredModel ? { preferredModel } : {}), ...(streaming?.onActivity ? {streamFeatures: [AGENT_TOOL_ACTIVITY_FEATURE]} : {}) };
+    const body = { message, preferredProvider, workspaceContext, ...(preferredModel ? { preferredModel } : {}), ...(streaming?.onActivity ? {streamFeatures: [AGENT_TOOL_ACTIVITY_FEATURE]} : {}),
+      ...(images?.length ? { images: images.map(({ name, mediaType, data }) => ({ name, mediaType, data })) } : {}) };
     if (!streaming) return this.post(path, body);
     return this.sendStreamingAgentMessage(path, body, streaming);
   }
@@ -1791,6 +1803,16 @@ export class DesktopClient {
 
   verifyAuditIntegrity(): Promise<ApiResult<AuditIntegrityView>> {
     return this.get("/api/desktop/audit/integrity");
+  }
+
+  /** Audit retention policy, legal holds and what the next retention run would remove. */
+  getAuditRetention(): Promise<ApiResult<RetentionViewData>> {
+    return this.get("/api/desktop/audit/retention");
+  }
+
+  /** policy (owners) | hold (owners and admins) | release (owners) — same rules as the cockpit. */
+  auditRetentionAction(body: Record<string, unknown>): Promise<ApiResult<unknown>> {
+    return this.post("/api/desktop/audit/retention", body);
   }
 
   sealAudit(): Promise<ApiResult<{ sealed: { sequence: number; eventCount: number; sealHash: string; toCreatedAt: string } | null }>> {

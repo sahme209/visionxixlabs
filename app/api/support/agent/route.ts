@@ -3,6 +3,7 @@
  * Body: { message, conversationId?, email?, name? }
  * Signed-in visitors talk as their account; others give an email address so V19 Support
  * can follow up. Replies come back in the response; nothing is emailed for chat turns.
+ * An answered reply also carries `ratingToken` for the in-chat "Did this solve it?" buttons.
  */
 import { NextResponse, type NextRequest } from "next/server";
 import { z } from "zod";
@@ -39,7 +40,7 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
       subject: "", text: parsed.data.message, sessionEmail, leadId: parsed.data.conversationId ?? null,
     });
     const r = handled.result;
-    return NextResponse.json({ ok: true, conversationId: handled.leadId, reply: r.reply, status: r.status, refundConfirm: r.refundConfirm }, { headers: noStore });
+    return NextResponse.json({ ok: true, conversationId: handled.leadId, reply: r.reply, status: r.status, refundConfirm: r.refundConfirm, ratingToken: handled.ratingToken }, { headers: noStore });
   } catch {
     return NextResponse.json({ ok: false, error: "support_unavailable" }, { status: 503, headers: noStore });
   }

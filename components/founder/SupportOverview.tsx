@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { workspaceLabel } from "@/lib/founder/business";
-import { STATUS_TEXT, type Conversation, type ConversationStatus, type CountRow, type SupportOverview } from "@/lib/founder/supportOverview";
+import { formatDuration, STATUS_TEXT, type Conversation, type ConversationStatus, type CountRow, type SupportOverview } from "@/lib/founder/supportOverview";
 
 const STATUS_TONE: Record<ConversationStatus, string> = {
   resolved: "bg-emerald-400/15 text-emerald-200", needs_info: "bg-sky-400/15 text-sky-100", awaiting_confirmation: "bg-sky-400/15 text-sky-100",
@@ -73,12 +73,53 @@ export function SupportOverviewView({ overview: o }: { overview: SupportOverview
             </dl>
             <p className="mt-3 text-xs text-zinc-500">&ldquo;Closed without you&rdquo; counts finished conversations only: answered by V19 Support, out of those answered plus those passed to you. {o.ignored > 0 ? `${o.ignored} unsolicited sales ${o.ignored === 1 ? "message was" : "messages were"} ignored and are not counted.` : ""}</p>
           </Card>
+          <Card id="support-quality-heading" title="How good the answers are" intro="Every answered email asks the customer &ldquo;Did this solve it?&rdquo;. A &ldquo;no&rdquo; with a note gets a fresh answer; a second &ldquo;no&rdquo; passes the conversation to you.">
+            <dl className="mt-3 grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-6">
+              <Stat label="Customers said solved" value={o.solvedRatingPercent === null ? "No ratings yet" : `${o.solvedRatingPercent}%`} tone={o.solvedRatingPercent !== null && o.solvedRatingPercent < 70 ? "text-amber-100" : "text-zinc-50"} />
+              <Stat label="Rated solved" value={String(o.ratedSolved)} tone="text-emerald-200" />
+              <Stat label="Rated not solved" value={String(o.ratedNotSolved)} tone={o.ratedNotSolved ? "text-amber-100" : "text-zinc-50"} />
+              <Stat label="Typical first reply" value={formatDuration(o.firstReplyMedianSeconds)} />
+              <Stat label="Slowest 1 in 10" value={formatDuration(o.firstReplyP90Seconds)} />
+              <Stat label={"Owed an \u201cit's fixed\u201d email"} value={String(o.awaitingIncidentFix)} />
+            </dl>
+            <p className="mt-3 text-xs text-zinc-500">Reply times run from the customer&apos;s first message to V19 Support&apos;s first answer; contact-form messages wait for the next 5-minute run. Customers told about a live problem get one follow-up email when the status page shows everything working again.</p>
+          </Card>
+          {o.unusualActivity.length > 0 && (
+            <Card id="support-unusual-heading" title="Unusual activity (last 7 days)" intro="The hourly ops watchdog compares each day with the two weeks before it and emails you at most once a day per item. It changes nothing.">
+              <ul className="mt-3 divide-y divide-white/[0.06]">{o.unusualActivity.map((u, i) => (
+                <li key={i} className="flex flex-wrap items-baseline gap-x-3 py-2 text-sm"><span className="text-amber-100">{u.label}</span><span className="text-zinc-300">{u.detail}</span><span className="ml-auto text-xs text-zinc-500">{when(u.at)}</span></li>
+              ))}</ul>
+            </Card>
+          )}
           <Card id="support-needs-you-heading" title="Waiting on you" intro="Conversations V19 Support passed to you that are not marked answered yet, oldest first. Reply from your own email.">
             <ConversationList list={o.needsYou} empty="Nothing is waiting on you." />
           </Card>
           <div className="grid gap-5 xl:grid-cols-2">
             <Card id="support-topics-heading" title="What customers asked about"><Counts caption="Topic" rows={o.byTopic} /></Card>
             <Card id="support-channels-heading" title="Where they wrote from"><Counts caption="Channel" rows={o.byChannel} /></Card>
+          </div>
+          <div className="grid gap-5 xl:grid-cols-2">
+            <Card id="support-not-solved-heading" title="Answers customers said didn't help" intro="Their own words, newest first. These show where V19 Support's rules or the docs fall short.">
+              {o.notSolved.length === 0 ? <p className="mt-3 text-sm text-zinc-400">No &ldquo;not solved&rdquo; ratings in the last 30 days.</p> : (
+                <ul className="mt-3 divide-y divide-white/[0.06]">{o.notSolved.map((c) => (
+                  <li key={c.id} className="py-2 text-sm">
+                    <Link href={`/founder/support/${c.id}`} className={link}>{c.name ?? c.email}</Link>
+                    <span className="ml-2 text-xs text-zinc-400">{c.topic ?? "Not classified"}</span>
+                    {c.ratingComment && <p className="mt-1 break-words text-zinc-300">&ldquo;{c.ratingComment}&rdquo;</p>}
+                  </li>
+                ))}</ul>
+              )}
+            </Card>
+            <Card id="support-gaps-heading" title="Docs to write next" intro="How-to questions the documentation could not answer, grouped by their main words. Writing these up lets V19 Support answer them next time.">
+              {o.knowledgeGaps.length === 0 ? <p className="mt-3 text-sm text-zinc-400">Every how-to question in the last 30 days was answered from the docs.</p> : (
+                <ul className="mt-3 divide-y divide-white/[0.06]">{o.knowledgeGaps.map((g) => (
+                  <li key={g.topic + g.lastAt} className="py-2 text-sm">
+                    <p className="flex items-baseline gap-2"><span className="text-zinc-100">{g.topic}</span><span className="text-xs text-zinc-500">{g.questions} {g.questions === 1 ? "question" : "questions"} · last {when(g.lastAt)}</span></p>
+                    <ul className="mt-1 space-y-0.5 text-xs text-zinc-400">{g.examples.map((e, i) => <li key={i} className="break-words">&ldquo;{e}&rdquo;</li>)}</ul>
+                  </li>
+                ))}</ul>
+              )}
+            </Card>
           </div>
           <Card id="support-recent-heading" title="Recent conversations" intro="Newest first. Open one to read the whole conversation.">
             <ConversationList list={o.recent} empty="No support conversations in the last 30 days." />
@@ -106,6 +147,8 @@ export function SupportTranscript({ conversation: c, workspaces = [] }: { conver
               <span className={`rounded px-2 py-0.5 text-xs ${STATUS_TONE[c.status]}`}>{STATUS_TEXT[c.status]}</span>
               {c.escalation && <span className="text-amber-100">{c.escalation}</span>}
               {c.status === "escalated" && <span className="text-xs text-zinc-400">{c.answeredAt ? `You marked it answered ${when(c.answeredAt)}.` : "Not marked answered yet."}</span>}
+              {c.rating && <span className={`rounded px-2 py-0.5 text-xs ${c.rating === "solved" ? "bg-emerald-400/15 text-emerald-200" : "bg-amber-300/15 text-amber-100"}`}>Customer rated: {c.rating === "solved" ? "solved" : "not solved"}</span>}
+              {c.awaitingIncidentFix && <span className="text-xs text-zinc-400">Will get an &ldquo;it&apos;s fixed&rdquo; email when the problem clears.</span>}
             </p>
           </div>
           {c.lastActions.length > 0 && (

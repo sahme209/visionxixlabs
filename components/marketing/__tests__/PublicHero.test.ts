@@ -18,12 +18,15 @@ it('presents product context and real destinations without mounting removed deco
  expect(view.container.querySelector('canvas,video')).toBeNull();
  expect(screen.getByText(/sample data/)).toBeDefined();
  expect(screen.getByText(/What you can do depends on your installed version and your workspace permissions/)).toBeDefined();
- expect(screen.queryByRole('button')).toBeNull();
+ // The only buttons belong to the sample in-page demo.
+ for(const b of screen.queryAllByRole('button'))expect(b.closest('.v19demo')).toBeTruthy();
 });
 it('server renders complete readable sample content without an account or client effects',()=>{
  const markup=renderToStaticMarkup(createElement(AxiomPublicHero));
- expect(markup).toContain('Independent review required');
- expect(markup).toContain('Outcome not yet verified');
+ expect(markup).toContain('Build mode');
+ expect(markup).toContain('Created branch v19/webhook-retries');
+ expect(markup).toContain('Production, merges and CI files always wait for a second person.');
+ expect(markup).toContain('Request approval');
  expect(markup).not.toMatch(/<canvas|<video|vortex|orbit-backdrop/);
  if(process.env.AXIOM_PUBLIC_HERO_STUDY==='1'){
   const assets='work/visual-orbit-preview/assets/exact-only';

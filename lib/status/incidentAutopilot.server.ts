@@ -7,6 +7,9 @@ import "server-only";
 import { prisma } from "@/lib/db";
 import { logAudit } from "@/lib/security/auditLog";
 import type { StatusComponent, StatusVerdict } from "./publicStatusBuilder";
+import { notifyStatusSubscribers } from "./subscriptions.server";
+import { activeMaintenance } from "./maintenance.server";
+import { componentsInMaintenance } from "./maintenance";
 import { INCIDENT_AUTOPILOT_ACTOR, planIncidentActions, type IncidentAction } from "./incidentAutopilot";
 
 export async function runIncidentAutopilot(input: { current: readonly StatusComponent[]; previousComponents: unknown }): Promise<IncidentAction[]> {
@@ -18,9 +21,12 @@ export async function runIncidentAutopilot(input: { current: readonly StatusComp
     }
   }
   const open = await prisma.statusIncident.findMany({ where: { resolvedAt: null }, select: { id: true, title: true, impact: true, status: true, components: true, createdByUserId: true } });
+  let maintenance = new Set<string>();
+  try { maintenance = componentsInMaintenance(await activeMaintenance(), new Date()); } catch { /* no window known: plan as usual */ }
   const actions = planIncidentActions({
     current: input.current,
     previous,
+    maintenance,
     open: open.map((i) => ({ ...i, components: Array.isArray(i.components) ? (i.components as unknown[]).filter((x): x is string => typeof x === "string") : [] })),
   });
   const actor = INCIDENT_AUTOPILOT_ACTOR;
@@ -29,12 +35,15 @@ export async function runIncidentAutopilot(input: { current: readonly StatusComp
       if (a.kind === "open") {
         const created = await prisma.statusIncident.create({ data: { title: a.title, impact: a.impact, status: "investigating", components: [a.componentId], createdByUserId: actor, updates: { create: { status: "investigating", body: a.body, createdByUserId: actor } } } });
         await logAudit({ action: "status_incident_auto_opened", actor: "system", metadata: { incidentId: created.id, componentId: a.componentId, impact: a.impact } });
+        await notifyStatusSubscribers(created.id, "opened").catch(() => undefined);
       } else if (a.kind === "update") {
         await prisma.statusIncident.update({ where: { id: a.incidentId }, data: { status: a.status, ...(a.impact ? { impact: a.impact } : {}), updates: { create: { status: a.status, body: a.body, createdByUserId: actor } } } });
         await logAudit({ action: "status_incident_auto_updated", actor: "system", metadata: { incidentId: a.incidentId, status: a.status, impact: a.impact ?? null } });
+        await notifyStatusSubscribers(a.incidentId, "updated").catch(() => undefined);
       } else {
         await prisma.statusIncident.update({ where: { id: a.incidentId }, data: { status: "resolved", resolvedAt: new Date(), updates: { create: { status: "resolved", body: a.body, createdByUserId: actor } } } });
         await logAudit({ action: "status_incident_auto_resolved", actor: "system", metadata: { incidentId: a.incidentId } });
+        await notifyStatusSubscribers(a.incidentId, "resolved").catch(() => undefined);
       }
     } catch { /* best-effort; the next hourly sample plans again */ }
   }

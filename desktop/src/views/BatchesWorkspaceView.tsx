@@ -1,5 +1,5 @@
 import {batchHistoryExclusionLimit, type BatchHistoryCursor} from "../../../lib/desktop/batchHistoryContract";
-import {useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent} from "react";
+import {useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent} from "react";
 import {Check, CircleCheck, Clock3, RefreshCw, Search, ShieldCheck, TriangleAlert} from "lucide-react";
 import {z} from "zod";
 import {prReviewNotRequired, recordedPrReview} from "../../../lib/customerJourney/journey";
@@ -431,6 +431,38 @@ function ReleaseDependencies({active = true, canRead, canCheckReadiness, ownerCo
           : archive?.failed ? "Retry history" : archive?.nextCursor ? "Load more history" : "History"}
       </button>}
     </header>
+    {canRead && ownsContext && current && linked.length > 0 && (() => {
+      const byStatus = (status: string) => linked.filter(({row}) => row.status === status);
+      const submitted = byStatus("submitted"), split = ([["draft", "draft", undefined], ["submitted", "waiting", "amber"], ["closed", "closed", "green"]] as const)
+        .map(([status, label, tone]) => ({status, label, tone, count: byStatus(status).length})).filter(part => part.count > 0);
+      const runs = linked.reduce((sum, entry) => sum + entry.count, 0);
+      const busiest = linked.reduce((top, entry) => entry.count > top.count ? entry : top, linked[0]);
+      const peak = Math.max(...linked.map(entry => entry.count));
+      const open = (entry: (typeof linked)[number] | undefined) => { if (!entry) return; setQuery(""); focusDetails.current = true; selectDependency(entry.row); };
+      return <dl className="delivery-pulse-cards studio-batches-pulse" aria-label="Loaded batch summary">
+        <div className="delivery-pulse-card" data-tone="blue">
+          <dt>Releases with Airflow runs</dt><dd className="delivery-pulse-value">{linked.length}</dd>
+          <div className="delivery-pulse-visual" aria-hidden="true"><span className="delivery-pulse-bar">{split.map(part => <span key={part.status} data-tone={part.tone} style={{flexGrow: part.count}}/>)}</span></div>
+          <p className="delivery-pulse-foot delivery-pulse-legend">{split.map(part => <span key={part.status} data-tone={part.tone}>{part.count} {part.label}</span>)}</p>
+          <button type="button" className="delivery-pulse-open" aria-label="Open the newest release with Airflow runs" onClick={() => open(currentRows[0] ?? linked[0])}><span aria-hidden="true">→</span></button>
+        </div>
+        <div className="delivery-pulse-card" data-tone="green">
+          <dt>Declared runs</dt><dd className="delivery-pulse-value">{runs}</dd>
+          {linked.length > 1 && <div className="delivery-pulse-columns" aria-hidden="true">{linked.slice(0, 16).map((entry, index) => <span key={entry.row.id} style={{"--h": `${Math.max(10, (entry.count / peak) * 100)}%`, "--i": index} as CSSProperties}/>)}</div>}
+          <p className="delivery-pulse-foot">Most on <b>{busiest.row.title}</b> ({busiest.count})</p>
+          <button type="button" className="delivery-pulse-open" aria-label="Open the release with the most declared runs" onClick={() => open(busiest)}><span aria-hidden="true">→</span></button>
+        </div>
+        <div className="delivery-pulse-card" data-tone={submitted.length ? "amber" : "muted"}>
+          <dt>Waiting for review</dt><dd className="delivery-pulse-value">{submitted.length}</dd>
+          <ul className="delivery-pulse-list">
+            {submitted.slice(0, 2).map(({row}) => <li key={row.id}><span aria-hidden="true" className="delivery-pulse-dot" data-tone="amber"/>{row.title}</li>)}
+            {submitted.length === 0 && <li className="delivery-pulse-quiet">Nothing waiting for review</li>}
+            {submitted.length > 2 && <li className="delivery-pulse-quiet">+{submitted.length - 2} more</li>}
+          </ul>
+          {submitted.length > 0 && <button type="button" className="delivery-pulse-open" aria-label="Open the first release with Airflow runs waiting for review" onClick={() => open(submitted[0])}><span aria-hidden="true">→</span></button>}
+        </div>
+      </dl>;
+    })()}
     {!canRead || !ownsContext ? <p role="status">A current paired workspace session with read access is required.</p> : <div className="studio-batches-detail-layout">
       <div className="studio-batches-dependency-list" id={`${detailsId}-directory`}>
         <div className="studio-batches-dependency-controls">

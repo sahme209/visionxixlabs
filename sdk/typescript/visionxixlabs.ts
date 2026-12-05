@@ -165,6 +165,7 @@ export interface AuditStreamInput { name: string; kind: AuditStreamKind; url?: s
 export interface PrivilegedAccessGrant { id: string; userId: string; userLabel: string; role: "admin" | "operator" | "security_reviewer" | "finance_viewer"; reason: string; ticket: string | null; minutes: number; status: "pending" | "active" | "denied" | "cancelled" | "expired" | "revoked" | "lapsed"; breakGlass: boolean; requestedAt: string; decidedByUserId: string | null; decidedAt: string | null; decisionNote: string | null; activatedAt: string | null; expiresAt: string | null; minutesLeft: number; endedAt: string | null; endReason: string | null; reviewedByUserId: string | null; reviewedAt: string | null; reviewNote: string | null; needsReview: boolean }
 export interface PrivilegedAccessPolicy { enabled: boolean; maxMinutes: number; allowedRoles: Array<PrivilegedAccessGrant["role"]>; breakGlass: boolean; requireTicket: boolean }
 export interface AccessReviewCampaign { id: string; name: string; status: "open" | "completed" | "cancelled"; dueAt: string | null; overdue: boolean; unusedDays: number; createdAt: string; createdByUserId: string; completedAt: string | null; completedByUserId: string | null; digest: string | null; signed: boolean; progress: { total: number; decided: number; pending: number; keep: number; revoke: number; change: number; percent: number } }
+export interface AuditRetention { policy: { retentionDays: number | null; pendingRetentionDays: number | null; pendingEffectiveAt: string | null; requireStreamed: boolean; updatedAt: string | null; lastRunAt: string | null; lastRunPurged: number; lastRunStoppedBy: string | null }; holds: Array<{ id: string; name: string; reason: string; matter: string | null; fromDate: string | null; toDate: string | null; createdByUserId: string; createdAt: string; releasedAt: string | null; releasedByUserId: string | null; releaseNote: string | null; active: boolean }>; activeHoldCount: number; seals: { total: number; purged: number; oldestKeptFrom: string | null }; next: { cutoff: string | null; windows: number; held: number; stoppedBy: string }; signingKeyConfigured: boolean; streams: { enabled: number }; checkedAt: string }
 export interface EvidenceSchedule { id: string; name: string; framework: "dora" | "sox" | "soc2" | "pci" | "iso27001" | "hipaa" | "hitrust"; cadence: "monthly" | "quarterly" | "annual"; destinationStream: string | null; enabled: boolean; nextRunAt: string; lastRunAt: string | null; lastStatus: string | null; lastError: string | null; createdByUserId: string; createdAt: string }
 export interface EvidenceDelivery { id: string; scheduleId: string; scheduleName: string; framework: string; period: string; from: string; to: string; digest: string | null; signed: boolean; status: "delivered" | "stored" | "failed"; objectKey: string | null; error: string | null; trigger: "schedule" | "manual"; createdAt: string }
 export interface EvidenceDeliveryPack { format: "v19.evidence-delivery.v1"; delivery: EvidenceDelivery; pack: Record<string, unknown> | null; signature: { algorithm: "RS256"; jws: string } | null }
@@ -637,6 +638,11 @@ export class VisionXIXLabs {
   /** GET /api/v1/access-reviews?id= — a completed review's certification report, with its SHA-256 digest and V19's RS256 signature (verify at `<issuer>/jwks`). Scope: audit:read. */
   getAccessReviewCertification(id: string): Promise<{ ok: true; data: AccessReviewCertification }> {
     return this.get(`/api/v1/access-reviews?id=${encodeURIComponent(id)}`);
+  }
+
+  /** GET /api/v1/audit/retention — the audit retention policy, legal holds and what the next retention run would remove. Read-only. Scope: audit:read. */
+  getAuditRetention(): Promise<{ ok: true; data: AuditRetention }> {
+    return this.get("/api/v1/audit/retention");
   }
 
   /** GET /api/v1/compliance/evidence-schedules — scheduled regulator evidence packs and recent deliveries. Scope: audit:read. Read-only. */

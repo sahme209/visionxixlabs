@@ -22,7 +22,7 @@ are existing deployment tools).
 | Repos, branches, tags, forks, LFS, web editor, blame, signed commits | Forgejo | 1–2 |
 | Pull requests, review, suggested changes, CODEOWNERS, rulesets, required checks | Forgejo + V19 approval on protected merges; review, risk, AI summary and merge in Cockpit → Code | 2 |
 | Orgs, teams, audit log, IP allow list, REST API, webhooks | Forgejo + V19 roles, audit and API | 2 |
-| Actions, reusable workflows, artifacts, caches | Forgejo Actions (GitHub-compatible YAML), build once and deploy that digest | 3 |
+| Actions, reusable workflows, artifacts, caches | Forgejo Actions (GitHub-compatible YAML), build once and deploy that digest; runs, step-by-step job logs, artifacts and Run workflow in Cockpit → Code → Actions | 3 |
 | Hosted / self-hosted runners | V19 Runner (reuses the Homeport pull agent) | 3 |
 | Merge queue | Build; also waits on change windows and error budgets | 4 |
 | Packages and container registry | Forgejo packages; only signed, scanned artifacts promote | 4 |
@@ -30,7 +30,8 @@ are existing deployment tools).
 | Dependabot, code scanning, secret scanning and push protection, SBOM | Renovate, OSV, Semgrep, Gitleaks, Syft; findings gate deploys | 4 |
 | Pages | Homeport hosting platform | 4 |
 | SSO (SAML/OIDC), SCIM | Forgejo OIDC + V19 sign-in | 4 |
-| Larger/GPU runners, Discussions, Gists, advisories, code search | Build/wrap | 5 |
+| Larger/GPU runners, Discussions, Gists, advisories | Build/wrap | 5 |
+| Code search across repositories | V19 search over each default branch's snapshot, plus pull request and issue search (Cockpit → Code → Search) | done |
 | Copilot review, chat and coding agent | V19 AI, inside the customer's network, agents behind the V19 guard | 5 |
 | Codespaces | devcontainers + open-source code-server on the customer's servers | 5 |
 | Environments, releases, secrets, attestations, Insights, Marketplace | Already in V19 | done |
@@ -128,7 +129,10 @@ covers every repository registered in V19.
 
 | Page | What it does |
 | --- | --- |
-| `/control/code` | Registered repositories with description, open pull requests, default branch, last update, private and standby-copy badges. |
+| `/control/code` | **Needs attention** first: every open pull request across the registered repositories (up to 25, page 1 of each), each in one group: *Ready to merge* (V19's merge check and every other check passed), *Checks failing*, *Needs approval in V19* (a pending V19 merge approval on the exact head commit), *Blocked by rules*, *Going stale* (7+ days quiet), *Waiting for checks*, *Drafts*, with a one-line reason; repositories the server didn't answer for are named, not silently dropped. Then the registered repositories with description, open pull requests, default branch, last update, private and standby-copy badges, and **Board across repositories**. |
+| `/control/code/board` (`?repo=owner/name` to narrow) | One issue board over every registered repository (up to 25). Each card names its repository; moving it sets the `status/…` label (or closes / reopens it) in that issue's own repository, exactly like the repository board. |
+| `…/find?ref=` | **Go to file** (press `t` on a repository or file page): every path on the branch (up to 5,000, resolved to one commit first), fuzzy-matched in the browser as you type: letters in order, file-name and word-start matches first; ↑ ↓ Enter to open. |
+| `…/insights` | **Insights** tab: merges in the last 30 days and per week (8 weeks), median and 90th-percentile time to merge, median time to first review by someone other than the author (over the 30 most recently updated pull requests), share of merged pull requests that had a review, size of merged changes (S/M/L/XL, same thresholds as the list), open pull requests by age with the oldest linked, top authors. Read from up to 75 closed and 50 open pull requests. |
 | `/control/code/{owner}/{repo}` | Branch picker, folder listing (folders first), latest commit, rendered README, About and recent commits; links to open a pull request for the branch and to **Deploy this branch with V19 Hosting** (`/control/hosting/new?repo=&ref=`). |
 | `…/blob?ref=&path=` | One file with light syntax highlighting, line links (`#L12`), copy, Markdown preview/source; binary and >512 KB files are described, not shown. **Blame** and, on a branch, **Edit** and **Delete**. |
 | `…/blame?ref=&path=` | Each line with the commit that last changed it, who and when, and an age bar (newer lines brighter). Computed from the file's last 30 versions, **following renames** (up to 5): a line written before the file was moved keeps its original commit, and the page lists each rename with a link to its commit. Lines older than the versions read are marked as older, with a link to the server's full blame. |
@@ -210,3 +214,147 @@ Moving it for real, once the free Oracle server is up:
    (Step 2 of the desktop-release plan); the workflow is checked job by job before switching.
 5. Rollback at any step: GitHub has every commit, so switching back is `git remote set-url` and
    removing the push mirror.
+
+## Advanced level (December 5, 2026)
+
+Samir: "take things to the very next advanced, powerful level". First big step for V19 Code:
+
+- **Needs attention** across every repository on the Code home (see the table above). The pure decision
+  is `lib/integrations/forgejo/codeQueue.ts`; the loader is `loadWorkspaceQueue` in `forgejoWorkspace.ts`.
+- **Change record** per pull request: the **Change record** button (or
+  `GET /api/dashboard/forgejo-code/evidence?repository=&number=&format=md|json`, any workspace member)
+  downloads one file with the pull request's identity, base/head, commits, every review and whether it
+  was on the head commit, V19's merge check and its reasons, code owners per file, risk flags, checks,
+  V19 approvals with notes, and every `forgejo.*` V19 action on it, ending with a SHA-256 of the JSON
+  body so a stored copy can be checked against a fresh download. Each download is audited as
+  `forgejo.change_record_exported` with the digest. Built by `changeEvidence.ts` (pure). This is the
+  evidence an auditor asks for in a change review; GitHub has no equivalent export.
+- **Insights**, **Go to file** and the **board across repositories** (table above).
+
+- **Actions** tab per repository (`/control/code/{owner}/{repo}/actions`): runs newest first with
+  result, workflow, number, trigger, actor, branch, commit, age and duration; filters by result
+  (server-side), workflow and branch; a workflow list on the left. A run page
+  (`…/actions/runs/{id}`) shows its jobs and opens the first failed one. The job log is parsed
+  (`actionLog.ts`, pure) into *Set up job*, one section per step and *Complete job*, with each step's
+  status and time; errors and warnings are listed at the top with links to their lines; search filters
+  every step; runner bookkeeping is hidden unless asked; **Raw log** downloads the exact text
+  (`GET /api/dashboard/forgejo-code/actions?repository=&job=`). Artifacts are listed with sizes.
+  **Run workflow** (owners/admins: `POST /api/dashboard/forgejo-code/actions`) starts a workflow that
+  has `on: workflow_dispatch` on a chosen branch with `name=value` inputs. It accepts only workflows
+  the server lists or that exist in `.forgejo/workflows`, `.gitea/workflows` or `.github/workflows`
+  on that branch (the server lists only the default branch's), only existing branches, and is
+  audited as `forgejo.workflow_dispatched`. Check links on a pull request open the V19 run page.
+  Needs Gitea 1.25+ or Forgejo 16+ for jobs and logs; older servers list runs (from their task list)
+  and link to the server for logs. Re-run and cancel aren't in the server's API yet, so they stay on
+  the server.
+
+Live-tested against the CarPilot rehearsal server: five open pull requests sorted (all *Checks failing*,
+which matched their cancelled CI), 242 files indexed on main, an unknown branch refused, the change
+record for #2 exported and audited, and the cross-repository board placed all five issues.
+
+## Search across repositories (December 5, 2026)
+
+`/control/code/search` searches **code** on every registered repository's default branch, plus
+**pull requests** and **issues**. Press `/` on any Code page; each repository header has *Search this
+repository* (adds `repo:owner/name`).
+
+- Syntax: words (all on one line), `"exact phrase"`, `/regex/`, `repo:`, `path:`, `lang:`/`ext:`,
+  `case:yes`. One-letter searches, broken regexes and ones with nested repeats or over 120
+  characters are refused (they could run too long on the server). Parsing and matching are pure
+  (`codeSearch.ts`).
+- Gitea/Forgejo have no code-search API, so V19 downloads each repository's snapshot once per
+  commit (`GET /api/v1/repos/{o}/{r}/archive/{sha}.tar.gz`, at most 25 MB compressed and 80 MB
+  unpacked; files over 512 KB and binaries skipped; first 20,000 files) and keeps it in memory
+  (`tarArchive.ts`, `forgejoSearch.ts`). A push to the default branch makes the next search read the
+  new commit. Results: file-name hits first, then most matching lines; 100 files, 5 lines each.
+  Unreachable, too-large and partly read repositories are named on the page.
+- Pull requests and issues use the server's issue index (`/repos/issues/search`), filtered to the
+  workspace's registered repositories, newest first.
+- `/` and `t` follow the cockpit's keyboard rules: off with single-key shortcuts, never while typing,
+  never as the second key of `g` then a letter (listed in the shortcuts sheet and on /accessibility).
+
+Live test (Gitea 1.25.5, CarPilot): `process.env lang:ts` matched 11 of 87 TypeScript files in
+0.1 s (first, uncached read ~0.2 s for 242 files); `"export default" lang:ts` 26 files; `README`
+found by name; a nested-repeat regex and a one-letter search refused; issue search for *Receipt*
+returned the three matching issues and *receipt* in pull requests the one open pull request.
+
+Actions live test (December 5, 2026, Gitea 1.25.5 with an act_runner): 25 runs listed with the
+right totals; *Failed* returned only run 22 and *Succeeded* runs 21, 20, 19; run 22's log put the
+warning and the error under its *Prepare* step and marked it failed; a run found by its number from a
+check link; a missing run refused; *Run workflow* started `v19-integration.yml` (only on
+`actions-demo`) with `suite=refunds`, recorded in the audit log, while an unknown workflow and branch
+were refused.
+
+## Repository home and review polish (December 5, 2026)
+
+- **Last change per entry.** The file list on a repository home and folder pages shows, next to
+  every file and folder, the title of the commit that last touched it and how long ago (from the
+  contents API's `last_commit_sha`/`last_committer_date`, Gitea 1.23+ and Forgejo 10+; titles read
+  for up to 30 distinct commits per folder). Older servers simply show the list without them.
+- **Languages.** The repository home's side panel shows a GitHub-style language bar from
+  `/repos/{o}/{r}/languages`; languages under 0.5% are folded into *Other*.
+- **Viewed marks.** On *Files changed*, each file has a **Viewed** checkbox. Ticking it folds the
+  file away and the side list shows a tick and an "N of M files viewed" progress bar; a filter box
+  appears for more than six files. Marks are kept in this browser per file *version* (a fingerprint
+  of its diff, `reviewMarks.ts`), so a file that changes after you viewed it comes back unticked.
+  They are a reviewer's own reading aid: they are not shared and do not count as an approval.
+- **Split diff and changed-word marks.** *Files changed* has a **Unified / Split** switch. Split
+  puts each removed line beside the line that replaced it (runs of removals paired with the
+  following additions, like GitHub), and both views mark the exact words that changed inside a
+  paired line (`splitDiff.ts`). Every line on either side keeps its comment and suggestion button,
+  and conversations sit under their row. The choice is remembered in the `v19_diff_layout` cookie;
+  `?diff=split` or `?diff=unified` in a link overrides it for that view.
+
+## History, branches and releases (December 5, 2026)
+
+- **Commit history.** *N commits* on a repository home opens `/commits`: commits grouped by day,
+  30 per page, each with its check result (any failure wins, then anything still running, then
+  passed), a copyable SHA and a button to browse the files at that commit. A file's **History**
+  button (on the file page) shows only the commits that touched that file. An unknown branch or tag
+  shows a clear message instead of an empty list.
+- **Commit page.** `/commit/{sha}` shows the full message, author and committer, whether the
+  signature verified, parent commits, the pull request it was merged in, every check status (linked
+  to its V19 run), and the full diff with the same Unified / Split switch as pull requests.
+- **Branches.** `/branches` lists every branch: default and protected marks, how far each one is
+  behind and ahead of the default branch (counted for the 40 most recent), its open pull request or
+  a *New pull request* link, and its history. Owners and admins can delete a branch; V19 refuses
+  the default branch, protected branches and branches with an open pull request, and refuses if
+  someone pushed after the page was loaded (`head_changed`). Right after a delete, **Restore**
+  recreates the branch at the same commit. Both are recorded in the audit trail
+  (`forgejo.branch_deleted`, `forgejo.branch_restored`) with the commit.
+- **Releases and tags.** `/releases` shows releases with Latest, Pre-release and Draft marks,
+  rendered notes, assets with sizes and download counts, and the source code archives; the *Tags*
+  tab lists every tag with its commit and archives. Each release and tag has **Deploy with V19
+  Hosting**, which opens V19 Hosting with that tag selected. Archive links point at the server
+  itself, which checks access, so V19 does not proxy downloads.
+
+## Releases, tags, branches and activity (December 5, 2026)
+
+- **New branch.** Owners and admins choose *New branch* on `/branches`, give a name and pick any
+  branch or tag to start from. V19 checks the name against git's rules as you type (no spaces,
+  `..`, `~ ^ : ? * [ \`, leading `-` or `/`, trailing `.lock`, and so on), resolves the starting
+  point to its commit and creates the branch there. Recorded as `forgejo.branch_created` with the
+  commit.
+- **New tag.** The *Tags* tab has *New tag*: a name, the branch it points at, and an optional
+  message that makes it an annotated tag. Existing tag names are refused before sending. Recorded
+  as `forgejo.tag_created`.
+- **Draft a new release.** `/releases/new` takes a tag (an existing one is used as it is; a new one
+  is cut at the commit the target branch points to now, and that commit is recorded), a title,
+  Markdown notes, *Pre-release*, and *Publish release* or *Save draft*. **Generate release notes**
+  writes GitHub-style notes: *What's changed* lists each pull request merged into the target since
+  the previous full release (the previous release of any kind when this one is a pre-release) with
+  its author, *New contributors* names people whose first merged pull request is in this release,
+  and *Full changelog* links the comparison. With no pull requests it lists commit titles instead.
+  You can edit the notes before publishing. Drafts can be published or deleted from the list;
+  deleting a release keeps its tag. Recorded as `forgejo.release_created`, `forgejo.release_published`
+  and `forgejo.release_deleted`.
+- **Compare tags.** The compare page accepts tags as well as branches, so *Compare with v1.0.0* on
+  each release shows exactly what changed between releases. Opening a pull request is offered only
+  when both sides are branches.
+- **Contributors and activity.** *Insights* now shows commits per week for the last 26 weeks,
+  commits by weekday (UTC), and every contributor ranked by commits with lines added and removed,
+  a weekly trend and their first and last commit. It reads the latest 400 commits on the default
+  branch (the Forgejo API has no contributor statistics) and says so when there are more.
+- **Checked against a live server.** Tag create and duplicate refusal, release draft and publish,
+  a release on a brand-new tag, delete, generated notes, branch from a tag and per-commit line
+  counts were run against Gitea 1.25.5 before merge.

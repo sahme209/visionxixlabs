@@ -1,7 +1,9 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { ArrowRightIcon } from "@heroicons/react/24/outline";
+import Image from "next/image";
 import { DocHeader, Callout, DocFeedback } from "@/components/docs/DocPrimitives";
+import { DocsApiDemo } from "@/components/docs/DocsApiDemo";
 
 export const metadata: Metadata = {
   title: "Documentation — V19",
@@ -35,6 +37,13 @@ const PATHS = [
   ] },
 ] as const;
 
+const VISUAL_GUIDES = [
+  ["/docs/getting-started", "/docs/cockpit/overview.webp", "Your first workspace", "From sign-in to a first governed deploy."],
+  ["/docs/governance-approvals", "/docs/cockpit/governance.webp", "Approvals and policy", "Who can approve what, and where it is recorded."],
+  ["/docs/integration-setup", "/docs/cockpit/integrations.webp", "Connect your tools", "GitHub, clouds, alerting and identity."],
+  ["/docs/audit-logs", "/docs/cockpit/audit-security.webp", "Audit history", "Read every decision with who, when and why."],
+] as const;
+
 export default function DocsIndexPage() {
   return <>
     <DocHeader number="01" kicker="V19 documentation" title="Find your next step."
@@ -42,6 +51,21 @@ export default function DocsIndexPage() {
     <Callout variant="info" title="Version and scope">
       Some guides cover features in preview and say so. What you can do also depends on your installed version and your role in the workspace.
     </Callout>
+    <div className="v19-doc-visuals" aria-label="Visual guides">
+      {VISUAL_GUIDES.map(([href, src, title, text]) => <Link key={href} href={href} prefetch={false} className="v19-doc-visual focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-brand-coral">
+        <span className="v19-doc-visual-shot"><Image src={src} alt="" width={1600} height={1000} sizes="(min-width: 1024px) 320px, 90vw" /></span>
+        <span className="v19-doc-visual-title">{title}</span>
+        <span className="v19-doc-visual-text">{text}</span>
+      </Link>)}
+    </div>
+    <div className="v19-doc-api">
+      <div>
+        <p className="v19-doc-api-eyebrow">Ship from CI in one call</p>
+        <h2 className="v19-doc-api-title">Ask for a deploy. V19 decides who has to agree.</h2>
+        <p className="v19-doc-api-lead">The same request works from curl, the SDKs or the GitHub Action. Run the sample to see each answer the API gives along the way.</p>
+      </div>
+      <DocsApiDemo />
+    </div>
     <div className="public-doc-paths my-12">
       {PATHS.map((group,index)=><section key={group.title} aria-labelledby={`docs-path-${index}`} className="grid gap-6 py-8 xl:grid-cols-[minmax(0,0.75fr)_minmax(0,1.25fr)] xl:gap-10">
         <div>

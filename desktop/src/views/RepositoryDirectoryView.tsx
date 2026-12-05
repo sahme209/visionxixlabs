@@ -230,9 +230,19 @@ export function RepositoryDirectoryView({active, canRead, onOpenLocal, onConnect
     </DesktopDialog>}
     {canRead ? <>
       {directory.state === "ready" && <>
-        <dl className="studio-repository-count" aria-label="Loaded repository summary">
-          {workflowFilters.map(({id, summary, tone}, index) => <div key={id} className="studio-stat" data-tone={counts[index] ? tone : "muted"}>
-            <dt>{summary}</dt><dd>{counts[index].toLocaleString()}</dd>
+        <dl className="delivery-pulse-cards studio-repository-pulse" aria-label="Loaded repository summary">
+          {workflowFilters.map(({id, summary, tone, label}, index) => <div key={id} className="delivery-pulse-card" data-tone={counts[index] ? tone : "muted"} data-active={workflowFilter === id || undefined}>
+            <dt>{summary.charAt(0).toUpperCase() + summary.slice(1)}</dt>
+            <dd className="delivery-pulse-value">{counts[index].toLocaleString()}</dd>
+            {id === "all" ? (counts[0] > 0 ? <>
+              <div className="delivery-pulse-visual" aria-hidden="true"><span className="delivery-pulse-bar">
+                {workflowFilters.slice(1).map((part, partIndex) => counts[partIndex + 1] > 0 && <span key={part.id} data-tone={part.tone} style={{flexGrow: counts[partIndex + 1]}}/>)}
+              </span></div>
+              <p className="delivery-pulse-foot">Latest recorded workflow per repository</p>
+            </> : <p className="delivery-pulse-foot">No repositories loaded</p>)
+              : <div className="delivery-pulse-visual" aria-hidden="true"><span className="delivery-pulse-meter"><span data-tone={tone} style={{width: `${counts[0] ? (counts[index] / counts[0]) * 100 : 0}%`}}/></span></div>}
+            {id !== "all" && <p className="delivery-pulse-foot">{counts[0] ? `${Math.round((counts[index] / counts[0]) * 100)}% of loaded repositories` : "No repositories loaded"}</p>}
+            <button type="button" className="delivery-pulse-open" aria-label={id === "all" ? "Filter to all repositories" : `Filter to: ${label}`} onClick={() => {setWorkflowFilter(id); setPage(0);}}><span aria-hidden="true">→</span></button>
           </div>)}
         </dl>
         <div role="group" aria-label="Recorded workflow filter" className="studio-repository-filters">

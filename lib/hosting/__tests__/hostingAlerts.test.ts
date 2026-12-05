@@ -1,0 +1,143 @@
+import { describe, expect, it } from "vitest";
+import {
+  applyAlertInput, DEFAULT_SETTINGS, destinationHint, environmentWatched, evaluateSamples, isPrivateAddress, renderAlert, ruleEnabled, slackUrlOk, storedSettingsOf, webhookUrlOk,
+  type AlertSample,
+} from "../hostingAlerts";
+
+const ok = (requests: number, errors = 0, p95: number | null = 100): AlertSample => ({ requests, status5xx: errors, p95Ms: p95, probeOk: true });
+const rules = { ...DEFAULT_SETTINGS.rules, errorRatePct: 5, p95Ms: 800 };
+
+describe("storedSettingsOf", () => {
+  it("defaults to email on, sensible rules and all environments", () => {
+    const s = storedSettingsOf(null);
+    expect(s.email).toBe(true);
+    expect(s.rules).toEqual({ down: true, crashes: true, deployFailed: true, errorRatePct: 5, p95Ms: null });
+    expect(s.environments).toBe("all");
+  });
+  it("keeps an explicit null threshold (rule off) and ignores junk", () => {
+    const s = storedSettingsOf({ email: false, environments: "weird", rules: { errorRatePct: null, p95Ms: -3, down: "yes" } });
+    expect(s.email).toBe(false);
+    expect(s.environments).toBe("all");
+    expect(s.rules.errorRatePct).toBeNull();
+    expect(s.rules.p95Ms).toBeNull();
+    expect(s.rules.down).toBe(true);
+  });
+});
+
+describe("destinations", () => {
+  it("accepts only real Slack incoming webhook URLs", () => {
+    expect(slackUrlOk("https://hooks.slack.com/services/T000/B000/abcDEF123")).toBe(true);
+    expect(slackUrlOk("http://hooks.slack.com/services/T000/B000/abc")).toBe(false);
+    expect(slackUrlOk("https://hooks.slack.com.evil.io/services/T/B/c")).toBe(false);
+  });
+  it("refuses webhooks to private, local or credentialed targets", () => {
+    expect(webhookUrlOk("https://example.com/hooks/v19")).toBe(true);
+    for (const bad of ["http://example.com/x", "https://localhost/x", "https://10.0.0.4/x", "https://169.254.169.254/latest", "https://[::1]/x", "https://u:p@example.com/x", "https://example.com:8443/x", "https://db.internal/x", "https://printer.local/x", "https://intranet/x"]) {
+      expect(webhookUrlOk(bad), bad).toBe(false);
+    }
+  });
+  it("knows private address ranges", () => {
+    for (const a of ["127.0.0.1", "10.1.2.3", "172.20.0.1", "192.168.1.1", "100.64.0.1", "169.254.1.1", "0.0.0.0", "::1", "fd00::1", "fe80::1", "::ffff:10.0.0.1"]) expect(isPrivateAddress(a), a).toBe(true);
+    for (const a of ["8.8.8.8", "172.32.0.1", "2606:4700::1111"]) expect(isPrivateAddress(a), a).toBe(false);
+  });
+  it("hints at a saved URL without showing it", () => {
+    expect(destinationHint("https://hooks.slack.com/services/T000/B000/abcDEF123")).toBe("hooks.slack.com/…/F123");
+    expect(destinationHint(null)).toBeNull();
+  });
+});
+
+describe("applyAlertInput", () => {
+  const current = storedSettingsOf(null);
+  it("keeps saved URLs unless replaced, and removes them with null", () => {
+    const withSlack = { ...current, slackUrl: "https://hooks.slack.com/services/T/B/c" };
+    const kept = applyAlertInput(withSlack, { email: false });
+    expect(kept.ok && kept.settings.slackUrl).toBe("https://hooks.slack.com/services/T/B/c");
+    const removed = applyAlertInput(withSlack, { slackUrl: null });
+    expect(removed.ok && removed.settings.slackUrl).toBeNull();
+  });
+  it("asks for a new signing secret when a webhook is added, changed or rotated", () => {
+    const added = applyAlertInput(current, { webhookUrl: "https://example.com/h" });
+    expect(added.ok && added.newWebhookSecret).toBe(true);
+    const saved = { ...current, webhookUrl: "https://example.com/h", webhookSecret: "s" };
+    const same = applyAlertInput(saved, { webhookUrl: "https://example.com/h" });
+    expect(same.ok && same.newWebhookSecret).toBe(false);
+    const rotated = applyAlertInput(saved, { rotateWebhookSecret: true });
+    expect(rotated.ok && rotated.newWebhookSecret).toBe(true);
+    const gone = applyAlertInput(saved, { webhookUrl: "" });
+    expect(gone.ok && gone.settings.webhookSecret).toBeNull();
+  });
+  it("validates thresholds and destinations", () => {
+    expect(applyAlertInput(current, { slackUrl: "https://example.com" })).toEqual({ ok: false, error: "invalid_slack_url" });
+    expect(applyAlertInput(current, { webhookUrl: "https://127.0.0.1/x" })).toEqual({ ok: false, error: "invalid_webhook_url" });
+    expect(applyAlertInput(current, { rules: { errorRatePct: 0 } })).toEqual({ ok: false, error: "invalid_threshold" });
+    expect(applyAlertInput(current, { rules: { p95Ms: 10.5 } })).toEqual({ ok: false, error: "invalid_threshold" });
+    const off = applyAlertInput(current, { rules: { errorRatePct: null, p95Ms: 1200 } });
+    expect(off.ok && off.settings.rules).toMatchObject({ errorRatePct: null, p95Ms: 1200 });
+  });
+});
+
+describe("environments and rules", () => {
+  it("filters by tier", () => {
+    expect(environmentWatched("all", "dev")).toBe(true);
+    expect(environmentWatched("not_dev", "dev")).toBe(false);
+    expect(environmentWatched("not_dev", "stage")).toBe(true);
+    expect(environmentWatched("production", "stage")).toBe(false);
+    expect(environmentWatched("production", "prod")).toBe(true);
+  });
+  it("maps kinds to rules", () => {
+    expect(ruleEnabled({ ...rules, crashes: false }, "out_of_memory")).toBe(false);
+    expect(ruleEnabled({ ...rules, p95Ms: null }, "slow")).toBe(false);
+  });
+});
+
+describe("evaluateSamples", () => {
+  it("fires down after two failed checks, not one, and resolves on the next good one", () => {
+    const one = evaluateSamples([ok(10), { ...ok(10), probeOk: false }], rules, new Set());
+    expect(one.fire).toEqual([]);
+    const two = evaluateSamples([ok(10), { ...ok(0), probeOk: false }, { ...ok(0), probeOk: false }], rules, new Set());
+    expect(two.fire.map((f) => f.kind)).toEqual(["down"]);
+    const back = evaluateSamples([{ ...ok(0), probeOk: false }, ok(10)], rules, new Set(["down"]));
+    expect(back.resolve.map((r) => r.kind)).toEqual(["down"]);
+  });
+  it("does not fire twice while open", () => {
+    const r = evaluateSamples([{ ...ok(0), probeOk: false }, { ...ok(0), probeOk: false }], rules, new Set(["down"]));
+    expect(r.fire).toEqual([]);
+  });
+  it("needs enough requests before judging the error rate", () => {
+    expect(evaluateSamples([ok(10, 9)], rules, new Set()).fire).toEqual([]);
+    const spike = evaluateSamples([ok(100, 2), ok(100, 20)], rules, new Set());
+    expect(spike.fire.map((f) => f.kind)).toEqual(["error_rate"]);
+    expect(spike.fire[0].summary).toContain("11% of 200 requests");
+  });
+  it("resolves the error rate once back under the threshold, or when the rule is turned off", () => {
+    expect(evaluateSamples([ok(200, 2)], rules, new Set(["error_rate"])).resolve.map((r) => r.kind)).toEqual(["error_rate"]);
+    expect(evaluateSamples([ok(200, 50)], { ...rules, errorRatePct: null }, new Set(["error_rate"])).resolve.map((r) => r.kind)).toEqual(["error_rate"]);
+  });
+  it("weights p95 by requests", () => {
+    const slow = evaluateSamples([ok(90, 0, 1000), ok(10, 0, 100)], rules, new Set());
+    expect(slow.fire.map((f) => f.kind)).toEqual(["slow"]);
+    expect(slow.fire[0].summary).toContain("p95 910 ms");
+    const fine = evaluateSamples([ok(10, 0, 1000), ok(90, 0, 100)], rules, new Set(["slow"]));
+    expect(fine.resolve.map((r) => r.kind)).toEqual(["slow"]);
+  });
+  it("only looks at the last five samples", () => {
+    const old = [ok(1000, 900), ok(100), ok(100), ok(100), ok(100), ok(100)];
+    expect(evaluateSamples(old, rules, new Set()).fire).toEqual([]);
+  });
+});
+
+describe("renderAlert", () => {
+  const base = { id: "a1", kind: "down" as const, appName: "Acme <Web>", environmentName: "Production", summary: "x < y & z", url: "https://v19.test/a", at: new Date("2026-12-05T10:00:00Z") };
+  it("escapes HTML and Slack control characters", () => {
+    const r = renderAlert({ ...base, state: "firing" });
+    expect(r.subject).toBe("Acme <Web>: Production is down");
+    expect(r.html).toContain("Acme &lt;Web&gt;");
+    expect(r.slack.text).toContain("x &lt; y &amp; z");
+    expect(r.webhook).toMatchObject({ type: "hosting.alert", kind: "down", state: "firing", environment: "Production", test: false });
+  });
+  it("words resolutions, failed deploys and tests", () => {
+    expect(renderAlert({ ...base, state: "resolved" }).subject).toBe("Resolved: Acme <Web> Production is healthy again");
+    expect(renderAlert({ ...base, kind: "deploy_failed", state: "notice" }).subject).toBe("Acme <Web>: Production deploy failed");
+    expect(renderAlert({ ...base, state: "firing", test: true }).subject.startsWith("[Test] ")).toBe(true);
+  });
+});

@@ -6,6 +6,7 @@
  * and humans see identical state.
  */
 
+import { StatusSubscribe } from "@/components/status/StatusSubscribe";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Navigation } from "@/components/Navigation";
@@ -67,6 +68,32 @@ async function loadHistory(now: Date): Promise<{ bars: DayBar[]; samples: Compon
 
 const utc = (d: Date) => `${d.toISOString().slice(0, 16).replace("T", " ")} UTC`;
 
+interface MaintenanceView { id: string; title: string; body: string; status: string; components: string[]; scheduledFor: Date; scheduledUntil: Date }
+
+/** Upcoming and in-progress maintenance windows; empty when the store can't be read. */
+async function loadMaintenance(): Promise<MaintenanceView[]> {
+  try {
+    const rows = await prisma.statusMaintenance.findMany({ where: { status: { in: ["scheduled", "in_progress"] } }, orderBy: { scheduledFor: "asc" }, take: 10, select: { id: true, title: true, body: true, status: true, components: true, scheduledFor: true, scheduledUntil: true } });
+    return rows.map((r) => ({ ...r, components: Array.isArray(r.components) ? r.components.filter((c): c is string => typeof c === "string") : [] }));
+  } catch {
+    return [];
+  }
+}
+
+function MaintenanceCard({ m, labels }: { m: MaintenanceView; labels: ReadonlyMap<string, string> }) {
+  const affected = m.components.map((c) => labels.get(c) ?? c);
+  return (
+    <article id={`maintenance-${m.id}`} className="rounded-2xl border border-white/8 bg-white/2 p-5">
+      <div className="flex flex-wrap items-center gap-2">
+        <h3 className="text-[15px] font-medium text-white"><Link href={`/status/maintenance/${encodeURIComponent(m.id)}`} className="hover:underline underline-offset-4">{m.title}</Link></h3>
+        <span className="rounded-md border border-white/15 px-2 py-0.5 text-[11px] text-zinc-300">{m.status === "in_progress" ? "in progress" : "scheduled"}</span>
+      </div>
+      <p className="mt-1 text-xs text-zinc-400">{utc(m.scheduledFor)} to {utc(m.scheduledUntil)}{affected.length ? ` · affects: ${affected.join(", ")}` : ""}</p>
+      <p className="mt-3 text-sm leading-6 text-zinc-300">{m.body}</p>
+    </article>
+  );
+}
+
 function IncidentCard({ i, labels, now }: { i: IncidentView; labels: ReadonlyMap<string, string>; now: Date }) {
   const affected = Array.isArray(i.components) ? i.components.filter((c): c is string => typeof c === "string").map((c) => labels.get(c) ?? c) : [];
   return (
@@ -102,7 +129,8 @@ const pct = (p: number | null) => (p === null ? "no data" : `${p}%`);
 export default async function StatusPage() {
   const report = await buildPublicStatus();
   const now = new Date();
-  const history = await loadHistory(now);
+  const [history, maintenance] = await Promise.all([loadHistory(now), loadMaintenance()]);
+  const inMaintenance = new Set(maintenance.filter((m) => m.status === "in_progress").flatMap((m) => m.components));
   const summary = history ? uptimeSummary(history.bars, now) : null;
   const open = history?.incidents.filter((i) => i.status !== "resolved") ?? [];
   const past = history?.incidents.filter((i) => i.status === "resolved") ?? [];
@@ -150,6 +178,7 @@ export default async function StatusPage() {
                     <span className={`text-[11px] border rounded-md px-2 py-0.5 ${TONE[c.verdict]}`}>
                       {c.verdict}
                     </span>
+                    {inMaintenance.has(c.id) && <span className="text-[11px] border border-white/15 rounded-md px-2 py-0.5 text-zinc-300">in maintenance</span>}
                   </div>
                   <p className="text-sm text-zinc-400 leading-7">{c.detail}</p>
                   {c.informational && <p className="text-xs text-zinc-500">Shown for transparency; not counted toward overall status.</p>}
@@ -174,6 +203,14 @@ export default async function StatusPage() {
           <section aria-labelledby="status-open" className="mt-12">
             <h2 id="status-open" className="text-xl font-medium mb-4">Open incidents</h2>
             <div className="space-y-3">{open.map((i) => <IncidentCard key={i.id} i={i} labels={labels} now={now} />)}</div>
+          </section>
+        )}
+
+        {maintenance.length > 0 && (
+          <section aria-labelledby="status-maintenance" className="mt-12">
+            <h2 id="status-maintenance" className="text-xl font-medium mb-4">Scheduled maintenance</h2>
+            <div className="space-y-3">{maintenance.map((m) => <MaintenanceCard key={m.id} m={m} labels={labels} />)}</div>
+            <p className="mt-3 text-xs text-zinc-400">Windows start and finish on their own at the times shown. Checks keep running during maintenance, so anything they measure still shows above.</p>
           </section>
         )}
 
@@ -205,18 +242,23 @@ export default async function StatusPage() {
 
         <section aria-labelledby="status-subscribe" className="mb-12">
           <h2 id="status-subscribe" className="text-xl font-medium mb-4">Subscribe and embed</h2>
-          <div className="grid gap-3 md:grid-cols-3">
-            <div className="rounded-2xl border border-white/8 p-5">
+          <div className="grid gap-3 md:grid-cols-2">
+            <div className="min-w-0 rounded-2xl border border-white/8 p-5">
+              <h3 className="text-[15px] font-medium text-white">Incident emails</h3>
+              <p className="mt-1 text-sm leading-6 text-zinc-400">One email when an incident opens, when it&apos;s updated and when it&apos;s resolved. You confirm first, and every email has a one-click unsubscribe.</p>
+              <StatusSubscribe />
+            </div>
+            <div className="min-w-0 rounded-2xl border border-white/8 p-5">
               <h3 className="text-[15px] font-medium text-white">Incident feed</h3>
               <p className="mt-1 text-sm leading-6 text-zinc-400">Every incident and update, newest first, for a feed reader or a Slack or Teams feed app.</p>
               <a href="/status/feed.xml" className="mt-3 inline-block text-sm text-zinc-200 underline underline-offset-4 hover:text-white">/status/feed.xml</a>
             </div>
-            <div className="rounded-2xl border border-white/8 p-5">
+            <div className="min-w-0 rounded-2xl border border-white/8 p-5">
               <h3 className="text-[15px] font-medium text-white">JSON for your monitoring</h3>
               <p className="mt-1 text-sm leading-6 text-zinc-400">The same report as this page, per component, for an uptime checker or your own dashboard.</p>
               <Link href="/api/status" className="mt-3 inline-block text-sm text-zinc-200 underline underline-offset-4 hover:text-white">/api/status</Link>
             </div>
-            <div className="rounded-2xl border border-white/8 p-5">
+            <div className="min-w-0 rounded-2xl border border-white/8 p-5">
               <h3 className="text-[15px] font-medium text-white">Status badge</h3>
               <p className="mt-1 text-sm leading-6 text-zinc-400">Put the live status in a runbook, wiki or README. It refreshes every minute.</p>
               {/* eslint-disable-next-line @next/next/no-img-element */}

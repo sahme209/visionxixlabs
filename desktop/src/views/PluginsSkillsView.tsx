@@ -374,12 +374,17 @@ function PluginsSkillsSession({ initialFilter="all",onReturnToBot,onOpenSettings
           <button type="button" onClick={onOpenSettings} className="btn-secondary">Manage connections</button>
         </div>
 
-        <dl className="studio-catalog-summary" aria-label="Catalogue summary">
+        <dl className="delivery-pulse-cards studio-catalog-pulse" aria-label="Catalogue summary">
           {([
-            ["Connected catalogue apps", connectionCount, "blue"], ["Enabled skills", enabledSkillCount, "green"],
-            ["Read-only cloud connections", readOnlyCloudCount, "blue"], ["Overdue validations", validationOverdue, "amber"],
-          ] as const).map(([label, value, tone]) => <div key={label} className="studio-stat" data-tone={value ? tone : "muted"}>
-            <dt>{label}</dt><dd>{value ?? <><span aria-hidden="true">—</span><span className="sr-only">Unavailable</span></>}</dd>
+            ["Connected catalogue apps", connectionCount, "blue", "Show installed apps", () => setFilter("installed"), connectionCount ? "Apps V19 can reach now" : "Connect an app to start"],
+            ["Enabled skills", enabledSkillCount, "green", "Show enabled skills", () => setFilter("enabled"), skills && enabledSkillCount !== null ? `${enabledSkillCount} of ${skills.length} saved skills on` : "Skills could not be read"],
+            ["Read-only cloud connections", readOnlyCloudCount, "blue", "Manage cloud connections", onOpenSettings, "Inspect only, no changes"],
+            ["Overdue validations", validationOverdue, "amber", "Review overdue validations in settings", onOpenSettings, validationOverdue ? "Re-check these connections" : "Every connection checked recently"],
+          ] as const).map(([label, value, tone, action, open, foot]) => <div key={label} className="delivery-pulse-card" data-tone={value ? tone : "muted"}>
+            <dt>{label}</dt><dd className="delivery-pulse-value">{value ?? <><span aria-hidden="true">—</span><span className="sr-only">Unavailable</span></>}</dd>
+            {label === "Enabled skills" && skills && skills.length > 0 && enabledSkillCount !== null && <div className="delivery-pulse-visual" aria-hidden="true"><span className="delivery-pulse-meter"><span style={{width: `${(enabledSkillCount / skills.length) * 100}%`}}/></span></div>}
+            <p className="delivery-pulse-foot">{value === null || value === undefined ? "Status unavailable, retry to verify" : foot}</p>
+            {value !== null && value !== undefined && <button type="button" className="delivery-pulse-open" aria-label={action} onClick={open}><span aria-hidden="true">→</span></button>}
           </div>)}
         </dl>
 

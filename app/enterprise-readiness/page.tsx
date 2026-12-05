@@ -5,6 +5,7 @@ import { Footer } from "@/components/Footer";
 import { Navigation } from "@/components/Navigation";
 import { PageHero } from "@/components/marketing/PageHero";
 import { EnterpriseScreens } from "@/components/marketing/ProductBento";
+import { ControlExplorer, type ExplorerControl } from "@/components/marketing/ControlExplorer";
 
 export const metadata: Metadata = {
   title: "Enterprise readiness — V19",
@@ -21,6 +22,15 @@ const implemented: ReadonlyArray<{ text: string; href: string }> = [
   { text: "An audit log of who did what and why, readable by your SIEM through a read-only API or streamed to Splunk, Datadog or any HTTPS endpoint.", href: "/docs/audit-logs" },
   { text: "API keys that carry only the scopes you choose and expire within 90 days.", href: "/docs/api-keys" },
   { text: "Managed rollout through the Microsoft Store, winget, a silent MSI, or the signed and notarized macOS disk image, with Group Policy and configuration profiles.", href: "/docs/enterprise-deployment" },
+];
+
+const explorer: ReadonlyArray<ExplorerControl> = [
+  { title: "Single sign-on", where: "Cockpit · Settings", image: "/docs/cockpit/settings.webp", text: implemented[0].text, href: implemented[0].href },
+  { title: "SCIM provisioning", where: "Cockpit · Members", image: "/docs/cockpit/members.webp", text: implemented[1].text, href: implemented[1].href },
+  { title: "Two-person approvals", where: "Cockpit · Governance", image: "/docs/cockpit/governance.webp", text: implemented[3].text, href: implemented[3].href },
+  { title: "Custom roles", where: "Cockpit · Custom roles", image: "/docs/cockpit/custom-roles.webp", text: "Start from a built-in role and remove what a member should not do. Roles only ever narrow access.", href: "/docs/permissions-model" },
+  { title: "Audit history", where: "Cockpit · Audit and security", image: "/docs/cockpit/audit-security.webp", text: implemented[4].text, href: implemented[4].href },
+  { title: "Scoped API keys", where: "Cockpit · API keys", image: "/docs/cockpit/api-keys.webp", text: implemented[5].text, href: implemented[5].href },
 ];
 
 const pending: ReadonlyArray<string> = [
@@ -48,6 +58,7 @@ export default function EnterpriseReadinessPage() {
               <Link href="/docs/permissions-model" className="inline-flex min-h-11 items-center justify-center rounded-lg border border-white/12 px-5 text-sm font-medium text-zinc-200 hover:bg-white/5">Review the permission model</Link>
             </>}
           />
+          <ControlExplorer controls={explorer} />
         </section>
 
         <section className="border-y border-white/8 bg-[var(--public-surface)]">

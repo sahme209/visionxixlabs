@@ -9,7 +9,7 @@ import type { OrgRole } from "@/lib/axiom/enums";
 export const headers = { "Cache-Control": "private, no-store" };
 export const reply = (status: number, data: object) => NextResponse.json(data, { status, headers });
 
-const REPOSITORY = /^[A-Za-z0-9_][A-Za-z0-9_.-]{0,254}\/[A-Za-z0-9_][A-Za-z0-9_.-]{0,254}$/;
+export const REPOSITORY = /^[A-Za-z0-9_][A-Za-z0-9_.-]{0,254}\/[A-Za-z0-9_][A-Za-z0-9_.-]{0,254}$/;
 
 export const ERROR_STATUS: Record<string, number> = {
   forgejo_not_connected: 409,
@@ -33,6 +33,14 @@ export const ERROR_STATUS: Record<string, number> = {
   branch_not_found: 404,
   branch_protected: 409,
   branch_exists: 409,
+  default_branch: 409,
+  branch_has_open_pull: 409,
+  invalid_name: 422,
+  invalid_ref: 422,
+  ref_not_found: 404,
+  tag_exists: 409,
+  release_exists: 409,
+  release_not_found: 404,
   file_exists: 409,
   file_changed: 409,
   secret_in_change: 422,

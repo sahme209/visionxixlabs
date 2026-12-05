@@ -7,7 +7,12 @@ import {AgentApprovedActions} from "../components/AgentApprovedActions";
 import { aiUsageText } from "../lib/aiUsageText";
 import { DictationButton } from "../components/DictationButton";
 import { AgentAttachButton } from "../components/AgentAttachButton";
+import { type ComposerImage, prepareComposerImage, selectImageFiles, splitImageNotes } from "../lib/agentImageAttachments";
+import { AgentModeMenu } from "../components/AgentModeMenu";
+import { AgentPlanCard, isPlanAction, latestAgentPlan } from "../components/AgentPlanCard";
+import { AgentBuildWorkspace, BuildWriteCard, buildWriteEvents, interleaveWrites, isBuildWorkspaceAction } from "../components/AgentBuildWorkspace";
 import { appendTranscript } from "../lib/dictation";
+import { applyMention, mentionAt, rankMentionFiles, type MentionQuery } from "../lib/fileMentions";
 import {useDismissibleDetails} from "../lib/useDismissibleDetails";
 import { Disclosure } from "../components/Disclosure";
 import {AgentMessageContent} from "../components/AgentMessageContent";
@@ -24,8 +29,8 @@ import { AgentModelSelector } from "../components/AgentModelSelector";
 import { agentModelChoices, modelPreferenceKey, type AgentModelChoice } from "../lib/agentModelSelection";
 import { AgentGithubReceipts, isGithubReceiptAction } from "../components/AgentGithubReceipts";
 import { AgentRestartReceipts } from "../components/AgentRestartReceipts";
-import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
-import { ArrowRight } from "lucide-react";
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { ArrowUp, Check, Copy, Image as ImageIcon, Loader2, Pencil, RotateCcw, X } from "lucide-react";
 import { Badge, riskToneFor } from "../components/Primitives";
 import { desktopClient, type AgentSkillCatalogItem, type DeploymentWindowNow, type VerifiedDesktopIdentity } from "../lib/desktopClient";
 import { normalizeAiProviderStatus } from "../lib/aiProviderStatus";
@@ -41,11 +46,18 @@ import { plainError } from "../lib/errorMessages";
  * Approval records the review only; requester execution is separate.
  */
 
+/** Automatic continuations per request in Build mode (each is one more step budget). */
+export const MAX_AUTO_CONTINUES = 5;
+export const AUTO_CONTINUE_INSTRUCTION = "Continue from where you stopped.";
+
 interface QueuedAgentMessage {
   id: number;
   conversationId: string;
   instruction: string;
   requestKey: string;
+  /** Sent by the app to keep a Build-mode task going, not typed by the person. */
+  auto?: true;
+  images?: ComposerImage[];
 }
 
 interface ChatTurn {
@@ -54,7 +66,11 @@ interface ChatTurn {
   content: string;
   createdAt?: string;
   actionProposalId?: string | null;
+  /** Thumbnails for a message sent in this session; saved turns keep only names. */
+  images?: ReadonlyArray<{ name: string; previewUrl: string }>;
 }
+
+const IMAGE_ONLY_INSTRUCTION = "Take a look at the attached image.";
 
 interface Proposal {
   id: string;
@@ -104,10 +120,10 @@ interface EnvironmentOption {
 }
 
 const OPERATION_MODES = [
-  { id: "build", label: "Build", description: "Ask anything and build freely in dev: the Agent creates its own v19/ branches, commits and opens pull requests right away · staging, production, environments and CI/CD files still need an approval · up to 12 decision steps" },
-  { id: "inspect", label: "Inspect", description: "Read-only evidence · up to 2 decision steps" },
-  { id: "engineer", label: "Engineer", description: "GitHub change proposals require approval · up to 4 decision steps" },
-  { id: "deepops", label: "DeepOps", description: "Complex operational proposals require approval · up to 6 decision steps" },
+  { id: "build", label: "Build", description: "Ask anything and build in dev. Branches, commits and pull requests run right away; merging, staging and production wait for an approval." },
+  { id: "inspect", label: "Inspect", description: "Read and answer only. Nothing is changed or proposed." },
+  { id: "engineer", label: "Engineer", description: "Proposes code changes as pull requests you approve first." },
+  { id: "deepops", label: "DeepOps", description: "Plans larger operational changes; each one waits for an approval." },
 ] as const;
 
 const TOOL_LABELS: Record<string, string> = {
@@ -277,6 +293,11 @@ function AgentChatSession({ onOpenSettings, identity, active, compact = false, d
   const [turns, setTurns] = useState<ChatTurn[]>([]);
   const [restartActions, setRestartActions] = useState<Proposal[]>([]);
   const [githubActions, setGithubActions] = useState<Proposal[]>([]);
+  /** Build-mode writes already run on the Agent's own branch: drives the IDE-style workspace. */
+  const [buildActions, setBuildActions] = useState<Proposal[]>([]);
+  const [buildWorkspaceHidden, setBuildWorkspaceHidden] = useState(false);
+  const [buildFocus, setBuildFocus] = useState<{ path: string; nonce: number } | null>(null);
+  const [planActions, setPlanActions] = useState<Array<{ id: string; toolName: string; status: string; resultJson?: unknown }>>([]);
   const [approvedActions, setApprovedActions] = useState<Proposal[]>([]);
   const decisionEpoch = useRef(0);
   const conversationEpoch = useRef(0);
@@ -322,11 +343,29 @@ function AgentChatSession({ onOpenSettings, identity, active, compact = false, d
   const processedLocalCode = useRef<AgentLocalCodeRequest | undefined>(undefined);
   const [sending, setSending] = useState(false);
   const [queuedMessages, setQueuedMessages] = useState<QueuedAgentMessage[]>([]);
+  const [pendingImages, setPendingImages] = useState<ComposerImage[]>([]);
+  const [imageNotice, setImageNotice] = useState<string | null>(null);
+  const [draggingImage, setDraggingImage] = useState(false);
   const [queuePaused, setQueuePaused] = useState(false);
   const nextQueueId = useRef(0);
+  /** Automatic "continue" rounds since the person last sent something themselves. */
+  const autoContinues = useRef(0);
   const [newMessageBehavior, setNewMessageBehavior] = useState<"queue" | "interrupt">("queue");
   const [toolActivity, setToolActivity] = useState<AgentToolActivity[]>([]);
+  // Like Claude Code and Codex: a live timer while the Agent works, then "Worked for 42s" on its answer.
+  const workStartedAt = useRef<number | null>(null);
+  const toolActivityRef = useRef<AgentToolActivity[]>([]);
+  toolActivityRef.current = toolActivity;
+  const [workSummary, setWorkSummary] = useState<{ conversationId: string; reply: string; seconds: number; steps: number } | null>(null);
+  const [elapsed, setElapsed] = useState(0);
   useEffect(() => { if (!sending) setToolActivity([]); }, [sending, transportContext]);
+  useEffect(() => {
+    if (!sending) { setElapsed(0); return; }
+    const tick = () => setElapsed(workStartedAt.current === null ? 0 : Math.floor((Date.now() - workStartedAt.current) / 1000));
+    tick();
+    const interval = window.setInterval(tick, 1000);
+    return () => window.clearInterval(interval);
+  }, [sending]);
   const [error, setError] = useState<string | null>(null);
   const [decidingId, setDecidingId] = useState<string | null>(null);
   const [agentProfile, setAgentProfile] = useState<AgentProfileId>("general");
@@ -383,6 +422,9 @@ function AgentChatSession({ onOpenSettings, identity, active, compact = false, d
   const [filePath, setFilePath] = useState("");
   const [manualFilePath, setManualFilePath] = useState(false);
   const [fileOptions, setFileOptions] = useState<GitHubFileOption[]>([]);
+  const [mention, setMention] = useState<MentionQuery | null>(null);
+  const [mentionIndex, setMentionIndex] = useState(0);
+  const mentionListId = useId();
   const [fileCatalogLoading, setFileCatalogLoading] = useState(false);
   const [fileCatalogTruncated, setFileCatalogTruncated] = useState(false);
   const [fileCatalogError, setFileCatalogError] = useState<string | null>(null);
@@ -464,7 +506,7 @@ function AgentChatSession({ onOpenSettings, identity, active, compact = false, d
               setPendingProposal([...conversation.data.actions].reverse().find((action) => action.status === "proposed") ?? null);
               setEvidenceActions(conversation.data.actions.filter((action) => action.riskLevel === "low"));
               setRestartActions(conversation.data.actions.filter((action) => action.toolName === "trigger_aws_deploy"));
-              setGithubActions(conversation.data.actions.filter(isGithubReceiptAction));
+              setGithubActions(conversation.data.actions.filter(isGithubReceiptAction)); setBuildActions(conversation.data.actions.filter(isBuildWorkspaceAction)); setPlanActions(conversation.data.actions.filter(isPlanAction));
               setApprovedActions(conversation.data.actions.filter(action => action.status === "approved"));
             } else {
               setError("The most recent Agent conversation could not be reopened.");
@@ -810,7 +852,7 @@ function AgentChatSession({ onOpenSettings, identity, active, compact = false, d
       setPendingProposal([...result.data.actions].reverse().find((action) => action.status === "proposed") ?? null);
       setEvidenceActions(result.data.actions.filter((action) => action.riskLevel === "low"));
       setRestartActions(result.data.actions.filter((action) => action.toolName === "trigger_aws_deploy"));
-      setGithubActions(result.data.actions.filter(isGithubReceiptAction));
+      setGithubActions(result.data.actions.filter(isGithubReceiptAction)); setBuildActions(result.data.actions.filter(isBuildWorkspaceAction)); setPlanActions(result.data.actions.filter(isPlanAction));
       setApprovedActions(result.data.actions.filter(action => action.status === "approved"));
       setLatestUsage(null); setLatestIssue(null);
       setStreamingDraft("");
@@ -855,7 +897,7 @@ function AgentChatSession({ onOpenSettings, identity, active, compact = false, d
         setPendingProposal([...result.data.actions].reverse().find(action => action.status === "proposed") ?? null);
         setEvidenceActions(result.data.actions.filter(action => action.riskLevel === "low"));
         setRestartActions(result.data.actions.filter(action => action.toolName === "trigger_aws_deploy"));
-        setGithubActions(result.data.actions.filter(isGithubReceiptAction));
+        setGithubActions(result.data.actions.filter(isGithubReceiptAction)); setBuildActions(result.data.actions.filter(isBuildWorkspaceAction)); setPlanActions(result.data.actions.filter(isPlanAction));
         setApprovedActions(result.data.actions.filter(action => action.status === "approved"));
       } catch {
         if (manual && owned()) setDecisionRefreshNote("The decision could not be verified. Try refreshing again.");
@@ -903,9 +945,39 @@ function AgentChatSession({ onOpenSettings, identity, active, compact = false, d
       setConversations((current) => [summary, ...current]);
       activeConversation.current = result.data.id;
       setConversationId(result.data.id); setTurns([]); setPendingProposal(null);
-      setEvidenceActions([]); setRestartActions([]); setGithubActions([]); setApprovedActions([]); setLatestUsage(null); setLatestIssue(null); setInput("");
+      setEvidenceActions([]); setRestartActions([]); setGithubActions([]); setBuildActions([]); setPlanActions([]); setBuildFocus(null); setApprovedActions([]); setLatestUsage(null); setLatestIssue(null); setInput(""); setPendingImages([]); setImageNotice(null);
     } catch {
       if (generation === conversationEpoch.current && context === desktopClient.config) { activeConversation.current = conversationId; setError("A new conversation could not be started."); }
+    } finally { if (generation === conversationEpoch.current && context === desktopClient.config) setLoadingConversation(false); }
+  }
+
+  // Edit or retry a message the way Claude, ChatGPT and Cursor do: branch the
+  // conversation just before that message and send the new text from there.
+  // The original conversation and its recorded actions stay as they were.
+  const pendingResend = useRef<{ conversationId: string; text: string } | null>(null);
+  async function editFrom(turnId: string, text: string) {
+    if (transportContext !== desktopClient.config || !conversationId || !text.trim()) return;
+    if (renamingBusy || sending || loadingConversation || pendingProposal || !rememberCurrentDraft()) return;
+    const index = turns.findIndex(turn => turn.id === turnId && turn.role === "user");
+    if (index < 0 || turnId.startsWith("local_")) return;
+    const kept = turns.slice(0, index);
+    setQueuePaused(true);
+    const generation = ++conversationEpoch.current, context = desktopClient.config, source = conversationId;
+    decisionEpoch.current += 1; activeConversation.current = null; setDecidingId(null);
+    setLoadingConversation(true); setError(null);
+    try {
+      const result = await desktopClient.forkAgentConversation(source, turnId);
+      if (generation !== conversationEpoch.current || context !== desktopClient.config) return;
+      if (!result.ok) { activeConversation.current = source; setError(plainError(result.error)); return; }
+      const summary: ConversationSummary = { id: result.data.id, title: result.data.title, createdAt: result.data.createdAt, turnCount: result.data.copiedTurns, updatedAt: result.data.createdAt };
+      setConversations((current) => [summary, ...current]);
+      activeConversation.current = result.data.id;
+      pendingResend.current = { conversationId: result.data.id, text: text.trim() };
+      setConversationId(result.data.id); setTurns(kept); setPendingProposal(null);
+      setEvidenceActions([]); setRestartActions([]); setGithubActions([]); setBuildActions([]); setPlanActions([]); setBuildFocus(null); setApprovedActions([]); setLatestUsage(null); setLatestIssue(null);
+      setInput(text.trim());
+    } catch {
+      if (generation === conversationEpoch.current && context === desktopClient.config) { activeConversation.current = source; setError("That message could not be edited. Your conversation is unchanged."); }
     } finally { if (generation === conversationEpoch.current && context === desktopClient.config) setLoadingConversation(false); }
   }
 
@@ -915,6 +987,51 @@ function AgentChatSession({ onOpenSettings, identity, active, compact = false, d
   const requestConfigurationId = useId();
   const composerRef = useRef<HTMLTextAreaElement>(null);
   useEffect(() => { followsLatest.current = true; setNewActivity(false); setRenamingBusy(false); }, [conversationId]);
+  // Build mode: each write is recorded the moment it runs, so re-read the
+  // conversation while the Agent works and let files appear in the build
+  // workspace live, the way an IDE agent shows them. Read-only; turns and
+  // proposals keep their normal end-of-turn refresh.
+  useEffect(() => {
+    if (!active || !sending || operationMode !== "build" || !conversationId) return;
+    const owner = conversationId, context = desktopClient.config;
+    let cancelled = false, inFlight = false;
+    const poll = async () => {
+      if (inFlight) return;
+      inFlight = true;
+      try {
+        const result = await desktopClient.getAgentConversation(owner);
+        if (!cancelled && result.ok && activeConversation.current === owner && desktopClient.config === context) { setBuildActions(result.data.actions.filter(isBuildWorkspaceAction)); setPlanActions(result.data.actions.filter(isPlanAction)); }
+      } catch { /* the end-of-turn refresh stays authoritative */ } finally { inFlight = false; }
+    };
+    const interval = window.setInterval(() => void poll(), 2500);
+    return () => { cancelled = true; window.clearInterval(interval); };
+  }, [active, sending, operationMode, conversationId]);
+  useEffect(() => { setBuildWorkspaceHidden(false); setBuildFocus(null); }, [conversationId]);
+  const buildFileCount = buildActions.filter(action => action.status === "executed" && action.toolName.startsWith("commit_github_file")).length;
+  const lastUserTurn = (() => { const turn = [...turns].reverse().find(entry => entry.role === "user"); return turn && !turn.id.startsWith("local_") ? turn : undefined; })();
+  const lastAssistantTurnId = turns.length > 0 && turns[turns.length - 1].role === "assistant" ? turns[turns.length - 1].id : null;
+  const mentionMatches = useMemo(() => mention ? rankMentionFiles(fileOptions.map(file => file.path), mention.query) : [], [mention, fileOptions]);
+  const mentionOpen = mention !== null && mentionMatches.length > 0;
+  function chooseMention(path: string) {
+    if (!mention) return;
+    const next = applyMention(input, mention, path);
+    setInput(next.text); setMention(null); setMentionIndex(0);
+    requestAnimationFrame(() => { const field = composerRef.current; if (field) { field.focus(); field.setSelectionRange(next.caret, next.caret); } });
+  }
+  function trackMention(field: HTMLTextAreaElement) {
+    const found = field.selectionStart === field.selectionEnd ? mentionAt(field.value, field.selectionStart) : null;
+    setMention(found); setMentionIndex(0);
+  }
+  const latestPlan = useMemo(() => latestAgentPlan(planActions), [planActions]);
+  const chatTimeline = useMemo(() => interleaveWrites(turns, buildWriteEvents(buildActions)), [turns, buildActions]);
+  const showBuildWorkspace = operationMode === "build" && !compact && !buildWorkspaceHidden && (buildFileCount > 0 || (sending && buildActions.length > 0));
+  // Opening the workspace narrows the chat; keep the latest message in view.
+  useEffect(() => {
+    if (!showBuildWorkspace) return;
+    followsLatest.current = true; setNewActivity(false);
+    const frame = window.requestAnimationFrame(() => scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight }));
+    return () => window.cancelAnimationFrame(frame);
+  }, [showBuildWorkspace]);
   useEffect(() => {
     if (followsLatest.current) scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: sending ? "auto" : "smooth" });
     else setNewActivity(true);
@@ -929,21 +1046,36 @@ function AgentChatSession({ onOpenSettings, identity, active, compact = false, d
   const selectedModelUnavailable = modelOptions.find(option => option.key === selectedModel)?.unavailableReason;
   const currentQueue = queuedMessages.filter(message => message.conversationId === conversationId);
   const retainedRequest = conversationId ? retainedRequests.get(conversationId) : undefined;
-  const submissionDisabled = renamingBusy || modelState !== "ready" || !selectedModel || Boolean(selectedModelUnavailable) || loadingConversation || (needsRecovery && !sending) || !input.trim() || !conversationId || Boolean(pendingProposal) || (composerMode === "code" && (!repositoryFullName.includes("/") || !branch.trim() || !filePath.trim()));
+  const submissionDisabled = renamingBusy || modelState !== "ready" || !selectedModel || Boolean(selectedModelUnavailable) || loadingConversation || (needsRecovery && !sending) || (!input.trim() && pendingImages.length === 0) || !conversationId || Boolean(pendingProposal) || (composerMode === "code" && (!repositoryFullName.includes("/") || !branch.trim() || !filePath.trim()));
   const queuedConfigurationMatches = !currentQueue.length || currentQueue[0].requestKey === requestKey;
 
   useEffect(() => {
     if (!queuedConfigurationMatches) setQueuePaused(true);
   }, [queuedConfigurationMatches]);
 
+  /** Paste, drop or the image picker: scale, encode and show as thumbnails. */
+  async function addImageFiles(files: readonly File[]) {
+    if (!files.length || loadingConversation || !conversationId || pendingProposal) return;
+    const { accepted, message } = selectImageFiles(files, pendingImages.length);
+    setImageNotice(message);
+    const prepared: ComposerImage[] = [];
+    for (const file of accepted) {
+      try { prepared.push(await prepareComposerImage(file)); }
+      catch (error) { setImageNotice(error instanceof Error && error.message === "image_too_large" ? `${file.name || "That image"} is too large to send, even after resizing.` : `${file.name || "That image"} couldn't be read.`); }
+    }
+    if (prepared.length) setPendingImages(current => [...current, ...prepared].slice(0, 4));
+  }
+
   function queueDraft() {
-    const instruction = input.trim();
+    const images = pendingImages;
+    const instruction = input.trim() || (images.length ? IMAGE_ONLY_INSTRUCTION : "");
     if (!active || !conversationId || !instruction || loadingConversation || pendingProposal || selectedModelUnavailable) return;
     if (queuedMessages.length >= 20 || queuedMessages.reduce((sum, item) => sum + item.instruction.length, 0) + instruction.length > 500000) {
       setError("The message queue is full. Your draft has been retained; send or remove queued work first."); return;
     }
-    setQueuedMessages(current => [...current, { id: ++nextQueueId.current, conversationId, instruction, requestKey }]);
+    setQueuedMessages(current => [...current, { id: ++nextQueueId.current, conversationId, instruction, requestKey, ...(images.length ? { images } : {}) }]);
     setInput("");
+    setPendingImages([]);
     if (sending && newMessageBehavior === "interrupt") {
       setQueuePaused(true);
       messageAbort.current?.abort();
@@ -964,9 +1096,17 @@ function AgentChatSession({ onOpenSettings, identity, active, compact = false, d
     void send(head);
   }, [queuedMessages, conversationId, active, sending, queuePaused, loadingConversation, needsRecovery, pendingProposal, decidingId, modelState, selectedModel, selectedModelUnavailable, requestKey]);
 
+  useEffect(() => {
+    const pending = pendingResend.current;
+    if (!pending || pending.conversationId !== conversationId || loadingConversation || sending || input.trim() !== pending.text) return;
+    pendingResend.current = null;
+    void send();
+  });
+
   async function send(queued?: QueuedAgentMessage) {
     if (transportContext !== desktopClient.config) return;
-    const instruction = queued?.instruction ?? input.trim();
+    const images = queued ? queued.images ?? [] : pendingImages;
+    const instruction = queued?.instruction ?? (input.trim() || (images.length ? IMAGE_ONLY_INSTRUCTION : ""));
     if (renamingBusy || !active || modelState !== "ready" || !selectedModel || !instruction || !conversationId || activeConversation.current !== conversationId || loadingConversation || sending || pendingProposal || messageAbort.current || recoveryRef.current.has(conversationId) || (composerMode === "code" && (!repositoryFullName.includes("/") || !branch.trim() || !filePath.trim()))) return;
     const choice = modelOptions.find(option => option.key === selectedModel);
     if (!choice || choice.unavailableReason) return;
@@ -986,17 +1126,21 @@ function AgentChatSession({ onOpenSettings, identity, active, compact = false, d
       setError("Recovery draft capacity reached. Dismiss a retained copy or shorten this request before sending. Your draft has been kept.");
       return;
     }
+    if (!queued?.auto) autoContinues.current = 0;
     if (queued) {
       setQueuedMessages(current => current.filter(message => message.id !== queued.id));
     } else {
       conversationDrafts.current.delete(conversationId);
       setInput("");
+      setPendingImages([]);
+      setImageNotice(null);
     }
     setQueuePaused(false);
     setLatestIssue(null);
     setError(null);
-    setTurns((prev) => [...prev, { id: `local_${Date.now()}`, role: "user", content: instruction }]);
+    setTurns((prev) => [...prev, { id: `local_${Date.now()}`, role: "user", content: instruction, ...(images.length ? { images: images.map(({ name, previewUrl }) => ({ name, previewUrl })) } : {}) }]);
     setToolActivity([]);
+    workStartedAt.current = Date.now();
     setSending(true);
     setStreamingDraft("");
     const controller = new AbortController();
@@ -1016,7 +1160,7 @@ function AgentChatSession({ onOpenSettings, identity, active, compact = false, d
         agentProfile,
       }, choice.preferredModel, { signal: controller.signal, onDraft: text => { if (owned() && !controller.signal.aborted) setStreamingDraft(text); }, onActivity: activity => {
         if (owned() && !controller.signal.aborted) setToolActivity(current => [...current.filter(item => item.step !== activity.step), activity]);
-      } });
+      } }, ...(images.length ? [images] as [typeof images] : [] as []));
       if (!owned() || messageAbort.current !== controller) return;
       if (controller.signal.aborted) {
         setError("Request stopped. Completed work remains recorded; reload this conversation before trying again.");
@@ -1029,6 +1173,7 @@ function AgentChatSession({ onOpenSettings, identity, active, compact = false, d
       retainRequest(ownerConversation, "");
       requireRecovery(ownerConversation, false);
       setTurns((prev) => [...prev, { id: `local_${Date.now()}_r`, role: "assistant", content: result.data.reply }]);
+      if (workStartedAt.current !== null) setWorkSummary({ conversationId: ownerConversation, reply: result.data.reply, seconds: Math.max(1, Math.round((Date.now() - workStartedAt.current) / 1000)), steps: toolActivityRef.current.length });
       setPendingProposal(result.data.proposal && result.data.proposal.status === "proposed" ? result.data.proposal : null);
       setLatestUsage(result.data.usage);
       if (result.data.issue) setLatestIssue({code: result.data.issue, instruction, conversationId: ownerConversation});
@@ -1038,8 +1183,19 @@ function AgentChatSession({ onOpenSettings, identity, active, compact = false, d
         queueContinuationVerified = !result.data.issue && Boolean(result.data.usage) && !result.data.proposal && !refreshed.data.actions.some(action => action.status === "proposed");
         setEvidenceActions(refreshed.data.actions.filter((action) => action.riskLevel === "low"));
         setRestartActions(refreshed.data.actions.filter((action) => action.toolName === "trigger_aws_deploy"));
-        setGithubActions(refreshed.data.actions.filter(isGithubReceiptAction));
+        setGithubActions(refreshed.data.actions.filter(isGithubReceiptAction)); setBuildActions(refreshed.data.actions.filter(isBuildWorkspaceAction)); setPlanActions(refreshed.data.actions.filter(isPlanAction));
         setApprovedActions(refreshed.data.actions.filter(action => action.status === "approved"));
+        // Saved turns carry real ids, so Edit and Retry work on the message just sent.
+        const savedTurns = Array.isArray(refreshed.data.turns) ? refreshed.data.turns.filter((turn): turn is typeof turn & { role: ChatTurn["role"] } => turn.role === "user" || turn.role === "assistant" || turn.role === "tool_result") : [];
+        const savedLast = savedTurns[savedTurns.length - 1];
+        if (savedLast && savedLast.role === "assistant" && savedLast.content === result.data.reply) setTurns(savedTurns);
+        // Build mode never stops in dev just because a long task used its step
+        // budget: queue a "continue" (bounded per request) the way an IDE
+        // agent keeps going. Stop, a proposal or any issue ends the chain.
+        if (queueContinuationVerified && result.data.continuable === true && operationMode === "build" && autoContinues.current < MAX_AUTO_CONTINUES) {
+          autoContinues.current += 1;
+          setQueuedMessages(current => [{ id: ++nextQueueId.current, conversationId: ownerConversation, instruction: AUTO_CONTINUE_INSTRUCTION, requestKey, auto: true }, ...current]);
+        }
       }
       setConversations((current) => {
         const selected = current.find((conversation) => conversation.id === conversationId);
@@ -1111,7 +1267,7 @@ function AgentChatSession({ onOpenSettings, identity, active, compact = false, d
         if (generation !== decisionEpoch.current || context !== desktopClient.config || activeConversation.current !== ownerConversation) return;
         if (refreshed.ok && refreshed.data.id === conversationId) {
           setRestartActions(refreshed.data.actions.filter(action => action.toolName === "trigger_aws_deploy"));
-          setGithubActions(refreshed.data.actions.filter(isGithubReceiptAction));
+          setGithubActions(refreshed.data.actions.filter(isGithubReceiptAction)); setBuildActions(refreshed.data.actions.filter(isBuildWorkspaceAction)); setPlanActions(refreshed.data.actions.filter(isPlanAction));
           setApprovedActions(refreshed.data.actions.filter(action => action.status === "approved"));
         }
         else setError("The decision is saved, but its workflow receipt could not be read. Reopen the conversation; do not approve again.");
@@ -1125,7 +1281,7 @@ function AgentChatSession({ onOpenSettings, identity, active, compact = false, d
     }
   }
 
-  return (
+  const chatPanel = (
     <div className={`agent-workspace flex-1 flex flex-col min-h-0 min-w-0 overflow-hidden bg-axiom-bg ${compact ? "agent-workspace-compact" : ""}`}>
       <div className="agent-conversation-bar flex flex-wrap items-center gap-2 border-b border-white/6 px-3 py-3">
         <label className="flex min-w-[160px] flex-1 items-center gap-2 text-[11px] text-zinc-500">
@@ -1277,28 +1433,41 @@ function AgentChatSession({ onOpenSettings, identity, active, compact = false, d
       <div ref={scrollRef} role="region" aria-label="Agent conversation messages" tabIndex={0} onScroll={event => {const pane = event.currentTarget; followsLatest.current = pane.scrollHeight - pane.scrollTop - pane.clientHeight < 96; if (followsLatest.current) setNewActivity(false);}} className="h-full overflow-y-auto px-5 py-5">
         <div className="max-w-3xl mx-auto space-y-5">
           {turns.length === 0 && (
-            <div className="rounded-2xl border border-white/6 bg-white/2 p-6 text-center">
-              <p className="text-sm text-zinc-200">Ask, research or build</p>
-              <p className="mt-2 text-xs text-zinc-500 leading-5">
-                Type below, or start from one of these. Changes always come back to you as a proposal to approve first.
+            <div className="agent-empty-state text-center">
+              <h2 className="agent-empty-title">{operationMode === "build" ? "What should we build?" : "What can I help with?"}</h2>
+              <p className="agent-empty-lede">
+                {operationMode === "build"
+                  ? "Ask anything, attach files, or describe what to build. In Build mode the Agent works on its own v19/ branch and shows each file as it writes it; merging, staging and production wait for an approval."
+                  : "Type below, or start from one of these. Changes always come back to you as a proposal to approve first."}
               </p>
-              <div className="mt-5 flex flex-wrap justify-center gap-2" role="group" aria-label="Suggested Agent requests">
-                <button data-help-id="agent.workspace.suggest-review-repository" type="button" disabled={!repositoryFullName || sending || loadingConversation} onClick={() => { setComposerMode("chat"); setInput("Review this repository and tell me the highest-impact improvements."); }} className="rounded-full border border-white/10 bg-white/[0.035] px-3 py-2 text-xs text-zinc-300 hover:bg-white/[0.07] disabled:cursor-not-allowed disabled:opacity-35">Review repository</button>
-                <button data-help-id="agent.workspace.suggest-deploy-readiness" type="button" disabled={!repositoryFullName || !environmentId || sending || loadingConversation} onClick={() => { setComposerMode("chat"); setInput("Check whether the selected repository is ready to deploy to the selected environment."); }} className="rounded-full border border-white/10 bg-white/[0.035] px-3 py-2 text-xs text-zinc-300 hover:bg-white/[0.07] disabled:cursor-not-allowed disabled:opacity-35">Check deploy readiness</button>
-                <button data-help-id="agent.workspace.suggest-connections" type="button" disabled={sending || loadingConversation} onClick={() => { setComposerMode("chat"); setInput("Show me which systems are connected and what needs attention."); }} className="rounded-full border border-white/10 bg-white/[0.035] px-3 py-2 text-xs text-zinc-300 hover:bg-white/[0.07] disabled:cursor-not-allowed disabled:opacity-35">Check connections</button>
+              <div className="agent-empty-chips" role="group" aria-label="Suggested Agent requests">
+                <button data-help-id="agent.workspace.suggest-review-repository" type="button" disabled={!repositoryFullName || sending || loadingConversation} onClick={() => { setComposerMode("chat"); setInput("Review this repository and tell me the highest-impact improvements."); }} className="agent-empty-chip">Review repository</button>
+                <button data-help-id="agent.workspace.suggest-deploy-readiness" type="button" disabled={!repositoryFullName || !environmentId || sending || loadingConversation} onClick={() => { setComposerMode("chat"); setInput("Check whether the selected repository is ready to deploy to the selected environment."); }} className="agent-empty-chip">Check deploy readiness</button>
+                <button data-help-id="agent.workspace.suggest-connections" type="button" disabled={sending || loadingConversation} onClick={() => { setComposerMode("chat"); setInput("Show me which systems are connected and what needs attention."); }} className="agent-empty-chip">Check connections</button>
               </div>
               {(!repositoryFullName || !environmentId) && <p className="agent-suggestion-hint">{!repositoryFullName ? "Open Workspace context above and pick a repository to review it or check deploy readiness." : "Open Workspace context above and pick an environment to check deploy readiness."}</p>}
             </div>
           )}
-          {turns.map((turn) => <ChatBubble key={turn.id} turn={turn.role === "tool_result" && restartActions.some(action => action.id === turn.actionProposalId && action.status === "executed") ? { ...turn, content: "ECS restart workflow request recorded. Service outcome and application health remain unverified." } : turn} />)}
-          {sending && toolActivity.length > 0 && <section aria-label="Agent task progress" className="rounded-xl border border-white/10 px-4 py-3 text-xs text-zinc-400">
-            <p className="mb-2 text-zinc-300">Reading workspace evidence</p>
-            <ol aria-live="polite">{toolActivity.map(activity => <li key={activity.step}>
-              {AGENT_TOOL_ACTIVITY_LABELS[activity.toolName]} · {activity.state === "running" ? "In progress" : activity.state === "completed" ? "Read completed" : "Read failed"}
+          {chatTimeline.map((entry) => entry.kind === "write"
+            ? <BuildWriteCard key={`write-${entry.event.actionId}`} event={entry.event} onOpenFile={path => { setBuildWorkspaceHidden(false); setBuildFocus(current => ({ path, nonce: (current?.nonce ?? 0) + 1 })); }} />
+            : <ChatBubble key={entry.turn.id} actionsDisabled={sending || loadingConversation || Boolean(pendingProposal) || renamingBusy} onEdit={text => void editFrom(entry.turn.id, text)} onRetry={entry.turn.id === lastAssistantTurnId && lastUserTurn ? () => void editFrom(lastUserTurn.id, splitImageNotes(lastUserTurn.content).text || IMAGE_ONLY_INSTRUCTION) : undefined} workSummary={entry.turn.id === lastAssistantTurnId && workSummary && workSummary.conversationId === conversationId && workSummary.reply === entry.turn.content ? workSummary : undefined} turn={entry.turn.role === "tool_result" && restartActions.some(action => action.id === entry.turn.actionProposalId && action.status === "executed") ? { ...entry.turn, content: "ECS restart workflow request recorded. Service outcome and application health remain unverified." } : entry.turn} />)}
+          {latestPlan && <AgentPlanCard steps={latestPlan} live={sending} />}
+          {sending && toolActivity.length > 0 && <section aria-label="Agent task progress" className="agent-steps rounded-xl border border-white/10 px-4 py-3 text-xs text-zinc-400">
+            <p className="mb-2 text-zinc-300">Working · {formatElapsed(elapsed)}</p>
+            <ol aria-live="polite">{toolActivity.map(activity => <li key={activity.step} className={`agent-step agent-step-${activity.state}`}>
+              {activity.state === "running" ? <Loader2 size={12} className="agent-step-spin" aria-hidden="true" /> : activity.state === "completed" ? <Check size={12} aria-hidden="true" /> : <X size={12} aria-hidden="true" />}
+              <span>{AGENT_TOOL_ACTIVITY_LABELS[activity.toolName]} · {activity.state === "running" ? "In progress" : activity.state === "completed" ? "Read completed" : "Read failed"}</span>
             </li>)}</ol>
-            <p className="mt-2 text-[10px] text-zinc-500">Progress only. Changes still require a reviewed proposal and approval.</p>
+            <p className="mt-2 text-[10px] text-zinc-500">{operationMode === "build" ? "Progress only. Work on v19/ branches runs right away; merging, staging and production wait for an approval." : "Progress only. Changes still require a reviewed proposal and approval."}</p>
           </section>}
-          {sending && <div className="rounded-xl border border-white/15 bg-white/3 px-4 py-3" role="group" aria-label="Agent response in progress">
+          {sending && operationMode === "build" && <div role="group" aria-label="Agent response in progress" className="agent-assistant-message w-full min-w-0 text-sm leading-7 text-zinc-100">
+            <div className="flex items-center justify-between gap-4">
+              <p role="status" className="flex items-center gap-2 text-xs text-zinc-400"><span className="agent-build-live-dot" aria-hidden="true" />{buildActions.length > 0 ? "V19 is building" : streamingDraft ? "V19 is answering" : "V19 is thinking"}<span className="text-zinc-500 tabular-nums" aria-hidden="true">{formatElapsed(elapsed)}</span></p>
+              <button data-help-id="agent.workspace.stop-response" type="button" onClick={() => messageAbort.current?.abort()} aria-label="Stop response" className="rounded-sm border border-white/15 px-2 py-1 text-xs text-zinc-300">Stop</button>
+            </div>
+            {streamingDraft && <p className="mt-2 whitespace-pre-wrap wrap-break-word text-zinc-200">{streamingDraft}<span className="agent-stream-caret" aria-hidden="true" /></p>}
+          </div>}
+          {sending && operationMode !== "build" && <div className="rounded-xl border border-white/15 bg-white/3 px-4 py-3" role="group" aria-label="Agent response in progress">
             <div className="flex items-center justify-between gap-4"><p className="text-xs text-zinc-200" role="status">Draft · decision and usage verification pending</p><button data-help-id="agent.workspace.stop-response" type="button" onClick={() => messageAbort.current?.abort()} className="rounded-sm border border-white/15 px-2 py-1 text-xs text-zinc-300">Stop response</button></div>
             {streamingDraft && <p className="mt-3 whitespace-pre-wrap wrap-break-word text-sm text-zinc-300">{streamingDraft}</p>}
             <p className="mt-2 text-[11px] text-zinc-500">Draft text does not approve or execute changes. Completed work remains recorded if you stop.</p>
@@ -1316,7 +1485,7 @@ function AgentChatSession({ onOpenSettings, identity, active, compact = false, d
           />
           <AgentGithubReceipts key={`github-${conversationId}`} actions={githubActions} />
           <AgentRestartReceipts key={conversationId} conversationId={conversationId} actions={restartActions} />
-          {evidenceActions.length > 0 && <EvidencePanel actions={evidenceActions.slice(-8)} />}
+          {evidenceActions.some(action => !isPlanAction(action)) && <EvidencePanel actions={evidenceActions.filter(action => !isPlanAction(action)).slice(-8)} />}
           {latestIssue && latestIssue.conversationId === conversationId && <section aria-label="Agent request needs attention" className="rounded-xl border border-amber-300/20 bg-amber-300/3 p-4">
             <p className="text-xs font-medium text-amber-200">Request needs attention</p>
             <p className="mt-2 text-xs leading-5 text-zinc-400">The service reported a request failure. Queued work is paused; no automatic retry is scheduled. Review recorded activity before trying again.</p>
@@ -1369,7 +1538,7 @@ function AgentChatSession({ onOpenSettings, identity, active, compact = false, d
               {queuePaused && <button data-help-id="agent.workspace.resume-queue" type="button" disabled={sending || needsRecovery || loadingConversation || Boolean(pendingProposal) || !queuedConfigurationMatches} onClick={() => setQueuePaused(false)} className="text-zinc-200 underline disabled:opacity-40">Resume queue</button>}
             </div>
             {(queuePaused || !queuedConfigurationMatches) && <p role="status" className="mb-2 text-[11px] text-zinc-500">{!queuedConfigurationMatches ? "Request configuration changed. Restore it or edit the queued message into a new draft." : "Review the saved result and resolve any pending approval or recovery before resuming."}</p>}
-            <ol className="space-y-2">{currentQueue.map(message => <li key={message.id} className="flex items-start justify-between gap-3"><p className="min-w-0 wrap-break-word whitespace-pre-wrap text-zinc-400">{message.instruction}</p><div className="flex shrink-0 gap-3">
+            <ol className="space-y-2">{currentQueue.map(message => <li key={message.id} className="flex items-start justify-between gap-3"><p className="min-w-0 wrap-break-word whitespace-pre-wrap text-zinc-400">{message.auto ? `Keeping going automatically (round ${autoContinues.current} of ${MAX_AUTO_CONTINUES})` : message.instruction}</p><div className="flex shrink-0 gap-3">
               <button data-help-id="agent.workspace.edit-queued-message" type="button" aria-label="Edit queued message" onClick={() => { if (input.trim()) { setError("Keep or clear the current draft before editing queued work."); return; } setQueuePaused(true); setInput(message.instruction); setQueuedMessages(current => current.filter(item => item.id !== message.id)); }} className="text-zinc-400 hover:text-white">Edit</button>
               <button data-help-id="agent.workspace.remove-queued-message" type="button" aria-label="Remove queued message" onClick={() => { setQueuePaused(true); setQueuedMessages(current => current.filter(item => item.id !== message.id)); }} className="text-zinc-400 hover:text-white">Remove</button>
             </div></li>)}</ol>
@@ -1378,24 +1547,28 @@ function AgentChatSession({ onOpenSettings, identity, active, compact = false, d
           <p id={requestConfigurationId} className="sr-only">
             {OPERATION_MODES.find(mode => mode.id === operationMode)?.label} · {resolveAgentProfile(agentProfile)?.label} · {modelOptions.find(model => model.key === selectedModel)?.label ?? "No approved model"}{composerMode === "code" ? ` · File: ${filePath || "Choose a file below"}` : " · Chat"}
           </p>
-          <div className="mb-3 flex flex-wrap items-center gap-1" role="group" aria-label="Agent controls">
-            {OPERATION_MODES.map((mode) => (
-              <button data-help-id="agent.workspace.operation-mode" key={mode.id} type="button" title={mode.description} aria-pressed={operationMode === mode.id} onClick={() => setOperationMode(mode.id)} className={`rounded-md px-3 py-1.5 text-xs ${operationMode === mode.id ? "bg-white/10 text-zinc-100 ring-1 ring-white/20" : "text-zinc-500 hover:text-zinc-300"}`}>{mode.label}</button>
-            ))}
-            <AgentModelSelector loading={modelState === "loading"} options={modelOptions} value={selectedModel} disabled={sending || modelState !== "ready"} onChange={key => {
-              if (!modelOptions.some(option => option.key === key && !option.unavailableReason)) return;
-              selectedChoice.current = key;
-              setSelectedModel(key);
-              setModelNotice(null);
-              try { if (preferenceKey) window.localStorage.setItem(preferenceKey, key); }
-              catch { setModelNotice("This model choice applies to the current session. Local preferences could not be saved."); }
-            }} />
-          </div>
           {ownsHomeDraft && requestedDraft && <div className="mb-3 flex items-center justify-between gap-3 text-xs text-zinc-400" role="status">
             <span>{input.trim() ? "The new request is ready once you finish or clear this draft." : "The new request will load when the Agent composer is ready."}</span>
             <button data-help-id="agent.workspace.dismiss-incoming-draft" type="button" className="shrink-0 text-zinc-300 hover:text-white" onClick={() => onDraftLoaded?.(requestedDraft)}>Dismiss</button>
           </div>}
-          <div className="agent-prompt-row mb-2 flex items-end gap-3">
+          <div className={`agent-prompt-row agent-composer-box mb-2 ${draggingImage ? "agent-composer-dragging" : ""}`}
+            onDragOver={event => { if (Array.from(event.dataTransfer.types).includes("Files")) { event.preventDefault(); setDraggingImage(true); } }}
+            onDragLeave={event => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setDraggingImage(false); }}
+            onDrop={event => { if (!event.dataTransfer.files.length) return; event.preventDefault(); setDraggingImage(false); void addImageFiles(Array.from(event.dataTransfer.files)); }}>
+          {pendingImages.length > 0 && <ul className="agent-composer-images" aria-label="Attached images">
+            {pendingImages.map(image => <li key={image.id} className="agent-composer-image">
+              <img src={image.previewUrl} alt={image.name} />
+              <button data-help-id="agent.workspace.remove-image" type="button" aria-label={`Remove ${image.name}`} title="Remove" onClick={() => setPendingImages(current => current.filter(item => item.id !== image.id))}><X size={11} aria-hidden="true" /></button>
+            </li>)}
+          </ul>}
+          {draggingImage && <p className="agent-composer-drop-hint" aria-hidden="true">Drop images to attach</p>}
+          {mentionOpen && <ul id={mentionListId} role="listbox" aria-label="Repository files" className="agent-mention-list">
+            {mentionMatches.map((path, index) => <li key={path} id={`${mentionListId}-${index}`} role="option" aria-selected={index === mentionIndex}
+              onMouseDown={event => { event.preventDefault(); chooseMention(path); }} onMouseEnter={() => setMentionIndex(index)}>
+              <span className="agent-mention-name">{path.slice(path.lastIndexOf("/") + 1)}</span>
+              <span className="agent-mention-path">{path}</span>
+            </li>)}
+          </ul>}
           <textarea data-help-id="agent.workspace.request"
             ref={composerRef}
             aria-label="Agent request"
@@ -1404,7 +1577,19 @@ function AgentChatSession({ onOpenSettings, identity, active, compact = false, d
             autoCapitalize="off"
             spellCheck={false}
             value={input}
-            onChange={(event) => setInput(event.target.value)}
+            aria-autocomplete="list"
+            aria-controls={mentionOpen ? mentionListId : undefined}
+            aria-activedescendant={mentionOpen ? `${mentionListId}-${mentionIndex}` : undefined}
+            onChange={(event) => { setInput(event.target.value); trackMention(event.target); }}
+            onPaste={event => {
+              const files = Array.from(event.clipboardData.files).filter(file => file.type.startsWith("image/"));
+              if (!files.length) return;
+              // Text pastes keep their normal behaviour; only image data is taken over.
+              event.preventDefault();
+              void addImageFiles(files);
+            }}
+            onClick={event => trackMention(event.currentTarget)}
+            onBlur={() => window.setTimeout(() => setMention(null), 120)}
             onFocus={event => {
               const field = event.currentTarget;
               const conversation = field.closest(".studio-agent-plan-layout-selected .agent-workspace");
@@ -1413,26 +1598,48 @@ function AgentChatSession({ onOpenSettings, identity, active, compact = false, d
                 if (document.activeElement === field) field.scrollIntoView({block: "nearest", inline: "nearest"});
               });
             }}
-            onKeyDown={(event) => { if (event.key === "Enter" && !event.shiftKey && !event.altKey && (!submitWithCommandEnter || event.metaKey || event.ctrlKey) && !event.nativeEvent.isComposing && event.nativeEvent.keyCode !== 229) { event.preventDefault(); submitDraft(); } }}
+            onKeyDown={(event) => {
+              if (mentionOpen && !event.nativeEvent.isComposing) {
+                if (event.key === "ArrowDown" || event.key === "ArrowUp") { event.preventDefault(); setMentionIndex(index => (index + (event.key === "ArrowDown" ? 1 : mentionMatches.length - 1)) % mentionMatches.length); return; }
+                if (event.key === "Enter" || event.key === "Tab") { event.preventDefault(); chooseMention(mentionMatches[Math.min(mentionIndex, mentionMatches.length - 1)]); return; }
+                if (event.key === "Escape") { event.preventDefault(); setMention(null); return; }
+              }
+              if (event.key === "Enter" && !event.shiftKey && !event.altKey && (!submitWithCommandEnter || event.metaKey || event.ctrlKey) && !event.nativeEvent.isComposing && event.nativeEvent.keyCode !== 229) { event.preventDefault(); submitDraft(); }
+            }}
             placeholder={pendingProposal ? "Approve or reject the proposed action above to continue…" : operationMode === "build" ? "Ask anything, or describe what to build…" : operationMode === "inspect" ? "Ask, research or plan in this workspace…" : operationMode === "engineer" && composerMode === "code" ? "Describe the change you want in this file…" : operationMode === "engineer" ? "Build, research or plan with your Agent…" : "Describe the operational outcome you want proposed…"}
             disabled={loadingConversation || !conversationId || Boolean(pendingProposal)}
             rows={2}
-            className="agent-prompt-input min-h-[64px] flex-1 resize-none rounded-xl border-0 bg-transparent px-4 py-4 text-sm text-zinc-100 placeholder:text-zinc-500 outline-hidden disabled:opacity-50"
+            className="agent-prompt-input block min-h-[56px] w-full resize-none border-0 bg-transparent px-3 pt-3 pb-1 text-sm leading-6 text-zinc-100 placeholder:text-zinc-500 outline-hidden disabled:opacity-50"
           />
-          <AgentAttachButton disabled={loadingConversation || !conversationId || Boolean(pendingProposal)} draft={input} onAttach={block => setInput(current => current ? `${current}\n\n${block}` : block)} />
-          <DictationButton disabled={loadingConversation || !conversationId || Boolean(pendingProposal)} onPhrase={phrase => setInput(current => appendTranscript(current, phrase))} />
-          <button data-help-id="agent.workspace.send"
-            type="button"
-            onClick={submitDraft}
-            disabled={submissionDisabled}
-            className="agent-send-button bg-zinc-100 text-sm font-semibold text-zinc-950 disabled:opacity-40"
-          >
-            {sending || currentQueue.length
-              ? newMessageBehavior === "interrupt" && sending ? "Interrupt & queue" : "Queue message"
-              : <><ArrowRight className="agent-send-icon hidden" size={16} aria-hidden="true"/><span className="agent-send-label">Send</span></>}
-          </button>
+          <div className="agent-composer-bar" role="group" aria-label="Agent controls">
+            <AgentAttachButton disabled={loadingConversation || !conversationId || Boolean(pendingProposal)} draft={input} onAttach={block => setInput(current => current ? `${current}\n\n${block}` : block)} onImages={files => void addImageFiles(files)} />
+            <AgentModeMenu modes={OPERATION_MODES} value={operationMode} onChange={id => { const mode = OPERATION_MODES.find(option => option.id === id); if (mode) setOperationMode(mode.id); }} />
+            <div className="agent-composer-bar-end">
+            <AgentModelSelector compact loading={modelState === "loading"} options={modelOptions} value={selectedModel} disabled={sending || modelState !== "ready"} onChange={key => {
+              if (!modelOptions.some(option => option.key === key && !option.unavailableReason)) return;
+              selectedChoice.current = key;
+              setSelectedModel(key);
+              setModelNotice(null);
+              try { if (preferenceKey) window.localStorage.setItem(preferenceKey, key); }
+              catch { setModelNotice("This model choice applies to the current session. Local preferences could not be saved."); }
+            }} />
+            <DictationButton disabled={loadingConversation || !conversationId || Boolean(pendingProposal)} onPhrase={phrase => setInput(current => appendTranscript(current, phrase))} />
+            <button data-help-id="agent.workspace.send"
+              type="button"
+              onClick={submitDraft}
+              disabled={submissionDisabled}
+              title={submitWithCommandEnter ? "Send (⌘ / Ctrl + Enter)" : "Send (Enter)"}
+              className={`agent-send-button ${sending || currentQueue.length ? "agent-send-button-text" : "agent-send-button-round"}`}
+            >
+              {sending || currentQueue.length
+                ? newMessageBehavior === "interrupt" && sending ? "Interrupt & queue" : "Queue message"
+                : <><ArrowUp size={16} strokeWidth={2.4} aria-hidden="true"/><span className="sr-only">Send</span></>}
+            </button>
+            </div>
           </div>
-          <p id={composerHintId} className="agent-send-hint mb-3 text-[11px] text-zinc-500">{submitWithCommandEnter ? "⌘ / Ctrl + Enter to send" : "Enter to send"} · Shift + Enter for a new line</p>
+          </div>
+          <p id={composerHintId} className="sr-only">{submitWithCommandEnter ? "⌘ / Ctrl + Enter to send" : "Enter to send"} · Shift + Enter for a new line · Paste or drop up to 4 images to attach them</p>
+          {imageNotice && <p role="alert" className="agent-image-notice">{imageNotice}</p>}
           <Disclosure className="mb-3 rounded-lg border border-white/6 px-3 py-2" buttonClassName="text-xs text-zinc-400" label={<>Agent configuration · {resolveAgentProfile(agentProfile)?.label}</>}>
           <div className="mt-3 flex flex-wrap items-center gap-3">
             <label className="text-xs text-zinc-400">Agent
@@ -1502,11 +1709,63 @@ function AgentChatSession({ onOpenSettings, identity, active, compact = false, d
       </div>
     </div>
   );
+  // Build mode works like an IDE agent: once it starts writing files, the
+  // conversation moves to a side column and the main area shows the files it
+  // writes, live. Hidden in the split view, which already has its own editor.
+  const canShowBuildWorkspace = operationMode === "build" && !compact && buildFileCount > 0;
+  return <div className={`agent-build-layout${showBuildWorkspace ? " agent-build-layout-open" : ""}`}>
+    <div className="agent-build-chat">{chatPanel}</div>
+    {showBuildWorkspace && <AgentBuildWorkspace actions={buildActions} live={sending} focus={buildFocus} onHide={() => setBuildWorkspaceHidden(true)} />}
+    {!showBuildWorkspace && canShowBuildWorkspace && <button data-help-id="agent.build.show" type="button" onClick={() => setBuildWorkspaceHidden(false)} className="agent-build-show">Show build workspace</button>}
+  </div>;
 }
 
-function ChatBubble({ turn }: { turn: ChatTurn }) {
+/** 0:07, 1:42, 12:05 — the compact timer Claude Code and Codex show while they work. */
+export function formatElapsed(seconds: number): string {
+  const safe = Math.max(0, Math.floor(seconds));
+  return `${Math.floor(safe / 60)}:${String(safe % 60).padStart(2, "0")}`;
+}
+
+/** "Worked for 42s", "Worked for 3m 5s". */
+export function workedForText(seconds: number, steps: number): string {
+  const safe = Math.max(1, Math.round(seconds));
+  const time = safe < 60 ? `${safe}s` : `${Math.floor(safe / 60)}m${safe % 60 ? ` ${safe % 60}s` : ""}`;
+  return `Worked for ${time}${steps > 0 ? ` · ${steps} step${steps === 1 ? "" : "s"}` : ""}`;
+}
+
+function ChatBubble({ turn, onEdit, onRetry, workSummary, actionsDisabled = false }: { turn: ChatTurn; onEdit?: (text: string) => void; onRetry?: () => void; workSummary?: { seconds: number; steps: number }; actionsDisabled?: boolean }) {
+  const [editing, setEditing] = useState(false);
+  // Saved turns carry "[Attached image: name]" lines; show them as chips instead.
+  const { text: messageText, imageNames } = turn.role === "user" ? splitImageNotes(turn.content) : { text: turn.content, imageNames: [] as string[] };
+  const [draft, setDraft] = useState(messageText);
+  const [copied, setCopied] = useState(false);
   if (turn.role === "tool_result") {
     return <p className="text-xs text-zinc-500 italic px-1">{turn.content}</p>;
+  }
+  const canEdit = turn.role === "user" && Boolean(onEdit) && !turn.id.startsWith("local_");
+  async function copy() {
+    try { await navigator.clipboard.writeText(messageText); setCopied(true); window.setTimeout(() => setCopied(false), 1500); } catch { setCopied(false); }
+  }
+  function submitEdit() {
+    const text = draft.trim();
+    if (!text || actionsDisabled) return;
+    setEditing(false);
+    onEdit?.(text);
+  }
+  if (editing) {
+    return <div className="flex justify-end">
+      <div className="agent-edit-message w-full max-w-[85%]" role="group" aria-label="Edit your message">
+        <textarea aria-label="Edited message" autoFocus value={draft} onChange={event => setDraft(event.target.value)} onKeyDown={event => {
+          if (event.key === "Escape") { event.preventDefault(); setEditing(false); setDraft(messageText); }
+          if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) { event.preventDefault(); submitEdit(); }
+        }} rows={Math.min(10, Math.max(2, draft.split("\n").length))} />
+        <div className="agent-edit-message-actions">
+          <span>Sending starts a new branch of this conversation from here. The original stays in your history.</span>
+          <button data-help-id="agent.message.edit-cancel" type="button" onClick={() => { setEditing(false); setDraft(messageText); }}>Cancel</button>
+          <button data-help-id="agent.message.edit-send" type="button" disabled={!draft.trim() || actionsDisabled} onClick={submitEdit} aria-label="Send edited message" className="agent-edit-message-send">Send</button>
+        </div>
+      </div>
+    </div>;
   }
   const isUser = turn.role === "user";
   const recordedAt = turn.createdAt ? new Date(turn.createdAt) : undefined;
@@ -1524,7 +1783,19 @@ function ChatBubble({ turn }: { turn: ChatTurn }) {
           <span aria-hidden="true">V19</span>
           {turn.createdAt && fullTime && displayedTime && <ReadableTime dateTime={turn.createdAt} fullText={fullTime} displayText={displayedTime}/>}
         </div>}
-        {isUser ? <p className="whitespace-pre-wrap wrap-break-word">{turn.content}</p> : <AgentMessageContent text={turn.content} />}
+        {!isUser && workSummary && <p className="agent-worked-for">{workedForText(workSummary.seconds, workSummary.steps)}</p>}
+        {isUser && turn.images && turn.images.length > 0 && <ul className="agent-message-images" aria-label="Attached images">
+          {turn.images.map(image => <li key={image.previewUrl}><img src={image.previewUrl} alt={image.name} /></li>)}
+        </ul>}
+        {isUser && !turn.images?.length && imageNames.length > 0 && <ul className="agent-message-image-names" aria-label="Attached images">
+          {imageNames.map((name, index) => <li key={`${name}-${index}`}><ImageIcon size={12} aria-hidden="true" />{name}</li>)}
+        </ul>}
+        {isUser ? <p className="whitespace-pre-wrap wrap-break-word">{messageText}</p> : <AgentMessageContent text={turn.content} />}
+        <div className={`agent-message-actions ${isUser ? "agent-message-actions-user" : ""} ${!isUser && onRetry ? "agent-message-actions-latest" : ""}`} role="toolbar" aria-label={isUser ? "Message actions" : "Response actions"}>
+          <button data-help-id="agent.message.copy" type="button" onClick={() => void copy()} aria-label={copied ? "Copied" : isUser ? "Copy message" : "Copy response"} title={copied ? "Copied" : "Copy"}>{copied ? <Check size={13} aria-hidden="true" /> : <Copy size={13} aria-hidden="true" />}</button>
+          {canEdit && <button data-help-id="agent.message.edit" type="button" disabled={actionsDisabled} onClick={() => { setDraft(messageText); setEditing(true); }} aria-label="Edit message" title="Edit"><Pencil size={13} aria-hidden="true" /></button>}
+          {!isUser && onRetry && <button data-help-id="agent.message.retry" type="button" disabled={actionsDisabled} onClick={onRetry} aria-label="Retry response" title="Retry"><RotateCcw size={13} aria-hidden="true" /></button>}
+        </div>
       </div>
     </div>
   );

@@ -2,16 +2,17 @@ import "server-only";
 import { prisma } from "@/lib/db";
 import { appendAuditEvent, type AuditEventRepo } from "@/lib/releaseops/auditEventResponder";
 import { dispatchWebhookEvent } from "@/lib/webhooks/dispatchWebhookEvent";
-import { buildSeal, checkSealSignature, SEAL_GRACE_MS, signSeal, verifySeals, type SealableEvent, type SealableRecord, type SealRecord } from "./sealKernel";
+import { checkPurgeSignature } from "./retentionKernel";
+import { SEALABLE_EVENT_SELECT, SEALABLE_RECORD_SELECT, buildSeal, checkSealSignature, SEAL_GRACE_MS, signSeal, verifySeals, type SealableEvent, type SealableRecord, type SealRecord } from "./sealKernel";
 
 /** IO boundary for audit seals (A11). Composes the pure seal kernel with Prisma. */
-const EVENT_SELECT = { id: true, kind: true, subjectKind: true, subjectId: true, outcome: true, summary: true, actorUserId: true, correlationId: true, detailJson: true, createdAt: true } as const;
+const EVENT_SELECT = SEALABLE_EVENT_SELECT;
 const MAX_EVENTS_PER_SEAL = 50_000;
 const GENESIS_FROM = new Date(0);
 /** Held only in the application's environment, never in the database. Seals are signed when it is set. */
 const signingKey = () => { const k = process.env.AUDIT_SIGNING_KEY?.trim(); return k && k.length >= 32 ? k : null; };
 
-const RECORD_SELECT = { id: true, actorUserId: true, actorKind: true, action: true, outcome: true, entityRef: true, correlationId: true, source: true, occurredAt: true, detail: true, errorCode: true, createdAt: true } as const;
+const RECORD_SELECT = SEALABLE_RECORD_SELECT;
 
 async function recordsIn(organizationId: string, from: Date, to: Date): Promise<SealableRecord[]> {
   return prisma.secureAuditRecord.findMany({ where: { organizationId, createdAt: { gt: from, lte: to } }, select: RECORD_SELECT, orderBy: [{ createdAt: "asc" }, { id: "asc" }], take: MAX_EVENTS_PER_SEAL + 1 }) as Promise<SealableRecord[]>;
@@ -68,11 +69,19 @@ export async function verifyOrganizationAudit(organizationId: string) {
   // Once seals are signed, a later unsigned seal means a signature was stripped.
   const firstSigned = signatures.findIndex((s) => s.status !== "unsigned");
   const forged = signatures.filter((s, i) => s.status === "invalid" || (firstSigned >= 0 && i > firstSigned && s.status === "unsigned"));
-  const result = { ...chain, intact: chain.intact && forged.length === 0, verdicts: chain.verdicts.map((v) => forged.some((f) => f.sequence === v.sequence) && v.status === "intact" ? { sequence: v.sequence, status: "signature_invalid" as const } : v) };
+  // A purged window is only legitimate when V19 signed the purge. Without a signing key nobody can
+  // purge, so an unsigned or wrongly signed purge marker means someone else deleted that history.
+  const fakePurges = new Set(seals.filter((s) => s.purgedAt && ["invalid", "unsigned"].includes(checkPurgeSignature(s, key))).map((s) => s.sequence));
+  const verdicts = chain.verdicts.map((v) => {
+    if (v.status === "purged" && fakePurges.has(v.sequence)) return { sequence: v.sequence, status: "purge_unverified" as const };
+    if ((v.status === "intact" || v.status === "purged") && forged.some((f) => f.sequence === v.sequence)) return { sequence: v.sequence, status: "signature_invalid" as const };
+    return v;
+  });
+  const result = { ...chain, intact: verdicts.every((v) => v.status === "intact" || v.status === "purged"), verdicts };
   const signedCount = signatures.filter((s) => s.status === "valid").length;
   if (!result.intact) {
     // Tampering evidence must reach people outside Axiom too. Best-effort.
-    try { await dispatchWebhookEvent({ organizationId, eventKind: "audit.integrity_failed", data: { failedSeals: result.verdicts.filter((v) => v.status !== "intact").slice(0, 20), sealCount: seals.length }, fireImmediately: true }); } catch { /* best-effort */ }
+    try { await dispatchWebhookEvent({ organizationId, eventKind: "audit.integrity_failed", data: { failedSeals: result.verdicts.filter((v) => v.status !== "intact" && v.status !== "purged").slice(0, 20), sealCount: seals.length }, fireImmediately: true }); } catch { /* best-effort */ }
   }
   // Seals prove only what they cover. Say plainly how much is not sealed yet. The "audit.sealed"
   // note written right after a seal is itself sealed by the next one, so it doesn't count as a gap.
@@ -86,5 +95,5 @@ export async function verifyOrganizationAudit(organizationId: string) {
   const recentUnsealedCount = unsealedCount + unsealedRecordCount === 0 ? 0
     : await prisma.auditEvent.count({ where: { organizationId, createdAt: { gt: graceStart }, NOT: { kind: "audit.sealed" } } })
       + await prisma.secureAuditRecord.count({ where: { organizationId, createdAt: { gt: graceStart } } });
-  return { ...result, sealCount: seals.length, signedSealCount: signedCount, signingKeyConfigured: key !== null, unsealedCount, unsealedRecordCount, recentUnsealedCount, allSealed: unsealedCount === 0 && unsealedRecordCount === 0, sealedThrough: seals.length ? lastSealedTo.toISOString() : null, checkedAt: new Date().toISOString() };
+  return { ...result, sealCount: seals.length, purgedSealCount: seals.filter((s) => s.purgedAt).length, signedSealCount: signedCount, signingKeyConfigured: key !== null, unsealedCount, unsealedRecordCount, recentUnsealedCount, allSealed: unsealedCount === 0 && unsealedRecordCount === 0, sealedThrough: seals.length ? lastSealedTo.toISOString() : null, checkedAt: new Date().toISOString() };
 }

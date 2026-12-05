@@ -416,6 +416,28 @@ endpoints need `audit:read` and are read-only. SDKs: `listPrivilegedAccess()` / 
 `get_access_review_certification`, Go `ListPrivilegedAccess` / `ListAccessReviews` /
 `GetAccessReviewCertification`, Swift `listPrivilegedAccess` / `listAccessReviews`).
 
+## Audit retention and legal holds: `/api/v1/audit/retention`
+
+V19 keeps all audit history (audit events and workforce records) unless a workspace owner sets a
+retention period (1 to 10 years) in the cockpit (Audit & security) or desktop app (Settings → Audit).
+Shortening it, or turning it on, waits a 7-day cooling-off first. The hourly seal job then removes
+history older than the period in whole sealed windows, oldest first, and only when: no active legal
+hold covers the window, an audit stream has already delivered it (unless the owner turns that off),
+the window still matches its seal, and the audit signing key is set. The seal itself stays, marked
+with a purge signature, so `GET /api/audit/verify` still passes and a window deleted by anyone else
+shows as `purge_unverified` or `events_changed`.
+
+Owners and admins place legal holds (name, reason, optional matter and date range; open ends cover
+everything, including new history). Only an owner can release one, with a note. Every change, and
+every removal, is in the audit log and fires a webhook.
+
+```bash
+curl -H "Authorization: Bearer $V19_API_KEY" https://visionxixlabs.com/api/v1/audit/retention
+```
+
+Read-only, scope `audit:read`. SDKs: `getAuditRetention()` (Python `get_audit_retention`, Go
+`GetAuditRetention`, Swift `getAuditRetention`).
+
 ## Scheduled evidence delivery: `/api/v1/compliance/evidence-schedules`
 
 An owner or admin sets up a schedule in the cockpit (Insights → Scheduled evidence delivery) or the desktop
@@ -968,6 +990,7 @@ Every subcommand supports `--json` for piping into `jq`.
 | `GET/PUT/POST/DELETE /api/v1/audit/streams` | `audit:read` (read), `audit:streams` (write, test) | `listAuditStreams()` / `setAuditStream()` / `testAuditStream()` / `removeAuditStream()` (and Python/Go/Swift equivalents) |
 | `GET /api/v1/privileged-access` | `audit:read` | `listPrivilegedAccess()` (and Python/Go/Swift equivalents) |
 | `GET /api/v1/access-reviews` | `audit:read` | `listAccessReviews()` / `getAccessReviewCertification()` (and Python/Go equivalents) |
+| `GET /api/v1/audit/retention` | `audit:read` | `getAuditRetention()` (and Python/Go/Swift equivalents) |
 | `GET /api/v1/compliance/evidence-schedules` | `audit:read` | `listEvidenceSchedules()` / `getEvidenceDelivery()` (and Python/Go equivalents; Swift `listEvidenceSchedules`) |
 | `GET/POST /api/v1/runbooks/runs` | `runbook:request` | `listRunbookRuns()` / `requestRunbookRun()` (and Python/Go/Swift equivalents); always waits for a person's approval |
 | `GET/PUT/DELETE /api/v1/badges` | `badge:manage` (writes need an owner or admin key) | `listBadges()` / `setBadge()` / `revokeBadge()` (and Python/Go/Swift equivalents) |
@@ -1060,7 +1083,8 @@ deployment.cancelled               deployment.retried          deployment.error_
 deployment.succeeded               deployment.failed
 certificate.expiring               certificate.expired         slo.budget_reset
 access.elevation_requested         access.elevation_activated  access.break_glass
-access.review_completed            evidence.pack_delivered     evidence.delivery_failed
+access.review_completed            audit.retention_purged      audit.legal_hold_placed
+audit.legal_hold_released          evidence.pack_delivered     evidence.delivery_failed
 ```
 
 `certificate.expiring` and `certificate.expired` fire from the daily certificate check, once per
@@ -1138,6 +1162,13 @@ approved and starts (`{ grantId, userId, role, expiresAt, approvedByUserId }`), 
 (`{ grantId, userId, role, expiresAt, reason }`); it stays flagged until reviewed.
 `access.review_completed` fires when an access review is completed:
 `{ campaignId, name, kept, revoked, changed, digest, signed }`.
+
+`audit.retention_purged` fires when the hourly retention run removes audit history older than the
+workspace's retention period: `{ windows, events, records, retentionDays, cutoff, heldWindows }`.
+The removed windows' seals stay and are marked with a signed purge marker, so verification still
+passes. `audit.legal_hold_placed` (`{ holdId, name, matter, fromDate, toDate, placedByUserId }`) and
+`audit.legal_hold_released` (`{ holdId, name, releasedByUserId, note }`) fire when an owner or admin
+places a hold or an owner releases one.
 
 `evidence.pack_delivered` fires when a scheduled (or run-now) regulator evidence pack is signed
 and stored, and written to your bucket when the schedule has one. `evidence.delivery_failed`

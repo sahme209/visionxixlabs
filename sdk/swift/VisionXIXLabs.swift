@@ -307,6 +307,11 @@ public struct VisionXIXLabs {
         try await get("/api/v1/access-reviews")
     }
 
+    /// GET /api/v1/audit/retention — audit retention policy, legal holds and the next run. Read-only. Scope: `audit:read`.
+    public func getAuditRetention() async throws -> AuditRetentionResponse {
+        try await get("/api/v1/audit/retention")
+    }
+
     /// DELETE /api/v1/audit/streams?name= — remove a stream. Scope: `audit:streams`. Audited.
     public func removeAuditStream(name: String) async throws -> AuditStreamRemovedResponse {
         var components = URLComponents(url: baseUrl.appendingPathComponent("/api/v1/audit/streams"), resolvingAgainstBaseURL: false)
@@ -758,6 +763,16 @@ public struct PrivilegedAccessResponse: Decodable {
     public struct Grant: Decodable { public let id: String; public let userId: String; public let userLabel: String; public let role: String; public let reason: String; public let ticket: String?; public let minutes: Int; public let status: String; public let breakGlass: Bool; public let requestedAt: String; public let decidedByUserId: String?; public let activatedAt: String?; public let expiresAt: String?; public let endedAt: String?; public let reviewedAt: String?; public let needsReview: Bool }
     public struct Policy: Decodable { public let enabled: Bool; public let maxMinutes: Int; public let allowedRoles: [String]; public let breakGlass: Bool; public let requireTicket: Bool }
     public struct Payload: Decodable { public let policy: Policy; public let grants: [Grant] }
+    public let ok: Bool
+    public let data: Payload
+}
+
+public struct AuditRetentionResponse: Decodable {
+    public struct Policy: Decodable { public let retentionDays: Int?; public let pendingRetentionDays: Int?; public let pendingEffectiveAt: String?; public let requireStreamed: Bool; public let lastRunAt: String?; public let lastRunPurged: Int }
+    public struct Hold: Decodable { public let id: String; public let name: String; public let reason: String; public let matter: String?; public let fromDate: String?; public let toDate: String?; public let createdAt: String; public let releasedAt: String?; public let active: Bool }
+    public struct Seals: Decodable { public let total: Int; public let purged: Int; public let oldestKeptFrom: String? }
+    public struct Next: Decodable { public let cutoff: String?; public let windows: Int; public let held: Int; public let stoppedBy: String }
+    public struct Payload: Decodable { public let policy: Policy; public let holds: [Hold]; public let activeHoldCount: Int; public let seals: Seals; public let next: Next; public let signingKeyConfigured: Bool }
     public let ok: Bool
     public let data: Payload
 }

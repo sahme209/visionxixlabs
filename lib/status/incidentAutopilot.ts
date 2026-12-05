@@ -10,7 +10,8 @@
  *   - Resolve: every component of an automatic incident is operational in two readings.
  * "unknown" readings never open or close anything: we only say what we measured.
  * Incidents a person published are never touched, and no automatic incident is opened for a
- * component a person's open incident already covers.
+ * component a person's open incident already covers, or for a component inside a scheduled
+ * maintenance window that is in progress (planned work is announced separately).
  */
 import type { StatusComponent, StatusVerdict } from "./publicStatusBuilder";
 
@@ -38,6 +39,8 @@ export function planIncidentActions(input: {
   /** Verdicts from the previous sample, by component id. */
   previous: ReadonlyMap<string, StatusVerdict>;
   open: readonly OpenIncident[];
+  /** Components inside a maintenance window in progress now. */
+  maintenance?: ReadonlySet<string>;
 }): IncidentAction[] {
   const actions: IncidentAction[] = [];
   const counted = input.current.filter((c) => !c.informational);
@@ -66,7 +69,7 @@ export function planIncidentActions(input: {
   }
 
   for (const c of counted) {
-    if (!BAD.has(c.verdict) || covered.has(c.id)) continue;
+    if (!BAD.has(c.verdict) || covered.has(c.id) || input.maintenance?.has(c.id)) continue;
     const prev = input.previous.get(c.id);
     if (!prev || !BAD.has(prev)) continue;
     const impact = impactFor(c.verdict);

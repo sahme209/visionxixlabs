@@ -96,7 +96,7 @@ export function HostingOverview() {
                   </div>
                   <span className="ml-auto flex shrink-0 items-center gap-2 text-xs text-zinc-400">
                     {app.openPreviews > 0 && <span className="hosting-pill">{app.openPreviews} preview{app.openPreviews === 1 ? "" : "s"}</span>}
-                    <span className="hosting-pill">{app.buildMode === "dockerfile" ? "Built from Dockerfile" : "Prebuilt image"}</span>
+                    <span className="hosting-pill">{app.buildMode === "auto" ? "Zero-config build" : app.buildMode === "dockerfile" ? "Built from Dockerfile" : "Prebuilt image"}</span>
                   </span>
                 </div>
                 {app.environments.length === 0 ? <p className="mt-4 text-xs text-zinc-400">Not placed in any environment yet.</p> : (

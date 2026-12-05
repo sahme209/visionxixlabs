@@ -12,6 +12,8 @@ import {
   type TopPath, type TrafficPoint,
 } from "@/lib/hosting/hostingOps";
 import { deployOutcome, governedAppDeploy } from "@/lib/hosting/appDeploy";
+import { alertSettingsView, recentAlerts } from "@/lib/hosting/hostingAlertsStore";
+import { routingView } from "@/lib/hosting/hostingRoutingStore";
 
 type Ctx = { organizationId: string; userId: string };
 const ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
@@ -42,12 +44,13 @@ export async function appOperations(organizationId: string, appId: string, range
   const targets = await prisma.hostingTarget.findMany({ where: { appId: app.id, organizationId } });
   const pairs = targets.map((t) => ({ serverId: t.serverId, slot: t.slot }));
   const userIds = [...new Set(targets.flatMap((t) => [t.autoDeployUserId, t.deployHookUserId]).filter((x): x is string => Boolean(x)))];
-  const [samples, events, runs, environments, users] = await Promise.all([
+  const [samples, events, runs, environments, users, alerts] = await Promise.all([
     pairs.length ? prisma.hostingSlotSample.findMany({ where: { organizationId, OR: pairs, at: { gt: from } }, orderBy: { at: "asc" }, take: 20_000 }) : Promise.resolve([]),
     prisma.hostingEvent.findMany({ where: { organizationId, appId: app.id }, orderBy: { at: "desc" }, take: 50 }),
     prisma.hostingJobRun.findMany({ where: { organizationId, appId: app.id }, orderBy: { createdAt: "desc" }, take: 40 }),
     prisma.environment.findMany({ where: { organizationId, id: { in: targets.map((t) => t.environmentId) } }, select: { id: true, name: true, tier: true } }),
     userIds.length ? prisma.user.findMany({ where: { id: { in: userIds } }, select: { id: true, name: true, email: true } }) : Promise.resolve([]),
+    recentAlerts(organizationId, app.id).catch(() => []),
   ]);
   const envById = new Map(environments.map((e) => [e.id, e]));
   const userById = new Map(users.map((u) => [u.id, u.name || u.email]));
@@ -74,6 +77,11 @@ export async function appOperations(organizationId: string, appId: string, range
     jobsRunIn: jobTarget ? (envById.get(jobTarget.environmentId)?.name ?? null) : null,
     jobRuns: runs.map((r) => ({ id: r.id, name: r.name, trigger: r.trigger, status: r.status, exitCode: r.exitCode, logTail: r.logTail, startedAt: r.startedAt, finishedAt: r.finishedAt, createdAt: r.createdAt })),
     variables: variablesOf(app.variables),
+    alerts: {
+      settings: alertSettingsView(app.alerts),
+      recent: alerts.map((a) => ({ ...a, environmentName: envById.get(targets.find((t) => t.id === a.targetId || t.slot === a.slot)?.environmentId ?? "")?.name ?? null })),
+    },
+    routing: routingView(app),
   };
 }
 

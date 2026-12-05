@@ -5,7 +5,7 @@ import { BranchPicker, OpenPullForm } from "@/components/cockpit/code/CodeClient
 import { CodeRepoHeader, CodeUnavailable, FORGEJO_ERROR_TEXT, Pill } from "@/components/cockpit/code/CodeChrome";
 import { DiffFileCard } from "@/components/cockpit/code/CodeViews";
 import { relativeTime, shortSha } from "@/components/cockpit/code/codeFormat";
-import { codeComparePath, codePullPath, codePullsPath } from "@/lib/integrations/forgejo/codePaths";
+import { codeCommitPath, codeComparePath, codePullPath, codePullsPath } from "@/lib/integrations/forgejo/codePaths";
 import { loadCompare, MAX_COMPARE_DIFFS } from "@/lib/integrations/forgejo/forgejoCode";
 import { describePullRisk, FLAG_LABEL, RISK_LABEL } from "@/lib/integrations/forgejo/pullRisk";
 import { codePageContext, SEGMENT } from "../../../codeAccess";
@@ -25,9 +25,10 @@ export default async function CodeComparePage({ params, searchParams }: { params
   const result = await loadCompare(organizationId, owner, repo, (query.base ?? "").slice(0, 255), (query.head ?? "").slice(0, 255)).catch(() => ({ ok: false as const, error: "forgejo_api_failed" as const }));
   if (!result.ok) return <CodeUnavailable title={`${owner}/${repo}`} message={FORGEJO_ERROR_TEXT[result.error] ?? FORGEJO_ERROR_TEXT.forgejo_api_failed} action={{ href: codePullsPath(owner, repo), label: "Back to pull requests" }} />;
   const data = result.data;
-  const { compare, risk, plan, branches, base, head } = data;
+  const { compare, risk, plan, branches, tags, bothBranches, base, head } = data;
+  const refs = [...branches, ...tags.filter((tag) => !branches.some((branch) => branch.name === tag)).map((tag) => ({ name: tag, protected: false, tag: true }))];
   const repository = `${data.repository.owner}/${data.repository.name}`;
-  const branchHrefs = (side: "base" | "head") => Object.fromEntries(branches.map((branch) => [branch.name, side === "base" ? codeComparePath(owner, repo, branch.name, head) : codeComparePath(owner, repo, base, branch.name)]));
+  const branchHrefs = (side: "base" | "head") => Object.fromEntries(refs.map((branch) => [branch.name, side === "base" ? codeComparePath(owner, repo, branch.name, head) : codeComparePath(owner, repo, base, branch.name)]));
   const commits = compare?.commits ?? [];
   const lastCommit = commits[commits.length - 1];
   const defaultTitle = commits.length === 1 ? lastCommit.title : head.replace(/^(feature|fix|chore|feat|bugfix|hotfix)\//, "").replace(/[-_]+/g, " ").replace(/^./, (c) => c.toUpperCase());
@@ -42,23 +43,23 @@ export default async function CodeComparePage({ params, searchParams }: { params
     <div className="space-y-5">
       <CodeRepoHeader owner={owner} name={repo} repo={data.meta} active="pulls" trail={[{ label: "Pull requests", href: codePullsPath(owner, repo) }, { label: "New" }]} />
       <div>
-        <h1 className="text-2xl font-medium tracking-tight text-zinc-100">Open a pull request</h1>
-        <p className="mt-1 text-[13px] text-zinc-400">Pick the branch with your changes and where it should go. V19 shows the risk and what merging will need before you open it.</p>
+        <h1 className="text-2xl font-medium tracking-tight text-zinc-100">{bothBranches ? "Open a pull request" : "Compare changes"}</h1>
+        <p className="mt-1 text-[13px] text-zinc-400">{bothBranches ? "Pick the branch with your changes and where it should go. V19 shows the risk and what merging will need before you open it." : "What changed between these two points, with V19's risk check. Pick two branches to open a pull request."}</p>
       </div>
 
       <div className="flex flex-wrap items-center gap-2 rounded-xl border border-white/10 bg-white/[0.02] px-3 py-2.5 text-[13px] text-zinc-400">
         <span>Into</span>
-        <BranchPicker branches={branches} current={base} hrefFor={branchHrefs("base")} />
+        <BranchPicker branches={refs} current={base} hrefFor={branchHrefs("base")} />
         <ArrowLeft aria-hidden className="h-4 w-4 text-zinc-500" />
         <span>from</span>
-        <BranchPicker branches={branches} current={head} hrefFor={branchHrefs("head")} />
+        <BranchPicker branches={refs} current={head} hrefFor={branchHrefs("head")} />
         {compare && <span className="ml-auto text-[12px]">{compare.totalCommits} commit{compare.totalCommits === 1 ? "" : "s"} · {data.files.length} file{data.files.length === 1 ? "" : "s"} · <span className="text-emerald-300">+{risk.totals.additions}</span> <span className="text-rose-300">−{risk.totals.deletions}</span></span>}
       </div>
 
-      {branches.length < 2 ? (
+      {refs.length < 2 ? (
         <p className="rounded-xl border border-white/10 px-4 py-6 text-center text-[13px] text-zinc-500">This repository has one branch. Push a branch with your changes first.</p>
       ) : base === head ? (
-        <p className="rounded-xl border border-white/10 px-4 py-6 text-center text-[13px] text-zinc-500">Pick two different branches to compare.</p>
+        <p className="rounded-xl border border-white/10 px-4 py-6 text-center text-[13px] text-zinc-500">Pick two different branches or tags to compare.</p>
       ) : data.existingPull ? (
         <p className="rounded-xl border border-sky-400/25 bg-sky-400/[0.05] px-4 py-3 text-[13px] text-sky-100"><GitPullRequest aria-hidden className="mr-2 inline h-4 w-4" />A pull request for these branches is already open: <Link href={codePullPath(owner, repo, data.existingPull.number)} className="font-medium underline">#{data.existingPull.number} {data.existingPull.title}</Link></p>
       ) : !compare ? (
@@ -68,14 +69,14 @@ export default async function CodeComparePage({ params, searchParams }: { params
       ) : (
         <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_20rem]">
           <div className="min-w-0 space-y-4">
-            <OpenPullForm repository={repository} base={base} head={head} defaultTitle={defaultTitle} needsTicket={plan.changeTicket} pullHrefPrefix={`${codePullsPath(owner, repo)}/`} />
+            {bothBranches && <OpenPullForm repository={repository} base={base} head={head} defaultTitle={defaultTitle} needsTicket={plan.changeTicket} pullHrefPrefix={`${codePullsPath(owner, repo)}/`} />}
             <section>
               <h2 className="mb-2 text-[13px] font-medium text-zinc-200">Commits</h2>
               <ol className="overflow-hidden rounded-xl border border-white/10">
                 {commits.map((commit) => (
                   <li key={commit.sha} className="flex items-center gap-3 border-b border-white/[0.06] px-4 py-2.5 last:border-0">
                     <GitCommitHorizontal aria-hidden className="h-4 w-4 text-zinc-500" />
-                    <div className="min-w-0 flex-1"><p className="truncate text-[13px] text-zinc-100">{commit.title}</p><p className="text-[12px] text-zinc-500">{commit.authorName} · {relativeTime(commit.date)}</p></div>
+                    <div className="min-w-0 flex-1"><Link href={codeCommitPath(owner, repo, commit.sha)} className="block truncate text-[13px] text-zinc-100 hover:underline">{commit.title}</Link><p className="text-[12px] text-zinc-500">{commit.authorName} · {relativeTime(commit.date)}</p></div>
                     <code className="rounded bg-white/5 px-2 py-0.5 font-mono text-[12px] text-zinc-300">{shortSha(commit.sha)}</code>
                   </li>
                 ))}
@@ -112,7 +113,7 @@ export default async function CodeComparePage({ params, searchParams }: { params
               )}
               {risk.findings.some((finding) => finding.flag === "possible_secret") && <p className="mt-3 text-[12px] text-rose-200">Remove the secret and rotate it before opening this. Once pushed, it stays in the branch history.</p>}
             </section>
-            <section className="rounded-xl border border-white/10 bg-white/[0.02] p-4">
+            {bothBranches && <section className="rounded-xl border border-white/10 bg-white/[0.02] p-4">
               <h2 className="flex items-center gap-2 text-[13px] font-medium text-zinc-100"><ShieldCheck aria-hidden className="h-4 w-4 text-sky-300" />To merge into {base}</h2>
               {plan.environments.length === 0 ? (
                 <p className="mt-2 text-[12px] text-zinc-400">No V19 deploy rule covers {base}; only the server&apos;s own branch protection applies.</p>
@@ -122,7 +123,7 @@ export default async function CodeComparePage({ params, searchParams }: { params
                   <ul className="mt-2 list-disc space-y-1 pl-4 text-[12px] text-zinc-300">{needs.map((item) => <li key={item}>{item}</li>)}</ul>
                 </>
               )}
-            </section>
+            </section>}
           </aside>
         </div>
       )}

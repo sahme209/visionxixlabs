@@ -51,7 +51,7 @@ export async function POST(req: NextRequest) {
         : { ok: true, message: `${keys.length} key${keys.length === 1 ? "" : "s"} expire within 30 days: ${keys.map((k) => `${k.name.slice(0, 60)} (${k.prefix}…, expires ${day(k.expiresAt!)}${k.lastUsedAt ? `, last used ${day(k.lastUsedAt)}` : ", never used"})`).join("; ")}. Rotate them on API keys.`, detail: { count: keys.length } };
     } else {
       const r = await verifyOrganizationAudit(organizationId);
-      const broken = r.verdicts.filter((v) => v.status !== "intact").length;
+      const broken = r.verdicts.filter((v) => v.status !== "intact" && v.status !== "purged").length;
       result = r.sealCount === 0
         ? { ok: true, message: "There are no seals yet, so there is nothing to verify. Seal the audit log first.", detail: { sealCount: 0 } }
         : r.intact
