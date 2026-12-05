@@ -196,3 +196,4 @@ p.cockpit-empty[data-tone="green"]::before { background: #4ade80; }
 .cockpit-section-panel > .cockpit-card + section { margin-top: 4px; border-top: 0; }
 p.cockpit-empty[data-tone="amber"] { border-color: color-mix(in srgb, #fbbf24 28%, transparent); color: #fde68a; }
 p.cockpit-empty[data-tone="amber"]::before { background: #fbbf24; }
+.cockpit-section-panel > :first-child { margin-top: 0; }

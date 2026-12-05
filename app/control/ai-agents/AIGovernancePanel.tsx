@@ -150,12 +150,12 @@ export function AIGovernancePanel() {
       {notice && <p role="status" className="mb-4 rounded-lg border border-emerald-400/20 bg-emerald-400/4 px-4 py-3 text-xs text-emerald-200">{notice}</p>}
       {error && <div role="alert" className="mb-4 rounded-lg border border-red-400/20 px-4 py-3 text-xs leading-5 text-red-300">{error}</div>}
       {!data.canManage && <p className="mb-4 text-xs leading-5 text-zinc-400">You can inspect this policy. An organization owner or admin must change it.</p>}
-      <div role="tablist" aria-label="Agent settings" className="mb-5 flex gap-5 overflow-x-auto border-b border-white/8">
+      <div role="tablist" aria-label="Agent settings" className="cockpit-subtabs mb-5">
         {views.map((label, index) => <button key={label} type="button" role="tab" ref={element => { tabRefs.current[index] = element; }} id={`agent-tab-${index}`} aria-controls={`agent-panel-${index}`} aria-selected={view === index} tabIndex={view === index ? 0 : -1} disabled={Boolean(saving)} onClick={() => selectView(index)} onKeyDown={event => {
           if (saving) return;
           const next = event.key === "ArrowRight" ? (index + 1) % views.length : event.key === "ArrowLeft" ? (index + views.length - 1) % views.length : event.key === "Home" ? 0 : event.key === "End" ? views.length - 1 : null;
           if (next !== null) { event.preventDefault(); selectView(next); }
-        }} className={`shrink-0 border-b-2 pb-3 text-[13px] transition-colors focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-zinc-400 disabled:opacity-50 ${view === index ? "border-zinc-100 text-zinc-100" : "border-transparent text-zinc-500 hover:text-zinc-200"}`}>{label}</button>)}
+        }} className="focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-zinc-400 disabled:opacity-50">{label}</button>)}
       </div>
 
       <div role="tabpanel" id="agent-panel-0" aria-labelledby="agent-tab-0" hidden={view !== 0}>
