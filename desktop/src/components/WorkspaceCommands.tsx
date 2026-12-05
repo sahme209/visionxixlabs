@@ -5,7 +5,7 @@ import {releaseRequestTone, StatusIconChip} from "./StatusBadge";
 import {DESKTOP_VIEW_SHORTCUTS, shortcutLabel} from "../lib/customerNavigation";
 import {setNavigationIntent, type NavigationIntent} from "../lib/navigationIntent";
 import type {NeedsYouCounts} from "../lib/needsYouCounts";
-import {needsYouBadges} from "./Sidebar";
+import {needsYouBadges} from "../lib/needsYouBadges";
 
 type ReleaseHit = {id: string; version: number; title: string; status: string; environment: string | null};
 const COMMANDS: Array<{view: CustomerView; label: string; keywords: string; key?: string; description?: string; intent?: NavigationIntent}> = [
