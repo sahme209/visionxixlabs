@@ -104,6 +104,14 @@ approval from the GitLab user connected on Control → Agent gateway; V19 approv
 the blocked deployment as that user once its own rules decide. Setup and limits:
 `docs/product/native-deploy-gating.md`.
 
+## Hold Harness and Octopus Deploy runs for a V19 decision: `/api/v1/gates/harness`, `/api/v1/gates/octopus`
+
+An HTTP step (Harness) or script step (Octopus) posts the waiting run's ids with a
+`governance:request` key as a Bearer token; the run then waits on a Harness Approval step or
+Octopus manual intervention that only the V19 service account (connected on Control → Agent
+gateway) can complete. No SDK method is needed. Body fields and setup:
+`docs/product/native-deploy-gating.md`.
+
 ## Governed deploys from CI: `/api/v1/deployments`
 
 Start a deployment from any CI system or script and get exactly the gates a person

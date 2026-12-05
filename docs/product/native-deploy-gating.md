@@ -9,7 +9,8 @@ CI/CD systems. Status on 2026-12-06:
 | GitHub Actions | Custom deployment protection rule (V19 GitHub App) | Shipped |
 | Azure DevOps | Environment check "Invoke REST API", callback mode | Shipped |
 | GitLab | Protected environment approval by the V19 approver user | Shipped |
-| Harness, Octopus Deploy | Their approval webhooks | Later |
+| Harness | Harness Approval step approved by the V19 service account | Shipped |
+| Octopus Deploy | Manual intervention submitted by the V19 service account | Shipped |
 
 ## Azure DevOps
 
@@ -92,6 +93,34 @@ connect and disconnect (Control → Agent gateway); every change is audited.
 2. Settings → CI/CD → Protected environments: require 1 approval from that user.
 3. Settings → Webhooks: `https://<your V19 address>/api/v1/gates/gitlab`, Secret token = a
    V19 key with `governance:request`, trigger Deployment events.
+
+## Harness and Octopus Deploy
+
+Neither tool calls an outside service while a run waits, so the pipeline tells V19:
+
+- **Harness:** an HTTP step posts `{executionId, orgIdentifier, projectIdentifier, environment,
+  service?, commit?, callbackId?}` (Harness expressions such as `<+pipeline.executionId>`) to
+  `POST /api/v1/gates/harness` with `Authorization: Bearer <V19 key, governance:request>`. The
+  next step is a Harness Approval step whose only approver is the V19 service account. V19
+  approves or rejects with `POST /gateway/pipeline/api/v1/orgs/{org}/projects/{project}/approvals/execution/{executionId}`
+  (`action` APPROVE/REJECT, `comments`, `Harness-Account` and `x-api-key` headers;
+  `callback_id` when the stage has several approval steps).
+- **Octopus Deploy:** a Run a Script step posts `{taskId: #{Octopus.Task.Id}, spaceId:
+  #{Octopus.Space.Id}, project, release, environment}` to `POST /api/v1/gates/octopus`. The next
+  step is a Manual Intervention Required step whose responsible team holds only the V19
+  service account. V19 lists the task's pending interruptions, takes responsibility, and
+  submits `Proceed` or `Abort` with a note naming the V19 request (`X-Octopus-ApiKey`).
+
+Same request rules, reporting, retries and audit as above. If V19 decides before the run
+reaches the approval step, V19 retries until the step is waiting. Unexpanded expressions
+(`<+…>`, `#{…}`) are refused. The service account's key is checked with the tool when
+connected (Harness `currentUser`, Octopus `users/me`) and stored encrypted; one connection
+per tool per workspace; https public addresses only, checked again before each call.
+
+**Honest limit:** the Harness and Octopus calls follow the vendors' published APIs and are
+covered by unit tests; they have not yet been run against a live Harness or Octopus account.
+
+Code: `lib/externalGates/harnessOctopus.ts` (pure). No new table (reuses `ExternalGateConnection`).
 
 Code: `lib/externalGates/gitlabDeployment.ts` (pure), table `ExternalGateConnection`
 (migration `20261206010000_external_gate_connections`).
