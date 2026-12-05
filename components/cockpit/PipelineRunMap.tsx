@@ -188,7 +188,7 @@ export function PipelineRunMap({ canDecide }: { canDecide: boolean }) {
   }, [live, repository, runId, reloadGraph]);
 
   if (list.kind === "loading") return <RunsSkeleton />;
-  if (list.kind === "error") return <p role="alert" className="mt-6 rounded-lg border border-white/10 p-4 text-sm text-zinc-300">{ERRORS[list.error] ?? "Runs could not be loaded."}</p>;
+  if (list.kind === "error") return <p role="alert" className="cockpit-empty mt-6" data-tone="amber">{ERRORS[list.error] ?? "Runs could not be loaded."}</p>;
   if (!list.data.repositories.length) return (
     <EmptyRuns title="No repositories connected yet" action={<Link className="cockpit-empty-action" href="/control/integrations">Connect GitHub in Integrations</Link>}>
       Connect the V19 GitHub App and every workflow run shows up here live, stage by stage.
@@ -269,7 +269,7 @@ function RunView({ graph, repository, canDecide, selected, onSelect, onDecided, 
     <section aria-label="Pipeline run" className="space-y-4">
       {canDecide && run.actions.length > 0 && <RunActions actions={run.actions} runId={run.id} repository={repository} onDone={onRunChanged} />}
       <div className="grid gap-px overflow-hidden rounded-xl border border-white/10 bg-white/10 sm:grid-cols-3 lg:grid-cols-6">
-        <Stat label="Run" value={<span className="flex items-center gap-2"><StatusIcon status={run.status} />{run.workflowName}{run.runNumber ? ` #${run.runNumber}` : ""}</span>} sub={`${run.event ?? ""}${run.actor ? ` by ${run.actor}` : ""}${run.branch ? ` · ${run.branch}` : ""}${run.commit ? ` · ${run.commit.slice(0, 7)}` : ""}`} />
+        <Stat label="Run" value={<span className="flex items-center gap-2"><StatusIcon status={run.status} />{run.workflowName}{run.runNumber ? ` #${run.runNumber}` : ""}</span>} sub={[`${run.event ?? ""}${run.actor ? ` by ${run.actor}` : ""}`.trim(), run.branch, run.commit?.slice(0, 7)].filter(Boolean).join(" · ")} />
         <Stat label="Status" value={LABEL[run.status]} sub={run.attempt && run.attempt > 1 ? `Attempt ${run.attempt}` : ago(run.createdAt)} />
         <Stat label="Total duration" value={formatDuration(run.durationMs)} sub={run.baselineMs ? `Usually ${formatDuration(run.baselineMs)} · last ${graph.insights.baselineRuns} green runs` : graph.insights.criticalPathMs ? `Critical path ${formatDuration(graph.insights.criticalPathMs)}` : "–"} />
         <Stat label="Machine wait" value={formatDuration(graph.insights.longestQueueMs || null)} sub="Longest wait for a runner" />

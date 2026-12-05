@@ -51,6 +51,8 @@ interface WelcomeViewProps {
   onBot: () => void;
   onAutomate: () => void;
   onDeploy: () => void;
+  /** Opens Tickets → Change requests (the planned-release list). Falls back to onDeploy. */
+  onOpenChangeRequests?: () => void;
   onOpenSavedRelease: (release: SavedReleaseLink) => void;
   releaseOwner: string;
   plannerDrafts?: Partial<Record<HomePlanningIntent, string>>;
@@ -178,7 +180,7 @@ function LaunchWelcomeView({ onBuild, onBot, onAutomate, onDeploy }: WelcomeActi
   </section>;
 }
 
-function StudioWelcomeView({ active = true, workspace, onOpenSetup, askWorkspaceUse, returnActivity, onBuild, onBot, onAutomate, onDeploy, onOpenSavedRelease, releaseOwner, releaseConfig, displayName, plannerDrafts, onEditPlannerDraft, onReviewPlan, contextAccess, releasePlanBlockedReason, deployBlockedReason, onHandOff }: WelcomeViewProps) {
+function StudioWelcomeView({ active = true, workspace, onOpenSetup, askWorkspaceUse, returnActivity, onBuild, onBot, onAutomate, onDeploy, onOpenChangeRequests, onOpenSavedRelease, releaseOwner, releaseConfig, displayName, plannerDrafts, onEditPlannerDraft, onReviewPlan, contextAccess, releasePlanBlockedReason, deployBlockedReason, onHandOff }: WelcomeViewProps) {
   const [plannerIndex, setPlannerIndex] = useState(0);
   const mode = plannerModes[plannerIndex];
   const draft = plannerDrafts?.[mode.intent] ?? "";
@@ -425,7 +427,7 @@ function StudioWelcomeView({ active = true, workspace, onOpenSetup, askWorkspace
     {plan && onHandOff && <HomePlanRunner key={plan.key} target={plan.target} changeWindowRule={plan.changeWindowRule} active={active}
       deployBlockedReason={deployBlockedReason} onOpenRelease={onOpenSavedRelease} onOpenDeployments={onDeploy} onHandOff={onHandOff}
       onClose={() => setPlan(undefined)} />}
-    <HomePulse counts={ownedActivity?.counts} rows={ownedActivity?.loadedRows} onDeploy={onDeploy} onFilter={state => {
+    <HomePulse counts={ownedActivity?.counts} rows={ownedActivity?.loadedRows} onDeploy={onOpenChangeRequests ?? onDeploy} onFilter={state => {
       setActivityFilter(state);
       activityHeading.current?.focus();
     }}/>
@@ -440,7 +442,7 @@ function StudioWelcomeView({ active = true, workspace, onOpenSetup, askWorkspace
               <option value="all">All states</option><option value="draft">Drafts</option><option value="submitted">Submitted</option><option value="closed">Closed</option>
             </select>
           </label>
-          <button type="button" onClick={onDeploy} className="inline-flex items-center gap-2 text-zinc-400 hover:text-zinc-100">View all <ArrowRight aria-hidden size={15} /></button>
+          <button type="button" onClick={onOpenChangeRequests ?? onDeploy} className="inline-flex items-center gap-2 text-zinc-400 hover:text-zinc-100">View all <ArrowRight aria-hidden size={15} /></button>
         </span>
       </div>
       {ownedActivity?.newerVersion && returnActivity && <p className="studio-home-audit-caption" role="status">
@@ -529,14 +531,14 @@ export function HomePulse({counts, rows, onDeploy, onFilter}: {counts?: ReleaseC
   };
   return <dl aria-label="Loaded release summary" aria-busy={counts === undefined} className="delivery-pulse-cards studio-home-pulse">
     <div className="delivery-pulse-card" data-tone="blue">
-      <dt>Planned releases</dt>
+      <dt>Change requests</dt>
       <dd className="delivery-pulse-value">{count("loaded")}</dd>
       <div className="delivery-pulse-visual" aria-hidden="true">
         {split.length > 0 ? <span className="delivery-pulse-bar">{split.map(part => <span key={part.key} data-tone={part.tone} style={{flexGrow: counts![part.key]}}/>)}</span>
           : <span className="delivery-pulse-bar" data-empty="true"/>}
       </div>
       {split.length > 0 && <p className="delivery-pulse-foot delivery-pulse-legend">{split.map(part => <span key={part.key} data-tone={part.tone}>{counts![part.key]} {part.label}</span>)}</p>}
-      {counts && <button type="button" className="delivery-pulse-open" aria-label="Open all planned releases in Deployments" onClick={onDeploy}><span aria-hidden="true">→</span></button>}
+      {counts && <button type="button" className="delivery-pulse-open" aria-label="Open all change requests in Tickets" onClick={onDeploy}><span aria-hidden="true">→</span></button>}
     </div>
     <div className="delivery-pulse-card" data-tone="muted">
       <dt>Drafts</dt>

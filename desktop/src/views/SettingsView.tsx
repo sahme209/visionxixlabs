@@ -848,23 +848,28 @@ function WorkspaceAccessOverview({ access, onOpenPermissions }: {
   </section>;
 }
 
+const ROLE_NAMES: Record<NonNullable<VerifiedDesktopIdentity["role"]>, string> = { owner: "Owner", admin: "Admin", operator: "Operator", security_reviewer: "Security reviewer", finance_viewer: "Finance viewer", read_only: "Read only" };
+
 function ProfileSection({ identity, prefs, onSave, preferencesLocked, onRequestSignOut }: PreferenceSectionProps & { identity: VerifiedDesktopIdentity; onRequestSignOut: () => void }) {
-  const email = identity.email ?? (identity.kind === "api_key" ? "Administrator credential" : "Not available");
+  const email = identity.email ?? (identity.kind === "api_key" ? "Administrator key, no email" : "Not on your account");
   const shownEmail = prefs?.hide_email && email.includes("@") ? email.replace(/^(.{2}).*(@.*)$/, "$1••••$2") : email;
+  const workspaceName = identity.workspaceName?.trim();
   return <div>
-    <SectionHeading title="Profile" detail="Account & session identity details are provided by the authenticated web account and cannot be silently changed by the desktop app." />
-    <Group label="Verified identity">
-      <InfoRow label="Name" value={identity.displayName ?? "Not provided"} />
+    <SectionHeading title="Profile" detail="Who is signed in on this computer. Your name and email come from your V19 account, so the app can't change them." />
+    <Group label="Signed in as">
+      <InfoRow label="Name" value={identity.displayName?.trim() || "Not set on your account"} />
       <InfoRow label="Email" value={shownEmail} />
-      <InfoRow label="Workspace" value={identity.organizationId} mono />
-      <InfoRow label="Authentication" value={identity.kind === "desktop_session" ? "Signed in through your browser" : "Administrator key"} />
-      <ToggleRow title="Hide email address" detail="Partially mask the address in this desktop interface." enabled={prefs?.hide_email ?? false} disabled={preferencesLocked || !prefs} onToggle={() => prefs && void onSave({ ...prefs, hide_email: !prefs.hide_email })} />
+      {identity.role && <InfoRow label="Role" value={ROLE_NAMES[identity.role] ?? identity.role} />}
+      <InfoRow label="Workspace" value={workspaceName || identity.organizationId} mono={!workspaceName} />
+      {workspaceName && <InfoRow label="Workspace ID" value={identity.organizationId} mono />}
+      <InfoRow label="Signed in with" value={identity.kind === "desktop_session" ? "Your browser" : "Administrator key"} />
+      <ToggleRow title="Hide email address" detail="Shows only the first two letters of your email in this app." enabled={prefs?.hide_email ?? false} disabled={preferencesLocked || !prefs} onToggle={() => prefs && void onSave({ ...prefs, hide_email: !prefs.hide_email })} />
     </Group>
     <Group label="Privacy">
-      <ToggleRow title="Send crash reports" detail="Off unless you turn it on. When V19 crashes, it sends the error, the app version, your operating system and which screen was open to V19's own service, with no sign-in attached. Account, workspace, emails, links, file paths, IDs and credentials are removed on this device first, and again on our server. No other company receives them." enabled={prefs?.crash_reports_enabled === true} disabled={preferencesLocked || !prefs} onToggle={() => prefs && void onSave({ ...prefs, crash_reports_enabled: prefs.crash_reports_enabled !== true })} />
+      <ToggleRow title="Send crash reports" detail="Off unless you turn it on. A crash sends the error, app version, operating system and open screen to V19 only. Account, workspace, emails, links, file paths, IDs and credentials are removed first, on this device and again on our server." enabled={prefs?.crash_reports_enabled === true} disabled={preferencesLocked || !prefs} onToggle={() => prefs && void onSave({ ...prefs, crash_reports_enabled: prefs.crash_reports_enabled !== true })} />
     </Group>
     <div className="mt-5 flex items-center justify-between rounded-xl border border-white/[0.07] bg-white/2 p-4">
-      <div><p className="text-sm text-zinc-200">Log out on this device</p><p className="mt-1 text-xs text-zinc-500">Removes the local credential from the operating-system vault.</p></div>
+      <div><p className="text-sm text-zinc-200">Log out on this computer</p><p className="mt-1 text-xs text-zinc-500">Removes the saved sign-in from this computer's keychain. Your account and workspace stay as they are.</p></div>
       <button data-help-id="settings.workspace.sign-out-open" type="button" onClick={onRequestSignOut} className="inline-flex items-center gap-2 rounded-lg border border-white/10 px-3 py-2 text-xs text-zinc-300 hover:bg-white/6"><LogOut className="h-3.5 w-3.5" />Log out</button>
     </div>
   </div>;
@@ -1058,6 +1063,12 @@ const ROLE_SUMMARIES: Record<WorkspaceMember["role"], string> = {
   read_only: "Read workspace and repository context and the audit log; no changes or execution.",
 };
 
+type PermissionPage = "people" | "roles";
+const permissionPages: ReadonlyArray<{ id: PermissionPage; label: string }> = [
+  { id: "people", label: "People" },
+  { id: "roles", label: "Roles and what they allow" },
+];
+
 function PermissionsSection({ identity }: { identity: VerifiedDesktopIdentity }) {
   const context = desktopClient.config;
   const {organizationId, userId} = identity;
@@ -1079,6 +1090,7 @@ function PermissionsSection({ identity }: { identity: VerifiedDesktopIdentity })
   const ownMember = manageMembership(current?.data);
   const canManage = current?.data?.capabilities.includes("members:manage") ?? false;
   const load = useCallback(() => setAttempt(value => value + 1), []);
+  const [permissionPage, setPermissionPage] = useState<PermissionPage>("people");
 
   useEffect(() => {
     let alive = true;
@@ -1126,6 +1138,10 @@ function PermissionsSection({ identity }: { identity: VerifiedDesktopIdentity })
   const [pendingRemoval, setPendingRemoval] = useState<string | null>(null);
   const [pendingCancel, setPendingCancel] = useState<string | null>(null);
   const [memberNote, setMemberNote] = useState<string | null>(null);
+  // Resend/cancel feedback sits under Pending invitations, next to the buttons that caused it.
+  const [inviteNoteState, setInviteNoteState] = useState<{ scope: typeof scope; text: string } | null>(null);
+  const setInviteNote = (text: string | null) => setInviteNoteState(text === null ? null : { scope, text });
+  const inviteNote = inviteNoteState?.scope === scope ? inviteNoteState.text : null;
   async function removeMember(userId: string) {
     setPendingRemoval(null); setMemberNote(null); setRoleSaved(null);
     if (!canManage || savingUserId || userId === currentUserId || desktopClient.config !== context || desktopClient.getContextRevision() !== revision) return;
@@ -1143,7 +1159,7 @@ function PermissionsSection({ identity }: { identity: VerifiedDesktopIdentity })
     }
   }
   async function cancelInvite(email: string) {
-    setPendingCancel(null); setMemberNote(null);
+    setPendingCancel(null); setInviteNote(null);
     if (!canManage || savingUserId) return;
     setInviteAction("cancel");
     setSaving({ scope, userId: `invite:${email}` });
@@ -1153,7 +1169,7 @@ function PermissionsSection({ identity }: { identity: VerifiedDesktopIdentity })
       setSaving(null);
       if (!result.ok) { setRead((prev) => ({ scope, data: prev?.scope === scope ? prev.data : null, error: humanError(result.error, "The invitation could not be cancelled. Try again shortly.") })); return; }
       setResentLink((prev) => prev?.email === email ? null : prev);
-      setMemberNote(`Cancelled the invitation for ${email}. Every link sent to that address stops working.`);
+      setInviteNote(`Cancelled the invitation for ${email}. Every link sent to that address stops working.`);
       load();
     } catch { if (activeScope.current === scope) setSaving(null); }
   }
@@ -1162,7 +1178,7 @@ function PermissionsSection({ identity }: { identity: VerifiedDesktopIdentity })
   const [inviteAction, setInviteAction] = useState<"resend" | "cancel">("resend");
   const busyInvite = savingUserId?.startsWith("invite:") ? savingUserId.slice("invite:".length) : null;
   async function resendInvite(email: string) {
-    setPendingCancel(null); setMemberNote(null); setResentLink(null);
+    setPendingCancel(null); setInviteNote(null); setResentLink(null);
     if (!canManage || savingUserId) return;
     setInviteAction("resend");
     setSaving({ scope, userId: `invite:${email}` });
@@ -1172,8 +1188,8 @@ function PermissionsSection({ identity }: { identity: VerifiedDesktopIdentity })
       setSaving(null);
       if (!result.ok) { setRead((prev) => ({ scope, data: prev?.scope === scope ? prev.data : null, error: humanError(result.error, "The invitation could not be resent. Try again shortly.") })); return; }
       const expires = new Date(result.data.expiresAt).toLocaleDateString();
-      if (result.data.emailed) setMemberNote(`Sent ${email} a fresh invitation link. It expires ${expires}. Earlier links keep working until they expire; cancel to stop all of them.`);
-      else if (result.data.inviteUrl) { setResentLink({ scope, email, url: result.data.inviteUrl }); setMemberNote(`Made a fresh link for ${email}, but email isn't set up for this workspace. Copy the link and send it to them. It expires ${expires}.`); }
+      if (result.data.emailed) setInviteNote(`Sent ${email} a fresh invitation link. It expires ${expires}. Earlier links keep working until they expire; cancel to stop all of them.`);
+      else if (result.data.inviteUrl) { setResentLink({ scope, email, url: result.data.inviteUrl }); setInviteNote(`Made a fresh link for ${email}, but email isn't set up for this workspace. Copy the link and send it to them. It expires ${expires}.`); }
       load();
     } catch { if (activeScope.current === scope) setSaving(null); }
   }
@@ -1205,12 +1221,14 @@ function PermissionsSection({ identity }: { identity: VerifiedDesktopIdentity })
 
   return <div>
     <SectionHeading title="Permissions" detail="Give people only the authority they need. Every write, approval, deployment, and emergency bypass is checked by the service." />
-    <Notice title={`Your role: ${(current?.data?.currentRole ?? "unverified").replaceAll("_", " ")}`} detail="Permissions are evaluated from current workspace membership on every request. Removing or changing a role takes effect immediately." />
-    {error && <p role="alert" className="mb-4 text-[12px] text-rose-300">{error}</p>}
+    <Notice title={`Your role: ${current?.data?.currentRole ? ROLE_NAMES[current.data.currentRole as keyof typeof ROLE_NAMES] ?? current.data.currentRole.replaceAll("_", " ") : error ? "couldn't check" : "checking…"}`} detail="Permissions are evaluated from current workspace membership on every request. Removing or changing a role takes effect immediately." />
+    <PageTabs idPrefix="settings-permissions" label="Permissions pages" tabs={permissionPages} current={permissionPage} onChange={setPermissionPage} className="studio-settings-page-tabs" />
+    <PageTabPanel tabsPrefix="settings-permissions" id="people" current={permissionPage} className="studio-settings-section-panel">
     <button data-help-id="settings.workspace.members-refresh" type="button" onClick={load} disabled={Boolean(savingUserId)} className="mb-4 rounded-lg border border-white/10 px-3 py-2 text-xs text-zinc-300 disabled:opacity-50">Refresh members</button>
     {canManage && ownMember?.acceptedAt && ownMember.updatedAt && <button data-help-id="settings.workspace.members-cockpit" type="button" onClick={() => void manageInCockpit()} disabled={openingBrowser === scope || Boolean(savingUserId)} className="mb-4 ml-2 rounded-lg border border-white/10 px-3 py-2 text-xs text-zinc-300 disabled:opacity-50">{openingBrowser === scope ? "Opening…" : "Invite people (opens browser)"}</button>}
     <Group label="Workspace members">
-      {members === null && !error && <ActionRow title="Loading members…" detail="Reading current workspace authority." action={null} />}
+      {error && <div role="alert"><ActionRow title={members === null ? "Couldn't check members" : "That change didn't go through"} detail={error} action={<button data-help-id="settings.workspace.members-retry" type="button" className="btn-secondary" onClick={load} disabled={Boolean(savingUserId)}>Try again</button>} /></div>}
+      {members === null && !error && <ActionRow title="Checking…" detail="Reading who is in this workspace and their roles." action={null} />}
       {(members ?? []).map((member) => {
         const isCurrentUser = member.userId === currentUserId;
         const locked = !canManage || member.role === "owner" || isCurrentUser || savingUserId === member.userId;
@@ -1265,12 +1283,6 @@ function PermissionsSection({ identity }: { identity: VerifiedDesktopIdentity })
       {memberNote && <p role="status" className="px-4 py-2 text-[12px] text-zinc-300">{memberNote}</p>}
       {canManage && <p className="px-4 py-2 text-[11px] text-zinc-500">Owners can't be removed or changed here, and you can't remove yourself, so a workspace always keeps its owner.</p>}
     </Group>
-    <Group label="Role templates">
-      {ROLE_TEMPLATES.map((t) => <ActionRow key={t.id} title={`${t.label} · ${t.roleLabel} role`}
-        detail={`${t.summary} Can: ${t.can.join("; ")}. Cannot: ${t.cannot.join("; ")}.${t.nextStep ? ` ${t.nextStep}` : ""}`}
-        action={null} />)}
-      <p className="px-4 py-2 text-[11px] text-zinc-500">A template picks a built-in role and adds no extra power. Choose the role in a member's row above, or invite people in the browser with the template preselected. Every role is free.</p>
-    </Group>
     {canManage && <Group label="Pending invitations">
       {pendingInvites === null && <ActionRow title="Invitations couldn't be read" detail="Refresh members to try again." action={null} />}
       {pendingInvites !== undefined && pendingInvites !== null && pendingInvites.length === 0 && <ActionRow title="No pending invitations" detail="Invitations appear here until they're accepted, cancelled or expire after 7 days." action={null} />}
@@ -1281,14 +1293,24 @@ function PermissionsSection({ identity }: { identity: VerifiedDesktopIdentity })
           : pendingCancel === invite.email
           ? <div role="group" aria-label={`Confirm cancelling the invitation for ${invite.email}`} className="flex items-center gap-2"><span className="text-[11px] text-zinc-400">Every link to this address stops working.</span><button type="button" disabled={Boolean(savingUserId)} onClick={() => void cancelInvite(invite.email)} className="rounded-md border border-rose-500/40 px-2.5 py-1 text-[11px] text-rose-200">Cancel invitation</button><button type="button" onClick={() => setPendingCancel(null)} className="px-2.5 py-1 text-[11px] text-zinc-400">Keep</button></div>
           : <div className="flex items-center gap-2"><button data-help-id="settings.workspace.invite-resend" type="button" aria-label={`Resend invitation to ${invite.email}`} disabled={Boolean(savingUserId)} onClick={() => void resendInvite(invite.email)} className="rounded-lg border border-white/10 px-2.5 py-2 text-[11px] text-zinc-300 disabled:opacity-50">Resend</button><button data-help-id="settings.workspace.invite-cancel" type="button" aria-label={`Cancel invitation for ${invite.email}`} disabled={Boolean(savingUserId)} onClick={() => setPendingCancel(invite.email)} className="rounded-lg border border-white/10 px-2.5 py-2 text-[11px] text-zinc-300 disabled:opacity-50">Cancel</button></div>} />; })}
-      {resentLink && <ActionRow title={`Fresh link for ${resentLink.email}`} detail={resentLink.url} action={<button type="button" onClick={() => void navigator.clipboard.writeText(resentLink.url).then(() => setMemberNote(`Copied the link for ${resentLink.email}.`), () => undefined)} className="rounded-lg border border-white/10 px-2.5 py-2 text-[11px] text-zinc-300">Copy link</button>} />}
+      {resentLink && <ActionRow title={`Fresh link for ${resentLink.email}`} detail={resentLink.url} action={<button type="button" onClick={() => void navigator.clipboard.writeText(resentLink.url).then(() => setInviteNote(`Copied the link for ${resentLink.email}.`), () => undefined)} className="rounded-lg border border-white/10 px-2.5 py-2 text-[11px] text-zinc-300">Copy link</button>} />}
+      {inviteNote && <p role="status" className="px-4 py-2 text-[12px] text-zinc-300">{inviteNote}</p>}
     </Group>}
+    </PageTabPanel>
+    <PageTabPanel tabsPrefix="settings-permissions" id="roles" current={permissionPage} className="studio-settings-section-panel">
+    <Group label="Role templates">
+      {ROLE_TEMPLATES.map((t) => <ActionRow key={t.id} title={`${t.label} · ${t.roleLabel} role`}
+        detail={`${t.summary} Can: ${t.can.join("; ")}. Cannot: ${t.cannot.join("; ")}.${t.nextStep ? ` ${t.nextStep}` : ""}`}
+        action={null} />)}
+      <p className="px-4 py-2 text-[11px] text-zinc-500">A template picks a built-in role and adds no extra power. Choose the role in a member's row on People, or invite people in the browser with the template preselected. Every role is free.</p>
+    </Group>
     <Group label="Authority model">
       <ActionRow title="Read" detail="Workspace and repository context without changes." action={<span className="text-xs text-zinc-500">All accepted roles</span>} />
       <ActionRow title="Write" detail="Branch, commit, and pull-request actions. Protected by repository scope and approvals." action={<span className="text-xs text-zinc-500">Operator, Admin, Owner</span>} />
       <ActionRow title="Execute" detail="Deploy an already governed commit to its selected environment target." action={<span className="text-xs text-zinc-500">Operator, Admin, Owner</span>} />
       <ActionRow title="Production bypass" detail="Emergency-only direct production execution with a mandatory reason and permanent audit record." action={<span className="text-xs text-amber-300">Admin, Owner</span>} />
     </Group>
+    </PageTabPanel>
   </div>;
 }
 
@@ -2138,6 +2160,14 @@ function IdentityPages({ identity }: { identity: VerifiedDesktopIdentity }) {
   </div>;
 }
 
+function identityProviderStatus(p: IdentityProviderListItem): { label: string; className: string } {
+  if (p.revokedAt || p.status === "revoked") return { label: "Revoked", className: "bg-zinc-500/15 text-zinc-400" };
+  if (p.status === "active") return { label: "Active", className: "bg-emerald-500/15 text-emerald-300" };
+  if (p.status === "needs_attention") return { label: "Needs attention", className: "bg-rose-500/15 text-rose-300" };
+  if (p.status === "pending") return { label: "Setup not finished", className: "bg-amber-500/15 text-amber-300" };
+  return { label: p.status.replaceAll("_", " "), className: "bg-sky-500/15 text-sky-300" };
+}
+
 function IdentitySection({ identity }: { identity?: VerifiedDesktopIdentity }) {
   const canAdminister = identity ? authorityFor(identity).canAdminister : true;
   const [providers, setProviders] = useState<IdentityProviderListItem[] | null>(null);
@@ -2155,20 +2185,21 @@ function IdentitySection({ identity }: { identity?: VerifiedDesktopIdentity }) {
   return (
     <div>
       <SectionHeading title="Identity" detail="Company sign-in through your identity provider (OIDC or SAML) and SCIM provisioning. A connection signs no one in until its client is set, every domain is verified, a test sign-in passes and you activate it." />
-      {loadError && <p role="alert" className="mb-4 text-[12px] text-rose-300">{loadError}</p>}
-      <Group label="Configured identity providers">
-        {providers === null && loadError === null && <ActionRow title="Loading…" detail="Checking configured providers." action={null} />}
-        {providers !== null && providers.length === 0 && <ActionRow title="No identity provider configured" detail="Add one below. It stays pending, and sign-in is unaffected, until you finish the setup steps and activate it." action={null} />}
-        {(providers ?? []).map((p) => (
-          <ActionRow
-            key={p.id}
-            title={`${p.protocol.toUpperCase()} — ${p.issuerOrEntityId}`}
-            detail={`${p.status}${p.revokedAt ? " · revoked" : ""} · domains: ${p.managedDomains.join(", ")}${p.requireMfaClaim ? " · MFA required" : ""}${p.enforceSso ? " · company sign-in required" : ""}`}
-            action={!p.revokedAt ? <RevokeProviderButton id={p.id} onRevoked={load} /> : null}
-          />
-        ))}
-      </Group>
       {!canAdminister && <p role="note" className="mb-3 text-[12px] text-zinc-400">You can see this workspace's company sign-in setup. Only owners and admins can change it.</p>}
+      <Group label="Identity providers">
+        {loadError && <div role="alert"><ActionRow title={providers === null ? "Couldn't check identity providers" : "Couldn't refresh identity providers"} detail={`${/[.!?]$/.test(loadError.trim()) ? loadError.trim() : `${loadError.trim()}.`} Sign-in keeps working as it was.`} action={<button data-help-id="settings.workspace.identity-retry" type="button" className="btn-secondary" onClick={load}>Try again</button>} /></div>}
+        {providers === null && loadError === null && <ActionRow title="Checking…" detail="Reading this workspace's identity providers." action={null} />}
+        {providers !== null && providers.length === 0 && <ActionRow title="No identity provider yet" detail="Add one below. It stays pending, and sign-in is unaffected, until you finish the setup steps and activate it." action={null} />}
+        {(providers ?? []).map((p) => {
+          const status = identityProviderStatus(p);
+          return <ActionRow
+            key={p.id}
+            title={`${p.protocol.toUpperCase()} · ${p.issuerOrEntityId}`}
+            detail={[p.managedDomains.length ? p.managedDomains.join(", ") : "No domains yet", p.requireMfaClaim ? "MFA required" : "", p.enforceSso ? "Company sign-in required" : ""].filter(Boolean).join(" · ")}
+            action={<div className="flex shrink-0 items-center gap-3"><span className={`studio-settings-idp-status rounded-full px-2 py-0.5 text-[11px] ${status.className}`}>{status.label}</span>{!p.revokedAt && canAdminister ? <RevokeProviderButton id={p.id} onRevoked={load} /> : null}</div>}
+          />;
+        })}
+      </Group>
       <fieldset disabled={!canAdminister} className="contents">
       {(providers ?? []).filter((p) => (p.protocol === "oidc" || p.protocol === "saml") && !p.revokedAt && p.status !== "revoked").map((p) => <OidcSetupPanel key={p.id} provider={p} onChanged={load} />)}
       <NewIdentityProviderForm onCreated={load} />

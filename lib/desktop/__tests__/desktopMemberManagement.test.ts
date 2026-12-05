@@ -59,7 +59,7 @@ it("shows the service refusal when removal is refused", async () => {
 it("hides member management controls without members:manage", async () => {
   m.list.mockResolvedValue(membersRead({ currentRole: "read_only", capabilities: ["workspace:read"], pendingInvites: [] }));
   show();
-  await screen.findByText("Your role: read only");
+  await screen.findByText("Your role: Read only");
   expect(screen.queryByRole("button", { name: /from workspace$/ })).toBeNull();
   expect(screen.queryByText("Pending invitations")).toBeNull();
 });
@@ -71,7 +71,8 @@ it("lists pending invitations and cancels one after confirming", async () => {
   expect(m.cancel).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole("button", { name: "Cancel invitation" }));
   await waitFor(() => expect(m.cancel).toHaveBeenCalledWith("new@example.test"));
-  expect(await screen.findByText(/Cancelled the invitation for new@example\.test/)).toBeTruthy();
+  const note = await screen.findByText(/Cancelled the invitation for new@example\.test/);
+  expect(note.closest("section")?.querySelector(".settings-group-label")?.textContent).toBe("Pending invitations");
 });
 
 it("resends a pending invitation and confirms the email went out", async () => {
@@ -79,7 +80,9 @@ it("resends a pending invitation and confirms the email went out", async () => {
   show();
   fireEvent.click(await screen.findByRole("button", { name: "Resend invitation to new@example.test" }));
   await waitFor(() => expect(m.resend).toHaveBeenCalledWith("new@example.test"));
-  expect(await screen.findByText(/Sent new@example\.test a fresh invitation link/)).toBeTruthy();
+  const note = await screen.findByText(/Sent new@example\.test a fresh invitation link/);
+  // The confirmation sits with the invitation the person just acted on, not up in Workspace members.
+  expect(note.closest("section")?.querySelector(".settings-group-label")?.textContent).toBe("Pending invitations");
   expect(screen.queryByRole("button", { name: "Copy link" })).toBeNull();
 });
 

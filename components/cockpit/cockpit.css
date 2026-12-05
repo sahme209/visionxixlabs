@@ -184,9 +184,15 @@
 .cockpit-card-table tbody tr { transition: background-color .12s ease; }
 .cockpit-card-table tbody tr:hover { background: rgb(255 255 255 / .03); }
 /* Empty state: says what will appear here, with a dot for "all clear" where that is the meaning. */
-.cockpit-empty { display: flex; align-items: baseline; gap: 9px; padding: 14px 16px; border: 1px dashed rgb(255 255 255 / .1); border-radius: 12px; font-size: 13px; color: #a1a1aa; }
-.cockpit-empty::before { content: ""; flex: none; width: 6px; height: 6px; border-radius: 999px; background: #52525b; transform: translateY(-1px); }
-.cockpit-empty[data-tone="green"]::before { background: #4ade80; }
+p.cockpit-empty { display: flex; text-align: start; animation: none; align-items: baseline; gap: 9px; padding: 14px 16px; border: 1px dashed rgb(255 255 255 / .1); border-radius: 12px; font-size: 13px; color: #a1a1aa; }
+p.cockpit-empty::before { content: ""; flex: none; width: 6px; height: 6px; border-radius: 999px; background: #52525b; transform: translateY(-1px); }
+p.cockpit-empty[data-tone="green"]::before { background: #4ade80; }
 @media (prefers-reduced-motion: reduce) { .cockpit-subtabs > button, .cockpit-card-table tbody tr { transition: none; } }
 /* Summary cards that carry a state show it before hover: a dot in the card's colour beside the label. */
 .cockpit-pulse-trio .cockpit-pulse-card dt::before { content: ""; display: inline-block; width: 7px; height: 7px; margin-inline-end: 7px; border-radius: 999px; background: var(--tone); }
+/* Sections behind a tab row: the first one starts flush under the tabs, the rest keep their rule. */
+.cockpit-section-panel { margin-top: 20px; }
+.cockpit-section-panel > section:first-child:not(.cockpit-card, [class*="rounded"]) { border-top: 0; padding-top: 0; }
+.cockpit-section-panel > .cockpit-card + section { margin-top: 4px; border-top: 0; }
+p.cockpit-empty[data-tone="amber"] { border-color: color-mix(in srgb, #fbbf24 28%, transparent); color: #fde68a; }
+p.cockpit-empty[data-tone="amber"]::before { background: #fbbf24; }

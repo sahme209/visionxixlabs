@@ -1,4 +1,5 @@
 import { verifyIntakeWorkflowSource } from "@/lib/tauri/intakeWorkflowSource";
+import { isLegacyTestReleaseTitle } from "@/lib/releaseops/legacyTestRecords";
 import { batchHistoryCursorSchema, batchHistoryExcludedIdsSchema, batchHistoryPageSize, type BatchHistoryCursor } from "@/lib/desktop/batchHistoryContract";
 import { releaseAirflowDependencySchema } from "@/lib/integrations/airflow/releaseDependencySchema";
 import { NextResponse, type NextRequest } from "next/server";
@@ -230,7 +231,8 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
             const row = await getDeploymentRequest(repository, organizationId, exact.data.id);
             rows = row?.id === exact.data.id && row.organizationId === organizationId && row.version === exact.data.version ? [row] : [];
         } else {
-            rows = await listDeploymentRequests(repository, organizationId);
+            // Axiom-era acceptance runs are test data; keep them out of the customer's list.
+            rows = (await listDeploymentRequests(repository, organizationId)).filter(row => !isLegacyTestReleaseTitle(row.title));
         }
         const playbooks = rows.length > 0
             ? await (prisma as unknown as PlaybookSummaryRepo).tauriPlaybook.findMany({

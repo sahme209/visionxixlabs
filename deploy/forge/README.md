@@ -40,6 +40,24 @@ Each copy is private, refreshes every 10 minutes, and copies code only (no issue
 releases; those stay on GitHub for now). The script never overwrites an existing repository that is not
 a mirror.
 
+A copy that exists but is empty (its first sync failed) is reported as refused, not as done: delete it
+and run the script again.
+
+## Keep a copy of every build action (phase 3)
+
+```bash
+node scripts/forge/mirror-actions.mjs           # dry run: lists every `uses:` action in .github/workflows
+node scripts/forge/mirror-actions.mjs --apply   # needs an admin token: creates one public organization per action owner
+```
+
+Each action is mirrored under its own owner and name (`actions/checkout` becomes `<server>/actions/checkout`)
+and refreshes from GitHub every 8 hours. With `DEFAULT_ACTIONS_URL: self` (set in `docker-compose.yml`) the
+server's own runners fetch actions from these copies, so workflows need no edits and a GitHub outage cannot
+stop a build. Rehearsed December 5, 2026: all 15 actions mirrored on a test server, then a workflow using
+`actions/checkout` (by tag and by commit) and `actions/cache` ran green on a runner with no route to github.com.
+Before relying on it, check once on the real server that runners can fetch the copies while
+`REQUIRE_SIGNIN_VIEW` is on (the test server had it off).
+
 ## Check they are fresh
 
 ```bash

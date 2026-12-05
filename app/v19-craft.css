@@ -455,3 +455,33 @@ body:has(.site-navigation) .public-model-disclosure[open] > summary::after { rot
 @media (prefers-reduced-motion: reduce) {
   body:has(.site-navigation) .public-model-disclosure, body:has(.site-navigation) .public-model-disclosure > summary::after { transition: none; }
 }
+
+/* Screen gallery mosaic: tiles are cells of one panel, so they carry no border or radius of
+   their own, and the tall cell beside the wide one fills with its screenshot instead of blank space. */
+body:has(.site-navigation) main .public-bento > ul > li > a.group { border: 0; border-radius: 0; box-shadow: none; background: var(--craft-surface); }
+body:has(.site-navigation) main .public-bento > ul > li > a.group:hover { background: var(--craft-surface-2); translate: none; }
+body:has(.site-navigation) main .public-bento > ul { border-radius: var(--craft-radius); border-color: var(--craft-line); background: var(--craft-line); }
+@media (min-width: 1024px) {
+  body:has(.site-navigation) main .public-bento > ul > li.sm\:col-span-2 + li > a.group > div:first-child { aspect-ratio: auto; flex: 1 1 0; min-height: 0; }
+  body:has(.site-navigation) main .public-bento > ul > li.sm\:col-span-2 + li > a.group > div:last-child { flex: 0 0 auto; }
+  body:has(.site-navigation) main .public-bento > ul > li.sm\:col-span-2 + li > a.group > div:first-child > img { object-position: left top !important; }
+}
+
+/* Hero line figures (Hairline): sit in the empty right side of plain heroes on wide screens only. */
+body:has(.site-navigation) .craft-hero-figure { display: none; }
+@media (min-width: 1400px) {
+  body:has(.site-navigation) main > section:first-child:has(> .craft-hero-figure) { position: relative; }
+  body:has(.site-navigation) .craft-hero-figure {
+    display: block;
+    position: absolute;
+    right: 8px;
+    top: 104px;
+    width: 340px;
+    --hairline-plate: #0a0908;
+    --hairline-hi: var(--craft-ink);
+    --hairline-edge: var(--craft-muted);
+    --hairline-mid: #5c5850;
+    --hairline-lo: #2a2823;
+    --hairline-stroke: 1;
+  }
+}

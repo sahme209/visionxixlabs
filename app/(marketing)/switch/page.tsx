@@ -5,6 +5,7 @@ import { IMPORT_GRACE_MONTHS } from "@/lib/import/importPlan";
 import { SERVICE_PRICING } from "@/lib/billing/servicePricing";
 import { CREDIT_INVOICE } from "@/lib/billing/creditInvoiceTerms";
 import { BYOK } from "@/lib/ai/workspaceByokPolicy";
+import { HeroFigure } from "@/components/marketing/HeroFigure";
 
 export const metadata: Metadata = {
   title: "Moving from Harness or Octopus — V19",
@@ -40,6 +41,7 @@ export default function SwitchPage() {
           <Link href="/compare/harness" className="inline-flex min-h-11 items-center rounded-full border border-white/15 px-5 text-sm text-zinc-200 hover:bg-white/5">V19 and Harness</Link>
           <Link href="/compare/octopus-deploy" className="inline-flex min-h-11 items-center rounded-full border border-white/15 px-5 text-sm text-zinc-200 hover:bg-white/5">V19 and Octopus</Link>
         </div>
+        <HeroFigure kind="branches" />
       </section>
 
       <section aria-labelledby="switch-offers" className="mx-auto max-w-[1080px] px-5 pb-14 sm:px-8">

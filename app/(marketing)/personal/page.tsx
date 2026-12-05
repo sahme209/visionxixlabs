@@ -3,6 +3,7 @@ import Link from "next/link";
 import { EARLY_SIGNUP_RULE, SERVICE_PRICING } from "@/lib/billing/servicePricing";
 import { STARTER, STARTER_LABEL, starterLaneConfigured } from "@/lib/billing/starterActions";
 import { STARTING_POINTS } from "@/lib/onboarding/firstDeploySteps";
+import { HeroFigure } from "@/components/marketing/HeroFigure";
 
 export const metadata: Metadata = {
   title: "Free for personal projects — V19",
@@ -51,6 +52,7 @@ export default function PersonalPage() {
           <a href="#start" className="inline-flex min-h-11 items-center rounded-full border border-white/15 px-5 text-sm text-zinc-200 hover:bg-white/5">Pick a starting point</a>
         </div>
         <p className="mt-3 text-xs text-zinc-500">No card. Create a free account, choose Just me, and download the desktop app.</p>
+        <HeroFigure kind="padlock" />
       </section>
 
       <section id="start" aria-labelledby="personal-start" className="scroll-mt-24 border-y border-white/8 bg-[var(--public-surface)]">

@@ -22,6 +22,14 @@ jobs:
         with:
           persist-credentials: false
 
+      # GitHub holds this job for the production environment's reviewers. V19 Code (Forgejo/Gitea) has no
+      # environment reviewers, so there a person approves this exact run in V19 before any secret is used.
+      - name: Ask V19 for a person's approval (servers without environment reviewers)
+        if: github.server_url != 'https://github.com'
+        env:
+          V19_API_KEY: ${{ secrets.V19_API_KEY }}
+        run: scripts/v19-gate/gate.sh request auth-recovery-preflight production "Read-only production sign-in check"
+
       - name: Set up Node.js
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
         with:
@@ -39,3 +47,9 @@ jobs:
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
           AUTH_PREFLIGHT_FOUNDER_EMAIL: ${{ secrets.AUTH_PREFLIGHT_FOUNDER_EMAIL }}
         run: node scripts/auth-recovery-preflight.mjs --public-summary
+
+      - name: Report the outcome to V19
+        if: always() && github.server_url != 'https://github.com'
+        env:
+          V19_API_KEY: ${{ secrets.V19_API_KEY }}
+        run: scripts/v19-gate/gate.sh outcome "$([ "${{ job.status }}" = success ] && echo succeeded || echo failed)" "auth-recovery-preflight run ${{ github.run_id }}"

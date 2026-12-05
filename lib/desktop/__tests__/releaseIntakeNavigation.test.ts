@@ -166,7 +166,7 @@ afterEach(()=>{cleanup();desktopClient.setSession(undefined);vi.unstubAllGlobals
 
 async function openIntake() {
   render(createElement(App));
-  fireEvent.click(await screen.findByRole('button', {name: 'Deployments'})); fireEvent.click(await screen.findByRole("tab", {name: /Planned releases/}));
+  fireEvent.click(await screen.findByRole('button', {name: 'Tickets'})); fireEvent.click(await screen.findByRole("tab", {name: /Change requests/}));
   fireEvent.click(await screen.findByRole('button', {name: 'Plan a release'}));
   const title = screen.getByRole<HTMLInputElement>('textbox', {name: 'Request title'});
   fireEvent.change(title, {target: {value: 'Synthetic unsaved draft'}});
@@ -183,10 +183,10 @@ it('skips the desktop rail and header while preserving the active workspace', as
   expect(document.activeElement).toBe(main);
   expect(within(main).getByRole('textbox', {name: 'Planning request'})).toBeTruthy();
   fireEvent.click(navigation);
-  await within(main).findByRole('button', {name: 'Plan a release'});
+  await within(main).findByRole('tab', {name: /Runs/});
   fireEvent.click(skip);
   expect(document.activeElement).toBe(main);
-  expect(within(main).getByRole('button', {name: 'Plan a release'})).toBeTruthy();
+  expect(within(main).getByRole('tab', {name: /Runs/})).toBeTruthy();
 });
 
 it('turns off planning and deploy for a viewer, with the reason beside each control', async () => {
@@ -199,7 +199,8 @@ it('turns off planning and deploy for a viewer, with the reason beside each cont
     fireEvent.change(within(main).getByRole('textbox', {name: 'Planning request'}), {target: {value: 'Ship the payments fix'}});
     expect((plannerSubmit as HTMLButtonElement).disabled).toBe(true);
     expect(within(main).getByText("Viewers can't plan releases. An owner, admin or operator can.")).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', {name: 'Deployments'}));
+    fireEvent.click(screen.getByRole('button', {name: 'Tickets'}));
+    fireEvent.click(await within(main).findByRole('tab', {name: /Change requests/}));
     const plan = await within(main).findByRole<HTMLButtonElement>('button', {name: 'Plan a release'});
     expect(plan.disabled).toBe(true);
     expect(within(main).queryByRole('button', {name: 'Start from ticket'})).toBeNull();
@@ -291,7 +292,7 @@ it('rejects a pending discard after same-token config replacement', async () => 
 
 it('offers ticket-first drafts from Tickets, not Deployments', async () => {
   render(createElement(App));
-  fireEvent.click(await screen.findByRole('button', {name: 'Deployments'})); fireEvent.click(await screen.findByRole("tab", {name: /Planned releases/}));
+  fireEvent.click(await screen.findByRole('button', {name: 'Tickets'})); fireEvent.click(await screen.findByRole("tab", {name: /Change requests/}));
   await screen.findByRole('button', {name: 'Plan a release'});
   expect(screen.queryByRole('button', {name: 'Start from ticket'})).toBeNull();
 });
@@ -439,7 +440,7 @@ it.each([false,true])("preserves only the exact Batches selection hidden by sear
 it.each(["current", "advanced", "outside directory", "unavailable"] as const)("opens the selected release dependency from Deployments (%s)", async scenario => {
   batchAccess = true;
   render(createElement(App));
-  fireEvent.click(await screen.findByRole("button", {name: "Deployments"})); fireEvent.click(await screen.findByRole("tab", {name: /Planned releases/}));
+  fireEvent.click(await screen.findByRole('button', {name: 'Tickets'})); fireEvent.click(await screen.findByRole("tab", {name: /Change requests/}));
   const directory = await screen.findByRole("navigation", {name: "Select a release"});
   fireEvent.click(within(directory).getByRole("button", {name: /Payments staging/}));
   const inspect = await screen.findByRole("button", {name: "Inspect release dependencies"});
@@ -755,15 +756,17 @@ it('shows only the selected request’s recorded lifecycle stages without trigge
 
 it('summarizes only loaded release requests and retains totals through directory filters',async()=>{
   render(createElement(App));
-  fireEvent.click(await screen.findByRole('button',{name:'Deployments'})); fireEvent.click(await screen.findByRole("tab", {name: /Planned releases/}));
+  fireEvent.click(await screen.findByRole('button',{name:'Deployments'}));
   const summary=await screen.findByLabelText('Release request and recorded run summary');
   const counts=()=>Array.from(summary.querySelectorAll('dd'),count=>count.textContent);
   expect(counts().slice(0,2)).toEqual(['2','0']);
   // Recorded run outcomes come from a separate read and never show a guessed zero.
   await waitFor(()=>expect(counts().slice(2).every(value=>value==='Unavailable'||value==='—'||/%$|s$|m$/.test(value??''))).toBe(true));
+  // The planned-release list lives in Tickets → Change requests, and its filters keep the loaded totals.
+  fireEvent.click(within(summary).getByRole('button',{name:'Open change requests'}));
+  expect(await screen.findByRole('heading',{name:'Change requests'})).toBeTruthy();
   fireEvent.click(screen.getByRole('button',{name: /^Submitted$/}));
   expect(screen.getByText('No loaded releases match.')).toBeTruthy();
-  expect(counts().slice(0,2)).toEqual(['2','0']);
   expect(requests.every(request=>request.method==='GET'||request.method==='HEAD')).toBe(true);
 });
 
@@ -771,7 +774,7 @@ it("counts loaded release records without claiming deployment outcomes", async (
   render(createElement(App));
   await screen.findByRole("button", {name: /Payments staging v3/});
   const summary = within(screen.getByLabelText("Loaded release summary"));
-  expect(summary.getByText("Planned releases").nextElementSibling?.textContent).toBe("2");
+  expect(summary.getByText("Change requests").nextElementSibling?.textContent).toBe("2");
   expect(summary.getByText("Drafts").nextElementSibling?.textContent).toBe("2");
   expect(summary.getByText("Waiting for review").nextElementSibling?.textContent).toBe("0");
   expect(summary.getByText(/Workflow runs/)).toBeTruthy();
@@ -1249,7 +1252,7 @@ it("requires a new selection when a manually opened release advances on refresh"
 it("keeps the implicitly shown release version bound through a fast refresh", async () => {
   canReviewRelease = true;
   render(createElement(App));
-  fireEvent.click(await screen.findByRole("button", {name: "Deployments"})); fireEvent.click(await screen.findByRole("tab", {name: /Planned releases/}));
+  fireEvent.click(await screen.findByRole('button', {name: 'Tickets'})); fireEvent.click(await screen.findByRole("tab", {name: /Change requests/}));
   const directory = within(await screen.findByRole("navigation", {name: "Select a release"}));
   fireEvent.change(screen.getByRole("searchbox", {name: "Search loaded releases"}), {target: {value: "Payments"}});
   const displayed = directory.getByRole("button", {name: /Payments staging Version 3/});

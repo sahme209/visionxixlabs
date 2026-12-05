@@ -61,13 +61,14 @@ async function api(fetchImpl, origin, token, path, init = {}) {
  * "created", or "refused" with a reason. Never throws for one repository's
  * failure; the caller decides the exit code.
  */
-export async function mirrorRepositories({ origin, token, githubToken, repos, owner, interval, apply, fetchImpl = globalThis.fetch }) {
+export async function mirrorRepositories({ origin, token, githubToken, repos, owner, interval, apply, private: isPrivate = true, fetchImpl = globalThis.fetch }) {
   const results = [];
   for (const repo of repos) {
     const name = repo.split("/")[1];
     const existing = await api(fetchImpl, origin, token, `/api/v1/repos/${encodeURIComponent(owner)}/${encodeURIComponent(name)}`);
     if (existing.status === 200) {
-      if (existing.body?.mirror === true) results.push({ repo, outcome: "exists", target: `${owner}/${name}` });
+      if (existing.body?.mirror === true && existing.body?.empty === true) results.push({ repo, outcome: "refused", reason: `${owner}/${name} is a mirror with no content (its first sync failed); delete it and run again` });
+      else if (existing.body?.mirror === true) results.push({ repo, outcome: "exists", target: `${owner}/${name}` });
       else results.push({ repo, outcome: "refused", reason: `${owner}/${name} already exists and is not a mirror; not touching it` });
       continue;
     }
@@ -85,7 +86,7 @@ export async function mirrorRepositories({ origin, token, githubToken, repos, ow
         repo_name: name,
         mirror: true,
         mirror_interval: interval,
-        private: true,
+        private: isPrivate,
         wiki: false,
         issues: false,
         pull_requests: false,
