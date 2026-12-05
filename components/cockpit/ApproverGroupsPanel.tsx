@@ -43,7 +43,7 @@ export function ApproverGroupsPanel(props: { groups: Group[]; people: Person[]; 
 
   return (
     <div className="mt-4 space-y-3">
-      {props.groups.length === 0 && <p className="text-sm text-zinc-500">No approver groups yet.</p>}
+      {props.groups.length === 0 && <p className="cockpit-empty">No approver groups yet. Until one exists, owners and admins approve.</p>}
       {props.groups.map((g) => (
         <div key={g.slug} className="flex flex-wrap items-start justify-between gap-3 rounded-lg border border-white/8 p-3">
           <div className="min-w-0">
