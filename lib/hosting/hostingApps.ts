@@ -11,6 +11,8 @@ import { cleanFacts, domainPointsAt, serverHealth, validateHostingTarget } from 
 import { reportRolloutToGitHub } from "@/lib/hosting/hostingGitHubStore";
 import { appSlot, buildImageTag, defaultHost, LOG_WATCH_MS, MAX_APPS_PER_WORKSPACE, previewDecision, previewSlot, buildsOnServer, type AppInput, type BuildMode, type RouteStatus } from "@/lib/hosting/hostingPlatform";
 import { AUTO_DOCKERFILE } from "@/lib/hosting/zeroConfig";
+import { canaryPercent, describeCanaryPolicy } from "@/lib/hosting/hostingCanary";
+import { canaryView } from "@/lib/hosting/hostingCanaryStore";
 
 type Ctx = { organizationId: string; userId: string };
 const ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
@@ -36,7 +38,7 @@ export async function hostingOverview(organizationId: string, now = new Date()) 
     prisma.hostingTarget.findMany({ where: { organizationId }, take: 500 }),
     prisma.hostingServer.findMany({ where: { organizationId }, orderBy: { createdAt: "asc" }, take: 50, select: { id: true, name: true, status: true, facts: true, lastSeenAt: true, enrollmentExpiresAt: true } }),
     prisma.environment.findMany({ where: { organizationId }, orderBy: [{ displayOrder: "asc" }, { name: "asc" }], select: { id: true, name: true, slug: true, tier: true } }),
-    prisma.hostingRollout.findMany({ where: { organizationId }, orderBy: { createdAt: "desc" }, take: 400, select: { id: true, appId: true, targetId: true, kind: true, status: true, commitSha: true, branch: true, pullRequestNumber: true, createdAt: true, finishedAt: true, removedAt: true, slot: true } }),
+    prisma.hostingRollout.findMany({ where: { organizationId }, orderBy: { createdAt: "desc" }, take: 400, select: { id: true, appId: true, targetId: true, kind: true, status: true, commitSha: true, branch: true, pullRequestNumber: true, createdAt: true, finishedAt: true, removedAt: true, slot: true, canaryState: true, canarySteps: true, canaryStep: true } }),
     prisma.hostingMetricSample.findMany({ where: { organizationId, at: { gt: new Date(now.getTime() - 3600_000) } }, orderBy: { at: "asc" }, take: 3000, select: { serverId: true, at: true, cpuPercent: true, memoryUsedMb: true, memoryTotalMb: true, diskUsedMb: true, diskTotalMb: true } }),
     // Each app's last 24 hours, summed per server slot; the last hour minute by minute for the card's sparkline.
     prisma.hostingSlotSample.groupBy({ by: ["serverId", "slot"], where: { organizationId, at: { gt: new Date(now.getTime() - 86_400_000) } }, _sum: { requests: true, status5xx: true }, _count: { probeOk: true } }).catch(() => []),
@@ -57,13 +59,15 @@ export async function hostingOverview(organizationId: string, now = new Date()) 
     const envs = targets.filter((t) => t.appId === app.id).map((t) => {
       const env = envById.get(t.environmentId);
       const releases = latest.filter((r) => r.targetId === t.id && r.kind === "release");
-      const running = releases.find((r) => r.status === "healthy") ?? null;
+      const running = releases.find((r) => r.status === "healthy" && r.canaryState !== "running") ?? null;
+      const canary = releases.find((r) => r.status === "healthy" && r.canaryState === "running" && (!running || r.createdAt > running.createdAt)) ?? null;
       const last = releases[0] ?? null;
       const server = serverById.get(t.serverId);
       return { targetId: t.id, environmentId: t.environmentId, environmentName: env?.name ?? "Removed environment", tier: env?.tier ?? "dev", serverName: server?.name ?? "", serverHealth: server?.health ?? "revoked",
         url: t.domains[0] ? `https://${t.domains[0]}` : (() => { const h = defaultHost(t.slot, server?.facts.publicIp); return h ? `https://${h}` : null; })(),
         running: running ? { commitSha: running.commitSha, branch: running.branch, at: running.finishedAt ?? running.createdAt } : null,
-        last: last ? { status: last.status, commitSha: last.commitSha, at: last.createdAt } : null };
+        last: last ? { status: last.status, commitSha: last.commitSha, at: last.createdAt } : null,
+        canary: canary ? { commitSha: canary.commitSha, percent: canaryPercent(canary.canarySteps, canary.canaryStep) } : null };
     }).sort((a, b) => TIER_ORDER.indexOf(a.tier) - TIER_ORDER.indexOf(b.tier));
     const openPreviews = new Set(latest.filter((r) => r.appId === app.id && r.kind === "preview" && !r.removedAt).map((r) => r.pullRequestNumber)).size;
     const mine = targets.filter((t) => t.appId === app.id);
@@ -219,7 +223,7 @@ export async function appDetail(organizationId: string, appId: string, now = new
   ]);
   const serverIds = [...new Set([...targets.map((t) => t.serverId), ...rollouts.map((r) => r.serverId), ...(app.previewServerId ? [app.previewServerId] : [])])];
   const executionIds = rollouts.map((r) => r.executionId).filter((id): id is string => Boolean(id));
-  const userIds = [...new Set(rollouts.map((r) => r.triggeredByUserId).filter((id): id is string => Boolean(id)))];
+  const userIds = [...new Set(rollouts.flatMap((r) => [r.triggeredByUserId, r.canaryEndedByUserId]).filter((id): id is string => Boolean(id)))];
   const [servers, executions, users, samples, variables] = await Promise.all([
     prisma.hostingServer.findMany({ where: { id: { in: serverIds }, organizationId }, select: { id: true, name: true, status: true, facts: true, lastSeenAt: true, routeStatus: true } }),
     executionIds.length ? prisma.deploymentExecution.findMany({ where: { id: { in: executionIds }, organizationId }, select: { id: true, status: true, conclusion: true, rollbackOfExecutionId: true, promotedFromExecutionId: true, artifactDigest: true } }) : Promise.resolve([]),
@@ -237,14 +241,17 @@ export async function appDetail(organizationId: string, appId: string, now = new
       image: r.builtImageId ?? (r.buildMode === "dockerfile" ? buildImageTag(r.slot, r.commitSha) : r.image), pullRequestNumber: r.pullRequestNumber, pullRequestTitle: r.pullRequestTitle,
       executionId: r.executionId, rollback: Boolean(execution?.rollbackOfExecutionId), promoted: Boolean(execution?.promotedFromExecutionId), executionStatus: execution?.status ?? null, executionConclusion: execution?.conclusion ?? null,
       triggeredBy: r.triggeredByUserId ? (userById.get(r.triggeredByUserId) ?? null) : null, createdAt: r.createdAt, startedAt: r.startedAt, finishedAt: r.finishedAt, removedAt: r.removedAt,
-      logsWatched: Boolean(r.logsWatchedUntil && r.logsWatchedUntil > now) };
+      logsWatched: Boolean(r.logsWatchedUntil && r.logsWatchedUntil > now),
+      canary: canaryView(r, r.canaryEndedByUserId ? (userById.get(r.canaryEndedByUserId) ?? "a former member") : null) };
   };
   const domainChecks = await Promise.all(targets.flatMap((t) => t.domains.map(async (domain) => ({ targetId: t.id, domain, dns: domainPointsAt(await lookup(domain), serverById.get(t.serverId)?.facts.publicIp) }))));
   const environmentsView = targets.map((t) => {
     const env = envById.get(t.environmentId);
     const server = serverById.get(t.serverId);
     const releases = rollouts.filter((r) => r.targetId === t.id && r.kind === "release");
-    const current = releases.find((r) => r.status === "healthy") ?? null;
+    const current = releases.find((r) => r.status === "healthy" && r.canaryState !== "running") ?? null;
+    // A gradual rollout in progress: the new version serves a share of traffic beside current.
+    const canary = releases.find((r) => r.status === "healthy" && r.canaryState === "running" && (!current || r.createdAt > current.createdAt)) ?? null;
     const routes = routeStatusOf(server?.routeStatus);
     const host = defaultHost(t.slot, server?.facts.publicIp);
     const domains = [...(host ? [{ domain: host, kind: "default" as const }] : []), ...t.domains.map((d) => ({ domain: d, kind: "custom" as const }))].map((d) => {
@@ -254,7 +261,8 @@ export async function appDetail(organizationId: string, appId: string, now = new
     return { targetId: t.id, environmentId: t.environmentId, environmentName: env?.name ?? "Removed environment", environmentSlug: env?.slug ?? "", tier: env?.tier ?? "dev", slot: t.slot,
       server: server ? { id: server.id, name: server.name, health: server.health, publicIp: server.facts.publicIp ?? null } : null,
       url: (() => { const d = domains.find((x) => x.kind === "custom") ?? domains[0]; return d ? `https://${d.domain}` : null; })(), domains,
-      current: current ? rolloutView(current) : null, latest: releases[0] ? rolloutView(releases[0]) : null,
+      current: current ? rolloutView(current) : null, canary: canary ? rolloutView(canary) : null, latest: releases[0] ? rolloutView(releases[0]) : null,
+      gradualRollout: { steps: t.canarySteps, stepMinutes: t.canaryStepMinutes, autoRollback: t.canaryAutoRollback, describe: describeCanaryPolicy({ steps: t.canarySteps, stepMinutes: t.canaryStepMinutes, autoRollback: t.canaryAutoRollback }) },
       variables: (variables.find((v) => v.environmentId === t.environmentId)?.list ?? []).map((v) => ({ key: v.key, value: v.value })) };
   }).sort((a, b) => TIER_ORDER.indexOf(a.tier) - TIER_ORDER.indexOf(b.tier));
   // Previews: newest rollout per pull request.

@@ -24,6 +24,12 @@
 //
 // Folder deployments (`vxl host deploy`) build like previews from the uploaded folder V19 hands over.
 //
+// Gradual rollouts: a release V19 sends with `canaryPercent` starts beside the live version instead of replacing
+// it. Caddy then splits requests by weight (weighted round robin) so the new copies together get that share; the
+// access log records which copy answered, so every minute the agent reports requests, 5xx errors, p95 and a
+// health probe for each version. V19 decides when a step moves on, promotes or rolls back; when the slot's
+// `current` becomes the canary the old copies are stopped, and when the canary disappears its copies are.
+//
 // Web analytics: from the same access log, page views (GET requests for HTML answered 2xx/304 by a browser, not a
 // bot), top pages, referring sites, devices, browsers and operating systems. Visitors are counted with a hash of IP
 // and browser plus a salt that changes every UTC day and stays in this process; no IP address or hash is sent.
@@ -41,7 +47,7 @@ import os from "node:os";
 import path from "node:path";
 import crypto from "node:crypto";
 
-const VERSION = "0.4.0";
+const VERSION = "0.5.0";
 const V19_URL = (process.env.V19_URL || "https://visionxixlabs.com").replace(/\/+$/, "");
 const DATA = process.env.V19_HOSTING_DATA || "/data";
 const NETWORK = "v19-hosting";
@@ -348,7 +354,28 @@ async function logTail(name) {
 
 // ---------- routing and HTTPS ----------
 
-const running = new Map(); // slot -> { containers: [name], port, healthPath, domains, rolloutId, routing }
+const running = new Map(); // slot -> { containers: [name], port, healthPath, domains, rolloutId, routing, canary?: { containers, rolloutId, percent, port, healthPath } }
+/** Replace a slot's live version, keeping any canary running beside it. */
+function setLive(slot, live) {
+  const canary = running.get(slot)?.canary;
+  running.set(slot, canary && canary.rolloutId !== live.rolloutId ? { ...live, canary } : live);
+}
+/** Integer weights so the canary copies together get `percent` of requests (same as lib/hosting/hostingCanary.ts). */
+function canaryWeights(percent, stableCount, canaryCount) {
+  const p = Math.min(Math.max(Math.round(percent), 1), 99);
+  let stable = (100 - p) * canaryCount, canary = p * stableCount;
+  const gcd = (a, b) => (b ? gcd(b, a % b) : a);
+  const g = gcd(stable, canary) || 1;
+  return { stable: stable / g, canary: canary / g };
+}
+function upstreamLines(r) {
+  const live = [...r.containers].sort().map((c) => `${c}:${r.port}`);
+  const c = r.canary && r.canary.containers.length && r.containers.length ? r.canary : null;
+  if (!c) return `  reverse_proxy ${live.join(" ")} {\n    lb_policy round_robin\n    lb_try_duration 5s\n    fail_duration 30s\n  }`;
+  const w = canaryWeights(c.percent, r.containers.length, c.containers.length);
+  const canary = [...c.containers].sort().map((x) => `${x}:${c.port}`);
+  return `  reverse_proxy ${[...live, ...canary].join(" ")} {\n    lb_policy weighted_round_robin ${[...live.map(() => w.stable), ...canary.map(() => w.canary)].join(" ")}\n    lb_try_duration 5s\n    fail_duration 30s\n  }`;
+}
 
 // Routing rules from V19 (redirects, response headers, password protection). Each value is checked again here
 // against the same patterns V19 uses, so nothing can break out of the Caddy configuration.
@@ -392,11 +419,13 @@ function routeCaddy() {
     const email = process.env.V19_ACME_EMAIL ? `\n  email ${process.env.V19_ACME_EMAIL}` : "";
     // Local test servers only: certificates from Caddy's own authority instead of Let's Encrypt.
     const local = process.env.V19_HOSTING_TLS === "internal" ? "\n  local_certs" : "";
-    // One site per slot: every healthy copy is an upstream; Caddy's JSON access log feeds V19's traffic charts.
+    // One site per slot: every healthy copy is an upstream; Caddy's JSON access log feeds V19's traffic charts
+    // and records which copy answered (so a gradual rollout's versions can be compared).
     const blocks = [...running.entries()].filter(([, r]) => r.domains.length && r.containers.length).sort(([a], [b]) => a.localeCompare(b)).map(([slot, r]) => [
       `${r.domains.join(", ")} {`, "  encode zstd gzip", ...routingLines(r.routing),
       `  log {\n    output file /data/v19-access/${slot}.log {\n      roll_size 10MiB\n      roll_keep 2\n    }\n    format json\n  }`,
-      `  reverse_proxy ${[...r.containers].sort().map((c) => `${c}:${r.port}`).join(" ")} {\n    lb_policy round_robin\n    lb_try_duration 5s\n    fail_duration 30s\n  }`,
+      "  log_append upstream {http.reverse_proxy.upstream.hostport}",
+      upstreamLines(r),
       "}",
     ].join("\n"));
     const caddyfile = `{\n  admin 0.0.0.0:2019 {\n    origins ${CADDY}:2019\n  }${email}${local}\n}\n\n${blocks.join("\n\n")}\n`;
@@ -471,6 +500,18 @@ async function apply(slot, next) {
     for (const n of names) await removeContainer(n);
     return fail(count > 1 ? `copy ${bad + 1}: ${results[bad].reason}` : results[bad].reason, tail);
   }
+  const live = running.get(slot);
+  if (next.canaryPercent && live && live.containers.length) {
+    // Gradual rollout: the new copies join the live ones and get a share of requests; nothing is stopped yet.
+    emit(id, "deploy", `Health check passed (HTTP ${results[0].status}); sending ${next.canaryPercent}% of traffic to the new version, ${100 - next.canaryPercent}% stays on the live one`);
+    const old = live.canary;
+    running.set(slot, { ...live, canary: { containers: names, rolloutId: id, percent: next.canaryPercent, port: next.port, healthPath: next.healthPath } });
+    try { await routeCaddy(); } catch (e) { log(`routing failed: ${e.message}`); }
+    await report([{ rolloutId: id, status: "healthy", logTail: await logTail(names[0]), ...(builtImageId ? { builtImageId } : {}) }]);
+    if (old) for (const n of old.containers) await removeContainer(n);
+    log(`${slot}: ${id} is rolling out gradually (${next.canaryPercent}%)`);
+    return;
+  }
   emit(id, "deploy", `Health check passed (HTTP ${results[0].status}); switching traffic`);
   running.set(slot, { containers: names, port: next.port, healthPath: next.healthPath, domains: next.domains, rolloutId: id, routing: next.routing });
   liveRollout.set(slot, id);
@@ -529,7 +570,7 @@ async function reconcile(slot, current) {
   const extra = copies.filter((c) => !keep.includes(c.name));
   if (!start.length && !extra.length) {
     const r = running.get(slot);
-    if (!r || r.rolloutId !== current.rolloutId || r.containers.join() !== keep.join() || r.domains.join() !== current.domains.join() || JSON.stringify(r.routing ?? null) !== JSON.stringify(current.routing ?? null)) running.set(slot, { containers: keep, port: current.port, healthPath: current.healthPath, domains: current.domains, rolloutId: current.rolloutId, routing: current.routing });
+    if (!r || r.rolloutId !== current.rolloutId || r.containers.join() !== keep.join() || r.domains.join() !== current.domains.join() || JSON.stringify(r.routing ?? null) !== JSON.stringify(current.routing ?? null)) setLive(slot, { containers: keep, port: current.port, healthPath: current.healthPath, domains: current.domains, rolloutId: current.rolloutId, routing: current.routing });
     lastScale.set(slot, `${count}|${limits.label}`);
     return;
   }
@@ -543,7 +584,7 @@ async function reconcile(slot, current) {
     if (!h.ok) { log(`${slot}: copy ${i + 1} failed its health check (${h.reason})`); await removeContainer(name); continue; }
     keep.push(name);
   }
-  running.set(slot, { containers: keep, port: current.port, healthPath: current.healthPath, domains: current.domains, rolloutId: current.rolloutId, routing: current.routing });
+  setLive(slot, { containers: keep, port: current.port, healthPath: current.healthPath, domains: current.domains, rolloutId: current.rolloutId, routing: current.routing });
   await routeCaddy().catch((e) => log(`routing failed: ${e.message}`));
   for (const c of extra) await removeContainer(c.id);
   const before = lastScale.get(slot);
@@ -554,6 +595,88 @@ async function reconcile(slot, current) {
   }
   if (!copies.length) log(`${slot}: started the current version again (${keep.length} cop${keep.length === 1 ? "y" : "ies"})`);
   lastScale.set(slot, `${count}|${limits.label}`);
+}
+
+// ---------- gradual rollouts ----------
+
+const dropping = new Set(); // copies being stopped in the background
+function dropAfter(names) {
+  for (const n of names) dropping.add(n);
+  (async () => { for (const n of names) { await removeContainer(n); dropping.delete(n); } })().catch(() => undefined);
+}
+
+/**
+ * Follow V19's gradual rollout for a slot: route the canary's share, adopt its copies again after a restart,
+ * and when it is gone either promote it (it became current: its copies take everything, the old ones stop) or
+ * roll it back (all traffic back on the live version, its copies stop).
+ */
+async function tendCanary(slot, s) {
+  const r = running.get(slot);
+  const want = s.canary && valid(slot, s.canary) && s.canary.canaryPercent ? s.canary : null;
+  if (r?.canary && (!want || want.rolloutId !== r.canary.rolloutId)) {
+    const c = r.canary;
+    if (s.current && s.current.rolloutId === c.rolloutId) {
+      running.set(slot, { containers: c.containers, port: c.port, healthPath: c.healthPath, domains: s.current.domains, rolloutId: c.rolloutId, routing: s.current.routing });
+      liveRollout.set(slot, c.rolloutId);
+      await routeCaddy().catch((e) => log(`routing failed: ${e.message}`));
+      emit(c.rolloutId, "deploy", "Promoted: the new version now serves all traffic; stopping the previous version");
+      log(`${slot}: promoted ${c.rolloutId}`);
+      dropAfter(r.containers);
+    } else {
+      const { canary: _gone, ...live } = r;
+      running.set(slot, live);
+      await routeCaddy().catch((e) => log(`routing failed: ${e.message}`));
+      emit(c.rolloutId, "deploy", "Rolled back: all traffic is back on the live version; stopping the new version");
+      log(`${slot}: rolled back ${c.rolloutId}`);
+      dropAfter(c.containers);
+    }
+  }
+  if (!want) return;
+  const live = running.get(slot);
+  if (!live || !live.containers.length) return; // the live version is adopted first (after a restart)
+  if (live.canary?.rolloutId === want.rolloutId) {
+    if (live.canary.percent !== want.canaryPercent) {
+      running.set(slot, { ...live, canary: { ...live.canary, percent: want.canaryPercent } });
+      await routeCaddy().catch((e) => log(`routing failed: ${e.message}`));
+      emit(want.rolloutId, "deploy", `Next step: ${want.canaryPercent}% of traffic now goes to the new version`);
+      log(`${slot}: canary ${want.rolloutId} at ${want.canaryPercent}%`);
+    }
+    return;
+  }
+  // After a restart: adopt the canary's running copies again, or start them (health-checked) if they are gone.
+  const mine = (await slotContainers(slot)).filter((c) => c.Labels?.["v19.hosting.rollout"] === want.rolloutId && c.State === "running").map((c) => (c.Names?.[0] ?? "").replace(/^\//, "")).filter(Boolean);
+  let names = mine;
+  if (!names.length) {
+    try { await pull(want.image); } catch (e) { log(`${slot}: could not get the canary image again: ${e.message}`); return; }
+    names = [];
+    for (let i = 0; i < instancesOf(want); i++) {
+      let name;
+      try { name = await startContainer(slot, want, want.image, i); } catch (e) { log(`${slot}: could not start a canary copy: ${e.message}`); continue; }
+      const h = await healthy(name, want);
+      if (h.ok) names.push(name); else { log(`${slot}: canary copy failed its health check (${h.reason})`); await removeContainer(name); }
+    }
+    if (!names.length) return;
+  }
+  const now = running.get(slot);
+  if (!now) return;
+  running.set(slot, { ...now, canary: { containers: names, rolloutId: want.rolloutId, percent: want.canaryPercent, port: want.port, healthPath: want.healthPath } });
+  await routeCaddy().catch((e) => log(`routing failed: ${e.message}`));
+  log(`${slot}: canary ${want.rolloutId} serving ${want.canaryPercent}% again`);
+}
+
+/** Once a minute per slot, stop leftover copies of versions that are neither live nor rolling out (jobs aside). */
+const tidiedAt = new Map();
+async function tidy(slot, s) {
+  if (Date.now() - (tidiedAt.get(slot) ?? 0) < 60_000) return;
+  tidiedAt.set(slot, Date.now());
+  const r = running.get(slot);
+  const keep = new Set([s.current?.rolloutId, s.canary?.rolloutId, s.next?.rolloutId, liveRollout.get(slot), r?.rolloutId, r?.canary?.rolloutId].filter(Boolean));
+  for (const c of await slotContainers(slot)) {
+    if (c.Labels?.["v19.hosting.job"]) continue;
+    const id = c.Labels?.["v19.hosting.rollout"];
+    const name = (c.Names?.[0] ?? "").replace(/^\//, "");
+    if (id && !keep.has(id) && !dropping.has(name)) { await removeContainer(c.Id); log(`${slot}: stopped a leftover copy of ${id}`); }
+  }
 }
 
 // ---------- runtime events, uptime probe, traffic ----------
@@ -620,7 +743,7 @@ function readAccess(slot) {
       const h = j.request?.headers || {};
       const first = (k) => (Array.isArray(h[k]) ? String(h[k][0] ?? "") : "");
       out.push({ status: j.status, ms: Number(j.duration) * 1000, size: Number(j.size) || 0, method: String(j.request?.method || "GET").toUpperCase(), path: normalPath(j.request?.uri),
-        ua: first("User-Agent").slice(0, 400), accept: first("Accept").slice(0, 200), referer: first("Referer").slice(0, 500), host: String(j.request?.host || "").toLowerCase().split(":")[0], ip: String(j.request?.client_ip || j.request?.remote_ip || "") });
+        ua: first("User-Agent").slice(0, 400), accept: first("Accept").slice(0, 200), referer: first("Referer").slice(0, 500), host: String(j.request?.host || "").toLowerCase().split(":")[0], ip: String(j.request?.client_ip || j.request?.remote_ip || ""), upstream: String(j.upstream || "").split(":")[0] });
     } catch { /* partial line */ }
   }
   return out;
@@ -703,7 +826,19 @@ async function traffic() {
     if (p.ok && (probeState.get(slot) ?? 0) >= 2) events.push({ slot, rolloutId: r.rolloutId, kind: "up", detail: `${r.healthPath || "/"} answers again` });
     probeState.set(slot, failed);
     const count = (lo, hi) => lines.filter((l) => l.status >= lo && l.status < hi).length;
-    out.push({ slot, requests: lines.length, status2xx: count(200, 300), status3xx: count(300, 400), status4xx: count(400, 500), status5xx: count(500, 600), p50Ms: pct(ms, 0.5), p95Ms: pct(ms, 0.95), p99Ms: pct(ms, 0.99), bytesOut: lines.reduce((a, l) => a + l.size, 0), topPaths, probeOk: p.ok, probeMs: p.ms });
+    // A gradual rollout: compare the versions by which copy answered (requests the proxy answered itself, like
+    // redirects or a password prompt, belong to neither).
+    let versions;
+    if (r.canary && r.canary.containers.length) {
+      const stat = (names) => {
+        const mine = lines.filter((l) => names.includes(l.upstream));
+        const t = mine.map((l) => l.ms).filter(Number.isFinite).sort((a, b) => a - b);
+        return { requests: mine.length, errors: mine.filter((l) => l.status >= 500).length, p95Ms: pct(t, 0.95) };
+      };
+      const cp = await probe(slot, { containers: r.canary.containers, port: r.canary.port, healthPath: r.canary.healthPath });
+      versions = [{ rolloutId: r.rolloutId, role: "stable", ...stat(r.containers), probeOk: p.ok }, { rolloutId: r.canary.rolloutId, role: "canary", ...stat(r.canary.containers), probeOk: cp.ok }];
+    }
+    out.push({ slot, ...(versions ? { versions } : {}), requests: lines.length, status2xx: count(200, 300), status3xx: count(300, 400), status4xx: count(400, 500), status5xx: count(500, 600), p50Ms: pct(ms, 0.5), p95Ms: pct(ms, 0.95), p99Ms: pct(ms, 0.99), bytesOut: lines.reduce((a, l) => a + l.size, 0), topPaths, probeOk: p.ok, probeMs: p.ms });
   }
   return out;
 }
@@ -996,6 +1131,11 @@ async function loop() {
       await tendDatabases(desired).catch((e) => log(`databases: ${e.message}`));
       const now = new Date();
       for (const s of desired.slots) {
+        // A canary V19 rolled back or a newer deploy replaced stops taking traffic before anything else happens.
+        if (!inflight.has(s.slot) && running.get(s.slot)?.canary && (!s.canary || s.canary.rolloutId !== running.get(s.slot).canary.rolloutId)) {
+          inflight.set(s.slot, "canary");
+          await tendCanary(s.slot, s).catch((e) => log(`${s.slot}: ${e.message}`)).finally(() => inflight.delete(s.slot));
+        }
         // A new version goes first; keeping the current one at its copies and limits waits until it is done.
         const rollingOut = Boolean(s.next && valid(s.slot, s.next));
         if (rollingOut && !inflight.has(s.slot)) {
@@ -1007,7 +1147,8 @@ async function loop() {
           // Keep the current version at its copies and limits (and start it again after a reboot or cleanup).
           if (!rollingOut && !inflight.has(s.slot)) {
             inflight.set(s.slot, "reconcile");
-            reconcile(s.slot, s.current).catch((e) => log(`${s.slot}: ${e.message}`)).finally(() => { if (inflight.get(s.slot) === "reconcile") inflight.delete(s.slot); });
+            (async () => { await reconcile(s.slot, s.current); await tendCanary(s.slot, s); await tidy(s.slot, s); })()
+              .catch((e) => log(`${s.slot}: ${e.message}`)).finally(() => { if (inflight.get(s.slot) === "reconcile") inflight.delete(s.slot); });
           }
           if (s.current.watchLogs) await streamAppLogs(s.slot, s.current).catch(() => undefined);
           scheduleJobs(s, now);
