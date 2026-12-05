@@ -40,7 +40,7 @@ const VERDICT_TEXT: Record<Verdict, string> = {
 };
 const VERDICT_DOT: Record<Verdict, string> = {
   operational: "bg-emerald-400",
-  degraded: "bg-amber-300",
+  degraded: "bg-zinc-200",
   down: "bg-rose-400",
   unknown: "bg-zinc-400",
 };
@@ -78,7 +78,7 @@ export function TrustLiveStatus() {
 const STATUS_TONE: Record<ControlStatus, string> = {
   in_place: "text-emerald-300 border-emerald-500/30 bg-emerald-500/6",
   partial: "text-zinc-200 border-white/20 bg-white/4",
-  not_yet: "text-amber-300 border-amber-400/30 bg-amber-400/5",
+  not_yet: "text-zinc-400 border-dashed border-white/20 bg-transparent",
 };
 
 export function ControlBoard() {
@@ -98,7 +98,7 @@ export function ControlBoard() {
           <div className="mt-3 flex h-2 overflow-hidden rounded-full bg-white/8" role="img" aria-label={`${counts.in_place} in place, ${counts.partial} partly in place, ${counts.not_yet} not yet`}>
             <span className="bg-emerald-400/80" style={{ width: `${(counts.in_place / counts.total) * 100}%` }} />
             <span className="bg-zinc-300/60" style={{ width: `${(counts.partial / counts.total) * 100}%` }} />
-            <span className="bg-amber-300/70" style={{ width: `${(counts.not_yet / counts.total) * 100}%` }} />
+            <span className="bg-white/15" style={{ width: `${(counts.not_yet / counts.total) * 100}%` }} />
           </div>
           <p className="mt-2 text-[12px] text-zinc-400 tabular-nums">{inPlacePercent}% in place · {counts.partial} partly · {counts.not_yet} not yet</p>
           <p className="mt-3 text-[11.5px] leading-relaxed text-zinc-500">Self-assessed {CONTROL_LIBRARY_LAST_REVIEWED}. Not audited. The gaps are listed on purpose.</p>
@@ -164,7 +164,7 @@ export function ControlBoard() {
 const ACCESS_TONE = {
   download: "text-emerald-300",
   on_request: "text-zinc-200",
-  not_available: "text-amber-300",
+  not_available: "text-zinc-500",
 } as const;
 
 export function DocumentLibrary() {
