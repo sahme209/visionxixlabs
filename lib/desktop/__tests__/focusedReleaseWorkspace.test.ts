@@ -248,3 +248,13 @@ it('lists releases that need someone first, then drafts, with closed releases la
  expect(order).toEqual(['Submitted older','Draft blocked','Draft newest','Closed newest','Closed older']);
  expect(screen.getByRole('button',{name:/Submitted older/}).getAttribute('aria-current')).toBe('true');
 });
+it('applies a requested release state (e.g. Submitted from a summary card) each time it is asked again',()=>{
+ const view=render(h(FocusedReleaseWorkspace,{items,statusRequest:{status:'submitted',seq:1},children:item=>h(Draft,{name:item.title})}));
+ const nav=screen.getByRole('navigation',{name:'Select a release'});
+ expect(within(nav).queryByRole('button',{name:/Release Beta/})).toBeNull();
+ expect(screen.getByRole('button',{name:'Submitted'}).getAttribute('aria-pressed')).toBe('true');
+ fireEvent.click(screen.getByRole('button',{name:/All releases/}));
+ expect(within(nav).getByRole('button',{name:/Release Beta/})).toBeTruthy();
+ view.rerender(h(FocusedReleaseWorkspace,{items,statusRequest:{status:'submitted',seq:2},children:item=>h(Draft,{name:item.title})}));
+ expect(within(nav).queryByRole('button',{name:/Release Beta/})).toBeNull();
+});

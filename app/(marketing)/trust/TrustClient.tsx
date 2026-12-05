@@ -3,6 +3,7 @@
 import { motion } from "framer-motion";
 import Link from "next/link";
 import { PageHero } from "@/components/marketing/PageHero";
+import { HeroFigure } from "@/components/marketing/HeroFigure";
 import { TrustScreens } from "@/components/marketing/ProductBento";
 import { DataBoundaryDiagram } from "@/components/docs/DataBoundaryDiagram";
 import { SECURITY_QUESTIONNAIRE, QUESTIONNAIRE_LAST_REVIEWED } from "@/lib/trust/securityQuestionnaire";
@@ -86,6 +87,7 @@ export function TrustClient() {
     <div className="public-detail-page public-trust-page">
       <section className="public-detail-header">
         <PageHero eyebrow="V19 · Trust Center" title="The safety contract" muted="is the product." lead="Everything a security or procurement review asks for, in one place: implemented product controls, where data goes, who processes it, our written policies and self-assessments, and the gaps. No certification badges we haven't earned." />
+        <HeroFigure kind="vault" />
       </section>
 
       <section className="relative z-10 mx-auto max-w-6xl px-6 md:px-10 pb-12" aria-labelledby="at-a-glance">
@@ -232,7 +234,7 @@ export function TrustClient() {
         <div tabIndex={0} role="region" aria-label="SOC 2 self-assessment (scrollable)" className="mt-6 overflow-x-auto rounded-2xl border border-white/8">
           <table className="w-full text-left text-[13px]" aria-label="SOC 2 self-assessment">
             <thead className="text-zinc-400"><tr><th scope="col" className="px-4 py-3 font-medium">Criterion</th><th scope="col" className="px-4 py-3 font-medium">Status</th><th scope="col" className="px-4 py-3 font-medium">In V19</th><th scope="col" className="px-4 py-3 font-medium">Known gaps</th></tr></thead>
-            <tbody>{SOC2_SELF_ASSESSMENT.map((c) => <tr key={c.id} className="border-t border-white/6 align-top"><td className="px-4 py-3 text-zinc-100"><span className="block text-[11px] font-mono text-zinc-400">{c.id}</span>{c.title}</td><td className={`px-4 py-3 font-semibold ${c.status === "in_place" ? "text-emerald-300" : c.status === "partial" ? "text-zinc-200" : "text-amber-300"}`}>{soc2StatusLabel(c.status)}</td><td className="px-4 py-3 text-zinc-400"><Link href={c.evidence} className="hover:text-zinc-200">{c.controls}</Link></td><td className="px-4 py-3 text-zinc-400">{c.gaps}</td></tr>)}</tbody>
+            <tbody>{SOC2_SELF_ASSESSMENT.map((c) => <tr key={c.id} className="border-t border-white/6 align-top"><td className="px-4 py-3 text-zinc-100"><span className="block text-[11px] font-mono text-zinc-400">{c.id}</span>{c.title}</td><td className={`px-4 py-3 font-semibold ${c.status === "in_place" ? "text-emerald-300" : c.status === "partial" ? "text-zinc-200" : "text-zinc-500"}`}>{soc2StatusLabel(c.status)}</td><td className="px-4 py-3 text-zinc-400"><Link href={c.evidence} className="hover:text-zinc-200">{c.controls}</Link></td><td className="px-4 py-3 text-zinc-400">{c.gaps}</td></tr>)}</tbody>
           </table>
         </div>
       </section>
@@ -287,7 +289,7 @@ export function TrustClient() {
           {VENDOR_PROFILE.map((v) => (
             <div key={v.label} className="grid grid-cols-1 gap-1 border-t border-white/6 px-4 py-3 first:border-t-0 md:grid-cols-[14rem_9rem_1fr] md:gap-4">
               <dt className="text-[13px] font-medium text-zinc-100">{v.label}</dt>
-              <dd className={`text-[11px] font-mono uppercase tracking-wider ${v.status === "provided" ? "text-emerald-300" : v.status === "on_request" ? "text-zinc-200" : "text-amber-300"}`}>{vendorStatusText(v.status)}</dd>
+              <dd className={`text-[11px] font-mono uppercase tracking-wider ${v.status === "provided" ? "text-emerald-300" : v.status === "on_request" ? "text-zinc-200" : "text-zinc-500"}`}>{vendorStatusText(v.status)}</dd>
               <dd className="text-[12.5px] leading-relaxed text-zinc-400">{v.href ? <Link href={v.href} className="hover:text-zinc-200">{v.detail}</Link> : v.detail}</dd>
             </div>
           ))}

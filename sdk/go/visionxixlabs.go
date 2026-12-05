@@ -1628,6 +1628,78 @@ func (c *Client) GetHostingDeployment(ctx context.Context, id string, after stri
 
 // ============================ internal HTTP ============================
 
+// HostingCanaryVersion is one version's requests, server errors and p95 during a gradual rollout.
+type HostingCanaryVersion struct {
+	Requests  int      `json:"requests"`
+	Errors    int      `json:"errors"`
+	ErrorRate *float64 `json:"errorRate"`
+	P95Ms     *int     `json:"p95Ms"`
+}
+
+// HostingCanaryEnvironment is one environment of an app: its gradual-rollout setting and the release rolling
+// out there now (nil when none). Steps empty means all traffic at once; StepMinutes nil means moved on by hand.
+type HostingCanaryEnvironment struct {
+	Environment struct {
+		ID   string `json:"id"`
+		Name string `json:"name"`
+		Slug string `json:"slug"`
+	} `json:"environment"`
+	GradualRollout struct {
+		Steps        []int `json:"steps"`
+		StepMinutes  *int  `json:"stepMinutes"`
+		AutoRollback bool  `json:"autoRollback"`
+	} `json:"gradualRollout"`
+	Canary *struct {
+		RolloutID  string  `json:"rolloutId"`
+		CommitSha  string  `json:"commitSha"`
+		Percent    int     `json:"percent"`
+		Step       int     `json:"step"`
+		Steps      []int   `json:"steps"`
+		StepEndsAt *string `json:"stepEndsAt"`
+		CheckedAt  string  `json:"checkedAt"`
+		Summary    struct {
+			Canary      HostingCanaryVersion `json:"canary"`
+			Stable      HostingCanaryVersion `json:"stable"`
+			Minutes     int                  `json:"minutes"`
+			ServedShare *float64             `json:"servedShare"`
+		} `json:"summary"`
+	} `json:"canary"`
+}
+
+// GetHostingCanary returns each environment of an app (slug or id) with its gradual-rollout setting and running
+// release. Scope: deploy:request.
+func (c *Client) GetHostingCanary(ctx context.Context, app string) ([]HostingCanaryEnvironment, error) {
+	var out struct {
+		Data struct {
+			Environments []HostingCanaryEnvironment `json:"environments"`
+		} `json:"data"`
+	}
+	if err := c.do(ctx, "GET", "/api/v1/hosting/apps/"+url.PathEscape(app)+"/canary", nil, &out); err != nil {
+		return nil, err
+	}
+	return out.Data.Environments, nil
+}
+
+// HostingCanaryResult is the outcome of ActOnHostingCanary: state is running, promoted or rolled_back.
+type HostingCanaryResult struct {
+	RolloutID string `json:"rolloutId"`
+	State     string `json:"state"`
+	Percent   int    `json:"percent"`
+}
+
+// ActOnHostingCanary moves an environment's running gradual rollout on ("advance"), gives it all traffic
+// ("promote") or rolls it back ("rollback"). Audited. Scope: deploy:request (explicit).
+func (c *Client) ActOnHostingCanary(ctx context.Context, app, environment, action string) (*HostingCanaryResult, error) {
+	var out struct {
+		Data HostingCanaryResult `json:"data"`
+	}
+	body := map[string]string{"environment": environment, "action": action}
+	if err := c.do(ctx, "POST", "/api/v1/hosting/apps/"+url.PathEscape(app)+"/canary", body, &out); err != nil {
+		return nil, err
+	}
+	return &out.Data, nil
+}
+
 func (c *Client) do(ctx context.Context, method, path string, body any, out any) error {
 	return c.doWithHeaders(ctx, method, path, body, out, nil)
 }

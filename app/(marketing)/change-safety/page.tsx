@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { RoiCalculator } from "./RoiCalculator";
+import { HeroFigure } from "@/components/marketing/HeroFigure";
 
 export const metadata: Metadata = {
   title: "Change safety for regulated companies — V19",
@@ -71,6 +72,7 @@ export default function ChangeSafetyPage() {
           <Link href={signInTo("/control")} className="inline-flex min-h-11 items-center rounded-full bg-zinc-100 px-5 text-sm font-semibold text-zinc-950 hover:bg-white">Start free</Link>
           <a href="#estimate" className="inline-flex min-h-11 items-center rounded-full border border-white/15 px-5 text-sm text-zinc-200 hover:bg-white/5">Estimate your saving</a>
         </div>
+        <HeroFigure kind="gate" />
       </section>
 
       <section aria-labelledby="cs-incidents" className="mx-auto max-w-[1080px] px-5 pb-16 sm:px-8">

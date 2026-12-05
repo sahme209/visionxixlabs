@@ -1012,3 +1012,99 @@ describe("runDecisionLoop Build mode", () => {
     expect(resolveAgentEffortProfile("build")).toEqual({ label: "Build", maxDecisionIterations: 12 });
   });
 });
+
+describe("runDecisionLoop app control", () => {
+  const screen = { snapshot: { view: "deployment-requests", controls: [{ id: "deploy.new", kind: "button" as const, label: "New deploy" }] } };
+  const plan = { summary: "Start a deploy", steps: [{ action: "click", target: "deploy.new" }] };
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it("returns a validated plan when the admin allows app control", async () => {
+    mocks.readWorkspaceAgentIdentity.mockResolvedValue({ enabled: true, allowedTools: ["list_environments"], appControl: "auto" });
+    const prompts: string[] = [];
+    mocks.resolveGovernedAiCall.mockResolvedValue(governed(async text => { prompts.push(text); return { action: "call_tool", toolName: "operate_desktop_app", args: plan, message: "I'll open a new deploy." }; }));
+    const result = await runDecisionLoop({ organizationId: "o", userId: "u", correlationId: "c", transcript: [{ role: "user", content: "start a deploy" }], operationMode: "build", appScreen: screen, executeReadOnlyTool: noopReadOnly, isProdEnvironmentTarget: noopProdCheck });
+    expect(result).toMatchObject({ kind: "app_control", mode: "auto", plan: { summary: "Start a deploy" } });
+    expect(prompts[0]).toContain("APP CONTROL");
+  });
+
+  it("never offers or accepts app control when the admin switch is off", async () => {
+    mocks.readWorkspaceAgentIdentity.mockResolvedValue({ enabled: true, allowedTools: ["list_environments"], appControl: "off" });
+    const prompts: string[] = [];
+    mocks.resolveGovernedAiCall.mockResolvedValue(governed(async text => { prompts.push(text); return { action: "call_tool", toolName: "operate_desktop_app", args: plan, message: "x" }; }));
+    const result = await runDecisionLoop({ organizationId: "o", userId: "u", correlationId: "c", transcript: [{ role: "user", content: "go" }], operationMode: "build", appScreen: screen, executeReadOnlyTool: noopReadOnly, isProdEnvironmentTarget: noopProdCheck });
+    expect(result).toMatchObject({ kind: "error", error: "agent_tool_not_allowed" });
+    expect(prompts[0]).not.toContain("APP CONTROL");
+  });
+
+  it("stops if the admin turns app control off while the model is thinking", async () => {
+    mocks.readWorkspaceAgentIdentity
+      .mockResolvedValueOnce({ enabled: true, allowedTools: [], appControl: "ask" })
+      .mockResolvedValueOnce({ enabled: true, allowedTools: [], appControl: "ask" })
+      .mockResolvedValue({ enabled: true, allowedTools: [], appControl: "off" });
+    mocks.resolveGovernedAiCall.mockResolvedValue(governed(async () => ({ action: "call_tool", toolName: "operate_desktop_app", args: plan, message: "x" })));
+    const result = await runDecisionLoop({ organizationId: "o", userId: "u", correlationId: "c", transcript: [{ role: "user", content: "go" }], operationMode: "build", appScreen: screen, executeReadOnlyTool: noopReadOnly, isProdEnvironmentTarget: noopProdCheck });
+    expect(result).toMatchObject({ kind: "error", error: "agent_tool_not_allowed" });
+  });
+
+  it("sends a plan aimed at an off-screen or blocked control back to the model", async () => {
+    mocks.readWorkspaceAgentIdentity.mockResolvedValue({ enabled: true, allowedTools: [], appControl: "auto" });
+    const extract = vi.fn()
+      .mockResolvedValueOnce({ action: "call_tool", toolName: "operate_desktop_app", args: { summary: "x", steps: [{ action: "click", target: "deploy.approve" }] }, message: "x" })
+      .mockResolvedValueOnce({ action: "call_tool", toolName: "operate_desktop_app", args: { summary: "x", steps: [{ action: "click", target: "deploy.elsewhere" }] }, message: "x" })
+      .mockResolvedValueOnce({ action: "respond", message: "Approvals stay with you." });
+    const prompts: string[] = [];
+    mocks.resolveGovernedAiCall.mockResolvedValue(governed(async text => { prompts.push(text); return extract(); }));
+    const result = await runDecisionLoop({ organizationId: "o", userId: "u", correlationId: "c", transcript: [{ role: "user", content: "approve it" }], operationMode: "build", maxDecisionSteps: 3, appScreen: screen, executeReadOnlyTool: noopReadOnly, isProdEnvironmentTarget: noopProdCheck });
+    expect(result).toMatchObject({ kind: "final", message: "Approvals stay with you." });
+    expect(prompts[1]).toContain("app_control_target_blocked");
+    expect(prompts[2]).toContain("app_control_target_not_on_screen");
+  });
+
+  it("keeps app control out of read-only Inspect mode", async () => {
+    mocks.readWorkspaceAgentIdentity.mockResolvedValue({ enabled: true, allowedTools: [], appControl: "auto" });
+    const prompts: string[] = [];
+    mocks.resolveGovernedAiCall.mockResolvedValue(governed(async text => { prompts.push(text); return { action: "respond", message: "ok" }; }));
+    await runDecisionLoop({ organizationId: "o", userId: "u", correlationId: "c", transcript: [{ role: "user", content: "go" }], operationMode: "inspect", appScreen: screen, executeReadOnlyTool: noopReadOnly, isProdEnvironmentTarget: noopProdCheck });
+    expect(prompts[0]).not.toContain("APP CONTROL");
+  });
+});
+
+describe("runDecisionLoop taught playbooks", () => {
+  const playbook = { id: "p1", name: "Start a deploy", description: "Staging deploy of main", plan: { summary: "Start a deploy", steps: [{ action: "open_view" as const, view: "deployment-requests" as const }, { action: "click" as const, target: "deploy.new" }] } };
+  const screen = { snapshot: { view: "agent", controls: [] }, playbooks: [playbook] };
+  beforeEach(() => { vi.clearAllMocks(); mocks.readWorkspaceAgentIdentity.mockResolvedValue({ enabled: true, allowedTools: [], appControl: "ask" }); });
+
+  it("lists playbooks for the model and runs one across screens by name", async () => {
+    const prompts: string[] = [];
+    mocks.resolveGovernedAiCall.mockResolvedValue(governed(async text => { prompts.push(text); return { action: "call_tool", toolName: "operate_desktop_app", args: { playbook: "start a deploy" }, message: "Running your playbook." }; }));
+    const result = await runDecisionLoop({ organizationId: "o", userId: "u", correlationId: "c", transcript: [{ role: "user", content: "deploy" }], operationMode: "build", appScreen: screen, executeReadOnlyTool: noopReadOnly, isProdEnvironmentTarget: noopProdCheck });
+    expect(prompts[0]).toContain('"Start a deploy"');
+    expect(result).toMatchObject({ kind: "app_control", playbook: "Start a deploy", plan: playbook.plan, mode: "ask" });
+  });
+
+  it("tells the model when the named playbook does not exist", async () => {
+    const extract = vi.fn()
+      .mockResolvedValueOnce({ action: "call_tool", toolName: "operate_desktop_app", args: { playbook: "Nope" }, message: "x" })
+      .mockResolvedValueOnce({ action: "respond", message: "I don't have that playbook." });
+    const prompts: string[] = [];
+    mocks.resolveGovernedAiCall.mockResolvedValue(governed(async text => { prompts.push(text); return extract(); }));
+    const result = await runDecisionLoop({ organizationId: "o", userId: "u", correlationId: "c", transcript: [{ role: "user", content: "run nope" }], operationMode: "build", maxDecisionSteps: 2, appScreen: screen, executeReadOnlyTool: noopReadOnly, isProdEnvironmentTarget: noopProdCheck });
+    expect(result).toMatchObject({ kind: "final" });
+    expect(prompts[1]).toContain("app_control_playbook_not_found");
+  });
+
+  it("fills a playbook's values from the request, and sends the model back to ask when one is missing", async () => {
+    const valued = { ...playbook, name: "Release", plan: { summary: "Release", steps: [{ action: "type" as const, target: "deploy.title", text: "Release {Version}" }] } };
+    const extract = vi.fn()
+      .mockResolvedValueOnce({ action: "call_tool", toolName: "operate_desktop_app", args: { playbook: "Release" }, message: "x" })
+      .mockResolvedValueOnce({ action: "call_tool", toolName: "operate_desktop_app", args: { playbook: "Release", values: { version: "2.15" } }, message: "Running it with 2.15." });
+    const prompts: string[] = [];
+    mocks.resolveGovernedAiCall.mockResolvedValue(governed(async text => { prompts.push(text); return extract(); }));
+    const result = await runDecisionLoop({ organizationId: "o", userId: "u", correlationId: "c", transcript: [{ role: "user", content: "release" }], operationMode: "build", maxDecisionSteps: 2, appScreen: { ...screen, playbooks: [valued] }, executeReadOnlyTool: noopReadOnly, isProdEnvironmentTarget: noopProdCheck });
+    expect(prompts[1]).toContain("app_control_playbook_values_missing");
+    expect(prompts[1]).toContain('"Version"');
+    expect(result).toMatchObject({ kind: "app_control", playbook: "Release", plan: { steps: [{ action: "type", target: "deploy.title", text: "Release 2.15" }] } });
+  });
+});

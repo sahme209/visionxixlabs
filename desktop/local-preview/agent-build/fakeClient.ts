@@ -62,3 +62,31 @@ if (new URLSearchParams(location.search).has("empty")) {
   base.listAgentConversations = () => ok({ conversations: [{ id: "c2", title: null, turnCount: 0, createdAt: t(9), updatedAt: t(9) }] });
   base.getAgentConversation = () => ok({ id: "c2", title: null, turns: [], actions: [] });
 }
+// ?details=1: an answer that used web research and repository evidence, to check the side panel.
+if (new URLSearchParams(location.search).has("details")) {
+  const research = [
+    { id: "w1", toolName: "search_web", argsJson: { query: "redis token bucket rate limiter express 2026" }, riskLevel: "low", status: "executed", resultJson: { kind: "web_search", query: "redis token bucket rate limiter express 2026", results: [
+      { url: "https://redis.io/docs/latest/develop/use-cases/rate-limiter/", title: "Rate limiting with Redis" },
+      { url: "https://expressjs.com/en/advanced/best-practice-security.html", title: "Express security best practices" },
+      { url: "https://datatracker.ietf.org/doc/html/rfc6585#section-4", title: "RFC 6585: 429 Too Many Requests" } ] }, errorMessage: null, createdAt: t(2) },
+    { id: "w2", toolName: "read_web_page", argsJson: { url: "https://redis.io/docs/latest/develop/use-cases/rate-limiter/" }, riskLevel: "low", status: "executed", resultJson: { kind: "web_page", url: "https://redis.io/docs/latest/develop/use-cases/rate-limiter/", title: "Rate limiting with Redis" }, errorMessage: null, createdAt: t(2) },
+    { id: "e1", toolName: "read_github_file", argsJson: { repositoryFullName: repo, branch: "main", path: "src/app.ts" }, riskLevel: "low", status: "executed", resultJson: { path: "src/app.ts", content: "import express from 'express';\nexport const app = express();\n" }, errorMessage: null, createdAt: t(3) },
+  ];
+  base.getAgentConversation = () => ok({ ...conversation, turns: conversation.turns.slice(0, 2), actions: research });
+}
+// ?app=1: App control. Playbooks exist and a request returns an app run (?run=ask for the confirm card).
+if (new URLSearchParams(location.search).has("app")) {
+  const mode = new URLSearchParams(location.search).get("run") === "ask" ? "ask" : "auto";
+  base.listAgentPlaybooks = () => ok({ playbooks: [
+    { id: "p1", name: "Start a staging deploy", description: "Opens Deployments and fills in a staging deploy of main", plan: { summary: "Start a staging deploy", steps: [{ action: "open_view", view: "deployment-requests" }, { action: "click", target: "deploy.new", note: "Click “New deploy”" }, { action: "type", target: "deploy.title", text: "Release {Version}", note: "Type “Release {Version}” into “Title”" }, { action: "select", target: "deploy.env", value: "{Environment}", note: "Choose “{Environment}” in “Environment”" }] } },
+    { id: "p2", name: "File a bug ticket", description: "", plan: { summary: "File a bug ticket", steps: [{ action: "open_view", view: "tickets" }, { action: "click", target: "deploy.new" }] } },
+  ] });
+  base.updateAgentPlaybook = (id: string, input: { name: string; description: string; steps: unknown[] }) => ok({ playbook: { id, name: input.name, description: input.description, plan: { summary: input.name, steps: input.steps } } });
+  base.reportAppRun = () => ok({ id: "run1", status: "executed" });
+  base.sendAgentMessage = () => ok({ reply: "I'll start a staging deploy of main for you in Deployments.", proposal: null, usage: { decisionSteps: 1, inputTokens: 900, outputTokens: 80, totalTokens: 980 },
+    appRun: { id: "run1", mode, plan: { summary: "Start a staging deploy of main", steps: [
+      { action: "click", target: "deploy.new" },
+      { action: "type", target: "deploy.title", text: "Release 2.14 to staging" },
+      { action: "select", target: "deploy.env", value: "Staging" },
+      { action: "wait", ms: 4000, note: "Wait for the deploy form to check the release" } ] } } });
+}

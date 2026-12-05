@@ -1,6 +1,5 @@
 import {ReadableTime} from "../components/ReadableTime";
 import { SkeletonRows } from "../components/SkeletonRows";
-import { useRememberedTab } from "../lib/rememberedTab";
 import { StatusBadge, StatusIconChip, releaseRequestTone, type StatusShape, type StatusTone } from "../components/StatusBadge";
 
 /** Recorded audit outcomes only; unknown keeps the neutral history glyph. */
@@ -11,11 +10,12 @@ function auditOutcomeTone(outcome: string): {tone: StatusTone; shape: StatusShap
   return null;
 }
 import { ArrowRight, Box, ChevronRight, FileText, GitBranch, History, Layers, ListChecks, Play, ShieldCheck, Sparkles, SquareStack, Users } from "lucide-react";
-import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
-import { PageTabPanel, PageTabs } from "../components/PageTabs";
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
 import { z } from "zod";
 import { HOME_DRAFT_MAX_LENGTH, type HomePlanningContext, type HomePlanningIntent } from "../lib/agentDraftRequest";
 import { desktopClient, type DeploymentOutcomeSummaryDto } from "../lib/desktopClient";
+import { HomePlanRunner } from "../components/home/HomePlanRunner";
+import { environmentFromText, goalFromText, repositoryFromText, sourceFromText, type PlanTarget } from "../lib/homePlan";
 import { SetupChecklist, type SetupDestination } from "../components/home/SetupChecklist";
 import { FirstReceipt } from "../components/home/FirstReceipt";
 import { WorkspaceUseCard } from "../components/home/WorkspaceUseCard";
@@ -51,6 +51,8 @@ interface WelcomeViewProps {
   onBot: () => void;
   onAutomate: () => void;
   onDeploy: () => void;
+  /** Opens Tickets → Change requests (the planned-release list). Falls back to onDeploy. */
+  onOpenChangeRequests?: () => void;
   onOpenSavedRelease: (release: SavedReleaseLink) => void;
   releaseOwner: string;
   plannerDrafts?: Partial<Record<HomePlanningIntent, string>>;
@@ -64,15 +66,19 @@ interface WelcomeViewProps {
   onOpenSetup?: (destination: SetupDestination) => void;
   /** Ask once whether this workspace is for a company or personal use (owners/admins, no name yet). */
   askWorkspaceUse?: boolean;
-  /** Set for a viewer: the planner's Plan a release mode stays disabled with this reason. */
+  /** Set for a viewer: the planner's Ship a change and Roll back modes stay disabled with this reason. */
   releasePlanBlockedReason?: string;
+  /** Set when this person can't deploy or roll back: the plan's deploy and rollback steps show it. */
+  deployBlockedReason?: string;
+  /** Sends a plan's goal and progress to the Agent, which answers right away. */
+  onHandOff?: (text: string) => void;
 }
 
 const plannerModes = [
-  { intent: "release", label: "Plan a release", placeholder: "Describe the change you want to make…", action: "Create plan" },
-  { intent: "change", label: "Analyze change", placeholder: "Describe the change you want to analyze…", action: "Review change" },
-  { intent: "issue", label: "Investigate issue", placeholder: "Describe the issue you want to investigate…", action: "Review issue" },
-  { intent: "ask", label: "Ask V19", placeholder: "What would you like to ask V19?", action: "Review question" },
+  { intent: "release", label: "Ship a change", placeholder: "Ship the checkout fix to production from main…", action: "Create plan", note: "Builds the steps first. Nothing runs until you press a step." },
+  { intent: "rollback", label: "Roll back", placeholder: "Roll back payments-api in staging…", action: "Create plan", note: "Builds the steps first. Nothing runs until you press a step." },
+  { intent: "issue", label: "Investigate", placeholder: "Why did last night's staging deploy fail?", action: "Ask the Agent", note: "The Agent investigates with read access. It changes nothing without your approval." },
+  { intent: "ask", label: "Ask V19", placeholder: "What would you like to ask V19?", action: "Ask the Agent", note: "The Agent answers in the Agent tab." },
 ] as const;
 
 const repositoriesSchema = z.object({
@@ -81,6 +87,7 @@ const repositoriesSchema = z.object({
 const environmentsSchema = z.object({
   environments: z.array(z.object({
     id: z.string().min(1), slug: z.string().min(1).max(32), name: z.string().min(1),
+    tier: z.string().optional(), changeWindowRule: z.unknown().optional(),
   })).refine(rows => new Set(rows.map(row => row.id)).size === rows.length),
 });
 type EnvironmentOption = z.output<typeof environmentsSchema>["environments"][number];
@@ -173,11 +180,15 @@ function LaunchWelcomeView({ onBuild, onBot, onAutomate, onDeploy }: WelcomeActi
   </section>;
 }
 
-function StudioWelcomeView({ active = true, workspace, onOpenSetup, askWorkspaceUse, returnActivity, onBuild, onBot, onAutomate, onDeploy, onOpenSavedRelease, releaseOwner, releaseConfig, displayName, plannerDrafts, onEditPlannerDraft, onReviewPlan, contextAccess, releasePlanBlockedReason }: WelcomeViewProps) {
+function StudioWelcomeView({ active = true, workspace, onOpenSetup, askWorkspaceUse, returnActivity, onBuild, onBot, onAutomate, onDeploy, onOpenChangeRequests, onOpenSavedRelease, releaseOwner, releaseConfig, displayName, plannerDrafts, onEditPlannerDraft, onReviewPlan, contextAccess, releasePlanBlockedReason, deployBlockedReason, onHandOff }: WelcomeViewProps) {
   const [plannerIndex, setPlannerIndex] = useState(0);
   const mode = plannerModes[plannerIndex];
   const draft = plannerDrafts?.[mode.intent] ?? "";
-  const planBlocked = mode.intent === "release" && releasePlanBlockedReason ? releasePlanBlockedReason : undefined;
+  const buildsPlan = mode.intent === "release" || mode.intent === "rollback";
+  const planBlocked = buildsPlan && releasePlanBlockedReason ? releasePlanBlockedReason : undefined;
+  const [plan, setPlan] = useState<{ target: PlanTarget; changeWindowRule?: unknown; key: number }>();
+  const [planNote, setPlanNote] = useState<string>();
+  const [planning, setPlanning] = useState(false);
   const [openContext, setOpenContext] = useState<"repository" | "environment">();
   const contextPanel = useRef<HTMLDivElement>(null);
   const contextOpener = useRef<HTMLButtonElement>(null);
@@ -213,6 +224,50 @@ function StudioWelcomeView({ active = true, workspace, onOpenSetup, askWorkspace
     return () => {current = false;};
   }, [active, openContext, canLoadContext, canLoadRepositories, releaseConfig]);
   const selectedRepository = canLoadContext && canLoadRepositories && repositories?.includes(repository) ? repository : undefined;
+  async function loadPlanContext(): Promise<{ repositories: string[] | null; environments: EnvironmentOption[] | null }> {
+    const repositoryList = !canLoadRepositories ? null : repositories ?? await desktopClient.listGithubRepositories().then(result => {
+      const parsed = result.ok ? repositoriesSchema.safeParse(result.data) : undefined;
+      return parsed?.success ? [...new Set(parsed.data.repositories.map(row => row.fullName))] : null;
+    }, () => null);
+    const environmentList = environments ?? await desktopClient.listEnvironments().then(result => {
+      const parsed = result.ok ? environmentsSchema.safeParse(result.data) : undefined;
+      return parsed?.success ? parsed.data.environments : null;
+    }, () => null);
+    return { repositories: repositoryList, environments: environmentList };
+  }
+  async function createPlan(text: string) {
+    const revision = desktopClient.getContextRevision();
+    setPlanning(true); setPlanNote(undefined);
+    try {
+      const loaded = await loadPlanContext();
+      if (releaseConfig !== desktopClient.config || revision !== desktopClient.getContextRevision()) return;
+      if (loaded.repositories) setRepositories(loaded.repositories);
+      if (loaded.environments) setEnvironments(loaded.environments);
+      // What the goal names wins; the chips fill in what it doesn't name.
+      const repositoryChoice = repositoryFromText(text, loaded.repositories ?? []) ?? (loaded.repositories?.includes(repository) ? repository : undefined)
+        ?? (loaded.repositories?.length === 1 ? loaded.repositories[0] : undefined);
+      const environmentChoice = environmentFromText(text, loaded.environments ?? []) ?? loaded.environments?.find(item => item.id === environmentId);
+      const missing = [!repositoryChoice && "repository", !environmentChoice && "environment"].filter(Boolean);
+      if (!repositoryChoice || !environmentChoice) {
+        const unavailable = (!repositoryChoice && !loaded.repositories?.length) || (!environmentChoice && !loaded.environments?.length);
+        setPlanNote(unavailable
+          ? !canLoadRepositories ? "Plans need GitHub access for this workspace. Connect GitHub in Settings → Integrations." : "V19 couldn't list this workspace's repositories or environments. Check Settings → Environments and the GitHub connection, then try again."
+          : `Choose the ${missing.join(" and ")} for this plan, or name ${missing.length > 1 ? "them" : "it"} in the goal.`);
+        if (repositoryChoice) setRepository(repositoryChoice);
+        if (environmentChoice) setEnvironmentId(environmentChoice.id);
+        return;
+      }
+      setRepository(repositoryChoice); setEnvironmentId(environmentChoice.id);
+      const goal = goalFromText(text, mode.intent === "rollback" ? "rollback" : "ship");
+      setPlan(current => ({
+        key: (current?.key ?? 0) + 1,
+        changeWindowRule: environmentChoice.changeWindowRule,
+        target: { goal, text, repository: repositoryChoice, environment: environmentChoice, ...(goal === "ship" ? sourceFromText(text) : {}) },
+      }));
+    } finally {
+      setPlanning(false);
+    }
+  }
   const selectedEnvironment = canLoadContext ? environments?.find(item => item.id === environmentId) : undefined;
   function closeContext() {
     setOpenContext(undefined);
@@ -296,8 +351,6 @@ function StudioWelcomeView({ active = true, workspace, onOpenSetup, askWorkspace
     const nextAction = nextActionOrigin.current === returnActivity ? actionRows.current.get(returnActivity.id) : undefined;
     (nextAction ?? activityRows.current.get(returnActivity.id) ?? activityHeading.current)?.focus();
   }, [active, recent, returnActivity]);
-  const homeTabsId = useId();
-  const [homeTab, setHomeTab] = useRememberedTab<"overview" | "pipeline">("v19.home.tab", ["overview", "pipeline"], "overview");
   const ownedActivity = recent?.owner === releaseOwner && recent.config === releaseConfig &&
     recent.returnActivity === returnActivity ? recent : undefined;
   // Optional activity filter over the already-loaded rows; it never issues another request.
@@ -321,7 +374,8 @@ function StudioWelcomeView({ active = true, workspace, onOpenSetup, askWorkspace
     {workspace && <FirstReceipt key={workspace} active={active}/>}
     {onEditPlannerDraft && onReviewPlan && <form className="studio-home-planner" aria-label="Workspace planner" onSubmit={event => {
       event.preventDefault();
-      if (!draft.trim() || releaseConfig !== desktopClient.config || planBlocked) return;
+      if (!draft.trim() || releaseConfig !== desktopClient.config || planBlocked || planning) return;
+      if (buildsPlan) { void createPlan(draft.trim()); return; }
       const context = selectedRepository || selectedEnvironment ? {
         repository: selectedRepository,
         environmentSlug: selectedEnvironment?.slug,
@@ -329,7 +383,7 @@ function StudioWelcomeView({ active = true, workspace, onOpenSetup, askWorkspace
       onReviewPlan(mode.intent, draft, context);
     }}>
       <div className="studio-home-planner-modes" role="group" aria-label="Planning intent">
-        {plannerModes.map((choice, index) => <button key={choice.intent} type="button" aria-pressed={plannerIndex === index} onClick={() => setPlannerIndex(index)}>{choice.label}</button>)}
+        {plannerModes.map((choice, index) => <button key={choice.intent} type="button" aria-pressed={plannerIndex === index} onClick={() => { setPlannerIndex(index); setPlanNote(undefined); }}>{choice.label}</button>)}
       </div>
       <textarea className="studio-home-planner-draft" aria-label="Planning request" aria-describedby="studio-home-planner-note" value={draft} placeholder={mode.placeholder}
         maxLength={HOME_DRAFT_MAX_LENGTH} onChange={event => onEditPlannerDraft(mode.intent, event.target.value)} />
@@ -341,7 +395,7 @@ function StudioWelcomeView({ active = true, workspace, onOpenSetup, askWorkspace
           {canLoadContext && <button type="button" className="studio-home-context-chip" aria-label={selectedEnvironment ? `Choose environment, selected ${selectedEnvironment.name}` : "Choose environment"}
             aria-expanded={openContext === "environment"} aria-controls={openContext === "environment" ? "studio-home-context" : undefined}
             onClick={event => toggleContext("environment", event.currentTarget)}><Layers size={14} aria-hidden /><span>{selectedEnvironment?.name ?? "Environment"}</span></button>}
-          <span id="studio-home-planner-note">{planBlocked ? releasePlanBlockedReason : "Planning only. Nothing is deployed."}</span>
+          <span id="studio-home-planner-note" role={planNote ? "alert" : undefined}>{planBlocked ? releasePlanBlockedReason : planNote ?? mode.note}</span>
         </div>
         {openContext && canLoadContext && <div ref={contextPanel} id="studio-home-context" role="region" tabIndex={-1}
           aria-label={openContext === "repository" ? "Repository planning context" : "Environment planning context"}
@@ -367,15 +421,13 @@ function StudioWelcomeView({ active = true, workspace, onOpenSetup, askWorkspace
           </label>}
           <button type="button" className="studio-home-context-chip studio-home-context-done" onClick={closeContext}>Done</button>
         </div>}
-        <button type="submit" className="studio-home-plan-submit" disabled={!draft.trim() || Boolean(planBlocked)} aria-describedby={planBlocked ? "studio-home-planner-note" : undefined}><ArrowRight size={15} aria-hidden />{mode.action}</button>
+        <button type="submit" className="studio-home-plan-submit" disabled={!draft.trim() || Boolean(planBlocked) || planning} aria-describedby={planBlocked ? "studio-home-planner-note" : undefined}><ArrowRight size={15} aria-hidden />{planning ? "Planning…" : mode.action}</button>
       </div>
     </form>}
-    <PageTabs idPrefix={homeTabsId} label="Home sections" current={homeTab} onChange={setHomeTab} tabs={[
-      {id: "overview", label: "Overview", count: ownedActivity?.nextActions.length || undefined, hint: "Next actions, recent deployment activity and change windows"},
-      {id: "pipeline", label: "Release pipeline", hint: "The five steps every release follows"},
-    ]}/>
-    <PageTabPanel tabsPrefix={homeTabsId} id="overview" current={homeTab}>
-    <HomePulse counts={ownedActivity?.counts} rows={ownedActivity?.loadedRows} onDeploy={onDeploy} onFilter={state => {
+    {plan && onHandOff && <HomePlanRunner key={plan.key} target={plan.target} changeWindowRule={plan.changeWindowRule} active={active}
+      deployBlockedReason={deployBlockedReason} onOpenRelease={onOpenSavedRelease} onOpenDeployments={onDeploy} onHandOff={onHandOff}
+      onClose={() => setPlan(undefined)} />}
+    <HomePulse counts={ownedActivity?.counts} rows={ownedActivity?.loadedRows} onDeploy={onOpenChangeRequests ?? onDeploy} onFilter={state => {
       setActivityFilter(state);
       activityHeading.current?.focus();
     }}/>
@@ -390,7 +442,7 @@ function StudioWelcomeView({ active = true, workspace, onOpenSetup, askWorkspace
               <option value="all">All states</option><option value="draft">Drafts</option><option value="submitted">Submitted</option><option value="closed">Closed</option>
             </select>
           </label>
-          <button type="button" onClick={onDeploy} className="inline-flex items-center gap-2 text-zinc-400 hover:text-zinc-100">View all <ArrowRight aria-hidden size={15} /></button>
+          <button type="button" onClick={onOpenChangeRequests ?? onDeploy} className="inline-flex items-center gap-2 text-zinc-400 hover:text-zinc-100">View all <ArrowRight aria-hidden size={15} /></button>
         </span>
       </div>
       {ownedActivity?.newerVersion && returnActivity && <p className="studio-home-audit-caption" role="status">
@@ -454,10 +506,6 @@ function StudioWelcomeView({ active = true, workspace, onOpenSetup, askWorkspace
     </nav>
     </div>
     </div>
-    </PageTabPanel>
-    <PageTabPanel tabsPrefix={homeTabsId} id="pipeline" current={homeTab}>
-      <ReleasePipeline onOpen={onDeploy}/>
-    </PageTabPanel>
   </section>;
 }
 
@@ -483,14 +531,14 @@ export function HomePulse({counts, rows, onDeploy, onFilter}: {counts?: ReleaseC
   };
   return <dl aria-label="Loaded release summary" aria-busy={counts === undefined} className="delivery-pulse-cards studio-home-pulse">
     <div className="delivery-pulse-card" data-tone="blue">
-      <dt>Planned releases</dt>
+      <dt>Change requests</dt>
       <dd className="delivery-pulse-value">{count("loaded")}</dd>
       <div className="delivery-pulse-visual" aria-hidden="true">
         {split.length > 0 ? <span className="delivery-pulse-bar">{split.map(part => <span key={part.key} data-tone={part.tone} style={{flexGrow: counts![part.key]}}/>)}</span>
           : <span className="delivery-pulse-bar" data-empty="true"/>}
       </div>
       {split.length > 0 && <p className="delivery-pulse-foot delivery-pulse-legend">{split.map(part => <span key={part.key} data-tone={part.tone}>{counts![part.key]} {part.label}</span>)}</p>}
-      {counts && <button type="button" className="delivery-pulse-open" aria-label="Open all planned releases in Deployments" onClick={onDeploy}><span aria-hidden="true">→</span></button>}
+      {counts && <button type="button" className="delivery-pulse-open" aria-label="Open all change requests in Tickets" onClick={onDeploy}><span aria-hidden="true">→</span></button>}
     </div>
     <div className="delivery-pulse-card" data-tone="muted">
       <dt>Drafts</dt>

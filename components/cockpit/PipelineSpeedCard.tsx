@@ -84,7 +84,7 @@ export function PipelineSpeedCard({ canCancel }: { canCancel: boolean }) {
   const report = data?.report ?? null;
   const s = report?.summary;
   return (
-    <section aria-label="Pipeline speed" className="mb-6 rounded-xl border border-white/8 bg-[#0d0d0d] p-4">
+    <section aria-label="Pipeline speed" className="mb-6 mt-4 rounded-xl border border-white/8 bg-[#0d0d0d] p-4">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h2 className="text-sm font-medium text-zinc-100">Pipeline speed · last 7 days</h2>
@@ -131,11 +131,32 @@ export function PipelineSpeedCard({ canCancel }: { canCancel: boolean }) {
               <tbody className="text-zinc-200">{s.workflows.map((w) => <tr key={w.workflowName} className="border-t border-white/5"><td className="py-1.5 pr-2">{w.workflowName}</td><td className="tabular-nums">{w.runs}</td><td className="tabular-nums">{m(w.waitingMedian)}</td><td className="tabular-nums">{m(w.runningMedian)}</td><td className="tabular-nums">{m(w.toResultMedian)}</td></tr>)}</tbody>
             </table>
           )}
-          <details className="text-xs text-zinc-400">
+          {(report.advice ?? []).length > 0 && (
+            <section aria-label="What to fix" className="grid gap-2">
+              <h3 className="text-xs font-medium text-zinc-200">What to fix · from your workflow files and the runs above</h3>
+              <ol className="grid gap-2">
+                {report.advice.map((f) => (
+                  <li key={`${f.kind}:${f.workflowPath ?? f.workflowName}`} className="rounded-lg border border-white/8 p-3">
+                    <p className="text-sm text-zinc-100">{f.title}</p>
+                    <p className="mt-1 text-xs text-zinc-400">{f.measured}</p>
+                    <p className="mt-1 text-xs text-zinc-300">{f.fix}</p>
+                    {f.snippet && (
+                      <details className="mt-2 text-xs text-zinc-400">
+                        <summary className="cursor-pointer text-zinc-300">Show the YAML{f.workflowPath ? ` for ${f.workflowPath}` : ""}</summary>
+                        <pre className="mt-2 overflow-x-auto rounded-md bg-black/40 p-3 font-mono text-[11px] text-zinc-200"><code>{f.snippet}</code></pre>
+                      </details>
+                    )}
+                    {f.workflowPath && data?.repository && <a className="mt-2 inline-block text-xs text-zinc-300 underline underline-offset-2 hover:text-white" href={`https://github.com/${data.repository}/blob/HEAD/${f.workflowPath}`} target="_blank" rel="noreferrer">Open {f.workflowPath} on GitHub</a>}
+                  </li>
+                ))}
+              </ol>
+            </section>
+          )}
+          {!(report.advice ?? []).some((f) => f.kind === "add_concurrency") && <details className="text-xs text-zinc-400">
             <summary className="cursor-pointer text-zinc-300">Stop replaced runs in the workflow itself</summary>
             <p className="mt-2">Add this to each workflow: a newer push to a pull request cancels the older run, and the default branch keeps every run.</p>
             <pre className="mt-2 overflow-x-auto rounded-md bg-black/40 p-3 font-mono text-[11px] text-zinc-200"><code>{CONCURRENCY_SNIPPET}</code></pre>
-          </details>
+          </details>}
           <p className="text-[11px] text-zinc-500">
             Measured from GitHub&apos;s timestamps for {s.runsMeasured} of {s.runsSeen} runs{report.truncated ? " (older runs in the window were not read)" : ""}. Waiting to start covers a free runner and GitHub environment reviews. A default-branch run already in progress is never cancelled.
           </p>

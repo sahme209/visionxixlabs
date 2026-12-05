@@ -14,7 +14,7 @@ const TONE: Record<QueueBucket, { icon: ReactNode; ring: string; text: string }>
   ready: { icon: <CircleCheck aria-hidden className="h-4 w-4 text-emerald-300" />, ring: "border-emerald-400/25", text: "text-emerald-200" },
   checks_failing: { icon: <CircleX aria-hidden className="h-4 w-4 text-rose-300" />, ring: "border-rose-400/25", text: "text-rose-200" },
   needs_approval: { icon: <ShieldCheck aria-hidden className="h-4 w-4 text-sky-300" />, ring: "border-sky-400/25", text: "text-sky-200" },
-  blocked: { icon: <CircleAlert aria-hidden className="h-4 w-4 text-amber-300" />, ring: "border-amber-400/25", text: "text-amber-200" },
+  blocked: { icon: <CircleAlert aria-hidden className="h-4 w-4 text-amber-300" />, ring: "border-white/10", text: "text-amber-200" },
   stale: { icon: <Clock aria-hidden className="h-4 w-4 text-zinc-300" />, ring: "border-white/10", text: "text-zinc-300" },
   waiting: { icon: <CircleDashed aria-hidden className="h-4 w-4 text-zinc-400" />, ring: "border-white/10", text: "text-zinc-300" },
   draft: { icon: <FilePen aria-hidden className="h-4 w-4 text-zinc-500" />, ring: "border-white/10", text: "text-zinc-400" },

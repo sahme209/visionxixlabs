@@ -224,7 +224,9 @@ export function mergeConfig(environmentPairs: Array<[string, string]>, appVariab
 // ---------- traffic, uptime and events from the agent ----------
 
 export interface TopPath { path: string; method: string; count: number; errors: number; p95Ms: number | null }
-export interface SlotTraffic { slot: string; requests: number; status2xx: number; status3xx: number; status4xx: number; status5xx: number; p50Ms: number | null; p95Ms: number | null; p99Ms: number | null; bytesOut: number; topPaths: TopPath[]; probeOk: boolean | null; probeMs: number | null }
+/** During a gradual rollout: one minute of one version's share of a slot's traffic. */
+export interface VersionTraffic { rolloutId: string; role: "stable" | "canary"; requests: number; errors: number; p95Ms: number | null; probeOk: boolean | null }
+export interface SlotTraffic { slot: string; requests: number; status2xx: number; status3xx: number; status4xx: number; status5xx: number; p50Ms: number | null; p95Ms: number | null; p99Ms: number | null; bytesOut: number; topPaths: TopPath[]; probeOk: boolean | null; probeMs: number | null; versions?: VersionTraffic[] }
 const int = (v: unknown, max: number) => (typeof v === "number" && Number.isFinite(v) && v >= 0 && v <= max ? Math.round(v) : null);
 
 export function parseTraffic(raw: unknown): SlotTraffic[] {
@@ -242,7 +244,13 @@ export function parseTraffic(raw: unknown): SlotTraffic[] {
       return path.startsWith("/") && method && count !== null ? [{ path, method, count, errors: int(y.errors, 10_000_000) ?? 0, p95Ms: int(y.p95Ms, 3_600_000) }] : [];
     });
     const probeMs = int(x.probeMs, 120_000);
-    return [{ slot: x.slot, requests: n("requests"), status2xx: n("status2xx"), status3xx: n("status3xx"), status4xx: n("status4xx"), status5xx: n("status5xx"), p50Ms: ms("p50Ms"), p95Ms: ms("p95Ms"), p99Ms: ms("p99Ms"), bytesOut: typeof x.bytesOut === "number" && Number.isFinite(x.bytesOut) && x.bytesOut >= 0 ? Math.min(x.bytesOut, 1e13) : 0, topPaths, probeOk: typeof x.probeOk === "boolean" ? x.probeOk : null, probeMs }];
+    const versions = (Array.isArray(x.versions) ? x.versions : []).slice(0, 2).flatMap((v): VersionTraffic[] => {
+      const y = (v && typeof v === "object" ? v : {}) as Record<string, unknown>;
+      if (typeof y.rolloutId !== "string" || !/^[A-Za-z0-9_-]{1,64}$/.test(y.rolloutId) || (y.role !== "stable" && y.role !== "canary")) return [];
+      const requests = int(y.requests, 10_000_000) ?? 0;
+      return [{ rolloutId: y.rolloutId, role: y.role, requests, errors: Math.min(int(y.errors, 10_000_000) ?? 0, requests), p95Ms: int(y.p95Ms, 3_600_000), probeOk: typeof y.probeOk === "boolean" ? y.probeOk : null }];
+    });
+    return [{ slot: x.slot, requests: n("requests"), status2xx: n("status2xx"), status3xx: n("status3xx"), status4xx: n("status4xx"), status5xx: n("status5xx"), p50Ms: ms("p50Ms"), p95Ms: ms("p95Ms"), p99Ms: ms("p99Ms"), bytesOut: typeof x.bytesOut === "number" && Number.isFinite(x.bytesOut) && x.bytesOut >= 0 ? Math.min(x.bytesOut, 1e13) : 0, topPaths, probeOk: typeof x.probeOk === "boolean" ? x.probeOk : null, probeMs, ...(versions.length === 2 ? { versions } : {}) }];
   });
 }
 

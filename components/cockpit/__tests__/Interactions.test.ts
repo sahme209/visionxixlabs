@@ -34,3 +34,11 @@ it("keeps keyboard focus inside a pending confirmation when every action is disa
  dialog.dispatchEvent(event);
  expect(event.defaultPrevented).toBe(true);expect(document.activeElement).toBe(dialog);
 });
+it("opens the section that holds a linked heading and shows what is waiting on its tab",()=>{
+ render(createElement("div",null,createElement("a",{href:"#rules-heading"},"Go to rules"),createElement(SectionTabs,{label:"Governance sections",keepMounted:true,items:[{id:"approvals",label:"Approvals",count:2,tone:"red",content:"Nothing here"},{id:"rules",label:"Environment rules",content:createElement("h2",{id:"rules-heading"},"Environment approvals")}]})));
+ expect(screen.getByRole("tab",{name:/^Approvals\s*2 waiting$/}).getAttribute("aria-selected")).toBe("true");
+ expect(screen.queryByRole("heading",{name:"Environment approvals"})).toBeNull();
+ fireEvent.click(screen.getByRole("link",{name:"Go to rules"}));
+ expect(screen.getByRole("tab",{name:"Environment rules"}).getAttribute("aria-selected")).toBe("true");
+ expect(screen.getByRole("heading",{name:"Environment approvals"})).toBeTruthy();
+});

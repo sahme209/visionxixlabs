@@ -23,6 +23,8 @@ import { listTar, stripTopDirectory } from "@/lib/hosting/tarStrip";
 import { dropUploadArchive, uploadArchive } from "@/lib/hosting/hostingUploadsStore";
 import { applyDatabaseReports, databaseEnvLoader, desiredDatabases } from "@/lib/hosting/hostingDatabasesStore";
 import { storeAnalytics } from "@/lib/hosting/hostingAnalyticsStore";
+import { canaryWentLive, promoteOrphan, recordCanaryTraffic, retireCanary, tendCanaries, type CanaryRow } from "@/lib/hosting/hostingCanaryStore";
+import { canaryPercent } from "@/lib/hosting/hostingCanary";
 import type { AnalyticsSample } from "@/lib/hosting/hostingAnalytics";
 import type { DatabaseReport } from "@/lib/hosting/hostingDatabases";
 import { jobsOf, limitsLabel, mergeConfig, TRAFFIC_RETENTION_MS, variablesOf, type JobResult, type RuntimeEvent, type SlotTraffic } from "@/lib/hosting/hostingOps";
@@ -81,7 +83,8 @@ async function finishExecution(organizationId: string, executionId: string | nul
   if (status === "failed") await recordFailedDeploymentIncident(prisma as unknown as FailedDeploymentIncidentRepo, { execution, conclusion: "failure", rollback: "not_started", workflowUrl: null }).catch(() => undefined);
 }
 
-const ROLLOUT_SELECT = { id: true, slot: true, image: true, commitSha: true, port: true, healthPath: true, domains: true, config: true, status: true, createdAt: true, executionId: true, organizationId: true, buildMode: true, dockerfilePath: true, builtImageId: true, kind: true, logsWatchedUntil: true, environmentId: true, appId: true, removedAt: true } as const;
+const ROLLOUT_SELECT = { id: true, slot: true, image: true, commitSha: true, port: true, healthPath: true, domains: true, config: true, status: true, createdAt: true, executionId: true, organizationId: true, buildMode: true, dockerfilePath: true, builtImageId: true, kind: true, logsWatchedUntil: true, environmentId: true, appId: true, removedAt: true, serverId: true,
+  canaryState: true, canarySteps: true, canaryStep: true, canaryStepAt: true, canaryStepMinutes: true, canaryAutoRollback: true, canaryStats: true } as const;
 
 /** The secrets an app receives in one environment, decrypted for the agent only. Previews get none. */
 async function secretsFor(organizationId: string, appId: string | null, environmentId: string | null): Promise<Array<[string, string]>> {
@@ -110,8 +113,18 @@ export async function readDesiredState(server: HostingServerRow, now = new Date(
   const remove = [...newestPreview.entries()].filter(([, v]) => v.removedAt && now.getTime() - v.removedAt.getTime() < 7 * 86_400_000).map(([slot]) => slot);
   const slots = [...new Set([...targets.map((t) => t.slot), ...livePreviewSlots])];
   const rows = slots.length ? await prisma.hostingRollout.findMany({ where: { serverId: server.id, organizationId: server.organizationId, slot: { in: slots }, status: { not: "removed" } }, orderBy: { createdAt: "desc" }, take: 500, select: ROLLOUT_SELECT }) : [];
+  // Gradual rollouts first: steps that ran their time move on, finished ones promote, worse ones roll back.
+  await tendCanaries(rows as unknown as CanaryRow[], now).catch(() => undefined);
   const state = desiredState(rows as unknown as RolloutRow[]);
   for (const slot of state) {
+    for (const id of slot.retiredCanaries) {
+      const row = rows.find((r) => r.id === id);
+      if (row) await retireCanary(row as unknown as CanaryRow, now).catch(() => undefined);
+    }
+    if (slot.orphanCanary) {
+      const row = rows.find((r) => r.id === slot.orphanCanary);
+      if (row) await promoteOrphan(row as unknown as CanaryRow, now).catch(() => undefined);
+    }
     for (const id of slot.superseded) {
       const row = rows.find((r) => r.id === id);
       if (!row) continue;
@@ -143,7 +156,7 @@ export async function readDesiredState(server: HostingServerRow, now = new Date(
   };
   const [databaseEnv, dbState] = await Promise.all([databaseEnvLoader(server), desiredDatabases(server, now).catch(() => ({ databases: [], removeDatabases: [] }))]);
   let fast = false;
-  const view = async (r: RolloutRow | null, role: "current" | "next") => {
+  const view = async (r: RolloutRow | null, role: "current" | "next" | "canary") => {
     if (!r) return null;
     const row = byId.get(r.id)!;
     const watched = Boolean(row.logsWatchedUntil && row.logsWatchedUntil.getTime() > now.getTime());
@@ -174,7 +187,14 @@ export async function readDesiredState(server: HostingServerRow, now = new Date(
     const jobs = t?.runJobs && t.appId ? jobsByApp.get(t.appId) ?? [] : [];
     const requested = jobRequests.filter((j) => j.slot === s.slot && jobs.some((d) => d.name === j.name)).map((j) => ({ runId: j.id, name: j.name }));
     if (requested.length) fast = true;
-    slotsView.push({ slot: s.slot, current: await view(s.current, "current"), next: await view(s.next, "next"), jobs, jobRequests: requested });
+    // A gradual rollout: the new version serves a share of traffic beside current (`canaryPercent`, 1-99).
+    // A release waiting to roll out gradually starts at its first step, beside current; without a current, all at once.
+    const canaryRow = s.canary ? byId.get(s.canary.id)! : null;
+    const nextRow = s.next ? byId.get(s.next.id)! : null;
+    const canary = canaryRow ? { ...(await view(s.canary, "canary"))!, canaryPercent: canaryPercent(canaryRow.canarySteps, canaryRow.canaryStep) } : null;
+    const nextView = await view(s.next, "next");
+    const next = nextView && nextRow?.canaryState === "running" && nextRow.canarySteps.length && s.current ? { ...nextView, canaryPercent: canaryPercent(nextRow.canarySteps, 0) } : nextView;
+    slotsView.push({ slot: s.slot, current: await view(s.current, "current"), canary, next, jobs, jobRequests: requested });
   }
   if (dbState.databases.some((d) => d.backup.token || d.restore) || dbState.removeDatabases.length) fast = true;
   return { slots: slotsView, remove, ...dbState, pollSeconds: fast ? 3 : 15 };
@@ -263,6 +283,7 @@ export async function applyAgentReport(server: HostingServerRow, facts: ServerFa
   if (extra.metrics) await storeMetrics(server, extra.metrics, now).catch(() => undefined);
   if (extra.traffic?.length) {
     await storeTraffic(server, extra.traffic, now).catch(() => undefined);
+    await recordCanaryTraffic(server.id, server.organizationId, extra.traffic, now).catch(() => undefined);
     await alertOnTraffic(server.organizationId, server.id, extra.traffic.map((t) => t.slot), now);
   }
   if (extra.events?.length) await storeEvents(server, extra.events, now).catch(() => undefined);
@@ -288,6 +309,7 @@ export async function applyAgentReport(server: HostingServerRow, facts: ServerFa
     if (moved.count !== 1) continue;
     applied += 1;
     await finishExecution(server.organizationId, row.executionId, report.status, report.reason ?? null, report.builtImageId ?? row.builtImageId).catch(() => undefined);
+    if (report.status === "healthy" && row.canaryState === "running") await canaryWentLive(row.id, row.slot, server.id, now).catch(() => undefined);
     if (report.status === "failed" && row.kind === "release") await alertOnFailedDeploy(server.organizationId, server.id, row.slot, row.commitSha, report.reason ?? null, now, row.id);
     if (report.status === "building" || terminal) github.push(reportRolloutToGitHub(server.organizationId, row.id, now));
     // A folder deployment's uploaded bytes are only needed until it is built.
@@ -297,7 +319,7 @@ export async function applyAgentReport(server: HostingServerRow, facts: ServerFa
   return { applied };
 }
 
-export interface HostedTargetLike { id: string; serverId: string; environmentId: string; repositoryFullName: string; slot: string; port: number; healthPath: string; domains: string[]; appId?: string | null; buildMode?: string; dockerfilePath?: string | null }
+export interface HostedTargetLike { id: string; serverId: string; environmentId: string; repositoryFullName: string; slot: string; port: number; healthPath: string; domains: string[]; appId?: string | null; buildMode?: string; dockerfilePath?: string | null; canarySteps?: number[]; canaryStepMinutes?: number | null; canaryAutoRollback?: boolean }
 
 /**
  * Called by a governed deploy or rollback after every gate passed and the execution was reserved:
@@ -322,6 +344,11 @@ export async function startHostedRollout(input: {
       if (Object.keys(vars).length) config = mergeConfig(config ?? [], vars, input.target.environmentId);
     }
   } catch { return false; }
+  // Gradual rollout: only beside a live version, and never for a rollback (a rollback takes all traffic at once).
+  let gradual = false;
+  if (input.target.canarySteps?.length && !input.restoreConfig) {
+    gradual = Boolean(await prisma.hostingRollout.findFirst({ where: { organizationId: input.organizationId, serverId: input.target.serverId, slot: input.target.slot, kind: "release", status: "healthy" }, select: { id: true } }).catch(() => null));
+  }
   try {
     return await prisma.$transaction(async (tx) => {
       const moved = await tx.deploymentExecution.updateMany({ where: { id: input.executionId, organizationId: input.organizationId, status: "reserved" }, data: { status: "queued", deployMode: "hosted", ...(input.digest ? { artifactDigest: input.digest } : {}) } });
@@ -333,6 +360,7 @@ export async function startHostedRollout(input: {
         appId: input.target.appId ?? null, kind: "release", branch: input.branch ?? null, triggeredByUserId: input.triggeredByUserId ?? null,
         buildMode: build ? "dockerfile" : "image", dockerfilePath: build ? (input.target.dockerfilePath ?? "Dockerfile") : null,
         port: input.target.port, healthPath: input.target.healthPath, domains: input.target.domains, ...(config ? { config } : {}),
+        ...(gradual ? { canaryState: "running", canarySteps: input.target.canarySteps, canaryStepMinutes: input.target.canaryStepMinutes ?? null, canaryAutoRollback: input.target.canaryAutoRollback ?? true } : {}),
       } });
       return true;
     });

@@ -5,8 +5,10 @@
  * with role + last-activity, and provides:
  *   · Role-change dropdown per member (admin + owner only)
  *   · Invite-by-email form that mints a signed token via inviteLinks
- *   · Pending invitations list (sourced from a separate
- *     workforce_pending_invitations config row)
+ *     and emails it (the link is also shown once, from an HTTP-only flash)
+ *   · Pending invitations, read from the members.invite audit records
+ *     minus members and cancelled or voided invites, with Resend and a
+ *     confirmed Cancel
  *
  * The underlying OrgMembership table + OrgRole enum already exist
  * in the Prisma schema. This page surfaces the operator-facing CRUD
@@ -17,11 +19,12 @@ import { redirect } from "next/navigation";
 import { currentContext } from "@/lib/auth/currentContext";
 import { prisma } from "@/lib/db";
 import { secondAdminPrompt } from "@/lib/members/secondAdmin";
-import { INVITE_FLASH_COOKIE, INVITE_PENDING_COOKIE, INVITE_LIFETIME_DAYS, pendingAdminInvites, pendingInvites } from "@/lib/members/pendingInvites";
+import { INVITE_FLASH_COOKIE, INVITE_PENDING_COOKIE, INVITE_LIFETIME_DAYS, inviteExpiryLabel, inviteSentLabel, parseInviteFlash, pendingAdminInvites, pendingInvites } from "@/lib/members/pendingInvites";
 import { cookies } from "next/headers";
 import { ROLE_LABEL, ASSIGNABLE_ROLES, type InviteRole } from "@/lib/workforce/domains/inviteLinks";
 import { BROWSER_NAVIGATION_FIELDS, matchesBrowserNavigationMembership, parseBrowserNavigationArrival, parseBrowserNavigationIntent } from "@/lib/desktop/browserNavigationIntent";
 import { TeamInviteButton } from "@/components/workforce/TeamInviteButton";
+import { SectionTabs } from "@/components/cockpit/SectionTabs";
 import { CustomRolesPanel } from "@/components/cockpit/CustomRolesPanel";
 import { RoleTemplatesPanel } from "@/components/cockpit/RoleTemplatesPanel";
 import { findRoleTemplate, templateForRole } from "@/lib/members/roleTemplates";
@@ -95,8 +98,10 @@ export default async function TeamPage({
   const errorRaw = typeof sp.error === "string" ? sp.error : "";
   // Show an invite link only if it is one this site issued: our own origin and an
   // /accept-invite/ path. Anything else in the address bar could be a planted phishing link.
-  const flashed = await Promise.resolve().then(() => cookies()).then((c) => c.get(INVITE_FLASH_COOKIE)?.value).catch(() => undefined);
-  const candidate = flashed ?? (typeof sp.inviteUrl === "string" ? sp.inviteUrl : "");
+  const flashed = parseInviteFlash(await Promise.resolve().then(() => cookies()).then((c) => c.get(INVITE_FLASH_COOKIE)?.value).catch(() => undefined));
+  const candidate = flashed?.url ?? (typeof sp.inviteUrl === "string" ? sp.inviteUrl : "");
+  const flashedEmail = flashed?.email ?? null;
+  const flashedResent = flashed?.resent === true;
   const inviteUrlRaw = candidate && isOwnInviteUrl(candidate) ? candidate : "";
   const pendingRefusal = errorRaw === "invite_pending" ? parsePendingRefusal(await Promise.resolve().then(() => cookies()).then((c) => c.get(INVITE_PENDING_COOKIE)?.value).catch(() => undefined)) : null;
 
@@ -164,7 +169,7 @@ export default async function TeamPage({
 
   return (
     <div className="w-full min-w-0">
-      <header className="mb-7"><h1>Members</h1><p className="mt-3 text-sm leading-6 text-zinc-400">Invite teammates and manage roles in your workspace.</p></header>
+      <header><h1>Members</h1><p className="mt-1 text-sm leading-6 text-zinc-400">Invite teammates and manage roles in your workspace.</p></header>
 
       {accessRequests.length > 0 && (
         <section aria-label="Access requests" className="mb-6 rounded-md border border-sky-400/20 bg-sky-400/4 p-4">
@@ -180,7 +185,10 @@ export default async function TeamPage({
       {/* Notices */}
       {(noticeRaw === "invite_sent" || noticeRaw === "invite_emailed") && (
         <section role="status" aria-live="polite" className="mb-6 rounded-md border border-emerald-500/30 bg-emerald-500/6 p-4">
-          <p className="text-[12.5px] text-emerald-200 mb-2">{noticeRaw === "invite_emailed" ? "Invitation emailed. You can also copy the link below now; it isn't shown again. It expires in 7 days." : "Invitation link created. Email isn't set up for this workspace, so copy the link now and send it to your teammate; it isn't shown again. It expires in 7 days."}</p>
+          <p className="text-[12.5px] text-emerald-200 mb-2">{noticeRaw === "invite_emailed"
+            ? <>{flashedResent ? "Fresh invitation emailed" : "Invitation emailed"}{flashedEmail ? <> to <span className="break-all font-medium">{flashedEmail}</span></> : null}. You can also copy the link below now; it isn't shown again. It expires in {INVITE_LIFETIME_DAYS} days.</>
+            : <>{flashedResent ? "Fresh invitation link created" : "Invitation link created"}{flashedEmail ? <> for <span className="break-all font-medium">{flashedEmail}</span></> : null}. Email isn't set up for this workspace, so copy the link now and send it to your teammate; it isn't shown again. It expires in {INVITE_LIFETIME_DAYS} days.</>}
+            {flashedResent && " Earlier links for that address keep working until they expire; cancel the invite to stop all of them."}</p>
           {inviteUrlRaw && (
             <div className="mt-2 p-3 rounded-sm border border-emerald-500/20 bg-black/30 break-all">
               <p className="text-[11px] text-emerald-200 select-all">{inviteUrlRaw}</p>
@@ -204,7 +212,7 @@ export default async function TeamPage({
         </section>
       )}
       {errorRaw === "invite_pending" && (
-        <section role="alert" aria-live="assertive" className="mb-6 rounded-md border border-amber-400/30 bg-amber-400/6 p-4">
+        <section role="alert" aria-live="assertive" className="mb-6 rounded-md border border-white/10 bg-white/4 p-4">
           <p className="text-[12.5px] text-amber-100">{pendingRefusal ? <>An invitation to <span className="break-all font-medium">{pendingRefusal.email}</span> is already pending. No second link was created.</> : "An invitation to that email is already pending. No second link was created."} Resend to issue a fresh link, or cancel the pending invite.</p>
           {pendingRefusal && (
             <div className="mt-3 flex flex-wrap gap-2">
@@ -220,6 +228,7 @@ export default async function TeamPage({
         </section>
       )}
 
+      <SectionTabs label="Members sections" keepMounted items={[{ id: "people", label: "People", count: canManage ? invites.length : 0, content: <>
       {canManage && (() => {
         const prompt = { ...secondAdminPrompt(members), pendingAdminInvites: pendingAdminInvites(invites) };
         return prompt.show ? (
@@ -236,16 +245,30 @@ export default async function TeamPage({
         <section aria-labelledby="pending-invites-heading" className="mb-6">
           <h2 id="pending-invites-heading" className="mb-3 text-sm font-medium text-zinc-100">Pending invitations</h2>
           <ul className="divide-y divide-white/[0.07] rounded-xl border border-white/8">
-            {invites.map((invite) => (
+            {invites.map((invite) => {
+              const now = new Date();
+              const expiry = inviteExpiryLabel(invite.expiresAt, now);
+              const sent = inviteSentLabel(invite.sentAt, now);
+              return (
               <li key={invite.email} className="flex flex-wrap items-baseline justify-between gap-2 px-4 py-3 text-sm">
                 <span className="break-all text-zinc-200">{invite.email} <span className="text-xs capitalize text-zinc-500">· {invite.role.replaceAll("_", " ")}</span></span>
-                <span className="flex items-center gap-3 text-xs text-zinc-500">Sent {invite.sentAt.toISOString().slice(0, 10)} · link expires {invite.expiresAt.toISOString().slice(0, 10)}
-                  <form action="/api/team/invite" method="POST"><input type="hidden" name="email" value={invite.email} /><input type="hidden" name="role" value={invite.role} /><input type="hidden" name="resend" value="1" /><button type="submit" className="text-zinc-200 underline underline-offset-2">Resend</button></form>
-                  <form action="/api/team/invite/revoke" method="POST"><input type="hidden" name="email" value={invite.email} /><button type="submit" className="text-rose-300 underline underline-offset-2">Cancel invite</button></form>
+                <span className="flex flex-wrap items-center gap-3 text-xs text-zinc-500">
+                  <span title={`Sent ${invite.sentAt.toISOString().slice(0, 16).replace("T", " ")} UTC. Link expires ${invite.expiresAt.toISOString().slice(0, 16).replace("T", " ")} UTC.`}>
+                    {sent.charAt(0).toUpperCase() + sent.slice(1)} · <span className={expiry.soon ? "text-amber-200" : undefined}>link {expiry.text}</span>
+                  </span>
+                  <form action="/api/team/invite" method="POST"><input type="hidden" name="email" value={invite.email} /><input type="hidden" name="role" value={invite.role} /><input type="hidden" name="resend" value="1" /><button type="submit" aria-label={`Resend invitation to ${invite.email}`} className="text-zinc-200 underline underline-offset-2">Resend</button></form>
+                  <details className="relative">
+                    <summary aria-label={`Cancel invitation for ${invite.email}`} className="cursor-pointer list-none text-rose-300 underline underline-offset-2 [&::-webkit-details-marker]:hidden">Cancel invite</summary>
+                    <div className="absolute right-0 z-10 mt-2 w-64 rounded-lg border border-white/10 bg-zinc-950 p-3 text-left shadow-lg">
+                      <p className="text-xs leading-5 text-zinc-300">Cancel the invitation for <span className="break-all text-zinc-100">{invite.email}</span>? Every link sent to that address stops working.</p>
+                      <form action="/api/team/invite/revoke" method="POST" className="mt-2"><input type="hidden" name="email" value={invite.email} /><button type="submit" className="h-7 rounded-md border border-rose-400/40 px-2.5 text-xs text-rose-200 hover:bg-rose-500/10">Cancel invitation</button></form>
+                    </div>
+                  </details>
                 </span>
-              </li>))}
+              </li>);
+            })}
           </ul>
-          <p className="mt-2 text-xs text-zinc-500">Links are shown only once, when created. Resend issues a fresh link for the same email.</p>
+          <p className="mt-2 text-xs text-zinc-500">Links are shown only once, when created. Resend emails a fresh {INVITE_LIFETIME_DAYS}-day link for the same role; earlier links keep working until they expire. Cancel stops every link for that address.</p>
         </section>
       )}
 
@@ -337,15 +360,6 @@ export default async function TeamPage({
         </ul>
       </section>
 
-      {!membersUnavailable && (
-        <section aria-labelledby="custom-roles-heading" className="mb-6 rounded-xl border border-white/8 bg-white/1.5 p-5">
-          <h2 id="custom-roles-heading" className="text-sm font-medium text-zinc-100">Custom roles</h2>
-          <div className="mt-3"><CustomRolesPanel members={members.filter((m) => m.acceptedAt).map((m) => ({ userId: m.userId, email: m.email, role: m.role }))} /></div>
-        </section>
-      )}
-
-      {!membersUnavailable && <RoleTemplatesPanel canInvite={canManage} />}
-
       {/* Invite */}
       {canManage && (
         <section className="mb-6 rounded-xl border border-white/8 bg-white/1.5 p-5">
@@ -370,12 +384,22 @@ export default async function TeamPage({
               </div>
             </div>
             <div className="flex items-center justify-between gap-3 flex-wrap pt-1">
-              <p className="text-[10.5px] text-zinc-500 ">Invitation links expire after 7 days. Share the link directly with your teammate.</p>
+              <p className="text-[10.5px] text-zinc-500 ">V19 emails them a link that expires after 7 days. You also see the link once, to share yourself.</p>
               <TeamInviteButton />
             </div>
           </form>
         </section>
       )}
+
+      </> }, { id: "roles", label: "Roles", content: <>
+      {!membersUnavailable && (
+        <section aria-labelledby="custom-roles-heading" className="mb-6 rounded-xl border border-white/8 bg-white/1.5 p-5">
+          <h2 id="custom-roles-heading" className="text-sm font-medium text-zinc-100">Custom roles</h2>
+          <div className="mt-3"><CustomRolesPanel members={members.filter((m) => m.acceptedAt).map((m) => ({ userId: m.userId, email: m.email, role: m.role }))} /></div>
+        </section>
+      )}
+
+      {!membersUnavailable && <RoleTemplatesPanel canInvite={canManage} />}
 
       <details className="mb-6 rounded-xl border border-white/8 bg-white/1.5 p-5">
         <summary className="cursor-pointer text-sm font-medium text-zinc-200 focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-zinc-400">Role permissions</summary>
@@ -397,6 +421,7 @@ export default async function TeamPage({
           </table>
         </div>
       </details>
+      </> }]} />
     </div>
   );
 }

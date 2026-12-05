@@ -80,7 +80,7 @@ export function CockpitShell({ children, email, workspace, roles = [], workspace
     </Link>
   );
 
-  return <div className="cockpit-shell min-h-screen bg-black text-zinc-100 selection:bg-orange-400/25">
+  return <div className="cockpit-shell min-h-screen bg-black text-zinc-100 selection:bg-white/20">
     <a href="#cockpit-content" className="sr-only focus:not-sr-only focus:absolute focus:z-50 focus:bg-white focus:p-3 focus:text-black">Skip to content</a>
     <header className="cockpit-topbar sticky top-0 z-30 border-b border-white/8 bg-[#111111]">
       <div className="flex h-14 items-center justify-between gap-3 px-3 sm:px-5">
@@ -121,7 +121,7 @@ export function CockpitShell({ children, email, workspace, roles = [], workspace
           </details>}
           <Link href="/account/help" aria-label="Help" title="Help" aria-current={active("/account/help") ? "page" : undefined} className={iconButton}><CircleHelp aria-hidden size={15} /></Link>
           <details ref={accountMenu.ref} onKeyDown={accountMenu.onKeyDown} className="relative">
-            <summary aria-label={`Account menu for ${email}`} className="grid h-8 w-8 cursor-pointer list-none place-items-center rounded-full bg-orange-400/10 text-[10px] font-medium text-orange-200 hover:bg-orange-400/20 [&::-webkit-details-marker]:hidden">{email.slice(0,2).toUpperCase()}</summary>
+            <summary aria-label={`Account menu for ${email}`} className="grid h-8 w-8 cursor-pointer list-none place-items-center rounded-full bg-white/4 text-[10px] font-medium text-zinc-200 hover:bg-white/10 [&::-webkit-details-marker]:hidden">{email.slice(0,2).toUpperCase()}</summary>
             <div className={menuPanel}>
               <p className="truncate text-xs font-medium text-white" title={email}>{email}</p>
               <p className="mt-1 text-[11px] text-zinc-400">{workspace || "Workspace"} · {roles.length ? roles.join(", ") : "Role unavailable"}</p>

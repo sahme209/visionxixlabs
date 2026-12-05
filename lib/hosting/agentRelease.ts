@@ -2,8 +2,8 @@
  * The hosting agent V19 tells servers to install. install.sh refuses any download whose SHA-256 differs.
  * lib/hosting/__tests__/hostingKernel.test.ts fails when deploy/hosting/agent.mjs changes without this hash.
  */
-export const HOSTING_AGENT_VERSION = "0.4.0";
-export const HOSTING_AGENT_SHA256 = "fe5d18885ee810765ddb4be727662d59a47365fdca364d279901a719c7d4ff1a";
+export const HOSTING_AGENT_VERSION = "0.5.0";
+export const HOSTING_AGENT_SHA256 = "ee12f1e87dd4c5709e5bc77b3da99a198e6acfb86654144b670de3f9bff89c01";
 export const HOSTING_INSTALL_URL = "https://raw.githubusercontent.com/sahme209/visionxixlabs/main/deploy/hosting/install.sh";
 
 /** The one command shown once, with the server's fresh enrollment token. */

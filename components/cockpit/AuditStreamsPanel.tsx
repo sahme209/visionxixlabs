@@ -55,7 +55,7 @@ export function AuditStreamsPanel() {
         <div className="flex flex-wrap items-center gap-2">
           <span className="text-sm text-zinc-100">{s.name}</span>
           <span className="text-zinc-400">{s.label ?? s.kind}</span>
-          {s.verification === "preview" && <span className="rounded-full border border-amber-400/30 px-2 py-0.5 text-[11px] text-amber-200" title={kinds[s.kind]?.note}>Preview</span>}
+          {s.verification === "preview" && <span className="rounded-full border border-white/10 px-2 py-0.5 text-[11px] text-amber-200" title={kinds[s.kind]?.note}>Preview</span>}
           <span className={s.enabled ? (s.consecutiveFailures ? "text-amber-300" : "text-emerald-300") : "text-zinc-500"}>{!s.enabled ? "Off" : s.consecutiveFailures ? `Failing (${s.lastError ?? "error"}), retrying` : "Delivering"}</span>
         </div>
         <p className="mt-1 break-all font-mono text-[11px] text-zinc-500">{s.kind === "datadog" ? `Datadog ${s.site}` : s.url}</p>

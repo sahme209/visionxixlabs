@@ -203,3 +203,6 @@ html[data-theme="light"] .run-map-debug { color: #52525b; }
 .run-map-detail pre { overflow-x: auto; font-size: .72rem; padding: .6rem .75rem; border-radius: .45rem; background: rgba(0,0,0,.3); }
 .run-map-detail summary { cursor: pointer; font-size: .8rem; }
 .run-map-auto { grid-column: 1 / -1; display: flex; align-items: center; gap: .5rem; font-size: .8rem; cursor: pointer; }
+.run-map-advice { display: grid; gap: .5rem; list-style: none; padding: 0; margin: 0; }
+.run-map-detail .run-map-advice li { display: grid; gap: .3rem; align-items: start; padding: .6rem .7rem; border: 1px solid rgb(var(--axiom-border-soft, var(--axiom-border))); border-radius: .5rem; font-size: .78rem; }
+.run-map-detail .run-map-advice .title { white-space: normal; font-weight: 500; }

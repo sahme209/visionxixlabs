@@ -27,6 +27,8 @@ Usage:
     vxl audit export --format csv --since 2026-11-01 --out audit.csv
     vxl verify --env production [--commit <sha>]
     vxl host deploy ./my-app --app web         # deploy a folder; prints its own HTTPS address
+    vxl host canary --app web                  # gradual rollouts: share of traffic, errors and p95 per version
+    vxl host canary promote --app web --env production
 
 Every subcommand accepts `--json` to emit machine-readable output for
 piping into jq / scripts. Exit codes are stable:
@@ -592,6 +594,63 @@ def cmd_host_deploy(args: argparse.Namespace) -> None:
     else:
         print(color(f"✗ Still {status.get('status')} after {args.timeout}s. Follow it in V19 → Hosting → {args.app} → Previews.", ANSI_RED))
     sys.exit(EXIT_OK if status.get("status") == "healthy" else EXIT_COMMAND_FAILED)
+
+
+def _pct(rate) -> str:
+    return "-" if rate is None else f"{rate * 100:.1f}%"
+
+
+def cmd_host_canary(args: argparse.Namespace) -> None:
+    """Show or act on gradual rollouts (GET/POST /api/v1/hosting/apps/{app}/canary). Scope: deploy:request.
+
+    With no action, prints each environment's setting and running release; exits 0. With advance, promote or
+    rollback, acts on --env's running release; a release that is not rolling out exits 3 with its code.
+    """
+    if args.action and not args.env:
+        die("--env is required with advance, promote or rollback.")
+    client = make_client(args.api_key, args.base_url)
+    if args.action:
+        data = handle_api_call(lambda: client.act_on_hosting_canary(args.app, args.env, args.action))
+        result = data.get("data") or {}
+        if args.json:
+            emit_json(result)
+            return
+        state = result.get("state")
+        if state == "promoted":
+            print(color(f"✓ {args.env}: the new release now gets all traffic; the previous version stops.", ANSI_GREEN))
+        elif state == "rolled_back":
+            print(color(f"✓ {args.env}: rolled back; all traffic is on the live version again.", ANSI_GREEN))
+        else:
+            print(color(f"✓ {args.env}: the new release now gets {result.get('percent')}% of traffic.", ANSI_GREEN))
+        return
+    data = handle_api_call(lambda: client.get_hosting_canary(args.app)).get("data") or {}
+    envs = data.get("environments") or []
+    if args.env:
+        envs = [e for e in envs if args.env in ((e.get("environment") or {}).get("slug"), (e.get("environment") or {}).get("id"))]
+    if args.json:
+        emit_json(envs)
+        return
+    for e in envs:
+        env = e.get("environment") or {}
+        policy = e.get("gradualRollout") or {}
+        steps = policy.get("steps") or []
+        if steps:
+            pace = "moved on by hand" if policy.get("stepMinutes") is None else f"{policy.get('stepMinutes')} min each"
+            setting = " -> ".join(f"{n}%" for n in steps + [100]) + f", {pace}" + (", automatic rollback" if policy.get("autoRollback") else "")
+        else:
+            setting = "all traffic at once"
+        print(color(str(env.get("name") or env.get("slug")), ANSI_BOLD) + color(f"  ({setting})", ANSI_DIM))
+        canary = e.get("canary")
+        if not canary:
+            print("  nothing rolling out")
+            continue
+        summary = canary.get("summary") or {}
+        new, live = summary.get("canary") or {}, summary.get("stable") or {}
+        ends = canary.get("stepEndsAt")
+        print(f"  {str(canary.get('commitSha', ''))[:7]} on {canary.get('percent')}% of traffic" + (f", next step at {ends}" if ends else ", waiting to be moved on"))
+        for label, v in (("live", live), ("new ", new)):
+            p95 = v.get("p95Ms")
+            print(f"    {label}  {v.get('requests', 0):>8} requests  {_pct(v.get('errorRate')):>6} server errors  p95 {'-' if p95 is None else str(p95) + ' ms'}")
 
 
 def cmd_runbook_run(args: argparse.Namespace) -> None:
@@ -1518,6 +1577,10 @@ def build_parser() -> argparse.ArgumentParser:
     p_host_deploy.add_argument("--no-wait", action="store_true", help="Return after the upload instead of following the build.")
     p_host_deploy.add_argument("--timeout", type=int, default=1800, help="Seconds to follow the build (default 1800).")
     p_host_deploy.add_argument("--poll-seconds", type=float, default=2, help=argparse.SUPPRESS)
+    p_host_canary = p_host_sub.add_parser("canary", help="Show gradual rollouts, or advance / promote / roll back one (needs deploy:request).")
+    p_host_canary.add_argument("action", nargs="?", choices=["advance", "promote", "rollback"], help="Leave out to show status.")
+    p_host_canary.add_argument("--app", required=True, help="The hosted app's slug (or id).")
+    p_host_canary.add_argument("--env", default=None, help="Environment slug (or id); required with an action.")
 
     p_audit = sub.add_parser("audit", help="Audit log commands (needs audit:read).")
     p_audit_sub = p_audit.add_subparsers(dest="audit_cmd", required=True)
@@ -1612,6 +1675,8 @@ def dispatch(args: argparse.Namespace) -> None:
     if args.cmd == "host":
         if args.host_cmd == "deploy":
             return cmd_host_deploy(args)
+        if args.host_cmd == "canary":
+            return cmd_host_canary(args)
     if args.cmd == "deploy-token":
         return cmd_deploy_token(args)
     if args.cmd == "runbook":

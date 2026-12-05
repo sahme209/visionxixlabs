@@ -4,7 +4,7 @@
  * paths, runtime events), Scaling (copies and per-copy limits), Jobs (scheduled and on-demand commands with run
  * history), Automation (Git auto-deploy and deploy hooks) and app-level variables. Reads /ops; writes go through it.
  */
-import { useState, type ReactNode } from "react";
+import { Fragment, useState, type ReactNode } from "react";
 import { describeCron, describeLimits } from "@/lib/hosting/hostingOps";
 import { durationLabel } from "@/lib/hosting/hostingDisplay";
 import { errorText, StatusDot, StatusPill, timeAgo, type Tone } from "./hostingUi";
@@ -16,6 +16,7 @@ interface TopPath { path: string; method: string; count: number; errors: number;
 export interface OpsEnv {
   targetId: string; environmentId: string; environmentName: string; tier: string; slot: string;
   scale: { instances: number; cpuLimit: number | null; memoryLimitMb: number | null };
+  gradualRollout?: { steps: number[]; stepMinutes: number | null; autoRollback: boolean; describe: string };
   autoDeploy: { branch: string; actsAs: string | null } | null; deployHook: { branch: string | null; actsAs: string | null } | null; runJobs: boolean;
   traffic: { summary: Summary; points: TrafficPoint[]; topPaths: TopPath[]; lastSampleAt: string | null };
 }
@@ -52,7 +53,7 @@ const EVENT: Record<string, { label: string; tone: Tone }> = {
   recovered: { label: "Recovered", tone: "ok" }, down: { label: "Health check failing", tone: "bad" }, up: { label: "Health check passing again", tone: "ok" },
   scaled: { label: "Scaled", tone: "busy" }, limits_applied: { label: "Limits applied", tone: "busy" },
 };
-const ALERT_TITLE: Record<string, string> = { down: "Down", error_rate: "High error rate", slow: "Slow responses", crashed: "Crashed", out_of_memory: "Out of memory", deploy_failed: "Deploy failed" };
+const ALERT_TITLE: Record<string, string> = { down: "Down", error_rate: "High error rate", slow: "Slow responses", crashed: "Crashed", out_of_memory: "Out of memory", deploy_failed: "Deploy failed", canary_rolled_back: "Rollout rolled back" };
 const alertTitle = (a: AlertRow) => `${ALERT_TITLE[a.kind] ?? a.kind}${a.environmentName ? ` · ${a.environmentName}` : ""}`;
 const RUN: Record<string, { label: string; tone: Tone }> = { requested: { label: "Queued", tone: "busy" }, running: { label: "Running", tone: "busy" }, succeeded: { label: "Succeeded", tone: "ok" }, failed: { label: "Failed", tone: "bad" } };
 
@@ -263,12 +264,12 @@ function Events({ events }: { events: Ops["events"] }) {
 }
 
 // ---------- Scaling ----------
-export function ScalingTab({ ops, act, busy }: { ops: Ops | null; act: OpsAction; busy: boolean }) {
+export function ScalingTab({ ops, act, busy, after }: { ops: Ops | null; act: OpsAction; busy: boolean; after?: (env: OpsEnv, canEdit: boolean) => ReactNode }) {
   if (!ops) return <div className="hosting-card h-40 animate-pulse" aria-busy="true" />;
   return (
     <div className="space-y-4">
-      {ops.environments.map((env) => <ScaleCard key={`${env.targetId}:${env.scale.instances}:${env.scale.cpuLimit}:${env.scale.memoryLimitMb}`} env={env} act={act} busy={busy} canEdit={ops.canEdit} />)}
-      <p className="text-xs text-zinc-500">Each copy runs as its own container behind the environment&apos;s HTTPS proxy, which spreads requests across them and skips a copy that stops answering. A new deploy starts every copy and checks each one&apos;s health before any traffic moves. Pull-request previews always run one copy.</p>
+      {ops.environments.map((env) => <Fragment key={env.targetId}><ScaleCard key={`${env.targetId}:${env.scale.instances}:${env.scale.cpuLimit}:${env.scale.memoryLimitMb}`} env={env} act={act} busy={busy} canEdit={ops.canEdit} />{after?.(env, ops.canEdit)}</Fragment>)}
+      <p className="text-xs text-zinc-500">Each copy runs as its own container behind the environment&apos;s HTTPS proxy, which spreads requests across them and skips a copy that stops answering. A new deploy starts every copy and checks each one&apos;s health before any traffic moves, all at once or step by step with gradual rollout. Pull-request previews always run one copy.</p>
     </div>
   );
 }
@@ -414,7 +415,7 @@ export function AutomationPanel({ ops, act, busy }: { ops: Ops | null; act: OpsA
                     </div>
                   )}
                   {hookUrl?.targetId === env.targetId && (
-                    <div className="mt-3 rounded-lg border border-amber-400/30 bg-amber-400/5 p-3 text-xs text-amber-100">
+                    <div className="mt-3 rounded-lg border border-white/10 bg-white/4 p-3 text-xs text-amber-100">
                       <p>Copy it now; V19 keeps only a fingerprint and can&apos;t show it again. Call it with <span className="hosting-mono">curl -X POST</span>.</p>
                       <div className="mt-2 flex gap-2"><input readOnly className="hosting-input hosting-mono mt-0" value={hookUrl.url} aria-label="Deploy hook URL" onFocus={(e) => e.currentTarget.select()} /><button type="button" className="hosting-btn" onClick={() => void navigator.clipboard?.writeText(hookUrl.url)}>Copy</button></div>
                     </div>
@@ -504,7 +505,7 @@ export function AlertsPanel({ ops, act, busy }: { ops: Ops | null; act: OpsActio
             <label className="block"><span className="text-zinc-100">p95 slower than (ms)</span><span className="block text-xs text-zinc-400">Over 5 minutes, at least 50 requests. Empty turns it off.</span><input className="hosting-input" inputMode="numeric" disabled={dis} value={f.p95Ms} placeholder="off" onChange={(e) => set({ p95Ms: e.target.value })} /></label>
           </div>
           {check("crashes", "A copy crashes or runs out of memory", "Docker restarts it; you hear about it at most once every 10 minutes.")}
-          {check("deployFailed", "A deploy fails", "The previous version keeps serving; the message says why.")}
+          {check("deployFailed", "A deploy fails or is rolled back", "The previous version keeps serving; the message says why. Includes a gradual rollout V19 rolled back on its own.")}
           <label className="block text-sm"><span className="text-zinc-300">Environments</span>
             <select className="hosting-input" disabled={dis} value={f.environments} onChange={(e) => set({ environments: e.target.value as AlertSettingsView["environments"] })}>
               <option value="all">All environments</option><option value="not_dev">All except development</option><option value="production">Production only</option>
@@ -528,7 +529,7 @@ export function AlertsPanel({ ops, act, busy }: { ops: Ops | null; act: OpsActio
               {saved.webhook && ops.canEdit && <button type="button" className="hosting-btn hosting-btn-quiet text-xs" disabled={busy} onClick={() => void act({ action: "alerts", webhookUrl: null }, "Webhook alerts removed.")}>Remove</button>}</div>
           </div>
           {secret && (
-            <div className="rounded-lg border border-amber-400/30 bg-amber-400/5 p-3 text-xs text-amber-100">
+            <div className="rounded-lg border border-white/10 bg-white/4 p-3 text-xs text-amber-100">
               <p>Signing secret. Copy it now; V19 can&apos;t show it again.</p>
               <div className="mt-2 flex gap-2"><input readOnly className="hosting-input hosting-mono mt-0" value={secret} aria-label="Webhook signing secret" onFocus={(e) => e.currentTarget.select()} /><button type="button" className="hosting-btn" onClick={() => void navigator.clipboard?.writeText(secret)}>Copy</button></div>
             </div>
@@ -652,7 +653,7 @@ export function LogDrainPanel({ ops, act, busy }: { ops: Ops | null; act: OpsAct
           ))}
         </div>
         {secret && (
-          <div className="rounded-lg border border-amber-400/30 bg-amber-400/5 p-3 text-xs text-amber-100">
+          <div className="rounded-lg border border-white/10 bg-white/4 p-3 text-xs text-amber-100">
             <p>Signing secret. Copy it now; V19 can&apos;t show it again.</p>
             <div className="mt-2 flex gap-2"><input readOnly className="hosting-input hosting-mono mt-0" value={secret} aria-label="Log drain signing secret" onFocus={(e) => e.currentTarget.select()} /><button type="button" className="hosting-btn" onClick={() => void navigator.clipboard?.writeText(secret)}>Copy</button></div>
           </div>

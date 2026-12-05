@@ -24,6 +24,7 @@ const ERRORS: Record<string, string> = {
   not_found: "That rule was already removed.",
   cross_origin_refused: "Open the cockpit from its own address and try again.",
 };
+const PROD_REQUIRED = new Set<string>(["requirePrLink", "requireTestsPassing"]);
 const errorText = (code?: string) => ERRORS[code ?? ""] ?? "The change could not be saved. Try again.";
 
 const CONTROLS: [keyof Rule & keyof Draft, string][] = [
@@ -61,6 +62,7 @@ export function BranchDeployRulesPanel() {
     setBusy(true);
     const res = await fetch("/api/control/branch-policies", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({
       ...draft,
+      ...(targetIsProd ? { requirePrLink: true, requireTestsPassing: true } : {}),
       requirePromotionFromEnvironmentId: draft.requirePromotionFromEnvironmentId || undefined,
       requiredCheckNames: draft.requiredCheckNames.split(",").map((s) => s.trim()).filter(Boolean),
     }) }).catch(() => null);
@@ -81,9 +83,18 @@ export function BranchDeployRulesPanel() {
   if (loadFailed) return <p className="mt-3 text-sm text-amber-300">Branch deploy rules could not be read. <button type="button" onClick={() => void load()} className="underline">Try again</button></p>;
   if (!board) return <p className="mt-3 text-sm text-zinc-500" aria-live="polite">Loading branch deploy rules…</p>;
 
+  // Production deploys of a repository are refused until it has an enabled rule for that production environment.
+  const gaps = board.environments.filter((e) => e.tier === "prod").flatMap((e) => board.repositories
+    .filter((r) => !board.policies.some((p) => p.enabled && p.environmentId === e.id && p.repositoryId === r.id))
+    .map((r) => `${r.displayName} → ${e.name}`));
+
   return (
     <div className="mt-4 space-y-3">
-      {board.policies.length === 0 && <p className="text-sm text-zinc-400">No branch deploy rules yet. Without one, production deployments are refused.</p>}
+      {board.policies.length === 0 && <p className="cockpit-empty">{gaps.length > 0 ? "No branch deploy rules yet. Other environments accept any branch until they have one." : "No branch deploy rules yet. Production deploys are refused until a repository has a rule for that environment; other environments accept any branch."}</p>}
+      {gaps.length > 0 && <div role="note" className="rounded-lg border border-white/10 bg-white/4 p-3 text-xs text-amber-200">
+        <p><span aria-hidden="true" className="mr-2 inline-block h-2 w-2 rounded-full bg-amber-400" />Production deploys are refused for {gaps.length === 1 ? "this repository" : `these ${gaps.length} repositories`} until a rule is added:</p>
+        <ul className="mt-1 list-disc pl-8 font-mono text-[11px] text-amber-100/90">{gaps.slice(0, 5).map((g) => <li key={g}>{g}</li>)}{gaps.length > 5 && <li className="font-sans">and {gaps.length - 5} more</li>}</ul>
+      </div>}
       {board.policies.map((rule) => {
         const target = env(rule.environmentId);
         const from = env(rule.requirePromotionFromEnvironmentId);
@@ -103,7 +114,7 @@ export function BranchDeployRulesPanel() {
         );
       })}
       {!board.canManage && <p className="text-xs text-zinc-500">Owners and admins add and remove rules, here or in the desktop app under Settings → Environments.</p>}
-      {board.canManage && !draft && <button type="button" onClick={() => { setDraft(emptyDraft()); setMessage(undefined); }} className="rounded-md border border-white/12 px-3 py-1.5 text-xs text-zinc-100">Add a rule</button>}
+      {board.canManage && !draft && <button type="button" onClick={() => { setDraft({ ...emptyDraft(), repositoryId: board.repositories.length === 1 ? board.repositories[0].id : "" }); setMessage(undefined); }} className="rounded-md border border-white/12 px-3 py-1.5 text-xs text-zinc-100">Add a rule</button>}
       {board.canManage && draft && (
         <form onSubmit={(e) => { e.preventDefault(); void save(); }} aria-label="New branch deploy rule" className="space-y-3 rounded-lg border border-white/10 bg-[#111111] p-4">
           <div className="grid gap-3 sm:grid-cols-3">
@@ -119,17 +130,20 @@ export function BranchDeployRulesPanel() {
               </select></label>
           </div>
           <fieldset className="flex flex-wrap gap-x-4 gap-y-2"><legend className="mb-1 text-xs text-zinc-400">Each deploy must show</legend>
-            {CONTROLS.map(([key, label]) => <label key={key} className="flex items-center gap-1.5 text-xs text-zinc-200"><input type="checkbox" checked={draft[key] as boolean} onChange={(e) => setDraft({ ...draft, [key]: e.target.checked })} />{label}</label>)}
+            {CONTROLS.map(([key, label]) => {
+              const locked = targetIsProd && PROD_REQUIRED.has(key);
+              return <label key={key} className="flex items-center gap-1.5 text-xs text-zinc-200"><input type="checkbox" checked={locked || (draft[key] as boolean)} disabled={locked} aria-describedby={locked ? "branch-rule-prod-note" : undefined} onChange={(e) => setDraft({ ...draft, [key]: e.target.checked })} />{label}{locked && <span className="text-zinc-500">(required for production)</span>}</label>;
+            })}
           </fieldset>
           <div className="grid gap-3 sm:grid-cols-2">
             <label className="text-xs text-zinc-400">Promoted from
-              <select value={draft.requirePromotionFromEnvironmentId} onChange={(e) => setDraft({ ...draft, requirePromotionFromEnvironmentId: e.target.value })} className="mt-1 block w-full rounded-md border border-white/10 bg-black px-2 py-1.5 text-sm text-zinc-100">
-                <option value="">No earlier environment</option>{board.environments.filter((e) => e.id !== draft.environmentId).map((e) => <option key={e.id} value={e.id}>{e.name}</option>)}
+              <select required={targetIsProd} value={draft.requirePromotionFromEnvironmentId} onChange={(e) => setDraft({ ...draft, requirePromotionFromEnvironmentId: e.target.value })} className="mt-1 block w-full rounded-md border border-white/10 bg-black px-2 py-1.5 text-sm text-zinc-100">
+                <option value="">{targetIsProd ? "Choose an earlier environment…" : "No earlier environment"}</option>{board.environments.filter((e) => e.id !== draft.environmentId).map((e) => <option key={e.id} value={e.id}>{e.name}</option>)}
               </select></label>
             <label className="text-xs text-zinc-400">Required checks (comma separated)
               <input value={draft.requiredCheckNames} onChange={(e) => setDraft({ ...draft, requiredCheckNames: e.target.value })} placeholder="build, test" className="mt-1 block w-full rounded-md border border-white/10 bg-black px-2 py-1.5 text-sm text-zinc-100" /></label>
           </div>
-          {targetIsProd && <p className="text-xs text-amber-300">Production rules must require a merged pull request, passing tests and promotion from an earlier environment.</p>}
+          {targetIsProd && <p id="branch-rule-prod-note" className="text-xs text-amber-300">Production rules always require a merged pull request, passing tests and promotion from an earlier environment.</p>}
           <div className="flex gap-2">
             <button type="submit" disabled={busy} className="rounded-md bg-white px-3 py-1.5 text-xs font-medium text-black disabled:opacity-50">Add rule</button>
             <button type="button" onClick={() => { setDraft(null); setMessage(undefined); }} className="rounded-md border border-white/12 px-3 py-1.5 text-xs text-zinc-200">Cancel</button>

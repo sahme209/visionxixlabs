@@ -70,6 +70,10 @@ describe("POST /api/team/invite — organization membership lifecycle", () => {
     const { POST } = await import("../route");
     let res = await POST(formRequest({ email: "rosa@acme.test", role: "admin", resend: "1" }) as never);
     expect(locationOf(res).searchParams.get("notice")).toBe("invite_sent");
+    // Members names who it went to and that it was a resend, from the HTTP-only flash, never the address bar.
+    const flash = res.cookies.get("v19_invite_link")?.value ?? "";
+    expect(JSON.parse(flash)).toMatchObject({ email: "rosa@acme.test", resent: true, url: expect.stringContaining("/accept-invite/") });
+    expect(locationOf(res).search).not.toContain("rosa");
     mocks.auditEvents.mockResolvedValue([{ subjectId: "rosa@acme.test", createdAt: new Date() }]);
     res = await POST(formRequest({ email: "rosa@acme.test", role: "admin" }) as never);
     expect(locationOf(res).searchParams.get("notice")).toBe("invite_sent");

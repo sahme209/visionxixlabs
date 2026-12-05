@@ -74,12 +74,16 @@ function creditTransactionSummary(transaction: CreditTransaction) {
   return details.join(" · ");
 }
 
-export default async function ControlUsageBillingPage({ searchParams }: { searchParams?: Promise<{ billing?: string | string[]; credit_checkout?: string | string[] }> }) {
+const BILLING_TABS = new Set(["overview", "usage", "invoices"]);
+
+export default async function ControlUsageBillingPage({ searchParams }: { searchParams?: Promise<{ billing?: string | string[]; credit_checkout?: string | string[]; tab?: string | string[] }> }) {
+  const params = await searchParams;
+  // Billing emails link straight to a tab (?tab=invoices opens the billing portal section).
+  const requestedTab = typeof params?.tab === "string" && BILLING_TABS.has(params.tab) ? params.tab : undefined;
   const context = await currentContext();
   if (context.isAuthenticated && !context.organizationId) redirect("/control/workspaces");
-  if (!context.isAuthenticated || !context.organizationId || !context.email) redirect("/auth/signin?callbackUrl=/control/usage-billing");
+  if (!context.isAuthenticated || !context.organizationId || !context.email) redirect(`/auth/signin?callbackUrl=${encodeURIComponent(`/control/usage-billing${requestedTab ? `?tab=${requestedTab}` : ""}`)}`);
   if (!context.roles.length) return <p role="alert" className="text-sm text-zinc-300">A current workspace membership is required. Refresh to verify access.</p>;
-  const params = await searchParams;
   const returnedFromCheckout = params?.billing === "success" || params?.credit_checkout === "success";
   const checkoutCancelled = params?.credit_checkout === "cancelled";
   const organizationId = String(context.organizationId);
@@ -157,7 +161,7 @@ export default async function ControlUsageBillingPage({ searchParams }: { search
 
       {anyUnavailable && <div role="alert" className="mt-8 border-y border-white/8 py-5 text-sm text-zinc-400">Some billing or usage records couldn't load, so those values are left blank rather than guessed. Refresh to try again.</div>}
 
-      <SectionTabs label="Usage and billing" items={[
+      <SectionTabs label="Usage and billing" initialId={requestedTab} items={[
         { id:"overview", label:"Overview", content:<>      <div className="mt-10 grid gap-5 lg:grid-cols-2">
         {planAvailable ? (
           <AccountBillingPanel planLabel={publicPlan.name} status={billing.status} billingEnabled={isSelfServiceBillingEnabled() || Boolean(billing.publicPlanId)} canManage={canManage} hasStripeCustomer={Boolean(billing.stripeCustomerId)} />

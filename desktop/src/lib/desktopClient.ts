@@ -1,3 +1,4 @@
+import type { AppControlPlan, AppControlStep, AppPlaybook, AppRunReport, AppSnapshot } from "../../../lib/axiom/agentRuntime/appControl";
 import type { RetentionViewData } from "../../../lib/audit/retentionShared";
 import type { EvidenceDeliveryView, EvidenceScheduleView } from "../../../lib/compliance/evidenceScheduleShared";
 import { batchHistoryPageSchema, type BatchHistoryCursor, type BatchHistoryPage } from "../../../lib/desktop/batchHistoryContract";
@@ -1748,9 +1749,11 @@ export class DesktopClient {
     operationMode?: "build" | "inspect" | "engineer" | "deepops";
     maxDecisionSteps?: number;
     agentProfile?: AgentProfileId;
-  }, preferredModel?: string, streaming?: { signal: AbortSignal; onDraft: (text: string) => void; onActivity?: (activity: AgentToolActivity) => void }, images?: ReadonlyArray<{ name: string; mediaType: string; data: string }>): Promise<ApiResult<{
+  }, preferredModel?: string, streaming?: { signal: AbortSignal; onDraft: (text: string) => void; onActivity?: (activity: AgentToolActivity) => void }, images?: ReadonlyArray<{ name: string; mediaType: string; data: string }>, appScreen?: { snapshot: AppSnapshot; lastRun?: AppRunReport }): Promise<ApiResult<{
     reply: string;
     issue?: AgentMessageIssue;
+    /** App control: steps to run on the app's own screens (only when the admin allows it). */
+    appRun?: { id: string; mode: "ask" | "auto"; plan: AppControlPlan };
     /** Build mode ran out of steps mid-task; the desktop may continue on its own. */
     continuable?: true;
     proposal: { id: string; requiresIndependentReviewer?: boolean; toolName: string; argsJson: unknown; riskLevel: string; status: string } | null;
@@ -1759,9 +1762,32 @@ export class DesktopClient {
   }>> {
     const path = `/api/desktop/agent/conversations/${encodeURIComponent(conversationId)}/messages`;
     const body = { message, preferredProvider, workspaceContext, ...(preferredModel ? { preferredModel } : {}), ...(streaming?.onActivity ? {streamFeatures: [AGENT_TOOL_ACTIVITY_FEATURE]} : {}),
-      ...(images?.length ? { images: images.map(({ name, mediaType, data }) => ({ name, mediaType, data })) } : {}) };
+      ...(images?.length ? { images: images.map(({ name, mediaType, data }) => ({ name, mediaType, data })) } : {}),
+      ...(appScreen ? { appScreen } : {}) };
     if (!streaming) return this.post(path, body);
     return this.sendStreamingAgentMessage(path, body, streaming);
+  }
+
+  /** Playbooks people taught the Agent in this workspace. */
+  listAgentPlaybooks(): Promise<ApiResult<{ playbooks: AppPlaybook[] }>> {
+    return this.get("/api/desktop/agent/playbooks");
+  }
+
+  saveAgentPlaybook(input: { name: string; description: string; steps: AppControlStep[] }): Promise<ApiResult<{ playbook: AppPlaybook }>> {
+    return this.post("/api/desktop/agent/playbooks", input);
+  }
+
+  updateAgentPlaybook(id: string, input: { name: string; description: string; steps: AppControlStep[] }): Promise<ApiResult<{ playbook: AppPlaybook }>> {
+    return this.patch(`/api/desktop/agent/playbooks/${encodeURIComponent(id)}`, input);
+  }
+
+  deleteAgentPlaybook(id: string): Promise<ApiResult<{ id: string }>> {
+    return this.delete(`/api/desktop/agent/playbooks/${encodeURIComponent(id)}`);
+  }
+
+  /** Records what happened when the Agent operated the app. Grants nothing. */
+  reportAppRun(runId: string, report: AppRunReport): Promise<ApiResult<{ id: string; status: string }>> {
+    return this.post(`/api/desktop/agent/app-control/${encodeURIComponent(runId)}/report`, report);
   }
 
   private async sendStreamingAgentMessage(path: string, body: unknown, streaming: { signal: AbortSignal; onDraft: (text: string) => void; onActivity?: (activity: AgentToolActivity) => void }) {
@@ -2954,7 +2980,8 @@ export interface ReleaseSignalsDto {
   unavailable: string[];
   verification: { verdict: "healthy" | "investigate" | "unhealthy" | "no_signals"; reasons: string[]; missing: string[] };
 }
-export type SignalProviderId = "argo_cd" | "flux" | "pagerduty" | "opsgenie" | "sentry" | "datadog" | "launchdarkly" | "unleash" | "jenkins" | "prometheus" | "incidentio" | "rootly" | "dynatrace" | "newrelic" | "honeycomb" | "splunk_observability" | "checkly" | "elastic" | "aws_cloudwatch" | "azure_monitor" | "splunk_oncall" | "firehydrant" | "grafana_oncall" | "circleci" | "buildkite" | "azure_pipelines";
+import type { SignalProviderId } from "./signalProviderForms";
+export type { SignalProviderId };
 export interface SignalConnectionState { provider: SignalProviderId; label?: string; connected?: boolean; status: string; settings?: Record<string, string | number>; inventoryCount?: number | null; lastValidatedAt?: string | null; authority: "observation_only" }
 export interface BatchConnectionState { provider: BatchProviderId; label?: string; connected?: boolean; status: string; baseUrl?: string | null; namespace?: string | null; inventoryCount?: number | null; lastValidatedAt?: string | null; authority: "observation_only" }
 
@@ -2983,6 +3010,8 @@ export interface PipelineSpeedReport {
   truncated: boolean;
   approvalWait: PipelineSpeedStat | null;
   cancelledByV19: number;
+  /** Measured fixes for the workflow files (older servers omit it). */
+  advice?: PipelineAdvice[];
   summary: {
     windowDays: number; runsSeen: number; runsMeasured: number;
     toResult: PipelineSpeedStat | null; waitingToStart: PipelineSpeedStat | null; running: PipelineSpeedStat | null; waitingShare: number | null;
@@ -2990,6 +3019,10 @@ export interface PipelineSpeedReport {
     workflows: Array<{ workflowName: string; runs: number; toResultMedian: number; waitingMedian: number; runningMedian: number }>;
     cancelCandidates: Array<{ runId: number; runNumber: number | null; workflowName: string; branch: string | null; status: string; replacedByRunId: number; url: string | null }>;
   };
+}
+export interface PipelineAdvice {
+  kind: "add_concurrency" | "cache_dependencies" | "limit_push_trigger" | "slow_runner_start";
+  workflowName: string; workflowPath: string | null; title: string; measured: string; fix: string; snippet: string | null; minutes: number;
 }
 export interface PipelineSpeedData { repositories: string[]; repository: string | null; report: PipelineSpeedReport | null; autoCancel?: boolean }
 

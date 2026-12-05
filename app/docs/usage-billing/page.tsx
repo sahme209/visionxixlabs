@@ -34,6 +34,7 @@ export default function UsageBillingDocsPage() {
   </DocSection>
   <DocSection id="invoices" kicker="03" title="Invoices and payment details">
    <p>Owners and admins see invoices and can open the secure Stripe billing portal with <em>Manage billing</em> when billing is enabled for the workspace. Other members see who manages billing instead.</p>
+   <p>Billing emails link straight here. A failed-payment or scheduled-cancellation email opens <strong>Usage &amp; billing → Invoices</strong> (<code>/control/usage-billing?tab=invoices</code>), because only an owner or admin can update the card or resume the plan in the billing portal. The third failed-payment email is marked <em>Last reminder</em>. When the payment then goes through within 35 days, owners, admins and finance viewers get one &quot;Your V19 payment went through&quot; email. You can link to any tab with <code>?tab=overview</code>, <code>usage</code> or <code>invoices</code>.</p>
   </DocSection>
   <DocFooterNav />
  </>;
