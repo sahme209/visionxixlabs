@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { HeroAppDemo } from "@/components/marketing/v19demo/HeroAppDemo";
 import { DemoStage } from "@/components/marketing/v19demo/DemoStage";
 import { ScreenShowcase } from "@/components/marketing/ScreenShowcase";
+import { TiltShot } from "@/components/marketing/TiltShot";
 import Image from "next/image";
 import Link from "next/link";
 import { Footer } from "@/components/Footer";
@@ -142,6 +143,15 @@ export default function ProductPage() {
         </section>
 
 
+
+        <section aria-labelledby="product-needs-title" className="mx-auto max-w-[1280px] px-5 py-20 sm:px-8 lg:px-10">
+          <div className="mx-auto mb-12 max-w-2xl text-center">
+            <p className="text-[11px] uppercase tracking-[0.16em] text-zinc-400">Needs you</p>
+            <h2 id="product-needs-title" className="mt-3 text-3xl font-medium tracking-[-0.04em] text-zinc-100 sm:text-[44px] sm:leading-[1.08]">Everything waiting on you, in one place.</h2>
+            <p className="mt-4 text-sm leading-7 text-zinc-400">A failed run and two approvals: the number on the tab and the bell say the same thing, and each row opens the exact item.</p>
+          </div>
+          <TiltShot src="/images/app/desktop-deployments-needs.webp" width={1600} height={612} priority={false} alt="The Deployments tab in the V19 desktop app with a Needs you panel listing a failed deploy and two approvals waiting." caption="Desktop app, sample workspace." />
+        </section>
 
         <section className="mx-auto max-w-[1280px] px-5 py-16 sm:px-8 lg:px-10"><div className="rounded-xl border border-white/10 bg-white/2.5 p-7 sm:p-10"><p className="text-[10px] uppercase tracking-[0.22em] text-zinc-400">Choose your next step</p><div className="mt-5 flex flex-col gap-6 lg:flex-row lg:items-end lg:justify-between"><div><h2 className="text-3xl font-medium tracking-[-0.045em] text-zinc-100 sm:text-4xl">Try it on your next release.</h2><p className="mt-4 max-w-2xl text-sm leading-6 text-zinc-400">Download the desktop app, connect GitHub and run a governed deployment to a test environment first. The setup guide walks through each step.</p></div><Link href="/docs/getting-started" className="shrink-0 rounded-lg bg-zinc-100 px-5 py-3 text-center text-sm font-semibold text-zinc-950 transition hover:bg-white">Read the setup guide</Link></div><div className="mt-7 flex flex-wrap gap-x-6 gap-y-3 text-sm text-zinc-300"><Link href="/docs/approval-workflow" className="underline underline-offset-4">Read the approval guide</Link><Link href="/integrations" className="underline underline-offset-4">Explore integrations</Link><Link href="/demo" className="underline underline-offset-4">Explore the scripted demo</Link></div></div></section>
         <ScreenShowcase />
