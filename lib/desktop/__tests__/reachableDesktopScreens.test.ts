@@ -52,22 +52,24 @@ it('keeps all ten customer screens navigable when data services are unavailable,
  const view=render(createElement(App));
  const frames:Record<string,string>={};
  await screen.findByRole('form',{name:'Workspace planner'});
- const workspaceNav=screen.getByRole('navigation',{name:'V19 workspace'});
- const utilityNav=screen.getByRole('navigation',{name:'Workspace utilities'});
+ const workspaceNav=screen.getByRole('navigation',{name:'Workspace sections'});
+ const topBar=workspaceNav.closest('header')!;
  const home=within(workspaceNav).getByRole('button',{name:'Home'});
  expect(home.getAttribute('aria-current')).toBe('page');
  expect(screen.getByLabelText('Workspace access: active')).toBeDefined();
- const workspaceSummary=screen.getByLabelText('Current workspace');
- const workspaceDetails=workspaceSummary.closest('details')!;
- fireEvent.click(workspaceSummary);
- expect(workspaceDetails.open).toBe(true);
- expect(within(workspaceDetails).getByText('Access verified')).toBeDefined();
- expect(within(workspaceDetails).getByText(identity.organizationId)).toBeDefined();
- fireEvent.keyDown(workspaceSummary,{key:'Escape'});
- expect(workspaceDetails.open).toBe(false);
+ // The full menu sits behind ☰ and stays out of the way (and out of the accessibility tree) until opened.
+ expect(screen.queryByRole('dialog',{name:'Navigation menu'})).toBeNull();
+ const menuButton=screen.getByRole('button',{name:'Open navigation menu'});
+ fireEvent.click(menuButton);
+ const menu=screen.getByRole('dialog',{name:'Navigation menu'});
+ expect(menuButton.getAttribute('aria-expanded')).toBe('true');
+ expect(within(menu).getByRole('navigation',{name:'V19 workspace'})).toBeDefined();
+ expect(within(menu).getByRole('button',{name:'Documentation'})).toBeDefined();
+ fireEvent.keyDown(menu,{key:'Escape'});
+ expect(screen.queryByRole('dialog',{name:'Navigation menu'})).toBeNull();
  frames.welcome=view.container.innerHTML;
  for(const [label,frame] of [['Agent','agent'],['Runbooks','bot'],['Deployments','releases'],['Tickets','tickets'],['Repositories','repositories'],['Batches','batches'],['Apps & Skills','apps'],['Documentation','docs']] as const){
-  const item=within(label==='Documentation'?utilityNav:workspaceNav).getByRole('button',{name:label});
+  const item=within(label==='Documentation'?topBar:workspaceNav).getByRole('button',{name:label});
   fireEvent.click(item);
   await screen.findAllByRole('heading',{name:label});
   await act(async()=>{});
@@ -108,7 +110,7 @@ it('keeps all ten customer screens navigable when data services are unavailable,
    fireEvent.click(screen.getByRole('button',{name:'Single pane'}));
   }
  }
- const settings=within(utilityNav).getByRole('button',{name:'Settings'});
+ const settings=within(workspaceNav).getByRole('button',{name:'Settings'});
  fireEvent.click(settings);
  await screen.findAllByRole('heading',{name:'Settings'});
  expect(screen.getByRole('searchbox',{name:'Search settings'})).toBeDefined();
@@ -141,7 +143,7 @@ it('keeps private destinations unmounted when verified identity lacks workspace 
  await screen.findByRole('heading',{name:'Workspace access required'});
  await act(async()=>{});
  expect(screen.queryByRole('navigation',{name:'V19 workspace'})).toBeNull();
- expect(screen.queryByLabelText('Current workspace')).toBeNull();
+ expect(screen.queryByRole('navigation',{name:'Workspace sections'})).toBeNull();
  expect(screen.queryByLabelText('Workspace access: active')).toBeNull();
  expect(screen.queryByRole('form',{name:'Workspace planner'})).toBeNull();
  expect(requests.length).toBeGreaterThan(0);
@@ -152,14 +154,10 @@ it('keeps private destinations unmounted when verified identity lacks workspace 
  expect(ports.vaultClear).not.toHaveBeenCalled();
 });
 
-it('reveals the selected destination after keyboard command navigation into a collapsed group',async()=>{
+it('marks the selected tab after keyboard command navigation',async()=>{
  render(createElement(App));
  await screen.findByRole('form',{name:'Workspace planner'});
- const navigation=within(screen.getByRole('navigation',{name:'V19 workspace'}));
- const resources=navigation.getByRole('button',{name:'Resources'});
- fireEvent.click(resources);
- expect(resources.getAttribute('aria-expanded')).toBe('false');
- expect(navigation.queryByRole('button',{name:'Repositories'})).toBeNull();
+ const navigation=within(screen.getByRole('navigation',{name:'Workspace sections'}));
  const commands=screen.getByRole('button',{name:'Search or run a command'});
  commands.focus();
  fireEvent.keyDown(commands,{key:'k',ctrlKey:true});
@@ -171,7 +169,6 @@ it('reveals the selected destination after keyboard command navigation into a co
  fireEvent.change(screen.getByRole('combobox',{name:'Search desktop commands'}),{target:{value:'repositories'}});
  fireEvent.keyDown(screen.getByRole('combobox',{name:'Search desktop commands'}),{key:'Enter'});
  const active=await navigation.findByRole('button',{name:'Repositories'});
- expect(resources.getAttribute('aria-expanded')).toBe('true');
  expect(active.getAttribute('aria-current')).toBe('page');
  expect(screen.queryByRole('dialog',{name:'Desktop commands'})).toBeNull();
 });
