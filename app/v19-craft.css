@@ -466,3 +466,22 @@ body:has(.site-navigation) main .public-bento > ul { border-radius: var(--craft-
   body:has(.site-navigation) main .public-bento > ul > li.sm\:col-span-2 + li > a.group > div:last-child { flex: 0 0 auto; }
   body:has(.site-navigation) main .public-bento > ul > li.sm\:col-span-2 + li > a.group > div:first-child > img { object-position: left top !important; }
 }
+
+/* Hero line figures (Hairline): sit in the empty right side of plain heroes on wide screens only. */
+body:has(.site-navigation) .craft-hero-figure { display: none; }
+@media (min-width: 1400px) {
+  body:has(.site-navigation) main > section:first-child:has(> .craft-hero-figure) { position: relative; }
+  body:has(.site-navigation) .craft-hero-figure {
+    display: block;
+    position: absolute;
+    right: 8px;
+    top: 104px;
+    width: 340px;
+    --hairline-plate: #0a0908;
+    --hairline-hi: var(--craft-ink);
+    --hairline-edge: var(--craft-muted);
+    --hairline-mid: #5c5850;
+    --hairline-lo: #2a2823;
+    --hairline-stroke: 1;
+  }
+}
