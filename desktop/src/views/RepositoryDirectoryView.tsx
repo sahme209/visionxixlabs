@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { SkeletonRows } from "../components/SkeletonRows";
 import { ArrowLeft, ArrowRight, ChevronDown, CircleCheck, Clock, Columns3, GitBranch, LayoutGrid, List, RefreshCw, Search, ShieldCheck, TriangleAlert } from "lucide-react";
 import { z } from "zod";
@@ -10,6 +10,12 @@ import { subscribeNavigationIntent, takeNavigationIntent } from "../lib/navigati
 import "./RepositoryDirectoryView.css";
 
 const providers = {github: "GitHub", gitlab: "GitLab", azuredevops: "Azure DevOps", other: "Other"};
+/** Where a fact came from. Servers before live reads don't send it; treat that as recorded. */
+const signalState = z.union([
+  z.object({status: z.enum(["live", "recorded"])}),
+  z.object({status: z.literal("unavailable"), reason: z.string().min(1), fix: z.string().min(1)}),
+]).catch({status: "recorded"});
+const recordedSignals = {workflow: {status: "recorded"}, pullRequests: {status: "recorded"}, protection: {status: "recorded"}} as const;
 const repositoryList = z.object({
   repositories: z.array(z.object({
     id: z.string().min(1),
@@ -24,16 +30,30 @@ const repositoryList = z.object({
       commitSha: z.string().regex(/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/i).nullish().catch(null),
       syncedAtIso: z.iso.datetime().nullish().catch(null),
     }).nullable(),
+    signals: z.object({workflow: signalState, pullRequests: signalState, protection: signalState}).catch(recordedSignals).default(recordedSignals),
+    totalWorkflowRuns: z.number().int().nonnegative().nullish().catch(null),
+    openPrCountCapped: z.boolean().optional().catch(false),
   })).refine(rows => new Set(rows.map(row => row.id)).size === rows.length),
 });
 type Repository = z.output<typeof repositoryList>["repositories"][number];
+type SignalKey = keyof Repository["signals"];
+type Unreadable = {status: "unavailable"; reason: string; fix: string};
+function unreadable(row: Repository, key: SignalKey): Unreadable | undefined {
+  const state = row.signals[key];
+  return state.status === "unavailable" ? state : undefined;
+}
+
+/** Shown in place of a number when GitHub couldn't be read, so a 0 or "none" is never invented. */
+function Unavailable({issue}: {issue: Unreadable}) {
+  return <span className="studio-repository-unavailable" title={`${issue.reason} ${issue.fix}`}>Unavailable</span>;
+}
 type Directory = {state: "loading" | "unavailable"} | {state: "ready"; rows: Repository[]};
 const pageSize = 8;
 const workflowFilters = [
   {id: "all", label: "All repositories", summary: "repositories", tone: "blue"},
   {id: "success", label: "Successful workflow", summary: "successful workflows", tone: "green"},
   {id: "failure", label: "Failed workflow", summary: "failed workflows", tone: "red"},
-  {id: "unrecorded", label: "No recorded workflow", summary: "without recorded workflow", tone: "amber"},
+  {id: "unrecorded", label: "No workflow runs", summary: "without workflow runs", tone: "amber"},
 ] as const;
 type WorkflowFilter = (typeof workflowFilters)[number]["id"];
 type WorkflowSyncOrder = "" | "newest" | "oldest";
@@ -49,7 +69,8 @@ function compareWorkflowSync(a: Repository, b: Repository, order: Exclude<Workfl
 
 function matchesWorkflow(row: Repository, filter: WorkflowFilter) {
   if (filter === "all") return true;
-  if (filter === "unrecorded") return row.lastWorkflow === null;
+  // A repository GitHub couldn't be read for is not "without runs"; it is unknown.
+  if (filter === "unrecorded") return row.lastWorkflow === null && !unreadable(row, "workflow");
   return row.lastWorkflow?.state === "completed" && row.lastWorkflow.conclusion === filter;
 }
 
@@ -67,8 +88,9 @@ function WorkflowSync({ workflow }: { workflow: Repository["lastWorkflow"] }) {
   return sync ? <time dateTime={sync}>{workflowSyncTime.format(new Date(sync))}</time> : <>Unavailable</>;
 }
 
-function RecordedWorkflow({workflow, directory = false}: {workflow: Repository["lastWorkflow"]; directory?: boolean}) {
-  if (!workflow) return <span>No workflow recorded</span>;
+function RecordedWorkflow({workflow, directory = false, signal}: {workflow: Repository["lastWorkflow"]; directory?: boolean; signal?: Repository["signals"]["workflow"]}) {
+  if (signal?.status === "unavailable") return <Unavailable issue={signal}/>;
+  if (!workflow) return <span>{signal?.status === "live" ? "No workflow runs yet" : "No workflow recorded"}</span>;
   const passed = workflow.state === "completed" && workflow.conclusion === "success";
   const failed = workflow.state === "completed" && workflow.conclusion === "failure";
   const running = workflow.state === "in_progress";
@@ -91,15 +113,39 @@ function RecordedWorkflow({workflow, directory = false}: {workflow: Repository["
   </div>;
 }
 
+function withSignal(row: Repository, key: SignalKey, value: ReactNode) {
+  const issue = unreadable(row, key);
+  return issue ? <Unavailable issue={issue}/> : value;
+}
+
+function openPrs(row: Repository) {
+  return row.openPrCountCapped ? `${row.openPrCount}+` : row.openPrCount;
+}
+
+/** One line per distinct reason, so six repositories with the same cause read as one fix. */
+function unreadableGroups(rows: Repository[]) {
+  const groups = new Map<string, {issue: Unreadable; names: string[]}>();
+  for (const row of rows) {
+    const keys: SignalKey[] = ["workflow", "pullRequests", "protection"];
+    for (const issue of keys.map(key => unreadable(row, key)).filter((i): i is Unreadable => !!i)) {
+      const key = `${issue.reason}|${issue.fix}`;
+      const group = groups.get(key) ?? {issue, names: []};
+      if (!group.names.includes(row.displayName)) group.names.push(row.displayName);
+      groups.set(key, group);
+    }
+  }
+  return [...groups.values()];
+}
+
 const directoryColumns = [
   { id: "branch", title: "Default branch", cell: (row: Repository) => row.defaultBranch
     ? <code className="studio-repository-branch">{row.defaultBranch}</code> : "Unavailable" },
-  { id: "commit", title: "Workflow commit", cell: (row: Repository) => <WorkflowCommit workflow={row.lastWorkflow}/> },
-  { id: "workflow", title: "Last recorded workflow", cell: (row: Repository) => <RecordedWorkflow workflow={row.lastWorkflow} directory/> },
+  { id: "commit", title: "Workflow commit", cell: (row: Repository) => withSignal(row, "workflow", <WorkflowCommit workflow={row.lastWorkflow}/>) },
+  { id: "workflow", title: "Last workflow", cell: (row: Repository) => <RecordedWorkflow workflow={row.lastWorkflow} directory signal={row.signals.workflow}/> },
   { id: "provider", title: "Provider", cell: (row: Repository) => providers[row.provider] },
-  { id: "protection", title: "Recorded protection", cell: (row: Repository) => row.protectionStrength },
-  { id: "pull-requests", title: "Open PRs", cell: (row: Repository) => row.openPrCount },
-  { id: "synced", title: "Workflow synced", cell: (row: Repository) => <WorkflowSync workflow={row.lastWorkflow}/> },
+  { id: "protection", title: "Protection", cell: (row: Repository) => withSignal(row, "protection", row.protectionStrength) },
+  { id: "pull-requests", title: "Open PRs", cell: (row: Repository) => withSignal(row, "pullRequests", openPrs(row)) },
+  { id: "synced", title: "Workflow synced", cell: (row: Repository) => withSignal(row, "workflow", <WorkflowSync workflow={row.lastWorkflow}/>) },
 ] as const;
 
 type DirectoryColumn = (typeof directoryColumns)[number]["id"];
@@ -207,6 +253,7 @@ export function RepositoryDirectoryView({active, canRead, onOpenLocal, onConnect
   const start = safePage * pageSize;
   const visible = matching.slice(start, start + pageSize);
   const inspected = rows.find(row => row.id === inspectedId);
+  const issues = unreadableGroups(rows);
   const [cloneOpen, setCloneOpen] = useState(false);
 
   return <section aria-label="Repository directory" className="studio-repository-directory">
@@ -239,7 +286,7 @@ export function RepositoryDirectoryView({active, canRead, onOpenLocal, onConnect
               <div className="delivery-pulse-visual" aria-hidden="true"><span className="delivery-pulse-bar">
                 {workflowFilters.slice(1).map((part, partIndex) => counts[partIndex + 1] > 0 && <span key={part.id} data-tone={part.tone} style={{flexGrow: counts[partIndex + 1]}}/>)}
               </span></div>
-              <p className="delivery-pulse-foot">Latest recorded workflow per repository</p>
+              <p className="delivery-pulse-foot">Latest workflow per repository</p>
             </> : <p className="delivery-pulse-foot">No repositories loaded</p>)
               : <div className="delivery-pulse-visual" aria-hidden="true"><span className="delivery-pulse-meter"><span data-tone={tone} style={{width: `${counts[0] ? (counts[index] / counts[0]) * 100 : 0}%`}}/></span></div>}
             {id !== "all" && <p className="delivery-pulse-foot">{counts[0] ? `${Math.round((counts[index] / counts[0]) * 100)}% of loaded repositories` : "No repositories loaded"}</p>}
@@ -311,6 +358,12 @@ export function RepositoryDirectoryView({active, canRead, onOpenLocal, onConnect
         <button type="button" className="btn-secondary" onClick={() => { setReviewNote(false); setOpenPrsOnly(false); setPage(0); }}>Show all repositories</button>
         <button type="button" className="btn-secondary" aria-label="Dismiss review note" onClick={() => setReviewNote(false)}>Dismiss</button>
       </div>}
+      {directory.state === "ready" && issues.length > 0 && <div role="status" className="studio-repository-access-note studio-repository-unreadable" aria-label="Data GitHub could not provide">
+        <TriangleAlert size={15} aria-hidden="true"/>
+        <ul>{issues.map(({issue, names}) => <li key={`${issue.reason}|${issue.fix}`}>
+          <strong>{names.length === 1 ? names[0] : `${names.length} repositories`}: </strong>{issue.reason} <span>{issue.fix}</span>
+        </li>)}</ul>
+      </div>}
       {directory.state === "loading" && <SkeletonRows rows={6} label="Loading repositories…" />}
       {directory.state === "unavailable" && <p role="alert">Repository directory is unavailable. Refresh to try again.</p>}
       {directory.state === "ready" && <>
@@ -366,12 +419,13 @@ export function RepositoryDirectoryView({active, canRead, onOpenLocal, onConnect
       <dl className="studio-repository-inspector-facts">
         <div><dt>Provider</dt><dd>{providers[inspected.provider]}</dd></div>
         <div><dt>Default branch</dt><dd>{inspected.defaultBranch ? <code className="studio-repository-branch">{inspected.defaultBranch}</code> : "Unavailable"}</dd></div>
-        <div><dt>Recorded protection</dt><dd>{inspected.protectionStrength}</dd></div>
-        <div><dt>Open PRs</dt><dd>{inspected.openPrCount}</dd></div>
+        <div><dt>Protection</dt><dd>{withSignal(inspected, "protection", inspected.protectionStrength)}</dd></div>
+        <div><dt>Open PRs</dt><dd>{withSignal(inspected, "pullRequests", openPrs(inspected))}</dd></div>
       </dl>
-      <section className="studio-repository-inspector-workflow" aria-label="Last recorded workflow">
-        <h3>Last recorded workflow</h3>
-        <RecordedWorkflow workflow={inspected.lastWorkflow}/>
+      <section className="studio-repository-inspector-workflow" aria-label="Last workflow">
+        <h3>Last workflow</h3>
+        <RecordedWorkflow workflow={inspected.lastWorkflow} signal={inspected.signals.workflow}/>
+        {inspected.totalWorkflowRuns !== null && inspected.totalWorkflowRuns !== undefined && <p className="studio-repository-workflow-time">{inspected.totalWorkflowRuns.toLocaleString()} workflow runs on GitHub</p>}
         <dl className="studio-repository-inspector-facts">
           <div><dt>Workflow commit</dt><dd><WorkflowCommit workflow={inspected.lastWorkflow} full/></dd></div>
           <div><dt>Workflow synced</dt><dd><WorkflowSync workflow={inspected.lastWorkflow}/></dd></div>

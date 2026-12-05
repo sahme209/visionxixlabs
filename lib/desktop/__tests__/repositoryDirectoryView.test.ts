@@ -94,7 +94,7 @@ it("shows recorded workflow evidence without inferring live build health or an o
   const read = vi.spyOn(desktopClient, "listRepositories").mockResolvedValue({ok: true, data: {...data, repositories: rows}});
   render(createElement(RepositoryDirectoryView, {active: true, canRead: true, onOpenLocal: vi.fn()}));
   const table = await screen.findByRole("table");
-  expect(within(table).getByRole("columnheader", {name: "Last recorded workflow"})).toBeTruthy();
+  expect(within(table).getByRole("columnheader", {name: "Last workflow"})).toBeTruthy();
   expect(within(table).getByText("Passed")).toBeTruthy();
   const running = within(table).getByRole("row", {name: /fixture\/inventory/});
   expect(within(running).getByText("In progress")).toBeTruthy();
@@ -129,7 +129,7 @@ it("shows the selected registry facts and only a verified workflow start time in
   expect(savedRow.querySelector("time")?.dateTime).toBe(syncedAtIso);
   fireEvent.click(screen.getByRole("button", {name: "Inspect fixture/gallery"}));
   const dialog = screen.getByRole("dialog");
-  expect(within(dialog).getByText("Recorded protection").nextElementSibling?.textContent).toBe("strong");
+  expect(within(dialog).getByText("Protection").nextElementSibling?.textContent).toBe("strong");
   expect(within(dialog).getByText("Open PRs").nextElementSibling?.textContent).toBe("2");
   expect(within(dialog).getByText(commitSha)).toBeTruthy();
   expect(within(dialog).getByText("completed · success")).toBeTruthy();
@@ -226,11 +226,11 @@ it("shows or hides supported columns without reloading rows, and restores the co
   const inspect = await screen.findByRole("button", {name: "Inspect fixture/gallery"});
   const summary = screen.getByText("Columns");
   fireEvent.click(summary);
-  const workflow = screen.getByRole<HTMLInputElement>("checkbox", {name: "Last recorded workflow"});
+  const workflow = screen.getByRole<HTMLInputElement>("checkbox", {name: "Last workflow"});
   expect(workflow.checked).toBe(true);
   fireEvent.click(workflow);
   expect(workflow.checked).toBe(false);
-  expect(screen.queryByRole("columnheader", {name: "Last recorded workflow"})).toBeNull();
+  expect(screen.queryByRole("columnheader", {name: "Last workflow"})).toBeNull();
   expect(screen.queryByRole("cell", {name: "No workflow recorded"})).toBeNull();
   fireEvent.keyDown(workflow, {key: "Escape"});
   expect(summary.closest("details")?.open).toBe(false);
@@ -245,7 +245,7 @@ it("shows or hides supported columns without reloading rows, and restores the co
   fireEvent.click(summary);
   fireEvent.click(screen.getByRole("button", {name: "Show all columns"}));
   expect(workflow.checked).toBe(true);
-  expect(screen.getByRole("columnheader", {name: "Last recorded workflow"})).toBeTruthy();
+  expect(screen.getByRole("columnheader", {name: "Last workflow"})).toBeTruthy();
   expect(read).toHaveBeenCalledOnce();
 });
 
@@ -301,4 +301,25 @@ it("ignores hints meant for other views", async () => {
   await screen.findByRole("button", {name: "Inspect fixture/gallery"});
   expect(screen.getByRole("button", {name: "With open pull requests"}).getAttribute("aria-pressed")).toBe("false");
   setNavigationIntent(null);
+});
+
+it("says Unavailable with the reason and fix when GitHub couldn't be read, instead of zero or none", async () => {
+  const issue = {status: "unavailable" as const, reason: "V19 couldn't get GitHub access to this repository.", fix: "On GitHub, add it under Repository access."};
+  const live = {status: "live" as const};
+  vi.spyOn(desktopClient, "listRepositories").mockResolvedValue({ok: true, data: {...data, repositories: [
+    {...row, id: "blocked-a", displayName: "fixture/a", openPrCount: 0, protectionStrength: "none" as const, signals: {workflow: issue, pullRequests: issue, protection: issue}},
+    {...row, id: "blocked-b", displayName: "fixture/b", openPrCount: 0, protectionStrength: "none" as const, signals: {workflow: issue, pullRequests: issue, protection: issue}},
+    {...row, id: "live", displayName: "fixture/live", openPrCount: 100, openPrCountCapped: true, totalWorkflowRuns: 0, signals: {workflow: live, pullRequests: live, protection: live}},
+  ]}});
+  render(createElement(RepositoryDirectoryView, {active: true, canRead: true, onOpenLocal: vi.fn()}));
+  const note = await screen.findByRole("status", {name: "Data GitHub could not provide"});
+  expect(note.textContent).toContain("2 repositories: V19 couldn't get GitHub access to this repository.");
+  expect(note.textContent).toContain("Repository access");
+  const blocked = screen.getByRole("row", {name: /fixture\/a/});
+  expect(within(blocked).getAllByText("Unavailable").length).toBeGreaterThanOrEqual(4);
+  expect(within(blocked).queryByText("none")).toBeNull();
+  const liveRow = screen.getByRole("row", {name: /fixture\/live/});
+  expect(within(liveRow).getByText("No workflow runs yet")).toBeTruthy();
+  expect(within(liveRow).getByText("100+")).toBeTruthy();
+  expect(screen.getByRole("button", {name: "No workflow runs", description: "1 loaded"})).toBeTruthy();
 });
