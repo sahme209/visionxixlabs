@@ -101,6 +101,13 @@ const INTEGRATION_CENTER_ITEMS = [
   { group: "Cloud & delivery", name: "AWS, Azure & Google Cloud", detail: "Cloud access is tenant-scoped and least-privilege. A provider is not marked connected until server-side validation succeeds.", state: "Admin setup" },
 ] as const;
 
+type IntegrationPage = "connections" | "signals" | "cloud";
+const integrationPages: ReadonlyArray<{ id: IntegrationPage; label: string }> = [
+  { id: "connections", label: "Apps & chat" },
+  { id: "signals", label: "Release signals" },
+  { id: "cloud", label: "Cloud accounts" },
+];
+
 type Section =
   | "general"
   | "profile"
@@ -486,9 +493,9 @@ function GeneralSection({ identity, onOpenSection, prefs, preferenceReadFailed, 
     </dl>
     <div className="studio-settings-configuration">
       {([
-        {id: "environments", title: "Environments", description: "Review configured deployment targets.", action: "Review environments"},
-        {id: "models", title: "Models & AI", description: "Review the workspace's model policy.", action: "Review models"},
-        {id: "identity", title: "Security", description: "Review workspace identity settings.", action: "Review identity"},
+        {id: "environments", title: "Environments", description: "Where verified commits deploy, and the approvals and rules each one needs.", action: "Review environments"},
+        {id: "models", title: "Models & AI", description: "Which AI models the Agent may use, and the workspace default.", action: "Review models"},
+        {id: "identity", title: "Security", description: "Company sign-in, approving from Slack or Teams, and enterprise identity.", action: "Review identity"},
       ] as const).map(({id, title, description, action}) => (
         <section key={id} aria-labelledby={`settings-overview-${id}`}>
           <h2 id={`settings-overview-${id}`}>{title}</h2>
@@ -512,17 +519,20 @@ function GeneralSection({ identity, onOpenSection, prefs, preferenceReadFailed, 
     {identity.kind === "desktop_session" && <WorkspaceAccessOverview access={access} onOpenPermissions={() => onOpenSection("permissions")} />}
     <section className="studio-settings-overview-links" aria-label="Approval policy">
       <h2>Approval policy</h2>
-      <ActionRow title="Organization governance" detail="Policy proposals and independent approvals are reviewed in the browser. Roles, custom roles, removals and pending invitations are managed here under Permissions." action={<WebButton href="/control/governance" label="Open governance" />} />
+      <ActionRow title="Organization governance" detail="Approval rules and policy changes are proposed and approved in the web cockpit. Roles and invitations are under Permissions in this app." action={<WebButton href="/control/governance" label="Open governance" />} />
     </section>
     <section className="studio-settings-overview-links" aria-label="More in the web cockpit">
       <h2>More in the web cockpit</h2>
-      {[...COCKPIT_ONLY_PAGES, ...COCKPIT_SETUP_PAGES].map(page => <ActionRow key={page.path} title={page.title} detail={page.detail} action={<WebButton href={page.path} label="Open" />} />)}
+      <p className="studio-settings-cockpit-lead">Admin pages that open in your browser.</p>
+      <ul className="studio-settings-cockpit-links">
+        {[...COCKPIT_ONLY_PAGES, ...COCKPIT_SETUP_PAGES].map(page => <li key={page.path}><button data-help-id="settings.workspace.browser-handoff" type="button" title={page.detail} onClick={() => void openCockpitPage(page.path)}><span>{page.title}</span><small>{page.detail}</small><ChevronRight aria-hidden="true" /></button></li>)}
+      </ul>
     </section>
     <section className="studio-settings-overview-links" aria-label="Notifications">
       <h2>Notifications</h2>
       {preferenceReadFailed && <p role="alert" className="studio-settings-preference-issue">{preferenceReadIssue}</p>}
       <NotificationPreference prefs={prefs} onSave={onSave} preferencesLocked={preferencesLocked}/>
-      <LockedRow title="Resume observation after restart" detail="Durable operation IDs are reconciled with the service after the app starts again." />
+      <LockedRow title="Keep following after a restart" detail="Deployments and approvals you were following pick up where they left off when V19 starts again." />
     </section>
     <section className="studio-settings-overview-links" aria-label="About this app">
       <h2>About this app</h2>
@@ -2828,6 +2838,9 @@ function IntegrationsSection({ identity }: { identity: VerifiedDesktopIdentity }
     summary: { total: number; healthy: number; degraded: number; preview: number; blocked: number; disabled: number };
   } | null>(null);
   const [refreshing, setRefreshing] = useState(false);
+  /** True once a status read has finished for this workspace, so a failed read never looks like it is still loading. */
+  const [statusChecked, setStatusChecked] = useState(false);
+  const [integrationPage, setIntegrationPage] = useState<IntegrationPage>("connections");
   const [validatingGitHub, setValidatingGitHub] = useState(false);
   const [githubValidationNote, setGithubValidationNote] = useState<string | null>(null);
   const [validatingSlack, setValidatingSlack] = useState(false);
@@ -2861,13 +2874,13 @@ function IntegrationsSection({ identity }: { identity: VerifiedDesktopIdentity }
       verifiedIntegrationContext.current = statusAvailable ? context : null;
       setIntegrationStatus(result.status === "fulfilled" && result.value.ok ? result.value.data : null);
       setHealth(healthResult.status === "fulfilled" && healthResult.value.ok ? healthResult.value.data : null);
-      setRefreshNote(!statusAvailable ? "Connection status could not be verified. Try refreshing."
-        : !healthAvailable ? "Connection diagnostics could not be verified. Try refreshing." : null);
+      setRefreshNote(!statusAvailable ? "V19 couldn't reach the service to check these connections."
+        : !healthAvailable ? "Connection diagnostics couldn't be checked." : null);
     } catch {
-      if (owned()) {verifiedIntegrationContext.current = null; setIntegrationStatus(null); setHealth(null); setRefreshNote("Connection status could not be verified. Try refreshing.");}
+      if (owned()) {verifiedIntegrationContext.current = null; setIntegrationStatus(null); setHealth(null); setRefreshNote("V19 couldn't reach the service to check these connections.");}
     } finally {
       clearTimeout(timer);
-      if (integrationMounted.current && generation === integrationGeneration.current) setRefreshing(false);
+      if (integrationMounted.current && generation === integrationGeneration.current) { setRefreshing(false); setStatusChecked(true); }
     }
   }, []);
 
@@ -2876,7 +2889,7 @@ function IntegrationsSection({ identity }: { identity: VerifiedDesktopIdentity }
     const initialLoad = window.setTimeout(() => { void loadCloudConnections(); }, 0);
     const unsubscribe = desktopClient.subscribeContext(() => {
       integrationActionEpoch.current++; verifiedIntegrationContext.current = null;
-      setIntegrationStatus(null); setHealth(null); setRefreshNote(null); setConnectionNote(null);
+      setIntegrationStatus(null); setStatusChecked(false); setHealth(null); setRefreshNote(null); setConnectionNote(null);
       setGithubValidationNote(null); setSlackValidationNote(null); setTeamsValidationNote(null); setLinearValidationNote(null);
       setValidatingGitHub(false); setValidatingSlack(false); setValidatingTeams(false); setValidatingLinear(false); setConnectingProvider(null);
       void loadCloudConnections();
@@ -2889,6 +2902,10 @@ function IntegrationsSection({ identity }: { identity: VerifiedDesktopIdentity }
     };
   }, [loadCloudConnections]);
 
+  /** The status read finished without an answer: say so instead of "Checking" or "Not connected". */
+  const unreachable = !integrationStatus && statusChecked && !refreshing;
+  const unknownState = unreachable ? "Couldn't check" : "Checking…";
+  const unknownDetail = "V19 couldn't reach the service to confirm this connection.";
   const cloudConnections = integrationStatus?.cloud ?? null;
   const github = integrationStatus?.github ?? null;
   const collaboration = integrationStatus?.collaboration ?? null;
@@ -2896,13 +2913,13 @@ function IntegrationsSection({ identity }: { identity: VerifiedDesktopIdentity }
   const readOnlyCloudCount = cloudConnections?.filter(connection => connection.status === "read_only_connected").length ?? 0;
   const cloudState = cloudConnections
     ? [connectedCloudCount ? `${connectedCloudCount} verified` : "", readOnlyCloudCount ? `${readOnlyCloudCount} read-only connected` : ""].filter(Boolean).join(" · ") || (cloudConnections.some(connection => connection.status === "unavailable") ? "Status unavailable" : "Not connected")
-    : "Checking status";
+    : unknownState;
   const cloudDetail = cloudConnections
     ? cloudConnections.map((connection) => `${connection.provider.toUpperCase()} ${connection.status.replaceAll("_", " ")}`).join(" · ")
-    : "Loading the service-verified state for AWS, Azure, and Google Cloud.";
+    : unreachable ? unknownDetail : "Loading the service-verified state for AWS, Azure, and Google Cloud.";
   const githubState = github
     ? github.status === "installation_recorded" ? "Needs attention · press Finish connection" : formatConnectorState(github.status)
-    : "Checking status";
+    : unknownState;
   const githubDetail = github
     ? github.status === "validated_read_only"
       ? `GitHub App access was verified with a scoped, read-only request. ${github.repositorySelection === "all" ? "All-repository" : "Selected-repository"} scope remains managed by GitHub.`
@@ -2913,7 +2930,7 @@ function IntegrationsSection({ identity }: { identity: VerifiedDesktopIdentity }
       : github.status === "unavailable"
       ? "The saved GitHub App status could not be verified. Refresh to check the workspace connection."
       : "No active GitHub App installation is recorded for this workspace. Connect in the browser to choose repository scope."
-    : "Loading the service-verified GitHub App state.";
+    : unreachable ? unknownDetail : "Loading the service-verified GitHub App state.";
   function connectionActionOwnership() {
     const context = desktopClient.config, epoch = integrationActionEpoch.current;
     return () => integrationMounted.current && epoch === integrationActionEpoch.current
@@ -2974,6 +2991,8 @@ function IntegrationsSection({ identity }: { identity: VerifiedDesktopIdentity }
 
   const providerStatus = (provider: "slack" | "teams" | "linear") => collaboration?.find((item) => item.provider === provider)?.status ?? "not_connected";
   const providerAction = (provider: "github" | "slack" | "teams" | "linear", status: string, canValidate: boolean, validating: boolean, validate: () => Promise<void>) => {
+    // The banner above the tabs carries the one Try again; repeating it on every row adds noise.
+    if (!integrationStatus && unreachable) return null;
     if (!integrationStatus || status === "unavailable") return <button data-help-id="settings.workspace.connection-status-unavailable" type="button" disabled className="rounded-lg border border-white/10 px-3 py-2 text-xs text-zinc-500">{refreshing ? "Checking…" : "Status unavailable"}</button>;
     if (integrationStatus.configuration?.[provider] === false) return <div className="shrink-0 text-right"><button data-help-id="settings.workspace.connection-configuration-unavailable" type="button" disabled aria-label={`Connect ${provider}`} title="The service connection is not configured." className="rounded-lg border border-white/10 px-3 py-2 text-xs text-zinc-500">Connect</button><p className="mt-1 text-[10px] text-zinc-500">Not connected · not offered on this V19 service yet</p></div>;
     if(validationRecovery.split(',').includes(provider))return <div className="flex flex-wrap gap-2"><button data-help-id="settings.workspace.connection-status-reload" type="button" disabled={refreshing} className="btn-secondary" aria-label={`Reload ${provider==='teams'?'Teams':'Slack'} status`} onClick={()=>void loadCloudConnections()}>Reload status</button><WebButton href="/account/integrations" label="Review consent" /></div>;
@@ -2983,15 +3002,30 @@ function IntegrationsSection({ identity }: { identity: VerifiedDesktopIdentity }
   };
 
   return <div>
-    <SectionHeading title="Integration Center" detail="Connect the systems that already run your releases. Every connection is tenant-scoped, least-privilege, and shown as connected only after server-side validation." />
-    <p className="mb-4 text-xs leading-5 text-zinc-500">Review access in your browser, then return here for verified status. Cloud connections are read-only; deployment access stays separately governed.</p>
+    <SectionHeading title="Integration Center" detail="Connect the systems that already run your releases. Each connection shows as connected only after V19 checks it on the server." />
+    {refreshNote && <div role="alert" className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-amber-500/25 bg-amber-500/10 px-4 py-3 text-xs text-amber-100"><span>{refreshNote}</span><button data-help-id="settings.workspace.connections-retry" type="button" disabled={refreshing} onClick={() => void loadCloudConnections()} className="btn-secondary">{refreshing ? "Checking…" : "Try again"}</button></div>}
+    <PageTabs idPrefix="settings-integrations" label="Integration pages" tabs={integrationPages} current={integrationPage} onChange={setIntegrationPage} className="studio-settings-page-tabs" />
+    <PageTabPanel tabsPrefix="settings-integrations" id="connections" current={integrationPage} className="studio-settings-section-panel">
+    <p className="mb-4 text-xs leading-5 text-zinc-500">Connect in your browser, then come back: status refreshes when this window is focused again.</p>
     <div className="space-y-3">
-      <IntegrationRow name="GitHub" group="Source control" detail={githubDetail} state={githubState} tone={github?.status === "validation_overdue" ? "attention" : undefined} action={providerAction("github", github?.status ?? "not_connected", github?.status === "installation_recorded" || github?.status === "validation_overdue", validatingGitHub, validateGitHub)} />
-      <IntegrationRow name="Slack" group="Collaboration" detail="Release notifications with channels:read and chat:write. Consent is not active access until V19 validates the token server-side." state={formatConnectorState(providerStatus("slack"))} action={providerAction("slack", providerStatus("slack"), slackCanValidate, validatingSlack, validateSlack)} />
-      <IntegrationRow name="Microsoft Teams" group="Collaboration" detail="Verifies Microsoft workspace identity with PKCE. Message permissions remain separately gated." state={formatConnectorState(providerStatus("teams"))} action={providerAction("teams", providerStatus("teams"), teamsCanValidate, validatingTeams, validateTeams)} />
+      <IntegrationRow name="GitHub" group="Source control" detail={githubDetail} state={githubState} tone={github?.status === "validation_overdue" || unreachable ? "attention" : undefined} action={providerAction("github", github?.status ?? "not_connected", github?.status === "installation_recorded" || github?.status === "validation_overdue", validatingGitHub, validateGitHub)} />
+      <IntegrationRow name="Slack" group="Collaboration" detail="Release notifications with channels:read and chat:write. Consent is not active access until V19 validates the token server-side." state={integrationStatus ? formatConnectorState(providerStatus("slack")) : unknownState} tone={unreachable ? "attention" : undefined} action={providerAction("slack", providerStatus("slack"), slackCanValidate, validatingSlack, validateSlack)} />
+      <IntegrationRow name="Microsoft Teams" group="Collaboration" detail="Verifies Microsoft workspace identity with PKCE. Message permissions remain separately gated." state={integrationStatus ? formatConnectorState(providerStatus("teams")) : unknownState} tone={unreachable ? "attention" : undefined} action={providerAction("teams", providerStatus("teams"), teamsCanValidate, validatingTeams, validateTeams)} />
       <OutlookIntegrationCard />
+      <IntegrationRow name="Linear" group="Work management" detail="Governed issue delegation with read and issues:create scopes, short-lived tokens, and automatic refresh rotation." state={integrationStatus ? formatConnectorState(providerStatus("linear")) : unknownState} tone={unreachable ? "attention" : undefined} action={providerAction("linear", providerStatus("linear"), linearCanValidate, validatingLinear, validateLinear)} />
+    </div>
+    {connectionNote && <p role="status" className="mt-3 text-xs text-zinc-400">{connectionNote}</p>}
+    {githubValidationNote && <p className="mt-3 text-xs text-zinc-400">{githubValidationNote}</p>}
+    {slackValidationNote && <p className="mt-3 text-xs text-zinc-400">{slackValidationNote}</p>}
+    {teamsValidationNote && <p className="mt-3 text-xs text-zinc-400">{teamsValidationNote}</p>}
+    {linearValidationNote && <p className="mt-3 text-xs text-zinc-400">{linearValidationNote}</p>}
+    </PageTabPanel>
+    <PageTabPanel tabsPrefix="settings-integrations" id="signals" current={integrationPage} className="studio-settings-section-panel">
       <SignalProviderConnections />
-      <IntegrationRow name="Linear" group="Work management" detail="Governed issue delegation with read and issues:create scopes, short-lived tokens, and automatic refresh rotation." state={formatConnectorState(providerStatus("linear"))} action={providerAction("linear", providerStatus("linear"), linearCanValidate, validatingLinear, validateLinear)} />
+    </PageTabPanel>
+    <PageTabPanel tabsPrefix="settings-integrations" id="cloud" current={integrationPage} className="studio-settings-section-panel">
+    <p className="mb-4 text-xs leading-5 text-zinc-500">Cloud connections are read-only; deployment access stays separately governed.</p>
+    <div className="space-y-3">
       {INTEGRATION_CENTER_ITEMS.map((item) => (
         <IntegrationRow
           key={item.name}
@@ -3006,14 +3040,13 @@ function IntegrationsSection({ identity }: { identity: VerifiedDesktopIdentity }
     <Disclosure className="mt-4 rounded-lg border border-white/10 bg-white/1.5 p-4" buttonClassName="text-sm font-medium text-zinc-200" label={<>Advanced cloud account connections <span className="ml-2 text-xs font-normal text-zinc-500">AWS and Azure · read-only</span></>}>
       <div className="mt-4"><AwsReadOnlyEnrollment identity={identity} /><AzureReadOnlyEnrollment identity={identity} /></div>
     </Disclosure>
-    {refreshNote && <p role="status" className="mt-3 text-xs text-zinc-400">{refreshNote}</p>}
-    {connectionNote && <p role="status" className="mt-3 text-xs text-zinc-400">{connectionNote}</p>}
+    </PageTabPanel>
     <p className="mt-4 text-xs leading-5 text-zinc-500">Approve only the workspace and access you intend to connect. Consent alone does not mark a connection verified.</p>
     <Disclosure className="mt-3 rounded-xl border border-white/[0.07] bg-white/2.5 p-4" buttonClassName="text-sm text-zinc-200" label="Connection diagnostics">
       <p className="mt-1 text-xs leading-5 text-zinc-500">
         {health
           ? `${health.status.replaceAll("_", " ")} · ${health.summary.healthy} healthy · ${health.summary.degraded} needs attention · ${health.summary.preview} not yet live.`
-          : "Checking the read-only health of connected-system foundations."}
+          : statusChecked && !refreshing ? "Connection health couldn't be checked. Try again with Refresh verified status." : "Checking the read-only health of connected-system foundations."}
       </p>
       <p className="mt-2 text-[11px] text-zinc-400">This is integration health only. Production release observation remains unavailable until an observability connection is verified.</p>
     </Disclosure>
@@ -3023,10 +3056,6 @@ function IntegrationsSection({ identity }: { identity: VerifiedDesktopIdentity }
         {refreshing ? "Checking…" : "Refresh verified status"}
       </button>
     </div>
-    {githubValidationNote && <p className="mt-3 text-xs text-zinc-400">{githubValidationNote}</p>}
-    {slackValidationNote && <p className="mt-3 text-xs text-zinc-400">{slackValidationNote}</p>}
-    {teamsValidationNote && <p className="mt-3 text-xs text-zinc-400">{teamsValidationNote}</p>}
-    {linearValidationNote && <p className="mt-3 text-xs text-zinc-400">{linearValidationNote}</p>}
   </div>;
 }
 
