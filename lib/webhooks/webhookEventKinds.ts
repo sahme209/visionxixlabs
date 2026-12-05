@@ -77,6 +77,8 @@ export type WebhookEventKind =
   | "access.elevation_requested"
   | "access.elevation_activated"
   | "access.break_glass"
+  | "access.review_started"
+  | "access.review_overdue"
   | "access.review_completed"
   // Audit retention and legal holds
   | "audit.retention_purged"
@@ -141,6 +143,8 @@ export const WEBHOOK_EVENT_KINDS: ReadonlyArray<WebhookEventKind> = [
   "access.elevation_requested",
   "access.elevation_activated",
   "access.break_glass",
+  "access.review_started",
+  "access.review_overdue",
   "access.review_completed",
   "audit.retention_purged",
   "audit.legal_hold_placed",

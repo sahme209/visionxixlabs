@@ -1,9 +1,13 @@
 "use client";
 import { useCallback, useEffect, useState } from "react";
 import { accessReviewErrorText, BUILT_IN_ROLES } from "@/lib/iam/accessReviewShared";
+import {
+  DEFAULT_REVIEW_DUE_DAYS, DEFAULT_REVIEW_UNUSED_DAYS, REVIEW_CADENCES, REVIEW_CADENCE_LABELS, lastRunText, reviewScheduleSummary,
+  type ReviewCadence, type ReviewScheduleView,
+} from "@/lib/iam/accessReviewSchedule";
 
 interface Progress { total: number; decided: number; pending: number; keep: number; revoke: number; change: number; percent: number }
-interface Campaign { id: string; name: string; status: string; dueAt: string | null; overdue: boolean; unusedDays: number; createdAt: string; completedAt: string | null; digest: string | null; signed: boolean; progress: Progress }
+interface Campaign { id: string; name: string; status: string; dueAt: string | null; overdue: boolean; unusedDays: number; createdAt: string; completedAt: string | null; digest: string | null; signed: boolean; scheduled?: boolean; progress: Progress }
 interface Item { id: string; userId: string; userLabel: string; role: string; customRoleId: string | null; grantedAt: string | null; lastActivityAt: string | null; recommendation: string; reason: string; decision: string; newRole: string | null; note: string | null; applyResult: string | null }
 
 const fmtDate = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString() : "—");
@@ -19,6 +23,7 @@ const DECISION_LABEL: Record<string, string> = { pending: "Not decided", keep: "
  */
 export function AccessReviewsBoard({ api = "/api/control/access-reviews" }: { api?: string }) {
   const [campaigns, setCampaigns] = useState<Campaign[] | "error" | null>(null);
+  const [schedule, setSchedule] = useState<ReviewScheduleView | null>(null);
   const [openId, setOpenId] = useState<string | null>(null);
   const [detail, setDetail] = useState<{ campaign: Campaign; items: Item[] } | null>(null);
   const [draft, setDraft] = useState({ name: `Access review ${new Date().toLocaleDateString(undefined, { month: "long", year: "numeric" })}`, dueAt: "", unusedDays: 90 });
@@ -28,7 +33,7 @@ export function AccessReviewsBoard({ api = "/api/control/access-reviews" }: { ap
   const [busy, setBusy] = useState(false);
 
   const load = useCallback(async () => {
-    try { const r = await fetch(api, { cache: "no-store" }); const b = await r.json(); setCampaigns(r.ok && b.ok ? b.data.campaigns : "error"); } catch { setCampaigns("error"); }
+    try { const r = await fetch(api, { cache: "no-store" }); const b = await r.json(); setCampaigns(r.ok && b.ok ? b.data.campaigns : "error"); if (r.ok && b.ok) setSchedule(b.data.schedule ?? null); } catch { setCampaigns("error"); }
   }, [api]);
   const loadDetail = useCallback(async (id: string) => {
     try { const r = await fetch(`${api}?id=${encodeURIComponent(id)}`, { cache: "no-store" }); const b = await r.json(); if (r.ok && b.ok) setDetail(b.data); } catch { /* the list still shows */ }
@@ -54,6 +59,7 @@ export function AccessReviewsBoard({ api = "/api/control/access-reviews" }: { ap
 
   return (
     <div className="space-y-6">
+      <RecurringReviews schedule={schedule} busy={busy} onSave={(payload) => act({ action: "schedule", ...payload }, payload.enabled ? "Recurring reviews saved." : "Recurring reviews turned off.")} />
       {!hasOpen && (
         <form className="cockpit-card" onSubmit={(e) => { e.preventDefault(); void act({ action: "create", name: draft.name, dueAt: draft.dueAt ? new Date(`${draft.dueAt}T23:59:00`).toISOString() : undefined, unusedDays: draft.unusedDays }, "Review started. Everyone's access is listed below."); }}>
           <h3 className="text-sm font-medium text-zinc-100">Start an access review</h3>
@@ -71,7 +77,7 @@ export function AccessReviewsBoard({ api = "/api/control/access-reviews" }: { ap
         <ul className="cockpit-card cockpit-card-list">{campaigns.map((c) => (
           <li key={c.id} className="flex flex-wrap items-center gap-3 p-4">
             <div className="min-w-0 flex-1">
-              <p className="text-sm text-zinc-100">{c.name} <span className="text-xs text-zinc-400">· {c.status}{c.overdue ? " · overdue" : ""}</span></p>
+              <p className="text-sm text-zinc-100">{c.name} <span className="text-xs text-zinc-400">· {c.status}{c.scheduled ? " · scheduled" : ""}{c.overdue ? " · overdue" : ""}</span></p>
               <p className="mt-1 text-xs text-zinc-400">{c.progress.decided} of {c.progress.total} decided · {c.progress.keep} kept · {c.progress.revoke} removed · {c.progress.change} changed{c.dueAt ? ` · due ${fmtDate(c.dueAt)}` : ""}{c.completedAt ? ` · completed ${fmtDate(c.completedAt)}${c.signed ? " · signed" : " · not signed"}` : ""}</p>
               <div className="mt-2 h-1.5 w-full max-w-sm overflow-hidden rounded-full bg-white/10" role="progressbar" aria-valuenow={c.progress.percent} aria-valuemin={0} aria-valuemax={100} aria-label={`${c.name} progress`}><div className="h-full bg-zinc-200" style={{ width: `${c.progress.percent}%` }} /></div>
             </div>
@@ -126,5 +132,32 @@ export function AccessReviewsBoard({ api = "/api/control/access-reviews" }: { ap
       )}
       <p aria-live="polite" className={`text-sm ${message?.tone === "warn" ? "text-amber-300" : "text-zinc-300"}`}>{message?.text ?? ""}</p>
     </div>
+  );
+}
+
+/** Owner/admin setting: open a review automatically every month, quarter, half-year or year. */
+function RecurringReviews({ schedule, busy, onSave }: { schedule: ReviewScheduleView | null; busy: boolean; onSave: (p: { enabled: boolean; cadence: ReviewCadence; dueDays: number; unusedDays: number }) => Promise<boolean> }) {
+  const [draft, setDraft] = useState({ cadence: (schedule?.cadence ?? "quarterly") as ReviewCadence, dueDays: schedule?.dueDays ?? DEFAULT_REVIEW_DUE_DAYS, unusedDays: schedule?.unusedDays ?? DEFAULT_REVIEW_UNUSED_DAYS });
+  useEffect(() => { if (schedule) setDraft({ cadence: schedule.cadence, dueDays: schedule.dueDays, unusedDays: schedule.unusedDays }); }, [schedule]);
+  const on = !!schedule?.enabled;
+  const last = lastRunText(schedule);
+  return (
+    <form className="cockpit-card" aria-labelledby="recurring-reviews" onSubmit={(e) => { e.preventDefault(); void onSave({ enabled: true, ...draft }); }}>
+      <div className="flex flex-wrap items-baseline gap-2">
+        <h3 id="recurring-reviews" className="flex-1 text-sm font-medium text-zinc-100">Recurring reviews</h3>
+        <span className="text-xs text-zinc-400">{on ? "On" : "Off"}</span>
+      </div>
+      <p className="mt-1 text-xs text-zinc-400">{reviewScheduleSummary(schedule)} V19 opens each review on its own at the start of the period and emails owners and admins once if it runs past its due date. If the last review is still open, it waits rather than stacking a second one.</p>
+      {last && <p className="mt-1 text-xs text-zinc-400">{last}</p>}
+      <div className="mt-3 grid gap-3 sm:grid-cols-3">
+        <label className="text-xs text-zinc-400">How often<select value={draft.cadence} onChange={(e) => setDraft({ ...draft, cadence: e.target.value as ReviewCadence })} className={input}>{REVIEW_CADENCES.map((c) => <option key={c} value={c}>{REVIEW_CADENCE_LABELS[c]}</option>)}</select></label>
+        <label className="text-xs text-zinc-400">Days to finish each review<input type="number" min={3} max={60} value={draft.dueDays} onChange={(e) => setDraft({ ...draft, dueDays: Number(e.target.value) })} className={input} /></label>
+        <label className="text-xs text-zinc-400">Recommend removal after this many idle days<input type="number" min={7} max={365} value={draft.unusedDays} onChange={(e) => setDraft({ ...draft, unusedDays: Number(e.target.value) })} className={input} /></label>
+      </div>
+      <div className="mt-3 flex flex-wrap gap-2">
+        <button type="submit" disabled={busy} className={button}>{on ? "Save schedule" : "Turn on"}</button>
+        {on && <button type="button" disabled={busy} className={ghost} onClick={() => void onSave({ enabled: false, ...draft })}>Turn off</button>}
+      </div>
+    </form>
   );
 }

@@ -84,4 +84,11 @@ describe("v19ApprovedEnvironmentsFor", () => {
     m.requests.mockResolvedValueOnce([row([{ userId: "a1" }])]);
     expect(await v19ApprovedEnvironmentsFor("o", "acme", "api", pull)).toEqual([]);
   });
+
+  it("ignores an approval from anyone whose email is on a commit in the pull request", async () => {
+    m.requests.mockResolvedValueOnce([row([{ userId: "a1", email: "A1@acme.test" }])]);
+    expect(await v19ApprovedEnvironmentsFor("o", "acme", "api", { ...pull, contributorEmails: ["a1@acme.test"] })).toEqual([]);
+    m.requests.mockResolvedValueOnce([row([{ userId: "a1", email: "a1@acme.test" }])]);
+    expect(await v19ApprovedEnvironmentsFor("o", "acme", "api", { ...pull, contributorEmails: ["lee@acme.test"] })).toEqual(["Production"]);
+  });
 });

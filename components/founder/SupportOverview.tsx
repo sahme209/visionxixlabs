@@ -4,7 +4,7 @@ import { formatDuration, STATUS_TEXT, type Conversation, type ConversationStatus
 
 const STATUS_TONE: Record<ConversationStatus, string> = {
   resolved: "bg-emerald-400/15 text-emerald-200", needs_info: "bg-sky-400/15 text-sky-100", awaiting_confirmation: "bg-sky-400/15 text-sky-100",
-  escalated: "bg-amber-300/15 text-amber-100", ignored: "bg-white/5 text-zinc-400",
+  escalated: "border border-white/12 text-zinc-100", ignored: "bg-white/5 text-zinc-400",
 };
 const when = (iso: string) => new Date(iso).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
 const link = "text-zinc-200 underline decoration-white/20 underline-offset-4 hover:decoration-white/60";
@@ -59,7 +59,7 @@ export function SupportOverviewView({ overview: o }: { overview: SupportOverview
         <p className="mt-1 max-w-3xl text-sm text-zinc-400">V19 Support is the AI assistant that answers email, in-app chat and the contact form on its own. This page shows its conversations from the last 30 days. It changes nothing: to mark something it passed to you as answered, use Contact requests on <Link href="/founder/operations#contact-requests-heading" className={link}>Run the business</Link>.</p>
       </div>
       {o === null ? (
-        <p role="status" className="rounded-2xl border border-amber-300/20 bg-amber-300/5 p-5 text-sm text-amber-100">Support conversations could not be read right now. Nothing is shown rather than a guess; reload to try again.</p>
+        <p role="status" className="rounded-2xl border border-white/10 bg-white/[0.03] p-5 text-sm text-zinc-300">Support conversations could not be read right now. Nothing is shown rather than a guess; reload to try again.</p>
       ) : (
         <>
           <Card id="support-summary-heading" title="Last 30 days">
@@ -136,7 +136,7 @@ export function SupportTranscript({ conversation: c, workspaces = [] }: { conver
     <div className="max-w-3xl space-y-5 pb-10">
       <Link href="/founder/support" className="text-xs text-zinc-400 hover:text-white">← V19 Support</Link>
       {c === null ? (
-        <p role="status" className="rounded-2xl border border-amber-300/20 bg-amber-300/5 p-5 text-sm text-amber-100">This conversation could not be read right now. Reload to try again.</p>
+        <p role="status" className="rounded-2xl border border-white/10 bg-white/[0.03] p-5 text-sm text-zinc-300">This conversation could not be read right now. Reload to try again.</p>
       ) : (
         <>
           <div>
@@ -147,7 +147,7 @@ export function SupportTranscript({ conversation: c, workspaces = [] }: { conver
               <span className={`rounded px-2 py-0.5 text-xs ${STATUS_TONE[c.status]}`}>{STATUS_TEXT[c.status]}</span>
               {c.escalation && <span className="text-amber-100">{c.escalation}</span>}
               {c.status === "escalated" && <span className="text-xs text-zinc-400">{c.answeredAt ? `You marked it answered ${when(c.answeredAt)}.` : "Not marked answered yet."}</span>}
-              {c.rating && <span className={`rounded px-2 py-0.5 text-xs ${c.rating === "solved" ? "bg-emerald-400/15 text-emerald-200" : "bg-amber-300/15 text-amber-100"}`}>Customer rated: {c.rating === "solved" ? "solved" : "not solved"}</span>}
+              {c.rating && <span className={`rounded px-2 py-0.5 text-xs ${c.rating === "solved" ? "border border-white/12 text-emerald-200" : "border border-white/12 text-zinc-100"}`}>Customer rated: {c.rating === "solved" ? "solved" : "not solved"}</span>}
               {c.awaitingIncidentFix && <span className="text-xs text-zinc-400">Will get an &ldquo;it&apos;s fixed&rdquo; email when the problem clears.</span>}
             </p>
           </div>

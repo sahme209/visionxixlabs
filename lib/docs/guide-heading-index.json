@@ -42,7 +42,7 @@
     {
       "href": "/docs/getting-started",
       "source": "app/docs/getting-started/page.tsx",
-      "sourceSha256": "ecce28629e0383b188d7275262d440da40a755ad1c1b081c230184a531d96e79",
+      "sourceSha256": "31d626300e2e98d2433297588da11a7cecf3e1dc866c3d4296162ab25fc4d1ec",
       "fields": [
         "Getting started with V19",
         "Download the desktop application, verify the installer, complete browser-assisted desktop authentication, and configure only the integrations your workflow needs.",
@@ -76,7 +76,7 @@
     {
       "href": "/docs/surfaces",
       "source": "app/docs/surfaces/page.tsx",
-      "sourceSha256": "985bdca1ada5790213fb1cd32cc861bc86c0d422dddc3fd948385248de63b95b",
+      "sourceSha256": "faf480b1378a3960654b1e4388b6f9344d79f0276461c40995e28721f1e040e7",
       "fields": [
         "Find the right place to work.",
         "Use the desktop for operational work and the website for public guidance. Start from the task you need to complete, then check its access and next decision.",
@@ -326,7 +326,7 @@
     {
       "href": "/docs/permissions-model",
       "source": "app/docs/permissions-model/page.tsx",
-      "sourceSha256": "ca82c011269585319ddc9dd59e4d37f89569963cf82d88e64c771ab221325ab2",
+      "sourceSha256": "f5ed7d4750ece9f0e600e54fb72da9039e4dd513f602f6f550a199bf5240ca36",
       "fields": [
         "Each capability has its own authority boundary.",
         "Signing in, reading a repository, proposing a write, approving it, and deploying are separate permissions. V19 does not treat one successful connection as authority for everything else.",

@@ -69,6 +69,8 @@ import type { AirflowRestartReviewDto } from "../../../lib/integrations/airflow/
 import { parseDesktopIdentityResponse } from "./desktopIdentityResponse";
 import { readAgentMessageStream } from "./agentMessageStream";
 import { AGENT_STREAM_CONTENT_TYPE, isAgentMessageReply } from "../../../lib/desktop/agentMessageStreamProtocol";
+import type { ReviewScheduleView } from "../../../lib/iam/accessReviewSchedule";
+export type { ReviewScheduleView };
 
 const DEFAULT_API_BASE = "https://visionxixlabs.com";
 
@@ -281,7 +283,7 @@ export interface PrivilegedAccessData {
   counts: { pending: number; active: number; needsReview: number } | null; me: { userId: string; isAdmin: boolean };
 }
 export interface AccessReviewCampaignView {
-  id: string; name: string; status: string; dueAt: string | null; overdue: boolean; unusedDays: number; createdAt: string; completedAt: string | null; digest: string | null; signed: boolean;
+  id: string; name: string; status: string; dueAt: string | null; overdue: boolean; unusedDays: number; createdAt: string; completedAt: string | null; digest: string | null; signed: boolean; scheduled?: boolean;
   progress: { total: number; decided: number; pending: number; keep: number; revoke: number; change: number; percent: number };
 }
 export interface AccessReviewItemView {
@@ -1968,7 +1970,7 @@ export class DesktopClient {
   }
 
   /** Access review campaigns (owners and admins); pass an id for one campaign's decisions. */
-  listAccessReviews(): Promise<ApiResult<{ campaigns: AccessReviewCampaignView[] }>> {
+  listAccessReviews(): Promise<ApiResult<{ campaigns: AccessReviewCampaignView[]; schedule?: ReviewScheduleView | null }>> {
     return this.get("/api/desktop/access-reviews");
   }
 

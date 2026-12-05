@@ -156,4 +156,64 @@ describe("running a plan", () => {
     await waitFor(() => expect(screen.getByRole("alert").textContent).toContain("nothing to roll back"));
     expect(screen.getByRole<HTMLButtonElement>("button", { name: "Roll back" }).disabled).toBe(true);
   });
+  it("runs the whole plan on one press and waits for approvers by itself", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      client.createReleaseResolutionDraft.mockResolvedValue({ ok: true, data: { id: "rr_1", title: "t", status: "draft", version: 1, correlationId: "c", submittedAt: null, replayed: false } });
+      client.preflightAwsDeploy.mockResolvedValueOnce({ ok: true, data: { ready: false, sourceCommitSha: sha, policyId: null, pullRequestUrl: null, governanceMode: "policy_enforced", blockers: [{ error: "deploy_approval_required" }], risk: { level: "low", reasons: [] } } })
+        .mockResolvedValueOnce({ ok: true, data: { ready: false, sourceCommitSha: sha, policyId: null, pullRequestUrl: null, governanceMode: "policy_enforced", blockers: [{ error: "deploy_approval_required" }] } })
+        .mockResolvedValue({ ok: true, data: { ready: true, sourceCommitSha: sha, policyId: null, pullRequestUrl: null, governanceMode: "policy_enforced", blockers: [] } });
+      client.requestDeployApproval.mockResolvedValue({ ok: true, data: { request: { id: "ap_1", status: "pending", requiredApprovals: 1, approvals: 0, expiresAt: "2026-12-06T00:00:00Z" }, existing: false } });
+      client.triggerAwsDeploy.mockResolvedValue({ ok: true, data: { dispatched: true, execution: { id: "x1", status: "in_progress", conclusion: null }, trackingAvailable: true, policyId: null, sourceRef: "main", sourceKind: "branch", governanceMode: "policy_enforced" } });
+      client.observeDeploymentExecution.mockResolvedValue({ ok: true, data: { id: "x1", status: "completed", conclusion: "success" } });
+      render(createElement(HomePlanRunner, { target, onOpenDeployments: vi.fn(), onHandOff: vi.fn(), onOpenRelease: vi.fn(), onClose: vi.fn() }));
+      fireEvent.click(screen.getByRole("button", { name: "Run the plan" }));
+      await screen.findByText(/Waiting for approvers\. V19 checks every 15 seconds/);
+      expect(client.createReleaseResolutionDraft).toHaveBeenCalledTimes(1);
+      expect(client.requestDeployApproval).toHaveBeenCalledTimes(1);
+      expect(client.triggerAwsDeploy).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(15_000);
+      expect(client.triggerAwsDeploy).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(15_000);
+      await screen.findByText("Finished successfully.");
+      expect(client.triggerAwsDeploy).toHaveBeenCalledTimes(1);
+      expect(screen.queryByRole("button", { name: /Run the plan/ })).toBeNull();
+    } finally { vi.useRealTimers(); }
+  });
+
+  it("stops where a step is refused and offers to run again", async () => {
+    client.preflightAwsDeploy.mockResolvedValue({ ok: true, data: { ready: false, sourceCommitSha: sha, policyId: null, pullRequestUrl: null, governanceMode: "policy_enforced", blockers: [{ error: "github_not_connected" }] } });
+    render(createElement(HomePlanRunner, { target: { ...target, environment: environments[0] }, onOpenDeployments: vi.fn(), onHandOff: vi.fn(), onClose: vi.fn() }));
+    fireEvent.click(screen.getByRole("button", { name: "Run the plan" }));
+    await screen.findByText(/Stopped at "Run deployment checks"/);
+    expect(screen.getByRole("button", { name: "Run the plan again" })).toBeTruthy();
+    expect(client.triggerAwsDeploy).not.toHaveBeenCalled();
+  });
+
+  it("finds the version but leaves the rollback itself to a person", async () => {
+    client.listDeploymentExecutions.mockResolvedValue({ ok: true, data: { executions: [
+      { id: "now", environmentId: "e1", repositoryFullName: "acme/web", sourceRef: "v1.3.0", sourceKind: "tag", sourceCommitSha: "f".repeat(40), status: "completed", conclusion: "success", createdAt: "2026-12-04T10:00:00Z" },
+      { id: "good", environmentId: "e1", repositoryFullName: "acme/web", sourceRef: "v1.2.0", sourceKind: "tag", sourceCommitSha: sha, status: "completed", conclusion: "success", createdAt: "2026-12-01T10:00:00Z" },
+    ] } });
+    render(createElement(HomePlanRunner, { target: { ...target, goal: "rollback", environment: environments[0] }, onOpenDeployments: vi.fn(), onHandOff: vi.fn(), onClose: vi.fn() }));
+    fireEvent.click(screen.getByRole("button", { name: "Run the plan" }));
+    await screen.findByText(/Ready to roll back to a1b2c3d\. Confirm it on the Roll back step\./);
+    expect(screen.getByRole("button", { name: "Confirm: redeploy a1b2c3d" })).toBeTruthy();
+    expect(client.rollbackDeployment).not.toHaveBeenCalled();
+  });
+
+  it("asks before closing a plan that is still working", async () => {
+    const onClose = vi.fn();
+    client.preflightAwsDeploy.mockReturnValue(new Promise(() => {}));
+    render(createElement(HomePlanRunner, { target: { ...target, environment: environments[0] }, onOpenDeployments: vi.fn(), onHandOff: vi.fn(), onClose }));
+    fireEvent.click(screen.getByRole("button", { name: "Run the plan" }));
+    fireEvent.click(screen.getByRole("button", { name: /Close/ }));
+    expect(onClose).not.toHaveBeenCalled();
+    const ask = screen.getByRole("alertdialog", { name: "Close this plan?" });
+    fireEvent.click(within(ask).getByRole("button", { name: "Keep it" }));
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: /Close/ }));
+    fireEvent.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: "Stop and close" }));
+    expect(onClose).toHaveBeenCalled();
+  });
 });
