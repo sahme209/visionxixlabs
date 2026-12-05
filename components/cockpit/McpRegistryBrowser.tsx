@@ -41,7 +41,7 @@ export function McpRegistryBrowser({ onAdd, added, canAdd = false }: { onAdd?: (
       <div className="mt-3 flex flex-wrap gap-2" aria-label="Popular topics">{TOPICS.map((t) => <button key={t} type="button" onClick={() => { setQuery(t); setServers(null); void load(t, null); }} className="cockpit-btn">{t}</button>)}</div>
       <div aria-live="polite">
         {state === "error" && <p role="alert" className="mt-4 text-sm text-amber-300">The registry could not be reached. Try again.</p>}
-        {servers === null && state === "busy" && <p className="mt-4 text-sm text-zinc-400">Loading servers…</p>}
+        {servers === null && state === "busy" && <p role="status" className="cockpit-loading mt-4">Loading servers…</p>}
         {servers !== null && servers.length === 0 && state !== "busy" && <p className="mt-4 text-sm text-zinc-400">No servers match that search.</p>}
       </div>
       {servers && servers.length > 0 && <ul aria-label="MCP servers" className="mt-4 grid gap-x-6 gap-y-1 md:grid-cols-2 2xl:grid-cols-3">{servers.map((s) => (

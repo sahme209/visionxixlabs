@@ -42,7 +42,7 @@ export function AuditStreamsPanel() {
     finally { setBusy(null); }
   }
 
-  if (!listing) return <section className="mt-6 rounded-xl border border-white/8 bg-[#111111] p-4" aria-busy="true"><h2 className="text-sm font-medium">Audit streams (SIEM)</h2><p className="mt-2 text-xs text-zinc-500">Loading streams…</p></section>;
+  if (!listing) return <section className="mt-6 rounded-xl border border-white/8 bg-[#111111] p-4" aria-busy="true"><h2 className="text-sm font-medium">Audit streams (SIEM)</h2><p role="status" className="cockpit-loading mt-2">Loading streams…</p></section>;
   if (!listing.ok) return <section className="mt-6 rounded-xl border border-white/8 bg-[#111111] p-4"><h2 className="text-sm font-medium">Audit streams (SIEM)</h2><p role="alert" className="mt-2 text-xs text-rose-300">{streamErrorText(listing.error, listing.detail)}</p></section>;
   const kinds = listing.kinds;
 

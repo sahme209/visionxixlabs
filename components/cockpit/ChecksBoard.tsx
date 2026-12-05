@@ -95,7 +95,7 @@ export function ChecksBoard() {
   }
 
   if (loadError) return <p role="alert" className="mt-8 text-sm text-amber-300">Checks could not be loaded. Refresh to try again.</p>;
-  if (!board) return <p className="mt-8 text-sm text-zinc-400">Loading checks…</p>;
+  if (!board) return <p role="status" className="cockpit-loading mt-8">Loading checks…</p>;
   const editing = draft.expectedVersion !== undefined;
   const input = "mt-1 block w-full rounded-lg border border-white/10 bg-black/30 px-3 py-2 text-sm text-zinc-100";
 

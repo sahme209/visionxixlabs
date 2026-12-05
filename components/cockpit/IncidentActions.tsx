@@ -103,7 +103,7 @@ export function IncidentActions({ incidentId, reference }: { incidentId: string;
   const ownerLabel = !detail ? "" : detail.owner.state === "assigned" ? detail.owner.displayName : detail.owner.state === "unassigned" ? "Unassigned" : "No longer in this workspace";
 
   return <section aria-label={`Incident ${reference}`} className="mt-3 w-full space-y-4 rounded-lg border border-white/10 bg-white/[0.02] p-4 text-left">
-    {!detail && !loadError && <p role="status" className="text-xs text-zinc-400">Loading incident…</p>}
+    {!detail && !loadError && <p role="status" className="cockpit-loading">Loading incident…</p>}
     {loadError && <p role="alert" className="text-xs text-amber-300">{loadError} <button type="button" className="underline" onClick={() => void load()}>Retry</button></p>}
     {detail && <>
       <div className="flex flex-wrap items-center gap-2 text-xs text-zinc-400">

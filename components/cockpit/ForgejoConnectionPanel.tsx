@@ -67,7 +67,7 @@ function StandbyCopies() {
         The original stays the main copy.
       </p>
       {failed && <p className="mt-1 text-[12px] text-zinc-300">V19 couldn&apos;t read the mirrors on this server. Check the token can list repositories.</p>}
-      {!failed && copies === null && <p className="mt-1 text-[12px] text-zinc-400">Checking…</p>}
+      {!failed && copies === null && <p role="status" className="cockpit-loading mt-1">Checking…</p>}
       {copies?.length === 0 && (
         <p className="mt-1 text-[12px] text-zinc-400">
           No pull mirrors yet. In Forgejo choose New migration, tick &quot;This repository will be a mirror&quot;, and it shows up here.

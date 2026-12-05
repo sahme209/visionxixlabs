@@ -199,7 +199,7 @@ export function SelectedReleaseOperationEvidence({requestId, version, workspaceI
     <button className="btn-secondary" type="button" aria-disabled={loading} onClick={() => void loadPlans()}>
       {loading ? "Checking evidence plans…" : result === null ? "Retry evidence plans" : result ? "Refresh evidence plans" : "Load evidence plans"}
     </button>
-    {loading && <p role="status">Loading evidence plans…</p>}
+    {loading && <p role="status" className="craft-loading">Loading evidence plans…</p>}
     {result === null && <p role="alert">Evidence plans could not be verified for this release version.</p>}
     {result?.truncated && <p role="status">Showing the latest loaded evidence plans.</p>}
     {result && !plans.length && <p role="status">No loaded plan belongs to this release version.</p>}

@@ -96,7 +96,7 @@ export function PipelineSpeedCard({ canCancel }: { canCancel: boolean }) {
           </select>
         )}
       </div>
-      {state.kind === "loading" && <p className="mt-3 text-xs text-zinc-400">Reading the last 7 days of runs from GitHub…</p>}
+      {state.kind === "loading" && <p role="status" className="cockpit-loading mt-3">Reading the last 7 days of runs from GitHub…</p>}
       {state.kind === "error" && <p role="alert" className="mt-3 text-xs text-zinc-300">{ERRORS[state.error] ?? "Pipeline speed could not be read."}</p>}
       {data && !data.repositories.length && <p className="mt-3 text-xs text-zinc-400">Connect a GitHub repository to see its pipeline speed.</p>}
       {report && s && (

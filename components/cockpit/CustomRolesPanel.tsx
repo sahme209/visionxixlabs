@@ -35,7 +35,7 @@ export function CustomRolesPanel({ members }: { members: Member[] }) {
     } catch { setMessage({ tone: "warn", text: "The request could not be reached. Try again." }); return false; }
     finally { setBusy(false); }
   }
-  if (data === null) return <p className="text-sm text-zinc-400">Loading custom roles…</p>;
+  if (data === null) return <p role="status" className="cockpit-loading">Loading custom roles…</p>;
   if (data === "error") return <p role="alert" className="text-sm text-amber-300">Custom roles could not be loaded.</p>;
   const assignment = new Map(data.members.map((m) => [m.userId, m.customRoleId]));
   const input = "mt-1 block w-full rounded-lg border border-white/10 bg-black/30 px-3 py-2 text-sm text-zinc-100";

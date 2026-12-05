@@ -33,7 +33,7 @@ function RecentDeliveries({ endpointId, name }: { endpointId: string; name: stri
     return () => { live = false; };
   }, [endpointId]);
   if (rows === "error") return <p role="alert" className="mt-2 text-xs text-amber-300">Deliveries could not be loaded.</p>;
-  if (!rows) return <p className="mt-2 text-xs text-zinc-400">Loading deliveries…</p>;
+  if (!rows) return <p role="status" className="cockpit-loading mt-2">Loading deliveries…</p>;
   if (rows.length === 0) return <p className="mt-2 text-xs text-zinc-400">No deliveries yet. A delivery appears here when a chosen event happens.</p>;
   return (
     <table aria-label={`Recent deliveries for ${name}`} className="mt-2 w-full text-left text-xs">
@@ -90,7 +90,7 @@ export function WebhooksBoard() {
     finally { setBusy(false); }
   }
   if (data === "error") return <p role="alert" className="mt-8 text-sm text-amber-300">Webhooks could not be loaded. Refresh to try again.</p>;
-  if (!data) return <p className="mt-8 text-sm text-zinc-400">Loading webhooks…</p>;
+  if (!data) return <p role="status" className="cockpit-loading mt-8">Loading webhooks…</p>;
   return (
     <div className="mt-8 space-y-8">
       <p aria-live="polite" className="text-sm text-zinc-300">{testMessage}</p>

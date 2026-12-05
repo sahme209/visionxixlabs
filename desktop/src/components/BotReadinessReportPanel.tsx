@@ -75,7 +75,7 @@ export function BotReadinessReportPanel({task,dirty,active}:Props){
  if(!task)return <><h2 className="text-sm font-medium text-zinc-200">No task outputs yet.</h2><p className="mt-3 text-xs leading-6 text-zinc-500">Save a task draft to prepare a recorded workspace report. General AI and computer execution are separate capabilities.</p></>;
  return <section aria-label="Recorded readiness report" className="space-y-4">
   <div><h2 className="text-sm font-medium text-zinc-200">Recorded workspace metadata only</h2><p className="mt-2 text-xs leading-6 text-zinc-400">Current workspace access, recorded app connections and the latest 25 releases. No AI model or connected app is contacted. This does not execute your saved instructions.</p></div>
-  {!capabilities&&busy==='load'&&<p role="status" className="text-xs text-zinc-400">Checking report availability…</p>}
+  {!capabilities&&busy==='load'&&<p role="status" className="craft-loading">Checking report availability…</p>}
   {capabilities&&!capabilities.enabled&&<p className="text-xs text-zinc-400">Reports are not enabled for this service yet.</p>}
   {dirty&&<p className="text-xs text-zinc-400">Save your changes before creating a report.</p>}
   <label className="flex items-start gap-2 text-xs leading-5 text-zinc-400"><input type="checkbox" checked={confirmed} disabled={Boolean(busy)} onChange={event=>setConfirmed(event.target.checked)} />I confirm this report uses recorded workspace metadata only.</label>

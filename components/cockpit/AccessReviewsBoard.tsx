@@ -52,7 +52,7 @@ export function AccessReviewsBoard({ api = "/api/control/access-reviews" }: { ap
     finally { setBusy(false); }
   }
 
-  if (campaigns === null) return <div className="cockpit-card" aria-busy="true"><p className="text-sm text-zinc-400">Loading access reviews…</p></div>;
+  if (campaigns === null) return <div className="cockpit-card" aria-busy="true"><p role="status" className="cockpit-loading">Loading access reviews…</p></div>;
   if (campaigns === "error") return <div className="cockpit-card" data-tone="amber"><p role="alert" className="text-sm text-amber-200">Access reviews could not be loaded. Only owners and admins can see them.</p></div>;
   const hasOpen = campaigns.some((c) => c.status === "open");
   const items = (detail?.items ?? []).filter((i) => filter === "all" || (filter === "pending" ? i.decision === "pending" : i.recommendation === "revoke" || i.recommendation === "investigate"));

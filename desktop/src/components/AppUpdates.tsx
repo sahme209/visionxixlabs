@@ -84,7 +84,7 @@ export function AppUpdateSettings() {
   const [confirmBack, setConfirmBack] = useState(false);
   useEffect(() => { void loadUpdateSupport(); }, []);
   const row = "flex flex-wrap items-center gap-4 border-b border-white/4.5 px-4 py-3.5 last:border-b-0";
-  if (support === undefined) return <div className={row}><p className="text-sm text-zinc-400">Checking how this copy of V19 is updated…</p></div>;
+  if (support === undefined) return <div className={row}><p role="status" className="craft-loading">Checking how this copy of V19 is updated…</p></div>;
   if (!support?.supported) return <div className={row}><div className="min-w-0 flex-1"><p className="text-sm text-zinc-200">Desktop updates</p><p className="mt-1 text-xs leading-5 text-zinc-500">{support ? UNSUPPORTED[support.reason] ?? UNSUPPORTED.development_build : "Update information is unavailable in this copy of V19."}</p></div></div>;
 
   const busy = phase.kind === "checking" || phase.kind === "installing";

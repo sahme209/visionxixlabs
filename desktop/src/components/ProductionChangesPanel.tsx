@@ -64,7 +64,7 @@ export function ProductionChangesPanel({ active, revision, header, onReviewCount
   return <section aria-label="Production changes" className="studio-tickets studio-production-changes">
     {header}
     {loadError && <p role="alert" className="text-xs text-amber-300">{loadError}</p>}
-    {data === undefined && !loadError && <p role="status" className="text-xs text-zinc-400">Loading production changes…</p>}
+    {data === undefined && !loadError && <p role="status" className="craft-loading">Loading production changes…</p>}
     {data && <>
       <dl className="delivery-pulse-cards" aria-label="Production changes in the last 30 days">
         {([

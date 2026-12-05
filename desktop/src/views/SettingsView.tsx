@@ -982,7 +982,7 @@ function UsageSummaryCard({usage,error}:{usage:DesktopUsageSummary|null;error:st
     <div className="mt-6">
       <p className="mb-2 text-xs text-zinc-500">AI usage this month{usage ? ` (${usage.periodMonth})` : ""}</p>
       {error && <p role="alert" className="text-xs text-red-300">{error}</p>}
-      {!usage && !error && <p className="text-xs text-zinc-400">Loading…</p>}
+      {!usage && !error && <p role="status" className="craft-loading">Loading…</p>}
       {allowance&&<div className="mb-4 grid gap-4 sm:grid-cols-2">
         <SummaryCard label="AI allowance remaining" value={allowance.available?money(allowance.includedRemainingCents):"Unavailable"} detail={allowance.available?`${money(allowance.poolCents)} current account allowance · ${money(allowance.heldCents)} held for unresolved requests`:"No zero balance is inferred when the credit service is unavailable"}/>
         <SummaryCard label="Applied paid top-ups" value={allowance.available?money(allowance.addOnCents):"Unavailable"} detail="Only verified paid records increase available credits"/>
@@ -1512,7 +1512,7 @@ function ModelsSection({ canAdminister = true }: { canAdminister?: boolean }) {
       </div>
       {canAdminister && installationMode === "offline" && policy?.enabled && <div className="flex justify-end border-b border-white/6 px-4 py-3"><button data-help-id="settings.workspace.model-disable-workspace-ai" type="button" disabled={Boolean(savingModel)} onClick={() => void saveModelPolicy({enabled:false,allowedProviders:[],modelSelections:{},fallbackOrder:[]}, "customer_hosted:disable")} className="text-xs text-zinc-300 underline underline-offset-2 disabled:opacity-45">Disable workspace AI</button></div>}
       {canAdminister && providers !== null && loadError === null && unavailableApprovalCount > 0 && <div className="flex items-center justify-between gap-3 border-b border-white/6 p-4 text-xs text-zinc-400"><p>{unavailableApprovalCount} approved Gateway model{unavailableApprovalCount === 1 ? " is" : "s are"} unavailable in the current catalog.</p><button data-help-id="settings.workspace.model-remove-unavailable" type="button" disabled={Boolean(savingModel)} onClick={() => void removeUnavailable()} className="shrink-0 text-zinc-200 underline disabled:opacity-40">Remove unavailable approvals</button></div>}
-      {providers === null && loadError === null && <p role="status" className="p-4 text-sm text-zinc-500">Checking which models are available…</p>}
+      {providers === null && loadError === null && <p role="status" className="craft-loading p-4">Checking which models are available…</p>}
       {loadError !== null && <div role="alert" className="border-b border-white/6"><ActionRow title={errorKind === "save" ? "That change didn't go through" : "Couldn't check models"} detail={loadError} action={<button data-help-id="settings.workspace.model-retry" type="button" className="btn-secondary shrink-0" onClick={() => setAttempt((current) => current + 1)}>Try again</button>} /></div>}
       {providers !== null && loadError === null && rows.length === 0 && <p className="p-4 text-sm text-zinc-500">{providers.every((provider) => provider.models.length === 0) ? installationMode === "offline" ? "No accepted local models are available. Ask the deployment operator to review verification and the workspace token budget." : "No AI model is available on this service yet." : "No configured model matches this search."}</p>}
       {rows.slice(catalogOffset, catalogOffset + 50).map((model) => {
@@ -2366,7 +2366,7 @@ function ChatApprovalsSection() {
       <SectionHeading title="Approve from chat" detail="Vote on approval requests from Slack or Microsoft Teams. Your vote is recorded as your V19 account and counts once, in Slack or here. Your current role is checked on every vote, and coding changes are still reviewed in V19." />
       <Group label="Slack">
         <div className="space-y-3 px-4 py-3.5 text-xs text-zinc-400">
-          {!d ? <p>Checking Slack…</p> : !d.slack.configured ? <p>Slack approvals are not switched on for this V19 service yet.</p> : !d.slack.connected ? <p>Connect Slack under Integrations first.</p> : <>
+          {!d ? <p role="status" className="craft-loading">Checking Slack…</p> : !d.slack.configured ? <p>Slack approvals are not switched on for this V19 service yet.</p> : !d.slack.connected ? <p>Connect Slack under Integrations first.</p> : <>
             {linked.length ? <p>Linked to Slack user <span className="text-zinc-200">{linked.map((l) => l.externalUserId).join(", ")}</span>.</p> : <p>Not linked. Create a code, then type the command in any Slack channel or direct message.</p>}
             <div className="flex flex-wrap items-center gap-2">
               <button type="button" className={button} onClick={() => void desktopClient.createChatLinkCode().then((r) => { if (r.ok) setIssued(r.data); say(r, "Code created. It works once, for ten minutes."); })}>{linked.length ? "Link another Slack account" : "Create link code"}</button>
@@ -2383,7 +2383,7 @@ function ChatApprovalsSection() {
       </Group>
       <Group label="Microsoft Teams">
         <div className="space-y-3 px-4 py-3.5 text-xs text-zinc-400">
-          {!d ? <p>Checking Teams…</p> : !d.teams?.configured ? <p>Teams approvals are not switched on for this V19 service yet.</p> : <>
+          {!d ? <p role="status" className="craft-loading">Checking Teams…</p> : !d.teams?.configured ? <p>Teams approvals are not switched on for this V19 service yet.</p> : <>
             {d.teams.linked.length ? <p>Your Teams account is linked.</p> : <p>{d.teams.tenantBound ? "Not linked. Create a code, then send it to the V19 bot in Teams." : "Not linked. A workspace owner or admin links first; that sets which Microsoft tenant this workspace accepts."}</p>}
             <div className="flex flex-wrap items-center gap-2">
               <button type="button" className={button} onClick={() => void desktopClient.createChatLinkCode("teams").then((r) => { if (r.ok) setTeamsIssued(r.data); say(r, "Code created. It works once, for ten minutes."); })}>Create Teams link code</button>

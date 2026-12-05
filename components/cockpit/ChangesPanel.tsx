@@ -30,7 +30,7 @@ export function ChangesPanel() {
   }
 
   if (error && !data) return <p className="mt-6 text-sm text-red-300">{error}</p>;
-  if (!data) return <p className="mt-6 text-sm text-zinc-500">Loading…</p>;
+  if (!data) return <p role="status" className="cockpit-loading mt-6">Loading…</p>;
   const c = data.counts;
   return (
     <section className="mt-8 space-y-10">

@@ -58,7 +58,7 @@ export function WorkspaceMcpServers() {
         <p className="mt-1 max-w-2xl text-sm leading-6 text-zinc-400">Hosted servers added from the registry. A connection check initializes the server and lists its tools without credentials and without calling any tool. Enable a server, then approve the individual tools agents may call. Agents never get tools you have not approved.</p>
         <p aria-live="polite" className={`mt-2 min-h-5 text-sm ${message?.tone === "warn" ? "text-amber-300" : "text-zinc-300"}`}>{message?.text ?? ""}</p>
         {data === "error" ? <p role="alert" className="text-sm text-amber-300">MCP servers could not be loaded.</p>
-          : data === null ? <p className="text-sm text-zinc-400">Loading…</p>
+          : data === null ? <p role="status" className="cockpit-loading">Loading…</p>
           : servers.length === 0 ? <p className="text-sm text-zinc-400">None yet.{canEdit ? " Add one from the registry below." : ""}</p>
           : <ul className="mt-2 divide-y divide-white/[0.07] rounded-xl border border-white/8">{servers.map((sv) => {
             const o = sv.lastCheckOutcome ? OUTCOME[sv.lastCheckOutcome] : null;
