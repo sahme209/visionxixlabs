@@ -3,6 +3,7 @@ import { buildCodeQueue, classifyPull, type QueueInput } from "../codeQueue";
 import { findFiles, scorePath } from "../fileFinder";
 import { firstReviewTime, formatHours, pullInsights, sizeBand, type InsightPull } from "../pullInsights";
 import { buildChangeRecord, type ChangeEvidenceInput } from "../changeEvidence";
+import { changeRecordSigner, verifyChangeRecord } from "../changeRecordSigning";
 import { MERGE_CHECK_CONTEXT } from "../mergeCheck";
 
 const NOW = new Date("2026-12-05T12:00:00Z");
@@ -166,5 +167,27 @@ describe("buildChangeRecord", () => {
   });
   it("says when an open pull request couldn't be evaluated", () => {
     expect(JSON.parse(buildChangeRecord(evidence({ verdict: null })).json).mergeCheck.state).toBe("not_evaluated");
+  });
+  it("records separation of duties: who wrote it, whose approvals counted and whose didn't", () => {
+    const record = buildChangeRecord(evidence({ contributors: { complete: true, logins: ["lee", "dana"] }, pull: { ...evidence().pull, mergedBy: "Dana", mergedAt: "2026-12-02T00:00:00Z" } }));
+    const duties = JSON.parse(record.json).separationOfDuties;
+    expect(duties).toMatchObject({ author: "lee", writers: ["dana", "lee"], writersComplete: true, independentApprovers: [], ignoredApprovals: ["dana"], v19Approvers: ["Dana"], mergedBy: "Dana", mergedByWriter: true, met: true });
+    expect(record.markdown).toContain("## Separation of duties");
+    expect(record.markdown).toContain("| Approvals that didn't count | dana (wrote or committed part of the change) |");
+    expect(record.markdown).toContain("| Merged by | Dana (also wrote or committed part of it) |");
+    const unread = JSON.parse(buildChangeRecord(evidence({ approvals: [] })).json).separationOfDuties;
+    expect(unread).toMatchObject({ writers: null, independentApprovers: ["dana"], met: true });
+    const incomplete = JSON.parse(buildChangeRecord(evidence({ contributors: { complete: false, logins: [] } })).json).separationOfDuties;
+    expect(incomplete.met).toBe(false);
+  });
+  it("is unsigned without a key, and signed over the exact JSON with one", () => {
+    expect(buildChangeRecord(evidence()).signature).toBeNull();
+    expect(buildChangeRecord(evidence()).markdown).toContain("Not signed");
+    const signer = changeRecordSigner("s".repeat(40))!;
+    const record = buildChangeRecord(evidence(), signer);
+    expect(record.signature).toMatchObject({ alg: "Ed25519", keyId: signer.keyId, publicKey: signer.publicKey });
+    expect(verifyChangeRecord(record.json, record.signature!, signer.publicKey)).toBe("valid");
+    expect(verifyChangeRecord(record.json.replace("Cap", "Cut"), record.signature!, signer.publicKey)).toBe("invalid");
+    expect(record.markdown).toContain(`key \`${signer.keyId}\``);
   });
 });
