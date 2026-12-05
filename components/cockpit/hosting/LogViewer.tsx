@@ -13,13 +13,14 @@ const TERMINAL = new Set(["healthy", "failed", "superseded", "removed"]);
 const STREAMS = [["all", "All"], ["build", "Build"], ["deploy", "Deploy"], ["app", "App"]] as const;
 const ERROR_RE = /\b(error|failed|fatal|panic|exception)\b/i;
 
-export function LogViewer({ rolloutId, title, replaced = false }: { rolloutId: string; title?: string; replaced?: boolean }) {
+export function LogViewer({ rolloutId, title, replaced = false, linkTab = "deployments" }: { rolloutId: string; title?: string; replaced?: boolean; linkTab?: "deployments" | "previews" }) {
   const [lines, setLines] = useState<Line[]>([]);
   const [rollout, setRollout] = useState<LogsResponse["rollout"] | null>(null);
   const [filter, setFilter] = useState<(typeof STREAMS)[number][0]>("all");
   const [query, setQuery] = useState("");
   const [follow, setFollow] = useState(true);
   const [watchError, setWatchError] = useState<string | null>(null);
+  const [copied, setCopied] = useState(false);
   const after = useRef("0");
   const body = useRef<HTMLDivElement>(null);
 
@@ -66,6 +67,7 @@ export function LogViewer({ rolloutId, title, replaced = false }: { rolloutId: s
         </div>
         <input className="hosting-input" placeholder="Search" aria-label="Search the log" value={query} onChange={(e) => setQuery(e.target.value)} />
         {rollout?.status === "healthy" && !replaced && <button type="button" className="hosting-btn text-xs" onClick={() => void watch()} disabled={rollout.logsWatched}>{rollout.logsWatched ? "Following live output" : "Follow live output (2 min)"}</button>}
+        <button type="button" className="hosting-btn text-xs" onClick={() => { void navigator.clipboard?.writeText(`${window.location.origin}${window.location.pathname}?tab=${linkTab}&rollout=${encodeURIComponent(rolloutId)}`); setCopied(true); setTimeout(() => setCopied(false), 1500); }}>{copied ? "Link copied" : "Copy link"}</button>
         <button type="button" className="hosting-btn text-xs" onClick={download} disabled={lines.length === 0}>Download</button>
       </div>
       {watchError && <p className="px-3 pt-2 text-xs text-amber-200">{watchError}</p>}

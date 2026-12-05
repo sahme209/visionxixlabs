@@ -8,7 +8,8 @@ import { prisma } from "@/lib/db";
 import { appendAuditEvent, type AuditEventRepo } from "@/lib/releaseops/auditEventResponder";
 import { resolveDeploymentVariables, type ConfigSnapshotRepo } from "@/lib/releaseops/deploymentConfigSnapshot";
 import { cleanFacts, domainPointsAt, serverHealth, validateHostingTarget } from "@/lib/hosting/hostingKernel";
-import { appSlot, buildImageTag, defaultHost, LOG_WATCH_MS, MAX_APPS_PER_WORKSPACE, previewDecision, previewSlot, type AppInput, type RouteStatus } from "@/lib/hosting/hostingPlatform";
+import { appSlot, buildImageTag, defaultHost, LOG_WATCH_MS, MAX_APPS_PER_WORKSPACE, previewDecision, previewSlot, buildsOnServer, type AppInput, type BuildMode, type RouteStatus } from "@/lib/hosting/hostingPlatform";
+import { AUTO_DOCKERFILE } from "@/lib/hosting/zeroConfig";
 
 type Ctx = { organizationId: string; userId: string };
 const ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
@@ -104,12 +105,24 @@ export async function createApp(ctx: Ctx, input: AppInput, placements: Array<{ e
     for (const c of checked) await tx.hostingTarget.create({ data: { organizationId: ctx.organizationId, appId: row.id, ...targetFields(input), environmentId: c.environmentId, serverId: c.serverId, slot: c.slot, domains: c.domains } });
     return row;
   });
-  await audit(ctx, "hosting.app_created", app.id, `Created hosted app ${input.name} from ${input.repositoryFullName} (${input.buildMode === "dockerfile" ? `built on the server from ${input.dockerfilePath}` : `image ${input.imageRepository}`}, port ${input.port}, health ${input.healthPath}) in ${checked.length} environment${checked.length === 1 ? "" : "s"}`);
+  await audit(ctx, "hosting.app_created", app.id, `Created hosted app ${input.name} from ${input.repositoryFullName} (${buildLabel(input)}, port ${input.port}, health ${input.healthPath}) in ${checked.length} environment${checked.length === 1 ? "" : "s"}`);
   return { ok: true, appId: app.id };
 }
 
+/** How an app is built, in words, for audit entries. */
+function buildLabel(input: Pick<AppInput, "buildMode" | "dockerfilePath" | "imageRepository"> & { rootDirectory?: string }): string {
+  if (input.buildMode === "auto") return `built on the server, framework detected automatically${input.rootDirectory ? ` in ${input.rootDirectory}` : ""}`;
+  return input.buildMode === "dockerfile" ? `built on the server from ${input.dockerfilePath}` : `image ${input.imageRepository}`;
+}
+
+/** Targets and rollouts only know "dockerfile" builds: an automatic build is a Dockerfile build of the one V19 writes. */
+export function rolloutDockerfile(app: { buildMode: string; dockerfilePath: string }): string {
+  return app.buildMode === "auto" ? AUTO_DOCKERFILE : app.dockerfilePath;
+}
+
 function targetFields(input: Pick<AppInput, "repositoryFullName" | "buildMode" | "dockerfilePath" | "imageRepository" | "port" | "healthPath">) {
-  return { repositoryFullName: input.repositoryFullName, buildMode: input.buildMode, dockerfilePath: input.buildMode === "dockerfile" ? input.dockerfilePath : null, imageRepository: input.imageRepository, port: input.port, healthPath: input.healthPath };
+  const server = buildsOnServer(input.buildMode);
+  return { repositoryFullName: input.repositoryFullName, buildMode: server ? "dockerfile" : "image", dockerfilePath: server ? rolloutDockerfile(input) : null, imageRepository: input.imageRepository, port: input.port, healthPath: input.healthPath };
 }
 
 async function activeServer(organizationId: string, serverId: string) {
@@ -141,11 +154,12 @@ export async function updateApp(ctx: Ctx, appId: string, input: AppInput, previe
   if (input.repositoryFullName !== app.repositoryFullName || input.slug !== app.slug) return { ok: false, error: "repository_locked" };
   if (previewServerId && !(await activeServer(ctx.organizationId, previewServerId))) return { ok: false, error: "server_not_found" };
   await prisma.$transaction([
-    prisma.hostingApp.update({ where: { id: app.id }, data: { name: input.name, buildMode: input.buildMode, dockerfilePath: input.dockerfilePath, imageRepository: input.imageRepository, port: input.port, healthPath: input.healthPath, previewsEnabled: input.previewsEnabled, secretNames: input.secretNames, previewServerId } }),
+    prisma.hostingApp.update({ where: { id: app.id }, data: { name: input.name, buildMode: input.buildMode, dockerfilePath: input.dockerfilePath, imageRepository: input.imageRepository, rootDirectory: input.rootDirectory, installCommand: input.installCommand, buildCommand: input.buildCommand, startCommand: input.startCommand, port: input.port, healthPath: input.healthPath, previewsEnabled: input.previewsEnabled, secretNames: input.secretNames, previewServerId } }),
     prisma.hostingTarget.updateMany({ where: { appId: app.id, organizationId: ctx.organizationId }, data: targetFields(input) }),
   ]);
   const changes = [
-    app.buildMode !== input.buildMode || app.dockerfilePath !== input.dockerfilePath || app.imageRepository !== input.imageRepository ? `build: ${input.buildMode === "dockerfile" ? input.dockerfilePath : input.imageRepository}` : null,
+    app.buildMode !== input.buildMode || app.dockerfilePath !== input.dockerfilePath || app.imageRepository !== input.imageRepository || app.rootDirectory !== input.rootDirectory ? `build: ${buildLabel(input)}` : null,
+    app.installCommand !== input.installCommand || app.buildCommand !== input.buildCommand || app.startCommand !== input.startCommand ? `commands: install ${input.installCommand ?? "detected"}, build ${input.buildCommand ?? "detected"}, start ${input.startCommand ?? "detected"}` : null,
     app.port !== input.port ? `port ${input.port}` : null,
     app.healthPath !== input.healthPath ? `health ${input.healthPath}` : null,
     app.secretNames.join(",") !== input.secretNames.join(",") ? `secrets: ${input.secretNames.join(", ") || "none"}` : null,
@@ -159,7 +173,7 @@ export async function updateApp(ctx: Ctx, appId: string, input: AppInput, previe
 export async function placeApp(ctx: Ctx, appId: string, placement: { environmentId: string; serverId: string; domains: string[] }): Promise<{ ok: true } | { ok: false; error: CreateAppError | "app_not_found"; message?: string }> {
   const app = await prisma.hostingApp.findFirst({ where: { id: appId, organizationId: ctx.organizationId } });
   if (!app) return { ok: false, error: "app_not_found" };
-  const input = { slug: app.slug, repositoryFullName: app.repositoryFullName, buildMode: app.buildMode as "dockerfile" | "image", dockerfilePath: app.dockerfilePath, imageRepository: app.imageRepository, port: app.port, healthPath: app.healthPath };
+  const input = { slug: app.slug, repositoryFullName: app.repositoryFullName, buildMode: app.buildMode as BuildMode, dockerfilePath: app.dockerfilePath, imageRepository: app.imageRepository, port: app.port, healthPath: app.healthPath };
   const placed = await checkPlacement(ctx.organizationId, input, placement, app.id);
   if (!placed.ok) return placed;
   const c = placed.value;
@@ -255,7 +269,7 @@ export async function appDetail(organizationId: string, appId: string, now = new
   });
   const secretNames = [...new Set(secrets.map((s) => s.name))].sort();
   return {
-    app: { id: app.id, name: app.name, slug: app.slug, repositoryFullName: app.repositoryFullName, buildMode: app.buildMode, dockerfilePath: app.dockerfilePath, imageRepository: app.imageRepository, port: app.port, healthPath: app.healthPath, previewsEnabled: app.previewsEnabled, previewServerId: app.previewServerId, secretNames: app.secretNames, createdAt: app.createdAt },
+    app: { id: app.id, name: app.name, slug: app.slug, repositoryFullName: app.repositoryFullName, buildMode: app.buildMode, dockerfilePath: app.dockerfilePath, imageRepository: app.imageRepository, rootDirectory: app.rootDirectory, installCommand: app.installCommand, buildCommand: app.buildCommand, startCommand: app.startCommand, port: app.port, healthPath: app.healthPath, previewsEnabled: app.previewsEnabled, previewServerId: app.previewServerId, secretNames: app.secretNames, createdAt: app.createdAt },
     environments: environmentsView,
     releases: rollouts.filter((r) => r.kind === "release").map(rolloutView),
     previews,
@@ -307,7 +321,7 @@ export async function handleHostingPreviewDelivery(eventKind: string, payload: u
       continue;
     }
     if (!app.previewsEnabled) { results.push({ appId: app.id, outcome: "previews_off" }); continue; }
-    if (app.buildMode !== "dockerfile") { results.push({ appId: app.id, outcome: "previews_need_server_builds" }); continue; }
+    if (!buildsOnServer(app.buildMode)) { results.push({ appId: app.id, outcome: "previews_need_server_builds" }); continue; }
     const server = app.previewServerId ? await prisma.hostingServer.findFirst({ where: { id: app.previewServerId, organizationId: app.organizationId, status: "active" }, select: { id: true } }) : null;
     if (!server) { results.push({ appId: app.id, outcome: "no_preview_server" }); continue; }
     const existing = await prisma.hostingRollout.findFirst({ where: { appId: app.id, kind: "preview", pullRequestNumber: decision.number, commitSha: decision.commitSha, removedAt: null }, select: { id: true } });
@@ -320,7 +334,7 @@ export async function handleHostingPreviewDelivery(eventKind: string, payload: u
     await prisma.hostingRollout.create({ data: {
       organizationId: app.organizationId, appId: app.id, serverId: server.id, repositoryFullName: app.repositoryFullName, slot, kind: "preview",
       pullRequestNumber: decision.number, pullRequestTitle: decision.title, branch: decision.branch, commitSha: decision.commitSha,
-      buildMode: "dockerfile", dockerfilePath: app.dockerfilePath, image: buildImageTag(slot, decision.commitSha), port: app.port, healthPath: app.healthPath, domains: [], config,
+      buildMode: "dockerfile", dockerfilePath: rolloutDockerfile(app), image: buildImageTag(slot, decision.commitSha), port: app.port, healthPath: app.healthPath, domains: [], config,
     } });
     await audit({ organizationId: app.organizationId, userId: null }, "hosting.preview_started", app.id, `Pull request #${decision.number} (${decision.branch} @ ${decision.commitSha.slice(0, 12)}): building a preview of ${app.name}`, { pullRequestNumber: decision.number, commitSha: decision.commitSha });
     results.push({ appId: app.id, outcome: "building" });
