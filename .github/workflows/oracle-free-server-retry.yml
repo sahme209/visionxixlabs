@@ -50,7 +50,19 @@ jobs:
           pipx install oci-cli >/dev/null
           mkdir -p ~/.oci
           umask 077
-          printf '%s\n' "${OCI_PRIVATE_KEY}" > ~/.oci/key.pem
+          # Keep only the PEM block (Oracle adds an "OCI_API_KEY" label line after it).
+          printf '%s\n' "${OCI_PRIVATE_KEY}" | tr -d '\r' \
+            | sed -n '/-----BEGIN .*PRIVATE KEY-----/,/-----END .*PRIVATE KEY-----/p' > ~/.oci/key.pem
+          if ! openssl pkey -in ~/.oci/key.pem -noout -passin pass: 2>/dev/null; then
+            echo "::error::OCI_PRIVATE_KEY is not a readable, unencrypted private key."
+            exit 1
+          fi
+          fp=$(openssl pkey -in ~/.oci/key.pem -pubout -outform DER | openssl md5 -c | awk '{print $NF}')
+          if [ "$fp" != "${OCI_FINGERPRINT}" ]; then
+            echo "::error::Key fingerprint $fp does not match the Oracle API key fingerprint ${OCI_FINGERPRINT}."
+            exit 1
+          fi
+          echo "Key matches fingerprint $fp."
           cat > ~/.oci/config <<EOF
           [DEFAULT]
           user=${OCI_USER}
@@ -62,11 +74,16 @@ jobs:
           sed -i 's/^ *//' ~/.oci/config
 
       - name: Request the Always Free server
+        shell: bash
         run: |
-          set -uo pipefail
+          set +e -uo pipefail
           T="${OCI_TENANCY}"
-          existing=$(oci compute instance list -c "$T" --display-name "$INSTANCE_NAME" --all \
-            --query "length(data[?\"lifecycle-state\"!='TERMINATED'])" --raw-output)
+          if ! existing=$(oci compute instance list -c "$T" --display-name "$INSTANCE_NAME" --all \
+            --query "length(data[?\"lifecycle-state\"!='TERMINATED'])" --raw-output 2>/tmp/oci-err); then
+            echo "::error::Oracle refused the request:"
+            head -c 2000 /tmp/oci-err
+            exit 1
+          fi
           if [ "${existing:-0}" != "0" ]; then
             echo "Server $INSTANCE_NAME already exists. Nothing to do."
             oci compute instance list -c "$T" --display-name "$INSTANCE_NAME" --all \
@@ -79,6 +96,12 @@ jobs:
           IMG=$(oci compute image list -c "$T" --operating-system "Canonical Ubuntu" --operating-system-version "24.04" \
             --shape VM.Standard.A1.Flex --sort-by TIMECREATED --query 'data[0].id' --raw-output)
           ADS=$(oci iam availability-domain list -c "$T" --query 'data[].name' --raw-output | tr -d '[]",')
+          echo "Image: ${IMG:-none}"
+          echo "Zones: ${ADS:-none}"
+          if [ -z "${IMG}" ] || [ -z "${ADS}" ]; then
+            echo "::error::Could not look up the Ubuntu image or availability zones."
+            exit 1
+          fi
           for AD in $ADS; do
             out=$(oci compute instance launch -c "$T" --availability-domain "$AD" \
               --shape VM.Standard.A1.Flex --shape-config '{"ocpus":1,"memoryInGBs":6}' \
