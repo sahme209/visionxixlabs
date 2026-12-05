@@ -366,6 +366,12 @@ export interface StartCodingRunInput {
   idempotencyKey?: string;
 }
 
+/** One AI call in the usage ledger. settledCents is null until the provider's cost is final. */
+export interface UsageRecord { id: string; createdAt: string; provider: string | null; model: string | null; status: string; inputTokens: number; outputTokens: number; settledCents: number | null }
+export interface UsageRecordsPage { month: string; offset: number; hasMore: boolean; rows: UsageRecord[] }
+export interface UsageTotals { calls: number; inputTokens: number; outputTokens: number; settledCents: number; pendingCalls: number }
+export interface UsageAnalytics { month: string; group: "model" | "provider"; totals: UsageTotals; days: Array<UsageTotals & { day: string }>; groups: Array<UsageTotals & { label: string | null }>; groupsLimited: boolean }
+
 export class VXLApiError extends Error {
   readonly status: number;
   readonly code: string;
@@ -513,6 +519,17 @@ export class VisionXIXLabs {
     if (input.outageHours !== undefined) q.set("outageHours", String(input.outageHours));
     if (input.changeFailureRate !== undefined) q.set("changeFailureRate", String(input.changeFailureRate));
     return this.get(`/api/v1/insights/downtime-avoided?${q.toString()}`);
+  }
+
+  /**
+   * GET /api/v1/usage — AI usage for FinOps tools. view "records": 50 calls per page (provider, model, tokens,
+   * settled cost in cents), newest first; page with offset (steps of 50). view "analytics": the month's totals by
+   * day and by model or provider. No prompts, people or provider costs. Scope: usage:read.
+   */
+  getUsage(input: { view?: "records" | "analytics"; month?: string; status?: "settled" | "pending" | "failed"; offset?: number; group?: "model" | "provider" } = {}): Promise<{ ok: true; data: UsageRecordsPage | UsageAnalytics }> {
+    const q = new URLSearchParams();
+    for (const [k, v] of Object.entries(input)) if (v !== undefined) q.set(k, String(v));
+    return this.get(`/api/v1/usage${q.size ? `?${q.toString()}` : ""}`);
   }
 
   /** GET /api/v1/environments/{slug}/slo — the environment's error budget and whether production deploys are blocked. Scope: slo:report. */
@@ -815,6 +832,22 @@ export class VisionXIXLabs {
     return this.post<AgentCredentialsResponse>(`/api/v1/governance/requests/${encodeURIComponent(id)}/credentials`, audience ? { audience } : {});
   }
 
+  // ---------------------------------------------------------------- V19 Hosting
+
+  /**
+   * POST /api/v1/hosting/apps/{app}/deployments — deploy a folder (a gzip'd tar without a top folder, at most
+   * 50 MB) to the app's preview server at its own HTTPS address. Production still goes through Git and the deploy
+   * gates. Scope: deploy:request.
+   */
+  deployHostingFolder(app: string, archive: Uint8Array, message?: string): Promise<{ ok: true; data: HostingFolderDeployment }> {
+    return this.execute("POST", `/api/v1/hosting/apps/${encodeURIComponent(app)}/deployments`, archive, { "Content-Type": "application/gzip", ...(message ? { "X-V19-Message": message.slice(0, 120) } : {}) });
+  }
+
+  /** GET /api/v1/hosting/deployments/{id} — status, address and log lines after `after` of one folder deployment. Scope: deploy:request. */
+  getHostingDeployment(id: string, after?: string): Promise<{ ok: true; data: { deployment: HostingFolderDeployment; logs: Array<{ id: string; stream: string; text: string; at: string }> } }> {
+    return this.get(`/api/v1/hosting/deployments/${encodeURIComponent(id)}${after ? `?after=${encodeURIComponent(after)}` : ""}`);
+  }
+
   // ---------------------------------------------------------------- HTTP
 
   private async get<T>(path: string): Promise<T> {
@@ -832,7 +865,7 @@ export class VisionXIXLabs {
   private async execute<T>(
     method: "GET" | "POST" | "PUT" | "DELETE",
     path: string,
-    body?: string,
+    body?: string | Uint8Array,
     extraHeaders?: Record<string, string>,
   ): Promise<T> {
     const url = `${this.baseUrl}${path}`;
@@ -847,7 +880,7 @@ export class VisionXIXLabs {
           ...(body ? { "Content-Type": "application/json" } : {}),
           ...(extraHeaders ?? {}),
         },
-        body,
+        body: body as BodyInit | undefined,
         signal: controller.signal,
       });
       const text = await res.text();
@@ -873,6 +906,16 @@ export class VisionXIXLabs {
       clearTimeout(timer);
     }
   }
+}
+
+/** One folder deployment made with deployHostingFolder (`vxl host deploy`). */
+export interface HostingFolderDeployment {
+  id: string; appId: string; appSlug: string; slot: string;
+  /** pending | building | pulling | starting | healthy | failed | removed */
+  status: string; reason: string | null;
+  /** Its own HTTPS address, or null while the server has no public IP. */
+  url: string | null;
+  sha256: string; label: string; createdAt: string; finishedAt: string | null; removedAt: string | null;
 }
 
 // ------------------------ webhook signature verification ------------------------

@@ -9,6 +9,7 @@ import { DESKTOP_PRODUCT_NAME } from "../lib/desktopMetadata";
 import {GovernanceWorkspacePreview} from './GovernanceWorkspacePreview';
 import {OutlookIntegrationCard} from '../components/OutlookIntegrationCard';
 import { SignalProviderConnections } from "../components/SignalProviderConnections";
+import { AiCallLogView } from "./AiCallLogView";
 import { activeFreezeLabel, authorityFor, windowStatusText, type EnvironmentListItem } from "../components/deploy/deployShared";
 import {ProviderLogo,ProviderLogoGroup,type CatalogProvider} from "../components/CatalogIcon";
 import { browserNavigationIntentPath, parseBrowserNavigationIntent } from "../../../lib/desktop/browserNavigationIntent";
@@ -34,6 +35,7 @@ import { COCKPIT_ONLY_PAGES, COCKPIT_SETUP_PAGES } from "../lib/cockpitParity";
 import { invoke } from "@tauri-apps/api/core";
 import {
   ArrowLeft,
+  Activity,
   Bot,
   Check,
   ChevronRight,
@@ -106,6 +108,7 @@ type Section =
   | "plan"
   | "agents"
   | "models"
+  | "ai-calls"
   | "permissions"
   | "git"
   | "worktrees"
@@ -126,6 +129,7 @@ const sectionKeywords: Record<Section, string> = {
   plan: "billing subscription tokens cost usage",
   agents: "chat keyboard enter conversation queue interrupt approvals key check credentials secrets cloud keys claude code cursor hook guard connect agent",
   models: "AI providers gateway approved models",
+  "ai-calls": "AI call log provider calls latency tokens errors timeouts circuit breaker engines",
   permissions: "roles members organization access governance",
   git: "source control branches attribution pull requests",
   worktrees: "isolated workspace cleanup storage",
@@ -160,6 +164,7 @@ const sections: Array<{ id: Section; label: string; icon: typeof CircleUserRound
   { id: "api-keys", group: "team", label: "API keys", icon: KeyRound },
   { id: "agents", group: "ai", label: "Agents", icon: Bot },
   { id: "models", group: "ai", label: "Models", icon: Code2 },
+  { id: "ai-calls", group: "ai", label: "AI calls", icon: Activity },
   { id: "environments", group: "delivery", label: "Environments", icon: Server },
   { id: "checks", group: "delivery", label: "Checks", icon: ShieldCheck },
   { id: "tenants", group: "delivery", label: "Tenants", icon: Server },
@@ -377,6 +382,7 @@ export function SettingsView({ identity, initialSection, onClose, onOpenReposito
           {active === "plan" && (desktopUsage ? <PlanSection identity={identity} read={desktopUsage} /> : <StandalonePlanSection identity={identity} />)}
           {active === "agents" && <AgentsSection {...preferenceControls} />}
           {active === "models" && <ModelsSection />}
+          {active === "ai-calls" && <AiCallLogView embedded />}
           {active === "permissions" && <PermissionsSection identity={identity} />}
             {active === "git" && <GitSection />}
           {active === "environments" && <EnvironmentsSection identity={identity} onOpenDeployments={onOpenDeployments} />}
@@ -1121,6 +1127,22 @@ function PermissionsSection({ identity }: { identity: VerifiedDesktopIdentity })
       load();
     } catch { if (activeScope.current === scope) setSaving(null); }
   }
+  const [resentLink, setResentLink] = useState<{ email: string; url: string } | null>(null);
+  async function resendInvite(email: string) {
+    setPendingCancel(null); setMemberNote(null); setResentLink(null);
+    if (!canManage || savingUserId) return;
+    setSaving({ scope, userId: `invite:${email}` });
+    try {
+      const result = await desktopClient.resendWorkspaceInvite(email);
+      if (activeScope.current !== scope) return;
+      setSaving(null);
+      if (!result.ok) { setRead((prev) => ({ scope, data: prev?.scope === scope ? prev.data : null, error: humanError(result.error, "The invitation could not be resent. Try again shortly.") })); return; }
+      const expires = new Date(result.data.expiresAt).toLocaleDateString();
+      if (result.data.emailed) setMemberNote(`Sent ${email} a fresh invitation link. It expires ${expires}.`);
+      else if (result.data.inviteUrl) { setResentLink({ email, url: result.data.inviteUrl }); setMemberNote(`Made a fresh link for ${email}, but email isn't set up for this workspace. Copy the link and send it to them. It expires ${expires}.`); }
+      load();
+    } catch { if (activeScope.current === scope) setSaving(null); }
+  }
   const [roleSaved, setRoleSaved] = useState<string | null>(null);
   async function changeRole(userId: string, role: Exclude<WorkspaceMember["role"], "owner">, customRoleId?: string | null) {
     setPendingRole(null); setRoleSaved(null);
@@ -1222,7 +1244,8 @@ function PermissionsSection({ identity }: { identity: VerifiedDesktopIdentity })
         detail={`Invited as ${invite.role.replaceAll("_", " ")} · sent ${new Date(invite.sentAt).toLocaleDateString()} · expires ${new Date(invite.expiresAt).toLocaleDateString()}`}
         action={pendingCancel === invite.email
           ? <div role="group" aria-label={`Confirm cancelling the invitation for ${invite.email}`} className="flex items-center gap-2"><button type="button" disabled={Boolean(savingUserId)} onClick={() => void cancelInvite(invite.email)} className="rounded-md border border-rose-500/40 px-2.5 py-1 text-[11px] text-rose-200">Cancel invitation</button><button type="button" onClick={() => setPendingCancel(null)} className="px-2.5 py-1 text-[11px] text-zinc-400">Keep</button></div>
-          : <button data-help-id="settings.workspace.invite-cancel" type="button" aria-label={`Cancel invitation for ${invite.email}`} disabled={Boolean(savingUserId)} onClick={() => setPendingCancel(invite.email)} className="rounded-lg border border-white/10 px-2.5 py-2 text-[11px] text-zinc-300 disabled:opacity-50">Cancel</button>} />)}
+          : <div className="flex items-center gap-2"><button data-help-id="settings.workspace.invite-resend" type="button" aria-label={`Resend invitation to ${invite.email}`} disabled={Boolean(savingUserId)} onClick={() => void resendInvite(invite.email)} className="rounded-lg border border-white/10 px-2.5 py-2 text-[11px] text-zinc-300 disabled:opacity-50">Resend</button><button data-help-id="settings.workspace.invite-cancel" type="button" aria-label={`Cancel invitation for ${invite.email}`} disabled={Boolean(savingUserId)} onClick={() => setPendingCancel(invite.email)} className="rounded-lg border border-white/10 px-2.5 py-2 text-[11px] text-zinc-300 disabled:opacity-50">Cancel</button></div>} />)}
+      {resentLink && <ActionRow title={`Link for ${resentLink.email}`} detail={resentLink.url} action={<button type="button" onClick={() => void navigator.clipboard.writeText(resentLink.url).then(() => setMemberNote(`Copied the link for ${resentLink.email}.`), () => undefined)} className="rounded-lg border border-white/10 px-2.5 py-2 text-[11px] text-zinc-300">Copy link</button>} />}
     </Group>}
     <Group label="Authority model">
       <ActionRow title="Read" detail="Workspace and repository context without changes." action={<span className="text-xs text-zinc-500">All accepted roles</span>} />

@@ -2,14 +2,14 @@
 import { createElement } from "react";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-const m = vi.hoisted(() => ({ list: vi.fn(), update: vi.fn(), remove: vi.fn(), cancel: vi.fn(), assign: vi.fn(), exportLog: vi.fn(), readingOverview: false, context: {} as object }));
+const m = vi.hoisted(() => ({ list: vi.fn(), update: vi.fn(), remove: vi.fn(), cancel: vi.fn(), resend: vi.fn(), assign: vi.fn(), exportLog: vi.fn(), readingOverview: false, context: {} as object }));
 vi.mock("@tauri-apps/plugin-shell", () => ({ open: vi.fn() }));
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 vi.mock("../../../desktop/src/lib/preferences", () => ({ readDesktopPreferences: vi.fn().mockResolvedValue(null), writeDesktopPreferences: vi.fn() }));
 vi.mock("../../../desktop/src/lib/desktopClient", () => ({ desktopClient: {
   get config() { return m.context; }, getContextRevision: () => 1, subscribeContext: () => () => {},
   listWorkspaceMembers: () => m.readingOverview ? Promise.resolve({ ok: true, data: { currentUserId: "owner", members: [] } }) : m.list(),
-  updateWorkspaceMemberRole: m.update, removeWorkspaceMember: m.remove, cancelWorkspaceInvite: m.cancel, assignWorkspaceCustomRole: m.assign, exportAuditLog: m.exportLog, verifyAuditIntegrity: vi.fn(async () => ({ ok: false, error: "fixture_unavailable" })), listAuditStreams: vi.fn(async () => ({ ok: false, error: "fixture_unavailable" })), releaseEvidencePack: vi.fn(),
+  updateWorkspaceMemberRole: m.update, removeWorkspaceMember: m.remove, cancelWorkspaceInvite: m.cancel, resendWorkspaceInvite: m.resend, assignWorkspaceCustomRole: m.assign, exportAuditLog: m.exportLog, verifyAuditIntegrity: vi.fn(async () => ({ ok: false, error: "fixture_unavailable" })), listAuditStreams: vi.fn(async () => ({ ok: false, error: "fixture_unavailable" })), releaseEvidencePack: vi.fn(),
 } }));
 import { SettingsView } from "../../../desktop/src/views/SettingsView";
 
@@ -72,6 +72,33 @@ it("lists pending invitations and cancels one after confirming", async () => {
   fireEvent.click(screen.getByRole("button", { name: "Cancel invitation" }));
   await waitFor(() => expect(m.cancel).toHaveBeenCalledWith("new@example.test"));
   expect(await screen.findByText(/Cancelled the invitation for new@example\.test/)).toBeTruthy();
+});
+
+it("resends a pending invitation and confirms the email went out", async () => {
+  m.resend.mockResolvedValue({ ok: true, data: { email: "new@example.test", role: "operator", emailed: true, expiresAt: "2026-12-12T00:00:00.000Z" } });
+  show();
+  fireEvent.click(await screen.findByRole("button", { name: "Resend invitation to new@example.test" }));
+  await waitFor(() => expect(m.resend).toHaveBeenCalledWith("new@example.test"));
+  expect(await screen.findByText(/Sent new@example\.test a fresh invitation link/)).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "Copy link" })).toBeNull();
+});
+
+it("offers the fresh link to copy when email isn't set up", async () => {
+  m.resend.mockResolvedValue({ ok: true, data: { email: "new@example.test", role: "operator", emailed: false, expiresAt: "2026-12-12T00:00:00.000Z", inviteUrl: "https://app.test/accept-invite/tok" } });
+  show();
+  fireEvent.click(await screen.findByRole("button", { name: "Resend invitation to new@example.test" }));
+  expect(await screen.findByText(/email isn't set up for this workspace/)).toBeTruthy();
+  expect(screen.getByText("https://app.test/accept-invite/tok")).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Copy link" })).toBeTruthy();
+});
+
+it("shows the refusal when a resend is refused", async () => {
+  m.resend.mockResolvedValue({ ok: false, error: "invite_not_pending" });
+  show();
+  fireEvent.click(await screen.findByRole("button", { name: "Resend invitation to new@example.test" }));
+  await waitFor(() => expect(m.resend).toHaveBeenCalled());
+  expect(await screen.findByText(/no longer pending/)).toBeTruthy();
+  expect(screen.queryByText(/fresh invitation link/)).toBeNull();
 });
 
 it("lists custom roles in the role picker and assigns one through the custom-role API", async () => {

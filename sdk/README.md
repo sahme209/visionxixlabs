@@ -188,6 +188,18 @@ change is audited (`deployment.annotated`) with the tags and the note's kind, no
 `annotateDeployment()` / `getDeploymentAnnotations()` / `findDeploymentsByTag()` (Python
 `annotate_deployment`, Go `AnnotateDeployment`, Swift `annotateDeployment`).
 
+## AI usage export (FinOps)
+
+Pull AI usage into your cost tools with a key holding `usage:read`. `view=records` returns 50 calls per
+page (provider, model, input and output tokens, settled cost in cents), newest first; page with `offset`
+in steps of 50 and add `format=csv` for a spreadsheet-safe file. `view=analytics` returns the month's
+totals by day and by model (or `group=provider`). Months go back 12. Responses never include prompts,
+who made a call, provider costs or metadata.
+
+```ts
+const { data } = await client.getUsage({ view: "analytics", month: "2026-12" });
+```
+
 ## Deployment status badges: `/api/v1/badges`
 
 Show what is deployed where in a README, wiki or status page. An owner or admin key with `badge:manage`
@@ -791,6 +803,30 @@ could not collect them. V19 reads them and records `failed` with
 The response includes `migrations` (counts) and `findings` (file, line, rule,
 advice). The SQL itself is not stored.
 
+## V19 Hosting folder deploys: `/api/v1/hosting/apps/{app}/deployments`
+
+Deploy a local folder (no Git push) to its own HTTPS address on the app's preview server, like a preview: the
+app's earliest environment variables, `V19_PREVIEW=1`, `V19_DEPLOY_SOURCE=cli`, never secrets or database URLs.
+The newest 5 per app keep running. The key needs the explicit `deploy:request` scope; production still goes
+through Git and its gates. The app must build on the server (Dockerfile or Automatic) and have a preview server.
+
+```bash
+vxl host deploy . --app web -m "try new header"   # packs the folder, uploads, follows the build, prints the URL
+vxl host deploy site --app web --no-wait --json   # returns at once with the deployment id
+```
+
+The CLI leaves out `.git`, `node_modules`, build caches, `.env*` (except `.env.example`), `*.pem` and `*.key`,
+plus anything in `.v19ignore` (or `.gitignore` when there is none). Limits: 50 MB compressed, 200 MB unpacked.
+Exit 0 when live, 1 when the build or health check failed (or `--timeout` passed), 3 on an API error.
+
+| Call | Body | Returns |
+|------|------|---------|
+| `POST /api/v1/hosting/apps/{app slug or id}/deployments` | gzip'd tar (`Content-Type: application/gzip`), optional `X-V19-Message` header | `202 { ok, data: { id, slot, status, url, sha256, label, … } }` |
+| `GET /api/v1/hosting/deployments/{id}?after=<seq>` | — | `{ ok, data: { deployment, logs: [{ seq, stream, message, at }] } }` |
+
+SDKs: `deployHostingFolder(app, archive, message?)` / `getHostingDeployment(id, after?)` (TypeScript, Swift),
+`deploy_hosting_folder` / `get_hosting_deployment` (Python), `DeployHostingFolder` / `GetHostingDeployment` (Go).
+
 ## Webhook signature verification
 
 When you register a webhook endpoint, the platform returns a `secret`
@@ -899,6 +935,7 @@ vxl outcome <requestId> succeeded --detail "deployed v2"
 vxl deploy --repo acme/api --env production --ref main --idempotency-key "ci-$RUN_ID" --wait   # governed deploy; exit 3 on a gate refusal
 vxl runbook run --key db-failover --env production --reason "Primary DB unreachable" --source pagerduty:INC-42   # waits for a person's approval
 vxl runbook list                           # latest runbook runs and their approvals
+vxl host deploy ./site --app web -m "try new header"   # V19 Hosting: deploy a folder to its own HTTPS address
 ```
 
 `vxl deploy` runs the deployment through V19 itself (every gate, acting as the key's owner), instead of asking first and deploying from your script. A refusal exits 3 with the gate's code, for example `deploy_approval_required`; rerun with the same `--idempotency-key` after people approve.
@@ -993,6 +1030,7 @@ Every subcommand supports `--json` for piping into `jq`.
 | `GET /api/v1/audit/retention` | `audit:read` | `getAuditRetention()` (and Python/Go/Swift equivalents) |
 | `GET /api/v1/compliance/evidence-schedules` | `audit:read` | `listEvidenceSchedules()` / `getEvidenceDelivery()` (and Python/Go equivalents; Swift `listEvidenceSchedules`) |
 | `GET/POST /api/v1/runbooks/runs` | `runbook:request` | `listRunbookRuns()` / `requestRunbookRun()` (and Python/Go/Swift equivalents); always waits for a person's approval |
+| `GET /api/v1/usage` | `usage:read` | `getUsage()` / `get_usage()` / `GetUsage(ctx)` / Swift `getUsageRecords()` |
 | `GET/PUT/DELETE /api/v1/badges` | `badge:manage` (writes need an owner or admin key) | `listBadges()` / `setBadge()` / `revokeBadge()` (and Python/Go/Swift equivalents) |
 | `GET /api/badges/{token}.svg` | none (public, token-addressed) | Embed the URL in a README |
 | `GET/PUT/DELETE /api/v1/certificates` | `cert:read` (read), `cert:manage` (write) | `listCertificates()` / `setCertificate()` / `archiveCertificate()` (and Python/Go/Swift equivalents) |
@@ -1085,7 +1123,17 @@ certificate.expiring               certificate.expired         slo.budget_reset
 access.elevation_requested         access.elevation_activated  access.break_glass
 access.review_completed            audit.retention_purged      audit.legal_hold_placed
 audit.legal_hold_released          evidence.pack_delivered     evidence.delivery_failed
+status.incident_updated            status.maintenance_updated
 ```
+
+`status.incident_updated` and `status.maintenance_updated` report V19's own public status page
+(visionxixlabs.com/status) to every endpoint subscribed to them. An incident event fires when an
+incident opens, gets an update or resolves, automatic or published by V19: `{ incidentId, notice
+("opened" | "updated" | "resolved"), title, impact, status, components, startedAt, update: { status,
+body, at }, url }`. A maintenance event fires when a window is scheduled, an hour before, at the
+start, at the end or when cancelled: `{ maintenanceId, notice ("scheduled" | "reminder" | "started"
+| "completed" | "cancelled"), title, body, components, scheduledFor, scheduledUntil, url }`. They are
+queued and sent by the regular delivery run with the usual signing and retries.
 
 `certificate.expiring` and `certificate.expired` fire from the daily certificate check, once per
 certificate and level: `{ name, environment, subject, source, host, notAfter, daysLeft }`.
