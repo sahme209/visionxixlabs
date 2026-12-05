@@ -88,6 +88,27 @@ whether pull requests get previews. It is placed into environments (environment 
   hook deploys reaching the governed gates (stopped there by the missing local GitHub connection, as
   designed).
 
+## Builds, routing and alerts (December 5, second round)
+
+- **Zero-config builds.** `HostingApp.buildMode = "auto"` (plus `rootDirectory`, `installCommand`,
+  `buildCommand`, `startCommand`). Targets and rollouts stay `dockerfile` builds with
+  `dockerfilePath = ".v19/Dockerfile"`; `sourceArchiveFor` reads the commit's manifests from the tarball,
+  runs `detectBuild` (`lib/hosting/zeroConfig.ts`) and appends `.v19/Dockerfile` (and `.v19/Caddyfile` for
+  static sites). A Dockerfile in the root directory wins: the context becomes that folder
+  (`subdirectoryOf`). The generated file carries `LABEL v19.detected="…"` so the build log names the stack.
+  Unknown repositories get a Dockerfile that exits 1 with a clear message. The agent now reports a failed
+  step's last output line instead of Docker's "The command … returned a non-zero code".
+- **Routing.** `HostingApp.routing` (`{ redirects, headers, protect }`) and `previewPasswordHash` (bcrypt).
+  The desired state sends each slot `routing: { redirects, headers, basicAuth }` (`agentRouting`); the agent
+  re-validates every value and writes `basic_auth`, `redir` (path_regexp for `/*` prefixes) and
+  `header >Name "value"` into the slot's Caddy site. Applied on the next check-in, no redeploy.
+- **Alerts.** `HostingApp.alerts` + `HostingAlert`; see `lib/hosting/hostingAlerts.ts` (pure rules) and
+  `hostingAlertsStore.ts` (delivery, lifecycle, audit `hosting.alert_*`).
+- Proven on real Docker: a Node server, a plain static site (SPA fallback, caching headers), a Python
+  server and a subfolder's own Dockerfile deployed with no hand-written Dockerfile; a missing root
+  directory failed clearly while the old version kept serving; password (401 without, 200 with),
+  308/301 redirects and headers served by Caddy within a minute of saving.
+
 ## Settings and secrets
 
 - Plain configuration variables of the environment are sent with the rollout (as today for workflows).

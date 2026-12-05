@@ -110,6 +110,22 @@ function writeName(header: Buffer, name: string): boolean {
 }
 
 export function stripTopDirectory(tar: Buffer): Buffer {
+  return renameEntries(tar, stripFirstComponent);
+}
+
+/** Only the entries under `root` ("apps/web"), renamed relative to it: the build context for a Dockerfile in a subfolder. */
+export function subdirectoryOf(tar: Buffer, root: string): Buffer {
+  const prefix = `${root.replace(/\/+$/, "")}/`;
+  return renameEntries(tar, (name) => {
+    const n = name.replace(/^\.\//, "");
+    if (!n.startsWith(prefix)) return null;
+    const rest = n.slice(prefix.length);
+    return rest.split("/").some((p) => p === "..") ? null : rest;
+  });
+}
+
+/** Rewrites every entry name (and hard-link target) with `rename`; entries it returns null or "" for are dropped. */
+function renameEntries(tar: Buffer, rename: (name: string) => string | null): Buffer {
   const out: Buffer[] = [];
   let offset = 0;
   let pendingPax: Array<[string, string]> | null = null;
@@ -132,12 +148,12 @@ export function stripTopDirectory(tar: Buffer): Buffer {
     const fullName = paxPath ?? pendingLongName ?? headerName;
     const pax = pendingPax;
     pendingPax = null; pendingLongName = null;
-    const stripped = stripFirstComponent(fullName);
+    const stripped = rename(fullName);
     if (stripped === null || stripped === "" || stripped === "/") continue;
     let records = pax ? pax.filter(([k]) => k !== "path") : [];
     if (type === "1") {
       const link = records.find(([k]) => k === "linkpath")?.[1] ?? readString(header, 157, 100);
-      const strippedLink = stripFirstComponent(link);
+      const strippedLink = rename(link);
       if (!strippedLink) continue;
       records = records.filter(([k]) => k !== "linkpath");
       header.fill(0, 157, 257);
@@ -194,4 +210,47 @@ export function listTar(tar: Buffer): string[] {
     pax = null;
   }
   return names;
+}
+
+/**
+ * Every entry name in an archive, and the contents of the regular files `want` asks for (up to `maxBytes` each).
+ * Follows pax and GNU long names like stripTopDirectory.
+ */
+export function readTar(tar: Buffer, want: (name: string) => boolean, maxBytes = 256 * 1024): { names: string[]; files: Map<string, string> } {
+  const names: string[] = [];
+  const files = new Map<string, string>();
+  let offset = 0;
+  let pax: string | null = null;
+  let longName: string | null = null;
+  while (offset + BLOCK <= tar.length) {
+    const header = tar.subarray(offset, offset + BLOCK);
+    if (header.every((b) => b === 0)) break;
+    const size = readSize(header);
+    const type = String.fromCharCode(header[156] || 0x30);
+    const data = tar.subarray(offset + BLOCK, offset + BLOCK + size);
+    offset += BLOCK + padded(size);
+    if (type === "x") { pax = paxRecords(data).find(([k]) => k === "path")?.[1] ?? null; continue; }
+    if (type === "L") { longName = readString(data, 0, data.length); continue; }
+    if (type === "g") continue;
+    const magic = readString(header, 257, 6);
+    const prefix = magic.startsWith("ustar") ? readString(header, 345, 155) : "";
+    const name = (pax ?? longName ?? (prefix ? `${prefix}/${readString(header, 0, 100)}` : readString(header, 0, 100))).replace(/^\.\//, "");
+    pax = null; longName = null;
+    names.push(type === "5" && !name.endsWith("/") ? `${name}/` : name);
+    if ((type === "0" || type === "\0") && size <= maxBytes && want(name)) files.set(name, data.toString("utf8"));
+  }
+  return { names, files };
+}
+
+/** The archive with extra files added at the end (later entries win when Docker unpacks the build context). */
+export function appendToTar(tar: Buffer, extra: Array<{ name: string; content: string | Buffer }>): Buffer {
+  let end = 0;
+  let offset = 0;
+  while (offset + BLOCK <= tar.length) {
+    const header = tar.subarray(offset, offset + BLOCK);
+    if (header.every((b) => b === 0)) break;
+    offset += BLOCK + padded(readSize(header));
+    end = offset;
+  }
+  return Buffer.concat([tar.subarray(0, end), createTar(extra)]);
 }

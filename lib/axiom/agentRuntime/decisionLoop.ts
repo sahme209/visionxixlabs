@@ -14,6 +14,7 @@
  * (the same audited write path an approval uses) and the loop continues.
  */
 
+import type { AgentImage } from "@/lib/ai/agentImages";
 import "server-only";
 import {CONVERSATION_PROMPT_LIMITS,boundedConversationPrompt,currentConversationRequestWithinBudget,CurrentToolEvidenceLimitError} from "./conversationPromptBudget";
 import type { AgentMessageExecutionStream, AgentToolActivity } from "@/lib/desktop/agentMessageStreamProtocol";
@@ -254,6 +255,8 @@ export async function runDecisionLoop(input: {
    * returns the real result. Absent means every write stays a proposal.
    */
   executeDevWrite?: (toolName: string, args: Record<string, unknown>) => Promise<{ ok: true; result: unknown } | { ok: false; error: string }>;
+  /** Validated images attached to the current request (parseAgentImages). */
+  images?: readonly AgentImage[];
 }): Promise<DecisionLoopOutcome> {
   if (!currentConversationRequestWithinBudget(input.transcript)) {
     return { kind: "error", error: "decision_malformed", detail: "The current request exceeds the supported context size. Shorten it before sending." };
@@ -334,7 +337,9 @@ export async function runDecisionLoop(input: {
     // accounted JSON repair; the initial prompt is only an authority ceiling.
     const identityError = await recheckToolAuthority();
     if (identityError) throw new AgentIdentityCallRefusal(identityError);
-    return governed.extract<T>(text, schemaHint, correlationId);
+    // The current request's images go with every model call in this turn,
+    // because each step re-sends the whole prompt.
+    return governed.extract<T>(text, schemaHint, correlationId, input.images?.length ? input.images : undefined);
   };
 
   let activityStep = 0;

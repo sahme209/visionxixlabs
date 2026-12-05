@@ -3,6 +3,7 @@
  */
 import { REPOSITORY_RE, IMAGE_REPOSITORY_RE } from "@/lib/releaseops/serviceTargets";
 import { redactLogTail } from "@/lib/hosting/hostingKernel";
+import { commandOk, normalizeRoot, rootDirectoryOk } from "@/lib/hosting/zeroConfig";
 export { durationLabel, sparklinePath } from "@/lib/hosting/hostingDisplay";
 
 export const APP_SLUG_RE = /^[a-z0-9][a-z0-9-]{0,29}$/;
@@ -17,12 +18,19 @@ const DOCKERFILE_RE = /^(?!\/)(?!.*\.\.)[A-Za-z0-9._\/-]{1,200}$/;
 const HEALTH_PATH_RE = /^\/[A-Za-z0-9._~\/-]{0,199}$/;
 const SECRET_NAME_RE = /^[a-z0-9][a-z0-9._-]{0,62}$/;
 
-export type BuildMode = "dockerfile" | "image";
+/** "auto": V19 detects the framework and writes the Dockerfile. "dockerfile": the repository's own. "image": a built image. */
+export type BuildMode = "auto" | "dockerfile" | "image";
 export interface AppInput {
   name: string; slug: string; repositoryFullName: string; buildMode: BuildMode; dockerfilePath: string; imageRepository: string;
   port: number; healthPath: string; previewsEnabled: boolean; secretNames: string[];
+  rootDirectory: string; installCommand: string | null; buildCommand: string | null; startCommand: string | null;
 }
-export type AppInputError = "app_name_invalid" | "app_slug_invalid" | "repository_invalid" | "build_mode_invalid" | "dockerfile_path_invalid" | "image_repository_invalid" | "port_invalid" | "health_path_invalid" | "secret_names_invalid";
+export type AppInputError = "app_name_invalid" | "app_slug_invalid" | "repository_invalid" | "build_mode_invalid" | "dockerfile_path_invalid" | "image_repository_invalid" | "port_invalid" | "health_path_invalid" | "secret_names_invalid" | "root_directory_invalid" | "build_command_invalid";
+
+/** Builds that happen on the server (everything except a ready-made image). */
+export function buildsOnServer(mode: string): boolean {
+  return mode === "auto" || mode === "dockerfile";
+}
 
 /** A short slug from a repository name: "acme/Web-App" -> "web-app". */
 export function slugFromRepository(repositoryFullName: string): string {
@@ -38,7 +46,7 @@ export function validateApp(raw: Record<string, unknown>): { ok: true; value: Ap
   const slug = typeof raw.slug === "string" && raw.slug.trim() ? raw.slug.trim().toLowerCase() : slugFromRepository(repositoryFullName);
   if (!APP_SLUG_RE.test(slug)) return { ok: false, error: "app_slug_invalid" };
   const buildMode = raw.buildMode === undefined ? "dockerfile" : raw.buildMode;
-  if (buildMode !== "dockerfile" && buildMode !== "image") return { ok: false, error: "build_mode_invalid" };
+  if (buildMode !== "auto" && buildMode !== "dockerfile" && buildMode !== "image") return { ok: false, error: "build_mode_invalid" };
   const dockerfilePath = typeof raw.dockerfilePath === "string" && raw.dockerfilePath.trim() ? raw.dockerfilePath.trim() : "Dockerfile";
   if (!DOCKERFILE_RE.test(dockerfilePath)) return { ok: false, error: "dockerfile_path_invalid" };
   const imageRepository = typeof raw.imageRepository === "string" ? raw.imageRepository.trim().toLowerCase() : "";
@@ -51,7 +59,19 @@ export function validateApp(raw: Record<string, unknown>): { ok: true; value: Ap
   if (!list) return { ok: false, error: "secret_names_invalid" };
   const secretNames = [...new Set(list.map((n) => String(n).trim().toLowerCase()).filter(Boolean))];
   if (secretNames.length > MAX_SECRET_NAMES || secretNames.some((n) => !SECRET_NAME_RE.test(n))) return { ok: false, error: "secret_names_invalid" };
-  return { ok: true, value: { name, slug, repositoryFullName, buildMode, dockerfilePath, imageRepository: buildMode === "image" ? imageRepository : "", port, healthPath, previewsEnabled: raw.previewsEnabled !== false, secretNames } };
+  const rootDirectory = typeof raw.rootDirectory === "string" ? normalizeRoot(raw.rootDirectory) : "";
+  if (!rootDirectoryOk(rootDirectory)) return { ok: false, error: "root_directory_invalid" };
+  const command = (v: unknown): string | null | false => {
+    if (v === undefined || v === null) return null;
+    if (typeof v !== "string") return false;
+    const t = v.trim();
+    return !t ? null : commandOk(t) ? t : false;
+  };
+  const installCommand = command(raw.installCommand), buildCommand = command(raw.buildCommand), startCommand = command(raw.startCommand);
+  if (installCommand === false || buildCommand === false || startCommand === false) return { ok: false, error: "build_command_invalid" };
+  const auto = buildMode === "auto";
+  return { ok: true, value: { name, slug, repositoryFullName, buildMode, dockerfilePath, imageRepository: buildMode === "image" ? imageRepository : "", port, healthPath, previewsEnabled: raw.previewsEnabled !== false, secretNames,
+    rootDirectory: auto ? rootDirectory : "", installCommand: auto ? installCommand : null, buildCommand: auto ? buildCommand : null, startCommand: auto ? startCommand : null } };
 }
 
 /** The environment variable a V19 secret becomes inside the app: "db-password" -> "DB_PASSWORD". */

@@ -11,7 +11,15 @@ const SHA = "a".repeat(40);
 describe("validateApp", () => {
   it("fills sensible defaults from the repository", () => {
     const r = validateApp({ repositoryFullName: "Acme/Web-App" });
-    expect(r).toEqual({ ok: true, value: { name: "web-app", slug: "web-app", repositoryFullName: "acme/web-app", buildMode: "dockerfile", dockerfilePath: "Dockerfile", imageRepository: "", port: 3000, healthPath: "/", previewsEnabled: true, secretNames: [] } });
+    expect(r).toEqual({ ok: true, value: { name: "web-app", slug: "web-app", repositoryFullName: "acme/web-app", buildMode: "dockerfile", dockerfilePath: "Dockerfile", imageRepository: "", port: 3000, healthPath: "/", previewsEnabled: true, secretNames: [], rootDirectory: "", installCommand: null, buildCommand: null, startCommand: null } });
+  });
+  it("keeps root directory and commands for automatic builds only", () => {
+    const auto = validateApp({ repositoryFullName: "a/b", buildMode: "auto", rootDirectory: "./apps/web/", installCommand: " pnpm i ", buildCommand: "", startCommand: null });
+    expect(auto.ok && auto.value).toMatchObject({ buildMode: "auto", rootDirectory: "apps/web", installCommand: "pnpm i", buildCommand: null, startCommand: null });
+    const docker = validateApp({ repositoryFullName: "a/b", buildMode: "dockerfile", rootDirectory: "apps/web", startCommand: "x" });
+    expect(docker.ok && docker.value).toMatchObject({ rootDirectory: "", startCommand: null });
+    expect(validateApp({ repositoryFullName: "a/b", buildMode: "auto", rootDirectory: "../x" })).toEqual({ ok: false, error: "root_directory_invalid" });
+    expect(validateApp({ repositoryFullName: "a/b", buildMode: "auto", startCommand: "a\nb" })).toEqual({ ok: false, error: "build_command_invalid" });
   });
   it("refuses bad input with a specific reason", () => {
     expect(validateApp({ repositoryFullName: "nope" })).toEqual({ ok: false, error: "repository_invalid" });

@@ -30,7 +30,7 @@ export function CopyText({ text, label, icon, compact = false }: { text: string;
   );
 }
 
-export function BranchPicker({ branches, current, hrefFor }: { branches: Array<{ name: string; protected: boolean }>; current: string; hrefFor: Record<string, string> }) {
+export function BranchPicker({ branches, current, hrefFor }: { branches: Array<{ name: string; protected: boolean; tag?: boolean }>; current: string; hrefFor: Record<string, string> }) {
   const router = useRouter();
   return (
     <label className="inline-flex items-center gap-2 rounded-lg border border-white/12 bg-white/[0.03] px-2.5 py-1 text-xs text-zinc-200">
@@ -38,7 +38,7 @@ export function BranchPicker({ branches, current, hrefFor }: { branches: Array<{
       <span className="sr-only">Branch</span>
       <select value={current} onChange={(event) => { const href = hrefFor[event.target.value]; if (href) router.push(href); }} className="max-w-[14rem] bg-transparent text-xs text-zinc-100 outline-none">
         {branches.some((branch) => branch.name === current) ? null : <option value={current}>{current}</option>}
-        {branches.map((branch) => <option key={branch.name} value={branch.name} className="bg-zinc-900">{branch.name}{branch.protected ? " (protected)" : ""}</option>)}
+        {branches.map((branch) => <option key={branch.name} value={branch.name} className="bg-zinc-900">{branch.name}{branch.protected ? " (protected)" : ""}{branch.tag ? " (tag)" : ""}</option>)}
       </select>
     </label>
   );

@@ -333,7 +333,7 @@ export class AIProviderManager {
     try {
       const gateway = this.admittedGateway(options);
       const gatewayOptions = this.optionsForProvider(gateway, options);
-      const authority = consumeGovernedExtractAdmission(admission, { ...options, model: gatewayOptions?.model ?? gateway.defaultModel }, { text, schemaHint });
+      const authority = consumeGovernedExtractAdmission(admission, { ...options, model: gatewayOptions?.model ?? gateway.defaultModel }, { text, schemaHint, ...(options.images?.length ? { images: options.images } : {}) });
       const out = await runWithFallback<AITextResponse>(
         [gateway],
         () => gateway.generateStructuredTextOnce(redact(text), schemaHint, { ...gatewayOptions, ...(authority.smallAgentDispatch ? { smallAgentDispatch: authority.smallAgentDispatch } : {}), ...(authority.smallAgent55Dispatch ? {smallAgent55Dispatch:authority.smallAgent55Dispatch}: {}) }),
@@ -366,7 +366,7 @@ export class AIProviderManager {
       const gatewayOptions = this.optionsForProvider(gateway, options);
       const selectedModel = gatewayOptions?.model;
       const model = selectedModel && selectedModel !== "service-default" ? selectedModel : gateway.defaultModel;
-      const authority = consumeGovernedExtractAdmission(admission, { ...options, model }, { text, schemaHint });
+      const authority = consumeGovernedExtractAdmission(admission, { ...options, model }, { text, schemaHint, ...(options.images?.length ? { images: options.images } : {}) });
       // Formatting compatibility only: never grants dispatch authority or relaxes parsing.
       // Exact, bounded server-side opt-in preserves unverified model routes by default.
       const jsonModels = process.env.AXIOM_GATEWAY_STRUCTURED_JSON_MODELS ?? "";

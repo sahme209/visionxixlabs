@@ -3612,6 +3612,17 @@ model HostingApp {
   variables          Json?
   /// Scheduled jobs: [{ name, schedule (5-field cron, UTC), command }]. They run where a target has runJobs.
   jobs               Json?
+  /// Alerts: { email, slackUrl (encrypted), webhookUrl (encrypted), webhookSecret (encrypted), environments, rules }.
+  alerts             Json?
+  /// buildMode "auto" only: the folder the app lives in, and optional install/build/start command overrides.
+  rootDirectory      String   @default("")
+  installCommand     String?
+  buildCommand       String?
+  startCommand       String?
+  /// Redirects and response headers the HTTPS proxy applies: { redirects: [{ from, to, permanent }], headers: [{ path, name, value }] }.
+  routing            Json?
+  /// bcrypt hash of the password that protects every preview of this app; null leaves previews open.
+  previewPasswordHash String?
   createdByUserId    String
   createdAt          DateTime @default(now())
   updatedAt          DateTime @updatedAt
@@ -3733,6 +3744,29 @@ model HostingEvent {
 
   @@index([organizationId, at])
   @@index([appId, at])
+}
+
+/// An alert about a hosted app: a condition (down, error rate, slow) that fires and later resolves, or a notice
+/// (crash, out of memory, failed deploy). Delivered by email, Slack and webhook as the app's alert settings say.
+model HostingAlert {
+  id              String    @id @default(cuid())
+  organizationId  String
+  appId           String
+  targetId        String?
+  slot            String
+  kind            String
+  /// "firing", "resolved" or "notice".
+  state           String
+  summary         String
+  resolvedSummary String?
+  startedAt       DateTime  @default(now())
+  resolvedAt      DateTime?
+  /// Where it was delivered, e.g. ["email:2", "slack", "webhook"]; failures as "slack:failed".
+  delivered       String[]  @default([])
+
+  @@index([organizationId, startedAt])
+  @@index([appId, startedAt])
+  @@index([appId, slot, kind, state])
 }
 
 /// One run of an app's scheduled job, started by its schedule or by a person (Run now).
@@ -6819,6 +6853,28 @@ model StatusIncidentUpdate {
   createdAt       DateTime       @default(now())
 
   @@index([incidentId, createdAt])
+}
+
+/// Scheduled maintenance announced on /status. Starts, completes and emails subscribers on
+/// its own (lib/status/maintenance.ts); `notices` lists the subscriber emails already sent.
+model StatusMaintenance {
+  id              String    @id @default(cuid())
+  title           String
+  body            String    @db.Text
+  /// Public component ids affected.
+  components      Json
+  /// "scheduled" | "in_progress" | "completed" | "cancelled".
+  status          String    @default("scheduled")
+  scheduledFor    DateTime
+  scheduledUntil  DateTime
+  startedAt       DateTime?
+  completedAt     DateTime?
+  notices         Json      @default("[]")
+  createdByUserId String
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  @@index([status, scheduledFor])
 }
 
 /// Shared attempt counters for sign-in, sign-up and verification email limits, so a limit holds

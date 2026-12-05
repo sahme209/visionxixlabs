@@ -1,3 +1,4 @@
+import type { AgentImage } from "./agentImages";
 import type { GatewayByokCredentials } from "./workspaceByokPolicy";
 import type { CodingProviderDispatch } from "@/lib/ai/codingRequestQuote";
 import type { SmallSonnet55Dispatch } from "@/lib/billing/smallSonnet55Request";
@@ -86,6 +87,9 @@ export interface AIRequestOptions {
   byok?: GatewayByokCredentials | Record<string, Array<{ apiKey: string }>>;
   /** Server-set Gateway provider restriction (providerOptions.gateway.only). Starter lane only. */
   gatewayOnly?: readonly string[];
+  /** Images for the current Agent request (validated by parseAgentImages). Only the
+   * AI Gateway paths send them; every other provider refuses a request that has them. */
+  images?: readonly AgentImage[];
 }
 
 export interface AITextResponse {
