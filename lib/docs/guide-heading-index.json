@@ -75,7 +75,7 @@
     {
       "href": "/docs/surfaces",
       "source": "app/docs/surfaces/page.tsx",
-      "sourceSha256": "3335cb35d409ec9e8d544e9d29bd2b7ae599d453b4ce4405677f5c970500bc70",
+      "sourceSha256": "2e34f27469f8878b5f51f13aa5e3c4c64dfa3febb0d084537dbda06eee79a1be",
       "fields": [
         "Find the right place to work.",
         "Use the desktop for operational work and the website for public guidance. Start from the task you need to complete, then check its access and next decision.",
@@ -191,7 +191,7 @@
     {
       "href": "/docs/releaseops",
       "source": "app/docs/releaseops/page.tsx",
-      "sourceSha256": "c9d783752752c458e3112b7d6bd42501bb7aa6c963ebd32520a6463a42200e5a",
+      "sourceSha256": "da9879dbac9ede37cef8d56b02a92ca6295f43ac56af28397ffc4bea188a7d0e",
       "fields": [
         "ReleaseOps overview.",
         "ReleaseOps is the deployment-governance workflow inside V19 Agent. It records and coordinates work around existing source-control, CI/CD, infrastructure, change-management, and communication systems.",
@@ -547,7 +547,7 @@
     {
       "href": "/docs/members",
       "source": "app/docs/members/page.tsx",
-      "sourceSha256": "77a819938bebd37e39b2d2c94fdc68d7e479d26ca5deb1a320d98dd12c9ac573",
+      "sourceSha256": "020e05b6db9cdd46a03d40b7226fe05ceb2c2a14c702812cfb5373d28d547057",
       "fields": [
         "Invite people and manage roles.",
         "Owners and admins manage members on Control → Members. Every change is recorded in the audit log.",
@@ -615,7 +615,7 @@
     {
       "href": "/docs/settings",
       "source": "app/docs/settings/page.tsx",
-      "sourceSha256": "69778d2919df020087a8b9bc41a2d847504fedeec0b096fb89508140811ba727",
+      "sourceSha256": "f18d0bafa9851652d70a5fc00b73f26534bd75a4230d6b9386cc9b1860072e3c",
       "fields": [
         "Keep your profile and devices under control.",
         "Control → Settings & sessions contains Profile, Security and Sessions. Browser sign-in, workspace membership and paired desktop access are distinct.",

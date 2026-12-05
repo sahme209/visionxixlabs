@@ -16,6 +16,11 @@ on:
 permissions:
   contents: read
 
+# A newer push to the same pull request replaces the older run; manual runs never cancel each other.
+concurrency:
+  group: self-hosted-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   compose:
     runs-on: ubuntu-latest

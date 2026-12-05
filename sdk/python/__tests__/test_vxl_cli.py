@@ -1020,3 +1020,17 @@ class HostDeployPackTests(unittest.TestCase):
     def test_host_deploy_parses(self) -> None:
         args = vxl_cli.build_parser().parse_args(["host", "deploy", "site", "--app", "web", "-m", "try"])
         self.assertEqual((args.folder, args.app, args.message), ("site", "web", "try"))
+
+    def test_host_canary_parses(self) -> None:
+        status = vxl_cli.build_parser().parse_args(["host", "canary", "--app", "web"])
+        self.assertEqual((status.action, status.app, status.env), (None, "web", None))
+        act = vxl_cli.build_parser().parse_args(["host", "canary", "promote", "--app", "web", "--env", "production"])
+        self.assertEqual((act.action, act.env), ("promote", "production"))
+        with self.assertRaises(SystemExit):
+            vxl_cli.build_parser().parse_args(["host", "canary", "skip", "--app", "web"])
+
+    def test_host_canary_action_needs_env(self) -> None:
+        args = vxl_cli.build_parser().parse_args(["host", "canary", "rollback", "--app", "web"])
+        with self.assertRaises(SystemExit) as raised:
+            vxl_cli.cmd_host_canary(args)
+        self.assertNotEqual(raised.exception.code, 0)

@@ -1,10 +1,10 @@
 /**
  * TeamInviteButton — Phase 639.
  *
- * Simple submit button for the team-invite form. Server returns a
- * 303 redirect with notice=invite_sent and the URL in the query
- * string. The parent page surfaces a success banner from the
- * notice query param.
+ * Submit button for the team-invite form. The server emails the invite
+ * when email is set up, then redirects with notice=invite_emailed (or
+ * invite_sent when it couldn't email) and hands the link to Members once
+ * in an HTTP-only cookie, never in the address bar.
  */
 
 "use client";
@@ -18,7 +18,7 @@ export function TeamInviteButton() {
       className="inline-flex h-8 items-center gap-2 rounded-lg bg-zinc-100 px-3 text-xs font-medium text-zinc-900 hover:bg-white focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-400"
     >
       <UserPlusIcon className="h-3.5 w-3.5" />
-      Create invitation link
+      Send invitation
     </button>
   );
 }

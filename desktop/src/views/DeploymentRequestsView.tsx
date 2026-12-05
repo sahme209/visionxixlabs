@@ -35,6 +35,7 @@ import { AnimatedNumber } from "../components/motion/AnimatedNumber";
 import { TerraformPlanReview } from "../components/TerraformPlanReview";
 import { useCallback, useEffect, useId, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type FormEvent, type Ref } from "react";
 import { PageTabPanel, PageTabs } from "../components/PageTabs";
+import { RolloutsSection } from "../components/WorkspaceAdminSections";
 import { DEPLOYMENT_STARTED_EVENT } from "../lib/deploymentEvents";
 import { readRememberedTab, writeRememberedTab } from "../lib/rememberedTab";
 import { subscribeNavigationIntent, takeNavigationIntent } from "../lib/navigationIntent";
@@ -438,9 +439,9 @@ export function DeploymentRequestsView({ active = true, needsYou, ownerEmail, on
     { id: "releases" as const, label: "Planned releases", count: requests.length || undefined, hint: "Releases with a change window, owners, validation and rollback plan" },
   ], [deployArea, runningCount, requests.length]);
   // Runs splits into its own sub-tabs so the page never turns into one long scroll.
-  type RunsSection = "pipeline" | "speed" | "environments" | "history";
+  type RunsSection = "pipeline" | "speed" | "environments" | "rollouts" | "history";
   const runsSectionsId = useId();
-  const [runsSection, setRunsSectionState] = useState<RunsSection>(() => readRememberedTab<RunsSection>(RUNS_SECTION_KEY, ["pipeline", "speed", "environments", "history"], "pipeline"));
+  const [runsSection, setRunsSectionState] = useState<RunsSection>(() => readRememberedTab<RunsSection>(RUNS_SECTION_KEY, ["pipeline", "speed", "environments", "rollouts", "history"], "pipeline"));
   const setRunsSection = useCallback((next: RunsSection) => { setRunsSectionState(next); writeRememberedTab(RUNS_SECTION_KEY, next); }, []);
   /** Set by the sidebar's failed-run count: opens the newest failed run once runs have loaded. */
   const openFailedRunWhenLoaded = useRef(false);
@@ -905,6 +906,7 @@ export function DeploymentRequestsView({ active = true, needsYou, ownerEmail, on
           { id: "pipeline", label: "Live pipeline", hint: "Every stage of a CI run, with gated stages decided here" },
           { id: "speed", label: "Speed", hint: "Push to result over 7 days: waiting vs running, and runner time V19 can give back" },
           { id: "environments", label: "By environment", hint: "What is deployed to each environment right now" },
+          { id: "rollouts", label: "Live rollouts", hint: "Canary and blue-green rollouts in progress: pause, promote or abort" },
           { id: "history", label: "Run history", hint: "What GitHub reported for recent deploy runs, with rollback and evidence" },
         ]} />
         <PageTabPanel tabsPrefix={runsSectionsId} id="pipeline" current={runsSection}>
@@ -915,6 +917,9 @@ export function DeploymentRequestsView({ active = true, needsYou, ownerEmail, on
         </PageTabPanel>
         <PageTabPanel tabsPrefix={runsSectionsId} id="environments" current={runsSection}>
           <EnvironmentBoard executions={executions} onSelectRun={openRun} />
+        </PageTabPanel>
+        <PageTabPanel tabsPrefix={runsSectionsId} id="rollouts" current={runsSection}>
+          {runsSection === "rollouts" && <RolloutsSection />}
         </PageTabPanel>
         <PageTabPanel tabsPrefix={runsSectionsId} id="history" current={runsSection}>
         {executions.length === 0 && <p className="glass-card p-4 text-sm text-zinc-400">No deploy runs yet. Runs show up here once you deploy from the Deploy tab.</p>}

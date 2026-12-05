@@ -93,6 +93,6 @@ describe('mandatory compiled product gate',()=>{
   expect(build.match(/run: node scripts\/check-compiled-product-journeys.mjs/g)).toHaveLength(1);
   expect(build.indexOf('run: npm run build')).toBeLessThan(build.indexOf('run: node scripts/check-compiled-product-journeys.mjs'));
   expect(build).toMatch(/name: Required compiled login and download journeys\n        timeout-minutes: 6\n        run: node scripts\/check-compiled-product-journeys.mjs/);
-  expect(workflow).toContain('needs: [typecheck, vitest, build]');
+  expect(workflow).toContain('needs: [vitest, build]');
  });
 });

@@ -15,6 +15,7 @@ import { deployOutcome, governedAppDeploy } from "@/lib/hosting/appDeploy";
 import { alertSettingsView, recentAlerts } from "@/lib/hosting/hostingAlertsStore";
 import { routingView } from "@/lib/hosting/hostingRoutingStore";
 import { logDrainView } from "@/lib/hosting/hostingLogDrainStore";
+import { describeCanaryPolicy, validateCanaryPolicy } from "@/lib/hosting/hostingCanary";
 
 type Ctx = { organizationId: string; userId: string };
 const ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
@@ -68,6 +69,7 @@ export async function appOperations(organizationId: string, appId: string, range
       autoDeploy: t.autoDeployBranch ? { branch: t.autoDeployBranch, actsAs: t.autoDeployUserId ? (userById.get(t.autoDeployUserId) ?? "a former member") : null } : null,
       deployHook: t.deployHookHash ? { branch: t.deployHookBranch, actsAs: t.deployHookUserId ? (userById.get(t.deployHookUserId) ?? "a former member") : null } : null,
       runJobs: t.runJobs,
+      gradualRollout: { steps: t.canarySteps, stepMinutes: t.canaryStepMinutes, autoRollback: t.canaryAutoRollback, describe: describeCanaryPolicy({ steps: t.canarySteps, stepMinutes: t.canaryStepMinutes, autoRollback: t.canaryAutoRollback }) },
       traffic: { summary: summarizeTraffic(series), points: bucketTraffic(series, from, now, buckets), topPaths: mergeTopPaths(series.map((s) => s.topPaths)), lastSampleAt: series.length ? series[series.length - 1].at : null },
     };
   });
@@ -97,6 +99,22 @@ export async function updateScale(ctx: Ctx, appId: string, targetId: unknown, ra
   await prisma.hostingTarget.update({ where: { id: target.id }, data: v });
   const limits = [v.cpuLimit !== null ? `${v.cpuLimit} CPU` : null, v.memoryLimitMb !== null ? `${v.memoryLimitMb} MB memory` : null].filter(Boolean).join(", ") || "no limits";
   await audit(ctx, "hosting.app_scaled", app.id, `${app.name} in ${await envName(ctx.organizationId, target.environmentId)}: ${v.instances} ${v.instances === 1 ? "copy" : "copies"}, ${limits} per copy (was ${target.instances})`, { targetId: target.id, ...v, previousInstances: target.instances });
+  return { ok: true as const };
+}
+
+/** Gradual rollout for one environment: new releases start on a share of traffic. Applies to the next deploy. */
+export async function setGradualRollout(ctx: Ctx, appId: string, targetId: unknown, raw: Record<string, unknown>) {
+  const app = await ownedApp(ctx.organizationId, appId);
+  const target = app ? await ownedTarget(ctx.organizationId, app.id, targetId) : null;
+  if (!app || !target) return { ok: false as const, error: "target_not_found" };
+  const parsed = validateCanaryPolicy(raw);
+  if (!parsed.ok) return parsed;
+  const v = parsed.value;
+  await prisma.hostingTarget.update({ where: { id: target.id }, data: v });
+  const env = await envName(ctx.organizationId, target.environmentId);
+  const before = describeCanaryPolicy({ steps: target.canarySteps, stepMinutes: target.canaryStepMinutes, autoRollback: target.canaryAutoRollback });
+  const after = describeCanaryPolicy({ steps: v.canarySteps, stepMinutes: v.canaryStepMinutes, autoRollback: v.canaryAutoRollback });
+  await audit(ctx, v.canarySteps.length ? "hosting.gradual_rollout_on" : "hosting.gradual_rollout_off", app.id, `New releases of ${app.name} to ${env}: ${after} (was: ${before})`, { targetId: target.id, ...v });
   return { ok: true as const };
 }
 

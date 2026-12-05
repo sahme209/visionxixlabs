@@ -101,6 +101,32 @@ it("shows the refusal when a resend is refused", async () => {
   expect(screen.queryByText(/fresh invitation link/)).toBeNull();
 });
 
+it("shows Resending… on the row while it runs and how long the link has left", async () => {
+  let finish: (v: unknown) => void = () => {};
+  m.resend.mockReturnValue(new Promise((r) => { finish = r; }));
+  m.list.mockResolvedValue(membersRead({ pendingInvites: [{ email: "new@example.test", role: "operator", sentAt: new Date(Date.now() - 3 * 3_600_000).toISOString(), expiresAt: new Date(Date.now() + 5 * 3_600_000).toISOString() }] }));
+  show();
+  expect(await screen.findByText(/sent 3 hours ago · link expires in 5 hours\. Resend to give them another 7 days\./)).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Resend invitation to new@example.test" }));
+  expect(await screen.findByText("Resending…")).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "Cancel invitation for new@example.test" })).toBeNull();
+  finish({ ok: true, data: { email: "new@example.test", role: "operator", emailed: true, expiresAt: new Date(Date.now() + 7 * 86_400_000).toISOString() } });
+  expect(await screen.findByText(/Earlier links keep working until they expire/)).toBeTruthy();
+});
+
+it("drops a copied link once that invitation is cancelled", async () => {
+  m.resend.mockResolvedValue({ ok: true, data: { email: "new@example.test", role: "operator", emailed: false, expiresAt: "2026-12-12T00:00:00.000Z", inviteUrl: "https://app.test/accept-invite/tok" } });
+  m.cancel.mockResolvedValue({ ok: true, data: { email: "new@example.test", cancelled: true } });
+  show();
+  fireEvent.click(await screen.findByRole("button", { name: "Resend invitation to new@example.test" }));
+  expect(await screen.findByText("https://app.test/accept-invite/tok")).toBeTruthy();
+  fireEvent.click(await screen.findByRole("button", { name: "Cancel invitation for new@example.test" }));
+  expect(screen.getByText("Every link to this address stops working.")).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Cancel invitation" }));
+  expect(await screen.findByText(/Every link sent to that address stops working/)).toBeTruthy();
+  expect(screen.queryByText("https://app.test/accept-invite/tok")).toBeNull();
+});
+
 it("lists custom roles in the role picker and assigns one through the custom-role API", async () => {
   m.assign.mockResolvedValue({ ok: true, data: { userId: "op", customRoleId: "cr1" } });
   show();

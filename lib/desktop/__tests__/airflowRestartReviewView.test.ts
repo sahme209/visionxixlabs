@@ -263,7 +263,7 @@ it("refuses running or refreshing history for a DAG removed by the refreshed cat
 it.each(["password", "token"] as const)("clears the submitted %s after a confirmed connection save", async (mode) => {
   mock.saveConnection.mockResolvedValue({ ok: true });
   render(createElement(AirflowAutomationView));
-  fireEvent.click(screen.getByRole("tab", { name: "Connections" }));
+  fireEvent.click(screen.getByRole("tab", { name: "Airflow connection" }));
   await screen.findByText("Secure Airflow connection");
   if (mode === "token") fireEvent.change(screen.getByLabelText("Authentication"), { target: { value: "token" } });
   fireEvent.change(screen.getByLabelText("Airflow HTTPS deployment URL"), {target:{value:"https://airflow.example.com"}});
@@ -276,7 +276,7 @@ it.each(["password", "token"] as const)("clears the submitted %s after a confirm
 });
 it("retains a corrected credential typed while an older connection save is pending", async () => {
   const pending = deferred(); mock.saveConnection.mockReturnValue(pending.promise);
-  render(createElement(AirflowAutomationView)); fireEvent.click(screen.getByRole("tab", { name: "Connections" }));
+  render(createElement(AirflowAutomationView)); fireEvent.click(screen.getByRole("tab", { name: "Airflow connection" }));
   await screen.findByText("Secure Airflow connection");
   fireEvent.change(screen.getByLabelText("Airflow HTTPS deployment URL"), {target:{value:"https://airflow.example.com"}});
   if (screen.queryByLabelText("Username")) fireEvent.change(screen.getByLabelText("Username"), {target:{value:"fixture"}});
@@ -289,7 +289,7 @@ it("retains a corrected credential typed while an older connection save is pendi
 });
 it("retains the editable credential when connection validation fails without replaying the save", async () => {
   mock.saveConnection.mockResolvedValue({ ok: false, error: "connection_validation_failed" });
-  render(createElement(AirflowAutomationView)); fireEvent.click(screen.getByRole("tab", { name: "Connections" }));
+  render(createElement(AirflowAutomationView)); fireEvent.click(screen.getByRole("tab", { name: "Airflow connection" }));
   await screen.findByText("Secure Airflow connection");
   fireEvent.change(screen.getByLabelText("Airflow HTTPS deployment URL"), {target:{value:"https://airflow.example.com"}});
   if (screen.queryByLabelText("Username")) fireEvent.change(screen.getByLabelText("Username"), {target:{value:"fixture"}});
@@ -358,7 +358,7 @@ it("labels failed run history and refreshes real history after one reviewed manu
   expect(screen.queryByText("upstream-secret")).toBeNull();
 });
 it("keeps incomplete or non-HTTPS connection forms from submitting credentials",async()=>{
- render(createElement(AirflowAutomationView)); fireEvent.click(screen.getByRole("tab",{name:"Connections"}));await screen.findByText("Secure Airflow connection");
+ render(createElement(AirflowAutomationView)); fireEvent.click(screen.getByRole("tab",{name:"Airflow connection"}));await screen.findByText("Secure Airflow connection");
  const connect=screen.getByRole("button",{name:"Validate & connect"})as HTMLButtonElement;expect(connect.disabled).toBe(true);
  fireEvent.change(screen.getByLabelText("Airflow HTTPS deployment URL"),{target:{value:"http://airflow.example.com"}});
  fireEvent.change(screen.getByLabelText("Username"),{target:{value:"fixture"}});fireEvent.change(screen.getByLabelText("Password"),{target:{value:"synthetic"}});

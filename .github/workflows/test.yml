@@ -18,7 +18,7 @@ on:
 # - Release lane: while the repository variable V19_CI_RELEASE_LANE is "on", pull request runs skip
 #   the heavy jobs and the required check fails with a clear message, so main and the release get
 #   every runner. Turn it off and re-run all jobs on the PR afterwards.
-# Required jobs, commands, timeouts and trigger filters stay unchanged.
+# Required check name, commands and trigger filters stay unchanged.
 concurrency:
   group: ${{ github.event_name == 'pull_request' && format('test-pr-{0}', github.event.pull_request.number) || (github.ref == 'refs/heads/main' && 'test-main' || format('test-{0}', github.run_id)) }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
@@ -27,13 +27,20 @@ permissions:
   contents: read
 
 jobs:
-  # The three checks run in parallel (and Vitest in 3 shards) instead of one
-  # after another. Same commands and coverage; only wall-clock time changes.
-  typecheck:
-    name: Type check
+  # Type check and Vitest share two jobs (Vitest in 2 shards; shard 1 also type checks), running in
+  # parallel with the build. Same commands and coverage. Measured Dec 1-5, 2026: 94% of runner waits
+  # happened while this repository already ran 15+ of the 20 jobs a free account may run at once, and
+  # each job spent about a minute installing dependencies. Two fewer jobs per run frees two runner
+  # slots and that install time; the build job stays the longest, so a run takes no longer.
+  vitest:
+    name: ${{ matrix.shard == 1 && 'Type check + Vitest (1/2)' || 'Vitest (2/2)' }}
     if: github.event_name != 'pull_request' || vars.V19_CI_RELEASE_LANE != 'on'
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2]
     steps:
       - name: Check out source
         uses: actions/checkout@v7
@@ -53,6 +60,7 @@ jobs:
         run: npm ci --prefix desktop
 
       - name: Type check
+        if: matrix.shard == 1
         env:
           # The generated Prisma/application graph exceeds Node's default heap.
           NODE_OPTIONS: --max-old-space-size=8192
@@ -60,35 +68,10 @@ jobs:
           npm run test:compiler
           npm run typecheck
 
-  vitest:
-    name: Vitest (${{ matrix.shard }}/3)
-    if: github.event_name != 'pull_request' || vars.V19_CI_RELEASE_LANE != 'on'
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    strategy:
-      fail-fast: false
-      matrix:
-        shard: [1, 2, 3]
-    steps:
-      - name: Check out source
-        uses: actions/checkout@v7
-
-      - name: Set up Node.js
-        uses: actions/setup-node@v7
-        with:
-          # Match the existing Vercel production runtime and current cloud SDK support.
-          node-version: "24"
-          cache: npm
-
-      - name: Install dependencies
-        run: npm ci
-
-      # Root acceptance tests import desktop code; install its locked dependency graph too.
-      - name: Install desktop acceptance dependencies
-        run: npm ci --prefix desktop
-
+      # Runs even when the type check failed, so one run reports both results.
       - name: Run Vitest shard
-        run: npx vitest run --reporter=dot --shard=${{ matrix.shard }}/3
+        if: ${{ !cancelled() }}
+        run: npx vitest run --reporter=dot --shard=${{ matrix.shard }}/2
 
   build:
     name: Build and offline checks
@@ -158,7 +141,7 @@ jobs:
     name: Typecheck + Vitest
     runs-on: ubuntu-latest
     if: always()
-    needs: [typecheck, vitest, build]
+    needs: [vitest, build]
     steps:
       - name: All checks passed
         env:
@@ -168,7 +151,6 @@ jobs:
             echo "::error::CI is paused for pull requests while a release uses the runners (V19_CI_RELEASE_LANE=on). After the release, use Re-run all jobs here or push again."
             exit 1
           fi
-          test "${{ needs.typecheck.result }}" = success
           test "${{ needs.vitest.result }}" = success
           test "${{ needs.build.result }}" = success
 
