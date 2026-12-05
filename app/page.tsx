@@ -20,6 +20,8 @@ import { AxiomPublicHero } from "@/components/marketing/AxiomPublicHero";
 import { PublicFeatureSection } from "@/components/marketing/PublicFeatureSection";
 import { PublicFeaturePanel } from "@/components/marketing/PublicFeaturePanel";
 import { WorksWithStrip } from "@/components/marketing/WorksWithStrip";
+import { ScrollStory } from "@/components/marketing/ScrollStory";
+import { ScreenShowcase } from "@/components/marketing/ScreenShowcase";
 
 const phases = ["Window", "Scope", "Execution", "Validation", "Recovery"];
 
@@ -54,6 +56,10 @@ export default function Home() {
       <main>
         <AxiomPublicHero />
 
+        <WorksWithStrip />
+
+        <ScrollStory />
+
         <PublicFeatureSection labelledBy="public-features-title">
           <div className="public-section-intro"><p>// Inside the workflow</p><h2 id="public-features-title">Frame the request.<br/><span>Follow the evidence.</span></h2></div>
           <p className="max-w-3xl text-sm leading-6 text-zinc-400">Illustrations with sample data. A recorded approval shows a person agreed; the deployment result and health checks are recorded separately, so you can tell what was approved from what actually happened.</p>
@@ -84,9 +90,7 @@ export default function Home() {
           <Link href="/product#deployment-model" className="inline-flex min-h-11 items-center gap-2 text-sm text-zinc-300 underline underline-offset-4 focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-4">Inspect deployment scenarios and stages <span aria-hidden="true">↗</span></Link>
         </div>
 
-        <WorksWithStrip />
-
-
+        <ScreenShowcase />
 
         <section aria-labelledby="workspace-preview-title" className="mx-auto max-w-[1280px] px-5 py-16 sm:px-8 lg:px-10">
           <div className="mb-8 max-w-2xl">

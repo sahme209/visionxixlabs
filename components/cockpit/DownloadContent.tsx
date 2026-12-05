@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { ScreenShowcase } from "@/components/marketing/ScreenShowcase";
 import Link from "next/link";
 import {
   ArrowDownTrayIcon,
@@ -293,6 +294,7 @@ export function DownloadContent({ cockpit = false }: { cockpit?: boolean }) {
             <div className="mt-8"><PipeFlow stages={DESKTOP_SETUP_STAGES} label="From download to your first governed action" /></div>
           </section>
         )}
+        {!cockpit && <ScreenShowcase eyebrow="What you are installing" title="The V19 desktop app." lead="macOS, Windows and Linux. One top bar, one row of tabs, and everything that needs you a click away. Real screens with a sample workspace." marquee={false} />}
         {!cockpit && <div className="mx-auto max-w-[1280px] px-5 sm:px-8 lg:px-10"><DesktopScreens /></div>}
       </main>
 
