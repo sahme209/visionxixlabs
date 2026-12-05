@@ -34,6 +34,7 @@ export const DOC_SECTIONS: DocSection[] = [
     title: "Start here",
     items: [
       { href: "/docs", label: "Overview", icon: BookOpenIcon },
+      { href: "/docs/whats-new", label: "What's new, explained", icon: BookOpenIcon },
       { href: "/docs/quickstart-checklist", label: "Quickstart checklist", icon: RocketLaunchIcon },
       { href: "/docs/getting-started", label: "Getting started", icon: RocketLaunchIcon },
       { href: "/docs/source-modes", label: "Source modes", icon: BookOpenIcon },
@@ -78,6 +79,7 @@ export const DOC_SECTIONS: DocSection[] = [
       { href: "/docs/security-model", label: "Security model", icon: ShieldCheckIcon },
       { href: "/docs/permissions-model", label: "Permissions model", icon: LockClosedIcon },
       { href: "/docs/oauth-setup", label: "OAuth setup", icon: LockClosedIcon },
+      { href: "/docs/trust-center", label: "Trust Center for reviewers", icon: ShieldCheckIcon },
     ],
   },
   {
@@ -111,6 +113,7 @@ export const DOC_SECTIONS: DocSection[] = [
     items: [
       { href: "/docs/troubleshooting", label: "Troubleshooting", icon: WrenchScrewdriverIcon },
       { href: "/docs/audit-logs", label: "Audit evidence", icon: BookOpenIcon },
+      { href: "/docs/status-notifications", label: "Status page notifications", icon: BookOpenIcon },
       { href: "/docs/faq", label: "FAQ", icon: QuestionMarkCircleIcon },
       { href: "/docs/glossary", label: "Glossary", icon: BookOpenIcon },
     ],
