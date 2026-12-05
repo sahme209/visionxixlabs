@@ -14,6 +14,9 @@ import { finalizeReply } from "@/lib/supportAgent/kernel";
 import { takeStatusSample } from "@/lib/status/statusSample.server";
 import { CUSTOMER_NOTICES_HEARTBEAT, runCustomerNotices } from "./customerNotices.server";
 import { ANOMALY_WINDOWS, OPS_METRIC_HINT, OPS_METRIC_LABEL, describeAnomaly, detectAnomalies, rollingDailyCounts, type Anomaly, type OpsMetric } from "./anomaly";
+import { composeWeeklyReport, weeklyReportDue, WEEKLY_REPORT_ACTION, type WeekNumbers } from "./weeklyReport";
+import { supportOverview, type SupportOverview } from "@/lib/founder/supportOverview";
+import { readSupportOverview } from "@/lib/founder/founderSupport";
 import { OPS_CHECK_LABEL, OPS_WATCHDOG_LIMITS, describeRepair, planOpsRepairs, shouldAlert, wasEscalated, type OpsCheck, type OpsFacts, type OpsRepair } from "./opsWatchdog";
 
 export const OPS_RECOVERED_ACTION = "ops_watchdog_recovered";
@@ -26,6 +29,8 @@ export interface OpsWatchdogRun {
   repairs: Array<{ check: OpsCheck; action: OpsRepair["action"]; ok: boolean; detail: string }>;
   /** Unusual activity found this run (alerted at most once a day per metric). */
   anomalies?: Array<{ metric: OpsMetric; detail: string; alerted: boolean }>;
+  /** The founder's weekly report: sent on Monday from 14:00 UTC, at most once a week. */
+  weeklyReport?: "sent" | "not_due" | "no_recipient" | "failed";
 }
 
 export function opsWatchdogEnabled(): boolean {
@@ -131,7 +136,9 @@ export async function runOpsWatchdog(now = new Date()): Promise<OpsWatchdogRun> 
   }
   let anomalies: OpsWatchdogRun["anomalies"] = [];
   try { anomalies = await checkAnomalies(now); } catch { /* best-effort: never blocks repairs */ }
-  return { repairs, anomalies };
+  let weeklyReport: OpsWatchdogRun["weeklyReport"] = "failed";
+  try { weeklyReport = await sendWeeklyReport(now); } catch { /* best-effort: retried next hour */ }
+  return { repairs, anomalies, weeklyReport };
 }
 
 /** Counts the last 15 days of each metric in rolling 24-hour windows. */
@@ -171,4 +178,54 @@ async function alertAnomaly(a: Anomaly, now: Date): Promise<boolean> {
     text: `The ops watchdog noticed something unusual. Nothing was changed.\n\n${detail}\n\n${OPS_METRIC_HINT[a.metric]}\n\nYou'll get at most one email a day for this. Founder console: https://visionxixlabs.com/founder/support`,
   });
   return true;
+}
+
+function weekNumbers(o: SupportOverview, signups: number): WeekNumbers {
+  return {
+    conversations: o.conversations, resolved: o.resolved, passedToYou: o.passedToYou, selfResolvedPercent: o.selfResolvedPercent,
+    ratedSolved: o.ratedSolved, ratedNotSolved: o.ratedNotSolved, solvedRatingPercent: o.solvedRatingPercent,
+    firstReplyMedianSeconds: o.firstReplyMedianSeconds, firstReplyP90Seconds: o.firstReplyP90Seconds, signups,
+  };
+}
+
+const sumNotices = (rows: Array<{ metadata: unknown }>) => rows.reduce((n, r) => {
+  const m = r.metadata && typeof r.metadata === "object" ? (r.metadata as Record<string, unknown>) : {};
+  return n + ["billingSent", "onboardingSent", "activationSent"].reduce((k, f) => k + (Number(m[f]) || 0), 0);
+}, 0);
+
+/** Emails the founder the weekly autopilot report when it is due; audited as ops_weekly_report. */
+export async function sendWeeklyReport(now: Date): Promise<NonNullable<OpsWatchdogRun["weeklyReport"]>> {
+  const last = await prisma.auditLog.findFirst({ where: { action: WEEKLY_REPORT_ACTION }, orderBy: { createdAt: "desc" }, select: { createdAt: true } });
+  if (!weeklyReportDue(last?.createdAt ?? null, now)) return "not_due";
+  const to = process.env.SUPPORT_ESCALATION_EMAIL?.trim() || listAdminEmails()[0];
+  if (!to) return "no_recipient";
+  const week = new Date(now.getTime() - 7 * 86_400_000);
+  const twoWeeks = new Date(now.getTime() - 14 * 86_400_000);
+  const since = { createdAt: { gte: week } };
+  const [leads, usersNow, usersBefore, current, recovered, alerts, followUps, notices] = await Promise.all([
+    prisma.lead.findMany({ where: { source: { in: SUPPORT_SOURCES }, createdAt: { gte: twoWeeks } }, select: { id: true, name: true, email: true, source: true, createdAt: true, updatedAt: true, fullPayload: true }, take: 2_000 }),
+    prisma.user.count({ where: since }),
+    prisma.user.count({ where: { createdAt: { gte: twoWeeks, lt: week } } }),
+    readSupportOverview(now),
+    prisma.auditLog.count({ where: { action: OPS_RECOVERED_ACTION, ...since } }),
+    prisma.auditLog.count({ where: { action: OPS_ALERT_ACTION, ...since } }),
+    prisma.auditLog.count({ where: { action: "support_incident_followup", ...since } }),
+    prisma.auditLog.findMany({ where: { action: CUSTOMER_NOTICES_HEARTBEAT, ...since }, select: { metadata: true }, take: 500 }),
+  ]);
+  const rows = (from: Date, to: Date) => leads.filter((r) => r.createdAt >= from && r.createdAt < to).map((r) => ({ ...r, createdAt: r.createdAt.toISOString(), updatedAt: r.updatedAt.toISOString() }));
+  const thisWeek = supportOverview(rows(week, new Date(now.getTime() + 1)), {});
+  const lastWeek = supportOverview(rows(twoWeeks, week), {});
+  const report = composeWeeklyReport({
+    weekEnding: now,
+    thisWeek: weekNumbers(thisWeek, usersNow),
+    lastWeek: weekNumbers(lastWeek, usersBefore),
+    waitingOnYou: current?.waitingOnYou ?? 0,
+    topTopics: thisWeek.byTopic,
+    knowledgeGaps: thisWeek.knowledgeGaps,
+    notSolvedNotes: thisWeek.notSolved.flatMap((c) => (c.ratingComment ? [c.ratingComment] : [])),
+    ops: { repairs: recovered, failedRepairs: alerts, unusualActivity: (current?.unusualActivity ?? []).map((u) => u.detail), incidentFollowUps: followUps, customerNotices: sumNotices(notices) },
+  });
+  await logAudit({ action: WEEKLY_REPORT_ACTION, actor: "system", metadata: { conversations: thisWeek.conversations, passedToYou: thisWeek.passedToYou, signups: usersNow } });
+  await sendSupportEmail({ to, subject: report.subject, text: report.text });
+  return "sent";
 }
