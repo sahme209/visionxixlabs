@@ -84,7 +84,7 @@ export function PipelineSpeedCard({ canCancel }: { canCancel: boolean }) {
   const report = data?.report ?? null;
   const s = report?.summary;
   return (
-    <section aria-label="Pipeline speed" className="mb-6 rounded-xl border border-white/8 bg-[#0d0d0d] p-4">
+    <section aria-label="Pipeline speed" className="mb-6 mt-4 rounded-xl border border-white/8 bg-[#0d0d0d] p-4">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h2 className="text-sm font-medium text-zinc-100">Pipeline speed · last 7 days</h2>
