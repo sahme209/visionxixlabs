@@ -10,6 +10,7 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { durationLabel } from "@/lib/hosting/hostingDisplay";
 import { LogViewer } from "./LogViewer";
+import { AnalyticsTab, UploadsPanel, type UploadRow } from "./DataTabs";
 import { api, DNS_STATE, errorText, Meter, RolloutPill, SERVER_HEALTH, shortSha, Sparkline, StatusDot, StatusPill, timeAgo } from "./hostingUi";
 import type { OverviewServer } from "./HostingOverview";
 import { AlertsPanel, LogDrainPanel, RoutingPanel, AppVariablesPanel, AutomationPanel, FiringAlerts, JobsTab, ObservabilityTab, OpsStrip, ScalingTab, type Ops, type OpsAction, type Range } from "./OpsTabs";
@@ -24,9 +25,9 @@ interface Env { targetId: string; environmentId: string; environmentName: string
 interface Point { at: string; cpuPercent: number; memoryPercent: number; diskPercent: number }
 interface Metrics { serverId: string; serverName: string; points: Point[]; latest: { cpuPercent: number; memoryUsedMb: number; memoryTotalMb: number; diskUsedMb: number; diskTotalMb: number } | null; apps: Array<{ slot: string; points: Array<{ at: string; cpuPercent: number | null; memoryMb: number | null }> }> }
 interface App { id: string; name: string; slug: string; repositoryFullName: string; buildMode: string; dockerfilePath: string; imageRepository: string; rootDirectory: string; installCommand: string | null; buildCommand: string | null; startCommand: string | null; port: number; healthPath: string; previewsEnabled: boolean; previewServerId: string | null; secretNames: string[]; createdAt: string }
-interface Detail { app: App; environments: Env[]; releases: Rollout[]; previews: Rollout[]; metrics: Metrics[]; availableSecrets: string[]; allEnvironments: Array<{ id: string; name: string; slug: string; tier: string }>; canEdit: boolean }
+interface Detail { app: App; environments: Env[]; releases: Rollout[]; previews: Rollout[]; uploads: UploadRow[]; metrics: Metrics[]; availableSecrets: string[]; allEnvironments: Array<{ id: string; name: string; slug: string; tier: string }>; canEdit: boolean }
 
-const TABS = [["deployments", "Deployments"], ["observability", "Observability"], ["previews", "Previews"], ["logs", "Logs"], ["domains", "Domains"], ["environment", "Environment"], ["scaling", "Scaling"], ["jobs", "Jobs"], ["metrics", "Server"], ["settings", "Settings"]] as const;
+const TABS = [["deployments", "Deployments"], ["observability", "Observability"], ["analytics", "Analytics"], ["previews", "Previews"], ["logs", "Logs"], ["domains", "Domains"], ["environment", "Environment"], ["scaling", "Scaling"], ["jobs", "Jobs"], ["metrics", "Server"], ["settings", "Settings"]] as const;
 type TabId = (typeof TABS)[number][0];
 const IN_PROGRESS = new Set(["pending", "building", "pulling", "starting"]);
 
@@ -69,7 +70,7 @@ export function AppPage({ appId, initialTab, initialDeployRef, notice, initialRo
     let stop = false; let timer: ReturnType<typeof setTimeout> | undefined;
     const loop = async () => {
       const d = await load();
-      const active = d ? [...d.releases, ...d.previews].some((r) => IN_PROGRESS.has(r.status)) : false;
+      const active = d ? [...d.releases, ...d.previews, ...(d.uploads ?? [])].some((r) => IN_PROGRESS.has(r.status)) : false;
       if (!stop) timer = setTimeout(loop, active ? 3000 : 15000);
     };
     timer = setTimeout(loop, 0);
@@ -201,6 +202,7 @@ export function AppPage({ appId, initialTab, initialDeployRef, notice, initialRo
       <div role="tabpanel" id={`hosting-panel-${tab}`} aria-labelledby={`hosting-tab-${tab}`} className="mt-6">
         {tab === "deployments" && <Deployments data={data} selected={selectedRollout} onSelect={setSelectedRollout} onRollback={rollback} busy={busy} />}
         {tab === "observability" && <ObservabilityTab ops={ops} range={range} setRange={setRange} />}
+        {tab === "analytics" && <AnalyticsTab appId={data.app.id} />}
         {tab === "scaling" && <ScalingTab ops={ops} act={opsAction} busy={busy} />}
         {tab === "jobs" && <JobsTab ops={ops} act={opsAction} busy={busy} />}
         {tab === "previews" && <Previews data={data} selected={selectedRollout} onSelect={setSelectedRollout} />}
@@ -274,24 +276,35 @@ function Deployments({ data, selected, onSelect, onRollback, busy }: { data: Det
 const ROLLOUT_LABEL: Record<string, string> = { pending: "Queued", building: "Building", pulling: "Downloading image", starting: "Starting and checking health", healthy: "Live", failed: "Failed; the previous version kept serving", superseded: "Replaced by a newer deploy", removed: "Removed" };
 
 function Previews({ data, selected, onSelect }: { data: Detail; selected: string | null; onSelect: (id: string | null) => void }) {
-  const shown = selected && data.previews.some((r) => r.id === selected) ? selected : data.previews.find((p) => !p.removedAt)?.id ?? null;
-  if (!data.app.previewsEnabled) return <p className="text-sm text-zinc-400">Pull-request previews are off for this app. Turn them on under Settings.</p>;
-  if (data.previews.length === 0) return <p className="text-sm text-zinc-400">No previews yet. Open a pull request in {data.app.repositoryFullName} and V19 builds it on your server with its own HTTPS address. Forks never get a preview.</p>;
+  const uploads = data.uploads ?? [];
+  const shownUpload = selected && uploads.some((u) => u.id === selected) ? selected : null;
+  const uploadPanel = <UploadsPanel uploads={uploads} appSlug={data.app.slug} selected={shownUpload} onSelect={onSelect} />;
+  const uploadLog = shownUpload ? <LogViewer key={shownUpload} rolloutId={shownUpload} title="Folder deployment build and output" linkTab="previews" /> : null;
+  const shown = shownUpload ? null : selected && data.previews.some((r) => r.id === selected) ? selected : data.previews.find((p) => !p.removedAt)?.id ?? null;
+  let prs: ReactNode;
+  if (!data.app.previewsEnabled) prs = <p className="text-sm text-zinc-400">Pull-request previews are off for this app. Turn them on under Settings.</p>;
+  else if (data.previews.length === 0) prs = <p className="text-sm text-zinc-400">No previews yet. Open a pull request in {data.app.repositoryFullName} and V19 builds it on your server with its own HTTPS address. Forks never get a preview.</p>;
+  else prs = (
+    <ul className="space-y-2" aria-label="Pull-request previews">
+      {data.previews.map((p) => (
+        <li key={p.id} className={`hosting-card p-3 ${shown === p.id ? "border-white/20" : ""}`}>
+          <button type="button" className="block w-full text-left" onClick={() => onSelect(p.id)} aria-pressed={shown === p.id}>
+            <span className="flex items-center gap-2 text-sm"><span className="text-zinc-400">#{p.pullRequestNumber}</span><span className="truncate text-zinc-100">{p.pullRequestTitle || p.branch}</span><span className="ml-auto"><RolloutPill status={p.status} /></span></span>
+            <span className="hosting-mono mt-1 block text-xs text-zinc-400">{p.branch} · {shortSha(p.commitSha)} · {timeAgo(p.createdAt)}</span>
+          </button>
+          {p.url && p.status === "healthy" && <a href={p.url} target="_blank" rel="noreferrer" className="hosting-mono mt-2 block truncate text-xs text-zinc-200 hover:text-white">{p.url.replace("https://", "")} ↗</a>}
+          {p.removedAt && <p className="mt-1 text-xs text-zinc-500">Pull request closed; preview removed {timeAgo(p.removedAt)}.</p>}
+        </li>
+      ))}
+    </ul>
+  );
   return (
     <div className="grid gap-6 xl:grid-cols-[minmax(0,26rem)_minmax(0,1fr)]">
-      <ul className="space-y-2" aria-label="Pull-request previews">
-        {data.previews.map((p) => (
-          <li key={p.id} className={`hosting-card p-3 ${shown === p.id ? "border-white/20" : ""}`}>
-            <button type="button" className="block w-full text-left" onClick={() => onSelect(p.id)} aria-pressed={shown === p.id}>
-              <span className="flex items-center gap-2 text-sm"><span className="text-zinc-400">#{p.pullRequestNumber}</span><span className="truncate text-zinc-100">{p.pullRequestTitle || p.branch}</span><span className="ml-auto"><RolloutPill status={p.status} /></span></span>
-              <span className="hosting-mono mt-1 block text-xs text-zinc-400">{p.branch} · {shortSha(p.commitSha)} · {timeAgo(p.createdAt)}</span>
-            </button>
-            {p.url && p.status === "healthy" && <a href={p.url} target="_blank" rel="noreferrer" className="hosting-mono mt-2 block truncate text-xs text-zinc-200 hover:text-white">{p.url.replace("https://", "")} ↗</a>}
-            {p.removedAt && <p className="mt-1 text-xs text-zinc-500">Pull request closed; preview removed {timeAgo(p.removedAt)}.</p>}
-          </li>
-        ))}
-      </ul>
-      <div className="min-w-0">{shown && <LogViewer key={shown} rolloutId={shown} title="Preview build and output" linkTab="previews" />}</div>
+      <div className="space-y-6">
+        <section><h3 className="mb-2 text-xs font-medium uppercase tracking-wide text-zinc-400">Pull requests</h3>{prs}</section>
+        {uploadPanel}
+      </div>
+      <div className="min-w-0">{uploadLog ?? (shown && <LogViewer key={shown} rolloutId={shown} title="Preview build and output" linkTab="previews" />)}</div>
     </div>
   );
 }

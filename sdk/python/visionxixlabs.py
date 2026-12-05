@@ -578,6 +578,25 @@ class VisionXIXLabs:
         body: Dict[str, Any] = {"audience": audience} if audience else {}
         return self._post(f"/api/v1/governance/requests/{quote(request_id, safe='')}/credentials", body)
 
+    # ------------------------------- V19 Hosting
+
+    def deploy_hosting_folder(self, app: str, archive: bytes, message: Optional[str] = None) -> Dict[str, Any]:
+        """POST /api/v1/hosting/apps/{app}/deployments — deploy a folder (a gzip'd tar without a top folder, at
+        most 50 MB) to the app's preview server. Returns {"data": {"id", "url", "status", ...}}. Production still
+        goes through Git and the deploy gates. Scope: deploy:request."""
+        from urllib.parse import quote
+        headers = {"Content-Type": "application/gzip"}
+        if message:
+            headers["X-V19-Message"] = message[:120]
+        return self._execute("POST", f"/api/v1/hosting/apps/{quote(app, safe='')}/deployments", None, headers, raw_body=archive)
+
+    def get_hosting_deployment(self, deployment_id: str, after: Optional[str] = None) -> Dict[str, Any]:
+        """GET /api/v1/hosting/deployments/{id} — status, address and log lines after `after` (a log line id)
+        of one folder deployment. Scope: deploy:request."""
+        from urllib.parse import quote
+        query = f"?after={quote(after, safe='')}" if after else ""
+        return self._get(f"/api/v1/hosting/deployments/{quote(deployment_id, safe='')}{query}")
+
     # ------------------------------- internals
 
     def _get(self, path: str) -> Dict[str, Any]:
@@ -587,7 +606,8 @@ class VisionXIXLabs:
         return self._execute("POST", path, body, extra_headers)
 
     def _execute(
-        self, method: str, path: str, body: Optional[Dict[str, Any]], extra_headers: Optional[Dict[str, str]] = None
+        self, method: str, path: str, body: Optional[Dict[str, Any]], extra_headers: Optional[Dict[str, str]] = None,
+        raw_body: Optional[bytes] = None,
     ) -> Dict[str, Any]:
         url = f"{self.base_url}{path}"
         data: Optional[bytes] = None
@@ -598,6 +618,8 @@ class VisionXIXLabs:
         if body is not None:
             data = json.dumps(body).encode("utf-8")
             headers["Content-Type"] = "application/json"
+        if raw_body is not None:
+            data = raw_body
         if extra_headers:
             headers.update(extra_headers)
 

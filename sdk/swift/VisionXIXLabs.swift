@@ -550,6 +550,28 @@ public struct VisionXIXLabs {
         return constantTimeEqual(expectedBytes, signatureHex)
     }
 
+    // MARK: - V19 Hosting
+
+    /// POST /api/v1/hosting/apps/{app}/deployments — deploy a folder (a gzip'd tar without a top folder, at most
+    /// 50 MB) to the app's preview server at its own HTTPS address. Scope: deploy:request.
+    public func deployHostingFolder(app: String, archive: Data, message: String? = nil) async throws -> HostingFolderDeploymentResponse {
+        let escaped = app.addingPercentEncoding(withAllowedCharacters: .alphanumerics.union(CharacterSet(charactersIn: "-_"))) ?? app
+        var req = URLRequest(url: URL(string: "\(baseUrl.absoluteString.trimmingCharacters(in: CharacterSet(charactersIn: "/")))/api/v1/hosting/apps/\(escaped)/deployments")!)
+        req.httpMethod = "POST"
+        req.setValue("Bearer \(apiKey)", forHTTPHeaderField: "Authorization")
+        req.setValue("application/gzip", forHTTPHeaderField: "Content-Type")
+        req.setValue("VisionXIXLabs-Swift/1.0", forHTTPHeaderField: "User-Agent")
+        if let message, !message.isEmpty { req.setValue(String(message.prefix(120)), forHTTPHeaderField: "X-V19-Message") }
+        req.httpBody = archive
+        return try await execute(req)
+    }
+
+    /// GET /api/v1/hosting/deployments/{id} — status, address and log lines after `after` of one folder deployment.
+    public func getHostingDeployment(id: String, after: String? = nil) async throws -> HostingDeploymentStatusResponse {
+        if let after { return try await get("/api/v1/hosting/deployments/\(id)", query: ["after": after]) }
+        return try await get("/api/v1/hosting/deployments/\(id)")
+    }
+
     // MARK: - Internal HTTP
 
     private func get<T: Decodable>(_ path: String) async throws -> T {
@@ -918,6 +940,45 @@ public struct ErrorBudgetResetResponse: Decodable {
     public struct Data: Decodable { public let environment: String; public let service: String; public let resetAt: String; public let wasExhausted: Bool; public let verdict: String?; public let deploysBlocked: Bool? }
     public let ok: Bool
     public let data: Data
+}
+
+/// One folder deployment made with deployHostingFolder (`vxl host deploy`).
+public struct HostingFolderDeployment: Decodable {
+    public let id: String
+    public let appId: String
+    public let appSlug: String
+    public let slot: String
+    /// pending | building | pulling | starting | healthy | failed | removed
+    public let status: String
+    public let reason: String?
+    /// Its own HTTPS address, or nil while the server has no public IP.
+    public let url: String?
+    public let sha256: String
+    public let label: String
+    public let createdAt: String
+    public let finishedAt: String?
+    public let removedAt: String?
+}
+
+public struct HostingFolderDeploymentResponse: Decodable {
+    public let ok: Bool
+    public let data: HostingFolderDeployment
+}
+
+public struct HostingDeploymentLogLine: Decodable {
+    public let id: String
+    public let stream: String
+    public let text: String
+    public let at: String
+}
+
+public struct HostingDeploymentStatusResponse: Decodable {
+    public struct Payload: Decodable {
+        public let deployment: HostingFolderDeployment
+        public let logs: [HostingDeploymentLogLine]
+    }
+    public let ok: Bool
+    public let data: Payload
 }
 
 public struct DeploymentStatusResponse: Decodable {

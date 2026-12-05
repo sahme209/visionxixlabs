@@ -126,6 +126,23 @@ whether pull requests get previews. It is placed into environments (environment 
   lines per app as NDJSON with `X-V19-Signature`, to public addresses only, 4-second timeout, no retry; the
   last outcome is stored only when it changes. Settings → Log drain, with Send test line.
 
+## CLI deploys, databases and web analytics (December 5, fourth round)
+
+- **Folder deploys.** `vxl host deploy [folder] --app` packs a deterministic USTAR gzip (skips VCS, deps,
+  caches, `.env*`, keys, `.v19ignore`/`.gitignore`) and posts it to `/api/v1/hosting/apps/{app}/deployments`
+  (`deploy:request` scope). `HostingUpload` keeps the bytes until the server built them; the rollout has kind
+  `upload`, slot `<app>-u-<7>`, runs on the preview server with dev variables, no secrets, and is protected
+  like a preview. Newest 5 per app stay. `checkUpload` validates gzip/ustar/size; the agent's source archive
+  for an upload is the uploaded tar itself.
+- **Databases.** `HostingDatabase` (password encrypted). The agent (0.4.0) runs `v19-db-<slug>` from a pinned
+  `postgres:17-alpine` or `redis:7-alpine`, volumes for data and backups, private network only. Backups via
+  `pg_dump -Fc` or `BGSAVE` copy, tokens `m<ms>`/`d<YYYYMMDD>` remembered on the server so each runs once,
+  pruned to `backupKeep`. Restore via `pg_restore --clean` or replacing `dump.rdb` and restarting. Linked
+  release rollouts (`databaseServes`) get the connection URL as an extra secret.
+- **Web analytics.** The agent adds per-slot page views/visitors/top pages/referrers/devices/browsers/OS to its
+  per-minute traffic read (HTML GETs, 2xx/304, no bots); visitors are a daily-salted hash kept in memory.
+  `HostingAnalyticsSample` rows (30 days); `appAnalytics` summarizes 24h/7d/30d against the period before.
+
 ## Settings and secrets
 
 - Plain configuration variables of the environment are sent with the rollout (as today for workflows).

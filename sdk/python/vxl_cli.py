@@ -26,6 +26,7 @@ Usage:
     vxl listen --port 8080 --secret <endpoint-secret>
     vxl audit export --format csv --since 2026-11-01 --out audit.csv
     vxl verify --env production [--commit <sha>]
+    vxl host deploy ./my-app --app web         # deploy a folder; prints its own HTTPS address
 
 Every subcommand accepts `--json` to emit machine-readable output for
 piping into jq / scripts. Exit codes are stable:
@@ -48,7 +49,11 @@ Designed to drop into CI:
 from __future__ import annotations
 
 import argparse
+import fnmatch
+import gzip
 import hashlib
+import io
+import tarfile
 import hmac
 import http.server
 import json
@@ -460,6 +465,133 @@ def cmd_deploy(args: argparse.Namespace) -> None:
         ok = status.get("conclusion") == "success"
         print(color(f"✓ Deployed ({status.get('conclusion')})", ANSI_GREEN) if ok else color(f"✗ Deployment {status.get('conclusion')}", ANSI_RED))
     sys.exit(EXIT_OK if status.get("status") == "completed" and status.get("conclusion") == "success" else EXIT_COMMAND_FAILED)
+
+
+# ============================ host deploy (V19 Hosting) ============================
+
+# Never uploaded, whatever the ignore file says: version control, dependencies, build output and local secrets.
+ALWAYS_SKIP_DIRS = {".git", ".hg", ".svn", "node_modules", ".next", ".turbo", ".vercel", "__pycache__", ".venv", "venv", ".pytest_cache", ".mypy_cache"}
+ALWAYS_SKIP_FILES = (".env", ".env.*", "*.pem", "*.key", ".DS_Store")
+HOST_UPLOAD_MAX = 50 * 1024 * 1024
+
+
+def read_ignore_patterns(folder: str) -> list:
+    """Patterns from .v19ignore, or .gitignore when there is none (simple glob lines; ! negation is not supported)."""
+    for name in (".v19ignore", ".gitignore"):
+        path = os.path.join(folder, name)
+        if os.path.isfile(path):
+            with open(path, "r", encoding="utf-8", errors="replace") as f:
+                return [ln.strip() for ln in f if ln.strip() and not ln.lstrip().startswith(("#", "!"))]
+    return []
+
+
+def ignored(rel: str, is_dir: bool, patterns: list) -> bool:
+    name = rel.rsplit("/", 1)[-1]
+    if is_dir and name in ALWAYS_SKIP_DIRS:
+        return True
+    if not is_dir and any(fnmatch.fnmatch(name, p) for p in ALWAYS_SKIP_FILES) and name not in (".env.example", ".env.sample"):
+        return True
+    for raw in patterns:
+        pat = raw.rstrip("/")
+        dir_only = raw.endswith("/")
+        if dir_only and not is_dir:
+            continue
+        anchored = pat.startswith("/") or "/" in pat
+        pat = pat.lstrip("/")
+        if anchored:
+            if fnmatch.fnmatch(rel, pat) or fnmatch.fnmatch(rel, pat + "/*"):
+                return True
+        elif fnmatch.fnmatch(name, pat):
+            return True
+    return False
+
+
+def pack_folder(folder: str) -> tuple:
+    """The folder as a gzip'd tar without a top folder, the files it holds, and the files left out."""
+    patterns = read_ignore_patterns(folder)
+    buf = io.BytesIO()
+    included, skipped = 0, 0
+    with gzip.GzipFile(fileobj=buf, mode="wb", mtime=0) as gz:
+        with tarfile.open(fileobj=gz, mode="w", format=tarfile.USTAR_FORMAT) as tar:
+            for root, dirs, files in os.walk(folder):
+                rel_root = os.path.relpath(root, folder).replace(os.sep, "/")
+                rel_root = "" if rel_root == "." else rel_root
+                keep_dirs = []
+                for d in sorted(dirs):
+                    rel = f"{rel_root}/{d}" if rel_root else d
+                    if ignored(rel, True, patterns) or os.path.islink(os.path.join(root, d)):
+                        skipped += 1
+                    else:
+                        keep_dirs.append(d)
+                dirs[:] = keep_dirs
+                for name in sorted(files):
+                    rel = f"{rel_root}/{name}" if rel_root else name
+                    full = os.path.join(root, name)
+                    if ignored(rel, False, patterns) or os.path.islink(full) or not os.path.isfile(full):
+                        skipped += 1
+                        continue
+                    info = tar.gettarinfo(full, arcname=rel)
+                    info.uid = info.gid = 0
+                    info.uname = info.gname = ""
+                    info.mtime = 0
+                    with open(full, "rb") as f:
+                        tar.addfile(info, f)
+                    included += 1
+    return buf.getvalue(), included, skipped
+
+
+HOST_DONE = {"healthy", "failed", "removed", "superseded"}
+
+
+def cmd_host_deploy(args: argparse.Namespace) -> None:
+    """Deploy a folder to V19 Hosting: upload it, follow the build and print the deployment's own HTTPS address.
+
+    Exits 0 when the deployment is live, 1 when it failed or --timeout passed, 3 on an API error.
+    """
+    folder = os.path.abspath(args.folder)
+    if not os.path.isdir(folder):
+        die(f"{args.folder} is not a folder.")
+    archive, included, skipped = pack_folder(folder)
+    if included == 0:
+        die("Nothing to upload: every file is ignored (see .v19ignore or .gitignore).")
+    if len(archive) > HOST_UPLOAD_MAX:
+        die(f"The folder is {len(archive) // 1048576} MB compressed; the limit is 50 MB. Add a .v19ignore to leave out build output and dependencies.")
+    client = make_client(args.api_key, args.base_url)
+    if not args.json:
+        print(color(f"Uploading {included} files ({max(1, len(archive) // 1024)} KB, {skipped} left out) to {args.app}", ANSI_DIM))
+    created = handle_api_call(lambda: client.deploy_hosting_folder(args.app, archive, args.message))
+    deployment = created.get("data") or {}
+    dep_id = deployment.get("id")
+    if not dep_id:
+        die("V19 did not return a deployment id.", EXIT_API_ERROR)
+    if not args.json:
+        print(color(f"Deployment {dep_id}", ANSI_BOLD) + (f" · {deployment.get('url')}" if deployment.get("url") else ""))
+    if args.no_wait:
+        if args.json:
+            emit_json(deployment)
+        sys.exit(EXIT_OK)
+    deadline = time.time() + args.timeout
+    after: Optional[str] = None
+    status = deployment
+    while time.time() < deadline:
+        time.sleep(args.poll_seconds)
+        data = handle_api_call(lambda: client.get_hosting_deployment(dep_id, after)).get("data") or {}
+        status = data.get("deployment") or status
+        for line in data.get("logs") or []:
+            after = line.get("id") or after
+            if not args.json:
+                print(color(f"[{line.get('stream')}] ", ANSI_DIM) + str(line.get("text", "")))
+        if status.get("status") in HOST_DONE:
+            break
+    if args.json:
+        emit_json(status)
+    elif status.get("status") == "healthy":
+        print(color(f"✓ Live at {status.get('url') or '(the server has no public IP yet)'}", ANSI_GREEN))
+    elif status.get("status") in HOST_DONE:
+        print(color(f"✗ Deployment {status.get('status')}: {status.get('reason') or 'see the log above'}", ANSI_RED))
+    else:
+        print(color(f"✗ Still {status.get('status')} after {args.timeout}s. Follow it in V19 → Hosting → {args.app} → Previews.", ANSI_RED))
+    sys.exit(EXIT_OK if status.get("status") == "healthy" else EXIT_COMMAND_FAILED)
 
 
 def cmd_runbook_run(args: argparse.Namespace) -> None:
@@ -1377,6 +1509,16 @@ def build_parser() -> argparse.ArgumentParser:
     p_deploy.add_argument("--timeout", type=int, default=1800, help="Seconds to wait with --wait (default 1800).")
     p_deploy.add_argument("--poll-seconds", type=int, default=10, help=argparse.SUPPRESS)
 
+    p_host = sub.add_parser("host", help="V19 Hosting commands.")
+    p_host_sub = p_host.add_subparsers(dest="host_cmd", required=True)
+    p_host_deploy = p_host_sub.add_parser("deploy", help="Deploy a folder to its own HTTPS address on the app's preview server (needs deploy:request). Exits 1 if it fails.")
+    p_host_deploy.add_argument("folder", nargs="?", default=".", help="Folder to deploy (default: the current folder). .v19ignore or .gitignore lines are left out, and so are .git, node_modules and .env files.")
+    p_host_deploy.add_argument("--app", required=True, help="The hosted app's slug (or id).")
+    p_host_deploy.add_argument("--message", "-m", default=None, help="A label for this deployment (at most 120 characters).")
+    p_host_deploy.add_argument("--no-wait", action="store_true", help="Return after the upload instead of following the build.")
+    p_host_deploy.add_argument("--timeout", type=int, default=1800, help="Seconds to follow the build (default 1800).")
+    p_host_deploy.add_argument("--poll-seconds", type=float, default=2, help=argparse.SUPPRESS)
+
     p_audit = sub.add_parser("audit", help="Audit log commands (needs audit:read).")
     p_audit_sub = p_audit.add_subparsers(dest="audit_cmd", required=True)
     p_audit_export = p_audit_sub.add_parser("export", help="Export the audit log as CSV or NDJSON, oldest first.")
@@ -1467,6 +1609,9 @@ def dispatch(args: argparse.Namespace) -> None:
         return cmd_verify(args)
     if args.cmd == "guard":
         return cmd_guard_config(args) if getattr(args, "guard_cmd", None) == "config" else cmd_guard(args)
+    if args.cmd == "host":
+        if args.host_cmd == "deploy":
+            return cmd_host_deploy(args)
     if args.cmd == "deploy-token":
         return cmd_deploy_token(args)
     if args.cmd == "runbook":
