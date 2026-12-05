@@ -1,17 +1,19 @@
 // @vitest-environment node
-import { describe, expect, it } from "vitest";
-import configuration from "../../next.config";
+import { describe, expect, it, vi } from "vitest";
+
+const nav = vi.hoisted(() => ({ permanentRedirect: vi.fn() }));
+vi.mock("next/navigation", () => nav);
+
+import RetiredInsights from "../insights/page";
+import RetiredInsightArticle from "../insights/[...slug]/page";
 import sitemap from "../sitemap";
 
 describe("retired consultancy-era insights articles", () => {
-  it("sends every old /insights URL to /why permanently", async () => {
-    const redirects = await configuration("phase-production-build").redirects!();
-    expect(redirects).toEqual(
-      expect.arrayContaining([
-        { source: "/insights", destination: "/why", permanent: true },
-        { source: "/insights/:slug*", destination: "/why", permanent: true },
-      ]),
-    );
+  it("sends /insights and every old article URL to /why permanently", () => {
+    RetiredInsights();
+    RetiredInsightArticle();
+    expect(nav.permanentRedirect).toHaveBeenCalledTimes(2);
+    expect(nav.permanentRedirect.mock.calls.every(([to]) => to === "/why")).toBe(true);
   });
 
   it("keeps /insights out of the sitemap", async () => {
