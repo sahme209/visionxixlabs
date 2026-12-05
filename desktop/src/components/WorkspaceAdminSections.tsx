@@ -52,10 +52,45 @@ const API_KEY_ERRORS: Record<string, string> = {
   allowed_ips_invalid: "Allowed IP addresses must be addresses or CIDR ranges, separated by commas.",
 };
 
+type ScopeId = (typeof API_KEY_SCOPE_LABELS)[number]["id"];
+/** The permissions grouped by what the key is for, so a person scans four short lists instead of one long one. */
+const GROUPED_SCOPES: ReadonlyArray<{ title: string; scopes: readonly ScopeId[] }> = [
+  { title: "AI agents and approvals", scopes: ["governance:request", "governance:read", "runbook:request", "policy:propose"] },
+  { title: "CI and deployments", scopes: ["deploy:request", "deploy:outputs", "deploy:annotate", "checks:report", "pipeline:read", "release_gate:read", "config:read", "secrets:read", "badge:manage"] },
+  { title: "Changes, incidents and reliability", scopes: ["change:submit", "change:record", "change:observe", "change:contracts", "freeze:start", "slo:report", "slo:manage", "cert:read", "cert:manage"] },
+  { title: "Audit, identity, cost and webhooks", scopes: ["audit:read", "audit:streams", "scim:provision", "usage:read", "webhook:read"] },
+];
+/** Any permission added later without a group still shows, under "Other", rather than silently disappearing. */
+export const SCOPE_GROUPS: ReadonlyArray<{ title: string; scopes: readonly string[] }> = (() => {
+  const grouped = new Set<string>(GROUPED_SCOPES.flatMap((g) => g.scopes));
+  const other = API_KEY_SCOPE_LABELS.map((s) => s.id).filter((id) => !grouped.has(id));
+  return other.length ? [...GROUPED_SCOPES, { title: "Other", scopes: other }] : GROUPED_SCOPES;
+})();
+/** One-click starting points for the most common keys. A person can still tick or untick anything after. */
+const SCOPE_PRESETS: ReadonlyArray<{ label: string; scopes: readonly ScopeId[] }> = [
+  { label: "Coding agent", scopes: ["governance:read", "governance:request"] },
+  { label: "CI pipeline", scopes: ["governance:read", "deploy:request", "deploy:outputs", "checks:report"] },
+  { label: "SIEM export", scopes: ["audit:read"] },
+];
+const SCOPE_LABEL = new Map<string, string>(API_KEY_SCOPE_LABELS.map((s) => [s.id, s.label]));
+const DAY = 86_400_000;
+
+/** Expiry in words with a colour: amber inside a week, so a key about to stop working is noticed before CI breaks. */
+function expiryText(iso: string | null, now: number): { text: string; tone: string } {
+  if (!iso) return { text: "no expiry", tone: "text-zinc-500" };
+  const left = Date.parse(iso) - now;
+  if (!Number.isFinite(left)) return { text: "expiry unknown", tone: "text-zinc-500" };
+  const days = Math.ceil(left / DAY);
+  if (days <= 1) return { text: "expires within a day", tone: "text-amber-300" };
+  if (days <= 7) return { text: `expires in ${days} days`, tone: "text-amber-300" };
+  return { text: `expires ${new Date(iso).toLocaleDateString()}`, tone: "text-zinc-500" };
+}
+
 /** Settings → API keys. Owners and admins create (secret shown once) and revoke keys. */
 export function ApiKeysSection({ canManage }: { canManage: boolean }) {
   const [attempt, setAttempt] = useState(0);
   const load = useLoad(() => desktopClient.listApiKeys(), attempt);
+  const [creating, setCreating] = useState(false);
   const [name, setName] = useState("");
   const [scopes, setScopes] = useState<string[]>(["governance:read", "governance:request"]);
   const [days, setDays] = useState(30);
@@ -65,6 +100,7 @@ export function ApiKeysSection({ canManage }: { canManage: boolean }) {
   const [error, setError] = useState<string | null>(null);
   const [created, setCreated] = useState<{ name: string; plaintext: string } | null>(null);
   const [copied, setCopied] = useState(false);
+  const [confirmRevoke, setConfirmRevoke] = useState<string | null>(null);
   const reload = useCallback(() => setAttempt((a) => a + 1), []);
 
   if (!canManage) return <p className="text-sm text-zinc-400">Only workspace owners and admins can manage API keys.</p>;
@@ -75,7 +111,7 @@ export function ApiKeysSection({ canManage }: { canManage: boolean }) {
       const r = await desktopClient.createApiKey({ name: name.trim(), scopes, expiresInDays: days, env, ...(allowedIps.trim() ? { allowedIps: allowedIps.trim() } : {}) });
       if (!r.ok) { setError(API_KEY_ERRORS[r.error] ?? "The key wasn't created. Try again shortly."); return; }
       setCreated({ name: name.trim(), plaintext: r.data.apiKey.plaintext });
-      setName("");
+      setName(""); setCreating(false);
       reload();
     } finally { setBusy(false); }
   };
@@ -83,7 +119,8 @@ export function ApiKeysSection({ canManage }: { canManage: boolean }) {
     setBusy(true); setError(null);
     try {
       const r = await desktopClient.revokeApiKey(key.id);
-      if (!r.ok && r.error !== "not_found") { setError("The key wasn't revoked. Try again shortly."); return; }
+      if (!r.ok && r.error !== "not_found") { setError(`${key.name} wasn't revoked. Try again shortly.`); return; }
+      setConfirmRevoke(null);
       reload();
     } finally { setBusy(false); }
   };
@@ -91,6 +128,7 @@ export function ApiKeysSection({ canManage }: { canManage: boolean }) {
     if (!created) return;
     try { await navigator.clipboard.writeText(created.plaintext); setCopied(true); } catch { setCopied(false); }
   };
+  const daysValid = Number.isInteger(days) && days >= 1 && days <= 90;
 
   const now = Date.now();
   const active = load.state === "ready" ? load.data.apiKeys.filter((k) => !k.revokedAt && (!k.expiresAt || Date.parse(k.expiresAt) > now)) : [];
@@ -98,7 +136,7 @@ export function ApiKeysSection({ canManage }: { canManage: boolean }) {
 
   return (
     <div data-settings-api-keys className="space-y-5">
-      <p className="text-xs leading-5 text-zinc-400">Keys let CI pipelines and AI agents ask V19 before acting, request governed deploys, report checks, or read the V19 secrets a running deployment needs. A key gets only the permissions you tick and always expires. Whoever creates a key can&apos;t approve requests made with it while the workspace has another owner or admin.</p>
+      <p className="text-xs leading-5 text-zinc-400">Keys let CI pipelines and AI agents ask V19 before acting. A key gets only the permissions you tick and always expires. Whoever creates a key can&apos;t approve requests made with it while the workspace has another owner or admin.</p>
       {created && (
         <div className="rounded-xl border border-emerald-500/20 bg-emerald-500/10 p-4 text-xs text-emerald-100" aria-live="polite">
           <p><strong>{created.name}</strong> was created. Copy the secret now: V19 never shows it again.</p>
@@ -106,42 +144,72 @@ export function ApiKeysSection({ canManage }: { canManage: boolean }) {
           <div className="mt-2 flex gap-2"><button type="button" className={button} onClick={() => void copy()}>{copied ? "Copied" : "Copy secret"}</button><button type="button" className={button} onClick={() => { setCreated(null); setCopied(false); }}>I&apos;ve stored it</button></div>
         </div>
       )}
-      <div className={`${panel} p-4`}>
-        <p className="text-sm text-zinc-200">Create a key</p>
-        <label className="mt-3 block text-xs text-zinc-400">Name<input data-help-id="settings.api-keys.name" value={name} onChange={(e) => setName(e.target.value)} maxLength={80} placeholder="github-actions-deploy" className={field} /></label>
-        <fieldset className="mt-3"><legend className="text-xs text-zinc-400">Permissions</legend>
-          <div className="mt-1 grid gap-1">
-            {API_KEY_SCOPE_LABELS.map((s) => (
-              <label key={s.id} className="flex items-start gap-2 text-xs text-zinc-300">
-                <input type="checkbox" checked={scopes.includes(s.id)} onChange={(e) => setScopes((cur) => e.target.checked ? [...cur, s.id] : cur.filter((x) => x !== s.id))} className="mt-0.5" />
-                <span><span className="font-mono text-zinc-500">{s.id}</span> {s.label}</span>
-              </label>
-            ))}
-          </div>
-        </fieldset>
-        <div className="mt-3 grid grid-cols-2 gap-3">
-          <label className="block text-xs text-zinc-400">Expires after (days)<input type="number" min={1} max={90} value={days} onChange={(e) => setDays(Number(e.target.value))} className={field} /></label>
-          <label className="block text-xs text-zinc-400">Mode<select value={env} onChange={(e) => setEnv(e.target.value === "test" ? "test" : "live")} className={field}><option value="live">Live</option><option value="test">Test</option></select></label>
+      <section aria-labelledby="api-keys-active-title">
+        <div className="flex items-center justify-between gap-3">
+          <h3 id="api-keys-active-title" className="text-sm text-zinc-200">Active keys{load.state === "ready" ? <span className="ml-2 text-xs text-zinc-500">{active.length} of 20</span> : null}</h3>
+          {!creating && <button type="button" data-help-id="settings.api-keys.new" className={button} onClick={() => { setCreating(true); setError(null); }}>New key</button>}
         </div>
-        <label className="mt-3 block text-xs text-zinc-400">Only from these IP addresses (optional, comma separated)<input value={allowedIps} onChange={(e) => setAllowedIps(e.target.value)} placeholder="203.0.113.0/24" className={field} /></label>
-        {error && <p className="mt-3 text-xs text-amber-300">{error}</p>}
-        <button type="button" disabled={busy || !name.trim() || scopes.length === 0} onClick={() => void create()} className={`mt-3 ${button}`}>Create key</button>
-      </div>
-      {load.state === "loading" && <SkeletonRows rows={3} label="Loading keys…" />}
-      {load.state === "error" && <Problem what="This workspace's keys" onRetry={reload} />}
-      {load.state === "ready" && (
-        <div className={panel}>
-          {active.length === 0 ? <p className="p-4 text-xs text-zinc-500">No active keys.</p> : active.map((k) => (
-            <div key={k.id} className="flex items-center gap-4 border-b border-white/4.5 px-4 py-3 last:border-b-0">
-              <div className="min-w-0 flex-1">
-                <p className="text-sm text-zinc-200">{k.name} <span className="font-mono text-xs text-zinc-500">{k.prefix}…</span>{k.env === "test" && <span className="ml-2 text-[11px] text-zinc-500">test</span>}</p>
-                <p className="mt-1 text-xs text-zinc-500">{k.scopes.join(", ")} · created by {k.createdBy} · last used {when(k.lastUsedAt)} · expires {when(k.expiresAt)}{k.allowedCidrs.length ? ` · only from ${k.allowedCidrs.join(", ")}` : ""}</p>
-              </div>
-              <button type="button" disabled={busy} onClick={() => void revoke(k)} className={button} aria-label={`Revoke ${k.name}`}>Revoke</button>
+        <div className="mt-3">
+          {load.state === "loading" && <SkeletonRows rows={3} label="Loading keys…" />}
+          {load.state === "error" && <Problem what="This workspace's keys" onRetry={reload} />}
+          {load.state === "ready" && (
+            <div className={panel}>
+              {active.length === 0 ? <p className="p-4 text-xs text-zinc-500">No active keys. Create one for a CI pipeline or a coding agent with New key.</p> : active.map((k) => {
+                const expiry = expiryText(k.expiresAt, now);
+                return (
+                  <div key={k.id} className="flex flex-wrap items-center gap-4 border-b border-white/4.5 px-4 py-3 last:border-b-0">
+                    <div className="min-w-0 flex-1">
+                      <p className="text-sm text-zinc-200">{k.name} <span className="font-mono text-xs text-zinc-500">{k.prefix}…</span>{k.env === "test" && <span className="ml-2 rounded border border-white/10 px-1.5 text-[11px] text-zinc-400">test</span>}</p>
+                      <p className="mt-1 text-xs text-zinc-500"><span title={k.scopes.map((id) => `${id}: ${SCOPE_LABEL.get(id) ?? id}`).join("\n")}>{k.scopes.length === 1 ? k.scopes[0] : `${k.scopes.length} permissions`}</span> · created by {k.createdBy} · {k.lastUsedAt ? `last used ${when(k.lastUsedAt)}` : "never used"} · <span className={expiry.tone}>{expiry.text}</span>{k.allowedCidrs.length ? ` · only from ${k.allowedCidrs.join(", ")}` : ""}</p>
+                    </div>
+                    {confirmRevoke === k.id
+                      ? <div className="flex items-center gap-2"><span className="text-xs text-zinc-400">Anything using it stops working.</span><button type="button" disabled={busy} onClick={() => void revoke(k)} className="rounded-lg bg-red-500/90 px-3 py-2 text-xs font-medium text-white hover:bg-red-500 disabled:opacity-50">Revoke now</button><button type="button" disabled={busy} onClick={() => setConfirmRevoke(null)} className={button}>Keep</button></div>
+                      : <button type="button" disabled={busy} onClick={() => setConfirmRevoke(k.id)} className={button} aria-label={`Revoke ${k.name}`}>Revoke</button>}
+                  </div>
+                );
+              })}
+              {ended.length > 0 && <p className="border-t border-white/4.5 px-4 py-2 text-[11px] text-zinc-500">{ended.length} revoked or expired {ended.length === 1 ? "key is" : "keys are"} kept for the audit trail.</p>}
             </div>
-          ))}
-          {ended.length > 0 && <p className="border-t border-white/4.5 px-4 py-2 text-[11px] text-zinc-500">{ended.length} revoked or expired {ended.length === 1 ? "key is" : "keys are"} kept for the audit trail.</p>}
+          )}
         </div>
+        {error && !creating && <p role="alert" className="mt-3 text-xs text-amber-300">{error}</p>}
+      </section>
+      {creating && (
+        <section aria-labelledby="api-keys-new-title" className={`${panel} p-4`}>
+          <h3 id="api-keys-new-title" className="text-sm text-zinc-200">New key</h3>
+          <label className="mt-3 block text-xs text-zinc-400">Name<input data-help-id="settings.api-keys.name" value={name} onChange={(e) => setName(e.target.value)} maxLength={80} placeholder="github-actions-deploy" className={field} autoFocus /></label>
+          <fieldset className="mt-4"><legend className="text-xs text-zinc-400">Permissions <span className="text-zinc-500">({scopes.length} ticked)</span></legend>
+            <div className="mt-2 flex flex-wrap items-center gap-2 text-xs text-zinc-500">Start from
+              {SCOPE_PRESETS.map((preset) => <button key={preset.label} type="button" className="rounded-full border border-white/10 px-2.5 py-1 text-zinc-300 hover:bg-white/6" onClick={() => setScopes([...preset.scopes])}>{preset.label}</button>)}
+            </div>
+            <div className="mt-3 grid gap-4 lg:grid-cols-2">
+              {SCOPE_GROUPS.map((group) => (
+                <div key={group.title}>
+                  <p className="text-[11px] font-medium uppercase tracking-wide text-zinc-500">{group.title}</p>
+                  <div className="mt-1.5 grid gap-1">
+                    {group.scopes.map((id) => (
+                      <label key={id} className="flex items-start gap-2 text-xs text-zinc-300">
+                        <input type="checkbox" checked={scopes.includes(id)} onChange={(e) => setScopes((cur) => e.target.checked ? [...cur, id] : cur.filter((x) => x !== id))} className="mt-0.5" />
+                        <span><span className="font-mono text-zinc-500">{id}</span> {SCOPE_LABEL.get(id)}</span>
+                      </label>
+                    ))}
+                  </div>
+                </div>
+              ))}
+            </div>
+          </fieldset>
+          <div className="mt-4 grid grid-cols-2 gap-3">
+            <label className="block text-xs text-zinc-400">Expires after (days, 1 to 90)<input type="number" min={1} max={90} value={days} onChange={(e) => setDays(Number(e.target.value))} className={field} /></label>
+            <label className="block text-xs text-zinc-400">Mode<select value={env} onChange={(e) => setEnv(e.target.value === "test" ? "test" : "live")} className={field}><option value="live">Live</option><option value="test">Test</option></select></label>
+          </div>
+          <label className="mt-3 block text-xs text-zinc-400">Only from these IP addresses (optional, comma separated)<input value={allowedIps} onChange={(e) => setAllowedIps(e.target.value)} placeholder="203.0.113.0/24" className={field} /></label>
+          {error && <p role="alert" className="mt-3 text-xs text-amber-300">{error}</p>}
+          <div className="mt-4 flex flex-wrap items-center gap-2">
+            <button type="button" disabled={busy || !name.trim() || scopes.length === 0 || !daysValid} onClick={() => void create()} className={button}>{busy ? "Creating…" : "Create key"}</button>
+            <button type="button" disabled={busy} onClick={() => { setCreating(false); setError(null); }} className={button}>Cancel</button>
+            {!name.trim() ? <span className="text-xs text-zinc-500">Give the key a name.</span> : scopes.length === 0 ? <span className="text-xs text-zinc-500">Tick at least one permission.</span> : !daysValid ? <span className="text-xs text-zinc-500">Keys last between 1 and 90 days.</span> : null}
+          </div>
+        </section>
       )}
     </div>
   );

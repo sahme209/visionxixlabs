@@ -43,6 +43,9 @@ const DOC_PAGES = [
   "usage-billing",
   "webhooks",
   "workspaces",
+  "whats-new",
+  "trust-center",
+  "status-notifications",
 ] as const;
 
 export default function sitemap(): MetadataRoute.Sitemap {
@@ -59,6 +62,7 @@ export default function sitemap(): MetadataRoute.Sitemap {
     page("/change-safety", "monthly", 0.85),
     page("/change-safety/crosswalk", "monthly", 0.8),
     ...REGULATION_PAGES.map((r) => page(`/change-safety/${r.slug}`, "monthly", 0.8)),
+    ...REGULATION_PAGES.map((r) => page(`/change-safety/${r.slug}/brief`, "monthly", 0.5)),
     page("/personal", "monthly", 0.75),
     page("/integrations", "monthly", 0.85),
     page("/compare", "monthly", 0.8),

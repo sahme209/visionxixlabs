@@ -10,7 +10,7 @@ vi.mock('@tauri-apps/api/core',()=>({invoke:ports.native}));
 vi.mock('@tauri-apps/plugin-shell',()=>({open:ports.open}));
 vi.mock('../../../desktop/src/lib/secureStorage',()=>({readSecret:ports.vaultRead,writeSecret:ports.vaultWrite,clearSecret:ports.vaultClear}));
 vi.mock('../../../desktop/src/lib/preferences',()=>({readDesktopPreferences:async()=>({theme:'dark',interface_density:'comfortable',reduce_motion:true}),writeDesktopPreferences:ports.native}));
-vi.mock('../../../desktop/src/lib/useNativeMenuActions',()=>({useNativeMenuActions:()=>{}}));
+vi.mock('../../../desktop/src/lib/useNativeMenuActions',()=>({useNativeMenuActions:()=>{},useUpdateMenuCheck:()=>{}}));
 
 import App from '../../../desktop/src/App';
 import {desktopClient,type VerifiedDesktopIdentity} from '../../../desktop/src/lib/desktopClient';
@@ -63,8 +63,10 @@ it('keeps all ten customer screens navigable when data services are unavailable,
  fireEvent.click(menuButton);
  const menu=screen.getByRole('dialog',{name:'Navigation menu'});
  expect(menuButton.getAttribute('aria-expanded')).toBe('true');
- expect(within(menu).getByRole('navigation',{name:'V19 workspace'})).toBeDefined();
+ expect(within(menu).getByRole('navigation',{name:'Web cockpit'})).toBeDefined();
  expect(within(menu).getByRole('button',{name:'Documentation'})).toBeDefined();
+ // The menu never repeats a page from the tab row.
+ for(const tab of within(workspaceNav).getAllByRole('button'))expect(within(menu).queryByRole('button',{name:tab.textContent??''})).toBeNull();
  fireEvent.keyDown(menu,{key:'Escape'});
  expect(screen.queryByRole('dialog',{name:'Navigation menu'})).toBeNull();
  frames.welcome=view.container.innerHTML;

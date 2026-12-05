@@ -35,6 +35,9 @@ import { AnimatedNumber } from "../components/motion/AnimatedNumber";
 import { TerraformPlanReview } from "../components/TerraformPlanReview";
 import { useCallback, useEffect, useId, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type FormEvent, type Ref } from "react";
 import { PageTabPanel, PageTabs } from "../components/PageTabs";
+import { RolloutsSection } from "../components/WorkspaceAdminSections";
+import { ScheduledChanges, scheduledChanges } from "../components/ScheduledChanges";
+import { CHANGE_REQUEST_TABS_PREFIX } from "../lib/changeRequestTabs";
 import { DEPLOYMENT_STARTED_EVENT } from "../lib/deploymentEvents";
 import { readRememberedTab, writeRememberedTab } from "../lib/rememberedTab";
 import { subscribeNavigationIntent, takeNavigationIntent } from "../lib/navigationIntent";
@@ -285,7 +288,7 @@ function friendlyLoadError(code: string): string {
   return KNOWN_LOAD_ERRORS[code] ?? plainError(code, "Deployment requests couldn't be loaded. Try again shortly.");
 }
 
-export function DeploymentRequestsView({ active = true, needsYou, ownerEmail, onConnectGithub, onIntakeOpenChange, savedRelease, savedReleaseSection, resumeIntake, onReviewAgentPlans, onRecoverSavedRelease, activityWorkspace, onInspectReleaseBatches, pendingPlaybookAttempts, releaseClosureDrafts, deployArea, planBlockedReason, deployBlockedReason }: {
+export function DeploymentRequestsView({ mode: requestedMode, changesNav, onModeChange, active = true, needsYou, ownerEmail, onConnectGithub, onIntakeOpenChange, savedRelease, savedReleaseSection, resumeIntake, onReviewAgentPlans, onRecoverSavedRelease, activityWorkspace, onInspectReleaseBatches, pendingPlaybookAttempts, releaseClosureDrafts, deployArea, planBlockedReason, deployBlockedReason }: {
   /** Opens the GitHub connection (Settings → Integrations). */
   onConnectGithub?: () => void;
   active?: boolean;
@@ -309,7 +312,19 @@ export function DeploymentRequestsView({ active = true, needsYou, ownerEmail, on
   planBlockedReason?: string;
   /** Set for a role that can't deploy: the Deploy shortcut stays disabled with this reason. */
   deployBlockedReason?: string;
+  /**
+   * "operate" is Deployments (Deploy, Runs, Scheduled). "changes" is Tickets → Change requests: the
+   * release planner and saved releases, shown under Tickets because raising a planned change is a
+   * ticket. Defaults to "changes" when there is no Deploy area, otherwise "operate".
+   */
+  mode?: "operate" | "changes";
+  /** The Tickets sub-tab row, shown on the change-request screen. */
+  changesNav?: React.ReactNode;
+  /** Asks the app to show the other screen (a saved release or a new plan opens Change requests). */
+  onModeChange?: (mode: "operate" | "changes") => void;
 }) {
+  const mode = requestedMode ?? (deployArea ? "operate" : "changes");
+  const showChanges = useCallback(() => { onModeChange?.("changes"); }, [onModeChange]);
   const [closedReleases, setClosedReleases] = useState<ReadonlySet<string>>(() => new Set());
   const [requests, setRequests] = useState<DeploymentRequestSummary[]>([]);
   const [loading, setLoading] = useState(true);
@@ -419,28 +434,33 @@ export function DeploymentRequestsView({ active = true, needsYou, ownerEmail, on
   const [openedRunId, setOpenedRunId] = useState<string>();
   const [runEvidenceOpen, setRunEvidenceOpen] = useState(true);
   const [runFocusRequest, setRunFocusRequest] = useState(0);
-  type DeploymentPageTab = "deploy" | "runs" | "releases";
-  // Tabs keep the page to one stage at a time: Deploy (start a change), Runs (follow it), Planned releases.
+  type DeploymentPageTab = "deploy" | "runs" | "scheduled";
+  // Tabs keep the page to one stage at a time: Deploy (start a change), Runs (follow it), Scheduled (approved changes waiting for their window).
   const pageTabsId = useId();
-  // The last tab is remembered on this device; a saved release always opens on Planned releases.
+  // The last tab is remembered on this device.
   const [pageTab, setPageTabState] = useState<DeploymentPageTab>(() => {
-    if (savedRelease) return "releases";
-    const remembered = readRememberedTab<DeploymentPageTab>(DEPLOYMENT_TAB_KEY, ["deploy", "runs", "releases"], deployArea ? "deploy" : "releases");
-    return remembered === "deploy" && !deployArea ? "releases" : remembered;
+    const remembered = readRememberedTab<DeploymentPageTab>(DEPLOYMENT_TAB_KEY, ["deploy", "runs", "scheduled"], deployArea ? "deploy" : "runs");
+    return remembered === "deploy" && !deployArea ? "runs" : remembered;
   });
-  const setPageTab = useCallback((tab: DeploymentPageTab) => { setPageTabState(tab); writeRememberedTab(DEPLOYMENT_TAB_KEY, tab); }, []);
+  const setPageTab = useCallback((tab: DeploymentPageTab | "releases") => {
+    if (tab === "releases") { showChanges(); return; }
+    setPageTabState(tab); writeRememberedTab(DEPLOYMENT_TAB_KEY, tab);
+  }, [showChanges]);
+  /** The panel on screen: the change-request screen always shows the releases panel. */
+  const shownTab: DeploymentPageTab | "releases" = mode === "changes" ? "releases" : pageTab;
   // The Runs count is what is running right now (not the history length), with a gentle pulse while above zero.
   const runningCount = executions.filter(isRunningRun).length;
+  const scheduledCount = scheduledChanges(requests, Date.now()).length;
   const pageTabs = useMemo(() => [
     ...(deployArea ? [{ id: "deploy" as const, label: "Deploy", hint: "Start a deployment, decide approvals and roll out by ring" }] : []),
     { id: "runs" as const, label: "Runs", count: runningCount || undefined, live: runningCount > 0,
       countLabel: runningCount ? `${runningCount} running now` : undefined, hint: runningCount ? `${runningCount} running now · follow running and recent deployments` : "Follow running and recent deployments" },
-    { id: "releases" as const, label: "Planned releases", count: requests.length || undefined, hint: "Releases with a change window, owners, validation and rollback plan" },
-  ], [deployArea, runningCount, requests.length]);
+    { id: "scheduled" as const, label: "Scheduled", count: scheduledCount || undefined, hint: "Approved change requests waiting for their change window" },
+  ], [deployArea, runningCount, scheduledCount]);
   // Runs splits into its own sub-tabs so the page never turns into one long scroll.
-  type RunsSection = "pipeline" | "speed" | "environments" | "history";
+  type RunsSection = "pipeline" | "speed" | "environments" | "rollouts" | "history";
   const runsSectionsId = useId();
-  const [runsSection, setRunsSectionState] = useState<RunsSection>(() => readRememberedTab<RunsSection>(RUNS_SECTION_KEY, ["pipeline", "speed", "environments", "history"], "pipeline"));
+  const [runsSection, setRunsSectionState] = useState<RunsSection>(() => readRememberedTab<RunsSection>(RUNS_SECTION_KEY, ["pipeline", "speed", "environments", "rollouts", "history"], "pipeline"));
   const setRunsSection = useCallback((next: RunsSection) => { setRunsSectionState(next); writeRememberedTab(RUNS_SECTION_KEY, next); }, []);
   /** Set by the sidebar's failed-run count: opens the newest failed run once runs have loaded. */
   const openFailedRunWhenLoaded = useRef(false);
@@ -464,6 +484,7 @@ export function DeploymentRequestsView({ active = true, needsYou, ownerEmail, on
       if (intent.filter === "failed_runs") { openFailedRunWhenLoaded.current = true; setPageTab("runs"); setRunsSection("history"); return; }
       if (intent.filter === "runs") { setPageTab("runs"); return; }
       if (intent.filter === "releases") { setPageTab("releases"); return; }
+      if (intent.filter === "scheduled") { setPageTab("scheduled"); return; }
       reviewApprovals();
     };
     apply();
@@ -491,12 +512,12 @@ export function DeploymentRequestsView({ active = true, needsYou, ownerEmail, on
   }, [ownsView]);
   // When a deployment starts, move on to the Runs tab so the person can follow it; they can switch back any time.
   useEffect(() => {
-    const started = () => { if (!ownsView()) return; setPageTabState("runs"); void loadExecutions(); };
+    const started = () => { if (!ownsView()) return; setPageTabState("runs"); onModeChange?.("operate"); void loadExecutions(); };
     window.addEventListener(DEPLOYMENT_STARTED_EVENT, started);
     return () => window.removeEventListener(DEPLOYMENT_STARTED_EVENT, started);
-  }, [loadExecutions, ownsView]);
-  // Planning a release or opening a saved one happens on the Planned releases tab.
-  useEffect(() => { if (showForm || savedRelease) setPageTabState("releases"); }, [showForm, savedRelease]);
+  }, [loadExecutions, ownsView, onModeChange]);
+  // Planning a release or opening a saved one happens on Tickets → Change requests.
+  useEffect(() => { if (showForm || savedRelease) showChanges(); }, [showForm, savedRelease, showChanges]);
 
   const load = useCallback(async (refreshExecutions = true) => {
     if (!ownsView()) return;
@@ -867,11 +888,11 @@ export function DeploymentRequestsView({ active = true, needsYou, ownerEmail, on
     <ViewShell wide className="studio-deployments">
       <div className="release-workspace-heading flex flex-wrap items-start justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight">Deployments</h1>
+          <h1 className="text-2xl font-semibold tracking-tight">{mode === "changes" ? "Change requests" : "Deployments"}</h1>
           <p className="text-sm text-zinc-500 mt-0.5">
-            {deployArea
-              ? "Deploy a change now, or plan a release with a change window, owners and a rollback plan."
-              : "Plan, approve, release, and verify changes."}
+            {mode === "changes"
+              ? "Plan a change with a window, scope, validation and rollback. Approved ones wait in Deployments → Scheduled."
+              : "Deploy a change now, follow its run, and deploy scheduled changes when their window opens."}
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
@@ -883,28 +904,29 @@ export function DeploymentRequestsView({ active = true, needsYou, ownerEmail, on
           }} className="btn-secondary">
             Refresh
           </button>
-          <button data-help-id="releases.workspace.intake-toggle" type="button" ref={newRelease} disabled={Boolean(planBlockedReason) && !showForm} aria-describedby={planBlockedReason ? "release-plan-blocked" : undefined} title="For a release that needs a change window, named owners, validation steps and a rollback plan" onClick={event => { if (!showForm) intakeOpener.current = event.currentTarget; invalidateRevisionRead(); setRevision(undefined); setShowForm((value) => !value); }} className={deployArea ? "btn-secondary" : "btn-primary"}>
+          {mode === "changes" && <button data-help-id="releases.workspace.intake-toggle" type="button" ref={newRelease} disabled={Boolean(planBlockedReason) && !showForm} aria-describedby={planBlockedReason ? "release-plan-blocked" : undefined} title="For a release that needs a change window, named owners, validation steps and a rollback plan" onClick={event => { if (!showForm) intakeOpener.current = event.currentTarget; invalidateRevisionRead(); setRevision(undefined); setShowForm((value) => !value); }} className={deployArea ? "btn-secondary" : "btn-primary"}>
             {!showForm && !deployArea && <Plus size={15} aria-hidden="true" />}
             {showForm ? "Cancel plan" : "Plan a release"}
-          </button>
-          {deployArea && <button data-help-id="releases.workspace.deploy-jump" type="button" onClick={() => { setPageTab("deploy"); requestAnimationFrame(() => { const region = deployRegion.current; region?.scrollIntoView?.({ block: "start", behavior: "smooth" }); region?.focus({ preventScroll: true }); }); }} disabled={showForm || Boolean(deployBlockedReason)} aria-describedby={deployBlockedReason ? "release-deploy-blocked" : undefined} title={showForm ? "Finish or cancel the release plan first" : "Open the Deploy tab"} className="btn-primary">
+          </button>}
+          {deployArea && mode === "operate" && <button data-help-id="releases.workspace.deploy-jump" type="button" onClick={() => { setPageTab("deploy"); requestAnimationFrame(() => { const region = deployRegion.current; region?.scrollIntoView?.({ block: "start", behavior: "smooth" }); region?.focus({ preventScroll: true }); }); }} disabled={showForm || Boolean(deployBlockedReason)} aria-describedby={deployBlockedReason ? "release-deploy-blocked" : undefined} title={showForm ? "Finish or cancel the release plan first" : "Open the Deploy tab"} className="btn-primary">
             Deploy
           </button>}
           {(planBlockedReason || deployBlockedReason) && <p role="note" className="basis-full text-right text-xs text-zinc-400">{planBlockedReason && <span id="release-plan-blocked">{planBlockedReason}</span>}{planBlockedReason && deployBlockedReason && " "}{deployBlockedReason && <span id="release-deploy-blocked">{deployBlockedReason}</span>}</p>}
         </div>
       </div>
 
-      {!showForm && <NeedsYouPanel executions={executions} approvals={needsYou?.approvals} approvalTitles={needsYou?.items.filter(item => item.kind === "approval").map(item => item.title)} onOpenRun={openRun} onReviewApprovals={deployArea ? reviewApprovals : undefined} />}
-      {!loading && !loadError && !showForm && <LoadedReleaseSummary requests={requests} runs={executions} onOpenRun={openRun} onOpenTab={(tab, section) => { setPageTab(tab); if (section) setRunsSection(section); }} />}
-      <PageTabs idPrefix={pageTabsId} label="Deployment stages" current={pageTab} onChange={setPageTab} tabs={pageTabs} />
-      {deployArea && <PageTabPanel tabsPrefix={pageTabsId} id="deploy" current={pageTab}>
+      {!showForm && mode === "operate" && <NeedsYouPanel executions={executions} approvals={needsYou?.approvals} approvalTitles={needsYou?.items.filter(item => item.kind === "approval").map(item => item.title)} onOpenRun={openRun} onReviewApprovals={deployArea ? reviewApprovals : undefined} />}
+      {!loading && !loadError && !showForm && mode === "operate" && <LoadedReleaseSummary requests={requests} runs={executions} onOpenRun={openRun} onOpenTab={(tab, section) => { setPageTab(tab); if (section) setRunsSection(section); }} />}
+      {mode === "operate" ? <PageTabs idPrefix={pageTabsId} label="Deployment stages" current={pageTab} onChange={setPageTab} tabs={pageTabs} /> : changesNav}
+      {deployArea && <PageTabPanel tabsPrefix={pageTabsId} id="deploy" current={shownTab}>
         {!showForm && deployArea && <div ref={deployRegion} tabIndex={-1} className="outline-hidden">{deployArea}</div>}
       </PageTabPanel>}
-      <PageTabPanel tabsPrefix={pageTabsId} id="runs" current={pageTab}>
+      <PageTabPanel tabsPrefix={pageTabsId} id="runs" current={shownTab}>
         <PageTabs idPrefix={runsSectionsId} label="Run views" className="studio-sub-tabs" current={runsSection} onChange={setRunsSection} tabs={[
           { id: "pipeline", label: "Live pipeline", hint: "Every stage of a CI run, with gated stages decided here" },
           { id: "speed", label: "Speed", hint: "Push to result over 7 days: waiting vs running, and runner time V19 can give back" },
           { id: "environments", label: "By environment", hint: "What is deployed to each environment right now" },
+          { id: "rollouts", label: "Live rollouts", hint: "Canary and blue-green rollouts in progress: pause, promote or abort" },
           { id: "history", label: "Run history", hint: "What GitHub reported for recent deploy runs, with rollback and evidence" },
         ]} />
         <PageTabPanel tabsPrefix={runsSectionsId} id="pipeline" current={runsSection}>
@@ -915,6 +937,9 @@ export function DeploymentRequestsView({ active = true, needsYou, ownerEmail, on
         </PageTabPanel>
         <PageTabPanel tabsPrefix={runsSectionsId} id="environments" current={runsSection}>
           <EnvironmentBoard executions={executions} onSelectRun={openRun} />
+        </PageTabPanel>
+        <PageTabPanel tabsPrefix={runsSectionsId} id="rollouts" current={runsSection}>
+          {runsSection === "rollouts" && <RolloutsSection />}
         </PageTabPanel>
         <PageTabPanel tabsPrefix={runsSectionsId} id="history" current={runsSection}>
         {executions.length === 0 && <p className="glass-card p-4 text-sm text-zinc-400">No deploy runs yet. Runs show up here once you deploy from the Deploy tab.</p>}
@@ -960,7 +985,11 @@ export function DeploymentRequestsView({ active = true, needsYou, ownerEmail, on
         )}
         </PageTabPanel>
       </PageTabPanel>
-      <PageTabPanel tabsPrefix={pageTabsId} id="releases" current={pageTab}>
+      <PageTabPanel tabsPrefix={pageTabsId} id="scheduled" current={shownTab}>
+        {shownTab === "scheduled" && <ScheduledChanges requests={requests} loading={loading} loadError={Boolean(loadError)}
+          onDeploy={deployArea && !deployBlockedReason ? () => setPageTab("deploy") : undefined} onOpenChanges={showChanges} />}
+      </PageTabPanel>
+      <PageTabPanel tabsPrefix={mode === "changes" ? CHANGE_REQUEST_TABS_PREFIX : pageTabsId} id={mode === "changes" ? "change-requests" : "releases"} current={mode === "changes" ? "change-requests" : shownTab}>
         {resumeIntake && <p role="status" className="glass-card p-3 text-sm text-zinc-300">Your release plan is still in progress. Finish or leave it before opening another saved release.</p>}
         {savedRelease && !entryResolved && <StateCard>Checking the saved release version…</StateCard>}
         {exactUnavailable && <div ref={unavailableEntry} tabIndex={-1} role="region" aria-label="Saved release unavailable">
@@ -998,8 +1027,8 @@ export function DeploymentRequestsView({ active = true, needsYou, ownerEmail, on
         )}
         {!loading && !loadError && !exactLookupFailed && requests.length === 0 && (
           <StateCard>
-            No planned releases yet. Use a planned release when a change needs a change window,
-            named owners, validation steps and a rollback plan. To ship a change now, use Deploy above.
+            No change requests yet. Raise one when a change needs a change window, named owners,
+            validation steps and a rollback plan. To ship a change now, use Deployments → Deploy.
           </StateCard>
         )}
           <FocusedReleaseWorkspace key={draftIdentity.current.key} retainDisplayedRelease={retainDisplayedRelease}
@@ -1487,7 +1516,7 @@ function LoadedReleaseSummary({requests, runs, onOpenRun, onOpenTab}: {requests:
   return <div className="delivery-pulse">
     <dl aria-label="Release request and recorded run summary" className="delivery-pulse-cards">
       <div className="delivery-pulse-card" data-tone="blue">
-        <dt><StatusIconChip tone="blue" shape="draft" size={12}/>Planned releases</dt>
+        <dt><StatusIconChip tone="blue" shape="draft" size={12}/>Change requests</dt>
         <dd className="delivery-pulse-value"><AnimatedNumber value={requests.length}/></dd>
         <div className="delivery-pulse-visual" aria-hidden="true">
           {releaseSplit.length > 0
@@ -1497,8 +1526,8 @@ function LoadedReleaseSummary({requests, runs, onOpenRun, onOpenTab}: {requests:
         {releaseSplit.length > 0 && <p className="delivery-pulse-foot delivery-pulse-legend">{releaseSplit.map(part => <span key={part.key} data-tone={part.tone}>{part.count} {part.label}</span>)}</p>}
         <p className="delivery-pulse-foot">{nextWindow
           ? <>Next window <b>{new Date(nextWindow.releaseContext.window!.startUtc).toLocaleString([], {weekday: "short", hour: "numeric", minute: "2-digit"})}</b></>
-          : releaseSplit.length ? "No change window booked" : "No release planned yet"}</p>
-        {open("Open planned releases", "releases")}
+          : releaseSplit.length ? "No change window booked" : "No change request yet"}</p>
+        {open("Open change requests", "releases")}
       </div>
       <div className="delivery-pulse-card" data-tone={submitted.length ? "amber" : "muted"}>
         <dt><StatusIconChip tone="amber" shape="waiting" size={12}/>Submitted</dt>
@@ -1509,7 +1538,7 @@ function LoadedReleaseSummary({requests, runs, onOpenRun, onOpenTab}: {requests:
           {submitted.length > 2 && <li className="delivery-pulse-quiet">+{submitted.length - 2} more</li>}
         </ul>
         {oldestSubmitted && <p className="delivery-pulse-foot">Waiting since <b>{new Date(oldestSubmitted).toLocaleString([], {weekday: "short", hour: "numeric", minute: "2-digit"})}</b></p>}
-        {open("Open submitted releases", "releases")}
+        {open("Open submitted change requests", "releases")}
       </div>
       <div className="delivery-pulse-card" data-tone="green" data-metric="rate" title={outcomes ? `${outcomes.succeeded} succeeded, ${outcomes.failed} failed of ${outcomes.recorded} recorded workflow runs${outcomes.truncated ? " (first 5,000)" : ""}` : undefined}>
         <dt>{outcomes?.successRate != null ? <ProgressRing percent={outcomes.successRate} tone="green" size={16}/> : <StatusIconChip tone="green" shape="success" size={12}/>}Run success rate</dt>

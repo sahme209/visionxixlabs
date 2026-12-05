@@ -1,3 +1,4 @@
+import { SectionTabs } from "@/components/cockpit/SectionTabs";
 import { redirect } from "next/navigation";
 
 import { currentContext } from "@/lib/auth/currentContext";
@@ -46,7 +47,7 @@ export default async function AuditSecurityPage() {
     <div className="w-full min-w-0">
 
       <h1 className="text-2xl font-medium">Audit &amp; security</h1>
-      <p className="mt-4 max-w-2xl text-sm leading-6 text-zinc-400">{canManage ? "Review organization activity, policy decisions, and active desktop sessions." : "Review organization activity and policy decisions, and download the audit log. Your role can read this evidence but not change anything; desktop sessions are managed by owners and admins."}</p>
+      <p className="mt-1 max-w-2xl text-sm leading-6 text-zinc-400">{canManage ? "Review organization activity, policy decisions, and active desktop sessions." : "Review organization activity and policy decisions, and download the audit log. Your role can read this evidence but not change anything; desktop sessions are managed by owners and admins."}</p>
 
       <dl className="mt-6 grid gap-px overflow-hidden rounded-xl border border-white/8 bg-white/8 sm:grid-cols-3">
         {[["Active desktop sessions", activeSessions], ["Blocked · last 24h", blockedLastDay], ["Failures · last 24h", failuresLastDay]].map(([label, value]) => (
@@ -54,6 +55,9 @@ export default async function AuditSecurityPage() {
         ))}
       </dl>
 
+      <SectionTabs label="Audit and security sections" keepMounted items={[
+        { id: "activity", label: "Activity", content: <>
+      <AuditEvidencePanel records={records.map(record => ({ ...record, occurredAt: record.occurredAt.toISOString() }))} />
       <form action="/api/control/audit-security/export" method="get" aria-labelledby="audit-export-heading" className="mt-6 rounded-xl border border-white/8 bg-[#111111] p-4">
         <h2 id="audit-export-heading" className="text-sm font-medium">Export audit log</h2>
         <p className="mt-1 text-xs leading-5 text-zinc-400">Download this workspace&apos;s audit records for a security tool or an auditor: time, action, outcome, actor, subject and correlation ID, newest first, up to 10,000 records. The export itself is recorded.</p>
@@ -70,10 +74,15 @@ export default async function AuditSecurityPage() {
         </div>
       </form>
 
+        </> },
+        { id: "retention", label: "Streams & retention", content: <>
       {(context.roles.includes("owner") || context.roles.includes("admin")) && <AuditStreamsPanel />}
 
       <AuditRetentionPanel isOwner={context.roles.includes("owner")} canPlaceHold={context.roles.includes("owner") || context.roles.includes("admin")} />
 
+        </> },
+        ...(canManage ? [{ id: "sessions", label: "Desktop sessions", content: <OrganizationSessionsPanel /> }] : []),
+        { id: "documents", label: "Data & documents", content: <>
       {context.roles.includes("owner") && (
         <section aria-labelledby="workspace-export-heading" className="mt-6 rounded-xl border border-white/8 bg-[#111111] p-4">
           <h2 id="workspace-export-heading" className="text-sm font-medium">Download all workspace data</h2>
@@ -92,9 +101,8 @@ export default async function AuditSecurityPage() {
         </div>
       </section>
 
-      {canManage && <OrganizationSessionsPanel />}
-
-      <AuditEvidencePanel records={records.map(record => ({ ...record, occurredAt: record.occurredAt.toISOString() }))} />
+        </> },
+      ]} />
     </div>
   );
 }

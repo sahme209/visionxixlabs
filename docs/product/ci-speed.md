@@ -49,6 +49,27 @@ and the saving is about 0.65 min per job).
 Self-hosted runners would remove the concurrency limit but cost money; they belong to the
 "Move off Vercel gradually" plan.
 
+## Round 3: fewer jobs competing for runners (Dec 5)
+
+V19's own "What to fix" advisor, run on this repository for 7 days, found one cost: jobs on
+`ubuntu-latest` waited a median of 6.1 min (15 at p90, 227 jobs) for a runner. Measured Dec 1-5
+(500 runs, 1,207 jobs): of 700 Linux jobs that waited over 2 min, 658 (94%) waited while this
+repository already ran 15 or more jobs (385 at 19 or more). A free account runs at most 20 jobs at
+once, so the wait is our own job count, not GitHub's capacity. In Test runs on pull requests the
+required "Typecheck + Vitest" result came a median 5.7 min (p90 11.4, 20 runs) after the last real
+job finished, waiting for a runner for a job of a few seconds.
+
+Changes, all free:
+- `test.yml`: the type check runs in Vitest shard 1, and Vitest runs in 2 shards instead of 3. Five
+  heavy jobs per run become three. Each removed job also spent about a minute in `npm ci`
+  (Dec 1-5: 265 runner-min of installs in 255 PR shard jobs). The build job (about 8 min) stays the
+  longest, so a run does not take longer. Same commands, same required check name.
+- `website-visual.yml` and `self-hosted.yml`: a newer push to the same pull request replaces the
+  older run (neither is a required check).
+- Desktop CI on main is unchanged: desktop releases need every CI run on the tagged commit.
+
+Re-measure with the Dec 12 comparison; no claim until then.
+
 ## In the product: Pipeline speed
 
 Cockpit: top of Control → Runs. Desktop: Deployments → Runs → Speed. For one connected GitHub
@@ -72,6 +93,19 @@ repository, over the last 7 days (`lib/pipelineRuns/pipelineSpeed.ts`, pure; rea
   workflow, branch and event (`autoCancelTargets`), acting as the person who turned it on. It only
   acts for workspaces whose installation sent the delivery, and pauses with a
   `pipeline_speed.auto_cancel_paused` audit entry if that person is no longer an owner or admin.
+- What to fix (`lib/pipelineRuns/pipelineAdvisor.ts`, pure): V19 reads up to 8 workflow files
+  (the ones with the most measured runner time, from the default branch) and lists a change only
+  when the measurement shows a cost. Up to 8 findings, ordered by minutes:
+  - `add_concurrency`: no top-level `concurrency` and replaced runs of that workflow still ran.
+  - `cache_dependencies`: no dependency cache (actions/cache, setup-* `cache:`, setup-go,
+    bundler-cache) and install steps took a median of 1 min or more over at least 3 jobs. The YAML
+    names the cache line for the setup action the file already uses.
+  - `limit_push_trigger`: the workflow runs on pushes to any branch and on pull requests, and the
+    same commit was built by both.
+  - `slow_runner_start`: a GitHub-hosted runner label whose jobs waited a median of 5 min or more
+    for a runner (from job created to started, over at least 3 jobs). Self-hosted labels are left out.
+  V19 shows the YAML and a link to the file; it does not commit workflow changes (the V19 GitHub App
+  has no `workflows` permission).
 
 Honesty rules: every number says how many runs it measured; runs without readable jobs are
 counted as seen, never estimated. No website claim of "faster than GitHub" until we have a

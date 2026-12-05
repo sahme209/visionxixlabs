@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { createUser, deleteUser, getUser, listUsers, parseFilter, patchUser, replaceUser, type ScimDb, type ScimRow } from "../scimService";
+import { createUser, deleteUser, getUser, listUsers, parseFilter, patchUser, replaceUser, type ScimContext, type ScimDb, type ScimRow } from "../scimService";
 
 /** In-memory stand-in for the four tables SCIM touches; matches the Prisma where shapes the service uses. */
 function memoryDb() {
@@ -311,5 +311,18 @@ describe("SCIM user requests as Okta and Entra send them", () => {
     const id = ((await createUser(db, ctx, entraUser)).body as { id: string }).id;
     await deleteUser(db, ctx, id);
     expect(await getUser(db, ctx, id)).toEqual({ status: 404, body: { schemas: ["urn:ietf:params:scim:api:messages:2.0:Error"], status: "404", detail: "User not found." } });
+  });
+  it("collects one lifecycle event per provision, deprovision and reactivation for the webhooks", async () => {
+    const { db } = memoryDb();
+    const c: ScimContext = { ...ctx, events: [] };
+    const id = ((await createUser(db, c, entraUser)).body as { id: string }).id;
+    await patchUser(db, c, id, { Operations: [{ op: "replace", path: "displayName", value: "Alex R" }] });
+    await patchUser(db, c, id, { Operations: [{ op: "replace", path: "active", value: false }] });
+    await patchUser(db, c, id, { Operations: [{ op: "replace", path: "active", value: true }] });
+    expect(c.events!.map((e) => e.eventKind)).toEqual(["identity.scim_provisioned", "identity.scim_deprovisioned", "identity.scim_reactivated"]);
+    expect(c.events![0].data).toEqual({ identityId: id, externalId: "e-123", userName: "alex@example.com", active: true });
+    expect(c.events![1].data).toEqual({ identityId: id, externalId: "e-123", userName: "alex@example.com", active: false, sessionsRevoked: 1, membershipSuspended: true, keysRevoked: 1 });
+    // A context without an events list (reads, cron, tests) collects nothing and never fails.
+    expect(ctx).not.toHaveProperty("events");
   });
 });

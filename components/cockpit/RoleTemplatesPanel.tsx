@@ -23,7 +23,7 @@ export function RoleTemplatesPanel({ canInvite }: { canInvite: boolean }) {
           </li>
         ))}
       </ul>
-      {canInvite && <p className="mt-3 text-xs leading-5 text-zinc-500">To move an existing member, choose the role shown on the template in their row above.</p>}
+      {canInvite && <p className="mt-3 text-xs leading-5 text-zinc-500">To move an existing member, choose the role shown on the template in their row on the People tab.</p>}
     </section>
   );
 }

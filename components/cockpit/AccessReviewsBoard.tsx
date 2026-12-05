@@ -47,15 +47,15 @@ export function AccessReviewsBoard({ api = "/api/control/access-reviews" }: { ap
     finally { setBusy(false); }
   }
 
-  if (campaigns === null) return <p className="text-sm text-zinc-400">Loading access reviews…</p>;
-  if (campaigns === "error") return <p role="alert" className="text-sm text-amber-300">Access reviews could not be loaded. Only owners and admins can see them.</p>;
+  if (campaigns === null) return <div className="cockpit-card" aria-busy="true"><p className="text-sm text-zinc-400">Loading access reviews…</p></div>;
+  if (campaigns === "error") return <div className="cockpit-card" data-tone="amber"><p role="alert" className="text-sm text-amber-200">Access reviews could not be loaded. Only owners and admins can see them.</p></div>;
   const hasOpen = campaigns.some((c) => c.status === "open");
   const items = (detail?.items ?? []).filter((i) => filter === "all" || (filter === "pending" ? i.decision === "pending" : i.recommendation === "revoke" || i.recommendation === "investigate"));
 
   return (
     <div className="space-y-6">
       {!hasOpen && (
-        <form className="rounded-xl border border-white/8 p-4" onSubmit={(e) => { e.preventDefault(); void act({ action: "create", name: draft.name, dueAt: draft.dueAt ? new Date(`${draft.dueAt}T23:59:00`).toISOString() : undefined, unusedDays: draft.unusedDays }, "Review started. Everyone's access is listed below."); }}>
+        <form className="cockpit-card" onSubmit={(e) => { e.preventDefault(); void act({ action: "create", name: draft.name, dueAt: draft.dueAt ? new Date(`${draft.dueAt}T23:59:00`).toISOString() : undefined, unusedDays: draft.unusedDays }, "Review started. Everyone's access is listed below."); }}>
           <h3 className="text-sm font-medium text-zinc-100">Start an access review</h3>
           <p className="mt-1 text-xs text-zinc-400">V19 lists every member with their role, when they got it and when they last did something, and recommends keeping or removing access. You decide for each person; nothing changes until you complete the review.</p>
           <div className="mt-3 grid gap-3 sm:grid-cols-3">
@@ -67,8 +67,8 @@ export function AccessReviewsBoard({ api = "/api/control/access-reviews" }: { ap
         </form>
       )}
 
-      {campaigns.length === 0 ? <p className="text-sm text-zinc-400">No access reviews yet.</p> : (
-        <ul className="divide-y divide-white/[0.07] rounded-xl border border-white/8">{campaigns.map((c) => (
+      {campaigns.length === 0 ? <p className="cockpit-empty">No access reviews yet. Start one above; each review and its signed report stays listed here.</p> : (
+        <ul className="cockpit-card cockpit-card-list">{campaigns.map((c) => (
           <li key={c.id} className="flex flex-wrap items-center gap-3 p-4">
             <div className="min-w-0 flex-1">
               <p className="text-sm text-zinc-100">{c.name} <span className="text-xs text-zinc-400">· {c.status}{c.overdue ? " · overdue" : ""}</span></p>
@@ -82,7 +82,7 @@ export function AccessReviewsBoard({ api = "/api/control/access-reviews" }: { ap
           </li>))}</ul>)}
 
       {detail && (
-        <section aria-label={`${detail.campaign.name} decisions`} className="rounded-xl border border-white/8 p-4">
+        <section aria-label={`${detail.campaign.name} decisions`} className="cockpit-card">
           <div className="flex flex-wrap items-center gap-2">
             <h3 className="flex-1 text-sm font-medium text-zinc-100">{detail.campaign.name}</h3>
             {(["pending", "revoke", "all"] as const).map((f) => <button key={f} type="button" aria-pressed={filter === f} onClick={() => setFilter(f)} className={`${ghost} ${filter === f ? "bg-white/10" : ""}`}>{f === "pending" ? "Not decided" : f === "revoke" ? "Flagged" : "Everyone"}</button>)}

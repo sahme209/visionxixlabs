@@ -3,6 +3,7 @@
 import { motion } from "framer-motion";
 import Link from "next/link";
 import { PageHero } from "@/components/marketing/PageHero";
+import { HeroFigure } from "@/components/marketing/HeroFigure";
 import { TrustScreens } from "@/components/marketing/ProductBento";
 import { DataBoundaryDiagram } from "@/components/docs/DataBoundaryDiagram";
 import { SECURITY_QUESTIONNAIRE, QUESTIONNAIRE_LAST_REVIEWED } from "@/lib/trust/securityQuestionnaire";
@@ -86,6 +87,7 @@ export function TrustClient() {
     <div className="public-detail-page public-trust-page">
       <section className="public-detail-header">
         <PageHero eyebrow="V19 · Trust Center" title="The safety contract" muted="is the product." lead="Everything a security or procurement review asks for, in one place: implemented product controls, where data goes, who processes it, our written policies and self-assessments, and the gaps. No certification badges we haven't earned." />
+        <HeroFigure kind="vault" />
       </section>
 
       <section className="relative z-10 mx-auto max-w-6xl px-6 md:px-10 pb-12" aria-labelledby="at-a-glance">

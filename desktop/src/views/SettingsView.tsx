@@ -34,7 +34,6 @@ import { openCockpitPage } from "../lib/cockpitLinks";
 import { COCKPIT_ONLY_PAGES, COCKPIT_SETUP_PAGES } from "../lib/cockpitParity";
 import { invoke } from "@tauri-apps/api/core";
 import {
-  ArrowLeft,
   Activity,
   Bot,
   Check,
@@ -55,12 +54,14 @@ import {
   Settings2,
   Search,
   ShieldCheck,
-  Trees,
   ScrollText,
+  ArrowUpRight,
+  X,
 } from "lucide-react";
 import { normalizeTags, splitTagText } from "../../../lib/releaseops/environmentTags";
 import { formatInRuleZone, formToRule, parseChangeWindowRule, ruleToForm, WEEKDAYS, type Weekday } from "../../../lib/releaseops/environmentChangeWindow";
-import { ApiKeysSection, DeploymentChecksSection, RolloutsSection, TenantsSection } from "../components/WorkspaceAdminSections";
+import { ApiKeysSection, DeploymentChecksSection, TenantsSection } from "../components/WorkspaceAdminSections";
+import { inviteExpiryLabel, inviteSentLabel } from "../../../lib/members/pendingInvites";
 import { desktopClient, type ServiceDeploymentTarget, type HostingTargetView, type EnterpriseAiUsageView, type VerifiedDesktopIdentity, type WorkspaceMember, type WorkspaceCustomRole, type PendingWorkspaceInvite } from "../lib/desktopClient";
 import { StatusIconChip } from "../components/StatusBadge";
 import { desktopUpdateState } from "../../../lib/desktop/desktopVersionCompare";
@@ -101,6 +102,13 @@ const INTEGRATION_CENTER_ITEMS = [
   { group: "Cloud & delivery", name: "AWS, Azure & Google Cloud", detail: "Cloud access is tenant-scoped and least-privilege. A provider is not marked connected until server-side validation succeeds.", state: "Admin setup" },
 ] as const;
 
+type IntegrationPage = "connections" | "signals" | "cloud";
+const integrationPages: ReadonlyArray<{ id: IntegrationPage; label: string }> = [
+  { id: "connections", label: "Apps & chat" },
+  { id: "signals", label: "Release signals" },
+  { id: "cloud", label: "Cloud accounts" },
+];
+
 type Section =
   | "general"
   | "profile"
@@ -111,7 +119,6 @@ type Section =
   | "ai-calls"
   | "permissions"
   | "git"
-  | "worktrees"
   | "integrations"
   | "environments"
   | "identity"
@@ -119,8 +126,9 @@ type Section =
   | "access"
   | "api-keys"
   | "checks"
-  | "tenants"
-  | "rollouts";
+  | "tenants";
+/** A Settings section other screens (the ☰ menu, Agent, Home setup) can open directly. */
+export type SettingsSection = Section;
 
 const sectionKeywords: Record<Section, string> = {
   general: "startup notifications account installed desktop version updates releases about",
@@ -132,7 +140,6 @@ const sectionKeywords: Record<Section, string> = {
   "ai-calls": "AI call log provider calls latency tokens errors timeouts circuit breaker engines",
   permissions: "roles members organization access governance",
   git: "source control branches attribution pull requests",
-  worktrees: "isolated workspace cleanup storage",
   integrations: "connections connectors providers",
   environments: "cloud deployment AWS Azure",
   identity: "OIDC SAML SCIM enterprise authentication sign-in single sign-on approve from chat slack microsoft teams votes enterprise admins linked workspaces",
@@ -141,7 +148,6 @@ const sectionKeywords: Record<Section, string> = {
   "api-keys": "API keys tokens CI automation scopes permissions revoke secrets:read deploy:request",
   checks: "deployment checks blocking advisory CI results tests scans",
   tenants: "tenants customers rings rollout dedicated environments",
-  rollouts: "rollouts canary blue-green blue green traffic progressive delivery pause promote abort metrics",
 };
 
 type SettingsGroup = "account" | "team" | "ai" | "delivery";
@@ -168,9 +174,7 @@ const sections: Array<{ id: Section; label: string; icon: typeof CircleUserRound
   { id: "environments", group: "delivery", label: "Environments", icon: Server },
   { id: "checks", group: "delivery", label: "Checks", icon: ShieldCheck },
   { id: "tenants", group: "delivery", label: "Tenants", icon: Server },
-  { id: "rollouts", group: "delivery", label: "Live rollouts", icon: Server },
   { id: "git", group: "delivery", label: "Git & PRs", icon: GitBranch },
-  { id: "worktrees", group: "delivery", label: "Worktrees", icon: Trees },
   { id: "integrations", group: "delivery", label: "Integrations", icon: Link2 },
 ];
 const sectionIds = sections.map(section => section.id);
@@ -186,7 +190,7 @@ function rememberedSection(group: SettingsGroup): Section {
   return stored && groupOf(stored) === group ? stored : firstSectionOf(group);
 }
 
-export function SettingsView({ identity, initialSection, onClose, onOpenRepository, onOpenDeployments, onSignOut, desktopUsage, usageRequest }: { onOpenDeployments?: () => void; onSignOut?: () => Promise<void>; identity: VerifiedDesktopIdentity; initialSection?: "models" | "agents" | "plan" | "integrations" | "environments" | "permissions" | "git"; desktopUsage?: DesktopUsageRead; usageRequest?: number; onOpenRepository?: () => void; onClose?: () => void }) {
+export function SettingsView({ identity, initialSection, onClose, onOpenDeployments, onSignOut, desktopUsage, usageRequest }: { onOpenDeployments?: () => void; onSignOut?: () => Promise<void>; identity: VerifiedDesktopIdentity; initialSection?: Section; desktopUsage?: DesktopUsageRead; usageRequest?: number; onClose?: () => void }) {
   const [governancePreview, setGovernancePreview] = useState<"records" | "limits">();
   const [search, setSearch] = useState("");
   const [rememberedGroup, rememberGroup] = useRememberedTab<SettingsGroup>(SETTINGS_GROUP_STORAGE_KEY, settingsGroupIds, "account");
@@ -198,6 +202,23 @@ export function SettingsView({ identity, initialSection, onClose, onOpenReposito
   const sectionNav = useRef<HTMLElement>(null);
   const sectionSearch = useRef<HTMLInputElement>(null);
   const focusSectionOnChange = useRef(Boolean(initialSection));
+  const windowRoot = useRef<HTMLDivElement>(null);
+  const closeWindow = useRef(onClose);
+  closeWindow.current = onClose;
+  // Settings is a window over the page: focus moves into it, and Escape closes it once nothing inside
+  // (a field, a dialog, the section pane) has used the key. Listening on the document covers focus left on the page.
+  useEffect(() => {
+    const root = windowRoot.current;
+    if (root && closeWindow.current && !root.contains(document.activeElement)) root.focus({ preventScroll: true });
+    function onKeyDown(event: KeyboardEvent) {
+      if (!closeWindow.current || event.key !== "Escape" || event.defaultPrevented || event.isComposing || event.keyCode === 229 ||
+        (event.target instanceof Element && event.target.closest('input, select, textarea, [contenteditable], [role="dialog"], [role="alertdialog"]'))) return;
+      event.preventDefault();
+      closeWindow.current();
+    }
+    document.addEventListener("keydown", onKeyDown);
+    return () => document.removeEventListener("keydown", onKeyDown);
+  }, []);
   useEffect(() => {
     if (focusSectionOnChange.current) {
       focusSectionOnChange.current = false;
@@ -309,12 +330,13 @@ export function SettingsView({ identity, initialSection, onClose, onOpenReposito
 
   if (import.meta.env.DEV && governancePreview) return <GovernanceWorkspacePreview identity={identity} executionLimits={governancePreview === "limits"} onClose={() => setGovernancePreview(undefined)} />;
   return (
-    <div className="settings-workbench studio-settings relative flex min-h-0 flex-1 flex-col bg-axiom-bg">
+    <div ref={windowRoot} tabIndex={-1} className="settings-workbench studio-settings relative flex min-h-0 flex-1 flex-col bg-axiom-bg focus:outline-hidden">
       <header className="studio-settings-heading">
         <div>
           <h1>Settings</h1>
           <p>Workspace, team, security and your preferences.</p>
         </div>
+        {onClose && <button data-help-id="settings.workspace.back-to-workspace" data-settings-close type="button" onClick={onClose} aria-label="Back to workspace" title="Close settings (Esc)" className="studio-settings-close"><X aria-hidden className="h-4 w-4" /></button>}
       </header>
       <div className="studio-settings-grid grid min-h-0 flex-1">
         <nav ref={sectionNav} aria-label="Settings sections" className="studio-settings-tabs">
@@ -330,7 +352,6 @@ export function SettingsView({ identity, initialSection, onClose, onOpenReposito
               <p className="mt-1 truncate text-xs text-white" title={identity.organizationId}>{identity.workspaceName ?? identity.organizationId}</p>
               <p className="mt-0.5 text-[11px] text-zinc-400">{identity.kind === "desktop_session" ? "Signed in on this computer" : "Signed in with an administrator key"}</p>
             </div>
-            {onClose && <button data-help-id="settings.workspace.back-to-workspace" type="button" onClick={onClose} className="flex items-center gap-2 rounded-md px-3 py-2 text-[13px] text-zinc-400 hover:bg-white/4 hover:text-white"><ArrowLeft aria-hidden className="h-4 w-4" />Back to workspace</button>}
           </div>
           {query ? <div className="studio-settings-search-results" aria-label="Matching settings">
             {searchResults.length === 0 && <p role="status" className="px-3 py-2 text-xs text-zinc-500">No matching settings.</p>}
@@ -358,6 +379,9 @@ export function SettingsView({ identity, initialSection, onClose, onOpenReposito
               <PageTabs idPrefix="settings-section" label={`${group.label} sections`} tabs={sections.filter(section => section.group === group.id)} current={active} onChange={section => selectSection(section)} className="studio-settings-sub-tabs" />
             </PageTabPanel>)}
           </>}
+          <button type="button" className="studio-settings-nav-footer" onClick={() => void open(`${cockpitOrigin()}/control`).catch(() => undefined)}>
+            <span>Web cockpit</span><ArrowUpRight aria-hidden className="h-3.5 w-3.5" />
+          </button>
         </nav>
 
         <div ref={sectionContent} role="region" aria-label="Current settings section" tabIndex={-1} onKeyDown={event => {
@@ -407,12 +431,10 @@ export function SettingsView({ identity, initialSection, onClose, onOpenReposito
             <SectionHeading title="Privileged access" detail="Ask for a higher role for a limited time with a reason; another owner or admin approves it and it ends on its own. Owners and admins also review break-glass use and run access reviews. Same rules as the cockpit; API keys never get an elevation." />
             <PrivilegedAccessPanel />
           </section>}
-          {active === "worktrees" && <WorktreesSection onOpenRepository={onOpenRepository} />}
           {active === "integrations" && <IntegrationsSection identity={identity} />}
           {active === "api-keys" && <ApiKeysSection canManage={identity.role === "owner" || identity.role === "admin"} />}
           {active === "checks" && <DeploymentChecksSection />}
           {active === "tenants" && <TenantsSection />}
-          {active === "rollouts" && <RolloutsSection />}
           </fieldset>
           </PageTabPanel>
         </div></div>
@@ -486,9 +508,9 @@ function GeneralSection({ identity, onOpenSection, prefs, preferenceReadFailed, 
     </dl>
     <div className="studio-settings-configuration">
       {([
-        {id: "environments", title: "Environments", description: "Review configured deployment targets.", action: "Review environments"},
-        {id: "models", title: "Models & AI", description: "Review the workspace's model policy.", action: "Review models"},
-        {id: "identity", title: "Security", description: "Review workspace identity settings.", action: "Review identity"},
+        {id: "environments", title: "Environments", description: "Where verified commits deploy, and the approvals and rules each one needs.", action: "Review environments"},
+        {id: "models", title: "Models & AI", description: "Which AI models the Agent may use, and the workspace default.", action: "Review models"},
+        {id: "identity", title: "Security", description: "Company sign-in, approving from Slack or Teams, and enterprise identity.", action: "Review identity"},
       ] as const).map(({id, title, description, action}) => (
         <section key={id} aria-labelledby={`settings-overview-${id}`}>
           <h2 id={`settings-overview-${id}`}>{title}</h2>
@@ -512,17 +534,20 @@ function GeneralSection({ identity, onOpenSection, prefs, preferenceReadFailed, 
     {identity.kind === "desktop_session" && <WorkspaceAccessOverview access={access} onOpenPermissions={() => onOpenSection("permissions")} />}
     <section className="studio-settings-overview-links" aria-label="Approval policy">
       <h2>Approval policy</h2>
-      <ActionRow title="Organization governance" detail="Policy proposals and independent approvals are reviewed in the browser. Roles, custom roles, removals and pending invitations are managed here under Permissions." action={<WebButton href="/control/governance" label="Open governance" />} />
+      <ActionRow title="Organization governance" detail="Approval rules and policy changes are proposed and approved in the web cockpit. Roles and invitations are under Permissions in this app." action={<WebButton href="/control/governance" label="Open governance" />} />
     </section>
     <section className="studio-settings-overview-links" aria-label="More in the web cockpit">
       <h2>More in the web cockpit</h2>
-      {[...COCKPIT_ONLY_PAGES, ...COCKPIT_SETUP_PAGES].map(page => <ActionRow key={page.path} title={page.title} detail={page.detail} action={<WebButton href={page.path} label="Open" />} />)}
+      <p className="studio-settings-cockpit-lead">Admin pages that open in your browser.</p>
+      <ul className="studio-settings-cockpit-links">
+        {[...COCKPIT_ONLY_PAGES, ...COCKPIT_SETUP_PAGES].map(page => <li key={page.path}><button data-help-id="settings.workspace.browser-handoff" type="button" title={page.detail} onClick={() => void openCockpitPage(page.path)}><span>{page.title}</span><small>{page.detail}</small><ChevronRight aria-hidden="true" /></button></li>)}
+      </ul>
     </section>
     <section className="studio-settings-overview-links" aria-label="Notifications">
       <h2>Notifications</h2>
       {preferenceReadFailed && <p role="alert" className="studio-settings-preference-issue">{preferenceReadIssue}</p>}
       <NotificationPreference prefs={prefs} onSave={onSave} preferencesLocked={preferencesLocked}/>
-      <LockedRow title="Resume observation after restart" detail="Durable operation IDs are reconciled with the service after the app starts again." />
+      <LockedRow title="Keep following after a restart" detail="Deployments and approvals you were following pick up where they left off when V19 starts again." />
     </section>
     <section className="studio-settings-overview-links" aria-label="About this app">
       <h2>About this app</h2>
@@ -823,23 +848,28 @@ function WorkspaceAccessOverview({ access, onOpenPermissions }: {
   </section>;
 }
 
+const ROLE_NAMES: Record<NonNullable<VerifiedDesktopIdentity["role"]>, string> = { owner: "Owner", admin: "Admin", operator: "Operator", security_reviewer: "Security reviewer", finance_viewer: "Finance viewer", read_only: "Read only" };
+
 function ProfileSection({ identity, prefs, onSave, preferencesLocked, onRequestSignOut }: PreferenceSectionProps & { identity: VerifiedDesktopIdentity; onRequestSignOut: () => void }) {
-  const email = identity.email ?? (identity.kind === "api_key" ? "Administrator credential" : "Not available");
+  const email = identity.email ?? (identity.kind === "api_key" ? "Administrator key, no email" : "Not on your account");
   const shownEmail = prefs?.hide_email && email.includes("@") ? email.replace(/^(.{2}).*(@.*)$/, "$1••••$2") : email;
+  const workspaceName = identity.workspaceName?.trim();
   return <div>
-    <SectionHeading title="Profile" detail="Account & session identity details are provided by the authenticated web account and cannot be silently changed by the desktop app." />
-    <Group label="Verified identity">
-      <InfoRow label="Name" value={identity.displayName ?? "Not provided"} />
+    <SectionHeading title="Profile" detail="Who is signed in on this computer. Your name and email come from your V19 account, so the app can't change them." />
+    <Group label="Signed in as">
+      <InfoRow label="Name" value={identity.displayName?.trim() || "Not set on your account"} />
       <InfoRow label="Email" value={shownEmail} />
-      <InfoRow label="Workspace" value={identity.organizationId} mono />
-      <InfoRow label="Authentication" value={identity.kind === "desktop_session" ? "Signed in through your browser" : "Administrator key"} />
-      <ToggleRow title="Hide email address" detail="Partially mask the address in this desktop interface." enabled={prefs?.hide_email ?? false} disabled={preferencesLocked || !prefs} onToggle={() => prefs && void onSave({ ...prefs, hide_email: !prefs.hide_email })} />
+      {identity.role && <InfoRow label="Role" value={ROLE_NAMES[identity.role] ?? identity.role} />}
+      <InfoRow label="Workspace" value={workspaceName || identity.organizationId} mono={!workspaceName} />
+      {workspaceName && <InfoRow label="Workspace ID" value={identity.organizationId} mono />}
+      <InfoRow label="Signed in with" value={identity.kind === "desktop_session" ? "Your browser" : "Administrator key"} />
+      <ToggleRow title="Hide email address" detail="Shows only the first two letters of your email in this app." enabled={prefs?.hide_email ?? false} disabled={preferencesLocked || !prefs} onToggle={() => prefs && void onSave({ ...prefs, hide_email: !prefs.hide_email })} />
     </Group>
     <Group label="Privacy">
-      <ToggleRow title="Send crash reports" detail="Off unless you turn it on. When V19 crashes, it sends the error, the app version, your operating system and which screen was open to V19's own service, with no sign-in attached. Account, workspace, emails, links, file paths, IDs and credentials are removed on this device first, and again on our server. No other company receives them." enabled={prefs?.crash_reports_enabled === true} disabled={preferencesLocked || !prefs} onToggle={() => prefs && void onSave({ ...prefs, crash_reports_enabled: prefs.crash_reports_enabled !== true })} />
+      <ToggleRow title="Send crash reports" detail="Off unless you turn it on. A crash sends the error, app version, operating system and open screen to V19 only. Account, workspace, emails, links, file paths, IDs and credentials are removed first, on this device and again on our server." enabled={prefs?.crash_reports_enabled === true} disabled={preferencesLocked || !prefs} onToggle={() => prefs && void onSave({ ...prefs, crash_reports_enabled: prefs.crash_reports_enabled !== true })} />
     </Group>
     <div className="mt-5 flex items-center justify-between rounded-xl border border-white/[0.07] bg-white/2 p-4">
-      <div><p className="text-sm text-zinc-200">Log out on this device</p><p className="mt-1 text-xs text-zinc-500">Removes the local credential from the operating-system vault.</p></div>
+      <div><p className="text-sm text-zinc-200">Log out on this computer</p><p className="mt-1 text-xs text-zinc-500">Removes the saved sign-in from this computer's keychain. Your account and workspace stay as they are.</p></div>
       <button data-help-id="settings.workspace.sign-out-open" type="button" onClick={onRequestSignOut} className="inline-flex items-center gap-2 rounded-lg border border-white/10 px-3 py-2 text-xs text-zinc-300 hover:bg-white/6"><LogOut className="h-3.5 w-3.5" />Log out</button>
     </div>
   </div>;
@@ -898,18 +928,18 @@ function PlanSection({ identity, read }: { identity: VerifiedDesktopIdentity; re
     <div className="grid gap-4 sm:grid-cols-2">
       {snapshot ? <>
         <SummaryCard label="Workspace plan" value={snapshot.plan.available?planSummary(snapshot.plan).value:"Unavailable"} detail={snapshot.plan.available?planSummary(snapshot.plan).detail:"Current subscription state could not be verified"}/>
-        <SummaryCard label="Desktop access" value={access.allowed?"Active":access.title} detail={access.message}/>
+        <SummaryCard label="Desktop access" value={access.allowed?"Active":access.title} detail={access.message||(access.allowed?"Confirmed when this computer signed in":"")}/>
       </> : legacy ? <>
         <SummaryCard label="Access model" value={accessModel} detail={access.title} />
         <SummaryCard label="Access state" value={isNoPlan ? "No plan" : isNoChargeAccess ? "Active" : access.billingStatus.replaceAll("_", " ")} detail={isNoPlan ? "Being signed in doesn't mean you have a trial or paid plan" : isNoChargeAccess ? "Provisioned for this workspace; no billing setup is required" : access.currentPeriodEndsAt ? `Period ends ${new Date(access.currentPeriodEndsAt).toLocaleDateString()}` : "Managed by your workspace agreement"} />
       </> : <>
-        <SummaryCard label="Workspace plan" value={usageError?"Unavailable":"Verifying…"} detail="A current subscription is shown only after the billing service responds"/>
-        <SummaryCard label="Desktop access" value={access.allowed?"Active":access.title} detail={access.message}/>
+        <SummaryCard label="Workspace plan" value={usageError?"Couldn't check":"Checking…"} detail={usageError?"The billing service didn't answer, so no plan is assumed":"Shown once the billing service answers"}/>
+        <SummaryCard label="Desktop access" value={access.allowed?"Active":access.title} detail={access.message||(access.allowed?"Confirmed when this computer signed in":"")}/>
       </>}
     </div>
     <div className="mt-5 rounded-xl border border-white/[0.07] bg-white/2.5 p-5">
       {snapshot ? <>
-        <p className="text-sm text-zinc-200">{snapshot.plan.available?`${snapshot.plan.label} workspace plan`:"Billing verification unavailable"}</p>
+        <p className="text-sm text-zinc-200">{snapshot.plan.available?`${snapshot.plan.label} workspace plan`:"Couldn't check plan and usage"}</p>
         <p className="mt-1 text-xs leading-5 text-zinc-500">Billing records and verified credits are shared with the cockpit. A balance is not permission to run an Agent or bypass approvals.</p>
         <div className="mt-4 flex flex-wrap items-center gap-3">
           <button data-help-id="settings.workspace.billing-cockpit-current" type="button" onClick={()=>void open(`${cockpitOrigin()}/control/usage-billing`).catch(()=>setError("The billing cockpit could not be opened."))} className="text-xs text-zinc-200 underline">View billing in cockpit</button>
@@ -917,8 +947,11 @@ function PlanSection({ identity, read }: { identity: VerifiedDesktopIdentity; re
         </div>
         {error&&<p role="alert" className="mt-3 text-xs text-red-300">{error}</p>}
       </> : !legacy ? <div>
-        <p className="text-sm text-zinc-200">{usageError?"Billing verification unavailable":"Verifying current plan and usage…"}</p>
-        <button data-help-id="settings.workspace.billing-cockpit-legacy" type="button" onClick={()=>void open(`${cockpitOrigin()}/control/usage-billing`).catch(()=>setError("The billing cockpit could not be opened."))} className="mt-3 text-xs text-zinc-200 underline">View billing in cockpit</button>
+        <p className="text-sm text-zinc-200">{usageError?"Couldn't check plan and usage":"Checking current plan and usage…"}</p>
+        <div className="mt-3 flex flex-wrap items-center gap-3">
+          {usageError&&<button data-help-id="settings.workspace.usage-retry" type="button" disabled={refreshing ?? loading} onClick={refresh} className="btn-secondary">{(refreshing ?? loading)?"Checking…":"Try again"}</button>}
+          <button data-help-id="settings.workspace.billing-cockpit-legacy" type="button" onClick={()=>void open(`${cockpitOrigin()}/control/usage-billing`).catch(()=>setError("The billing cockpit could not be opened."))} className="text-xs text-zinc-200 underline">View billing in cockpit</button>
+        </div>
         {error&&<p role="alert" className="mt-3 text-xs text-red-300">{error}</p>}
       </div> : isNoPlan ? (
         <div>
@@ -1030,6 +1063,12 @@ const ROLE_SUMMARIES: Record<WorkspaceMember["role"], string> = {
   read_only: "Read workspace and repository context and the audit log; no changes or execution.",
 };
 
+type PermissionPage = "people" | "roles";
+const permissionPages: ReadonlyArray<{ id: PermissionPage; label: string }> = [
+  { id: "people", label: "People" },
+  { id: "roles", label: "Roles and what they allow" },
+];
+
 function PermissionsSection({ identity }: { identity: VerifiedDesktopIdentity }) {
   const context = desktopClient.config;
   const {organizationId, userId} = identity;
@@ -1051,6 +1090,7 @@ function PermissionsSection({ identity }: { identity: VerifiedDesktopIdentity })
   const ownMember = manageMembership(current?.data);
   const canManage = current?.data?.capabilities.includes("members:manage") ?? false;
   const load = useCallback(() => setAttempt(value => value + 1), []);
+  const [permissionPage, setPermissionPage] = useState<PermissionPage>("people");
 
   useEffect(() => {
     let alive = true;
@@ -1098,6 +1138,10 @@ function PermissionsSection({ identity }: { identity: VerifiedDesktopIdentity })
   const [pendingRemoval, setPendingRemoval] = useState<string | null>(null);
   const [pendingCancel, setPendingCancel] = useState<string | null>(null);
   const [memberNote, setMemberNote] = useState<string | null>(null);
+  // Resend/cancel feedback sits under Pending invitations, next to the buttons that caused it.
+  const [inviteNoteState, setInviteNoteState] = useState<{ scope: typeof scope; text: string } | null>(null);
+  const setInviteNote = (text: string | null) => setInviteNoteState(text === null ? null : { scope, text });
+  const inviteNote = inviteNoteState?.scope === scope ? inviteNoteState.text : null;
   async function removeMember(userId: string) {
     setPendingRemoval(null); setMemberNote(null); setRoleSaved(null);
     if (!canManage || savingUserId || userId === currentUserId || desktopClient.config !== context || desktopClient.getContextRevision() !== revision) return;
@@ -1115,15 +1159,37 @@ function PermissionsSection({ identity }: { identity: VerifiedDesktopIdentity })
     }
   }
   async function cancelInvite(email: string) {
-    setPendingCancel(null); setMemberNote(null);
+    setPendingCancel(null); setInviteNote(null);
     if (!canManage || savingUserId) return;
+    setInviteAction("cancel");
     setSaving({ scope, userId: `invite:${email}` });
     try {
       const result = await desktopClient.cancelWorkspaceInvite(email);
       if (activeScope.current !== scope) return;
       setSaving(null);
       if (!result.ok) { setRead((prev) => ({ scope, data: prev?.scope === scope ? prev.data : null, error: humanError(result.error, "The invitation could not be cancelled. Try again shortly.") })); return; }
-      setMemberNote(`Cancelled the invitation for ${email}. Its link no longer works.`);
+      setResentLink((prev) => prev?.email === email ? null : prev);
+      setInviteNote(`Cancelled the invitation for ${email}. Every link sent to that address stops working.`);
+      load();
+    } catch { if (activeScope.current === scope) setSaving(null); }
+  }
+  const [resentLinkState, setResentLink] = useState<{ scope: typeof scope; email: string; url: string } | null>(null);
+  const resentLink = resentLinkState?.scope === scope ? resentLinkState : null;
+  const [inviteAction, setInviteAction] = useState<"resend" | "cancel">("resend");
+  const busyInvite = savingUserId?.startsWith("invite:") ? savingUserId.slice("invite:".length) : null;
+  async function resendInvite(email: string) {
+    setPendingCancel(null); setInviteNote(null); setResentLink(null);
+    if (!canManage || savingUserId) return;
+    setInviteAction("resend");
+    setSaving({ scope, userId: `invite:${email}` });
+    try {
+      const result = await desktopClient.resendWorkspaceInvite(email);
+      if (activeScope.current !== scope) return;
+      setSaving(null);
+      if (!result.ok) { setRead((prev) => ({ scope, data: prev?.scope === scope ? prev.data : null, error: humanError(result.error, "The invitation could not be resent. Try again shortly.") })); return; }
+      const expires = new Date(result.data.expiresAt).toLocaleDateString();
+      if (result.data.emailed) setInviteNote(`Sent ${email} a fresh invitation link. It expires ${expires}. Earlier links keep working until they expire; cancel to stop all of them.`);
+      else if (result.data.inviteUrl) { setResentLink({ scope, email, url: result.data.inviteUrl }); setInviteNote(`Made a fresh link for ${email}, but email isn't set up for this workspace. Copy the link and send it to them. It expires ${expires}.`); }
       load();
     } catch { if (activeScope.current === scope) setSaving(null); }
   }
@@ -1155,12 +1221,14 @@ function PermissionsSection({ identity }: { identity: VerifiedDesktopIdentity })
 
   return <div>
     <SectionHeading title="Permissions" detail="Give people only the authority they need. Every write, approval, deployment, and emergency bypass is checked by the service." />
-    <Notice title={`Your role: ${(current?.data?.currentRole ?? "unverified").replaceAll("_", " ")}`} detail="Permissions are evaluated from current workspace membership on every request. Removing or changing a role takes effect immediately." />
-    {error && <p role="alert" className="mb-4 text-[12px] text-rose-300">{error}</p>}
+    <Notice title={`Your role: ${current?.data?.currentRole ? ROLE_NAMES[current.data.currentRole as keyof typeof ROLE_NAMES] ?? current.data.currentRole.replaceAll("_", " ") : error ? "couldn't check" : "checking…"}`} detail="Permissions are evaluated from current workspace membership on every request. Removing or changing a role takes effect immediately." />
+    <PageTabs idPrefix="settings-permissions" label="Permissions pages" tabs={permissionPages} current={permissionPage} onChange={setPermissionPage} className="studio-settings-page-tabs" />
+    <PageTabPanel tabsPrefix="settings-permissions" id="people" current={permissionPage} className="studio-settings-section-panel">
     <button data-help-id="settings.workspace.members-refresh" type="button" onClick={load} disabled={Boolean(savingUserId)} className="mb-4 rounded-lg border border-white/10 px-3 py-2 text-xs text-zinc-300 disabled:opacity-50">Refresh members</button>
     {canManage && ownMember?.acceptedAt && ownMember.updatedAt && <button data-help-id="settings.workspace.members-cockpit" type="button" onClick={() => void manageInCockpit()} disabled={openingBrowser === scope || Boolean(savingUserId)} className="mb-4 ml-2 rounded-lg border border-white/10 px-3 py-2 text-xs text-zinc-300 disabled:opacity-50">{openingBrowser === scope ? "Opening…" : "Invite people (opens browser)"}</button>}
     <Group label="Workspace members">
-      {members === null && !error && <ActionRow title="Loading members…" detail="Reading current workspace authority." action={null} />}
+      {error && <div role="alert"><ActionRow title={members === null ? "Couldn't check members" : "That change didn't go through"} detail={error} action={<button data-help-id="settings.workspace.members-retry" type="button" className="btn-secondary" onClick={load} disabled={Boolean(savingUserId)}>Try again</button>} /></div>}
+      {members === null && !error && <ActionRow title="Checking…" detail="Reading who is in this workspace and their roles." action={null} />}
       {(members ?? []).map((member) => {
         const isCurrentUser = member.userId === currentUserId;
         const locked = !canManage || member.role === "owner" || isCurrentUser || savingUserId === member.userId;
@@ -1215,27 +1283,34 @@ function PermissionsSection({ identity }: { identity: VerifiedDesktopIdentity })
       {memberNote && <p role="status" className="px-4 py-2 text-[12px] text-zinc-300">{memberNote}</p>}
       {canManage && <p className="px-4 py-2 text-[11px] text-zinc-500">Owners can't be removed or changed here, and you can't remove yourself, so a workspace always keeps its owner.</p>}
     </Group>
+    {canManage && <Group label="Pending invitations">
+      {pendingInvites === null && <ActionRow title="Invitations couldn't be read" detail="Refresh members to try again." action={null} />}
+      {pendingInvites !== undefined && pendingInvites !== null && pendingInvites.length === 0 && <ActionRow title="No pending invitations" detail="Invitations appear here until they're accepted, cancelled or expire after 7 days." action={null} />}
+      {(pendingInvites ?? []).map((invite) => { const expiry = inviteExpiryLabel(new Date(invite.expiresAt), new Date()); return <ActionRow key={invite.email} title={invite.email}
+        detail={`Invited as ${invite.role.replaceAll("_", " ")} · ${inviteSentLabel(new Date(invite.sentAt), new Date())} · link ${expiry.text}.${expiry.soon ? " Resend to give them another 7 days." : ""}`}
+        action={busyInvite === invite.email
+          ? <span role="status" className="text-[11px] text-zinc-400">{inviteAction === "resend" ? "Resending…" : "Cancelling…"}</span>
+          : pendingCancel === invite.email
+          ? <div role="group" aria-label={`Confirm cancelling the invitation for ${invite.email}`} className="flex items-center gap-2"><span className="text-[11px] text-zinc-400">Every link to this address stops working.</span><button type="button" disabled={Boolean(savingUserId)} onClick={() => void cancelInvite(invite.email)} className="rounded-md border border-rose-500/40 px-2.5 py-1 text-[11px] text-rose-200">Cancel invitation</button><button type="button" onClick={() => setPendingCancel(null)} className="px-2.5 py-1 text-[11px] text-zinc-400">Keep</button></div>
+          : <div className="flex items-center gap-2"><button data-help-id="settings.workspace.invite-resend" type="button" aria-label={`Resend invitation to ${invite.email}`} disabled={Boolean(savingUserId)} onClick={() => void resendInvite(invite.email)} className="rounded-lg border border-white/10 px-2.5 py-2 text-[11px] text-zinc-300 disabled:opacity-50">Resend</button><button data-help-id="settings.workspace.invite-cancel" type="button" aria-label={`Cancel invitation for ${invite.email}`} disabled={Boolean(savingUserId)} onClick={() => setPendingCancel(invite.email)} className="rounded-lg border border-white/10 px-2.5 py-2 text-[11px] text-zinc-300 disabled:opacity-50">Cancel</button></div>} />; })}
+      {resentLink && <ActionRow title={`Fresh link for ${resentLink.email}`} detail={resentLink.url} action={<button type="button" onClick={() => void navigator.clipboard.writeText(resentLink.url).then(() => setInviteNote(`Copied the link for ${resentLink.email}.`), () => undefined)} className="rounded-lg border border-white/10 px-2.5 py-2 text-[11px] text-zinc-300">Copy link</button>} />}
+      {inviteNote && <p role="status" className="px-4 py-2 text-[12px] text-zinc-300">{inviteNote}</p>}
+    </Group>}
+    </PageTabPanel>
+    <PageTabPanel tabsPrefix="settings-permissions" id="roles" current={permissionPage} className="studio-settings-section-panel">
     <Group label="Role templates">
       {ROLE_TEMPLATES.map((t) => <ActionRow key={t.id} title={`${t.label} · ${t.roleLabel} role`}
         detail={`${t.summary} Can: ${t.can.join("; ")}. Cannot: ${t.cannot.join("; ")}.${t.nextStep ? ` ${t.nextStep}` : ""}`}
         action={null} />)}
-      <p className="px-4 py-2 text-[11px] text-zinc-500">A template picks a built-in role and adds no extra power. Choose the role in a member's row above, or invite people in the browser with the template preselected. Every role is free.</p>
+      <p className="px-4 py-2 text-[11px] text-zinc-500">A template picks a built-in role and adds no extra power. Choose the role in a member's row on People, or invite people in the browser with the template preselected. Every role is free.</p>
     </Group>
-    {canManage && <Group label="Pending invitations">
-      {pendingInvites === null && <ActionRow title="Invitations couldn't be read" detail="Refresh members to try again." action={null} />}
-      {pendingInvites !== undefined && pendingInvites !== null && pendingInvites.length === 0 && <ActionRow title="No pending invitations" detail="Invitations appear here until they're accepted, cancelled or expire after 7 days." action={null} />}
-      {(pendingInvites ?? []).map((invite) => <ActionRow key={invite.email} title={invite.email}
-        detail={`Invited as ${invite.role.replaceAll("_", " ")} · sent ${new Date(invite.sentAt).toLocaleDateString()} · expires ${new Date(invite.expiresAt).toLocaleDateString()}`}
-        action={pendingCancel === invite.email
-          ? <div role="group" aria-label={`Confirm cancelling the invitation for ${invite.email}`} className="flex items-center gap-2"><button type="button" disabled={Boolean(savingUserId)} onClick={() => void cancelInvite(invite.email)} className="rounded-md border border-rose-500/40 px-2.5 py-1 text-[11px] text-rose-200">Cancel invitation</button><button type="button" onClick={() => setPendingCancel(null)} className="px-2.5 py-1 text-[11px] text-zinc-400">Keep</button></div>
-          : <button data-help-id="settings.workspace.invite-cancel" type="button" aria-label={`Cancel invitation for ${invite.email}`} disabled={Boolean(savingUserId)} onClick={() => setPendingCancel(invite.email)} className="rounded-lg border border-white/10 px-2.5 py-2 text-[11px] text-zinc-300 disabled:opacity-50">Cancel</button>} />)}
-    </Group>}
     <Group label="Authority model">
       <ActionRow title="Read" detail="Workspace and repository context without changes." action={<span className="text-xs text-zinc-500">All accepted roles</span>} />
       <ActionRow title="Write" detail="Branch, commit, and pull-request actions. Protected by repository scope and approvals." action={<span className="text-xs text-zinc-500">Operator, Admin, Owner</span>} />
       <ActionRow title="Execute" detail="Deploy an already governed commit to its selected environment target." action={<span className="text-xs text-zinc-500">Operator, Admin, Owner</span>} />
       <ActionRow title="Production bypass" detail="Emergency-only direct production execution with a mandatory reason and permanent audit record." action={<span className="text-xs text-amber-300">Admin, Owner</span>} />
     </Group>
+    </PageTabPanel>
   </div>;
 }
 
@@ -1510,11 +1585,15 @@ function EnvironmentsSection({ identity, onOpenDeployments }: { identity: Verifi
       <RoleLimitsNotice identity={identity} />
       <SectionHeading title="Environments" detail="Choose where a verified commit runs. Development, testing, and production each map to their own cloud target; production additionally requires PR evidence, passing tests, and promotion of the exact commit." />
       <Notice title="A safe path by default" detail="Code moves through branch → pull request → verified development deploy → test → production. Selecting an environment never changes another environment's target." />
-      {loadError && <p role="alert" className="mb-4 text-[12px] text-rose-300">{loadError}</p>}
       <StartDeploymentsHint onOpenDeployments={onOpenDeployments} />
       <div className="mb-4" />
       <Group label="Workspace environments">
         {environments === null && loadError === null && <ActionRow title="Loading…" detail="Checking your workspace's configured environments." action={null} />}
+        {loadError !== null && <div role="alert"><ActionRow
+          title={environments === null ? "Couldn't load environments" : "Couldn't refresh environments"}
+          detail={environments === null ? `${loadError} Nothing is assumed about them.` : `${loadError} Showing the list as last loaded.`}
+          action={<button data-help-id="settings.workspace.environments-retry" type="button" onClick={load} className="btn-secondary">Try again</button>}
+        /></div>}
         {environments !== null && environments.length === 0 && (
           <ActionRow
             title="No environments yet"
@@ -2081,6 +2160,14 @@ function IdentityPages({ identity }: { identity: VerifiedDesktopIdentity }) {
   </div>;
 }
 
+function identityProviderStatus(p: IdentityProviderListItem): { label: string; className: string } {
+  if (p.revokedAt || p.status === "revoked") return { label: "Revoked", className: "bg-zinc-500/15 text-zinc-400" };
+  if (p.status === "active") return { label: "Active", className: "bg-emerald-500/15 text-emerald-300" };
+  if (p.status === "needs_attention") return { label: "Needs attention", className: "bg-rose-500/15 text-rose-300" };
+  if (p.status === "pending") return { label: "Setup not finished", className: "bg-amber-500/15 text-amber-300" };
+  return { label: p.status.replaceAll("_", " "), className: "bg-sky-500/15 text-sky-300" };
+}
+
 function IdentitySection({ identity }: { identity?: VerifiedDesktopIdentity }) {
   const canAdminister = identity ? authorityFor(identity).canAdminister : true;
   const [providers, setProviders] = useState<IdentityProviderListItem[] | null>(null);
@@ -2098,20 +2185,21 @@ function IdentitySection({ identity }: { identity?: VerifiedDesktopIdentity }) {
   return (
     <div>
       <SectionHeading title="Identity" detail="Company sign-in through your identity provider (OIDC or SAML) and SCIM provisioning. A connection signs no one in until its client is set, every domain is verified, a test sign-in passes and you activate it." />
-      {loadError && <p role="alert" className="mb-4 text-[12px] text-rose-300">{loadError}</p>}
-      <Group label="Configured identity providers">
-        {providers === null && loadError === null && <ActionRow title="Loading…" detail="Checking configured providers." action={null} />}
-        {providers !== null && providers.length === 0 && <ActionRow title="No identity provider configured" detail="Add one below. It stays pending, and sign-in is unaffected, until you finish the setup steps and activate it." action={null} />}
-        {(providers ?? []).map((p) => (
-          <ActionRow
-            key={p.id}
-            title={`${p.protocol.toUpperCase()} — ${p.issuerOrEntityId}`}
-            detail={`${p.status}${p.revokedAt ? " · revoked" : ""} · domains: ${p.managedDomains.join(", ")}${p.requireMfaClaim ? " · MFA required" : ""}${p.enforceSso ? " · company sign-in required" : ""}`}
-            action={!p.revokedAt ? <RevokeProviderButton id={p.id} onRevoked={load} /> : null}
-          />
-        ))}
-      </Group>
       {!canAdminister && <p role="note" className="mb-3 text-[12px] text-zinc-400">You can see this workspace's company sign-in setup. Only owners and admins can change it.</p>}
+      <Group label="Identity providers">
+        {loadError && <div role="alert"><ActionRow title={providers === null ? "Couldn't check identity providers" : "Couldn't refresh identity providers"} detail={`${/[.!?]$/.test(loadError.trim()) ? loadError.trim() : `${loadError.trim()}.`} Sign-in keeps working as it was.`} action={<button data-help-id="settings.workspace.identity-retry" type="button" className="btn-secondary" onClick={load}>Try again</button>} /></div>}
+        {providers === null && loadError === null && <ActionRow title="Checking…" detail="Reading this workspace's identity providers." action={null} />}
+        {providers !== null && providers.length === 0 && <ActionRow title="No identity provider yet" detail="Add one below. It stays pending, and sign-in is unaffected, until you finish the setup steps and activate it." action={null} />}
+        {(providers ?? []).map((p) => {
+          const status = identityProviderStatus(p);
+          return <ActionRow
+            key={p.id}
+            title={`${p.protocol.toUpperCase()} · ${p.issuerOrEntityId}`}
+            detail={[p.managedDomains.length ? p.managedDomains.join(", ") : "No domains yet", p.requireMfaClaim ? "MFA required" : "", p.enforceSso ? "Company sign-in required" : ""].filter(Boolean).join(" · ")}
+            action={<div className="flex shrink-0 items-center gap-3"><span className={`studio-settings-idp-status rounded-full px-2 py-0.5 text-[11px] ${status.className}`}>{status.label}</span>{!p.revokedAt && canAdminister ? <RevokeProviderButton id={p.id} onRevoked={load} /> : null}</div>}
+          />;
+        })}
+      </Group>
       <fieldset disabled={!canAdminister} className="contents">
       {(providers ?? []).filter((p) => (p.protocol === "oidc" || p.protocol === "saml") && !p.revokedAt && p.status !== "revoked").map((p) => <OidcSetupPanel key={p.id} provider={p} onChanged={load} />)}
       <NewIdentityProviderForm onCreated={load} />
@@ -2788,15 +2876,6 @@ function LabeledTextArea({ label, value, onChange, disabled = false }: { label: 
   );
 }
 
-function WorktreesSection({ onOpenRepository }: {onOpenRepository?: () => void}) {
-  return <div>
-    <SectionHeading title="Worktrees" detail="Isolate tasks in separate local checkouts and branches without changing the original working tree." />
-    <Notice title="Managed in GitHub repositories" detail="Open a repository and expand Workspaces to create or switch checkouts. New checkouts start at the selected checkout’s committed HEAD; uncommitted edits stay in their original checkout. Removing a checkout preserves its branch and commits and refuses changed, untracked, ignored or locked state." />
-    <Group label="Local limits"><InfoRow label="Maximum checkouts per repository" value="25" /><InfoRow label="Combined file bytes per repository" value="50 GB" /></Group>
-    {onOpenRepository && <button data-help-id="settings.workspace.repository-workspaces-open" type="button" onClick={onOpenRepository} className="btn-secondary">Open repository workspaces</button>}
-  </div>;
-}
-
 function IntegrationsSection({ identity }: { identity: VerifiedDesktopIdentity }) {
   const validationRecovery=useSyncExternalStore(desktopClient.subscribeIntegrationValidationRecovery??(()=>()=>{}),desktopClient.integrationValidationRecoverySnapshot??(()=>''),()=> '');
   const [integrationStatus, setIntegrationStatus] = useState<{
@@ -2811,6 +2890,9 @@ function IntegrationsSection({ identity }: { identity: VerifiedDesktopIdentity }
     summary: { total: number; healthy: number; degraded: number; preview: number; blocked: number; disabled: number };
   } | null>(null);
   const [refreshing, setRefreshing] = useState(false);
+  /** True once a status read has finished for this workspace, so a failed read never looks like it is still loading. */
+  const [statusChecked, setStatusChecked] = useState(false);
+  const [integrationPage, setIntegrationPage] = useState<IntegrationPage>("connections");
   const [validatingGitHub, setValidatingGitHub] = useState(false);
   const [githubValidationNote, setGithubValidationNote] = useState<string | null>(null);
   const [validatingSlack, setValidatingSlack] = useState(false);
@@ -2844,13 +2926,13 @@ function IntegrationsSection({ identity }: { identity: VerifiedDesktopIdentity }
       verifiedIntegrationContext.current = statusAvailable ? context : null;
       setIntegrationStatus(result.status === "fulfilled" && result.value.ok ? result.value.data : null);
       setHealth(healthResult.status === "fulfilled" && healthResult.value.ok ? healthResult.value.data : null);
-      setRefreshNote(!statusAvailable ? "Connection status could not be verified. Try refreshing."
-        : !healthAvailable ? "Connection diagnostics could not be verified. Try refreshing." : null);
+      setRefreshNote(!statusAvailable ? "V19 couldn't reach the service to check these connections."
+        : !healthAvailable ? "Connection diagnostics couldn't be checked." : null);
     } catch {
-      if (owned()) {verifiedIntegrationContext.current = null; setIntegrationStatus(null); setHealth(null); setRefreshNote("Connection status could not be verified. Try refreshing.");}
+      if (owned()) {verifiedIntegrationContext.current = null; setIntegrationStatus(null); setHealth(null); setRefreshNote("V19 couldn't reach the service to check these connections.");}
     } finally {
       clearTimeout(timer);
-      if (integrationMounted.current && generation === integrationGeneration.current) setRefreshing(false);
+      if (integrationMounted.current && generation === integrationGeneration.current) { setRefreshing(false); setStatusChecked(true); }
     }
   }, []);
 
@@ -2859,7 +2941,7 @@ function IntegrationsSection({ identity }: { identity: VerifiedDesktopIdentity }
     const initialLoad = window.setTimeout(() => { void loadCloudConnections(); }, 0);
     const unsubscribe = desktopClient.subscribeContext(() => {
       integrationActionEpoch.current++; verifiedIntegrationContext.current = null;
-      setIntegrationStatus(null); setHealth(null); setRefreshNote(null); setConnectionNote(null);
+      setIntegrationStatus(null); setStatusChecked(false); setHealth(null); setRefreshNote(null); setConnectionNote(null);
       setGithubValidationNote(null); setSlackValidationNote(null); setTeamsValidationNote(null); setLinearValidationNote(null);
       setValidatingGitHub(false); setValidatingSlack(false); setValidatingTeams(false); setValidatingLinear(false); setConnectingProvider(null);
       void loadCloudConnections();
@@ -2872,6 +2954,10 @@ function IntegrationsSection({ identity }: { identity: VerifiedDesktopIdentity }
     };
   }, [loadCloudConnections]);
 
+  /** The status read finished without an answer: say so instead of "Checking" or "Not connected". */
+  const unreachable = !integrationStatus && statusChecked && !refreshing;
+  const unknownState = unreachable ? "Couldn't check" : "Checking…";
+  const unknownDetail = "V19 couldn't reach the service to confirm this connection.";
   const cloudConnections = integrationStatus?.cloud ?? null;
   const github = integrationStatus?.github ?? null;
   const collaboration = integrationStatus?.collaboration ?? null;
@@ -2879,13 +2965,13 @@ function IntegrationsSection({ identity }: { identity: VerifiedDesktopIdentity }
   const readOnlyCloudCount = cloudConnections?.filter(connection => connection.status === "read_only_connected").length ?? 0;
   const cloudState = cloudConnections
     ? [connectedCloudCount ? `${connectedCloudCount} verified` : "", readOnlyCloudCount ? `${readOnlyCloudCount} read-only connected` : ""].filter(Boolean).join(" · ") || (cloudConnections.some(connection => connection.status === "unavailable") ? "Status unavailable" : "Not connected")
-    : "Checking status";
+    : unknownState;
   const cloudDetail = cloudConnections
     ? cloudConnections.map((connection) => `${connection.provider.toUpperCase()} ${connection.status.replaceAll("_", " ")}`).join(" · ")
-    : "Loading the service-verified state for AWS, Azure, and Google Cloud.";
+    : unreachable ? unknownDetail : "Loading the service-verified state for AWS, Azure, and Google Cloud.";
   const githubState = github
     ? github.status === "installation_recorded" ? "Needs attention · press Finish connection" : formatConnectorState(github.status)
-    : "Checking status";
+    : unknownState;
   const githubDetail = github
     ? github.status === "validated_read_only"
       ? `GitHub App access was verified with a scoped, read-only request. ${github.repositorySelection === "all" ? "All-repository" : "Selected-repository"} scope remains managed by GitHub.`
@@ -2896,7 +2982,7 @@ function IntegrationsSection({ identity }: { identity: VerifiedDesktopIdentity }
       : github.status === "unavailable"
       ? "The saved GitHub App status could not be verified. Refresh to check the workspace connection."
       : "No active GitHub App installation is recorded for this workspace. Connect in the browser to choose repository scope."
-    : "Loading the service-verified GitHub App state.";
+    : unreachable ? unknownDetail : "Loading the service-verified GitHub App state.";
   function connectionActionOwnership() {
     const context = desktopClient.config, epoch = integrationActionEpoch.current;
     return () => integrationMounted.current && epoch === integrationActionEpoch.current
@@ -2957,6 +3043,8 @@ function IntegrationsSection({ identity }: { identity: VerifiedDesktopIdentity }
 
   const providerStatus = (provider: "slack" | "teams" | "linear") => collaboration?.find((item) => item.provider === provider)?.status ?? "not_connected";
   const providerAction = (provider: "github" | "slack" | "teams" | "linear", status: string, canValidate: boolean, validating: boolean, validate: () => Promise<void>) => {
+    // The banner above the tabs carries the one Try again; repeating it on every row adds noise.
+    if (!integrationStatus && unreachable) return null;
     if (!integrationStatus || status === "unavailable") return <button data-help-id="settings.workspace.connection-status-unavailable" type="button" disabled className="rounded-lg border border-white/10 px-3 py-2 text-xs text-zinc-500">{refreshing ? "Checking…" : "Status unavailable"}</button>;
     if (integrationStatus.configuration?.[provider] === false) return <div className="shrink-0 text-right"><button data-help-id="settings.workspace.connection-configuration-unavailable" type="button" disabled aria-label={`Connect ${provider}`} title="The service connection is not configured." className="rounded-lg border border-white/10 px-3 py-2 text-xs text-zinc-500">Connect</button><p className="mt-1 text-[10px] text-zinc-500">Not connected · not offered on this V19 service yet</p></div>;
     if(validationRecovery.split(',').includes(provider))return <div className="flex flex-wrap gap-2"><button data-help-id="settings.workspace.connection-status-reload" type="button" disabled={refreshing} className="btn-secondary" aria-label={`Reload ${provider==='teams'?'Teams':'Slack'} status`} onClick={()=>void loadCloudConnections()}>Reload status</button><WebButton href="/account/integrations" label="Review consent" /></div>;
@@ -2966,15 +3054,30 @@ function IntegrationsSection({ identity }: { identity: VerifiedDesktopIdentity }
   };
 
   return <div>
-    <SectionHeading title="Integration Center" detail="Connect the systems that already run your releases. Every connection is tenant-scoped, least-privilege, and shown as connected only after server-side validation." />
-    <p className="mb-4 text-xs leading-5 text-zinc-500">Review access in your browser, then return here for verified status. Cloud connections are read-only; deployment access stays separately governed.</p>
+    <SectionHeading title="Integration Center" detail="Connect the systems that already run your releases. Each connection shows as connected only after V19 checks it on the server." />
+    {refreshNote && <div role="alert" className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-amber-500/25 bg-amber-500/10 px-4 py-3 text-xs text-amber-100"><span>{refreshNote}</span><button data-help-id="settings.workspace.connections-retry" type="button" disabled={refreshing} onClick={() => void loadCloudConnections()} className="btn-secondary">{refreshing ? "Checking…" : "Try again"}</button></div>}
+    <PageTabs idPrefix="settings-integrations" label="Integration pages" tabs={integrationPages} current={integrationPage} onChange={setIntegrationPage} className="studio-settings-page-tabs" />
+    <PageTabPanel tabsPrefix="settings-integrations" id="connections" current={integrationPage} className="studio-settings-section-panel">
+    <p className="mb-4 text-xs leading-5 text-zinc-500">Connect in your browser, then come back: status refreshes when this window is focused again.</p>
     <div className="space-y-3">
-      <IntegrationRow name="GitHub" group="Source control" detail={githubDetail} state={githubState} tone={github?.status === "validation_overdue" ? "attention" : undefined} action={providerAction("github", github?.status ?? "not_connected", github?.status === "installation_recorded" || github?.status === "validation_overdue", validatingGitHub, validateGitHub)} />
-      <IntegrationRow name="Slack" group="Collaboration" detail="Release notifications with channels:read and chat:write. Consent is not active access until V19 validates the token server-side." state={formatConnectorState(providerStatus("slack"))} action={providerAction("slack", providerStatus("slack"), slackCanValidate, validatingSlack, validateSlack)} />
-      <IntegrationRow name="Microsoft Teams" group="Collaboration" detail="Verifies Microsoft workspace identity with PKCE. Message permissions remain separately gated." state={formatConnectorState(providerStatus("teams"))} action={providerAction("teams", providerStatus("teams"), teamsCanValidate, validatingTeams, validateTeams)} />
+      <IntegrationRow name="GitHub" group="Source control" detail={githubDetail} state={githubState} tone={github?.status === "validation_overdue" || unreachable ? "attention" : undefined} action={providerAction("github", github?.status ?? "not_connected", github?.status === "installation_recorded" || github?.status === "validation_overdue", validatingGitHub, validateGitHub)} />
+      <IntegrationRow name="Slack" group="Collaboration" detail="Release notifications with channels:read and chat:write. Consent is not active access until V19 validates the token server-side." state={integrationStatus ? formatConnectorState(providerStatus("slack")) : unknownState} tone={unreachable ? "attention" : undefined} action={providerAction("slack", providerStatus("slack"), slackCanValidate, validatingSlack, validateSlack)} />
+      <IntegrationRow name="Microsoft Teams" group="Collaboration" detail="Verifies Microsoft workspace identity with PKCE. Message permissions remain separately gated." state={integrationStatus ? formatConnectorState(providerStatus("teams")) : unknownState} tone={unreachable ? "attention" : undefined} action={providerAction("teams", providerStatus("teams"), teamsCanValidate, validatingTeams, validateTeams)} />
       <OutlookIntegrationCard />
+      <IntegrationRow name="Linear" group="Work management" detail="Governed issue delegation with read and issues:create scopes, short-lived tokens, and automatic refresh rotation." state={integrationStatus ? formatConnectorState(providerStatus("linear")) : unknownState} tone={unreachable ? "attention" : undefined} action={providerAction("linear", providerStatus("linear"), linearCanValidate, validatingLinear, validateLinear)} />
+    </div>
+    {connectionNote && <p role="status" className="mt-3 text-xs text-zinc-400">{connectionNote}</p>}
+    {githubValidationNote && <p className="mt-3 text-xs text-zinc-400">{githubValidationNote}</p>}
+    {slackValidationNote && <p className="mt-3 text-xs text-zinc-400">{slackValidationNote}</p>}
+    {teamsValidationNote && <p className="mt-3 text-xs text-zinc-400">{teamsValidationNote}</p>}
+    {linearValidationNote && <p className="mt-3 text-xs text-zinc-400">{linearValidationNote}</p>}
+    </PageTabPanel>
+    <PageTabPanel tabsPrefix="settings-integrations" id="signals" current={integrationPage} className="studio-settings-section-panel">
       <SignalProviderConnections />
-      <IntegrationRow name="Linear" group="Work management" detail="Governed issue delegation with read and issues:create scopes, short-lived tokens, and automatic refresh rotation." state={formatConnectorState(providerStatus("linear"))} action={providerAction("linear", providerStatus("linear"), linearCanValidate, validatingLinear, validateLinear)} />
+    </PageTabPanel>
+    <PageTabPanel tabsPrefix="settings-integrations" id="cloud" current={integrationPage} className="studio-settings-section-panel">
+    <p className="mb-4 text-xs leading-5 text-zinc-500">Cloud connections are read-only; deployment access stays separately governed.</p>
+    <div className="space-y-3">
       {INTEGRATION_CENTER_ITEMS.map((item) => (
         <IntegrationRow
           key={item.name}
@@ -2989,14 +3092,13 @@ function IntegrationsSection({ identity }: { identity: VerifiedDesktopIdentity }
     <Disclosure className="mt-4 rounded-lg border border-white/10 bg-white/1.5 p-4" buttonClassName="text-sm font-medium text-zinc-200" label={<>Advanced cloud account connections <span className="ml-2 text-xs font-normal text-zinc-500">AWS and Azure · read-only</span></>}>
       <div className="mt-4"><AwsReadOnlyEnrollment identity={identity} /><AzureReadOnlyEnrollment identity={identity} /></div>
     </Disclosure>
-    {refreshNote && <p role="status" className="mt-3 text-xs text-zinc-400">{refreshNote}</p>}
-    {connectionNote && <p role="status" className="mt-3 text-xs text-zinc-400">{connectionNote}</p>}
+    </PageTabPanel>
     <p className="mt-4 text-xs leading-5 text-zinc-500">Approve only the workspace and access you intend to connect. Consent alone does not mark a connection verified.</p>
     <Disclosure className="mt-3 rounded-xl border border-white/[0.07] bg-white/2.5 p-4" buttonClassName="text-sm text-zinc-200" label="Connection diagnostics">
       <p className="mt-1 text-xs leading-5 text-zinc-500">
         {health
           ? `${health.status.replaceAll("_", " ")} · ${health.summary.healthy} healthy · ${health.summary.degraded} needs attention · ${health.summary.preview} not yet live.`
-          : "Checking the read-only health of connected-system foundations."}
+          : statusChecked && !refreshing ? "Connection health couldn't be checked. Try again with Refresh verified status." : "Checking the read-only health of connected-system foundations."}
       </p>
       <p className="mt-2 text-[11px] text-zinc-400">This is integration health only. Production release observation remains unavailable until an observability connection is verified.</p>
     </Disclosure>
@@ -3006,10 +3108,6 @@ function IntegrationsSection({ identity }: { identity: VerifiedDesktopIdentity }
         {refreshing ? "Checking…" : "Refresh verified status"}
       </button>
     </div>
-    {githubValidationNote && <p className="mt-3 text-xs text-zinc-400">{githubValidationNote}</p>}
-    {slackValidationNote && <p className="mt-3 text-xs text-zinc-400">{slackValidationNote}</p>}
-    {teamsValidationNote && <p className="mt-3 text-xs text-zinc-400">{teamsValidationNote}</p>}
-    {linearValidationNote && <p className="mt-3 text-xs text-zinc-400">{linearValidationNote}</p>}
   </div>;
 }
 
@@ -3017,7 +3115,7 @@ type PreferenceSectionProps = { prefs: DesktopPreferences | null; preferencesLoc
 type Option = { value: string; label: string };
 
 function SectionHeading({ title, detail }: { title: string; detail: string }) { return <div className="settings-section-heading mb-6"><h2 className="text-lg font-semibold tracking-tight text-white">{title}</h2><p className="mt-1.5 max-w-2xl text-sm leading-6 text-zinc-500">{detail}</p></div>; }
-function Group({ label, children }: { label: string; children: ReactNode }) { return <section className="mb-6"><p className="mb-2 text-xs text-zinc-500">{label}</p><div className="overflow-hidden rounded-lg border border-white/5 bg-white/1.5">{children}</div></section>; }
+function Group({ label, children }: { label: string; children: ReactNode }) { return <section className="settings-group mb-6"><p className="settings-group-label mb-2 text-xs text-zinc-500">{label}</p><div className="settings-group-body overflow-hidden rounded-lg border border-white/5 bg-white/1.5">{children}</div></section>; }
 /** Latest published desktop release versus this install. Read-only: it never downloads or installs anything. */
 function LatestReleaseRow({ installedVersion }: { installedVersion: string | null | undefined }) {
   const [tag, setTag] = useState<string | null | undefined>();
@@ -3043,9 +3141,10 @@ function LatestReleaseRow({ installedVersion }: { installedVersion: string | nul
 }
 
 function InfoRow({ label, value, mono = false }: { label: string; value: string; mono?: boolean }) { return <div className="flex items-start justify-between gap-8 border-b border-white/4.5 px-4 py-3.5 last:border-b-0"><span className="text-sm text-zinc-400">{label}</span><span className={`max-w-[65%] break-all text-right text-sm text-zinc-200 ${mono ? "font-mono text-xs" : ""}`}>{value}</span></div>; }
-function ActionRow({ title, detail, action }: { title: string; detail: string; action: ReactNode }) { return <div className="flex items-center gap-4 border-b border-white/4.5 px-4 py-3.5 last:border-b-0"><div className="min-w-0 flex-1"><p className="text-sm text-zinc-200">{title}</p><p className="mt-1 text-xs leading-5 text-zinc-500">{detail}</p></div>{action}</div>; }
-function ToggleRow({ title, detail, enabled, disabled, onToggle, action }: { title: string; detail: string; enabled: boolean; disabled: boolean; onToggle: () => void; action?: ReactNode }) { return <ActionRow title={title} detail={detail} action={<div className="flex items-center gap-3">{action}<button data-help-id="settings.workspace.preference-toggle" type="button" role="switch" aria-checked={enabled} aria-label={title} disabled={disabled} onClick={onToggle} className={`relative h-6 w-11 shrink-0 rounded-full transition ${enabled ? "bg-emerald-600" : "bg-zinc-700"} disabled:opacity-50`}><span className={`absolute left-1 top-1 h-4 w-4 rounded-full bg-white transition-transform ${enabled ? "translate-x-5" : "translate-x-0"}`} /></button></div>} />; }
-function SelectRow({ title, detail, value, disabled, options, onChange }: { title: string; detail: string; value: string; disabled: boolean; options: Option[]; onChange: (value: string) => void }) { return <ActionRow title={title} detail={detail} action={<select data-help-id="settings.workspace.preference-select" aria-label={title} value={value} disabled={disabled} onChange={(event) => onChange(event.target.value)} className="rounded-lg border border-white/10 bg-axiom-surface px-3 py-2 text-xs text-zinc-200 outline-hidden disabled:opacity-50">{options.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}</select>} />; }
+/** `local` marks a preference that is stored on this computer only (never sent to the workspace). */
+function ActionRow({ title, detail, action, local }: { title: string; detail: string; action: ReactNode; local?: boolean }) { return <div className="settings-row flex items-center gap-4 border-b border-white/4.5 px-4 py-3.5 last:border-b-0"><div className="min-w-0 flex-1"><p className="settings-row-title text-sm text-zinc-200">{title}{local && <span className="settings-row-badge">This computer</span>}</p><p className="mt-1 text-xs leading-5 text-zinc-500">{detail}</p></div>{action}</div>; }
+function ToggleRow({ title, detail, enabled, disabled, onToggle, action }: { title: string; detail: string; enabled: boolean; disabled: boolean; onToggle: () => void; action?: ReactNode }) { return <ActionRow local title={title} detail={detail} action={<div className="flex items-center gap-3">{action}<button data-help-id="settings.workspace.preference-toggle" type="button" role="switch" aria-checked={enabled} aria-label={title} disabled={disabled} onClick={onToggle} className={`relative h-6 w-11 shrink-0 rounded-full transition ${enabled ? "bg-emerald-600" : "bg-zinc-700"} disabled:opacity-50`}><span className={`absolute left-1 top-1 h-4 w-4 rounded-full bg-white transition-transform ${enabled ? "translate-x-5" : "translate-x-0"}`} /></button></div>} />; }
+function SelectRow({ title, detail, value, disabled, options, onChange }: { title: string; detail: string; value: string; disabled: boolean; options: Option[]; onChange: (value: string) => void }) { return <ActionRow local title={title} detail={detail} action={<select data-help-id="settings.workspace.preference-select" aria-label={title} value={value} disabled={disabled} onChange={(event) => onChange(event.target.value)} className="rounded-lg border border-white/10 bg-axiom-surface px-3 py-2 text-xs text-zinc-200 outline-hidden disabled:opacity-50">{options.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}</select>} />; }
 function LockedRow({ title, detail }: { title: string; detail: string }) { return <ActionRow title={title} detail={detail} action={<span className="inline-flex items-center gap-1 rounded-full border border-emerald-500/20 bg-emerald-500/10 px-2 py-1 text-[10px] text-emerald-300"><LockKeyhole className="h-3 w-3" />Always on</span>} />; }
 function Notice({ title, detail }: { title: string; detail: string }) { return <div className="mb-6 rounded-lg border border-white/15 bg-white/4 p-4"><p className="text-sm font-medium text-zinc-100">{title}</p><p className="mt-2 text-xs leading-5 text-zinc-400">{detail}</p></div>; }
 function SummaryCard({ label, value, detail }: { label: string; value: string; detail: string }) { return <div className="rounded-lg border border-white/5 bg-white/1.5 p-4"><p className="text-xs text-zinc-500">{label}</p><p className="mt-2 text-2xl font-semibold capitalize">{value}</p><p className="mt-2 text-sm text-zinc-500">{detail}</p></div>; }

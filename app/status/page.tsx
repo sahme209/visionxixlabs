@@ -13,7 +13,9 @@ import { Navigation } from "@/components/Navigation";
 import { Footer } from "@/components/Footer";
 import { buildPublicStatus, statusHeadline, type StatusVerdict } from "@/lib/status/publicStatusBuilder";
 import { prisma } from "@/lib/db";
-import { componentDailyBars, dailyBars, incidentDuration, sampleOverall, uptimeSummary, windowUptime, type ComponentSample, type DayBar, type DayState, type Verdict } from "@/lib/status/statusHistory";
+import { componentDailyBars, DAY_STATE_LABEL, dayElapsedHours, incidentDuration, uptimeSummary, windowUptime, type DayBar, type DayState } from "@/lib/status/statusHistory";
+import { loadStatusHistory } from "@/lib/status/statusHistory.server";
+import { STATUSPAGE_PATHS, STATUSPAGE_SUMMARY_PATH } from "@/lib/status/statuspageFormat";
 import {
   CheckCircleIcon,
   ExclamationTriangleIcon,
@@ -25,7 +27,7 @@ export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
   title: "Status — V19 | Vision XIX Labs",
-  description: "Public uptime + autonomy-loop health for the V19 cross-cloud AGI ops platform.",
+  description: "Live V19 status: each component, measured 90-day uptime, incidents and scheduled maintenance. Measured, not promised: there is no uptime commitment.",
 };
 
 const TONE: Record<StatusVerdict, string> = {
@@ -49,22 +51,8 @@ const DAY_TONE: Record<DayState, string> = {
   down: "bg-rose-400/80",
   no_data: "bg-white/10",
 };
-const DAY_LABEL: Record<DayState, string> = { operational: "Operational", partial: "Partly checked", degraded: "Degraded", down: "Outage", no_data: "Not checked" };
 
-interface IncidentView { id: string; title: string; impact: string; status: string; components: unknown; startedAt: Date; resolvedAt: Date | null; updates: { id: string; status: string; body: string; createdAt: Date }[] }
-
-async function loadHistory(now: Date): Promise<{ bars: DayBar[]; samples: ComponentSample[]; incidents: IncidentView[] } | null> {
-  try {
-    const since = new Date(now.getTime() - 90 * 86_400_000);
-    const [samples, incidents] = await Promise.all([
-      prisma.statusSample.findMany({ where: { takenAt: { gte: since } }, select: { takenAt: true, overall: true, componentsJson: true }, orderBy: { takenAt: "asc" }, take: 2400 }),
-      prisma.statusIncident.findMany({ where: { OR: [{ startedAt: { gte: since } }, { resolvedAt: null }] }, orderBy: { startedAt: "desc" }, take: 50, select: { id: true, title: true, impact: true, status: true, components: true, startedAt: true, resolvedAt: true, updates: { orderBy: { createdAt: "desc" }, select: { id: true, status: true, body: true, createdAt: true } } } }),
-    ]);
-    return { bars: dailyBars(samples.map((s) => ({ takenAt: s.takenAt, overall: sampleOverall(s.overall as Verdict, s.componentsJson) })), incidents, now), samples, incidents };
-  } catch {
-    return null;
-  }
-}
+type IncidentView = NonNullable<Awaited<ReturnType<typeof loadStatusHistory>>>["incidents"][number];
 
 const utc = (d: Date) => `${d.toISOString().slice(0, 16).replace("T", " ")} UTC`;
 
@@ -114,11 +102,11 @@ function IncidentCard({ i, labels, now }: { i: IncidentView; labels: ReadonlyMap
   );
 }
 
-function Bars({ bars, label, height = "h-9" }: { bars: readonly DayBar[]; label: string; height?: string }) {
+function Bars({ bars, label, now, height = "h-9" }: { bars: readonly DayBar[]; label: string; now: Date; height?: string }) {
   return (
     <div className={`flex ${height} items-stretch gap-[2px]`} role="img" aria-label={label}>
       {bars.map((b) => (
-        <span key={b.date} title={`${b.date}: ${DAY_LABEL[b.state]} · ${b.checkedHours}/24 hours checked${b.incidentCount ? ` · ${b.incidentCount} incident${b.incidentCount === 1 ? "" : "s"}` : ""}`} className={`flex-1 rounded-sm ${DAY_TONE[b.state]}`} />
+        <span key={b.date} title={`${b.date}: ${DAY_STATE_LABEL[b.state]} · ${b.checkedHours}/${dayElapsedHours(b.date, now)} hours checked${b.incidentCount ? ` · ${b.incidentCount} incident${b.incidentCount === 1 ? "" : "s"}` : ""}`} className={`flex-1 rounded-sm ${DAY_TONE[b.state]}`} />
       ))}
     </div>
   );
@@ -129,7 +117,7 @@ const pct = (p: number | null) => (p === null ? "no data" : `${p}%`);
 export default async function StatusPage() {
   const report = await buildPublicStatus();
   const now = new Date();
-  const [history, maintenance] = await Promise.all([loadHistory(now), loadMaintenance()]);
+  const [history, maintenance] = await Promise.all([loadStatusHistory(now), loadMaintenance()]);
   const inMaintenance = new Set(maintenance.filter((m) => m.status === "in_progress").flatMap((m) => m.components));
   const summary = history ? uptimeSummary(history.bars, now) : null;
   const open = history?.incidents.filter((i) => i.status !== "resolved") ?? [];
@@ -187,7 +175,7 @@ export default async function StatusPage() {
                     const cs = uptimeSummary(cb, now);
                     return cs.operationalPercent === null ? null : (
                       <div className="mt-3">
-                        <Bars bars={cb} height="h-5" label={`${c.label}: daily status for the last ${cb.length} days`} />
+                        <Bars bars={cb} now={now} height="h-5" label={`${c.label}: daily status for the last ${cb.length} days`} />
                         <p className="mt-1 text-[11px] text-zinc-400">90 days · checked and operational {pct(cs.operationalPercent)} of hours</p>
                       </div>
                     );
@@ -228,9 +216,10 @@ export default async function StatusPage() {
                 </div>
               ))}
             </dl>
-            <div className="mt-4"><Bars bars={history.bars} label={`Daily status for the last ${history.bars.length} days`} /></div>
+            <div className="mt-4"><Bars bars={history.bars} now={now} label={`Daily status for the last ${history.bars.length} days`} /></div>
             <div className="mt-2 flex justify-between text-[11px] text-zinc-400"><span>90 days ago</span><span>Today</span></div>
             <p className="mt-3 text-xs text-zinc-400">The status is checked every hour from inside the service. A grey day had no checks recorded.</p>
+            <p className="mt-2 text-xs text-zinc-400"><a href="/status/history.csv" download className="underline underline-offset-4 hover:text-white">Download the 90-day history (CSV)</a>, day by day for the overall status and each component, with checked and unchecked hours kept apart.</p>
           </>}
         </section>
 
@@ -257,6 +246,20 @@ export default async function StatusPage() {
               <h3 className="text-[15px] font-medium text-white">JSON for your monitoring</h3>
               <p className="mt-1 text-sm leading-6 text-zinc-400">The same report as this page, per component, for an uptime checker or your own dashboard.</p>
               <Link href="/api/status" className="mt-3 inline-block text-sm text-zinc-200 underline underline-offset-4 hover:text-white">/api/status</Link>
+            </div>
+            <div className="min-w-0 rounded-2xl border border-white/8 p-5">
+              <h3 className="text-[15px] font-medium text-white">Status aggregators and chat apps</h3>
+              <p className="mt-1 text-sm leading-6 text-zinc-400">The same status in the Statuspage v2 JSON format that status aggregators, chat integrations and vendor-monitoring tools already read. A check that could not run is reported as degraded, never as operational.</p>
+              <a href={STATUSPAGE_SUMMARY_PATH} className="mt-3 inline-block text-sm text-zinc-200 underline underline-offset-4 hover:text-white">{STATUSPAGE_SUMMARY_PATH}</a>
+              <p className="mt-2 text-xs leading-5 text-zinc-400">
+                Also served:{" "}
+                {STATUSPAGE_PATHS.filter((p) => p !== STATUSPAGE_SUMMARY_PATH).map((p, i, list) => (
+                  <span key={p}>
+                    <a href={p} className="underline underline-offset-4 hover:text-white">{p.replace("/status/api/v2/", "")}</a>
+                    {i < list.length - 1 ? ", " : "."}
+                  </span>
+                ))}
+              </p>
             </div>
             <div className="min-w-0 rounded-2xl border border-white/8 p-5">
               <h3 className="text-[15px] font-medium text-white">Status badge</h3>

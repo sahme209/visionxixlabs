@@ -2,14 +2,14 @@
 import { createElement } from "react";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-const m = vi.hoisted(() => ({ list: vi.fn(), update: vi.fn(), remove: vi.fn(), cancel: vi.fn(), assign: vi.fn(), exportLog: vi.fn(), readingOverview: false, context: {} as object }));
+const m = vi.hoisted(() => ({ list: vi.fn(), update: vi.fn(), remove: vi.fn(), cancel: vi.fn(), resend: vi.fn(), assign: vi.fn(), exportLog: vi.fn(), readingOverview: false, context: {} as object }));
 vi.mock("@tauri-apps/plugin-shell", () => ({ open: vi.fn() }));
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 vi.mock("../../../desktop/src/lib/preferences", () => ({ readDesktopPreferences: vi.fn().mockResolvedValue(null), writeDesktopPreferences: vi.fn() }));
 vi.mock("../../../desktop/src/lib/desktopClient", () => ({ desktopClient: {
   get config() { return m.context; }, getContextRevision: () => 1, subscribeContext: () => () => {},
   listWorkspaceMembers: () => m.readingOverview ? Promise.resolve({ ok: true, data: { currentUserId: "owner", members: [] } }) : m.list(),
-  updateWorkspaceMemberRole: m.update, removeWorkspaceMember: m.remove, cancelWorkspaceInvite: m.cancel, assignWorkspaceCustomRole: m.assign, exportAuditLog: m.exportLog, verifyAuditIntegrity: vi.fn(async () => ({ ok: false, error: "fixture_unavailable" })), listAuditStreams: vi.fn(async () => ({ ok: false, error: "fixture_unavailable" })), releaseEvidencePack: vi.fn(),
+  updateWorkspaceMemberRole: m.update, removeWorkspaceMember: m.remove, cancelWorkspaceInvite: m.cancel, resendWorkspaceInvite: m.resend, assignWorkspaceCustomRole: m.assign, exportAuditLog: m.exportLog, verifyAuditIntegrity: vi.fn(async () => ({ ok: false, error: "fixture_unavailable" })), listAuditStreams: vi.fn(async () => ({ ok: false, error: "fixture_unavailable" })), releaseEvidencePack: vi.fn(),
 } }));
 import { SettingsView } from "../../../desktop/src/views/SettingsView";
 
@@ -59,7 +59,7 @@ it("shows the service refusal when removal is refused", async () => {
 it("hides member management controls without members:manage", async () => {
   m.list.mockResolvedValue(membersRead({ currentRole: "read_only", capabilities: ["workspace:read"], pendingInvites: [] }));
   show();
-  await screen.findByText("Your role: read only");
+  await screen.findByText("Your role: Read only");
   expect(screen.queryByRole("button", { name: /from workspace$/ })).toBeNull();
   expect(screen.queryByText("Pending invitations")).toBeNull();
 });
@@ -71,7 +71,63 @@ it("lists pending invitations and cancels one after confirming", async () => {
   expect(m.cancel).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole("button", { name: "Cancel invitation" }));
   await waitFor(() => expect(m.cancel).toHaveBeenCalledWith("new@example.test"));
-  expect(await screen.findByText(/Cancelled the invitation for new@example\.test/)).toBeTruthy();
+  const note = await screen.findByText(/Cancelled the invitation for new@example\.test/);
+  expect(note.closest("section")?.querySelector(".settings-group-label")?.textContent).toBe("Pending invitations");
+});
+
+it("resends a pending invitation and confirms the email went out", async () => {
+  m.resend.mockResolvedValue({ ok: true, data: { email: "new@example.test", role: "operator", emailed: true, expiresAt: "2026-12-12T00:00:00.000Z" } });
+  show();
+  fireEvent.click(await screen.findByRole("button", { name: "Resend invitation to new@example.test" }));
+  await waitFor(() => expect(m.resend).toHaveBeenCalledWith("new@example.test"));
+  const note = await screen.findByText(/Sent new@example\.test a fresh invitation link/);
+  // The confirmation sits with the invitation the person just acted on, not up in Workspace members.
+  expect(note.closest("section")?.querySelector(".settings-group-label")?.textContent).toBe("Pending invitations");
+  expect(screen.queryByRole("button", { name: "Copy link" })).toBeNull();
+});
+
+it("offers the fresh link to copy when email isn't set up", async () => {
+  m.resend.mockResolvedValue({ ok: true, data: { email: "new@example.test", role: "operator", emailed: false, expiresAt: "2026-12-12T00:00:00.000Z", inviteUrl: "https://app.test/accept-invite/tok" } });
+  show();
+  fireEvent.click(await screen.findByRole("button", { name: "Resend invitation to new@example.test" }));
+  expect(await screen.findByText(/email isn't set up for this workspace/)).toBeTruthy();
+  expect(screen.getByText("https://app.test/accept-invite/tok")).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Copy link" })).toBeTruthy();
+});
+
+it("shows the refusal when a resend is refused", async () => {
+  m.resend.mockResolvedValue({ ok: false, error: "invite_not_pending" });
+  show();
+  fireEvent.click(await screen.findByRole("button", { name: "Resend invitation to new@example.test" }));
+  await waitFor(() => expect(m.resend).toHaveBeenCalled());
+  expect(await screen.findByText(/no longer pending/)).toBeTruthy();
+  expect(screen.queryByText(/fresh invitation link/)).toBeNull();
+});
+
+it("shows Resending… on the row while it runs and how long the link has left", async () => {
+  let finish: (v: unknown) => void = () => {};
+  m.resend.mockReturnValue(new Promise((r) => { finish = r; }));
+  m.list.mockResolvedValue(membersRead({ pendingInvites: [{ email: "new@example.test", role: "operator", sentAt: new Date(Date.now() - 3 * 3_600_000).toISOString(), expiresAt: new Date(Date.now() + 5 * 3_600_000).toISOString() }] }));
+  show();
+  expect(await screen.findByText(/sent 3 hours ago · link expires in 5 hours\. Resend to give them another 7 days\./)).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Resend invitation to new@example.test" }));
+  expect(await screen.findByText("Resending…")).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "Cancel invitation for new@example.test" })).toBeNull();
+  finish({ ok: true, data: { email: "new@example.test", role: "operator", emailed: true, expiresAt: new Date(Date.now() + 7 * 86_400_000).toISOString() } });
+  expect(await screen.findByText(/Earlier links keep working until they expire/)).toBeTruthy();
+});
+
+it("drops a copied link once that invitation is cancelled", async () => {
+  m.resend.mockResolvedValue({ ok: true, data: { email: "new@example.test", role: "operator", emailed: false, expiresAt: "2026-12-12T00:00:00.000Z", inviteUrl: "https://app.test/accept-invite/tok" } });
+  m.cancel.mockResolvedValue({ ok: true, data: { email: "new@example.test", cancelled: true } });
+  show();
+  fireEvent.click(await screen.findByRole("button", { name: "Resend invitation to new@example.test" }));
+  expect(await screen.findByText("https://app.test/accept-invite/tok")).toBeTruthy();
+  fireEvent.click(await screen.findByRole("button", { name: "Cancel invitation for new@example.test" }));
+  expect(screen.getByText("Every link to this address stops working.")).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Cancel invitation" }));
+  expect(await screen.findByText(/Every link sent to that address stops working/)).toBeTruthy();
+  expect(screen.queryByText("https://app.test/accept-invite/tok")).toBeNull();
 });
 
 it("lists custom roles in the role picker and assigns one through the custom-role API", async () => {

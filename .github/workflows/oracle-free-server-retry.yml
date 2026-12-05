@@ -11,13 +11,18 @@ on:
   schedule:
     - cron: "7,17,27,37,47,57 * * * *"
   workflow_dispatch:
+    inputs:
+      open_ports_only:
+        description: "Only open ports 80/443 in Oracle's network rules (no server request)"
+        type: boolean
+        default: false
 
 permissions:
   contents: read
   actions: write
 
 concurrency:
-  group: oracle-free-server-retry
+  group: oracle-free-server-retry${{ inputs.open_ports_only && '-ports' || '' }}
   cancel-in-progress: false
 
 env:
@@ -34,7 +39,7 @@ jobs:
   retry:
     if: github.repository == 'sahme209/visionxixlabs'
     runs-on: ubuntu-24.04
-    timeout-minutes: 65
+    timeout-minutes: 75
     steps:
       - uses: actions/checkout@v4
         with:
@@ -77,15 +82,19 @@ jobs:
 
       - name: Request the Always Free server
         id: request
+        if: inputs.open_ports_only != true
         shell: bash
         run: |
           set +e -uo pipefail
           T="${OCI_TENANCY}"
-          # One run tries for about 50 minutes (every 4.5 minutes), then hands over to the next run.
-          ROUNDS=11
+          # One run keeps trying for 45 minutes, then hands over to the next run. A clock limit (not a
+          # round count) keeps it well inside the job timeout even when Oracle answers slowly.
+          DEADLINE=$(( $(date +%s) + 45 * 60 ))
           ready=false
-          for round in $(seq 1 "$ROUNDS"); do
-            echo "Round $round of $ROUNDS at $(date -u +%H:%M:%S) UTC"
+          round=0
+          while :; do
+            round=$((round + 1))
+            echo "Round $round at $(date -u +%H:%M:%S) UTC"
             if ! existing=$(oci compute instance list -c "$T" --display-name "$INSTANCE_NAME" --all \
               --query "length(data[?\"lifecycle-state\"!='TERMINATED'])" --raw-output 2>/tmp/oci-err); then
               echo "::error::Oracle refused the request:"
@@ -114,7 +123,8 @@ jobs:
               fi
             fi
             for AD in $ADS; do
-              out=$(oci compute instance launch -c "$T" --availability-domain "$AD" \
+              # --no-retry: "out of capacity" comes back as a server error the CLI would otherwise retry for minutes.
+              out=$(oci --no-retry compute instance launch -c "$T" --availability-domain "$AD" \
                 --shape VM.Standard.A1.Flex --shape-config '{"ocpus":1,"memoryInGBs":6}' \
                 --image-id "$IMG" --subnet-id "$SUBNET_ID" --assign-public-ip true \
                 --display-name "$INSTANCE_NAME" --ssh-authorized-keys-file /tmp/key.pub \
@@ -128,10 +138,94 @@ jobs:
               msg=$(echo "$out" | grep -o '"message": "[^"]*' | head -1 | cut -c13-120)
               echo "  $AD: ${msg:-unknown error}"
             done
-            [ "$round" -lt "$ROUNDS" ] && sleep 270
+            [ "$(date +%s)" -ge "$DEADLINE" ] && break
+            sleep 120
           done
           echo "ready=$ready" >> "$GITHUB_OUTPUT"
-          [ "$ready" = true ] || echo "- No capacity after $ROUNDS rounds; handing over to the next run." >> "$GITHUB_STEP_SUMMARY"
+          [ "$ready" = true ] || echo "- No capacity after $round rounds; handing over to the next run." >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Open web ports in Oracle's network rules
+        if: steps.request.outputs.ready == 'true' || inputs.open_ports_only == true
+        shell: bash
+        run: |
+          set -euo pipefail
+          # Allow HTTP and HTTPS (TCP 80/443, UDP 443 for HTTP/3) in the subnet's security list(s).
+          for SL in $(oci network subnet get --subnet-id "$SUBNET_ID" --query 'data."security-list-ids"' --raw-output | tr -d '[]",'); do
+            oci network security-list get --security-list-id "$SL" --query 'data."ingress-security-rules"' > /tmp/ingress.json
+            jq '
+              def has(p; port): any(.[]; .protocol == p and .source == "0.0.0.0/0"
+                and (((.["tcp-options"] // .["udp-options"] // {})["destination-port-range"] // {}) | .min == port and .max == port));
+              def rule(p; port; key): {protocol: p, source: "0.0.0.0/0", "source-type": "CIDR_BLOCK", "is-stateless": false,
+                (key): {"destination-port-range": {min: port, max: port}}};
+              . as $r
+              | (if has("6"; 80) then [] else [rule("6"; 80; "tcp-options")] end)
+              + (if has("6"; 443) then [] else [rule("6"; 443; "tcp-options")] end)
+              + (if has("17"; 443) then [] else [rule("17"; 443; "udp-options")] end)
+              | if length == 0 then empty else $r + . end
+              # The CLI prints rules with kebab-case keys but reads them back as camelCase.
+              | walk(if type == "object" then with_entries(select(.value != null)
+                  | .key |= (split("-") | .[0] + (.[1:] | map((.[:1] | ascii_upcase) + .[1:]) | join("")))) else . end)
+              ' /tmp/ingress.json > /tmp/ingress-new.json
+            if [ -s /tmp/ingress-new.json ]; then
+              oci network security-list update --security-list-id "$SL" --force \
+                --ingress-security-rules "file:///tmp/ingress-new.json" >/dev/null
+              echo "Opened ports 80/443 in security list $SL."
+            else
+              echo "Ports 80/443 already open in security list $SL."
+            fi
+          done
+
+      - name: Finish the server setup
+        # Runs once the server exists: waits for SSH and prints the values for the repository
+        # secrets V19_SERVER_HOST and V19_SERVER_KNOWN_HOSTS.
+        # Both are public (an address and the server's public host keys), so printing them is safe.
+        if: steps.request.outputs.ready == 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          T="${OCI_TENANCY}"
+          ID=""
+          for i in $(seq 1 40); do
+            ID=$(oci compute instance list -c "$T" --display-name "$INSTANCE_NAME" --lifecycle-state RUNNING \
+              --query 'data[0].id' --raw-output 2>/dev/null || true)
+            [ -n "$ID" ] && [ "$ID" != "null" ] && break
+            echo "Waiting for $INSTANCE_NAME to be running..."; sleep 15
+          done
+          if [ -z "$ID" ] || [ "$ID" = "null" ]; then
+            echo "::error::$INSTANCE_NAME did not reach RUNNING in 10 minutes."; exit 1
+          fi
+          IP=$(oci compute instance list-vnics --instance-id "$ID" --query 'data[0]."public-ip"' --raw-output)
+          if [ -z "$IP" ] || [ "$IP" = "null" ]; then
+            echo "::error::$INSTANCE_NAME has no public address."; exit 1
+          fi
+          echo "Public address: $IP"
+
+          KEYS=""
+          for i in $(seq 1 40); do
+            KEYS=$(ssh-keyscan -T 5 -t ed25519,ecdsa,rsa "$IP" 2>/dev/null | grep -v '^#' || true)
+            [ -n "$KEYS" ] && break
+            echo "Waiting for SSH on $IP..."; sleep 15
+          done
+          if [ -z "$KEYS" ]; then
+            echo "::error::SSH on $IP did not answer within 10 minutes."; exit 1
+          fi
+          {
+            echo "## Server ready"
+            echo
+            echo "Add these two repository secrets at https://github.com/${GITHUB_REPOSITORY}/settings/secrets/actions/new"
+            echo
+            echo "**V19_SERVER_HOST**"
+            echo '```'; echo "$IP"; echo '```'
+            echo "**V19_SERVER_KNOWN_HOSTS**"
+            echo '```'; echo "$KEYS"; echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          echo "$KEYS"
+
+      - name: Stop retrying
+        if: steps.request.outputs.ready == 'true' && github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api -X PUT "repos/${GITHUB_REPOSITORY}/actions/workflows/oracle-free-server-retry.yml/disable"
 
       - name: Start the next run
         # GitHub's 10-minute schedule is unreliable for new workflows, so each run starts the next one

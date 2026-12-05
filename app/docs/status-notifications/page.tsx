@@ -1,0 +1,50 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { Callout, DocFigure, DocFooterNav, DocHeader, DocSection } from "@/components/docs/DocPrimitives";
+
+export const metadata: Metadata = {
+ title: "Status page notifications — V19 Documentation",
+ description: "Hear about V19 incidents and maintenance by email, webhook, feed or badge, and choose which components you hear about.",
+ alternates: { canonical: "/docs/status-notifications" },
+};
+
+const M = "/docs/whats-new/2026-12-05";
+
+export default function StatusNotificationsDocsPage() {
+ return <>
+  <DocHeader kicker="Reference" title="Hear about V19's own status."
+   summary="The status page at /status shows V19's components, the last 90 days and past incidents. Incidents open, update and resolve on their own from an hourly check, and maintenance windows start and finish on schedule. You can follow both by email, webhook, feed or badge." />
+
+  <DocSection id="email" kicker="01" title="Get incident and maintenance emails">
+   <p>Enter your address under <strong>Subscribe and embed → Incident emails</strong> on the <Link href="/status">status page</Link>. V19 sends a confirmation link first; nothing else arrives until you open it. After that you get an email when an incident opens, when it gets an update and when it is resolved, whether V19 opened it automatically or a person published it.</p>
+   <p>Scheduled maintenance sends an email when it is announced, about an hour before it starts (skipped when it was announced inside that hour), when it starts and when it completes or is cancelled.</p>
+   <DocFigure src={`${M}/status-subscribe.webp`} width={1600} height={556} alt="The Subscribe and embed section of the V19 status page" caption="Email, Atom feed, JSON and badge options on the status page." />
+  </DocSection>
+
+  <DocSection id="components" kicker="02" title="Choose which components you hear about">
+   <p>Every status email ends with a link to your email settings. There you tick the components you care about, such as Billing or AI provider routing, and choose <strong>Save</strong>. You then only get incidents and maintenance that name one of them. Notices that name no component, such as a broad outage, still go to every subscriber. Ticking none or all of them means every component.</p>
+   <p>Opening the settings page changes nothing. <strong>Unsubscribe from everything</strong> stops all status emails at once, and every email also has a one-click unsubscribe link. Saving your choices never re-subscribes an address that left; that needs a fresh confirmation from the status page.</p>
+   <DocFigure src={`${M}/status-prefs.webp`} width={1024} height={1180} alt="Status email settings with two components ticked" caption="A subscriber who picked Outbound notifications and AI provider routing. The link in each email is the only way in; there is no password." />
+  </DocSection>
+
+  <DocSection id="webhooks" kicker="03" title="Send status events to your pager or chat">
+   <p>Workspaces can receive V19&apos;s status as <Link href="/docs/webhooks">webhooks</Link> on the endpoints they already have. On <strong>Control → Webhooks</strong>, subscribe an endpoint to the events under <strong>V19 status</strong>:</p>
+   <ul className="list-disc space-y-1 pl-5 text-zinc-400">
+    <li><code>status.incident_updated</code>: an incident opened, got an update or was resolved.</li>
+    <li><code>status.maintenance_updated</code>: a maintenance window was scheduled, is an hour away, started, completed or was cancelled.</li>
+   </ul>
+   <p>The payload carries the same facts as the email and a link to the public incident or maintenance page. Endpoints subscribed to all events (<code>*</code>) receive them too. Delivery uses the usual signing, retries and automatic switch-off, so a slow endpoint never delays the status page. Point the endpoint at a Slack, Discord or Google Chat incoming webhook to get a short message in that channel instead of JSON.</p>
+  </DocSection>
+
+  <DocSection id="feeds" kicker="04" title="Follow with a feed, JSON or a badge">
+   <ul className="list-disc space-y-1 pl-5 text-zinc-400">
+    <li><Link href="/status/feed.xml">/status/feed.xml</Link>: an Atom feed of incidents and updates for a feed reader or a Slack or Teams feed app.</li>
+    <li><Link href="/api/status">/api/status</Link>: the same report as the page, as JSON, for your monitoring.</li>
+    <li><Link href="/status/api/v2/summary.json">/status/api/v2/summary.json</Link> and <Link href="/status/api/v2/status.json">/status/api/v2/status.json</Link>: the status in the Statuspage v2 JSON format that many status aggregators, chat apps and vendor-monitoring tools already read. Any site may fetch them, and they refresh every 60 seconds. The format has no &quot;unknown&quot;, so a check that could not run is reported as <code>degraded_performance</code> with &quot;Could not be checked&quot;, never as operational.</li>
+    <li><Link href="/status/badge.svg">/status/badge.svg</Link>: a small badge for a README or wiki, with a Markdown and HTML snippet on the status page.</li>
+   </ul>
+   <Callout variant="info" title="No uptime promise">The status page reports what V19 measured. V19 offers no uptime or support SLA, and the 90-day history shows only hours that were actually checked.</Callout>
+  </DocSection>
+  <DocFooterNav />
+ </>;
+}

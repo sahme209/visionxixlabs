@@ -28,7 +28,7 @@ it('connects a tool with the same form as desktop, sending to the cockpit route 
   fireEvent.change(form.getByLabelText('Token (project:read, event:read)'), { target: { value: 'sntrys_bad' } });
   fetchMock.mockResolvedValueOnce(json({ ok: false, error: 'sentry_connection_failed' }, 400));
   fireEvent.click(form.getByRole('button', { name: 'Connect read-only' }));
-  expect((await screen.findByRole('alert')).textContent).toMatch(/Sentry could not be connected/);
+  expect((await screen.findByRole('alert')).textContent).toMatch(/Sentry didn't accept these details/);
   const [url, init] = fetchMock.mock.calls[0];
   expect(url).toBe('/api/control/signals/sentry/connection');
   expect(JSON.parse(init.body)).toEqual({ org: 'acme', project: 'web', region: 'us', token: 'sntrys_bad' });

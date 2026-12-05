@@ -141,3 +141,49 @@ describe("buildRepositoryListResponse", () => {
     });
   });
 });
+
+describe("buildRepositoryListResponse with live GitHub signals", () => {
+  const SHA = "b".repeat(40);
+  it("uses live run, open PRs and protection over empty recorded rows", async () => {
+    const repo = makeRepo();
+    repo._repos.push(makeRow({ protectedBranches: [], codeownersPresent: false, prTemplatePresent: false }));
+    const now = new Date("2026-12-05T12:00:00Z");
+    const r = await buildRepositoryListResponse(repo, "o", {
+      now,
+      live: async () => ({
+        workflow: { status: "live", value: { totalRuns: 36, latest: { name: "CI", state: "completed", conclusion: "success", startedAtIso: "2026-12-05T11:00:00.000Z", commitSha: SHA } } },
+        pullRequests: { status: "live", value: { open: 4, capped: false } },
+        protection: { status: "live", value: { defaultBranchProtected: true, codeownersPresent: true, prTemplatePresent: false } },
+      }),
+    });
+    if (!r.body.ok) throw new Error("expected ok");
+    const row = r.body.data.repositories[0];
+    expect(row.openPrCount).toBe(4);
+    expect(row.protectionStrength).toBe("weak");
+    expect(row.lastWorkflow).toEqual({ name: "CI", state: "completed", conclusion: "success", startedAtIso: "2026-12-05T11:00:00.000Z", commitSha: SHA, syncedAtIso: now.toISOString() });
+    expect(row.totalWorkflowRuns).toBe(36);
+    expect(row.signals).toEqual({ workflow: { status: "live" }, pullRequests: { status: "live" }, protection: { status: "live" } });
+  });
+
+  it("marks unreadable facts unavailable with a reason and fix, keeping recorded fallback", async () => {
+    const repo = makeRepo();
+    repo._repos.push(makeRow());
+    const issue = { code: "repository_not_in_installation" as const, reason: "V19 couldn't get GitHub access to this repository.", fix: "Add it on GitHub." };
+    const r = await buildRepositoryListResponse(repo, "o", {
+      live: async () => ({ workflow: { status: "unavailable", issue }, pullRequests: { status: "unavailable", issue }, protection: { status: "unavailable", issue } }),
+    });
+    if (!r.body.ok) throw new Error("expected ok");
+    const row = r.body.data.repositories[0];
+    expect(row.signals.pullRequests).toEqual({ status: "unavailable", reason: issue.reason, fix: issue.fix });
+    expect(row.protectionStrength).toBe("strong");
+    expect(row.totalWorkflowRuns).toBeNull();
+  });
+
+  it("a failing live reader falls back to recorded data", async () => {
+    const repo = makeRepo();
+    repo._repos.push(makeRow());
+    const r = await buildRepositoryListResponse(repo, "o", { live: async () => { throw new Error("boom"); } });
+    if (!r.body.ok) throw new Error("expected ok");
+    expect(r.body.data.repositories[0].signals.workflow).toEqual({ status: "recorded" });
+  });
+});

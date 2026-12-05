@@ -9,6 +9,7 @@ const desktopPackage = readJson("desktop/package.json");
 const tauriConfig = readJson("desktop/src-tauri/tauri.conf.json");
 const workflow = readText(".github/workflows/desktop-release.yml");
 const releaseManifest = readText("lib/desktop/releaseManifest.ts");
+const releaseSource = readText("lib/desktop/releaseSource.ts");
 const connectionBanner = readText("desktop/src/components/ConnectionBanner.tsx");
 const footer = readText("components/Footer.tsx");
 const demoLanding = readText("app/demo/page.tsx");
@@ -43,7 +44,7 @@ if (!workflow.includes("actions: read")) {
 if (!workflow.includes("Axiom-Agent-${RELEASE_TAG}-sbom.cdx.json") || !workflow.includes(".bomFormat == \"CycloneDX\"")) {
   errors.push("desktop release workflow must publish and validate the versioned CycloneDX SBOM");
 }
-if (!releaseManifest.includes('"sahme209"') || !releaseManifest.includes('"axiom-releases"')) {
+if (!releaseSource.includes('"sahme209"') || !releaseSource.includes('"axiom-releases"') || !releaseManifest.includes("resolveReleaseSource")) {
   errors.push("website release manifest no longer defaults to the public Axiom Agent release repository");
 }
 if (!releaseManifest.includes("macos-artifact-signed") || !releaseManifest.includes("macos-artifact-notarized") || !releaseManifest.includes("windows-artifact-signed")) {

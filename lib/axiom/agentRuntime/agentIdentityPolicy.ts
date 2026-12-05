@@ -2,6 +2,7 @@ import "server-only";
 
 import { prisma } from "@/lib/db";
 import { TOOL_REGISTRY } from "./tools";
+import { APP_CONTROL_MODES, type AppControlMode } from "./appControl";
 
 const TOOL_NAMES = new Set(TOOL_REGISTRY.map((tool) => tool.name));
 
@@ -16,6 +17,12 @@ export interface WorkspaceAgentIdentityPolicy {
    * setting is not ready yet (fail closed to approvals).
    */
   devBranchWrites: boolean;
+  /**
+   * App control: the Agent may operate the V19 desktop app's screens for the person.
+   * "off" (default, and whenever storage is not ready), "ask" (the person confirms each run)
+   * or "auto" (runs straight away with a Stop button).
+   */
+  appControl: AppControlMode;
   updatedAt: string;
   updatedBy: string;
 }
@@ -32,6 +39,17 @@ async function readDevBranchWrites(organizationId: string): Promise<boolean> {
   }
 }
 
+async function readAppControl(organizationId: string): Promise<AppControlMode> {
+  try {
+    const row = await prisma.workspaceAgentIdentity.findUnique({ where: { organizationId }, select: { appControl: true } });
+    return APP_CONTROL_MODES.includes(row?.appControl as AppControlMode) ? row!.appControl as AppControlMode : "off";
+  } catch {
+    return "off";
+  }
+}
+
+const isAppControlMode = (value: unknown): value is AppControlMode => typeof value === "string" && APP_CONTROL_MODES.includes(value as AppControlMode);
+
 function normalizeTools(value: unknown): string[] | null {
   if (!Array.isArray(value)) return null;
   const tools: string[] = [];
@@ -47,13 +65,15 @@ export function normalizeAgentIdentityInput(input: {
   enabled?: unknown;
   allowedTools?: unknown;
   devBranchWrites?: unknown;
-}): { displayName: string; enabled: boolean; allowedTools: string[]; devBranchWrites?: boolean } | null {
+  appControl?: unknown;
+}): { displayName: string; enabled: boolean; allowedTools: string[]; devBranchWrites?: boolean; appControl?: AppControlMode } | null {
   const displayName = typeof input.displayName === "string" ? input.displayName.trim() : "";
   if (!displayName || displayName.length > 80 || typeof input.enabled !== "boolean") return null;
   const allowedTools = normalizeTools(input.allowedTools);
   if (!allowedTools || (input.enabled && allowedTools.length === 0)) return null;
   if (input.devBranchWrites !== undefined && typeof input.devBranchWrites !== "boolean") return null;
-  return { displayName, enabled: input.enabled, allowedTools, ...(typeof input.devBranchWrites === "boolean" ? { devBranchWrites: input.devBranchWrites } : {}) };
+  if (input.appControl !== undefined && !isAppControlMode(input.appControl)) return null;
+  return { displayName, enabled: input.enabled, allowedTools, ...(typeof input.devBranchWrites === "boolean" ? { devBranchWrites: input.devBranchWrites } : {}), ...(isAppControlMode(input.appControl) ? { appControl: input.appControl } : {}) };
 }
 
 export async function readWorkspaceAgentIdentity(organizationId: string): Promise<WorkspaceAgentIdentityPolicy | null> {
@@ -65,6 +85,7 @@ export async function readWorkspaceAgentIdentity(organizationId: string): Promis
     enabled: row.enabled,
     allowedTools: normalizeTools(row.allowedTools) ?? [],
     devBranchWrites: await readDevBranchWrites(organizationId),
+    appControl: await readAppControl(organizationId),
     updatedAt: row.updatedAt.toISOString(),
     updatedBy: row.updatedBy,
   };
@@ -76,11 +97,12 @@ export async function saveWorkspaceAgentIdentity(input: {
   enabled: boolean;
   allowedTools: string[];
   devBranchWrites?: boolean;
+  appControl?: AppControlMode;
   updatedBy: string;
 }): Promise<WorkspaceAgentIdentityPolicy> {
   const normalized = normalizeAgentIdentityInput(input);
   if (!normalized) throw new Error("invalid_agent_identity_policy");
-  const { devBranchWrites, ...identity } = normalized;
+  const { devBranchWrites, appControl, ...identity } = normalized;
   const row = await prisma.workspaceAgentIdentity.upsert({
     where: { organizationId: input.organizationId },
     create: { organizationId: input.organizationId, ...identity, updatedBy: input.updatedBy },
@@ -92,12 +114,20 @@ export async function saveWorkspaceAgentIdentity(input: {
     // specific Build mode setting and must not be told it was saved.
     await prisma.workspaceAgentIdentity.update({ where: { organizationId: input.organizationId }, data: { devBranchWrites }, select: { organizationId: true } });
   }
+  if (appControl !== undefined) {
+    const write = prisma.workspaceAgentIdentity.update({ where: { organizationId: input.organizationId }, data: { appControl }, select: { organizationId: true } });
+    // Turning it on must be confirmed. "Off" is already what a workspace without the column
+    // reads as, so a missing column before the migration runs is not an error for it.
+    if (appControl === "off") await write.catch(() => undefined);
+    else await write;
+  }
   return {
     organizationId: row.organizationId,
     displayName: row.displayName,
     enabled: row.enabled,
     allowedTools: normalizeTools(row.allowedTools) ?? [],
     devBranchWrites: await readDevBranchWrites(input.organizationId),
+    appControl: await readAppControl(input.organizationId),
     updatedAt: row.updatedAt.toISOString(),
     updatedBy: row.updatedBy,
   };
