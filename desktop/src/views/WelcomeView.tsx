@@ -17,6 +17,7 @@ import { z } from "zod";
 import { HOME_DRAFT_MAX_LENGTH, type HomePlanningContext, type HomePlanningIntent } from "../lib/agentDraftRequest";
 import { desktopClient, type DeploymentOutcomeSummaryDto } from "../lib/desktopClient";
 import { SetupChecklist, type SetupDestination } from "../components/home/SetupChecklist";
+import { FirstReceipt } from "../components/home/FirstReceipt";
 import { WorkspaceUseCard } from "../components/home/WorkspaceUseCard";
 import { AnimatedNumber } from "../components/motion/AnimatedNumber";
 import { TrendSparkline } from "../components/motion/TrendSparkline";
@@ -323,6 +324,7 @@ function StudioWelcomeView({ active = true, workspace, onOpenSetup, askWorkspace
     </header>
     {askWorkspaceUse && onOpenSetup && <WorkspaceUseCard/>}
     {workspace && onOpenSetup && <SetupChecklist workspace={workspace} active={active} onOpen={onOpenSetup}/>}
+    {workspace && <FirstReceipt key={workspace} active={active}/>}
     {onEditPlannerDraft && onReviewPlan && <form className="studio-home-planner" aria-label="Workspace planner" onSubmit={event => {
       event.preventDefault();
       if (!draft.trim() || releaseConfig !== desktopClient.config || planBlocked) return;
