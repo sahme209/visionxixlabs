@@ -261,6 +261,14 @@ export interface FanOutStatusDto {
 }
 
 /** An audit stream as the API lists it; tokens are never returned. */
+export interface GovernedChangeView { id: string; environment: string; kind: string; target: string; summary: string; blastRadiusPercent: number; risk: string; status: string; blockedReason: string | null; emergency: boolean; agentId: string | null; createdAt: string; appliedAt: string | null }
+export interface ObservedChangeView { id: string; provider: string; environment: string; actor: string; action: string; resource: string; occurredAt: string; explained: boolean; explainedBy: string | null; reason: string; acknowledgedNote: string | null; acknowledgedAt: string | null }
+export interface ChangeWatchView { environmentId: string; environment: string; accounts: string[]; lastSeenAt: string | null; state: "receiving" | "quiet" | "never" }
+export interface ProductionChangesData {
+  canAcknowledge: boolean; workspaceId?: string;
+  counts: { unexplained30d: number; observed30d: number; halted30d: number; blocked30d: number; watchedEnvironments: number };
+  watches?: ChangeWatchView[]; changes: GovernedChangeView[]; observed: ObservedChangeView[];
+}
 export interface PrivilegedAccessGrantView {
   id: string; userId: string; userLabel: string; role: string; reason: string; ticket: string | null; minutes: number; status: string; breakGlass: boolean;
   requestedAt: string; decidedByUserId: string | null; decisionNote: string | null; expiresAt: string | null; minutesLeft: number; endReason: string | null;
@@ -1896,6 +1904,16 @@ export class DesktopClient {
   /** Give a member a workspace custom role, or clear it with null (owners and admins). */
   assignWorkspaceCustomRole(userId: string, customRoleId: string | null): Promise<ApiResult<{ userId: string; customRoleId: string | null }>> {
     return this.post("/api/desktop/workspace-members/custom-role", { userId, customRoleId });
+  }
+
+  /** Production changes: governed changes, changes seen in cloud audit logs and watch health (Tickets → Production changes). */
+  getProductionChanges(): Promise<ApiResult<ProductionChangesData>> {
+    return this.get("/api/desktop/changes");
+  }
+
+  /** Owners and admins record that an unexplained change was reviewed; it stays unexplained in the record. */
+  acknowledgeProductionChange(observedChangeId: string, note: string): Promise<ApiResult<unknown>> {
+    return this.post("/api/desktop/changes", { observedChangeId, note });
   }
 
   /** Just-in-time privileged access: the policy, your own requests, and (owners and admins) everyone's. */

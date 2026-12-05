@@ -3,7 +3,7 @@ import {SkeletonRows} from "../components/SkeletonRows";
 import { incidentRecoveryMetrics } from "../../../lib/desktop/incidentRecoveryMetrics";
 import { formatRunElapsed } from "../components/DeploymentWorkflowEvidence";
 import {ReadableTime} from "../components/ReadableTime";
-import {useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type Ref} from "react";
+import {useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode, type Ref} from "react";
 import {invoke} from "@tauri-apps/api/core";
 import {ArrowRight, Check, ChevronDown, Code2, Download, FileText, Filter, Layers, Package, Plus, RefreshCw, Search, Sparkles} from "lucide-react";
 import {changeDraftSourceSchema, type IncidentActivity, type IncidentResponseTarget, type IncidentRelease, type IncidentTriage, type ChangeDraftSource, type TicketDirectory, type TicketRecord, type TicketReleaseLinks} from "../../../lib/tauri/ticketDirectoryContract";
@@ -92,8 +92,10 @@ function inFilter(record: TicketRecord, filter: Filter, userId?:string) {
     : ["pending", "in_progress", "approved"].includes(record.status);
 }
 
-export function TicketsDirectoryView({identity, revision, onOpenReleases, onOpenSavedDraft, onPrepareRemediation, onParkedDraftsChange, active = true}: {
+export function TicketsDirectoryView({identity, revision, onOpenReleases, onOpenSavedDraft, onPrepareRemediation, onParkedDraftsChange, active = true, subTabs}: {
   active?: boolean;
+  /** Page sub-tabs (Tickets / Production changes), shown under the heading. */
+  subTabs?: ReactNode;
   identity: VerifiedDesktopIdentity;
   revision: number;
   onOpenReleases: () => void;
@@ -444,6 +446,7 @@ export function TicketsDirectoryView({identity, revision, onOpenReleases, onOpen
         </button>}
       </div>
     </header>
+    {subTabs}
     {exportMessage && active && canRead && <p role="status">{exportMessage}</p>}
     {reportNotice && active && canRead && <p role="status">{reportNotice}</p>}
     {transitionNotice && active && canRead && <p role="status">{transitionNotice}</p>}
