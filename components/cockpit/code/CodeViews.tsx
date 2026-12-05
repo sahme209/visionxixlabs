@@ -336,7 +336,7 @@ export function DiffFileCard({ file, owners, flags, waitingForOwner, viewHref, t
           {viewed && <ViewedCheckbox storageKey={viewed.storageKey} path={file.path} digest={viewed.digest} />}
         </span>
       </summary>
-      {file.binary ? <p className="px-4 py-4 text-xs text-zinc-500">Binary file. Not shown.</p> : file.hunks.length === 0 ? <p className="px-4 py-4 text-xs text-zinc-500">No line changes (mode or rename only).</p> : (
+      {file.binary ? <p className="px-4 py-4 text-xs text-zinc-500">Binary file. Not shown.</p> : file.hunks.length === 0 ? <p className="cockpit-empty-line px-4 py-4">No line changes (mode or rename only).</p> : (
         <div className="overflow-x-auto">
           <table className={`w-full border-collapse font-mono text-[12px] leading-5 ${layout === "split" ? "table-fixed" : ""}`}>
             {layout === "split" && <colgroup><col className="w-12" /><col /><col className="w-12" /><col /></colgroup>}

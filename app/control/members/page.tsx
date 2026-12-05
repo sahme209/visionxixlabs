@@ -281,7 +281,7 @@ export default async function TeamPage({
         <ul className="rounded-xl border border-white/8 bg-white/1.5 divide-y divide-white/6 overflow-hidden">
           {membersUnavailable ? <li role="alert" className="px-5 py-6 text-sm text-zinc-300">Member records are temporarily unavailable. Refresh to retry; no member count or empty workspace is inferred.</li> : members.length === 0 ? (
             <li className="px-5 py-6 text-center">
-              <p className="text-[13px] text-zinc-400">No members recorded yet.</p>
+              <p className="cockpit-empty-line">No members recorded yet.</p>
               <p className="text-[12px] text-zinc-500 mt-1 ">Invite a teammate when you are ready.</p>
             </li>
           ) : (

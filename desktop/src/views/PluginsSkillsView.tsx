@@ -629,7 +629,7 @@ function PluginsSkillsSession({ initialFilter="all",onReturnToBot,onOpenSettings
 
         {visibleProviders.length === 0 && visibleSkills.length === 0 && !showOutlook && (filter !== "plugins" && skills === null
           ? null
-          : (filter === "plugins" || !catalogIssue) && <div className="mt-10 rounded-2xl border border-white/[0.07] p-10 text-center"><p className="text-sm text-zinc-300">No matching capabilities</p><p className="mt-2 text-xs text-zinc-400">Try a different search or filter.</p></div>)}
+          : (filter === "plugins" || !catalogIssue) && <div className="mt-10 rounded-2xl border border-white/[0.07] p-10 text-center"><p className="craft-empty-line">No matching capabilities</p><p className="mt-2 text-xs text-zinc-400">Try a different search or filter.</p></div>)}
       </div>
     </ViewShell>
   );

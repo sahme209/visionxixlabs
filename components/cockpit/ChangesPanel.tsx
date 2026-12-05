@@ -63,7 +63,7 @@ export function ChangesPanel() {
 
       <div>
         <h2 className="text-lg font-semibold">Seen in audit logs</h2>
-        {data.observed.length === 0 ? <p className="mt-2 text-sm text-zinc-500">Nothing yet.</p> : (
+        {data.observed.length === 0 ? <p className="cockpit-empty-line mt-2">Nothing yet.</p> : (
           <ul className="mt-3 space-y-2">
             {data.observed.map((o) => (
               <li key={o.id} className={`rounded-xl border p-4 text-sm ${o.explained ? "border-white/10" : o.acknowledgedAt ? "border-white/20" : "border-white/10"}`}>

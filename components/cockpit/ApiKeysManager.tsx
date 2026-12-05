@@ -53,7 +53,7 @@ export function ApiKeysManager() {
       </section>
       <section aria-label="Workspace API keys" className="rounded-xl border border-white/8 p-4">
         <h2 className="text-sm font-medium text-zinc-100">Keys</h2>
-        {keys === null ? <p role="status" className="cockpit-loading mt-3">Loading…</p> : keys.length === 0 ? <p className="mt-3 text-sm text-zinc-500">No keys yet.</p> :
+        {keys === null ? <p role="status" className="cockpit-loading mt-3">Loading…</p> : keys.length === 0 ? <p className="cockpit-empty-line mt-3">No keys yet.</p> :
           <ul className="mt-3 divide-y divide-white/6">{keys.map((k) => {
             const state = k.revokedAt ? "revoked" : k.expiresAt && new Date(k.expiresAt).getTime() <= now ? "expired" : "active";
             return <li key={k.id} className="flex flex-wrap items-center justify-between gap-2 py-3 text-sm">

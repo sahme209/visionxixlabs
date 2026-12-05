@@ -117,7 +117,7 @@ export function ReleaseList({ owner, name, releases, tags, now, canEdit = false 
                 {release.draft && <Pill>Draft</Pill>}
                 <Link href={hostingDeployPath(owner, name, release.tag)} className="cockpit-btn cockpit-btn-sm ml-auto gap-1.5"><Rocket aria-hidden className="h-3.5 w-3.5" />Deploy {release.tag} with V19 Hosting</Link>
               </div>
-              <div className="mt-3 text-[13px]">{release.body.trim() ? <CodeMarkdown source={release.body.slice(0, 100_000)} /> : <p className="text-zinc-500">No release notes.</p>}</div>
+              <div className="mt-3 text-[13px]">{release.body.trim() ? <CodeMarkdown source={release.body.slice(0, 100_000)} /> : <p className="cockpit-empty-line">No release notes.</p>}</div>
               <details className="mt-4 rounded-lg border border-white/10" open={release.assets.length > 0}>
                 <summary className="cursor-pointer px-3 py-2 text-[13px] text-zinc-200"><Package aria-hidden className="mr-1.5 inline h-4 w-4 text-zinc-500" />Assets <span className="text-zinc-500">{release.assets.length + (tag?.zipUrl ? 1 : 0) + (tag?.tarUrl ? 1 : 0)}</span></summary>
                 <ul className="divide-y divide-white/[0.06] border-t border-white/10 text-[12px]">

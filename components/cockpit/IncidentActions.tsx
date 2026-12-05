@@ -146,7 +146,7 @@ export function IncidentActions({ incidentId, reference }: { incidentId: string;
 
       <div className="space-y-2" aria-label="Investigation updates" role="region">
         <h3 className="text-xs font-semibold text-zinc-200">Investigation updates</h3>
-        {detail.notes.length === 0 && <p className="text-xs text-zinc-500">No investigation updates yet.</p>}
+        {detail.notes.length === 0 && <p className="cockpit-empty-line">No investigation updates yet.</p>}
         <ul className="space-y-2">{detail.notes.map((n) => <li key={n.id} className="rounded-md border border-white/[0.06] p-2 text-xs">
           <p className="whitespace-pre-wrap text-zinc-200">{n.body}</p>
           <p className="mt-1 text-zinc-500">{n.authoredByYou ? "You" : "Workspace member"} · <time dateTime={n.recordedAt}>{new Date(n.recordedAt).toLocaleString()}</time>
