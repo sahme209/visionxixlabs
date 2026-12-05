@@ -33,12 +33,12 @@ interface FormState {
 }
 
 type ContactIntent = "production-access" | "ask-axiom" | "security";
-function initialForm(intent?: ContactIntent): FormState {
+function initialForm(intent?: ContactIntent, initialMessage?: string): FormState {
   return {
     name: "",
     email: "",
     topic: intent === "security" ? "security" : intent === "ask-axiom" ? "support" : "product",
-    message: intent === "production-access"
+    message: initialMessage ? initialMessage : intent === "production-access"
       ? "I need help with production access for our V19 workspace."
       : "",
     website: "",
@@ -51,8 +51,8 @@ type SubmitState =
   | { kind: "ok"; referenceId: string; delivery: "sent" | "failed" | "not_configured" }
   | { kind: "error"; message: string };
 
-export function ContactClient({ intent }: { intent?: ContactIntent }) {
-  const [form, setForm] = useState<FormState>(() => initialForm(intent));
+export function ContactClient({ intent, initialMessage }: { intent?: ContactIntent; initialMessage?: string }) {
+  const [form, setForm] = useState<FormState>(() => initialForm(intent, initialMessage));
   const [state, setState] = useState<SubmitState>({ kind: "idle" });
   const submitted = useRef(false);
   const messageField = useRef<HTMLTextAreaElement>(null);

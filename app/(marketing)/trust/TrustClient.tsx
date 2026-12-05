@@ -11,6 +11,10 @@ import { ACCESSIBILITY_REPORT, ACCESSIBILITY_REPORT_LAST_REVIEWED, ACCESSIBILITY
 import { VENDOR_PROFILE, VENDOR_PROFILE_LAST_REVIEWED, vendorStatusText } from "@/lib/trust/vendorProfile";
 import { CSA_STAR, CUSTOMER_CONNECTED_SERVICES, DISCLOSURE, SECURITY_POLICIES, SECURITY_POLICY_ADOPTED, SECURITY_POLICY_VERSION, SUBPROCESSORS, TRUST_CENTER_LAST_REVIEWED, csaStarStatusText } from "@/lib/trust/trustCenter";
 import { DPA_LAST_REVIEWED, DPA_VERSION } from "@/lib/trust/dpaTemplate";
+import { controlCounts } from "@/lib/trust/controlLibrary";
+import { ControlBoard, DocumentLibrary, SecurityUpdatesLog, SubprocessorChangeLog, TrustLiveStatus, TrustSearch } from "./TrustOverview";
+
+const CONTROL_COUNTS = controlCounts();
 
 const CONTRACTS: ReadonlyArray<{ title: string; body: string; symbol: string }> = [
   {
@@ -57,6 +61,8 @@ const ENTERPRISE: ReadonlyArray<{ title: string; body: string; href: string }> =
 
 
 const AT_A_GLANCE: ReadonlyArray<{ title: string; status: string; body: string; href: string }> = [
+  { title: "Security controls", status: `${CONTROL_COUNTS.in_place} of ${CONTROL_COUNTS.total} in place`, body: "Every control with its status, evidence and our SOC 2 and ISO 27001 mapping, searchable, with the gaps shown.", href: "#controls" },
+  { title: "Document library", status: "Self-serve", body: "Questionnaires, policies, DPA and reports to download, and a one-click request for the rest.", href: "#documents" },
   { title: "Independent audits", status: "None yet", body: "No SOC 2 report, ISO 27001 certificate or third-party penetration test. We say so instead of showing badges.", href: "#assurance" },
   { title: "Self-assessments", status: "Published", body: "SOC 2 criteria, the CSA CAIQ v4.1 and WCAG 2.2 AA, each marked as our own assessment with its gaps.", href: "#soc2-self-assessment" },
   { title: "Security policies", status: `Version ${SECURITY_POLICY_VERSION}`, body: `Seven written policies adopted on ${SECURITY_POLICY_ADOPTED}, free to download.`, href: "#policies" },
@@ -85,6 +91,8 @@ export function TrustClient() {
       <section className="relative z-10 mx-auto max-w-6xl px-6 md:px-10 pb-12" aria-labelledby="at-a-glance">
         <h2 id="at-a-glance" className="text-2xl md:text-3xl font-bold tracking-[-0.02em]">At a glance</h2>
         <p className="mt-2 text-zinc-400 text-[14px]">Last reviewed {TRUST_CENTER_LAST_REVIEWED}.</p>
+        <div className="mt-6"><TrustLiveStatus /></div>
+        <div className="mt-6"><TrustSearch /></div>
         <div className="mt-6 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
           {AT_A_GLANCE.map((g) => (
             <a key={g.title} href={g.href} className="surface-glass rounded-2xl p-5 hover:border-white/20 transition-all">
@@ -93,6 +101,24 @@ export function TrustClient() {
             </a>
           ))}
         </div>
+      </section>
+
+      <section className="relative z-10 mx-auto max-w-6xl px-6 md:px-10 py-12" aria-labelledby="controls">
+        <h2 id="controls" className="text-2xl md:text-3xl font-bold tracking-[-0.02em]">Security controls</h2>
+        <p className="mt-2 max-w-3xl text-zinc-400 text-[14px]">The controls V19 is run with, each with what exists today, where to check it and how it maps to SOC 2 and ISO 27001. Filter by area or status, or search for a criterion. <strong className="text-zinc-200">This is our own assessment, not an audit.</strong></p>
+        <div className="mt-6"><ControlBoard /></div>
+      </section>
+
+      <section className="relative z-10 mx-auto max-w-6xl px-6 md:px-10 py-12" aria-labelledby="documents">
+        <h2 id="documents" className="text-2xl md:text-3xl font-bold tracking-[-0.02em]">Document library</h2>
+        <p className="mt-2 max-w-3xl text-zinc-400 text-[14px]">Everything a security or procurement review asks for. Most files download straight away with no form; the rest are one request away, and what doesn&apos;t exist yet is listed so you don&apos;t have to ask.</p>
+        <div className="mt-6"><DocumentLibrary /></div>
+      </section>
+
+      <section className="relative z-10 mx-auto max-w-6xl px-6 md:px-10 py-12" aria-labelledby="security-updates">
+        <h2 id="security-updates" className="text-2xl md:text-3xl font-bold tracking-[-0.02em]">Security updates</h2>
+        <p className="mt-2 max-w-3xl text-zinc-400 text-[14px]">Security and trust changes after they ship, newest first. Nothing planned is listed here. Subprocessor changes have their own <a href="#subprocessor-changes" className="underline underline-offset-2 hover:text-white">change log</a> and feed.</p>
+        <div className="mt-6 max-w-3xl"><SecurityUpdatesLog /></div>
       </section>
 
       <section className="relative z-10 mx-auto max-w-6xl px-6 md:px-10 pb-12">
@@ -145,6 +171,8 @@ export function TrustClient() {
             <tbody>{SUBPROCESSORS.map((p) => <tr key={p.name} className="border-t border-white/6 align-top"><td className="px-4 py-3 text-zinc-100">{p.name}</td><td className="px-4 py-3 text-zinc-300">{p.purpose}</td><td className="px-4 py-3 text-zinc-400">{p.data}</td><td className="px-4 py-3 text-zinc-400">{p.location}</td></tr>)}</tbody>
           </table>
         </div>
+        <h3 id="subprocessor-changes" className="mt-8 text-[15px] font-semibold text-white">Change log</h3>
+        <div className="mt-3"><SubprocessorChangeLog /></div>
         <h3 className="mt-8 text-[15px] font-semibold text-white">Services you connect or sign in with</h3>
         <p className="mt-1 max-w-3xl text-zinc-400 text-[13px]">These receive data only because you choose them, under your own agreement with that service, so they are not V19 subprocessors.</p>
         <ul className="mt-4 grid grid-cols-1 gap-2 md:grid-cols-2">
@@ -248,7 +276,7 @@ export function TrustClient() {
         <div className="mt-4 flex flex-wrap gap-3 text-[13px]">
           <Link href="/trust/dpa" className="inline-flex items-center rounded-full bg-white px-4 py-2 font-medium text-zinc-950 hover:bg-zinc-200 transition">Read the DPA template</Link>
           <a href="/trust/dpa.md" download className="inline-flex items-center rounded-full border border-white/10 px-4 py-2 text-zinc-200 hover:bg-white/6 transition">Download (Markdown)</a>
-          <Link href="/contact?intent=security" className="inline-flex items-center rounded-full border border-white/10 px-4 py-2 text-zinc-200 hover:bg-white/6 transition">Request a signed copy</Link>
+          <Link href="/contact?topic=security" className="inline-flex items-center rounded-full border border-white/10 px-4 py-2 text-zinc-200 hover:bg-white/6 transition">Request a signed copy</Link>
         </div>
       </section>
 
@@ -268,7 +296,7 @@ export function TrustClient() {
 
       <section className="relative z-10 mx-auto max-w-6xl px-6 md:px-10 py-12" aria-labelledby="report-vulnerability">
         <h2 id="report-vulnerability" className="text-2xl md:text-3xl font-bold tracking-[-0.02em]">Report a vulnerability</h2>
-        <p className="mt-2 max-w-3xl text-zinc-400 text-[14px]">Tell us through the <Link href="/contact?intent=security" className="underline underline-offset-2">contact page</Link> (the Security topic) with the steps to reproduce and the impact you saw. Our <a href="/.well-known/security.txt" className="underline underline-offset-2">security.txt</a> points here for automated tools.</p>
+        <p className="mt-2 max-w-3xl text-zinc-400 text-[14px]">Tell us through the <Link href="/contact?topic=security" className="underline underline-offset-2">contact page</Link> (the Security topic) with the steps to reproduce and the impact you saw. Our <a href="/.well-known/security.txt" className="underline underline-offset-2">security.txt</a> points here for automated tools.</p>
         <div className="mt-6 grid grid-cols-1 gap-3 md:grid-cols-2">
           {([["In scope", DISCLOSURE.inScope], ["Out of scope", DISCLOSURE.outOfScope], ["Please", DISCLOSURE.rules], ["What to expect", DISCLOSURE.expectations]] as const).map(([title, list]) => (
             <div key={title} className="surface-glass rounded-2xl p-5">

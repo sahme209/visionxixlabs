@@ -1,0 +1,110 @@
+/**
+ * Trust Center document library and subprocessor change log.
+ *
+ * - Every "download" document is generated from the same source files the Trust Center renders,
+ *   so a downloaded copy can never disagree with the page.
+ * - "on_request" documents are sent by V19 Support after a request through the contact page.
+ * - "not_available" documents do not exist yet; they are listed so a reviewer doesn't have to ask.
+ * - The subprocessor change log only records real changes with their date. Never back-date one.
+ */
+import { SUBPROCESSORS } from "./trustCenter";
+
+export const DOCUMENT_LIBRARY_LAST_REVIEWED = "2026-12-05";
+
+export type DocumentAccess = "download" | "on_request" | "not_available";
+
+export interface TrustDocument {
+  readonly id: string;
+  readonly title: string;
+  readonly kind: string;
+  readonly access: DocumentAccess;
+  readonly detail: string;
+  /** Download link for "download" documents; a page to read for the others, if there is one. */
+  readonly href?: string;
+  readonly updated: string;
+}
+
+export const TRUST_DOCUMENTS: ReadonlyArray<TrustDocument> = [
+  { id: "summary", title: "One-page trust summary", kind: "Page (print to PDF)", access: "download", detail: "Company details, assurance status, control counts, known gaps, subprocessors and documents on one printable page.", href: "/trust/summary", updated: "2026-12-05" },
+  { id: "controls", title: "Security control library", kind: "CSV", access: "download", detail: "Every V19 control with status, evidence and our mapping to SOC 2 and ISO/IEC 27001:2022.", href: "/trust/controls.csv", updated: "2026-12-05" },
+  { id: "crosswalk", title: "Change-management framework crosswalk", kind: "CSV", access: "download", detail: "The seven change controls V19 measures, mapped to DORA, SOX, SOC 2, PCI DSS, ISO 27001, HIPAA and HITRUST.", href: "/change-safety/crosswalk.csv", updated: "2026-12-05" },
+  { id: "questionnaire", title: "Security questionnaire (SIG Lite / CAIQ style)", kind: "CSV", access: "download", detail: "Answers to the questions a vendor review asks, including the No and Partial ones.", href: "/trust/security-questionnaire.csv", updated: "2026-12-03" },
+  { id: "soc2", title: "SOC 2 self-assessment", kind: "CSV", access: "download", detail: "Our own assessment against the Trust Services Criteria. Not a SOC 2 report.", href: "/trust/soc2-self-assessment.csv", updated: "2026-12-01" },
+  { id: "policies", title: "Security policies POL-01 to POL-07", kind: "Markdown", access: "download", detail: "All seven adopted policies in one file. Adopting a policy is not an audit.", href: "/trust/policies/all", updated: "2026-12-01" },
+  { id: "dpa", title: "Data processing agreement template", kind: "Markdown", access: "download", detail: "Processor terms, security measures, breach notice and transfer clauses.", href: "/trust/dpa.md", updated: "2026-12-03" },
+  { id: "accessibility", title: "Accessibility conformance report (WCAG 2.2 AA)", kind: "CSV", access: "download", detail: "Our own evaluation, laid out like the WCAG section of a VPAT.", href: "/trust/accessibility-report.csv", updated: "2026-12-03" },
+  { id: "subprocessor-feed", title: "Subprocessor change feed", kind: "Atom", access: "download", detail: "Subscribe in any feed reader to hear about subprocessor changes.", href: "/trust/subprocessors.xml", updated: "2026-12-05" },
+  { id: "caiq", title: "Completed CAIQ v4.1 (CSA STAR Level 1)", kind: "Spreadsheet", access: "on_request", detail: "All 283 answers as submitted to the CSA STAR registry. Self-attested, not audited.", href: "/trust#csa-star", updated: "2026-12-03" },
+  { id: "signed-dpa", title: "Countersigned DPA", kind: "PDF", access: "on_request", detail: "Send your company name and signer; the founder countersigns the template or reviews your own DPA.", href: "/trust/dpa", updated: "2026-12-03" },
+  { id: "w9", title: "Form W-9", kind: "PDF", access: "on_request", detail: "Sent to your accounts payable team directly, because it contains the taxpayer ID.", href: "/trust#vendor-onboarding", updated: "2026-12-03" },
+  { id: "soc2-report", title: "SOC 2 Type I or Type II report", kind: "Report", access: "not_available", detail: "No CPA firm has audited V19. We will start one when a customer's review needs it.", href: "/trust#soc2-self-assessment", updated: "2026-12-05" },
+  { id: "pentest", title: "Third-party penetration test report", kind: "Report", access: "not_available", detail: "No independent penetration test has been done yet.", href: "/trust#assurance", updated: "2026-12-05" },
+  { id: "insurance", title: "Certificate of insurance", kind: "PDF", access: "not_available", detail: "No cyber or general liability certificate is on file yet.", href: "/trust#vendor-onboarding", updated: "2026-12-05" },
+];
+
+const ACCESS_LABEL: Record<DocumentAccess, string> = { download: "Download", on_request: "On request", not_available: "Not available yet" };
+
+export function documentAccessLabel(access: DocumentAccess): string {
+  return ACCESS_LABEL[access];
+}
+
+export function trustDocument(id: string | undefined): TrustDocument | undefined {
+  return id ? TRUST_DOCUMENTS.find((d) => d.id === id) : undefined;
+}
+
+/** Contact link that opens the Security topic with the request already written. */
+export function documentRequestHref(doc: Pick<TrustDocument, "id">): string {
+  return `/contact?topic=security&document=${encodeURIComponent(doc.id)}`;
+}
+
+/** The message a document request starts with. Only built from the fixed library, never from the URL. */
+export function documentRequestMessage(doc: Pick<TrustDocument, "title">): string {
+  return `Please send me: ${doc.title}.\n\nCompany:\nMy role:\nWhat the review is for:\n`;
+}
+
+export type SubprocessorChangeKind = "published" | "added" | "removed" | "changed";
+
+export interface SubprocessorChange {
+  readonly id: string;
+  readonly date: string;
+  readonly kind: SubprocessorChangeKind;
+  readonly subprocessors: ReadonlyArray<string>;
+  readonly summary: string;
+}
+
+/** Newest first. Add an entry at least 14 days before a new subprocessor receives customer data (DPA section 5). */
+export const SUBPROCESSOR_CHANGES: ReadonlyArray<SubprocessorChange> = [
+  {
+    id: "2026-12-03-published",
+    date: "2026-12-03",
+    kind: "published",
+    subprocessors: SUBPROCESSORS.map((s) => s.name),
+    summary: `First publication of the subprocessor list on the Trust Center, verified against the code and configuration: ${SUBPROCESSORS.length} subprocessors with purpose, data and location for each.`,
+  },
+];
+
+const xml = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&apos;");
+
+/** Atom feed of subprocessor changes, so a customer can subscribe instead of checking the page. */
+export function subprocessorFeed(siteUrl: string, changes: ReadonlyArray<SubprocessorChange> = SUBPROCESSOR_CHANGES): string {
+  const updated = `${changes[0]?.date ?? DOCUMENT_LIBRARY_LAST_REVIEWED}T00:00:00Z`;
+  const entries = changes.map((c) => `  <entry>
+    <id>${xml(`${siteUrl}/trust#subprocessor-change-${c.id}`)}</id>
+    <title>${xml(`Subprocessors ${c.kind}: ${c.subprocessors.join(", ")}`)}</title>
+    <link href="${xml(`${siteUrl}/trust#subprocessor-changes`)}"/>
+    <published>${c.date}T00:00:00Z</published>
+    <updated>${c.date}T00:00:00Z</updated>
+    <content type="text">${xml(c.summary)}</content>
+  </entry>`).join("\n");
+  return `<?xml version="1.0" encoding="utf-8"?>
+<feed xmlns="http://www.w3.org/2005/Atom">
+  <id>${xml(`${siteUrl}/trust/subprocessors.xml`)}</id>
+  <title>V19 subprocessor changes</title>
+  <link rel="self" href="${xml(`${siteUrl}/trust/subprocessors.xml`)}"/>
+  <link href="${xml(`${siteUrl}/trust#subprocessors`)}"/>
+  <updated>${updated}</updated>
+  <author><name>Vision XIX Labs LLC</name></author>
+${entries}
+</feed>
+`;
+}

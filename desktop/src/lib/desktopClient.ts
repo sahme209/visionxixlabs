@@ -255,6 +255,25 @@ export interface FanOutStatusDto {
 }
 
 /** An audit stream as the API lists it; tokens are never returned. */
+export interface PrivilegedAccessGrantView {
+  id: string; userId: string; userLabel: string; role: string; reason: string; ticket: string | null; minutes: number; status: string; breakGlass: boolean;
+  requestedAt: string; decidedByUserId: string | null; decisionNote: string | null; expiresAt: string | null; minutesLeft: number; endReason: string | null;
+  reviewedAt: string | null; reviewNote: string | null; needsReview: boolean;
+}
+export interface PrivilegedAccessData {
+  policy: { enabled: boolean; maxMinutes: number; allowedRoles: string[]; breakGlass: boolean; requireTicket: boolean };
+  mine: PrivilegedAccessGrantView[]; active: PrivilegedAccessGrantView | null; grants: PrivilegedAccessGrantView[] | null;
+  counts: { pending: number; active: number; needsReview: number } | null; me: { userId: string; isAdmin: boolean };
+}
+export interface AccessReviewCampaignView {
+  id: string; name: string; status: string; dueAt: string | null; overdue: boolean; unusedDays: number; createdAt: string; completedAt: string | null; digest: string | null; signed: boolean;
+  progress: { total: number; decided: number; pending: number; keep: number; revoke: number; change: number; percent: number };
+}
+export interface AccessReviewItemView {
+  id: string; userId: string; userLabel: string; role: string; customRoleId: string | null; grantedAt: string | null; lastActivityAt: string | null;
+  recommendation: string; reason: string; decision: string; newRole: string | null; note: string | null; applyResult: string | null;
+}
+
 export interface AuditStreamView {
   name: string; kind: string; url: string; site: string | null; config: unknown; enabled: boolean; hasToken: boolean;
   label?: string; verification?: "standard" | "preview"; issuer?: string; subject?: string;
@@ -1850,6 +1869,35 @@ export class DesktopClient {
   /** Give a member a workspace custom role, or clear it with null (owners and admins). */
   assignWorkspaceCustomRole(userId: string, customRoleId: string | null): Promise<ApiResult<{ userId: string; customRoleId: string | null }>> {
     return this.post("/api/desktop/workspace-members/custom-role", { userId, customRoleId });
+  }
+
+  /** Just-in-time privileged access: the policy, your own requests, and (owners and admins) everyone's. */
+  getPrivilegedAccess(): Promise<ApiResult<PrivilegedAccessData>> {
+    return this.get("/api/desktop/privileged-access");
+  }
+
+  /** request | approve | deny | cancel | revoke | review | policy — same rules as the cockpit. */
+  privilegedAccessAction(body: Record<string, unknown>): Promise<ApiResult<unknown>> {
+    return this.post("/api/desktop/privileged-access", body);
+  }
+
+  /** Access review campaigns (owners and admins); pass an id for one campaign's decisions. */
+  listAccessReviews(): Promise<ApiResult<{ campaigns: AccessReviewCampaignView[] }>> {
+    return this.get("/api/desktop/access-reviews");
+  }
+
+  getAccessReview(id: string): Promise<ApiResult<{ campaign: AccessReviewCampaignView; items: AccessReviewItemView[] }>> {
+    return this.get(`/api/desktop/access-reviews?id=${encodeURIComponent(id)}`);
+  }
+
+  /** The signed certification report of a completed review, as JSON. */
+  getAccessReviewCertification(id: string): Promise<ApiResult<Record<string, unknown>>> {
+    return this.get(`/api/desktop/access-reviews?id=${encodeURIComponent(id)}&format=json`);
+  }
+
+  /** create | decide | cancel | complete — same rules as the cockpit. */
+  accessReviewAction(body: Record<string, unknown>): Promise<ApiResult<{ id?: string; digest?: string; signed?: boolean }>> {
+    return this.post("/api/desktop/access-reviews", body);
   }
 
   /** SIEM audit streams with their health and the destination kinds V19 offers (owners and admins). */

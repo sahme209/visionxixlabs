@@ -911,6 +911,86 @@ func (c *Client) RemoveAuditStream(ctx context.Context, name string) error {
 	return c.do(ctx, "DELETE", "/api/v1/audit/streams?name="+url.QueryEscape(name), nil, nil)
 }
 
+// PrivilegedAccessGrant is one time-limited privileged access grant.
+type PrivilegedAccessGrant struct {
+	ID               string  `json:"id"`
+	UserID           string  `json:"userId"`
+	UserLabel        string  `json:"userLabel"`
+	Role             string  `json:"role"`
+	Reason           string  `json:"reason"`
+	Ticket           *string `json:"ticket"`
+	Minutes          int     `json:"minutes"`
+	Status           string  `json:"status"`
+	BreakGlass       bool    `json:"breakGlass"`
+	RequestedAt      string  `json:"requestedAt"`
+	DecidedByUserID  *string `json:"decidedByUserId"`
+	DecidedAt        *string `json:"decidedAt"`
+	ActivatedAt      *string `json:"activatedAt"`
+	ExpiresAt        *string `json:"expiresAt"`
+	EndedAt          *string `json:"endedAt"`
+	EndReason        *string `json:"endReason"`
+	ReviewedByUserID *string `json:"reviewedByUserId"`
+	ReviewedAt       *string `json:"reviewedAt"`
+	ReviewNote       *string `json:"reviewNote"`
+	NeedsReview      bool    `json:"needsReview"`
+}
+
+// ListPrivilegedAccess lists time-limited privileged access grants, newest first. Required scope: audit:read.
+func (c *Client) ListPrivilegedAccess(ctx context.Context) ([]PrivilegedAccessGrant, error) {
+	var out struct {
+		Data struct {
+			Grants []PrivilegedAccessGrant `json:"grants"`
+		} `json:"data"`
+	}
+	if err := c.do(ctx, "GET", "/api/v1/privileged-access", nil, &out); err != nil {
+		return nil, err
+	}
+	return out.Data.Grants, nil
+}
+
+// AccessReviewCampaign is an access review with its progress.
+type AccessReviewCampaign struct {
+	ID          string  `json:"id"`
+	Name        string  `json:"name"`
+	Status      string  `json:"status"`
+	DueAt       *string `json:"dueAt"`
+	CompletedAt *string `json:"completedAt"`
+	Digest      *string `json:"digest"`
+	Signed      bool    `json:"signed"`
+	Progress    struct {
+		Total   int `json:"total"`
+		Decided int `json:"decided"`
+		Keep    int `json:"keep"`
+		Revoke  int `json:"revoke"`
+		Change  int `json:"change"`
+	} `json:"progress"`
+}
+
+// ListAccessReviews lists access review campaigns. Required scope: audit:read.
+func (c *Client) ListAccessReviews(ctx context.Context) ([]AccessReviewCampaign, error) {
+	var out struct {
+		Data struct {
+			Campaigns []AccessReviewCampaign `json:"campaigns"`
+		} `json:"data"`
+	}
+	if err := c.do(ctx, "GET", "/api/v1/access-reviews", nil, &out); err != nil {
+		return nil, err
+	}
+	return out.Data.Campaigns, nil
+}
+
+// GetAccessReviewCertification returns a completed review's signed certification report as raw JSON, so
+// the digest can be recomputed and the RS256 signature verified at <issuer>/jwks. Required scope: audit:read.
+func (c *Client) GetAccessReviewCertification(ctx context.Context, id string) (json.RawMessage, error) {
+	var out struct {
+		Data json.RawMessage `json:"data"`
+	}
+	if err := c.do(ctx, "GET", "/api/v1/access-reviews?id="+url.QueryEscape(id), nil, &out); err != nil {
+		return nil, err
+	}
+	return out.Data, nil
+}
+
 // CertificateInput adds or refreshes a certificate: a public PEM chain, or a Host (and Port) V19 checks
 // daily. Private keys are refused.
 type CertificateInput struct {

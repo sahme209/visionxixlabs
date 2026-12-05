@@ -514,3 +514,30 @@ body:has(.site-navigation) main img{transition:transform .5s cubic-bezier(.2,.7,
 /* Footer: quieter links that light up on hover, like framer.com's. */
 .site-footer nav a{color:rgb(255 255 255 / .55);transition:color .15s ease}
 .site-footer nav a:hover{color:#fff}
+
+/* Third framer.com pass. Nav dropdown: a wide panel with a line under each destination, opening with a short fade. */
+@keyframes site-nav-panel-in{from{opacity:0;transform:translateY(-6px)}to{opacity:1;transform:none}}
+.site-nav-panel{animation:site-nav-panel-in .18s cubic-bezier(.2,.7,.2,1) both}
+@media(prefers-reduced-motion:reduce){.site-nav-panel{animation:none}}
+/* Plans: a large price on each card, and the middle plan lifted with a lit border. */
+.public-plan-price{margin-top:20px;display:flex;align-items:baseline;gap:10px;font-size:44px;line-height:1;font-weight:500;letter-spacing:-.045em;color:#fff}
+.public-plan-price>span{font-size:13px;font-weight:400;letter-spacing:0;color:rgb(255 255 255 / .5)}
+body:has(.site-navigation) .public-pricing-page section[aria-label="How V19 is offered"]>article.public-plan-featured{position:relative;border-color:rgb(255 255 255 / .22);background:radial-gradient(ellipse 90% 60% at 50% 0%,rgb(120 150 255 / .14),transparent 70%),var(--public-surface);box-shadow:0 30px 80px -40px rgb(120 150 255 / .35)}
+body:has(.site-navigation) .public-pricing-page :is(.overflow-x-auto.rounded-xl,figure.rounded-lg){border-color:var(--public-line);border-radius:14px}
+body:has(.site-navigation) .public-pricing-page table thead{background:rgb(255 255 255 / .03)}
+body:has(.site-navigation) .public-pricing-page table tr{transition:background-color .15s ease}
+body:has(.site-navigation) .public-pricing-page table tbody tr:hover{background:rgb(255 255 255 / .025)}
+/* Support: the side-by-side ways to help become framed cards; tinted bands go black with hairlines. */
+body:has(.site-navigation) .public-support-page section[aria-label="Ways to support V19"]>article{padding:32px}
+body:has(.site-navigation) .public-support-page>section.bg-white\/1\.5,body:has(.site-navigation) .public-support-page>section[class*="bg-white/1.5"]{background:transparent}
+/* Contact: framed form, Framer-style inputs, guide links that slide on hover. */
+.public-contact-header{padding-top:112px}
+.public-contact-form{border:1px solid var(--public-line);border-radius:var(--public-radius);padding:36px}
+.public-contact-form :is(input,textarea,select){background:#0a0a0a;border-color:rgb(255 255 255 / .1);border-radius:10px;transition:border-color .15s ease,box-shadow .15s ease}
+.public-contact-form :is(input,textarea,select):focus{border-color:rgb(255 255 255 / .35);box-shadow:0 0 0 4px rgb(255 255 255 / .06)}
+.public-contact-primary{border-radius:10px;transition:transform .15s ease,box-shadow .15s ease}
+.public-contact-primary:hover{transform:translateY(-1px);box-shadow:0 6px 20px rgb(255 255 255 / .12)}
+.public-contact-guide-links a{transition:color .15s ease,padding-left .2s ease}
+.public-contact-guide-links a:hover{color:#fff;padding-left:6px}
+@media(prefers-reduced-motion:reduce){.public-contact-primary,.public-contact-guide-links a{transition:none}.public-contact-primary:hover{transform:none}.public-contact-guide-links a:hover{padding-left:0}}
+@media(max-width:700px){.public-contact-header{padding-top:96px}.public-contact-form{padding:24px 20px}}

@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { SITE_URL } from "@/lib/seo";
+import { documentRequestMessage, trustDocument } from "@/lib/trust/documentLibrary";
 import { ContactClient } from "./ContactClient";
 
 export const metadata: Metadata = {
@@ -13,10 +14,14 @@ export const metadata: Metadata = {
   },
 };
 
-export default async function ContactPage({ searchParams }: { searchParams: Promise<{ topic?: string }> }) {
-  const { topic } = await searchParams;
+export default async function ContactPage({ searchParams }: { searchParams: Promise<{ topic?: string; intent?: string; document?: string }> }) {
+  const { topic, intent: legacyIntent, document } = await searchParams;
+  // security.txt and older links use ?intent=security; both open the Security topic.
+  const security = topic === "security" || legacyIntent === "security";
   const intent = topic === "axiom-production-access" ? "production-access"
-    : topic === "security" ? "security"
+    : security ? "security"
     : topic === "ask-axiom" ? "ask-axiom" : undefined;
-  return <ContactClient intent={intent} />;
+  // Only a document from the fixed Trust Center library can prefill the message.
+  const doc = security ? trustDocument(document) : undefined;
+  return <ContactClient intent={intent} initialMessage={doc && doc.access === "on_request" ? documentRequestMessage(doc) : undefined} />;
 }

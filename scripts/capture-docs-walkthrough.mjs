@@ -33,6 +33,8 @@ async function open(path) {
 
 async function save(locator, name) {
   await page.waitForTimeout(300);
+  // Keep fixed site chrome (the top bar, the dev-tools badge) out of element shots that scroll.
+  await page.evaluate(() => { for (const el of document.querySelectorAll("body *")) if (getComputedStyle(el).position === "fixed") el.style.visibility = "hidden"; document.querySelector("nextjs-portal")?.remove(); });
   const png = await locator.screenshot({ animations: "disabled" });
   await sharp(png).resize({ width: 1600, withoutEnlargement: true }).webp({ quality: 86 }).toFile(join(OUT, `${name}.webp`));
   console.log("wrote", name);
@@ -40,25 +42,48 @@ async function save(locator, name) {
 
 const button = (name) => page.getByRole("button", { name });
 
-// Sample first deploy: six steps.
+// Sample first deploy, approved release: six steps.
 await open("/demo/first-deploy");
 const guide = page.locator("main > div.mt-10");
-await page.getByText("Step 1 of 6").waitFor();
+const step = (n, total = 6) => page.getByText(new RegExp(`Step ${n} of ${total}$`));
+await step(1).waitFor();
 await save(guide, "first-deploy-1-staging");
 await button(/Deploy v2\.4\.0 to staging/).click();
-await page.getByText("Step 2 of 6").waitFor({ timeout: 30_000 });
+await step(2).waitFor({ timeout: 30_000 });
 await save(guide, "first-deploy-2-request");
 await button(/Request production/).click();
-await page.getByText("Step 3 of 6").waitFor();
+await step(3).waitFor();
 await save(guide, "first-deploy-3-self-approval");
 await button(/Approve my own request/).click();
-await page.getByText("Step 4 of 6").waitFor();
+await step(4).waitFor();
 await save(guide, "first-deploy-4-refused");
 await button(/Approve as Priya/).click();
-await page.getByText("Step 6 of 6").waitFor({ timeout: 30_000 });
+await step(6).waitFor({ timeout: 30_000 });
 await button(/Verify the chain/).click();
 await page.getByText(/Verified: all/).waitFor();
 await save(guide, "first-deploy-6-receipt");
+await button(/Tamper with the record/).click();
+await button(/Verify the chain/).click();
+await page.getByText(/Caught: the chain does not verify/).waitFor();
+await save(page.locator("section[aria-labelledby='sample-receipt-title']"), "first-deploy-7-tampered");
+
+// Bad release, caught: the production health check fails and the previous version comes back.
+await button(/^Next scenario: Bad release/).click();
+await step(1).waitFor();
+const next = () => page.keyboard.press("n");
+await next(); await step(2).waitFor({ timeout: 30_000 });
+await next(); await step(3).waitFor();
+await next(); await step(4).waitFor();
+await next(); await page.getByText("Caught and rolled back").waitFor({ timeout: 30_000 });
+await save(guide, "first-deploy-bad-release");
+
+// Change freeze: production refused while frozen.
+await button(/^Next scenario: Change freeze/).click();
+await step(1, 7).waitFor();
+await next(); await step(2, 7).waitFor();
+await next(); await step(3, 7).waitFor({ timeout: 30_000 });
+await next(); await step(4, 7).waitFor();
+await save(guide, "first-deploy-freeze-refused");
 
 // Sandbox: automatic rollback after a failed health check.
 await open("/demo/sandbox");

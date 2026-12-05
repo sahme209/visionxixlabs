@@ -6,13 +6,14 @@ import { readChannelQuality } from "@/lib/founder/founderChannels";
 import { activationRemindersOn, readWorkspaceFacts } from "@/lib/founder/founderFunnel";
 import { funnelReport, workspaceTrends } from "@/lib/founder/funnelStages";
 import { nextMoves } from "@/lib/founder/nextMoves";
+import { readMonthlyMoney } from "@/lib/founder/founderMoney";
 
 export const dynamic = "force-dynamic";
 
 /** Founder back office landing page. The layout has already checked that the viewer is the founder. */
 export default async function FounderHome() {
   const now = new Date();
-  const [data, autopilot, facts, channels] = await Promise.all([readBusinessOverview(now), readAutopilotState().catch(() => null), readWorkspaceFacts(now), readChannelQuality(now)]);
+  const [data, autopilot, facts, channels, money] = await Promise.all([readBusinessOverview(now), readAutopilotState().catch(() => null), readWorkspaceFacts(now), readChannelQuality(now), readMonthlyMoney(now)]);
   const remindersOn = activationRemindersOn();
   const trends = facts && workspaceTrends(facts, now);
   const moves = facts === null ? null : nextMoves({
@@ -20,6 +21,7 @@ export default async function FounderHome() {
     revenue: data.revenue, aiMarginPct: data.ai?.marginPct ?? null,
     atRisk: data.customers?.atRisk ?? [], topUnanswered: data.support?.topUnanswered ?? [], negativeByPage: data.product?.negativeByPage ?? [],
     openIncidents: data.enterprise?.openStatusIncidents ?? 0,
+    movement: money?.movement ?? null,
   });
   return <BusinessOverview data={data} autopilot={autopilot} lead={<NextMovesPanel moves={moves} trends={trends} />} />;
 }

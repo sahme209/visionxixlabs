@@ -65,9 +65,10 @@ async function readActiveWorkspaceRole(userId: string, organizationId: string): 
             where: { userId_organizationId: { userId, organizationId } },
             select: { acceptedAt: true, role: true },
         });
-        return membership?.acceptedAt !== null && membership?.acceptedAt !== undefined
-            ? membership.role as DesktopWorkspaceRole
-            : null;
+        if (!(membership?.acceptedAt !== null && membership?.acceptedAt !== undefined)) return null;
+        // Just-in-time privileged access applies to desktop sessions too (never to API keys, which don't
+        // come through here). A failed grant lookup means the membership role.
+        return await readElevatedRole(prisma, organizationId, userId, String(membership.role)) as DesktopWorkspaceRole;
     } catch {
         // A membership-store failure must not extend a long-lived desktop
         // token beyond the workspace's current authority.
@@ -133,3 +134,4 @@ export const resolveRequestDesktopSession = createDesktopSessionResolverCore({
 }, authenticateApiKey, log);
 import { createDesktopSessionResolverCore } from "./desktopSessionResolverCore";
 import { createCustomRoleRestrictionReader, type CustomRoleRepo } from "./customRoleRestrictionReader";
+import { readElevatedRole } from "@/lib/iam/privilegedAccessService";

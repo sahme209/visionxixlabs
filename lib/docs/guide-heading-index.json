@@ -27,12 +27,12 @@
     {
       "href": "/docs/getting-started",
       "source": "app/docs/getting-started/page.tsx",
-      "sourceSha256": "e8d8a59ba21f4c8c22af21d3927490c3bd54fa35010a5c3ceb73d9f8492405ad",
+      "sourceSha256": "32c6f87b4980f1d374174a9e69156bd9498fdb3608a993456f2b3dad8ea00b99",
       "fields": [
         "Getting started with V19",
         "Download the desktop application, verify the installer, complete browser-assisted desktop authentication, and configure only the integrations your workflow needs.",
         "Desktop workflows and the web companion",
-        "See it work first: a sample deploy in two minutes",
+        "See it work first: three sample scenarios",
         "Prerequisites",
         "Step 1 — Download and install",
         "Step 2 — Authenticate the desktop",
@@ -311,7 +311,7 @@
     {
       "href": "/docs/permissions-model",
       "source": "app/docs/permissions-model/page.tsx",
-      "sourceSha256": "61a7c6d63fd112c74783ccf6c34f7d761d578d2a3c98daf268bf6c8621533cf2",
+      "sourceSha256": "7701148a0a499a548c95c97bb5ad790800ead266ee7ad11d3194db4d6d47fa82",
       "fields": [
         "Each capability has its own authority boundary.",
         "Signing in, reading a repository, proposing a write, approving it, and deploying are separate permissions. V19 does not treat one successful connection as authority for everything else.",
@@ -324,6 +324,8 @@
         "Build mode: build freely in dev, ship governed",
         "AWS ECS authority",
         "Custom roles",
+        "Just-in-time privileged access",
+        "Access reviews",
         "Trust questions"
       ]
     },

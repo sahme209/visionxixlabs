@@ -73,6 +73,11 @@ export type WebhookEventKind =
   | "deployment.error_budget_burn"
   // An owner or admin reset a service's error budget with a reason
   | "slo.budget_reset"
+  // Just-in-time privileged access and access review campaigns
+  | "access.elevation_requested"
+  | "access.elevation_activated"
+  | "access.break_glass"
+  | "access.review_completed"
   // A test delivery an admin sends from the Webhooks page; sent once, never retried
   | "webhook.ping";
 
@@ -119,6 +124,10 @@ export const WEBHOOK_EVENT_KINDS: ReadonlyArray<WebhookEventKind> = [
   "deployment.succeeded",
   "deployment.failed",
   "slo.budget_reset",
+  "access.elevation_requested",
+  "access.elevation_activated",
+  "access.break_glass",
+  "access.review_completed",
   "webhook.ping",
 ];
 const ALL_KINDS: ReadonlySet<string> = new Set<WebhookEventKind>(WEBHOOK_EVENT_KINDS);
