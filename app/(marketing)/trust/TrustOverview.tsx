@@ -247,6 +247,11 @@ export function TrustSearch() {
       {trimmed && results.length === 0 && (
         <a href="/contact?topic=security" className="mt-3 inline-block text-[12.5px] underline underline-offset-2 text-zinc-300 hover:text-white">Ask a security question</a>
       )}
+      <p className="mt-4 text-[12px] text-zinc-500">
+        Have a whole questionnaire?{" "}
+        <Link href="/trust/questionnaire-assistant" className="underline underline-offset-2 text-zinc-300 hover:text-white">Paste it into the questionnaire assistant</Link>{" "}
+        and download the matched answers as a CSV.
+      </p>
     </div>
   );
 }
