@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import {
   MAX_NETWORK_ENTRIES, NETWORK_SURFACE_LABELS, networkPolicyErrorText, networkPolicySummary,
   type NetworkEntry, type NetworkPolicy, type NetworkPolicyMode, type NetworkSurface,
-} from "@/lib/security/workspaceNetworkPolicy";
+} from "@/lib/security/workspaceNetworkPolicyText";
 
 interface Observation { who: string; ip: string; surface: NetworkSurface; outcome: "observed" | "blocked"; count: number; lastSeenAt: string }
 interface Loaded { policy: NetworkPolicy & { updatedAt: string | null }; yourIp: string | null; canEdit: boolean; observations: Observation[] }
@@ -24,19 +24,22 @@ export function NetworkPolicyPanel() {
   const [note, setNote] = useState("");
   const [saving, setSaving] = useState(false);
 
+  function apply(loaded: Loaded) {
+    setData(loaded);
+    setMode(loaded.policy.mode);
+    setEntries(loaded.policy.entries);
+    setApiKeys(loaded.policy.applyToApiKeys);
+  }
   async function load() {
     try {
       const res = await fetch("/api/control/settings/network-policy", { cache: "no-store" });
       const body = await res.json();
-      if (res.ok && body.ok) {
-        setData(body.data);
-        setMode(body.data.policy.mode);
-        setEntries(body.data.policy.entries);
-        setApiKeys(body.data.policy.applyToApiKeys);
-      }
+      if (res.ok && body.ok) apply(body.data);
     } catch { /* hidden when unavailable */ }
   }
-  useEffect(() => { void load(); }, []);
+  useEffect(() => { void (async () => {
+    try { const res = await fetch("/api/control/settings/network-policy", { cache: "no-store" }); const body = await res.json(); if (res.ok && body.ok) apply(body.data); } catch { /* hidden when unavailable */ }
+  })(); }, []);
   if (!data) return null;
   const edit = data.canEdit;
   const yourIpListed = data.yourIp ? entries.some((e) => e.cidr === `${data.yourIp?.toLowerCase()}/${data.yourIp?.includes(":") ? 128 : 32}` || e.cidr === data.yourIp) : false;
