@@ -38,8 +38,14 @@ beforeEach(() => {
 });
 afterEach(cleanup);
 
-it("draws each stage of the selected run with its gate", async () => {
+/** The run opens on the flight path; these tests look at the stage map. */
+async function renderStageMap() {
   render(createElement(PipelineRunMap));
+  fireEvent.click(await screen.findByRole("button", { name: "Stage map" }));
+}
+
+it("draws each stage of the selected run with its gate", async () => {
+  await renderStageMap();
   expect(await screen.findByRole("button", { name: /Build: Succeeded, 4m 0s/ })).toBeTruthy();
   expect(screen.getByRole("button", { name: /Deploy production: Running.*waiting for approval/ })).toBeTruthy();
   expect(screen.getByText("Deploy production is waiting for approval to production")).toBeTruthy();
@@ -73,7 +79,7 @@ it("cancels a live run only after a second click", async () => {
 });
 
 it("lists a job's steps and reads one step's own log", async () => {
-  render(createElement(PipelineRunMap));
+  await renderStageMap();
   fireEvent.click(await screen.findByRole("button", { name: /Build: Succeeded/ }));
   const steps = screen.getByRole("list", { name: "Steps of Build" });
   expect(within(steps).getAllByRole("button").map(b => b.textContent)).toEqual([expect.stringContaining("Set up job"), expect.stringContaining("Run build")]);
@@ -93,7 +99,7 @@ it("says why a queued job is waiting instead of calling it slow", async () => {
     pendingDeployments: [], gatewayRequests: [], artifacts: null, now: new Date(at(10)),
   });
   m.run.mockResolvedValue({ ok: true, data: queued });
-  render(createElement(PipelineRunMap));
+  await renderStageMap();
   const node = await screen.findByRole("button", { name: /Build: Queued, Waiting for a GitHub macOS machine \(macos-latest\)/ });
   fireEvent.click(node);
   expect(screen.getAllByText(/Waiting for a GitHub macOS machine/).length).toBeGreaterThan(0);
@@ -110,7 +116,7 @@ it("re-runs one job of a finished run only after a second click", async () => {
   });
   m.run.mockResolvedValue({ ok: true, data: done });
   m.list.mockResolvedValue({ ok: true, data: { repositories: ["acme/web"], repository: "acme/web", runs: [{ id: 79, title: "Release", workflowName: "Release", runNumber: 10, status: "failed", branch: "main", event: "push", createdAt: at(0), url: null }] } });
-  render(createElement(PipelineRunMap));
+  await renderStageMap();
   fireEvent.click(await screen.findByRole("button", { name: /Build: Failed/ }));
   const rerun = screen.getByRole("button", { name: "Re-run job Build" });
   fireEvent.click(rerun);
@@ -122,7 +128,7 @@ it("re-runs one job of a finished run only after a second click", async () => {
 });
 
 it("switches to a timeline of when each stage ran", async () => {
-  render(createElement(PipelineRunMap));
+  await renderStageMap();
   await screen.findByRole("button", { name: /Build: Succeeded/ });
   fireEvent.click(screen.getByRole("button", { name: "Timeline" }));
   expect(screen.getByRole("button", { name: /Build: started 0s in, took 4m 0s/ })).toBeTruthy();
@@ -130,7 +136,7 @@ it("switches to a timeline of when each stage ran", async () => {
 });
 
 it("tabs the gated stage with its approval and lists every job on the side", async () => {
-  render(createElement(PipelineRunMap));
+  await renderStageMap();
   await screen.findByRole("button", { name: /Build: Succeeded/ });
   expect(screen.getByText("V19 approval · production · waiting")).toBeTruthy();
   const nav = screen.getByRole("navigation", { name: "All jobs" });
@@ -139,7 +145,7 @@ it("tabs the gated stage with its approval and lists every job on the side", asy
 });
 
 it("zooms the map without losing it", async () => {
-  render(createElement(PipelineRunMap));
+  await renderStageMap();
   await screen.findByRole("button", { name: /Build: Succeeded/ });
   fireEvent.click(screen.getByRole("button", { name: "Zoom out" }));
   expect((document.querySelector(".run-map-canvas") as HTMLElement).style.transform).toBe("scale(0.9)");
@@ -148,7 +154,7 @@ it("zooms the map without losing it", async () => {
 });
 
 it("finds lines in a step's log", async () => {
-  render(createElement(PipelineRunMap));
+  await renderStageMap();
   fireEvent.click(await screen.findByRole("button", { name: /Build: Succeeded/ }));
   fireEvent.click(within(screen.getByRole("list", { name: "Steps of Build" })).getByRole("button", { name: /Run build/ }));
   fireEvent.change(await screen.findByLabelText("Find in the log of Run build"), { target: { value: "EXIT CODE" } });
@@ -177,7 +183,7 @@ it("re-runs a finished run with debug logs when asked", async () => {
 it("fits the whole map to a narrow panel and keeps the box height when zooming", async () => {
   const spy = vi.spyOn(Element.prototype, "clientWidth", "get").mockImplementation(function (this: Element) { return this.classList.contains("run-map-scroll") ? 300 : 0; });
   try {
-    render(createElement(PipelineRunMap));
+    await renderStageMap();
     await screen.findByRole("button", { name: /Build: Succeeded/ });
     const canvas = document.querySelector(".run-map-canvas") as HTMLElement;
     const box = document.querySelector(".run-map-scroll") as HTMLElement;
@@ -188,4 +194,14 @@ it("fits the whole map to a narrow panel and keeps the box height when zooming",
     fireEvent.click(screen.getByRole("button", { name: "Fit to view" }));
     expect(canvas.style.transform).toMatch(/^scale\(0\.\d+\)$/);
   } finally { spy.mockRestore(); }
+});
+
+it("opens on the flight path and opens a stage from its lane", async () => {
+  render(createElement(PipelineRunMap));
+  const lane = await screen.findByRole("button", { name: /^Build, succeeded/ });
+  expect(screen.getByRole("button", { name: "Flight path" }).getAttribute("aria-pressed")).toBe("true");
+  expect(screen.getByRole("group", { name: "Flight path of this run" })).toBeTruthy();
+  expect(screen.getByText("Where the time went")).toBeTruthy();
+  fireEvent.click(lane);
+  expect(lane.getAttribute("aria-pressed")).toBe("true");
 });
