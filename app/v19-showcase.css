@@ -366,3 +366,23 @@ i[data-tone="blue"] { background: var(--v19-blue); }
 @keyframes v19-chip-in { from { opacity: 0; transform: translateY(16px) scale(.96); filter: blur(6px); } }
 @keyframes v19-chip-float { 50% { translate: 0 -8px; } }
 @media (prefers-reduced-motion: reduce) { .v19-chip { animation: none !important; } }
+
+/* ── Scroll-driven, staggered reveals for the interactive blocks ────── */
+@media (prefers-reduced-motion: no-preference) {
+  @supports (animation-timeline: view()) {
+    :is(.v19-doc-visual, .v19-ctl-list button, .v19-connect-picker > *, .v19-gallery-callouts > *, .v19-api, .v19-ctl-panel, .v19-estimator) {
+      animation: v19-reveal linear both; animation-timeline: view(); animation-range: entry 0% entry 40%;
+    }
+    :is(.v19-doc-visual, .v19-ctl-list button, .v19-connect-picker > *, .v19-gallery-callouts > *):nth-child(2) { animation-range: entry 6% entry 46%; }
+    :is(.v19-doc-visual, .v19-ctl-list button, .v19-connect-picker > *, .v19-gallery-callouts > *):nth-child(3) { animation-range: entry 12% entry 52%; }
+    :is(.v19-doc-visual, .v19-ctl-list button, .v19-connect-picker > *, .v19-gallery-callouts > *):nth-child(4) { animation-range: entry 18% entry 58%; }
+    :is(.v19-ctl-list button, .v19-connect-picker > *):nth-child(n+5) { animation-range: entry 24% entry 64%; }
+  }
+}
+@keyframes v19-reveal { from { opacity: 0; transform: translateY(24px) scale(.985); filter: blur(4px); } }
+
+/* ── Hero headline: word-by-word blur-in ────────────────────────────── */
+@media (prefers-reduced-motion: no-preference) {
+  .v19-words > span { display: inline-block; animation: v19-word .9s cubic-bezier(.2,.8,.2,1) both; animation-delay: calc(var(--i) * 70ms); }
+}
+@keyframes v19-word { from { opacity: 0; transform: translateY(.35em); filter: blur(10px); } }
