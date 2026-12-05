@@ -435,7 +435,7 @@ export function SettingsView({ identity, initialSection, onClose, onOpenDeployme
             <p className="mt-2 text-sm leading-6 text-zinc-400">You’ll be logged out of {DESKTOP_PRODUCT_NAME} on this device. Externally running workflows are not canceled.</p>
             <div className="mt-6 flex justify-end gap-3">
               <button data-help-id="settings.workspace.sign-out-cancel" type="button" onClick={() => setShowSignOut(false)} className="rounded-lg px-4 py-2 text-sm text-zinc-400 hover:bg-white/5 hover:text-white">Cancel</button>
-              <button data-help-id="settings.workspace.sign-out-confirm" type="button" onClick={() => void signOut()} className="rounded-lg bg-white px-4 py-2 text-sm font-semibold text-black hover:bg-zinc-100">Log out</button>
+              <button data-help-id="settings.workspace.sign-out-confirm" type="button" onClick={() => void signOut()} className="btn-primary">Log out</button>
             </div>
           </div>
         </div>
@@ -549,7 +549,7 @@ function GeneralSection({ identity, onOpenSection, prefs, preferenceReadFailed, 
       {DESKTOP_DISTRIBUTION === "microsoft_store"
         ? <InfoRow label="Desktop updates" value="Installed from the Microsoft Store, which installs updates" />
         : <><AppUpdateSettings />
-          <ActionRow title="Release notes and installers" detail="Website deployments do not replace this installed app. Every desktop release, with its signatures and checksums, is on the download page." action={<button data-help-id="settings.workspace.desktop-release-review" type="button" onClick={() => void reviewReleases()} className="inline-flex items-center gap-1.5 rounded-lg border border-white/10 px-3 py-2 text-xs text-zinc-300 hover:bg-white/6">Review releases<ChevronRight className="h-3.5 w-3.5" /></button>} /></>}</>}
+          <ActionRow title="Release notes and installers" detail="Website deployments do not replace this installed app. Every desktop release, with its signatures and checksums, is on the download page." action={<button data-help-id="settings.workspace.desktop-release-review" type="button" onClick={() => void reviewReleases()} className="btn-secondary gap-1.5">Review releases<ChevronRight className="h-3.5 w-3.5" /></button>} /></>}</>}
     </section>
     {releasePageError && <p role="alert" className="mt-2 text-xs leading-5 text-zinc-400">The download page could not be opened. Visit visionxixlabs.com/download in your browser.</p>}
     </div>
@@ -633,7 +633,7 @@ export function WorkspaceNameFact({name, named, canRename}: {name?: string; /** 
     </span> : <span className="flex flex-wrap items-center gap-2">
       <span>{current || UNLABELLED_WORKSPACE}</span>
       {!hasName && <span className="text-xs text-zinc-500">(no name saved yet)</span>}
-      {canRename && <button type="button" onClick={() => { if (!hasName) setDraft(""); setEditing(true); }} className="rounded border border-white/15 px-2 py-1 text-xs">{hasName ? "Rename" : "Name this workspace"}</button>}
+      {canRename && <button type="button" onClick={() => { if (!hasName) setDraft(""); setEditing(true); }} className="btn-secondary btn-sm">{hasName ? "Rename" : "Name this workspace"}</button>}
     </span>}
     {status && <span role={status.tone === "error" ? "alert" : "status"} className={`mt-1 block text-xs ${status.tone === "error" ? "text-red-300" : "text-zinc-400"}`}>{status.text}</span>}
   </dd></div>;
@@ -858,7 +858,7 @@ function ProfileSection({ identity, prefs, onSave, preferencesLocked, onRequestS
     </Group>
     <div className="mt-5 flex items-center justify-between rounded-xl border border-white/[0.07] bg-white/2 p-4">
       <div><p className="text-sm text-zinc-200">Log out on this computer</p><p className="mt-1 text-xs text-zinc-500">Removes the saved sign-in from this computer's keychain. Your account and workspace stay as they are.</p></div>
-      <button data-help-id="settings.workspace.sign-out-open" type="button" onClick={onRequestSignOut} className="inline-flex items-center gap-2 rounded-lg border border-white/10 px-3 py-2 text-xs text-zinc-300 hover:bg-white/6"><LogOut className="h-3.5 w-3.5" />Log out</button>
+      <button data-help-id="settings.workspace.sign-out-open" type="button" onClick={onRequestSignOut} className="btn-secondary gap-2"><LogOut className="h-3.5 w-3.5" />Log out</button>
     </div>
   </div>;
 }
@@ -931,7 +931,7 @@ function PlanSection({ identity, read }: { identity: VerifiedDesktopIdentity; re
         <p className="mt-1 text-xs leading-5 text-zinc-500">Billing records and verified credits are shared with the cockpit. A balance is not permission to run an Agent or bypass approvals.</p>
         <div className="mt-4 flex flex-wrap items-center gap-3">
           <button data-help-id="settings.workspace.billing-cockpit-current" type="button" onClick={()=>void open(`${cockpitOrigin()}/control/usage-billing`).catch(()=>setError("The billing cockpit could not be opened."))} className="text-xs text-zinc-200 underline">View billing in cockpit</button>
-          {snapshot.plan.available&&snapshot.plan.hasCustomer&&snapshot.canManageBilling&&(identity.role==="owner"||identity.role==="admin")&&<button data-help-id="settings.workspace.billing-portal-current" type="button" disabled={opening} onClick={()=>void openBillingPortal()} className="rounded-lg bg-white px-4 py-2 text-xs font-semibold text-black disabled:opacity-50">{opening?"Opening…":"Open billing"}</button>}
+          {snapshot.plan.available&&snapshot.plan.hasCustomer&&snapshot.canManageBilling&&(identity.role==="owner"||identity.role==="admin")&&<button data-help-id="settings.workspace.billing-portal-current" type="button" disabled={opening} onClick={()=>void openBillingPortal()} className="btn-primary disabled:opacity-50">{opening?"Opening…":"Open billing"}</button>}
         </div>
         {error&&<p role="alert" className="mt-3 text-xs text-red-300">{error}</p>}
       </> : !legacy ? <div>
@@ -953,7 +953,7 @@ function PlanSection({ identity, read }: { identity: VerifiedDesktopIdentity; re
         </div>
       ) : (
         <>
-          <div className="flex items-start justify-between gap-5"><div><p className="text-sm text-zinc-200">Manage billing securely</p><p className="mt-1 max-w-xl text-xs leading-5 text-zinc-500">A short-lived portal session opens in Stripe. Card data is never collected by this app.</p></div><button data-help-id="settings.workspace.billing-portal-legacy" type="button" disabled={opening||(identity.role!=="owner"&&identity.role!=="admin")} onClick={() => void openBillingPortal()} className="rounded-lg bg-white px-4 py-2 text-xs font-semibold text-black disabled:opacity-50">{opening ? "Opening…" : "Open billing"}</button></div>
+          <div className="flex items-start justify-between gap-5"><div><p className="text-sm text-zinc-200">Manage billing securely</p><p className="mt-1 max-w-xl text-xs leading-5 text-zinc-500">A short-lived portal session opens in Stripe. Card data is never collected by this app.</p></div><button data-help-id="settings.workspace.billing-portal-legacy" type="button" disabled={opening||(identity.role!=="owner"&&identity.role!=="admin")} onClick={() => void openBillingPortal()} className="btn-primary disabled:opacity-50">{opening ? "Opening…" : "Open billing"}</button></div>
           {error && <p role="alert" className="mt-4 text-xs text-red-300">{error}</p>}
           <p className="mt-4 border-t border-white/6 pt-4 text-[12px] leading-5 text-zinc-400">A return from Checkout does not grant access by itself. Verified subscription state remains authoritative.</p>
         </>
@@ -1263,8 +1263,8 @@ function PermissionsSection({ identity }: { identity: VerifiedDesktopIdentity })
     <Notice title={`Your role: ${current?.data?.currentRole ? ROLE_NAMES[current.data.currentRole as keyof typeof ROLE_NAMES] ?? current.data.currentRole.replaceAll("_", " ") : error ? "couldn't check" : "checking…"}`} detail="Permissions are evaluated from current workspace membership on every request. Removing or changing a role takes effect immediately." />
     <PageTabs idPrefix="settings-permissions" label="Permissions pages" tabs={permissionPages} current={permissionPage} onChange={setPermissionPage} className="studio-settings-page-tabs" />
     <PageTabPanel tabsPrefix="settings-permissions" id="people" current={permissionPage} className="studio-settings-section-panel">
-    <button data-help-id="settings.workspace.members-refresh" type="button" onClick={load} disabled={Boolean(savingUserId)} className="mb-4 rounded-lg border border-white/10 px-3 py-2 text-xs text-zinc-300 disabled:opacity-50">Refresh members</button>
-    {canManage && ownMember?.acceptedAt && ownMember.updatedAt && <button data-help-id="settings.workspace.members-cockpit" type="button" onClick={() => void manageInCockpit()} disabled={openingBrowser === scope || Boolean(savingUserId)} className="mb-4 ml-2 rounded-lg border border-white/10 px-3 py-2 text-xs text-zinc-300 disabled:opacity-50">{openingBrowser === scope ? "Opening…" : "Invite people (opens browser)"}</button>}
+    <button data-help-id="settings.workspace.members-refresh" type="button" onClick={load} disabled={Boolean(savingUserId)} className="btn-secondary mb-4 disabled:opacity-50">Refresh members</button>
+    {canManage && ownMember?.acceptedAt && ownMember.updatedAt && <button data-help-id="settings.workspace.members-cockpit" type="button" onClick={() => void manageInCockpit()} disabled={openingBrowser === scope || Boolean(savingUserId)} className="btn-secondary mb-4 ml-2 disabled:opacity-50">{openingBrowser === scope ? "Opening…" : "Invite people (opens browser)"}</button>}
     <Group label="Workspace members">
       {error && <div role="alert"><ActionRow title={members === null ? "Couldn't check members" : "That change didn't go through"} detail={error} action={<button data-help-id="settings.workspace.members-retry" type="button" className="btn-secondary" onClick={load} disabled={Boolean(savingUserId)}>Try again</button>} /></div>}
       {members === null && !error && <ActionRow title="Checking…" detail="Reading who is in this workspace and their roles." action={null} />}
@@ -1305,7 +1305,7 @@ function PermissionsSection({ identity }: { identity: VerifiedDesktopIdentity })
         if (!who) return null;
         return <div role="group" aria-label="Confirm role change" className="flex flex-wrap items-center gap-2 px-4 py-3 text-[12px] text-zinc-200">
           <span>Change {who.displayName || who.email} from {who.customRoleId ? `${customRoleName(who.customRoleId)} (custom)` : who.role.replaceAll("_", " ")} to {pendingRole.customRoleId ? `${customRoleName(pendingRole.customRoleId)} (custom role narrowing ${pendingRole.role.replaceAll("_", " ")})` : pendingRole.role.replaceAll("_", " ")}? This takes effect on their next action.</span>
-          <button type="button" onClick={() => void changeRole(pendingRole.userId, pendingRole.role, pendingRole.customRoleId)} disabled={Boolean(savingUserId)} className="rounded-md border border-white/15 px-2.5 py-1 text-[12px]">Change role</button>
+          <button type="button" onClick={() => void changeRole(pendingRole.userId, pendingRole.role, pendingRole.customRoleId)} disabled={Boolean(savingUserId)} className="btn-secondary btn-sm">Change role</button>
           <button type="button" onClick={() => setPendingRole(null)} className="px-2.5 py-1 text-[12px] text-zinc-400">Cancel</button>
         </div>;
       })()}
@@ -1331,8 +1331,8 @@ function PermissionsSection({ identity }: { identity: VerifiedDesktopIdentity })
           ? <span role="status" className="text-[12px] text-zinc-400">{inviteAction === "resend" ? "Resending…" : "Cancelling…"}</span>
           : pendingCancel === invite.email
           ? <div role="group" aria-label={`Confirm cancelling the invitation for ${invite.email}`} className="flex items-center gap-2"><span className="text-[12px] text-zinc-400">Every link to this address stops working.</span><button type="button" disabled={Boolean(savingUserId)} onClick={() => void cancelInvite(invite.email)} className="rounded-md border border-rose-500/40 px-2.5 py-1 text-[12px] text-rose-200">Cancel invitation</button><button type="button" onClick={() => setPendingCancel(null)} className="px-2.5 py-1 text-[12px] text-zinc-400">Keep</button></div>
-          : <div className="flex items-center gap-2"><button data-help-id="settings.workspace.invite-resend" type="button" aria-label={`Resend invitation to ${invite.email}`} disabled={Boolean(savingUserId)} onClick={() => void resendInvite(invite.email)} className="rounded-lg border border-white/10 px-2.5 py-2 text-[12px] text-zinc-300 disabled:opacity-50">Resend</button><button data-help-id="settings.workspace.invite-cancel" type="button" aria-label={`Cancel invitation for ${invite.email}`} disabled={Boolean(savingUserId)} onClick={() => setPendingCancel(invite.email)} className="rounded-lg border border-white/10 px-2.5 py-2 text-[12px] text-zinc-300 disabled:opacity-50">Cancel</button></div>} />; })}
-      {resentLink && <ActionRow title={`Fresh link for ${resentLink.email}`} detail={resentLink.url} action={<button type="button" onClick={() => void navigator.clipboard.writeText(resentLink.url).then(() => setInviteNote(`Copied the link for ${resentLink.email}.`), () => undefined)} className="rounded-lg border border-white/10 px-2.5 py-2 text-[12px] text-zinc-300">Copy link</button>} />}
+          : <div className="flex items-center gap-2"><button data-help-id="settings.workspace.invite-resend" type="button" aria-label={`Resend invitation to ${invite.email}`} disabled={Boolean(savingUserId)} onClick={() => void resendInvite(invite.email)} className="btn-secondary disabled:opacity-50">Resend</button><button data-help-id="settings.workspace.invite-cancel" type="button" aria-label={`Cancel invitation for ${invite.email}`} disabled={Boolean(savingUserId)} onClick={() => setPendingCancel(invite.email)} className="btn-secondary disabled:opacity-50">Cancel</button></div>} />; })}
+      {resentLink && <ActionRow title={`Fresh link for ${resentLink.email}`} detail={resentLink.url} action={<button type="button" onClick={() => void navigator.clipboard.writeText(resentLink.url).then(() => setInviteNote(`Copied the link for ${resentLink.email}.`), () => undefined)} className="btn-secondary">Copy link</button>} />}
       {inviteNote && <p role="status" className="px-4 py-2 text-[12px] text-zinc-300">{inviteNote}</p>}
     </Group>}
     </PageTabPanel>
@@ -1532,8 +1532,8 @@ function ModelsSection({ canAdminister = true }: { canAdminister?: boolean }) {
       {rows.length > 50 && <div className="flex flex-wrap items-center justify-between gap-3 border-t border-white/6 px-4 py-3 text-xs text-zinc-400">
         <p role="status">Showing {catalogOffset + 1}–{Math.min(catalogOffset + 50, rows.length)} of {rows.length} models. Search includes the full catalog.</p>
         <div className="flex gap-3">
-          <button data-help-id="settings.workspace.model-previous" type="button" disabled={safeCatalogPage === 0} onClick={() => setCatalogPage(safeCatalogPage - 1)} className="rounded-md border border-white/10 px-3 py-1.5 hover:text-white disabled:opacity-40">Previous models</button>
-          <button data-help-id="settings.workspace.model-next" type="button" disabled={catalogOffset + 50 >= rows.length} onClick={() => setCatalogPage(safeCatalogPage + 1)} className="rounded-md border border-white/10 px-3 py-1.5 hover:text-white disabled:opacity-40">Next models</button>
+          <button data-help-id="settings.workspace.model-previous" type="button" disabled={safeCatalogPage === 0} onClick={() => setCatalogPage(safeCatalogPage - 1)} className="btn-secondary btn-sm disabled:opacity-40">Previous models</button>
+          <button data-help-id="settings.workspace.model-next" type="button" disabled={catalogOffset + 50 >= rows.length} onClick={() => setCatalogPage(safeCatalogPage + 1)} className="btn-secondary btn-sm disabled:opacity-40">Next models</button>
         </div>
       </div>}
     </div>
@@ -3109,12 +3109,12 @@ function IntegrationsSection({ identity }: { identity: VerifiedDesktopIdentity }
   const providerAction = (provider: "github" | "slack" | "teams" | "linear", status: string, canValidate: boolean, validating: boolean, validate: () => Promise<void>) => {
     // The banner above the tabs carries the one Try again; repeating it on every row adds noise.
     if (!integrationStatus && unreachable) return null;
-    if (!integrationStatus || status === "unavailable") return <button data-help-id="settings.workspace.connection-status-unavailable" type="button" disabled className="rounded-lg border border-white/10 px-3 py-2 text-xs text-zinc-500">{refreshing ? "Checking…" : "Status unavailable"}</button>;
-    if (integrationStatus.configuration?.[provider] === false) return <div className="shrink-0 text-right"><button data-help-id="settings.workspace.connection-configuration-unavailable" type="button" disabled aria-label={`Connect ${provider}`} title="The service connection is not configured." className="rounded-lg border border-white/10 px-3 py-2 text-xs text-zinc-500">Connect</button><p className="mt-1 text-[12px] text-zinc-500">Not connected · not offered on this V19 service yet</p></div>;
+    if (!integrationStatus || status === "unavailable") return <button data-help-id="settings.workspace.connection-status-unavailable" type="button" disabled className="btn-secondary">{refreshing ? "Checking…" : "Status unavailable"}</button>;
+    if (integrationStatus.configuration?.[provider] === false) return <div className="shrink-0 text-right"><button data-help-id="settings.workspace.connection-configuration-unavailable" type="button" disabled aria-label={`Connect ${provider}`} title="The service connection is not configured." className="btn-secondary">Connect</button><p className="mt-1 text-[12px] text-zinc-500">Not connected · not offered on this V19 service yet</p></div>;
     if(validationRecovery.split(',').includes(provider))return <div className="flex flex-wrap gap-2"><button data-help-id="settings.workspace.connection-status-reload" type="button" disabled={refreshing} className="btn-secondary" aria-label={`Reload ${provider==='teams'?'Teams':'Slack'} status`} onClick={()=>void loadCloudConnections()}>Reload status</button><WebButton href="/account/integrations" label="Review consent" /></div>;
-    if (canValidate) return <button data-help-id="settings.workspace.connection-validate" type="button" disabled={validating} onClick={() => void validate()} className="rounded-lg bg-white px-3 py-2 text-xs font-semibold text-black hover:bg-zinc-100 disabled:opacity-50">{validating ? "Checking access…" : status === "validation_overdue" ? "Revalidate now" : "Finish connection"}</button>;
+    if (canValidate) return <button data-help-id="settings.workspace.connection-validate" type="button" disabled={validating} onClick={() => void validate()} className="btn-primary disabled:opacity-50">{validating ? "Checking access…" : status === "validation_overdue" ? "Revalidate now" : "Finish connection"}</button>;
     if (status === "active" || status === "validated_read_only") return <WebButton href="/account/integrations" label="Manage" />;
-    return <button data-help-id="settings.workspace.connection-consent-open" type="button" disabled={connectingProvider !== null} onClick={() => void connectProvider(provider)} className="rounded-lg bg-white px-3 py-2 text-xs font-semibold text-black hover:bg-zinc-100 disabled:opacity-50">{connectingProvider === provider ? "Opening…" : "Connect ↗"}</button>;
+    return <button data-help-id="settings.workspace.connection-consent-open" type="button" disabled={connectingProvider !== null} onClick={() => void connectProvider(provider)} className="btn-primary disabled:opacity-50">{connectingProvider === provider ? "Opening…" : "Connect ↗"}</button>;
   };
 
   return <div>

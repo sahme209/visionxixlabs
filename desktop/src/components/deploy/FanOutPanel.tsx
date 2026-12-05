@@ -140,7 +140,7 @@ export function FanOutPanel({ environments, onDeployed, blockedReason }: { envir
         </div>
         <div className="mt-2 flex flex-wrap items-center gap-2">
           <button type="button" disabled={!canCheck || checking || deploying} onClick={() => void check()} className="btn-secondary btn-sm">{checking ? "Checking…" : "Check rollout"}</button>
-          {rollout && deployable.length > 0 && <button type="button" disabled={deploying || checking || Boolean(blockedReason)} aria-describedby={blockedReason ? "fan-out-blocked" : undefined} onClick={() => void deployNextRing()} className="rounded-md bg-zinc-100 px-2.5 py-1 text-[12px] font-medium text-zinc-950 disabled:opacity-50">{deploying ? "Deploying…" : `${ringResults.some((x) => !x.ok) ? "Try again: " : ""}Deploy ${ringName}${blocked.length ? ` (${deployable.length} ready)` : ""}`}</button>}
+          {rollout && deployable.length > 0 && <button type="button" disabled={deploying || checking || Boolean(blockedReason)} aria-describedby={blockedReason ? "fan-out-blocked" : undefined} onClick={() => void deployNextRing()} className="btn-primary btn-sm disabled:opacity-50">{deploying ? "Deploying…" : `${ringResults.some((x) => !x.ok) ? "Try again: " : ""}Deploy ${ringName}${blocked.length ? ` (${deployable.length} ready)` : ""}`}</button>}
           {blockedReason && <span id="fan-out-blocked" role="note" className="text-[12px] text-zinc-400">{blockedReason}</span>}
           {rollout?.complete && <span className="text-[12px] text-zinc-300">Every environment has {rollout.commit.slice(0, 12)}.</span>}
         </div>

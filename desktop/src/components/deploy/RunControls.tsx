@@ -48,7 +48,7 @@ export function RunControl({ execution, onDone }: { execution: DeploymentExecuti
     <div className="flex flex-col items-end gap-1 text-right">
       {confirming ? (
         <span className="flex gap-1.5">
-          <button type="button" disabled={busy} onClick={() => void go()} className="rounded border border-white/15 px-2 py-0.5 text-[12px] font-medium text-white hover:bg-white/10 disabled:opacity-50">
+          <button type="button" disabled={busy} onClick={() => void go()} className="btn-secondary btn-sm disabled:opacity-50">
             {busy ? "Working…" : action === "cancel" ? "Stop this deployment" : "Retry failed jobs"}
           </button>
           <button type="button" onClick={() => setConfirming(false)} className="px-1.5 py-0.5 text-[12px] text-zinc-400 hover:text-white">Keep</button>
@@ -83,7 +83,7 @@ export function RollbackControl({ execution, onDone, label = "Roll back to this"
     <div className="flex flex-col items-end gap-1 text-right">
       {stage === "confirm" ? (
         <span className="flex gap-1.5">
-          <button type="button" onClick={() => void run()} className="rounded border border-white/15 px-2 py-0.5 text-[12px] font-medium text-white hover:bg-white/10">
+          <button type="button" onClick={() => void run()} className="btn-secondary btn-sm">
             Redeploy {execution.sourceCommitSha?.slice(0, 7)}
           </button>
           <button type="button" onClick={() => setStage("idle")} className="px-1.5 py-0.5 text-[12px] text-zinc-400 hover:text-white">Cancel</button>
