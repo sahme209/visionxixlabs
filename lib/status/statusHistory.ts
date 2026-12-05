@@ -41,6 +41,14 @@ export function dailyBars(samples: readonly Sample[], incidents: readonly { star
   return bars;
 }
 
+/** Plain-English name for each day state, shared by the page, its tooltips and the CSV download. */
+export const DAY_STATE_LABEL: Record<DayState, string> = { operational: "Operational", partial: "Partly checked", degraded: "Degraded", down: "Outage", no_data: "Not checked" };
+
+/** Hours of a UTC day that have already happened: 24 for past days, fewer for today. */
+export function dayElapsedHours(date: string, now: Date): number {
+  return date === dayKey(now) ? now.getUTCHours() + 1 : 24;
+}
+
 /** Share of elapsed hours in the window that were checked and operational, plus how many were not checked. */
 export function uptimeSummary(bars: readonly DayBar[], now: Date): { operationalPercent: number | null; uncheckedHours: number; elapsedHours: number } {
   if (!bars.length) return { operationalPercent: null, uncheckedHours: 0, elapsedHours: 0 };

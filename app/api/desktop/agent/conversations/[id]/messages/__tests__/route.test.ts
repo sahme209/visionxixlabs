@@ -733,3 +733,33 @@ it('passes pasted images to the governed loop and keeps only their names in hist
  const dispatched=mocks.runDecisionLoop.mock.calls[0][0];expect(dispatched.images).toEqual([{name:'screen.png',mediaType:'image/png',data:png}]);
  const last=dispatched.transcript[dispatched.transcript.length-1];expect(last.content).toContain('[Attached image: screen.png]');expect(JSON.stringify(dispatched.transcript)).not.toContain(png);
 });
+
+describe("app control in Agent messages", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mocks.resolveRequestDesktopSession.mockResolvedValue(session);
+    mocks.findFirstConversation.mockResolvedValue({ id: "conv_1", organizationId: "org-1", userId: "user-1", title: null });
+  });
+
+  it("passes the desktop's screen to the Agent and records an app run when it returns one", async () => {
+    const plan = { summary: "Start a deploy", steps: [{ action: "click", target: "deploy.new" }] };
+    mocks.runDecisionLoop.mockResolvedValue({ kind: "app_control", message: "I'll start a new deploy.", plan, mode: "ask" });
+    mocks.createProposal.mockResolvedValueOnce({ id: "run_1", toolName: "operate_desktop_app", argsJson: {}, riskLevel: "low", status: "awaiting_app" });
+    const { POST } = await import("../route");
+    const response = await POST(request({ message: "start a deploy", appScreen: { snapshot: { view: "deployment-requests", controls: [{ id: "deploy.new", kind: "button", label: "New" }, { id: "deploy.approve", kind: "button", label: "Approve" }] }, lastRun: { outcome: "completed", done: 1, total: 1 } } }), params);
+    const body = await response.json();
+    expect(body.data).toMatchObject({ reply: "I'll start a new deploy.", proposal: null, appRun: { id: "run_1", mode: "ask", plan } });
+    const dispatched = mocks.runDecisionLoop.mock.calls[0][0];
+    expect(dispatched.appScreen.snapshot.controls.map((control: { id: string }) => control.id)).toEqual(["deploy.new"]);
+    expect(dispatched.appScreen.lastRun).toEqual({ outcome: "completed", done: 1, total: 1 });
+    expect(mocks.createProposal).toHaveBeenCalledWith({ data: expect.objectContaining({ toolName: "operate_desktop_app", status: "awaiting_app", riskLevel: "low" }) });
+    expect(mocks.createAudit).toHaveBeenCalledWith({ data: expect.objectContaining({ kind: "agent.app_control_planned" }) });
+  });
+
+  it("drops a malformed screen instead of trusting it", async () => {
+    mocks.runDecisionLoop.mockResolvedValue({ kind: "final", message: "ok" });
+    const { POST } = await import("../route");
+    await POST(request({ message: "hi", appScreen: { snapshot: { view: "nowhere", controls: [] } } }), params);
+    expect(mocks.runDecisionLoop.mock.calls[0][0].appScreen).toBeUndefined();
+  });
+});
