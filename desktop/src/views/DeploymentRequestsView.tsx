@@ -908,7 +908,7 @@ export function DeploymentRequestsView({ mode: requestedMode, changesNav, onMode
           <button data-help-id="releases.workspace.refresh" ref={refreshButton} type="button" onClick={() => {
             focusWhenRefreshStarted.current = document.activeElement;
             void load();
-          }} className="btn-secondary">
+          }} className="btn-secondary btn-quiet">
             Refresh
           </button>
           {mode === "changes" && <button data-help-id="releases.workspace.intake-toggle" type="button" ref={newRelease} disabled={Boolean(planBlockedReason) && !showForm} aria-describedby={planBlockedReason ? "release-plan-blocked" : undefined} title="For a release that needs a change window, named owners, validation steps and a rollback plan" onClick={event => { if (!showForm) intakeOpener.current = event.currentTarget; invalidateRevisionRead(); setRevision(undefined); setShowForm((value) => !value); }} className={deployArea ? "btn-secondary" : "btn-primary"}>
