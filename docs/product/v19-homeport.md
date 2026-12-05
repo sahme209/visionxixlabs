@@ -143,6 +143,31 @@ whether pull requests get previews. It is placed into environments (environment 
   per-minute traffic read (HTML GETs, 2xx/304, no bots); visitors are a daily-salted hash kept in memory.
   `HostingAnalyticsSample` rows (30 days); `appAnalytics` summarizes 24h/7d/30d against the period before.
 
+## Gradual rollouts (December 5, fifth round)
+
+- **Setting.** Per `HostingTarget`: `canarySteps` (up to 4 rising shares, 1–99; `[]` = all at once),
+  `canaryStepMinutes` (1–1440, or null = moved on by hand) and `canaryAutoRollback`. `startHostedRollout` copies
+  them onto a release rollout when the slot already has a healthy release and it isn't a rollback; the rollout
+  then has `canaryState` running/promoted/rolled_back, `canaryStep`, `canaryStepAt` and `canaryStats` (per-minute
+  requests/errors/p95/probe per version, 12 hours).
+- **Kernel.** `desiredState` returns `canary` beside `current`; a newer deploy retires it (`retiredCanaries`),
+  and a canary with no live version beside it is promoted (`orphanCanary`). `hostingCanary.ts` holds the
+  decisions: roll back on 2 failed probes in a row, or with 30+ requests when errors are 5+ and above
+  max(2× live, live + 1 point), or p95 1.5× and 100 ms over live; otherwise advance/promote when a step's time
+  is up. `tendCanaries` runs them each time the agent asks what to run, with a conditional update so a member's
+  action and the timer can't both move a step.
+- **Agent 0.5.0.** Starts the canary's copies beside the live ones (same count and limits) and sets Caddy's
+  `lb_policy weighted_round_robin` from `canaryWeights`; logs `upstream` so each minute's traffic is split per
+  version (`versions` in the report), plus a health probe of the canary. Promote moves all traffic and stops
+  the old copies after draining; rollback does the reverse. After a restart it re-adopts a running canary.
+- **Actions.** Cockpit `POST /api/control/hosting/apps/<id>/canary` (members who may deploy) and
+  `GET/POST /api/v1/hosting/apps/{app}/canary` (`deploy:request`; `vxl host canary [advance|promote|rollback]`).
+  Audit kinds `hosting.gradual_rollout_on/off` and `hosting.canary_started/advanced/promoted/rolled_back/replaced`;
+  an automatic rollback also sends a `canary_rolled_back` alert (the "deploy fails" rule).
+- **Proven on Docker:** a 20% split landed 39 of 200 requests on the new version; a release returning 500s on
+  19% of requests (live 0.9%) was rolled back in about a minute; timed 20% → 60% → promoted; manual Next step and
+  CLI promote; an agent restart mid-rollout picked it back up at 60%.
+
 ## Settings and secrets
 
 - Plain configuration variables of the environment are sent with the rollout (as today for workflows).
