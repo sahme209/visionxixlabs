@@ -38,8 +38,8 @@ export function DeployApprovalsPanel({ environments, refreshKey = 0 }: { environ
       const bypass = q.kind === "bypass";
       const text = r.ok
         ? decision === "approve"
-          ? r.data.status === "approved" ? (bypass ? "Agreed. The requester can make this one emergency deployment within the hour." : "Approved. The requester can deploy now.") : `You approved (${progress(r.data)}). Waiting for the other approvers.`
-          : "Rejected. The requester sees your reason."
+          ? r.data.status === "approved" ? (bypass ? "Agreed. The requester can make this one emergency deployment within the hour." : q.yours ? "Self-approved and recorded as such. You can go ahead now." : "Approved. The requester can deploy now.") : `You approved (${progress(r.data)}). Waiting for the other approvers.`
+          : q.yours ? "Withdrawn." : "Rejected. The requester sees your reason."
         : humanError(r.error, "The decision couldn't be saved. Try again.");
       setMessages((m) => ({ ...m, [q.id]: { text, error: !r.ok } }));
       // Mark it as voted right away; the reload confirms it from the server.
@@ -76,16 +76,17 @@ export function DeployApprovalsPanel({ environments, refreshKey = 0 }: { environ
           return (
             <div key={q.id} className="flex flex-wrap items-center gap-3 border-b border-white/4.5 px-4 py-3 last:border-b-0">
               <div className="min-w-0 flex-1">
-                <p className="text-sm text-zinc-200">{q.kind === "bypass" ? "Emergency bypass: " : q.kind === "merge" ? "Merge on V19 Code: " : ""}{q.repositoryFullName} @ <span className="font-mono">{q.commitSha.slice(0, 12)}</span> → {envName(q.environmentId)}</p>
+                <p className="text-sm text-zinc-200">{q.kind === "bypass" ? "Emergency bypass: " : q.kind === "merge" ? (q.repositoryFullName.startsWith("forgejo:") ? "Merge on V19 Code: " : "Merge: ") : ""}{q.repositoryFullName} @ <span className="font-mono">{q.commitSha.slice(0, 12)}</span> → {envName(q.environmentId)}</p>
                 <p className="mt-1 text-xs leading-5 text-zinc-500">{q.kind === "bypass" ? "Skips policy, checks, rings, windows and change tickets. " : q.kind === "merge" ? "Approves merging this exact commit, not deploying it. " : ""}{q.reason ? `"${q.reason}" · ` : ""}{progress(q)} · expires {when(q.expiresAt)}</p>
+                {q.yours && <p className="mt-1 text-xs leading-5 text-zinc-400">Your own request. You're the only member of this workspace, so you approve it yourself. It's recorded as self-approved, and it needs a sign-in from the last 12 hours.</p>}
                 {message && <p aria-live="polite" className={`mt-1 text-[12px] ${message.error ? "text-amber-300" : "text-zinc-300"}`}>{message.text}</p>}
               </div>
               {done
                 ? <span className="text-[11px] text-zinc-400">You approved this</span>
                 : <span className="flex flex-wrap gap-2">
                   <input aria-label="Reason for your decision" value={notes[q.id] ?? ""} onChange={(e) => setNotes({ ...notes, [q.id]: e.target.value })} placeholder="Why" className="w-36 rounded-md border border-white/10 bg-black/30 px-2 py-1 text-[11px] text-zinc-100" />
-                  <button data-help-id="deployments.approvals.approve" type="button" disabled={busy !== null || (notes[q.id] ?? "").trim().length < 3} onClick={() => void decide(q, "approve")} className="btn-primary btn-sm">{q.kind === "bypass" ? "Agree to bypass" : "Approve"}</button>
-                  <button data-help-id="deployments.approvals.reject" type="button" disabled={busy !== null || (notes[q.id] ?? "").trim().length < 3} title="Say why first; the requester sees your reason" onClick={() => void decide(q, "reject")} className="btn-secondary btn-sm">Reject</button>
+                  <button data-help-id="deployments.approvals.approve" type="button" disabled={busy !== null || (notes[q.id] ?? "").trim().length < 3} onClick={() => void decide(q, "approve")} className="btn-primary btn-sm">{q.kind === "bypass" ? "Agree to bypass" : q.yours ? "Approve my request" : "Approve"}</button>
+                  <button data-help-id="deployments.approvals.reject" type="button" disabled={busy !== null || (notes[q.id] ?? "").trim().length < 3} title="Say why first; the requester sees your reason" onClick={() => void decide(q, "reject")} className="btn-secondary btn-sm">{q.yours ? "Withdraw" : "Reject"}</button>
                 </span>}
             </div>);
         })}

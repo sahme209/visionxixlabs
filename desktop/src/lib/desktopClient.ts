@@ -251,6 +251,10 @@ export interface DeployApprovalRequestView {
   id: string; environmentId: string; repositoryFullName: string; commitSha: string; status: string;
   requiredApprovals: number; approvals: number; createdAt: string; expiresAt: string;
   kind?: string; reason?: string; requestedBy?: string; youApproved?: boolean; decidedNote?: string;
+  /** The reader's own request, listed for the owner of a one-person workspace to approve themselves. */
+  yours?: boolean;
+  /** Approved by its requester as the only member of the workspace. */
+  selfApproved?: boolean;
 }
 
 export interface FanOutStatusDto {

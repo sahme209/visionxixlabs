@@ -44,3 +44,14 @@ describe("Build mode dev sandbox", () => {
     expect(isAgentWorkBranch(42)).toBe(false);
   });
 });
+
+describe("Build mode shipping tools", () => {
+  it("runs merge and V19 Hosting deploys in Build mode because each carries its own per-commit approval gate", () => {
+    expect(classifyDevSandboxWrite({ ...allowed, toolName: "merge_github_pull_request", args: { repositoryFullName: "acme/app", pullRequestNumber: 3 } })).toEqual({ kind: "run_now" });
+    expect(classifyDevSandboxWrite({ ...allowed, targetsProdEnvironment: true, toolName: "deploy_hosting_app", args: { appId: "a", environmentId: "prod", ref: "main" } })).toEqual({ kind: "run_now" });
+  });
+
+  it("still needs Build mode switched on", () => {
+    expect(classifyDevSandboxWrite({ buildModeAllowed: false, targetsProdEnvironment: false, toolName: "deploy_hosting_app", args: {} })).toEqual({ kind: "needs_approval", reason: "build_mode_off" });
+  });
+});

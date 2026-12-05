@@ -2,10 +2,13 @@
  * POST /api/desktop/deploy-approvals/{id}/decide { decision: "approve" | "reject", note? }
  * The desktop app's way to decide a deploy approval (it was web-only). Same rules and audit as the
  * cockpit: approver-group members when the environment names a group, otherwise owners and admins.
+ * The owner of a one-person workspace may decide their own request here, from a sign-in issued in the
+ * last 12 hours (the web cockpit does not offer that exception).
  */
 import { NextResponse, type NextRequest } from "next/server";
 import { resolveRequestDesktopSession } from "@/lib/desktop/resolveRequestDesktopSession";
 import { decideDeployApproval } from "@/lib/releaseops/decideDeployApproval";
+import { prisma } from "@/lib/db";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -18,7 +21,9 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
   if (!/^[A-Za-z0-9_-]{1,64}$/.test(id)) return NextResponse.json({ ok: false, error: "request_not_found" }, { status: 404 });
   const body = await request.json().catch(() => null) as { decision?: unknown; note?: unknown } | null;
   if (body?.decision !== "approve" && body?.decision !== "reject") return NextResponse.json({ ok: false, error: "invalid_payload" }, { status: 400 });
-  const r = await decideDeployApproval({ organizationId: String(session.organizationId), userId: String(session.userId), roles: session.role ? [session.role] : [], id, decision: body.decision, note: body.note });
+  // When this desktop sign-in was issued: the one-person-workspace self-approval needs a fresh one.
+  const record = await prisma.desktopSessionRecord.findFirst({ where: { id: session.id, userId: String(session.userId), organizationId: String(session.organizationId), revokedAt: null }, select: { issuedAt: true } }).catch(() => null);
+  const r = await decideDeployApproval({ organizationId: String(session.organizationId), userId: String(session.userId), roles: session.role ? [session.role] : [], id, decision: body.decision, note: body.note, signedInAt: record?.issuedAt ?? null });
   if (!r.ok) return NextResponse.json({ ok: false, error: r.error }, { status: r.httpStatus });
   return NextResponse.json({ ok: true, data: { status: r.status, approvals: r.approvals, requiredApprovals: r.requiredApprovals, kind: r.kind ?? "deploy" } });
 }

@@ -862,7 +862,7 @@ describe('saved requester outcome prompt context',()=>{
 describe("runDecisionLoop Build mode", () => {
   const identity = (devBranchWrites: boolean) => ({
     organizationId: "o", displayName: "V19", enabled: true, devBranchWrites,
-    allowedTools: ["read_github_file", "create_github_branch", "commit_github_file", "open_github_pull_request", "trigger_aws_deploy"],
+    allowedTools: ["read_github_file", "create_github_branch", "commit_github_file", "open_github_pull_request", "trigger_aws_deploy", "merge_github_pull_request", "deploy_hosting_app", "list_hosting_apps"],
     updatedAt: "2026-12-05T00:00:00.000Z", updatedBy: "admin",
   });
   beforeEach(() => { vi.clearAllMocks(); mocks.readWorkspaceAgentIdentity.mockResolvedValue(identity(true)); });
@@ -921,6 +921,29 @@ describe("runDecisionLoop Build mode", () => {
     const result = await runDecisionLoop({ organizationId: "o", userId: "u", correlationId: "c", transcript: [{ role: "user", content: "Deploy" }], operationMode: "build", executeReadOnlyTool: noopReadOnly, isProdEnvironmentTarget: noopProdCheck, executeDevWrite });
     expect(result).toMatchObject({ kind: "proposal", toolName: "trigger_aws_deploy", riskLevel: "high" });
     expect(executeDevWrite).not.toHaveBeenCalled();
+  });
+
+  it("ships end to end in Build mode: merge and V19 Hosting deploy run and report what they returned", async () => {
+    const steps = [
+      { action: "call_tool", toolName: "merge_github_pull_request", args: { repositoryFullName: "o/r", pullRequestNumber: 7 }, message: "Merge #7" },
+      { action: "call_tool", toolName: "deploy_hosting_app", args: { appId: "app", environmentId: "prod", ref: "main" }, message: "Deploy to production" },
+      { action: "respond", message: "Waiting for your approval of the production deploy." },
+    ];
+    const prompts: string[] = [];
+    mocks.resolveGovernedAiCall.mockResolvedValue(governed(async text => { prompts.push(text); return steps.shift(); }));
+    const executeDevWrite = vi.fn(async (toolName: string) => ({ ok: true as const, result: toolName === "deploy_hosting_app" ? { deployed: false, waitingForApproval: true } : { merged: true } }));
+    const result = await runDecisionLoop({ organizationId: "o", userId: "u", correlationId: "c", transcript: [{ role: "user", content: "Ship it" }], operationMode: "build", executeReadOnlyTool: noopReadOnly, isProdEnvironmentTarget: async () => true, executeDevWrite });
+    expect(result).toMatchObject({ kind: "final" });
+    expect(executeDevWrite.mock.calls.map(call => (call as unknown[])[0])).toEqual(["merge_github_pull_request", "deploy_hosting_app"]);
+    expect(prompts[0]).toContain("merge_github_pull_request (it asks a person to approve the exact commit");
+    expect(prompts[2]).toContain("waitingForApproval");
+  });
+
+  it("never turns a merge or V19 Hosting deploy into an unexecutable proposal outside Build mode", async () => {
+    mocks.resolveGovernedAiCall.mockResolvedValue(governed(async () => ({ action: "call_tool", toolName: "deploy_hosting_app", args: { appId: "app", environmentId: "dev", ref: "main" }, message: "Deploy" })));
+    const result = await runDecisionLoop({ organizationId: "o", userId: "u", correlationId: "c", transcript: [{ role: "user", content: "Deploy" }], operationMode: "deepops", executeReadOnlyTool: noopReadOnly, isProdEnvironmentTarget: noopProdCheck });
+    expect(result.kind).toBe("final");
+    expect(result.kind === "final" && result.message).toContain("Switch this chat to Build mode");
   });
 
   it("proposes instead of writing when the admin turned Build mode off", async () => {

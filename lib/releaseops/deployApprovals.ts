@@ -4,6 +4,7 @@ import { prisma } from "@/lib/db";
 import { readEnvironmentApprovalLevel } from "./setEnvironmentApprovals";
 import { readGroupMembers, readMembership } from "./approverGroupStore";
 import { approvalsStillValid, eligibleApprovers } from "./approverGroups";
+import { soloSelfApprovalStillValid } from "./soloSelfApproval";
 
 /**
  * Deploy approvals: how an environment's approval rule is met for a direct deploy.
@@ -18,21 +19,25 @@ export const APPROVAL_VALID_HOURS = 24;
 export const BYPASS_VALID_MINUTES = 60;
 export const COMMIT_SHA = /^[0-9a-f]{40}$/;
 
-export interface Approval { userId: string; at: string; note?: string }
+export interface Approval { userId: string; at: string; note?: string; /** The requester approved their own request as the only member of the workspace. */ self?: boolean }
 
 export function approvalsOf(raw: unknown): Approval[] {
   return Array.isArray(raw) ? raw.filter((a): a is Approval => !!a && typeof a === "object" && typeof (a as Approval).userId === "string" && typeof (a as Approval).at === "string") : [];
 }
 
 /** Pure: apply one decision. Returns the new state or a refusal code. */
-export function decide(input: { status: string; requestedBy: string; required: number; approvals: Approval[]; expiresAt: Date }, decider: { userId: string; decision: "approve" | "reject"; now: Date }):
+export function decide(input: { status: string; requestedBy: string; required: number; approvals: Approval[]; expiresAt: Date }, decider: { userId: string; decision: "approve" | "reject"; now: Date; /** Checked by the caller: a one-person workspace's owner approving their own request. */ soloSelfApproval?: boolean }):
   { ok: true; status: "pending" | "approved" | "rejected"; approvals: Approval[] } | { ok: false; error: "request_not_pending" | "request_expired" | "self_approval_forbidden" | "already_approved_by_you" } {
   if (input.status !== "pending") return { ok: false, error: "request_not_pending" };
   if (input.expiresAt <= decider.now) return { ok: false, error: "request_expired" };
-  if (decider.userId === input.requestedBy) return { ok: false, error: "self_approval_forbidden" };
+  const self = decider.userId === input.requestedBy;
+  // Nobody decides their own request, except the owner of a one-person workspace (checked by the caller).
+  if (self && !decider.soloSelfApproval) return { ok: false, error: "self_approval_forbidden" };
   if (decider.decision === "reject") return { ok: true, status: "rejected", approvals: input.approvals };
   if (input.approvals.some((a) => a.userId === decider.userId)) return { ok: false, error: "already_approved_by_you" };
-  const approvals = [...input.approvals, { userId: decider.userId, at: decider.now.toISOString() }];
+  const approval: Approval = self ? { userId: decider.userId, at: decider.now.toISOString(), self: true } : { userId: decider.userId, at: decider.now.toISOString() };
+  // One person can only ever count once: a self-approval meets a rule of one approval, never two.
+  const approvals = [...input.approvals, approval];
   return { ok: true, status: approvals.length >= input.required ? "approved" : "pending", approvals };
 }
 
@@ -55,9 +60,9 @@ export async function requiredApprovalsFor(organizationId: string, environmentId
  * own request (an approval is for the person who asked), meet the environment's CURRENT rule (raising
  * the rule invalidates weaker approvals), and none of its approvers may be the person deploying.
  */
-export async function findUsableApproval(input: { organizationId: string; environmentId: string; repositoryFullName: string; commitSha: string; now: Date; deployerUserId: string; requiredApprovals: number }) {
+export async function findUsableApproval(input: { organizationId: string; environmentId: string; repositoryFullName: string; commitSha: string; now: Date; deployerUserId: string; requiredApprovals: number; /** deploy (default) or merge: one kind never counts as the other. */ kind?: "deploy" | "merge" }) {
   const candidates = await prisma.deployApprovalRequest.findMany({
-    where: { organizationId: input.organizationId, environmentId: input.environmentId, repositoryFullName: input.repositoryFullName, commitSha: input.commitSha, requestedBy: input.deployerUserId, kind: "deploy", status: "approved", usedAt: null, expiresAt: { gt: input.now } },
+    where: { organizationId: input.organizationId, environmentId: input.environmentId, repositoryFullName: input.repositoryFullName, commitSha: input.commitSha, requestedBy: input.deployerUserId, kind: input.kind ?? "deploy", status: "approved", usedAt: null, expiresAt: { gt: input.now } },
     orderBy: { createdAt: "desc" }, take: 20, select: { id: true, requestedBy: true, approvals: true, approverGroupId: true },
   });
   if (!candidates.length) return null;
@@ -71,6 +76,12 @@ export async function findUsableApproval(input: { organizationId: string; enviro
     if ((c.approverGroupId ?? null) !== groupId) continue;
     const approvals = approvalsOf(c.approvals);
     if (approvals.length < input.requiredApprovals) continue;
+    // A one-person workspace's self-approval counts only while the workspace is still that one owner.
+    if (approvals.length === 1 && approvals[0].self === true && approvals[0].userId === input.deployerUserId) {
+      const members = await prisma.orgMembership.findMany({ where: { organizationId: input.organizationId, acceptedAt: { not: null } }, select: { userId: true, role: true }, take: 3 });
+      if (input.requiredApprovals <= 1 && soloSelfApprovalStillValid(members, input.deployerUserId)) return { id: c.id, requestedBy: c.requestedBy, selfApproved: true };
+      continue;
+    }
     if (approvals.some((a) => a.userId === input.deployerUserId)) continue;
     const eligible = eligibleApprovers({ groupMembers, ownersAndAdmins: membership.ownersAndAdmins, acceptedMembers: membership.accepted, requestedBy: c.requestedBy });
     if (!approvalsStillValid(approvals.map((a) => a.userId), eligible)) continue;
@@ -93,13 +104,19 @@ export async function approvalRequestStatus(input: { organizationId: string; env
     orderBy: { createdAt: "desc" }, select: { status: true, approvals: true, decidedNote: true, expiresAt: true },
   }).catch(() => null);
   if (latest?.status === "rejected") return `Your approval request for this commit was rejected${latest.decidedNote ? `: “${latest.decidedNote}”` : "."} Address it, then request approval again.`;
+  // A one-person workspace: its owner may approve their own request (with a reason) when the rule needs one approval.
+  const membership = await readMembership(input.organizationId).catch(() => null);
+  if (!group && membership && membership.accepted.length === 1 && membership.accepted[0] === input.deployerUserId && n === 1) {
+    if (latest?.status === "pending" && latest.expiresAt > input.now) return "Approval requested. You're the only member of this workspace, so you can approve it yourself with a reason in the desktop app under Deployments → Approvals. It's recorded as self-approved.";
+    return "Needs 1 approval. You're the only member of this workspace, so request it below and approve it yourself with a reason in the desktop app. It's recorded as self-approved.";
+  }
   if (latest?.status === "pending" && latest.expiresAt > input.now) {
     const have = approvalsOf(latest.approvals).length;
     return `Approval requested: ${have} of ${n} recorded. Waiting for ${who} to decide in the app under Deployments → Approvals (or in the web cockpit).`;
   }
   if (!group) {
     // A one-person workspace can't meet the rule: say so instead of offering a request nobody can approve.
-    const others = await readMembership(input.organizationId).then((m) => m.ownersAndAdmins.filter((u) => u !== input.deployerUserId).length).catch(() => null);
+    const others = membership ? membership.ownersAndAdmins.filter((u) => u !== input.deployerUserId).length : null;
     if (others !== null && others < n) return `Needs ${n} approval${n === 1 ? "" : "s"} from ${who}, and this workspace has ${others === 0 ? "no other owner or admin" : `only ${others} other owner${others === 1 ? "" : "s"} or admin${others === 1 ? "" : "s"}`}. Invite one under Members in the cockpit, or an owner can lower the rule under Governance → Environment approvals.`;
   }
   return `Needs ${n} approval${n === 1 ? "" : "s"} from ${who}. Request approval below.`;
