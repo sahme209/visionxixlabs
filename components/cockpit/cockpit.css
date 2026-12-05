@@ -49,9 +49,9 @@
 .cockpit-pulse-card[data-tone="amber"] { --tone: var(--amber); }
 .cockpit-pulse-card[data-tone="red"] { --tone: var(--red); }
 .cockpit-pulse-card[data-tone="blue"] { --tone: var(--blue); }
-.cockpit-pulse-card::before { content: ""; position: absolute; inset: -1px; border-radius: inherit; pointer-events: none; opacity: 0; transition: opacity .2s ease; background: radial-gradient(120% 80% at 0% 0%, color-mix(in srgb, var(--tone) 16%, transparent), transparent 60%); }
-.cockpit-pulse-card::after { content: ""; position: absolute; left: 16px; top: 0; width: 28px; height: 2px; border-radius: 0 0 2px 2px; background: var(--tone); opacity: .8; }
-.cockpit-pulse-card:hover { border-color: rgb(255 255 255 / .16); transform: translateY(-1px); box-shadow: 0 10px 28px rgb(0 0 0 / .35); }
+.cockpit-pulse-card::before { content: ""; position: absolute; inset: -1px; border-radius: inherit; pointer-events: none; opacity: 0; transition: opacity .2s ease; background: radial-gradient(120% 80% at 0% 0%, color-mix(in srgb, var(--tone) 7%, transparent), transparent 55%); }
+.cockpit-pulse-card::after { content: none; }
+.cockpit-pulse-card:hover { border-color: rgb(255 255 255 / .16); transform: translateY(-1px); box-shadow: 0 6px 18px rgb(0 0 0 / .25); }
 .cockpit-pulse-card:is(:hover, :focus-within)::before { opacity: 1; }
 .cockpit-pulse-card dt { font-size: 12px; color: #a1a1aa; }
 .cockpit-pulse-value { font-size: 26px; line-height: 1.1; font-weight: 550; letter-spacing: -.02em; color: #f4f4f5; font-variant-numeric: tabular-nums; }
