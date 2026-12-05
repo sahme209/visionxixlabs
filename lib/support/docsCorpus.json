@@ -1259,70 +1259,77 @@
    "title": "Change your display name",
    "text": "Open Settings & sessions → Profile . Edit Display name , then choose Save profile . Names must contain 1–80 characters; the server trims surrounding whitespace and normalizes repeated spaces. This changes your own account name, not the workspace name. The profile form cannot change your sign-in email or workspace permissions. If saving is not confirmed, refresh to inspect the saved name before trying again; a failed response does not prove that the change was rolled back.",
    "source": "app/docs/settings/page.tsx",
-   "sourceSha256": "c03ba00b3fc3f8ca927b387887425ef347c010b41fdc13f803e9eb0352203884"
+   "sourceSha256": "ae54cec6772982e17a00b68b8f38ccda181c71d0c9f5367a59b651c5b508485d"
   },
   {
    "href": "/docs/settings#security",
    "title": "Understand the Security tab",
    "text": "Security shows the sign-in email and browser-session status. It is not a password, MFA or role-management form. Use Members and roles for workspace access. Signing out ends the browser session; paired desktop sessions remain independent.",
    "source": "app/docs/settings/page.tsx",
-   "sourceSha256": "c03ba00b3fc3f8ca927b387887425ef347c010b41fdc13f803e9eb0352203884"
+   "sourceSha256": "ae54cec6772982e17a00b68b8f38ccda181c71d0c9f5367a59b651c5b508485d"
   },
   {
    "href": "/docs/settings#sessions",
    "title": "Review and revoke a paired device",
    "text": "Open Sessions . V19 lists active pairings belonging to your account in the current workspace, with device label, platform, app version when available and last-seen time. It does not show bearer tokens or provider credentials. An unavailable list is not proof that no devices exist. Choose Revoke device , check the named device in the confirmation and confirm. The selected pairing loses access to protected APIs; this does not sign out your browser or revoke other devices. If the result is unconfirmed, refresh the session list before retrying. This revokes the pairing. It does not uninstall the app, erase local files, revoke an independent provider credential or prove that earlier work was cancelled.",
    "source": "app/docs/settings/page.tsx",
-   "sourceSha256": "c03ba00b3fc3f8ca927b387887425ef347c010b41fdc13f803e9eb0352203884"
+   "sourceSha256": "ae54cec6772982e17a00b68b8f38ccda181c71d0c9f5367a59b651c5b508485d"
   },
   {
    "href": "/docs/settings#desktop",
    "title": "Desktop settings have a different scope",
    "text": "This guide describes browser account settings. The desktop Agent has its own settings and saved session. Use the desktop installation guide for installation and pairing, and confirm the active account and workspace in the app before acting. For the desktop Settings shortcut and browser workspace scope, see View the audit log from desktop Settings .",
    "source": "app/docs/settings/page.tsx",
-   "sourceSha256": "c03ba00b3fc3f8ca927b387887425ef347c010b41fdc13f803e9eb0352203884"
+   "sourceSha256": "ae54cec6772982e17a00b68b8f38ccda181c71d0c9f5367a59b651c5b508485d"
+  },
+  {
+   "href": "/docs/settings#desktop-settings-window",
+   "title": "Find your way around the desktop Settings window",
+   "text": "Desktop Settings opens as a window over the page you were on, so you don't lose your place. The left column has a search box and every section, grouped: your account and plan, team and security (Permissions, Identity, Audit, Privileged access, API keys), AI (Agents, Models, AI calls) and delivery (Environments, Checks, Tenants, Git & PRs, Integrations). A Web cockpit link sits at the bottom. Close it with the X, the Escape key or a click outside the window, and you are back where you were. Escape does nothing while you are typing in a field. Integrations is split into Apps & chat , Release signals and Cloud accounts . A connection shows as connected only after V19 checks it on the server. If V19 can't reach the service to check, every card says Couldn't check in amber and one Try again sits above the tabs. It never shows \"Not connected\" for a connection it simply couldn't read.",
+   "source": "app/docs/settings/page.tsx",
+   "sourceSha256": "ae54cec6772982e17a00b68b8f38ccda181c71d0c9f5367a59b651c5b508485d"
   },
   {
    "href": "/docs/settings#desktop-workspace-access",
    "title": "Find the workspace owner and members in desktop Settings",
-   "text": "In paired versions that show the owner, open Settings → General and look below the workspace ID and device time zone. The Owner row uses accepted owner records from that workspace. Access & roles previews up to three accepted members. Choose View permissions to open the member and role view. If workspace members are unavailable, use Refresh members . If the list can't load, that doesn't mean the workspace has no owner or members. Check that the app is paired to the intended workspace before relying on the result. Invite member , when available, opens Control → Members in the browser. The desktop rechecks your permission and the browser requires the same account and workspace with a current membership. If the browser asks you to return to desktop Permissions, verify the browser account and workspace, then re-open the shortcut from desktop. Owners and admins also see Pending invitations in Settings → Permissions , each with when it was sent and how long its link has left. Resend sends the invitee a fresh 7-day link for the same role (if email isn't set up for the workspace, the app shows the link to copy instead), earlier links keep working until they expire, and Cancel (after you confirm) stops every link for that address from working. While the workspace is enrolled in Governance, a resend waits like any new invitation.",
+   "text": "In paired versions that show the owner, open Settings → General and look below the workspace ID and device time zone. The Owner row uses accepted owner records from that workspace. Access & roles previews up to three accepted members. Choose View permissions to open the member and role view. If workspace members are unavailable, use Refresh members . If the list can't load, that doesn't mean the workspace has no owner or members. Check that the app is paired to the intended workspace before relying on the result. Invite member , when available, opens Control → Members in the browser. The desktop rechecks your permission and the browser requires the same account and workspace with a current membership. If the browser asks you to return to desktop Permissions, verify the browser account and workspace, then re-open the shortcut from desktop. Owners and admins also see Pending invitations on the People tab of Settings → Permissions , below the member list, each with when it was sent and how long its link has left. Resend sends the invitee a fresh 7-day link for the same role (if email isn't set up for the workspace, the app shows the link to copy instead), earlier links keep working until they expire, and Cancel (after you confirm) stops every link for that address from working. A note under the list confirms each resend or cancel. While the workspace is enrolled in Governance, a resend waits like any new invitation.",
    "source": "app/docs/settings/page.tsx",
-   "sourceSha256": "c03ba00b3fc3f8ca927b387887425ef347c010b41fdc13f803e9eb0352203884"
+   "sourceSha256": "ae54cec6772982e17a00b68b8f38ccda181c71d0c9f5367a59b651c5b508485d"
   },
   {
    "href": "/docs/settings#desktop-workspace-admin",
    "title": "Manage API keys, checks, tenants and live rollouts from the desktop app",
-   "text": "Settings → API keys (under Team & security) lists the workspace's active keys with their permissions, creator, last use and expiry. Owners and admins can create a key there, with the same permissions, 1 to 90 day expiry and optional IP allowlist as Control → API keys . The secret is shown once, with Copy secret ; V19 never shows it again. Revoke ends a key immediately, cancels requests it made that haven't started, and is recorded in the audit log. Keys can only be created from a paired desktop session, never with another key, and new keys wait while the workspace is enrolled in Governance. Settings → Checks (under Delivery) lists every deployment check in stage order (blocking or advisory, on or off) with its latest reported result and run link. The Runbooks screen keeps saved instructions and, under Procedures with approvals , the workspace's incident, failed-deploy and freeze runbooks with their steps, the approval each step needs, the workflow each starts and its recent runs. Settings → Tenants lists each tenant with its rollout ring, its environments and what each one runs now; archived tenants are hidden until you ask. Deployments → Runs → Live rollouts shows canary and blue-green rollouts V19 is steering, with Pause, Resume, Promote now and Abort for owners and admins. Any member can read these screens. Adding or editing checks, writing or running runbooks and onboarding tenants stay in the cockpit, linked from each screen. If a list can't be loaded the screen says so,",
+   "text": "Settings → API keys (under Team & security) lists the workspace's active keys with their permissions, creator, last use and expiry. Active keys come first, with how many of the 20 allowed are in use, a permission count (hover it to see the list), when each was last used (or \"never used\"), and an expiry that turns amber inside a week. Owners and admins choose New key to create one, with presets for a coding agent, a CI pipeline or a SIEM export and the 27 permissions grouped in four lists, and with the same permissions, 1 to 90 day expiry and optional IP allowlist as Control → API keys . The secret is shown once, with Copy secret ; V19 never shows it again. Revoke asks once (Revoke now or Keep), then ends the key immediately, cancels requests it made that haven't started, and is recorded in the audit log. Keys can only be created from a paired desktop session, never with another key, and new keys wait while the workspace is enrolled in Governance. Settings → Checks (under Delivery) lists every deployment check in stage order (blocking or advisory, on or off) with its latest reported result and run link. The Runbooks screen keeps saved instructions and, under Procedures with approvals , the workspace's incident, failed-deploy and freeze runbooks with their steps, the approval each step needs, the workflow each starts and its recent runs. Settings → Tenants lists each tenant with its rollout ring, its environments and what each one runs now; archived tenants are hidden until you",
    "source": "app/docs/settings/page.tsx",
-   "sourceSha256": "c03ba00b3fc3f8ca927b387887425ef347c010b41fdc13f803e9eb0352203884"
+   "sourceSha256": "ae54cec6772982e17a00b68b8f38ccda181c71d0c9f5367a59b651c5b508485d"
   },
   {
    "href": "/docs/source-modes#local-files",
    "title": "Local files on your computer",
    "text": "In Repositories, the Local strip identifies the selected checkout and its branch. Open Clone or refresh repositories to inspect the source controls. The Local repositories folder lists the local checkouts V19 can discover there; choose the intended repository before opening a file. The editor can contain unsaved changes. A local selection is not a verified GitHub snapshot, and a saved folder selection is navigation metadata, not permission to access a different repository or execute a command. Check the folder, checkout, branch and changed-file count. Use Refresh after changing the folder. If the expected checkout is missing, inspect the folder rather than assuming the selected remote repository is already cloned. Review an edit before Save. Saving a local file does not commit, push, open a pull request or deploy. A check receipt describes that check's recorded result; changed files can make it stale. Inspect the current file and result before relying on it.",
    "source": "app/docs/source-modes/page.tsx",
-   "sourceSha256": "bc6889b482ccbf1af744a58638c05daac9a2ea82c64c27e2ba1f808b2ddc031e"
+   "sourceSha256": "5f56562583447e2d28b46f2efdbf39d1485b9208b8af6ac8fb0275677ef95299"
   },
   {
    "href": "/docs/source-modes#connected-github",
    "title": "Connected GitHub repository",
    "text": "Clone source · GitHub selects a repository from the workspace's GitHub App access. Refresh connected repositories updates that catalog. Entering another owner/repository does not grant access to it; the provider and server still decide whether that repository is authorized. Local repositories folder is the destination parent folder for Clone. Clone requests a local checkout; selecting a connected repository does not synchronize an existing checkout automatically. Check the local branch and working tree separately before editing or publishing. A connected installation or a repository name is not proof that the current branch, file bytes, pull request or deployment evidence has been verified. Supported actions perform their own checks. Repository reads and provider changes have separate authority boundaries. If the app reports GitHub access is unavailable, Existing local files remain usable. Open Settings → Integrations to review the recorded connection and supported validation controls before cloning or syncing. See integration setup and the permissions model .",
    "source": "app/docs/source-modes/page.tsx",
-   "sourceSha256": "bc6889b482ccbf1af744a58638c05daac9a2ea82c64c27e2ba1f808b2ddc031e"
+   "sourceSha256": "5f56562583447e2d28b46f2efdbf39d1485b9208b8af6ac8fb0275677ef95299"
   },
   {
    "href": "/docs/source-modes#ai-context",
    "title": "Preparing context is not sending it",
    "text": "Ask Agent prepares an explicitly confirmed selection as an unsent Agent draft. Preparing that draft does not save a file, run a check or send code to a model. Choosing Send later shares the prompt with the approved provider; review it for credentials and private data first. The local selection control limits excerpts and refuses recognized sensitive paths. These controls do not guarantee that an otherwise permitted excerpt contains no secrets. Confirm what is in the draft, which provider is selected and whether sending is enabled for the workspace. AI context does not approve a repository change.",
    "source": "app/docs/source-modes/page.tsx",
-   "sourceSha256": "bc6889b482ccbf1af744a58638c05daac9a2ea82c64c27e2ba1f808b2ddc031e"
+   "sourceSha256": "5f56562583447e2d28b46f2efdbf39d1485b9208b8af6ac8fb0275677ef95299"
   },
   {
    "href": "/docs/source-modes#evidence-labels",
    "title": "Preview, live and recorded evidence",
    "text": "Preview can be illustrative data. It is not evidence that a provider action ran. Live or connected describes the data or connection state shown by that view. It does not certify every integration, the current repository revision or deployment success. Recorded results describe an observation at its recorded time and scope. Local files, remote branches and permissions may have changed since then. Do not resend an uncertain or consumed action. Inspect the saved operation and use its supported read-only recovery path. A refresh, old check or previously successful connection cannot supply missing execution evidence. Once the source and intended target are clear, follow the approval workflow . Approval, execution and verified outcome remain separate steps.",
    "source": "app/docs/source-modes/page.tsx",
-   "sourceSha256": "bc6889b482ccbf1af744a58638c05daac9a2ea82c64c27e2ba1f808b2ddc031e"
+   "sourceSha256": "5f56562583447e2d28b46f2efdbf39d1485b9208b8af6ac8fb0275677ef95299"
   },
   {
    "href": "/docs/sso-setup#values",
@@ -1385,119 +1392,119 @@
    "title": "Get incident and maintenance emails",
    "text": "Enter your address under Subscribe and embed → Incident emails on the status page . V19 sends a confirmation link first; nothing else arrives until you open it. After that you get an email when an incident opens, when it gets an update and when it is resolved, whether V19 opened it automatically or a person published it. Scheduled maintenance sends an email when it is announced, about an hour before it starts (skipped when it was announced inside that hour), when it starts and when it completes or is cancelled.",
    "source": "app/docs/status-notifications/page.tsx",
-   "sourceSha256": "9488bd25cf9a627971671b51e088002cfb96a4156454b19871abbbff835eb3dc"
+   "sourceSha256": "873561cfbe752d9c18dcc835307ede6ff128b2a71f3802845573137b6b1e4902"
   },
   {
    "href": "/docs/status-notifications#components",
    "title": "Choose which components you hear about",
    "text": "Every status email ends with a link to your email settings. There you tick the components you care about, such as Billing or AI provider routing, and choose Save . You then only get incidents and maintenance that name one of them. Notices that name no component, such as a broad outage, still go to every subscriber. Ticking none or all of them means every component. Opening the settings page changes nothing. Unsubscribe from everything stops all status emails at once, and every email also has a one-click unsubscribe link. Saving your choices never re-subscribes an address that left; that needs a fresh confirmation from the status page.",
    "source": "app/docs/status-notifications/page.tsx",
-   "sourceSha256": "9488bd25cf9a627971671b51e088002cfb96a4156454b19871abbbff835eb3dc"
+   "sourceSha256": "873561cfbe752d9c18dcc835307ede6ff128b2a71f3802845573137b6b1e4902"
   },
   {
    "href": "/docs/status-notifications#webhooks",
    "title": "Send status events to your pager or chat",
    "text": "Workspaces can receive V19's status as webhooks on the endpoints they already have. On Control → Webhooks , subscribe an endpoint to the events under V19 status : status.incident_updated : an incident opened, got an update or was resolved. status.maintenance_updated : a maintenance window was scheduled, is an hour away, started, completed or was cancelled. The payload carries the same facts as the email and a link to the public incident or maintenance page. Endpoints subscribed to all events ( * ) receive them too. Delivery uses the usual signing, retries and automatic switch-off, so a slow endpoint never delays the status page. Point the endpoint at a Slack, Discord or Google Chat incoming webhook to get a short message in that channel instead of JSON.",
    "source": "app/docs/status-notifications/page.tsx",
-   "sourceSha256": "9488bd25cf9a627971671b51e088002cfb96a4156454b19871abbbff835eb3dc"
+   "sourceSha256": "873561cfbe752d9c18dcc835307ede6ff128b2a71f3802845573137b6b1e4902"
   },
   {
    "href": "/docs/status-notifications#feeds",
    "title": "Follow with a feed, JSON or a badge",
-   "text": "/status/feed.xml : an Atom feed of incidents and updates for a feed reader or a Slack or Teams feed app. /api/status : the same report as the page, as JSON, for your monitoring. /status/badge.svg : a small badge for a README or wiki, with a Markdown and HTML snippet on the status page. The status page reports what V19 measured. V19 offers no uptime or support SLA, and the 90-day history shows only hours that were actually checked.",
+   "text": "/status/feed.xml : an Atom feed of incidents and updates for a feed reader or a Slack or Teams feed app. /api/status : the same report as the page, as JSON, for your monitoring. /status/api/v2/summary.json and /status/api/v2/status.json : the status in the Statuspage v2 JSON format that many status aggregators, chat apps and vendor-monitoring tools already read. Any site may fetch them, and they refresh every 60 seconds. The format has no \"unknown\", so a check that could not run is reported as degraded_performance with \"Could not be checked\", never as operational. /status/badge.svg : a small badge for a README or wiki, with a Markdown and HTML snippet on the status page. The status page reports what V19 measured. V19 offers no uptime or support SLA, and the 90-day history shows only hours that were actually checked.",
    "source": "app/docs/status-notifications/page.tsx",
-   "sourceSha256": "9488bd25cf9a627971671b51e088002cfb96a4156454b19871abbbff835eb3dc"
+   "sourceSha256": "873561cfbe752d9c18dcc835307ede6ff128b2a71f3802845573137b6b1e4902"
   },
   {
    "href": "/docs/surfaces#desktop",
    "title": "Choose a desktop destination",
    "text": "Open the installed app and use its sidebar. A destination organizes work; it does not authorize a provider action. Read-only inspection, proposing a change, independent review and execution are separate concerns. {DESTINATIONS.map(item=> Next: with sample data. Your workspace shows your own records and the controls your role allows. )}",
    "source": "app/docs/surfaces/page.tsx",
-   "sourceSha256": "977f686abcecae566d7dcf6daded80c2170f98b83f83270d6142b90a46c6a3ee"
+   "sourceSha256": "a78df0bc15fc920459c9e704d667240c4ef33d8bd7146f494085fdf5c58efaf9"
   },
   {
    "href": "/docs/surfaces#workflow-map",
    "title": "Follow a desktop workflow",
    "text": "In desktop versions that include it, open Documentation in the sidebar and select Workflow map . Choose Release, Tickets and recovery, or Batches. Select Fit overview to see the workflow at a glance. Choose a responsibility group to jump to it. Drag an empty part of the canvas to pan when the map extends beyond its viewport. Select a step to open its details and follow a conditional next step . Select Read the guide for the relevant instructions. If the canvas is hard to read at your current window size, use Step list to browse the same steps by group. Use Close details to return focus to the step you opened, or Back to guides to return to the guide reader. The map explains which evidence and approvals a workflow requires. Use the original workspace record to confirm the current version, result and available actions.",
    "source": "app/docs/surfaces/page.tsx",
-   "sourceSha256": "977f686abcecae566d7dcf6daded80c2170f98b83f83270d6142b90a46c6a3ee"
+   "sourceSha256": "a78df0bc15fc920459c9e704d667240c4ef33d8bd7146f494085fdf5c58efaf9"
   },
   {
    "href": "/docs/surfaces#workflow-map-next-steps",
    "title": "Follow conditional next steps in the workflow map",
    "text": "In desktop versions that include the workflow map, open a step and read the condition below each option in Next steps . Matching a condition is a navigation choice. Use the original release, ticket or batch record to verify which condition applies. On the Release map, Review current authority shows Run the supported operation for Current approval and authority . If approval was rejected or expired, or the saved release changed, choose Hold for review under Rejected, expired or changed . Once the missing evidence or permission is resolved, use Return to review and verify the current saved version. On the Batches map, choose Inspect the run’s tasks for Run failed or task details needed . Follow the failed-run guide from that step for the exact task read. Selecting a branch opens the destination step’s details and moves focus to its heading. Close details returns keyboard focus to the step that opened the details. Read the guide opens the selected step’s documentation. The map is read-only. Use the separate approval and execution workflow for any action.",
    "source": "app/docs/surfaces/page.tsx",
-   "sourceSha256": "977f686abcecae566d7dcf6daded80c2170f98b83f83270d6142b90a46c6a3ee"
+   "sourceSha256": "a78df0bc15fc920459c9e704d667240c4ef33d8bd7146f494085fdf5c58efaf9"
   },
   {
    "href": "/docs/surfaces#ticket-release-draft",
    "title": "Start, save and resume a release draft from Tickets",
    "text": "In desktop versions with Start release draft , open a supported Jira or ServiceNow change in Tickets . Check its reference before opening the draft and review the scope before saving. To pause an unsaved draft, choose Close . During the same signed-in session, return to that ticket and select Resume release draft for followed by its reference. Other tickets keep their own drafts. Choose Save draft , then Open saved release draft to open the exact saved version in Deployments . Choose Return to source ticket to return to the original ticket. If the ticket is unavailable, V19 returns you to ticket search. Saving keeps the draft for review. Submission, approval and execution each have their own controls.",
    "source": "app/docs/surfaces/page.tsx",
-   "sourceSha256": "977f686abcecae566d7dcf6daded80c2170f98b83f83270d6142b90a46c6a3ee"
+   "sourceSha256": "a78df0bc15fc920459c9e704d667240c4ef33d8bd7146f494085fdf5c58efaf9"
   },
   {
    "href": "/docs/surfaces#ticket-collection-receipt",
    "title": "Check the collection receipt for incident evidence",
    "text": "In desktop versions with Check collection receipt , open the incident in Tickets , choose Evidence and select Review linked release evidence to inspect the linked release. To record collection, an authorized operator needs a completed eligible workflow run and a verified comparison baseline. If Record evidence collection returns an uncertain result, choose Check collection receipt . This read-only check looks up the exact original attempt. If the receipt is still unavailable and Retry evidence collection is offered, that control retries the same collection attempt. A recovered receipt confirms the original collection record only. It does not prove application recovery, successful rollback or current release readiness. Use the incident overview to verify the current release and comparison baseline, and consult the release readiness guide for the remaining checks.",
    "source": "app/docs/surfaces/page.tsx",
-   "sourceSha256": "977f686abcecae566d7dcf6daded80c2170f98b83f83270d6142b90a46c6a3ee"
+   "sourceSha256": "a78df0bc15fc920459c9e704d667240c4ef33d8bd7146f494085fdf5c58efaf9"
   },
   {
    "href": "/docs/surfaces#release-closure-evidence",
    "title": "Read recorded closure evidence in Deployments",
    "text": "In desktop versions with Read closure evidence , use a paired workspace session. Open Deployments and select the exact closed release version. Choose Read closure evidence below Closure recorded . V19 shows the evidence reference and reported outcome saved when that version was closed. If recording the closure returned an uncertain result, resume the closure draft and use Check closure status before attempting another write. If the evidence read is unavailable, confirm the release version and workspace, then try the read again. An unavailable receipt does not tell you that the closure failed. The receipt records a reported external outcome. Use the reference to check the original change or validation record and follow the release readiness guide for independent verification. Reading a receipt does not authorize or dispatch a deployment.",
    "source": "app/docs/surfaces/page.tsx",
-   "sourceSha256": "977f686abcecae566d7dcf6daded80c2170f98b83f83270d6142b90a46c6a3ee"
+   "sourceSha256": "a78df0bc15fc920459c9e704d667240c4ef33d8bd7146f494085fdf5c58efaf9"
   },
   {
    "href": "/docs/surfaces#batch-failed-run",
    "title": "Inspect a failed Airflow run in Batches release dependencies",
    "text": "In desktop versions with Inspect failed run , open Batches , choose Release dependencies , select the exact submitted release version and select Check batches . The check requires pipeline read access and uses the Airflow runs declared on that version. If a run failed, select Inspect failed run to open the first recorded failed run’s tasks. V19 moves focus to that run’s task control. To choose another observed run, select Inspect tasks below its workflow and run. Waiting or unverified results leave readiness unresolved. The failed-run shortcut only appears after a recorded failure. If the release version changed, reopen the current release and check its declared runs again. In versions with the Observed task states table, read the task’s status, try number, and start and end times in UTC. Missing times show as unavailable. V19 clears the old rows when a task page fails to load. Choose Retry tasks to reread that same page, or Previous task page to return to the previous page when the control is available. Task inspection reads provider evidence. To retry an Airflow run or execute a deployment, use the separately authorized workflow. For a completed check, return to the release approval workflow .",
    "source": "app/docs/surfaces/page.tsx",
-   "sourceSha256": "977f686abcecae566d7dcf6daded80c2170f98b83f83270d6142b90a46c6a3ee"
+   "sourceSha256": "a78df0bc15fc920459c9e704d667240c4ef33d8bd7146f494085fdf5c58efaf9"
   },
   {
    "href": "/docs/surfaces#batch-closed-history",
    "title": "Find older closed releases in Batches History",
    "text": "In desktop versions with the History action, use a paired workspace session and open Batches → Release dependencies . Choose History beside the Batches heading to load older closed releases with declared Airflow runs. The archive skips closed releases already in the recent list. Use Load more history for the next page, or Retry history if a page could not be verified. Search filters the loaded releases, including pages you opened in this visit. Select the historical row and check the saved version and recorded UTC closing time, when available. Choose Open release to view that version in Deployments, then follow the recorded closure evidence guide . Choose Return to Batches to restore the historical row. Batches History shows saved closed release records. A closure receipt records a reported outcome. Use Airflow run evidence and independent validation for provider outcomes and application health. Viewing saved history makes no Airflow request and grants no approval or execution authority.",
    "source": "app/docs/surfaces/page.tsx",
-   "sourceSha256": "977f686abcecae566d7dcf6daded80c2170f98b83f83270d6142b90a46c6a3ee"
+   "sourceSha256": "a78df0bc15fc920459c9e704d667240c4ef33d8bd7146f494085fdf5c58efaf9"
   },
   {
    "href": "/docs/surfaces#batch-release-logs",
    "title": "Find release logs in desktop Batches",
    "text": "In desktop versions with Open release logs , choose Batches → Release dependencies and select the saved release. Open Logs , then choose Open release logs to open the exact release version’s Logs section in Deployments . In versions with Find recorded workflow logs , choose it to open Evidence . Load the evidence plans, choose the saved plan, and select Read recorded workflow commit . When the saved observation matches the accepted dispatch, choose Open recorded workflow logs to return to Logs. The recorded timeline shows the run and attempt, when the dispatch was accepted, and when the outcome was last observed, in UTC. Use the GitHub link to open that exact attempt. In versions with Review workflow evidence , Logs states why the exact attempt is unavailable, such as a missing run receipt or more than one matching observation. It never implies a deployment outcome. Airflow task logs and live application health are unavailable in this view. Use the failed Airflow run guide to inspect observed task state and try numbers. From Deployments → Logs , use Return to Batches to restore the selected release, open Logs section and keyboard focus. If search has hidden the selection, clear the search to show the same version again. If a refresh finds a newer version, select it explicitly before opening its logs.",
    "source": "app/docs/surfaces/page.tsx",
-   "sourceSha256": "977f686abcecae566d7dcf6daded80c2170f98b83f83270d6142b90a46c6a3ee"
+   "sourceSha256": "a78df0bc15fc920459c9e704d667240c4ef33d8bd7146f494085fdf5c58efaf9"
   },
   {
    "href": "/docs/surfaces#release-record",
    "title": "Open a release record in the browser",
    "text": "Some desktop views offer Open release record in browser . The record opens in the cockpit for your active workspace and is read-only. The heading shows the release tag, or Untagged release when none is recorded. Status , Release ID and Commit show the recorded values. Awaiting a recorded commit means no commit is stored yet. Linked change tickets lists up to 50 linked tickets, or says none are recorded. Release actions stay in V19 Studio. If the page says Release unavailable , check the workspace selector and reopen the link from the desktop app.",
    "source": "app/docs/surfaces/page.tsx",
-   "sourceSha256": "977f686abcecae566d7dcf6daded80c2170f98b83f83270d6142b90a46c6a3ee"
+   "sourceSha256": "a78df0bc15fc920459c9e704d667240c4ef33d8bd7146f494085fdf5c58efaf9"
   },
   {
    "href": "/docs/surfaces#website",
    "title": "Use the website for guidance",
    "text": "Download the desktop app — inspect the current manifest-backed installer and platform-specific verification information. Public documentation — read setup, workflow and recovery references without starting an action. Illustrative demo — explore the explanation of a workflow. Demo content is not a live workspace or evidence that an action ran. Account help (sign-in required) — use the authenticated help surface when available; this public guide grants no account access. Browser sign-in and provider-consent pages support specific authentication or connection steps. Returning from a browser does not by itself prove that desktop pairing, connection validation or an operation succeeded.",
    "source": "app/docs/surfaces/page.tsx",
-   "sourceSha256": "977f686abcecae566d7dcf6daded80c2170f98b83f83270d6142b90a46c6a3ee"
+   "sourceSha256": "a78df0bc15fc920459c9e704d667240c4ef33d8bd7146f494085fdf5c58efaf9"
   },
   {
    "href": "/docs/surfaces#recordings",
    "title": "Watch a V19 desktop recording or scripted tour",
    "text": "The public demo is a scripted tour with sample data. An authentic desktop recording is currently unavailable. The tour explains the workflow without running a provider action. When a reviewed recording is available on the homepage, its player shows the exact V19 version, platform and build source, with a still preview, captions and a transcript. Playback starts when you choose Play.",
    "source": "app/docs/surfaces/page.tsx",
-   "sourceSha256": "977f686abcecae566d7dcf6daded80c2170f98b83f83270d6142b90a46c6a3ee"
+   "sourceSha256": "a78df0bc15fc920459c9e704d667240c4ef33d8bd7146f494085fdf5c58efaf9"
   },
   {
    "href": "/docs/surfaces#next-owner",
    "title": "Know who acts next",
    "text": "The person preparing work checks its exact source, target and content. An authorized independent reviewer makes the required decision personally. Who executes next, and whether execution is a separate control, depends on the supported workflow and installed version. See Review and execution guidance . If a connection or permission is missing, use its supported setup path or ask the authorized administrator. A different screen, a catalogue entry or an old approval does not remove that requirement. Do not resend an uncertain or consumed action. Inspect the original saved record using the supported read-only history or recovery controls. A different destination is not a retry permission. Troubleshoot the current state before preparing another action.",
    "source": "app/docs/surfaces/page.tsx",
-   "sourceSha256": "977f686abcecae566d7dcf6daded80c2170f98b83f83270d6142b90a46c6a3ee"
+   "sourceSha256": "a78df0bc15fc920459c9e704d667240c4ef33d8bd7146f494085fdf5c58efaf9"
   },
   {
    "href": "/docs/troubleshooting#installation",
@@ -1595,21 +1602,21 @@
    "title": "Overview",
    "text": "Shows your prepaid balance, counted deployments and gateway calls, plus AI usage for the current UTC month. AI cost is settled from the gateway's generation cost; calls still awaiting settlement are counted as pending, never as free. Credits increase only from payment records verified by Stripe. Automatic top-up. Owners and admins can choose Set up automatic top-up : save a card once, pick a pack, the balance that triggers a top-up and a required monthly maximum. V19 then buys that pack automatically when the balance falls below the trigger, never more than the monthly maximum, and you can switch it off at any time. If a bank asks for extra verification, V19 asks you to confirm instead of retrying. Switch credit. Each month a workspace runs 5 or more production services, V19 adds $500 of AI credit at the start of the next month, up to 5 times ($2,500). It is automatic: the workspace owner's verified email must be on a company domain (not personal mail), and a company domain earns it in one workspace only. Switch credit expires 12 months after it is added and is used before paid credit. Company evaluation. An owner or admin can choose Start the evaluation on the cockpit Plans page to get $100 of AI credit that expires after 60 days. It needs a verified company email (not personal mail), and each company email domain gets one evaluation, in one workspace. Deployments, users and governance cost nothing during an evaluation either. Invite another team. Usage & billing shows your ",
    "source": "app/docs/usage-billing/page.tsx",
-   "sourceSha256": "afd474c29ca973c5c477a124582f7d153a1bec89511c03e241e175e0e872f679"
+   "sourceSha256": "002db2d7a40f389da3aeb6c13d535c806bf0fdc952e3572930e2682a574a34ed"
   },
   {
    "href": "/docs/usage-billing#usage",
    "title": "Usage records",
    "text": "Every member can browse AI usage records for the last 12 months, 50 per page, filter by settled or pending, and export the current page. Times are in UTC. FinOps and cost tools can pull the same figures with an API key holding the read-only usage:read scope: GET https://visionxixlabs.com/api/v1/usage?view=analytics&month=2026-12 returns the month's totals by day and by model (or group=provider ), and view=records returns 50 calls per page (add format=csv for a spreadsheet). Prompts, who made a call and provider costs are never returned.",
    "source": "app/docs/usage-billing/page.tsx",
-   "sourceSha256": "afd474c29ca973c5c477a124582f7d153a1bec89511c03e241e175e0e872f679"
+   "sourceSha256": "002db2d7a40f389da3aeb6c13d535c806bf0fdc952e3572930e2682a574a34ed"
   },
   {
    "href": "/docs/usage-billing#invoices",
    "title": "Invoices and payment details",
-   "text": "Owners and admins see invoices and can open the secure Stripe billing portal with Manage billing when billing is enabled for the workspace. Other members see who manages billing instead.",
+   "text": "Owners and admins see invoices and can open the secure Stripe billing portal with Manage billing when billing is enabled for the workspace. Other members see who manages billing instead. Billing emails link straight here. A failed-payment or scheduled-cancellation email opens Usage & billing → Invoices ( /control/usage-billing?tab=invoices ), because only an owner or admin can update the card or resume the plan in the billing portal. The third failed-payment email is marked Last reminder . When the payment then goes through within 35 days, owners, admins and finance viewers get one \"Your V19 payment went through\" email. You can link to any tab with ?tab=overview , usage or invoices .",
    "source": "app/docs/usage-billing/page.tsx",
-   "sourceSha256": "afd474c29ca973c5c477a124582f7d153a1bec89511c03e241e175e0e872f679"
+   "sourceSha256": "002db2d7a40f389da3aeb6c13d535c806bf0fdc952e3572930e2682a574a34ed"
   },
   {
    "href": "/docs/webhooks#events",
@@ -1647,32 +1654,39 @@
    "sourceSha256": "b85635dde0e0a2aca0e65428b484dffc04619c77e661fa300dcab2af859a1915"
   },
   {
+   "href": "/docs/whats-new#2026-12-05-later",
+   "title": "Settings, repositories, the Agent and pipelines",
+   "text": "Settings now opens over the page you were on instead of replacing it. Search and every section sit in a left column; the X, Escape or a click outside takes you straight back. API keys list active keys first, with how many of the 20 allowed are in use, a permission count, last use and an expiry that turns amber inside a week; New key offers presets for a coding agent, a CI pipeline or a SIEM export, and Revoke asks once before ending a key. Owners and admins can Resend a pending invitation from Settings → Permissions, which sends a fresh 7-day link for the same role. Integrations is split into Apps & chat, Release signals and Cloud accounts. If V19 can't reach the service to check a connection, each card says Couldn't check with one Try again , rather than a false \"Not connected\". Full guide: Find your way around the desktop Settings window . Each GitHub repository now shows its latest workflow run and total run count, open pull requests and default-branch protection, read live through your workspace's V19 GitHub App with a token for that one repository. Results are reused for up to a minute. When GitHub can't provide something, for example because the app can't see the repository, the cell says Unavailable and a note above the table explains why and how to fix it. It never shows 0 or \"none\" for something it couldn't read. Inspect opens the details for one repository. Web sources, the evidence the Agent used and the latest AI usage receipt now sit in a Details panel beside the",
+   "source": "app/docs/whats-new/page.tsx",
+   "sourceSha256": "59b9f8078ac051cd7e6a80e0f6d4947bea76c8616d05f462c23d5ba107747165"
+  },
+  {
    "href": "/docs/whats-new#2026-12-05",
    "title": "Daily work in the desktop app",
    "text": "Changes seen in your cloud audit logs that no V19 deploy explains now appear next to your tickets, with the 30-day counts: unexplained, seen in audit logs, refused at a gate and halted by a health check. Write what you found, for example the approved hotfix, and choose Mark reviewed . The review is recorded in the audit log; the change still counts as unexplained, because a review is not a deploy. Watched accounts warns when an account has sent nothing recently, since a silent watch looks just like a safe account. Set-up and the rules for what counts as explained: Find production changes made outside V19 . Type any words in any order, such as \"payments failure\". Places you opened from the menu before show first under Recent (kept on this device, at most five). Recent runs lists the newest deployment runs with their result and age; choosing one opens that exact run. If runs can't be read, the menu says so and every destination still works. Home shows the first deploy that had a commit, with Download evidence pack : the same release evidence pack as the cockpit, covering who asked and who approved, checks and artifact digests, the change ticket and audit events, the audit seal and an offline verifier. Every AI provider call V19 made for the workspace: engine, model, result, time taken and tokens in and out, with success rate and p50/p95 latency per engine. Filter by engine to find the one that timed out. The cockpit shows the same log. Check for updates asks right away instead ",
    "source": "app/docs/whats-new/page.tsx",
-   "sourceSha256": "70e273724c4c5a6b5f0ab0d3894f1170c584c8da0efe62cc5e9a13b913c48db8"
+   "sourceSha256": "59b9f8078ac051cd7e6a80e0f6d4947bea76c8616d05f462c23d5ba107747165"
   },
   {
    "href": "/docs/whats-new#2026-12-05-access",
    "title": "Access, audit and evidence",
    "text": "Ask for a higher role for 15 to 240 minutes with a reason and, if the policy says so, a ticket. Another owner or admin approves it (only an owner can approve admin access) and it ends on its own. Break-glass starts access at once for up to 60 minutes during an incident, without an approver, and is flagged for review afterwards. Full rules: Just-in-time privileged access . Keep everything (the default) or 1 to 10 years. Shortening waits 7 days so one compromised owner can't remove history the same day. Removals go in whole sealed windows, are signed, and never touch anything under an active legal hold. Details: Retention and legal holds . Pick DORA, SOX, SOC 2, PCI DSS, ISO 27001, HIPAA or HITRUST and monthly, quarterly or yearly. One hour into each new period V19 builds the pack for the one that ended, signs its digest, keeps a copy and can write it to your own S3, Azure Blob or Google Cloud Storage bucket. Details: Deliver evidence packs on a schedule . V19's SCIM 2.0 service now accepts the request shapes Okta and Entra ID document sending, including Entra's URN paths, path-less replaces and lowercase operation keys, which were refused before. Set-up: Set up company sign-in .",
    "source": "app/docs/whats-new/page.tsx",
-   "sourceSha256": "70e273724c4c5a6b5f0ab0d3894f1170c584c8da0efe62cc5e9a13b913c48db8"
+   "sourceSha256": "59b9f8078ac051cd7e6a80e0f6d4947bea76c8616d05f462c23d5ba107747165"
   },
   {
    "href": "/docs/whats-new#2026-12-05-trust",
    "title": "Trust Center and status page",
    "text": "Enter the date of your last vendor review to see every security update, subprocessor change and document revision since, with a CSV for your file. See the Trust Center guide . Paste your questionnaire to match each question to a published answer, download every document in one ZIP with a SHA-256 manifest, or import the whole Trust Center as JSON at /trust/profile.json . Nothing new is claimed: no certifications, and self-assessments are marked as not audited. See the Trust Center guide . Change who approved a deploy, delete an event, or rewrite a seal, and see which hourly seal stops verifying. Try it on the Security page . Subscribe with double opt-in, choose which components you hear about, and get maintenance notices before, at the start and at the end of each window. Workspaces can route the same events to their own endpoints with status.incident_updated and status.maintenance_updated . See Status page notifications .",
    "source": "app/docs/whats-new/page.tsx",
-   "sourceSha256": "70e273724c4c5a6b5f0ab0d3894f1170c584c8da0efe62cc5e9a13b913c48db8"
+   "sourceSha256": "59b9f8078ac051cd7e6a80e0f6d4947bea76c8616d05f462c23d5ba107747165"
   },
   {
    "href": "/docs/whats-new#2026-12-05-delivery",
    "title": "Delivery, APIs and AI",
    "text": "The Pipeline speed card shows how long your GitHub Actions runs wait for a runner compared with how long they run. Turn on Cancel replaced runs automatically per repository and V19 cancels older queued or running runs of the same workflow, branch and event when a newer one starts. Schedules and manual runs never count, and a default-branch run already in progress is never cancelled. Setup that only the desktop app could do now also works in the browser, through the same server checks. Production rules still need a merged pull request, passing tests and promotion from an earlier environment. Release signals connect any of 26 read-only monitoring, incident, error, flag, GitOps and CI tools; secrets are never shown again after saving. Pull AI usage per call (provider, model, tokens, settled cost) or the month's totals by day and model into your cost tools, as JSON or CSV. See Usage and billing . The Agent can research the web and shows its sources beside the answer. The mic falls back to recording a clip and transcribing it through the AI Gateway when the system speech service isn't available; the text lands in the message box for you to review and nothing is sent on its own. Each clip is one governed AI call under your workspace's AI policy and is never stored. See Product surfaces . Deploy a folder from the command line with vxl host deploy . --app web (secrets files and build caches are left out), add Postgres 17 or Redis 7 on the server's private network with one click, and ",
    "source": "app/docs/whats-new/page.tsx",
-   "sourceSha256": "70e273724c4c5a6b5f0ab0d3894f1170c584c8da0efe62cc5e9a13b913c48db8"
+   "sourceSha256": "59b9f8078ac051cd7e6a80e0f6d4947bea76c8616d05f462c23d5ba107747165"
   },
   {
    "href": "/docs/workspaces#choose",
