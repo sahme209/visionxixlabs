@@ -1,12 +1,10 @@
-import { Bookmark, PanelLeftClose, PanelLeftOpen, BookOpen, ChevronDown, Command, GitBranch, House, Layers, LayoutGrid, LifeBuoy, LogOut, MoreHorizontal, Settings, Sparkles, UserRound, Zap, Ticket } from "lucide-react";
+import { Bookmark, BookOpen, GitBranch, House, Layers, LayoutGrid, Settings, Sparkles, X, Zap, Ticket } from "lucide-react";
 import { workspaceLabel } from "../lib/workspaceLabel";
-import { useEffect, useState, type ComponentType, type SVGProps } from "react";
-import { useDismissibleDetails } from "../lib/useDismissibleDetails";
+import { useEffect, useRef, type ComponentType, type KeyboardEvent, type SVGProps } from "react";
 import type { VerifiedDesktopIdentity } from "../lib/desktopClient";
 import type { CustomerView } from "../App";
 import { CUSTOMER_NAVIGATION } from "../lib/customerNavigation";
 import { DESKTOP_VERSION } from "../lib/desktopMetadata";
-import type { DesktopUsageRead } from "../lib/useDesktopUsage";
 import type { NeedsYouCounts } from "../lib/needsYouCounts";
 import type { NavigationIntent } from "../lib/navigationIntent";
 
@@ -17,7 +15,7 @@ export function needsYouBadges(view: CustomerView, counts?: NeedsYouCounts): Nee
   if (!counts) return [];
   const badges: NeedsYouBadge[] = [];
   const plural = (count: number, one: string, many: string) => `${count} ${count === 1 ? one : many}`;
-  // Most urgent first: the dot on the icon-only sidebar takes the first badge's colour and opens it.
+  // Most urgent first: the tab count and the top-bar bell take the first badge's colour.
   if (view === "deployment-requests" && counts.failedRuns) badges.push({ key: "failed", count: counts.failedRuns, tone: "red",
     label: plural(counts.failedRuns, "failed deploy in the last day", "failed deploys in the last day"), intent: { view, filter: "failed_runs" } });
   if (view === "deployment-requests" && counts.approvals) badges.push({ key: "approvals", count: counts.approvals, tone: "amber",
@@ -49,150 +47,85 @@ export const CUSTOMER_NAV_GROUPS: NavGroup[] = CUSTOMER_NAVIGATION.map(group => 
   ...group, items: group.items.map(item => ({ ...item, Icon: customerIcons[item.id] })),
 }));
 
-const toggleShortcut = typeof navigator !== "undefined" && /Mac/i.test(navigator.platform || navigator.userAgent) ? "⌘\\" : "Ctrl+\\";
-const creditAmount = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" });
-
-export function Sidebar({ activeView, onNavigate, onOpenWelcome, homeVisible = false, compact = false, onToggleCompact, identity, usage, onOpenUsage, onOpenCommands, onSignOut, needsYou, onOpenNeedsYou }: { activeView: CustomerView; onNavigate: (view: CustomerView) => void; onOpenWelcome?: () => void; homeVisible?: boolean; compact?: boolean; onToggleCompact?: () => void; identity?: VerifiedDesktopIdentity; usage?: DesktopUsageRead; onOpenUsage?: (button: HTMLButtonElement) => void; onOpenCommands?: () => void; onSignOut?: () => void; needsYou?: NeedsYouCounts; onOpenNeedsYou?: (intent: NavigationIntent) => void }) {
-  const [openGroups, setOpenGroups] = useState<Record<string, boolean>>(() =>
-    Object.fromEntries(CUSTOMER_NAV_GROUPS.map((group) => [
-      group.kind,
-      !group.defaultCollapsed || group.items.some((item) => item.id === activeView),
-    ])),
-  );
-
+/**
+ * The full navigation menu behind the ☰ button in the top bar (like a repository host's menu):
+ * every destination grouped, with its "needs you" counts. Closed by default so pages get the
+ * full width; the tab row under the top bar covers everyday switching. Opening it never
+ * navigates; choosing a row navigates and closes it. Escape, the backdrop and ⌘\ close it too.
+ */
+export function Sidebar({ activeView, onNavigate, onOpenWelcome, homeVisible = false, open = false, onClose, identity, needsYou, onOpenNeedsYou }: { activeView: CustomerView; onNavigate: (view: CustomerView) => void; onOpenWelcome?: () => void; homeVisible?: boolean; open?: boolean; onClose?: () => void; identity?: VerifiedDesktopIdentity; needsYou?: NeedsYouCounts; onOpenNeedsYou?: (intent: NavigationIntent) => void }) {
+  const panel = useRef<HTMLDivElement>(null);
+  const opener = useRef<Element | null>(null);
   useEffect(() => {
-    const group = homeVisible ? "deployment" : CUSTOMER_NAV_GROUPS.find(item => item.items.some(entry => entry.id === activeView))?.kind;
-    if (group && group !== "utility") setOpenGroups(current => current[group] === false ? {...current, [group]: true} : current);
-  }, [activeView, homeVisible]);
+    if (!open) return;
+    opener.current = document.activeElement;
+    panel.current?.querySelector<HTMLElement>('[aria-current="page"], button')?.focus();
+    return () => { if (opener.current instanceof HTMLElement && opener.current.isConnected) opener.current.focus(); };
+  }, [open]);
+  const close = () => onClose?.();
+  const go = (action: () => void) => { close(); action(); };
+  const onKeyDown = (event: KeyboardEvent) => {
+    if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); close(); return; }
+    if (event.key !== "Tab" || !panel.current) return;
+    const focusable = [...panel.current.querySelectorAll<HTMLElement>("button:not([disabled])")];
+    if (!focusable.length) return;
+    const first = focusable[0], last = focusable[focusable.length - 1];
+    if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus(); }
+    else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
+  };
 
-  const workspaceDetails = useDismissibleDetails();
-  const accountDetails = useDismissibleDetails();
-  const closeAccountMenu = () => accountDetails.ref.current?.removeAttribute("open");
-  const account = identity?.displayName?.trim() || "Current account";
-  const workspaceRole = identity?.role === "owner" ? "Workspace owner" : identity?.role === "admin" ? "Administrator" : "Account settings";
-  const allowance = usage?.usage?.billingSnapshot?.allowance;
-  const available = allowance?.available ? allowance : null;
-  const remainingPercent = available && available.poolCents > 0
-    ? Math.min(100, available.includedRemainingCents / available.poolCents * 100) : null;
-  const low = remainingPercent !== null && remainingPercent <= 10;
-  const usageStatus = available
-    ? `${creditAmount.format(available.includedRemainingCents / 100)} available${low ? " · Low" : ""}`
-    : usage?.loading ? "Checking balance…" : "Balance unavailable";
+  const row = (item: NavItem) => {
+    const isActive = !homeVisible && activeView === item.id;
+    const badges = needsYouBadges(item.id, needsYou);
+    const summary = badges.map(badge => badge.label).join(", ");
+    return (
+      <div key={item.id} className="studio-rail-item-row">
+        <button title={summary ? `${item.title ?? item.label} · ${summary}` : item.title ?? item.label} type="button" aria-current={isActive ? "page" : undefined} onClick={() => go(() => onNavigate(item.id))} className="sidebar-item w-full">
+          <span className="studio-rail-icon"><item.Icon aria-hidden className="h-4 w-4 shrink-0" /></span>
+          <span>{item.label}</span>
+        </button>
+        {badges.length > 0 && <span className="studio-rail-badges">
+          {badges.map(badge => <button key={badge.key} type="button" className="studio-rail-badge" data-tone={badge.tone} aria-label={`${badge.label}. Open ${item.label}`} title={badge.label}
+            onClick={() => go(() => onOpenNeedsYou ? onOpenNeedsYou(badge.intent) : onNavigate(item.id))}>{badge.count > 99 ? "99+" : badge.count}</button>)}
+        </span>}
+      </div>
+    );
+  };
 
   return (
-    <aside className={`${compact ? "w-16 shrink-0" : "w-[212px]"} studio-rail flex flex-col border-r`} data-tauri-drag-region>
-      <div className={`studio-rail-brand h-[54px] shrink-0 flex items-center ${compact ? "px-3" : "px-[22px]"} border-b`} data-tauri-drag-region>
-        <button type="button" aria-label="V19 home" title={`V19 v${DESKTOP_VERSION}`} onClick={onOpenWelcome} className="no-drag flex items-center gap-2.5 rounded-md text-left focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-zinc-400">
-          <img src="/brand/v19-mark.svg" alt="" className="h-[29px] w-8 shrink-0 object-contain" />
-          {!compact && <span className="studio-brand-name">V19</span>}
-        </button>
-        {onToggleCompact && !compact && <button type="button" onClick={onToggleCompact} aria-label="Collapse sidebar" aria-keyshortcuts="Meta+Backslash Control+Backslash" title={`Collapse sidebar (${toggleShortcut})`}
-          className="studio-rail-toggle no-drag ml-auto"><PanelLeftClose aria-hidden="true" size={16} /></button>}
-      </div>
-      {onToggleCompact && compact && <button type="button" onClick={onToggleCompact} aria-label="Expand sidebar" aria-keyshortcuts="Meta+Backslash Control+Backslash" title={`Expand sidebar (${toggleShortcut})`}
-        className="studio-rail-toggle no-drag mx-auto mt-2"><PanelLeftOpen aria-hidden="true" size={16} /></button>}
-      {!compact && identity && (
-        <details className="studio-rail-workspace" ref={workspaceDetails.ref} onKeyDown={workspaceDetails.onKeyDown} onBlur={workspaceDetails.onBlur}>
-          <summary aria-label="Current workspace"><Layers aria-hidden="true" size={16} /><span className="truncate">{workspaceLabel(identity)}</span><ChevronDown aria-hidden="true" size={13} /></summary>
-          <div className="studio-rail-workspace-context">
-            {identity.workspaceName && <p className="mb-2 text-sm text-white">{identity.workspaceName}</p>}
-            <p className="text-xs text-zinc-400">Workspace ID</p>
-            <p className="mt-1 break-all text-xs">{identity.organizationId}</p>
-            <p className="mt-3 text-xs text-zinc-400">{identity.access.allowed ? "Access verified" : "Access needs attention"}</p>
-          </div>
-        </details>
-      )}
-
-      <div className="flex-1 min-h-0 overflow-y-auto">
-      <nav aria-label="V19 workspace" className={`flex-1 ${compact ? "px-2" : "px-3"} studio-rail-nav no-drag`}>
-        {CUSTOMER_NAV_GROUPS.filter(group => group.kind !== "utility").map((group) => {
-          const isOpen = compact || openGroups[group.kind] !== false;
-          const panelId = `sidebar-group-${group.kind}`;
-          return (
-            <div key={group.kind}>
-              {!compact && <button type="button" aria-expanded={isOpen} aria-controls={panelId} onClick={() => setOpenGroups((current) => ({ ...current, [group.kind]: !isOpen }))} className="flex items-center justify-between gap-1.5 px-3 mb-3 w-full text-left group hover:text-zinc-300">
-                <span className="studio-rail-eyebrow text-zinc-500 group-hover:text-zinc-300 transition-colors">{group.label}</span>
-                <span aria-hidden className={`text-[8px] text-zinc-500 transition-transform ${isOpen ? "rotate-0" : "-rotate-90"}`}>▼</span>
-              </button>}
-              <div id={panelId} hidden={!isOpen} className={isOpen ? "studio-rail-rows" : undefined}>
-                {group.kind === "deployment" && onOpenWelcome && (
-                  <button type="button" title="Home" onClick={onOpenWelcome} aria-current={homeVisible ? "page" : undefined} className="sidebar-item w-full">
-                    <House aria-hidden="true" className="h-4 w-4 shrink-0" />
-                    <span className={compact ? "sr-only" : undefined}>Home</span>
-                  </button>
-                )}
-                {group.items.map((item) => {
-                  const isActive = !homeVisible && activeView === item.id;
-                  const badges = needsYouBadges(item.id, needsYou);
-                  const summary = badges.map(badge => badge.label).join(", ");
-                  const urgent = badges[0];
-                  // Icon-only: the dot is the only signal, so the icon opens exactly what it points at.
-                  const open = () => compact && urgent ? (onOpenNeedsYou ? onOpenNeedsYou(urgent.intent) : onNavigate(item.id)) : onNavigate(item.id);
-                  const title = summary ? `${item.title ?? item.label} · ${summary}${compact ? ". Click to open it." : ""}` : item.title ?? item.label;
-                  const button = (
-                    <button title={title} key={item.id} type="button" aria-current={isActive ? "page" : undefined} onClick={open} className="sidebar-item w-full">
-                      <span className="studio-rail-icon"><item.Icon aria-hidden className="h-4 w-4 shrink-0" />{compact && urgent && <span aria-hidden="true" className="studio-rail-dot" data-tone={urgent.tone} />}</span>
-                      <span className={compact ? "sr-only" : undefined}>{item.label}</span>
-                      {compact && summary && <span className="sr-only">, {summary}</span>}
+    <div className="studio-drawer" hidden={!open} onKeyDown={onKeyDown}>
+      <div className="studio-drawer-backdrop" aria-hidden="true" onClick={close} />
+      <aside ref={panel} role="dialog" aria-modal="true" aria-label="Navigation menu" className="studio-rail studio-drawer-panel flex flex-col">
+        <div className="studio-rail-brand h-[54px] shrink-0 flex items-center px-[18px] border-b">
+          <button type="button" aria-label="V19 home" title={`V19 v${DESKTOP_VERSION}`} onClick={() => go(() => onOpenWelcome?.())} className="flex items-center gap-2.5 rounded-md text-left focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-zinc-400">
+            <img src="/brand/v19-mark.svg" alt="" className="h-[29px] w-8 shrink-0 object-contain" />
+            <span className="studio-brand-name">V19</span>
+          </button>
+          <button type="button" onClick={close} aria-label="Close navigation menu" aria-keyshortcuts="Escape" title="Close (Esc)" className="studio-rail-toggle ml-auto"><X aria-hidden="true" size={16} /></button>
+        </div>
+        {identity && <p className="studio-drawer-workspace truncate" title={identity.organizationId}><Layers aria-hidden="true" size={14} />{workspaceLabel(identity)}</p>}
+        <div className="flex-1 min-h-0 overflow-y-auto">
+          <nav aria-label="V19 workspace" className="px-3 studio-rail-nav">
+            {CUSTOMER_NAV_GROUPS.filter(group => group.kind !== "utility").map(group => (
+              <div key={group.kind}>
+                <p className="studio-rail-eyebrow text-zinc-500 px-3 mb-3">{group.label}</p>
+                <div className="studio-rail-rows">
+                  {group.kind === "deployment" && onOpenWelcome && (
+                    <button type="button" title="Home" onClick={() => go(onOpenWelcome)} aria-current={homeVisible ? "page" : undefined} className="sidebar-item w-full">
+                      <House aria-hidden="true" className="h-4 w-4 shrink-0" /><span>Home</span>
                     </button>
-                  );
-                  if (compact || badges.length === 0) return button;
-                  return (
-                    <div key={item.id} className="studio-rail-item-row">
-                      {button}
-                      <span className="studio-rail-badges">
-                        {badges.map(badge => <button key={badge.key} type="button" className="studio-rail-badge" data-tone={badge.tone} aria-label={`${badge.label}. Open ${item.label}`} title={badge.label}
-                          onClick={() => onOpenNeedsYou ? onOpenNeedsYou(badge.intent) : onNavigate(item.id)}>{badge.count > 99 ? "99+" : badge.count}</button>)}
-                      </span>
-                    </div>
-                  );
-                })}
+                  )}
+                  {group.items.map(row)}
+                </div>
               </div>
-            </div>
-          );
-        })}
-      </nav>
-
-      <nav aria-label="Workspace utilities" className={`${compact ? "px-2" : "px-3"} studio-rail-utilities studio-rail-rows no-drag`}>
-        {CUSTOMER_NAV_GROUPS.filter(group => group.kind === "utility").flatMap(group => group.items).map(item => (
-          <button key={item.id} title={item.title ?? item.label} type="button" aria-current={!homeVisible && activeView === item.id ? "page" : undefined} onClick={() => onNavigate(item.id)} className="sidebar-item w-full">
-            <item.Icon aria-hidden className="h-4 w-4 shrink-0" /><span className={compact ? "sr-only" : undefined}>{item.label}</span>
-          </button>
-        ))}
-      </nav>
-      </div>
-      <div className={`${compact ? "px-0" : "px-3"} studio-rail-profile py-3 border-t border-white/6`}>
-        {identity && !compact && usage && onOpenUsage && (
-          <button type="button" className="studio-rail-account studio-rail-credits"
-            aria-label={`AI credits, ${usageStatus}. Open Access and usage`}
-            data-low={low || undefined} onClick={event => onOpenUsage(event.currentTarget)}>
-            <Sparkles aria-hidden="true" size={16} />
-            <span>
-              <strong>AI credits</strong>
-              <small>{usageStatus}</small>
-              {remainingPercent !== null && (
-                <span className="studio-rail-credits-track" aria-hidden="true">
-                  <span style={{ width: `${remainingPercent}%` }} />
-                </span>
-              )}
-            </span>
-          </button>
-        )}
-        {identity ? (
-          <details className="studio-rail-account-menu" ref={accountDetails.ref} onKeyDown={accountDetails.onKeyDown} onBlur={accountDetails.onBlur}>
-            <summary className="studio-rail-account" aria-label={`Account menu for ${account}`}>
-              <UserRound aria-hidden="true" size={16} />
-              {!compact && <><span><strong>{account}</strong><small>{workspaceRole}</small></span><MoreHorizontal aria-hidden="true" size={16} /></>}
-            </summary>
-            <div className="studio-rail-account-popover" role="group" aria-label="Account">
-              <button type="button" aria-label="Account settings" onClick={() => { closeAccountMenu(); onNavigate("settings"); }}><Settings aria-hidden="true" size={14} />Account and workspace settings</button>
-              <button type="button" onClick={() => { closeAccountMenu(); onNavigate("docs"); }}><LifeBuoy aria-hidden="true" size={14} />Help and docs</button>
-              {onOpenCommands && <button type="button" onClick={() => { closeAccountMenu(); onOpenCommands(); }}><Command aria-hidden="true" size={14} />Command menu</button>}
-              {onSignOut && <button type="button" onClick={() => { closeAccountMenu(); onSignOut(); }}><LogOut aria-hidden="true" size={14} />Sign out</button>}
-            </div>
-          </details>
-        ) : null}
-      </div>
-    </aside>
+            ))}
+          </nav>
+          <nav aria-label="Workspace utilities" className="px-3 studio-rail-utilities studio-rail-rows">
+            {CUSTOMER_NAV_GROUPS.filter(group => group.kind === "utility").flatMap(group => group.items).map(row)}
+          </nav>
+        </div>
+        <p className="studio-drawer-version">V19 {DESKTOP_VERSION}</p>
+      </aside>
+    </div>
   );
 }

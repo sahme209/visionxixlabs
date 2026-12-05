@@ -6,6 +6,7 @@ import { currentContext } from "@/lib/auth/currentContext";
 import { CockpitShell } from "@/components/cockpit/CockpitShell";
 import { prisma } from "@/lib/db";
 import { deriveWorkspaceIdFromEmail } from "@/lib/auth/workspaceId";
+import { readReviewQueue } from "@/lib/cockpit/reviewQueue";
 export const dynamic = "force-dynamic";
 export default async function ControlLayout({children}: {children: React.ReactNode}) {
   const context = await currentContext();
@@ -23,5 +24,7 @@ export default async function ControlLayout({children}: {children: React.ReactNo
       workspaceOptions = memberships.map(member => ({ id: member.organizationId, label: workspaceDisplayLabel(member.organizationId, names, String(personal)), role: member.role }));
     } catch { /* Unverified choices are never offered. Membership checks still fail closed. */ }
   }
-  return <CockpitShell workspaceOptions={workspaceOptions} currentWorkspace={String(context.organizationId ?? "")} email={context.email} workspace={context.workspaceLabel} roles={context.roles}>{context.organizationId ? children : <section className="max-w-xl rounded-lg border border-white/10 p-5"><h1>Choose an available workspace</h1><p className="mt-2 text-sm text-zinc-400">Access to the previously selected workspace could not be verified. Use the workspace selector to open a workspace where your membership is active.</p></section>}</CockpitShell>;
+  // Best-effort: the bell in the top bar hides itself if these counts cannot be read.
+  const reviewQueue = context.organizationId ? await readReviewQueue(String(context.organizationId)).catch(() => undefined) : undefined;
+  return <CockpitShell reviewQueue={reviewQueue} workspaceOptions={workspaceOptions} currentWorkspace={String(context.organizationId ?? "")} email={context.email} workspace={context.workspaceLabel} roles={context.roles}>{context.organizationId ? children : <section className="max-w-xl rounded-lg border border-white/10 p-5"><h1>Choose an available workspace</h1><p className="mt-2 text-sm text-zinc-400">Access to the previously selected workspace could not be verified. Use the workspace selector to open a workspace where your membership is active.</p></section>}</CockpitShell>;
 }

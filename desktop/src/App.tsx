@@ -1,7 +1,7 @@
 import { DESKTOP_PRODUCT_NAME } from "./lib/desktopMetadata";
 import { useNeedsYouCounts } from "./lib/needsYouCounts";
 import { useNeedsYouAlerts } from "./lib/needsYouAlerts";
-import { setNavigationIntent } from "./lib/navigationIntent";
+import { setNavigationIntent, type NavigationIntent } from "./lib/navigationIntent";
 import { agentDraftText, type AgentDraftRequest, type HomePlanningContext, type HomePlanningIntent } from "./lib/agentDraftRequest";
 import type { LocalEditRequest } from "./lib/localEditReview";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
@@ -73,7 +73,7 @@ export default function App() {
   const credentialVerification = useRef<CredentialVerificationCoordinator | null>(null);
   const managedPolicy = useManagedPolicy();
 
-  // Renaming the workspace here should show at once in the sidebar switcher, not after the next access check.
+  // Renaming the workspace here should show at once in the top bar and menu, not after the next access check.
   // Optional call: some test doubles of the client omit this subscription.
   useEffect(() => desktopClient.subscribeWorkspaceRename?.((workspaceName) => {
     setIdentity((current) => current ? { ...current, workspaceName, workspaceNamed: true } : current);
@@ -216,24 +216,20 @@ function AuthenticatedWorkspace({ identity, verifiedConfig, onSignOut }: {
   verifiedConfig: typeof desktopClient.config;
   onSignOut: () => Promise<void>;
 }) {
-  // The main navigation can collapse to icons on every screen; the choice is remembered per device.
-  const [railCollapsed, setRailCollapsed] = useState(() => { try { return localStorage.getItem("v19.sidebar.collapsed") === "1"; } catch { return false; } });
-  const toggleRail = () => setRailCollapsed(current => {
-    const next = !current;
-    try { localStorage.setItem("v19.sidebar.collapsed", next ? "1" : "0"); } catch { /* per-device convenience only */ }
-    return next;
-  });
-  // ⌘\ (Ctrl+\ elsewhere) collapses or expands the main sidebar from anywhere, except while typing in a field.
+  // The full menu sits behind the ☰ button in the top bar; the tab row under it covers everyday switching.
+  const [menuOpen, setMenuOpen] = useState(false);
+  // ⌘\ (Ctrl+\ elsewhere) opens or closes the menu from anywhere, except inside another dialog.
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (event.key !== "\\" || !(event.metaKey || event.ctrlKey) || event.altKey || event.shiftKey || event.isComposing) return;
-      if (document.activeElement?.closest('[aria-modal="true"]')) return;
+      const dialog = document.activeElement?.closest('[aria-modal="true"]');
+      if (dialog && !dialog.closest(".studio-drawer")) return;
       event.preventDefault();
-      toggleRail();
+      setMenuOpen(open => !open);
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  }, []);
   const content = useRef<HTMLElement>(null);
   const agentConversation = useRef<HTMLDivElement>(null);
   const releaseDialogReturn = useRef<"intake" | "workspace" | undefined>(undefined);
@@ -478,6 +474,9 @@ function AuthenticatedWorkspace({ identity, verifiedConfig, onSignOut }: {
     setWelcomeVisible(false);
   }
 
+  const openWelcome = () => {setReleaseEntry(undefined);setReturnActivity(undefined);setBotAppsReturn(null);setWelcomeVisible(true)};
+  const openNeedsYou = (intent: NavigationIntent) => { setNavigationIntent(intent); navigate(intent.view); };
+
   if (!booted) return <BootScreen status="Loading engineering workspace" />;
 
   return (
@@ -487,12 +486,14 @@ function AuthenticatedWorkspace({ identity, verifiedConfig, onSignOut }: {
         event.preventDefault();
         content.current.focus();
       }}>Skip to workspace content</a>
-      <Sidebar identity={identity} onOpenCommands={() => setCommandsOpen(true)} onSignOut={() => void onSignOut()} usage={canReadUsage ? desktopUsage : undefined} onOpenUsage={button => {
-        if (!desktopUsage.loading && !desktopUsage.usage?.billingSnapshot?.allowance.available) desktopUsage.refresh();
-        navigate("settings", undefined, undefined, button);
-      }} compact={railCollapsed} onToggleCompact={toggleRail} activeView={activeView} onNavigate={navigate} needsYou={needsYou} onOpenNeedsYou={intent => { setNavigationIntent(intent); navigate(intent.view); }} homeVisible={welcomeVisible} onOpenWelcome={() => {setReleaseEntry(undefined);setReturnActivity(undefined);setBotAppsReturn(null);setWelcomeVisible(true)}} />
+      <Sidebar identity={identity} open={menuOpen} onClose={() => setMenuOpen(false)} activeView={activeView} onNavigate={navigate} needsYou={needsYou} onOpenNeedsYou={openNeedsYou} homeVisible={welcomeVisible} onOpenWelcome={openWelcome} />
       <div className="flex-1 flex flex-col min-w-0 min-h-0">
-        <TopBar onOpenHelp={() => navigate("docs")} welcome={welcomeVisible} splitActive={splitVisible} onToggleSplit={workspaceVisible ? () => {setRepositoryVisited(true); setLocalEditorVisited(true); setSplitWorkspace(value => !value);} : undefined} activeView={activeView} identity={identity} onOpenCommands={() => setCommandsOpen(true)} />
+        <TopBar onOpenHelp={() => navigate("docs")} welcome={welcomeVisible} splitActive={splitVisible} onToggleSplit={workspaceVisible ? () => {setRepositoryVisited(true); setLocalEditorVisited(true); setSplitWorkspace(value => !value);} : undefined} activeView={activeView} identity={identity} onOpenCommands={() => setCommandsOpen(true)}
+          onOpenMenu={() => setMenuOpen(true)} menuOpen={menuOpen} onNavigate={navigate} onOpenWelcome={openWelcome} needsYou={needsYou} onOpenNeedsYou={openNeedsYou} onSignOut={() => void onSignOut()}
+          usage={canReadUsage ? desktopUsage : undefined} onOpenUsage={button => {
+            if (!desktopUsage.loading && !desktopUsage.usage?.billingSnapshot?.allowance.available) desktopUsage.refresh();
+            navigate("settings", undefined, undefined, button);
+          }} />
         <OfflineBanner />
         <AppUpdateBanner />
         {identity.kind === "api_key" && <div role="status" className="shrink-0 border-b border-amber-500/20 bg-amber-500/8 px-4 py-2 text-[12px] text-amber-200">Recovery access: signed in with a workspace API key, not a person. Screens that need a paired desktop session (people, approvals, deployments, settings) show as unavailable. Sign out and use Log in for full access.</div>}
