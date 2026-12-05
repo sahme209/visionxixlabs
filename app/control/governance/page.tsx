@@ -19,6 +19,7 @@ import { ProposalFileDiff } from "@/components/cockpit/ProposalFileDiff";
 import { ApprovalDecisionButtons } from "./ApprovalDecisionButtons";
 import { PolicyAsCodePanel } from "@/components/cockpit/PolicyAsCodePanel";
 import { BranchDeployRulesPanel } from "@/components/cockpit/BranchDeployRulesPanel";
+import { AgentIdentitiesPanel } from "@/components/cockpit/AgentIdentitiesPanel";
 import { buildLifecycles, describeFinding } from "@/lib/releaseops/promotionLifecycle";
 
 export default async function GovernancePage() {
@@ -175,7 +176,7 @@ export default async function GovernancePage() {
       <section aria-labelledby="organization-roles-heading" className="border-t border-white/8 py-7">
         <h2 id="organization-roles-heading" className="text-base font-medium">Organization roles</h2>
         <p className="mt-2 max-w-2xl text-xs leading-5 text-zinc-400">How many people hold each role in this workspace. <a href="/control/members" className="cockpit-link">Manage members</a></p>
-        {members.length === 0 ? <p className="mt-3 text-sm text-zinc-500">No accepted organization memberships were found.</p> : (
+        {members.length === 0 ? <p className="cockpit-empty-line mt-3">No accepted organization memberships were found.</p> : (
           <dl className="mt-3 flex flex-wrap gap-2">{members.map((entry) => <div key={entry.role} className="flex items-baseline gap-2 rounded-full bg-white/5 px-3 py-1.5"><dt className="text-xs capitalize text-zinc-400">{entry.role.replaceAll("_", " ")}</dt><dd className="text-sm tabular-nums text-zinc-100">{entry._count._all}</dd></div>)}</dl>
         )}
       </section>
@@ -191,6 +192,11 @@ export default async function GovernancePage() {
         <h2 id="branch-rules-heading" className="scroll-mt-28 text-base font-medium">Branch deploy rules</h2>
         <p className="mt-2 max-w-2xl text-xs leading-5 text-zinc-400">Which branches may deploy to each environment, and what every deploy must show first. Both the desktop app and the cockpit enforce the same rules; removing the last production rule makes production deploys refuse. Every change is in the audit log.</p>
         <BranchDeployRulesPanel />
+      </section>
+      <section aria-labelledby="agent-identities-heading" className="border-t border-white/8 py-7">
+        <h2 id="agent-identities-heading" className="scroll-mt-28 text-base font-medium">AI coding agents</h2>
+        <p className="mt-2 max-w-2xl text-xs leading-5 text-zinc-400">How V19 tells that Copilot, Codex, Cursor, Devin, Jules, Claude Code or your own agent worked on a change, whichever vendor it is. Every match shows the mark it came from, so a reviewer can see why.</p>
+        <AgentIdentitiesPanel />
       </section>
       <section aria-labelledby="lifecycles-heading" className="border-t border-white/8 py-7">
         <h2 id="lifecycles-heading" className="text-base font-medium">Promotion lifecycles</h2>

@@ -61,7 +61,7 @@ export const MAX_AGENT_DECISION_STEPS = 12;
  * the governed AI boundary.
  */
 export interface AgentEffortProfile {
-  label: "Build" | "Inspect" | "Engineer" | "DeepOps";
+  label: "Build" | "Plan" | "Inspect" | "Engineer" | "DeepOps";
   maxDecisionIterations: number;
 }
 
@@ -78,7 +78,9 @@ export interface AgentUsageReceipt {
 }
 
 export function resolveAgentEffortProfile(mode: AgentOperationMode | undefined): AgentEffortProfile {
-  if (mode === "inspect" || mode === "ask" || mode === "plan") {
+  // Plan mode reads as much as a good plan needs (still read only), then stops for sign-off.
+  if (mode === "plan") return { label: "Plan", maxDecisionIterations: 8 };
+  if (mode === "inspect" || mode === "ask") {
     return { label: "Inspect", maxDecisionIterations: 2 };
   }
   if (mode === "build") return { label: "Build", maxDecisionIterations: MAX_AGENT_DECISION_STEPS };
@@ -466,6 +468,8 @@ export async function runDecisionLoop(input: {
       ? (identity.devBranchWrites && input.executeDevWrite
         ? "BUILD MODE: Work freely in development. Read-only tools run immediately. Creating v19/* branches, committing to them and opening pull requests from them run immediately (except CI/CD and repository automation files, which become approval-gated proposals). Environments, deployment targets, identity providers and anything else aimed at production are approval-gated proposals. To ship, go end to end like an engineer: build on a v19/ branch, open the pull request, read its checks with read_github_checks and fix failures, then call merge_github_pull_request (it asks a person to approve the exact commit; tell them it is waiting in Deployments → Approvals and call it again once approved), then deploy_hosting_app (find ids with list_hosting_apps; dev and test deploy straight away, UAT/staging/production wait for an approval the same way). Never claim something merged or deployed unless the tool result says so, and give the live URL it returns."
         : `BUILD MODE (approvals on): ${identity.devBranchWrites ? "This person's role cannot write to repositories directly" : "The workspace admin requires an approval for every write"}. Read-only tools run immediately; any write you call becomes an approval-gated proposal.`)
+      : input.operationMode === "plan"
+      ? "PLAN MODE: Investigate first with read-only tools (read the relevant files, checks and environments), then stop and present a plan for the person to sign off. Call update_plan with every step as pending, then reply with a short summary: what you will change and where, how you will test it, how it will ship (pull request, checks, merge and deploy approvals), and any risk or open question. Do not write, commit, merge or deploy anything in this mode; the person chooses Build this plan to let you start."
       : operationMode === "inspect"
       ? "INSPECT MODE: Inspect and explain using read-only tools. Never propose or execute a write action."
       : operationMode === "engineer"
@@ -540,7 +544,7 @@ export async function runDecisionLoop(input: {
     if (riskLevel !== "low") {
       if (boundedObservation) return withUsage({ kind: "final", message: "This request inspected only an incomplete AWS observation. No change was proposed. A separate operational request must establish its own target, plan, policy and approval evidence." });
       if (operationMode === "inspect") {
-        const prefix = "Inspect mode is read-only, so no change was proposed.";
+        const prefix = input.operationMode === "plan" ? "Plan mode doesn't change anything yet. Choose Build this plan when you're happy with it." : "Inspect mode is read-only, so no change was proposed.";
         return withUsage({ kind: "final", message: `${prefix} ${decision.message}` });
       }
       if (operationMode === "engineer" && !ENGINEERING_WRITE_TOOLS.has(tool.name)) {

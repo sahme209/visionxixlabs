@@ -24,7 +24,8 @@ import type { DeploymentCheckGateRepo } from "@/lib/releaseops/deploymentCheckGa
 import type { RingGateRepo } from "@/lib/releaseops/ringGate";
 import { readStabilityWarning, type StabilityRepo } from "@/lib/releaseops/stabilityWarning";
 import { approvalRequestStatus, bypassAgreement, findUsableApproval } from "@/lib/releaseops/deployApprovals";
-import { checkIndependentApprovers } from "@/lib/releaseops/independentApprovalGate";
+import { checkSeparation, separationRequiredBeforeApproval } from "@/lib/releaseops/independentApprovalGate";
+import { describeAgents } from "@/lib/releaseops/agentAuthorship";
 import { assessDeployRisk, deployApprovalsRequired } from "@/lib/releaseops/deployRisk";
 import { readErrorBudget } from "@/lib/slo/sloSampleStore";
 import { decideVersionRule } from "@/lib/releaseops/versionRule";
@@ -188,6 +189,8 @@ export async function POST(request: NextRequest): Promise<Response> {
   // What else the deploy will check, reported here so "ready" means the deploy would go ahead.
   // The commit is still returned when blocked, so an approval can be requested for it.
   const blockers: Array<{ error: string; message?: string; requiredApprovals?: number }> = [];
+  /** AI coding agents seen in the change, when a separation rule made V19 look. */
+  let agentsInChange: string[] = [];
   // Same version rule and blocked-release checks the deploy applies, bypass or not.
   const versionRule = decideVersionRule(environment.tags, sourceKind, sourceRef);
   if (!versionRule.ok) blockers.push({ error: versionRule.error, message: versionRule.message });
@@ -215,14 +218,26 @@ export async function POST(request: NextRequest): Promise<Response> {
     else if (requiredApprovals > 0) {
       const approval = await findUsableApproval({ organizationId, environmentId, repositoryFullName, commitSha: decision.sourceCommitSha, now: new Date(), deployerUserId: String(session.userId), requiredApprovals }).catch(() => null);
       if (!approval) blockers.push({ error: "deploy_approval_required", requiredApprovals, message: await approvalRequestStatus({ organizationId, environmentId, repositoryFullName, commitSha: decision.sourceCommitSha, deployerUserId: String(session.userId), requiredApprovals, now: new Date() }).catch(() => undefined) });
-      else if ("requireIndependentApprover" in decision && decision.requireIndependentApprover) {
-        const independence = await checkIndependentApprovers({ organizationId, environmentId, owner: parsed.owner, repo: parsed.repo, commitSha: decision.sourceCommitSha, approverUserIds: approval.approverUserIds, requiredApprovals, installationToken: token.token });
-        if (!independence.ok) blockers.push({ error: independence.error, message: independence.message });
-      }
     }
-    // Same rule as the deploy: an independent-approver deploy rule needs an approval rule to act on.
-    if (requiredApprovals === 0 && "requireIndependentApprover" in decision && decision.requireIndependentApprover) {
-      blockers.push({ error: "independent_approval_rule_missing", message: "This repository's deploy rule requires an approver who didn't work on the change, but the environment requires no approval. An owner sets an approval rule under Governance → Environment approvals." });
+    // Same separation-of-duties rules as the deploy (independent approver; AI agent changes).
+    const separationRules = { independentApprover: "requireIndependentApprover" in decision && decision.requireIndependentApprover === true, agentChanges: "requireHumanReviewForAgentChanges" in decision && decision.requireHumanReviewForAgentChanges === true };
+    if (requiredApprovals >= 0 && (separationRules.independentApprover || separationRules.agentChanges)) {
+      const approval = requiredApprovals > 0 ? await findUsableApproval({ organizationId, environmentId, repositoryFullName, commitSha: decision.sourceCommitSha, now: new Date(), deployerUserId: String(session.userId), requiredApprovals }).catch(() => null) : null;
+      if (requiredApprovals === 0 || approval) {
+        const separation = await checkSeparation({ organizationId, environmentId, owner: parsed.owner, repo: parsed.repo, commitSha: decision.sourceCommitSha, rules: separationRules, approverUserIds: approval?.approverUserIds ?? [], requiredApprovals, installationToken: token.token });
+        agentsInChange = separation.agents?.map((a) => a.vendor) ?? [];
+        if (!separation.ok) blockers.push({ error: separation.error, message: separation.message });
+      } else {
+        // Still waiting for an approval: say up front when an AI agent's work means it must come from someone else.
+        const pending = await separationRequiredBeforeApproval({ organizationId, environmentId, owner: parsed.owner, repo: parsed.repo, commitSha: decision.sourceCommitSha, rules: separationRules, installationToken: token.token });
+        agentsInChange = pending.agents.map((a) => a.vendor);
+        if (pending.needed === null) blockers.push({ error: "change_writers_unverifiable", message: "V19 couldn't read the whole change from GitHub to check who worked on it (it reads up to 250 commits)." });
+        else if (pending.needed) {
+          const waiting = blockers.find((b) => b.error === "deploy_approval_required");
+          const note = pending.agents.length ? `An AI coding agent worked on this change (${describeAgents(pending.agents)}), so the approval must come from someone who didn't write, commit or open it.` : "The approval must come from someone who didn't write, commit or open the change.";
+          if (waiting) waiting.message = waiting.message ? `${waiting.message} ${note}` : note;
+        }
+      }
     }
     // Same certificate gate the deploy applies (cert-gate:on), so readiness doesn't promise a deploy
     // that will be refused after an approval was spent on it.
@@ -276,6 +291,7 @@ export async function POST(request: NextRequest): Promise<Response> {
       ...(ticketRule && ticketRule !== "unreadable" ? { changeTicketRequired: ticketRule.provider } : {}),
       ...(workflowTarget ? { workflowFile: workflowTarget.workflowFile } : {}),
       ...(sbomChange ? { sbomChange } : {}),
+      ...(agentsInChange.length ? { agentsInChange } : {}),
       ...(artifactDigest ? { artifactDigest } : {}),
       // Where the build came from, from its verified Sigstore attestation (advisory; the signer check already enforced it).
       ...(provenance ? { provenance } : {}),

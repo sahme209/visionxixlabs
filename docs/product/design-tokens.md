@@ -28,3 +28,5 @@ The short finding: they use very few values and use them everywhere.
 - The Agent tab files are owned by the agent thread and are outside the guard until they adopt the tokens.
 - Cockpit: `components/cockpit/cockpit.css` sets the same radius variables on `.cockpit-shell`; the guard covers `components/cockpit`, `components/auth` and `app/control` too.
 - Loading: one pattern. A `<p role="status">` sentence with class `craft-loading` (desktop) or `cockpit-loading` (cockpit); CSS draws three soft bars under it. No bare "Loading…" lines.
+- Empty: a short "No … yet" sentence uses `craft-empty-line` (desktop) or `cockpit-empty-line` (cockpit): 13px quiet ink with a small hollow mark. Big page-level empty states keep `craft-state` / `cockpit-empty`.
+- Cockpit: `cockpit-btn cockpit-btn-quiet` for Refresh/Reload utilities. A page with several cards that each download a file keeps one white button; the rest are outlined.

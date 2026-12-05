@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState, type FormEvent } from "react";
+import { SetupAssist } from "@/components/cockpit/SetupAssist";
 
 /**
  * Workspace connection to a self-hosted Forgejo / Gitea server.
@@ -196,6 +197,7 @@ export function ForgejoConnectionPanel() {
       </div>
       {open && (
         <form onSubmit={connect} className="mt-3 grid gap-3 sm:grid-cols-2">
+          <SetupAssist task="code_connect_server" className="sm:col-span-2" onApply={(v) => { if (typeof v.baseUrl === "string") setBaseUrl(v.baseUrl); }} />
           <label className="block text-[12px] text-zinc-400">
             Server address
             <input className={fieldClass} type="url" required placeholder="https://git.example.com"

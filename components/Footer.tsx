@@ -1,5 +1,6 @@
 import Image from "next/image";
 import Link from "next/link";
+import { PrivacyChoicesLink } from "@/components/PrivacyChoicesLink";
 
 const columns = [
   {
@@ -115,6 +116,7 @@ export function Footer({showCta = true}: {showCta?: boolean} = {}) {
             <nav aria-label="Footer utilities" className="flex w-full flex-wrap items-center gap-x-4 sm:w-auto sm:gap-x-6">
               <Link href="/status" prefetch={false} className={footerLink}>Service status</Link>
               <Link href="/privacy" prefetch={false} className={footerLink}>Privacy</Link>
+              <PrivacyChoicesLink className={footerLink} />
               <Link href="/terms" prefetch={false} className={footerLink}>Terms</Link>
               <Link href="/accessibility" prefetch={false} className={footerLink}>Accessibility</Link>
             </nav>

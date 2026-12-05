@@ -186,7 +186,7 @@ function AwsEnrollmentWorkspace({ identity }: { identity: VerifiedDesktopIdentit
     {canRead && <div className="mt-3">
       <p className="text-xs text-zinc-400">Service-recorded AWS role identities</p>
       {accounts === null ? <p className="mt-1 text-xs text-zinc-500">{refreshing ? "Checking verified accounts…" : "Account state unavailable. Retry when the service is ready."}</p>
-        : accounts.length === 0 ? <p className="mt-1 text-xs text-zinc-500">No verified AWS account records were returned.</p>
+        : accounts.length === 0 ? <p className="craft-empty-line mt-1">No verified AWS account records were returned.</p>
           : <ul className="mt-2 space-y-2">{accounts.map(account => <li key={account.id} className="rounded-lg border border-white/10 px-3 py-2 text-xs text-zinc-300">
             <span className="font-mono">{account.accountId}</span> · {suspendedAccounts.includes(account.id) ? "Connection state requires refresh" : account.connected ? "Role identity verified" : "Disconnected from V19"}
             <p className="mt-1 text-zinc-500">Regions: {account.regions.length ? account.regions.join(", ") : "Not recorded"} · {account.connected ? "Inventory not checked" : "Inventory unavailable"}</p>

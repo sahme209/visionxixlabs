@@ -42,7 +42,7 @@ export function McpRegistryBrowser({ onAdd, added, canAdd = false }: { onAdd?: (
       <div aria-live="polite">
         {state === "error" && <p role="alert" className="mt-4 text-sm text-amber-300">The registry could not be reached. Try again.</p>}
         {servers === null && state === "busy" && <p role="status" className="cockpit-loading mt-4">Loading servers…</p>}
-        {servers !== null && servers.length === 0 && state !== "busy" && <p className="mt-4 text-sm text-zinc-400">No servers match that search.</p>}
+        {servers !== null && servers.length === 0 && state !== "busy" && <p className="cockpit-empty-line mt-4">No servers match that search.</p>}
       </div>
       {servers && servers.length > 0 && <ul aria-label="MCP servers" className="mt-4 grid gap-x-6 gap-y-1 md:grid-cols-2 2xl:grid-cols-3">{servers.map((s) => (
         <li key={s.name} className="min-w-0 rounded-xl px-2 py-3 hover:bg-white/[0.025]">

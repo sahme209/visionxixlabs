@@ -139,7 +139,7 @@ export default async function ControlOverviewPage() {
             </h2>
             <p className="mt-0.5 text-[13px] text-zinc-500">Every action follows your workspace policy and approval rules.</p>
           </div>
-          {overview.pendingActions > 0 && <Link href="/control/governance" className="cockpit-btn" data-variant="primary">Review approvals</Link>}
+          {overview.pendingActions > 0 && <Link href="/control/governance#pending-approvals-heading" className="cockpit-btn" data-variant="primary">Review approvals</Link>}
         </section>
       )}
       {stability?.level === "elevated" && (
@@ -156,7 +156,7 @@ export default async function ControlOverviewPage() {
             {attention.pendingPolicyChanges > 0 && <li data-tone="amber"><Link href="/control/governance#policy-as-code-heading" className="underline-offset-4 hover:underline">{attention.pendingPolicyChanges} policy change {attention.pendingPolicyChanges === 1 ? "request awaits" : "requests await"} a second approver</Link></li>}
             {attention.blockingChecks > 0 && <li data-tone={attention.checksFailingLatest > 0 ? "red" : "green"} className="text-zinc-300">{attention.blockingChecks} blocking deployment {attention.blockingChecks === 1 ? "check" : "checks"}{attention.checksFailingLatest > 0 ? <>; <Link href="/control/checks" className="text-amber-300 underline underline-offset-4">{attention.checksFailingLatest} failed on {attention.checksFailingLatest === 1 ? "its" : "their"} latest reported run</Link></> : <> · <Link href="/control/checks" className="underline underline-offset-4">Review checks</Link></>}</li>}
             {attention.firewallWarnings > 0 && <li data-tone="amber"><Link href="/control/agent-gateway#agent-firewall-heading" className="text-amber-300 underline-offset-4 hover:underline">{attention.firewallWarnings} agent firewall {attention.firewallWarnings === 1 ? "warning" : "warnings"} to review</Link></li>}
-            {attention.frozen.map((f) => <li key={f.name} data-tone="blue" className="text-zinc-300">{f.name} is frozen: {f.reason}, until {new Date(f.until).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })}. Deployments there are refused.</li>)}
+            {attention.frozen.map((f) => <li key={f.name} data-tone="blue" className="text-zinc-300"><a href="#deployment-freeze-heading" className="underline-offset-4 hover:underline">{f.name} is frozen</a>: {f.reason}, until {new Date(f.until).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })}. Deployments there are refused.</li>)}
           </ul>
         </section>
       )}

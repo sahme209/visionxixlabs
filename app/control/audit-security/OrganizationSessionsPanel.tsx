@@ -60,11 +60,11 @@ export function OrganizationSessionsPanel() {
           <h2 id="organization-sessions-heading" className="text-base font-medium">Active desktop sessions</h2>
           <p className="mt-2 max-w-2xl text-sm leading-6 text-zinc-500">Organization administrators can revoke a paired workstation immediately. Device fingerprints and bearer tokens are never displayed.</p>
         </div>
-        <button type="button" onClick={() => void load()} className="cockpit-btn">Refresh</button>
+        <button type="button" onClick={() => void load()} className="cockpit-btn cockpit-btn-quiet">Refresh</button>
       </div>
       {loading && <p className="mt-5 text-sm text-zinc-500">Verifying sessions…</p>}
       {error && <p role="status" className="mt-5 text-sm text-rose-300">{error}</p>}
-      {!loading && !error && sessions.length === 0 && <p className="mt-5 text-sm text-zinc-500">No active desktop sessions were found for this organization.</p>}
+      {!loading && !error && sessions.length === 0 && <p className="cockpit-empty-line mt-5">No active desktop sessions were found for this organization.</p>}
       {!loading && sessions.length > 0 && (
         <ul className="mt-5 divide-y divide-white/[0.07] border-y border-white/[0.07]">
           {sessions.map((session) => (

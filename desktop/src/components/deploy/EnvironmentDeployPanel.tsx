@@ -67,7 +67,7 @@ export function EnvironmentDeployStatus({ environmentId, executions, onChanged, 
     const timer = window.setInterval(() => { void desktopClient.observeDeploymentExecution(latest.id).then((r) => { if (!cancelled && r.ok) setLatest(r.data); }); }, 5000);
     return () => { cancelled = true; window.clearInterval(timer); };
   }, [latest?.id, observation?.canPoll]); // eslint-disable-line react-hooks/exhaustive-deps
-  if (!latest) return <p className="text-[12px] text-zinc-500">No deployment recorded here yet.</p>;
+  if (!latest) return <p className="craft-empty-line">No deployment recorded here yet.</p>;
   async function refresh() {
     if (!latest) return;
     setRefreshing(true); setError(null);
@@ -342,6 +342,7 @@ export function EnvironmentDeployPanel({ environment, environments, identity, ex
       {readiness?.provenance && <p className="text-[12px] text-zinc-300">Provenance: {readiness.provenance.slsa ? "SLSA build provenance" : "signed attestation"} verified with Sigstore. Built by <span className="font-mono">{readiness.provenance.signer.replace(/^https:\/\/github\.com\//, "")}</span> from <span className="font-mono">{readiness.provenance.sourceRepository.replace(/^https:\/\/github\.com\//, "")}</span> at <span className="font-mono">{readiness.provenance.sourceCommit.slice(0, 7)}</span>.</p>}
       {readiness && !readiness.provenance && readiness.artifactDigest && <p className="text-[12px] text-zinc-500">Provenance: no verified build attestation was reported for this image. To require signed builds, an owner or admin sets <code className="font-mono">signerWorkflow</code> (the workflow that must sign, such as https://github.com/acme/web/.github/workflows/release.yml@refs/heads/main) on the build-once artifact check: web cockpit → Checks → Checks as code → Download checks file, add it to that check&apos;s spec, then Preview and Apply. The check form itself has no signer field.</p>}
       {readiness?.sbomChange && <SbomChangeNote change={readiness.sbomChange} />}
+      {readiness?.agentsInChange && readiness.agentsInChange.length > 0 && <p aria-label="AI coding agents in this change" className="text-[12px] text-zinc-300">Written with AI coding agents: <span className="font-medium">{readiness.agentsInChange.join(", ")}</span>. This environment&apos;s deploy rule asks for an approval from someone who didn&apos;t direct or write the change.</p>}
       {readinessError && <p role="alert" className="text-[12px] text-rose-300">{readinessError}</p>}
       {readiness?.risk && <p aria-label="Deployment risk" className={`text-[12px] ${readiness.risk.level === "critical" || readiness.risk.level === "high" ? "text-amber-200" : "text-zinc-400"}`}>Risk: <span className="font-medium capitalize">{readiness.risk.level}</span>{readiness.risk.reasons.length > 0 ? ` (${readiness.risk.reasons.join("; ")})` : ""}</p>}
       {readiness?.blockers && readiness.blockers.length > 0 && (

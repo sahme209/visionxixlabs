@@ -20,12 +20,12 @@ The placement list in code is `desktop/src/lib/cockpitParity.ts`. The test `lib/
 | `/control/runs` Runs | Both | Deployments → Runs | |
 | `/control/tickets` Tickets | Both | Tickets | |
 | `/control/changes` Changes | Both (new in desktop, 2026-12-05) | Tickets → Production changes: review unexplained changes, governed changes, watch health | Setting up cloud change watches (AWS, Azure, Google Cloud, Kubernetes) |
-| `/control/insights` Insights | Cockpit, linked | | Delivery metrics. Evidence files for auditors moved to Audit & security → Evidence for auditors (desktop: Settings → Audit) |
+| `/control/insights` Insights | Cockpit, linked | | Delivery metrics. Evidence files for auditors, including the paid Auditor Room under the regulator pack, are in Audit & security → Evidence for auditors (desktop: Settings → Audit) |
 | `/control/services` Services | Cockpit, linked | | Built-in secrets, automatic promotion, per-service settings |
 | `/control/import` Import | Cockpit, linked | | One-time pipeline migration |
 | `/control/variables` Variables | Both | Settings → Environments → Configuration (per-environment values) | Workspace defaults and variable sets |
 | `/control/code` Code | Cockpit, linked | Repositories covers GitHub; V19 Code review moves to desktop when customers move to V19 Code | V19 Code browsing, pull request review and merge |
-| `/control/hosting` Hosting | Cockpit, linked | | Early version; apps on your own servers |
+| `/control/hosting` Hosting | Cockpit, linked | | Early version; apps on your own servers. V19-run servers (paid add-on, switched off) are offered here |
 | `/control/checks` Checks | Both | Settings → Checks | |
 | `/control/runbooks` Runbooks | Both | Runbooks | |
 | `/control/tenants` Tenants | Both | Settings → Tenants | |
@@ -39,7 +39,7 @@ The placement list in code is `desktop/src/lib/cockpitParity.ts`. The test `lib/
 | `/control/access` Privileged access | Both | Settings → Privileged access | |
 | `/control/usage-billing` Usage & billing | Both | Settings → Plan & usage | Buying credit packs, invoices, payment methods |
 | `/control/audit-security` Audit & Security | Both | Settings → Audit | |
-| `/control/api-keys` API keys | Both | Settings → API keys | |
+| `/control/api-keys` API keys | Both | Settings → API keys | IP allow list in both, with the same words (lib/security/apiKeyCopy.ts) |
 | `/control/webhooks` Webhooks | Cockpit, linked | | Event delivery to your endpoints and chat tools |
 | `/control/settings` Settings & sessions | Both | Settings → Profile and Identity | Browser sessions and two-step sign-in |
 | `/account/help` Help | Both | Documentation and the ? help menu | |
@@ -68,3 +68,7 @@ Every "Cockpit, linked" page and every "Stays in the cockpit" part is listed in 
 - Desktop Tickets has two sub-tabs: Tickets and Production changes. Production changes uses the same server rules as the cockpit (`lib/changes/changesHttp.ts`), so any member can see changes and only owners and admins can record a review. A review is written to the audit log and the change stays unexplained in the record and the count.
 - Desktop links to the cockpit now open the V19 server the app is connected to, not always the hosted site.
 - The placement list is one source of truth with a test, replacing an older test that had stopped checking anything after the cockpit navigation moved files.
+
+## Finding things with ⌘K (December 5, 2026)
+
+Desktop ⌘K lists every desktop place, Settings section and action. Typing also finds cockpit-only pages and the admin half of shared pages under "Web cockpit" (from `desktop/src/lib/cockpitParity.ts`), which open in the browser: for example "auditor room" finds Insights and "servers" finds Hosting. "Tickets: Production changes" opens that sub-tab directly.

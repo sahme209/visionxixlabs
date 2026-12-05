@@ -1,5 +1,7 @@
 "use client";
 import { useCallback, useEffect, useState } from "react";
+import { SetupAssist } from "@/components/cockpit/SetupAssist";
+import type { SetupValues } from "@/lib/setupAssist/setupAssist";
 import { IncidentWebhookConnect } from "./IncidentWebhookConnect";
 import { checkFreezeEndJustification, FREEZE_END_WHY_MAX_LENGTH, FREEZE_END_WHY_MIN_LENGTH } from "@/lib/releaseops/freezeEndJustification";
 
@@ -52,6 +54,8 @@ function IncidentAutoFreezeToggle() {
   );
 }
 
+/** ISO time → the value a datetime-local input shows, in this browser's time zone. */
+const localInput = (iso: string) => { const d = new Date(iso); const p = (n: number) => String(n).padStart(2, "0"); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`; };
 const when = (iso: string) => new Date(iso).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
 
 /**
@@ -74,6 +78,13 @@ export function DeploymentFreezePanel() {
     try { const res = await fetch("/api/control/environments/freeze", { cache: "no-store" }); const body = await res.json(); setData(res.ok && body.ok ? body.data : "error"); } catch { setData("error"); }
   }, []);
   useEffect(() => { void load(); }, [load]);
+  function applyAgent(v: SetupValues) {
+    if (v.scope === "production" || v.scope === "all" || v.scope === "selector") setScope(v.scope);
+    if (typeof v.selector === "string") setSelector(v.selector);
+    if (typeof v.startsAt === "string") setStartsAt(localInput(v.startsAt));
+    if (typeof v.hours === "string" && Number.isFinite(Number(v.hours))) setHours(Number(v.hours));
+    if (typeof v.reason === "string") setReason(v.reason);
+  }
   async function send(payload: Record<string, unknown>, done: (names: string[], skipped: string[]) => string) {
     setBusy(true); setMessage(null);
     try {
@@ -107,7 +118,7 @@ export function DeploymentFreezePanel() {
   return (
     <section aria-labelledby="deployment-freeze-heading" className="mt-6 rounded-2xl bg-[#111111] p-4">
       <h2 id="deployment-freeze-heading" className="text-xs font-normal text-zinc-400">Deployment freeze</h2>
-      {data.freezes.length === 0 ? <p className="mt-3 text-sm text-zinc-300">No environment is frozen right now.</p> : (
+      {data.freezes.length === 0 ? <p className="cockpit-empty-line mt-3">No environment is frozen right now.</p> : (
         <ul aria-label="Active freezes" className="mt-3 space-y-2 text-sm">{data.freezes.map((f) => (
           <li key={`${f.reason}-${f.until}`} className="flex flex-wrap items-center gap-3 text-zinc-200">
             <span>{f.environments.join(", ")} frozen: {f.reason}, until {when(f.until)}.</span>
@@ -135,6 +146,7 @@ export function DeploymentFreezePanel() {
       {data.unreadable.length > 0 && <p className="mt-2 text-xs text-amber-300">Change window unreadable, so deployments are refused: {data.unreadable.join(", ")}.</p>}
       {data.canEdit && data.environments.length > 0 && (
         <form className="mt-4 flex flex-wrap items-end gap-3" onSubmit={(e) => { e.preventDefault(); void send({ action: "start", scope, hours, reason: reason.trim(), ...(scope === "selector" ? { selector: selector.trim() } : {}), ...(startsAt ? { startsAt: new Date(startsAt).toISOString() } : {}) }, (names, skipped) => `${startsAt ? "Scheduled" : "Frozen"}: ${names.join(", ")}.${skipped.length ? ` Not changed: ${skipped.join("; ")}.` : ""}`); }}>
+          <SetupAssist task="deployment_freeze" className="w-full" onApply={applyAgent} options={{ hours: DURATIONS.filter((h) => h <= (data.maxHours ?? 336)).map((h) => ({ value: String(h), label: durationLabel(h) })) }} />
           <label className="text-xs text-zinc-400">Environments
             <select value={scope} onChange={(e) => setScope(e.target.value as "production" | "all" | "selector")} className="mt-1 block rounded-lg border border-white/10 bg-black/30 px-2 py-1.5 text-sm text-zinc-100">
               <option value="production" disabled={prodCount === 0}>Production ({prodCount})</option>

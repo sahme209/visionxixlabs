@@ -83,7 +83,7 @@ export function BotReadinessReportPanel({task,dirty,active}:Props){
   {busy==='start'&&<p role="status" className="text-xs text-zinc-400">Creating the recorded report…</p>}
   {run&&<p role="status" className="text-xs text-zinc-400">{labels[run.status]} · runbook version {run.taskVersion}</p>}
   {error&&<p role="alert" className="text-xs leading-5 text-zinc-300">{plainError(error)}</p>}
-  {report?<article aria-label="Saved readiness report" className="rounded-xl border border-white/10 p-3"><p className="mb-3 text-xs text-zinc-500">Observed {new Date(report.observedAt).toLocaleString()}</p><RecordedReportContent content={report.content}/></article>:<p className="text-xs text-zinc-500">No task outputs yet.</p>}
+  {report?<article aria-label="Saved readiness report" className="rounded-xl border border-white/10 p-3"><p className="mb-3 text-xs text-zinc-500">Observed {new Date(report.observedAt).toLocaleString()}</p><RecordedReportContent content={report.content}/></article>:<p className="craft-empty-line">No task outputs yet.</p>}
   {runs.length>0&&<div className="space-y-2"><h3 className="text-xs font-medium text-zinc-400">Recent reports{truncated?' · latest five':''}</h3>{runs.map(item=><button key={item.id} type="button" className="block w-full rounded-lg border border-white/10 p-2 text-left text-xs text-zinc-400" disabled={Boolean(busy)} aria-label={`Open report from version ${item.taskVersion}`} onClick={()=>void check(item.id)}>Version {item.taskVersion} · {labels[item.status]} · {new Date(item.createdAt).toLocaleString()}</button>)}</div>}
  </section>;
 }

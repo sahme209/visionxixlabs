@@ -34,7 +34,7 @@ function RecentDeliveries({ endpointId, name }: { endpointId: string; name: stri
   }, [endpointId]);
   if (rows === "error") return <p role="alert" className="mt-2 text-xs text-amber-300">Deliveries could not be loaded.</p>;
   if (!rows) return <p role="status" className="cockpit-loading mt-2">Loading deliveries…</p>;
-  if (rows.length === 0) return <p className="mt-2 text-xs text-zinc-400">No deliveries yet. A delivery appears here when a chosen event happens.</p>;
+  if (rows.length === 0) return <p className="cockpit-empty-line mt-2">No deliveries yet. A delivery appears here when a chosen event happens.</p>;
   return (
     <table aria-label={`Recent deliveries for ${name}`} className="mt-2 w-full text-left text-xs">
       <thead><tr className="text-zinc-400"><th className="py-1 font-normal">Event</th><th className="py-1 font-normal">Attempt</th><th className="py-1 font-normal">Result</th><th className="py-1 font-normal">Receiver</th><th className="py-1 font-normal">When</th></tr></thead>
@@ -94,7 +94,7 @@ export function WebhooksBoard() {
   return (
     <div className="mt-8 space-y-8">
       <p aria-live="polite" className="text-sm text-zinc-300">{testMessage}</p>
-      {data.endpoints.length === 0 ? <p className="text-sm text-zinc-400">No webhooks yet.</p> : (
+      {data.endpoints.length === 0 ? <p className="cockpit-empty-line">No webhooks yet.</p> : (
         <ul aria-label="Webhooks" className="divide-y divide-white/[0.07] rounded-xl border border-white/8">{data.endpoints.map((e) => (
           <li key={e.id} className="flex flex-wrap items-start gap-3 px-4 py-3 text-sm">
             <div className="min-w-0 flex-1"><p className="text-zinc-100">{e.name}</p><p className="break-all font-mono text-xs text-zinc-400">{e.url}</p><p className="mt-1 text-xs text-zinc-400">{e.subscribedEvents.join(", ")}{e.consecutiveFailures > 0 ? <> · <StatusDot tone="failed" label={`${e.consecutiveFailures} failed deliveries in a row`} /></> : null}</p>

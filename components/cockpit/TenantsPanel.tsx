@@ -67,7 +67,7 @@ export function TenantsPanel() {
           <div className="flex gap-2"><button type="submit" className="cockpit-btn cockpit-btn-primary">Onboard</button><button type="button" onClick={() => { setDraft(null); setIssues([]); }} className="min-h-9 px-3 text-sm text-zinc-400">Cancel</button></div>
         </form>)}
       {error && <div role="alert" className="mt-3 text-sm text-amber-300">{error}{issues.length > 0 && <ul className="mt-1 list-disc pl-5 text-xs">{issues.map((x) => <li key={x}>{x}</li>)}</ul>}</div>}
-      {data && data.tenants.length === 0 && !draft && <p className="mt-4 text-sm text-zinc-400">No tenants yet.</p>}
+      {data && data.tenants.length === 0 && !draft && <p className="cockpit-empty-line mt-4">No tenants yet.</p>}
       {data && data.untracked.length > 0 && <p className="mt-4 text-xs text-zinc-500">Environments are tagged for tenants that aren&apos;t listed here: {data.untracked.join(", ")}. Onboard them with the same short name to track them.</p>}
       {data && data.tenants.length > 0 && (
         <ul className="mt-6 space-y-3">{data.tenants.map((t) => (

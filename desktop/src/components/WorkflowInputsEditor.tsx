@@ -49,7 +49,7 @@ export function WorkflowInputsEditor({ value, onChange, onIssueChange }: {
       <div><p className="text-xs font-medium text-zinc-200">Workflow inputs</p><p className="mt-1 text-xs text-zinc-500">Enter the fields required by your selected workflow, such as client or region. Names must match that workflow.</p></div>
       <button type="button" disabled={state.invalidJson} onClick={() => edit([...state.rows, { name: "", value: "" }])} className="btn-secondary shrink-0">Add input</button>
     </div>
-    {state.rows.length === 0 && !state.issue && <p className="text-xs text-zinc-500">No inputs recorded. Add only the fields your workflow requires.</p>}
+    {state.rows.length === 0 && !state.issue && <p className="craft-empty-line">No inputs recorded. Add only the fields your workflow requires.</p>}
     {state.rows.map((row, index) => <div key={index} className="grid grid-cols-[1fr_1fr_auto] items-end gap-2">
       <label className="space-y-1 text-xs text-zinc-400"><span>Name</span><input aria-label={`Input name ${index + 1}`} className={inputClass} value={row.name} onChange={event => edit(state.rows.map((item, i) => i === index ? { ...item, name: event.target.value } : item))} /></label>
       <label className="space-y-1 text-xs text-zinc-400"><span>Value</span><input aria-label={`Input value ${index + 1}`} className={inputClass} value={row.value} onChange={event => edit(state.rows.map((item, i) => i === index ? { ...item, value: event.target.value } : item))} /></label>

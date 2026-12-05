@@ -22,9 +22,9 @@ export default function StatusNotificationsDocsPage() {
   </DocSection>
 
   <DocSection id="components" kicker="02" title="Choose which components you hear about">
-   <p>Every status email ends with a link to your email settings. There you tick the components you care about, such as Billing or AI provider routing, and choose <strong>Save</strong>. You then only get incidents and maintenance that name one of them. Notices that name no component, such as a broad outage, still go to every subscriber. Ticking none or all of them means every component.</p>
+   <p>Every status email ends with a link to your email settings. There you tick the components you care about, such as Billing or AI models, and choose <strong>Save</strong>. You then only get incidents and maintenance that name one of them. Notices that name no component, such as a broad outage, still go to every subscriber. Ticking none or all of them means every component.</p>
    <p>Opening the settings page changes nothing. <strong>Unsubscribe from everything</strong> stops all status emails at once, and every email also has a one-click unsubscribe link. Saving your choices never re-subscribes an address that left; that needs a fresh confirmation from the status page.</p>
-   <DocFigure src={`${M}/status-prefs.webp`} width={1024} height={1180} alt="Status email settings with two components ticked" caption="A subscriber who picked Outbound notifications and AI provider routing. The link in each email is the only way in; there is no password." />
+   <DocFigure src={`${M}/status-prefs.webp`} width={1024} height={1180} alt="Status email settings with two components ticked" caption="A subscriber who picked two components. The link in each email is the only way in; there is no password." />
   </DocSection>
 
   <DocSection id="webhooks" kicker="03" title="Send status events to your pager or chat">

@@ -399,6 +399,7 @@ html:not([data-theme="light"]) #studio-workspace-content .workspace-view.studio-
 }
 .read-notice p { flex: 1; min-width: 0; margin: 0; }
 .read-notice-dot { flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--status-amber); }
+.read-notice[data-tone="danger"] .read-notice-dot { background: var(--status-red); }
 .read-notice-retry {
   flex: none; padding: 5px 11px; border-radius: 6px; border: 1px solid var(--craft-line);
   background: transparent; color: var(--craft-ink); font-size: 12px; font-weight: 550;
@@ -444,3 +445,12 @@ html[data-theme='light'] .read-notice-retry:not(:disabled):hover { background: r
 }
 @keyframes craft-loading-pulse { 0%, 100% { opacity: .55; } 50% { opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { #studio-workspace-content p.craft-loading::after { animation: none; } }
+
+/* ── Empty line: one quiet pattern ────────────────────────────────────────
+   "No … yet" sentences inside cards and lists share one size, ink and a small hollow mark,
+   so nothing-here reads the same on every page (docs/product/design-tokens.md). */
+#studio-workspace-content p.craft-empty-line { font-size: 13px; line-height: 20px; color: var(--craft-ink-3); }
+#studio-workspace-content p.craft-empty-line::before {
+  content: ""; display: inline-block; width: 6px; height: 6px; margin-inline-end: 8px; border-radius: 50%;
+  border: 1.5px solid currentColor; opacity: .7; vertical-align: 1px;
+}

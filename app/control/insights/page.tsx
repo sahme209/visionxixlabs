@@ -178,7 +178,7 @@ export default async function InsightsPage() {
       <section aria-labelledby="insights-change-failure" className="mt-10">
         <h2 id="insights-change-failure" className="text-base font-medium">Change failure rate · releases finished in the last {INCIDENT_WINDOW_DAYS} days</h2>
         {changes === null ? <p role="status" className="mt-3 text-sm text-zinc-400">Release records could not be read. Nothing is shown rather than an estimate.</p>
-          : changes.ratePercent === null ? <p className="mt-3 text-sm text-zinc-400">No release finished in this window yet.</p>
+          : changes.ratePercent === null ? <p className="cockpit-empty-line mt-3">No release finished in this window yet.</p>
           : <dl className="mt-4 grid gap-3 sm:grid-cols-3">
               <Metric label="Change failure rate" value={`${changes.ratePercent}%`} note={`${changes.failedChanges} of ${changes.finished} finished releases`} />
               <Metric label="Failed or rolled back" value={changes.byReason.failedOrRolledBack.toLocaleString()} />
@@ -195,7 +195,7 @@ export default async function InsightsPage() {
       <section aria-labelledby="insights-agents" className="mt-10">
         <h2 id="insights-agents" className="text-base font-medium">AI agent requests · last {OUTCOME_WINDOW_DAYS} days</h2>
         {agents === null ? <p role="status" className="mt-3 text-sm text-zinc-400">Agent requests could not be read. Nothing is shown rather than an estimate.</p>
-          : agents.total === 0 ? <p className="mt-3 text-sm text-zinc-400">No AI agent asked for anything in this window.</p>
+          : agents.total === 0 ? <p className="cockpit-empty-line mt-3">No AI agent asked for anything in this window.</p>
           : <><dl className="mt-4 grid gap-3 sm:grid-cols-4">
               <Metric label="Agent requests" value={agents.total.toLocaleString()} note={`${agents.agents} ${agents.agents === 1 ? "agent" : "agents"}`} />
               <Metric label="Approved or allowed" value={agents.approved.toLocaleString()} />
@@ -208,7 +208,7 @@ export default async function InsightsPage() {
       <section aria-labelledby="insights-gate-refusals" className="mt-10">
         <h2 id="insights-gate-refusals" className="text-base font-medium">Deployments refused by release gates · last {OUTCOME_WINDOW_DAYS} days</h2>
         {refusals === null ? <p role="status" className="mt-3 text-sm text-zinc-400">Refusals could not be read. Nothing is shown rather than an estimate.</p>
-          : refusals.total === 0 ? <p className="mt-3 text-sm text-zinc-400">No deployment was refused by a release gate in this window.</p>
+          : refusals.total === 0 ? <p className="cockpit-empty-line mt-3">No deployment was refused by a release gate in this window.</p>
           : <dl className="mt-4 grid gap-3 sm:grid-cols-3">{refusals.byReason.map((r) => <Metric key={r.reason} label={r.label} value={r.count.toLocaleString()} />)}</dl>}
       </section>
 
@@ -224,7 +224,7 @@ export default async function InsightsPage() {
       <section aria-labelledby="insights-ai-cost" className="mt-10">
         <h2 id="insights-ai-cost" className="text-base font-medium">AI cost by task · last {OUTCOME_WINDOW_DAYS} days</h2>
         {aiCost === null ? <p role="status" className="mt-3 text-sm text-zinc-400">AI usage could not be read. Nothing is shown rather than an estimate.</p>
-          : aiCost.calls === 0 ? <p className="mt-3 text-sm text-zinc-400">No AI usage was recorded in this window.</p>
+          : aiCost.calls === 0 ? <p className="cockpit-empty-line mt-3">No AI usage was recorded in this window.</p>
           : <><p className="mt-3 text-sm text-zinc-300">{aiCost.calls.toLocaleString()} AI calls · {usd(aiCost.totalSettledCents)} settled{aiCost.totalPendingCents > 0 ? ` · ${usd(aiCost.totalPendingCents)} awaiting settlement` : ""}</p>
             <ul aria-label="AI cost by task" className="mt-4 max-w-3xl space-y-3">{aiCost.tasks.slice(0, 8).map((t) => {
               const total = t.settledCents + t.pendingCents; const max = Math.max(1, ...aiCost.tasks.map((x) => x.settledCents + x.pendingCents));
@@ -273,7 +273,7 @@ export default async function InsightsPage() {
           <label className="text-xs text-zinc-400">Failure rate 0–1 (optional)
             <input type="number" name="changeFailureRate" min="0" max="1" step="0.01" placeholder="measured" className="mt-1 block w-28 rounded-lg border border-white/10 bg-black/30 px-3 py-2 text-sm text-zinc-200" />
           </label>
-          <button type="submit" className="cockpit-btn cockpit-btn-primary">Download estimate</button>
+          <button type="submit" className="cockpit-btn">Download estimate</button>
         </form>
       </section>
 

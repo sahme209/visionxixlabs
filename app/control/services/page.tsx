@@ -136,7 +136,7 @@ export default async function ServicesPage({ searchParams }: { searchParams?: Pr
         <h2 id="delivery-health-heading" className="text-base font-medium">Delivery health</h2>
         <p className="mt-1 max-w-2xl text-sm text-zinc-400">How each environment&apos;s delivery pipeline has behaved over the last 30 days: success rate, typical run time, and runs that look stuck or lost tracking.</p>
         {health === null ? <p role="status" className="mt-3 text-sm text-zinc-400">Delivery health could not be read.</p>
-          : health.length === 0 ? <p className="mt-3 text-sm text-zinc-400">No environments yet.</p>
+          : health.length === 0 ? <p className="cockpit-empty-line mt-3">No environments yet.</p>
           : <ul className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">{health.map((h) => (
             <li key={h.environmentId} className={`rounded-xl border p-4 ${h.health === "failing" ? "border-rose-400/30" : h.health === "degraded" ? "border-white/10" : "border-white/8"}`}>
               <div className="flex items-center justify-between gap-2"><p className="truncate text-sm text-zinc-100">{h.name}</p><StatusDot tone={HEALTH[h.health].tone} label={HEALTH[h.health].label} className="text-xs" /></div>
@@ -209,7 +209,7 @@ export default async function ServicesPage({ searchParams }: { searchParams?: Pr
         <p className="mt-1 max-w-2xl text-sm text-zinc-400">Deploy a repository to an environment when its branch receives a push, or when a named workflow succeeds on that branch. The trigger deploys through an API key, as that key&apos;s owner, so every gate still applies: change windows and freezes, branch policy, checks, ring order and approvals for that exact commit. It deploys the branch as it is when GitHub reports the event, at most once per commit. Revoke the key to stop it. Owners and admins can add triggers.</p>
         {triggerResult && <p role="status" className="mt-2 text-sm text-zinc-300">{triggerResult}</p>}
         {triggers === null ? <p role="status" className="mt-3 text-sm text-zinc-400">Git triggers could not be read.</p> : (<>
-          {triggers.rows.length === 0 ? <p className="mt-3 text-sm text-zinc-400">No Git triggers yet.</p> : (
+          {triggers.rows.length === 0 ? <p className="cockpit-empty-line mt-3">No Git triggers yet.</p> : (
             <ul className="mt-3 divide-y divide-white/[0.07] rounded-lg border border-white/8 text-sm">
               {triggers.rows.map((t) => (
                 <li key={t.id} className="flex flex-wrap items-start justify-between gap-3 px-3 py-2">
@@ -267,7 +267,7 @@ export default async function ServicesPage({ searchParams }: { searchParams?: Pr
           <label className="text-xs text-zinc-400">Watch minutes
             <input name="observeMinutes" type="number" min={1} max={60} defaultValue={5} className="mt-1 block w-24 rounded-lg border border-white/10 bg-black/30 px-3 py-2 text-sm text-zinc-200" />
           </label>
-          <button type="submit" className="cockpit-btn cockpit-btn-primary">Download workflow</button>
+          <button type="submit" className="cockpit-btn">Download workflow</button>
         </form>
       </section>
       </details>
@@ -286,7 +286,7 @@ export default async function ServicesPage({ searchParams }: { searchParams?: Pr
           <label className="text-xs text-zinc-400">Name
             <input name="name" required pattern="[a-z0-9]([\-a-z0-9.]*[a-z0-9])?" maxLength={200} placeholder="old-checkout" spellCheck={false} className="mt-1 block w-44 rounded-lg border border-white/10 bg-black/30 px-3 py-2 font-mono text-sm text-zinc-200" />
           </label>
-          <button type="submit" className="cockpit-btn cockpit-btn-primary">Download workflow</button>
+          <button type="submit" className="cockpit-btn">Download workflow</button>
         </form>
       </section>
       </details>
@@ -302,7 +302,7 @@ export default async function ServicesPage({ searchParams }: { searchParams?: Pr
           <label className="text-xs text-zinc-400">Region
             <input name="region" required pattern="[a-z]{2}(-[a-z]+)+-[0-9]{1,2}" maxLength={30} placeholder="us-east-1" spellCheck={false} className="mt-1 block w-36 rounded-lg border border-white/10 bg-black/30 px-3 py-2 font-mono text-sm text-zinc-200" />
           </label>
-          <button type="submit" className="cockpit-btn cockpit-btn-primary">Download workflow</button>
+          <button type="submit" className="cockpit-btn">Download workflow</button>
         </form>
       </section>
       </details>
@@ -326,7 +326,7 @@ export default async function ServicesPage({ searchParams }: { searchParams?: Pr
           <label className="text-xs text-zinc-400">Watch minutes
             <input name="observeMinutes" type="number" min={1} max={60} defaultValue={5} className="mt-1 block w-24 rounded-lg border border-white/10 bg-black/30 px-3 py-2 text-sm text-zinc-200" />
           </label>
-          <button type="submit" className="cockpit-btn cockpit-btn-primary">Download serverless workflow</button>
+          <button type="submit" className="cockpit-btn">Download serverless workflow</button>
         </form>
       </section>
       </details>
@@ -350,7 +350,7 @@ export default async function ServicesPage({ searchParams }: { searchParams?: Pr
           <label className="text-xs text-zinc-400">Watch minutes
             <input name="observeMinutes" type="number" min={1} max={60} defaultValue={5} className="mt-1 block w-24 rounded-lg border border-white/10 bg-black/30 px-3 py-2 text-sm text-zinc-200" />
           </label>
-          <button type="submit" className="cockpit-btn cockpit-btn-primary">Download workflow</button>
+          <button type="submit" className="cockpit-btn">Download workflow</button>
         </form>
       </section>
       </details>

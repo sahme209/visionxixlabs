@@ -1,3 +1,4 @@
+import { ALLOWED_IPS_HELP, ALLOWED_IPS_LABEL, ALLOWED_IPS_PLACEHOLDER, apiKeyErrorText } from "../../../lib/security/apiKeyCopy";
 import { useCallback, useEffect, useState } from "react";
 import { SkeletonRows } from "./SkeletonRows";
 import { API_KEY_SCOPE_LABELS } from "../../../lib/security/apiKeyScopeLabels";
@@ -41,16 +42,6 @@ function CockpitLink({ path, label }: { path: string; label: string }) {
   return <ExternalLink href={`${cockpitOrigin()}${path}`} className="text-xs text-zinc-300 underline">{label}</ExternalLink>;
 }
 
-const API_KEY_ERRORS: Record<string, string> = {
-  owner_or_admin_required: "Only workspace owners and admins can manage API keys.",
-  name_required: "Give the key a name (up to 80 characters).",
-  scopes_required: "Tick at least one permission.",
-  scope_not_allowed: "One of those permissions can't be given to a self-service key.",
-  expiry_invalid: "Keys last between 1 and 90 days.",
-  too_many_keys: "This workspace already has 20 active keys. Revoke one first.",
-  governance_enrolled_credential_increase: "This workspace is enrolled in Governance, so new keys wait until it is unenrolled. Revoking still works.",
-  allowed_ips_invalid: "Allowed IP addresses must be addresses or CIDR ranges, separated by commas.",
-};
 
 type ScopeId = (typeof API_KEY_SCOPE_LABELS)[number]["id"];
 /** The permissions grouped by what the key is for, so a person scans four short lists instead of one long one. */
@@ -109,7 +100,7 @@ export function ApiKeysSection({ canManage }: { canManage: boolean }) {
     setBusy(true); setError(null); setCreated(null); setCopied(false);
     try {
       const r = await desktopClient.createApiKey({ name: name.trim(), scopes, expiresInDays: days, env, ...(allowedIps.trim() ? { allowedIps: allowedIps.trim() } : {}) });
-      if (!r.ok) { setError(API_KEY_ERRORS[r.error] ?? "The key wasn't created. Try again shortly."); return; }
+      if (!r.ok) { setError(apiKeyErrorText(r.error)); return; }
       setCreated({ name: name.trim(), plaintext: r.data.apiKey.plaintext });
       setName(""); setCreating(false);
       reload();
@@ -154,7 +145,7 @@ export function ApiKeysSection({ canManage }: { canManage: boolean }) {
           {load.state === "error" && <Problem what="This workspace's keys" onRetry={reload} />}
           {load.state === "ready" && (
             <div className={panel}>
-              {active.length === 0 ? <p className="p-4 text-xs text-zinc-500">No active keys. Create one for a CI pipeline or a coding agent with New key.</p> : active.map((k) => {
+              {active.length === 0 ? <p className="craft-empty-line p-4">No active keys. Create one for a CI pipeline or a coding agent with New key.</p> : active.map((k) => {
                 const expiry = expiryText(k.expiresAt, now);
                 return (
                   <div key={k.id} className="flex flex-wrap items-center gap-4 border-b border-white/4.5 px-4 py-3 last:border-b-0">
@@ -202,8 +193,9 @@ export function ApiKeysSection({ canManage }: { canManage: boolean }) {
             <label className="block text-xs text-zinc-400">Expires after (days, 1 to 90)<input type="number" min={1} max={90} value={days} onChange={(e) => setDays(Number(e.target.value))} className={field} /></label>
             <label className="block text-xs text-zinc-400">Mode<select value={env} onChange={(e) => setEnv(e.target.value === "test" ? "test" : "live")} className={field}><option value="live">Live</option><option value="test">Test</option></select></label>
           </div>
-          <label className="mt-3 block text-xs text-zinc-400">Only from these IP addresses (optional, comma separated)<input value={allowedIps} onChange={(e) => setAllowedIps(e.target.value)} placeholder="203.0.113.0/24" className={field} /></label>
-          {error && <p role="alert" className="mt-3 text-xs text-amber-300">{error}</p>}
+          <label className="mt-3 block text-xs text-zinc-400">{ALLOWED_IPS_LABEL}<input value={allowedIps} onChange={(e) => setAllowedIps(e.target.value)} maxLength={1200} placeholder={ALLOWED_IPS_PLACEHOLDER} aria-describedby="api-key-ips-help" spellCheck={false} className={`${field} font-mono`} /></label>
+          <p id="api-key-ips-help" className="mt-1 text-xs text-zinc-500">{ALLOWED_IPS_HELP}</p>
+          {error && <p role="alert" className="mt-3 flex items-center gap-2 text-xs text-zinc-200"><span aria-hidden="true" className="h-2 w-2 shrink-0 rounded-full bg-[color:var(--status-red)]" />{error}</p>}
           <div className="mt-4 flex flex-wrap items-center gap-2">
             <button type="button" disabled={busy || !name.trim() || scopes.length === 0 || !daysValid} onClick={() => void create()} className={button}>{busy ? "Creating…" : "Create key"}</button>
             <button type="button" disabled={busy} onClick={() => { setCreating(false); setError(null); }} className={button}>Cancel</button>
@@ -231,7 +223,7 @@ export function DeploymentChecksSection() {
           {checks.state === "loading" && <SkeletonRows rows={3} label="Loading checks…" />}
           {checks.state === "error" && <Problem what="Checks" onRetry={reload} />}
           {checks.state === "ready" && (checks.data.checks.length === 0
-            ? <p className="text-xs text-zinc-500">No checks yet. Add one in the cockpit, or keep them in Git as checks as code.</p>
+            ? <p className="craft-empty-line">No checks yet. Add one in the cockpit, or keep them in Git as checks as code.</p>
             : <ul className={panel}>{checks.data.checks.map((c: WorkspaceDeploymentCheck) => (
                 <li key={c.key} className="border-b border-white/4.5 px-4 py-3 text-xs last:border-b-0">
                   <p className="text-sm text-zinc-200">{c.name} <span className="font-mono text-xs text-zinc-500">{c.key}</span></p>
@@ -264,7 +256,7 @@ export function WorkspaceRunbooksSection() {
           {runbooks.state === "loading" && <SkeletonRows rows={3} label="Loading runbooks…" />}
           {runbooks.state === "error" && <Problem what="Runbooks" onRetry={reload} />}
           {runbooks.state === "ready" && (runbooks.data.runbooks.length === 0
-            ? <p className="text-xs text-zinc-500">No runbooks yet.</p>
+            ? <p className="craft-empty-line">No runbooks yet.</p>
             : <ul className={panel}>{runbooks.data.runbooks.map((r: WorkspaceRunbook) => (
                 <li key={r.key} className="border-b border-white/4.5 px-4 py-3 text-xs last:border-b-0">
                   <p className="text-sm text-zinc-200">{r.title} <span className="font-mono text-xs text-zinc-500">{r.key} v{r.version}</span>{!r.enabled && <span className="ml-2 text-zinc-500">turned off</span>}</p>
@@ -298,10 +290,10 @@ export function TenantsSection() {
         const shown = load.data.tenants.filter((t: WorkspaceTenant) => showArchived || !t.archived);
         const archived = load.data.tenants.length - load.data.tenants.filter((t) => !t.archived).length;
         return <>
-          {shown.length === 0 ? <p className="text-xs text-zinc-500">No tenants yet.</p> : <ul className={panel}>{shown.map((t) => (
+          {shown.length === 0 ? <p className="craft-empty-line">No tenants yet.</p> : <ul className={panel}>{shown.map((t) => (
             <li key={t.slug} className="border-b border-white/4.5 px-4 py-3 text-xs last:border-b-0">
               <p className="text-sm text-zinc-200">{t.name} <span className="font-mono text-xs text-zinc-500">{t.slug}</span> <span className="text-zinc-500">{t.ring === null ? "no ring" : `ring ${t.ring}`}</span>{t.archived && <span className="ml-2 text-zinc-500">archived</span>}</p>
-              {t.environments.length === 0 ? <p className="mt-1 text-zinc-500">No environments.</p> : <ul className="mt-2 space-y-1">{t.environments.map((e) => (
+              {t.environments.length === 0 ? <p className="craft-empty-line mt-1">No environments.</p> : <ul className="mt-2 space-y-1">{t.environments.map((e) => (
                 <li key={e.slug} className="text-zinc-400"><span className="text-zinc-300">{e.name}</span> <span className="text-zinc-500">({e.tier})</span>: {e.releases.length === 0 ? <span className="text-zinc-500">nothing deployed yet</span> : e.releases.map((rel) => `${rel.repository} ${(rel.commit ?? rel.ref ?? "").slice(0, 12)}`).join(", ")}</li>
               ))}</ul>}
             </li>
@@ -347,7 +339,7 @@ export function RolloutsSection() {
       {message && <p role="status" className="text-xs text-zinc-300">{message}</p>}
       {load.state === "loading" && <SkeletonRows rows={3} label="Loading rollouts…" />}
       {load.state === "error" && <Problem what="Rollouts" onRetry={() => setAttempt((a) => a + 1)} />}
-      {load.state === "ready" && (load.data.rollouts.length === 0 ? <p className="text-xs text-zinc-500">No rollouts are running.</p> : <ul className={panel}>{load.data.rollouts.map((r) => {
+      {load.state === "ready" && (load.data.rollouts.length === 0 ? <p className="craft-empty-line">No rollouts are running.</p> : <ul className={panel}>{load.data.rollouts.map((r) => {
         const finished = r.progress.phase === "finished";
         return (
           <li key={r.executionId} className="border-b border-white/4.5 px-4 py-3 text-xs last:border-b-0">

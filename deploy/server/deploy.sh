@@ -38,6 +38,15 @@ start() { # stage tag [digest]
   wait_healthy "$stage"
 }
 
+prune() { # keep only images some stage runs now or can roll back to; the small disk would fill otherwise
+  local keep img
+  keep=$(grep -E '^(PREVIOUS_)?(PRODUCTION|STAGING)_TAG=' .env | cut -d= -f2- | sort -u)
+  docker image ls --format '{{.Repository}}:{{.Tag}}' ghcr.io/sahme209/visionxixlabs | while read -r img; do
+    grep -qxF "${img##*:}" <<<"$keep" || docker image rm "$img" >/dev/null 2>&1 || true
+  done
+  docker image prune -f >/dev/null 2>&1 || true
+}
+
 case "${1:-}" in
   production|staging)
     stage=$1; tag=${2:?commit required}; digest=${3:-}
@@ -49,6 +58,7 @@ case "${1:-}" in
     if [ "$rc" = 0 ]; then
       [ -n "$prev" ] && [ "$prev" != "$tag" ] && put "PREVIOUS_$var" "$prev"
       echo "$stage is running $tag"
+      prune
     else
       echo "$stage did not become healthy on $tag" >&2
       docker compose logs --no-color --tail 80 "$stage" >&2 || true
