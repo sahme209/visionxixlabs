@@ -10,7 +10,7 @@ vi.mock('@tauri-apps/api/core',()=>({invoke:ports.native}));
 vi.mock('@tauri-apps/plugin-shell',()=>({open:ports.open}));
 vi.mock('../../../desktop/src/lib/secureStorage',()=>({readSecret:ports.vaultRead,writeSecret:ports.vaultWrite,clearSecret:ports.vaultClear}));
 vi.mock('../../../desktop/src/lib/preferences',()=>({readDesktopPreferences:async()=>({theme:'dark',interface_density:'comfortable',reduce_motion:true}),writeDesktopPreferences:ports.native}));
-vi.mock('../../../desktop/src/lib/useNativeMenuActions',()=>({useNativeMenuActions:()=>{}}));
+vi.mock('../../../desktop/src/lib/useNativeMenuActions',()=>({useNativeMenuActions:()=>{},useUpdateMenuCheck:()=>{}}));
 
 import App from '../../../desktop/src/App';
 import {desktopClient,type VerifiedDesktopIdentity} from '../../../desktop/src/lib/desktopClient';

@@ -32,13 +32,13 @@ import { BatchesWorkspaceView } from "./views/BatchesWorkspaceView";
 import { DesktopSignInView } from "./views/DesktopSignInView";
 import { DesktopAccessRequiredView } from "./views/DesktopAccessRequiredView";
 import { useManagedPolicy } from "./lib/managedPolicyStore";
-import { AppUpdateBanner } from "./components/AppUpdates";
+import { AppUpdateBanner, FloatingAppUpdateNotice } from "./components/AppUpdates";
 import { workspaceAllowed } from "./lib/managedPolicy";
 import { desktopClient, type VerifiedDesktopIdentity } from "./lib/desktopClient";
 import { createCredentialVerificationCoordinator, type CredentialVerificationCoordinator } from "./lib/credentialVerificationCoordinator";
 import { signOutDesktopCredentials } from "./lib/activeDesktopCredential";
 import { readDesktopPreferences } from "./lib/preferences";
-import { useNativeMenuActions } from "./lib/useNativeMenuActions";
+import { useNativeMenuActions, useUpdateMenuCheck } from "./lib/useNativeMenuActions";
 import { viewerRestriction } from "./lib/viewerAccess";
 
 /** Only verified, customer-reachable desktop destinations belong here. */
@@ -62,7 +62,13 @@ export type View = CustomerView
   | "connector-health" | "connector-setup" | "alert-escalations" | "slack-notifications"
   | "billing" | "trust";
 
+/** Check for Updates… answers on every screen, so the menu listener and a floating notice live above sign-in and the workspace. */
 export default function App() {
+  useUpdateMenuCheck();
+  return <><AppScreens /><FloatingAppUpdateNotice /></>;
+}
+
+function AppScreens() {
   const [authState, setAuthState] = useState<"checking" | "authenticated" | "access_required" | "unauthenticated">("checking");
   const [canRetrySavedSignIn, setCanRetrySavedSignIn] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);

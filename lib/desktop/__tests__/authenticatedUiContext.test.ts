@@ -6,7 +6,7 @@ const m=vi.hoisted(()=>({config:{sessionToken:'synthetic-A',apiBase:'https://exa
 vi.mock('../../../desktop/src/lib/desktopClient',()=>({desktopClient:{get config(){return m.config},getContextRevision:()=>m.revision,subscribeContext:(f:()=>void)=>{m.listeners.add(f);return()=>{m.listeners.delete(f)}},hasAuth:()=>Boolean(m.config.sessionToken),verifyCurrentCredential:m.verify,setSession:(token:string|undefined)=>{const changed=m.config.sessionToken!==token;m.config={...m.config,sessionToken:token};if(changed){m.revision++;for(const f of [...m.listeners])f()}}}}));
 vi.mock('../../../desktop/src/lib/secureStorage',()=>({writeSecret:m.write,clearSecret:m.clear,readSecret:m.read}));
 vi.mock('../../../desktop/src/lib/preferences',()=>({readDesktopPreferences:async()=>({})}));
-vi.mock('../../../desktop/src/lib/useNativeMenuActions',()=>({useNativeMenuActions:()=>{}}));
+vi.mock('../../../desktop/src/lib/useNativeMenuActions',()=>({useNativeMenuActions:()=>{},useUpdateMenuCheck:()=>{}}));
 vi.mock('../../../desktop/src/components/Sidebar',()=>({Sidebar:({onNavigate}:any)=>createElement('nav',null,'Authenticated navigation',createElement('button',{onClick:()=>onNavigate('settings')},'Open settings fixture'))}));
 vi.mock('../../../desktop/src/components/TopBar',()=>({TopBar:({identity}:any)=>createElement('p',null,'Verified identity '+identity.userId)}));
 vi.mock('../../../desktop/src/components/WorkspaceCommands',()=>({WorkspaceCommands:()=>null}));
