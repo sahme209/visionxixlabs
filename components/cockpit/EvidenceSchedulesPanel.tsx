@@ -97,7 +97,7 @@ export function EvidenceSchedulesPanel() {
         </select>
         {destinations.length === 0 && <span className="mt-1 block text-[12px] text-zinc-500">Add an S3, Azure Blob or Google Cloud Storage stream on Audit &amp; security to write packs to your bucket.</span>}
       </label>
-      <div className="flex items-end sm:col-span-2"><button type="submit" disabled={busy !== null} className="inline-flex min-h-9 items-center rounded-full bg-[#f3f3f3] px-4 text-sm text-black hover:bg-white disabled:opacity-50">{busy === "create" ? "Saving…" : "Save schedule"}</button></div>
+      <div className="flex items-end sm:col-span-2"><button type="submit" disabled={busy !== null} className="cockpit-btn cockpit-btn-primary disabled:opacity-50">{busy === "create" ? "Saving…" : "Save schedule"}</button></div>
     </form>
     {note && <p role={note.tone === "error" ? "alert" : "status"} className={`mt-3 text-xs ${note.tone === "error" ? "text-rose-300" : "text-zinc-300"}`}>{note.text}</p>}
 

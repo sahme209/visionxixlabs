@@ -38,12 +38,12 @@ export function EnvironmentsAsCodePanel() {
     <section aria-labelledby="environments-as-code-heading" className="mt-10 border-t border-white/8 pt-7">
       <h2 id="environments-as-code-heading" className="text-base font-medium">Environments as code</h2>
       <p className="mt-1 max-w-2xl text-sm leading-6 text-zinc-400">Keep environments in Git: download their names, tiers, order, tags and change windows as a file, change it in a pull request, then paste it here to preview and apply. A file never deletes an environment and never changes an existing environment&apos;s tier.</p>
-      <a href="/api/control/environments/file" className="mt-4 inline-flex min-h-9 items-center rounded-lg border border-white/12 px-3 text-sm text-zinc-200 hover:bg-white/5">Download environments file</a>
+      <a href="/api/control/environments/file" className="cockpit-btn mt-4">Download environments file</a>
       <label className="mt-5 block text-xs text-zinc-400" htmlFor="environments-file-text">Environments file (JSON)</label>
       <textarea id="environments-file-text" value={text} onChange={(e) => { setText(e.target.value); setPreview(null); }} rows={6} spellCheck={false} className="mt-2 w-full rounded-lg border border-white/10 bg-black/30 p-3 font-mono text-xs text-zinc-200" placeholder='{"kind":"v19.environments","version":1,"environments":[…]}' />
       <div className="mt-3 flex flex-wrap gap-3">
-        <button type="button" disabled={!text.trim() || busy} onClick={() => void send(false)} className="inline-flex min-h-9 items-center rounded-lg bg-zinc-100 px-3 text-sm font-medium text-zinc-950 disabled:opacity-50">Preview environments file</button>
-        {p && p.ops.length > 0 && p.refused.length === 0 && <button type="button" disabled={busy} onClick={() => void send(true)} className="inline-flex min-h-9 items-center rounded-lg border border-white/12 px-3 text-sm text-zinc-200 disabled:opacity-50">Apply {p.ops.length} {p.ops.length === 1 ? "change" : "changes"}</button>}
+        <button type="button" disabled={!text.trim() || busy} onClick={() => void send(false)} className="cockpit-btn cockpit-btn-primary disabled:opacity-50">Preview environments file</button>
+        {p && p.ops.length > 0 && p.refused.length === 0 && <button type="button" disabled={busy} onClick={() => void send(true)} className="cockpit-btn disabled:opacity-50">Apply {p.ops.length} {p.ops.length === 1 ? "change" : "changes"}</button>}
       </div>
       <div aria-live="polite" className="mt-3 text-sm">
         {p && <div className="space-y-2 text-zinc-300">

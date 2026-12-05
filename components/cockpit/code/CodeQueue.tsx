@@ -49,7 +49,7 @@ export function CodeQueuePanel({ data }: { data: WorkspaceQueue }) {
               <ul className="space-y-1.5">
                 {bucket.items.slice(0, SHOWN_PER_BUCKET).map((item) => (
                   <li key={`${item.repository.owner}/${item.repository.name}#${item.pull.number}`}>
-                    <Link href={codePullPath(item.repository.owner, item.repository.name, item.pull.number)} className="block rounded-lg border border-white/[0.06] px-2.5 py-1.5 hover:border-white/15 hover:bg-white/[0.03]">
+                    <Link href={codePullPath(item.repository.owner, item.repository.name, item.pull.number)} className="cockpit-btn block">
                       <span className="block truncate text-[13px] text-zinc-100"><span className="text-zinc-500">{item.repository.name}#{item.pull.number}</span> {item.pull.title}</span>
                       <span className="mt-0.5 flex flex-wrap gap-x-3 text-[12px] text-zinc-500">
                         <span className="truncate">{item.reason}</span>

@@ -118,7 +118,7 @@ export function WebhooksBoard() {
                   <label key={e.kind} className="mt-1.5 flex items-start gap-2 text-xs text-zinc-300"><input type="checkbox" checked={events.includes(e.kind)} onChange={() => setEvents(events.includes(e.kind) ? events.filter((k) => k !== e.kind) : [...events, e.kind])} className="mt-0.5" /><span><span className="font-mono text-zinc-200">{e.kind}</span><br /><span className="text-zinc-400">{e.description}</span></span></label>))}
               </div>))}</div>
           </fieldset>
-          <button type="submit" disabled={busy || !name.trim() || !url.trim() || events.length === 0} className="mt-4 inline-flex min-h-9 items-center rounded-lg bg-zinc-100 px-3 text-sm font-medium text-zinc-950 disabled:opacity-50">Add webhook</button>
+          <button type="submit" disabled={busy || !name.trim() || !url.trim() || events.length === 0} className="cockpit-btn cockpit-btn-primary mt-4 disabled:opacity-50">Add webhook</button>
           <p aria-live="polite" className="mt-2 text-sm text-amber-300">{message}</p>
         </form>
       ) : <p className="text-sm text-zinc-400">Only workspace owners and admins can change webhooks.</p>}

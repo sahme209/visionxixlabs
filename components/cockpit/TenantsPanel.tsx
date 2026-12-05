@@ -46,7 +46,7 @@ export function TenantsPanel() {
 
   return (
     <section className="mt-8">
-      {data?.canEdit && !draft && <button type="button" onClick={() => setDraft(structuredClone(EMPTY))} className="inline-flex min-h-9 items-center rounded-full bg-[#f3f3f3] px-4 text-sm text-black">Onboard a tenant</button>}
+      {data?.canEdit && !draft && <button type="button" onClick={() => setDraft(structuredClone(EMPTY))} className="cockpit-btn cockpit-btn-primary">Onboard a tenant</button>}
       {draft && (
         <form onSubmit={(e) => { e.preventDefault(); void onboard(); }} aria-label="Onboard a tenant" className="mt-4 space-y-3 rounded-xl border border-white/10 p-4 text-xs">
           <div className="grid gap-3 sm:grid-cols-4">
@@ -62,9 +62,9 @@ export function TenantsPanel() {
                 <select aria-label={`Tier ${i + 1}`} value={env.tier} onChange={(e) => setDraft({ ...draft, environments: draft.environments.map((x, j) => (j === i ? { ...x, tier: e.target.value } : x)) })} className="rounded-lg border border-white/10 bg-black/30 px-2 py-1.5 text-sm text-zinc-100">{["dev", "test", "qa", "uat", "stage", "preprod", "prod"].map((t) => <option key={t}>{t}</option>)}</select>
                 <button type="button" disabled={draft.environments.length === 1} onClick={() => setDraft({ ...draft, environments: draft.environments.filter((_, j) => j !== i) })} className="px-2 text-zinc-400 disabled:opacity-40">Remove</button>
               </div>))}
-            <button type="button" disabled={draft.environments.length >= 6} onClick={() => setDraft({ ...draft, environments: [...draft.environments, { suffix: "", tier: "dev" }] })} className="mt-2 rounded-full border border-white/15 px-3 py-1 text-zinc-200 disabled:opacity-40">Add environment</button>
+            <button type="button" disabled={draft.environments.length >= 6} onClick={() => setDraft({ ...draft, environments: [...draft.environments, { suffix: "", tier: "dev" }] })} className="cockpit-btn cockpit-btn-sm mt-2 disabled:opacity-40">Add environment</button>
           </fieldset>
-          <div className="flex gap-2"><button type="submit" className="min-h-9 rounded-full bg-[#f3f3f3] px-4 text-sm text-black">Onboard</button><button type="button" onClick={() => { setDraft(null); setIssues([]); }} className="min-h-9 px-3 text-sm text-zinc-400">Cancel</button></div>
+          <div className="flex gap-2"><button type="submit" className="cockpit-btn cockpit-btn-primary">Onboard</button><button type="button" onClick={() => { setDraft(null); setIssues([]); }} className="min-h-9 px-3 text-sm text-zinc-400">Cancel</button></div>
         </form>)}
       {error && <div role="alert" className="mt-3 text-sm text-amber-300">{error}{issues.length > 0 && <ul className="mt-1 list-disc pl-5 text-xs">{issues.map((x) => <li key={x}>{x}</li>)}</ul>}</div>}
       {data && data.tenants.length === 0 && !draft && <p className="mt-4 text-sm text-zinc-400">No tenants yet.</p>}
@@ -75,11 +75,11 @@ export function TenantsPanel() {
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div><p className="text-sm text-zinc-100">{t.name}{t.archived && <span className="ml-2 text-xs text-zinc-500">archived</span>}</p><p className="font-mono text-[12px] text-zinc-500">{t.slug} · {t.ring === null ? "no ring" : `ring ${t.ring}`}{t.contactEmail ? ` · ${t.contactEmail}` : ""}</p></div>
               {data.canEdit && !t.archived && <span className="flex gap-2 text-xs">
-                <button type="button" onClick={() => void patch(t.slug, { ring: (t.ring ?? -1) + 1 })} className="rounded-full border border-white/10 px-3 py-1 text-zinc-200">Later ring</button>
-                {data.isOwner && <button type="button" onClick={() => { if (window.confirm(`Archive ${t.name}? Its ${t.environments.length} environment(s) will take no new deployments, rollbacks or runbook runs. You can restore it later.`)) void patch(t.slug, { archived: true }); }} className="rounded-full border border-white/10 px-3 py-1 text-zinc-200">Archive</button>}
+                <button type="button" onClick={() => void patch(t.slug, { ring: (t.ring ?? -1) + 1 })} className="cockpit-btn cockpit-btn-sm">Later ring</button>
+                {data.isOwner && <button type="button" onClick={() => { if (window.confirm(`Archive ${t.name}? Its ${t.environments.length} environment(s) will take no new deployments, rollbacks or runbook runs. You can restore it later.`)) void patch(t.slug, { archived: true }); }} className="cockpit-btn cockpit-btn-sm">Archive</button>}
               </span>}
               {data.canEdit && data.isOwner && t.archived && <span className="flex gap-2 text-xs">
-                <button type="button" onClick={() => void patch(t.slug, { archived: false })} className="rounded-full border border-white/10 px-3 py-1 text-zinc-200">Restore</button>
+                <button type="button" onClick={() => void patch(t.slug, { archived: false })} className="cockpit-btn cockpit-btn-sm">Restore</button>
               </span>}
             </div>
             <ul className="mt-3 space-y-1.5 text-xs">{t.environments.map((e) => (

@@ -36,7 +36,7 @@ export async function SecretsSection({ organizationId, canManage, result }: { or
                 <span className="font-mono text-xs text-zinc-100">secret://v19/{r.name}</span>
                 <span className="block text-xs text-zinc-400">{r.environmentId ? envName.get(r.environmentId) ?? "Removed environment" : "Every environment"} · updated {r.updatedAt.toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })} · {r.lastReadAt ? `last read ${r.lastReadAt.toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })}` : "not read yet"}</span>
               </div>
-              {canManage && <form method="post" action="/api/control/services/secrets"><input type="hidden" name="action" value="delete" /><input type="hidden" name="id" value={r.id} /><button type="submit" className="rounded-full border border-white/15 px-3 py-1 text-xs text-zinc-200 hover:bg-white/5">Delete</button></form>}
+              {canManage && <form method="post" action="/api/control/services/secrets"><input type="hidden" name="action" value="delete" /><input type="hidden" name="id" value={r.id} /><button type="submit" className="cockpit-btn cockpit-btn-sm">Delete</button></form>}
             </li>))}
         </ul>)}
       {canManage && (
@@ -45,7 +45,7 @@ export async function SecretsSection({ organizationId, canManage, result }: { or
           <label className="text-xs text-zinc-400">Name<input name="name" required maxLength={63} pattern="[A-Za-z0-9][A-Za-z0-9._\-]{0,62}" placeholder="db_password" title="Saved in lowercase: DB_PASSWORD becomes db_password" className={`${input} font-mono`} /></label>
           <label className="text-xs text-zinc-400">Environment<select name="environmentId" className={input}><option value="">Every environment</option>{environments.map((e) => <option key={e.id} value={e.id}>{e.name}</option>)}</select></label>
           <label className="text-xs text-zinc-400 sm:col-span-2">Value (saving the same name and environment replaces it)<textarea name="value" required spellCheck={false} autoComplete="off" className={`${input} min-h-16 font-mono`} /></label>
-          <div className="sm:col-span-2"><button type="submit" className="inline-flex min-h-9 items-center rounded-full bg-[#f3f3f3] px-4 text-sm text-black hover:bg-white">Save secret</button></div>
+          <div className="sm:col-span-2"><button type="submit" className="cockpit-btn cockpit-btn-primary">Save secret</button></div>
         </form>)}
     </section>
   );
