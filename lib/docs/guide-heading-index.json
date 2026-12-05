@@ -191,7 +191,7 @@
     {
       "href": "/docs/releaseops",
       "source": "app/docs/releaseops/page.tsx",
-      "sourceSha256": "6d4dd4223962002510e5a61a2a15861dfca771d347885541ef8af153c72d49c8",
+      "sourceSha256": "da9879dbac9ede37cef8d56b02a92ca6295f43ac56af28397ffc4bea188a7d0e",
       "fields": [
         "ReleaseOps overview.",
         "ReleaseOps is the deployment-governance workflow inside V19 Agent. It records and coordinates work around existing source-control, CI/CD, infrastructure, change-management, and communication systems.",
@@ -615,7 +615,7 @@
     {
       "href": "/docs/settings",
       "source": "app/docs/settings/page.tsx",
-      "sourceSha256": "914614421854f39c4b333bb0dd68246bc282d34aa44e35bdf641d59f8de54094",
+      "sourceSha256": "f18d0bafa9851652d70a5fc00b73f26534bd75a4230d6b9386cc9b1860072e3c",
       "fields": [
         "Keep your profile and devices under control.",
         "Control → Settings & sessions contains Profile, Security and Sessions. Browser sign-in, workspace membership and paired desktop access are distinct.",

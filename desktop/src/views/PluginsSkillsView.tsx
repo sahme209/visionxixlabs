@@ -1,3 +1,4 @@
+import { BatchProviderConnections } from "../components/BatchProviderConnections";
 import {OutlookIntegrationCard} from '../components/OutlookIntegrationCard';
 import {SlackNotificationPanel} from '../components/SlackNotificationPanel';
 import {ConnectedActionsPanel} from '../components/ConnectedActionsPanel';
@@ -486,6 +487,7 @@ function PluginsSkillsSession({ initialFilter="all",onReturnToBot,onOpenSettings
         })}</tbody>
               </Fragment>;
             })}</table></div></section>}
+        {visibleProviders.length > 0 && (activeCategory === null || activeCategory === "Batch automation") && <BatchProviderConnections />}
 
         {showOutlook&&<section aria-label="Outlook app" className="mt-6 rounded-2xl border border-white/[0.07] bg-white/[0.018] p-5"><div className="flex items-center justify-between gap-4"><div className="flex items-center gap-3"><ProviderLogo provider="outlook"/><div><h2 className="text-sm font-medium text-zinc-100">Outlook</h2><p className="mt-1 text-xs text-zinc-500">Your existing mailbox and calendar connection. Reads and separately governed actions keep their current access checks.</p></div></div><button type="button" className="btn-secondary shrink-0 whitespace-nowrap" aria-expanded={outlookManager} onClick={()=>setOutlookManager(v=>!v)}>{outlookManager?'Close Outlook':'Open Outlook'}</button></div>{outlookManager&&<div className="mt-4"><OutlookIntegrationCard embedded/></div>}</section>}
 
