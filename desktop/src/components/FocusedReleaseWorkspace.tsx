@@ -1,6 +1,6 @@
 import { AlertTriangle, ArrowLeft, ArrowRight, Box, Search, X } from "lucide-react";
 import { StatusBadge, releaseRequestTone } from "./StatusBadge";
-import { useEffectEvent, useId, useImperativeHandle, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode, type Ref } from "react";
+import { useEffect, useEffectEvent, useId, useImperativeHandle, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode, type Ref } from "react";
 import { useSearchShortcut } from "../lib/useSearchShortcut";
 import { orderActionFirst, releaseRequestStage } from "../../../lib/ui/actionFirst";
 
@@ -35,6 +35,7 @@ const filters = [
   { id: "submitted", label: "Submitted" },
   { id: "closed", label: "Closed" },
 ] as const;
+export type ReleaseStateFilter = (typeof filters)[number]["id"];
 
 function focusReleaseDetails(panelId: string) {
   const panel = document.getElementById(panelId);
@@ -44,7 +45,7 @@ function focusReleaseDetails(panelId: string) {
 }
 
 /** Keep opened request panels mounted through filtering and selection changes. */
-export function FocusedReleaseWorkspace({ items, children, directoryContext, requestedRelease, requestedReleaseAvailable, focusRequestedRow = true, preserveDirectoryContext = false, renderSelectedActivity, searchShortcutActive = true, retainDisplayedRelease, observedAt }: {
+export function FocusedReleaseWorkspace({ items, children, directoryContext, requestedRelease, requestedReleaseAvailable, focusRequestedRow = true, preserveDirectoryContext = false, renderSelectedActivity, searchShortcutActive = true, retainDisplayedRelease, observedAt, statusRequest }: {
   items: ReleaseWorkspaceItem[];
   searchShortcutActive?: boolean;
   children: (item: ReleaseWorkspaceItem, closeButton: ReactNode, isOpen: boolean) => ReactNode;
@@ -56,11 +57,14 @@ export function FocusedReleaseWorkspace({ items, children, directoryContext, req
   preserveDirectoryContext?: boolean;
   retainDisplayedRelease?: Ref<() => void>;
   observedAt?: Date;
+  /** Show this release state (e.g. Submitted from a summary card). A new seq applies it again. */
+  statusRequest?: { status: ReleaseStateFilter; seq: number };
 }) {
   const prefix = useId();
   const [selected, setSelected] = useState<Pick<ReleaseWorkspaceItem, "id" | "version">>();
   const [detailsClosed, setDetailsClosed] = useState(false);
   const [status, setStatus] = useState<(typeof filters)[number]["id"]>("all");
+  useEffect(() => { if (statusRequest) { setStatus(statusRequest.status); setPage(0); } }, [statusRequest?.seq]); // eslint-disable-line react-hooks/exhaustive-deps
   const [search, setSearch] = useState("");
   const [environment, setEnvironment] = useState("");
   const [page, setPage] = useState<number>();
