@@ -330,7 +330,7 @@ it.each(["http", "network"])("invalidates the DAG catalog after a failed %s refr
   if(failure === "http") mock.dags.mockResolvedValue({ok:false,error:"private-provider-diagnostic"});
   else mock.dags.mockRejectedValue(new Error("private-provider-diagnostic"));
   fireEvent.click(screen.getByRole("button",{name:"Refresh Airflow workspace"}));
-  await screen.findByText(/DAG catalog could not be verified/);
+  await screen.findByText(/Couldn’t check the DAG catalog/);
   expect(screen.queryByRole("option",{name:"Batch DAG"})).toBeNull();
   expect((screen.getByRole("button",{name:"Run now"})as HTMLButtonElement).disabled).toBe(true);
   expect(screen.queryByText("private-provider-diagnostic")).toBeNull();
@@ -340,7 +340,7 @@ it("distinguishes an unavailable approval read from an empty approval queue and 
   fireEvent.click(screen.getByRole("tab",{name:/^Approvals/})); await screen.findByText("Synthetic restart");
   mock.automations.mockResolvedValue({ok:false,error:"private-history-diagnostic"});
   fireEvent.click(screen.getByRole("button",{name:"Refresh Airflow workspace"}));
-  await screen.findByText(/Automation history could not be verified/);
+  await screen.findByText(/Couldn’t check automation history/);
   expect(screen.queryByText("No actions are waiting for approval.")).toBeNull();
   expect(screen.queryByRole("button",{name:"Approve service restart"})).toBeNull();
 });
@@ -348,7 +348,7 @@ it("labels failed run history and refreshes real history after one reviewed manu
   mock.connection.mockResolvedValue({ok:true,data:{connected:true,status:"connected"}});
   mock.runs.mockResolvedValueOnce({ok:false,error:"upstream-secret"}).mockResolvedValue({ok:true,data:{runs:[{dagId:"batch-dag",dagRunId:"fresh-run",state:"queued"}]}});
   mock.trigger.mockResolvedValue({ok:true});
-  render(createElement(AirflowAutomationView)); await screen.findByText(/Run history could not be verified/);
+  render(createElement(AirflowAutomationView)); await screen.findByText(/Couldn’t check run history/);
   fireEvent.click(screen.getByRole("button",{name:"Run now"}));
   expect(mock.trigger).not.toHaveBeenCalled();
   expect(screen.getByRole("alertdialog",{name:"Run Airflow DAG"})).toBeTruthy();
@@ -403,7 +403,7 @@ it("retains an automation draft through pending, failed and recovered catalog re
  fireEvent.click(screen.getByRole('button',{name:'Refresh Airflow workspace'}));
  expect((screen.getByLabelText('Name')as HTMLInputElement).value).toBe('Preserve this rule draft');
  expect((screen.getByRole('button',{name:'Create automation'})as HTMLButtonElement).disabled).toBe(true);
- await act(async()=>pending.resolve({ok:false,error:'provider_unavailable'}));await screen.findByText(/DAG catalog could not be verified/);
+ await act(async()=>pending.resolve({ok:false,error:'provider_unavailable'}));await screen.findByText(/Couldn’t check the DAG catalog/);
  expect((screen.getByLabelText('Name')as HTMLInputElement).value).toBe('Preserve this rule draft');
  fireEvent.click(screen.getByRole('button',{name:'Refresh Airflow workspace'}));await screen.findByRole('option',{name:'Batch DAG'});
  expect((screen.getByLabelText('Name')as HTMLInputElement).value).toBe('Preserve this rule draft');expect(mock.create).not.toHaveBeenCalled();
@@ -436,12 +436,12 @@ it("counts only unique recent runs for the selected DAG and clears the count on 
   fireEvent.click(refresh);
   expect(screen.queryByText("2 recent runs shown · 1 failed")).toBeNull();
   await act(async () => pending.resolve({ok:true,data:{runs:[first, first]}}));
-  await screen.findByText(/Run history could not be verified/);
+  await screen.findByText(/Couldn’t check run history/);
   expect(screen.queryByText("fixture-failure")).toBeNull();
   expect(document.activeElement).toBe(refresh);
   fireEvent.click(refresh);
   await waitFor(() => expect(mock.runs).toHaveBeenCalledTimes(3));
-  await screen.findByText(/Run history could not be verified/);
+  await screen.findByText(/Couldn’t check run history/);
   expect(screen.queryByText("foreign-run")).toBeNull();
   expect(mock.trigger).not.toHaveBeenCalled();
 });

@@ -696,13 +696,17 @@ it('opens the existing browser audit log from Settings and shows a retryable lau
   expect(audit.getAttribute('aria-describedby')).toBe('settings-audit-scope');
   audit.focus();
   fireEvent.click(audit);
-  await screen.findByText('The audit log could not be opened. Try again.');
+  await screen.findByText("Couldn't open the audit log");
   expect(document.activeElement).toBe(audit);
   expect(ports.open).toHaveBeenCalledWith('https://desktop-fixture.invalid/control/audit-security');
   fireEvent.click(audit);
-  await waitFor(() => expect(screen.queryByText('The audit log could not be opened. Try again.')).toBeNull());
+  await waitFor(() => expect(screen.queryByText("Couldn't open the audit log")).toBeNull());
   expect(ports.open).toHaveBeenCalledTimes(2);
   expect(requests.every(request => request.method === 'GET' || request.method === 'HEAD')).toBe(true);
+  const pages = screen.getByRole('tablist', {name: 'Audit pages'});
+  expect(within(pages).getAllByRole('tab').map(tab => tab.textContent)).toEqual(['Log and export', 'Evidence packs', 'Retention and holds', 'SIEM streams']);
+  fireEvent.click(within(pages).getByRole('tab', {name: /Evidence packs/}));
+  expect(screen.queryByRole('button', {name: 'View audit log'})).toBeNull();
 });
 
 it('shows the Settings membership failure without sample names', async () => {
