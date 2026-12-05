@@ -41,6 +41,7 @@ export const AUDIT_SUBJECT_KINDS = [
   "workspace",
   "privileged_access",
   "access_review",
+  "evidence_schedule",
 ] as const;
 export type AuditSubjectKind = (typeof AUDIT_SUBJECT_KINDS)[number];
 

@@ -78,6 +78,9 @@ export type WebhookEventKind =
   | "access.elevation_activated"
   | "access.break_glass"
   | "access.review_completed"
+  // Scheduled evidence delivery: a signed regulator pack was delivered, or could not be
+  | "evidence.pack_delivered"
+  | "evidence.delivery_failed"
   // A test delivery an admin sends from the Webhooks page; sent once, never retried
   | "webhook.ping";
 
@@ -128,6 +131,8 @@ export const WEBHOOK_EVENT_KINDS: ReadonlyArray<WebhookEventKind> = [
   "access.elevation_activated",
   "access.break_glass",
   "access.review_completed",
+  "evidence.pack_delivered",
+  "evidence.delivery_failed",
   "webhook.ping",
 ];
 const ALL_KINDS: ReadonlySet<string> = new Set<WebhookEventKind>(WEBHOOK_EVENT_KINDS);

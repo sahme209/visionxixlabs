@@ -991,6 +991,30 @@ func (c *Client) GetAccessReviewCertification(ctx context.Context, id string) (j
 	return out.Data, nil
 }
 
+// ListEvidenceSchedules returns scheduled regulator evidence packs and recent deliveries as raw JSON
+// ({ schedules, deliveries, destinations }). Required scope: audit:read. Read-only.
+func (c *Client) ListEvidenceSchedules(ctx context.Context) (json.RawMessage, error) {
+	var out struct {
+		Data json.RawMessage `json:"data"`
+	}
+	if err := c.do(ctx, "GET", "/api/v1/compliance/evidence-schedules", nil, &out); err != nil {
+		return nil, err
+	}
+	return out.Data, nil
+}
+
+// GetEvidenceDelivery returns one delivered pack with V19's RS256 signature over its digest (audience
+// v19:evidence-delivery, verify at <issuer>/jwks) as raw JSON. Required scope: audit:read.
+func (c *Client) GetEvidenceDelivery(ctx context.Context, deliveryID string) (json.RawMessage, error) {
+	var out struct {
+		Data json.RawMessage `json:"data"`
+	}
+	if err := c.do(ctx, "GET", "/api/v1/compliance/evidence-schedules?deliveryId="+url.QueryEscape(deliveryID), nil, &out); err != nil {
+		return nil, err
+	}
+	return out.Data, nil
+}
+
 // CertificateInput adds or refreshes a certificate: a public PEM chain, or a Host (and Port) V19 checks
 // daily. Private keys are refused.
 type CertificateInput struct {

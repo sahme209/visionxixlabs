@@ -48,6 +48,8 @@ export const WEBHOOK_EVENT_CATALOG: readonly WebhookEventEntry[] = [
   { kind: "access.elevation_activated", group: "Workspace", description: "Time-limited higher access was approved and started." },
   { kind: "access.break_glass", group: "Workspace", description: "Someone used break-glass access; it needs review." },
   { kind: "access.review_completed", group: "Workspace", description: "An access review was completed and signed." },
+  { kind: "evidence.pack_delivered", group: "Workspace", description: "A scheduled regulator evidence pack was signed and delivered." },
+  { kind: "evidence.delivery_failed", group: "Workspace", description: "A scheduled evidence pack could not be built or written to your bucket." },
   { kind: "billing.threshold_crossed", group: "Billing", description: "AI usage crossed a billing threshold." },
   { kind: "billing.quota_exhausted", group: "Billing", description: "A usage quota ran out." },
   { kind: "eval.regression_detected", group: "Quality", description: "An evaluation found a regression." },

@@ -363,6 +363,16 @@ class VisionXIXLabs:
         RS256 signature verifiable at <issuer>/jwks). Scope: audit:read."""
         return self._get(f"/api/v1/access-reviews?id={quote(campaign_id, safe='')}")
 
+    def list_evidence_schedules(self) -> Dict[str, Any]:
+        """GET /api/v1/compliance/evidence-schedules — scheduled regulator evidence packs and recent deliveries.
+        Scope: audit:read. Read-only."""
+        return self._get("/api/v1/compliance/evidence-schedules")
+
+    def get_evidence_delivery(self, delivery_id: str) -> Dict[str, Any]:
+        """GET /api/v1/compliance/evidence-schedules?deliveryId= — one delivered pack with V19's RS256 signature
+        over its digest (audience v19:evidence-delivery, verify at <issuer>/jwks). Scope: audit:read."""
+        return self._get(f"/api/v1/compliance/evidence-schedules?deliveryId={quote(delivery_id, safe='')}")
+
     def list_certificates(self, environment: Optional[str] = None) -> Dict[str, Any]:
         """GET /api/v1/certificates — tracked TLS certificates, soonest expiry first. Scope: cert:read."""
         return self._get("/api/v1/certificates" + (f"?environment={quote(environment, safe='')}" if environment else ""))

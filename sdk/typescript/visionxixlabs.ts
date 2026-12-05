@@ -165,6 +165,9 @@ export interface AuditStreamInput { name: string; kind: AuditStreamKind; url?: s
 export interface PrivilegedAccessGrant { id: string; userId: string; userLabel: string; role: "admin" | "operator" | "security_reviewer" | "finance_viewer"; reason: string; ticket: string | null; minutes: number; status: "pending" | "active" | "denied" | "cancelled" | "expired" | "revoked" | "lapsed"; breakGlass: boolean; requestedAt: string; decidedByUserId: string | null; decidedAt: string | null; decisionNote: string | null; activatedAt: string | null; expiresAt: string | null; minutesLeft: number; endedAt: string | null; endReason: string | null; reviewedByUserId: string | null; reviewedAt: string | null; reviewNote: string | null; needsReview: boolean }
 export interface PrivilegedAccessPolicy { enabled: boolean; maxMinutes: number; allowedRoles: Array<PrivilegedAccessGrant["role"]>; breakGlass: boolean; requireTicket: boolean }
 export interface AccessReviewCampaign { id: string; name: string; status: "open" | "completed" | "cancelled"; dueAt: string | null; overdue: boolean; unusedDays: number; createdAt: string; createdByUserId: string; completedAt: string | null; completedByUserId: string | null; digest: string | null; signed: boolean; progress: { total: number; decided: number; pending: number; keep: number; revoke: number; change: number; percent: number } }
+export interface EvidenceSchedule { id: string; name: string; framework: "dora" | "sox" | "soc2" | "pci" | "iso27001" | "hipaa" | "hitrust"; cadence: "monthly" | "quarterly" | "annual"; destinationStream: string | null; enabled: boolean; nextRunAt: string; lastRunAt: string | null; lastStatus: string | null; lastError: string | null; createdByUserId: string; createdAt: string }
+export interface EvidenceDelivery { id: string; scheduleId: string; scheduleName: string; framework: string; period: string; from: string; to: string; digest: string | null; signed: boolean; status: "delivered" | "stored" | "failed"; objectKey: string | null; error: string | null; trigger: "schedule" | "manual"; createdAt: string }
+export interface EvidenceDeliveryPack { format: "v19.evidence-delivery.v1"; delivery: EvidenceDelivery; pack: Record<string, unknown> | null; signature: { algorithm: "RS256"; jws: string } | null }
 export interface AccessReviewCertification { format: "v19.access-review-certification.v1"; organizationId: string; campaign: { id: string; name: string; createdAt: string; createdByUserId: string; dueAt: string | null; unusedDays: number; completedAt: string; completedByUserId: string }; totals: AccessReviewCampaign["progress"] & { followedRecommendation: number }; items: Array<{ userId: string; userLabel: string; role: string; customRoleId: string | null; grantedAt: string | null; lastActivityAt: string | null; recommendation: string; reason: string; decision: string; newRole: string | null; decidedByUserId: string | null; decidedAt: string | null; note: string | null; applyResult: string | null }>; digest: { algorithm: "sha256"; value: string }; signature: { algorithm: "RS256"; jws: string; keyId: string; issuer: string; jwksUri: string; audience: "v19:access-review" } | null; verification: { digestMatchesStoredRecord: boolean } }
 export interface AuditStream { name: string; kind: AuditStreamKind; url: string; site: string | null; config: Record<string, string> | null; issuer?: string; subject?: string; label: string; verification: "standard" | "preview"; enabled: boolean; hasToken: boolean; deliveredThrough: string; deliveredCount: number; consecutiveFailures: number; lastDeliveredAt: string | null; lastError: string | null; createdBy: string; updatedAt: string }
 export interface DeploymentOutputs { id: string; environmentId: string; outputs: Record<string, string>; promotedFrom: { id: string; environmentId: string; outputs: Record<string, string> } | null }
@@ -634,6 +637,16 @@ export class VisionXIXLabs {
   /** GET /api/v1/access-reviews?id= — a completed review's certification report, with its SHA-256 digest and V19's RS256 signature (verify at `<issuer>/jwks`). Scope: audit:read. */
   getAccessReviewCertification(id: string): Promise<{ ok: true; data: AccessReviewCertification }> {
     return this.get(`/api/v1/access-reviews?id=${encodeURIComponent(id)}`);
+  }
+
+  /** GET /api/v1/compliance/evidence-schedules — scheduled regulator evidence packs and recent deliveries. Scope: audit:read. Read-only. */
+  listEvidenceSchedules(): Promise<{ ok: true; data: { schedules: EvidenceSchedule[]; deliveries: EvidenceDelivery[]; destinations: string[] } }> {
+    return this.get("/api/v1/compliance/evidence-schedules");
+  }
+
+  /** GET /api/v1/compliance/evidence-schedules?deliveryId= — one delivered pack with V19's RS256 signature over its digest (audience `v19:evidence-delivery`, verify at `<issuer>/jwks`). Scope: audit:read. */
+  getEvidenceDelivery(deliveryId: string): Promise<{ ok: true; data: EvidenceDeliveryPack }> {
+    return this.get(`/api/v1/compliance/evidence-schedules?deliveryId=${encodeURIComponent(deliveryId)}`);
   }
 
   /** GET /api/v1/certificates — tracked TLS certificates, soonest expiry first, optionally for one environment. Scope: cert:read. */
