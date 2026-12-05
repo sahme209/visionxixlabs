@@ -18,15 +18,15 @@ export interface ObjectSinkDeps {
   fetchImpl: typeof fetch;
   sign: (claims: object) => Promise<string | null>;
   /** Writes one object to S3 with temporary credentials. Injected in tests. */
-  s3Put: (input: { region: string; bucket: string; key: string; body: string; credentials: { accessKeyId: string; secretAccessKey: string; sessionToken: string } }) => Promise<void>;
+  s3Put: (input: { region: string; bucket: string; key: string; body: string; contentType?: string; credentials: { accessKeyId: string; secretAccessKey: string; sessionToken: string } }) => Promise<void>;
 }
 
 export const defaultObjectSinkDeps: ObjectSinkDeps = {
   fetchImpl: fetch,
   sign: signDeployToken,
-  s3Put: async ({ region, bucket, key, body, credentials }) => {
+  s3Put: async ({ region, bucket, key, body, contentType, credentials }) => {
     const client = new S3Client({ region, credentials, maxAttempts: 1, followRegionRedirects: false });
-    await client.send(new PutObjectCommand({ Bucket: bucket, Key: key, Body: body, ContentType: "application/x-ndjson" }));
+    await client.send(new PutObjectCommand({ Bucket: bucket, Key: key, Body: body, ContentType: contentType ?? "application/x-ndjson" }));
   },
 };
 
@@ -49,15 +49,22 @@ const ok2xx = (r: { status: number | null }) => r.status !== null && r.status >=
  * it is traded for is used for this object only and never stored.
  */
 export async function sendAuditObject(input: { kind: ObjectStreamKind; config: ObjectStreamConfig; workspaceId: string; streamName: string; rows: readonly AuditExportRow[]; now: Date }, deps: ObjectSinkDeps = defaultObjectSinkDeps): Promise<ObjectSendResult> {
-  const { kind, config, workspaceId, streamName, rows, now } = input;
+  const { config, workspaceId, rows } = input;
   if (rows.length === 0) return { ok: false, error: "empty_batch" };
+  return putAuditObject({ ...input, key: objectKey(config.prefix, workspaceId, rows[0]), body: ndjsonBody(workspaceId, rows), contentType: "application/x-ndjson" }, deps);
+}
+
+/**
+ * Writes one object (any key and body) to an object-storage audit stream's bucket, with the same
+ * short-lived federated identity as audit batches. Used by audit batches and scheduled evidence packs.
+ */
+export async function putAuditObject(input: { kind: ObjectStreamKind; config: ObjectStreamConfig; workspaceId: string; streamName: string; key: string; body: string; contentType: string; now: Date }, deps: ObjectSinkDeps = defaultObjectSinkDeps): Promise<ObjectSendResult> {
+  const { kind, config, workspaceId, streamName, key, body, contentType, now } = input;
   const iat = Math.floor(now.getTime() / 1000);
   const claims = { iss: issuerUrl(), sub: streamSubject(workspaceId, streamName), aud: tokenAudience(kind, config), iat, nbf: iat - 5, exp: iat + TOKEN_TTL_SECONDS, jti: randomUUID(), v19_org: workspaceId, audit_stream: streamName };
   let token: string | null;
   try { token = await deps.sign(claims); } catch { token = null; }
   if (!token) return { ok: false, error: "issuer_not_configured" };
-  const key = objectKey(config.prefix, workspaceId, rows[0]);
-  const body = ndjsonBody(workspaceId, rows);
 
   if (kind === "s3") {
     const c = config as S3Config;
@@ -68,7 +75,7 @@ export async function sendAuditObject(input: { kind: ObjectStreamKind; config: O
     const credentials = { accessKeyId: pick("AccessKeyId") ?? "", secretAccessKey: pick("SecretAccessKey") ?? "", sessionToken: pick("SessionToken") ?? "" };
     if (!credentials.accessKeyId || !credentials.secretAccessKey || !credentials.sessionToken) return { ok: false, error: "aws_sts_unreadable" };
     try {
-      await deps.s3Put({ region: c.region, bucket: c.bucket, key, body, credentials });
+      await deps.s3Put({ region: c.region, bucket: c.bucket, key, body, contentType, credentials });
     } catch (err) {
       const status = (err as { $metadata?: { httpStatusCode?: number } })?.$metadata?.httpStatusCode;
       return { ok: false, error: status ? `s3_put_http_${status}` : "s3_put_failed" };
@@ -84,7 +91,7 @@ export async function sendAuditObject(input: { kind: ObjectStreamKind; config: O
     let accessToken: unknown;
     try { accessToken = (JSON.parse(entra.text) as { access_token?: unknown }).access_token; } catch { accessToken = undefined; }
     if (typeof accessToken !== "string" || !accessToken) return { ok: false, error: "azure_token_unreadable" };
-    const put = await call(deps.fetchImpl, azureBlobUrl(c, key), { method: "PUT", headers: { Authorization: `Bearer ${accessToken}`, "x-ms-version": "2023-11-03", "x-ms-blob-type": "BlockBlob", "Content-Type": "application/x-ndjson" }, body });
+    const put = await call(deps.fetchImpl, azureBlobUrl(c, key), { method: "PUT", headers: { Authorization: `Bearer ${accessToken}`, "x-ms-version": "2023-11-03", "x-ms-blob-type": "BlockBlob", "Content-Type": contentType }, body });
     return ok2xx(put) ? { ok: true, key } : { ok: false, error: failure("azure_blob_put", put) };
   }
 
@@ -100,6 +107,6 @@ export async function sendAuditObject(input: { kind: ObjectStreamKind; config: O
     try { accessToken = (JSON.parse(imp.text) as { accessToken?: unknown }).accessToken; } catch { accessToken = undefined; }
     if (typeof accessToken !== "string" || !accessToken) return { ok: false, error: "gcp_impersonation_unreadable" };
   }
-  const put = await call(deps.fetchImpl, gcsUploadUrl(c, key), { method: "POST", headers: { Authorization: `Bearer ${accessToken}`, "Content-Type": "application/x-ndjson" }, body });
+  const put = await call(deps.fetchImpl, gcsUploadUrl(c, key), { method: "POST", headers: { Authorization: `Bearer ${accessToken}`, "Content-Type": contentType }, body });
   return ok2xx(put) ? { ok: true, key } : { ok: false, error: failure("gcs_upload", put) };
 }
