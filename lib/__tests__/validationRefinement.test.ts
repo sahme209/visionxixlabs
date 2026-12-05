@@ -6,18 +6,20 @@ vi.mock('@tauri-apps/api/core',()=>({invoke:vi.fn()}));
 import {Sidebar} from '../../desktop/src/components/Sidebar';
 import {applyDesktopPreferences,type DesktopPreferences} from '../../desktop/src/lib/preferences';
 afterEach(()=>{cleanup();vi.unstubAllGlobals();delete document.documentElement.dataset.theme;});
-it('keeps workspace, resources and bottom destinations separate in the menu without losing routes',()=>{
- const go=vi.fn(),close=vi.fn();render(createElement(Sidebar,{activeView:'agent',onNavigate:go,open:true,onClose:close}));
+it('keeps admin, cockpit and help in the menu without repeating the tab row',()=>{
+ const go=vi.fn(),close=vi.fn(),settings=vi.fn(),docs=vi.fn(),commands=vi.fn();
+ render(createElement(Sidebar,{activeView:'agent',onNavigate:go,open:true,onClose:close,onOpenSettings:settings,onOpenDocs:docs,onOpenCommands:commands}));
  const menu=screen.getByRole('dialog',{name:'Navigation menu'});
- const workspace=within(menu).getByRole('navigation',{name:'V19 workspace'});
- expect(within(workspace).getAllByRole('button').map(x=>x.textContent)).toEqual(['Deployments','Tickets','Agent','Runbooks','Repositories','Batches','Apps & Skills']);
- const utility=screen.getByRole('navigation',{name:'Workspace utilities'});
- expect(within(utility).getAllByRole('button').map(x=>x.textContent)).toEqual(['Documentation','Settings']);
- fireEvent.click(screen.getByRole('button',{name:'Deployments'}));expect(go).toHaveBeenCalledWith('deployment-requests');expect(close).toHaveBeenCalledTimes(1);
- fireEvent.click(screen.getByRole('button',{name:'Tickets'}));expect(go).toHaveBeenCalledWith('tickets');
- fireEvent.click(screen.getByRole('button',{name:'Runbooks'}));expect(go).toHaveBeenCalledWith('axiom-bot');
- fireEvent.click(screen.getByRole('button',{name:'Batches'}));expect(go).toHaveBeenCalledWith('airflow-automation');
- fireEvent.keyDown(menu,{key:'Escape'});expect(close).toHaveBeenCalledTimes(5);
+ for(const tab of ['Deployments','Tickets','Agent','Runbooks','Repositories','Batches','Apps & Skills'])expect(within(menu).queryByRole('button',{name:tab})).toBeNull();
+ const admin=within(menu).getByRole('navigation',{name:'Workspace admin'});
+ expect(within(admin).getAllByRole('button').map(x=>x.textContent)).toEqual(['Team & permissions','Environments','Approval checks','Privileged access','Audit','API keys','Integrations','Plan & usage']);
+ fireEvent.click(within(admin).getByRole('button',{name:'Environments'}));expect(settings).toHaveBeenCalledWith('environments');expect(close).toHaveBeenCalledTimes(1);
+ const cockpit=within(menu).getByRole('navigation',{name:'Web cockpit'});
+ expect(within(cockpit).getByRole('button',{name:'Governance (opens in your browser)'})).toBeTruthy();
+ const help=within(menu).getByRole('navigation',{name:'Help'});
+ fireEvent.click(within(help).getByRole('button',{name:/Documentation/}));expect(docs).toHaveBeenCalledTimes(1);
+ fireEvent.keyDown(menu,{key:'Escape'});expect(close).toHaveBeenCalledTimes(3);
+ expect(go).not.toHaveBeenCalled();
 });
 it('keeps the closed menu out of the way and out of the accessibility tree',()=>{
  render(createElement(Sidebar,{activeView:'agent',onNavigate:vi.fn()}));
