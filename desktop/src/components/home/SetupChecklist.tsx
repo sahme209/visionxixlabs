@@ -72,8 +72,8 @@ export function SetupChecklist({ workspace, active = true, onOpen, read = readSe
     </div>
     <div className="studio-home-setup-sample">
       <div>
-        <h3>See it work first: a sample deploy in 2 minutes</h3>
-        <p>Sample service and people. Request production, watch your own approval get refused, approve as a second person and get a receipt. Nothing is deployed.</p>
+        <h3>See it work first: three sample scenarios</h3>
+        <p>An approved release, a bad release that rolls itself back, and a change freeze. Sample service and people, a tamper-evident receipt at the end of each. Nothing is deployed.</p>
       </div>
       <button type="button" className={sampleOpen ? "studio-home-setup-secondary" : "studio-home-setup-primary"} aria-expanded={sampleOpen} onClick={() => setSampleOpen(open => !open)}>{sampleOpen ? "Close sample" : "Try the sample deploy"}</button>
     </div>
