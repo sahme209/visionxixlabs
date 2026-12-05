@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { FileText, Search } from "lucide-react";
 import { findFiles } from "@/lib/integrations/forgejo/fileFinder";
+import { isTypingTarget, readSingleKeyShortcuts } from "@/components/cockpit/CockpitCommandMenu";
 
 /**
  * "Go to file": type part of a path, arrow to a result, Enter to open it.
@@ -66,18 +67,31 @@ function Highlighted({ path, positions }: { path: string; positions: number[] })
 }
 
 /** Press "t" anywhere on a repository page (outside a text field) to open Go to file. */
-export function GoToFileShortcut({ href }: { href: string }) {
+/**
+ * One single-key shortcut on a V19 Code page (GitHub's `t` and `/`). Follows
+ * the cockpit's rules: off when single-key shortcuts are turned off, never
+ * while typing or with a dialog open, and never as the second key of a
+ * "g then letter" jump.
+ */
+export function CodeShortcut({ keyName, href }: { keyName: string; href: string }) {
   const router = useRouter();
   useEffect(() => {
+    let lastG = 0;
     function onKey(event: globalThis.KeyboardEvent) {
-      if (event.key !== "t" || event.metaKey || event.ctrlKey || event.altKey) return;
-      const target = event.target as HTMLElement | null;
-      if (target && (target.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName))) return;
+      if (event.isComposing || event.metaKey || event.ctrlKey || event.altKey) return;
+      const afterG = Date.now() - lastG <= 1500;
+      lastG = event.key.toLowerCase() === "g" && !event.shiftKey ? Date.now() : 0;
+      if (event.key !== keyName || afterG || event.defaultPrevented) return;
+      if (isTypingTarget(event.target) || document.activeElement?.closest('[aria-modal="true"]') || !readSingleKeyShortcuts()) return;
       event.preventDefault();
       router.push(href);
     }
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [href, router]);
+  }, [keyName, href, router]);
   return null;
+}
+
+export function GoToFileShortcut({ href }: { href: string }) {
+  return <CodeShortcut keyName="t" href={href} />;
 }

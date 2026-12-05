@@ -1,7 +1,8 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
-import { Archive, BarChart3, BookMarked, CircleDot, Copy, ExternalLink, GitPullRequest, Code2, KanbanSquare, Lock, PlayCircle, RefreshCw } from "lucide-react";
-import { codeActionsPath, codeBoardPath, codeInsightsPath, codeIssuesPath, codePullsPath, codeRepoPath } from "@/lib/integrations/forgejo/codePaths";
+import { Archive, BarChart3, BookMarked, CircleDot, Copy, ExternalLink, GitPullRequest, Code2, KanbanSquare, Lock, PlayCircle, RefreshCw, Search } from "lucide-react";
+import { CodeShortcut } from "./CodeFinder";
+import { codeActionsPath, codeBoardPath, codeInsightsPath, codeIssuesPath, codePullsPath, codeRepoPath, codeSearchPath } from "@/lib/integrations/forgejo/codePaths";
 import type { CodeRepository } from "@/lib/integrations/forgejo/forgejoCodeClient";
 import { CopyText } from "./CodeClientBits";
 
@@ -68,6 +69,7 @@ export function CodeRepoHeader({ owner, name, repo, active, trail }: { owner: st
   );
   return (
     <header className="border-b border-white/10">
+      <CodeShortcut keyName="/" href={codeSearchPath(`repo:${owner}/${name} `)} />
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2">
@@ -81,6 +83,12 @@ export function CodeRepoHeader({ owner, name, repo, active, trail }: { owner: st
         </div>
         {repo && (
           <div className="flex flex-wrap items-center gap-2">
+            <form action="/control/code/search" role="search" className="flex items-center gap-1.5 rounded-lg border border-white/12 bg-black/30 px-2 py-1 focus-within:border-sky-400/50">
+              <input type="hidden" name="repo" value={`${owner}/${name}`} />
+              <Search aria-hidden className="h-3.5 w-3.5 text-zinc-500" />
+              <label className="sr-only" htmlFor="code-repo-search">Search this repository&apos;s code</label>
+              <input id="code-repo-search" name="q" placeholder="Search this repository" className="w-40 bg-transparent text-xs text-zinc-100 outline-none placeholder:text-zinc-500" />
+            </form>
             {repo.cloneUrl && <CopyText text={repo.cloneUrl} label="Copy clone URL" icon={<Copy aria-hidden className="h-3.5 w-3.5" />} />}
             <a href={repo.htmlUrl} target="_blank" rel="noreferrer noopener" className="inline-flex items-center gap-1.5 rounded-lg border border-white/12 px-2.5 py-1 text-xs text-zinc-200 hover:bg-white/5">Open on server<ExternalLink aria-hidden className="h-3 w-3" /></a>
           </div>

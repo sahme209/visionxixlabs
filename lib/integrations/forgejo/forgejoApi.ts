@@ -101,6 +101,23 @@ export function createForgejoApi(credential: ForgejoCredential, opts: ForgejoApi
       }
     },
 
+    /** GET raw bytes (an archive). Returns null when it is larger than `limit` bytes; 404 throws forgejo_not_found. */
+    async getBytes(path: string, query: Record<string, string>, limit: number, ms = 30_000): Promise<Uint8Array | null> {
+      const { response, signal } = await send(path, query, { method: "GET", accept: "application/octet-stream" }, ms);
+      if (response.status !== 200) fail(response, false);
+      const declared = Number(response.headers.get("content-length"));
+      if (Number.isFinite(declared) && declared > limit) {
+        void response.body?.cancel().catch(() => {});
+        return null;
+      }
+      try {
+        return await readBoundedGithubBody(response, signal, limit);
+      } catch (error) {
+        if (error instanceof Error && /too_large|limit|too large|exceed/i.test(error.message)) return null;
+        throw error;
+      }
+    },
+
     /** POST/PATCH JSON; returns the parsed body when there is one. */
     async write(method: "POST" | "PATCH" | "PUT", path: string, body: unknown): Promise<unknown> {
       const { response, signal } = await send(path, {}, { method, body, accept: "application/json" }, 30_000);

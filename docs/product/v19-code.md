@@ -30,7 +30,8 @@ are existing deployment tools).
 | Dependabot, code scanning, secret scanning and push protection, SBOM | Renovate, OSV, Semgrep, Gitleaks, Syft; findings gate deploys | 4 |
 | Pages | Homeport hosting platform | 4 |
 | SSO (SAML/OIDC), SCIM | Forgejo OIDC + V19 sign-in | 4 |
-| Larger/GPU runners, Discussions, Gists, advisories, code search | Build/wrap | 5 |
+| Larger/GPU runners, Discussions, Gists, advisories | Build/wrap | 5 |
+| Code search across repositories | V19 search over each default branch's snapshot, plus pull request and issue search (Cockpit → Code → Search) | done |
 | Copilot review, chat and coding agent | V19 AI, inside the customer's network, agents behind the V19 guard | 5 |
 | Codespaces | devcontainers + open-source code-server on the customer's servers | 5 |
 | Environments, releases, secrets, attestations, Insights, Marketplace | Already in V19 | done |
@@ -250,6 +251,32 @@ Samir: "take things to the very next advanced, powerful level". First big step f
 Live-tested against the CarPilot rehearsal server: five open pull requests sorted (all *Checks failing*,
 which matched their cancelled CI), 242 files indexed on main, an unknown branch refused, the change
 record for #2 exported and audited, and the cross-repository board placed all five issues.
+
+## Search across repositories (December 5, 2026)
+
+`/control/code/search` searches **code** on every registered repository's default branch, plus
+**pull requests** and **issues**. Press `/` on any Code page; each repository header has *Search this
+repository* (adds `repo:owner/name`).
+
+- Syntax: words (all on one line), `"exact phrase"`, `/regex/`, `repo:`, `path:`, `lang:`/`ext:`,
+  `case:yes`. One-letter searches, broken regexes and ones with nested repeats or over 120
+  characters are refused (they could run too long on the server). Parsing and matching are pure
+  (`codeSearch.ts`).
+- Gitea/Forgejo have no code-search API, so V19 downloads each repository's snapshot once per
+  commit (`GET /api/v1/repos/{o}/{r}/archive/{sha}.tar.gz`, at most 25 MB compressed and 80 MB
+  unpacked; files over 512 KB and binaries skipped; first 20,000 files) and keeps it in memory
+  (`tarArchive.ts`, `forgejoSearch.ts`). A push to the default branch makes the next search read the
+  new commit. Results: file-name hits first, then most matching lines; 100 files, 5 lines each.
+  Unreachable, too-large and partly read repositories are named on the page.
+- Pull requests and issues use the server's issue index (`/repos/issues/search`), filtered to the
+  workspace's registered repositories, newest first.
+- `/` and `t` follow the cockpit's keyboard rules: off with single-key shortcuts, never while typing,
+  never as the second key of `g` then a letter (listed in the shortcuts sheet and on /accessibility).
+
+Live test (Gitea 1.25.5, CarPilot): `process.env lang:ts` matched 11 of 87 TypeScript files in
+0.1 s (first, uncached read ~0.2 s for 242 files); `"export default" lang:ts` 26 files; `README`
+found by name; a nested-repeat regex and a one-letter search refused; issue search for *Receipt*
+returned the three matching issues and *receipt* in pull requests the one open pull request.
 
 Actions live test (December 5, 2026, Gitea 1.25.5 with an act_runner): 25 runs listed with the
 right totals; *Failed* returned only run 22 and *Succeeded* runs 21, 20, 19; run 22's log put the

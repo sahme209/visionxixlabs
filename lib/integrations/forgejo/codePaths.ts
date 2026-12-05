@@ -118,3 +118,15 @@ export function v19RunPathForTarget(targetUrl: string | null, serverOrigin: stri
     return null;
   }
 }
+
+export type CodeSearchKind = "code" | "pulls" | "issues";
+
+/** Search across every V19 Code repository in the workspace. */
+export function codeSearchPath(q = "", type: CodeSearchKind = "code", state?: "open" | "closed" | "all"): string {
+  const query = new URLSearchParams();
+  if (q) query.set("q", q);
+  if (type !== "code") query.set("type", type);
+  if (state && state !== "open") query.set("state", state);
+  const text = query.toString();
+  return `/control/code/search${text ? `?${text}` : ""}`;
+}

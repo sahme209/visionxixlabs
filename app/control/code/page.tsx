@@ -1,10 +1,11 @@
 import Link from "next/link";
-import { BookMarked, GitPullRequest, KanbanSquare, Lock, RefreshCw, Star } from "lucide-react";
+import { BookMarked, GitPullRequest, KanbanSquare, Lock, RefreshCw, Search, Star } from "lucide-react";
 import { CockpitPageHeader } from "@/components/cockpit/CockpitPageHeader";
 import { CodeUnavailable, Pill } from "@/components/cockpit/code/CodeChrome";
 import { CodeQueuePanel } from "@/components/cockpit/code/CodeQueue";
+import { CodeShortcut } from "@/components/cockpit/code/CodeFinder";
 import { relativeTime } from "@/components/cockpit/code/codeFormat";
-import { codePullsPath, codeRepoPath } from "@/lib/integrations/forgejo/codePaths";
+import { codePullsPath, codeRepoPath, codeSearchPath } from "@/lib/integrations/forgejo/codePaths";
 import { loadCodeWorkspace } from "@/lib/integrations/forgejo/forgejoCode";
 import { createForgejoCodeClient, type CodeRepository } from "@/lib/integrations/forgejo/forgejoCodeClient";
 import { loadWorkspaceQueue } from "@/lib/integrations/forgejo/forgejoWorkspace";
@@ -22,7 +23,7 @@ export default async function CodeHomePage() {
   const header = (
     <CockpitPageHeader
       title="Code"
-      description="See every open pull request across your repositories sorted by what it needs next, browse, find, edit, rename and blame files, open pull requests, review them line by line or across a range of lines with V19's risk check and AI summary, suggest and apply changes, approve in V19 and merge, download an audit-ready change record for any pull request, watch CI runs and read each job's log step by step, run workflows by hand, see how fast changes land in each repository's insights, and track issues with templates, assignees, milestones and boards per repository or across all of them, all on your own V19 Code server."
+      description="Search code, pull requests and issues across all your repositories, see every open pull request sorted by what it needs next, browse, find, edit, rename and blame files, open pull requests, review them line by line or across a range of lines with V19's risk check and AI summary, suggest and apply changes, approve in V19 and merge, download an audit-ready change record for any pull request, watch CI runs and read each job's log step by step, run workflows by hand, see how fast changes land in each repository's insights, and track issues with templates, assignees, milestones and boards per repository or across all of them, all on your own V19 Code server."
       howItWorks={<>
         <p>V19 Code is your own Git server (Forgejo). V19 reads it with the token you connected; nothing here needs a GitHub account.</p>
         <p>Every pull request shows V19&apos;s merge check live: the same deploy rules that gate your environments decide whether it can merge. Merging from V19 runs that check again on the exact commit you reviewed, and the server&apos;s own branch protection still applies.</p>
@@ -52,6 +53,15 @@ export default async function CodeHomePage() {
           {canManage && <Link href="/control/integrations/forgejo" className="rounded-lg border border-white/12 px-3 py-1 text-xs text-zinc-200 hover:bg-white/5">Server settings</Link>}
         </span>
       </div>
+      {repos.length > 0 && (
+        <form action="/control/code/search" role="search" className="flex items-center gap-2 rounded-xl border border-white/12 bg-black/30 px-3 py-2 focus-within:border-sky-400/50">
+          <Search aria-hidden className="h-4 w-4 text-zinc-500" />
+          <label className="sr-only" htmlFor="code-home-search">Search code across every repository</label>
+          <input id="code-home-search" name="q" placeholder="Search code across every repository, e.g. retry lang:ts" className="w-full bg-transparent text-[14px] text-zinc-100 outline-none placeholder:text-zinc-500" />
+          <kbd aria-hidden className="rounded border border-white/15 px-1.5 text-[11px] text-zinc-500">/</kbd>
+          <CodeShortcut keyName="/" href={codeSearchPath()} />
+        </form>
+      )}
       {queue && <CodeQueuePanel data={queue} />}
       {repos.length === 0 ? (
         <CodeUnavailable title="No repositories registered yet" message="Register a repository from your V19 Code server so V19 can show it here, check its pull requests and deploy it." action={canManage ? { href: "/control/integrations/forgejo", label: "Open server settings" } : undefined} />
