@@ -407,7 +407,7 @@ body:has(.site-navigation) :is(.public-support-page,.public-pricing-page)>sectio
    with ~18px corners and hairline borders, left-aligned 54px hero and 44px section
    headings with tight tracking, ~100px+ section rhythm, sections that rise in on scroll.
    Our own copy, art and product screens; no Framer assets or code. */
-body:has(.site-navigation){--public-canvas:#000;--public-surface:#111;--public-surface-2:#171717;--public-line:rgb(255 255 255 / .08);--public-frame:rgb(255 255 255 / .1);--public-radius:18px}
+body:has(.site-navigation){--public-canvas:#000;--public-surface:#111;--public-surface-2:#171717;--public-line:rgb(255 255 255 / .08);--public-frame:rgb(255 255 255 / .1);--public-radius:12px}
 body:has(.site-navigation) main :is(.bg-\[\#171615\],.bg-\[\#0f0f0f\]){background-color:var(--public-surface)}
 body:has(.site-navigation) main :is(.bg-\[\#0a0908\],.bg-\[\#0a0908\]\/95){background-color:#0b0b0b}
 .site-footer{background:#000;border-top:1px solid var(--public-line)}

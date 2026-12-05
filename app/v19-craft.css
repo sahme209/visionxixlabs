@@ -574,3 +574,13 @@ body:has(.site-navigation) .duration-300 { transition-duration: 180ms; }
 body:has(.site-navigation) :is(.duration-500, .duration-700) { transition-duration: 240ms; }
 body:has(.site-navigation) :is(.ease-in, .ease-out, .ease-in-out) { transition-timing-function: cubic-bezier(.2, 0, 0, 1); }
 body:has(.site-navigation) :is(.orbit-primary, .public-feature-action) { min-height: 44px; }
+
+/* Round 9: one set of control heights. Hero and main actions 44, standard
+   links and pills 40, compact controls inside product replicas 36, chips 28. */
+body:has(.site-navigation) :is(.orbit-primary, .orbit-secondary, .public-feature-action) { min-height: 44px; height: auto; padding-block: 0; box-sizing: border-box; }
+body:has(.site-navigation) main :is(a, button).rounded-lg:is(.bg-zinc-100, .bg-white).py-3 { min-height: 44px; padding-block: 0; display: inline-flex; align-items: center; justify-content: center; }
+body:has(.site-navigation) main a.inline-flex.rounded-full.px-4:is(.py-2, .border) { min-height: 40px; box-sizing: border-box; }
+body:has(.site-navigation) :is(.v19demo-primary, .v19demo-ghost) { height: 36px; padding-block: 0; box-sizing: border-box; display: inline-flex; align-items: center; }
+body:has(.site-navigation) main button.rounded-full.px-3.py-1.text-xs { min-height: 28px; box-sizing: border-box; }
+body:has(.site-navigation) main :is(span, kbd, code).rounded { border-radius: 6px; }
+body:has(.site-navigation) main kbd { border-radius: 6px; }
