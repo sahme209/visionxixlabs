@@ -63,8 +63,8 @@ export function ImportPanel() {
         <p className="mt-1 text-[12px] text-zinc-500">Remove secrets before pasting. V19 reads the file in memory and stores only the plan below, never the file.</p>
       </div>
       <div className="flex gap-3">
-        <button type="button" disabled={busy || !text.trim()} onClick={() => void send("preview")} className="rounded-md border border-white/15 px-3 py-2 text-xs text-zinc-100 disabled:opacity-50">Preview import</button>
-        {plan && !applied && <button type="button" disabled={busy} onClick={() => void send("apply")} className="rounded-md bg-zinc-100 px-3 py-2 text-xs text-zinc-900 disabled:opacity-50">Create {plan.environments.length} environment{plan.environments.length === 1 ? "" : "s"}</button>}
+        <button type="button" disabled={busy || !text.trim()} onClick={() => void send("preview")} className="cockpit-btn disabled:opacity-50">Preview import</button>
+        {plan && !applied && <button type="button" disabled={busy} onClick={() => void send("apply")} className="cockpit-btn cockpit-btn-primary disabled:opacity-50">Create {plan.environments.length} environment{plan.environments.length === 1 ? "" : "s"}</button>}
       </div>
       {error && <p role="alert" className="text-xs text-red-300">{error}</p>}
       {applied && (

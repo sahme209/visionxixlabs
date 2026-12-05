@@ -148,8 +148,8 @@ export function ChecksBoard() {
               </label>))}
           </div>
           <div className="mt-4 flex gap-3">
-            <button type="submit" disabled={busy} className="inline-flex min-h-9 items-center rounded-lg bg-zinc-100 px-3 text-sm font-medium text-zinc-950 disabled:opacity-50">{busy ? "Saving…" : editing ? "Save change" : "Add check"}</button>
-            {editing && <button type="button" onClick={() => { setDraft(EMPTY); setMessages([]); }} className="inline-flex min-h-9 items-center rounded-lg border border-white/12 px-3 text-sm text-zinc-200">Cancel</button>}
+            <button type="submit" disabled={busy} className="cockpit-btn cockpit-btn-primary disabled:opacity-50">{busy ? "Saving…" : editing ? "Save change" : "Add check"}</button>
+            {editing && <button type="button" onClick={() => { setDraft(EMPTY); setMessages([]); }} className="cockpit-btn">Cancel</button>}
           </div>
           <div aria-live="polite">{messages.length > 0 && <ul className="mt-3 list-disc pl-5 text-sm text-amber-300">{messages.map((m) => <li key={m}>{m}</li>)}</ul>}</div>
         </form>
@@ -178,8 +178,8 @@ function WorkflowPreview({ revision }: { revision: string }) {
       {state.kind === "ready" && <div className="mt-4">
         <div className="flex flex-wrap items-center gap-3 text-sm">
           <code className="font-mono text-xs text-zinc-300">{state.path}</code>
-          <button type="button" className="inline-flex min-h-9 items-center rounded-lg border border-white/12 px-3 text-zinc-200" onClick={() => { void navigator.clipboard?.writeText(state.yaml).then(() => setCopied(true), () => setCopied(false)); }}>{copied ? "Copied" : "Copy"}</button>
-          <a href="/api/control/checks/workflow?format=yaml" className="inline-flex min-h-9 items-center rounded-lg border border-white/12 px-3 text-zinc-200">Download</a>
+          <button type="button" className="cockpit-btn" onClick={() => { void navigator.clipboard?.writeText(state.yaml).then(() => setCopied(true), () => setCopied(false)); }}>{copied ? "Copied" : "Copy"}</button>
+          <a href="/api/control/checks/workflow?format=yaml" className="cockpit-btn">Download</a>
         </div>
         <AgentPullRequestPrompt path={state.path} />
         {state.skipped.length > 0 && <ul className="mt-3 list-disc pl-5 text-xs leading-5 text-zinc-400">{state.skipped.map((s) => <li key={s.key}><span className="font-mono">{s.key}</span>: not in this file, {s.reason}.</li>)}</ul>}
@@ -218,7 +218,7 @@ function ConfirmChecklist({ check, onRecorded }: { check: Check; onRecorded: () 
         {items.map((item, i) => <label key={i} className="flex items-start gap-2"><input type="checkbox" checked={ticked[i] ?? false} onChange={(e) => setTicked(ticked.map((t, j) => (j === i ? e.target.checked : t)))} />{item}</label>)}
       </fieldset>
       <label className="mt-2 block text-zinc-400">Commit SHA (40 characters)<input value={sha} onChange={(e) => setSha(e.target.value.toLowerCase())} spellCheck={false} className="mt-1 block w-full max-w-md rounded-lg border border-white/10 bg-black/30 px-2 py-1.5 font-mono text-xs text-zinc-100" /></label>
-      <button type="button" disabled={!ready || state.kind === "busy"} onClick={() => void confirm()} className="mt-2 inline-flex min-h-8 items-center rounded-lg bg-zinc-100 px-3 text-xs font-medium text-zinc-950 disabled:opacity-50">{state.kind === "busy" ? "Recording…" : "Confirm all items"}</button>
+      <button type="button" disabled={!ready || state.kind === "busy"} onClick={() => void confirm()} className="cockpit-btn cockpit-btn-primary mt-2 disabled:opacity-50">{state.kind === "busy" ? "Recording…" : "Confirm all items"}</button>
       <span aria-live="polite" className="ml-2">{state.kind === "done" ? "Recorded for this commit." : state.kind === "error" ? <span className="text-amber-300">{state.message}</span> : null}</span>
     </details>);
 }
@@ -242,7 +242,7 @@ function DraftWithAi({ onDraft }: { onDraft: (d: Omit<Check, "enabled" | "versio
         <textarea rows={2} value={text} onChange={(e) => setText(e.target.value)} placeholder="Fail the release if /health on staging is slower than 500 ms" className="mt-1 block w-full rounded-lg border border-white/10 bg-black/30 px-3 py-2 text-sm text-zinc-100" />
       </label>
       <div className="mt-2 flex items-center gap-3">
-        <button type="button" disabled={!text.trim() || state.kind === "busy"} onClick={() => void draft()} className="inline-flex min-h-8 items-center rounded-lg border border-white/12 px-3 text-xs text-zinc-200 disabled:opacity-50">{state.kind === "busy" ? "Drafting…" : "Fill the form"}</button>
+        <button type="button" disabled={!text.trim() || state.kind === "busy"} onClick={() => void draft()} className="cockpit-btn disabled:opacity-50">{state.kind === "busy" ? "Drafting…" : "Fill the form"}</button>
         <span aria-live="polite" className={`text-xs ${state.kind === "error" ? "text-amber-300" : "text-zinc-400"}`}>{state.kind === "filled" ? "Draft filled below. Review it, then add the check." : state.kind === "error" ? state.message : "Uses your workspace's governed AI. Nothing is saved until you add the check."}</span>
       </div>
     </details>);
@@ -267,7 +267,7 @@ function CheckLibraryPicker({ existing, onPick }: { existing: ReadonlySet<string
                   <p className="text-sm text-zinc-100">{e.check.name} <span className="text-xs text-zinc-500">{STAGE_LABEL[e.check.stage]} · {KIND_LABEL[e.check.kind]}</span></p>
                   <p className="text-xs text-zinc-400">{e.summary}{e.source && <> Release <a href={e.source.url} target="_blank" rel="noreferrer" className="underline underline-offset-2">{e.source.release}</a>.</>}</p>
                 </div>
-                <button type="button" onClick={() => onPick(e)} aria-label={`Use ${e.check.name}`} className="inline-flex min-h-8 items-center rounded-lg border border-white/12 px-3 text-xs text-zinc-200">Use</button>
+                <button type="button" onClick={() => onPick(e)} aria-label={`Use ${e.check.name}`} className="cockpit-btn">Use</button>
               </li>))}</ul>
           </div>);
       })}
@@ -285,7 +285,7 @@ function AgentPullRequestPrompt({ path }: { path: string }) {
       <p className="text-zinc-200">Have the Agent open it as a pull request</p>
       <p className="mt-1 leading-5 text-zinc-400">In the desktop app, ask the Agent with the prompt below and put your repository in place of the placeholder. It reads this workflow, then proposes a branch, a commit and a pull request; each one waits for a person&apos;s approval, like any other change.</p>
       <pre className="mt-2 whitespace-pre-wrap rounded-md bg-black/40 p-2 font-mono text-[12px] text-zinc-300">{text}</pre>
-      <button type="button" className="mt-2 inline-flex min-h-8 items-center rounded-lg border border-white/12 px-3 text-zinc-200" onClick={() => { void navigator.clipboard?.writeText(text).then(() => setCopied(true), () => setCopied(false)); }}>{copied ? "Copied" : "Copy prompt"}</button>
+      <button type="button" className="cockpit-btn mt-2" onClick={() => { void navigator.clipboard?.writeText(text).then(() => setCopied(true), () => setCopied(false)); }}>{copied ? "Copied" : "Copy prompt"}</button>
     </div>
   );
 }

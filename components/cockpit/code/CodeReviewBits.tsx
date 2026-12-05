@@ -64,11 +64,11 @@ export function ThreadActions({ repository, number, headSha, path, side, line, r
       <div className="flex flex-wrap items-center gap-2">
         {replying ? (
           <>
-            <button type="button" disabled={state.kind === "busy" || !text.trim()} onClick={() => void reply()} className="rounded-lg bg-zinc-100 px-3 py-1 text-xs font-medium text-zinc-950 disabled:opacity-50">{state.kind === "busy" ? "Posting…" : "Reply"}</button>
-            <button type="button" onClick={() => setReplying(false)} className="rounded-lg border border-white/12 px-3 py-1 text-xs text-zinc-300 hover:bg-white/5">Cancel</button>
+            <button type="button" disabled={state.kind === "busy" || !text.trim()} onClick={() => void reply()} className="cockpit-btn cockpit-btn-primary cockpit-btn-sm disabled:opacity-50">{state.kind === "busy" ? "Posting…" : "Reply"}</button>
+            <button type="button" onClick={() => setReplying(false)} className="cockpit-btn cockpit-btn-sm">Cancel</button>
           </>
         ) : canReply ? (
-          <button type="button" onClick={() => setReplying(true)} className="rounded-lg border border-white/12 px-3 py-1 text-xs text-zinc-300 hover:bg-white/5">Reply</button>
+          <button type="button" onClick={() => setReplying(true)} className="cockpit-btn cockpit-btn-sm">Reply</button>
         ) : null}
         <button type="button" disabled={state.kind === "busy"} onClick={() => void toggle()} className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1 text-xs disabled:opacity-50 ${resolved ? "border-white/12 text-zinc-300 hover:bg-white/5" : "border-emerald-400/30 text-emerald-100 hover:bg-emerald-400/10"}`}>
           {resolved ? <RotateCcw aria-hidden className="h-3.5 w-3.5" /> : <CheckCheck aria-hidden className="h-3.5 w-3.5" />}{resolved ? "Reopen conversation" : "Resolve conversation"}
@@ -109,12 +109,12 @@ export function ApplySuggestionButton({ repository, number, headSha, reviewId, c
   return (
     <div className="flex flex-wrap items-center gap-2">
       {!confirming ? (
-        <button type="button" onClick={() => setConfirming(true)} className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-500 px-3 py-1 text-xs font-medium text-emerald-950 hover:bg-emerald-400"><FilePen aria-hidden className="h-3.5 w-3.5" />Apply suggestion</button>
+        <button type="button" onClick={() => setConfirming(true)} className="cockpit-btn cockpit-btn-primary cockpit-btn-sm gap-1.5"><FilePen aria-hidden className="h-3.5 w-3.5" />Apply suggestion</button>
       ) : (
         <>
           <span className="text-xs text-zinc-300">Commit this change to <code className="font-mono">{headRef}</code> with your name?</span>
-          <button type="button" disabled={state.kind === "busy"} onClick={() => void apply()} className="rounded-lg bg-emerald-500 px-3 py-1 text-xs font-medium text-emerald-950 disabled:opacity-50">{state.kind === "busy" ? "Committing…" : "Commit change"}</button>
-          <button type="button" onClick={() => setConfirming(false)} className="rounded-lg border border-white/12 px-3 py-1 text-xs text-zinc-300 hover:bg-white/5">Cancel</button>
+          <button type="button" disabled={state.kind === "busy"} onClick={() => void apply()} className="cockpit-btn cockpit-btn-primary cockpit-btn-sm disabled:opacity-50">{state.kind === "busy" ? "Committing…" : "Commit change"}</button>
+          <button type="button" onClick={() => setConfirming(false)} className="cockpit-btn cockpit-btn-sm">Cancel</button>
         </>
       )}
       {state.kind === "error" && <p role="alert" className="w-full text-xs text-amber-200">{state.text}</p>}
@@ -242,7 +242,7 @@ export function NewIssueForm({ repository, labels, issueHrefPrefix, assignable =
         )}
         {missing.length > 0 && <p className="text-[12px] text-zinc-500">Still needed: {missing.join(", ")}.</p>}
         <div className="flex flex-wrap items-center gap-3">
-          <button type="button" disabled={state.kind === "busy" || !title.trim() || missing.length > 0} onClick={() => void open()} className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-500 px-3.5 py-1.5 text-[13px] font-medium text-white hover:bg-emerald-400 disabled:opacity-50"><CircleDot aria-hidden className="h-4 w-4" />{state.kind === "busy" ? "Opening…" : "Open issue"}</button>
+          <button type="button" disabled={state.kind === "busy" || !title.trim() || missing.length > 0} onClick={() => void open()} className="cockpit-btn cockpit-btn-primary gap-1.5 disabled:opacity-50"><CircleDot aria-hidden className="h-4 w-4" />{state.kind === "busy" ? "Opening…" : "Open issue"}</button>
           <span className="text-[12px] text-zinc-500">Opened by V19 with your name in the description, and recorded in the audit trail.</span>
         </div>
         {state.kind === "error" && <p role="alert" className="text-xs text-amber-200">{state.text}</p>}
@@ -285,11 +285,11 @@ export function IssueCommentForm({ repository, number, state: issueState }: { re
         <p className="text-[12px] text-zinc-500">Posted by V19 with your name at the top, and recorded in the audit trail.</p>
         <div className="flex items-center gap-2">
           {issueState === "open" ? (
-            <button type="button" disabled={state.kind === "busy"} onClick={() => void send("closed")} className="inline-flex items-center gap-1.5 rounded-lg border border-white/12 px-3 py-1 text-xs text-zinc-200 hover:bg-white/5 disabled:opacity-50"><CircleCheck aria-hidden className="h-3.5 w-3.5 text-violet-300" />{has ? "Close with comment" : "Close issue"}</button>
+            <button type="button" disabled={state.kind === "busy"} onClick={() => void send("closed")} className="cockpit-btn cockpit-btn-sm gap-1.5 disabled:opacity-50"><CircleCheck aria-hidden className="h-3.5 w-3.5 text-violet-300" />{has ? "Close with comment" : "Close issue"}</button>
           ) : (
-            <button type="button" disabled={state.kind === "busy"} onClick={() => void send("open")} className="inline-flex items-center gap-1.5 rounded-lg border border-white/12 px-3 py-1 text-xs text-zinc-200 hover:bg-white/5 disabled:opacity-50"><CircleDot aria-hidden className="h-3.5 w-3.5 text-emerald-300" />{has ? "Reopen with comment" : "Reopen issue"}</button>
+            <button type="button" disabled={state.kind === "busy"} onClick={() => void send("open")} className="cockpit-btn cockpit-btn-sm gap-1.5 disabled:opacity-50"><CircleDot aria-hidden className="h-3.5 w-3.5 text-emerald-300" />{has ? "Reopen with comment" : "Reopen issue"}</button>
           )}
-          <button type="button" disabled={state.kind === "busy" || !has} onClick={() => void send()} className="rounded-lg bg-zinc-100 px-3 py-1 text-xs font-medium text-zinc-950 disabled:opacity-50">{state.kind === "busy" ? "Posting…" : "Comment"}</button>
+          <button type="button" disabled={state.kind === "busy" || !has} onClick={() => void send()} className="cockpit-btn cockpit-btn-primary cockpit-btn-sm disabled:opacity-50">{state.kind === "busy" ? "Posting…" : "Comment"}</button>
         </div>
       </div>
       {state.kind === "error" && <p role="alert" className="mt-2 text-xs text-amber-200">{state.text}</p>}
@@ -324,8 +324,8 @@ export function IssueLabelsEditor({ repository, number, labels, current }: { rep
     <div className="space-y-2">
       <LabelChecklist labels={labels} selected={chosen} onToggle={toggle} idPrefix={`labels-${number}`} />
       <div className="flex items-center gap-2">
-        <button type="button" disabled={state.kind === "busy"} onClick={() => void save()} className="rounded-lg bg-zinc-100 px-3 py-1 text-xs font-medium text-zinc-950 disabled:opacity-50">{state.kind === "busy" ? "Saving…" : "Save"}</button>
-        <button type="button" onClick={() => setEditing(false)} className="rounded-lg border border-white/12 px-3 py-1 text-xs text-zinc-300 hover:bg-white/5">Cancel</button>
+        <button type="button" disabled={state.kind === "busy"} onClick={() => void save()} className="cockpit-btn cockpit-btn-primary cockpit-btn-sm disabled:opacity-50">{state.kind === "busy" ? "Saving…" : "Save"}</button>
+        <button type="button" onClick={() => setEditing(false)} className="cockpit-btn cockpit-btn-sm">Cancel</button>
       </div>
       {state.kind === "error" && <p role="alert" className="text-xs text-amber-200">{state.text}</p>}
     </div>
@@ -388,8 +388,8 @@ export function IssueAssigneesEditor({ repository, number, assignable, current }
     <div className="space-y-2">
       <PeopleChecklist people={assignable} selected={chosen} onToggle={(login) => setChosen((set) => { const next = new Set(set); if (next.has(login)) next.delete(login); else if (next.size < 10) next.add(login); return next; })} idPrefix={`assignees-${number}`} />
       <div className="flex items-center gap-2">
-        <button type="button" disabled={state.kind === "busy"} onClick={() => void save([...chosen])} className="rounded-lg bg-zinc-100 px-3 py-1 text-xs font-medium text-zinc-950 disabled:opacity-50">{state.kind === "busy" ? "Saving…" : "Save"}</button>
-        <button type="button" onClick={() => setEditing(false)} className="rounded-lg border border-white/12 px-3 py-1 text-xs text-zinc-300 hover:bg-white/5">Cancel</button>
+        <button type="button" disabled={state.kind === "busy"} onClick={() => void save([...chosen])} className="cockpit-btn cockpit-btn-primary cockpit-btn-sm disabled:opacity-50">{state.kind === "busy" ? "Saving…" : "Save"}</button>
+        <button type="button" onClick={() => setEditing(false)} className="cockpit-btn cockpit-btn-sm">Cancel</button>
       </div>
       {state.kind === "error" && <p role="alert" className="text-xs text-amber-200">{state.text}</p>}
     </div>
@@ -455,7 +455,7 @@ export function SuggestionBatch({ repository, number, headSha, headRef, suggesti
         ))}
       </ul>
       <div className="mt-2 flex flex-wrap items-center gap-2">
-        <button type="button" disabled={state.kind === "busy" || count < 2} onClick={() => void commit()} className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-500 px-3 py-1 text-xs font-medium text-emerald-950 hover:bg-emerald-400 disabled:opacity-50"><FilePen aria-hidden className="h-3.5 w-3.5" />{state.kind === "busy" ? "Committing…" : `Commit ${count} suggestions`}</button>
+        <button type="button" disabled={state.kind === "busy" || count < 2} onClick={() => void commit()} className="cockpit-btn cockpit-btn-primary cockpit-btn-sm gap-1.5 disabled:opacity-50"><FilePen aria-hidden className="h-3.5 w-3.5" />{state.kind === "busy" ? "Committing…" : `Commit ${count} suggestions`}</button>
         {count === 1 && <span className="text-[12px] text-zinc-500">For one suggestion, use Apply suggestion on its conversation.</span>}
       </div>
       {state.kind === "error" && <p role="alert" className="mt-2 text-xs text-amber-200">{state.text}</p>}

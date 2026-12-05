@@ -23,7 +23,7 @@ export function CopyText({ text, label, icon, compact = false }: { text: string;
     );
   }
   return (
-    <button type="button" onClick={copy} className="inline-flex items-center gap-1.5 rounded-lg border border-white/12 px-2.5 py-1 text-xs text-zinc-200 hover:bg-white/5" title={text}>
+    <button type="button" onClick={copy} className="cockpit-btn cockpit-btn-sm gap-1.5" title={text}>
       {done ? <Check aria-hidden className="h-3.5 w-3.5 text-emerald-300" /> : icon}
       <span>{done ? "Copied" : label}</span>
     </button>
@@ -87,14 +87,14 @@ export function MergeBox({ repository, number, headSha, headRef, canMerge, ready
         <label className="inline-flex items-center gap-1.5 text-xs text-zinc-400"><input type="checkbox" checked={deleteBranch} onChange={(event) => setDeleteBranch(event.target.checked)} />Delete <code className="font-mono text-zinc-300">{headRef}</code> after merging</label>
       </div>
       {!confirming ? (
-        <button type="button" disabled={!ready || state.kind === "busy"} title={!ready ? blockedText : undefined} onClick={() => setConfirming(true)} className="inline-flex items-center gap-2 rounded-lg bg-emerald-500 px-3.5 py-1.5 text-[13px] font-medium text-emerald-950 hover:bg-emerald-400 disabled:cursor-not-allowed disabled:bg-white/10 disabled:text-zinc-500">
+        <button type="button" disabled={!ready || state.kind === "busy"} title={!ready ? blockedText : undefined} onClick={() => setConfirming(true)} className="cockpit-btn cockpit-btn-primary gap-2 disabled:cursor-not-allowed disabled:bg-white/10 disabled:text-zinc-500">
           <GitMerge aria-hidden className="h-4 w-4" />{label}
         </button>
       ) : (
         <div className="flex flex-wrap items-center gap-2 rounded-lg border border-emerald-400/30 bg-emerald-400/[0.06] p-2.5">
           <span className="text-xs text-emerald-100">V19 checks again, then merges commit <code className="font-mono">{headSha.slice(0, 7)}</code> exactly. Recorded with your name.</span>
-          <button type="button" disabled={state.kind === "busy"} onClick={() => void merge()} className="rounded-lg bg-emerald-500 px-3 py-1 text-xs font-medium text-emerald-950 disabled:opacity-50">{state.kind === "busy" ? "Merging…" : `Confirm ${label.toLowerCase()}`}</button>
-          <button type="button" onClick={() => setConfirming(false)} className="rounded-lg border border-white/12 px-3 py-1 text-xs text-zinc-200">Cancel</button>
+          <button type="button" disabled={state.kind === "busy"} onClick={() => void merge()} className="cockpit-btn cockpit-btn-primary cockpit-btn-sm disabled:opacity-50">{state.kind === "busy" ? "Merging…" : `Confirm ${label.toLowerCase()}`}</button>
+          <button type="button" onClick={() => setConfirming(false)} className="cockpit-btn cockpit-btn-sm">Cancel</button>
         </div>
       )}
       {!ready && <p className="text-xs text-zinc-400">{blockedText}</p>}
@@ -120,7 +120,7 @@ export function AskApprovalButton({ repository, number }: { repository: string; 
   }
   return (
     <span className="inline-flex flex-wrap items-center gap-2">
-      <button type="button" disabled={state.kind === "busy"} onClick={() => void ask()} className="rounded-lg border border-white/12 px-3 py-1 text-xs text-zinc-100 hover:bg-white/5 disabled:opacity-50">{state.kind === "busy" ? "Asking…" : "Ask for approval in V19"}</button>
+      <button type="button" disabled={state.kind === "busy"} onClick={() => void ask()} className="cockpit-btn cockpit-btn-sm disabled:opacity-50">{state.kind === "busy" ? "Asking…" : "Ask for approval in V19"}</button>
       {state.kind === "error" && <span role="alert" className="text-xs text-amber-200">{state.text}</span>}
     </span>
   );
@@ -191,7 +191,7 @@ export function CommentForm({ repository, number }: { repository: string; number
       <textarea id={`comment-${number}`} value={text} onChange={(event) => setText(event.target.value)} rows={4} maxLength={20000} placeholder="Leave a comment. Markdown works." className="mt-2 w-full resize-y rounded-lg border border-white/10 bg-black/30 p-2 text-[13px] text-zinc-100 placeholder:text-zinc-600" />
       <div className="mt-2 flex items-center justify-between gap-2">
         <p className="text-[12px] text-zinc-500">Posted by V19 with your name at the top, and recorded in the audit trail.</p>
-        <button type="button" disabled={state.kind === "busy" || text.trim().length === 0} onClick={() => void send()} className="rounded-lg bg-zinc-100 px-3 py-1 text-xs font-medium text-zinc-950 disabled:opacity-50">{state.kind === "busy" ? "Posting…" : "Comment"}</button>
+        <button type="button" disabled={state.kind === "busy" || text.trim().length === 0} onClick={() => void send()} className="cockpit-btn cockpit-btn-primary cockpit-btn-sm disabled:opacity-50">{state.kind === "busy" ? "Posting…" : "Comment"}</button>
       </div>
       {state.kind === "error" && <p role="alert" className="mt-2 text-xs text-amber-200">{state.text}</p>}
     </div>
@@ -331,8 +331,8 @@ function LineCommentBox({ target, path, side, line, lineText, colSpan, onClose }
         </div>
         <textarea id={`lc-${path}-${side}-${line}`} autoFocus value={text} onChange={(event) => setText(event.target.value)} rows={3} maxLength={20000} placeholder="Leave a comment. Markdown works." className="mt-1.5 w-full max-w-3xl resize-y rounded-lg border border-white/10 bg-black/40 p-2 text-[13px] text-zinc-100 placeholder:text-zinc-600" onKeyDown={(event) => { if (event.key === "Escape") onClose(); if (event.key === "Enter" && (event.metaKey || event.ctrlKey) && text.trim()) void send(); }} />
         <div className="mt-2 flex items-center gap-2">
-          <button type="button" disabled={state.kind === "busy" || text.trim().length === 0} onClick={() => void send()} className="rounded-lg bg-zinc-100 px-3 py-1 text-xs font-medium text-zinc-950 disabled:opacity-50">{state.kind === "busy" ? "Posting…" : "Comment"}</button>
-          <button type="button" onClick={() => { setState({ kind: "idle" }); onClose(); }} className="rounded-lg border border-white/12 px-3 py-1 text-xs text-zinc-300 hover:bg-white/5">Cancel</button>
+          <button type="button" disabled={state.kind === "busy" || text.trim().length === 0} onClick={() => void send()} className="cockpit-btn cockpit-btn-primary cockpit-btn-sm disabled:opacity-50">{state.kind === "busy" ? "Posting…" : "Comment"}</button>
+          <button type="button" onClick={() => { setState({ kind: "idle" }); onClose(); }} className="cockpit-btn cockpit-btn-sm">Cancel</button>
           {side === "new" && lineText !== null && !text.includes("suggestion\n") && (
             <button type="button" disabled={rangeText === null} onClick={() => { if (rangeText) setText((current) => `${current.trim() ? `${current.trimEnd()}\n\n` : ""}${suggestionTemplate(rangeText.join("\n"))}`); }} className="inline-flex items-center gap-1 rounded-lg border border-emerald-400/30 px-2.5 py-1 text-xs text-emerald-100 hover:bg-emerald-400/10 disabled:opacity-50" title={rangeText === null ? "Some of these lines aren't in the diff, so they can't be suggested here." : "Propose new text for these lines. The author can apply it in one click."}>
               <FilePen aria-hidden className="h-3.5 w-3.5" />Suggest a change
@@ -383,7 +383,7 @@ export function OpenPullForm({ repository, base, head, defaultTitle, needsTicket
         </p>
       )}
       <div className="flex flex-wrap items-center gap-3">
-        <button type="button" disabled={state.kind === "busy" || title.trim().length === 0} onClick={() => void open()} className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-500 px-3.5 py-1.5 text-[13px] font-medium text-white hover:bg-emerald-400 disabled:opacity-50">
+        <button type="button" disabled={state.kind === "busy" || title.trim().length === 0} onClick={() => void open()} className="cockpit-btn cockpit-btn-primary gap-1.5 disabled:opacity-50">
           <GitPullRequest aria-hidden className="h-4 w-4" />{state.kind === "busy" ? "Opening…" : "Open pull request"}
         </button>
         <span className="text-[12px] text-zinc-500">Opened by V19 with your name in the description, and recorded in the audit trail.</span>

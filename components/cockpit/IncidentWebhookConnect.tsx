@@ -16,7 +16,7 @@ function SecretField({ id, provider }: { id: string; provider: string }) {
   return (
     <div className="flex w-full flex-wrap items-center gap-2">
       <input type="password" autoComplete="off" aria-label={`Signing secret from ${LABEL[provider] ?? provider}`} placeholder={`Paste the signing secret ${LABEL[provider] ?? provider} shows`} value={value} onChange={(e) => setValue(e.target.value)} className="min-w-48 flex-1 rounded-md border border-white/10 bg-black/30 px-2 py-1 text-xs text-zinc-100" />
-      <button type="button" disabled={value.trim().length < 16} onClick={() => void save()} className="rounded-md border border-white/10 px-2 py-1 text-xs text-zinc-200 disabled:opacity-50">Save secret</button>
+      <button type="button" disabled={value.trim().length < 16} onClick={() => void save()} className="cockpit-btn cockpit-btn-sm disabled:opacity-50">Save secret</button>
       {note && <span aria-live="polite" className="text-zinc-300">{note}</span>}
     </div>
   );
@@ -67,7 +67,7 @@ export function IncidentWebhookConnect({ onChanged }: { onChanged?: () => void }
       <form onSubmit={connect} className="flex flex-wrap items-end gap-2">
         <label className="flex flex-col gap-1">Incident tool<select value={provider} onChange={(e) => setProvider(e.target.value)} className={input}><option value="pagerduty">PagerDuty</option><option value="opsgenie">Opsgenie</option></select></label>
         <label className="flex min-w-48 flex-1 flex-col gap-1">Signing secret from {LABEL[provider]} (optional)<input type="password" autoComplete="off" value={secret} onChange={(e) => setSecret(e.target.value)} placeholder={provider === "pagerduty" ? "Leave empty, add the URL in PagerDuty, then paste its secret" : "Leave empty and V19 creates one"} className={input} /></label>
-        <button type="submit" className="rounded-md border border-white/10 bg-white/5 px-3 py-1 text-xs text-zinc-200 hover:bg-white/10">Connect</button>
+        <button type="submit" className="cockpit-btn cockpit-btn-sm">Connect</button>
       </form>
       {error && <p role="alert" className="text-amber-300">{error}</p>}
     </div>

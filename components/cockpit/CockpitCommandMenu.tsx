@@ -251,7 +251,7 @@ export function CockpitCommandMenu({ onSignOut, openRequest = 0, review = [] }: 
       }}>
         <div className="flex items-center gap-3 border-b border-white/10 px-4 py-3">
           <input ref={field} role="combobox" aria-label="Search cockpit commands" aria-expanded="true" aria-controls="cockpit-command-results" aria-autocomplete="list" aria-activedescendant={active ? `cockpit-command-${active.key}` : undefined} value={query} onChange={event => { setQuery(event.target.value); setSelected(0); }} placeholder="Go to a page or run a command" className="min-w-0 flex-1 bg-transparent text-sm text-zinc-100 outline-hidden placeholder:text-zinc-400" autoComplete="off" spellCheck={false} />
-          <button type="button" onClick={closeMenu} aria-label="Close commands" className="rounded-sm border border-white/15 px-1.5 py-0.5 text-[12px] text-zinc-300 hover:bg-white/5">Esc</button>
+          <button type="button" onClick={closeMenu} aria-label="Close commands" className="cockpit-btn cockpit-btn-sm">Esc</button>
         </div>
         {results.length ? <div id="cockpit-command-results" role="listbox" aria-label="Cockpit destinations and actions" className="max-h-80 overflow-y-auto p-2">
           {COMMAND_GROUPS.map(group => {
@@ -277,7 +277,7 @@ export function CockpitCommandMenu({ onSignOut, openRequest = 0, review = [] }: 
       }}>
         <div className="flex items-center justify-between gap-3">
           <h2 id="cockpit-shortcuts-title" className="text-base font-medium text-white">Keyboard shortcuts</h2>
-          <button type="button" onClick={closeSheet} className="rounded-sm border border-white/15 px-2 py-1 text-xs text-zinc-300 hover:bg-white/5">Close</button>
+          <button type="button" onClick={closeSheet} className="cockpit-btn cockpit-btn-sm">Close</button>
         </div>
         <table className="mt-4 w-full text-sm">
           <caption className="sr-only">Cockpit keyboard shortcuts</caption>

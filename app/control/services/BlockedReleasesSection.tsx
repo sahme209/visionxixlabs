@@ -29,7 +29,7 @@ export async function BlockedReleasesSection({ organizationId, canManage, result
                 <span className="block text-xs text-zinc-300">{r.reason}</span>
                 <span className="block text-xs text-zinc-400">Blocked {r.createdAt.toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })}</span>
               </div>
-              {canManage && <form method="post" action="/api/control/services/blocked-releases"><input type="hidden" name="action" value="unblock" /><input type="hidden" name="id" value={r.id} /><button type="submit" className="rounded-full border border-white/15 px-3 py-1 text-xs text-zinc-200 hover:bg-white/5">Unblock</button></form>}
+              {canManage && <form method="post" action="/api/control/services/blocked-releases"><input type="hidden" name="action" value="unblock" /><input type="hidden" name="id" value={r.id} /><button type="submit" className="cockpit-btn cockpit-btn-sm">Unblock</button></form>}
             </li>))}
         </ul>)}
       {lifted.length > 0 && <p className="mt-2 text-xs text-zinc-500">Recently unblocked: {lifted.map((r) => `${r.repositoryFullName}@${r.commitSha.slice(0, 7)}`).join(", ")}</p>}
@@ -39,7 +39,7 @@ export async function BlockedReleasesSection({ organizationId, canManage, result
           <label className="text-xs text-zinc-400">Repository<select name="repository" required className={input}>{repos.map((r) => <option key={r} value={r}>{r}</option>)}</select></label>
           <label className="text-xs text-zinc-400">Commit SHA (all 40 characters)<input name="commitSha" required minLength={40} maxLength={40} pattern="[0-9a-fA-F]{40}" className={`${input} font-mono`} /></label>
           <label className="text-xs text-zinc-400 sm:col-span-2">Reason<input name="reason" required minLength={3} maxLength={300} placeholder="Data loss bug in the billing migration (INC-412)" className={input} /></label>
-          <div className="sm:col-span-2"><button type="submit" className="inline-flex min-h-9 items-center rounded-full bg-[#f3f3f3] px-4 text-sm text-black hover:bg-white">Block this release</button></div>
+          <div className="sm:col-span-2"><button type="submit" className="cockpit-btn cockpit-btn-primary">Block this release</button></div>
         </form>))}
     </section>
   );
