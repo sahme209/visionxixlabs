@@ -19,7 +19,12 @@ import { decryptScopedCredential } from "@/lib/security/credentialVault";
 import { resolveTenantScopedToken } from "@/lib/connectors/github/resolveTenantScopedToken";
 import { canMove, cleanFacts, configPairs, desiredState, executionOutcome, hashToken, redactLogTail, newServerCredential, tokenShapeOk, type RolloutReport, type RolloutRow, type RolloutStatus, type ServerFacts } from "@/lib/hosting/hostingKernel";
 import { buildImageTag, defaultHost, MAX_LOG_CHUNKS_PER_ROLLOUT, METRIC_RETENTION_MS, secretEnvKey, type LogBatch, type MetricsSample, type RouteStatus } from "@/lib/hosting/hostingPlatform";
-import { stripTopDirectory } from "@/lib/hosting/tarStrip";
+import { listTar, stripTopDirectory } from "@/lib/hosting/tarStrip";
+import { dropUploadArchive, uploadArchive } from "@/lib/hosting/hostingUploadsStore";
+import { applyDatabaseReports, databaseEnvLoader, desiredDatabases } from "@/lib/hosting/hostingDatabasesStore";
+import { storeAnalytics } from "@/lib/hosting/hostingAnalyticsStore";
+import type { AnalyticsSample } from "@/lib/hosting/hostingAnalytics";
+import type { DatabaseReport } from "@/lib/hosting/hostingDatabases";
 import { jobsOf, limitsLabel, mergeConfig, TRAFFIC_RETENTION_MS, variablesOf, type JobResult, type RuntimeEvent, type SlotTraffic } from "@/lib/hosting/hostingOps";
 
 export type HostingServerRow = NonNullable<Awaited<ReturnType<typeof prisma.hostingServer.findUnique>>>;
@@ -96,9 +101,9 @@ async function secretsFor(organizationId: string, appId: string | null, environm
 export async function readDesiredState(server: HostingServerRow, now = new Date()) {
   const [targets, previewRows] = await Promise.all([
     prisma.hostingTarget.findMany({ where: { serverId: server.id, organizationId: server.organizationId }, select: { slot: true, appId: true, instances: true, cpuLimit: true, memoryLimitMb: true, runJobs: true } }),
-    prisma.hostingRollout.findMany({ where: { serverId: server.id, organizationId: server.organizationId, kind: "preview", createdAt: { gt: new Date(now.getTime() - 30 * 86_400_000) } }, select: { slot: true, removedAt: true, createdAt: true }, orderBy: { createdAt: "desc" }, take: 500 }),
+    prisma.hostingRollout.findMany({ where: { serverId: server.id, organizationId: server.organizationId, kind: { in: ["preview", "upload"] }, createdAt: { gt: new Date(now.getTime() - 30 * 86_400_000) } }, select: { slot: true, removedAt: true, createdAt: true }, orderBy: { createdAt: "desc" }, take: 500 }),
   ]);
-  // A preview slot is live while its newest rollout was not removed; removed ones are cleaned off the server for 7 days.
+  // A preview or folder-deploy slot is live while its newest rollout was not removed; removed ones are cleaned off the server for 7 days.
   const newestPreview = new Map<string, { removedAt: Date | null }>();
   for (const r of previewRows) if (!newestPreview.has(r.slot)) newestPreview.set(r.slot, { removedAt: r.removedAt });
   const livePreviewSlots = [...newestPreview.entries()].filter(([, v]) => !v.removedAt).map(([slot]) => slot);
@@ -136,6 +141,7 @@ export async function readDesiredState(server: HostingServerRow, now = new Date(
     const app = row.appId ? routingByApp.get(row.appId) : undefined;
     return app ? agentRouting(app.rules, app.hash, row.kind, row.environmentId ? (tierById.get(row.environmentId) ?? null) : null) : { redirects: [], headers: [], basicAuth: null };
   };
+  const [databaseEnv, dbState] = await Promise.all([databaseEnvLoader(server), desiredDatabases(server, now).catch(() => ({ databases: [], removeDatabases: [] }))]);
   let fast = false;
   const view = async (r: RolloutRow | null, role: "current" | "next") => {
     if (!r) return null;
@@ -150,7 +156,7 @@ export async function readDesiredState(server: HostingServerRow, now = new Date(
       ...(needsBuild ? { build: { tag: buildImageTag(r.slot, r.commitSha), dockerfile: row.dockerfilePath ?? "Dockerfile", sourcePath: `/api/hosting/agent/source?rollout=${encodeURIComponent(r.id)}` } } : {}),
       domains: [...new Set([...(host ? [host] : []), ...r.domains])],
       config: configPairs(r.config),
-      secrets: await secretsFor(server.organizationId, row.appId, row.environmentId).catch(() => []),
+      secrets: [...await secretsFor(server.organizationId, row.appId, row.environmentId).catch(() => []), ...databaseEnv(row)],
       watchLogs: watched,
       routing: routingFor(row),
       ...scaleFor(r.slot, row.kind),
@@ -170,7 +176,8 @@ export async function readDesiredState(server: HostingServerRow, now = new Date(
     if (requested.length) fast = true;
     slotsView.push({ slot: s.slot, current: await view(s.current, "current"), next: await view(s.next, "next"), jobs, jobRequests: requested });
   }
-  return { slots: slotsView, remove, pollSeconds: fast ? 3 : 15 };
+  if (dbState.databases.some((d) => d.backup.token || d.restore) || dbState.removeDatabases.length) fast = true;
+  return { slots: slotsView, remove, ...dbState, pollSeconds: fast ? 3 : 15 };
 }
 
 async function storeLogs(server: HostingServerRow, batches: LogBatch[]): Promise<void> {
@@ -199,7 +206,7 @@ async function slotOwners(server: HostingServerRow, slots: string[]): Promise<Ma
   const unique = [...new Set(slots)];
   const [targets, previews] = await Promise.all([
     prisma.hostingTarget.findMany({ where: { serverId: server.id, organizationId: server.organizationId, slot: { in: unique } }, select: { slot: true, appId: true } }),
-    prisma.hostingRollout.findMany({ where: { serverId: server.id, organizationId: server.organizationId, slot: { in: unique }, kind: "preview" }, select: { slot: true, appId: true }, distinct: ["slot"] }),
+    prisma.hostingRollout.findMany({ where: { serverId: server.id, organizationId: server.organizationId, slot: { in: unique }, kind: { in: ["preview", "upload"] } }, select: { slot: true, appId: true }, distinct: ["slot"] }),
   ]);
   return new Map([...previews, ...targets].map((r) => [r.slot, { appId: r.appId }]));
 }
@@ -248,7 +255,7 @@ async function storeJobResults(server: HostingServerRow, results: JobResult[], n
 }
 
 /** Record what the agent did. Reports and logs for rollouts of other servers are ignored. */
-export async function applyAgentReport(server: HostingServerRow, facts: ServerFacts | null, reports: RolloutReport[], extra: { logs?: LogBatch[]; metrics?: MetricsSample | null; routes?: RouteStatus[] | null; traffic?: SlotTraffic[]; events?: RuntimeEvent[]; jobs?: JobResult[] } = {}): Promise<{ applied: number }> {
+export async function applyAgentReport(server: HostingServerRow, facts: ServerFacts | null, reports: RolloutReport[], extra: { logs?: LogBatch[]; metrics?: MetricsSample | null; routes?: RouteStatus[] | null; traffic?: SlotTraffic[]; events?: RuntimeEvent[]; jobs?: JobResult[]; analytics?: AnalyticsSample[]; databases?: DatabaseReport[] } = {}): Promise<{ applied: number }> {
   const now = new Date();
   await prisma.hostingServer.update({ where: { id: server.id }, data: { lastSeenAt: now, ...(facts ? { facts: facts as object } : {}), ...(extra.routes ? { routeStatus: extra.routes as object[] } : {}) } }).catch(() => undefined);
   await storeLogs(server, extra.logs ?? []).catch(() => undefined);
@@ -260,6 +267,11 @@ export async function applyAgentReport(server: HostingServerRow, facts: ServerFa
   }
   if (extra.events?.length) await storeEvents(server, extra.events, now).catch(() => undefined);
   if (extra.jobs?.length) await storeJobResults(server, extra.jobs, now).catch(() => undefined);
+  if (extra.analytics?.length) {
+    const owners = await slotOwners(server, extra.analytics.map((a) => a.slot)).catch(() => new Map());
+    await storeAnalytics(server, extra.analytics, new Set(owners.keys()), now).catch(() => undefined);
+  }
+  if (extra.databases?.length) await applyDatabaseReports(server, extra.databases, now).catch(() => undefined);
   let applied = 0;
   const github: Promise<void>[] = [];
   for (const report of reports) {
@@ -278,6 +290,8 @@ export async function applyAgentReport(server: HostingServerRow, facts: ServerFa
     await finishExecution(server.organizationId, row.executionId, report.status, report.reason ?? null, report.builtImageId ?? row.builtImageId).catch(() => undefined);
     if (report.status === "failed" && row.kind === "release") await alertOnFailedDeploy(server.organizationId, server.id, row.slot, row.commitSha, report.reason ?? null, now, row.id);
     if (report.status === "building" || terminal) github.push(reportRolloutToGitHub(server.organizationId, row.id, now));
+    // A folder deployment's uploaded bytes are only needed until it is built.
+    if (row.kind === "upload" && (terminal || report.builtImageId)) await dropUploadArchive(server.organizationId, row.id);
   }
   await Promise.allSettled([...github, drained]);
   return { applied };
@@ -351,13 +365,18 @@ const MAX_SOURCE_BYTES = 200 * 1024 * 1024;
  * downloaded with the workspace's GitHub App token (which never leaves V19), top folder removed.
  */
 export async function sourceArchiveFor(server: HostingServerRow, rolloutId: string): Promise<{ ok: true; tar: Buffer } | { ok: false; error: "rollout_not_found" | "not_a_build" | "github_not_connected" | "source_unavailable" | "source_too_large"; status: number }> {
-  const row = await prisma.hostingRollout.findFirst({ where: { id: rolloutId, serverId: server.id, organizationId: server.organizationId }, select: { repositoryFullName: true, commitSha: true, buildMode: true, status: true, appId: true, dockerfilePath: true, port: true } });
+  const row = await prisma.hostingRollout.findFirst({ where: { id: rolloutId, serverId: server.id, organizationId: server.organizationId }, select: { repositoryFullName: true, commitSha: true, buildMode: true, status: true, appId: true, dockerfilePath: true, port: true, kind: true } });
   if (!row) return { ok: false, error: "rollout_not_found", status: 404 };
   if (row.buildMode !== "dockerfile" || !["pending", "building"].includes(row.status)) return { ok: false, error: "not_a_build", status: 409 };
   // Local and test runs only: a fixed GitHub-style archive instead of GitHub. Never used in production.
   const fixture = process.env.NODE_ENV !== "production" ? process.env.V19_HOSTING_SOURCE_FIXTURE : undefined;
   let gz: Buffer;
-  if (fixture) {
+  // A folder deployment builds exactly the uploaded folder (it has no top folder to remove).
+  const uploaded = row.kind === "upload" ? await uploadArchive(server.organizationId, rolloutId) : null;
+  if (row.kind === "upload" && !uploaded) return { ok: false, error: "source_unavailable", status: 410 };
+  if (uploaded) {
+    gz = uploaded;
+  } else if (fixture) {
     gz = readFileSync(fixture);
   } else {
     const [owner, repo] = row.repositoryFullName.split("/");
@@ -370,11 +389,15 @@ export async function sourceArchiveFor(server: HostingServerRow, rolloutId: stri
     gz = Buffer.from(await res.arrayBuffer());
   }
   try {
-    const tar = stripTopDirectory(gunzipSync(gz, { maxOutputLength: MAX_SOURCE_BYTES }));
+    const unpacked = gunzipSync(gz, { maxOutputLength: MAX_SOURCE_BYTES });
+    const tar = uploaded ? unpacked : stripTopDirectory(unpacked);
     if (row.dockerfilePath !== AUTO_DOCKERFILE) return { ok: true, tar };
     // Zero-config: V19 looks at the commit and adds the Dockerfile it builds with (the build log names what it found).
     const app = row.appId ? await prisma.hostingApp.findFirst({ where: { id: row.appId, organizationId: server.organizationId }, select: { rootDirectory: true, installCommand: true, buildCommand: true, startCommand: true } }) : null;
-    return { ok: true, tar: autoBuildContext(tar, { rootDirectory: app?.rootDirectory ?? "", installCommand: app?.installCommand ?? null, buildCommand: app?.buildCommand ?? null, startCommand: app?.startCommand ?? null, port: row.port }).tar };
+    // An uploaded folder is usually the app's own folder already; use the app's root folder only when the upload has it.
+    const root = app?.rootDirectory ?? "";
+    const rootDirectory = uploaded && root && !listTar(tar).some((n) => n.replace(/^\.\//, "").startsWith(`${root.replace(/^\/+|\/+$/g, "")}/`)) ? "" : root;
+    return { ok: true, tar: autoBuildContext(tar, { rootDirectory, installCommand: app?.installCommand ?? null, buildCommand: app?.buildCommand ?? null, startCommand: app?.startCommand ?? null, port: row.port }).tar };
   } catch {
     return { ok: false, error: "source_too_large", status: 413 };
   }

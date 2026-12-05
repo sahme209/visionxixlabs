@@ -815,6 +815,22 @@ export class VisionXIXLabs {
     return this.post<AgentCredentialsResponse>(`/api/v1/governance/requests/${encodeURIComponent(id)}/credentials`, audience ? { audience } : {});
   }
 
+  // ---------------------------------------------------------------- V19 Hosting
+
+  /**
+   * POST /api/v1/hosting/apps/{app}/deployments — deploy a folder (a gzip'd tar without a top folder, at most
+   * 50 MB) to the app's preview server at its own HTTPS address. Production still goes through Git and the deploy
+   * gates. Scope: deploy:request.
+   */
+  deployHostingFolder(app: string, archive: Uint8Array, message?: string): Promise<{ ok: true; data: HostingFolderDeployment }> {
+    return this.execute("POST", `/api/v1/hosting/apps/${encodeURIComponent(app)}/deployments`, archive, { "Content-Type": "application/gzip", ...(message ? { "X-V19-Message": message.slice(0, 120) } : {}) });
+  }
+
+  /** GET /api/v1/hosting/deployments/{id} — status, address and log lines after `after` of one folder deployment. Scope: deploy:request. */
+  getHostingDeployment(id: string, after?: string): Promise<{ ok: true; data: { deployment: HostingFolderDeployment; logs: Array<{ id: string; stream: string; text: string; at: string }> } }> {
+    return this.get(`/api/v1/hosting/deployments/${encodeURIComponent(id)}${after ? `?after=${encodeURIComponent(after)}` : ""}`);
+  }
+
   // ---------------------------------------------------------------- HTTP
 
   private async get<T>(path: string): Promise<T> {
@@ -832,7 +848,7 @@ export class VisionXIXLabs {
   private async execute<T>(
     method: "GET" | "POST" | "PUT" | "DELETE",
     path: string,
-    body?: string,
+    body?: string | Uint8Array,
     extraHeaders?: Record<string, string>,
   ): Promise<T> {
     const url = `${this.baseUrl}${path}`;
@@ -847,7 +863,7 @@ export class VisionXIXLabs {
           ...(body ? { "Content-Type": "application/json" } : {}),
           ...(extraHeaders ?? {}),
         },
-        body,
+        body: body as BodyInit | undefined,
         signal: controller.signal,
       });
       const text = await res.text();
@@ -873,6 +889,16 @@ export class VisionXIXLabs {
       clearTimeout(timer);
     }
   }
+}
+
+/** One folder deployment made with deployHostingFolder (`vxl host deploy`). */
+export interface HostingFolderDeployment {
+  id: string; appId: string; appSlug: string; slot: string;
+  /** pending | building | pulling | starting | healthy | failed | removed */
+  status: string; reason: string | null;
+  /** Its own HTTPS address, or null while the server has no public IP. */
+  url: string | null;
+  sha256: string; label: string; createdAt: string; finishedAt: string | null; removedAt: string | null;
 }
 
 // ------------------------ webhook signature verification ------------------------

@@ -7,6 +7,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { api, errorText, gb, Meter, RolloutPill, SERVER_HEALTH, shortSha, Sparkline, StatusDot, StatusPill, timeAgo } from "./hostingUi";
 import { fmtCount, fmtPct } from "./OpsTabs";
+import { DatabasesSection } from "./DataTabs";
 
 interface Facts { architecture?: string; os?: string; dockerVersion?: string; agentVersion?: string; publicIp?: string; memoryMb?: number; diskFreeMb?: number }
 interface Load { cpuPercent: number; memoryUsedMb: number; memoryTotalMb: number; diskUsedMb: number; diskTotalMb: number }
@@ -166,6 +167,8 @@ export function HostingOverview() {
           </ul>
         )}
       </section>
+
+      <DatabasesSection servers={servers.map((s) => ({ id: s.id, name: s.name }))} environments={data.environments.map((e) => ({ id: e.id, name: e.name }))} apps={data.apps.map((a) => ({ id: a.id, name: a.name }))} canEdit={data.canEdit} />
 
       {data.targets.length > 0 && (
         <section aria-labelledby="hosting-legacy-heading">

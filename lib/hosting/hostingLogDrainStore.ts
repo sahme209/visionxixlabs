@@ -100,7 +100,7 @@ export async function forwardLogs(organizationId: string, batches: LogBatch[], n
       for (const b of batches) {
         const r = byId.get(b.rolloutId);
         if (!r || r.appId !== app.id || !d.streams.includes(b.stream as DrainStream)) continue;
-        for (const text of b.lines) lines.push({ rolloutId: r.id, stream: b.stream as DrainStream, text, slot: r.slot, environment: r.environmentId ? (envs.get(r.environmentId) ?? null) : r.kind === "preview" ? "preview" : null, commitSha: r.commitSha, kind: r.kind });
+        for (const text of b.lines) lines.push({ rolloutId: r.id, stream: b.stream as DrainStream, text, slot: r.slot, environment: r.environmentId ? (envs.get(r.environmentId) ?? null) : r.kind === "preview" ? "preview" : r.kind === "upload" ? "cli" : null, commitSha: r.commitSha, kind: r.kind });
       }
       if (!lines.length) return;
       const result = await post(d.url, drainBody(app, lines.slice(-DRAIN_MAX_LINES), now), d.secret);

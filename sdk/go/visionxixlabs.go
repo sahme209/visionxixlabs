@@ -1535,16 +1535,89 @@ func (c *Client) GetAgentCredentials(ctx context.Context, id, audience string) (
 	return &out, nil
 }
 
+// ============================ V19 Hosting ============================
+
+// HostingFolderDeployment is one folder deployment made with DeployHostingFolder (`vxl host deploy`).
+type HostingFolderDeployment struct {
+	ID         string  `json:"id"`
+	AppID      string  `json:"appId"`
+	AppSlug    string  `json:"appSlug"`
+	Slot       string  `json:"slot"`
+	Status     string  `json:"status"` // pending | building | pulling | starting | healthy | failed | removed
+	Reason     *string `json:"reason"`
+	URL        *string `json:"url"`
+	SHA256     string  `json:"sha256"`
+	Label      string  `json:"label"`
+	CreatedAt  string  `json:"createdAt"`
+	FinishedAt *string `json:"finishedAt"`
+	RemovedAt  *string `json:"removedAt"`
+}
+
+// HostingDeploymentLog is one log line of a folder deployment.
+type HostingDeploymentLog struct {
+	ID     string `json:"id"`
+	Stream string `json:"stream"`
+	Text   string `json:"text"`
+	At     string `json:"at"`
+}
+
+// DeployHostingFolder deploys a folder (a gzip'd tar without a top folder, at most 50 MB) to the app's preview
+// server at its own HTTPS address. Production still goes through Git and the deploy gates. Scope: deploy:request.
+func (c *Client) DeployHostingFolder(ctx context.Context, app string, archive []byte, message string) (*HostingFolderDeployment, error) {
+	headers := map[string]string{"Content-Type": "application/gzip"}
+	if message != "" {
+		if len(message) > 120 {
+			message = message[:120]
+		}
+		headers["X-V19-Message"] = message
+	}
+	var out struct {
+		Data HostingFolderDeployment `json:"data"`
+	}
+	if err := c.doRaw(ctx, "POST", "/api/v1/hosting/apps/"+url.PathEscape(app)+"/deployments", archive, &out, headers); err != nil {
+		return nil, err
+	}
+	return &out.Data, nil
+}
+
+// GetHostingDeployment returns one folder deployment and its log lines after `after` (a log line id, or "").
+// Scope: deploy:request.
+func (c *Client) GetHostingDeployment(ctx context.Context, id string, after string) (*HostingFolderDeployment, []HostingDeploymentLog, error) {
+	path := "/api/v1/hosting/deployments/" + url.PathEscape(id)
+	if after != "" {
+		path += "?after=" + url.QueryEscape(after)
+	}
+	var out struct {
+		Data struct {
+			Deployment HostingFolderDeployment `json:"deployment"`
+			Logs       []HostingDeploymentLog  `json:"logs"`
+		} `json:"data"`
+	}
+	if err := c.do(ctx, "GET", path, nil, &out); err != nil {
+		return nil, nil, err
+	}
+	return &out.Data.Deployment, out.Data.Logs, nil
+}
+
 // ============================ internal HTTP ============================
 
 func (c *Client) do(ctx context.Context, method, path string, body any, out any) error {
 	return c.doWithHeaders(ctx, method, path, body, out, nil)
 }
 
+// doRaw sends raw bytes (headers set the Content-Type) instead of a JSON body.
+func (c *Client) doRaw(ctx context.Context, method, path string, raw []byte, out any, headers map[string]string) error {
+	return c.doWithHeaders(ctx, method, path, rawBody(raw), out, headers)
+}
+
+type rawBody []byte
+
 func (c *Client) doWithHeaders(ctx context.Context, method, path string, body any, out any, headers map[string]string) error {
 	url := strings.TrimSuffix(c.BaseURL, "/") + path
 	var reqBody io.Reader
-	if body != nil {
+	if raw, ok := body.(rawBody); ok {
+		reqBody = bytes.NewReader(raw)
+	} else if body != nil {
 		buf, err := json.Marshal(body)
 		if err != nil {
 			return err
@@ -1558,7 +1631,7 @@ func (c *Client) doWithHeaders(ctx context.Context, method, path string, body an
 	}
 	req.Header.Set("Authorization", "Bearer "+c.APIKey)
 	req.Header.Set("User-Agent", "VisionXIXLabs-Go/1.0")
-	if body != nil {
+	if _, ok := body.(rawBody); !ok && body != nil {
 		req.Header.Set("Content-Type", "application/json")
 	}
 	for k, v := range headers {

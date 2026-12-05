@@ -1,0 +1,303 @@
+"use client";
+/**
+ * V19 Hosting data surfaces: the app's Analytics tab (page views and visitors from the HTTPS proxy, no script),
+ * folder deployments from `vxl host deploy`, and one-click Postgres/Redis databases with backups.
+ */
+import { useCallback, useEffect, useState } from "react";
+import { bytesLabel } from "@/lib/hosting/hostingDatabases";
+import { api, errorText, RolloutPill, StatusDot, StatusPill, timeAgo, type Tone } from "./hostingUi";
+import { fmtCount, Kpi, Panel } from "./OpsTabs";
+
+// ---------- Analytics ----------
+
+type ARange = "24h" | "7d" | "30d";
+interface Counted { name: string; count: number }
+interface Analytics {
+  range: ARange; environmentId: string; environments: Array<{ id: string; name: string; tier: string }>;
+  pageViews: number; visitors: number; viewsPerVisitor: number | null; pageViewsChange: number | null; visitorsChange: number | null;
+  series: Array<{ at: string; pageViews: number; visitors: number }>;
+  topPages: Counted[]; referrers: Counted[]; devices: Counted[]; browsers: Counted[]; os: Counted[];
+}
+const RANGE_TEXT: Record<ARange, string> = { "24h": "Last 24 hours", "7d": "Last 7 days", "30d": "Last 30 days" };
+const changeText = (c: number | null) => (c === null ? "No earlier data to compare" : `${c > 0 ? "+" : ""}${c}% vs the period before`);
+
+export function AnalyticsTab({ appId }: { appId: string }) {
+  const [range, setRange] = useState<ARange>("7d");
+  const [envId, setEnvId] = useState<string | null>(null);
+  const [data, setData] = useState<Analytics | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const load = useCallback(async () => {
+    const r = await api<Analytics>(`/api/control/hosting/apps/${appId}/analytics?range=${range}${envId ? `&environmentId=${encodeURIComponent(envId)}` : ""}`);
+    if (r.ok) { setData(r.data); setError(null); } else setError(errorText(r.error));
+  }, [appId, range, envId]);
+  useEffect(() => {
+    let stop = false; let timer: ReturnType<typeof setTimeout> | undefined;
+    const loop = async () => { await load(); if (!stop) timer = setTimeout(loop, 60_000); };
+    timer = setTimeout(loop, 0);
+    return () => { stop = true; if (timer) clearTimeout(timer); };
+  }, [load]);
+  if (error && !data) return <p className="text-sm text-amber-200">{error}</p>;
+  if (!data) return <div className="hosting-card h-64 animate-pulse" aria-busy="true" aria-label="Loading analytics" />;
+  if (!data.environments.length) return <p className="text-sm text-zinc-400">This app doesn&apos;t run in an environment yet. Analytics start with the first visit after a deploy.</p>;
+  return (
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-center gap-3">
+        <div className="hosting-segment" role="group" aria-label="Environment">
+          {data.environments.map((e) => <button key={e.id} type="button" aria-pressed={data.environmentId === e.id} onClick={() => setEnvId(e.id)}>{e.name}</button>)}
+          {data.environments.length > 1 && <button type="button" aria-pressed={data.environmentId === "all"} onClick={() => setEnvId("all")}>All</button>}
+        </div>
+        <div className="hosting-segment ml-auto" role="group" aria-label="Time range">
+          {(["24h", "7d", "30d"] as const).map((r) => <button key={r} type="button" aria-pressed={range === r} onClick={() => setRange(r)}>{r}</button>)}
+        </div>
+      </div>
+      <div className="hosting-kpis">
+        <Kpi label="Visitors" value={fmtCount(data.visitors)} sub={changeText(data.visitorsChange)} />
+        <Kpi label="Page views" value={fmtCount(data.pageViews)} sub={changeText(data.pageViewsChange)} />
+        <Kpi label="Views per visitor" value={data.viewsPerVisitor === null ? "—" : String(data.viewsPerVisitor)} sub={RANGE_TEXT[range]} />
+        <Kpi label="Top source" value={data.referrers[0]?.name ?? "Direct"} sub={data.referrers[0] ? `${fmtCount(data.referrers[0].count)} visits` : "No referring sites yet"} />
+      </div>
+      {data.pageViews === 0 ? (
+        <Panel title="No visits yet" note="Counted by your server's HTTPS proxy from each page request: no script to add, no cookies, and no IP address or browser string ever reaches V19.">
+          <p className="text-sm text-zinc-400">Page views appear within a minute of the first visit to a page of this environment. Requests from bots, uptime checkers and command-line tools are left out.</p>
+        </Panel>
+      ) : (
+        <>
+          <Panel title="Visitors and page views" note={`${RANGE_TEXT[range]}, ${range === "24h" ? "by hour" : "by day"} (UTC). A visitor counts once a day.`}><VisitsChart series={data.series} range={range} /></Panel>
+          <div className="grid gap-4 lg:grid-cols-2">
+            <Panel title="Top pages" note="Query strings dropped; ids and long tokens shown as :id."><Ranked rows={data.topPages} mono /></Panel>
+            <Panel title="Referring sites" note="Where visitors came from, when their browser said so. Visits without one are direct."><Ranked rows={data.referrers} empty="All visits so far are direct." /></Panel>
+          </div>
+          <div className="grid gap-4 lg:grid-cols-3">
+            <Panel title="Devices"><Ranked rows={data.devices.map((d) => ({ ...d, name: d.name[0]!.toUpperCase() + d.name.slice(1) }))} share /></Panel>
+            <Panel title="Browsers"><Ranked rows={data.browsers} share /></Panel>
+            <Panel title="Operating systems"><Ranked rows={data.os} share /></Panel>
+          </div>
+        </>
+      )}
+      <p className="text-xs text-zinc-500">How it works: the server counts GET requests for HTML pages that answered successfully, from real browsers. Visitors are counted with a hash of IP address and browser plus a key that changes every day and never leaves the server, so V19 can&apos;t recognise anyone across days. Countries aren&apos;t shown yet.</p>
+    </div>
+  );
+}
+
+function VisitsChart({ series, range }: { series: Analytics["series"]; range: ARange }) {
+  const [hover, setHover] = useState<number | null>(null);
+  const max = Math.max(1, ...series.map((p) => p.pageViews));
+  const w = 100 / Math.max(series.length, 1);
+  const h = hover !== null ? series[hover] : null;
+  const label = (at: string) => range === "24h" ? `${at.slice(11, 16)} UTC` : new Date(at).toLocaleDateString(undefined, { month: "short", day: "numeric", timeZone: "UTC" });
+  return (
+    <div className="hosting-chart" onMouseLeave={() => setHover(null)}>
+      <div className="hosting-chart-head"><span className="hosting-legend"><i data-k="2xx" />Page views</span><span className="hosting-legend"><i data-k="p95" />Visitors</span>
+        <span className="ml-auto text-zinc-300">{h ? <>{label(h.at)} · <b className="text-zinc-50">{fmtCount(h.pageViews)}</b> views · {fmtCount(h.visitors)} visitors</> : <>peak {fmtCount(max)} views</>}</span></div>
+      <svg viewBox="0 0 100 40" preserveAspectRatio="none" className="hosting-chart-svg" role="img" aria-label={`Page views and visitors, ${series.reduce((a, p) => a + p.pageViews, 0)} views in total`}>
+        {[10, 20, 30].map((y) => <line key={y} x1="0" x2="100" y1={y} y2={y} className="grid" />)}
+        {series.map((p, i) => {
+          const vh = (p.pageViews / max) * 40, uh = (p.visitors / max) * 40;
+          return (
+            <g key={p.at} data-active={hover === i ? "" : undefined} onMouseEnter={() => setHover(i)}>
+              <rect className="hit" x={i * w} y={0} width={w} height={40} />
+              <rect data-k="2xx" x={i * w + w * 0.12} y={40 - vh} width={w * 0.38} height={vh} />
+              <rect data-k="p95" x={i * w + w * 0.5} y={40 - uh} width={w * 0.38} height={uh} />
+            </g>
+          );
+        })}
+      </svg>
+      <div className="hosting-chart-axis"><span>{series[0] ? label(series[0].at) : ""}</span><span>{series.length ? label(series[series.length - 1]!.at) : ""}</span></div>
+    </div>
+  );
+}
+
+function Ranked({ rows, mono = false, share = false, empty = "None yet." }: { rows: Counted[]; mono?: boolean; share?: boolean; empty?: string }) {
+  if (!rows.length) return <p className="text-sm text-zinc-500">{empty}</p>;
+  const total = rows.reduce((a, r) => a + r.count, 0);
+  const top = rows[0]!.count;
+  return (
+    <table className="hosting-table">
+      <tbody>
+        {rows.map((r) => (
+          <tr key={r.name}>
+            <td className={`${mono ? "hosting-mono " : ""}max-w-0 truncate`} title={r.name}>{r.name}</td>
+            <td className="num">{share ? `${Math.round((r.count / total) * 100)}%` : fmtCount(r.count)}</td>
+            <td className="w-1/4"><div className="hosting-meter"><span style={{ width: `${(r.count / top) * 100}%` }} /></div></td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
+}
+
+// ---------- folder deployments (vxl host deploy) ----------
+
+export interface UploadRow { id: string; status: string; reason: string | null; commitSha: string; pullRequestTitle: string | null; createdAt: string; removedAt: string | null; triggeredBy: string | null; url?: string | null }
+
+export function UploadsPanel({ uploads, appSlug, selected, onSelect }: { uploads: UploadRow[]; appSlug: string; selected: string | null; onSelect: (id: string) => void }) {
+  return (
+    <section className="hosting-card p-4" aria-labelledby="hosting-uploads-heading">
+      <h2 id="hosting-uploads-heading" className="text-sm font-medium">From the command line</h2>
+      <p className="mt-1 text-xs text-zinc-400">Deploy any folder to its own HTTPS address on the preview server, with the earliest environment&apos;s variables and no secrets. The newest 5 keep running. Production still goes through Git and its gates.</p>
+      <pre className="hosting-mono mt-3 overflow-x-auto rounded-md bg-black/40 p-2 text-[11px] text-zinc-200">vxl host deploy . --app {appSlug}</pre>
+      {uploads.length > 0 && (
+        <ul className="mt-3 space-y-2" aria-label="Folder deployments">
+          {uploads.map((u) => (
+            <li key={u.id} className={`rounded-lg border p-2.5 ${selected === u.id ? "border-white/20" : "border-white/[0.07]"}`}>
+              <button type="button" className="block w-full text-left" onClick={() => onSelect(u.id)} aria-pressed={selected === u.id}>
+                <span className="flex items-center gap-2 text-sm"><span className="truncate text-zinc-100">{u.pullRequestTitle || `folder ${u.commitSha.slice(0, 12)}`}</span><span className="ml-auto"><RolloutPill status={u.status} /></span></span>
+                <span className="hosting-mono mt-1 block text-xs text-zinc-400">{u.commitSha.slice(0, 12)} · {timeAgo(u.createdAt)}{u.triggeredBy ? ` · ${u.triggeredBy}` : ""}</span>
+              </button>
+              {u.url && u.status === "healthy" && <a href={u.url} target="_blank" rel="noreferrer" className="hosting-mono mt-1 block truncate text-xs text-zinc-200 hover:text-white">{u.url.replace("https://", "")} ↗</a>}
+              {u.status === "failed" && u.reason && <p className="mt-1 text-xs text-red-200">{u.reason}</p>}
+              {u.removedAt && <p className="mt-1 text-xs text-zinc-500">Replaced by newer folder deploys; removed {timeAgo(u.removedAt)}.</p>}
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
+
+// ---------- databases ----------
+
+interface Backup { file: string; sizeBytes: number; at: string }
+export interface DatabaseRow {
+  id: string; name: string; slug: string; kind: string; kindLabel: string; status: string; reason: string | null; serverId: string; serverName: string;
+  environmentId: string | null; environmentName: string | null; apps: Array<{ id: string; name: string; slug: string }>; envVar: string; url: string;
+  backupsEnabled: boolean; backupHourUtc: number; backupKeep: number; backups: Backup[]; lastBackupAt: string | null; lastBackupError: string | null; backupRequested: boolean;
+  restoring: string | null; lastRestoreAt: string | null; lastRestoreError: string | null; createdAt: string;
+}
+const DB_STATUS: Record<string, { label: string; tone: Tone }> = { pending: { label: "Starting", tone: "busy" }, running: { label: "Running", tone: "ok" }, failed: { label: "Failed", tone: "bad" }, removing: { label: "Deleting", tone: "busy" } };
+
+export function DatabasesSection({ servers, environments, apps, canEdit }: { servers: Array<{ id: string; name: string }>; environments: Array<{ id: string; name: string }>; apps: Array<{ id: string; name: string }>; canEdit: boolean }) {
+  const [rows, setRows] = useState<DatabaseRow[] | null>(null);
+  const [adding, setAdding] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState<{ text: string; tone: "ok" | "warn" } | null>(null);
+  const [revealed, setRevealed] = useState<{ id: string; url: string } | null>(null);
+  const load = useCallback(async () => { const r = await api<{ databases: DatabaseRow[] }>("/api/control/hosting/databases"); if (r.ok) setRows(r.data.databases); }, []);
+  useEffect(() => {
+    let stop = false; let timer: ReturnType<typeof setTimeout> | undefined;
+    const loop = async () => { await load(); if (!stop) timer = setTimeout(loop, 10_000); };
+    timer = setTimeout(loop, 0);
+    return () => { stop = true; if (timer) clearTimeout(timer); };
+  }, [load]);
+  async function act(payload: Record<string, unknown>, done: string) {
+    setBusy(true); setMessage(null);
+    const r = await api<{ url?: string }>("/api/control/hosting/databases", { method: "POST", json: payload });
+    setBusy(false);
+    if (!r.ok) { setMessage({ text: r.message ?? errorText(r.error), tone: "warn" }); return null; }
+    setMessage({ text: done, tone: "ok" }); await load(); return r.data;
+  }
+  return (
+    <section aria-labelledby="hosting-databases-heading" id="databases">
+      <div className="flex flex-wrap items-center gap-3">
+        <h2 id="hosting-databases-heading" className="text-base font-medium">Databases</h2>
+        {canEdit && servers.length > 0 && <button type="button" className="hosting-btn ml-auto text-xs" onClick={() => setAdding((v) => !v)} aria-expanded={adding}>New database</button>}
+      </div>
+      <p className="mt-1 text-xs text-zinc-400">Postgres or Redis on one of your servers, next to your apps. Reachable only from apps on that server; linked apps get the connection URL as a variable from their next deploy. Backups stay on the server&apos;s disk.</p>
+      {message && <p role="status" className={`mt-3 rounded-lg border p-3 text-sm ${message.tone === "ok" ? "border-white/10 text-zinc-200" : "border-amber-400/30 bg-amber-400/5 text-amber-100"}`}>{message.text}</p>}
+      {adding && <NewDatabase servers={servers} environments={environments} apps={apps} busy={busy} onCreate={async (p) => { const ok = await act({ action: "create", ...p }, "Database created. The server starts it within a minute."); if (ok) setAdding(false); }} />}
+      {rows === null ? <div className="hosting-card mt-3 h-20 animate-pulse" aria-busy="true" aria-label="Loading databases" /> : rows.length === 0 ? (
+        <p className="mt-3 text-sm text-zinc-500">{servers.length ? "No databases yet." : "Add a server first; databases run on your own servers."}</p>
+      ) : (
+        <ul className="mt-3 space-y-3">
+          {rows.map((d) => <DatabaseCard key={d.id} d={d} apps={apps} canEdit={canEdit} busy={busy} act={act} revealed={revealed?.id === d.id ? revealed.url : null} onReveal={async () => { const r = await act({ action: "reveal", id: d.id }, "Connection URL shown below; this was recorded in the audit log."); if (r?.url) setRevealed({ id: d.id, url: r.url }); }} />)}
+        </ul>
+      )}
+    </section>
+  );
+}
+
+function NewDatabase({ servers, environments, apps, busy, onCreate }: { servers: Array<{ id: string; name: string }>; environments: Array<{ id: string; name: string }>; apps: Array<{ id: string; name: string }>; busy: boolean; onCreate: (p: Record<string, unknown>) => Promise<void> }) {
+  const [kind, setKind] = useState<"postgres" | "redis">("postgres");
+  const [name, setName] = useState("");
+  const [serverId, setServerId] = useState(servers[0]?.id ?? "");
+  const [environmentId, setEnvironmentId] = useState("");
+  const [appIds, setAppIds] = useState<string[]>([]);
+  return (
+    <form className="hosting-card mt-3 grid gap-3 p-4 sm:grid-cols-2" onSubmit={(e) => { e.preventDefault(); void onCreate({ kind, name, serverId, environmentId: environmentId || null, appIds }); }}>
+      <div className="hosting-segment sm:col-span-2" role="group" aria-label="Kind">
+        <button type="button" aria-pressed={kind === "postgres"} onClick={() => setKind("postgres")}>Postgres 17</button>
+        <button type="button" aria-pressed={kind === "redis"} onClick={() => setKind("redis")}>Redis 7</button>
+      </div>
+      <label className="hosting-field">Name<input className="hosting-input" required maxLength={48} value={name} onChange={(e) => setName(e.target.value)} placeholder={kind === "postgres" ? "orders" : "cache"} /></label>
+      <label className="hosting-field">Server<select className="hosting-input" value={serverId} onChange={(e) => setServerId(e.target.value)}>{servers.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</select></label>
+      <label className="hosting-field">For apps in<select className="hosting-input" value={environmentId} onChange={(e) => setEnvironmentId(e.target.value)}><option value="">Every environment on that server</option>{environments.map((e) => <option key={e.id} value={e.id}>{e.name}</option>)}</select></label>
+      <fieldset className="hosting-field"><legend>Linked apps (get {kind === "postgres" ? "DATABASE_URL" : "REDIS_URL"})</legend>
+        <div className="mt-1.5 flex flex-wrap gap-x-4 gap-y-1">{apps.length === 0 ? <span className="text-zinc-500">No apps yet; link them later.</span> : apps.map((a) => (
+          <label key={a.id} className="flex items-center gap-1.5 text-sm text-zinc-200"><input type="checkbox" checked={appIds.includes(a.id)} onChange={(e) => setAppIds((v) => e.target.checked ? [...v, a.id] : v.filter((x) => x !== a.id))} />{a.name}</label>
+        ))}</div>
+      </fieldset>
+      <p className="text-xs text-zinc-400 sm:col-span-2">Backed up every day at 03:00 UTC, newest 7 kept on the server. Change it after creating.</p>
+      <div className="sm:col-span-2"><button type="submit" disabled={busy || !name.trim() || !serverId} className="hosting-btn hosting-btn-primary">Create database</button></div>
+    </form>
+  );
+}
+
+function DatabaseCard({ d, apps, canEdit, busy, act, revealed, onReveal }: { d: DatabaseRow; apps: Array<{ id: string; name: string }>; canEdit: boolean; busy: boolean; act: (p: Record<string, unknown>, done: string) => Promise<unknown>; revealed: string | null; onReveal: () => void }) {
+  const [editing, setEditing] = useState(false);
+  const [appIds, setAppIds] = useState(d.apps.map((a) => a.id));
+  const [hour, setHour] = useState(d.backupHourUtc);
+  const [keep, setKeep] = useState(d.backupKeep);
+  const [enabled, setEnabled] = useState(d.backupsEnabled);
+  const status = DB_STATUS[d.status] ?? { label: d.status, tone: "idle" as Tone };
+  const running = d.status === "running";
+  return (
+    <li className="hosting-card p-4">
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="text-sm font-medium text-zinc-50">{d.name}</span>
+        <span className="hosting-pill py-0 text-[11px]">{d.kindLabel}</span>
+        <StatusPill label={status.label} tone={status.tone} live={status.tone === "busy"} />
+        <span className="text-xs text-zinc-400">{d.serverName}{d.environmentName ? ` · ${d.environmentName} only` : ""}</span>
+        {canEdit && (
+          <span className="ml-auto flex flex-wrap gap-2">
+            <button type="button" className="hosting-btn text-xs" disabled={busy || !running || d.backupRequested} onClick={() => void act({ action: "backup", id: d.id }, "Backup asked for. It starts within a few seconds.")}>{d.backupRequested ? "Backing up…" : "Back up now"}</button>
+            <button type="button" className="hosting-btn text-xs" disabled={busy} onClick={onReveal}>Show connection URL</button>
+            <button type="button" className="hosting-btn text-xs" onClick={() => setEditing((v) => !v)} aria-expanded={editing}>Settings</button>
+          </span>
+        )}
+      </div>
+      {d.status === "failed" && d.reason && <p className="mt-2 text-xs text-red-200">{d.reason}</p>}
+      <p className="hosting-mono mt-2 break-all text-xs text-zinc-300">{revealed ?? d.url}</p>
+      <p className="mt-1 text-xs text-zinc-400">{d.apps.length ? <>Linked to {d.apps.map((a) => a.name).join(", ")} as <span className="hosting-mono">{d.envVar}</span> (from each app&apos;s next deploy).</> : "Not linked to any app yet."}</p>
+      <div className="mt-3 border-t border-white/[0.07] pt-3">
+        <p className="flex flex-wrap items-center gap-2 text-xs text-zinc-400">
+          <StatusDot tone={d.lastBackupError ? "warn" : d.lastBackupAt ? "ok" : "idle"} />
+          {d.backupsEnabled ? `Daily backup at ${String(d.backupHourUtc).padStart(2, "0")}:00 UTC, newest ${d.backupKeep} kept` : "Scheduled backups off"}
+          {d.lastBackupAt && <span>· last {timeAgo(d.lastBackupAt)}</span>}
+          {d.lastBackupError && <span className="text-amber-200">· last attempt failed: {d.lastBackupError}</span>}
+          {d.restoring && <span className="text-amber-200">· restoring {d.restoring}…</span>}
+          {d.lastRestoreError && !d.restoring && <span className="text-amber-200">· restore failed: {d.lastRestoreError}</span>}
+          {d.lastRestoreAt && !d.restoring && !d.lastRestoreError && <span>· restored {timeAgo(d.lastRestoreAt)}</span>}
+        </p>
+        {d.backups.length > 0 && (
+          <table className="hosting-table mt-2">
+            <thead><tr><th scope="col">Backup</th><th scope="col" className="num">Size</th><th scope="col">Taken</th><th scope="col"><span className="sr-only">Restore</span></th></tr></thead>
+            <tbody>
+              {d.backups.map((b) => (
+                <tr key={b.file}>
+                  <td className="hosting-mono">{b.file}</td><td className="num">{bytesLabel(b.sizeBytes)}</td><td>{timeAgo(b.at)}</td>
+                  <td className="text-right">{canEdit && <button type="button" className="hosting-btn hosting-btn-quiet text-xs" disabled={busy || !running || Boolean(d.restoring)} onClick={() => { if (window.confirm(`Restore ${d.name} from ${b.file}? Everything written since then is replaced.`)) void act({ action: "restore", id: d.id, file: b.file }, "Restore asked for. Apps may see errors for a few seconds while it runs."); }}>Restore</button>}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+      </div>
+      {editing && canEdit && (
+        <div className="mt-3 grid gap-3 border-t border-white/[0.07] pt-3 sm:grid-cols-2">
+          <fieldset className="hosting-field sm:col-span-2"><legend>Linked apps</legend>
+            <div className="mt-1.5 flex flex-wrap gap-x-4 gap-y-1">{apps.map((a) => (
+              <label key={a.id} className="flex items-center gap-1.5 text-sm text-zinc-200"><input type="checkbox" checked={appIds.includes(a.id)} onChange={(e) => setAppIds((v) => e.target.checked ? [...v, a.id] : v.filter((x) => x !== a.id))} />{a.name}</label>
+            ))}</div>
+          </fieldset>
+          <label className="flex items-center gap-2 text-sm text-zinc-200"><input type="checkbox" checked={enabled} onChange={(e) => setEnabled(e.target.checked)} />Daily backups</label>
+          <label className="hosting-field">Hour (UTC)<input type="number" min={0} max={23} className="hosting-input" value={hour} onChange={(e) => setHour(Number(e.target.value))} /></label>
+          <label className="hosting-field">Backups to keep<input type="number" min={1} max={30} className="hosting-input" value={keep} onChange={(e) => setKeep(Number(e.target.value))} /></label>
+          <div className="flex flex-wrap gap-2 sm:col-span-2">
+            <button type="button" className="hosting-btn hosting-btn-primary text-xs" disabled={busy} onClick={() => void act({ action: "update", id: d.id, appIds, backupsEnabled: enabled, backupHourUtc: hour, backupKeep: keep }, "Saved. Linked apps get the URL from their next deploy.").then(() => setEditing(false))}>Save</button>
+            <button type="button" className="hosting-btn hosting-btn-quiet ml-auto text-xs text-red-200" disabled={busy} onClick={() => { const typed = window.prompt(`Delete ${d.name}? Its data and every backup on the server are deleted. Type the name to confirm.`); if (typed !== null) void act({ action: "delete", id: d.id, confirmName: typed }, "Deleting. The server removes it within a minute."); }}>Delete database</button>
+          </div>
+        </div>
+      )}
+    </li>
+  );
+}

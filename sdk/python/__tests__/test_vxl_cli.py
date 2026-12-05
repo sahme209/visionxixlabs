@@ -979,3 +979,44 @@ class GuardConfigExecutableTests(unittest.TestCase):
 
     def test_script_is_executable_in_the_checkout(self) -> None:
         self.assertTrue(os.access(os.path.join(_HERE, "..", "vxl_cli.py"), os.X_OK))
+
+
+# ============================ host deploy packing ============================
+
+
+class HostDeployPackTests(unittest.TestCase):
+    def test_pack_leaves_out_secrets_dependencies_and_ignored_files(self) -> None:
+        import gzip
+        import io
+        import tarfile
+        import tempfile
+
+        with tempfile.TemporaryDirectory() as d:
+            def write(rel: str, text: str = "x") -> None:
+                path = os.path.join(d, rel)
+                os.makedirs(os.path.dirname(path), exist_ok=True)
+                with open(path, "w") as f:
+                    f.write(text)
+
+            write("Dockerfile", "FROM scratch")
+            write("src/app.js")
+            write(".env")
+            write(".env.local")
+            write(".env.example")
+            write("certs/server.key")
+            write("node_modules/pkg/index.js")
+            write("dist/out.js")
+            write("notes.log")
+            write(".gitignore", "dist/\n*.log\n")
+            archive, included, skipped = vxl_cli.pack_folder(d)
+            with tarfile.open(fileobj=io.BytesIO(gzip.decompress(archive))) as tar:
+                names = sorted(tar.getnames())
+            self.assertEqual(names, [".env.example", ".gitignore", "Dockerfile", "src/app.js"])
+            self.assertEqual(included, 4)
+            self.assertGreaterEqual(skipped, 5)
+            # Deterministic: the same folder gives the same bytes.
+            self.assertEqual(vxl_cli.pack_folder(d)[0], archive)
+
+    def test_host_deploy_parses(self) -> None:
+        args = vxl_cli.build_parser().parse_args(["host", "deploy", "site", "--app", "web", "-m", "try"])
+        self.assertEqual((args.folder, args.app, args.message), ("site", "web", "try"))
