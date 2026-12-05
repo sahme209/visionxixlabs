@@ -2765,6 +2765,37 @@ model WorkspaceAgentIdentity {
   updatedAt      DateTime @updatedAt
 }
 
+/// A person's scheduled Agent task or watch (lib/axiom/agentRuntime/routines.ts).
+/// Runs as its creator on a cadence via /api/cron/agent-routines, read-only or
+/// proposal-only: a run never executes a write, merge or deploy. Each run is a
+/// turn pair in conversationId. Pauses itself after repeated failures.
+model AgentRoutine {
+  id                  String    @id @default(cuid())
+  organizationId      String
+  createdByUserId     String
+  conversationId      String
+  kind                String
+  name                String
+  instruction         String
+  cadence             String
+  atHour              Int       @default(9)
+  atMinute            Int       @default(0)
+  dayOfWeek           Int       @default(1)
+  timezone            String    @default("UTC")
+  enabled             Boolean   @default(true)
+  nextRunAt           DateTime
+  lastRunAt           DateTime?
+  lastStatus          String?
+  lastSummary         String?
+  consecutiveFailures Int       @default(0)
+  runCount            Int       @default(0)
+  createdAt           DateTime  @default(now())
+  updatedAt           DateTime  @updatedAt
+
+  @@index([enabled, nextRunAt])
+  @@index([organizationId, createdByUserId])
+}
+
 /// A playbook a person taught the Agent by doing a task in the V19 desktop app once.
 /// Steps use the App control plan shape (open_view/click/type/select/wait on
 /// data-help-id controls) and are revalidated against the blocked-control list

@@ -613,6 +613,23 @@ export interface EnterpriseAiUsageView {
   lines: Array<{ organizationId: string; person: string; billedCents: number; inputTokens: number; outputTokens: number; calls: number }>;
 }
 
+/** One routine as GET /api/desktop/agent/routines returns it (lib/axiom/agentRuntime/routineStore.ts routineView). */
+export interface AgentRoutineSummary {
+  id: string;
+  kind: "schedule" | "watch" | string;
+  name: string;
+  instruction: string;
+  when: string;
+  status: "active" | "paused";
+  nextRunAt: string | null;
+  lastRunAt: string | null;
+  lastResult: "ok" | "alert" | "proposal" | "failed" | null;
+  lastSummary: string | null;
+  runs: number;
+  conversationId: string;
+  createdByUserId: string;
+}
+
 export class DesktopClient {
   config: DesktopClientConfig;
   private contextRevision = 0;
@@ -1808,6 +1825,8 @@ export class DesktopClient {
     operationMode?: "build" | "plan" | "inspect" | "engineer" | "deepops";
     maxDecisionSteps?: number;
     agentProfile?: AgentProfileId;
+    /** The person's "Always ask" rules; they can only make the Agent ask more. */
+    askFirst?: ReadonlyArray<"branches" | "commits" | "pull_requests">;
   }, preferredModel?: string, streaming?: { signal: AbortSignal; onDraft: (text: string) => void; onActivity?: (activity: AgentToolActivity) => void }, images?: ReadonlyArray<{ name: string; mediaType: string; data: string }>, appScreen?: { snapshot: AppSnapshot; lastRun?: AppRunReport }): Promise<ApiResult<{
     reply: string;
     issue?: AgentMessageIssue;
@@ -1842,6 +1861,15 @@ export class DesktopClient {
 
   deleteAgentPlaybook(id: string): Promise<ApiResult<{ id: string }>> {
     return this.delete(`/api/desktop/agent/playbooks/${encodeURIComponent(id)}`);
+  }
+
+  /** The person's scheduled Agent tasks and watches (owners and admins see all). */
+  listAgentRoutines(): Promise<ApiResult<{ routines: AgentRoutineSummary[] }>> {
+    return this.get("/api/desktop/agent/routines");
+  }
+
+  manageAgentRoutine(id: string, action: "pause" | "resume" | "delete"): Promise<ApiResult<unknown>> {
+    return this.patch(`/api/desktop/agent/routines/${encodeURIComponent(id)}`, { action });
   }
 
   /** Records what happened when the Agent operated the app. Grants nothing. */
@@ -2862,7 +2890,7 @@ export class DesktopClient {
   }
 
   /** The setup guide's four steps for this workspace, with the same done states and summaries as the cockpit's /control/setup. */
-  setupProgress(): Promise<ApiResult<{ steps: Array<{ id: "connect" | "environments" | "deploy" | "team"; done: boolean; summary: string | null }>; done: number; total: number }>> {
+  setupProgress(): Promise<ApiResult<{ steps: Array<{ id: "connect" | "environments" | "deploy" | "team"; title?: string; done: boolean; summary: string | null }>; done: number; total: number }>> {
     return this.get("/api/desktop/setup");
   }
 

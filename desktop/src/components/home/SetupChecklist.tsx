@@ -9,7 +9,7 @@ export type SetupStepId = "github" | "environments" | "deploy" | "approver";
 export type SetupDestination = "integrations" | "environments" | "deployments" | "permissions";
 
 /** null = could not be checked (shown as not done, never as done). notes = what the workspace records say about a step. */
-export type SetupState = Record<SetupStepId, boolean | null> & { notes?: Partial<Record<SetupStepId, string>> };
+export type SetupState = Record<SetupStepId, boolean | null> & { notes?: Partial<Record<SetupStepId, string>>; titles?: Partial<Record<SetupStepId, string>> };
 
 const STEPS: { id: SetupStepId; title: string; detail: string; action: string; destination: SetupDestination }[] = [
   { id: "github", title: "Connect GitHub", detail: "Choose the repositories V19 can read and deploy from. GitLab and V19 Code work too.", action: "Connect GitHub", destination: "integrations" },
@@ -54,6 +54,8 @@ export async function readSetupState(): Promise<SetupState> {
       if (!id) continue;
       state[id] = step.done === true;
       if (typeof step.summary === "string" && step.summary) state.notes![id] = step.summary;
+      // A one-person workspace's last step reads "Approve your own deploys" (solo self-approval).
+      if (typeof step.title === "string" && step.title && step.title !== STEPS.find(item => item.id === id)?.title) state.titles = { ...state.titles, [id]: step.title };
     }
     return state;
   } catch {
@@ -126,7 +128,7 @@ export function SetupChecklist({ workspace, active = true, onOpen, read = readSe
         return <li key={step.id} data-done={done ? "true" : "false"}>
           {done ? <CheckCircle2 aria-hidden size={18} className="text-emerald-400" /> : <Circle aria-hidden size={18} className="text-zinc-500" />}
           <div>
-            <h3>{step.title}{done && <span className="sr-only"> (done)</span>}</h3>
+            <h3>{state.titles?.[step.id] ?? step.title}{done && <span className="sr-only"> (done)</span>}</h3>
             {/* A finished step keeps its title; its explanation is only needed while it is still to do. */}
             {!done && <p>{step.detail}</p>}
             {state.notes?.[step.id] && <p className="studio-home-setup-note">{state.notes[step.id]}</p>}
