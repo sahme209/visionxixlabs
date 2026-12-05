@@ -1,0 +1,57 @@
+# Secret scan on every push and pull request (.github/workflows/secret-scan.yml), on GitHub today
+# and on V19 Code after the switch (GitHub's own push protection does not exist there).
+# Default gitleaks rules, plus one narrow allowance: obviously fake values inside test files.
+# A real-looking secret in a test still fails; a fake one in product code still fails.
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Fake fixtures in tests (the file is a test AND the secret value itself says it is fake)"
+condition = "AND"
+regexTarget = "secret"
+paths = ['''(^|/)__tests__/''', '''\.test\.(ts|tsx|js|mjs|cjs)$''', '''(^|/)test_[^/]+\.py$''']
+regexes = [
+  '''(?i)(example|test|fake|dummy|fixture|synthetic|placeholder|not-a-real|redacted|abcdefghij)''',
+  '''^AKIA(ABCDEFGHIJKLMNOP|IOSFODNN7EXAMPLE)$''',
+]
+
+[[allowlists]]
+description = "Sequential-digit fixture secrets in tests"
+condition = "AND"
+regexTarget = "secret"
+paths = ['''(^|/)__tests__/''', '''\.test\.(ts|tsx|js|mjs|cjs)$''']
+regexes = ['''0123456789|1234567890''']
+
+[[allowlists]]
+description = "Known public values and words that are not secrets"
+regexTarget = "secret"
+regexes = [
+  # HashiCorp's published release-signing key fingerprint (public).
+  '''^C874011F0AB405110D02105534365D9472D7468F$''',
+  # Plain identifiers and on/off switches, e.g. key: "v19_ai_budget", FLAG_APPROVED=true.
+  '''^[a-z0-9]+(_[a-z0-9]+)+$''',
+  '''^[A-Z0-9_]+=(true|false|on|off)$''',
+]
+
+[[allowlists]]
+description = "SHA-1/SHA-256 digests recorded in evidence files"
+condition = "AND"
+regexTarget = "secret"
+paths = ['''^docs/''', '''\.json$''']
+regexes = ['''^(sha256:)?([0-9a-f]{40}|[0-9a-f]{64})$''']
+
+[[allowlists]]
+description = "Evidence logs and working notes (hashes, receipts, prose). Product docs are still scanned."
+paths = ['''^docs/(recovery|research|superpowers)/''']
+
+[[allowlists]]
+description = "Slash-separated words and dashed labels are not secrets (e.g. held/unknown/accepted, 123-1-health-probe)"
+regexTarget = "secret"
+regexes = ['''^[A-Za-z0-9-]+(/[A-Za-z0-9-]+)+$''', '''^[a-z0-9]+(-[a-z0-9]+)+$''']
+
+[[allowlists]]
+description = "Sample JWTs and UUIDs in tests"
+condition = "AND"
+regexTarget = "secret"
+paths = ['''(^|/)__tests__/''', '''\.test\.(ts|tsx|js|mjs|cjs)$''']
+regexes = ['''^eyJ''', '''^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$''']

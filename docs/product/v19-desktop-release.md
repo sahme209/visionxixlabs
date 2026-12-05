@@ -75,3 +75,12 @@ Today the only part that still needs GitHub is the build machines. Moving them n
 | D. V19's own runner | V19 dispatches the job to its own agent on those machines, no GitHub Actions at all | Hardware from B or C | Final step. Needs a V19 job runner, artifact store and log streaming |
 
 Recommendation: stay on A while the repository is public, then go to B with one Mac mini when we need it, and build D on top of it. Nothing here is bought without Samir's approval.
+
+## Where releases are read from (December 5, 2026)
+
+The /download page, the in-app update feed, the rollout file and update signatures read the release
+repository on GitHub by default. Setting `V19_DESKTOP_RELEASE_HOST` to a V19 Code (Forgejo) base URL moves all four to
+that server with no other change (`lib/desktop/releaseSource.ts`). The setting must be `https` (plain `http`
+only on the local machine); a bad value turns downloads off with a clear note and never falls back to GitHub.
+Signatures are only fetched from the configured host's release download path. Tested live against Gitea 1.25.5.
+Publishing releases to V19 Code (the release workflow's upload step) is a separate step and still targets GitHub.

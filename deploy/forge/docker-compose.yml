@@ -34,6 +34,10 @@ services:
       FORGEJO__mirror__MIN_INTERVAL: 10m
       # Actions (our own CI) arrive in phase 3; off until then.
       FORGEJO__actions__ENABLED: "false"
+      # When actions are on, `uses: owner/repo@ref` resolves against THIS server, where
+      # scripts/forge/mirror-actions.mjs keeps a copy of every action our workflows use.
+      # A GitHub outage or a deleted upstream action can then not stop a build.
+      FORGEJO__actions__DEFAULT_ACTIONS_URL: self
     volumes:
       - forgejo-data:/data
     ports:
