@@ -5,5 +5,6 @@ export const dynamic = "force-dynamic";
 
 /** Reach out today. The layout has already checked that the viewer is the founder. */
 export default async function FounderOutreachPage() {
-  return <OutreachQueueView queue={await readOutreach()} />;
+  const result = await readOutreach();
+  return <OutreachQueueView queue={result?.queue ?? null} version={result?.version ?? -1} />;
 }

@@ -29,7 +29,7 @@ it("provides public installation guidance with explicit account and authority co
   for (const [name, href] of [
     ["Desktop installation guide", "/docs/desktop-install"], ["Troubleshooting", "/docs/troubleshooting"],
     ["Approval workflow", "/docs/approval-workflow"], ["Account help", "/account/help"],
-    ["contact us", "/contact"], ["Founding Supporters", "/support"],
+    ["contact us", "/contact"], ["Founding Supporters", "/supporters"],
   ]) expect(within(help).getByRole("link", { name }).getAttribute("href")).toBe(href);
   expect(help.textContent).toContain("Installing V19 connects nothing and can’t run anything on its own");
   expect(help.textContent).toContain("approval rules");

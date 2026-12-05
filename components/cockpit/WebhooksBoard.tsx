@@ -2,6 +2,8 @@
 import { useCallback, useEffect, useState } from "react";
 import { WEBHOOK_EVENT_CATALOG } from "@/lib/webhooks/webhookEventCatalog";
 import { StatusDot } from "./StatusDot";
+import { SetupAssist } from "./SetupAssist";
+import type { SetupValues } from "@/lib/setupAssist/setupAssist";
 import { toneFor } from "@/lib/cockpit/statusTone";
 
 interface Endpoint { id: string; name: string; url: string; subscribedEvents: string[]; consecutiveFailures: number; createdAt: string }
@@ -107,6 +109,7 @@ export function WebhooksBoard() {
       {data.canEdit ? (
         <form className="rounded-xl border border-white/8 bg-[#111111] p-4" onSubmit={(e) => { e.preventDefault(); void create(); }}>
           <h2 className="text-base font-medium">Add a webhook</h2>
+          <SetupAssist task="webhook_endpoint" className="mt-3" onApply={(v: SetupValues) => { if (typeof v.name === "string") setName(v.name); if (typeof v.url === "string") setUrl(v.url); if (Array.isArray(v.events)) setEvents(v.events.filter((k): k is string => typeof k === "string")); }} options={{ events: WEBHOOK_EVENT_CATALOG.map((e) => ({ value: e.kind, label: e.description })) }} />
           <div className="mt-4 grid gap-4 sm:grid-cols-2">
             <label className="text-xs text-zinc-400">Name<input required value={name} onChange={(e) => setName(e.target.value)} placeholder="Slack bridge" className="mt-1 block w-full rounded-lg border border-white/10 bg-black/30 px-3 py-2 text-sm text-zinc-100" /></label>
             <label className="text-xs text-zinc-400">Address (https)<input required value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://hooks.example.com/v19" spellCheck={false} className="mt-1 block w-full rounded-lg border border-white/10 bg-black/30 px-3 py-2 font-mono text-sm text-zinc-100" /></label>

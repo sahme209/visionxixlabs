@@ -85,3 +85,36 @@ export function sliceLogByTime(text: string, startedAt: string, completedAt: str
   }
   return { text: out.join("\n"), reachedStart: firstTime !== null && firstTime <= start };
 }
+
+const MAX_TEST_NAME = 200;
+const TEST_FAILURE_PATTERNS: RegExp[] = [
+  // Vitest: " FAIL  path/to/file.test.ts > suite > test"
+  /^\s*(?:×\s*)?FAIL\s+(\S+\.(?:[cm]?[jt]sx?)\s+>\s+.+?)(?:\s+\d+(?:\.\d+)?\s*m?s)?$/,
+  // Jest: "  ● Suite › test"
+  /^\s*●\s+(.+›.+)$/,
+  // pytest: "FAILED tests/test_x.py::test_name - AssertionError"
+  /^FAILED\s+(\S+::\S+)/,
+  // Go: "--- FAIL: TestName (0.01s)"
+  /^\s*--- FAIL:\s+(\S+)/,
+  // RSpec: "rspec ./spec/x_spec.rb:12 # description"
+  /^rspec\s+(\.\/\S+:\d+)/,
+  // Maven Surefire / JUnit: "[ERROR]   FooTest.bar:42 expected"
+  /^\[ERROR\]\s+(\w+(?:Test|Tests|IT)\.\w+)(?::\d+)?\b/,
+];
+
+/**
+ * Names of the tests a log reports as failed (Vitest, Jest, pytest, Go, RSpec, Maven), in order and
+ * without repeats, at most 20. Only lines the test runner itself printed are read; nothing is guessed.
+ */
+export function failingTestNames(text: string): string[] {
+  const seen = new Set<string>();
+  for (const raw of text.split(/\r?\n/)) {
+    const line = cleanLogLine(raw);
+    for (const re of TEST_FAILURE_PATTERNS) {
+      const m = re.exec(line);
+      if (m) { seen.add(m[1].trim().slice(0, MAX_TEST_NAME)); break; }
+    }
+    if (seen.size >= 20) break;
+  }
+  return [...seen];
+}

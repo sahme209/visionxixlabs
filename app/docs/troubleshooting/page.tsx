@@ -52,7 +52,7 @@ export default function TroubleshootingPage() {
         <p><Link href="/account/help">Account help (sign-in required)</Link> · <Link href="/status">Service status</Link> · <Link href="/contact">Contact</Link></p>
         <p>Share your app version, operating system, affected task, approximate time, visible status, and a sanitized error summary. Omit passwords, tokens, client secrets, authorization codes, callback state, tenant secrets, and sensitive repository or customer content.</p>
         <p>Keep original operation IDs private and share them only through an approved support channel; do not put them in public posts or URLs. Review what you share yourself; this guide does not promise automatic redaction or a response time.</p>
-        <p><Link href="/support">Founding Supporters</Link> funds development; it is separate from technical support.</p>
+        <p><Link href="/supporters">Founding Supporters</Link> funds development; it is separate from technical support.</p>
       </DocSection>
       <DocFooterNav />
     </>

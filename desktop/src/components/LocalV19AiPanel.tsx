@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { Notice } from "./Notice";
 import type { PolicyExplainOutput } from "../../../lib/ai/v19ai/v19AiContract";
 import {
   LOCAL_V19_AI_SAMPLE, LOCAL_V19_AI_SETUP, localV19AiStatus, runLocalV19AiTask, type LocalV19AiStatus,
@@ -47,7 +48,7 @@ export function LocalV19AiPanel() {
       <pre className="mt-2 overflow-x-auto rounded-md bg-black/30 p-2 text-zinc-300">{LOCAL_V19_AI_SETUP.join("\n")}</pre>
     </div>}
     {status?.state === "ready" && <button type="button" disabled={busy} onClick={() => void tryIt()} className="btn-secondary mt-3 disabled:opacity-45">{busy ? "Asking V19 AI…" : "Try a sample policy check"}</button>}
-    {error && <p role="alert" className="mt-3 text-xs text-rose-300">{error}</p>}
+    {error && <Notice className="mt-3">{error}</Notice>}
     {answer && <div className="mt-3 rounded-md bg-black/20 p-3 text-xs text-zinc-300">
       <p><strong>{answer.verdict === "block" ? "Blocked" : "Allowed"}</strong>{answer.failed_rules.length > 0 && ` · ${answer.failed_rules.join(", ")}`}</p>
       <p className="mt-1">{answer.explanation}</p>
